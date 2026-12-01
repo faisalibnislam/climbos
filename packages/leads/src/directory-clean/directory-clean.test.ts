@@ -139,12 +139,16 @@ describe("junk", () => {
 describe("thresholds", () => {
   it("routes by field and method", () => {
     expect(statusFor("title", "rule", 0.93)).toBe("auto");
-    expect(statusFor("title", "rule", 0.8)).toBe("review");
+    expect(statusFor("title", "rule", 0.75)).toBe("review");
     expect(statusFor("title", "rule", 0.5)).toBe("none");
+    // Models the gate didn't find precise enough never apply on their own.
+    expect(statusFor("title", "e5", 0.99)).toBe("review");
+    expect(statusFor("title", "e5", 0.9)).toBe("none");
     expect(statusFor("title", "qwen", 0.99)).toBe("review");
-    expect(statusFor("company", "gliner", 0.99)).toBe("none");
+    expect(statusFor("company", "e5", 0.99)).toBe("none");
+    expect(statusFor("company", "rule", 0.86)).toBe("review");
     expect(junkStatus("role_only", 0.97)).toBe("auto");
-    expect(junkStatus("role_named", 0.75)).toBe("review");
+    expect(junkStatus("no_vowels", 0.8)).toBe("review");
   });
 });
 

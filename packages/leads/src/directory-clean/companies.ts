@@ -14,7 +14,7 @@ import type { CleanItem, CompanySuggestion } from "./types";
 
 const LEGAL = [
   "and company", "and co", "& co", "& cie", "pty ltd", "pte ltd", "sdn bhd", "sp z o o", "sp z oo", "s a r l", "s r l", "s p a", "s a", "s l", "b v", "n v",
-  "l l c", "incorporated", "corporation", "company", "limited", "gmbh & co kg", "gmbh & co. kg", "gmbh", "mbh", "ag & co kg", "kgaa", "sarl", "sas", "sasu", "eurl", "sa",
+  "l l c", "se", "incorporated", "corporation", "company", "limited", "gmbh & co kg", "gmbh & co. kg", "gmbh", "mbh", "ag & co kg", "kgaa", "sarl", "sas", "sasu", "eurl", "sa",
   "pllc", "lllp", "inc", "llc", "llp", "ltd", "plc", "corp", "co", "lp", "ag", "kg", "ug", "ohg", "gbr", "e k", "ek", "ev", "e v", "sl", "slu", "sau", "spa", "srl", "bv", "nv",
   "pty", "pc", "ab", "as", "asa", "oy", "oyj", "aps", "kk", "pte", "bhd", "lda", "sro", "kft", "zrt", "ulc", "sc", "scp", "scop",
 ];

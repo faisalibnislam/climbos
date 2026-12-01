@@ -1,0 +1,1962 @@
+{
+  "at": "2026-12-01T17:18:11.401Z",
+  "tiers": {
+    "none": {
+      "secs": 0.6,
+      "counts": {
+        "title": {
+          "values": 679,
+          "heldout": 340
+        },
+        "industry": {
+          "values": 68,
+          "heldout": 26
+        },
+        "place": {
+          "values": 69,
+          "heldout": 31
+        },
+        "company": {
+          "values": 69,
+          "heldout": 34
+        },
+        "junk": {
+          "values": 129,
+          "heldout": 74
+        }
+      },
+      "rows": [
+        {
+          "field": "title",
+          "method": "rule",
+          "review_threshold": 0,
+          "suggestions_heldout": 86,
+          "precision_heldout_any": 96.5,
+          "precision_tuning_any": 97.4,
+          "auto_threshold": 0,
+          "tuning": {
+            "n": 78,
+            "precision": 97.4,
+            "recall": 23.4
+          },
+          "heldout": {
+            "n": 86,
+            "precision": 96.5,
+            "recall": 26.2
+          }
+        },
+        {
+          "field": "industry",
+          "method": "rule",
+          "review_threshold": 0,
+          "suggestions_heldout": 26,
+          "precision_heldout_any": 96.2,
+          "precision_tuning_any": 100,
+          "auto_threshold": 0,
+          "tuning": {
+            "n": 40,
+            "precision": 100,
+            "recall": 95.2
+          },
+          "heldout": {
+            "n": 26,
+            "precision": 96.2,
+            "recall": 96.2
+          }
+        },
+        {
+          "field": "place",
+          "method": "rule",
+          "review_threshold": 0,
+          "suggestions_heldout": 30,
+          "precision_heldout_any": 100,
+          "precision_tuning_any": 100,
+          "auto_threshold": 0,
+          "tuning": {
+            "n": 38,
+            "precision": 100,
+            "recall": 100
+          },
+          "heldout": {
+            "n": 30,
+            "precision": 100,
+            "recall": 96.8
+          }
+        },
+        {
+          "field": "company",
+          "method": "rule",
+          "review_threshold": 0,
+          "suggestions_heldout": 18,
+          "precision_heldout_any": 94.4,
+          "precision_tuning_any": 82.6,
+          "auto_threshold": 0.87,
+          "tuning": {
+            "n": 15,
+            "precision": 100,
+            "recall": 62.5
+          },
+          "heldout": {
+            "n": 13,
+            "precision": 100,
+            "recall": 61.9
+          }
+        },
+        {
+          "field": "junk",
+          "method": "rule:role_only",
+          "review_threshold": 0,
+          "suggestions_heldout": 9,
+          "precision_heldout_any": 100,
+          "precision_tuning_any": 100,
+          "auto_threshold": 0,
+          "tuning": {
+            "n": 7,
+            "precision": 100,
+            "recall": 20
+          },
+          "heldout": {
+            "n": 9,
+            "precision": 100,
+            "recall": 16.7
+          }
+        },
+        {
+          "field": "junk",
+          "method": "rule:role_named",
+          "review_threshold": 0,
+          "suggestions_heldout": 6,
+          "precision_heldout_any": 100,
+          "precision_tuning_any": 100,
+          "auto_threshold": 0,
+          "tuning": {
+            "n": 6,
+            "precision": 100,
+            "recall": 17.1
+          },
+          "heldout": {
+            "n": 6,
+            "precision": 100,
+            "recall": 11.1
+          }
+        },
+        {
+          "field": "junk",
+          "method": "rule:test_name",
+          "review_threshold": 0,
+          "suggestions_heldout": 15,
+          "precision_heldout_any": 86.7,
+          "precision_tuning_any": 100,
+          "auto_threshold": 0,
+          "tuning": {
+            "n": 9,
+            "precision": 100,
+            "recall": 25.7
+          },
+          "heldout": {
+            "n": 15,
+            "precision": 86.7,
+            "recall": 24.1
+          }
+        },
+        {
+          "field": "junk",
+          "method": "rule:digits",
+          "review_threshold": 0,
+          "suggestions_heldout": 8,
+          "precision_heldout_any": 100,
+          "precision_tuning_any": 100,
+          "auto_threshold": 0,
+          "tuning": {
+            "n": 7,
+            "precision": 100,
+            "recall": 20
+          },
+          "heldout": {
+            "n": 8,
+            "precision": 100,
+            "recall": 14.8
+          }
+        },
+        {
+          "field": "junk",
+          "method": "rule:no_letters",
+          "review_threshold": null,
+          "suggestions_heldout": 4,
+          "precision_heldout_any": 100,
+          "precision_tuning_any": 100,
+          "auto_threshold": null,
+          "tuning": {
+            "n": 0,
+            "precision": null,
+            "recall": 0
+          },
+          "heldout": {
+            "n": 0,
+            "precision": null,
+            "recall": 0
+          }
+        },
+        {
+          "field": "junk",
+          "method": "rule:repeated",
+          "review_threshold": null,
+          "suggestions_heldout": 7,
+          "precision_heldout_any": 100,
+          "precision_tuning_any": 100,
+          "auto_threshold": null,
+          "tuning": {
+            "n": 0,
+            "precision": null,
+            "recall": 0
+          },
+          "heldout": {
+            "n": 0,
+            "precision": null,
+            "recall": 0
+          }
+        },
+        {
+          "field": "junk",
+          "method": "rule:no_vowels",
+          "review_threshold": null,
+          "suggestions_heldout": 3,
+          "precision_heldout_any": 100,
+          "precision_tuning_any": 33.3,
+          "auto_threshold": null,
+          "tuning": {
+            "n": 0,
+            "precision": null,
+            "recall": 0
+          },
+          "heldout": {
+            "n": 0,
+            "precision": null,
+            "recall": 0
+          }
+        }
+      ],
+      "levels": [
+        {
+          "method": "rule",
+          "heldout_level_right": 86,
+          "n": 86
+        },
+        {
+          "method": "e5",
+          "heldout_level_right": null,
+          "n": 0
+        }
+      ],
+      "ms": {},
+      "status": null
+    },
+    "8gb": {
+      "secs": 11.1,
+      "counts": {
+        "title": {
+          "values": 679,
+          "heldout": 340
+        },
+        "industry": {
+          "values": 68,
+          "heldout": 26
+        },
+        "place": {
+          "values": 69,
+          "heldout": 31
+        },
+        "company": {
+          "values": 69,
+          "heldout": 34
+        },
+        "junk": {
+          "values": 129,
+          "heldout": 74
+        }
+      },
+      "rows": [
+        {
+          "field": "title",
+          "method": "rule",
+          "review_threshold": 0,
+          "suggestions_heldout": 86,
+          "precision_heldout_any": 96.5,
+          "precision_tuning_any": 97.4,
+          "auto_threshold": 0,
+          "tuning": {
+            "n": 78,
+            "precision": 97.4,
+            "recall": 23.4
+          },
+          "heldout": {
+            "n": 86,
+            "precision": 96.5,
+            "recall": 26.2
+          }
+        },
+        {
+          "field": "title",
+          "method": "e5",
+          "review_threshold": null,
+          "sweep": [
+            {
+              "t": 0.8,
+              "tuning": "117/261",
+              "heldout": "111/254"
+            },
+            {
+              "t": 0.84,
+              "tuning": "117/260",
+              "heldout": "111/253"
+            },
+            {
+              "t": 0.86,
+              "tuning": "113/246",
+              "heldout": "109/241"
+            },
+            {
+              "t": 0.88,
+              "tuning": "102/217",
+              "heldout": "97/210"
+            },
+            {
+              "t": 0.9,
+              "tuning": "75/167",
+              "heldout": "82/175"
+            },
+            {
+              "t": 0.92,
+              "tuning": "56/123",
+              "heldout": "60/117"
+            },
+            {
+              "t": 0.94,
+              "tuning": "29/62",
+              "heldout": "41/72"
+            },
+            {
+              "t": 0.96,
+              "tuning": "21/32",
+              "heldout": "27/41"
+            }
+          ],
+          "suggestions_heldout": 254,
+          "precision_heldout_any": 43.7,
+          "precision_tuning_any": 44.8,
+          "auto_threshold": null,
+          "tuning": {
+            "n": 0,
+            "precision": null,
+            "recall": 0
+          },
+          "heldout": {
+            "n": 0,
+            "precision": null,
+            "recall": 0
+          }
+        },
+        {
+          "field": "industry",
+          "method": "rule",
+          "review_threshold": 0,
+          "suggestions_heldout": 26,
+          "precision_heldout_any": 96.2,
+          "precision_tuning_any": 100,
+          "auto_threshold": 0,
+          "tuning": {
+            "n": 40,
+            "precision": 100,
+            "recall": 95.2
+          },
+          "heldout": {
+            "n": 26,
+            "precision": 96.2,
+            "recall": 96.2
+          }
+        },
+        {
+          "field": "industry",
+          "method": "e5",
+          "review_threshold": null,
+          "sweep": [
+            {
+              "t": 0.8,
+              "tuning": "1/3",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.84,
+              "tuning": "1/2",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.86,
+              "tuning": "1/2",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.88,
+              "tuning": "1/1",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.9,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.92,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.94,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.96,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            }
+          ],
+          "suggestions_heldout": 0,
+          "precision_heldout_any": null,
+          "precision_tuning_any": 33.3,
+          "auto_threshold": null,
+          "tuning": {
+            "n": 0,
+            "precision": null,
+            "recall": 0
+          },
+          "heldout": {
+            "n": 0,
+            "precision": null,
+            "recall": 0
+          }
+        },
+        {
+          "field": "industry",
+          "method": "e5-top3",
+          "review_threshold": null,
+          "sweep": [
+            {
+              "t": 0.8,
+              "tuning": "1/3",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.84,
+              "tuning": "1/2",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.86,
+              "tuning": "1/2",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.88,
+              "tuning": "1/1",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.9,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.92,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.94,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.96,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            }
+          ],
+          "suggestions_heldout": 0,
+          "precision_heldout_any": null,
+          "precision_tuning_any": 33.3,
+          "auto_threshold": null,
+          "tuning": {
+            "n": 0,
+            "precision": null,
+            "recall": 0
+          },
+          "heldout": {
+            "n": 0,
+            "precision": null,
+            "recall": 0
+          }
+        },
+        {
+          "field": "place",
+          "method": "rule",
+          "review_threshold": 0,
+          "suggestions_heldout": 30,
+          "precision_heldout_any": 100,
+          "precision_tuning_any": 100,
+          "auto_threshold": 0,
+          "tuning": {
+            "n": 38,
+            "precision": 100,
+            "recall": 100
+          },
+          "heldout": {
+            "n": 30,
+            "precision": 100,
+            "recall": 96.8
+          }
+        },
+        {
+          "field": "place",
+          "method": "gliner",
+          "review_threshold": null,
+          "sweep": [
+            {
+              "t": 0.8,
+              "tuning": "0/0",
+              "heldout": "1/1"
+            },
+            {
+              "t": 0.84,
+              "tuning": "0/0",
+              "heldout": "1/1"
+            },
+            {
+              "t": 0.86,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.88,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.9,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.92,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.94,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.96,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            }
+          ],
+          "suggestions_heldout": 1,
+          "precision_heldout_any": 100,
+          "precision_tuning_any": 100,
+          "auto_threshold": null,
+          "tuning": {
+            "n": 0,
+            "precision": null,
+            "recall": 0
+          },
+          "heldout": {
+            "n": 0,
+            "precision": null,
+            "recall": 0
+          }
+        },
+        {
+          "field": "company",
+          "method": "rule",
+          "review_threshold": 0,
+          "suggestions_heldout": 18,
+          "precision_heldout_any": 94.4,
+          "precision_tuning_any": 82.6,
+          "auto_threshold": 0.87,
+          "tuning": {
+            "n": 15,
+            "precision": 100,
+            "recall": 62.5
+          },
+          "heldout": {
+            "n": 13,
+            "precision": 100,
+            "recall": 61.9
+          }
+        },
+        {
+          "field": "company",
+          "method": "e5",
+          "review_threshold": null,
+          "sweep": [
+            {
+              "t": 0.8,
+              "tuning": "0/2",
+              "heldout": "2/9"
+            },
+            {
+              "t": 0.84,
+              "tuning": "0/2",
+              "heldout": "2/7"
+            },
+            {
+              "t": 0.86,
+              "tuning": "0/1",
+              "heldout": "1/5"
+            },
+            {
+              "t": 0.88,
+              "tuning": "0/1",
+              "heldout": "1/5"
+            },
+            {
+              "t": 0.9,
+              "tuning": "0/0",
+              "heldout": "0/4"
+            },
+            {
+              "t": 0.92,
+              "tuning": "0/0",
+              "heldout": "0/2"
+            },
+            {
+              "t": 0.94,
+              "tuning": "0/0",
+              "heldout": "0/2"
+            },
+            {
+              "t": 0.96,
+              "tuning": "0/0",
+              "heldout": "0/2"
+            }
+          ],
+          "suggestions_heldout": 9,
+          "precision_heldout_any": 22.2,
+          "precision_tuning_any": 0,
+          "auto_threshold": null,
+          "tuning": {
+            "n": 0,
+            "precision": null,
+            "recall": 0
+          },
+          "heldout": {
+            "n": 0,
+            "precision": null,
+            "recall": 0
+          }
+        },
+        {
+          "field": "junk",
+          "method": "rule:role_only",
+          "review_threshold": 0,
+          "suggestions_heldout": 9,
+          "precision_heldout_any": 100,
+          "precision_tuning_any": 100,
+          "auto_threshold": 0,
+          "tuning": {
+            "n": 7,
+            "precision": 100,
+            "recall": 20
+          },
+          "heldout": {
+            "n": 9,
+            "precision": 100,
+            "recall": 16.7
+          }
+        },
+        {
+          "field": "junk",
+          "method": "rule:role_named",
+          "review_threshold": 0,
+          "suggestions_heldout": 6,
+          "precision_heldout_any": 100,
+          "precision_tuning_any": 100,
+          "auto_threshold": 0,
+          "tuning": {
+            "n": 6,
+            "precision": 100,
+            "recall": 17.1
+          },
+          "heldout": {
+            "n": 6,
+            "precision": 100,
+            "recall": 11.1
+          }
+        },
+        {
+          "field": "junk",
+          "method": "rule:test_name",
+          "review_threshold": 0,
+          "suggestions_heldout": 15,
+          "precision_heldout_any": 86.7,
+          "precision_tuning_any": 100,
+          "auto_threshold": 0,
+          "tuning": {
+            "n": 9,
+            "precision": 100,
+            "recall": 25.7
+          },
+          "heldout": {
+            "n": 15,
+            "precision": 86.7,
+            "recall": 24.1
+          }
+        },
+        {
+          "field": "junk",
+          "method": "rule:digits",
+          "review_threshold": 0,
+          "suggestions_heldout": 6,
+          "precision_heldout_any": 100,
+          "precision_tuning_any": 100,
+          "auto_threshold": 0,
+          "tuning": {
+            "n": 6,
+            "precision": 100,
+            "recall": 17.1
+          },
+          "heldout": {
+            "n": 6,
+            "precision": 100,
+            "recall": 11.1
+          }
+        },
+        {
+          "field": "junk",
+          "method": "rule:no_letters",
+          "review_threshold": null,
+          "suggestions_heldout": 4,
+          "precision_heldout_any": 100,
+          "precision_tuning_any": 100,
+          "auto_threshold": null,
+          "tuning": {
+            "n": 0,
+            "precision": null,
+            "recall": 0
+          },
+          "heldout": {
+            "n": 0,
+            "precision": null,
+            "recall": 0
+          }
+        },
+        {
+          "field": "junk",
+          "method": "rule:repeated",
+          "review_threshold": null,
+          "suggestions_heldout": 7,
+          "precision_heldout_any": 100,
+          "precision_tuning_any": 100,
+          "auto_threshold": null,
+          "tuning": {
+            "n": 0,
+            "precision": null,
+            "recall": 0
+          },
+          "heldout": {
+            "n": 0,
+            "precision": null,
+            "recall": 0
+          }
+        },
+        {
+          "field": "junk",
+          "method": "rule:no_vowels",
+          "review_threshold": null,
+          "suggestions_heldout": 2,
+          "precision_heldout_any": 100,
+          "precision_tuning_any": 33.3,
+          "auto_threshold": null,
+          "tuning": {
+            "n": 0,
+            "precision": null,
+            "recall": 0
+          },
+          "heldout": {
+            "n": 0,
+            "precision": null,
+            "recall": 0
+          }
+        },
+        {
+          "field": "junk",
+          "method": "gliner-rescued:no_vowels",
+          "review_threshold": null,
+          "sweep": [
+            {
+              "t": 0.8,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.84,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.86,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.88,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.9,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.92,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.94,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.96,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            }
+          ],
+          "suggestions_heldout": 1,
+          "precision_heldout_any": 100,
+          "precision_tuning_any": null,
+          "auto_threshold": null,
+          "tuning": {
+            "n": 0,
+            "precision": null,
+            "recall": 0
+          },
+          "heldout": {
+            "n": 0,
+            "precision": null,
+            "recall": 0
+          }
+        },
+        {
+          "field": "junk",
+          "method": "gliner-rescued:digits",
+          "review_threshold": null,
+          "sweep": [
+            {
+              "t": 0.8,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.84,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.86,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.88,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.9,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.92,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.94,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.96,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            }
+          ],
+          "suggestions_heldout": 2,
+          "precision_heldout_any": 100,
+          "precision_tuning_any": 100,
+          "auto_threshold": null,
+          "tuning": {
+            "n": 0,
+            "precision": null,
+            "recall": 0
+          },
+          "heldout": {
+            "n": 0,
+            "precision": null,
+            "recall": 0
+          }
+        }
+      ],
+      "levels": [
+        {
+          "method": "rule",
+          "heldout_level_right": 86,
+          "n": 86
+        },
+        {
+          "method": "e5",
+          "heldout_level_right": 62.2,
+          "n": 254
+        }
+      ],
+      "ms": {
+        "title e5": {
+          "n": 1,
+          "ms": 9308.727584
+        },
+        "industry e5": {
+          "n": 1,
+          "ms": 644.7756250000002
+        },
+        "place gliner": {
+          "n": 2,
+          "ms": 806.8471659999996
+        },
+        "company e5": {
+          "n": 1,
+          "ms": 24.275416000000405
+        },
+        "junk gliner": {
+          "n": 30,
+          "ms": 240.48425299999326
+        }
+      },
+      "status": {
+        "availableMemory": 33500744875,
+        "batteryPercent": 80,
+        "loaded": [
+          {
+            "idleSeconds": 0,
+            "key": "/Users/faisalislam/.climbos-worktrees/stage2b-models/models/e5-small/dd476dd0c2514e9b9be83aeb3853fac0763e0bdf4a71645407587d77c48a2d88/model.onnx|/Users/faisalislam/.climbos-worktrees/stage2b-models/models/e5-small/0b44a9d7b51c3c62626640cda0e2c2f70fdacdc25bbbd68038369d14ebdf4c39/tokenizer.json|256",
+            "kind": "embed"
+          },
+          {
+            "idleSeconds": 0,
+            "key": "/Users/faisalislam/.climbos-worktrees/stage2b-models/models/gliner-multi/995058c82c5f570601dd8a0ba74ee60a392f764268bc5f628455e44dd3b476ec/model.onnx|/Users/faisalislam/.climbos-worktrees/stage2b-models/models/gliner-multi/914bd3c8fb7b525af9e23b60d0ec7b1248ddb2b99014efd9c02ebeb022f8cab7/tokenizer.json",
+            "kind": "entities"
+          }
+        ],
+        "memoryPressure": "normal",
+        "onBattery": false,
+        "peakMemory": 1605697536,
+        "runtimes": {
+          "llama": true,
+          "metal": true,
+          "onnx": true
+        },
+        "tier": "8gb",
+        "totalMemory": 51539607552
+      }
+    },
+    "16gb": {
+      "secs": 41.6,
+      "counts": {
+        "title": {
+          "values": 679,
+          "heldout": 340
+        },
+        "industry": {
+          "values": 68,
+          "heldout": 26
+        },
+        "place": {
+          "values": 69,
+          "heldout": 31
+        },
+        "company": {
+          "values": 69,
+          "heldout": 34
+        },
+        "junk": {
+          "values": 129,
+          "heldout": 74
+        }
+      },
+      "rows": [
+        {
+          "field": "title",
+          "method": "rule",
+          "review_threshold": 0,
+          "suggestions_heldout": 86,
+          "precision_heldout_any": 96.5,
+          "precision_tuning_any": 97.4,
+          "auto_threshold": 0,
+          "tuning": {
+            "n": 78,
+            "precision": 97.4,
+            "recall": 23.4
+          },
+          "heldout": {
+            "n": 86,
+            "precision": 96.5,
+            "recall": 26.2
+          }
+        },
+        {
+          "field": "title",
+          "method": "e5",
+          "review_threshold": null,
+          "sweep": [
+            {
+              "t": 0.8,
+              "tuning": "117/261",
+              "heldout": "111/254"
+            },
+            {
+              "t": 0.84,
+              "tuning": "117/260",
+              "heldout": "111/253"
+            },
+            {
+              "t": 0.86,
+              "tuning": "113/246",
+              "heldout": "109/241"
+            },
+            {
+              "t": 0.88,
+              "tuning": "102/217",
+              "heldout": "97/210"
+            },
+            {
+              "t": 0.9,
+              "tuning": "75/167",
+              "heldout": "82/175"
+            },
+            {
+              "t": 0.92,
+              "tuning": "56/123",
+              "heldout": "60/117"
+            },
+            {
+              "t": 0.94,
+              "tuning": "29/62",
+              "heldout": "41/72"
+            },
+            {
+              "t": 0.96,
+              "tuning": "21/32",
+              "heldout": "27/41"
+            }
+          ],
+          "suggestions_heldout": 254,
+          "precision_heldout_any": 43.7,
+          "precision_tuning_any": 44.8,
+          "auto_threshold": null,
+          "tuning": {
+            "n": 0,
+            "precision": null,
+            "recall": 0
+          },
+          "heldout": {
+            "n": 0,
+            "precision": null,
+            "recall": 0
+          }
+        },
+        {
+          "field": "title",
+          "method": "qwen-none",
+          "review_threshold": null,
+          "sweep": [
+            {
+              "t": 0.8,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.84,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.86,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.88,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.9,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.92,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.94,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.96,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            }
+          ],
+          "suggestions_heldout": 26,
+          "precision_heldout_any": 7.7,
+          "precision_tuning_any": 3.2,
+          "auto_threshold": null,
+          "tuning": {
+            "n": 0,
+            "precision": null,
+            "recall": 0
+          },
+          "heldout": {
+            "n": 0,
+            "precision": null,
+            "recall": 0
+          }
+        },
+        {
+          "field": "title",
+          "method": "qwen",
+          "review_threshold": null,
+          "sweep": [
+            {
+              "t": 0.8,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.84,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.86,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.88,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.9,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.92,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.94,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.96,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            }
+          ],
+          "suggestions_heldout": 2,
+          "precision_heldout_any": 50,
+          "precision_tuning_any": 100,
+          "auto_threshold": null,
+          "tuning": {
+            "n": 0,
+            "precision": null,
+            "recall": 0
+          },
+          "heldout": {
+            "n": 0,
+            "precision": null,
+            "recall": 0
+          }
+        },
+        {
+          "field": "industry",
+          "method": "rule",
+          "review_threshold": 0,
+          "suggestions_heldout": 26,
+          "precision_heldout_any": 96.2,
+          "precision_tuning_any": 100,
+          "auto_threshold": 0,
+          "tuning": {
+            "n": 40,
+            "precision": 100,
+            "recall": 95.2
+          },
+          "heldout": {
+            "n": 26,
+            "precision": 96.2,
+            "recall": 96.2
+          }
+        },
+        {
+          "field": "industry",
+          "method": "e5",
+          "review_threshold": null,
+          "sweep": [
+            {
+              "t": 0.8,
+              "tuning": "1/3",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.84,
+              "tuning": "1/2",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.86,
+              "tuning": "1/2",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.88,
+              "tuning": "1/1",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.9,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.92,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.94,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.96,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            }
+          ],
+          "suggestions_heldout": 0,
+          "precision_heldout_any": null,
+          "precision_tuning_any": 33.3,
+          "auto_threshold": null,
+          "tuning": {
+            "n": 0,
+            "precision": null,
+            "recall": 0
+          },
+          "heldout": {
+            "n": 0,
+            "precision": null,
+            "recall": 0
+          }
+        },
+        {
+          "field": "industry",
+          "method": "e5-top3",
+          "review_threshold": null,
+          "sweep": [
+            {
+              "t": 0.8,
+              "tuning": "1/3",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.84,
+              "tuning": "1/2",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.86,
+              "tuning": "1/2",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.88,
+              "tuning": "1/1",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.9,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.92,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.94,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.96,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            }
+          ],
+          "suggestions_heldout": 0,
+          "precision_heldout_any": null,
+          "precision_tuning_any": 33.3,
+          "auto_threshold": null,
+          "tuning": {
+            "n": 0,
+            "precision": null,
+            "recall": 0
+          },
+          "heldout": {
+            "n": 0,
+            "precision": null,
+            "recall": 0
+          }
+        },
+        {
+          "field": "industry",
+          "method": "qwen",
+          "review_threshold": null,
+          "sweep": [
+            {
+              "t": 0.8,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.84,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.86,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.88,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.9,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.92,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.94,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.96,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            }
+          ],
+          "suggestions_heldout": 0,
+          "precision_heldout_any": null,
+          "precision_tuning_any": 33.3,
+          "auto_threshold": null,
+          "tuning": {
+            "n": 0,
+            "precision": null,
+            "recall": 0
+          },
+          "heldout": {
+            "n": 0,
+            "precision": null,
+            "recall": 0
+          }
+        },
+        {
+          "field": "place",
+          "method": "rule",
+          "review_threshold": 0,
+          "suggestions_heldout": 30,
+          "precision_heldout_any": 100,
+          "precision_tuning_any": 100,
+          "auto_threshold": 0,
+          "tuning": {
+            "n": 38,
+            "precision": 100,
+            "recall": 100
+          },
+          "heldout": {
+            "n": 30,
+            "precision": 100,
+            "recall": 96.8
+          }
+        },
+        {
+          "field": "place",
+          "method": "gliner",
+          "review_threshold": null,
+          "sweep": [
+            {
+              "t": 0.8,
+              "tuning": "0/0",
+              "heldout": "1/1"
+            },
+            {
+              "t": 0.84,
+              "tuning": "0/0",
+              "heldout": "1/1"
+            },
+            {
+              "t": 0.86,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.88,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.9,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.92,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.94,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.96,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            }
+          ],
+          "suggestions_heldout": 1,
+          "precision_heldout_any": 100,
+          "precision_tuning_any": 100,
+          "auto_threshold": null,
+          "tuning": {
+            "n": 0,
+            "precision": null,
+            "recall": 0
+          },
+          "heldout": {
+            "n": 0,
+            "precision": null,
+            "recall": 0
+          }
+        },
+        {
+          "field": "place",
+          "method": "qwen",
+          "review_threshold": null,
+          "sweep": [
+            {
+              "t": 0.8,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.84,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.86,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.88,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.9,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.92,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.94,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.96,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            }
+          ],
+          "suggestions_heldout": 1,
+          "precision_heldout_any": 100,
+          "precision_tuning_any": 0,
+          "auto_threshold": null,
+          "tuning": {
+            "n": 0,
+            "precision": null,
+            "recall": 0
+          },
+          "heldout": {
+            "n": 0,
+            "precision": null,
+            "recall": 0
+          }
+        },
+        {
+          "field": "company",
+          "method": "rule",
+          "review_threshold": 0,
+          "suggestions_heldout": 18,
+          "precision_heldout_any": 94.4,
+          "precision_tuning_any": 82.6,
+          "auto_threshold": 0.87,
+          "tuning": {
+            "n": 15,
+            "precision": 100,
+            "recall": 62.5
+          },
+          "heldout": {
+            "n": 13,
+            "precision": 100,
+            "recall": 61.9
+          }
+        },
+        {
+          "field": "company",
+          "method": "e5",
+          "review_threshold": null,
+          "sweep": [
+            {
+              "t": 0.8,
+              "tuning": "0/2",
+              "heldout": "2/9"
+            },
+            {
+              "t": 0.84,
+              "tuning": "0/2",
+              "heldout": "2/7"
+            },
+            {
+              "t": 0.86,
+              "tuning": "0/1",
+              "heldout": "1/5"
+            },
+            {
+              "t": 0.88,
+              "tuning": "0/1",
+              "heldout": "1/5"
+            },
+            {
+              "t": 0.9,
+              "tuning": "0/0",
+              "heldout": "0/4"
+            },
+            {
+              "t": 0.92,
+              "tuning": "0/0",
+              "heldout": "0/2"
+            },
+            {
+              "t": 0.94,
+              "tuning": "0/0",
+              "heldout": "0/2"
+            },
+            {
+              "t": 0.96,
+              "tuning": "0/0",
+              "heldout": "0/2"
+            }
+          ],
+          "suggestions_heldout": 9,
+          "precision_heldout_any": 22.2,
+          "precision_tuning_any": 0,
+          "auto_threshold": null,
+          "tuning": {
+            "n": 0,
+            "precision": null,
+            "recall": 0
+          },
+          "heldout": {
+            "n": 0,
+            "precision": null,
+            "recall": 0
+          }
+        },
+        {
+          "field": "junk",
+          "method": "rule:role_only",
+          "review_threshold": 0,
+          "suggestions_heldout": 9,
+          "precision_heldout_any": 100,
+          "precision_tuning_any": 100,
+          "auto_threshold": 0,
+          "tuning": {
+            "n": 7,
+            "precision": 100,
+            "recall": 20
+          },
+          "heldout": {
+            "n": 9,
+            "precision": 100,
+            "recall": 16.7
+          }
+        },
+        {
+          "field": "junk",
+          "method": "rule:role_named",
+          "review_threshold": 0,
+          "suggestions_heldout": 6,
+          "precision_heldout_any": 100,
+          "precision_tuning_any": 100,
+          "auto_threshold": 0,
+          "tuning": {
+            "n": 6,
+            "precision": 100,
+            "recall": 17.1
+          },
+          "heldout": {
+            "n": 6,
+            "precision": 100,
+            "recall": 11.1
+          }
+        },
+        {
+          "field": "junk",
+          "method": "rule:test_name",
+          "review_threshold": 0,
+          "suggestions_heldout": 15,
+          "precision_heldout_any": 86.7,
+          "precision_tuning_any": 100,
+          "auto_threshold": 0,
+          "tuning": {
+            "n": 9,
+            "precision": 100,
+            "recall": 25.7
+          },
+          "heldout": {
+            "n": 15,
+            "precision": 86.7,
+            "recall": 24.1
+          }
+        },
+        {
+          "field": "junk",
+          "method": "rule:digits",
+          "review_threshold": 0,
+          "suggestions_heldout": 6,
+          "precision_heldout_any": 100,
+          "precision_tuning_any": 100,
+          "auto_threshold": 0,
+          "tuning": {
+            "n": 6,
+            "precision": 100,
+            "recall": 17.1
+          },
+          "heldout": {
+            "n": 6,
+            "precision": 100,
+            "recall": 11.1
+          }
+        },
+        {
+          "field": "junk",
+          "method": "rule:no_letters",
+          "review_threshold": null,
+          "suggestions_heldout": 4,
+          "precision_heldout_any": 100,
+          "precision_tuning_any": 100,
+          "auto_threshold": null,
+          "tuning": {
+            "n": 0,
+            "precision": null,
+            "recall": 0
+          },
+          "heldout": {
+            "n": 0,
+            "precision": null,
+            "recall": 0
+          }
+        },
+        {
+          "field": "junk",
+          "method": "rule:repeated",
+          "review_threshold": null,
+          "suggestions_heldout": 7,
+          "precision_heldout_any": 100,
+          "precision_tuning_any": 100,
+          "auto_threshold": null,
+          "tuning": {
+            "n": 0,
+            "precision": null,
+            "recall": 0
+          },
+          "heldout": {
+            "n": 0,
+            "precision": null,
+            "recall": 0
+          }
+        },
+        {
+          "field": "junk",
+          "method": "rule:no_vowels",
+          "review_threshold": null,
+          "suggestions_heldout": 2,
+          "precision_heldout_any": 100,
+          "precision_tuning_any": 33.3,
+          "auto_threshold": null,
+          "tuning": {
+            "n": 0,
+            "precision": null,
+            "recall": 0
+          },
+          "heldout": {
+            "n": 0,
+            "precision": null,
+            "recall": 0
+          }
+        },
+        {
+          "field": "junk",
+          "method": "gliner-rescued:no_vowels",
+          "review_threshold": null,
+          "sweep": [
+            {
+              "t": 0.8,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.84,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.86,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.88,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.9,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.92,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.94,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.96,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            }
+          ],
+          "suggestions_heldout": 1,
+          "precision_heldout_any": 100,
+          "precision_tuning_any": null,
+          "auto_threshold": null,
+          "tuning": {
+            "n": 0,
+            "precision": null,
+            "recall": 0
+          },
+          "heldout": {
+            "n": 0,
+            "precision": null,
+            "recall": 0
+          }
+        },
+        {
+          "field": "junk",
+          "method": "gliner-rescued:digits",
+          "review_threshold": null,
+          "sweep": [
+            {
+              "t": 0.8,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.84,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.86,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.88,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.9,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.92,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.94,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            },
+            {
+              "t": 0.96,
+              "tuning": "0/0",
+              "heldout": "0/0"
+            }
+          ],
+          "suggestions_heldout": 2,
+          "precision_heldout_any": 100,
+          "precision_tuning_any": 100,
+          "auto_threshold": null,
+          "tuning": {
+            "n": 0,
+            "precision": null,
+            "recall": 0
+          },
+          "heldout": {
+            "n": 0,
+            "precision": null,
+            "recall": 0
+          }
+        }
+      ],
+      "levels": [
+        {
+          "method": "rule",
+          "heldout_level_right": 86,
+          "n": 86
+        },
+        {
+          "method": "e5",
+          "heldout_level_right": 62.2,
+          "n": 254
+        }
+      ],
+      "ms": {
+        "title e5": {
+          "n": 1,
+          "ms": 7216.896374999998
+        },
+        "title qwen": {
+          "n": 60,
+          "ms": 29592.73366299999
+        },
+        "industry e5": {
+          "n": 1,
+          "ms": 1055.2539590000015
+        },
+        "industry qwen": {
+          "n": 3,
+          "ms": 912.339040999992
+        },
+        "place gliner": {
+          "n": 2,
+          "ms": 1204.7594579999932
+        },
+        "place qwen": {
+          "n": 2,
+          "ms": 1226.673833000008
+        },
+        "company e5": {
+          "n": 1,
+          "ms": 33.64458300000115
+        },
+        "junk gliner": {
+          "n": 30,
+          "ms": 279.8910840000317
+        }
+      },
+      "status": {
+        "availableMemory": 34016140950,
+        "batteryPercent": 80,
+        "loaded": [
+          {
+            "idleSeconds": 0,
+            "key": "/Users/faisalislam/.climbos-worktrees/stage2b-models/models/e5-small/dd476dd0c2514e9b9be83aeb3853fac0763e0bdf4a71645407587d77c48a2d88/model.onnx|/Users/faisalislam/.climbos-worktrees/stage2b-models/models/e5-small/0b44a9d7b51c3c62626640cda0e2c2f70fdacdc25bbbd68038369d14ebdf4c39/tokenizer.json|256",
+            "kind": "embed"
+          },
+          {
+            "idleSeconds": 0,
+            "key": "/Users/faisalislam/.climbos-worktrees/stage2b-models/models/gliner-multi/995058c82c5f570601dd8a0ba74ee60a392f764268bc5f628455e44dd3b476ec/model.onnx|/Users/faisalislam/.climbos-worktrees/stage2b-models/models/gliner-multi/914bd3c8fb7b525af9e23b60d0ec7b1248ddb2b99014efd9c02ebeb022f8cab7/tokenizer.json",
+            "kind": "entities"
+          },
+          {
+            "idleSeconds": 0,
+            "key": "/Users/faisalislam/.climbos-worktrees/stage2b-models/models/qwen3-1.7b/b139949c5bd74937ad8ed8c8cf3d9ffb1e99c866c823204dc42c0d91fa181897/model.gguf",
+            "kind": "llm"
+          }
+        ],
+        "memoryPressure": "normal",
+        "onBattery": false,
+        "peakMemory": 2833678336,
+        "runtimes": {
+          "llama": true,
+          "metal": true,
+          "onnx": true
+        },
+        "tier": "16gb",
+        "totalMemory": 51539607552
+      }
+    }
+  }
+}

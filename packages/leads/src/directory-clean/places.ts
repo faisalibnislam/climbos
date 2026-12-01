@@ -71,8 +71,12 @@ const CITIES: Readonly<Record<string, [string, string, string | null]>> = Object
 const AREA_WRAP = /^(?:greater|grand|grande|metro|metropolitan|region|region de|région de|großraum|grossraum|metropolregion|area de|área de|area metropolitana de|área metropolitana de|zona de|agglomeration de)\s+|\s+(?:bay area|metropolitan area|metro area|metroplex|area|region|metropolitan|metro|and surroundings|und umgebung|et environs|y alrededores|umgebung)$/i;
 /** Not a place at all. */
 const NO_PLACE = /^(?:remote|anywhere|worldwide|global|home ?office|telecommute|telework|teletravail|télétravail|remoto|teletrabajo|n\/?a|none|unknown|tbd|tba|-+|\?+|various|multiple|several|everywhere|online|virtual)$/i;
-/** A street or a postbox: a number and a street word, or a number first. */
-const STREET = /(?:^\d+[a-z]?\s+\p{L}|\b(?:street|st\.|road|rd\.?|avenue|ave\.?|boulevard|blvd|lane|drive|suite|ste\.?|floor|po box|p\.o\. box|apt|unit|strasse|straße|str\.|weg|platz|allee|gasse|rue|avenue|bd|chemin|impasse|calle|avenida|avda|plaza|paseo|carrer|via|piso)\b.*\d|\d.*\b(?:street|st|road|rd|avenue|ave|lane|drive|strasse|straße|str|weg|platz|rue|calle|avenida|via)\b)/iu;
+/** Street words: whole words, or the end of a German compound ("Hauptstraße"). */
+const STREET_WORD = /(?:\b(?:street|st\.|road|rd\.?|avenue|ave\.?|boulevard|blvd|lane|drive|suite|ste\.?|floor|po box|p\.o\. box|apt|unit|rue|bd|chemin|impasse|calle|avenida|avda|plaza|paseo|carrer|via|piso)\b|(?:strasse|straße|str\.|gasse|allee|platz|weg|ring|damm)\b)/iu;
+/** A street or a postbox: a number with a street word, or a house number before words ("12 High Street", "Rue de Rivoli 10"). */
+const STREET = { test: (s: string) => (/\d/.test(s) && STREET_WORD.test(s)) || /^\d{1,4}[a-z]?\s+\p{L}/iu.test(s) };
+/** A postcode before the city ("80331 München", "1000 Bruxelles"). */
+const POSTCODE_CITY = /^\d{4,5}\s+(\p{L}.*)$/u;
 /** A postcode on its own (US, DE, FR, ES, UK, CA, NL...). */
 const POSTCODE = /^(?:[a-z]{1,2}-?)?\d{4,5}(?:-\d{4})?$|^[a-z]{1,2}\d[a-z\d]?\s*\d[a-z]{2}$|^[a-z]\d[a-z]\s*\d[a-z]\d$|^\d{4}\s?[a-z]{2}$/i;
 
@@ -90,7 +94,10 @@ function cityOf(part: string): { city: string; country: string | null; state: st
   const unwrapped = part.replace(AREA_WRAP, "").replace(AREA_WRAP, "").trim() || part;
   const known = CITIES[fold(unwrapped)];
   if (known) return { city: known[0], country: known[1], state: known[2] };
-  return { city: cleanCity(unwrapped).city ?? unwrapped, country: null, state: null };
+  const cleaned = cleanCity(unwrapped).city ?? unwrapped;
+  const alias = CITIES[fold(cleaned)];
+  if (alias) return { city: alias[0], country: alias[1], state: alias[2] };
+  return { city: cleaned, country: null, state: null };
 }
 
 export type PlaceRuling = { suggestion: PlaceSuggestion; confidence: number; reason: string; complete: boolean };
@@ -105,7 +112,14 @@ export function placeByRules(city: string | null, state: string | null, country:
   const reasons: string[] = [];
   for (const [text, from] of [[city, "city"], [state, "state"], [country, "country"]] as const) {
     if (!text) continue;
-    for (const p of text.split(/\s*[,;|]\s*|\s+[-–]\s+/)) if (p.trim()) parts.push({ text: p.trim(), from });
+    for (const raw of text.split(/\s*[,;|]\s*|\s+[-–]\s+/)) {
+      const p = raw.trim();
+      if (!p) continue;
+      // "Sydney NSW 2000", "Seattle WA": a state code at the end of a city part.
+      const m = from === "city" ? /^(\p{L}[\p{L}' .-]*?)\s+([A-Z]{2,3})(?:\s+\d{4,5}(?:-\d{4})?)?$/u.exec(p) : null;
+      if (m && stateCode(m[2]!)) parts.push({ text: m[1]!, from }, { text: m[2]!, from });
+      else parts.push({ text: p, from });
+    }
   }
   if (!parts.length) return null;
   let given: string | null = null;
@@ -114,6 +128,7 @@ export function placeByRules(city: string | null, state: string | null, country:
   let outState: string | null = null;
   let outCity: string | null = null;
   let freeState = false;
+  let fromCity = false;
   const unknown: string[] = [];
   let dropped = 0;
   for (const p of parts) {
@@ -122,12 +137,13 @@ export function placeByRules(city: string | null, state: string | null, country:
       reasons.push(`"${p.text}" isn't a place`);
       continue;
     }
-    if (STREET.test(p.text) || POSTCODE.test(p.text)) {
+    const pc = POSTCODE_CITY.exec(p.text);
+    if (!pc && (STREET.test(p.text) || POSTCODE.test(p.text))) {
       dropped++;
       continue;
     }
-    // "Paris 75008", "10115 Berlin", "IL 62704": the postcode dropped.
-    const text = p.text.replace(/\b\d{4,5}(?:-\d{4})?\b/g, "").replace(/\s+/g, " ").trim();
+    // "Paris 75008", "10115 Berlin", "IL 62704", "Dublin 2": the postcode or district number dropped.
+    const text = (pc ? pc[1]! : p.text).replace(/\b\d{4,5}(?:-\d{4})?\b/g, "").replace(/\s+\d{1,2}$/, "").replace(/\s+/g, " ").trim();
     if (text !== p.text) dropped++;
     if (!text) continue;
     const short = /^[A-Za-z]{2,3}$/.test(text);
@@ -136,14 +152,17 @@ export function placeByRules(city: string | null, state: string | null, country:
     let kind: "country" | "state" | "city" | null;
     if (p.from === "country") kind = asCountry ? "country" : asState ? "state" : null;
     else if (p.from === "state") kind = asState ? "state" : asCountry ? "country" : null;
-    else if (!outCity) kind = asCountry && !short && !knownCity(text) ? "country" : asState && !short && !knownCity(text) ? "state" : "city";
+    // A code alone in the city column is a country when it can't be a state ("Remote - US").
+    else if (!outCity) kind = asCountry && (!short || !asState) && !knownCity(text) ? "country" : asState && !short && !knownCity(text) ? "state" : "city";
     // After the city a two-letter code is a state ("Springfield, IL") unless the city is known to be in that country ("Berlin, DE").
     else if (asState && short) kind = cityCountry && asCountry === cityCountry ? "country" : "state";
     else kind = asCountry ? "country" : asState ? "state" : null;
     if (kind === "country" && !given) given = asCountry;
-    else if (kind === "state" && !outState) {
+    else if (kind === "state" && (!outState || fromCity)) {
+      // A state written in the text wins over a well-known city's own.
       outState = asState!.code;
       stateCountry = asState!.country;
+      fromCity = false;
     } else if (kind === "city" && !outCity) {
       const ci = cityOf(text);
       outCity = ci.city;
@@ -152,6 +171,7 @@ export function placeByRules(city: string | null, state: string | null, country:
       if (ci.state && !outState) {
         outState = ci.state;
         stateCountry = ci.country;
+        fromCity = true;
       }
     } else if (!kind && outCity && !outState && p.from !== "country") {
       // A region the state list doesn't know ("Munich, Bavaria, Germany"), kept as written.
@@ -164,7 +184,7 @@ export function placeByRules(city: string | null, state: string | null, country:
   const inferred = given ? null : stateCountry ? "state" : cityCountry ? "city" : null;
   // A well-known city's own state only when the country agrees ("Paris, TX" is Texas's Paris).
   if (outState && cityCountry && stateCountry && cityCountry !== stateCountry && outCity && knownCity(outCity)?.[2] === outState) outState = null;
-  if (freeState && !given) unknown.push(outState ?? "");
+  if (freeState && !outCountry) unknown.push(outState ?? "");
   const suggestion: PlaceSuggestion = { city: outCity, state: outState, country: outCountry };
   const same = suggestion.city === city && suggestion.state === state && suggestion.country === country;
   if (same) return null;
@@ -178,7 +198,7 @@ export function placeByRules(city: string | null, state: string | null, country:
 }
 
 /** True when a place's text holds a street or house number: such values stay on this Mac, out of the shared cache. */
-export const hasStreet = (s: string | null | undefined) => !!s && STREET.test(s);
+export const hasStreet = (s: string | null | undefined) => !!s && s.split(/\s*[,;|]\s*/).some((p) => STREET.test(p) && !POSTCODE_CITY.test(p));
 
 /** Folded city names the rules know (for checking a model's answer). */
 export const knownCity = (s: string) => CITIES[fold(s)] ?? null;

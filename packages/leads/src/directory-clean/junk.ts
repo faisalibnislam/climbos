@@ -40,6 +40,15 @@ export const JUNK_CONFIDENCE: Record<JunkReason, number> = {
   no_vowels: 0.8,
 };
 
+/** Team inboxes in German, French and Spanish the import's list doesn't have. */
+export const MORE_ROLE_LOCALS = [
+  "kontakt", "contacto", "contato", "bonjour", "hola", "hallo", "buero", "bureau", "verkauf", "vertrieb", "ventas", "ventes", "commercial", "comercial",
+  "rh", "rrhh", "empleo", "emploi", "karriere", "bewerbung", "recrutement", "facturation", "facturacion", "factura", "rechnung", "rechnungen", "buchhaltung",
+  "comptabilite", "compta", "administracion", "verwaltung", "secretariat", "secretaria", "sekretariat", "accueil", "recepcion", "empfang", "prensa",
+  "kundenservice", "service-client", "serviceclient", "atencionalcliente", "reservierung", "reservation", "reservas", "anfrage", "anfragen", "pedidos", "commandes",
+];
+const ROLES: ReadonlySet<string> = new Set([...ROLE_LOCALS, ...MORE_ROLE_LOCALS]);
+
 const TEST_WORDS = ["test", "testing", "tester", "testuser", "demo", "dummy", "sample", "placeholder", "fake", "example", "beispiel", "exemple", "ejemplo", "prueba", "essai", "asdf", "qwerty", "lorem", "ipsum"];
 const TEST_RE = new RegExp(`(^|[^\\p{L}])(${TEST_WORDS.join("|")})([^\\p{L}]|$)`, "u");
 
@@ -52,7 +61,7 @@ export function junkOf(p: JunkInput): JunkHit | null {
   const n = fold(name).replace(/\s+/g, " ").trim();
   const local = p.email ? p.email.toLowerCase().split("@")[0]!.split("+")[0]! : null;
   const hit = (reason: JunkReason, key: string): JunkHit => ({ reason, key, confidence: JUNK_CONFIDENCE[reason] });
-  if (local && ROLE_LOCALS.has(local)) return name ? hit("role_named", local) : hit("role_only", local);
+  if (local && ROLES.has(local)) return name ? hit("role_named", local) : hit("role_only", local);
   if (!name || isPlaceholderName(name)) return null;
   if (TEST_RE.test(n)) return hit("test_name", n);
   if (/\d/.test(n)) return hit("digits", n);
@@ -69,7 +78,7 @@ const sq = (s: string) => `'${s.replace(/'/g, "''")}'`;
  * (id, reason, key, confidence). `placeholder` is the SQL list of the import's placeholder names.
  */
 export function junkSql(people: string, placeholders: readonly string[]): string {
-  const roles = `[${[...ROLE_LOCALS].map(sq).join(", ")}]`;
+  const roles = `[${[...ROLES].map(sq).join(", ")}]`;
   const ph = `[${placeholders.map(sq).join(", ")}]`;
   const conf = (r: JunkReason) => JUNK_CONFIDENCE[r];
   return `(

@@ -3,7 +3,7 @@ import { companyGroupByRules } from "./companies";
 import { industryByRules } from "./industries";
 import { IndustryE5, industryByQwen, nameSimilarity, placeByGliner, placeByQwen, TitleE5, titleByQwen } from "./models";
 import { placeByRules } from "./places";
-import { statusFor, type CleanStatus } from "./thresholds";
+import { statusFor, THRESHOLDS, type CleanStatus } from "./thresholds";
 import { titleByRules } from "./titles";
 import { RULES_MODEL, type CleanField, type CleanItem, type CleanModels, type CompanySuggestion, type IndustrySuggestion, type PlaceSuggestion, type TitleSuggestion, type Verdict } from "./types";
 
@@ -100,7 +100,8 @@ export async function modelPhase(field: CleanField, items: readonly CleanItem[],
         const g = await placeByGliner(models, text);
         if (g) verdicts.push(verdict("place", it.key, g.suggestion, "gliner", g.score, models.versions.entities ?? "gliner", "read by GLiNER"));
       }
-    } else if (field === "company" && models.has.embed) {
+    } else if (field === "company" && models.has.embed && THRESHOLDS.company.e5) {
+      // (Off since the gate: e5 judged name pairs worse than chance. Kept for when a better model is measured.)
       const sims = await nameSimilarity(models, part.map((x) => ({ a: x.value, b: x.canonical ?? x.value })));
       part.forEach((it, n) =>
         verdicts.push(verdict("company", it.key, { name: it.canonical!, evidence: "similar by e5; the same domain" } as CompanySuggestion, "e5", sims[n]!, models.versions.embed ?? "e5", `reads like ${it.canonical} (e5), same domain`)),

@@ -1,0 +1,2902 @@
+{
+ "about": "Hand-labelled values for the Directory's AI clean-up gate (directory-clean.ts). Titles also come from companies/*/truth.json (real team pages, labelled for the 2b gate). Values were written to look like what contact files hold; labels are what a careful person would file them under. 'other' means no department should be given. A place's expected country is null when the text doesn't say it.",
+ "titles": [
+  [
+   "de",
+   "Vertriebsleiterin",
+   "sales",
+   "head"
+  ],
+  [
+   "de",
+   "Leiter Einkauf",
+   "operations",
+   "head"
+  ],
+  [
+   "de",
+   "Teamleiter Kundenservice",
+   "customer_success",
+   "manager"
+  ],
+  [
+   "de",
+   "Geschäftsführer",
+   "executive",
+   "c_suite"
+  ],
+  [
+   "de",
+   "Geschäftsführende Gesellschafterin",
+   "executive",
+   "c_suite"
+  ],
+  [
+   "de",
+   "Inhaber",
+   "executive",
+   "owner"
+  ],
+  [
+   "de",
+   "Softwareentwickler",
+   "engineering",
+   "staff"
+  ],
+  [
+   "de",
+   "Senior Softwareentwicklerin",
+   "engineering",
+   "senior"
+  ],
+  [
+   "de",
+   "Personalreferentin",
+   "human_resources",
+   "staff"
+  ],
+  [
+   "de",
+   "Leiterin Personalabteilung",
+   "human_resources",
+   "head"
+  ],
+  [
+   "de",
+   "Buchhalterin",
+   "finance",
+   "staff"
+  ],
+  [
+   "de",
+   "Leiter Finanzen und Controlling",
+   "finance",
+   "head"
+  ],
+  [
+   "de",
+   "Marketingleiter",
+   "marketing",
+   "head"
+  ],
+  [
+   "de",
+   "Projektleiter Bau",
+   "operations",
+   "manager"
+  ],
+  [
+   "de",
+   "Rechtsanwältin",
+   "legal",
+   "staff"
+  ],
+  [
+   "de",
+   "Syndikusrechtsanwalt",
+   "legal",
+   "staff"
+  ],
+  [
+   "de",
+   "Leiter IT",
+   "information_technology",
+   "head"
+  ],
+  [
+   "de",
+   "Systemadministrator",
+   "information_technology",
+   "staff"
+  ],
+  [
+   "de",
+   "Werkstudent Marketing",
+   "marketing",
+   "intern"
+  ],
+  [
+   "de",
+   "Praktikantin Vertrieb",
+   "sales",
+   "intern"
+  ],
+  [
+   "de",
+   "Auszubildender Industriekaufmann",
+   "other",
+   "intern"
+  ],
+  [
+   "de",
+   "Außendienstmitarbeiter",
+   "sales",
+   "staff"
+  ],
+  [
+   "de",
+   "Key Account Managerin",
+   "sales",
+   "manager"
+  ],
+  [
+   "de",
+   "Lagerleiter",
+   "operations",
+   "head"
+  ],
+  [
+   "de",
+   "Produktmanagerin",
+   "product",
+   "manager"
+  ],
+  [
+   "de",
+   "Mediengestalterin",
+   "design",
+   "staff"
+  ],
+  [
+   "de",
+   "Lehrerin",
+   "education",
+   "staff"
+  ],
+  [
+   "de",
+   "Ärztin",
+   "medical",
+   "staff"
+  ],
+  [
+   "de",
+   "Pflegefachkraft",
+   "medical",
+   "staff"
+  ],
+  [
+   "de",
+   "Sachbearbeiterin",
+   "other",
+   "staff"
+  ],
+  [
+   "de",
+   "Bereichsleiter Logistik",
+   "operations",
+   "head"
+  ],
+  [
+   "de",
+   "Steuerberater",
+   "finance",
+   "staff"
+  ],
+  [
+   "de",
+   "Kundenbetreuerin",
+   "customer_success",
+   "staff"
+  ],
+  [
+   "de",
+   "Elektroniker",
+   "other",
+   "staff"
+  ],
+  [
+   "de",
+   "Vorstandsvorsitzender",
+   "executive",
+   "c_suite"
+  ],
+  [
+   "fr",
+   "Directeur commercial",
+   "sales",
+   "director"
+  ],
+  [
+   "fr",
+   "Directrice des ressources humaines",
+   "human_resources",
+   "director"
+  ],
+  [
+   "fr",
+   "Responsable comptabilité",
+   "finance",
+   "manager"
+  ],
+  [
+   "fr",
+   "Ingénieur commercial",
+   "sales",
+   "staff"
+  ],
+  [
+   "fr",
+   "Développeur full stack",
+   "engineering",
+   "staff"
+  ],
+  [
+   "fr",
+   "Chef de projet informatique",
+   "information_technology",
+   "manager"
+  ],
+  [
+   "fr",
+   "Gérant",
+   "executive",
+   "c_suite"
+  ],
+  [
+   "fr",
+   "Président directeur général",
+   "executive",
+   "c_suite"
+  ],
+  [
+   "fr",
+   "Fondatrice",
+   "executive",
+   "founder"
+  ],
+  [
+   "fr",
+   "Chargée de communication",
+   "marketing",
+   "staff"
+  ],
+  [
+   "fr",
+   "Responsable marketing digital",
+   "marketing",
+   "manager"
+  ],
+  [
+   "fr",
+   "Acheteur",
+   "operations",
+   "staff"
+  ],
+  [
+   "fr",
+   "Responsable logistique",
+   "operations",
+   "manager"
+  ],
+  [
+   "fr",
+   "Juriste",
+   "legal",
+   "staff"
+  ],
+  [
+   "fr",
+   "Avocate associée",
+   "legal",
+   "partner"
+  ],
+  [
+   "fr",
+   "Comptable",
+   "finance",
+   "staff"
+  ],
+  [
+   "fr",
+   "Contrôleur de gestion",
+   "finance",
+   "staff"
+  ],
+  [
+   "fr",
+   "Chargé de recrutement",
+   "human_resources",
+   "staff"
+  ],
+  [
+   "fr",
+   "Conseillère clientèle",
+   "customer_success",
+   "staff"
+  ],
+  [
+   "fr",
+   "Chef de produit",
+   "product",
+   "manager"
+  ],
+  [
+   "fr",
+   "Graphiste",
+   "design",
+   "staff"
+  ],
+  [
+   "fr",
+   "Stagiaire marketing",
+   "marketing",
+   "intern"
+  ],
+  [
+   "fr",
+   "Alternant développeur",
+   "engineering",
+   "intern"
+  ],
+  [
+   "fr",
+   "Infirmière",
+   "medical",
+   "staff"
+  ],
+  [
+   "fr",
+   "Professeur des écoles",
+   "education",
+   "staff"
+  ],
+  [
+   "fr",
+   "Technicien de maintenance",
+   "operations",
+   "staff"
+  ],
+  [
+   "fr",
+   "Directeur administratif et financier",
+   "finance",
+   "director"
+  ],
+  [
+   "fr",
+   "Responsable qualité",
+   "operations",
+   "manager"
+  ],
+  [
+   "fr",
+   "Conducteur de travaux",
+   "operations",
+   "staff"
+  ],
+  [
+   "es",
+   "Jefe de ventas",
+   "sales",
+   "head"
+  ],
+  [
+   "es",
+   "Directora de marketing",
+   "marketing",
+   "director"
+  ],
+  [
+   "es",
+   "Gerente general",
+   "executive",
+   "c_suite"
+  ],
+  [
+   "es",
+   "Director general",
+   "executive",
+   "c_suite"
+  ],
+  [
+   "es",
+   "Fundador y CEO",
+   "executive",
+   "founder"
+  ],
+  [
+   "es",
+   "Desarrolladora web",
+   "engineering",
+   "staff"
+  ],
+  [
+   "es",
+   "Ingeniero de software",
+   "engineering",
+   "staff"
+  ],
+  [
+   "es",
+   "Responsable de compras",
+   "operations",
+   "manager"
+  ],
+  [
+   "es",
+   "Contable",
+   "finance",
+   "staff"
+  ],
+  [
+   "es",
+   "Directora financiera",
+   "finance",
+   "director"
+  ],
+  [
+   "es",
+   "Técnico de recursos humanos",
+   "human_resources",
+   "staff"
+  ],
+  [
+   "es",
+   "Abogada",
+   "legal",
+   "staff"
+  ],
+  [
+   "es",
+   "Asesor jurídico",
+   "legal",
+   "staff"
+  ],
+  [
+   "es",
+   "Comercial",
+   "sales",
+   "staff"
+  ],
+  [
+   "es",
+   "Asesora comercial",
+   "sales",
+   "staff"
+  ],
+  [
+   "es",
+   "Responsable de atención al cliente",
+   "customer_success",
+   "manager"
+  ],
+  [
+   "es",
+   "Diseñadora gráfica",
+   "design",
+   "staff"
+  ],
+  [
+   "es",
+   "Jefe de producto",
+   "product",
+   "head"
+  ],
+  [
+   "es",
+   "Administrador de sistemas",
+   "information_technology",
+   "staff"
+  ],
+  [
+   "es",
+   "Becaria de comunicación",
+   "marketing",
+   "intern"
+  ],
+  [
+   "es",
+   "Enfermera",
+   "medical",
+   "staff"
+  ],
+  [
+   "es",
+   "Profesora",
+   "education",
+   "staff"
+  ],
+  [
+   "es",
+   "Jefe de obra",
+   "operations",
+   "head"
+  ],
+  [
+   "es",
+   "Encargado de almacén",
+   "operations",
+   "manager"
+  ],
+  [
+   "es",
+   "Auxiliar administrativo",
+   "other",
+   "entry"
+  ],
+  [
+   "es",
+   "Socio director",
+   "executive",
+   "partner"
+  ],
+  [
+   "es",
+   "Consejero delegado",
+   "executive",
+   "c_suite"
+  ],
+  [
+   "en",
+   "VP, Eng & Ops (EMEA)",
+   "engineering",
+   "vp"
+  ],
+  [
+   "en",
+   "Head of Sales - France",
+   "sales",
+   "head"
+  ],
+  [
+   "en",
+   "Head of Marketing Germany",
+   "marketing",
+   "head"
+  ],
+  [
+   "en",
+   "Sales Director (DACH)",
+   "sales",
+   "director"
+  ],
+  [
+   "en",
+   "Marketing Manager, North America",
+   "marketing",
+   "manager"
+  ],
+  [
+   "en",
+   "EMEA Partner Manager",
+   "sales",
+   "manager"
+  ],
+  [
+   "en",
+   "Store Associate",
+   "other",
+   "staff"
+  ],
+  [
+   "en",
+   "Barista",
+   "other",
+   "staff"
+  ],
+  [
+   "en",
+   "Warehouse Associate",
+   "operations",
+   "staff"
+  ],
+  [
+   "en",
+   "Plant Manager",
+   "operations",
+   "manager"
+  ],
+  [
+   "en",
+   "Electrician",
+   "other",
+   "staff"
+  ],
+  [
+   "en",
+   "Truck Driver",
+   "operations",
+   "staff"
+  ],
+  [
+   "en",
+   "Copy Chief",
+   "marketing",
+   "head"
+  ],
+  [
+   "en",
+   "Growth Hacker",
+   "marketing",
+   "staff"
+  ],
+  [
+   "en",
+   "Solutions Consultant",
+   "sales",
+   "staff"
+  ],
+  [
+   "en",
+   "Implementation Specialist",
+   "customer_success",
+   "staff"
+  ],
+  [
+   "en",
+   "Data Scientist",
+   "engineering",
+   "staff"
+  ],
+  [
+   "en",
+   "Machine Learning Researcher",
+   "engineering",
+   "staff"
+  ],
+  [
+   "en",
+   "Talent Partner",
+   "human_resources",
+   "staff"
+  ],
+  [
+   "en",
+   "Paralegal II",
+   "legal",
+   "staff"
+  ],
+  [
+   "en",
+   "Office Manager",
+   "operations",
+   "manager"
+  ],
+  [
+   "en",
+   "Pastor",
+   "other",
+   "staff"
+  ],
+  [
+   "en",
+   "Superintendent of Schools",
+   "education",
+   "director"
+  ]
+ ],
+ "industries": [
+  [
+   "de",
+   "Maschinenbau",
+   "Industrial Machinery Manufacturing"
+  ],
+  [
+   "de",
+   "Automobilzulieferer",
+   "Motor Vehicle Parts Manufacturing"
+  ],
+  [
+   "de",
+   "Bauunternehmen",
+   "Construction"
+  ],
+  [
+   "de",
+   "Einzelhandel",
+   "Retail"
+  ],
+  [
+   "de",
+   "Großhandel Elektrotechnik",
+   "Wholesale"
+  ],
+  [
+   "de",
+   "Versicherungsmakler",
+   "Insurance"
+  ],
+  [
+   "de",
+   "Immobilienverwaltung",
+   "Real Estate"
+  ],
+  [
+   "de",
+   "Logistikdienstleister",
+   "Transportation, Logistics, Supply Chain and Storage"
+  ],
+  [
+   "de",
+   "Unternehmensberatung",
+   "Business Consulting and Services"
+  ],
+  [
+   "de",
+   "Rechtsanwaltskanzlei",
+   "Law Practice"
+  ],
+  [
+   "de",
+   "Steuerberatung",
+   "Accounting"
+  ],
+  [
+   "de",
+   "Softwareentwicklung",
+   "Software Development"
+  ],
+  [
+   "de",
+   "IT-Dienstleistungen",
+   "IT Services and IT Consulting"
+  ],
+  [
+   "de",
+   "Werbeagentur",
+   "Advertising Services"
+  ],
+  [
+   "de",
+   "Lebensmittelindustrie",
+   "Food and Beverage Manufacturing"
+  ],
+  [
+   "de",
+   "Gastronomie",
+   "Restaurants"
+  ],
+  [
+   "de",
+   "Pharmaindustrie",
+   "Pharmaceutical Manufacturing"
+  ],
+  [
+   "de",
+   "Medizintechnik",
+   "Medical Equipment Manufacturing"
+  ],
+  [
+   "de",
+   "Erneuerbare Energien",
+   "Renewable Energy Power Generation"
+  ],
+  [
+   "de",
+   "Personalvermittlung",
+   "Staffing and Recruiting"
+  ],
+  [
+   "de",
+   "Architekturbüro",
+   "Architecture and Planning"
+  ],
+  [
+   "de",
+   "Chemische Industrie",
+   "Chemical Manufacturing"
+  ],
+  [
+   "de",
+   "Krankenhaus",
+   "Hospitals and Health Care"
+  ],
+  [
+   "de",
+   "Spedition",
+   "Truck Transportation"
+  ],
+  [
+   "de",
+   "Hochschule",
+   "Higher Education"
+  ],
+  [
+   "de",
+   "Öffentliche Verwaltung",
+   "Government Administration"
+  ],
+  [
+   "de",
+   "Sanitär und Heizung",
+   "Specialty Trade Contractors"
+  ],
+  [
+   "fr",
+   "Construction mécanique",
+   "Industrial Machinery Manufacturing"
+  ],
+  [
+   "fr",
+   "BTP",
+   "Construction"
+  ],
+  [
+   "fr",
+   "Commerce de détail",
+   "Retail"
+  ],
+  [
+   "fr",
+   "Commerce de gros",
+   "Wholesale"
+  ],
+  [
+   "fr",
+   "Assurances",
+   "Insurance"
+  ],
+  [
+   "fr",
+   "Immobilier",
+   "Real Estate"
+  ],
+  [
+   "fr",
+   "Logistique et transport",
+   "Transportation, Logistics, Supply Chain and Storage"
+  ],
+  [
+   "fr",
+   "Conseil en management",
+   "Business Consulting and Services"
+  ],
+  [
+   "fr",
+   "Cabinet d'avocats",
+   "Law Practice"
+  ],
+  [
+   "fr",
+   "Expertise comptable",
+   "Accounting"
+  ],
+  [
+   "fr",
+   "Édition de logiciels",
+   "Software Development"
+  ],
+  [
+   "fr",
+   "Services informatiques",
+   "IT Services and IT Consulting"
+  ],
+  [
+   "fr",
+   "Agence de publicité",
+   "Advertising Services"
+  ],
+  [
+   "fr",
+   "Agroalimentaire",
+   "Food and Beverage Manufacturing"
+  ],
+  [
+   "fr",
+   "Hôtellerie-restauration",
+   "Hospitality"
+  ],
+  [
+   "fr",
+   "Industrie pharmaceutique",
+   "Pharmaceutical Manufacturing"
+  ],
+  [
+   "fr",
+   "Énergies renouvelables",
+   "Renewable Energy Power Generation"
+  ],
+  [
+   "fr",
+   "Recrutement et intérim",
+   "Staffing and Recruiting"
+  ],
+  [
+   "fr",
+   "Enseignement supérieur",
+   "Higher Education"
+  ],
+  [
+   "fr",
+   "Banque",
+   "Banking"
+  ],
+  [
+   "fr",
+   "Santé",
+   "Hospitals and Health Care"
+  ],
+  [
+   "fr",
+   "Transport routier",
+   "Truck Transportation"
+  ],
+  [
+   "fr",
+   "Événementiel",
+   "Events Services"
+  ],
+  [
+   "fr",
+   "Cosmétique",
+   "Personal Care Product Manufacturing"
+  ],
+  [
+   "es",
+   "Construcción",
+   "Construction"
+  ],
+  [
+   "es",
+   "Comercio minorista",
+   "Retail"
+  ],
+  [
+   "es",
+   "Distribución mayorista",
+   "Wholesale"
+  ],
+  [
+   "es",
+   "Seguros",
+   "Insurance"
+  ],
+  [
+   "es",
+   "Inmobiliaria",
+   "Real Estate"
+  ],
+  [
+   "es",
+   "Logística",
+   "Transportation, Logistics, Supply Chain and Storage"
+  ],
+  [
+   "es",
+   "Consultoría",
+   "Business Consulting and Services"
+  ],
+  [
+   "es",
+   "Despacho de abogados",
+   "Law Practice"
+  ],
+  [
+   "es",
+   "Asesoría contable",
+   "Accounting"
+  ],
+  [
+   "es",
+   "Desarrollo de software",
+   "Software Development"
+  ],
+  [
+   "es",
+   "Servicios informáticos",
+   "IT Services and IT Consulting"
+  ],
+  [
+   "es",
+   "Agencia de publicidad",
+   "Advertising Services"
+  ],
+  [
+   "es",
+   "Alimentación y bebidas",
+   "Food and Beverage Manufacturing"
+  ],
+  [
+   "es",
+   "Hostelería",
+   "Hospitality"
+  ],
+  [
+   "es",
+   "Industria farmacéutica",
+   "Pharmaceutical Manufacturing"
+  ],
+  [
+   "es",
+   "Energías renovables",
+   "Renewable Energy Power Generation"
+  ],
+  [
+   "es",
+   "Selección de personal",
+   "Staffing and Recruiting"
+  ],
+  [
+   "es",
+   "Educación superior",
+   "Higher Education"
+  ],
+  [
+   "es",
+   "Banca",
+   "Banking"
+  ],
+  [
+   "es",
+   "Sanidad",
+   "Hospitals and Health Care"
+  ],
+  [
+   "es",
+   "Turismo",
+   "Travel Arrangements"
+  ],
+  [
+   "es",
+   "Clínica dental",
+   "Dentists"
+  ],
+  [
+   "es",
+   "Taller mecánico",
+   "Automotive Repair and Maintenance"
+  ],
+  [
+   "es",
+   "Fundación sin ánimo de lucro",
+   "Non-profit Organizations"
+  ],
+  [
+   "en",
+   "Software & IT Services",
+   "Software Development"
+  ],
+  [
+   "en",
+   "Plumbing contractor",
+   "Specialty Trade Contractors"
+  ],
+  [
+   "en",
+   "Dental clinic",
+   "Dentists"
+  ],
+  [
+   "en",
+   "B2B SaaS platform for HR teams",
+   "Software Development"
+  ],
+  [
+   "en",
+   "Commercial real estate brokerage",
+   "Real Estate"
+  ],
+  [
+   "en",
+   "Freight forwarding",
+   "Transportation, Logistics, Supply Chain and Storage"
+  ],
+  [
+   "en",
+   "Craft brewery",
+   "Breweries"
+  ],
+  [
+   "en",
+   "Wealth management",
+   "Investment Management"
+  ],
+  [
+   "en",
+   "Physical therapy practice",
+   "Physical, Occupational and Speech Therapists"
+  ],
+  [
+   "en",
+   "K-12 private school",
+   "Primary and Secondary Education"
+  ],
+  [
+   "en",
+   "Roofing & siding",
+   "Specialty Trade Contractors"
+  ],
+  [
+   "en",
+   "Cybersecurity consulting",
+   "Computer and Network Security"
+  ],
+  [
+   "en",
+   "Digital agency",
+   "Marketing Services"
+  ],
+  [
+   "en",
+   "Auto dealership",
+   "Retail Motor Vehicles"
+  ],
+  [
+   "en",
+   "Event venue",
+   "Events Services"
+  ],
+  [
+   "en",
+   "Veterinary hospital",
+   "Veterinary Services"
+  ],
+  [
+   "en",
+   "Landscaping services",
+   "Consumer Services"
+  ],
+  [
+   "en",
+   "Medical billing",
+   "Hospitals and Health Care"
+  ],
+  [
+   "en",
+   "Commercial cleaning",
+   "Facilities Services"
+  ],
+  [
+   "en",
+   "Home healthcare agency",
+   "Home Health Care Services"
+  ],
+  [
+   "en",
+   "Specialty coffee roaster",
+   "Food and Beverage Manufacturing"
+  ],
+  [
+   "en",
+   "Solar installer",
+   "Renewable Energy Power Generation"
+  ],
+  [
+   "en",
+   "Insurance brokerage",
+   "Insurance"
+  ],
+  [
+   "en",
+   "Payroll services",
+   "Human Resources Services"
+  ]
+ ],
+ "places": [
+  [
+   "Berlin, Germany",
+   null,
+   null,
+   "Berlin",
+   null,
+   "DE"
+  ],
+  [
+   "München, Bayern",
+   null,
+   null,
+   "Munich",
+   "Bayern",
+   "DE"
+  ],
+  [
+   "Greater Munich Area",
+   null,
+   null,
+   "Munich",
+   null,
+   "DE"
+  ],
+  [
+   "10115 Berlin",
+   null,
+   null,
+   "Berlin",
+   null,
+   "DE"
+  ],
+  [
+   "Paris 75008",
+   null,
+   "France",
+   "Paris",
+   null,
+   "FR"
+  ],
+  [
+   "Lyon, Auvergne-Rhône-Alpes, France",
+   null,
+   null,
+   "Lyon",
+   "Auvergne-Rhône-Alpes",
+   "FR"
+  ],
+  [
+   "Région de Paris",
+   null,
+   null,
+   "Paris",
+   null,
+   "FR"
+  ],
+  [
+   "Madrid, España",
+   null,
+   null,
+   "Madrid",
+   null,
+   "ES"
+  ],
+  [
+   "Barcelona, Cataluña, España",
+   null,
+   null,
+   "Barcelona",
+   "Cataluña",
+   "ES"
+  ],
+  [
+   "Sevilla",
+   null,
+   "Spanien",
+   "Seville",
+   null,
+   "ES"
+  ],
+  [
+   "Área de Valencia",
+   null,
+   null,
+   "Valencia",
+   null,
+   "ES"
+  ],
+  [
+   "Wien",
+   null,
+   "Österreich",
+   "Vienna",
+   null,
+   "AT"
+  ],
+  [
+   "Zürich",
+   null,
+   null,
+   "Zurich",
+   null,
+   "CH"
+  ],
+  [
+   "Genève, Suisse",
+   null,
+   null,
+   "Geneva",
+   null,
+   "CH"
+  ],
+  [
+   "London, UK",
+   null,
+   null,
+   "London",
+   null,
+   "GB"
+  ],
+  [
+   "Greater London",
+   null,
+   null,
+   "London",
+   null,
+   "GB"
+  ],
+  [
+   "London",
+   "ON",
+   "Canada",
+   "London",
+   "ON",
+   "CA"
+  ],
+  [
+   "123 Main St, Springfield, IL 62704",
+   null,
+   null,
+   "Springfield",
+   "IL",
+   "US"
+  ],
+  [
+   "500 Market Street, Suite 200, San Francisco, CA 94105",
+   null,
+   null,
+   "San Francisco",
+   "CA",
+   "US"
+  ],
+  [
+   "Austin, Texas",
+   null,
+   null,
+   "Austin",
+   "TX",
+   "US"
+  ],
+  [
+   "Austin",
+   "Texas",
+   null,
+   "Austin",
+   "TX",
+   "US"
+  ],
+  [
+   "San Francisco Bay Area",
+   null,
+   null,
+   "San Francisco",
+   "CA",
+   "US"
+  ],
+  [
+   "Greater Boston",
+   null,
+   null,
+   "Boston",
+   "MA",
+   "US"
+  ],
+  [
+   "New York, NY 10001",
+   null,
+   null,
+   "New York",
+   "NY",
+   "US"
+  ],
+  [
+   "NYC",
+   null,
+   null,
+   "New York",
+   "NY",
+   "US"
+  ],
+  [
+   "Remote",
+   null,
+   null,
+   null,
+   null,
+   null
+  ],
+  [
+   "Remote - US",
+   null,
+   null,
+   null,
+   null,
+   "US"
+  ],
+  [
+   "Toronto, Ontario, Canada",
+   null,
+   null,
+   "Toronto",
+   "ON",
+   "CA"
+  ],
+  [
+   "Montreal, QC",
+   null,
+   null,
+   "Montréal",
+   "QC",
+   "CA"
+  ],
+  [
+   "Sydney NSW 2000",
+   null,
+   null,
+   "Sydney",
+   "NSW",
+   "AU"
+  ],
+  [
+   "Melbourne, Victoria",
+   null,
+   null,
+   "Melbourne",
+   "VIC",
+   "AU"
+  ],
+  [
+   "Amsterdam, Netherlands",
+   null,
+   null,
+   "Amsterdam",
+   null,
+   "NL"
+  ],
+  [
+   "Den Haag",
+   null,
+   null,
+   "The Hague",
+   null,
+   "NL"
+  ],
+  [
+   "Bruxelles, Belgique",
+   null,
+   null,
+   "Brussels",
+   null,
+   "BE"
+  ],
+  [
+   "Lisboa, Portugal",
+   null,
+   null,
+   "Lisbon",
+   null,
+   "PT"
+  ],
+  [
+   "Milano, Italia",
+   null,
+   null,
+   "Milan",
+   null,
+   "IT"
+  ],
+  [
+   "Dublin 2, Ireland",
+   null,
+   null,
+   "Dublin",
+   null,
+   "IE"
+  ],
+  [
+   "Stockholm, Sweden",
+   null,
+   null,
+   "Stockholm",
+   null,
+   "SE"
+  ],
+  [
+   "København",
+   null,
+   null,
+   "Copenhagen",
+   null,
+   "DK"
+  ],
+  [
+   "Mexico City, CDMX",
+   null,
+   null,
+   "Mexico City",
+   null,
+   "MX"
+  ],
+  [
+   "São Paulo, SP, Brasil",
+   null,
+   null,
+   "São Paulo",
+   "SP",
+   "BR"
+  ],
+  [
+   "Buenos Aires, Argentina",
+   null,
+   null,
+   "Buenos Aires",
+   null,
+   "AR"
+  ],
+  [
+   "Singapore",
+   null,
+   null,
+   "Singapore",
+   null,
+   "SG"
+  ],
+  [
+   "Dubai, UAE",
+   null,
+   null,
+   "Dubai",
+   null,
+   "AE"
+  ],
+  [
+   "Bangalore, Karnataka, India",
+   null,
+   null,
+   "Bangalore",
+   "Karnataka",
+   "IN"
+  ],
+  [
+   "Denver",
+   "CO",
+   null,
+   "Denver",
+   "CO",
+   "US"
+  ],
+  [
+   "Portland",
+   "OR",
+   null,
+   "Portland",
+   "OR",
+   "US"
+  ],
+  [
+   "Portland",
+   "ME",
+   null,
+   "Portland",
+   "ME",
+   "US"
+  ],
+  [
+   "Paris",
+   "TX",
+   null,
+   "Paris",
+   "TX",
+   "US"
+  ],
+  [
+   "Springfield",
+   null,
+   null,
+   "Springfield",
+   null,
+   null
+  ],
+  [
+   "Frankfurt am Main",
+   null,
+   "Deutschland",
+   "Frankfurt",
+   null,
+   "DE"
+  ],
+  [
+   "Köln",
+   null,
+   null,
+   "Cologne",
+   null,
+   "DE"
+  ],
+  [
+   "Großraum Hamburg",
+   null,
+   null,
+   "Hamburg",
+   null,
+   "DE"
+  ],
+  [
+   "Stuttgart, Baden-Württemberg, Deutschland",
+   null,
+   null,
+   "Stuttgart",
+   "Baden-Württemberg",
+   "DE"
+  ],
+  [
+   "Toulouse, Occitanie",
+   null,
+   null,
+   "Toulouse",
+   "Occitanie",
+   "FR"
+  ],
+  [
+   "Bilbao, País Vasco",
+   null,
+   null,
+   "Bilbao",
+   "País Vasco",
+   "ES"
+  ],
+  [
+   "Málaga, Andalucía, Spain",
+   null,
+   null,
+   "Málaga",
+   "Andalucía",
+   "ES"
+  ],
+  [
+   "Rue de Rivoli 10, 75001 Paris",
+   null,
+   null,
+   "Paris",
+   null,
+   "FR"
+  ],
+  [
+   "Calle Mayor 5, 28013 Madrid",
+   null,
+   null,
+   "Madrid",
+   null,
+   "ES"
+  ],
+  [
+   "Hauptstraße 12, 80331 München",
+   null,
+   null,
+   "Munich",
+   null,
+   "DE"
+  ],
+  [
+   "Anywhere",
+   null,
+   null,
+   null,
+   null,
+   null
+  ],
+  [
+   "N/A",
+   null,
+   null,
+   null,
+   null,
+   null
+  ],
+  [
+   "Worldwide",
+   null,
+   null,
+   null,
+   null,
+   null
+  ],
+  [
+   "Chicago, IL, USA",
+   null,
+   null,
+   "Chicago",
+   "IL",
+   "US"
+  ],
+  [
+   "Seattle WA",
+   null,
+   null,
+   "Seattle",
+   "WA",
+   "US"
+  ],
+  [
+   "Atlanta Metropolitan Area",
+   null,
+   null,
+   "Atlanta",
+   "GA",
+   "US"
+  ],
+  [
+   "Dallas-Fort Worth Metroplex",
+   null,
+   null,
+   "Dallas-Fort Worth",
+   null,
+   null
+  ],
+  [
+   "Vancouver, BC",
+   null,
+   null,
+   "Vancouver",
+   "BC",
+   "CA"
+  ],
+  [
+   "Auckland, New Zealand",
+   null,
+   null,
+   "Auckland",
+   null,
+   "NZ"
+  ]
+ ],
+ "companies": [
+  [
+   "domain",
+   "acme.com",
+   "Acme Inc",
+   "ACME Holdings Ltd.",
+   true
+  ],
+  [
+   "domain",
+   "acme.com",
+   "Acme Inc",
+   "Acme Corporation",
+   true
+  ],
+  [
+   "domain",
+   "ibm.com",
+   "IBM",
+   "International Business Machines Corp",
+   true
+  ],
+  [
+   "domain",
+   "mueller-gmbh.com",
+   "Müller GmbH",
+   "Müller GmbH & Co. KG",
+   true
+  ],
+  [
+   "domain",
+   "dupont-sa.com",
+   "Dupont SA",
+   "DUPONT",
+   true
+  ],
+  [
+   "domain",
+   "garcia-sl.com",
+   "García S.L.",
+   "Garcia SL",
+   true
+  ],
+  [
+   "domain",
+   "northwind.com",
+   "Northwind Traders",
+   "Northwind",
+   true
+  ],
+  [
+   "domain",
+   "contoso.com",
+   "Contoso Ltd",
+   "Contoso Group",
+   true
+  ],
+  [
+   "domain",
+   "fabrikam.com",
+   "Fabrikam, Inc.",
+   "The Fabrikam Company",
+   true
+  ],
+  [
+   "domain",
+   "globex.com",
+   "Globex Corporation",
+   "Globex International",
+   true
+  ],
+  [
+   "domain",
+   "initech.com",
+   "Initech",
+   "Initech LLC",
+   true
+  ],
+  [
+   "domain",
+   "umbrella.com",
+   "Umbrella Corp (UK)",
+   "Umbrella Corporation",
+   true
+  ],
+  [
+   "domain",
+   "alphabet.com",
+   "Alphabet",
+   "Google",
+   false
+  ],
+  [
+   "domain",
+   "wpp.com",
+   "WPP",
+   "Ogilvy",
+   false
+  ],
+  [
+   "domain",
+   "acme.com",
+   "Acme Inc",
+   "Apex Widgets",
+   false
+  ],
+  [
+   "domain",
+   "unilever.com",
+   "Unilever",
+   "Dove",
+   false
+  ],
+  [
+   "domain",
+   "pg.com",
+   "Procter & Gamble",
+   "P&G",
+   true
+  ],
+  [
+   "domain",
+   "bmw.com",
+   "BMW",
+   "Bayerische Motoren Werke AG",
+   true
+  ],
+  [
+   "domain",
+   "sap.com",
+   "SAP",
+   "SAP SE",
+   true
+  ],
+  [
+   "domain",
+   "siemens.com",
+   "Siemens AG",
+   "Siemens Healthineers",
+   false
+  ],
+  [
+   "domain",
+   "lvmh.com",
+   "LVMH",
+   "Louis Vuitton",
+   false
+  ],
+  [
+   "domain",
+   "telefonica.com",
+   "Telefónica",
+   "Telefonica S.A.",
+   true
+  ],
+  [
+   "domain",
+   "kpmg.com",
+   "KPMG",
+   "KPMG LLP",
+   true
+  ],
+  [
+   "domain",
+   "deloitte.com",
+   "Deloitte",
+   "Deloitte Consulting",
+   false
+  ],
+  [
+   "place",
+   "berlin|DE",
+   "Bäckerei Schmidt GmbH",
+   "Bäckerei Schmidt",
+   true
+  ],
+  [
+   "place",
+   "paris|FR",
+   "Boulangerie Martin SARL",
+   "Boulangerie Martin",
+   true
+  ],
+  [
+   "place",
+   "madrid|ES",
+   "Talleres López S.L.",
+   "Talleres Lopez",
+   true
+  ],
+  [
+   "place",
+   "austin|US",
+   "Joe's Plumbing LLC",
+   "Joe's Plumbing",
+   true
+  ],
+  [
+   "place",
+   "austin|US",
+   "Joe's Plumbing",
+   "Joe's Plumbing & Heating",
+   false
+  ],
+  [
+   "place",
+   "austin|US",
+   "Smith Dental",
+   "Smith Dental Group",
+   true
+  ],
+  [
+   "none",
+   "",
+   "Acme Inc",
+   "Acme Incorporated",
+   false
+  ],
+  [
+   "none",
+   "",
+   "Delta Air",
+   "Delta Faucets",
+   false
+  ],
+  [
+   "none",
+   "",
+   "Apple",
+   "Apple Bank",
+   false
+  ],
+  [
+   "domain",
+   "stripe.com",
+   "Stripe",
+   "Stripe, Inc.",
+   true
+  ],
+  [
+   "domain",
+   "notion.so",
+   "Notion Labs",
+   "Notion",
+   true
+  ],
+  [
+   "domain",
+   "airbus.com",
+   "Airbus SE",
+   "Airbus",
+   true
+  ],
+  [
+   "domain",
+   "nestle.com",
+   "Nestlé S.A.",
+   "Nestle",
+   true
+  ],
+  [
+   "domain",
+   "inditex.com",
+   "Inditex",
+   "Industria de Diseño Textil S.A.",
+   true
+  ],
+  [
+   "domain",
+   "loreal.com",
+   "L'Oréal",
+   "LOreal Groupe",
+   true
+  ],
+  [
+   "domain",
+   "bosch.com",
+   "Robert Bosch GmbH",
+   "Bosch",
+   false
+  ],
+  [
+   "domain",
+   "bosch.com",
+   "Bosch",
+   "Bosch Rexroth",
+   false
+  ],
+  [
+   "domain",
+   "axa.com",
+   "AXA",
+   "AXA Group",
+   true
+  ],
+  [
+   "domain",
+   "santander.com",
+   "Banco Santander",
+   "Santander",
+   false
+  ],
+  [
+   "domain",
+   "bbva.com",
+   "BBVA",
+   "Banco Bilbao Vizcaya Argentaria",
+   true
+  ],
+  [
+   "domain",
+   "hsbc.com",
+   "HSBC Holdings plc",
+   "HSBC",
+   true
+  ],
+  [
+   "domain",
+   "shopify.com",
+   "Shopify Inc.",
+   "Shopify",
+   true
+  ],
+  [
+   "domain",
+   "salesforce.com",
+   "Salesforce",
+   "Slack",
+   false
+  ],
+  [
+   "domain",
+   "meta.com",
+   "Meta Platforms",
+   "Instagram",
+   false
+  ],
+  [
+   "domain",
+   "3m.com",
+   "3M",
+   "3M Company",
+   true
+  ],
+  [
+   "domain",
+   "ge.com",
+   "General Electric",
+   "GE",
+   true
+  ],
+  [
+   "domain",
+   "ups.com",
+   "United Parcel Service",
+   "UPS",
+   true
+  ],
+  [
+   "domain",
+   "hp.com",
+   "HP Inc.",
+   "Hewlett-Packard",
+   false
+  ],
+  [
+   "domain",
+   "kpmg.com",
+   "KPMG AG Wirtschaftsprüfungsgesellschaft",
+   "KPMG",
+   true
+  ],
+  [
+   "domain",
+   "capgemini.com",
+   "Capgemini",
+   "Capgemini Engineering",
+   false
+  ],
+  [
+   "domain",
+   "acme-legal.com",
+   "Acme Legal LLP",
+   "Acme Legal",
+   true
+  ],
+  [
+   "domain",
+   "smithandco.com",
+   "Smith & Co",
+   "Smith and Company",
+   true
+  ],
+  [
+   "domain",
+   "bakerbrothers.com",
+   "Baker Brothers",
+   "Baker Bros",
+   false
+  ],
+  [
+   "place",
+   "lyon|FR",
+   "Garage Durand",
+   "Garage Durand SARL",
+   true
+  ],
+  [
+   "place",
+   "sevilla|ES",
+   "Bar Manolo",
+   "Bar Manolo S.L.",
+   true
+  ],
+  [
+   "place",
+   "koeln|DE",
+   "Malerbetrieb Fischer",
+   "Malerbetrieb Fischer GmbH",
+   true
+  ],
+  [
+   "place",
+   "denver|US",
+   "Rocky Mountain Dental",
+   "Rocky Mountain Dental Group",
+   true
+  ],
+  [
+   "place",
+   "denver|US",
+   "Rocky Mountain Dental",
+   "Rocky Mountain Dental Lab",
+   false
+  ],
+  [
+   "place",
+   "toronto|CA",
+   "Maple Law",
+   "Maple Law LLP",
+   true
+  ],
+  [
+   "place",
+   "toronto|CA",
+   "Maple Law",
+   "Maple Leaf Law",
+   false
+  ],
+  [
+   "place",
+   "madrid|ES",
+   "Clínica Sol",
+   "Clinica Sol",
+   true
+  ],
+  [
+   "place",
+   "paris|FR",
+   "Le Petit Bistro",
+   "Petit Bistro",
+   true
+  ],
+  [
+   "none",
+   "",
+   "Acme Holdings Ltd.",
+   "ACME",
+   false
+  ],
+  [
+   "none",
+   "",
+   "Smith Dental",
+   "Smith Dental",
+   false
+  ],
+  [
+   "none",
+   "",
+   "Global Logistics",
+   "Global Logistics Inc",
+   false
+  ]
+ ],
+ "junk": [
+  [
+   null,
+   "info@acme.com",
+   true
+  ],
+  [
+   null,
+   "sales@bakery.fr",
+   true
+  ],
+  [
+   null,
+   "kontakt@firma.de",
+   true
+  ],
+  [
+   "Jane Roe",
+   "sales@acme.com",
+   true
+  ],
+  [
+   "Mark Doe",
+   "hello@studio.io",
+   true
+  ],
+  [
+   "Demo User 2",
+   "d2@acme.com",
+   true
+  ],
+  [
+   "Test Customer",
+   "tc@acme.com",
+   true
+  ],
+  [
+   "Dummy Account",
+   "da@acme.com",
+   true
+  ],
+  [
+   "Sample Lead",
+   "sl@acme.com",
+   true
+  ],
+  [
+   "Prueba Uno",
+   "p1@acme.es",
+   true
+  ],
+  [
+   "Customer 1042",
+   "c1042@acme.com",
+   true
+  ],
+  [
+   "User 7",
+   "u7@acme.com",
+   true
+  ],
+  [
+   "Lead #55",
+   "l55@acme.com",
+   true
+  ],
+  [
+   "---",
+   "x@acme.com",
+   true
+  ],
+  [
+   "123",
+   "n@acme.com",
+   true
+  ],
+  [
+   "Aaaaa Bbbbb",
+   "a@acme.com",
+   true
+  ],
+  [
+   "Xkcdq Zrtpw",
+   "xz@acme.com",
+   true
+  ],
+  [
+   "Qqqq",
+   "q@acme.com",
+   true
+  ],
+  [
+   "Fake Person",
+   "fp@acme.com",
+   true
+  ],
+  [
+   "Placeholder Contact",
+   "pc@acme.com",
+   true
+  ],
+  [
+   "Zoë Müller",
+   "z@acme.de",
+   false
+  ],
+  [
+   "Nguyen Van An",
+   "n@acme.vn",
+   false
+  ],
+  [
+   "Testa Rossi",
+   "t@acme.it",
+   false
+  ],
+  [
+   "陳大文",
+   "c@acme.hk",
+   false
+  ],
+  [
+   "Ng Wei",
+   "ng@acme.sg",
+   false
+  ],
+  [
+   "Sam Sample",
+   "s@acme.com",
+   false
+  ],
+  [
+   "Brynn Glyn",
+   "b@acme.co.uk",
+   false
+  ],
+  [
+   "Llŷr Crwys",
+   "l@acme.co.uk",
+   false
+  ],
+  [
+   "Mr. Kwxzt",
+   "k@acme.com",
+   true
+  ],
+  [
+   "Ann",
+   "ann@acme.com",
+   false
+  ],
+  [
+   "J. R. Smith",
+   "jr@acme.com",
+   false
+  ],
+  [
+   "José María García-Pérez",
+   "jm@acme.es",
+   false
+  ],
+  [
+   "Jean-Pierre Dupont",
+   "jp@acme.fr",
+   false
+  ],
+  [
+   "Ali bin Abdullah",
+   "a@acme.my",
+   false
+  ],
+  [
+   "O'Brien Shay",
+   "o@acme.ie",
+   false
+  ],
+  [
+   "Henry Ford II",
+   "h@acme.com",
+   false
+  ],
+  [
+   "Louis XIV",
+   "l@acme.fr",
+   false
+  ],
+  [
+   "Krzysztof Szczepański",
+   "k@acme.pl",
+   false
+  ],
+  [
+   "Schmidt Strnad",
+   "s@acme.cz",
+   false
+  ],
+  [
+   "Smrt Vlk",
+   "s@acme.cz",
+   false
+  ],
+  [
+   "Mia Demo",
+   "m@acme.com",
+   false
+  ],
+  [
+   "Example Inc Contact",
+   "e@acme.com",
+   true
+  ],
+  [
+   "Lorem Ipsum Dolor",
+   "l@acme.com",
+   true
+  ],
+  [
+   "Asdf Ghjk",
+   "a@acme.com",
+   true
+  ],
+  [
+   "Nombre Apellido",
+   "n@acme.es",
+   true
+  ],
+  [
+   "Max Mustermann",
+   "max@acme.de",
+   true
+  ],
+  [
+   "Jean Dupont",
+   "jd@acme.fr",
+   false
+  ],
+  [
+   "John Smith",
+   "js@acme.com",
+   false
+  ],
+  [
+   "Office Admin",
+   "admin@acme.com",
+   true
+  ],
+  [
+   "Team Acme",
+   "team@acme.com",
+   true
+  ],
+  [
+   null,
+   "support@shopify-store.com",
+   true
+  ],
+  [
+   null,
+   "office@kanzlei-weber.de",
+   true
+  ],
+  [
+   null,
+   "contact@agence.fr",
+   true
+  ],
+  [
+   null,
+   "ventas@empresa.es",
+   true
+  ],
+  [
+   null,
+   "hello@brand.co",
+   true
+  ],
+  [
+   null,
+   "billing@saas.io",
+   true
+  ],
+  [
+   null,
+   "careers@bigco.com",
+   true
+  ],
+  [
+   null,
+   "admin@school.edu",
+   true
+  ],
+  [
+   null,
+   "reception@hotel.com",
+   true
+  ],
+  [
+   null,
+   "marketing@startup.io",
+   true
+  ],
+  [
+   null,
+   "buchhaltung@firma.de",
+   true
+  ],
+  [
+   null,
+   "accueil@mairie.fr",
+   true
+  ],
+  [
+   null,
+   "recepcion@hotel.es",
+   true
+  ],
+  [
+   null,
+   "anna@studio.io",
+   false
+  ],
+  [
+   null,
+   "j.smith@acme.com",
+   false
+  ],
+  [
+   null,
+   "m.dupont@agence.fr",
+   false
+  ],
+  [
+   null,
+   "lgarcia@empresa.es",
+   false
+  ],
+  [
+   null,
+   "kmueller@firma.de",
+   false
+  ],
+  [
+   "Lisa Park",
+   "info@parkdental.com",
+   true
+  ],
+  [
+   "Tom Berg",
+   "office@berg-bau.de",
+   true
+  ],
+  [
+   "Claire Petit",
+   "contact@petit-avocats.fr",
+   true
+  ],
+  [
+   "Pablo Ruiz",
+   "ventas@ruiz.es",
+   true
+  ],
+  [
+   "Sam Lee",
+   "sales@leeco.com",
+   true
+  ],
+  [
+   "Front Desk",
+   "frontdesk@inn.com",
+   true
+  ],
+  [
+   "Ana Costa",
+   "hello@costa.design",
+   true
+  ],
+  [
+   "Raj Patel",
+   "support@patelsoft.in",
+   true
+  ],
+  [
+   "Test Lead",
+   "tl@acme.com",
+   true
+  ],
+  [
+   "Demo Customer",
+   "dc@acme.com",
+   true
+  ],
+  [
+   "Dummy User",
+   "du@acme.com",
+   true
+  ],
+  [
+   "Testing Account",
+   "ta@acme.com",
+   true
+  ],
+  [
+   "Fake Name",
+   "fn@acme.com",
+   true
+  ],
+  [
+   "Example Person",
+   "ep@acme.com",
+   true
+  ],
+  [
+   "Placeholder Name",
+   "pn@acme.com",
+   true
+  ],
+  [
+   "Beispiel Kunde",
+   "bk@acme.de",
+   true
+  ],
+  [
+   "Exemple Client",
+   "ec@acme.fr",
+   true
+  ],
+  [
+   "Ejemplo Cliente",
+   "ej@acme.es",
+   true
+  ],
+  [
+   "Prueba Prueba",
+   "pp@acme.es",
+   true
+  ],
+  [
+   "Essai Client",
+   "es@acme.fr",
+   true
+  ],
+  [
+   "Lorem Ipsum",
+   "li@acme.com",
+   true
+  ],
+  [
+   "Qwerty Asdf",
+   "qa@acme.com",
+   true
+  ],
+  [
+   "Demo Demo",
+   "dd@acme.com",
+   true
+  ],
+  [
+   "Kim Demolition",
+   "kd@acme.com",
+   false
+  ],
+  [
+   "Ana Testino",
+   "at@acme.com",
+   false
+  ],
+  [
+   "Ella Sampler",
+   "es@acme.com",
+   false
+  ],
+  [
+   "Dan Fakhri",
+   "df@acme.com",
+   false
+  ],
+  [
+   "Joy Example",
+   "je@acme.com",
+   true
+  ],
+  [
+   "Customer 1",
+   "c1@acme.com",
+   true
+  ],
+  [
+   "Lead 2024",
+   "l24@acme.com",
+   true
+  ],
+  [
+   "User123",
+   "u123@acme.com",
+   true
+  ],
+  [
+   "Contact 99",
+   "c99@acme.com",
+   true
+  ],
+  [
+   "Visitor 4711",
+   "v@acme.com",
+   true
+  ],
+  [
+   "John Smith 2",
+   "js2@acme.com",
+   true
+  ],
+  [
+   "Agent 007",
+   "a7@acme.com",
+   true
+  ],
+  [
+   "Room 101",
+   "r@acme.com",
+   true
+  ],
+  [
+   "Anna 1",
+   "a1@acme.com",
+   true
+  ],
+  [
+   "Paul 3rd",
+   "p3@acme.com",
+   true
+  ],
+  [
+   "...",
+   "d@acme.com",
+   true
+  ],
+  [
+   "???",
+   "q@acme.com",
+   true
+  ],
+  [
+   "--",
+   "dd@acme.com",
+   true
+  ],
+  [
+   "12345",
+   "n5@acme.com",
+   true
+  ],
+  [
+   "#",
+   "h@acme.com",
+   true
+  ],
+  [
+   "***",
+   "s@acme.com",
+   true
+  ],
+  [
+   "Aaaa",
+   "a4@acme.com",
+   true
+  ],
+  [
+   "Xxxxx Yyyyy",
+   "xy@acme.com",
+   true
+  ],
+  [
+   "Bbbbbbb",
+   "b7@acme.com",
+   true
+  ],
+  [
+   "Jjjj Kkkk",
+   "jk@acme.com",
+   true
+  ],
+  [
+   "Zzzzz",
+   "z5@acme.com",
+   true
+  ],
+  [
+   "Daaaavid",
+   "d@acme.com",
+   true
+  ],
+  [
+   "Saarinen Aalto",
+   "sa@acme.fi",
+   false
+  ],
+  [
+   "Haas Maas",
+   "hm@acme.de",
+   false
+  ],
+  [
+   "Hjkls",
+   "h@acme.com",
+   true
+  ],
+  [
+   "Bcdfg Hjklm",
+   "bh@acme.com",
+   true
+  ],
+  [
+   "Qwrtz",
+   "q@acme.com",
+   true
+  ],
+  [
+   "Xyz Plmnb",
+   "xp@acme.com",
+   true
+  ],
+  [
+   "Grrrr",
+   "g@acme.com",
+   true
+  ],
+  [
+   "Wlodzimierz Szczyrk",
+   "ws@acme.pl",
+   false
+  ],
+  [
+   "Krk Brnska",
+   "kb@acme.cz",
+   false
+  ],
+  [
+   "Pjtr Smth",
+   "ps@acme.com",
+   true
+  ],
+  [
+   "Strnd Wlk",
+   "sw@acme.cz",
+   false
+  ],
+  [
+   "Mkhtr Bknv",
+   "mb@acme.ru",
+   false
+  ],
+  [
+   "Ng",
+   "ng@acme.sg",
+   false
+  ],
+  [
+   "Wu Xi",
+   "wx@acme.cn",
+   false
+  ],
+  [
+   "Aa Bb",
+   "ab@acme.com",
+   true
+  ],
+  [
+   "Iii Ooo",
+   "io@acme.com",
+   true
+  ],
+  [
+   "Ee Lim",
+   "el@acme.sg",
+   false
+  ]
+ ]
+}

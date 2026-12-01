@@ -8,6 +8,7 @@ import {
   JUNK_REASONS,
   RULES_VERSION,
   hasStreet,
+  JUNK_GLINER_RESCUE,
   junkSql,
   junkStatus,
   modelPhase,
@@ -50,7 +51,8 @@ import { AI_CLEAN_SETTING } from "./schema";
 // the apply step.
 
 export type CleanSwitches = Record<CleanField | "junk" | "qwen", boolean>;
-export const DEFAULT_CLEAN_SWITCHES: CleanSwitches = { title: true, company: true, industry: true, place: true, junk: true, qwen: true };
+/** Every field on; Qwen off (the gate: it placed 2 of 60 unsure titles and nothing better than e5 elsewhere). */
+export const DEFAULT_CLEAN_SWITCHES: CleanSwitches = { title: true, company: true, industry: true, place: true, junk: true, qwen: false };
 
 export async function cleanSwitches(db: PGlite): Promise<CleanSwitches> {
   const v = (await db.query<{ value: Record<string, unknown> }>("select value from public.platform_settings where key = $1", [AI_CLEAN_SETTING]).catch(() => ({ rows: [] }))).rows[0]?.value ?? {};
@@ -596,8 +598,9 @@ export function makeLocalDirectoryAiClean(deps: AiCleanDeps) {
           [JSON.stringify(part)],
         );
       }
-      // GLiNER lets go of names the rules call garbage that read as a person's name (most-seen first, capped).
-      if (models?.has.entities) {
+      // GLiNER lets go of names the rules call garbage that read as a person's name (most-seen first, capped). Off since
+      // the gate (it let go of junk); JUNK_GLINER_RESCUE turns it back on.
+      if (models?.has.entities && JUNK_GLINER_RESCUE) {
         const look = (
           await db.query<{ reason: JunkReason; value_key: string }>(
             "select reason, value_key from climbos_local.directory_clean_junk where person_score is null and reason in ('no_vowels', 'repeated', 'digits') and status in ('auto', 'review') order by rows_seen desc limit 500",
