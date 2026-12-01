@@ -1,0 +1,146 @@
+// One model step of the assistant, run where the AI keys are (the Mac
+// engine's /__climbos/ai/assistant/* endpoints, the web app's
+// /api/assistant/step route). The window runs the loop and the tools; this
+// only asks the model what to say or which tool to call next, streaming the
+// text as it comes. Tools are declared without code (no `execute`), so the
+// model's tool calls come back to the window, which checks the person's role
+// and asks for confirmation before anything runs.
+
+import { jsonSchema, streamText, tool, type LanguageModel, type ModelMessage, type ToolSet } from "ai";
+import { usageOf, type TokenUsage } from "../ai/data";
+import type { AiRunOutcome } from "../ai/run";
+import { stepCostUsd } from "./cost";
+import { maskOneWay } from "./mask";
+import { systemPrompt, toolResultText } from "./prompt";
+import type { AssistantRole, StepRequest, StepResult, ToolSpecWire, WireMessage } from "./types";
+
+/** Limits on one step's request, so a window can't send a novel to the cloud. */
+export const STEP_LIMITS = { messages: 80, chars: 80_000, tools: 48, toolChars: 24_000, outputTokens: 900 } as const;
+
+const TOOL_NAME = /^[a-z][a-z0-9_]{1,63}$/;
+const ROLES: readonly AssistantRole[] = ["owner", "admin", "member"];
+
+/** Checks and normalises a step request from the window; an error in plain words when it can't be used. */
+export function parseStepRequest(body: unknown): StepRequest | { error: string } {
+  const b = (body ?? {}) as Partial<StepRequest>;
+  if (!Array.isArray(b.messages) || b.messages.length === 0) return { error: "Nothing to answer." };
+  if (b.messages.length > STEP_LIMITS.messages) return { error: "This conversation is too long. Start a new one." };
+  const messages: WireMessage[] = [];
+  let chars = 0;
+  const text = (v: unknown) => (typeof v === "string" ? v : "");
+  for (const m of b.messages as WireMessage[]) {
+    if (!m || typeof m !== "object") return { error: "That message can't be read." };
+    if (m.role === "user") {
+      const t = text(m.text);
+      chars += t.length;
+      messages.push({ role: "user", text: t });
+    } else if (m.role === "assistant") {
+      const calls = Array.isArray(m.toolCalls) ? m.toolCalls.filter((c) => c && typeof c.id === "string" && TOOL_NAME.test(String(c.name))) : [];
+      const t = text(m.text);
+      chars += t.length + JSON.stringify(calls).length;
+      messages.push(calls.length ? { role: "assistant", text: t, toolCalls: calls.map((c) => ({ id: c.id.slice(0, 80), name: c.name, input: c.input ?? {} })) } : { role: "assistant", text: t });
+    } else if (m.role === "tool") {
+      const results = Array.isArray(m.results) ? m.results.filter((r) => r && typeof r.id === "string" && TOOL_NAME.test(String(r.name))) : [];
+      for (const r of results) chars += text(r.output).length;
+      messages.push({ role: "tool", results: results.map((r) => ({ id: r.id.slice(0, 80), name: r.name, output: text(r.output) })) });
+    } else {
+      return { error: "That message can't be read." };
+    }
+  }
+  if (chars > STEP_LIMITS.chars) return { error: "This conversation is too long. Start a new one." };
+  if (messages[0]?.role !== "user") return { error: "A conversation starts with the person's message." };
+  const tools: ToolSpecWire[] = [];
+  if (Array.isArray(b.tools)) {
+    let toolChars = 0;
+    for (const t of b.tools.slice(0, STEP_LIMITS.tools)) {
+      if (!t || !TOOL_NAME.test(String(t.name)) || typeof t.description !== "string" || !t.parameters || typeof t.parameters !== "object") continue;
+      toolChars += t.description.length + JSON.stringify(t.parameters).length;
+      tools.push({ name: t.name, description: t.description.slice(0, 1200), parameters: t.parameters });
+    }
+    if (toolChars > STEP_LIMITS.toolChars) return { error: "Too many tools for one step." };
+  }
+  const role = ROLES.includes(b.role as AssistantRole) ? (b.role as AssistantRole) : null;
+  return { messages, tools, page: typeof b.page === "string" ? b.page.slice(0, 6000) : null, role };
+}
+
+/** A tool output from the window as the model gets it: parsed when it is JSON, then screened and fenced. */
+function fencedOutput(output: string): string {
+  let value: unknown = output;
+  try {
+    value = JSON.parse(output);
+  } catch {
+    // Plain text stays text.
+  }
+  return toolResultText(value);
+}
+
+/** The wire conversation as AI SDK messages. */
+export function toModelMessages(messages: WireMessage[]): ModelMessage[] {
+  return messages.map((m): ModelMessage => {
+    if (m.role === "user") return { role: "user", content: m.text };
+    if (m.role === "assistant") {
+      if (!m.toolCalls?.length) return { role: "assistant", content: m.text };
+      return {
+        role: "assistant",
+        content: [...(m.text ? [{ type: "text" as const, text: m.text }] : []), ...m.toolCalls.map((c) => ({ type: "tool-call" as const, toolCallId: c.id, toolName: c.name, input: c.input }))],
+      };
+    }
+    return { role: "tool", content: m.results.map((r) => ({ type: "tool-result" as const, toolCallId: r.id, toolName: r.name, output: { type: "text" as const, value: fencedOutput(r.output) } })) };
+  });
+}
+
+function toolSet(tools: ToolSpecWire[]): ToolSet {
+  const set: ToolSet = {};
+  for (const t of tools) set[t.name] = tool({ description: t.description, inputSchema: jsonSchema(t.parameters as Parameters<typeof jsonSchema>[0]) });
+  return set;
+}
+
+/**
+ * Runs one step: streams text to `onText` and returns the text, the tool calls the model asked for, the usage and
+ * the cost. Whatever the window sent is masked again one way first (emails and phone numbers that slipped through
+ * become placeholders the server can't reverse).
+ */
+export async function runAssistantStep(
+  model: LanguageModel,
+  request: StepRequest,
+  opts: { provider: string; modelId: string; onText?: (delta: string) => void; abortSignal?: AbortSignal },
+): Promise<AiRunOutcome<StepResult>> {
+  const safe = maskOneWay({ messages: request.messages, page: request.page ?? null });
+  let text = "";
+  const toolCalls: StepResult["toolCalls"] = [];
+  let usage: TokenUsage = { inputTokens: 0, outputTokens: 0 };
+  let finishReason = "stop";
+  let failure: unknown = null;
+  try {
+    const result = streamText({
+      model,
+      system: systemPrompt({ page: safe.page, role: request.role ?? null }),
+      messages: toModelMessages(safe.messages),
+      ...(request.tools.length ? { tools: toolSet(request.tools) } : {}),
+      maxOutputTokens: STEP_LIMITS.outputTokens,
+      maxRetries: 1,
+      ...(opts.abortSignal ? { abortSignal: opts.abortSignal } : {}),
+    });
+    for await (const part of result.fullStream) {
+      if (part.type === "text-delta") {
+        text += part.text;
+        opts.onText?.(part.text);
+      } else if (part.type === "tool-call") {
+        toolCalls.push({ id: part.toolCallId, name: part.toolName, input: part.input ?? {} });
+      } else if (part.type === "finish") {
+        usage = usageOf(part.totalUsage);
+        finishReason = String(part.finishReason ?? "stop");
+      } else if (part.type === "error") {
+        failure = part.error;
+      }
+    }
+  } catch (e) {
+    failure = e;
+  }
+  if (failure) {
+    const reason = failure instanceof Error ? failure.message : String(failure);
+    return { ok: false, reason: `call failed: ${reason}`, usage, failure: "provider_error" };
+  }
+  const costUsd = stepCostUsd(opts.provider, opts.modelId, usage);
+  return { ok: true, usage, output: { text, toolCalls, finishReason, usage, costUsd, provider: opts.provider, model: opts.modelId } };
+}
