@@ -1,0 +1,1 @@
+{"status":200,"likelihood":8,"data":{"full_name":"jane doe","job_title":"head of operations","job_company_website":"example.com","work_email":"jane.doe@example.com","emails":[{"address":"jane.doe@example.com","type":"current_professional"},{"address":"jane@gmail.com","type":"personal"}]}}

@@ -83,11 +83,25 @@ export type EmailFinding = {
   address: string;
   /** contacts.email_status words. */
   status: "valid" | "risky" | "invalid" | "unverified";
-  source: "website" | "pattern" | "reacher" | "hunter" | "bettercontact";
+  source: "website" | "pattern" | "reacher" | "hunter" | "bettercontact" | EmailProvider;
   confidence: number;
   pattern?: PatternId;
   checks?: EmailCheck["checks"];
   catchAll?: boolean | null;
+};
+
+/** The pay-per-use finders after Hunter (1.1.02), in waterfall order. */
+export type EmailProvider = "tomba" | "snov" | "pdl";
+
+/**
+ * One finder after Hunter: its name for the log, a finder and (optionally) a verifier.
+ * Each returns null when its monthly cap has no room or it refused (no answer, no charge).
+ */
+export type EmailProviderStep = {
+  source: EmailProvider;
+  name: string;
+  find: (input: { domain: string; first: string; last: string | null; fullName: string; companyName: string | null }) => Promise<EmailFinding | null>;
+  verify?: (email: string) => Promise<EmailFinding | null>;
 };
 
 export type PersonEmailInput = {
@@ -118,6 +132,12 @@ export type PersonEmailDeps = {
    * room or Hunter refused; the platform's Hunter credits pay for it, not the workspace.
    */
   hunterVerify?: (email: string) => Promise<EmailFinding | null>;
+  /**
+   * Tomba, Snov.io and People Data Labs (provider-reported, platform credits), in order after
+   * Hunter. Each runs only while nothing verified has been found: its verifier on an address
+   * nobody could settle, then its finder.
+   */
+  providers?: EmailProviderStep[];
   /** Paid lookup; only used when allowPaid and the budget has room. */
   betterContact?: (input: BetterContactInput) => Promise<BetterContactResult>;
   allowPaid?: boolean;
@@ -165,6 +185,8 @@ const better = (a: EmailFinding | null, b: EmailFinding): EmailFinding => {
  * 4. reacher: SMTP check on a self-hosted Reacher, trying up to 3 guesses (free);
  *    hunter_verify: Hunter's verifier on the address Reacher couldn't settle (catch-all or unknown);
  *    hunter: Hunter's finder when nothing is verified yet (both provider-reported, platform credits);
+ *    tomba, snov, pdl (and tomba_verify, snov_verify): the same, in that order, each only while
+ *    nothing is verified, within its own monthly cap;
  * 5. bettercontact: paid lookup, only if allowed, in budget and still nothing valid.
  * Stops at the first verified ("valid") address.
  */
@@ -336,6 +358,45 @@ export async function findPersonEmail(input: PersonEmailInput, deps: PersonEmail
         return { ok: found.status === "valid", fields: ["email", "email_status"], confidence: found.confidence, note: `Found by Hunter: ${found.address}, ${found.status} (provider-reported).` };
       },
     },
+    ...(deps.providers ?? []).flatMap((p): WaterfallStep<PersonState>[] => [
+      ...(p.verify
+        ? [
+            {
+              source: `${p.source}_verify`,
+              costCredits: 0,
+              when: (s: PersonState) => !!s.best && s.best.status !== "valid" && s.best.status !== "invalid" && s.inconclusive.has(s.best.address) && !s.rejected.includes(s.best.address),
+              run: async (s: PersonState) => {
+                const address = s.best!.address;
+                const v = await p.verify!(address);
+                if (!v) return { ok: false, fields: [], confidence: null, note: `${p.name} couldn't check it this time (monthly credits used or it refused).` };
+                if (v.status === "invalid") {
+                  s.rejected.push(address);
+                  s.best = null;
+                  return { ok: false, fields: [], confidence: null, note: `${p.name} reports ${address} as undeliverable (provider-reported).` };
+                }
+                if (v.status === "valid") s.best = { ...s.best!, status: "valid", source: p.source, confidence: Math.max(s.best!.confidence, v.confidence) };
+                return { ok: v.status === "valid", fields: v.status === "valid" ? ["email_status"] : [], confidence: v.confidence, note: `${p.name} reports ${address} as ${v.status === "risky" ? (v.catchAll ? "accept-all" : "risky") : v.status} (provider-reported).` };
+              },
+            },
+          ]
+        : []),
+      {
+        source: p.source,
+        costCredits: 0,
+        when: (s: PersonState) => !!s.input.domain && s.best?.status !== "valid",
+        run: async (s: PersonState) => {
+          const found = await p.find({ domain: s.input.domain!.toLowerCase().replace(/^www\./, ""), first: s.input.name.first, last: s.input.name.last, fullName: s.input.fullName, companyName: s.input.companyName });
+          if (!found) return { ok: false, fields: [], confidence: null, note: `${p.name} has no address for them (provider-reported).` };
+          if (found.status === "invalid" || s.rejected.includes(found.address)) {
+            if (!s.rejected.includes(found.address)) s.rejected.push(found.address);
+            if (s.best?.address === found.address) s.best = null;
+            return { ok: false, fields: [], confidence: null, note: `${p.name} reports ${found.address} as undeliverable (provider-reported).` };
+          }
+          s.best = better(s.best, found);
+          return { ok: found.status === "valid", fields: ["email", "email_status"], confidence: found.confidence, note: `Found by ${p.name}: ${found.address}, ${found.status} (provider-reported).` };
+        },
+      },
+    ]),
     {
       source: "bettercontact",
       costCredits: deps.paidCostCredits ?? 1,

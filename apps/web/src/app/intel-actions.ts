@@ -8,6 +8,7 @@
 // desktop twin runs most of them as they are.
 
 import { refresh } from "next/cache";
+import { cleanAlertFeeds } from "@climbos/leads/intel";
 import { alertRulesToStore, cleanAlertRules, cleanMonitor, monitorToStore, offersFromProfile, cleanProfiles, isOpportunityStatus, isSignalStatus, isTopicKind } from "@climbos/leads/intel";
 import type { SaveResult } from "@/lib/autosave";
 import { createClient } from "@/lib/supabase/server";
@@ -319,5 +320,18 @@ export async function saveMonitoringRules(slug: string, monitor: unknown, alertR
   const kw = (Array.isArray(keywords) ? keywords : []).filter((k): k is string => typeof k === "string").map((k) => k.trim().slice(0, 60)).filter(Boolean).slice(0, 30);
   const { error } = await (await createClient()).rpc("save_monitoring_rules", { ws: r.ws.id, monitor_in: m, alert_rules_in: a, keywords_in: kw });
   if (error) return { error: error.code === "42501" ? "Only the Owner and Admins can change monitoring rules." : error.code === "22023" ? error.message : "We couldn't save the rules." };
+  return { ok: true };
+}
+
+/**
+ * Leads › Scoring › Monitoring and alerts: the team's Google Alerts RSS feeds (1.1.02). Only Google
+ * Alerts feed links are kept; the database refuses anything else and anyone but the Owner and Admins.
+ */
+export async function saveAlertFeeds(slug: string, feeds: string[]): Promise<SaveResult> {
+  const r = await workspace(slug);
+  if (!r.ws) return { error: r.error };
+  const { feeds: clean } = cleanAlertFeeds(Array.isArray(feeds) ? feeds.filter((f): f is string => typeof f === "string").slice(0, 50) : []);
+  const { error } = await (await createClient()).rpc("save_alert_feeds", { ws: r.ws.id, feeds_in: clean });
+  if (error) return { error: error.code === "42501" ? "Only the Owner and Admins can change the feeds." : error.code === "22023" ? error.message : "We couldn't save the feeds." };
   return { ok: true };
 }

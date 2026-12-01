@@ -539,7 +539,34 @@ export class DirectoryModel {
       r.rows.map((x) => ({ key: x.key, field: x.field, value: x.value ?? "", tok: token({ source: x.source, at: Number(x.at), verified: x.verified, confidence: x.confidence, ref: x.id }) })),
       "key varchar, field varchar, value varchar, tok varchar",
     );
-    await c.run(`create or replace temp table m_cchg as select key, 0::bigint as sk, tok, ${COMPANY_FIELDS.map((f) => `case when field = '${f}' then value end as ${f}`).join(", ")} from m_cchg_long`);
+    await c.run(`create or replace temp table m_cchg_db as select key, 0::bigint as sk, tok, ${COMPANY_FIELDS.map((f) => `case when field = '${f}' then value end as ${f}`).join(", ")} from m_cchg_long`);
+    // Company-only datasets (1.1.02, People Data Labs' free company dataset): read where they are, never copied into memory.
+    // Their files are sorted by key, so a short key list skips most of each file (row-group statistics).
+    const files = this.companySourceFiles();
+    const sources = files.length
+      ? ` union all by name select key, sk, tok, ${COMPANY_FIELDS.join(", ")} from read_parquet([${files.map(lit).join(", ")}], union_by_name = true)${keys ? (keys.length <= 2000 ? ` where key in (${keys.map(lit).join(", ") || "null"})` : " where key in (select key from m_ck)") : ""}`
+      : "";
+    await c.run(`create or replace temp view m_cchg as select * from m_cchg_db${sources}`);
+  }
+
+  /** Where company-only datasets keep their rows (one Parquet file per dataset). */
+  get companySourceRoot(): string {
+    return join(this.companies.root, "sources");
+  }
+
+  /** The company-only datasets' files. */
+  companySourceFiles(): string[] {
+    const dir = this.companySourceRoot;
+    return existsSync(dir) ? readdirSync(dir).filter((n) => n.endsWith(".parquet")).map((n) => join(dir, n)) : [];
+  }
+
+  /** Rows in the company-only datasets (their counts are kept next to the files), for sizing the company build. */
+  companySourceRows(): number {
+    const dir = this.companySourceRoot;
+    if (!existsSync(dir)) return 0;
+    return readdirSync(dir)
+      .filter((n) => n.endsWith(".rows"))
+      .reduce((sum, n) => sum + (Number(readFileSync(join(dir, n), "utf8")) || 0), 0);
   }
 
   /** Brings companies up to date after a batch: the companies of the people in m_old / m_new and of these company changes. */
@@ -567,7 +594,8 @@ export class DirectoryModel {
   async buildCompanies(c: DuckDBConnection): Promise<void> {
     await this.companyAlias(c);
     await this.companyChanges(c, null);
-    await this.companies.build(c, this.store.visibleSql(), "m_cchg", "m_calias", this.store.manifest.totals.people);
+    // Buckets are sized by every row the build reads: the people and the company-only datasets.
+    await this.companies.build(c, this.store.visibleSql(), "m_cchg", "m_calias", this.store.manifest.totals.people + this.companySourceRows());
   }
 
   // ------------------------------------------------------------------ after an import
@@ -1027,6 +1055,14 @@ export class DirectoryModel {
   async datasetDeleted(datasetId: string): Promise<void> {
     const c = await this.connect();
     try {
+      // A company-only dataset: its file goes and the companies are rebuilt without it.
+      const companyFile = join(this.companySourceRoot, `${datasetId}.parquet`);
+      if (existsSync(companyFile)) {
+        rmSync(companyFile, { force: true });
+        rmSync(join(this.companySourceRoot, `${datasetId}.rows`), { force: true });
+        await this.buildCompanies(c);
+        return;
+      }
       const prefix = lit(`ds:${datasetId}|`);
       const ids = (
         await rows<{ id: number }>(

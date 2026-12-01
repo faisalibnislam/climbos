@@ -22,7 +22,7 @@ export type DataSource = {
   /** web_search_usage.provider counted this month. */
   searchProvider?: string;
   /** intel_provider_spend.provider. */
-  spendProvider?: "dataforseo" | "hunter";
+  spendProvider?: "dataforseo" | "hunter" | "tomba" | "snov" | "pdl";
   cost: string;
   rateLimit: string;
   terms: string;
@@ -57,6 +57,45 @@ export const DATA_SOURCES: DataSource[] = [
     cost: "Free plan 50 credits a month; Starter $49 for 2,000. 1 credit per email found (none if not found), 0.5 per verification.",
     rateLimit: "Finder 15 a second and 500 a minute. climbOS sends 5 a second.",
     terms: "The team is the data controller (GDPR). People who opted out are dropped. No competing service.",
+    checked: "2026-12-01",
+  },
+  {
+    id: "tomba",
+    name: "Tomba",
+    group: "paid",
+    supplies: "Email finder and verifier after Hunter, only when nothing verified was found; labelled provider-reported.",
+    switchKey: "source_tomba",
+    key: { provider: "tomba", required: true, hint: "Your Tomba API key and secret, pasted as key:secret." },
+    spendProvider: "tomba",
+    cost: "Free plan 25 searches a month; Basic $49 for 2,500. climbOS counts each call as one credit.",
+    rateLimit: "Free plan: 1 a second, 2 a minute, 5 a day. climbOS sends one a second and stops at a refusal.",
+    terms: "Own internal use; contacts refreshed or purged every 12 months, deleted within 90 days of cancelling; credited as the source.",
+    checked: "2026-12-01",
+  },
+  {
+    id: "snov",
+    name: "Snov.io",
+    group: "paid",
+    supplies: "Email finder and verifier after Tomba, only when nothing verified was found; labelled provider-reported.",
+    switchKey: "source_snov",
+    key: { provider: "snov", required: true, hint: "Your API client ID and secret from Snov.io › Account › API, pasted as client_id:client_secret." },
+    spendProvider: "snov",
+    cost: "API on paid plans only: Starter $39 for 1,000 credits. 1 credit per email found (valid or unknown), 1 per verification.",
+    rateLimit: "60 requests a minute. climbOS sends one a second.",
+    terms: "For lead generation; no reselling; the team needs a lawful basis (GDPR).",
+    checked: "2026-12-01",
+  },
+  {
+    id: "pdl",
+    name: "People Data Labs",
+    group: "paid",
+    supplies: "Work emails after Snov.io and company facts (size, founded, industry) that no register gave; labelled provider-reported.",
+    switchKey: "source_pdl",
+    key: { provider: "pdl", required: true, hint: "The API key from your People Data Labs dashboard." },
+    spendProvider: "pdl",
+    cost: "Free plan 100 person and 100 company matches a month (emails withheld on it); Pro from $98. Billed per match.",
+    rateLimit: "Free: person 100 a minute, company 10 a minute. climbOS sends one every 6 seconds.",
+    terms: "Own internal business use; no resale; opt-outs and deletion requests honoured.",
     checked: "2026-12-01",
   },
   {
@@ -113,6 +152,103 @@ export const DATA_SOURCES: DataSource[] = [
     terms: "Officer data is personal data: climbOS keeps no officer names in signals.",
     checked: "2026-12-01",
   },
+  // National registers (1.1.02): facts during enrichment, and weekly status, address and officer-role changes.
+  {
+    id: "brreg",
+    name: "Brønnøysund (Norway)",
+    group: "intel",
+    supplies: "Norwegian company facts (status, founded, industry, employees, registered office, website) and weekly register changes, officer roles only.",
+    switchKey: "source_registry_no",
+    cost: "Free, no key.",
+    rateLimit: "No published limit; climbOS sends one request a second.",
+    terms: "NLOD 2.0: commercial reuse allowed, crediting Brønnøysundregistrene. Officers' names and birth dates never kept.",
+    checked: "2026-12-01",
+  },
+  {
+    id: "recherche_entreprises",
+    name: "Recherche d'entreprises (France)",
+    group: "intel",
+    supplies: "French company facts (status, founded, NAF activity, headcount band, registered office) and weekly register changes, officer roles only.",
+    switchKey: "source_registry_fr",
+    cost: "Free, no key.",
+    rateLimit: "7 requests a second per address; climbOS sends one a second.",
+    terms: "Licence Ouverte 2.0. A company opposing commercial prospecting keeps only its SIREN here. Needs a postcode or town to match.",
+    checked: "2026-12-01",
+  },
+  {
+    id: "prh",
+    name: "PRH (Finland)",
+    group: "intel",
+    supplies: "Finnish company facts (status, registered, industry, registered office, website) and weekly status and address changes.",
+    switchKey: "source_registry_fi",
+    cost: "Free, no key.",
+    rateLimit: "No published limit; climbOS sends one request a second.",
+    terms: "CC BY 4.0, crediting PRH. No officers in the open data.",
+    checked: "2026-12-01",
+  },
+  {
+    id: "abr",
+    name: "ABN Lookup (Australia)",
+    group: "intel",
+    supplies: "Australian business facts (ABN status, entity type, state and postcode) and weekly status changes. Matches need the postcode.",
+    switchKey: "source_registry_au",
+    key: { provider: "abr_guid", required: true, hint: "The GUID the ABR emails after you register for ABN Lookup web services." },
+    cost: "Free with a GUID.",
+    rateLimit: "No published limit; climbOS sends one request a second.",
+    terms: "ABR Web Services Agreement; ABN data under CC BY 3.0 AU. No implied government endorsement.",
+    checked: "2026-12-01",
+  },
+  // Free news (1.1.02), the daily news watch.
+  {
+    id: "gdelt",
+    name: "GDELT news",
+    group: "intel",
+    supplies: "Global news about watched companies (when news otherwise uses a paid search) and your monitored topics, daily; the article is linked.",
+    switchKey: "source_gdelt",
+    statusIds: ["gdelt"],
+    cost: "Free, no key.",
+    rateLimit: "One request every 5 seconds (GDELT's limit); up to 60 companies and 5 topics a workspace a day.",
+    terms: "Unlimited use, including commercial, citing \"The GDELT Project\" with a link to gdeltproject.org.",
+    checked: "2026-12-01",
+  },
+  {
+    id: "google_alerts",
+    name: "Google Alerts feeds",
+    group: "intel",
+    supplies: "Your own Google Alerts, delivered as RSS and pasted in Leads › Scoring › Monitoring and alerts, matched to companies as news.",
+    switchKey: "source_google_alerts",
+    statusIds: ["google_alerts"],
+    cost: "Free.",
+    rateLimit: "Each feed is read at most every six hours.",
+    terms: "Your own alert feeds, read like a feed reader. Google's robots.txt disallows /alerts/ for crawlers; turn this off if you'd rather not.",
+    checked: "2026-12-01",
+  },
+  // Public job boards (1.1.02), the daily job board watch.
+  {
+    id: "remoteok",
+    name: "Remote OK",
+    group: "intel",
+    supplies: "New remote job posts by your companies (matched by exact name, shown as unverified), daily; each links the job on Remote OK.",
+    switchKey: "source_remoteok",
+    statusIds: ["remoteok"],
+    cost: "Free, no key.",
+    rateLimit: "The newest ~100 jobs, read once a day.",
+    terms: "Link back to the job on Remote OK and name it as the source; no logo. Titles, places and tags only.",
+    checked: "2026-12-01",
+  },
+  {
+    id: "usajobs",
+    name: "USAJOBS",
+    group: "intel",
+    supplies: "US federal job posts by government agencies you track (a .gov or .mil website), weekly per agency.",
+    switchKey: "source_usajobs",
+    key: { provider: "usajobs", required: true, hint: "The email you requested the key with and the key, pasted as you@example.com:KEY." },
+    statusIds: ["usajobs"],
+    cost: "Free with a USAJOBS API key.",
+    rateLimit: "No published limit; climbOS sends one request every 2 seconds, 20 agencies a workspace a day.",
+    terms: "Public data, commercial use allowed; no implied OPM endorsement; each post links the official announcement.",
+    checked: "2026-12-01",
+  },
   { id: "team_pages", name: "Team page changes", group: "intel", supplies: "Executives joining or leaving a company's own team page, weekly. Roles only.", switchKey: "source_team_pages", cost: "Free.", rateLimit: "robots.txt, a second between pages, four pages a company a week.", terms: "The company's own public pages." },
   { id: "compliance", name: "Compliance and competitors", group: "intel", supplies: "Certifications, security.txt, cookie consent and your competitors on a company's site, weekly.", switchKey: "source_compliance", cost: "Free.", rateLimit: "Same as team pages.", terms: "The company's own public pages; all observed, not checked with the certifier." },
   // The older free sources.
@@ -128,11 +264,19 @@ export const DATA_SOURCES: DataSource[] = [
   { id: "common_crawl", name: "Common Crawl", group: "free", supplies: "An archived copy of a company's site when it's down or blocks our reader.", switchKey: "source_common_crawl", cost: "Free.", rateLimit: "Polite, page by page.", terms: "Common Crawl terms of use." },
 ];
 
+/** The credit caps of the pay-per-use email providers (platform settings), with each one's default. */
+export const CREDIT_CAPS: readonly { provider: "hunter" | "tomba" | "snov" | "pdl"; name: string; key: string; fallback: number; free: string }[] = [
+  { provider: "hunter", name: "Hunter", key: "hunter_monthly_cap_credits", fallback: 50, free: "The free plan has 50." },
+  { provider: "tomba", name: "Tomba", key: "tomba_monthly_cap_credits", fallback: 25, free: "The free plan has 25 searches." },
+  { provider: "snov", name: "Snov.io", key: "snov_monthly_cap_credits", fallback: 50, free: "Starter has 1,000 credits." },
+  { provider: "pdl", name: "People Data Labs", key: "pdl_monthly_cap_credits", fallback: 100, free: "The free plan has 100 person and 100 company matches." },
+];
+
 /** Every platform setting Data sources edits (switches and caps): shown only there, never twice. */
 export const DATA_SOURCE_SETTINGS: readonly string[] = [
   ...DATA_SOURCES.flatMap((s) => (s.switchKey ? [s.switchKey] : [])),
   "dataforseo_monthly_cap_usd",
-  "hunter_monthly_cap_credits",
+  ...CREDIT_CAPS.map((c) => c.key),
 ];
 
 export const GROUP_TITLE: Record<SourceGroup, string> = {
@@ -168,7 +312,7 @@ export const STATE_LABEL: Record<SourceState, string> = { on: "On", off: "Off", 
 // ---------- Run now (migration 20261204100000_intel_source_run_now.sql) ----------
 
 /** The scheduled task that reads each source; sources not listed run inside enrichment (no Run now). */
-export type SourceRunTask = "tender_watch" | "mention_watch" | "digital_estimates" | "intent_watch";
+export type SourceRunTask = "tender_watch" | "mention_watch" | "digital_estimates" | "intent_watch" | "news_watch" | "job_board_watch";
 export const RUN_TASK: Readonly<Record<string, SourceRunTask>> = {
   dataforseo: "digital_estimates",
   serper: "mention_watch",
@@ -178,6 +322,14 @@ export const RUN_TASK: Readonly<Record<string, SourceRunTask>> = {
   contracts_finder: "tender_watch",
   sec_edgar: "intent_watch",
   companies_house: "intent_watch",
+  brreg: "intent_watch",
+  recherche_entreprises: "intent_watch",
+  prh: "intent_watch",
+  abr: "intent_watch",
+  gdelt: "news_watch",
+  google_alerts: "news_watch",
+  remoteok: "job_board_watch",
+  usajobs: "job_board_watch",
   team_pages: "intent_watch",
   compliance: "intent_watch",
   dns: "intent_watch",
@@ -195,6 +347,8 @@ export const TASK_LABEL: Record<SourceRunTask, string> = {
   mention_watch: "mention search",
   digital_estimates: "DataForSEO estimates",
   intent_watch: "company checks",
+  news_watch: "news check",
+  job_board_watch: "job board check",
 };
 
 /** Why a run waits before it starts: each task shares a queue with others and runs one job at a time. */
@@ -203,6 +357,8 @@ export const TASK_QUEUE_NOTE: Record<SourceRunTask, string> = {
   mention_watch: "Waiting for the mentions queue (one run at a time)",
   digital_estimates: "Waiting behind the website and company checks (they share a queue)",
   intent_watch: "Waiting behind the website checks and estimates (they share a queue)",
+  news_watch: "Waiting for the news queue (one run at a time)",
+  job_board_watch: "Waiting for the job board queue (one run at a time)",
 };
 
 /** One run of a source's task (admin_source_runs). */

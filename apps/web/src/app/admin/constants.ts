@@ -19,6 +19,11 @@ export const PROVIDERS = [
   { value: "spamhaus_dqs", label: "Spamhaus Data Query Service (outreach blocklist checks)" },
   { value: "sam_gov", label: "SAM.gov (US federal tenders; the public API key from your SAM.gov account)" },
   { value: "hunter", label: "Hunter (email finder and verifier, provider-reported)" },
+  { value: "abr_guid", label: "ABN Lookup GUID (Australian company facts; the GUID the ABR emails you)" },
+  { value: "tomba", label: "Tomba (email finder and verifier, provider-reported; paste key:secret)" },
+  { value: "snov", label: "Snov.io (email finder and verifier, provider-reported; paste client_id:client_secret)" },
+  { value: "pdl", label: "People Data Labs (person and company enrichment, provider-reported)" },
+  { value: "usajobs", label: "USAJOBS (US federal job postings; paste your-email:key, the email you requested the key with)" },
   { value: "sec_user_agent", label: "SEC EDGAR contact (the app name and a contact email the SEC requires, e.g. climbOS ops@example.com)" },
 ] as const;
 export type Provider = (typeof PROVIDERS)[number]["value"];
@@ -49,6 +54,11 @@ export const PROVIDER_POWERS: { provider: Provider; powers: string; env: string[
     powers: "Email verifier when Reacher can't tell (catch-all or unknown), and finder after the free guesses and Reacher, labelled provider-reported, within the monthly credit cap (Admin › Data sources).",
     env: ["HUNTER_API_KEY"],
   },
+  { provider: "abr_guid", powers: "Australian company facts and ABN status changes from ABN Lookup. Without it Australia's register is skipped.", env: ["ABR_GUID"] },
+  { provider: "tomba", powers: "Email finder and verifier after Hunter, only when nothing verified was found, within its monthly credit cap; provider-reported.", env: ["TOMBA_KEY", "TOMBA_SECRET"] },
+  { provider: "snov", powers: "Email finder and verifier after Tomba, only when nothing verified was found, within its monthly credit cap; provider-reported.", env: ["SNOV_CLIENT_ID", "SNOV_CLIENT_SECRET"] },
+  { provider: "pdl", powers: "Person and company enrichment from People Data Labs, within its monthly cap; provider-reported.", env: ["PDL_API_KEY"] },
+  { provider: "usajobs", powers: "US federal job postings (USAJOBS) as hiring signals for government buyers.", env: ["USAJOBS_EMAIL", "USAJOBS_API_KEY"] },
   {
     provider: "sec_user_agent",
     powers: "SEC EDGAR reads (registers, Form D funding, reported financials): the SEC requires an app name and a contact email with every request.",

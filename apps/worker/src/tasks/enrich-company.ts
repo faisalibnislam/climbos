@@ -69,11 +69,16 @@ import {
   type ScoreProfile,
   type WebSearchService,
   type WebsiteCandidate,
+  type NationalRegister,
+  type EmailProviderStep,
+  type CompanyFacts,
+  mergeFacts,
 } from "@climbos/leads";
 import { detectStack } from "@climbos/leads/tools";
 import { isUuid, type Database, type Queryable } from "../db";
 import { loadBetterContactKey, loadReacherConfig, numberSetting, platformSecret } from "../platform-keys";
-import { addProviderSpend, loadHunterKey, loadSecUserAgent, providerSpend, settingOn } from "../intel-sources";
+import { emailProviderSteps, loadEmailProviders, pdlFacts, type EmailProviderKeys } from "../email-providers";
+import { addProviderSpend, loadHunterKey, loadNationalRegisters, loadSecUserAgent, providerSpend, settingOn } from "../intel-sources";
 import { HUNTER_VERIFY_CREDITS, SourceError, hunterClient, hunterFindEmail, hunterFits, hunterVerifyEmail, type SourceClient } from "@climbos/leads/intel-sources";
 import { DEFAULT_WEB_SEARCH_MONTHLY_CAP, searchFor, searchesLeft } from "../search";
 import { PermanentError, runRequest, type JobContext, type ProgressUpdate } from "./context";
@@ -110,6 +115,12 @@ export type EnrichOptions = {
   hunterVerify?: (email: string) => Promise<EmailFinding | null>;
   /** The SEC's User-Agent from Admin › Data sources (else SEC_USER_AGENT). */
   secUserAgent?: string | null;
+  /** Tomba, Snov.io and People Data Labs after Hunter (each with a key, within its monthly cap). */
+  emailProviders?: EmailProviderStep[];
+  /** People Data Labs' company facts (provider-reported, lowest priority), within its cap. */
+  pdlFacts?: ((website: string, at: string) => Promise<CompanyFacts | null>) | null;
+  /** The national registers (Norway, France, Finland, Australia): which are switched off, and the ABR GUID. */
+  nationalRegisters?: { off: Partial<Record<NationalRegister, boolean>>; abrGuid: string | null };
   /** Earlier paid answers for this workspace, so nothing is paid for twice. */
   paidCache?: PaidLookupCache | null;
   /** Phone lookups (the workspace's opt-in) and what one costs. */
@@ -149,6 +160,8 @@ export type EnrichDeps = {
   loadHunterKey?: (q: Queryable) => Promise<string | null>;
   /** The SEC's User-Agent: the admin console's slot, else SEC_USER_AGENT. */
   loadSecUserAgent?: (q: Queryable) => Promise<string | null>;
+  /** Tomba's, Snov.io's and People Data Labs' keys and caps (switches respected). Without it they're off. */
+  loadEmailProviders?: (q: Queryable) => Promise<EmailProviderKeys>;
   /** Finds a company's website by one web search (default: findCompanyWebsite through the service). */
   findWebsite?: (company: { name: string; city: string | null; region: string | null }, search: SearchConfig | WebSearchService) => Promise<FoundWebsite | null>;
   /** A website from places already known (email domains, OSM, Directory, Wikidata); default: email domains and the Directory only. */
@@ -170,8 +183,19 @@ export function enrichDepsFromEnv(env: NodeJS.ProcessEnv = process.env, extra: E
   const cost = Number(env.BETTERCONTACT_COST_CREDITS ?? "1");
   const paidCostCredits = Number.isInteger(cost) && cost > 0 ? cost : 1;
   const secUserAgent = env.SEC_USER_AGENT?.trim() || null;
-  const registry = (opts: EnrichOptions) => (c: Parameters<typeof lookupCompanyFacts>[0]) =>
-    lookupCompanyFacts(c, { companiesHouseKey: opts.companiesHouseKey ?? null, secUserAgent: opts.secUserAgent ?? secUserAgent });
+  const registry = (opts: EnrichOptions) => async (c: Parameters<typeof lookupCompanyFacts>[0]) => {
+    const out = await lookupCompanyFacts(c, { companiesHouseKey: opts.companiesHouseKey ?? null, secUserAgent: opts.secUserAgent ?? secUserAgent, ...(opts.nationalRegisters ? { nationalRegisters: opts.nationalRegisters } : {}) });
+    // People Data Labs last: it fills only what no register or Wikidata gave (provider-reported).
+    const site = c.website ?? (c.domain ? `https://${c.domain}` : null);
+    if (opts.pdlFacts && site) {
+      const t0 = Date.now();
+      const facts = await opts.pdlFacts(site, new Date().toISOString()).catch(() => null);
+      const fields = facts ? Object.keys(facts).filter((k) => k !== "country") : [];
+      if (facts && fields.length) out.facts = mergeFacts(facts, out.facts);
+      out.log.push({ source: "pdl", ok: fields.length > 0, fields, confidence: null, costCredits: 0, ms: Date.now() - t0, note: fields.length ? "Company facts from People Data Labs (provider-reported)." : "People Data Labs had no match (or its monthly cap is used)." });
+    }
+    return out;
+  };
   return {
     paidCostCredits,
     enrich: (company, opts) =>
@@ -185,6 +209,7 @@ export function enrichDepsFromEnv(env: NodeJS.ProcessEnv = process.env, extra: E
           : undefined,
         ...(opts.hunter ? { hunter: opts.hunter } : {}),
         ...(opts.hunterVerify ? { hunterVerify: opts.hunterVerify } : {}),
+        ...(opts.emailProviders?.length ? { emailProviders: opts.emailProviders } : {}),
         betterContactBatch: opts.betterContactKey ? (requests) => betterContactBatch(requests, { apiKey: opts.betterContactKey!, cache: opts.paidCache ?? null }) : undefined,
         enrichPhone: opts.enrichPhone ?? false,
         phoneCostCredits: opts.phoneCostCredits ?? 10,
@@ -220,6 +245,7 @@ export function enrichDepsFromEnv(env: NodeJS.ProcessEnv = process.env, extra: E
     loadBetterContactKey: (q) => loadBetterContactKey(q, env),
     loadHunterKey: (q) => loadHunterKey(q, env),
     loadSecUserAgent: (q) => loadSecUserAgent(q, env),
+    loadEmailProviders: (q) => loadEmailProviders(q, env),
   };
 }
 
@@ -633,6 +659,8 @@ export async function enrichOneCompany(
     hunterKey: deps.loadHunterKey && (await settingOn(q, "source_hunter")) ? await deps.loadHunterKey(q) : null,
     hunterCap: await numberSetting(q, "hunter_monthly_cap_credits", 50),
     secUserAgent: deps.loadSecUserAgent ? await deps.loadSecUserAgent(q) : null,
+    nationalRegisters: await loadNationalRegisters(q),
+    emailKeys: deps.loadEmailProviders ? await deps.loadEmailProviders(q) : null,
     enrichPhone: (await q.query<{ enrich_phone: boolean }>("select enrich_phone from public.lead_settings where workspace_id = $1", [ws])).rows[0]?.enrich_phone ?? false,
     phoneCost: await numberSetting(q, "bettercontact_phone_cost_credits", 10),
     sourceFlags: await loadSourceFlags(q),
@@ -665,6 +693,8 @@ export async function enrichOneCompany(
       betterContactKey: setup.bcKey ?? null,
       ...(setup.hunterKey ? (({ find, verify }) => ({ hunter: find, hunterVerify: verify }))(hunterSteps(deps.db, setup.hunterKey, setup.hunterCap)) : {}),
       ...(setup.secUserAgent ? { secUserAgent: setup.secUserAgent } : {}),
+      nationalRegisters: setup.nationalRegisters,
+      ...(setup.emailKeys ? { emailProviders: emailProviderSteps(deps.db, setup.emailKeys), pdlFacts: pdlFacts(deps.db, setup.emailKeys) } : {}),
       paidCache: dbPaidCache(deps.db, ws),
       enrichPhone: setup.enrichPhone,
       phoneCostCredits: setup.phoneCost,

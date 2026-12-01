@@ -8,7 +8,7 @@ import type { Database } from "../db";
 import type { JobContext, ProgressUpdate } from "./context";
 
 /** The tasks Data sources can run (intel_source_runs.task). */
-export const SOURCE_RUN_TASKS = ["tender_watch", "mention_watch", "digital_estimates", "intent_watch"] as const;
+export const SOURCE_RUN_TASKS = ["tender_watch", "mention_watch", "digital_estimates", "intent_watch", "news_watch", "job_board_watch"] as const;
 export type SourceRunTask = (typeof SOURCE_RUN_TASKS)[number];
 
 type Handler = (payload: unknown, ctx: JobContext) => Promise<void>;

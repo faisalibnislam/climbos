@@ -47,11 +47,11 @@ A detector can set its own strength (0 to 1) for a signal. The default is used w
 
 | Level | Badge | Meaning | Confidence when the detector sets none |
 |---|---|---|---|
-| `verified` | Verified | Seen at the source: a register, their own site or job board, or the team's own outreach and website. | 0.9 |
+| `verified` | Verified | Seen at the source: a register (including Norway's, France's, Finland's and Australia's since 1.1.02), their own site or job board, USAJOBS, or the team's own outreach and website. | 0.9 |
 | `reported` | Provider-reported | From a news or search provider, not checked at the source. | 0.7 |
 | `estimated` | Estimated | An estimate, such as DataForSEO traffic. | 0.5 |
 | `inferred` | AI-inferred | A model's reading of the evidence. | 0.5 |
-| `unverified` | Unverified | Maybe another company with a similar name, or not checked yet. | 0.3 |
+| `unverified` | Unverified | Maybe another company with a similar name, or not checked yet (a Remote OK post matched by name only). | 0.3 |
 
 Any evidence older than 180 days also shows an **Outdated** badge.
 
@@ -227,7 +227,9 @@ Roles are team-wide: Owner, Admin, Member.
 | Own topics | Leads › Scoring › Topics | `intent_topics` | None | Anyone who can edit |
 | Websites (domains, consent mode, strict mode, page rules, add people from forms, retention, banner text, privacy link) | Admin › Websites | `workspace_sites` | Banner, strict, add people, 90 days | Owner, Admin |
 | Website signal bands | Admin › Websites › Signal strength | `intent_settings.site_bands` | site-intent.md | Owner, Admin |
-| Source switches (`source_tenders_*`, `source_financials`, `source_team_pages`, `source_social_mentions`, `source_compliance`, `source_dataforseo_estimates`, `source_hunter`) | Admin › Data sources | `platform_settings` | On | Owner, Admin |
+| Source switches (`source_tenders_*`, `source_financials`, `source_team_pages`, `source_social_mentions`, `source_compliance`, `source_dataforseo_estimates`, `source_hunter`; 1.1.02: `source_registry_no/fr/fi/au`, `source_tomba`, `source_snov`, `source_pdl`, `source_gdelt`, `source_google_alerts`, `source_remoteok`, `source_usajobs`) | Admin › Data sources | `platform_settings` | On (sources needing a key do nothing without it) | Owner, Admin |
+| Google Alerts feeds (RSS links, Google Alerts only, at most 20) | Leads › Scoring › Monitoring and alerts | `intent_settings.alert_feeds` (`save_alert_feeds()`, guard trigger) | None | Owner, Admin |
+| Tomba, Snov.io, People Data Labs monthly caps | Admin › Data sources | `platform_settings.tomba_monthly_cap_credits`, `snov_…`, `pdl_…` | 25, 50, 100 | Owner, Admin |
 | Weekly AI explanation cap | Admin › Settings | `platform_settings.opportunity_weekly_cap` | 10 | Owner, Admin |
 | DataForSEO monthly cap | Admin › Data sources | `platform_settings.dataforseo_monthly_cap_usd` | $10 | Owner, Admin |
 | Hunter monthly cap | Admin › Data sources | `platform_settings.hunter_monthly_cap_credits` | 50 | Owner, Admin |
@@ -248,6 +250,11 @@ Keys are saved in Admin › API keys (Owner and Admins). They are sealed with `C
 | `sec_user_agent` | `SEC_USER_AGENT` (the environment wins here) | The contact the SEC requires on every request | SEC requests are skipped |
 | `dataforseo` | `DATAFORSEO_LOGIN`, `DATAFORSEO_PASSWORD` | Traffic, keyword and backlink estimates | Digital estimates are off |
 | `hunter` | `HUNTER_API_KEY` | Email finding after Reacher | Hunter is skipped |
+| `tomba` (key:secret) | `TOMBA_KEY`, `TOMBA_SECRET` | Email finder and verifier after Hunter | Tomba is skipped |
+| `snov` (client_id:client_secret) | `SNOV_CLIENT_ID`, `SNOV_CLIENT_SECRET` | Email finder and verifier after Tomba | Snov.io is skipped |
+| `pdl` | `PDL_API_KEY` | Work emails after Snov.io, company facts at the lowest priority | People Data Labs is skipped |
+| `abr_guid` | `ABR_GUID` | Australian company facts and ABN status changes | Australia's register is skipped |
+| `usajobs` (email:key) | `USAJOBS_EMAIL`, `USAJOBS_API_KEY` | US federal job posts | USAJOBS is skipped; Remote OK needs no key |
 
 Other environment variables:
 

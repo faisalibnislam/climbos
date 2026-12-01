@@ -29,6 +29,10 @@
 //                    US companies, Contracts Finder for UK ones): budget signals
 //   github           their public GitHub (linked from their site): new
 //                    repositories, activity jumps, languages into tech
+//   registers        the national registers (Norway, France, Finland, Australia;
+//                    1.1.02): status, registered address and officer roles
+//                    against last week's reading, for companies matched to one
+//                    (registry and leadership signals; roles only, holders hashed)
 //   hackernews       Show HN and Launch HN posts and "Who is hiring?" posts
 //                    These seven (plan stage 2c) run when the worker sets them up
 //                    (intentWatchDepsFromEnv) and their platform switch is on;
@@ -75,6 +79,19 @@ import {
   type SiteInfo,
   type SourceDeps,
   type SourceFlags,
+  abrClient,
+  brregClient,
+  prhClient,
+  rechercheClient,
+  abrRead,
+  brregRead,
+  brregRole,
+  prhRead,
+  rechercheRead,
+  registerChanges,
+  NATIONAL_REGISTERS,
+  type NationalRegister,
+  type RegisterReading,
 } from "@climbos/leads";
 import {
   complianceSignals,
@@ -88,11 +105,12 @@ import {
   type ComplianceState,
   type ReportedFigure,
   type TeamState,
+  type SourceClient,
 } from "@climbos/leads/intel-sources";
 import { sourceRunOnly } from "./source-runs";
 type FetchLike = typeof fetch;
 import type { Database } from "../db";
-import { loadIntelFlags, loadSecUserAgent, recordDnsHistory, saveFinancials, storedFinancials, workspaceCompetitors, type IntelFlags } from "../intel-sources";
+import { loadIntelFlags, loadNationalRegisters, loadSecUserAgent, recordDnsHistory, saveFinancials, storedFinancials, workspaceCompetitors, type IntelFlags } from "../intel-sources";
 import { insertSignals, loadIntentContext, markChecked, type IntentContext } from "../intent";
 import { stopping, type JobContext } from "./context";
 import { loadSearchKeys } from "../platform-keys";
@@ -107,9 +125,9 @@ export const INTENT_TIME_BUDGET_MS = 40 * 60_000;
 
 type SourceDetector = "dns" | "feeds" | "wayback" | "crtsh" | "gov_contracts" | "github" | "hackernews";
 /** Step 2 (docs/intelligence-plan.md): reported financials, executives on the team page, compliance and competitors. */
-type IntelDetector = "financials" | "team_page" | "compliance";
+type IntelDetector = "financials" | "team_page" | "compliance" | "registers";
 export type IntentDetector = "sec" | "companies_house" | "npi" | "news" | SourceDetector | IntelDetector;
-export const DETECTORS: readonly IntentDetector[] = ["sec", "companies_house", "npi", "news", "dns", "feeds", "wayback", "crtsh", "gov_contracts", "github", "hackernews", "financials", "team_page", "compliance"];
+export const DETECTORS: readonly IntentDetector[] = ["sec", "companies_house", "npi", "news", "dns", "feeds", "wayback", "crtsh", "gov_contracts", "github", "hackernews", "financials", "team_page", "compliance", "registers"];
 /** Plain names for Admin › Data sources' progress. */
 const DETECTOR_LABEL: Record<IntentDetector, string> = {
   sec: "SEC filings",
@@ -126,6 +144,7 @@ const DETECTOR_LABEL: Record<IntentDetector, string> = {
   financials: "reported financials",
   team_page: "team pages",
   compliance: "compliance pages",
+  registers: "national registers",
 };
 /** Why each check takes the time it does, said while it runs. */
 const DETECTOR_SLOW: Record<IntentDetector, string> = {
@@ -143,12 +162,13 @@ const DETECTOR_SLOW: Record<IntentDetector, string> = {
   financials: "filings are downloaded only when new, spaced for the SEC and Companies House",
   team_page: "robots.txt and a second between pages",
   compliance: "robots.txt and a second between pages",
+  registers: "one request a second to each register",
 };
 
 /** The free public sources among the detectors (plan stage 2c). */
 const SOURCE_DETECTORS = new Set<IntentDetector>(["dns", "feeds", "wayback", "crtsh", "gov_contracts", "github", "hackernews"]);
 /** Detectors whose new state replaces the last one whole. */
-const REPLACE_STATE = new Set<IntentDetector>([...SOURCE_DETECTORS, "team_page", "compliance"]);
+const REPLACE_STATE = new Set<IntentDetector>([...SOURCE_DETECTORS, "team_page", "compliance", "registers"]);
 
 /** Detectors whose failures are about one company (a slow or failing answer for that domain), backed off per company. */
 const PER_COMPANY_BACKOFF = new Set<IntentDetector>(["crtsh"]);
@@ -221,6 +241,8 @@ const GAPS: Record<IntentDetector, number> = {
   financials: 0,
   team_page: 1_000,
   compliance: 1_000,
+  // Each register's client spaces its own requests.
+  registers: 0,
 };
 
 function pacer(gapMs: number, sleep: (ms: number) => Promise<void>) {
@@ -274,8 +296,19 @@ export function applies(detector: IntentDetector, t: IntentTarget): boolean {
     case "team_page":
     case "compliance":
       return !!t.website;
+    case "registers":
+      return !!registerOf(t);
   }
 }
+
+/** The national register a company was matched to (its number there), if any. */
+export function registerOf(t: Pick<IntentTarget, "facts">): { register: NationalRegister; id: string } | null {
+  const ids = t.facts?.registry_ids?.value ?? {};
+  for (const r of NATIONAL_REGISTERS) if (typeof ids[r] === "string" && ids[r]) return { register: r, id: ids[r]! };
+  return null;
+}
+
+const REGISTER_NAME: Record<NationalRegister, string> = { brreg: "Brønnøysund", recherche_entreprises: "French register", prh: "PRH", abr: "ABN Lookup" };
 
 /** A source's last reading without the backoff fields. */
 function stripBackoff(state: Record<string, unknown>): Record<string, unknown> | undefined {
@@ -349,7 +382,7 @@ export function makeIntentWatch(deps: IntentWatchDeps) {
       if (!competitors.has(ws)) competitors.set(ws, deps.db.asService((q) => workspaceCompetitors(q, ws)));
       return competitors.get(ws)!;
     };
-    const intel = (id: IntelDetector, fn: (t: IntentTarget) => Promise<DetectResult>) =>
+    const intel = (id: Exclude<IntelDetector, "registers">, fn: (t: IntentTarget) => Promise<DetectResult>) =>
       deps.detect?.[id] ?? (intelFlags?.[id] ? async (t: IntentTarget, c: { pace: () => Promise<void> }) => (await c.pace(), fn(t)) : null);
     const isoNow = () => new Date(now()).toISOString();
     const run: Record<IntentDetector, ((t: IntentTarget, c: { pace: () => Promise<void> }) => Promise<DetectResult>) | null> = {
@@ -405,6 +438,7 @@ export function makeIntentWatch(deps: IntentWatchDeps) {
             return { signals: r.signals, state: r.state as unknown as Record<string, unknown> };
           })
         : null,
+      registers: null,
       compliance: deps.sources
         ? intel("compliance", async (t) => {
             const comps = await competitorsOf(t.workspace_id);
@@ -420,6 +454,39 @@ export function makeIntentWatch(deps: IntentWatchDeps) {
           })
         : null,
     };
+    // The national registers: each on unless switched off (Australia only with its GUID); "Run now" on one runs that one.
+    const registers = deps.intel ? await deps.db.asService((q) => loadNationalRegisters(q)) : null;
+    const runSource = (payload as { source?: unknown } | null)?.source;
+    const onlyRegister = typeof runSource === "string" && (NATIONAL_REGISTERS as readonly string[]).includes(runSource) ? (runSource as NationalRegister) : null;
+    const readRegister = async (register: NationalRegister, id: string): Promise<RegisterReading | null> => {
+      const opts = { fetch: intelFetch, sleep };
+      if (register === "brreg") return brregRead(id, { client: (registerClients.brreg ??= brregClient(opts)) });
+      if (register === "recherche_entreprises") return rechercheRead(id, { client: (registerClients.recherche_entreprises ??= rechercheClient(opts)) });
+      if (register === "prh") return prhRead(id, { client: (registerClients.prh ??= prhClient(opts)) });
+      return registers?.abrGuid ? abrRead(id, { guid: registers.abrGuid, client: (registerClients.abr ??= abrClient(opts)) }) : null;
+    };
+    const registerClients: Partial<Record<NationalRegister, SourceClient>> = {};
+    run.registers =
+      deps.detect?.registers ??
+      (registers
+        ? async (t) => {
+            const reg = registerOf(t)!;
+            const at = isoNow();
+            // Switched off (or another register's Run now): keep the last reading, nothing new.
+            if (registers.off[reg.register] || (onlyRegister && onlyRegister !== reg.register) || (reg.register === "abr" && !registers.abrGuid)) return { signals: [], state: t.state };
+            const reading = await readRegister(reg.register, reg.id);
+            if (!reading) return { signals: [], state: { ...t.state, at } };
+            const prev = t.state.register === reg.register && t.state.id === reg.id && t.state.reading ? (t.state.reading as RegisterReading) : null;
+            const signals = registerChanges(prev, reading, {
+              source: reg.register,
+              register: REGISTER_NAME[reg.register],
+              registerId: reg.id,
+              at,
+              ...(reg.register === "brreg" ? { roleLabel: brregRole } : {}),
+            });
+            return { signals, state: { register: reg.register, id: reg.id, reading, at } };
+          }
+        : null);
     const totals: Record<string, { companies: number; signals: number; failed: number }> = {};
     const detectors = DETECTORS.filter((d) => !only || only.includes(d));
     for (const [di, detector] of detectors.entries()) {

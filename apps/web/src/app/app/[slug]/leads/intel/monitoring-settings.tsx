@@ -5,12 +5,13 @@
 import { SIGNAL_CATEGORIES, CATEGORY_LABEL, cleanAlertRules, cleanMonitor } from "@climbos/leads/intel";
 import { Section } from "@/components/ui";
 import { createClient } from "@/lib/supabase/server";
+import { AlertFeedsForm } from "./alert-feeds-form";
 import { MonitoringForm } from "./monitoring-settings-form";
 
 export async function MonitoringSection({ slug, workspaceId, canAdmin }: { slug: string; workspaceId: string; canAdmin: boolean }) {
   const supabase = await createClient();
   const [settingsRes, listsRes, topicsRes, companiesRes] = await Promise.all([
-    supabase.from("intent_settings").select("monitor, alert_rules, keywords").eq("workspace_id", workspaceId).maybeSingle(),
+    supabase.from("intent_settings").select("monitor, alert_rules, keywords, alert_feeds").eq("workspace_id", workspaceId).maybeSingle(),
     supabase.from("lead_lists").select("id, name").eq("workspace_id", workspaceId).order("name").limit(200),
     supabase.from("intent_topics").select("id, name, kind").or(`workspace_id.is.null,workspace_id.eq.${workspaceId}`).in("kind", ["industry", "problem", "service", "product", "competitor"]).is("archived_at", null).order("name").limit(300),
     // Companies to pick from for "always watch": the 300 with the best opportunity score.
@@ -37,6 +38,9 @@ export async function MonitoringSection({ slug, workspaceId, canAdmin }: { slug:
         }))}
         categories={SIGNAL_CATEGORIES.filter((c) => c !== "other").map((c) => ({ id: c, label: CATEGORY_LABEL[c] }))}
       />
+      <div className="mt-6">
+        <AlertFeedsForm slug={slug} canAdmin={canAdmin} initial={((settingsRes.data as { alert_feeds?: string[] | null } | null)?.alert_feeds ?? []) as string[]} />
+      </div>
     </Section>
   );
 }

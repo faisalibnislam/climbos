@@ -74,7 +74,7 @@ describe("Run now in the database", () => {
   });
 
   it("every source the page offers Run now for maps to the same task in the database", async () => {
-    for (const provider of ["dataforseo", "serper", "sam_gov", "sec_user_agent", "companies_house"]) {
+    for (const provider of ["dataforseo", "serper", "sam_gov", "sec_user_agent", "companies_house", "abr_guid", "usajobs"]) {
       await svc("insert into public.platform_secrets (provider, label, ciphertext, last4) values ($1, 'Fixture', 'sealed-fixture', 'ture')", [provider]);
     }
     await svc("update public.platform_settings set value = 'true' where key like 'source_%'");
