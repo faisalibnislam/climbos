@@ -10,6 +10,7 @@
 // few buyers isn't marked down for a short list. Labels are each item's hidden
 // truth (relevance-gate.fixtures.ts). PROFILE_GATE=1 prints the table.
 
+import { writeFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { scoreLead, scoreProfileFrom, type ScoreInput, type ScoreProfile } from "../score";
 import { standardIndustry } from "../clean/industries";
@@ -149,9 +150,12 @@ const results = SELLERS.map((s) => ({ seller: s.key, before: evaluate(s, before(
 const macro = (which: "before" | "after", path: (typeof PATHS)[number]) => results.reduce((n, r) => n + pct(r[which][path]), 0) / results.length;
 
 if (process.env.PROFILE_GATE) {
+  // Vitest hides a passing test's console; PROFILE_GATE=<file> writes the table there too.
   const rows = results.map((r) => ({ seller: r.seller, ...Object.fromEntries(PATHS.map((p) => [p, `${Math.round(pct(r.before[p]) * 100)} → ${Math.round(pct(r.after[p]) * 100)}% (k=${r.after[p].k}, excl ${r.before[p].violations}→${r.after[p].violations})`])) }));
   console.table(rows);
-  console.table(PATHS.map((p) => ({ path: p, before: `${(macro("before", p) * 100).toFixed(1)}%`, after: `${(macro("after", p) * 100).toFixed(1)}%`, exclusionsBefore: results.reduce((n, r) => n + r.before[p].violations, 0), exclusionsAfter: results.reduce((n, r) => n + r.after[p].violations, 0) })));
+  const summary = PATHS.map((p) => ({ path: p, before: `${(macro("before", p) * 100).toFixed(1)}%`, after: `${(macro("after", p) * 100).toFixed(1)}%`, exclusionsBefore: results.reduce((n, r) => n + r.before[p].violations, 0), exclusionsAfter: results.reduce((n, r) => n + r.after[p].violations, 0) }));
+  console.table(summary);
+  if (process.env.PROFILE_GATE !== "1") writeFileSync(process.env.PROFILE_GATE, JSON.stringify({ sellers: rows, summary }, null, 2));
 }
 
 describe("profile relevance gate", () => {
