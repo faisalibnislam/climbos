@@ -90,6 +90,8 @@ if (process.argv.includes("--watch")) {
   const ctx = await context(options);
   await ctx.watch();
 } else {
+  // A clean folder: esbuild names chunks by content, so old chunks would otherwise pile up and ship.
+  rmSync("dist-engine", { recursive: true, force: true });
   await build(options);
   copyExternals();
 }
