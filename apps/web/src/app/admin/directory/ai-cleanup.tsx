@@ -167,7 +167,7 @@ function Switches({ status, onChanged, onError }: { status: AiCleanStatus; onCha
         {m === null
           ? "Local models run in the climbOS app."
           : !m.embed && !m.entities
-            ? "No local models on this Mac yet: rules only. Download them in Admin › Settings › Local AI models."
+            ? "No local models on this Mac yet: rules only. Download them in Admin › Local AI models."
             : `On this Mac: ${[m.embed ? "e5" : null, m.entities ? "GLiNER" : null, m.llm ? "Qwen" : null].filter(Boolean).join(", ")}. Work waits while you use the Mac, on battery below 20% and when memory is short.`}
       </p>
     </Card>

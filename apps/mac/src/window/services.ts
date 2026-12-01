@@ -8,6 +8,8 @@ import { askEngine } from "./engine-ask";
 import { startAiRouter } from "../engine/models/router-start";
 import type { RelayBudget } from "../engine/compute/budget";
 import { setProfileModels } from "../../../worker/src/profiles";
+import { WindowModelCatalog } from "./model-catalog";
+import { controlsFor } from "../engine/compute/controls";
 import { windowShellClient } from "./shell-services";
 import type { ShellServices } from "./worker-tasks";
 
@@ -15,7 +17,7 @@ import type { ShellServices } from "./worker-tasks";
 // the local models (their own LocalModelsService, the files seen through `models.sizes`) and
 // Overture on the shell's DuckDB, as window-main.ts builds them for the engine.
 
-export function windowShellServices(o: { db: PGlite; dataDir: string; env: () => Record<string, string | undefined>; log: (line: string) => void; relay?: () => RelayBudget | null; notify?: (n: { title: string; body: string; link: string }) => Promise<void> }): ShellServices {
+export async function windowShellServices(o: { db: PGlite; dataDir: string; env: () => Record<string, string | undefined>; log: (line: string) => void; relay?: () => RelayBudget | null; notify?: (n: { title: string; body: string; link: string }) => Promise<void>; deviceId?: () => string | null }): Promise<ShellServices> {
   const shell = windowShellClient();
   const config = readConfig({ DATABASE_URL: "postgres://localhost/climbos-window", ...o.env() } as NodeJS.ProcessEnv);
   const models = new LocalModelsService({
@@ -26,6 +28,10 @@ export function windowShellServices(o: { db: PGlite; dataDir: string; env: () =>
     files: { sizes: async (paths) => (await shell.request<{ sizes: (number | null)[] }>("models.sizes", { paths }, 10_000)).sizes },
     log: (m) => o.log(`[models] ${m}`),
   });
+  // The model manager's catalogue (pinned versions, this Mac's gate), read from what the engine saves.
+  const catalog = new WindowModelCatalog(o.db, models);
+  await catalog.start().catch((e: unknown) => o.log(`[models] catalogue not read: ${e instanceof Error ? e.message : String(e)}`));
+  models.catalog = catalog;
   // The AI router's local side in this window (main's local AI): the worker's AI calls made by this window's tasks use
   // the Mac's models first, cloud AI within the team's limits (the window's own relay budget). Company profiles and
   // job-post needs use the models through the same provider as in the engine.
@@ -37,6 +43,10 @@ export function windowShellServices(o: { db: PGlite; dataDir: string; env: () =>
       ? makeRustOvertureQuery({ memoryLimit: `${config.overture.memoryLimitMb}MB`, threads: config.overture.threads, host: { request: (c, p, t) => shell.request(c, p, t ?? 2 ** 31 - 1), on: (t, h) => shell.on(t, h), pid: () => null, close: () => {} } })
       : null,
     ...workerModelDeps(models, true),
+    computePaused: async () => {
+      const id = o.deviceId?.();
+      return id ? (await controlsFor((sql, params) => o.db.query(sql, params) as never, id)).paused : false;
+    },
     // The Directory stays in the engine (step 4 of "Left"): enrichment asks it for a company's domain.
     directoryDomain: (name) => askEngine<string | null>("directory.companyDomain", { name }).catch(() => null),
   };

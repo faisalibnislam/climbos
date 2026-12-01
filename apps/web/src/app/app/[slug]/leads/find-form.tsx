@@ -1,6 +1,8 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
+import { exclusionOf, whyCompany, type ProfileTargets } from "@climbos/leads/business-profile";
+import { WhyLine } from "@/components/why-line";
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
 import type { Company } from "@climbos/leads";
@@ -84,7 +86,24 @@ function SourceTiles({ slug, funding, directory, b2b }: { slug: string; funding:
   );
 }
 
-export function FindForm({ model, fundingReady = false, directory = false }: { model?: string | null; fundingReady?: boolean; directory?: boolean }) {
+/** "From your profile": the business profile's industries and places as one-click choices (Who buys, Settings › Business profile). */
+function ProfileChips({ label, items, onPick }: { label: string; items: string[]; onPick: (v: string) => void }) {
+  if (!items.length) return null;
+  return (
+    <div className="flex min-w-0 flex-wrap items-center gap-1.5" role="group" aria-label={label}>
+      <span className="text-meta text-fg-3">{label}</span>
+      {items.slice(0, 6).map((x) => (
+        <button key={x} type="button" onClick={() => onPick(x)} className="rounded-full border border-line bg-surface px-2.5 py-0.5 text-meta text-fg-2 [@media(hover:hover)]:hover:border-line-3 [@media(hover:hover)]:hover:text-fg">
+          {x}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function FindForm({ model, fundingReady = false, directory = false, targets = null }: { model?: string | null; fundingReady?: boolean; directory?: boolean; targets?: ProfileTargets | null }) {
+  const categoryRef = useRef<HTMLInputElement>(null);
+  const placeRef = useRef<HTMLInputElement>(null);
   const { slug } = useParams<{ slug: string }>();
   const b2b = ONLINE_B2B.has(model ?? "");
   const query = useSearchParams();
@@ -105,7 +124,11 @@ export function FindForm({ model, fundingReady = false, directory = false }: { m
   const pending = submitting || waiting;
   const view = shown(state ?? (linked ? { requestId: linked } : undefined), job);
   const [picked, setPicked] = useState<Set<number>>(new Set());
-  const companies = useMemo(() => view?.companies ?? [], [view]);
+  // The business profile's exclusions are a hard filter; every other result says why it fits (or nothing).
+  const all = useMemo(() => view?.companies ?? [], [view]);
+  const companies = useMemo(() => (targets ? all.filter((c) => !exclusionOf({ name: c.name, domain: c.domain, website: c.website, category: c.category, city: c.city, country: c.country, address: c.address }, targets)) : all), [all, targets]);
+  const hidden = all.length - companies.length;
+  const whyOf = (c: Company) => (targets && !targets.empty ? whyCompany(targets, { category: c.category, city: c.city, country: c.country, address: c.address }).text : "");
   const withSite = companies.filter((c) => c.website).length;
 
   const toggle = (i: number) =>
@@ -132,14 +155,20 @@ export function FindForm({ model, fundingReady = false, directory = false }: { m
         <form {...form} className="grid gap-3 sm:grid-cols-[minmax(160px,1fr)_minmax(160px,1fr)_auto] sm:items-end">
           <input type="hidden" name="slug" value={slug} />
           <Field label="Kind of business">
-            <input name="category" required placeholder={b2b ? "software company, agency, accountant" : "dentist, plumber, gym, accountant"} className={inputClass} />
+            <input ref={categoryRef} name="category" required defaultValue={targets?.find.category ?? ""} placeholder={b2b ? "software company, agency, accountant" : "dentist, plumber, gym, accountant"} className={inputClass} />
           </Field>
           <Field label="Where">
-            <input name="place" required placeholder={b2b ? "Manchester, UK" : "Leeds, UK"} className={inputClass} />
+            <input ref={placeRef} name="place" required defaultValue={targets?.find.place ?? ""} placeholder={b2b ? "Manchester, UK" : "Leeds, UK"} className={inputClass} />
           </Field>
           <SubmitButton icon={<IconSearch />} pendingLabel="Searching…" pending={pending}>
             Find businesses
           </SubmitButton>
+          {targets && (targets.find.industries.length > 1 || targets.find.places.length > 1) ? (
+            <div className="flex flex-col gap-1.5 sm:col-span-3" data-testid="profile-chips">
+              <ProfileChips label="Your buyers:" items={targets.find.industries} onPick={(v) => categoryRef.current && (categoryRef.current.value = v)} />
+              <ProfileChips label="Where they are:" items={targets.find.places} onPick={(v) => placeRef.current && (placeRef.current.value = v)} />
+            </div>
+          ) : null}
         </form>
         {waiting ? (
           <JobProgressPanel job={job} title="Finding businesses" stages={JOB_STAGES.lead_search} />
@@ -161,6 +190,7 @@ export function FindForm({ model, fundingReady = false, directory = false }: { m
               <p className="text-ui">
                 <span className="tnum font-medium">{companies.length}</span> in {view?.areas?.length ? listOf(view.areas) : shortPlace(view?.place)}
                 <span className="text-fg-2">, {withSite} with a website</span>
+                {hidden ? <span className="text-fg-2">{` · ${hidden} left out by your business profile's exclusions`}</span> : null}
               </p>
               <div className="flex gap-1.5">
                 <Button type="button" variant="ghost" size="sm" onClick={() => setPicked(new Set(companies.map((_, i) => i)))}>Select all</Button>
@@ -190,6 +220,7 @@ export function FindForm({ model, fundingReady = false, directory = false }: { m
                         ) : null}
                       </p>
                       <p className="truncate text-meta text-fg-2">{[c.category, c.address ?? c.city, licensedOn(c)].filter(Boolean).join(" · ")}</p>
+                      <WhyLine text={whyOf(c)} />
                     </div>
                     {c.website ? (
                       <span className="hidden items-center gap-1 text-meta text-fg-2 sm:flex"><IconGlobe width={12} height={12} /> {c.domain ?? "website"}</span>

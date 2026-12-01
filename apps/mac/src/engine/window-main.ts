@@ -16,6 +16,9 @@ import { topicsRpc } from "./topics-rpc";
 import { MODELS } from "@climbos/leads/models";
 import { searchRpc } from "./search/rpc";
 import { startAiRouter } from "./models/router-start";
+import { ModelManager } from "./models/manager";
+import { HfClient } from "../../../../packages/plan/src/ai/manager";
+import { controlsFor } from "./compute/controls";
 import { setProfileModels } from "../../../worker/src/profiles";
 import { ValueIndexer, ValueVectors } from "./search/values";
 import { directoryTitles } from "./search/directory-titles";
@@ -120,6 +123,8 @@ let localModels: LocalModelsService | null = null;
 const MODEL_KIND: Record<string, string> = Object.fromEntries(MODELS.map((m) => [m.name, m.kind]));
 /** Smart search's value vectors (search/values.ts), filled in the background, as main.ts does. */
 let valueIndexer: ValueIndexer | null = null;
+/** The model manager (Admin › Local AI models), as main.ts: it owns the model files, so it runs where the downloads do. */
+let modelManager: ModelManager | null = null;
 
 /** Why the Directory's AI clean-up waits before its next model batch (as main.ts): the models' own rules, then input in the last 5 s. */
 async function aiCleanPausedBecause(): Promise<string | null> {
@@ -383,6 +388,11 @@ async function serveJobs(keys: WindowKeys): Promise<void> {
     ...(directory ? { directoryDomain: (name: string) => directory!.model.companyDomain(name) } : {}),
     // The local AI models (stage 2b, topic clustering), as main.ts gives them.
     ...workerModelDeps(models, shell.available),
+    // The business profile re-rank waits while this Mac's background work is paused (Admin › Devices), as main.ts.
+    computePaused: async () => {
+      const id = (windowStatus.team as { deviceId?: string } | null)?.deviceId;
+      return id ? (await controlsFor((sql, params) => pg!.db.query(sql, params), id)).paused : false;
+    },
   });
   closeWorker = worker.close;
   // Local compute (compute/, docs/local-compute-plan.md), started as main.ts does: the engine's paid calls reserve from
@@ -490,6 +500,21 @@ async function start(): Promise<void> {
     query: (text, params) => pg!.db.query(text, params) as Promise<{ rows: Record<string, unknown>[] }>,
     log: (m) => process.stderr.write(`[models] ${m}\n`),
   });
+  // The model manager, as main.ts: pinned and checksummed versions, the daily update check, gates on this Mac, switches
+  // with rollback. It stays here with the model files (staging and switching move files with node:fs); the background
+  // window reads the catalogue it saves (window/model-catalog.ts) so both use the same versions.
+  modelManager = new ModelManager({
+    models: localModels,
+    shell,
+    query: (text, params) => pg!.db.query(text, params) as Promise<{ rows: Record<string, unknown>[] }>,
+    hf: new HfClient((url, init) => fetch(url, init)),
+    deviceId: () => ((windowStatus.team as { deviceId?: string } | null)?.deviceId ?? null),
+    notify: shell.available ? (n) => shell.request("notify", n, 10_000).then(() => undefined) : undefined,
+    log: (m) => process.stderr.write(`[models] ${m}\n`),
+  });
+  await modelManager.load();
+  localModels.catalog = modelManager;
+  if (shell.available) modelManager.start();
   // The AI router (main's local AI): local models first, cloud AI held to the team's limits, as main.ts starts it, for
   // the AI this engine still runs (engine-api.ts's /__climbos/ai/). The window starts its own for its tasks (services.ts).
   startAiRouter({ shell, models: localModels, dataDir: DATA_DIR, db: pg.db, relay: () => localCompute?.budget ?? null, notify: shell.available ? (n) => shell.request("notify", n, 10_000).then(() => undefined) : undefined });
@@ -571,6 +596,7 @@ async function start(): Promise<void> {
         storageSecret: () => "unused-signing-secret",
         sites: () => null,
         models: () => localModels,
+        modelManager: () => modelManager,
         compute: () => localCompute,
         signOut: () => void shell.request("window.local-api", { method: "POST", path: "/__climbos/session/signout", body: {}, caller }).catch(() => {}),
         openUrl: (url) => void openInBrowser(url).catch((e: unknown) => process.stderr.write(`[connections] couldn't open the browser: ${e instanceof Error ? e.message : String(e)}\n`)),
@@ -643,6 +669,7 @@ async function shutdown(code: number): Promise<void> {
   for (const a of jobAborts.values()) a.abort();
   closeWorker?.();
   valueIndexer?.stop();
+  await modelManager?.stop().catch(() => {});
   localCompute?.stop();
   data?.close();
   await directory?.close().catch(() => {});

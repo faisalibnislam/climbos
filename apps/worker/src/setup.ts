@@ -1,6 +1,7 @@
 // Builds the worker's task list and its services from settings. Shared by
 // the Fly worker (main.ts, on Graphile Worker and Postgres) and the climbOS
 // Mac app's engine (apps/mac, on its local Postgres).
+import type { ProfileSuggestDeps } from "./tasks/business-profile-suggest";
 import { OSM_ATTRIBUTION } from "@climbos/leads";
 import { makeFindBusinesses } from "./lead-find";
 import { auditSite, pageSpeed } from "@climbos/seo";
@@ -43,6 +44,10 @@ export type BuildWorkerOptions = {
   topics?: Omit<TopicsDeps, "db">;
   /** Overture queries on another DuckDB (the Mac app's Rust one); default this worker's own @duckdb/node-api. */
   overtureQuery?: (OvertureQuery & { close: () => void }) | null;
+  /** Business profile suggestions: the Mac's GLiNER, e5 and Qwen (packages/leads/src/business-profile/suggest.ts). */
+  businessProfile?: Omit<ProfileSuggestDeps, "db">;
+  /** True while this Mac's background work is paused (Admin › Devices): the profile re-rank waits. */
+  computePaused?: () => Promise<boolean>;
 };
 
 export function buildWorker(config: Config, db: Database, log: Log, options: BuildWorkerOptions = {}): { taskList: TaskList; close: () => void } {
@@ -107,6 +112,8 @@ const taskList = buildTaskList({
   ...(options.intel ? { intel: options.intel } : {}),
   ...(options.outreachLinks ? { outreach: { ...outreachDepsFromEnv(db), unsubscribe: options.outreachLinks } } : {}),
   ...(options.topics ? { topics: options.topics } : {}),
+  ...(options.businessProfile ? { businessProfile: options.businessProfile } : {}),
+  ...(options.computePaused ? { computePaused: options.computePaused } : {}),
 });
   return {
     taskList,

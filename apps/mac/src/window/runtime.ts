@@ -357,7 +357,7 @@ export async function startRuntime(config: BgConfig, events: { launch(p: LaunchP
   const budgetRetry = setInterval(() => void budget.retryUndelivered(), 60_000);
   // The page reader, the local models and DuckDB through the shell (step 4), built once on first use.
   let services: Promise<ShellServices> | null = null;
-  const shellServices = () => (services ??= import("./services").then((m) => m.windowShellServices({ db, dataDir: config.dataDir, env: () => (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env ?? {}, log: (line) => console.log(line), relay: () => budget, notify: async (n) => void (await shell.bridgeEvent({ topic: "notify", title: n.title, body: n.body, link: n.link })) })));
+  const shellServices = () => (services ??= import("./services").then((m) => m.windowShellServices({ db, dataDir: config.dataDir, env: () => (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env ?? {}, log: (line) => console.log(line), relay: () => budget, deviceId: () => team?.deviceId ?? null, notify: async (n) => void (await shell.bridgeEvent({ topic: "notify", title: n.title, body: n.body, link: n.link })) })));
   // Website events and outreach unsubscribes from the relay (stage 5): pulled here, by the runner's cron on the Mac
   // holding the sending lease; Admin › Websites' endpoints answer here too (localApi), so there is one puller.
   const jobLog = createLog({ level: "info", write: (line) => console.log(`[jobs] ${line}`) });

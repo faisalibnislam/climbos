@@ -14,6 +14,8 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { applyToParams, parseCached, toParams, type Ambiguity, type Chip, type Choice, type DynamicVocab, type PageId, type ParseResult } from "@climbos/leads/search";
 import { SmartSearchBox } from "@/components/smart-search/smart-search-box";
+import { ProfileChipsRow, useProfileChips } from "@/components/smart-search/profile-chips";
+import type { ProfileChips } from "@climbos/leads/business-profile";
 import { createClient } from "@/lib/supabase/client";
 import { createSmartClient, useSmartParse, withoutWords, type SmartClient } from "@/lib/smart-search";
 
@@ -28,6 +30,7 @@ export function SmartUrlSearch({
   vocab,
   target,
   smart,
+  profile,
   debounceMs = 300,
 }: {
   ws: string;
@@ -38,6 +41,8 @@ export function SmartUrlSearch({
   /** Where the filters apply, when not this page (Lists: the Companies page). */
   target?: string;
   smart?: SmartClient;
+  /** The business profile's default chips (tests pass them; else read in the window). */
+  profile?: ProfileChips | null;
   debounceMs?: number;
 }) {
   const router = useRouter();
@@ -52,6 +57,7 @@ export function SmartUrlSearch({
   useEffect(() => () => clearTimeout(timer.current), []);
   const live = useRef(false);
   const { result, pending } = useSmartParse({ ws, page, text, client, vocab });
+  const fromProfile = useProfileChips(ws, page, profile);
 
   const go = (r: ParseResult, a: Answers) => {
     const chips = [...r.chips.filter((c) => !a.gone.includes(c.id)), ...a.chips];
@@ -104,6 +110,7 @@ export function SmartUrlSearch({
   };
 
   return (
+    <div className="flex min-w-0 flex-col gap-1.5">
     <SmartSearchBox
       value={text}
       onChange={change}
@@ -123,5 +130,14 @@ export function SmartUrlSearch({
       onEditChip={(c, next) => act({ ...answers, gone: [...answers.gone, c.id], chips: [...answers.chips.filter((x) => x.id !== c.id), next] })}
       onChoose={(q: Ambiguity, ch: Choice) => act({ ...answers, ids: [...answers.ids, q.id], chips: [...answers.chips, ...ch.chips], words: ch.chips.length ? [...answers.words, q.text] : answers.words })}
     />
+    <ProfileChipsRow
+      chips={fromProfile}
+      inForce={(c) => chips.some((x) => x.id === c.id) || (!target && Object.entries(toParams(page, "", [c], "")).every(([k, v]) => k === "q" || sp.get(k) === v))}
+      onAdd={(add) => {
+        live.current = true;
+        act({ ...answers, chips: [...answers.chips.filter((x) => !add.some((a) => a.field === x.field)), ...add] });
+      }}
+    />
+    </div>
   );
 }

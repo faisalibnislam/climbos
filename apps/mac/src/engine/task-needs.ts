@@ -110,6 +110,10 @@ export const TASK_NEEDS: Record<string, Entry> = {
   outreach_personalise: { network: true, expectedMs: 30_000, ...W },
   // Company profiles from websites and job posts into needs (main's feat/ai-profiles): the Mac's models through the window's own provider (window/services.ts setProfileModels); rules only without them.
   company_profile: { network: true, expectedMs: 60_000, ...W },
+  // Profile relevance (main): suggestions for the business profile and the re-rank after it changes, with the Mac's
+  // models through the window's router (rules and e5 only without them); the re-rank waits while background work is paused.
+  profile_suggest: { network: true, expectedMs: 60_000, ...W },
+  profile_rerank: { network: false, expectedMs: 120_000, ...W },
   // Still in the Node task host.
   publish_due_posts: { network: true, single: true, expectedMs: 60_000, ...engine("Bluesky signs in with @atproto/oauth-client-node, and media comes from Storage through the engine's local server") },
   directory_import: { network: false, directory: true, expectedMs: 600_000, ...engine(DIRECTORY) },

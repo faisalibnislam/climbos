@@ -6,6 +6,7 @@
 // work) and wait 300ms after the last change before searching.
 
 import Link from "next/link";
+import { useAssistantSelection } from "@/lib/assistant/use-selection";
 import { ManualRunButtons } from "@/components/manual-run/manual-run-buttons";
 import { useCallback, useEffect, useMemo, useState, type ComponentType } from "react";
 import { Banner, Button, DropdownMenu, EmptyState, MenuItem, MenuLink, MenuSeparator, toast, useConfirm } from "@/components/ui";
@@ -221,6 +222,8 @@ export function PeopleSearch({ ws, slug, canEdit, canPay = false, client, lists,
   const allOnPage = allMatching || (selectable.length > 0 && selectable.every((p) => picked.has(p.id)));
   const someOnPage = selectable.some((p) => picked.has(p.id));
   const selectedCount = allMatching ? (data?.total ?? 0) : picked.size;
+  // What the assistant means by "these" and "the selected ones".
+  useAssistantSelection("person", people.map((p) => String(p.id)), [...picked.keys()].map(String));
 
   const toggle = (p: DirectoryPerson, on: boolean) => {
     setPicked((cur) => {

@@ -1,3 +1,5 @@
+import { WhyLine } from "@/components/why-line";
+import { whyForCompanies } from "@/lib/why-suggested";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
@@ -126,6 +128,7 @@ async function OpportunityContent({ params }: { params: Promise<{ slug: string; 
 
   const openTasks = tasks.filter((t) => t.status === "open");
   const doneTasks = tasks.filter((t) => t.status !== "open");
+  const why = (await whyForCompanies(supabase, ws.id, [company.id])).get(company.id) ?? null;
 
   return (
     <>
@@ -151,6 +154,11 @@ async function OpportunityContent({ params }: { params: Promise<{ slug: string; 
       <PageBody>
         <div className="grid gap-section lg:grid-cols-[minmax(0,1fr)_320px]">
           <div className="flex min-w-0 flex-col gap-section">
+            {why ? (
+              <Section title="Why suggested" card>
+                <WhyLine text={why} className="whitespace-normal" />
+              </Section>
+            ) : null}
             <Section title="Problem" card>
               {d ? (
                 <Statement label={d.problem.label} text={d.problem.text}>

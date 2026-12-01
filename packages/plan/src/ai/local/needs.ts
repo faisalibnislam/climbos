@@ -34,6 +34,7 @@ export const AI_JOB_FEATURES: Record<string, LocalAiFeature[]> = {
   outreach_sync: ["outreach_label", "outreach_draft"],
   intent_daily: ["intent_match"],
   intel_refresh: ["opportunity_explain"],
+  profile_suggest: ["profile_suggest"],
 };
 
 /** The tier a job kind needs: the largest need among its AI features (null when all of them are cloud-backed). */

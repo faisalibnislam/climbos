@@ -1,7 +1,7 @@
 // What each AI feature needs to run on a Mac (docs/mac-architecture-plan.md
 // stage 2b, "Local AI for every feature"): whether a person is waiting for it
 // (interactive) or it runs in the background, its speed budget on the Mac, and
-// the language its answer must be in. The 14 features are AI_FEATURES in
+// the language its answer must be in. The 15 features are AI_FEATURES in
 // apps/web/src/lib/ai-features.ts; tests check both lists match.
 //
 // Speed budgets (owner, 2026-12-01): a person waiting sees the first words
@@ -52,6 +52,8 @@ export const LOCAL_FEATURES = {
   outreach_first_line: { kind: "interactive", maxChars: 400, maxTokens: 120 },
   intent_match: { kind: "background", maxChars: 1_500, maxTokens: 400 },
   opportunity_explain: { kind: "background", maxChars: 2_000, maxTokens: 500 },
+  // Business profile suggestions from the team's own website (apps/worker/src/tasks/business-profile-suggest.ts).
+  profile_suggest: { kind: "background", maxChars: 8_000, maxTokens: 1_800 },
 } as const satisfies Record<string, LocalFeature>;
 
 export type LocalAiFeature = keyof typeof LOCAL_FEATURES;

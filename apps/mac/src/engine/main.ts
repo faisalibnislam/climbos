@@ -1,3 +1,4 @@
+import { controlsFor } from "./compute/controls";
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
@@ -38,6 +39,8 @@ import { createShellClient } from "./shell";
 import { MODELS } from "@climbos/leads/models";
 import { LocalModelsService } from "./models/service";
 import { topicsRpc } from "./topics-rpc";
+import { ModelManager } from "./models/manager";
+import { HfClient } from "../../../../packages/plan/src/ai/manager";
 import { startAiRouter } from "./models/router-start";
 import { installSync, pendingCount } from "./sync/store";
 import { loadTeam, newDeviceId, newTeam, PairingCodes, saveTeam, type Team } from "./sync/team";
@@ -236,6 +239,8 @@ async function joinTeam(bundle: TeamBundle): Promise<void> {
 const shell = createShellClient((line) => process.stdout.write(line), process.env.CLIMBOS_SHELL === "tauri");
 /** The local AI models for enrichment (stage 2b), once the database is open. */
 let localModels: LocalModelsService | null = null;
+/** The model manager (Admin › Local AI models): versions, update checks, gates on this Mac, switches and rollbacks. */
+let modelManager: ModelManager | null = null;
 const MODEL_KIND: Record<string, string> = Object.fromEntries(MODELS.map((m) => [m.name, m.kind]));
 
 /**
@@ -469,6 +474,11 @@ async function startJobs(keys: LocalKeys): Promise<void> {
     outreachLinks: links.links,
     ...(directory ? { directoryDomain: (name: string) => directory!.model.companyDomain(name) } : {}),
     ...workerModelDeps(models, shell.available),
+    // The business profile re-rank waits while this Mac's background work is paused (Admin › Devices).
+    computePaused: async () => {
+      const id = team?.deviceId;
+      return id ? (await controlsFor((sql, params) => pg!.db.query(sql, params), id)).paused : false;
+    },
   });
   closeWorker = worker.close;
   // Local compute (compute/, docs/local-compute-plan.md): paid calls reserve from the team budget in the relay first.
@@ -587,6 +597,7 @@ async function localApi(method: string, path: string, body: unknown, caller: { r
     storageSecret: () => localKeys().storageSecret,
     sites: () => sites,
     models: () => localModels,
+    modelManager: () => modelManager,
     compute: () => localCompute,
     signOut: () => void account.signOut(),
     openUrl: (url) => void openInBrowser(url).catch((e: unknown) => process.stderr.write(`[connections] couldn't open the browser: ${e instanceof Error ? e.message : String(e)}\n`)),
@@ -743,6 +754,20 @@ async function start(): Promise<void> {
     query: (text, params) => pg!.db.query(text, params) as Promise<{ rows: Record<string, unknown>[] }>,
     log: (m) => process.stderr.write(`[models] ${m}\n`),
   });
+  // The model manager: this Mac's model versions (pinned, checksummed), the daily update check, gates on this Mac,
+  // automatic switches with rollback, and the report the team's Admins see. The service reads its catalogue.
+  modelManager = new ModelManager({
+    models: localModels,
+    shell,
+    query: (text, params) => pg!.db.query(text, params) as Promise<{ rows: Record<string, unknown>[] }>,
+    hf: new HfClient((url, init) => fetch(url, init)),
+    deviceId: () => team?.deviceId ?? null,
+    notify: shell.available ? (n) => shell.request("notify", n, 10_000).then(() => undefined) : undefined,
+    log: (m) => process.stderr.write(`[models] ${m}\n`),
+  });
+  await modelManager.load();
+  localModels.catalog = modelManager;
+  if (shell.available) modelManager.start();
   // The AI router (stage 2b, "Local AI for every feature"): local models first, cloud AI held to the team's limits.
   startAiRouter({ shell, models: localModels, dataDir: DATA_DIR, db: db.db, relay: () => localCompute?.budget ?? null, notify: shell.available ? (n) => shell.request("notify", n, 10_000).then(() => undefined) : undefined });
   const keys = localKeys();
@@ -961,6 +986,7 @@ async function shutdown(code: number): Promise<void> {
   shuttingDown = true;
   account.cancel();
   account.stopChecks();
+  await modelManager?.stop().catch(() => {});
   sync.stop();
   center?.stop();
   // No more requests to the shell: it withdraws this Mac's mDNS announcement itself when the engine stops (mdns.rs reset).

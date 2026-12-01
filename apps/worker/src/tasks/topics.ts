@@ -54,6 +54,7 @@ import type { Database, Queryable } from "../db";
 import { NO_PROGRESS, runRequest, stopping, type JobContext, type Progress } from "./context";
 import { loadTopics } from "./intel";
 import { LOOKALIKE_SQL, loadProfile } from "./rescore";
+import { COMPANY_PROFILE_SQL } from "../business-profile";
 
 export type TopicsDeps = {
   db: Database;
@@ -477,7 +478,7 @@ export async function rescoreIds(db: Database, ws: string, ids: string[]): Promi
   for (let i = 0; i < ids.length; i += RESCORE_PAGE) {
     updated += await db.asService(async (q) => {
       const { rows } = await q.query<StoredCompany & { id: string; lookalike_row: unknown }>(
-        `select c.id, c.category, c.city, c.country, c.address, c.website, c.email, c.phone, c.tech, c.facts, c.hiring,
+        `select c.id, c.category, c.city, c.country, c.address, c.website, c.email, c.phone, c.tech, c.facts, c.hiring, ${COMPANY_PROFILE_SQL},
            coalesce((select jsonb_agg(jsonb_build_object('email_status', p.email_status)) from public.contacts p where p.company_id = c.id and p.workspace_id = c.workspace_id), '[]') as contacts,
            ${LOOKALIKE_SQL}
          from public.companies c where c.workspace_id = $1 and c.id = any($2::uuid[])`,

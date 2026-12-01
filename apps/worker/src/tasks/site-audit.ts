@@ -7,6 +7,7 @@
 // names them. Failures are written directly with the service role, so an
 // audit never stays "running" even if that user lost access meanwhile.
 
+import { planProfileFields } from "@climbos/leads/business-profile";
 import { buildPlan, validatePlan, type BusinessModel, type BusinessProfile } from "@climbos/plan";
 import type { PageSpeed, SiteAudit } from "@climbos/seo";
 import { isUuid, type Database } from "../db";
@@ -27,6 +28,8 @@ type ProfileRow = {
   locations: string[] | null;
   channels: string[] | null;
   goal: string | null;
+  /** The v2 business profile (planProfileFields reads it first). */
+  profile?: unknown;
 };
 
 export function makeSiteAudit(deps: SiteAuditDeps) {
@@ -44,7 +47,7 @@ export function makeSiteAudit(deps: SiteAuditDeps) {
           [auditId, ws],
         );
         const p = await q.query<ProfileRow>(
-          `select website_url, business_model, offerings, customers, locations, channels, goal
+          `select website_url, business_model, offerings, customers, locations, channels, goal, profile
            from public.business_profiles where workspace_id = $1`,
           [ws],
         );
@@ -66,9 +69,8 @@ export function makeSiteAudit(deps: SiteAuditDeps) {
         const businessProfile: BusinessProfile = {
           websiteUrl: profile?.website_url ?? audit.url,
           businessModel: profile?.business_model ?? null,
-          offerings: profile?.offerings ?? null,
-          customers: profile?.customers ?? null,
-          locations: profile?.locations ?? [],
+          // The same profile as the suggestions: v2 first, the first profile's text where it's empty.
+          ...planProfileFields(profile),
           channels: profile?.channels ?? [],
           goal: profile?.goal ?? null,
         };

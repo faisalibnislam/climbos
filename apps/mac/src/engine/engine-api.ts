@@ -9,6 +9,7 @@ import type { LocalPg } from "./local-supabase/pg-core";
 import { LocalStorage } from "./local-supabase/storage";
 import { modelsApi } from "./models/api";
 import { aiAdminView, saveAiSettings } from "./models/ai-admin";
+import type { ModelManager } from "./models/manager";
 import type { LocalModelsService } from "./models/service";
 import type { siteIntent } from "./site";
 import type { startLocalCompute } from "./compute";
@@ -36,6 +37,8 @@ export type EngineApiDeps = {
   storageSecret: () => string;
   sites: () => ReturnType<typeof siteIntent> | null;
   models: () => LocalModelsService | null;
+  /** The model manager (Admin › Local AI models: versions, update checks, gates, switches, rollbacks), with the models. */
+  modelManager?: () => ModelManager | null;
   signOut: () => void;
   openUrl: (url: string) => void;
   /** Local compute (compute/): Admin › Devices › Background work, `/__climbos/devices/compute`. Null while starting. */
@@ -130,6 +133,8 @@ export async function engineEndpoints(method: string, path: string, body: unknow
     const query = (sql: string, params?: unknown[]) => pg.db.query(sql, params) as Promise<{ rows: Record<string, unknown>[] }>;
     return modelsApi(models, method, path, body, {
       canManage: () => isTeamAdmin(pg, caller),
+      actor: () => (typeof caller.claims.sub === "string" ? caller.claims.sub : null),
+      manager: deps.modelManager?.() ?? null,
       ai: { view: () => aiAdminView({ query, models, relay: () => deps.compute?.()?.budget ?? null }), save: (b) => saveAiSettings(query, b, typeof caller.claims.sub === "string" ? caller.claims.sub : null) },
     });
   }

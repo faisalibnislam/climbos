@@ -66,8 +66,10 @@ export function competitorMentions(text: string, links: readonly { href: string 
   const out: { domain: string; how: "link" | "name"; evidence: string }[] = [];
   const flat = text.replace(/\s+/g, " ");
   for (const c of competitors) {
-    if (!c.domain || c.domain === ownDomain || ownDomain.endsWith(`.${c.domain}`)) continue;
-    const link = links.find((l) => {
+    // A competitor from the business profile may be a name only (no site): it's found by name.
+    if (c.domain && (c.domain === ownDomain || ownDomain.endsWith(`.${c.domain}`))) continue;
+    const id = c.domain || c.name;
+    const link = !c.domain ? undefined : links.find((l) => {
       try {
         const h = new URL(l.href).hostname.toLowerCase().replace(/^www\./, "");
         return h === c.domain || h.endsWith(`.${c.domain}`);
@@ -76,13 +78,13 @@ export function competitorMentions(text: string, links: readonly { href: string 
       }
     });
     if (link) {
-      out.push({ domain: c.domain, how: "link", evidence: link.href.slice(0, 300) });
+      out.push({ domain: id, how: "link", evidence: link.href.slice(0, 300) });
       continue;
     }
     // A name of five or more letters, as a whole word, written with a capital (a brand, not an ordinary word).
     if (c.name.length < 5) continue;
     const m = new RegExp(`(^|[^\\p{L}\\p{N}])(${c.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})(?=$|[^\\p{L}\\p{N}])`, "iu").exec(flat);
-    if (m && /^\p{Lu}/u.test(m[2]!)) out.push({ domain: c.domain, how: "name", evidence: flat.slice(Math.max(0, m.index - 60), m.index + m[0].length + 60).trim().slice(0, 200) });
+    if (m && /^\p{Lu}/u.test(m[2]!)) out.push({ domain: id, how: "name", evidence: flat.slice(Math.max(0, m.index - 60), m.index + m[0].length + 60).trim().slice(0, 200) });
   }
   return out;
 }
@@ -211,7 +213,8 @@ export function competitorToolSignals(tools: readonly { name: string; vendor?: s
     if (key.length < 4) continue;
     const t = tools.find((x) => norm(x.name).startsWith(key) || (x.vendor && norm(x.vendor).startsWith(key)));
     if (!t) continue;
-    out.push({ kind: "competitor", title: `Uses ${t.name}, from your competitor ${c.domain}`, reason: `Uses competitor's ${t.name}`, detail: { competitor: c.domain, tool: t.name, how: "stack", verification: "observed" }, strength: 0.65, eventAt: opts.at, source: "website", sourceUrl: null, dedupeKey: `competitor_tool:${c.domain}:${norm(t.name)}` });
+    const id = c.domain || c.name;
+    out.push({ kind: "competitor", title: `Uses ${t.name}, from your competitor ${id}`, reason: `Uses competitor's ${t.name}`, detail: { competitor: id, tool: t.name, how: "stack", verification: "observed" }, strength: 0.65, eventAt: opts.at, source: "website", sourceUrl: null, dedupeKey: `competitor_tool:${id}:${norm(t.name)}` });
   }
   return out;
 }

@@ -33,6 +33,8 @@ import { makeIntelDailyStep, makeIntelRefresh, type IntelDeps } from "./intel";
 import { makeTopicRebuild, makeTopicRefresh, type TopicsDeps } from "./topics";
 import { makeInfraCheck } from "./infra-check";
 import { makeCompanyProfile } from "./company-profile";
+import { makeProfileRerank } from "./business-profile-rerank";
+import { makeProfileSuggest, type ProfileSuggestDeps } from "./business-profile-suggest";
 import { makeTenderWatch, type TenderWatchDeps } from "./tender-watch";
 import { makeMentionWatch, type MentionWatchDeps } from "./mention-watch";
 import { alertDigestDepsFromEnv, makeAlertDigest, makeIntelAlerts, type AlertDigestDeps } from "./alerts";
@@ -89,6 +91,10 @@ export type TaskDeps = {
   topics?: Omit<TopicsDeps, "db">;
   /** Manual Enrich and Check buying intent runs (enrich_now, intent_check_now): overrides for tests; the rest comes from enrich, watch, intentWatch and intel above. */
   manual?: Partial<Omit<ManualRunDeps, "db" | "enrich">>;
+  /** Business profile suggestions: this Mac's local models (and feat/ai-profiles' extractor when it lands). */
+  businessProfile?: Omit<ProfileSuggestDeps, "db">;
+  /** True while this Mac's background work is paused (Admin › Devices); the re-rank waits. */
+  computePaused?: () => Promise<boolean>;
 };
 
 export type Handler = (payload: unknown, ctx: JobContext) => Promise<void>;
@@ -138,6 +144,8 @@ export function buildCoreHandlers(deps: TaskDeps): Record<string, Handler> {
     topic_rebuild: makeTopicRebuild({ db, ...deps.topics }),
     infra_check: makeInfraCheck({ db }),
     company_profile: makeCompanyProfile({ db }),
+    profile_suggest: makeProfileSuggest({ db, ...deps.businessProfile }),
+    profile_rerank: makeProfileRerank({ db, intel: { ...deps.intel }, ...(deps.computePaused ? { paused: deps.computePaused } : {}) }),
     intent_daily: makeIntentDaily({
       db,
       ...deps.intentDaily,

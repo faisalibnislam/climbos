@@ -146,6 +146,9 @@ export function verifyApp(app, { version, build, notarized = false }) {
   }
   const appEnt = read("codesign", ["-d", "--entitlements", "-", "--xml", app]).out;
   for (const banned of ["get-task-allow", "com.apple.security.app-sandbox", "com.apple.security.cs.allow-jit"]) if (appEnt.includes(banned)) problems.push(`the app's entitlements have ${banned}`);
+  // The assistant's voice input needs the microphone under the hardened runtime, and macOS asks with this text.
+  if (!appEnt.includes("com.apple.security.device.audio-input")) problems.push("the app's entitlements lack com.apple.security.device.audio-input (voice input)");
+  if (!plist(info, "NSMicrophoneUsageDescription")) problems.push("Info.plist has no NSMicrophoneUsageDescription (voice input)");
   const unsigned = machOFiles(join(app, "Contents", "Resources")).filter((f) => !read("codesign", ["-dv", "--verbose=2", f]).out.includes(`TeamIdentifier=${TEAM}`));
   if (unsigned.length) problems.push(`native files not signed by the team:\n    ${unsigned.join("\n    ")}`);
   // DuckDB is in the shell binary (src-tauri/directory, stage 2): a leftover node-api copy would be a second DuckDB.

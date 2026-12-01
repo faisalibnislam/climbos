@@ -25,7 +25,7 @@ import {
   type LocalGenerateRequest,
   type MemoryTier,
 } from "../../../../../packages/plan/src/ai";
-import { llmsWithin, modelFilePath, MODELS, type ModelEntry } from "@climbos/leads/models";
+import type { ModelEntry } from "@climbos/leads/models";
 import type { ShellClient } from "../shell";
 import type { LocalModelsService, Query } from "./service";
 
@@ -71,11 +71,10 @@ export class LlmQueue {
 
 export function createLocalAiPort(o: { shell: ShellClient; models: LocalModelsService; dataDir: string; query: Query; log?: (m: string) => void }): LocalAiPort & { queue: LlmQueue } {
   const queue = new LlmQueue();
-  // No node:path: the background window builds this port too (window/services.ts).
-  const path = (m: ModelEntry) => `${o.dataDir.replace(/\/+$/, "")}/${modelFilePath(m, m.files[0]!).replace(/^\/+/, "")}`;
+  const path = (m: ModelEntry) => o.models.path(m, m.files[0]!);
   const loadedName = (loaded: { kind: string; key?: string }[] | undefined) => {
     const key = loaded?.find((l) => l.kind === "llm")?.key;
-    return key ? (MODELS.find((m) => m.kind === "llm" && path(m) === key)?.name ?? null) : null;
+    return key ? (o.models.entries().find((m) => m.kind === "llm" && path(m) === key)?.name ?? null) : null;
   };
   return {
     queue,
@@ -85,21 +84,23 @@ export function createLocalAiPort(o: { shell: ShellClient; models: LocalModelsSe
     async route(feature: LocalAiFeature) {
       const status = await o.models.readStatus(5_000);
       const tier = (status?.tier ?? "8gb") as MemoryTier;
-      const installed = llmsWithin(tier).filter((m) => o.models.installed(m)).map((m) => m.name);
+      const installed = o.models.llmsWithin(tier).filter((m) => o.models.installed(m)).map((m) => m.name);
       return routeAi({
         feature,
         mode: await readLocalAiMode(o.query),
         runtime: { tier, paused: await o.models.pausedBecause(), installed, loaded: loadedName(status?.loaded) },
-        gate: LOCAL_AI_GATE,
+        // The shipped gate with this Mac's own measurements and switches (the model manager).
+        gate: o.models.catalog.gate(LOCAL_AI_GATE),
+        override: (await o.models.policy()).overrides[feature] ?? null,
       });
     },
     model(name: string, feature: LocalAiFeature) {
-      const entry = MODELS.find((m) => m.name === name && m.kind === "llm");
-      if (!entry) throw new Error(`No local model called ${name}.`);
+      const entry = o.models.entry(name);
+      if (!entry || entry.kind !== "llm") throw new Error(`No local model called ${name}.`);
       const gguf = path(entry);
       const interactive = LOCAL_FEATURES[feature].kind === "interactive";
       const generate = (req: LocalGenerateRequest) =>
-        queue.run(interactive, () => o.shell.request<LocalGenerated>("models.generate", { gguf, ...req, ctx: 16_384 }, interactive ? 120_000 : 600_000));
+        queue.run(interactive, () => o.models.track(name, () => o.shell.request<LocalGenerated>("models.generate", { gguf, ...req, ctx: 16_384 }, interactive ? 120_000 : 600_000)));
       return new LocalLanguageModel(name, generate, { maxTokens: LOCAL_FEATURES[feature].maxTokens });
     },
     async record(e: AiRouteEvent) {

@@ -930,6 +930,72 @@
           "why": "passed: 100% checks, score 1.00, 21801 ms"
         }
       }
+    },
+    "profile_suggest": {
+      "baseline": "fixture",
+      "baselineScore": 1,
+      "models": {
+        "qwen3.5-2b": {
+          "tier": "16gb",
+          "bytes": 1280835840,
+          "params": 2,
+          "activeParams": 2,
+          "examples": 3,
+          "passRate": 0,
+          "score": 0,
+          "firstTokenMs": 142,
+          "totalMs": 16486,
+          "tokensPerSecond": 42,
+          "memoryMb": 1645,
+          "approved": false,
+          "why": "passed 0% of checks (needs 90%); scored 0.00 (needs 0.8)"
+        },
+        "qwen3.5-4b": {
+          "tier": "16gb",
+          "bytes": 2740937888,
+          "params": 4,
+          "activeParams": 4,
+          "examples": 3,
+          "passRate": 1,
+          "score": 0.589,
+          "firstTokenMs": 280,
+          "totalMs": 21447,
+          "tokensPerSecond": 33,
+          "memoryMb": 3098,
+          "approved": false,
+          "why": "scored 0.59 (needs 0.8)"
+        },
+        "qwen3.5-9b": {
+          "tier": "24gb",
+          "bytes": 5680522464,
+          "params": 9,
+          "activeParams": 9,
+          "examples": 3,
+          "passRate": 1,
+          "score": 0.522,
+          "firstTokenMs": 462,
+          "totalMs": 24658,
+          "tokensPerSecond": 25.8,
+          "memoryMb": 5855,
+          "approved": false,
+          "why": "scored 0.52 (needs 0.8)"
+        },
+        "qwen3.6-35b-a3b": {
+          "tier": "32gb",
+          "bytes": 20542732576,
+          "params": 35,
+          "activeParams": 3,
+          "examples": 3,
+          "passRate": 1,
+          "score": 0.589,
+          "firstTokenMs": 322,
+          "totalMs": 19830,
+          "tokensPerSecond": 31.9,
+          "memoryMb": 19231,
+          "approved": false,
+          "why": "scored 0.59 (needs 0.8)"
+        }
+      }
     }
   },
   "cases": [
@@ -3956,6 +4022,162 @@
       "totalMs": 21380,
       "tokensPerSecond": 17,
       "calls": 1
+    },
+    {
+      "feature": "profile_suggest",
+      "id": "profile_suggest:routes",
+      "model": "qwen3.5-2b",
+      "ok": false,
+      "reason": "7 of 12 suggestions didn't quote their source",
+      "score": 0,
+      "firstTokenMs": 156,
+      "totalMs": 16211,
+      "tokensPerSecond": 42.2,
+      "calls": 1,
+      "peakMemory": 1723367424
+    },
+    {
+      "feature": "profile_suggest",
+      "id": "profile_suggest:clinic",
+      "model": "qwen3.5-2b",
+      "ok": false,
+      "reason": "8 of 13 suggestions didn't quote their source",
+      "score": 0,
+      "firstTokenMs": 142,
+      "totalMs": 18459,
+      "tokensPerSecond": 42,
+      "calls": 1,
+      "peakMemory": 1724137472
+    },
+    {
+      "feature": "profile_suggest",
+      "id": "profile_suggest:factory",
+      "model": "qwen3.5-2b",
+      "ok": false,
+      "reason": "7 of 12 suggestions didn't quote their source",
+      "score": 0,
+      "firstTokenMs": 132,
+      "totalMs": 16486,
+      "tokensPerSecond": 41.7,
+      "calls": 1,
+      "peakMemory": 1724563456
+    },
+    {
+      "feature": "profile_suggest",
+      "id": "profile_suggest:routes",
+      "model": "qwen3.5-4b",
+      "ok": true,
+      "reason": null,
+      "score": 0.667,
+      "firstTokenMs": 276,
+      "totalMs": 28182,
+      "tokensPerSecond": 33,
+      "calls": 1,
+      "peakMemory": 3248390144
+    },
+    {
+      "feature": "profile_suggest",
+      "id": "profile_suggest:clinic",
+      "model": "qwen3.5-4b",
+      "ok": true,
+      "reason": null,
+      "score": 0.6,
+      "firstTokenMs": 285,
+      "totalMs": 21447,
+      "tokensPerSecond": 32.3,
+      "calls": 1,
+      "peakMemory": 3248390144
+    },
+    {
+      "feature": "profile_suggest",
+      "id": "profile_suggest:factory",
+      "model": "qwen3.5-4b",
+      "ok": true,
+      "reason": null,
+      "score": 0.5,
+      "firstTokenMs": 280,
+      "totalMs": 18503,
+      "tokensPerSecond": 33.9,
+      "calls": 1,
+      "peakMemory": 3248390144
+    },
+    {
+      "feature": "profile_suggest",
+      "id": "profile_suggest:routes",
+      "model": "qwen3.5-9b",
+      "ok": true,
+      "reason": null,
+      "score": 0.667,
+      "firstTokenMs": 462,
+      "totalMs": 25420,
+      "tokensPerSecond": 26,
+      "calls": 1,
+      "peakMemory": 6139592704
+    },
+    {
+      "feature": "profile_suggest",
+      "id": "profile_suggest:clinic",
+      "model": "qwen3.5-9b",
+      "ok": true,
+      "reason": null,
+      "score": 0.4,
+      "firstTokenMs": 460,
+      "totalMs": 24658,
+      "tokensPerSecond": 25.2,
+      "calls": 1,
+      "peakMemory": 6139592704
+    },
+    {
+      "feature": "profile_suggest",
+      "id": "profile_suggest:factory",
+      "model": "qwen3.5-9b",
+      "ok": true,
+      "reason": null,
+      "score": 0.5,
+      "firstTokenMs": 463,
+      "totalMs": 20639,
+      "tokensPerSecond": 25.8,
+      "calls": 1,
+      "peakMemory": 6139592704
+    },
+    {
+      "feature": "profile_suggest",
+      "id": "profile_suggest:routes",
+      "model": "qwen3.6-35b-a3b",
+      "ok": true,
+      "reason": null,
+      "score": 0.667,
+      "firstTokenMs": 337,
+      "totalMs": 22575,
+      "tokensPerSecond": 32.1,
+      "calls": 1,
+      "peakMemory": 20164853760
+    },
+    {
+      "feature": "profile_suggest",
+      "id": "profile_suggest:clinic",
+      "model": "qwen3.6-35b-a3b",
+      "ok": true,
+      "reason": null,
+      "score": 0.6,
+      "firstTokenMs": 320,
+      "totalMs": 19830,
+      "tokensPerSecond": 31,
+      "calls": 1,
+      "peakMemory": 20164853760
+    },
+    {
+      "feature": "profile_suggest",
+      "id": "profile_suggest:factory",
+      "model": "qwen3.6-35b-a3b",
+      "ok": true,
+      "reason": null,
+      "score": 0.5,
+      "firstTokenMs": 322,
+      "totalMs": 17950,
+      "tokensPerSecond": 31.9,
+      "calls": 1,
+      "peakMemory": 20164853760
     }
   ]
 }

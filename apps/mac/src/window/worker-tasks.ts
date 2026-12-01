@@ -11,6 +11,7 @@ import { enrichDepsFromEnv, knownWebsite, type EnrichEnvOptions } from "../../..
 import { intentWatchDepsFromEnv, type IntentWatchDeps } from "../../../worker/src/tasks/intent-watch";
 import type { IntelDeps } from "../../../worker/src/tasks/intel";
 import type { TopicsDeps } from "../../../worker/src/tasks/topics";
+import type { ProfileSuggestDeps } from "../../../worker/src/tasks/business-profile-suggest";
 import type { Task } from "../engine/jobs-core";
 import { WINDOW_TASK_KINDS } from "../engine/task-needs";
 import { asTask, windowLog } from "./task-wrap";
@@ -36,6 +37,10 @@ export type ShellServices = {
   classifyHeadlines?: IntentWatchDeps["classifyHeadlines"];
   intel?: Pick<IntelDeps, "embed" | "localProblems">;
   topics?: Omit<TopicsDeps, "db">;
+  /** Business profile suggestions (profile relevance): the Mac's models through the router. */
+  businessProfile?: Omit<ProfileSuggestDeps, "db">;
+  /** Whether this Mac's background work is paused (Admin › Devices): the profile re-rank waits. */
+  computePaused?: () => Promise<boolean>;
   directoryDomain?: (name: string) => Promise<string | null>;
 };
 
@@ -67,6 +72,8 @@ export function windowWorkerTasks(db: Database, env: WorkerEnv, write: (line: st
     ...(services?.classifyHeadlines ? { intentWatch: { ...intentWatchDepsFromEnv(env as NodeJS.ProcessEnv), classifyHeadlines: services.classifyHeadlines } } : {}),
     ...(services?.intel ? { intel: services.intel } : {}),
     ...(services?.topics ? { topics: services.topics } : {}),
+    ...(services?.businessProfile ? { businessProfile: services.businessProfile } : {}),
+    ...(services?.computePaused ? { computePaused: services.computePaused } : {}),
   });
   // The outreach engine (stage 5): mail through @climbos/platform/mail; unsubscribe links from the window's team.
   const outreach = makeOutreachTasks(db, { ...outreachDepsFromEnv(db, env as NodeJS.ProcessEnv), ...(unsubscribeLinks ? { unsubscribe: unsubscribeLinks } : {}) }) as Record<string, (typeof handlers)[string]>;

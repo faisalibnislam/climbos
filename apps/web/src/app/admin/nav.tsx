@@ -30,6 +30,8 @@ export const ADMIN_NAV: NavItem[] = [
     ? [
         { href: "/admin/data", label: "Data", icon: IconDatabase },
         { href: "/admin/devices", label: "Devices", icon: IconSettings },
+        // The local AI models on this Mac and the team's Macs: versions, updates, rollback, per-feature models.
+        { href: "/admin/models", label: "Local AI models", icon: IconChart },
         // First-party website intent (docs/site-intent.md): the team's sites, their snippet and consent.
         { href: "/admin/websites", label: "Websites", icon: IconChart },
         // Every source climbOS reads: status, use and cost this month, switches, keys and caps (intelligence step 5).

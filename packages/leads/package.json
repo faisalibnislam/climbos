@@ -24,7 +24,8 @@
     "./infra": "./src/infra.ts",
     "./manual-run": "./src/manual-run.ts",
     "./profile": "./src/profile/index.ts",
-    "./profile-types": "./src/profile/types.ts"
+    "./profile-types": "./src/profile/types.ts",
+    "./business-profile": "./src/business-profile/index.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json"

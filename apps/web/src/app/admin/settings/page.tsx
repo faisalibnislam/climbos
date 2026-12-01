@@ -8,7 +8,6 @@ import { ActionForm } from "../action-form";
 import { when } from "../format";
 import { isOwner } from "../gate";
 import { SendingLimitsForm } from "./limits-form";
-import { LocalModelsPanel } from "./local-models";
 import { CLIMBOS_LOCAL } from "@/lib/supabase/env";
 import { RankFileControl } from "./rank-file";
 import { rankFileState } from "../rank-file-actions";
@@ -133,10 +132,15 @@ async function SettingsContent() {
           <RankFileControl initial={rankFile} canChange={owner} />
         </div>
       </Section>
-      {/* Right after the data sources: the Mac app's local models and their step switches. */}
+      {/* Right after the data sources: the Mac app's local models have their own page (Admin › Local AI models). */}
       {CLIMBOS_LOCAL ? (
-        <Section title="Local AI models" description="Small models on this Mac read team pages, titles, industries and news where the rules fall short." card flush>
-          <LocalModelsPanel />
+        <Section title="Local AI models" card flush>
+          <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-4">
+            <p className="min-w-0 flex-1 basis-64 text-ui text-fg-2">Models, updates, step switches and cloud fallback are in Local AI models.</p>
+            <ButtonLink href="/admin/models" variant="secondary" size="sm">
+              Open Local AI models
+            </ButtonLink>
+          </div>
         </Section>
       ) : null}
     </Fragment>
