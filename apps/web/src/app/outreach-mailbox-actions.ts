@@ -69,6 +69,24 @@ export async function removeMailbox(slug: string, mailbox: string): Promise<Resu
   return { ok: true, message: "Mailbox removed" };
 }
 
+/**
+ * Adds climbOS managed sending mailboxes to the workspace (owners): free
+ * mailboxes from climbOS's pool join the ones campaigns can send from. They
+ * send only for campaigns a person approves, like every other mailbox.
+ */
+export async function addManagedMailboxes(slug: string, count: number): Promise<Result> {
+  const n = Math.trunc(Number(count));
+  if (!Number.isFinite(n) || n < 1 || n > 20) return { error: "Choose 1 to 20 mailboxes." };
+  const r = await member(slug, "owner");
+  if (!r.ws) return { error: r.error };
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("use_managed_mailboxes", { ws: r.ws.id, how_many: n });
+  if (error) return { error: userMessage(error, "Couldn't add climbOS mailboxes. Try again.") };
+  refresh();
+  const added = Number(data ?? 0);
+  return { ok: true, message: added === 1 ? "1 climbOS mailbox added" : `${added} climbOS mailboxes added` };
+}
+
 /** Starts an inbox placement test from one mailbox. */
 export async function startPlacementTest(slug: string, mailbox: string): Promise<Result> {
   if (!UUID.test(mailbox)) return { error: "Mailbox not found." };

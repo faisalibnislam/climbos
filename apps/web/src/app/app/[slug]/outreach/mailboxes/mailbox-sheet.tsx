@@ -6,7 +6,7 @@ import { removeMailbox, setWarmup, startPlacementTest, updateMailbox } from "@/a
 import { AutoFieldFrame, AutoText, useAutosave } from "@/components/autosave";
 import { Button, ButtonLink, Checkbox, Combobox, ConfirmDialog, NumberInput, Pill, Switch, TimePicker, toast, useConfirm, type ComboboxOption } from "@/components/ui";
 import type { SaveResult } from "@/lib/autosave";
-import { HealthCell, mailboxState, type MailboxRow, type WarmupStats } from "./mailboxes-view";
+import { HealthCell, mailboxState, providerLabel, type MailboxRow, type WarmupStats } from "./mailboxes-view";
 import { Sheet } from "./sheet";
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -45,6 +45,7 @@ export function MailboxSheet({
   const [pending, start] = useTransition();
   const canEdit = role !== "viewer";
   const state = mailboxState(m);
+  const managed = m.source === "managed";
   const save = (key: string) => (v: unknown): Promise<SaveResult> => updateMailbox(slug, m.id, { [key]: v });
 
   return (
@@ -52,7 +53,7 @@ export function MailboxSheet({
       open={open}
       onOpenChange={onOpenChange}
       title={m.address}
-      description={`${m.provider === "gmail" ? "Gmail" : "Outlook"}${m.sender_name ? `, sending as ${m.sender_name}` : ""}`}
+      description={`${providerLabel(m)}${m.sender_name ? `, sending as ${m.sender_name}` : ""}`}
       footer={
         <>
           {canEdit ? (
@@ -75,9 +76,11 @@ export function MailboxSheet({
               disabled={pending}
               onClick={async () => {
                 const ok = await confirm({
-                  title: `Remove ${m.address}?`,
-                  body: "Campaigns stop sending from it, and people it was writing to continue from your other mailboxes. Its replies stay in the Unibox. You can connect it again later.",
-                  confirmLabel: "Remove mailbox",
+                  title: managed ? `Stop using ${m.address}?` : `Remove ${m.address}?`,
+                  body: managed
+                    ? "Campaigns stop sending from it, and people it was writing to continue from your other mailboxes. Its replies stay in the Unibox. It goes back to climbOS's pool of sending mailboxes."
+                    : "Campaigns stop sending from it, and people it was writing to continue from your other mailboxes. Its replies stay in the Unibox. You can connect it again later.",
+                  confirmLabel: managed ? "Stop using it" : "Remove mailbox",
                   destructive: true,
                 });
                 if (!ok) return;
@@ -85,13 +88,13 @@ export function MailboxSheet({
                   const r = await removeMailbox(slug, m.id);
                   if ("error" in r) toast(r.error, { tone: "error" });
                   else {
-                    toast(`${m.address} removed`, { tone: "success" });
+                    toast(managed ? `${m.address} went back to climbOS's pool` : `${m.address} removed`, { tone: "success" });
                     onOpenChange(false);
                   }
                 });
               }}
             >
-              Remove mailbox
+              {managed ? "Stop using this mailbox" : "Remove mailbox"}
             </Button>
           ) : null}
         </>
@@ -106,7 +109,7 @@ export function MailboxSheet({
           {m.status === "error" ? (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-card bg-red-soft px-3 py-2.5 text-[13px] text-red">
               <span>{m.status_reason ?? `${m.provider === "gmail" ? "Gmail" : "Outlook"} needs you to sign in again.`}</span>
-              {role === "owner" ? (
+              {role === "owner" && !managed ? (
                 <ButtonLink href={`/api/connections/mailbox/${m.provider}/start?ws=${encodeURIComponent(slug)}`} variant="secondary" size="sm">
                   Sign in again
                 </ButtonLink>
@@ -115,7 +118,7 @@ export function MailboxSheet({
           ) : m.status_reason ? (
             <p className="rounded-card bg-amber-soft px-3 py-2.5 text-[13px] text-amber">{m.status_reason}</p>
           ) : null}
-          {m.status !== "error" && !m.capabilities.includes("read") ? (
+          {m.status !== "error" && !managed && !m.capabilities.includes("read") ? (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-card bg-surface-2 px-3 py-2.5 text-[13px] text-fg-2">
               <span>Sign in again to see replies in the Unibox.</span>
               {role === "owner" ? (
