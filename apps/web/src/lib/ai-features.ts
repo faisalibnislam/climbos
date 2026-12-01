@@ -28,6 +28,8 @@ export const AI_FEATURES = {
   // Buying intent, on the worker (apps/worker/src/tasks/intent-match.ts): the hottest companies' likely need, capped weekly.
   intent_match: { label: "Suggest a likely need", credits: 1, tier: "analysis" },
   opportunity_explain: { label: "Explain an opportunity", credits: 1, tier: "analysis" },
+  // The assistant (lib/assistant): one model step on the cheapest tier.
+  assistant_chat: { label: "Assistant chat", credits: 1, tier: "rewrite" },
 } as const satisfies Record<string, { label: string; credits: number; tier: ModelTier }>;
 
 export type AiFeature = keyof typeof AI_FEATURES;
