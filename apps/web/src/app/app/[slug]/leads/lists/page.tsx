@@ -12,6 +12,7 @@ import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 import { PageSkeleton } from "../../page-header";
 import { ListRowMenu } from "./list-menu";
+import { SmartUrlSearch } from "../smart-url-search";
 
 export const metadata: Metadata = { title: "Lead lists" };
 
@@ -80,6 +81,8 @@ async function Content({ params }: { params: Promise<{ slug: string }> }) {
 
   return (
     <PageBody>
+      {/* Plain language to a new list: Enter opens Companies with the filters read, where Save as list keeps them. */}
+      <SmartUrlSearch ws={ws.id} page="lists" target={`${base}/companies`} placeholder="Describe the companies for a new list, then press Enter" label="Describe the companies for a new list in plain language" />
       <DataTable
         caption="Lists"
         columns={columns}
