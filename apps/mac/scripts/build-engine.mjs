@@ -15,6 +15,9 @@ const options = {
   entryPoints: { main: "src/engine/main.ts", "window-main": "src/engine/window-main.ts" },
   outdir: "dist-engine",
   outExtension: { ".js": ".mjs" },
+  // The two entries share most of their code (chunks), so the app doesn't carry it twice.
+  splitting: true,
+  chunkNames: "chunks/[name]-[hash]",
   bundle: true,
   platform: "node",
   format: "esm",
