@@ -85,7 +85,7 @@ export function BackupsPanel() {
 
       <Section
         title="Snapshots"
-        description="Kept on this Mac. Copies to R2 start once the cloud relay is live."
+        description="Backups stay on this Mac for now. They aren't copied to the cloud."
         actions={
           <Button variant="primary" size="sm" pending={busy === "climbos_data_backup_now"} onClick={() => void start("climbos_data_backup_now")}>
             Back up now

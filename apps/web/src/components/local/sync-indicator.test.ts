@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { describeSync } from "./sync-indicator";
+import { describeCloud, describeSync } from "./sync-indicator";
 
 const now = 10_000_000;
 const base = { state: { kind: "synced" as const, at: now - 1000 }, pending: 0, teammates: 2, teammatesOnline: 0, isSender: false };
@@ -24,5 +24,12 @@ describe("Mac app sync indicator", () => {
 
   it("says the cloud can't be reached even with no teammates", () => {
     expect(describeSync({ ...base, teammates: 0, cloud: { ok: false, lastOk: null, error: "fetch failed" } }, now)).toMatchObject({ text: "Cloud sync can't connect", tone: "warn", retry: true });
+  });
+
+  it("describes the cloud relay for the details and Admin › Devices", () => {
+    expect(describeCloud({ ok: true, lastOk: now - 1000, error: null }, now)).toMatchObject({ text: "Connected", tone: "good" });
+    expect(describeCloud({ ok: false, lastOk: now - 600_000, error: "fetch failed" }, now)).toMatchObject({ text: "Can't connect", tone: "warn", detail: expect.stringContaining("Last reached 10 min ago") });
+    expect(describeCloud({ ok: false, lastOk: null, error: null }, now)).toMatchObject({ text: "Connecting" });
+    expect(describeCloud(undefined, now).text).toBe("Not set up");
   });
 });

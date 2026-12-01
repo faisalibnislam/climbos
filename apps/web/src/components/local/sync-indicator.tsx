@@ -8,18 +8,29 @@ import { ago, syncLabel, type SyncState, type SyncTone } from "@/lib/local-sync-
 // visible, written out in words, with a details panel and Retry. It asks the
 // app's engine (/__climbos/sync) every two seconds. Mac app only.
 
-type SyncInfo = {
+/** The climbOS cloud relay's status, as the engine reports it. */
+export type CloudStatus = { ok: boolean; lastOk: number | null; error: string | null };
+
+export type SyncInfo = {
   state: SyncState;
   pending: number;
   teammates: number;
   teammatesOnline: number;
   isSender: boolean;
   /** The climbOS cloud relay, always used alongside the local network. */
-  cloud?: { ok: boolean; lastOk: number | null; error: string | null };
+  cloud?: CloudStatus;
 };
 
-const DOT: Record<SyncTone, string> = { good: "bg-leaf", busy: "bg-blue", warn: "bg-amber", bad: "bg-red", quiet: "bg-fg-3" };
+export const DOT: Record<SyncTone, string> = { good: "bg-leaf", busy: "bg-blue", warn: "bg-amber", bad: "bg-red", quiet: "bg-fg-3" };
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
+
+/** The cloud relay in words, for the sync details and Admin › Devices. */
+export function describeCloud(cloud: CloudStatus | undefined, now: number): { text: string; detail: string; tone: SyncTone } {
+  if (!cloud) return { text: "Not set up", detail: "This Mac isn't using the climbOS cloud.", tone: "quiet" };
+  if (cloud.ok) return { text: "Connected", detail: `Last reached ${ago(now - (cloud.lastOk ?? now))}. Work reaches Macs that aren't on this network.`, tone: "good" };
+  if (cloud.error) return { text: "Can't connect", detail: `${cloud.lastOk ? `Last reached ${ago(now - cloud.lastOk)}. ` : ""}Macs on this network still sync; climbOS keeps trying.`, tone: "warn" };
+  return { text: "Connecting", detail: "Reaching the climbOS cloud.", tone: "busy" };
+}
 
 /** What to say, given the engine's state and who's online. */
 export function describeSync(info: SyncInfo, now: number): { text: string; detail: string; tone: SyncTone; retry: boolean } {
@@ -96,7 +107,7 @@ export function LocalSyncIndicator() {
               {info.teammatesOnline} of {info.teammates}
             </dd>
             <dt className="text-fg-2">climbOS cloud</dt>
-            <dd className="text-fg">{info.cloud?.ok ? "Connected" : info.cloud?.error ? "Can't reach it" : "Connecting"}</dd>
+            <dd className="text-fg">{describeCloud(info.cloud, now).text}</dd>
             <dt className="text-fg-2">Sends scheduled work</dt>
             <dd className="text-fg">{info.isSender ? "This Mac" : "Another Mac"}</dd>
           </dl>

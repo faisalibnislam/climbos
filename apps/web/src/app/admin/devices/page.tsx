@@ -11,7 +11,7 @@ export default function DevicesPage() {
   if (!CLIMBOS_LOCAL) notFound();
   return (
     <>
-      <PageHeader title="Devices" description="The Macs in your team. Work syncs between them over your network." />
+      <PageHeader title="Devices" description="Your team's Macs. Work syncs over your network, and through the climbOS cloud when Macs are apart." />
       <PageBody>
         <DevicesPanel />
       </PageBody>

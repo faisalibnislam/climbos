@@ -25,8 +25,8 @@ import { allowedWhere, loadSuppressions, putSourceRowsBack } from "./trash";
 // back and recomputes its people. Erased and suppressed people never come
 // back. Change rows (team edits, synced) are kept as they are now.
 //
-// R2: uploadSnapshotToR2() is the hook for copying snapshots to R2 once the
-// cloud relay is deployed (Plan 10.20 step 3); until then they stay here.
+// R2: uploadSnapshotToR2() is the hook for copying snapshots to R2 (Plan
+// 10.20 step 3). Upload isn't built yet, so snapshots stay on this Mac.
 
 export const BACKUP_TABLES = [
   "directory_datasets",
@@ -146,10 +146,10 @@ export function backupRows(dataDir: string, id: string, table: (typeof BACKUP_TA
 
 const parquetUnder = (dir: string) => (existsSync(dir) ? readdirSync(dir, { recursive: true }).map(String).filter((f) => f.endsWith(".parquet")).map((f) => join(dir, f)) : []);
 
-/** Hook: copy a finished snapshot to R2 (Plan 10.20 step 3, once the cloud relay is deployed). Not wired yet. */
+/** Hook: copy a finished snapshot to R2 (Plan 10.20 step 3). The relay is live at sync.climbos.app, but snapshot upload isn't built yet. */
 export async function uploadSnapshotToR2(_dir: string): Promise<{ uploaded: boolean; note: string }> {
-  // TODO(R2): upload in resumable parts through the relay (apps/relay) once it's deployed; record the object keys in manifest.r2.
-  return { uploaded: false, note: "Kept on this Mac. Copies to R2 start once the cloud relay is live." };
+  // TODO(R2): upload in resumable parts through the relay (apps/relay); record the object keys in manifest.r2.
+  return { uploaded: false, note: "Kept on this Mac only for now." };
 }
 
 export type BackupDeps = DataJobDeps & { store: DirectoryStore; model: DirectoryModel; dataDir: string };

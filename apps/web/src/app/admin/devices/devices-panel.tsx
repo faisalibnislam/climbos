@@ -2,9 +2,11 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Button, Pill } from "@/components/ui";
+import { DOT, describeCloud, type SyncInfo } from "@/components/local/sync-indicator";
 
-// Admin › Devices in the Mac app: the team's Macs, which one sends scheduled
-// work, and pairing a new Mac with a one-time code (docs/Plan.md 10.8).
+// Admin › Devices in the Mac app: the climbOS cloud relay's status, the
+// team's Macs, which one sends scheduled work, and pairing a new Mac with a
+// one-time code (docs/Plan.md 10.8).
 
 type Device = { device_id: string; name: string; is_sender: boolean; added_at: string; last_seen: string | null; online: boolean };
 type Devices = { canManage: boolean; thisDevice: string | null; devices: Device[] };
@@ -27,12 +29,15 @@ export function DevicesPanel() {
   const [code, setCode] = useState<{ code: string; expiresAt: number } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [cloudBundle, setCloudBundle] = useState<string | null>(null);
+  // The cloud relay's status from the same engine call as the sidebar's sync indicator, and when it was read.
+  const [relay, setRelay] = useState<{ cloud: SyncInfo["cloud"]; at: number } | null>(null);
   const left = useCountdown(code?.expiresAt ?? null);
 
   const load = useCallback(async () => {
-    const r = await fetch("/__climbos/devices", { cache: "no-store" });
+    const [r, s] = await Promise.all([fetch("/__climbos/devices", { cache: "no-store" }), fetch("/__climbos/sync", { cache: "no-store" }).catch(() => null)]);
     if (r.ok) setData((await r.json()) as Devices);
     else setProblem("Couldn't load this team's Macs.");
+    if (s?.ok) setRelay({ cloud: ((await s.json()) as SyncInfo).cloud, at: Date.now() });
   }, []);
 
   useEffect(() => {
@@ -70,8 +75,18 @@ export function DevicesPanel() {
     );
   }
 
+  const cloud = relay ? describeCloud(relay.cloud, relay.at) : null;
   return (
     <div className="flex flex-col gap-6">
+      {cloud ? (
+        <div className="flex items-center gap-3 rounded-card border border-line px-4 py-3">
+          <span aria-hidden className={`size-2 shrink-0 rounded-full ${DOT[cloud.tone]} ${cloud.tone === "busy" ? "animate-pulse" : ""}`} />
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-ui font-medium text-fg">climbOS cloud · {cloud.text}</p>
+            <p className="truncate text-meta text-fg-2">{cloud.detail}</p>
+          </div>
+        </div>
+      ) : null}
       <div className="overflow-hidden rounded-card border border-line">
         {data.devices.map((d, i) => (
           <div key={d.device_id} className={`flex items-center gap-3 px-4 py-3 ${i ? "border-t border-line" : ""}`}>
