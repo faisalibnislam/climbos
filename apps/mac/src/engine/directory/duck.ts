@@ -22,6 +22,12 @@ export type Duck = {
   define(key: string, sql: string): Promise<void>;
   /** After a heavy job: restarts DuckDB's process once no connection is open, giving its memory back. No-op in process. */
   recycle(): void;
+  /**
+   * Between steps of a long job: when no connection is open and DuckDB's process holds more than its cap plus 1 GB
+   * (macOS keeps freed pages in the process), stops it so the next connection starts a fresh one. Also runs on its
+   * own whenever the last connection closes. No-op in process.
+   */
+  relieve(): Promise<void>;
   /** Memory used by DuckDB's own process (0 in process). */
   rss(): Promise<number>;
   /** DuckDB's own process id (null in process or before it starts). */
@@ -78,6 +84,7 @@ export async function openDuck(opts: { tempDir: string; memoryLimit?: string; th
       }
     },
     recycle: () => {},
+    relieve: async () => {},
     rss: async () => 0,
     pid: () => null,
   };
@@ -151,6 +158,18 @@ async function openChildDuck(config: Record<string, string>, memoryLimit: string
       return starting;
     } finally {
       void starting.finally(() => (starting = null));
+    }
+  };
+
+  // Past this, an idle process is restarted (its footprint otherwise only grows from job to job).
+  const relieveAt = parseBytes(memoryLimit) + 1024 ** 3;
+  const relieve = async () => {
+    const p = proc;
+    if (!p || open > 0 || starting) return;
+    const rss = (await call(p, { op: "rss" }).catch(() => 0)) as number;
+    if (rss > relieveAt && proc === p && open === 0) {
+      recycleWanted = true;
+      maybeStop();
     }
   };
 
@@ -233,7 +252,10 @@ async function openChildDuck(config: Record<string, string>, memoryLimit: string
         open--;
         void call(p, { op: "close", conn })
           .catch(() => {})
-          .finally(maybeStop);
+          .finally(() => {
+            maybeStop();
+            if (open === 0) void relieve();
+          });
       },
     };
     return proxy as unknown as DuckDBConnection;
@@ -263,6 +285,7 @@ async function openChildDuck(config: Record<string, string>, memoryLimit: string
       recycleWanted = true;
       maybeStop();
     },
+    relieve,
     rss: async () => (proc ? ((await call(proc, { op: "rss" }).catch(() => 0)) as number) : 0),
     pid: () => proc?.pid ?? null,
   };
@@ -336,6 +359,13 @@ export async function partitionedCopy(
     o.onPass?.(i + 1, groups.length);
   }
   rm(o.tmp, { recursive: true, force: true });
+}
+
+/** "2GB", "512MB", "1.5GiB" as bytes (0 when unreadable). */
+export function parseBytes(v: string): number {
+  const m = /^\s*([\d.]+)\s*([kmgt]?)i?b?\s*$/i.exec(v);
+  if (!m) return 0;
+  return Number(m[1]) * 1024 ** "_kmgt".indexOf((m[2] || "_").toLowerCase());
 }
 
 /** A SQL string literal. */

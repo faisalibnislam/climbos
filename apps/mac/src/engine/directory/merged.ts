@@ -542,12 +542,13 @@ export class DirectoryModel {
    */
   async afterImport(opts: { newFrom: number; touchedFile: string | null; onProgress: (detail: string, part: number) => void; shouldStop?: () => boolean }): Promise<{ autoMerged: number; review: number; contacts: number }> {
     const out = await this.store.withLock(async () => {
-      const c = await this.connect();
+      let c = await this.connect();
       try {
         await this.ensureSourceLayer(c);
         const touched = opts.touchedFile && existsSync(opts.touchedFile) ? `(select id from read_parquet(${lit(opts.touchedFile)}))` : "(select null::bigint as id where false)";
         // A view, not a copy: after a first import the scope is the whole directory.
-        await c.run(`create or replace temp view m_scope as select * from ${this.store.visibleSql()} where id >= ${opts.newFrom} or id in ${touched}`);
+        const scopeSql = `create or replace temp view m_scope as select * from ${this.store.visibleSql()} where id >= ${opts.newFrom} or id in ${touched}`;
+        await c.run(scopeSql);
         const [{ n: scopeN }] = (await rows<{ n: number }>(c, "select count(*) as n from m_scope")) as [{ n: number }];
         const total = this.store.manifest.totals.people;
         const people = this.store.visibleSql();
@@ -580,6 +581,12 @@ export class DirectoryModel {
           opts.onProgress(`Updating the search table for ${scopeN.toLocaleString("en-GB")} people`, 50);
           await this.search.refresh(c, "(select id from m_scope)", people, this.companies.sql());
         }
+        // A fresh connection (and, past its cap, a fresh DuckDB process) for matching: the builds above leave memory
+        // behind in the process that only a restart gives back.
+        c.closeSync();
+        await this.store.duck.relieve();
+        c = await this.connect();
+        await c.run(scopeSql);
         // 3. Duplicates under other keys.
         opts.onProgress(`Looking for the same people under other keys (${scopeN.toLocaleString("en-GB")} new or changed)`, 55);
         const near = scopeN <= NEAR_MATCH_MAX_SCOPE;
@@ -700,7 +707,13 @@ export class DirectoryModel {
   async rebuild(opts: { onProgress: (stage: string, detail: string, percent: number) => void; shouldStop?: () => boolean; every?: number }): Promise<{ people: number }> {
     await this.loadTrust();
     const result = await this.store.withLock(async () => {
-      const c = await this.connect();
+      let c = await this.connect();
+      // Between phases: a fresh connection and, past its cap, a fresh DuckDB process (macOS keeps what a phase freed).
+      const fresh = async () => {
+        c.closeSync();
+        await this.store.duck.relieve();
+        c = await this.connect();
+      };
       const work = join(this.store.root, "tmp", `rebuild-${Date.now()}`);
       try {
         await this.ensureSourceLayer(c);
@@ -765,6 +778,10 @@ export class DirectoryModel {
         }
         const parts = readdirSync(join(work, "merged"));
         const dir = this.store.nextVersionDir();
+        // The write needs m_alias, a temp table: made again on the new connection.
+        await fresh();
+        await c.run("create or replace temp table m_alias (id bigint, root bigint)");
+        for (let i = 0; i < alias.length; i += 5000) await c.run(`insert into m_alias values ${alias.slice(i, i + 5000).map((a) => `(${a.id}, ${a.root})`).join(", ")}`);
         opts.onProgress("Writing Parquet", "Writing the merged people, split by country", 66);
         const merged = parts.length
           ? `(select ${PEOPLE_COLUMN_LIST} from read_parquet(${lit(join(work, "merged", "*.parquet"))}, union_by_name = true) where id not in (select id from m_alias) and (email is not null or linkedin_url is not null))`
@@ -772,6 +789,7 @@ export class DirectoryModel {
         await this.store.writeVersion(c, merged, dir, undefined, (d, t) => opts.onProgress("Writing Parquet", `Sorting file ${d} of ${t}`, 66 + (d / t) * 14));
         await this.store.switchTo(c, dir);
         if (this.store.manifest.pending_erase.length || (this.store.manifest.pending_erase_ids ?? []).length) await this.store.purgeErased();
+        await fresh();
         opts.onProgress("Building indexes", "Key indexes", 82);
         await this.indexes.build(c, this.store.visibleSql(), this.store.manifest.totals.people, (d, t, ix) => opts.onProgress("Building indexes", `Key indexes: ${ix.replace("_", " + ")} (${Math.min(d + 1, t)} of ${t})`, 82 + (d / t) * 8));
         opts.onProgress("Building indexes", "Merged companies", 90);

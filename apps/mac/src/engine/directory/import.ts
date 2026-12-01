@@ -604,6 +604,9 @@ export function makeLocalDirectoryImport(deps: ImportDeps): ImportTask {
         else p.note = `${short(r!.n)} rejected rows listed in ${rejects}`;
       }
       if (deps.model && !cp.after_done) {
+        // Its own connections from here: with this one closed, DuckDB's process can restart between steps.
+        c?.closeSync();
+        c = null;
         // Indexes, companies, duplicates under other keys, linked workspace contacts (Plan 10.17).
         const t3 = Date.now();
         const r = await deps.model.afterImport({
