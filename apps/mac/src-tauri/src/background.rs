@@ -98,7 +98,7 @@ pub fn install(app: &AppHandle, data: PathBuf) -> Result<(), String> {
         .build()
         .map_err(|e| format!("Couldn't open the background window: {e}"))?;
     keep_running(&window);
-    heap_snapshot_later(window.clone());
+    heap_snapshot_later(app.clone());
     open_data_check(app)?;
     Ok(())
 }
@@ -135,12 +135,13 @@ fn keep_running(window: &tauri::WebviewWindow) {
 #[cfg(not(target_os = "macos"))]
 fn keep_running(_window: &tauri::WebviewWindow) {}
 
-/// Checks only (`CLIMBOS_HEAP_SNAPSHOT=<file>`, `CLIMBOS_HEAP_SNAPSHOT_AT=<seconds>`, default 30): a JavaScriptCore heap
-/// snapshot of the background window, written to <file>. Nobody can open Web Inspector on a hidden window, so the shell
+/// Checks only (`CLIMBOS_HEAP_SNAPSHOT=<file>`, `CLIMBOS_HEAP_SNAPSHOT_AT=<seconds>`, default 30,
+/// `CLIMBOS_HEAP_SNAPSHOT_WINDOW=<label>`, default the background window; `main` for the interface): a JavaScriptCore heap
+/// snapshot of that window, written to <file>. Nobody can open Web Inspector on a hidden window, so the shell
 /// connects WebKit's own inspector to it (`_inspector`, WebKit SPI, called only if this WebKit has it) and asks the
 /// inspector's page for `Heap.snapshot`, the same call Web Inspector's Memory timeline makes. Never on in normal use.
 #[cfg(target_os = "macos")]
-fn heap_snapshot_later(window: tauri::WebviewWindow) {
+fn heap_snapshot_later(app: AppHandle) {
     use block2::RcBlock;
     use objc2::runtime::{AnyObject, Sel};
     use objc2::{msg_send, sel};
@@ -154,8 +155,13 @@ fn heap_snapshot_later(window: tauri::WebviewWindow) {
     let at = std::env::var("CLIMBOS_HEAP_SNAPSHOT_AT").ok().and_then(|v| v.parse::<u64>().ok()).unwrap_or(30);
     const START: &str = "(() => { if (window.__climbosHeap) return \"started\"; window.__climbosHeap = { state: \"waiting\" }; const t = setInterval(async () => { const tg = window.WI && WI.mainTarget; if (!tg || !tg.HeapAgent) return; clearInterval(t); window.__climbosHeap.state = \"taking\"; try { const r = await tg.HeapAgent.snapshot(); window.__climbosHeap = { state: \"done\", data: r.snapshotData }; } catch (e) { window.__climbosHeap = { state: \"error\", data: String(e) }; } }, 200); return \"started\"; })()";
     const POLL: &str = "(() => { const h = window.__climbosHeap; if (!h) return \"none\"; if (h.state === \"done\" || h.state === \"error\") { const d = h.data; window.__climbosHeap = { state: \"sent\" }; return h.state + \":\" + d; } return h.state; })()";
+    let label = std::env::var("CLIMBOS_HEAP_SNAPSHOT_WINDOW").unwrap_or_else(|_| LABEL.to_string());
     thread::spawn(move || {
         thread::sleep(Duration::from_secs(at));
+        let Some(window) = app.get_webview_window(&label) else {
+            eprintln!("[heap] no window {label:?}");
+            return;
+        };
         let (tx, rx) = mpsc::channel::<String>();
         for round in 0..1200 {
             let tx = tx.clone();
@@ -199,7 +205,7 @@ fn heap_snapshot_later(window: tauri::WebviewWindow) {
             let answer = rx.recv_timeout(Duration::from_secs(120)).unwrap_or_else(|_| "waiting".into());
             if let Some(data) = answer.strip_prefix("done:") {
                 let _ = fs::write(&out, data);
-                eprintln!("[heap] snapshot of the background window ({} bytes) written to {}", data.len(), out.display());
+                eprintln!("[heap] snapshot of the {label} window ({} bytes) written to {}", data.len(), out.display());
                 return;
             }
             if let Some(e) = answer.strip_prefix("error:") {
@@ -213,7 +219,7 @@ fn heap_snapshot_later(window: tauri::WebviewWindow) {
 }
 
 #[cfg(not(target_os = "macos"))]
-fn heap_snapshot_later(_window: tauri::WebviewWindow) {}
+fn heap_snapshot_later(_app: AppHandle) {}
 
 /// With `CLIMBOS_DATA_API_CHECK=1` (window mode, development and launch checks): a hidden page that calls the
 /// in-window data API the way stage 4's pages will (`data-check.html`, src/window/data-check.ts) and reports.
