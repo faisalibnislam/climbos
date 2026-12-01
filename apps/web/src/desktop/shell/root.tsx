@@ -4,6 +4,8 @@
 import { useRouter } from "@tanstack/react-router";
 import { useEffect, type ReactNode } from "react";
 import { UIProvider } from "@/components/ui/provider";
+import { installConnectLinks } from "@/lib/connect-account";
+import { refreshData } from "../data/cache";
 import { db } from "../data/client";
 import { signOutOfDesktop } from "../data/engine";
 
@@ -35,5 +37,7 @@ export function RootLayout({ children }: { children: ReactNode }) {
     document.addEventListener("submit", onSubmit, true);
     return () => document.removeEventListener("submit", onSubmit, true);
   }, []);
+  // Every area's Connect links (/api/connections/*/start) run through the engine's one-click sign-in with a progress panel (lib/connect-account.tsx).
+  useEffect(() => installConnectLinks((next) => (next ? void router.navigate({ href: next }) : void refreshData())), [router]);
   return <UIProvider>{children}</UIProvider>;
 }
