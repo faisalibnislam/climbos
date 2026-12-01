@@ -4,6 +4,7 @@
 import { SIGNAL_KINDS, isSignalKind } from "../intent/kinds";
 import { intentTerms, offeringsFrom, termMatches, type Term } from "../intent/terms";
 import { categoryOf, isCategory } from "./taxonomy";
+import { matchBuyerTitle } from "./titles";
 import { lineage, loose, type Topic } from "./topics";
 
 export type Offer = {
@@ -101,23 +102,23 @@ export function seniorityRank(c: Pick<ContactLite, "role" | "seniority">): numbe
 
 /**
  * The person at the company most likely to decide on the offer: a title that
- * matches who usually buys it (the offer's buyer titles, else words from its
- * name and problems) counts most, then seniority, then a checked email.
+ * fits who usually buys it (the offer's buyer titles by function, see
+ * ./titles; else words from its name and problems) counts most, then
+ * seniority, then a checked email.
  * Only the company's own people; nobody when none are on file.
  */
 export function pickDecisionMaker(contacts: readonly ContactLite[], offer: Offer | null): DecisionMaker | null {
-  const buyer = offer ? intentTerms({ keywords: offer.buyerTitles }) : [];
   const topic = offer ? intentTerms({ keywords: [offer.name, ...offer.problems] }) : [];
   let best: { c: ContactLite; s: number; why: string } | null = null;
   for (const c of contacts) {
     if (!c.name?.trim()) continue;
     const role = c.role ?? "";
     const rank = seniorityRank(c);
-    const buyerHit = role ? buyer.find((t) => termMatches(t, role)) : undefined;
+    const buyerHit = role && offer ? matchBuyerTitle(offer.buyerTitles, role) : undefined;
     const topicHit = !buyerHit && role ? topic.find((t) => termMatches(t, role)) : undefined;
     const s = (buyerHit ? 6 : topicHit ? 3 : 0) + rank + (c.emailStatus === "valid" ? 0.5 : c.email ? 0.25 : 0);
     const why = buyerHit
-      ? `Title matches "${buyerHit.phrase}", who usually decides`
+      ? `Title matches "${buyerHit}", who usually decides`
       : topicHit
         ? `Title mentions "${topicHit.phrase}"`
         : rank >= 3

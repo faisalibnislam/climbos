@@ -384,9 +384,8 @@ describe("decision-makers by industry", () => {
   it("a hotel's lead-generation opportunity goes to its Head of Marketing", () => {
     expect(hotel().get("Lead generation campaigns")).toBe("Head of Marketing");
   });
-  // Known defect (offers.ts, not changed here): the offer matcher's stop list drops "people" from the buyer
-  // title "Head of People", leaving "head", which matches every "Head of …". Remove `.fails` once fixed.
-  it.fails("a hotel's recruitment opportunity goes to the General Manager, not the Head of Marketing", () => {
+  // Fixed in 1.1.02 (./titles): "Head of People" used to become "head", which matched every "Head of …".
+  it("a hotel's recruitment opportunity goes to the General Manager, not the Head of Marketing", () => {
     expect(hotel().get("Recruitment marketing")).toBe("General Manager");
   });
   it("a builder's recruitment opportunity goes to the HR Manager", () => {

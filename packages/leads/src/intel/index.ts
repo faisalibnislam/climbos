@@ -7,6 +7,7 @@ export * from "./decay";
 export * from "./bands";
 export * from "./topics";
 export * from "./offers";
+export * from "./titles";
 export * from "./scores";
 export * from "./opportunities";
 export * from "./monitor";
