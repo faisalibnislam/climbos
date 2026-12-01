@@ -19,6 +19,7 @@
     "./intel-sources": "./src/intel-sources/index.ts",
     "./site": "./src/site/index.ts",
     "./topics": "./src/topics/index.ts",
+    "./search": "./src/search/index.ts",
     "./infra": "./src/infra.ts"
   },
   "scripts": {

@@ -63,6 +63,9 @@ import { siteIntent } from "./site";
 import { HttpSiteRelay } from "./site/relay";
 import { outreachLinks } from "./outreach-links";
 import { startLocalCompute } from "./compute";
+import { searchRpc } from "./search/rpc";
+import { ValueIndexer, ValueVectors } from "./search/values";
+import { directoryTitles } from "./search/directory-titles";
 
 // The climbOS engine: one Node process that owns the local database (Postgres
 // in-process, with the web app's migrations), a local stand-in for Supabase,
@@ -230,6 +233,8 @@ async function joinTeam(bundle: TeamBundle): Promise<void> {
 const shell = createShellClient((line) => process.stdout.write(line), process.env.CLIMBOS_SHELL === "tauri");
 /** The local AI models for enrichment (stage 2b), once the database is open. */
 let localModels: LocalModelsService | null = null;
+// Smart search's value vectors (search/values.ts), filled in the background.
+let valueIndexer: ValueIndexer | null = null;
 // The Directory's DuckDB, readers and search index are the shell's too (directory/host.ts, stage 2).
 useShell(shell);
 // The app closed its end (it quit or crashed): nothing more can be sent, and the engine is stopping anyway.
@@ -788,6 +793,37 @@ async function start(): Promise<void> {
   const saved = (await pg.db.query<{ value: string }>("select value from climbos_local.settings where key = 'local_user'")).rows[0];
   user = saved ? (JSON.parse(saved.value) as LocalUser) : null;
 
+  // Smart search (docs/intelligence-reference.md "Search"): meaning and Qwen for the search boxes and ⌘K.
+  const models = localModels;
+  const values = new ValueVectors({ shell, dataDir: DATA_DIR, embed: (t) => models.embedForSearch(t) });
+  const smartSearch = searchRpc({
+    pg: db,
+    values: shell.available ? values : null,
+    embed: shell.available ? (t) => models.embedForSearch(t) : null,
+    generate: shell.available ? (p, s, o) => models.generateForSearch(p, s, o) : null,
+    directorySearch: dir.rpc.get("climbos_directory_search"),
+    log: (m) => process.stderr.write(`[search] ${m}\n`),
+  });
+  if (shell.available) {
+    const background = new ValueVectors({ shell, dataDir: DATA_DIR, embed: (t) => models.embedValues(t) });
+    const titles = directoryTitles(dir, DATA_DIR);
+    valueIndexer = new ValueIndexer(
+      background,
+      {
+        ...titles,
+        small: async () => {
+          const q = async (sql: string) => (await pg!.db.query<{ v: string }>(sql)).rows.map((r) => r.v);
+          return {
+            title: await q("select distinct role as v from public.contacts where role is not null and length(role) between 2 and 120 limit 200000"),
+            signal: await q("select distinct title as v from public.company_signals limit 200000"),
+            tender: await q("select distinct title as v from public.tenders limit 200000"),
+          };
+        },
+      },
+      { canRun: async () => !(await models.pausedBecause()) && (await models.switches()).search && (await models.models()).has.embed, log: (m) => process.stderr.write(`[search] ${m}\n`) },
+    );
+    valueIndexer.start();
+  }
   const localData = data;
   server = await startupStep("starting_local_server", MINUTE, () => startLocalServer({
     pg: db,
@@ -803,7 +839,7 @@ async function start(): Promise<void> {
     startupStatus: () => launch.detail ?? "Starting",
     localApi,
     // Admin › Data's calls, and its wrapper round the Directory's erase (an erasure reaches every layer and is logged).
-    rpcOverrides: new Map([...dir.rpc, ...localData.rpc, ...topicsRpc(db)]),
+    rpcOverrides: new Map([...dir.rpc, ...localData.rpc, ...topicsRpc(db), ...smartSearch]),
   }));
 
   process.stderr.write(`[engine] local server at ${server.baseUrl}\n`);
@@ -920,6 +956,7 @@ async function shutdown(code: number): Promise<void> {
   await lan?.stop().catch(() => {});
   await jobs?.stop().catch(() => {});
   closeWorker?.();
+  valueIndexer?.stop();
   localCompute?.stop();
   data?.close();
   await directory?.close().catch(() => {});
