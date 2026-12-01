@@ -34,6 +34,7 @@ mod mdns;
 pub mod models;
 mod page_reader;
 mod perf;
+mod pgfs;
 mod updates;
 
 struct Running {
@@ -426,6 +427,8 @@ pub fn run() {
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, None))
         // Updates (updates.rs, stage 5): driven from Rust only; no window has an updater permission.
         .plugin(tauri_plugin_updater::Builder::new().build())
+        // PGlite's files on demand for the background window (pgfs.rs, stage 5).
+        .register_asynchronous_uri_scheme_protocol(pgfs::SCHEME, pgfs::protocol)
         .manage(Engine::default())
         // Signed out: whatever page the web app loads next, the window goes back to the sign-in screen.
         .on_page_load(|webview, payload| {

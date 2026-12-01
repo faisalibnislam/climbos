@@ -17,6 +17,8 @@ export type BgConfig = {
   lan: boolean;
   bench: string | null;
   jobs: boolean;
+  /** How PGlite reaches its files (CLIMBOS_PG_FS): "direct" (on demand, pg-direct.ts) or "memfs" (all in memory, pg-files.ts). */
+  pgFs: "direct" | "memfs";
 };
 
 export type HttpEvent = { id: string; port: number; method: string; path: string; body: string };

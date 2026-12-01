@@ -4,6 +4,7 @@ import { MemfsFrontendFS } from "@electric-sql/pglite/memfs-frontend";
 import { PG_SETTINGS, prepareLocalPg, type LocalPg } from "../engine/local-supabase/pg-core";
 import type { LaunchProgress } from "../engine/protocol";
 import { ShellFilesBackend } from "./pg-files";
+import { ShellDirectFS, xhrTransport } from "./pg-direct";
 import { shell } from "./shell";
 
 // The workspace database in the background window: PGlite on its in-memory
@@ -14,11 +15,11 @@ import { shell } from "./shell";
 // `<data>/pg-backups/before-window-<time>` first (with progress), and records
 // that in window-runtime.json.
 
-export type WindowDb = { pg: LocalPg; backend: ShellFilesBackend; adoptedFrom: string | null };
+export type WindowDb = { pg: LocalPg; backend: ShellFilesBackend | null; adoptedFrom: string | null };
 
 type RuntimeFile = { adoptedAt?: string; backup?: string };
 
-export async function openWindowDb(setLaunch: (p: LaunchProgress) => void): Promise<WindowDb> {
+export async function openWindowDb(setLaunch: (p: LaunchProgress) => void, pgFs: "direct" | "memfs" = "direct"): Promise<WindowDb> {
   const state = JSON.parse((await shell.readFile("window-runtime.json")) ?? "{}") as RuntimeFile;
   let adoptedFrom: string | null = null;
   if (!state.adoptedAt) {
@@ -42,9 +43,19 @@ export async function openWindowDb(setLaunch: (p: LaunchProgress) => void): Prom
   }
 
   setLaunch({ step: "opening_workspace", detail: "Opening your database" });
-  const backend = new ShellFilesBackend({ load: shell.pgLoad, apply: shell.pgApply }, "pg");
-  backend.onLoad = (bytes) => setLaunch({ step: "opening_workspace", detail: `Opening your database · ${Math.round(bytes / 1e6)} MB` });
-  const db = await PGlite.create({ fs: new MemfsFrontendFS(backend), extensions: { pg_trgm }, startParams: [...PGlite.defaultStartParams, ...PG_SETTINGS] });
+  // Stage 5: PGlite reads and writes <data>/pg on demand through the shell (pg-direct.ts). CLIMBOS_PG_FS=memfs keeps
+  // stage 3's in-memory copy of every file (pg-files.ts), which costs the database's size in memory.
+  let backend: ShellFilesBackend | null = null;
+  let fs: ShellDirectFS | MemfsFrontendFS;
+  if (pgFs === "memfs") {
+    backend = new ShellFilesBackend({ load: shell.pgLoad, apply: shell.pgApply }, "pg");
+    backend.onLoad = (bytes) => setLaunch({ step: "opening_workspace", detail: `Opening your database · ${Math.round(bytes / 1e6)} MB` });
+    fs = new MemfsFrontendFS(backend);
+  } else {
+    fs = new ShellDirectFS(xhrTransport("pg"));
+  }
+  const db = await PGlite.create({ fs, extensions: { pg_trgm }, startParams: [...PGlite.defaultStartParams, ...PG_SETTINGS] });
+  console.log(`[db] files: ${pgFs}`);
   const migrations = await shell.migrations();
   const sql = new Map(migrations.map((m) => [m.name, m.sql]));
   const pg = await prepareLocalPg(db, [...sql.keys()], (n) => sql.get(n)!, (done, total, name) => {

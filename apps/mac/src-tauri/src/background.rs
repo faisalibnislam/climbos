@@ -178,6 +178,16 @@ fn guard(webview: &Webview) -> Result<(), String> {
     Ok(())
 }
 
+/// The data folder, for pgfs.rs.
+pub fn data_root() -> Result<&'static Path, String> {
+    data_dir()
+}
+
+/// `inside` for pgfs.rs.
+pub fn inside_root(root: &Path, rel: &str) -> Result<PathBuf, String> {
+    inside(root, rel)
+}
+
 /// A path relative to the data folder (or to one of its folders), with no way out of it.
 fn inside(root: &Path, rel: &str) -> Result<PathBuf, String> {
     let rel = rel.trim_start_matches('/');
@@ -223,6 +233,8 @@ pub fn bg_config(app: AppHandle, webview: Webview) -> Result<Value, String> {
         "lan": env("CLIMBOS_LAN").map(|v| v != "off").unwrap_or(true),
         "bench": env("CLIMBOS_PGLITE_BENCH"),
         "jobs": env("CLIMBOS_JOBS").map(|v| v != "off").unwrap_or(true),
+        // How PGlite reaches its files: "direct" (pgfs.rs, on demand) or "memfs" (stage 3: every file in memory).
+        "pgFs": env("CLIMBOS_PG_FS").unwrap_or_else(|| "direct".into()),
     }))
 }
 

@@ -74,7 +74,7 @@ export async function startRuntime(config: BgConfig, events: { launch(p: LaunchP
   };
 
   // ------------------------------------------------------------ database and the local Supabase stand-in
-  const { pg } = await step("opening_database", 10 * MINUTE, () => openWindowDb(setLaunch));
+  const { pg } = await step("opening_database", 10 * MINUTE, () => openWindowDb(setLaunch, config.pgFs === "memfs" ? "memfs" : "direct"));
   const db = pg.db;
   let schema = await step("loading_schema", 2 * MINUTE, () => loadSchema(db));
 
