@@ -21,10 +21,10 @@ import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { LOCAL_AI_GATE, type FeatureGate, type GateResults, type ModelResult } from "../src/ai/local/approvals";
-import { checkLocalAnswer } from "../src/ai/local/checks";
-import { budgetFor, LOCAL_FEATURES, type LocalAiFeature, type MemoryTier } from "../src/ai/local/features";
+import { LOCAL_FEATURES, type MemoryTier } from "../src/ai/local/features";
 import { LocalLanguageModel, type LocalGenerated, type LocalGenerateRequest } from "../src/ai/local/model";
 import { GATE_CASES } from "./cases";
+import { runCase, summariseFeature, type CaseResult } from "./gate-core";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const arg = (name: string) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : undefined);
@@ -80,11 +80,6 @@ function cli(bin: string) {
   };
 }
 
-const median = (xs: number[]) => (xs.length ? [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)]! : 0);
-const round = (x: number, d = 3) => Math.round(x * 10 ** d) / 10 ** d;
-
-type CaseResult = { feature: LocalAiFeature; id: string; model: string; ok: boolean; reason: string | null; score: number; firstTokenMs: number; totalMs: number; tokensPerSecond: number; calls: number };
-
 async function main() {
   const root = arg("--models");
   const bin = arg("--bin");
@@ -108,37 +103,10 @@ async function main() {
     let peak = 0;
     for (const c of cases) {
       const model = new LocalLanguageModel(cand.name, generate, { maxTokens: LOCAL_FEATURES[c.feature].maxTokens });
-      const t0 = Date.now();
-      let ok = false;
-      let reason: string | null = null;
-      let score = 0;
-      try {
-        const out = await c.run(model);
-        if (out.ok) {
-          const check = checkLocalAnswer(c.feature, out.output, model.prompts.join("\n"));
-          if (check.ok) {
-            ok = true;
-            score = c.score(out.output);
-          } else reason = `${check.check}: ${check.reason}`;
-        } else reason = out.reason.slice(0, 200);
-      } catch (e) {
-        reason = e instanceof Error ? e.message.slice(0, 200) : String(e);
-      }
-      const calls = model.calls;
-      peak = Math.max(peak, ...calls.map((x) => x.peakMemory));
-      results.push({
-        feature: c.feature,
-        id: c.id,
-        model: cand.name,
-        ok,
-        reason,
-        score: round(score),
-        firstTokenMs: calls[0]?.firstTokenMs ?? 0,
-        totalMs: Date.now() - t0,
-        tokensPerSecond: round(median(calls.map((x) => x.tokensPerSecond)), 1),
-        calls: calls.length,
-      });
-      console.error(`${cand.name} ${c.feature}/${c.id}: ${ok ? `ok ${score.toFixed(2)}` : `failed (${reason})`} ${Date.now() - t0} ms`);
+      const row = await runCase(c, model, cand.name);
+      peak = Math.max(peak, row.peakMemory);
+      results.push(row);
+      console.error(`${cand.name} ${c.feature}/${c.id}: ${row.ok ? `ok ${row.score.toFixed(2)}` : `failed (${row.reason})`} ${row.totalMs} ms`);
     }
     memory[cand.name] = Math.round(peak / (1 << 20));
     await models.close();
@@ -147,34 +115,10 @@ async function main() {
   const features: GateResults["features"] = {};
   for (const feature of [...new Set(cases.map((c) => c.feature))]) {
     const gate: FeatureGate = { baseline: "fixture", baselineScore: 1, models: {} };
-    const budget = budgetFor(feature);
     for (const cand of CANDIDATES) {
       const rows = results.filter((r) => r.feature === feature && r.model === cand.name);
       if (!rows.length) continue;
-      const passRate = rows.filter((r) => r.ok).length / rows.length;
-      const score = rows.reduce((n, r) => n + r.score, 0) / rows.length;
-      const firstTokenMs = median(rows.map((r) => r.firstTokenMs));
-      const totalMs = median(rows.map((r) => r.totalMs));
-      const fails: string[] = [];
-      if (passRate < bar.passRate) fails.push(`passed ${Math.round(passRate * 100)}% of checks (needs ${bar.passRate * 100}%)`);
-      if (score < bar.score) fails.push(`scored ${score.toFixed(2)} (needs ${bar.score})`);
-      if (firstTokenMs > budget.firstTokenMs) fails.push(`first words after ${firstTokenMs} ms (budget ${budget.firstTokenMs})`);
-      if (totalMs > budget.totalMs) fails.push(`answer took ${totalMs} ms (budget ${budget.totalMs})`);
-      const r: ModelResult = {
-        tier: cand.tier,
-        bytes: cand.bytes,
-        params: cand.params,
-        activeParams: cand.activeParams,
-        examples: rows.length,
-        passRate: round(passRate),
-        score: round(score),
-        firstTokenMs,
-        totalMs,
-        tokensPerSecond: median(rows.map((x) => x.tokensPerSecond)),
-        memoryMb: memory[cand.name] ?? 0,
-        approved: fails.length === 0,
-        why: fails.length ? fails.join("; ") : `passed: ${Math.round(passRate * 100)}% checks, score ${score.toFixed(2)}, ${totalMs} ms`,
-      };
+      const r: ModelResult = summariseFeature(feature, rows, cand, bar, memory[cand.name] ?? 0);
       gate.models[cand.name] = r;
     }
     features[feature] = gate;

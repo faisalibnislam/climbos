@@ -94,8 +94,14 @@ export function featureNeed(gate: FeatureGate | undefined): { tier: MemoryTier; 
   return c ? { tier: c.tier, model: c.name } : null;
 }
 
-export function routeAi(input: { feature: LocalAiFeature; mode: LocalAiMode; runtime: LocalRuntime; gate: GateResults; handoff?: Handoff | null }): Route {
-  const { feature, mode, runtime, gate } = input;
+/**
+ * `feature` is one of the router's AI features or another model feature with its own gate (company profiles, job
+ * needs, the Directory clean-up: manager/model-features.ts). `override` is an Admin's per-feature model (Admin › Local
+ * AI models), used when it passed the feature's gate, fits this Mac and is downloaded; otherwise the mode decides.
+ */
+export function routeAi(input: { feature: LocalAiFeature | (string & {}); mode: LocalAiMode; runtime: LocalRuntime; gate: Pick<GateResults, "bar" | "features">; handoff?: Handoff | null; override?: string | null }): Route {
+  const { mode, runtime, gate } = input;
+  const feature = input.feature as LocalAiFeature;
   const gain = gate.bar.meaningfulGain;
   const approved = approvedModels(gate.features[feature]);
   if (!approved.length) return { route: "cloud", reason: "not_approved", detail: FALLBACK_REASONS.not_approved };
@@ -118,6 +124,8 @@ export function routeAi(input: { feature: LocalAiFeature; mode: LocalAiMode; run
     const want = preferred(fits, mode, gain)!;
     return { route: "cloud", reason: "not_installed", detail: `${want.name} isn't downloaded on this Mac (Admin › Local AI models)` };
   }
+  const chosen = input.override ? usable.find((m) => m.name === input.override) : undefined;
+  if (chosen) return { route: "local", model: chosen.name, why: `${chosen.name}: chosen by an Admin for this feature (score ${chosen.score.toFixed(2)})` };
   const pick = preferred(usable, mode, gain)!;
   const loaded = runtime.loaded ? usable.find((m) => m.name === runtime.loaded) : undefined;
   if (loaded && loaded.name !== pick.name && (mode !== "quality" || loaded.score >= pick.score - gain)) {

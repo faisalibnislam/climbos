@@ -10,6 +10,9 @@ use std::io::{BufRead, Write};
 use serde_json::{json, Value};
 
 fn main() {
+    // The quality gates point at a cache folder (/Volumes/…/climbos-model-cache) they check themselves; the app always
+    // requires each file's recorded checksum.
+    climbos_mac_lib::models::set_require_pins(false);
     let stdout = std::sync::Mutex::new(std::io::stdout());
     let say = |v: Value| {
         let mut out = stdout.lock().unwrap();

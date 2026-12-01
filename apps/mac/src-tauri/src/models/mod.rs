@@ -9,12 +9,15 @@
 //!   models.status           {}                                              -> tier, memory, power, loaded
 //!   models.unload           {kind?}                                         -> frees memory
 //!   models.install          {url, sha256, size, dest}                       -> streams models.progress events
+//!   models.verify           {path, sha256, size}                            -> {ok, sha256, bytes} (Re-check; records the pin)
 //!   models.cancel           {dest}  /  models.remove {path}
 //!   models.knn              {vectors (base64 int8), dims, k, threads?}       -> {neighbours, scores (base64 u32/f32 LE), ms}
 //!   models.values_*         value-vector stores for smart search: append, search (models.knn's query mode), has, stats, close (values.rs)
 //!
 //! The engine owns the manifest, the data folder and which model is used for
-//! what; this module only loads files it is pointed at and runs them. Loaded
+//! what; this module only loads files it is pointed at and runs them, and only
+//! files whose checksum was recorded when they were downloaded or re-checked
+//! (download.rs `check_pinned`). Loaded
 //! models stay in memory between calls and are let go after five idle minutes.
 
 pub mod download;
@@ -27,6 +30,7 @@ pub mod system;
 mod values;
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, Once, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -144,6 +148,27 @@ fn path_param(params: &Value, key: &str) -> Result<PathBuf, String> {
     Ok(path)
 }
 
+/// On in the app: model files load only with a recorded checksum. The models CLI turns it off (the quality gates point
+/// at a cache folder they check themselves).
+static REQUIRE_PINS: AtomicBool = AtomicBool::new(true);
+
+pub fn set_require_pins(on: bool) {
+    REQUIRE_PINS.store(on, Ordering::Relaxed);
+}
+
+/// A model file to load: it must be there and, when pins are required, its checksum recorded.
+fn model_path(params: &Value, key: &str) -> Result<PathBuf, String> {
+    model_path_with(params, key, REQUIRE_PINS.load(Ordering::Relaxed))
+}
+
+fn model_path_with(params: &Value, key: &str, require_pin: bool) -> Result<PathBuf, String> {
+    let path = path_param(params, key)?;
+    if require_pin {
+        download::check_pinned(&path)?;
+    }
+    Ok(path)
+}
+
 fn strings(params: &Value, key: &str) -> Result<Vec<String>, String> {
     params
         .get(key)
@@ -180,8 +205,8 @@ fn with_slot<T, R>(slot: &Mutex<Option<Slot<T>>>, want: Want, load: impl FnOnce(
 }
 
 fn embed(params: &Value) -> Result<Value, String> {
-    let onnx = path_param(params, "onnx")?;
-    let tok = path_param(params, "tokenizer")?;
+    let onnx = model_path(params, "onnx")?;
+    let tok = model_path(params, "tokenizer")?;
     let texts = strings(params, "texts")?;
     if texts.len() > 4096 {
         return Err("At most 4,096 texts at a time.".into());
@@ -194,8 +219,8 @@ fn embed(params: &Value) -> Result<Value, String> {
 }
 
 fn extract_entities(params: &Value) -> Result<Value, String> {
-    let onnx = path_param(params, "onnx")?;
-    let tok = path_param(params, "tokenizer")?;
+    let onnx = model_path(params, "onnx")?;
+    let tok = model_path(params, "tokenizer")?;
     let text = params.get("text").and_then(Value::as_str).ok_or("Missing text.")?;
     let labels = strings(params, "labels")?;
     if labels.len() > 25 {
@@ -213,7 +238,7 @@ fn extract_entities(params: &Value) -> Result<Value, String> {
 
 #[cfg(target_os = "macos")]
 fn generate_json(params: &Value) -> Result<Value, String> {
-    let gguf = path_param(params, "gguf")?;
+    let gguf = model_path(params, "gguf")?;
     let prompt = params.get("prompt").and_then(Value::as_str).ok_or("Missing prompt.")?;
     let schema = params.get("schema").filter(|s| s.is_object()).ok_or("Missing schema (a JSON Schema object).")?;
     let system = params.get("system").and_then(Value::as_str).unwrap_or("You extract facts from text. Answer only with JSON that matches the schema. Never invent facts that aren't in the text.");
@@ -234,7 +259,7 @@ fn generate_json(_params: &Value) -> Result<Value, String> {
 
 #[cfg(target_os = "macos")]
 fn generate(params: &Value) -> Result<Value, String> {
-    let gguf = path_param(params, "gguf")?;
+    let gguf = model_path(params, "gguf")?;
     let messages = params.get("messages").and_then(Value::as_array).ok_or("Missing messages.")?;
     let turns: Vec<llm::Turn> = messages
         .iter()
@@ -348,6 +373,18 @@ fn install(params: &Value, emit: &dyn Fn(Value)) -> Result<Value, String> {
     download::install(&req, &|received, total| emit(json!({ "topic": "models.progress", "dest": dest, "received": received, "total": total })))
 }
 
+/// Re-check: hashes an installed file again and records its pin when it matches.
+fn verify(params: &Value, emit: &dyn Fn(Value)) -> Result<Value, String> {
+    let path = PathBuf::from(params.get("path").and_then(Value::as_str).ok_or("Missing path.")?);
+    if !path.is_absolute() || !path.components().any(|c| c.as_os_str() == "models") {
+        return Err("Only files in the data folder's models folder can be checked.".into());
+    }
+    let sha = params.get("sha256").and_then(Value::as_str).ok_or("Missing sha256.")?;
+    let size = params.get("size").and_then(Value::as_u64).ok_or("Missing size.")?;
+    let dest = path.display().to_string();
+    download::verify(&path, size, sha, &|received, total| emit(json!({ "topic": "models.progress", "dest": dest, "received": received, "total": total })))
+}
+
 /// Each company's nearest companies for topic clusters (no model involved: int8 vectors in, neighbours out).
 fn nearest_rows(params: &Value) -> Result<Value, String> {
     use base64::Engine as _;
@@ -386,6 +423,7 @@ pub fn handle(command: &str, params: &Value, emit: &dyn Fn(Value)) -> Result<Val
         "models.values_close" => Ok(values::close(params)),
         "models.unload" => Ok(unload(params)),
         "models.install" => install(params, emit),
+        "models.verify" => verify(params, emit),
         "models.cancel" => {
             download::cancel(Path::new(params.get("dest").and_then(Value::as_str).ok_or("Missing dest.")?));
             Ok(json!({}))
@@ -453,12 +491,30 @@ mod tests {
         let e = handle("models.install", &json!({ "url": "https://x/y", "sha256": "0".repeat(64), "size": 1, "dest": "/tmp/elsewhere/file" }), &|_| {}).unwrap_err();
         assert!(e.contains("models folder"), "{e}");
         assert!(handle("models.nope", &json!({}), &|_| {}).is_err());
+        let e = handle("models.verify", &json!({ "path": "/tmp/elsewhere/file", "sha256": "0".repeat(64), "size": 1 }), &|_| {}).unwrap_err();
+        assert!(e.contains("models folder"), "{e}");
+    }
+
+    #[test]
+    fn model_files_need_a_recorded_checksum() {
+        let d = std::env::temp_dir().join(format!("climbos-pin-test-{}", std::process::id()));
+        let file = d.join("models/x").join("b".repeat(64)).join("model.gguf");
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(&file, b"x").unwrap();
+        let p = json!({ "gguf": file.display().to_string() });
+        let e = model_path_with(&p, "gguf", true).unwrap_err();
+        assert!(e.contains("no recorded checksum"), "{e}");
+        // The models CLI (quality gates) reads its own cache without pins.
+        assert!(model_path_with(&p, "gguf", false).is_ok());
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     /// With the real models downloaded (CLIMBOS_TEST_MODELS=<folder with <name>/<sha>/files>), checks each runs.
     #[test]
     fn real_models_when_available() {
         let Some(root) = std::env::var_os("CLIMBOS_TEST_MODELS").map(PathBuf::from) else { return };
+        // The test cache has no pins (as for the models CLI).
+        set_require_pins(false);
         let find = |name: &str, file: &str| -> Option<String> {
             std::fs::read_dir(root.join(name)).ok()?.flatten().map(|d| d.path().join(file)).find(|p| p.is_file()).map(|p| p.display().to_string())
         };

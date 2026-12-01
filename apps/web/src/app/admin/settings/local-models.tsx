@@ -7,12 +7,15 @@ import { useVisiblePoll } from "@/lib/visible-poll";
 import { Switch } from "@/components/ui/choices";
 import { useConfirm } from "@/components/ui/confirm";
 import { ProgressBar } from "@/components/progress";
+import { ModelManagerPanel, type ManagerView } from "../models/model-manager";
 import { LocalAiSection, type AiView } from "./local-ai";
 
-// Admin › Settings › Local AI models (Mac app only, docs/mac-architecture-plan.md 2b):
+// Admin › Local AI models (Mac app only, docs/mac-architecture-plan.md 2b):
+// the model manager (catalogue, updates, overrides, team Macs), the per-step
+// switches and the AI router. Engines without the manager get the older list:
 // which models this Mac uses for its memory, what's downloaded and its size, a
-// download in progress with its speed, Remove, and the per-step switches. The
-// engine answers at /__climbos/models (apps/mac/src/engine/models/api.ts).
+// download in progress with its speed, Remove. The engine answers at
+// /__climbos/models (apps/mac/src/engine/models/api.ts).
 
 type Model = { name: string; label: string; purpose: string; licence: string; bytes: number; installed: boolean; forThisMac: boolean; memory: number; sha256?: string };
 type Step = { step: string; label: string; description: string; on: boolean; ready: boolean };
@@ -20,7 +23,7 @@ type View = {
   tier: "8gb" | "16gb" | "24gb" | "32gb";
   totalMemory: number;
   paused: string | null;
-  installing: { name: string; received: number; total: number; startedAt: number; error?: string } | null;
+  installing: { name: string; received: number; total: number; startedAt: number; error?: string; label?: string; staging?: boolean } | null;
   source: string;
   models: Model[];
   steps: Step[];
@@ -28,6 +31,8 @@ type View = {
   canManage: boolean;
   /** The AI router (engines from this branch on). */
   ai?: AiView;
+  /** The model manager (engines from feat/model-manager on). */
+  manager?: ManagerView;
 };
 
 const TIER: Record<View["tier"], string> = {
@@ -56,10 +61,10 @@ export function LocalModelsPanel() {
   }, []);
 
   const downloading = Boolean(view?.installing && !view.installing.error);
-  // Every second while downloading (the bar), else every 5 s; only while the window is visible.
-  useVisiblePoll(load, downloading ? 1000 : 5000);
+  // Every second while downloading or the manager works (the bar), else every 5 s; only while the window is visible.
+  useVisiblePoll(load, downloading || view?.manager?.work ? 1000 : 5000);
 
-  const post = async (path: string, body: object, what: string) => {
+  const post = async (path: string, body: object, what: string): Promise<Record<string, unknown> | null> => {
     setBusy(what);
     setProblem(null);
     try {
@@ -67,8 +72,10 @@ export function LocalModelsPanel() {
       const out = (await r.json()) as View & { message?: string };
       if (!r.ok) throw new Error(out.message ?? "That didn't work.");
       setView((v) => (v ? { ...v, ...out } : v));
+      return out as unknown as Record<string, unknown>;
     } catch (e) {
       setProblem(e instanceof Error ? e.message : String(e));
+      return null;
     } finally {
       setBusy(null);
       void load();
@@ -110,7 +117,11 @@ export function LocalModelsPanel() {
         ) : null}
       </div>
 
-      {ins && !ins.error && insModel ? (
+      {view.manager ? (
+        <ModelManagerPanel m={view.manager} download={ins && !ins.error ? { name: insModel?.label ?? ins.label ?? ins.name, received: ins.received, total: ins.total, startedAt: ins.startedAt, staging: ins.staging } : null} post={post} busy={busy} />
+      ) : null}
+
+      {!view.manager && ins && !ins.error && insModel ? (
         <div className="flex flex-col gap-2 px-4 py-3">
           <ProgressBar percent={ins.total ? (100 * ins.received) / ins.total : null} label={`Downloading ${insModel.label}`} />
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -129,7 +140,7 @@ export function LocalModelsPanel() {
         </div>
       ) : null}
 
-      {view.models.map((m) => (
+      {(view.manager ? [] : view.models).map((m) => (
         <div key={m.name} className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 px-4 py-3">
           <div className="flex min-w-0 flex-1 basis-72 flex-col gap-0.5">
             <p className="flex flex-wrap items-center gap-2 text-ui font-medium text-fg">
@@ -175,7 +186,7 @@ export function LocalModelsPanel() {
         </div>
       ))}
 
-      {view.ai ? <LocalAiSection ai={view.ai} canManage={view.canManage} save={(body, what) => post("ai", body, what)} /> : null}
+      {view.ai ? <LocalAiSection ai={view.ai} canManage={view.canManage} save={async (body, what) => void (await post("ai", body, what))} /> : null}
     </div>
   );
 }

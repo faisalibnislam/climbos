@@ -1,5 +1,6 @@
 import type { PGlite } from "@electric-sql/pglite";
 import { COMPUTE_TEAM_SCHEMA } from "../compute/controls";
+import { MODELS_TEAM_SCHEMA } from "../models/team-schema";
 
 // Team sync, database side (docs/Plan.md 10.8). Every change to a synced
 // table is captured by a trigger into climbos_sync.changes with a hybrid
@@ -50,6 +51,8 @@ export const SYNC_SCHEMA = `
   );
   -- Local compute (compute/controls.ts): each Mac's pause and caps, and what it can do.
   ${COMPUTE_TEAM_SCHEMA}
+  -- The model manager (models/manager.ts): each Mac's model versions and features, for Admins.
+  ${MODELS_TEAM_SCHEMA}
 
   create or replace function climbos_sync.next_hlc() returns text
   language plpgsql as $$
