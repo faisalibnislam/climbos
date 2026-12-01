@@ -4,6 +4,10 @@
 //! and helper processes), passes messages between the UI and the engine over
 //! the engine's stdin and stdout (no local port is opened), and stops the
 //! engine's whole process group when the app quits (docs/Plan.md 10.4a).
+//!
+//! Tauri's official plugins (HTTP, fs, opener, notification, single instance,
+//! autostart; the updater is added but off) are registered for the window's
+//! later use (docs/mac-architecture-plan.md stage 1).
 
 use std::io::{BufRead, BufReader, Write};
 #[cfg(unix)]
@@ -253,6 +257,15 @@ fn pick_file(app: AppHandle, (id, title, exts): (String, String, Vec<String>)) {
     });
 }
 
+/// Brings the climbOS window forward (a second launch, see single-instance below).
+fn show_main_window(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+}
+
 #[tauri::command]
 fn engine_send(app: AppHandle, line: String) -> Result<(), String> {
     let state = app.state::<Engine>();
@@ -269,8 +282,25 @@ fn engine_restart(app: AppHandle) -> Result<(), String> {
 }
 
 pub fn run() {
-    tauri::Builder::default()
+    let mut builder = tauri::Builder::default();
+    // One running copy per data folder: launching climbOS again brings the open window forward instead of starting
+    // a second engine on the same database. Registered first, as the plugin requires. A scratch data folder
+    // (CLIMBOS_DATA_DIR, release launch checks and development) runs as its own copy beside the installed app.
+    if std::env::var_os("CLIMBOS_DATA_DIR").is_none_or(|d| d.is_empty()) {
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main_window(app)));
+    }
+    builder
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_fs::init())
+        .plugin(tauri_plugin_http::init())
+        // Start at login: off until someone turns it on (nothing here enables it). macOS uses a LaunchAgent;
+        // Windows a Run registry entry (the launcher argument is ignored there).
+        .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, None))
+        // Registered but not switched on: no feed and no key (tauri.conf.json plugins.updater), nothing calls it, and
+        // the window has no updater permission. Sparkle stays the updater until stage 5.
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(Engine::default())
         .invoke_handler(tauri::generate_handler![engine_send, engine_restart])
         .setup(|app| {

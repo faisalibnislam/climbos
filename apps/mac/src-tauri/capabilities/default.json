@@ -1,7 +1,17 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "What the climbOS window may use",
+  "description": "What the climbOS window may use. Only the main window, and only its own bundled pages (no remote URLs), so the hidden page-reader windows and the web app on 127.0.0.1 get none of this. The updater plugin has no permission here: Sparkle stays the updater until stage 5 (docs/mac-architecture-plan.md).",
   "windows": ["main"],
-  "permissions": ["core:default"]
+  "permissions": [
+    "core:default",
+    "opener:default",
+    "notification:default",
+    "fs:default",
+    {
+      "identifier": "http:default",
+      "allow": [{ "url": "https://*" }]
+    },
+    "autostart:default"
+  ]
 }
