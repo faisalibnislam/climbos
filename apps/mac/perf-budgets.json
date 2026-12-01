@@ -2,7 +2,7 @@
   "about": "Budgets for scripts/perf-check.mjs (release.mjs refuses a build over them). Memory is physical footprint in MB, times in ms. App budgets set on 2026-12-01 for stage 5's layout (shell, the background window with the database, the main window, the Node engine as a task host, no interface process: interface 0 fails a build that starts one), a little above what a loaded M5 Pro measured (docs/mac-architecture-plan.md, stage 5). The shell measures 47-80 MB at idle in this layout (it passes the database files to the background window at launch and gives the memory back later), so its idle budget is 90. The windows' own memory (WebKit) varies by 100 MB from run to run, so it has no budget of its own and the totals leave room for it. The engine-alone budgets are for the Node engine (main.mjs, CLIMBOS_RUNTIME=node) and go with it.",
   "app": {
     "launchMs": { "firstWindow": 1000, "engineAnswers": 3500, "ready": 4500 },
-    "idleMB": { "shell": 90, "engine": 200, "interface": 0, "total": 800 },
+    "idleMB": { "shell": 90, "engine": 200, "interface": 0, "total": 700 },
     "pagesMB": { "engine": 200, "interface": 0, "total": 800 },
     "soakGrowthMB": { "engine": 40, "interface": 0, "total": 150 }
   },
