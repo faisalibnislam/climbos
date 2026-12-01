@@ -99,16 +99,18 @@ export function readTree(rootPid, webkitPids) {
   const fp = footprints(pids);
   const parts = {};
   const rss = {};
+  const detail = [];
   for (const pid of pids) {
     const part = classify(all.get(pid).command);
     // Physical footprint (what Activity Monitor calls Memory: dirty and compressed pages, no shared libraries); RSS
     // when footprint can't read the process.
     parts[part] = (parts[part] ?? 0) + (fp.get(pid) ?? all.get(pid).rssKb * 1024);
     rss[part] = (rss[part] ?? 0) + all.get(pid).rssKb * 1024;
+    detail.push({ pid, part, mb: Math.round((fp.get(pid) ?? all.get(pid).rssKb * 1024) / 1048576) });
   }
   const mb = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, Math.round(v / 1048576)]));
   const p = mb(parts);
-  return { parts: p, total: Object.values(p).reduce((a, b) => a + b, 0), rss: mb(rss) };
+  return { parts: p, total: Object.values(p).reduce((a, b) => a + b, 0), rss: mb(rss), processes: detail };
 }
 
 /** pid → physical footprint in bytes (macOS footprint(1)). */
@@ -132,7 +134,7 @@ async function settle(rootPid, webkitPids, n = 5, gap = 1000) {
   const median = (xs) => xs.sort((a, b) => a - b)[Math.floor(xs.length / 2)];
   const keys = [...new Set(rs.flatMap((r) => Object.keys(r.parts)))];
   const parts = Object.fromEntries(keys.map((k) => [k, median(rs.map((r) => r.parts[k] ?? 0))]));
-  return { parts, total: Object.values(parts).reduce((a, b) => a + b, 0) };
+  return { parts, total: Object.values(parts).reduce((a, b) => a + b, 0), processes: rs.at(-1).processes };
 }
 
 // ---------------------------------------------------------------- the engine (stdin/stdout lines)
@@ -268,6 +270,8 @@ function table(result) {
   lines.push("");
   lines.push(["Memory (MB)".padEnd(12), ...present.map((c) => c.padStart(11)), "total".padStart(8)].join(""));
   for (const [name, r] of rows) lines.push([name.padEnd(12), ...present.map((c) => String(r.parts[c] ?? "–").padStart(11)), String(r.total).padStart(8)].join(""));
+  const counts = (r) => Object.entries(Object.groupBy(r?.processes ?? [], (p) => p.part)).filter(([, ps]) => ps.length > 1).map(([k, ps]) => `${k} ${ps.length} processes (${ps.map((p) => p.mb).join(" + ")} MB)`);
+  if (counts(result.idle).length) lines.push(`(idle: ${counts(result.idle).join("; ")})`);
   if (result.soak?.growth) lines.push(["growth".padEnd(12), ...present.map((c) => String(result.soak.growth[c] ?? "–").padStart(11)), String(result.soak.growth.total).padStart(8)].join(""));
   for (const [at, m] of Object.entries(result.engineMemory ?? {})) lines.push(`engine ${at}: rss ${m.rss} MB, V8 heap ${m.heapUsed}/${m.heapTotal} MB, external ${m.external} MB (array buffers ${m.arrayBuffers} MB)${m.loopMax !== null ? `, event loop held up p99 ${m.loopP99} ms, longest ${m.loopMax} ms` : ""}`);
   if (result.soak?.loopMaxMs !== undefined) lines.push(`engine event loop during the soak: longest hold-up ${result.soak.loopMaxMs} ms`);
