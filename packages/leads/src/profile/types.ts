@@ -1,5 +1,5 @@
 // Company profiles from websites and needs from job posts (feat/ai-profiles;
-// docs/intelligence-reference.md section 10). Browser-safe: no Node modules.
+// docs/intelligence-reference.md section 12). Browser-safe: no Node modules.
 //
 // The rule for every value: it cites the page or post it came from and a short
 // quote that is in that page's text. A value without a source is never kept.

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { ManualRunButtons } from "@/components/manual-run/manual-run-buttons";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { DataTable, EmptyState, PageBody, Pill, buttonClass, type Column } from "@/components/ui";
@@ -12,6 +13,7 @@ import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 import { PageSkeleton } from "../../page-header";
 import { ListRowMenu } from "./list-menu";
+import { SmartUrlSearch } from "../smart-url-search";
 
 export const metadata: Metadata = { title: "Lead lists" };
 
@@ -80,13 +82,21 @@ async function Content({ params }: { params: Promise<{ slug: string }> }) {
 
   return (
     <PageBody>
+      {/* Plain language to a new list: Enter opens Companies with the filters read, where Save as list keeps them. */}
+      <SmartUrlSearch ws={ws.id} page="lists" target={`${base}/companies`} placeholder="Describe the companies for a new list, then press Enter" label="Describe the companies for a new list in plain language" />
       <DataTable
         caption="Lists"
         columns={columns}
         rows={lists}
         rowKey={(l) => l.id}
         count={lists.length ? `${lists.length} ${lists.length === 1 ? "list" : "lists"}` : undefined}
-        actions={(l) => <ListRowMenu slug={slug} id={l.id} name={l.name} canEdit={canEdit} />}
+        actions={(l) => (
+          <span className="flex items-center gap-1">
+            {/* Enrich or check buying intent for every company on the list. */}
+            {canEdit && l.companies ? <ManualRunButtons slug={slug} target={{ list_id: l.id }} what={l.name} count={l.companies} canPay={ws.role === "owner"} variant="ghost" /> : null}
+            <ListRowMenu slug={slug} id={l.id} name={l.name} canEdit={canEdit} />
+          </span>
+        )}
         empty={
           <EmptyState
             icon={<IconUsers />}

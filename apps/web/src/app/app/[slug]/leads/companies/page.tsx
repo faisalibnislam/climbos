@@ -30,7 +30,8 @@ import { workspaceBySlug } from "@/lib/workspaces";
 import { PageSkeleton } from "../../page-header";
 import { DuplicatesBanner } from "../duplicates/banner";
 import { IntentBandBadge } from "../intent/intent-badge";
-import { FiltersPopover, LinkMenu, MoreGlyph, UrlSearch } from "../toolbar";
+import { FiltersPopover, LinkMenu, MoreGlyph } from "../toolbar";
+import { SmartUrlSearch } from "../smart-url-search";
 import { BulkBar, RowCheck, SelectAll } from "./bulk-bar";
 import { AddCompaniesMenu, CompanyRowMenu, SaveListDialog } from "./menus";
 import { scoreTone } from "./score-tone";
@@ -166,7 +167,6 @@ async function CompaniesContent({ params, searchParams }: { params: Params; sear
   const nextHref = rows.length === PAGE_SIZE && total > PAGE_SIZE ? withParams(base, sp, { after: encodeCursor(rows.at(-1)!) }) : null;
 
   // The params the search and the filters popover keep when they change.
-  const keepForSearch = pairsOf(sp, ["q"]);
   const keepForFilters: [string, string][] = [
     ["q", own.q ?? ""],
     ["sort", param(sp, "sort")],
@@ -294,7 +294,7 @@ async function CompaniesContent({ params, searchParams }: { params: Params; sear
       <div className="flex flex-col gap-3">
         <SegmentedLinks aria-label="Companies view" items={viewItems} size="sm" className="self-start" />
         <DataTableToolbar
-          search={<UrlSearch q={own.q ?? ""} keep={keepForSearch} placeholder="Search companies" label="Search companies by name or website" />}
+          search={<SmartUrlSearch ws={ws.id} page="companies" vocab={{ topics: topicOptions.map((t) => ({ id: t.id, name: t.label })) }} placeholder="Try “logistics companies in London using HubSpot”" label="Search companies in plain language, or by name or website" />}
           filters={
             <>
               <LinkMenu label={activeList?.name ?? "All companies"} items={listItems} />
@@ -446,7 +446,7 @@ async function CompaniesContent({ params, searchParams }: { params: Params; sear
         />
       </div>
       {canEdit && rows.length ? (
-        <BulkBar slug={slug} workerOn={workerEnabled()} inlineMax={INLINE_ENRICH_MAX} total={total} query={query} lists={lists.filter((l) => l.kind === "static").map((l) => l.name)} />
+        <BulkBar slug={slug} canPay={ws.role === "owner"} workerOn={workerEnabled()} inlineMax={INLINE_ENRICH_MAX} total={total} query={query} lists={lists.filter((l) => l.kind === "static").map((l) => l.name)} />
       ) : null}
     </PageBody>
   );

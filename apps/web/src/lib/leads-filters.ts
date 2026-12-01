@@ -192,3 +192,36 @@ export const FILTER_LABEL: Record<CompanyFilterKey, string> = {
   tech_missing: "Missing on their site",
   tech_outdated: "Versions",
 };
+
+/** Leads › People's smart-search filters in the address (role, roles, seniority, has_email), as contact_search's `f`. */
+export function peopleFilter(sp: SearchParams | URLSearchParams): { f: Record<string, unknown>; tags: { key: string; label: string }[] } {
+  const f: Record<string, unknown> = {};
+  const tags: { key: string; label: string }[] = [];
+  const list = (k: string, sep: string, max: number) =>
+    param(sp, k, 4_000)
+      .split(sep)
+      .map((x) => x.trim())
+      .filter((x) => x && x.length <= 120)
+      .slice(0, max);
+  const roles = list("roles", "|", 100);
+  if (roles.length) {
+    f.roles = roles;
+    tags.push({ key: "roles", label: `Title like: ${roles.slice(0, 2).join(", ")}${roles.length > 2 ? ` and ${roles.length - 2} more` : ""}` });
+  }
+  const any = list("role", ",", 20);
+  if (any.length) {
+    f.role_any = any;
+    tags.push({ key: "role", label: `Title: ${any.join(", ")}` });
+  }
+  const seniority = list("seniority", ",", 4).filter((s) => ["owner", "director", "manager", "staff"].includes(s));
+  if (seniority.length) {
+    f.seniority = seniority;
+    tags.push({ key: "seniority", label: `Seniority: ${seniority.join(", ")}` });
+  }
+  const email = param(sp, "has_email");
+  if (email === "any" || email === "verified") {
+    f.has_email = email;
+    tags.push({ key: "has_email", label: email === "verified" ? "Verified email" : "Has email" });
+  }
+  return { f, tags };
+}

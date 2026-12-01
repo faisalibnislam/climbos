@@ -1,4 +1,4 @@
-// Company profiles from websites and needs from job posts (docs/intelligence-reference.md section 10).
+// Company profiles from websites and needs from job posts (docs/intelligence-reference.md section 12).
 export * from "./types";
 export * from "./evidence";
 export * from "./pages";

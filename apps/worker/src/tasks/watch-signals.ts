@@ -237,11 +237,73 @@ export async function recordTools(q: Queryable, t: Target, tools: readonly Detec
   return [...toolSignals(change, { at, url }), ...versionSignals(stored, change.rows, { at, url })];
 }
 
-export function makeWatchSignals(deps: WatchDeps) {
+/** One company's watch: its site, job board, tools and infrastructure, then its signals. Returns the signals added (manual runs call it directly). */
+export function makeWatchOne(deps: WatchDeps) {
   const snapshot =
     deps.snapshot ?? ((website: string, opts: { onHome: (html: string, headers: Record<string, string>) => void }) => snapshotSite(website, { onHome: opts.onHome, render: deps.render ?? null }));
   const readHiring = deps.hiring ?? ((boards: AtsBoard[]) => findHiringJobs(boards));
   const readTools = deps.tools ?? detectTools;
+  const now = deps.now ?? Date.now;
+  return async (t: Target, intent: IntentContext, ctx: JobContext): Promise<number> => {
+    let snap: (SiteSnapshot & { tools?: DetectedTool[] }) | null = null;
+    let tools: DetectedTool[] | undefined;
+    const wantTools = !(intent.off.has("tool_change") && intent.off.has("advertising"));
+    try {
+      snap = await snapshot(t.website, {
+        onHome: (html, headers) => {
+          if (!wantTools) return;
+          try {
+            tools = readTools(html, headers);
+          } catch {
+            tools = undefined; // a fingerprint failed: no tool changes this week
+          }
+        },
+      });
+      if (wantTools && snap?.tools) tools = snap.tools;
+    } catch (e) {
+      ctx.log.warn("signal watch: site not read", { company_id: t.company_id, error: e instanceof Error ? e.message.slice(0, 200) : "error" });
+    }
+    // The Infrastructure tab: the certificate and the http:// redirect, after the home page answered.
+    let infra: WatchExtra["infra"];
+    if (snap?.home && deps.infra !== false) {
+      try {
+        infra = await readInfra(snap.home, deps.infra || {});
+      } catch {
+        infra = undefined;
+      }
+    }
+    let hiring: HiringSummary | null | undefined;
+    let jobs: Job[] | undefined;
+    // Only a site we could read says anything about its job board.
+    if (snap?.pages.length) {
+      const boards = snap.boards.length ? snap.boards : t.hiring?.board_url ? detectAtsBoards(t.hiring.board_url) : [];
+      try {
+        const read = boards.length ? await readHiring(boards) : null;
+        if (read && "summary" in read) {
+          hiring = read.summary;
+          jobs = read.jobs;
+        } else hiring = read;
+        // No job board, but JobPosting data on their careers page: that's their board.
+        if (!hiring && snap.jobPostings) {
+          hiring = summariseJobs(snap.jobPostings.jobs, websiteBoard(snap.jobPostings.url), new Date(now()).toISOString());
+          jobs = snap.jobPostings.jobs;
+        }
+      } catch {
+        hiring = undefined; // the board failed this time: keep last week's summary
+      }
+    }
+    // feat/ai-profiles hook: each post's needs with the Mac's models, outside the transaction (fresh ones reused).
+    const needs = hiring && jobs?.length ? (await prepareJobNeeds(deps.db, t, jobPosts(jobs, hiring), { signal: ctx.signal }).catch(() => null))?.needs : undefined;
+    // Without a snapshot the company is still marked checked, so a broken site isn't retried every run.
+    const added = (await deps.db.asService((q) => recordWatch(q, t, snap, hiring, { jobs, tools: snap?.pages.length ? tools : undefined, infra, intent, ...(needs ? { needs } : {}) }))).length;
+    // feat/ai-profiles hook: the company's profile on a schedule (and Check buying intent), when it has gone stale (30 days).
+    if (snap?.pages.length) await deps.db.asService((q) => queueProfile(q, t.workspace_id, t.company_id)).catch(() => undefined);
+    return added;
+  };
+}
+
+export function makeWatchSignals(deps: WatchDeps) {
+  const watchOne = makeWatchOne(deps);
   const now = deps.now ?? Date.now;
   return async (_payload: unknown, ctx: JobContext) => {
     const targets = await deps.db.asService(async (q) =>
@@ -263,61 +325,7 @@ export function makeWatchSignals(deps: WatchDeps) {
     const results = await politeMap(
       targets,
       async (t) => {
-        const intent = await intentOf(t.workspace_id);
-        let snap: (SiteSnapshot & { tools?: DetectedTool[] }) | null = null;
-        let tools: DetectedTool[] | undefined;
-        const wantTools = !(intent.off.has("tool_change") && intent.off.has("advertising"));
-        try {
-          snap = await snapshot(t.website, {
-            onHome: (html, headers) => {
-              if (!wantTools) return;
-              try {
-                tools = readTools(html, headers);
-              } catch {
-                tools = undefined; // a fingerprint failed: no tool changes this week
-              }
-            },
-          });
-          if (wantTools && snap?.tools) tools = snap.tools;
-        } catch (e) {
-          ctx.log.warn("signal watch: site not read", { company_id: t.company_id, error: e instanceof Error ? e.message.slice(0, 200) : "error" });
-        }
-        // The Infrastructure tab: the certificate and the http:// redirect, after the home page answered.
-        let infra: WatchExtra["infra"];
-        if (snap?.home && deps.infra !== false) {
-          try {
-            infra = await readInfra(snap.home, deps.infra || {});
-          } catch {
-            infra = undefined;
-          }
-        }
-        let hiring: HiringSummary | null | undefined;
-        let jobs: Job[] | undefined;
-        // Only a site we could read says anything about its job board.
-        if (snap?.pages.length) {
-          const boards = snap.boards.length ? snap.boards : t.hiring?.board_url ? detectAtsBoards(t.hiring.board_url) : [];
-          try {
-            const read = boards.length ? await readHiring(boards) : null;
-            if (read && "summary" in read) {
-              hiring = read.summary;
-              jobs = read.jobs;
-            } else hiring = read;
-            // No job board, but JobPosting data on their careers page: that's their board.
-            if (!hiring && snap.jobPostings) {
-              hiring = summariseJobs(snap.jobPostings.jobs, websiteBoard(snap.jobPostings.url), new Date(now()).toISOString());
-              jobs = snap.jobPostings.jobs;
-            }
-          } catch {
-            hiring = undefined; // the board failed this time: keep last week's summary
-          }
-        }
-        // feat/ai-profiles hook: each post's needs with the Mac's models, outside the transaction (fresh ones reused).
-        const needs = hiring && jobs?.length ? (await prepareJobNeeds(deps.db, t, jobPosts(jobs, hiring), { signal: ctx.signal }).catch(() => null))?.needs : undefined;
-        // Without a snapshot the company is still marked checked, so a broken site isn't retried every run.
-        const added = (await deps.db.asService((q) => recordWatch(q, t, snap, hiring, { jobs, tools: snap?.pages.length ? tools : undefined, infra, intent, ...(needs ? { needs } : {}) }))).length;
-        // feat/ai-profiles hook: the watched company's profile on a schedule, when it has gone stale (30 days).
-        if (snap?.pages.length) await deps.db.asService((q) => queueProfile(q, t.workspace_id, t.company_id)).catch(() => undefined);
-        return added;
+        return watchOne(t, await intentOf(t.workspace_id), ctx);
       },
       {
         concurrency: deps.concurrency ?? WATCH_CONCURRENCY,

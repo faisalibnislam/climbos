@@ -426,6 +426,32 @@ export class LocalModelsService {
     return this.slot(() => models.embed(texts));
   };
 
+  /**
+   * e5 vectors for smart search (switch "search"): someone is waiting, so no enrichment slot, but nothing while the
+   * models are paused (battery, memory pressure). Null when off, paused or not installed.
+   */
+  embedForSearch = async (texts: string[]): Promise<number[][] | null> => {
+    if (!texts.length || !(await this.switches()).search || (await this.pausedBecause())) return null;
+    const models = await this.models();
+    return models.has.embed ? models.embed(texts) : null;
+  };
+
+  /** Background embedding of distinct values for smart search: the enrichment slot, so it waits its turn. */
+  embedValues = async (texts: string[]): Promise<number[][] | null> => {
+    if (!texts.length || !(await this.switches()).search || (await this.pausedBecause())) return null;
+    const models = await this.models();
+    if (!models.has.embed) return null;
+    return this.slot(() => models.embed(texts));
+  };
+
+  /** Qwen for a search's leftover words (switch "search_qwen"); null when off, paused, not installed or too slow. */
+  generateForSearch = async <T>(prompt: string, schema: Record<string, unknown>, o: { system?: string; maxTokens?: number }): Promise<T | null> => {
+    if (!(await this.switches()).search_qwen || (await this.pausedBecause())) return null;
+    const models = await this.models();
+    if (!models.has.llm) return null;
+    return models.generateJson<T>(prompt, schema, o);
+  };
+
   /** Each row's k nearest rows of int8 vectors, by the shell's exact search (src-tauri/src/models/knn.rs). */
   knn = async (data: Int8Array, dims: number, k: number): Promise<Knn> => {
     const r = await this.opts.shell.request<{ neighbours: string; scores: string; k: number }>(

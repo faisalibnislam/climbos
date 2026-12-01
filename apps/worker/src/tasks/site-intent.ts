@@ -61,7 +61,7 @@ export type SiteRow = {
   removed_at: string | null;
 };
 
-const SITE_COLUMNS =
+export const SITE_COLUMNS =
   "id, workspace_id, name, site_key, domains, consent_mode, strict, page_rules, add_contacts, form_contacts_daily_max, form_contacts_day::text as form_contacts_day, form_contacts_added, form_contacts_held, banner_text, policy_url, pulled_upto, relay_synced_at, updated_at, removed_at";
 
 export type IngestResult = { events: number; upto: number; identified: number; contactsAdded: number; signals: number; /** Not added: the site's daily cap was reached. */ contactsHeld: number };

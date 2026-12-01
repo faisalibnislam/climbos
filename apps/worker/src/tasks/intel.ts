@@ -439,8 +439,13 @@ const MESSAGES = {
   failure: () => "The AI answer didn't pass climbOS's checks.",
 };
 
-export async function explainTop(deps: IntelDeps, ws: string, ctx: JobContext): Promise<{ explained: number; failed: number }> {
-  const tally = { explained: 0, failed: 0 };
+export async function explainTop(
+  deps: IntelDeps,
+  ws: string,
+  ctx: JobContext,
+  opts: { companyIds?: readonly string[] } = {},
+): Promise<{ explained: number; failed: number; capReached?: boolean; aiOff?: boolean }> {
+  const tally: { explained: number; failed: number; capReached?: boolean; aiOff?: boolean } = { explained: 0, failed: 0 };
   const setup = await deps.db.asService(async (q) =>
     (
       await q.query<{ ai: boolean | null; left: number; actor: string | null }>(
@@ -451,7 +456,9 @@ export async function explainTop(deps: IntelDeps, ws: string, ctx: JobContext): 
       )
     ).rows[0],
   );
-  if (setup?.ai === false || !setup?.actor || !setup.left) return tally;
+  if (setup?.ai === false || !setup?.actor) return { ...tally, aiOff: true };
+  // The weekly cap (opportunity_weekly_cap): manual runs say so instead of writing.
+  if (!setup.left) return { ...tally, capReached: true };
   const top = await deps.db.asService(async (q) =>
     (
       await q.query<{ id: string; company_id: string; name: string; category: string | null; city: string | null; problem: string; details: unknown; evidence_ids: string[]; offer_name: string | null; offer_problems: string[] | null; dm_name: string | null; dm_role: string | null }>(
@@ -461,9 +468,10 @@ export async function explainTop(deps: IntelDeps, ws: string, ctx: JobContext): 
          left join public.workspace_offers w on w.id = o.offer_id
          left join public.contacts p on p.id = o.contact_id
          where o.workspace_id = $1 and o.explained_at is null and o.status in ('new', 'saved', 'reviewed')
+           and ($3::uuid[] is null or o.company_id = any($3::uuid[]))
          order by o.score desc nulls last, o.first_detected_at
          limit $2`,
-        [ws, Math.min(setup.left, 25)],
+        [ws, Math.min(setup.left, 25), opts.companyIds ? [...opts.companyIds] : null],
       )
     ).rows,
   );

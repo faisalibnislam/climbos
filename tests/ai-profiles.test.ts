@@ -64,6 +64,23 @@ describe("the company_profile job kind", () => {
   });
 });
 
+describe("cancelling: one column, two functions", () => {
+  it("the manual runs' cancel and the profile cancel share job_requests.cancel_requested_at, each for its own kinds", async () => {
+    const cols = await svc<{ n: number }>("select count(*)::int as n from information_schema.columns where table_schema = 'public' and table_name = 'job_requests' and column_name = 'cancel_requested_at'");
+    expect(cols[0]!.n).toBe(1);
+    const profileRun = await as(db, { userId: owner }, async (tx) => (await tx.query<{ id: string }>("select public.enqueue_job($1, 'company_profile', $2::jsonb) id", [ws, JSON.stringify({ company_id: ids.a })])).rows[0]!.id);
+    await svc("update public.job_requests set status = 'running' where id = $1", [profileRun]);
+    expect(await as(db, { userId: owner }, async (tx) => (await tx.query<{ s: string }>("select public.cancel_profile_request($1) s", [profileRun])).rows[0]!.s)).toBe("running");
+    expect((await svc<{ c: string | null }>("select cancel_requested_at::text c from public.job_requests where id = $1", [profileRun]))[0]!.c).toBeTruthy();
+    // Each function keeps to its own kinds.
+    await expect(as(db, { userId: owner }, (tx) => tx.query("select public.cancel_job_request($1)", [profileRun]))).rejects.toThrow();
+    const manual = (await svc<{ id: string }>("insert into public.job_requests (workspace_id, kind, payload, requested_by) values ($1, 'enrich_now', '{}'::jsonb, $2) returning id", [ws, owner]))[0]!.id;
+    await expect(as(db, { userId: owner }, (tx) => tx.query("select public.cancel_profile_request($1)", [manual]))).rejects.toThrow(/Only profile runs/);
+    expect(await as(db, { userId: owner }, async (tx) => (await tx.query<{ s: string }>("select public.cancel_job_request($1) s", [manual])).rows[0]!.s)).toBe("done");
+    await svc("update public.job_requests set status = 'done' where id = $1", [profileRun]);
+  });
+});
+
 describe("a profile", () => {
   it("is saved on the company and as the public fact, and the fit score reads its business model", async () => {
     fetches = 0;

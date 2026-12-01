@@ -19,7 +19,9 @@
     "./intel-sources": "./src/intel-sources/index.ts",
     "./site": "./src/site/index.ts",
     "./topics": "./src/topics/index.ts",
+    "./search": "./src/search/index.ts",
     "./infra": "./src/infra.ts",
+    "./manual-run": "./src/manual-run.ts",
     "./profile": "./src/profile/index.ts",
     "./profile-types": "./src/profile/types.ts"
   },

@@ -1,5 +1,5 @@
 // Company profiles and job-post needs on the worker (feat/ai-profiles;
-// docs/intelligence-reference.md section 10).
+// docs/intelligence-reference.md section 12).
 //
 //   runCompanyProfile  the company_profile job: read the site's profile pages,
 //                      build the profile (rules, then the Mac's local models),
