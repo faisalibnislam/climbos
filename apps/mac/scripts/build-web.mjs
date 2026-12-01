@@ -4,10 +4,10 @@
 // bundle ships both as resources; the engine runs dist-web's server.js.
 //
 // CLIMBOS_UI picks the interface (docs/stage4-conversion.md):
-//   next   (default) the Next.js server, as today
-//   vite   the desktop bundle only (apps/web/src/desktop), served by a small
-//          static server at the same place, so the engine is unchanged; pages
-//          that haven't moved say so
+//   vite   (default since stage 5) the desktop bundle only (apps/web/src/desktop);
+//          the engine's local server serves it (no interface process), and
+//          desktop-server.mjs is kept beside it only for the hybrid build
+//   next   the Next.js server, as up to 1.1
 //   hybrid both: moved pages from the bundle, everything else from Next.js
 import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
@@ -19,7 +19,7 @@ const mac = join(dirname(fileURLToPath(import.meta.url)), "..");
 const web = join(mac, "..", "web");
 const repo = join(mac, "..", "..");
 
-const UI = process.env.CLIMBOS_UI ?? "next";
+const UI = process.env.CLIMBOS_UI ?? "vite";
 if (!["next", "vite", "hybrid"].includes(UI)) {
   console.error(`CLIMBOS_UI must be next, vite or hybrid (got "${UI}")`);
   process.exit(1);
