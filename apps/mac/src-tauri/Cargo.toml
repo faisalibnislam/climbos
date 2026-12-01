@@ -52,3 +52,14 @@ codegen-units = 1
 lto = true
 opt-level = "s"
 strip = true
+
+# DuckDB, Tantivy and the Directory module are CPU-bound: built for speed, not size, like the libraries they replace
+# (the rest of the shell stays at opt-level "s").
+[profile.release.package.libduckdb-sys]
+opt-level = 3
+[profile.release.package.duckdb]
+opt-level = 3
+[profile.release.package.tantivy]
+opt-level = 3
+[profile.release.package.climbos-directory]
+opt-level = 3
