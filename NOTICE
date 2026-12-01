@@ -82,13 +82,16 @@ Included data:
   and packages/leads/src/clean/emails.ts (THROWAWAY_DOMAINS). The directory import refuses rows with these addresses.
 
 - webappanalyzer technology fingerprints, GPL-3.0-only, https://github.com/enthec/webappanalyzer (the continuation
-  of Wappalyzer's open rules), commit 7dba7bf3e8b4f25c6a5b4b2c9f5e7a0e73e6a1bf. The technologies in the categories
-  CRM, Ecommerce, Appointment scheduling, Reservations & delivery, Ticket booking, Analytics, Advertising,
-  Retargeting, Marketing automation, Email, Live chat, PaaS, IaaS and Hosting, with their html, scriptSrc, scripts,
-  meta, headers and cookies patterns, copied unchanged into their own data file
+  of Wappalyzer's open rules), commit 7dba7bf3e8b4f25c6a5b4b2c9f5e7a0e73e6a1bf. Every technology (all categories),
+  with its category ids, website and its html, scriptSrc, scripts, meta, headers, cookies, js, url, implies, excludes,
+  requires and requiresCategory patterns, copied unchanged into their own data file
   packages/leads/data/webappanalyzer/technologies.json (licence text in packages/leads/data/webappanalyzer/LICENSE;
-  made by scripts/webappanalyzer-subset.py). Read by packages/leads/src/tools.ts. GPL-3.0 data combined with
-  AGPL-3.0 code, as section 13 of both licences allows.
+  made and refreshed by scripts/webappanalyzer-refresh.mts from the pinned commit). A fixture subset of the same
+  data is in packages/leads/src/fixtures/tech/webappanalyzer-subset-7dba7bf.json. Read by
+  packages/leads/src/fingerprints.ts and tools.ts. GPL-3.0 data combined with AGPL-3.0 code, as section 13 of both
+  licences allows.
+- Software lifecycle dates (release cycles, end-of-life dates, newest releases) from endoflife.date,
+  https://endoflife.date, MIT licence, fetched 2026-12-01, in packages/leads/src/tech-lifecycle.ts.
 
 Data read at run time (not stored in this repository):
 - OpenStreetMap, (c) OpenStreetMap contributors, ODbL, https://www.openstreetmap.org/copyright

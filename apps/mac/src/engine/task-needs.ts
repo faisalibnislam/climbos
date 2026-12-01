@@ -71,6 +71,9 @@ export const TASK_NEEDS: Record<string, Entry> = {
   tender_watch: { network: true, expectedMs: 120_000, ...W },
   mention_watch: { network: true, paid: true, expectedMs: 120_000, ...W },
   digital_estimates: { network: true, paid: true, expectedMs: 60_000, ...W },
+  // 1.1.02: free news (GDELT, Google Alerts) and public job boards (Remote OK, USAJOBS), daily.
+  news_watch: { network: true, expectedMs: 120_000, ...W },
+  job_board_watch: { network: true, expectedMs: 120_000, ...W },
   // Still in the Node task host.
   lead_search: { network: true, paid: true, expectedMs: 90_000, ...engine("Overture runs on the shell's DuckDB, reached through the engine's stdio") },
   enrich_company: { network: true, pageReader: true, paid: true, expectedMs: 30_000, ...engine(`${PAGE_READER}; the rank file is read with node:fs streams`) },
@@ -86,6 +89,7 @@ export const TASK_NEEDS: Record<string, Entry> = {
   publish_due_posts: { network: true, single: true, expectedMs: 60_000, ...engine("Bluesky signs in with @atproto/oauth-client-node, and media comes from Storage through the engine's local server") },
   directory_import: { network: false, directory: true, expectedMs: 600_000, ...engine(DIRECTORY) },
   directory_enrich: { network: true, directory: true, expectedMs: 600_000, ...engine(DIRECTORY) },
+  infra_check: { network: true, expectedMs: 120_000, ...engine("it reads each site's TLS certificate with node:tls (raw TLS the window doesn't have)") },
   site_events_pull: { network: true, single: true, expectedMs: 5_000, ...engine("Admin › Websites' Check now runs the same pull in the engine; two pullers would race until those endpoints move (step 5)") },
   site_prune: { network: false, expectedMs: 2_000, ...engine("kept with site_events_pull") },
   outreach_unsubscribes_pull: { network: true, single: true, expectedMs: 5_000, ...engine("its module shares the outreach engine's mail libraries") },

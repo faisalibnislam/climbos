@@ -1,6 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { LIMITS, SITE_KEY, SiteQueueCore, corsHeaders, readBodyLimited, renderScript } from "./site";
 import { UnsubQueueCore } from "./unsubscribe";
+import { BudgetCore, type BudgetAction } from "./budget";
 
 // climbOS sync relay. Each team has one Durable Object holding its change
 // log: Macs push changes they have and pull ones they don't, so teammates on
@@ -66,7 +67,7 @@ export default {
       const body = req.method === "POST" ? (await req.text()).slice(0, 4096) : "";
       return env.TEAMS.get(env.TEAMS.idFromName(unsub[1]!)).unsubscribe(req.method, unsub[2]!, body);
     }
-    const m = /^\/v1\/teams\/([a-f0-9]{12,64})\/(push|pull|status|lease|unsubs|unsubs_ack)$/.exec(url.pathname);
+    const m = /^\/v1\/teams\/([a-f0-9]{12,64})\/(push|pull|status|lease|unsubs|unsubs_ack|budget_reserve|budget_settle|budget_release|budget_caps|budget_status)$/.exec(url.pathname);
     if (!m || req.method !== "POST") return json(404, { error: "Not found" });
     const token = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
     if (token.length < 32) return json(401, { error: "Missing team token" });
@@ -75,15 +76,22 @@ export default {
   },
 } satisfies ExportedHandler<Env>;
 
-type TeamAction = "push" | "pull" | "status" | "lease" | "unsubs" | "unsubs_ack";
+type TeamAction = "push" | "pull" | "status" | "lease" | "unsubs" | "unsubs_ack" | BudgetAction;
 
 export class TeamLog extends DurableObject<Env> {
   private ready = false;
   private unsubs: UnsubQueueCore | null = null;
+  private budgets: BudgetCore | null = null;
 
   private get u(): UnsubQueueCore {
     this.unsubs ??= new UnsubQueueCore(this.ctx.storage.sql as never);
     return this.unsubs;
+  }
+
+  /** The team budget ledger for paid providers (budget.ts, docs/local-compute-plan.md). */
+  private get b(): BudgetCore {
+    this.budgets ??= new BudgetCore(this.ctx.storage.sql as never);
+    return this.budgets;
   }
 
   /** A recipient's unsubscribe (GET: the confirmation page; POST: queue it). Only for a team that exists here. */
@@ -120,6 +128,9 @@ export class TeamLog extends DurableObject<Env> {
 
     // The sending Mac pulls queued unsubscribes and acknowledges them once applied.
     if (action === "unsubs" || action === "unsubs_ack") return this.u.manage(action, input);
+
+    // Paid providers: reserve before a call, settle or release after (budget.ts). One request at a time here, so atomic.
+    if (action.startsWith("budget_")) return this.b.manage(action as BudgetAction, input);
 
     if (action === "push") {
       const changes = (input as { changes?: Sealed[] }).changes;

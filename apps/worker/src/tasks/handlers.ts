@@ -31,11 +31,14 @@ import { intentWatchDepsFromEnv, makeIntentWatch, type IntentWatchDeps } from ".
 import { makeIntentDaily, makeIntentEngagement, type IntentDailyDeps } from "./intent-daily";
 import { makeIntelDailyStep, makeIntelRefresh, type IntelDeps } from "./intel";
 import { makeTopicRebuild, makeTopicRefresh, type TopicsDeps } from "./topics";
+import { makeInfraCheck } from "./infra-check";
 import { makeTenderWatch, type TenderWatchDeps } from "./tender-watch";
 import { makeMentionWatch, type MentionWatchDeps } from "./mention-watch";
 import { alertDigestDepsFromEnv, makeAlertDigest, makeIntelAlerts, type AlertDigestDeps } from "./alerts";
 import { makeDigitalEstimates, type DigitalEstimatesDeps } from "./digital-estimates";
 import { trackSourceRun } from "./source-runs";
+import { makeNewsWatch } from "./news-watch";
+import { makeJobBoardWatch } from "./job-board-watch";
 
 export type TaskDeps = {
   db: Database;
@@ -125,8 +128,11 @@ export function buildCoreHandlers(deps: TaskDeps): Record<string, Handler> {
     intel_alerts: makeIntelAlerts({ db }),
     alert_digest: makeAlertDigest({ db, ...(deps.alertDigest ?? deps.notificationEmails ?? alertDigestDepsFromEnv()) }),
     digital_estimates: trackSourceRun(db, "digital_estimates", makeDigitalEstimates({ db, ...deps.digitalEstimates })),
+    news_watch: trackSourceRun(db, "news_watch", makeNewsWatch({ db })),
+    job_board_watch: trackSourceRun(db, "job_board_watch", makeJobBoardWatch({ db })),
     topic_refresh: makeTopicRefresh({ db, ...deps.topics }),
     topic_rebuild: makeTopicRebuild({ db, ...deps.topics }),
+    infra_check: makeInfraCheck({ db }),
     intent_daily: makeIntentDaily({
       db,
       ...deps.intentDaily,

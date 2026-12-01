@@ -12,6 +12,7 @@ Sections:
 6. Settings, and who can change each one.
 7. Keys and environment variables.
 8. Data sources.
+9. Technology: detection, versions, filters, gaps and infrastructure.
 
 ## 1. Evidence
 
@@ -30,7 +31,7 @@ A signal's category comes from its kind. A kind climbOS doesn't map yet is "Othe
 | `budget` | Contracts and tenders | 0.80 | A contract award or a budget line. |
 | `hiring` | Hiring | 0.70 | Open jobs on their job board or site. |
 | `advertising` | Marketing | 0.70 | Ads running. |
-| `tool_change` | Technology | 0.65 | A tool adopted, removed or replaced. |
+| `tool_change` | Technology | 0.65 | A tool adopted, removed or replaced; a version becoming outdated or end of life; a certificate expiring, no HTTPS, a CDN change; a technology gap matched to an offer (section 9). |
 | `engagement` | Engagement | 0.60 | First-party activity: opens, clicks, website visits. |
 | `competitor` | Competitors | 0.60 | A competitor linked, named or in their stack. |
 | `launch` | Product | 0.55 | A product or service launched. |
@@ -47,11 +48,11 @@ A detector can set its own strength (0 to 1) for a signal. The default is used w
 
 | Level | Badge | Meaning | Confidence when the detector sets none |
 |---|---|---|---|
-| `verified` | Verified | Seen at the source: a register, their own site or job board, or the team's own outreach and website. | 0.9 |
+| `verified` | Verified | Seen at the source: a register (including Norway's, France's, Finland's and Australia's since 1.1.02), their own site or job board, USAJOBS, or the team's own outreach and website. | 0.9 |
 | `reported` | Provider-reported | From a news or search provider, not checked at the source. | 0.7 |
 | `estimated` | Estimated | An estimate, such as DataForSEO traffic. | 0.5 |
 | `inferred` | AI-inferred | A model's reading of the evidence. | 0.5 |
-| `unverified` | Unverified | Maybe another company with a similar name, or not checked yet. | 0.3 |
+| `unverified` | Unverified | Maybe another company with a similar name, or not checked yet (a Remote OK post matched by name only). | 0.3 |
 
 Any evidence older than 180 days also shows an **Outdated** badge.
 
@@ -182,6 +183,8 @@ Rules for the AI explanation, enforced in code (`packages/runs/src/ai/opportunit
 - Labels are set in code: AI-inferred problem, Verified fact or Observed signal, Potential opportunity, Recommended action.
 - Without a problem left, the explanation is refused and the rules' version stays.
 
+**Technology gaps** (section 9) reach the rules as evidence tied to the offers they matched: a gap counts only for those offers, never by its kind or category, and its problem is labelled Observed signal (a missing category) or AI-inferred problem (a need read from an outdated version).
+
 Status (new, saved, reviewed, dismissed, won, lost), assignee, notes and tasks are for anyone who can edit the workspace. Each change goes into `opportunity_history`. **Creating an outreach task never sends anything.**
 
 ## 5. Alerts
@@ -220,14 +223,16 @@ Roles are team-wide: Owner, Admin, Member.
 | AI opportunity explanations on or off | Leads › Scoring | `intent_settings.opportunity_ai` | On | Owner, Admin |
 | Watched signal kinds | Leads › Scoring | `intent_settings.watch` | All on | Anyone who can edit |
 | Intent keywords | Leads › Scoring | `intent_settings.keywords` | None | Anyone who can edit (also saved with monitoring rules) |
-| Monitoring rules: scope (tracked, lists, all), companies, industries, locations, technologies, topics, categories, competitors, frequency | Leads › Scoring › Monitoring and alerts | `intent_settings.monitor` | Tracked companies, weekly, as before | Owner, Admin |
+| Monitoring rules: scope (tracked, lists, all), companies, industries, locations, technologies (any, all, none), missing categories, outdated versions, topics, categories, competitors, frequency | Leads › Scoring › Monitoring and alerts | `intent_settings.monitor` | Tracked companies, weekly, as before | Owner, Admin |
 | Alert types on or off, minimum level, score-jump points | Leads › Scoring › Monitoring and alerts | `intent_settings.alert_rules` | Section 5, 20 points | Owner, Admin |
 | My alert channels (in-app, Mac, digest), digest hour, mute | Settings › Notifications | `user_settings.alert_prefs` | All on, 8:00 | Each person, for themselves |
 | Offers (problems, industries, signals, buyer titles) | Settings › Business profile | `workspace_offers` | None | Anyone who can edit |
 | Own topics | Leads › Scoring › Topics | `intent_topics` | None | Anyone who can edit |
 | Websites (domains, consent mode, strict mode, page rules, add people from forms, retention, banner text, privacy link) | Admin › Websites | `workspace_sites` | Banner, strict, add people, 90 days | Owner, Admin |
 | Website signal bands | Admin › Websites › Signal strength | `intent_settings.site_bands` | site-intent.md | Owner, Admin |
-| Source switches (`source_tenders_*`, `source_financials`, `source_team_pages`, `source_social_mentions`, `source_compliance`, `source_dataforseo_estimates`, `source_hunter`) | Admin › Data sources | `platform_settings` | On | Owner, Admin |
+| Source switches (`source_tenders_*`, `source_financials`, `source_team_pages`, `source_social_mentions`, `source_compliance`, `source_dataforseo_estimates`, `source_hunter`; 1.1.02: `source_registry_no/fr/fi/au`, `source_tomba`, `source_snov`, `source_pdl`, `source_gdelt`, `source_google_alerts`, `source_remoteok`, `source_usajobs`) | Admin › Data sources | `platform_settings` | On (sources needing a key do nothing without it) | Owner, Admin |
+| Google Alerts feeds (RSS links, Google Alerts only, at most 20) | Leads › Scoring › Monitoring and alerts | `intent_settings.alert_feeds` (`save_alert_feeds()`, guard trigger) | None | Owner, Admin |
+| Tomba, Snov.io, People Data Labs monthly caps | Admin › Data sources | `platform_settings.tomba_monthly_cap_credits`, `snov_…`, `pdl_…` | 25, 50, 100 | Owner, Admin |
 | Weekly AI explanation cap | Admin › Settings | `platform_settings.opportunity_weekly_cap` | 10 | Owner, Admin |
 | DataForSEO monthly cap | Admin › Data sources | `platform_settings.dataforseo_monthly_cap_usd` | $10 | Owner, Admin |
 | Hunter monthly cap | Admin › Data sources | `platform_settings.hunter_monthly_cap_credits` | 50 | Owner, Admin |
@@ -248,6 +253,11 @@ Keys are saved in Admin › API keys (Owner and Admins). They are sealed with `C
 | `sec_user_agent` | `SEC_USER_AGENT` (the environment wins here) | The contact the SEC requires on every request | SEC requests are skipped |
 | `dataforseo` | `DATAFORSEO_LOGIN`, `DATAFORSEO_PASSWORD` | Traffic, keyword and backlink estimates | Digital estimates are off |
 | `hunter` | `HUNTER_API_KEY` | Email finding after Reacher | Hunter is skipped |
+| `tomba` (key:secret) | `TOMBA_KEY`, `TOMBA_SECRET` | Email finder and verifier after Hunter | Tomba is skipped |
+| `snov` (client_id:client_secret) | `SNOV_CLIENT_ID`, `SNOV_CLIENT_SECRET` | Email finder and verifier after Tomba | Snov.io is skipped |
+| `pdl` | `PDL_API_KEY` | Work emails after Snov.io, company facts at the lowest priority | People Data Labs is skipped |
+| `abr_guid` | `ABR_GUID` | Australian company facts and ABN status changes | Australia's register is skipped |
+| `usajobs` (email:key) | `USAJOBS_EMAIL`, `USAJOBS_API_KEY` | US federal job posts | USAJOBS is skipped; Remote OK needs no key |
 
 Other environment variables:
 
@@ -263,3 +273,53 @@ Other environment variables:
 Every source, what it supplies, its cost, its terms and when they were checked: the table in [intelligence-plan.md, section 5](intelligence-plan.md#5-data-sources). Admin › Data sources shows each one's state, last run, requests and spend this month.
 
 Anything climbOS can't get shows as "not available". It is never estimated without a label and never invented.
+
+## 9. Technology
+
+### Detection
+
+One detector (`detectStack` in `packages/leads/src/tools.ts`) for enrichment and the weekly watch, so `companies.tech` and `company_tools` always agree.
+
+| Rule set | Rules | Reads |
+|---|---|---|
+| climbOS's own (`tech-rules.ts`, written for climbOS) | 158 | Script URLs, HTML, meta tags, headers, cookies |
+| webappanalyzer (`data/webappanalyzer/technologies.json`, GPL-3.0, commit 7dba7bf, every category) | 7,715 (6,961 with a pattern a page shows; the rest only implied) | HTML, script URLs, inline scripts, meta, headers, cookies, js globals readable from static HTML, the page URL; version and confidence tags; implies, excludes, requires, requiresCategory |
+
+Before 1.1.02 the webappanalyzer subset had 2,520 technologies in eight groups. Refresh: `node scripts/webappanalyzer-refresh.mts [--commit <sha>]` (refuses if the licence is no longer GPL-3.0; then update the pinned commit and NOTICE).
+
+- **Own rules win.** A technology both sets see keeps climbOS's name, category and evidence; webappanalyzer's other groups are added (HubSpot is CRM as well as marketing automation). Webappanalyzer's spellings fold into climbOS's names (MailChimp to Mailchimp, Apache HTTP Server to Apache); rows stored under an old spelling are renamed, not stopped and started.
+- **Groups.** crm, ecommerce, booking, analytics, ads, email, chat, hosting, cms, payments, cdn, security, consent, support, and other (history only, never a signal). `company_tools.grp` is the main group, `grps` every group.
+- **A new rule set is a baseline.** The weekly watch stores the rule set's version (`RULESET_VERSION`) with each check; after a change the next check records tools without "started" signals.
+- **Speed.** Each pattern's required text (`requiredText`) is worked out once; a page gets a bitmap of its three-character sequences, so most patterns are ruled out without running. Patterns compile on first use. On 111 real home pages (488 KB on average): 29 ms a page on average, 18 ms median, 85 ms at the 95th percentile, against 46 ms for the old 2,520-rule subset; 2.8 MB of rules in memory. The rule data never loads in the desktop window.
+
+### Versions
+
+`tech-versions.ts` reads versions pages show reliably, before webappanalyzer's captures: WordPress (generator, core assets' `?ver=`), WooCommerce, Elementor, Yoast SEO, Slider Revolution and other plugins (their own tags, or plugin assets' `?ver=` unless it is the WordPress version), jQuery (file names, CDN paths, WordPress's bundled copy), Bootstrap (CDN paths, the CSS banner), PHP and web servers (headers), Magento 1 or 2 (markers only one has), Drupal (major version), Joomla, React and Next.js when exposed. Every version carries its evidence and confidence; a technology without a marker has no version.
+
+`tech-lifecycle.ts` is a dated table (endoflife.date, 2026-12-01, MIT; vendor policies cited in the file): **end of life** when the version's cycle has ended, **outdated** when a newer cycle or patch release exists, **current** otherwise, and no verdict when the version is too vague (Drupal "11", Magento "2") or unknown. Vaguer versions lower the confidence. Only readings with confidence 0.6 or more count in the filters or become signals.
+
+A version that **becomes** outdated or end of life (the table moved on, or the site went back) is a `tool_change` signal (`version_outdated`, `version_eol`); the first time a version is known is a baseline.
+
+### When the site was read
+
+`companies.tech_read_at` and `tech_pages`: set by enrichment (live pages only, not Common Crawl's copy) and by the weekly watch (the home page). **Unread is not missing**: "doesn't use" and every missing category leave out companies whose site wasn't read. Backfilled from the watch's tool checks and from enrichment that stored tools found on the site.
+
+### Filters (Leads › Companies › Filters › Technology)
+
+| Filter | Address and saved search key | Meaning |
+|---|---|---|
+| Uses any of | `tech_any` (comma-separated names) | At least one, in use now |
+| Uses all of | `tech_all` | Every one |
+| Doesn't use | `tech_none` | None of them; read sites only |
+| Missing on their site | `tech_missing` (analytics, crm, marketing_automation, live_chat, consent, booking, helpdesk, advertising, ecommerce, payments, cdn) | Every chosen category absent; read sites only |
+| Versions | `tech_outdated` (any, eol) | Something outdated or end of life, read with confidence |
+
+Names come from `tech_names()` (the technologies the workspace's companies use, with counts), loaded when the filters open. The same keys work in saved searches and, as `technologies`, `technologies_all`, `technologies_none`, `tech_missing` and `tech_outdated`, in the monitoring rules. `tech_groups` and `tech_outdated` on `companies` are kept by a trigger on `company_tools`, so these filters need no join. On 50,000 companies with 571,000 tools (PGlite, `tests/tech-filters-perf.test.ts`): uses any 35 ms, all 60-170 ms, doesn't use 32 ms, missing categories 19 ms, outdated 4 ms, a page of results 52 ms, the autocomplete 280-520 ms (loaded with a progress bar).
+
+### Gaps
+
+After a read (`apps/worker/src/tech-gaps.ts`), each missing category and each outdated version is matched against the workspace's offers by words in the offer's name, problems or signal words (`TECH_GAP_OFFER_WORDS` in `intel/gaps.ts`: analytics for "Analytics setup", rebuild or maintenance for an outdated WordPress). Only a match makes a gap signal (`tool_change`, `detail.change = "gap"`, once per company and gap), citing what was read: "climbOS read the site on 2026-11-30 and found no analytics tag on 6 pages". A gap the site has since closed expires. The opportunity pipeline then makes the candidate (section 4).
+
+### Infrastructure (company page › Infrastructure)
+
+From the home page the weekly watch already reads (address after redirects, headers, the redirect chain), one TLS handshake on port 443 (the certificate is read even when it doesn't verify; nothing is sent), one HEAD request to `http://` (skipped when the chain began there), and subdomains from the stored crt.sh, DNS (MX and SPF hosts) and Wayback readings plus the certificate's names. Public addresses only, ClimbosBot's user agent, robots.txt and the site's crawl delay respected. Saved in `company_infra`; Check now queues the `infra_check` job. Signals (`tool_change`): a certificate expiring within 21 days or expired, no working HTTPS (once a month at most), a CDN change (keyed like a tool replacement, so recorded once). TypeScript only (`packages/leads/src/infra.ts`).

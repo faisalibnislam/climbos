@@ -324,7 +324,7 @@ export function recordCandidates(relation: string, gExpr = "'i:' || id"): string
  */
 export const DIRECTORY_JOB_KINDS_SQL = `
 alter table public.directory_jobs drop constraint if exists directory_jobs_kind_check;
-alter table public.directory_jobs add constraint directory_jobs_kind_check check (kind in ('directory_import', 'directory_enrich', 'directory_delete', 'directory_rebuild') or kind ~ '^data_[a-z_]{1,40}$');
+alter table public.directory_jobs add constraint directory_jobs_kind_check check (kind in ('directory_import', 'directory_enrich', 'directory_delete', 'directory_rebuild', 'directory_company_import') or kind ~ '^data_[a-z_]{1,40}$');
 `;
 
 export const MODEL_SQL = `

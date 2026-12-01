@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { Disclosure, PageBody, PageHeader, PageSkeleton, Pill, Section, inputClass } from "@/components/ui";
 import { getDataSources, getSettings, getSourceRuns, listSecrets, type AdminSecret } from "@/lib/admin";
-import { DATA_SOURCES, GROUP_TITLE, RUN_TASK, STATE_LABEL, maskedKey, runBlocked, sourceState, type DataSource, type DataSourcesData, type SourceGroup, type SourceState } from "@/lib/data-sources";
+import { CREDIT_CAPS, DATA_SOURCES, GROUP_TITLE, RUN_TASK, STATE_LABEL, maskedKey, runBlocked, sourceState, type DataSource, type DataSourcesData, type SourceGroup, type SourceState } from "@/lib/data-sources";
 import { addSecret, rotateSecret } from "@/app/admin-actions";
 import { ActionForm } from "../action-form";
 import { num, when } from "../format";
@@ -53,7 +53,7 @@ function usageLine(s: DataSource, data: DataSourcesData): string | null {
   if (searches) parts.push(`${num(searches)} paid searches this month`);
   const spend = s.spendProvider ? data.spend.find((x) => x.provider === s.spendProvider) : undefined;
   if (spend && s.spendProvider === "dataforseo") parts.push(`${usd(Number(spend.cost_usd))} spent this month (as DataForSEO reports it)`);
-  if (spend && s.spendProvider === "hunter") parts.push(`${num(Number(spend.credits))} credits used this month`);
+  if (spend && s.spendProvider !== "dataforseo") parts.push(`${num(Number(spend.credits))} credits used this month`);
   if (!last && s.statusIds?.length) parts.push("No run recorded yet");
   return parts.length ? parts.join(" · ") : null;
 }
@@ -160,13 +160,15 @@ async function Sources() {
               </span>
               <NumberSetting settingKey="dataforseo_monthly_cap_usd" value={capOf("dataforseo_monthly_cap_usd", 10)} label="DataForSEO monthly cap in dollars" max={10_000} disabled={!canChange} />
             </li>
-            <li className="flex flex-wrap items-center justify-between gap-3 px-4 py-4">
-              <span className="flex min-w-0 flex-col gap-0.5">
-                <span className="text-ui font-medium">Hunter, credits a month</span>
-                <span className="text-meta text-fg-2 tnum">{num(Number(data.spend.find((x) => x.provider === "hunter")?.credits ?? 0))} credits used this month. The free plan has 50.</span>
-              </span>
-              <NumberSetting settingKey="hunter_monthly_cap_credits" value={capOf("hunter_monthly_cap_credits", 50)} label="Hunter monthly cap in credits" max={100_000} disabled={!canChange} />
-            </li>
+            {CREDIT_CAPS.map((c) => (
+              <li key={c.key} className="flex flex-wrap items-center justify-between gap-3 px-4 py-4">
+                <span className="flex min-w-0 flex-col gap-0.5">
+                  <span className="text-ui font-medium">{c.name}, credits a month</span>
+                  <span className="text-meta text-fg-2 tnum">{num(Number(data.spend.find((x) => x.provider === c.provider)?.credits ?? 0))} credits used this month. {c.free}</span>
+                </span>
+                <NumberSetting settingKey={c.key} value={capOf(c.key, c.fallback)} label={`${c.name} monthly cap in credits`} max={100_000} disabled={!canChange} />
+              </li>
+            ))}
           </ul>
         </Section>
 

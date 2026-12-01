@@ -40,9 +40,12 @@ import {
   type SiteSnapshot,
 } from "@climbos/leads";
 import { matchJobs } from "@climbos/leads/intent";
-import { detectTools, diffTools, stackTech, toolSignals, type DetectedTool, type StoredTool } from "@climbos/leads/tools";
+import { detectTools, diffTools, RULESET_VERSION, stackTech, toolSignals, versionSignals, type DetectedTool, type StoredTool } from "@climbos/leads/tools";
 import type { Database, Queryable } from "../db";
+import { readInfra, recordInfra, type InfraDeps } from "../infra";
+import { recordTechFact } from "../facts";
 import { insertSignals, loadIntentContext, markChecked, type IntentContext } from "../intent";
+import { recordTechGaps } from "../tech-gaps";
 import { stopping, type JobContext } from "./context";
 
 export const WATCH_PER_WORKSPACE = 200;
@@ -64,6 +67,8 @@ export type WatchDeps = {
   tools?: (html: string, headers: Record<string, string>) => DetectedTool[];
   /** A browser for pages scripts build (the Mac app's installed Chrome); null reads plain pages only. */
   render?: PageRenderer | null;
+  /** The Infrastructure tab's checks after the home page (TLS handshake, http:// probe); false skips them. */
+  infra?: InfraDeps | false;
   perWorkspace?: number;
   perRun?: number;
   concurrency?: number;
@@ -72,6 +77,7 @@ export type WatchDeps = {
 };
 
 type Target = { workspace_id: string; company_id: string; website: string; domain: string | null; hiring?: HiringSummary | null };
+export type { Target as WatchTarget };
 type Prev = { kind: string; hash: string; content: string };
 
 export type WatchExtra = {
@@ -79,6 +85,8 @@ export type WatchExtra = {
   jobs?: Job[];
   /** The home page's tools; undefined when the home page wasn't read. */
   tools?: DetectedTool[];
+  /** The infrastructure reading, when the home page answered. */
+  infra?: Awaited<ReturnType<typeof readInfra>>;
   intent?: IntentContext;
 };
 
@@ -110,7 +118,10 @@ export async function recordWatch(q: Queryable, t: Target, snap: SiteSnapshot | 
     if (extra.jobs?.length && extra.intent?.terms.length) signals.push(...problemMatchSignals(matchJobs(extra.jobs, extra.intent.terms), hiring));
   }
   if (extra.tools !== undefined) signals.push(...(await recordTools(q, t, extra.tools, snap?.url ?? t.website)));
+  if (extra.infra) signals.push(...(await recordInfra(q, t, extra.infra)));
   const added = await insertSignals(q, { workspaceId: t.workspace_id, companyId: t.company_id }, signals, extra.intent?.off);
+  // Gaps (a missing category or an outdated version) once the tools are saved: only for the workspace's offers.
+  if (extra.tools !== undefined) added.push(...(await recordTechGaps(q, t.workspace_id, t.company_id, extra.intent?.off)));
   if (hiring !== undefined) {
     await q.query("update public.companies set hiring = $3::jsonb, signals_checked_at = now() where id = $1 and workspace_id = $2", [
       t.company_id,
@@ -128,12 +139,15 @@ export async function recordTools(q: Queryable, t: Target, tools: readonly Detec
   const stored = (
     await q.query<StoredTool>(
       // The site's own tools only: DNS records and GitHub keep their own history (intent watch).
-      `select name, grp, first_seen::text, last_seen::text, missing, removed_at::text, category, vendor, evidence, evidence_url, confidence, detected_by
+      `select name, grp, first_seen::text, last_seen::text, missing, removed_at::text, category, vendor, evidence, evidence_url, confidence, detected_by,
+         grps, version, version_status, version_evidence, version_confidence
        from public.company_tools where company_id = $1 and workspace_id = $2 and detected_by in ('website', 'webappanalyzer')`,
       [t.company_id, t.workspace_id],
     )
   ).rows;
-  const checked = (await q.query("select 1 from public.company_intent_checks where company_id = $1 and detector = 'tools'", [t.company_id])).rows.length > 0;
+  const check = (await q.query<{ state: { rules?: string } | null }>("select state from public.company_intent_checks where company_id = $1 and detector = 'tools'", [t.company_id])).rows[0];
+  // A new rule set (more fingerprints) sees tools the old one couldn't: this check is a baseline for starts.
+  const baseline = !check || check.state?.rules !== RULESET_VERSION;
   // Tools DNS records or GitHub already showed: seen on the site for the first time, they aren't new to the company.
   const known = new Map(
     (
@@ -145,33 +159,56 @@ export async function recordTools(q: Queryable, t: Target, tools: readonly Detec
   );
   const at = new Date().toISOString();
   const evidenceUrl = url && /^https?:\/\//.test(url) ? url.slice(0, 2000) : null;
-  const change = diffTools(stored, tools, { at, firstCheck: !checked, url: evidenceUrl, known });
-  for (const r of change.rows) {
-    await q.query(
-      `insert into public.company_tools (company_id, workspace_id, name, grp, first_seen, last_seen, missing, removed_at, category, vendor, evidence, evidence_url, confidence, detected_by)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
-       on conflict (company_id, name) do update set grp = excluded.grp, first_seen = excluded.first_seen, last_seen = excluded.last_seen,
-         missing = excluded.missing, removed_at = excluded.removed_at, category = excluded.category, vendor = excluded.vendor,
-         evidence = excluded.evidence, evidence_url = excluded.evidence_url, confidence = excluded.confidence, detected_by = excluded.detected_by
-       where company_tools.detected_by in ('website', 'webappanalyzer') or excluded.removed_at is null`,
-      [
-        t.company_id,
-        t.workspace_id,
-        r.name.slice(0, 120),
-        r.grp,
-        r.first_seen,
-        r.last_seen,
-        r.missing,
-        r.removed_at,
-        r.category?.slice(0, 60) ?? null,
-        r.vendor?.slice(0, 80) ?? null,
-        r.evidence?.slice(0, 300) ?? null,
-        r.evidence_url ?? null,
-        r.confidence ?? null,
-        r.detected_by === "webappanalyzer" ? "webappanalyzer" : "website",
-      ],
-    );
+  const change = diffTools(stored, tools, { at, firstCheck: baseline, url: evidenceUrl, known });
+  // Rows stored under an older spelling give way to climbOS's name.
+  if (change.renamed.length) {
+    await q.query("delete from public.company_tools where company_id = $1 and workspace_id = $2 and name = any ($3::text[]) and detected_by in ('website', 'webappanalyzer')", [t.company_id, t.workspace_id, change.renamed]);
   }
+  // One statement for every row (the summary trigger runs per row, but only where something it reads changed).
+  await q.query(
+    `insert into public.company_tools (company_id, workspace_id, name, grp, first_seen, last_seen, missing, removed_at, category, vendor, evidence, evidence_url, confidence, detected_by,
+       grps, version, version_status, version_evidence, version_confidence, version_seen_at)
+     select $1, $2, x.name, x.grp, x.first_seen, x.last_seen, x.missing, x.removed_at, x.category, x.vendor, x.evidence, x.evidence_url, x.confidence, x.detected_by,
+       x.grps, x.version, x.version_status, x.version_evidence, x.version_confidence, case when x.version is not null then now() end
+     from jsonb_to_recordset($3::jsonb) as x(name text, grp text, first_seen timestamptz, last_seen timestamptz, missing smallint, removed_at timestamptz, category text, vendor text,
+       evidence text, evidence_url text, confidence real, detected_by text, grps text[], version text, version_status text, version_evidence text, version_confidence real)
+     on conflict (company_id, name) do update set grp = excluded.grp, first_seen = excluded.first_seen, last_seen = excluded.last_seen,
+       missing = excluded.missing, removed_at = excluded.removed_at, category = excluded.category, vendor = excluded.vendor,
+       evidence = excluded.evidence, evidence_url = excluded.evidence_url, confidence = excluded.confidence, detected_by = excluded.detected_by,
+       grps = excluded.grps,
+       -- A version not shown this time keeps the last one read (pages vary); a new reading replaces it.
+       version = coalesce(excluded.version, company_tools.version),
+       version_status = case when excluded.version is not null then excluded.version_status else company_tools.version_status end,
+       version_evidence = case when excluded.version is not null then excluded.version_evidence else company_tools.version_evidence end,
+       version_confidence = case when excluded.version is not null then excluded.version_confidence else company_tools.version_confidence end,
+       version_seen_at = case when excluded.version is not null then now() else company_tools.version_seen_at end
+     where company_tools.detected_by in ('website', 'webappanalyzer') or excluded.removed_at is null`,
+    [
+      t.company_id,
+      t.workspace_id,
+      JSON.stringify(
+        change.rows.map((r) => ({
+          name: r.name.slice(0, 120),
+          grp: r.grp,
+          first_seen: r.first_seen,
+          last_seen: r.last_seen,
+          missing: r.missing,
+          removed_at: r.removed_at,
+          category: r.category?.slice(0, 60) ?? null,
+          vendor: r.vendor?.slice(0, 80) ?? null,
+          evidence: r.evidence?.slice(0, 300) ?? null,
+          evidence_url: r.evidence_url ?? null,
+          confidence: r.confidence ?? null,
+          detected_by: r.detected_by === "webappanalyzer" ? "webappanalyzer" : "website",
+          grps: (r.grps ?? [r.grp]).slice(0, 15),
+          version: r.version?.slice(0, 40) ?? null,
+          version_status: r.version ? (r.version_status ?? null) : null,
+          version_evidence: r.version ? (r.version_evidence?.slice(0, 300) ?? null) : null,
+          version_confidence: r.version ? (r.version_confidence ?? null) : null,
+        })),
+      ),
+    ],
+  );
   // companies.tech agrees with company_tools: tools seen now are listed, tools now gone aren't.
   await q.query(
     `update public.companies c set tech = (
@@ -180,12 +217,17 @@ export async function recordTools(q: Queryable, t: Target, tools: readonly Detec
       ) || coalesce((
         select jsonb_agg(jsonb_build_object('name', x.name, 'category', x.category)) from jsonb_to_recordset($3::jsonb) as x(name text, category text)
         where not exists (select 1 from jsonb_array_elements(c.tech) e2 where lower(e2 ->> 'name') = lower(x.name))
-      ), '[]'::jsonb)
+      ), '[]'::jsonb),
+      -- The site was read for technology now (the home page): a category it doesn't show is missing, not unknown.
+      tech_read_at = now(), tech_pages = 1
      where c.id = $1 and c.workspace_id = $2 and jsonb_typeof(c.tech) = 'array'`,
     [t.company_id, t.workspace_id, JSON.stringify(stackTech([], tools))],
   );
-  await markChecked(q, { workspaceId: t.workspace_id, companyId: t.company_id }, "tools", { tools: tools.length });
-  return toolSignals(change, { at, url });
+  await q.query("update public.companies set tech_read_at = now(), tech_pages = 1 where id = $1 and workspace_id = $2 and jsonb_typeof(tech) <> 'array'", [t.company_id, t.workspace_id]);
+  await markChecked(q, { workspaceId: t.workspace_id, companyId: t.company_id }, "tools", { tools: tools.length, rules: RULESET_VERSION });
+  // Local compute phase 1 (docs/local-compute-plan.md): the scan also goes to the public facts store, once per change.
+  await recordTechFact(q, t.domain ?? t.website, tools, evidenceUrl);
+  return [...toolSignals(change, { at, url }), ...versionSignals(stored, change.rows, { at, url })];
 }
 
 export function makeWatchSignals(deps: WatchDeps) {
@@ -233,6 +275,15 @@ export function makeWatchSignals(deps: WatchDeps) {
         } catch (e) {
           ctx.log.warn("signal watch: site not read", { company_id: t.company_id, error: e instanceof Error ? e.message.slice(0, 200) : "error" });
         }
+        // The Infrastructure tab: the certificate and the http:// redirect, after the home page answered.
+        let infra: WatchExtra["infra"];
+        if (snap?.home && deps.infra !== false) {
+          try {
+            infra = await readInfra(snap.home, deps.infra || {});
+          } catch {
+            infra = undefined;
+          }
+        }
         let hiring: HiringSummary | null | undefined;
         let jobs: Job[] | undefined;
         // Only a site we could read says anything about its job board.
@@ -254,7 +305,7 @@ export function makeWatchSignals(deps: WatchDeps) {
           }
         }
         // Without a snapshot the company is still marked checked, so a broken site isn't retried every run.
-        return (await deps.db.asService((q) => recordWatch(q, t, snap, hiring, { jobs, tools: snap?.pages.length ? tools : undefined, intent }))).length;
+        return (await deps.db.asService((q) => recordWatch(q, t, snap, hiring, { jobs, tools: snap?.pages.length ? tools : undefined, infra, intent }))).length;
       },
       {
         concurrency: deps.concurrency ?? WATCH_CONCURRENCY,

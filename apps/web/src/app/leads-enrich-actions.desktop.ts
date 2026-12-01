@@ -49,7 +49,7 @@ function domainOf(url: string | null | undefined): string | null {
 /** The ticked ids, or (all=1) every company the Companies filters in `query` match. */
 function bulkTargets(fd: FormData): { ids: string[] | null; filter: Record<string, unknown> | null } {
   if (fd.get("all") !== "1") return { ids: [...new Set(fd.getAll("ids").map(String).filter((v) => UUID.test(v)))], filter: null };
-  return { ids: null, filter: sqlFilter(new URLSearchParams(String(fd.get("query") ?? "").slice(0, 2000))) };
+  return { ids: null, filter: sqlFilter(new URLSearchParams(String(fd.get("query") ?? "").slice(0, 6000))) };
 }
 
 /** Enrichment reads each company's website: a queue of bulk_enrich jobs, BULK_MAX companies each. */
@@ -109,7 +109,7 @@ export async function saveFilterList(_: FormState, fd: FormData): Promise<FormSt
   const name = String(fd.get("name") ?? "").trim().slice(0, 80);
   if (!name) return { error: "Give the list a name." };
   // The same reading of the filters as the Companies page, so the list keeps exactly what was on screen.
-  const filters = readCompanyFilters(new URLSearchParams(String(fd.get("query") ?? "").slice(0, 2000)));
+  const filters = readCompanyFilters(new URLSearchParams(String(fd.get("query") ?? "").slice(0, 6000)));
   if (!Object.keys(filters).length) return { error: "Pick some filters first. A saved list keeps them." };
   const supabase = await createClient();
   const { data, error } = await supabase.from("lead_lists").insert({ workspace_id: r.ws.id, name, kind: "filter", filters }).select("id").single();

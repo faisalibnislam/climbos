@@ -255,7 +255,9 @@ export async function enrichFromWebsite(
   const kept: { url: string; html: string }[] = [];
   // github.com links (profiles and repositories), for finding their GitHub account later.
   const githubLinks = new Set<string>();
+  let absorbed = 0;
   const absorb = (pageUrl: string, html: string, headers: Record<string, string>) => {
+    absorbed++;
     if (opts.keepPages && kept.length < 6) {
       const kind = pageKind(new URL(pageUrl).pathname);
       if (pageUrl === homeUrl.href || kind === "team" || kind === "about" || kind === "impressum") kept.push({ url: pageUrl, html: html.slice(0, 600_000) });
@@ -394,5 +396,6 @@ export async function enrichFromWebsite(
   if (jobPostings) facts.jobPostings = jobPostings;
   if (renders) facts.rendered = renders;
   if (opts.keepPages) facts.pages = kept;
+  facts.pagesRead = absorbed;
   return facts;
 }

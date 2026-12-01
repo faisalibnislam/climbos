@@ -12,3 +12,5 @@ export * from "./scores";
 export * from "./opportunities";
 export * from "./monitor";
 export * from "./alerts";
+export * from "./alert-feeds";
+export * from "./gaps";

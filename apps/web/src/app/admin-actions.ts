@@ -241,11 +241,16 @@ export async function runSourceNow(source: string): Promise<{ run?: import("@/li
   if (!/^[a-z_]{1,40}$/.test(source)) return { error: "Unknown source." };
   if (!(await currentUser())) return { error: "Sign in first." };
   const supabase = await createClient();
+  const asked = Date.now();
   const { error } = await supabase.rpc("admin_run_source", { src: source });
   if (error) return { error: error.code && READABLE.has(error.code) ? error.message : "It couldn't start. Please try again." };
+  // The run this press queued, whatever its state: one with nothing to check (say, no US companies for SEC EDGAR)
+  // can already be done by the time it's read, and the page shows that result instead of asking for a reload.
   const runs = await sourceRuns();
-  const run = runs.find((r) => r.source === source && (r.status === "queued" || r.status === "running"));
-  return run ? { run } : { error: "It was queued, but its run can't be read yet. Reload the page." };
+  const run = runs
+    .filter((r) => r.source === source && Date.parse(r.created_at) >= asked - 60_000)
+    .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0];
+  return run ? { run } : { error: "It was queued, but its progress isn't showing yet. It will appear here in a moment." };
 }
 
 /** The latest run of each source task in the last week (Owner and Admins). */

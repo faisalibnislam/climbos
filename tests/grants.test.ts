@@ -24,7 +24,7 @@ const AUTHENTICATED = [
   "admin_set_outreach_service", "admin_set_plan", "admin_set_secret_active", "admin_set_setting",
   "admin_set_user_suspended", "admin_set_webhook_endpoint_enabled", "admin_set_workspace_suspended",
   "admin_webhook_endpoint_secret", "admin_workspace_detail", "admin_workspace_setup", "ai_daily_cap",
-  "ai_failed_run_cap", "ai_feature_cost", "ai_rejected_charge", "ai_used_today", "apply_fit_scores",
+  "ai_failed_run_cap", "ai_feature_cost", "ai_rejected_charge", "ai_used_today", "alert_feeds_valid", "apply_fit_scores",
   "begin_commerce_link", "can_claim_first_admin", "can_edit_workspace", "cancel_outreach_batch",
   "charge_credits", "claim_first_admin", "clear_ad_launch_hold", "commerce_link_status", "company_name_key",
   "connection_provider_role", "connection_secret", "contacts_by_email", "contacts_not_suppressed",
@@ -42,7 +42,7 @@ const AUTHENTICATED = [
   "platform_admin_role", "platform_defaults", "record_company_signals", "record_connection_error", "record_page_view",
   "remember_workspace", "remove_suppression", "request_ad_budget_change", "request_ad_campaign_launch", "request_ad_pause",
   "request_ad_resume", "request_content_publish", "request_demo", "request_experiment_start", "request_journey_activation",
-  "request_outreach_approval", "request_page_publish", "resolve_outreach_send", "safe_destination", "save_advisor_answer",
+  "request_outreach_approval", "request_page_publish", "resolve_outreach_send", "safe_destination", "save_advisor_answer", "save_alert_feeds",
   "save_connection", "save_intent_settings", "save_outreach_mailbox", "save_push_subscription", "search_workspace",
   "set_ad_spend_cap", "set_advisor_status", "set_my_notification_pref", "set_connection_settings", "set_contact_consent", "set_feedback_analysis", "set_market_mention_status", "set_tender_status", "tender_search",
   "set_plan_item_status", "shell_context", "start_site_audit", "stop_experiment", "stop_outreach_item", "suppression_is_durable",
@@ -92,6 +92,8 @@ const AUTHENTICATED = [
   "lookalike_seeds", "save_lookalike_settings", "set_lookalike_seed",
   // 1.1.02: the daily limit on people added from a website's forms (20261207101000_site_form_cap.sql).
   "set_site_form_cap",
+  // Technology filters (20261208100000_tech_filters.sql): the autocomplete's known technologies.
+  "tech_names",
 ];
 
 const ANON = ["follow_link", "get_published_page", "get_published_page_footer", "record_page_view", "request_demo"];

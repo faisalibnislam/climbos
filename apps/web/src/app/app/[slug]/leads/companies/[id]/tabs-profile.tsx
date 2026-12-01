@@ -10,6 +10,7 @@ import { IconArrowUpRight } from "@/components/icons";
 import { companyMatches, type CompanyMatches } from "@/lib/directory";
 import { formatDate } from "@/lib/format";
 import { NOT_AVAILABLE } from "@/lib/intel";
+import { TECH_GAPS, TECH_GAP_GROUP, TECH_GAP_LABEL } from "@climbos/leads/intel";
 import { mustRows } from "@/lib/must";
 import { createClient } from "@/lib/supabase/server";
 import { DirectoryResults } from "../../directory/directory-results";
@@ -267,13 +268,39 @@ type ToolRow = {
   evidence: string | null;
   evidence_url: string | null;
   confidence: number | null;
+  version: string | null;
+  version_status: "current" | "outdated" | "eol" | null;
+  version_evidence: string | null;
+  version_confidence: number | null;
 };
+
+const VERSION_PILL: Record<"current" | "outdated" | "eol", { label: string; tone: "good" | "warn" | "bad" }> = {
+  current: { label: "Current", tone: "good" },
+  outdated: { label: "Outdated", tone: "warn" },
+  eol: { label: "End of life", tone: "bad" },
+};
+
+/** A version with what it rests on; its status only when the reading is sure enough to act on. */
+function VersionBadge({ t }: { t: ToolRow }) {
+  if (!t.version) return null;
+  const sure = (t.version_confidence ?? 0) >= 0.6;
+  const pill = t.version_status && sure ? VERSION_PILL[t.version_status] : null;
+  const why = [t.version_evidence ? `Read from ${t.version_evidence}` : null, t.version_confidence !== null ? `confidence ${Math.round(t.version_confidence * 100)}%` : null].filter(Boolean).join(", ");
+  return (
+    <Tooltip content={why || "Version read on their site"}>
+      <span className="inline-flex items-center gap-1.5">
+        <span className="tnum text-meta text-fg-2">{t.version}</span>
+        {pill ? <Pill tone={pill.tone}>{pill.label}</Pill> : null}
+      </span>
+    </Tooltip>
+  );
+}
 
 const DETECTED_BY: Record<string, string> = { website: "On their website", webappanalyzer: "On their website", dns: "From their DNS records", github: "On their GitHub" };
 
 function ToolHistory({ tools }: { tools: ToolRow[] }) {
   return (
-    <ul className="flex flex-col divide-y divide-border">
+    <ul className="flex flex-col divide-y divide-line">
       {tools.map((t) => (
         <li key={t.name} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 py-2">
           <span className="flex min-w-0 flex-col">
@@ -285,6 +312,7 @@ function ToolHistory({ tools }: { tools: ToolRow[] }) {
               ) : (
                 <span>{t.name}</span>
               )}
+              <VersionBadge t={t} />
               {t.status === "unconfirmed" ? <Pill>Not seen on the last check</Pill> : null}
             </span>
             <span className="text-meta text-fg-2">{[t.category, t.vendor && t.vendor !== t.name ? `by ${t.vendor}` : null].filter(Boolean).join(" · ")}</span>
@@ -311,7 +339,7 @@ export async function TechnologiesTab({ slug, workspaceId, c, canEdit }: TabProp
   const [history, changes] = await Promise.all([
     supabase
       .from("company_tools")
-      .select("name, grp, category, vendor, status, first_seen, last_seen, removed_at, detected_by, evidence, evidence_url, confidence")
+      .select("name, grp, category, vendor, status, first_seen, last_seen, removed_at, detected_by, evidence, evidence_url, confidence, version, version_status, version_evidence, version_confidence")
       .eq("company_id", c.id)
       .eq("workspace_id", workspaceId)
       .order("last_seen", { ascending: false })
@@ -349,6 +377,7 @@ export async function TechnologiesTab({ slug, workspaceId, c, canEdit }: TabProp
             <NotAvailable what="Tools" />
           )}
         </Section>
+        <TechGapsSection c={c} />
         {removed.length ? (
           <Section title="Tools they stopped using" description="Gone from two checks in a row." card>
             <ToolHistory tools={removed} />
@@ -359,6 +388,37 @@ export async function TechnologiesTab({ slug, workspaceId, c, canEdit }: TabProp
         <SignalList slug={slug} signals={changes.rows} topics={changes.topics} canEdit={canEdit} empty={`Tool changes: ${NOT_AVAILABLE}`} />
       </Section>
     </div>
+  );
+}
+
+/** What their site doesn't show (no analytics, no CRM…), only when climbOS has read it: unread is not missing. */
+function TechGapsSection({ c }: { c: TabProps["c"] }) {
+  const readAt = typeof c.tech_read_at === "string" ? c.tech_read_at : null;
+  const groups: string[] = Array.isArray(c.tech_groups) ? c.tech_groups : [];
+  const gaps = TECH_GAPS.filter((g) => !groups.includes(TECH_GAP_GROUP[g]));
+  const pages = typeof c.tech_pages === "number" ? c.tech_pages : null;
+  return (
+    <Section
+      title="Not on their site"
+      description={readAt ? `climbOS read the site on ${formatDate(readAt)}${pages ? ` (${pages} page${pages === 1 ? "" : "s"})` : ""} and found none of these.` : "Not known until climbOS reads their site."}
+      card
+    >
+      {readAt ? (
+        gaps.length ? (
+          <ul className="flex flex-wrap gap-1.5">
+            {gaps.map((g) => (
+              <li key={g}>
+                <Pill>{TECH_GAP_LABEL[g]}</Pill>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-meta text-fg-2">Their site shows a tool in every category climbOS looks for.</p>
+        )
+      ) : (
+        <NotAvailable what="Missing categories" />
+      )}
+    </Section>
   );
 }
 

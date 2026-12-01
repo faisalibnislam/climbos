@@ -605,7 +605,7 @@ export function searchOverrides(ctx: SearchContext): { rpc: Map<string, RpcOverr
 export const MIGRATION_JOB_KINDS = [
   "bulk_enrich", "commerce_sync", "enrich_company", "funding_search", "google_sync", "lead_search", "leads_import",
   "livoform_import", "openoutreach_sync", "outreach_domain_check", "outreach_personalise", "outreach_placement_test",
-  "playbook_run", "rescore_companies", "site_audit", "topic_rebuild",
+  "infra_check", "playbook_run", "rescore_companies", "site_audit", "topic_rebuild",
 ] as const;
 
 const KIND_LIST = [...MIGRATION_JOB_KINDS, "directory_add_matching"].map((k) => `'${k}'`).join(", ");

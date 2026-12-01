@@ -26,6 +26,9 @@ import {
   type MonitorFrequency,
   type MonitorRules,
   type MonitorScope,
+  TECH_GAPS,
+  TECH_GAP_LABEL,
+  type TechGap,
 } from "@climbos/leads/intel";
 
 type Option = { id: string; name: string };
@@ -113,7 +116,7 @@ export function MonitoringForm({
     auto.change(next);
   };
   const setMonitor = <K extends keyof MonitorRules>(k: K, value: MonitorRules[K]) => update({ ...v, monitor: { ...v.monitor, [k]: value } });
-  const toggle = (k: "lists" | "topics" | "categories", id: string) => {
+  const toggle = (k: "lists" | "topics" | "categories" | "tech_missing", id: string) => {
     const now = v.monitor[k] as string[];
     setMonitor(k, (now.includes(id) ? now.filter((x) => x !== id) : [...now, id]) as never);
   };
@@ -174,6 +177,23 @@ export function MonitoringForm({
         <WordsField label="Industries" hint="Only companies whose category or industry mentions one." value={v.monitor.industries} onChange={(x) => setMonitor("industries", x)} disabled={disabled} />
         <WordsField label="Locations" hint="Country codes (GB, US) or cities." value={v.monitor.locations} onChange={(x) => setMonitor("locations", x)} disabled={disabled} />
         <WordsField label="Technologies" hint="Only companies using one of these now." value={v.monitor.technologies} onChange={(x) => setMonitor("technologies", x)} disabled={disabled} />
+        <WordsField label="Using all of" hint="Only companies using every one of these." value={v.monitor.technologies_all} onChange={(x) => setMonitor("technologies_all", x)} disabled={disabled} />
+        <WordsField label="Not using" hint="Only companies whose site was read and shows none of these." value={v.monitor.technologies_none} onChange={(x) => setMonitor("technologies_none", x)} disabled={disabled} />
+        <label className="flex flex-col gap-1">
+          <span className="text-ui">Versions</span>
+          <Select
+            aria-label="Only companies with an outdated version"
+            options={[
+              { value: "", label: "Any versions" },
+              { value: "any", label: "Something outdated or past end of life" },
+              { value: "eol", label: "Something past its end of life" },
+            ]}
+            value={v.monitor.tech_outdated ?? ""}
+            onValueChange={(x) => setMonitor("tech_outdated", x === "any" || x === "eol" ? x : null)}
+            disabled={disabled}
+          />
+          <span className="text-meta text-fg-2">Versions read on their pages with confidence.</span>
+        </label>
         <WordsField label="Competitors" hint="Domains to watch for switching posts; empty watches all of Grow's competitors." value={v.monitor.competitors} onChange={(x) => setMonitor("competitors", x.map((d) => d.toLowerCase()))} disabled={disabled} />
         <WordsField label="Keywords" hint="Job posts and headlines are matched to these (shared with Buying intent)." value={v.keywords} onChange={(x) => update({ ...v, keywords: x })} disabled={disabled} />
         <label className="flex flex-col gap-1">
@@ -189,6 +209,11 @@ export function MonitoringForm({
         </label>
       </div>
 
+      <div className="flex flex-col gap-2">
+        <p className="text-ui font-medium">Missing on their site</p>
+        <p className="text-meta text-fg-2">Only companies whose site was read and shows none of these; a site not read yet isn&apos;t missing anything.</p>
+        <Chips label="Missing on their site" items={TECH_GAPS.map((g) => ({ id: g, label: TECH_GAP_LABEL[g as TechGap] }))} chosen={v.monitor.tech_missing} onToggle={(id) => toggle("tech_missing", id)} disabled={disabled} />
+      </div>
       <div className="flex flex-col gap-2">
         <p className="text-ui font-medium">Intent topics</p>
         <p className="text-meta text-fg-2">Only companies linked to one of these; none chosen watches every topic.</p>

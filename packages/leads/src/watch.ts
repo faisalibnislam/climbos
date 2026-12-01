@@ -27,6 +27,8 @@ export type SiteSnapshot = {
   boards: AtsBoard[];
   /** schema.org JobPosting data on the pages read (a careers page with no job board). */
   jobPostings?: { url: string; jobs: Job[] };
+  /** The home page's answer (address after redirects, status, headers, the redirects on the way), when it answered: the Infrastructure tab reads it. */
+  home?: { url: string; status: number; headers: Record<string, string>; redirects: { url: string; status: number }[] };
 };
 
 /** Longest normalised text kept per page (the hash covers all of it). */
@@ -158,6 +160,7 @@ export async function snapshotSite(url: string, opts: SnapshotOptions = {}): Pro
   }
   const homeUrl = new URL(home.url);
   if (!sameSite(homeUrl, start)) return out;
+  out.home = { url: home.url, status: home.status, headers: home.headers, redirects: home.redirects ?? [] };
   if (homeUrl.origin !== start.origin) {
     robots = await loadRobots(homeUrl.origin, opts.fetch, timeoutMs);
     if (!robots.isAllowed(homeUrl.href)) return out;

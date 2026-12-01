@@ -25,6 +25,7 @@ import type { LocalPg } from "./local-supabase/pg-core";
 import { loadSchema, type SchemaCache } from "./local-supabase/schema";
 import type { Caller } from "./local-supabase/gateway";
 import { ENGINE_INTERNAL_URL } from "./local-supabase/client";
+import { startLocalCompute } from "./compute";
 import { createLocalHandler, routeInternalFetch, startLocalServer, type LocalServer } from "./local-supabase/server";
 import { APP_SCHEME_ORIGIN, bundleRoot, contentSecurityPolicy, staticUi } from "./local-supabase/static-ui";
 import { LocalStorage } from "./local-supabase/storage";
@@ -108,6 +109,8 @@ let pg: LocalPg | null = null;
 let directory: LocalDirectory | null = null;
 let data: LocalData | null = null;
 let closeWorker: (() => void) | null = null;
+/** Local compute phase 1 (compute/): the idle monitor, capability report and the team budget for the engine's paid calls. */
+let localCompute: ReturnType<typeof startLocalCompute> | null = null;
 /** Website events (site/): the tasks the window's runner calls here, and Admin › Websites' endpoints. */
 let sites: ReturnType<typeof siteIntent> | null = null;
 let started = false;
@@ -221,6 +224,8 @@ shell.on("user", (e: ShellEvent) => {
 });
 shell.on("error", (e: ShellEvent) => rpc.emit({ event: "error", message: String(e.message ?? "The background window stopped.") }));
 shell.on("runtime", () => void start().catch((err: unknown) => rpc.emit({ event: "error", message: `climbOS couldn't start: ${err instanceof Error ? err.message : String(err)}` })));
+// The sync center's Mac notifications (window runtime.ts), posted by the shell as main.ts posts its own.
+shell.on("notify", (e: ShellEvent) => void shell.request("notify", { title: String(e.title ?? ""), body: String(e.body ?? ""), link: String(e.link ?? "") }, 10_000).catch(() => {}));
 shell.on("job.abort", (e: ShellEvent) => jobAborts.get(String(e.runId))?.abort());
 
 // ---------------------------------------------------------------- the interface, the Directory and the worker's tasks
@@ -352,6 +357,18 @@ async function serveJobs(keys: WindowKeys): Promise<void> {
     ...workerModelDeps(models, shell.available),
   });
   closeWorker = worker.close;
+  // Local compute (compute/, docs/local-compute-plan.md), started as main.ts does: the engine's paid calls reserve from
+  // the team budget in the relay first (the window's own tasks have their own client, runtime.ts).
+  localCompute = startLocalCompute({
+    shell,
+    query: (text, params) => pg!.db.query(text, params),
+    db: workerDatabase(),
+    team: teamNow,
+    relayUrl: () => teamNow()?.relayUrl ?? process.env.CLIMBOS_RELAY_URL ?? DEFAULT_RELAY,
+    dataDir: DATA_DIR,
+    models: async () => ((await localModels?.view())?.models ?? []).filter((m) => m.installed).map((m) => m.name),
+    log: (m) => process.stderr.write(`${m}\n`),
+  });
   const tasks = worker.taskList as Record<string, (payload: unknown, helpers: unknown) => Promise<unknown>>;
   if (directory) Object.assign(tasks, directory.tasks);
   if (data) Object.assign(tasks, data.tasks);
@@ -491,6 +508,7 @@ async function start(): Promise<void> {
           storageSecret: () => "unused-signing-secret",
           sites: () => sites,
           models: () => localModels,
+          compute: () => localCompute,
           signOut: () => void shell.request("window.local-api", { method: "POST", path: "/__climbos/session/signout", body: {}, caller }).catch(() => {}),
           openUrl: (url) => void openInBrowser(url).catch((e: unknown) => process.stderr.write(`[connections] couldn't open the browser: ${e instanceof Error ? e.message : String(e)}\n`)),
           connectServed: () => true,
@@ -562,6 +580,7 @@ async function shutdown(code: number): Promise<void> {
   shell.close();
   for (const a of jobAborts.values()) a.abort();
   closeWorker?.();
+  localCompute?.stop();
   data?.close();
   await directory?.close().catch(() => {});
   await helpers.stopAll();

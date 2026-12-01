@@ -80,7 +80,7 @@ export type GdeltArticle = { url: string; title: string; seendate: string; domai
 /** A news article from any source: GDELT's fields, plus a snippet and an ISO date when the source has them. */
 export type NewsArticle = GdeltArticle & { snippet?: string; publisher?: string; at?: string | null };
 /** Where a news signal came from (company_signals.source). */
-export type NewsSource = "gdelt" | "serper_news" | "brave_news" | "dataforseo_news";
+export type NewsSource = "gdelt" | "serper_news" | "brave_news" | "dataforseo_news" | "google_alerts";
 
 export function parseGdelt(body: string): GdeltArticle[] {
   // GDELT answers plain text (not JSON) for a bad query.
@@ -438,6 +438,34 @@ async function modelClassesFor(articles: readonly NewsArticle[], classify: Detec
   }
 }
 
+/**
+ * One GDELT DOC query (any URL from gdeltUrl or gdeltQueryUrl). GDELT refuses when busy even at its pace:
+ * one refusal is retried after GDELT_RETRY_MS, a second throws "GDELT asked us to slow down."
+ */
+export async function askGdelt(url: string, opts: { fetch?: FetchLike; sleep?: (ms: number) => Promise<void> } = {}): Promise<GdeltArticle[]> {
+  const ask = () => safeFetch(url, { fetch: opts.fetch ?? gdeltFetch, trustedEndpoint: true, accept: "application/json", timeoutMs: 45_000, maxBytes: 2_000_000 });
+  let res = await ask();
+  if (res.status === 429) {
+    await (opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms))))(GDELT_RETRY_MS);
+    res = await ask();
+  }
+  if (res.status === 429) throw new Error("GDELT asked us to slow down.");
+  if (res.status !== 200) throw new Error(`GDELT answered ${res.status}.`);
+  return parseGdelt(res.body);
+}
+
+/** A GDELT DOC query for a phrase (a monitored topic), English, newest first. */
+export function gdeltQueryUrl(phrase: string, opts: { timespan?: string; max?: number } = {}): string {
+  const u = new URL(GDELT_DOC_API);
+  u.searchParams.set("query", `"${phrase.replace(/["()]/g, " ").replace(/\s+/g, " ").trim().slice(0, 80)}" sourcelang:english`);
+  u.searchParams.set("mode", "ArtList");
+  u.searchParams.set("format", "json");
+  u.searchParams.set("maxrecords", String(opts.max ?? 75));
+  u.searchParams.set("timespan", opts.timespan ?? "2d");
+  u.searchParams.set("sort", "DateDesc");
+  return u.href;
+}
+
 export async function detectNews(c: RegisterCompany & { category?: string | null }, opts: DetectNewsOptions = {}): Promise<SignalDraft[]> {
   if (filerKey(c.name).length < 3) return [];
   await opts.pace?.();
@@ -445,15 +473,6 @@ export async function detectNews(c: RegisterCompany & { category?: string | null
     const found = await opts.news.search(`"${newsQueryName(c.name)}"`);
     return newsSignals(found, c, { source: opts.news.source, now: opts.now, modelClasses: await modelClassesFor(found, opts.classifyTitles) });
   }
-  const ask = () => safeFetch(gdeltUrl(c.name), { fetch: opts.fetch ?? gdeltFetch, trustedEndpoint: true, accept: "application/json", timeoutMs: 45_000, maxBytes: 2_000_000 });
-  let res = await ask();
-  if (res.status === 429) {
-    // GDELT refuses when busy, even when we keep its pace: wait, then ask once more.
-    await (opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms))))(GDELT_RETRY_MS);
-    res = await ask();
-  }
-  if (res.status === 429) throw new Error("GDELT asked us to slow down.");
-  if (res.status !== 200) throw new Error(`GDELT answered ${res.status}.`);
-  const articles = parseGdelt(res.body);
+  const articles = await askGdelt(gdeltUrl(c.name), opts);
   return newsSignals(articles, c, { source: "gdelt", now: opts.now, modelClasses: await modelClassesFor(articles, opts.classifyTitles) });
 }

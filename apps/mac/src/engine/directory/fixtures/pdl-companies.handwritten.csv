@@ -1,0 +1,5 @@
+id,name,website,industry,size,founded,locality,region,country,linkedin_url
+f1xture-0001,acme analytics,acmeanalytics.example,computer software,11-50,2015,london,england,united kingdom,linkedin.com/company/acme-analytics
+f1xture-0002,brightline logistics,www.brightline.example,logistics and supply chain,51-200,2009.0,austin,texas,united states,linkedin.com/company/brightline
+f1xture-0003,no website co,,retail,1-10,,leeds,england,united kingdom,
+f1xture-0004,,nameless.example,retail,1-10,,,,,

@@ -1,3 +1,4 @@
+import { hasRequired, requiredText, textIndex, type TextIndex } from "./fingerprints";
 import { TECH_RULES, TECH_VENDOR, type TechRule } from "./tech-rules";
 import type { Tech } from "./types";
 
@@ -30,13 +31,22 @@ function cookieNames(setCookie: string | undefined): string[] {
   return [...setCookie.matchAll(/(?:^|,\s*)([^=;,\s]+)=/g)].map((m) => m[1]!);
 }
 
+/** The text an own html pattern needs on the page (fingerprints.ts requiredText), worked out once per pattern. */
+const NEEDS = new WeakMap<RegExp, string[][] | null>();
+const needOf = (re: RegExp) => {
+  if (!NEEDS.has(re)) NEEDS.set(re, requiredText(re.source));
+  return NEEDS.get(re)!;
+};
+
 /** Where a rule matched (the evidence and how sure a match of that kind is), or null. */
-function matchEvidence(rule: TechRule, html: string, scripts: string[], meta: Map<string, string[]>, headers: Record<string, string>, cookies: string[]): { evidence: string; confidence: number } | null {
+function matchEvidence(rule: TechRule, html: string, scripts: string[], meta: Map<string, string[]>, headers: Record<string, string>, cookies: string[], index?: TextIndex): { evidence: string; confidence: number } | null {
   for (const re of rule.scripts ?? []) {
     const s = scripts.find((x) => re.test(x));
     if (s) return { evidence: `script ${s.slice(0, 200)}`, confidence: 0.9 };
   }
   for (const re of rule.html ?? []) {
+    // A pattern whose required text isn't on the page can't match: skip running it.
+    if (index && !hasRequired(needOf(re), index)) continue;
     const m = re.exec(html);
     if (m) return { evidence: `page contains ${m[0].slice(0, 120)}`, confidence: 0.75 };
   }
@@ -62,8 +72,9 @@ function matches(rule: TechRule, html: string, scripts: string[], meta: Map<stri
 export type TechEvidence = Tech & { vendor: string | null; evidence: string; confidence: number };
 
 /** detectTech() with the evidence for each technology (implied ones say what implied them). */
-export function detectTechEvidence(html: string, headers: Record<string, string> = {}): TechEvidence[] {
+export function detectTechEvidence(html: string, headers: Record<string, string> = {}, index?: TextIndex): TechEvidence[] {
   const page = html.length > MAX_HTML ? html.slice(0, MAX_HTML) : html;
+  const ix = index ?? textIndex(page.toLowerCase());
   const lowerHeaders: Record<string, string> = {};
   for (const [k, v] of Object.entries(headers)) lowerHeaders[k.toLowerCase()] = String(v);
   const scripts = collectScripts(page);
@@ -80,7 +91,7 @@ export function detectTechEvidence(html: string, headers: Record<string, string>
     }
   };
   for (const rule of TECH_RULES) {
-    const ev = matchEvidence(rule, page, scripts, meta, lowerHeaders, cookies);
+    const ev = matchEvidence(rule, page, scripts, meta, lowerHeaders, cookies, ix);
     if (ev) add(rule, ev);
   }
   return [...found.values()];

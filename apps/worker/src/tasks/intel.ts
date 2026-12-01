@@ -297,7 +297,16 @@ export async function refreshScores(deps: IntelDeps, ws: string, opts: { company
 // 3. Opportunities
 // ---------------------------------------------------------------------------
 
-type OppSignal = { id: string; company_id: string; kind: string; title: string; reason: string | null; verification: string; confidence: number | null; strength: number | null; at: string; source_url: string | null; topic_id: string | null; fresh_until?: string | null };
+type OppSignal = { id: string; company_id: string; kind: string; title: string; reason: string | null; verification: string; confidence: number | null; strength: number | null; at: string; source_url: string | null; topic_id: string | null; fresh_until?: string | null; gap?: unknown };
+
+/** A gap signal's offers, problem and label, read defensively. */
+function gapOf(raw: unknown): OppEvidence["gap"] {
+  if (!raw || typeof raw !== "object") return null;
+  const g = raw as { offer_ids?: unknown; problem?: unknown; label?: unknown };
+  const offerIds = Array.isArray(g.offer_ids) ? g.offer_ids.filter((x): x is string => typeof x === "string") : [];
+  if (!offerIds.length || typeof g.problem !== "string" || !g.problem.trim()) return null;
+  return { offerIds, problem: g.problem.trim().slice(0, 300), label: g.label === "AI-inferred problem" ? "AI-inferred problem" : "Observed signal" };
+}
 
 const strengthOf = (kind: string, s: number | null) => s ?? (isSignalKind(kind) ? DEFAULT_STRENGTH[kind] : 0.5);
 
@@ -320,7 +329,9 @@ export async function generateOpportunities(deps: IntelDeps, ws: string, company
         ),
         q.query<OppSignal>(
           `select id, company_id, kind, title, reason, verification, confidence, strength, coalesce(event_at, detected_at)::text as at, source_url, topic_id,
-             case when kind = 'tender' then detail ->> 'deadline' end as fresh_until
+             case when kind = 'tender' then detail ->> 'deadline' end as fresh_until,
+             -- A technology gap (gaps.ts): the offers it was matched to, its problem and label.
+             case when kind = 'tool_change' and detail ->> 'change' = 'gap' then jsonb_build_object('offer_ids', detail -> 'offer_ids', 'problem', detail ->> 'problem', 'label', detail ->> 'problem_label') end as gap
            from public.company_signals
            where workspace_id = $1 and company_id = any($2::uuid[]) and status = 'active' and coalesce(event_at, detected_at) > now() - interval '180 days'`,
           [ws, chunk],
@@ -345,6 +356,7 @@ export async function generateOpportunities(deps: IntelDeps, ws: string, company
           url: s.source_url,
           topicId: s.topic_id,
           weight: strengthOf(s.kind, s.strength) * signalFreshness(s.at, now, profileFor(s.kind, settings.profiles), s.fresh_until),
+          gap: gapOf(s.gap),
         }))
         .sort((a, b) => b.weight - a.weight);
       if (!evidence.length) continue;

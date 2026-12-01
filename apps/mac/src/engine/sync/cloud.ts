@@ -16,9 +16,20 @@ type Body = Pick<Change, "tbl" | "pk" | "op" | "row">;
 
 export { relayToken };
 
+/** A round moving changes right now (the sync center's transfers): what's sent and what's received so far. */
+export type RelayTransfer = { direction: "send" | "receive"; done: number; total: number | null; startedAt: number; byType: Record<string, number> };
+
 export class CloudRelay {
   lastOk: number | null = null;
   lastError: string | null = null;
+  /** When lastError was set (the sync center's "since"). */
+  lastErrorAt: number | null = null;
+  /** The relay's HTTP status on the last failed call (401 and 403 mean it refused this Mac). */
+  lastStatus: number | null = null;
+  /** How long the last answered call took, in ms (relay latency). */
+  lastLatencyMs: number | null = null;
+  /** Set while a round is sending or receiving at least one change. */
+  transfer: RelayTransfer | null = null;
 
   constructor(
     private readonly db: PGlite,
@@ -33,13 +44,19 @@ export class CloudRelay {
 
   private async call<T>(action: "push" | "pull" | "lease", body: unknown): Promise<T> {
     const team = this.team()!;
+    const t0 = Date.now();
+    this.lastStatus = null;
     const res = await this.fetchImpl(`${this.relayUrl().replace(/\/$/, "")}/v1/teams/${await teamTag(team.teamId)}/${action}`, {
       method: "POST",
       headers: { authorization: `Bearer ${await relayToken(team)}`, "content-type": "application/json" },
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(20_000),
     });
-    if (!res.ok) throw new Error(`climbOS cloud answered ${res.status}`);
+    this.lastLatencyMs = Date.now() - t0;
+    if (!res.ok) {
+      this.lastStatus = res.status;
+      throw new Error(`climbOS cloud answered ${res.status}`);
+    }
     return (await res.json()) as T;
   }
 
@@ -62,6 +79,12 @@ export class CloudRelay {
           "select seq::text, hlc, origin, tbl, pk, op, row from climbos_sync.changes where seq > (select cloud_seq from climbos_sync.state where id = 1) order by seq limit 500",
         );
         if (!batch.rows.length) break;
+        // A full first batch is a big send: count what's left once, for the progress ring.
+        if (i === 0) {
+          const total = batch.rows.length < 500 ? batch.rows.length : Number((await this.db.query<{ n: number }>("select count(*)::int as n from climbos_sync.changes where seq > (select cloud_seq from climbos_sync.state where id = 1)")).rows[0]?.n ?? 0);
+          this.transfer = { direction: "send", done: 0, total, startedAt: Date.now(), byType: {} };
+        }
+        for (const c of batch.rows) this.transfer!.byType[c.tbl] = (this.transfer!.byType[c.tbl] ?? 0) + 1;
         const out = await this.call<{ vector: Record<string, string> }>("push", {
           changes: await Promise.all(batch.rows.map(async (c): Promise<Sealed> => ({ origin: c.origin, hlc: c.hlc, blob: await seal(key, { tbl: c.tbl, pk: c.pk, op: c.op, row: c.row } satisfies Body) }))),
         });
@@ -69,20 +92,32 @@ export class CloudRelay {
         const mine = out.vector[team.deviceId];
         if (mine) await this.db.query("insert into climbos_sync.acks (peer, hlc) values ('cloud', $1) on conflict (peer) do update set hlc = greatest(climbos_sync.acks.hlc, excluded.hlc), at = now()", [mine]);
         pushed += batch.rows.length;
+        this.transfer!.done = pushed;
       }
+      this.transfer = null;
       let applied = 0;
       for (let i = 0; i < 1000; i++) {
         const { changes, more } = await this.call<{ changes: Sealed[]; more: boolean }>("pull", { vector: await myVector(this.db), limit: 500 });
         const opened = await Promise.all(changes.map(async (c): Promise<Change> => ({ origin: c.origin, hlc: c.hlc, ...(await open<Body>(key, c.blob)) })));
+        if (opened.length) {
+          this.transfer ??= { direction: "receive", done: 0, total: null, startedAt: Date.now(), byType: {} };
+          for (const c of opened) this.transfer.byType[c.tbl] = (this.transfer.byType[c.tbl] ?? 0) + 1;
+        }
         applied += await applyChanges(this.db, opened);
+        if (this.transfer) this.transfer.done += opened.length;
         if (!more) break;
       }
       this.lastOk = Date.now();
       this.lastError = null;
+      this.lastErrorAt = null;
       return { pushed, applied };
     } catch (e) {
-      this.lastError = e instanceof Error ? e.message : String(e);
+      const message = e instanceof Error ? e.message : String(e);
+      if (this.lastError === null) this.lastErrorAt = Date.now();
+      this.lastError = message;
       throw e;
+    } finally {
+      this.transfer = null;
     }
   }
 }

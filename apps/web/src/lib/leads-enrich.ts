@@ -40,7 +40,7 @@ import type { createClient } from "@/lib/supabase/server";
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 
-export const INLINE_ENRICH_MAX = 5;
+export { INLINE_ENRICH_MAX } from "./leads-enrich-limits";
 
 export async function loadScoreProfile(supabase: Supabase, workspaceId: string): Promise<ScoreProfile> {
   const [{ data: s }, { data: bp }] = await Promise.all([

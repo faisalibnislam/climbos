@@ -46,6 +46,11 @@ export type OppEvidence = {
   topicId: string | null;
   /** The value it adds to the scores (strength x freshness), for ordering. */
   weight: number;
+  /**
+   * A technology gap (gaps.ts): relevant only to the offers it names, with its own problem and label
+   * ("Observed signal" for a missing category, "AI-inferred problem" for a need read from a version).
+   */
+  gap?: { offerIds: string[]; problem: string; label: Label } | null;
 };
 
 /** Evidence statements are facts when verified at the source, otherwise observed signals. */
@@ -123,13 +128,15 @@ export function ruleDetails(
   used: readonly OppEvidence[],
   dm: DecisionMaker | null,
   topicsById: ReadonlyMap<string, Topic>,
+  problemLabel: Label = "Potential opportunity",
 ): OpportunityDetails {
   const ids = used.map((e) => e.id);
   const top = used[0]!;
   const topics = [...new Map(used.filter((e) => e.topicId && topicsById.has(e.topicId)).map((e) => [e.topicId!, { id: e.topicId!, name: topicsById.get(e.topicId!)!.name }])).values()];
   return {
-    problem: { text: problem, label: "Potential opportunity", evidence_ids: ids },
-    evidence: used.map((e) => ({ text: evidenceLine(e), label: evidenceLabel(e), evidence_ids: [e.id] })),
+    problem: { text: problem, label: problemLabel, evidence_ids: ids },
+    // A gap is what climbOS saw (or didn't see) on the site: an observed signal, not a verified fact.
+    evidence: used.map((e) => ({ text: evidenceLine(e), label: e.gap ? "Observed signal" : evidenceLabel(e), evidence_ids: [e.id] })),
     solution: offer ? { text: `${offer.name}${offer.problems.length ? `, which solves ${offer.problems.slice(0, 2).join(" and ").toLowerCase()}` : ""}.`, label: "Potential opportunity", evidence_ids: ids } : null,
     why: offer ? { text: `${top.text.replace(/[.\s]+$/, "")} suggests ${company.name} may need ${offer.name.toLowerCase()}.`, label: "Potential opportunity", evidence_ids: [top.id] } : null,
     approach: { text: `Open with what you saw: ${top.text.replace(/[.\s]+$/, "").toLowerCase()}, and ask how they are handling ${problem.toLowerCase().replace(/[.\s]+$/, "")}.`, label: "Recommended action", evidence_ids: [top.id] },
@@ -165,7 +172,11 @@ export function buildCandidates(input: CandidateInput, now: Date): Candidate[] {
     for (const offer of input.offers) {
       if (!offerFitsIndustry(offer, input.company.industryText)) continue;
       const scored = fresh
-        .map((e) => ({ e, r: offerRelevance(offer, { id: e.id, kind: e.kind, text: e.text, topicId: e.topicId }, input.topicsById) }))
+        .map((e) => ({
+          e,
+          // A gap counts only for the offers it was matched to, never by its kind or category.
+          r: e.gap ? (e.gap.offerIds.includes(offer.id) ? { value: 1, why: "the site lacks what it offers" } : { value: 0, why: "" }) : offerRelevance(offer, { id: e.id, kind: e.kind, text: e.text, topicId: e.topicId }, input.topicsById),
+        }))
         .filter((x) => x.r.value >= 0.5)
         .sort((a, b) => b.r.value * b.e.weight - a.r.value * a.e.weight);
       if (!scored.length) continue;
@@ -176,10 +187,11 @@ export function buildCandidates(input: CandidateInput, now: Date): Candidate[] {
       const topic = used
         .map(problemTopic)
         .find((t) => t && offerRelevance(offer, { id: t.id, kind: "", text: "", topicId: t.id }, input.topicsById).value >= 0.5);
-      const problem = named ?? topic?.name ?? `A possible need for ${offer.name}`;
+      const gap = used.find((e) => e.gap)?.gap ?? null;
+      const problem = named ?? topic?.name ?? gap?.problem ?? `A possible need for ${offer.name}`;
       const dm = pickDecisionMaker(input.contacts, offer);
       const match = Math.max(...scored.map((x) => x.r.value));
-      out.push(candidate(input, offer, problem, used, dm, match));
+      out.push(candidate(input, offer, problem, used, dm, match, !named && !topic && gap ? gap.label : undefined));
     }
   } else {
     const byTopic = new Map<string, OppEvidence[]>();
@@ -195,7 +207,7 @@ export function buildCandidates(input: CandidateInput, now: Date): Candidate[] {
   return out.sort((a, b) => b.match * b.confidence - a.match * a.confidence).slice(0, MAX_CANDIDATES);
 }
 
-function candidate(input: CandidateInput, offer: Offer | null, problem: string, used: OppEvidence[], dm: DecisionMaker | null, match: number): Candidate {
+function candidate(input: CandidateInput, offer: Offer | null, problem: string, used: OppEvidence[], dm: DecisionMaker | null, match: number, problemLabel?: Label): Candidate {
   const confs = used.map((e) => e.confidence ?? 0.5);
   const confidence = Math.round((confs.reduce((n, c) => n + c, 0) / confs.length) * match * 1000) / 1000;
   return {
@@ -207,7 +219,7 @@ function candidate(input: CandidateInput, offer: Offer | null, problem: string, 
     contact: dm,
     match,
     confidence,
-    details: ruleDetails(input.company, offer, problem, used, dm, input.topicsById),
+    details: ruleDetails(input.company, offer, problem, used, dm, input.topicsById, problemLabel),
     generatedBy: "rules",
   };
 }

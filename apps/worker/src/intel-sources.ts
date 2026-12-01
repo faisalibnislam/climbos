@@ -3,7 +3,7 @@
 // daily cap for Reddit and LinkedIn searches, reported figures, the DNS tools'
 // history and the workspace's competitors.
 
-import { type DnsTool, type SearchMeter } from "@climbos/leads";
+import { type DnsTool, type NationalRegister, type SearchMeter } from "@climbos/leads";
 import type { ReportedFigure, SourceUsage } from "@climbos/leads/intel-sources";
 import { toolGroupFor } from "@climbos/leads/tools";
 import type { Database, Queryable } from "./db";
@@ -164,15 +164,38 @@ export async function loadSecUserAgent(q: Queryable, env: NodeJS.ProcessEnv = pr
   return (await platformSecret(q, "sec_user_agent", env)) ?? (env.SEC_USER_AGENT?.trim() || null);
 }
 
+/** The platform switch of each national register (1.1.02; default on). */
+export const REGISTER_SETTING: Record<NationalRegister, string> = {
+  brreg: "source_registry_no",
+  recherche_entreprises: "source_registry_fr",
+  prh: "source_registry_fi",
+  abr: "source_registry_au",
+};
+
+/** ABN Lookup's GUID: the admin console's "abr_guid" slot, else ABR_GUID. Null: Australia's register stays off. */
+export async function loadAbrGuid(q: Queryable, env: NodeJS.ProcessEnv = process.env): Promise<string | null> {
+  return (await platformSecret(q, "abr_guid", env)) ?? (env.ABR_GUID?.trim() || null);
+}
+
+/** Which national registers are switched off, and the ABR GUID (enrichment and the register watch). */
+export async function loadNationalRegisters(q: Queryable, env: NodeJS.ProcessEnv = process.env): Promise<{ off: Partial<Record<NationalRegister, boolean>>; abrGuid: string | null }> {
+  const rows = (await q.query<{ key: string; value: unknown }>("select key, value from public.platform_settings where key = any($1::text[])", [Object.values(REGISTER_SETTING)])).rows;
+  const offKeys = new Set(rows.filter((r) => r.value === false).map((r) => r.key));
+  const off = Object.fromEntries((Object.entries(REGISTER_SETTING) as [NationalRegister, string][]).filter(([, k]) => offKeys.has(k)).map(([r]) => [r, true]));
+  return { off, abrGuid: offKeys.has(REGISTER_SETTING.abr) ? null : await loadAbrGuid(q, env) };
+}
+
 /** A platform switch that's on unless set to false. */
 export async function settingOn(q: Queryable, key: string): Promise<boolean> {
   return (await q.query<{ value: unknown }>("select value from public.platform_settings where key = $1", [key])).rows[0]?.value !== false;
 }
 
 export type ProviderSpend = { requests: number; costUsd: number; credits: number };
+/** The pay-per-use providers whose monthly spend is kept (intel_provider_spend.provider). */
+export type PaidProvider = "dataforseo" | "hunter" | "tomba" | "snov" | "pdl";
 
 /** What a paid provider has cost this month (as it reported it). */
-export async function providerSpend(q: Queryable, provider: "dataforseo" | "hunter"): Promise<ProviderSpend> {
+export async function providerSpend(q: Queryable, provider: PaidProvider): Promise<ProviderSpend> {
   const r = (
     await q.query<{ requests: number; cost_usd: string; credits: string }>(
       "select requests, cost_usd::text, credits::text from public.intel_provider_spend where provider = $1 and month = date_trunc('month', now())::date",
@@ -183,7 +206,7 @@ export async function providerSpend(q: Queryable, provider: "dataforseo" | "hunt
 }
 
 /** Adds to this month's spend. */
-export async function addProviderSpend(q: Queryable, provider: "dataforseo" | "hunter", add: Partial<ProviderSpend>): Promise<void> {
+export async function addProviderSpend(q: Queryable, provider: PaidProvider, add: Partial<ProviderSpend>): Promise<void> {
   await q.query(
     `insert into public.intel_provider_spend (provider, month, requests, cost_usd, credits, updated_at)
      values ($1, date_trunc('month', now())::date, $2, $3, $4, now())

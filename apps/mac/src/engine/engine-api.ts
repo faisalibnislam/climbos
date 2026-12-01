@@ -10,6 +10,7 @@ import { LocalStorage } from "./local-supabase/storage";
 import { modelsApi } from "./models/api";
 import type { LocalModelsService } from "./models/service";
 import type { siteIntent } from "./site";
+import type { startLocalCompute } from "./compute";
 import { IS_TEAM_ADMIN_SQL } from "./team-roles";
 import { sharedRankStore, SITE_METRIC_SETTINGS } from "@climbos/seo";
 
@@ -36,6 +37,8 @@ export type EngineApiDeps = {
   models: () => LocalModelsService | null;
   signOut: () => void;
   openUrl: (url: string) => void;
+  /** Local compute (compute/): Admin › Devices › Background work, `/__climbos/devices/compute`. Null while starting. */
+  compute?: () => ReturnType<typeof startLocalCompute> | null;
   /** Whether "Connect Gmail/Outlook" can run here (the engine's own loopback flow, connections.ts). */
   connectServed: () => boolean;
   log: (line: string) => void;
@@ -123,6 +126,12 @@ export async function engineEndpoints(method: string, path: string, body: unknow
   if (path.startsWith("/__climbos/ai/")) {
     const out = await aiApi(method, path, body, caller, { pg, db: deps.workerDb(), env: deps.env, log: (m, d) => deps.log(`[ai] ${m} ${d ?? ""}`) });
     if (out) return out;
+  }
+  // Local compute (compute/api.ts): each Mac's pause and caps, capabilities, the team budget.
+  if (path === "/__climbos/devices/compute") {
+    const compute = deps.compute?.();
+    if (!compute) return { status: 503, body: { message: "Still starting." } };
+    return compute.api(method, path, body, { isAdmin: () => isTeamAdmin(pg, caller), email: () => (typeof caller.claims.email === "string" ? caller.claims.email : null) });
   }
   // Admin › Settings › Local AI models: what's installed, downloads, removal and the step switches.
   if (path === "/__climbos/models" || path.startsWith("/__climbos/models/")) {
