@@ -6,6 +6,7 @@ import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { sentryDsn, sentryEnvironment, sentryRelease } from "./error-tracking-config.mjs";
 
 const mac = join(dirname(fileURLToPath(import.meta.url)), "..");
 const web = join(mac, "..", "web");
@@ -24,6 +25,10 @@ const r = spawnSync("npx", ["next", "build"], {
     // Only so prerendering has an address; the engine passes the real one at run time.
     CLIMBOS_LOCAL_SUPABASE_URL: "http://127.0.0.1:9",
     NEXT_TELEMETRY_DISABLED: "1",
+    // Error tracking in the app window (src/instrumentation-client.ts); the engine passes SENTRY_DSN to the server at run time.
+    NEXT_PUBLIC_SENTRY_DSN: sentryDsn(),
+    NEXT_PUBLIC_SENTRY_ENVIRONMENT: sentryEnvironment(),
+    NEXT_PUBLIC_SENTRY_RELEASE: sentryRelease(),
   },
 });
 if (r.status !== 0) process.exit(r.status ?? 1);

@@ -5,19 +5,22 @@
 //
 // Every event is scrubbed before it leaves: no cookies, no auth or other
 // headers, no request bodies, no query strings, no email addresses and no
-// values under keys that look secret. Users are identified by id only.
+// values under keys that look secret, and no home folder names in file paths
+// (/Users/<name>/ becomes ~/). Users are identified by id only.
 
 const EMAIL = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi;
 const URL_CREDENTIALS = /(\b[a-z][a-z0-9+.-]*:\/\/)[^/\s:@]+(:[^/\s@]*)?@/gi;
 // A path or URL (any token with a slash) followed by a query string.
 const URL_QUERY = /([^\s?#"'<>]*\/[^\s?#"'<>]*)\?[^\s#"'<>]*/g;
+// A macOS or Linux home folder, which carries the person's account name.
+const HOME_DIR = /\/(?:Users|home)\/[^/\s"'<>]+(?=\/)/g;
 const SECRET_KEY = /pass(word)?|secret|token|api[-_]?key|apikey|auth|cookie|session|credential|private|database_?url|connection_?string|dsn|email/i;
 const KEEP_HEADERS = new Set(["user-agent", "content-type", "accept-language"]);
 const REDACTED = "[redacted]";
 
-/** Removes emails, credentials in URLs and query strings from free text. */
+/** Removes emails, credentials in URLs, query strings and home folder names from free text. */
 export function scrubText(s: string): string {
-  return s.replace(URL_CREDENTIALS, `$1${REDACTED}@`).replace(URL_QUERY, "$1").replace(EMAIL, "[email]");
+  return s.replace(URL_CREDENTIALS, `$1${REDACTED}@`).replace(URL_QUERY, "$1").replace(EMAIL, "[email]").replace(HOME_DIR, "~");
 }
 
 /** Drops the query string and fragment of a URL. */
@@ -38,7 +41,7 @@ function scrubDeep(value: unknown, depth = 0): unknown {
   return value;
 }
 
-type Frame = { vars?: unknown };
+type Frame = { vars?: unknown; filename?: string; abs_path?: string };
 type Breadcrumb = { message?: string; data?: Record<string, unknown> };
 /** The parts of a Sentry event we touch; anything else passes through. */
 export type ScrubbableEvent = {
@@ -75,10 +78,12 @@ export function scrubBreadcrumb<B extends Breadcrumb>(b: B): B {
   return out;
 }
 
-/** Local variables in stack frames can hold anything, so they never leave. */
-function withoutVars<F extends { vars?: unknown }>(frame: F): Omit<F, "vars"> {
+/** Local variables in stack frames can hold anything, so they never leave; file paths lose the home folder name. */
+function withoutVars<F extends Frame>(frame: F): Omit<F, "vars"> {
   const rest = { ...frame };
   delete rest.vars;
+  if (typeof rest.filename === "string") rest.filename = rest.filename.replace(HOME_DIR, "~");
+  if (typeof rest.abs_path === "string") rest.abs_path = rest.abs_path.replace(HOME_DIR, "~");
   return rest;
 }
 

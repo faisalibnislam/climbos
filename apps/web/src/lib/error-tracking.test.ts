@@ -12,6 +12,16 @@ describe("error tracking scrubber", () => {
     expect(s).toContain("/app/acme");
   });
 
+  it("replaces home folder names in text and stack frame paths", () => {
+    expect(scrubText("ENOENT: open '/Users/jane/Library/Application Support/x.json'")).toBe("ENOENT: open '~/Library/Application Support/x.json'");
+    const e = scrubEvent({
+      exception: { values: [{ value: "at /home/bob/app/main.mjs", stacktrace: { frames: [{ filename: "/Users/jane/Applications/climbOS.app/Contents/Resources/dist-engine/main.mjs", abs_path: "/Users/jane/a.js", vars: { secret: 1 } }] } }] },
+    });
+    const v = e.exception!.values![0]!;
+    expect(v.value).toBe("at ~/app/main.mjs");
+    expect(v.stacktrace!.frames![0]).toEqual({ filename: "~/Applications/climbOS.app/Contents/Resources/dist-engine/main.mjs", abs_path: "~/a.js" });
+  });
+
   it("drops query and fragment from URLs", () => {
     expect(stripQuery("https://climbos.app/u/abc?sig=1#x")).toBe("https://climbos.app/u/abc");
   });

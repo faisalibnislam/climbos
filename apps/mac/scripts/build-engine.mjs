@@ -6,6 +6,7 @@
 import { cpSync, existsSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { context, build } from "esbuild";
+import { sentryDsn, sentryEnvironment, sentryRelease } from "./error-tracking-config.mjs";
 
 const options = {
   entryPoints: ["src/engine/main.ts"],
@@ -18,6 +19,12 @@ const options = {
   // Lets bundled CommonJS dependencies call require().
   banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" },
   logLevel: "info",
+  // Error tracking (src/engine/error-tracking.ts): off when the DSN is empty.
+  define: {
+    __CLIMBOS_SENTRY_DSN__: JSON.stringify(sentryDsn()),
+    __CLIMBOS_SENTRY_ENVIRONMENT__: JSON.stringify(sentryEnvironment()),
+    __CLIMBOS_SENTRY_RELEASE__: JSON.stringify(sentryRelease()),
+  },
   // playwright-core loads its own files at run time (the headless-browser driver for JavaScript-built pages).
   external: ["@electric-sql/pglite", "@electric-sql/pglite/*", "@duckdb/*", "playwright-core"],
 };

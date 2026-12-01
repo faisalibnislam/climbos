@@ -1,4 +1,5 @@
 import type { PGlite } from "@electric-sql/pglite";
+import { reportError } from "./error-tracking";
 
 // Background jobs in the Mac app. The database functions queue work with
 // graphile_worker.add_job(...), exactly as on Supabase; here that function
@@ -258,6 +259,8 @@ export class JobRunner {
           [job.id, message],
         );
         this.log.warn("job failed", { task: job.task_identifier, attempt: job.attempts, of: job.max_attempts, error: message });
+        // Reported once, when it has used up its attempts (earlier failures often recover on retry).
+        if (job.attempts >= job.max_attempts) reportError(e, { task: job.task_identifier, attempts: job.attempts });
       } finally {
         this.running.delete(job.id);
         this.poke();

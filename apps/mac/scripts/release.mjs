@@ -365,6 +365,9 @@ async function main() {
   console.log(`${n.copied ? "Copied" : "Already in place"}: ${n.source} → ${n.dest}`);
 
   step("Building the engine, the web app and the UI");
+  // Error reports from this build say "production" and this version (scripts/error-tracking-config.mjs).
+  process.env.CLIMBOS_SENTRY_ENVIRONMENT = "production";
+  process.env.CLIMBOS_VERSION = version;
   run("node", ["scripts/build-engine.mjs"], { cwd: MAC });
   if (opts.skipWeb && existsSync(join(MAC, "dist-web")) && existsSync(join(MAC, "migrations"))) console.log("Reusing dist-web/ and migrations/ (--skip-web)");
   else run("node", ["scripts/build-web.mjs"], { cwd: MAC });

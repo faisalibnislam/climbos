@@ -31,6 +31,7 @@ import { admitToTeam, IS_TEAM_ADMIN_SQL } from "./team-roles";
 import type { EngineStatus, LaunchProgress, LocalUser } from "./protocol";
 import { serveRpc } from "./rpc";
 import { SyncController } from "./sync";
+import { flushErrorTracking, reportProblem, startErrorTracking, webServerEnv } from "./error-tracking";
 
 // The climbOS engine: one Node process that owns the local database (Postgres
 // in-process, with the web app's migrations), a local stand-in for Supabase,
@@ -50,6 +51,8 @@ const MIGRATIONS = existsSync(join(ROOT, "migrations")) ? join(ROOT, "migrations
 const WEB_SERVER = join(ROOT, "dist-web", "apps", "web", "server.js");
 const PUBLISHABLE_KEY = "sb_publishable_climbos_local";
 const startedAt = Date.now();
+// Crash and error reports (Sentry), when this build has a DSN; first, so start-up failures are caught too.
+await startErrorTracking();
 
 mkdirSync(DATA_DIR, { recursive: true });
 const HELPER_PIDS = join(DATA_DIR, "helpers.json");
@@ -385,6 +388,7 @@ async function startWeb(keys: LocalKeys): Promise<void> {
       HOSTNAME: "127.0.0.1",
       CLIMBOS_LOCAL_SUPABASE_URL: server!.baseUrl,
       ...appEnv(keys),
+      ...webServerEnv(),
       NEXT_TELEMETRY_DISABLED: "1",
       // The bundled server's packages are real copies (the app bundle can't hold pnpm's symlinks); this is where Node finds their dependencies.
       NODE_PATH: join(ROOT, "dist-web", "node_modules", ".pnpm", "node_modules"),
@@ -392,7 +396,10 @@ async function startWeb(keys: LocalKeys): Promise<void> {
   });
   child.once("exit", (code) => {
     webPort = null;
-    if (!shuttingDown) rpc.emit({ event: "error", message: `The climbOS interface stopped (code ${code ?? "none"}).` });
+    if (!shuttingDown) {
+      rpc.emit({ event: "error", message: `The climbOS interface stopped (code ${code ?? "none"}).` });
+      reportProblem("The interface server stopped on its own", { exit_code: code ?? "none" });
+    }
   });
   const t0 = Date.now();
   while (!(await answers(port))) {
@@ -650,6 +657,7 @@ async function shutdown(code: number): Promise<void> {
   } catch {
     // Already closed.
   }
+  await flushErrorTracking();
   process.exit(code);
 }
 
