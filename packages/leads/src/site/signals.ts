@@ -254,4 +254,6 @@ function topPath(list: readonly VisitorDayView[]): string {
 }
 
 /** The dedupe key of a website signal: one per site, visitor, day and signal. */
-export const siteSignalKey = (siteId: string, visitorId: string, day: string, signal: SiteSignal) => `site:${siteId.slice(0, 8)}:${visitorId}:${day}:${signal}`;
+export const siteSignalKey = (siteId: string, visitorId: string, day: string, signal: SiteSignal) => `${siteSignalPrefix(siteId, visitorId)}${day}:${signal}`;
+/** Every website signal key of one visitor starts with this (ids are letters and digits only, so it is safe in LIKE). */
+export const siteSignalPrefix = (siteId: string, visitorId: string) => `site:${siteId.slice(0, 8)}:${visitorId}:`;

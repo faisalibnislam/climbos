@@ -488,12 +488,21 @@ begin
 end;
 $$;
 
+-- ---------------------------------------------------------------------------
+-- Grants
+-- ---------------------------------------------------------------------------
+
+revoke all on public.workspace_sites, public.site_visitors, public.site_page_views, public.site_actions, public.site_daily_stats from anon, authenticated;
+grant all on public.workspace_sites, public.site_visitors, public.site_page_views, public.site_actions, public.site_daily_stats to service_role;
+grant select on public.workspace_sites, public.site_visitors, public.site_page_views, public.site_actions, public.site_daily_stats to authenticated;
+
 revoke all on function public.save_workspace_site(uuid, uuid, text, text[], text, boolean, jsonb, boolean, integer, text, text),
   public.remove_workspace_site(uuid), public.save_site_bands(uuid, jsonb), public.site_visits(uuid, uuid, uuid, integer),
-  public.site_summary(uuid, integer), public.prune_site_data(), public.contacts_delete_site_data(), public.intent_settings_site_guard()
+  public.site_summary(uuid, integer), public.prune_site_data(), public.contacts_delete_site_data(), public.intent_settings_site_guard(),
+  public.site_page_kinds(), public.site_signal_names(), public.site_click_id(text)
   from public, anon;
 grant execute on function public.save_workspace_site(uuid, uuid, text, text[], text, boolean, jsonb, boolean, integer, text, text),
   public.remove_workspace_site(uuid), public.save_site_bands(uuid, jsonb), public.site_visits(uuid, uuid, uuid, integer),
-  public.site_summary(uuid, integer) to authenticated;
+  public.site_summary(uuid, integer), public.site_page_kinds(), public.site_signal_names(), public.site_click_id(text) to authenticated;
 revoke execute on function public.prune_site_data() from authenticated;
 grant execute on function public.prune_site_data() to service_role;
