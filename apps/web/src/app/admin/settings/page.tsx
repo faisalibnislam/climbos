@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Fragment, Suspense } from "react";
-import { Field, PageHeader, PageSkeleton, Section, inputClass } from "@/components/ui";
+import { ButtonLink, Field, PageHeader, PageSkeleton, Section, inputClass } from "@/components/ui";
 import { getSettings, type PlatformSetting } from "@/lib/admin";
 import { PLANS } from "@/lib/plans";
 import { saveSetting } from "@/app/admin-actions";
@@ -13,12 +13,13 @@ import { CLIMBOS_LOCAL } from "@/lib/supabase/env";
 import { RankFileControl } from "./rank-file";
 import { rankFileState } from "../rank-file-actions";
 import { BooleanSetting, EmailListSetting, NumberSetting, PlanNumbersSetting, SettingRow } from "./setting-fields";
+import { DATA_SOURCE_SETTINGS } from "@/lib/data-sources";
 
 export const metadata: Metadata = { title: "Settings" };
 
 // Plain names and one line of help for the settings staff know. The raw key
 // stays visible, small, for support.
-const KNOWN: Record<string, { label: string; description: string; group: "access" | "allowances" | "sources" | "admins" }> = {
+const KNOWN: Record<string, { label: string; description: string; group: "access" | "allowances" | "admins" }> = {
   signups_open: { label: "Anyone can sign up", description: "Off keeps climbOS invite-only: invitees, approved demo requests and allowed emails only.", group: "access" },
   outreach_managed_enabled: { label: "Managed outreach sending", description: "Stays off until the legal review. Customers send from their own Gmail or Outlook.", group: "access" },
   monthly_credits: { label: "Monthly credits per plan", description: "Credits each plan gets every month.", group: "allowances" },
@@ -28,33 +29,22 @@ const KNOWN: Record<string, { label: string; description: string; group: "access
     group: "allowances",
   },
   bettercontact_phone_cost_credits: { label: "Credits per phone number", description: "What one phone number found by BetterContact costs a workspace that turned phone lookups on.", group: "allowances" },
-  source_dns_records: { label: "DNS records", description: "Tools a company uses, from its SPF and verification records. Free, no key.", group: "sources" },
-  source_phone_numbers: { label: "Phone number checks", description: "Checks and formats every phone found, by the company's country (libphonenumber, on this server).", group: "sources" },
-  source_rss_feeds: { label: "Blog and press feeds", description: "New posts on a company's own blog or newsroom become signals.", group: "sources" },
-  source_wayback_machine: { label: "Wayback Machine", description: "History of a company's team, careers and pricing pages from the Internet Archive.", group: "sources" },
-  source_certificate_logs: { label: "Certificate logs", description: "New subdomains (shop., careers., app.) from crt.sh certificate logs.", group: "sources" },
-  source_government_contracts: { label: "Government contracts", description: "Contracts and grants a US or UK company won, from USAspending.gov and Contracts Finder.", group: "sources" },
-  source_github: { label: "GitHub", description: "Public repositories, languages and activity of the GitHub account a company links from its site.", group: "sources" },
-  source_hacker_news: { label: "Hacker News", description: "Show HN and Launch HN posts and \"Who is hiring?\" posts by a company.", group: "sources" },
-  source_tenders_sam_gov: { label: "SAM.gov tenders", description: "Open US federal tenders matched to your offer, daily. Needs the SAM.gov key under API keys.", group: "sources" },
-  source_tenders_ted: { label: "TED tenders", description: "Open EU tenders (Tenders Electronic Daily) that mention your offer, daily. Free, no key.", group: "sources" },
-  source_tenders_find_a_tender: { label: "Find a Tender", description: "Open UK tenders from the Find a Tender service, daily. Free, no key.", group: "sources" },
-  source_tenders_contracts_finder: { label: "Contracts Finder tenders", description: "Open UK opportunities below the Find a Tender thresholds, daily. Free, no key.", group: "sources" },
-  source_financials: { label: "Reported financials", description: "Revenue, profit and assets as filed with the SEC (XBRL) and Companies House (inline XBRL accounts), weekly.", group: "sources" },
-  source_team_pages: { label: "Team page changes", description: "Executives joining or leaving a company's own team page, weekly. Only roles are kept, never names.", group: "sources" },
-  source_social_mentions: { label: "Reddit and LinkedIn mentions", description: "Public posts found through web search (titles, snippets and links only), within each workspace's daily search cap.", group: "sources" },
-  source_compliance: { label: "Compliance and competitors", description: "Certifications, security.txt and cookie consent on a company's site, and your competitors named there, weekly.", group: "sources" },
-  source_chrome_ux_report: { label: "Chrome UX Report", description: "Real visitors' Core Web Vitals in the growth plan, read once a day. Needs a Google key (Chrome UX Report or PageSpeed) under API keys.", group: "sources" },
-  source_common_crawl: {
-    label: "Common Crawl",
-    description: "An archived copy of a company's site when it's down or blocks our reader, read page by page. Link ranks are separate, below.",
-    group: "sources",
-  },
   bootstrap_admin_emails: { label: "First admin emails", description: "Emails that may claim the first owner seat while there are no admins.", group: "admins" },
 };
 
-// Edited in the Sending limits card (and on the Directory page), so not listed twice.
-const ELSEWHERE = new Set(["source_common_crawl_ranks", "journey_daily_cap", "outreach_daily_default", "outreach_daily_max", "quiet_hours_default", "directory_enabled", "directory_monthly_reveal_cap", "local_models"]);
+// Edited in the Sending limits card, on the Directory page, and every source's switch and cap in
+// Admin › Data sources (the one list of source switches), so not listed twice.
+const ELSEWHERE = new Set([
+  "source_common_crawl_ranks",
+  "journey_daily_cap",
+  "outreach_daily_default",
+  "outreach_daily_max",
+  "quiet_hours_default",
+  "directory_enabled",
+  "directory_monthly_reveal_cap",
+  "local_models",
+  ...DATA_SOURCE_SETTINGS,
+]);
 
 const MANAGED_ON = {
   title: "Turn on managed outreach sending?",
@@ -121,41 +111,53 @@ async function SettingsContent() {
   // A failure throws to admin/error.tsx.
   const [settings, owner, rankFile] = await Promise.all([getSettings(), isOwner(), rankFileState()]);
   const listed = settings.filter((s) => !ELSEWHERE.has(s.key));
-  const group = (g: "access" | "allowances" | "sources" | "admins") => listed.filter((s) => KNOWN[s.key]?.group === g);
+  const group = (g: "access" | "allowances" | "admins") => listed.filter((s) => KNOWN[s.key]?.group === g);
   const other = listed.filter((s) => !KNOWN[s.key]);
   const groups = [
     { id: "access", title: "Access and sending", rows: group("access") },
     { id: "allowances", title: "Credits and allowances", rows: group("allowances") },
-    { id: "sources", title: "Free data sources", rows: group("sources") },
     { id: "admins", title: "Admins", rows: group("admins") },
     { id: "other", title: "Other settings", rows: other },
   ].filter((g) => g.rows.length);
+  // Source switches live only in Admin › Data sources; this card points there and keeps Common Crawl's rank file.
+  const sources = (
+    <Fragment key="sources">
+      <Section title="Data sources" card flush>
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-4">
+          <p className="min-w-0 flex-1 basis-64 text-ui text-fg-2">Every source&apos;s switch, key, monthly cap and Run now are in Data sources.</p>
+          <ButtonLink href="/admin/sources" variant="secondary" size="sm">
+            Open Data sources
+          </ButtonLink>
+        </div>
+        <div className="border-t border-line">
+          <RankFileControl initial={rankFile} canChange={owner} />
+        </div>
+      </Section>
+      {/* Right after the data sources: the Mac app's local models and their step switches. */}
+      {CLIMBOS_LOCAL ? (
+        <Section title="Local AI models" description="Small models on this Mac read team pages, titles, industries and news where the rules fall short." card flush>
+          <LocalModelsPanel />
+        </Section>
+      ) : null}
+    </Fragment>
+  );
+  // The card sits where the free data sources list used to be: after access and allowances.
+  let sourcesAfter = -1;
+  groups.forEach((g, i) => {
+    if (g.id === "access" || g.id === "allowances") sourcesAfter = i;
+  });
 
   return (
     <div className="grid items-start gap-section p-gutter lg:grid-cols-[minmax(0,1fr)_320px]">
       <div className="flex min-w-0 flex-col gap-section">
         {owner ? null : <p className="text-ui text-fg-2">Only platform owners can change settings.</p>}
-        {CLIMBOS_LOCAL && !groups.some((g) => g.id === "sources") ? (
-          <Section title="Local AI models" description="Small models on this Mac read team pages, titles, industries and news where the rules fall short." card flush>
-            <LocalModelsPanel />
-          </Section>
-        ) : null}
-        {groups.map((g) => (
+        {sourcesAfter < 0 ? sources : null}
+        {groups.map((g, i) => (
           <Fragment key={g.id}>
             <Section title={g.title} card flush>
               <Rows settings={g.rows} owner={owner} />
-              {g.id === "sources" ? (
-                <div className="border-t border-line">
-                  <RankFileControl initial={rankFile} canChange={owner} />
-                </div>
-              ) : null}
             </Section>
-            {/* Right after the free data sources: the Mac app's local models and their step switches. */}
-            {g.id === "sources" && CLIMBOS_LOCAL ? (
-              <Section title="Local AI models" description="Small models on this Mac read team pages, titles, industries and news where the rules fall short." card flush>
-                <LocalModelsPanel />
-              </Section>
-            ) : null}
+            {i === sourcesAfter ? sources : null}
           </Fragment>
         ))}
       </div>

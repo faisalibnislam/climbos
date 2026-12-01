@@ -73,14 +73,18 @@ export function makeDigitalEstimates(deps: DigitalEstimatesDeps) {
       spent: await providerSpend(q, "dataforseo"),
     }));
     // No key, switched off, or no budget: nothing is called.
-    if (!setup.on || !setup.key || !dataForSeoFits(setup.spent.costUsd, setup.cap)) return;
+    if (!setup.on || !setup.key) return void ctx.report?.({ stage: "Nothing to do", detail: setup.on ? "DataForSEO's key isn't set." : "DataForSEO is switched off." });
+    if (!dataForSeoFits(setup.spent.costUsd, setup.cap)) return void ctx.report?.({ stage: "Nothing to do", detail: "This month's DataForSEO cap is reached." });
+    ctx.report?.({ stage: "Finding companies due an estimate" });
     const targets = await deps.db.asService((q) => estimateTargets(q, ESTIMATES_PER_WORKSPACE, ESTIMATES_PER_RUN));
+    if (!targets.length) ctx.report?.({ stage: "Nothing to do", detail: "Every company has a recent estimate." });
     const client = deps.client ?? dataForSeoClient();
     let spent = setup.spent.costUsd;
     let done = 0;
     let error: string | null = null;
-    for (const t of targets) {
+    for (const [i, t] of targets.entries()) {
       if (stopping(ctx) || !dataForSeoFits(spent, setup.cap)) break;
+      ctx.report?.({ stage: "Asking DataForSEO for estimates", detail: `${t.domain}, company ${i + 1} of ${targets.length} (three calls each, a few seconds per company)`, percent: (i / targets.length) * 100 });
       try {
         const r = await lookup(t.domain, { login: setup.key.login, password: setup.key.password, client });
         spent += r.costUsd;

@@ -16,6 +16,11 @@ export type JobContext = {
    * and stop early, leaving the rest for the next run.
    */
   signal?: AbortSignal;
+  /**
+   * What a scheduled source task is doing, for Admin › Data sources (intel_source_runs; see
+   * source-runs.ts). Absent for other tasks. Cheap to call often: writes are throttled.
+   */
+  report?: (update: ProgressUpdate) => void;
 };
 
 /** True when the worker is shutting down and the task should stop before its next side effect. */
