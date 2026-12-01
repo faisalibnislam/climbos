@@ -50,6 +50,8 @@ export function searchRpc(deps: SearchRpcDeps): Map<string, RpcOverride> {
   const parsed = new ParseCache<Timed>(500);
   const vocabs = new Map<string, { at: number; vocab: DynamicVocab; version: string }>();
   const pageVectors = new Map<string, Int8Array>();
+  // The word lists are built on first use (about 20-70 ms): build them soon after start, not on the first search.
+  setTimeout(() => void parseQuery("warm up", { page: "find" }), 3_000).unref?.();
   let companies: { ws: string; key: string; ids: string[]; data: Int8Array } | null = null;
 
   const member = async (caller: RpcCaller, ws: string) => {

@@ -1,0 +1,1860 @@
+{
+  "generatedAt": "2026-12-01T17:30:39.907Z",
+  "queries": 156,
+  "machine": "Apple M5 Pro",
+  "rules": {
+    "even": {
+      "queries": 78,
+      "byField": {
+        "seniority": {
+          "tp": 40,
+          "fp": 8,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 83.3,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "department": {
+          "tp": 20,
+          "fp": 1,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 95.2,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "country": {
+          "tp": 16,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "industry": {
+          "tp": 28,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "employees": {
+          "tp": 5,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "state": {
+          "tp": 5,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "city": {
+          "tp": 20,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "title": {
+          "tp": 8,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "revenue": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "founded": {
+          "tp": 1,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "technology": {
+          "tp": 8,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "has_phone": {
+          "tp": 1,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "company": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "title_like": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 2,
+          "oneClick": 0,
+          "precision": null,
+          "recall": 0,
+          "recallWithOneClick": 0
+        },
+        "technology_not": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "signal_kind": {
+          "tp": 7,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "intent": {
+          "tp": 4,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "email_verified": {
+          "tp": 1,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "min_score": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "has_email": {
+          "tp": 1,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "since_days": {
+          "tp": 5,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "status": {
+          "tp": 5,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "trend": {
+          "tp": 1,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "open_only": {
+          "tp": 1,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        }
+      },
+      "overall": {
+        "tp": 185,
+        "fp": 9,
+        "fn": 2,
+        "oneClick": 0,
+        "precision": 95.4,
+        "recall": 98.9,
+        "recallWithOneClick": 98.9
+      },
+      "askedRate": 6.4,
+      "askHandled": {
+        "expected": 4,
+        "handled": 3
+      }
+    },
+    "odd": {
+      "queries": 78,
+      "byField": {
+        "title": {
+          "tp": 9,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "industry": {
+          "tp": 26,
+          "fp": 0,
+          "fn": 2,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 92.9,
+          "recallWithOneClick": 92.9
+        },
+        "city": {
+          "tp": 20,
+          "fp": 0,
+          "fn": 1,
+          "oneClick": 1,
+          "precision": 100,
+          "recall": 95.2,
+          "recallWithOneClick": 100
+        },
+        "seniority": {
+          "tp": 25,
+          "fp": 8,
+          "fn": 1,
+          "oneClick": 0,
+          "precision": 75.8,
+          "recall": 96.2,
+          "recallWithOneClick": 96.2
+        },
+        "employees": {
+          "tp": 5,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "department": {
+          "tp": 12,
+          "fp": 2,
+          "fn": 1,
+          "oneClick": 0,
+          "precision": 85.7,
+          "recall": 92.3,
+          "recallWithOneClick": 92.3
+        },
+        "title_like": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 3,
+          "oneClick": 0,
+          "precision": null,
+          "recall": 0,
+          "recallWithOneClick": 0
+        },
+        "country": {
+          "tp": 15,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "technology": {
+          "tp": 5,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "email_verified": {
+          "tp": 3,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "company": {
+          "tp": 4,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "state": {
+          "tp": 1,
+          "fp": 1,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 50,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "founded": {
+          "tp": 1,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "intent": {
+          "tp": 3,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "signal_kind": {
+          "tp": 7,
+          "fp": 0,
+          "fn": 1,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 87.5,
+          "recallWithOneClick": 87.5
+        },
+        "enriched": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "has_email": {
+          "tp": 1,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "since_days": {
+          "tp": 5,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "min_score": {
+          "tp": 3,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "trend": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "status": {
+          "tp": 3,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "open_only": {
+          "tp": 1,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "source": {
+          "tp": 3,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        }
+      },
+      "overall": {
+        "tp": 156,
+        "fp": 11,
+        "fn": 9,
+        "oneClick": 1,
+        "precision": 93.4,
+        "recall": 94.5,
+        "recallWithOneClick": 95.2
+      },
+      "askedRate": 9,
+      "askHandled": {
+        "expected": 8,
+        "handled": 7
+      },
+      "wrong": [
+        {
+          "q": "people who run IT at banks",
+          "page": "find",
+          "field": "title_like",
+          "got": [],
+          "want": [
+            "*"
+          ]
+        },
+        {
+          "q": "people who run IT at banks",
+          "page": "find",
+          "field": "seniority",
+          "got": [
+            "c_suite",
+            "vp",
+            "head",
+            "director"
+          ],
+          "want": []
+        },
+        {
+          "q": "people who run IT at banks",
+          "page": "find",
+          "field": "department",
+          "got": [
+            "information_technology"
+          ],
+          "want": []
+        },
+        {
+          "q": "nurses at hospitals in Victoria",
+          "page": "find",
+          "field": "state",
+          "got": [
+            "AU:VIC"
+          ],
+          "want": []
+        },
+        {
+          "q": "cybersecurity directors in Israel",
+          "page": "find",
+          "field": "industry",
+          "got": [],
+          "want": [
+            "Computer and Network Security"
+          ]
+        },
+        {
+          "q": "people who manage payroll",
+          "page": "find",
+          "field": "title_like",
+          "got": [],
+          "want": [
+            "*"
+          ]
+        },
+        {
+          "q": "those who are in charge of procurement in Belgium",
+          "page": "find",
+          "field": "title_like",
+          "got": [],
+          "want": [
+            "*"
+          ]
+        },
+        {
+          "q": "those who are in charge of procurement in Belgium",
+          "page": "find",
+          "field": "seniority",
+          "got": [
+            "c_suite",
+            "vp",
+            "head",
+            "director"
+          ],
+          "want": []
+        },
+        {
+          "q": "those who are in charge of procurement in Belgium",
+          "page": "find",
+          "field": "department",
+          "got": [
+            "operations"
+          ],
+          "want": []
+        },
+        {
+          "q": "Vertriebsleiter in Österreich",
+          "page": "find",
+          "field": "seniority",
+          "got": [],
+          "want": [
+            "head"
+          ]
+        },
+        {
+          "q": "Vertriebsleiter in Österreich",
+          "page": "find",
+          "field": "department",
+          "got": [],
+          "want": [
+            "sales"
+          ]
+        },
+        {
+          "q": "Finanzierungsrunden diesen Monat",
+          "page": "signals",
+          "field": "signal_kind",
+          "got": [],
+          "want": [
+            "funding"
+          ]
+        },
+        {
+          "q": "vets in Denver",
+          "page": "lists",
+          "field": "industry",
+          "got": [],
+          "want": [
+            "Veterinary Services"
+          ]
+        }
+      ]
+    },
+    "all": {
+      "queries": 156,
+      "byField": {
+        "seniority": {
+          "tp": 65,
+          "fp": 16,
+          "fn": 1,
+          "oneClick": 0,
+          "precision": 80.2,
+          "recall": 98.5,
+          "recallWithOneClick": 98.5
+        },
+        "department": {
+          "tp": 32,
+          "fp": 3,
+          "fn": 1,
+          "oneClick": 0,
+          "precision": 91.4,
+          "recall": 97,
+          "recallWithOneClick": 97
+        },
+        "country": {
+          "tp": 31,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "title": {
+          "tp": 17,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "industry": {
+          "tp": 54,
+          "fp": 0,
+          "fn": 2,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 96.4,
+          "recallWithOneClick": 96.4
+        },
+        "city": {
+          "tp": 40,
+          "fp": 0,
+          "fn": 1,
+          "oneClick": 1,
+          "precision": 100,
+          "recall": 97.6,
+          "recallWithOneClick": 100
+        },
+        "employees": {
+          "tp": 10,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "state": {
+          "tp": 6,
+          "fp": 1,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 85.7,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "title_like": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 5,
+          "oneClick": 0,
+          "precision": null,
+          "recall": 0,
+          "recallWithOneClick": 0
+        },
+        "revenue": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "founded": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "technology": {
+          "tp": 13,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "email_verified": {
+          "tp": 4,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "has_phone": {
+          "tp": 1,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "company": {
+          "tp": 6,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "technology_not": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "intent": {
+          "tp": 7,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "signal_kind": {
+          "tp": 14,
+          "fp": 0,
+          "fn": 1,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 93.3,
+          "recallWithOneClick": 93.3
+        },
+        "enriched": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "min_score": {
+          "tp": 5,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "has_email": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "since_days": {
+          "tp": 10,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "status": {
+          "tp": 8,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "trend": {
+          "tp": 3,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "open_only": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "source": {
+          "tp": 3,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        }
+      },
+      "overall": {
+        "tp": 341,
+        "fp": 20,
+        "fn": 11,
+        "oneClick": 1,
+        "precision": 94.5,
+        "recall": 96.9,
+        "recallWithOneClick": 97.2
+      },
+      "askedRate": 7.7,
+      "askHandled": {
+        "expected": 12,
+        "handled": 10
+      }
+    }
+  },
+  "speed": {
+    "rulesMs": {
+      "p50": 0.14,
+      "p95": 0.34,
+      "p99": 1.77
+    },
+    "embedding": {
+      "titles": 4677,
+      "ms": 20127,
+      "perSecond": 232,
+      "batch": 64
+    },
+    "meaningMs": {
+      "p50": 7.16,
+      "p95": 55.13,
+      "n": 14
+    },
+    "expansionMs": {
+      "p50": 6.38,
+      "p95": 31.09
+    },
+    "modelMs": {
+      "p50": 284.61,
+      "p95": 9368.41,
+      "n": 17
+    },
+    "store": {
+      "values": 2000000,
+      "buildSeconds": 33.2,
+      "diskMb": 815,
+      "searchMs": {
+        "p50": 19.18,
+        "p95": 31.2
+      },
+      "footprintMb": {
+        "before": 245,
+        "whileIndexing": 492,
+        "whileSearching": 495
+      }
+    },
+    "memory": {
+      "cliFootprintMb": 489
+    }
+  },
+  "titleExpansion": {
+    "roles": 22,
+    "pool": 4677,
+    "byConfig": {
+      "as written, floor 0.86, band none": {
+        "precision": 64.8,
+        "titles": 57.4,
+        "rolesWithTwo": 22
+      },
+      "as written, floor 0.86, band 0.05": {
+        "precision": 86.6,
+        "titles": 21,
+        "rolesWithTwo": 21
+      },
+      "as written, floor 0.86, band 0.03": {
+        "precision": 96.3,
+        "titles": 7.3,
+        "rolesWithTwo": 20
+      },
+      "as written, floor 0.88, band none": {
+        "precision": 72.4,
+        "titles": 41.3,
+        "rolesWithTwo": 22
+      },
+      "as written, floor 0.88, band 0.05": {
+        "precision": 86.7,
+        "titles": 19.1,
+        "rolesWithTwo": 21
+      },
+      "as written, floor 0.88, band 0.03": {
+        "precision": 96.3,
+        "titles": 7.3,
+        "rolesWithTwo": 20
+      },
+      "as written, floor 0.90, band none": {
+        "precision": 85.7,
+        "titles": 18.1,
+        "rolesWithTwo": 22
+      },
+      "as written, floor 0.90, band 0.05": {
+        "precision": 88.4,
+        "titles": 14.9,
+        "rolesWithTwo": 21
+      },
+      "as written, floor 0.90, band 0.03": {
+        "precision": 96,
+        "titles": 6.8,
+        "rolesWithTwo": 20
+      },
+      "as written, floor 0.91, band none": {
+        "precision": 89.7,
+        "titles": 12,
+        "rolesWithTwo": 21
+      },
+      "as written, floor 0.91, band 0.05": {
+        "precision": 91.3,
+        "titles": 11,
+        "rolesWithTwo": 20
+      },
+      "as written, floor 0.91, band 0.03": {
+        "precision": 96.4,
+        "titles": 6.2,
+        "rolesWithTwo": 19
+      },
+      "as written, floor 0.92, band none": {
+        "precision": 95.2,
+        "titles": 6.6,
+        "rolesWithTwo": 17
+      },
+      "as written, floor 0.92, band 0.05": {
+        "precision": 95.2,
+        "titles": 6.6,
+        "rolesWithTwo": 17
+      },
+      "as written, floor 0.92, band 0.03": {
+        "precision": 95.5,
+        "titles": 5.1,
+        "rolesWithTwo": 17
+      },
+      "Head of X for leadership, floor 0.86, band none": {
+        "precision": 56.6,
+        "titles": 57.4,
+        "rolesWithTwo": 22
+      },
+      "Head of X for leadership, floor 0.86, band 0.05": {
+        "precision": 91.3,
+        "titles": 15.1,
+        "rolesWithTwo": 21
+      },
+      "Head of X for leadership, floor 0.86, band 0.03": {
+        "precision": 97.4,
+        "titles": 5.2,
+        "rolesWithTwo": 14
+      },
+      "Head of X for leadership, floor 0.88, band none": {
+        "precision": 57.7,
+        "titles": 46.5,
+        "rolesWithTwo": 22
+      },
+      "Head of X for leadership, floor 0.88, band 0.05": {
+        "precision": 92.1,
+        "titles": 13.3,
+        "rolesWithTwo": 21
+      },
+      "Head of X for leadership, floor 0.88, band 0.03": {
+        "precision": 97.4,
+        "titles": 5.2,
+        "rolesWithTwo": 14
+      },
+      "Head of X for leadership, floor 0.90, band none": {
+        "precision": 54.2,
+        "titles": 33.6,
+        "rolesWithTwo": 22
+      },
+      "Head of X for leadership, floor 0.90, band 0.05": {
+        "precision": 95.6,
+        "titles": 10.3,
+        "rolesWithTwo": 21
+      },
+      "Head of X for leadership, floor 0.90, band 0.03": {
+        "precision": 97.1,
+        "titles": 4.7,
+        "rolesWithTwo": 14
+      },
+      "Head of X for leadership, floor 0.91, band none": {
+        "precision": 55.6,
+        "titles": 26.5,
+        "rolesWithTwo": 21
+      },
+      "Head of X for leadership, floor 0.91, band 0.05": {
+        "precision": 95.7,
+        "titles": 8.5,
+        "rolesWithTwo": 20
+      },
+      "Head of X for leadership, floor 0.91, band 0.03": {
+        "precision": 97.8,
+        "titles": 4.1,
+        "rolesWithTwo": 13
+      },
+      "Head of X for leadership, floor 0.92, band none": {
+        "precision": 68.3,
+        "titles": 15.9,
+        "rolesWithTwo": 17
+      },
+      "Head of X for leadership, floor 0.92, band 0.05": {
+        "precision": 95.1,
+        "titles": 6.5,
+        "rolesWithTwo": 17
+      },
+      "Head of X for leadership, floor 0.92, band 0.03": {
+        "precision": 97.2,
+        "titles": 3.3,
+        "rolesWithTwo": 11
+      }
+    },
+    "chosen": {
+      "floor": 0.9,
+      "band": 0.05,
+      "text": "Head of X for leadership"
+    },
+    "falsePositives": [
+      "HR leadership -> Human Resources Officer (0.9319999814033508)",
+      "HR leadership -> Head of Hardware (0.9309999942779541)",
+      "HR leadership -> HR Advisor (0.9290000200271606)",
+      "HR leadership -> HR Generalist (0.9279999732971191)",
+      "legal -> Rechtsanwalt (0.902999997138977)",
+      "teaching -> Therapist (0.9020000100135803)",
+      "Vertriebsleitung -> Vertriebsleiter (0.9610000252723694)",
+      "director de tecnología -> Director de Sistemas (0.9229999780654907)",
+      "director de tecnología -> Hardware Director (0.9160000085830688)",
+      "responsabile marketing -> Responsabile commerciale (0.9369999766349792)"
+    ]
+  },
+  "meaning": {
+    "even": {
+      "queries": 78,
+      "byField": {
+        "seniority": {
+          "tp": 40,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "department": {
+          "tp": 20,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "country": {
+          "tp": 16,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "industry": {
+          "tp": 28,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "employees": {
+          "tp": 5,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "state": {
+          "tp": 5,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "city": {
+          "tp": 20,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "title": {
+          "tp": 8,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "revenue": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "founded": {
+          "tp": 1,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "technology": {
+          "tp": 8,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "has_phone": {
+          "tp": 1,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "company": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "title_like": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "technology_not": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "signal_kind": {
+          "tp": 7,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "intent": {
+          "tp": 4,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "email_verified": {
+          "tp": 1,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "min_score": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "has_email": {
+          "tp": 1,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "since_days": {
+          "tp": 5,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "status": {
+          "tp": 5,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "trend": {
+          "tp": 1,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "open_only": {
+          "tp": 1,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        }
+      },
+      "overall": {
+        "tp": 187,
+        "fp": 0,
+        "fn": 0,
+        "oneClick": 0,
+        "precision": 100,
+        "recall": 100,
+        "recallWithOneClick": 100
+      },
+      "askedRate": 9,
+      "askHandled": {
+        "expected": 4,
+        "handled": 3
+      }
+    },
+    "odd": {
+      "queries": 78,
+      "byField": {
+        "title": {
+          "tp": 9,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "industry": {
+          "tp": 26,
+          "fp": 0,
+          "fn": 2,
+          "oneClick": 1,
+          "precision": 100,
+          "recall": 92.9,
+          "recallWithOneClick": 96.4
+        },
+        "city": {
+          "tp": 20,
+          "fp": 0,
+          "fn": 1,
+          "oneClick": 1,
+          "precision": 100,
+          "recall": 95.2,
+          "recallWithOneClick": 100
+        },
+        "seniority": {
+          "tp": 25,
+          "fp": 0,
+          "fn": 1,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 96.2,
+          "recallWithOneClick": 96.2
+        },
+        "employees": {
+          "tp": 5,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "department": {
+          "tp": 12,
+          "fp": 0,
+          "fn": 1,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 92.3,
+          "recallWithOneClick": 92.3
+        },
+        "title_like": {
+          "tp": 3,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "country": {
+          "tp": 15,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "technology": {
+          "tp": 5,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "email_verified": {
+          "tp": 3,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "company": {
+          "tp": 4,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "state": {
+          "tp": 1,
+          "fp": 1,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 50,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "founded": {
+          "tp": 1,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "intent": {
+          "tp": 3,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "signal_kind": {
+          "tp": 7,
+          "fp": 0,
+          "fn": 1,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 87.5,
+          "recallWithOneClick": 87.5
+        },
+        "enriched": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "has_email": {
+          "tp": 1,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "since_days": {
+          "tp": 5,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "min_score": {
+          "tp": 3,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "trend": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "status": {
+          "tp": 3,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "open_only": {
+          "tp": 1,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "source": {
+          "tp": 3,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        }
+      },
+      "overall": {
+        "tp": 159,
+        "fp": 1,
+        "fn": 6,
+        "oneClick": 2,
+        "precision": 99.4,
+        "recall": 96.4,
+        "recallWithOneClick": 97.6
+      },
+      "askedRate": 12.8,
+      "askHandled": {
+        "expected": 8,
+        "handled": 7
+      },
+      "wrong": [
+        {
+          "q": "nurses at hospitals in Victoria",
+          "page": "find",
+          "field": "state",
+          "got": [
+            "AU:VIC"
+          ],
+          "want": []
+        },
+        {
+          "q": "cybersecurity directors in Israel",
+          "page": "find",
+          "field": "industry",
+          "got": [],
+          "want": [
+            "Computer and Network Security"
+          ]
+        },
+        {
+          "q": "Vertriebsleiter in Österreich",
+          "page": "find",
+          "field": "seniority",
+          "got": [],
+          "want": [
+            "head"
+          ]
+        },
+        {
+          "q": "Vertriebsleiter in Österreich",
+          "page": "find",
+          "field": "department",
+          "got": [],
+          "want": [
+            "sales"
+          ]
+        },
+        {
+          "q": "Finanzierungsrunden diesen Monat",
+          "page": "signals",
+          "field": "signal_kind",
+          "got": [],
+          "want": [
+            "funding"
+          ]
+        }
+      ]
+    },
+    "all": {
+      "queries": 156,
+      "byField": {
+        "seniority": {
+          "tp": 65,
+          "fp": 0,
+          "fn": 1,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 98.5,
+          "recallWithOneClick": 98.5
+        },
+        "department": {
+          "tp": 32,
+          "fp": 0,
+          "fn": 1,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 97,
+          "recallWithOneClick": 97
+        },
+        "country": {
+          "tp": 31,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "title": {
+          "tp": 17,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "industry": {
+          "tp": 54,
+          "fp": 0,
+          "fn": 2,
+          "oneClick": 1,
+          "precision": 100,
+          "recall": 96.4,
+          "recallWithOneClick": 98.2
+        },
+        "city": {
+          "tp": 40,
+          "fp": 0,
+          "fn": 1,
+          "oneClick": 1,
+          "precision": 100,
+          "recall": 97.6,
+          "recallWithOneClick": 100
+        },
+        "employees": {
+          "tp": 10,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "state": {
+          "tp": 6,
+          "fp": 1,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 85.7,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "title_like": {
+          "tp": 5,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "revenue": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "founded": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "technology": {
+          "tp": 13,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "email_verified": {
+          "tp": 4,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "has_phone": {
+          "tp": 1,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "company": {
+          "tp": 6,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "technology_not": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "intent": {
+          "tp": 7,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "signal_kind": {
+          "tp": 14,
+          "fp": 0,
+          "fn": 1,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 93.3,
+          "recallWithOneClick": 93.3
+        },
+        "enriched": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "min_score": {
+          "tp": 5,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "has_email": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "since_days": {
+          "tp": 10,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "status": {
+          "tp": 8,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "trend": {
+          "tp": 3,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "open_only": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        },
+        "source": {
+          "tp": 3,
+          "fp": 0,
+          "fn": 0,
+          "oneClick": 0,
+          "precision": 100,
+          "recall": 100,
+          "recallWithOneClick": 100
+        }
+      },
+      "overall": {
+        "tp": 346,
+        "fp": 1,
+        "fn": 6,
+        "oneClick": 2,
+        "precision": 99.7,
+        "recall": 98.3,
+        "recallWithOneClick": 98.9
+      },
+      "askedRate": 10.9,
+      "askHandled": {
+        "expected": 12,
+        "handled": 10
+      }
+    }
+  },
+  "model": {
+    "model": "qwen3-1.7b",
+    "calls": 17,
+    "asks": 4,
+    "right": 1,
+    "askPrecision": 25,
+    "rescued": 1,
+    "samples": [
+      {
+        "q": "Acme",
+        "asked": "industry=Accounting",
+        "right": false
+      },
+      {
+        "q": "empresas de logística en Madrid",
+        "asked": "industry=Entertainment Providers",
+        "right": false
+      },
+      {
+        "q": "Finanzierungsrunden diesen Monat",
+        "asked": "signal_kind=funding",
+        "right": true
+      },
+      {
+        "q": "competitor mentions last month",
+        "asked": "signal_kind=mention",
+        "right": false
+      }
+    ],
+    "ms": {
+      "p50": 284.61,
+      "p95": 9368.41
+    }
+  }
+}

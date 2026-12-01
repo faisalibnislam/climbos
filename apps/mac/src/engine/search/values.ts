@@ -64,6 +64,11 @@ export class ValueVectors {
     return added;
   }
 
+  /** Lets the shell drop its open stores (the hashes of every value it keeps while values are added). */
+  async close(): Promise<void> {
+    await this.opts.shell.request("models.values_close", {}, 10_000).catch(() => {});
+  }
+
   async stats(kind: ValueKind): Promise<{ count: number; bytes: number }> {
     return this.opts.shell.request<{ count: number; bytes: number }>("models.values_stats", { dir: this.dir(kind), dims: TOPIC_DIMS }, 30_000);
   }
@@ -156,6 +161,8 @@ export class ValueIndexer {
       }
       return false;
     } finally {
+      // The shell keeps every stored value's hash while adding (about 260 MB at 2M titles): let them go between passes.
+      await this.vv.close();
       this.running = false;
       this.schedule(this.opts.everyMs ?? 15 * 60_000);
     }

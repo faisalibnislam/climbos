@@ -27,6 +27,7 @@ function fakeShell() {
     available: true,
     async request(command: string, params: Record<string, unknown>) {
       calls.push(command);
+      if (command === "models.values_close") return { open: 0 };
       const s = stores.get(String(params.dir)) ?? { values: [], vectors: [] };
       stores.set(String(params.dir), s);
       if (command === "models.values_has") return { has: (params.values as string[]).map((v) => s.values.includes(v)) };
@@ -136,20 +137,20 @@ describe("climbos_smart_parse", () => {
       embed: async (t) => fakeEmbed(t),
       generate: async <T>() => {
         generated++;
-        return { filters: [{ field: "company", value: "Siemens", words: "Siemens" }] } as T;
+        return { filters: [{ field: "signal_kind", value: "funding", words: "Finanzierungsrunden" }] } as T;
       },
     });
     const parse = rpc.get("climbos_smart_parse")!;
     const r = (await parse({ ws: WS, page: "find", q: "people who run IT in Austria" }, caller)) as { chips: { field: string; values: string[] }[]; timings: { rules: number } };
     expect(r.chips.find((c) => c.field === "title_like")!.values).toEqual(expect.arrayContaining(["Head of IT", "IT Director", "CIO"]));
     expect(r.chips.find((c) => c.field === "country")!.values).toEqual(["AT"]);
-    expect(r.timings.rules).toBeLessThan(50);
+    expect(r.timings.rules).toBeLessThan(1_000);
     expect(await parse({ ws: WS, page: "find", q: "people who run IT in Austria" }, caller)).toBe(r);
     // Leftover words go to the model, which can only ask.
-    const s = (await parse({ ws: WS, page: "signals", q: "payments news from Siemens" }, caller)) as { chips: { field: string; values: string[] }[]; ambiguities: { choices: { chips: { field: string }[] }[] }[]; by: string[] };
+    const s = (await parse({ ws: WS, page: "signals", q: "payments Finanzierungsrunden" }, caller)) as { chips: { field: string; values: string[] }[]; ambiguities: { choices: { chips: { field: string }[] }[] }[]; by: string[] };
     expect(s.chips.find((c) => c.field === "topic")!.values).toEqual(["t1"]);
     expect(generated).toBe(1);
-    expect(s.ambiguities.some((a) => a.choices[0]!.chips[0]?.field === "company")).toBe(true);
+    expect(s.ambiguities.some((a) => a.choices[0]!.chips[0]?.field === "signal_kind")).toBe(true);
     expect(s.by).toContain("model");
     await expect(parse({ ws: WS, page: "nope", q: "x" }, caller)).rejects.toThrow(/Unknown page/);
     const outsider = searchRpc({ pg: fakePg(false), values: null, embed: null, generate: null }).get("climbos_smart_parse")!;

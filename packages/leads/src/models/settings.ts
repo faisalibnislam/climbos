@@ -51,10 +51,12 @@ export const DEFAULT_SWITCHES: ModelSwitches = {
   // similar-company precision 64% against 56% without centring); Qwen's names off (see the plan's table).
   topic_groups: true,
   topic_labels: false,
-  // Smart search (packages/leads/quality/search, docs/intelligence-reference.md "Search"): meaning on (title expansion
-  // precision above the floor), Qwen for leftover words on (it only ever asks, never applies a chip).
+  // Smart search (packages/leads/quality/search, docs/intelligence-reference.md section 10): meaning on (held-out parse
+  // precision 93.4 to 99.4% with it, title expansion 95.6% precise). Qwen for leftover words off: it only ever asks, but
+  // its questions were right 1 time in 4 (Qwen3-1.7B) and 2 in 6 (Qwen3-4B) on the 156 queries, so it would mostly ask the
+  // wrong thing.
   search: true,
-  search_qwen: true,
+  search_qwen: false,
 };
 
 export const LOCAL_MODELS_SETTING = "local_models";

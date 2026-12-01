@@ -23,8 +23,6 @@ function allowed(page: PageId, vocab?: DynamicVocab): Partial<Record<Field, { va
   if (f.has("country")) out.country = { values: [...COUNTRY_NAME.keys()], label: (v) => COUNTRY_NAME.get(v) ?? v };
   if (f.has("signal_kind")) out.signal_kind = { values: [...SIGNAL_KINDS], label: (v) => KIND_LABEL[v as keyof typeof KIND_LABEL] ?? v };
   if (f.has("topic") && vocab?.topics?.length) out.topic = { values: vocab.topics.map((t) => t.name), label: (v) => v };
-  if (f.has("city")) out.city = { values: null, label: (v) => v };
-  if (f.has("company")) out.company = { values: null, label: (v) => v };
   return out;
 }
 

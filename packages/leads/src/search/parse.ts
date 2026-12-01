@@ -15,6 +15,7 @@ import {
   GENERIC_INDUSTRY_WORDS,
   NAMEISH_COUNTRIES,
   norm,
+  SECTOR_JARGON,
   PEOPLE_NOUNS,
   sizeWord,
   STATE_OR_CITY,
@@ -308,8 +309,13 @@ export function parseQuery(text: string, opts: ParseOptions): ParseResult {
     }
     if (!ws.length) return;
     const phrase = ws.map((w) => toks[w]!.n).join(" ");
-    // A known place or industry right after "at" isn't a company name.
-    if (baseLexicon().get(phrase).some((e) => e.kind === "place")) return;
+    // A known place or industry right after "at" isn't a company name ("at SaaS companies", "at Logistikunternehmen");
+    // a technology's name is ("engineers at Stripe").
+    const lx0 = baseLexicon();
+    if (lx0.get(phrase).some((e) => e.kind === "place" || e.kind === "industry")) return;
+    if (ws.some((w) => lx0.get(toks[w]!.n).some((e) => e.kind === "industry")) && COMPANY_NOUNS.has(toks[ws[ws.length - 1]! + 1]?.n ?? "")) return;
+    if (COMPANY_NOUNS.has(toks[ws[ws.length - 1]! + 1]?.n ?? "")) return;
+    if (ws.length === 1 && /(firmen|unternehmen|agenturen|betriebe|hersteller|kanzleien|praxen)$/.test(toks[ws[0]!]!.n)) return;
     const value = ws.map((w) => toks[w]!.raw).join(" ");
     used[i] = true;
     place(ws, [{ field: "company", values: [value], labels: [value], confidence: 0.9 }]);
@@ -364,6 +370,9 @@ export function parseQuery(text: string, opts: ParseOptions): ParseResult {
       const k = ws.map((w) => toks[w]!.n).join(" ");
       let entries = [...lx.get(k), ...(dyn.get(k) ?? [])].filter((e) => !e.upper || ws.every((w) => toks[w]!.upper));
       if (!entries.length && len === 1 && k.length > 4 && /s$/.test(k)) entries = lx.get(k.replace(/(ies)$/, "y").replace(/(es|s)$/, "")).filter((e) => e.kind === "industry" || e.kind === "dept");
+      // "law firms", "nursing homes": the last word singular.
+      if (!entries.length && len > 1 && /s$/.test(k)) entries = lx.get(k.replace(/(ies)$/, "y").replace(/(es|s)$/, "")).filter((e) => e.kind === "industry");
+      if (!entries.length && len > 1 && /s$/.test(k)) entries = lx.get(k.replace(/s$/, "")).filter((e) => e.kind === "industry");
       // German compounds: "Softwarefirmen", "Logistikunternehmen" (the first part looked up as an industry, the second is its cue).
       if (!entries.length && len === 1) {
         const m = /^(\p{L}{3,}?)(firmen|firma|unternehmen|agenturen|agentur|betriebe|branche|hersteller|handler|dienstleister|kanzleien|praxen)$/u.exec(k);
@@ -406,8 +415,14 @@ export function parseQuery(text: string, opts: ParseOptions): ParseResult {
       switch (e.field) {
         case "industry": {
           if ((e as Entry & { compound?: boolean }).compound) break;
-          const generic = !multi && (GENERIC_INDUSTRY_WORDS.has(phrase) || phrase.length <= 4);
+          const generic = !multi && !SECTOR_JARGON.has(phrase) && (GENERIC_INDUSTRY_WORDS.has(phrase) || phrase.length <= 4);
+          // A plural naming a kind of business ("hotels", "dentists", "banks"), not a field ("logistics").
+          const businesses = !multi && !generic && /s$/.test(phrase);
+          const orgCue = ["at", "for", "bei", "chez", "presso", "para", "fur", "pour", "per"].includes(before) || (["of", "de", "von", "di", "van", "do", "da", "des", "del"].includes(before) && (hits[hi - 1]?.entries.some((x) => x.field === "seniority" || x.field === "title") ?? false));
           if (companyCue) conf = 0.93;
+          else if (orgCue && !generic) conf = 0.9;
+          else if (SECTOR_JARGON.has(phrase)) conf = 0.88;
+          else if (businesses && !isPeoplePage) conf = 0.85;
           else if (placeCue && !isPeoplePage) conf = 0.9;
           else if (isPeoplePage && (peopleCue || (placeCue && h.entries.some((x) => x.field === "department")))) conf = 0.3;
           else if (multi) conf = 0.85;

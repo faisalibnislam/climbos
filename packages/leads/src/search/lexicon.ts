@@ -74,8 +74,8 @@ const SENIORITY_WORDS: [Seniority | Seniority[], string[], string?][] = [
   ["partner", ["partners", "associe", "associes", "socio", "socios", "socia"]],
   ["vp", ["vp", "vps", "vice president", "vice presidents", "svp", "svps", "evp", "evps", "avp", "vizeprasident", "vice president", "vicepresidente", "vicepresidentes", "vice presidente"]],
   ["head", ["head", "heads", "head of", "heads of", "leiter", "leiterin", "abteilungsleiter", "abteilungsleiterin", "bereichsleiter", "chef de", "jefe", "jefa", "jefes", "hoofd", "chefe"]],
-  ["director", ["director", "directors", "direktor", "direktorin", "directeur", "directeurs", "directrice", "directores", "directora", "direttore", "direttori", "diretor", "diretores", "diretora"]],
-  ["manager", ["manager", "managers", "mgr", "mgrs", "gerente", "gerentes", "gestionnaire", "responsable", "responsables", "responsabile"]],
+  ["director", ["director", "directors", "direktor", "direktorin", "directeur", "directeurs", "directrice", "directores", "directora", "direttore", "direttori", "diretor", "diretores", "diretora", "directeuren", "direkteur"]],
+  ["manager", ["manager", "managers", "mgr", "mgrs", "gerente", "gerentes", "gestionnaire", "responsable", "responsables", "responsabile", "responsabili", "gerenti"]],
   ["senior", ["senior", "seniors"]],
   ["staff", ["individual contributor", "individual contributors", "ics"]],
   ["entry", ["entry level", "junior", "juniors", "graduate", "graduates", "grads", "berufseinsteiger", "debutant", "debutants"]],
@@ -115,8 +115,8 @@ const TITLES: [string, string[]][] = [
   ["Managing Director", ["managing director", "managing directors"]],
   ["General Manager", ["general manager", "general managers", "gm", "gms"]],
   ["President", ["president", "presidents"]],
-  ["Account Executive", ["account executive", "account executives", "aes"]],
-  ["Sales Development Representative", ["sdr", "sdrs", "sales development representative", "sales development representatives"]],
+  ["Account Executive", ["account executive", "account executives", "aes", "account execs"]],
+  ["Sales Development Representative", ["sdr", "sdrs", "sales development representative", "sales development representatives", "sales development reps", "sales development rep"]],
   ["Business Development Representative", ["bdr", "bdrs"]],
   ["Office Manager", ["office manager", "office managers"]],
   ["Practice Manager", ["practice manager", "practice managers"]],
@@ -135,9 +135,12 @@ export const GENERIC_INDUSTRY_WORDS = new Set([
   "energy", "government", "nonprofit", "retail", "services", "manufacturing", "construction", "transportation", "logistics", "insurance",
   "banking", "hospitality", "wholesale", "staffing", "recruiting", "recruitment", "outsourcing", "translation", "architecture",
   "photography", "printing", "facilities", "cleaning", "real estate", "automotive", "aviation", "agriculture", "farming", "mining",
-  "chemicals", "pharma", "biotech", "telecom", "software", "saas", "fintech", "ecommerce", "healthcare", "dental", "veterinary",
-  "restaurants", "hotels", "law", "accounting", "pr", "hr", "ai", "crypto", "vc", "pe", "msp", "seo", "bpo", "isp", "dtc", "d2c", "cpa",
+  "chemicals", "telecom", "software", "healthcare", "dental", "veterinary", "law", "accounting", "pr", "hr", "ai", "crypto", "vc", "pe",
+  "msp", "seo", "bpo", "isp", "dtc", "d2c", "cpa", "legal", "medical", "dentistry", "pharmacy", "fitness", "wellness", "entertainment",
 ]);
+
+/** Sector names that only ever mean a kind of company: applied without a company word. */
+export const SECTOR_JARGON = new Set(["saas", "fintech", "ecommerce", "e commerce", "biotech", "insurtech", "proptech", "edtech", "healthtech", "medtech", "martech", "legaltech", "cleantech", "agritech", "regtech", "pharma"]);
 
 /** Words that mark the next or previous words as kinds of company. */
 export const COMPANY_NOUNS = new Set([
@@ -261,11 +264,35 @@ export const STATE_OR_CITY = new Set(["new york", "washington"]);
 // Technologies, signals, sizes
 // ---------------------------------------------------------------------------
 
+/** Industry words in other languages (the standard list is English): [standard name, spellings]. */
+const INDUSTRY_WORDS: [string, string[]][] = [
+  ["Transportation, Logistics, Supply Chain and Storage", ["logistik", "logistica", "logistique", "logistiek", "spedition", "speditionen", "transporte", "transportes", "trasporti"]],
+  ["Software Development", ["softwarehauser", "editeurs de logiciels", "empresas de software", "entreprises de logiciels", "logiciels", "aziende software"]],
+  ["Restaurants", ["restaurantes", "ristoranti", "gaststatten", "gastronomie"]],
+  ["Hospitality", ["hoteles", "hotels", "hoteis", "alberghi", "hotellerie", "hoteleria"]],
+  ["Banking", ["bancos", "banques", "banken", "banche"]],
+  ["Insurance", ["seguros", "aseguradoras", "assurances", "versicherungen", "versicherer", "assicurazioni", "verzekeraars"]],
+  ["Real Estate", ["inmobiliarias", "immobilier", "immobilien", "immobiliare", "imobiliarias", "makelaars"]],
+  ["Construction", ["construccion", "constructoras", "batiment", "bauunternehmen", "baufirmen", "costruzioni", "bouwbedrijven", "construtoras"]],
+  ["Law Practice", ["abogados", "despachos de abogados", "kanzleien", "anwaltskanzleien", "avocats", "cabinets d avocats", "studi legali", "advocatenkantoren", "escritorios de advocacia"]],
+  ["Business Consulting and Services", ["consultoria", "consultorias", "unternehmensberatung", "beratung", "cabinets de conseil", "conseil", "consulenza", "adviesbureaus"]],
+  ["Marketing Services", ["agencias de marketing", "agences marketing", "agences de marketing", "marketingagenturen", "agenzie di marketing", "marketingbureaus"]],
+  ["Dentists", ["dentistas", "zahnarzte", "zahnarztpraxen", "dentistes", "cabinets dentaires", "dentisti", "tandartsen", "clinicas dentales"]],
+  ["Hospitals and Health Care", ["hospitales", "krankenhauser", "kliniken", "hopitaux", "cliniques", "ospedali", "ziekenhuizen", "hospitais"]],
+  ["Higher Education", ["universidades", "universitaten", "hochschulen", "universites", "universita", "universiteiten"]],
+  ["Accounting", ["contables", "asesorias", "steuerberater", "wirtschaftsprufer", "experts comptables", "cabinets comptables", "commercialisti", "accountantskantoren", "contabilidade"]],
+  ["Manufacturing", ["fabricantes", "hersteller", "fabricants", "produttori", "fabrikanten", "industriels"]],
+  ["Retail", ["minoristas", "einzelhandel", "einzelhandler", "detaillants", "commercio al dettaglio", "detailhandel", "varejo"]],
+  ["Staffing and Recruiting", ["personalvermittlung", "personaldienstleister", "agences de recrutement", "agencias de empleo", "agenzie per il lavoro", "uitzendbureaus"]],
+  ["Veterinary Services", ["veterinary clinic", "veterinary clinics", "vet clinic", "vet clinics", "animal hospital", "animal hospitals", "veterinarios", "tierarzte", "tierarztpraxen", "veterinaires", "veterinari", "dierenartsen"]],
+  ["Pharmaceutical Manufacturing", ["farmaceuticas", "pharmaunternehmen", "laboratoires pharmaceutiques", "aziende farmaceutiche"]],
+];
+
 /** Common technologies a company's site shows; the workspace's own list is added at run time. */
 export const TECHNOLOGIES = [
   "WordPress", "Shopify", "Wix", "Squarespace", "Webflow", "Framer", "Drupal", "Joomla", "Magento", "Adobe Commerce", "WooCommerce", "BigCommerce",
   "PrestaShop", "Salesforce", "HubSpot", "Marketo", "Pardot", "Mailchimp", "Klaviyo", "Braze", "Iterable", "ActiveCampaign", "Intercom",
-  "Zendesk", "Freshdesk", "Drift", "LiveChat", "Tawk.to", "Crisp", "Gorgias", "Stripe", "PayPal", "Adyen", "Braintree", "Square", "Klarna",
+  "Zendesk", "Freshdesk", "Drift", "LiveChat", "Tawk.to", "Crisp", "Gorgias", "Stripe", "PayPal", "Adyen", "Braintree", "Square", "Klarna", "Paddle", "Chargebee", "Recurly", "Zuora", "Mollie", "GoCardless",
   "Afterpay", "Google Analytics", "Google Tag Manager", "Google Ads", "Meta Pixel", "Facebook Pixel", "LinkedIn Insight Tag", "TikTok Pixel",
   "Hotjar", "Mixpanel", "Amplitude", "Segment", "Heap", "FullStory", "Optimizely", "VWO", "Matomo", "Plausible", "Cloudflare", "Fastly",
   "Akamai", "AWS", "Amazon Web Services", "Google Cloud", "Azure", "Vercel", "Netlify", "Heroku", "React", "Next.js", "Vue.js", "Nuxt",
@@ -294,7 +321,7 @@ const SIGNAL_WORDS: [SignalKind, string[]][] = [
   ["advertising", ["advertising", "started advertising", "running ads", "runs ads", "new ads", "ad campaigns", "ads"]],
   ["tool_change", ["tool change", "switched tools", "switching tools", "migrating", "migrated", "replatforming", "new stack", "changed tools"]],
   ["website_change", ["website change", "website changes", "new website", "redesign", "redesigned", "site redesign"]],
-  ["news", ["news", "in the news", "press", "press coverage", "mentions", "nachrichten", "actualites", "noticias", "notizie", "nieuws"]],
+  ["news", ["news", "in the news", "press", "press coverage", "nachrichten", "actualites", "noticias", "notizie", "nieuws"]],
   ["registry", ["registry", "filings", "companies house", "registry change", "registry changes", "handelsregister"]],
   ["financials", ["financials", "reported accounts", "annual accounts", "annual report", "earnings"]],
   ["compliance", ["compliance", "regulatory", "regulation", "gdpr"]],
@@ -370,6 +397,7 @@ export function baseLexicon(): Lexicon {
     if (s) lx.add(name, { field: "state", values: [`${s.country ?? "US"}:${s.code}`], labels: [titleCase(name)], conf: 0.9, kind: "place" });
   }
   for (const [name, country, alts] of CITIES) lx.add([name, ...alts], { field: "city", values: [`${country}:${name}`], labels: [name], conf: 0.9, kind: "place" });
+  for (const [name, words] of INDUSTRY_WORDS) lx.add(words, { field: "industry", values: [name], labels: [name], conf: 0.85, kind: "industry" });
   for (const t of TECHNOLOGIES) lx.add(t, { field: "technology", values: [t], labels: [t], conf: 0.85, kind: "tech" });
   for (const [kind, words] of SIGNAL_WORDS) lx.add(words, { field: "signal_kind", values: [kind], labels: [KIND_LABEL[kind]], conf: 0.85, kind: "signal" });
   for (const [words, s] of SIZE_WORDS) lx.add(words, { field: "employees", values: [], labels: [s.label], conf: s.conf, kind: "size" });

@@ -195,7 +195,7 @@ describe("the model for leftover words", () => {
 
 describe("meaning", () => {
   const titles: Record<string, { value: string; score: number }[]> = {
-    "IT leadership": [
+    "Head of IT": [
       { value: "Head of IT", score: 0.93 },
       { value: "IT Director", score: 0.92 },
       { value: "Chief Information Officer", score: 0.9 },
@@ -210,9 +210,9 @@ describe("meaning", () => {
     expect(vals(r, "department")).toEqual(["information_technology"]);
     const m = await addMeaning(r, nearest);
     const t = chip(m, "title_like")!;
-    expect(t.values).toEqual(["Head of IT", "IT Director", "Chief Information Officer", "IT Manager"]);
+    expect(t.values).toEqual(["Head of IT", "IT Director", "Chief Information Officer"]);
     expect(t.summary).toBe("IT leadership");
-    expect(chipText(t, "Title like")).toBe("Title like: IT leadership (4 titles)");
+    expect(chipText(t, "Title like")).toBe("Title like: IT leadership (3 titles)");
     expect(chip(m, "department")).toBeUndefined();
     expect(vals(m, "country")).toEqual(["AT"]);
     expect(m.by).toContain("meaning");

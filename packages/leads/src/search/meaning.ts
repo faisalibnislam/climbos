@@ -25,7 +25,9 @@ export type Nearest = (kind: ValueKind, queries: string[], opts: { k: number; fl
  */
 export const MEANING = {
   /** A role in words: titles at least this close join the chip. */
-  titleFloor: 0.86,
+  titleFloor: 0.9,
+  /** Only titles at most this much less similar than the best one. */
+  titleBand: 0.05,
   /** At most this many titles in one chip. */
   maxTitles: 60,
   /** Fewer than this and the rules' reading stays. */
@@ -36,11 +38,14 @@ export const MEANING = {
   industryFloor: 0.88,
 } as const;
 
-/** A role chip's text for e5: what it's about ("IT leadership", "payroll"). */
-export const roleQuery = (summary: string) => summary.trim();
+/** A role chip's text for e5: titles read like "Head of IT", so "IT leadership" is asked as that; "payroll" as it is. */
+export const roleQuery = (summary: string) => {
+  const m = /^(.+) leadership$/i.exec(summary.trim());
+  return m ? `Head of ${m[1]}` : summary.trim();
+};
 
 /** Adds meaning to a reading: role chips replace the rules' fallback, unknown words get asked. */
-export async function addMeaning(result: ParseResult, nearest: Nearest, floors: Partial<typeof MEANING> = {}): Promise<ParseResult> {
+export async function addMeaning(result: ParseResult, nearest: Nearest, floors: Partial<Record<keyof typeof MEANING, number>> = {}): Promise<ParseResult> {
   const f = { ...MEANING, ...floors };
   if (!result.meaning.length) return result;
   const fields = fieldsFor(result.page);
@@ -51,7 +56,8 @@ export async function addMeaning(result: ParseResult, nearest: Nearest, floors: 
   if (roles.length && fields.has("title_like")) {
     const found = await nearest("title", roles.map((r) => roleQuery(r.summary)), { k: f.maxTitles, floor: f.titleFloor });
     roles.forEach((r, i) => {
-      const hits = found[i] ?? [];
+      const all = found[i] ?? [];
+      const hits = all.filter((h) => h.score >= (all[0]?.score ?? 0) - f.titleBand);
       if (hits.length < f.minTitles) return;
       used = true;
       const values = hits.map((h) => h.value);
