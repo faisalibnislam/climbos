@@ -9,7 +9,6 @@ import { readConfig } from "../../../worker/src/config";
 import { CRONTAB, QUEUES } from "../../../worker/src/crontab";
 import { createDatabase, type Queryable } from "../../../worker/src/db";
 import { createLog } from "../../../worker/src/log";
-import { devToolsEndpoint, type BrowserLauncher } from "../../../worker/src/browser-render";
 import { buildWorker } from "../../../worker/src/setup";
 import { loadReacherConfig } from "../../../worker/src/platform-keys";
 import { searchFor } from "../../../worker/src/search";
@@ -20,6 +19,8 @@ import { HelperRegistry } from "./helpers";
 import { JobRunner } from "./jobs";
 import { CloudRelay, DEFAULT_RELAY } from "./sync/cloud";
 import { LanSync } from "./sync/lan";
+import { makeShellRenderer, runPageReaderCheck } from "./page-reader";
+import { createShellClient } from "./shell";
 import { installSync, pendingCount } from "./sync/store";
 import { loadTeam, newDeviceId, newTeam, PairingCodes, saveTeam, type Team } from "./sync/team";
 import { LocalAuth } from "./local-supabase/auth";
@@ -187,7 +188,12 @@ async function joinTeam(bundle: TeamBundle): Promise<void> {
   await pg!.db.query("insert into climbos_team.devices (device_id, name, is_sender) values ($1, $2, false) on conflict (device_id) do nothing", [id, DEVICE_NAME]);
 }
 
-// ---------------------------------------------------------------- native dialogs through the shell
+// ---------------------------------------------------------------- requests to the shell (page reader) and native dialogs
+
+/** The Tauri shell's own services (shell.ts): the page reader. Unavailable without the shell. */
+const shell = createShellClient((line) => process.stdout.write(line), process.env.CLIMBOS_SHELL === "tauri");
+// The app closed its end (it quit or crashed): nothing more can be sent, and the engine is stopping anyway.
+process.stdout.on("error", () => shell.close("The app has closed."));
 
 const pickRequests = new Map<string, (path: string | null) => void>();
 
@@ -213,6 +219,8 @@ const rpc = serveRpc(
   process.stdout,
   {
     ping: () => "pong",
+    // The shell's answers to page-reader requests (shell.ts).
+    ...shell.handlers,
     /** The shell's answer to a pick_file request. */
     "pick_file.result": (p) => {
       const { requestId, path } = (p ?? {}) as { requestId?: string; path?: string | null };
@@ -351,28 +359,16 @@ async function startJobs(keys: LocalKeys): Promise<void> {
     // Required by the worker's settings check; the Mac app doesn't use a network database.
     DATABASE_URL: "postgres://localhost/climbos-local",
     WORKER_CONCURRENCY: "4",
-    // Pages that scripts build are read through the Mac's own Chrome, Edge, Brave or Chromium (skipped when none is installed).
-    CLIMBOS_RENDER: process.env.CLIMBOS_RENDER ?? "auto",
+    // Pages that scripts build are read by the app's own page reader (page-reader.ts), not a headless Chrome.
+    CLIMBOS_RENDER: "off",
   };
   const config = readConfig(env);
   const log = createLog({ level: config.logLevel, write: (line) => process.stderr.write(`[jobs] ${line}\n`) });
   const db = workerDatabase();
-  // The headless browser is a helper process: it stops when climbOS quits, and a crash's leftover is stopped on next launch.
-  const launchBrowser: BrowserLauncher = async (executablePath, args) => {
-    const child = helpers.start("headless browser", executablePath, args, { stdio: ["ignore", "ignore", "pipe"] });
-    const wsEndpoint = await devToolsEndpoint(child).catch((e: unknown) => {
-      child.kill("SIGKILL");
-      throw e;
-    });
-    return {
-      wsEndpoint,
-      close: async () => {
-        child.kill("SIGTERM");
-      },
-    };
-  };
+  // Pages that scripts build: a hidden app window renders them (the shell's page reader); without the shell, plain reads only.
+  const render = shell.available ? makeShellRenderer(shell, { onError: (error) => log.warn("page reader unavailable", { error }) }) : null;
   // Enrichment's website lookup asks the Parquet Directory (merged companies) instead of directory_people.
-  const worker = buildWorker(config, db, log, { launchBrowser, ...(directory ? { directoryDomain: (name: string) => directory!.model.companyDomain(name) } : {}) });
+  const worker = buildWorker(config, db, log, { render, ...(directory ? { directoryDomain: (name: string) => directory!.model.companyDomain(name) } : {}) });
   closeWorker = worker.close;
   // Directory jobs work on the Parquet directory on this computer (directory/) instead of Postgres: imports,
   // dataset deletions, enrichment of the merged records, rebuilds after a trust change, adding matching people to leads.
@@ -701,6 +697,11 @@ async function start(): Promise<void> {
   else account.needSignIn();
 }
 
+// A launch check of the page reader (page-reader.ts), when asked for.
+if (shell.available && process.env.CLIMBOS_PAGE_READER_CHECK) {
+  void runPageReaderCheck(shell, process.env.CLIMBOS_PAGE_READER_CHECK, DATA_DIR).catch((e: unknown) => process.stderr.write(`[page reader] check failed: ${String(e)}\n`));
+}
+
 start().catch((e: unknown) => {
   rpc.emit({ event: "error", message: `climbOS couldn't start: ${e instanceof Error ? e.message : String(e)}` });
 });
@@ -711,6 +712,7 @@ async function shutdown(code: number): Promise<void> {
   account.cancel();
   account.stopChecks();
   sync.stop();
+  shell.close();
   await lan?.stop().catch(() => {});
   await jobs?.stop().catch(() => {});
   closeWorker?.();

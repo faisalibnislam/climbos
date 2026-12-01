@@ -27,23 +27,31 @@ import { makeCombinedFind, OVERTURE_TIMEOUT_MS } from "./lead-sources";
 import type { Log } from "./log";
 import { makeOvertureQuery } from "./overture";
 import { makeBrowserRenderer, type BrowserLauncher } from "./browser-render";
+import type { PageRenderer } from "@climbos/leads";
 import { searchFor } from "./search";
 import { enrichDepsFromEnv, knownWebsite } from "./tasks/enrich-company";
 import { storageFiles } from "./tasks/directory";
 import { buildTaskList } from "./tasks/index";
 
 export type BuildWorkerOptions = {
-  /** Starts the browser used for pages scripts build (the Mac app registers it as a helper so it stops on quit). */
+  /** Starts the browser used for pages scripts build (servers and tests; config.render). */
   launchBrowser?: BrowserLauncher;
+  /**
+   * Reads pages scripts build with this instead of a headless browser: the Mac app passes its own page reader
+   * (a hidden app window, apps/mac/src/engine/page-reader.ts), so no Chrome or Playwright is involved.
+   */
+  render?: PageRenderer | null;
   /** The Directory's most common domain for a company name (the Mac app's Parquet Directory); default directory_people. */
   directoryDomain?: (name: string) => Promise<string | null>;
 };
 
 export function buildWorker(config: Config, db: Database, log: Log, options: BuildWorkerOptions = {}): { taskList: TaskList; close: () => void } {
   const searches = searchFor(db);
-  // Pages that build themselves in the browser are read through an installed Chrome/Edge/Brave/Chromium,
-  // on the Mac by default and on a server only when CLIMBOS_RENDER says so (config.render).
-  const render = config.render.enabled
+  // Pages that build themselves in the browser: the Mac app passes its own page reader (options.render);
+  // elsewhere they're read through an installed Chrome/Edge/Brave/Chromium when CLIMBOS_RENDER says so (config.render).
+  const render = options.render !== undefined
+    ? options.render ? { render: options.render, close: async () => undefined } : null
+    : config.render.enabled
     ? makeBrowserRenderer({
         executablePath: config.render.executablePath,
         ...(options.launchBrowser ? { launch: options.launchBrowser } : {}),

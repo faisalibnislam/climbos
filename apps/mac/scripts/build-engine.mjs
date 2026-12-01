@@ -30,8 +30,22 @@ const options = {
     // Google sign-in and the team list (apps/auth, src/engine/account/): the Convex site URL (scripts/auth-config.mjs).
     __CLIMBOS_AUTH_URL__: JSON.stringify(authUrl()),
   },
-  // playwright-core loads its own files at run time (the headless-browser driver for JavaScript-built pages).
-  external: ["@electric-sql/pglite", "@electric-sql/pglite/*", "@duckdb/*", "playwright-core"],
+  external: ["@electric-sql/pglite", "@electric-sql/pglite/*", "@duckdb/*"],
+  // The Mac app reads JavaScript-built pages with its own hidden window (src/engine/page-reader.ts), so the worker's
+  // headless-Chrome path (apps/worker/src/browser-render.ts, servers only) never runs here: playwright-core is
+  // replaced by a stub instead of shipping (docs/mac-architecture-plan.md stage 1).
+  plugins: [
+    {
+      name: "no-playwright",
+      setup(b) {
+        b.onResolve({ filter: /^playwright-core$/ }, () => ({ path: "playwright-core", namespace: "no-playwright" }));
+        b.onLoad({ filter: /.*/, namespace: "no-playwright" }, () => ({
+          contents: 'throw new Error("The Mac app reads pages with its own window; playwright-core is not included.");',
+          loader: "js",
+        }));
+      },
+    },
+  ],
 };
 
 /** The package folder for `name`, found the way code in `fromFile`'s folder would find it (exports may hide package.json). */
@@ -59,8 +73,9 @@ function copyExternals() {
     ["@duckdb/node-api", duckApi],
     ["@duckdb/node-bindings", duckBindings],
     [platform, pkgDir(join(duckBindings, "package.json"), platform)],
-    ["playwright-core", pkgDir(worker, "playwright-core")],
   ];
+  // Left over from builds before stage 1 (the page reader replaced it).
+  rmSync(join("dist-engine", "node_modules", "playwright-core"), { recursive: true, force: true });
   for (const [name, src] of copies) {
     const dest = join("dist-engine", "node_modules", name);
     rmSync(dest, { recursive: true, force: true });

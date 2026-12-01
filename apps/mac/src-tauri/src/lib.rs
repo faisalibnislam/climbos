@@ -5,9 +5,12 @@
 //! the engine's stdin and stdout (no local port is opened), and stops the
 //! engine's whole process group when the app quits (docs/Plan.md 10.4a).
 //!
-//! Tauri's official plugins (HTTP, fs, opener, notification, single instance,
-//! autostart; the updater is added but off) are registered for the window's
-//! later use (docs/mac-architecture-plan.md stage 1).
+//! The engine can also ask the shell for things only the app can do, on the
+//! same lines (`{"event":"shell",…}`, answered with `shell.result`): read a
+//! JavaScript-built page in a hidden window (page_reader.rs). Tauri's official plugins (HTTP,
+//! fs, opener, notification, single instance, autostart; the updater is added
+//! but off) are registered for the window's later use
+//! (docs/mac-architecture-plan.md stage 1).
 
 use std::io::{BufRead, BufReader, Write};
 #[cfg(unix)]
@@ -20,6 +23,7 @@ use std::time::{Duration, Instant};
 
 use tauri::{AppHandle, Emitter, Manager, RunEvent, Url};
 
+mod page_reader;
 mod updates;
 
 struct Running {
@@ -135,6 +139,12 @@ fn start_engine(app: &AppHandle) -> Result<(), String> {
         for line in BufReader::new(stdout).lines() {
             match line {
                 Ok(l) => {
+                    if l.contains("\"event\":\"shell\"") {
+                        if let Some(request) = shell_request(&l) {
+                            handle_shell_request(handle.clone(), request);
+                            continue;
+                        }
+                    }
                     if l.contains("\"pick_file\"") {
                         if let Some(request) = pick_file_request(&l) {
                             pick_file(handle.clone(), request);
@@ -254,6 +264,42 @@ fn pick_file(app: AppHandle, (id, title, exts): (String, String, Vec<String>)) {
             let _ = writeln!(running.stdin, "{reply}");
             let _ = running.stdin.flush();
         }
+    });
+}
+
+/// Writes one message to the engine's input, if it's running.
+fn send_to_engine(app: &AppHandle, message: &serde_json::Value) {
+    let state = app.state::<Engine>();
+    let mut guard = state.running.lock().unwrap();
+    if let Some(running) = guard.as_mut() {
+        let _ = writeln!(running.stdin, "{message}");
+        let _ = running.stdin.flush();
+    }
+}
+
+/// A request from the engine: `{"event":"shell","requestId":…,"command":…,"params":{…}}` (src/engine/shell.ts).
+fn shell_request(line: &str) -> Option<(String, String, serde_json::Value)> {
+    let v: serde_json::Value = serde_json::from_str(line).ok()?;
+    if v.get("event")?.as_str()? != "shell" {
+        return None;
+    }
+    let id = v.get("requestId")?.as_str()?.to_string();
+    let command = v.get("command")?.as_str()?.to_string();
+    Some((id, command, v.get("params").cloned().unwrap_or(serde_json::Value::Null)))
+}
+
+/// Runs the engine's request on its own thread (a page render takes seconds) and sends back `shell.result`.
+fn handle_shell_request(app: AppHandle, (id, command, params): (String, String, serde_json::Value)) {
+    thread::spawn(move || {
+        let outcome = match command.as_str() {
+            "render_page" => page_reader::render(&app, &params),
+            other => Err(format!("The app doesn't know {other:?}.")),
+        };
+        let params = match outcome {
+            Ok(result) => serde_json::json!({ "requestId": id, "result": result }),
+            Err(error) => serde_json::json!({ "requestId": id, "error": error }),
+        };
+        send_to_engine(&app, &serde_json::json!({ "id": 0, "method": "shell.result", "params": params }));
     });
 }
 
