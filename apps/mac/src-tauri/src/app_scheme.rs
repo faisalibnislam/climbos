@@ -139,6 +139,7 @@ fn content_type(file: &Path) -> &'static str {
 }
 
 type Reply = Response<Vec<u8>>;
+type Headers = Vec<(String, String)>;
 
 fn reply(status: StatusCode, headers: &[(&str, &str)], body: Vec<u8>) -> Reply {
     let mut b = Response::builder().status(status);
@@ -223,7 +224,7 @@ fn path_and_query(req: &Request<Vec<u8>>) -> String {
 }
 
 /// The background window's packed answer ([u32 LE meta length][{status, headers} JSON][body], data-api.ts).
-pub fn unpack(raw: &[u8]) -> Result<(u16, Vec<(String, String)>, Vec<u8>), String> {
+pub fn unpack(raw: &[u8]) -> Result<(u16, Headers, Vec<u8>), String> {
     let len = raw.get(..4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize).ok_or("A short answer.")?;
     let meta: Value = serde_json::from_slice(raw.get(4..4 + len).ok_or("A short answer.")?).map_err(|e| e.to_string())?;
     let status = meta.get("status").and_then(Value::as_u64).unwrap_or(502) as u16;
