@@ -324,7 +324,7 @@ export function recordCandidates(relation: string, gExpr = "'i:' || id"): string
  */
 export const DIRECTORY_JOB_KINDS_SQL = `
 alter table public.directory_jobs drop constraint if exists directory_jobs_kind_check;
-alter table public.directory_jobs add constraint directory_jobs_kind_check check (kind in ('directory_import', 'directory_enrich', 'directory_delete', 'directory_rebuild', 'directory_company_import') or kind ~ '^data_[a-z_]{1,40}$');
+alter table public.directory_jobs add constraint directory_jobs_kind_check check (kind in ('directory_import', 'directory_enrich', 'directory_delete', 'directory_rebuild', 'directory_company_import', 'directory_bulk_decide') or kind ~ '^data_[a-z_]{1,40}$');
 `;
 
 export const MODEL_SQL = `
@@ -389,6 +389,15 @@ alter table public.directory_match_candidates enable row level security;
 -- each Mac applies what it receives, in whatever order it arrives).
 create table if not exists climbos_local.directory_applied (change_id uuid primary key, record_key text not null, resolved boolean not null default true);
 create index if not exists directory_applied_key_idx on climbos_local.directory_applied (record_key);
+
+-- The pairs a bulk "Merge" or "Not the same" that runs as a job (directory_bulk_decide) works through, and what
+-- became of each (not synced: the decisions themselves travel as change rows).
+create table if not exists climbos_local.directory_bulk_items (
+  job_id uuid not null,
+  candidate_id uuid not null,
+  outcome text,
+  primary key (job_id, candidate_id)
+);
 
 ${DIRECTORY_JOB_KINDS_SQL}
 `;

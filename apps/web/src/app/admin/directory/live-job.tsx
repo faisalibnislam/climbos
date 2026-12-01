@@ -11,7 +11,7 @@ import { localRpc } from "./local-file";
 // rows and bytes read, speed, time left, what's slow); this reads it as often,
 // one request for every job on the page, and refreshes the page when a job ends.
 
-type LiveRow = { id: string; status: "queued" | "running" | "done" | "failed"; progress: JobProgressInfo & Record<string, unknown>; error: string | null; started_at: string | null };
+export type LiveRow = { id: string; status: "queued" | "running" | "done" | "failed"; progress: JobProgressInfo & Record<string, unknown>; error: string | null; started_at: string | null };
 
 const listeners = new Set<(rows: LiveRow[]) => void>();
 let timer: ReturnType<typeof setInterval> | null = null;
@@ -39,10 +39,27 @@ function subscribe(fn: (rows: LiveRow[]) => void): () => void {
 
 const IMPORT_STAGES = ["Reading rows", "Removing duplicates", "Writing Parquet", "Finishing"];
 
-export function LiveDirectoryJob({ id, title, initial, stages = IMPORT_STAGES }: { id: string; title: string; initial: Record<string, unknown>; stages?: string[] }) {
+export function LiveDirectoryJob({
+  id,
+  title,
+  initial,
+  stages = IMPORT_STAGES,
+  onEnd,
+}: {
+  id: string;
+  title: string;
+  initial: Record<string, unknown>;
+  stages?: string[];
+  /** Called once when the job ends (its last row; null when it dropped out of the list). */
+  onEnd?: (row: LiveRow | null) => void;
+}) {
   const router = useRouter();
   const [row, setRow] = useState<LiveRow | null>(null);
   const ended = useRef(false);
+  const endRef = useRef(onEnd);
+  useEffect(() => {
+    endRef.current = onEnd;
+  });
   useEffect(
     () =>
       subscribe((rows) => {
@@ -50,6 +67,7 @@ export function LiveDirectoryJob({ id, title, initial, stages = IMPORT_STAGES }:
         if (r) setRow(r);
         if ((!r || r.status === "done" || r.status === "failed") && !ended.current) {
           ended.current = true;
+          endRef.current?.(r ?? null);
           router.refresh();
         }
       }),
