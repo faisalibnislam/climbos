@@ -17,7 +17,7 @@ const options = {
   outExtension: { ".js": ".mjs" },
   // The two entries share most of their code (chunks), so the app doesn't carry it twice.
   splitting: true,
-  chunkNames: "chunks/[name]-[hash]",
+  chunkNames: "[name]-[hash]",
   bundle: true,
   platform: "node",
   format: "esm",

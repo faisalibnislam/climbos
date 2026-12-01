@@ -289,7 +289,8 @@ export async function startRuntime(config: BgConfig, events: { launch(p: LaunchP
   const startJobs = async () => {
     await jobs?.stop().catch(() => {});
     jobs = new JobRunnerCore(db, tasks, { info: (m, meta) => console.log(`[jobs] ${m} ${JSON.stringify(meta ?? {})}`), warn: (m, meta) => console.warn(`[jobs] ${m} ${JSON.stringify(meta ?? {})}`), error: (m, meta) => console.error(`[jobs] ${m} ${JSON.stringify(meta ?? {})}`) }, {
-      crontab: [...CRONTAB, ...extraCrontab],
+      // CRONTAB is one string of lines.
+      crontab: [...CRONTAB.split("\n"), ...extraCrontab],
       concurrency: 4,
       cronEnabled: async () => {
         await leaseTick();

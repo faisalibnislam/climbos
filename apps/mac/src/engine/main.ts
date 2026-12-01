@@ -376,7 +376,7 @@ async function startJobs(keys: LocalKeys): Promise<void> {
   if (directory) Object.assign(worker.taskList as Record<string, unknown>, directory.tasks);
   // Admin › Data's jobs (data/) and its hourly housekeeping.
   if (data) Object.assign(worker.taskList as Record<string, unknown>, data.tasks);
-  jobs = new JobRunner(pg!.db, worker.taskList as never, log, { crontab: [...CRONTAB, ...(data?.crontab ?? [])], concurrency: config.concurrency, cronEnabled: async () => {
+  jobs = new JobRunner(pg!.db, worker.taskList as never, log, { crontab: [...CRONTAB.split("\n"), ...(data?.crontab ?? [])], concurrency: config.concurrency, cronEnabled: async () => {
     await leaseTick();
     return holdsLease;
   } });
