@@ -839,3 +839,7 @@ The owner asked whether to move everything to the cloud instead of the Mac app, 
 | Code changes | none | none | replace Supabase auth, storage and its REST API (762 calls) | same as Railway |
 
 Cloudflare has no Postgres of its own (D1 and Durable Objects are SQLite, which would mean rewriting 81 migrations, 174 functions and 178 policies); PlanetScale Postgres can be created and billed through Cloudflare since June 2026. Reacher stays on Fly in every option (Cloudflare blocks outbound port 25). In any cloud the directory should stay as files searched by DuckDB, never in Postgres.
+
+### 10.22 One app, no Node, no Next.js (owner, 2026-12-01)
+
+After 1.0.00: Tauri (Rust) + TypeScript in the window. Node, the Next.js server, playwright/Chrome, bonjour-service and Sparkle go; `packages/`, the Postgres schema and the interface stay. Custom Rust only for DuckDB (directory, imports) and mDNS. Stages, measurements, risks and the Windows build: [mac-architecture-plan.md](mac-architecture-plan.md).
