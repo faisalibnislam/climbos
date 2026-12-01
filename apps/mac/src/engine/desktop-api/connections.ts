@@ -16,6 +16,7 @@ import type { Answer, Caller, DesktopApiDeps } from "./types";
 //   POST /__climbos/connections/start   { provider, slug?, next? } → { flow }
 //   POST /__climbos/connections/status  { flow } → { status, message?, next? }
 //   POST /__climbos/connections/cancel  { flow }
+//   POST /__climbos/connections/available → { set: [names] } (which provider clients this Mac has)
 // lib/connect-account.ts wraps this for the pages' Connect buttons.
 //
 // OAuth clients: the provider's client id and secret come from this computer's
@@ -217,6 +218,13 @@ export const PROVIDERS: Record<string, Provider> = {
 /** Connections the web app has that the Mac app doesn't run yet (the window shows "isn't available in the Mac app yet"). */
 export const NOT_YET = ["google-ads", "meta-ads", "shopify", "stripe", "woocommerce", "livoform", "bluesky", "social"];
 
+/** Settings the web app's "is this connection set up?" checks read (lib/outreach-mailbox, lib/google, ads, commerce, social). */
+export const CLIENT_NAMES = [
+  "CONNECTIONS_KEY", "APP_URL", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GOOGLE_ADS_DEVELOPER_TOKEN", "MICROSOFT_CLIENT_ID", "MICROSOFT_CLIENT_SECRET",
+  "META_APP_ID", "META_APP_SECRET", "META_ADS_LOGIN_CONFIG_ID", "THREADS_APP_ID", "THREADS_APP_SECRET", "LINKEDIN_CLIENT_ID", "LINKEDIN_CLIENT_SECRET",
+  "X_CLIENT_ID", "X_CLIENT_SECRET", "SHOPIFY_CLIENT_ID", "SHOPIFY_CLIENT_SECRET", "STRIPE_CLIENT_ID", "STRIPE_SECRET_KEY", "LIVOFORM_CLIENT_ID", "LIVOFORM_URL",
+];
+
 type Flow = {
   id: string;
   owner: string;
@@ -266,6 +274,11 @@ export async function connectionsApi(method: string, path: string, body: unknown
     if (!flow || flow.owner !== me) return { status: 404, body: { message: "That connection attempt has ended. Try again." } };
     if (action === "cancel") finish(flow, "cancelled");
     return { status: 200, body: { status: flow.status, message: flow.message ?? null, next: flow.next } };
+  }
+  // Which provider clients this Mac has, by name only (never a value), so Connect buttons show for anyone signed in.
+  if (action === "available") {
+    const env = deps.env();
+    return { status: 200, body: { set: CLIENT_NAMES.filter((n) => Boolean(env[n]?.trim())) } };
   }
   if (action !== "start") return null;
 

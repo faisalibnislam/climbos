@@ -267,8 +267,9 @@ export async function adminApi(method: string, path: string, body: unknown, call
       const env = deps.env();
       const names = Array.isArray(b.names) ? b.names.map(String).filter((n) => /^[A-Z][A-Z0-9_]{1,63}$/.test(n)).slice(0, 200) : [];
       const set = names.filter((n) => Boolean(env[n]?.trim()));
-      // The background worker always runs inside the Mac app (the engine's job queue).
-      return { status: 200, body: { set: [...new Set([...set, "WORKER_ENABLED"])] } };
+      // Always there in the Mac app: the background worker (the engine's job queue) and the database (its local stand-in for Supabase).
+      const always = ["WORKER_ENABLED", "NEXT_PUBLIC_SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY"].filter((n) => names.includes(n) || n === "WORKER_ENABLED");
+      return { status: 200, body: { set: [...new Set([...set, ...always])] } };
     }
   }
   return null;

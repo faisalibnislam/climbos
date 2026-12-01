@@ -11,12 +11,15 @@
 //   installConnectLinks()   catches clicks on Connect links (call once; returns a cleanup)
 //   connectAccount(target)  runs one connection and reports how it ended
 //   connectTarget(href)     reads a Connect link (null for anything else)
+//   loadConnectionEnv()     asks the engine which provider clients this Mac has, so presence checks
+//                           such as mailboxOptions() show the right Connect buttons (await it in a page first)
 //
 // While the browser is out, a small panel shows a progress bar, what's
 // happening and a Cancel button (the progress rule: every wait over 0.5 s).
 import { useEffect, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { ProgressBar } from "@/components/progress";
+import { setDeploymentEnv } from "@/lib/deployment-env";
 
 export type ConnectTarget = { provider: string; slug: string | null; next: string | null; label: string };
 export type ConnectResult = { status: "done" | "failed" | "cancelled"; message: string | null; next: string | null };
@@ -45,12 +48,26 @@ export function connectTarget(href: string, base = "http://localhost"): ConnectT
   } catch {
     return null;
   }
+  // Only this window's own Connect links (another site's address is left alone).
+  if (u.origin !== new URL(base).origin) return null;
   const seed = /^\/api\/admin\/seed-mailbox\/(gmail|outlook)\/start$/.exec(u.pathname);
   if (seed) return { provider: `seed-${seed[1]}`, slug: null, next: "/admin/outreach-engine", label: LABELS[`seed-${seed[1]}`]! };
   const m = /^\/api\/connections\/(?:(mailbox|social)\/)?([a-z-]+)\/start$/.exec(u.pathname);
   if (!m) return null;
   const provider = m[1] === "social" ? "social" : m[2]!;
   return { provider, slug: u.searchParams.get("ws"), next: u.searchParams.get("next"), label: LABELS[provider] ?? "the account" };
+}
+
+let available: Promise<void> | null = null;
+
+/** Which provider clients this Mac has (names only), handed to lib/deployment-env.ts. Loaded once per window. */
+export function loadConnectionEnv(): Promise<void> {
+  available ??= post<{ set: string[] }>("/__climbos/connections/available", {})
+    .then((r) => setDeploymentEnv(r.set))
+    .catch(() => {
+      available = null;
+    });
+  return available;
 }
 
 async function post<T>(path: string, body: unknown): Promise<T> {

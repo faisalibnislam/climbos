@@ -188,3 +188,11 @@ describe("one-click connections", () => {
     expect((await call("/__climbos/connections/start", { provider: "gmail", slug: "nope" }, owner))?.status).toBe(404);
   });
 });
+
+describe("which connections are available", () => {
+  it("lists provider client settings by name only, for anyone signed in", async () => {
+    env = { CONNECTIONS_KEY: KEY, GOOGLE_CLIENT_ID: "client-1", GOOGLE_CLIENT_SECRET: "" };
+    const r = await call("/__climbos/connections/available", {}, member);
+    expect(r?.body).toEqual({ set: ["CONNECTIONS_KEY", "GOOGLE_CLIENT_ID"] });
+  });
+});
