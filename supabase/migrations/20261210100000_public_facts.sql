@@ -23,8 +23,9 @@
 --    fact_due(kind, subjects) says which of a list need a fetch (the cache
 --    check before any paid call); facts_for(subject) is the read helper.
 --
--- Writes go through the service role (the worker, the Mac engine). Every
--- signed-in person may read: the facts are public by nature.
+-- Writes and the helper functions go through the service role (the worker,
+-- the Mac engine). Every signed-in person may read the tables: the facts are
+-- public by nature.
 
 -- 1. The freshness policy ------------------------------------------------------------
 
@@ -332,5 +333,6 @@ grant select on public.public_fact_staleness to service_role;
 revoke all on function public.fact_record(text, text, jsonb, text, text, timestamptz, real, text, text), public.fact_touch(text[], text[], text[], timestamptz)
   from public, anon, authenticated;
 grant execute on function public.fact_record(text, text, jsonb, text, text, timestamptz, real, text, text), public.fact_touch(text[], text[], text[], timestamptz) to service_role;
-revoke all on function public.fact_staleness(text, integer), public.fact_due(text, text[], boolean), public.facts_for(text, text[]) from public, anon;
-grant execute on function public.fact_subject(text), public.fact_staleness(text, integer), public.fact_due(text, text[], boolean), public.facts_for(text, text[]) to authenticated, service_role;
+-- The read functions are for the worker and the engine (service role) until a page needs them; people read the tables.
+revoke all on function public.fact_subject(text), public.fact_staleness(text, integer), public.fact_due(text, text[], boolean), public.facts_for(text, text[]) from public, anon, authenticated;
+grant execute on function public.fact_subject(text), public.fact_staleness(text, integer), public.fact_due(text, text[], boolean), public.facts_for(text, text[]) to service_role;

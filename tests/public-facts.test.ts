@@ -87,7 +87,8 @@ describe("writing facts", () => {
     await expect(as(db, { userId: owner }, (tx) => tx.query("select public.fact_record('x.test', 'tech', '{}'::jsonb, 'website')"))).rejects.toThrow(/permission denied/);
     await expect(as(db, { userId: owner }, (tx) => tx.query("insert into public.public_facts (subject, kind, value, content_hash, source, observed_at) values ('x.test', 'tech', '{}', repeat('a', 64), 'website', now())"))).rejects.toThrow(/permission denied/);
     await expect(as(db, { userId: owner }, (tx) => tx.query("select public.fact_touch(array['x.test'], array['tech'])"))).rejects.toThrow(/permission denied/);
-    const read = await as(db, { userId: owner }, async (tx) => (await tx.query<{ kind: string }>("select kind from public.facts_for('hist.test')")).rows);
+    const read = await as(db, { userId: owner }, async (tx) => (await tx.query<{ kind: string }>("select kind from public.public_facts where subject = 'hist.test'")).rows);
+    await expect(as(db, { userId: owner }, (tx) => tx.query("select * from public.facts_for('hist.test')"))).rejects.toThrow(/permission denied/);
     expect(read).toEqual([{ kind: "tech" }]);
     await expect(as(db, { role: "anon" }, (tx) => tx.query("select * from public.public_facts"))).rejects.toThrow(/permission denied/);
   });
