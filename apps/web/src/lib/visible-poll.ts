@@ -25,15 +25,15 @@ export const documentVisibility: PageVisibility = {
 
 /**
  * Runs `tick` now and then every `ms` while the page is visible; while it is hidden nothing runs and no timer is
- * set. Returns the stop function.
+ * set. `ms` may be a function, asked after each round (a poll that speeds up and backs off). Returns the stop function.
  */
-export function startVisiblePoll(tick: () => unknown, ms: number, page: PageVisibility = documentVisibility): () => void {
+export function startVisiblePoll(tick: () => unknown, ms: number | (() => number), page: PageVisibility = documentVisibility): () => void {
   let timer: ReturnType<typeof setTimeout> | null = null;
   let running = false;
   let stopped = false;
   const schedule = () => {
     if (timer) clearTimeout(timer);
-    timer = stopped || page.hidden() ? null : setTimeout(run, ms);
+    timer = stopped || page.hidden() ? null : setTimeout(run, typeof ms === "function" ? ms() : ms);
   };
   const run = async () => {
     timer = null;
@@ -62,14 +62,24 @@ export function startVisiblePoll(tick: () => unknown, ms: number, page: PageVisi
   };
 }
 
-/** `startVisiblePoll` for a component: `tick` may change between renders; `ms` null pauses. */
-export function useVisiblePoll(tick: () => unknown, ms: number | null): void {
+/**
+ * `startVisiblePoll` for a component: `tick` may change between renders; `ms` null pauses. A function `ms` is
+ * read after each round (it may change between renders too), so the poll adapts without restarting. A new
+ * `restartKey` asks at once and starts the waits again (a popup that opened, say).
+ */
+export function useVisiblePoll(tick: () => unknown, ms: number | null | (() => number), restartKey?: unknown): void {
   const latest = useRef(tick);
+  const interval = useRef(ms);
   useEffect(() => {
     latest.current = tick;
+    interval.current = ms;
   });
+  const fixed = typeof ms === "function" ? "adaptive" : ms;
   useEffect(() => {
-    if (ms === null) return;
-    return startVisiblePoll(() => latest.current(), ms);
-  }, [ms]);
+    if (fixed === null) return;
+    return startVisiblePoll(
+      () => latest.current(),
+      fixed === "adaptive" ? () => (typeof interval.current === "function" ? interval.current() : (interval.current ?? 60_000)) : fixed,
+    );
+  }, [fixed, restartKey]);
 }

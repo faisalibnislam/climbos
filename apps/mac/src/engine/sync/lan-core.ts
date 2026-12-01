@@ -18,6 +18,8 @@ export type LanEvents = {
   /** A pull from a peer applied changes (progress for the indicator). */
   onApplied?: (peer: string, applied: number, received: number) => void;
   log?: (msg: string) => void;
+  /** Sync is paused on this Mac (the sync center): teammates' pulls are turned away until it resumes. */
+  paused?: () => boolean;
 };
 
 /** POSTs a text body to a teammate; resolves with the status and text answer. */
@@ -132,6 +134,7 @@ export class LanCore {
   /** Answers one request from a teammate (the server's whole job). */
   async handle(path: string, body: string): Promise<{ status: number; body: string }> {
     if (path === "/sync/pull" && this.team) {
+      if (this.opts.paused?.()) return { status: 503, body: "" };
       const key = await syncKey(this.team);
       const ask = await open<PullRequest>(key, body);
       const mine = ask.vector[this.team.deviceId];

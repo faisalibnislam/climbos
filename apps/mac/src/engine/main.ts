@@ -26,6 +26,8 @@ import { traceSlowStatements } from "./perf-trace";
 import { startAnalyzer } from "./analyze";
 import { JobRunner } from "./jobs";
 import { CloudRelay, DEFAULT_RELAY } from "./sync/cloud";
+import { SyncCenter, syncCenterApi } from "./sync/center";
+import { nodeDownloads } from "./sync/center-downloads";
 import { LanSync } from "./sync/lan";
 import { shellMdns } from "./sync/mdns";
 import { makeShellRenderer, runPageReaderCheck } from "./page-reader";
@@ -130,6 +132,8 @@ let data: LocalData | null = null;
 let sites: ReturnType<typeof siteIntent> | null = null;
 
 let sync = new SyncController({ transport: null, pendingChanges: () => pending });
+/** The top bar's sync icon and popup (sync/center.ts). */
+let center: SyncCenter | null = null;
 
 // ---------------------------------------------------------------- Google sign-in (account/)
 
@@ -582,6 +586,9 @@ async function localApi(method: string, path: string, body: unknown, caller: { r
     setTimeout(() => void account.signOut(), 50);
     return { status: 200, body: { ok: true } };
   }
+  // The sync center: status, item lists, Sync now, Retry, Pause and diagnostics (sync/center.ts).
+  const sc = await syncCenterApi(center, method, path, body, caller);
+  if (sc) return sc;
   if (method === "GET" && path === "/__climbos/sync") {
     const size = await pg!.db.query<{ n: number }>("select count(*)::int as n from climbos_team.devices where device_id <> $1", [team?.deviceId ?? ""]);
     return {
@@ -670,12 +677,16 @@ function startSync(): void {
       syncOnce: async () => {
         // Signed out (or removed from the team): this computer stops taking the team's changes until someone signs in.
         if (!signedIn()) return;
-        const nearby = lan!.teammates().length;
-        await lan!.pullAll();
-        let cloudError: unknown = null;
-        await cloud!.round().catch((e: unknown) => (cloudError = e));
-        await refreshSyncFacts();
-        if (cloudError && nearby === 0) throw cloudError;
+        // Nothing moves while sync is paused on this Mac (the sync center).
+        await center!.round(async () => {
+          const nearby = lan!.teammates().length;
+          await lan!.pullAll();
+          let cloudError: unknown = null;
+          await cloud!.round().catch((e: unknown) => (cloudError = e));
+          await refreshSyncFacts();
+          if (cloudError && nearby === 0) throw cloudError;
+          return { nearby };
+        });
       },
     },
     pendingChanges: () => pending,
@@ -787,10 +798,33 @@ async function start(): Promise<void> {
     await pg.db.exec("delete from climbos_sync.changes; delete from climbos_sync.versions; update climbos_sync.state set baseline_done = true");
   }
   // Teammates on this network are found by the shell's mDNS (Rust, sync/mdns.ts); without the shell, cloud sync only.
-  lan = new LanSync(pg.db, team, codes, DEVICE_NAME, { log: (m) => process.stderr.write(`[sync] ${m}\n`), mdns: shell.available ? shellMdns(shell) : null });
+  lan = new LanSync(pg.db, team, codes, DEVICE_NAME, { log: (m) => process.stderr.write(`[sync] ${m}\n`), mdns: shell.available ? shellMdns(shell) : null, paused: () => center?.paused() ?? false });
   cloud = new CloudRelay(pg.db, () => team, relayUrl);
   const relay = cloud;
   await startupStep("installing_cloud_sync", MINUTE, () => relay.install());
+  center = new SyncCenter({
+    db: pg.db,
+    deviceId: () => team?.deviceId ?? null,
+    deviceName: DEVICE_NAME,
+    version: VERSION,
+    platform: `${process.platform} ${process.arch}`,
+    relayUrl,
+    controller: () => sync.current,
+    cloud: () => cloud,
+    nearby: () => lan?.teammates().map((p) => p.deviceId) ?? [],
+    networkOn: () => process.env.CLIMBOS_LAN !== "off",
+    isSender: () => isSender,
+    sendingHere: () => holdsLease,
+    leaseHolder: () => leaseHolder,
+    retryNow: () => sync.retryNow(),
+    isAdmin: async (caller) => (await pg!.as("authenticated", caller.claims as Record<string, unknown>, (tx) => tx.query<{ ok: boolean }>(IS_TEAM_ADMIN_SQL))).rows[0]?.ok === true,
+    userId: () => (shuttingDown ? null : (user?.id ?? null)),
+    notify: shell.available ? (n) => shell.request("notify", n, 10_000).then(() => undefined) : undefined,
+    downloads: nodeDownloads({ dataDir: DATA_DIR, env: process.env, model: () => localModels?.installProgress() ?? null }),
+    log: (m) => process.stderr.write(`[sync] ${m}\n`),
+  });
+  const syncCenter = center;
+  await startupStep("installing_sync_center", MINUTE, () => syncCenter.install());
   // CLIMBOS_LAN=off (tests) leaves only the cloud path.
   const nearby = lan;
   if (process.env.CLIMBOS_LAN !== "off") await startupStep("finding_teammates", MINUTE, () => nearby.start());
@@ -825,6 +859,7 @@ async function start(): Promise<void> {
   }
   startSync();
   startLease();
+  center.start();
   if (STANDBY && team) {
     await pg.db.query("insert into climbos_team.devices (device_id, name, is_sender) values ($1, 'climbOS cloud', false) on conflict (device_id) do nothing", [team.deviceId]);
   }
@@ -862,6 +897,7 @@ async function shutdown(code: number): Promise<void> {
   account.cancel();
   account.stopChecks();
   sync.stop();
+  center?.stop();
   // No more requests to the shell: it withdraws this Mac's mDNS announcement itself when the engine stops (mdns.rs reset).
   shell.close();
   await lan?.stop().catch(() => {});

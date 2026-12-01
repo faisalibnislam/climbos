@@ -5,7 +5,7 @@ import { createClient, currentUser } from "@/lib/supabase/server";
 import { isTheme, THEME_COOKIE, type Theme } from "@/lib/user-settings";
 import { myWorkspaces } from "@/lib/workspaces";
 import type { NotificationItem } from "@/lib/notifications";
-import { LocalSyncIndicator } from "@/components/local/sync-indicator";
+import { SyncCenter } from "@/components/local/sync-center";
 import { CLIMBOS_LOCAL } from "@/lib/supabase/env";
 import { AccountMenu } from "./account-menu";
 import { RememberWorkspace } from "./remember-workspace";
@@ -49,7 +49,9 @@ export async function SidebarData({ slug }: { slug: string }) {
       {/* "Last seen" and the workspace /app opens next: written once per visit, not on every refresh(). */}
       <RememberWorkspace slug={slug} />
       {user ? (
-        <div className="hidden self-center md:block [grid-area:bell]">
+        <div className="hidden items-center gap-0.5 self-center md:flex [grid-area:bell] [[data-compact]_&]:flex-col">
+          {/* The Mac app's sync status and its details, beside the bell (one place for sync). */}
+          {CLIMBOS_LOCAL ? <SyncCenter /> : null}
           <NotificationBell key={current.id} slug={slug} userId={user.id} workspaceId={current.id} initial={notes.items} initialUnread={notes.unread} />
         </div>
       ) : null}
@@ -59,7 +61,6 @@ export async function SidebarData({ slug }: { slug: string }) {
         <WorkspaceSwitcher current={withLogos.find((w) => w.slug === slug)!} workspaces={withLogos} />
       </div>
       <div className="mt-auto w-full min-w-0 [grid-area:foot] [[data-compact]_&]:w-auto">
-        {CLIMBOS_LOCAL ? <LocalSyncIndicator /> : null}
         <AccountMenu slug={slug} me={me} credits={credits} showAdmin={showAdmin} />
       </div>
       <CommandPalette
