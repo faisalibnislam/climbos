@@ -304,7 +304,7 @@ export class LocalModelsService {
       const pages = facts.pages ?? [];
       if (sw.people && (models.has.entities || models.has.llm)) {
         await step("local_people", async () => {
-          const out = await findPeopleWithModels(models, pages, facts.people, { useLlm: models.has.llm, companyName: company.name });
+          const out = await findPeopleWithModels(models, pages, facts.people, { useLlm: sw.people_qwen && models.has.llm, companyName: company.name });
           for (const p of out.added) facts.people.push({ name: p.name, role: p.role, foundOn: p.foundOn, email: null, linkedin: null, source: p.source as "gliner" | "qwen", confidence: p.confidence });
           for (const p of facts.people) {
             const r = !p.role ? out.roles.get(personKey(p.name)) : null;

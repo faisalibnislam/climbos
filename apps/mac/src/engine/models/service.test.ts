@@ -114,10 +114,13 @@ describe("local models in the engine", () => {
     expect(urls).toEqual(MODELS[0]!.files.map((f) => `${MODELS_BASE_URL}/e5-small/${f.sha256}/${f.path}`));
   });
 
-  it("keeps every step off until switched on, and saves the switches", async () => {
+  it("runs no step that is switched off, and saves the switches", async () => {
     const db = fakeDb();
     const { shell, asked } = fakeShell();
     const svc = new LocalModelsService({ shell, dataDir: dataDir(), query: db.query, env: {} });
+    // The quality gate's defaults: people (GLiNER), titles and industry on; the rest off.
+    expect(await svc.switches()).toMatchObject({ people: true, people_qwen: false, titles: true, industry: true, signals: false, summaries: false });
+    await svc.setSwitches({ people: false, titles: false, industry: false });
     expect(await svc.refineFacts(facts(), { name: "GreenGen" })).toEqual([]);
     await svc.setSwitches({ people: true, titles: true, nonsense: true } as never);
     expect(db.settings.get("local_models")).toMatchObject({ people: true, titles: true });
