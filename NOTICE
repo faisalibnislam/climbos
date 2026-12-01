@@ -152,6 +152,16 @@ Data read at run time (not stored in this repository):
 - The fixtures packages/leads/src/fixtures/sources/wayback-buffer-pricing-*.html are buffer.com's pricing page
   as archived by the Wayback Machine on 2026-10-29 and 2026-11-28, trimmed (scripts, styles, images and
   attributes removed), kept to test that menu edits aren't read as pricing changes.
+- Chrome UX Report (CrUX), Google, data licensed CC BY 4.0, https://developer.chrome.com/docs/crux
+  (packages/seo/src/crux.ts): real visitors' Core Web Vitals through the CrUX API and History API, or through
+  PageSpeed Insights' field data. Credited as "Chrome UX Report". The fixture
+  packages/seo/src/__fixtures__/crux/psi-field-basecamp-mobile.json is a recorded PageSpeed answer.
+- Common Crawl, https://commoncrawl.org, used under its Terms of Use (https://commoncrawl.org/terms-of-use):
+  the CDX index and WARC records of a company's pages when its live site can't be read
+  (packages/leads/src/commoncrawl.ts), and the web graph's domain ranks (packages/seo/src/cc-ranks.ts).
+  Credited as "Common Crawl". The fixtures under packages/leads/src/fixtures/commoncrawl/ and
+  packages/seo/src/__fixtures__/crux/domain-ranks-head.txt.gz are recorded answers and the first 399 lines of
+  cc-main-2026-sep-oct-nov-domain-ranks.txt.gz.
 
 Libraries used as dependencies (npm), listed for their metadata:
 - libphonenumber-js, MIT, Copyright (c) 2016 @catamphetamine, https://gitlab.com/catamphetamine/libphonenumber-js,

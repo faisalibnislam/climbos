@@ -40,6 +40,7 @@ import { enrichFromWebsite, type StackDetector } from "./website";
 import { siteInfoFromFacts, type SiteInfo, type SourcesOutcome } from "./company-sources";
 import { mergeDnsTech } from "./dns-tools";
 import { mergeGithubTech } from "./github-org";
+import { describeArchive, type ArchivedSite } from "./commoncrawl";
 import { checkPhone, checkPhones, describePhoneCheck, phoneRegion, type PhoneType } from "./phones";
 
 export type FoundPerson = {
@@ -132,6 +133,8 @@ export type EnrichCompanyDeps = {
   checkPhones?: boolean;
   /** The free public sources (company-sources.ts runCompanySources), run alongside the people search; off when not given. */
   sources?: (site: SiteInfo) => Promise<SourcesOutcome>;
+  /** Common Crawl's copy of the site (commoncrawl.ts readArchivedSite), for when the live site can't be read; off when not given. */
+  archive?: (website: string, reason: "down" | "blocked") => Promise<ArchivedSite | null>;
   now?: () => number;
 };
 
@@ -203,6 +206,20 @@ export async function enrichCompanyPeople(
   } catch (e) {
     log.push({ source: "website", ok: false, fields: [], confidence: null, costCredits: 0, ms: now() - t0, error: e instanceof Error ? e.message.slice(0, 300) : "Couldn't read the website" });
     return { facts: null, pattern: null, companyEmail: null, people: [], log, costCredits: 0 };
+  }
+  // The live site is down or turns bots away: Common Crawl's copy of it, when there is one.
+  if (facts.unreachable && deps.archive) {
+    progress({ stage: "Reading an archived copy of their website", detail: "Common Crawl", percent: 20 });
+    const ta = now();
+    try {
+      const archived = await deps.archive(company.website, facts.unreachable);
+      if (archived) {
+        facts = archived.facts;
+        log.push({ source: "commoncrawl", ok: true, fields: [...(facts.emails.length ? ["email"] : []), ...(facts.phones.length ? ["phone"] : []), ...(facts.people.length ? ["people"] : []), ...(facts.tech.length ? ["tech"] : [])], confidence: 0.7, costCredits: 0, ms: now() - ta, note: describeArchive(archived.archive) });
+      } else log.push({ source: "commoncrawl", ok: true, fields: [], confidence: null, costCredits: 0, ms: now() - ta, note: "Common Crawl has no copy of the site in its last three crawls." });
+    } catch (e) {
+      log.push({ source: "commoncrawl", ok: false, fields: [], confidence: null, costCredits: 0, ms: now() - ta, error: e instanceof Error ? e.message.slice(0, 300) : "Common Crawl didn't answer." });
+    }
   }
 
   const domain = hostOf(company.domain || new URL(facts.url).hostname);

@@ -16,6 +16,7 @@ import { PageHeader, PageSkeleton } from "../page-header";
 import { AdviceItems } from "./advice-items";
 import { RefreshWhileRunning } from "./refresh-while-running";
 import { RunAuditForm } from "./run-audit-form";
+import { SiteVitals } from "./site-vitals";
 import { EvidenceChips, HowTo, PLAN_ITEM_COLUMNS, PlanTags, impactText, type Item } from "./plan-item-parts";
 import { PlanStatusActions, PlanStatusTag } from "./plan-status";
 import { StatusScope } from "./status-scope";
@@ -195,6 +196,10 @@ async function PlanContent({ params }: { params: Promise<{ slug: string }> }) {
                   <EmptyState kind="all-done" icon={<IconCheck />} title="Nothing to fix" body="The check found nothing worth changing. climbOS checks again when you ask." />
                 )}
               </Section>
+              {/* Real visitors' numbers (Chrome UX Report) and link ranks (Common Crawl), next to PageSpeed's lab numbers. */}
+              <Suspense fallback={null}>
+                <SiteVitals slug={slug} workspaceId={ws.id} siteUrl={siteUrl} canEdit={canEdit} />
+              </Suspense>
             </div>
 
             <div className="flex flex-col gap-4">

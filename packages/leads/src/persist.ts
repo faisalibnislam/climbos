@@ -52,6 +52,12 @@ export type Provenance = {
   display?: string;
   phone_type?: string | null;
   valid?: boolean;
+  /** Read from Common Crawl's copy of the site: when it was captured and in which crawl. */
+  captured_at?: string;
+  crawl?: string;
+  crawl_name?: string;
+  reason?: string;
+  pages?: number;
 };
 
 export type ContactWrite = {
@@ -149,7 +155,17 @@ export function planEnrichmentWrite(input: {
   const enrichment: Record<string, unknown> = { ...(company.enrichment ?? {}) };
   const patch: Record<string, unknown> = {};
   const site = facts?.url;
-  const free = (extra: Partial<Provenance> = {}): Provenance => ({ source: "website", at, cost_credits: 0, ...(site ? { url: site } : {}), ...extra });
+  // Facts read from Common Crawl's copy of the site say so, with the capture date.
+  const archived = facts?.archived;
+  const free = (extra: Partial<Provenance> = {}): Provenance => ({
+    source: archived ? "commoncrawl" : "website",
+    at,
+    cost_credits: 0,
+    ...(site ? { url: site } : {}),
+    ...(archived ? { captured_at: archived.capturedAt, crawl: archived.crawl } : {}),
+    ...extra,
+  });
+  if (archived) enrichment.website = { source: "commoncrawl", at, cost_credits: 0, url: site, captured_at: archived.capturedAt, crawl: archived.crawl, crawl_name: archived.crawlName, reason: archived.reason, pages: archived.pages.length } satisfies Provenance;
 
   if (facts) {
     patch.enriched_at = at;

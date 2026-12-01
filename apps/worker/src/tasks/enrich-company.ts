@@ -49,6 +49,7 @@ import {
   findHiring,
   lookupCompanyFacts,
   runCompanySources,
+  readArchivedSite,
   webSearchFor,
   websiteFromKnownPlaces,
   type CompanyEnrichment,
@@ -74,6 +75,8 @@ import { DEFAULT_WEB_SEARCH_MONTHLY_CAP, searchFor, searchesLeft } from "../sear
 import { PermanentError, runRequest, type JobContext, type ProgressUpdate } from "./context";
 import { insertSignals, loadIntentContext, markChecked } from "../intent";
 import { loadSourceFlags, loadSourceStates, workerSourceCache } from "../sources";
+import { loadSiteMetricFlags, saveCompanyRank } from "../site-metrics";
+import type { RankStore } from "@climbos/seo";
 
 export { DEFAULT_WEB_SEARCH_MONTHLY_CAP, searchesLeft };
 
@@ -104,10 +107,14 @@ export type EnrichOptions = {
   onProgress?: (update: ProgressUpdate) => void;
   /** The free public sources: which are on, what each saw last time, and their shared cache. Off when not given. */
   sources?: { enabled: SourceFlags; prev: SourceStates; cache: SourceCache | null; legalName?: string | null };
+  /** Common Crawl's copy of the site when the live one can't be read (platform switch source_common_crawl). Off when not given. */
+  commonCrawl?: { cache: SourceCache | null };
 };
 
 export type EnrichDeps = {
   db: Database;
+  /** Common Crawl's rank index (default: the one in the data folder, when there is one; null turns ranks off). */
+  rankStore?: RankStore | null;
   enrich: (
     company: { name: string; website: string; domain: string | null; country?: string | null; postcode?: string | null; city?: string | null },
     opts: EnrichOptions,
@@ -181,6 +188,7 @@ export function enrichDepsFromEnv(env: NodeJS.ProcessEnv = process.env, extra: E
                 }),
             }
           : {}),
+        ...(opts.commonCrawl ? { archive: (url, reason) => readArchivedSite(url, reason, { cache: opts.commonCrawl!.cache, detectStack: (html, headers) => detectStack(html, headers) }) } : {}),
       }),
     enrichWithoutWebsite: (company, opts) => enrichCompanyWithoutWebsite(company, { resolveMx: nodeMxResolver, findFacts: registry(opts) }),
     search: (db, ws) => searchFor(db, env)(ws),
@@ -569,6 +577,7 @@ export async function enrichOneCompany(
     phoneCost: await numberSetting(q, "bettercontact_phone_cost_credits", 10),
     sourceFlags: await loadSourceFlags(q),
     sourceStates: await loadSourceStates(q, ws, companyId),
+    siteFlags: await loadSiteMetricFlags(q),
   }));
   // Without a BetterContact key (when keys are looked up at all) there are no paid lookups to reserve for.
   const paidOn = opts.allowPaid && setup.bcKey !== null && !noWebsite;
@@ -598,6 +607,7 @@ export async function enrichOneCompany(
       enrichPhone: setup.enrichPhone,
       phoneCostCredits: setup.phoneCost,
       sources: { enabled: setup.sourceFlags, prev: setup.sourceStates, cache: workerSourceCache(deps.db), legalName: company.facts?.legal_name?.value ?? null },
+      ...(setup.siteFlags.commonCrawl ? { commonCrawl: { cache: workerSourceCache(deps.db) } } : {}),
     };
     if (noWebsite) {
       opts.onProgress?.({ stage: "Enriching without a website", detail: "registries and what's already known", percent: 40 });
@@ -653,6 +663,8 @@ export async function enrichOneCompany(
   } catch (e) {
     return writeFailed(e);
   }
+  // Its Common Crawl link rank, from the index on this computer (none on servers without a data folder).
+  await deps.db.asService((q) => saveCompanyRank(q, ws, company.domain ?? company.website ?? null, { flags: setup.siteFlags, ...(deps.rankStore !== undefined ? { store: deps.rankStore } : {}) })).catch(() => undefined);
   return { company_id: companyId, run_id: runId, ok: true, summary: plan.summary, cost_credits: plan.costCredits };
 }
 

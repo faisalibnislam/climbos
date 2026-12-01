@@ -52,6 +52,8 @@ declare const __CLIMBOS_APP_VERSION__: string;
 // The version people see (apps/mac/VERSION, baked in by scripts/build-engine.mjs); the shell's is Tauri's semver form.
 const VERSION = typeof __CLIMBOS_APP_VERSION__ === "string" ? __CLIMBOS_APP_VERSION__ : (process.env.CLIMBOS_VERSION ?? "0.0.0");
 const DATA_DIR = process.env.CLIMBOS_DATA_DIR ?? join(homedir(), "Library", "Application Support", "app.climbos.climbOS");
+// Shared with the worker tasks and the interface server: Common Crawl's rank index lives under it (<data dir>/commoncrawl).
+process.env.CLIMBOS_DATA_DIR ??= DATA_DIR;
 // dist-engine/main.mjs sits in apps/mac during development and in the app's resources when installed.
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const MIGRATIONS = existsSync(join(ROOT, "migrations")) ? join(ROOT, "migrations") : join(ROOT, "..", "..", "supabase", "migrations");
