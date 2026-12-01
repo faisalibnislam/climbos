@@ -33,7 +33,8 @@ export type Company = {
 export type SocialNetwork = "linkedin" | "facebook" | "instagram" | "x" | "youtube" | "tiktok";
 
 /** A technology a company uses; `source` is "dns" when its DNS records show it (else the website does). */
-export type Tech = { name: string; category: string; source?: "dns" };
+/** A tool or language they use; `source` says where it was seen when not on their website (DNS records, their GitHub). */
+export type Tech = { name: string; category: string; source?: "dns" | "github" };
 
 import type { AtsBoard } from "./hiring";
 
@@ -59,6 +60,8 @@ export type WebsiteFacts = {
   aboutPage?: string | null;
   /** RSS or Atom feeds the home page links (<link rel="alternate">). */
   feeds?: string[];
+  /** github.com links on the pages read (profiles and repositories), for finding their GitHub account. */
+  githubLinks?: string[];
   /** Tools in the signal groups (tools.ts detectStack), when the shared detector read the pages. */
   tools?: DetectedToolLike[];
   /** schema.org JobPosting data found on the site (its careers page), with the page it was on. */
