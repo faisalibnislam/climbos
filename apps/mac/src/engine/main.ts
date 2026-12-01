@@ -37,6 +37,7 @@ import { AuthService, defaultAuthUrl, type Role, type TeamBundle } from "./accou
 import { applyTeamRole, linkLocalPerson } from "./account/local-person";
 import { teamApi } from "./account/team-api";
 import { bundleOf } from "./account/team-setup";
+import { outreachApi } from "./desktop-api/outreach";
 
 // The climbOS engine: one Node process that owns the local database (Postgres
 // in-process, with the web app's migrations), a local stand-in for Supabase,
@@ -470,6 +471,9 @@ async function localApi(method: string, path: string, body: unknown, caller: { r
       onOwnRole: (role) => void account.ownRoleChanged(role),
     });
   }
+  // Outreach in the desktop bundle (desktop-api/outreach.ts).
+  const outreach = await outreachApi(method, path, { env: process.env, connectServed: () => existsSync(join(dirname(WEB_SERVER), "next-server.js")) });
+  if (outreach) return outreach;
   // The account menu's Sign out (through the web app's /auth/sign-out): answered first, then the window goes to the sign-in screen.
   if (method === "POST" && path === "/__climbos/session/signout") {
     setTimeout(() => void account.signOut(), 50);
