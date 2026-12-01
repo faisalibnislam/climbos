@@ -1,4 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
+import { SITE_KEY, SiteQueueCore, corsHeaders, renderScript } from "./site";
 
 // climbOS sync relay. Each team has one Durable Object holding its change
 // log: Macs push changes they have and pull ones they don't, so teammates on
@@ -9,7 +10,7 @@ import { DurableObject } from "cloudflare:workers";
 // Auth: a bearer token derived from the team key on the Macs. The first push
 // for a team records the token's hash; afterwards only the same token works.
 
-type Env = { TEAMS: DurableObjectNamespace<TeamLog> };
+type Env = { TEAMS: DurableObjectNamespace<TeamLog>; SITES: DurableObjectNamespace<SiteQueue> };
 
 type Sealed = { origin: string; hlc: string; blob: string };
 
@@ -29,6 +30,28 @@ export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
     if (url.pathname === "/health") return json(200, { ok: true });
+    // First-party website events (site.ts, docs/site-intent.md): one Durable Object per site key.
+    const script = /^\/site\/(cs_[a-f0-9]{32})\.js$/.exec(url.pathname);
+    if (script && req.method === "GET") return env.SITES.get(env.SITES.idFromName(script[1]!)).script(url.origin, script[1]!);
+    const site = /^\/v1\/sites\/([^/]+)\/(collect|register|pull|ack|status|remove)$/.exec(url.pathname);
+    if (site) {
+      if (!SITE_KEY.test(site[1]!)) return json(404, { error: "Not found" });
+      const stub = env.SITES.get(env.SITES.idFromName(site[1]!));
+      if (site[2] === "collect") {
+        const origin = req.headers.get("origin");
+        if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: origin ? corsHeaders(origin) : {} });
+        if (req.method !== "POST") return json(405, { error: "POST only" });
+        // Read at most a little over the limit; parseCollect refuses anything bigger.
+        const body = (await req.text()).slice(0, 64 * 1024);
+        // Only the country, never the address (owner rule: no raw IPs).
+        const country = typeof req.cf?.country === "string" ? req.cf.country : null;
+        return stub.collect(origin, body, country);
+      }
+      if (req.method !== "POST") return json(404, { error: "Not found" });
+      const token = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
+      if (token.length < 32) return json(401, { error: "Missing team token" });
+      return stub.manage(site[2] as "register" | "pull" | "ack" | "status" | "remove", await sha256(token), await req.text());
+    }
     // Pairing across networks: an owner's Mac leaves a sealed offer under a hash of the code; the joining Mac takes it once.
     const pair = /^\/v1\/pair\/([a-f0-9]{64})\/(offer|take)$/.exec(url.pathname);
     if (pair && req.method === "POST") {
@@ -157,5 +180,38 @@ export class TeamLog extends DurableObject<Env> {
   private vector(): Record<string, string> {
     const rows = this.ctx.storage.sql.exec<{ origin: string; hlc: string }>("select origin, max(hlc) as hlc from changes group by origin").toArray();
     return Object.fromEntries(rows.map((r) => [r.origin, r.hlc]));
+  }
+}
+
+/** One website's event queue (site.ts has the rules; this only binds it to Durable Object storage and its alarm). */
+export class SiteQueue extends DurableObject<Env> {
+  private core: SiteQueueCore | null = null;
+
+  private get q(): SiteQueueCore {
+    this.core ??= new SiteQueueCore(this.ctx.storage.sql as never);
+    return this.core;
+  }
+
+  async script(base: string, siteKey: string): Promise<Response> {
+    const cfg = this.q.config();
+    if (!cfg) return new Response("// climbOS: this site isn't registered.", { status: 404, headers: { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-store" } });
+    return new Response(renderScript(siteKey, cfg, base), {
+      headers: { "content-type": "text/javascript; charset=utf-8", "cache-control": "public, max-age=300", "x-content-type-options": "nosniff", "access-control-allow-origin": "*" },
+    });
+  }
+
+  async collect(origin: string | null, body: string, country: string | null): Promise<Response> {
+    const res = this.q.collect(origin, body, country);
+    if (res.status === 204 && (await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(Date.now() + 86_400_000);
+    return res;
+  }
+
+  async manage(action: "register" | "pull" | "ack" | "status" | "remove", tokenHash: string, body: string): Promise<Response> {
+    return this.q.manage(action, tokenHash, body);
+  }
+
+  /** Daily: events older than 30 days go. */
+  async alarm(): Promise<void> {
+    if (this.q.expire() > 0) await this.ctx.storage.setAlarm(Date.now() + 86_400_000);
   }
 }
