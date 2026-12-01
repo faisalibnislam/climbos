@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { AssistantRows } from "@/components/assistant/rows";
 import Link from "next/link";
 import { SelectRow, SelectionRunBar } from "@/components/manual-run/selection";
 import { Suspense } from "react";
@@ -168,6 +169,7 @@ async function OpportunitiesContent({ params, searchParams }: { params: Params; 
 
   return (
     <PageBody>
+      <AssistantRows type="opportunity" visible={rows.map((r) => r.id)} />
       <div className="flex flex-col gap-3">
         <DataTableToolbar
           search={<SmartUrlSearch ws={ws.id} page="opportunities" placeholder="Try “saved, score above 70”" label="Search opportunities in plain language, or by company or problem" />}

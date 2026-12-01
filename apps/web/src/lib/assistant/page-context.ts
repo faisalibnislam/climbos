@@ -5,7 +5,7 @@
 // labels and counts are kept: the page context goes to the cloud model
 // (masked, fenced as data).
 
-export type RecordType = "company" | "contact" | "person" | "list" | "campaign" | "opportunity";
+export type RecordType = "company" | "contact" | "person" | "list" | "campaign" | "opportunity" | "signal" | "tender";
 
 export type PageContext = {
   route: string;
@@ -103,7 +103,7 @@ export function currentPageContext(route: string): PageContext {
   return base;
 }
 
-const NOUNS: Record<RecordType, [string, string]> = { company: ["company", "companies"], contact: ["person", "people"], person: ["Directory person", "Directory people"], list: ["list", "lists"], campaign: ["campaign", "campaigns"], opportunity: ["opportunity", "opportunities"] };
+const NOUNS: Record<RecordType, [string, string]> = { company: ["company", "companies"], contact: ["person", "people"], person: ["Directory person", "Directory people"], list: ["list", "lists"], campaign: ["campaign", "campaigns"], opportunity: ["opportunity", "opportunities"], signal: ["signal", "signals"], tender: ["tender", "tenders"] };
 const count = (n: number, t: RecordType) => `${n} ${NOUNS[t][n === 1 ? 0 : 1]}`;
 
 /** The page context as text for the model (ids only; the window masks it before sending). */

@@ -188,10 +188,10 @@ describe("assistant tools", () => {
     const c = ctx({ supabase: sb as never });
     const leads = await tool("search_leads").run({ query: "hot companies", sort: "score", limit: 5 }, c);
     expect(leads.ok).toBe(true);
-    const f = sb.rpc.mock.calls.find((x) => x[0] === "company_search")![1] as unknown as { f: Record<string, unknown> };
+    const f = (sb.rpc.mock.calls as unknown as [string, unknown][]).find((x) => x[0] === "company_search")![1] as unknown as { f: Record<string, unknown> };
     expect(f.f).toMatchObject({ intent_lo: 60 });
     await tool("search_directory").run({ query: "marketing managers in Texas", limit: 5 }, c);
-    const body = sb.rpc.mock.calls.find((x) => x[0] === "climbos_directory_search")![1] as unknown as { person?: { states?: string[] } };
+    const body = (sb.rpc.mock.calls as unknown as [string, unknown][]).find((x) => x[0] === "climbos_directory_search")![1] as unknown as { person?: { states?: string[] } };
     expect(body.person?.states?.length).toBeGreaterThan(0);
   });
 });

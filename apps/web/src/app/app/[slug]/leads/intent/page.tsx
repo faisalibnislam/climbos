@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { AssistantRows } from "@/components/assistant/rows";
 import Link from "next/link";
 import { RecheckCompanyButton } from "@/components/manual-run/recheck";
 import { Suspense } from "react";
@@ -166,6 +167,7 @@ async function IntentContent({ params, searchParams }: { params: Params; searchP
 
   return (
     <PageBody>
+      <AssistantRows type="company" visible={rows.map((r) => r.company_id)} />
       <div className="flex flex-col gap-3">
         <DataTableToolbar
           search={<SmartUrlSearch ws={ws.id} page="intent" vocab={{ topics: topics.map((t) => ({ id: t.id, name: t.name })) }} placeholder="Try “high intent, rising, payments”" label="Search intent in plain language, or companies by name" />}

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { AssistantRows } from "@/components/assistant/rows";
 import Link from "next/link";
 import { ManualRunButtons } from "@/components/manual-run/manual-run-buttons";
 import { Suspense } from "react";
@@ -82,6 +83,7 @@ async function Content({ params }: { params: Promise<{ slug: string }> }) {
 
   return (
     <PageBody>
+      <AssistantRows type="list" visible={lists.map((l) => l.id)} />
       {/* Plain language to a new list: Enter opens Companies with the filters read, where Save as list keeps them. */}
       <SmartUrlSearch ws={ws.id} page="lists" target={`${base}/companies`} placeholder="Describe the companies for a new list, then press Enter" label="Describe the companies for a new list in plain language" />
       <DataTable
