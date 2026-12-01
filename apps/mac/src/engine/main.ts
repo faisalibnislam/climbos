@@ -9,6 +9,7 @@ import { getHeapStatistics, writeHeapSnapshot } from "node:v8";
 import { monitorEventLoopDelay } from "node:perf_hooks";
 import { readConfig } from "../../../worker/src/config";
 import { CRONTAB, QUEUES } from "../../../worker/src/crontab";
+import { startAlertNotifier } from "./alert-notifier";
 import { createDatabase, type Queryable } from "../../../worker/src/db";
 import { createLog } from "../../../worker/src/log";
 import { buildWorker } from "../../../worker/src/setup";
@@ -784,6 +785,15 @@ async function start(): Promise<void> {
   }
   await startWeb(keys);
   await startJobs(keys).catch((e: unknown) => rpc.emit({ event: "error", message: `Background jobs couldn't start: ${e instanceof Error ? e.message : String(e)}` }));
+  // macOS notifications for this Mac's person: High and Very High alerts, through the shell (alert-notifier.ts).
+  if (shell.available) {
+    startAlertNotifier({
+      query: (text, params) => pg!.db.query(text, params) as Promise<{ rows: Record<string, unknown>[] }>,
+      shell,
+      userId: () => (shuttingDown ? null : (user?.id ?? null)),
+      log: (m) => process.stderr.write(`[alerts] ${m}\n`),
+    });
+  }
   if (!webPort) return;
   if (user) setLaunch({ step: "ready" });
   else account.needSignIn();

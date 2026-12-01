@@ -24,7 +24,7 @@ import { cleanMonitor, competitorsToWatch } from "@climbos/leads/intel";
 import { companyMentionQueries, companyMentionSignals, marketMentions, topicQueries } from "@climbos/leads/intel-sources";
 import type { Database, Queryable } from "../db";
 import { insertSignals, loadIntentContext, markChecked } from "../intent";
-import { cappedSearchMeter, loadIntelFlags, mentionSearchesLeft, workspaceCompetitors } from "../intel-sources";
+import { cappedSearchMeter, loadIntelFlags, mentionSearchesLeft, recordSourceRun, workspaceCompetitors } from "../intel-sources";
 import { loadSearchKeys } from "../platform-keys";
 import { dbSearchCache } from "../search";
 import { stopping, type JobContext } from "./context";
@@ -140,6 +140,8 @@ export function makeMentionWatch(deps: MentionWatchDeps) {
       if (capped) totals.stopped_by_cap += 1;
       totals.searches_left_at_end += await deps.db.asService((q) => mentionSearchesLeft(q, ws));
     }
+    // For Admin › Data sources: the run and what it found (searches themselves are metered in web_search_usage).
+    await deps.db.asService((q) => recordSourceRun(q, { source: "serper_mentions", ok: true, usage: { items: totals.companies, kept: totals.signals } }));
     ctx.log.info("mention watch done", totals);
   };
 }

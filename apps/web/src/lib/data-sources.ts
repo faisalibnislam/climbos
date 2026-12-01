@@ -1,0 +1,159 @@
+// Admin › Data sources (docs/intelligence-plan.md, step 5): every source climbOS
+// reads, with its switch (platform_settings), the key slot it needs (Admin keys,
+// platform_secrets), its run record (intel_source_status), what it costs, its
+// limits and its terms as checked. The figures here are the providers' published
+// terms; nothing on the page is estimated except where it says so.
+
+import type { Provider } from "@/app/admin/constants";
+
+export type SourceGroup = "paid" | "intel" | "free";
+
+export type DataSource = {
+  id: string;
+  name: string;
+  group: SourceGroup;
+  supplies: string;
+  /** platform_settings key of its on/off switch (default on), when it has one. */
+  switchKey?: string;
+  /** The key slot it needs (or can use), when any. */
+  key?: { provider: Provider; required: boolean; hint: string };
+  /** intel_source_status.source ids that record its runs. */
+  statusIds?: string[];
+  /** web_search_usage.provider counted this month. */
+  searchProvider?: string;
+  /** intel_provider_spend.provider. */
+  spendProvider?: "dataforseo" | "hunter";
+  cost: string;
+  rateLimit: string;
+  terms: string;
+  checked?: string;
+};
+
+export const DATA_SOURCES: DataSource[] = [
+  // Pay per use, off until a key is set.
+  {
+    id: "dataforseo",
+    name: "DataForSEO",
+    group: "paid",
+    supplies: "Traffic, keyword and backlink estimates on the company page's Digital presence tab, labelled estimated. Also web search, third choice.",
+    switchKey: "source_dataforseo_estimates",
+    key: { provider: "dataforseo", required: true, hint: "login:password from the DataForSEO dashboard (API access)." },
+    statusIds: ["dataforseo_labs"],
+    searchProvider: "dataforseo",
+    spendProvider: "dataforseo",
+    cost: "Pay as you go, $50 minimum top-up. About $0.05 a company (three calls). Capped monthly below.",
+    rateLimit: "10,000 calls a minute, 30 at once. climbOS sends 5 a second, weekly, up to 60 companies a run.",
+    terms: "Shown to the team inside climbOS only; raw data isn't resold. No attribution required; always labelled estimated.",
+    checked: "2026-12-01",
+  },
+  {
+    id: "hunter",
+    name: "Hunter",
+    group: "paid",
+    supplies: "Email finder after the free guesses and Reacher, labelled provider-reported.",
+    switchKey: "source_hunter",
+    key: { provider: "hunter", required: true, hint: "The API key from hunter.io › API." },
+    spendProvider: "hunter",
+    cost: "Free plan 50 credits a month; Starter $49 for 2,000. 1 credit per email found (none if not found), 0.5 per verification.",
+    rateLimit: "Finder 15 a second and 500 a minute. climbOS sends 5 a second.",
+    terms: "The team is the data controller (GDPR). People who opted out are dropped. No competing service.",
+    checked: "2026-12-01",
+  },
+  {
+    id: "serper",
+    name: "Serper (Google search)",
+    group: "paid",
+    supplies: "Reddit and LinkedIn mentions, job and appointment posts, news; company websites and LinkedIn pages.",
+    switchKey: "source_social_mentions",
+    key: { provider: "serper", required: true, hint: "The API key from serper.dev." },
+    statusIds: ["serper_mentions"],
+    searchProvider: "serper",
+    cost: "2,500 free queries, then $1.00 per 1,000 (down to $0.30 with bigger packs). Cached answers are free.",
+    rateLimit: "50 to 300 queries a second by pack. Each workspace has a daily mention cap and a monthly search cap.",
+    terms: "No mirroring results as they are. climbOS keeps titles, snippets, links and dates only, cached 6 days.",
+    checked: "2026-12-01",
+  },
+  // The step 2 sources.
+  {
+    id: "sam_gov",
+    name: "SAM.gov tenders",
+    group: "intel",
+    supplies: "Open US federal tenders matched to your offer, daily.",
+    switchKey: "source_tenders_sam_gov",
+    key: { provider: "sam_gov", required: true, hint: "The public API key from your SAM.gov account." },
+    statusIds: ["sam_gov"],
+    cost: "Free with a SAM.gov key.",
+    rateLimit: "10 requests a day without a role, 1,000 with one. climbOS uses at most 3.",
+    terms: "Public US government data.",
+    checked: "2026-12-01",
+  },
+  { id: "ted", name: "TED tenders", group: "intel", supplies: "Open EU tenders that mention your offer, daily.", switchKey: "source_tenders_ted", statusIds: ["ted"], cost: "Free, no key.", rateLimit: "No published limit; climbOS sends one a second.", terms: "Free reuse, credited \"TED, © European Union\".", checked: "2026-12-01" },
+  { id: "find_a_tender", name: "Find a Tender", group: "intel", supplies: "Open UK tenders above the thresholds, daily.", switchKey: "source_tenders_find_a_tender", statusIds: ["find_a_tender"], cost: "Free, no key.", rateLimit: "100 a page; waits when asked (429/503).", terms: "Open Government Licence v3.0; contact people never stored.", checked: "2026-12-01" },
+  { id: "contracts_finder", name: "Contracts Finder", group: "intel", supplies: "Open UK opportunities below the Find a Tender thresholds, daily.", switchKey: "source_tenders_contracts_finder", statusIds: ["contracts_finder"], cost: "Free, no key.", rateLimit: "One request a run; 403 means wait 5 minutes.", terms: "Open Government Licence v3.0.", checked: "2026-12-01" },
+  {
+    id: "sec_edgar",
+    name: "SEC EDGAR",
+    group: "intel",
+    supplies: "US registers, Form D funding and reported revenue, profit and assets (XBRL).",
+    switchKey: "source_financials",
+    key: { provider: "sec_user_agent", required: true, hint: "Your app name and a contact email, e.g. climbOS ops@example.com. The SEC requires it on every request." },
+    cost: "Free.",
+    rateLimit: "10 requests a second in total; climbOS spaces them 150 ms apart.",
+    terms: "Public information; copy with the SEC cited.",
+    checked: "2026-12-01",
+  },
+  {
+    id: "companies_house",
+    name: "Companies House",
+    group: "intel",
+    supplies: "UK company facts, directors and director changes, and accounts figures.",
+    key: { provider: "companies_house", required: true, hint: "The REST API key from your Companies House developer account." },
+    cost: "Free with a key.",
+    rateLimit: "600 requests per 5 minutes per key; climbOS spaces them 600 ms apart.",
+    terms: "Officer data is personal data: climbOS keeps no officer names in signals.",
+    checked: "2026-12-01",
+  },
+  { id: "team_pages", name: "Team page changes", group: "intel", supplies: "Executives joining or leaving a company's own team page, weekly. Roles only.", switchKey: "source_team_pages", cost: "Free.", rateLimit: "robots.txt, a second between pages, four pages a company a week.", terms: "The company's own public pages." },
+  { id: "compliance", name: "Compliance and competitors", group: "intel", supplies: "Certifications, security.txt, cookie consent and your competitors on a company's site, weekly.", switchKey: "source_compliance", cost: "Free.", rateLimit: "Same as team pages.", terms: "The company's own public pages; all observed, not checked with the certifier." },
+  // The older free sources.
+  { id: "dns", name: "DNS records", group: "free", supplies: "Tools a company uses, from its SPF and verification records.", switchKey: "source_dns_records", cost: "Free.", rateLimit: "Your resolver's.", terms: "Public DNS." },
+  { id: "rss", name: "Blog and press feeds", group: "free", supplies: "New posts on a company's own blog or newsroom.", switchKey: "source_rss_feeds", cost: "Free.", rateLimit: "Weekly per company.", terms: "The company's own feeds." },
+  { id: "wayback", name: "Wayback Machine", group: "free", supplies: "History of team, careers and pricing pages.", switchKey: "source_wayback_machine", cost: "Free.", rateLimit: "Polite, a few requests a company.", terms: "Internet Archive terms; links back to the archive." },
+  { id: "crtsh", name: "Certificate logs", group: "free", supplies: "New subdomains (shop., careers., app.).", switchKey: "source_certificate_logs", cost: "Free.", rateLimit: "crt.sh is slow; one query a company.", terms: "Public certificate transparency logs." },
+  { id: "gov_contracts", name: "Government contracts", group: "free", supplies: "Contracts and grants a US or UK company won.", switchKey: "source_government_contracts", cost: "Free.", rateLimit: "USAspending.gov and Contracts Finder, a few a company.", terms: "Public data." },
+  { id: "github", name: "GitHub", group: "free", supplies: "Public repositories, languages and activity of a company's GitHub account.", switchKey: "source_github", cost: "Free.", rateLimit: "60 requests an hour without a token.", terms: "Public data." },
+  { id: "hacker_news", name: "Hacker News", group: "free", supplies: "Show HN, Launch HN and hiring posts by a company.", switchKey: "source_hacker_news", cost: "Free.", rateLimit: "Algolia's public API.", terms: "Public posts." },
+  { id: "phones", name: "Phone number checks", group: "free", supplies: "Checks and formats every phone found (libphonenumber, on this computer).", switchKey: "source_phone_numbers", cost: "Free.", rateLimit: "None (local).", terms: "Open source (Apache 2.0)." },
+  { id: "crux", name: "Chrome UX Report", group: "free", supplies: "Real visitors' Core Web Vitals in the growth plan.", switchKey: "source_chrome_ux_report", key: { provider: "crux", required: true, hint: "A Google API key with the Chrome UX Report API." }, cost: "Free with a Google key.", rateLimit: "150 queries a minute.", terms: "Google API terms." },
+  { id: "common_crawl", name: "Common Crawl", group: "free", supplies: "An archived copy of a company's site when it's down or blocks our reader.", switchKey: "source_common_crawl", cost: "Free.", rateLimit: "Polite, page by page.", terms: "Common Crawl terms of use." },
+];
+
+export const GROUP_TITLE: Record<SourceGroup, string> = {
+  paid: "Pay-per-use providers",
+  intel: "Buying-signal sources",
+  free: "Free public sources",
+};
+
+export type SourceStatusRow = { source: string; last_run_at: string | null; last_ok_at: string | null; last_error: string | null; usage: Record<string, unknown>; requests_today: number; requests_month: number };
+export type DataSourcesData = {
+  status: SourceStatusRow[];
+  searches: { provider: string; purpose: string; n: number }[];
+  spend: { provider: string; requests: number; cost_usd: number; credits: number }[];
+  mention_caps: { workspace_id: string; name: string; slug: string; cap: number; used_today: number }[];
+};
+
+/** A key never comes back: only its last four characters. */
+export const maskedKey = (last4: string | null | undefined) => (last4 ? `••••${last4.slice(-4)}` : null);
+
+export type SourceState = "on" | "off" | "needs_key" | "error";
+
+/** What the status pill says: off by switch, waiting for its key, failing on its last run, or on. */
+export function sourceState(s: DataSource, opts: { switchOn: boolean; hasKey: boolean; status: SourceStatusRow[] }): SourceState {
+  if (s.switchKey && !opts.switchOn) return "off";
+  if (s.key?.required && !opts.hasKey) return "needs_key";
+  const runs = opts.status.filter((r) => s.statusIds?.includes(r.source));
+  if (runs.some((r) => r.last_error)) return "error";
+  return "on";
+}
+
+export const STATE_LABEL: Record<SourceState, string> = { on: "On", off: "Off", needs_key: "Needs a key", error: "Last run failed" };

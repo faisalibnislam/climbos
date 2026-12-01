@@ -18,6 +18,8 @@ export const PROVIDERS = [
   { value: "companies_house", label: "Companies House (UK company facts and directors)" },
   { value: "spamhaus_dqs", label: "Spamhaus Data Query Service (outreach blocklist checks)" },
   { value: "sam_gov", label: "SAM.gov (US federal tenders; the public API key from your SAM.gov account)" },
+  { value: "hunter", label: "Hunter (email finder and verifier, provider-reported)" },
+  { value: "sec_user_agent", label: "SEC EDGAR contact (the app name and a contact email the SEC requires, e.g. climbOS ops@example.com)" },
 ] as const;
 export type Provider = (typeof PROVIDERS)[number]["value"];
 
@@ -41,6 +43,16 @@ export const PROVIDER_POWERS: { provider: Provider; powers: string; env: string[
     provider: "sam_gov",
     powers: "Open US federal tenders (SAM.gov opportunities), read once a day. A SAM.gov account without a role allows 10 requests a day; climbOS uses at most 3.",
     env: ["SAM_GOV_API_KEY"],
+  },
+  {
+    provider: "hunter",
+    powers: "Email finder after the free guesses and Reacher, labelled provider-reported, within the monthly credit cap (Admin › Data sources).",
+    env: ["HUNTER_API_KEY"],
+  },
+  {
+    provider: "sec_user_agent",
+    powers: "SEC EDGAR reads (registers, Form D funding, reported financials): the SEC requires an app name and a contact email with every request.",
+    env: ["SEC_USER_AGENT"],
   },
   {
     provider: "crux",
