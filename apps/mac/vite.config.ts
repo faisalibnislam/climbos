@@ -17,6 +17,6 @@ export default defineConfig({
     outDir: "dist",
     target: "safari18",
     sourcemap: true,
-    rollupOptions: { input: { main: resolve(import.meta.dirname, "index.html"), background: resolve(import.meta.dirname, "background.html") } },
+    rollupOptions: { input: { main: resolve(import.meta.dirname, "index.html"), background: resolve(import.meta.dirname, "background.html"), "data-check": resolve(import.meta.dirname, "data-check.html") } },
   },
 });

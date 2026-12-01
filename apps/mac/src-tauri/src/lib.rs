@@ -397,6 +397,7 @@ pub fn run() {
             background::bg_window_event,
             background::data_request,
             background::data_reply,
+            background::data_check_report,
         ])
         .setup(|app| {
             // The window's first page; if the webview can't say yet, the bundled page's address (or the dev server's).

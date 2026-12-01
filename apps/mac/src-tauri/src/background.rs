@@ -90,6 +90,7 @@ pub fn install(app: &AppHandle, data: PathBuf) -> Result<(), String> {
         .build()
         .map_err(|e| format!("Couldn't open the background window: {e}"))?;
     keep_running(&window);
+    open_data_check(app)?;
     Ok(())
 }
 
@@ -124,6 +125,35 @@ fn keep_running(window: &tauri::WebviewWindow) {
 
 #[cfg(not(target_os = "macos"))]
 fn keep_running(_window: &tauri::WebviewWindow) {}
+
+/// With `CLIMBOS_DATA_API_CHECK=1` (window mode, development and launch checks): a hidden page that calls the
+/// in-window data API the way stage 4's pages will (`data-check.html`, src/window/data-check.ts) and reports.
+fn open_data_check(app: &AppHandle) -> Result<(), String> {
+    if mode() != "window" || std::env::var_os("CLIMBOS_DATA_API_CHECK").is_none() {
+        return Ok(());
+    }
+    let window = WebviewWindowBuilder::new(app, "data-check", WebviewUrl::App("data-check.html".into()))
+        .visible(false)
+        .focused(false)
+        .focusable(false)
+        .skip_taskbar(true)
+        .position(-32000.0, -32000.0)
+        .background_throttling(tauri::utils::config::BackgroundThrottlingPolicy::Disabled)
+        .build()
+        .map_err(|e| format!("Couldn't open the data API check: {e}"))?;
+    keep_running(&window);
+    Ok(())
+}
+
+/// The data API check's result: printed, and saved as `<data>/data-api-check.json`.
+#[tauri::command]
+pub fn data_check_report(webview: Webview, report: Value) -> Result<(), String> {
+    if webview.label() != "data-check" {
+        return Err("Not allowed here.".into());
+    }
+    eprintln!("[data-check] {report}");
+    fs::write(data_dir()?.join("data-api-check.json"), serde_json::to_string_pretty(&report).unwrap_or_default()).map_err(|e| e.to_string())
+}
 
 /// Only the background window, on the app's own pages, may call these commands.
 fn guard(webview: &Webview) -> Result<(), String> {
