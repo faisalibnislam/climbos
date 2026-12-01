@@ -452,7 +452,8 @@ async function startWeb(keys: LocalKeys): Promise<void> {
   }
   const port = await freePort();
   setLaunch({ step: "starting_web", detail: "Starting the climbOS interface" });
-  const child = helpers.start("web app", process.execPath, [WEB_SERVER], {
+  // A small young generation, as the shell gives the engine (src-tauri/src/lib.rs ENGINE_NODE_FLAGS).
+  const child = helpers.start("web app", process.execPath, ["--max-semi-space-size=4", WEB_SERVER], {
     cwd: dirname(WEB_SERVER),
     stdio: ["ignore", "ignore", "inherit"],
     env: {

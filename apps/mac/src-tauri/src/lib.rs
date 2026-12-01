@@ -142,6 +142,11 @@ fn engine_script(app: &AppHandle) -> PathBuf {
     bundled.unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..").join(entry))
 }
 
+/// Node settings for the engine. A young generation of 4 MB per half instead of V8's default (up to 16-32 MB):
+/// the engine's heap was mostly empty young space, so this keeps about 55 MB less at idle for slightly more
+/// frequent, very short collections (scripts/perf-check.mjs passes the same).
+const ENGINE_NODE_FLAGS: &[&str] = &["--max-semi-space-size=4"];
+
 fn start_engine(app: &AppHandle) -> Result<(), String> {
     let state = app.state::<Engine>();
     let mut guard = state.running.lock().unwrap();
@@ -158,7 +163,8 @@ fn start_engine(app: &AppHandle) -> Result<(), String> {
             .map_err(|e| format!("No data folder: {e}"))?,
     };
     let mut cmd = Command::new(node_path());
-    cmd.arg(engine_script(app))
+    cmd.args(ENGINE_NODE_FLAGS)
+        .arg(engine_script(app))
         .env("CLIMBOS_VERSION", app.package_info().version.to_string())
         // macOS: ~/Library/Application Support/app.climbos.climbOS; Windows: %APPDATA%\app.climbos.climbOS.
         .env("CLIMBOS_DATA_DIR", data_dir)
