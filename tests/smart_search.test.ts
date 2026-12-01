@@ -86,3 +86,20 @@ describe("search_workspace for ⌘K", () => {
     expect((await search(outsider, "freight"))).toEqual([]);
   });
 });
+
+describe("search_workspace speed", () => {
+  it("answers ⌘K over a few thousand records in well under the keystroke budget", async () => {
+    await svc("insert into public.companies (workspace_id, name, domain) select $1, 'Company ' || g, 'c' || g || '.test' from generate_series(1, 2000) g", [ws]);
+    await svc("insert into public.contacts (workspace_id, full_name, email, role) select $1, 'Person ' || g, 'p' || g || '@c.test', 'Role ' || (g % 50) from generate_series(1, 4000) g", [ws]);
+    const ms: number[] = [];
+    for (const term of ["company 1", "person 12", "role 7", "freight", "zzz", "company 19", "person 3"]) {
+      const t = performance.now();
+      await q({ userId: owner }, "select * from public.search_workspace($1, $2)", [ws, term]);
+      ms.push(performance.now() - t);
+    }
+    ms.sort((a, b) => a - b);
+    const median = ms[Math.floor(ms.length / 2)]!;
+    console.log(`search_workspace over 2,000 companies and 4,000 people (PGlite): median ${median.toFixed(1)} ms, slowest ${ms.at(-1)!.toFixed(1)} ms`);
+    expect(median).toBeLessThan(300);
+  });
+});

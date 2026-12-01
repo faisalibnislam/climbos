@@ -101,7 +101,7 @@ fn open<'a>(map: &'a mut HashMap<PathBuf, Store>, dir: &Path, dims: usize) -> Re
         };
         let lines = starts.len() - 1;
         let rows = (len.0 as usize) / dims;
-        if rows != lines || len.0 as usize % dims != 0 {
+        if rows != lines || !(len.0 as usize).is_multiple_of(dims) {
             // A torn append: keep the rows both files have.
             let keep = rows.min(lines);
             drop(values);
@@ -205,7 +205,7 @@ pub fn search(params: &Value) -> Result<Value, String> {
     let k = params.get("k").and_then(Value::as_u64).unwrap_or(20).clamp(1, 500) as usize;
     let floor = params.get("floor").and_then(Value::as_f64).unwrap_or(0.0).clamp(-1.0, 1.0);
     let raw = base64::engine::general_purpose::STANDARD.decode(params.get("queries").and_then(Value::as_str).ok_or("Missing queries.")?).map_err(|e| format!("The queries aren't base64: {e}"))?;
-    if raw.is_empty() || raw.len() % dims != 0 || raw.len() / dims > 64 {
+    if raw.is_empty() || !raw.len().is_multiple_of(dims) || raw.len() / dims > 64 {
         return Err("Send 1 to 64 query rows of that many numbers.".into());
     }
     let queries: Vec<i8> = raw.into_iter().map(|b| b as i8).collect();
