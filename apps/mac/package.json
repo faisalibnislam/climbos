@@ -15,7 +15,10 @@
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.engine.json",
     "node:prepare": "node scripts/prepare-node.mjs",
     "release": "node scripts/release.mjs",
-    "sparkle:check-key": "node scripts/check-sparkle-key.mjs"
+    "sparkle:check-key": "node scripts/check-sparkle-key.mjs",
+    "build:vite": "node scripts/build-local.mjs --ui=vite",
+    "build:hybrid": "node scripts/build-local.mjs --ui=hybrid",
+    "web:build:vite": "CLIMBOS_UI=vite node scripts/build-web.mjs"
   },
   "dependencies": {
     "@climbos/leads": "workspace:*",
