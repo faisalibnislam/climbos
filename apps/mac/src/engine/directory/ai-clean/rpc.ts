@@ -85,13 +85,15 @@ export function aiCleanRpc(deps: AiCleanRpcDeps): [string, RpcOverride][] {
     if (!isField(field)) throw new RestError(400, "22023", "Choose a field.");
     const lim = Math.min(Math.max(Math.floor(Number(a.lim) || 50), 1), 200);
     const offset = Math.max(Math.floor(Number(a.offset) || 0), 0);
-    const st = typeof a.status === "string" && ["review", "auto", "accepted", "rejected", "undone"].includes(a.status) ? a.status : "review";
+    // "applied": applied on their own or accepted (what undo takes back).
+    const st = typeof a.status === "string" && ["review", "applied", "auto", "accepted", "rejected", "undone"].includes(a.status) ? a.status : "review";
+    const sts = st === "applied" ? ["auto", "accepted"] : [st];
     if (field === "junk") {
-      const total = (await db.query<{ n: number }>("select count(*)::integer as n from climbos_local.directory_clean_junk where status = $1", [st])).rows[0]!.n;
+      const total = (await db.query<{ n: number }>("select count(*)::integer as n from climbos_local.directory_clean_junk where status = any($1::text[])", [sts])).rows[0]!.n;
       const items = (
         await db.query<{ reason: JunkReason; value_key: string; confidence: number; rows_seen: number; cleaned_by: string; person_score: number | null }>(
-          "select reason, value_key, confidence, rows_seen, cleaned_by, person_score from climbos_local.directory_clean_junk where status = $1 order by rows_seen desc, value_key limit $2 offset $3",
-          [st, lim, offset],
+          "select reason, value_key, confidence, rows_seen, cleaned_by, person_score from climbos_local.directory_clean_junk where status = any($1::text[]) order by rows_seen desc, value_key limit $2 offset $3",
+          [sts, lim, offset],
         )
       ).rows.map((r) => ({
         key: `${r.reason}|${r.value_key}`,
@@ -106,12 +108,12 @@ export function aiCleanRpc(deps: AiCleanRpcDeps): [string, RpcOverride][] {
       }));
       return { total, items };
     }
-    const total = (await db.query<{ n: number }>("select count(*)::integer as n from public.directory_clean_values where field = $1 and status = $2", [field, st])).rows[0]!.n;
+    const total = (await db.query<{ n: number }>("select count(*)::integer as n from public.directory_clean_values where field = $1 and status = any($2::text[])", [field, sts])).rows[0]!.n;
     const items = (
       await db.query<{ value_key: string; value: string; suggestion: unknown; confidence: number; cleaned_by: string; model: string; reason: string | null; rows_seen: number; context: { examples?: string[] }; first_dataset: string | null }>(
         `select value_key, value, suggestion, confidence, cleaned_by, model, reason, rows_seen, context, first_dataset from public.directory_clean_values
-          where field = $1 and status = $2 order by rows_seen desc, confidence desc, value_key limit $3 offset $4`,
-        [field, st, lim, offset],
+          where field = $1 and status = any($2::text[]) order by rows_seen desc, confidence desc, value_key limit $3 offset $4`,
+        [field, sts, lim, offset],
       )
     ).rows.map((r) => ({ key: r.value_key, value: r.value, suggestion: r.suggestion, confidence: r.confidence, cleaned_by: r.cleaned_by, model: r.model, reason: r.reason, rows: r.rows_seen, examples: r.context?.examples ?? [], first_dataset: r.first_dataset }));
     return { total, items };

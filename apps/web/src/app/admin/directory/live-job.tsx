@@ -39,7 +39,20 @@ function subscribe(fn: (rows: LiveRow[]) => void): () => void {
 
 const IMPORT_STAGES = ["Reading rows", "Removing duplicates", "Writing Parquet", "Finishing"];
 
-export function LiveDirectoryJob({ id, title, initial, stages = IMPORT_STAGES }: { id: string; title: string; initial: Record<string, unknown>; stages?: string[] }) {
+export function LiveDirectoryJob({
+  id,
+  title,
+  initial,
+  stages = IMPORT_STAGES,
+  onEnd,
+}: {
+  id: string;
+  title: string;
+  initial: Record<string, unknown>;
+  stages?: string[];
+  /** Called when the job ends, instead of refreshing the page. */
+  onEnd?: () => void;
+}) {
   const router = useRouter();
   const [row, setRow] = useState<LiveRow | null>(null);
   const ended = useRef(false);
@@ -50,12 +63,13 @@ export function LiveDirectoryJob({ id, title, initial, stages = IMPORT_STAGES }:
         if (r) setRow(r);
         if ((!r || r.status === "done" || r.status === "failed") && !ended.current) {
           ended.current = true;
-          router.refresh();
+          if (onEnd) onEnd();
+          else router.refresh();
         }
       }),
-    [id, router],
+    [id, router, onEnd],
   );
-  const progress = (row?.progress ?? initial) as JobProgressInfo;
+  const progress = (row?.progress ?? initial) as JobProgressInfo & { paused?: string | null; slow?: string | null };
   const status = row?.status ?? "running";
   if (status === "done" || status === "failed") return null;
   return (
@@ -66,6 +80,8 @@ export function LiveDirectoryJob({ id, title, initial, stages = IMPORT_STAGES }:
         stages={stages}
         job={{ state: "waiting", status, retrying: false, progress: progress.stage ? progress : null, startedAt: row?.started_at ? Date.parse(row.started_at) : undefined }}
       />
+      {/* Why it waits, or what is slow (the AI clean-up says so). */}
+      {progress.paused ? <p className="mt-1 text-meta text-amber">Paused: {progress.paused}</p> : progress.slow ? <p className="mt-1 text-meta text-fg-2">{progress.slow}</p> : null}
     </div>
   );
 }
