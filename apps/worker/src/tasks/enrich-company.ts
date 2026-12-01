@@ -29,7 +29,8 @@
 // each behind its platform switch (default on): every phone found is checked
 // locally (libphonenumber), the domain's DNS records add tools (source "dns"),
 // and its feeds, the Wayback Machine's history of its pages and crt.sh's
-// subdomains are compared with what they saw last time
+// subdomains, government awards, their GitHub and Hacker News are compared
+// with what they saw last time
 // (company_intent_checks, shared with the weekly intent watch). Changes
 // become signals, each event once.
 
@@ -102,7 +103,7 @@ export type EnrichOptions = {
   /** Live progress for the page (see context.ts progressReporter). */
   onProgress?: (update: ProgressUpdate) => void;
   /** The free public sources: which are on, what each saw last time, and their shared cache. Off when not given. */
-  sources?: { enabled: SourceFlags; prev: SourceStates; cache: SourceCache | null };
+  sources?: { enabled: SourceFlags; prev: SourceStates; cache: SourceCache | null; legalName?: string | null };
 };
 
 export type EnrichDeps = {
@@ -169,7 +170,17 @@ export function enrichDepsFromEnv(env: NodeJS.ProcessEnv = process.env, extra: E
         findHiring: (boards) => findHiring(boards),
         findFacts: registry(opts),
         checkPhones: opts.sources?.enabled.phones ?? true,
-        ...(opts.sources ? { sources: (site) => runCompanySources(site, { enabled: opts.sources!.enabled, prev: opts.sources!.prev, deps: { cache: opts.sources!.cache } }) } : {}),
+        ...(opts.sources
+          ? {
+              // The registered legal name, when a registry gave one, is searched too (government awards, Hacker News).
+              sources: (site) =>
+                runCompanySources(site.company && opts.sources!.legalName ? { ...site, company: { ...site.company, legalName: opts.sources!.legalName } } : site, {
+                  enabled: opts.sources!.enabled,
+                  prev: opts.sources!.prev,
+                  deps: { cache: opts.sources!.cache },
+                }),
+            }
+          : {}),
       }),
     enrichWithoutWebsite: (company, opts) => enrichCompanyWithoutWebsite(company, { resolveMx: nodeMxResolver, findFacts: registry(opts) }),
     search: (db, ws) => searchFor(db, env)(ws),
@@ -586,7 +597,7 @@ export async function enrichOneCompany(
       paidCache: dbPaidCache(deps.db, ws),
       enrichPhone: setup.enrichPhone,
       phoneCostCredits: setup.phoneCost,
-      sources: { enabled: setup.sourceFlags, prev: setup.sourceStates, cache: workerSourceCache(deps.db) },
+      sources: { enabled: setup.sourceFlags, prev: setup.sourceStates, cache: workerSourceCache(deps.db), legalName: company.facts?.legal_name?.value ?? null },
     };
     if (noWebsite) {
       opts.onProgress?.({ stage: "Enriching without a website", detail: "registries and what's already known", percent: 40 });
