@@ -161,6 +161,9 @@ export async function ingestSiteEvents(db: Database, siteId: string, raw: readon
           ).rows[0]?.contact_id ?? null;
         if (!contact) continue;
       } else if (id.by === "form" && id.email) {
+        // Someone erased from Leads stays erased: a form (one still queued at the relay, or a later
+        // one) neither adds them back nor keeps their email on the visitor.
+        if (await wasErased(q, ws, id.email)) continue;
         contact = await contactForEmail(q, site, id.email, id.visitor, result);
       }
       const r = await q.query(
@@ -192,6 +195,15 @@ export async function ingestSiteEvents(db: Database, siteId: string, raw: readon
     result.signals = await refreshSiteSignals(q, site, touched);
     return result;
   });
+}
+
+/** Whether this email belongs to someone erased from the workspace (erase_contact keeps only its hash, reason 'erased'). */
+async function wasErased(q: Queryable, ws: string, email: string): Promise<boolean> {
+  const r = await q.query(
+    "select 1 from public.suppressions where workspace_id = $1 and reason = 'erased' and value = 'sha256:' || encode(sha256(convert_to(lower($2), 'UTF8')), 'hex') limit 1",
+    [ws, email],
+  );
+  return r.rows.length > 0;
 }
 
 /** The person a form's email belongs to: in Leads already, else added when the site allows it (with their company when its domain is in Leads). */
