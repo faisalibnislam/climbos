@@ -12,11 +12,13 @@ const pending = new Map<number, Pending>();
 const listeners = new Set<(e: EngineEvent) => void>();
 const exitListeners = new Set<(code: number | null) => void>();
 let started = false;
+/** Both listeners registered: an answer to a request sent before that would be lost. */
+let listening: Promise<unknown> = Promise.resolve();
 
 export function startEngineClient(): void {
   if (started) return;
   started = true;
-  void listen<string>("engine", ({ payload }) => {
+  const engine = listen<string>("engine", ({ payload }) => {
     let msg: EngineMessage;
     try {
       msg = JSON.parse(payload) as EngineMessage;
@@ -33,11 +35,12 @@ export function startEngineClient(): void {
     }
     for (const fn of listeners) fn(msg);
   });
-  void listen<number | null>("engine-exit", ({ payload }) => {
+  const exit = listen<number | null>("engine-exit", ({ payload }) => {
     for (const p of pending.values()) p.reject(new Error("The engine stopped."));
     pending.clear();
     for (const fn of exitListeners) fn(payload);
   });
+  listening = Promise.all([engine, exit]).catch(() => {});
 }
 
 export function onEngineEvent(fn: (e: EngineEvent) => void): () => void {
@@ -50,7 +53,8 @@ export function onEngineExit(fn: (code: number | null) => void): () => void {
   return () => exitListeners.delete(fn);
 }
 
-export function request<T>(method: string, params?: unknown): Promise<T> {
+export async function request<T>(method: string, params?: unknown): Promise<T> {
+  await listening;
   const id = nextId++;
   return new Promise<T>((resolve, reject) => {
     pending.set(id, { resolve: resolve as (v: unknown) => void, reject });

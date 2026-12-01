@@ -7,6 +7,7 @@ import { openDuck, type Duck } from "./duck";
 import { makeLocalDirectoryImport, type ImportLog, type ImportTask } from "./import";
 import { makeLocalDirectoryEnrich, makeLocalDirectoryRebuild, type LocalEnrichDeps } from "./enrich";
 import { DirectoryModel } from "./merged";
+import { DIRECTORY_JOB_KINDS_SQL } from "./model";
 import { directoryRpc, macFilePicker } from "./rpc";
 import { platformSecrets, type SecretStore } from "./secrets";
 import { DirectoryStore } from "./store";
@@ -25,8 +26,7 @@ import { DirectoryStore } from "./store";
 export const LOCAL_DIRECTORY_SQL = `
   alter table public.directory_datasets drop constraint if exists directory_datasets_file_bytes_check;
   alter table public.directory_datasets add constraint directory_datasets_file_bytes_check check (file_bytes >= 0);
-  alter table public.directory_jobs drop constraint if exists directory_jobs_kind_check;
-  alter table public.directory_jobs add constraint directory_jobs_kind_check check (kind in ('directory_import', 'directory_enrich', 'directory_delete', 'directory_rebuild'));
+  ${DIRECTORY_JOB_KINDS_SQL}
   alter table public.directory_jobs drop constraint if exists directory_jobs_payload_check;
   alter table public.directory_jobs add constraint directory_jobs_payload_check check (jsonb_typeof(payload) = 'object' and octet_length(payload::text) <= 64000);
   create unique index if not exists directory_jobs_one_delete on public.directory_jobs (dataset_id)

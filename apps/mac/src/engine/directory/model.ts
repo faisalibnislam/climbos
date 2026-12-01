@@ -316,6 +316,17 @@ export function recordCandidates(relation: string, gExpr = "'i:' || id"): string
 // PGlite: change rows, trust, review list, workspace links
 // ---------------------------------------------------------------------------
 
+/**
+ * The kinds directory_jobs may hold: the Directory's own, and Admin › Data's data_* jobs (data/index.ts, which
+ * queues data_retention on a schedule, data_backup and others). Every launch sets the check again, so it has to
+ * allow every row a past launch could have written: a narrower check fails on such a row and stopped climbOS
+ * opening ("directory_jobs_kind_check … is violated by some row") once the first scheduled data_retention had run.
+ */
+export const DIRECTORY_JOB_KINDS_SQL = `
+alter table public.directory_jobs drop constraint if exists directory_jobs_kind_check;
+alter table public.directory_jobs add constraint directory_jobs_kind_check check (kind in ('directory_import', 'directory_enrich', 'directory_delete', 'directory_rebuild') or kind ~ '^data_[a-z_]{1,40}$');
+`;
+
 export const MODEL_SQL = `
 create schema if not exists climbos_local;
 
@@ -379,6 +390,5 @@ alter table public.directory_match_candidates enable row level security;
 create table if not exists climbos_local.directory_applied (change_id uuid primary key, record_key text not null, resolved boolean not null default true);
 create index if not exists directory_applied_key_idx on climbos_local.directory_applied (record_key);
 
-alter table public.directory_jobs drop constraint if exists directory_jobs_kind_check;
-alter table public.directory_jobs add constraint directory_jobs_kind_check check (kind in ('directory_import', 'directory_enrich', 'directory_delete', 'directory_rebuild'));
+${DIRECTORY_JOB_KINDS_SQL}
 `;
