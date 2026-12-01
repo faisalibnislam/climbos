@@ -417,6 +417,62 @@ mod tests {
         assert!(handle("models.nope", &json!({}), &|_| {}).is_err());
     }
 
+    /// The speech model as the app gets it: each file downloaded (here from a local copy of the pinned Hugging Face
+    /// files, CLIMBOS_TEST_SPEECH_SOURCE) with progress, checked against the manifest's size and SHA-256 (a wrong sum
+    /// is refused and nothing is kept), then a recorded sample transcribed from the installed copies.
+    /// CLIMBOS_TEST_SCRATCH is where the download goes (it is 670 MB).
+    #[test]
+    fn speech_model_downloads_checks_and_transcribes() {
+        let (Some(src), Some(scratch), Some(samples)) = (
+            std::env::var_os("CLIMBOS_TEST_SPEECH_SOURCE").map(PathBuf::from),
+            std::env::var_os("CLIMBOS_TEST_SCRATCH").map(PathBuf::from),
+            std::env::var_os("CLIMBOS_TEST_SPEECH_SAMPLES").map(PathBuf::from),
+        ) else {
+            return;
+        };
+        use base64::Engine as _;
+        // packages/leads/src/models/manifest.ts, parakeet-tdt-v3 (models.test.ts there keeps the two in step).
+        let files = [
+            ("preprocessor.onnx", "nemo128.onnx", "a9fde1486ebfcc08f328d75ad4610c67835fea58c73ba57e3209a6f6cf019e9f", 139_764u64),
+            ("encoder.onnx", "encoder-model.int8.onnx", "6139d2fa7e1b086097b277c7149725edbab89cc7c7ae64b23c741be4055aff09", 652_183_999),
+            ("decoder.onnx", "decoder_joint-model.int8.onnx", "eea7483ee3d1a30375daedc8ed83e3960c91b098812127a0d99d1c8977667a70", 18_202_004),
+            ("vocab.txt", "vocab.txt", "d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d", 93_939),
+        ];
+        let root = scratch.join(format!("speech-install-{}", std::process::id())).join("models").join("parakeet-tdt-v3");
+        let _ = std::fs::remove_dir_all(root.parent().unwrap().parent().unwrap());
+        let url = |f: &str| url::Url::from_file_path(src.join(f)).unwrap().to_string();
+        // A wrong checksum: refused, nothing kept.
+        let bad = root.join("0".repeat(64)).join("vocab.txt");
+        let e = handle("models.install", &json!({ "url": url("vocab.txt"), "sha256": "0".repeat(64), "size": 93_939, "dest": bad }), &|_| {}).unwrap_err();
+        assert!(!bad.exists(), "{e}");
+        let mut paths = Vec::new();
+        for (name, from, sha, size) in files {
+            let dest = root.join(sha).join(name);
+            let events = Mutex::new(0u32);
+            let started = Instant::now();
+            let r = handle("models.install", &json!({ "url": url(from), "sha256": sha, "size": size, "dest": dest }), &|e| {
+                assert_eq!(e["topic"], "models.progress");
+                *events.lock().unwrap() += 1;
+            })
+            .unwrap();
+            assert_eq!(r["downloaded"], true);
+            assert!(*events.lock().unwrap() > 0, "progress for {name}");
+            println!("speech install {name}: {size} bytes in {} ms with {} progress events", started.elapsed().as_millis(), events.lock().unwrap());
+            paths.push(dest);
+        }
+        let wav = std::fs::read(samples.join("recorded.wav")).unwrap();
+        let expected = std::fs::read_to_string(samples.join("recorded.txt")).unwrap();
+        let r = handle(
+            "models.transcribe",
+            &json!({ "preprocessor": paths[0], "encoder": paths[1], "decoder": paths[2], "vocab": paths[3], "audio": base64::engine::general_purpose::STANDARD.encode(wav_data(&wav)) }),
+            &|_| {},
+        )
+        .unwrap();
+        assert!(word_match(&expected, r["text"].as_str().unwrap()) >= 0.8, "{r}");
+        unload(&json!({ "kind": "speech" }));
+        let _ = std::fs::remove_dir_all(root.parent().unwrap().parent().unwrap());
+    }
+
     /// The PCM bytes of a WAV file's data chunk.
     fn wav_data(bytes: &[u8]) -> &[u8] {
         let mut i = 12;

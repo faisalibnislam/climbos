@@ -57,12 +57,12 @@ describe("manifest", () => {
     expect(modelsForTier("16gb").map((m) => m.name)).toEqual(["e5-small", "gliner-multi", "qwen3-1.7b"]);
     expect(modelsForTier("24gb").map((m) => m.name)).toEqual(["e5-small", "gliner-multi", "qwen3-4b"]);
   });
-  it("addresses files by model and checksum, and only uses MIT or Apache-2.0 models", () => {
+  it("addresses files by model and checksum, and only uses MIT or Apache-2.0 models (the speech model is CC-BY-4.0, credited in NOTICE)", () => {
     const e5 = MODELS[0]!;
     expect(modelFileUrl("https://updates.climbos.app/models/", e5, e5.files[0]!)).toBe(`https://updates.climbos.app/models/e5-small/${e5.files[0]!.sha256}/model.onnx`);
     expect(modelFilePath(e5, e5.files[1]!)).toBe(`models/e5-small/${e5.files[1]!.sha256}/tokenizer.json`);
     for (const m of MODELS) {
-      expect(["MIT", "Apache-2.0"]).toContain(m.licence);
+      expect(m.kind === "speech" ? ["CC-BY-4.0"] : ["MIT", "Apache-2.0"]).toContain(m.licence);
       for (const f of m.files) expect(f.sha256).toMatch(/^[0-9a-f]{64}$/);
     }
   });

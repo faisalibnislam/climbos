@@ -126,7 +126,8 @@ const TIER_ORDER: Record<ModelTier, number> = { "8gb": 0, "16gb": 1, "24gb": 2 }
 /** The models this Mac's memory tier uses: embeddings and GLiNER everywhere, one Qwen by tier. */
 export function modelsForTier(tier: ModelTier): ModelEntry[] {
   const t = TIER_ORDER[tier];
-  return MODELS.filter((m) => TIER_ORDER[m.minTier] <= t && (!m.maxTier || t <= TIER_ORDER[m.maxTier]));
+  // The speech model isn't a tier's: it downloads when someone first uses voice input.
+  return MODELS.filter((m) => m.kind !== "speech" && TIER_ORDER[m.minTier] <= t && (!m.maxTier || t <= TIER_ORDER[m.maxTier]));
 }
 
 export function modelByName(name: string): ModelEntry | null {

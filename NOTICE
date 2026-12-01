@@ -165,6 +165,12 @@ Data read at run time (not stored in this repository):
   Credited as "Common Crawl". The fixtures under packages/leads/src/fixtures/commoncrawl/ and
   packages/seo/src/__fixtures__/crux/domain-ranks-head.txt.gz are recorded answers and the first 399 lines of
   cc-main-2026-sep-oct-nov-domain-ranks.txt.gz.
+- NVIDIA Parakeet TDT 0.6B v3 (nvidia/parakeet-tdt-0.6b-v3), Copyright (c) NVIDIA Corporation, licensed CC BY 4.0,
+  https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3, in the int8 ONNX export by istupakov
+  (https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx, pinned to commit 8f23f0c0). The assistant's voice
+  input on the Mac (apps/mac/src-tauri/src/models/speech.rs): downloaded from Hugging Face on first use, not
+  shipped with the app; the decoding follows NeMo's and onnx-asr's (MIT, https://github.com/istupakov/onnx-asr) TDT
+  greedy search.
 
 Libraries used as dependencies (npm), listed for their metadata:
 - libphonenumber-js, MIT, Copyright (c) 2016 @catamphetamine, https://gitlab.com/catamphetamine/libphonenumber-js,
