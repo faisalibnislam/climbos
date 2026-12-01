@@ -73,4 +73,23 @@ describe("startVisiblePoll", () => {
     expect(tick).toHaveBeenCalledTimes(3);
     stop();
   });
+
+  it("asks a function for the next wait after each round (speeding up and backing off)", async () => {
+    const p = fakePage();
+    const tick = vi.fn();
+    const waits = [1000, 5000];
+    const stop = startVisiblePoll(tick, () => waits.shift() ?? 30_000, p.page);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(tick).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(tick).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(4999);
+    expect(tick).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(tick).toHaveBeenCalledTimes(3);
+    p.set(true);
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(tick).toHaveBeenCalledTimes(3);
+    stop();
+  });
 });
