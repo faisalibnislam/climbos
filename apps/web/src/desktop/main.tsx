@@ -1,6 +1,6 @@
 // The climbOS desktop bundle (stage 4): the web app's pages, routed in the window.
 import "./shims/process";
-import { createBrowserHistory, createRouter, RouterProvider } from "@tanstack/react-router";
+import { createBrowserHistory, createRouter, isNotFound, isRedirect, RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { attachRouter, navigationStarted } from "./data/cache";
@@ -29,7 +29,17 @@ export const router = createRouter({
 attachRouter(router);
 router.subscribe("onBeforeNavigate", () => navigationStarted());
 
-createRoot(document.getElementById("root")!).render(
+// A page that calls redirect() or notFound() while rendering throws the router's signal; its error
+// boundary navigates or shows not-found. React would also log it as an error ("Response"): not here.
+const routerSignal = (e: unknown) => isRedirect(e) || isNotFound(e);
+createRoot(document.getElementById("root")!, {
+  onCaughtError: (error, info) => {
+    if (!routerSignal(error)) console.error(error, info.componentStack);
+  },
+  onUncaughtError: (error, info) => {
+    if (!routerSignal(error)) console.error(error, info.componentStack);
+  },
+}).render(
   <StrictMode>
     <RouterProvider router={router} />
   </StrictMode>,
