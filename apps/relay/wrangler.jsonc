@@ -9,5 +9,7 @@
   "compatibility_date": "2026-11-01",
   "durable_objects": { "bindings": [{ "name": "TEAMS", "class_name": "TeamLog" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["TeamLog"] }],
-  "observability": { "enabled": true }
+  "observability": { "enabled": true },
+  // The address the Mac app uses (apps/mac/src/engine/sync/cloud.ts DEFAULT_RELAY).
+  "routes": [{ "pattern": "sync.climbos.app", "custom_domain": true }]
 }
