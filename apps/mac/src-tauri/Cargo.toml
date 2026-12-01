@@ -4,7 +4,11 @@ version = "1.0.1"
 description = "climbOS for Mac"
 license = "AGPL-3.0-or-later"
 edition = "2021"
-rust-version = "1.85"
+rust-version = "1.89"
+
+[workspace]
+# The Directory module builds and tests without Tauri (cargo test -p climbos-directory).
+members = [".", "directory"]
 
 [lib]
 name = "climbos_mac_lib"
@@ -37,6 +41,8 @@ tokenizers = { version = "=0.23.2", default-features = false, features = ["fancy
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls"] }
 sha2 = "0.10"
 regex = "1"
+# The Directory: DuckDB, imports, clean-up rules and the Tantivy index (directory/, stage 2).
+climbos-directory = { path = "directory" }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
@@ -65,3 +71,14 @@ codegen-units = 1
 lto = true
 opt-level = "s"
 strip = true
+
+# DuckDB, Tantivy and the Directory module are CPU-bound: built for speed, not size, like the libraries they replace
+# (the rest of the shell stays at opt-level "s").
+[profile.release.package.libduckdb-sys]
+opt-level = 3
+[profile.release.package.duckdb]
+opt-level = 3
+[profile.release.package.tantivy]
+opt-level = 3
+[profile.release.package.climbos-directory]
+opt-level = 3

@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { DuckDBConnection } from "@duckdb/node-api";
+import type { DuckDBConnection } from "./duck";
 import { lit, partitionBudgetSql, partitionedCopy, rows, type Duck } from "./duck";
 import { EMAILS_TYPE, PROV_TYPE } from "./model";
 

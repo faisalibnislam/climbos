@@ -124,14 +124,14 @@ async function main() {
     (await handleRest(pg, () => schema, { method: "POST", path, query: new URLSearchParams(), headers: {}, body, ...caller }, overrides)).body;
   const ws = (await call("rpc/create_workspace", { ws_name: "Bench", ws_slug: "bench" })) as string;
   // As the app runs it: DuckDB in its own process (CHILD=0 keeps it in this one).
-  const duck = await openDuck({ tempDir: join(work, "directory", "tmp"), memoryLimit: process.env.MEMORY, threads: process.env.THREADS ? Number(process.env.THREADS) : undefined, child: process.env.CHILD !== "0" });
+  const duck = await openDuck({ tempDir: join(work, "directory", "tmp"), memoryLimit: process.env.MEMORY, threads: process.env.THREADS ? Number(process.env.THREADS) : undefined });
   const store = new DirectoryStore(join(work, "directory"), duck);
   const model = await DirectoryModel.open(store, pg.db, { info: (m, x) => console.log(`  [model] ${m} ${JSON.stringify(x ?? {})}`), warn: console.warn });
   const overrides = directoryRpcOverrides({ pg, store, model });
   duckForRss = duck as unknown as { rss(): Promise<number> };
   const baseline = process.memoryUsage().rss;
   peak = baseline;
-  console.log(`DuckDB: memory_limit ${duck.memoryLimit}, ${duck.threads} threads; engine RSS before import ${(baseline / 1e6).toFixed(0)} MB`);
+  console.log(`DuckDB: memory_limit ${duck.memoryLimit} for heavy jobs, ${duck.everydayLimit} for searches, ${duck.threads} threads; engine RSS before import ${(baseline / 1e6).toFixed(0)} MB`);
 
   const pv = (await call("rpc/climbos_directory_preview", { path: csv }, overrides)) as { headers: string[] };
   const task = makeLocalDirectoryImport({ db: pg.db, store, storageRoot: join(work, "storage"), log: { info: () => {}, warn: console.warn }, model });
@@ -158,7 +158,7 @@ async function main() {
       lastDetail = p.detail;
     });
   }, 500);
-  await task({ directory_job_id: job_id }, { job: { attempts: 1, max_attempts: 3 } });
+  await duck.heavy(() => task({ directory_job_id: job_id }, { job: { attempts: 1, max_attempts: 3 } }));
   duck.recycle();
   clearInterval(watch);
   const total = (Date.now() - t0) / 1000;
@@ -204,7 +204,8 @@ async function main() {
       conn = c = await model.connect();
     }
     const t = Date.now();
-    const r = await fn();
+    // Builds and rebuilds get the heavy-job cap, as the app's jobs do (searches keep the everyday one).
+    const r = await duck.heavy(fn);
     console.log(`${label}: ${((Date.now() - t) / 1000).toFixed(2)} s`);
     return r;
   };
@@ -265,15 +266,43 @@ async function main() {
   console.log(`  ${JSON.stringify(applied)}; deltas ${store.manifest.delta?.length}, version unchanged at v${store.manifest.version}`);
   const t0rb = Date.now();
   await timed("full rebuild of merged people from source + change rows (then indexes and companies)", () =>
-    model.rebuild({ onProgress: (st, d) => process.env.VERBOSE && console.log(`  [${((Date.now() - t0rb) / 1000).toFixed(1)} s] ${st}: ${d}`) }),
+    duck.heavy(() => model.rebuild({ mode: "full", onProgress: (st, d) => process.env.VERBOSE && console.log(`  [${((Date.now() - t0rb) / 1000).toFixed(1)} s] ${st}: ${d}`) })),
   );
   duck.recycle();
+  // A small import afterwards (10,000 rows: half new people, half a second source for people already there), then the
+  // rebuild re-merges only the people it touched.
+  {
+    const small = join(work, "people-small-10000.csv");
+    const lines = ["First Name,Last Name,Email,Company,Website,Title,City,State,Country"];
+    for (let i = 0; i < 10_000; i++) {
+      const p = i % 2 === 0 ? ROWS + 1_000_000 + i : Math.floor((i * 7919) % Math.max(1, ROWS - 1));
+      const f = FIRST[p % FIRST.length]!;
+      const l = LAST[(p >> 3) % LAST.length]!;
+      const co = p % 400_000;
+      const [city, state, country] = PLACES[p % PLACES.length]!;
+      lines.push(`${f},${l},${f.toLowerCase().replace(/[^a-z]/g, "")}.${l.toLowerCase().replace(/[^a-z]/g, "")}${p}@company${co}.com,Company ${co} Inc,https://www.company${co}.com,Head of Partnerships,${city},${state},${country}`);
+    }
+    const { writeFileSync } = await import("node:fs");
+    writeFileSync(small, lines.join("\n"));
+    const spv = (await call("rpc/climbos_directory_preview", { path: small }, overrides)) as { headers: string[] };
+    const { job_id } = (await call("rpc/climbos_directory_import_local", { name: "Bench small", path: small, mapping: guessDirectoryMapping(spv.headers) }, overrides)) as { job_id: string };
+    phase = "small import";
+    const ts = Date.now();
+    await duck.heavy(() => task({ directory_job_id: job_id }, { job: { attempts: 1, max_attempts: 3 } }));
+    console.log(`import of 10,000 rows into ${store.manifest.totals.people.toLocaleString("en-GB")} people: ${((Date.now() - ts) / 1000).toFixed(2)} s`);
+    const inc = await timed("incremental rebuild after the 10,000-row import", () => duck.heavy(() => model.rebuild({ onProgress: () => {} })));
+    console.log(`  ${inc.mode}, ${inc.remerged.toLocaleString("en-GB")} people re-merged`);
+    duck.recycle();
+  }
   phase = "apollo searches";
   for (const [label, body] of [
     ["apollo search: no filters + 4 facets", { ws, limit: 25, facets: ["country", "seniority", "department", "employees_band"] }],
     ["apollo search: title include + country + employees band", { ws, limit: 25, person: { titles: { include: ["sales", "growth"] }, countries: ["US"] }, company: { employees: { bands: ["51-200", "201-500"] } } }],
     ["apollo search: keywords + industry + facets", { ws, limit: 25, keywords: "mary", company: { industries: { include: ["software"] } }, facets: ["industry", "state"] }],
     ["apollo search: sort by employees, page 1", { ws, limit: 50, sort: { field: "employees", dir: "desc" } }],
+    ["apollo search: keyword name word", { ws, limit: 25, keywords: "patricia" }],
+    ["apollo search: two keywords + facets", { ws, limit: 25, keywords: "mary smith", facets: ["country", "seniority"] }],
+    ["apollo search: keyword prefix + country", { ws, limit: 25, keywords: "gro", person: { countries: ["US"] } }],
   ] as const) {
     const t = Date.now();
     const r = (await call("rpc/climbos_directory_search", body, overrides)) as { total: number; people: unknown[]; tookMs: number };

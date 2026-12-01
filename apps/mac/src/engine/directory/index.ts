@@ -61,24 +61,27 @@ export async function openLocalDirectory(opts: {
 }): Promise<LocalDirectory> {
   await opts.pg.db.exec(LOCAL_DIRECTORY_SQL);
   const root = join(opts.dataDir, "directory");
-  // DuckDB runs in a process of its own, so heavy imports and rebuilds can't grow the engine and their memory is
-  // given back after each job (duck.ts). CLIMBOS_DUCK_IN_PROCESS=1 keeps it in this process (debugging).
-  const duck = await openDuck({ tempDir: join(root, "tmp"), memoryLimit: opts.memoryLimit, threads: opts.threads, child: process.env.CLIMBOS_DUCK_IN_PROCESS !== "1" });
+  // DuckDB runs in Rust (the app's shell, or climbos-dirhost without it), so heavy imports and rebuilds can't grow
+  // the engine; the database closes after each heavy job and its memory goes back to the Mac (duck.ts).
+  const duck = await openDuck({ tempDir: join(root, "tmp"), memoryLimit: opts.memoryLimit, threads: opts.threads });
   const store = new DirectoryStore(root, duck);
   const model = await DirectoryModel.open(store, opts.pg.db, opts.log);
   // Change rows made here or received from teammates are folded in as they arrive.
   model.startAutoApply();
+  // Directories built before stage 2 get their keyword index in the background.
+  void model.ensureText().catch((e: unknown) => opts.log.warn("search index build failed", { error: String(e) }));
   // Saved database connections: details in a file, passwords in the Keychain.
   const connections = new DbConnections(join(root, "connections.json"), opts.secrets ?? platformSecrets());
   const rpcs = directoryRpc({ pg: opts.pg, store, model, pickFile: opts.pickFile ?? macFilePicker, connections });
   const importTask = makeLocalDirectoryImport({ db: opts.pg.db, store, storageRoot: opts.storageRoot, log: opts.log, connections, model });
   const deleteTask = makeLocalDirectoryDelete({ pg: opts.pg, store, log: opts.log });
-  // After a heavy job DuckDB's process restarts (once nothing else is using it), so its memory goes back to the Mac.
+  // Heavy jobs get the larger memory cap (searches keep the everyday one); afterwards DuckDB closes once nothing else
+  // is using it, so its memory goes back to the Mac.
   const thenRecycle =
     (task: ImportTask): ImportTask =>
     async (payload, helpers) => {
       try {
-        await task(payload, helpers);
+        await duck.heavy(() => task(payload, helpers));
       } finally {
         duck.recycle();
       }

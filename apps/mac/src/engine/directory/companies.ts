@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirBytes } from "./store";
 import { join } from "node:path";
-import type { DuckDBConnection } from "@duckdb/node-api";
+import type { DuckDBConnection } from "./duck";
 import { lit, partitionedCopy, rows } from "./duck";
 import { COMPANY_FIELDS, COMPANY_PROV_TYPE } from "./model";
 

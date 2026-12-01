@@ -95,7 +95,7 @@ beforeAll(async () => {
   await pg.db.query("insert into public.platform_admins (user_id, role, added_by) values ($1, 'owner', $1)", [admin]);
   ws = (await viaSql("rpc/create_workspace", { ws_name: "Formkit", ws_slug: "formkit" })).body as string;
   await pg.db.query("insert into public.outreach_platform_suppressions (value, reason, source) values ('sup@spam.com', 'test', 'admin')");
-  duck = await openDuck({ tempDir: join(tmp, "duck-tmp"), threads: 2, memoryLimit: "1GB", child: process.env.DUCK_CHILD === "1" });
+  duck = await openDuck({ tempDir: join(tmp, "duck-tmp"), threads: 2, memoryLimit: "1GB" });
   store = new DirectoryStore(join(tmp, "directory"), duck);
   model = await DirectoryModel.open(store, pg.db);
   overrides = directoryRpcOverrides({ pg, store, model });

@@ -33,7 +33,7 @@ The download is about 485 MB, and three processes run. Windows would mean shippi
 | Finding teammates on the local network | An existing Rust mDNS library behind two commands (announce, browse) | **Rust** (small module) |
 | Window, menus, platform glue | The existing Tauri shell | Rust |
 
-Custom Rust stays at two small modules plus the shell. Everything else is TypeScript or plugins Tauri maintains.
+Custom Rust stays at two small modules plus the shell (the Directory's is a crate of its own, `src-tauri/directory`). Everything else is TypeScript or plugins Tauri maintains.
 
 ## Stages
 
@@ -55,16 +55,29 @@ Each stage ships as a normal update (patch or big update per the version rules) 
   - Size: 525.0 → 515.8 MB (playwright-core −13.6 MB; the shell grows 4.9 → 9.6 MB with the plugins).
   - Windows notes: the page reader's request blocking needs WebView2's `WebResourceRequested` (noted in the module); everything else is cross-platform Tauri API or plain Rust.
 
-### 2. Directory, imports and clean-up in Rust
-- DuckDB through `duckdb-rs`, with the current Parquet layout, search table and facets.
-- **Imports in Rust:** CSV, Excel, JSON, Parquet and database dumps are parsed in Rust (streaming, with progress events), several times faster than JavaScript and with less memory.
-- **Clean-up rules in Rust:** the rules in `packages/leads/src/clean/` (names, titles, seniority and department, emails, nicknames) run as a Rust module over batches, or as DuckDB SQL where that is simpler. The TypeScript rules stay as the reference and the tests check both agree.
-- **Incremental rebuild:** only the blocks whose rows changed are re-merged, never all 300M. This is the biggest win for memory and time.
-- **Search index on disk (Tantivy, a Rust Lucene-style engine):** keyword and name search read index files from disk, so memory stays small at any size. DuckDB keeps filters, counts and facets.
-- **Smaller memory caps:** about 512 MB for everyday searching, with the larger cap only during imports and rebuilds; anything beyond spills to disk.
-- The memory and rebuild work from the 300M study (`mac/dir-model`) carries over, since it's the same DuckDB engine and SQL.
-- Remove `@duckdb/node-api` and the DuckDB child process.
-- **Done when:** all directory and data tests pass against the Rust module; at 50M, search is no slower than 1.0.00, an incremental rebuild after a small import takes seconds, and peak memory stays under about 2 GB.
+### 2. Directory, imports and clean-up in Rust (built 2026-12-01, branch `mac/stage2-directory`)
+- ✅ **DuckDB through `duckdb-rs`** (`src-tauri/directory`, crate `climbos-directory`, `duckdb = "=1.10506.1"`: DuckDB 1.5.6, the version node-api bundled, so existing Parquet files read unchanged). The shell answers the engine's `duck.*` requests (run, read, appenders, DuckDB's progress estimate, interrupt, several named databases), so the engine's SQL for search, facets, merge and rebuild, key indexes, lookups and Admin › Data runs there unchanged. The module talks to DuckDB through duckdb-rs's bundled C API (`duckdb::ffi`): the high-level `Connection` hides the handle that progress and interrupt need. `climbos-dirhost` answers the same lines for tests, the bench and a bare `node dist-engine/main.mjs`. Overture (Find) runs on it too, with httpfs.
+- ✅ **Imports in Rust:** CSV, Excel (calamine's streaming reader), JSON and NDJSON, Parquet, plain pg_dump and mysqldump (never executed), pg_dump archives through the Mac's pg_restore, and SQLite (rusqlite), streaming with progress events and resume cursors (`dir.source.*`). Live Postgres and MySQL imports stay in TypeScript (`databases.ts`): they wait on the network, not the CPU.
+- ✅ **Clean-up rules in Rust** (`src/clean/`): names, titles with seniority and department, companies, places, industries and sizes, which the import ran in TypeScript once per distinct value (`dir.fill_lookups`). Emails, phones, links and postcodes stay DuckDB SQL built from the TypeScript lists (already parity-tested). Word lists come from the TypeScript by a generator (`scripts/clean-data.mjs --check`). `clean-parity.test.ts` runs 8,233 values through 18 functions both ways: identical.
+- ✅ **Incremental rebuild:** `rebuild-state.json` keeps the trust ranking the records were merged with and the ids changed since (each import's new and touched people, each batch of changes). The rebuild job re-merges just those in passes of up to 150k (one delta each); after a trust change only people with more than one source or with changes. Over 30% of the directory (and 2M people) it does a full rebuild; `{"full": true}` forces one.
+- ✅ **Tantivy index on disk** beside each search-table version (`search/v<N>/text`): built with the table, updated with its deltas, erased people merged out of its files. Keyword searches take the matching ids from it (`dir.index.match` → a temp table on the query's connection); DuckDB does filters, counts, facets and sorting. A directory from before gets its index in the background; until then searches scan the words as before.
+- ✅ **Memory caps:** 512 MB for searches; imports, rebuilds, deletes, enrichment and change batches run inside `Duck.heavy` with the larger cap (an eighth of the Mac's memory, 2 GB on 16 GB). DuckDB closes after heavy jobs and macOS gets the freed pages back (`malloc_zone_pressure_relief`).
+- ✅ `@duckdb/node-api` and the DuckDB child process are out of the Mac app (the server worker keeps its own for Overture).
+- **Window mode (stage 3):** `window-main.ts` uses the same shell requests, so the Directory works with `CLIMBOS_RUNTIME=window` too. When Node goes (stage 5) the SQL builders move into the window and call the same `duck.*`/`dir.*` commands through a Tauri command instead of stdio; nothing in Rust changes.
+- **Done when:** all directory and data tests pass against the Rust module ✅; at 50M, search is no slower than 1.0.00 ✅ except sorting by employees (22% slower); an incremental rebuild after a small import takes seconds ✅; peak memory under about 2 GB ✗ (see below).
+- **Measured** (M5 Pro, 48 GB, other builders loading the machine, heavy cap 2 GB, 8 threads; 1.0.00 code at 4c5e39e against this branch, same synthetic files):
+
+  | Measure | 10M before | 10M after | 50M before | 50M after |
+  |---|---|---|---|---|
+  | Import | 151 s | 120 s | 588 s | 570 s |
+  | Full rebuild (then indexes, companies, search table) | 95 s | 97 s | 538 s | 438 s |
+  | Rebuild after a 10,000-row import | 95 s (always full) | 3.9 s | 538 s (always full) | 12 s |
+  | Searches, Apollo-style (filters, facets, sort) | 134–220 ms | 129–242 ms | 491–930 ms | 448–780 ms; sort by employees 722 ms (1.0.00: 591) |
+  | Keyword searches (name word, two words + facets) | 640, 629 ms | 344, 381 ms | 1,702, 1,770 ms | 1,267, 1,078 ms |
+  | Peak footprint (engine + DuckDB) | 6.24 GB | 7.03 GB (full rebuild); 1.5–2.0 GB for a small import, the incremental rebuild and searches | 7.01 GB | 9.51 GB (search index build reading a materialised result; streamed since: 1.6 → 0.7 GB at 10M) |
+
+  50M searches are medians of three on the same directory without the bench's deltas (with two deltas from the incremental rebuild: 514–884 ms); everything else is one bench run. Searches need 1 GB from 20M people (512 MB ran out of memory on keyword searches at 50M); a search past its cap retries with the heavy cap. A 10,000-row import still rewrites the whole people version (22 s at 10M, 344 s at 50M): folding small imports in as deltas is next. The engine (Node + PGlite) is about 1.3 GB of each peak. DuckDB's own buffers stay within the cap; the rest is Parquet buffers per thread and memory macOS hasn't reclaimed yet. Getting the whole app under 2 GB needs stage 3's PGlite move and a lower heavy cap (1 GB) measured at 50M.
+  - Size: shell binary 9.6 → 55.4 MB (DuckDB, Tantivy, calamine, SQLite); engine resources 188.8 → 80 MB (no node-api).
 
 ### 2b. Local AI models for enrichment (built 2026-12-01, branch `mac/stage2b-models`)
 

@@ -14,6 +14,9 @@ import { loadReacherConfig } from "../../../worker/src/platform-keys";
 import { searchFor } from "../../../worker/src/search";
 import { reacherVerify } from "@climbos/leads";
 import { openLocalDirectory, type LocalDirectory } from "./directory";
+import { useShell } from "./directory/host";
+import { makeRustOvertureQuery } from "./directory/overture";
+import { runDirectoryCheck } from "./directory/check";
 import { openLocalData, type LocalData } from "./data";
 import { HelperRegistry } from "./helpers";
 import { JobRunner } from "./jobs";
@@ -205,6 +208,8 @@ async function joinTeam(bundle: TeamBundle): Promise<void> {
 const shell = createShellClient((line) => process.stdout.write(line), process.env.CLIMBOS_SHELL === "tauri");
 /** The local AI models for enrichment (stage 2b), once the database is open. */
 let localModels: LocalModelsService | null = null;
+// The Directory's DuckDB, readers and search index are the shell's too (directory/host.ts, stage 2).
+useShell(shell);
 // The app closed its end (it quit or crashed): nothing more can be sent, and the engine is stopping anyway.
 process.stdout.on("error", () => shell.close("The app has closed."));
 
@@ -383,8 +388,11 @@ async function startJobs(keys: LocalKeys): Promise<void> {
   // Enrichment's website lookup asks the Parquet Directory (merged companies) instead of directory_people.
   // The local AI models (stage 2b): after a website is read, and for news headlines the rules can't place; each step has its switch.
   const models = localModels;
+  // Overture runs on the Rust DuckDB (no @duckdb/node-api in the Mac app).
+  const overtureQuery = config.overture.enabled ? makeRustOvertureQuery({ memoryLimit: `${config.overture.memoryLimitMb}MB`, threads: config.overture.threads }) : null;
   const worker = buildWorker(config, db, log, {
     render,
+    overtureQuery,
     ...(directory ? { directoryDomain: (name: string) => directory!.model.companyDomain(name) } : {}),
     ...(models && shell.available ? { refineFacts: models.refineFacts, classifyHeadlines: models.classifyHeadlines } : {}),
   });
@@ -659,6 +667,12 @@ async function start(): Promise<void> {
       searchService: async () => searchFor(workerDatabase(), { ...process.env, ...appEnv(localKeys()) })(null),
     },
   });
+  // Release launch checks: import a file into the Directory and search it (directory/check.ts).
+  if (process.env.CLIMBOS_DIRECTORY_CHECK) {
+    const file = process.env.CLIMBOS_DIRECTORY_CHECK;
+    const d = directory;
+    void runDirectoryCheck(d, pg, file, DATA_DIR).catch((e: unknown) => process.stderr.write(`[directory] check failed: ${String(e)}\n`));
+  }
   data = await openLocalData({
     pg,
     directory,

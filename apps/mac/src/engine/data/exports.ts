@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readdirSync, renameSync, statSync } from "node:fs";
 import { join } from "node:path";
-import type { DuckDBValue } from "@duckdb/node-api";
+import type { DuckDBValue } from "../directory/duck";
 import { lit, rows, runWithProgress } from "../directory/duck";
 import { short, size } from "../directory/import";
 import type { DirectoryStore } from "../directory/store";

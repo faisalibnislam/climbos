@@ -1,6 +1,6 @@
 import { rmSync } from "node:fs";
 import { join } from "node:path";
-import type { DuckDBConnection } from "@duckdb/node-api";
+import type { DuckDBConnection } from "./duck";
 import { lit, rows } from "./duck";
 import { keysSql, type IndexName, type KeyIndexes } from "./keys";
 

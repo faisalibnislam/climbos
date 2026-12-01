@@ -136,9 +136,9 @@ export function verifyApp(app, { version, build, notarized = false }) {
   for (const banned of ["get-task-allow", "com.apple.security.app-sandbox", "com.apple.security.cs.allow-jit"]) if (appEnt.includes(banned)) problems.push(`the app's entitlements have ${banned}`);
   const unsigned = machOFiles(join(app, "Contents", "Resources")).filter((f) => !read("codesign", ["-dv", "--verbose=2", f]).out.includes(`TeamIdentifier=${TEAM}`));
   if (unsigned.length) problems.push(`native files not signed by the team:\n    ${unsigned.join("\n    ")}`);
-  const duck = join(app, "Contents", "Resources", "dist-engine", "node_modules", "@duckdb", "node-bindings-darwin-arm64", "duckdb.node");
-  if (!existsSync(duck)) problems.push("DuckDB's duckdb.node isn't in the bundle");
-  else notes.push("duckdb.node signed by the team");
+  // DuckDB is in the shell binary (src-tauri/directory, stage 2): a leftover node-api copy would be a second DuckDB.
+  if (existsSync(join(app, "Contents", "Resources", "dist-engine", "node_modules", "@duckdb"))) problems.push("@duckdb/node-api is in the bundle (DuckDB runs in the shell now)");
+  else notes.push("DuckDB built into the shell (no node-api copy)");
   const fw = join(app, "Contents", "Frameworks", "Sparkle.framework");
   if (!existsSync(fw)) problems.push("no Sparkle.framework");
   else {
