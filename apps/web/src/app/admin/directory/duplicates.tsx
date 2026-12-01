@@ -162,7 +162,7 @@ export function PossibleDuplicates() {
         <div className="flex flex-wrap items-center gap-2">
           <Select
             size="sm"
-            className="w-36"
+            className="w-48"
             aria-label="Record type"
             value={view.type}
             onValueChange={(v) => changeView({ type: v as ViewFilter["type"] })}
