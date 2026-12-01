@@ -27,7 +27,7 @@ import { makeCombinedFind, OVERTURE_TIMEOUT_MS } from "./lead-sources";
 import type { Log } from "./log";
 import { makeOvertureQuery } from "./overture";
 import { makeBrowserRenderer, type BrowserLauncher } from "./browser-render";
-import type { PageRenderer } from "@climbos/leads";
+import type { OvertureQuery, PageRenderer } from "@climbos/leads";
 import { searchFor } from "./search";
 import { enrichDepsFromEnv, knownWebsite } from "./tasks/enrich-company";
 import { storageFiles } from "./tasks/directory";
@@ -43,6 +43,8 @@ export type BuildWorkerOptions = {
   render?: PageRenderer | null;
   /** The Directory's most common domain for a company name (the Mac app's Parquet Directory); default directory_people. */
   directoryDomain?: (name: string) => Promise<string | null>;
+  /** Overture queries on another DuckDB (the Mac app's Rust one); default this worker's own @duckdb/node-api. */
+  overtureQuery?: (OvertureQuery & { close: () => void }) | null;
 };
 
 export function buildWorker(config: Config, db: Database, log: Log, options: BuildWorkerOptions = {}): { taskList: TaskList; close: () => void } {
@@ -58,12 +60,14 @@ export function buildWorker(config: Config, db: Database, log: Log, options: Bui
         onError: (error) => log.warn("page rendering unavailable", { error }),
       })
     : null;
-  const overtureQuery = config.overture.enabled
-  ? makeOvertureQuery({
+  const overtureQuery = !config.overture.enabled
+  ? undefined
+  : options.overtureQuery !== undefined
+  ? options.overtureQuery ?? undefined
+  : makeOvertureQuery({
       memoryLimit: `${config.overture.memoryLimitMb}MB`,
       threads: config.overture.threads,
-    })
-  : undefined;
+    });
 const findBusinesses = makeCombinedFind({
   area: (input) => resolveSearchArea(input),
   osm: (category, area, limit) => searchOpenStreetMap(category, area, limit),

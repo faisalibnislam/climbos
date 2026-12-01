@@ -124,7 +124,7 @@ async function main() {
     (await handleRest(pg, () => schema, { method: "POST", path, query: new URLSearchParams(), headers: {}, body, ...caller }, overrides)).body;
   const ws = (await call("rpc/create_workspace", { ws_name: "Bench", ws_slug: "bench" })) as string;
   // As the app runs it: DuckDB in its own process (CHILD=0 keeps it in this one).
-  const duck = await openDuck({ tempDir: join(work, "directory", "tmp"), memoryLimit: process.env.MEMORY, threads: process.env.THREADS ? Number(process.env.THREADS) : undefined, child: process.env.CHILD !== "0" });
+  const duck = await openDuck({ tempDir: join(work, "directory", "tmp"), memoryLimit: process.env.MEMORY, threads: process.env.THREADS ? Number(process.env.THREADS) : undefined });
   const store = new DirectoryStore(join(work, "directory"), duck);
   const model = await DirectoryModel.open(store, pg.db, { info: (m, x) => console.log(`  [model] ${m} ${JSON.stringify(x ?? {})}`), warn: console.warn });
   const overrides = directoryRpcOverrides({ pg, store, model });

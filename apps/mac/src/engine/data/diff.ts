@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readdirSync, renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import type { DuckDBConnection } from "@duckdb/node-api";
+import type { DuckDBConnection } from "../directory/duck";
 import { lit, rows } from "../directory/duck";
 import { left, oneAhead, short, type ImportTask } from "../directory/import";
 import type { DirectoryModel } from "../directory/merged";

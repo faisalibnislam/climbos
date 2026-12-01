@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { PGlite } from "@electric-sql/pglite";
-import type { DuckDBConnection } from "@duckdb/node-api";
+import type { DuckDBConnection } from "./duck";
 import { BLOCKED_COUNTRIES } from "@climbos/leads/directory";
 import { CompanyStore, COMPANY_KEY_SQL } from "./companies";
 import { lit, partitionedCopy, rows, runWithProgress, type QueryProgress } from "./duck";

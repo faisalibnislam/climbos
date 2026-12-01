@@ -1,6 +1,6 @@
 import { readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import type { DuckDBConnection } from "@duckdb/node-api";
+import type { DuckDBConnection } from "./duck";
 import type { LocalPg } from "../local-supabase/pg";
 import { lit, rows, runWithProgress } from "./duck";
 import { left, short, size, type ImportLog, type ImportTask } from "./import";

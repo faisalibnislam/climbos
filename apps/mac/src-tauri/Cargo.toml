@@ -4,7 +4,11 @@ version = "1.0.0"
 description = "climbOS for Mac"
 license = "AGPL-3.0-or-later"
 edition = "2021"
-rust-version = "1.85"
+rust-version = "1.89"
+
+[workspace]
+# The Directory module builds and tests without Tauri (cargo test -p climbos-directory).
+members = [".", "directory"]
 
 [lib]
 name = "climbos_mac_lib"
@@ -30,6 +34,8 @@ tauri-plugin-single-instance = "=2.5.5"
 tauri-plugin-updater = "=2.14.1"
 # Finding teammates on the local network (src/mdns.rs), replacing the engine's bonjour-service.
 mdns-sd = "=0.22.0"
+# The Directory: DuckDB, imports, clean-up rules and the Tantivy index (directory/, stage 2).
+climbos-directory = { path = "directory" }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

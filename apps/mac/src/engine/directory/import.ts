@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, rmSync, statfsSync, statSync } from "node:fs";
 import { join } from "node:path";
 import type { PGlite } from "@electric-sql/pglite";
-import type { DuckDBConnection } from "@duckdb/node-api";
+import type { DuckDBConnection } from "./duck";
 import type { DirectoryMapping } from "@climbos/leads/directory";
 import { lit, partitionedCopy, rows, runWithProgress } from "./duck";
 import { CLEAN_RULE_KEYS, cleanupSummary } from "@climbos/leads/clean";

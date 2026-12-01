@@ -419,7 +419,7 @@ export function makeLocalDirectoryEnrich(deps: LocalEnrichDeps) {
  * fields they lack. A key shared by many records says little, so those are
  * skipped. The best key wins per field.
  */
-async function directoryFindings(c: import("@duckdb/node-api").DuckDBConnection, model: DirectoryModel): Promise<{ id: number; field: string; value: string; confidence: number; from: number; ix: string }[]> {
+async function directoryFindings(c: import("./duck").DuckDBConnection, model: DirectoryModel): Promise<{ id: number; field: string; value: string; confidence: number; from: number; ix: string }[]> {
   if (!model.indexes.ready) return [];
   await c.run(`create or replace temp table e_keys as select * from ${keysSql("e_batch")} where ix in ('social', 'phone', 'name_company', 'name_postcode') and k is not null`);
   await c.run("create or replace temp table e_hits (id bigint, other bigint, ix varchar)");

@@ -64,7 +64,7 @@ export function dataRpcOverrides(deps: DataRpcDeps): Map<string, RpcOverride> {
   const { pg, store, dataDir } = deps;
   const db = pg.db;
   const manager = (caller: RpcCaller, owner = false) => requireDataManager(pg, caller, { owner });
-  const duckRows = async <T>(sql: string, prep?: (c: import("@duckdb/node-api").DuckDBConnection) => Promise<void>) => {
+  const duckRows = async <T>(sql: string, prep?: (c: import("../directory/duck").DuckDBConnection) => Promise<void>) => {
     const c = await store.duck.connect();
     try {
       await prep?.(c);

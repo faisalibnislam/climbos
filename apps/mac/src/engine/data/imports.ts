@@ -1,7 +1,7 @@
 import { existsSync, rmSync } from "node:fs";
 import { basename, join } from "node:path";
 import type { PGlite } from "@electric-sql/pglite";
-import type { DuckDBConnection } from "@duckdb/node-api";
+import type { DuckDBConnection } from "../directory/duck";
 import type { DirectoryMapping } from "@climbos/leads/directory";
 import { lit, rows } from "../directory/duck";
 import { short, type ImportTask } from "../directory/import";

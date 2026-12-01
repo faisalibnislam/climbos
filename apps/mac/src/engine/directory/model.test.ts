@@ -80,7 +80,7 @@ beforeAll(async () => {
   await pg.db.exec(LOCAL_DIRECTORY_SQL);
   admin = (await pg.db.query<{ id: string }>("insert into auth.users (email, raw_user_meta_data) values ('owner@example.com', '{}') returning id")).rows[0]!.id;
   await pg.db.query("insert into public.platform_admins (user_id, role, added_by) values ($1, 'owner', $1)", [admin]);
-  duck = await openDuck({ tempDir: join(tmp, "duck-tmp"), threads: 2, memoryLimit: "1GB", child: process.env.DUCK_CHILD === "1" });
+  duck = await openDuck({ tempDir: join(tmp, "duck-tmp"), threads: 2, memoryLimit: "1GB" });
   store = new DirectoryStore(join(tmp, "directory"), duck);
   model = await DirectoryModel.open(store, pg.db);
   schema = await loadSchema(pg.db);

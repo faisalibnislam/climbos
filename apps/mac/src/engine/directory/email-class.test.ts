@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { DuckDBConnection } from "@duckdb/node-api";
+import type { DuckDBConnection } from "./duck";
 import { emailClass, emailNameMatch, FREE_MAIL_DOMAINS } from "@climbos/leads/clean";
 import { lit, openDuck, rows, type Duck } from "./duck";
 import { rankMacros } from "./model";

@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { PGlite } from "@electric-sql/pglite";
-import type { DuckDBConnection } from "@duckdb/node-api";
+import type { DuckDBConnection } from "../directory/duck";
 import { lit, rows } from "../directory/duck";
 import type { DirectoryStore } from "../directory/store";
 import type { LocalPg } from "../local-supabase/pg";
