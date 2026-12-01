@@ -1,0 +1,160 @@
+//! What the computer can afford: its memory tier, memory pressure and battery,
+//! so model work pauses on battery below 20% and under memory pressure.
+
+use serde::Serialize;
+
+/// Memory tiers (docs/mac-architecture-plan.md 2b): 8 GB Macs get embeddings and GLiNER, 16 GB adds
+/// Qwen3-1.7B, 24 GB or more uses Qwen3-4B.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub enum Tier {
+    #[serde(rename = "8gb")]
+    Small,
+    #[serde(rename = "16gb")]
+    Medium,
+    #[serde(rename = "24gb")]
+    Large,
+}
+
+pub fn tier_for(total_bytes: u64) -> Tier {
+    let gib = total_bytes as f64 / (1u64 << 30) as f64;
+    if gib < 12.0 {
+        Tier::Small
+    } else if gib < 20.0 {
+        Tier::Medium
+    } else {
+        Tier::Large
+    }
+}
+
+/// `CLIMBOS_MODELS_TIER=8gb|16gb|24gb` pretends to be a smaller (or larger) Mac, for testing the tiers.
+pub fn tier() -> Tier {
+    match std::env::var("CLIMBOS_MODELS_TIER").as_deref() {
+        Ok("8gb") => Tier::Small,
+        Ok("16gb") => Tier::Medium,
+        Ok("24gb") => Tier::Large,
+        _ => tier_for(total_memory()),
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn sysctl_u64(name: &str) -> Option<u64> {
+    let cname = std::ffi::CString::new(name).ok()?;
+    let mut value: u64 = 0;
+    let mut size = std::mem::size_of::<u64>();
+    // SAFETY: value is a u64 buffer of `size` bytes; the name is NUL-terminated.
+    let rc = unsafe { libc::sysctlbyname(cname.as_ptr(), (&mut value as *mut u64).cast(), &mut size, std::ptr::null_mut(), 0) };
+    if rc != 0 {
+        return None;
+    }
+    // Some keys are 32-bit: only the low bytes were written.
+    Some(if size == 4 { value & 0xffff_ffff } else { value })
+}
+
+pub fn total_memory() -> u64 {
+    #[cfg(target_os = "macos")]
+    {
+        sysctl_u64("hw.memsize").unwrap_or(8 << 30)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        8 << 30
+    }
+}
+
+/// "normal", "warning" or "critical" (macOS's memory pressure level).
+pub fn memory_pressure() -> &'static str {
+    #[cfg(target_os = "macos")]
+    {
+        match sysctl_u64("kern.memorystatus_vm_pressure_level") {
+            Some(4) => "critical",
+            Some(2) => "warning",
+            _ => "normal",
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        "normal"
+    }
+}
+
+/// Peak memory of this process so far, in bytes.
+pub fn peak_rss() -> u64 {
+    #[cfg(unix)]
+    {
+        // SAFETY: getrusage fills the struct it is given.
+        let mut usage: libc::rusage = unsafe { std::mem::zeroed() };
+        if unsafe { libc::getrusage(libc::RUSAGE_SELF, &mut usage) } != 0 {
+            return 0;
+        }
+        // Bytes on macOS, kilobytes elsewhere.
+        let v = usage.ru_maxrss as u64;
+        if cfg!(target_os = "macos") {
+            v
+        } else {
+            v * 1024
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        0
+    }
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Power {
+    pub on_battery: bool,
+    pub battery_percent: Option<u8>,
+}
+
+/// From `pmset -g batt`: "Now drawing from 'Battery Power'" … "\t-InternalBattery-0 (id=…)\t83%; discharging; …".
+pub fn parse_pmset(out: &str) -> Power {
+    let on_battery = out.contains("'Battery Power'");
+    let battery_percent = out
+        .split(|c: char| c.is_whitespace() || c == ';')
+        .find_map(|w| w.strip_suffix('%').and_then(|n| n.parse::<u8>().ok()));
+    Power { on_battery, battery_percent }
+}
+
+pub fn power() -> Power {
+    #[cfg(target_os = "macos")]
+    {
+        match std::process::Command::new("/usr/bin/pmset").args(["-g", "batt"]).output() {
+            Ok(o) => parse_pmset(&String::from_utf8_lossy(&o.stdout)),
+            Err(_) => Power { on_battery: false, battery_percent: None },
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        Power { on_battery: false, battery_percent: None }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tiers_follow_total_memory() {
+        assert_eq!(tier_for(8 << 30), Tier::Small);
+        assert_eq!(tier_for(16 << 30), Tier::Medium);
+        assert_eq!(tier_for(18 << 30), Tier::Medium);
+        assert_eq!(tier_for(24 << 30), Tier::Large);
+        assert_eq!(tier_for(48 << 30), Tier::Large);
+    }
+
+    #[test]
+    fn reads_pmset() {
+        let batt = "Now drawing from 'Battery Power'\n -InternalBattery-0 (id=4653155)\t17%; discharging; 1:02 remaining present: true\n";
+        assert_eq!(parse_pmset(batt), Power { on_battery: true, battery_percent: Some(17) });
+        let ac = "Now drawing from 'AC Power'\n -InternalBattery-0 (id=4653155)\t100%; charged; 0:00 remaining present: true\n";
+        assert_eq!(parse_pmset(ac), Power { on_battery: false, battery_percent: Some(100) });
+        assert_eq!(parse_pmset("Now drawing from 'AC Power'\n"), Power { on_battery: false, battery_percent: None });
+    }
+
+    #[test]
+    fn this_mac_has_memory() {
+        assert!(total_memory() >= 4 << 30);
+        assert!(["normal", "warning", "critical"].contains(&memory_pressure()));
+    }
+}

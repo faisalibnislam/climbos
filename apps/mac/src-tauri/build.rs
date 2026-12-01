@@ -7,8 +7,20 @@ fn main() {
     ensure_node_sidecar(&manifest);
     if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
         build_updates(&manifest);
+        link_compiler_runtime();
     }
     tauri_build::build()
+}
+
+/// ONNX Runtime's static library (ort, src/models/) checks the macOS version with `@available`, which needs
+/// clang's runtime (`___isPlatformVersionAtLeast`); the release link with LTO doesn't add it on its own.
+fn link_compiler_runtime() {
+    let Ok(out) = Command::new("clang").arg("--print-runtime-dir").output() else { return };
+    let dir = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    if !dir.is_empty() && Path::new(&dir).join("libclang_rt.osx.a").exists() {
+        println!("cargo:rustc-link-search=native={dir}");
+        println!("cargo:rustc-link-lib=static=clang_rt.osx");
+    }
 }
 
 /// tauri-build refuses to build without the Node sidecar (bundle.externalBin). The build scripts make it with
