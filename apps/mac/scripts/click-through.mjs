@@ -73,11 +73,18 @@ export async function signInAndOut(app, data, tour) {
   delete env.CLIMBOS_DEV_USER;
   const lines = [];
   const child = launchApp(app, env, lines);
-  const out = { signedIn: false, signedOut: false, interfaceUrl: null, launchPageUrl: null, log: lines };
+  const out = { signedIn: false, errorsReachLog: false, signedOut: false, interfaceUrl: null, launchPageUrl: null, log: lines };
   try {
     const shown = await waitFor("the interface as the returning person", () => readLog(lines).loads.find((l) => isInterface(l.url)), 180_000, () => lines.slice(-30).join("\n"));
     out.signedIn = true;
     out.interfaceUrl = shown.url;
+    // An error in the window reaches the app's log (report.ts → /__climbos/client-log through the shell and the engine).
+    const probe = `click-through probe ${Date.now()}`;
+    writeFileSync(tour, `60000\n!js console.error(${JSON.stringify(probe)})\n`);
+    await waitFor("the window's error in the log", () => readLog(lines).reports.some((r) => r.level === "error" && r.message.includes(probe)), 30_000, () => lines.slice(-30).join("\n"));
+    writeFileSync(tour, "");
+    out.errorsReachLog = true;
+    await sleep(1000);
     const before = readLog(lines).loads.length;
     // What the account menu's Sign out does (apps/web/src/desktop/data/engine.ts signOutOfDesktop).
     const script = "fetch('/__climbos/session/signout',{method:'POST'}).finally(()=>location.assign('/__climbos/signed-out'))";
@@ -167,11 +174,11 @@ async function main() {
   for (const r of bad) for (const m of [...r.errors, ...r.warnings]) console.log(`    ${r.page}: ${m}`);
   console.log(`\n${results.length - bad.length} of ${results.length} pages clean.`);
   console.log(`Interface: ${interfaceUrl ? new URL(interfaceUrl).protocol : "–"}// · local web server: ${localServer ? "started" : "none"}`);
-  if (signing) console.log(`Sign-in as a returning person: ${signing.signedIn ? `✓ (${signing.interfaceUrl})` : "✗"} · Sign out: ${signing.signedOut ? `✓ (back to ${signing.launchPageUrl})` : "✗"}${signing.error ? ` · ${signing.error}` : ""}`);
+  if (signing) console.log(`Sign-in as a returning person: ${signing.signedIn ? `✓ (${signing.interfaceUrl})` : "✗"} · window errors in the log: ${signing.errorsReachLog ? "✓" : "✗"} · Sign out: ${signing.signedOut ? `✓ (back to ${signing.launchPageUrl})` : "✗"}${signing.error ? ` · ${signing.error}` : ""}`);
   const outFile = val("--json", null);
   if (outFile) writeFileSync(outFile, JSON.stringify({ ids, results, interfaceUrl, localServer, signing: signing && { ...signing, log: signing.log.filter((l) => !l.startsWith("[jobs]")).slice(-200) }, appLog: lines.filter((l) => !l.startsWith("[jobs]")).slice(-400) }, null, 1));
   if (!argv.includes("--keep")) rmSync(data, { recursive: true, force: true });
-  process.exit(bad.length || (signing && !(signing.signedIn && signing.signedOut)) ? 1 : 0);
+  process.exit(bad.length || (signing && !(signing.signedIn && signing.errorsReachLog && signing.signedOut)) ? 1 : 0);
 }
 
 if (process.argv[1] === new URL(import.meta.url).pathname) main().catch((e) => {
