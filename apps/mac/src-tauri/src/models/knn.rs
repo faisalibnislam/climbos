@@ -23,12 +23,23 @@ fn dot(a: &[i8], b: &[i8]) -> i32 {
 fn dot4(q: [&[i8]; 4], c: &[i8]) -> [i32; 4] {
     #[cfg(target_arch = "aarch64")]
     {
-        if c.len() % 16 == 0 && std::arch::is_aarch64_feature_detected!("dotprod") {
+        if c.len().is_multiple_of(16) && std::arch::is_aarch64_feature_detected!("dotprod") {
             // SAFETY: the dotprod feature was just detected, and every slice is c.len() long, a multiple of 16.
             return unsafe { dot4_sdot(q, c) };
         }
     }
     [dot(q[0], c), dot(q[1], c), dot(q[2], c), dot(q[3], c)]
+}
+
+/// One SDOT instruction: 16 int8 products summed into four int32 lanes. Written as assembly because
+/// the vdotq_s32 intrinsic needs Rust 1.98 and the app builds on 1.89.
+#[cfg(target_arch = "aarch64")]
+#[target_feature(enable = "dotprod")]
+#[inline]
+unsafe fn sdot(acc: std::arch::aarch64::int32x4_t, a: std::arch::aarch64::int8x16_t, b: std::arch::aarch64::int8x16_t) -> std::arch::aarch64::int32x4_t {
+    let mut acc = acc;
+    std::arch::asm!("sdot {0:v}.4s, {1:v}.16b, {2:v}.16b", inout(vreg) acc, in(vreg) a, in(vreg) b, options(pure, nomem, nostack));
+    acc
 }
 
 #[cfg(target_arch = "aarch64")]
@@ -39,10 +50,10 @@ unsafe fn dot4_sdot(q: [&[i8]; 4], c: &[i8]) -> [i32; 4] {
     let mut i = 0;
     while i < c.len() {
         let v = vld1q_s8(c.as_ptr().add(i));
-        a0 = vdotq_s32(a0, vld1q_s8(q[0].as_ptr().add(i)), v);
-        a1 = vdotq_s32(a1, vld1q_s8(q[1].as_ptr().add(i)), v);
-        a2 = vdotq_s32(a2, vld1q_s8(q[2].as_ptr().add(i)), v);
-        a3 = vdotq_s32(a3, vld1q_s8(q[3].as_ptr().add(i)), v);
+        a0 = sdot(a0, vld1q_s8(q[0].as_ptr().add(i)), v);
+        a1 = sdot(a1, vld1q_s8(q[1].as_ptr().add(i)), v);
+        a2 = sdot(a2, vld1q_s8(q[2].as_ptr().add(i)), v);
+        a3 = sdot(a3, vld1q_s8(q[3].as_ptr().add(i)), v);
         i += 16;
     }
     [vaddvq_s32(a0), vaddvq_s32(a1), vaddvq_s32(a2), vaddvq_s32(a3)]
@@ -81,7 +92,7 @@ impl Top {
 /// Each row's k nearest other rows: (indices, cosine scores), row-major, n * k each. Rows short of
 /// k others (n <= k) are padded with u32::MAX and -1.0.
 pub fn knn(data: &[i8], dims: usize, k: usize, threads: usize) -> (Vec<u32>, Vec<f32>) {
-    let n = if dims == 0 { 0 } else { data.len() / dims };
+    let n = data.len().checked_div(dims).unwrap_or(0);
     let k = k.max(1);
     let mut idx = vec![u32::MAX; n * k];
     let mut score = vec![-1f32; n * k];
