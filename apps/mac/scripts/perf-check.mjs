@@ -222,10 +222,10 @@ async function seedWorkspace(s, companies) {
   return { wsId, slug };
 }
 
-/** The pages a person opens most: every area's first page. */
+/** The pages a person opens most: every area's first page, ending on the Overview (where idle is measured). */
 export function mainPages(slug) {
   const a = `/app/${slug}`;
-  return [a, `${a}/leads/companies`, `${a}/leads/contacts`, `${a}/leads/pipeline`, `${a}/outreach/campaigns`, `${a}/outreach/unibox`, `${a}/plan`, `${a}/journeys`, `${a}/calendar`, `${a}/measure`, `${a}/insights`, `${a}/settings/profile`, `${a}/settings/team`, "/admin", "/admin/settings"];
+  return ["/admin", "/admin/settings", `${a}/settings/profile`, `${a}/settings/team`, `${a}/leads/companies`, `${a}/leads/contacts`, `${a}/leads/pipeline`, `${a}/outreach/campaigns`, `${a}/outreach/unibox`, `${a}/plan`, `${a}/journeys`, `${a}/calendar`, `${a}/measure`, `${a}/insights`, a];
 }
 
 async function visit(s, path) {

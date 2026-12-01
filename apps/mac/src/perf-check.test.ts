@@ -16,7 +16,7 @@ describe("perf check", () => {
 
   it("visits every area's first page", () => {
     const pages = mainPages("acme");
-    expect(pages[0]).toBe("/app/acme");
+    expect(pages.at(-1)).toBe("/app/acme");
     expect(pages).toContain("/app/acme/leads/companies");
     expect(pages).toContain("/admin");
   });

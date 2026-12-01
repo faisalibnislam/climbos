@@ -82,6 +82,12 @@ describe("release", () => {
     expect(() => parseArgs(["--notes", "--publish"])).toThrow(/file/);
   });
 
+  it("checks launch time and memory unless a dry run skips it", () => {
+    expect(parseArgs([])).toMatchObject({ perfCheck: true });
+    expect(parseArgs(["--skip-perf"])).toMatchObject({ perfCheck: false });
+    expect(() => parseArgs(["--release", "--skip-perf"])).toThrow(/always runs the performance check/);
+  });
+
   it("finds the Mach-O files to sign, deepest first, and nothing else", () => {
     const d = scratch();
     mkdirSync(join(d, "a", "b"), { recursive: true });

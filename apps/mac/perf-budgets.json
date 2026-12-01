@@ -1,0 +1,15 @@
+{
+  "about": "Budgets for scripts/perf-check.mjs (release.mjs refuses a build over them). Memory is physical footprint in MB, times in ms. Set on 2026-12-01 a little above what a heavily loaded M5 Pro measured (docs/mac-architecture-plan.md, Performance and memory); tighten after measuring on an unloaded Mac. The window's own memory (WebKit) varies by 100 MB from run to run, so it has no budget of its own and the totals leave room for it.",
+  "app": {
+    "launchMs": { "firstWindow": 1000, "engineAnswers": 4000, "ready": 6000 },
+    "idleMB": { "shell": 60, "engine": 320, "interface": 220, "total": 850 },
+    "pagesMB": { "engine": 340, "interface": 280, "total": 950 },
+    "soakGrowthMB": { "engine": 40, "interface": 80, "total": 150 }
+  },
+  "engine": {
+    "launchMs": { "engineAnswers": 4000, "ready": 6000 },
+    "idleMB": { "engine": 320, "interface": 220, "total": 560 },
+    "pagesMB": { "engine": 340, "interface": 280, "total": 620 },
+    "soakGrowthMB": { "engine": 40, "interface": 60, "total": 100 }
+  }
+}
