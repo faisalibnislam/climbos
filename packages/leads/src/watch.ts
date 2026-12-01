@@ -31,7 +31,7 @@ export type SiteSnapshot = {
 
 /** Longest normalised text kept per page (the hash covers all of it). */
 export const SNAPSHOT_CHARS = 20_000;
-const SKIP = new Set(["script", "style", "noscript", "svg", "template", "head", "iframe", "object", "canvas"]);
+export const SKIP_TAGS = new Set(["script", "style", "noscript", "svg", "template", "head", "iframe", "object", "canvas"]);
 
 /**
  * The visible text of a page, normalised so that only real edits change it:
@@ -44,12 +44,16 @@ export function normalisePageText(html: string): string {
   const visit = (n: AnyNode) => {
     if (n.type === "text") parts.push((n as unknown as { data: string }).data);
     const el = n as unknown as { name?: string; children?: AnyNode[] };
-    if (el.name && SKIP.has(el.name)) return;
+    if (el.name && SKIP_TAGS.has(el.name)) return;
     for (const c of el.children ?? []) visit(c);
   };
   visit(doc);
-  return parts
-    .join(" ")
+  return cleanPageText(parts.join(" "));
+}
+
+/** The clean-up normalisePageText applies to a page's joined text nodes (also used on parts of a page). */
+export function cleanPageText(joined: string): string {
+  return joined
     .replace(/[ ​]/g, " ")
     .replace(/(©|&copy;|copyright)\s*(\d{4}\s*[-–]\s*)?\d{4}/gi, "©")
     .replace(/\b[A-Za-z0-9+/_=-]{32,}\b/g, " ")

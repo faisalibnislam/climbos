@@ -39,6 +39,7 @@ import { EXTRA_GUESSES, betterFinding, findPersonEmail, type EmailFinding, type 
 import { enrichFromWebsite, type StackDetector } from "./website";
 import { siteInfoFromFacts, type SiteInfo, type SourcesOutcome } from "./company-sources";
 import { mergeDnsTech } from "./dns-tools";
+import { mergeGithubTech } from "./github-org";
 import { checkPhone, checkPhones, describePhoneCheck, phoneRegion, type PhoneType } from "./phones";
 
 export type FoundPerson = {
@@ -82,7 +83,7 @@ export type CompanyEnrichment = {
   registry?: RegistryOutcome;
   /** No website could be found: only what needs none (registries, known people) was enriched. */
   websiteNotFound?: boolean;
-  /** The free public sources (DNS records, feeds, the Wayback Machine, crt.sh): their signals and state for next time. */
+  /** The free public sources (DNS records, feeds, the Wayback Machine, crt.sh, government awards, GitHub, Hacker News): their signals and state for next time. */
   sources?: SourcesOutcome;
 };
 
@@ -222,7 +223,7 @@ export async function enrichCompanyPeople(
     });
   }
   // The free public sources run alongside everything below; they're read at the end.
-  const sourcesRun = deps.sources ? deps.sources(siteInfoFromFacts(facts, domain)).catch(() => undefined) : Promise.resolve(undefined);
+  const sourcesRun = deps.sources ? deps.sources(siteInfoFromFacts(facts, domain, { name: company.name, country: company.country ?? null })).catch(() => undefined) : Promise.resolve(undefined);
   const atDomain = (e: string) => e.toLowerCase().endsWith(`@${domain}`);
   const personal = facts.emails.filter((e) => e.kind === "personal" && atDomain(e.address)).map((e) => e.address);
   const byName = matchEmailToPerson(facts.people, personal);
@@ -431,11 +432,12 @@ export async function enrichCompanyPeople(
   }
   let sources: SourcesOutcome | undefined;
   if (deps.sources) {
-    progress({ stage: "Checking public records", detail: "DNS, feeds, web archive and certificate logs", percent: 96 });
+    progress({ stage: "Checking public records", detail: "DNS, feeds, web archive, certificate logs, government awards, GitHub and Hacker News", percent: 96 });
     sources = await sourcesRun;
     if (sources) {
       log.push(...sources.log);
       if (sources.dnsTools) facts.tech = mergeDnsTech(facts.tech, sources.dnsTools);
+      if (sources.githubTech) facts.tech = mergeGithubTech(facts.tech, sources.githubTech);
     }
   }
   return {

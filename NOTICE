@@ -135,6 +135,23 @@ Data read at run time (not stored in this repository):
   packages/leads/src/fixtures/sources/dns-records.json holds two companies' recorded public records.
 - Companies' own RSS and Atom feeds, read where robots.txt allows (packages/leads/src/feeds.ts); only a post's
   title, link and date are kept.
+- USAspending.gov API, U.S. Department of the Treasury, US government data in the public domain,
+  https://api.usaspending.gov (packages/leads/src/gov-awards.ts): federal contract and grant awards by recipient.
+  The fixtures packages/leads/src/fixtures/sources/usaspending-*.json are recorded answers.
+- Contracts Finder, UK Cabinet Office and Crown Commercial Service, Crown copyright under the Open Government
+  Licence v3.0, https://www.contractsfinder.service.gov.uk (packages/leads/src/gov-awards.ts): awarded
+  contract notices. Contains public sector information licensed under the Open Government Licence v3.0. The
+  fixtures packages/leads/src/fixtures/sources/contracts-finder-*.json are recorded answers.
+- GitHub REST API, https://docs.github.com/en/rest (packages/leads/src/github-org.ts): public account and
+  repository metadata (names, languages, dates, star and contributor counts), unauthenticated and cached,
+  under GitHub's Terms of Service. The fixtures packages/leads/src/fixtures/sources/github-*.json are recorded
+  answers about the public plausible organisation.
+- Hacker News Search by Algolia, https://hn.algolia.com/api (packages/leads/src/hackernews.ts): story titles,
+  links, points and dates, and the first line of a company's own "Who is hiring?" post. The fixtures
+  packages/leads/src/fixtures/sources/hn-*.json are recorded answers.
+- The fixtures packages/leads/src/fixtures/sources/wayback-buffer-pricing-*.html are buffer.com's pricing page
+  as archived by the Wayback Machine on 2026-10-29 and 2026-11-28, trimmed (scripts, styles, images and
+  attributes removed), kept to test that menu edits aren't read as pricing changes.
 
 Libraries used as dependencies (npm), listed for their metadata:
 - libphonenumber-js, MIT, Copyright (c) 2016 @catamphetamine, https://gitlab.com/catamphetamine/libphonenumber-js,

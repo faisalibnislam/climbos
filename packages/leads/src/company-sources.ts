@@ -1,7 +1,9 @@
 // The free public sources around a company, run together: DNS records
 // (dns-tools.ts), its blog and press feeds (feeds.ts), the Wayback Machine's
 // history of its team, about, careers and pricing pages (wayback.ts) and new
-// subdomains in certificate logs (crtsh.ts).
+// subdomains in certificate logs (crtsh.ts); and (batch 2) government
+// contracts and grants (gov-awards.ts), the company's public GitHub
+// (github-org.ts) and Hacker News (hackernews.ts).
 //
 // Enrichment runs them alongside the people search (enrichCompanyPeople), with
 // what it already read from the site (the feeds and pages it links); the
@@ -12,22 +14,26 @@
 // fails leaves its state alone so it's tried again next time.
 
 import { describeCrtSh, crtShSignals, crtShState, readCrtSh, type CrtShDeps, type CrtShState } from "./crtsh";
+import { describeGov, govNames, govSignals, govState, readGovAwards, type GovState } from "./gov-awards";
+import { describeGitHub, githubSignals, githubState, githubTech, readGitHub, type GitHubState } from "./github-org";
+import { describeHackerNews, hackerNewsSignals, hackerNewsState, readHackerNews, type HnState } from "./hackernews";
 import { describeDnsTools, dnsToolSignals, readDnsTools, type DnsResolver, type DnsTool } from "./dns-tools";
 import { extractPage } from "./extract";
 import { describeFeeds, discoverFeeds, feedLinksFromHtml, feedSignals, feedState, type FeedState } from "./feeds";
 import { safeFetch, BlockedUrlError, type FetchLike } from "./http";
 import type { SignalDraft } from "./hiring";
 import { bareDomain, cachedLookup, DAY_MS, withTimeout, type SourceCache } from "./source-cache";
+import type { Tech } from "./types";
 import type { StepLog } from "./waterfall";
 import { describeHistories, readWayback, waybackSignals, waybackState, type WatchedPage, type WaybackState } from "./wayback";
 import { isHtml, loadRobots, sameSite, watchPagesFromLinks } from "./website";
 
-export const SOURCE_IDS = ["dns", "feeds", "wayback", "crtsh"] as const;
+export const SOURCE_IDS = ["dns", "feeds", "wayback", "crtsh", "gov_contracts", "github", "hackernews"] as const;
 export type SourceId = (typeof SOURCE_IDS)[number];
 
 /** The per-source switches (platform settings, default on). Phones are checked locally, in the same set. */
 export type SourceFlags = Record<SourceId | "phones", boolean>;
-export const ALL_SOURCES_ON: SourceFlags = { dns: true, phones: true, feeds: true, wayback: true, crtsh: true };
+export const ALL_SOURCES_ON: SourceFlags = { dns: true, phones: true, feeds: true, wayback: true, crtsh: true, gov_contracts: true, github: true, hackernews: true };
 
 /** The platform setting that turns each source on or off. */
 export const SOURCE_SETTING: Record<keyof SourceFlags, string> = {
@@ -36,6 +42,9 @@ export const SOURCE_SETTING: Record<keyof SourceFlags, string> = {
   feeds: "source_rss_feeds",
   wayback: "source_wayback_machine",
   crtsh: "source_certificate_logs",
+  gov_contracts: "source_government_contracts",
+  github: "source_github",
+  hackernews: "source_hacker_news",
 };
 
 /** What each source saw last time (company_intent_checks.state); absent means never checked. */
@@ -52,6 +61,10 @@ export type SiteInfo = {
   teamPeopleNow?: number | null;
   /** robots.txt's answer for the company's own site. */
   isAllowed?: (url: string) => boolean;
+  /** github.com links on their site (profiles and repositories), for finding their GitHub account. */
+  githubLinks?: string[];
+  /** The company itself, for the sources that search by name (government awards, Hacker News). */
+  company?: { name: string | null; legalName?: string | null; country?: string | null };
 };
 
 export type SourceDeps = {
@@ -65,7 +78,7 @@ export type SourceDeps = {
   crtshRetries?: number;
 };
 
-export type SourceRun = { signals: SignalDraft[]; state: Record<string, unknown>; log: StepLog; dnsTools?: DnsTool[] };
+export type SourceRun = { signals: SignalDraft[]; state: Record<string, unknown>; log: StepLog; dnsTools?: DnsTool[]; githubTech?: Tech[] };
 
 const ok = (source: SourceId, ms: number, fields: string[], note: string, signals: number): StepLog => ({
   source,
@@ -145,15 +158,57 @@ export async function runCrtShSource(site: SiteInfo, prev: Record<string, unknow
   return { signals, state: crtShState(names, before, new Date(now).toISOString()), log: ok("crtsh", now - t0, [], describeCrtSh(names, fresh), signals.length) };
 }
 
+export async function runGovSource(site: SiteInfo, prev: Record<string, unknown> | undefined, deps: SourceDeps = {}): Promise<SourceRun> {
+  const t0 = (deps.now ?? Date.now)();
+  const company = { name: site.company?.name ?? null, legalName: site.company?.legalName ?? null, country: site.company?.country ?? null, domain: site.domain };
+  const before = prev && Array.isArray(prev.awards) ? (prev as unknown as GovState) : null;
+  const { awards, us, checked } = await readGovAwards(company, before, { fetch: deps.fetch, cache: deps.cache, pace: deps.pace?.gov_contracts, now: deps.now });
+  const now = (deps.now ?? Date.now)();
+  const signals = govSignals(awards, before, { now });
+  return {
+    signals,
+    state: govState(awards, before, us ?? before?.us ?? null, new Date(now).toISOString()),
+    log: ok("gov_contracts", now - t0, [], describeGov(awards, checked, us ?? null), signals.length),
+  };
+}
+
+export async function runGitHubSource(site: SiteInfo, prev: Record<string, unknown> | undefined, deps: SourceDeps = {}): Promise<SourceRun> {
+  const t0 = (deps.now ?? Date.now)();
+  const links = site.githubLinks ?? [];
+  const reading = links.length ? await readGitHub(links, { domain: site.domain, name: site.company?.name ?? null }, { fetch: deps.fetch, cache: deps.cache, pace: deps.pace?.github, now: deps.now }) : null;
+  const now = (deps.now ?? Date.now)();
+  const before = prev && "login" in prev ? (prev as unknown as GitHubState) : null;
+  const signals = reading ? githubSignals(reading, before, { now }) : [];
+  return {
+    signals,
+    state: githubState(reading, before, new Date(now).toISOString()),
+    ...(reading ? { githubTech: githubTech(reading) } : {}),
+    log: ok("github", now - t0, reading?.languages.length ? ["tech"] : [], describeGitHub(reading, links.length > 0), signals.length),
+  };
+}
+
+export async function runHackerNewsSource(site: SiteInfo, prev: Record<string, unknown> | undefined, deps: SourceDeps = {}): Promise<SourceRun> {
+  const t0 = (deps.now ?? Date.now)();
+  const names = govNames({ name: site.company?.name ?? null, legalName: site.company?.legalName ?? null });
+  const reading = await readHackerNews({ domain: site.domain, names }, { fetch: deps.fetch, cache: deps.cache, pace: deps.pace?.hackernews, now: deps.now });
+  const now = (deps.now ?? Date.now)();
+  const before = prev && Array.isArray(prev.seen) ? (prev as unknown as HnState) : null;
+  const signals = hackerNewsSignals(reading, before, { now });
+  return { signals, state: hackerNewsState(reading, before, new Date(now).toISOString()), log: ok("hackernews", now - t0, [], describeHackerNews(reading), signals.length) };
+}
+
 export const RUNNERS: Record<SourceId, (site: SiteInfo, prev: Record<string, unknown> | undefined, deps?: SourceDeps) => Promise<SourceRun>> = {
   dns: runDnsSource,
   feeds: runFeedsSource,
   wayback: runWaybackSource,
   crtsh: runCrtShSource,
+  gov_contracts: runGovSource,
+  github: runGitHubSource,
+  hackernews: runHackerNewsSource,
 };
 
 /** Time each source may take inside an enrichment (it runs alongside the people search, so it rarely adds a wait). */
-export const ENRICH_SOURCE_LIMIT_MS: Record<SourceId, number> = { dns: 10_000, feeds: 25_000, wayback: 45_000, crtsh: 60_000 };
+export const ENRICH_SOURCE_LIMIT_MS: Record<SourceId, number> = { dns: 10_000, feeds: 25_000, wayback: 45_000, crtsh: 60_000, gov_contracts: 45_000, github: 30_000, hackernews: 25_000 };
 
 export type SourcesOutcome = {
   log: StepLog[];
@@ -162,6 +217,8 @@ export type SourcesOutcome = {
   states: SourceStates;
   /** The DNS reading's tools (null when DNS wasn't read). */
   dnsTools: DnsTool[] | null;
+  /** The languages on their GitHub as tech (null when GitHub wasn't read or no account was found). */
+  githubTech?: Tech[] | null;
 };
 
 /** Runs the switched-on sources side by side, each within its time limit. Never throws. */
@@ -171,7 +228,7 @@ export async function runCompanySources(
 ): Promise<SourcesOutcome> {
   const now = opts.deps?.now ?? Date.now;
   const out: SourcesOutcome = { log: [], signals: [], states: {}, dnsTools: null };
-  const ids = SOURCE_IDS.filter((id) => opts.enabled[id] !== false && (id !== "wayback" || Object.values(site.pages).some(Boolean)) && (id !== "feeds" || !!site.homeUrl));
+  const ids = SOURCE_IDS.filter((id) => opts.enabled[id] !== false && applies(id, site));
   const runs = await Promise.all(
     ids.map(async (id) => {
       const t0 = now();
@@ -192,11 +249,36 @@ export async function runCompanySources(
     out.signals.push(...x.r.signals);
     out.states[x.id] = x.r.state;
     if (x.id === "dns") out.dnsTools = x.r.dnsTools ?? [];
+    if (x.id === "github") out.githubTech = x.r.githubTech ?? null;
   }
   return out;
 }
 
-const LABEL: Record<SourceId, string> = { dns: "The DNS lookup", feeds: "Reading their feeds", wayback: "The Wayback Machine", crtsh: "crt.sh" };
+/** Whether a source has what it needs: pages to look up, a home page, links to GitHub, a name to search. */
+export function applies(id: SourceId, site: SiteInfo): boolean {
+  switch (id) {
+    case "wayback":
+      return Object.values(site.pages).some(Boolean);
+    case "feeds":
+      return !!site.homeUrl;
+    case "github":
+      return !!site.githubLinks?.length;
+    case "gov_contracts":
+      return govNames({ name: site.company?.name ?? null, legalName: site.company?.legalName ?? null }).length > 0;
+    default:
+      return true;
+  }
+}
+
+const LABEL: Record<SourceId, string> = {
+  dns: "The DNS lookup",
+  feeds: "Reading their feeds",
+  wayback: "The Wayback Machine",
+  crtsh: "crt.sh",
+  gov_contracts: "The government awards search",
+  github: "GitHub",
+  hackernews: "Hacker News search",
+};
 
 /**
  * For the weekly watch (no enrichment at hand): the company's home page, the
@@ -208,10 +290,10 @@ export async function readSitePages(website: string, deps: { fetch?: FetchLike; 
   const domain = bareDomain(website);
   if (!domain) throw new Error("No website to read.");
   const timeoutMs = deps.timeoutMs ?? 10_000;
-  const { value } = await cachedLookup(deps.cache, `site:v1:${domain}`, 7 * DAY_MS, async () => {
+  const { value } = await cachedLookup(deps.cache, `site:v2:${domain}`, 7 * DAY_MS, async () => {
     const start = new URL(/^https?:\/\//i.test(website) ? website : `https://${website}`);
     let robots = await loadRobots(start.origin, deps.fetch, timeoutMs);
-    const empty = { homeUrl: null as string | null, homeHtml: null as string | null, feeds: [] as string[], pages: {} as SiteInfo["pages"], teamPeopleNow: null as number | null, disallowed: [] as string[] };
+    const empty = { homeUrl: null as string | null, homeHtml: null as string | null, feeds: [] as string[], pages: {} as SiteInfo["pages"], teamPeopleNow: null as number | null, disallowed: [] as string[], github: [] as string[] };
     if (!robots.isAllowed(start.href)) return empty;
     let home;
     try {
@@ -239,7 +321,7 @@ export async function readSitePages(website: string, deps: { fetch?: FetchLike; 
     // Common feed paths robots.txt disallows, remembered so the cached answer can still say no.
     const disallowed = ["/feed", "/rss.xml", "/feed.xml", "/blog/feed", "/atom.xml"].filter((p) => !robots.isAllowed(`${homeUrl.origin}${p}`));
     // Only the head of the home page is kept: enough for its feed links.
-    return { homeUrl: homeUrl.href, homeHtml: home.body.slice(0, 20_000), feeds: feedLinksFromHtml(home.body, homeUrl.href), pages, teamPeopleNow, disallowed };
+    return { homeUrl: homeUrl.href, homeHtml: home.body.slice(0, 20_000), feeds: feedLinksFromHtml(home.body, homeUrl.href), pages, teamPeopleNow, disallowed, github: githubLinksIn(page.links) };
   });
   const origin = value.homeUrl ? new URL(value.homeUrl).origin : null;
   return {
@@ -249,12 +331,17 @@ export async function readSitePages(website: string, deps: { fetch?: FetchLike; 
     feeds: value.feeds,
     pages: value.pages,
     teamPeopleNow: value.teamPeopleNow,
+    githubLinks: value.github ?? [],
     isAllowed: (url) => !origin || !url.startsWith(origin) || !value.disallowed.some((p) => url === `${origin}${p}`),
   };
 }
 
 /** The site info enrichment already has: what the website reader found. */
-export function siteInfoFromFacts(facts: { url: string; feeds?: string[]; teamPage?: string | null; aboutPage?: string | null; careersPage?: string | null; pricingPage?: string | null; people: { foundOn: string }[] }, domain: string): SiteInfo {
+export function siteInfoFromFacts(
+  facts: { url: string; feeds?: string[]; teamPage?: string | null; aboutPage?: string | null; careersPage?: string | null; pricingPage?: string | null; githubLinks?: string[]; people: { foundOn: string }[] },
+  domain: string,
+  company?: SiteInfo["company"],
+): SiteInfo {
   const team = facts.teamPage ?? null;
   const key = (u: string) => u.replace(/[?#].*$/, "").replace(/\/$/, "").toLowerCase();
   return {
@@ -263,5 +350,17 @@ export function siteInfoFromFacts(facts: { url: string; feeds?: string[]; teamPa
     feeds: facts.feeds ?? [],
     pages: { team, about: facts.aboutPage ?? null, careers: facts.careersPage ?? null, pricing: facts.pricingPage ?? null },
     teamPeopleNow: team ? facts.people.filter((p) => key(p.foundOn) === key(team)).length || null : null,
+    githubLinks: facts.githubLinks ?? [],
+    ...(company ? { company } : {}),
   };
+}
+
+/** github.com links among a page's links (at most 20). */
+export function githubLinksIn(links: readonly { href: string }[]): string[] {
+  const out: string[] = [];
+  for (const l of links) {
+    if (/^https?:\/\/(www\.)?github\.com\/[^/?#]+/i.test(l.href) && !out.includes(l.href)) out.push(l.href);
+    if (out.length >= 20) break;
+  }
+  return out;
 }

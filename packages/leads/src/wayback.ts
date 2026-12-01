@@ -6,6 +6,12 @@
 // it's cheap the team page is read twice (an archived copy a year back and
 // the page today) through the website reader: "team page grew from 8 to 15".
 //
+// Archived text is compared without the site's frame: <nav>, <header> and
+// <footer> (and their ARIA roles) are left out, and so are link lists that
+// the home page archived at the same time also has (a menu built from plain
+// <div>s), so a menu or footer edit shared by every page isn't a pricing or
+// careers change. Lists with prices in them are always kept.
+//
 // Gentle by design: one CDX request per page (at most 4 per company), one
 // archived copy per company, answers cached (history for 3 days, archived
 // copies for 6 months since they never change), a clear user agent, and a
@@ -13,8 +19,10 @@
 // See https://archive.org/help/wayback_api.php and the CDX server docs
 // (https://github.com/internetarchive/wayback/tree/master/wayback-cdx-server).
 
+import { parseDocument } from "htmlparser2";
+import type { AnyNode, Element } from "domhandler";
 import { extractPage } from "./extract";
-import { changeSnippet, hashText, normalisePageText } from "./watch";
+import { changeSnippet, cleanPageText, hashText, SKIP_TAGS } from "./watch";
 import { safeFetch, type FetchLike } from "./http";
 import type { SignalDraft } from "./hiring";
 import { cachedLookup, DAY_MS, type SourceCache } from "./source-cache";
@@ -172,19 +180,87 @@ async function pageCaptures(kind: WatchedPage, url: string, deps: WaybackDeps): 
   return { history: summariseCaptures(kind, url, value), caps: value };
 }
 
-/** An archived copy's visible text (normalised as the site watch does; cached for 6 months, a copy never changes). */
-export async function archivedText(url: string, capture: Capture, deps: WaybackDeps = {}): Promise<string | null> {
-  const { value } = await cachedLookup(deps.cache, `wayback:text:v1:${capture.timestamp}:${url.replace(/^https?:\/\//, "")}`, 180 * DAY_MS, async () => {
+/** Elements that are the site's frame rather than the page's content. */
+const FRAME_TAGS = new Set(["nav", "header", "footer"]);
+const FRAME_ROLES = new Set(["navigation", "banner", "contentinfo"]);
+/** Text with a price in it is content, even inside a repeated list. */
+const PRICE = /[$£€¥]\s?\d|\d\s?(?:usd|eur|gbp)\b|\/\s?(?:mo|month|yr|year|user|seat)\b|per (?:month|year|user|seat)/i;
+/** A repeated list is at least this many links, with this much text. */
+const LIST_MIN_LINKS = 3;
+const LIST_CHARS: [number, number] = [30, 8_000];
+
+/** A page's content text (without its frame) and the link lists in it that could be repeated on every page. */
+export type PageText = { text: string; lists: string[] };
+
+/**
+ * A page's visible text without its frame (nav, header, footer and their
+ * ARIA roles), normalised as the site watch does, and the text of each link
+ * list in it (an element with at least 3 links and no price), for spotting
+ * the ones every page has.
+ */
+export function contentText(html: string): PageText {
+  const doc = parseDocument(html, { decodeEntities: true, lowerCaseTags: true });
+  const lists = new Set<string>();
+  const walk = (n: AnyNode, out: string[]): number => {
+    if (n.type === "text") {
+      out.push((n as unknown as { data: string }).data);
+      return 0;
+    }
+    const el = n as unknown as Element;
+    if (el.name && (SKIP_TAGS.has(el.name) || FRAME_TAGS.has(el.name) || FRAME_ROLES.has(String(el.attribs?.role ?? "").toLowerCase()))) return 0;
+    const mine: string[] = [];
+    let links = el.name === "a" ? 1 : 0;
+    for (const c of el.children ?? []) links += walk(c as AnyNode, mine);
+    for (const t of mine) out.push(t);
+    if (el.name && links >= LIST_MIN_LINKS) {
+      const t = cleanPageText(mine.join(" "));
+      if (t.length >= LIST_CHARS[0] && t.length <= LIST_CHARS[1] && !PRICE.test(t)) lists.add(t);
+    }
+    return links;
+  };
+  const parts: string[] = [];
+  walk(doc as unknown as AnyNode, parts);
+  // Bounded for the cache: the text and the longest lists first, up to about 40 KB each.
+  let room = 40_000;
+  const kept = [...lists].sort((a, b) => b.length - a.length).filter((t) => (room -= t.length) >= 0);
+  return { text: cleanPageText(parts.join(" ")).slice(0, 60_000), lists: kept };
+}
+
+/** A page's text without the link lists the site's home page (archived at the same time) also has. */
+export function withoutSiteWide(page: PageText, home: PageText | null): string {
+  if (!home) return page.text;
+  const shared = new Set(home.lists);
+  let text = page.text;
+  for (const l of page.lists.filter((x) => shared.has(x)).sort((a, b) => b.length - a.length)) text = text.split(l).join(" ");
+  return text.replace(/\s+/g, " ").trim();
+}
+
+/** An archived copy's content text and link lists (cached for 6 months: a copy never changes). */
+export async function archivedText(url: string, capture: Capture, deps: WaybackDeps = {}): Promise<PageText | null> {
+  const { value } = await cachedLookup(deps.cache, `wayback:text:v2:${capture.timestamp}:${url.replace(/^https?:\/\//, "")}`, 180 * DAY_MS, async () => {
+    // For a page the archive doesn't hold at that moment it answers with the nearest copy.
     const html = await archiveGet(`https://web.archive.org/web/${capture.timestamp}id_/${url}`, deps, "text/html");
-    return { text: html ? normalisePageText(html).slice(0, 12_000) : null };
+    return { page: html ? contentText(html) : null };
   });
-  return value.text;
+  return value.page;
+}
+
+/** The site's home page for a page URL (null when it is the home page). */
+function homeOf(url: string): string | null {
+  try {
+    const u = new URL(url);
+    return u.pathname.replace(/\/+$/, "") ? `${u.origin}/` : null;
+  } catch {
+    return null;
+  }
 }
 
 /**
  * Compares a dynamic page's archived text: the newest copy against the copy
  * compared last time (`lastAt`), else against the newest copy at least
- * TEXT_BASELINE_DAYS older. Two archived copies at most, both cached.
+ * TEXT_BASELINE_DAYS older. Two archived copies, both cached; when their
+ * texts differ, the home page archived at each moment too (to set aside the
+ * menus and footers every page shares).
  */
 export async function compareArchivedText(h: PageHistory, caps: readonly Capture[], lastAt: string | null, deps: WaybackDeps = {}): Promise<PageHistory["text"]> {
   if (!h.latest) return undefined;
@@ -197,8 +273,15 @@ export async function compareArchivedText(h: PageHistory, caps: readonly Capture
   const after = await archivedText(h.url, h.latest, deps);
   const before = after === null ? null : await archivedText(h.url, older, deps);
   if (after === null || before === null) return { at: h.latest.timestamp, since: older.timestamp, changed: null };
+  let a = after.text;
+  let b = before.text;
+  const home = homeOf(h.url);
+  if (hashText(a) !== hashText(b) && home) {
+    a = withoutSiteWide(after, await archivedText(home, h.latest, deps));
+    b = withoutSiteWide(before, await archivedText(home, older, deps));
+  }
   // On a pricing page any edit to the text counts (a price is a couple of characters); careers pages need a real edit.
-  const changed = hashText(before) === hashText(after) ? null : changeSnippet(before, after, { minChars: h.kind === "pricing" ? 1 : 20 });
+  const changed = hashText(b) === hashText(a) ? null : changeSnippet(b, a, { minChars: h.kind === "pricing" ? 1 : 20 });
   return { at: h.latest.timestamp, since: older.timestamp, changed };
 }
 
