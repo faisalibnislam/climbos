@@ -399,7 +399,7 @@ Per chip, rules and meaning, all 156 (precision / recall %): seniority 100 / 98.
 | Step | Measured |
 |---|---|
 | Query to chips, rules (in the window) | p50 0.14 ms, p95 0.34 ms (first call per process builds the word lists, 20-70 ms; the engine warms them 3 s after start) |
-| Keyword results | Unchanged and instant: the box still searches its words 300 ms after the last key; ⌘K's `search_workspace` over 2,000 companies and 4,000 people: see `tests/smart_search.test.ts` |
+| Keyword results | Unchanged and instant: the box still searches its words 300 ms after the last key; ⌘K's `search_workspace` over 2,000 companies and 4,000 people (PGlite, `tests/smart_search.test.ts`): median 12.9 ms, slowest 134 ms; meaning results follow about 200 ms later |
 | Meaning (embed the phrase, scan the title store, 4,677 titles) | p50 7.2 ms, p95 55 ms; with the rules and the round trip, chips land well inside 300-500 ms after a pause |
 | Qwen (if switched on) | 1.7B p50 285 ms, p95 9.4 s (the first call loads it); 4B p50 503 ms, p95 6.3 s: the 2.5 s cap keeps searches from waiting |
 | Embedding throughput (background, batches of 64, with the appends) | 232-249 titles a second on the loaded M5 Pro: 2M distinct titles is about 2.5 hours at full speed, about 5 at the indexer's half duty |
