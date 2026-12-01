@@ -95,6 +95,27 @@ Small models that run on the Mac (and later Windows) to fix where rules are weak
 
 **Done when:** on the test set, people found per company and title accuracy rise against today's rules with no drop in precision; signals have fewer false alarms; look-alike search returns in under a second at 1M companies; and an 8 GB Mac stays responsive.
 
+### 2c. More free and open sources (owner, 2026-12-01)
+
+All free or open, added to the existing enrichment, signals and SEO jobs (which already use Greenhouse, Lever, Ashby, Workable and SmartRecruiters job boards, SEC Form D, MX lookups, PageSpeed, Search Console and Bluesky). Each records its source per fact, respects the site's or API's limits and terms, caches like the web-search cache, and becomes a signal only when something changes.
+
+| # | Source | For | What it adds |
+|---|---|---|---|
+| 1 | DNS SPF and verification TXT records | Enrichment, intent | Tools a company uses (HubSpot, Salesforce, Zendesk, Google Workspace or Microsoft 365) without visiting the site; changes become signals |
+| 2 | Wayback Machine CDX API | Intent | Website history: when pricing, team or careers pages changed and by how much (for example the team page growing from 8 to 15) |
+| 3 | Certificate Transparency logs (crt.sh) | Intent | New subdomains (app., shop., careers.) as launch or new-team signals |
+| 4 | libphonenumber (Apache-2.0, local) | Enrichment | Parse, validate and format phone numbers by country; mobile or landline |
+| 5 | USAspending.gov (US) and Contracts Finder (UK) | Intent | Companies that won contracts or grants (budget signals) |
+| 6 | Chrome UX Report API | SEO | Real visitors' Core Web Vitals for any site, next to PageSpeed |
+| 7 | Common Crawl (open data) | SEO, enrichment | Site text and the backlink graph without crawling: backlink counts, who links to a prospect, pages for sites that block crawlers |
+| 8 | Company blog and press RSS feeds | Intent | Announcements straight from the source, without paid searches |
+| 9 | GitHub public API | Enrichment, intent | For tech companies: languages, activity, new repositories, contributor growth |
+| 10 | Hacker News search (Algolia API) | Intent | Launches and "who's hiring" posts |
+| 11 | USPTO PatentsView | Intent | New patents as R&D and expansion signals |
+| 12 | Topic clustering with the local e5 model (stage 2b) | SEO | Group a site's and its competitors' pages by topic to find content gaps, locally |
+
+Order: 1, 4, 8, 2, 3 first (cheap, high value for leads and intent), then 5, 9, 10, 11, then 6, 7, 12. Items 1 to 11 don't depend on stages 2 to 5 and can be built alongside them in `packages/leads` and the worker tasks; 12 needs stage 2b's embeddings.
+
 ### 3. Database and sync in the window
 - PGlite runs in the window, with data on disk, the same migrations and the same files.
 - The local Supabase stand-in is called in-process, with row-level security claims set per call as today.
