@@ -1,14 +1,15 @@
-//! Updates with Tauri's updater (docs/mac-architecture-plan.md stage 5), from climbOS's own feed on R2:
-//! `https://updates.climbos.app/tauri/latest.json` (stable) or `…/tauri/beta.json` ("Get Beta Updates"), each
-//! pointing at a signed `.app.tar.gz` (minisign, public key in tauri.conf.json `plugins.updater.pubkey`, with the
-//! version bound into the signature). It behaves as Sparkle did: checks a minute after launch and then daily,
-//! downloads and verifies without asking, then asks once whether to relaunch now; "Later" installs it when climbOS
-//! quits. The app menu has "Check for Updates…" and "Get Beta Updates" after About.
+//! Updates on the Mac come from Sparkle (native/Updates.swift), climbOS's own appcast on R2
+//! (`https://updates.climbos.app/appcast.xml`, Info.plist `SUFeedURL`, EdDSA-signed): automatic checks every 4 hours,
+//! silent download, installed when climbOS quits or relaunches; "Check for Updates…" shows Sparkle's window. The
+//! owner chose Sparkle again on 2026-12-02 (1.2.00-1.2.05 used Tauri's updater by default).
 //!
-//! Transition (plan, "Update transition"): installed 1.0.x and 1.1.x copies only know Sparkle, so the first stage 5
-//! release still goes out through the Sparkle appcast and carries this updater. Sparkle.framework stays in that
-//! release, dormant, as a fallback (`defaults write <identifier> climbos.updater sparkle`, or
-//! CLIMBOS_UPDATER=sparkle), and is removed from the app once the transition release is out.
+//! Tauri's updater stays as the fallback, and for Windows later: `https://updates.climbos.app/tauri/latest.json`
+//! (stable) or `…/tauri/beta.json` ("Get Beta Updates"), a signed `.app.tar.gz` (minisign, public key in
+//! tauri.conf.json `plugins.updater.pubkey`, version bound into the signature); checks a minute after launch and then
+//! daily, downloads and verifies without asking, asks once whether to relaunch ("Later" installs it at quit). It runs
+//! when Sparkle can't start, or when asked for (`defaults write <identifier> climbos.updater tauri`, or
+//! CLIMBOS_UPDATER=tauri). release.mjs keeps publishing both feeds. The app menu has "Check for Updates…" and
+//! "Get Beta Updates" after About.
 //!
 //! Dev builds (identifier `.dev`, scripts/build-local.mjs) never update.
 
@@ -23,7 +24,7 @@ use tauri_plugin_updater::{Update, UpdaterExt};
 /// The Tauri updater's feeds (release.mjs writes both; beta.json also carries the newest stable release).
 pub const FEED_URL: &str = "https://updates.climbos.app/tauri/latest.json";
 pub const BETA_FEED_URL: &str = "https://updates.climbos.app/tauri/beta.json";
-/// The Sparkle appcast (Info.plist `SUFeedURL`): only the fallback reads it from this release on.
+/// The Sparkle appcast (Info.plist `SUFeedURL`), the Mac's updates.
 #[allow(dead_code)]
 pub const SPARKLE_FEED_URL: &str = "https://updates.climbos.app/appcast.xml";
 
@@ -53,7 +54,8 @@ pub fn wanted(release: bool, setting: Option<&str>) -> bool {
     }
 }
 
-/// Which updater runs: Tauri's, unless the Sparkle fallback is asked for (environment first, then UserDefaults).
+/// Which updater runs: Sparkle on the Mac, unless Tauri's is asked for (environment first, then UserDefaults); Tauri's
+/// elsewhere.
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 pub enum Which {
     Tauri,
@@ -62,7 +64,8 @@ pub enum Which {
 
 pub fn which(env: Option<&str>, defaults: Option<&str>) -> Which {
     match env.or(defaults) {
-        Some(v) if v.eq_ignore_ascii_case("sparkle") => Which::Sparkle,
+        Some(v) if v.eq_ignore_ascii_case("tauri") => Which::Tauri,
+        _ if cfg!(target_os = "macos") => Which::Sparkle,
         _ => Which::Tauri,
     }
 }
@@ -115,7 +118,7 @@ mod defaults {
     }
 }
 
-/// Sparkle (native/Updates.swift), dormant unless the fallback is asked for.
+/// Sparkle (native/Updates.swift), the Mac's updater.
 #[cfg(target_os = "macos")]
 mod sparkle {
     extern "C" {
@@ -149,13 +152,17 @@ pub fn install(app: &AppHandle) -> tauri::Result<()> {
     // Dev builds (build-local.mjs, their own identifier and data folder) never update themselves into a release.
     let release = !cfg!(debug_assertions) && !is_dev_identifier(&app.config().identifier);
     let on = wanted(release, setting.as_deref());
-    let updater = which(std::env::var("CLIMBOS_UPDATER").ok().as_deref(), defaults::get_string(UPDATER_KEY).as_deref());
+    #[allow(unused_mut)] // reassigned only on the Mac
+    let mut updater = which(std::env::var("CLIMBOS_UPDATER").ok().as_deref(), defaults::get_string(UPDATER_KEY).as_deref());
     app.manage(State::default());
 
+    // Sparkle that can't start (no feed or key in Info.plist): Tauri's updater instead, so updates never just stop.
     #[cfg(target_os = "macos")]
-    let running = on && (updater == Which::Tauri || sparkle::start());
-    #[cfg(not(target_os = "macos"))]
-    let running = on && updater == Which::Tauri;
+    if on && updater == Which::Sparkle && !sparkle::start() {
+        eprintln!("Updates: Sparkle didn't start; using Tauri's updater");
+        updater = Which::Tauri;
+    }
+    let running = on;
 
     let menu = Menu::default(app)?;
     if let Some(MenuItemKind::Submenu(app_menu)) = menu.items()?.into_iter().next() {
@@ -316,11 +323,12 @@ mod tests {
     }
 
     #[test]
-    fn tauri_updater_unless_the_sparkle_fallback_is_asked_for() {
-        assert_eq!(which(None, None), Which::Tauri);
+    fn sparkle_on_the_mac_unless_tauri_is_asked_for() {
+        assert_eq!(which(None, None), Which::Sparkle);
         assert_eq!(which(Some("sparkle"), None), Which::Sparkle);
-        assert_eq!(which(None, Some("Sparkle")), Which::Sparkle);
+        assert_eq!(which(None, Some("Tauri")), Which::Tauri);
         assert_eq!(which(Some("tauri"), Some("sparkle")), Which::Tauri);
+        assert_eq!(which(Some("sparkle"), Some("tauri")), Which::Sparkle);
     }
 
     #[test]
@@ -339,8 +347,10 @@ mod tests {
     }
 
     #[test]
-    fn sparkle_fallback_feed_is_still_in_info_plist() {
+    fn sparkle_feed_and_key_are_in_info_plist() {
         let plist = include_str!("../Info.plist");
         assert!(plist.contains(&format!("<key>SUFeedURL</key>\n  <string>{SPARKLE_FEED_URL}</string>")));
+        assert!(plist.contains("<key>SUPublicEDKey</key>"));
+        assert!(plist.contains("<key>SUAutomaticallyUpdate</key>\n  <true/>"));
     }
 }

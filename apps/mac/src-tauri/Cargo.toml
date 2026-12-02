@@ -30,7 +30,7 @@ tauri-plugin-http = "=2.9.0"
 tauri-plugin-notification = "=2.8.1"
 tauri-plugin-opener = "=2.7.3"
 tauri-plugin-single-instance = "=2.5.5"
-# Updates from climbOS's own feed (src/updates.rs, stage 5); Sparkle stays bundled, dormant, for the transition release.
+# Updates (src/updates.rs): Sparkle on the Mac; Tauri's updater as the fallback (and for Windows later).
 tauri-plugin-updater = "=2.14.1"
 # Finding teammates on the local network (src/mdns.rs), replacing the engine's bonjour-service.
 mdns-sd = "=0.22.0"
