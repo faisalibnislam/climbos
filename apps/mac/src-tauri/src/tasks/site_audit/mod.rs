@@ -8,7 +8,8 @@
 //! The crawler is @climbos/seo's auditSite (crawl.rs and the modules it uses), with the window's settings: 30 pages, a
 //! 40-second budget, PageSpeed on mobile with PAGESPEED_API_KEY when set.
 
-// The HTML fork adds `pub mod html; pub mod contact;` (htmlparser2's rules and contact.ts) at merge.
+pub mod contact;
+pub mod html;
 pub mod analyzer;
 pub mod checks;
 pub mod crawl;

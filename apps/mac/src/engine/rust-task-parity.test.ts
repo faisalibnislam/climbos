@@ -72,6 +72,12 @@ import { buildPlan, validatePlan, type BusinessProfile as PlanBusinessProfile, t
 import { planProfileFields, type PlanProfileRow } from "../../../../packages/leads/src/business-profile/plan";
 // --- end native-misc2 plan imports
 
+// --- native-misc2 seo-html: site_audit's HTML side (seo-html.json).
+// htmlparser2 is @climbos/seo's dependency, not the Mac app's: imported through its package folder.
+import { Parser as HtmlParser } from "../../../../packages/seo/node_modules/htmlparser2";
+import { analyzeHtml } from "../../../../packages/seo/src/page-analyzer";
+import { contactHref, contactIsEmpty, emptyContact, phoneDigits, phonesInText, readJsonLd, type PageContact } from "../../../../packages/seo/src/contact";
+// --- end native-misc2 seo-html imports
 vi.mock("@climbos/platform/mail", async () => await import("../../../../packages/platform/src/mail"));
 import { eligibility, idempotencyKey, render, schedule, sendGuard, unsubscribeHeaders, unsubscribeToken, type Contact, type Journey, type Step } from "../../../../packages/messaging/src/index";
 
@@ -336,6 +342,31 @@ const FUNCTIONS: Record<string, Record<string, (input: never) => unknown>> = {
     parsePageSpeed: ([body, strategy]: [unknown, "mobile" | "desktop"]) => parsePageSpeed(body, strategy),
   },
   // --- end native-misc2 seo-crawl
+  // --- native-misc2 seo-html: site_audit's HTML parser, page analyzer and contact details (tasks/site_audit).
+  "seo-html.json": {
+    trace: (html: string) => {
+      const out: unknown[] = [];
+      const p = new HtmlParser({
+        onopentag: (name, attribs) => out.push(["open", name, Object.entries(attribs)]),
+        ontext: (t) => out.push(["text", t]),
+        onclosetag: (name) => out.push(["close", name]),
+      });
+      p.write(html);
+      p.end();
+      return out;
+    },
+    analyzeHtml: (i: { url: string; html: string }) => analyzeHtml(i.html, i.url),
+    phonesInText: (t: string) => phonesInText(t),
+    contactHref: (h: string) => contactHref(h),
+    readJsonLd: (t: string) => {
+      const c = emptyContact();
+      readJsonLd(t, c);
+      return c;
+    },
+    phoneDigits: (s: string) => phoneDigits(s),
+    contactIsEmpty: (c: PageContact) => contactIsEmpty(c),
+  },
+  // --- end native-misc2 seo-html
   // --- native-misc2 social: publish_due_posts (tasks/social).
   "social.json": {
     findLinks: (t: string) => findLinks(t),
