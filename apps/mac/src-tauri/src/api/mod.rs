@@ -27,11 +27,14 @@
 //! Replies and errors keep the shapes the TypeScript gave: `{ message }` bodies for endpoints, PostgREST's
 //! `{ code, message, details, hint }` for RPCs, database errors mapped to PostgREST's statuses (`pgError` in rest.ts).
 
+pub mod ai;
 pub mod auth;
+pub mod budget;
 pub mod csp;
 pub mod endpoints;
 pub mod jobs;
 pub mod secrets;
+pub mod startup;
 
 use std::collections::{BTreeMap, HashMap};
 use std::future::Future;
@@ -69,11 +72,13 @@ pub struct Ctx {
     env: std::sync::Mutex<HashMap<String, String>>,
     /// Web addresses opened in the browser (tests read them).
     opened: std::sync::Mutex<Vec<String>>,
+    /// Stand-ins a part of the app looks up by name (tests: fake models, a budget).
+    ext: std::sync::Mutex<HashMap<&'static str, Arc<dyn std::any::Any + Send + Sync>>>,
 }
 
 impl Ctx {
     pub fn new(data_dir: PathBuf, app: Option<AppHandle>, db: Option<Arc<Service>>) -> Ctx {
-        Ctx { data_dir, app, db, person: Default::default(), key: Default::default(), env: Default::default(), opened: Default::default() }
+        Ctx { data_dir, app, db, person: Default::default(), key: Default::default(), env: Default::default(), opened: Default::default(), ext: Default::default() }
     }
 
     /// Sets a setting the endpoints read as if it were in the environment (tests).
@@ -83,6 +88,15 @@ impl Ctx {
 
     pub fn env_override(&self, name: &str) -> Option<String> {
         self.env.lock().unwrap_or_else(|e| e.into_inner()).get(name).cloned()
+    }
+
+    /// Sets a stand-in (tests).
+    pub fn set_ext<T: Send + Sync + 'static>(&self, name: &'static str, v: T) {
+        self.ext.lock().unwrap_or_else(|e| e.into_inner()).insert(name, Arc::new(v));
+    }
+
+    pub fn ext<T: Send + Sync + 'static>(&self, name: &str) -> Option<Arc<T>> {
+        self.ext.lock().unwrap_or_else(|e| e.into_inner()).get(name).cloned().and_then(|a| a.downcast::<T>().ok())
     }
 
     pub fn opened(&self, url: &str) {
@@ -465,6 +479,8 @@ async fn rpc_answer(name: String, h: RpcHandler, req: Request) -> Reply {
 fn register_all(r: &mut Router) {
     // --- API layer and desktop endpoints (native-api)
     endpoints::register(r);
+    startup::register(r);
+    ai::endpoints::register(r);
     // --- other slices below
     // --- the window's job kinds in Rust (native-jobs)
     crate::tasks::register(r);

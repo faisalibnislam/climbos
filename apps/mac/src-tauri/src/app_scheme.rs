@@ -39,6 +39,36 @@ struct Ui {
 
 static UI: Mutex<Option<Ui>> = Mutex::new(None);
 
+/// Where the desktop bundle is, without the engine: CLIMBOS_UI_ROOT, else `dist-web/apps/web/desktop` in the app's
+/// resources (or beside src-tauri in development). None for a Next.js build (a `next-server.js` beside it) or when the
+/// bundle isn't there (static-ui.ts bundleRoot).
+pub fn bundle_root(resources: Option<&Path>) -> Option<PathBuf> {
+    if let Some(dir) = std::env::var_os("CLIMBOS_UI_ROOT").filter(|d| !d.is_empty()) {
+        let dir = PathBuf::from(dir);
+        return dir.join("index.html").is_file().then_some(dir);
+    }
+    let dev = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
+    [resources.map(Path::to_path_buf), Some(dev)].into_iter().flatten().map(|r| r.join("dist-web/apps/web")).find_map(|web| {
+        if web.join("next-server.js").is_file() {
+            return None;
+        }
+        let dir = web.join("desktop");
+        dir.join("index.html").is_file().then_some(dir)
+    })
+}
+
+/// Serves the bundle from its own place at launch (no `app_ui` event needed); the engine's event, while it still
+/// sends one, adds its RPC names and policy.
+pub fn install(app: &AppHandle) {
+    let resources = app.path().resource_dir().ok();
+    if let Some(root) = bundle_root(resources.as_deref()) {
+        let mut ui = UI.lock().unwrap_or_else(|e| e.into_inner());
+        if ui.is_none() {
+            *ui = Some(Ui { root, csp: String::new(), rpc: HashSet::new() });
+        }
+    }
+}
+
 /// Takes the engine's `app_ui` event; false for any other line.
 pub fn configure(line: &str) -> bool {
     let Ok(v) = serde_json::from_str::<Value>(line) else { return false };

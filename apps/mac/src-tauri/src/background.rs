@@ -997,6 +997,12 @@ pub fn bridge_event(app: AppHandle, webview: Webview, params: Value) -> Result<(
     if params.get("topic").and_then(Value::as_str) == Some("user") {
         crate::api::auth::person_changed(params.get("user").unwrap_or(&Value::Null));
     }
+    // The startup view (api/startup.rs): the window's launch step and its start-up steps.
+    match params.get("topic").and_then(Value::as_str) {
+        Some("launch") => crate::api::startup::launch(&params),
+        Some("startup_step") => crate::api::startup::window_step(&params),
+        _ => {}
+    }
     // Whether this Mac holds the sending lease, for the Rust runner's cron (api/jobs.rs).
     if params.get("topic").and_then(Value::as_str) == Some("lease") {
         crate::api::jobs::set_sending_here(params.get("held").and_then(Value::as_bool).unwrap_or(false));
