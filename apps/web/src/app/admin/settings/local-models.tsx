@@ -7,7 +7,8 @@ import { useVisiblePoll } from "@/lib/visible-poll";
 import { Switch } from "@/components/ui/choices";
 import { useConfirm } from "@/components/ui/confirm";
 import { ProgressBar } from "@/components/progress";
-import { ModelManagerPanel, type ManagerView } from "../models/model-manager";
+import { Disclosure } from "@/components/ui/disclosure";
+import { ModelManagerPanel, type DownloadRow, type ManagerView } from "../models/model-manager";
 import { LocalAiSection, type AiView } from "./local-ai";
 
 // Admin › Local AI models (Mac app only, docs/mac-architecture-plan.md 2b):
@@ -23,7 +24,9 @@ type View = {
   tier: "8gb" | "16gb" | "24gb" | "32gb";
   totalMemory: number;
   paused: string | null;
-  installing: { name: string; received: number; total: number; startedAt: number; error?: string; label?: string; staging?: boolean } | null;
+  installing: { name: string; received: number; total: number; startedAt: number; error?: string; label?: string; staging?: boolean; bytesPerSecond?: number | null; secondsLeft?: number | null; slow?: boolean } | null;
+  /** Every download: running, waiting its turn (with its place), background work paused for someone's (engines from 1.2.03 on). */
+  downloads?: DownloadRow[];
   source: string;
   models: Model[];
   steps: Step[];
@@ -60,7 +63,7 @@ export function LocalModelsPanel() {
     }
   }, []);
 
-  const downloading = Boolean(view?.installing && !view.installing.error);
+  const downloading = Boolean((view?.installing && !view.installing.error) || view?.downloads?.length);
   // Every second while downloading or the manager works (the bar), else every 5 s; only while the window is visible.
   useVisiblePoll(load, downloading || view?.manager?.work ? 1000 : 5000);
 
@@ -99,18 +102,22 @@ export function LocalModelsPanel() {
 
   return (
     <div className="flex flex-col divide-y divide-line">
-      <div className="flex flex-col gap-1 px-4 py-3">
-        <p className="text-ui text-fg">{TIER[view.tier]}</p>
-        <p className="text-meta text-fg-2">
-          {size(view.usedBytes)} downloaded. Models come from {view.source}, are checked against their checksum and stay on this Mac. Page text never leaves it.
-        </p>
+      <div className={view.manager && !view.paused && !problem ? "hidden" : "flex flex-col gap-1 px-4 py-3"}>
+        {view.manager ? null : (
+          <>
+            <p className="text-ui text-fg">{TIER[view.tier]}</p>
+            <p className="text-meta text-fg-2">
+              {size(view.usedBytes)} downloaded. Models come from {view.source}, are checked against their checksum and stay on this Mac. Page text never leaves it.
+            </p>
+          </>
+        )}
         {view.paused ? <p className="text-meta text-amber">{view.paused}</p> : null}
         {problem ? (
           <p role="alert" className="text-meta text-red">
             {problem}
           </p>
         ) : null}
-        {ins?.error ? (
+        {ins?.error && !view.manager ? (
           <p role="alert" className="text-meta text-red">
             {ins.error}
           </p>
@@ -118,7 +125,18 @@ export function LocalModelsPanel() {
       </div>
 
       {view.manager ? (
-        <ModelManagerPanel m={view.manager} download={ins && !ins.error ? { name: insModel?.label ?? ins.label ?? ins.name, received: ins.received, total: ins.total, startedAt: ins.startedAt, staging: ins.staging } : null} post={post} busy={busy} />
+        <ModelManagerPanel
+          m={view.manager}
+          downloads={view.downloads ?? (ins && !ins.error ? [{ ...ins, label: insModel?.label ?? ins.label ?? ins.name, state: "running" }] : [])}
+          post={post}
+          busy={busy}
+          settings={
+            <>
+              <Steps view={view} busy={busy} post={post} />
+              {view.ai ? <LocalAiSection ai={view.ai} canManage={view.canManage} save={async (body, what) => void (await post("ai", body, what))} /> : null}
+            </>
+          }
+        />
       ) : null}
 
       {!view.manager && ins && !ins.error && insModel ? (
@@ -168,7 +186,7 @@ export function LocalModelsPanel() {
                 Remove
               </Button>
             ) : m.forThisMac ? (
-              <Button size="sm" variant="secondary" disabled={downloading} pending={busy === `install:${m.name}`} onClick={() => void post("install", { name: m.name }, `install:${m.name}`)}>
+              <Button size="sm" variant="secondary" pending={busy === `install:${m.name}`} onClick={() => void post("install", { name: m.name }, `install:${m.name}`)}>
                 Download {size(m.bytes)}
               </Button>
             ) : null
@@ -176,17 +194,31 @@ export function LocalModelsPanel() {
         </div>
       ))}
 
-      {view.steps.map((s) => (
-        <div key={s.step} className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 px-4 py-3">
-          <div className="flex min-w-0 flex-1 basis-72 flex-col gap-0.5">
-            <p className="text-ui font-medium text-fg">{s.label}</p>
-            <p className="text-meta text-fg-2">{s.ready || s.step === "learned_scoring" ? s.description : `${s.description} Download its model first.`}</p>
-          </div>
-          <Switch checked={s.on} disabled={!view.canManage || busy === `switch:${s.step}`} aria-label={s.label} onCheckedChange={(on: boolean) => void post("switches", { [s.step]: on }, `switch:${s.step}`)} />
-        </div>
-      ))}
-
-      {view.ai ? <LocalAiSection ai={view.ai} canManage={view.canManage} save={async (body, what) => void (await post("ai", body, what))} /> : null}
+      {view.manager ? null : (
+        <>
+          <Steps view={view} busy={busy} post={post} />
+          {view.ai ? <LocalAiSection ai={view.ai} canManage={view.canManage} save={async (body, what) => void (await post("ai", body, what))} /> : null}
+        </>
+      )}
     </div>
+  );
+}
+
+/** The local-model steps (which parts of enrichment and search use the models), each with its switch. */
+function Steps({ view, busy, post }: { view: View; busy: string | null; post: (path: string, body: object, what: string) => Promise<unknown> }) {
+  return (
+    <Disclosure summary={<span className="text-ui text-fg">Where enrichment and search use the models</span>} panelClassName="pl-5">
+      <ul className="flex flex-col divide-y divide-line">
+        {view.steps.map((s) => (
+          <li key={s.step} className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 py-2">
+            <div className="flex min-w-0 flex-1 basis-72 flex-col gap-0.5">
+              <p className="text-ui text-fg">{s.label}</p>
+              <p className="text-meta text-fg-2">{s.ready || s.step === "learned_scoring" ? s.description : `${s.description} Download its model first.`}</p>
+            </div>
+            <Switch checked={s.on} disabled={!view.canManage || busy === `switch:${s.step}`} aria-label={s.label} onCheckedChange={(on: boolean) => void post("switches", { [s.step]: on }, `switch:${s.step}`)} />
+          </li>
+        ))}
+      </ul>
+    </Disclosure>
   );
 }

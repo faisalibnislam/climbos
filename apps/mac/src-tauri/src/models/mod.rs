@@ -10,6 +10,7 @@
 //!   models.unload           {kind?}                                         -> frees memory
 //!   models.install          {url, sha256, size, dest}                       -> streams models.progress events
 //!   models.verify           {path, sha256, size}                            -> {ok, sha256, bytes} (Re-check; records the pin)
+//!   models.download_progress {dest}                                       -> {active, received?, total?} (bytes so far, polled by the engine)
 //!   models.cancel           {dest}  /  models.remove {path}
 //!   models.knn              {vectors (base64 int8), dims, k, threads?}       -> {neighbours, scores (base64 u32/f32 LE), ms}
 //!   models.values_*         value-vector stores for smart search: append, search (models.knn's query mode), has, stats, close (values.rs)
@@ -333,6 +334,7 @@ pub fn status() -> Value {
     let power = system::power();
     json!({
         "tier": system::tier(),
+        "chip": system::chip(),
         "totalMemory": system::total_memory(),
         "memoryPressure": system::memory_pressure(),
         "availableMemory": system::available_memory(),
@@ -480,6 +482,13 @@ pub fn handle(command: &str, params: &Value, emit: &dyn Fn(Value)) -> Result<Val
         "models.unload" => Ok(unload(params)),
         "models.install" => install(params, emit),
         "models.verify" => verify(params, emit),
+        "models.download_progress" => {
+            let dest = Path::new(params.get("dest").and_then(Value::as_str).ok_or("Missing dest.")?);
+            Ok(match download::progress_of(dest) {
+                Some((received, total)) => json!({ "active": true, "received": received, "total": total }),
+                None => json!({ "active": false }),
+            })
+        }
         "models.cancel" => {
             download::cancel(Path::new(params.get("dest").and_then(Value::as_str).ok_or("Missing dest.")?));
             Ok(json!({}))
@@ -494,10 +503,19 @@ mod tests {
     use super::*;
 
     #[test]
+    fn download_progress_answers_for_files_not_downloading() {
+        let r = handle("models.download_progress", &json!({ "dest": "/tmp/models/none/file.bin" }), &|_| {}).unwrap();
+        assert_eq!(r, json!({ "active": false }));
+        assert!(handle("models.download_progress", &json!({}), &|_| {}).is_err());
+    }
+
+    #[test]
     fn status_reports_tier_memory_and_runtimes() {
         let s = handle("models.status", &json!({}), &|_| {}).unwrap();
         assert!(["8gb", "16gb", "24gb", "32gb"].contains(&s["tier"].as_str().unwrap()));
         assert!(s["totalMemory"].as_u64().unwrap() > 0);
+        #[cfg(target_os = "macos")]
+        assert!(s["chip"].as_str().is_some_and(|c| !c.is_empty()), "the chip's name: {}", s["chip"]);
         assert_eq!(s["runtimes"]["onnx"], true);
     }
 

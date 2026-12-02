@@ -48,6 +48,8 @@ One `defineTool` entry each in `apps/web/src/lib/assistant/tools.ts`: name, desc
 | ask_advisor | `askAdvisor` (Ask climbOS's advisor, saved as before) | Member | spend |
 | navigate, open_record | the router (climbOS pages only) | Member | no |
 | sync_status | engine `/__climbos/sync/status` | Member, Mac only | no |
+| download_recommended_models | engine `/__climbos/models/install-recommended` (Admin › Local AI models, Download recommended) | Admin, Mac only | settings |
+| remove_models | engine `/__climbos/models/remove`, `cleanup`, `remove-unused` | Admin, Mac only | delete/merge |
 
 Two small additions to existing action files: `createCampaignDraft` (the RPC without the redirect) and `askAdvisor` (askAction's run without the redirect), both in their desktop twins too. No tool takes or sets a key: keys are always entered by the person (a test checks the schemas).
 
@@ -109,7 +111,7 @@ Push to talk in the Mac app: hold the mic (or press to start and again to stop);
   | synthesised (`say`) | 4.3 s | 0.26 s | 0.35 s | 100% |
 
   The download (670 MB, four files) copied from a local mirror with progress and checksums in `speech_model_downloads_checks_and_transcribes`.
-- **On first use** the window offers the download (size shown); it runs through the models manager (`installSpeech()`, the same downloads, progress and SHA-256 checks as every model) and the model appears in Admin › Settings › Local AI models, so model management can update it. It isn't tied to a memory tier.
+- **On first use** the window offers the download (size shown), inline above the composer (`VoiceNotice` in `voice-button.tsx`, never a toast): a bar with "Downloading the voice model · 120 of 670 MB · about 2 min left", a "Slow connection" note when it stays under 1 MB/s, Cancel, and "your voice never leaves this Mac". It runs through the models manager (`installSpeech()`, the same downloads, progress and SHA-256 checks as every model) as someone's request: background work (update-check trials, automatic downloads) steps aside at once and resumes later; behind another person's download it says so with that one's progress. When it's in, the mic is ready without a second click, and listening starts only on a fresh press. Reopening the panel shows a download under way. The model appears in Admin › Local AI models, so model management can update or remove it. It isn't tied to a memory tier.
 - **Loads only on first use, unloads when idle:** the shell keeps it for 90 seconds after the last transcription (other models: five minutes), sooner under memory pressure.
 - **Audio never leaves the Mac:** window → this Mac's engine (`/__climbos/models/voice/transcribe`) → the shell. Only the text goes into the chat box. Voice endpoints are open to anyone signed in (it's their own voice on their own Mac); the other models routes stay Owner/Admin.
 - **Microphone in the packaged app:** `NSMicrophoneUsageDescription` in `src-tauri/Info.plist` and `com.apple.security.device.audio-input` in `entitlements/climbOS.entitlements` (release and Dev builds use both; `release.mjs` fails a build without them). macOS asks once with that text. **For the owner to check:** the first press of the mic in the packaged app shows macOS's microphone prompt and then WebKit's own permission prompt for the window (WKWebView); press Allow on both, then talk. That prompt can't be clicked by an agent. The voice button is shown only in the Mac app.

@@ -10,14 +10,21 @@
 // (live partial text); letting go transcribes the whole clip.
 //
 //   GET  /__climbos/models/voice            → VoiceStatus
-//   POST /__climbos/models/voice/install    → VoiceStatus (download starts; progress in `download`)
+//   POST /__climbos/models/voice/install    → VoiceStatus (download starts ahead of background work; progress in
+//                                             `download`, or `queued` while someone else's download goes first)
+//   POST /__climbos/models/voice/cancel     → VoiceStatus (stopped; it resumes where it stopped next time)
 //   POST /__climbos/models/voice/transcribe { audio: base64 16 kHz mono PCM16, partial } → { text, ms, audioMs }
+
+/** A download's pace: speed over the last ~10 s, time left at it, and whether it stays slow. */
+export type VoicePace = { bytesPerSecond?: number | null; secondsLeft?: number | null; slow?: boolean };
 
 export type VoiceStatus = {
   available: boolean;
   installed: boolean;
-  /** While the model downloads: bytes so far and in all. */
-  download: { received: number; total: number } | null;
+  /** While the model downloads: bytes so far and in all, with its pace. */
+  download: ({ received: number; total: number } & VoicePace) | null;
+  /** While it waits behind a download someone else asked for: its place (1 = next) and that download (null while a background one steps aside). */
+  queued?: { position: number; total: number; ahead: ({ label: string; received: number; total: number } & VoicePace) | null } | null;
   /** The download's size before it starts, for the "Download (640 MB)" button. */
   size: number;
   error: string | null;
@@ -35,6 +42,10 @@ export async function voiceStatus(api: Api): Promise<VoiceStatus> {
 
 export async function installVoice(api: Api): Promise<VoiceStatus> {
   return api<VoiceStatus>("/__climbos/models/voice/install", {});
+}
+
+export async function cancelVoiceDownload(api: Api): Promise<VoiceStatus> {
+  return api<VoiceStatus>("/__climbos/models/voice/cancel", {});
 }
 
 export async function transcribe(api: Api, pcm: Int16Array, partial: boolean): Promise<{ text: string; ms: number; audioMs: number }> {

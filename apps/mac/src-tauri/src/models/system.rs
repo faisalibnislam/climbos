@@ -56,6 +56,20 @@ fn sysctl_u64(name: &str) -> Option<u64> {
     Some(if size == 4 { value & 0xffff_ffff } else { value })
 }
 
+/// The Mac's chip, as macOS names it ("Apple M5 Pro"), for Admin › Local AI models.
+pub fn chip() -> Option<String> {
+    let cname = std::ffi::CString::new("machdep.cpu.brand_string").ok()?;
+    let mut buf = vec![0u8; 128];
+    let mut size = buf.len();
+    // SAFETY: buf is `size` bytes long; the name is NUL-terminated.
+    let rc = unsafe { libc::sysctlbyname(cname.as_ptr(), buf.as_mut_ptr().cast(), &mut size, std::ptr::null_mut(), 0) };
+    if rc != 0 || size == 0 {
+        return None;
+    }
+    let s = String::from_utf8_lossy(&buf[..size]).trim_end_matches('\0').trim().to_string();
+    (!s.is_empty()).then_some(s)
+}
+
 pub fn total_memory() -> u64 {
     #[cfg(target_os = "macos")]
     {
