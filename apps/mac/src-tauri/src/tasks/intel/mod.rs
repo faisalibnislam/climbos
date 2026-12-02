@@ -25,6 +25,7 @@ pub mod words;
 // --- native-intel-A: the news, job board, tender and mention watches.
 pub mod boards;
 pub mod feeds;
+pub mod mentions;
 pub mod news;
 pub mod search;
 pub mod sources;

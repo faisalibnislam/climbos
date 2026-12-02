@@ -19,6 +19,8 @@ import { boardPosts, ruleJobNeeds } from "../../../worker/src/profiles";
 import { buyerMatches, formatBudget, matchTender, parseContractsFinderOpen, parseFindATender, parseSamGov, parseTed, samSearchUrl, tedQuery, tenderDate, tenderSignal, type Tender } from "../../../../packages/leads/src/intel-sources/tenders";
 import { sameCompanyName } from "../../../../packages/leads/src/gov-awards";
 import { tenderFrom } from "../../../worker/src/tasks/tender-watch";
+import { afterDate, companyMentionQueries, companyMentionSignals, marketMentions, mentionUrlKey, namesCompany, topicQueries, type TopicQuery } from "../../../../packages/leads/src/intel-sources/mentions";
+import { competitorsToWatch } from "../../../../packages/leads/src/intel/monitor";
 // --- end native-intel-A
 import { fairOrder } from "../../../../packages/outreach/src/index";
 import { verifyUnsubscribeToken } from "../../../../packages/messaging/src/tokens";
@@ -156,6 +158,17 @@ const FUNCTIONS: Record<string, Record<string, (input: never) => unknown>> = {
     tenderSignal: (i: { tender: Tender; keywords: string[] }) => tenderSignal(i.tender, matchTender(i.tender, intentTerms({ keywords: i.keywords }))),
     tenderFrom: (i: { cursor: Record<string, unknown>; now: number }) => tenderFrom(i.cursor, i.now),
     sameCompanyName: (i: { names: string[]; candidate: string }) => sameCompanyName(i.names, i.candidate),
+  },
+  "mentions.json": {
+    afterDate: (i: { now: number; days: number }) => afterDate(i.now, i.days),
+    companyMentionQueries: (i: { name: string; now: number }) => companyMentionQueries(i.name, { now: i.now }),
+    topicQueries: (i: { competitors: string[]; keywords: string[]; now: number }) => topicQueries({ competitors: i.competitors, terms: intentTerms({ keywords: i.keywords }), now: i.now }),
+    mentionUrlKey: (u: string) => mentionUrlKey(u),
+    namesCompany: (i: { title: string; snippet: string; name: string }) => namesCompany({ title: i.title, snippet: i.snippet }, i.name),
+    companyMentionSignals: (i: { name: string; batches: Parameters<typeof companyMentionSignals>[1]; keywords: string[]; now: number }) =>
+      companyMentionSignals(i.name, i.batches, { now: i.now, terms: intentTerms({ keywords: i.keywords }) }),
+    marketMentions: (i: { query: TopicQuery; results: Parameters<typeof marketMentions>[1]; keywords: string[]; now: number }) => marketMentions(i.query, i.results, { now: i.now, terms: intentTerms({ keywords: i.keywords }) }),
+    competitorsToWatch: (i: { monitor: unknown; all: { domain: string; name: string }[] }) => competitorsToWatch(cleanMonitor(i.monitor), i.all),
   },
   // --- end native-intel-A
   "unsubscribes.json": {

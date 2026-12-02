@@ -28,8 +28,18 @@ fn company(v: &Value) -> NewsCompany {
     NewsCompany::from_row(v, "id")
 }
 
+/// The signals as the TypeScript writes them (these detectors always set `eventAt`, null when unknown).
 fn signals_json(s: &[super::signals::SignalDraft]) -> Value {
-    json!(s.iter().map(|x| x.to_json()).collect::<Vec<_>>())
+    json!(s
+        .iter()
+        .map(|x| {
+            let mut v = x.to_json();
+            if v.get("eventAt").is_none() {
+                v["eventAt"] = Value::Null;
+            }
+            v
+        })
+        .collect::<Vec<_>>())
 }
 
 #[test]
@@ -175,12 +185,54 @@ fn tenders_match_the_typescript() {
         check("formatBudget", &i, json!(format_budget(&(i["amount"].as_f64(), i["max"].as_f64(), i["currency"].as_str().map(str::to_string)))), &o);
     }
     for (i, o) in cases(&f, "tenderSignal") {
-        check("tenderSignal", &i, tender_signal(&Tender::from_json(&i["tender"]), matched(&i).as_ref()).to_json(), &o);
+        check("tenderSignal", &i, signals_json(&[tender_signal(&Tender::from_json(&i["tender"]), matched(&i).as_ref())])[0].clone(), &o);
     }
     for (i, o) in cases(&f, "tenderFrom") {
         check("tenderFrom", &i, json!(tender_from(&i["cursor"], i["now"].as_f64().unwrap())), &o);
     }
     for (i, o) in cases(&f, "sameCompanyName") {
         check("sameCompanyName", &i, json!(same_company_name(&strings(&i["names"]), i["candidate"].as_str().unwrap())), &o);
+    }
+}
+
+#[test]
+fn mentions_match_the_typescript() {
+    use super::mentions::*;
+    use super::words::intent_terms;
+    let f: Value = serde_json::from_str(include_str!("../fixtures/mentions.json")).unwrap();
+    let terms = |i: &Value| intent_terms(&strings(&i["keywords"]), None);
+    let now = |i: &Value| i["now"].as_f64().unwrap();
+    for (i, o) in cases(&f, "afterDate") {
+        check("afterDate", &i, json!(after_date(now(&i), i["days"].as_f64().unwrap())), &o);
+    }
+    for (i, o) in cases(&f, "companyMentionQueries") {
+        let got: Vec<Value> = company_mention_queries(i["name"].as_str().unwrap(), now(&i)).iter().map(|q| json!({ "use": q.use_, "kind": q.kind, "query": q.query })).collect();
+        check("companyMentionQueries", &i, json!(got), &o);
+    }
+    for (i, o) in cases(&f, "topicQueries") {
+        let got: Vec<Value> = topic_queries(&strings(&i["competitors"]), &terms(&i), now(&i)).iter().map(|q| json!({ "platform": q.platform, "kind": q.kind, "topic": q.topic, "query": q.query })).collect();
+        check("topicQueries", &i, json!(got), &o);
+    }
+    for (i, o) in cases(&f, "mentionUrlKey") {
+        check("mentionUrlKey", &i, json!(mention_url_key(i.as_str().unwrap())), &o);
+    }
+    for (i, o) in cases(&f, "namesCompany") {
+        check("namesCompany", &i, json!(names_company(i["title"].as_str().unwrap(), i["snippet"].as_str().unwrap(), i["name"].as_str().unwrap())), &o);
+    }
+    for (i, o) in cases(&f, "companyMentionSignals") {
+        let batches: Vec<Batch> = i["batches"].as_array().unwrap().iter().map(|b| Batch { use_: b["use"].as_str().unwrap().into(), query: b["query"].as_str().unwrap().into(), results: b["results"].as_array().unwrap().clone() }).collect();
+        check("companyMentionSignals", &i, signals_json(&company_mention_signals(i["name"].as_str().unwrap(), &batches, now(&i), &terms(&i))), &o);
+    }
+    for (i, o) in cases(&f, "marketMentions") {
+        let q = &i["query"];
+        let leak = |s: &str| -> &'static str { Box::leak(s.to_string().into_boxed_str()) };
+        let tq = TopicQuery { platform: leak(q["platform"].as_str().unwrap()), kind: leak(q["kind"].as_str().unwrap()), topic: q["topic"].as_str().unwrap().into(), query: q["query"].as_str().unwrap().into() };
+        let got: Vec<Value> = market_mentions(&tq, i["results"].as_array().unwrap(), now(&i), &terms(&i)).iter().map(MarketMention::to_json).collect();
+        check("marketMentions", &i, json!(got), &o);
+    }
+    for (i, o) in cases(&f, "competitorsToWatch") {
+        let all: Vec<(String, String)> = i["all"].as_array().unwrap().iter().map(|c| (c["domain"].as_str().unwrap().into(), c["name"].as_str().unwrap().into())).collect();
+        let got: Vec<Value> = competitors_to_watch(&i["monitor"], &all).iter().map(|(d, n)| json!({ "domain": d, "name": n })).collect();
+        check("competitorsToWatch", &i, json!(got), &o);
     }
 }
