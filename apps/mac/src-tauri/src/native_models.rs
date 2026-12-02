@@ -144,7 +144,9 @@ fn start_search(service: Arc<Service>, data: PathBuf, launched_at: i64) {
         })
     });
     let small = crate::api::ctx().map(crate::search::small_from_db);
-    let _ = start_indexer(data, embed, can_run, None, small, Some(log("search")));
+    // The Directory's titles once native-directory provides its side (search::directory_titles::provide).
+    let titles: Arc<dyn crate::search::values::TitleSource> = crate::search::directory_titles::ProvidedTitles::new(&data);
+    let _ = start_indexer(data, embed, can_run, Some(titles), small, Some(log("search")));
 }
 
 fn start_alerts(app: &AppHandle, db: crate::query::Db) {

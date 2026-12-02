@@ -63,8 +63,19 @@ pub fn needs_places(text: &str) -> bool {
     RE.get_or_init(|| Regex::new(r"(?i)(?-u:\b)(?:near|nearby|within|around|close to)(?-u:\b)").unwrap()).is_match(text)
 }
 
+/// The place list (GeoNames cities15000, CC BY 4.0), shipped gzipped and unpacked the first time it's needed.
+fn places_text() -> &'static str {
+    static TEXT: OnceLock<String> = OnceLock::new();
+    TEXT.get_or_init(|| {
+        use std::io::Read as _;
+        let mut out = String::new();
+        flate2::read::GzDecoder::new(&include_bytes!("data/places.tsv.gz")[..]).read_to_string(&mut out).expect("the bundled place list");
+        out
+    })
+}
+
 fn build() -> Index {
-    let text: &'static str = include_str!("data/places.tsv");
+    let text: &'static str = places_text();
     let mut region_names: HashMap<&str, &'static str> = HashMap::new();
     let mut region_at: HashMap<String, Option<&'static str>> = HashMap::new();
     let mut ix = Index { names: Vec::new(), country: Vec::new(), region: Vec::new(), lat: Vec::new(), lng: Vec::new(), first: HashMap::new() };
