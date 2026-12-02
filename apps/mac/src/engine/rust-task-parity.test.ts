@@ -47,6 +47,39 @@ const answering = (answers: Record<string, { status: number; body: string }>, ke
   }) as unknown as FetchLike;
 // --- end native-intel-B
 import { verifyUnsubscribeToken } from "../../../../packages/messaging/src/tokens";
+// --- native-intel-C: intent_watch's detectors (intent-watch.json).
+import { applies, backoffWeeks, type IntentTarget } from "../../../worker/src/tasks/intent-watch";
+import { detectDirectorChanges, detectNpiExpansion, detectSecSignals, filerKey, money as secMoney, parseSecSearch, pickFiler, secSearchUrl, usStateOf, type RegisterCompany } from "../../../../packages/leads/src/signals-registers";
+import { parseFormDXml } from "../../../../packages/leads/src/form-d";
+import { validSecUserAgent } from "../../../../packages/leads/src/form-d-options";
+import { mayBeUsCompany } from "../../../../packages/leads/src/edgar";
+import { npiKindFor } from "../../../../packages/leads/src/npi";
+import { tidyName } from "../../../../packages/leads/src/public-records";
+import { officerHash, registerChanges, type RegisterReading } from "../../../../packages/leads/src/registry-match";
+import { brregClient, brregRead, brregRole } from "../../../../packages/leads/src/brreg";
+import { rechercheClient, rechercheRead } from "../../../../packages/leads/src/recherche-entreprises";
+import { prhClient, prhRead } from "../../../../packages/leads/src/prh";
+import { abrClient, abrRead } from "../../../../packages/leads/src/abr";
+import { financialClient, financialSignals, ixNumber, parseAccountsFilings, parseIxbrlAccounts, parseSecConcept, readChFinancials, readSecFinancials, type ReportedFigure } from "../../../../packages/leads/src/intel-sources/financials";
+type FakeAnswer = { status?: number; body: string };
+/** A fetch that answers by the first key the URL contains (404 otherwise) and records each request. */
+const fakeFetch = (answers: [string, FakeAnswer][], log: { url: string; method: string; headers: Record<string, string> }[]) =>
+  (async (url: string, init?: RequestInit) => {
+    log.push({ url, method: init?.method ?? "GET", headers: { ...(init?.headers as Record<string, string>) } });
+    const a = answers.find(([k]) => url.includes(k))?.[1] ?? { status: 404, body: "" };
+    return new Response(a.body, { status: a.status ?? 200 });
+  }) as unknown as typeof fetch;
+const noSleep = async () => {};
+/** The answer and the requests made, or the error's message. */
+const recorded = async (fn: (fetch: typeof globalThis.fetch) => Promise<unknown>, answers: [string, FakeAnswer][]) => {
+  const log: { url: string; method: string; headers: Record<string, string> }[] = [];
+  try {
+    return { out: (await fn(fakeFetch(answers, log))) ?? null, requests: log };
+  } catch (e) {
+    return { error: (e as Error).message, requests: log };
+  }
+};
+// --- end native-intel-C
 import { cleanPageRules, cleanSiteBands, countSessions, foldEvents, normalisePath, pageKindOf, parseRelayEvent, siteSignalsForVisitor, type RelayEvent, type VisitorAction, type VisitorDayView } from "../../../../packages/leads/src/site/index";
 import { companyDomainFromEmail } from "../../../../packages/leads/src/website-fallback";
 // The outreach engine's sending side (outreach-send.json). buildMime writes through @climbos/platform/mail, which Node
@@ -275,6 +308,52 @@ const FUNCTIONS: Record<string, Record<string, (input: never) => unknown>> = {
   "outreach.json": {
     fairOrder: (i: { due: { mailboxId: string; workspaceId: string; dueAt: number }[]; limit: number }) => fairOrder(i.due, i.limit).map((d) => d.mailboxId),
   },
+  // --- native-intel-C
+  "intent-watch.json": {
+    filerKey: (s: string) => filerKey(s),
+    usStateOf: (c: RegisterCompany) => usStateOf(c),
+    parseSecSearch: (b: unknown) => orError(() => parseSecSearch(b)),
+    pickFiler: (i: { company: RegisterCompany; hits: unknown }) => pickFiler(i.company, parseSecSearch(i.hits)),
+    money: (n: number) => secMoney(n),
+    secSearchUrl: (i: { name?: string; cik?: string; now: string }) => secSearchUrl(i.cik ? { cik: i.cik, forms: ["D", "S-1", "8-K"] } : { name: i.name, forms: ["D", "S-1", "8-K"] }, new Date(i.now), 180),
+    parseFormDXml: (xml: string) => {
+      const f = parseFormDXml(xml);
+      return f && { industry: f.industry, amountSold: f.amountSold, offeringAmount: f.offeringAmount };
+    },
+    detectSecSignals: (i: { company: RegisterCompany; now: string; answers: [string, FakeAnswer][] }) =>
+      recorded((fetch) => detectSecSignals(i.company, { userAgent: "climbOS test@example.com", fetch, now: () => new Date(i.now) }), i.answers),
+    detectDirectorChanges: (i: { number: string; key: string; now: string; answer: FakeAnswer }) =>
+      recorded((fetch) => detectDirectorChanges(i.number, { apiKey: i.key, fetch, now: () => new Date(i.now) }), [["", i.answer]]),
+    detectNpiExpansion: (i: { company: RegisterCompany; knownCities: string[]; now: string; answer: FakeAnswer }) =>
+      recorded((fetch) => detectNpiExpansion(i.company, i.knownCities, { fetch, now: () => new Date(i.now) }), [["", i.answer]]),
+    readRegister: (i: { register: string; id: string; guid?: string; answers: [string, FakeAnswer][] }) =>
+      recorded((fetch) => {
+        const deps = { fetch, sleep: noSleep };
+        if (i.register === "brreg") return brregRead(i.id, { client: brregClient(deps) });
+        if (i.register === "recherche_entreprises") return rechercheRead(i.id, { client: rechercheClient(deps) });
+        if (i.register === "prh") return prhRead(i.id, { client: prhClient(deps) });
+        return abrRead(i.id, { guid: i.guid!, client: abrClient(deps) });
+      }, i.answers),
+    registerChanges: (i: { prev: RegisterReading | null; next: RegisterReading; opts: { source: string; register: string; registerId: string; at: string; brreg: boolean } }) =>
+      registerChanges(i.prev, i.next, { ...i.opts, ...(i.opts.brreg ? { roleLabel: brregRole } : {}) }),
+    officerHash: ([id, name]: [string, string]) => officerHash(id, name),
+    parseSecConcept: (i: { body: unknown; metric: "revenue" | "net_income" | "total_assets"; cik: string }) => parseSecConcept(i.body, i.metric, i.cik),
+    readSecFinancials: (i: { cik: string; ua: string; now: string; answers: [string, FakeAnswer][] }) =>
+      recorded((fetch) => readSecFinancials(financialClient("sec_edgar", { fetch, sleep: noSleep }), i.cik, { userAgent: i.ua, now: Date.parse(i.now) }), i.answers),
+    ixNumber: (i: { text: string; format: string | null; scale: string | null; sign: string | null }) => ixNumber(i.text, i),
+    parseIxbrlAccounts: (i: { html: string; meta: Parameters<typeof parseIxbrlAccounts>[1] }) => parseIxbrlAccounts(i.html, i.meta),
+    parseAccountsFilings: (b: unknown) => parseAccountsFilings(b),
+    readChFinancials: (i: { number: string; key: string; known: string | null; answers: [string, FakeAnswer][] }) =>
+      recorded((fetch) => readChFinancials(financialClient("companies_house", { fetch, sleep: noSleep }), i.number, { apiKey: i.key, knownTransaction: i.known }), i.answers),
+    financialSignals: (i: { figures: ReportedFigure[]; now: string }) => financialSignals(i.figures, { now: Date.parse(i.now) }),
+    applies: (i: { detector: Parameters<typeof applies>[0]; target: IntentTarget }) => applies(i.detector, i.target),
+    backoffWeeks: (n: number) => backoffWeeks(n),
+    mayBeUsCompany: (c: { country: string | null; domain: string | null }) => mayBeUsCompany(c),
+    validSecUserAgent: (s: string) => validSecUserAgent(s),
+    npiKindFor: (s: string) => npiKindFor(s) !== null,
+    tidyName: (s: string) => tidyName(s),
+  },
+  // --- end native-intel-C
   "site.json": {
     normalisePath: (p: string) => normalisePath(p),
     pageKindOf: (i: { path: string; rules: unknown }) => pageKindOf(i.path, cleanPageRules(i.rules)),
