@@ -16,7 +16,7 @@
 //! a thread of its own, one chunk ahead of the engine, and reports how far it
 //! has got as `dir.source.progress` events about every 250 ms.
 
-mod chunk;
+pub(crate) mod chunk;
 mod csv;
 mod dump;
 mod json;
@@ -93,7 +93,7 @@ impl Kind {
         }
     }
 
-    fn parse(s: &str) -> Option<Kind> {
+    pub(crate) fn parse(s: &str) -> Option<Kind> {
         Some(match s {
             "csv" => Kind::Csv,
             "sql" => Kind::Sql,
@@ -326,7 +326,7 @@ impl Progress {
         *self.note.lock().unwrap() = note.map(str::to_string);
         self.changed.store(true, Ordering::Relaxed);
     }
-    fn event(&self, handle: u64) -> Option<Value> {
+    pub(crate) fn event(&self, handle: u64) -> Option<Value> {
         if !self.changed.swap(false, Ordering::Relaxed) {
             return None;
         }
@@ -386,7 +386,7 @@ fn s(p: &Value, k: &str) -> Option<String> {
 
 // ---------------------------------------------------------------- preview
 
-fn preview(p: &Value) -> Result<Value, String> {
+pub(crate) fn preview(p: &Value) -> Result<Value, String> {
     let path = PathBuf::from(s(p, "path").ok_or("Missing path.")?);
     let table = s(p, "table").filter(|t| !t.is_empty());
     let db = s(p, "db");
@@ -547,7 +547,7 @@ fn start(args: OpenArgs, emit: Emit) -> u64 {
     handle
 }
 
-fn run(a: &OpenArgs, ctx: &Ctx, sink: &mut Sink) -> Result<(), String> {
+pub(crate) fn run(a: &OpenArgs, ctx: &Ctx, sink: &mut Sink) -> Result<(), String> {
     match a.kind {
         Kind::Csv => csv::chunks(a, ctx, sink),
         Kind::Sql => dump::file_chunks(a, ctx, sink),
