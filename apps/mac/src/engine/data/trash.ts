@@ -186,6 +186,19 @@ export async function writeAndSwitch(
 
 export type TrashDeps = DataJobDeps & { store: DirectoryStore; model: DirectoryModel };
 
+/**
+ * Trash entries a queued or running trash or restore job is writing or reading. Emptying the trash, retention and a
+ * licence's removal run on the light lane beside such jobs (directory/lanes.ts), so they leave these alone.
+ */
+export async function trashInUse(pg: LocalPg, selfId: string): Promise<Set<string>> {
+  const r = await pg.db.query<{ id: string }>(
+    `select coalesce(payload ->> 'trash_id', case when kind = 'data_trash' then id::text end) as id from public.directory_jobs
+      where kind in ('data_trash', 'data_restore') and status in ('queued', 'running') and id <> $1`,
+    [selfId],
+  );
+  return new Set(r.rows.map((x) => x.id).filter((x): x is string => !!x));
+}
+
 /** data_trash: keeps a copy of the dataset in the trash, then queues the existing directory_delete job. */
 export function makeTrashTask(deps: TrashDeps) {
   return makeDataTask(deps, "data_trash", async (ctx) => {
@@ -351,7 +364,8 @@ export function makeEmptyTrashTask(deps: TrashDeps) {
   return makeDataTask(deps, "data_empty_trash", async (ctx) => {
     const all = ctx.job.payload.all === true;
     const now = Date.now();
-    const due = listTrash(deps.store).filter((e) => all || Date.parse(e.purge_after) <= now);
+    const busy = await trashInUse(deps.pg, ctx.job.id);
+    const due = listTrash(deps.store).filter((e) => (all || Date.parse(e.purge_after) <= now) && !busy.has(e.id));
     let i = 0;
     let bytes = 0;
     for (const e of due) {

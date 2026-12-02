@@ -3,6 +3,7 @@ import { join } from "node:path";
 import type { DuckDBValue } from "../directory/duck";
 import { lit, rows, runWithProgress } from "../directory/duck";
 import { short, size } from "../directory/import";
+import { LIGHT_QUEUE } from "../directory/lanes";
 import type { DirectoryStore } from "../directory/store";
 import { audit, makeDataTask, Permanent, type DataJobDeps } from "./jobs";
 import { loadSuppressions } from "./trash";
@@ -82,31 +83,50 @@ export function makeExportTask(deps: ExportDeps) {
     mkdirSync(exportsRoot(dataDir), { recursive: true });
     const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-");
     const out = join(exportsRoot(dataDir), `${stamp} ${name}.${format}`);
+    const write = async () => {
+      const c = await store.duck.connect();
+      try {
+        ctx.stage("Exporting", "Loading the suppression list", 2);
+        await loadSuppressions(c, pg);
+        // Worked out when the copy starts: someone erased while it waited is left out too.
+        const { where } = exportWhere(store, filters);
+        const onCopy = ctx.timer("Exporting", `Writing ${format === "csv" ? "CSV" : "Parquet"} from ${short(store.manifest.totals.people)} people`, 5, 85);
+        onCopy({ percent: 0 });
+        await runWithProgress(
+          c,
+          `copy (select ${EXPORT_COLUMNS.join(", ")} from ${store.peopleSql()} where ${where} order by id) to ${lit(`${out}.tmp`)}
+             (${format === "csv" ? "header, delimiter ','" : "format parquet, compression zstd"})`,
+          onCopy,
+          { everyMs: ctx.every, shouldStop: ctx.halt },
+        );
+      } finally {
+        c.closeSync();
+      }
+    };
+    if (ctx.queue === LIGHT_QUEUE) {
+      // Beside a long job (directory/lanes.ts): a small export reads the people while no switch can remove the files
+      // under it, so it holds the Directory's lock for its few seconds and a long job's switch waits for it. It opens
+      // no DuckDB connection while it waits, so the long job's DuckDB can still restart between steps (duck.relieve).
+      ctx.stage("Exporting", store.locked ? "Waiting for another change to the directory to finish" : "Starting", 1);
+      await store.withLock(async () => {
+        await ctx.save();
+        ctx.check();
+        await write();
+      });
+    } else await write();
+    ctx.check();
+    renameSync(`${out}.tmp`, out);
+    ctx.stage("Exporting", "Counting rows", 95);
     const c = await store.duck.connect();
     try {
-      ctx.stage("Exporting", "Loading the suppression list", 2);
-      await loadSuppressions(c, pg);
-      const { where } = exportWhere(store, filters);
-      const onCopy = ctx.timer("Exporting", `Writing ${format === "csv" ? "CSV" : "Parquet"} from ${short(store.manifest.totals.people)} people`, 5, 85);
-      onCopy({ percent: 0 });
-      await runWithProgress(
-        c,
-        `copy (select ${EXPORT_COLUMNS.join(", ")} from ${store.peopleSql()} where ${where} order by id) to ${lit(`${out}.tmp`)}
-           (${format === "csv" ? "header, delimiter ','" : "format parquet, compression zstd"})`,
-        onCopy,
-        { everyMs: ctx.every, shouldStop: ctx.halt },
-      );
-      ctx.check();
-      renameSync(`${out}.tmp`, out);
-      ctx.stage("Exporting", "Counting rows", 95);
       const [n] = await rows<{ n: number }>(c, format === "csv" ? `select count(*) as n from read_csv(${lit(out)}, header = true, all_varchar = true)` : `select count(*) as n from read_parquet(${lit(out)})`);
       ctx.result.people = n?.n ?? 0;
-      ctx.result.path = out;
-      ctx.result.bytes = statSync(out).size;
-      await audit(pg, ctx.job.requested_by, "admin.data_exported", "data_export", null, { file: out, format, filters, people: ctx.result.people });
-      return `Exported ${short(Number(ctx.result.people))} people to ${out} (${size(Number(ctx.result.bytes) || 1)}).`;
     } finally {
       c.closeSync();
     }
+    ctx.result.path = out;
+    ctx.result.bytes = statSync(out).size;
+    await audit(pg, ctx.job.requested_by, "admin.data_exported", "data_export", null, { file: out, format, filters, people: ctx.result.people });
+    return `Exported ${short(Number(ctx.result.people))} people to ${out} (${size(Number(ctx.result.bytes) || 1)}).`;
   });
 }

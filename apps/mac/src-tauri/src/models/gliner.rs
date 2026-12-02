@@ -49,8 +49,8 @@ pub struct Gliner {
 }
 
 impl Gliner {
-    pub fn load(onnx: &Path, tokenizer: &Path) -> Result<Self, String> {
-        let session = session_builder(ort_env()?)?
+    pub fn load(onnx: &Path, tokenizer: &Path, threads: usize) -> Result<Self, String> {
+        let session = session_builder(ort_env()?, threads)?
             .commit_from_file(onnx)
             .map_err(|e| format!("Couldn't open the entity model: {e}"))?;
         let tokenizer = Tokenizer::from_file(tokenizer).map_err(|e| format!("Couldn't read the entity model's vocabulary: {e}"))?;

@@ -13,6 +13,7 @@ import { datasetSource, EMAILS_TYPE, MERGE_FIELDS, PROV_TYPE, mergeGroupSql, ran
 import { KEY_MACROS } from "./keys";
 import { mergedPeopleSql, NOT_KEPT_FILE, type DirectoryModel } from "./merged";
 import type { WorkingSpace, WorkPlace } from "./working-space";
+import { boostLog, stepTime } from "../compute/boost";
 
 // The Mac app's directory_import job (docs/Plan.md 10.14): the same
 // directory_jobs row and dataset as the web worker's import, but the file is
@@ -25,7 +26,8 @@ import type { WorkingSpace, WorkPlace } from "./working-space";
 //   4. Finishing: rejects file, dataset counts, clean-up
 // Progress goes to directory_jobs.progress about every 0.5 s.
 
-export type ImportTask = (payload: unknown, helpers: { job: { attempts: number; max_attempts: number }; abortSignal?: AbortSignal }) => Promise<void>;
+/** A job task; `queue_name` is the lane it was claimed from (lanes.ts), when a runner gave it. */
+export type ImportTask = (payload: unknown, helpers: { job: { attempts: number; max_attempts: number; queue_name?: string | null }; abortSignal?: AbortSignal }) => Promise<void>;
 
 export type ImportLog = { info(msg: string, meta?: object): void; warn(msg: string, meta?: object): void };
 
@@ -90,7 +92,7 @@ type Counts = {
 };
 
 type JobRow = { id: string; dataset_id: string | null; payload: Record<string, unknown>; progress: Record<string, unknown>; attempts: number };
-type DatasetRow = { id: string; file_path: string | null; file_bytes: number | null; mapping: DirectoryMapping; headers: string[]; keep_blocked: boolean };
+type DatasetRow = { id: string; name?: string; file_path: string | null; file_bytes: number | null; mapping: DirectoryMapping; headers: string[]; keep_blocked: boolean };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -139,7 +141,7 @@ export function makeLocalDirectoryImport(deps: ImportDeps): ImportTask {
     const job = claimed.rows[0];
     if (!job) return;
     const dsRow = (
-      await db.query<DatasetRow>("select id, file_path, file_bytes, mapping, headers, keep_blocked from public.directory_datasets where id = $1", [job.dataset_id])
+      await db.query<DatasetRow>("select id, name, file_path, file_bytes, mapping, headers, keep_blocked from public.directory_datasets where id = $1", [job.dataset_id])
     ).rows[0];
 
     const store = deps.store;
@@ -209,6 +211,11 @@ export function makeLocalDirectoryImport(deps: ImportDeps): ImportTask {
       if (helpers.abortSignal?.aborted) throw new Paused("climbOS is closing.");
     };
 
+    // How long each step took and with which limits, for climbOS's log (compute/boost.ts): the owner reads these to
+    // see what boost gains, e.g. "[directory] import X: merging people found more than once 1.2M rows in 4m12s (boost: ...)".
+    const clock = stepTime();
+    const whole = stepTime();
+    const logStep = (what: string, n?: number) => boostLog(`[directory] import ${dsRow?.name ?? job.id}: ${clock.done(what, n)}`);
     let c: DuckDBConnection | null = null;
     let opened: OpenedSource | null = null;
     try {
@@ -328,7 +335,8 @@ export function makeLocalDirectoryImport(deps: ImportDeps): ImportTask {
           // whatever the chunk's size (measured on a 9-column CSV). Under a small cap fewer threads and one lane;
           // at 488 MB, 8 threads on two lanes ran out of memory on any file over about 200,000 rows.
           const par = readParallelism(store.duck.memoryLimit, store.duck.threads);
-          if (par.threads < store.duck.threads) await conn.run(`set threads = ${par.threads}`);
+          // A ceiling the boost never goes above (duck.ts limitThreads); released when the read ends.
+          const unlimit = par.threads < store.duck.threads ? await store.duck.limitThreads(par.threads) : null;
           const second = par.lanes > 1 ? await store.duck.connect() : null;
           // (preserve_insertion_order is a global setting, set above: rows keep their place in the file.)
           const lanes: DuckDBConnection[] = second ? [conn, second] : [conn];
@@ -456,7 +464,7 @@ export function makeLocalDirectoryImport(deps: ImportDeps): ImportTask {
           } finally {
             await Promise.allSettled(busy);
             second?.closeSync();
-            if (par.threads < store.duck.threads) await conn.run(`set threads = ${store.duck.threads}`).catch(() => {});
+            await unlimit?.();
           }
         } finally {
           clearInterval(progressTimer);
@@ -464,6 +472,7 @@ export function makeLocalDirectoryImport(deps: ImportDeps): ImportTask {
         check();
         if (counts.rows_read === 0) throw new Permanent(EMPTY[kind] ?? "That table has no rows.");
         if (!fromDb) p.bytes_read = sourceBytes;
+        logStep("reading and cleaning", counts.rows_read);
         history.push(`Read ${short(counts.rows_read)} rows (${short(counts.invalid)} unusable, ${short(counts.suppressed)} suppressed)`);
         const tidy = cleanupSummary(counts.cleaned);
         if (tidy) history.push(`Clean-up: ${tidy}`);
@@ -479,6 +488,8 @@ export function makeLocalDirectoryImport(deps: ImportDeps): ImportTask {
         stage("dedupe", store.locked ? "Waiting for another change to the directory to finish" : "Starting", 60);
         await store.withLock(async () => {
           check();
+          // Not counting the wait for the lock.
+          clock.restart();
           // Order only matters while reading a chunk (rowid = place in the file); from here every step says its own order.
           await conn.run("set preserve_insertion_order = false");
           const staged = join(work, "stage-*.parquet");
@@ -516,12 +527,15 @@ export function makeLocalDirectoryImport(deps: ImportDeps): ImportTask {
             const onMap = phaseTimer("dedupe", `Looking up ${fresh} new rows in the ${idx ? "key indexes" : "directory"}`, 60, 1);
             await runWithProgress(conn, plan.keyMap(idx), (q) => void onMap(q), { everyMs: every, shouldStop: halt });
             check();
+            const freshRows = counts.rows_read - counts.invalid - counts.suppressed;
+            logStep("looking up new rows' keys", freshRows);
             rmSync(merged, { recursive: true, force: true });
             rmSync(join(work, "dups"), { recursive: true, force: true });
             mkdirSync(merged, { recursive: true });
             const onKeys = phaseTimer("dedupe", `Finding people already in the directory or listed twice: ${fresh} new rows, ${short(existing)} people stored`, 61, 2);
             await runWithProgress(conn, plan.findDups, (q) => void onKeys(q), { everyMs: every, shouldStop: halt });
             check();
+            logStep("finding people already stored or listed twice", freshRows);
             const [{ n: dupKeys, r: dupRows }] = (await rows<{ n: number; r: number }>(conn, "select count(*) as n, coalesce(sum(n), 0) as r from dup_keys")) as [
               { n: number; r: number },
             ];
@@ -542,6 +556,7 @@ export function makeLocalDirectoryImport(deps: ImportDeps): ImportTask {
               await runWithProgress(conn, sql, (q) => void onSingles({ percent: ((i + (q.percent ?? 0) / 100) / jobs.length) * 100 }), { everyMs: every, shouldStop: halt });
               check();
             }
+            logStep("copying people found once", existing + freshRows);
             if (dupKeys > 0) {
               // People found more than once are merged in buckets of about 100k, so memory stays within the cap at any size (a 2 GB cap on a 16 GB Mac),
               // and of at most about 250,000 of their rows at 2 GB, fewer under a smaller cap: a person's rows are merged as lists, which don't
@@ -560,6 +575,7 @@ export function makeLocalDirectoryImport(deps: ImportDeps): ImportTask {
                 run: (sql) => runWithProgress(conn, sql, (q) => void onSplit(q), { everyMs: every, shouldStop: halt }),
               });
               check();
+              logStep(`sorting people found more than once into ${buckets} batches`, dupRows);
               const dirs = readdirSync(join(work, "dups"));
               const t2 = Date.now();
               for (let i = 0; i < dirs.length; i++) {
@@ -569,6 +585,7 @@ export function makeLocalDirectoryImport(deps: ImportDeps): ImportTask {
                 stage("dedupe", [`Merging people found more than once: batch ${i + 1} of ${dirs.length}`, left(remain)].filter(Boolean).join(" · "), 68 + ((i + 1) / dirs.length) * 4);
               }
               rmSync(join(work, "dups"), { recursive: true, force: true });
+              logStep("merging people found more than once", dupRows);
             }
             // Kept as a file for the source rows (the write step may run after a restart).
             await conn.run(`copy (select g from dup_keys) to ${lit(join(work, "dupkeys.parquet"))} (format parquet)`);
@@ -609,6 +626,7 @@ export function makeLocalDirectoryImport(deps: ImportDeps): ImportTask {
               runWithProgress(conn, sql, (q) => void onSrc(q), { everyMs: every, shouldStop: halt }),
             );
             check();
+            logStep("keeping this file's rows as source rows", counts.rows_read);
           }
           const onWrite = phaseTimer("write", `Writing ${people} people, split by country`, 73, 4);
           const t1 = Date.now();
@@ -624,6 +642,7 @@ export function makeLocalDirectoryImport(deps: ImportDeps): ImportTask {
             },
           );
           check();
+          logStep("writing the directory", existing + counts.inserted);
           stage("write", "Switching searches to the new version", 82);
           await store.switchTo(conn, dir, { applied_jobs: [...store.manifest.applied_jobs, job.id].slice(-50) });
           // Erasures that arrived while this ran are applied to the new files now.
@@ -652,6 +671,7 @@ export function makeLocalDirectoryImport(deps: ImportDeps): ImportTask {
         if (r!.n === 0) rmSync(rejects, { force: true });
         else p.note = `${short(r!.n)} rejected rows listed in ${rejects}`;
       }
+      logStep("switching searches to the new version and saving the rejects file");
       if (deps.model && !cp.after_done) {
         // Its own connections from here: with this one closed, DuckDB's process can restart between steps.
         c?.closeSync();
@@ -667,6 +687,7 @@ export function makeLocalDirectoryImport(deps: ImportDeps): ImportTask {
           },
           shouldStop: () => stopped || !!helpers.abortSignal?.aborted,
         });
+        logStep("indexes, companies, duplicates under other keys and the search table");
         history.push(`${short(r.autoMerged)} found under other keys and merged, ${short(r.review)} to review`);
         cp.after_done = true;
         await save();
@@ -693,6 +714,7 @@ export function makeLocalDirectoryImport(deps: ImportDeps): ImportTask {
         [job.id, JSON.stringify(final)],
       );
       rmSync(work, { recursive: true, force: true });
+      boostLog(`[directory] import ${dsRow.name ?? job.id}: done, ${whole.done(`${short(counts.inserted)} new and ${short(counts.merged)} merged from`, counts.rows_read)}`);
       deps.log.info("directory import done", { job: job.id, ...counts, bytes: dirBytes(join(store.root, store.manifest.people ?? "")) });
       if (deps.onDone) await deps.onDone(dsRow.id, job.id).catch((e: unknown) => deps.log.warn("after-import step failed", { job: job.id, error: String(e) }));
     } catch (e) {

@@ -1,5 +1,6 @@
 import type { LocalDirectory } from "../directory";
 import type { ImportLog, ImportTask } from "../directory/import";
+import { laneLoggedAll } from "../directory/lanes";
 import type { LocalPg } from "../local-supabase/pg";
 import type { RpcOverride } from "../local-supabase/rest";
 import { makeBackupRestoreTask, makeBackupTask, makeBackupTestTask, type Notify } from "./backups";
@@ -114,7 +115,8 @@ export async function openLocalData(opts: {
         directory.duck.recycle();
       }
     };
-  const tasks = {
+  // Each logs when it runs on the light lane beside a long job (directory/lanes.ts).
+  const tasks = laneLoggedAll({
     data_reimport: makeReimportTask({ ...base, store, model, importTask: directory.importTask, connections: directory.connections, chunkBytes: opts.chunkBytes }),
     data_reclean: makeRecleanTask({ ...base, store, model, importTask: directory.importTask, connections: directory.connections, chunkBytes: opts.chunkBytes }),
     data_trash: makeTrashTask({ ...base, store, model }),
@@ -136,7 +138,7 @@ export async function openLocalData(opts: {
     data_licence_remove: makeLicenceRemoveTask({ ...base, store }),
     data_retention: makeRetentionTask({ ...base, store }),
     data_housekeeping: makeHousekeepingTask({ pg, store, dataDir, mayRunBackground: opts.mayRunBackground }),
-  };
+  }, { db: pg.db, log: opts.log });
   // Admin › Directory's imports get their history row (with the file's fingerprint) within seconds of finishing.
   const timer = opts.syncEveryMs === 0 ? null : setInterval(() => void syncRuns(pg.db, store).catch(() => {}), opts.syncEveryMs ?? 5000);
   timer?.unref?.();

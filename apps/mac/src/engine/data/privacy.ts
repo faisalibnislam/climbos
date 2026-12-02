@@ -11,7 +11,7 @@ import { readSnapshotFiles, reachableRoots, refreshChecksums, relPath, snapshotI
 import { recountSnapshot } from "./backups";
 import { exportsRoot } from "./exports";
 import { audit, makeDataTask, type DataJobDeps } from "./jobs";
-import { listTrash, trashRoot, TRASH_DAYS } from "./trash";
+import { listTrash, trashInUse, trashRoot, TRASH_DAYS } from "./trash";
 
 // Privacy and compliance (docs/Plan.md 10.7, 10.17, 10.20): erasure across
 // every layer on this Mac with proof counts, licences per source with an end
@@ -253,8 +253,10 @@ export function makeRetentionTask(deps: DataJobDeps & { store: DirectoryStore })
     );
     ctx.stage("Applying retention rules", `Trash older than ${s.trash_days} days`, 70);
     let trash = 0;
+    // On the light lane beside other jobs: an entry someone is putting back (or still saving) stays.
+    const busy = await trashInUse(pg, ctx.job.id);
     for (const e of listTrash(store)) {
-      if (Date.parse(e.purge_after) <= now) {
+      if (Date.parse(e.purge_after) <= now && !busy.has(e.id)) {
         rmSync(join(trashRoot(store), e.id), { recursive: true, force: true });
         trash++;
       }
