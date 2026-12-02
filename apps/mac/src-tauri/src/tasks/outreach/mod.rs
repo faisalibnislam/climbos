@@ -1,6 +1,6 @@
-//! The outreach engine's sending side in Rust (apps/worker/src/outreach/*, docs/outreach.md): `outreach_send`, with
-//! the pieces it needs from @climbos/outreach, @climbos/leads and @climbos/platform/mail. Reading mail (outreach_sync,
-//! warm-up, seeds, placement tests, DMARC reports) waits for a MIME parser.
+//! The outreach engine in Rust (apps/worker/src/outreach/*, docs/outreach.md): sending (`outreach_send`), reading mail
+//! (`outreach_sync`), warm-up and the deliverability checks, with the pieces they need from @climbos/outreach,
+//! @climbos/leads and @climbos/platform/mail.
 
 pub mod check;
 pub mod content;
@@ -8,10 +8,24 @@ pub mod js;
 pub mod mail;
 pub mod mime;
 pub mod parse;
+pub mod replies;
+pub mod read;
+pub mod ai;
+pub mod inbound;
+pub mod warmup;
+pub mod deliver;
+pub mod experiments;
+pub mod health;
 pub mod send;
 pub mod time;
 pub mod verify;
 
+#[cfg(test)]
+mod deliver_tests;
+#[cfg(test)]
+mod health_tests;
+#[cfg(test)]
+mod inbound_tests;
 #[cfg(test)]
 mod send_tests;
 

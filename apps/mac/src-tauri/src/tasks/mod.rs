@@ -233,6 +233,18 @@ pub const TASKS: &[(&str, TaskFn)] = &[
     // Store syncs and "Build segments" (apps/worker/src/tasks/commerce-sync.ts with @climbos/commerce, @climbos/insights).
     ("commerce_sync", commerce::commerce_sync),
     // --- end native-misc
+    // --- native-outreach2: reading mail and warm-up (inbound.ts, warmup.ts).
+    ("outreach_sync", outreach::inbound::outreach_sync),
+    ("outreach_warmup_tick", outreach::warmup::outreach_warmup_tick),
+    ("outreach_warmup_send", outreach::warmup::outreach_warmup_send),
+    // Seeds, placement tests, DMARC reports and AI first lines (deliverability.ts, tasks/outreach.ts personalise).
+    ("outreach_seeds", outreach::deliver::outreach_seeds),
+    ("outreach_dmarc", outreach::deliver::outreach_dmarc),
+    ("outreach_placement_test", outreach::deliver::outreach_placement_test),
+    ("outreach_personalise", outreach::deliver::outreach_personalise),
+    // Mailbox health, automatic pauses, A/B winners and the pool's warm-up stages (engine.ts, managed.ts).
+    ("outreach_health", outreach::health::outreach_health),
+    // --- end native-outreach2
 ];
 
 /// The kinds in [`TASKS`].
@@ -283,6 +295,12 @@ pub const CRONTAB: &[&str] = &[
     "51 * * * * intel_alerts ?max=1&queue=intent&jobKey=cron_intel_alerts&jobKeyMode=preserve_run_at",
     "* * * * * outreach_tick ?max=1&queue=outreach_tick&jobKey=cron_outreach_tick&jobKeyMode=preserve_run_at",
     "37 5 * * * outreach_domains_daily ?max=1&queue=outreach_checks&jobKey=cron_outreach_domains_daily&jobKeyMode=preserve_run_at",
+    // --- native-outreach2
+    "*/5 * * * * outreach_warmup_tick ?max=1&queue=outreach_tick&jobKey=cron_outreach_warmup_tick&jobKeyMode=preserve_run_at",
+    "*/2 * * * * outreach_seeds ?max=1&queue=outreach_checks&jobKey=cron_outreach_seeds&jobKeyMode=preserve_run_at",
+    "13 * * * * outreach_dmarc ?max=1&queue=outreach_checks&jobKey=cron_outreach_dmarc&jobKeyMode=preserve_run_at",
+    "*/30 * * * * outreach_health ?max=1&queue=outreach_checks&jobKey=cron_outreach_health&jobKeyMode=preserve_run_at",
+    // --- end native-outreach2
     // apps/mac/src/engine/outreach-links.ts OUTREACH_LINKS_CRONTAB.
     "*/5 * * * * outreach_unsubscribes_pull ?max=1&queue=outreach_checks&jobKey=cron_outreach_unsubscribes_pull&jobKeyMode=preserve_run_at",
     // apps/mac/src/engine/site/index.ts SITE_CRONTAB.

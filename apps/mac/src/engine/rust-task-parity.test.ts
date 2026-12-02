@@ -20,6 +20,20 @@ import {
   preSendChecks, readBlocklistAnswer, renderEmail, resolveSettings, spin, startOfLocalDay, warmupCeiling, warmupProgress, type BlocklistConfig, type CampaignSettings, type Resolver, type SendWindow,
 } from "../../../../packages/outreach/src/index";
 import { openPixel, rewriteLinks, siteClickId, textToHtml, trackingToken } from "../../../../packages/outreach/src/tracking";
+// Reading replies and bounces (outreach-sync.json).
+import { detectAutoReply, draftPrompt, draftProblem, labelPrompt, looksLikeBounce, parseLabel, replyText, ruleLabel, type AutoReply, type DraftContext } from "../../../../packages/outreach/src/replies";
+import { parseBounce } from "../../../../packages/outreach/src/dsn";
+// Warm-up pairing and text (outreach-warmup.json).
+import { engagementFor, pickPartner, rampToday, warmupEmail, warmupReply, type PoolMailbox } from "../../../../packages/outreach/src/warmup";
+import { seededRandom } from "../../../../packages/outreach/src/hash";
+// DMARC aggregate reports (outreach-dmarc.json).
+import { unpackReport } from "../../../worker/src/outreach/deliverability";
+import { parseDmarcReport, summariseDmarc, type DmarcReport } from "../../../../packages/outreach/src/dmarc";
+// Mailbox health, pool warm-up stages and A/B winners (outreach-health.json).
+import { autoPauseReason, healthScore, type HealthInput } from "../../../../packages/outreach/src/health";
+import { decideWinner, type VariantResult, type WinnerOptions } from "../../../../packages/outreach/src/ab";
+import { warmupDecision } from "../../../../packages/leads/src/outreach";
+import { analyseExperiment, type AnalysisInput } from "../../../../packages/experiments/src/analysis";
 
 // --- native-misc: ads (ads.json).
 import { campaignDaysToFacts, googleInsightRows, metaInsightRows, metaObjective, metaSpendCap, metaTargeting, planGuard, recordingFetch, type CampaignPlan, type GuardCampaign } from "../../../../packages/ads/src/index";
@@ -263,6 +277,49 @@ const FUNCTIONS: Record<string, Record<string, (input: never) => unknown>> = {
       return { ...m, date: m.date?.toISOString() ?? null };
     },
     htmlToText: (html: string) => htmlToText(html),
+  },
+  "outreach-sync.json": {
+    replyText: (body: string) => replyText(body),
+    detectAutoReply: (i: { headers: Record<string, string>; subject: string; from: string; body: string }) => detectAutoReply(i.headers, i.subject, i.from, i.body),
+    looksLikeBounce: ([from, subject, type]: string[]) => looksLikeBounce(from!, subject!, type),
+    ruleLabel: (i: { text: string; auto: AutoReply }) => ruleLabel(i.text, { ...i.auto, why: null }),
+    labelPrompt: (i: { reply: string; labels: { key: string; meaning: string }[] }) => labelPrompt(i.reply, i.labels),
+    parseLabel: (i: { answer: string; allowed: string[] }) => parseLabel(i.answer, i.allowed),
+    draftPrompt: (c: DraftContext) => draftPrompt(c),
+    draftProblem: (i: { text: string; bookingUrl: string | null; maxWords: number }) => draftProblem(i.text, { bookingUrl: i.bookingUrl }, i.maxWords),
+    parseBounce: (text: string) => parseBounce(text),
+  },
+  "outreach-warmup.json": {
+    seededRandom: (seed: string) => {
+      const r = seededRandom(seed);
+      return [r(), r(), r(), r(), r()];
+    },
+    rampToday: (i: { day: number; target: number; slow: boolean; spamRecently: boolean; seed: string }) => rampToday(i),
+    pickPartner: (i: { sender: PoolMailbox; pool: PoolMailbox[]; history: { recentPairs: string[]; domainCounts7d: Record<string, number>; usedToday: string[] }; rand: number[] }) => {
+      let k = 0;
+      const history = { recentPairs: new Set(i.history.recentPairs), domainCounts7d: new Map(Object.entries(i.history.domainCounts7d)), usedToday: new Set(i.history.usedToday) };
+      return pickPartner(i.sender, i.pool, history, () => i.rand[k++ % i.rand.length]!)?.id ?? null;
+    },
+    engagementFor: (i: { token: string; inSpam: boolean; replyRate: number | null; recovering: boolean }) =>
+      engagementFor(i.token, { inSpam: i.inSpam, ...(i.replyRate === null ? {} : { replyRate: i.replyRate }), recovering: i.recovering }),
+    warmupEmail: (i: { seed: string; from: string; to: string }) => warmupEmail(i.seed, { from: i.from, to: i.to }),
+    warmupReply: (i: { seed: string; subject: string; fromName: string }) => warmupReply(i.seed, i.subject, i.fromName),
+  },
+  "outreach-dmarc.json": {
+    unpackReport: (i: { name: string; hex: string }) => unpackReport(i.name, Buffer.from(i.hex, "hex")),
+    parseDmarcReport: (xml: string) => {
+      const r = parseDmarcReport(xml);
+      return r ? { ...r, begin: r.begin.toISOString(), end: r.end.toISOString() } : null;
+    },
+    summariseDmarc: (xmls: string[]) => summariseDmarc(xmls.map(parseDmarcReport).filter((r): r is DmarcReport => r !== null)),
+  },
+  "outreach-health.json": {
+    healthScore: (h: HealthInput) => healthScore(h),
+    autoPauseReason: (h: HealthInput) => autoPauseReason(h),
+    warmupDecision: (i: { warmup_stage: number; stage_changed_at: string | null; sent_7d: number; bounced_7d: number; opted_out_7d: number; now: string }) =>
+      warmupDecision({ ...i, stage_changed_at: i.stage_changed_at as string, now: new Date(i.now) }),
+    analyseExperiment: (i: AnalysisInput) => analyseExperiment(i),
+    decideWinner: (i: { results: VariantResult[]; options: WinnerOptions }) => decideWinner(i.results, i.options),
   },
   "notification-emails.json": {
     notificationEmail: (i: { title: string; body: string | null; link: string | null; name: string | null; appUrl: string }) =>

@@ -282,11 +282,13 @@ fn flag(s: &str) -> Result<&str, String> {
     Ok(s)
 }
 
+/// A folder name as async-imap takes it: it quotes the name itself (quoting here too sent `"\"INBOX\""`, a folder
+/// no server has).
 fn mailbox(s: &str) -> Result<String, String> {
-    if s.is_empty() || s.len() > 500 {
+    if s.is_empty() || s.len() > 500 || s.chars().any(|c| c == '\r' || c == '\n' || c == '\0') {
         return Err(imap_err("EINVAL", "Not a folder name"));
     }
-    quoted(s)
+    Ok(s.to_string())
 }
 
 async fn imap_connect(r: &ImapRequest) -> Result<Value, String> {
@@ -436,6 +438,8 @@ mod tests {
         assert!(uid_set("1 OR").is_err());
         assert!(flag("\\Seen").is_ok());
         assert!(flag("\\Seen) (x").is_err());
+        assert_eq!(mailbox("[Gmail]/Spam").unwrap(), "[Gmail]/Spam");
+        assert!(mailbox("a\r\nb").is_err());
     }
 
     /// A scripted SMTP server on this computer: answers each command with the given replies.

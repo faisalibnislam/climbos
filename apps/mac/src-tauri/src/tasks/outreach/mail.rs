@@ -111,26 +111,63 @@ pub fn smtp_options(provider: &str, address: &str, password: &str, smtp_host: Op
     Smtp { secure: port == 465, require_tls: port != 465 && !local, ignore_tls: port != 465 && local, host, port, user: address.into(), pass: password.into() }
 }
 
-/// A mailbox that can send.
+/// IMAP settings for a pool or seed mailbox (imap.ts `connectionOptions`, the IMAP half).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Imap {
+    pub host: String,
+    pub port: u16,
+    pub secure: bool,
+    pub user: String,
+    pub pass: String,
+}
+
+/// imap.ts `connectionOptions` for IMAP: TLS on 993, and anywhere but this computer.
+pub fn imap_options(provider: &str, address: &str, password: &str, imap_host: Option<&str>, imap_port: Option<u16>) -> Imap {
+    let default_host = match provider {
+        "yahoo" => "imap.mail.yahoo.com",
+        "gmail" => "imap.gmail.com",
+        "outlook" => "outlook.office365.com",
+        _ => "",
+    };
+    let host = imap_host.map(str::trim).filter(|h| !h.is_empty()).unwrap_or(default_host).to_string();
+    let port = imap_port.unwrap_or(993);
+    Imap { secure: port == 993 || !is_loopback_name(&host), host, port, user: address.into(), pass: password.into() }
+}
+
+/// Graph's Inbox and Junk Email folder ids, read once per client.
+pub type GraphFolders = std::sync::Arc<Mutex<Option<(String, String)>>>;
+
+/// A mailbox that can send and read.
 #[derive(Clone)]
 pub enum Client {
     Gmail { token: String },
-    Graph { token: String },
-    Smtp { address: String, smtp: Smtp },
+    Graph { token: String, folders: GraphFolders },
+    /// climbOS's pool mailboxes and staff's seed mailboxes: SMTP sends, IMAP reads.
+    Smtp { address: String, smtp: Smtp, imap: Imap },
 }
 
 /// providers.ts `api`: one call with the access token, its errors as the engine reads them.
 async fn api(ctx: &TaskCtx, token: &str, method: &str, url: &str, content_type: Option<&str>, body: Vec<u8>) -> Result<(u16, Option<Value>), MailError> {
-    let mut headers = vec![("authorization".to_string(), format!("Bearer {token}")), ("accept".to_string(), "application/json".to_string())];
+    api_with(ctx, token, method, url, content_type, body, &[]).await.map(|(status, json, _)| (status, json))
+}
+
+/// `api` with extra headers (they replace `accept`), also giving a body that isn't JSON (Graph's `$value`).
+pub(crate) async fn api_with(ctx: &TaskCtx, token: &str, method: &str, url: &str, content_type: Option<&str>, body: Vec<u8>, extra: &[(&str, &str)]) -> Result<(u16, Option<Value>, Option<Vec<u8>>), MailError> {
+    let mut headers = vec![("authorization".to_string(), format!("Bearer {token}"))];
+    if !extra.iter().any(|(k, _)| k.eq_ignore_ascii_case("accept")) {
+        headers.push(("accept".to_string(), "application/json".to_string()));
+    }
     if let Some(t) = content_type {
         headers.push(("content-type".into(), t.into()));
     }
+    headers.extend(extra.iter().map(|(k, v)| (k.to_string(), v.to_string())));
     let res: HttpResponse = ctx
         .http
         .send(HttpRequest { method: method.into(), url: url.into(), headers, body, timeout_ms: 30_000, ..Default::default() })
         .await
         .map_err(|e| provider_err(format!("Couldn't reach the mailbox ({}).", if e.kind == HttpErrorKind::Timeout { "TimeoutError" } else { "TypeError" }), 0))?;
-    match res.status {
+    let status = res.status;
+    match status {
         401 => return Err(MailError::Reconnect("The mailbox refused the sign-in.".into())),
         403 => {
             let t = res.text().to_lowercase();
@@ -141,14 +178,17 @@ async fn api(ctx: &TaskCtx, token: &str, method: &str, url: &str, content_type: 
             return Err(provider_err("The mailbox refused the request (403).", 403));
         }
         429 => return Err(provider_err("The mailbox asked climbOS to slow down.", 429)),
-        404 => return Ok((404, None)),
+        404 => return Ok((404, None, None)),
         400 => return Err(MailError::Rejected("The mailbox refused this request.".into())),
         s if !(200..300).contains(&s) => return Err(provider_err(format!("The mailbox answered {s}."), s)),
-        202 | 204 => return Ok((res.status, Some(json!({})))),
+        202 | 204 => return Ok((status, Some(json!({})), None)),
         _ => {}
     }
     let json_type = res.headers.iter().any(|(k, v)| k.eq_ignore_ascii_case("content-type") && v.to_ascii_lowercase().contains("json"));
-    Ok((res.status, if json_type { Some(res.json().unwrap_or_else(|| json!({}))) } else { None }))
+    if json_type {
+        return Ok((status, Some(res.json().unwrap_or_else(|| json!({}))), None));
+    }
+    Ok((status, None, Some(res.body)))
 }
 
 impl Client {
@@ -177,7 +217,7 @@ impl Client {
                 let thread = r["threadId"].as_str().filter(|s| !s.is_empty()).map(String::from).or_else(|| thread_id.filter(|s| !s.is_empty()).map(String::from));
                 Ok(SentRef { provider_message_id: Some(id), provider_thread_id: thread, rfc_message_id: rfc })
             }
-            Client::Graph { token } => {
+            Client::Graph { token, .. } => {
                 let base = "https://graph.microsoft.com/v1.0/me";
                 api(ctx, token, "POST", &format!("{base}/sendMail"), Some("text/plain"), b64(raw).into_bytes()).await?;
                 // sendMail answers 202 with no body; the copy in Sent Items carries the ids (it may take a moment).
@@ -194,7 +234,7 @@ impl Client {
                     rfc_message_id: rfc_message_id.into(),
                 })
             }
-            Client::Smtp { address, smtp } => {
+            Client::Smtp { address, smtp, .. } => {
                 let to = envelope_recipients(raw);
                 if to.is_empty() {
                     return Err(MailError::Rejected("The email has no recipient.".into()));
@@ -400,7 +440,12 @@ async fn open_pool_client(ctx: &TaskCtx, m: &MailboxRef, key: &[u8; 32]) -> Resu
     let password = crate::api::secrets::open(&sealed, key, None)
         .map_err(|_| MailError::NotReady("This climbOS sending mailbox's password was saved on another team key. An Admin enters it again in Admin › Managed sending.".into()))?;
     let port = p["smtp_port"].as_u64().filter(|n| *n > 0).map(|n| n as u16);
-    Ok(Client::Smtp { address: m.address.clone(), smtp: smtp_options(&m.provider, &m.address, &password, text(&p, "smtp_host").as_deref(), port) })
+    let imap_port = p["imap_port"].as_u64().filter(|n| *n > 0).map(|n| n as u16);
+    Ok(Client::Smtp {
+        address: m.address.clone(),
+        smtp: smtp_options(&m.provider, &m.address, &password, text(&p, "smtp_host").as_deref(), port),
+        imap: imap_options(&m.provider, &m.address, &password, text(&p, "imap_host").as_deref(), imap_port),
+    })
 }
 
 /// `openClient`: a client for one mailbox, with a fresh access token (kept 45 minutes).
@@ -413,7 +458,7 @@ pub async fn open_client(ctx: &TaskCtx, m: &MailboxRef) -> Result<Client, MailEr
     let (Some(client_id), Some(client_secret)) = (ctx.env.get(id_var), ctx.env.get(secret_var)) else {
         return Err(MailError::NotReady("Sending from mailboxes isn't switched on yet.".into()));
     };
-    let make = |token: String| if m.provider == "gmail" { Client::Gmail { token } } else { Client::Graph { token } };
+    let make = |token: String| if m.provider == "gmail" { Client::Gmail { token } } else { Client::Graph { token, folders: Default::default() } };
     if let Some((t, until)) = tokens().lock().unwrap().get(&m.id) {
         if *until > Instant::now() {
             return Ok(make(t.clone()));

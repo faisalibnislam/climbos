@@ -1,0 +1,970 @@
+{
+ "seededRandom": [
+  {
+   "in": "",
+   "out": [
+    0.6112444521859288,
+    0.4935242917854339,
+    0.7740248835179955,
+    0.4122861116193235,
+    0.8122657814528793
+   ]
+  },
+  {
+   "in": "a",
+   "out": [
+    0.621685681398958,
+    0.30822347407229245,
+    0.36686075991019607,
+    0.5951362824998796,
+    0.8909801796544343
+   ]
+  },
+  {
+   "in": "mb-1:2026-12-01:wobble",
+   "out": [
+    0.750713816145435,
+    0.6136272337753326,
+    0.47074737772345543,
+    0.6405351075809449,
+    0.9413581471890211
+   ]
+  },
+  {
+   "in": "send-9:engage",
+   "out": [
+    0.22196568036451936,
+    0.43850142881274223,
+    0.3490187416318804,
+    0.1123061254620552,
+    0.9244094248861074
+   ]
+  },
+  {
+   "in": "ünïcode✓",
+   "out": [
+    0.6728071263059974,
+    0.2748712203465402,
+    0.7587119182571769,
+    0.16915298509411514,
+    0.7299537740182132
+   ]
+  }
+ ],
+ "rampToday": [
+  {
+   "in": {
+    "day": 0,
+    "target": 40,
+    "slow": false,
+    "spamRecently": false,
+    "seed": "mb-0-40:2026-12-01"
+   },
+   "out": 2
+  },
+  {
+   "in": {
+    "day": 3,
+    "target": 40,
+    "slow": false,
+    "spamRecently": false,
+    "seed": "mb-3-40:2026-12-04"
+   },
+   "out": 6
+  },
+  {
+   "in": {
+    "day": 3,
+    "target": 40,
+    "slow": true,
+    "spamRecently": true,
+    "seed": "mb-3-40:2026-12-04"
+   },
+   "out": 3
+  },
+  {
+   "in": {
+    "day": 30,
+    "target": 40,
+    "slow": false,
+    "spamRecently": false,
+    "seed": "mb-30-40:2026-12-04"
+   },
+   "out": 36
+  },
+  {
+   "in": {
+    "day": 10,
+    "target": 1,
+    "slow": false,
+    "spamRecently": false,
+    "seed": "mb-10-1:2026-12-02"
+   },
+   "out": 1
+  },
+  {
+   "in": {
+    "day": 5,
+    "target": 0,
+    "slow": false,
+    "spamRecently": false,
+    "seed": "mb-5-0:2026-12-06"
+   },
+   "out": 0
+  },
+  {
+   "in": {
+    "day": -2,
+    "target": 20,
+    "slow": true,
+    "spamRecently": false,
+    "seed": "mb--2-20:2026-12-08"
+   },
+   "out": 2
+  },
+  {
+   "in": {
+    "day": 12,
+    "target": 25,
+    "slow": false,
+    "spamRecently": true,
+    "seed": "mb-12-25:2026-12-04"
+   },
+   "out": 18
+  },
+  {
+   "in": {
+    "day": 1,
+    "target": 3,
+    "slow": false,
+    "spamRecently": false,
+    "seed": "mb-1-3:2026-12-02"
+   },
+   "out": 3
+  }
+ ],
+ "pickPartner": [
+  {
+   "in": {
+    "sender": {
+     "id": "me",
+     "workspaceId": "ws1",
+     "domain": "acme.test",
+     "provider": "gmail",
+     "receivedToday": 0,
+     "receiveCap": 10
+    },
+    "pool": [
+     {
+      "id": "me",
+      "workspaceId": "ws1",
+      "domain": "acme.test",
+      "provider": "gmail",
+      "receivedToday": 0,
+      "receiveCap": 10
+     },
+     {
+      "id": "a",
+      "workspaceId": "ws1",
+      "domain": "beta.test",
+      "provider": "gmail",
+      "receivedToday": 0,
+      "receiveCap": 10
+     },
+     {
+      "id": "b",
+      "workspaceId": "ws2",
+      "domain": "gamma.test",
+      "provider": "outlook",
+      "receivedToday": 2,
+      "receiveCap": 10
+     },
+     {
+      "id": "c",
+      "workspaceId": "ws3",
+      "domain": "delta.test",
+      "provider": "gmail",
+      "receivedToday": 0,
+      "receiveCap": 5
+     },
+     {
+      "id": "d",
+      "workspaceId": "ws2",
+      "domain": "acme.test",
+      "provider": "outlook",
+      "receivedToday": 0,
+      "receiveCap": 10
+     },
+     {
+      "id": "seed:s1",
+      "workspaceId": null,
+      "domain": "yahoo.test",
+      "provider": "yahoo",
+      "receivedToday": 1,
+      "receiveCap": 3
+     },
+     {
+      "id": "e",
+      "workspaceId": "ws4",
+      "domain": "eps.test",
+      "provider": "gmail",
+      "receivedToday": 5,
+      "receiveCap": 5
+     }
+    ],
+    "history": {
+     "recentPairs": [],
+     "domainCounts7d": {},
+     "usedToday": []
+    },
+    "rand": [
+     0
+    ]
+   },
+   "out": "b"
+  },
+  {
+   "in": {
+    "sender": {
+     "id": "me",
+     "workspaceId": "ws1",
+     "domain": "acme.test",
+     "provider": "gmail",
+     "receivedToday": 0,
+     "receiveCap": 10
+    },
+    "pool": [
+     {
+      "id": "me",
+      "workspaceId": "ws1",
+      "domain": "acme.test",
+      "provider": "gmail",
+      "receivedToday": 0,
+      "receiveCap": 10
+     },
+     {
+      "id": "a",
+      "workspaceId": "ws1",
+      "domain": "beta.test",
+      "provider": "gmail",
+      "receivedToday": 0,
+      "receiveCap": 10
+     },
+     {
+      "id": "b",
+      "workspaceId": "ws2",
+      "domain": "gamma.test",
+      "provider": "outlook",
+      "receivedToday": 2,
+      "receiveCap": 10
+     },
+     {
+      "id": "c",
+      "workspaceId": "ws3",
+      "domain": "delta.test",
+      "provider": "gmail",
+      "receivedToday": 0,
+      "receiveCap": 5
+     },
+     {
+      "id": "d",
+      "workspaceId": "ws2",
+      "domain": "acme.test",
+      "provider": "outlook",
+      "receivedToday": 0,
+      "receiveCap": 10
+     },
+     {
+      "id": "seed:s1",
+      "workspaceId": null,
+      "domain": "yahoo.test",
+      "provider": "yahoo",
+      "receivedToday": 1,
+      "receiveCap": 3
+     },
+     {
+      "id": "e",
+      "workspaceId": "ws4",
+      "domain": "eps.test",
+      "provider": "gmail",
+      "receivedToday": 5,
+      "receiveCap": 5
+     }
+    ],
+    "history": {
+     "recentPairs": [],
+     "domainCounts7d": {},
+     "usedToday": []
+    },
+    "rand": [
+     0.5
+    ]
+   },
+   "out": "c"
+  },
+  {
+   "in": {
+    "sender": {
+     "id": "me",
+     "workspaceId": "ws1",
+     "domain": "acme.test",
+     "provider": "gmail",
+     "receivedToday": 0,
+     "receiveCap": 10
+    },
+    "pool": [
+     {
+      "id": "me",
+      "workspaceId": "ws1",
+      "domain": "acme.test",
+      "provider": "gmail",
+      "receivedToday": 0,
+      "receiveCap": 10
+     },
+     {
+      "id": "a",
+      "workspaceId": "ws1",
+      "domain": "beta.test",
+      "provider": "gmail",
+      "receivedToday": 0,
+      "receiveCap": 10
+     },
+     {
+      "id": "b",
+      "workspaceId": "ws2",
+      "domain": "gamma.test",
+      "provider": "outlook",
+      "receivedToday": 2,
+      "receiveCap": 10
+     },
+     {
+      "id": "c",
+      "workspaceId": "ws3",
+      "domain": "delta.test",
+      "provider": "gmail",
+      "receivedToday": 0,
+      "receiveCap": 5
+     },
+     {
+      "id": "d",
+      "workspaceId": "ws2",
+      "domain": "acme.test",
+      "provider": "outlook",
+      "receivedToday": 0,
+      "receiveCap": 10
+     },
+     {
+      "id": "seed:s1",
+      "workspaceId": null,
+      "domain": "yahoo.test",
+      "provider": "yahoo",
+      "receivedToday": 1,
+      "receiveCap": 3
+     },
+     {
+      "id": "e",
+      "workspaceId": "ws4",
+      "domain": "eps.test",
+      "provider": "gmail",
+      "receivedToday": 5,
+      "receiveCap": 5
+     }
+    ],
+    "history": {
+     "recentPairs": [],
+     "domainCounts7d": {},
+     "usedToday": []
+    },
+    "rand": [
+     0.999
+    ]
+   },
+   "out": "seed:s1"
+  },
+  {
+   "in": {
+    "sender": {
+     "id": "me",
+     "workspaceId": "ws1",
+     "domain": "acme.test",
+     "provider": "gmail",
+     "receivedToday": 0,
+     "receiveCap": 10
+    },
+    "pool": [
+     {
+      "id": "me",
+      "workspaceId": "ws1",
+      "domain": "acme.test",
+      "provider": "gmail",
+      "receivedToday": 0,
+      "receiveCap": 10
+     },
+     {
+      "id": "a",
+      "workspaceId": "ws1",
+      "domain": "beta.test",
+      "provider": "gmail",
+      "receivedToday": 0,
+      "receiveCap": 10
+     },
+     {
+      "id": "b",
+      "workspaceId": "ws2",
+      "domain": "gamma.test",
+      "provider": "outlook",
+      "receivedToday": 2,
+      "receiveCap": 10
+     },
+     {
+      "id": "c",
+      "workspaceId": "ws3",
+      "domain": "delta.test",
+      "provider": "gmail",
+      "receivedToday": 0,
+      "receiveCap": 5
+     },
+     {
+      "id": "d",
+      "workspaceId": "ws2",
+      "domain": "acme.test",
+      "provider": "outlook",
+      "receivedToday": 0,
+      "receiveCap": 10
+     },
+     {
+      "id": "seed:s1",
+      "workspaceId": null,
+      "domain": "yahoo.test",
+      "provider": "yahoo",
+      "receivedToday": 1,
+      "receiveCap": 3
+     },
+     {
+      "id": "e",
+      "workspaceId": "ws4",
+      "domain": "eps.test",
+      "provider": "gmail",
+      "receivedToday": 5,
+      "receiveCap": 5
+     }
+    ],
+    "history": {
+     "recentPairs": [
+      "me>b",
+      "me>c"
+     ],
+     "domainCounts7d": {
+      "gamma.test": 3
+     },
+     "usedToday": [
+      "seed:s1"
+     ]
+    },
+    "rand": [
+     0.3
+    ]
+   },
+   "out": "c"
+  },
+  {
+   "in": {
+    "sender": {
+     "id": "me",
+     "workspaceId": "ws1",
+     "domain": "acme.test",
+     "provider": "gmail",
+     "receivedToday": 0,
+     "receiveCap": 10
+    },
+    "pool": [
+     {
+      "id": "me",
+      "workspaceId": "ws1",
+      "domain": "acme.test",
+      "provider": "gmail",
+      "receivedToday": 0,
+      "receiveCap": 10
+     },
+     {
+      "id": "a",
+      "workspaceId": "ws1",
+      "domain": "beta.test",
+      "provider": "gmail",
+      "receivedToday": 0,
+      "receiveCap": 10
+     },
+     {
+      "id": "b",
+      "workspaceId": "ws2",
+      "domain": "gamma.test",
+      "provider": "outlook",
+      "receivedToday": 2,
+      "receiveCap": 10
+     },
+     {
+      "id": "c",
+      "workspaceId": "ws3",
+      "domain": "delta.test",
+      "provider": "gmail",
+      "receivedToday": 0,
+      "receiveCap": 5
+     },
+     {
+      "id": "d",
+      "workspaceId": "ws2",
+      "domain": "acme.test",
+      "provider": "outlook",
+      "receivedToday": 0,
+      "receiveCap": 10
+     },
+     {
+      "id": "seed:s1",
+      "workspaceId": null,
+      "domain": "yahoo.test",
+      "provider": "yahoo",
+      "receivedToday": 1,
+      "receiveCap": 3
+     },
+     {
+      "id": "e",
+      "workspaceId": "ws4",
+      "domain": "eps.test",
+      "provider": "gmail",
+      "receivedToday": 5,
+      "receiveCap": 5
+     }
+    ],
+    "history": {
+     "recentPairs": [
+      "me>b",
+      "me>c",
+      "me>seed:s1"
+     ],
+     "domainCounts7d": {},
+     "usedToday": []
+    },
+    "rand": [
+     0.7
+    ]
+   },
+   "out": "seed:s1"
+  },
+  {
+   "in": {
+    "sender": {
+     "id": "me",
+     "workspaceId": "ws1",
+     "domain": "acme.test",
+     "provider": "gmail",
+     "receivedToday": 0,
+     "receiveCap": 10
+    },
+    "pool": [
+     {
+      "id": "me",
+      "workspaceId": "ws1",
+      "domain": "acme.test",
+      "provider": "gmail",
+      "receivedToday": 0,
+      "receiveCap": 10
+     },
+     {
+      "id": "a",
+      "workspaceId": "ws1",
+      "domain": "beta.test",
+      "provider": "gmail",
+      "receivedToday": 0,
+      "receiveCap": 10
+     }
+    ],
+    "history": {
+     "recentPairs": [],
+     "domainCounts7d": {},
+     "usedToday": []
+    },
+    "rand": [
+     0.2
+    ]
+   },
+   "out": "a"
+  },
+  {
+   "in": {
+    "sender": {
+     "id": "me",
+     "workspaceId": "ws1",
+     "domain": "acme.test",
+     "provider": "gmail",
+     "receivedToday": 0,
+     "receiveCap": 10
+    },
+    "pool": [
+     {
+      "id": "me",
+      "workspaceId": "ws1",
+      "domain": "acme.test",
+      "provider": "gmail",
+      "receivedToday": 0,
+      "receiveCap": 10
+     },
+     {
+      "id": "d",
+      "workspaceId": "ws2",
+      "domain": "acme.test",
+      "provider": "outlook",
+      "receivedToday": 0,
+      "receiveCap": 10
+     }
+    ],
+    "history": {
+     "recentPairs": [],
+     "domainCounts7d": {},
+     "usedToday": []
+    },
+    "rand": [
+     0.2
+    ]
+   },
+   "out": null
+  },
+  {
+   "in": {
+    "sender": {
+     "id": "me",
+     "workspaceId": "ws1",
+     "domain": "acme.test",
+     "provider": "gmail",
+     "receivedToday": 0,
+     "receiveCap": 10
+    },
+    "pool": [
+     {
+      "id": "me",
+      "workspaceId": "ws1",
+      "domain": "acme.test",
+      "provider": "gmail",
+      "receivedToday": 0,
+      "receiveCap": 10
+     },
+     {
+      "id": "a",
+      "workspaceId": "ws1",
+      "domain": "beta.test",
+      "provider": "gmail",
+      "receivedToday": 0,
+      "receiveCap": 10
+     },
+     {
+      "id": "b",
+      "workspaceId": "ws2",
+      "domain": "gamma.test",
+      "provider": "outlook",
+      "receivedToday": 2,
+      "receiveCap": 10
+     },
+     {
+      "id": "c",
+      "workspaceId": "ws3",
+      "domain": "delta.test",
+      "provider": "gmail",
+      "receivedToday": 0,
+      "receiveCap": 5
+     },
+     {
+      "id": "d",
+      "workspaceId": "ws2",
+      "domain": "acme.test",
+      "provider": "outlook",
+      "receivedToday": 0,
+      "receiveCap": 10
+     },
+     {
+      "id": "seed:s1",
+      "workspaceId": null,
+      "domain": "yahoo.test",
+      "provider": "yahoo",
+      "receivedToday": 1,
+      "receiveCap": 3
+     },
+     {
+      "id": "e",
+      "workspaceId": "ws4",
+      "domain": "eps.test",
+      "provider": "gmail",
+      "receivedToday": 5,
+      "receiveCap": 5
+     }
+    ],
+    "history": {
+     "recentPairs": [],
+     "domainCounts7d": {},
+     "usedToday": [
+      "b",
+      "c",
+      "seed:s1"
+     ]
+    },
+    "rand": [
+     0.9
+    ]
+   },
+   "out": "a"
+  }
+ ],
+ "engagementFor": [
+  {
+   "in": {
+    "token": "send-1",
+    "inSpam": false,
+    "replyRate": null,
+    "recovering": false
+   },
+   "out": {
+    "neglect": false,
+    "rescue": false,
+    "markRead": true,
+    "markImportant": false,
+    "reply": false
+   }
+  },
+  {
+   "in": {
+    "token": "send-2",
+    "inSpam": true,
+    "replyRate": null,
+    "recovering": false
+   },
+   "out": {
+    "neglect": false,
+    "rescue": true,
+    "markRead": true,
+    "markImportant": false,
+    "reply": false
+   }
+  },
+  {
+   "in": {
+    "token": "send-3",
+    "inSpam": true,
+    "replyRate": 0.1,
+    "recovering": true
+   },
+   "out": {
+    "neglect": false,
+    "rescue": false,
+    "markRead": true,
+    "markImportant": true,
+    "reply": true
+   }
+  },
+  {
+   "in": {
+    "token": "send-4",
+    "inSpam": false,
+    "replyRate": 0.9,
+    "recovering": false
+   },
+   "out": {
+    "neglect": true,
+    "rescue": false,
+    "markRead": false,
+    "markImportant": false,
+    "reply": false
+   }
+  },
+  {
+   "in": {
+    "token": "a",
+    "inSpam": false,
+    "replyRate": null,
+    "recovering": false
+   },
+   "out": {
+    "neglect": false,
+    "rescue": false,
+    "markRead": true,
+    "markImportant": false,
+    "reply": true
+   }
+  },
+  {
+   "in": {
+    "token": "b",
+    "inSpam": true,
+    "replyRate": null,
+    "recovering": false
+   },
+   "out": {
+    "neglect": false,
+    "rescue": false,
+    "markRead": true,
+    "markImportant": false,
+    "reply": true
+   }
+  },
+  {
+   "in": {
+    "token": "c",
+    "inSpam": false,
+    "replyRate": null,
+    "recovering": true
+   },
+   "out": {
+    "neglect": true,
+    "rescue": false,
+    "markRead": false,
+    "markImportant": false,
+    "reply": false
+   }
+  },
+  {
+   "in": {
+    "token": "d",
+    "inSpam": false,
+    "replyRate": null,
+    "recovering": false
+   },
+   "out": {
+    "neglect": false,
+    "rescue": false,
+    "markRead": true,
+    "markImportant": false,
+    "reply": false
+   }
+  },
+  {
+   "in": {
+    "token": "e",
+    "inSpam": false,
+    "replyRate": null,
+    "recovering": false
+   },
+   "out": {
+    "neglect": false,
+    "rescue": false,
+    "markRead": false,
+    "markImportant": true,
+    "reply": false
+   }
+  },
+  {
+   "in": {
+    "token": "f",
+    "inSpam": true,
+    "replyRate": null,
+    "recovering": false
+   },
+   "out": {
+    "neglect": false,
+    "rescue": true,
+    "markRead": true,
+    "markImportant": true,
+    "reply": true
+   }
+  }
+ ],
+ "warmupEmail": [
+  {
+   "in": {
+    "seed": "1f0c-seed",
+    "from": "Ada Lovelace",
+    "to": "Bob"
+   },
+   "out": {
+    "subject": "Project timeline",
+    "body": "Hi Bob,\n\nDo you still have the list we put together last month?\n\nBest,\nAda"
+   }
+  },
+  {
+   "in": {
+    "seed": "seed-2",
+    "from": "ada",
+    "to": " bob smith"
+   },
+   "out": {
+    "subject": "Quick question about Thursday",
+    "body": "Hello there,\n\nHope your week is going well so far. No rush on this, whenever you have a minute is fine. Thanks for the chat earlier, it was useful.\n\nCheers,\nada"
+   }
+  },
+  {
+   "in": {
+    "seed": "seed-3",
+    "from": "",
+    "to": "Carol"
+   },
+   "out": {
+    "subject": "Book recommendation",
+    "body": "Hi there,\n\nI've been thinking about what you said about planning ahead.\n\nBest,\n"
+   }
+  },
+  {
+   "in": {
+    "seed": "seed-4",
+    "from": " Ada",
+    "to": ""
+   },
+   "out": {
+    "subject": "Catching up",
+    "body": "Hi there,\n\nHope your week is going well so far.\n\nSpeak soon,\n Ada"
+   }
+  },
+  {
+   "in": {
+    "seed": "x",
+    "from": "Dee",
+    "to": "Élodie"
+   },
+   "out": {
+    "subject": "That article you mentioned",
+    "body": "Hello Élodie,\n\nHope your week is going well so far. I'll be away for a couple of days but back on Monday.\n\nBest,\nDee"
+   }
+  }
+ ],
+ "warmupReply": [
+  {
+   "in": {
+    "seed": "p-1",
+    "subject": "Catching up",
+    "fromName": "Bob Smith"
+   },
+   "out": {
+    "subject": "Re: Catching up",
+    "body": "Thanks for this, sounds good to me.\n\nTalk later,\nBob"
+   }
+  },
+  {
+   "in": {
+    "seed": "p-2",
+    "subject": "RE: Lunch next week?",
+    "fromName": "carol"
+   },
+   "out": {
+    "subject": "RE: Lunch next week?",
+    "body": "Appreciate it. I'll get back to you by Friday.\n\nAll the best,\ncarol"
+   }
+  },
+  {
+   "in": {
+    "seed": "p-3",
+    "subject": "re:x",
+    "fromName": " Dee"
+   },
+   "out": {
+    "subject": "re:x",
+    "body": "Thanks for the reminder, almost forgot about it.\n\nSpeak soon,\n Dee"
+   }
+  },
+  {
+   "in": {
+    "seed": "p-4",
+    "subject": "Thanks again",
+    "fromName": ""
+   },
+   "out": {
+    "subject": "Re: Thanks again",
+    "body": "Thanks for the reminder, almost forgot about it.\n\nThanks,\n"
+   }
+  }
+ ]
+}
