@@ -13,7 +13,7 @@ pub mod companies;
 mod data;
 pub mod industries;
 pub mod js;
-mod lookups;
+pub(crate) mod lookups;
 pub mod names;
 pub mod places;
 pub mod sizes;

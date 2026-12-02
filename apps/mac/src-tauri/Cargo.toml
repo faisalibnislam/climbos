@@ -70,6 +70,9 @@ deadpool-postgres = { version = "0.14", default-features = false, features = ["r
 bytes = "1"
 # The Directory: DuckDB, imports, clean-up rules and the Tantivy index (directory/, stage 2).
 climbos-directory = { path = "directory" }
+# Readers, sources and databases (src/directory/databases.rs): live MySQL/MariaDB imports, read only, over the
+# rustls and ring above (Postgres goes through tokio-postgres). MIT/Apache-2.0.
+mysql_async = { version = "=0.37.1", default-features = false, features = ["minimal-rust", "rustls-tls", "ring", "tls12"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
@@ -82,6 +85,9 @@ block2 = "0.6"
 objc2 = "0.6"
 objc2-foundation = { version = "0.3", features = ["NSString", "NSError", "NSUserDefaults"] }
 objc2-web-kit = { version = "0.3", features = ["block2", "WKContentRuleList", "WKContentRuleListStore", "WKPreferences", "WKUserContentController", "WKWebView", "WKWebViewConfiguration"] }
+# Readers, sources and databases (src/directory/secrets.rs): database passwords in the login Keychain, instead of
+# /usr/bin/security (the version already in the build). MIT/Apache-2.0.
+security-framework = "=3.7.0"
 
 # The models over stdin/stdout without the app, for the quality gate (packages/leads/quality/evaluate.ts).
 # Never part of the app: built only with --features models-cli.

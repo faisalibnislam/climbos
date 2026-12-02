@@ -14,5 +14,11 @@ pub mod merged;
 #[cfg(test)]
 mod model_tests;
 
+// Readers, sources and databases (src/engine/directory/{databases,secrets,sources}.ts): saved live-database
+// connections and their reading, Keychain passwords, and the entry point that opens any source.
+pub mod databases;
+pub mod secrets;
+pub mod sources;
+
 #[cfg(test)]
 pub mod testing;

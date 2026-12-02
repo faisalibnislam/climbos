@@ -76,7 +76,7 @@ fn rows(vals: &[String], f: impl Fn(&str) -> Vec<Cell> + Sync) -> Vec<Vec<Cell>>
     })
 }
 
-fn fill_on(c: &Conn, table: &str, plan: &Map<String, Value>) -> Result<Value, String> {
+pub(crate) fn fill_on(c: &Conn, table: &str, plan: &Map<String, Value>) -> Result<Value, String> {
     let mut added = Map::new();
     let mut put = |c: &Conn, lk: &str, data: Vec<Vec<Cell>>| -> Result<(), String> {
         let n = if data.is_empty() { 0 } else { c.append(lk, data)? };

@@ -334,13 +334,7 @@ grant usage on schema climbos_local to service_role;
 grant select, insert, update, delete on climbos_local.directory_applied, climbos_local.directory_merge_ids, climbos_local.directory_bulk_items to service_role;
 ";
 
-/// normalise.ts freeMailFromDefinition(): the domains in public.is_free_mail()'s definition.
-/// TODO(native-directory): move to local::normalise
-pub fn free_mail_from_definition(def: &str) -> Vec<String> {
-    let body = def.find(" in (").map(|i| &def[i..]).unwrap_or("");
-    let re = regex::Regex::new(r"'([a-z0-9.-]+\.[a-z]{2,})'").expect("regex");
-    re.captures_iter(body).map(|c| c[1].to_string()).collect()
-}
+pub use climbos_directory::local::normalise::free_mail_from_definition;
 
 impl DirectoryModel {
     /// Opens the model on a store: the Postgres tables (the model's, the links' trigger, and `extra_schema`: the
