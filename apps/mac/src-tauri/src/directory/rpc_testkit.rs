@@ -161,13 +161,19 @@ impl Env {
             .enumerate()
             .map(|(row, (p, id))| {
                 let fields: Vec<String> = MERGE_FIELDS.iter().map(|f| p.get(*f).and_then(Value::as_str).map(lit).unwrap_or_else(|| "null::varchar".into())).collect();
-                format!("({id}::bigint, {}::bigint, {})", row + 1, fields.join(", "))
+                // Extra columns (industry, employees…) as the import keeps them: a JSON object of the file's other columns.
+                let extra = match p.get("extra") {
+                    Some(Value::String(t)) => lit(t),
+                    Some(x) => lit(&x.to_string()),
+                    None => "'{}'".into(),
+                };
+                format!("({id}::bigint, {}::bigint, {}, {extra})", row + 1, fields.join(", "))
             })
             .collect();
         let rel = format!(
             "(select person_id, {} as dataset_id, row, epoch_ms({at}::bigint)::timestamp as imported_at, {}, {} as tok, null::{} as tk,
-               coalesce(country in ('DE', 'FR', 'GB'), false) as region_blocked, '{{}}' as extra
-             from (values {}) t(person_id, row, {}))",
+               coalesce(country in ('DE', 'FR', 'GB'), false) as region_blocked, extra
+             from (values {}) t(person_id, row, {}, extra))",
             lit(&ds),
             MERGE_FIELDS.join(", "),
             lit(&tok),

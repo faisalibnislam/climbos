@@ -39,6 +39,7 @@ pub mod rpc_merge;
 #[cfg(test)]
 pub mod rpc_testkit;
 pub mod search;
+pub mod search_filters;
 pub mod unmerge;
 
 #[cfg(test)]
