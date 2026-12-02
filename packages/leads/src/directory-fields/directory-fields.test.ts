@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import {
   boxAround,
   cleanNear,
@@ -9,6 +9,9 @@ import {
   fromKm,
   haversineKm,
   isNewInRole,
+  loadPlaces,
+  placesLoaded,
+  unloadPlaces,
   jobStartDay,
   mapDepartmentValue,
   mapSeniorityValue,
@@ -20,6 +23,7 @@ import {
   parseGeo,
   parseJobStart,
   placeByName,
+  placeLabel,
   readGeoValue,
   roleSinceText,
   suggestMapping,
@@ -33,6 +37,20 @@ import {
 import { normaliseDirectoryRow } from "../directory";
 
 const NOW = new Date("2026-12-02T12:00:00Z");
+
+describe("the place list loads lazily", () => {
+  it("answers nothing until loaded, then GeoNames' list", async () => {
+    unloadPlaces();
+    expect(placesLoaded()).toBe(false);
+    expect(findPlaces("Austin")).toEqual([]);
+    expect(nearestPlace(30.27, -97.74)).toBeNull();
+    await loadPlaces();
+    expect(placesLoaded()).toBe(true);
+    expect(findPlaces("Austin")[0]).toMatchObject({ name: "Austin", region: "TX", regionName: "Texas" });
+  });
+});
+
+beforeAll(() => loadPlaces());
 
 describe("job start: parsing and precision", () => {
   const ok = (raw: string | number) => {
@@ -173,7 +191,7 @@ describe("geo: distance, units and places", () => {
     expect(unitForRegion("US")).toBe("mi");
     expect(unitForRegion("GB")).toBe("mi");
     expect(unitForRegion("DE")).toBe("km");
-    expect(nearLabel({ lat: 30.27, lng: -97.74, km: 80.4672, label: "Austin, TX", unit: "mi" })).toBe("Within 50 mi of Austin, TX");
+    expect(nearLabel({ lat: 30.27, lng: -97.74, km: 80.4672, label: "Austin, Texas", unit: "mi" })).toBe("Within 50 mi of Austin, Texas");
   });
   it("splits the prefilter box across the antimeridian", () => {
     const b = boxAround(-18.14, 179.9, 50);
@@ -190,10 +208,14 @@ describe("geo: distance, units and places", () => {
     expect(findPlaces("Portland, ME")[0]).toMatchObject({ region: "ME" });
     expect(findPlaces("London, Canada")[0]).toMatchObject({ country: "CA" });
     expect(findPlaces("chi")[0]).toMatchObject({ name: "Chicago" });
-    expect(placeByName("San")).toBeNull();
-    expect(placeByName("Chicago")).toMatchObject({ lat: 41.88 });
-    expect(nearestPlace(40.75, -73.99, 30)?.place.name).toBe("New York");
-    expect(nearestPlace(-18.14, -179.9, 200)?.place.name).toBe("Suva");
+    expect(placeByName("San Diego")).toMatchObject({ region: "CA" });
+    expect(placeByName("Xyzzyville")).toBeNull();
+    expect(placeByName("Chicago")).toMatchObject({ lat: 41.85, lng: -87.65, region: "IL" });
+    expect(nearestPlace(40.72, -74.0, 30)?.place).toMatchObject({ name: "New York City", city: "New York", region: "NY" });
+    expect(findPlaces("NYC")[0]).toMatchObject({ name: "New York City" });
+    expect(placeLabel(findPlaces("London")[0]!)).toBe("London, England, GB");
+    // Across the antimeridian: the Fiji towns at 178° E are nearest to a point at 179.9° W.
+    expect(nearestPlace(-18.14, -179.9, 200)?.place.country).toBe("FJ");
     expect(nearestPlace(0, -140, 30)).toBeNull();
   });
   it("cleans untrusted filters and round-trips the address form", () => {
@@ -201,6 +223,33 @@ describe("geo: distance, units and places", () => {
     expect(cleanNear({ lat: 95, lng: 0, km: 10 })).toBeNull();
     const n = { lat: 30.27, lng: -97.74, km: 80.5, label: "Austin, TX", unit: "mi" as const };
     expect(nearFromParam(nearToParam(n))).toEqual(n);
+  });
+});
+
+describe("small towns (GeoNames, 15,000 people or more)", () => {
+  const TOWNS: [string, string, string, number, number][] = [
+    // Typed as, region, country, a point a few km from the centre.
+    ["Ithaca, NY", "NY", "US", 42.45, -76.48],
+    ["Burlington, Vermont", "VT", "US", 44.47, -73.2],
+    ["Bozeman", "MT", "US", 45.67, -111.05],
+    ["Kendal", "England", "GB", 54.32, -2.74],
+    ["Truro", "England", "GB", 50.26, -5.06],
+  ];
+  it("can be picked by name and are what the nearest-place fill picks", () => {
+    for (const [typed, region, country, lat, lng] of TOWNS) {
+      const p = findPlaces(typed)[0]!;
+      expect(p, typed).toMatchObject({ region, country });
+      expect(p.pop, typed).toBeGreaterThanOrEqual(15_000);
+      expect(p.pop, typed).toBeLessThan(60_000);
+      expect(nearestPlace(lat, lng, 30)?.place.name, typed).toBe(p.name);
+    }
+  });
+  it("fills a blank city and region from coordinates near one", () => {
+    const H = ["email", "geo"];
+    const r = normaliseDirectoryRow(["a@acme.com", "42.45, -76.48"], { "0": "email", "1": "geo" }, H);
+    expect(r.ok && r.row).toMatchObject({ city: "Ithaca", state: "NY", country: "US", place_from_geo: { city: true, state: true, country: true } });
+    const uk = normaliseDirectoryRow(["b@acme.com", "-2.74, 54.32"], { "0": "email", "1": "geo" }, H);
+    expect(uk.ok && uk.row).toMatchObject({ city: "Kendal", state: "England", country: "GB", region_blocked: true });
   });
 });
 

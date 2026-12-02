@@ -317,13 +317,13 @@ describe("assistant tools", () => {
     const r = await tool("search_directory").run({ time_in_role: "3m", near: "Austin", within: 50, unit: "mi", limit: 5 }, c);
     const body = (sb.rpc.mock.calls as unknown as [string, unknown][]).find((x) => x[0] === "climbos_directory_search")![1] as { person?: Record<string, unknown> };
     expect(body.person?.timeInRole).toEqual({ preset: "3m" });
-    expect(body.person?.near).toMatchObject({ lat: 30.27, lng: -97.74, km: 80.5, unit: "mi", label: "Austin, TX" });
+    expect(body.person?.near).toMatchObject({ lat: 30.27, lng: -97.74, km: 80.5, unit: "mi", label: "Austin, Texas" });
     expect((r as { data: { people: { in_role: string }[] } }).data.people[0]!.in_role).toMatch(/^In role since [A-Z][a-z]{2} \d{4} \(/);
     // A custom range, and the query read by smart search.
     await tool("search_directory").run({ query: "CTOs who started this year", started_to: "2026-06-30", limit: 5 }, c);
     const b2 = (sb.rpc.mock.calls as unknown as [string, unknown][]).filter((x) => x[0] === "climbos_directory_search").at(-1)![1] as { person?: Record<string, unknown> };
     expect(b2.person?.timeInRole).toBeTruthy();
-    expect(await tool("search_directory").run({ near: "Atlantis", limit: 5 }, c)).toMatchObject({ ok: false });
+    expect(await tool("search_directory").run({ near: "Xyzzyville", limit: 5 }, c)).toMatchObject({ ok: false });
   });
 
   it("explain_record names people new in their role", async () => {

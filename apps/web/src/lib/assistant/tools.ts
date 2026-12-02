@@ -14,7 +14,7 @@
 // clean-up and profile suggestions (feat/local-ai, feat/ai-profiles) become
 // read tools the cloud chat calls so the heavy work stays on the Mac.
 
-import { findPlaces, isNewInRole, placeByName, placeLabel, roleSinceText, TIME_IN_ROLE_PRESETS, toKm } from "@climbos/leads/directory-fields";
+import { findPlaces, isNewInRole, loadPlaces, placeByName, placeLabel, roleSinceText, TIME_IN_ROLE_PRESETS, toKm } from "@climbos/leads/directory-fields";
 import { z } from "zod";
 import { addFromDirectory } from "@/app/directory-actions";
 import { addSelectedToList, deleteList, saveFilterList, saveLeadSettings, setCompanyInList } from "@/app/leads-enrich-actions";
@@ -163,7 +163,8 @@ const searchDirectory = defineTool({
   confirm: "none",
   kind: "read",
   async run(i, ctx) {
-    // A place by name from the offline place list (no geocoding calls).
+    // A place by name from the offline place list (no geocoding calls), loaded the first time it's needed.
+    if (i.near) await loadPlaces();
     const place = i.near ? placeByName(i.near) ?? findPlaces(i.near, 1)[0] ?? null : null;
     if (i.near && !place) return { ok: false, error: `"${i.near}" isn't in the place list. Try a nearby large city.` };
     const unit = i.unit ?? "km";

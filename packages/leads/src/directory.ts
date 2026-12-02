@@ -838,7 +838,7 @@ export function normaliseDirectoryRow(cells: readonly string[], mapping: Directo
       website,
       phone,
       linkedin_url,
-      city: cityR?.city ?? geoCity?.name ?? null,
+      city: cityR?.city ?? geoCity?.city ?? null,
       state: stateR?.state ?? geoCity?.region ?? null,
       country,
       country_source,

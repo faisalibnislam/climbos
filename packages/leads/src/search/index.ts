@@ -13,6 +13,7 @@ export * from "./palette";
 export { ParseCache, cacheKey } from "./cache";
 
 import { parseQuery, type ParseOptions } from "./parse";
+import { placesLoaded } from "../directory-fields/places";
 import { ParseCache, cacheKey } from "./cache";
 import type { ParseResult } from "./types";
 
@@ -20,7 +21,8 @@ const shared = new ParseCache<ParseResult>(500);
 
 /** parseQuery with a cache (the same words on the same page read the same way). */
 export function parseCached(text: string, opts: ParseOptions & { vocabVersion?: string }): ParseResult {
-  const key = cacheKey(opts.page, text, opts.vocabVersion);
+  // A reading made before the place list loaded can't have read "near X": it isn't reused once the list is there.
+  const key = cacheKey(opts.page, text, `${opts.vocabVersion ?? ""}|${placesLoaded() ? "p" : ""}`);
   const hit = shared.get(key);
   if (hit) return hit;
   const r = parseQuery(text, opts);

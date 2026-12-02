@@ -44,7 +44,7 @@ import {
 } from "@climbos/leads/clean";
 import { lit, rows } from "./duck";
 import { countryCode, GEO_FILL_KM } from "@climbos/leads/directory";
-import { formatGeoValue, mapDepartmentValue, mapSeniorityValue, nearestPlace, parseGeo, parseJobStart } from "@climbos/leads/directory-fields";
+import { formatGeoValue, loadPlaces, mapDepartmentValue, mapSeniorityValue, nearestPlace, parseGeo, parseJobStart } from "@climbos/leads/directory-fields";
 import { dirHost } from "./host";
 
 // Turns raw rows (columns c0..cN as text, plus `ord`, the row's place in the
@@ -365,6 +365,8 @@ export async function fillFieldLookups(c: DuckDBConnection, plan: ColumnPlan): P
     await append(c, "lk_level", vals.map(({ v }) => [v, kind, map(v)]));
   }
   if (geoMapped(plan)) {
+    // GeoNames' place list (directory-fields/places.ts), loaded the first time a file has coordinates.
+    await loadPlaces();
     const vals = await rows<{ v: string; ctry: string }>(c,
       "select distinct k.geo_raw as v, coalesce(k.f_country, '') as ctry from chunk_keys k anti join lk_geo l on l.raw = k.geo_raw and l.ctry = coalesce(k.f_country, '') where k.geo_raw is not null");
     await append(c, "lk_geo", vals.map(({ v, ctry }) => {
@@ -374,7 +376,7 @@ export async function fillFieldLookups(c: DuckDBConnection, plan: ColumnPlan): P
     const pts = await rows<{ lat: number; lng: number }>(c, "select distinct g.lat, g.lng from lk_geo g anti join lk_geoplace p on p.lat = g.lat and p.lng = g.lng where g.lat is not null");
     await append(c, "lk_geoplace", pts.map(({ lat, lng }) => {
       const near = nearestPlace(lat, lng, GEO_FILL_KM);
-      return [lat, lng, near?.place.name ?? null, near?.place.region ?? null, near?.place.country ?? null];
+      return [lat, lng, near?.place.city ?? null, near?.place.region ?? null, near?.place.country ?? null];
     }), new Set([0, 1]));
   }
 }

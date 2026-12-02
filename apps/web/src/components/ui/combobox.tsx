@@ -51,6 +51,12 @@ export type ComboboxProps = {
   "aria-label"?: string;
   "aria-describedby"?: string;
   className?: string;
+  /** At most this many rows in the list (long lists: the rest are found by typing). */
+  limit?: number;
+  /** The words typed, for lists worked out as you type (with `filter={null}`: the options are already the matches). */
+  onInputValueChange?: (query: string) => void;
+  /** null: show the options as given (the caller filters). */
+  filter?: null;
 };
 
 /**
@@ -73,6 +79,9 @@ export function Combobox({
   id,
   form,
   className = "",
+  limit,
+  onInputValueChange,
+  filter,
   ...aria
 }: ComboboxProps) {
   const byValue = useMemo(() => new Map(options.map((o) => [o.value, o])), [options]);
@@ -94,7 +103,9 @@ export function Combobox({
         itemToStringLabel={(o: ComboboxOption) => o.label}
         itemToStringValue={(o: ComboboxOption) => o.value}
         isItemEqualToValue={(a: ComboboxOption, b: ComboboxOption) => a.value === b.value}
-        filter={(o: ComboboxOption, q: string) => matchesOption(o, q)}
+        filter={filter === null ? null : (o: ComboboxOption, q: string) => matchesOption(o, q)}
+        {...(limit ? { limit } : {})}
+        {...(onInputValueChange ? { onInputValueChange: (q: string) => onInputValueChange(q) } : {})}
         required={required}
         disabled={disabled}
         autoHighlight
