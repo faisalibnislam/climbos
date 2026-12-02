@@ -18,6 +18,7 @@ import { phoneDisplay, searchOverrides, type AddMatchingTask } from "./search";
 import { directoryEnrichNow, type EnrichNowContext } from "./enrich-now";
 import { personKey, type DirectoryModel } from "./merged";
 import { auditBatch, BULK_INLINE_MAX, BULK_MAX, bulkSummary, filterWhere, groupsOf, parseFilter, PCT_SQL, runBulkDecide } from "./bulk";
+import { auditUnmerge, entryMerges, mergeLog, runUnmerge, unmergePreview, unmergeSummary } from "./unmerge";
 import { PDL_DATASET_URL, PDL_LICENCE, pdlCheck } from "./company-import";
 import { aiCleanRpc } from "./ai-clean/rpc";
 
@@ -803,9 +804,63 @@ export function directoryRpc(deps: DirectoryRpcDeps): { rpc: Map<string, RpcOver
       )
     ).rows[0];
     if (!r) throw new RestError(404, "P0002", "That pair was already decided.");
-    await m.addChanges([{ record_type: r.record_type, record_key: r.b_key, person_id: r.b_id ? Number(r.b_id) : null, kind: decision, value: r.a_key, source: "edit", made_by: me }]);
+    const [change] = await m.addChanges([{ record_type: r.record_type, record_key: r.b_key, person_id: r.b_id ? Number(r.b_id) : null, kind: decision, value: r.a_key, source: "edit", made_by: me }]);
     if (decision === "merge") await m.applyPending();
-    return { decided: decision };
+    // A merge is an entry in the merge log (its change row's id), which Undo takes for 30 days.
+    return { decided: decision, entry: decision === "merge" ? change : null };
+  };
+
+  /** The merge log: staff merges, single and bulk, newest first, with who undid what (unmerge.ts). */
+  const mergeLogRpc: RpcOverride = async (a, caller) => {
+    await requireAdmin(caller);
+    const m = needModel();
+    const lim = Math.min(Math.max(Number(a.lim ?? 20) || 20, 1), 100);
+    const offset = Math.min(Math.max(Math.floor(Number(a.offset ?? 0)) || 0, 0), 100_000);
+    return mergeLog({ db: pg.db, model: m }, { lim, offset });
+  };
+
+  /**
+   * Undo a merge-log entry (a single merge or a whole batch) for 30 days. dry_run: what comes back, for the
+   * confirmation. Up to BULK_INLINE_MAX merges are undone in the request; more become a directory_unmerge job.
+   * Platform owners and admins, as merging.
+   */
+  const unmergeRpc: RpcOverride = async (a, caller) => {
+    const me = await requireAdmin(caller);
+    const m = needModel();
+    const entry = typeof a.entry === "string" && UUID.test(a.entry) ? a.entry : null;
+    if (!entry) throw new RestError(400, "22023", "Choose a merge from the merge log.");
+    let preview: Awaited<ReturnType<typeof unmergePreview>>;
+    try {
+      preview = await unmergePreview({ db: pg.db, model: m }, entry);
+    } catch (e) {
+      throw new RestError(400, "22023", e instanceof Error ? e.message : "That merge can't be undone.");
+    }
+    if (a.dry_run === true) return preview;
+    const merges = (await entryMerges(pg.db, entry)).filter((x) => !x.undone);
+    const kind = merges.length > 1 || (await entryMerges(pg.db, entry)).length > 1 ? "bulk" : "single";
+    if (merges.length <= BULK_INLINE_MAX) {
+      const result = await runUnmerge({ db: pg.db, model: m }, { entry, me, batch: randomUUID() });
+      await auditUnmerge(pg, me, result, kind);
+      return { mode: "inline", result, summary: unmergeSummary(result) };
+    }
+    const job = randomUUID();
+    const ids = merges.map((x) => x.id);
+    for (let i = 0; i < ids.length; i += 5000)
+      await pg.db.query("insert into climbos_local.directory_bulk_items (job_id, candidate_id) select $1, unnest($2::uuid[]) on conflict do nothing", [job, ids.slice(i, i + 5000)]);
+    try {
+      await asChecker(caller, async (tx) => {
+        const who = (await tx.query<{ me: string }>("select public.require_platform_admin() as me")).rows[0]!.me;
+        await tx.query(
+          "insert into public.directory_jobs (id, kind, requested_by, payload, progress) values ($1, 'directory_unmerge', $2, $3::jsonb, $4::jsonb)",
+          [job, who, JSON.stringify({ entry, count: ids.length }), JSON.stringify({ stage: "Waiting to start", detail: `${ids.length.toLocaleString("en-GB")} merges to undo` })],
+        );
+        await tx.query("select public.dispatch_directory_job($1::uuid)", [job]);
+      });
+    } catch (e) {
+      await pg.db.query("delete from climbos_local.directory_bulk_items where job_id = $1", [job]);
+      throw e;
+    }
+    return { mode: "job", job_id: job, count: ids.length };
   };
 
   const trust: RpcOverride = async (_a, caller) => {
@@ -893,6 +948,8 @@ export function directoryRpc(deps: DirectoryRpcDeps): { rpc: Map<string, RpcOver
     ["climbos_directory_candidates", candidates],
     ["climbos_directory_decide", decide],
     ["climbos_directory_bulk_decide", bulk],
+    ["climbos_directory_merge_log", mergeLogRpc],
+    ["climbos_directory_unmerge", unmergeRpc],
     ["climbos_directory_trust", trust],
     ["climbos_directory_save_trust", saveTrust],
     ["climbos_directory_company", company],

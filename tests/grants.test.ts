@@ -96,6 +96,8 @@ const AUTHENTICATED = [
   "set_site_form_cap",
   // Technology filters (20261208100000_tech_filters.sql): the autocomplete's known technologies.
   "tech_names",
+  // Undo for merges (20261220120000_merge_undo.sql).
+  "undo_merge",
 ];
 
 const ANON = ["follow_link", "get_published_page", "get_published_page_footer", "record_page_view", "request_demo"];

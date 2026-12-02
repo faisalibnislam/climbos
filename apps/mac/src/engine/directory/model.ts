@@ -330,7 +330,7 @@ export function recordCandidates(relation: string, gExpr = "'i:' || id"): string
  */
 export const DIRECTORY_JOB_KINDS_SQL = `
 alter table public.directory_jobs drop constraint if exists directory_jobs_kind_check;
-alter table public.directory_jobs add constraint directory_jobs_kind_check check (kind in ('directory_import', 'directory_enrich', 'directory_delete', 'directory_rebuild', 'directory_company_import', 'directory_bulk_decide', 'directory_ai_clean') or kind ~ '^data_[a-z_]{1,40}$');
+alter table public.directory_jobs add constraint directory_jobs_kind_check check (kind in ('directory_import', 'directory_enrich', 'directory_delete', 'directory_rebuild', 'directory_company_import', 'directory_bulk_decide', 'directory_ai_clean', 'directory_unmerge') or kind ~ '^data_[a-z_]{1,40}$');
 `;
 
 export const MODEL_SQL = `
@@ -347,7 +347,8 @@ create table if not exists public.directory_changes (
   record_key text not null check (char_length(record_key) between 3 and 400),
   -- The merged record's id on the Mac that made the change (a hint; the key is what counts).
   person_id bigint,
-  kind text not null check (kind in ('edit', 'note', 'finding', 'merge', 'separate')),
+  -- unmerge: undoes the merge row named in detail.merge (docs/ux-audit.md decision 7).
+  kind text not null check (kind in ('edit', 'note', 'finding', 'merge', 'separate', 'unmerge')),
   field text check (char_length(field) <= 40),
   -- The new value ('' clears the field); for merge and separate, the other record's key.
   value text check (char_length(value) <= 4000),
@@ -361,6 +362,16 @@ create table if not exists public.directory_changes (
 );
 create index if not exists directory_changes_key_idx on public.directory_changes (record_key, made_at);
 create index if not exists directory_changes_person_idx on public.directory_changes (person_id);
+create index if not exists directory_changes_unmerge_idx on public.directory_changes ((detail ->> 'merge')) where kind = 'unmerge';
+-- A directory made before undo for merges: its kind check gains 'unmerge' (once).
+do $$
+begin
+  if not exists (select 1 from pg_catalog.pg_constraint where conname = 'directory_changes_kind_check' and pg_catalog.pg_get_constraintdef(oid) like '%unmerge%') then
+    alter table public.directory_changes drop constraint if exists directory_changes_kind_check;
+    alter table public.directory_changes add constraint directory_changes_kind_check check (kind in ('edit', 'note', 'finding', 'merge', 'separate', 'unmerge'));
+  end if;
+end;
+$$;
 alter table public.directory_changes enable row level security;
 
 -- The owner's per-source trust ranking (0-999); sources not listed use the defaults.
@@ -395,6 +406,10 @@ alter table public.directory_match_candidates enable row level security;
 -- each Mac applies what it receives, in whatever order it arrives).
 create table if not exists climbos_local.directory_applied (change_id uuid primary key, record_key text not null, resolved boolean not null default true);
 create index if not exists directory_applied_key_idx on climbos_local.directory_applied (record_key);
+
+-- Both sides of each person merge as it was folded in on this Mac: the smallest source-row person id of each
+-- record (ids are per Mac; keys are what syncs). Rebuilds join records by these, and undo splits them again.
+create table if not exists climbos_local.directory_merge_ids (change_id uuid primary key, a_id bigint not null, b_id bigint not null);
 
 -- The pairs a bulk "Merge" or "Not the same" that runs as a job (directory_bulk_decide) works through, and what
 -- became of each (not synced: the decisions themselves travel as change rows).

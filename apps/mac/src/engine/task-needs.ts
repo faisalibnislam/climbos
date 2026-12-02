@@ -121,6 +121,7 @@ export const TASK_NEEDS: Record<string, Entry> = {
   // main 1.1.03: the Directory's AI clean-up, bulk Merge/Not the same, Enrich on Directory people (the Directory stays in the engine).
   directory_ai_clean: { network: false, directory: true, expectedMs: 600_000, ...engine(DIRECTORY) },
   directory_bulk_decide: { network: false, directory: true, expectedMs: 120_000, ...engine(DIRECTORY) },
+  directory_unmerge: { network: false, directory: true, expectedMs: 120_000, ...engine(DIRECTORY) },
   directory_enrich_now: { network: true, directory: true, expectedMs: 60_000, ...engine(DIRECTORY) },
 };
 

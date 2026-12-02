@@ -94,6 +94,7 @@ const DIRECTORY_JOB_LABEL: Record<string, string> = {
   directory_rebuild: "Directory rebuild",
   directory_delete: "Directory deletion",
   directory_bulk_decide: "Duplicates, merging in bulk",
+  directory_unmerge: "Duplicates, undoing a merge",
   directory_ai_clean: "Directory AI clean-up",
 };
 

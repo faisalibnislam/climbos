@@ -9,7 +9,9 @@ import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 import { CONSENT_LABEL, EMAIL_BADGE } from "../companies/score-tone";
 import { PageSkeleton } from "../../page-header";
+import { MERGE_LOG_COLUMNS, UNDO_NOTE, type WorkspaceMerge } from "@/lib/merge-log";
 import { DuplicateGroup, type DuplicateRecord } from "./duplicate-group";
+import { MergeLog, type MergeLogEntry } from "./merge-log";
 
 export const metadata: Metadata = { title: "Duplicates" };
 
@@ -112,7 +114,19 @@ async function DuplicatesContent({ params, searchParams }: { params: Params; sea
   if (!ws) notFound();
   const kind = sp.kind === "people" ? "people" : "companies";
   const supabase = await createClient();
-  const groups = must(await supabase.rpc(kind === "companies" ? "duplicate_companies" : "duplicate_contacts", { ws: ws.id, max_groups: 50 }), "duplicates", []) as Group[];
+  const [groupsRes, logRes, membersRes] = await Promise.all([
+    supabase.rpc(kind === "companies" ? "duplicate_companies" : "duplicate_contacts", { ws: ws.id, max_groups: 50 }),
+    supabase.from("merge_log").select(MERGE_LOG_COLUMNS).eq("workspace_id", ws.id).eq("kind", kind).order("merged_at", { ascending: false }).limit(25),
+    supabase.rpc("workspace_member_profiles", { ws: ws.id }),
+  ]);
+  const groups = must(groupsRes, "duplicates", []) as Group[];
+  // The merge log is a side panel: if it can't load, the groups still show.
+  const people = new Map(((membersRes.data ?? []) as { id: string; full_name: string | null; email: string | null }[]).map((p) => [p.id, p.full_name || p.email]));
+  const log: MergeLogEntry[] = ((logRes.data ?? []) as WorkspaceMerge[]).map((m) => ({
+    ...m,
+    merged_by_name: m.merged_by ? (people.get(m.merged_by) ?? null) : null,
+    undone_by_name: m.undone_by ? (people.get(m.undone_by) ?? null) : null,
+  }));
   const ids = [...new Set(groups.flatMap((g) => g.members))];
 
   const byId = new Map<string, DuplicateRecord & { created_at: string }>();
@@ -165,7 +179,7 @@ async function DuplicatesContent({ params, searchParams }: { params: Params; sea
         </div>
         <p className="flex items-center gap-1 text-meta text-fg-2">
           Merging keeps one record and fills its gaps from the others.
-          <InfoTip label="What merging does">Everything linked to the others moves to the one you keep. Nothing already in it is overwritten, and permission to email is never raised.</InfoTip>
+          <InfoTip label="What merging does">Everything linked to the others moves to the one you keep. Nothing already in it is overwritten, and permission to email is never raised. {UNDO_NOTE}</InfoTip>
         </p>
       </div>
       {!shown.length ? (
@@ -191,6 +205,7 @@ async function DuplicatesContent({ params, searchParams }: { params: Params; sea
           canEdit={canEdit}
         />
       ))}
+      <MergeLog slug={slug} kind={kind} entries={log} canEdit={canEdit} />
     </PageBody>
   );
 }

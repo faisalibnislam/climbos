@@ -5,6 +5,7 @@ import { DbConnections } from "./databases";
 import { makeLocalDirectoryDelete } from "./delete-job";
 import { openDuck, type Duck } from "./duck";
 import { makeLocalBulkDecide } from "./bulk";
+import { makeLocalBulkUnmerge } from "./unmerge";
 import { makeLocalCompanyImport } from "./company-import";
 import { makeLocalDirectoryImport, type ImportLog, type ImportTask } from "./import";
 import { makeLocalDirectoryEnrich, makeLocalDirectoryRebuild, type LocalEnrichDeps } from "./enrich";
@@ -124,6 +125,8 @@ export async function openLocalDirectory(opts: {
       directory_company_import: thenRecycle(makeLocalCompanyImport({ db: opts.pg.db, store, model, log: opts.log })),
       // A bulk "Merge" or "Not the same" too big to decide in the request (bulk.ts).
       directory_bulk_decide: thenRecycle(makeLocalBulkDecide({ pg: opts.pg, model })),
+      // Undo for a big bulk merge from the merge log (unmerge.ts).
+      directory_unmerge: thenRecycle(makeLocalBulkUnmerge({ pg: opts.pg, model })),
       directory_add_matching: rpcs.addMatchingTask,
       // The AI clean-up after each import and on demand (ai-clean/job.ts).
       directory_ai_clean: thenRecycle(makeLocalDirectoryAiClean({ db: opts.pg.db, model, models: opts.aiClean?.models, throttle: opts.aiClean?.throttle, shareTitleVectors: opts.aiClean?.shareTitleVectors, log: opts.log })),

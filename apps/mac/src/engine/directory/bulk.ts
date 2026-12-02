@@ -20,8 +20,8 @@ import type { ChangeInput, DirectoryModel } from "./merged";
 // are claimed in chunks of BULK_CHUNK, and the merges are folded in by applyPending's own batches, inside the
 // Directory's heavy-job memory cap.
 //
-// There is no undo: the merged records are rewritten in place (the merged-away record is deleted from the
-// people Parquet, its workspace links are rewired to the survivor), and change rows have no "unmerge" kind.
+// Undo: every batch is an entry in the merge log (its batch or job id is on each change row, detail.bulk), and
+// Undo splits it again for 30 days (unmerge.ts).
 
 export const BULK_INLINE_MAX = 300;
 export const BULK_CHUNK = 500;

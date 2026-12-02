@@ -97,4 +97,23 @@ describe("team sync store", () => {
     await a.query("insert into climbos_sync.acks (peer, hlc) values ('mac-b', $1)", [latest]);
     expect(await pendingCount(a)).toBe(0);
   });
+
+  it("copies an SQL NULL in a JSON column as NULL, so 'null or an object' checks hold on the other Mac", async () => {
+    const make = async (device: string) => {
+      const db = await PGlite.create();
+      await db.exec(`create table public.facts (id int primary key, hiring jsonb check (hiring is null or jsonb_typeof(hiring) = 'object'), tags jsonb not null default 'null'::jsonb, label jsonb)`);
+      await installSync(db, device);
+      return db;
+    };
+    const a = await make("mac-a");
+    const b = await make("mac-b");
+    await a.exec(`insert into public.facts (id, hiring, label) values (1, null, '"x"'), (2, '{"roles": 3}', null)`);
+    await pull(a, b);
+    expect((await b.query("select id, hiring, tags, label from public.facts order by id")).rows).toEqual([
+      { id: 1, hiring: null, tags: null, label: "x" },
+      { id: 2, hiring: { roles: 3 }, tags: null, label: null },
+    ]);
+    expect((await b.query("select hiring is null as n, jsonb_typeof(tags) as t from public.facts where id = 1")).rows).toEqual([{ n: true, t: "null" }]);
+    expect((await b.query("select 1 from climbos_sync.failed")).rows).toEqual([]);
+  });
 });
