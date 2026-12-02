@@ -279,6 +279,49 @@ fn stop_group(pid: u32, force: bool) {
 /// Set once quitting has started (the second exit request, ours, goes through).
 static QUITTING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
+/// Quits after the engine has stopped and the background window has closed the database (a checkpoint and Postgres's
+/// shutdown), so the next launch replays nothing and keeps the table statistics the vacuum relies on. Off the main
+/// thread: the window's answer arrives there. `code` RESTART_EXIT_CODE restarts instead (an update).
+fn quit_cleanly(app: &AppHandle, code: Option<i32>) {
+    if QUITTING.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        return;
+    }
+    let app = app.clone();
+    thread::spawn(move || {
+        stop_engine(&app);
+        let t0 = Instant::now();
+        let closed = background::close_database(&app, Duration::from_secs(10));
+        eprintln!("[quit] database {} in {} ms", if closed { "closed" } else { "not closed (timed out)" }, t0.elapsed().as_millis());
+        if code == Some(tauri::RESTART_EXIT_CODE) {
+            app.restart();
+        } else {
+            app.exit(code.unwrap_or(0));
+        }
+    });
+}
+
+/// The app menu's Quit (⌘Q) as climbOS's own item: macOS's standard one ends the app at once (no exit request reaches
+/// the run loop), which left the database open on every quit.
+fn install_quit_item(app: &AppHandle) -> tauri::Result<()> {
+    use tauri::menu::{MenuItem, MenuItemKind};
+    let Some(menu) = app.menu() else { return Ok(()) };
+    let Some(MenuItemKind::Submenu(app_menu)) = menu.items()?.into_iter().next() else { return Ok(()) };
+    let items = app_menu.items()?;
+    let at = items.iter().position(|i| matches!(i, MenuItemKind::Predefined(p) if p.text().map(|t| t.starts_with("Quit")).unwrap_or(false)));
+    let Some(at) = at else { return Ok(()) };
+    app_menu.remove_at(at)?;
+    let quit = MenuItem::with_id(app, QUIT_ID, format!("Quit {}", app.package_info().name), true, Some("CmdOrCtrl+Q"))?;
+    app_menu.insert(&quit, at)?;
+    app.on_menu_event(|app, event| {
+        if event.id().as_ref() == QUIT_ID {
+            quit_cleanly(app, None);
+        }
+    });
+    Ok(())
+}
+
+const QUIT_ID: &str = "climbos-quit";
+
 fn stop_engine(app: &AppHandle) {
     let running = app.state::<Engine>().running.lock().unwrap().take();
     let Some(Running { mut child, mut stdin }) = running else {
@@ -642,6 +685,10 @@ pub fn run() {
             if let Err(e) = updates::install(app.handle()) {
                 eprintln!("Updates: {e}");
             }
+            // After updates::install, which sets the app menu.
+            if let Err(e) = install_quit_item(app.handle()) {
+                eprintln!("Quit menu item: {e}");
+            }
             perf::mark("setup");
             if let Err(e) = start_engine(app.handle()) {
                 eprintln!("{e}");
@@ -655,20 +702,9 @@ pub fn run() {
             // every launch replays the log since the last checkpoint and loses the table statistics), then exit
             // (or restart, for an update) for real. Off the main thread: the window's answer arrives there.
             if let RunEvent::ExitRequested { code, api, .. } = &event {
-                if !QUITTING.swap(true, std::sync::atomic::Ordering::SeqCst) {
+                if !QUITTING.load(std::sync::atomic::Ordering::SeqCst) {
                     api.prevent_exit();
-                    let (app, code) = (app.clone(), *code);
-                    thread::spawn(move || {
-                        stop_engine(&app);
-                        let t0 = Instant::now();
-                        let closed = background::close_database(&app, Duration::from_secs(10));
-                        eprintln!("[quit] database {} in {} ms", if closed { "closed" } else { "not closed (timed out)" }, t0.elapsed().as_millis());
-                        if code == Some(tauri::RESTART_EXIT_CODE) {
-                            app.restart();
-                        } else {
-                            app.exit(code.unwrap_or(0));
-                        }
-                    });
+                    quit_cleanly(app, *code);
                 }
                 return;
             }
