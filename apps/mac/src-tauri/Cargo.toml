@@ -75,6 +75,11 @@ security-framework = "3"
 # The job runner's crontab in local time (already in the tree through Tauri).
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 # --- end native-api
+# Admin › Data in Rust (src/data/, native-data branch; docs/native-rust-plan.md section 3): ids, folder walks and
+# checksums' hex (chrono comes with native-api), all already in the tree.
+uuid = { version = "1", features = ["v4"] }
+walkdir = "2"
+hex = "0.4"
 # The Directory: DuckDB, imports, clean-up rules and the Tantivy index (directory/, stage 2).
 climbos-directory = { path = "directory" }
 
@@ -118,5 +123,7 @@ opt-level = 3
 opt-level = 3
 
 [dev-dependencies]
+# Admin › Data's tests (src/data/): scratch folders; already in the tree.
+tempfile = "3"
 # net.rs tests run the async DNS and fetch on a multi-threaded runtime.
 tokio = { version = "1", features = ["rt-multi-thread"] }

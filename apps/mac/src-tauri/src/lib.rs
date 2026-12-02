@@ -40,6 +40,8 @@ mod app_scheme;
 mod background;
 mod compute;
 mod datalock;
+// Admin › Data in Rust (src/data/, native-data branch).
+pub mod data;
 // Native PostgreSQL: the server (postgres.rs), the one-time move from PGlite (postgres_move.rs) and the database
 // service everything else uses (db/).
 pub mod db;

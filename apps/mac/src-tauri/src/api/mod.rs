@@ -468,6 +468,8 @@ fn register_all(r: &mut Router) {
     // --- other slices below
     // --- the window's job kinds in Rust (native-jobs)
     crate::tasks::register(r);
+    // --- Admin › Data (native-data): the database-only climbos_data_* calls (data/routes.rs ROUTED)
+    crate::data::routes::register(r);
 }
 
 static ROUTER: OnceLock<Router> = OnceLock::new();
