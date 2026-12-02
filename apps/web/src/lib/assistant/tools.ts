@@ -781,15 +781,30 @@ const askAdvisorTool = defineTool({
 
 const SAFE_PATH = /^\/(app\/[a-z0-9-]+|admin)(\/[A-Za-z0-9_\-./?=&%]*)?$/;
 
+/**
+ * Pages that moved in the UX audit (2026-12-02), opened where they live now: Intent and Tenders
+ * are views of Signals. Their old addresses still redirect; this saves the hop and keeps the
+ * filters.
+ */
+export function currentPath(path: string): string {
+  const m = path.match(/^(\/app\/[a-z0-9-]+\/leads)\/(intent|tenders)\/?(?:\?(.*))?$/);
+  if (!m) return path;
+  const q = new URLSearchParams(m[3] ?? "");
+  q.delete("view");
+  const rest = q.toString();
+  return `${m[1]}/signals?view=${m[2]}${rest ? `&${rest}` : ""}`;
+}
+
 const navigate = defineTool({
   name: "navigate",
-  description: "Open a page in climbOS (a path such as /app/<slug>/leads/companies or /admin/settings). Only climbOS's own pages.",
+  description:
+    "Open a page in climbOS (a path such as /app/<slug>/leads/companies or /admin/settings). Only climbOS's own pages. Leads: /leads (Find), /leads/companies, /leads/contacts (People), /leads/lists, /leads/opportunities, /leads/signals (views: ?view=intent for companies by buying intent, ?view=tenders, ?view=mentions, ?view=alerts), /leads/pipeline, /leads/settings. A company's sections are ?tab=people, intent, signals, opportunities, data, technologies, infrastructure, financials, digital, deals or history.",
   input: z.object({ path: z.string().max(300) }),
   role: "member",
   confirm: "none",
   kind: "read",
   async run(i, ctx) {
-    const path = i.path.replace("<slug>", ctx.slug);
+    const path = currentPath(i.path.replace("<slug>", ctx.slug));
     if (!SAFE_PATH.test(path) || path.includes("..")) return { ok: false, error: "That isn't a climbOS page." };
     ctx.navigate(path);
     return { ok: true, summary: `Opened ${path}.` };
@@ -798,15 +813,21 @@ const navigate = defineTool({
 
 const openRecord = defineTool({
   name: "open_record",
-  description: "Open a record's page: a company, a person (contact), a list or a campaign, by id.",
-  input: z.object({ type: z.enum(["company", "contact", "list", "campaign"]), id: uuid }),
+  description:
+    "Open a record's page: a company, a person (contact), a list or a campaign, by id. For a company, `section` opens one part of its page: people, intent, signals, opportunities (the Signals and intent tab), data, technologies, infrastructure, financials, digital (Company data), deals or history.",
+  input: z.object({
+    type: z.enum(["company", "contact", "list", "campaign"]),
+    id: uuid,
+    section: z.enum(["overview", "people", "intent", "signals", "opportunities", "data", "technologies", "infrastructure", "financials", "digital", "deals", "history"]).optional(),
+  }),
   role: "member",
   confirm: "none",
   kind: "read",
   async run(i, ctx) {
-    const href = { company: `/leads/companies/${i.id}`, contact: `/leads/contacts/${i.id}`, list: `/leads/lists/${i.id}`, campaign: `/outreach/campaigns/${i.id}/sequence` }[i.type];
+    const section = i.type === "company" && i.section && i.section !== "overview" ? `?tab=${i.section === "people" ? "contacts" : i.section}` : "";
+    const href = { company: `/leads/companies/${i.id}${section}`, contact: `/leads/contacts/${i.id}`, list: `/leads/lists/${i.id}`, campaign: `/outreach/campaigns/${i.id}/sequence` }[i.type];
     ctx.navigate(`/app/${ctx.slug}${href}`);
-    return { ok: true, summary: `Opened the ${i.type}.` };
+    return { ok: true, summary: `Opened the ${i.type}${section ? `'s ${i.section}` : ""}.` };
   },
 });
 

@@ -121,7 +121,7 @@ const count = (n: number, t: RecordType) => `${n} ${NOUNS[t][n === 1 ? 0 : 1]}`;
 
 /** The page context as text for the model (ids only; the window masks it before sending). */
 export function pageText(p: PageContext): string {
-  const lines = [`Page: ${p.title} (${p.route})`];
+  const lines = [`Page: ${p.title} (${p.route}${p.view ? ` ${/\/leads\/companies\//.test(p.route) ? "tab" : "view"} ${p.view}` : ""})`];
   if (p.record) lines.push(`Open record: ${p.record.type} ${p.record.id}`);
   if (p.selection) lines.push(`Selected: ${count(p.selection.ids.length, p.selection.type)}: ${p.selection.ids.slice(0, 100).join(", ")}${p.selection.ids.length > 100 ? ", …" : ""}`);
   if (p.visible) lines.push(`Visible: ${count(p.visible.ids.length, p.visible.type)}: ${p.visible.ids.slice(0, 60).join(", ")}${p.visible.ids.length > 60 ? ", …" : ""}`);

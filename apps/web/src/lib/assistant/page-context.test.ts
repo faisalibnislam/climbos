@@ -22,4 +22,11 @@ describe("page context", () => {
     clearAssistantSelection("/app/acme/leads/companies");
     expect(currentPageContext("/app/acme/leads/companies").selection).toBeNull();
   });
+
+  it("reads Signals' view and a company's tab from the address", () => {
+    expect(contextFromRoute("/app/acme/leads/signals?view=intent")).toMatchObject({ route: "/app/acme/leads/signals", title: "Buying intent", view: "intent" });
+    expect(contextFromRoute("/app/acme/leads/signals?view=tenders").title).toBe("Tenders");
+    expect(contextFromRoute("/app/acme/leads/signals")).toMatchObject({ title: "Signals", view: null });
+    expect(contextFromRoute(`/app/acme/leads/companies/${ID}?tab=technologies`)).toMatchObject({ record: { type: "company", id: ID }, view: "technologies" });
+  });
 });
