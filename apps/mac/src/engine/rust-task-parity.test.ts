@@ -104,6 +104,7 @@ const FUNCTIONS: Record<string, Record<string, (input: never) => unknown>> = {
       siteSignalsForVisitor(i.views, i.actions, { bands: cleanSiteBands(i.bands), ...(i.only ? { only: new Set(i.only) } : {}) }),
     companyDomainFromEmail: (e: string) => companyDomainFromEmail(e),
     localeCompare: ([a, b]: [string, string]) => Math.sign(a.localeCompare(b)),
+  },
   "outreach-send.json": {
     // The boundary is random: the fixture holds zeros in its place.
     // Extra headers as [name, value] pairs, so their order survives JSON on the Rust side.
