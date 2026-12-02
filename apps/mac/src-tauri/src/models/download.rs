@@ -10,7 +10,7 @@
 //! is missing or disagrees (`check_pinned`): a file whose checksum isn't
 //! recorded is never loaded.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
@@ -21,6 +21,24 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
 static CANCELLED: Mutex<Option<HashSet<PathBuf>>> = Mutex::new(None);
+/// Bytes received so far for each file downloading now (`models.download_progress`, which the engine polls when
+/// streamed events are late), updated on every read.
+static PROGRESS: Mutex<Option<HashMap<PathBuf, (u64, u64)>>> = Mutex::new(None);
+
+fn set_progress(dest: &Path, received: u64, total: u64) {
+    PROGRESS.lock().unwrap().get_or_insert_with(HashMap::new).insert(dest.to_path_buf(), (received, total));
+}
+
+fn clear_progress(dest: &Path) {
+    if let Some(m) = PROGRESS.lock().unwrap().as_mut() {
+        m.remove(dest);
+    }
+}
+
+/// The bytes received so far and the file's size, while `dest` is downloading; None when it isn't.
+pub fn progress_of(dest: &Path) -> Option<(u64, u64)> {
+    PROGRESS.lock().unwrap().as_ref().and_then(|m| m.get(dest).copied())
+}
 
 pub struct Request {
     pub url: String,
@@ -141,8 +159,21 @@ pub fn verified(path: &Path, size: u64, sha256: &str) -> bool {
     hash_file(path, &mut h).is_ok() && hex(&h.finalize()) == sha256.to_ascii_lowercase()
 }
 
-/// Downloads one file; `progress(received, total)` is called about four times a second.
+/// Downloads one file; `progress(received, total)` is called about four times a second, and `progress_of(dest)`
+/// answers with the bytes so far at any moment. A stop (`cancel`) keeps the `.part` file, and the next try asks the
+/// server for the rest only (an HTTP Range request; a file:// source seeks).
 pub fn install(req: &Request, progress: &dyn Fn(u64, u64)) -> Result<Value, String> {
+    // A stop that came after this file's last download ended (late, or after it was done) doesn't stop this one; the
+    // engine repeats a stop every second until the download has ended.
+    take_cancel(&req.dest);
+    set_progress(&req.dest, 0, req.size);
+    let out = install_file(req, progress);
+    clear_progress(&req.dest);
+    take_cancel(&req.dest);
+    out
+}
+
+fn install_file(req: &Request, progress: &dyn Fn(u64, u64)) -> Result<Value, String> {
     allowed(&req.url)?;
     if req.sha256.len() != 64 || !req.sha256.chars().all(|c| c.is_ascii_hexdigit()) {
         return Err("The model's checksum in the manifest isn't a SHA-256.".into());
@@ -193,6 +224,7 @@ pub fn install(req: &Request, progress: &dyn Fn(u64, u64)) -> Result<Value, Stri
     let mut out = OpenOptions::new().create(true).append(true).open(&part).map_err(|e| e.to_string())?;
     let mut buf = vec![0u8; 1 << 20];
     let mut last = Instant::now();
+    set_progress(&req.dest, have, req.size);
     progress(have, req.size);
     loop {
         if take_cancel(&req.dest) {
@@ -205,6 +237,7 @@ pub fn install(req: &Request, progress: &dyn Fn(u64, u64)) -> Result<Value, Stri
         out.write_all(&buf[..n]).map_err(|e| format!("Couldn't save the model: {e}"))?;
         hasher.update(&buf[..n]);
         have += n as u64;
+        set_progress(&req.dest, have, req.size);
         if have > req.size {
             fs::remove_file(&part).ok();
             return Err("The model download is bigger than the manifest says.".into());
@@ -342,6 +375,108 @@ mod tests {
         fs::write(&other, &data).unwrap();
         write_pin(&other, &sum, data.len() as u64).unwrap();
         assert!(check_pinned(&other).unwrap_err().contains("doesn't match its folder"));
+    }
+
+    /// A small HTTP server on this computer that sends `data` slowly (so a download is caught mid-file), honours
+    /// `Range: bytes=N-` with a 206, and records the start of every range asked for (None: the whole file).
+    fn slow_server(data: Vec<u8>) -> (String, std::sync::Arc<Mutex<Vec<Option<u64>>>>) {
+        use std::io::{BufRead, BufReader};
+        use std::net::TcpListener;
+        use std::sync::Arc;
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://127.0.0.1:{}/model.bin", listener.local_addr().unwrap().port());
+        let ranges = Arc::new(Mutex::new(Vec::new()));
+        let seen = ranges.clone();
+        let data = Arc::new(data);
+        std::thread::spawn(move || {
+            for stream in listener.incoming().flatten() {
+                let (data, seen) = (data.clone(), seen.clone());
+                std::thread::spawn(move || {
+                    let mut reader = BufReader::new(stream.try_clone().unwrap());
+                    let mut start: Option<u64> = None;
+                    loop {
+                        let mut line = String::new();
+                        if reader.read_line(&mut line).unwrap_or(0) == 0 || line == "\r\n" {
+                            break;
+                        }
+                        if let Some(v) = line.to_ascii_lowercase().strip_prefix("range: bytes=") {
+                            start = v.trim().trim_end_matches('-').parse().ok();
+                        }
+                    }
+                    seen.lock().unwrap().push(start);
+                    let from = start.unwrap_or(0) as usize;
+                    let head = match start {
+                        Some(s) => format!("HTTP/1.1 206 Partial Content\r\nContent-Length: {}\r\nContent-Range: bytes {s}-{}/{}\r\nConnection: close\r\n\r\n", data.len() - from, data.len() - 1, data.len()),
+                        None => format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", data.len()),
+                    };
+                    let mut out = stream;
+                    if out.write_all(head.as_bytes()).is_err() {
+                        return;
+                    }
+                    for chunk in data[from..].chunks(32 << 10) {
+                        if out.write_all(chunk).is_err() {
+                            return;
+                        }
+                        std::thread::sleep(Duration::from_millis(3));
+                    }
+                });
+            }
+        });
+        (url, ranges)
+    }
+
+    #[test]
+    fn reports_bytes_during_a_file_and_resumes_a_stopped_download_with_a_range_request() {
+        let d = temp("http");
+        let data: Vec<u8> = (0..4_000_000u32).map(|i| (i % 253) as u8).collect();
+        let sum = sha(&data);
+        let (url, ranges) = slow_server(data.clone());
+        let dest = d.join("models/v").join(&sum).join("model.bin");
+        let req = Request { url: url.clone(), sha256: sum.clone(), size: data.len() as u64, dest: dest.clone() };
+
+        // 1. Bytes so far, during the one big file (polled, as the engine does when events are late), then a stop.
+        let (r, polled) = std::thread::scope(|s| {
+            let run = s.spawn(|| install(&req, &|_, _| {}));
+            let mut polled = Vec::new();
+            let started = Instant::now();
+            while started.elapsed() < Duration::from_secs(20) {
+                if let Some((got, total)) = progress_of(&dest) {
+                    assert_eq!(total, data.len() as u64);
+                    polled.push(got);
+                    if got > 1_000_000 {
+                        cancel(&dest);
+                        break;
+                    }
+                }
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            (run.join().unwrap(), polled)
+        });
+        assert_eq!(r.unwrap_err(), "Download stopped.");
+        assert!(polled.iter().any(|&b| b > 0 && b < data.len() as u64), "progress inside the file: {polled:?}");
+        assert!(polled.windows(2).all(|w| w[0] <= w[1]), "progress only moves forward");
+        assert_eq!(progress_of(&dest), None, "nothing reported once it stopped");
+        let part = PathBuf::from(format!("{}.part", dest.display()));
+        let kept = fs::metadata(&part).unwrap().len();
+        assert!(kept > 1_000_000 && kept < data.len() as u64, "the partial file is kept ({kept} bytes)");
+
+        // 2. The next try asks only for the rest, with progress events, and the whole file matches its checksum.
+        let events = Mutex::new(Vec::new());
+        let r = install(&req, &|a, b| events.lock().unwrap().push((a, b))).unwrap();
+        assert_eq!(r["downloaded"], true);
+        assert_eq!(fs::read(&dest).unwrap(), data);
+        assert!(check_pinned(&dest).is_ok(), "pinned after the checksum matched");
+        assert_eq!(*ranges.lock().unwrap(), vec![None, Some(kept)], "the second request is a Range request from the kept bytes");
+        let events = events.lock().unwrap();
+        assert_eq!(events.first().unwrap().0, kept, "progress starts from the kept bytes");
+        assert_eq!(*events.last().unwrap(), (data.len() as u64, data.len() as u64));
+
+        // 3. A stop that arrives after a file is done doesn't stop its next download.
+        cancel(&dest);
+        fs::remove_file(&dest).unwrap();
+        let mut fresh = req;
+        fresh.url = url;
+        assert_eq!(install(&fresh, &|_, _| {}).unwrap()["downloaded"], true, "a stale stop was dropped");
     }
 
     #[test]

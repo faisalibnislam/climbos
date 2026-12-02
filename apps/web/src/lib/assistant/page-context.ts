@@ -51,6 +51,7 @@ const TITLES: { re: RegExp; title: string }[] = [
   { re: /\/outreach/, title: "Outreach" },
   { re: /\/settings/, title: "Settings" },
   { re: /\/ask/, title: "Ask climbOS" },
+  { re: /^\/admin\/models/, title: "Admin › Local AI models" },
   { re: /^\/admin\/directory/, title: "Admin › Directory" },
   { re: /^\/admin/, title: "Admin" },
 ];
@@ -159,6 +160,10 @@ export function suggestionsFor(p: PageContext): string[] {
       return ["What does my business profile say?", "Turn off alerts for new signals", "What are my paid lookup limits?"];
     case "Ask climbOS":
       return ["What should I focus on this week?", "Why are fewer people booking?", "What's holding my leads back?"];
+    case "Admin › Local AI models":
+      return ["Download the recommended models", "Which features run on this Mac's own models?", "Why is a feature using cloud AI?"];
+    case "Admin":
+      return ["Is local AI set up on this Mac?", "Download the recommended models", "Is everything synced?"];
     case "Admin › Directory":
       return ["Merge every duplicate pair that's 95% alike or more", "How many possible duplicates are there?"];
     default:

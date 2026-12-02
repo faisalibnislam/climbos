@@ -143,6 +143,11 @@ export async function engineEndpoints(method: string, path: string, body: unknow
     return modelsApi(models, method, path, body, {
       canManage: () => isTeamAdmin(pg, caller),
       actor: () => (typeof caller.claims.sub === "string" ? caller.claims.sub : null),
+      actorName: () => {
+        const meta = caller.claims.user_metadata as { name?: unknown; full_name?: unknown } | undefined;
+        const n = typeof meta?.name === "string" ? meta.name : typeof meta?.full_name === "string" ? meta.full_name : null;
+        return n || (typeof caller.claims.email === "string" ? caller.claims.email : null);
+      },
       manager: deps.modelManager?.() ?? null,
       ai: { view: () => aiAdminView({ query, models, relay: () => deps.compute?.()?.budget ?? null }), save: (b) => saveAiSettings(query, b, typeof caller.claims.sub === "string" ? caller.claims.sub : null) },
     });

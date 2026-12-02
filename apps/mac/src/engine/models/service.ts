@@ -79,6 +79,8 @@ export type Query = (sql: string, params?: unknown[]) => Promise<{ rows: Record<
 
 type Status = {
   tier: ModelTier;
+  /** The chip as macOS names it ("Apple M5 Pro"); missing from older shells. */
+  chip?: string | null;
   totalMemory: number;
   memoryPressure: "normal" | "warning" | "critical";
   onBattery: boolean;
@@ -86,13 +88,118 @@ type Status = {
   loaded: { kind: string; key?: string }[];
 };
 
-export type Install = { name: string; received: number; total: number; startedAt: number; file: string; error?: string; label?: string; staging?: boolean };
+/** Who a download is for: someone waiting for it (Admin's Download, the voice model, a feature that needs it now), or background work (update-check staging, candidates). */
+export type DownloadPriority = "person" | "background";
+
+/**
+ * A download, as the views show it. `state`: running, queued (people's requests, `position` 1 = next), or paused
+ * (background work that stepped aside for `pausedFor`, someone's request). Speed and time left are over the last ~10 s;
+ * `slow` when it stays under 1 MB/s.
+ */
+export type Install = {
+  name: string;
+  received: number;
+  total: number;
+  startedAt: number;
+  file: string;
+  error?: string;
+  label?: string;
+  staging?: boolean;
+  priority?: DownloadPriority;
+  state?: "running" | "queued" | "paused";
+  position?: number | null;
+  pausedFor?: string | null;
+  bytesPerSecond?: number | null;
+  secondsLeft?: number | null;
+  slow?: boolean;
+};
+
+/** Pace of a download: speed over the last ~10 s, time left at it, and whether it stays slow. */
+export type DownloadPace = { bytesPerSecond: number | null; secondsLeft: number | null; slow: boolean };
+
+/** The voice model's state for the assistant's panel (GET /__climbos/models/voice). */
+export type SpeechStatus = {
+  available: boolean;
+  installed: boolean;
+  /** While it downloads: bytes so far and in all, with its pace. */
+  download: ({ received: number; total: number } & DownloadPace) | null;
+  /** While it waits behind someone else's download: its place (1 = next) and that download's progress. */
+  queued: { position: number; total: number; ahead: ({ label: string; received: number; total: number } & DownloadPace) | null } | null;
+  size: number;
+  error: string | null;
+};
+
+/**
+ * A background download that stepped aside (or waits) for a download someone asked for. Its partial file stays, so it
+ * resumes where it stopped (an HTTP Range request) when the model manager next runs it. Never shown to a person.
+ */
+export class DownloadPaused extends Error {
+  constructor(
+    readonly pausedFor: string,
+    readonly forPerson: boolean,
+    readonly started = true,
+  ) {
+    super(
+      started
+        ? `Paused for ${pausedFor}, which someone asked for; it resumes where it stopped after that`
+        : forPerson
+          ? `Waits for ${pausedFor}, which someone asked for`
+          : `Waits for ${pausedFor} to finish downloading`,
+    );
+    this.name = "DownloadPaused";
+  }
+}
+
+/** Why a download stopped, in plain words: "the connection dropped", never the raw error or a model id. */
+export function stopReason(message: string): string {
+  if (/stopped/i.test(message)) return "it was stopped";
+  if (/keeps at least/i.test(message)) return "there isn't enough free disk space (climbOS keeps 10 GB free)";
+  if (/checksum/i.test(message)) return "the file didn't match its checksum, so it was deleted";
+  const http = message.match(/HTTP (\d{3})/);
+  if (http) return `the server answered with an error (HTTP ${http[1]})`;
+  if (/bigger than the manifest/i.test(message)) return "the file was bigger than expected, so it was deleted";
+  if (/broke off|couldn't start|connect|timed? ?out|network|dns|reset|refused|unreachable|didn't answer|in time/i.test(message)) return "the connection dropped";
+  if (/in the climbOS app only/i.test(message)) return "downloads work in the climbOS app only";
+  return message.replace(/\.$/, "").replace(/^\w/, (c) => c.toLowerCase());
+}
+
+/** "Download stopped: the connection dropped." */
+export const stopLine = (message: string) => `Download stopped: ${stopReason(message)}.`;
+
+/** Speed over this window; slow when under 1 MB/s for 8 s or more. */
+const SPEED_WINDOW_MS = 10_000;
+const SLOW_AFTER_MS = 8_000;
+const SLOW_BYTES_PER_SECOND = 1_000_000;
+
+type Job = {
+  name: string;
+  label: string;
+  files: DownloadFile[];
+  staging?: boolean;
+  priority: DownloadPriority;
+  total: number;
+  received: number;
+  /** Bytes of the files already finished in this run. */
+  doneBefore: number;
+  startedAt: number;
+  file: string;
+  samples: { t: number; bytes: number }[];
+  lastEvent: number;
+  stop: "cancel" | "preempt" | null;
+  pausedFor: string | null;
+  timer: ReturnType<typeof setInterval> | null;
+  promise: Promise<void>;
+  resolve: () => void;
+  reject: (e: unknown) => void;
+};
 
 export type ModelsView = {
   tier: ModelTier;
   totalMemory: number;
   paused: string | null;
   installing: Install | null;
+  /** Every download: running, people's requests waiting (with their place), background work paused for them. */
+  downloads: Install[];
   source: string;
   models: { name: string; label: string; purpose: string; licence: string; bytes: number; installed: boolean; forThisMac: boolean; memory: number; source: string; sha256: string; kind: string; minTier: ModelTier; params: number; activeParams: number; version: string; present: boolean }[];
   steps: { step: ModelStep; label: string; description: string; on: boolean; ready: boolean }[];
@@ -120,7 +227,15 @@ export function modelsBaseUrl(env: NodeJS.ProcessEnv = process.env): string {
 export class LocalModelsService {
   private status: { at: number; value: Status | null } = { at: 0, value: null };
   private switchesCache: { at: number; value: ModelSwitches | null } = { at: 0, value: null };
-  private installing: Install | null = null;
+  /** The download running now, people's requests waiting in order (then background), background paused for them. */
+  private current: Job | null = null;
+  private queue: Job[] = [];
+  private pausedJobs = new Map<string, { name: string; label: string; received: number; total: number; staging?: boolean; pausedFor: string }>();
+  private idleListeners = new Set<() => void>();
+  /** The last download of each model that stopped on an error (plain words), until it's tried again. */
+  private failedDownloads = new Map<string, { name: string; label: string; staging?: boolean; reason: string; at: number }>();
+  /** False once the shell says it has no `models.download_progress` (an older app): progress from events only. */
+  private progressCommand = true;
   private lastError: string | null = null;
   private active = 0;
   private waiters: (() => void)[] = [];
@@ -141,13 +256,13 @@ export class LocalModelsService {
   constructor(private opts: { shell: ShellClient; dataDir: string; query: Query; env?: NodeJS.ProcessEnv; log?: (m: string) => void; maxConcurrent?: number; files?: ModelFiles; freeBytes?: () => number | null }) {
     this.baseUrl = modelsBaseUrl(opts.env);
     opts.shell.on("models.progress", (e) => {
-      if (this.installing && e.dest === this.installing.file) {
-        this.installing.received = this.installedBefore + Number(e.received ?? 0);
+      const job = this.current;
+      if (job && e.dest === job.file) {
+        job.lastEvent = Date.now();
+        this.progress(job, job.doneBefore + Number(e.received ?? 0));
       }
     });
   }
-
-  private installedBefore = 0;
 
   get dataDir() {
     return this.opts.dataDir;
@@ -341,7 +456,8 @@ export class LocalModelsService {
       tier,
       totalMemory: s?.totalMemory ?? 0,
       paused: await this.pausedBecause(),
-      installing: this.installing ? { ...this.installing } : this.lastError ? { name: "", received: 0, total: 0, startedAt: 0, file: "", error: this.lastError } : null,
+      installing: this.downloading() ?? (this.lastError ? { name: "", received: 0, total: 0, startedAt: 0, file: "", error: this.lastError } : null),
+      downloads: this.downloads(),
       source: this.baseUrl.startsWith("file:") ? "a folder on this Mac" : new URL(this.baseUrl).host,
       models,
       steps: MODEL_STEPS.map((st) => ({ step: st.step, label: st.label, description: st.description, on: sw[st.step], ready: st.needs.every((n) => has[n]) })),
@@ -350,34 +466,61 @@ export class LocalModelsService {
   }
 
   /** The download running now, for the sync center's downloads (no shell call: cheap enough for every poll). */
-  installProgress(): { name: string; label: string; received: number; total: number; startedAt: number; sha256: string | null } | null {
-    const i = this.installing;
+  installProgress(): ({ name: string; label: string; received: number; total: number; startedAt: number; sha256: string | null } & DownloadPace) | null {
+    const i = this.current;
     if (!i) return null;
     const m = this.entry(i.name);
-    return { name: i.name, label: i.label ?? m?.label ?? i.name, received: i.received, total: i.total, startedAt: i.startedAt, sha256: m?.files[0]?.sha256 ?? null };
+    const pace = this.pace(i);
+    return { name: i.name, label: i.label ?? m?.label ?? i.name, received: i.received, total: i.total, startedAt: i.startedAt, sha256: m?.files[0]?.sha256 ?? null, ...pace };
   }
 
-  /** Downloads a model in the background (one at a time); progress shows in view().installing. */
-  install(name: string): void {
+  /**
+   * Downloads a model (progress in view().installing and view().downloads). Someone's own request (Admin's Download,
+   * the voice model on a mic press, a model a feature needs now) goes ahead of background work, which steps aside.
+   */
+  install(name: string, o: { priority?: DownloadPriority } = {}): Promise<void> {
     const m = this.entry(name);
     if (!m) throw new Error("No such model.");
     const files = m.files.map((f) => ({ url: modelFileUrl(this.baseUrl, m, f), sha256: f.sha256, size: f.size, dest: this.path(m, f) }));
-    const run = this.download({ name, label: m.label, files });
+    const run = this.download({ name, label: m.label, files, priority: o.priority ?? "person" });
     void run.then(
       () => this.opts.log?.(`installed ${name}`),
       () => undefined,
     );
+    return run;
   }
 
   /**
    * Downloads files one at a time through the shell, each checked against its size and SHA-256 (the shell records the
-   * checksum next to each file). One download at a time, and none that would leave less than 10 GB free. Resolves when
-   * every file is in place; the error is also kept for view().installing.
+   * checksum next to each file), and none that would leave less than 10 GB free. Resolves when every file is in place.
+   *
+   * One file downloads at a time, in this order: the download running now, then people's requests in the order they
+   * came, each with its place in line. Background work (update-check staging, candidates; `staging` defaults to it) never
+   * waits in line: while anything downloads it is refused with DownloadPaused, and a background download running when
+   * someone asks for a model stops at once (its `.part` file stays, so it resumes with a Range request) and rejects
+   * with DownloadPaused. When the line is empty the idle listeners run (the model manager decides when background work
+   * resumes: idle, on power, not metered). Someone's request is never refused because another download is running.
    */
-  download(o: { name: string; label: string; files: DownloadFile[]; staging?: boolean }): Promise<void> {
-    if (this.installing) throw new Error(`${this.installing.label ?? this.installing.name} is downloading; wait for it to finish.`);
+  download(o: { name: string; label: string; files: DownloadFile[]; staging?: boolean; priority?: DownloadPriority }): Promise<void> {
+    const priority: DownloadPriority = o.priority ?? (o.staging ? "background" : "person");
     if (!this.opts.shell.available) throw new Error("Models download in the climbOS app only.");
     if (o.files.some((f) => !/^[0-9a-f]{64}$/.test(f.sha256) || !f.size)) throw new Error(`${o.label} has a file without a recorded SHA-256, so it isn't downloaded.`);
+    const same = [this.current, ...this.queue].find((j): j is Job => !!j && j.name === o.name && !!j.staging === !!o.staging);
+    if (same) {
+      // Asked again: the same download, and a person's request lifts a background one to the people's line.
+      if (priority === "person" && same.priority === "background") {
+        same.priority = "person";
+        if (same !== this.current) {
+          this.queue.splice(this.queue.indexOf(same), 1);
+          this.enqueuePerson(same);
+        }
+      }
+      return same.promise;
+    }
+    if (priority === "background" && (this.current || this.queue.length)) {
+      const first = this.current ?? this.queue[0]!;
+      return Promise.reject(new DownloadPaused(first.label, first.priority === "person", false));
+    }
     const missing = o.files.filter((f) => {
       if (this.opts.files) return this.sizeCache.get(f.dest) !== f.size;
       try {
@@ -386,53 +529,265 @@ export class LocalModelsService {
         return true;
       }
     });
-    const need = missing.reduce((n, f) => n + f.size, 0);
-    const disk = diskAllows(this.freeBytes(), need);
+    // Room for this one and for everything ahead of it in line.
+    const ahead = [this.current, ...this.queue].reduce((n, j) => n + (j ? j.total - j.received : 0), 0);
+    const free = this.freeBytes();
+    const disk = diskAllows(free === null ? null : free - ahead, missing.reduce((n, f) => n + f.size, 0));
     if (!disk.ok) throw new Error(`${o.label} isn't downloaded: ${disk.why}`);
-    this.lastError = null;
-    const total = o.files.reduce((n, f) => n + f.size, 0);
-    this.installing = { name: o.name, label: o.label, received: 0, total, startedAt: Date.now(), file: "", staging: o.staging };
-    return (async () => {
+    let resolve!: () => void;
+    let reject!: (e: unknown) => void;
+    const promise = new Promise<void>((res, rej) => {
+      resolve = res;
+      reject = rej;
+    });
+    // The caller gets the rejection; this keeps a dropped promise from being an unhandled one.
+    promise.catch(() => undefined);
+    const job: Job = {
+      name: o.name,
+      label: o.label,
+      files: o.files,
+      staging: o.staging,
+      priority,
+      total: o.files.reduce((n, f) => n + f.size, 0),
+      received: 0,
+      doneBefore: 0,
+      startedAt: 0,
+      file: "",
+      samples: [],
+      lastEvent: 0,
+      stop: null,
+      pausedFor: null,
+      timer: null,
+      promise,
+      resolve,
+      reject,
+    };
+    if (priority === "person") {
+      if (this.lastError?.startsWith(`${o.label}:`)) this.lastError = null;
+      this.enqueuePerson(job);
+      // Background work steps aside at once.
+      if (this.current && this.current.priority === "background") this.preempt(this.current, job.label);
+    } else this.queue.push(job);
+    this.pump();
+    return promise;
+  }
+
+  /** People's requests in the order they came, ahead of any background download still waiting. */
+  private enqueuePerson(job: Job): void {
+    const firstBackground = this.queue.findIndex((j) => j.priority === "background");
+    if (firstBackground < 0) this.queue.push(job);
+    else this.queue.splice(firstBackground, 0, job);
+  }
+
+  /** Stops a background download for someone's request; it keeps its partial file and resumes later. */
+  private preempt(job: Job, forLabel: string): void {
+    if (job.stop) return;
+    job.stop = "preempt";
+    job.pausedFor = forLabel;
+    this.opts.log?.(`download ${job.name} paused for ${forLabel}, which someone asked for`);
+    this.sendCancel(job);
+  }
+
+  private sendCancel(job: Job): void {
+    if (job.file) void this.opts.shell.request("models.cancel", { dest: job.file }, 10_000).catch(() => undefined);
+  }
+
+  private pump(): void {
+    if (this.current) return;
+    const next = this.queue.shift();
+    if (next) {
+      void this.run(next);
+      return;
+    }
+    // Nothing waiting: whatever paused for people's downloads may decide to resume.
+    this.pausedJobs.clear();
+    for (const h of this.idleListeners) {
       try {
-        // The shell makes the folder itself when it saves the first file (the window has no node:fs).
-        if (!this.opts.files) mkdirSync(join(this.opts.dataDir, "models"), { recursive: true });
-        this.installedBefore = 0;
-        for (const f of o.files) {
-          this.installing!.file = f.dest;
-          await this.opts.shell.request("models.install", { url: f.url, sha256: f.sha256, size: f.size, dest: f.dest }, 6 * 3600_000);
-          this.installedBefore += f.size;
-          this.installing!.received = this.installedBefore;
-        }
-      } catch (e) {
-        this.lastError = `${o.label}: ${e instanceof Error ? e.message : String(e)}`;
-        this.opts.log?.(`download ${o.name} failed: ${this.lastError}`);
-        throw e;
-      } finally {
-        this.installing = null;
+        h();
+      } catch {
+        // A listener's own error stays with it.
       }
-    })();
+    }
+  }
+
+  private async run(job: Job): Promise<void> {
+    this.current = job;
+    job.startedAt = Date.now();
+    this.pausedJobs.delete(job.name);
+    this.failedDownloads.delete(job.name);
+    this.startWatch(job);
+    try {
+      // The shell makes the folder itself when it saves the first file (the window has no node:fs).
+      if (!this.opts.files) mkdirSync(join(this.opts.dataDir, "models"), { recursive: true });
+      for (const f of job.files) {
+        if (job.stop) throw new Error("Download stopped.");
+        job.file = f.dest;
+        job.samples = [];
+        await this.opts.shell.request("models.install", { url: f.url, sha256: f.sha256, size: f.size, dest: f.dest }, 6 * 3600_000);
+        job.doneBefore += f.size;
+        this.progress(job, job.doneBefore);
+      }
+      if (job.stop === "preempt" && job.doneBefore < job.total) throw new Error("Download stopped.");
+      job.resolve();
+    } catch (e) {
+      if (job.stop === "preempt") {
+        this.pausedJobs.set(job.name, { name: job.name, label: job.label, received: job.received, total: job.total, staging: job.staging, pausedFor: job.pausedFor ?? "" });
+        job.reject(new DownloadPaused(job.pausedFor ?? "a download", true));
+      } else if (job.stop === "cancel") {
+        job.reject(new Error("Download stopped."));
+      } else {
+        const msg = e instanceof Error ? e.message : String(e);
+        this.opts.log?.(`download ${job.name} failed: ${msg}`);
+        const reason = stopLine(msg);
+        this.failedDownloads.set(job.name, { name: job.name, label: job.label, staging: job.staging, reason, at: Date.now() });
+        if (job.priority === "person") this.lastError = `${job.label}: ${reason}`;
+        job.reject(e);
+      }
+    } finally {
+      if (job.timer) clearInterval(job.timer);
+      job.timer = null;
+      this.current = null;
+      this.pump();
+    }
+  }
+
+  /**
+   * Once a second while a job runs: asks the shell for the bytes so far when no streamed event came in the last second
+   * (so the bar moves inside a big file whatever happens to events), keeps the speed's samples current, and repeats a
+   * stop until the download has ended.
+   */
+  private startWatch(job: Job): void {
+    job.timer = setInterval(() => {
+      if (this.current !== job) return;
+      if (job.stop) this.sendCancel(job);
+      const dest = job.file;
+      if (dest && this.progressCommand && Date.now() - job.lastEvent > 900) {
+        void this.opts.shell
+          .request<{ active?: boolean; received?: number }>("models.download_progress", { dest }, 5_000)
+          .then((r) => {
+            if (this.current === job && job.file === dest && r?.active && typeof r.received === "number") this.progress(job, job.doneBefore + r.received);
+          })
+          .catch((e: unknown) => {
+            // An older shell without the command: events only.
+            if (/doesn't know/.test(e instanceof Error ? e.message : String(e))) this.progressCommand = false;
+          });
+      }
+      this.sample(job);
+    }, 1000);
+    (job.timer as { unref?: () => void }).unref?.();
+  }
+
+  private progress(job: Job, received: number): void {
+    job.received = Math.min(job.total, Math.max(job.doneBefore, received));
+    this.sample(job);
+  }
+
+  private sample(job: Job): void {
+    const now = Date.now();
+    job.samples.push({ t: now, bytes: job.received });
+    while (job.samples.length > 2 && now - job.samples[1]!.t >= SPEED_WINDOW_MS) job.samples.shift();
+  }
+
+  /** Speed over the last ~10 s, the time left at that speed, and whether it stays slow. */
+  private pace(job: Job): DownloadPace {
+    const s = job.samples;
+    if (s.length < 2) return { bytesPerSecond: null, secondsLeft: null, slow: false };
+    const dt = (s.at(-1)!.t - s[0]!.t) / 1000;
+    if (dt < 1) return { bytesPerSecond: null, secondsLeft: null, slow: false };
+    const bytesPerSecond = Math.max(0, (s.at(-1)!.bytes - s[0]!.bytes) / dt);
+    const secondsLeft = bytesPerSecond > 0 ? Math.ceil((job.total - job.received) / bytesPerSecond) : null;
+    const slow = dt >= SLOW_AFTER_MS / 1000 && Date.now() - job.startedAt >= SLOW_AFTER_MS && bytesPerSecond < SLOW_BYTES_PER_SECOND;
+    return { bytesPerSecond, secondsLeft, slow };
+  }
+
+  private snapshot(job: Job, state: Install["state"], position: number | null): Install {
+    return {
+      name: job.name,
+      label: job.label,
+      received: job.received,
+      total: job.total,
+      startedAt: job.startedAt,
+      file: job.file,
+      staging: job.staging,
+      priority: job.priority,
+      state,
+      position,
+      pausedFor: job.pausedFor,
+      ...(state === "running" ? this.pace(job) : { bytesPerSecond: null, secondsLeft: null, slow: false }),
+    };
   }
 
   /** The download running now, if any. */
   downloading(): Install | null {
-    return this.installing ? { ...this.installing } : null;
+    return this.current ? this.snapshot(this.current, "running", null) : null;
   }
 
-  async cancel(): Promise<void> {
-    if (this.installing?.file) await this.opts.shell.request("models.cancel", { dest: this.installing.file }, 10_000);
+  /** Every download: the one running, people's requests waiting (with their place), background work paused for them. */
+  downloads(): Install[] {
+    const out: Install[] = [];
+    if (this.current) out.push(this.snapshot(this.current, "running", null));
+    let place = 0;
+    for (const j of this.queue) out.push(this.snapshot(j, "queued", ++place));
+    for (const p of this.pausedJobs.values()) {
+      if (out.some((d) => d.name === p.name)) continue;
+      out.push({ name: p.name, label: p.label, received: p.received, total: p.total, startedAt: 0, file: "", staging: p.staging, priority: "background", state: "paused", position: null, pausedFor: p.pausedFor, bytesPerSecond: null, secondsLeft: null, slow: false });
+    }
+    return out;
+  }
+
+  /** Downloads that stopped on an error, by model, in plain words ("Download stopped: the connection dropped."). */
+  downloadFailures(): { name: string; label: string; staging?: boolean; reason: string; at: number }[] {
+    return [...this.failedDownloads.values()];
+  }
+
+  /** Forgets a model's stopped download (it was removed, or its files cleaned up). */
+  forgetFailure(name: string): void {
+    this.failedDownloads.delete(name);
+    if (this.lastError?.startsWith(`${this.entry(name)?.label ?? name}:`)) this.lastError = null;
+  }
+
+  /** Whether anything downloads or waits to (background work starts only when this is false). */
+  downloadBusy(): boolean {
+    return Boolean(this.current || this.queue.length);
+  }
+
+  /** Runs `h` whenever the line of downloads empties (the model manager resumes background work then). */
+  onDownloadsIdle(h: () => void): () => void {
+    this.idleListeners.add(h);
+    return () => void this.idleListeners.delete(h);
+  }
+
+  /**
+   * Stops a download: `name`'s (waiting or running), or the one running. A stopped download keeps its partial file and
+   * resumes where it stopped next time.
+   */
+  async cancel(name?: string): Promise<void> {
+    if (name) {
+      const i = this.queue.findIndex((j) => j.name === name);
+      if (i >= 0) {
+        const [j] = this.queue.splice(i, 1);
+        j!.reject(new Error("Download stopped."));
+        if (!this.current) this.pump();
+      }
+    }
+    const job = name ? (this.current?.name === name ? this.current : null) : this.current;
+    if (!job) return;
+    job.stop = "cancel";
+    if (job.file) await this.opts.shell.request("models.cancel", { dest: job.file }, 10_000);
   }
 
   /** Deletes a model's files (every version on this Mac). Refused while it answers, downloads, or is being checked or switched. */
   async remove(name: string): Promise<number> {
     const m = this.entry(name);
     if (!m) throw new Error("No such model.");
-    if (this.installing?.name === name) throw new Error("It's downloading; stop the download first.");
+    if (this.current?.name === name || this.queue.some((j) => j.name === name)) throw new Error("It's downloading; stop the download first.");
     if (this.inUse(name)) throw new Error(`${m.label} is answering right now; remove it when it's done.`);
     const busy = this.catalog.busy(name);
     if (busy) throw new Error(busy);
     await this.opts.shell.request("models.unload", {}, 10_000).catch(() => undefined);
     const r = await this.opts.shell.request<{ freed: number }>("models.remove", { path: join(this.opts.dataDir, "models", m.name) }, 60_000);
     if (m.kind === "embed") [this.titles, this.industries, this.signals] = [null, null, null];
+    this.forgetFailure(name);
     return r.freed;
   }
 
@@ -441,26 +796,37 @@ export class LocalModelsService {
   // since it only reads their own voice on their own Mac)
   // -------------------------------------------------------------------------
 
-  /** Whether voice works here, whether the speech model is installed, and its download's progress. */
-  speechStatus(): { available: boolean; installed: boolean; download: { received: number; total: number } | null; size: number; error: string | null } {
+  /**
+   * Whether voice works here, whether the speech model is installed, its download's progress (bytes, speed, time left,
+   * slow), and while it waits in line, its place and the download ahead of it (someone else's request).
+   */
+  speechStatus(): SpeechStatus {
     const m = this.entry(SPEECH_MODEL)!;
-    const i = this.installing?.name === SPEECH_MODEL ? this.installing : null;
+    const running = this.current?.name === SPEECH_MODEL ? this.current : null;
+    const place = this.queue.findIndex((j) => j.name === SPEECH_MODEL);
+    const first = this.current;
+    const ahead = place >= 0 && first && first.priority === "person" ? { label: first.label, received: first.received, total: first.total, ...this.pace(first) } : null;
     return {
       available: this.opts.shell.available,
       installed: this.installed(m),
-      download: i ? { received: i.received, total: i.total } : null,
+      download: running ? { received: running.received, total: running.total, ...this.pace(running) } : null,
+      queued: place >= 0 ? { position: place + 1, total: modelBytes(m), ahead } : null,
       size: modelBytes(m),
-      error: this.opts.shell.available ? (this.lastError?.startsWith(m.label) ? this.lastError : null) : "Voice input works in the climbOS app only.",
+      error: this.opts.shell.available ? (this.lastError?.startsWith(`${m.label}: `) ? this.lastError.slice(m.label.length + 2) : null) : "Voice input works in the climbOS app only.",
     };
   }
 
-  /** Starts the speech model's download (progress and checksums as every model). Does nothing when it's there. */
+  /** Starts the speech model's download, ahead of background work (progress and checksums as every model). Does nothing when it's there. */
   installSpeech(): void {
     const m = this.entry(SPEECH_MODEL)!;
-    if (this.installed(m) || this.installing?.name === SPEECH_MODEL) return;
-    this.install(SPEECH_MODEL);
+    if (this.installed(m)) return;
+    void this.install(SPEECH_MODEL, { priority: "person" });
   }
 
+  /** Stops the speech model's download (waiting or running); it resumes where it stopped next time. */
+  async cancelSpeech(): Promise<void> {
+    await this.cancel(SPEECH_MODEL);
+  }
   /** Text from 16 kHz mono PCM16 (base64), on this Mac. The audio goes to the shell and nowhere else. */
   async transcribe(audio: string): Promise<{ text: string; ms: number; audioMs: number }> {
     const m = this.entry(SPEECH_MODEL)!;
