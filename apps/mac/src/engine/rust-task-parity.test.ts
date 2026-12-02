@@ -21,6 +21,22 @@ import {
 } from "../../../../packages/outreach/src/index";
 import { openPixel, rewriteLinks, siteClickId, textToHtml, trackingToken } from "../../../../packages/outreach/src/tracking";
 
+// --- native-intel: the intelligence engine (intel-engine.json).
+import { intentTerms, termMatches, cleanWeights, learnWeights } from "../../../../packages/leads/src/intent/index";
+import {
+  buildCandidates, candidateScore, cleanProfiles, cleanScoreWeights, keepCited, matchTopicRules, offerRelevance, parseDetails, pickDecisionMaker, problemKey, profileFor,
+  scoreCompany, signalFreshness, titleFits, trendOf, type Evidence, type Offer, type OppEvidence, type Topic,
+} from "../../../../packages/leads/src/intel/index";
+import { standardIndustry } from "../../../../packages/leads/src/clean/industries";
+import { scoreStoredCompany, type LeadScore } from "../../../../packages/leads/src/score";
+import { readLookalike } from "../../../../packages/leads/src/topics/similar";
+import { profileMatchText } from "../../../../packages/leads/src/profile/profile";
+import { buyerFitForOpportunities, profileTargets, signalRelevance, type TargetsInput } from "../../../../packages/leads/src/business-profile/index";
+import { suggestProblems } from "../../../../packages/leads/src/models/problems";
+import { checkExplanation, type ExplainInput, type ExplainRaw } from "../../../../packages/runs/src/ai/opportunity-explain";
+import type { CompanyProfile } from "../../../../packages/leads/src/profile/types";
+// --- end native-intel
+
 vi.mock("@climbos/platform/mail", async () => await import("../../../../packages/platform/src/mail"));
 import { eligibility, idempotencyKey, render, schedule, sendGuard, unsubscribeHeaders, unsubscribeToken, type Contact, type Journey, type Step } from "../../../../packages/messaging/src/index";
 
@@ -177,6 +193,71 @@ const FUNCTIONS: Record<string, Record<string, (input: never) => unknown>> = {
     blocklistQuery: (i: { target: string; list: BlocklistConfig; key: string | null }) => blocklistQuery(i.target, i.list, i.key),
     readBlocklistAnswer: (a: string[] | null) => readBlocklistAnswer(a),
   },
+  // --- native-intel
+  "intel-engine.json": {
+    intentTerms: (i: { keywords: string[]; offerings: string | null }) => intentTerms(i),
+    termMatches: (i: { keywords: string[]; text: string }) => intentTerms({ keywords: i.keywords }).map((t) => termMatches(t, i.text)),
+    cleanWeights: (raw: unknown) => cleanWeights(raw),
+    cleanProfiles: (raw: unknown) => cleanProfiles(raw),
+    cleanBands: (raw: unknown) => cleanBands(raw),
+    cleanScoreWeights: (raw: unknown) => cleanScoreWeights(raw),
+    signalFreshness: (i: { at: string | null; now: string; kind: string; profiles: unknown; freshUntil: string | null }) => signalFreshness(i.at, new Date(i.now), profileFor(i.kind, cleanProfiles(i.profiles)), i.freshUntil),
+    trendOf: (i: { history: { day: string; intent: number | null }[]; current: number | null; now: string }) => trendOf(i.history, i.current, new Date(i.now)),
+    learnWeights: (i: { deals: { companyId: string; won: boolean; closedAt: string }[]; signals: { companyId: string; kind: string; at: string }[]; now: string }) => learnWeights(i.deals, i.signals, new Date(i.now)),
+    matchTopicRules: (i: { topics: Topic[]; signals: { text: string; kind: string }[] }) => i.signals.map((s) => matchTopicRules(s.text, i.topics, s.kind)),
+    titleFits: (i: { pairs: [string, string][] }) => i.pairs.map(([b, r]) => titleFits(b, r)),
+    offerRelevance: (i: { offers: Offer[]; topics: Topic[]; evidence: { kind: string; text: string; topicId: string | null }[] }) => {
+      const byId = new Map(i.topics.map((t) => [t.id, t]));
+      return i.evidence.map((e) => i.offers.map((o) => offerRelevance(o, { id: "x", ...e }, byId)));
+    },
+    pickDecisionMaker: (i: { contacts: Parameters<typeof pickDecisionMaker>[0]; offer: Offer | null }) => pickDecisionMaker(i.contacts, i.offer),
+    standardIndustry: (xs: string[]) => xs.map((x) => standardIndustry(x)?.name ?? null),
+    profileTargets: (i: TargetsInput) => {
+      const t = profileTargets(i);
+      const { exclusions, ...score } = t.score;
+      return {
+        places: t.places, sizes: t.sizes, buyerTitles: t.buyerTitles, pains: t.pains, keywords: t.keywords, triggers: t.triggers, competitors: t.competitors, offers: t.offers,
+        terms: t.terms, requireBuyerFit: t.requireBuyerFit,
+        score: { ...score, exclusions: exclusions ? { ...exclusions, industries: exclusions.industries.map((x) => ({ raw: x.raw, std: x.std })) } : null },
+      };
+    },
+    scoreStoredCompany: (i: { targets: TargetsInput; companies: (Parameters<typeof scoreStoredCompany>[0] & { lookalike_row: unknown })[] }) => {
+      const profile = profileTargets(i.targets).score;
+      return i.companies.map((c) => scoreStoredCompany({ ...c, lookalike: readLookalike(c.lookalike_row) }, profile));
+    },
+    signalRelevance: (i: { targets: TargetsInput; topics: Topic[]; signals: { kind: string; text: string; topicId: string | null }[] }) => {
+      const t = profileTargets(i.targets);
+      const byId = new Map(i.topics.map((x) => [x.id, x]));
+      return i.signals.map((s) => signalRelevance(t, { id: "s", ...s }, byId));
+    },
+    buyerFit: (i: { targets: TargetsInput; companies: Parameters<typeof buyerFitForOpportunities>[1][] }) => {
+      const t = profileTargets(i.targets);
+      return i.companies.map((c) => buyerFitForOpportunities(t, c));
+    },
+    scoreCompany: (i: { fit: LeadScore | null; evidence: Evidence[]; history: { day: string; intent: number | null; signal?: number | null }[]; hasOffers: boolean; settings: Record<string, unknown>; now: string }) =>
+      scoreCompany(
+        { fit: i.fit, evidence: i.evidence, history: i.history, hasOffers: i.hasOffers },
+        {
+          weights: cleanScoreWeights(i.settings.score_weights),
+          profiles: cleanProfiles(i.settings.decay_profiles),
+          bands: cleanBands(i.settings.bands),
+          manual: cleanWeights(i.settings.weights),
+          learned: cleanWeights((i.settings.learned as { weights?: unknown } | undefined)?.weights),
+        },
+        new Date(i.now),
+      ),
+    buildCandidates: (i: { company: Parameters<typeof buildCandidates>[0]["company"]; evidence: OppEvidence[]; offers: Offer[]; topics: Topic[]; contacts: Parameters<typeof buildCandidates>[0]["contacts"]; now: string }) =>
+      buildCandidates({ company: i.company, evidence: i.evidence, offers: i.offers, topicsById: new Map(i.topics.map((t) => [t.id, t])), contacts: i.contacts }, new Date(i.now)),
+    candidateScore: ([o, m]: [number | null, number]) => candidateScore(o, m),
+    problemKey: ([o, p]: [string | null, string]) => problemKey(o, p),
+    keepCited: (i: { statements: ({ text: string; evidence_ids: string[] } | null)[]; known: string[] }) => keepCited(i.statements, new Set(i.known)),
+    parseDetails: (raw: unknown) => parseDetails(raw),
+    checkProblems: (i: { answer: unknown; input: Parameters<typeof suggestProblems>[1] }) =>
+      suggestProblems({ has: { llm: true }, generateJson: async () => i.answer } as unknown as Parameters<typeof suggestProblems>[0], i.input),
+    checkExplanation: (i: { raw: ExplainRaw; input: ExplainInput }) => checkExplanation(i.raw, i.input),
+    profileMatchText: (p: CompanyProfile | null) => profileMatchText(p),
+  },
+  // --- end native-intel
   "notification-emails.json": {
     notificationEmail: (i: { title: string; body: string | null; link: string | null; name: string | null; appUrl: string }) =>
       notificationEmail({ id: "x", user_id: "u", kind: "k", email: "a@b.test", title: i.title, body: i.body, link: i.link, name: i.name }, i.appUrl),

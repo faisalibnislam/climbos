@@ -39,6 +39,9 @@ pub mod request;
 pub mod requested;
 pub mod site_events;
 pub mod site_rules;
+// --- native-intel
+pub mod intel;
+// --- end native-intel
 // --- end native-jobs2
 
 #[cfg(test)]
@@ -210,6 +213,14 @@ pub const TASKS: &[(&str, TaskFn)] = &[
     // Alerts from new evidence, scores and tender matches (apps/worker/src/tasks/alerts.ts, @climbos/leads intel alerts).
     ("intel_alerts", intel_alerts::intel_alerts),
     // --- end native-jobs2
+    // --- native-intel
+    // The intelligence engine (apps/worker/src/tasks/intel.ts with @climbos/leads intel and the fit score): topics,
+    // the four scores and opportunities, hourly; the daily intent pass with decay, learned weights and the capped AI
+    // explanations; a person's re-score.
+    ("intel_refresh", intel::engine::intel_refresh),
+    ("intent_daily", intel::engine::intent_daily),
+    ("rescore_companies", intel::engine::rescore_companies),
+    // --- end native-intel
     // The outreach engine's sends (apps/worker/src/outreach/engine.ts sendNext; native-outreach): one email at most per
     // run, only for campaigns whose approval still matches.
     ("outreach_send", outreach::send::outreach_send),
@@ -264,6 +275,10 @@ pub const CRONTAB: &[&str] = &[
     "41 2 * * * refresh_plan_credits ?max=1&queue=maintenance&jobKey=cron_refresh_plan_credits&jobKeyMode=preserve_run_at",
     "11 * * * * intent_engagement ?max=1&queue=intent&jobKey=cron_intent_engagement&jobKeyMode=preserve_run_at",
     "51 * * * * intel_alerts ?max=1&queue=intent&jobKey=cron_intel_alerts&jobKeyMode=preserve_run_at",
+    // --- native-intel
+    "37 6 * * * intent_daily ?max=1&queue=intent&jobKey=cron_intent_daily&jobKeyMode=preserve_run_at",
+    "41 * * * * intel_refresh ?max=1&queue=intent&jobKey=cron_intel_refresh&jobKeyMode=preserve_run_at",
+    // --- end native-intel
     "* * * * * outreach_tick ?max=1&queue=outreach_tick&jobKey=cron_outreach_tick&jobKeyMode=preserve_run_at",
     "37 5 * * * outreach_domains_daily ?max=1&queue=outreach_checks&jobKey=cron_outreach_domains_daily&jobKeyMode=preserve_run_at",
     // apps/mac/src/engine/outreach-links.ts OUTREACH_LINKS_CRONTAB.
