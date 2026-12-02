@@ -4,6 +4,7 @@ import type { DuckDBConnection } from "./duck";
 import { latestPerKey, lit, partitionBudgetSql, rows } from "./duck";
 import { dirBytes } from "./store";
 import { dirHost } from "./host";
+import { indexResources } from "../compute/boost";
 import { withStub } from "./schema";
 import { BLOCKED_LIST_SQL, COMPANY_VALUE_KEY_SQL, type OverlaySql } from "./ai-clean/overlay";
 
@@ -156,7 +157,7 @@ export class SearchTable {
     const off = onDocs ? dirHost().on("dir.index.progress", (e) => e.path === path && onDocs(Number(e.docs))) : () => {};
     try {
       const sql = `select id, kn, kt, kc from read_parquet(${lit(join(this.root, base, "rows", "**", "*.parquet"))}, hive_partitioning = false)`;
-      const r = await dirHost().request<{ docs: number }>("dir.index.build", { db: c.db, sql, path });
+      const r = await dirHost().request<{ docs: number }>("dir.index.build", { db: c.db, sql, path, ...indexResources() });
       // The deltas made since are folded in too.
       for (const d of this.manifest.delta) await this.indexDelta(c, join(this.root, d));
       if (this.manifest.base === base) this.save({ text: `${base}/text` });
@@ -210,6 +211,7 @@ export class SearchTable {
       db: c.db,
       sql: `select id, kn, kt, kc from read_parquet(${lit(join(out, "rows", "**", "*.parquet"))}, hive_partitioning = false)`,
       path: join(out, "text"),
+      ...indexResources(),
     });
     // The rows' folder is what sql() reads: base = v<N> (rows/ and sample.parquet below it).
     const old = this.manifest.base;

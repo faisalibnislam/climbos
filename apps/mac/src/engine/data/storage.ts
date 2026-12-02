@@ -104,6 +104,8 @@ export function makeCompactTask(deps: StorageDeps) {
     cp.bytes_before ??= peopleBytes(store);
     await ctx.save();
     const c = await store.duck.connect();
+    // A thread ceiling set inside the lock (duck.ts limitThreads), released when the rewrite ends.
+    const limit: { release?: () => Promise<void> } = {};
     try {
       ctx.stage("Compacting", store.locked ? "Waiting for another change to the directory to finish" : `Rewriting ${short(store.manifest.totals.people)} people`, 2);
       await store.withLock(async () => {
@@ -111,11 +113,11 @@ export function makeCompactTask(deps: StorageDeps) {
         ctx.check();
         await c.run("set preserve_insertion_order = false");
         const par = readParallelism(store.duck.memoryLimit, store.duck.threads);
-        if (par.threads < store.duck.threads) await c.run(`set threads = ${par.threads}`);
+        if (par.threads < store.duck.threads) limit.release = await store.duck.limitThreads(par.threads);
         await writeAndSwitch(ctx, c, store, store.visibleSql(), { stage: "Compacting", what: `Rewriting ${short(store.manifest.totals.people)} people into fresh files`, from: 2, span: 95 });
       });
     } finally {
-      if (store.duck.threads) await c.run(`set threads = ${store.duck.threads}`).catch(() => {});
+      await limit.release?.();
       c.closeSync();
     }
     const after = { files: store.manifest.people ? parquetFiles(join(store.root, store.manifest.people)) : 0, bytes: peopleBytes(store) };

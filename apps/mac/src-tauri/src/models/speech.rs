@@ -25,7 +25,7 @@ use ort::session::Session;
 use ort::value::TensorElementType;
 use ort::value::Tensor;
 
-use super::{ort_env, session_builder};
+use super::{everyday_threads, ort_env, session_builder};
 
 /// The sample rate every graph expects.
 pub const SAMPLE_RATE: usize = 16_000;
@@ -109,7 +109,7 @@ pub fn pcm16_to_f32(bytes: &[u8]) -> Vec<f32> {
 impl Parakeet {
     pub fn load(pre: &Path, enc: &Path, dec: &Path, vocab: &Path) -> Result<Self, String> {
         let env = ort_env()?;
-        let open = |p: &Path, what: &str| session_builder(env)?.commit_from_file(p).map_err(|e| format!("Couldn't open the speech model ({what}): {e}"));
+        let open = |p: &Path, what: &str| session_builder(env, everyday_threads())?.commit_from_file(p).map_err(|e| format!("Couldn't open the speech model ({what}): {e}"));
         let pre = open(pre, "features")?;
         let enc = open(enc, "encoder")?;
         let dec = open(dec, "decoder")?;

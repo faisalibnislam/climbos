@@ -21,8 +21,8 @@ pub struct Embedder {
 }
 
 impl Embedder {
-    pub fn load(onnx: &Path, tokenizer: &Path, max_tokens: usize) -> Result<Self, String> {
-        let session = session_builder(ort_env()?)?
+    pub fn load(onnx: &Path, tokenizer: &Path, max_tokens: usize, threads: usize) -> Result<Self, String> {
+        let session = session_builder(ort_env()?, threads)?
             .commit_from_file(onnx)
             .map_err(|e| format!("Couldn't open the embedding model: {e}"))?;
         let mut tokenizer = Tokenizer::from_file(tokenizer).map_err(|e| format!("Couldn't read the embedding model's vocabulary: {e}"))?;
