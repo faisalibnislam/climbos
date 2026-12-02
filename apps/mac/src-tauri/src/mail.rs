@@ -102,7 +102,8 @@ fn smtp_open(r: &SmtpRequest) -> Result<SmtpConnection, String> {
     Ok(c)
 }
 
-fn smtp_run(r: SmtpRequest) -> Result<Value, String> {
+/// Also the Rust outreach engine's SMTP send (tasks/outreach/mail.rs), built from the same JSON request.
+pub(crate) fn smtp_run(r: SmtpRequest) -> Result<Value, String> {
     let mut c = smtp_open(&r)?;
     if r.op == "verify" {
         let _ = c.quit();
@@ -329,7 +330,8 @@ fn attribute(a: &async_imap::types::NameAttribute<'_>) -> String {
     }
 }
 
-async fn imap_op(r: ImapRequest) -> Result<Value, String> {
+/// Also the Rust outreach engine's pool check (tasks/outreach/check.rs): connect and log out.
+pub(crate) async fn imap_op(r: ImapRequest) -> Result<Value, String> {
     if r.op == "connect" {
         return imap_connect(&r).await;
     }

@@ -28,6 +28,8 @@ pub mod messaging;
 pub mod notification_emails;
 pub mod outreach_tick;
 pub mod outreach_unsubscribes;
+// The outreach engine's sending side (native-outreach).
+pub mod outreach;
 pub mod webhooks;
 
 // --- native-jobs2: the remaining window kinds (not outreach).
@@ -208,6 +210,12 @@ pub const TASKS: &[(&str, TaskFn)] = &[
     // Alerts from new evidence, scores and tender matches (apps/worker/src/tasks/alerts.ts, @climbos/leads intel alerts).
     ("intel_alerts", intel_alerts::intel_alerts),
     // --- end native-jobs2
+    // The outreach engine's sends (apps/worker/src/outreach/engine.ts sendNext; native-outreach): one email at most per
+    // run, only for campaigns whose approval still matches.
+    ("outreach_send", outreach::send::outreach_send),
+    // Sending-domain DNS and blocklists, and climbOS's pool mailboxes' sign-ins (deliverability.ts, managed.ts).
+    ("outreach_domains_daily", outreach::check::outreach_domains_daily),
+    ("outreach_managed_check", outreach::check::outreach_managed_check),
 ];
 
 /// The kinds in [`TASKS`].
@@ -257,6 +265,7 @@ pub const CRONTAB: &[&str] = &[
     "11 * * * * intent_engagement ?max=1&queue=intent&jobKey=cron_intent_engagement&jobKeyMode=preserve_run_at",
     "51 * * * * intel_alerts ?max=1&queue=intent&jobKey=cron_intel_alerts&jobKeyMode=preserve_run_at",
     "* * * * * outreach_tick ?max=1&queue=outreach_tick&jobKey=cron_outreach_tick&jobKeyMode=preserve_run_at",
+    "37 5 * * * outreach_domains_daily ?max=1&queue=outreach_checks&jobKey=cron_outreach_domains_daily&jobKeyMode=preserve_run_at",
     // apps/mac/src/engine/outreach-links.ts OUTREACH_LINKS_CRONTAB.
     "*/5 * * * * outreach_unsubscribes_pull ?max=1&queue=outreach_checks&jobKey=cron_outreach_unsubscribes_pull&jobKeyMode=preserve_run_at",
     // apps/mac/src/engine/site/index.ts SITE_CRONTAB.
@@ -311,6 +320,7 @@ mod tests {
             ("QUEUES.notifications", "notifications"),
             ("QUEUES.intent", "intent"),
             ("QUEUES.outreachTick", "outreach_tick"),
+            ("QUEUES.outreachChecks", "outreach_checks"),
         ];
         let line_re = regex::Regex::new(r#"line\("([^"]+)", "([a-z_]+)", (QUEUES\.[a-zA-Z]+)\)"#).unwrap();
         for c in line_re.captures_iter(&ts) {
