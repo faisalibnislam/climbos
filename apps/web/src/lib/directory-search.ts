@@ -14,6 +14,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { SmartRecord, StoredChip } from "@climbos/leads/search";
 import { FIELDS } from "@climbos/leads/search";
+import { cleanNear, cleanTimeInRole, nearFromParam, nearToParam, timeInRoleFromParam, timeInRoleToParam, type Near, type TimeInRole } from "@climbos/leads/directory-fields";
 
 // ---------------------------------------------------------------------------
 // Contract types
@@ -41,6 +42,10 @@ export type PersonFilters = {
   personalEmailOnly?: boolean;
   /** Also rows the AI clean-up flagged as junk or team inboxes (Mac app; left out by default). */
   showFlagged?: boolean;
+  /** Time in role: a preset ("3m", "6m", "12m", "1-3y", "3y+") or a custom range of start days. */
+  timeInRole?: TimeInRole;
+  /** Within a distance of a place (km; `unit` is how it was asked for). */
+  near?: Near;
 };
 
 export type CompanyFilters = {
@@ -58,7 +63,7 @@ export type SortField = (typeof SORT_FIELDS)[number];
 export type SortDir = "asc" | "desc";
 export type Sort = { field: SortField; dir: SortDir };
 
-export const FACETS = ["seniority", "department", "industry", "country", "state", "employees_band", "revenue_band", "email_status", "email_class", "technologies"] as const;
+export const FACETS = ["seniority", "department", "industry", "country", "state", "employees_band", "revenue_band", "email_status", "email_class", "technologies", "time_in_role"] as const;
 export type FacetName = (typeof FACETS)[number];
 
 /** Everything a search is about: what the URL and a saved search hold. */
@@ -115,6 +120,8 @@ export type DirectoryPerson = {
   company: DirectoryCompany | null;
   sources: number;
   updated_at: string | null;
+  /** When they started in this role, with its precision ("2017-06-01", "2017-06", "2017"); null when unknown. */
+  job_start_date?: string | null;
   in_workspace: boolean;
 };
 
@@ -375,6 +382,8 @@ export function normaliseFilters(raw: unknown): DirectorySearchFilters {
     hasWorkEmail: cleanBool(p.hasWorkEmail),
     personalEmailOnly: cleanBool(p.personalEmailOnly),
     showFlagged: cleanBool(p.showFlagged),
+    timeInRole: cleanTimeInRole(p.timeInRole) ?? undefined,
+    near: cleanNear(p.near) ?? undefined,
   });
   const company = prune<CompanyFilters>({
     names: cleanIncEx(c.names),
@@ -474,6 +483,10 @@ export function filtersFromQuery(query: string | URLSearchParams): DirectorySear
     const range = v ? parseRange(v) : undefined;
     if (range) raw.company[r.key] = range;
   }
+  const tir = timeInRoleFromParam(sp.get("tir"));
+  if (tir) raw.person.timeInRole = tir;
+  const near = nearFromParam(sp.get("near"));
+  if (near) raw.person.near = near;
   const sq = sp.get("sq");
   if (sq !== null && (sq || sp.get("sc"))) {
     let chips: unknown = [];
@@ -506,6 +519,8 @@ export function filtersToQuery(filters: DirectorySearchFilters): string {
     const v = f.company?.[r.key];
     if (v) sp.set(r.param, formatRange(v));
   }
+  if (f.person?.timeInRole) sp.set("tir", timeInRoleToParam(f.person.timeInRole));
+  if (f.person?.near) sp.set("near", nearToParam(f.person.near));
   if (f.smart) {
     sp.set("sq", f.smart.text);
     if (f.smart.chips.length) sp.set("sc", JSON.stringify(f.smart.chips));
@@ -537,14 +552,16 @@ export function addMatchingBody(ws: string, filters: DirectorySearchFilters, max
 // Sections (the filter panel's groups)
 // ---------------------------------------------------------------------------
 
-export const SECTIONS = ["titles", "seniority", "department", "location", "company", "industry", "employees", "revenue", "technologies", "founded", "contact"] as const;
+export const SECTIONS = ["titles", "seniority", "department", "role_time", "location", "distance", "company", "industry", "employees", "revenue", "technologies", "founded", "contact"] as const;
 export type SectionId = (typeof SECTIONS)[number];
 
 export const SECTION_LABEL: Record<SectionId, string> = {
   titles: "Job titles",
   seniority: "Seniority",
   department: "Department",
+  role_time: "Time in role",
   location: "Location",
+  distance: "Distance",
   company: "Company",
   industry: "Industry",
   employees: "Employees",
@@ -565,7 +582,9 @@ export function sectionCounts(f: DirectorySearchFilters): Record<SectionId, numb
     titles: ie(p.titles) + (p.titleValues?.length ? 1 : 0),
     seniority: n(p.seniority),
     department: n(p.department),
+    role_time: p.timeInRole ? 1 : 0,
     location: n(p.countries) + n(p.states) + n(p.cities),
+    distance: p.near ? 1 : 0,
     company: ie(c.names) + ie(c.domains),
     industry: ie(c.industries),
     employees: c.employees ? 1 : 0,
@@ -589,6 +608,8 @@ export function clearSection(f: DirectorySearchFilters, section: SectionId): Dir
     case "titles": delete person.titles; delete person.titleValues; break;
     case "seniority": delete person.seniority; break;
     case "department": delete person.department; break;
+    case "role_time": delete person.timeInRole; break;
+    case "distance": delete person.near; break;
     case "location": delete person.countries; delete person.states; delete person.cities; break;
     case "company": delete company.names; delete company.domains; break;
     case "industry": delete company.industries; break;
@@ -609,7 +630,7 @@ const withoutSmart = ({ smart: _smart, ...f }: DirectorySearchFilters): Director
 
 // Most likely to be narrowing a search too far first: exclusions and
 // contact requirements, then the small facets, then the broad ones.
-const SUGGEST_ORDER: SectionId[] = ["contact", "technologies", "founded", "revenue", "employees", "titles", "company", "industry", "department", "seniority", "location"];
+const SUGGEST_ORDER: SectionId[] = ["contact", "role_time", "distance", "technologies", "founded", "revenue", "employees", "titles", "company", "industry", "department", "seniority", "location"];
 
 /** For "No one matches. Try removing …": the sections worth removing first. */
 export function sectionsToTry(f: DirectorySearchFilters, max = 3): SectionId[] {

@@ -4,6 +4,7 @@
 // LinkedIn link) and their company's, with "Add to my leads" and a shortcut
 // to everyone else at the company. Every value has a copy button beside it.
 
+import { formatJobStart, roleSinceText, tenureText } from "@climbos/leads/directory-fields";
 import type { ReactNode } from "react";
 import { Button, DetailsList, Pill, buttonClass } from "@/components/ui";
 import { CopyValue } from "@/components/ui/copy-value";
@@ -56,7 +57,12 @@ export function PersonSheet({
       open={!!p}
       onOpenChange={onOpenChange}
       title={p?.full_name ?? "Name unknown"}
-      description={[p?.job_title, co?.name ? `at ${co.name}` : null].filter(Boolean).join(" ") || "Role unknown"}
+      description={
+        <>
+          {[p?.job_title, co?.name ? `at ${co.name}` : null].filter(Boolean).join(" ") || "Role unknown"}
+          {roleSinceText(p?.job_start_date) ? <span className="tnum block text-meta text-fg-2">{roleSinceText(p?.job_start_date)}</span> : null}
+        </>
+      }
       footer={
         p ? (
           <>
@@ -87,6 +93,7 @@ export function PersonSheet({
                 { label: "Job title", value: copy(p.job_title, "job title") },
                 { label: "Seniority", value: p.seniority ? copy(seniorityLabel(p.seniority), "seniority") : null },
                 { label: "Department", value: p.department ? copy(departmentLabel(p.department), "department") : null },
+                { label: "Started in role", value: p.job_start_date ? <span className="tnum">{formatJobStart(p.job_start_date, { full: true })} ({tenureText(p.job_start_date)})</span> : null },
                 { label: "Location", value: copy(placeOf(p), "location") },
                 {
                   label: "Email",
