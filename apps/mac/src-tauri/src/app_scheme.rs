@@ -39,6 +39,36 @@ struct Ui {
 
 static UI: Mutex<Option<Ui>> = Mutex::new(None);
 
+/// Where the desktop bundle is, without the engine: CLIMBOS_UI_ROOT, else `dist-web/apps/web/desktop` in the app's
+/// resources (or beside src-tauri in development). None for a Next.js build (a `next-server.js` beside it) or when the
+/// bundle isn't there (static-ui.ts bundleRoot).
+pub fn bundle_root(resources: Option<&Path>) -> Option<PathBuf> {
+    if let Some(dir) = std::env::var_os("CLIMBOS_UI_ROOT").filter(|d| !d.is_empty()) {
+        let dir = PathBuf::from(dir);
+        return dir.join("index.html").is_file().then_some(dir);
+    }
+    let dev = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
+    [resources.map(Path::to_path_buf), Some(dev)].into_iter().flatten().map(|r| r.join("dist-web/apps/web")).find_map(|web| {
+        if web.join("next-server.js").is_file() {
+            return None;
+        }
+        let dir = web.join("desktop");
+        dir.join("index.html").is_file().then_some(dir)
+    })
+}
+
+/// Serves the bundle from its own place at launch (no `app_ui` event needed); the engine's event, while it still
+/// sends one, adds its RPC names and policy.
+pub fn install(app: &AppHandle) {
+    let resources = app.path().resource_dir().ok();
+    if let Some(root) = bundle_root(resources.as_deref()) {
+        let mut ui = UI.lock().unwrap_or_else(|e| e.into_inner());
+        if ui.is_none() {
+            *ui = Some(Ui { root, csp: String::new(), rpc: HashSet::new() });
+        }
+    }
+}
+
 /// Takes the engine's `app_ui` event; false for any other line.
 pub fn configure(line: &str) -> bool {
     let Ok(v) = serde_json::from_str::<Value>(line) else { return false };
@@ -54,6 +84,11 @@ pub fn configure(line: &str) -> bool {
     true
 }
 
+/// Whether the interface's bundle is known (the engine's `app_ui`, or the Rust runtime's own: runtime/launch.rs).
+pub fn ui_configured() -> bool {
+    UI.lock().unwrap_or_else(|e| e.into_inner()).is_some()
+}
+
 #[derive(Debug, PartialEq, Eq)]
 pub enum Route {
     /// A file of the bundle, or index.html.
@@ -64,12 +99,17 @@ pub enum Route {
     Engine,
     /// The page Sign out lands on for a moment.
     SignedOut,
+    /// The desktop bridge's large bodies (desktop/bridge.rs).
+    Bridge,
 }
 
 /// Where a request goes, by its path.
 pub fn route(path: &str, engine_rpc: &HashSet<String>) -> Route {
     if path == "/__climbos/signed-out" {
         return Route::SignedOut;
+    }
+    if path.starts_with("/__climbos/bridge/") {
+        return Route::Bridge;
     }
     if path.starts_with("/__climbos/") {
         return Route::Engine;
@@ -203,9 +243,15 @@ fn serve_file(method: &str, path: &str) -> Reply {
 }
 
 /// Data and engine calls: only from the main window while it shows the bundle (not the page readers' sites, not the
-/// background window, not the launch page).
+/// background window, not the launch page), and from the quick-add panel (desktop/quick_add.rs), which shows the
+/// bundle's /quick-add page while the main window shows the interface.
 fn may_call(app: &AppHandle, label: &str) -> bool {
-    label == "main" && app.get_webview_window("main").and_then(|w| w.url().ok()).is_some_and(|u| u.scheme() == SCHEME)
+    let shows_bundle = |l: &str| app.get_webview_window(l).and_then(|w| w.url().ok()).is_some_and(|u| u.scheme() == SCHEME);
+    match label {
+        "main" => shows_bundle("main"),
+        "quick-add" => shows_bundle("main") && shows_bundle("quick-add"),
+        _ => false,
+    }
 }
 
 fn headers_of(req: &Request<Vec<u8>>) -> Map<String, Value> {
@@ -299,6 +345,14 @@ fn answer(app: &AppHandle, label: &str, req: &Request<Vec<u8>>) -> Reply {
     match route(path, &engine_rpc) {
         Route::File => serve_file(req.method().as_str(), path),
         Route::SignedOut => reply(StatusCode::OK, &[("content-type", "text/html; charset=utf-8"), ("cache-control", "no-store")], waiting_page("Signing out", "Taking you to the sign-in screen", false)),
+        Route::Bridge => {
+            if !may_call(app, label) {
+                return json_reply(StatusCode::FORBIDDEN, json!({ "message": "Not allowed here." }));
+            }
+            let (status, body) = crate::desktop::scheme_body(req.method().as_str(), path, req.body());
+            let ct = if status == 200 { "application/json; charset=utf-8" } else { "application/json" };
+            reply(StatusCode::from_u16(status).unwrap_or(StatusCode::BAD_REQUEST), &[("content-type", ct), ("cache-control", "no-store")], body)
+        }
         route @ (Route::Window | Route::Engine) => {
             if !may_call(app, label) {
                 return json_reply(StatusCode::FORBIDDEN, json!({ "message": "Not allowed here." }));
@@ -307,6 +361,21 @@ fn answer(app: &AppHandle, label: &str, req: &Request<Vec<u8>>) -> Reply {
             out.unwrap_or_else(|e| json_reply(StatusCode::SERVICE_UNAVAILABLE, json!({ "message": e })))
         }
     }
+}
+
+/// A request the app makes itself as the person signed in (the menu bar icon's sync status, a file dragged out or
+/// shared): answered exactly as the main window's would be. Blocking; not on the main thread.
+pub fn internal(app: &AppHandle, method: &str, path: &str, body: Vec<u8>) -> Result<(u16, Vec<u8>), String> {
+    if !path.starts_with('/') || path.starts_with("//") {
+        return Err("Not a path in the app.".into());
+    }
+    let mut b = Request::builder().method(method).uri(format!("{SCHEME}://localhost{path}"));
+    if !body.is_empty() {
+        b = b.header("content-type", "application/json");
+    }
+    let req = b.body(body).map_err(|e| e.to_string())?;
+    let out = answer(app, "main", &req);
+    Ok((out.status().as_u16(), out.into_body()))
 }
 
 /// The `climbos://` protocol. Answers off the main thread (data calls wait on the window or the engine).
@@ -333,6 +402,7 @@ mod tests {
         assert_eq!(route("/rest/v1/rpc/climbos%5Fdirectory%5Fsearch", &rpc), Route::Engine);
         assert_eq!(route("/__climbos/client-log", &rpc), Route::Engine);
         assert_eq!(route("/__climbos/signed-out", &rpc), Route::SignedOut);
+        assert_eq!(route("/__climbos/bridge/c1abcdefgh", &rpc), Route::Bridge);
     }
 
     #[test]

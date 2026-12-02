@@ -190,6 +190,9 @@ importers:
       '@climbos/commerce':
         specifier: workspace:*
         version: link:../../packages/commerce
+      '@climbos/design-tokens':
+        specifier: workspace:*
+        version: link:../../packages/design-tokens
       '@climbos/experiments':
         specifier: workspace:*
         version: link:../../packages/experiments
@@ -420,6 +423,15 @@ importers:
       '@climbos/platform':
         specifier: workspace:*
         version: link:../platform
+    devDependencies:
+      '@types/node':
+        specifier: 20.19.43
+        version: 20.19.43
+      typescript:
+        specifier: 5.9.3
+        version: 5.9.3
+
+  packages/design-tokens:
     devDependencies:
       '@types/node':
         specifier: 20.19.43

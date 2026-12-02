@@ -47,6 +47,7 @@ import { connectNative } from "./local-supabase/pg-native";
 import { wrapLocalPg } from "./local-supabase/pg-core";
 import { serveRpc } from "./rpc";
 import { createShellClient, type ShellEvent } from "./shell";
+import { forwardArrivals } from "./sync/arrivals";
 import { fromBase64, toBase64, type Team } from "./sync/team-core";
 import { DEFAULT_RELAY } from "./sync/cloud";
 import { outreachLinks } from "./outreach-links";
@@ -96,6 +97,9 @@ async function backgroundWaitNow(models: LocalModelsService): Promise<string | n
   return backgroundModelWait({ startedAt, now: Date.now(), reading: status ? { hidIdleMs: live?.reading.hidIdleMs ?? null, onBattery: status.onBattery } : null });
 }
 await startErrorTracking();
+// What the Rust side runs instead of this engine on native PostgreSQL (src-tauri/src/native_models.rs): the models
+// manager, smart search's value indexer and the alerts notifier. Their endpoints and RPCs are answered in Rust then.
+const RUST_OWNS = new Set((process.env.CLIMBOS_RUST_OWNS ?? "").split(",").filter(Boolean));
 
 mkdirSync(DATA_DIR, { recursive: true });
 const HELPER_PIDS = join(DATA_DIR, "helpers.json");
@@ -103,6 +107,9 @@ HelperRegistry.stopLeftovers(HELPER_PIDS);
 const helpers = new HelperRegistry(HELPER_PIDS);
 
 const shell = createShellClient((line) => process.stdout.write(line), process.env.CLIMBOS_SHELL === "tauri");
+// Directory change rows folded in here (directory/merged.ts) move the sync center's "last applied" in the shell's Rust
+// sync center (1.5), which the window's sync icon reads.
+if (process.env.CLIMBOS_SHELL === "tauri") forwardArrivals((count) => void shell.request("sync.note_arrived", { count }).catch(() => {}));
 // The Directory's DuckDB, readers and search index are the shell's (directory/host.ts, stage 2), in window mode too.
 useShell(shell);
 process.stdout.on("error", () => shell.close("The app has closed."));
@@ -416,6 +423,7 @@ async function serveJobs(keys: WindowKeys): Promise<void> {
   // Local compute (compute/, docs/local-compute-plan.md), started as main.ts does: the engine's paid calls reserve from
   // the team budget in the relay first (the window's own tasks have their own client, runtime.ts).
   localCompute = startLocalCompute({
+    monitor: !RUST_OWNS.has("compute"),
     shell,
     query: (text, params) => pg!.db.query(text, params),
     db: workerDatabase(),
@@ -540,6 +548,7 @@ async function start(): Promise<void> {
     deviceId: () => ((windowStatus.team as { deviceId?: string } | null)?.deviceId ?? null),
     notify: shell.available ? (n) => shell.request("notify", n, 10_000).then(() => undefined) : undefined,
     log: (m) => process.stderr.write(`[models] ${m}\n`),
+    readOnly: RUST_OWNS.has("models"),
   });
   await modelManager.load();
   localModels.catalog = modelManager;
@@ -564,7 +573,7 @@ async function start(): Promise<void> {
     directorySearch: directory.rpc.get("climbos_directory_search"),
     log: (m) => process.stderr.write(`[search] ${m}\n`),
   });
-  if (shell.available) {
+  if (shell.available && !RUST_OWNS.has("search")) {
     const background = new ValueVectors({ shell, dataDir: DATA_DIR, embed: (t) => models.embedValues(t) });
     const titles = directoryTitles(directory, DATA_DIR);
     valueIndexer = new ValueIndexer(
@@ -659,7 +668,7 @@ async function start(): Promise<void> {
   await startupStep("starting_web", 2 * MINUTE, () => startWeb(keys));
   await startupStep("starting_jobs", 2 * MINUTE, () => serveJobs(keys)).catch((e: unknown) => rpc.emit({ event: "error", message: `Background jobs couldn't start: ${e instanceof Error ? e.message : String(e)}` }));
   // macOS notifications for this Mac's person: High and Very High alerts, through the shell (alert-notifier.ts).
-  if (shell.available) {
+  if (shell.available && !RUST_OWNS.has("alerts")) {
     stopAlerts = startAlertNotifier({
       query: (text, params) => pg!.db.query(text, params) as Promise<{ rows: Record<string, unknown>[] }>,
       shell,

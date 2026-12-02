@@ -1,0 +1,899 @@
+{
+ "cleanAlertRules": [
+  {
+   "in": null,
+   "out": {
+    "types": {
+     "high_value_signal": {
+      "on": true,
+      "min": "high"
+     },
+     "intent_band": {
+      "on": true,
+      "min": "high"
+     },
+     "tender": {
+      "on": true,
+      "min": "medium"
+     },
+     "funding": {
+      "on": true,
+      "min": "medium"
+     },
+     "leadership": {
+      "on": true,
+      "min": "medium"
+     },
+     "job_post": {
+      "on": true,
+      "min": "medium"
+     },
+     "tech_replacement": {
+      "on": true,
+      "min": "medium"
+     },
+     "expansion": {
+      "on": true,
+      "min": "medium"
+     },
+     "score_jump": {
+      "on": true,
+      "min": "medium"
+     },
+     "website_intent": {
+      "on": true,
+      "min": "high"
+     }
+    },
+    "scoreJump": 20
+   }
+  },
+  {
+   "in": {
+    "types": {
+     "funding": {
+      "on": false
+     },
+     "tender": {
+      "min": "very_high"
+     },
+     "job_post": {
+      "on": "yes",
+      "min": "loud"
+     },
+     "nope": {
+      "on": false
+     }
+    },
+    "score_jump": 72.6
+   },
+   "out": {
+    "types": {
+     "high_value_signal": {
+      "on": true,
+      "min": "high"
+     },
+     "intent_band": {
+      "on": true,
+      "min": "high"
+     },
+     "tender": {
+      "on": true,
+      "min": "very_high"
+     },
+     "funding": {
+      "on": false,
+      "min": "medium"
+     },
+     "leadership": {
+      "on": true,
+      "min": "medium"
+     },
+     "job_post": {
+      "on": true,
+      "min": "medium"
+     },
+     "tech_replacement": {
+      "on": true,
+      "min": "medium"
+     },
+     "expansion": {
+      "on": true,
+      "min": "medium"
+     },
+     "score_jump": {
+      "on": true,
+      "min": "medium"
+     },
+     "website_intent": {
+      "on": true,
+      "min": "high"
+     }
+    },
+    "scoreJump": 60
+   }
+  },
+  {
+   "in": {
+    "score_jump": 2
+   },
+   "out": {
+    "types": {
+     "high_value_signal": {
+      "on": true,
+      "min": "high"
+     },
+     "intent_band": {
+      "on": true,
+      "min": "high"
+     },
+     "tender": {
+      "on": true,
+      "min": "medium"
+     },
+     "funding": {
+      "on": true,
+      "min": "medium"
+     },
+     "leadership": {
+      "on": true,
+      "min": "medium"
+     },
+     "job_post": {
+      "on": true,
+      "min": "medium"
+     },
+     "tech_replacement": {
+      "on": true,
+      "min": "medium"
+     },
+     "expansion": {
+      "on": true,
+      "min": "medium"
+     },
+     "score_jump": {
+      "on": true,
+      "min": "medium"
+     },
+     "website_intent": {
+      "on": true,
+      "min": "high"
+     }
+    },
+    "scoreJump": 5
+   }
+  },
+  {
+   "in": {
+    "score_jump": "30"
+   },
+   "out": {
+    "types": {
+     "high_value_signal": {
+      "on": true,
+      "min": "high"
+     },
+     "intent_band": {
+      "on": true,
+      "min": "high"
+     },
+     "tender": {
+      "on": true,
+      "min": "medium"
+     },
+     "funding": {
+      "on": true,
+      "min": "medium"
+     },
+     "leadership": {
+      "on": true,
+      "min": "medium"
+     },
+     "job_post": {
+      "on": true,
+      "min": "medium"
+     },
+     "tech_replacement": {
+      "on": true,
+      "min": "medium"
+     },
+     "expansion": {
+      "on": true,
+      "min": "medium"
+     },
+     "score_jump": {
+      "on": true,
+      "min": "medium"
+     },
+     "website_intent": {
+      "on": true,
+      "min": "high"
+     }
+    },
+    "scoreJump": 20
+   }
+  }
+ ],
+ "highFloor": [
+  {
+   "in": null,
+   "out": 60
+  },
+  {
+   "in": {
+    "high": "70",
+    "very_high": 90
+   },
+   "out": 70
+  },
+  {
+   "in": {
+    "high": 85
+   },
+   "out": 60
+  },
+  {
+   "in": {
+    "high": 64.5,
+    "medium": 0
+   },
+   "out": 65
+  }
+ ],
+ "intentStreakStart": [
+  {
+   "in": {
+    "today": "2026-12-03",
+    "current": 70,
+    "highFloor": 60,
+    "history": [
+     {
+      "day": "2026-11-30",
+      "intent": 40
+     },
+     {
+      "day": "2026-12-01",
+      "intent": 65
+     },
+     {
+      "day": "2026-12-02",
+      "intent": 66
+     },
+     {
+      "day": "2026-12-03",
+      "intent": 70
+     }
+    ]
+   },
+   "out": "2026-12-01"
+  },
+  {
+   "in": {
+    "today": "2026-12-03",
+    "current": 70,
+    "highFloor": 60,
+    "history": []
+   },
+   "out": "2026-12-03"
+  },
+  {
+   "in": {
+    "today": "2026-12-03",
+    "current": 50,
+    "highFloor": 60,
+    "history": []
+   },
+   "out": null
+  },
+  {
+   "in": {
+    "today": "2026-12-20",
+    "current": 70,
+    "highFloor": 60,
+    "history": [
+     {
+      "day": "2026-12-02",
+      "intent": 65
+     },
+     {
+      "day": "2026-12-01",
+      "intent": null
+     },
+     {
+      "day": "2026-12-10",
+      "intent": 61
+     }
+    ]
+   },
+   "out": null
+  }
+ ],
+ "buildAlerts": [
+  {
+   "in": {
+    "rules": {
+     "types": {
+      "high_value_signal": {
+       "min": "medium"
+      }
+     }
+    },
+    "monitor": {},
+    "keywords": [
+     "  rust ",
+     "go"
+    ],
+    "watchOff": [
+     "news"
+    ],
+    "candidates": {
+     "signals": [
+      {
+       "id": "s1",
+       "companyId": "c1",
+       "companyName": "Acme",
+       "kind": "funding",
+       "source": null,
+       "strength": 0.9,
+       "confidence": 0.5,
+       "relevance": null,
+       "title": "Series A",
+       "reason": "  ",
+       "detail": null,
+       "at": "2026-12-01 10:00:00+00"
+      },
+      {
+       "id": "s2",
+       "companyId": "c1",
+       "companyName": "Acme",
+       "kind": "hiring",
+       "source": null,
+       "strength": null,
+       "confidence": null,
+       "relevance": 0.2,
+       "title": "Hiring",
+       "reason": null,
+       "detail": {
+        "roles": [
+         "Senior Rust engineer"
+        ]
+       },
+       "at": null
+      },
+      {
+       "id": "s3",
+       "companyId": "c1",
+       "companyName": "Acme",
+       "kind": "hiring",
+       "source": null,
+       "strength": null,
+       "confidence": null,
+       "relevance": 0.1,
+       "title": "Hiring",
+       "reason": null,
+       "detail": {
+        "roles": [
+         "Chef"
+        ]
+       },
+       "at": null
+      },
+      {
+       "id": "s4",
+       "companyId": "c2",
+       "companyName": "Beta",
+       "kind": "tool_change",
+       "source": null,
+       "strength": 0.8,
+       "confidence": null,
+       "relevance": null,
+       "title": "Switched CRM",
+       "reason": "Seen on their site",
+       "detail": {
+        "change": "replaced",
+        "previous_tool": "HubSpot",
+        "tool": "Salesforce"
+       },
+       "at": null
+      },
+      {
+       "id": "s5",
+       "companyId": "c2",
+       "companyName": "Beta",
+       "kind": "tool_change",
+       "source": null,
+       "strength": 0.8,
+       "confidence": null,
+       "relevance": null,
+       "title": "Added a tool",
+       "reason": null,
+       "detail": {
+        "change": "added"
+       },
+       "at": null
+      },
+      {
+       "id": "s6",
+       "companyId": "c2",
+       "companyName": "Beta",
+       "kind": "engagement",
+       "source": "site",
+       "strength": 1,
+       "confidence": null,
+       "relevance": null,
+       "title": "Asked for a demo",
+       "reason": "Asked for a demo",
+       "detail": {
+        "band": "very_high",
+        "signal": "demo_request"
+       },
+       "at": null
+      },
+      {
+       "id": "s7",
+       "companyId": "c2",
+       "companyName": "Beta",
+       "kind": "engagement",
+       "source": "site",
+       "strength": 0.8,
+       "confidence": null,
+       "relevance": null,
+       "title": "Looked at your pricing",
+       "reason": null,
+       "detail": {
+        "band": "high",
+        "signal": "pricing_visit"
+       },
+       "at": null
+      },
+      {
+       "id": "s8",
+       "companyId": "c2",
+       "companyName": "Beta",
+       "kind": "news",
+       "source": null,
+       "strength": 0.9,
+       "confidence": null,
+       "relevance": null,
+       "title": "News",
+       "reason": null,
+       "detail": null,
+       "at": null
+      },
+      {
+       "id": "s9",
+       "companyId": "c2",
+       "companyName": "Beta",
+       "kind": "tender",
+       "source": null,
+       "strength": 0.9,
+       "confidence": null,
+       "relevance": null,
+       "title": "Tender",
+       "reason": null,
+       "detail": null,
+       "at": null
+      },
+      {
+       "id": "s10",
+       "companyId": "c3",
+       "companyName": "A very long company name that goes on and on and on and on and on and on and on and on and on and on and on and on and on and on and on and on and on and on and on and on and on",
+       "kind": "launch",
+       "source": null,
+       "strength": 0.7,
+       "confidence": 0.9,
+       "relevance": null,
+       "title": "Launched",
+       "reason": null,
+       "detail": null,
+       "at": null
+      }
+     ],
+     "intent": [
+      {
+       "companyId": "c1",
+       "companyName": "Acme",
+       "band": "very_high",
+       "intent": 88,
+       "streakStart": "2026-12-02"
+      },
+      {
+       "companyId": "c4",
+       "companyName": "Low",
+       "band": "medium",
+       "intent": 45,
+       "streakStart": "2026-12-02"
+      }
+     ],
+     "jumps": [
+      {
+       "companyId": "c1",
+       "companyName": "Acme",
+       "from": 30,
+       "to": 55,
+       "fromDay": "2026-11-26",
+       "day": "2026-12-03"
+      },
+      {
+       "companyId": "c2",
+       "companyName": "Beta",
+       "from": 30,
+       "to": 70,
+       "fromDay": "2026-11-26",
+       "day": "2026-12-03"
+      },
+      {
+       "companyId": "c3",
+       "companyName": "Gamma",
+       "from": 50,
+       "to": 60,
+       "fromDay": "2026-11-26",
+       "day": "2026-12-03"
+      }
+     ],
+     "tenders": [
+      {
+       "tenderId": "t1",
+       "title": "Cleaning services",
+       "buyer": "City council",
+       "score": 0.72,
+       "deadline": "2027-01-10 12:00:00+00",
+       "companyId": null,
+       "terms": [
+        "cleaning",
+        "offices",
+        "windows",
+        "floors"
+       ]
+      },
+      {
+       "tenderId": "t2",
+       "title": "Weak",
+       "buyer": null,
+       "score": 0.2,
+       "deadline": null,
+       "companyId": null,
+       "terms": []
+      },
+      {
+       "tenderId": "t3",
+       "title": "Bare",
+       "buyer": "",
+       "score": 0.5,
+       "deadline": null,
+       "companyId": "c1",
+       "terms": []
+      }
+     ],
+     "recentJumps": [
+      "c2"
+     ]
+    }
+   },
+   "out": [
+    {
+     "type": "funding",
+     "event_key": "signal:s1",
+     "strength": 0.675,
+     "level": "high",
+     "company_id": "c1",
+     "signal_id": "s1",
+     "tender_id": null,
+     "title": "Acme raised money",
+     "body": "Series A",
+     "page": "leads/companies/c1",
+     "evidence": {
+      "signal_ids": [
+       "s1"
+      ],
+      "kind": "funding",
+      "category": "funding",
+      "at": "2026-12-01 10:00:00+00"
+     }
+    },
+    {
+     "type": "job_post",
+     "event_key": "signal:s2",
+     "strength": 0.7,
+     "level": "high",
+     "company_id": "c1",
+     "signal_id": "s2",
+     "tender_id": null,
+     "title": "Acme posted a relevant job",
+     "body": "Hiring",
+     "page": "leads/companies/c1",
+     "evidence": {
+      "signal_ids": [
+       "s2"
+      ],
+      "kind": "hiring",
+      "category": "hiring",
+      "at": null
+     }
+    },
+    {
+     "type": "tech_replacement",
+     "event_key": "signal:s4",
+     "strength": 0.8,
+     "level": "high",
+     "company_id": "c2",
+     "signal_id": "s4",
+     "tender_id": null,
+     "title": "Beta replaced HubSpot with Salesforce",
+     "body": "Seen on their site",
+     "page": "leads/companies/c2",
+     "evidence": {
+      "signal_ids": [
+       "s4"
+      ],
+      "kind": "tool_change",
+      "category": "technology",
+      "at": null
+     }
+    },
+    {
+     "type": "high_value_signal",
+     "event_key": "signal:s5",
+     "strength": 0.8,
+     "level": "high",
+     "company_id": "c2",
+     "signal_id": "s5",
+     "tender_id": null,
+     "title": "Beta: Added a tool",
+     "body": "Added a tool",
+     "page": "leads/companies/c2",
+     "evidence": {
+      "signal_ids": [
+       "s5"
+      ],
+      "kind": "tool_change",
+      "category": "technology",
+      "at": null
+     }
+    },
+    {
+     "type": "website_intent",
+     "event_key": "signal:s6",
+     "strength": 1,
+     "level": "very_high",
+     "company_id": "c2",
+     "signal_id": "s6",
+     "tender_id": null,
+     "title": "Beta asked for a demo on your website",
+     "body": "Asked for a demo",
+     "page": "leads/companies/c2",
+     "evidence": {
+      "signal_ids": [
+       "s6"
+      ],
+      "kind": "engagement",
+      "category": "engagement",
+      "at": null
+     }
+    },
+    {
+     "type": "website_intent",
+     "event_key": "signal:s7",
+     "strength": 0.8,
+     "level": "high",
+     "company_id": "c2",
+     "signal_id": "s7",
+     "tender_id": null,
+     "title": "Beta on your website: Looked at your pricing",
+     "body": "Looked at your pricing",
+     "page": "leads/companies/c2",
+     "evidence": {
+      "signal_ids": [
+       "s7"
+      ],
+      "kind": "engagement",
+      "category": "engagement",
+      "at": null
+     }
+    },
+    {
+     "type": "high_value_signal",
+     "event_key": "signal:s10",
+     "strength": 0.665,
+     "level": "high",
+     "company_id": "c3",
+     "signal_id": "s10",
+     "tender_id": null,
+     "title": "A very long company name that goes on and on and on and on and on and on and on and on and on and on and on and on and on and on and on and on and on and on and on and on and on: Launched",
+     "body": "Launched",
+     "page": "leads/companies/c3",
+     "evidence": {
+      "signal_ids": [
+       "s10"
+      ],
+      "kind": "launch",
+      "category": "product",
+      "at": null
+     }
+    },
+    {
+     "type": "intent_band",
+     "event_key": "intent:c1:2026-12-02",
+     "strength": 0.95,
+     "level": "very_high",
+     "company_id": "c1",
+     "signal_id": null,
+     "tender_id": null,
+     "title": "Acme is now Very High on intent",
+     "body": "Intent score 88.",
+     "page": "leads/companies/c1",
+     "evidence": {
+      "intent": 88,
+      "band": "very_high",
+      "since": "2026-12-02"
+     }
+    },
+    {
+     "type": "score_jump",
+     "event_key": "jump:c1:2026-12-03",
+     "strength": 0.8,
+     "level": "high",
+     "company_id": "c1",
+     "signal_id": null,
+     "tender_id": null,
+     "title": "Acme's opportunity score rose 25 points",
+     "body": "From 30 on 2026-11-26 to 55.",
+     "page": "leads/companies/c1",
+     "evidence": {
+      "from": 30,
+      "to": 55,
+      "from_day": "2026-11-26",
+      "day": "2026-12-03"
+     }
+    },
+    {
+     "type": "tender",
+     "event_key": "tender:t1",
+     "strength": 0.72,
+     "level": "high",
+     "company_id": null,
+     "signal_id": null,
+     "tender_id": "t1",
+     "title": "New tender: Cleaning services",
+     "body": "City council. Mentions cleaning, offices, windows. Deadline 2027-01-10.",
+     "page": "leads/tenders",
+     "evidence": {
+      "tender_id": "t1",
+      "score": 0.72,
+      "terms": [
+       "cleaning",
+       "offices",
+       "windows",
+       "floors"
+      ],
+      "deadline": "2027-01-10 12:00:00+00"
+     }
+    },
+    {
+     "type": "tender",
+     "event_key": "tender:t3",
+     "strength": 0.5,
+     "level": "medium",
+     "company_id": "c1",
+     "signal_id": null,
+     "tender_id": "t3",
+     "title": "New tender: Bare",
+     "body": null,
+     "page": "leads/tenders",
+     "evidence": {
+      "tender_id": "t3",
+      "score": 0.5,
+      "terms": [],
+      "deadline": null
+     }
+    }
+   ]
+  },
+  {
+   "in": {
+    "rules": {
+     "types": {
+      "funding": {
+       "on": false
+      }
+     },
+     "score_jump": 5
+    },
+    "monitor": {
+     "categories": [
+      "Growth",
+      "growth",
+      "nope"
+     ]
+    },
+    "keywords": [],
+    "watchOff": [],
+    "candidates": {
+     "signals": [
+      {
+       "id": "s1",
+       "companyId": "c1",
+       "companyName": "Acme",
+       "kind": "expansion",
+       "source": null,
+       "strength": null,
+       "confidence": null,
+       "relevance": null,
+       "title": "New office",
+       "reason": null,
+       "detail": null,
+       "at": null
+      },
+      {
+       "id": "s2",
+       "companyId": "c1",
+       "companyName": "Acme",
+       "kind": "funding",
+       "source": null,
+       "strength": 0.9,
+       "confidence": null,
+       "relevance": null,
+       "title": "Raised",
+       "reason": null,
+       "detail": null,
+       "at": null
+      }
+     ],
+     "intent": [],
+     "jumps": [
+      {
+       "companyId": "c3",
+       "companyName": "Gamma",
+       "from": 50.5,
+       "to": 60,
+       "fromDay": "2026-11-26",
+       "day": "2026-12-03"
+      }
+     ],
+     "tenders": [],
+     "recentJumps": []
+    }
+   },
+   "out": [
+    {
+     "type": "expansion",
+     "event_key": "signal:s1",
+     "strength": 0.8,
+     "level": "high",
+     "company_id": "c1",
+     "signal_id": "s1",
+     "tender_id": null,
+     "title": "Acme is expanding",
+     "body": "New office",
+     "page": "leads/companies/c1",
+     "evidence": {
+      "signal_ids": [
+       "s1"
+      ],
+      "kind": "expansion",
+      "category": "growth",
+      "at": null
+     }
+    },
+    {
+     "type": "score_jump",
+     "event_key": "jump:c3:2026-12-03",
+     "strength": 0.695,
+     "level": "high",
+     "company_id": "c3",
+     "signal_id": null,
+     "tender_id": null,
+     "title": "Gamma's opportunity score rose 9.5 points",
+     "body": "From 50.5 on 2026-11-26 to 60.",
+     "page": "leads/companies/c3",
+     "evidence": {
+      "from": 50.5,
+      "to": 60,
+      "from_day": "2026-11-26",
+      "day": "2026-12-03"
+     }
+    }
+   ]
+  }
+ ]
+}

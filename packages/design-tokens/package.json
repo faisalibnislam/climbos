@@ -1,0 +1,21 @@
+{
+  "name": "@climbos/design-tokens",
+  "version": "0.0.0",
+  "private": true,
+  "license": "AGPL-3.0-or-later",
+  "type": "module",
+  "exports": {
+    ".": "./generated/tokens.ts",
+    "./tokens.json": "./src/tokens.json",
+    "./tokens.css": "./generated/tokens.css"
+  },
+  "scripts": {
+    "build": "node src/build.ts",
+    "check": "node src/build.ts --check",
+    "typecheck": "node src/build.ts --check && tsc --noEmit -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@types/node": "20.19.43",
+    "typescript": "5.9.3"
+  }
+}

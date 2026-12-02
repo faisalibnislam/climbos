@@ -256,6 +256,7 @@ mod tests {
     /// without the fixture or the Postgres build.
     #[test]
     fn moves_a_pglite_database() {
+        let _turn = postgres::TEST_SERIAL.lock().unwrap_or_else(|e| e.into_inner());
         let (Some(fixture), bin) = (std::env::var_os("CLIMBOS_PGLITE_FIXTURE").map(PathBuf::from), PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("postgres/bin")) else { return };
         if !bin.join("postgres").is_file() {
             return;

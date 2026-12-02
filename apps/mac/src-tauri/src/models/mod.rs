@@ -23,7 +23,10 @@
 //! (download.rs `check_pinned`). Loaded
 //! models stay in memory between calls and are let go after five idle minutes.
 
+pub mod catalog;
 pub mod download;
+// native-models slice: the manager moved from the engine.
+pub mod manager;
 mod embed;
 mod gliner;
 pub mod knn;
@@ -31,7 +34,8 @@ pub mod speech;
 #[cfg(target_os = "macos")]
 mod llm;
 pub mod system;
-mod values;
+// Smart search reads and fills the value stores directly (search/values.rs).
+pub(crate) mod values;
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -532,6 +536,10 @@ pub fn handle(command: &str, params: &Value, emit: &dyn Fn(Value)) -> Result<Val
             download::cancel(Path::new(params.get("dest").and_then(Value::as_str).ok_or("Missing dest.")?));
             Ok(json!({}))
         }
+        // The Rust models manager (native_models.rs): a model call's use or error from the window or the engine, and the
+        // window's quality-gate progress.
+        "models.note" => Ok(crate::native_models::note(params)),
+        "models.gate_progress" => Ok(crate::native_models::gate_progress(params)),
         "models.remove" => download::remove(Path::new(params.get("path").and_then(Value::as_str).ok_or("Missing path.")?)),
         other => Err(format!("The app doesn't know {other:?}.")),
     }

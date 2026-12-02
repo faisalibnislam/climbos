@@ -64,9 +64,7 @@ fn small_endpoints_match_engine_api() {
         assert_eq!(out.status, 501);
         let out = call(&r, &c, "POST", "/__climbos/connections/start", json!({ "provider": "nope" }), person()).await;
         assert_eq!(out.status, 404);
-        // Paths not ported stay with the engine: nothing here answers them.
-        assert!(r.find("POST", "/__climbos/ai/run").is_none());
-        assert!(r.find("GET", "/__climbos/admin/rank-file").is_none());
+        // A GET on an admin action isn't one of these.
         assert!(r.find("GET", "/__climbos/admin/secret").is_none());
     });
 }
@@ -79,6 +77,10 @@ fn admin_endpoints_seal_and_check_roles() {
         let c = ctx_with(&dir, Some(cluster.service().await));
         let r = router();
         // Nobody on the team yet: not an Owner or Admin.
+        let out = call(&r, &c, "GET", "/__climbos/admin/rank-file", Value::Null, person()).await;
+        assert_eq!(out.body_json(), json!({ "available": false, "status": { "state": "missing" } }));
+        let out = call(&r, &c, "POST", "/__climbos/admin/rank-file/download", json!({}), person()).await;
+        assert_eq!((out.status, out.body_json()), (403, json!({ "message": "Only an Owner or Admin can change the rank file." })));
         let out = call(&r, &c, "POST", "/__climbos/admin/seal", json!({ "value": "x" }), person()).await;
         assert_eq!((out.status, out.body_json()), (403, json!({ "error": "Only an Owner or Admin can do this.", "message": "Only an Owner or Admin can do this." })));
         team(&c).await;
@@ -116,6 +118,13 @@ fn admin_endpoints_seal_and_check_roles() {
         c.set_env("RESEND_API_KEY", "x");
         let out = call(&r, &c, "POST", "/__climbos/admin/status", json!({ "names": ["RESEND_API_KEY", "STRIPE_SECRET_KEY", "CONNECTIONS_KEY", "bad name"] }), person()).await;
         assert_eq!(out.body_json(), json!({ "set": ["RESEND_API_KEY", "CONNECTIONS_KEY", "WORKER_ENABLED"] }));
+        // The rank file: Owners and Admins see its status and change it.
+        let out = call(&r, &c, "GET", "/__climbos/admin/rank-file", Value::Null, person()).await;
+        assert_eq!(out.body_json(), json!({ "available": true, "status": { "state": "missing" } }));
+        let out = call(&r, &c, "POST", "/__climbos/admin/rank-file/remove", json!({}), person()).await;
+        assert_eq!(out.body_json(), json!({ "ok": "Removed" }));
+        let out = call(&r, &c, "POST", "/__climbos/admin/rank-file/other", json!({}), person()).await;
+        assert_eq!(out.status, 404);
         // The Owner can't delete their account while they own the team.
         let out = call(&r, &c, "POST", "/__climbos/account/delete", json!({ "confirm": "nope" }), person()).await;
         assert_eq!(out.body_json()["error"], "Type \"delete my account\" to confirm.");
@@ -178,5 +187,92 @@ fn a_connection_flow_waits_for_its_callback() {
         let flow = out.body_json()["flow"].as_str().unwrap().to_string();
         let out = call(&r, &c, "POST", "/__climbos/connections/cancel", json!({ "flow": flow }), person()).await;
         assert_eq!(out.body_json()["status"], "cancelled");
+    });
+}
+
+/// A local stand-in for Google's token endpoint, the Google Ads API and Meta's Graph API.
+fn fake_platforms() -> String {
+    use std::io::{Read, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        for s in listener.incoming().flatten() {
+            let mut s = s;
+            let mut buf = vec![0u8; 65536];
+            let n = s.read(&mut buf).unwrap_or(0);
+            let req = String::from_utf8_lossy(&buf[..n]).to_string();
+            let target = req.split_whitespace().nth(1).unwrap_or("").to_string();
+            let path = target.split('?').next().unwrap_or("").to_string();
+            let id_token = |email: &str| format!("x.{}.y", base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(json!({ "email": email }).to_string()));
+            let body = match path.as_str() {
+                "/token" => json!({ "access_token": "at", "refresh_token": "rt", "scope": "https://www.googleapis.com/auth/adwords openid email", "id_token": id_token("ads@example.com") }),
+                "/v26/customers:listAccessibleCustomers" => json!({ "resourceNames": ["customers/1234567890", "customers/bad"] }),
+                "/v26/customers/1234567890/googleAds:search" => json!({ "results": [
+                    { "customerClient": { "clientCustomer": "customers/1234567890", "descriptiveName": "Acme Ads", "currencyCode": "usd", "timeZone": "Europe/London", "manager": false, "level": "0" } },
+                    { "customerClient": { "clientCustomer": "customers/9999999999", "manager": true, "level": "1" } }
+                ] }),
+                "/v27.0/oauth/access_token" => json!({ "access_token": "mt", "expires_in": 5_184_000 }),
+                "/v27.0/me" => json!({ "id": "4242", "name": "Owner Person" }),
+                "/v27.0/me/adaccounts" => json!({ "data": [{ "account_id": "1234567", "name": "Main", "currency": "gbp", "timezone_name": "Europe/London", "account_status": 1 }] }),
+                "/v27.0/me/accounts" => json!({ "data": [{ "id": "555555", "name": "Acme Page" }] }),
+                "/v27.0/act_1234567/adspixels" => json!({ "data": [{ "id": "777777", "name": "Pixel" }] }),
+                _ => json!({ "data": [] }),
+            }
+            .to_string();
+            let _ = s.write_all(format!("HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}", body.len()).as_bytes());
+        }
+    });
+    format!("http://127.0.0.1:{port}")
+}
+
+async fn connect(r: &Router, c: &Arc<Ctx>, provider: &str) -> String {
+    let out = call(r, c, "POST", "/__climbos/connections/start", json!({ "provider": provider, "slug": "acme" }), person()).await;
+    assert_eq!(out.status, 200, "{:?}", out.body_json());
+    let flow = out.body_json()["flow"].as_str().unwrap().to_string();
+    let u = url::Url::parse(&c.opened_urls().pop().unwrap()).unwrap();
+    let q: std::collections::HashMap<String, String> = u.query_pairs().into_owned().collect();
+    let page = reqwest::get(format!("{}?state={}&code=the-code", q["redirect_uri"], q["state"])).await.unwrap();
+    assert_eq!(page.status().as_u16(), 200);
+    let out = call(r, c, "POST", "/__climbos/connections/status", json!({ "flow": flow }), person()).await;
+    out.body_json()["message"].as_str().unwrap_or("").to_string()
+}
+
+#[test]
+fn ads_connections_discover_their_accounts() {
+    let Some(cluster) = TempCluster::start() else { return };
+    let dir = scratch("ads");
+    block(async {
+        let c = ctx_with(&dir, Some(cluster.service().await));
+        team(&c).await;
+        c.query("insert into public.workspaces (name, slug) values ('Acme', 'acme')", &[]).await.unwrap();
+        let fake = fake_platforms();
+        for (k, v) in [("GOOGLE_CLIENT_ID", "cid"), ("GOOGLE_CLIENT_SECRET", "cs"), ("META_APP_ID", "mid"), ("META_APP_SECRET", "ms")] {
+            c.set_env(k, v);
+        }
+        c.set_env("TEST_GOOGLE_TOKEN_URL", &format!("{fake}/token"));
+        c.set_env("TEST_GOOGLE_ADS", &fake);
+        c.set_env("TEST_META_GRAPH", &fake);
+        let r = router();
+        // Google Ads needs a developer token on this Mac.
+        let out = call(&r, &c, "POST", "/__climbos/connections/start", json!({ "provider": "google-ads", "slug": "acme" }), person()).await;
+        assert_eq!(out.status, 409);
+        c.set_env("GOOGLE_ADS_DEVELOPER_TOKEN", "dev");
+        assert_eq!(connect(&r, &c, "google-ads").await, "Connected ads@example.com.");
+        let row = c.query("select account_label as label, settings, secret_ciphertext as secret from public.connections where provider = 'google_ads'", &[]).await.unwrap();
+        assert_eq!(row[0]["label"], "ads@example.com");
+        let settings: Value = if row[0]["settings"].is_string() { serde_json::from_str(row[0]["settings"].as_str().unwrap()).unwrap() } else { row[0]["settings"].clone() };
+        assert_eq!(settings["customers"], json!([{ "id": "1234567890", "name": "Acme Ads", "currency": "USD", "timeZone": "Europe/London", "loginCustomerId": "", "testAccount": false }]));
+        let key = secrets::connections_key(&dir).unwrap();
+        assert_eq!(secrets::open(row[0]["secret"].as_str().unwrap(), &key, None).unwrap(), r#"{"refresh_token":"rt"}"#);
+        // Meta: the login dialog, its long-lived token and what it can reach.
+        assert_eq!(connect(&r, &c, "meta-ads").await, "Connected Owner Person.");
+        let row = c.query("select external_id, account_label as label, settings, secret_ciphertext as secret from public.connections where provider = 'meta_ads'", &[]).await.unwrap();
+        assert_eq!((row[0]["external_id"].clone(), row[0]["label"].clone()), (json!("4242"), json!("Owner Person")));
+        let settings: Value = if row[0]["settings"].is_string() { serde_json::from_str(row[0]["settings"].as_str().unwrap()).unwrap() } else { row[0]["settings"].clone() };
+        assert_eq!(settings["adAccounts"][0]["pixels"], json!([{ "id": "777777", "name": "Pixel" }]));
+        assert_eq!(settings["adAccounts"][0]["currency"], "GBP");
+        assert_eq!(settings["pages"], json!([{ "id": "555555", "name": "Acme Page" }]));
+        let tokens: Value = serde_json::from_str(&secrets::open(row[0]["secret"].as_str().unwrap(), &key, None).unwrap()).unwrap();
+        assert_eq!(tokens["access_token"], "mt");
     });
 }

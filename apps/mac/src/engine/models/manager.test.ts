@@ -802,3 +802,24 @@ describe("model features outside the router follow the balanced choice and are l
     expect(MODEL_FAMILIES.map((f) => f.family)).toEqual(["Qwen", "Gemma", "Phi", "Llama", "SmolLM", "e5", "bge", "GLiNER", "Parakeet"]);
   });
 });
+
+describe("model manager beside the Rust one (native PostgreSQL)", () => {
+  it("only reads the catalogue the Rust manager saves and sends it notes of use and errors: never saves, downloads, checks or switches", async () => {
+    const { db, shell, asked, models } = setup();
+    db.local.set("model_manager", JSON.stringify({ version: 1, removed: { "qwen3.5-4b": { by: "Ann", at: "2026-12-01T00:00:00.000Z" } } }));
+    const reader = new ModelManager({ models, shell, query: db.query, hf: fakeHf(), deviceId: () => "mac-1", readOnly: true, launchedAt: 0 });
+    await reader.load();
+    expect(reader.snapshot().removed["qwen3.5-4b"]?.by).toBe("Ann");
+    const before = asked.length;
+    reader.noteUsed("qwen3.5-4b");
+    reader.noteError("qwen3.5-4b", "bad answer");
+    await reader.save();
+    reader.start();
+    await reader.stop();
+    expect(JSON.parse(db.local.get("model_manager")!).lastUsed).toBeUndefined();
+    expect(asked.slice(before)).toEqual([
+      { command: "models.note", params: { name: "qwen3.5-4b" } },
+      { command: "models.note", params: { name: "qwen3.5-4b", error: "bad answer" } },
+    ]);
+  });
+});

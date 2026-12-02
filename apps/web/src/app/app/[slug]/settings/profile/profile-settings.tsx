@@ -4,6 +4,7 @@ import { useId, useRef, useState } from "react";
 import { removeMyAvatar, restoreGooglePhoto, saveMyName, saveMyTheme, saveMyTimeZone, setMyAvatar } from "@/app/user-settings-actions";
 import { AutoFieldFrame, AutoText, SaveStatus, useAutosave } from "@/components/autosave";
 import { Avatar } from "@/components/avatar";
+import { MacAppSettings } from "@/components/desktop/mac-settings";
 import { Segmented } from "@/components/ui/segmented";
 import { TimeZoneCombobox } from "@/components/ui/time-zone-combobox";
 import { Button, Card, FileDrop } from "@/components/ui";
@@ -41,6 +42,8 @@ export function ProfileSettings({ me, theme, timeZone, timeZones }: { me: MyProf
           <span className="text-meta text-fg-2">More languages are coming.</span>
         </div>
       </Card>
+      {/* climbOS for Mac only: Quick Add's shortcut from any app. */}
+      <MacAppSettings />
     </div>
   );
 }

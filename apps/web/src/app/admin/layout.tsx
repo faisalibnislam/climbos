@@ -8,6 +8,7 @@ import { adminRole } from "@/lib/admin";
 import { cap } from "./format";
 import { AdminGate } from "./gate";
 import { AdminNav, AdminNavBar } from "./nav";
+import { MacTitlebar, MacTitlebarStrip } from "@/app/app/[slug]/sidebar-frame";
 
 export const metadata: Metadata = { title: { default: "Admin", template: "%s · Admin · climbOS" }, robots: { index: false } };
 
@@ -16,7 +17,9 @@ export const metadata: Metadata = { title: { default: "Admin", template: "%s · 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   return (
     <div data-tauri-drag-region className="flex min-h-dvh flex-1 bg-shell">
+      <MacTitlebarStrip />
       <aside data-app-sidebar data-tauri-drag-region className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col gap-4 px-3 py-4 md:flex">
+        <MacTitlebar />
         <div className="flex items-center justify-between px-1.5">
           <Logo href="/admin" />
           <Pill tone="info">Admin</Pill>

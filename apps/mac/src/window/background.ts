@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { runWindowBench } from "./bench-window";
 import { serveBridge } from "./bridge";
 import { serveDataApi } from "./data-api";
+import { observeStartupSteps } from "../engine/startup-steps";
 import { startRuntime, type Runtime } from "./runtime";
 import { shell } from "./shell";
 
@@ -37,6 +38,8 @@ async function main() {
   let launch: Record<string, unknown> = { step: "starting", detail: "Starting climbOS" };
   let runtime: Runtime | null = null;
   const notify = (topic: string, payload: Record<string, unknown>) => void shell.bridgeEvent({ topic, ...payload }).catch(() => {});
+  // The startup view (GET /__climbos/startup, answered by the shell: src-tauri/src/api/startup.rs) shows this window's steps.
+  observeStartupSteps((e) => notify("startup_step", e));
   const ready = startRuntime(config, {
     launch: (p) => {
       launch = p;

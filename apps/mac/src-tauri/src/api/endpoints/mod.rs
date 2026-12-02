@@ -1,22 +1,24 @@
 //! The engine's own endpoints, ported from apps/mac/src/engine/engine-api.ts and desktop-api/*: same paths, same
-//! JSON. Paths not registered here (the AI runner and the assistant's steps, the rank file, local compute, the
-//! models manager, the start-up view) still go to the Node engine and the window as before.
+//! JSON. Local compute and the models manager are the native-models slice's.
 
 pub mod admin;
+pub mod ads;
 pub mod connections;
 pub mod engine;
+pub mod ranks;
 
 use std::time::Duration;
 
 use serde_json::Value;
 
 use super::secrets;
-use super::{ApiError, Caller, Ctx, Reply, Request, Router};
+use super::{ApiError, Caller, Ctx, Router};
 
 pub fn register(r: &mut Router) {
     engine::register(r);
     admin::register(r);
     connections::register(r);
+    ranks::register(r);
 }
 
 /// The text of a JSON value as `String(v ?? "")` gives it.
@@ -90,26 +92,6 @@ pub fn sign_out(ctx: &Ctx, caller: &Caller) {
             eprintln!("[account] sign out: {e}");
         }
     });
-}
-
-/// Passes a request on to the Node engine as app_scheme.rs did (for the parts not ported yet).
-pub fn forward_to_engine(req: &Request) -> Result<Reply, ApiError> {
-    use base64::Engine as _;
-    let Some(app) = &req.ctx.app else { return Err(ApiError::message(503, "The engine isn't running.")) };
-    let b64 = base64::engine::general_purpose::STANDARD;
-    let mut path = req.path.clone();
-    if !req.query.is_empty() {
-        path.push('?');
-        path.push_str(&url::form_urlencoded::Serializer::new(String::new()).extend_pairs(&req.query).finish());
-    }
-    let body = if req.body.is_empty() { Value::Null } else { Value::String(b64.encode(&req.body)) };
-    let params = serde_json::json!({ "method": req.method, "path": path, "headers": req.headers, "body": body });
-    let app = app.clone();
-    let out = crate::engine_call(&app, "app.request", params, Duration::from_secs(600)).map_err(|e| ApiError::message(503, e))?;
-    let status = out.get("status").and_then(Value::as_u64).unwrap_or(502) as u16;
-    let headers = out.get("headers").and_then(Value::as_object).map(|h| h.iter().filter_map(|(k, v)| v.as_str().map(|v| (k.clone(), v.to_string()))).collect()).unwrap_or_default();
-    let body = out.get("body").and_then(Value::as_str).map(|s| b64.decode(s).unwrap_or_default()).unwrap_or_default();
-    Ok(Reply { status, headers, body })
 }
 
 #[cfg(test)]

@@ -3,6 +3,7 @@ import type { Caller } from "../engine/local-supabase/gateway";
 import type { LaunchProgress, LocalUser, SyncState } from "../engine/protocol";
 import type { Team } from "../engine/sync/team-core";
 import { shell } from "./shell";
+import { forwardArrivals } from "../engine/sync/arrivals";
 
 // Team sync, sign-in and the launch steps in Rust (src-tauri/src/runtime/, docs/native-rust-plan.md Phase 3). In
 // "rust" mode (the default on native PostgreSQL; CLIMBOS_SYNC_RUNTIME=window keeps the TypeScript) this window keeps
@@ -46,6 +47,8 @@ export type RustRuntime = {
   signOut(): Promise<void>;
   retrySync(): Promise<SyncState>;
   noteArrived(count: number): void;
+  /** This window's gateway and jobs are up: the launch screen may open the interface once it's "ready". */
+  windowStarted(): void;
   stop(): void;
 };
 
@@ -83,6 +86,8 @@ export async function connectRustRuntime(events: { launch(p: LaunchProgress): vo
   // The lease, pending count and teammates move without events: read every few seconds.
   const timer = setInterval(() => void refresh().catch(() => {}), 5000);
   console.log("[sync] team sync and sign-in run in Rust");
+  // Rows that arrive here other than through sync (Directory changes) move the Rust sync center's "last applied".
+  forwardArrivals((count) => void call("note_arrived", { count }).catch(() => {}));
   return {
     status: () => status,
     team: () => (status.relayTeam ? (({ relayUrl: _r, ...t }) => ({ ...t, ...(status.relayTeam!.relayUrl ? { relayUrl: status.relayTeam!.relayUrl } : {}) }))(status.relayTeam) : null),
@@ -101,7 +106,9 @@ export async function connectRustRuntime(events: { launch(p: LaunchProgress): vo
     signOut: () => call<void>("sign_out"),
     retrySync: () => call<SyncState>("retry_sync"),
     noteArrived: (count) => void call("note_arrived", { count }).catch(() => {}),
+    windowStarted: () => void call("window_started").catch(() => {}),
     stop() {
+      forwardArrivals(null);
       clearInterval(timer);
       off();
     },

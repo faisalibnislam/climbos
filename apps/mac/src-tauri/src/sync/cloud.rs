@@ -331,6 +331,8 @@ pub(crate) mod fake {
         pub calls: Vec<String>,
         /// Answer every team call with this status (an outage).
         pub fail_with: Option<u16>,
+        /// The team budget's ledger (budget_* actions, api/budget.rs).
+        pub budget: crate::api::budget::fake::Ledger,
     }
 
     pub struct FakeRelay {
@@ -453,6 +455,7 @@ pub(crate) mod fake {
                 }
                 (200, json!({ "granted": false, "holder": holder, "until": until }))
             }
+            a if a.starts_with("budget_") => st.budget.answer(a, &input),
             _ => (200, json!({ "changes": st.changes.len(), "vector": vector(st) })),
         }
     }

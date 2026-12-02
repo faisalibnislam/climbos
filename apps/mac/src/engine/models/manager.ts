@@ -169,6 +169,11 @@ type Deps = {
   gated?: () => Promise<readonly string[]>;
   /** Language-model calls for gates, through the router's queue as background work. */
   generate?: (gguf: string, req: LocalGenerateRequest) => Promise<LocalGenerated>;
+  /**
+   * The Rust models manager runs this Mac's models (native PostgreSQL: CLIMBOS_RUST_OWNS has "models"): this one only
+   * reads the catalogue it saves (every 10 minutes) and never saves, downloads, checks or switches.
+   */
+  readOnly?: boolean;
 };
 
 const iso = (d: Date) => d.toISOString();
@@ -288,6 +293,7 @@ export class ModelManager implements ModelCatalog {
 
   async save(): Promise<void> {
     this.dirty = false;
+    if (this.d.readOnly) return;
     if (this.saveTimer) clearTimeout(this.saveTimer);
     this.saveTimer = null;
     await this.d
@@ -317,11 +323,14 @@ export class ModelManager implements ModelCatalog {
   }
 
   noteUsed(name: string): void {
+    // Beside the Rust manager: the note goes to it (it owns the state).
+    if (this.d.readOnly) return void this.d.shell?.request("models.note", { name }, 5_000).catch(() => undefined);
     this.state.lastUsed[name] = iso(this.now());
     this.saveSoon();
   }
 
   noteError(name: string, error: string): void {
+    if (this.d.readOnly) return void this.d.shell?.request("models.note", { name, error }, 5_000).catch(() => undefined);
     // Not the model's fault: memory, a missing pin, a stopped request.
     if (/Not enough free memory|no recorded checksum|stopped|timed out/i.test(error)) return;
     const rb = this.state.rollbacks[name];
@@ -340,6 +349,12 @@ export class ModelManager implements ModelCatalog {
 
   /** Starts the background work: adopts files downloaded before checksums were recorded, then every 10 minutes. */
   start(): void {
+    if (this.d.readOnly) {
+      // The Rust manager owns the files and the state: only its saved catalogue is read again now and then.
+      this.timer = setInterval(() => void this.load(), TICK_MS);
+      this.timer.unref?.();
+      return;
+    }
     // When people's downloads are done, background work picks up again (still only idle, on power, not metered).
     this.d.models.onDownloadsIdle(() => {
       if (this.stopping) return;

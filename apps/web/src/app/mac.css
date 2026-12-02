@@ -1,0 +1,50 @@
+/*
+  climbOS for Mac: every Mac-only rule in one place (docs/native-rust-plan.md
+  section 5, item 3). Each applies only under <html data-desktop="mac">, which
+  the app sets before the first paint (desktop/bridge.rs, and the bundle's
+  before-paint script), so the website is unchanged. The window's state comes
+  from the app (desktop/shell/mac-chrome.ts): data-window-active="false" while
+  another window is in front, data-fullscreen in full screen, and
+  data-input="keyboard" once the keyboard moves focus. What can't be selected
+  by dragging (chrome) is in desktop/shell/app-feel.ts, which shares its
+  selectors with the right-click rules.
+*/
+
+/* Pieces that exist only in the app: the sidebar's top where the window buttons sit, the strip that drags the window. */
+.ui-mac-only { display: none; }
+:root[data-desktop="mac"] .ui-mac-only { display: block; }
+.ui-titlebar-strip { height: 8px; }
+
+/* No title bar: the window buttons sit over the sidebar's top left, so the sidebar starts below them, and a collapsed
+   sidebar (too narrow for them) moves the page panel down instead. In full screen the system shows them on its own bar. */
+@media (min-width: 768px) {
+  :root:is([data-desktop="mac"], [data-titlebar="overlay"]) [data-app-sidebar] { padding-top: 44px; }
+  :root:is([data-desktop="mac"], [data-titlebar="overlay"]) body:has([data-app-sidebar][data-compact]) [data-app-main] { padding-top: 40px; }
+  :root[data-desktop="mac"] body:has([data-app-sidebar][data-compact]) .ui-titlebar-strip { height: 44px; }
+  :root[data-desktop="mac"][data-fullscreen] [data-app-sidebar] { padding-top: 16px; }
+  :root[data-desktop="mac"][data-fullscreen] body:has([data-app-sidebar][data-compact]) [data-app-main] { padding-top: 0; }
+  :root[data-desktop="mac"][data-fullscreen] body:has([data-app-sidebar][data-compact]) .ui-titlebar-strip { height: 8px; }
+}
+
+/* Selected text: a translucent fill of the brand's lime, grey while the window isn't in front (as macOS does). */
+:root[data-desktop="mac"] ::selection { background-color: color-mix(in srgb, var(--lime) 60%, transparent); color: inherit; }
+:root[data-desktop="mac"][data-window-active="false"] ::selection { background-color: color-mix(in srgb, var(--fg) 14%, transparent); }
+
+/* A window behind others dims its chrome a little, like the Mac's own. */
+:root[data-desktop="mac"] [data-app-sidebar] > * { transition: opacity var(--dur-hover) var(--ease); }
+:root[data-desktop="mac"][data-window-active="false"] [data-app-sidebar] > * { opacity: 0.72; }
+
+/* Focus rings only after keyboard use; text fields keep theirs (they show where typing goes). */
+:root[data-desktop="mac"]:not([data-input="keyboard"]) :focus-visible:not(input, textarea, select, [contenteditable="true"], [contenteditable=""]) {
+  outline: none;
+}
+
+/* Controls use the arrow, as Mac apps do; links inside text keep the hand. */
+:root[data-desktop="mac"] :is(button, [role="button"], [role="tab"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="option"], [role="switch"], [role="checkbox"], [role="radio"], summary, label, select, input[type="checkbox"], input[type="radio"]) {
+  cursor: default !important;
+}
+
+/* The quick-add panel draws its own rounded card on a clear window, without the main window's startup view. */
+:root[data-mac-panel="quick-add"], :root[data-mac-panel="quick-add"] body { background: transparent; }
+:root[data-mac-panel="quick-add"] #startup { display: none; }
+:root[data-mac-panel="quick-add"] [data-quick-add] { box-shadow: none; }

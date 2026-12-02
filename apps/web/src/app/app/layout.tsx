@@ -4,7 +4,7 @@ import { PageSkeleton } from "@/components/ui/page";
 import { parseSidebar, SIDEBAR_COOKIE } from "@/lib/sidebar-state";
 import { BrandLink } from "./[slug]/brand-link";
 import { NavLinks } from "./[slug]/nav-links";
-import { ScrollFade, SearchButton, SidebarFrame } from "./[slug]/sidebar-frame";
+import { MacTitlebarStrip, ScrollFade, SearchButton, SidebarFrame } from "./[slug]/sidebar-frame";
 import { ShellSkeleton } from "./[slug]/sidebar";
 import { AssistantLauncher } from "@/components/assistant/launcher";
 
@@ -45,6 +45,7 @@ async function Shell({ children, sidebar }: { children: ReactNode; sidebar: Reac
           <Suspense fallback={<PageSkeleton />}>{children}</Suspense>
         </main>
       </div>
+      <MacTitlebarStrip />
       {/* The assistant (components/assistant): a button until it's opened. */}
       <AssistantLauncher />
     </div>

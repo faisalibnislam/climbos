@@ -28,7 +28,24 @@ pub mod messaging;
 pub mod notification_emails;
 pub mod outreach_tick;
 pub mod outreach_unsubscribes;
+// The outreach engine's sending side (native-outreach).
+pub mod outreach;
 pub mod webhooks;
+
+// --- native-jobs2: the remaining window kinds (not outreach).
+pub mod intel_alerts;
+pub mod js;
+pub mod request;
+pub mod requested;
+pub mod site_events;
+pub mod site_rules;
+// --- end native-jobs2
+
+// --- native-misc: ads, topics and profiles, the rest of the window's kinds.
+pub mod ads;
+pub mod openoutreach;
+pub mod commerce;
+// --- end native-misc
 
 #[cfg(test)]
 pub(crate) mod testkit;
@@ -190,6 +207,32 @@ pub const TASKS: &[(&str, TaskFn)] = &[
     ("outreach_tick", outreach_tick::outreach_tick),
     // Unsubscribes from the team's relay (apps/mac/src/engine/outreach-links.ts), with native-sync's team.
     ("outreach_unsubscribes_pull", outreach_unsubscribes::outreach_unsubscribes_pull),
+    // --- native-jobs2
+    // First-party website intent from the team's relay (apps/worker/src/tasks/site-intent.ts), with native-sync's team.
+    ("site_events_pull", site_events::site_events_pull),
+    // Job requests (apps/worker/src/tasks/context.ts runRequest): CSV imports, and Google sync's "not yet".
+    ("leads_import", requested::leads_import),
+    ("google_sync", requested::google_sync),
+    // Alerts from new evidence, scores and tender matches (apps/worker/src/tasks/alerts.ts, @climbos/leads intel alerts).
+    ("intel_alerts", intel_alerts::intel_alerts),
+    // --- end native-jobs2
+    // The outreach engine's sends (apps/worker/src/outreach/engine.ts sendNext; native-outreach): one email at most per
+    // run, only for campaigns whose approval still matches.
+    ("outreach_send", outreach::send::outreach_send),
+    // Sending-domain DNS and blocklists, and climbOS's pool mailboxes' sign-ins (deliverability.ts, managed.ts).
+    ("outreach_domains_daily", outreach::check::outreach_domains_daily),
+    ("outreach_managed_check", outreach::check::outreach_managed_check),
+    ("outreach_domain_check", outreach::check::outreach_domain_check),
+    // --- native-misc
+    // Ads (apps/worker/src/tasks/ads.ts with @climbos/ads): launches only what an owner approved, the guard pauses.
+    ("ads_launch", ads::ads_launch),
+    ("ads_guard", ads::ads_guard),
+    ("ads_sync", ads::ads_sync),
+    // The old outreach batches: the OpenOutreach bridge and own Gmail/Outlook (apps/worker/src/tasks/openoutreach-sync.ts).
+    ("openoutreach_sync", openoutreach::openoutreach_sync),
+    // Store syncs and "Build segments" (apps/worker/src/tasks/commerce-sync.ts with @climbos/commerce, @climbos/insights).
+    ("commerce_sync", commerce::commerce_sync),
+    // --- end native-misc
 ];
 
 /// The kinds in [`TASKS`].
@@ -237,12 +280,21 @@ pub const CRONTAB: &[&str] = &[
     "47 3 * * * prune_old_rows ?max=1&queue=maintenance&jobKey=cron_prune_old_rows&jobKeyMode=preserve_run_at",
     "41 2 * * * refresh_plan_credits ?max=1&queue=maintenance&jobKey=cron_refresh_plan_credits&jobKeyMode=preserve_run_at",
     "11 * * * * intent_engagement ?max=1&queue=intent&jobKey=cron_intent_engagement&jobKeyMode=preserve_run_at",
+    "51 * * * * intel_alerts ?max=1&queue=intent&jobKey=cron_intel_alerts&jobKeyMode=preserve_run_at",
     "* * * * * outreach_tick ?max=1&queue=outreach_tick&jobKey=cron_outreach_tick&jobKeyMode=preserve_run_at",
+    "37 5 * * * outreach_domains_daily ?max=1&queue=outreach_checks&jobKey=cron_outreach_domains_daily&jobKeyMode=preserve_run_at",
     // apps/mac/src/engine/outreach-links.ts OUTREACH_LINKS_CRONTAB.
     "*/5 * * * * outreach_unsubscribes_pull ?max=1&queue=outreach_checks&jobKey=cron_outreach_unsubscribes_pull&jobKeyMode=preserve_run_at",
     // apps/mac/src/engine/site/index.ts SITE_CRONTAB.
+    "*/5 * * * * site_events_pull ?max=1&queue=intent&jobKey=cron_site_events_pull&jobKeyMode=preserve_run_at",
     "31 3 * * * site_prune ?max=1&queue=maintenance&jobKey=cron_site_prune&jobKeyMode=preserve_run_at",
     "*/15 * * * * playbook_schedules ?max=1&queue=maintenance&jobKey=cron_playbook_schedules&jobKeyMode=preserve_run_at",
+    // --- native-misc
+    "*/5 * * * * ads_launch ?max=1&queue=ads&jobKey=cron_ads_launch&jobKeyMode=preserve_run_at",
+    "*/10 * * * * ads_guard ?max=1&queue=ads_guard&jobKey=cron_ads_guard&jobKeyMode=preserve_run_at",
+    "23 * * * * ads_sync ?max=1&queue=ads&jobKey=cron_ads_sync&jobKeyMode=preserve_run_at",
+    "*/10 * * * * openoutreach_sync ?max=1&queue=outreach&jobKey=cron_openoutreach_sync&jobKeyMode=preserve_run_at",
+    // --- end native-misc
 ];
 
 // ---------------------------------------------------------------- the runner and the window
@@ -291,6 +343,13 @@ mod tests {
             ("QUEUES.notifications", "notifications"),
             ("QUEUES.intent", "intent"),
             ("QUEUES.outreachTick", "outreach_tick"),
+            ("QUEUES.outreachChecks", "outreach_checks"),
+            // native-misc
+            ("QUEUES.ads", "ads"),
+            ("QUEUES.adsGuard", "ads_guard"),
+            ("QUEUES.topics", "topics"),
+            ("QUEUES.outreach", "outreach"),
+            ("QUEUES.publish", "publish"),
         ];
         let line_re = regex::Regex::new(r#"line\("([^"]+)", "([a-z_]+)", (QUEUES\.[a-zA-Z]+)\)"#).unwrap();
         for c in line_re.captures_iter(&ts) {

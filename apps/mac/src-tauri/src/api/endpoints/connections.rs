@@ -8,9 +8,8 @@
 //!   POST /__climbos/connections/cancel    { flow }
 //!   POST /__climbos/connections/available → { set: [names] }
 //!
-//! Google (Search Console and Analytics), Gmail, Outlook and the seed mailboxes run here. Google Ads and Meta (their
-//! account discovery is @climbos/ads code) still go to the Node engine for now: their `start` is passed on, and so
-//! are `status` and `cancel` for flows this side doesn't know.
+//! Google (Search Console and Analytics), Google Ads (with its accounts, ads.rs), Meta (Facebook Login for Business:
+//! no PKCE and a long-lived access token instead of a refresh token), Gmail, Outlook and the seed mailboxes.
 
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -28,7 +27,8 @@ use crate::api::jobs::Abort;
 use crate::api::{ApiError, Caller, Ctx, Reply, Request, Router};
 
 use super::admin::{admin_role_of, call_as, readable, seal_for};
-use super::{env_value, forward_to_engine, open_in_browser, text};
+use super::ads::{self, AdsUrls};
+use super::{env_value, open_in_browser, text};
 
 pub fn register(r: &mut Router) {
     for action in ["start", "status", "cancel", "available"] {
@@ -47,8 +47,7 @@ const WAIT: Duration = Duration::from_secs(5 * 60);
 
 /// Connections the web app has that the Mac app doesn't run yet.
 const NOT_YET: [&str; 6] = ["shopify", "stripe", "woocommerce", "livoform", "bluesky", "social"];
-/// Still answered by the Node engine.
-const IN_ENGINE: [&str; 2] = ["google-ads", "meta-ads"];
+const WEEK_MS: i64 = 7 * 86_400_000;
 
 /// Settings the web app's "is this connection set up?" checks read.
 pub const CLIENT_NAMES: [&str; 23] = [
@@ -71,6 +70,8 @@ enum Kind {
     Outlook,
     SeedGmail,
     SeedOutlook,
+    GoogleAds,
+    Meta,
 }
 
 struct Provider {
@@ -85,6 +86,8 @@ struct Provider {
 
 fn provider(id: &str) -> Option<Provider> {
     Some(match id {
+        "google-ads" => Provider { kind: Kind::GoogleAds, label: "Google Ads", who: Who::Owner, microsoft: false, scopes: &ads::GOOGLE_ADS_SCOPES, required: &["https://www.googleapis.com/auth/adwords"] },
+        "meta-ads" => Provider { kind: Kind::Meta, label: "Meta", who: Who::Owner, microsoft: false, scopes: &[], required: &[] },
         "google" => Provider { kind: Kind::Google, label: "Google", who: Who::Editor, microsoft: false, scopes: &GOOGLE_SCOPES, required: &[] },
         "gmail" => Provider { kind: Kind::Gmail, label: "Gmail", who: Who::Owner, microsoft: false, scopes: &GMAIL_SCOPES, required: &["https://www.googleapis.com/auth/gmail.modify"] },
         "outlook" => Provider { kind: Kind::Outlook, label: "Outlook", who: Who::Owner, microsoft: true, scopes: &OUTLOOK_SCOPES, required: &["mail.readwrite", "mail.send"] },
@@ -101,14 +104,41 @@ struct Client {
 }
 
 fn client_for(ctx: &Ctx, p: &Provider) -> Option<Client> {
-    let (id, secret) = if p.microsoft { ("MICROSOFT_CLIENT_ID", "MICROSOFT_CLIENT_SECRET") } else { ("GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET") };
+    if p.kind == Kind::GoogleAds && !super::env_set(ctx, "GOOGLE_ADS_DEVELOPER_TOKEN") {
+        return None;
+    }
+    let (id, secret) = if p.kind == Kind::Meta {
+        ("META_APP_ID", "META_APP_SECRET")
+    } else if p.microsoft { ("MICROSOFT_CLIENT_ID", "MICROSOFT_CLIENT_SECRET") } else { ("GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET") };
     let id = env_value(ctx, id).map(|v| v.trim().to_string()).filter(|v| !v.is_empty())?;
     let secret = env_value(ctx, secret).map(|v| v.trim().to_string()).filter(|v| !v.is_empty())?;
     Some(Client { id, secret })
 }
 
-/// The consent screen's address (connections.ts googleUrl / microsoftUrl).
-fn authorize_url(p: &Provider, client: &Client, redirect: &str, state: &str, challenge: &str) -> String {
+/// Where the providers are: the real addresses, or a test's local server (set on the context, never from the
+/// environment).
+struct Urls {
+    google_token: String,
+    ms_token: String,
+    ads: AdsUrls,
+}
+
+fn urls(ctx: &Ctx) -> Urls {
+    let o = |name: &str, default: &str| ctx.env_override(name).unwrap_or_else(|| default.to_string());
+    let d = AdsUrls::default();
+    Urls {
+        google_token: o("TEST_GOOGLE_TOKEN_URL", GOOGLE_TOKEN),
+        ms_token: o("TEST_MS_TOKEN_URL", MS_TOKEN),
+        ads: AdsUrls { meta_dialog: o("TEST_META_DIALOG", &d.meta_dialog), meta_graph: o("TEST_META_GRAPH", &d.meta_graph), google_ads: o("TEST_GOOGLE_ADS", &d.google_ads) },
+    }
+}
+
+/// The consent screen's address (connections.ts googleUrl / microsoftUrl; Meta's login dialog).
+fn authorize_url(ctx: &Ctx, p: &Provider, client: &Client, redirect: &str, state: &str, challenge: &str) -> String {
+    if p.kind == Kind::Meta {
+        let config = env_value(ctx, "META_ADS_LOGIN_CONFIG_ID").map(|c| c.trim().to_string()).filter(|c| !c.is_empty());
+        return ads::meta_authorize_url(&urls(ctx).ads, &client.id, redirect, state, config.as_deref());
+    }
     let scope = p.scopes.join(" ");
     let mut pairs: Vec<(&str, &str)> = vec![("client_id", &client.id), ("redirect_uri", redirect), ("response_type", "code"), ("scope", &scope), ("state", state), ("code_challenge", challenge), ("code_challenge_method", "S256")];
     if p.microsoft {
@@ -204,9 +234,8 @@ async fn connections(req: Request) -> Result<Reply, ApiError> {
     match action.as_str() {
         "status" | "cancel" => {
             let id = text(b.get("flow"));
-            let Some(flow) = with_flows(|m| m.get(&id).cloned()) else {
-                // A flow the engine started (Google Ads, Meta).
-                return forward_to_engine(&req);
+            let Some(flow) = with_flows(|m| m.get(&id).cloned()).filter(|f| f.owner == me) else {
+                return Ok(Reply::message(404, "That connection attempt has ended. Try again."));
             };
             if flow.owner != me {
                 return Ok(Reply::message(404, "That connection attempt has ended. Try again."));
@@ -230,9 +259,6 @@ async fn start(req: Request, b: Value, me: String) -> Result<Reply, ApiError> {
     let id = text(b.get("provider"));
     if NOT_YET.contains(&id.as_str()) {
         return Ok(Reply::message(501, "Connecting this account isn't available in the Mac app yet."));
-    }
-    if IN_ENGINE.contains(&id.as_str()) {
-        return forward_to_engine(&req);
     }
     let Some(p) = provider(&id) else { return Ok(Reply::message(404, "Unknown account type.")) };
     let Some(client) = client_for(&req.ctx, &p) else { return Ok(Reply::message(409, &format!("Connecting {} isn't available yet.", p.label))) };
@@ -274,7 +300,7 @@ async fn start(req: Request, b: Value, me: String) -> Result<Reply, ApiError> {
     let stop = Abort::default();
     with_flows(|m| m.insert(flow_id.clone(), Flow { owner: me, status: "waiting", message: None, next, stop: stop.clone() }));
 
-    let to_open = authorize_url(&p, &client, &redirect, &state, &challenge);
+    let to_open = authorize_url(&ctx, &p, &client, &redirect, &state, &challenge);
     let fid = flow_id.clone();
     let ws_id = ws.map(|w| w.id);
     tauri::async_runtime::spawn(async move {
@@ -370,7 +396,11 @@ async fn google_lists(token: &str) -> (Vec<String>, Vec<Value>) {
 
 #[allow(clippy::too_many_arguments)]
 async fn complete(ctx: &Ctx, caller: &Caller, p: &Provider, client: &Client, ws: Option<&str>, code: &str, redirect: &str, verifier: &str) -> Result<String, String> {
-    let token_url = if p.microsoft { MS_TOKEN } else { GOOGLE_TOKEN };
+    if p.kind == Kind::Meta {
+        return complete_meta(ctx, caller, client, ws, code, redirect).await;
+    }
+    let u = urls(ctx);
+    let token_url = if p.microsoft { u.ms_token.as_str() } else { u.google_token.as_str() };
     let scope = p.scopes.join(" ");
     let mut form: Vec<(&str, &str)> = vec![("grant_type", "authorization_code"), ("code", code), ("redirect_uri", redirect), ("client_id", &client.id), ("client_secret", &client.secret), ("code_verifier", verifier)];
     if p.microsoft {
@@ -397,7 +427,8 @@ async fn complete(ctx: &Ctx, caller: &Caller, p: &Provider, client: &Client, ws:
         }
     }
     let address = address_from_id_token(t.get("id_token").and_then(Value::as_str)).ok_or_else(|| format!("{} didn't say which account you signed in with. Try again.", p.label))?;
-    let sealed = seal_for(ctx, refresh).ok_or("This Mac can't encrypt the connection yet. Restart climbOS and try again.")?;
+    let secret = if p.kind == Kind::GoogleAds { json!({ "refresh_token": refresh }).to_string() } else { refresh.to_string() };
+    let sealed = seal_for(ctx, &secret).ok_or("This Mac can't encrypt the connection yet. Restart climbOS and try again.")?;
     let scopes = json!(scopes_of(&t));
     let ws = json!(ws);
     let saved = match p.kind {
@@ -405,6 +436,16 @@ async fn complete(ctx: &Ctx, caller: &Caller, p: &Provider, client: &Client, ws:
             let (sites, properties) = google_lists(access).await;
             call_as(ctx, caller, "save_connection", &[("ws", ws), ("provider_in", json!("google")), ("external_id_in", json!(address)), ("label", json!(address)), ("scopes_in", scopes), ("secret", json!(sealed)), ("settings_in", json!({ "searchConsoleSites": sites, "analyticsProperties": properties }))]).await
         }
+        Kind::GoogleAds => {
+            let developer = env_value(ctx, "GOOGLE_ADS_DEVELOPER_TOKEN").unwrap_or_default().trim().to_string();
+            let now = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
+            let settings = match ads::google_discover_customers(&u.ads, access, &developer).await {
+                Ok(customers) => json!({ "customers": customers, "discoveredAt": now, "discoveryError": null }),
+                Err(_) => json!({ "customers": [], "discoveredAt": now, "discoveryError": "Couldn't list the ad accounts." }),
+            };
+            call_as(ctx, caller, "save_connection", &[("ws", ws), ("provider_in", json!("google_ads")), ("external_id_in", json!(address)), ("label", json!(address)), ("scopes_in", scopes), ("secret", json!(sealed)), ("settings_in", settings)]).await
+        }
+        Kind::Meta => unreachable!("Meta saves in complete_meta"),
         Kind::Gmail | Kind::Outlook => {
             let provider = if p.kind == Kind::Gmail { "gmail" } else { "outlook" };
             call_as(ctx, caller, "save_outreach_mailbox", &[("ws", ws), ("provider_in", json!(provider)), ("address_in", json!(address)), ("scopes_in", scopes), ("secret", json!(sealed))]).await
@@ -415,6 +456,35 @@ async fn complete(ctx: &Ctx, caller: &Caller, p: &Provider, client: &Client, ws:
         }
     };
     saved.map(|_| address).map_err(|e| readable(&e, &format!("We couldn't connect {}. Try again.", p.label)))
+}
+
+/// Meta's exchange (no PKCE, a long-lived access token instead of a refresh token), discovery and save.
+async fn complete_meta(ctx: &Ctx, caller: &Caller, client: &Client, ws: Option<&str>, code: &str, redirect: &str) -> Result<String, String> {
+    let u = urls(ctx).ads;
+    let fallback = "We couldn't connect Meta. Try again.".to_string();
+    let log = |e: &ads::AdsError| eprintln!("[connections] meta-ads failed: {e}");
+    let (mut token, mut expires) = ads::meta_exchange_code(&u, &client.id, &client.secret, redirect, code).await.map_err(|e| (log(&e), fallback.clone()).1)?;
+    // A token from a code is normally long-lived already; swap it if not.
+    if expires.is_some_and(|at| at - chrono::Utc::now().timestamp_millis() < WEEK_MS) {
+        (token, expires) = ads::meta_long_lived_token(&u, &client.id, &client.secret, &token).await.map_err(|e| (log(&e), fallback.clone()).1)?;
+    }
+    let proof = ads::meta_app_secret_proof(&token, &client.secret);
+    let found = ads::meta_discover(&u, &token, Some(&proof)).await.map_err(|e| (log(&e), fallback.clone()).1)?;
+    let user_id = found["user"]["id"].as_str().unwrap_or("").to_string();
+    if user_id.is_empty() {
+        return Err("Meta didn't say who signed in. Try again.".into());
+    }
+    let name = found["user"]["name"].as_str().unwrap_or("").to_string();
+    let expires_at = expires.and_then(chrono::DateTime::from_timestamp_millis).map(|d| d.to_rfc3339_opts(chrono::SecondsFormat::Millis, true));
+    let tokens = json!({ "access_token": token, "expires_at": expires_at });
+    let sealed = seal_for(ctx, &tokens.to_string()).ok_or("This Mac can't encrypt the connection yet. Restart climbOS and try again.")?;
+    let scopes = if super::env_set(ctx, "META_ADS_LOGIN_CONFIG_ID") { json!([]) } else { json!(ads::META_ADS_SCOPES) };
+    let now = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
+    let settings = json!({ "adAccounts": found["adAccounts"], "pages": found["pages"], "tokenExpiresAt": expires_at, "discoveredAt": now, "discoveryError": null });
+    call_as(ctx, caller, "save_connection", &[("ws", json!(ws)), ("provider_in", json!("meta_ads")), ("external_id_in", json!(user_id)), ("label", json!(name)), ("scopes_in", scopes), ("secret", json!(sealed)), ("settings_in", settings)])
+        .await
+        .map(|_| name)
+        .map_err(|e| readable(&e, &fallback))
 }
 
 /// For tests: the flow's state.
@@ -430,9 +500,10 @@ mod tests {
     #[test]
     fn consent_urls_and_tokens() {
         let c = Client { id: "cid".into(), secret: "s".into() };
-        let g = authorize_url(&provider("gmail").unwrap(), &c, "http://127.0.0.1:5/callback", "st", "ch");
+        let ctx = Ctx::new(std::env::temp_dir(), None, None);
+        let g = authorize_url(&ctx, &provider("gmail").unwrap(), &c, "http://127.0.0.1:5/callback", "st", "ch");
         assert!(g.starts_with("https://accounts.google.com/o/oauth2/v2/auth?client_id=cid&redirect_uri=http%3A%2F%2F127.0.0.1%3A5%2Fcallback&response_type=code&scope=openid+email+https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fgmail.modify&state=st&code_challenge=ch&code_challenge_method=S256&access_type=offline&prompt=consent"));
-        let m = authorize_url(&provider("outlook").unwrap(), &c, "r", "st", "ch");
+        let m = authorize_url(&ctx, &provider("outlook").unwrap(), &c, "r", "st", "ch");
         assert!(m.contains("response_mode=query&prompt=select_account"));
         let token = format!("x.{}.y", URL_SAFE_NO_PAD.encode(r#"{"email":" Person@Example.com "}"#));
         assert_eq!(address_from_id_token(Some(&token)), Some("person@example.com".into()));

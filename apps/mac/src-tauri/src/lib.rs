@@ -51,6 +51,9 @@ pub mod directory;
 pub mod gateway;
 mod postgres;
 mod postgres_move;
+/// The interface track (docs/native-rust-plan.md section 5): menus, window chrome, the bridge, menu bar icon, Quick Add,
+/// Share and drag-out. Its hooks below are marked "desktop".
+mod desktop;
 mod logfile;
 mod mdns;
 mod mail;
@@ -68,6 +71,14 @@ pub mod tasks;
 pub mod sync;
 pub mod account;
 pub mod runtime;
+// --- native-models slice: error tracking, alerts notifier, smart search (docs/native-rust-plan.md section 3) ---
+mod alert_notifier;
+pub mod compute_api;
+mod error_tracking;
+pub mod native_models;
+pub mod query;
+pub mod search;
+// --- end native-models slice ---
 
 struct Running {
     child: Child,
@@ -209,6 +220,7 @@ fn start_engine(app: &AppHandle) -> Result<(), String> {
         .env("CLIMBOS_SHELL", "tauri")
         // Native PostgreSQL's socket, when it's the database (postgres.rs); the engine connects to it with `pg`.
         .envs(postgres::engine_env())
+        .envs(native_models::engine_env())
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::inherit());
@@ -246,6 +258,10 @@ fn start_engine(app: &AppHandle) -> Result<(), String> {
                             pick_file(handle.clone(), request);
                             continue;
                         }
+                    }
+                    // The launch screen's steps come from the Rust runtime when it runs (runtime/launch.rs).
+                    if (l.contains("\"event\":\"launch\"") || l.contains("\"event\":\"ready\"")) && runtime::launch::owns_launch() {
+                        continue;
                     }
                     if l.contains("\"show_launch\"") || l.contains("\"focus\"") || l.contains("\"ready\"") {
                         window_event(&handle, &l);
@@ -330,13 +346,16 @@ fn quit_cleanly(app: &AppHandle, code: Option<i32>) {
 fn install_quit_item(app: &AppHandle) -> tauri::Result<()> {
     use tauri::menu::{MenuItem, MenuItemKind};
     let Some(menu) = app.menu() else { return Ok(()) };
-    let Some(MenuItemKind::Submenu(app_menu)) = menu.items()?.into_iter().next() else { return Ok(()) };
-    let items = app_menu.items()?;
-    let at = items.iter().position(|i| matches!(i, MenuItemKind::Predefined(p) if p.text().map(|t| t.starts_with("Quit")).unwrap_or(false)));
-    let Some(at) = at else { return Ok(()) };
-    app_menu.remove_at(at)?;
-    let quit = MenuItem::with_id(app, QUIT_ID, format!("Quit {}", app.package_info().name), true, Some("CmdOrCtrl+Q"))?;
-    app_menu.insert(&quit, at)?;
+    // The menu bar built from data (desktop/menu.rs) already has climbOS's own Quit; otherwise it replaces the standard one.
+    if desktop::menu::item(app, QUIT_ID).is_none() {
+        let Some(MenuItemKind::Submenu(app_menu)) = menu.items()?.into_iter().next() else { return Ok(()) };
+        let items = app_menu.items()?;
+        let at = items.iter().position(|i| matches!(i, MenuItemKind::Predefined(p) if p.text().map(|t| t.starts_with("Quit")).unwrap_or(false)));
+        let Some(at) = at else { return Ok(()) };
+        app_menu.remove_at(at)?;
+        let quit = MenuItem::with_id(app, QUIT_ID, format!("Quit {}", app.package_info().name), true, Some("CmdOrCtrl+Q"))?;
+        app_menu.insert(&quit, at)?;
+    }
     app.on_menu_event(|app, event| {
         if event.id().as_ref() == QUIT_ID {
             quit_cleanly(app, None);
@@ -540,6 +559,11 @@ pub(crate) fn shell_command(app: &AppHandle, command: &str, params: &serde_json:
         "render_page" => page_reader::render(app, params),
         // A macOS notification for an alert (alerts.rs, src/engine/alert-notifier.ts).
         "notify" => alerts::notify(app, params),
+        // Rows arrived from elsewhere (Directory auto-apply, src/engine/directory/merged.ts): the Rust sync center.
+        "sync.note_arrived" => {
+            sync::note_arrived(params.get("count").and_then(serde_json::Value::as_u64).unwrap_or(0) as usize);
+            Ok(serde_json::Value::Null)
+        }
         c if c.starts_with("models.") => models::handle(c, params, &|event| emit(event)),
         // Common Crawl's rank file, read in place by the window's enrichment (src/window/shims/cc-ranks.ts).
         "ranks.read" => background::ranks_read(params),
@@ -565,6 +589,10 @@ fn engine_send(app: AppHandle, webview: tauri::Webview, line: String) -> Result<
     if !launch_page(&webview) {
         return Err("Not allowed here.".into());
     }
+    // The launch screen's own requests: answered by the Rust runtime when it runs (runtime/launch.rs).
+    if runtime::launch::try_answer_line(&app, &line) {
+        return Ok(());
+    }
     let state = app.state::<Engine>();
     let mut guard = state.running.lock().unwrap();
     let running = guard.as_mut().ok_or("The engine isn't running")?;
@@ -577,12 +605,21 @@ fn engine_restart(app: AppHandle, webview: tauri::Webview) -> Result<(), String>
     if !launch_page(&webview) {
         return Err("Not allowed here.".into());
     }
+    // The Rust runtime couldn't start: try it again (its launch steps follow on the "engine" channel).
+    let _ = runtime::retry(&app);
     stop_engine(&app);
     start_engine(&app)
 }
 
+/// Whether the Node engine is running (the Rust runtime serves the interface's bundle itself when it isn't).
+pub(crate) fn engine_running(app: &AppHandle) -> bool {
+    app.state::<Engine>().running.lock().map(|g| g.is_some()).unwrap_or(false)
+}
+
 pub fn run() {
     perf::started();
+    // Panics and reported problems go to error tracking (only in builds with a DSN baked in).
+    error_tracking::start();
     let mut builder = tauri::Builder::default();
     // One running copy per data folder: launching climbOS again brings the open window forward instead of starting
     // a second engine on the same database. Registered first, as the plugin requires. A scratch data folder
@@ -606,6 +643,8 @@ pub fn run() {
         // The interface without a local web server: the desktop bundle and its data calls (app_scheme.rs, stage 5).
         .register_asynchronous_uri_scheme_protocol(app_scheme::SCHEME, app_scheme::protocol)
         .manage(Engine::default())
+        // desktop: marks the interface before its first paint and lists what the app offers (desktop/bridge.rs).
+        .plugin(desktop::plugin(env!("CARGO_PKG_VERSION")))
         // Signed out: whatever page the web app loads next, the window goes back to the sign-in screen.
         .on_page_load(|webview, payload| {
             if payload.event() == tauri::webview::PageLoadEvent::Finished && webview.label() == "main" {
@@ -613,10 +652,18 @@ pub fn run() {
                 app_feel::mark_page(webview);
                 go_to_launch_page(webview);
             }
+            // desktop: the window's state on <html>, the menus' state, the menu bar icon.
+            if payload.event() == tauri::webview::PageLoadEvent::Finished && desktop::bridge::WINDOWS.contains(&webview.label()) {
+                desktop::page_loaded(webview);
+            }
         })
+        // desktop: focus, full screen and the quick-add panel losing focus.
+        .on_window_event(desktop::window_event)
         .invoke_handler(tauri::generate_handler![
             engine_send,
             engine_restart,
+            // desktop: the interface's one bridge to the app (desktop/bridge.rs).
+            desktop::desktop_call,
             // The background window's commands (background.rs, stage 3); each checks it's called from that window.
             background::bg_config,
             background::bg_log,
@@ -712,6 +759,8 @@ pub fn run() {
             if let Some(data) = data.clone() {
                 api::install(app.handle(), data);
             }
+            // The desktop bundle's place, so climbos:// serves it without waiting for the engine (app_scheme.rs).
+            app_scheme::install(app.handle());
             if let Some(data) = data.clone() {
                 if let Err(e) = background::install(app.handle(), data) {
                     eprintln!("{e}");
@@ -721,20 +770,41 @@ pub fn run() {
             alerts::install(app.handle());
             // Local compute: the idle monitor's start/stop events go to the engine as shell events (compute.rs).
             let handle = app.handle().clone();
-            compute::set_emitter(std::sync::Arc::new(move |event| shell_event(&handle, event)));
+            compute::set_emitter(std::sync::Arc::new(move |event| {
+                // Someone touched the Mac: a boosted heavy job drops back to everyday limits at once (native_models.rs).
+                if event.get("kind").and_then(serde_json::Value::as_str) == Some("stop") {
+                    native_models::input();
+                }
+                shell_event(&handle, event)
+            }));
+            // desktop: the menu bar from data, the window chrome, the menu bar icon and Quick Add. Before updates::install,
+            // which finds its two items in this menu.
+            desktop::install(app.handle(), updates::beta());
             if let Err(e) = updates::install(app.handle()) {
                 eprintln!("Updates: {e}");
             }
-            // After updates::install, which sets the app menu.
+            // After the menu is set (desktop::install, or updates::install's default menu).
             if let Err(e) = install_quit_item(app.handle()) {
                 eprintln!("Quit menu item: {e}");
             }
+            // SIGTERM and SIGINT quit through the same clean path as ⌘Q, so PostgreSQL stops with climbOS (postgres.rs).
+            let handle = app.handle().clone();
+            postgres::on_terminate(move || quit_cleanly(&handle, None));
             perf::mark("setup");
             // Native PostgreSQL starts first (postgres.rs); the engine starts once it's ready (or climbOS stays on
             // PGlite), so it gets the socket's address.
             let start = |app: &AppHandle| {
                 // The Rust job runner, on native PostgreSQL only (api/jobs.rs); nothing to do without Rust kinds.
                 api::jobs::start_app_runner();
+                // On native PostgreSQL the models manager, smart search and alerts run here (native_models.rs), and
+                // the engine is told to leave them alone.
+                let data = match std::env::var_os("CLIMBOS_DATA_DIR") {
+                    Some(dir) if !dir.is_empty() => Some(PathBuf::from(dir)),
+                    _ => app.path().app_data_dir().ok(),
+                };
+                if let Some(data) = data {
+                    native_models::start(app, data);
+                }
                 if let Err(e) = start_engine(app) {
                     eprintln!("{e}");
                 }
@@ -773,6 +843,8 @@ pub fn run() {
                 postgres::shutdown(Duration::from_secs(10));
                 compute::shutdown();
                 models::unload_all();
+                // Reports still queued go out before the app exits (at most 2 s).
+                error_tracking::flush(Duration::from_secs(2));
                 // A downloaded update the person chose to take "Later" goes in now, after everything has stopped.
                 if let Err(e) = updates::install_ready(app) {
                     eprintln!("Updates: couldn't install the downloaded update: {e}");

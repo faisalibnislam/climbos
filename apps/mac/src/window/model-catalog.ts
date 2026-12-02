@@ -1,12 +1,14 @@
 import type { PGlite } from "@electric-sql/pglite";
 import { ModelManager } from "../engine/models/manager";
 import type { LocalModelsService, ModelCatalog } from "../engine/models/service";
+import { windowShellClient } from "./shell-services";
 
 // The model catalogue in the background window (main's model manager): each model's active pinned version and the
 // gate in force on this Mac, read from what the engine's ModelManager saves (climbos_local.settings
 // "model_manager"), so the window's router loads the same files the engine would. The manager itself (update
-// checks, staging, gates, switches, rollbacks) stays in the engine with the model files. Read-only here: notes of use
-// and errors aren't written back (they would overwrite the engine's newer state); the engine's own calls keep them.
+// checks, staging, gates, switches, rollbacks) runs in the Rust app on native PostgreSQL (src-tauri/src/models/manager),
+// else in the engine. Read-only here: notes of use and errors go to the Rust manager (`models.note`, which ignores
+// them when it isn't running), never written to the state from here.
 
 export class WindowModelCatalog implements ModelCatalog {
   private readonly manager: ModelManager;
@@ -39,8 +41,12 @@ export class WindowModelCatalog implements ModelCatalog {
   gate<G extends Parameters<ModelCatalog["gate"]>[0]>(base: G): G {
     return this.manager.gate(base);
   }
-  noteUsed(): void {}
-  noteError(): void {}
+  noteUsed(name: string): void {
+    void windowShellClient().request("models.note", { name }, 5_000).catch(() => undefined);
+  }
+  noteError(name: string, error: string): void {
+    void windowShellClient().request("models.note", { name, error }, 5_000).catch(() => undefined);
+  }
   busy(): string | null {
     return null;
   }

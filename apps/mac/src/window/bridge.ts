@@ -7,6 +7,7 @@ import type { Runtime } from "./runtime";
 import { shell, type BridgeEvent } from "./shell";
 import { engineAnswered } from "./engine-ask";
 import { count, jsonBytes, tracing } from "./mem-trace";
+import { modelsGate, modelsGated, type GateAsk } from "./models-gate";
 
 // The Node engine's requests to this window (CLIMBOS_RUNTIME=window), while
 // the engine still serves the Next.js interface: it forwards each Supabase
@@ -70,6 +71,11 @@ export function serveBridge(ready: Promise<Runtime>, early: { status: () => Reco
         else run?.resolve();
         return null;
       }
+      // The Rust models manager's quality gate (models-gate.ts): the features' own code runs here.
+      case "window.models.gated":
+        return modelsGated();
+      case "window.models.gate":
+        return modelsGate(params as GateAsk);
       // The engine's answer to one of this window's questions (engine-ask.ts).
       case "window.answer":
         engineAnswered(params as { id: string; result?: unknown; error?: string | null });

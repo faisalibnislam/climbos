@@ -18,7 +18,8 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "~2.12", features = [] }
+# tray-icon: the menu bar icon (src/desktop/tray.rs); the crate is already in Cargo.lock.
+tauri = { version = "~2.12", features = ["tray-icon"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 url = "2"
@@ -75,6 +76,10 @@ ring = "0.17"
 security-framework = "3"
 # The job runner's crontab in local time (already in the tree through Tauri).
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+# The rank file's gzip (api/endpoints/ranks.rs) and the search place list (search/places.rs); already in the tree.
+flate2 = "1"
+# The assistant's masking needs look-around (JavaScript's patterns, packages/plan/src/assistant/mask.ts); already in the tree.
+fancy-regex = "0.17"
 # --- end native-api
 # Admin › Data in Rust (src/data/, native-data branch; docs/native-rust-plan.md section 3): ids, folder walks and
 # checksums' hex (chrono comes with native-api), all already in the tree.
@@ -82,6 +87,13 @@ uuid = { version = "1", features = ["v4"] }
 walkdir = "2"
 hex = "0.4"
 # --- native-sync: team sync, the relay and sign-in (src/sync/, src/account/, src/runtime/) use ring above too.
+# --- native-outreach: time zones for the outreach engine's sending windows (src/tasks/outreach/time.rs), read from
+# macOS's /usr/share/zoneinfo like the window's Intl. Already in Cargo.lock (through serde_with); nothing new downloaded.
+jiff = { version = "=0.2.46", default-features = false, features = ["std", "tzdb-zoneinfo"] }
+# Reading mail (src/tasks/outreach/parse.rs): Stalwart's mail-parser (Apache-2.0 OR MIT), approved by the owner
+# 2026-12-03; full_encoding reads legacy charsets as the window's postal-mime does (encoding_rs, already in the tree).
+mail-parser = { version = "0.11", default-features = false, features = ["full_encoding"] }
+# --- end native-outreach
 # The Directory: DuckDB, imports, clean-up rules and the Tantivy index (directory/, stage 2).
 climbos-directory = { path = "directory" }
 # Readers, sources and databases (src/directory/databases.rs): live MySQL/MariaDB imports, read only, over the
@@ -90,6 +102,12 @@ mysql_async = { version = "=0.37.1", default-features = false, features = ["mini
 # Import and the other jobs (src/directory/company_import.rs): People Data Labs' zip and gzip archives unpacked in
 # Rust instead of macOS ditto and Node's zlib (the version calamine already brings).
 zip = { version = "=9.9.0", default-features = false, features = ["deflate"] }
+# --- native-models slice (models manager, search, alerts, error tracking; docs/native-rust-plan.md section 3) ---
+# Error tracking (src/error_tracking.rs): the Sentry client (MIT), errors only. No built-in transport: reports go out
+# through the reqwest 0.12 already in the tree (sentry's own transport would add reqwest 0.13 and native-tls).
+# 0.49.6: 2026-11-16, at least two weeks old.
+sentry = { version = "=0.49.6", default-features = false, features = ["backtrace", "contexts", "panic"] }
+# --- end native-models slice ---
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
