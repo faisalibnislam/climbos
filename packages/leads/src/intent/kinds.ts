@@ -30,6 +30,8 @@ export const SIGNAL_KINDS = [
   "mention",
   "compliance",
   "competitor",
+  // A contact who started in their role within 90 days (their job start date): a buying trigger.
+  "new_in_role",
 ] as const;
 
 export type SignalKind = (typeof SIGNAL_KINDS)[number];
@@ -55,6 +57,7 @@ export const DEFAULT_STRENGTH: Record<SignalKind, number> = {
   mention: 0.45,
   compliance: 0.35,
   competitor: 0.6,
+  new_in_role: 0.75,
 };
 
 export const KIND_LABEL: Record<SignalKind, string> = {
@@ -75,6 +78,7 @@ export const KIND_LABEL: Record<SignalKind, string> = {
   mention: "Public mention",
   compliance: "Compliance",
   competitor: "Competitor",
+  new_in_role: "New in role",
 };
 
 /** One line per kind for the settings page. */
@@ -96,6 +100,7 @@ export const KIND_HELP: Record<SignalKind, string> = {
   mention: "Public Reddit and LinkedIn posts about them, including complaints (Google search through Serper).",
   compliance: "Certifications (ISO 27001, SOC 2, ISO 9001...), security.txt and cookie consent tools on their site.",
   competitor: "Your competitors named on their site, or a competitor's product in their stack.",
+  new_in_role: "People in your leads who started their role in the last 90 days (their job start date from the Directory).",
 };
 
 /** Kinds a workspace can turn off as detectors (engagement is first-party and always kept). */

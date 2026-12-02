@@ -325,6 +325,7 @@ const SIGNAL_WORDS: [SignalKind, string[]][] = [
   ["registry", ["registry", "filings", "companies house", "registry change", "registry changes", "handelsregister"]],
   ["financials", ["financials", "reported accounts", "annual accounts", "annual report", "earnings"]],
   ["compliance", ["compliance", "regulatory", "regulation", "gdpr"]],
+  ["new_in_role", ["new in role", "new in their role", "new in the role", "new in roles", "new in a role", "recently started", "just started", "started recently", "new joiners", "recent joiners"]],
   ["competitor", ["competitor", "competitors", "competition", "competing", "wettbewerber", "concurrents", "competidores", "concorrenti", "concurrenten"]],
 ];
 

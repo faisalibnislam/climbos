@@ -51,6 +51,8 @@ export const KIND_DECAY: DecayProfiles = {
   competitor: [100, 95, 90, 85, 70, 50],
   tender: [100, 100, 95, 85, 50, 10],
   mention: [100, 80, 50, 30, 10, 5],
+  // Dated from the day they started: a new person is open to change for about three months.
+  new_in_role: [100, 100, 85, 60, 10, 0],
 };
 
 export function profileFor(kind: string, profiles: DecayProfiles | null | undefined): readonly number[] {

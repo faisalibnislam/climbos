@@ -1,3 +1,4 @@
+import { formatGeoValue, mapDepartmentValue, mapSeniorityValue, parseGeo, parseJobStart } from "@climbos/leads/directory-fields";
 import { createHash, randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
 import { existsSync, rmSync } from "node:fs";
@@ -278,7 +279,9 @@ export function directoryRpc(deps: DirectoryRpcDeps): { rpc: Map<string, RpcOver
       // Copy the chosen people from Parquet into public.directory_people, where the database function finds them.
       const people = await duckRows<Record<string, unknown>>(
         `select id, email, email_domain, full_name, first_name, last_name, title, company_name, company_domain, website, phone, linkedin_url,
-           city, state, country, region_blocked, email_status, extra, dataset_ids from ${store.visibleSql()} where id in (${ids.map(() => "?").join(", ")})`,
+           city, state, country, region_blocked, email_status, extra, dataset_ids, job_start_date,
+           round(try_cast(split_part(split_part(geo, ';', 1), ',', 1) as double), 2) as geo_lat, round(try_cast(split_part(split_part(geo, ';', 1), ',', 2) as double), 2) as geo_lng
+         from ${store.visibleSql()} where id in (${ids.map(() => "?").join(", ")})`,
         ids,
       );
       await pg.db.transaction(async (tx) => {
@@ -286,18 +289,20 @@ export function directoryRpc(deps: DirectoryRpcDeps): { rpc: Map<string, RpcOver
           if (p.email) await tx.query("delete from public.directory_people where email = $1 and id <> $2", [p.email, p.id]);
           await tx.query(
             `insert into public.directory_people (id, email, email_domain, full_name, first_name, last_name, title, company_name, company_domain,
-               website, phone, linkedin_url, city, state, country, region_blocked, email_status, extra, dataset_ids)
+               website, phone, linkedin_url, city, state, country, region_blocked, email_status, extra, dataset_ids, job_start_date, geo_lat, geo_lng)
              overriding system value
-             values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18::jsonb, $19::uuid[])
+             values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18::jsonb, $19::uuid[], $20, $21, $22)
              on conflict (id) do update set email = excluded.email, email_domain = excluded.email_domain, full_name = excluded.full_name,
                first_name = excluded.first_name, last_name = excluded.last_name, title = excluded.title, company_name = excluded.company_name,
                company_domain = excluded.company_domain, website = excluded.website, phone = excluded.phone, linkedin_url = excluded.linkedin_url,
                city = excluded.city, state = excluded.state, country = excluded.country, region_blocked = excluded.region_blocked,
-               email_status = excluded.email_status, extra = excluded.extra, dataset_ids = excluded.dataset_ids, updated_at = now()`,
+               email_status = excluded.email_status, extra = excluded.extra, dataset_ids = excluded.dataset_ids, job_start_date = excluded.job_start_date,
+               geo_lat = excluded.geo_lat, geo_lng = excluded.geo_lng, updated_at = now()`,
             [
               p.id, p.email, p.email_domain, p.full_name, p.first_name, p.last_name, p.title, p.company_name, p.company_domain, p.website,
               p.phone, p.linkedin_url, p.city, p.state, p.country, p.region_blocked, p.email_status, p.extra ?? "{}",
               `{${(p.dataset_ids as string[]).join(",")}}`,
+              p.job_start_date ?? null, p.geo_lat ?? null, p.geo_lng ?? null,
             ],
           );
         }
@@ -605,6 +610,18 @@ export function directoryRpc(deps: DirectoryRpcDeps): { rpc: Map<string, RpcOver
         return countryCode(t);
       case "email_status":
         return ["unverified", "valid", "risky", "invalid"].includes(t) ? t : null;
+      case "job_start_date": {
+        const r = parseJobStart(t);
+        return r?.ok ? r.value : null;
+      }
+      case "seniority":
+        return mapSeniorityValue(t);
+      case "department":
+        return mapDepartmentValue(t);
+      case "geo": {
+        const r = parseGeo(t);
+        return r?.ok ? formatGeoValue(r.geo) : null;
+      }
       default:
         return t.slice(0, 300);
     }

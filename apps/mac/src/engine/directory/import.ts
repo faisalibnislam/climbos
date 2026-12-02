@@ -751,8 +751,12 @@ function freeDisk(dir: string): number {
 
 const FIELDS = [
   "email_domain", "full_name", "first_name", "last_name", "title", "company_name", "company_domain", "website", "phone",
-  "linkedin_url", "city", "state", "country",
+  "linkedin_url", "city", "state", "country", "job_start_date", "seniority", "department", "geo",
 ] as const;
+/** Staged columns a merge field is read from when they differ: the merged record keeps only what a seniority or department column said. */
+const STAGED: Partial<Record<(typeof FIELDS)[number], string>> = { seniority: "seniority_column", department: "department_column" };
+/** Places filled from coordinates get their own, lower-ranked source ("geo:ds:<id>", model.ts DEFAULT_TRUST.from_geo). */
+const GEO_PLACES = ["city", "state", "country"] as const;
 
 /**
  * Merges the staged rows with the current directory by the field rules of
@@ -792,12 +796,23 @@ export function mergeSql(
   const key = "case when email is not null then 'e:' || email else 'l:' || linkedin_url end";
   const tok = lit(opts.token);
   const ex = `(select 'i:' || id as g, * from ${store.peopleSql()} where true ${notErased})`;
-  const nw0 = `(select ${key} as k, email, ${FIELDS.map((f) => `${hide(f)} as ${f}`).join(", ")}, coalesce(domain_from_email, false) as domain_from_email, region_blocked, ${hide("extra")} as extra, ord
+  const nw0 = `(select ${key} as k, email, ${FIELDS.map((f) => `${hide(STAGED[f] ?? f)} as ${f}`).join(", ")}, coalesce(domain_from_email, false) as domain_from_email,
+      ${GEO_PLACES.map((p) => `coalesce(place_from_geo.${p}, false) as ${p}_geo`).join(", ")}, region_blocked, ${hide("extra")} as extra, ord
     from read_parquet(${lit(staged)}) where reason is null)`;
   const nw = `(select coalesce('i:' || m.id, n.k) as g, n.* from ${nw0} n left join read_parquet(${lit(opts.keyMapFile)}) m on m.k = n.k)`;
   // A company domain taken from the email address gets its own, lower-ranked source ("email:ds:<id>").
-  const tk = tokStruct(tok, (f) => (f === "email_status" ? null : f), { company_domain: `case when domain_from_email then ${lit(`email:${opts.token}`)} else ${tok} end` });
-  const sparseTk = `{${MERGE_FIELDS.map((f) => `'${f}': ${f === "company_domain" ? `case when domain_from_email and company_domain is not null then ${lit(`email:${opts.token}`)} end` : "null::varchar"}`).join(", ")}}::${PROV_TYPE}`;
+  const geoTok = lit(`geo:${opts.token}`);
+  const tk = tokStruct(tok, (f) => (f === "email_status" ? null : f), {
+    company_domain: `case when domain_from_email then ${lit(`email:${opts.token}`)} else ${tok} end`,
+    ...Object.fromEntries(GEO_PLACES.map((p) => [p, `case when ${p}_geo then ${geoTok} else ${tok} end`])),
+  });
+  const sparseTk = `{${MERGE_FIELDS.map((f) => `'${f}': ${
+    f === "company_domain"
+      ? `case when domain_from_email and company_domain is not null then ${lit(`email:${opts.token}`)} end`
+      : (GEO_PLACES as readonly string[]).includes(f)
+        ? `case when ${f}_geo and ${f} is not null then ${geoTok} end`
+        : "null::varchar"
+  }`).join(", ")}}::${PROV_TYPE}`;
   const now = "now()::timestamp";
   // Small row groups: each writing thread buffers one in memory, outside DuckDB's cap, and these rows are wide.
   const copyTo = (sql: string, out: string, extra = "") => `copy (${sql}) to ${lit(out)} (format parquet, compression zstd, row_group_size 20000${extra})`;

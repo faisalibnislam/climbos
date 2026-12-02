@@ -4,6 +4,7 @@ import type { DuckDBConnection } from "./duck";
 import { lit, partitionBudgetSql, rows } from "./duck";
 import { dirBytes } from "./store";
 import { dirHost } from "./host";
+import { withStub } from "./schema";
 import { BLOCKED_LIST_SQL, COMPANY_VALUE_KEY_SQL, type OverlaySql } from "./ai-clean/overlay";
 
 // The search table (docs/Plan.md 10.17, "searches across the whole database
@@ -39,6 +40,10 @@ type Manifest = {
   text?: string | null;
 };
 
+/** A stored job start ("2017-06-01", "2017-06", "2017") as the day filters use: a month's 1st, a year's 1 January. */
+export const JOB_START_DAY = (col: string) =>
+  `case length(${col}) when 10 then try_cast(${col} as date) when 7 then try_cast(${col} || '-01' as date) when 4 then try_cast(${col} || '-01-01' as date) end`;
+
 /** Lower-case words of a text, as " word word " so a word prefix is `contains(x, ' ' || prefix)`. */
 const words = (col: string) => `' ' || trim(regexp_replace(lower(strip_accents(coalesce(${col}, ''))), '[^a-z0-9]+', ' ', 'g')) || ' '`;
 
@@ -46,6 +51,8 @@ export const SEARCH_COLUMNS = [
   "id", "full_name", "title", "company_name", "company_domain", "city", "state", "country", "email", "email_domain", "email_status", "has_phone",
   "linkedin_url", "sources", "updated_at", "seniority", "department", "email_class", "has_work_email", "technologies", "industry", "employees_n",
   "revenue_n", "founded_y", "kn", "kt", "kc",
+  // Job start (as stored, with its precision, and the day filters use) and the rounded centre of the geo location.
+  "job_start_date", "job_start_d", "geo_lat", "geo_lng",
 ] as const;
 const COLS = SEARCH_COLUMNS.join(", ");
 
@@ -67,12 +74,16 @@ export function searchRowsSql(people: string, companies: string | null, clean: O
   select p.id, p.full_name, p.title, ${company} as company_name, p.company_domain, ${place("city")} as city, ${place("state")} as state, ${place("country")} as country,
     p.email, p.email_domain, p.email_status,
     p.phone is not null as has_phone, p.linkedin_url, len(p.dataset_ids) as sources, p.updated_at,
-    ${t ? "coalesce(ot.seniority, seniority_of(p.title))" : "seniority_of(p.title)"} as seniority, ${t ? "coalesce(ot.department, department_of(p.title))" : "department_of(p.title)"} as department,
+    -- A seniority or department column of the file wins; then the AI clean-up's reading of the title, then the title rules.
+    coalesce(p.seniority, ${t ? "ot.seniority, seniority_of(p.title)" : "seniority_of(p.title)"}) as seniority, coalesce(p.department, ${t ? "ot.department, department_of(p.title)" : "department_of(p.title)"}) as department,
     coalesce(email_class(p.email, p.company_domain, p.company_name), case when p.other_emails is not null then 'role' end) as email_class,
     coalesce(list_bool_or(list_transform(p.emails, e -> e.kind = 'work')), email_class(p.email, p.company_domain, p.company_name) = 'work', false) as has_work_email,
     technologies_of(p.extra) as technologies,
     ${companies ? "co.industry, co.employees_n, co.revenue_n, co.founded_y" : "null::varchar as industry, null::bigint as employees_n, null::bigint as revenue_n, null::integer as founded_y"},
-    ${words("p.full_name")} as kn, ${words("p.title")} as kt, ${words(company)} as kc
+    ${words("p.full_name")} as kn, ${words("p.title")} as kt, ${words(company)} as kc,
+    p.job_start_date, ${JOB_START_DAY("p.job_start_date")} as job_start_d,
+    -- The centre, already rounded to two decimals when stored (never more precise).
+    round(try_cast(split_part(split_part(p.geo, ';', 1), ',', 1) as double), 2) as geo_lat, round(try_cast(split_part(split_part(p.geo, ';', 1), ',', 2) as double), 2) as geo_lng
   from ${people} p
   ${companies ? `left join (select c.key, ${ind ? "coalesce(oi.industry, industry_std(c.industry))" : "industry_std(c.industry)"} as industry, employees_num(c.employees) as employees_n, revenue_num(c.revenue) as revenue_n, founded_year(c.founded) as founded_y
     from ${companies} c ${ind ? `left join ${ind} oi on oi.key = aic_key(c.industry)` : ""}) co on co.key = 'd:' || p.company_domain` : ""}
@@ -111,13 +122,13 @@ export class SearchTable {
   private deltaSql(): string | null {
     const d = this.manifest.delta;
     if (!d.length) return null;
-    return `(select * from read_parquet([${d.map((f) => lit(join(this.root, f))).join(", ")}], union_by_name = true) qualify row_number() over (partition by id order by seq desc) = 1)`;
+    return `(select * from read_parquet(${withStub(this.root, "search-delta", d.map((f) => join(this.root, f)))}, union_by_name = true, hive_partitioning = false) qualify row_number() over (partition by id order by seq desc) = 1)`;
   }
 
   /** The current search rows (version overlaid with deltas), with `part` (country or 'none') for folder pruning. */
   sql(): string {
     const m = this.manifest;
-    const base = `(select ${COLS}, part from read_parquet(${lit(join(this.root, m.base!, "rows", "**", "*.parquet"))}, hive_partitioning = true, union_by_name = true))`;
+    const base = `(select ${COLS}, part from read_parquet(${withStub(this.root, "search", [join(this.root, m.base!, "rows", "**", "*.parquet")])}, hive_partitioning = true, union_by_name = true))`;
     const delta = this.deltaSql();
     if (!delta) return base;
     return `(select * from ${base} b anti join ${delta} x on x.id = b.id
@@ -158,7 +169,7 @@ export class SearchTable {
   sampleSql(): string | null {
     const m = this.manifest;
     if (!m.base || !m.sample_rows) return null;
-    return `(select ${COLS}, coalesce(country, 'none') as part from read_parquet(${lit(join(this.root, m.base, "sample.parquet"))}))`;
+    return `(select ${COLS}, coalesce(country, 'none') as part from read_parquet(${withStub(this.root, "search", [join(this.root, m.base, "sample.parquet")])}, union_by_name = true, hive_partitioning = false))`;
   }
 
   /** Builds the whole table from people and companies (one pass, written by country). */

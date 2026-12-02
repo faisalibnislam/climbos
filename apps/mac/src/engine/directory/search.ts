@@ -1,3 +1,4 @@
+import { cleanNear, cleanTimeInRole, nearSql, TIME_IN_ROLE_PRESETS, timeInRoleRange, type Near, type TimeInRole } from "@climbos/leads/directory-fields";
 import type { DuckDBConnection } from "./duck";
 import type { LocalPg } from "../local-supabase/pg";
 import { RestError, type RpcCaller, type RpcOverride } from "../local-supabase/rest";
@@ -42,6 +43,10 @@ export type SearchBody = {
     personalEmailOnly?: boolean;
     /** Show rows the AI clean-up flagged as junk or team inboxes (left out by default). */
     showFlagged?: boolean;
+    /** Time in role: a preset ("3m", "6m", "12m", "1-3y", "3y+") or a custom range of start days. */
+    timeInRole?: TimeInRole;
+    /** Within a distance of a place (directory-fields/geo.ts Near). */
+    near?: Near;
   };
   company?: { names?: StrList; domains?: StrList; industries?: StrList; employees?: Range; revenue?: Range; technologies?: string[]; founded?: Range };
   sort?: { field?: SortField; dir?: "asc" | "desc" };
@@ -54,10 +59,23 @@ type SortField = "relevance" | "name" | "company" | "employees" | "revenue" | "u
 /** Above this many people, facet counts come from the search table's 1% sample. */
 export const SAMPLE_FACETS_ABOVE = 5_000_000;
 
-export const FACETS = ["seniority", "department", "industry", "country", "state", "employees_band", "revenue_band", "email_status", "technologies", "email_class"] as const;
+export const FACETS = ["seniority", "department", "industry", "country", "state", "employees_band", "revenue_band", "email_status", "technologies", "email_class", "time_in_role"] as const;
 type Facet = (typeof FACETS)[number];
 
-const FACET_EXPR: Record<Facet, string> = {
+/** Time in role counts: one count per preset (they overlap: the last 3 months are inside the last 12). */
+export function timeInRoleCountsSql(now: Date = new Date()): string {
+  return TIME_IN_ROLE_PRESETS.map((preset) => `count(*) filter (where ${timeInRoleSql({ preset }, now)}) as "${preset}"`).join(", ");
+}
+/** A Time in role filter on job_start_d (a month's 1st, a year's 1 January). */
+export function timeInRoleSql(t: TimeInRole, now: Date = new Date()): string {
+  const r = timeInRoleRange(t, now);
+  const c = ["job_start_d is not null"];
+  if (r.from) c.push(`job_start_d >= date ${lit(r.from)}`);
+  if (r.to) c.push(`job_start_d <= date ${lit(r.to)}`);
+  return c.join(" and ");
+}
+
+const FACET_EXPR: Record<Exclude<Facet, "time_in_role">, string> = {
   seniority: "seniority",
   department: "department",
   industry: "industry",
@@ -160,6 +178,11 @@ export function compileFilters(b: SearchBody, opts: { text?: boolean } = {}): { 
   if (p.hasWorkEmail === true) add("email_class", "has_work_email");
   if (p.hasWorkEmail === false) add("email_class", "not has_work_email");
   if (p.personalEmailOnly === true) add("email_class", "email_class in ('personal', 'sole_trader') and not has_work_email");
+  const tir = cleanTimeInRole(p.timeInRole);
+  if (tir) add("time_in_role", timeInRoleSql(tir));
+  const near = cleanNear(p.near);
+  // A box on the rounded columns first (cheap, and row groups outside it are skipped), then the exact distance.
+  if (near) add("other", nearSql(near, "geo_lat", "geo_lng"));
 
   incl("company_name", c.names, "other");
   const di = strs(c.domains?.include).map((d) => d.toLowerCase().replace(/^(https?:\/\/)?(www\.)?/, "").replace(/\/.*$/, ""));
@@ -281,6 +304,7 @@ type Row = {
   company_domain: string | null;
   sources: number;
   updated_at: string;
+  job_start_date: string | null;
   _s: string | number;
 };
 
@@ -330,7 +354,7 @@ export function searchOverrides(ctx: SearchContext): { rpc: Map<string, RpcOverr
         rows<Row>(
           c,
           `select id, full_name, title, seniority, department, linkedin_url, city, state, country, email, email_domain, email_status, email_class, has_phone,
-             company_name, company_domain, sources, updated_at, ${sort.expr} as _s
+             company_name, company_domain, sources, updated_at, job_start_date, ${sort.expr} as _s
            from ${base} where true ${where.map((w) => `and ${w}`).join(" ")} ${cur}
            order by ${sort.expr} ${dir}, id limit ${batch}`,
         ),
@@ -375,6 +399,10 @@ export function searchOverrides(ctx: SearchContext): { rpc: Map<string, RpcOverr
       withConn(async (c) => {
         const others = conds.filter((x) => x.group !== f);
         const fb = searchBase(store, model, words, others.some((x) => x.company) || COMPANY_FACETS.has(f), { sample: sampled, showFlagged: b.person?.showFlagged === true });
+        if (f === "time_in_role") {
+          const [r] = await rows<Record<string, number>>(c, `select ${timeInRoleCountsSql()} from ${fb} where true ${others.map((x) => `and (${x.sql})`).join(" ")}`);
+          return TIME_IN_ROLE_PRESETS.map((value) => ({ value, count: sampled ? Math.round(Number(r?.[value] ?? 0) * scale) : Number(r?.[value] ?? 0) })).filter((x) => x.count > 0);
+        }
         const got = await rows<{ value: string; count: number }>(
           c,
           `select value, count(*) as count from (select ${FACET_EXPR[f]} as value from ${fb} where true ${others.map((x) => `and (${x.sql})`).join(" ")})
@@ -466,6 +494,7 @@ export function searchOverrides(ctx: SearchContext): { rpc: Map<string, RpcOverr
           },
           sources: p.sources ?? 0,
           updated_at: p.updated_at,
+          job_start_date: p.job_start_date ?? null,
           in_workspace: added,
           contact_id: inWs.get(p.id) ?? null,
         };

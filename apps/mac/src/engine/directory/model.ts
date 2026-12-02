@@ -47,6 +47,15 @@ export const MERGE_FIELDS = [
   "state",
   "country",
   "email_status",
+  // Added 2026-12-02 (job start date and geo location): files written before them read these as empty through the
+  // schema stubs (schema.ts).
+  // When the person started in their role, with its precision ("2017-06-01", "2017-06", "2017").
+  "job_start_date",
+  // A seniority or department column of a file (standard values); searches fall back to the title's.
+  "seniority",
+  "department",
+  // Coordinates rounded to about 1 km: "lat,lng" or "lat,lng;s,w,n,e" (directory-fields/geo.ts).
+  "geo",
 ] as const;
 export type MergeField = (typeof MERGE_FIELDS)[number];
 
@@ -59,6 +68,7 @@ export const SHARED_CONTACT_FIELDS: readonly (readonly [string, MergeField])[] =
   ["phone", "phone"],
   ["linkedin_url", "linkedin_url"],
   ["email_status", "email_status"],
+  ["job_start_date", "job_start_date"],
 ];
 
 /** Every address a person has (merged.ts keeps them all). */
@@ -75,6 +85,8 @@ export const COMPANY_PROV_TYPE = `struct(${COMPANY_FIELDS.map((f) => `${f} varch
 export const DEFAULT_TRUST: Record<string, number> = {
   // A company domain worked out from a business email address ("email:<source>"), below any real domain.
   from_email: 20,
+  // A city, region or country filled from coordinates ("geo:<source>"), below the file's own columns.
+  from_geo: 25,
   edit: 90,
   workspace: 80,
   reacher: 75,
@@ -106,6 +118,7 @@ export const datasetSource = (id: string) => `ds:${id}`;
 export function trustOf(source: string, trust: Record<string, number>): number {
   if (trust[source] !== undefined) return trust[source]!;
   if (source.startsWith("email:")) return trust.from_email ?? DEFAULT_TRUST.from_email!;
+  if (source.startsWith("geo:")) return trust.from_geo ?? DEFAULT_TRUST.from_geo!;
   if (source.startsWith("ds:")) return trust.dataset ?? DEFAULT_TRUST.dataset!;
   return trust[source] ?? DEFAULT_TRUST[source] ?? OTHER_TRUST;
 }
@@ -122,7 +135,7 @@ const nickValues = `[${NICK_NAMES.map((n) => `[${nameVariants(n).map(lit).join("
 export function rankMacros(trust: Record<string, number>, freeMail: readonly string[] = []): string {
   const all = { ...DEFAULT_TRUST, ...trust };
   const cases = Object.entries(all)
-    .filter(([k]) => k !== "dataset" && k !== "from_email")
+    .filter(([k]) => k !== "dataset" && k !== "from_email" && k !== "from_geo")
     .map(([k, v]) => `when ${lit(k)} then ${Math.round(v)}`)
     .join(" ");
   return `
@@ -168,7 +181,7 @@ create or replace macro email_name_fit(e, first, last) as
 -- of one person took 5 GB).
 create or replace macro lod_runs(s) as list_transform(list_filter(list_zip(s, list_prepend(null, s)[1:len(s)]), p -> p[2] is null or p[1].x is distinct from p[2].x), p -> {'i': p[1].i, 'x': p[1].x});
 create or replace macro list_ordered_distinct(l) as list_transform(list_sort(lod_runs(list_sort(list_filter(list_transform(l, (x, i) -> {'x': x, 'i': i}), y -> y.x is not null)))), y -> y.x);
-create or replace macro trust_of(s) as case s ${cases} else (case when starts_with(s, 'email:') then ${Math.round(all.from_email ?? 20)} when starts_with(s, 'ds:') then ${Math.round(all.dataset ?? 50)} else ${OTHER_TRUST} end) end;
+create or replace macro trust_of(s) as case s ${cases} else (case when starts_with(s, 'email:') then ${Math.round(all.from_email ?? 20)} when starts_with(s, 'geo:') then ${Math.round(all.from_geo ?? 25)} when starts_with(s, 'ds:') then ${Math.round(all.dataset ?? 50)} else ${OTHER_TRUST} end) end;
 -- Free and consumer mail providers (public.is_free_mail()): their domain is never a company's.
 create or replace macro free_mail_domain(d) as list_contains([${freeMail.length ? freeMail.map(lit).join(", ") : "''"}], d);
 -- A token's rank as one HUGEINT (verified, then trust, then time, then the earlier row): arg_max with a plain
@@ -330,7 +343,7 @@ export function recordCandidates(relation: string, gExpr = "'i:' || id"): string
  */
 export const DIRECTORY_JOB_KINDS_SQL = `
 alter table public.directory_jobs drop constraint if exists directory_jobs_kind_check;
-alter table public.directory_jobs add constraint directory_jobs_kind_check check (kind in ('directory_import', 'directory_enrich', 'directory_delete', 'directory_rebuild', 'directory_company_import', 'directory_bulk_decide', 'directory_ai_clean', 'directory_unmerge') or kind ~ '^data_[a-z_]{1,40}$');
+alter table public.directory_jobs add constraint directory_jobs_kind_check check (kind in ('directory_import', 'directory_enrich', 'directory_delete', 'directory_rebuild', 'directory_company_import', 'directory_bulk_decide', 'directory_ai_clean', 'directory_unmerge', 'directory_promote_extras') or kind ~ '^data_[a-z_]{1,40}$');
 `;
 
 export const MODEL_SQL = `

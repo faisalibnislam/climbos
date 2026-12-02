@@ -260,7 +260,7 @@ export type SignalRelevance = {
   value: number;
   offerId: string | null;
   /** Which profile parts it matches, for "why suggested". */
-  matched: { offer?: string; pain?: string; keyword?: string; trigger?: string; competitor?: string };
+  matched: { offer?: string; pain?: string; keyword?: string; trigger?: string; competitor?: string; buyer?: string };
   why: string;
 };
 
@@ -308,6 +308,15 @@ export function signalRelevance(t: ProfileTargets, s: SignalForProfile, topicsBy
     matched.competitor = comp;
     const v = s.kind === "competitor" || s.kind === "mention" ? 0.9 : 0.6;
     if (best.value < v) best = { value: v, offerId: best.offerId, why: `names ${comp}` };
+  }
+  // Someone new in their role counts when they're who buys (the profile's buyer roles, by title and seniority).
+  if (s.kind === "new_in_role") {
+    const title = s.text.match(/^Started as (.+?) in (?:[A-Z][a-z]{2} )?\d{4}$/)?.[1] ?? null;
+    const buyer = buyerRoleMatch(t, title);
+    if (buyer) {
+      matched.buyer = buyer.title;
+      if (best.value < 0.85) best = { value: 0.85, offerId: best.offerId, why: `a buyer you target (${buyer.title})` };
+    }
   }
   let value = best.value;
   const trig = triggerOf(s.kind, s.text, t.triggers);

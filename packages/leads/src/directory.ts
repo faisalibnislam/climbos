@@ -541,6 +541,9 @@ export type DirectoryRow = {
   youtube_handle: string | null;
   tiktok_url: string | null;
   tiktok_handle: string | null;
+  /** What a seniority or department column said, as a standard value (the merged record keeps these; search falls back to the title's). */
+  seniority_column: Seniority | null;
+  department_column: Department | null;
   /** When the person started in their role: "2017-06-01", "2017-06" or "2017" (precision kept, directory-fields/job-start.ts). */
   job_start_date: string | null;
   /** The area or point the file gave, rounded to about 1 km: "lat,lng" or "lat,lng;s,w,n,e" (directory-fields/geo.ts). */
@@ -747,7 +750,7 @@ export function normaliseDirectoryRow(cells: readonly string[], mapping: Directo
   const fromState = stateR?.country ?? null;
   // Coordinates: one column (a point, an area's corners or GeoJSON) or a latitude and longitude pair.
   const geoRaw = f.geo ?? (f.latitude && f.longitude ? `LL:${f.latitude},${f.longitude}` : null);
-  const geoP = parseGeo(geoRaw, { country: fromColumn ?? fromState });
+  const geoP = parseGeo(geoRaw, { country: fromColumn });
   if (geoP && !geoP.ok) cleaned.add("geo_bad");
   const geo = geoP?.ok ? geoP.geo : null;
   // A missing city, region or country is filled from the nearest listed place (a lower-trust source than the file).
@@ -871,6 +874,8 @@ export function normaliseDirectoryRow(cells: readonly string[], mapping: Directo
       youtube_handle: socialHandle(socials.youtube),
       tiktok_url: socials.tiktok,
       tiktok_handle: socialHandle(socials.tiktok),
+      seniority_column: senCol,
+      department_column: depCol,
       job_start_date: js?.ok ? js.value : null,
       geo: geo ? formatGeoValue(geo) : null,
       place_from_geo,
