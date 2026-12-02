@@ -152,8 +152,58 @@ impl LocalDirectory {
         ))
         .map_err(|e| e.message)?;
         let d = LocalDirectory::open(OpenOptions::new(data_dir, Pg::new(svc, Some(owner))))?;
+        d.connect_app_hooks();
         *one = Some(d.clone());
         Ok(d)
+    }
+}
+
+impl LocalDirectory {
+    /// The app's hooks for an open Directory (index.ts and the engine's wiring): team sync hears about change rows
+    /// folded in, smart search reads the Directory's titles, and kept job start and geo columns are promoted once.
+    pub fn connect_app_hooks(self: &Arc<Self>) {
+        *self.model.on_arrived.lock().unwrap() = Some(Arc::new(|n| crate::sync::note_arrived(n as usize)));
+        self.provide_titles();
+        if self.store.manifest().people.is_some() {
+            let (pg, root, log) = (self.pg.clone(), self.root.clone(), self.log.clone());
+            std::thread::spawn(move || {
+                if let Err(e) = super::promote::queue_promote_extras(&pg, &root, true) {
+                    log("warn", "promote extras: not queued", &serde_json::json!({ "error": e.message }));
+                }
+            });
+        }
+    }
+
+    /// Smart search's Directory titles (search/directory-titles.ts): the search table's titles, read on a named DuckDB
+    /// connection that's opened again whenever the database has restarted.
+    fn provide_titles(self: &Arc<Self>) {
+        use crate::search::directory_titles::{provide, DirectoryTitlesSpec};
+        let name = format!("{}:titles", self.duck.id());
+        let (me, n) = (Arc::downgrade(self), name.clone());
+        let base = Arc::new(move || {
+            let d = me.upgrade()?;
+            if d.store.manifest().version == 0 {
+                return None;
+            }
+            // The database may have closed after a heavy job: open it, and the named connection with it.
+            drop(d.duck.connect().ok()?);
+            let host = climbos_directory::duck::host();
+            if host.slot(&n).is_err() {
+                host.connect(d.duck.id(), &n).ok()?;
+            }
+            Some(super::search::search_base(&d, &[], false, false, false))
+        });
+        let me = Arc::downgrade(self);
+        let version = Arc::new(move || match me.upgrade() {
+            Some(d) => format!("{}:{}", d.model.search.manifest().version, d.store.manifest().totals.people),
+            None => "0:0".into(),
+        });
+        let me = Arc::downgrade(self);
+        let heavy: crate::search::directory_titles::Heavy = Arc::new(move |f: &mut dyn FnMut() -> Result<(), String>| match me.upgrade() {
+            Some(d) => d.duck.heavy(f),
+            None => f(),
+        });
+        provide(DirectoryTitlesSpec { conn: name, base, version, heavy: Some(heavy) });
     }
 }
 
