@@ -14,20 +14,27 @@ export function exportTarget(href: string): { slug: string; kind: LeadsExportKin
   return { slug: decodeURIComponent(m[1]!), kind: url.searchParams.get("kind") === "people" ? "people" : "companies" };
 }
 
-/** Builds the export `href` names and saves it as `<slug>-<kind>-<date>.csv`, the route's file name. */
-export async function downloadExport(target: { slug: string; kind: LeadsExportKind }): Promise<void> {
+/** The export `href` names: its file name (`<slug>-<kind>-<date>.csv`, the route's) and its CSV. */
+export async function buildExport(target: { slug: string; kind: LeadsExportKind }): Promise<{ name: string; csv: string }> {
   const supabase = db();
   const { data: ws, error } = await supabase.from("workspaces").select("id").eq("slug", target.slug).maybeSingle();
   if (error) throw new Error(error.message);
   if (!ws) throw new Error("Workspace not found.");
   const csv = await buildLeadsCsv(supabase, ws, target.kind);
   const date = new Date().toISOString().slice(0, 10);
-  const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+  return { name: `${target.slug}-${target.kind}-${date}.csv`, csv };
+}
+
+/** Builds the export `href` names and saves it as a file; returns what it saved (climbOS for Mac offers it to drag out). */
+export async function downloadExport(target: { slug: string; kind: LeadsExportKind }): Promise<{ name: string; csv: string }> {
+  const file = await buildExport(target);
+  const url = URL.createObjectURL(new Blob([file.csv], { type: "text/csv;charset=utf-8" }));
   const a = document.createElement("a");
   a.href = url;
-  a.download = `${target.slug}-${target.kind}-${date}.csv`;
+  a.download = file.name;
   document.body.append(a);
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  return file;
 }

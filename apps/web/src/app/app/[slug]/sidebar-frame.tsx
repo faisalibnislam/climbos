@@ -10,6 +10,8 @@ import { SideTip } from "./sidebar-tooltip";
 import { Tooltip } from "@/components/ui/tooltip";
 
 export const PALETTE_EVENT = "climbos:open-palette";
+/** View › Hide Sidebar in climbOS for Mac's menu bar (desktop/shell/desktop-commands.tsx). */
+export const SIDEBAR_TOGGLE_EVENT = "climbos:toggle-sidebar";
 
 export function openPalette() {
   window.dispatchEvent(new Event(PALETTE_EVENT));
@@ -172,8 +174,15 @@ export function SidebarFrame({
       e.preventDefault();
       toggleCollapsed();
     };
+    const fromMenu = () => {
+      if (!window.matchMedia(MOBILE).matches) toggleCollapsed();
+    };
     document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
+    window.addEventListener(SIDEBAR_TOGGLE_EVENT, fromMenu);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      window.removeEventListener(SIDEBAR_TOGGLE_EVENT, fromMenu);
+    };
   }, [toggleCollapsed]);
 
   // After the sheet has closed (and gone inert), put focus back where it came from.
@@ -272,6 +281,7 @@ export function SidebarFrame({
           open ? "translate-x-0 duration-(--dur-sheet)" : "-translate-x-full duration-(--dur-sheet-out)"
         } ${compact ? `${COMPACT_GRID} px-3 md:w-14 md:px-2` : `${FULL_GRID} px-3 md:w-56 xl:w-60`}`}
       >
+        <MacTitlebar />
         {compact ? (
           brandMark ? <div className="flex items-center justify-center [grid-area:brand]">{brandMark}</div> : null
         ) : (
@@ -293,6 +303,26 @@ export function SidebarFrame({
       </aside>
     </SidebarContext.Provider>
   );
+}
+
+/**
+ * climbOS for Mac (app/mac.css shows it only there): the sidebar's top, where the window buttons sit, drags the
+ * window, and keeps an empty spot the app puts the buttons in (desktop/shell/mac-chrome.ts).
+ */
+export function MacTitlebar() {
+  return (
+    <div aria-hidden="true" data-chrome className="ui-mac-only ui-drag pointer-events-none absolute inset-x-0 top-0 h-11">
+      <span data-window-buttons className="absolute left-4 top-3 h-5 w-[54px]" />
+    </div>
+  );
+}
+
+/**
+ * climbOS for Mac: the strip across the window's top (the gap above the page panel, taller while the sidebar is
+ * collapsed and the window buttons sit over the page) drags the window.
+ */
+export function MacTitlebarStrip() {
+  return <div aria-hidden="true" data-chrome className="ui-mac-only ui-drag ui-titlebar-strip pointer-events-none fixed inset-x-0 top-0" />;
 }
 
 /** Where the sidebar slot puts the unread count on phones (see MobileUnreadBadge). */

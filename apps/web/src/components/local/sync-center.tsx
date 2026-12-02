@@ -1,5 +1,6 @@
 "use client";
 
+import { desktopBridge } from "@/lib/desktop/bridge";
 import { Popover } from "@base-ui/react/popover";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
@@ -103,6 +104,8 @@ export function SyncCenter() {
     if (lastState.current !== null && lastState.current !== next.state) setAnnounce(iconView(next).label);
     lastState.current = next.state;
     setStatus(next);
+    // climbOS for Mac's menu bar icon shows the same state (desktop/tray.rs).
+    void desktopBridge().quietly("Tray", "setSync", next as unknown as Record<string, unknown>);
   }, []);
   // Opening the popup asks at once and polls faster (the idle wait may be 30 s).
   useVisiblePoll(load, () => pollMs(live.current.status, live.current.open, unchanged.current), open);
