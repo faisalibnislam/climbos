@@ -68,9 +68,15 @@ hickory-resolver = { version = "=0.26.3", default-features = false, features = [
 tokio-postgres = { version = "0.7", default-features = false, features = ["runtime"] }
 deadpool-postgres = { version = "0.14", default-features = false, features = ["rt_tokio_1"] }
 bytes = "1"
-# Admin › Data in Rust (src/data/, native-data branch; docs/native-rust-plan.md section 3): dates, ids, folder walks
-# and checksums' hex, all already in the tree.
+# --- The API in Rust (src/api/, native-api): session tokens (ES256) and secret sealing (AES-256-GCM) with ring,
+# already in the tree through rustls; the login Keychain through security-framework (also already in the tree).
+ring = "0.17"
+security-framework = "3"
+# The job runner's crontab in local time (already in the tree through Tauri).
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+# --- end native-api
+# Admin › Data in Rust (src/data/, native-data branch; docs/native-rust-plan.md section 3): ids, folder walks and
+# checksums' hex (chrono comes with native-api), all already in the tree.
 uuid = { version = "1", features = ["v4"] }
 walkdir = "2"
 hex = "0.4"

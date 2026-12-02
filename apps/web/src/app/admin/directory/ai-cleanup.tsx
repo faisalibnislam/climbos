@@ -26,7 +26,7 @@ export type AiCleanStatus = {
   fields: Record<Exclude<Field, "junk">, Counts>;
   junk: Counts & { flagged_rows: number };
   datasets: { id: string; name: string; status: string; job_id: string | null; job_status: string | null; progress: { fields?: Partial<Record<Field, Run>>; detail?: string } | null; finished_at: string | null; error: string | null }[];
-  jobs: { id: string; dataset_id: string | null; status: string; progress: Record<string, unknown>; payload: { mode?: string } }[];
+  jobs: { id: string; dataset_id: string | null; status: string; progress: Record<string, unknown>; payload: { mode?: string; move?: boolean } }[];
 };
 export type ReviewItem = { key: string; value: string; suggestion: Record<string, unknown> | null; confidence: number; cleaned_by: string; model: string; reason: string | null; rows: number; examples: string[] };
 
@@ -114,7 +114,7 @@ export function AiCleanup() {
               <LiveDirectoryJob
                 key={id}
                 id={id}
-                title={j.payload?.mode === "apply" ? "Updating searches with the clean-up" : `Cleaning ${status.datasets.find((d) => d.id === j.dataset_id)?.name ?? "the directory"}`}
+                title={j.payload?.move ? "Moving the clean-up's values to files" : j.payload?.mode === "apply" ? "Updating searches with the clean-up" : `Cleaning ${status.datasets.find((d) => d.id === j.dataset_id)?.name ?? "the directory"}`}
                 initial={j.progress}
                 stages={AI_CLEAN_STAGES}
                 onEnd={() => void load()}
