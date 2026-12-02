@@ -35,6 +35,12 @@ impl Caller {
     }
 }
 
+impl From<&crate::api::Caller> for Caller {
+    fn from(c: &crate::api::Caller) -> Caller {
+        Caller { role: c.role, claims: c.claims.clone() }
+    }
+}
+
 /// An RPC's error as PostgREST sends it (TypeScript RestError): HTTP status, code, message, details, hint.
 #[derive(Clone, Debug, PartialEq)]
 pub struct RpcError {
@@ -145,7 +151,7 @@ pub fn en_gb(n: f64) -> String {
     let digits = int.to_string();
     let mut out = String::new();
     for (i, ch) in digits.chars().enumerate() {
-        if i > 0 && (digits.len() - i) % 3 == 0 {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
             out.push(',');
         }
         out.push(ch);

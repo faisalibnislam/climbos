@@ -1,0 +1,167 @@
+//! The climbOS Directory in the Mac app (src/engine/directory/index.ts openLocalDirectory): people in Parquet under
+//! <data>/directory, searched and imported with DuckDB; Postgres keeps the datasets, jobs and reveals (docs/Plan.md
+//! 10.7, 10.14, 10.17).
+//!
+//! `LocalDirectory::open` does what openLocalDirectory did: the local schema changes, the DuckDB with its caps and the
+//! 10 GB watch on the Directory's own disk, the working space, the store, the merged model (folding change rows in as
+//! they arrive, the keyword index built in the background for directories made before it), and the saved database
+//! connections. `LocalDirectory::get` opens it once for the app, on first use.
+
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+
+use climbos_directory::local::working_space::WorkingSpace;
+use climbos_directory::local::{Boost, DirectoryStore, Duck, DuckOptions};
+use serde_json::Value;
+
+use super::databases::DbConnections;
+use super::merged::{DirectoryModel, ModelLog};
+use super::pg::Pg;
+use super::secrets::{platform_secrets, SecretStore};
+
+/// `[directory] <message> <details as JSON>` on stderr (climbos.log), as the engine's Directory log.
+pub fn directory_log() -> ModelLog {
+    Arc::new(|_level, msg, meta| {
+        let meta = if meta.is_null() { "{}".to_string() } else { meta.to_string() };
+        eprintln!("[directory] {msg} {meta}");
+    })
+}
+
+/// Schema changes only the Mac app makes, and the SQL other parts add (lanes, search, AI clean-up), run as the cluster
+/// owner when the Directory opens. Parts register theirs with `add_local_sql` before the first open.
+static LOCAL_SQL: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+/// Adds schema SQL run (as the owner) every time the Directory opens, after LOCAL_DIRECTORY_SQL.
+pub fn add_local_sql(sql: &str) {
+    LOCAL_SQL.lock().unwrap().push(sql.to_string());
+}
+
+/// index.ts LOCAL_DIRECTORY_SQL, without the lanes part (lanes.rs adds it): a file chosen on this computer can be far
+/// bigger than a browser upload, so the dataset's size check is widened; deleting a dataset is a job (one at a time
+/// per dataset); a job's payload may hold a custom database query and a JSON file's column paths.
+pub fn local_directory_sql() -> String {
+    format!(
+        "
+  alter table public.directory_datasets drop constraint if exists directory_datasets_file_bytes_check;
+  alter table public.directory_datasets add constraint directory_datasets_file_bytes_check check (file_bytes >= 0);
+  {}
+  alter table public.directory_jobs drop constraint if exists directory_jobs_payload_check;
+  alter table public.directory_jobs add constraint directory_jobs_payload_check check (jsonb_typeof(payload) = 'object' and octet_length(payload::text) <= 64000);
+  create unique index if not exists directory_jobs_one_delete on public.directory_jobs (dataset_id)
+    where kind = 'directory_delete' and status in ('queued', 'running');
+",
+        climbos_directory::local::model::DIRECTORY_JOB_KINDS_SQL
+    )
+}
+
+pub struct OpenOptions {
+    pub data_dir: PathBuf,
+    pub pg: Pg,
+    pub memory_limit: Option<String>,
+    pub threads: Option<u64>,
+    pub boost: Boost,
+    pub secrets: Option<Arc<dyn SecretStore>>,
+    pub log: ModelLog,
+    /// Search and AI clean-up schema the model runs at open (their modules own it).
+    pub extra_schema: Vec<String>,
+}
+
+impl OpenOptions {
+    pub fn new(data_dir: &Path, pg: Pg) -> OpenOptions {
+        OpenOptions { data_dir: data_dir.to_path_buf(), pg, memory_limit: None, threads: None, boost: Boost::Global, secrets: None, log: directory_log(), extra_schema: vec![] }
+    }
+}
+
+/// The Directory, open.
+pub struct LocalDirectory {
+    pub root: PathBuf,
+    pub pg: Pg,
+    pub duck: Duck,
+    pub store: Arc<DirectoryStore>,
+    pub model: Arc<DirectoryModel>,
+    pub working_space: Arc<WorkingSpace>,
+    pub connections: Arc<DbConnections>,
+    pub log: ModelLog,
+}
+
+impl LocalDirectory {
+    pub fn open(o: OpenOptions) -> Result<Arc<LocalDirectory>, String> {
+        o.pg.exec_schema(&local_directory_sql())?;
+        for sql in LOCAL_SQL.lock().unwrap().clone() {
+            o.pg.exec_schema(&sql)?;
+        }
+        let root = o.data_dir.join("directory");
+        // DuckDB runs in this process; heavy imports and rebuilds get the larger cap and the database closes after each
+        // heavy job, giving its memory back. The watch keeps the last 10 GB free on the Directory's own disk too.
+        let duck = Duck::open(DuckOptions {
+            temp_dir: root.join("tmp"),
+            memory_limit: o.memory_limit.clone(),
+            everyday_limit: None,
+            threads: o.threads,
+            watch_dirs: vec![root.clone()],
+            boost: o.boost.clone(),
+        })?;
+        // The working space for big imports, per Mac.
+        let working_space = Arc::new(WorkingSpace::new(&root));
+        let store = DirectoryStore::open(&root, duck.clone())?;
+        let model = DirectoryModel::open(store.clone(), o.pg.clone(), o.log.clone(), &o.extra_schema)?;
+        // Change rows made here or received from teammates are folded in as they arrive.
+        model.start_auto_apply(2000);
+        // Directories built before the keyword index get it in the background.
+        {
+            let (m, log) = (model.clone(), o.log.clone());
+            std::thread::Builder::new()
+                .name("climbos-directory-text".into())
+                .spawn(move || {
+                    if let Err(e) = m.ensure_text() {
+                        log("warn", "search index build failed", &serde_json::json!({ "error": e }));
+                    }
+                })
+                .map_err(|e| e.to_string())?;
+        }
+        // Saved database connections: details in a file, passwords in the Keychain.
+        let secrets: Arc<dyn SecretStore> = o.secrets.clone().unwrap_or_else(|| Arc::from(platform_secrets()));
+        let connections = Arc::new(DbConnections::new(&root.join("connections.json"), secrets));
+        Ok(Arc::new(LocalDirectory { root, pg: o.pg, duck, store, model, working_space, connections, log: o.log }))
+    }
+
+    /// Stops the model's background work, waits for erasures, and closes DuckDB.
+    pub fn close(&self) {
+        self.model.stop();
+        self.store.settled();
+        self.duck.close();
+    }
+
+    /// The app's Directory, opened on first use (Postgres must be running).
+    pub fn get(data_dir: &Path) -> Result<Arc<LocalDirectory>, String> {
+        static ONE: Mutex<Option<Arc<LocalDirectory>>> = Mutex::new(None);
+        let mut one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(d) = one.as_ref() {
+            return Ok(d.clone());
+        }
+        let svc = crate::db::service().map_err(|e| e.message)?;
+        let owner = tauri::async_runtime::block_on(crate::db::open_standalone(
+            None,
+            crate::db::Target {
+                socket_dir: crate::postgres::socket_dir(data_dir),
+                port: crate::postgres::PORT,
+                database: crate::postgres::DATABASE.into(),
+                user: crate::postgres::OWNER.into(),
+            },
+            2,
+        ))
+        .map_err(|e| e.message)?;
+        let d = LocalDirectory::open(OpenOptions::new(data_dir, Pg::new(svc, Some(owner))))?;
+        *one = Some(d.clone());
+        Ok(d)
+    }
+}
+
+/// A JSON value's text (empty for null).
+pub fn text(v: &Value) -> String {
+    match v {
+        Value::String(s) => s.clone(),
+        Value::Null => String::new(),
+        other => other.to_string(),
+    }
+}

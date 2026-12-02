@@ -472,6 +472,8 @@ fn register_all(r: &mut Router) {
     crate::data::routes::register(r);
     // --- team sync, sign-in, Settings › Team, the sync center and Admin › Devices (native-sync)
     crate::runtime::routes::register(r);
+    // --- the Directory (native-directory): its jobs and RPC overrides (directory/routes.rs)
+    crate::directory::routes::register(r);
 }
 
 static ROUTER: OnceLock<Router> = OnceLock::new();

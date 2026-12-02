@@ -4,8 +4,12 @@
 //!
 //! Everything here is blocking: jobs run on their own threads and RPCs in spawn_blocking (pg.rs).
 
+pub mod local;
 pub mod pg;
+pub mod routes;
 pub mod types;
+
+pub use local::LocalDirectory;
 
 // Model (merged.ts and its parts)
 pub mod linkedin_review;
