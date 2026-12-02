@@ -297,6 +297,8 @@ pub fn cron_matches<Tz: TimeZone>(line: &CronLine, d: &DateTime<Tz>) -> bool {
 // ------------------------------------------------------------------------------------------------ the runner
 
 pub type Hook = Arc<dyn Fn() -> bool + Send + Sync>;
+/// A job used up its attempts: kind, attempts, error.
+pub type GaveUp = Arc<dyn Fn(&str, i32, &str) + Send + Sync>;
 
 #[derive(Clone)]
 pub struct RunnerOptions {
@@ -307,7 +309,7 @@ pub struct RunnerOptions {
     /// Scheduled work is queued only while this says yes (the team's sending lease).
     pub cron_enabled: Hook,
     /// A job used up its attempts (error reports): kind, attempts, error.
-    pub on_gave_up: Arc<dyn Fn(&str, i32, &str) + Send + Sync>,
+    pub on_gave_up: GaveUp,
     /// How often the runner looks for due work without a notification.
     pub poll: Duration,
 }
