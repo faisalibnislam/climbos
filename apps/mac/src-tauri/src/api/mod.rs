@@ -466,6 +466,8 @@ fn register_all(r: &mut Router) {
     // --- API layer and desktop endpoints (native-api)
     endpoints::register(r);
     // --- other slices below
+    // --- team sync, sign-in, Settings › Team, the sync center and Admin › Devices (native-sync)
+    crate::runtime::routes::register(r);
 }
 
 static ROUTER: OnceLock<Router> = OnceLock::new();
@@ -500,4 +502,4 @@ pub fn handles(method: &str, path: &str) -> bool {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

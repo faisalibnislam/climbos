@@ -14,6 +14,7 @@
 //! (`climbos://rt` events); the window goes away once every slice of Phase 3 has moved.
 
 pub mod commands;
+pub mod routes;
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
@@ -37,10 +38,15 @@ use crate::sync::crypto::{self, Team};
 use crate::sync::lan::{Lan, LanOptions, Mdns};
 use crate::sync::store::{self, p};
 
+/// Whether team sync and sign-in should run in Rust (CLIMBOS_SYNC_RUNTIME isn't "window"); [`mode`] also needs native
+/// PostgreSQL.
+pub fn wanted() -> bool {
+    std::env::var("CLIMBOS_SYNC_RUNTIME").ok().as_deref() != Some("window")
+}
+
 /// Which runtime holds team sync and sign-in: "rust" or "window".
 pub fn mode() -> &'static str {
-    let chosen = std::env::var("CLIMBOS_SYNC_RUNTIME").ok();
-    if chosen.as_deref() == Some("window") || !matches!(crate::postgres::status(), crate::postgres::Status::Ready) {
+    if !wanted() || !matches!(crate::postgres::status(), crate::postgres::Status::Ready) {
         "window"
     } else {
         "rust"
@@ -163,6 +169,8 @@ impl Runtime {
 
     fn set_user(&self, u: Option<LocalUser>) {
         *self.user.lock().unwrap_or_else(|e| e.into_inner()) = u.clone();
+        // The API's caller (crate::api::auth) is the person signed in here.
+        crate::api::auth::person_changed(&serde_json::to_value(&u).unwrap_or_default());
         (self.cfg.emit)("user", json!({ "user": u }));
     }
 
@@ -296,6 +304,7 @@ impl Runtime {
         let sender = self.is_sender.load(Ordering::SeqCst);
         if !sender || !self.signed_in() {
             self.holds_lease.store(false, Ordering::SeqCst);
+            crate::api::jobs::set_sending_here(false);
             return false;
         }
         match self.cloud.lease(sender, 60_000).await {
@@ -312,7 +321,10 @@ impl Runtime {
                 *self.lease_holder.lock().unwrap_or_else(|e| e.into_inner()) = None;
             }
         }
-        self.holds_lease.load(Ordering::SeqCst)
+        let held = self.holds_lease.load(Ordering::SeqCst);
+        // The Rust job runner queues scheduled work only while this Mac holds the lease (crate::api::jobs).
+        crate::api::jobs::set_sending_here(held);
+        held
     }
 
     pub fn holds_lease(&self) -> bool {
