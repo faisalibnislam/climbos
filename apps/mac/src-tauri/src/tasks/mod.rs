@@ -197,6 +197,11 @@ pub const TASKS: &[(&str, TaskFn)] = &[
     ("site_prune", housekeeping::site_prune),
     // Sends: journeys (@climbos/journeys with @climbos/messaging), webhooks (@climbos/webhooks), notification emails.
     ("journey_tick", journeys::journey_tick),
+    // --- native-intel-B
+    // "Check now" on a company's Infrastructure tab (apps/worker/src/tasks/infra-check.ts): robots.txt, the home page,
+    // the TLS certificate and the http:// redirect, then the signals.
+    ("infra_check", intel::infra::infra_check),
+    // --- end native-intel-B
     ("deliver_webhooks", webhooks::deliver_webhooks),
     ("deliver_notification_emails", notification_emails::deliver_notification_emails),
     ("alert_digest", alert_digest::alert_digest),

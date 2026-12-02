@@ -22,6 +22,10 @@ pub mod scores;
 pub mod signals;
 pub mod topics;
 pub mod words;
+// --- native-intel-B: infra_check, funding_search, digital_estimates.
+pub mod infra;
+pub mod leads_http;
+// --- end native-intel-B
 
 #[cfg(test)]
 mod parity_tests;

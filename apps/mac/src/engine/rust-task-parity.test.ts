@@ -7,6 +7,11 @@ import { buildAlerts, cleanAlertRules, digestEmail, intentStreakStart, type Aler
 import { cleanBands } from "../../../../packages/leads/src/intel/bands";
 import { cleanMonitor } from "../../../../packages/leads/src/intel/monitor";
 import { fairOrder } from "../../../../packages/outreach/src/index";
+// --- native-intel-B: infra_check, funding_search and digital_estimates (infra.json, form-d.json, digital.json).
+import { assertPublicUrl, isPrivateAddress as isPrivateLeadAddress, type FetchLike } from "../../../../packages/leads/src/http";
+import { loadRobots, normaliseStart, sameSite } from "../../../../packages/leads/src/website";
+import { cdnOf, infraFromHome, infraSignals, parseHsts, parsePeerCertificate, parseSans, serverOf, subdomainsFrom, type InfraReading } from "../../../../packages/leads/src/infra";
+// --- end native-intel-B
 import { verifyUnsubscribeToken } from "../../../../packages/messaging/src/tokens";
 import { cleanPageRules, cleanSiteBands, countSessions, foldEvents, normalisePath, pageKindOf, parseRelayEvent, siteSignalsForVisitor, type RelayEvent, type VisitorAction, type VisitorDayView } from "../../../../packages/leads/src/site/index";
 import { companyDomainFromEmail } from "../../../../packages/leads/src/website-fallback";
@@ -101,6 +106,32 @@ const FUNCTIONS: Record<string, Record<string, (input: never) => unknown>> = {
   "unsubscribes.json": {
     verifyUnsubscribeToken: ([secret, token]: [string, string]) => verifyUnsubscribeToken(secret, token),
   },
+  // --- native-intel-B
+  "infra.json": {
+    isPrivateAddress: (ip: string) => isPrivateLeadAddress(ip),
+    assertPublicUrl: async (u: string) => {
+      try {
+        return (await assertPublicUrl(u, false)).href;
+      } catch (e) {
+        return { error: (e as Error).message };
+      }
+    },
+    loadRobots: async (i: { origin: string; status: number; body: string; urls: string[] }) => {
+      const r = await loadRobots(i.origin, (async () => new Response(i.body, { status: i.status })) as unknown as FetchLike, 1000);
+      return { allowed: i.urls.map((u) => r.isAllowed(u)), crawlDelayMs: r.crawlDelayMs, unavailable: r.unavailable ?? null };
+    },
+    parseSans: (raw: string | null) => parseSans(raw ?? undefined),
+    parsePeerCertificate: (i: { cert: Parameters<typeof parsePeerCertificate>[0]; authorized: boolean; error: string | null; protocol: string | null }) => parsePeerCertificate(i.cert, i.authorized, i.error, i.protocol),
+    parseHsts: (v: string | null) => parseHsts(v),
+    cdnOf: (h: Record<string, string>) => cdnOf(h),
+    serverOf: (h: Record<string, string>) => serverOf(h),
+    subdomainsFrom: (i: { domain: string; sources: Record<string, string[]> }) => subdomainsFrom(i.domain, i.sources),
+    infraFromHome: (i: { home: Parameters<typeof infraFromHome>[0]; tls: InfraReading["tls"]; httpRedirects: boolean | null }) => infraFromHome(i.home, { tls: i.tls, httpRedirects: i.httpRedirects, subdomains: [] }),
+    infraSignals: (i: { prev: { cdn: string | null } | null; now: InfraReading; at: string }) => infraSignals(i.prev, i.now, { at: i.at }),
+    normaliseStart: (s: string) => normaliseStart(s),
+    sameSite: ([a, b]: [string, string]) => sameSite(new URL(a), new URL(b)),
+  },
+  // --- end native-intel-B
   "outreach.json": {
     fairOrder: (i: { due: { mailboxId: string; workspaceId: string; dueAt: number }[]; limit: number }) => fairOrder(i.due, i.limit).map((d) => d.mailboxId),
   },
