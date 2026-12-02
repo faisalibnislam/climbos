@@ -87,6 +87,23 @@ export const PERSON_KEY_SQL = "case when email is not null then 'e:' || email wh
 /** Source rows: every imported row as it arrived (normalised), with the person it went to. */
 export const SOURCE_COLUMNS = `person_id, dataset_id, row, imported_at, ${MERGE_FIELDS.join(", ")}, tok, tk, region_blocked, extra`;
 
+/** In a dataset's source folder: its source rows weren't kept (a very large file). */
+export const NOT_KEPT_FILE = "NOT_KEPT.json";
+
+/**
+ * Stand-in source rows for datasets whose rows weren't kept: one per person and such dataset, from the merged record,
+ * each field only when its provenance says that dataset gave it (SOURCE_COLUMNS).
+ */
+export function standInSourcesSql(people: string, datasets: readonly string[]): string {
+  const list = `[${datasets.map(lit).join(", ")}]`;
+  const eff = (f: string) => `coalesce(p.prov.${f}, case when p.${f} is not null${f === "email_status" ? " and p.email_status <> 'unverified'" : ""} then coalesce(p.src_tok, legacy_tok(p.dataset_ids, p.created_at)) end)`;
+  const own = (f: string) => `starts_with(${eff(f)}, 'ds:' || p.nk_ds || '|')`;
+  return `select p.id as person_id, p.nk_ds as dataset_id, 0::bigint as row, p.created_at as imported_at,
+      ${MERGE_FIELDS.map((f) => `case when ${own(f)} then p.${f} end as ${f}`).join(", ")}, null::varchar as tok,
+      {${MERGE_FIELDS.map((f) => `'${f}': case when ${own(f)} then ${eff(f)} end`).join(", ")}}::${PROV_TYPE} as tk, p.region_blocked, p.extra
+    from (select *, unnest(list_filter(dataset_ids, x -> list_contains(${list}, x))) as nk_ds from ${people} where list_has_any(dataset_ids, ${list})) p`;
+}
+
 /** People columns from mergeGroupSql()'s output; `newId` gives ids to groups without a stored record. */
 export function mergedPeopleSql(groups: string, newId = "null::bigint", passthrough: readonly string[] = []): string {
   return `select coalesce(old_id, ${newId}) as id, email, case when email is not null then split_part(email, '@', 2) end as email_domain,
@@ -207,12 +224,37 @@ export class DirectoryModel {
 
   // ------------------------------------------------------------------ source rows
 
+  /**
+   * Every source row: the kept files, plus for a dataset whose rows weren't kept (a very large file, notKeptDatasets())
+   * one stand-in row per person in it, made from their merged record with only the fields that dataset gave them
+   * (by provenance). So rebuilds, recomputes and deletes keep what such a dataset contributed, though not the values
+   * of it that lost to another source (those were never kept).
+   */
   sourcesSql(): string {
     const files = this.sourceFiles();
-    if (!files.length)
+    const notKept = this.notKeptDatasets();
+    if (!files.length && !notKept.length)
       return `(select null::bigint as person_id, null::varchar as dataset_id, null::bigint as row, null::timestamp as imported_at, ${MERGE_FIELDS.map((f) => `null::varchar as ${f}`).join(", ")},
         null::varchar as tok, null::${PROV_TYPE} as tk, null::boolean as region_blocked, null::varchar as extra where false)`;
-    return `(select ${SOURCE_COLUMNS} from read_parquet([${files.map(lit).join(", ")}], union_by_name = true, hive_partitioning = false))`;
+    const parts: string[] = [];
+    if (files.length) parts.push(`select ${SOURCE_COLUMNS} from read_parquet([${files.map(lit).join(", ")}], union_by_name = true, hive_partitioning = false)`);
+    if (notKept.length) parts.push(standInSourcesSql(this.store.peopleSql(), notKept));
+    return `(${parts.join(" union all by name ")})`;
+  }
+
+  /** Datasets imported without their source rows (a very large file): a NOT_KEPT.json in their source folder. */
+  notKeptDatasets(): string[] {
+    if (!existsSync(this.sourceRoot)) return [];
+    return readdirSync(this.sourceRoot)
+      .filter((d) => d.startsWith("ds=") && existsSync(join(this.sourceRoot, d, NOT_KEPT_FILE)))
+      .map((d) => d.slice(3));
+  }
+
+  /** Records that this dataset's source rows weren't kept (rows and bytes of the file, for the record). */
+  markSourceNotKept(datasetId: string, info: { rows: number; bytes: number; job: string }): void {
+    const dir = join(this.sourceRoot, `ds=${datasetId}`);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, NOT_KEPT_FILE), JSON.stringify({ ...info, reason: "very large file", at: new Date().toISOString() }, null, 2));
   }
 
   sourceFiles(): string[] {
