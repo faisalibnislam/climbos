@@ -49,9 +49,7 @@ const answering = (answers: Record<string, { status: number; body: string }>, ke
 import { verifyUnsubscribeToken } from "../../../../packages/messaging/src/tokens";
 // --- native-intel-C: intent_watch's detectors (intent-watch.json).
 import { applies, backoffWeeks, type IntentTarget } from "../../../worker/src/tasks/intent-watch";
-import { detectDirectorChanges, detectNpiExpansion, detectSecSignals, filerKey, money as secMoney, parseSecSearch, pickFiler, secSearchUrl, usStateOf, type RegisterCompany } from "../../../../packages/leads/src/signals-registers";
-import { parseFormDXml } from "../../../../packages/leads/src/form-d";
-import { validSecUserAgent } from "../../../../packages/leads/src/form-d-options";
+import { detectDirectorChanges, detectNpiExpansion, detectSecSignals, money as secMoney, parseSecSearch, pickFiler, secSearchUrl, usStateOf } from "../../../../packages/leads/src/signals-registers";
 import { mayBeUsCompany } from "../../../../packages/leads/src/edgar";
 import { npiKindFor } from "../../../../packages/leads/src/npi";
 import { tidyName } from "../../../../packages/leads/src/public-records";
