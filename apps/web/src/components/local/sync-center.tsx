@@ -521,9 +521,11 @@ function ItemList({ list, type, back, reload }: { list: "send" | "failed"; type:
   return (
     <>
       <div className="flex items-center gap-2 border-b border-line px-2 py-2">
-        <button type="button" onClick={back} aria-label="Back to sync status" className="grid size-7 place-items-center rounded-chip text-fg-2 hover:bg-hover hover:text-fg">
-          <IconChevronLeft className="size-3.5" />
-        </button>
+        <Tooltip content="Back to sync status">
+          <button type="button" onClick={back} aria-label="Back to sync status" className="grid size-7 place-items-center rounded-chip text-fg-2 hover:bg-hover hover:text-fg">
+            <IconChevronLeft className="size-3.5" />
+          </button>
+        </Tooltip>
         <p className="min-w-0 flex-1 truncate text-section-title text-fg">
           {type.count.toLocaleString("en-US")} {type.label} {list === "send" ? "waiting to send" : "not saved"}
         </p>

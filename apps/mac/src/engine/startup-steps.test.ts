@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { startupStep, StartupStepTimeout } from "./startup-steps";
+import { startupReport, startupStep, StartupStepTimeout } from "./startup-steps";
 
 describe("startupStep", () => {
   it("passes the step's value through and logs its time", async () => {
@@ -27,5 +27,17 @@ describe("startupStep", () => {
       }, (l) => lines.push(l)),
     ).rejects.toBe(boom);
     expect(lines[0]).toMatch(/^\[engine\] step opening_directory \d+ ms failed: check constraint/);
+  });
+
+  it("reports the steps running now and the ones finished, for the window's startup view", async () => {
+    let release!: () => void;
+    const running = startupStep("starting_jobs", 1000, () => new Promise<void>((r) => (release = r)), () => {});
+    await Promise.resolve();
+    expect(startupReport().running.map((s) => s.name)).toContain("starting_jobs");
+    release();
+    await running;
+    const after = startupReport();
+    expect(after.running.map((s) => s.name)).not.toContain("starting_jobs");
+    expect(after.finished.at(-1)?.name).toBe("starting_jobs");
   });
 });

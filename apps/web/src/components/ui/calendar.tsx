@@ -4,6 +4,7 @@ import { useState } from "react";
 import { DayPicker, type Matcher } from "react-day-picker";
 import { addMonths, startOfMonth, todayIn } from "./dates";
 import { IconChevronDown, IconChevronLeft, IconChevronRight } from "@/components/icons";
+import { Tooltip } from "./tooltip";
 
 const MONTHS = Array.from({ length: 12 }, (_, i) => new Intl.DateTimeFormat("en-GB", { month: "long" }).format(new Date(2026, i, 1)).slice(0, 3));
 const quietButton =
@@ -60,24 +61,28 @@ export function Calendar({
           <IconChevronDown className={`size-3.5 text-fg-3 transition-transform duration-150 ${view === "months" ? "rotate-180" : ""}`} />
         </button>
         <div className="flex items-center">
-          <button
-            type="button"
-            className={navButton}
-            aria-label={view === "days" ? "Previous month" : "Previous year"}
-            disabled={view === "days" ? !canPrev : !!min && month.getFullYear() <= min.getFullYear()}
-            onClick={() => setMonth((m) => addMonths(m, view === "days" ? -1 : -12))}
-          >
-            <IconChevronLeft />
-          </button>
-          <button
-            type="button"
-            className={navButton}
-            aria-label={view === "days" ? "Next month" : "Next year"}
-            disabled={view === "days" ? !canNext : !!max && month.getFullYear() >= max.getFullYear()}
-            onClick={() => setMonth((m) => addMonths(m, view === "days" ? 1 : 12))}
-          >
-            <IconChevronRight />
-          </button>
+          <Tooltip content={view === "days" ? "Previous month" : "Previous year"}>
+            <button
+              type="button"
+              className={navButton}
+              aria-label={view === "days" ? "Previous month" : "Previous year"}
+              disabled={view === "days" ? !canPrev : !!min && month.getFullYear() <= min.getFullYear()}
+              onClick={() => setMonth((m) => addMonths(m, view === "days" ? -1 : -12))}
+            >
+              <IconChevronLeft />
+            </button>
+          </Tooltip>
+          <Tooltip content={view === "days" ? "Next month" : "Next year"}>
+            <button
+              type="button"
+              className={navButton}
+              aria-label={view === "days" ? "Next month" : "Next year"}
+              disabled={view === "days" ? !canNext : !!max && month.getFullYear() >= max.getFullYear()}
+              onClick={() => setMonth((m) => addMonths(m, view === "days" ? 1 : 12))}
+            >
+              <IconChevronRight />
+            </button>
+          </Tooltip>
         </div>
       </div>
 

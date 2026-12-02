@@ -4,6 +4,7 @@ import { Popover } from "@base-ui/react/popover";
 import { useState } from "react";
 import { HiddenValue } from "./hidden-value";
 import { controlHeight, layerClass, popupClass, type ControlSize } from "./styles";
+import { Tooltip } from "./tooltip";
 
 /** A small palette that reads well on white and dark backgrounds. */
 export const COLOR_SWATCHES = [
@@ -48,13 +49,15 @@ export function ColorPicker({
   return (
     <div className={`relative shrink-0 ${className}`} data-ui-control="">
       <Popover.Root onOpenChange={(open) => open && setDraft(current)}>
-        <Popover.Trigger
-          aria-label={ariaLabel}
-          data-ui-trigger=""
-          className={`grid w-11 place-items-center rounded-control border border-line-2 bg-surface p-1 outline-none hover:border-line-3 focus-visible:border-sage focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-sage data-[popup-open]:border-sage ${controlHeight[size]}`}
-        >
-          <span className="size-full rounded-chip ring-1 ring-inset ring-black/10" style={{ background: HEX.test(current) ? current : "transparent" }} />
-        </Popover.Trigger>
+        <Tooltip content={ariaLabel}>
+          <Popover.Trigger
+            aria-label={ariaLabel}
+            data-ui-trigger=""
+            className={`grid w-11 place-items-center rounded-control border border-line-2 bg-surface p-1 outline-none hover:border-line-3 focus-visible:border-sage focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-sage data-[popup-open]:border-sage ${controlHeight[size]}`}
+          >
+            <span className="size-full rounded-chip ring-1 ring-inset ring-black/10" style={{ background: HEX.test(current) ? current : "transparent" }} />
+          </Popover.Trigger>
+        </Tooltip>
         <Popover.Portal>
           <Popover.Positioner className={layerClass} sideOffset={4} align="start" collisionPadding={8}>
             <Popover.Popup className={`${popupClass} w-56 p-3`} aria-label={ariaLabel}>

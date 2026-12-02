@@ -602,6 +602,7 @@ async function localApi(method: string, path: string, body: unknown, caller: { r
     signOut: () => void account.signOut(),
     openUrl: (url) => void openInBrowser(url).catch((e: unknown) => process.stderr.write(`[connections] couldn't open the browser: ${e instanceof Error ? e.message : String(e)}\n`)),
     connectServed: () => true,
+    launch: () => launch,
     log: (line) => process.stderr.write(`${line}\n`),
   });
   if (shared) return shared;

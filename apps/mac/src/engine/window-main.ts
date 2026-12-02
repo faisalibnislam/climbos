@@ -601,6 +601,7 @@ async function start(): Promise<void> {
         signOut: () => void shell.request("window.local-api", { method: "POST", path: "/__climbos/session/signout", body: {}, caller }).catch(() => {}),
         openUrl: (url) => void openInBrowser(url).catch((e: unknown) => process.stderr.write(`[connections] couldn't open the browser: ${e instanceof Error ? e.message : String(e)}\n`)),
         connectServed: () => true,
+        launch: () => launch,
         log: (line) => process.stderr.write(`${line}\n`),
       })) ?? shell.request<{ status: number; body: unknown }>("window.local-api", { method, path, body, caller }, 60_000),
   };

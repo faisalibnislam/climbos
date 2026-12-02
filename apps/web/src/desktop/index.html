@@ -5,8 +5,34 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>climbOS</title>
     <!-- before-paint -->
+    <style>
+      /* The startup view (startup.ts): the shell colour at once, like the launch screen before it; the words and the
+         bar once opening takes over 0.5 s; the slow note after 3 s. */
+      #startup { transition: opacity 150ms ease-out; }
+      #startup > div { opacity: 0; animation: startup-in 150ms ease-out 500ms forwards; }
+      #startup[data-done] { opacity: 0; pointer-events: none; }
+      #startup .startup-slow { visibility: hidden; animation: startup-show 0s linear 3s forwards; }
+      #startup [data-startup-bar] { transition: width 300ms ease-out; }
+      @keyframes startup-in { to { opacity: 1; } }
+      @keyframes startup-show { to { visibility: visible; } }
+      @media (prefers-reduced-motion: reduce) {
+        #startup { transition: none; }
+        #startup > div { animation-duration: 0s; }
+        #startup [data-startup-bar] { transition: none; }
+      }
+    </style>
   </head>
   <body class="min-h-full flex flex-col">
+    <div id="startup" class="fixed inset-0 z-[90] flex items-center justify-center bg-shell px-4" role="status" aria-live="polite" aria-label="Opening climbOS">
+      <div class="w-80 max-w-full">
+        <p class="text-title text-fg">Opening climbOS</p>
+        <div class="mt-3 h-1.5 overflow-hidden rounded-full bg-line-2" role="progressbar" aria-label="Opening climbOS" aria-valuemin="0" aria-valuemax="100" aria-valuenow="15">
+          <div data-startup-bar class="h-full rounded-full bg-pine" style="width: 15%"></div>
+        </div>
+        <p data-startup-step class="mt-2 text-meta text-fg-2">Loading climbOS</p>
+        <p data-startup-slow class="startup-slow mt-1 text-meta text-fg-2">Loading the app is slow. This Mac may be busy.</p>
+      </div>
+    </div>
     <div id="root" class="flex min-h-full flex-1 flex-col"></div>
     <script type="module" src="./main.tsx"></script>
   </body>

@@ -14,6 +14,8 @@ import type { LocalModelsService } from "./models/service";
 import type { siteIntent } from "./site";
 import type { startLocalCompute } from "./compute";
 import { IS_TEAM_ADMIN_SQL } from "./team-roles";
+import { startupReport } from "./startup-steps";
+import type { LaunchProgress } from "./protocol";
 import { sharedRankStore, SITE_METRIC_SETTINGS } from "@climbos/seo";
 
 // The engine's /__climbos/ endpoints for the desktop bundle that need Node
@@ -45,6 +47,8 @@ export type EngineApiDeps = {
   compute?: () => ReturnType<typeof startLocalCompute> | null;
   /** Whether "Connect Gmail/Outlook" can run here (the engine's own loopback flow, connections.ts). */
   connectServed: () => boolean;
+  /** The launch progress the shell's launch screen shows (main.ts and window-main.ts keep it). */
+  launch?: () => LaunchProgress;
   log: (line: string) => void;
 };
 
@@ -66,6 +70,11 @@ export async function engineEndpoints(method: string, path: string, body: unknow
     const clean = (v: unknown, n: number) => String(v ?? "").replace(/[\r\n]+/g, " ").slice(0, n);
     deps.log(`[window] ${clean(b.level, 8)} ${clean(b.path, 200)}: ${clean(b.message, 1000)}`);
     return { status: 204, body: undefined };
+  }
+  // The desktop bundle's startup view (src/desktop/startup.ts): which start-up steps run now, and the launch step.
+  if (path === "/__climbos/startup") {
+    const launch = deps.launch?.();
+    return { status: 200, body: { launch: launch ? { step: launch.step, detail: launch.detail ?? null } : null, ...startupReport() } };
   }
   // Admin › Settings › Free data sources: Common Crawl's link rank file on this Mac (the web app's
   // app/admin/rank-file-actions.ts). Owners and Admins; the switch is saved as the person.

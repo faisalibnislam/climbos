@@ -8,6 +8,7 @@ import { useActionForm } from "@/components/action-form";
 import { SubmitButton } from "@/components/submit-button";
 import { Button, Card, ErrorText, Field, InfoTip, inputClass, Select, textareaClass } from "@/components/ui";
 import { IconPlus, IconX } from "@/components/icons";
+import { Tooltip } from "@/components/ui/tooltip";
 
 type Version = { id: number; name: string; weight: string };
 
@@ -154,15 +155,17 @@ export function NewExperimentForm({ slug, planItems }: { slug: string; planItems
                 <input name="variation_weight" value={v.weight} onChange={(e) => update(v.id, { weight: e.target.value })} inputMode="decimal" aria-label="Share of traffic" className={`${inputClass} pr-6 text-right`} />
                 <span className="pointer-events-none absolute right-2.5 top-2 text-meta text-fg-2">%</span>
               </div>
-              <button
-                type="button"
-                aria-label="Remove version"
-                disabled={versions.length <= 2}
-                onClick={() => setVersions((vs) => evenSplit(vs.filter((x) => x.id !== v.id)))}
-                className="grid size-8 shrink-0 place-items-center rounded-control text-fg-3 hover:bg-hover hover:text-fg disabled:opacity-45"
-              >
-                <IconX />
-              </button>
+              <Tooltip content="Remove version">
+                <button
+                  type="button"
+                  aria-label="Remove version"
+                  disabled={versions.length <= 2}
+                  onClick={() => setVersions((vs) => evenSplit(vs.filter((x) => x.id !== v.id)))}
+                  className="grid size-8 shrink-0 place-items-center rounded-control text-fg-3 hover:bg-hover hover:text-fg disabled:opacity-45"
+                >
+                  <IconX />
+                </button>
+              </Tooltip>
             </div>
           ))}
           {versions.length < 6 ? (
