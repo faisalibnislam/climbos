@@ -226,6 +226,8 @@ pub const TASKS: &[(&str, TaskFn)] = &[
     ("outreach_dmarc", outreach::deliver::outreach_dmarc),
     ("outreach_placement_test", outreach::deliver::outreach_placement_test),
     ("outreach_personalise", outreach::deliver::outreach_personalise),
+    // Mailbox health, automatic pauses, A/B winners and the pool's warm-up stages (engine.ts, managed.ts).
+    ("outreach_health", outreach::health::outreach_health),
     // --- end native-outreach2
 ];
 
@@ -281,6 +283,7 @@ pub const CRONTAB: &[&str] = &[
     "*/5 * * * * outreach_warmup_tick ?max=1&queue=outreach_tick&jobKey=cron_outreach_warmup_tick&jobKeyMode=preserve_run_at",
     "*/2 * * * * outreach_seeds ?max=1&queue=outreach_checks&jobKey=cron_outreach_seeds&jobKeyMode=preserve_run_at",
     "13 * * * * outreach_dmarc ?max=1&queue=outreach_checks&jobKey=cron_outreach_dmarc&jobKeyMode=preserve_run_at",
+    "*/30 * * * * outreach_health ?max=1&queue=outreach_checks&jobKey=cron_outreach_health&jobKeyMode=preserve_run_at",
     // --- end native-outreach2
     // apps/mac/src/engine/outreach-links.ts OUTREACH_LINKS_CRONTAB.
     "*/5 * * * * outreach_unsubscribes_pull ?max=1&queue=outreach_checks&jobKey=cron_outreach_unsubscribes_pull&jobKeyMode=preserve_run_at",

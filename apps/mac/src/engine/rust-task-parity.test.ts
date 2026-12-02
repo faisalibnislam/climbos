@@ -29,6 +29,11 @@ import { seededRandom } from "../../../../packages/outreach/src/hash";
 // DMARC aggregate reports (outreach-dmarc.json).
 import { unpackReport } from "../../../worker/src/outreach/deliverability";
 import { parseDmarcReport, summariseDmarc, type DmarcReport } from "../../../../packages/outreach/src/dmarc";
+// Mailbox health, pool warm-up stages and A/B winners (outreach-health.json).
+import { autoPauseReason, healthScore, type HealthInput } from "../../../../packages/outreach/src/health";
+import { decideWinner, type VariantResult, type WinnerOptions } from "../../../../packages/outreach/src/ab";
+import { warmupDecision } from "../../../../packages/leads/src/outreach";
+import { analyseExperiment, type AnalysisInput } from "../../../../packages/experiments/src/analysis";
 
 vi.mock("@climbos/platform/mail", async () => await import("../../../../packages/platform/src/mail"));
 import { eligibility, idempotencyKey, render, schedule, sendGuard, unsubscribeHeaders, unsubscribeToken, type Contact, type Journey, type Step } from "../../../../packages/messaging/src/index";
@@ -228,6 +233,14 @@ const FUNCTIONS: Record<string, Record<string, (input: never) => unknown>> = {
       return r ? { ...r, begin: r.begin.toISOString(), end: r.end.toISOString() } : null;
     },
     summariseDmarc: (xmls: string[]) => summariseDmarc(xmls.map(parseDmarcReport).filter((r): r is DmarcReport => r !== null)),
+  },
+  "outreach-health.json": {
+    healthScore: (h: HealthInput) => healthScore(h),
+    autoPauseReason: (h: HealthInput) => autoPauseReason(h),
+    warmupDecision: (i: { warmup_stage: number; stage_changed_at: string | null; sent_7d: number; bounced_7d: number; opted_out_7d: number; now: string }) =>
+      warmupDecision({ ...i, stage_changed_at: i.stage_changed_at as string, now: new Date(i.now) }),
+    analyseExperiment: (i: AnalysisInput) => analyseExperiment(i),
+    decideWinner: (i: { results: VariantResult[]; options: WinnerOptions }) => decideWinner(i.results, i.options),
   },
   "notification-emails.json": {
     notificationEmail: (i: { title: string; body: string | null; link: string | null; name: string | null; appUrl: string }) =>

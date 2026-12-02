@@ -1,0 +1,2350 @@
+{
+ "healthScore": [
+  {
+   "in": {
+    "sent7d": 0,
+    "hardBounces7d": 0,
+    "complaints7d": 0,
+    "optOuts7d": 0,
+    "replies7d": 0
+   },
+   "out": {
+    "score": 100,
+    "band": "healthy",
+    "parts": []
+   }
+  },
+  {
+   "in": {
+    "sent7d": 200,
+    "hardBounces7d": 6,
+    "complaints7d": 1,
+    "optOuts7d": 5,
+    "replies7d": 1
+   },
+   "out": {
+    "score": 62,
+    "band": "watch",
+    "parts": [
+     {
+      "key": "bounces",
+      "label": "Bounces",
+      "points": 12
+     },
+     {
+      "key": "replies",
+      "label": "Few replies",
+      "points": 10
+     },
+     {
+      "key": "complaints",
+      "label": "Spam complaints",
+      "points": 10
+     },
+     {
+      "key": "opt_outs",
+      "label": "Unsubscribes",
+      "points": 6
+     }
+    ]
+   }
+  },
+  {
+   "in": {
+    "sent7d": 60,
+    "hardBounces7d": 7,
+    "complaints7d": 0,
+    "optOuts7d": 0,
+    "replies7d": 0
+   },
+   "out": {
+    "score": 60,
+    "band": "blocked",
+    "parts": [
+     {
+      "key": "bounces",
+      "label": "Bounces",
+      "points": 40
+     }
+    ]
+   }
+  },
+  {
+   "in": {
+    "sent7d": 25,
+    "hardBounces7d": 1,
+    "complaints7d": 0,
+    "optOuts7d": 2,
+    "replies7d": 0
+   },
+   "out": {
+    "score": 69,
+    "band": "watch",
+    "parts": [
+     {
+      "key": "bounces",
+      "label": "Bounces",
+      "points": 16
+     },
+     {
+      "key": "opt_outs",
+      "label": "Unsubscribes",
+      "points": 15
+     }
+    ]
+   }
+  },
+  {
+   "in": {
+    "sent7d": 10,
+    "hardBounces7d": 0,
+    "complaints7d": 5,
+    "optOuts7d": 0,
+    "replies7d": 0,
+    "warmup": {
+     "delivered": 40,
+     "spam": 9
+    },
+    "dns": {
+     "spf": false,
+     "dkim": true,
+     "dmarc": false,
+     "mx": false
+    }
+   },
+   "out": {
+    "score": 30,
+    "band": "throttled",
+    "parts": [
+     {
+      "key": "complaints",
+      "label": "Spam complaints",
+      "points": 30
+     },
+     {
+      "key": "warmup",
+      "label": "Warm-up landing in spam",
+      "points": 17
+     },
+     {
+      "key": "spf",
+      "label": "Sender check (SPF)",
+      "points": 10
+     },
+     {
+      "key": "dmarc",
+      "label": "Domain policy (DMARC)",
+      "points": 8
+     },
+     {
+      "key": "mx",
+      "label": "Mail server (MX)",
+      "points": 5
+     }
+    ]
+   }
+  },
+  {
+   "in": {
+    "sent7d": 0,
+    "hardBounces7d": 0,
+    "complaints7d": 0,
+    "optOuts7d": 0,
+    "replies7d": 0,
+    "blocklisted": true,
+    "needsSignIn": true
+   },
+   "out": {
+    "score": 55,
+    "band": "blocked",
+    "parts": [
+     {
+      "key": "blocklist",
+      "label": "On a blocklist",
+      "points": 25
+     },
+     {
+      "key": "sign_in",
+      "label": "Needs you to sign in again",
+      "points": 20
+     }
+    ]
+   }
+  },
+  {
+   "in": {
+    "sent7d": 120,
+    "hardBounces7d": 0,
+    "complaints7d": 0,
+    "optOuts7d": 0,
+    "replies7d": 0,
+    "warmup": {
+     "delivered": 19,
+     "spam": 19
+    }
+   },
+   "out": {
+    "score": 90,
+    "band": "healthy",
+    "parts": [
+     {
+      "key": "replies",
+      "label": "Few replies",
+      "points": 10
+     }
+    ]
+   }
+  },
+  {
+   "in": {
+    "sent7d": 50,
+    "hardBounces7d": 5,
+    "complaints7d": 0,
+    "optOuts7d": 0,
+    "replies7d": 0
+   },
+   "out": {
+    "score": 60,
+    "band": "blocked",
+    "parts": [
+     {
+      "key": "bounces",
+      "label": "Bounces",
+      "points": 40
+     }
+    ]
+   }
+  }
+ ],
+ "autoPauseReason": [
+  {
+   "in": {
+    "sent7d": 60,
+    "hardBounces7d": 3,
+    "complaints7d": 0,
+    "optOuts7d": 0,
+    "replies7d": 0
+   },
+   "out": "3 of the last 60 emails bounced (5%). Paused to protect your mailbox: check the list, then resume."
+  },
+  {
+   "in": {
+    "sent7d": 50,
+    "hardBounces7d": 3,
+    "complaints7d": 0,
+    "optOuts7d": 0,
+    "replies7d": 0
+   },
+   "out": "3 of the last 50 emails bounced (6%). Paused to protect your mailbox: check the list, then resume."
+  },
+  {
+   "in": {
+    "sent7d": 10,
+    "hardBounces7d": 0,
+    "complaints7d": 3,
+    "optOuts7d": 0,
+    "replies7d": 0
+   },
+   "out": "3 people marked these emails as unwanted this week. Paused to protect your mailbox: look at who you're writing to and what you say, then resume."
+  },
+  {
+   "in": {
+    "sent7d": 1000,
+    "hardBounces7d": 0,
+    "complaints7d": 3,
+    "optOuts7d": 0,
+    "replies7d": 0
+   },
+   "out": "3 people marked these emails as unwanted this week. Paused to protect your mailbox: look at who you're writing to and what you say, then resume."
+  },
+  {
+   "in": {
+    "sent7d": 1000,
+    "hardBounces7d": 0,
+    "complaints7d": 2,
+    "optOuts7d": 0,
+    "replies7d": 0
+   },
+   "out": null
+  },
+  {
+   "in": {
+    "sent7d": 100,
+    "hardBounces7d": 0,
+    "complaints7d": 0,
+    "optOuts7d": 0,
+    "replies7d": 0
+   },
+   "out": null
+  }
+ ],
+ "warmupDecision": [
+  {
+   "in": {
+    "warmup_stage": 1,
+    "stage_changed_at": "2026-11-20T00:00:00.000Z",
+    "sent_7d": 30,
+    "bounced_7d": 0,
+    "opted_out_7d": 0,
+    "now": "2026-12-01T12:00:00.000Z"
+   },
+   "out": {
+    "action": "advance",
+    "stage": 2
+   }
+  },
+  {
+   "in": {
+    "warmup_stage": 1,
+    "stage_changed_at": "2026-11-28T00:00:00.000Z",
+    "sent_7d": 30,
+    "bounced_7d": 0,
+    "opted_out_7d": 0,
+    "now": "2026-12-01T12:00:00.000Z"
+   },
+   "out": {
+    "action": "hold"
+   }
+  },
+  {
+   "in": {
+    "warmup_stage": 2,
+    "stage_changed_at": "2026-11-20T00:00:00.000Z",
+    "sent_7d": 25,
+    "bounced_7d": 0,
+    "opted_out_7d": 0,
+    "now": "2026-12-01T12:00:00.000Z"
+   },
+   "out": {
+    "action": "hold"
+   }
+  },
+  {
+   "in": {
+    "warmup_stage": 3,
+    "stage_changed_at": "2026-11-01T00:00:00.000Z",
+    "sent_7d": 100,
+    "bounced_7d": 3,
+    "opted_out_7d": 0,
+    "now": "2026-12-01T12:00:00.000Z"
+   },
+   "out": {
+    "action": "hold"
+   }
+  },
+  {
+   "in": {
+    "warmup_stage": 3,
+    "stage_changed_at": "2026-11-01T00:00:00.000Z",
+    "sent_7d": 100,
+    "bounced_7d": 9,
+    "opted_out_7d": 0,
+    "now": "2026-12-01T12:00:00.000Z"
+   },
+   "out": {
+    "action": "pause",
+    "reason": "Bounces were 9% of sends in the last 7 days."
+   }
+  },
+  {
+   "in": {
+    "warmup_stage": 4,
+    "stage_changed_at": "2026-11-01T00:00:00.000Z",
+    "sent_7d": 100,
+    "bounced_7d": 1,
+    "opted_out_7d": 6,
+    "now": "2026-12-01T12:00:00.000Z"
+   },
+   "out": {
+    "action": "pause",
+    "reason": "Opt-outs were 6% of sends in the last 7 days."
+   }
+  },
+  {
+   "in": {
+    "warmup_stage": 5,
+    "stage_changed_at": "2026-11-01T00:00:00.000Z",
+    "sent_7d": 500,
+    "bounced_7d": 0,
+    "opted_out_7d": 0,
+    "now": "2026-12-01T12:00:00.000Z"
+   },
+   "out": {
+    "action": "hold"
+   }
+  },
+  {
+   "in": {
+    "warmup_stage": 0,
+    "stage_changed_at": "2026-11-01T00:00:00.000Z",
+    "sent_7d": 20,
+    "bounced_7d": 0,
+    "opted_out_7d": 0,
+    "now": "2026-12-01T12:00:00.000Z"
+   },
+   "out": {
+    "action": "advance",
+    "stage": 1
+   }
+  },
+  {
+   "in": {
+    "warmup_stage": 2,
+    "stage_changed_at": null,
+    "sent_7d": 60,
+    "bounced_7d": 0,
+    "opted_out_7d": 0,
+    "now": "2026-12-01T12:00:00.000Z"
+   },
+   "out": {
+    "action": "advance",
+    "stage": 3
+   }
+  },
+  {
+   "in": {
+    "warmup_stage": 2,
+    "stage_changed_at": "2026-11-24T12:00:00.000Z",
+    "sent_7d": 60,
+    "bounced_7d": 1,
+    "opted_out_7d": 1,
+    "now": "2026-12-01T12:00:00.000Z"
+   },
+   "out": {
+    "action": "advance",
+    "stage": 3
+   }
+  }
+ ],
+ "analyseExperiment": [
+  {
+   "in": {
+    "metricKind": "proportion",
+    "direction": "increase",
+    "variations": [
+     {
+      "key": "A",
+      "name": "A",
+      "weight": 0.5,
+      "units": 1000,
+      "conversions": 50,
+      "sum": 0,
+      "sumSquares": 0
+     },
+     {
+      "key": "B",
+      "name": "B",
+      "weight": 0.5,
+      "units": 1000,
+      "conversions": 80,
+      "sum": 0,
+      "sumSquares": 0
+     }
+    ],
+    "daysRunning": 14
+   },
+   "out": {
+    "variations": [
+     {
+      "key": "A",
+      "name": "A",
+      "units": 1000,
+      "conversions": 50,
+      "value": 0.05,
+      "fixed": null,
+      "sequential": null,
+      "bayesian": null,
+      "decisionCi": null
+     },
+     {
+      "key": "B",
+      "name": "B",
+      "units": 1000,
+      "conversions": 80,
+      "value": 0.08,
+      "fixed": {
+       "expected": 0.6,
+       "ci": [
+        0.05198381019112264,
+        1.1480161898088772
+       ],
+       "pValue": 0.03189945751205202,
+       "uplift": {
+        "mean": 0.6,
+        "stddev": 0.27942798714516764
+       },
+       "error": null
+      },
+      "sequential": {
+       "expected": 0.6,
+       "ci": [
+        -0.2728713038728299,
+        1.4728713038728298
+       ],
+       "pValue": 0.3539535392424281,
+       "uplift": {
+        "mean": 0.6,
+        "stddev": 0.27942798714516764
+       },
+       "error": null
+      },
+      "bayesian": {
+       "chanceToWin": 0.9419374076839601,
+       "expected": 0.32127558305568776,
+       "ci": [
+        -0.07948151981590657,
+        0.7220326859272819
+       ],
+       "uplift": {
+        "mean": 0.32127558305568776,
+        "stddev": 0.20447166684322507
+       },
+       "risk": [
+        0.3263595963429776,
+        0.005084013287289864
+       ],
+       "riskType": "relative",
+       "error": null
+      },
+      "decisionCi": [
+       -0.2728713038728299,
+       1.4728713038728298
+      ]
+     }
+    ],
+    "srmPValue": 1,
+    "srm": false,
+    "progress": null,
+    "verdict": {
+     "status": "keep_going",
+     "headline": "No clear answer yet; keep it running",
+     "detail": "There's no planned sample size, so climbOS only calls a result when the always-valid interval rules out no change. Calling it now would be a guess.",
+     "winnerKey": null
+    }
+   }
+  },
+  {
+   "in": {
+    "metricKind": "proportion",
+    "direction": "increase",
+    "variations": [
+     {
+      "key": "A",
+      "name": "A",
+      "weight": 0.5,
+      "units": 1000,
+      "conversions": 50,
+      "sum": 0,
+      "sumSquares": 0
+     },
+     {
+      "key": "B",
+      "name": "B",
+      "weight": 0.5,
+      "units": 1000,
+      "conversions": 80,
+      "sum": 0,
+      "sumSquares": 0
+     }
+    ],
+    "daysRunning": 14,
+    "plannedUnitsPerVariation": 1000
+   },
+   "out": {
+    "variations": [
+     {
+      "key": "A",
+      "name": "A",
+      "units": 1000,
+      "conversions": 50,
+      "value": 0.05,
+      "fixed": null,
+      "sequential": null,
+      "bayesian": null,
+      "decisionCi": null
+     },
+     {
+      "key": "B",
+      "name": "B",
+      "units": 1000,
+      "conversions": 80,
+      "value": 0.08,
+      "fixed": {
+       "expected": 0.6,
+       "ci": [
+        0.05198381019112264,
+        1.1480161898088772
+       ],
+       "pValue": 0.03189945751205202,
+       "uplift": {
+        "mean": 0.6,
+        "stddev": 0.27942798714516764
+       },
+       "error": null
+      },
+      "sequential": {
+       "expected": 0.6,
+       "ci": [
+        -0.2728713038728299,
+        1.4728713038728298
+       ],
+       "pValue": 0.3539535392424281,
+       "uplift": {
+        "mean": 0.6,
+        "stddev": 0.27942798714516764
+       },
+       "error": null
+      },
+      "bayesian": {
+       "chanceToWin": 0.9419374076839601,
+       "expected": 0.32127558305568776,
+       "ci": [
+        -0.07948151981590657,
+        0.7220326859272819
+       ],
+       "uplift": {
+        "mean": 0.32127558305568776,
+        "stddev": 0.20447166684322507
+       },
+       "risk": [
+        0.3263595963429776,
+        0.005084013287289864
+       ],
+       "riskType": "relative",
+       "error": null
+      },
+      "decisionCi": [
+       0.05198381019112264,
+       1.1480161898088772
+      ]
+     }
+    ],
+    "srmPValue": 1,
+    "srm": false,
+    "progress": 1,
+    "verdict": {
+     "status": "no_difference",
+     "headline": "No clear difference",
+     "detail": "The planned sample is in and no version clearly beat A. For B, the true change is probably between +5.2% and +114.8%. If that range only holds changes too small to matter, keep the simpler version.",
+     "winnerKey": null
+    }
+   }
+  },
+  {
+   "in": {
+    "metricKind": "proportion",
+    "direction": "increase",
+    "variations": [
+     {
+      "key": "A",
+      "name": "A",
+      "weight": 0.5,
+      "units": 1000,
+      "conversions": 50,
+      "sum": 0,
+      "sumSquares": 0
+     },
+     {
+      "key": "B",
+      "name": "B",
+      "weight": 0.5,
+      "units": 1000,
+      "conversions": 52,
+      "sum": 0,
+      "sumSquares": 0
+     }
+    ],
+    "daysRunning": 14,
+    "plannedUnitsPerVariation": 800
+   },
+   "out": {
+    "variations": [
+     {
+      "key": "A",
+      "name": "A",
+      "units": 1000,
+      "conversions": 50,
+      "value": 0.05,
+      "fixed": null,
+      "sequential": null,
+      "bayesian": null,
+      "decisionCi": null
+     },
+     {
+      "key": "B",
+      "name": "B",
+      "units": 1000,
+      "conversions": 52,
+      "value": 0.052,
+      "fixed": {
+       "expected": 0.0399999999999999,
+       "ci": [
+        -0.35354617259089127,
+        0.433546172590891
+       ],
+       "pValue": 0.8420238330484136,
+       "uplift": {
+        "mean": 0.0399999999999999,
+        "stddev": 0.20067087481744827
+       },
+       "error": null
+      },
+      "sequential": {
+       "expected": 0.0399999999999999,
+       "ci": [
+        -0.586851483062822,
+        0.6668514830628218
+       ],
+       "pValue": 1,
+       "uplift": {
+        "mean": 0.0399999999999999,
+        "stddev": 0.20067087481744827
+       },
+       "error": null
+      },
+      "bayesian": {
+       "chanceToWin": 0.5657965991805323,
+       "expected": 0.027635166670760696,
+       "ci": [
+        -0.2992788061612252,
+        0.3545491395027465
+       ],
+       "uplift": {
+        "mean": 0.027635166670760696,
+        "stddev": 0.16679590819557977
+       },
+       "risk": [
+        0.08127075112950771,
+        0.053635584458747027
+       ],
+       "riskType": "relative",
+       "error": null
+      },
+      "decisionCi": [
+       -0.35354617259089127,
+       0.433546172590891
+      ]
+     }
+    ],
+    "srmPValue": 1,
+    "srm": false,
+    "progress": 1,
+    "verdict": {
+     "status": "no_difference",
+     "headline": "No clear difference",
+     "detail": "The planned sample is in and no version clearly beat A. For B, the true change is probably between -35.4% and +43.4%. If that range only holds changes too small to matter, keep the simpler version.",
+     "winnerKey": null
+    }
+   }
+  },
+  {
+   "in": {
+    "metricKind": "proportion",
+    "direction": "increase",
+    "variations": [
+     {
+      "key": "A",
+      "name": "A",
+      "weight": 0.5,
+      "units": 1000,
+      "conversions": 50,
+      "sum": 0,
+      "sumSquares": 0
+     },
+     {
+      "key": "B",
+      "name": "B",
+      "weight": 0.5,
+      "units": 1000,
+      "conversions": 52,
+      "sum": 0,
+      "sumSquares": 0
+     }
+    ],
+    "daysRunning": 14,
+    "plannedUnitsPerVariation": 5000
+   },
+   "out": {
+    "variations": [
+     {
+      "key": "A",
+      "name": "A",
+      "units": 1000,
+      "conversions": 50,
+      "value": 0.05,
+      "fixed": null,
+      "sequential": null,
+      "bayesian": null,
+      "decisionCi": null
+     },
+     {
+      "key": "B",
+      "name": "B",
+      "units": 1000,
+      "conversions": 52,
+      "value": 0.052,
+      "fixed": {
+       "expected": 0.0399999999999999,
+       "ci": [
+        -0.35354617259089127,
+        0.433546172590891
+       ],
+       "pValue": 0.8420238330484136,
+       "uplift": {
+        "mean": 0.0399999999999999,
+        "stddev": 0.20067087481744827
+       },
+       "error": null
+      },
+      "sequential": {
+       "expected": 0.0399999999999999,
+       "ci": [
+        -0.586851483062822,
+        0.6668514830628218
+       ],
+       "pValue": 1,
+       "uplift": {
+        "mean": 0.0399999999999999,
+        "stddev": 0.20067087481744827
+       },
+       "error": null
+      },
+      "bayesian": {
+       "chanceToWin": 0.5657965991805323,
+       "expected": 0.027635166670760696,
+       "ci": [
+        -0.2992788061612252,
+        0.3545491395027465
+       ],
+       "uplift": {
+        "mean": 0.027635166670760696,
+        "stddev": 0.16679590819557977
+       },
+       "risk": [
+        0.08127075112950771,
+        0.053635584458747027
+       ],
+       "riskType": "relative",
+       "error": null
+      },
+      "decisionCi": [
+       -0.586851483062822,
+       0.6668514830628218
+      ]
+     }
+    ],
+    "srmPValue": 1,
+    "srm": false,
+    "progress": 0.2,
+    "verdict": {
+     "status": "keep_going",
+     "headline": "No clear answer yet; keep it running",
+     "detail": "20% of the planned sample is in (4,000 more units per version). Calling it now would be a guess.",
+     "winnerKey": null
+    }
+   }
+  },
+  {
+   "in": {
+    "metricKind": "proportion",
+    "direction": "increase",
+    "variations": [
+     {
+      "key": "A",
+      "name": "A",
+      "weight": 0.5,
+      "units": 1000,
+      "conversions": 80,
+      "sum": 0,
+      "sumSquares": 0
+     },
+     {
+      "key": "B",
+      "name": "B",
+      "weight": 0.5,
+      "units": 1000,
+      "conversions": 40,
+      "sum": 0,
+      "sumSquares": 0
+     }
+    ],
+    "daysRunning": 14,
+    "plannedUnitsPerVariation": 1000,
+    "prior": {
+     "mean": 0,
+     "variance": 1,
+     "proper": false
+    }
+   },
+   "out": {
+    "variations": [
+     {
+      "key": "A",
+      "name": "A",
+      "units": 1000,
+      "conversions": 80,
+      "value": 0.08,
+      "fixed": null,
+      "sequential": null,
+      "bayesian": null,
+      "decisionCi": null
+     },
+     {
+      "key": "B",
+      "name": "B",
+      "units": 1000,
+      "conversions": 40,
+      "value": 0.04,
+      "fixed": {
+       "expected": -0.5,
+       "ci": [
+        -0.684765738484018,
+        -0.315234261515982
+       ],
+       "pValue": 1.2478852906249685e-7,
+       "uplift": {
+        "mean": -0.5,
+        "stddev": 0.09420721840708386
+       },
+       "error": null
+      },
+      "sequential": {
+       "expected": -0.5,
+       "ci": [
+        -0.7942825391448833,
+        -0.20571746085511666
+       ],
+       "pValue": 0.000045579851578270884,
+       "uplift": {
+        "mean": -0.5,
+        "stddev": 0.09420721840708386
+       },
+       "error": null
+      },
+      "bayesian": {
+       "chanceToWin": 5.558507117476587e-8,
+       "expected": -0.5,
+       "ci": [
+        -0.6846427551615835,
+        -0.31535724483841665
+       ],
+       "uplift": {
+        "mean": -0.5,
+        "stddev": 0.09420721840708386
+       },
+       "risk": [
+        9.265466939784842e-10,
+        0.5000000009265467
+       ],
+       "riskType": "relative",
+       "error": null
+      },
+      "decisionCi": [
+       -0.684765738484018,
+       -0.315234261515982
+      ]
+     }
+    ],
+    "srmPValue": 1,
+    "srm": false,
+    "progress": 1,
+    "verdict": {
+     "status": "loser",
+     "headline": "A is better",
+     "detail": "Every change made the metric worse, at the planned sample. Keep A and record what you learned.",
+     "winnerKey": null
+    }
+   }
+  },
+  {
+   "in": {
+    "metricKind": "proportion",
+    "direction": "increase",
+    "variations": [
+     {
+      "key": "A",
+      "name": "A",
+      "weight": 0.5,
+      "units": 1000,
+      "conversions": 50,
+      "sum": 0,
+      "sumSquares": 0
+     },
+     {
+      "key": "B",
+      "name": "B",
+      "weight": 0.5,
+      "units": 600,
+      "conversions": 30,
+      "sum": 0,
+      "sumSquares": 0
+     }
+    ],
+    "daysRunning": 14
+   },
+   "out": {
+    "variations": [
+     {
+      "key": "A",
+      "name": "A",
+      "units": 1000,
+      "conversions": 50,
+      "value": 0.05,
+      "fixed": null,
+      "sequential": null,
+      "bayesian": null,
+      "decisionCi": null
+     },
+     {
+      "key": "B",
+      "name": "B",
+      "units": 600,
+      "conversions": 30,
+      "value": 0.05,
+      "fixed": {
+       "expected": 0,
+       "ci": [
+        -0.4415971272554335,
+        0.4415971272554335
+       ],
+       "pValue": 1,
+       "uplift": {
+        "mean": 0,
+        "stddev": 0.22509257354845505
+       },
+       "error": null
+      },
+      "sequential": {
+       "expected": 0,
+       "ci": [
+        -0.7157957293401637,
+        0.7157957293401637
+       ],
+       "pValue": 1,
+       "uplift": {
+        "mean": 0,
+        "stddev": 0.22509257354845505
+       },
+       "error": null
+      },
+      "bayesian": {
+       "chanceToWin": 0.5,
+       "expected": 0,
+       "ci": [
+        -0.3528863942800847,
+        0.35288639428008456
+       ],
+       "uplift": {
+        "mean": 0,
+        "stddev": 0.18004738712731824
+       },
+       "risk": [
+        0.0718285152008919,
+        0.0718285152008919
+       ],
+       "riskType": "relative",
+       "error": null
+      },
+      "decisionCi": [
+       -0.7157957293401637,
+       0.7157957293401637
+      ]
+     }
+    ],
+    "srmPValue": 1.5239706048320995e-23,
+    "srm": true,
+    "progress": null,
+    "verdict": {
+     "status": "srm",
+     "headline": "The traffic split is off, so the results can't be trusted",
+     "detail": "The plan split units by weight, but the counts are A 1,000, B 600 (chance of a split this uneven: under 0.01%). Check for a broken link, bots, a version that fails to load, or numbers entered against the wrong version before reading anything else.",
+     "winnerKey": null
+    }
+   }
+  },
+  {
+   "in": {
+    "metricKind": "proportion",
+    "direction": "increase",
+    "variations": [
+     {
+      "key": "A",
+      "name": "A",
+      "weight": 0.5,
+      "units": 100,
+      "conversions": 5,
+      "sum": 0,
+      "sumSquares": 0
+     },
+     {
+      "key": "B",
+      "name": "B",
+      "weight": 0.5,
+      "units": 100,
+      "conversions": 4,
+      "sum": 0,
+      "sumSquares": 0
+     }
+    ],
+    "daysRunning": 14
+   },
+   "out": {
+    "variations": [
+     {
+      "key": "A",
+      "name": "A",
+      "units": 100,
+      "conversions": 5,
+      "value": 0.05,
+      "fixed": null,
+      "sequential": null,
+      "bayesian": null,
+      "decisionCi": null
+     },
+     {
+      "key": "B",
+      "name": "B",
+      "units": 100,
+      "conversions": 4,
+      "value": 0.04,
+      "fixed": {
+       "expected": -0.20000000000000004,
+       "ci": [
+        -1.2345820662276574,
+        0.8345820662276574
+       ],
+       "pValue": 0.7034337639620369,
+       "uplift": {
+        "mean": -0.20000000000000004,
+        "stddev": 0.52459508194416
+       },
+       "error": null
+      },
+      "sequential": {
+       "expected": -0.20000000000000004,
+       "ci": [
+        -2.875413918320286,
+        2.4754139183202857
+       ],
+       "pValue": 1,
+       "uplift": {
+        "mean": -0.20000000000000004,
+        "stddev": 0.52459508194416
+       },
+       "error": null
+      },
+      "bayesian": {
+       "chanceToWin": 0.4249440412564665,
+       "expected": -0.04928806133625412,
+       "ci": [
+        -0.5597086406369833,
+        0.4611325179644749
+       ],
+       "uplift": {
+        "mean": -0.04928806133625412,
+        "stddev": 0.2604234482505092
+       },
+       "risk": [
+        0.08110508964692324,
+        0.13039315098317736
+       ],
+       "riskType": "relative",
+       "error": null
+      },
+      "decisionCi": [
+       -2.875413918320286,
+       2.4754139183202857
+      ]
+     }
+    ],
+    "srmPValue": 1,
+    "srm": false,
+    "progress": null,
+    "verdict": {
+     "status": "not_enough_data",
+     "headline": "Too few conversions to judge",
+     "detail": "One version has only 4 conversions. Wait until every version has at least 10; with fewer, a single sale can swing the result.",
+     "winnerKey": null
+    }
+   }
+  },
+  {
+   "in": {
+    "metricKind": "proportion",
+    "direction": "increase",
+    "variations": [
+     {
+      "key": "A",
+      "name": "A",
+      "weight": 0.5,
+      "units": 1000,
+      "conversions": 50,
+      "sum": 0,
+      "sumSquares": 0
+     },
+     {
+      "key": "B",
+      "name": "B",
+      "weight": 0.5,
+      "units": 1000,
+      "conversions": 80,
+      "sum": 0,
+      "sumSquares": 0
+     }
+    ],
+    "daysRunning": 3
+   },
+   "out": {
+    "variations": [
+     {
+      "key": "A",
+      "name": "A",
+      "units": 1000,
+      "conversions": 50,
+      "value": 0.05,
+      "fixed": null,
+      "sequential": null,
+      "bayesian": null,
+      "decisionCi": null
+     },
+     {
+      "key": "B",
+      "name": "B",
+      "units": 1000,
+      "conversions": 80,
+      "value": 0.08,
+      "fixed": {
+       "expected": 0.6,
+       "ci": [
+        0.05198381019112264,
+        1.1480161898088772
+       ],
+       "pValue": 0.03189945751205202,
+       "uplift": {
+        "mean": 0.6,
+        "stddev": 0.27942798714516764
+       },
+       "error": null
+      },
+      "sequential": {
+       "expected": 0.6,
+       "ci": [
+        -0.2728713038728299,
+        1.4728713038728298
+       ],
+       "pValue": 0.3539535392424281,
+       "uplift": {
+        "mean": 0.6,
+        "stddev": 0.27942798714516764
+       },
+       "error": null
+      },
+      "bayesian": {
+       "chanceToWin": 0.9419374076839601,
+       "expected": 0.32127558305568776,
+       "ci": [
+        -0.07948151981590657,
+        0.7220326859272819
+       ],
+       "uplift": {
+        "mean": 0.32127558305568776,
+        "stddev": 0.20447166684322507
+       },
+       "risk": [
+        0.3263595963429776,
+        0.005084013287289864
+       ],
+       "riskType": "relative",
+       "error": null
+      },
+      "decisionCi": [
+       -0.2728713038728299,
+       1.4728713038728298
+      ]
+     }
+    ],
+    "srmPValue": 1,
+    "srm": false,
+    "progress": null,
+    "verdict": {
+     "status": "too_early",
+     "headline": "Too early to call",
+     "detail": "It has run for 3 days. Wait at least 7 days so weekday and weekend customers are both counted, even if one version looks ahead.",
+     "winnerKey": null
+    }
+   }
+  },
+  {
+   "in": {
+    "metricKind": "proportion",
+    "direction": "increase",
+    "variations": [
+     {
+      "key": "A",
+      "name": "A",
+      "weight": 0.5,
+      "units": 0,
+      "conversions": 0,
+      "sum": 0,
+      "sumSquares": 0
+     },
+     {
+      "key": "B",
+      "name": "B",
+      "weight": 0.5,
+      "units": 0,
+      "conversions": 0,
+      "sum": 0,
+      "sumSquares": 0
+     }
+    ],
+    "daysRunning": 14
+   },
+   "out": {
+    "variations": [
+     {
+      "key": "A",
+      "name": "A",
+      "units": 0,
+      "conversions": 0,
+      "value": 0,
+      "fixed": null,
+      "sequential": null,
+      "bayesian": null,
+      "decisionCi": null
+     },
+     {
+      "key": "B",
+      "name": "B",
+      "units": 0,
+      "conversions": 0,
+      "value": 0,
+      "fixed": {
+       "expected": 0,
+       "ci": [
+        0,
+        0
+       ],
+       "pValue": 1,
+       "uplift": {
+        "mean": 0,
+        "stddev": 0
+       },
+       "error": "ZERO_NEGATIVE_VARIANCE"
+      },
+      "sequential": {
+       "expected": 0,
+       "ci": [
+        0,
+        0
+       ],
+       "pValue": 1,
+       "uplift": {
+        "mean": 0,
+        "stddev": 0
+       },
+       "error": "ZERO_NEGATIVE_VARIANCE"
+      },
+      "bayesian": {
+       "chanceToWin": 0.5,
+       "expected": 0,
+       "ci": [
+        0,
+        0
+       ],
+       "uplift": {
+        "mean": 0,
+        "stddev": 0
+       },
+       "risk": [
+        0,
+        0
+       ],
+       "riskType": "relative",
+       "error": "ZERO_NEGATIVE_VARIANCE"
+      },
+      "decisionCi": [
+       0,
+       0
+      ]
+     }
+    ],
+    "srmPValue": 1,
+    "srm": false,
+    "progress": null,
+    "verdict": {
+     "status": "no_data",
+     "headline": "No results yet",
+     "detail": "Record the first day's numbers to see how each version is doing.",
+     "winnerKey": null
+    }
+   }
+  },
+  {
+   "in": {
+    "metricKind": "proportion",
+    "direction": "increase",
+    "variations": [
+     {
+      "key": "A",
+      "name": "A",
+      "weight": 0.5,
+      "units": 1000,
+      "conversions": 0,
+      "sum": 0,
+      "sumSquares": 0
+     },
+     {
+      "key": "B",
+      "name": "B",
+      "weight": 0.5,
+      "units": 1000,
+      "conversions": 10,
+      "sum": 0,
+      "sumSquares": 0
+     }
+    ],
+    "daysRunning": 14
+   },
+   "out": {
+    "variations": [
+     {
+      "key": "A",
+      "name": "A",
+      "units": 1000,
+      "conversions": 0,
+      "value": 0,
+      "fixed": null,
+      "sequential": null,
+      "bayesian": null,
+      "decisionCi": null
+     },
+     {
+      "key": "B",
+      "name": "B",
+      "units": 1000,
+      "conversions": 10,
+      "value": 0.01,
+      "fixed": {
+       "expected": 0,
+       "ci": [
+        0,
+        0
+       ],
+       "pValue": 1,
+       "uplift": {
+        "mean": 0,
+        "stddev": 0
+       },
+       "error": "ZERO_NEGATIVE_VARIANCE"
+      },
+      "sequential": {
+       "expected": 0,
+       "ci": [
+        0,
+        0
+       ],
+       "pValue": 1,
+       "uplift": {
+        "mean": 0,
+        "stddev": 0
+       },
+       "error": "ZERO_NEGATIVE_VARIANCE"
+      },
+      "bayesian": {
+       "chanceToWin": 0.5,
+       "expected": 0,
+       "ci": [
+        0,
+        0
+       ],
+       "uplift": {
+        "mean": 0,
+        "stddev": 0
+       },
+       "risk": [
+        0,
+        0
+       ],
+       "riskType": "relative",
+       "error": "ZERO_NEGATIVE_VARIANCE"
+      },
+      "decisionCi": [
+       0,
+       0
+      ]
+     }
+    ],
+    "srmPValue": 1,
+    "srm": false,
+    "progress": null,
+    "verdict": {
+     "status": "not_enough_data",
+     "headline": "Not enough data to compare yet",
+     "detail": "Every version needs some units and some variation in the results (at least one conversion and one non-conversion) before they can be compared.",
+     "winnerKey": null
+    }
+   }
+  },
+  {
+   "in": {
+    "metricKind": "proportion",
+    "direction": "increase",
+    "variations": [
+     {
+      "key": "A",
+      "name": "A",
+      "weight": 0.5,
+      "units": 1000,
+      "conversions": 50,
+      "sum": 0,
+      "sumSquares": 0
+     },
+     {
+      "key": "B",
+      "name": "B",
+      "weight": 0.5,
+      "units": 1000,
+      "conversions": 80,
+      "sum": 0,
+      "sumSquares": 0
+     },
+     {
+      "key": "C",
+      "name": "C",
+      "weight": 0.5,
+      "units": 1000,
+      "conversions": 95,
+      "sum": 0,
+      "sumSquares": 0
+     }
+    ],
+    "daysRunning": 14,
+    "plannedUnitsPerVariation": 1000,
+    "prior": {
+     "mean": 0,
+     "variance": 1,
+     "proper": false
+    },
+    "minDays": 2,
+    "minConversions": 3
+   },
+   "out": {
+    "variations": [
+     {
+      "key": "A",
+      "name": "A",
+      "units": 1000,
+      "conversions": 50,
+      "value": 0.05,
+      "fixed": null,
+      "sequential": null,
+      "bayesian": null,
+      "decisionCi": null
+     },
+     {
+      "key": "B",
+      "name": "B",
+      "units": 1000,
+      "conversions": 80,
+      "value": 0.08,
+      "fixed": {
+       "expected": 0.6,
+       "ci": [
+        0.05198381019112264,
+        1.1480161898088772
+       ],
+       "pValue": 0.03189945751205202,
+       "uplift": {
+        "mean": 0.6,
+        "stddev": 0.27942798714516764
+       },
+       "error": null
+      },
+      "sequential": {
+       "expected": 0.6,
+       "ci": [
+        -0.2728713038728299,
+        1.4728713038728298
+       ],
+       "pValue": 0.3539535392424281,
+       "uplift": {
+        "mean": 0.6,
+        "stddev": 0.27942798714516764
+       },
+       "error": null
+      },
+      "bayesian": {
+       "chanceToWin": 0.9841130594601113,
+       "expected": 0.6,
+       "ci": [
+        0.052331208922949624,
+        1.1476687910770502
+       ],
+       "uplift": {
+        "mean": 0.6,
+        "stddev": 0.27942798714516764
+       },
+       "risk": [
+        0.6015848661392996,
+        0.0015848661392996004
+       ],
+       "riskType": "relative",
+       "error": null
+      },
+      "decisionCi": [
+       0.05198381019112264,
+       1.1480161898088772
+      ]
+     },
+     {
+      "key": "C",
+      "name": "C",
+      "units": 1000,
+      "conversions": 95,
+      "value": 0.095,
+      "fixed": {
+       "expected": 0.8999999999999999,
+       "ci": [
+        0.2706248721112614,
+        1.5293751278887384
+       ],
+       "pValue": 0.005091194585751187,
+       "uplift": {
+        "mean": 0.8999999999999999,
+        "stddev": 0.32090497035726945
+       },
+       "error": null
+      },
+      "sequential": {
+       "expected": 0.8999999999999999,
+       "ci": [
+        -0.10243623681653746,
+        1.9024362368165373
+       ],
+       "pValue": 0.1026736565861578,
+       "uplift": {
+        "mean": 0.8999999999999999,
+        "stddev": 0.32090497035726945
+       },
+       "error": null
+      },
+      "bayesian": {
+       "chanceToWin": 0.9974808016792212,
+       "expected": 0.8999999999999999,
+       "ci": [
+        0.2710378156398573,
+        1.5289621843601422
+       ],
+       "uplift": {
+        "mean": 0.8999999999999999,
+        "stddev": 0.3209049703572695
+       },
+       "risk": [
+        0.9002405168540716,
+        0.0002405168540716737
+       ],
+       "riskType": "relative",
+       "error": null
+      },
+      "decisionCi": [
+       0.2706248721112614,
+       1.5293751278887384
+      ]
+     }
+    ],
+    "srmPValue": 1,
+    "srm": false,
+    "progress": 1,
+    "verdict": {
+     "status": "winner",
+     "headline": "C is better than A",
+     "detail": "C changed the metric by +90.0% (likely between +27.1% and +152.9%), at the planned sample. Chance it beats A: 99.7%.",
+     "winnerKey": "C"
+    }
+   }
+  },
+  {
+   "in": {
+    "metricKind": "proportion",
+    "direction": "decrease",
+    "variations": [
+     {
+      "key": "A",
+      "name": "A",
+      "weight": 0.5,
+      "units": 1000,
+      "conversions": 120,
+      "sum": 0,
+      "sumSquares": 0
+     },
+     {
+      "key": "B",
+      "name": "B",
+      "weight": 0.5,
+      "units": 1000,
+      "conversions": 70,
+      "sum": 0,
+      "sumSquares": 0
+     }
+    ],
+    "daysRunning": 14,
+    "plannedUnitsPerVariation": 1000
+   },
+   "out": {
+    "variations": [
+     {
+      "key": "A",
+      "name": "A",
+      "units": 1000,
+      "conversions": 120,
+      "value": 0.12,
+      "fixed": null,
+      "sequential": null,
+      "bayesian": null,
+      "decisionCi": null
+     },
+     {
+      "key": "B",
+      "name": "B",
+      "units": 1000,
+      "conversions": 70,
+      "value": 0.07,
+      "fixed": {
+       "expected": -0.4166666666666666,
+       "ci": [
+        -0.5809438212494926,
+        -0.2523895120838406
+       ],
+       "pValue": 7.138524881115816e-7,
+       "uplift": {
+        "mean": -0.4166666666666666,
+        "stddev": 0.08376278233024322
+       },
+       "error": null
+      },
+      "sequential": {
+       "expected": -0.4166666666666666,
+       "ci": [
+        -0.6783230947703818,
+        -0.15501023856295132
+       ],
+       "pValue": 0.00016760687145024678,
+       "uplift": {
+        "mean": -0.4166666666666666,
+        "stddev": 0.08376278233024322
+       },
+       "error": null
+      },
+      "bayesian": {
+       "chanceToWin": 0.9999991707233026,
+       "expected": -0.38653336832812374,
+       "ci": [
+        -0.5446575541284873,
+        -0.22840918252776032
+       ],
+       "uplift": {
+        "mean": -0.38653336832812374,
+        "stddev": 0.08067708746059964
+       },
+       "risk": [
+        0.386533381279184,
+        1.2951060289856528e-8
+       ],
+       "riskType": "relative",
+       "error": null
+      },
+      "decisionCi": [
+       -0.5809438212494926,
+       -0.2523895120838406
+      ]
+     }
+    ],
+    "srmPValue": 1,
+    "srm": false,
+    "progress": 1,
+    "verdict": {
+     "status": "winner",
+     "headline": "B is better than A",
+     "detail": "B changed the metric by -41.7% (likely between -58.1% and -25.2%), at the planned sample. Chance it beats A: 100.0%.",
+     "winnerKey": "B"
+    }
+   }
+  },
+  {
+   "in": {
+    "metricKind": "mean",
+    "direction": "increase",
+    "variations": [
+     {
+      "key": "A",
+      "name": "A",
+      "weight": 0.5,
+      "units": 500,
+      "conversions": 0,
+      "sum": 12500,
+      "sumSquares": 400000
+     },
+     {
+      "key": "B",
+      "name": "B",
+      "weight": 0.5,
+      "units": 500,
+      "conversions": 0,
+      "sum": 14000,
+      "sumSquares": 460000
+     }
+    ],
+    "daysRunning": 10
+   },
+   "out": {
+    "variations": [
+     {
+      "key": "A",
+      "name": "A",
+      "units": 500,
+      "conversions": 0,
+      "value": 25,
+      "fixed": null,
+      "sequential": null,
+      "bayesian": null,
+      "decisionCi": null
+     },
+     {
+      "key": "B",
+      "name": "B",
+      "units": 500,
+      "conversions": 0,
+      "value": 28,
+      "fixed": {
+       "expected": 0.12,
+       "ci": [
+        0.05374401154197296,
+        0.18625598845802704
+       ],
+       "pValue": 0.00039720242429987956,
+       "uplift": {
+        "mean": 0.12,
+        "stddev": 0.03376305507171339
+       },
+       "error": null
+      },
+      "sequential": {
+       "expected": 0.12,
+       "ci": [
+        0.006424873459335234,
+        0.23357512654066476
+       ],
+       "pValue": 0.03338837686135603,
+       "uplift": {
+        "mean": 0.12,
+        "stddev": 0.03376305507171339
+       },
+       "error": null
+      },
+      "bayesian": {
+       "chanceToWin": 0.999793694552221,
+       "expected": 0.1184990854646399,
+       "ci": [
+        0.05273985770362283,
+        0.18425831322565694
+       ],
+       "uplift": {
+        "mean": 0.1184990854646399,
+        "stddev": 0.03355124292064415
+       },
+       "risk": [
+        0.11850081306326711,
+        0.000001727598627194973
+       ],
+       "riskType": "relative",
+       "error": null
+      },
+      "decisionCi": [
+       0.006424873459335234,
+       0.23357512654066476
+      ]
+     }
+    ],
+    "srmPValue": 1,
+    "srm": false,
+    "progress": null,
+    "verdict": {
+     "status": "winner",
+     "headline": "B is better than A",
+     "detail": "B changed the metric by +12.0% (likely between +0.6% and +23.4%), with an always-valid interval that allows checking daily. Chance it beats A: 100.0%.",
+     "winnerKey": "B"
+    }
+   }
+  },
+  {
+   "in": {
+    "metricKind": "proportion",
+    "direction": "increase",
+    "variations": [
+     {
+      "key": "A",
+      "name": "A",
+      "weight": 0.5,
+      "units": 12345,
+      "conversions": 600,
+      "sum": 0,
+      "sumSquares": 0
+     },
+     {
+      "key": "B",
+      "name": "B",
+      "weight": 0.5,
+      "units": 23456,
+      "conversions": 700,
+      "sum": 0,
+      "sumSquares": 0
+     }
+    ],
+    "daysRunning": 14
+   },
+   "out": {
+    "variations": [
+     {
+      "key": "A",
+      "name": "A",
+      "units": 12345,
+      "conversions": 600,
+      "value": 0.04860267314702309,
+      "fixed": null,
+      "sequential": null,
+      "bayesian": null,
+      "decisionCi": null
+     },
+     {
+      "key": "B",
+      "name": "B",
+      "units": 23456,
+      "conversions": 700,
+      "value": 0.029843110504774898,
+      "fixed": {
+       "expected": -0.3859780013642565,
+       "ci": [
+        -0.45158538373528145,
+        -0.3203706189932315
+       ],
+       "pValue": 1.1373970499138103e-30,
+       "uplift": {
+        "mean": -0.3859780013642565,
+        "stddev": 0.033471806441235416
+       },
+       "error": null
+      },
+      "sequential": {
+       "expected": -0.3859780013642565,
+       "ci": [
+        -0.49301305634120335,
+        -0.2789429463873096
+       ],
+       "pValue": 3.2023522063452212e-28,
+       "uplift": {
+        "mean": -0.3859780013642565,
+        "stddev": 0.033471806441235416
+       },
+       "error": null
+      },
+      "bayesian": {
+       "chanceToWin": 1.043648879113148e-30,
+       "expected": -0.3812322452027784,
+       "ci": [
+        -0.44643122188283013,
+        -0.3160332685227266
+       ],
+       "uplift": {
+        "mean": -0.3812322452027784,
+        "stddev": 0.033265395279879074
+       },
+       "risk": [
+        2.984888457845314e-33,
+        0.3812322452027784
+       ],
+       "riskType": "relative",
+       "error": null
+      },
+      "decisionCi": [
+       -0.49301305634120335,
+       -0.2789429463873096
+      ]
+     }
+    ],
+    "srmPValue": 0,
+    "srm": true,
+    "progress": null,
+    "verdict": {
+     "status": "srm",
+     "headline": "The traffic split is off, so the results can't be trusted",
+     "detail": "The plan split units by weight, but the counts are A 12,345, B 23,456 (chance of a split this uneven: under 0.01%). Check for a broken link, bots, a version that fails to load, or numbers entered against the wrong version before reading anything else.",
+     "winnerKey": null
+    }
+   }
+  },
+  {
+   "in": {
+    "metricKind": "proportion",
+    "direction": "increase",
+    "variations": [
+     {
+      "key": "A",
+      "name": "A",
+      "weight": 0.5,
+      "units": 1000,
+      "conversions": 50,
+      "sum": 0,
+      "sumSquares": 0
+     },
+     {
+      "key": "B",
+      "name": "B",
+      "weight": 0.5,
+      "units": 1000,
+      "conversions": 80,
+      "sum": 0,
+      "sumSquares": 0
+     }
+    ],
+    "daysRunning": 14,
+    "alpha": 0.1,
+    "plannedUnitsPerVariation": 1000
+   },
+   "out": {
+    "variations": [
+     {
+      "key": "A",
+      "name": "A",
+      "units": 1000,
+      "conversions": 50,
+      "value": 0.05,
+      "fixed": null,
+      "sequential": null,
+      "bayesian": null,
+      "decisionCi": null
+     },
+     {
+      "key": "B",
+      "name": "B",
+      "units": 1000,
+      "conversions": 80,
+      "value": 0.08,
+      "fixed": {
+       "expected": 0.6,
+       "ci": [
+        0.14015874911042042,
+        1.0598412508895796
+       ],
+       "pValue": 0.03189945751205202,
+       "uplift": {
+        "mean": 0.6,
+        "stddev": 0.27942798714516764
+       },
+       "error": null
+      },
+      "sequential": {
+       "expected": 0.6,
+       "ci": [
+        -0.1993997651571341,
+        1.399399765157134
+       ],
+       "pValue": 0.359990219752827,
+       "uplift": {
+        "mean": 0.6,
+        "stddev": 0.27942798714516764
+       },
+       "error": null
+      },
+      "bayesian": {
+       "chanceToWin": 0.9419374076839601,
+       "expected": 0.32127558305568776,
+       "ci": [
+        -0.015050379760203625,
+        0.6576015458715788
+       ],
+       "uplift": {
+        "mean": 0.32127558305568776,
+        "stddev": 0.20447166684322507
+       },
+       "risk": [
+        0.3263595963429776,
+        0.005084013287289864
+       ],
+       "riskType": "relative",
+       "error": null
+      },
+      "decisionCi": [
+       0.14015874911042042,
+       1.0598412508895796
+      ]
+     }
+    ],
+    "srmPValue": 1,
+    "srm": false,
+    "progress": 1,
+    "verdict": {
+     "status": "no_difference",
+     "headline": "No clear difference",
+     "detail": "The planned sample is in and no version clearly beat A. For B, the true change is probably between +14.0% and +106.0%. If that range only holds changes too small to matter, keep the simpler version.",
+     "winnerKey": null
+    }
+   }
+  }
+ ],
+ "decideWinner": [
+  {
+   "in": {
+    "results": [
+     {
+      "key": "B",
+      "sent": 300,
+      "replies": 30,
+      "positive": 10
+     },
+     {
+      "key": "A",
+      "sent": 300,
+      "replies": 9,
+      "positive": 3
+     }
+    ],
+    "options": {
+     "metric": "replies",
+     "minSample": 100,
+     "daysRunning": 5
+    }
+   },
+   "out": {
+    "status": "leading",
+    "key": "B",
+    "headline": "B is leading"
+   }
+  },
+  {
+   "in": {
+    "results": [
+     {
+      "key": "A",
+      "sent": 300,
+      "replies": 30,
+      "positive": 10
+     },
+     {
+      "key": "B",
+      "sent": 300,
+      "replies": 9,
+      "positive": 3
+     }
+    ],
+    "options": {
+     "metric": "replies",
+     "minSample": 100,
+     "daysRunning": 5
+    }
+   },
+   "out": {
+    "status": "winner",
+    "key": "A",
+    "headline": "A wins"
+   }
+  },
+  {
+   "in": {
+    "results": [
+     {
+      "key": "A",
+      "sent": 50,
+      "replies": 3,
+      "positive": 1
+     },
+     {
+      "key": "B",
+      "sent": 40,
+      "replies": 5,
+      "positive": 2
+     }
+    ],
+    "options": {
+     "metric": "replies",
+     "minSample": 100,
+     "daysRunning": 5
+    }
+   },
+   "out": {
+    "status": "leading",
+    "key": "B",
+    "headline": "B is leading"
+   }
+  },
+  {
+   "in": {
+    "results": [
+     {
+      "key": "A",
+      "sent": 50,
+      "replies": 0,
+      "positive": 0
+     },
+     {
+      "key": "B",
+      "sent": 40,
+      "replies": 0,
+      "positive": 0
+     }
+    ],
+    "options": {
+     "metric": "replies",
+     "minSample": 100,
+     "daysRunning": 5
+    }
+   },
+   "out": {
+    "status": "waiting",
+    "key": null,
+    "headline": "No results yet"
+   }
+  },
+  {
+   "in": {
+    "results": [
+     {
+      "key": "A",
+      "sent": 300,
+      "replies": 30,
+      "positive": 10
+     }
+    ],
+    "options": {
+     "metric": "replies",
+     "minSample": 100,
+     "daysRunning": 5
+    }
+   },
+   "out": {
+    "status": "waiting",
+    "key": null,
+    "headline": "Only one version"
+   }
+  },
+  {
+   "in": {
+    "results": [
+     {
+      "key": "A",
+      "sent": 300,
+      "replies": 12,
+      "positive": 5
+     },
+     {
+      "key": "B",
+      "sent": 300,
+      "replies": 14,
+      "positive": 6
+     }
+    ],
+    "options": {
+     "metric": "replies",
+     "minSample": 100,
+     "daysRunning": 5
+    }
+   },
+   "out": {
+    "status": "leading",
+    "key": "B",
+    "headline": "B is leading"
+   }
+  },
+  {
+   "in": {
+    "results": [
+     {
+      "key": "A",
+      "sent": 300,
+      "replies": 30,
+      "positive": 2
+     },
+     {
+      "key": "B",
+      "sent": 300,
+      "replies": 20,
+      "positive": 12
+     }
+    ],
+    "options": {
+     "metric": "positive",
+     "minSample": 100,
+     "daysRunning": 5
+    }
+   },
+   "out": {
+    "status": "leading",
+    "key": "B",
+    "headline": "B is leading"
+   }
+  },
+  {
+   "in": {
+    "results": [
+     {
+      "key": "A",
+      "sent": 300,
+      "replies": 9,
+      "positive": 3
+     },
+     {
+      "key": "B",
+      "sent": 300,
+      "replies": 30,
+      "positive": 10
+     }
+    ],
+    "options": {
+     "metric": "replies",
+     "minSample": 100,
+     "daysRunning": 1
+    }
+   },
+   "out": {
+    "status": "leading",
+    "key": "B",
+    "headline": "B is leading"
+   }
+  },
+  {
+   "in": {
+    "results": [
+     {
+      "key": "A",
+      "sent": 400,
+      "replies": 8,
+      "positive": 3
+     },
+     {
+      "key": "B",
+      "sent": 400,
+      "replies": 30,
+      "positive": 10
+     },
+     {
+      "key": "C",
+      "sent": 400,
+      "replies": 31,
+      "positive": 2
+     }
+    ],
+    "options": {
+     "metric": "replies",
+     "minSample": 300,
+     "daysRunning": 5,
+     "minDays": 3
+    }
+   },
+   "out": {
+    "status": "leading",
+    "key": "C",
+    "headline": "C is leading"
+   }
+  }
+ ]
+}
