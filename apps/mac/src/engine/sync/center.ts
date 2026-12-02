@@ -96,6 +96,7 @@ const DIRECTORY_JOB_LABEL: Record<string, string> = {
   directory_bulk_decide: "Duplicates, merging in bulk",
   directory_unmerge: "Duplicates, undoing a merge",
   directory_ai_clean: "Directory AI clean-up",
+  directory_promote_extras: "Directory, promoting kept columns",
 };
 
 const SETTING_PAUSE = "sync_paused";

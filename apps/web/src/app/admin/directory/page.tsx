@@ -244,8 +244,8 @@ function EnrichForm({ dataset, label }: { dataset?: string; label: string }) {
   );
 }
 
-const JOB_LABEL: Record<AdminDirectoryJob["kind"], string> = { directory_import: "Import", directory_enrich: "Enrich", directory_delete: "Delete", directory_rebuild: "Rebuild", directory_company_import: "Company import", directory_bulk_decide: "Duplicates", directory_ai_clean: "AI clean-up", directory_unmerge: "Undo merge" };
-const JOB_TITLE: Record<AdminDirectoryJob["kind"], string> = { directory_import: "Importing", directory_enrich: "Enriching", directory_delete: "Deleting", directory_rebuild: "Rebuilding merged records", directory_company_import: "Importing companies", directory_bulk_decide: "Deciding possible duplicates", directory_ai_clean: "Cleaning up", directory_unmerge: "Undoing a merge" };
+const JOB_LABEL: Record<AdminDirectoryJob["kind"], string> = { directory_import: "Import", directory_enrich: "Enrich", directory_delete: "Delete", directory_rebuild: "Rebuild", directory_company_import: "Company import", directory_bulk_decide: "Duplicates", directory_ai_clean: "AI clean-up", directory_unmerge: "Undo merge", directory_promote_extras: "Promote kept columns" };
+const JOB_TITLE: Record<AdminDirectoryJob["kind"], string> = { directory_import: "Importing", directory_enrich: "Enriching", directory_delete: "Deleting", directory_rebuild: "Rebuilding merged records", directory_company_import: "Importing companies", directory_bulk_decide: "Deciding possible duplicates", directory_ai_clean: "Cleaning up", directory_unmerge: "Undoing a merge", directory_promote_extras: "Promoting job start dates and geo locations kept as extras" };
 // The Mac app's live bars (the web app never shows them).
 const JOB_STAGES: Partial<Record<AdminDirectoryJob["kind"], string[]>> = {
   directory_enrich: ["Looking up the directory", "Checking emails", "Paid lookups", "Saving findings"],
@@ -255,6 +255,7 @@ const JOB_STAGES: Partial<Record<AdminDirectoryJob["kind"], string[]>> = {
   directory_bulk_decide: ["Checking pairs", "Recording decisions", "Merging records"],
   directory_unmerge: ["Recording the undo", "Splitting records"],
   directory_ai_clean: AI_CLEAN_STAGES,
+  directory_promote_extras: ["Looking for kept columns", "Adding values", "Updating people"],
 };
 
 function JobRow({ j }: { j: AdminDirectoryJob }) {
@@ -263,8 +264,8 @@ function JobRow({ j }: { j: AdminDirectoryJob }) {
   const summary =
     CLIMBOS_LOCAL && j.kind === "directory_delete"
       ? `${n("people_removed")} people removed, ${n("people_kept")} also in other datasets kept`
-      : j.kind === "directory_rebuild" || j.kind === "directory_company_import" || j.kind === "directory_bulk_decide" || j.kind === "directory_ai_clean" || j.kind === "directory_unmerge"
-      ? String(p.detail ?? (j.kind === "directory_rebuild" ? "Rebuilding merged records" : j.kind === "directory_bulk_decide" ? "Merging or separating possible duplicates" : j.kind === "directory_unmerge" ? "Undoing a merge from the merge log" : j.kind === "directory_ai_clean" ? "Cleaning up with local AI" : "Importing companies"))
+      : j.kind === "directory_rebuild" || j.kind === "directory_company_import" || j.kind === "directory_bulk_decide" || j.kind === "directory_ai_clean" || j.kind === "directory_unmerge" || j.kind === "directory_promote_extras"
+      ? String(p.detail ?? (j.kind === "directory_promote_extras" ? "Promoting kept columns" : j.kind === "directory_rebuild" ? "Rebuilding merged records" : j.kind === "directory_bulk_decide" ? "Merging or separating possible duplicates" : j.kind === "directory_unmerge" ? "Undoing a merge from the merge log" : j.kind === "directory_ai_clean" ? "Cleaning up with local AI" : "Importing companies"))
       : j.kind === "directory_import"
       ? `${n("rows_read")} rows, ${n("inserted")} new, ${n("merged")} merged, ${n("blocked")} blocked, ${n("invalid")} invalid`
       : `${n("processed")} checked, ${n("valid")} valid, ${n("risky")} risky, ${n("invalid")} invalid, ${n("linkedin_found")} LinkedIn found (${n("searches_used")} of ${num(j.payload.linkedin_budget ?? 0)} searches)`;
