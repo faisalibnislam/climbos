@@ -25,7 +25,7 @@ use std::collections::HashMap;
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
-use std::sync::{Arc, Mutex, OnceLock, RwLock};
+use std::sync::{Arc, OnceLock, RwLock};
 use std::time::{Duration, Instant};
 
 use crate::db::{Role, Service};
@@ -68,27 +68,14 @@ impl RestError {
     }
 }
 
-/// A Postgres error as PostgREST answers it (rest.ts pgError). A permission error is 403 here; [`handle_rest`] makes
-/// it 401 for the anon role.
+/// A Postgres error as PostgREST answers it (rest.ts pgError). A permission error is 403 here; [`Gateway::handle_rest`]
+/// makes it 401 for the anon role.
 impl From<tokio_postgres::Error> for RestError {
     fn from(e: tokio_postgres::Error) -> RestError {
         let Some(d) = e.as_db_error() else { return RestError::new(400, "XX000", e.to_string()) };
         let code = d.code().code().to_string();
-        let status = if code == "42501" {
-            403
-        } else if code == "23505" || code == "23503" {
-            409
-        } else if code == "42P01" || code == "42883" {
-            404
-        } else if code == "P0001" || code.starts_with("22") || code.starts_with("23") || code == "42703" {
-            400
-        } else if code.len() == 5 && code.starts_with("PT") && code[2..].bytes().all(|b| b.is_ascii_digit()) {
-            code[2..].parse().unwrap_or(400)
-        } else if code == "57014" {
-            500
-        } else {
-            400
-        };
+        // The same mapping as the climbOS API's (api/mod.rs pg_status).
+        let status = crate::api::pg_status(&code, Role::Authenticated);
         RestError { status, code, message: d.message().to_string(), details: d.detail().map(str::to_string), hint: d.hint().map(str::to_string) }
     }
 }
@@ -411,14 +398,6 @@ impl Gateway {
 
     pub fn set_person(&self, p: Option<Person>) {
         *self.person.write().unwrap_or_else(|e| e.into_inner()) = p;
-    }
-
-    /// The person saved as signed in on this Mac (runtime.ts reads `local_user` at launch).
-    pub async fn saved_person(&self) -> Option<Person> {
-        let client = self.db.client().await.ok()?;
-        let row = client.query_opt("select value from climbos_local.settings where key = 'local_user'", &[]).await.ok()??;
-        let v: serde_json::Value = serde_json::from_str(&row.get::<_, String>(0)).ok()?;
-        person_of(&v)
     }
 
     pub fn person(&self) -> Option<Person> {
@@ -848,16 +827,9 @@ pub fn enabled() -> bool {
     *ON.get_or_init(|| std::env::var("CLIMBOS_GATEWAY").map(|v| v.trim() != "window").unwrap_or(true))
 }
 
-/// What the background window has said: whether its runtime is ready, and who is signed in.
-struct WindowState {
-    ready: bool,
-    person: Option<Person>,
-    /// Whether a `user` event has come (until then the person is the one saved in climbos_local.settings, as the
-    /// window starts with it without an event).
-    person_said: bool,
-}
-
-static WINDOW: Mutex<WindowState> = Mutex::new(WindowState { ready: false, person: None, person_said: false });
+/// Whether the background window has said its runtime is ready: its keys (`local-keys.json`, `auth-key.json`) are
+/// settled then. Until it is, the window answers (as before: "climbOS is still starting").
+static WINDOW_READY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static DATA: OnceLock<PathBuf> = OnceLock::new();
 static INSTANCE: tokio::sync::OnceCell<Arc<Gateway>> = tokio::sync::OnceCell::const_new();
 
@@ -866,31 +838,17 @@ pub fn install(data: PathBuf) {
     let _ = DATA.set(data);
 }
 
-fn person_of(v: &serde_json::Value) -> Option<Person> {
-    Some(Person { id: v.get("id")?.as_str()?.to_string(), email: v.get("email").and_then(|e| e.as_str()).unwrap_or("").to_string() })
-}
-
 /// The background window's events (background.ts notify, through background.rs bridge_event): `runtime` when it's
-/// ready, `user` when the person signed in changes.
+/// ready. (Who is signed in is followed by api/auth.rs, which gives the gateway its callers.)
 pub fn on_window_event(params: &serde_json::Value) {
-    let topic = params.get("topic").and_then(|t| t.as_str()).unwrap_or("");
-    let mut w = WINDOW.lock().unwrap_or_else(|e| e.into_inner());
-    match topic {
-        "runtime" if params.get("ready").and_then(|r| r.as_bool()) == Some(true) => w.ready = true,
-        "user" => {
-            w.person = params.get("user").and_then(person_of);
-            w.person_said = true;
-            if let Some(g) = INSTANCE.get() {
-                g.set_person(w.person.clone());
-            }
-        }
-        _ => {}
+    if params.get("topic").and_then(|t| t.as_str()) == Some("runtime") && params.get("ready").and_then(|r| r.as_bool()) == Some(true) {
+        WINDOW_READY.store(true, std::sync::atomic::Ordering::Relaxed);
     }
 }
 
 /// The app's gateway, opened on first use once the window is ready and the database service is up.
 async fn instance() -> Option<Arc<Gateway>> {
-    if !enabled() || !WINDOW.lock().unwrap_or_else(|e| e.into_inner()).ready {
+    if !enabled() || !WINDOW_READY.load(std::sync::atomic::Ordering::Relaxed) {
         return None;
     }
     let data = DATA.get()?.clone();
@@ -898,10 +856,6 @@ async fn instance() -> Option<Arc<Gateway>> {
     let g = INSTANCE
         .get_or_try_init(|| async {
             let g = Gateway::open(db, Options { data, restrict_sessions: true }).await?;
-            let saved = g.saved_person().await;
-            let w = WINDOW.lock().unwrap_or_else(|e| e.into_inner());
-            g.set_person(if w.person_said { w.person.clone() } else { saved });
-            drop(w);
             eprintln!("[local-supabase] answering /rest, /auth and /storage in Rust");
             Ok::<_, String>(Arc::new(g))
         })
@@ -912,6 +866,19 @@ async fn instance() -> Option<Arc<Gateway>> {
             eprintln!("[local-supabase] the Rust gateway didn't open, the window answers: {e}");
             None
         }
+    }
+}
+
+/// Who a data call is from, as the climbOS API decides it (api/auth.rs `caller`: a session token of the person
+/// signed in here, else that person, else anon), so /rest, /auth, /storage and `/__climbos` agree.
+async fn api_caller(g: &Gateway, authorization: Option<&str>) -> Caller {
+    let from_api = match crate::api::ctx() {
+        Some(ctx) => crate::api::auth::caller(&ctx, authorization).await.ok(),
+        None => None,
+    };
+    match from_api {
+        Some(c) => Caller { role: c.role, claims: json::parse(&c.claims.to_string()).unwrap_or_else(|_| Js::obj()) },
+        None => g.person().as_ref().map(Caller::person).unwrap_or_else(Caller::anon),
     }
 }
 
@@ -938,7 +905,8 @@ pub fn try_data_call(from: &str, meta: &str, body: &[u8]) -> Option<Vec<u8>> {
     tauri::async_runtime::block_on(async move {
         let g = instance().await?;
         // A page may ask for the service role only from the main window; everything else is the person signed in.
-        let caller = if service { Caller::service() } else { g.person().as_ref().map(Caller::person).unwrap_or_else(Caller::anon) };
+        let authorization = headers.iter().find(|(k, _)| k == "authorization").map(|(_, v)| v.clone());
+        let caller = if service { Caller::service() } else { api_caller(&g, authorization.as_deref()).await };
         Some(g.handle(GwRequest { method, url, headers, body }, Some(caller)).await.pack())
     })
 }
