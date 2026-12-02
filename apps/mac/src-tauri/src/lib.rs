@@ -38,6 +38,7 @@ mod app_scheme;
 mod background;
 mod compute;
 mod datalock;
+mod logfile;
 mod mdns;
 mod mail;
 mod net;
@@ -614,6 +615,16 @@ pub fn run() {
                     Err(datalock::LockError::Io(e)) => eprintln!("Data folder lock: {e}"),
                 }
             }
+            if let Some(data) = &data {
+                logfile::install(data, &app.package_info().version.to_string());
+            }
+            // The database's log replay at launch, on the launch screen (pgfs.rs): the window can't report it itself.
+            let handle = app.handle().clone();
+            pgfs::on_replay_progress(move |done, total| {
+                let detail = "Catching up on changes from your last session";
+                let line = serde_json::json!({ "event": "launch", "step": "opening_workspace", "detail": detail, "done": done, "total": total, "unit": "bytes" });
+                let _ = handle.emit("engine", line.to_string());
+            });
             if let Some(data) = data {
                 if let Err(e) = background::install(app.handle(), data) {
                     eprintln!("{e}");

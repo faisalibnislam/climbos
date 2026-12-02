@@ -70,7 +70,7 @@ export class ShellDirectFS extends BaseFilesystem {
   /** Read-ahead: "<path>@<chunk index>" → bytes (Map order is use order). Dropped for a file it writes, truncates or removes. */
   private chunks = new Map<string, Uint8Array>();
   /** Requests made, for the benchmark and the perf check. */
-  readonly stats = { requests: 0, readBytes: 0, writeBytes: 0, chunkHits: 0 };
+  readonly stats = { requests: 0, readBytes: 0, writeBytes: 0, chunkHits: 0, walBytes: 0 };
 
   constructor(private send: Transport) {
     super();
@@ -240,6 +240,7 @@ export class ShellDirectFS extends BaseFilesystem {
     this.forget(p);
     this.entries.set(p, { dir: false, size: bytes.length, mtime: Date.now() });
     this.stats.writeBytes += bytes.length;
+    if (p.startsWith("/pg_wal/")) this.stats.walBytes += bytes.length;
   }
 
   write(fd: number, buffer: Uint8Array | ArrayBuffer, offset: number, length: number, position: number): number {
@@ -251,6 +252,7 @@ export class ShellDirectFS extends BaseFilesystem {
     e.size = Math.max(e.size, position + length);
     e.mtime = Date.now();
     this.stats.writeBytes += length;
+    if (p.startsWith("/pg_wal/")) this.stats.walBytes += length;
     return length;
   }
 }

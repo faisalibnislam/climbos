@@ -17,6 +17,12 @@ const TITLES: Record<LaunchProgress["step"], string> = {
   ready: "Opening climbOS",
 };
 
+/** "3 of 40", or "28 of 2,852 MB" for bytes. */
+export function launchCount(p: Pick<LaunchProgress, "done" | "total" | "unit">): string {
+  const n = (v: number) => (p.unit === "bytes" ? Math.round(v / 1e6) : v).toLocaleString("en-US");
+  return `${n(p.done ?? 0)} of ${n(p.total ?? 0)}${p.unit === "bytes" ? " MB" : ""}`;
+}
+
 export function LaunchScreen({ progress, error, onRetry }: { progress: LaunchProgress; error: string | null; onRetry: () => void }) {
   const [slow, setSlow] = useState(false);
   useEffect(() => {
@@ -49,7 +55,7 @@ export function LaunchScreen({ progress, error, onRetry }: { progress: LaunchPro
         </div>
         <p className="mt-2 text-meta text-fg-2">
           {error ?? progress.detail ?? "Starting"}
-          {determinate && !error ? ` · ${progress.done} of ${progress.total}` : ""}
+          {determinate && !error ? ` · ${launchCount(progress)}` : ""}
         </p>
         {(slow || error) && (
           <div className="mt-4">
