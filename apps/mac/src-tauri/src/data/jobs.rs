@@ -55,6 +55,8 @@ pub enum Fail {
     Permanent(String),
     /// An RPC refusal: HTTP status, SQLSTATE-style code, message (RestError).
     Rest { status: u16, code: String, message: String },
+    /// A database error with its SQLSTATE.
+    Db { code: String, message: String },
     /// Anything else (a retry may help).
     Other(String),
 }
@@ -63,7 +65,7 @@ impl Fail {
     pub fn message(&self) -> &str {
         match self {
             Fail::Stopped(m) | Fail::Paused(m) | Fail::Permanent(m) | Fail::Other(m) => m,
-            Fail::Rest { message, .. } => message,
+            Fail::Rest { message, .. } | Fail::Db { message, .. } => message,
         }
     }
     /// 400 22023: a plain "this can't be done" for the page.
@@ -89,7 +91,10 @@ impl std::fmt::Display for Fail {
 
 impl From<DbError> for Fail {
     fn from(e: DbError) -> Self {
-        Fail::Other(e.message)
+        match e.code {
+            Some(code) => Fail::Db { code, message: e.message },
+            None => Fail::Other(e.message),
+        }
     }
 }
 impl From<std::io::Error> for Fail {

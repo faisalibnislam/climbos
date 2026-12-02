@@ -30,6 +30,7 @@ pub mod permissions;
 pub mod pg;
 pub mod pgdump;
 pub mod privacy;
+pub mod routes;
 pub mod rpc;
 pub mod runs;
 pub mod storage;

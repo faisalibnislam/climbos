@@ -466,6 +466,8 @@ fn register_all(r: &mut Router) {
     // --- API layer and desktop endpoints (native-api)
     endpoints::register(r);
     // --- other slices below
+    // --- Admin › Data (native-data): the database-only climbos_data_* calls (data/routes.rs ROUTED)
+    crate::data::routes::register(r);
 }
 
 static ROUTER: OnceLock<Router> = OnceLock::new();
