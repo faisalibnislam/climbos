@@ -201,6 +201,8 @@ pub const TASKS: &[(&str, TaskFn)] = &[
     // "Check now" on a company's Infrastructure tab (apps/worker/src/tasks/infra-check.ts): robots.txt, the home page,
     // the TLS certificate and the http:// redirect, then the signals.
     ("infra_check", intel::infra::infra_check),
+    // Recently funded US companies from SEC EDGAR Form D filings (apps/worker/src/tasks/funding-search.ts), cached 12 hours.
+    ("funding_search", intel::form_d::funding_search),
     // --- end native-intel-B
     ("deliver_webhooks", webhooks::deliver_webhooks),
     ("deliver_notification_emails", notification_emails::deliver_notification_emails),

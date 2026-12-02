@@ -11,6 +11,21 @@ import { fairOrder } from "../../../../packages/outreach/src/index";
 import { assertPublicUrl, isPrivateAddress as isPrivateLeadAddress, type FetchLike } from "../../../../packages/leads/src/http";
 import { loadRobots, normaliseStart, sameSite } from "../../../../packages/leads/src/website";
 import { cdnOf, infraFromHome, infraSignals, parseHsts, parsePeerCertificate, parseSans, serverOf, subdomainsFrom, type InfraReading } from "../../../../packages/leads/src/infra";
+import {
+  findRecentlyFunded, formDFilingUrl, formDSearchUrl, formDTextQuery, formDXmlUrl, industryGroupOf, latestPerIssuer, parseFormDSearch, parseFormDXml, validSecUserAgent, windowDates, type FormDQuery,
+} from "../../../../packages/leads/src/form-d";
+import { fundingLabel, readFundingQuery } from "../../../worker/src/tasks/funding-search";
+import { fundingSearchCacheKey } from "../../../worker/src/cache-keys";
+
+/** A fetch answering from a fixture by a key the request maps to, recording each request's address and headers. */
+const answering = (answers: Record<string, { status: number; body: string }>, keyOf: (url: URL, body: string | undefined) => string, sent: unknown[]) =>
+  (async (input: string, init?: RequestInit) => {
+    const url = new URL(String(input));
+    const body = typeof init?.body === "string" ? init.body : undefined;
+    sent.push({ method: init?.method ?? "GET", url: url.href, headers: Object.entries((init?.headers ?? {}) as Record<string, string>).sort(([a], [b]) => (a < b ? -1 : 1)), body: body ?? null });
+    const a = answers[keyOf(url, body)] ?? { status: 404, body: "" };
+    return new Response(a.body, { status: a.status });
+  }) as unknown as FetchLike;
 // --- end native-intel-B
 import { verifyUnsubscribeToken } from "../../../../packages/messaging/src/tokens";
 import { cleanPageRules, cleanSiteBands, countSessions, foldEvents, normalisePath, pageKindOf, parseRelayEvent, siteSignalsForVisitor, type RelayEvent, type VisitorAction, type VisitorDayView } from "../../../../packages/leads/src/site/index";
@@ -130,6 +145,31 @@ const FUNCTIONS: Record<string, Record<string, (input: never) => unknown>> = {
     infraSignals: (i: { prev: { cdn: string | null } | null; now: InfraReading; at: string }) => infraSignals(i.prev, i.now, { at: i.at }),
     normaliseStart: (s: string) => normaliseStart(s),
     sameSite: ([a, b]: [string, string]) => sameSite(new URL(a), new URL(b)),
+  },
+  "form-d.json": {
+    parseFormDXml: (x: string) => parseFormDXml(x),
+    validSecUserAgent: (ua: string | null) => validSecUserAgent(ua),
+    industryGroupOf: (t: string | null) => industryGroupOf(t),
+    windowDates: (i: { days: number; now: string }) => windowDates(i.days, new Date(i.now)),
+    formDTextQuery: (i: FormDQuery["industry"]) => formDTextQuery(i),
+    formDSearchUrl: (i: { query: FormDQuery; now: string; from: number }) => formDSearchUrl(i.query, new Date(i.now), i.from),
+    parseFormDSearch: (b: unknown) => orError(() => parseFormDSearch(b)),
+    latestPerIssuer: (rows: { cik: string; filedOn: string; accession: string }[]) => latestPerIssuer(rows),
+    formDXmlUrl: ([cik, acc]: [string, string]) => formDXmlUrl(cik, acc),
+    formDFilingUrl: ([cik, acc]: [string, string]) => formDFilingUrl(cik, acc),
+    readFundingQuery: (p: Record<string, unknown>) => orError(() => readFundingQuery(p)),
+    fundingLabel: (q: Parameters<typeof fundingLabel>[0]) => fundingLabel(q),
+    fundingSearchCacheKey: ([state, industry, days]: [string, string, number]) => fundingSearchCacheKey(state, industry, days),
+    findRecentlyFunded: async (i: { query: FormDQuery; now: string; maxFilings: number; answers: Record<string, { status: number; body: string }> }) => {
+      const sent: unknown[] = [];
+      const fetch = answering(i.answers, (u) => (u.pathname.endsWith("primary_doc.xml") ? `xml:${u.pathname.split("/").at(-2)}` : `search:${u.searchParams.get("from") ?? 0}`), sent);
+      try {
+        const result = await findRecentlyFunded(i.query, { userAgent: "climbOS admin@climbos.app", fetch, now: () => new Date(i.now), sleep: async () => {}, gapMs: 0, maxFilings: i.maxFilings });
+        return { result, sent };
+      } catch (e) {
+        return { error: (e as Error).message, sent };
+      }
+    },
   },
   // --- end native-intel-B
   "outreach.json": {

@@ -23,6 +23,7 @@ pub mod signals;
 pub mod topics;
 pub mod words;
 // --- native-intel-B: infra_check, funding_search, digital_estimates.
+pub mod form_d;
 pub mod infra;
 pub mod leads_http;
 // --- end native-intel-B
