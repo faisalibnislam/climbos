@@ -67,6 +67,10 @@ import { scrubTokens } from "../../../../packages/social/src/http";
 import { parseCredentials } from "../../../../packages/social/src/credentials";
 import type { Network as SocialNetwork } from "../../../../packages/social/src/rules";
 // --- end native-misc2 social imports
+// --- native-misc2 plan: site_audit's growth plan (plan.json).
+import { buildPlan, validatePlan, type BusinessProfile as PlanBusinessProfile, type PageSpeed as PlanPageSpeed, type Plan as GrowthPlan, type SiteAudit as PlanSiteAudit } from "../../../../packages/plan/src/index";
+import { planProfileFields, type PlanProfileRow } from "../../../../packages/leads/src/business-profile/plan";
+// --- end native-misc2 plan imports
 
 vi.mock("@climbos/platform/mail", async () => await import("../../../../packages/platform/src/mail"));
 import { eligibility, idempotencyKey, render, schedule, sendGuard, unsubscribeHeaders, unsubscribeToken, type Contact, type Journey, type Step } from "../../../../packages/messaging/src/index";
@@ -347,6 +351,15 @@ const FUNCTIONS: Record<string, Record<string, (input: never) => unknown>> = {
     parseCredentials: ([n, raw]: [SocialNetwork, string]) => orError(() => parseCredentials(n, raw)),
   },
   // --- end native-misc2 social
+  // --- native-misc2 plan: site_audit's growth plan (tasks/site_audit/plan.rs, profile.rs).
+  "plan.json": {
+    buildPlan: (i: { audit: PlanSiteAudit; profile: PlanBusinessProfile; pageSpeed: PlanPageSpeed | null; now: string }) =>
+      buildPlan({ audit: i.audit, profile: i.profile, pageSpeed: i.pageSpeed, now: new Date(i.now) }),
+    validatePlan: (i: { plan: GrowthPlan; audit: PlanSiteAudit; pageSpeed: PlanPageSpeed | null; profile: PlanBusinessProfile }) =>
+      validatePlan(i.plan, i.audit, { pageSpeed: i.pageSpeed, profile: i.profile }),
+    planProfileFields: (row: PlanProfileRow | null) => planProfileFields(row),
+  },
+  // --- end native-misc2 plan
   // Reading mail with the window's parser (postal-mime); the Rust port uses mail-parser.
   "outreach-parse.json": {
     parseMime: async (raw: string) => {

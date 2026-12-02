@@ -139,4 +139,6 @@ pub async fn run(ctx: &TaskCtx, deps: &Deps, payload: &Value) -> TaskResult {
 }
 
 #[cfg(test)]
+mod plan_tests;
+#[cfg(test)]
 mod tests;
