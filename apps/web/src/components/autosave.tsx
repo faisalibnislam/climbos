@@ -6,7 +6,7 @@
 // flushed when the page is hidden or left, and the browser warns before
 // leaving while a change is unsaved.
 
-import { useEffect, useId, useLayoutEffect, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { IconCheck } from "@/components/icons";
 import { createAutosaver, type Autosaver, type AutosaveState, type SaveResult } from "@/lib/autosave";
 import { inputClass, textareaClass } from "@/components/ui";
@@ -38,6 +38,7 @@ export function useAutosave<V>({
   validate,
   delay,
   equals,
+  onExternalChange,
 }: {
   initial: V;
   save: (value: V) => Promise<SaveResult>;
@@ -45,6 +46,12 @@ export function useAutosave<V>({
   delay?: number;
   /** For object values: when two values are the same (default Object.is). */
   equals?: (a: V, b: V) => boolean;
+  /**
+   * The stored value (`initial`) changed after a refresh while nothing here waits to be saved: show it. Without this
+   * an accepted suggestion or an assistant edit stayed invisible until a reload (docs/action-results.md), and the
+   * next edit saved the old value back over it.
+   */
+  onExternalChange?: (value: V) => void;
 }) {
   const [state, setState] = useState<AutosaveState>({ status: "idle" });
   // The latest save and validate, read when a save runs (not during render).
@@ -65,6 +72,15 @@ export function useAutosave<V>({
   useLayoutEffect(() => {
     Object.assign(latest, { save, validate });
   });
+  const seen = useRef(initial);
+  const same = equals ?? Object.is;
+  useEffect(() => {
+    if (same(seen.current, initial)) return;
+    seen.current = initial;
+    if (saver.reset(initial)) onExternalChange?.(initial);
+    // Only a new stored value matters; the callbacks are read when it arrives.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initial]);
   useEffect(() => {
     const s = saver as unknown as Autosaver<never>;
     live.add(s);
@@ -169,7 +185,7 @@ export function AutoText({
 }) {
   const id = useId();
   const [value, setValue] = useState(initial);
-  const auto = useAutosave({ initial, save, validate });
+  const auto = useAutosave({ initial, save, validate, onExternalChange: setValue });
   const invalid = auto.state.status === "invalid";
   const common = {
     id,

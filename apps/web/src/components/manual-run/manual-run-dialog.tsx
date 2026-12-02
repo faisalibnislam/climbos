@@ -27,7 +27,14 @@ import {
   type ManualTarget,
   type RunResult,
 } from "@/lib/manual-run";
+import { refreshEverything } from "@/lib/data-changed";
 import { RunSummary } from "./run-summary";
+
+/** The Directory people a run changed (its result's `touched`), so Find reloads them. */
+export function touchedPeople(result: unknown): number[] | undefined {
+  const ids = (result as { touched?: { directory_person_ids?: unknown } } | null)?.touched?.directory_person_ids;
+  return Array.isArray(ids) ? ids.map(Number).filter(Number.isSafeInteger) : undefined;
+}
 
 /** Tells the Manual runs panel a run started, so it shows at once. */
 export const MANUAL_RUN_EVENT = "climbos:manual-run";
@@ -85,13 +92,14 @@ export function ManualRunDialog({ open, onOpenChange, slug, kind, target, what, 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, force, slug, kind, runId]);
 
-  // When a run on this page ends, the page reloads its data (new people, scores, dates).
+  // When a run on this page ends (done, or failed after some records were saved), every view showing those
+  // records reloads: the page's loaders, and views that keep their own state (Find's results and person sheet).
   useEffect(() => {
-    if (run.state === "done" && runId && refreshed.current !== runId) {
+    if ((run.state === "done" || run.state === "failed") && runId && refreshed.current !== runId) {
       refreshed.current = runId;
-      router.refresh();
+      refreshEverything(router, { source: "manual-run", directoryPersonIds: touchedPeople(run.state === "done" ? run.result : null) });
     }
-  }, [run.state, runId, router]);
+  }, [run, runId, router]);
 
   const reset = () => {
     setRunId(null);

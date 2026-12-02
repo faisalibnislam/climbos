@@ -205,6 +205,27 @@ describe("assistant tools", () => {
     expect(out).toMatchObject({ ok: true, summary: "Enriched 1 company." });
   });
 
+  it("an enrich handed back while still running reloads the page when the job ends (docs/action-results.md)", async () => {
+    vi.useFakeTimers();
+    try {
+      const rows: Record<string, unknown> = { job_requests: { status: "running", result: null, progress: { stage: "Reading websites" } } };
+      const refresh = vi.fn();
+      const c = ctx({ refresh }, rows);
+      const run = tool("enrich").run({ target: { company_ids: ["11111111-1111-4111-8111-111111111111"] }, include_paid: false }, c);
+      await vi.advanceTimersByTimeAsync(91_000);
+      expect(await run).toMatchObject({ ok: true, summary: expect.stringContaining("in the background") });
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(refresh).not.toHaveBeenCalled();
+      rows.job_requests = { status: "done", result: { summary: "Enriched 1 company." } };
+      await vi.advanceTimersByTimeAsync(4_000);
+      expect(refresh).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(refresh).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("enrich with paid lookups shows the estimate first (a dry run)", async () => {
     const c = ctx({ role: "admin" }, { job_requests: { status: "done", result: { include_paid_allowed: true, estimate: { toRun: 3, fresh: 0, fits: true, rows: [{ provider: "Hunter", calls: 3, left: 497 }] } } } });
     const card = await tool("enrich").describe!({ target: { company_ids: ["11111111-1111-4111-8111-111111111111"] }, include_paid: true }, c);

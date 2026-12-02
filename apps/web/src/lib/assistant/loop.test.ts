@@ -61,9 +61,10 @@ function session(turns: Turn[], role: ToolCtx["role"] = "member", audit = vi.fn(
   ran.length = 0;
   const s = scripted(turns);
   let n = 0;
-  const ctx: ToolCtx = { slug: "acme", workspaceId: "ws", role, userId: "u", supabase: {} as never, desktop: true, navigate: () => undefined, page: contextFromRoute("/app/acme/leads/companies"), progress: () => undefined };
+  const refresh = vi.fn();
+  const ctx: ToolCtx = { slug: "acme", workspaceId: "ws", role, userId: "u", supabase: {} as never, desktop: true, navigate: () => undefined, page: contextFromRoute("/app/acme/leads/companies"), progress: () => undefined, refresh };
   const sess = new AssistantSession({ registry: reg, transport: s.transport, context: () => ctx, audit, id: () => `id-${++n}` });
-  return { sess, requests: s.requests, audit };
+  return { sess, requests: s.requests, audit, refresh };
 }
 
 const call = (name: string, input: unknown = {}, id = `c-${name}`): ToolCallWire => ({ id, name, input });
@@ -177,6 +178,17 @@ describe("the loop", () => {
     expect(snap.undo).toBeNull();
     expect(snap.messages.filter((m) => m.kind === "action").map((m) => (m as { status: string }).status)).toEqual(["undone", "undone"]);
     expect(audit).toHaveBeenLastCalledWith(expect.objectContaining({ tool: "free_it", summary: "Undo: free_it undone", detail: { undo: true } }));
+  });
+
+  it("reloads the open page after a tool that changed data, after Confirm and after Undo, never after a read (docs/action-results.md)", async () => {
+    const { sess, refresh } = session([{ calls: [call("read_company", { id: "c1" })] }, { calls: [call("free_it", {})] }, { calls: [call("delete_it", {})] }, { text: "Done." }, { text: "Done." }]);
+    await sess.send("read, then change, then delete");
+    // The read didn't reload; the free change did; the delete waits for Confirm.
+    expect(refresh).toHaveBeenCalledTimes(1);
+    await sess.decide(true);
+    expect(refresh).toHaveBeenCalledTimes(2);
+    await sess.undoLast();
+    expect(refresh).toHaveBeenCalledTimes(3);
   });
 
   it("stops after the step limit", async () => {

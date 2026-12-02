@@ -44,6 +44,11 @@ export type Autosaver<V> = {
   retry: () => Promise<void>;
   /** A change not yet saved (waiting, saving or failed). */
   dirty: () => boolean;
+  /**
+   * The stored value changed elsewhere (an accepted suggestion, the assistant, a teammate's sync): take it as the
+   * saved value when nothing is waiting to be saved here. False (and nothing changes) while a change is waiting.
+   */
+  reset: (value: V) => boolean;
   state: () => AutosaveState;
   dispose: () => void;
 };
@@ -135,6 +140,13 @@ export function createAutosaver<V>(opts: AutosaveOptions<V>): Autosaver<V> {
       return run();
     },
     dirty: () => timer !== null || inflight !== null || (!equals(latest, saved) && current.status !== "invalid"),
+    reset(value) {
+      if (timer !== null || inflight !== null || current.status === "pending" || current.status === "error" || current.status === "invalid") return false;
+      if (!equals(latest, saved)) return false;
+      saved = value;
+      latest = value;
+      return true;
+    },
     state: () => current,
     dispose() {
       disposed = true;

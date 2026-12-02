@@ -73,6 +73,8 @@ export type DirectorySearchFilters = {
 
 export type SearchRequest = DirectorySearchFilters & {
   ws: string;
+  /** Just these people (reloading records an action changed), up to 100. */
+  ids?: number[];
   facets?: FacetName[];
   cursor?: string | null;
   /** At most 100. */
@@ -116,6 +118,10 @@ export type DirectoryPerson = {
   sources: number;
   updated_at: string | null;
   in_workspace: boolean;
+  /** When the email was last checked (the Mac's Directory), so "unverified" after a check reads "Can't verify · checked 2 Dec". */
+  email_checked_at?: string | null;
+  /** A possible LinkedIn profile from an enrich, waiting for Accept or Reject. */
+  linkedin_candidate?: { url: string; title: string | null; found_at: string } | null;
 };
 
 export type EmailClass = "work" | "personal" | "role" | "sole_trader";
@@ -252,6 +258,15 @@ export function humanise(value: string): string {
 export const seniorityLabel = (v: string) => SENIORITY_LABEL.get(v) ?? humanise(v);
 export const departmentLabel = (v: string) => DEPARTMENT_LABEL.get(v) ?? humanise(v);
 export const emailStatusLabel = (v: string) => EMAIL_STATUS_LABEL.get(v) ?? humanise(v);
+
+/**
+ * The email status as a person reads it. "unverified" after a check means the check couldn't say (a catch-all
+ * server, or one that won't answer): "Can't verify · checked 2 Dec", never "Not checked".
+ */
+export function emailStatusText(status: string, checkedAt?: string | null): string {
+  if (status === "unverified" && checkedAt) return `Can't verify · checked ${new Date(checkedAt).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`;
+  return emailStatusLabel(status);
+}
 
 let regionNames: Intl.DisplayNames | null | undefined;
 /** "US" -> "United States"; anything that isn't a two-letter code stays as it is. */
@@ -747,6 +762,8 @@ export interface DirectoryClient {
   createSaved(ws: string, name: string, filters: DirectorySearchFilters): Promise<SavedSearch>;
   renameSaved(id: string, name: string): Promise<SavedSearch>;
   deleteSaved(id: string): Promise<void>;
+  /** Accept (saved to the record) or Reject a Possible LinkedIn. */
+  decideLinkedIn(ws: string, id: number, url: string, decision: "accept" | "reject"): Promise<{ linkedin_url: string | null }>;
 }
 
 const SAVED_COLUMNS = "id, workspace_id, name, filters, created_by, created_at, updated_at";
@@ -800,6 +817,11 @@ export function createDirectoryClient(supabase: SupabaseClient): DirectoryClient
       if (error) fail(error, "They're in your leads, but we couldn't add them to the list. Try again.");
       const row = ((data ?? []) as { added: number }[])[0];
       return { ...res, listAdded: Number(row?.added ?? 0) };
+    },
+    async decideLinkedIn(ws, id, url, decision) {
+      const { data, error } = await supabase.rpc("climbos_directory_linkedin_decide", { ws, id, url, decision });
+      if (error) fail(error, "We couldn't save that. Try again.");
+      return { linkedin_url: ((data ?? {}) as { linkedin_url?: string | null }).linkedin_url ?? null };
     },
     async addMatching(req) {
       const { data, error } = await supabase.rpc("climbos_directory_add_matching", req);

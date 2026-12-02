@@ -125,3 +125,26 @@ describe("autosave", () => {
     expect(states).toEqual(["pending", "saving", "saved"]);
   });
 });
+
+describe("a value stored elsewhere (docs/action-results.md)", () => {
+  it("is taken as the saved value when nothing waits here, so the next edit builds on it", async () => {
+    const { saver, saves } = setup({ initial: "logistics" });
+    expect(saver.reset("logistics, couriers")).toBe(true);
+    // Typing back the stored value saves nothing; a real edit saves on top of it.
+    saver.change("logistics, couriers");
+    await saver.flush();
+    expect(saves).toEqual([]);
+    await saver.commit("logistics, couriers, freight");
+    expect(saves).toEqual(["logistics, couriers, freight"]);
+  });
+
+  it("never replaces a change that is waiting or failed", async () => {
+    const { saver, saves } = setup({ initial: "a", results: [{ error: "Couldn't save" }] });
+    saver.change("typed");
+    expect(saver.reset("from elsewhere")).toBe(false);
+    await saver.flush();
+    expect(saves).toEqual(["typed"]);
+    expect(saver.reset("from elsewhere")).toBe(false);
+  });
+});
+

@@ -12,7 +12,7 @@ import {
   contactOf,
   departmentLabel,
   emailClassLabel,
-  emailStatusLabel,
+  emailStatusText,
   formatEmployees,
   humanise,
   placeOf,
@@ -34,10 +34,10 @@ export function CompanyMark({ company, size = 24 }: { company: DirectoryCompany 
   );
 }
 
-export function EmailStatusTag({ status }: { status: string | null }) {
+export function EmailStatusTag({ status, checkedAt }: { status: string | null; checkedAt?: string | null }) {
   if (!status) return null;
   const tone = status === "valid" ? "good" : status === "risky" ? "warn" : status === "invalid" ? "bad" : "neutral";
-  return <Pill tone={tone}>{emailStatusLabel(status)}</Pill>;
+  return <Pill tone={tone}>{emailStatusText(status, checkedAt)}</Pill>;
 }
 
 /** "Work", "Personal", "Team inbox", "Sole trader". Personal gets a quiet warning: outreach to it is limited in the UK, EU and Canada. */
@@ -233,7 +233,7 @@ export function ContactCell({ person: p }: { person: DirectoryPerson }) {
       {p.has_email && (p.email_class || p.email_status) ? (
         <span className="flex flex-wrap items-center gap-1">
           <EmailClassTag value={p.email_class} />
-          <EmailStatusTag status={p.email_status} />
+          <EmailStatusTag status={p.email_status} checkedAt={p.email_checked_at} />
         </span>
       ) : null}
       <span className="flex min-w-0 flex-wrap items-center gap-x-2 text-meta text-fg-2">
