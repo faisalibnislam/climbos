@@ -23,6 +23,7 @@ pub mod signals;
 pub mod topics;
 pub mod words;
 // --- native-intel-A: the news, job board, tender and mention watches.
+pub mod boards;
 pub mod feeds;
 pub mod news;
 pub mod search;

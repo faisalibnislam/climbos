@@ -11,6 +11,11 @@ import { alertArticles, cleanAlertFeeds, signalsForCompanies, unwrapGoogleLink, 
 import { articleMatch, classifyHeadline, gdeltQueryUrl, gdeltUrl, headlineNames, newsDate, newsQueryName, newsSignals, parseGdelt, type NewsArticle } from "../../../../packages/leads/src/signals-news";
 import { filerKey, type RegisterCompany } from "../../../../packages/leads/src/signals-registers";
 import { parseFeed, type Feed } from "../../../../packages/leads/src/feeds";
+import { boardSignals, matchPostings, parseRemoteOk, parseUsajobs, parseUsajobsKey, type BoardCompany, type BoardPosting } from "../../../../packages/leads/src/job-boards";
+import { legalNameKey } from "../../../../packages/leads/src/gleif";
+import { titleKey } from "../../../../packages/leads/src/profile/needs";
+import { needSignals } from "../../../../packages/leads/src/profile/aggregate";
+import { boardPosts, ruleJobNeeds } from "../../../worker/src/profiles";
 // --- end native-intel-A
 import { fairOrder } from "../../../../packages/outreach/src/index";
 import { verifyUnsubscribeToken } from "../../../../packages/messaging/src/tokens";
@@ -122,6 +127,17 @@ const FUNCTIONS: Record<string, Record<string, (input: never) => unknown>> = {
     parseFeed: (i: { xml: string; url: string }) => parseFeed(i.xml, i.url),
     signalsForCompanies: (i: { articles: NewsArticle[]; companies: WatchedCompany[]; source: "gdelt"; now: number; extra: Record<string, unknown> }) =>
       Object.fromEntries(signalsForCompanies(i.articles, i.companies, { source: i.source, now: i.now, extra: i.extra })),
+  },
+  "job-boards.json": {
+    legalNameKey: (s: string) => legalNameKey(s),
+    parseRemoteOk: (body: unknown) => orError(() => parseRemoteOk(body)),
+    parseUsajobs: (body: unknown) => parseUsajobs(body),
+    parseUsajobsKey: (raw: string | null) => parseUsajobsKey(raw),
+    matchPostings: (i: { postings: BoardPosting[]; companies: BoardCompany[] }) => Object.fromEntries(matchPostings(i.postings, i.companies)),
+    boardSignals: (i: { matches: { posting: BoardPosting; byNameOnly: boolean }[]; at: string; max: number }) => boardSignals(i.matches, { at: i.at, max: i.max }),
+    titleKey: (s: string) => titleKey(s),
+    ruleJobNeeds: (i: { postings: BoardPosting[]; employer: string | null }) => ruleJobNeeds(boardPosts(i.postings), i.employer),
+    needSignals: (i: { postings: BoardPosting[]; employer: string | null; at: string }) => needSignals(ruleJobNeeds(boardPosts(i.postings), i.employer), { at: i.at }),
   },
   // --- end native-intel-A
   "unsubscribes.json": {

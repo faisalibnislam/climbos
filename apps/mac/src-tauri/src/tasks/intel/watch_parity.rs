@@ -89,3 +89,49 @@ fn news_watch_matches_the_typescript() {
         check("signalsForCompanies", &i, Value::Object(m), &o);
     }
 }
+
+#[test]
+fn job_boards_match_the_typescript() {
+    use super::boards::*;
+    let f: Value = serde_json::from_str(include_str!("../fixtures/job-boards.json")).unwrap();
+    let postings = |v: &Value| v.as_array().unwrap().iter().map(BoardPosting::from_json).collect::<Vec<_>>();
+    let postings_json = |p: &[BoardPosting]| json!(p.iter().map(BoardPosting::to_json).collect::<Vec<_>>());
+    for (i, o) in cases(&f, "legalNameKey") {
+        check("legalNameKey", &i, json!(legal_name_key(i.as_str().unwrap())), &o);
+    }
+    for (i, o) in cases(&f, "parseRemoteOk") {
+        let got = match parse_remote_ok(&i) {
+            Ok(p) => postings_json(&p),
+            Err(e) => json!({ "error": e.message }),
+        };
+        check("parseRemoteOk", &i, got, &o);
+    }
+    for (i, o) in cases(&f, "parseUsajobs") {
+        check("parseUsajobs", &i, postings_json(&parse_usajobs(&i)), &o);
+    }
+    for (i, o) in cases(&f, "parseUsajobsKey") {
+        check("parseUsajobsKey", &i, parse_usajobs_key(i.as_str()).map(|(e, k)| json!({ "email": e, "key": k })).unwrap_or(Value::Null), &o);
+    }
+    for (i, o) in cases(&f, "matchPostings") {
+        let companies: Vec<BoardCompany> = i["companies"].as_array().unwrap().iter().map(BoardCompany::from_row).collect();
+        let mut m = serde_json::Map::new();
+        for (id, list) in match_postings(&postings(&i["postings"]), &companies) {
+            m.insert(id, json!(list.iter().map(|(p, b)| json!({ "posting": p.to_json(), "byNameOnly": b })).collect::<Vec<_>>()));
+        }
+        check("matchPostings", &i, Value::Object(m), &o);
+    }
+    for (i, o) in cases(&f, "boardSignals") {
+        let matches: Vec<(BoardPosting, bool)> = i["matches"].as_array().unwrap().iter().map(|m| (BoardPosting::from_json(&m["posting"]), m["byNameOnly"].as_bool().unwrap())).collect();
+        check("boardSignals", &i, signals_json(&board_signals(&matches, i["at"].as_str().unwrap(), i["max"].as_u64().unwrap() as usize)), &o);
+    }
+    for (i, o) in cases(&f, "titleKey") {
+        check("titleKey", &i, json!(title_key(i.as_str().unwrap())), &o);
+    }
+    let needs = |i: &Value| board_posts(&postings(&i["postings"])).iter().map(|p| rule_needs(p, i["employer"].as_str())).collect::<Vec<_>>();
+    for (i, o) in cases(&f, "ruleJobNeeds") {
+        check("ruleJobNeeds", &i, json!(needs(&i).iter().map(Needs::to_json).collect::<Vec<_>>()), &o);
+    }
+    for (i, o) in cases(&f, "needSignals") {
+        check("needSignals", &i, signals_json(&need_signals(&needs(&i), i["at"].as_str().unwrap())), &o);
+    }
+}

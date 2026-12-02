@@ -1,0 +1,1413 @@
+{
+ "legalNameKey": [
+  {
+   "in": "Apple Inc.",
+   "out": "apple"
+  },
+  {
+   "in": "Foo GmbH & Co. KG",
+   "out": "foo"
+  },
+  {
+   "in": "Bar S.p.A.",
+   "out": "bar"
+  },
+  {
+   "in": "The Smile Dental Co. Ltd",
+   "out": "smile dental"
+  },
+  {
+   "in": "Zoë Café AB (publ)",
+   "out": "zoe cafe"
+  },
+  {
+   "in": "APPLE INC /CA/",
+   "out": "apple"
+  },
+  {
+   "in": "Co",
+   "out": ""
+  },
+  {
+   "in": "Acme AS",
+   "out": "acme"
+  }
+ ],
+ "parseRemoteOk": [
+  {
+   "in": [
+    {
+     "last_updated": 1,
+     "legal": "Terms"
+    },
+    {
+     "id": "1001",
+     "company": " Acme Robotics ",
+     "position": " Senior Python Engineer (Kubernetes) ",
+     "location": "Remote",
+     "url": "https://remoteOK.com/remote-jobs/1001",
+     "date": "2026-11-30T10:00:00+00:00",
+     "tags": [
+      "python",
+      "kubernetes",
+      "aws",
+      "docker",
+      "a",
+      "b",
+      "c",
+      "d",
+      "e"
+     ]
+    },
+    {
+     "id": 1002,
+     "company": "Bolt GmbH",
+     "position": "Salesforce Admin",
+     "location": "",
+     "url": "https://remoteok.com/x/1002",
+     "date": "nonsense"
+    },
+    {
+     "id": 1003,
+     "company": "Acme Robotics",
+     "position": "Data Engineer - Snowflake, dbt",
+     "location": "Berlin, Germany",
+     "url": "https://remoteok.com/x/1003"
+    },
+    {
+     "id": 0,
+     "company": "Zero",
+     "position": "x",
+     "url": "u"
+    },
+    {
+     "id": "1004",
+     "company": "  ",
+     "position": "x",
+     "url": "u"
+    },
+    {
+     "id": "1005",
+     "company": "Acme Robotics",
+     "position": "Senior Python Engineer (Kubernetes)",
+     "location": "Remote - US",
+     "url": "https://remoteok.com/x/1005",
+     "tags": [
+      "hubspot"
+     ]
+    }
+   ],
+   "out": [
+    {
+     "board": "remoteok",
+     "id": "1001",
+     "company": "Acme Robotics",
+     "title": "Senior Python Engineer (Kubernetes)",
+     "location": "Remote",
+     "url": "https://remoteok.com/remote-jobs/1001",
+     "posted": "2026-11-30T10:00:00+00:00",
+     "tags": [
+      "python",
+      "kubernetes",
+      "aws",
+      "docker",
+      "a",
+      "b",
+      "c",
+      "d"
+     ]
+    },
+    {
+     "board": "remoteok",
+     "id": "1002",
+     "company": "Bolt GmbH",
+     "title": "Salesforce Admin",
+     "location": null,
+     "url": "https://remoteok.com/x/1002",
+     "posted": "nonsense",
+     "tags": []
+    },
+    {
+     "board": "remoteok",
+     "id": "1003",
+     "company": "Acme Robotics",
+     "title": "Data Engineer - Snowflake, dbt",
+     "location": "Berlin, Germany",
+     "url": "https://remoteok.com/x/1003",
+     "posted": null,
+     "tags": []
+    },
+    {
+     "board": "remoteok",
+     "id": "1005",
+     "company": "Acme Robotics",
+     "title": "Senior Python Engineer (Kubernetes)",
+     "location": "Remote - US",
+     "url": "https://remoteok.com/x/1005",
+     "posted": null,
+     "tags": [
+      "hubspot"
+     ]
+    }
+   ]
+  },
+  {
+   "in": {
+    "error": "x"
+   },
+   "out": {
+    "error": "Remote OK sent an answer that isn't its job list."
+   }
+  }
+ ],
+ "parseUsajobs": [
+  {
+   "in": {
+    "SearchResult": {
+     "SearchResultItems": [
+      {
+       "MatchedObjectId": "A1",
+       "MatchedObjectDescriptor": {
+        "PositionTitle": " IT Specialist (Cloud) ",
+        "PositionURI": "https://www.usajobs.gov/job/A1",
+        "PositionLocationDisplay": "Washington, DC",
+        "OrganizationName": "Internal Revenue Service",
+        "DepartmentName": "Department of the Treasury",
+        "PublicationStartDate": "2026-11-28",
+        "UserArea": {
+         "Details": {
+          "SubAgencyName": "  "
+         }
+        }
+       }
+      },
+      {
+       "MatchedObjectDescriptor": {
+        "PositionID": "B2",
+        "PositionTitle": "Contract Specialist",
+        "PositionURI": "https://www.usajobs.gov/job/B2",
+        "DepartmentName": "Department of Veterans Affairs"
+       }
+      },
+      {
+       "MatchedObjectId": "C3",
+       "MatchedObjectDescriptor": {
+        "PositionTitle": "No URI"
+       }
+      },
+      {
+       "MatchedObjectId": "D4"
+      }
+     ]
+    }
+   },
+   "out": [
+    {
+     "board": "usajobs",
+     "id": "A1",
+     "company": "Internal Revenue Service",
+     "alsoNamed": [
+      "Department of the Treasury"
+     ],
+     "title": "IT Specialist (Cloud)",
+     "location": "Washington, DC",
+     "url": "https://www.usajobs.gov/job/A1",
+     "posted": "2026-11-28"
+    },
+    {
+     "board": "usajobs",
+     "id": "B2",
+     "company": "Department of Veterans Affairs",
+     "alsoNamed": [
+      "Department of Veterans Affairs"
+     ],
+     "title": "Contract Specialist",
+     "location": null,
+     "url": "https://www.usajobs.gov/job/B2",
+     "posted": null
+    }
+   ]
+  },
+  {
+   "in": null,
+   "out": []
+  },
+  {
+   "in": {
+    "SearchResult": {}
+   },
+   "out": []
+  }
+ ],
+ "parseUsajobsKey": [
+  {
+   "in": "me@example.com:ABCDEFGH1",
+   "out": {
+    "email": "me@example.com",
+    "key": "ABCDEFGH1"
+   }
+  },
+  {
+   "in": " me@example.com : ABCDEFGH1 ",
+   "out": {
+    "email": "me@example.com",
+    "key": "ABCDEFGH1"
+   }
+  },
+  {
+   "in": "nokey",
+   "out": null
+  },
+  {
+   "in": ":ABCDEFGH1",
+   "out": null
+  },
+  {
+   "in": "me@example.com:short",
+   "out": null
+  },
+  {
+   "in": "bad-email:ABCDEFGH12",
+   "out": null
+  },
+  {
+   "in": null,
+   "out": null
+  }
+ ],
+ "matchPostings": [
+  {
+   "in": {
+    "postings": [
+     {
+      "board": "remoteok",
+      "id": "1001",
+      "company": "Acme Robotics",
+      "title": "Senior Python Engineer (Kubernetes)",
+      "location": "Remote",
+      "url": "https://remoteok.com/remote-jobs/1001",
+      "posted": "2026-11-30T10:00:00+00:00",
+      "tags": [
+       "python",
+       "kubernetes",
+       "aws",
+       "docker"
+      ]
+     },
+     {
+      "board": "remoteok",
+      "id": "1003",
+      "company": "Acme Robotics Ltd",
+      "title": "Data Engineer - Snowflake, dbt",
+      "location": "Berlin, Germany",
+      "url": "https://remoteok.com/x/1003",
+      "posted": null,
+      "tags": [
+       "snowflake"
+      ]
+     },
+     {
+      "board": "remoteok",
+      "id": "1005",
+      "company": "Acme Robotics",
+      "title": "Senior Python Engineer (Kubernetes)",
+      "location": "Remote - US",
+      "url": "https://remoteok.com/x/1005",
+      "posted": null,
+      "tags": [
+       "hubspot"
+      ]
+     },
+     {
+      "board": "remoteok",
+      "id": "1006",
+      "company": "Acme Robotics",
+      "title": "Account Executive",
+      "location": null,
+      "url": "https://remoteok.com/x/1006",
+      "posted": null,
+      "tags": []
+     },
+     {
+      "board": "remoteok",
+      "id": "2001",
+      "company": "Bolt",
+      "title": "Engineer",
+      "location": null,
+      "url": "https://remoteok.com/x/2001",
+      "posted": null,
+      "tags": []
+     },
+     {
+      "board": "remoteok",
+      "id": "3001",
+      "company": "Cogs Inc",
+      "title": "Engineer",
+      "location": null,
+      "url": "https://remoteok.com/x/3001",
+      "posted": null,
+      "tags": []
+     },
+     {
+      "board": "usajobs",
+      "id": "A1",
+      "company": "Internal Revenue Service",
+      "alsoNamed": [
+       "Department of the Treasury"
+      ],
+      "title": "IT Specialist (Cloud)",
+      "location": "Washington, DC",
+      "url": "https://www.usajobs.gov/job/A1",
+      "posted": "2026-11-28"
+     },
+     {
+      "board": "usajobs",
+      "id": "B2",
+      "company": "Department of Veterans Affairs",
+      "alsoNamed": [
+       "Department of Veterans Affairs"
+      ],
+      "title": "Contract Specialist",
+      "location": null,
+      "url": "https://www.usajobs.gov/job/B2",
+      "posted": null
+     }
+    ],
+    "companies": [
+     {
+      "id": "c1",
+      "name": "Acme Robotics Inc",
+      "domain": "acmerobotics.com",
+      "hiring": {
+       "titles": [
+        "Account Executive"
+       ]
+      }
+     },
+     {
+      "id": "c2",
+      "name": "Bolt",
+      "domain": null,
+      "hiring": null
+     },
+     {
+      "id": "c3",
+      "name": "Cogs",
+      "domain": null,
+      "hiring": null
+     },
+     {
+      "id": "c4",
+      "name": "Cogs Ltd",
+      "domain": null,
+      "hiring": null
+     },
+     {
+      "id": "g1",
+      "name": "Internal Revenue Service",
+      "domain": "irs.gov",
+      "hiring": null
+     },
+     {
+      "id": "g2",
+      "name": "Department of Veterans Affairs",
+      "domain": "va.gov.",
+      "hiring": null
+     },
+     {
+      "id": "g3",
+      "name": "Department of Veterans Affairs",
+      "domain": "va-affairs.com",
+      "hiring": null
+     }
+    ]
+   },
+   "out": {
+    "c1": [
+     {
+      "posting": {
+       "board": "remoteok",
+       "id": "1001",
+       "company": "Acme Robotics",
+       "title": "Senior Python Engineer (Kubernetes)",
+       "location": "Remote",
+       "url": "https://remoteok.com/remote-jobs/1001",
+       "posted": "2026-11-30T10:00:00+00:00",
+       "tags": [
+        "python",
+        "kubernetes",
+        "aws",
+        "docker"
+       ]
+      },
+      "byNameOnly": true
+     },
+     {
+      "posting": {
+       "board": "remoteok",
+       "id": "1003",
+       "company": "Acme Robotics Ltd",
+       "title": "Data Engineer - Snowflake, dbt",
+       "location": "Berlin, Germany",
+       "url": "https://remoteok.com/x/1003",
+       "posted": null,
+       "tags": [
+        "snowflake"
+       ]
+      },
+      "byNameOnly": true
+     },
+     {
+      "posting": {
+       "board": "remoteok",
+       "id": "1005",
+       "company": "Acme Robotics",
+       "title": "Senior Python Engineer (Kubernetes)",
+       "location": "Remote - US",
+       "url": "https://remoteok.com/x/1005",
+       "posted": null,
+       "tags": [
+        "hubspot"
+       ]
+      },
+      "byNameOnly": true
+     }
+    ],
+    "g1": [
+     {
+      "posting": {
+       "board": "usajobs",
+       "id": "A1",
+       "company": "Internal Revenue Service",
+       "alsoNamed": [
+        "Department of the Treasury"
+       ],
+       "title": "IT Specialist (Cloud)",
+       "location": "Washington, DC",
+       "url": "https://www.usajobs.gov/job/A1",
+       "posted": "2026-11-28"
+      },
+      "byNameOnly": false
+     }
+    ],
+    "g2": [
+     {
+      "posting": {
+       "board": "usajobs",
+       "id": "B2",
+       "company": "Department of Veterans Affairs",
+       "alsoNamed": [
+        "Department of Veterans Affairs"
+       ],
+       "title": "Contract Specialist",
+       "location": null,
+       "url": "https://www.usajobs.gov/job/B2",
+       "posted": null
+      },
+      "byNameOnly": false
+     }
+    ]
+   }
+  }
+ ],
+ "boardSignals": [
+  {
+   "in": {
+    "matches": [
+     {
+      "posting": {
+       "board": "remoteok",
+       "id": "1001",
+       "company": "Acme Robotics",
+       "title": "Senior Python Engineer (Kubernetes)",
+       "location": "Remote",
+       "url": "https://remoteok.com/remote-jobs/1001",
+       "posted": "2026-11-30T10:00:00+00:00",
+       "tags": [
+        "python",
+        "kubernetes",
+        "aws",
+        "docker"
+       ]
+      },
+      "byNameOnly": true
+     },
+     {
+      "posting": {
+       "board": "usajobs",
+       "id": "A1",
+       "company": "Internal Revenue Service",
+       "alsoNamed": [
+        "Department of the Treasury"
+       ],
+       "title": "IT Specialist (Cloud)",
+       "location": "Washington, DC",
+       "url": "https://www.usajobs.gov/job/A1",
+       "posted": "2026-11-28"
+      },
+      "byNameOnly": false
+     },
+     {
+      "posting": {
+       "board": "remoteok",
+       "id": "1006",
+       "company": "Acme Robotics",
+       "title": "Account Executive",
+       "location": null,
+       "url": "https://remoteok.com/x/1006",
+       "posted": null,
+       "tags": []
+      },
+      "byNameOnly": true
+     },
+     {
+      "posting": {
+       "board": "remoteok",
+       "id": "2001",
+       "company": "Bolt",
+       "title": "Engineer",
+       "location": null,
+       "url": "https://remoteok.com/x/2001",
+       "posted": null,
+       "tags": []
+      },
+      "byNameOnly": true
+     }
+    ],
+    "at": "2026-12-01T10:00:00.000Z",
+    "max": 3
+   },
+   "out": [
+    {
+     "kind": "hiring",
+     "title": "Hiring: Senior Python Engineer (Kubernetes), Remote (Remote OK)",
+     "reason": "Job posted on Remote OK: Senior Python Engineer (Kubernetes)",
+     "detail": {
+      "board": "Remote OK",
+      "title": "Senior Python Engineer (Kubernetes)",
+      "location": "Remote",
+      "tags": [
+       "python",
+       "kubernetes",
+       "aws",
+       "docker"
+      ],
+      "posted": "2026-11-30T10:00:00+00:00",
+      "employer": "Acme Robotics",
+      "matched_by": "name",
+      "ambiguous": true
+     },
+     "strength": 0.6,
+     "eventAt": "2026-11-30T10:00:00.000Z",
+     "source": "remoteok",
+     "sourceUrl": "https://remoteok.com/remote-jobs/1001",
+     "dedupeKey": "job_board:remoteok:1001"
+    },
+    {
+     "kind": "hiring",
+     "title": "Hiring: IT Specialist (Cloud), Washington, DC (USAJOBS)",
+     "reason": "Job posted on USAJOBS: IT Specialist (Cloud)",
+     "detail": {
+      "board": "USAJOBS",
+      "title": "IT Specialist (Cloud)",
+      "location": "Washington, DC",
+      "tags": [],
+      "posted": "2026-11-28",
+      "employer": "Internal Revenue Service",
+      "matched_by": "name_and_gov_domain"
+     },
+     "strength": 0.6,
+     "eventAt": "2026-11-28T00:00:00.000Z",
+     "source": "usajobs",
+     "sourceUrl": "https://www.usajobs.gov/job/A1",
+     "dedupeKey": "job_board:usajobs:A1"
+    },
+    {
+     "kind": "hiring",
+     "title": "Hiring: Account Executive (Remote OK)",
+     "reason": "Job posted on Remote OK: Account Executive",
+     "detail": {
+      "board": "Remote OK",
+      "title": "Account Executive",
+      "location": null,
+      "tags": [],
+      "posted": null,
+      "employer": "Acme Robotics",
+      "matched_by": "name",
+      "ambiguous": true
+     },
+     "strength": 0.6,
+     "eventAt": "2026-12-01T10:00:00.000Z",
+     "source": "remoteok",
+     "sourceUrl": "https://remoteok.com/x/1006",
+     "dedupeKey": "job_board:remoteok:1006"
+    }
+   ]
+  },
+  {
+   "in": {
+    "matches": [
+     {
+      "posting": {
+       "board": "remoteok",
+       "id": "1003",
+       "company": "Acme Robotics Ltd",
+       "title": "Data Engineer - Snowflake, dbt",
+       "location": "Berlin, Germany",
+       "url": "https://remoteok.com/x/1003",
+       "posted": null,
+       "tags": [
+        "snowflake"
+       ]
+      },
+      "byNameOnly": true
+     }
+    ],
+    "at": "2026-12-01T10:00:00.000Z",
+    "max": 5
+   },
+   "out": [
+    {
+     "kind": "hiring",
+     "title": "Hiring: Data Engineer - Snowflake, dbt, Berlin, Germany (Remote OK)",
+     "reason": "Job posted on Remote OK: Data Engineer - Snowflake, dbt",
+     "detail": {
+      "board": "Remote OK",
+      "title": "Data Engineer - Snowflake, dbt",
+      "location": "Berlin, Germany",
+      "tags": [
+       "snowflake"
+      ],
+      "posted": null,
+      "employer": "Acme Robotics Ltd",
+      "matched_by": "name",
+      "ambiguous": true
+     },
+     "strength": 0.6,
+     "eventAt": "2026-12-01T10:00:00.000Z",
+     "source": "remoteok",
+     "sourceUrl": "https://remoteok.com/x/1003",
+     "dedupeKey": "job_board:remoteok:1003"
+    }
+   ]
+  }
+ ],
+ "titleKey": [
+  {
+   "in": "Platform Engineer (m/w/d) - AWS",
+   "out": "platform engineer aws"
+  },
+  {
+   "in": "Sachbearbeiter m/w/d Vollzeit",
+   "out": "sachbearbeiter"
+  },
+  {
+   "in": "Senior Engineer (all genders)",
+   "out": "senior engineer"
+  },
+  {
+   "in": "Café Manager – Remote",
+   "out": "cafe manager"
+  },
+  {
+   "in": "Data Engineer, Full-time",
+   "out": "data engineer"
+  }
+ ],
+ "ruleJobNeeds": [
+  {
+   "in": {
+    "postings": [
+     {
+      "board": "remoteok",
+      "id": "1001",
+      "company": "Acme Robotics",
+      "title": "Senior Python Engineer (Kubernetes)",
+      "location": "Remote",
+      "url": "https://remoteok.com/remote-jobs/1001",
+      "posted": "2026-11-30T10:00:00+00:00",
+      "tags": [
+       "python",
+       "kubernetes",
+       "aws",
+       "docker"
+      ]
+     },
+     {
+      "board": "remoteok",
+      "id": "1003",
+      "company": "Acme Robotics Ltd",
+      "title": "Data Engineer - Snowflake, dbt",
+      "location": "Berlin, Germany",
+      "url": "https://remoteok.com/x/1003",
+      "posted": null,
+      "tags": [
+       "snowflake"
+      ]
+     },
+     {
+      "board": "remoteok",
+      "id": "1005",
+      "company": "Acme Robotics",
+      "title": "Senior Python Engineer (Kubernetes)",
+      "location": "Remote - US",
+      "url": "https://remoteok.com/x/1005",
+      "posted": null,
+      "tags": [
+       "hubspot"
+      ]
+     },
+     {
+      "board": "remoteok",
+      "id": "9",
+      "company": "Acme",
+      "title": "Platform Engineer (m/w/d) - AWS, Terraform",
+      "location": "Hybrid, London",
+      "url": "https://remoteok.com/x/9",
+      "posted": null,
+      "tags": [
+       "aws",
+       "terraform",
+       "Excel",
+       "Notion",
+       "Acme Robotics"
+      ]
+     },
+     {
+      "board": "remoteok",
+      "id": "10",
+      "company": "Acme",
+      "title": "Werkstudent Buchhaltung (SAP)",
+      "location": "München",
+      "url": "https://remoteok.com/x/10",
+      "posted": null,
+      "tags": []
+     },
+     {
+      "board": "usajobs",
+      "id": "11",
+      "company": "IRS",
+      "alsoNamed": [],
+      "title": "Junior Payroll Specialist",
+      "location": "Remote",
+      "url": "https://www.usajobs.gov/job/11",
+      "posted": "2026-11-01"
+     }
+    ],
+    "employer": "Acme Robotics"
+   },
+   "out": [
+    {
+     "key": "senior python engineer kubernetes|remote",
+     "title": "Senior Python Engineer (Kubernetes)",
+     "url": "https://remoteok.com/remote-jobs/1001",
+     "sources": [
+      "remoteok"
+     ],
+     "tools": [
+      {
+       "name": "AWS",
+       "area": "cloud",
+       "quote": "python, kubernetes, aws, docker"
+      },
+      {
+       "name": "Kubernetes",
+       "area": "devops",
+       "quote": "Senior Python Engineer (Kubernetes)"
+      },
+      {
+       "name": "Docker",
+       "area": "devops",
+       "quote": "python, kubernetes, aws, docker"
+      },
+      {
+       "name": "Python",
+       "area": "language",
+       "quote": "Senior Python Engineer (Kubernetes)"
+      }
+     ],
+     "initiatives": [],
+     "department": {
+      "value": "engineering",
+      "quote": "Senior Python Engineer (Kubernetes)",
+      "method": "rules"
+     },
+     "seniority": {
+      "value": "senior",
+      "quote": "Senior Python Engineer (Kubernetes)",
+      "method": "rules"
+     },
+     "location": "Remote",
+     "remote": {
+      "value": "remote",
+      "quote": "Remote",
+      "method": "rules"
+     },
+     "budget": null,
+     "posted": "2026-11-30T10:00:00+00:00"
+    },
+    {
+     "key": "data engineer snowflake dbt|berlin",
+     "title": "Data Engineer - Snowflake, dbt",
+     "url": "https://remoteok.com/x/1003",
+     "sources": [
+      "remoteok"
+     ],
+     "tools": [
+      {
+       "name": "Snowflake",
+       "area": "data",
+       "quote": "Data Engineer - Snowflake, dbt"
+      },
+      {
+       "name": "dbt",
+       "area": "data",
+       "quote": "Data Engineer - Snowflake, dbt"
+      }
+     ],
+     "initiatives": [],
+     "department": {
+      "value": "engineering",
+      "quote": "Data Engineer - Snowflake, dbt",
+      "method": "rules"
+     },
+     "seniority": {
+      "value": "staff",
+      "quote": "Data Engineer - Snowflake, dbt",
+      "method": "rules"
+     },
+     "location": "Berlin, Germany",
+     "remote": null,
+     "budget": null,
+     "posted": null
+    },
+    {
+     "key": "platform engineer aws terraform|hybrid",
+     "title": "Platform Engineer (m/w/d) - AWS, Terraform",
+     "url": "https://remoteok.com/x/9",
+     "sources": [
+      "remoteok"
+     ],
+     "tools": [
+      {
+       "name": "AWS",
+       "area": "cloud",
+       "quote": "Platform Engineer (m/w/d) - AWS, Terraform"
+      },
+      {
+       "name": "Terraform",
+       "area": "devops",
+       "quote": "Platform Engineer (m/w/d) - AWS, Terraform"
+      },
+      {
+       "name": "Excel",
+       "area": "collaboration",
+       "quote": "aws, terraform, Excel, Notion, Acme Robotics"
+      },
+      {
+       "name": "Notion",
+       "area": "collaboration",
+       "quote": "aws, terraform, Excel, Notion, Acme Robotics"
+      }
+     ],
+     "initiatives": [],
+     "department": {
+      "value": "engineering",
+      "quote": "Platform Engineer (m/w/d) - AWS, Terraform",
+      "method": "rules"
+     },
+     "seniority": {
+      "value": "staff",
+      "quote": "Platform Engineer (m/w/d) - AWS, Terraform",
+      "method": "rules"
+     },
+     "location": "Hybrid, London",
+     "remote": {
+      "value": "hybrid",
+      "quote": "Hybrid, London",
+      "method": "rules"
+     },
+     "budget": null,
+     "posted": null
+    },
+    {
+     "key": "werkstudent buchhaltung sap|munchen",
+     "title": "Werkstudent Buchhaltung (SAP)",
+     "url": "https://remoteok.com/x/10",
+     "sources": [
+      "remoteok"
+     ],
+     "tools": [
+      {
+       "name": "SAP",
+       "area": "erp",
+       "quote": "Werkstudent Buchhaltung (SAP)"
+      }
+     ],
+     "initiatives": [],
+     "department": {
+      "value": "finance",
+      "quote": "Werkstudent Buchhaltung (SAP)",
+      "method": "rules"
+     },
+     "seniority": {
+      "value": "intern",
+      "quote": "Werkstudent Buchhaltung (SAP)",
+      "method": "rules"
+     },
+     "location": "München",
+     "remote": null,
+     "budget": null,
+     "posted": null
+    },
+    {
+     "key": "junior payroll specialist|remote",
+     "title": "Junior Payroll Specialist",
+     "url": "https://www.usajobs.gov/job/11",
+     "sources": [
+      "usajobs"
+     ],
+     "tools": [],
+     "initiatives": [],
+     "department": {
+      "value": "finance",
+      "quote": "Junior Payroll Specialist",
+      "method": "rules"
+     },
+     "seniority": {
+      "value": "entry",
+      "quote": "Junior Payroll Specialist",
+      "method": "rules"
+     },
+     "location": "Remote",
+     "remote": {
+      "value": "remote",
+      "quote": "Remote",
+      "method": "rules"
+     },
+     "budget": null,
+     "posted": "2026-11-01"
+    }
+   ]
+  },
+  {
+   "in": {
+    "postings": [
+     {
+      "board": "remoteok",
+      "id": "1001",
+      "company": "Acme Robotics",
+      "title": "Senior Python Engineer (Kubernetes)",
+      "location": "Remote",
+      "url": "https://remoteok.com/remote-jobs/1001",
+      "posted": "2026-11-30T10:00:00+00:00",
+      "tags": [
+       "python",
+       "kubernetes",
+       "aws",
+       "docker"
+      ]
+     }
+    ],
+    "employer": null
+   },
+   "out": [
+    {
+     "key": "senior python engineer kubernetes|remote",
+     "title": "Senior Python Engineer (Kubernetes)",
+     "url": "https://remoteok.com/remote-jobs/1001",
+     "sources": [
+      "remoteok"
+     ],
+     "tools": [
+      {
+       "name": "AWS",
+       "area": "cloud",
+       "quote": "python, kubernetes, aws, docker"
+      },
+      {
+       "name": "Kubernetes",
+       "area": "devops",
+       "quote": "Senior Python Engineer (Kubernetes)"
+      },
+      {
+       "name": "Docker",
+       "area": "devops",
+       "quote": "python, kubernetes, aws, docker"
+      },
+      {
+       "name": "Python",
+       "area": "language",
+       "quote": "Senior Python Engineer (Kubernetes)"
+      }
+     ],
+     "initiatives": [],
+     "department": {
+      "value": "engineering",
+      "quote": "Senior Python Engineer (Kubernetes)",
+      "method": "rules"
+     },
+     "seniority": {
+      "value": "senior",
+      "quote": "Senior Python Engineer (Kubernetes)",
+      "method": "rules"
+     },
+     "location": "Remote",
+     "remote": {
+      "value": "remote",
+      "quote": "Remote",
+      "method": "rules"
+     },
+     "budget": null,
+     "posted": "2026-11-30T10:00:00+00:00"
+    }
+   ]
+  }
+ ],
+ "needSignals": [
+  {
+   "in": {
+    "postings": [
+     {
+      "board": "remoteok",
+      "id": "1001",
+      "company": "Acme Robotics",
+      "title": "Senior Python Engineer (Kubernetes)",
+      "location": "Remote",
+      "url": "https://remoteok.com/remote-jobs/1001",
+      "posted": "2026-11-30T10:00:00+00:00",
+      "tags": [
+       "python",
+       "kubernetes",
+       "aws",
+       "docker"
+      ]
+     },
+     {
+      "board": "remoteok",
+      "id": "1003",
+      "company": "Acme Robotics Ltd",
+      "title": "Data Engineer - Snowflake, dbt",
+      "location": "Berlin, Germany",
+      "url": "https://remoteok.com/x/1003",
+      "posted": null,
+      "tags": [
+       "snowflake"
+      ]
+     },
+     {
+      "board": "remoteok",
+      "id": "1005",
+      "company": "Acme Robotics",
+      "title": "Senior Python Engineer (Kubernetes)",
+      "location": "Remote - US",
+      "url": "https://remoteok.com/x/1005",
+      "posted": null,
+      "tags": [
+       "hubspot"
+      ]
+     },
+     {
+      "board": "remoteok",
+      "id": "9",
+      "company": "Acme",
+      "title": "Platform Engineer (m/w/d) - AWS, Terraform",
+      "location": "Hybrid, London",
+      "url": "https://remoteok.com/x/9",
+      "posted": null,
+      "tags": [
+       "aws",
+       "terraform",
+       "Excel",
+       "Notion",
+       "Acme Robotics"
+      ]
+     },
+     {
+      "board": "remoteok",
+      "id": "10",
+      "company": "Acme",
+      "title": "Werkstudent Buchhaltung (SAP)",
+      "location": "München",
+      "url": "https://remoteok.com/x/10",
+      "posted": null,
+      "tags": []
+     },
+     {
+      "board": "usajobs",
+      "id": "11",
+      "company": "IRS",
+      "alsoNamed": [],
+      "title": "Junior Payroll Specialist",
+      "location": "Remote",
+      "url": "https://www.usajobs.gov/job/11",
+      "posted": "2026-11-01"
+     }
+    ],
+    "employer": "Acme Robotics",
+    "at": "2026-12-01T10:00:00.000Z"
+   },
+   "out": [
+    {
+     "kind": "tool_change",
+     "title": "Hiring 2 engineers mentioning AWS: Cloud investment likely",
+     "reason": "Cloud investment likely: 2 job posts name AWS",
+     "detail": {
+      "change": "hiring_need",
+      "classified_by": "model",
+      "extracted_by": "rules",
+      "need": "Cloud investment likely",
+      "area": "cloud",
+      "tool": "AWS",
+      "roles": 2,
+      "posts": [
+       {
+        "title": "Senior Python Engineer (Kubernetes)",
+        "url": "https://remoteok.com/remote-jobs/1001",
+        "quote": "python, kubernetes, aws, docker"
+       },
+       {
+        "title": "Platform Engineer (m/w/d) - AWS, Terraform",
+        "url": "https://remoteok.com/x/9",
+        "quote": "Platform Engineer (m/w/d) - AWS, Terraform"
+       }
+      ]
+     },
+     "strength": 0.55,
+     "eventAt": "2026-12-01T10:00:00.000Z",
+     "source": "job_needs",
+     "sourceUrl": "https://remoteok.com/remote-jobs/1001",
+     "dedupeKey": "job_need:tool:aws:2026-12"
+    },
+    {
+     "kind": "tool_change",
+     "title": "Hiring 1 engineer mentioning Kubernetes: Engineering platform investment likely",
+     "reason": "Engineering platform investment likely: 1 job post name Kubernetes",
+     "detail": {
+      "change": "hiring_need",
+      "classified_by": "model",
+      "extracted_by": "rules",
+      "need": "Engineering platform investment likely",
+      "area": "devops",
+      "tool": "Kubernetes",
+      "roles": 1,
+      "posts": [
+       {
+        "title": "Senior Python Engineer (Kubernetes)",
+        "url": "https://remoteok.com/remote-jobs/1001",
+        "quote": "Senior Python Engineer (Kubernetes)"
+       }
+      ]
+     },
+     "strength": 0.5,
+     "eventAt": "2026-12-01T10:00:00.000Z",
+     "source": "job_needs",
+     "sourceUrl": "https://remoteok.com/remote-jobs/1001",
+     "dedupeKey": "job_need:tool:kubernetes:2026-12"
+    },
+    {
+     "kind": "tool_change",
+     "title": "Hiring 1 engineer mentioning Snowflake: Data platform investment likely",
+     "reason": "Data platform investment likely: 1 job post name Snowflake",
+     "detail": {
+      "change": "hiring_need",
+      "classified_by": "model",
+      "extracted_by": "rules",
+      "need": "Data platform investment likely",
+      "area": "data",
+      "tool": "Snowflake",
+      "roles": 1,
+      "posts": [
+       {
+        "title": "Data Engineer - Snowflake, dbt",
+        "url": "https://remoteok.com/x/1003",
+        "quote": "Data Engineer - Snowflake, dbt"
+       }
+      ]
+     },
+     "strength": 0.5,
+     "eventAt": "2026-12-01T10:00:00.000Z",
+     "source": "job_needs",
+     "sourceUrl": "https://remoteok.com/x/1003",
+     "dedupeKey": "job_need:tool:snowflake:2026-12"
+    },
+    {
+     "kind": "tool_change",
+     "title": "Hiring 1 engineer mentioning dbt: Data platform investment likely",
+     "reason": "Data platform investment likely: 1 job post name dbt",
+     "detail": {
+      "change": "hiring_need",
+      "classified_by": "model",
+      "extracted_by": "rules",
+      "need": "Data platform investment likely",
+      "area": "data",
+      "tool": "dbt",
+      "roles": 1,
+      "posts": [
+       {
+        "title": "Data Engineer - Snowflake, dbt",
+        "url": "https://remoteok.com/x/1003",
+        "quote": "Data Engineer - Snowflake, dbt"
+       }
+      ]
+     },
+     "strength": 0.5,
+     "eventAt": "2026-12-01T10:00:00.000Z",
+     "source": "job_needs",
+     "sourceUrl": "https://remoteok.com/x/1003",
+     "dedupeKey": "job_need:tool:dbt:2026-12"
+    },
+    {
+     "kind": "tool_change",
+     "title": "Hiring 1 engineer mentioning Terraform: Engineering platform investment likely",
+     "reason": "Engineering platform investment likely: 1 job post name Terraform",
+     "detail": {
+      "change": "hiring_need",
+      "classified_by": "model",
+      "extracted_by": "rules",
+      "need": "Engineering platform investment likely",
+      "area": "devops",
+      "tool": "Terraform",
+      "roles": 1,
+      "posts": [
+       {
+        "title": "Platform Engineer (m/w/d) - AWS, Terraform",
+        "url": "https://remoteok.com/x/9",
+        "quote": "Platform Engineer (m/w/d) - AWS, Terraform"
+       }
+      ]
+     },
+     "strength": 0.5,
+     "eventAt": "2026-12-01T10:00:00.000Z",
+     "source": "job_needs",
+     "sourceUrl": "https://remoteok.com/x/9",
+     "dedupeKey": "job_need:tool:terraform:2026-12"
+    }
+   ]
+  },
+  {
+   "in": {
+    "postings": [
+     {
+      "board": "remoteok",
+      "id": "1001",
+      "company": "Acme Robotics",
+      "title": "Senior Python Engineer (Kubernetes)",
+      "location": "Remote",
+      "url": "https://remoteok.com/remote-jobs/1001",
+      "posted": "2026-11-30T10:00:00+00:00",
+      "tags": [
+       "python",
+       "kubernetes",
+       "aws",
+       "docker"
+      ]
+     },
+     {
+      "board": "remoteok",
+      "id": "9",
+      "company": "Acme",
+      "title": "Platform Engineer (m/w/d) - AWS, Terraform",
+      "location": "Hybrid, London",
+      "url": "https://remoteok.com/x/9",
+      "posted": null,
+      "tags": [
+       "aws",
+       "terraform",
+       "Excel",
+       "Notion",
+       "Acme Robotics"
+      ]
+     }
+    ],
+    "employer": null,
+    "at": "2026-12-01T10:00:00.000Z"
+   },
+   "out": [
+    {
+     "kind": "tool_change",
+     "title": "Hiring 2 engineers mentioning AWS: Cloud investment likely",
+     "reason": "Cloud investment likely: 2 job posts name AWS",
+     "detail": {
+      "change": "hiring_need",
+      "classified_by": "model",
+      "extracted_by": "rules",
+      "need": "Cloud investment likely",
+      "area": "cloud",
+      "tool": "AWS",
+      "roles": 2,
+      "posts": [
+       {
+        "title": "Senior Python Engineer (Kubernetes)",
+        "url": "https://remoteok.com/remote-jobs/1001",
+        "quote": "python, kubernetes, aws, docker"
+       },
+       {
+        "title": "Platform Engineer (m/w/d) - AWS, Terraform",
+        "url": "https://remoteok.com/x/9",
+        "quote": "Platform Engineer (m/w/d) - AWS, Terraform"
+       }
+      ]
+     },
+     "strength": 0.55,
+     "eventAt": "2026-12-01T10:00:00.000Z",
+     "source": "job_needs",
+     "sourceUrl": "https://remoteok.com/remote-jobs/1001",
+     "dedupeKey": "job_need:tool:aws:2026-12"
+    },
+    {
+     "kind": "tool_change",
+     "title": "Hiring 1 engineer mentioning Kubernetes: Engineering platform investment likely",
+     "reason": "Engineering platform investment likely: 1 job post name Kubernetes",
+     "detail": {
+      "change": "hiring_need",
+      "classified_by": "model",
+      "extracted_by": "rules",
+      "need": "Engineering platform investment likely",
+      "area": "devops",
+      "tool": "Kubernetes",
+      "roles": 1,
+      "posts": [
+       {
+        "title": "Senior Python Engineer (Kubernetes)",
+        "url": "https://remoteok.com/remote-jobs/1001",
+        "quote": "Senior Python Engineer (Kubernetes)"
+       }
+      ]
+     },
+     "strength": 0.5,
+     "eventAt": "2026-12-01T10:00:00.000Z",
+     "source": "job_needs",
+     "sourceUrl": "https://remoteok.com/remote-jobs/1001",
+     "dedupeKey": "job_need:tool:kubernetes:2026-12"
+    },
+    {
+     "kind": "tool_change",
+     "title": "Hiring 1 engineer mentioning Terraform: Engineering platform investment likely",
+     "reason": "Engineering platform investment likely: 1 job post name Terraform",
+     "detail": {
+      "change": "hiring_need",
+      "classified_by": "model",
+      "extracted_by": "rules",
+      "need": "Engineering platform investment likely",
+      "area": "devops",
+      "tool": "Terraform",
+      "roles": 1,
+      "posts": [
+       {
+        "title": "Platform Engineer (m/w/d) - AWS, Terraform",
+        "url": "https://remoteok.com/x/9",
+        "quote": "Platform Engineer (m/w/d) - AWS, Terraform"
+       }
+      ]
+     },
+     "strength": 0.5,
+     "eventAt": "2026-12-01T10:00:00.000Z",
+     "source": "job_needs",
+     "sourceUrl": "https://remoteok.com/x/9",
+     "dedupeKey": "job_need:tool:terraform:2026-12"
+    }
+   ]
+  }
+ ]
+}

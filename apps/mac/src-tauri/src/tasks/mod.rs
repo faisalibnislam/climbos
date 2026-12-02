@@ -202,6 +202,8 @@ pub const TASKS: &[(&str, TaskFn)] = &[
     // The watches (apps/worker/src/tasks/*-watch.ts, each inside its source run record): free news (GDELT for
     // watched companies and monitored topics, the team's Google Alerts feeds).
     ("news_watch", intel::news::news_watch),
+    // Public job boards (Remote OK, USAJOBS) as hiring signals, with the postings' needs.
+    ("job_board_watch", intel::boards::job_board_watch),
     // --- end native-intel-A
     ("deliver_notification_emails", notification_emails::deliver_notification_emails),
     ("alert_digest", alert_digest::alert_digest),
@@ -272,6 +274,7 @@ pub const CRONTAB: &[&str] = &[
     "* * * * * journey_tick ?max=1&queue=journeys&jobKey=cron_journey_tick&jobKeyMode=preserve_run_at",
     // --- native-intel-A
     "13 9 * * * news_watch ?max=1&queue=news&jobKey=cron_news_watch&jobKeyMode=preserve_run_at",
+    "31 9 * * * job_board_watch ?max=1&queue=jobs&jobKey=cron_job_board_watch&jobKeyMode=preserve_run_at",
     // --- end native-intel-A
     "*/5 * * * * sweep_job_requests ?max=1&queue=maintenance&jobKey=cron_sweep_job_requests&jobKeyMode=preserve_run_at",
     "* * * * * deliver_webhooks ?max=1&queue=webhooks&jobKey=cron_deliver_webhooks&jobKeyMode=preserve_run_at",
