@@ -29,6 +29,14 @@ import { platformFor, type AccountRow } from "../../../worker/src/tasks/ads";
 import { redactString } from "../../../worker/src/log";
 import { composeEmails, firstEmailsThisRun, inSendWindow, itemStatusFromBridge, itemSteps, managedFromName, poolMailboxCap, warmupDecision, type BridgeLead, type OutreachStep } from "../../../../packages/leads/src/outreach";
 import { buildMime as ownBuildMime, classifyThread, stableMessageId, type ThreadMessage } from "../../../worker/src/tasks/own-mailbox";
+import { ordersToFacts } from "../../../../packages/commerce/src/facts";
+import { productInsights, trimInsights } from "../../../../packages/commerce/src/insights";
+import { fillCustomerTotals } from "../../../../packages/commerce/src/customers";
+import { chargeToOrder, invoiceToOrder } from "../../../../packages/commerce/src/stripe";
+import { wooDate, wooOrder } from "../../../../packages/commerce/src/woocommerce";
+import { shopifyStatus } from "../../../../packages/commerce/src/shopify";
+import type { Customer as CommerceCustomer, Order as CommerceOrder, Product as CommerceProduct } from "../../../../packages/commerce/src/types";
+import { buildSnapshot } from "../../../../packages/insights/src/snapshot";
 // --- end native-misc imports
 
 vi.mock("@climbos/platform/mail", async () => await import("../../../../packages/platform/src/mail"));
@@ -232,6 +240,22 @@ const FUNCTIONS: Record<string, Record<string, (input: never) => unknown>> = {
     stableMessageId: ([from, item, step]: [string, string, number]) => stableMessageId(from, item, step),
   },
   // --- end native-misc openoutreach
+  // --- native-misc: commerce_sync (tasks/commerce).
+  "commerce.json": {
+    ordersToFacts: (i: { orders: CommerceOrder[] }) => ordersToFacts(i.orders),
+    productInsights: (i: { orders: CommerceOrder[]; products: CommerceProduct[]; from: string | null; to: string | null; currency: string | null }) => {
+      const full = productInsights(i.orders, i.products, { ...(i.from ? { from: i.from } : {}), ...(i.to ? { to: i.to } : {}), ...(i.currency ? { currency: i.currency } : {}) });
+      return { full, trimmed: trimInsights(full) };
+    },
+    fillCustomerTotals: (i: { customers: CommerceCustomer[]; orders: CommerceOrder[] }) => fillCustomerTotals(i.customers, i.orders),
+    buildSnapshot: (i: { orders: CommerceOrder[]; asOf: string; since: string; currency: string | null; partial: boolean }) => buildSnapshot(i.orders, i),
+    chargeToOrder: (c: Parameters<typeof chargeToOrder>[0]) => chargeToOrder(c),
+    invoiceToOrder: (c: Parameters<typeof invoiceToOrder>[0]) => invoiceToOrder(c),
+    wooOrder: (o: Parameters<typeof wooOrder>[0]) => wooOrder(o),
+    wooDate: (d: string) => wooDate(d),
+    shopifyStatus: ([f, c]: [string | null, string | null]) => shopifyStatus(f, c),
+  },
+  // --- end native-misc commerce
   "notification-emails.json": {
     notificationEmail: (i: { title: string; body: string | null; link: string | null; name: string | null; appUrl: string }) =>
       notificationEmail({ id: "x", user_id: "u", kind: "k", email: "a@b.test", title: i.title, body: i.body, link: i.link, name: i.name }, i.appUrl),

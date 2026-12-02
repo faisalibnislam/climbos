@@ -44,6 +44,7 @@ pub mod site_rules;
 // --- native-misc: ads, topics and profiles, the rest of the window's kinds.
 pub mod ads;
 pub mod openoutreach;
+pub mod commerce;
 // --- end native-misc
 
 #[cfg(test)]
@@ -228,6 +229,8 @@ pub const TASKS: &[(&str, TaskFn)] = &[
     ("ads_sync", ads::ads_sync),
     // The old outreach batches: the OpenOutreach bridge and own Gmail/Outlook (apps/worker/src/tasks/openoutreach-sync.ts).
     ("openoutreach_sync", openoutreach::openoutreach_sync),
+    // Store syncs and "Build segments" (apps/worker/src/tasks/commerce-sync.ts with @climbos/commerce, @climbos/insights).
+    ("commerce_sync", commerce::commerce_sync),
     // --- end native-misc
 ];
 
