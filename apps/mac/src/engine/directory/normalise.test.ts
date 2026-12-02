@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { DuckDBConnection } from "./duck";
 import { guessDirectoryMapping, normaliseDirectoryRow } from "@climbos/leads/directory";
+import { loadPlaces } from "@climbos/leads/directory-fields";
 import { CLEAN_RULES, cleanedMask, cleanedRules, isPersonalEmail } from "@climbos/leads/clean";
 import { lit, openDuck, rows, type Duck } from "./duck";
 import { freeMailFromDefinition, normaliseChunk, planColumns, prepareLookups } from "./normalise";
@@ -60,6 +61,8 @@ let duck: Duck;
 let c: DuckDBConnection;
 
 beforeAll(async () => {
+  // normaliseDirectoryRow reads coordinates against the place list too (the SQL side loads it itself).
+  await loadPlaces();
   duck = await openDuck({ tempDir: mkdtempSync(join(tmpdir(), "duck-")), threads: 2, memoryLimit: "1GB" });
   c = await duck.connect();
   await prepareLookups(c, ["gmail.com", "yahoo.com"], []);

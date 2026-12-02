@@ -18,7 +18,7 @@ describe("Time in role and Distance in Find's filters", () => {
     expect(searchBody("ws", f).facets).toContain("time_in_role");
   });
   it("searches and counts in the fake client the way the engine does", async () => {
-    const client = createFakeDirectoryClient({ count: 200 });
+    const client = createFakeDirectoryClient();
     const all = await client.search(searchBody("ws", {}));
     const counts = Object.fromEntries((all.facets.time_in_role ?? []).map((b) => [b.value, b.count]));
     const r = await client.search(searchBody("ws", { person: { timeInRole: { preset: "3y+" } } }));

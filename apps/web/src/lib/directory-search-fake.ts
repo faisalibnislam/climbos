@@ -23,7 +23,7 @@ import {
   type SearchRequest,
   type SearchResponse,
 } from "./directory-search";
-import { findPlaces, haversineKm, jobStartDay, TIME_IN_ROLE_PRESETS, timeInRoleRange, type TimeInRole } from "@climbos/leads/directory-fields";
+import { haversineKm, jobStartDay, TIME_IN_ROLE_PRESETS, timeInRoleRange, type TimeInRole } from "@climbos/leads/directory-fields";
 
 /** A start i months before November 2026: a day, a month or a year; every fifth person has none. */
 function fakeJobStart(i: number): string | null {
@@ -59,6 +59,12 @@ function rng(seed: number) {
 
 const FIRST = ["Ana", "Ben", "Chloe", "Dev", "Ema", "Femi", "Grace", "Hiro", "Isla", "Jon", "Kemi", "Liam", "Maya", "Noah", "Omar", "Priya", "Quinn", "Rosa", "Sam", "Tara"];
 const LAST = ["Lee", "Okafor", "Patel", "Garcia", "Nguyen", "Smith", "Kim", "Silva", "Cohen", "Brown", "Ito", "Mensah", "Rossi", "Khan", "Diaz"];
+/** The fake companies' cities, rounded as the engine keeps them (the real place list loads lazily; the fake doesn't need it). */
+const CITY_CENTRE: Record<string, { lat: number; lng: number }> = {
+  Austin: { lat: 30.27, lng: -97.74 }, Toronto: { lat: 43.65, lng: -79.38 }, Sydney: { lat: -33.87, lng: 151.21 }, Detroit: { lat: 42.33, lng: -83.05 },
+  Denver: { lat: 39.74, lng: -104.98 }, Bengaluru: { lat: 12.97, lng: 77.59 }, "San Francisco": { lat: 37.77, lng: -122.42 }, Singapore: { lat: 1.29, lng: 103.85 },
+};
+
 const COMPANIES: { name: string; domain: string; industry: string; employees: number; revenue: number; city: string; country: string; technologies: string[]; founded: number }[] = [
   { name: "Acme Dental", domain: "acmedental.com", industry: "Health care", employees: 24, revenue: 3_200_000, city: "Austin", country: "US", technologies: ["WordPress", "Google Analytics"], founded: 2009 },
   { name: "Brightline Logistics", domain: "brightline.io", industry: "Logistics", employees: 340, revenue: 82_000_000, city: "Toronto", country: "CA", technologies: ["Salesforce", "HubSpot"], founded: 2014 },
@@ -124,10 +130,7 @@ export function samplePeople(count = 240, seed = 7): FakePerson[] {
       // Without drawing from the generator (the seeded people stay the same): most have a start, at each precision.
       job_start_date: fakeJobStart(i),
       _company: { technologies: c.technologies, founded: c.founded },
-      _geo: (() => {
-        const place = findPlaces(`${c.city}, ${c.country}`)[0];
-        return place ? { lat: place.lat, lng: place.lng } : null;
-      })(),
+      _geo: CITY_CENTRE[c.city] ?? null,
     };
   });
 }

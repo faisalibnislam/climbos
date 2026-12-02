@@ -13,6 +13,7 @@
 // Payload: { directory_job_id }, a directory_jobs row. Staff can stop a job
 // from the console; the task notices before its next chunk.
 
+import { loadPlaces } from "@climbos/leads/directory-fields";
 import {
   checkEmail as defaultCheckEmail,
   findLinkedInProfile,
@@ -214,6 +215,8 @@ export function makeDirectoryImport(deps: DirectoryImportDeps) {
           bytes_total: ds.file_bytes === null ? null : Number(ds.file_bytes),
         };
         const mapping = ds.mapping ?? {};
+        // Coordinates are read against GeoNames' place list (directory-fields/places.ts), loaded only for such files.
+        if (Object.values(mapping).some((t) => t === "geo" || t === "latitude" || t === "longitude")) await loadPlaces();
         const csv = new CsvStream();
         let headers: string[] | null = null;
         let seen = 0;

@@ -22,6 +22,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { INDUSTRIES } from "../../src/clean/industries";
 import { labelledTitles } from "../../src/models/titles";
+import { loadPlaces } from "../../src/directory-fields";
 import { addMeaning, MEANING, modelAsk, roleQuery, parseQuery, readModelAnswer, type Chip, type Field, type Nearest, type PageId, type ParseResult } from "../../src/search";
 import { quantize, toBase64 } from "../../src/topics/vectors";
 import { cliModels, type CliModels } from "../cli-models";
@@ -108,6 +109,8 @@ function report(label: string, results: ParseResult[]) {
 // ---------------------------------------------------------------------------
 
 async function main() {
+  // "near Chicago" reads against GeoNames' place list, which loads lazily.
+  await loadPlaces();
   const results: Record<string, unknown> = { generatedAt: new Date().toISOString(), queries: queries.length, machine: machine() };
 
   // 1. Rules.

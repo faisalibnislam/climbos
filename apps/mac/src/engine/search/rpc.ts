@@ -10,6 +10,7 @@ import {
   type PaletteItem,
   type ParseResult,
 } from "@climbos/leads/search";
+import { loadPlaces, needsPlaces } from "@climbos/leads/directory-fields";
 import { fromBytea, quantize, TOPIC_DIMS } from "@climbos/leads/topics";
 import type { LocalPg } from "../local-supabase/pg";
 import { RestError, type RpcCaller, type RpcOverride } from "../local-supabase/rest";
@@ -83,6 +84,8 @@ export function searchRpc(deps: SearchRpcDeps): Map<string, RpcOverride> {
     const hit = parsed.get(key);
     if (hit) return hit;
     const t0 = performance.now();
+    // "near Chicago": the place list loads the first time such words come (directory-fields/places.ts).
+    if (needsPlaces(q)) await loadPlaces().catch(() => {});
     let r: ParseResult = parseQuery(q, { page, vocab });
     const rules = performance.now() - t0;
     let meaning: number | null = null;

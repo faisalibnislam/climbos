@@ -8,6 +8,7 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { loadPlaces, needsPlaces, placesLoaded } from "@climbos/leads/directory-fields";
 import { parseCached, type Chip, type DynamicVocab, type PageId, type PaletteItem, type ParseResult } from "@climbos/leads/search";
 
 export type SmartClient = {
@@ -50,7 +51,18 @@ export const rulesOnly: SmartClient = { available: false, parse: async () => nul
  */
 export function useSmartParse({ ws, page, text, client, vocab, debounceMs = 250 }: { ws: string; page: PageId; text: string; client: SmartClient; vocab?: DynamicVocab; debounceMs?: number }) {
   const version = useMemo(() => (vocab ? `${vocab.topics?.length ?? 0}:${vocab.technologies?.length ?? 0}` : ""), [vocab]);
-  const rules = useMemo(() => parseCached(text, { page, vocab, vocabVersion: version }), [text, page, vocab, version]);
+  // "near Chicago" needs the place list: it loads (once, lazily) when such words are typed, then the rules read again.
+  const [placesTick, setPlacesTick] = useState(0);
+  const wantsPlaces = needsPlaces(text) && !placesLoaded();
+  useEffect(() => {
+    if (!wantsPlaces) return;
+    let live = true;
+    void loadPlaces().then(() => live && setPlacesTick((n) => n + 1)).catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [wantsPlaces]);
+  const rules = useMemo(() => parseCached(text, { page, vocab, vocabVersion: version }), [text, page, vocab, version, placesTick]); // eslint-disable-line react-hooks/exhaustive-deps
   const [engine, setEngine] = useState<ParseResult | null>(null);
   const [pending, setPending] = useState<string | null>(null);
   const cache = useRef(new Map<string, ParseResult>());

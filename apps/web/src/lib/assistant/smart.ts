@@ -4,6 +4,7 @@
 // runs shows the same chips the person would see on the page. The heavy part
 // (e5 meaning, the small Qwen) runs on this Mac, never in the cloud chat.
 
+import { loadPlaces, needsPlaces } from "@climbos/leads/directory-fields";
 import { applyToDirectory, applyToParams, FIELD_LABEL, isPageId, parseCached, PAGES, type PageId, type ParseResult } from "@climbos/leads/search";
 import { filtersToQuery, normaliseFilters, type DirectorySearchFilters } from "@/lib/directory-search";
 import { createSmartClient, hasEngine } from "@/lib/smart-search";
@@ -46,6 +47,7 @@ export async function readQuery(ctx: Pick<ToolCtx, "supabase" | "workspaceId" | 
       .catch(() => null);
     if (r && isPageId(r.page)) return r;
   }
+  if (needsPlaces(text)) await loadPlaces().catch(() => {});
   return parseCached(text, { page });
 }
 

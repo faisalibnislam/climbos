@@ -6,10 +6,13 @@
 // place from the offline place list (the app's combobox), a radius and the
 // unit, miles or kilometres by the Mac's region with a switch.
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   allPlaces,
   DISTANCE_CHOICES,
+  findPlaces,
+  loadPlaces,
+  placesLoaded,
   fromKm,
   placeLabel,
   regionOfLocale,
@@ -23,6 +26,7 @@ import {
   type TimeInRolePreset,
 } from "@climbos/leads/directory-fields";
 import { Checkbox, Combobox, DatePicker, Segmented } from "@/components/ui";
+import { PendingProgress } from "@/components/progress";
 
 const compact = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
 
@@ -95,30 +99,57 @@ export function TimeInRolePicker({
 
 export function DistancePicker({ value, onChange }: { value: Near | undefined; onChange: (v: Near | undefined) => void }) {
   const [unit, setUnit] = useState<DistanceUnit>(value?.unit ?? defaultDistanceUnit());
-  const places = useMemo(() => allPlaces().map((p, i) => ({ key: String(i), p })), []);
-  const options = useMemo(() => places.map(({ key, p }) => ({ value: key, label: placeLabel(p), keywords: p.country })), [places]);
-  const picked = value ? (places.find(({ p }) => Math.abs(p.lat - value.lat) < 0.006 && Math.abs(p.lng - value.lng) < 0.006)?.key ?? "") : "";
+  // GeoNames' list loads the first time the picker shows (a separate chunk, not part of idle memory).
+  const [ready, setReady] = useState(placesLoaded());
+  const [failed, setFailed] = useState(false);
+  const [query, setQuery] = useState("");
+  useEffect(() => {
+    if (ready) return;
+    let live = true;
+    loadPlaces()
+      .then(() => live && setReady(true))
+      .catch(() => live && setFailed(true));
+    return () => {
+      live = false;
+    };
+  }, [ready]);
+  const keyOf = (lat: number, lng: number) => `${lat},${lng}`;
+  const found = useMemo(() => (ready ? (query.trim() ? findPlaces(query, 30) : allPlaces(30)) : []), [ready, query]);
+  const byKey = useMemo(() => new Map(found.map((p) => [keyOf(p.lat, p.lng), p])), [found]);
+  const picked = value ? keyOf(value.lat, value.lng) : "";
+  const options = useMemo(() => {
+    const list = found.map((p) => ({ value: keyOf(p.lat, p.lng), label: placeLabel(p), hint: compact.format(p.pop) }));
+    // The chosen place stays shown whatever is typed.
+    if (value && !byKey.has(picked)) list.unshift({ value: picked, label: value.label || "Chosen place", hint: "" });
+    return list;
+  }, [found, byKey, value, picked]);
   const radius = value ? Math.round(fromKm(value.km, unit)) : 50;
   const set = (patch: { key?: string; radius?: number; unit?: DistanceUnit }) => {
     const u = patch.unit ?? unit;
     const key = patch.key ?? picked;
-    const place = places.find((x) => x.key === key)?.p;
-    if (!place) return onChange(undefined);
+    const place = byKey.get(key);
+    const at = place ? { lat: place.lat, lng: place.lng, label: placeLabel(place) } : value && key === picked ? { lat: value.lat, lng: value.lng, label: value.label } : null;
+    if (!at) return onChange(undefined);
     const r = patch.radius ?? (patch.unit && value ? Math.round(fromKm(value.km, unit)) : radius);
-    onChange({ lat: place.lat, lng: place.lng, km: Math.round(toKm(r, u) * 10) / 10, label: placeLabel(place), unit: u });
+    onChange({ ...at, km: Math.round(toKm(r, u) * 10) / 10, unit: u });
   };
   return (
     <div className="flex flex-col gap-2">
       <Combobox
         size="sm"
         aria-label="Place"
-        placeholder="Choose a city"
-        emptyText="No city by that name in the place list"
+        placeholder={ready ? "Choose a city or town" : "Loading the place list…"}
+        emptyText={ready ? "No city or town of 15,000 people or more by that name" : "Loading the place list…"}
         options={options}
         value={picked}
         clearable
+        filter={null}
+        limit={30}
+        onInputValueChange={setQuery}
         onValueChange={(key) => (key ? set({ key }) : onChange(undefined))}
       />
+      {!ready && !failed ? <PendingProgress pending stages={["Loading the place list"]} expectedMs={800} /> : null}
+      {failed ? <p className="text-meta text-red">The place list didn&apos;t load. Close the filter and open it again.</p> : null}
       <div className="flex items-center gap-2">
         <Segmented
           size="sm"
@@ -140,7 +171,7 @@ export function DistancePicker({ value, onChange }: { value: Near | undefined; o
           }}
         />
       </div>
-      <p className="text-meta text-fg-2">From each person&apos;s location, kept to about 1 km. People without one aren&apos;t included.</p>
+      <p className="text-meta text-fg-2">From each person&apos;s location, kept to about 1 km. People without one aren&apos;t included. Places from GeoNames (CC BY 4.0).</p>
     </div>
   );
 }

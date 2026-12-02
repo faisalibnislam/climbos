@@ -24,8 +24,10 @@ import { mapDepartmentValue, mapSeniorityValue } from "./values";
 export * from "./job-start";
 export * from "./geo";
 export * from "./values";
-export { allPlaces, findPlaces, nearestPlace, placeByName, placeLabel, countryBox, type Place } from "./places";
-export { PLACES_SOURCE } from "./places-data";
+export { allPlaces, findPlaces, nearestPlace, placeByName, placeLabel, countryBox, loadPlaces, needsPlaces, placesLoaded, unloadPlaces, type Place } from "./places";
+
+/** Where the place list comes from (shown with the distance filter, and in NOTICE). */
+export const PLACES_SOURCE = "Place data from GeoNames (geonames.org), CC BY 4.0";
 
 export type FieldGroup = "person" | "contact" | "role" | "company" | "place" | "social";
 export const FIELD_GROUP_LABEL: Record<FieldGroup, string> = {

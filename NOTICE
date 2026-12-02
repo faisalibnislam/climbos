@@ -172,6 +172,13 @@ Data read at run time (not stored in this repository):
   shipped with the app; the decoding follows NeMo's and onnx-asr's (MIT, https://github.com/istupakov/onnx-asr) TDT
   greedy search.
 
+Data:
+- Place data from GeoNames (geonames.org), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/): cities15000
+  and admin1CodesASCII from https://download.geonames.org/export/dump/, downloaded 2026-12-02, converted by
+  scripts/geo-places.mjs (names, region names, coordinates rounded to two decimals, population; trimmed) into
+  packages/leads/src/directory-fields/places-geonames.ts. Used offline for the Directory's distance filter, smart
+  search's "near X" and filling a missing city, region or country from coordinates.
+
 Libraries used as dependencies (npm), listed for their metadata:
 - libphonenumber-js, MIT, Copyright (c) 2016 @catamphetamine, https://gitlab.com/catamphetamine/libphonenumber-js,
   which includes phone number metadata from Google's libphonenumber (Apache-2.0,

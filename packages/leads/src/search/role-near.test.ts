@@ -1,4 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
+import { loadPlaces } from "../directory-fields";
+
+beforeAll(() => loadPlaces());
 import { applyToDirectory, toParams } from "./pages";
 import { parseQuery } from "./parse";
 
@@ -47,21 +50,21 @@ describe("Time in role chips", () => {
 
 describe("Distance chips", () => {
   it("reads 'near Chicago' and 'within 50 miles of Austin'", () => {
-    expect(chip("sales managers near Chicago", "near")).toMatchObject({ labels: ["Within 50 km of Chicago, IL"] });
-    expect(chip("near Chicago", "near", "find", "mi")).toMatchObject({ labels: ["Within 30 mi of Chicago, IL"] });
+    expect(chip("sales managers near Chicago", "near")).toMatchObject({ labels: ["Within 50 km of Chicago, Illinois"] });
+    expect(chip("near Chicago", "near", "find", "mi")).toMatchObject({ labels: ["Within 30 mi of Chicago, Illinois"] });
     const a = chip("CTOs within 50 miles of Austin", "near")!;
-    expect(a.labels).toEqual(["Within 50 mi of Austin, TX"]);
+    expect(a.labels).toEqual(["Within 50 mi of Austin, Texas"]);
     const f = applyToDirectory({}, read("CTOs within 50 miles of Austin"));
     expect(f.person?.near).toMatchObject({ lat: 30.27, lng: -97.74, km: 80.5, unit: "mi" });
-    expect(chip("founders within 25 km of Toronto with verified emails", "near")?.labels).toEqual(["Within 25 km of Toronto, ON"]);
-    expect(chip("engineers near New York", "near")?.labels).toEqual(["Within 50 km of New York, NY"]);
+    expect(chip("founders within 25 km of Toronto with verified emails", "near")?.labels).toEqual(["Within 25 km of Toronto, Ontario"]);
+    expect(chip("engineers near New York", "near")?.labels).toEqual(["Within 50 km of New York City, New York"]);
   });
   it("needs a known place", () => {
-    expect(chip("near Atlantis", "near")).toBeUndefined();
+    expect(chip("near Xyzzyville", "near")).toBeUndefined();
     expect(chip("around 50 employees", "near")).toBeUndefined();
   });
   it("goes into People's address", () => {
     const p = read("VPs near Boston", "people");
-    expect(toParams("people", p.text, p.chips, p.keywords).near).toMatch(/^42\.36,-71\.06,50\|km,Boston, MA$/);
+    expect(toParams("people", p.text, p.chips, p.keywords).near).toMatch(/^42\.36,-71\.06,50\|km,Boston, Massachusetts$/);
   });
 });
