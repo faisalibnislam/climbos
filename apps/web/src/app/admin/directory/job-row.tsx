@@ -11,7 +11,8 @@ import { ActionForm } from "../action-form";
 import { when } from "../format";
 import { LiveDirectoryJob } from "./live-job";
 import { localRpc } from "./local-file";
-import { JOB_LABEL, JOB_STAGES, JOB_TITLE, jobDetails, jobStatus, jobSummary, jobTarget, splitNote } from "./jobs";
+import { useDirectoryDisk } from "./disk";
+import { JOB_STAGES, jobDetails, jobLabel, jobTitle, jobStatus, jobSummary, jobTarget, splitNote } from "./jobs";
 
 /**
  * One row of Recent jobs: a status tag, what ran on what, a one-line summary, who and when, and the long
@@ -37,7 +38,10 @@ export function JobRow({
   const active = j.status === "queued" || j.status === "running";
   const summary = jobSummary(j, local);
   const details = jobDetails(j, local);
-  const { rejects } = splitNote(j.progress.note);
+  const { disk } = useDirectoryDisk();
+  const noted = splitNote(j.progress.note).rejects;
+  // Until the dataset's rejected rows file is removed (Overview measures it).
+  const rejects = noted && !(disk && j.dataset_id && (disk.datasets.find((x) => x.id === j.dataset_id)?.rejects ?? 0) === 0) ? noted : null;
   const [revealError, setRevealError] = useState<string | null>(null);
   const [revealing, setRevealing] = useState(false);
 
@@ -59,7 +63,7 @@ export function JobRow({
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <p className="flex min-w-0 items-center gap-2 text-ui">
             <Pill tone={s.tone}>{s.label}</Pill>
-            <span className="shrink-0 font-medium">{JOB_LABEL[j.kind] ?? "Enrich"}</span>
+            <span className="shrink-0 font-medium">{jobLabel(j.kind)}</span>
             <span className="min-w-0 truncate text-fg-2">{jobTarget(j, local)}</span>
           </p>
           {summary ? (
@@ -86,7 +90,7 @@ export function JobRow({
 
       {/* The Mac app's jobs report every half second: a live bar with what's happening and what's slow. */}
       {local && active ? (
-        <LiveDirectoryJob id={j.id} title={`${JOB_TITLE[j.kind] ?? "Enriching"} ${j.dataset_name ?? j.payload.dataset_name ?? ""}`.trim()} initial={j.progress} stages={JOB_STAGES[j.kind]} />
+        <LiveDirectoryJob id={j.id} title={`${jobTitle(j.kind)} ${j.dataset_name ?? j.payload.dataset_name ?? ""}`.trim()} initial={j.progress} stages={JOB_STAGES[j.kind]} />
       ) : null}
 
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-fg-2">

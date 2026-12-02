@@ -8,7 +8,27 @@ import { COMPANY_IMPORT_STAGES } from "./company-stages";
 
 type Kind = AdminDirectoryJob["kind"];
 
-export const JOB_LABEL: Record<Kind, string> = {
+/** Admin › Data's jobs, on the same queue: their names in Recent jobs. */
+const DATA_LABEL: Record<string, string> = {
+  data_reimport: "Re-import",
+  data_reclean: "Re-clean",
+  data_trash: "Move to trash",
+  data_restore: "Restore",
+  data_empty_trash: "Empty trash",
+  data_backup: "Backup",
+  data_backup_restore: "Restore backup",
+  data_export: "Export",
+  data_compact: "Compact",
+  data_clear_temp: "Clean up leftovers",
+  data_licence_remove: "Licence removal",
+  data_retention: "Retention",
+  data_housekeeping: "Housekeeping",
+};
+
+export const jobLabel = (k: Kind) => JOB_LABEL[k as keyof typeof JOB_LABEL] ?? DATA_LABEL[k] ?? "Job";
+export const jobTitle = (k: Kind) => JOB_TITLE[k as keyof typeof JOB_TITLE] ?? DATA_LABEL[k] ?? "Working";
+
+export const JOB_LABEL: Record<Exclude<Kind, `data_${string}`>, string> = {
   directory_import: "Import",
   directory_enrich: "Enrich",
   directory_delete: "Delete",
@@ -19,7 +39,7 @@ export const JOB_LABEL: Record<Kind, string> = {
   directory_unmerge: "Undo merge",
 };
 
-export const JOB_TITLE: Record<Kind, string> = {
+export const JOB_TITLE: Record<Exclude<Kind, `data_${string}`>, string> = {
   directory_import: "Importing",
   directory_enrich: "Enriching",
   directory_delete: "Deleting",
@@ -58,7 +78,7 @@ const fmt = (v: unknown) => Number(v ?? 0).toLocaleString("en-GB");
 export function jobTarget(j: AdminDirectoryJob, local: boolean): string {
   if (j.dataset_name) return j.dataset_name;
   if (local && j.payload.dataset_name) return j.payload.dataset_name;
-  return j.kind === "directory_import" || j.kind === "directory_delete" ? "Deleted dataset" : j.kind === "directory_company_import" ? "Companies" : "Whole directory";
+  return j.kind === "directory_import" || j.kind === "directory_delete" ? "Deleted dataset" : j.kind === "directory_company_import" ? "Companies" : j.kind.startsWith("data_") ? "Directory" : "Whole directory";
 }
 
 /** One line: what the job did (or is doing). */

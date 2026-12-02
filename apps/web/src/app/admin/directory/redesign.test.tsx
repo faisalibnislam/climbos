@@ -248,7 +248,7 @@ describe("the job row", () => {
   it("a status tag, a one-line summary, Show rejected rows instead of the path, and the long text behind Details", async () => {
     const user = userEvent.setup();
     answers.climbos_directory_reveal_rejects = () => ({ shown: true });
-    const j = job({ progress: { ...job().progress, cleaned: { email_typo: 150, title: 4052 } } });
+    const j = job({ progress: { ...job().progress, cleaned: { email_typo: 150, title: 4052 } as unknown as string } });
     const { container } = render(
       <ul>
         <JobRow job={j} local />
@@ -408,5 +408,86 @@ describe("Settings: Erase a person", () => {
     await user.click(within(ask).getByRole("button", { name: "Erase person" }));
     await waitFor(() => expect(actions.eraseDirectoryPerson).toHaveBeenCalledTimes(1));
     expect((actions.eraseDirectoryPerson.mock.calls[0]![1] as FormData).get("email")).toBe("jo@example.com");
+  });
+});
+
+describe("disk space", () => {
+  const report = (rejects = 4000) => ({
+    measured_at: new Date().toISOString(),
+    ms: 12,
+    total: 18_400_000_000,
+    free: 312_000_000_000,
+    categories: { people: 12_000_000_000, search: 4_000_000_000, companies: 300_000_000, cleanup: 100_000_000, rejects, leftovers: 2_000_000_000 - rejects, other: 0 },
+    datasets: [{ id: dataset().id, bytes: 18_400_000_000, people: 12_000_000_000, search: 4_000_000_000, shared: 400_000_000, rejects, leftovers: 2_000_000_000 - rejects, share: 1 }],
+    leftovers: [{ kind: "import", bytes: 2_000_000_000 - rejects, job_id: "j0", dataset_id: dataset().id }],
+    leftover_bytes: 2_000_000_000 - rejects,
+  });
+
+  it("shows the Directory's total and free space with its split, and Clean up asks first", async () => {
+    const user = userEvent.setup();
+    const { DiskCard, DiskProvider } = await import("./disk");
+    answers.climbos_directory_disk = () => report();
+    answers.climbos_data_clear_temp = () => ({ job_id: "c1" });
+    answers.climbos_directory_jobs = () => [{ id: "c1", status: "running", progress: { stage: "Clearing leftovers", detail: "1 of 1: 2.0 GB of import staging files", percent: 50 }, error: null, started_at: new Date().toISOString() }];
+    withDialog(
+      <DiskProvider local>
+        <DiskCard canManage />
+      </DiskProvider>,
+    );
+    expect(await screen.findByText("Directory: 18.4 GB on disk · 312 GB free")).toBeTruthy();
+    for (const label of ["People data", "Search index", "Companies", "Clean-up data", "Leftovers"]) expect(screen.getByText(label)).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: /Clean up leftovers · 2\.0 GB/ }));
+    const ask = await screen.findByRole("alertdialog");
+    expect(within(ask).getByText(/A running import's files stay/)).toBeTruthy();
+    expect(called("climbos_data_clear_temp")).toHaveLength(0);
+    await user.click(within(ask).getByRole("button", { name: "Clean up" }));
+    await waitFor(() => expect(called("climbos_data_clear_temp")).toHaveLength(1));
+    expect(await screen.findByText(/of import staging files/)).toBeTruthy();
+  });
+
+  it("says plainly why Compact can't start", async () => {
+    const user = userEvent.setup();
+    const { DiskCard, DiskProvider } = await import("./disk");
+    answers.climbos_directory_disk = () => report();
+    answers.climbos_data_compact = () => {
+      throw new Error("An import is running. Compact the Directory when it has finished.");
+    };
+    withDialog(
+      <DiskProvider local>
+        <DiskCard canManage />
+      </DiskProvider>,
+    );
+    await user.click(await screen.findByRole("button", { name: "Compact…" }));
+    await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Compact" }));
+    expect(await screen.findByText("An import is running. Compact the Directory when it has finished.")).toBeTruthy();
+  });
+
+  it("a dataset shows its size, its breakdown in Details, and its rejected rows file can be removed", async () => {
+    const user = userEvent.setup();
+    const { DiskProvider } = await import("./disk");
+    let rejects = 4000;
+    answers.climbos_directory_disk = () => report(rejects);
+    answers.climbos_directory_remove_rejects = () => {
+      rejects = 0;
+      return { removed: true, bytes: 4000 };
+    };
+    withDialog(
+      <DiskProvider local>
+        <DatasetsSection datasets={[dataset()]} jobs={{ [dataset().id]: { imported: job(), deleting: false } }} owner local totalBytes={0} />
+      </DiskProvider>,
+    );
+    expect(await screen.findByText(/18\.4 GB on disk/)).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Details" }));
+    expect(screen.getByText("Search index share")).toBeTruthy();
+    expect(screen.getByText(/People in several datasets are counted in each dataset's share/)).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "More actions for Apollo.io Base 2026" }));
+    expect(await screen.findByRole("menuitem", { name: "Show 98 rejected rows" })).toBeTruthy();
+    await user.click(screen.getByRole("menuitem", { name: "Remove rejected rows file…" }));
+    await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Remove file" }));
+    await waitFor(() => expect(called("climbos_directory_remove_rejects")[0]?.args).toEqual({ dataset_id: dataset().id }));
+    expect(await screen.findByText(/Removed the rejected rows file \(4\.0 KB\)/)).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "More actions for Apollo.io Base 2026" }));
+    await screen.findByRole("menuitem", { name: "Enrich…" });
+    expect(screen.queryByRole("menuitem", { name: /rejected rows/ })).toBeNull();
   });
 });

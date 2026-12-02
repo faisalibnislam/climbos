@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
-import { existsSync, rmSync } from "node:fs";
+import { existsSync, rmSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import type { DuckDBValue } from "./duck";
@@ -21,6 +21,7 @@ import { auditBatch, BULK_INLINE_MAX, BULK_MAX, bulkSummary, filterWhere, groups
 import { auditUnmerge, entryMerges, mergeLog, runUnmerge, unmergePreview, unmergeSummary } from "./unmerge";
 import { PDL_DATASET_URL, PDL_LICENCE, pdlCheck } from "./company-import";
 import { aiCleanRpc } from "./ai-clean/rpc";
+import { datasetWeights, measureDisk, type DiskReport, type JobInfo } from "./disk";
 
 // The Directory's RPCs in the Mac app (supabase/migrations/20261130140000_directory.sql),
 // answered from the Parquet files with the same JSON as the SQL functions so
@@ -935,6 +936,56 @@ export function directoryRpc(deps: DirectoryRpcDeps): { rpc: Map<string, RpcOver
     });
   };
 
+  // ------------------------------------------------------------ disk space (Admin › Directory › Overview)
+  // Measured from the files and kept for a few minutes; measured again sooner when the people files change or a
+  // Directory job finishes (imports, deletes, compaction, clean-up), or when the page asks (refresh).
+  let disk: { at: number; key: string; report: DiskReport } | null = null;
+  let weights: { key: string; map: Map<string, number> } | null = null;
+  const DISK_TTL_MS = 3 * 60_000;
+  const diskReport = async (refresh = false): Promise<DiskReport> => {
+    const m = store.manifest;
+    const peopleKey = `${m.version}:${m.updated_at}`;
+    const last = (await pg.db.query<{ t: string | null }>("select max(finished_at)::text as t from public.directory_jobs")).rows[0]?.t ?? "";
+    const key = `${peopleKey}|${last}`;
+    if (!refresh && disk && disk.key === key && Date.now() - disk.at < DISK_TTL_MS) return disk.report;
+    if (!weights || weights.key !== peopleKey) weights = { key: peopleKey, map: await datasetWeights(store).catch(() => new Map<string, number>()) };
+    const datasets = (await pg.db.query<{ id: string }>("select id::text from public.directory_datasets order by created_at")).rows.map((r) => r.id);
+    const jobs = (await pg.db.query<JobInfo>("select id::text, kind, dataset_id::text, status from public.directory_jobs")).rows;
+    const report: DiskReport = measureDisk(store, deps.model ?? null, { datasets, jobs, weights: weights.map });
+    // The last Clean up or Compact of the past 15 minutes, so the page can say how it went after it reloads.
+    const lastJob = (
+      await pg.db.query<{ kind: string; status: string; detail: string | null; error: string | null; finished_at: string }>(
+        `select kind, status, progress->>'detail' as detail, error, finished_at::text from public.directory_jobs
+          where kind in ('data_compact', 'data_clear_temp') and finished_at > now() - interval '15 minutes' order by finished_at desc limit 1`,
+      )
+    ).rows[0];
+    report.last_job = lastJob ?? null;
+    disk = { at: Date.now(), key, report };
+    return report;
+  };
+
+  const diskRpc: RpcOverride = async (a, caller) => {
+    await requireAdmin(caller);
+    return diskReport(a.refresh === true);
+  };
+
+  /** "Remove rejected rows file" on a dataset: its rejects file goes ("Show rejected rows" goes with it). */
+  const removeRejects: RpcOverride = async (a, caller) => {
+    await requireAdmin(caller);
+    const id = typeof a.dataset_id === "string" && UUID.test(a.dataset_id) ? a.dataset_id : null;
+    const ds = id ? (await pg.db.query<{ name: string }>("select name from public.directory_datasets where id = $1", [id])).rows[0] : undefined;
+    if (!id || !ds) throw new RestError(404, "P0002", "Dataset not found.");
+    const importing = await pg.db.query("select 1 from public.directory_jobs where dataset_id = $1 and kind in ('directory_import', 'data_reimport', 'data_reclean') and status in ('queued', 'running')", [id]);
+    if (importing.rows.length) throw new RestError(400, "P0001", "This dataset is importing; its rejected rows file is still being written.");
+    const file = join(store.root, "rejects", `${id}.csv`);
+    if (!existsSync(file)) return { removed: false, bytes: 0 };
+    const bytes = statSync(file).size;
+    rmSync(file, { force: true });
+    await asChecker(caller, (tx) => tx.query("select public.write_platform_audit(null, 'admin.directory_rejects_removed', 'directory_dataset', $1, $2::jsonb)", [id, JSON.stringify({ name: ds.name, bytes })]));
+    disk = null;
+    return { removed: true, bytes };
+  };
+
   /** A directory_rebuild job, unless one is already waiting or running (that one is returned). */
   const queueRebuild = async (tx: Tx, me: string, detail: string): Promise<{ job_id: string | null; note?: string; already?: boolean }> => {
     const running = (await tx.query<{ id: string }>("select id::text from public.directory_jobs where kind = 'directory_rebuild' and status in ('queued', 'running') order by created_at desc limit 1")).rows[0];
@@ -1024,6 +1075,8 @@ export function directoryRpc(deps: DirectoryRpcDeps): { rpc: Map<string, RpcOver
     ["climbos_directory_save_trust", saveTrust],
     ["climbos_directory_rebuild", rebuild],
     ["climbos_directory_rename_dataset", renameDataset],
+    ["climbos_directory_disk", diskRpc],
+    ["climbos_directory_remove_rejects", removeRejects],
     ["climbos_directory_reveal_rejects", revealRejects],
     ["climbos_directory_company", company],
     ["directory_search", directorySearch],

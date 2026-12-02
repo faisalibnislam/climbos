@@ -384,9 +384,20 @@ describe("backups and exports", () => {
 });
 
 describe("storage", () => {
+  const old = (p: string) => {
+    const t = new Date(Date.now() - 60 * 60_000);
+    utimesSync(p, t, t);
+  };
+  const stage = (job: string, bytes = 1000) => {
+    const dir = join(kit.store.root, "imports", job);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "stage-000000.parquet"), "x".repeat(bytes));
+    old(dir);
+    return dir;
+  };
+
   it("shows disk per layer, compacts and clears temporary files", async () => {
-    mkdirSync(join(kit.store.root, "imports", "00000000-0000-0000-0000-000000000000"), { recursive: true });
-    writeFileSync(join(kit.store.root, "imports", "00000000-0000-0000-0000-000000000000", "stage-000000.parquet"), "x".repeat(1000));
+    stage("00000000-0000-0000-0000-000000000000");
     const s = await rpc<{ layers: { key: string; bytes: number }[]; devices: { name: string; this_device: boolean }[] }>("climbos_data_storage");
     expect(s.layers.map((l) => l.key)).toEqual(["directory", "sources", "indexes", "companies", "staging", "trash", "backups", "rejects", "exports", "database"]);
     expect(s.devices).toEqual([expect.objectContaining({ name: "Studio Mac", this_device: true })]);
@@ -397,5 +408,104 @@ describe("storage", () => {
     expect(c.status).toBe("done");
     expect(readdirSync(join(kit.store.root, "imports"))).not.toContain("00000000-0000-0000-0000-000000000000");
     expect(Number((c.result as { result: { bytes: number } }).result.bytes)).toBeGreaterThanOrEqual(1000);
+  });
+
+  type Disk = {
+    total: number;
+    free: number | null;
+    categories: Record<string, number>;
+    datasets: { id: string; bytes: number; people: number; search: number; shared: number; rejects: number; leftovers: number; share: number }[];
+    leftovers: { kind: string; bytes: number; job_id: string | null; dataset_id: string | null }[];
+    leftover_bytes: number;
+  };
+
+  let c1: string;
+  let d1: string;
+
+  it("measures the Directory: the categories and the datasets both add up to the total, people in two datasets split between them", async () => {
+    // C: 6 people; D: 3 of them and 2 of its own. C weighs 3 + 3/2, D 2 + 3/2.
+    c1 = await importCsv("Disk C", csv("disk-c", Array.from({ length: 6 }, (_, i) => `c${i}@disk.io,C ${i},Engineer`)));
+    d1 = await importCsv("Disk D", csv("disk-d", [...Array.from({ length: 3 }, (_, i) => `c${i}@disk.io,C ${i},`), "d0@disk.io,D 0,Sales", "d1@disk.io,D 1,Sales"]));
+    const d = await rpc<Disk>("climbos_directory_disk", { refresh: true });
+    expect(d.total).toBeGreaterThan(0);
+    expect(Object.values(d.categories).reduce((x, y) => x + y, 0)).toBe(d.total);
+    expect(d.datasets.reduce((x, y) => x + y.bytes, 0)).toBe(d.total);
+    for (const ds of d.datasets) expect(ds.people + ds.search + ds.shared + ds.rejects + ds.leftovers).toBe(ds.bytes);
+    expect(d.free).toBeGreaterThan(0);
+    const share = (id: string) => d.datasets.find((x) => x.id === id)!.share;
+    expect(share(c1) / share(d1)).toBeCloseTo(4.5 / 3.5, 5);
+  });
+
+  it("finds leftovers of failed and stopped imports but never a running import's files, and Clean up removes only those", async () => {
+    const running = (await kit.pg.db.query<{ id: string }>("insert into public.directory_jobs (kind, dataset_id, status, payload) values ('directory_import', $1, 'running', '{}') returning id::text", [c1])).rows[0]!.id;
+    const failed = (await kit.pg.db.query<{ id: string }>("insert into public.directory_jobs (kind, dataset_id, status, payload, finished_at) values ('directory_import', $1, 'failed', '{}', now()) returning id::text", [d1])).rows[0]!.id;
+    const live = stage(running, 2000);
+    stage(failed, 3000);
+    const d = await rpc<Disk>("climbos_directory_disk", { refresh: true });
+    expect(d.leftovers.map((l) => l.job_id)).toContain(failed);
+    expect(d.leftovers.map((l) => l.job_id)).not.toContain(running);
+    expect(d.leftovers.find((l) => l.job_id === failed)).toMatchObject({ kind: "import", dataset_id: d1, bytes: 3000 });
+    expect(d.datasets.find((x) => x.id === d1)!.leftovers).toBe(3000);
+    // While a job runs, old people versions and work files aren't leftovers yet (that job may be writing them).
+    const version = join(kit.store.root, "people", "v999");
+    mkdirSync(version, { recursive: true });
+    writeFileSync(join(version, "part.parquet"), "x".repeat(500));
+    old(version);
+    expect((await rpc<Disk>("climbos_directory_disk", { refresh: true })).leftovers.map((l) => l.kind)).not.toContain("version");
+
+    const c = await run((await rpc<{ job_id: string }>("climbos_data_clear_temp")).job_id);
+    expect(c.status).toBe("done");
+    expect(existsSync(live)).toBe(true);
+    expect(readdirSync(join(kit.store.root, "imports"))).not.toContain(failed);
+    expect(existsSync(version)).toBe(true);
+
+    await kit.pg.db.query("update public.directory_jobs set status = 'failed', finished_at = now() where id = $1", [running]);
+    const after = await rpc<Disk>("climbos_directory_disk", { refresh: true });
+    expect(after.leftovers.map((l) => l.kind).sort()).toEqual(["import", "version"]);
+    expect((await run((await rpc<{ job_id: string }>("climbos_data_clear_temp")).job_id)).status).toBe("done");
+    expect(existsSync(live)).toBe(false);
+    expect(existsSync(version)).toBe(false);
+    expect((await rpc<Disk>("climbos_directory_disk", { refresh: true })).leftover_bytes).toBe(0);
+  });
+
+  it("removes a dataset's rejected rows file", async () => {
+    const ds = await importCsv("With rejects", csv("rejects", ["ok@data.io,Ok Row,", "not-an-email,Bad Row,"]));
+    const file = join(kit.store.root, "rejects", `${ds}.csv`);
+    expect(existsSync(file)).toBe(true);
+    const r = await rpc<{ removed: boolean; bytes: number }>("climbos_directory_remove_rejects", { dataset_id: ds });
+    expect(r.removed).toBe(true);
+    expect(r.bytes).toBeGreaterThan(0);
+    expect(existsSync(file)).toBe(false);
+    expect((await rpc<Disk>("climbos_directory_disk", { refresh: true })).datasets.find((x) => x.id === ds)!.rejects).toBe(0);
+  });
+
+  it("compaction gives space back with the same people, refuses while an import runs, and starts again after a quit", async () => {
+    // Space to give back: an erased person waits in the files, and the deltas stack up.
+    await rpc("admin_directory_erase", { email_in: "c5@disk.io" });
+    const c0 = (await people("email = 'c0@disk.io'"))[0]!;
+    await rpc("climbos_directory_edit", { id: c0.id, field: "title", value: "Chief Compactor" });
+    await model.applyPending();
+    expect(kit.store.manifest.delta?.length).toBeGreaterThan(0);
+    const before = (await people()).filter((p) => p.email !== "c5@disk.io");
+    expect(before.find((p) => p.id === c0.id)!.title).toBe("Chief Compactor");
+
+    const busy = (await kit.pg.db.query<{ id: string }>("insert into public.directory_jobs (kind, dataset_id, status, payload) values ('directory_import', $1, 'running', '{}') returning id::text", [c1])).rows[0]!.id;
+    const refused = await call("climbos_data_compact");
+    expect(refused.status).toBe(400);
+    expect((refused.body as { message: string }).message).toBe("An import is running. Compact the Directory when it has finished.");
+    await kit.pg.db.query("update public.directory_jobs set status = 'failed', finished_at = now() where id = $1", [busy]);
+
+    const { job_id } = await rpc<{ job_id: string }>("climbos_data_compact");
+    // climbOS quits while it waits: the job stays to run again, then finishes.
+    const quit = new AbortController();
+    quit.abort();
+    await expect(data.tasks.data_compact({ directory_job_id: job_id }, kit.helpers(quit.signal))).rejects.toThrow(/Paused/);
+    expect((await kit.job(job_id)).status).not.toBe("done");
+    const j = await run(job_id);
+    expect(j.status).toBe("done");
+    const res = (j.result as { result: { bytes_before: number; bytes_after: number } }).result;
+    expect(res.bytes_after).toBeLessThan(res.bytes_before);
+    expect(await people()).toEqual(before);
+    expect(kit.store.manifest.delta ?? []).toEqual([]);
   });
 });

@@ -113,7 +113,17 @@ export type AdminDataset = {
 export type AdminDirectoryJob = {
   id: string;
   /** directory_delete and directory_rebuild: the Mac app only (deleting a dataset and rebuilding merged records run as jobs there). */
-  kind: "directory_import" | "directory_enrich" | "directory_delete" | "directory_rebuild" | "directory_company_import" | "directory_bulk_decide" | "directory_ai_clean" | "directory_unmerge";
+  kind:
+    | "directory_import"
+    | "directory_enrich"
+    | "directory_delete"
+    | "directory_rebuild"
+    | "directory_company_import"
+    | "directory_bulk_decide"
+    | "directory_ai_clean"
+    | "directory_unmerge"
+    // Admin › Data's jobs share the Directory's queue and table (the Mac app).
+    | `data_${string}`;
   dataset_id: string | null;
   dataset_name: string | null;
   payload: { max_people?: number; linkedin_budget?: number; recheck?: boolean; dataset_name?: string };

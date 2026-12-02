@@ -11,6 +11,7 @@ import { num } from "../format";
 import { AutoRefresh } from "./auto-refresh";
 import { AiCleanup } from "./ai-cleanup";
 import { DatasetsSection, type DatasetJobs } from "./datasets";
+import { DiskCard, DiskProvider } from "./disk";
 import { PossibleDuplicates } from "./duplicates";
 import { ImportDatasetButton } from "./import-dialog";
 import { JobRow } from "./job-row";
@@ -74,6 +75,9 @@ async function DirectoryPage({ searchParams }: { searchParams: Search }) {
   );
 }
 
+/** Housekeeping that runs by itself every hour: not news in Recent jobs (Admin › Data lists it). */
+const QUIET_KINDS = new Set<string>(["data_housekeeping", "data_retention"]);
+
 const active = (j: AdminDirectoryJob) => j.status === "queued" || j.status === "running";
 
 /** "Just now", "12 min ago", "3 h ago", then the date. */
@@ -110,6 +114,9 @@ async function OverviewTab() {
   return (
     <PageBody width="dashboard">
       <AutoRefresh active={o.jobs.some(active)} />
+      <DiskProvider local={CLIMBOS_LOCAL}>
+      {/* What the Directory takes on this Mac's disk, first (the Mac app). */}
+      {CLIMBOS_LOCAL ? <DiskCard canManage /> : null}
       {/* Six tiles: 3 across from 640px, 2 on a phone (the No Orphan Rule). */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         <Stat label="People" value={num(o.totals.people)} delta={{ label: `${num(o.totals.available)} visible`, tone: "neutral" }} />
@@ -126,7 +133,8 @@ async function OverviewTab() {
 
       <DatasetsSection datasets={o.datasets} jobs={datasetJobs(o)} owner={owner} local={CLIMBOS_LOCAL} totalBytes={o.size_bytes.total} />
 
-      <JobsSection title="Recent jobs" jobs={o.jobs} empty="Imports, enrichment and clean-up runs show here." />
+      <JobsSection title="Recent jobs" jobs={o.jobs.filter((j) => !QUIET_KINDS.has(j.kind))} empty="Imports, enrichment and clean-up runs show here." />
+      </DiskProvider>
 
       {CLIMBOS_LOCAL ? (
         <p className="text-meta text-fg-2">
