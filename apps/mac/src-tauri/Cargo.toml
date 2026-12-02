@@ -67,10 +67,15 @@ hickory-resolver = { version = "=0.26.3", default-features = false, features = [
 # Postgres driver and its connection pool (both MIT/Apache-2.0), over the cluster's Unix socket.
 tokio-postgres = { version = "0.7", default-features = false, features = ["runtime"] }
 deadpool-postgres = { version = "0.14", default-features = false, features = ["rt_tokio_1"] }
-# The Rust gateway (src/gateway/, native-gateway): ES256 session tokens and HMAC-signed storage links. ring is already
-# in the app through rustls; nothing new is downloaded.
-ring = "0.17"
 bytes = "1"
+# --- The API in Rust (src/api/, native-api): session tokens (ES256) and secret sealing (AES-256-GCM) with ring,
+# already in the tree through rustls; the login Keychain through security-framework (also already in the tree).
+# The gateway (src/gateway/, native-gateway) uses ring too: ES256 sessions and HMAC-signed storage links.
+ring = "0.17"
+security-framework = "3"
+# The job runner's crontab in local time (already in the tree through Tauri).
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+# --- end native-api
 # The Directory: DuckDB, imports, clean-up rules and the Tantivy index (directory/, stage 2).
 climbos-directory = { path = "directory" }
 

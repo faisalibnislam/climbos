@@ -9,9 +9,11 @@ use std::sync::Arc;
 
 use serde_json::Value;
 
+pub mod boost;
 pub mod clean;
 pub mod duck;
 pub mod engine;
+pub mod local;
 pub mod sources;
 pub mod text_index;
 
