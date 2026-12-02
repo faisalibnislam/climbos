@@ -904,6 +904,11 @@ pub fn data_call(app: &AppHandle, from: &str, meta: String, body: &[u8], wait: D
     if mode() != "window" {
         return Err("The in-window data layer is off (CLIMBOS_RUNTIME=node).".into());
     }
+    // native-gateway: /rest, /auth and /storage answered by the Rust gateway (gateway/mod.rs) once the window is
+    // ready; CLIMBOS_GATEWAY=window keeps them here.
+    if let Some(packed) = crate::gateway::try_data_call(from, &meta, body) {
+        return Ok(packed);
+    }
     let id = format!("data-{}", NEXT.fetch_add(1, Ordering::Relaxed));
     let (tx, rx) = mpsc::channel();
     data_pending(|m| m.insert(id.clone(), tx));
@@ -954,6 +959,8 @@ pub fn bridge_reply(app: AppHandle, webview: Webview, request_id: String, result
 #[tauri::command]
 pub fn bridge_event(app: AppHandle, webview: Webview, params: Value) -> Result<(), String> {
     guard(&webview)?;
+    // native-gateway: the Rust gateway follows the window's readiness and who is signed in.
+    crate::gateway::on_window_event(&params);
     crate::send_to_engine(&app, &json!({ "id": 0, "method": "shell.event", "params": params }));
     Ok(())
 }

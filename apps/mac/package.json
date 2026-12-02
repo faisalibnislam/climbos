@@ -12,6 +12,7 @@
     "ui:build": "node scripts/prepare-node.mjs && node scripts/build-engine.mjs && node scripts/build-web.mjs && vite build",
     "engine:build": "node scripts/build-engine.mjs",
     "web:build": "node scripts/build-web.mjs",
+    "gateway:parity": "cd src-tauri && cargo build -q --features gateway-cli --bin climbos-gateway && cd ../../.. && vitest run apps/mac/src/engine/local-supabase/gateway-parity.test.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.engine.json && tsc --noEmit -p tsconfig.window.json",
     "node:prepare": "node scripts/prepare-node.mjs",
     "release": "node scripts/release.mjs",
