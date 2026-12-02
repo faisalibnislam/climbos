@@ -85,7 +85,12 @@ export async function deleteDataset(_: FormState, fd: FormData): Promise<FormSta
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("admin_directory_delete_dataset", { dataset_in: id });
   if (error) return { error: readable(error) };
-  const r = data as { file_path: string | null; people_removed: number; people_kept: number; job_id?: string };
+  const r = data as { file_path: string | null; people_removed: number; people_kept: number; job_id?: string | null; removed?: boolean };
+  // Nothing of it in the directory (a failed or stopped import): the Mac app removes it at once.
+  if (CLIMBOS_LOCAL && r.removed) {
+    refresh();
+    return { ok: "Deleted. Nothing of it was in the directory, so it went at once." };
+  }
   // The Mac app deletes in the background (a job with its own progress bar).
   if (CLIMBOS_LOCAL && r.job_id) {
     refresh();
