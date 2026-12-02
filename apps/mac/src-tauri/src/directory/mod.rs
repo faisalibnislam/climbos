@@ -1,0 +1,11 @@
+//! The Directory in Rust, the app's side (src/engine/directory/*, moving off Node for 1.5.00,
+//! docs/native-rust-plan.md section 3): the parts that need Postgres (jobs, change rows, datasets, RPCs) on top of the
+//! DuckDB, Parquet and model code in the directory crate (climbos_directory::local).
+//!
+//! Everything here is blocking: jobs run on their own threads and RPCs in spawn_blocking (pg.rs).
+
+pub mod pg;
+pub mod types;
+
+#[cfg(test)]
+pub mod testing;

@@ -41,6 +41,8 @@ mod datalock;
 // Native PostgreSQL: the server (postgres.rs), the one-time move from PGlite (postgres_move.rs) and the database
 // service everything else uses (db/).
 pub mod db;
+// The Directory in Rust (src/directory/, native-directory).
+pub mod directory;
 mod postgres;
 mod postgres_move;
 mod logfile;
