@@ -1,0 +1,160 @@
+{
+ "hashOf": [
+  {
+   "in": "",
+   "out": "ffcaaa85"
+  },
+  {
+   "in": "[]",
+   "out": "9edd2fe5"
+  },
+  {
+   "in": "[[\"late payments\"],null]",
+   "out": "79d614ed"
+  },
+  {
+   "in": "Zürich — café",
+   "out": "1a53bb78"
+  }
+ ],
+ "rerankPlan": [
+  {
+   "in": {
+    "hashes": {
+     "fit": "a",
+     "relevance": "b",
+     "opportunities": "c",
+     "terms": "d"
+    },
+    "stored": null
+   },
+   "out": [
+    "fit",
+    "relevance",
+    "scores",
+    "opportunities"
+   ]
+  },
+  {
+   "in": {
+    "hashes": {
+     "fit": "a",
+     "relevance": "b",
+     "opportunities": "c",
+     "terms": "d"
+    },
+    "stored": {
+     "fit": "a",
+     "relevance": "b",
+     "opportunities": "c",
+     "terms": "d"
+    }
+   },
+   "out": []
+  },
+  {
+   "in": {
+    "hashes": {
+     "fit": "a",
+     "relevance": "b",
+     "opportunities": "c",
+     "terms": "d"
+    },
+    "stored": {
+     "fit": "x",
+     "relevance": "b",
+     "opportunities": "c"
+    }
+   },
+   "out": [
+    "fit",
+    "scores",
+    "opportunities"
+   ]
+  },
+  {
+   "in": {
+    "hashes": {
+     "fit": "a",
+     "relevance": "b",
+     "opportunities": "c",
+     "terms": "d"
+    },
+    "stored": {
+     "fit": "a",
+     "relevance": "y",
+     "opportunities": "c"
+    }
+   },
+   "out": [
+    "relevance",
+    "scores",
+    "opportunities"
+   ]
+  },
+  {
+   "in": {
+    "hashes": {
+     "fit": "a",
+     "relevance": "b",
+     "opportunities": "c",
+     "terms": "d"
+    },
+    "stored": {
+     "fit": "a",
+     "relevance": "b",
+     "opportunities": "z"
+    }
+   },
+   "out": [
+    "opportunities"
+   ]
+  }
+ ],
+ "rerankPercent": [
+  {
+   "in": {
+    "plan": [
+     "fit",
+     "scores"
+    ],
+    "stage": "scores",
+    "share": 0.5
+   },
+   "out": 75
+  },
+  {
+   "in": {
+    "plan": [
+     "fit",
+     "relevance",
+     "scores",
+     "opportunities"
+    ],
+    "stage": "relevance",
+    "share": 1.7
+   },
+   "out": 50
+  },
+  {
+   "in": {
+    "plan": [
+     "fit"
+    ],
+    "stage": "relevance",
+    "share": 0.5
+   },
+   "out": 0
+  },
+  {
+   "in": {
+    "plan": [
+     "opportunities"
+    ],
+    "stage": "opportunities",
+    "share": 0.333
+   },
+   "out": 33
+  }
+ ]
+}

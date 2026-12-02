@@ -258,6 +258,15 @@ pub const TASKS: &[(&str, TaskFn)] = &[
     ("intent_daily", intel::engine::intent_daily),
     ("rescore_companies", intel::engine::rescore_companies),
     // --- end native-intel
+    // --- native-topics
+    // Companies grouped by topic and look-alikes (apps/worker/src/tasks/topics.ts): hourly for new and changed
+    // companies, and Regroup now.
+    ("topic_refresh", intel::topic_task::topic_refresh),
+    ("topic_rebuild", intel::topic_task::topic_rebuild),
+    // The re-rank after a business profile change (apps/worker/src/tasks/business-profile-rerank.ts): fit, signal
+    // relevance, scores and opportunities, only the stages the change affects.
+    ("profile_rerank", intel::rerank::profile_rerank),
+    // --- end native-topics
     // The outreach engine's sends (apps/worker/src/outreach/engine.ts sendNext; native-outreach): one email at most per
     // run, only for campaigns whose approval still matches.
     ("outreach_send", outreach::send::outreach_send),
@@ -363,6 +372,9 @@ pub const CRONTAB: &[&str] = &[
     "37 6 * * * intent_daily ?max=1&queue=intent&jobKey=cron_intent_daily&jobKeyMode=preserve_run_at",
     "41 * * * * intel_refresh ?max=1&queue=intent&jobKey=cron_intel_refresh&jobKeyMode=preserve_run_at",
     // --- end native-intel
+    // --- native-topics
+    "47 * * * * topic_refresh ?max=1&queue=topics&jobKey=cron_topic_refresh&jobKeyMode=preserve_run_at",
+    // --- end native-topics
     "* * * * * outreach_tick ?max=1&queue=outreach_tick&jobKey=cron_outreach_tick&jobKeyMode=preserve_run_at",
     "37 5 * * * outreach_domains_daily ?max=1&queue=outreach_checks&jobKey=cron_outreach_domains_daily&jobKeyMode=preserve_run_at",
     // --- native-outreach2
