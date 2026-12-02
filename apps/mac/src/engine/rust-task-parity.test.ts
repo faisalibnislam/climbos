@@ -38,6 +38,13 @@ import { shopifyStatus } from "../../../../packages/commerce/src/shopify";
 import type { Customer as CommerceCustomer, Order as CommerceOrder, Product as CommerceProduct } from "../../../../packages/commerce/src/types";
 import { buildSnapshot } from "../../../../packages/insights/src/snapshot";
 // --- end native-misc imports
+// --- native-misc2: livoform_import (livoform.json).
+import { normalise as insightsNormalise, sentences as insightsSentences, singular as insightsSingular, words as insightsWords } from "../../../../packages/insights/src/text";
+import { feedbackSentiment } from "../../../../packages/insights/src/sentiment";
+import { candidates as themeCandidates } from "../../../../packages/insights/src/themes";
+import { analyseOne } from "../../../../packages/insights/src/feedback";
+import { contactsToCreate, feedbackRows, livoformClientIdFrom, normaliseResponse, type LivoformQuestion, type LivoformResponse } from "../../../../packages/insights/src/livoform";
+// --- end native-misc2 imports
 
 vi.mock("@climbos/platform/mail", async () => await import("../../../../packages/platform/src/mail"));
 import { eligibility, idempotencyKey, render, schedule, sendGuard, unsubscribeHeaders, unsubscribeToken, type Contact, type Journey, type Step } from "../../../../packages/messaging/src/index";
@@ -256,6 +263,24 @@ const FUNCTIONS: Record<string, Record<string, (input: never) => unknown>> = {
     shopifyStatus: ([f, c]: [string | null, string | null]) => shopifyStatus(f, c),
   },
   // --- end native-misc commerce
+  // --- native-misc2: livoform_import (tasks/livoform).
+  "livoform.json": {
+    normalise: (t: string) => insightsNormalise(t),
+    sentences: (t: string) => insightsSentences(t),
+    words: (t: string) => insightsWords(t),
+    singular: (w: string) => insightsSingular(w),
+    candidates: (tokens: string[]) => [...themeCandidates(tokens).entries()],
+    feedbackSentiment: ([text, rating]: [string, number | null]) => {
+      const s = feedbackSentiment(text, rating);
+      return { value: s.value, label: s.label, score: s.text.score, words: s.text.words, comparative: s.text.comparative, normalised: s.text.normalised, hits: s.text.hits };
+    },
+    analyseOne: ([text, rating]: [string, number | null]) => analyseOne({ text, rating }),
+    normaliseResponse: (i: { raw: unknown; questions: [string, LivoformQuestion][]; title: string | null }) => normaliseResponse(i.raw, new Map(i.questions), i.title),
+    contactsToCreate: (i: { responses: LivoformResponse[]; known: string[] }) => contactsToCreate(i.responses, new Set(i.known)),
+    feedbackRows: (i: { responses: LivoformResponse[]; known: [string, string][] }) => feedbackRows(i.responses, new Map(i.known)),
+    livoformClientIdFrom: (env: Record<string, string>) => livoformClientIdFrom(env),
+  },
+  // --- end native-misc2 livoform
   // Reading mail with the window's parser (postal-mime); the Rust port uses mail-parser.
   "outreach-parse.json": {
     parseMime: async (raw: string) => {

@@ -94,6 +94,9 @@ jiff = { version = "=0.2.46", default-features = false, features = ["std", "tzdb
 # 2026-12-03; full_encoding reads legacy charsets as the window's postal-mime does (encoding_rs, already in the tree).
 mail-parser = { version = "0.11", default-features = false, features = ["full_encoding"] }
 # --- end native-outreach
+# --- native-misc2: NFKC for feedback text (tasks/livoform, @climbos/insights text.ts `normalize("NFKC")`); already in
+# Cargo.lock through url/idna, nothing new downloaded.
+unicode-normalization = "0.1"
 # The Directory: DuckDB, imports, clean-up rules and the Tantivy index (directory/, stage 2).
 climbos-directory = { path = "directory" }
 # --- native-models slice (models manager, search, alerts, error tracking; docs/native-rust-plan.md section 3) ---

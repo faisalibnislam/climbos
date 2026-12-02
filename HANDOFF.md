@@ -890,6 +890,7 @@ Still to build:
 
 ## Change log
 
+- 2026-12-03 — livoform_import in Rust (branch `native-misc2`, tasks/livoform): token renewal (rotating refresh token sealed back first), responses, contacts with consent, feedback with @climbos/insights sentiment and key phrases (AFINN-165, the feedback lexicon, stopwords and negators read from the TypeScript at build time); fixtures/livoform.json and DB tests on a fake Livoform. Adds `unicode-normalization` to Cargo.toml (already in Cargo.lock) for NFKC. Checks: cargo test --lib tasks:: (73), the parity test.
 - 2026-12-03 (native/1.5): cloud AI no longer charges the old SaaS credits (migration 20261222100000_ai_no_credits); every workspace sat at 0 credits, so the assistant failed with Gemini added. Team budget and daily cap still apply. Synced API keys now open on every team Mac: secrets::connections_key reads team.json's shared key before local-keys.json. Assistant start errors say why.
 
 - 2026-12-03 — native-misc: merged native/1.5 (15a05eef; tasks/mod.rs, the parity test and HANDOFF kept both sides) and wrote down what each remaining window kind needs. Checks: pnpm -r typecheck, the full vitest suite (466 files passed, 5 skipped), cargo clippy --all-targets, cargo test --lib tasks:: (68).

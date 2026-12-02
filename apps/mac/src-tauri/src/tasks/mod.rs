@@ -47,6 +47,10 @@ pub mod openoutreach;
 pub mod commerce;
 // --- end native-misc
 
+// --- native-misc2: Livoform, the site audit, social posts and playbooks.
+pub mod livoform;
+// --- end native-misc2
+
 #[cfg(test)]
 pub(crate) mod testkit;
 
@@ -233,6 +237,10 @@ pub const TASKS: &[(&str, TaskFn)] = &[
     // Store syncs and "Build segments" (apps/worker/src/tasks/commerce-sync.ts with @climbos/commerce, @climbos/insights).
     ("commerce_sync", commerce::commerce_sync),
     // --- end native-misc
+    // --- native-misc2
+    // "Import new responses" (apps/worker/src/tasks/livoform-import.ts with @climbos/insights/livoform and its scoring).
+    ("livoform_import", livoform::livoform_import),
+    // --- end native-misc2
 ];
 
 /// The kinds in [`TASKS`].
