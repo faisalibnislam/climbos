@@ -86,7 +86,26 @@ async function followJob(ctx: ToolCtx, id: string, label: string, maxMs = 90_000
     });
     await new Promise((r) => setTimeout(r, 700));
   }
+  refreshWhenDone(ctx, async () => {
+    const { data } = await ctx.supabase.from("job_requests").select("status").eq("id", id).maybeSingle();
+    return !["queued", "running"].includes((data as { status?: string } | null)?.status ?? "done");
+  });
   return { state: "running" };
+}
+
+/**
+ * A job handed back while still running ("… in the background. The page updates when it's done."): keeps checking
+ * it quietly (every 3 s, up to an hour) and reloads the open views when it ends.
+ */
+function refreshWhenDone(ctx: ToolCtx, ended: () => Promise<boolean>, everyMs = 3000, maxMs = 3_600_000): void {
+  if (!ctx.refresh) return;
+  const started = Date.now();
+  const tick = async () => {
+    const done = await ended().catch(() => false);
+    if (done) return ctx.refresh?.();
+    if (Date.now() - started < maxMs) setTimeout(() => void tick(), everyMs);
+  };
+  setTimeout(() => void tick(), everyMs);
 }
 
 // ---------------------------------------------------------------------------
@@ -390,6 +409,10 @@ async function followDirectoryJob(ctx: ToolCtx, id: string, label: string, maxMs
     ctx.progress({ label, detail: row?.progress?.detail ?? row?.progress?.stage ?? "Waiting to start", percent: row?.progress?.percent ?? null });
     await new Promise((r) => setTimeout(r, 1000));
   }
+  refreshWhenDone(ctx, async () => {
+    const { data } = await ctx.supabase.from("directory_jobs").select("status").eq("id", id).maybeSingle();
+    return ["done", "failed", "cancelled"].includes((data as { status?: string } | null)?.status ?? "done");
+  });
   return { state: "running" };
 }
 
