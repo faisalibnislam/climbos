@@ -19,6 +19,7 @@ pub mod explain;
 pub mod fit;
 pub mod opps;
 pub mod scores;
+pub mod signals;
 pub mod topics;
 pub mod words;
 
