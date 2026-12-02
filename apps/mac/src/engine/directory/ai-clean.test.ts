@@ -8,7 +8,7 @@ import { JOBS_SCHEMA } from "../jobs";
 import { openLocalPg, type LocalPg } from "../local-supabase/pg";
 import { handleRest, type RestRequest } from "../local-supabase/rest";
 import { loadSchema, type SchemaCache } from "../local-supabase/schema";
-import { covers, makeLocalDirectoryAiClean, pipelineOf, queueAiClean } from "./ai-clean/job";
+import { covers, makeLocalDirectoryAiClean, pipelineOf, queueAiClean, upsertValues } from "./ai-clean/job";
 import { openDuck, rows, type Duck } from "./duck";
 import { makeLocalDirectoryImport } from "./import";
 import { LOCAL_DIRECTORY_SQL } from "./index";
@@ -356,5 +356,45 @@ describe("the cache key", () => {
     expect(covers(withAll, rulesOnly)).toBe(true);
     expect(covers(rulesOnly, withAll)).toBe(false);
     expect(covers(withAll.replace("r1", "r0"), withAll)).toBe(false);
+  });
+});
+
+describe("clean-up values", () => {
+  const row = (over: Record<string, unknown> = {}) =>
+    ({
+      field: "title",
+      value_key: "noop-test",
+      value: "Ceo",
+      suggestion: { title: "CEO" },
+      context: {},
+      cleaned_by: "rule",
+      confidence: 0.9,
+      model: "",
+      pipeline: "r1|e5:-|gl:-|qw:-",
+      stage: 3,
+      status: "auto",
+      reason: "case",
+      rows_seen: 5,
+      first_dataset: null,
+      run_id: "00000000-0000-4000-8000-000000000001",
+      batch: 1,
+      ...over,
+    }) as Parameters<typeof upsertValues>[1][number];
+  const version = async () =>
+    (await pg.db.query<{ ctid: string; run_id: string }>("select ctid::text, run_id::text from public.directory_clean_values where field = 'title' and value_key = 'noop-test'")).rows[0]!;
+
+  it("aren't rewritten when nothing changed, only when something did", async () => {
+    await upsertValues(pg.db, [row()]);
+    const first = await version();
+    // Same answer from a later run: no new row version.
+    await upsertValues(pg.db, [row({ run_id: "00000000-0000-4000-8000-000000000002" })]);
+    expect(await version()).toEqual(first);
+    // Seen in more rows: written.
+    await upsertValues(pg.db, [row({ rows_seen: 9 })]);
+    expect((await version()).ctid).not.toBe(first.ctid);
+    // A different suggestion: written.
+    const second = await version();
+    await upsertValues(pg.db, [row({ rows_seen: 9, suggestion: { title: "Chief Executive Officer" } })]);
+    expect((await version()).ctid).not.toBe(second.ctid);
   });
 });

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Builds a climbOS for Mac release and publishes it to climbOS's own update feed: Developer ID (team 7K32QQ2FX8),
 // hardened runtime, the designed DMG, notarized and stapled; the app as a .app.tar.gz signed for Tauri's updater
-// (stage 5) and the DMG signed for Sparkle (the transition: 1.0.x and 1.1.x copies only know Sparkle); then the
+// (stage 5) and the DMG signed for Sparkle (the Mac's updater; copies on 1.2.00 to 1.2.05 use the Tauri feed); then the
 // downloads and both feeds (tauri/latest.json, tauri/beta.json, appcast.xml) uploaded to the climbos-updates R2
 // bucket (https://updates.climbos.app, apps/mac/updates/README.md).
 // A DRY RUN BY DEFAULT: without --publish nothing is uploaded; it prints exactly what --publish would upload.
@@ -332,7 +332,7 @@ export function publishOrder(plan) {
 
 /**
  * Uploads the DMG and the Tauri tarball, checks updates.climbos.app serves each at the right size, then uploads the
- * feeds: the Sparkle appcast (for 1.0.x and 1.1.x copies, during the transition) and the Tauri manifests.
+ * feeds: the Sparkle appcast (the Mac's updater) and the Tauri manifests (the fallback, and copies on 1.2.00 to 1.2.05).
  */
 export async function publish(plan) {
   const [cmd, pre] = wrangler();
@@ -541,7 +541,7 @@ async function main() {
   writeFileSync(betaPath, `${JSON.stringify(feeds.beta, null, 2)}\n`);
   console.log(`${latestPath ?? "(beta release: latest.json unchanged)"}\n${betaPath}`);
 
-  step("Signing for Sparkle (the transition: 1.0.x and 1.1.x copies update through the appcast)");
+  step("Signing for Sparkle (the Mac's updater: the appcast)");
   const signature = sparkleSignature(dmg);
   if (signature) console.log(`EdDSA signature made with the Keychain's "${ACCOUNT}" key.`);
   else console.log(`Skipped: no Sparkle key for "${ACCOUNT}" in the Keychain yet (the owner runs apps/mac/vendor/Sparkle/bin/generate_keys --account ${ACCOUNT}).`);

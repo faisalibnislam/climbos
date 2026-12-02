@@ -1,23 +1,22 @@
 # climbOS update feed
 
-From 1.2.00 (stage 5) the Mac app updates itself with **Tauri's updater**; 1.0.x and 1.1.x copies use **Sparkle**. Both read climbOS's own feed: a Cloudflare R2 bucket, `climbos-updates`, served at `https://updates.climbos.app`.
+The Mac app updates itself with **Sparkle** (the owner's choice again on 2026-12-02, from 1.2.06). **Tauri's updater** stays as the fallback and for Windows later; 1.2.00 to 1.2.05 used it by default, and 1.2.06 reaches those copies through it. Both read climbOS's own feed: a Cloudflare R2 bucket, `climbos-updates`, served at `https://updates.climbos.app`, and release.mjs publishes both feeds on every release.
 
-## Tauri updater (1.2.00 and later)
+## Tauri updater (the fallback; the default in 1.2.00 to 1.2.05)
 
 - Feeds: `https://updates.climbos.app/tauri/latest.json` (stable) and `…/tauri/beta.json` ("Get Beta Updates": the newest of beta and stable), Tauri's static manifest, `Cache-Control: no-cache`.
 - Packages: `https://updates.climbos.app/tauri/climbOS-<version>-<build>-aarch64.app.tar.gz`, the signed, notarized and stapled app, immutable.
 - Signing: a minisign key made by `tauri signer generate` with a password. The private key and its password are in the releasing Mac's login Keychain (service "climbOS Tauri updater", accounts `private-key`, `password`, `public-key`); only the public key is in `src-tauri/tauri.conf.json` (`plugins.updater.pubkey`). `node apps/mac/scripts/updater-key.mjs --check` compares them; release.mjs refuses a release when they differ. **Back up the two Keychain items** (Keychain Access → File → Export Items, or a password manager): an app shipped with this public key can only be updated with this private key. The version is signed into each package (`requireSignedVersion`), so a tampered manifest can't pair a newer version number with an older package.
 - Behaviour (`src-tauri/src/updates.rs`): a check a minute after launch and then daily; a newer version downloads and is verified silently, then climbOS asks once "Relaunch Now" or "Later" (installed at quit). "Check for Updates…" and "Get Beta Updates" stay in the app menu; the beta choice is the same UserDefaults key Sparkle used (`climbos.betaUpdates`), so it carries over. Dev builds (`app.climbos.climbOS.dev`) never update.
-- Fallback: Sparkle.framework is still in the app during the transition, dormant. `defaults write app.climbos.climbOS climbos.updater sparkle` (or `CLIMBOS_UPDATER=sparkle`) turns Sparkle back on for one Mac.
+- When it runs: from 1.2.06 only when Sparkle can't start (no feed or key in Info.plist) or when asked for on one Mac: `defaults write app.climbos.climbOS climbos.updater tauri` (or `CLIMBOS_UPDATER=tauri`).
 
-## The transition from Sparkle
+## History
 
-1. **1.2.00, the transition release:** published to both feeds. Installed 1.0.x and 1.1.x copies see it in the appcast and Sparkle installs it; from then on Tauri's updater runs.
-2. Every later release keeps an appcast entry too (release.mjs writes both), so a copy that skipped 1.2.00 still updates straight to the newest.
-3. **Removing Sparkle from the app** (the release after 1.2.00, once a second Mac has gone 1.1.00 → 1.2.00 through Sparkle and 1.2.00 → the next through Tauri): delete `native/Updates.swift`, `build_updates` in `build.rs`, `vendor/Sparkle`, `bundle.macOS.frameworks`, the `SU*` keys in Info.plist and Sparkle's signing and checks in release.mjs.
-4. **Stopping the appcast:** when Admin › Devices shows no Mac below 1.2.00, or 60 days after 1.2.00, whichever is later. Leave `appcast.xml` in the bucket pointing at the last release that has both.
+1. 1.0.x and 1.1.x: Sparkle.
+2. 1.2.00 to 1.2.05: Tauri's updater by default, Sparkle bundled and dormant (the stage 5 plan was to remove Sparkle so Mac and Windows share one updater).
+3. 1.2.06: Sparkle again by default (owner, 2026-12-02); Tauri's updater kept as the fallback. Keep publishing both feeds: copies on 1.2.00 to 1.2.05 update through the Tauri feed, everything from 1.2.06 through the appcast.
 
-## Sparkle (1.0.x and 1.1.x)
+## Sparkle (the Mac's updater)
 
 - Feed: `https://updates.climbos.app/appcast.xml` (`SUFeedURL` in `src-tauri/Info.plist`), uploaded with `Cache-Control: no-cache` so Macs see a release at once.
 - Disk images: `https://updates.climbos.app/climbOS-<version>-<build>.dmg`, uploaded once and never overwritten (`Cache-Control: public, max-age=31536000, immutable`).

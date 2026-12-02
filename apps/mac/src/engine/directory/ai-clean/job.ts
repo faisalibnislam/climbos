@@ -163,7 +163,14 @@ export async function upsertValues(db: PGlite, list: Row[]): Promise<void> {
          confidence = excluded.confidence, model = excluded.model, pipeline = excluded.pipeline, stage = excluded.stage, status = excluded.status, reason = excluded.reason,
          rows_seen = greatest(directory_clean_values.rows_seen, excluded.rows_seen), run_id = excluded.run_id, batch = excluded.batch,
          first_dataset = coalesce(directory_clean_values.first_dataset, excluded.first_dataset), updated_at = now()
-       where directory_clean_values.status not in ('accepted', 'rejected', 'undone')`,
+       where directory_clean_values.status not in ('accepted', 'rejected', 'undone')
+         -- Nothing new: no write (a run over a large Directory otherwise rewrote millions of identical rows).
+         and ((directory_clean_values.value, directory_clean_values.suggestion, directory_clean_values.context, directory_clean_values.cleaned_by,
+              directory_clean_values.confidence, directory_clean_values.model, directory_clean_values.pipeline, directory_clean_values.stage,
+              directory_clean_values.status, directory_clean_values.reason)
+           is distinct from (excluded.value, excluded.suggestion, excluded.context, excluded.cleaned_by, excluded.confidence, excluded.model,
+              excluded.pipeline, excluded.stage, excluded.status, excluded.reason)
+           or excluded.rows_seen > directory_clean_values.rows_seen)`,
       [JSON.stringify(part)],
     );
   }
@@ -231,13 +238,29 @@ export function makeLocalDirectoryAiClean(deps: AiCleanDeps) {
       : { stage: AI_CLEAN_STAGES[0]!, detail: "Starting", percent: 0, history: [], mode, fields: {}, paused: null, slow: null, phase: mode === "apply" ? "final" : "collect", pipeline: "" };
     let stopped = false;
     let lastWrite = Promise.resolve();
-    const save = async () => {
-      const r = await db.query<{ status: string }>("update public.directory_jobs set progress = $2::jsonb, updated_at = now() where id = $1 returning status", [job.id, JSON.stringify(p)]);
+    // Only when the progress changed (every row version is a write to the database and a change for team sync; a
+    // 10-hour run saved ~72,000 identical ones on 2026-12-02), and at least every 30 s so a Stop is still seen.
+    let savedJson = "";
+    let savedAt = 0;
+    const save = async (force = false) => {
+      const json = JSON.stringify(p);
+      if (!force && json === savedJson && Date.now() - savedAt < 30_000) return;
+      const r = await db.query<{ status: string }>("update public.directory_jobs set progress = $2::jsonb, updated_at = now() where id = $1 returning status", [job.id, json]);
+      savedJson = json;
+      savedAt = Date.now();
       if (r.rows[0]?.status !== "running") stopped = true;
     };
-    const tick = setInterval(() => (lastWrite = lastWrite.then(save).catch(() => {})), deps.progressEveryMs ?? 500);
+    const tick = setInterval(() => (lastWrite = lastWrite.then(() => save()).catch(() => {})), deps.progressEveryMs ?? 2000);
     const stop = () => stopped || !!helpers.abortSignal?.aborted;
+    // Stage changes go to climbOS's log too (<data>/logs/climbos.log), at most one line a minute within a stage.
+    let loggedStage = "";
+    let loggedAt = 0;
     const stage = (name: string, detail: string, percent: number) => {
+      if (name !== loggedStage || Date.now() - loggedAt > 60_000) {
+        deps.log?.info("directory ai clean-up", { job: job.id, stage: name, detail, secs: Math.round((Date.now() - t0) / 1000) });
+        loggedStage = name;
+        loggedAt = Date.now();
+      }
       if (p.stage !== name && !p.history.includes(p.stage) && p.stage !== "Waiting to start") p.history.push(p.stage);
       p.stage = name;
       p.detail = detail;
@@ -695,6 +718,22 @@ export function makeLocalDirectoryAiClean(deps: AiCleanDeps) {
       return res;
     };
 
+    /**
+     * After a phase that wrote many values: VACUUM the table once. PGlite has no autovacuum, and the window's vacuum
+     * waits for a quiet minute that a long run never leaves; until then every later read (the apply step pages through
+     * all applied values) cleans up the dead row versions it meets, and with data checksums on each page it touches
+     * goes into the write-ahead log again.
+     */
+    const tidy = async (why: string) => {
+      const t = Date.now();
+      try {
+        await db.query("vacuum (analyze) public.directory_clean_values");
+        deps.log?.info("directory ai clean-up: vacuumed its values", { job: job.id, after: why, ms: Date.now() - t });
+      } catch (e) {
+        deps.log?.warn("directory ai clean-up: vacuum failed", { job: job.id, error: e instanceof Error ? e.message : String(e) });
+      }
+    };
+
     // ------------------------------------------------------------------ the run
     try {
       const at = (ph: Phase) => PHASES.indexOf(p.phase) <= PHASES.indexOf(ph);
@@ -712,6 +751,7 @@ export function makeLocalDirectoryAiClean(deps: AiCleanDeps) {
           await rules();
           await junk();
           if (stop()) throw new Error("stopped");
+          await tidy("rules");
           await next("apply1");
         }
         if (at("apply1")) {
@@ -721,6 +761,7 @@ export function makeLocalDirectoryAiClean(deps: AiCleanDeps) {
         if (at("models")) {
           await modelStep();
           if (stop()) throw new Error("stopped");
+          await tidy("models");
           await next("apply2");
         }
         if (at("apply2")) {
