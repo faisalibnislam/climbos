@@ -3,7 +3,9 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { checkWebhookUrl, isPrivateAddress, signWebhook } from "../../../../packages/webhooks/src/index";
 import { notificationEmail } from "../../../worker/src/tasks/notification-emails";
-import { digestEmail, type DigestItem } from "../../../../packages/leads/src/intel/alerts";
+import { buildAlerts, cleanAlertRules, digestEmail, intentStreakStart, type AlertCandidates, type DigestItem } from "../../../../packages/leads/src/intel/alerts";
+import { cleanBands } from "../../../../packages/leads/src/intel/bands";
+import { cleanMonitor } from "../../../../packages/leads/src/intel/monitor";
 import { fairOrder } from "../../../../packages/outreach/src/index";
 import { verifyUnsubscribeToken } from "../../../../packages/messaging/src/tokens";
 import { cleanPageRules, cleanSiteBands, countSessions, foldEvents, normalisePath, pageKindOf, parseRelayEvent, siteSignalsForVisitor, type RelayEvent, type VisitorAction, type VisitorDayView } from "../../../../packages/leads/src/site/index";
@@ -59,6 +61,14 @@ const FUNCTIONS: Record<string, Record<string, (input: never) => unknown>> = {
   },
   "alert-digest.json": {
     digestEmail: (i: { items: DigestItem[]; name: string | null; appUrl: string }) => digestEmail(i.items, { name: i.name, appUrl: i.appUrl }),
+  },
+  "intel-alerts.json": {
+    cleanAlertRules: (raw: unknown) => cleanAlertRules(raw),
+    highFloor: (raw: unknown) => cleanBands(raw).high,
+    intentStreakStart: (i: { history: { day: string; intent: number | null }[]; today: string; current: number; highFloor: number }) =>
+      intentStreakStart(i.history, i.today, i.current, i.highFloor),
+    buildAlerts: (i: { rules: unknown; monitor: unknown; keywords: string[]; watchOff: string[]; candidates: Omit<AlertCandidates, "recentJumps"> & { recentJumps: string[] } }) =>
+      buildAlerts({ ...i.candidates, recentJumps: new Set(i.candidates.recentJumps) }, { rules: cleanAlertRules(i.rules), monitor: cleanMonitor(i.monitor), keywords: i.keywords, watchOff: new Set(i.watchOff) }),
   },
   "unsubscribes.json": {
     verifyUnsubscribeToken: ([secret, token]: [string, string]) => verifyUnsubscribeToken(secret, token),

@@ -31,7 +31,10 @@ pub mod outreach_unsubscribes;
 pub mod webhooks;
 
 // --- native-jobs2: the remaining window kinds (not outreach).
+pub mod intel_alerts;
 pub mod js;
+pub mod request;
+pub mod requested;
 pub mod site_events;
 pub mod site_rules;
 // --- end native-jobs2
@@ -199,6 +202,11 @@ pub const TASKS: &[(&str, TaskFn)] = &[
     // --- native-jobs2
     // First-party website intent from the team's relay (apps/worker/src/tasks/site-intent.ts), with native-sync's team.
     ("site_events_pull", site_events::site_events_pull),
+    // Job requests (apps/worker/src/tasks/context.ts runRequest): CSV imports, and Google sync's "not yet".
+    ("leads_import", requested::leads_import),
+    ("google_sync", requested::google_sync),
+    // Alerts from new evidence, scores and tender matches (apps/worker/src/tasks/alerts.ts, @climbos/leads intel alerts).
+    ("intel_alerts", intel_alerts::intel_alerts),
     // --- end native-jobs2
 ];
 
@@ -247,6 +255,7 @@ pub const CRONTAB: &[&str] = &[
     "47 3 * * * prune_old_rows ?max=1&queue=maintenance&jobKey=cron_prune_old_rows&jobKeyMode=preserve_run_at",
     "41 2 * * * refresh_plan_credits ?max=1&queue=maintenance&jobKey=cron_refresh_plan_credits&jobKeyMode=preserve_run_at",
     "11 * * * * intent_engagement ?max=1&queue=intent&jobKey=cron_intent_engagement&jobKeyMode=preserve_run_at",
+    "51 * * * * intel_alerts ?max=1&queue=intent&jobKey=cron_intel_alerts&jobKeyMode=preserve_run_at",
     "* * * * * outreach_tick ?max=1&queue=outreach_tick&jobKey=cron_outreach_tick&jobKeyMode=preserve_run_at",
     // apps/mac/src/engine/outreach-links.ts OUTREACH_LINKS_CRONTAB.
     "*/5 * * * * outreach_unsubscribes_pull ?max=1&queue=outreach_checks&jobKey=cron_outreach_unsubscribes_pull&jobKeyMode=preserve_run_at",
