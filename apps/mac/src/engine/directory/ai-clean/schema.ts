@@ -1,15 +1,24 @@
 // Tables of the Directory's AI clean-up (docs/mac-architecture-plan.md, stage 2, "AI clean-up").
 //
-// public.directory_clean_values: one row per distinct value the pass worked on
-// (title, company name variant, industry text, place text), with the
-// suggestion, who made it (cleaned_by: rule, e5, gliner, qwen), how sure, the
-// model's pinned version, and what was decided (applied on its own, waiting
-// for review, accepted, rejected, undone). Value-level facts with no personal
-// data, so the table syncs to the team like any public table and a teammate's
-// Mac reuses the work; place texts with a street or house number are never
-// written here (they stay out of the cache). The original values are never
-// changed: the merged records keep them, and searches read the suggestions
-// through a join (overlay.ts), so undo is a status change.
+// Since 2026-12-02 ("Faster AI clean-up") what the machine works out for each
+// distinct value (the suggestion, who made it, how sure, its stage and the
+// machine's status: auto, review, none) is kept in Parquet files in the
+// Directory folder (cache.ts), not here. Postgres keeps only what people
+// decide, which syncs to the team:
+//
+// public.directory_clean_values: one row per value someone decided on
+// (accepted, rejected, undone), with the suggestion they decided on, who and
+// when. Same columns as before, so a teammate's Mac on an older climbOS still
+// syncs with this one; rows with a machine status that arrive from such a Mac
+// (or were left by an older install) are moved into the cache by the next
+// clean-up job (move.ts). Value-level facts with no personal data; place texts
+// with a street or house number are kept by a hash of their key.
+//
+// public.directory_clean_scopes: one row per bulk decision (undo a field, a
+// dataset's or a run's fixes; accept or reject everything waiting above a
+// confidence). It covers the values whose machine status was already what it
+// covers when it was made (effective.ts), so a bulk decision over millions of
+// values is one row, here and in team sync.
 //
 // climbos_local.directory_clean_junk: junk and team-inbox patterns (a name, a
 // team inbox's local part) with their decision. Person-level, so local to
@@ -70,4 +79,28 @@ create table if not exists climbos_local.directory_clean_junk (
   primary key (reason, value_key)
 );
 create index if not exists directory_clean_junk_status_idx on climbos_local.directory_clean_junk (status, rows_seen desc);
+
+create table if not exists public.directory_clean_scopes (
+  id uuid primary key default gen_random_uuid(),
+  kind text not null check (kind in ('undo', 'accept', 'reject')),
+  field text check (field is null or field in ('title', 'company', 'industry', 'place')),
+  dataset_id uuid,
+  run_id uuid,
+  batch smallint check (batch is null or batch between 1 and 3),
+  min_confidence double precision check (min_confidence is null or min_confidence between 0 and 1),
+  -- How many values it covered on the Mac where it was made (for the page; each Mac works out its own).
+  matched integer not null default 0,
+  decided_by uuid,
+  decided_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+alter table public.directory_clean_scopes enable row level security;
+-- Team sync captures changes with a trigger it adds to every public table when climbOS starts; a table made after
+-- that gets it here, so the first bulk decision syncs too.
+do $$ begin
+  if exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'climbos_sync' and p.proname = 'capture')
+     and not exists (select 1 from pg_trigger where tgname = 'climbos_sync_capture' and tgrelid = 'public.directory_clean_scopes'::regclass) then
+    create trigger climbos_sync_capture after insert or update or delete on public.directory_clean_scopes for each row execute function climbos_sync.capture('id');
+  end if;
+end $$;
 `;

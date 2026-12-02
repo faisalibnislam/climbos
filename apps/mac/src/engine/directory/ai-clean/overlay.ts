@@ -5,6 +5,7 @@ import { BLOCKED_COUNTRIES } from "@climbos/leads/directory";
 import { CLEAN_FIELDS, type CleanField } from "@climbos/leads/directory-clean";
 import type { DuckDBConnection } from "../duck";
 import { lit, rows } from "../duck";
+import { ValueCache } from "./cache";
 
 // How the clean-up reaches searches without touching a merged record: the
 // applied suggestions (applied on their own or accepted, field switched on) are
@@ -46,18 +47,23 @@ export class AiCleanLayer {
   constructor(readonly root: string) {
     mkdirSync(root, { recursive: true });
     this.file = join(root, "manifest.json");
+    this.cache = new ValueCache(join(root, "values"), join(root, "work"));
     this.m = existsSync(this.file) ? (JSON.parse(readFileSync(this.file, "utf8")) as Manifest) : { version: 0, files: {}, updated_at: new Date().toISOString() };
   }
 
   /** Reads the manifest again (a backup restore put back the files). */
   reload(): void {
     mkdirSync(this.root, { recursive: true });
+    this.cache.reload();
     this.m = existsSync(this.file) ? (JSON.parse(readFileSync(this.file, "utf8")) as Manifest) : { version: 0, files: {}, updated_at: new Date().toISOString() };
   }
 
   get workRoot(): string {
     return join(this.root, "work");
   }
+
+  /** The machine's results for every value (Parquet; cache.ts). */
+  readonly cache: ValueCache;
 
   /** Junk candidates of the whole directory (id, reason, key, confidence), worked out by each run. */
   get candidatesFile(): string {
@@ -100,54 +106,39 @@ export class AiCleanLayer {
   }
 
   /**
-   * Writes the applied suggestions of the switched-on fields, and leaves in temp tables aic_ch_<field> (key) the keys
-   * whose applied value changed since the last write. Returns how many keys changed per field.
+   * Writes the applied suggestions of the switched-on fields, read with DuckDB from `eff` (every value with its status
+   * once people's decisions are counted in: effective.ts), and leaves in temp tables aic_ch_<field> (key) the keys whose
+   * applied value changed since the last write. Returns how many keys changed per field.
    */
-  async write(c: DuckDBConnection, db: PGlite, on: Record<CleanField, boolean>): Promise<Record<CleanField, number>> {
+  async write(c: DuckDBConnection, eff: string, on: Record<CleanField, boolean>): Promise<Record<CleanField, number>> {
     const changed = {} as Record<CleanField, number>;
     const files: Manifest["files"] = { ...this.m.files };
     const v = this.m.version + 1;
     for (const f of CLEAN_FIELDS) {
       const cols = COLS[f];
       const target = `${f}-v${v}.parquet`;
-      const json = join(this.root, `${f}-v${v}.ndjson`);
+      const empty = `(select null::varchar as key, ${cols.map(([col, t]) => `null::${t} as ${col}`).join(", ")} where false)`;
       let n = 0;
       if (on[f]) {
-        // Paged by key, so a large cache never sits in memory at once.
-        const lines: string[] = [];
-        let after = "";
-        for (;;) {
-          const r = await db.query<{ value_key: string; suggestion: Record<string, unknown> }>(
-            `select value_key, suggestion from public.directory_clean_values
-              where field = $1 and status in ('auto', 'accepted') and suggestion is not null and value_key > $2 order by value_key limit 5000`,
-            [f, after],
-          );
-          for (const row of r.rows) {
-            const s = row.suggestion;
-            lines.push(JSON.stringify({ key: row.value_key, ...Object.fromEntries(cols.map(([c]) => [c, s[c] ?? null])) }));
-          }
-          if (r.rows.length < 5000) break;
-          after = r.rows[r.rows.length - 1]!.value_key;
-          // The engine answers what's waiting between pages.
-          await new Promise<void>((res) => setImmediate(res));
-        }
-        n = lines.length;
-        writeFileSync(json, lines.join("\n"));
+        await c.run(`copy (
+            select value_key as key, ${cols.map(([col, t]) => `json_extract_string(suggestion, ${lit(`$.${col}`)})::${t} as ${col}`).join(", ")}
+              from ${eff} e where e.field = ${lit(f)} and e.status in ('auto', 'accepted') and e.suggestion is not null
+             order by key
+          ) to ${lit(join(this.root, `${target}.tmp`))} (format parquet, compression zstd)`);
+        n = Number((await rows<{ n: number }>(c, `select count(*) as n from read_parquet(${lit(join(this.root, `${target}.tmp`))})`))[0]!.n);
+        if (n) renameSync(join(this.root, `${target}.tmp`), join(this.root, target));
+        else rmSync(join(this.root, `${target}.tmp`), { force: true });
       }
-      const colSpec = `{'key': 'VARCHAR', ${cols.map(([c, t]) => `'${c}': '${t.toUpperCase()}'`).join(", ")}}`;
-      const fresh = n ? `(select * from read_json(${lit(json)}, format = 'newline_delimited', columns = ${colSpec}))` : `(select null::varchar as key, ${cols.map(([c, t]) => `null::${t} as ${c}`).join(", ")} where false)`;
+      const fresh = n ? `(select * from read_parquet(${lit(join(this.root, target))}))` : empty;
       const old = this.rel(this.m.files[f]);
-      const before = old ? `(select * from read_parquet(${lit(old)}))` : `(select null::varchar as key, ${cols.map(([c, t]) => `null::${t} as ${c}`).join(", ")} where false)`;
+      const before = old ? `(select * from read_parquet(${lit(old)}))` : empty;
       // Keys whose applied value is new, gone or different.
       await c.run(`create or replace temp table aic_ch_${f} as
         select coalesce(a.key, b.key) as key from ${fresh} a full outer join ${before} b on a.key = b.key
         where a.key is null or b.key is null or ${cols.map(([col]) => `a.${col} is distinct from b.${col}`).join(" or ")}`);
       changed[f] = Number((await rows<{ n: number }>(c, `select count(*) as n from aic_ch_${f}`))[0]!.n);
-      if (n) {
-        await c.run(`copy (select * from ${fresh} order by key) to ${lit(join(this.root, target))} (format parquet, compression zstd)`);
-        files[f] = target;
-      } else delete files[f];
-      rmSync(json, { force: true });
+      if (n) files[f] = target;
+      else delete files[f];
     }
     // Flags keep their file (writeFlags() replaces it).
     this.save(files);
@@ -198,6 +189,7 @@ export class AiCleanLayer {
   clear(): void {
     rmSync(this.root, { recursive: true, force: true });
     mkdirSync(this.root, { recursive: true });
+    this.cache.clear();
     this.m = { version: 0, files: {}, updated_at: new Date().toISOString() };
   }
 }

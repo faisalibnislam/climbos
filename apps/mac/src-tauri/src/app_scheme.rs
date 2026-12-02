@@ -46,7 +46,7 @@ pub fn configure(line: &str) -> bool {
     }
     let ui = v.get("root").and_then(Value::as_str).map(|root| Ui {
         root: PathBuf::from(root),
-        csp: v.get("csp").and_then(Value::as_str).unwrap_or("default-src 'self'").to_string(),
+        csp: v.get("csp").and_then(Value::as_str).unwrap_or("").to_string(),
         rpc: v.get("rpc").and_then(Value::as_array).map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect()).unwrap_or_default(),
     });
     *UI.lock().unwrap_or_else(|e| e.into_inner()) = ui;
@@ -85,7 +85,7 @@ pub fn route(path: &str, engine_rpc: &HashSet<String>) -> Route {
 }
 
 /// Percent-decoding of a path; None when it isn't UTF-8 or a `%` isn't followed by two hex digits.
-fn decode(s: &str) -> Option<String> {
+pub fn decode(s: &str) -> Option<String> {
     let b = s.as_bytes();
     let mut out = Vec::with_capacity(b.len());
     let mut i = 0;
@@ -194,8 +194,10 @@ fn serve_file(method: &str, path: &str) -> Reply {
         return json_reply(StatusCode::NOT_FOUND, json!({ "message": "Not available in the desktop app." }));
     }
     let html = if head { Vec::new() } else { std::fs::read(ui.root.join("index.html")).unwrap_or_default() };
+    // The engine's policy while it sends one (its DSN may come from the Keychain), else worked out here (api/csp.rs).
+    let csp = if ui.csp.is_empty() { crate::api::csp::content_security_policy(&String::from_utf8_lossy(&html), crate::api::csp::dsn()) } else { ui.csp.clone() };
     let mut headers = SECURITY.to_vec();
-    headers.extend([("content-type", "text/html; charset=utf-8"), ("cache-control", "no-store"), ("content-security-policy", ui.csp.as_str())]);
+    headers.extend([("content-type", "text/html; charset=utf-8"), ("cache-control", "no-store"), ("content-security-policy", csp.as_str())]);
     reply(StatusCode::OK, &headers, html)
 }
 
@@ -263,8 +265,35 @@ fn to_engine(app: &AppHandle, req: &Request<Vec<u8>>) -> Result<Reply, String> {
     Ok(from_parts(status, &headers, body, req.method() == "HEAD"))
 }
 
+/// A request Rust answers itself (api/): the caller worked out (api/auth.rs), then the handler.
+fn to_rust(req: &Request<Vec<u8>>) -> Reply {
+    let Some((router, ctx)) = crate::api::router().zip(crate::api::ctx()) else {
+        return json_reply(StatusCode::SERVICE_UNAVAILABLE, json!({ "message": "climbOS is still starting." }));
+    };
+    let headers: std::collections::BTreeMap<String, String> = headers_of(req).into_iter().filter_map(|(k, v)| v.as_str().map(|v| (k, v.to_string()))).collect();
+    let query = req.uri().query().map(|q| url::form_urlencoded::parse(q.as_bytes()).into_owned().collect()).unwrap_or_default();
+    let path = decode(req.uri().path()).unwrap_or_else(|| req.uri().path().to_string());
+    let method = req.method().as_str().to_ascii_uppercase();
+    let body = req.body().clone();
+    let out = tauri::async_runtime::block_on(async move {
+        let caller = match crate::api::auth::caller(&ctx, headers.get("authorization").map(String::as_str)).await {
+            Ok(c) => c,
+            Err(e) => return e.reply(),
+        };
+        router.answer(crate::api::Request { method, path, query, headers, body, caller, ctx }).await
+    });
+    from_parts(out.status, &out.headers, out.body, req.method() == "HEAD")
+}
+
 fn answer(app: &AppHandle, label: &str, req: &Request<Vec<u8>>) -> Reply {
     let path = req.uri().path();
+    // Rust answers first where it has a handler and the native database is up; the engine and window otherwise.
+    if crate::api::handles(req.method().as_str(), path) && path != "/__climbos/signed-out" {
+        if !may_call(app, label) {
+            return json_reply(StatusCode::FORBIDDEN, json!({ "message": "Not allowed here." }));
+        }
+        return to_rust(req);
+    }
     let engine_rpc = UI.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(|u| u.rpc.clone()).unwrap_or_default();
     match route(path, &engine_rpc) {
         Route::File => serve_file(req.method().as_str(), path),

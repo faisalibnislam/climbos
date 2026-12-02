@@ -6,6 +6,8 @@ fn main() {
     let manifest = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap());
     ensure_node_sidecar(&manifest);
     bake_error_tracking(&manifest);
+    // The error-tracking DSN the pages' Content Security Policy names (src/api/csp.rs).
+    println!("cargo:rerun-if-env-changed=CLIMBOS_SENTRY_DSN");
     if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
         build_updates(&manifest);
         build_capability(&manifest);
