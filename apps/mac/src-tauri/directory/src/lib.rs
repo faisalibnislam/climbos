@@ -13,6 +13,7 @@ pub mod boost;
 pub mod clean;
 pub mod duck;
 pub mod engine;
+pub mod local;
 pub mod sources;
 pub mod text_index;
 
