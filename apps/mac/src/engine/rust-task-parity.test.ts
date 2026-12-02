@@ -6,10 +6,87 @@ import { notificationEmail } from "../../../worker/src/tasks/notification-emails
 import { buildAlerts, cleanAlertRules, digestEmail, intentStreakStart, type AlertCandidates, type DigestItem } from "../../../../packages/leads/src/intel/alerts";
 import { cleanBands } from "../../../../packages/leads/src/intel/bands";
 import { cleanMonitor } from "../../../../packages/leads/src/intel/monitor";
+// --- native-intel-A: the news, job board, tender and mention watches (news-watch.json, job-boards.json, tenders.json, mentions.json).
+import { alertArticles, cleanAlertFeeds, signalsForCompanies, unwrapGoogleLink, type WatchedCompany } from "../../../../packages/leads/src/news-watch";
+import { articleMatch, classifyHeadline, gdeltQueryUrl, gdeltUrl, headlineNames, newsDate, newsQueryName, newsSignals, parseGdelt, type NewsArticle } from "../../../../packages/leads/src/signals-news";
+import { filerKey, type RegisterCompany } from "../../../../packages/leads/src/signals-registers";
+import { parseFeed, type Feed } from "../../../../packages/leads/src/feeds";
+import { boardSignals, matchPostings, parseRemoteOk, parseUsajobs, parseUsajobsKey, type BoardCompany, type BoardPosting } from "../../../../packages/leads/src/job-boards";
+import { legalNameKey } from "../../../../packages/leads/src/gleif";
+import { titleKey } from "../../../../packages/leads/src/profile/needs";
+import { needSignals } from "../../../../packages/leads/src/profile/aggregate";
+import { boardPosts, ruleJobNeeds } from "../../../worker/src/profiles";
+import { buyerMatches, formatBudget, matchTender, parseContractsFinderOpen, parseFindATender, parseSamGov, parseTed, samSearchUrl, tedQuery, tenderDate, tenderSignal, type Tender } from "../../../../packages/leads/src/intel-sources/tenders";
+import { sameCompanyName } from "../../../../packages/leads/src/gov-awards";
+import { tenderFrom } from "../../../worker/src/tasks/tender-watch";
+import { afterDate, companyMentionQueries, companyMentionSignals, marketMentions, mentionUrlKey, namesCompany, topicQueries, type TopicQuery } from "../../../../packages/leads/src/intel-sources/mentions";
+import { competitorsToWatch } from "../../../../packages/leads/src/intel/monitor";
+// --- end native-intel-A
 import { fairOrder } from "../../../../packages/outreach/src/index";
+// --- native-intel-B: infra_check, funding_search and digital_estimates (infra.json, form-d.json, digital.json).
+import { assertPublicUrl, isPrivateAddress as isPrivateLeadAddress, type FetchLike } from "../../../../packages/leads/src/http";
+import { loadRobots, normaliseStart, sameSite } from "../../../../packages/leads/src/website";
+import { cdnOf, infraFromHome, infraSignals, parseHsts, parsePeerCertificate, parseSans, serverOf, subdomainsFrom, type InfraReading } from "../../../../packages/leads/src/infra";
+import {
+  findRecentlyFunded, formDFilingUrl, formDSearchUrl, formDTextQuery, formDXmlUrl, industryGroupOf, latestPerIssuer, parseFormDSearch, parseFormDXml, validSecUserAgent, windowDates, type FormDQuery,
+} from "../../../../packages/leads/src/form-d";
+import { fundingLabel, readFundingQuery } from "../../../worker/src/tasks/funding-search";
+import { fundingSearchCacheKey } from "../../../worker/src/cache-keys";
+import { parseDataForSeoKey } from "../../../../packages/leads/src/web-search";
+import { dataForSeoClient, dataForSeoEstimates, dataForSeoFits, targetDomain } from "../../../../packages/leads/src/intel-sources/dataforseo";
+import { SourceError, retryAfterMs, withoutQueries } from "../../../../packages/leads/src/intel-sources/adapter";
+
+/** A fetch answering from a fixture by a key the request maps to, recording each request's address and headers. */
+const answering = (answers: Record<string, { status: number; body: string }>, keyOf: (url: URL, body: string | undefined) => string, sent: unknown[]) =>
+  (async (input: string, init?: RequestInit) => {
+    const url = new URL(String(input));
+    const body = typeof init?.body === "string" ? init.body : undefined;
+    sent.push({ method: init?.method ?? "GET", url: url.href, headers: Object.entries((init?.headers ?? {}) as Record<string, string>).sort(([a], [b]) => (a < b ? -1 : 1)), body: body ?? null });
+    const a = answers[keyOf(url, body)] ?? { status: 404, body: "" };
+    return new Response(a.body, { status: a.status });
+  }) as unknown as FetchLike;
+// --- end native-intel-B
 import { verifyUnsubscribeToken } from "../../../../packages/messaging/src/tokens";
+// --- native-intel-C: intent_watch's detectors (intent-watch.json).
+import { applies, backoffWeeks, type IntentTarget } from "../../../worker/src/tasks/intent-watch";
+import { detectDirectorChanges, detectNpiExpansion, detectSecSignals, money as secMoney, parseSecSearch, pickFiler, secSearchUrl, usStateOf } from "../../../../packages/leads/src/signals-registers";
+import { mayBeUsCompany } from "../../../../packages/leads/src/edgar";
+import { npiKindFor } from "../../../../packages/leads/src/npi";
+import { tidyName } from "../../../../packages/leads/src/public-records";
+import { officerHash, registerChanges, type RegisterReading } from "../../../../packages/leads/src/registry-match";
+import { brregClient, brregRead, brregRole } from "../../../../packages/leads/src/brreg";
+import { rechercheClient, rechercheRead } from "../../../../packages/leads/src/recherche-entreprises";
+import { prhClient, prhRead } from "../../../../packages/leads/src/prh";
+import { abrClient, abrRead } from "../../../../packages/leads/src/abr";
+import { financialClient, financialSignals, ixNumber, parseAccountsFilings, parseIxbrlAccounts, parseSecConcept, readChFinancials, readSecFinancials, type ReportedFigure } from "../../../../packages/leads/src/intel-sources/financials";
+type FakeAnswer = { status?: number; body: string };
+/** A fetch that answers by the first key the URL contains (404 otherwise) and records each request. */
+const fakeFetch = (answers: [string, FakeAnswer][], log: { url: string; method: string; headers: Record<string, string> }[]) =>
+  (async (url: string, init?: RequestInit) => {
+    log.push({ url, method: init?.method ?? "GET", headers: { ...(init?.headers as Record<string, string>) } });
+    const a = answers.find(([k]) => url.includes(k))?.[1] ?? { status: 404, body: "" };
+    return new Response(a.body, { status: a.status ?? 200 });
+  }) as unknown as typeof fetch;
+const noSleep = async () => {};
+/** The answer and the requests made, or the error's message. */
+const recorded = async (fn: (fetch: typeof globalThis.fetch) => Promise<unknown>, answers: [string, FakeAnswer][]) => {
+  const log: { url: string; method: string; headers: Record<string, string> }[] = [];
+  try {
+    return { out: (await fn(fakeFetch(answers, log))) ?? null, requests: log };
+  } catch (e) {
+    return { error: (e as Error).message, requests: log };
+  }
+};
+// --- end native-intel-C
 import { cleanPageRules, cleanSiteBands, countSessions, foldEvents, normalisePath, pageKindOf, parseRelayEvent, siteSignalsForVisitor, type RelayEvent, type VisitorAction, type VisitorDayView } from "../../../../packages/leads/src/site/index";
 import { companyDomainFromEmail } from "../../../../packages/leads/src/website-fallback";
+// --- native-intel-D: the weekly site and job-board watch's rules (watch-signals.json).
+import { changeSnippet, cleanPageText, hashBasis, hashText, pageChangeSignal, type PageSnapshot } from "../../../../packages/leads/src/watch";
+import { detectAtsBoards, hiringSignal, newCitySignals, parseJobPostingsJsonLd, problemMatchSignals, summariseJobs, type AtsBoard, type HiringSummary, type Job } from "../../../../packages/leads/src/hiring";
+import { matchJobs } from "../../../../packages/leads/src/intent/terms";
+import { canonicalTool, diffTools, RULESET_VERSION, stackTech, toolSignals, versionSignals, type DetectedTool, type StoredTool } from "../../../../packages/leads/src/tools";
+import { closedGaps, techGapSignals, type GapInput } from "../../../../packages/leads/src/intel/gaps";
+// --- end native-intel-D
 // The outreach engine's sending side (outreach-send.json). buildMime writes through @climbos/platform/mail, which Node
 // resolves to nodemailer; the window (and so the Rust port) uses the platform's own writer, mail.ts.
 import { buildMime, newMessageId, parseMime } from "../../../worker/src/outreach/mime";
@@ -52,6 +129,22 @@ import type { Customer as CommerceCustomer, Order as CommerceOrder, Product as C
 import { buildSnapshot } from "../../../../packages/insights/src/snapshot";
 // --- end native-misc imports
 
+// --- native-intel: the intelligence engine (intel-engine.json).
+import { intentTerms, termMatches, cleanWeights, learnWeights } from "../../../../packages/leads/src/intent/index";
+import {
+  buildCandidates, candidateScore, cleanProfiles, cleanScoreWeights, keepCited, matchTopicRules, offerRelevance, parseDetails, pickDecisionMaker, problemKey, profileFor,
+  scoreCompany, signalFreshness, titleFits, trendOf, type Evidence, type Offer, type OppEvidence, type Topic,
+} from "../../../../packages/leads/src/intel/index";
+import { standardIndustry } from "../../../../packages/leads/src/clean/industries";
+import { scoreStoredCompany, type LeadScore } from "../../../../packages/leads/src/score";
+import { readLookalike } from "../../../../packages/leads/src/topics/similar";
+import { profileMatchText } from "../../../../packages/leads/src/profile/profile";
+import { buyerFitForOpportunities, profileTargets, signalRelevance, type TargetsInput } from "../../../../packages/leads/src/business-profile/index";
+import { suggestProblems } from "../../../../packages/leads/src/models/problems";
+import { checkExplanation, type ExplainInput, type ExplainRaw } from "../../../../packages/runs/src/ai/opportunity-explain";
+import type { CompanyProfile } from "../../../../packages/leads/src/profile/types";
+// --- end native-intel
+
 vi.mock("@climbos/platform/mail", async () => await import("../../../../packages/platform/src/mail"));
 import { eligibility, idempotencyKey, render, schedule, sendGuard, unsubscribeHeaders, unsubscribeToken, type Contact, type Journey, type Step } from "../../../../packages/messaging/src/index";
 
@@ -75,6 +168,34 @@ const orError = (fn: () => unknown) => {
 };
 
 const FUNCTIONS: Record<string, Record<string, (input: never) => unknown>> = {
+  // --- native-intel-D
+  "watch-signals.json": {
+    cleanPageText: (x: string) => cleanPageText(x),
+    hashPage: (i: { kind: PageSnapshot["kind"]; text: string }) => hashText(hashBasis(i.kind, i.text)),
+    changeSnippet: (i: { before: string; after: string; minChars: number }) => changeSnippet(i.before, i.after, { minChars: i.minChars }),
+    pageChangeSignal: (i: { prev: { hash: string; content: string } | null; next: PageSnapshot }) => pageChangeSignal(i.prev, i.next),
+    summariseJobs: (i: { jobs: Job[]; board: AtsBoard; at: string; more: boolean; total: number | null }) => summariseJobs(i.jobs, i.board, i.at, i.more, i.total ?? undefined),
+    hiringSignal: (i: { prev: HiringSummary | null; next: HiringSummary | null }) => hiringSignal(i.prev, i.next),
+    newCitySignals: (i: { prev: HiringSummary | null; next: HiringSummary | null }) => newCitySignals(i.prev, i.next),
+    matchJobs: (i: { keywords: string[]; offerings: string | null; jobs: Job[] }) => matchJobs(i.jobs, intentTerms({ keywords: i.keywords, offerings: i.offerings })),
+    problemMatchSignals: (i: { keywords: string[]; offerings: string | null; jobs: Job[]; next: HiringSummary | null }) =>
+      problemMatchSignals(matchJobs(i.jobs, intentTerms({ keywords: i.keywords, offerings: i.offerings })), i.next),
+    canonicalTool: (xs: string[]) => xs.map(canonicalTool),
+    diffTools: (i: { stored: StoredTool[]; now: DetectedTool[]; at: string; firstCheck: boolean; url: string | null; known: [string, string][] }) => {
+      const c = diffTools(i.stored, i.now, { at: i.at, firstCheck: i.firstCheck, url: i.url, known: new Map(i.known) });
+      return { started: c.started.map((t) => t.name), stopped: c.stopped, replaced: c.replaced.map((r) => ({ from: r.from, to: r.to })), rows: c.rows, renamed: c.renamed };
+    },
+    toolSignals: (i: { stored: StoredTool[]; now: DetectedTool[]; at: string; firstCheck: boolean; url: string | null; known: [string, string][] }) =>
+      toolSignals(diffTools(i.stored, i.now, { at: i.at, firstCheck: i.firstCheck, url: i.url, known: new Map(i.known) }), { at: i.at, url: i.url }),
+    versionSignals: (i: { stored: StoredTool[]; rows: StoredTool[]; at: string; url: string | null }) => versionSignals(i.stored, i.rows, { at: i.at, url: i.url }),
+    stackTech: (tools: DetectedTool[]) => stackTech([], tools),
+    techGapSignals: (i: GapInput) => techGapSignals(i),
+    closedGaps: (groups: string[]) => closedGaps(groups),
+    rulesetVersion: () => RULESET_VERSION,
+    detectAtsBoards: (html: string) => detectAtsBoards(html),
+    parseJobPostingsJsonLd: (i: { html: string; now: string }) => parseJobPostingsJsonLd(i.html, new Date(i.now)),
+  },
+  // --- end native-intel-D
   "messaging.json": {
     eligibility: (i: { contact: Contact; channel: "email" | "sms" | "whatsapp"; suppressed: boolean; sharedDomain?: boolean }) =>
       eligibility(i.contact, i.channel, { suppressed: i.suppressed, ...(i.sharedDomain === undefined ? {} : { sharedDomain: i.sharedDomain }) }),
@@ -113,12 +234,190 @@ const FUNCTIONS: Record<string, Record<string, (input: never) => unknown>> = {
     buildAlerts: (i: { rules: unknown; monitor: unknown; keywords: string[]; watchOff: string[]; candidates: Omit<AlertCandidates, "recentJumps"> & { recentJumps: string[] } }) =>
       buildAlerts({ ...i.candidates, recentJumps: new Set(i.candidates.recentJumps) }, { rules: cleanAlertRules(i.rules), monitor: cleanMonitor(i.monitor), keywords: i.keywords, watchOff: new Set(i.watchOff) }),
   },
+  // --- native-intel-A
+  "news-watch.json": {
+    filerKey: (s: string) => filerKey(s),
+    newsQueryName: (s: string) => newsQueryName(s),
+    headlineNames: (i: { title: string; name: string }) => headlineNames(i.title, { name: i.name }),
+    classifyHeadline: (t: string) => classifyHeadline(t),
+    parseGdelt: (b: string) => parseGdelt(b),
+    gdeltUrl: (i: { name: string; timespan?: string; max?: number }) => gdeltUrl(i.name, { timespan: i.timespan, max: i.max }),
+    gdeltQueryUrl: (i: { phrase: string; timespan?: string; max?: number }) => gdeltQueryUrl(i.phrase, { timespan: i.timespan, max: i.max }),
+    newsDate: (i: { s: string | null; now: number }) => newsDate(i.s, i.now),
+    articleMatch: (i: { article: NewsArticle; company: RegisterCompany; corroborated: boolean }) => articleMatch(i.article, i.company, { corroborated: i.corroborated }),
+    newsSignals: (i: { articles: NewsArticle[]; company: RegisterCompany; source: "gdelt"; now: number }) => newsSignals(i.articles, i.company, { source: i.source, now: i.now }),
+    unwrapGoogleLink: (l: string) => unwrapGoogleLink(l),
+    alertArticles: (f: Feed) => alertArticles(f),
+    cleanAlertFeeds: (raw: string[]) => cleanAlertFeeds(raw),
+    parseFeed: (i: { xml: string; url: string }) => parseFeed(i.xml, i.url),
+    signalsForCompanies: (i: { articles: NewsArticle[]; companies: WatchedCompany[]; source: "gdelt"; now: number; extra: Record<string, unknown> }) =>
+      Object.fromEntries(signalsForCompanies(i.articles, i.companies, { source: i.source, now: i.now, extra: i.extra })),
+  },
+  "job-boards.json": {
+    legalNameKey: (s: string) => legalNameKey(s),
+    parseRemoteOk: (body: unknown) => orError(() => parseRemoteOk(body)),
+    parseUsajobs: (body: unknown) => parseUsajobs(body),
+    parseUsajobsKey: (raw: string | null) => parseUsajobsKey(raw),
+    matchPostings: (i: { postings: BoardPosting[]; companies: BoardCompany[] }) => Object.fromEntries(matchPostings(i.postings, i.companies)),
+    boardSignals: (i: { matches: { posting: BoardPosting; byNameOnly: boolean }[]; at: string; max: number }) => boardSignals(i.matches, { at: i.at, max: i.max }),
+    titleKey: (s: string) => titleKey(s),
+    ruleJobNeeds: (i: { postings: BoardPosting[]; employer: string | null }) => ruleJobNeeds(boardPosts(i.postings), i.employer),
+    needSignals: (i: { postings: BoardPosting[]; employer: string | null; at: string }) => needSignals(ruleJobNeeds(boardPosts(i.postings), i.employer), { at: i.at }),
+  },
+  "tenders.json": {
+    tenderDate: (raw: unknown) => tenderDate(raw),
+    samSearchUrl: (i: { key: string; from: string; to: string; page: number }) => samSearchUrl(i.key, i.from, i.to, i.page),
+    parseSamGov: (body: unknown) => parseSamGov(body),
+    tedQuery: (i: { from: string; phrases: string[] }) => tedQuery(i.from, i.phrases),
+    parseTed: (body: unknown) => parseTed(body),
+    parseFindATender: (body: unknown) => parseFindATender(body),
+    parseContractsFinderOpen: (body: unknown) => parseContractsFinderOpen(body),
+    matchTender: (i: { tender: Tender; keywords: string[] }) => matchTender(i.tender, intentTerms({ keywords: i.keywords })),
+    buyerMatches: (i: { tender: Tender; companies: { id: string; names: string[] }[] }) => buyerMatches(i.tender, i.companies),
+    formatBudget: (b: Tender["budget"]) => formatBudget(b),
+    tenderSignal: (i: { tender: Tender; keywords: string[] }) => tenderSignal(i.tender, matchTender(i.tender, intentTerms({ keywords: i.keywords }))),
+    tenderFrom: (i: { cursor: Record<string, unknown>; now: number }) => tenderFrom(i.cursor, i.now),
+    sameCompanyName: (i: { names: string[]; candidate: string }) => sameCompanyName(i.names, i.candidate),
+  },
+  "mentions.json": {
+    afterDate: (i: { now: number; days: number }) => afterDate(i.now, i.days),
+    companyMentionQueries: (i: { name: string; now: number }) => companyMentionQueries(i.name, { now: i.now }),
+    topicQueries: (i: { competitors: string[]; keywords: string[]; now: number }) => topicQueries({ competitors: i.competitors, terms: intentTerms({ keywords: i.keywords }), now: i.now }),
+    mentionUrlKey: (u: string) => mentionUrlKey(u),
+    namesCompany: (i: { title: string; snippet: string; name: string }) => namesCompany({ title: i.title, snippet: i.snippet }, i.name),
+    companyMentionSignals: (i: { name: string; batches: Parameters<typeof companyMentionSignals>[1]; keywords: string[]; now: number }) =>
+      companyMentionSignals(i.name, i.batches, { now: i.now, terms: intentTerms({ keywords: i.keywords }) }),
+    marketMentions: (i: { query: TopicQuery; results: Parameters<typeof marketMentions>[1]; keywords: string[]; now: number }) => marketMentions(i.query, i.results, { now: i.now, terms: intentTerms({ keywords: i.keywords }) }),
+    competitorsToWatch: (i: { monitor: unknown; all: { domain: string; name: string }[] }) => competitorsToWatch(cleanMonitor(i.monitor), i.all),
+  },
+  // --- end native-intel-A
   "unsubscribes.json": {
     verifyUnsubscribeToken: ([secret, token]: [string, string]) => verifyUnsubscribeToken(secret, token),
   },
+  // --- native-intel-B
+  "infra.json": {
+    isPrivateAddress: (ip: string) => isPrivateLeadAddress(ip),
+    assertPublicUrl: async (u: string) => {
+      try {
+        return (await assertPublicUrl(u, false)).href;
+      } catch (e) {
+        return { error: (e as Error).message };
+      }
+    },
+    loadRobots: async (i: { origin: string; status: number; body: string; urls: string[] }) => {
+      const r = await loadRobots(i.origin, (async () => new Response(i.body, { status: i.status })) as unknown as FetchLike, 1000);
+      return { allowed: i.urls.map((u) => r.isAllowed(u)), crawlDelayMs: r.crawlDelayMs, unavailable: r.unavailable ?? null };
+    },
+    parseSans: (raw: string | null) => parseSans(raw ?? undefined),
+    parsePeerCertificate: (i: { cert: Parameters<typeof parsePeerCertificate>[0]; authorized: boolean; error: string | null; protocol: string | null }) => parsePeerCertificate(i.cert, i.authorized, i.error, i.protocol),
+    parseHsts: (v: string | null) => parseHsts(v),
+    cdnOf: (h: Record<string, string>) => cdnOf(h),
+    serverOf: (h: Record<string, string>) => serverOf(h),
+    subdomainsFrom: (i: { domain: string; sources: Record<string, string[]> }) => subdomainsFrom(i.domain, i.sources),
+    infraFromHome: (i: { home: Parameters<typeof infraFromHome>[0]; tls: InfraReading["tls"]; httpRedirects: boolean | null }) => infraFromHome(i.home, { tls: i.tls, httpRedirects: i.httpRedirects, subdomains: [] }),
+    infraSignals: (i: { prev: { cdn: string | null } | null; now: InfraReading; at: string }) => infraSignals(i.prev, i.now, { at: i.at }),
+    normaliseStart: (s: string) => normaliseStart(s),
+    sameSite: ([a, b]: [string, string]) => sameSite(new URL(a), new URL(b)),
+  },
+  "form-d.json": {
+    parseFormDXml: (x: string) => parseFormDXml(x),
+    validSecUserAgent: (ua: string | null) => validSecUserAgent(ua),
+    industryGroupOf: (t: string | null) => industryGroupOf(t),
+    windowDates: (i: { days: number; now: string }) => windowDates(i.days, new Date(i.now)),
+    formDTextQuery: (i: FormDQuery["industry"]) => formDTextQuery(i),
+    formDSearchUrl: (i: { query: FormDQuery; now: string; from: number }) => formDSearchUrl(i.query, new Date(i.now), i.from),
+    parseFormDSearch: (b: unknown) => orError(() => parseFormDSearch(b)),
+    latestPerIssuer: (rows: { cik: string; filedOn: string; accession: string }[]) => latestPerIssuer(rows),
+    formDXmlUrl: ([cik, acc]: [string, string]) => formDXmlUrl(cik, acc),
+    formDFilingUrl: ([cik, acc]: [string, string]) => formDFilingUrl(cik, acc),
+    readFundingQuery: (p: Record<string, unknown>) => orError(() => readFundingQuery(p)),
+    fundingLabel: (q: Parameters<typeof fundingLabel>[0]) => fundingLabel(q),
+    fundingSearchCacheKey: ([state, industry, days]: [string, string, number]) => fundingSearchCacheKey(state, industry, days),
+    findRecentlyFunded: async (i: { query: FormDQuery; now: string; maxFilings: number; answers: Record<string, { status: number; body: string }> }) => {
+      const sent: unknown[] = [];
+      const fetch = answering(i.answers, (u) => (u.pathname.endsWith("primary_doc.xml") ? `xml:${u.pathname.split("/").at(-2)}` : `search:${u.searchParams.get("from") ?? 0}`), sent);
+      try {
+        const result = await findRecentlyFunded(i.query, { userAgent: "climbOS admin@climbos.app", fetch, now: () => new Date(i.now), sleep: async () => {}, gapMs: 0, maxFilings: i.maxFilings });
+        return { result, sent };
+      } catch (e) {
+        return { error: (e as Error).message, sent };
+      }
+    },
+  },
+  "digital.json": {
+    parseDataForSeoKey: (raw: string | null) => parseDataForSeoKey(raw),
+    targetDomain: (d: string) => targetDomain(d),
+    dataForSeoFits: ([spent, cap]: [number, number]) => dataForSeoFits(spent, cap),
+    retryAfterMs: (i: { value: string | null; now: string }) => retryAfterMs(i.value ?? undefined, Date.parse(i.now)),
+    withoutQueries: (m: string) => withoutQueries(m),
+    dataForSeoEstimates: async (i: { domain: string; answers: Record<string, { status: number; body: string; headers?: Record<string, string> }[]> }) => {
+      const sent: unknown[] = [];
+      const left = Object.fromEntries(Object.entries(i.answers).map(([k, v]) => [k, [...v]]));
+      const inner = answering({}, () => "", sent);
+      const fetch = (async (input: string, init?: RequestInit) => {
+        await inner(input, init);
+        const a = left[new URL(input).pathname.replace(/^\/v3/, "")]?.shift() ?? { status: 404, body: "" };
+        return new Response(a.body, { status: a.status, headers: a.headers ?? {} });
+      }) as unknown as FetchLike;
+      const client = dataForSeoClient({ fetch, sleep: async () => {} });
+      try {
+        const result = await dataForSeoEstimates(i.domain, { login: "me@acme.example", password: "s3cret", client });
+        return { result, usage: client.usage(), sent };
+      } catch (e) {
+        return { error: (e as Error).message, refused: e instanceof SourceError ? e.refused : null, usage: client.usage(), sent };
+      }
+    },
+  },
+  // --- end native-intel-B
   "outreach.json": {
     fairOrder: (i: { due: { mailboxId: string; workspaceId: string; dueAt: number }[]; limit: number }) => fairOrder(i.due, i.limit).map((d) => d.mailboxId),
   },
+  // --- native-intel-C
+  "intent-watch.json": {
+    filerKey: (s: string) => filerKey(s),
+    usStateOf: (c: RegisterCompany) => usStateOf(c),
+    parseSecSearch: (b: unknown) => orError(() => parseSecSearch(b)),
+    pickFiler: (i: { company: RegisterCompany; hits: unknown }) => pickFiler(i.company, parseSecSearch(i.hits)),
+    money: (n: number) => secMoney(n),
+    secSearchUrl: (i: { name?: string; cik?: string; now: string }) => secSearchUrl(i.cik ? { cik: i.cik, forms: ["D", "S-1", "8-K"] } : { name: i.name, forms: ["D", "S-1", "8-K"] }, new Date(i.now), 180),
+    parseFormDXml: (xml: string) => {
+      const f = parseFormDXml(xml);
+      return f && { industry: f.industry, amountSold: f.amountSold, offeringAmount: f.offeringAmount };
+    },
+    detectSecSignals: (i: { company: RegisterCompany; now: string; answers: [string, FakeAnswer][] }) =>
+      recorded((fetch) => detectSecSignals(i.company, { userAgent: "climbOS test@example.com", fetch, now: () => new Date(i.now) }), i.answers),
+    detectDirectorChanges: (i: { number: string; key: string; now: string; answer: FakeAnswer }) =>
+      recorded((fetch) => detectDirectorChanges(i.number, { apiKey: i.key, fetch, now: () => new Date(i.now) }), [["", i.answer]]),
+    detectNpiExpansion: (i: { company: RegisterCompany; knownCities: string[]; now: string; answer: FakeAnswer }) =>
+      recorded((fetch) => detectNpiExpansion(i.company, i.knownCities, { fetch, now: () => new Date(i.now) }), [["", i.answer]]),
+    readRegister: (i: { register: string; id: string; guid?: string; answers: [string, FakeAnswer][] }) =>
+      recorded((fetch) => {
+        const deps = { fetch, sleep: noSleep };
+        if (i.register === "brreg") return brregRead(i.id, { client: brregClient(deps) });
+        if (i.register === "recherche_entreprises") return rechercheRead(i.id, { client: rechercheClient(deps) });
+        if (i.register === "prh") return prhRead(i.id, { client: prhClient(deps) });
+        return abrRead(i.id, { guid: i.guid!, client: abrClient(deps) });
+      }, i.answers),
+    registerChanges: (i: { prev: RegisterReading | null; next: RegisterReading; opts: { source: string; register: string; registerId: string; at: string; brreg: boolean } }) =>
+      registerChanges(i.prev, i.next, { ...i.opts, ...(i.opts.brreg ? { roleLabel: brregRole } : {}) }),
+    officerHash: ([id, name]: [string, string]) => officerHash(id, name),
+    parseSecConcept: (i: { body: unknown; metric: "revenue" | "net_income" | "total_assets"; cik: string }) => parseSecConcept(i.body, i.metric, i.cik),
+    readSecFinancials: (i: { cik: string; ua: string; now: string; answers: [string, FakeAnswer][] }) =>
+      recorded((fetch) => readSecFinancials(financialClient("sec_edgar", { fetch, sleep: noSleep }), i.cik, { userAgent: i.ua, now: Date.parse(i.now) }), i.answers),
+    ixNumber: (i: { text: string; format: string | null; scale: string | null; sign: string | null }) => ixNumber(i.text, i),
+    parseIxbrlAccounts: (i: { html: string; meta: Parameters<typeof parseIxbrlAccounts>[1] }) => parseIxbrlAccounts(i.html, i.meta),
+    parseAccountsFilings: (b: unknown) => parseAccountsFilings(b),
+    readChFinancials: (i: { number: string; key: string; known: string | null; answers: [string, FakeAnswer][] }) =>
+      recorded((fetch) => readChFinancials(financialClient("companies_house", { fetch, sleep: noSleep }), i.number, { apiKey: i.key, knownTransaction: i.known }), i.answers),
+    financialSignals: (i: { figures: ReportedFigure[]; now: string }) => financialSignals(i.figures, { now: Date.parse(i.now) }),
+    applies: (i: { detector: Parameters<typeof applies>[0]; target: IntentTarget }) => applies(i.detector, i.target),
+    backoffWeeks: (n: number) => backoffWeeks(n),
+    mayBeUsCompany: (c: { country: string | null; domain: string | null }) => mayBeUsCompany(c),
+    validSecUserAgent: (s: string) => validSecUserAgent(s),
+    npiKindFor: (s: string) => npiKindFor(s) !== null,
+    tidyName: (s: string) => tidyName(s),
+  },
+  // --- end native-intel-C
   "site.json": {
     normalisePath: (p: string) => normalisePath(p),
     pageKindOf: (i: { path: string; rules: unknown }) => pageKindOf(i.path, cleanPageRules(i.rules)),
@@ -320,6 +619,71 @@ const FUNCTIONS: Record<string, Record<string, (input: never) => unknown>> = {
     analyseExperiment: (i: AnalysisInput) => analyseExperiment(i),
     decideWinner: (i: { results: VariantResult[]; options: WinnerOptions }) => decideWinner(i.results, i.options),
   },
+  // --- native-intel
+  "intel-engine.json": {
+    intentTerms: (i: { keywords: string[]; offerings: string | null }) => intentTerms(i),
+    termMatches: (i: { keywords: string[]; text: string }) => intentTerms({ keywords: i.keywords }).map((t) => termMatches(t, i.text)),
+    cleanWeights: (raw: unknown) => cleanWeights(raw),
+    cleanProfiles: (raw: unknown) => cleanProfiles(raw),
+    cleanBands: (raw: unknown) => cleanBands(raw),
+    cleanScoreWeights: (raw: unknown) => cleanScoreWeights(raw),
+    signalFreshness: (i: { at: string | null; now: string; kind: string; profiles: unknown; freshUntil: string | null }) => signalFreshness(i.at, new Date(i.now), profileFor(i.kind, cleanProfiles(i.profiles)), i.freshUntil),
+    trendOf: (i: { history: { day: string; intent: number | null }[]; current: number | null; now: string }) => trendOf(i.history, i.current, new Date(i.now)),
+    learnWeights: (i: { deals: { companyId: string; won: boolean; closedAt: string }[]; signals: { companyId: string; kind: string; at: string }[]; now: string }) => learnWeights(i.deals, i.signals, new Date(i.now)),
+    matchTopicRules: (i: { topics: Topic[]; signals: { text: string; kind: string }[] }) => i.signals.map((s) => matchTopicRules(s.text, i.topics, s.kind)),
+    titleFits: (i: { pairs: [string, string][] }) => i.pairs.map(([b, r]) => titleFits(b, r)),
+    offerRelevance: (i: { offers: Offer[]; topics: Topic[]; evidence: { kind: string; text: string; topicId: string | null }[] }) => {
+      const byId = new Map(i.topics.map((t) => [t.id, t]));
+      return i.evidence.map((e) => i.offers.map((o) => offerRelevance(o, { id: "x", ...e }, byId)));
+    },
+    pickDecisionMaker: (i: { contacts: Parameters<typeof pickDecisionMaker>[0]; offer: Offer | null }) => pickDecisionMaker(i.contacts, i.offer),
+    standardIndustry: (xs: string[]) => xs.map((x) => standardIndustry(x)?.name ?? null),
+    profileTargets: (i: TargetsInput) => {
+      const t = profileTargets(i);
+      const { exclusions, ...score } = t.score;
+      return {
+        places: t.places, sizes: t.sizes, buyerTitles: t.buyerTitles, pains: t.pains, keywords: t.keywords, triggers: t.triggers, competitors: t.competitors, offers: t.offers,
+        terms: t.terms, requireBuyerFit: t.requireBuyerFit,
+        score: { ...score, exclusions: exclusions ? { ...exclusions, industries: exclusions.industries.map((x) => ({ raw: x.raw, std: x.std })) } : null },
+      };
+    },
+    scoreStoredCompany: (i: { targets: TargetsInput; companies: (Parameters<typeof scoreStoredCompany>[0] & { lookalike_row: unknown })[] }) => {
+      const profile = profileTargets(i.targets).score;
+      return i.companies.map((c) => scoreStoredCompany({ ...c, lookalike: readLookalike(c.lookalike_row) }, profile));
+    },
+    signalRelevance: (i: { targets: TargetsInput; topics: Topic[]; signals: { kind: string; text: string; topicId: string | null }[] }) => {
+      const t = profileTargets(i.targets);
+      const byId = new Map(i.topics.map((x) => [x.id, x]));
+      return i.signals.map((s) => signalRelevance(t, { id: "s", ...s }, byId));
+    },
+    buyerFit: (i: { targets: TargetsInput; companies: Parameters<typeof buyerFitForOpportunities>[1][] }) => {
+      const t = profileTargets(i.targets);
+      return i.companies.map((c) => buyerFitForOpportunities(t, c));
+    },
+    scoreCompany: (i: { fit: LeadScore | null; evidence: Evidence[]; history: { day: string; intent: number | null; signal?: number | null }[]; hasOffers: boolean; settings: Record<string, unknown>; now: string }) =>
+      scoreCompany(
+        { fit: i.fit, evidence: i.evidence, history: i.history, hasOffers: i.hasOffers },
+        {
+          weights: cleanScoreWeights(i.settings.score_weights),
+          profiles: cleanProfiles(i.settings.decay_profiles),
+          bands: cleanBands(i.settings.bands),
+          manual: cleanWeights(i.settings.weights),
+          learned: cleanWeights((i.settings.learned as { weights?: unknown } | undefined)?.weights),
+        },
+        new Date(i.now),
+      ),
+    buildCandidates: (i: { company: Parameters<typeof buildCandidates>[0]["company"]; evidence: OppEvidence[]; offers: Offer[]; topics: Topic[]; contacts: Parameters<typeof buildCandidates>[0]["contacts"]; now: string }) =>
+      buildCandidates({ company: i.company, evidence: i.evidence, offers: i.offers, topicsById: new Map(i.topics.map((t) => [t.id, t])), contacts: i.contacts }, new Date(i.now)),
+    candidateScore: ([o, m]: [number | null, number]) => candidateScore(o, m),
+    problemKey: ([o, p]: [string | null, string]) => problemKey(o, p),
+    keepCited: (i: { statements: ({ text: string; evidence_ids: string[] } | null)[]; known: string[] }) => keepCited(i.statements, new Set(i.known)),
+    parseDetails: (raw: unknown) => parseDetails(raw),
+    checkProblems: (i: { answer: unknown; input: Parameters<typeof suggestProblems>[1] }) =>
+      suggestProblems({ has: { llm: true }, generateJson: async () => i.answer } as unknown as Parameters<typeof suggestProblems>[0], i.input),
+    checkExplanation: (i: { raw: ExplainRaw; input: ExplainInput }) => checkExplanation(i.raw, i.input),
+    profileMatchText: (p: CompanyProfile | null) => profileMatchText(p),
+  },
+  // --- end native-intel
   "notification-emails.json": {
     notificationEmail: (i: { title: string; body: string | null; link: string | null; name: string | null; appUrl: string }) =>
       notificationEmail({ id: "x", user_id: "u", kind: "k", email: "a@b.test", title: i.title, body: i.body, link: i.link, name: i.name }, i.appUrl),

@@ -39,6 +39,9 @@ pub mod request;
 pub mod requested;
 pub mod site_events;
 pub mod site_rules;
+// --- native-intel
+pub mod intel;
+// --- end native-intel
 // --- end native-jobs2
 
 // --- native-misc: ads, topics and profiles, the rest of the window's kinds.
@@ -200,7 +203,28 @@ pub const TASKS: &[(&str, TaskFn)] = &[
     ("site_prune", housekeeping::site_prune),
     // Sends: journeys (@climbos/journeys with @climbos/messaging), webhooks (@climbos/webhooks), notification emails.
     ("journey_tick", journeys::journey_tick),
+    // --- native-intel-B
+    // "Check now" on a company's Infrastructure tab (apps/worker/src/tasks/infra-check.ts): robots.txt, the home page,
+    // the TLS certificate and the http:// redirect, then the signals.
+    ("infra_check", intel::infra::infra_check),
+    // Recently funded US companies from SEC EDGAR Form D filings (apps/worker/src/tasks/funding-search.ts), cached 12 hours.
+    ("funding_search", intel::form_d::funding_search),
+    // DataForSEO's traffic, keyword and backlink estimates, weekly, paid from the team's budget
+    // (apps/worker/src/tasks/digital-estimates.ts inside trackSourceRun).
+    ("digital_estimates", intel::digital::digital_estimates),
+    // --- end native-intel-B
     ("deliver_webhooks", webhooks::deliver_webhooks),
+    // --- native-intel-A
+    // The watches (apps/worker/src/tasks/*-watch.ts, each inside its source run record): free news (GDELT for
+    // watched companies and monitored topics, the team's Google Alerts feeds).
+    ("news_watch", intel::news::news_watch),
+    // Public job boards (Remote OK, USAJOBS) as hiring signals, with the postings' needs.
+    ("job_board_watch", intel::boards::job_board_watch),
+    // Open tenders from SAM.gov (the admin's key), TED, Find a Tender and Contracts Finder, matched to every workspace.
+    ("tender_watch", intel::tenders::tender_watch),
+    // Reddit and LinkedIn mentions through web search, within each workspace's daily and monthly search caps.
+    ("mention_watch", intel::mentions::mention_watch),
+    // --- end native-intel-A
     ("deliver_notification_emails", notification_emails::deliver_notification_emails),
     ("alert_digest", alert_digest::alert_digest),
     // The outreach engine's scheduler (apps/worker/src/outreach/engine.ts runOutreachTick): queues, never sends.
@@ -216,6 +240,14 @@ pub const TASKS: &[(&str, TaskFn)] = &[
     // Alerts from new evidence, scores and tender matches (apps/worker/src/tasks/alerts.ts, @climbos/leads intel alerts).
     ("intel_alerts", intel_alerts::intel_alerts),
     // --- end native-jobs2
+    // --- native-intel
+    // The intelligence engine (apps/worker/src/tasks/intel.ts with @climbos/leads intel and the fit score): topics,
+    // the four scores and opportunities, hourly; the daily intent pass with decay, learned weights and the capped AI
+    // explanations; a person's re-score.
+    ("intel_refresh", intel::engine::intel_refresh),
+    ("intent_daily", intel::engine::intent_daily),
+    ("rescore_companies", intel::engine::rescore_companies),
+    // --- end native-intel
     // The outreach engine's sends (apps/worker/src/outreach/engine.ts sendNext; native-outreach): one email at most per
     // run, only for campaigns whose approval still matches.
     ("outreach_send", outreach::send::outreach_send),
@@ -283,7 +315,16 @@ pub fn ctx_for(job: crate::api::jobs::Job) -> TaskCtx {
 /// (add_job's `preserve_run_at`).
 pub const CRONTAB: &[&str] = &[
     "* * * * * journey_tick ?max=1&queue=journeys&jobKey=cron_journey_tick&jobKeyMode=preserve_run_at",
+    // --- native-intel-A
+    "13 9 * * * news_watch ?max=1&queue=news&jobKey=cron_news_watch&jobKeyMode=preserve_run_at",
+    "31 9 * * * job_board_watch ?max=1&queue=jobs&jobKey=cron_job_board_watch&jobKeyMode=preserve_run_at",
+    "7 7 * * * tender_watch ?max=1&queue=tenders&jobKey=cron_tender_watch&jobKeyMode=preserve_run_at",
+    "43 7 * * * mention_watch ?max=1&queue=mentions&jobKey=cron_mention_watch&jobKeyMode=preserve_run_at",
+    // --- end native-intel-A
     "*/5 * * * * sweep_job_requests ?max=1&queue=maintenance&jobKey=cron_sweep_job_requests&jobKeyMode=preserve_run_at",
+    // --- native-intel-B
+    "19 8 * * 2 digital_estimates ?max=1&queue=signals&jobKey=cron_digital_estimates&jobKeyMode=preserve_run_at",
+    // --- end native-intel-B
     "* * * * * deliver_webhooks ?max=1&queue=webhooks&jobKey=cron_deliver_webhooks&jobKeyMode=preserve_run_at",
     "* * * * * deliver_notification_emails ?max=1&queue=notifications&jobKey=cron_deliver_notification_emails&jobKeyMode=preserve_run_at",
     "5 * * * * alert_digest ?max=1&queue=notifications&jobKey=cron_alert_digest&jobKeyMode=preserve_run_at",
@@ -293,6 +334,10 @@ pub const CRONTAB: &[&str] = &[
     "41 2 * * * refresh_plan_credits ?max=1&queue=maintenance&jobKey=cron_refresh_plan_credits&jobKeyMode=preserve_run_at",
     "11 * * * * intent_engagement ?max=1&queue=intent&jobKey=cron_intent_engagement&jobKeyMode=preserve_run_at",
     "51 * * * * intel_alerts ?max=1&queue=intent&jobKey=cron_intel_alerts&jobKeyMode=preserve_run_at",
+    // --- native-intel
+    "37 6 * * * intent_daily ?max=1&queue=intent&jobKey=cron_intent_daily&jobKeyMode=preserve_run_at",
+    "41 * * * * intel_refresh ?max=1&queue=intent&jobKey=cron_intel_refresh&jobKeyMode=preserve_run_at",
+    // --- end native-intel
     "* * * * * outreach_tick ?max=1&queue=outreach_tick&jobKey=cron_outreach_tick&jobKeyMode=preserve_run_at",
     "37 5 * * * outreach_domains_daily ?max=1&queue=outreach_checks&jobKey=cron_outreach_domains_daily&jobKeyMode=preserve_run_at",
     // --- native-outreach2
@@ -368,6 +413,15 @@ mod tests {
             ("QUEUES.topics", "topics"),
             ("QUEUES.outreach", "outreach"),
             ("QUEUES.publish", "publish"),
+            // --- native-intel-A
+            ("QUEUES.news", "news"),
+            ("QUEUES.jobs", "jobs"),
+            ("QUEUES.tenders", "tenders"),
+            ("QUEUES.mentions", "mentions"),
+            // --- end native-intel-A
+            // --- native-intel-B
+            ("QUEUES.signals", "signals"),
+            // --- end native-intel-B
         ];
         let line_re = regex::Regex::new(r#"line\("([^"]+)", "([a-z_]+)", (QUEUES\.[a-zA-Z]+)\)"#).unwrap();
         for c in line_re.captures_iter(&ts) {

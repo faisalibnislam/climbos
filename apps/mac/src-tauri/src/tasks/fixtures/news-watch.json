@@ -1,0 +1,1081 @@
+{
+ "filerKey": [
+  {
+   "in": "Anthropic, PBC (ANT) (CIK 0002130357)",
+   "out": "anthropic"
+  },
+  {
+   "in": "APPLE INC /CA/",
+   "out": "apple"
+  },
+  {
+   "in": "Zoë & Co. Ltd",
+   "out": "zoe and"
+  },
+  {
+   "in": "The Café Group GmbH",
+   "out": "cafe group"
+  },
+  {
+   "in": "  ",
+   "out": ""
+  },
+  {
+   "in": "Smith & Sons LLC",
+   "out": "smith and sons"
+  }
+ ],
+ "newsQueryName": [
+  {
+   "in": "ForeFlight, LLC",
+   "out": "ForeFlight"
+  },
+  {
+   "in": "Acme \"Labs\" (UK) Ltd.",
+   "out": "Acme Labs UK"
+  },
+  {
+   "in": "Co Inc",
+   "out": "Co Inc"
+  },
+  {
+   "in": "Bolt Corporation Inc.",
+   "out": "Bolt"
+  }
+ ],
+ "headlineNames": [
+  {
+   "in": {
+    "title": "Acme Robotics raises money",
+    "name": "Acme Robotics Inc"
+   },
+   "out": true
+  },
+  {
+   "in": {
+    "title": "acme robotics, inc. news",
+    "name": "Acme Robotics, Inc."
+   },
+   "out": true
+  },
+  {
+   "in": {
+    "title": "AcmeRobotics raises",
+    "name": "Acme Robotics"
+   },
+   "out": false
+  },
+  {
+   "in": {
+    "title": "Zoë's café opens",
+    "name": "Zoë"
+   },
+   "out": true
+  },
+  {
+   "in": {
+    "title": "The Co",
+    "name": "Co"
+   },
+   "out": false
+  },
+  {
+   "in": {
+    "title": "Über Eats grows",
+    "name": "über eats"
+   },
+   "out": true
+  }
+ ],
+ "classifyHeadline": [
+  {
+   "in": "Acme raises $5M seed round",
+   "out": [
+    "funding"
+   ]
+  },
+  {
+   "in": "Acme opens new office in Leeds and acquires Bolt",
+   "out": [
+    "expansion"
+   ]
+  },
+  {
+   "in": "Bolt names new chief revenue officer",
+   "out": [
+    "leadership"
+   ]
+  },
+  {
+   "in": "Acme partners with Bolt",
+   "out": [
+    "partnership"
+   ]
+  },
+  {
+   "in": "Nothing to see",
+   "out": []
+  },
+  {
+   "in": "Acme enters the UK payments market",
+   "out": [
+    "expansion"
+   ]
+  },
+  {
+   "in": "Series B for Acme",
+   "out": [
+    "funding"
+   ]
+  }
+ ],
+ "parseGdelt": [
+  {
+   "in": "not json",
+   "out": []
+  },
+  {
+   "in": "{\"articles\": [{\"url\": \"https://a.com/x\", \"title\": \"Acme  raises ,  money !\", \"seendate\": \"20261125T103000Z\", \"domain\": \"A.COM\", \"language\": \"English\"}, {\"url\": \"ftp://x\", \"title\": \"t\", \"seendate\": \"s\"}, {\"title\": \"no url\"}]}",
+   "out": [
+    {
+     "url": "https://a.com/x",
+     "title": "Acme raises, money!",
+     "seendate": "20261125T103000Z",
+     "domain": "a.com",
+     "language": "English"
+    }
+   ]
+  },
+  {
+   "in": "{bad json",
+   "out": []
+  }
+ ],
+ "gdeltUrl": [
+  {
+   "in": {
+    "name": "ForeFlight, LLC"
+   },
+   "out": "https://api.gdeltproject.org/api/v2/doc/doc?query=%22ForeFlight%22+sourcelang%3Aenglish&mode=ArtList&format=json&maxrecords=50&timespan=3months&sort=DateDesc"
+  },
+  {
+   "in": {
+    "name": "Acme & Sons",
+    "timespan": "1month",
+    "max": 20
+   },
+   "out": "https://api.gdeltproject.org/api/v2/doc/doc?query=%22Acme+%26+Sons%22+sourcelang%3Aenglish&mode=ArtList&format=json&maxrecords=20&timespan=1month&sort=DateDesc"
+  }
+ ],
+ "gdeltQueryUrl": [
+  {
+   "in": {
+    "phrase": "payroll \"software\" (UK)"
+   },
+   "out": "https://api.gdeltproject.org/api/v2/doc/doc?query=%22payroll+software+UK%22+sourcelang%3Aenglish&mode=ArtList&format=json&maxrecords=75&timespan=2d&sort=DateDesc"
+  },
+  {
+   "in": {
+    "phrase": "AI agents",
+    "timespan": "1d",
+    "max": 10
+   },
+   "out": "https://api.gdeltproject.org/api/v2/doc/doc?query=%22AI+agents%22+sourcelang%3Aenglish&mode=ArtList&format=json&maxrecords=10&timespan=1d&sort=DateDesc"
+  }
+ ],
+ "newsDate": [
+  {
+   "in": {
+    "s": "3 days ago",
+    "now": 1796119200000
+   },
+   "out": "2026-11-28T10:00:00.000Z"
+  },
+  {
+   "in": {
+    "s": "an hour ago",
+    "now": 1796119200000
+   },
+   "out": "2026-12-01T09:00:00.000Z"
+  },
+  {
+   "in": {
+    "s": "1 week ago",
+    "now": 1796119200000
+   },
+   "out": "2026-11-24T10:00:00.000Z"
+  },
+  {
+   "in": {
+    "s": "yesterday",
+    "now": 1796119200000
+   },
+   "out": "2026-11-30T10:00:00.000Z"
+  },
+  {
+   "in": {
+    "s": "Nov 20, 2024 10:00 UTC",
+    "now": 1796119200000
+   },
+   "out": "2024-11-20T10:00:00.000Z"
+  },
+  {
+   "in": {
+    "s": "Tue, 01 Dec 2026 10:00:00 GMT",
+    "now": 1796119200000
+   },
+   "out": "2026-12-01T10:00:00.000Z"
+  },
+  {
+   "in": {
+    "s": "2026-11-25T11:27:31Z",
+    "now": 1796119200000
+   },
+   "out": "2026-11-25T11:27:31.000Z"
+  },
+  {
+   "in": {
+    "s": "",
+    "now": 1796119200000
+   },
+   "out": null
+  },
+  {
+   "in": {
+    "s": null,
+    "now": 1796119200000
+   },
+   "out": null
+  },
+  {
+   "in": {
+    "s": "gibberish",
+    "now": 1796119200000
+   },
+   "out": null
+  },
+  {
+   "in": {
+    "s": "2 months ago",
+    "now": 1796119200000
+   },
+   "out": "2026-10-02T10:00:00.000Z"
+  }
+ ],
+ "articleMatch": [
+  {
+   "in": {
+    "article": {
+     "url": "https://news.example.com/a",
+     "title": "Acme Robotics raises $40M Series B to expand in Austin",
+     "seendate": "20261125T103000Z",
+     "domain": "news.example.com"
+    },
+    "company": {
+     "name": "Acme Robotics Inc",
+     "domain": "acmerobotics.com",
+     "city": "Austin",
+     "address": null,
+     "category": "Industrial automation"
+    },
+    "corroborated": false
+   },
+   "out": 2
+  },
+  {
+   "in": {
+    "article": {
+     "url": "https://acmerobotics.com/blog/launch",
+     "title": "Acme Robotics launches the R2 arm",
+     "seendate": "20261125T103000Z",
+     "domain": "acmerobotics.com"
+    },
+    "company": {
+     "name": "Acme Robotics Inc",
+     "domain": "acmerobotics.com",
+     "city": "Austin",
+     "address": null,
+     "category": "Industrial automation"
+    },
+    "corroborated": false
+   },
+   "out": 2
+  },
+  {
+   "in": {
+    "article": {
+     "url": "https://a.com/1",
+     "title": "Rippling raises $200M at a $13.5B valuation",
+     "seendate": "20261125T103000Z",
+     "domain": "a.com"
+    },
+    "company": {
+     "name": "Rippling",
+     "domain": "rippling.com",
+     "city": null,
+     "address": null,
+     "category": null
+    },
+    "corroborated": false
+   },
+   "out": 1
+  },
+  {
+   "in": {
+    "article": {
+     "url": "https://b.com/2",
+     "title": "Drop Is Rippling Through Popular ETFs",
+     "seendate": "20261125T103000Z",
+     "domain": "b.com"
+    },
+    "company": {
+     "name": "Rippling",
+     "domain": "rippling.com",
+     "city": null,
+     "address": null,
+     "category": null
+    },
+    "corroborated": true
+   },
+   "out": 0
+  },
+  {
+   "in": {
+    "article": {
+     "url": "https://c.com/3",
+     "title": "Rippling kindness: a story",
+     "seendate": "20261125T103000Z",
+     "domain": "c.com"
+    },
+    "company": {
+     "name": "Rippling",
+     "domain": "rippling.com",
+     "city": null,
+     "address": null,
+     "category": null
+    },
+    "corroborated": false
+   },
+   "out": 0
+  },
+  {
+   "in": {
+    "article": {
+     "url": "https://d.com/4",
+     "title": "Rippling's new payroll product ships",
+     "seendate": "20261125T103000Z",
+     "domain": "d.com"
+    },
+    "company": {
+     "name": "Rippling",
+     "domain": "rippling.com",
+     "city": null,
+     "address": null,
+     "category": null
+    },
+    "corroborated": false
+   },
+   "out": 1
+  },
+  {
+   "in": {
+    "article": {
+     "url": "https://e.com/5",
+     "title": "Why Rippling matters for HR teams",
+     "seendate": "20261125T103000Z",
+     "domain": "e.com"
+    },
+    "company": {
+     "name": "Rippling",
+     "domain": "rippling.com",
+     "city": null,
+     "address": null,
+     "category": null
+    },
+    "corroborated": true
+   },
+   "out": 2
+  },
+  {
+   "in": {
+    "article": {
+     "url": "https://av.com/1",
+     "title": "ForeFlight adds new weather layers",
+     "seendate": "20261125T103000Z",
+     "domain": "av.com"
+    },
+    "company": {
+     "name": "ForeFlight, LLC",
+     "domain": "foreflight.com",
+     "city": null,
+     "address": null,
+     "category": "Aviation software"
+    },
+    "corroborated": false
+   },
+   "out": 2
+  },
+  {
+   "in": {
+    "article": {
+     "url": "https://av.com/2",
+     "title": "Foreflight is great",
+     "seendate": "20261125T103000Z",
+     "domain": "av.com"
+    },
+    "company": {
+     "name": "ForeFlight, LLC",
+     "domain": "foreflight.com",
+     "city": null,
+     "address": null,
+     "category": "Aviation software"
+    },
+    "corroborated": false
+   },
+   "out": 0
+  },
+  {
+   "in": {
+    "article": {
+     "url": "https://n.com/1",
+     "title": "Notion launches AI",
+     "seendate": "20261125T103000Z",
+     "domain": "n.com"
+    },
+    "company": {
+     "name": "notion",
+     "domain": "notion.so",
+     "city": "San Francisco",
+     "address": null,
+     "category": null
+    },
+    "corroborated": false
+   },
+   "out": 1
+  },
+  {
+   "in": {
+    "article": {
+     "url": "https://n.com/2",
+     "title": "Take notes in notion",
+     "seendate": "20261125T103000Z",
+     "domain": "n.com"
+    },
+    "company": {
+     "name": "notion",
+     "domain": "notion.so",
+     "city": "San Francisco",
+     "address": null,
+     "category": null
+    },
+    "corroborated": false
+   },
+   "out": 0
+  }
+ ],
+ "newsSignals": [
+  {
+   "in": {
+    "articles": [
+     {
+      "url": "https://news.example.com/a",
+      "title": "Acme Robotics raises $40M Series B to expand in Austin",
+      "seendate": "20261125T103000Z",
+      "domain": "news.example.com"
+     },
+     {
+      "url": "https://tech.example.org/b",
+      "title": "Acme Robotics raises $40 million in Series B funding round",
+      "seendate": "20261125T103000Z",
+      "domain": "tech.example.org"
+     },
+     {
+      "url": "https://acmerobotics.com/blog/launch",
+      "title": "Acme Robotics launches the R2 arm",
+      "seendate": "20261125T103000Z",
+      "domain": "acmerobotics.com"
+     },
+     {
+      "url": "https://acmerobotics.com/careers",
+      "title": "Careers at Acme Robotics",
+      "seendate": "20261125T103000Z",
+      "domain": "acmerobotics.com"
+     },
+     {
+      "url": "https://www.indeed.com/x",
+      "title": "Acme Robotics jobs in Austin",
+      "seendate": "20261125T103000Z",
+      "domain": "indeed.com"
+     },
+     {
+      "url": "https://biz.example.net/c",
+      "title": "Sr. Platform Engineer at Acme Robotics",
+      "seendate": "20261125T103000Z",
+      "domain": "biz.example.net"
+     },
+     {
+      "url": "https://old.example.com/d",
+      "title": "Acme Robotics opens new office",
+      "seendate": "20240101T000000Z",
+      "domain": "old.example.com"
+     },
+     {
+      "url": "https://x.example.com/e",
+      "title": "Acme Robotics appoints new CEO and partners with Bolt",
+      "seendate": "20261125T103000Z",
+      "domain": "x.example.com",
+      "at": "2026-11-28T08:00:00.000Z",
+      "publisher": "  Reuters "
+     },
+     {
+      "url": "https://y.example.com/f",
+      "title": "Acme Robotics appoints new CEO",
+      "seendate": "20261125T103000Z",
+      "domain": "y.example.com",
+      "at": null
+     },
+     {
+      "url": "https://z.example.com/g",
+      "title": "AAAAAAAAAA Acme Robotics unveils a very long headline word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word ",
+      "seendate": "20261125T103000Z",
+      "domain": "z.example.com"
+     }
+    ],
+    "company": {
+     "name": "Acme Robotics Inc",
+     "domain": "acmerobotics.com",
+     "city": "Austin",
+     "address": null,
+     "category": "Industrial automation"
+    },
+    "source": "gdelt",
+    "now": 1796119200000
+   },
+   "out": [
+    {
+     "kind": "funding",
+     "title": "Acme Robotics raises $40 million in Series B funding round (tech.example.org)",
+     "reason": "In the news: raised money",
+     "detail": {
+      "headline": "Acme Robotics raises $40 million in Series B funding round",
+      "domain": "tech.example.org",
+      "publisher": null,
+      "classes": [
+       "funding"
+      ],
+      "ambiguous": false,
+      "seen": "2026-11-25T10:30:00Z"
+     },
+     "strength": 0.75,
+     "eventAt": "2026-11-25T10:30:00Z",
+     "source": "gdelt",
+     "sourceUrl": "https://tech.example.org/b",
+     "dedupeKey": "news:aa8826d86fa19455299159d2"
+    },
+    {
+     "kind": "leadership",
+     "title": "Acme Robotics appoints new CEO (y.example.com)",
+     "reason": "In the news: new leadership",
+     "detail": {
+      "headline": "Acme Robotics appoints new CEO",
+      "domain": "y.example.com",
+      "publisher": null,
+      "classes": [
+       "leadership"
+      ],
+      "ambiguous": false,
+      "seen": "2026-11-25T10:30:00Z"
+     },
+     "strength": 0.7,
+     "eventAt": "2026-11-25T10:30:00Z",
+     "source": "gdelt",
+     "sourceUrl": "https://y.example.com/f",
+     "dedupeKey": "news:31c67f50e5c959b6950897cf"
+    },
+    {
+     "kind": "news",
+     "title": "Acme Robotics launches the R2 arm (acmerobotics.com)",
+     "reason": "In the news: launched something new",
+     "detail": {
+      "headline": "Acme Robotics launches the R2 arm",
+      "domain": "acmerobotics.com",
+      "publisher": null,
+      "classes": [
+       "launch"
+      ],
+      "ambiguous": false,
+      "seen": "2026-11-25T10:30:00Z"
+     },
+     "strength": 0.55,
+     "eventAt": "2026-11-25T10:30:00Z",
+     "source": "gdelt",
+     "sourceUrl": "https://acmerobotics.com/blog/launch",
+     "dedupeKey": "news:86ff989d05a49d73bdcedeb0"
+    }
+   ]
+  },
+  {
+   "in": {
+    "articles": [
+     {
+      "url": "https://a.com/1",
+      "title": "Rippling raises $200M at a $13.5B valuation",
+      "seendate": "20261125T103000Z",
+      "domain": "a.com"
+     },
+     {
+      "url": "https://b.com/2",
+      "title": "Drop Is Rippling Through Popular ETFs",
+      "seendate": "20261125T103000Z",
+      "domain": "b.com"
+     },
+     {
+      "url": "https://c.com/3",
+      "title": "Rippling kindness: a story",
+      "seendate": "20261125T103000Z",
+      "domain": "c.com"
+     },
+     {
+      "url": "https://d.com/4",
+      "title": "Rippling's new payroll product ships",
+      "seendate": "20261125T103000Z",
+      "domain": "d.com"
+     },
+     {
+      "url": "https://e.com/5",
+      "title": "Why Rippling matters for HR teams",
+      "seendate": "20261125T103000Z",
+      "domain": "e.com"
+     },
+     {
+      "url": "https://f.com/6",
+      "title": "Rippling launches IT management",
+      "seendate": "20261125T103000Z",
+      "domain": "f.com",
+      "snippet": "The HR company"
+     }
+    ],
+    "company": {
+     "name": "Rippling",
+     "domain": "rippling.com",
+     "city": null,
+     "address": null,
+     "category": null
+    },
+    "source": "serper_news",
+    "now": 1796119200000
+   },
+   "out": [
+    {
+     "kind": "funding",
+     "title": "Rippling raises $200M at a $13.5B valuation (a.com)",
+     "reason": "In the news: raised money",
+     "detail": {
+      "headline": "Rippling raises $200M at a $13.5B valuation",
+      "domain": "a.com",
+      "publisher": null,
+      "classes": [
+       "funding"
+      ],
+      "ambiguous": false,
+      "seen": "2026-11-25T10:30:00Z"
+     },
+     "strength": 0.75,
+     "eventAt": "2026-11-25T10:30:00Z",
+     "source": "serper_news",
+     "sourceUrl": "https://a.com/1",
+     "dedupeKey": "news:5c3946bfc9ab0236b57466ae"
+    },
+    {
+     "kind": "news",
+     "title": "Rippling launches IT management (f.com)",
+     "reason": "In the news: launched something new",
+     "detail": {
+      "headline": "Rippling launches IT management",
+      "domain": "f.com",
+      "publisher": null,
+      "classes": [
+       "launch"
+      ],
+      "ambiguous": false,
+      "seen": "2026-11-25T10:30:00Z"
+     },
+     "strength": 0.55,
+     "eventAt": "2026-11-25T10:30:00Z",
+     "source": "serper_news",
+     "sourceUrl": "https://f.com/6",
+     "dedupeKey": "news:1468902e8b0e866c762d2253"
+    },
+    {
+     "kind": "news",
+     "title": "Rippling's new payroll product ships (d.com)",
+     "reason": "In the news",
+     "detail": {
+      "headline": "Rippling's new payroll product ships",
+      "domain": "d.com",
+      "publisher": null,
+      "classes": [],
+      "ambiguous": true,
+      "seen": "2026-11-25T10:30:00Z"
+     },
+     "strength": 0.45,
+     "eventAt": "2026-11-25T10:30:00Z",
+     "source": "serper_news",
+     "sourceUrl": "https://d.com/4",
+     "dedupeKey": "news:a2cc9b90dd632756b8937d9b"
+    }
+   ]
+  },
+  {
+   "in": {
+    "articles": [
+     {
+      "url": "https://av.com/1",
+      "title": "ForeFlight adds new weather layers",
+      "seendate": "20261125T103000Z",
+      "domain": "av.com"
+     },
+     {
+      "url": "https://av.com/2",
+      "title": "Foreflight is great",
+      "seendate": "20261125T103000Z",
+      "domain": "av.com"
+     }
+    ],
+    "company": {
+     "name": "ForeFlight, LLC",
+     "domain": "foreflight.com",
+     "city": null,
+     "address": null,
+     "category": "Aviation software"
+    },
+    "source": "gdelt",
+    "now": 1796119200000
+   },
+   "out": [
+    {
+     "kind": "news",
+     "title": "ForeFlight adds new weather layers (av.com)",
+     "reason": "In the news",
+     "detail": {
+      "headline": "ForeFlight adds new weather layers",
+      "domain": "av.com",
+      "publisher": null,
+      "classes": [],
+      "ambiguous": true,
+      "seen": "2026-11-25T10:30:00Z"
+     },
+     "strength": 0.45,
+     "eventAt": "2026-11-25T10:30:00Z",
+     "source": "gdelt",
+     "sourceUrl": "https://av.com/1",
+     "dedupeKey": "news:672c1b37856c1c05f349249f"
+    }
+   ]
+  }
+ ],
+ "unwrapGoogleLink": [
+  {
+   "in": "https://www.google.com/url?rct=j&sa=t&url=https://news.example.com/a%3Fx%3D1&ct=ga",
+   "out": "https://news.example.com/a?x=1"
+  },
+  {
+   "in": "https://www.google.co.uk/url?q=https://b.com/",
+   "out": "https://b.com/"
+  },
+  {
+   "in": "https://www.google.com/url?url=javascript:alert(1)",
+   "out": null
+  },
+  {
+   "in": "https://news.example.com/plain",
+   "out": "https://news.example.com/plain"
+  },
+  {
+   "in": "not a url",
+   "out": null
+  },
+  {
+   "in": "ftp://x.com",
+   "out": null
+  }
+ ],
+ "alertArticles": [
+  {
+   "in": {
+    "url": "https://www.google.com/alerts/feeds/12345/67890",
+    "title": "Google Alert - Acme",
+    "posts": [
+     {
+      "title": "<b>Acme Robotics</b> raises &amp; grows",
+      "link": "https://www.google.com/url?url=https://www.News.example.com/a",
+      "published": "2026-11-30T10:00:00.000Z"
+     },
+     {
+      "title": "  ",
+      "link": "https://www.google.com/url?url=https://x.com/",
+      "published": null
+     },
+     {
+      "title": "Bad link",
+      "link": "https://www.google.com/url?url=",
+      "published": null
+     }
+    ]
+   },
+   "out": [
+    {
+     "url": "https://www.News.example.com/a",
+     "title": "Acme Robotics raises & grows",
+     "domain": "news.example.com",
+     "seendate": "",
+     "at": "2026-11-30T10:00:00.000Z"
+    }
+   ]
+  }
+ ],
+ "cleanAlertFeeds": [
+  {
+   "in": [
+    "http://google.com/alerts/feeds/12345/67890?x=1",
+    "https://www.google.com/alerts/feeds/12345/67890",
+    " https://evil.com/alerts/feeds/1/2 ",
+    "",
+    "https://www.google.com/alerts/feeds/11111/22222#a"
+   ],
+   "out": {
+    "feeds": [
+     "https://www.google.com/alerts/feeds/12345/67890",
+     "https://www.google.com/alerts/feeds/11111/22222"
+    ],
+    "rejected": [
+     "https://evil.com/alerts/feeds/1/2"
+    ]
+   }
+  }
+ ],
+ "parseFeed": [
+  {
+   "in": {
+    "xml": "<?xml version=\"1.0\"?><rss version=\"2.0\"><channel><title>Acme &amp; Co <![CDATA[News]]></title><item><title>Old</title><link>https://acme.test/old</link><pubDate>Mon, 30 Nov 2026 10:00:00 GMT</pubDate></item><item><title>New &#8211; one</title><guid>/new</guid><pubDate>Tue, 01 Dec 2026 10:00:00 +0000</pubDate></item><item><title>No link</title><guid isPermaLink=\"false\">x</guid></item><item><title> Undated </title><link>https://acme.test/u</link></item></channel></rss>",
+    "url": "https://acme.test/feed"
+   },
+   "out": {
+    "url": "https://acme.test/feed",
+    "title": "Acme & Co News",
+    "posts": [
+     {
+      "title": "New – one",
+      "link": "https://acme.test/new",
+      "published": "2026-12-01T10:00:00.000Z"
+     },
+     {
+      "title": "Old",
+      "link": "https://acme.test/old",
+      "published": "2026-11-30T10:00:00.000Z"
+     },
+     {
+      "title": "Undated",
+      "link": "https://acme.test/u",
+      "published": null
+     }
+    ]
+   }
+  },
+  {
+   "in": {
+    "xml": "<feed xmlns=\"http://www.w3.org/2005/Atom\"><title type=\"text\">Google Alert - Acme</title><entry><title type=\"html\">A &lt;b&gt;Acme&lt;/b&gt; raise</title><link rel=\"self\" href=\"/self\"/><link href=\"https://www.google.com/url?url=https://a.com/x&amp;ct=ga\"/><published>2026-12-01T09:00:00Z</published><updated>2026-12-01T09:30:00Z</updated></entry><entry><title>Second</title><link rel=\"alternate\" href=\"https://b.com/y\"/><updated>2026-11-01T09:00:00Z</updated></entry></feed>",
+    "url": "https://www.google.com/alerts/feeds/1/2"
+   },
+   "out": {
+    "url": "https://www.google.com/alerts/feeds/1/2",
+    "title": "Google Alert - Acme",
+    "posts": [
+     {
+      "title": "A <b>Acme</b> raise",
+      "link": "https://www.google.com/url?url=https://a.com/x&ct=ga",
+      "published": "2026-12-01T09:00:00.000Z"
+     },
+     {
+      "title": "Second",
+      "link": "https://b.com/y",
+      "published": "2026-11-01T09:00:00.000Z"
+     }
+    ]
+   }
+  },
+  {
+   "in": {
+    "xml": "<rdf:RDF><channel><title>RDF</title></channel><item><title>R1</title><link>https://r.com/1</link><dc:date>2026-11-29T00:00:00Z</dc:date></item></rdf:RDF>",
+    "url": "https://r.com/rss"
+   },
+   "out": {
+    "url": "https://r.com/rss",
+    "title": "RDF",
+    "posts": [
+     {
+      "title": "R1",
+      "link": "https://r.com/1",
+      "published": "2026-11-29T00:00:00.000Z"
+     }
+    ]
+   }
+  },
+  {
+   "in": {
+    "xml": "<html><body>no</body></html>",
+    "url": "https://x.com"
+   },
+   "out": null
+  }
+ ],
+ "signalsForCompanies": [
+  {
+   "in": {
+    "articles": [
+     {
+      "url": "https://news.example.com/a",
+      "title": "Acme Robotics raises $40M Series B to expand in Austin",
+      "seendate": "20261125T103000Z",
+      "domain": "news.example.com"
+     },
+     {
+      "url": "https://tech.example.org/b",
+      "title": "Acme Robotics raises $40 million in Series B funding round",
+      "seendate": "20261125T103000Z",
+      "domain": "tech.example.org"
+     },
+     {
+      "url": "https://acmerobotics.com/blog/launch",
+      "title": "Acme Robotics launches the R2 arm",
+      "seendate": "20261125T103000Z",
+      "domain": "acmerobotics.com"
+     },
+     {
+      "url": "https://q.com/z",
+      "title": "Equinor Energy raises output; Equinor named",
+      "seendate": "20261125T103000Z",
+      "domain": "q.com"
+     },
+     {
+      "url": "https://q.com/y",
+      "title": "Acme Robotics and Equinor Energy partner with each other",
+      "seendate": "20261125T103000Z",
+      "domain": "q.com",
+      "at": "2026-11-30T00:00:00Z"
+     }
+    ],
+    "companies": [
+     {
+      "name": "Acme Robotics Inc",
+      "domain": "acmerobotics.com",
+      "city": "Austin",
+      "address": null,
+      "category": "Industrial automation",
+      "id": "c1"
+     },
+     {
+      "id": "c2",
+      "name": "Equinor",
+      "domain": null,
+      "city": null,
+      "address": null,
+      "category": null
+     },
+     {
+      "id": "c3",
+      "name": "Equinor Energy AS",
+      "domain": "equinor-energy.no",
+      "city": "Stavanger",
+      "address": null,
+      "category": "Energy production"
+     },
+     {
+      "id": "c4",
+      "name": "Ac",
+      "domain": null,
+      "city": null,
+      "address": null,
+      "category": null
+     }
+    ],
+    "source": "gdelt",
+    "now": 1796119200000,
+    "extra": {
+     "topic": "Energy",
+     "topic_id": "t1"
+    }
+   },
+   "out": {
+    "c1": [
+     {
+      "kind": "funding",
+      "title": "Acme Robotics raises $40 million in Series B funding round (tech.example.org)",
+      "reason": "In the news: raised money",
+      "detail": {
+       "headline": "Acme Robotics raises $40 million in Series B funding round",
+       "domain": "tech.example.org",
+       "publisher": null,
+       "classes": [
+        "funding"
+       ],
+       "ambiguous": false,
+       "seen": "2026-11-25T10:30:00Z",
+       "topic": "Energy",
+       "topic_id": "t1"
+      },
+      "strength": 0.75,
+      "eventAt": "2026-11-25T10:30:00Z",
+      "source": "gdelt",
+      "sourceUrl": "https://tech.example.org/b",
+      "dedupeKey": "news:aa8826d86fa19455299159d2"
+     },
+     {
+      "kind": "news",
+      "title": "Acme Robotics launches the R2 arm (acmerobotics.com)",
+      "reason": "In the news: launched something new",
+      "detail": {
+       "headline": "Acme Robotics launches the R2 arm",
+       "domain": "acmerobotics.com",
+       "publisher": null,
+       "classes": [
+        "launch"
+       ],
+       "ambiguous": false,
+       "seen": "2026-11-25T10:30:00Z",
+       "topic": "Energy",
+       "topic_id": "t1"
+      },
+      "strength": 0.55,
+      "eventAt": "2026-11-25T10:30:00Z",
+      "source": "gdelt",
+      "sourceUrl": "https://acmerobotics.com/blog/launch",
+      "dedupeKey": "news:86ff989d05a49d73bdcedeb0"
+     },
+     {
+      "kind": "news",
+      "title": "Acme Robotics and Equinor Energy partner with each other (q.com)",
+      "reason": "In the news: new partnership",
+      "detail": {
+       "headline": "Acme Robotics and Equinor Energy partner with each other",
+       "domain": "q.com",
+       "publisher": null,
+       "classes": [
+        "partnership"
+       ],
+       "ambiguous": false,
+       "seen": "2026-11-30T00:00:00Z",
+       "topic": "Energy",
+       "topic_id": "t1"
+      },
+      "strength": 0.55,
+      "eventAt": "2026-11-30T00:00:00Z",
+      "source": "gdelt",
+      "sourceUrl": "https://q.com/y",
+      "dedupeKey": "news:8baf17b91bd4d43bf4c051a6"
+     }
+    ]
+   }
+  }
+ ]
+}

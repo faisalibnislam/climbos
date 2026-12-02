@@ -1,0 +1,719 @@
+{
+ "afterDate": [
+  {
+   "in": {
+    "now": 1796119200000,
+    "days": 90
+   },
+   "out": "2026-09-01"
+  },
+  {
+   "in": {
+    "now": 1796119200000,
+    "days": 60
+   },
+   "out": "2026-10-01"
+  },
+  {
+   "in": {
+    "now": 1767225600000,
+    "days": 1
+   },
+   "out": "2025-12-01"
+  }
+ ],
+ "companyMentionQueries": [
+  {
+   "in": {
+    "name": "Acme \"Robotics\"\\ Inc",
+    "now": 1796119200000
+   },
+   "out": [
+    {
+     "use": "reddit",
+     "kind": "web",
+     "query": "site:reddit.com \"Acme Robotics Inc\" after:2026-09-01"
+    },
+    {
+     "use": "linkedin_jobs",
+     "kind": "web",
+     "query": "site:linkedin.com/jobs \"Acme Robotics Inc\" after:2026-09-01"
+    },
+    {
+     "use": "linkedin_posts",
+     "kind": "web",
+     "query": "site:linkedin.com/posts \"Acme Robotics Inc\" (appointed OR \"joins as\" OR \"joined\" OR \"new role\" OR \"excited to announce\") after:2026-09-01"
+    },
+    {
+     "use": "news",
+     "kind": "news",
+     "query": "\"Acme Robotics Inc\" (appoints OR appointed OR names OR hires) (CEO OR CFO OR CTO OR COO OR CMO OR chief OR president OR \"vice president\")"
+    }
+   ]
+  }
+ ],
+ "topicQueries": [
+  {
+   "in": {
+    "competitors": [
+     "hubspot",
+     "Pipe drive",
+     "ab",
+     "x\"y",
+     "five",
+     "six"
+    ],
+    "keywords": [
+     "payroll",
+     "HR software",
+     "bookkeeping",
+     "tax",
+     "audit"
+    ],
+    "now": 1796119200000
+   },
+   "out": [
+    {
+     "platform": "reddit",
+     "kind": "switching",
+     "topic": "hubspot",
+     "query": "site:reddit.com (\"alternative to hubspot\" OR \"switching from hubspot\" OR \"hubspot alternatives\" OR \"moving away from hubspot\" OR \"replace hubspot\") after:2026-10-01"
+    },
+    {
+     "platform": "reddit",
+     "kind": "switching",
+     "topic": "Pipe drive",
+     "query": "site:reddit.com (\"alternative to Pipe drive\" OR \"switching from Pipe drive\" OR \"Pipe drive alternatives\" OR \"moving away from Pipe drive\" OR \"replace Pipe drive\") after:2026-10-01"
+    },
+    {
+     "platform": "reddit",
+     "kind": "switching",
+     "topic": "x\"y",
+     "query": "site:reddit.com (\"alternative to x y\" OR \"switching from x y\" OR \"x y alternatives\" OR \"moving away from x y\" OR \"replace x y\") after:2026-10-01"
+    },
+    {
+     "platform": "reddit",
+     "kind": "switching",
+     "topic": "five",
+     "query": "site:reddit.com (\"alternative to five\" OR \"switching from five\" OR \"five alternatives\" OR \"moving away from five\" OR \"replace five\") after:2026-10-01"
+    },
+    {
+     "platform": "reddit",
+     "kind": "looking",
+     "topic": "payroll",
+     "query": "site:reddit.com (\"looking for\" OR \"recommend\" OR \"recommendations\" OR \"any suggestions\") \"payroll\" after:2026-10-01"
+    },
+    {
+     "platform": "linkedin",
+     "kind": "looking",
+     "topic": "payroll",
+     "query": "site:linkedin.com/posts (\"looking for\" OR \"recommendations for\" OR \"can anyone recommend\") \"payroll\" after:2026-10-01"
+    },
+    {
+     "platform": "reddit",
+     "kind": "looking",
+     "topic": "HR software",
+     "query": "site:reddit.com (\"looking for\" OR \"recommend\" OR \"recommendations\" OR \"any suggestions\") \"HR software\" after:2026-10-01"
+    },
+    {
+     "platform": "linkedin",
+     "kind": "looking",
+     "topic": "HR software",
+     "query": "site:linkedin.com/posts (\"looking for\" OR \"recommendations for\" OR \"can anyone recommend\") \"HR software\" after:2026-10-01"
+    },
+    {
+     "platform": "reddit",
+     "kind": "looking",
+     "topic": "bookkeeping",
+     "query": "site:reddit.com (\"looking for\" OR \"recommend\" OR \"recommendations\" OR \"any suggestions\") \"bookkeeping\" after:2026-10-01"
+    },
+    {
+     "platform": "linkedin",
+     "kind": "looking",
+     "topic": "bookkeeping",
+     "query": "site:linkedin.com/posts (\"looking for\" OR \"recommendations for\" OR \"can anyone recommend\") \"bookkeeping\" after:2026-10-01"
+    },
+    {
+     "platform": "reddit",
+     "kind": "looking",
+     "topic": "tax",
+     "query": "site:reddit.com (\"looking for\" OR \"recommend\" OR \"recommendations\" OR \"any suggestions\") \"tax\" after:2026-10-01"
+    },
+    {
+     "platform": "linkedin",
+     "kind": "looking",
+     "topic": "tax",
+     "query": "site:linkedin.com/posts (\"looking for\" OR \"recommendations for\" OR \"can anyone recommend\") \"tax\" after:2026-10-01"
+    }
+   ]
+  }
+ ],
+ "mentionUrlKey": [
+  {
+   "in": "https://www.reddit.com/r/A/comments/B/?x=1",
+   "out": "reddit.com/r/a/comments/b"
+  },
+  {
+   "in": "https://de.linkedin.com/posts/X/",
+   "out": "linkedin.com/posts/x"
+  },
+  {
+   "in": "https://foo.reddit.com/r/x",
+   "out": "foo.reddit.com/r/x"
+  },
+  {
+   "in": "https://example.com/r/x",
+   "out": null
+  },
+  {
+   "in": "not a url",
+   "out": null
+  },
+  {
+   "in": "https://old.reddit.com/r/x///",
+   "out": "reddit.com/r/x"
+  }
+ ],
+ "namesCompany": [
+  {
+   "in": {
+    "title": "Acme Robotics rocks",
+    "snippet": "",
+    "name": "Acme Robotics Inc"
+   },
+   "out": true
+  },
+  {
+   "in": {
+    "title": "x",
+    "snippet": "talk about Bolt",
+    "name": "Bolt"
+   },
+   "out": true
+  },
+  {
+   "in": {
+    "title": "x",
+    "snippet": "about Bolts",
+    "name": "Bolts"
+   },
+   "out": true
+  },
+  {
+   "in": {
+    "title": "",
+    "snippet": "",
+    "name": "Inc"
+   },
+   "out": false
+  }
+ ],
+ "companyMentionSignals": [
+  {
+   "in": {
+    "name": "Acme Robotics Inc",
+    "batches": [
+     {
+      "use": "reddit",
+      "query": "site:reddit.com \"Acme Robotics\" after:2026-09-01",
+      "results": [
+       {
+        "title": "Acme Robotics support is terrible, avoid",
+        "url": "https://www.reddit.com/r/robots/comments/abc/acme/?utm=1",
+        "snippet": "Anyone else?",
+        "date": "3 days ago"
+       },
+       {
+        "title": "Thoughts on Acme Robotics arms?",
+        "url": "https://old.reddit.com/r/robots/comments/def/",
+        "snippet": "Looking at them",
+        "date": "2 weeks ago"
+       },
+       {
+        "title": "Acme Robotics again",
+        "url": "https://reddit.com/r/robots/comments/abc/acme",
+        "snippet": "dupe",
+        "date": "1 day ago"
+       },
+       {
+        "title": "Old Acme Robotics thread",
+        "url": "https://reddit.com/r/x/1",
+        "snippet": "",
+        "date": "Jan 2, 2020 10:00 UTC"
+       },
+       {
+        "title": "Unrelated post",
+        "url": "https://reddit.com/r/x/2",
+        "snippet": "nothing",
+        "date": "1 day ago"
+       },
+       {
+        "title": "Acme Robotics on LinkedIn",
+        "url": "https://www.linkedin.com/posts/x",
+        "snippet": "",
+        "date": "1 day ago"
+       }
+      ]
+     },
+     {
+      "use": "linkedin_jobs",
+      "query": "site:linkedin.com/jobs \"Acme Robotics\"",
+      "results": [
+       {
+        "title": "Acme Robotics hiring Payroll Specialist in Austin, TX | LinkedIn",
+        "url": "https://www.linkedin.com/jobs/view/payroll-123",
+        "snippet": "Run payroll for 500 staff",
+        "date": "1 week ago"
+       },
+       {
+        "title": "Acme Robotics hiring Welder | LinkedIn",
+        "url": "https://uk.linkedin.com/jobs/view/welder-9/",
+        "snippet": "Weld things"
+       },
+       {
+        "title": "Bolt hiring Engineer",
+        "url": "https://www.linkedin.com/jobs/view/bolt-1",
+        "snippet": "Acme Robotics partner"
+       }
+      ]
+     },
+     {
+      "use": "linkedin_posts",
+      "query": "site:linkedin.com/posts \"Acme Robotics\" (appointed)",
+      "results": [
+       {
+        "title": "Jane Doe joins Acme Robotics as Chief Financial Officer",
+        "url": "https://www.linkedin.com/posts/jane_acme-robotics-activity-1",
+        "snippet": "Excited to announce",
+        "date": "5 days ago"
+       },
+       {
+        "title": "Acme Robotics team photo",
+        "url": "https://www.linkedin.com/posts/team-2",
+        "snippet": "fun day"
+       }
+      ]
+     },
+     {
+      "use": "news",
+      "query": "\"Acme Robotics\" (appoints)",
+      "results": [
+       {
+        "url": "https://news.example.com/acme-ceo?x=1",
+        "title": "Acme Robotics appoints new CEO",
+        "seendate": "",
+        "domain": "news.example.com",
+        "snippet": "...",
+        "publisher": "Example News",
+        "at": "2026-11-28T10:00:00.000Z"
+       },
+       {
+        "url": "https://news.example.com/ACME-CEO#top",
+        "title": "Acme Robotics appoints new CEO",
+        "seendate": "",
+        "domain": "news.example.com",
+        "snippet": "dupe",
+        "at": null
+       },
+       {
+        "url": "https://news.example.com/launch",
+        "title": "Acme Robotics launches arm",
+        "seendate": "",
+        "domain": "news.example.com",
+        "snippet": "",
+        "at": "2026-11-28T10:00:00.000Z"
+       }
+      ]
+     }
+    ],
+    "keywords": [
+     "payroll"
+    ],
+    "now": 1796119200000
+   },
+   "out": [
+    {
+     "kind": "mention",
+     "title": "Complaint on Reddit: Acme Robotics support is terrible, avoid",
+     "reason": "Complaint about them on Reddit",
+     "detail": {
+      "title": "Acme Robotics support is terrible, avoid",
+      "snippet": "Anyone else?",
+      "result_date": "3 days ago",
+      "query": "site:reddit.com \"Acme Robotics\" after:2026-09-01",
+      "verification": "observed",
+      "platform": "reddit",
+      "complaint": true
+     },
+     "strength": 0.55,
+     "eventAt": "2026-11-28T10:00:00.000Z",
+     "source": "serper_reddit",
+     "sourceUrl": "https://www.reddit.com/r/robots/comments/abc/acme/?utm=1",
+     "dedupeKey": "mention:reddit.com/r/robots/comments/abc/acme"
+    },
+    {
+     "kind": "mention",
+     "title": "Mentioned on Reddit: Thoughts on Acme Robotics arms?",
+     "reason": "Discussed on Reddit",
+     "detail": {
+      "title": "Thoughts on Acme Robotics arms?",
+      "snippet": "Looking at them",
+      "result_date": "2 weeks ago",
+      "query": "site:reddit.com \"Acme Robotics\" after:2026-09-01",
+      "verification": "observed",
+      "platform": "reddit",
+      "complaint": false
+     },
+     "strength": 0.35,
+     "eventAt": "2026-11-17T10:00:00.000Z",
+     "source": "serper_reddit",
+     "sourceUrl": "https://old.reddit.com/r/robots/comments/def/",
+     "dedupeKey": "mention:reddit.com/r/robots/comments/def"
+    },
+    {
+     "kind": "hiring",
+     "title": "LinkedIn job post: Payroll Specialist (Austin, TX)",
+     "reason": "Hiring for a role that mentions payroll",
+     "detail": {
+      "title": "Acme Robotics hiring Payroll Specialist in Austin, TX | LinkedIn",
+      "snippet": "Run payroll for 500 staff",
+      "result_date": "1 week ago",
+      "query": "site:linkedin.com/jobs \"Acme Robotics\"",
+      "verification": "observed",
+      "platform": "linkedin",
+      "role": "Payroll Specialist",
+      "location": "Austin, TX",
+      "matched_terms": [
+       "payroll"
+      ]
+     },
+     "strength": 0.75,
+     "eventAt": "2026-11-24T10:00:00.000Z",
+     "source": "serper_linkedin",
+     "sourceUrl": "https://www.linkedin.com/jobs/view/payroll-123",
+     "dedupeKey": "linkedin_job:linkedin.com/jobs/view/payroll-123"
+    },
+    {
+     "kind": "hiring",
+     "title": "LinkedIn job post: Welder",
+     "reason": "Hiring: Welder",
+     "detail": {
+      "title": "Acme Robotics hiring Welder | LinkedIn",
+      "snippet": "Weld things",
+      "result_date": null,
+      "query": "site:linkedin.com/jobs \"Acme Robotics\"",
+      "verification": "observed",
+      "platform": "linkedin",
+      "role": "Welder",
+      "location": null,
+      "matched_terms": []
+     },
+     "strength": 0.55,
+     "eventAt": null,
+     "source": "serper_linkedin",
+     "sourceUrl": "https://uk.linkedin.com/jobs/view/welder-9/",
+     "dedupeKey": "linkedin_job:linkedin.com/jobs/view/welder-9"
+    },
+    {
+     "kind": "leadership",
+     "title": "Appointment news: Acme Robotics appoints new CEO",
+     "reason": "Leadership appointment in the news",
+     "detail": {
+      "title": "Acme Robotics appoints new CEO",
+      "snippet": "...",
+      "result_date": null,
+      "query": "\"Acme Robotics\" (appoints)",
+      "verification": "observed",
+      "platform": "news",
+      "publisher": "Example News"
+     },
+     "strength": 0.75,
+     "eventAt": "2026-11-28T10:00:00.000Z",
+     "source": "serper_news",
+     "sourceUrl": "https://news.example.com/acme-ceo?x=1",
+     "dedupeKey": "news:https://news.example.com/acme-ceo"
+    }
+   ]
+  }
+ ],
+ "marketMentions": [
+  {
+   "in": {
+    "query": {
+     "platform": "reddit",
+     "kind": "switching",
+     "topic": "HubSpot",
+     "query": "q1"
+    },
+    "results": [
+     {
+      "title": "Best alternative to HubSpot for small teams?",
+      "url": "https://www.reddit.com/r/sales/comments/1/",
+      "snippet": "We are switching from HubSpot",
+      "date": "2 days ago"
+     },
+     {
+      "title": "HubSpotter life",
+      "url": "https://www.reddit.com/r/sales/comments/2/",
+      "snippet": "replace nothing",
+      "date": "2 days ago"
+     },
+     {
+      "title": "Looking for payroll software recommendations",
+      "url": "https://www.reddit.com/r/smallbusiness/comments/3/",
+      "snippet": "Need a payroll provider",
+      "date": "1 day ago"
+     },
+     {
+      "title": "Can anyone recommend a payroll provider?",
+      "url": "https://www.linkedin.com/posts/x-payroll-4",
+      "snippet": "looking for help",
+      "date": "1 day ago"
+     },
+     {
+      "title": "Payroll news",
+      "url": "https://example.com/5",
+      "snippet": "looking for payroll",
+      "date": "1 day ago"
+     }
+    ],
+    "keywords": [
+     "payroll"
+    ],
+    "now": 1796119200000
+   },
+   "out": [
+    {
+     "platform": "reddit",
+     "kind": "switching",
+     "topic": "HubSpot",
+     "title": "Best alternative to HubSpot for small teams?",
+     "snippet": "We are switching from HubSpot",
+     "url": "https://www.reddit.com/r/sales/comments/1/",
+     "urlKey": "reddit.com/r/sales/comments/1",
+     "postedAt": "2026-11-29T10:00:00.000Z",
+     "query": "q1"
+    }
+   ]
+  },
+  {
+   "in": {
+    "query": {
+     "platform": "reddit",
+     "kind": "looking",
+     "topic": "payroll",
+     "query": "q2"
+    },
+    "results": [
+     {
+      "title": "Best alternative to HubSpot for small teams?",
+      "url": "https://www.reddit.com/r/sales/comments/1/",
+      "snippet": "We are switching from HubSpot",
+      "date": "2 days ago"
+     },
+     {
+      "title": "HubSpotter life",
+      "url": "https://www.reddit.com/r/sales/comments/2/",
+      "snippet": "replace nothing",
+      "date": "2 days ago"
+     },
+     {
+      "title": "Looking for payroll software recommendations",
+      "url": "https://www.reddit.com/r/smallbusiness/comments/3/",
+      "snippet": "Need a payroll provider",
+      "date": "1 day ago"
+     },
+     {
+      "title": "Can anyone recommend a payroll provider?",
+      "url": "https://www.linkedin.com/posts/x-payroll-4",
+      "snippet": "looking for help",
+      "date": "1 day ago"
+     },
+     {
+      "title": "Payroll news",
+      "url": "https://example.com/5",
+      "snippet": "looking for payroll",
+      "date": "1 day ago"
+     }
+    ],
+    "keywords": [
+     "payroll"
+    ],
+    "now": 1796119200000
+   },
+   "out": [
+    {
+     "platform": "reddit",
+     "kind": "looking",
+     "topic": "payroll",
+     "title": "Looking for payroll software recommendations",
+     "snippet": "Need a payroll provider",
+     "url": "https://www.reddit.com/r/smallbusiness/comments/3/",
+     "urlKey": "reddit.com/r/smallbusiness/comments/3",
+     "postedAt": "2026-11-30T10:00:00.000Z",
+     "query": "q2"
+    }
+   ]
+  },
+  {
+   "in": {
+    "query": {
+     "platform": "linkedin",
+     "kind": "looking",
+     "topic": "payroll",
+     "query": "q3"
+    },
+    "results": [
+     {
+      "title": "Best alternative to HubSpot for small teams?",
+      "url": "https://www.reddit.com/r/sales/comments/1/",
+      "snippet": "We are switching from HubSpot",
+      "date": "2 days ago"
+     },
+     {
+      "title": "HubSpotter life",
+      "url": "https://www.reddit.com/r/sales/comments/2/",
+      "snippet": "replace nothing",
+      "date": "2 days ago"
+     },
+     {
+      "title": "Looking for payroll software recommendations",
+      "url": "https://www.reddit.com/r/smallbusiness/comments/3/",
+      "snippet": "Need a payroll provider",
+      "date": "1 day ago"
+     },
+     {
+      "title": "Can anyone recommend a payroll provider?",
+      "url": "https://www.linkedin.com/posts/x-payroll-4",
+      "snippet": "looking for help",
+      "date": "1 day ago"
+     },
+     {
+      "title": "Payroll news",
+      "url": "https://example.com/5",
+      "snippet": "looking for payroll",
+      "date": "1 day ago"
+     }
+    ],
+    "keywords": [
+     "payroll"
+    ],
+    "now": 1796119200000
+   },
+   "out": [
+    {
+     "platform": "linkedin",
+     "kind": "looking",
+     "topic": "payroll",
+     "title": "Can anyone recommend a payroll provider?",
+     "snippet": "looking for help",
+     "url": "https://www.linkedin.com/posts/x-payroll-4",
+     "urlKey": "linkedin.com/posts/x-payroll-4",
+     "postedAt": "2026-11-30T10:00:00.000Z",
+     "query": "q3"
+    }
+   ]
+  },
+  {
+   "in": {
+    "query": {
+     "platform": "reddit",
+     "kind": "looking",
+     "topic": "tax",
+     "query": "q4"
+    },
+    "results": [
+     {
+      "title": "Best alternative to HubSpot for small teams?",
+      "url": "https://www.reddit.com/r/sales/comments/1/",
+      "snippet": "We are switching from HubSpot",
+      "date": "2 days ago"
+     },
+     {
+      "title": "HubSpotter life",
+      "url": "https://www.reddit.com/r/sales/comments/2/",
+      "snippet": "replace nothing",
+      "date": "2 days ago"
+     },
+     {
+      "title": "Looking for payroll software recommendations",
+      "url": "https://www.reddit.com/r/smallbusiness/comments/3/",
+      "snippet": "Need a payroll provider",
+      "date": "1 day ago"
+     },
+     {
+      "title": "Can anyone recommend a payroll provider?",
+      "url": "https://www.linkedin.com/posts/x-payroll-4",
+      "snippet": "looking for help",
+      "date": "1 day ago"
+     },
+     {
+      "title": "Payroll news",
+      "url": "https://example.com/5",
+      "snippet": "looking for payroll",
+      "date": "1 day ago"
+     }
+    ],
+    "keywords": [
+     "payroll"
+    ],
+    "now": 1796119200000
+   },
+   "out": []
+  }
+ ],
+ "competitorsToWatch": [
+  {
+   "in": {
+    "monitor": {
+     "competitors": [
+      "www.HubSpot.com",
+      "pipedrive.com",
+      5
+     ]
+    },
+    "all": [
+     {
+      "domain": "hubspot.com",
+      "name": "hubspot"
+     },
+     {
+      "domain": "www.pipedrive.com",
+      "name": "pipedrive"
+     },
+     {
+      "domain": "zoho.com",
+      "name": "zoho"
+     }
+    ]
+   },
+   "out": [
+    {
+     "domain": "hubspot.com",
+     "name": "hubspot"
+    },
+    {
+     "domain": "www.pipedrive.com",
+     "name": "pipedrive"
+    }
+   ]
+  },
+  {
+   "in": {
+    "monitor": null,
+    "all": [
+     {
+      "domain": "",
+      "name": "Named"
+     }
+    ]
+   },
+   "out": [
+    {
+     "domain": "",
+     "name": "Named"
+    }
+   ]
+  }
+ ]
+}
