@@ -53,6 +53,8 @@ export async function createCampaignDraft(slug: string, name: string): Promise<{
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("create_outreach_campaign", { ws: r.ws.id, name_in: clean });
   if (error || !data) return { error: userMessage(error, "We couldn't start the campaign.") };
+  // The new draft shows in campaign pickers at once, even if adding people to it fails next.
+  refresh();
   return { id: String(data) };
 }
 

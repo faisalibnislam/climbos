@@ -708,12 +708,12 @@ function startSync(): void {
         // Nothing moves while sync is paused on this Mac (the sync center).
         await center!.round(async () => {
           const nearby = lan!.teammates().length;
-          await lan!.pullAll();
+          const pulled = await lan!.pullAll();
           let cloudError: unknown = null;
-          await cloud!.round().catch((e: unknown) => (cloudError = e));
+          const relayed = await cloud!.round().catch((e: unknown) => ((cloudError = e), null));
           await refreshSyncFacts();
           if (cloudError && nearby === 0) throw cloudError;
-          return { nearby };
+          return { nearby, applied: (pulled?.applied ?? 0) + (relayed?.applied ?? 0) };
         });
       },
     },

@@ -14,6 +14,7 @@ import { LOCAL_DIRECTORY_SQL } from "./index";
 import { DirectoryModel } from "./merged";
 import { directoryRpc } from "./rpc";
 import { DirectoryStore } from "./store";
+import { lastArrival, resetArrivals } from "../sync/arrivals";
 
 // Enrich on Directory people in Find (enrich-now.ts): the Directory record
 // itself is updated as change rows (synced to the team) and folded into the
@@ -207,6 +208,26 @@ describe("climbos_directory_enrich_now", () => {
     // A person never checked has no date.
     const cal = (await call<{ people: any[] }>("climbos_directory_search", { ws, keywords: "Cal Cedar", limit: 5 })).people[0];
     expect(cal.email_checked_at).toBeNull();
+  });
+
+  it("a teammate's change rows arriving by sync are folded in and announced to the window (sync center's lastAppliedAt)", async () => {
+    resetArrivals();
+    const cal = await idOf("cal@beta.co");
+    // As sync writes them: rows in directory_changes made on another Mac, not yet applied here.
+    await pg.db.query(
+      `insert into public.directory_changes (record_key, person_id, kind, field, value, source, confidence, made_by, workspace_id)
+       values ('e:cal@beta.co', 999999, 'edit', 'title', 'Staff Engineer', 'edit', 1, $1, $2)`,
+      [owner, ws],
+    );
+    model.startAutoApply(50);
+    try {
+      await expect.poll(() => lastArrival().at, { timeout: 20_000 }).not.toBeNull();
+    } finally {
+      await model.stop();
+    }
+    const p = (await call<{ people: any[] }>("climbos_directory_search", { ws, ids: [cal], limit: 1 })).people[0];
+    expect(p.job_title).toBe("Staff Engineer");
+    resetArrivals();
   });
 
   it("all matching: everyone a Find search matches", async () => {
