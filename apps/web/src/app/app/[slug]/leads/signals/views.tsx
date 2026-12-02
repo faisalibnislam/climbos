@@ -34,7 +34,7 @@ export const viewOf = (sp: SearchParams): SignalView => {
 export function ViewSwitch({ base, view }: { base: string; view: SignalView }) {
   return (
     <div className="max-w-full overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-      <SegmentedLinks aria-label="Signals views" size="sm" className="w-max" items={SIGNAL_VIEWS.map((v) => ({ href: v.id === "signals" ? base : `${base}?view=${v.id}`, label: v.label, active: v.id === view }))} />
+      <SegmentedLinks aria-label="Signals views" size="sm" className="w-max max-w-none!" items={SIGNAL_VIEWS.map((v) => ({ href: v.id === "signals" ? base : `${base}?view=${v.id}`, label: v.label, active: v.id === view }))} />
     </div>
   );
 }

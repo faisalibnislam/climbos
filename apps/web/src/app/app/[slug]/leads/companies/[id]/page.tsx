@@ -182,7 +182,7 @@ async function CompanyContent({ params, searchParams }: { params: Params; search
         {canEdit && !c.website && !c.domain ? <Banner tone="info">Add their website under Edit details in the ⋯ menu, so climbOS can find people and emails.</Banner> : null}
         {group.tabs.length > 1 ? (
           <div className="max-w-full overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-            <SegmentedLinks aria-label={group.label} size="sm" className="w-max" items={group.tabs.map((t) => ({ href: tabHref(base, c.id, t), label: COMPANY_TABS.find((x) => x.key === t)!.label, active: t === tab }))} />
+            <SegmentedLinks aria-label={group.label} size="sm" className="w-max max-w-none!" items={group.tabs.map((t) => ({ href: tabHref(base, c.id, t), label: COMPANY_TABS.find((x) => x.key === t)!.label, active: t === tab }))} />
           </div>
         ) : null}
         <Suspense key={`${tab}:${page}`} fallback={<PageSkeleton tiles={0} rows={4} header={false} label={LOADING[tab]} />}>

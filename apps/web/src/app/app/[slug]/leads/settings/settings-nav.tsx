@@ -71,15 +71,24 @@ export function LeadsSettingsNav({ nav, children }: { nav: SettingsNavItem[]; ch
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  // Scroll the panel (the nearest scrolling box), not the window, so the shell stays put; the
+  // section lands just under the sticky bar.
+  const bar = useRef<HTMLDivElement>(null);
   const jump = (id: string) => {
-    document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    const el = document.getElementById(id);
+    if (!el) return;
     setActive(id);
+    let box: HTMLElement | null = el.parentElement;
+    while (box && !/(auto|scroll)/.test(getComputedStyle(box).overflowY)) box = box.parentElement;
+    if (!box) return el.scrollIntoView({ behavior: "smooth", block: "start" });
+    const top = el.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop - (bar.current?.offsetHeight ?? 0) - 8;
+    box.scrollTo({ top, behavior: "smooth" });
   };
   const matching = nav.filter((n) => shown[n.id] !== false).length;
 
   return (
     <div ref={root} className="flex flex-col gap-section">
-      <div className="sticky top-0 z-10 -mx-1 flex flex-col gap-2 border-b border-line bg-surface px-1 pb-2 pt-2">
+      <div ref={bar} className="sticky top-0 z-10 -mx-1 flex flex-col gap-2 border-b border-line bg-surface px-1 pb-2 pt-2">
         <div className="flex items-center gap-2">
           <span className="relative flex max-w-md flex-1 items-center">
             <IconSearch aria-hidden className="pointer-events-none absolute left-3 size-4 text-fg-3" />

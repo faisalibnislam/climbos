@@ -86,6 +86,7 @@ describe("Leads settings nav", () => {
   it("search hides the sections without the words; the links jump to a section", async () => {
     const scroll = vi.fn();
     Element.prototype.scrollIntoView = scroll;
+    Element.prototype.scrollTo = scroll as never;
     render(
       <LeadsSettingsNav
         nav={[
@@ -133,7 +134,7 @@ describe("People: Add to list and Add to campaign", () => {
     expect(await screen.findByText("Lists hold companies, so their companies go on the list.")).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: "Leeds dentists" }));
     await waitFor(() => expect(actions.addSelectedToList).toHaveBeenCalled());
-    const fd = actions.addSelectedToList.mock.calls[0]![1] as unknown as FormData;
+    const fd = (actions.addSelectedToList.mock.calls[0] as unknown[])[1] as unknown as FormData;
     expect(fd.get("contact_ids")).toBe("p1,p2");
     expect(fd.get("list_name")).toBe("Leeds dentists");
   });
@@ -143,7 +144,7 @@ describe("People: Add to list and Add to campaign", () => {
     await userEvent.click(screen.getByRole("button", { name: /Add to campaign/ }));
     await userEvent.click(await screen.findByRole("button", { name: "Leeds accountants" }));
     await waitFor(() => expect(actions.addPeople).toHaveBeenCalledTimes(1));
-    let fd = actions.addPeople.mock.calls[0]![1] as unknown as FormData;
+    let fd = (actions.addPeople.mock.calls[0] as unknown[])[1] as unknown as FormData;
     expect([fd.get("batch_id"), fd.get("contact_ids")]).toEqual(["b-1", "p1,p2"]);
 
     await userEvent.click(screen.getByRole("button", { name: /Add to campaign/ }));
@@ -153,7 +154,7 @@ describe("People: Add to list and Add to campaign", () => {
     });
     await waitFor(() => expect(actions.createCampaignDraft).toHaveBeenCalledWith("acme", "Spring outreach"));
     await waitFor(() => expect(actions.addPeople).toHaveBeenCalledTimes(2));
-    fd = actions.addPeople.mock.calls[1]![1] as unknown as FormData;
+    fd = (actions.addPeople.mock.calls[1] as unknown[])[1] as unknown as FormData;
     expect(fd.get("batch_id")).toBe("b-new");
   });
 });
