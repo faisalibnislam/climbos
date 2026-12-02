@@ -1376,15 +1376,21 @@ fn bench_import() {
         d.chunk_bytes = mb * 1024 * 1024;
     }
     let task = then_recycle(make_import(d), "directory_import", duck.clone());
-    let (_, job) = k.start(&csv, "Bench 1", None, None);
-    let t0 = std::time::Instant::now();
-    run(&task, &job).unwrap();
-    let total = t0.elapsed().as_secs_f64();
-    let j = k.job(&job);
-    let p = &j["progress"];
-    eprintln!("status {} {}", j["status"], text(&j["error"]));
-    eprintln!("rows {}, new {}, merged {}, blocked {}, unusable {}", p["rows_read"], p["inserted"], p["merged"], p["blocked"], p["invalid"]);
-    let rr = p["rows_read"].as_f64().unwrap_or(0.0);
-    eprintln!("total {total:.1} s: {} rows/s, {:.0} MB/s", super::types::en_gb((rr / total).round()), bytes / 1e6 / total);
+    // TWICE=1 imports the same file again as a second dataset: every row then matches someone stored (the worst case
+    // for merging).
+    let passes = if std::env::var("TWICE").is_ok() { 2 } else { 1 };
+    for pass in 1..=passes {
+        eprintln!("-- import {pass}{}", if pass == 2 { " (same file again: every row matches someone stored)" } else { "" });
+        let (_, job) = k.start(&csv, &format!("Bench {pass}"), None, None);
+        let t0 = std::time::Instant::now();
+        run(&task, &job).unwrap();
+        let total = t0.elapsed().as_secs_f64();
+        let j = k.job(&job);
+        let p = &j["progress"];
+        eprintln!("status {} {}", j["status"], text(&j["error"]));
+        eprintln!("rows {}, new {}, merged {}, blocked {}, unusable {}", p["rows_read"], p["inserted"], p["merged"], p["blocked"], p["invalid"]);
+        let rr = p["rows_read"].as_f64().unwrap_or(0.0);
+        eprintln!("total {total:.1} s: {} rows/s, {:.0} MB/s", super::types::en_gb((rr / total).round()), bytes / 1e6 / total);
+    }
     eprintln!("directory on disk {:.2} GB for {} people", k.store.manifest().bytes as f64 / 1e9, k.store.manifest().totals.people);
 }
