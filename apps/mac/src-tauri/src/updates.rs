@@ -166,11 +166,9 @@ pub fn install(app: &AppHandle) -> tauri::Result<()> {
     let running = on;
 
     // The menu bar is built from data (desktop/menu.rs) with these two items in it; without it, the default menu gets them.
-    if let Some(menu) = app.menu().filter(|m| m.get(CHECK_ID).is_some()) {
-        if let Some(MenuItemKind::MenuItem(check)) = menu.get(CHECK_ID) {
-            check.set_enabled(running)?;
-        }
-        if let Some(MenuItemKind::Check(item)) = menu.get(BETA_ID) {
+    if let Some(MenuItemKind::MenuItem(check)) = crate::desktop::menu::item(app, CHECK_ID) {
+        check.set_enabled(running)?;
+        if let Some(MenuItemKind::Check(item)) = crate::desktop::menu::item(app, BETA_ID) {
             item.set_checked(beta())?;
         }
     } else {
@@ -196,9 +194,8 @@ pub fn install(app: &AppHandle) -> tauri::Result<()> {
         }
         BETA_ID => {
             // The menu has already flipped the tick; save what it shows now.
-            let on = app
-                .menu()
-                .and_then(|m| m.get(BETA_ID))
+            // (The item sits in the app menu, not at the top level: found anywhere in the menu bar.)
+            let on = crate::desktop::menu::item(app, BETA_ID)
                 .and_then(|item| item.as_check_menuitem().map(|c| c.is_checked().unwrap_or(false)))
                 .unwrap_or(!beta());
             defaults::set_bool(BETA_KEY, on);

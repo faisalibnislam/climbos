@@ -309,7 +309,7 @@ fn install_quit_item(app: &AppHandle) -> tauri::Result<()> {
     use tauri::menu::{MenuItem, MenuItemKind};
     let Some(menu) = app.menu() else { return Ok(()) };
     // The menu bar built from data (desktop/menu.rs) already has climbOS's own Quit; otherwise it replaces the standard one.
-    if menu.get(QUIT_ID).is_none() {
+    if desktop::menu::item(app, QUIT_ID).is_none() {
         let Some(MenuItemKind::Submenu(app_menu)) = menu.items()?.into_iter().next() else { return Ok(()) };
         let items = app_menu.items()?;
         let at = items.iter().position(|i| matches!(i, MenuItemKind::Predefined(p) if p.text().map(|t| t.starts_with("Quit")).unwrap_or(false)));

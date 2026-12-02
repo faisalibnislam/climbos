@@ -378,6 +378,24 @@ pub fn install(app: &AppHandle, dev: bool, beta: bool) -> tauri::Result<()> {
     Ok(())
 }
 
+/// The item `id` anywhere in the app's menu bar (Tauri's `Menu::get` looks at the top level only).
+pub fn item(app: &AppHandle, id: &str) -> Option<MenuItemKind<Wry>> {
+    fn search(items: Vec<MenuItemKind<Wry>>, id: &str) -> Option<MenuItemKind<Wry>> {
+        for i in items {
+            if i.id().as_ref() == id {
+                return Some(i);
+            }
+            if let MenuItemKind::Submenu(s) = &i {
+                if let Some(found) = s.items().ok().and_then(|inner| search(inner, id)) {
+                    return Some(found);
+                }
+            }
+        }
+        None
+    }
+    search(app.menu()?.items().ok()?, id)
+}
+
 /// Applies the page's state to every page item (and remembers it). `interface`: the interface is on screen.
 pub fn apply(app: &AppHandle, next: Option<PageState>, interface: bool) {
     let state = {
@@ -387,13 +405,12 @@ pub fn apply(app: &AppHandle, next: Option<PageState>, interface: bool) {
         }
         g.clone().unwrap_or_default()
     };
-    let Some(menu) = app.menu() else { return };
-    for item in all_items(true) {
-        if !matches!(item.action, Action::Page(_)) {
+    for spec in all_items(true) {
+        if !matches!(spec.action, Action::Page(_)) {
             continue;
         }
-        let (enabled, ticked, title) = item_state(&item, &state, interface);
-        match menu.get(item.id) {
+        let (enabled, ticked, title) = item_state(&spec, &state, interface);
+        match item(app, spec.id) {
             Some(MenuItemKind::MenuItem(m)) => {
                 let _ = m.set_enabled(enabled);
                 if m.text().ok().as_deref() != Some(title) {
@@ -411,7 +428,7 @@ pub fn apply(app: &AppHandle, next: Option<PageState>, interface: bool) {
 
 /// Shows the global Quick Add shortcut beside File › Quick Add (None: no shortcut).
 pub fn set_quick_add_key(app: &AppHandle, accelerator: Option<&str>) {
-    if let Some(MenuItemKind::MenuItem(m)) = app.menu().and_then(|menu| menu.get("file.quick-add")) {
+    if let Some(MenuItemKind::MenuItem(m)) = item(app, "file.quick-add") {
         let _ = m.set_accelerator(accelerator);
     }
 }
