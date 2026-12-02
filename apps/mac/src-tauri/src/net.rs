@@ -101,7 +101,8 @@ fn dns_error(e: hickory_resolver::net::NetError, name: &str, kind: &str) -> Stri
     err(code, format!("query{kind} {code} {name}"))
 }
 
-async fn resolve(kind: &str, name: &str, timeout_ms: u64, tries: u32) -> Result<Value, String> {
+/// Also the Rust outreach engine's MX lookups (tasks/outreach/send.rs).
+pub(crate) async fn resolve(kind: &str, name: &str, timeout_ms: u64, tries: u32) -> Result<Value, String> {
     let r = resolver(timeout_ms, tries)?;
     let rtype = match kind {
         "MX" => RecordType::MX,

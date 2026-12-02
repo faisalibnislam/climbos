@@ -1,11 +1,23 @@
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { checkWebhookUrl, isPrivateAddress, signWebhook } from "../../../../packages/webhooks/src/index";
 import { notificationEmail } from "../../../worker/src/tasks/notification-emails";
 import { digestEmail, type DigestItem } from "../../../../packages/leads/src/intel/alerts";
 import { fairOrder } from "../../../../packages/outreach/src/index";
 import { verifyUnsubscribeToken } from "../../../../packages/messaging/src/tokens";
+// The outreach engine's sending side (outreach-send.json). buildMime writes through @climbos/platform/mail, which Node
+// resolves to nodemailer; the window (and so the Rust port) uses the platform's own writer, mail.ts.
+import { buildMime, newMessageId } from "../../../worker/src/outreach/mime";
+import { envelopeRecipients } from "../../../worker/src/outreach/imap";
+import { quotedPrintable } from "../../../../packages/platform/src/mail";
+import {
+  blocks, hostFromMx, inWindow, isTimeZone, localParts, mailboxCap, nextOpenAll, nextSendAfter, nextWindowOpen, pickCampaign, pickLead, pickVariant,
+  preSendChecks, renderEmail, resolveSettings, spin, startOfLocalDay, warmupCeiling, warmupProgress, type CampaignSettings, type SendWindow,
+} from "../../../../packages/outreach/src/index";
+import { openPixel, rewriteLinks, siteClickId, textToHtml, trackingToken } from "../../../../packages/outreach/src/tracking";
+
+vi.mock("@climbos/platform/mail", async () => await import("../../../../packages/platform/src/mail"));
 import { eligibility, idempotencyKey, render, schedule, sendGuard, unsubscribeHeaders, unsubscribeToken, type Contact, type Journey, type Step } from "../../../../packages/messaging/src/index";
 
 // Parity between the window's TypeScript tasks and their Rust ports (apps/mac/src-tauri/src/tasks): each fixture
@@ -64,6 +76,66 @@ const FUNCTIONS: Record<string, Record<string, (input: never) => unknown>> = {
   "outreach.json": {
     fairOrder: (i: { due: { mailboxId: string; workspaceId: string; dueAt: number }[]; limit: number }) => fairOrder(i.due, i.limit).map((d) => d.mailboxId),
   },
+  "outreach-send.json": {
+    // The boundary is random: the fixture holds zeros in its place.
+    // Extra headers as [name, value] pairs, so their order survives JSON on the Rust side.
+    buildMime: async (i: Omit<Parameters<typeof buildMime>[0], "headers"> & { dateMs: number; headers?: [string, string][] }) => {
+      try {
+        const raw = (await buildMime({ ...i, headers: i.headers ? Object.fromEntries(i.headers) : undefined, date: new Date(i.dateMs) })).toString("utf8");
+        return raw.replace(/----climbos-[0-9a-f]{24}/g, "----climbos-000000000000000000000000");
+      } catch (e) {
+        return { error: (e as Error).message };
+      }
+    },
+    quotedPrintable: (t: string) => quotedPrintable(t),
+    newMessageId: ([from, stable]: [string, string]) => newMessageId(from, stable),
+    envelopeRecipients: (raw: string) => envelopeRecipients(Buffer.from(raw, "utf8")),
+    spin: ([text, seed]: [string, string]) => spin(text, seed),
+    pickVariant: (i: { step: Parameters<typeof pickVariant>[0]; seed: string; state: { winner?: "A" | "B" | "C" | "D" | "E" } | null }) => pickVariant(i.step, i.seed, i.state ?? undefined),
+    renderEmail: (i: Parameters<typeof renderEmail>[0] & { unsubscribeUrl: string | null }) => renderEmail({ ...i, unsubscribeUrl: i.unsubscribeUrl ?? undefined }),
+    firstBlock: (i: { subject: string; body: string; postalAddress: string; unsubscribeUrl: string | null }) => blocks(preSendChecks({ ...i, first: true }))[0]?.code ?? null,
+    resolveSettings: (i: { settings: CampaignSettings | null; fallback: string | null }) => {
+      const s = resolveSettings(i.settings, i.fallback);
+      return {
+        window: { days: s.window.days, startMinute: s.window.startMinute, endMinute: s.window.endMinute, timeZone: s.window.timeZone, recipientTime: s.window.recipientTime },
+        dailyLimit: s.dailyLimit, providerMatching: s.providerMatching, textOnly: s.textOnly, trackOpens: s.trackOpens, trackClicks: s.trackClicks, allowRisky: s.allowRisky,
+        subsequences: s.subsequences.map((x) => ({ label: x.label, steps: x.steps.length })),
+      };
+    },
+    // The Rust port is handed the click id (Postgres's md5, public.site_click_id); the answer records it.
+    rewriteLinks: (i: { body: string; secret: string; messageId: string; base: string; keep: string; siteDomains: string[] }) => ({
+      body: rewriteLinks(i.body, { secret: i.secret, messageId: i.messageId, base: i.base, keep: (u) => u === i.keep, siteDomains: i.siteDomains }),
+      clickId: siteClickId(i.messageId),
+    }),
+    openPixel: ([secret, messageId, base]: [string, string, string]) => openPixel({ secret, messageId, base }),
+    textToHtml: (t: string) => textToHtml(t),
+    hostFromMx: (mx: string[]) => hostFromMx(mx),
+    pickLead: (i: { cands: Parameters<typeof pickLead>[0]; provider: "gmail" | "outlook"; lastDomain: string | null; providerMatching: boolean }) =>
+      pickLead(i.cands, { provider: i.provider, lastDomain: i.lastDomain }, i.providerMatching)?.id ?? null,
+    // JSON has no Infinity: null stands for a campaign without a daily limit.
+    pickCampaign: (turns: { id: string; lastSentAt: number | null; remainingToday: number | null; approvedAt: number }[]) =>
+      pickCampaign(turns.map((t) => ({ ...t, remainingToday: t.remainingToday ?? Number.POSITIVE_INFINITY })))?.id ?? null,
+    mailboxCap: (i: { dailyLimit: number; platformMax: number; band: "healthy" | "watch" | "throttled" | "blocked" | null; warmupCeiling: number | null }) =>
+      mailboxCap({ dailyLimit: i.dailyLimit, platformMax: i.platformMax, band: i.band ?? "healthy", warmupCeiling: i.warmupCeiling }),
+    // engine.ts warmupGate (not exported), word for word.
+    warmupGate: (i: { enabled: boolean; startedAt: number | null; slow: boolean; now: number; dailyLimit: number }) => {
+      if (!i.enabled || !i.startedAt) return null;
+      const p = warmupProgress(new Date(i.startedAt), new Date(i.now), i.slow);
+      if (p.ready) return null;
+      return warmupCeiling(p.day, 0, i.dailyLimit);
+    },
+    trackingToken: ([secret, messageId, kind, url]: [string, string, "o" | "c", string | null]) => trackingToken(secret, messageId, kind, url ?? undefined),
+    localParts: ([at, tz]: [string, string | null]) => localParts(new Date(at), tz),
+    inWindow: (i: { at: string; window: SendWindow }) => inWindow(new Date(i.at), i.window),
+    nextWindowOpen: (i: { at: string; window: SendWindow }) => nextWindowOpen(new Date(i.at), i.window)?.toISOString() ?? null,
+    nextOpenAll: (i: { at: string; windows: SendWindow[] }) => nextOpenAll(new Date(i.at), i.windows)?.toISOString() ?? null,
+    startOfLocalDay: ([at, tz]: [string, string | null]) => startOfLocalDay(new Date(at), tz).toISOString(),
+    nextSendAfter: (i: { at: string; min: number; random: number; rand: number[] }) => {
+      let k = 0;
+      return nextSendAfter(new Date(i.at), { minGapMinutes: i.min, randomGapMinutes: i.random }, () => i.rand[k++ % i.rand.length]!).toISOString();
+    },
+    isTimeZone: (tz: string) => isTimeZone(tz),
+  },
   "notification-emails.json": {
     notificationEmail: (i: { title: string; body: string | null; link: string | null; name: string | null; appUrl: string }) =>
       notificationEmail({ id: "x", user_id: "u", kind: "k", email: "a@b.test", title: i.title, body: i.body, link: i.link, name: i.name }, i.appUrl),
@@ -77,13 +149,14 @@ describe("Rust task parity fixtures", () => {
   });
 
   for (const [file, fns] of Object.entries(FUNCTIONS)) {
-    it(`${file}: TypeScript gives the recorded answers`, () => {
+    it(`${file}: TypeScript gives the recorded answers`, async () => {
       const path = join(DIR, file);
       const fixture = JSON.parse(readFileSync(path, "utf8")) as Record<string, Case[]>;
       expect(Object.keys(fixture).sort()).toEqual(Object.keys(fns).sort());
       for (const [name, cases] of Object.entries(fixture)) {
         for (const c of cases) {
-          const got = fns[name]!(c.in as never) ?? null;
+          // Some answers are promises (buildMime).
+          const got = (await fns[name]!(c.in as never)) ?? null;
           if (WRITE) c.out = got;
           else expect(got, `${name}(${JSON.stringify(c.in)})`).toEqual(c.out);
         }

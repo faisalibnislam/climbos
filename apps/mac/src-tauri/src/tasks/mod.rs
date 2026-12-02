@@ -28,6 +28,8 @@ pub mod messaging;
 pub mod notification_emails;
 pub mod outreach_tick;
 pub mod outreach_unsubscribes;
+// The outreach engine's sending side (native-outreach).
+pub mod outreach;
 pub mod webhooks;
 
 #[cfg(test)]
@@ -190,6 +192,9 @@ pub const TASKS: &[(&str, TaskFn)] = &[
     ("outreach_tick", outreach_tick::outreach_tick),
     // Unsubscribes from the team's relay (apps/mac/src/engine/outreach-links.ts), with native-sync's team.
     ("outreach_unsubscribes_pull", outreach_unsubscribes::outreach_unsubscribes_pull),
+    // The outreach engine's sends (apps/worker/src/outreach/engine.ts sendNext; native-outreach): one email at most per
+    // run, only for campaigns whose approval still matches.
+    ("outreach_send", outreach::send::outreach_send),
 ];
 
 /// The kinds in [`TASKS`].
