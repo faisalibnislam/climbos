@@ -1,9 +1,10 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "What the climbOS window may use from its local pages: the launch and sign-in screen (tauri://) and, in window mode, the interface on the shell's climbos:// scheme (app_scheme.rs), which Tauri also counts as local. Tauri's core (events, the window's own getters) and notifications (the notification plugin replaces the page's Notification object, which pages read); no file, HTTP or start-at-login access for the interface (stage 5 step 1). The engine commands (engine_send, engine_restart) check for the launch page themselves. The page-reader windows and the background window aren't 'main'.",
+  "description": "What the climbOS window may use from its local pages: the launch and sign-in screen (tauri://) and, in window mode, the interface on the shell's climbos:// scheme (app_scheme.rs), which Tauri also counts as local. Tauri's core (events, the window's own getters) and notifications (the notification plugin replaces the page's Notification object, which pages read); no file, HTTP or start-at-login access for the interface (stage 5 step 1). The engine commands (engine_send, engine_restart) check for the launch page themselves. The page-reader windows and the background window aren't 'main'. The quick-add panel (src/desktop/quick_add.rs) shows the interface's /quick-add page and gets the same.",
   "windows": [
-    "main"
+    "main",
+    "quick-add"
   ],
   "permissions": [
     "core:default",

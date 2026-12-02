@@ -8,6 +8,7 @@ fn main() {
     if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
         build_updates(&manifest);
         build_capability(&manifest);
+        build_chrome(&manifest);
         link_compiler_runtime();
     }
     tauri_build::build()
@@ -127,6 +128,37 @@ fn build_capability(manifest: &Path) {
     println!("cargo:rustc-link-lib=static=climbos_capability");
     println!("cargo:rustc-link-lib=framework=IOKit");
     println!("cargo:rustc-link-lib=framework=Network");
+}
+
+/// Compiles native/Chrome.swift (the window buttons, drag areas, Quick Add's shortcut and panel, Share, file drag-out
+/// and the menu bar icon's images; src/desktop/native.rs) into its own static library. Only system frameworks.
+fn build_chrome(manifest: &Path) {
+    let source = manifest.join("native/Chrome.swift");
+    println!("cargo:rerun-if-changed={}", source.display());
+    let out = PathBuf::from(env::var("OUT_DIR").unwrap());
+    let arch = match env::var("CARGO_CFG_TARGET_ARCH").unwrap().as_str() {
+        "aarch64" => "arm64",
+        other => other,
+    }
+    .to_string();
+    // Swift 5 mode: AppKit's delegate protocols are main-actor ones, and the file hops to the main thread itself.
+    let status = Command::new("xcrun")
+        .args(["swiftc", "-parse-as-library", "-emit-library", "-static", "-O", "-whole-module-optimization"])
+        .args(["-module-name", "ClimbosChrome", "-swift-version", "5"])
+        .arg("-target")
+        .arg(format!("{arch}-apple-macos26.0"))
+        .arg("-module-cache-path")
+        .arg(out.join("module-cache"))
+        .arg(&source)
+        .arg("-o")
+        .arg(out.join("libclimbos_chrome.a"))
+        .status()
+        .expect("Couldn't run swiftc (install Xcode)");
+    assert!(status.success(), "swiftc failed on native/Chrome.swift");
+    println!("cargo:rustc-link-lib=static=climbos_chrome");
+    println!("cargo:rustc-link-lib=framework=AppKit");
+    println!("cargo:rustc-link-lib=framework=Carbon");
+    println!("cargo:rustc-link-lib=framework=UniformTypeIdentifiers");
 }
 
 fn xcrun(args: &[&str]) -> String {

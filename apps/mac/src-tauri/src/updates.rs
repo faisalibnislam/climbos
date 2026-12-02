@@ -140,7 +140,8 @@ mod sparkle {
     }
 }
 
-fn beta() -> bool {
+/// Whether Get Beta Updates is ticked (the menu bar starts with it).
+pub fn beta() -> bool {
     defaults::get_bool(BETA_KEY)
 }
 
@@ -164,15 +165,25 @@ pub fn install(app: &AppHandle) -> tauri::Result<()> {
     }
     let running = on;
 
-    let menu = Menu::default(app)?;
-    if let Some(MenuItemKind::Submenu(app_menu)) = menu.items()?.into_iter().next() {
-        let check = MenuItem::with_id(app, CHECK_ID, "Check for Updates…", running, None::<&str>)?;
-        let beta_item = CheckMenuItem::with_id(app, BETA_ID, "Get Beta Updates", true, beta(), None::<&str>)?;
-        // Right after About.
-        app_menu.insert(&check, 1)?;
-        app_menu.insert(&beta_item, 2)?;
+    // The menu bar is built from data (desktop/menu.rs) with these two items in it; without it, the default menu gets them.
+    if let Some(menu) = app.menu().filter(|m| m.get(CHECK_ID).is_some()) {
+        if let Some(MenuItemKind::MenuItem(check)) = menu.get(CHECK_ID) {
+            check.set_enabled(running)?;
+        }
+        if let Some(MenuItemKind::Check(item)) = menu.get(BETA_ID) {
+            item.set_checked(beta())?;
+        }
+    } else {
+        let menu = Menu::default(app)?;
+        if let Some(MenuItemKind::Submenu(app_menu)) = menu.items()?.into_iter().next() {
+            let check = MenuItem::with_id(app, CHECK_ID, "Check for Updates…", running, None::<&str>)?;
+            let beta_item = CheckMenuItem::with_id(app, BETA_ID, "Get Beta Updates", true, beta(), None::<&str>)?;
+            // Right after About.
+            app_menu.insert(&check, 1)?;
+            app_menu.insert(&beta_item, 2)?;
+        }
+        app.set_menu(menu)?;
     }
-    app.set_menu(menu)?;
     app.on_menu_event(move |app, event| match event.id().as_ref() {
         CHECK_ID => {
             #[cfg(target_os = "macos")]
