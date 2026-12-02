@@ -28,6 +28,8 @@ export type BgConfig = {
   memTrace?: string | null;
   /** How PGlite reaches its files (CLIMBOS_PG_FS): "direct" (on demand, pg-direct.ts) or "memfs" (all in memory, pg-files.ts). */
   pgFs: "direct" | "memfs";
+  /** The job kinds the shell's Rust runner runs on native PostgreSQL (src-tauri/src/api/jobs.rs): this window's runner leaves them alone. */
+  rustJobs?: string[];
 };
 
 export type HttpEvent = { id: string; port: number; method: string; path: string; body: string };
@@ -66,6 +68,8 @@ export const shell = {
     invoke<void>("bridge_reply", { requestId, result: "result" in outcome ? (outcome.result ?? null) : null, error: "error" in outcome ? outcome.error : null })),
   bridgeEvent: (params: Record<string, unknown>) => invoke<void>("bridge_event", { params }),
   windowEvent: (event: "show_launch" | "focus") => invoke<void>("bg_window_event", { event }),
+  /** The worker environment for the Rust tasks (what this window's tasks read from process.env). */
+  setTaskEnv: (env: Record<string, string>) => invoke<void>("tasks_set_env", { env }),
 
   on<T>(event: string, fn: (payload: T) => void): Promise<UnlistenFn> {
     return listen<T>(event, (e) => {

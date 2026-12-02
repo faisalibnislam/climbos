@@ -33,16 +33,22 @@ use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, Url};
 
 mod alerts;
+// climbOS's API in Rust: the climbos:// endpoints, caller auth, the job runner (api/, native-api).
+pub mod api;
 mod app_feel;
 mod app_scheme;
 mod background;
 mod compute;
 mod datalock;
+// Admin › Data in Rust (src/data/, native-data branch).
+pub mod data;
 // Native PostgreSQL: the server (postgres.rs), the one-time move from PGlite (postgres_move.rs) and the database
 // service everything else uses (db/).
 pub mod db;
 // The Directory in Rust (src/directory/, native-directory).
 pub mod directory;
+// The local Supabase stand-in in Rust (/rest/v1, /auth/v1, /storage/v1; gateway/mod.rs), native-gateway.
+pub mod gateway;
 mod postgres;
 mod postgres_move;
 mod logfile;
@@ -56,6 +62,12 @@ mod page_reader;
 mod perf;
 mod pgfs;
 mod updates;
+// The background window's job kinds in Rust (native/1.5 Phase 3b-2, native-jobs): tasks/, registered with the job runner.
+pub mod tasks;
+// Team sync, sign-in and the runtime's lifecycle in Rust (docs/native-rust-plan.md Phase 3b-1, branch native-sync).
+pub mod sync;
+pub mod account;
+pub mod runtime;
 
 struct Running {
     child: Child,
@@ -301,6 +313,8 @@ fn quit_cleanly(app: &AppHandle, code: Option<i32>) {
         let t0 = Instant::now();
         let closed = background::close_database(&app, Duration::from_secs(10));
         eprintln!("[quit] database {} in {} ms", if closed { "closed" } else { "not closed (timed out)" }, t0.elapsed().as_millis());
+        // Team sync's loops and LAN server (runtime/), before the database goes.
+        runtime::shutdown();
         // Native PostgreSQL: a fast shutdown once nothing uses it (postgres.rs).
         postgres::shutdown(Duration::from_secs(10));
         if code == Some(tauri::RESTART_EXIT_CODE) {
@@ -648,6 +662,10 @@ pub fn run() {
             db::db_tx_commit,
             db::db_tx_rollback,
             db::db_listen,
+            // The worker environment the window hands over to the Rust job kinds (tasks/, native-jobs).
+            tasks::tasks_set_env,
+            // Team sync, sign-in and the launch steps in Rust (runtime/, native-sync): the background window's line in.
+            runtime::commands::rt_call,
         ])
         .setup(|app| {
             // The window's first page; if the webview can't say yet, the dev server's or the bundled page's address.
@@ -686,6 +704,14 @@ pub fn run() {
             if let Some(data) = &data {
                 logfile::install(data, &app.package_info().version.to_string());
             }
+            // The Rust gateway's data folder (keys, sign-in key, storage); native-gateway.
+            if let Some(data) = data.clone() {
+                gateway::install(data);
+            }
+            // The API in Rust (api/): its router, endpoints and job kinds, before any window asks.
+            if let Some(data) = data.clone() {
+                api::install(app.handle(), data);
+            }
             if let Some(data) = data.clone() {
                 if let Err(e) = background::install(app.handle(), data) {
                     eprintln!("{e}");
@@ -707,12 +733,22 @@ pub fn run() {
             // Native PostgreSQL starts first (postgres.rs); the engine starts once it's ready (or climbOS stays on
             // PGlite), so it gets the socket's address.
             let start = |app: &AppHandle| {
+                // The Rust job runner, on native PostgreSQL only (api/jobs.rs); nothing to do without Rust kinds.
+                api::jobs::start_app_runner();
                 if let Err(e) = start_engine(app) {
                     eprintln!("{e}");
                 }
             };
             match data {
-                Some(data) => postgres::install(app.handle(), data, start),
+                Some(data) => {
+                    // Team sync and sign-in in Rust (runtime/, native-sync) once native PostgreSQL is ready.
+                    let runtime_data = data.clone();
+                    let start = move |app: &AppHandle| {
+                        runtime::install(app, runtime_data);
+                        start(app);
+                    };
+                    postgres::install(app.handle(), data, start)
+                }
                 None => start(app.handle()),
             }
             Ok(())
@@ -732,6 +768,8 @@ pub fn run() {
             }
             if let RunEvent::Exit = event {
                 stop_engine(app);
+                runtime::shutdown();
+                api::jobs::stop_app_runner(Duration::from_secs(5));
                 postgres::shutdown(Duration::from_secs(10));
                 compute::shutdown();
                 models::unload_all();

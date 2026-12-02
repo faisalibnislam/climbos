@@ -36,7 +36,7 @@ pub const DATABASE: &str = "climbos";
 pub const PORT: u16 = 5432;
 /// Connections the app's pool may hold (the server allows 30: the Node engine's pool, the listener and the owner's
 /// maintenance connection take the rest).
-const POOL_MAX: usize = 16;
+const POOL_MAX: usize = 8;
 const LOG_MAX_BYTES: u64 = 20 * 1024 * 1024;
 /// How long a start may take before climbOS gives up (crash recovery of a large database can take a while).
 const START_TIMEOUT: Duration = Duration::from_secs(600);
@@ -123,10 +123,12 @@ pub fn status_json() -> Value {
     })
 }
 
-/// Settings for the Node engine, which connects to the socket itself with `pg` (empty unless native Postgres is ready).
+/// Settings for the Node engine, which connects to the socket itself with `pg`. The engine starts beside the database
+/// (it waits for the background window anyway, whose status says whether the database is native), so these are set
+/// whenever native PostgreSQL is in play.
 pub fn engine_env() -> Vec<(&'static str, String)> {
     match (status(), TARGET.get()) {
-        (Status::Ready, Some(t)) => vec![
+        (Status::Starting(_) | Status::Ready, Some(t)) => vec![
             ("CLIMBOS_PG_SOCKET", t.socket_dir.display().to_string()),
             ("CLIMBOS_PG_PORT", PORT.to_string()),
             ("CLIMBOS_PG_DATABASE", DATABASE.to_string()),
@@ -199,7 +201,15 @@ log_line_prefix = '%m [%p] '\n\
 log_min_duration_statement = 3000\n\
 log_checkpoints = off\n\
 dynamic_shared_memory_type = posix\n\
-huge_pages = off\n",
+huge_pages = off\n\
+# Fewer helper processes on a desktop: plain reads instead of I/O workers, no replication.\n\
+io_method = sync\n\
+wal_level = minimal\n\
+max_wal_senders = 0\n\
+max_logical_replication_workers = 0\n\
+max_worker_processes = 4\n\
+max_parallel_workers_per_gather = 1\n\
+autovacuum_max_workers = 2\n",
         socket.display().to_string().replace('\'', "''")
     )
 }
@@ -384,16 +394,22 @@ fn launch(app: &AppHandle, step: &str, detail: &str, progress: Option<(u64, u64)
     let _ = app.emit("engine", line.to_string());
 }
 
-/// Starts the database off the main thread; `then` runs once it's ready, on PGlite or failed (lib.rs starts the
-/// engine there, so the engine gets the socket's address).
+/// Starts the database off the main thread and runs `then` (lib.rs starts the engine, which gets the socket's address
+/// and waits for the background window, which waits for the database).
 pub fn install(app: &AppHandle, data: PathBuf, then: impl FnOnce(&AppHandle) + Send + 'static) {
-    if std::env::var("CLIMBOS_DB").as_deref() == Ok("pglite") {
-        set_status(Status::Fallback("CLIMBOS_DB=pglite".into()));
+    // The socket's address is known before the server is up: the engine starts now, beside it.
+    let _ = TARGET.set(Target { socket_dir: socket_dir(&data), port: PORT, database: DATABASE.into(), user: APP_ROLE.into() });
+    // CLIMBOS_DB=pglite, and the Node runtime of 1.1 or the PGlite benchmark (background.rs modes), keep PGlite and
+    // leave `<data>/pg` where it is.
+    let pglite = std::env::var("CLIMBOS_DB").as_deref() == Ok("pglite") || crate::background::mode() != "window";
+    if pglite {
+        set_status(Status::Fallback(format!("PGlite asked for (CLIMBOS_DB={}, runtime {})", std::env::var("CLIMBOS_DB").unwrap_or_default(), crate::background::mode())));
         then(app);
         return;
     }
-    let app = app.clone();
+    let handle = app.clone();
     std::thread::spawn(move || {
+        let app = handle;
         let t0 = Instant::now();
         let result = tauri::async_runtime::block_on(open(&app, &data));
         match result {
@@ -412,8 +428,8 @@ pub fn install(app: &AppHandle, data: PathBuf, then: impl FnOnce(&AppHandle) + S
             }
         }
         crate::perf::mark("database");
-        then(&app);
     });
+    then(app);
 }
 
 enum Outcome {
@@ -424,6 +440,7 @@ enum Outcome {
 async fn open(app: &AppHandle, data: &Path) -> Result<(), Outcome> {
     let cluster = cluster_dir(data);
     let socket = socket_dir(data);
+    let _ = TARGET.set(Target { socket_dir: socket.clone(), port: PORT, database: DATABASE.into(), user: APP_ROLE.into() });
     let has_native = cluster.join("PG_VERSION").is_file();
     // Until the data has moved, any problem means staying on PGlite; afterwards it's a failure to show.
     let fail = |why: String| if has_native { Outcome::Failed(why) } else { Outcome::Fallback(why) };
@@ -473,7 +490,6 @@ async fn open(app: &AppHandle, data: &Path) -> Result<(), Outcome> {
     .map_err(fail)?;
 
     let target = Target { socket_dir: socket, port: PORT, database: DATABASE.into(), user: APP_ROLE.into() };
-    let _ = TARGET.set(target.clone());
     db::open(Some(app.clone()), target, POOL_MAX).await.map_err(|e| fail(e.message))?;
     Ok(())
 }

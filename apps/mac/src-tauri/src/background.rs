@@ -329,6 +329,8 @@ pub fn bg_config(app: AppHandle, webview: Webview) -> Result<Value, String> {
         "memTrace": env("CLIMBOS_MEM_TRACE"),
         // How PGlite reaches its files: "direct" (pgfs.rs, on demand) or "memfs" (stage 3: every file in memory).
         "pgFs": env("CLIMBOS_PG_FS").unwrap_or_else(|| "direct".into()),
+        // The job kinds the Rust runner runs on native PostgreSQL (api/jobs.rs): the window's runner leaves them alone.
+        "rustJobs": crate::api::jobs::rust_kinds(),
     }))
 }
 
@@ -904,6 +906,11 @@ pub fn data_call(app: &AppHandle, from: &str, meta: String, body: &[u8], wait: D
     if mode() != "window" {
         return Err("The in-window data layer is off (CLIMBOS_RUNTIME=node).".into());
     }
+    // native-gateway: /rest, /auth and /storage answered by the Rust gateway (gateway/mod.rs) once the window is
+    // ready; CLIMBOS_GATEWAY=window keeps them here.
+    if let Some(packed) = crate::gateway::try_data_call(from, &meta, body) {
+        return Ok(packed);
+    }
     let id = format!("data-{}", NEXT.fetch_add(1, Ordering::Relaxed));
     let (tx, rx) = mpsc::channel();
     data_pending(|m| m.insert(id.clone(), tx));
@@ -939,9 +946,39 @@ pub fn forward_from_engine(app: &AppHandle, request_id: String, command: String,
     }
 }
 
+/// Answers to Rust's own questions to the window (`rust:<n>` request ids, [`window_request`]).
+type Asks = HashMap<String, mpsc::Sender<Result<Value, String>>>;
+static RUST_ASKS: Mutex<Option<Asks>> = Mutex::new(None);
+
+/// Asks the background window what the engine asks it (`window.local-api`, …) and waits for its answer: the bridge
+/// the Node engine uses, for Rust (api/).
+pub fn window_request(app: &AppHandle, command: &str, params: Value, wait: Duration) -> Result<Value, String> {
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    let id = format!("rust:{}", NEXT.fetch_add(1, Ordering::Relaxed));
+    let (tx, rx) = mpsc::channel();
+    RUST_ASKS.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashMap::new).insert(id.clone(), tx);
+    let payload = json!({ "requestId": id, "command": command, "params": params });
+    let out = if app.emit_to(LABEL, "climbos://bridge", payload).is_err() {
+        Err("The background window isn't running.".to_string())
+    } else {
+        rx.recv_timeout(wait).unwrap_or_else(|_| Err("The background window didn't answer.".into()))
+    };
+    RUST_ASKS.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashMap::new).remove(&id);
+    out
+}
+
 #[tauri::command]
 pub fn bridge_reply(app: AppHandle, webview: Webview, request_id: String, result: Option<Value>, error: Option<String>) -> Result<(), String> {
     guard(&webview)?;
+    if request_id.starts_with("rust:") {
+        if let Some(tx) = RUST_ASKS.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashMap::new).remove(&request_id) {
+            let _ = tx.send(match error {
+                Some(e) => Err(e),
+                None => Ok(result.unwrap_or(Value::Null)),
+            });
+        }
+        return Ok(());
+    }
     let params = match error {
         Some(e) => json!({ "requestId": request_id, "error": e }),
         None => json!({ "requestId": request_id, "result": result.unwrap_or(Value::Null) }),
@@ -954,6 +991,16 @@ pub fn bridge_reply(app: AppHandle, webview: Webview, request_id: String, result
 #[tauri::command]
 pub fn bridge_event(app: AppHandle, webview: Webview, params: Value) -> Result<(), String> {
     guard(&webview)?;
+    // native-gateway: the Rust gateway follows the window's readiness and who is signed in.
+    crate::gateway::on_window_event(&params);
+    // Who is signed in, for the API's callers (api/auth.rs).
+    if params.get("topic").and_then(Value::as_str) == Some("user") {
+        crate::api::auth::person_changed(params.get("user").unwrap_or(&Value::Null));
+    }
+    // Whether this Mac holds the sending lease, for the Rust runner's cron (api/jobs.rs).
+    if params.get("topic").and_then(Value::as_str) == Some("lease") {
+        crate::api::jobs::set_sending_here(params.get("held").and_then(Value::as_bool).unwrap_or(false));
+    }
     crate::send_to_engine(&app, &json!({ "id": 0, "method": "shell.event", "params": params }));
     Ok(())
 }

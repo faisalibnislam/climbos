@@ -7,6 +7,9 @@
 // (jobs-core.ts), so a Mac can stop working the moment its person comes back.
 //
 // No Node APIs: the background window and the engine share it.
+//
+// native/1.5 (Phase 3b-2): kinds ported to Rust are listed in src-tauri/src/tasks/mod.rs TASKS and registered with the
+// Rust runner (src-tauri/src/api/jobs.rs); on native Postgres the window's runner leaves them alone (bg_config rustJobs).
 
 export type Needs = {
   /** Reaches the internet (any outside request). */

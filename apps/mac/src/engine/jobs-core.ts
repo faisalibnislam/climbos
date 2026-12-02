@@ -69,6 +69,9 @@ export const JOBS_SCHEMA = `
     return j;
   end;
   $$;
+  -- Queueing a job from code running as service_role (the outreach engine's defaultEnqueue) needs to see the schema;
+  -- add_job itself is security definer.
+  grant usage on schema graphile_worker to service_role;
 `;
 
 type JobRow = {
@@ -155,6 +158,11 @@ export type JobRunnerOptions = {
    * null claims any. Others stay queued for a runner that can (docs/local-compute-plan.md).
    */
   claimable?: () => string[] | null;
+  /**
+   * Kinds another runner owns (the shell's Rust runner, src-tauri/src/api/jobs.rs): never claimed here, and their
+   * locks are left alone at start (that runner may be running them now).
+   */
+  foreign?: string[];
   /** How long a cancelled run has to stop before it is let go and its job handed back (default 1 s). */
   cancelGraceMs?: number;
   /**
@@ -187,6 +195,7 @@ export class JobRunnerCore {
     this.cron = parseCrontab(typeof lines === "string" ? lines.split("\n") : lines);
     this.concurrency = opts.concurrency ?? 4;
     this.claimable = opts.claimable ?? (() => null);
+    this.foreign = opts.foreign ?? [];
     this.cancelGraceMs = opts.cancelGraceMs ?? 1000;
     this.launch = opts.launch ?? null;
   }
@@ -202,6 +211,7 @@ export class JobRunnerCore {
   }
 
   private readonly claimable: () => string[] | null;
+  private readonly foreign: string[];
   private readonly cancelGraceMs: number;
 
   private readonly concurrency: number;
@@ -212,7 +222,7 @@ export class JobRunnerCore {
   async start(): Promise<void> {
     await this.db.exec(JOBS_SCHEMA);
     // A crash may have left jobs marked as running; nothing else runs them, so release them.
-    await this.db.query("update graphile_worker.local_jobs set locked_at = null where locked_at is not null");
+    await this.db.query("update graphile_worker.local_jobs set locked_at = null where locked_at is not null and not (task_identifier = any($1::text[]))", [this.foreign]);
     this.startedAt = Date.now();
     this.unlisten = await this.db.listen("climbos_jobs", () => this.poke());
     this.scheduleCron();
@@ -311,11 +321,12 @@ export class JobRunnerCore {
                and (j.queue_name is null or not (j.queue_name = any($1::text[])))
                and (j.queue_name is null or not exists (select 1 from graphile_worker.local_jobs b where b.queue_name = j.queue_name and b.locked_at is not null))
                and ($2::text[] is null or j.task_identifier = any($2::text[]))
+               and not (j.task_identifier = any($3::text[]))
              order by j.run_at, j.id limit 1
              for update skip locked
           )
           returning id::text, task_identifier, payload, queue_name, run_at::text, attempts, max_attempts, key`,
-        [busyQueues, kinds],
+        [busyQueues, kinds, this.foreign],
       );
     });
     return r.rows[0] ?? null;
