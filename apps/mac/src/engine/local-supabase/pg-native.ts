@@ -23,6 +23,8 @@ export type NativeConnect = {
   mode?: "single" | "pool";
   /** Pool size in "pool" mode. */
   max?: number;
+  /** "pool" mode: an unused connection closes after this long (each one is a Postgres process). */
+  idleMs?: number;
   applicationName?: string;
 };
 
@@ -98,7 +100,7 @@ export async function connectNative(c: NativeConnect): Promise<NativeDb> {
   const mode = c.mode ?? "single";
   const arrays = new Map<number, number>();
   const single = mode === "single" ? new pg.Client(clientConfig(c, arrays)) : null;
-  const pool = mode === "pool" ? new pg.Pool({ ...clientConfig(c, arrays), max: c.max ?? 8, idleTimeoutMillis: 30_000 }) : null;
+  const pool = mode === "pool" ? new pg.Pool({ ...clientConfig(c, arrays), max: c.max ?? 8, idleTimeoutMillis: c.idleMs ?? 30_000 }) : null;
   if (single) await single.connect();
   await loadArrayTypes(single ?? pool!, arrays);
   const lock = new Mutex();

@@ -97,7 +97,7 @@ export async function startRuntime(config: BgConfig, events: { launch(p: LaunchP
   // An hour, not ten minutes: native PostgreSQL may be moving a PGlite database first (postgres_move.rs), and on the
   // PGlite fallback opening replays the log since the last checkpoint. Native PostgreSQL checkpoints, vacuums and
   // analyzes by itself; the fallback closes PGlite cleanly at quit.
-  const { pg } = await step("opening_database", 60 * MINUTE, () => openWindowDb(setLaunch, config.pgFs === "memfs" ? "memfs" : "direct"));
+  const { pg, native: nativeDb } = await step("opening_database", 60 * MINUTE, () => openWindowDb(setLaunch, config.pgFs === "memfs" ? "memfs" : "direct"));
   // CLIMBOS_MEM_TRACE (checks only): where this window's memory goes (mem-trace.ts).
   let runningJobs: () => string[] = () => [];
   if (config.memTrace && !parking) traceMemory({ running: () => runningJobs(), log: (line) => console.log(line) });
@@ -483,6 +483,8 @@ export async function startRuntime(config: BgConfig, events: { launch(p: LaunchP
     syncState: () => sync.current,
     status: () => ({
       launch,
+      // Which database the window opened: the engine connects to native PostgreSQL itself, or goes through the window.
+      db: nativeDb ? "native" : "pglite",
       user,
       team: team ? { teamId: team.teamId, deviceId: team.deviceId, isSender } : null,
       // For the engine's relay calls (website events, unsubscribe links): the whole team, over the bridge only.
