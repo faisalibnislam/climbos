@@ -10,6 +10,7 @@ import { CLIMBOS_LOCAL } from "@/lib/supabase/env";
 import { cleanupSummary } from "@climbos/leads/clean";
 import { AutoRefresh } from "./auto-refresh";
 import { LiveDirectoryJob } from "./live-job";
+import { JobNote, RetryJob } from "./job-extras";
 import { PossibleDuplicates, TrustRanking } from "./merged";
 import { AI_CLEAN_STAGES, AiCleanup } from "./ai-cleanup";
 import { UploadDataset } from "./upload-dataset";
@@ -293,14 +294,17 @@ function JobRow({ j }: { j: AdminDirectoryJob }) {
           {j.requested_by_email ? `, ${j.requested_by_email}` : ""}
           {j.attempts > 1 ? `, attempt ${j.attempts}` : ""}
           {p.stopped_early ? ", stopped at its time limit: start it again to carry on" : ""}
-          {p.note ? `, ${String(p.note)}` : ""}
+          {p.note && !CLIMBOS_LOCAL ? `, ${String(p.note)}` : ""}
         </p>
+        {CLIMBOS_LOCAL ? <JobNote note={p.note} link={p.setup_link} /> : null}
         {j.error ? <p className="text-meta text-red">{j.error}</p> : null}
       </div>
       {j.status === "queued" || j.status === "running" ? (
         <ActionForm action={stopDirectoryJob} submit="Stop" pending="Stopping…" size="sm" variant="secondary" inline confirm="Stop this job? What it already did stays.">
           <input type="hidden" name="id" value={j.id} />
         </ActionForm>
+      ) : CLIMBOS_LOCAL && j.status === "failed" ? (
+        <RetryJob id={j.id} />
       ) : null}
     </li>
   );

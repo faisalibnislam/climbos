@@ -128,11 +128,28 @@ export type LocalEnrichProgress = {
   finished: boolean;
   stopped_early: boolean;
   note?: string;
+  /** Where the note's keys are set up (Admin › API keys), when the note says something is missing. */
+  setup_link?: string;
   stage: string;
   detail: string;
   percent: number;
   history: string[];
 };
+
+/** Admin › API keys, where the web search and Reacher keys are set on this Mac. */
+export const SETUP_LINK = "/admin/keys";
+
+/**
+ * Why a run makes no LinkedIn lookups or mailbox checks, in plain words (null when it makes both). Shown in the job row
+ * with a link to Admin › API keys, so "0 of 0 searches" says what to do.
+ */
+export function enrichSetupNote(o: { budget: number; search: boolean; reacher: boolean }): string | undefined {
+  const parts: string[] = [];
+  if (o.budget > 0 && !o.search) parts.push("No LinkedIn lookups: add a web search key (Serper, Brave Search or DataForSEO) in Admin › API keys.");
+  else if (o.budget === 0) parts.push(o.search ? "No LinkedIn lookups: this run's search budget was 0." : "No LinkedIn lookups: this run's search budget was 0, and no web search key (Serper, Brave Search or DataForSEO) is set in Admin › API keys.");
+  if (!o.reacher) parts.push("Mailbox checks are off: add the Reacher key in Admin › API keys; until then only the free checks (format, mail servers, throwaway domains) run.");
+  return parts.length ? parts.join(" ") : undefined;
+}
 
 type Person = {
   id: number;
@@ -176,7 +193,7 @@ async function mapLimit<T, R>(items: readonly T[], limit: number, fn: (item: T) 
 
 export function makeLocalDirectoryEnrich(deps: LocalEnrichDeps) {
   const check = deps.checkEmail ?? ((email: string, mxCache: MxCache) => defaultCheckEmail(email, { resolveMx: nodeMxResolver, mxCache }));
-  const batchSize = Math.min(Math.max(deps.batchSize ?? 500, 1), 5000);
+  const fixedBatch = deps.batchSize ? Math.min(Math.max(deps.batchSize, 1), 5000) : null;
   const concurrency = Math.min(Math.max(deps.concurrency ?? 16, 1), 64);
   const every = deps.progressEveryMs ?? 500;
   const polite = () => new PoliteQueue(deps.domainGapMs ?? 5000, Math.min(Math.max(deps.verifierConcurrency ?? 4, 1), 32));
@@ -218,13 +235,15 @@ export function makeLocalDirectoryEnrich(deps: LocalEnrichDeps) {
       history: Array.isArray(pr.history) ? (pr.history as string[]).slice(-8) : [],
     };
     let stopped = false;
+    // People checked in the batch under way (the bar moves inside a batch; p.processed moves when it is saved).
+    let inBatch = 0;
     const t0 = Date.now();
     const slow = { directory: 0, mx: 0, reacher: 0, search: 0, saving: 0 };
     const stage = (i: number, detail: string) => {
       const name = ENRICH_STAGES[i]!;
       if (p.stage !== name && !p.history.includes(p.stage)) p.history.push(p.stage);
       p.stage = name;
-      const done = p.processed;
+      const done = p.processed + inBatch;
       const rate = done / Math.max(0.001, (Date.now() - t0) / 1000);
       const worst = Object.entries(slow).sort((a, b) => b[1] - a[1])[0]!;
       const total = Object.values(slow).reduce((a, b) => a + b, 0);
@@ -259,9 +278,15 @@ export function makeLocalDirectoryEnrich(deps: LocalEnrichDeps) {
       if (budget > 0) {
         const svc = deps.searchService ? await deps.searchService().catch(() => null) : null;
         if (svc?.available) search = svc.forPurpose("profile");
-        else p.note = "No web search key is set up (Admin › API keys), so LinkedIn lookups were skipped.";
       }
       const reacher = deps.reacher ?? (deps.loadReacher ? await deps.loadReacher().catch(() => null) : null);
+      // Why a run makes no paid checks, said in the job row with a link to set them up, instead of silent zeros.
+      p.note = enrichSetupNote({ budget, search: !!search, reacher: !!reacher });
+      p.setup_link = p.note ? SETUP_LINK : undefined;
+      // People per batch: 500 when mailbox checks or searches pace it (a batch then takes minutes), else 5,000. Each
+      // batch saves its findings as one change batch (one delta file), and the next run carries on after the last
+      // finished one; small batches with only free checks made hundreds of files and most of the time went on saving.
+      const batchSize = fixedBatch ?? (reacher || search ? 500 : 5000);
       const mxCache: MxCache = new Map();
       const queue = polite();
       const ds = job.dataset_id && UUID.test(job.dataset_id) ? job.dataset_id : null;
@@ -279,22 +304,33 @@ export function makeLocalDirectoryEnrich(deps: LocalEnrichDeps) {
         try {
           // ------------------------------------------------ 1. the directory itself
           stage(0, "Reading the next people");
-          await c.run(
-            `create or replace temp table e_batch as select * from ${model.store.visibleSql()}
+          // The next people's ids first, from the few columns that choose them; then their full records, by id. One
+          // statement picking whole records (extras, emails, provenance) read every column of the directory on every
+          // thread to keep a batch: a Parquet row group of every column per thread, out of memory under a small cap.
+          const visible = model.store.visibleSql();
+          const next = await rows<{ id: number }>(
+            c,
+            `select id from ${visible}
              where id > ${p.last_id} and email is not null and not region_blocked and email_status <> 'invalid'
                ${ds ? `and list_contains(dataset_ids, '${ds}')` : ""}
                ${recheck ? "" : "and coalesce(split_part(coalesce(prov.email_status, case when email_status <> 'unverified' then src_tok end), '|', 1), '') not in ('email_check', 'reacher')"}
              order by id limit ${limit}`,
           );
-          people = await rows<Person>(c, "select * from e_batch order by id");
-          if (!people.length) {
+          if (!next.length) {
             p.finished = true;
             break;
           }
+          const ids = next.map((r) => Number(r.id));
+          await c.run(
+            `create or replace temp table e_batch as select * from ${visible}
+             where id between ${ids[0]} and ${ids[ids.length - 1]} and id in (${ids.join(", ")})`,
+          );
+          people = await rows<Person>(c, "select * from e_batch order by id");
           stage(0, `Looking up ${people.length.toLocaleString("en-GB")} people by every key they have`);
           const known = await timed("directory", () => directoryFindings(c, model));
+          const byId = new Map(people.map((x) => [x.id, x]));
           for (const f of known) {
-            const person = people.find((x) => x.id === f.id)!;
+            const person = byId.get(f.id)!;
             (person as Record<string, unknown>)[f.field] = f.value;
             findings.push({ record_key: personKey(person)!, person_id: person.id, kind: "finding", field: f.field, value: f.value, source: "directory", confidence: f.confidence, detail: { from_id: f.from, key: f.ix } });
           }
@@ -308,8 +344,10 @@ export function makeLocalDirectoryEnrich(deps: LocalEnrichDeps) {
         // ------------------------------------------------ 2 and 3. free checks, then paid ones
         stage(1, `Checking ${people.length.toLocaleString("en-GB")} email addresses`);
         if (mxCache.size > 50_000) mxCache.clear();
+        inBatch = 0;
         const results = await mapLimit(people, concurrency, async (person) => {
           const ch = await timed("mx", () => check(person.email, mxCache));
+          if (++inBatch % 250 === 0) stage(1, `Checking ${people.length.toLocaleString("en-GB")} email addresses`);
           let status = toDbStatus(ch.status);
           let source = "email_check";
           let verified = false;
@@ -374,6 +412,7 @@ export function makeLocalDirectoryEnrich(deps: LocalEnrichDeps) {
           if (r.linkedin) p.linkedin_found++;
         }
         p.processed += people.length;
+        inBatch = 0;
         p.last_id = people[people.length - 1]!.id;
         lastWrite = lastWrite.then(save).catch(() => {});
         await lastWrite;
@@ -432,15 +471,26 @@ export async function directoryFindings(c: import("./duck").DuckDBConnection, mo
            few as (select k from hits group by k having count(distinct id) between 2 and 20)
       select distinct q.id, h.id, '${ix}' from e_k q join hits h on h.k = q.k and h.id <> q.id semi join few f on f.k = q.k`);
   }
+  // The other records: only the fields they can fill, within the range of their ids. Reading whole records of the
+  // directory to keep a few hundred held a row group of every column per thread: out of memory under a small cap.
+  const [range] = await rows<{ lo: number | null; hi: number | null }>(c, "select min(other) as lo, max(other) as hi from e_hits");
+  if (range?.lo == null || range.hi == null) {
+    await c.run("drop table if exists e_keys; drop table if exists e_hits; drop table if exists e_k");
+    return [];
+  }
+  await c.run(
+    `create or replace temp table e_other as select id, ${FILLABLE.join(", ")}, prov, src_tok from ${model.store.visibleSql()}
+     where id between ${range.lo} and ${range.hi} and id in (select other from e_hits)`,
+  );
   const out = await rows<{ id: number; field: string; value: string; confidence: number; from: number; ix: string }>(
     c,
-    `with o as (select * from ${model.store.visibleSql()} where id in (select other from e_hits)),
+    `with o as (select * from e_other),
      conf as (select id, other, ix, case ix ${Object.entries(KEY_CONFIDENCE).map(([k, v]) => `when '${k}' then ${v}`).join(" ")} end as confidence from e_hits),
      cand as (
        ${FILLABLE.map((f) => `select b.id, '${f}' as field, o.${f} as value, c.confidence, o.id as "from", c.ix from conf c join e_batch b on b.id = c.id join o on o.id = c.other where b.${f} is null and o.${f} is not null${f === "company_domain" ? " and not starts_with(coalesce(o.prov.company_domain, o.src_tok, ''), 'email:')" : ""}`).join("\n       union all ")})
      select id, field, value, confidence, "from", ix from cand qualify row_number() over (partition by id, field order by confidence desc, "from") = 1`,
   );
-  await c.run("drop table if exists e_keys; drop table if exists e_hits; drop table if exists e_k");
+  await c.run("drop table if exists e_keys; drop table if exists e_hits; drop table if exists e_k; drop table if exists e_other");
   return out;
 }
 
