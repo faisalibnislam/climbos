@@ -282,6 +282,8 @@ public func climbos_chrome_show_panel(_ ptr: UnsafeMutableRawPointer?, _ width: 
         }
         w.orderFrontRegardless()
         w.makeKey()
+        // The shadow follows the page's rounded card, not the clear window's square edge.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { w.invalidateShadow() }
         // Without the panel switch the app has to come forward for the panel to take the keyboard.
         if !w.isKeyWindow { NSApp.activate() }
     }
@@ -297,6 +299,7 @@ public func climbos_chrome_size_panel(_ ptr: UnsafeMutableRawPointer?, _ height:
         f.size.height = height
         f.origin.y = top - height
         w.setFrame(f, display: true, animate: false)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { w.invalidateShadow() }
     }
 }
 
