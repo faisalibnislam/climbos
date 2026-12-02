@@ -204,6 +204,8 @@ pub const TASKS: &[(&str, TaskFn)] = &[
     ("news_watch", intel::news::news_watch),
     // Public job boards (Remote OK, USAJOBS) as hiring signals, with the postings' needs.
     ("job_board_watch", intel::boards::job_board_watch),
+    // Open tenders from SAM.gov (the admin's key), TED, Find a Tender and Contracts Finder, matched to every workspace.
+    ("tender_watch", intel::tenders::tender_watch),
     // --- end native-intel-A
     ("deliver_notification_emails", notification_emails::deliver_notification_emails),
     ("alert_digest", alert_digest::alert_digest),
@@ -275,6 +277,7 @@ pub const CRONTAB: &[&str] = &[
     // --- native-intel-A
     "13 9 * * * news_watch ?max=1&queue=news&jobKey=cron_news_watch&jobKeyMode=preserve_run_at",
     "31 9 * * * job_board_watch ?max=1&queue=jobs&jobKey=cron_job_board_watch&jobKeyMode=preserve_run_at",
+    "7 7 * * * tender_watch ?max=1&queue=tenders&jobKey=cron_tender_watch&jobKeyMode=preserve_run_at",
     // --- end native-intel-A
     "*/5 * * * * sweep_job_requests ?max=1&queue=maintenance&jobKey=cron_sweep_job_requests&jobKeyMode=preserve_run_at",
     "* * * * * deliver_webhooks ?max=1&queue=webhooks&jobKey=cron_deliver_webhooks&jobKeyMode=preserve_run_at",

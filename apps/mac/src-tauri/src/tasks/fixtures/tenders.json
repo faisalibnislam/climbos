@@ -1,0 +1,1138 @@
+{
+ "tenderDate": [
+  {
+   "in": "2026-12-09Z",
+   "out": "2026-12-09T12:00:00.000Z"
+  },
+  {
+   "in": "2026-12-28+01:00",
+   "out": "2026-12-28T12:00:00.000Z"
+  },
+  {
+   "in": "2026-11-25T11:27:31Z",
+   "out": "2026-11-25T11:27:31.000Z"
+  },
+  {
+   "in": "2026-11-25T11:27:31.5+01:00",
+   "out": "2026-11-25T10:27:31.500Z"
+  },
+  {
+   "in": "2026-11-25",
+   "out": "2026-11-25T12:00:00.000Z"
+  },
+  {
+   "in": "",
+   "out": null
+  },
+  {
+   "in": null,
+   "out": null
+  },
+  {
+   "in": "garbage",
+   "out": null
+  },
+  {
+   "in": 5,
+   "out": null
+  }
+ ],
+ "samSearchUrl": [
+  {
+   "in": {
+    "key": "K&1",
+    "from": "2026-11-17T08:00:00.000Z",
+    "to": "2026-12-01T10:00:00.000Z",
+    "page": 2
+   },
+   "out": "https://api.sam.gov/opportunities/v2/search?api_key=K%261&postedFrom=11%2F17%2F2026&postedTo=12%2F01%2F2026&ptype=o&ptype=k&ptype=p&ptype=r&limit=1000&offset=2"
+  }
+ ],
+ "parseSamGov": [
+  {
+   "in": {
+    "totalRecords": "2",
+    "opportunitiesData": [
+     {
+      "noticeId": "abc123",
+      "title": "  Payroll   software services ",
+      "fullParentPathName": "DEPT OF DEFENSE.DEPT OF THE ARMY.W6QK ACC-APG",
+      "fullParentPathCode": "097.2100.W6QK",
+      "placeOfPerformance": {
+       "city": {
+        "name": "Aberdeen"
+       },
+       "state": {
+        "code": "MD"
+       },
+       "country": {
+        "code": "USA"
+       }
+      },
+      "type": "Solicitation",
+      "naicsCode": "541511",
+      "classificationCode": "D302",
+      "baseType": "Combined Synopsis/Solicitation",
+      "typeOfSetAsideDescription": "Total Small Business Set-Aside",
+      "postedDate": "2026-11-25",
+      "responseDeadLine": "2026-12-10T17:00:00-05:00",
+      "active": "Yes",
+      "uiLink": "https://beta.sam.gov/opp/abc123/view"
+     },
+     {
+      "noticeId": "def 456",
+      "title": "Award: cleaning",
+      "department": "GSA",
+      "office": "GSA",
+      "type": "Award Notice",
+      "active": "No",
+      "uiLink": "null",
+      "naicsCode": [
+       "561720",
+       "561720",
+       null
+      ]
+     },
+     {
+      "noticeId": "x",
+      "title": "null"
+     },
+     {
+      "title": "No id"
+     }
+    ]
+   },
+   "out": [
+    {
+     "source": "sam_gov",
+     "noticeId": "abc123",
+     "title": "Payroll software services",
+     "description": null,
+     "buyer": "DEPT OF DEFENSE › W6QK ACC-APG",
+     "buyerId": "097.2100.W6QK",
+     "country": "US",
+     "location": "Aberdeen, MD",
+     "cpv": [],
+     "naics": [
+      "541511"
+     ],
+     "categories": [
+      "PSC D302"
+     ],
+     "procedure": "Combined Synopsis/Solicitation",
+     "noticeType": "Solicitation",
+     "requirements": "Total Small Business Set-Aside",
+     "budget": {
+      "amount": null,
+      "max": null,
+      "currency": null
+     },
+     "publishedAt": "2026-11-25T12:00:00.000Z",
+     "deadlineAt": "2026-12-10T22:00:00.000Z",
+     "status": "open",
+     "url": "https://sam.gov/opp/abc123/view"
+    },
+    {
+     "source": "sam_gov",
+     "noticeId": "def 456",
+     "title": "Award: cleaning",
+     "description": null,
+     "buyer": "GSA",
+     "buyerId": null,
+     "country": "US",
+     "location": null,
+     "cpv": [],
+     "naics": [
+      "561720"
+     ],
+     "categories": [],
+     "procedure": null,
+     "noticeType": "Award Notice",
+     "requirements": null,
+     "budget": {
+      "amount": null,
+      "max": null,
+      "currency": null
+     },
+     "publishedAt": null,
+     "deadlineAt": null,
+     "status": "awarded",
+     "url": "https://sam.gov/opp/def%20456/view"
+    }
+   ]
+  },
+  {
+   "in": null,
+   "out": []
+  }
+ ],
+ "tedQuery": [
+  {
+   "in": {
+    "from": "2026-11-17T08:00:00.000Z",
+    "phrases": [
+     "payroll",
+     "HR \"software\"",
+     "payroll",
+     "a",
+     "back\\slash"
+    ]
+   },
+   "out": "PD>=20261117 AND notice-type IN (cn-standard cn-social cn-desg pin-cfc-standard pin-cfc-social) AND (FT~\"payroll\" OR FT~\"HR software\" OR FT~\"back slash\")"
+  },
+  {
+   "in": {
+    "from": "2026-11-17T08:00:00.000Z",
+    "phrases": []
+   },
+   "out": "PD>=20261117 AND notice-type IN (cn-standard cn-social cn-desg pin-cfc-standard pin-cfc-social)"
+  }
+ ],
+ "parseTed": [
+  {
+   "in": {
+    "totalNoticeCount": 3,
+    "iterationNextToken": null,
+    "notices": [
+     {
+      "publication-number": "712345-2026",
+      "notice-title": {
+       "deu": "Lohnbuchhaltung",
+       "eng": [
+        "Payroll services"
+       ]
+      },
+      "buyer-name": {
+       "fra": [
+        "Ville de Paris"
+       ]
+      },
+      "buyer-country": [
+       "FRA"
+      ],
+      "classification-cpv": [
+       "79211110",
+       "79211110",
+       "72000000"
+      ],
+      "deadline-receipt-tender-date-lot": [
+       "2026-12-28+01:00",
+       "2026-12-20Z"
+      ],
+      "estimated-value-lot": [
+       "100000",
+       50000,
+       "x"
+      ],
+      "estimated-value-cur-lot": [
+       "EUR"
+      ],
+      "procedure-type": "open",
+      "notice-type": "cn-standard",
+      "place-of-performance-country-lot": [
+       "FRA",
+       "DEU",
+       "FRA"
+      ],
+      "publication-date": "2026-11-26+01:00",
+      "links": {
+       "html": {
+        "ENG": "https://ted.europa.eu/en/notice/-/detail/712345-2026"
+       }
+      },
+      "description-lot": {
+       "eng": "Outsourced payroll for 5,000 staff"
+      }
+     },
+     {
+      "publication-number": "800000-2026",
+      "notice-title": "Prior information: IT",
+      "notice-type": "pin-cfc-standard",
+      "estimated-value-proc": [
+       250000
+      ],
+      "estimated-value-cur-proc": "GBP",
+      "buyer-country": "UK"
+     },
+     {
+      "notice-title": {
+       "eng": "no id"
+      }
+     }
+    ]
+   },
+   "out": [
+    {
+     "source": "ted",
+     "noticeId": "712345-2026",
+     "title": "Payroll services",
+     "description": "Outsourced payroll for 5,000 staff",
+     "buyer": "Ville de Paris",
+     "buyerId": null,
+     "country": "FR",
+     "location": "FR, DE",
+     "cpv": [
+      "79211110",
+      "72000000"
+     ],
+     "naics": [],
+     "categories": [],
+     "procedure": "open",
+     "noticeType": "cn-standard",
+     "requirements": null,
+     "budget": {
+      "amount": 150000,
+      "max": null,
+      "currency": "EUR"
+     },
+     "publishedAt": "2026-11-26T12:00:00.000Z",
+     "deadlineAt": "2026-12-20T12:00:00.000Z",
+     "status": "open",
+     "url": "https://ted.europa.eu/en/notice/-/detail/712345-2026"
+    },
+    {
+     "source": "ted",
+     "noticeId": "800000-2026",
+     "title": "Prior information: IT",
+     "description": null,
+     "buyer": null,
+     "buyerId": null,
+     "country": "GB",
+     "location": null,
+     "cpv": [],
+     "naics": [],
+     "categories": [],
+     "procedure": null,
+     "noticeType": "pin-cfc-standard",
+     "requirements": null,
+     "budget": {
+      "amount": 250000,
+      "max": null,
+      "currency": "GBP"
+     },
+     "publishedAt": null,
+     "deadlineAt": null,
+     "status": "planned",
+     "url": "https://ted.europa.eu/en/notice/-/detail/800000-2026"
+    }
+   ]
+  }
+ ],
+ "parseFindATender": [
+  {
+   "in": {
+    "releases": [
+     {
+      "id": "ocds-h6vhtk-0abc",
+      "tag": [
+       "tender"
+      ],
+      "date": "2026-11-27T09:00:00Z",
+      "buyer": {
+       "id": "GB-FTS-1",
+       "name": "Leeds City Council"
+      },
+      "parties": [
+       {
+        "roles": [
+         "buyer"
+        ],
+        "address": {
+         "countryName": "United Kingdom"
+        }
+       }
+      ],
+      "tender": {
+       "title": "Payroll and HR system",
+       "description": "Cloud payroll",
+       "status": "active",
+       "procurementMethod": "open",
+       "value": {
+        "amount": 500000,
+        "currency": "GBP"
+       },
+       "minValue": {
+        "amount": 300000
+       },
+       "tenderPeriod": {
+        "endDate": "2026-12-15T12:00:00Z"
+       },
+       "classification": {
+        "scheme": "CPV",
+        "id": "72000000",
+        "description": "IT services"
+       },
+       "items": [
+        {
+         "classification": {
+          "scheme": "CPV",
+          "id": "48450000",
+          "description": "Time accounting or human resources software package"
+         },
+         "additionalClassifications": [
+          {
+           "scheme": "CPV",
+           "id": "72000000"
+          },
+          {
+           "scheme": "OTHER",
+           "id": "x"
+          }
+         ],
+         "deliveryAddresses": [
+          {
+           "region": "UKE42"
+          },
+          {
+           "region": "UKE42"
+          }
+         ]
+        }
+       ],
+       "submissionMethodDetails": "Via the portal"
+      }
+     },
+     {
+      "id": "ocds-award",
+      "tag": [
+       "award"
+      ],
+      "tender": {
+       "title": "Award"
+      }
+     },
+     {
+      "id": "ocds-de",
+      "tag": "tender",
+      "parties": [
+       {
+        "roles": [
+         "buyer"
+        ],
+        "address": {
+         "country": "DE"
+        }
+       }
+      ],
+      "tender": {
+       "title": "German one",
+       "status": "planning",
+       "procurementMethodDetails": "Restricted procedure"
+      }
+     }
+    ]
+   },
+   "out": [
+    {
+     "source": "find_a_tender",
+     "noticeId": "ocds-h6vhtk-0abc",
+     "title": "Payroll and HR system",
+     "description": "Cloud payroll",
+     "buyer": "Leeds City Council",
+     "buyerId": "GB-FTS-1",
+     "country": "GB",
+     "location": "UKE42",
+     "cpv": [
+      "72000000",
+      "48450000"
+     ],
+     "naics": [],
+     "categories": [
+      "IT services",
+      "Time accounting or human resources software package"
+     ],
+     "procedure": "open",
+     "noticeType": "tender",
+     "requirements": "Via the portal",
+     "budget": {
+      "amount": 300000,
+      "max": 500000,
+      "currency": "GBP"
+     },
+     "publishedAt": "2026-11-27T09:00:00.000Z",
+     "deadlineAt": "2026-12-15T12:00:00.000Z",
+     "status": "open",
+     "url": "https://www.find-tender.service.gov.uk/Notice/ocds-h6vhtk-0abc"
+    },
+    {
+     "source": "find_a_tender",
+     "noticeId": "ocds-de",
+     "title": "German one",
+     "description": null,
+     "buyer": null,
+     "buyerId": null,
+     "country": "DE",
+     "location": null,
+     "cpv": [],
+     "naics": [],
+     "categories": [],
+     "procedure": "Restricted procedure",
+     "noticeType": "tender",
+     "requirements": null,
+     "budget": {
+      "amount": null,
+      "max": null,
+      "currency": null
+     },
+     "publishedAt": null,
+     "deadlineAt": null,
+     "status": "planned",
+     "url": "https://www.find-tender.service.gov.uk/Notice/ocds-de"
+    }
+   ]
+  }
+ ],
+ "parseContractsFinderOpen": [
+  {
+   "in": {
+    "hitCount": 10,
+    "noticeList": [
+     {
+      "item": {
+       "id": "a1b2",
+       "title": "Payroll &amp; pensions",
+       "description": "Payroll for schools &#39;now&#39;",
+       "organisationName": "Leeds &amp; District NHS",
+       "regionText": "Yorkshire",
+       "cpvCodes": "79211110 72000000,123 79211110",
+       "cpvDescription": "Payroll services",
+       "isSuitableForSme": true,
+       "valueLow": 0,
+       "valueHigh": 80000,
+       "publishedDate": "2026-11-28T10:00:00Z",
+       "deadlineDate": "2026-12-12T12:00:00",
+       "noticeStatus": "Open",
+       "noticeType": "Contract"
+      }
+     },
+     {
+      "item": {
+       "id": "p1",
+       "title": "Pipeline thing",
+       "noticeType": "Pipeline",
+       "valueLow": "1000",
+       "valueHigh": "1000"
+      }
+     },
+     {
+      "item": {
+       "id": "w1",
+       "title": "Withdrawn",
+       "noticeStatus": "Withdrawn",
+       "valueLow": 5000,
+       "valueHigh": 9000
+      }
+     },
+     {
+      "item": {
+       "title": "no id"
+      }
+     }
+    ]
+   },
+   "out": [
+    {
+     "source": "contracts_finder",
+     "noticeId": "a1b2",
+     "title": "Payroll & pensions",
+     "description": "Payroll for schools 'now'",
+     "buyer": "Leeds & District NHS",
+     "buyerId": null,
+     "country": "GB",
+     "location": "Yorkshire",
+     "cpv": [
+      "79211110",
+      "72000000"
+     ],
+     "naics": [],
+     "categories": [
+      "Payroll services"
+     ],
+     "procedure": null,
+     "noticeType": "Contract",
+     "requirements": "Suitable for SMEs",
+     "budget": {
+      "amount": 80000,
+      "max": null,
+      "currency": "GBP"
+     },
+     "publishedAt": "2026-11-28T10:00:00.000Z",
+     "deadlineAt": "2026-12-12T06:00:00.000Z",
+     "status": "open",
+     "url": "https://www.contractsfinder.service.gov.uk/Notice/a1b2"
+    },
+    {
+     "source": "contracts_finder",
+     "noticeId": "p1",
+     "title": "Pipeline thing",
+     "description": null,
+     "buyer": null,
+     "buyerId": null,
+     "country": "GB",
+     "location": null,
+     "cpv": [],
+     "naics": [],
+     "categories": [],
+     "procedure": null,
+     "noticeType": "Pipeline",
+     "requirements": null,
+     "budget": {
+      "amount": 1000,
+      "max": null,
+      "currency": "GBP"
+     },
+     "publishedAt": null,
+     "deadlineAt": null,
+     "status": "planned",
+     "url": "https://www.contractsfinder.service.gov.uk/Notice/p1"
+    },
+    {
+     "source": "contracts_finder",
+     "noticeId": "w1",
+     "title": "Withdrawn",
+     "description": null,
+     "buyer": null,
+     "buyerId": null,
+     "country": "GB",
+     "location": null,
+     "cpv": [],
+     "naics": [],
+     "categories": [],
+     "procedure": null,
+     "noticeType": null,
+     "requirements": null,
+     "budget": {
+      "amount": 5000,
+      "max": 9000,
+      "currency": "GBP"
+     },
+     "publishedAt": null,
+     "deadlineAt": null,
+     "status": "cancelled",
+     "url": "https://www.contractsfinder.service.gov.uk/Notice/w1"
+    }
+   ]
+  }
+ ],
+ "matchTender": [
+  {
+   "in": {
+    "tender": {
+     "source": "ted",
+     "noticeId": "N1",
+     "title": "Payroll outsourcing for city hall",
+     "description": "We need payroll software and HR support",
+     "buyer": "Leeds City Council",
+     "buyerId": null,
+     "country": "GB",
+     "location": null,
+     "cpv": [
+      "79211110"
+     ],
+     "naics": [],
+     "categories": [
+      "Payroll services"
+     ],
+     "procedure": null,
+     "noticeType": null,
+     "requirements": null,
+     "budget": {
+      "amount": 240000,
+      "max": null,
+      "currency": "EUR"
+     },
+     "publishedAt": "2026-11-26T12:00:00.000Z",
+     "deadlineAt": "2026-12-20T12:00:00.000Z",
+     "status": "open",
+     "url": "https://x.test/N1"
+    },
+    "keywords": [
+     "payroll",
+     "HR",
+     "bookkeeping"
+    ]
+   },
+   "out": {
+    "score": 0.65,
+    "terms": [
+     "payroll",
+     "HR"
+    ],
+    "reason": "Mentions \"payroll\", \"HR\" in the title"
+   }
+  },
+  {
+   "in": {
+    "tender": {
+     "source": "ted",
+     "noticeId": "N1",
+     "title": "Road resurfacing",
+     "description": "We need payroll software and HR support",
+     "buyer": "Leeds City Council",
+     "buyerId": null,
+     "country": "GB",
+     "location": null,
+     "cpv": [
+      "79211110"
+     ],
+     "naics": [],
+     "categories": [
+      "Payroll services"
+     ],
+     "procedure": null,
+     "noticeType": null,
+     "requirements": null,
+     "budget": {
+      "amount": 240000,
+      "max": null,
+      "currency": "EUR"
+     },
+     "publishedAt": "2026-11-26T12:00:00.000Z",
+     "deadlineAt": "2026-12-20T12:00:00.000Z",
+     "status": "open",
+     "url": "https://x.test/N1"
+    },
+    "keywords": [
+     "payroll"
+    ]
+   },
+   "out": {
+    "score": 0.2,
+    "terms": [
+     "payroll"
+    ],
+    "reason": "Mentions \"payroll\" in the description"
+   }
+  },
+  {
+   "in": {
+    "tender": {
+     "source": "ted",
+     "noticeId": "N1",
+     "title": "Payroll outsourcing for city hall",
+     "description": "We need payroll software and HR support",
+     "buyer": "Leeds City Council",
+     "buyerId": null,
+     "country": "GB",
+     "location": null,
+     "cpv": [
+      "79211110"
+     ],
+     "naics": [],
+     "categories": [
+      "Payroll services"
+     ],
+     "procedure": null,
+     "noticeType": null,
+     "requirements": null,
+     "budget": {
+      "amount": 240000,
+      "max": null,
+      "currency": "EUR"
+     },
+     "publishedAt": "2026-11-26T12:00:00.000Z",
+     "deadlineAt": "2026-12-20T12:00:00.000Z",
+     "status": "awarded",
+     "url": "https://x.test/N1"
+    },
+    "keywords": [
+     "payroll"
+    ]
+   },
+   "out": null
+  },
+  {
+   "in": {
+    "tender": {
+     "source": "ted",
+     "noticeId": "N1",
+     "title": "Payroll outsourcing for city hall",
+     "description": "We need payroll software and HR support",
+     "buyer": "Leeds City Council",
+     "buyerId": null,
+     "country": "GB",
+     "location": null,
+     "cpv": [
+      "79211110"
+     ],
+     "naics": [],
+     "categories": [
+      "Payroll services"
+     ],
+     "procedure": null,
+     "noticeType": null,
+     "requirements": null,
+     "budget": {
+      "amount": 240000,
+      "max": null,
+      "currency": "EUR"
+     },
+     "publishedAt": "2026-11-26T12:00:00.000Z",
+     "deadlineAt": "2026-12-20T12:00:00.000Z",
+     "status": "open",
+     "url": "https://x.test/N1"
+    },
+    "keywords": []
+   },
+   "out": null
+  }
+ ],
+ "buyerMatches": [
+  {
+   "in": {
+    "tender": {
+     "source": "ted",
+     "noticeId": "N1",
+     "title": "Payroll outsourcing for city hall",
+     "description": "We need payroll software and HR support",
+     "buyer": "Dept of Defense › Leeds City Council Ltd",
+     "buyerId": null,
+     "country": "GB",
+     "location": null,
+     "cpv": [
+      "79211110"
+     ],
+     "naics": [],
+     "categories": [
+      "Payroll services"
+     ],
+     "procedure": null,
+     "noticeType": null,
+     "requirements": null,
+     "budget": {
+      "amount": 240000,
+      "max": null,
+      "currency": "EUR"
+     },
+     "publishedAt": "2026-11-26T12:00:00.000Z",
+     "deadlineAt": "2026-12-20T12:00:00.000Z",
+     "status": "open",
+     "url": "https://x.test/N1"
+    },
+    "companies": [
+     {
+      "id": "c1",
+      "names": [
+       "Leeds City Council"
+      ]
+     },
+     {
+      "id": "c2",
+      "names": [
+       "Other",
+       "The Leeds City Council Limited"
+      ]
+     },
+     {
+      "id": "c3",
+      "names": [
+       "AB"
+      ]
+     }
+    ]
+   },
+   "out": [
+    "c1",
+    "c2"
+   ]
+  },
+  {
+   "in": {
+    "tender": {
+     "source": "ted",
+     "noticeId": "N1",
+     "title": "Payroll outsourcing for city hall",
+     "description": "We need payroll software and HR support",
+     "buyer": null,
+     "buyerId": null,
+     "country": "GB",
+     "location": null,
+     "cpv": [
+      "79211110"
+     ],
+     "naics": [],
+     "categories": [
+      "Payroll services"
+     ],
+     "procedure": null,
+     "noticeType": null,
+     "requirements": null,
+     "budget": {
+      "amount": 240000,
+      "max": null,
+      "currency": "EUR"
+     },
+     "publishedAt": "2026-11-26T12:00:00.000Z",
+     "deadlineAt": "2026-12-20T12:00:00.000Z",
+     "status": "open",
+     "url": "https://x.test/N1"
+    },
+    "companies": [
+     {
+      "id": "c1",
+      "names": [
+       "x"
+      ]
+     }
+    ]
+   },
+   "out": []
+  }
+ ],
+ "formatBudget": [
+  {
+   "in": {
+    "amount": 240000,
+    "max": null,
+    "currency": "EUR"
+   },
+   "out": "€240,000"
+  },
+  {
+   "in": {
+    "amount": 6000000,
+    "max": 12500000,
+    "currency": "GBP"
+   },
+   "out": "£6M–£12.5M"
+  },
+  {
+   "in": {
+    "amount": 2500000000,
+    "max": null,
+    "currency": "USD"
+   },
+   "out": "$2.5B"
+  },
+  {
+   "in": {
+    "amount": 1234.5,
+    "max": 0,
+    "currency": "SEK"
+   },
+   "out": "SEK 1,235"
+  },
+  {
+   "in": {
+    "amount": null,
+    "max": null,
+    "currency": "EUR"
+   },
+   "out": null
+  },
+  {
+   "in": {
+    "amount": 5,
+    "max": null,
+    "currency": null
+   },
+   "out": null
+  }
+ ],
+ "tenderSignal": [
+  {
+   "in": {
+    "tender": {
+     "source": "ted",
+     "noticeId": "N1",
+     "title": "Payroll outsourcing for city hall",
+     "description": "We need payroll software and HR support",
+     "buyer": "Leeds City Council",
+     "buyerId": null,
+     "country": "GB",
+     "location": null,
+     "cpv": [
+      "79211110"
+     ],
+     "naics": [],
+     "categories": [
+      "Payroll services"
+     ],
+     "procedure": null,
+     "noticeType": null,
+     "requirements": null,
+     "budget": {
+      "amount": 240000,
+      "max": null,
+      "currency": "EUR"
+     },
+     "publishedAt": "2026-11-26T12:00:00.000Z",
+     "deadlineAt": "2026-12-20T12:00:00.000Z",
+     "status": "open",
+     "url": "https://x.test/N1"
+    },
+    "keywords": [
+     "payroll",
+     "HR"
+    ]
+   },
+   "out": {
+    "kind": "tender",
+    "title": "Published a tender: Payroll outsourcing for city hall, €240,000 (deadline 2026-12-20)",
+    "reason": "Tender that fits your offer: payroll, HR",
+    "detail": {
+     "notice_id": "N1",
+     "tender_source": "ted",
+     "status": "open",
+     "deadline": "2026-12-20T12:00:00.000Z",
+     "budget": {
+      "amount": 240000,
+      "max": null,
+      "currency": "EUR"
+     },
+     "cpv": [
+      "79211110"
+     ],
+     "naics": [],
+     "procedure": null,
+     "matched_terms": [
+      "payroll",
+      "HR"
+     ]
+    },
+    "strength": 0.9,
+    "eventAt": "2026-11-26T12:00:00.000Z",
+    "source": "ted",
+    "sourceUrl": "https://x.test/N1",
+    "dedupeKey": "tender:ted:N1"
+   }
+  },
+  {
+   "in": {
+    "tender": {
+     "source": "sam_gov",
+     "noticeId": "N1",
+     "title": "Payroll outsourcing for city hall",
+     "description": "We need payroll software and HR support",
+     "buyer": "Leeds City Council",
+     "buyerId": null,
+     "country": "GB",
+     "location": null,
+     "cpv": [
+      "79211110"
+     ],
+     "naics": [],
+     "categories": [
+      "Payroll services"
+     ],
+     "procedure": null,
+     "noticeType": null,
+     "requirements": null,
+     "budget": {
+      "amount": null,
+      "max": null,
+      "currency": null
+     },
+     "publishedAt": "2026-11-26T12:00:00.000Z",
+     "deadlineAt": null,
+     "status": "open",
+     "url": "https://x.test/N1"
+    },
+    "keywords": [
+     "roads"
+    ]
+   },
+   "out": {
+    "kind": "tender",
+    "title": "Published a tender: Payroll outsourcing for city hall",
+    "reason": "Asking for offers (SAM.gov)",
+    "detail": {
+     "notice_id": "N1",
+     "tender_source": "sam_gov",
+     "status": "open",
+     "deadline": null,
+     "budget": {
+      "amount": null,
+      "max": null,
+      "currency": null
+     },
+     "cpv": [
+      "79211110"
+     ],
+     "naics": [],
+     "procedure": null,
+     "matched_terms": []
+    },
+    "strength": 0.75,
+    "eventAt": "2026-11-26T12:00:00.000Z",
+    "source": "sam_gov",
+    "sourceUrl": "https://x.test/N1",
+    "dedupeKey": "tender:sam_gov:N1"
+   }
+  }
+ ],
+ "tenderFrom": [
+  {
+   "in": {
+    "cursor": {
+     "since": "2026-11-30T10:00:00.000Z"
+    },
+    "now": 1796119200000
+   },
+   "out": "2026-11-30T08:00:00.000Z"
+  },
+  {
+   "in": {
+    "cursor": {
+     "since": "2020-01-01T00:00:00.000Z"
+    },
+    "now": 1796119200000
+   },
+   "out": "2026-11-01T10:00:00.000Z"
+  },
+  {
+   "in": {
+    "cursor": {},
+    "now": 1796119200000
+   },
+   "out": "2026-11-17T10:00:00.000Z"
+  },
+  {
+   "in": {
+    "cursor": {
+     "since": "nope"
+    },
+    "now": 1796119200000
+   },
+   "out": "2026-11-17T10:00:00.000Z"
+  }
+ ],
+ "sameCompanyName": [
+  {
+   "in": {
+    "names": [
+     "Palantir Technologies Inc."
+    ],
+    "candidate": "PALANTIR TECHNOLOGIES INCORPORATED"
+   },
+   "out": true
+  },
+  {
+   "in": {
+    "names": [
+     "The Acme & Co"
+    ],
+    "candidate": "acme"
+   },
+   "out": false
+  },
+  {
+   "in": {
+    "names": [
+     "X"
+    ],
+    "candidate": "X"
+   },
+   "out": false
+  },
+  {
+   "in": {
+    "names": [
+     "Acme UK Ltd"
+    ],
+    "candidate": "Acme Ltd"
+   },
+   "out": false
+  }
+ ]
+}

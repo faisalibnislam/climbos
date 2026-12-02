@@ -539,6 +539,12 @@ pub async fn cache_set(db: &Db, key: &str, value: &Value, ttl_ms: f64) {
 
 pub const HOUR_MS: f64 = 3_600_000.0;
 
+/// An object as JSON.stringify writes it: keys in the order given (serde's maps here sort them).
+pub fn ordered_json(pairs: &[(&str, Value)]) -> String {
+    let body: Vec<String> = pairs.iter().map(|(k, v)| format!("{}:{}", Value::String((*k).to_string()), v)).collect();
+    format!("{{{}}}", body.join(","))
+}
+
 /// SHA-256 hex (`createHash("sha256").update(s).digest("hex")`).
 pub fn sha256_hex(s: &str) -> String {
     use sha2::{Digest, Sha256};

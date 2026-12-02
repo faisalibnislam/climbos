@@ -28,6 +28,7 @@ pub mod feeds;
 pub mod news;
 pub mod search;
 pub mod sources;
+pub mod tenders;
 #[cfg(test)]
 mod watch_parity;
 // --- end native-intel-A

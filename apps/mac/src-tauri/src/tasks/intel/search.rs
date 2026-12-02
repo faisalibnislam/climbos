@@ -11,7 +11,7 @@ use serde_json::{json, Value};
 
 use super::news::{news_date, NewsArticle};
 use super::signals::{mention_searches_left, platform_secret, searches_left};
-use super::sources::{safe_fetch, sha256_hex, Now, SafeOpts};
+use super::sources::{ordered_json, safe_fetch, sha256_hex, Now, SafeOpts};
 use super::trim;
 use crate::db::DbError;
 use crate::tasks::db::{Db, Tx};
@@ -172,13 +172,13 @@ fn json_of(body: &str) -> Result<Value, String> {
 
 async fn serper(http: &dyn Http, key: &str, kind: Kind, query: &str, now: f64) -> Result<Vec<Value>, String> {
     let (url, body, timeout) = match kind {
-        Kind::Web => ("https://google.serper.dev/search", json!({ "q": query, "num": 10 }), 10_000),
-        Kind::News => ("https://google.serper.dev/news", json!({ "q": query, "tbs": "qdr:m" }), 15_000),
+        Kind::Web => ("https://google.serper.dev/search", ordered_json(&[("q", json!(query)), ("num", json!(10))]), 10_000),
+        Kind::News => ("https://google.serper.dev/news", ordered_json(&[("q", json!(query)), ("tbs", json!("qdr:m"))]), 15_000),
     };
     let o = SafeOpts {
         method: "POST",
         headers: vec![("X-API-KEY".into(), key.into())],
-        body: Some(body.to_string()),
+        body: Some(body),
         content_type: Some("application/json".into()),
         accept: Some("application/json".into()),
         trusted: true,
@@ -278,13 +278,13 @@ async fn brave(http: &dyn Http, key: &str, kind: Kind, query: &str, now: f64) ->
 
 const DATAFORSEO_API: &str = "https://api.dataforseo.com/v3";
 
-async fn dfs_call(http: &dyn Http, login: &(String, String), path: &str, body: &Value) -> Result<Value, String> {
+async fn dfs_call(http: &dyn Http, login: &(String, String), path: &str, body: String) -> Result<Value, String> {
     use base64::Engine;
     let auth = format!("Basic {}", base64::engine::general_purpose::STANDARD.encode(format!("{}:{}", login.0, login.1)));
     let o = SafeOpts {
         method: "POST",
         headers: vec![("authorization".into(), auth)],
-        body: Some(body.to_string()),
+        body: Some(body),
         content_type: Some("application/json".into()),
         accept: Some("application/json".into()),
         trusted: true,
@@ -366,8 +366,8 @@ async fn dataforseo(http: &dyn Http, login: &(String, String), kind: Kind, query
         Kind::Web => "/serp/google/organic/live/regular",
         Kind::News => "/serp/google/news/live/advanced",
     };
-    let body = json!([{ "keyword": super::cut(query, 700), "location_code": 2840, "language_code": "en", "depth": 10 }]);
-    let json = dfs_call(http, login, path, &body).await?;
+    let body = format!("[{}]", ordered_json(&[("keyword", json!(super::cut(query, 700))), ("location_code", json!(2840)), ("language_code", json!("en")), ("depth", json!(10))]));
+    let json = dfs_call(http, login, path, body).await?;
     let task = json["tasks"].as_array().and_then(|t| t.first().cloned()).ok_or_else(|| "DataForSEO returned no task.".to_string())?;
     if crate::tasks::js::number(task.get("status_code")) != 20000.0 {
         let m = squashed(&task["status_message"]);

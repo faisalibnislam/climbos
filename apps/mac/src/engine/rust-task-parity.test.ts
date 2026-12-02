@@ -16,6 +16,9 @@ import { legalNameKey } from "../../../../packages/leads/src/gleif";
 import { titleKey } from "../../../../packages/leads/src/profile/needs";
 import { needSignals } from "../../../../packages/leads/src/profile/aggregate";
 import { boardPosts, ruleJobNeeds } from "../../../worker/src/profiles";
+import { buyerMatches, formatBudget, matchTender, parseContractsFinderOpen, parseFindATender, parseSamGov, parseTed, samSearchUrl, tedQuery, tenderDate, tenderSignal, type Tender } from "../../../../packages/leads/src/intel-sources/tenders";
+import { sameCompanyName } from "../../../../packages/leads/src/gov-awards";
+import { tenderFrom } from "../../../worker/src/tasks/tender-watch";
 // --- end native-intel-A
 import { fairOrder } from "../../../../packages/outreach/src/index";
 import { verifyUnsubscribeToken } from "../../../../packages/messaging/src/tokens";
@@ -138,6 +141,21 @@ const FUNCTIONS: Record<string, Record<string, (input: never) => unknown>> = {
     titleKey: (s: string) => titleKey(s),
     ruleJobNeeds: (i: { postings: BoardPosting[]; employer: string | null }) => ruleJobNeeds(boardPosts(i.postings), i.employer),
     needSignals: (i: { postings: BoardPosting[]; employer: string | null; at: string }) => needSignals(ruleJobNeeds(boardPosts(i.postings), i.employer), { at: i.at }),
+  },
+  "tenders.json": {
+    tenderDate: (raw: unknown) => tenderDate(raw),
+    samSearchUrl: (i: { key: string; from: string; to: string; page: number }) => samSearchUrl(i.key, i.from, i.to, i.page),
+    parseSamGov: (body: unknown) => parseSamGov(body),
+    tedQuery: (i: { from: string; phrases: string[] }) => tedQuery(i.from, i.phrases),
+    parseTed: (body: unknown) => parseTed(body),
+    parseFindATender: (body: unknown) => parseFindATender(body),
+    parseContractsFinderOpen: (body: unknown) => parseContractsFinderOpen(body),
+    matchTender: (i: { tender: Tender; keywords: string[] }) => matchTender(i.tender, intentTerms({ keywords: i.keywords })),
+    buyerMatches: (i: { tender: Tender; companies: { id: string; names: string[] }[] }) => buyerMatches(i.tender, i.companies),
+    formatBudget: (b: Tender["budget"]) => formatBudget(b),
+    tenderSignal: (i: { tender: Tender; keywords: string[] }) => tenderSignal(i.tender, matchTender(i.tender, intentTerms({ keywords: i.keywords }))),
+    tenderFrom: (i: { cursor: Record<string, unknown>; now: number }) => tenderFrom(i.cursor, i.now),
+    sameCompanyName: (i: { names: string[]; candidate: string }) => sameCompanyName(i.names, i.candidate),
   },
   // --- end native-intel-A
   "unsubscribes.json": {

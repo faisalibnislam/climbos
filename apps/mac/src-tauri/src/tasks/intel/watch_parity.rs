@@ -135,3 +135,52 @@ fn job_boards_match_the_typescript() {
         check("needSignals", &i, signals_json(&need_signals(&needs(&i), i["at"].as_str().unwrap())), &o);
     }
 }
+
+#[test]
+fn tenders_match_the_typescript() {
+    use super::tenders::*;
+    use super::words::intent_terms;
+    let f: Value = serde_json::from_str(include_str!("../fixtures/tenders.json")).unwrap();
+    let list = |t: Vec<Tender>| json!(t.iter().map(Tender::to_json).collect::<Vec<_>>());
+    for (i, o) in cases(&f, "tenderDate") {
+        check("tenderDate", &i, json!(tender_date(&i)), &o);
+    }
+    for (i, o) in cases(&f, "samSearchUrl") {
+        check("samSearchUrl", &i, json!(sam_search_url(i["key"].as_str().unwrap(), i["from"].as_str().unwrap(), i["to"].as_str().unwrap(), i["page"].as_u64().unwrap() as u32)), &o);
+    }
+    for (i, o) in cases(&f, "parseSamGov") {
+        check("parseSamGov", &i, list(parse_sam_gov(&i)), &o);
+    }
+    for (i, o) in cases(&f, "tedQuery") {
+        check("tedQuery", &i, json!(ted_query(i["from"].as_str().unwrap(), &strings(&i["phrases"]))), &o);
+    }
+    for (i, o) in cases(&f, "parseTed") {
+        check("parseTed", &i, list(parse_ted(&i)), &o);
+    }
+    for (i, o) in cases(&f, "parseFindATender") {
+        check("parseFindATender", &i, list(parse_find_a_tender(&i)), &o);
+    }
+    for (i, o) in cases(&f, "parseContractsFinderOpen") {
+        check("parseContractsFinderOpen", &i, list(parse_contracts_finder_open(&i)), &o);
+    }
+    let matched = |i: &Value| match_tender(&Tender::from_json(&i["tender"]), &intent_terms(&strings(&i["keywords"]), None));
+    for (i, o) in cases(&f, "matchTender") {
+        check("matchTender", &i, matched(&i).map(|m| json!({ "score": super::jn(m.score), "terms": m.terms, "reason": m.reason })).unwrap_or(Value::Null), &o);
+    }
+    for (i, o) in cases(&f, "buyerMatches") {
+        let companies: Vec<(String, Vec<String>)> = i["companies"].as_array().unwrap().iter().map(|c| (c["id"].as_str().unwrap().to_string(), strings(&c["names"]))).collect();
+        check("buyerMatches", &i, json!(buyer_matches(&Tender::from_json(&i["tender"]), &companies)), &o);
+    }
+    for (i, o) in cases(&f, "formatBudget") {
+        check("formatBudget", &i, json!(format_budget(&(i["amount"].as_f64(), i["max"].as_f64(), i["currency"].as_str().map(str::to_string)))), &o);
+    }
+    for (i, o) in cases(&f, "tenderSignal") {
+        check("tenderSignal", &i, tender_signal(&Tender::from_json(&i["tender"]), matched(&i).as_ref()).to_json(), &o);
+    }
+    for (i, o) in cases(&f, "tenderFrom") {
+        check("tenderFrom", &i, json!(tender_from(&i["cursor"], i["now"].as_f64().unwrap())), &o);
+    }
+    for (i, o) in cases(&f, "sameCompanyName") {
+        check("sameCompanyName", &i, json!(same_company_name(&strings(&i["names"]), i["candidate"].as_str().unwrap())), &o);
+    }
+}
