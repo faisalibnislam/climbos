@@ -29,7 +29,17 @@ export function isAssistantShortcut(e: Pick<KeyboardEvent, "key" | "metaKey" | "
   return (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "j";
 }
 
+// It reads the address (usePathname), so it sits in its own Suspense boundary: Next's
+// production build won't prerender a page that reads the address outside one.
 export function AssistantLauncher() {
+  return (
+    <Suspense fallback={null}>
+      <Launcher />
+    </Suspense>
+  );
+}
+
+function Launcher() {
   const pathname = usePathname() ?? "/";
   const router = useRouter();
   const [open, setOpen] = useState(false);
