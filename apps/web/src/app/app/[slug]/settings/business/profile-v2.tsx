@@ -55,7 +55,8 @@ function Section({ title, subtitle, children }: { title: string; subtitle: strin
 function ChipField<T extends string>({ label, hint, options, initial, save, disabled }: { label: string; hint?: string; options: readonly { value: T; label: string }[]; initial: T[]; save: (v: string) => Promise<SaveResult>; disabled: boolean }) {
   const id = useId();
   const [value, setValue] = useState<T[]>(initial);
-  const auto = useAutosave({ initial: JSON.stringify(initial), save });
+  // An accepted suggestion (or the assistant) changes the stored list: show it (docs/action-results.md).
+  const auto = useAutosave({ initial: JSON.stringify(initial), save, onExternalChange: (v) => setValue(JSON.parse(v) as T[]) });
   const toggle = (v: T) => {
     const next = value.includes(v) ? value.filter((x) => x !== v) : [...value, v];
     const ordered = options.map((o) => o.value).filter((x) => next.includes(x));
@@ -89,7 +90,7 @@ function ChipField<T extends string>({ label, hint, options, initial, save, disa
 function TriggersField({ slug, initial, disabled }: { slug: string; initial: Trigger[]; disabled: boolean }) {
   const [triggers, setTriggers] = useState<Trigger[]>(initial);
   const save = saver(slug, "triggers");
-  const auto = useAutosave({ initial: JSON.stringify(initial), save });
+  const auto = useAutosave({ initial: JSON.stringify(initial), save, onExternalChange: (v) => setTriggers(JSON.parse(v) as Trigger[]) });
   const id = useId();
   const commit = (next: Trigger[]) => {
     const ordered = SIGNAL_KINDS.filter((k) => next.some((t) => t.kind === k)).map((k) => next.find((t) => t.kind === k)!);
@@ -119,7 +120,7 @@ function TriggersField({ slug, initial, disabled }: { slug: string; initial: Tri
         </div>
       </AutoFieldFrame>
       {triggers.map((t) => (
-        <TriggerWords key={t.kind} trigger={t} disabled={disabled} onChange={(words) => commit(triggers.map((x) => (x.kind === t.kind ? { ...x, words } : x)))} />
+        <TriggerWords key={`${t.kind}:${t.words.join(",")}`} trigger={t} disabled={disabled} onChange={(words) => commit(triggers.map((x) => (x.kind === t.kind ? { ...x, words } : x)))} />
       ))}
     </div>
   );
@@ -156,7 +157,7 @@ function TriggerWords({ trigger, onChange, disabled }: { trigger: Trigger; onCha
 /** "Buyers only" for opportunities: a switch, saved at once. */
 function BuyerFitSwitch({ slug, initial, disabled }: { slug: string; initial: boolean; disabled: boolean }) {
   const [on, setOn] = useState(initial);
-  const auto = useAutosave({ initial: String(initial), save: saver(slug, "requireBuyerFit") });
+  const auto = useAutosave({ initial: String(initial), save: saver(slug, "requireBuyerFit"), onExternalChange: (v) => setOn(v === "true") });
   const id = useId();
   return (
     <AutoFieldFrame label={FIELD_LABEL.requireBuyerFit} htmlFor={id} hint="On by default. Off: any company in your buyers' industries can get one, wherever it is and whatever its size." state={auto.state} onRetry={() => void auto.retry()}>

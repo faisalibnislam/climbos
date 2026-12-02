@@ -14,6 +14,7 @@ import { LOCAL_DIRECTORY_SQL } from "./index";
 import { DirectoryModel } from "./merged";
 import { directoryRpc } from "./rpc";
 import { DirectoryStore } from "./store";
+import { lastArrival, resetArrivals } from "../sync/arrivals";
 
 // Enrich on Directory people in Find (enrich-now.ts): the Directory record
 // itself is updated as change rows (synced to the team) and folded into the
@@ -40,6 +41,10 @@ const ROWS = [
   "Amy Ash,amy@alpha.io,Chief Executive Officer,Alpha,alpha.io,+1 512 555 0001,https://linkedin.com/in/amy-ash,Austin,TX,US",
   "Ben Birch,ben@alpha.io,VP Sales,Alpha,alpha.io,,,Austin,TX,US",
   "Cal Cedar,cal@beta.co,Engineer,Beta,beta.co,,,Denver,CO,US",
+  // One name only: a profile can match the first name and the company, not more (a possible match).
+  "Dee,dee@gamma.io,Founder,Gamma,gamma.io,,,Boise,ID,US",
+  // A catch-all mail server: the check can't say.
+  "Eve Elm,eve@delta.io,Engineer,Delta,delta.io,,,Austin,TX,US",
 ];
 
 const req = (sub: string, body: unknown): RestRequest => ({ method: "POST", path: "", query: new URLSearchParams(), headers: {}, body, role: "authenticated", claims: { sub, email: "x@example.test" } });
@@ -78,14 +83,18 @@ beforeAll(async () => {
     store,
     model,
     enrich: {
-      checkEmail: async (email): Promise<EmailCheck> => (checks.push(email), { email, status: "valid", reason: "", checks: { syntax: true, disposable: false, role: false, mx: true, mxHosts: [] } }),
+      checkEmail: async (email): Promise<EmailCheck> => (
+        checks.push(email), { email, status: email.endsWith("@delta.io") ? "unknown" : "valid", reason: "", checks: { syntax: true, disposable: false, role: false, mx: true, mxHosts: [] } }
+      ),
       reacher: null,
       searchService: async () =>
         ({
           available: true,
           forPurpose: () => async (q: string) => {
             searches.push(q);
-            return q.includes("Ben Birch") ? [{ title: "Ben Birch - VP Sales - Alpha | LinkedIn", url: "https://www.linkedin.com/in/ben-birch-example", snippet: "Ben Birch. VP Sales at Alpha. Austin, Texas." }] : [];
+            if (q.includes("Ben Birch")) return [{ title: "Ben Birch - VP Sales - Alpha | LinkedIn", url: "https://www.linkedin.com/in/ben-birch-example", snippet: "Ben Birch. VP Sales at Alpha. Austin, Texas." }];
+            if (q.includes('"Dee"')) return [{ title: "Dee - Founder - Gamma | LinkedIn", url: "https://www.linkedin.com/in/dee-gamma", snippet: "Founder at Gamma." }];
+            return [];
           },
         }) as never,
     },
@@ -140,8 +149,12 @@ describe("climbos_directory_enrich_now", () => {
     const ben = await idOf("ben@alpha.io");
     await expect(call("climbos_directory_enrich_now", { ws, person_ids: [ben], include_paid: true }, member)).rejects.toThrow(RestError);
     const r = await run({ person_ids: [ben], include_paid: true });
-    expect(texts(r, ben)).toContain("LinkedIn profile found");
+    expect(texts(r, ben)).toContain("LinkedIn saved");
     expect(r.result.paid_used).toEqual({ web_search: 1 });
+    // The cost line says what was paid and what it bought (counts, never prices).
+    expect(r.result.cost).toBe("Paid: 1 web search: LinkedIn saved.");
+    expect(r.result.message).toBe("Enrichment done: 1 updated. Paid: 1 web search: LinkedIn saved.");
+    expect(r.result.touched).toEqual({ directory_person_ids: [ben] });
     expect(searches).toHaveLength(1);
     const c = await model.connect();
     try {
@@ -151,6 +164,70 @@ describe("climbos_directory_enrich_now", () => {
       c.closeSync();
     }
     expect((await pg.db.query("select 1 from public.contacts where workspace_id = $1", [ws])).rows).toHaveLength(0);
+  });
+
+  it("the Find search shows the saved LinkedIn at once, without a rebuild", async () => {
+    const ben = await idOf("ben@alpha.io");
+    const res = await call<{ people: { id: number; linkedin_url: string | null }[] }>("climbos_directory_search", { ws, keywords: "Ben Birch", limit: 5 });
+    expect(res.people.find((p) => p.id === ben)?.linkedin_url).toContain("linkedin.com/in/ben-birch-example");
+  });
+
+  it("a possible match is kept for review, not saved, and the dialog says so; Accept saves it", async () => {
+    const dee = await idOf("dee@gamma.io");
+    searches = [];
+    const r = await run({ person_ids: [dee], include_paid: true });
+    expect(texts(r, dee)).toContain("Possible LinkedIn: review");
+    expect(r.result.cost).toBe("Paid: 1 web search: Possible LinkedIn to review.");
+    const find = async () => (await call<{ people: any[] }>("climbos_directory_search", { ws, ids: [dee], limit: 5 })).people.find((p) => p.id === dee);
+    expect((await find()).linkedin_url).toBeNull();
+    expect((await find()).linkedin_candidate).toMatchObject({ url: "https://www.linkedin.com/in/dee-gamma" });
+
+    // Never paid twice: a re-run (even forced) within 30 days reuses the stored search.
+    const again = await run({ person_ids: [dee], include_paid: true, force: true });
+    expect(searches).toHaveLength(1);
+    expect(again.result.paid_used).toEqual({});
+    expect(again.result.cost).toBe("");
+    expect(texts(again, dee).join(" ")).toMatch(/LinkedIn search from .* reused, no new charge: Possible LinkedIn: review/);
+    const est = await run({ person_ids: [dee], include_paid: true, dry_run: true });
+    expect(est.result.estimate.rows).toEqual([]);
+
+    // A member who can edit accepts it: saved to the record at once, and no longer suggested.
+    await expect(call("climbos_directory_linkedin_decide", { ws, id: dee, url: "https://www.linkedin.com/in/other", decision: "accept" }, member)).rejects.toThrow(RestError);
+    await call("climbos_directory_linkedin_decide", { ws, id: dee, url: "https://www.linkedin.com/in/dee-gamma", decision: "accept" }, member);
+    expect((await find()).linkedin_url).toBe("https://www.linkedin.com/in/dee-gamma");
+    expect((await find()).linkedin_candidate).toBeNull();
+  });
+
+  it("an email no server will confirm is stored as checked with its date (can't verify), not 'not checked'", async () => {
+    const eve = await idOf("eve@delta.io");
+    const r = await run({ person_ids: [eve] });
+    expect(texts(r, eve)).toContain("Email checked: can't verify (catch-all, or the server won't say)");
+    const p = (await call<{ people: any[] }>("climbos_directory_search", { ws, keywords: "Eve Elm", limit: 5 })).people.find((x) => x.id === eve);
+    expect(p.email_status).toBe("unverified");
+    expect(new Date(p.email_checked_at).toDateString()).toBe(new Date().toDateString());
+    // A person never checked has no date.
+    const cal = (await call<{ people: any[] }>("climbos_directory_search", { ws, keywords: "Cal Cedar", limit: 5 })).people[0];
+    expect(cal.email_checked_at).toBeNull();
+  });
+
+  it("a teammate's change rows arriving by sync are folded in and announced to the window (sync center's lastAppliedAt)", async () => {
+    resetArrivals();
+    const cal = await idOf("cal@beta.co");
+    // As sync writes them: rows in directory_changes made on another Mac, not yet applied here.
+    await pg.db.query(
+      `insert into public.directory_changes (record_key, person_id, kind, field, value, source, confidence, made_by, workspace_id)
+       values ('e:cal@beta.co', 999999, 'edit', 'title', 'Staff Engineer', 'edit', 1, $1, $2)`,
+      [owner, ws],
+    );
+    model.startAutoApply(50);
+    try {
+      await expect.poll(() => lastArrival().at, { timeout: 20_000 }).not.toBeNull();
+    } finally {
+      await model.stop();
+    }
+    const p = (await call<{ people: any[] }>("climbos_directory_search", { ws, ids: [cal], limit: 1 })).people[0];
+    expect(p.job_title).toBe("Staff Engineer");
+    resetArrivals();
   });
 
   it("all matching: everyone a Find search matches", async () => {

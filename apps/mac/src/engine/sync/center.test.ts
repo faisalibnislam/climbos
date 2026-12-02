@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { SyncState } from "../protocol";
 import { SyncCenter, syncCenterApi, type Caller, type RelayFacts, type SyncCenterDeps } from "./center";
 import { applyChanges, installSync } from "./store";
+import { noteArrived, resetArrivals } from "./arrivals";
 
 const WS = "11111111-1111-1111-1111-111111111111";
 const OTHER_WS = "22222222-2222-2222-2222-222222222222";
@@ -183,6 +184,21 @@ describe("sync center: who sees what", () => {
 });
 
 describe("sync center: pause and auto-resume", () => {
+  it("says when teammates' rows (or Directory changes) last arrived, so the window reloads its views (docs/action-results.md)", async () => {
+    resetArrivals();
+    const db = await mac();
+    const h = await harness(db);
+    await h.center.round(async () => ({ nearby: 1, applied: 0 }));
+    expect((await h.center.snapshot(true)).receive.lastAppliedAt).toBeNull();
+    await h.center.round(async () => ({ nearby: 1, applied: 3 }));
+    const first = (await h.center.snapshot(true)).receive.lastAppliedAt;
+    expect(first).toBeGreaterThan(0);
+    // Directory auto-apply folding in a teammate's change rows moves it too.
+    noteArrived(2, first! + 5);
+    expect((await h.center.snapshot(true)).receive.lastAppliedAt).toBe(first! + 5);
+    resetArrivals();
+  });
+
   it("skips rounds while paused and resumes by itself", async () => {
     const db = await mac();
     const h = await harness(db);

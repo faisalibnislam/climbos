@@ -5,6 +5,7 @@ import Link from "next/link";
 import { markNotificationsRead } from "@/app/notification-actions";
 import { IconBell } from "@/components/icons";
 import { Tooltip } from "@/components/ui";
+import { useDataChanged } from "@/lib/data-changed";
 import type { NotificationItem } from "@/lib/notifications";
 import { ago } from "./notification-time";
 
@@ -68,6 +69,8 @@ export function NotificationBell({
     debounce.current = setTimeout(() => void reload(), RELOAD_DEBOUNCE_MS);
   }, [reload]);
   useEffect(() => () => clearTimeout(debounce.current), []);
+  // An action, a refresh or sync from a teammate may have added or read notifications: read them again.
+  useDataChanged(() => reloadSoon());
 
   // Supabase's browser client loads after the page is interactive. While
   // Realtime is connected nothing polls; if it drops, the bell checks every

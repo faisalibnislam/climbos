@@ -7,14 +7,15 @@
 // slow, and Cancel; finished ones with their summary. It shows nothing when
 // there are none.
 
-import { useCallback, useEffect, useState } from "react";
-import { useParams } from "next/navigation";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useParams, useRouter } from "next/navigation";
+import { refreshEverything } from "@/lib/data-changed";
 import { cancelManualRun } from "@/app/manual-run-actions";
 import { JobProgressPanel } from "@/components/progress";
 import { Button } from "@/components/ui";
 import type { JobProgressInfo, JobStatus } from "@/lib/jobs";
 import { KIND_TITLE, RUN_STAGES, type ManualKind, type RunResult } from "@/lib/manual-run";
-import { MANUAL_RUN_EVENT } from "./manual-run-dialog";
+import { MANUAL_RUN_EVENT, touchedPeople } from "./manual-run-dialog";
 import { RunSummary } from "./run-summary";
 
 type Row = {
@@ -62,12 +63,22 @@ export function ManualRunsPanel() {
     return list;
   }, [slug]);
 
+  // A run that ends while its dialog is closed (every background run, or one hidden) reloads the page too.
+  const router = useRouter();
+  const live = useRef<Set<string> | null>(null);
   useEffect(() => {
     let stop = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const tick = async () => {
-      const list = await load().catch(() => [] as Row[]);
+      const list = await load().catch(() => null);
       if (stop) return;
+      if (!list) {
+        timer = setTimeout(tick, 20_000);
+        return;
+      }
+      const ended = live.current ? list.filter((r) => live.current!.has(r.id) && (r.status === "done" || r.status === "failed")) : [];
+      live.current = new Set(list.filter((r) => r.status === "queued" || r.status === "running").map((r) => r.id));
+      if (ended.length) refreshEverything(router, { source: "manual-run", directoryPersonIds: ended.flatMap((r) => touchedPeople(r.result) ?? []) });
       const busy = list.some((r) => r.status === "queued" || r.status === "running");
       timer = setTimeout(tick, document.hidden ? 30_000 : busy ? 2_000 : 20_000);
     };
@@ -82,7 +93,7 @@ export function ManualRunsPanel() {
       if (timer) clearTimeout(timer);
       window.removeEventListener(MANUAL_RUN_EVENT, now);
     };
-  }, [load]);
+  }, [load, router]);
 
   const shown = rows.filter((r) => !hidden.has(r.id));
   if (!shown.length) return null;

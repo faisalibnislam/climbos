@@ -208,6 +208,7 @@ export class AssistantSession {
     this.busy = false;
     this.progress = null;
     if (out.ok) {
+      ctx.refresh?.();
       this.replace(u.messageId, (m) => (m.kind === "action" ? { ...m, status: "undone" } : m));
       this.push({ id: (this.deps.id ?? uuid)(), kind: "action", at: this.now(), tool: u.tool, status: "undone", summary: out.summary });
       this.wire.push({ role: "user", text: this.masker.maskText(`[I pressed Undo on the last action (${u.tool}). ${out.summary}]`) });
@@ -381,7 +382,11 @@ export class AssistantSession {
       if (out.ok && out.undo) this.lastUndo = { plan: out.undo, messageId, tool: tool.name };
       else if (out.ok && tool.kind === "act") this.lastUndo = null;
     }
-    if (tool.kind === "act" && out.ok) await this.audit(tool.name, out.summary, { input: summariseInput(input) });
+    if (tool.kind === "act" && out.ok) {
+      // What the tool changed shows on the open page at once (docs/action-results.md).
+      ctx.refresh?.();
+      await this.audit(tool.name, out.summary, { input: summariseInput(input) });
+    }
     this.emit();
     return out;
   }

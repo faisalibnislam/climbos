@@ -1,3 +1,4 @@
+import { lastArrival, noteArrived } from "./arrivals";
 import type { PGlite } from "@electric-sql/pglite";
 import type { SyncState } from "../protocol";
 import type { RelayTransfer } from "./cloud";
@@ -195,10 +196,12 @@ export class SyncCenter {
   }
 
   /** Runs one sync round unless sync is paused, and notes how it went. */
-  async round(run: () => Promise<{ nearby: number }>): Promise<void> {
+  async round(run: () => Promise<{ nearby: number; applied?: number }>): Promise<void> {
     if (this.paused()) return;
     try {
-      const { nearby } = await run();
+      const { nearby, applied } = await run();
+      // Teammates' rows written here: the window reloads its views (arrivals.ts).
+      noteArrived(applied ?? 0, this.now());
       const now = this.now();
       if (nearby > 0) this.lastNetworkPullAt = now;
       if (nearby > 0 || this.deps.cloud()?.lastError === null) this.lastSyncedAt = now;
@@ -407,6 +410,7 @@ export class SyncCenter {
         inProgress: receiving?.done ?? 0,
         byType: receiving ? countsByType(Object.entries(receiving.byType).map(([tbl, n]) => ({ tbl, n }))) : [],
         lastCheckedAt: Math.max(cloud?.lastOk ?? 0, this.lastNetworkPullAt ?? 0) || null,
+        lastAppliedAt: lastArrival().at,
       },
       failed: { total: failedTotal, byType: counts.failed },
       relay: { reachable: cloud ? (cloud.lastError ? false : cloud.lastOk !== null ? true : null) : null, lastOk: cloud?.lastOk ?? null, latencyMs: cloud?.lastLatencyMs ?? null, error: relayError, host: host(this.deps.relayUrl()) },

@@ -52,6 +52,8 @@ export function LeadSettingsForm({
   const auto = useAutosave<string>({
     initial: JSON.stringify(values),
     delay: 600,
+    // The assistant's "set limits" (or a teammate) changed them: show the stored values.
+    onExternalChange: (json) => setV(JSON.parse(json) as LeadSettingsValues),
     validate: (json) => {
       const x = JSON.parse(json) as LeadSettingsValues;
       if (!count(x.minPeople) || !count(x.maxPeople)) return "Team sizes must be whole numbers.";

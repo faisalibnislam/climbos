@@ -153,4 +153,17 @@ describe("Admin › Settings › Advanced", () => {
     expect(toggle.getAttribute("aria-expanded")).toBe("true");
     expect(screen.getByText("raw key list").closest("[hidden]")).toBeNull();
   });
+
+  it("shows a switch changed elsewhere (the assistant's toggle_data_source, or its Undo) after the page reloads", () => {
+    // docs/action-results.md: the switch kept the value it opened with until a reload.
+    const { rerender } = withDialog(<BooleanSetting settingKey="free_sources_gdelt" value={true} label="GDELT on" />);
+    expect(screen.getByRole("switch", { name: "GDELT on" }).getAttribute("aria-checked")).toBe("true");
+    rerender(
+      <ConfirmProvider>
+        <BooleanSetting settingKey="free_sources_gdelt" value={false} label="GDELT on" />
+      </ConfirmProvider>,
+    );
+    expect(screen.getByRole("switch", { name: "GDELT on" }).getAttribute("aria-checked")).toBe("false");
+    expect(actions.saveSetting).not.toHaveBeenCalled();
+  });
 });

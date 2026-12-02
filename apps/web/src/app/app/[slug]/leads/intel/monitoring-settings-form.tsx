@@ -109,6 +109,9 @@ export function MonitoringForm({
     initial,
     save: (x) => saveMonitoringRules(slug, x.monitor, { types: x.alerts.types, score_jump: x.alerts.scoreJump }, x.keywords),
     delay: 800,
+    // The assistant (or a teammate) changed the rules: show them when nothing here waits to be saved.
+    equals: (a, b) => JSON.stringify(a) === JSON.stringify(b),
+    onExternalChange: setV,
   });
   const disabled = !canAdmin;
   const update = (next: Values) => {

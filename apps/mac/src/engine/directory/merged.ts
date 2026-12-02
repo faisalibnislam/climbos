@@ -1,3 +1,4 @@
+import { noteArrived } from "../sync/arrivals";
 import { AiCleanLayer } from "./ai-clean/overlay";
 import { AI_CLEAN_SQL } from "./ai-clean/schema";
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
@@ -310,6 +311,8 @@ export class DirectoryModel {
       if (this.applying || this.store.locked) return;
       this.applying = this.pendingCount()
         .then((n) => (n > 0 ? this.applyPending() : null))
+        // Teammates' changes (or this Mac's own, from a trigger) are folded in: the window reloads its views.
+        .then((r) => void (r && noteArrived(r.applied)))
         .catch((e: unknown) => this.log.warn("directory changes not applied", { error: e instanceof Error ? e.message : String(e) }))
         .finally(() => (this.applying = null));
     }, ms);

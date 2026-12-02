@@ -129,7 +129,7 @@ function ReadOnlyName({ name }: { name: string }) {
 function ModelField({ initial, save, disabled }: { initial: string; save: Save; disabled: boolean }) {
   const id = useId();
   const [value, setValue] = useState(initial);
-  const auto = useAutosave({ initial, save });
+  const auto = useAutosave({ initial, save, onExternalChange: setValue });
   return (
     <AutoFieldFrame label="Kind of business" htmlFor={id} state={auto.state} onRetry={() => void auto.retry()}>
       <Select

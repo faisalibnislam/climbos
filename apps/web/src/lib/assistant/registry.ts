@@ -41,6 +41,11 @@ export type ToolCtx = {
   page: PageContext;
   progress(p: ToolProgress | null): void;
   signal?: AbortSignal;
+  /**
+   * Reloads every view showing data (the page's loaders and views with their own state). The session calls it after
+   * a tool that changed data, after Confirm and after Undo; tools call it when a job they handed back ends.
+   */
+  refresh?: () => void;
 };
 
 /** What the confirmation card shows: exactly what will happen. */

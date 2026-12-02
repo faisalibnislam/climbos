@@ -51,7 +51,8 @@ export type SyncCenterStatus = {
   thisMac: { deviceId: string | null; name: string; version: string; isSender: boolean; sendingHere: boolean; leaseHolder: string | null };
   lastSyncedAt: number | null;
   send: { total: number; byType: TypeCount[] };
-  receive: { inProgress: number; byType: TypeCount[]; lastCheckedAt: number | null };
+  /** lastAppliedAt: when rows from another Mac (or Directory changes) last arrived here; the window reloads its views when it moves. */
+  receive: { inProgress: number; byType: TypeCount[]; lastCheckedAt: number | null; lastAppliedAt?: number | null };
   failed: { total: number; byType: TypeCount[] };
   relay: { reachable: boolean | null; lastOk: number | null; latencyMs: number | null; error: string | null; host: string };
   network: { on: boolean; nearby: number };

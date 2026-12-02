@@ -29,6 +29,7 @@ import {
   type TypeCount,
 } from "@/lib/sync-center";
 import { useVisiblePoll } from "@/lib/visible-poll";
+import { requestRefresh } from "@/lib/data-changed";
 
 // The Mac app's sync center (owner, 2026-12-01): an icon beside the bell with
 // the sync state and a count, and a popup with team data sync, downloads, and
@@ -81,6 +82,8 @@ export function SyncCenter() {
   // Only a state change is announced to screen readers, not every count.
   const [announce, setAnnounce] = useState("");
   const lastState = useRef<string | null>(null);
+  // undefined until the first status: data that arrived before the window opened is already on screen.
+  const arrivedAt = useRef<number | null | undefined>(undefined);
 
   const load = useCallback(async () => {
     const r = await fetch("/__climbos/sync/status", { cache: "no-store" }).catch(() => null);
@@ -93,6 +96,10 @@ export function SyncCenter() {
     unchanged.current = 0;
     last.current = text;
     const next = JSON.parse(text) as SyncCenterStatus;
+    // Rows from a teammate's Mac (or Directory changes) arrived since the last look: every open view reloads.
+    const arrived = next.receive?.lastAppliedAt ?? null;
+    if (arrivedAt.current !== undefined && arrived !== null && arrived !== arrivedAt.current) requestRefresh({ source: "sync" });
+    arrivedAt.current = arrived;
     if (lastState.current !== null && lastState.current !== next.state) setAnnounce(iconView(next).label);
     lastState.current = next.state;
     setStatus(next);

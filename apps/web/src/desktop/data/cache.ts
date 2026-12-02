@@ -9,6 +9,7 @@
 //   every useLoad() value in the background, keeping what's on screen until
 //   the new data arrives.
 import { useSyncExternalStore } from "react";
+import { announceDataChanged, REFRESH_REQUEST_EVENT } from "@/lib/data-changed";
 
 type Router = { invalidate: () => Promise<unknown>; navigate?: (options: never) => Promise<unknown> };
 let router: Router | null = null;
@@ -147,24 +148,56 @@ export function navigationStarted(): void {
 
 /** Re-run the open page's loaders and reload every useLoad() value (Next's router.refresh() and revalidatePath()). */
 let queued: Promise<void> | null = null;
+/** The refresh in flight (queued or reloading), until what's on screen has its new data. */
+let inflight: Promise<void> | null = null;
 export function refreshData(): Promise<void> {
   // Several revalidatePath() calls in one action make one refresh.
-  queued ??= Promise.resolve().then(async () => {
+  if (queued) return queued;
+  const run: Promise<void> = Promise.resolve().then(async () => {
     queued = null;
     clearRequestCache();
     // Whatever is on screen re-renders and reloads in the background (useLoad sees the older generation).
     generation++;
     notify();
+    // Components that keep data in their own state reload too (lib/data-changed.ts: Find, the bell, …).
+    announceDataChanged({ source: "refresh" });
     await router?.invalidate();
   });
-  return queued;
+  queued = run;
+  const settled = run
+    .then(async () => {
+      // The re-render starts the useLoad() reloads; wait for those that are loading (at most 5 s).
+      await new Promise((r) => setTimeout(r, 0));
+      const loading = [...entries.values()].filter((e) => e.loading).map((e) => e.promise);
+      await Promise.race([Promise.all(loading), new Promise((r) => setTimeout(r, 5_000))]);
+    })
+    .catch(() => undefined)
+    .finally(() => {
+      if (inflight === settled) inflight = null;
+    });
+  inflight = settled;
+  return run;
+}
+
+/**
+ * Resolves once the refresh in flight (if any) has put its new data on screen. desktopAction() waits for it, so an
+ * action's transition ends with the fresh values: useOptimistic doesn't snap back to the old value in between
+ * (as Next applies the refreshed page inside the action's transition).
+ */
+export function refreshSettled(): Promise<void> {
+  return inflight ?? Promise.resolve();
 }
 
 /** For tests. */
 export function resetDesktopCache(): void {
   entries.clear();
+  queued = null;
+  inflight = null;
   clearRequestCache();
 }
+
+// Code without a router (the sync icon, when teammates' changes arrive) asks for a refresh with an event.
+if (typeof window !== "undefined") window.addEventListener(REFRESH_REQUEST_EVENT, () => void refreshData());
 
 // Inspect loads from the window's developer tools: __climbosLoads.
 if (typeof window !== "undefined") (window as unknown as { __climbosLoads: unknown }).__climbosLoads = entries;
