@@ -4,19 +4,15 @@
 //! same SQL, the same outside requests, the same logging and the same rules (approvals, rate limits, budgets). The
 //! job runner (graphile_worker.local_jobs: claims, queues, retries, the crontab) calls them through [`register_all`].
 //!
-//! Moving a kind from the window to Rust:
-//! - its Rust task is written and tested against a temporary native cluster (`db::testing::TempCluster`), with parity
-//!   fixtures where it ports pure TypeScript logic (`tasks/fixtures/*.json`, checked by both sides);
-//! - it is listed in [`KINDS`];
-//! - once the Rust runner is running it calls [`runner_started`] with the kinds it claims, and the window's runner
-//!   asks `tasks_native_kinds` and leaves those kinds alone (apps/mac/src/window/runtime.ts `claimable`). Until a Rust
-//!   runner starts, the list is empty and the window keeps running everything, so no kind is ever claimed by both
-//!   runners, and none is dropped.
+//! Moving a kind from the window to Rust: its Rust task is written and tested against a temporary native cluster
+//! (`db::testing::TempCluster`), with parity fixtures where it ports pure TypeScript logic (`tasks/fixtures/*.json`,
+//! checked by both sides), and then listed in [`TASKS`]. [`register`] hands every listed kind and its cron line to the
+//! Rust job runner (api/jobs.rs); the runner claims only registered kinds and tells the window's runner to leave them
+//! alone (bg_config `rustJobs`), so no kind is run by both.
 
 use std::collections::HashMap;
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock, RwLock};
 
 use serde_json::Value;
@@ -87,17 +83,20 @@ pub struct JobInfo {
     pub max_attempts: i32,
 }
 
-/// Set when the run should stop (climbOS closing, or its Mac needed back). Tasks check it between side-effecting
-/// steps, never in the middle of one, exactly where the TypeScript tasks check `ctx.signal.aborted`.
-#[derive(Debug, Clone, Default)]
-pub struct Cancel(Arc<AtomicBool>);
+/// Set when the run should stop (climbOS closing, or its Mac needed back): the runner's [`Abort`]. Tasks check it
+/// between side-effecting steps, never in the middle of one, exactly where the TypeScript tasks check
+/// `ctx.signal.aborted`.
+///
+/// [`Abort`]: crate::api::jobs::Abort
+#[derive(Clone, Default)]
+pub struct Cancel(pub crate::api::jobs::Abort);
 
 impl Cancel {
     pub fn cancel(&self) {
-        self.0.store(true, Ordering::SeqCst);
+        self.0.abort()
     }
     pub fn is_cancelled(&self) -> bool {
-        self.0.load(Ordering::SeqCst)
+        self.0.is_aborted()
     }
 }
 
@@ -200,16 +199,30 @@ pub fn task(kind: &str) -> Option<TaskFn> {
     TASKS.iter().find(|(k, _)| *k == kind).map(|(_, f)| *f)
 }
 
-/// Hands every task to the runner (`register_task(kind, fn)`).
-pub fn register_all(mut register: impl FnMut(&'static str, TaskFn)) {
-    for (k, f) in TASKS {
-        register(k, *f);
+/// Adds every kind in [`TASKS`] and its cron line to the Rust job runner (api/mod.rs `register_all`).
+pub fn register(_r: &mut crate::api::Router) {
+    for (kind, f) in TASKS {
+        let f = *f;
+        crate::api::jobs::register_task(kind, move |job: crate::api::jobs::Job| async move {
+            let payload = job.payload.clone();
+            f(ctx_for(job), payload).await.map_err(|e| e.0)
+        });
+    }
+    for line in CRONTAB {
+        crate::api::jobs::register_cron(line);
     }
 }
 
-/// The crontab lines of the kinds in [`TASKS`], exactly as apps/worker/src/crontab.ts writes them (Graphile Worker's
-/// format; the runner parses them as jobs-core.ts parseCrontab does). The window keeps queuing the same lines with the
-/// same job keys, so a tick queued by both runners is one job (add_job's `preserve_run_at`).
+/// A run's context from the runner's job: its database, stop signal and row, the window's environment and the app's
+/// HTTP client.
+pub fn ctx_for(job: crate::api::jobs::Job) -> TaskCtx {
+    let info = JobInfo { id: job.id.to_string(), kind: job.kind.clone(), queue: job.queue.clone(), key: job.key.clone(), attempts: job.attempts, max_attempts: job.max_attempts };
+    TaskCtx { db: Db::new(job.db.clone()), log: TaskLog::stderr(&job.kind), cancel: Cancel(job.abort.clone()), job: info, env: env(), http: http::app_client() }
+}
+
+/// The crontab lines of the kinds in [`TASKS`], exactly as apps/worker/src/crontab.ts writes them. Both runners queue
+/// them only on the Mac holding the sending lease, with the same job keys, so a tick queued by both is one job
+/// (add_job's `preserve_run_at`).
 pub const CRONTAB: &[&str] = &[
     "* * * * * journey_tick ?max=1&queue=journeys&jobKey=cron_journey_tick&jobKeyMode=preserve_run_at",
     "*/5 * * * * sweep_job_requests ?max=1&queue=maintenance&jobKey=cron_sweep_job_requests&jobKeyMode=preserve_run_at",
@@ -229,26 +242,10 @@ pub const CRONTAB: &[&str] = &[
 
 // ---------------------------------------------------------------- the runner and the window
 
-static CLAIMED: RwLock<Vec<String>> = RwLock::new(Vec::new());
 static ENV: OnceLock<RwLock<Arc<Env>>> = OnceLock::new();
 
 fn env_cell() -> &'static RwLock<Arc<Env>> {
     ENV.get_or_init(|| RwLock::new(Arc::new(Env::default())))
-}
-
-/// The Rust runner calls this once it is claiming jobs, with the kinds it claims (its registered ones); the window's
-/// runner then leaves them alone. `runner_stopped` hands them back.
-pub fn runner_started(kinds: &[&str]) {
-    *CLAIMED.write().unwrap_or_else(|e| e.into_inner()) = kinds.iter().map(|k| k.to_string()).collect();
-}
-
-pub fn runner_stopped() {
-    CLAIMED.write().unwrap_or_else(|e| e.into_inner()).clear();
-}
-
-/// The kinds the Rust runner claims now (empty while none runs).
-pub fn claimed_kinds() -> Vec<String> {
-    CLAIMED.read().unwrap_or_else(|e| e.into_inner()).clone()
 }
 
 /// The worker environment the tasks read (the window's copy).
@@ -258,19 +255,6 @@ pub fn env() -> Arc<Env> {
 
 pub fn set_env(values: HashMap<String, String>) {
     *env_cell().write().unwrap_or_else(|e| e.into_inner()) = Arc::new(Env(values));
-}
-
-/// A run's context on the app's database service, the app's HTTP client and the window's environment.
-pub fn app_ctx(job: JobInfo, cancel: Cancel) -> Result<TaskCtx, TaskError> {
-    let svc = crate::db::service()?;
-    Ok(TaskCtx { db: Db::new(svc), log: TaskLog::stderr(&job.kind), cancel, job, env: env(), http: http::app_client() })
-}
-
-/// The window's runner asks which kinds to leave to Rust (window/runtime.ts).
-#[tauri::command]
-pub fn tasks_native_kinds(webview: tauri::Webview) -> Result<Vec<String>, String> {
-    crate::background::guard(&webview)?;
-    Ok(claimed_kinds())
 }
 
 /// The window hands over the worker environment it builds (window/runtime.ts workerEnv and the engine's keys).
@@ -339,12 +323,15 @@ mod tests {
     }
 
     #[test]
-    fn claimed_kinds_follow_the_runner() {
-        runner_stopped();
-        assert!(claimed_kinds().is_empty());
-        runner_started(&["worker_cleanup"]);
-        assert_eq!(claimed_kinds(), vec!["worker_cleanup".to_string()]);
-        runner_stopped();
-        assert!(claimed_kinds().is_empty());
+    fn register_adds_every_kind_and_cron_line_to_the_runner() {
+        let mut r = crate::api::Router::new();
+        register(&mut r);
+        let reg = crate::api::jobs::registry();
+        for k in kinds() {
+            assert!(reg.tasks.contains_key(k), "{k} not registered");
+        }
+        for l in CRONTAB {
+            assert!(reg.crontab.iter().any(|c| c == l), "cron line not registered: {l}");
+        }
     }
 }

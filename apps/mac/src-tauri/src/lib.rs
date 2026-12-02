@@ -33,6 +33,8 @@ use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, Url};
 
 mod alerts;
+// climbOS's API in Rust: the climbos:// endpoints, caller auth, the job runner (api/, native-api).
+pub mod api;
 mod app_feel;
 mod app_scheme;
 mod background;
@@ -648,9 +650,7 @@ pub fn run() {
             db::db_tx_commit,
             db::db_tx_rollback,
             db::db_listen,
-            // The job kinds Rust runs (tasks/, native-jobs): which kinds the window leaves to Rust, and the worker
-            // environment the window hands over.
-            tasks::tasks_native_kinds,
+            // The worker environment the window hands over to the Rust job kinds (tasks/, native-jobs).
             tasks::tasks_set_env,
         ])
         .setup(|app| {
@@ -690,6 +690,10 @@ pub fn run() {
             if let Some(data) = &data {
                 logfile::install(data, &app.package_info().version.to_string());
             }
+            // The API in Rust (api/): its router, endpoints and job kinds, before any window asks.
+            if let Some(data) = data.clone() {
+                api::install(app.handle(), data);
+            }
             if let Some(data) = data.clone() {
                 if let Err(e) = background::install(app.handle(), data) {
                     eprintln!("{e}");
@@ -711,6 +715,8 @@ pub fn run() {
             // Native PostgreSQL starts first (postgres.rs); the engine starts once it's ready (or climbOS stays on
             // PGlite), so it gets the socket's address.
             let start = |app: &AppHandle| {
+                // The Rust job runner, on native PostgreSQL only (api/jobs.rs); nothing to do without Rust kinds.
+                api::jobs::start_app_runner();
                 if let Err(e) = start_engine(app) {
                     eprintln!("{e}");
                 }
@@ -736,6 +742,7 @@ pub fn run() {
             }
             if let RunEvent::Exit = event {
                 stop_engine(app);
+                api::jobs::stop_app_runner(Duration::from_secs(5));
                 postgres::shutdown(Duration::from_secs(10));
                 compute::shutdown();
                 models::unload_all();

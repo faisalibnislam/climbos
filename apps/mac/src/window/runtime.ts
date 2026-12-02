@@ -23,7 +23,6 @@ import { openWindowDb } from "./db";
 import { WindowLan } from "./lan";
 import { netFetch } from "./net";
 import { shell, type BgConfig } from "./shell";
-import { nativeKinds } from "./native-kinds";
 import { WindowObjectStore } from "./storage";
 import { windowDatabase, windowTasks } from "./tasks";
 import { createLog } from "../../../worker/src/log";
@@ -86,7 +85,7 @@ const step = async <T>(name: string, limitMs: number, run: () => Promise<T> | T)
 /** When this window's runtime started (climbOS opened). */
 const launchedAt = Date.now();
 
-export async function startRuntime(config: BgConfig, events: { launch(p: LaunchProgress): void; sync(s: SyncState): void; user(u: LocalUser | null): void }): Promise<Runtime> {
+export async function startRuntime(config: BgConfig, events: { launch(p: LaunchProgress): void; sync(s: SyncState): void; user(u: LocalUser | null): void; lease?(held: boolean): void }): Promise<Runtime> {
   let launch: LaunchProgress = { step: "starting", detail: "Starting climbOS" };
   const setLaunch = (p: LaunchProgress) => {
     launch = p;
@@ -98,7 +97,7 @@ export async function startRuntime(config: BgConfig, events: { launch(p: LaunchP
   // An hour, not ten minutes: native PostgreSQL may be moving a PGlite database first (postgres_move.rs), and on the
   // PGlite fallback opening replays the log since the last checkpoint. Native PostgreSQL checkpoints, vacuums and
   // analyzes by itself; the fallback closes PGlite cleanly at quit.
-  const { pg } = await step("opening_database", 60 * MINUTE, () => openWindowDb(setLaunch, config.pgFs === "memfs" ? "memfs" : "direct"));
+  const { pg, native: nativeDb } = await step("opening_database", 60 * MINUTE, () => openWindowDb(setLaunch, config.pgFs === "memfs" ? "memfs" : "direct"));
   // CLIMBOS_MEM_TRACE (checks only): where this window's memory goes (mem-trace.ts).
   let runningJobs: () => string[] = () => [];
   if (config.memTrace && !parking) traceMemory({ running: () => runningJobs(), log: (line) => console.log(line) });
@@ -292,7 +291,17 @@ export async function startRuntime(config: BgConfig, events: { launch(p: LaunchP
   });
   await center.install();
 
+  // The shell's Rust job runner queues its scheduled work only while this Mac holds the lease (src-tauri/src/api/jobs.rs).
+  let leaseSaid: boolean | null = null;
+  const sayLease = () => {
+    if (leaseSaid !== holdsLease) events.lease?.(holdsLease);
+    leaseSaid = holdsLease;
+  };
   const leaseTick = async () => {
+    await leaseCheck();
+    sayLease();
+  };
+  const leaseCheck = async () => {
     if (!team || stopped) return;
     if (!isSender || !signedIn()) {
       holdsLease = false;
@@ -379,8 +388,7 @@ export async function startRuntime(config: BgConfig, events: { launch(p: LaunchP
     void shell.setTaskEnv(env).catch(() => {});
   };
   if (workerTasks) handEnv(workerEnv());
-  // Kinds the Rust runner claims stay with it (native-kinds.ts).
-  const rustKinds = nativeKinds(() => shell.nativeTaskKinds());
+
   const engineJobs = { tasks: new Set<string>(), run: null as null | ((name: string, payload: unknown, job: Record<string, unknown>, signal: AbortSignal) => Promise<void>) };
   const tasks = new Proxy({} as Record<string, Task>, {
     get(_t, name: string) {
@@ -407,16 +415,17 @@ export async function startRuntime(config: BgConfig, events: { launch(p: LaunchP
       // Only kinds someone here can run: this window's own, and the engine's once it has registered them.
       // Kinds that can't run without a local model (topic refresh and rebuild load e5) wait out the first minutes
       // after launch, like the rest of the background model work (models/background-gate.ts).
+      // Kinds the shell's Rust runner runs (native PostgreSQL only; on PGlite it doesn't run and they stay here).
+      foreign: nativeDb ? (config.rustJobs ?? []) : [],
       claimable: () => {
         const early = Date.now() - launchedAt < BACKGROUND_AFTER_LAUNCH_MS;
-        return [...new Set([...Object.keys(native), ...engineJobs.tasks])].filter((k) => !rustKinds.has(k) && !(early && (TASK_NEEDS[k] as { model?: string } | undefined)?.model));
+        return [...new Set([...Object.keys(native), ...engineJobs.tasks])].filter((k) => !(early && (TASK_NEEDS[k] as { model?: string } | undefined)?.model));
       },
       cronEnabled: async () => {
         await leaseTick();
         return holdsLease;
       },
     });
-    await rustKinds.refresh();
     await jobs.start();
     await jobs.add("sweep_job_requests", {}, { jobKey: "sweep_job_requests", queue: QUEUES.maintenance });
   };
@@ -538,7 +547,6 @@ export async function startRuntime(config: BgConfig, events: { launch(p: LaunchP
       stopped = true;
       clearInterval(budgetRetry);
       clearInterval(linksTimer);
-      rustKinds.stop();
       setTeamBudget(null);
       clearInterval(syncTimer);
       clearInterval(leaseTimer);
