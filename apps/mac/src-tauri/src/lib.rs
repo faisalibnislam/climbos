@@ -60,6 +60,7 @@ mod updates;
 mod alert_notifier;
 mod error_tracking;
 pub mod query;
+pub mod search;
 // --- end native-models slice ---
 
 struct Running {

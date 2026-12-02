@@ -34,7 +34,8 @@ pub mod speech;
 #[cfg(target_os = "macos")]
 mod llm;
 pub mod system;
-mod values;
+// Smart search reads and fills the value stores directly (search/values.rs).
+pub(crate) mod values;
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
