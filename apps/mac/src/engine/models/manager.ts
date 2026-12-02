@@ -62,6 +62,7 @@ import {
 } from "../../../../../packages/plan/src/ai/manager";
 import type { ShellClient } from "../shell";
 import { readLocalAiMode } from "./ai-local";
+import { BACKGROUND_AFTER_LAUNCH_MS, backgroundModelWait } from "./background-gate";
 import { GateStopped, gatedFeatures, runLlmGate, type GateRunInput } from "./gate-run";
 import { DownloadPaused, stopReason, type DownloadPriority, type LocalModelsService, type ModelCatalog, type Query } from "./service";
 
@@ -153,6 +154,8 @@ export type ManagerView = {
 
 type Deps = {
   models: LocalModelsService;
+  /** When climbOS opened (default: when this manager was made); background downloads wait the first minutes after it. */
+  launchedAt?: number;
   shell: ShellClient;
   query: Query;
   hf: HfClient;
@@ -256,7 +259,12 @@ export class ModelManager implements ModelCatalog {
   /** Why the automatic download of the recommended models waits now (power, network, someone's download), or null. */
   autoWhy: string | null = null;
 
-  constructor(private d: Deps) {}
+  /** When this manager was made (climbOS opened): background downloads wait the first minutes (background-gate.ts). */
+  private readonly startedAt: number;
+
+  constructor(private d: Deps) {
+    this.startedAt = d.launchedAt ?? this.now().getTime();
+  }
 
   private now() {
     return this.d.now?.() ?? new Date();
@@ -338,7 +346,12 @@ export class ModelManager implements ModelCatalog {
       const t = setTimeout(() => void this.tick(), RESUME_AFTER_MS);
       (t as { unref?: () => void }).unref?.();
     });
-    void this.adopt().then(() => this.tick());
+    // Files without a recorded checksum are hashed once, but not in the first minutes after launch (hashing gigabytes
+    // competes with everything the person opened climbOS for); the rest of the loop starts now, its downloads gated.
+    const wait = Math.max(0, this.startedAt + BACKGROUND_AFTER_LAUNCH_MS - this.now().getTime());
+    const adoptLater = setTimeout(() => void this.adopt().then(() => this.tick()), wait);
+    (adoptLater as { unref?: () => void }).unref?.();
+    void this.tick();
     this.timer = setInterval(() => void this.tick(), TICK_MS);
     this.timer.unref?.();
   }
@@ -449,8 +462,12 @@ export class ModelManager implements ModelCatalog {
     if (paused) return paused;
     const s = await this.d.models.readStatus(5_000);
     if (policy.pauseOnBattery && s?.onBattery) return "Waits for power (downloads pause on battery)";
+    const st = await this.d.shell.request<{ reading?: { hidIdleMs?: number | null; network?: { expensive?: boolean; constrained?: boolean } } }>("compute.status", {}, 5_000).catch(() => null);
+    // Background work only: never in the first minutes after launch, only when the Mac is idle and plugged in
+    // (someone's own download request skips this, it isn't background work).
+    const gate = backgroundModelWait({ startedAt: this.startedAt, now: this.now().getTime(), reading: s ? { hidIdleMs: st?.reading?.hidIdleMs ?? null, onBattery: s.onBattery ?? null } : null });
+    if (gate) return gate;
     if (policy.pauseOnMetered) {
-      const st = await this.d.shell.request<{ reading?: { network?: { expensive?: boolean; constrained?: boolean } } }>("compute.status", {}, 5_000).catch(() => null);
       const n = st?.reading?.network;
       if (n?.expensive || n?.constrained) return "Waits for a network that isn't metered";
     }

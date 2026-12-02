@@ -40,6 +40,9 @@ function fakeInstall(dir: string, name: string) {
 
 type Status = { tier: string; onBattery: boolean; batteryPercent: number | null; memoryPressure: string };
 
+/** The Mac's time since the last input, as compute.status reports it (an hour: idle). */
+const idle = { ms: 3_600_000 };
+
 function fakeShell(status: Partial<Status> = {}, network: { expensive?: boolean } = {}, hold?: (dest: string) => boolean, failWith?: (dest: string) => string | null) {
   const listeners = new Map<string, ((e: ShellEvent) => void)[]>();
   const asked: { command: string; params: Record<string, unknown> }[] = [];
@@ -52,7 +55,7 @@ function fakeShell(status: Partial<Status> = {}, network: { expensive?: boolean 
       const p = params as Record<string, unknown>;
       asked.push({ command, params: p });
       if (command === "models.status") return { tier: "24gb", totalMemory: 24 << 30, memoryPressure: "normal", onBattery: false, batteryPercent: 100, loaded: [], ...status } as T;
-      if (command === "compute.status") return { reading: { network: { expensive: !!network.expensive, constrained: false } } } as T;
+      if (command === "compute.status") return { reading: { hidIdleMs: idle.ms, network: { expensive: !!network.expensive, constrained: false } } } as T;
       const failure = command === "models.install" ? failWith?.(String(p.dest)) : null;
       if (failure) throw new Error(failure);
       if (command === "models.install" && hold?.(String(p.dest))) {
@@ -181,7 +184,7 @@ function fakeGate(delta: number, over: Record<string, Partial<ModelResult>> = {}
   return { gate, runs };
 }
 
-function setup(o: { status?: Partial<Status>; network?: { expensive?: boolean }; hf?: HfClient; gate?: ReturnType<typeof fakeGate>; free?: number; now?: () => Date; install?: string[]; hold?: (dest: string) => boolean; autoDownload?: boolean; failWith?: (dest: string) => string | null } = {}) {
+function setup(o: { launchedAt?: number; status?: Partial<Status>; network?: { expensive?: boolean }; hf?: HfClient; gate?: ReturnType<typeof fakeGate>; free?: number; now?: () => Date; install?: string[]; hold?: (dest: string) => boolean; autoDownload?: boolean; failWith?: (dest: string) => string | null } = {}) {
   const dir = dataDir();
   for (const n of o.install ?? ["qwen3.5-4b"]) fakeInstall(dir, n);
   const db = fakeDb();
@@ -200,6 +203,8 @@ function setup(o: { status?: Partial<Status>; network?: { expensive?: boolean };
     gate: gate.gate,
     gated: async () => Object.keys(LOCAL_FEATURES),
     now: o.now,
+    // Opened long ago unless a test is about the first minutes (background-gate.ts).
+    launchedAt: o.launchedAt ?? 0,
   });
   models.catalog = manager;
   return { dir, db, shell, asked, notified, models, manager, gate, held };
@@ -509,6 +514,29 @@ describe("model manager: updates, staging, the gate before a switch, rollback", 
     expect(installs.some((d) => d.includes("/models/gliner-multi/"))).toBe(true);
     expect(installs.every((d) => !d.includes("/staging/"))).toBe(true);
     expect(t.models.installed(t.models.entry("e5-small")!)).toBe(true);
+  });
+
+  it("never downloads by itself in the first 10 minutes after launch, or while someone uses the Mac (1.2.03: the shell at 495 MB at idle)", async () => {
+    let now = new Date("2026-12-03T09:00:00Z");
+    const t = setup({ autoDownload: true, install: [], launchedAt: now.getTime(), now: () => now });
+    await t.manager.load();
+    await t.manager.advance();
+    expect(t.asked.some((a) => a.command === "models.install")).toBe(false);
+    expect((await t.manager.view(true)).recommended.auto.why).toMatch(/after climbOS opens/);
+    // Ten minutes on, but someone typed a minute ago: still waits.
+    now = new Date(now.getTime() + 10 * 60_000);
+    idle.ms = 60_000;
+    try {
+      await t.manager.advance();
+      expect(t.asked.some((a) => a.command === "models.install")).toBe(false);
+      expect((await t.manager.view(true)).recommended.auto.why).toMatch(/idle for 5 minutes/);
+      // Idle for 5 minutes and plugged in: the first one starts.
+      idle.ms = 5 * 60_000;
+      await t.manager.advance();
+      expect(t.asked.some((a) => a.command === "models.install")).toBe(true);
+    } finally {
+      idle.ms = 3_600_000;
+    }
   });
 
   it("\"Download recommended\" queues every missing recommended model as someone's request, ahead of background work", async () => {

@@ -15,6 +15,7 @@ import { buildWorker } from "../../../worker/src/setup";
 import { topicsRpc } from "./topics-rpc";
 import { MODELS } from "@climbos/leads/models";
 import { searchRpc } from "./search/rpc";
+import { backgroundModelWait } from "./models/background-gate";
 import { startAiRouter } from "./models/router-start";
 import { ModelManager } from "./models/manager";
 import { HfClient } from "../../../../packages/plan/src/ai/manager";
@@ -86,6 +87,11 @@ const MINUTE = 60_000;
 /** The desktop bundle (CLIMBOS_UI=vite), served by the local server itself: no interface process (stage 5). */
 const BUNDLE = bundleRoot(WEB_SERVER);
 const startedAt = Date.now();
+/** Why background model work (the value indexer) waits now: launch time, the Mac's idle time and power (background-gate.ts). */
+async function backgroundWaitNow(models: LocalModelsService): Promise<string | null> {
+  const [status, live] = await Promise.all([models.readStatus(5_000).catch(() => null), localCompute?.compute.live().catch(() => null) ?? Promise.resolve(null)]);
+  return backgroundModelWait({ startedAt, now: Date.now(), reading: status ? { hidIdleMs: live?.reading.hidIdleMs ?? null, onBattery: status.onBattery } : null });
+}
 await startErrorTracking();
 
 mkdirSync(DATA_DIR, { recursive: true });
@@ -562,7 +568,8 @@ async function start(): Promise<void> {
           };
         },
       },
-      { canRun: async () => !(await models.pausedBecause()) && (await models.switches()).search && (await models.models()).has.embed, log: (m) => process.stderr.write(`[search] ${m}\n`) },
+      // Loads e5 into the shell: only when the Mac is idle and plugged in, never in the first minutes (background-gate.ts).
+      { canRun: async () => !(await backgroundWaitNow(models)) && !(await models.pausedBecause()) && (await models.switches()).search && (await models.models()).has.embed, log: (m) => process.stderr.write(`[search] ${m}\n`) },
     );
     valueIndexer.start();
   }

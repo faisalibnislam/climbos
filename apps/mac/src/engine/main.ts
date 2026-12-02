@@ -68,6 +68,7 @@ import { HttpSiteRelay } from "./site/relay";
 import { outreachLinks } from "./outreach-links";
 import { startLocalCompute } from "./compute";
 import { searchRpc } from "./search/rpc";
+import { backgroundModelWait } from "./models/background-gate";
 import { ValueIndexer, ValueVectors } from "./search/values";
 import { directoryTitles } from "./search/directory-titles";
 
@@ -95,6 +96,11 @@ const PUBLISHABLE_KEY = "sb_publishable_climbos_local";
 /** The desktop bundle (CLIMBOS_UI=vite), served by the local server itself: no interface process (stage 5). */
 const BUNDLE = bundleRoot(WEB_SERVER);
 const startedAt = Date.now();
+/** Why background model work (the value indexer) waits now: launch time, the Mac's idle time and power (background-gate.ts). */
+async function backgroundWaitNow(models: LocalModelsService): Promise<string | null> {
+  const [status, live] = await Promise.all([models.readStatus(5_000).catch(() => null), localCompute?.compute.live().catch(() => null) ?? Promise.resolve(null)]);
+  return backgroundModelWait({ startedAt, now: Date.now(), reading: status ? { hidIdleMs: live?.reading.hidIdleMs ?? null, onBattery: status.onBattery } : null });
+}
 // Crash and error reports (Sentry), when this build has a DSN; first, so start-up failures are caught too.
 await startErrorTracking();
 
@@ -868,7 +874,8 @@ async function start(): Promise<void> {
           };
         },
       },
-      { canRun: async () => !(await models.pausedBecause()) && (await models.switches()).search && (await models.models()).has.embed, log: (m) => process.stderr.write(`[search] ${m}\n`) },
+      // Loads e5 into the shell: only when the Mac is idle and plugged in, never in the first minutes (background-gate.ts).
+      { canRun: async () => !(await backgroundWaitNow(models)) && !(await models.pausedBecause()) && (await models.switches()).search && (await models.models()).has.embed, log: (m) => process.stderr.write(`[search] ${m}\n`) },
     );
     valueIndexer.start();
   }

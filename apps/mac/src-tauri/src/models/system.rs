@@ -96,6 +96,24 @@ pub fn available_memory() -> u64 {
 }
 
 /// "normal", "warning" or "critical" (macOS's memory pressure level).
+/// Hands memory the allocator holds but no longer uses back to macOS (malloc_zone_pressure_relief on every zone).
+/// Freed small allocations otherwise stay in the process footprint: after a model or a value store is let go, the
+/// shell kept ~450 MB of freed tokenizer and hash memory (the 1.2.03 release check). Returns the bytes released.
+pub fn release_free_memory() -> usize {
+    #[cfg(target_os = "macos")]
+    {
+        extern "C" {
+            fn malloc_zone_pressure_relief(zone: *mut std::ffi::c_void, goal: usize) -> usize;
+        }
+        // SAFETY: a null zone means every zone, a goal of 0 means as much as possible; documented in malloc/malloc.h.
+        unsafe { malloc_zone_pressure_relief(std::ptr::null_mut(), 0) }
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        0
+    }
+}
+
 pub fn memory_pressure() -> &'static str {
     #[cfg(target_os = "macos")]
     {

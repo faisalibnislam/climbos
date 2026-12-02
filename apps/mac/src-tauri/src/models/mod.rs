@@ -132,19 +132,27 @@ fn ensure_room(label: &str, need: u64, available: &dyn Fn() -> u64) -> Result<()
 }
 
 fn reap(idle: Duration) {
-    fn drop_idle<T>(m: &Mutex<Option<Slot<T>>>, idle: Duration) {
+    fn drop_idle<T>(m: &Mutex<Option<Slot<T>>>, idle: Duration) -> bool {
         // try_lock: a slot in use isn't idle.
         if let Ok(mut g) = m.try_lock() {
             if g.as_ref().is_some_and(|s| s.used.elapsed() >= idle) {
                 *g = None;
+                return true;
             }
         }
+        false
     }
-    drop_idle(&EMBEDDER, idle);
-    drop_idle(&GLINER, idle);
-    drop_idle(&SPEECH, idle.min(SPEECH_IDLE));
+    let mut dropped = drop_idle(&EMBEDDER, idle);
+    dropped |= drop_idle(&GLINER, idle);
+    dropped |= drop_idle(&SPEECH, idle.min(SPEECH_IDLE));
     #[cfg(target_os = "macos")]
-    drop_idle(&LLM, idle);
+    {
+        dropped |= drop_idle(&LLM, idle);
+    }
+    // A model let go leaves its tokenizer's and runtime's freed memory with the allocator: give it back to macOS.
+    if dropped {
+        system::release_free_memory();
+    }
 }
 
 fn path_param(params: &Value, key: &str) -> Result<PathBuf, String> {
@@ -479,7 +487,11 @@ pub fn handle(command: &str, params: &Value, emit: &dyn Fn(Value)) -> Result<Val
         "models.values_has" => values::has(params),
         "models.values_stats" => values::stats(params),
         "models.values_close" => Ok(values::close(params)),
-        "models.unload" => Ok(unload(params)),
+        "models.unload" => {
+            let out = unload(params);
+            system::release_free_memory();
+            Ok(out)
+        }
         "models.install" => install(params, emit),
         "models.verify" => verify(params, emit),
         "models.download_progress" => {
