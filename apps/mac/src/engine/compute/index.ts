@@ -26,6 +26,11 @@ export type LocalComputeStart = {
   dataDir: string;
   models: () => Promise<string[]>;
   log: (message: string) => void;
+  /**
+   * Follow the idle monitor and publish the capability report (default). False when the Rust side does it
+   * (src-tauri/src/compute_api.rs, `compute` in CLIMBOS_RUST_OWNS): the budget and run gate still start here.
+   */
+  monitor?: boolean;
 };
 
 export function startLocalCompute(o: LocalComputeStart) {
@@ -42,7 +47,7 @@ export function startLocalCompute(o: LocalComputeStart) {
     },
   });
   const compute = new LocalCompute({ shell: o.shell, query: o.query, deviceId: () => o.team()?.deviceId ?? null, dataDir: o.dataDir, models: o.models, log: (m) => o.log(`[compute] ${m}`) });
-  void compute.start().catch((e: unknown) => o.log(`[compute] couldn't start: ${e instanceof Error ? e.message : String(e)}`));
+  if (o.monitor !== false) void compute.start().catch((e: unknown) => o.log(`[compute] couldn't start: ${e instanceof Error ? e.message : String(e)}`));
   // Settles the relay didn't get are sent again every minute (and before each reservation).
   const retry = setInterval(() => void budget.retryUndelivered(), 60_000);
   retry.unref?.();

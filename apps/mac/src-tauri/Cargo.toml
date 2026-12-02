@@ -76,7 +76,7 @@ ring = "0.17"
 security-framework = "3"
 # The job runner's crontab in local time (already in the tree through Tauri).
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
-# The rank file's gzip (api/endpoints/ranks.rs); already in the tree.
+# The rank file's gzip (api/endpoints/ranks.rs) and the search place list (search/places.rs); already in the tree.
 flate2 = "1"
 # The assistant's masking needs look-around (JavaScript's patterns, packages/plan/src/assistant/mask.ts); already in the tree.
 fancy-regex = "0.17"
@@ -90,6 +90,9 @@ hex = "0.4"
 # --- native-outreach: time zones for the outreach engine's sending windows (src/tasks/outreach/time.rs), read from
 # macOS's /usr/share/zoneinfo like the window's Intl. Already in Cargo.lock (through serde_with); nothing new downloaded.
 jiff = { version = "=0.2.46", default-features = false, features = ["std", "tzdb-zoneinfo"] }
+# Reading mail (src/tasks/outreach/parse.rs): Stalwart's mail-parser (Apache-2.0 OR MIT), approved by the owner
+# 2026-12-03; full_encoding reads legacy charsets as the window's postal-mime does (encoding_rs, already in the tree).
+mail-parser = { version = "0.11", default-features = false, features = ["full_encoding"] }
 # --- end native-outreach
 # The Directory: DuckDB, imports, clean-up rules and the Tantivy index (directory/, stage 2).
 climbos-directory = { path = "directory" }

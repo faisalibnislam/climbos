@@ -501,6 +501,7 @@ async function startJobs(keys: LocalKeys): Promise<void> {
   closeWorker = worker.close;
   // Local compute (compute/, docs/local-compute-plan.md): paid calls reserve from the team budget in the relay first.
   localCompute = startLocalCompute({
+    monitor: !RUST_OWNS.has("compute"),
     shell,
     query: (text, params) => pg!.db.query(text, params),
     db,

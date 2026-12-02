@@ -24,6 +24,8 @@ export function modelsGate(p: GateAsk) {
     activeParams: p.activeParams,
     bar: LOCAL_AI_GATE.bar,
     features: p.features ?? undefined,
+    // Each step moves the Rust manager's progress bar (models.gate_progress); a missed one only leaves the bar behind.
+    progress: (done, total, what, slow) => void shell.request("models.gate_progress", { done, total, what, slow }, 5_000).catch(() => undefined),
     generate: (req: LocalGenerateRequest) => shell.request<LocalGenerated>("models.generate", { gguf: p.gguf, ...req, ctx: 16_384 }, 600_000),
   });
 }

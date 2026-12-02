@@ -12,9 +12,9 @@ import { cleanPageRules, cleanSiteBands, countSessions, foldEvents, normalisePat
 import { companyDomainFromEmail } from "../../../../packages/leads/src/website-fallback";
 // The outreach engine's sending side (outreach-send.json). buildMime writes through @climbos/platform/mail, which Node
 // resolves to nodemailer; the window (and so the Rust port) uses the platform's own writer, mail.ts.
-import { buildMime, newMessageId } from "../../../worker/src/outreach/mime";
+import { buildMime, newMessageId, parseMime } from "../../../worker/src/outreach/mime";
 import { envelopeRecipients } from "../../../worker/src/outreach/imap";
-import { quotedPrintable } from "../../../../packages/platform/src/mail";
+import { htmlToText, quotedPrintable } from "../../../../packages/platform/src/mail";
 import {
   blocklistQuery, blocks, checkDomain, hostFromMx, inWindow, isTimeZone, localParts, mailboxCap, nextOpenAll, nextSendAfter, nextWindowOpen, pickCampaign, pickLead, pickVariant,
   preSendChecks, readBlocklistAnswer, renderEmail, resolveSettings, spin, startOfLocalDay, warmupCeiling, warmupProgress, type BlocklistConfig, type CampaignSettings, type Resolver, type SendWindow,
@@ -256,6 +256,14 @@ const FUNCTIONS: Record<string, Record<string, (input: never) => unknown>> = {
     shopifyStatus: ([f, c]: [string | null, string | null]) => shopifyStatus(f, c),
   },
   // --- end native-misc commerce
+  // Reading mail with the window's parser (postal-mime); the Rust port uses mail-parser.
+  "outreach-parse.json": {
+    parseMime: async (raw: string) => {
+      const m = await parseMime(Buffer.from(raw, "utf8"));
+      return { ...m, date: m.date?.toISOString() ?? null };
+    },
+    htmlToText: (html: string) => htmlToText(html),
+  },
   "notification-emails.json": {
     notificationEmail: (i: { title: string; body: string | null; link: string | null; name: string | null; appUrl: string }) =>
       notificationEmail({ id: "x", user_id: "u", kind: "k", email: "a@b.test", title: i.title, body: i.body, link: i.link, name: i.name }, i.appUrl),

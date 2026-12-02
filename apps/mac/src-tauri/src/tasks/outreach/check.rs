@@ -487,6 +487,19 @@ pub fn outreach_domains_daily(ctx: TaskCtx, _payload: Value) -> TaskFuture {
     Box::pin(async move { domains_daily(&ctx, &SystemResolver, super::now_ms()).await })
 }
 
+/// outreach_domain_check (a job request: the Deliverability page's "Check now"): the workspace's sending domains.
+pub fn outreach_domain_check(ctx: TaskCtx, payload: Value) -> TaskFuture {
+    Box::pin(async move {
+        let c = ctx.clone();
+        crate::tasks::request::run_request(&ctx, "outreach_domain_check", &payload, |req, progress| async move {
+            progress.report("Checking your sending domains", None, None);
+            let (domains, failing) = check_workspace_domains(&c, &SystemResolver, &req.workspace_id, super::now_ms()).await.map_err(|e| crate::tasks::request::ReqError::retry(e.0))?;
+            Ok(json!({ "domains": domains, "failing": failing }))
+        })
+        .await
+    })
+}
+
 pub(crate) async fn domains_daily(ctx: &TaskCtx, r: &dyn Resolver, now: i64) -> Result<(), TaskError> {
     if let Err(e) = run_managed_check(ctx, r, now).await {
         ctx.log.warn("managed sending check failed", Some(json!({ "error": e.0 })));
@@ -583,6 +596,20 @@ pub(crate) mod tests {
             assert_eq!(h[0]["b"], json!("true"));
             // The same failures again: no new notice.
             assert_eq!(check_workspace_domains(&ctx, &r, &ws, 1_796_137_200_000).await.unwrap(), (1, 0));
+        });
+    }
+
+    #[test]
+    fn the_domain_check_request_reports_its_result() {
+        let Some(kit) = Kit::start() else { return };
+        tauri::async_runtime::block_on(async {
+            let (ws, uid) = workspace(&kit, "domain-request").await;
+            // No sending mailboxes yet: nothing to check, and the request says so.
+            let (id, payload) = crate::tasks::request::testing::queue(&kit, &ws, &uid, "outreach_domain_check", json!({})).await;
+            let (ctx, _) = kit.ctx("outreach_domain_check", FakeHttp::status(200), &[]);
+            outreach_domain_check(ctx, payload).await.unwrap();
+            let st = crate::tasks::request::testing::state(&kit, &id).await;
+            assert_eq!((st["status"].clone(), st["result"].clone()), (json!("done"), json!({ "domains": 0, "failing": 0 })), "{st}");
         });
     }
 

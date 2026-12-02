@@ -205,3 +205,77 @@ mod end_to_end {
         });
     }
 }
+
+mod local_first {
+    use std::sync::Arc;
+
+    use serde_json::json;
+
+    use crate::api::ai::endpoints::AiDeps;
+    use crate::api::ai::local::{LocalAi, Route};
+    use crate::api::ai::models::{Provider, Tier};
+    use crate::api::ai::provider::{FakeModel, Model};
+    use crate::api::tests::{block, ctx_with, person, req, scratch, PERSON_ID};
+    use crate::api::{BoxFuture, Router};
+    use crate::db::testing::TempCluster;
+
+    /// A Mac whose router sends plan_howto to a local model named "small".
+    struct FakeLocal(FakeModel);
+
+    impl LocalAi for FakeLocal {
+        fn route(&self, feature: &str) -> BoxFuture<Route> {
+            let f = feature.to_string();
+            Box::pin(async move { if f == "plan_howto" { Route::Local { model: "small".into(), why: "small: the smallest model that passed (score 0.82)".into() } } else { Route::Cloud { reason: "not_approved".into(), detail: "No local model passed".into() } } })
+        }
+        fn model(&self, _name: &str, _feature: &str) -> Arc<dyn Model> {
+            Arc::new(self.0.clone())
+        }
+        fn tier(&self) -> BoxFuture<Option<String>> {
+            Box::pin(async { Some("16gb".to_string()) })
+        }
+    }
+
+    #[test]
+    fn local_answers_first_and_logs_the_cloud_fallback() {
+        let Some(cluster) = TempCluster::start() else { return };
+        let dir = scratch("ai-local");
+        block(async {
+            let c = ctx_with(&dir, Some(cluster.service().await));
+            c.query("insert into auth.users (id, email) values ($1, 'a@example.com')", &[json!(PERSON_ID)]).await.unwrap();
+            c.query("insert into public.team_members (user_id, role) values ($1, 'owner')", &[json!(PERSON_ID)]).await.unwrap();
+            let key = base64::Engine::encode(&base64::engine::general_purpose::STANDARD, [5u8; 32]);
+            std::fs::write(dir.join("local-keys.json"), json!({ "secretKey": "s", "storageSecret": "s", "connectionsKey": key, "unsubscribeSecret": "u" }).to_string()).unwrap();
+            let ws = c.query("insert into public.workspaces (name, slug) values ('Acme', 'acme') returning id::text as id", &[]).await.unwrap()[0]["id"].as_str().unwrap().to_string();
+            let mut r = Router::new();
+            crate::api::ai::endpoints::register(&mut r);
+            crate::api::endpoints::register(&mut r);
+            let post = |path: &str, body: serde_json::Value| req(&c, "POST", path, &body.to_string(), person());
+            let steps = json!({ "steps": ["Open your website editor and find the homepage.", "Compress the homepage images.", "Check the homepage on your phone."] });
+            // First the local model answers well, then badly (one step only): the second run falls back to the cloud.
+            let local = FakeModel::new(Provider::Local, "small", vec![FakeModel::object(steps.clone()), FakeModel::object(json!({ "steps": ["Open the editor and fix the homepage."] }))]);
+            c.set_ext::<Arc<dyn LocalAi>>("local", Arc::new(FakeLocal(local.clone())));
+            let cloud = FakeModel::new(Provider::Openai, "gpt-5.4", vec![FakeModel::object(steps.clone())]);
+            let cl = cloud.clone();
+            c.set_ext("ai", AiDeps { make_model: Some(Arc::new(move |_p: Provider, _k: &str, _t: Tier| Arc::new(cl.clone()) as Arc<dyn Model>)), budget: Some(None) });
+            assert_eq!(r.answer(post("/__climbos/admin/secret", json!({ "provider": "openai", "label": "Main", "key": "sk-test-1234567890" }))).await.status, 200);
+            assert_eq!(r.answer(post("/__climbos/admin/credits", json!({ "ws": ws, "amount": "10", "note": "Test" }))).await.status, 200);
+            let input = json!({ "item": { "key": "speed", "title": "Compress homepage images", "why": "Your homepage takes 6 seconds.", "steps": ["Compress images"], "evidence": [] }, "profile": { "locations": [] } });
+            let out = r.answer(post("/__climbos/ai/run", json!({ "workspaceId": ws, "task": "plan_howto", "input": input }))).await.body_json();
+            assert_eq!(out["output"]["steps"].as_array().unwrap().len(), 3, "{out}");
+            assert_eq!(cloud.seen.lock().unwrap().len(), 0, "answered locally");
+            let out = r.answer(post("/__climbos/ai/run", json!({ "workspaceId": ws, "task": "plan_howto", "input": input }))).await.body_json();
+            assert!(out["runId"].is_string(), "{out}");
+            assert_eq!(cloud.seen.lock().unwrap().len(), 1, "the cloud answered after the local answer failed its checks");
+            let runs = c.query("select provider, model, credits from public.ai_runs order by created_at, provider", &[]).await.unwrap();
+            let providers: Vec<&str> = runs.iter().map(|r| r["provider"].as_str().unwrap()).collect();
+            assert_eq!(providers.iter().filter(|p| **p == "local").count(), 2);
+            assert!(runs.iter().filter(|r| r["provider"] == "local").all(|r| r["credits"] == 0), "local runs are free");
+            assert!(providers.contains(&"openai"));
+            // The local model got the JSON schema and the feature's own token limit is the model's business.
+            assert!(local.seen.lock().unwrap()[0].schema.is_some());
+            // ai/status lists plan_howto as answered on this Mac.
+            let st = r.answer(post("/__climbos/ai/status", json!({ "workspaceId": ws }))).await.body_json();
+            assert_eq!(st["localFeatures"], json!(["plan_howto"]));
+        });
+    }
+}

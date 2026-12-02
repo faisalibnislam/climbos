@@ -10,6 +10,8 @@ pub enum Provider {
     Google,
     /// The Vercel AI Gateway, which routes "provider/model" ids.
     Gateway,
+    /// This Mac's own models (free; never in a cloud chain).
+    Local,
 }
 
 impl Provider {
@@ -19,6 +21,7 @@ impl Provider {
             Provider::Openai => "openai",
             Provider::Google => "google",
             Provider::Gateway => "gateway",
+            Provider::Local => "local",
         }
     }
 
@@ -60,5 +63,6 @@ pub fn model_id_for(provider: Provider, tier: Tier) -> &'static str {
         (Provider::Google, Tier::Analysis) => "gemini-3.5-flash",
         (Provider::Gateway, Tier::Rewrite) => "anthropic/claude-haiku-5.5",
         (Provider::Gateway, Tier::Analysis) => "anthropic/claude-sonnet-5.5",
+        (Provider::Local, _) => "local",
     }
 }

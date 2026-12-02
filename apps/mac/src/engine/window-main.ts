@@ -423,6 +423,7 @@ async function serveJobs(keys: WindowKeys): Promise<void> {
   // Local compute (compute/, docs/local-compute-plan.md), started as main.ts does: the engine's paid calls reserve from
   // the team budget in the relay first (the window's own tasks have their own client, runtime.ts).
   localCompute = startLocalCompute({
+    monitor: !RUST_OWNS.has("compute"),
     shell,
     query: (text, params) => pg!.db.query(text, params),
     db: workerDatabase(),

@@ -222,6 +222,7 @@ pub const TASKS: &[(&str, TaskFn)] = &[
     // Sending-domain DNS and blocklists, and climbOS's pool mailboxes' sign-ins (deliverability.ts, managed.ts).
     ("outreach_domains_daily", outreach::check::outreach_domains_daily),
     ("outreach_managed_check", outreach::check::outreach_managed_check),
+    ("outreach_domain_check", outreach::check::outreach_domain_check),
     // --- native-misc
     // Ads (apps/worker/src/tasks/ads.ts with @climbos/ads): launches only what an owner approved, the guard pauses.
     ("ads_launch", ads::ads_launch),

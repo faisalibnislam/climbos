@@ -323,11 +323,14 @@ export class ModelManager implements ModelCatalog {
   }
 
   noteUsed(name: string): void {
+    // Beside the Rust manager: the note goes to it (it owns the state).
+    if (this.d.readOnly) return void this.d.shell?.request("models.note", { name }, 5_000).catch(() => undefined);
     this.state.lastUsed[name] = iso(this.now());
     this.saveSoon();
   }
 
   noteError(name: string, error: string): void {
+    if (this.d.readOnly) return void this.d.shell?.request("models.note", { name, error }, 5_000).catch(() => undefined);
     // Not the model's fault: memory, a missing pin, a stopped request.
     if (/Not enough free memory|no recorded checksum|stopped|timed out/i.test(error)) return;
     const rb = this.state.rollbacks[name];
