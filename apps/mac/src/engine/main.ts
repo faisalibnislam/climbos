@@ -67,6 +67,7 @@ import { engineEndpoints, isTeamAdmin, workerModelDeps } from "./engine-api";
 import { HttpSiteRelay } from "./site/relay";
 import { outreachLinks } from "./outreach-links";
 import { startLocalCompute } from "./compute";
+import { wireBoost } from "./compute/boost";
 import { searchRpc } from "./search/rpc";
 import { backgroundModelWait } from "./models/background-gate";
 import { ValueIndexer, ValueVectors } from "./search/values";
@@ -507,6 +508,8 @@ async function startJobs(keys: LocalKeys): Promise<void> {
     models: async () => ((await localModels?.view())?.models ?? []).filter((m) => m.installed).map((m) => m.name),
     log: (m) => process.stderr.write(`${m}\n`),
   });
+  // Boost (compute/boost.ts): heavy Directory jobs get more threads and memory while this Mac is plugged in and idle.
+  wireBoost(localCompute.compute, shell);
   // Directory jobs work on the Parquet directory on this computer (directory/) instead of Postgres: imports,
   // dataset deletions, enrichment of the merged records, rebuilds after a trust change, adding matching people to leads.
   if (directory) Object.assign(worker.taskList as Record<string, unknown>, directory.tasks);

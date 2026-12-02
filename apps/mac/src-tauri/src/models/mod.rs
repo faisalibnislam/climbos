@@ -12,6 +12,7 @@
 //!   models.verify           {path, sha256, size}                            -> {ok, sha256, bytes} (Re-check; records the pin)
 //!   models.download_progress {dest}                                       -> {active, received?, total?} (bytes so far, polled by the engine)
 //!   models.cancel           {dest}  /  models.remove {path}
+//!   models.threads          {intra}                                         -> {intra} (threads for sessions loaded from now on)
 //!   models.knn              {vectors (base64 int8), dims, k, threads?}       -> {neighbours, scores (base64 u32/f32 LE), ms}
 //!   models.values_*         value-vector stores for smart search: append, search (models.knn's query mode), has, stats, close (values.rs)
 //!   models.transcribe       {preprocessor, encoder, decoder, vocab, audio (base64 16 kHz PCM16 LE)} -> {text, ms, audioMs}
@@ -33,7 +34,7 @@ pub mod system;
 mod values;
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Mutex, Once, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -50,15 +51,38 @@ fn ort_env() -> Result<&'static ort::environment::Environment, String> {
         .map_err(|e| e.clone())
 }
 
-/// Sessions use a few cores, never all of them, so the app stays responsive.
-fn session_builder(env: &ort::environment::Environment) -> Result<ort::session::builder::SessionBuilder, String> {
-    let threads = std::thread::available_parallelism().map(|n| (n.get() / 2).clamp(1, 4)).unwrap_or(2);
+/// Sessions use a few cores, never all of them, so the app stays responsive: half the cores, at most four.
+pub(crate) fn everyday_threads() -> usize {
+    std::thread::available_parallelism().map(|n| (n.get() / 2).clamp(1, 4)).unwrap_or(2)
+}
+
+/// Intra-op threads for embedding and people-model sessions loaded from now on (0: everyday). The engine raises it
+/// (at most 8) while heavy Directory work runs on a plugged-in, idle Mac and lowers it the moment someone uses the Mac
+/// (`models.threads`, compute/boost.ts). ONNX Runtime fixes a session's threads when it is made, so a loaded model
+/// is loaded again with the new count on its next use (the count is part of its slot key).
+static INTRA_THREADS: AtomicUsize = AtomicUsize::new(0);
+
+fn intra_threads() -> usize {
+    match INTRA_THREADS.load(Ordering::Relaxed) {
+        0 => everyday_threads(),
+        n => n,
+    }
+}
+
+fn set_intra_threads(params: &Value) -> Value {
+    let n = params.get("intra").and_then(Value::as_u64).map_or(0, |n| (n as usize).min(8));
+    // The everyday count is stored as 0, so "back to everyday" never leaves a stale number behind.
+    INTRA_THREADS.store(if n == everyday_threads() { 0 } else { n }, Ordering::Relaxed);
+    json!({ "intra": intra_threads() })
+}
+
+fn session_builder(env: &ort::environment::Environment, threads: usize) -> Result<ort::session::builder::SessionBuilder, String> {
     // No arena and no memory pattern: inputs differ in length every call, so ONNX Runtime's arena only kept
     // its largest-ever buffers. Measured with the models CLI (64 page texts, then GLiNER on a team page): e5 655 →
     // 561 MB, e5 + GLiNER 1,268 → 1,030 MB, no slower.
     ort::session::Session::builder(env)
         .map_err(|e| e.to_string())?
-        .with_intra_threads(threads)
+        .with_intra_threads(threads.max(1))
         .map_err(|e| e.to_string())?
         .with_inter_threads(1)
         .map_err(|e| e.to_string())?
@@ -229,8 +253,9 @@ fn embed(params: &Value) -> Result<Value, String> {
     }
     let max_tokens = params.get("maxTokens").and_then(Value::as_u64).unwrap_or(256) as usize;
     let started = Instant::now();
-    let want = Want { key: format!("{}|{}|{max_tokens}", onnx.display(), tok.display()), label: "embedding model", need: memory_needed("onnx", &[&onnx, &tok]) };
-    let (vectors, dims) = with_slot(&EMBEDDER, want, || embed::Embedder::load(&onnx, &tok, max_tokens), |m| Ok((m.embed(&texts)?, m.dims)))?;
+    let threads = intra_threads();
+    let want = Want { key: format!("{}|{}|{max_tokens}|t{threads}", onnx.display(), tok.display()), label: "embedding model", need: memory_needed("onnx", &[&onnx, &tok]) };
+    let (vectors, dims) = with_slot(&EMBEDDER, want, || embed::Embedder::load(&onnx, &tok, max_tokens, threads), |m| Ok((m.embed(&texts)?, m.dims)))?;
     Ok(json!({ "vectors": vectors, "dims": dims, "ms": started.elapsed().as_millis() as u64 }))
 }
 
@@ -247,8 +272,9 @@ fn extract_entities(params: &Value) -> Result<Value, String> {
     }
     let threshold = params.get("threshold").and_then(Value::as_f64).unwrap_or(0.5) as f32;
     let started = Instant::now();
-    let want = Want { key: format!("{}|{}", onnx.display(), tok.display()), label: "people model (GLiNER)", need: memory_needed("onnx", &[&onnx, &tok]) };
-    let entities = with_slot(&GLINER, want, || gliner::Gliner::load(&onnx, &tok), |m| m.extract(text, &labels, threshold))?;
+    let threads = intra_threads();
+    let want = Want { key: format!("{}|{}|t{threads}", onnx.display(), tok.display()), label: "people model (GLiNER)", need: memory_needed("onnx", &[&onnx, &tok]) };
+    let entities = with_slot(&GLINER, want, || gliner::Gliner::load(&onnx, &tok, threads), |m| m.extract(text, &labels, threshold))?;
     Ok(json!({ "entities": entities, "ms": started.elapsed().as_millis() as u64 }))
 }
 
@@ -479,6 +505,7 @@ pub fn handle(command: &str, params: &Value, emit: &dyn Fn(Value)) -> Result<Val
         "models.generate_json" => generate_json(params),
         "models.generate" => generate(params),
         "models.status" => Ok(status()),
+        "models.threads" => Ok(set_intra_threads(params)),
         "models.sizes" => sizes(params),
         "models.knn" => nearest_rows(params),
         "models.transcribe" => transcribe(params),
@@ -513,6 +540,19 @@ pub fn handle(command: &str, params: &Value, emit: &dyn Fn(Value)) -> Result<Val
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn model_threads_follow_the_engine_and_go_back_to_everyday() {
+        let everyday = everyday_threads();
+        assert_eq!(handle("models.threads", &json!({ "intra": 8 }), &|_| {}).unwrap()["intra"], 8);
+        assert_eq!(intra_threads(), 8);
+        // At most 8, whatever is asked.
+        assert_eq!(handle("models.threads", &json!({ "intra": 64 }), &|_| {}).unwrap()["intra"], 8);
+        // Back to everyday: stored as "everyday", not as a number.
+        assert_eq!(handle("models.threads", &json!({ "intra": everyday }), &|_| {}).unwrap()["intra"], everyday as u64);
+        assert_eq!(INTRA_THREADS.load(Ordering::Relaxed), 0);
+        assert_eq!(handle("models.threads", &json!({}), &|_| {}).unwrap()["intra"], everyday as u64);
+    }
 
     #[test]
     fn download_progress_answers_for_files_not_downloading() {

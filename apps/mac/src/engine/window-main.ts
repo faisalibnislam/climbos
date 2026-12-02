@@ -36,6 +36,7 @@ import { loadSchema, type SchemaCache } from "./local-supabase/schema";
 import type { Caller } from "./local-supabase/gateway";
 import { ENGINE_INTERNAL_URL } from "./local-supabase/client";
 import { startLocalCompute } from "./compute";
+import { wireBoost } from "./compute/boost";
 import { createLocalHandler, routeInternalFetch, startLocalServer, type LocalServer } from "./local-supabase/server";
 import { APP_SCHEME_ORIGIN, bundleRoot, contentSecurityPolicy, staticUi } from "./local-supabase/static-ui";
 import { LocalStorage } from "./local-supabase/storage";
@@ -422,6 +423,8 @@ async function serveJobs(keys: WindowKeys): Promise<void> {
     models: async () => ((await localModels?.view())?.models ?? []).filter((m) => m.installed).map((m) => m.name),
     log: (m) => process.stderr.write(`${m}\n`),
   });
+  // Boost (compute/boost.ts): heavy Directory jobs get more threads and memory while this Mac is plugged in and idle.
+  wireBoost(localCompute.compute, shell);
   const tasks = worker.taskList as Record<string, (payload: unknown, helpers: unknown) => Promise<unknown>>;
   if (directory) Object.assign(tasks, directory.tasks);
   if (data) Object.assign(tasks, data.tasks);

@@ -108,6 +108,17 @@ fn doc(f: &Fields, id: u64, n: &str, t: &str, c: &str) -> TantivyDocument {
 }
 
 /// Writer threads and memory: Tantivy splits the budget between threads (at least 15 MB each).
+/// Writer threads and memory for a fresh build: up to 4 threads and 256 MB in all by default (the build runs inside a
+/// rebuild or an import's finish, beside DuckDB's own cap). While the Mac is plugged in and idle the engine asks for
+/// more (`threads`, `memory`: compute/boost.ts); never more than 8 threads or 1 GB, and at least 32 MB per thread
+/// (Tantivy refuses less than 15 MB a thread).
+fn build_resources(p: &Value) -> (usize, usize) {
+    let cores = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4);
+    let threads = p.get("threads").and_then(Value::as_u64).map_or(cores.clamp(1, 4), |t| (t as usize).clamp(1, 8));
+    let memory = p.get("memory").and_then(Value::as_u64).map_or(256 << 20, |m| (m as usize).clamp(64 << 20, 1 << 30));
+    (threads, memory.max(threads * (32 << 20)))
+}
+
 fn writer(index: &Index, threads: usize, budget: usize) -> Result<IndexWriter, String> {
     index.writer_with_num_threads(threads, budget).map_err(err)
 }
@@ -135,9 +146,8 @@ fn build(p: &Value, emit: &crate::Emit) -> Result<Value, String> {
     let (schema, f) = schema();
     let index = Index::builder().schema(schema).create_in_dir(&path).map_err(err)?;
     register(&index);
-    let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4).clamp(1, 4);
-    // 256 MB in all: the index build runs inside a rebuild or an import's finish, beside DuckDB's own cap.
-    let w = writer(&index, threads, 256 << 20)?;
+    let (threads, budget) = build_resources(p);
+    let w = writer(&index, threads, budget)?;
     let (_db, conn) = host().private(s(p, "db")?)?;
     let mut docs: u64 = 0;
     let mut last = Instant::now();
@@ -286,6 +296,18 @@ fn matching(p: &Value) -> Result<Value, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn build_resources_follow_the_engine_within_bounds() {
+        let cores = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4);
+        assert_eq!(build_resources(&json!({})), (cores.clamp(1, 4), 256 << 20));
+        // Boosted: 8 threads, 512 MB.
+        assert_eq!(build_resources(&json!({ "threads": 8, "memory": 512u64 << 20 })), (8, 512 << 20));
+        // Never above 8 threads or 1 GB; never under 32 MB a thread.
+        assert_eq!(build_resources(&json!({ "threads": 64, "memory": 8u64 << 30 })), (8, 1 << 30));
+        assert_eq!(build_resources(&json!({ "threads": 8, "memory": 1 })), (8, 8 * (32 << 20)));
+        assert_eq!(build_resources(&json!({ "threads": 0 })), (1, 256 << 20));
+    }
 
     #[test]
     fn builds_matches_updates_and_erases() {

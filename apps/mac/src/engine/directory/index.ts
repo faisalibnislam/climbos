@@ -19,6 +19,7 @@ import type { CleanModels } from "@climbos/leads/directory-clean";
 import { makeLocalDirectoryAiClean, queueAiClean, type CleanThrottle } from "./ai-clean/job";
 import { DirectoryStore } from "./store";
 import { makeLocalPromoteExtras, queuePromoteExtras } from "./promote";
+import { boostLog, stepTime } from "../compute/boost";
 
 // The climbOS Directory in the Mac app: people in Parquet under
 // <data>/directory, searched and imported with DuckDB; PGlite keeps the
@@ -114,12 +115,18 @@ export async function openLocalDirectory(opts: {
   const deleteTask = makeLocalDirectoryDelete({ pg: opts.pg, store, log: opts.log });
   // Heavy jobs get the larger memory cap (searches keep the everyday one); afterwards DuckDB closes once nothing else
   // is using it, so its memory goes back to the Mac.
+  // Each job's time and limits go to climbOS's log (compute/boost.ts: more threads and memory while the Mac is plugged
+  // in and idle).
   const thenRecycle =
-    (task: ImportTask): ImportTask =>
+    (task: ImportTask, kind = "job"): ImportTask =>
     async (payload, helpers) => {
+      const clock = stepTime();
+      let ok = false;
       try {
         await duck.heavy(() => task(payload, helpers));
+        ok = true;
       } finally {
+        boostLog(`[directory] ${kind} ${ok ? "finished" : "stopped"}: ${clock.done("ran")}`);
         duck.recycle();
       }
     };
@@ -133,21 +140,21 @@ export async function openLocalDirectory(opts: {
     deleteTask,
     // Each logs when it runs on the light lane beside a long job (lanes.ts).
     tasks: laneLoggedAll({
-      directory_import: thenRecycle(importTask),
-      directory_delete: thenRecycle(deleteTask),
-      directory_enrich: thenRecycle(makeLocalDirectoryEnrich({ ...opts.enrich, db: opts.pg.db, model })),
-      directory_rebuild: thenRecycle(makeLocalDirectoryRebuild({ db: opts.pg.db, model })),
+      directory_import: thenRecycle(importTask, "directory_import"),
+      directory_delete: thenRecycle(deleteTask, "directory_delete"),
+      directory_enrich: thenRecycle(makeLocalDirectoryEnrich({ ...opts.enrich, db: opts.pg.db, model }), "directory_enrich"),
+      directory_rebuild: thenRecycle(makeLocalDirectoryRebuild({ db: opts.pg.db, model }), "directory_rebuild"),
       // Kept job start and geo columns promoted into their fields, once (promote.ts).
-      directory_promote_extras: thenRecycle(makeLocalPromoteExtras({ db: opts.pg.db, model })),
+      directory_promote_extras: thenRecycle(makeLocalPromoteExtras({ db: opts.pg.db, model }), "directory_promote_extras"),
       // A company-only dataset (People Data Labs' free company dataset): download, unpack, read, build companies.
-      directory_company_import: thenRecycle(makeLocalCompanyImport({ db: opts.pg.db, store, model, log: opts.log })),
+      directory_company_import: thenRecycle(makeLocalCompanyImport({ db: opts.pg.db, store, model, log: opts.log }), "directory_company_import"),
       // A bulk "Merge" or "Not the same" too big to decide in the request (bulk.ts).
-      directory_bulk_decide: thenRecycle(makeLocalBulkDecide({ pg: opts.pg, model })),
+      directory_bulk_decide: thenRecycle(makeLocalBulkDecide({ pg: opts.pg, model }), "directory_bulk_decide"),
       // Undo for a big bulk merge from the merge log (unmerge.ts).
-      directory_unmerge: thenRecycle(makeLocalBulkUnmerge({ pg: opts.pg, model })),
+      directory_unmerge: thenRecycle(makeLocalBulkUnmerge({ pg: opts.pg, model }), "directory_unmerge"),
       directory_add_matching: rpcs.addMatchingTask,
       // The AI clean-up after each import and on demand (ai-clean/job.ts).
-      directory_ai_clean: thenRecycle(makeLocalDirectoryAiClean({ db: opts.pg.db, model, models: opts.aiClean?.models, throttle: opts.aiClean?.throttle, shareTitleVectors: opts.aiClean?.shareTitleVectors, log: opts.log })),
+      directory_ai_clean: thenRecycle(makeLocalDirectoryAiClean({ db: opts.pg.db, model, models: opts.aiClean?.models, throttle: opts.aiClean?.throttle, shareTitleVectors: opts.aiClean?.shareTitleVectors, log: opts.log }), "directory_ai_clean"),
       // Enrich on Directory people in Find (enrich-now.ts): updates the Directory record, never the leads.
       directory_enrich_now: rpcs.enrichNowTask,
     }, { db: opts.pg.db, log: opts.log }),

@@ -3,6 +3,7 @@ import { mkdirSync, readdirSync, rmSync, statfsSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { randomBytes } from "node:crypto";
 import { dirHost, type DirHost } from "./host";
+import { boost as globalBoost, type BoostSource, type Limits } from "../compute/boost";
 
 // DuckDB for the Directory (docs/Plan.md 10.7, 10.14, 10.17; docs/mac-architecture-plan.md stage 2): a DuckDB
 // instance with a memory cap and a spill folder, so a 30 GB import or a scan of 300M rows never needs the data in
@@ -70,7 +71,20 @@ export type Duck = {
   readonly everydayLimit: string;
   /** Changes the search cap (applied at once unless a heavy job is running). */
   setEverydayLimit(limit: string): Promise<void>;
+  /**
+   * The everyday heavy-job thread count. Batch sizes and partition budgets are worked out from it (and from
+   * memoryLimit), never from the boosted numbers, so dropping back to everyday in the middle of a step stays safe.
+   */
   threads: number;
+  /** The threads DuckDB runs with right now (more while boosted, fewer under limitThreads). */
+  readonly threadsNow: number;
+  /** The heavy cap right now (memoryLimit, or more while boosted). */
+  readonly heavyLimitNow: string;
+  /**
+   * At most `n` threads until the returned release is called (an import's read under a small cap: each thread holds
+   * about 250 MB of working rows). Boost never goes above it.
+   */
+  limitThreads(n: number): Promise<() => Promise<void>>;
   /** Runs `sql` now and again whenever DuckDB restarts (macros), replacing what was defined under `key`. */
   define(key: string, sql: string): Promise<void>;
   /** Runs a heavy job with the larger memory cap; the everyday cap comes back when the last heavy job ends. */
@@ -216,7 +230,16 @@ export function plainDuckError(e: unknown, memoryCap: string, stop: DiskStop | n
 type Progress = { percentage: number; rows_processed: number; total_rows_to_process: number } | null;
 type ReadResult = { names: string[]; types: DuckDBType[]; rows: unknown[][] };
 
-export async function openDuck(opts: { tempDir: string; memoryLimit?: string; everydayLimit?: string; threads?: number; host?: DirHost; watchDirs?: string[] }): Promise<Duck> {
+export async function openDuck(opts: {
+  tempDir: string;
+  memoryLimit?: string;
+  everydayLimit?: string;
+  threads?: number;
+  host?: DirHost;
+  watchDirs?: string[];
+  /** Who says whether heavy jobs may boost now (compute/boost.ts); null: never. The engine's governor by default. */
+  boost?: BoostSource | null;
+}): Promise<Duck> {
   mkdirSync(opts.tempDir, { recursive: true });
   const host = opts.host ?? dirHost();
   const memoryLimit = opts.memoryLimit || defaultMemoryLimit();
@@ -242,6 +265,8 @@ export async function openDuck(opts: { tempDir: string; memoryLimit?: string; ev
   let seq = 0;
   let open = 0;
   let heavyJobs = 0;
+  let releaseBoost: (() => void) | null = null;
+  let offBoost: (() => void) | null = null;
   let recycleWanted = false;
   let spill = "";
   // Where spill files go: opts.tempDir, or a working space on another drive (setSpillRoot), from the next open.
@@ -286,7 +311,25 @@ export async function openDuck(opts: { tempDir: string; memoryLimit?: string; ev
     }, 1000);
     watching.unref?.();
   };
-  const cap = () => (heavyJobs > 0 ? memoryLimit : everydayLimit);
+  // Boost (compute/boost.ts): while heavy jobs run and the governor says the Mac is plugged in and idle, more threads
+  // and a larger cap; never below this database's own numbers, never above a limitThreads ceiling.
+  const boostSource = opts.boost === undefined ? globalBoost : opts.boost;
+  const ceilings: number[] = [];
+  const boosted = (): Limits | null => {
+    if (heavyJobs === 0 || !boostSource) return null;
+    const l = boostSource.current();
+    return l.profile === "boost" ? l : null;
+  };
+  const heavyCap = () => {
+    const b = boosted();
+    return b && b.duckMemory > parseBytes(memoryLimit) ? (b.duckMemory % 1024 ** 3 === 0 ? `${b.duckMemory / 1024 ** 3}GB` : `${Math.floor(b.duckMemory / 1024 ** 2)}MB`) : memoryLimit;
+  };
+  const threadsNow = () => {
+    const b = boosted();
+    const want = b ? Math.max(threads, b.duckThreads) : threads;
+    return Math.max(1, Math.min(want, ...ceilings));
+  };
+  const cap = () => (heavyJobs > 0 ? heavyCap() : everydayLimit);
   const call = <T = unknown>(op: string, params: Record<string, unknown> = {}) => host.request<T>(`duck.${op}`, { db: id, ...params });
 
   const start = (): Promise<void> => {
@@ -298,7 +341,8 @@ export async function openDuck(opts: { tempDir: string; memoryLimit?: string; ev
       mkdirSync(spill, { recursive: true });
       spillLimit = maxTempFor(spill);
       spillHit = null;
-      await call("open", { config: { ...config, memory_limit: cap(), temp_directory: spill, max_temp_directory_size: `${Math.floor(spillLimit / 1e6)}MB` } });
+      applied = { memory: cap(), threads: threadsNow() };
+      await call("open", { config: { ...config, threads: String(applied.threads), memory_limit: applied.memory, temp_directory: spill, max_temp_directory_size: `${Math.floor(spillLimit / 1e6)}MB` } });
       const c = `${id}:setup-${++seq}`;
       await call("connect", { conn: c });
       try {
@@ -321,11 +365,11 @@ export async function openDuck(opts: { tempDir: string; memoryLimit?: string; ev
   };
 
   // Past this, an idle database is closed (the process's footprint otherwise only grows from job to job).
-  const relieveAt = parseBytes(memoryLimit) + 1024 ** 3;
+  const relieveAt = () => parseBytes(heavyCap()) + 1024 ** 3;
   const relieve = async () => {
     if (!isOpen || open > 0 || opening) return;
     const rss = await call<number>("rss").catch(() => 0);
-    if (rss > relieveAt && open === 0) {
+    if (rss > relieveAt() && open === 0) {
       recycleWanted = true;
       maybeStop();
     }
@@ -336,16 +380,40 @@ export async function openDuck(opts: { tempDir: string; memoryLimit?: string; ev
     stop();
   };
 
-  // One cap change at a time, each setting the cap of the moment: two overlapping changes (a heavy job ending as the
-  // next starts) could otherwise land in the wrong order and leave a heavy job under the everyday cap.
+  // One cap change at a time, each setting the cap and threads of the moment: two overlapping changes (a heavy job
+  // ending as the next starts, boost ending) could otherwise land in the wrong order and leave a heavy job under the
+  // everyday cap. Going up, memory first and then threads; going down, threads first (fewer threads hold less), then
+  // memory. DuckDB applies a thread change as soon as the statement setting it ends, also to a statement running on
+  // another connection (task_scheduler.cpp RelaunchThreads); a lower cap frees what it can at once, and when it can't
+  // (pinned buffers) it is tried again at the next change (and the database restarts after the job in any case).
+  let applied: { memory: string; threads: number } = { memory: "", threads: 0 };
   let capChain: Promise<void> = Promise.resolve();
   const setCap = (): Promise<void> => {
     const next = capChain.then(async () => {
       if (!isOpen) return;
+      const want = { memory: cap(), threads: threadsNow() };
+      if (want.memory === applied.memory && want.threads === applied.threads) return;
       const c = `${id}:cap-${++seq}`;
       await call("connect", { conn: c });
       try {
-        await call("run", { conn: c, sql: `set global memory_limit = ${lit(cap())}` });
+        const setThreads = async () => {
+          if (want.threads === applied.threads) return;
+          await call("run", { conn: c, sql: `set global threads = ${want.threads}` });
+          applied = { ...applied, threads: want.threads };
+        };
+        const setMemory = async () => {
+          if (want.memory === applied.memory) return;
+          await call("run", { conn: c, sql: `set global memory_limit = ${lit(want.memory)}` });
+          applied = { ...applied, memory: want.memory };
+        };
+        const up = parseBytes(want.memory) >= parseBytes(applied.memory || want.memory);
+        if (up) {
+          await setMemory();
+          await setThreads();
+        } else {
+          await setThreads();
+          await setMemory();
+        }
       } finally {
         await call("close", { conn: c });
       }
@@ -456,6 +524,25 @@ export async function openDuck(opts: { tempDir: string; memoryLimit?: string; ev
     connect,
     close: () => stop(),
     memoryLimit,
+    get threadsNow() {
+      return threadsNow();
+    },
+    get heavyLimitNow() {
+      return heavyCap();
+    },
+    limitThreads: async (n) => {
+      const ceiling = Math.max(1, Math.floor(n));
+      ceilings.push(ceiling);
+      await setCap().catch(() => {});
+      let released = false;
+      return async () => {
+        if (released) return;
+        released = true;
+        const i = ceilings.indexOf(ceiling);
+        if (i >= 0) ceilings.splice(i, 1);
+        await setCap().catch(() => {});
+      };
+    },
     get everydayLimit() {
       return everydayLimit;
     },
@@ -477,12 +564,25 @@ export async function openDuck(opts: { tempDir: string; memoryLimit?: string; ev
     },
     heavy: async (fn) => {
       heavyJobs++;
-      if (heavyJobs === 1) await setCap().catch(() => {});
+      if (heavyJobs === 1) {
+        // The governor follows the Mac while heavy jobs run; each change of profile resets the cap and threads.
+        if (boostSource) {
+          releaseBoost = boostSource.hold();
+          offBoost = boostSource.onChange(() => void setCap().catch(() => {}));
+        }
+        await setCap().catch(() => {});
+      }
       try {
         return await fn();
       } finally {
         heavyJobs--;
-        if (heavyJobs === 0) await setCap().catch(() => {});
+        if (heavyJobs === 0) {
+          offBoost?.();
+          offBoost = null;
+          releaseBoost?.();
+          releaseBoost = null;
+          await setCap().catch(() => {});
+        }
       }
     },
     recycle: () => {
