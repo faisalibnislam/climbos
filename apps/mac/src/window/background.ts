@@ -45,6 +45,7 @@ async function main() {
     },
     sync: (state) => notify("sync", { state }),
     user: (user) => notify("user", { user }),
+    lease: (held) => notify("lease", { held }),
   });
   // climbOS quitting (lib.rs, ExitRequested): close the database cleanly, so the next launch has no log to replay and
   // the table statistics the vacuum relies on survive. The shell waits for bg_db_closed (at most a few seconds).
