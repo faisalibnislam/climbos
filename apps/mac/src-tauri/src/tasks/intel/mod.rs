@@ -16,15 +16,22 @@
 
 pub mod engine;
 pub mod explain;
+pub mod filings;
+pub mod financials;
 pub mod fit;
+pub mod intent_watch;
 pub mod opps;
+pub mod registers;
 pub mod scores;
 pub mod signals;
 pub mod topics;
+pub mod watch_http;
 pub mod words;
 
 #[cfg(test)]
 mod parity_tests;
+#[cfg(test)]
+mod watch_parity_tests;
 
 use std::cmp::Ordering;
 use std::sync::OnceLock;
