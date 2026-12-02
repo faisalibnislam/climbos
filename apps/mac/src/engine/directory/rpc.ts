@@ -1,3 +1,4 @@
+import { linkedInDecide } from "./linkedin-review";
 import { createHash, randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
 import { existsSync, rmSync } from "node:fs";
@@ -942,6 +943,7 @@ export function directoryRpc(deps: DirectoryRpcDeps): { rpc: Map<string, RpcOver
   const rpcs = new Map<string, RpcOverride>([
     ...searching.rpc,
     ["climbos_directory_enrich_now", enrichNow.rpc],
+    ["climbos_directory_linkedin_decide", linkedInDecide({ model: needModel, requireMember, canEdit: canEditWs })],
     ["climbos_directory_person", person],
     ["climbos_directory_edit", edit],
     ["climbos_directory_lookup", lookup],
