@@ -23,6 +23,14 @@ export type DiskReport = {
   datasets: DatasetDisk[];
   leftovers: { kind: string; bytes: number; job_id: string | null; dataset_id: string | null }[];
   leftover_bytes: number;
+  /** Backups (Admin › Data): outside the Directory's folder, so their own line and never in the total or Clean up. */
+  backups?: {
+    bytes: number;
+    snapshots: number;
+    roots: { kind: "drive" | "mac"; root: string; bytes: number }[];
+    next: { kind: "drive" | "mac"; root: string; note: string | null };
+    note: string | null;
+  } | null;
   last_job?: { kind: string; status: string; detail: string | null; error: string | null; finished_at: string } | null;
 };
 
@@ -187,6 +195,7 @@ export function DiskCard({ canManage }: { canManage: boolean }) {
           </li>
         ))}
       </ul>
+      <BackupsLine backups={disk.backups ?? null} />
       {job ? (
         <LiveDirectoryJob
           id={job.id}
@@ -214,6 +223,25 @@ export function DiskCard({ canManage }: { canManage: boolean }) {
         </p>
       ) : null}
     </section>
+  );
+}
+
+/** "Backups 4.2 GB · 7 kept on the working space drive (/Volumes/…/climbos-backups)", with why they aren't above. */
+export function BackupsLine({ backups }: { backups: NonNullable<DiskReport["backups"]> | null }) {
+  if (!backups || (!backups.snapshots && !backups.note && !backups.next.note)) return null;
+  const where = backups.roots.map((r) => (r.kind === "drive" ? `the working space drive (${r.root})` : "this Mac")).join(" and ");
+  const note = backups.note ?? backups.next.note;
+  return (
+    <div className="flex min-w-0 flex-col gap-0.5 border-t border-line pt-3 text-meta" aria-label="Backups">
+      <p className="flex min-w-0 items-center gap-1.5">
+        <span className="size-2 shrink-0 rounded-full bg-fg-3" aria-hidden="true" />
+        <span className="text-fg-2">Backups</span>
+        <span className="tnum font-medium text-fg">{bytesLabel(backups.bytes)}</span>
+        <span className="truncate text-fg-2">{backups.snapshots ? ` · ${backups.snapshots} kept on ${where}` : " · none yet"}</span>
+      </p>
+      <p className="truncate text-fg-3">Not in the total above. Clean up never removes a kept backup; Admin › Data › Backups keeps the last few.</p>
+      {note ? <p className="text-amber">{note}</p> : null}
+    </div>
   );
 }
 

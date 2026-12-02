@@ -22,7 +22,7 @@ import { openLocalDirectory, type LocalDirectory } from "./directory";
 import { useShell } from "./directory/host";
 import { makeRustOvertureQuery } from "./directory/overture";
 import { runDirectoryCheck } from "./directory/check";
-import { openLocalData, type LocalData } from "./data";
+import { idleAndPluggedIn, openLocalData, type LocalData } from "./data";
 import { HelperRegistry } from "./helpers";
 import { traceSlowStatements } from "./perf-trace";
 import { startAnalyzer } from "./analyze";
@@ -843,6 +843,9 @@ async function start(): Promise<void> {
       return r?.rows[0]?.name ?? DEVICE_NAME;
     },
     log: { info: (m, meta) => process.stderr.write(`[data] ${m} ${JSON.stringify(meta ?? {})}\n`), warn: (m, meta) => process.stderr.write(`[data] ${m} ${JSON.stringify(meta ?? {})}\n`) },
+    // Backup alerts as Mac notifications too; the weekly test restore waits for the Mac to be idle and plugged in.
+    notify: shell.available ? (n) => shell.request("notify", n, 10_000).then(() => undefined) : undefined,
+    mayRunBackground: idleAndPluggedIn(async () => localCompute?.compute.live()),
   }));
   const saved = (await pg.db.query<{ value: string }>("select value from climbos_local.settings where key = 'local_user'")).rows[0];
   user = saved ? (JSON.parse(saved.value) as LocalUser) : null;

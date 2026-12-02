@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, statfsSync, statSync } from "node:fs";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
+import { backupUse, type BackupUse } from "../data/backup-files";
 import { rows } from "./duck";
 import type { DirectoryModel } from "./merged";
 import { dirBytes, type DirectoryStore } from "./store";
@@ -18,6 +19,10 @@ import { WorkingSpace } from "./working-space";
 //   rejects/<dataset>.csv                                   rejected rows, one file per import
 //   imports/<job>/                                          an import's staging files
 //   tmp/p<gen>-<pid>/, tmp/*                                DuckDB's spill folder, rebuild and matching work files
+//
+// Backups (data/backups.ts) live outside this folder, on the working space drive (<working space>/climbos-backups) or
+// in <data>/backups: they're their own line (`backups`), never in the total or the leftovers, and Clean up never
+// touches them.
 
 export type DiskCategory = "people" | "search" | "companies" | "cleanup" | "rejects" | "leftovers" | "other";
 
@@ -53,6 +58,8 @@ export type DiskReport = {
   datasets: DatasetDisk[];
   leftovers: Leftover[];
   leftover_bytes: number;
+  /** Backups: where they live and what they take beyond the live files (hard links to them cost nothing). */
+  backups: BackupUse | null;
   /** The last Clean up or Compact of the past few minutes (rpc.ts fills it in). */
   last_job?: { kind: string; status: string; detail: string | null; error: string | null; finished_at: string } | null;
 };
@@ -148,6 +155,15 @@ export function findLeftovers(
       for (const name of list(join(root, "source", ds))) if (name.endsWith(".tmp")) add(join(root, "source", ds, name), "work");
   }
   return out;
+}
+
+/** The backups of the Directory at `root` (its data folder is the parent: <data>/directory). */
+function measureBackups(root: string): BackupUse | null {
+  try {
+    return backupUse(dirname(root), root);
+  } catch {
+    return null;
+  }
 }
 
 function fileBytes(p: string): number {
@@ -265,5 +281,6 @@ export function measureDisk(
     // In the Directory's folder: relative; in the working space on another drive: the full path.
     leftovers: leftovers.map((l) => ({ ...l, path: l.path.startsWith(`${root}/`) ? l.path.slice(root.length + 1) : l.path })),
     leftover_bytes: leftoverBytes,
+    backups: measureBackups(root),
   };
 }

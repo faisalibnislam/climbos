@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { findLeftovers, type JobInfo } from "../directory/disk";
 import { readParallelism, short, size } from "../directory/import";
 import { dirBytes, type DirectoryStore } from "../directory/store";
-import { backupsRoot, ownBytes } from "./backups";
+import { backupUse } from "./backup-files";
 import { exportsRoot } from "./exports";
 import { audit, makeDataTask, Permanent, type DataJobDeps } from "./jobs";
 import type { LocalPg } from "../local-supabase/pg";
@@ -19,6 +19,8 @@ export type Layer = { key: string; label: string; bytes: number; path: string; n
 export function layers(store: DirectoryStore, model: DirectoryModel, dataDir: string, pgDir: string | null): Layer[] {
   const root = store.root;
   const people = join(root, "people");
+  const backups = backupUse(dataDir, root);
+  const where = backups.roots.map((r) => (r.kind === "drive" ? "the working space drive" : "this Mac")).join(" and ");
   return [
     { key: "directory", label: "Merged people (Parquet)", bytes: dirBytes(people) + dirBytes(join(root, "delta")), path: people },
     { key: "sources", label: "Source rows", bytes: dirBytes(model.sourceRoot), path: model.sourceRoot },
@@ -29,9 +31,14 @@ export function layers(store: DirectoryStore, model: DirectoryModel, dataDir: st
     {
       key: "backups",
       label: "Backups",
-      bytes: ownBytes(backupsRoot(dataDir), [model.sourceRoot]),
-      path: backupsRoot(dataDir),
-      note: "Only what isn't shared with the live files (snapshots link unchanged files).",
+      bytes: backups.bytes,
+      path: backups.roots[0]?.root ?? backups.next.root,
+      note: [
+        backups.snapshots ? `${backups.snapshots} kept${where ? ` on ${where}` : ""}; files they share are counted once, and hard links to the live files not at all.` : "None yet.",
+        backups.note ?? "",
+      ]
+        .filter(Boolean)
+        .join(" "),
     },
     { key: "rejects", label: "Rejects files", bytes: dirBytes(join(root, "rejects")), path: join(root, "rejects") },
     { key: "exports", label: "Exports", bytes: dirBytes(exportsRoot(dataDir)), path: exportsRoot(dataDir) },

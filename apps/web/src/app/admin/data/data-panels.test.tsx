@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ConfirmProvider } from "@/components/ui/confirm";
 
@@ -41,12 +42,23 @@ const FIXTURES: Record<string, unknown> = {
   climbos_data_audit: [{ id: 1, created_at: now, action: "admin.data_exported", target_type: "data_export", target_id: null, details: { people: 3 }, actor_email: "o@x.io" }],
   climbos_data_backups: {
     role: "owner",
-    backups: [{ id: "b1", created_at: now, kind: "nightly", directory: { totals: { people: 1200 } }, datasets: [{ id: "d1", name: "Leads 2026", people: 90 }], tables: { directory_datasets: 2 }, bytes: 1000, own_bytes: 100, r2: { uploaded: false, note: "" } }],
+    backups: [
+      {
+        id: "b1", created_at: now, kind: "nightly", format: 2, directory: { totals: { people: 1200 } },
+        datasets: [{ id: "d1", name: "Leads 2026", people: 90, source_rows_kept: true }, { id: "d9", name: "Apollo 93M", people: 1100, source_rows_kept: false }],
+        tables: { directory_datasets: 2 }, bytes: 18_400_000_000, own_bytes: 120_000_000, r2: { uploaded: false, note: "" },
+        location: { kind: "drive", root: "/Volumes/Corsair/climbOS/climbos-backups", label: "the working space drive (/Volumes/Corsair/climbOS/climbos-backups)", note: null },
+      },
+    ],
+    location: { kind: "drive", root: "/Volumes/Corsair/climbOS/climbos-backups", note: null, bytes: 18_500_000_000, snapshots: 1 },
+    test: { at: "2026-12-02T03:00:00.000Z", ok: true, message: "Test restore OK: the backup restored 1,200 people, matching the backup.", backup_id: "b1" },
     settings: { keep: 7, nightly: true },
     exports: [{ file: "2026-11-30 People.csv", bytes: 2000, created_at: now }],
     datasets: [{ id: "d1", name: "Leads 2026" }],
     countries: [{ country: "US", n: 900 }],
   },
+  climbos_data_backup_preview: { backup: { created_at: now, people: 1200 }, people_now: 1150, people_then: 1200, datasets_back: ["Apollo 93M"], datasets_removed: [], datasets_changed: [], not_kept: ["Apollo 93M"] },
+  climbos_data_backup_restore: { job_id: "r1" },
   climbos_data_storage: {
     role: "owner",
     layers: [{ key: "directory", label: "Directory (people Parquet)", bytes: 4e8, path: "/x" }, { key: "backups", label: "Backups", bytes: 1e6, path: "/y", note: "Only what isn't shared" }],
@@ -106,12 +118,31 @@ describe("Admin › Data panels", () => {
     expect(screen.getByText("data exported")).toBeTruthy();
   });
 
-  it("Backups: snapshots, settings and exports", async () => {
+  it("Backups: where they are, the last test restore, snapshots with their datasets, settings and exports", async () => {
     const { BackupsPanel } = await import("./backups/backups-panel");
     show(<BackupsPanel />);
     await waitFor(() => expect(screen.getByText("Nightly")).toBeTruthy());
+    expect(screen.getByText("On the working space drive (/Volumes/Corsair/climbOS/climbos-backups), not in the cloud.")).toBeTruthy();
+    expect(screen.getByText("Last test restore: OK")).toBeTruthy();
+    expect(screen.getByText("· 2 Dec")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Test restore now" })).toBeTruthy();
+    expect(screen.getByText("Working space drive")).toBeTruthy();
+    expect(screen.getByText(/1,200 people · 2 datasets · 18\.4 GB · 120\.0 MB new/)).toBeTruthy();
+    expect(screen.getByText("Leads 2026, Apollo 93M (very large)")).toBeTruthy();
     expect(screen.getByText("Restore all…")).toBeTruthy();
     expect(screen.getByText("2026-11-30 People.csv")).toBeTruthy();
+  });
+
+  it("Backups: restoring everything says every dataset comes back, very large ones included, and asks first", async () => {
+    const user = userEvent.setup();
+    const { BackupsPanel } = await import("./backups/backups-panel");
+    show(<BackupsPanel />);
+    await user.click(await screen.findByRole("button", { name: "Restore all…" }));
+    const ask = await screen.findByRole("alertdialog");
+    expect(within(ask).getByText(/Every dataset comes back, very large ones included \(Apollo 93M\)\./)).toBeTruthy();
+    expect(within(ask).getByText(/1,150 people now, 1,200 then/)).toBeTruthy();
+    await user.click(within(ask).getByRole("button", { name: "Restore" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
   });
 
   it("Storage: layers, the directory's files and this Mac's copy", async () => {

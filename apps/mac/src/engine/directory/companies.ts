@@ -41,6 +41,14 @@ export class CompanyStore {
       : { version: 0, base: null, delta: [], delta_seq: 1, companies: 0, bytes: 0, updated_at: new Date().toISOString() };
   }
 
+  /** Reads the manifest again (a backup restore put back the files). */
+  reload(): void {
+    mkdirSync(join(this.root, "delta"), { recursive: true });
+    this.manifest = existsSync(this.file)
+      ? (JSON.parse(readFileSync(this.file, "utf8")) as Manifest)
+      : { version: 0, base: null, delta: [], delta_seq: 1, companies: 0, bytes: 0, updated_at: new Date().toISOString() };
+  }
+
   private save(next: Partial<Manifest>): void {
     this.manifest = { ...this.manifest, ...next, updated_at: new Date().toISOString() };
     writeFileSync(`${this.file}.tmp`, JSON.stringify(this.manifest, null, 2));

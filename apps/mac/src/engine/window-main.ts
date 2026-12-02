@@ -24,7 +24,7 @@ import { setProfileModels } from "../../../worker/src/profiles";
 import { ValueIndexer, ValueVectors } from "./search/values";
 import { directoryTitles } from "./search/directory-titles";
 import { reacherVerify } from "@climbos/leads";
-import { openLocalData, type LocalData } from "./data";
+import { idleAndPluggedIn, openLocalData, type LocalData } from "./data";
 import { openLocalDirectory, type LocalDirectory } from "./directory";
 import { useShell } from "./directory/host";
 import { makeRustOvertureQuery } from "./directory/overture";
@@ -510,6 +510,9 @@ async function start(): Promise<void> {
       return r?.rows[0]?.name ?? "This Mac";
     },
     log: { info: (m, meta) => process.stderr.write(`[data] ${m} ${JSON.stringify(meta ?? {})}\n`), warn: (m, meta) => process.stderr.write(`[data] ${m} ${JSON.stringify(meta ?? {})}\n`) },
+    // Backup alerts as Mac notifications too; the weekly test restore waits for the Mac to be idle and plugged in.
+    notify: shell.available ? (n) => shell.request("notify", n, 10_000).then(() => undefined) : undefined,
+    mayRunBackground: idleAndPluggedIn(async () => localCompute?.compute.live()),
   }));
   localModels = new LocalModelsService({
     shell,

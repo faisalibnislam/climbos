@@ -124,6 +124,20 @@ export class DirectoryStore {
     this.manifest.delta_seq ??= 1;
   }
 
+  /** Reads manifest.json again (a backup restore put back the Directory's files). Call inside withLock. */
+  reload(): void {
+    for (const d of ["people", "imports", "rejects", "tmp", "delta"]) mkdirSync(join(this.root, d), { recursive: true });
+    const file = join(this.root, "manifest.json");
+    if (!existsSync(file)) return;
+    const m = JSON.parse(readFileSync(file, "utf8")) as Manifest;
+    m.pending_erase ??= [];
+    m.pending_erase_ids ??= [];
+    m.applied_jobs ??= [];
+    m.delta ??= [];
+    m.delta_seq ??= 1;
+    this.manifest = m;
+  }
+
   get locked(): boolean {
     return this.busy;
   }
