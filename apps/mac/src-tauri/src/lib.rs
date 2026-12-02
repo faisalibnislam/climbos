@@ -45,6 +45,8 @@ pub mod data;
 // Native PostgreSQL: the server (postgres.rs), the one-time move from PGlite (postgres_move.rs) and the database
 // service everything else uses (db/).
 pub mod db;
+// The local Supabase stand-in in Rust (/rest/v1, /auth/v1, /storage/v1; gateway/mod.rs), native-gateway.
+pub mod gateway;
 mod postgres;
 mod postgres_move;
 mod logfile;
@@ -699,6 +701,10 @@ pub fn run() {
             }
             if let Some(data) = &data {
                 logfile::install(data, &app.package_info().version.to_string());
+            }
+            // The Rust gateway's data folder (keys, sign-in key, storage); native-gateway.
+            if let Some(data) = data.clone() {
+                gateway::install(data);
             }
             // The API in Rust (api/): its router, endpoints and job kinds, before any window asks.
             if let Some(data) = data.clone() {

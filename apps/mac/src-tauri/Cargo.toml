@@ -70,6 +70,7 @@ deadpool-postgres = { version = "0.14", default-features = false, features = ["r
 bytes = "1"
 # --- The API in Rust (src/api/, native-api): session tokens (ES256) and secret sealing (AES-256-GCM) with ring,
 # already in the tree through rustls; the login Keychain through security-framework (also already in the tree).
+# The gateway (src/gateway/, native-gateway) uses ring too: ES256 sessions and HMAC-signed storage links.
 ring = "0.17"
 security-framework = "3"
 # The job runner's crontab in local time (already in the tree through Tauri).
@@ -100,11 +101,18 @@ objc2-web-kit = { version = "0.3", features = ["block2", "WKContentRuleList", "W
 # Never part of the app: built only with --features models-cli.
 [features]
 models-cli = []
+# The Rust gateway over stdin/stdout for the parity tests (src/bin/climbos-gateway.rs); never part of the app.
+gateway-cli = []
 
 [[bin]]
 name = "climbos-models"
 path = "src/bin/climbos-models.rs"
 required-features = ["models-cli"]
+
+[[bin]]
+name = "climbos-gateway"
+path = "src/bin/climbos-gateway.rs"
+required-features = ["gateway-cli"]
 
 [profile.release]
 codegen-units = 1
