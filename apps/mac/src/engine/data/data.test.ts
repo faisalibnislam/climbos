@@ -230,6 +230,23 @@ describe("delete with impact preview, trash and restore", () => {
     expect(datasetSourceFiles(model, b).length).toBeGreaterThan(0);
   });
 
+  it("drops what undoing a merge needed once its 30 days are over, keeping the merge log entry", async () => {
+    const ws = (await kit.pg.db.query<{ id: string }>("insert into public.workspaces (name, slug, created_by) values ('Undo', 'undo-hk', (select id from auth.users limit 1)) returning id")).rows[0]!.id;
+    const log = (
+      await kit.pg.db.query<{ id: string }>(
+        "insert into public.merge_log (workspace_id, kind, keep_id, keep_name, merged_ids, snapshot, merged_at, undo_until) values ($1, 'companies', gen_random_uuid(), 'Kept', array[gen_random_uuid()], '{}'::jsonb, now() - interval '31 days', now() - interval '1 day') returning id",
+        [ws],
+      )
+    ).rows[0]!.id;
+    // A Directory bulk merge 31 days old: its item list goes too.
+    const job = (await kit.pg.db.query<{ id: string }>("insert into public.directory_jobs (kind, status, created_at) values ('directory_bulk_decide', 'done', now() - interval '31 days') returning id")).rows[0]!.id;
+    await kit.pg.db.query("insert into climbos_local.directory_bulk_items (job_id, candidate_id, outcome) values ($1, gen_random_uuid(), 'merged')", [job]);
+    await runHousekeeping({ pg: kit.pg, store: kit.store, dataDir: kit.tmp });
+    expect((await kit.pg.db.query("select keep_name, snapshot from public.merge_log where id = $1", [log])).rows).toEqual([{ keep_name: "Kept", snapshot: null }]);
+    expect((await kit.pg.db.query("select 1 from climbos_local.directory_bulk_items where job_id = $1", [job])).rows).toEqual([]);
+    await kit.pg.db.query("delete from public.directory_jobs where id = $1", [job]);
+  });
+
   it("empties trash entries after 30 days", async () => {
     const extra = await importCsv("Dataset C", csv("c", ["c0@data.io,C 0,", "c1@data.io,C 1,"]));
     await rpc("climbos_data_trash_dataset", { dataset_id: extra });

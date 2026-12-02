@@ -138,7 +138,10 @@ export async function rewire(db: PGlite, moves: readonly { from: number; to: num
   await db.transaction(async (tx) => {
     await tx.query("select set_config('climbos.directory_propagating', '1', true)");
     const r = await tx.query(
-      `update public.contacts c set source = c.source || jsonb_strip_nulls(jsonb_build_object('person_id', m.to_id, 'record_key', m.key, 'merged_from', m.from_id))
+      // origin_key / origin_id: the record the contact was added from, kept through every merge, so an undone merge
+      // can send it back there (merged.ts relink()).
+      `update public.contacts c set source = c.source || jsonb_strip_nulls(jsonb_build_object('person_id', m.to_id, 'record_key', m.key, 'merged_from', m.from_id,
+         'origin_key', coalesce(c.source ->> 'origin_key', c.source ->> 'record_key'), 'origin_id', coalesce(c.source ->> 'origin_id', m.from_id::text)))
        from jsonb_to_recordset($1::jsonb) as m(from_id bigint, to_id bigint, key text)
        where c.source ->> 'kind' = 'directory' and c.source ->> 'person_id' = m.from_id::text`,
       [JSON.stringify(moves.map((m) => ({ from_id: m.from, to_id: m.to, key: m.key })))],

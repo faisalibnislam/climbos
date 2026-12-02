@@ -61,7 +61,7 @@ Severity: **High** means a rule broken or a flow that misleads or loses work; **
 | 22 | Company page header | The ⋯ menu sat between Create deal and Enrich. | Low | **Fixed.** Enrich, Check buying intent, Create deal, then ⋯. |
 | 23 | Manual run dialog | Off-scale title and subtitle sizes. | Low | **Fixed** (part of #11). |
 | 24 | Admin › Settings | Per-field Save buttons (Save, Save credits, Save emails, Save limits, Save setting) instead of autosave; raw setting keys; a JSON value editor; plan credit tiers. | High | **Open.** Needs autosave fields and an "Advanced" disclosure for the raw list. See Decisions 6. |
-| 25 | Leads › Duplicates, Admin › Directory duplicates | Merges can't be undone. | High | **Open** (known). Needs a merge log and undo in the engine. See Decisions 7. |
+| 25 | Leads › Duplicates, Admin › Directory duplicates | Merges can't be undone. | High | **Fixed** on `feat/merge-undo`: a merge log with Undo for 30 days on both screens. See Decisions 7. |
 | 26 | Leads › Settings | One page about 7,000 px tall at 1280: scoring, signal weights, watches, opportunity weights, monitoring, alerts, topics. | Medium | **Open.** Proposed section nav, see Decisions 4. |
 | 27 | Leads | Nine tabs, with Signals, Intent, Tenders and Opportunities overlapping. Signals has its own Signals / Mentions / Alerts switch, and People sits after Tenders. | Medium | **Open.** See Decisions 1. |
 | 28 | Company page | Eleven tabs. | Medium | **Open.** See Decisions 3. |
@@ -116,7 +116,7 @@ Each item changes the navigation, merges pages or removes something. Nothing her
 4. **Give Leads › Settings a section nav.** *Recommend yes.* No setting is removed; a 7,000 px page becomes six short ones.
 5. **Hide the web-era SaaS pages in the Mac Admin** (Demo requests, Users, workspace plans and credit grants, "Workspaces by plan") **and group the Admin nav into five sections.** *Recommend yes.* They describe climbos.app customers, not the team's own app, and plan tiers bring prices back into view. Keep them in the web build.
 6. **Rework Admin › Settings:** autosave every field, move the raw key list and JSON editor behind "Advanced (raw settings)", and drop "Monthly credits per plan" from the Mac. *Recommend yes.* The autosave rule then holds everywhere and the page stays simple for Admins.
-7. **Undo for merges** (Leads › Duplicates and Admin › Directory). *Recommend building it next:* a merge log with the pre-merge records and a 30-day Undo. Until then, the confirmation should say plainly that a merge can't be undone.
+7. **Undo for merges** (Leads › Duplicates and Admin › Directory). *Recommend building it next:* a merge log with the pre-merge records and a 30-day Undo. Until then, the confirmation should say plainly that a merge can't be undone. **Done** (owner approved; branch `feat/merge-undo`, 2026-12-02): a merge log under both duplicates screens with Undo for 30 days, single merges and whole bulk batches, synced to the team's Macs, in the audit log, and the assistant's `undo_merge`. Every merge confirmation says "You can undo this for 30 days in the merge log". See HANDOFF.
 8. **Add "Add to list" and "Add to campaign" for people** (People bulk bar, person page, Find's person sheet). *Recommend yes.* It is the step every comparable product puts next to Enrich, and it saves a trip through Companies.
 9. **Remove the now-unused enrichment code** (`EnrichButton`, `enrichSelected`, `enrichCompany`). *Recommend yes, after checking that the assistant's tools no longer call them.* They are left in place on this branch.
 

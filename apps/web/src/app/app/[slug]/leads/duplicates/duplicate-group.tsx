@@ -7,6 +7,7 @@ import type { FormState } from "@/app/actions";
 import { useActionForm } from "@/components/action-form";
 import { SubmitButton } from "@/components/submit-button";
 import { Button, ErrorText, Pill, Radio, RadioGroup } from "@/components/ui";
+import { UNDO_NOTE } from "@/lib/merge-log";
 
 export type DuplicateRecord = {
   id: string;
@@ -123,8 +124,8 @@ export function DuplicateGroup({
               <input type="hidden" name="keep" value={keep} />
               <p className="text-ui text-fg">
                 Merge {others} {noun} into <strong className="font-medium">{keeper.title}</strong>? Their{" "}
-                {kind === "companies" ? "people, deals, notes, enrichment history and list entries" : "deals, notes, consent records, messages and journeys"} move
-                to it, its empty fields are filled from them, and then they&apos;re deleted. This can&apos;t be undone.
+                {kind === "companies" ? "people, deals, notes, signals, enrichment history and list entries" : "deals, notes, consent records, conversations, website visits and journeys"} move
+                to it, its empty fields are filled from them, and then they&apos;re deleted. {UNDO_NOTE}
               </p>
               <div className="flex flex-wrap gap-2">
                 <SubmitButton size="sm" variant="destructive" disabled={busy}>Yes, merge</SubmitButton>

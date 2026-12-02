@@ -244,8 +244,8 @@ function EnrichForm({ dataset, label }: { dataset?: string; label: string }) {
   );
 }
 
-const JOB_LABEL: Record<AdminDirectoryJob["kind"], string> = { directory_import: "Import", directory_enrich: "Enrich", directory_delete: "Delete", directory_rebuild: "Rebuild", directory_company_import: "Company import", directory_bulk_decide: "Duplicates", directory_ai_clean: "AI clean-up" };
-const JOB_TITLE: Record<AdminDirectoryJob["kind"], string> = { directory_import: "Importing", directory_enrich: "Enriching", directory_delete: "Deleting", directory_rebuild: "Rebuilding merged records", directory_company_import: "Importing companies", directory_bulk_decide: "Deciding possible duplicates", directory_ai_clean: "Cleaning up" };
+const JOB_LABEL: Record<AdminDirectoryJob["kind"], string> = { directory_import: "Import", directory_enrich: "Enrich", directory_delete: "Delete", directory_rebuild: "Rebuild", directory_company_import: "Company import", directory_bulk_decide: "Duplicates", directory_ai_clean: "AI clean-up", directory_unmerge: "Undo merge" };
+const JOB_TITLE: Record<AdminDirectoryJob["kind"], string> = { directory_import: "Importing", directory_enrich: "Enriching", directory_delete: "Deleting", directory_rebuild: "Rebuilding merged records", directory_company_import: "Importing companies", directory_bulk_decide: "Deciding possible duplicates", directory_ai_clean: "Cleaning up", directory_unmerge: "Undoing a merge" };
 // The Mac app's live bars (the web app never shows them).
 const JOB_STAGES: Partial<Record<AdminDirectoryJob["kind"], string[]>> = {
   directory_enrich: ["Looking up the directory", "Checking emails", "Paid lookups", "Saving findings"],
@@ -253,6 +253,7 @@ const JOB_STAGES: Partial<Record<AdminDirectoryJob["kind"], string[]>> = {
   directory_rebuild: ["Merging records", "Writing Parquet", "Building indexes", "Updating linked contacts"],
   directory_company_import: COMPANY_IMPORT_STAGES,
   directory_bulk_decide: ["Checking pairs", "Recording decisions", "Merging records"],
+  directory_unmerge: ["Recording the undo", "Splitting records"],
   directory_ai_clean: AI_CLEAN_STAGES,
 };
 
@@ -262,8 +263,8 @@ function JobRow({ j }: { j: AdminDirectoryJob }) {
   const summary =
     CLIMBOS_LOCAL && j.kind === "directory_delete"
       ? `${n("people_removed")} people removed, ${n("people_kept")} also in other datasets kept`
-      : j.kind === "directory_rebuild" || j.kind === "directory_company_import" || j.kind === "directory_bulk_decide" || j.kind === "directory_ai_clean"
-      ? String(p.detail ?? (j.kind === "directory_rebuild" ? "Rebuilding merged records" : j.kind === "directory_bulk_decide" ? "Merging or separating possible duplicates" : j.kind === "directory_ai_clean" ? "Cleaning up with local AI" : "Importing companies"))
+      : j.kind === "directory_rebuild" || j.kind === "directory_company_import" || j.kind === "directory_bulk_decide" || j.kind === "directory_ai_clean" || j.kind === "directory_unmerge"
+      ? String(p.detail ?? (j.kind === "directory_rebuild" ? "Rebuilding merged records" : j.kind === "directory_bulk_decide" ? "Merging or separating possible duplicates" : j.kind === "directory_unmerge" ? "Undoing a merge from the merge log" : j.kind === "directory_ai_clean" ? "Cleaning up with local AI" : "Importing companies"))
       : j.kind === "directory_import"
       ? `${n("rows_read")} rows, ${n("inserted")} new, ${n("merged")} merged, ${n("blocked")} blocked, ${n("invalid")} invalid`
       : `${n("processed")} checked, ${n("valid")} valid, ${n("risky")} risky, ${n("invalid")} invalid, ${n("linkedin_found")} LinkedIn found (${n("searches_used")} of ${num(j.payload.linkedin_budget ?? 0)} searches)`;
@@ -274,7 +275,7 @@ function JobRow({ j }: { j: AdminDirectoryJob }) {
         <p className="flex flex-wrap items-center gap-2 text-ui">
           <Pill tone={tone}>{j.status === "queued" ? "Waiting" : j.status === "running" ? "Running" : j.status === "done" ? "Done" : "Failed"}</Pill>
           <span className="font-medium">{JOB_LABEL[j.kind] ?? "Enrich"}</span>
-          <span className="text-fg-2">{j.dataset_name ?? (CLIMBOS_LOCAL && j.payload.dataset_name ? j.payload.dataset_name : j.kind === "directory_enrich" || j.kind === "directory_rebuild" || j.kind === "directory_bulk_decide" || j.kind === "directory_ai_clean" ? "Whole directory" : "Deleted dataset")}</span>
+          <span className="text-fg-2">{j.dataset_name ?? (CLIMBOS_LOCAL && j.payload.dataset_name ? j.payload.dataset_name : j.kind === "directory_enrich" || j.kind === "directory_rebuild" || j.kind === "directory_bulk_decide" || j.kind === "directory_unmerge" || j.kind === "directory_ai_clean" ? "Whole directory" : "Deleted dataset")}</span>
         </p>
         <p className="text-meta tnum text-fg-2">{summary}</p>
         {CLIMBOS_LOCAL && j.kind === "directory_import" && cleanupOf(j) ? <p className="text-meta text-fg-2">Clean-up: {cleanupOf(j)}</p> : null}

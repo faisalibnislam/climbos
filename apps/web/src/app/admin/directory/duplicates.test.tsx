@@ -49,6 +49,7 @@ beforeEach(() => {
   calls.length = 0;
   answers = {
     climbos_directory_candidates: () => list,
+    climbos_directory_merge_log: () => ({ total: 0, days: 30, entries: [] }),
     climbos_directory_jobs: () => [{ id: "j1", status: "running", progress: { stage: "Recording decisions", detail: "500 of 755 pairs", percent: 20 }, error: null, started_at: new Date().toISOString() }],
     climbos_directory_bulk_decide: (a) => (a.dry_run ? preview(a.ids ? (a.ids as string[]).length : 755, !!a.ids) : a.ids ? { mode: "inline", result: {}, summary: "2 of 2 pairs merged" } : { mode: "job", job_id: "j1", count: 755 }),
   };
@@ -72,7 +73,7 @@ describe("the action bar", () => {
 });
 
 describe("the confirmation", () => {
-  it("shows the count, examples, what merging does and that it can't be undone", async () => {
+  it("shows the count, examples, what merging does and that it can be undone for 30 days", async () => {
     const ok = vi.fn();
     render(<BulkConfirm open decision="merge" preview={preview(755, false)} onConfirm={ok} onCancel={() => {}} />);
     const d = await screen.findByRole("alertdialog");
@@ -82,7 +83,7 @@ describe("the confirmation", () => {
     expect(d.textContent).toContain("and 752 pairs more");
     expect(d.textContent).toContain("smaller id");
     expect(d.textContent).toContain("a verified value wins, then the more trusted source, then the newer one");
-    expect(d.textContent).toContain("This can't be undone");
+    expect(d.textContent).toContain("You can undo this for 30 days in the merge log.");
     expect(d.textContent).toContain("runs in the background with a progress bar");
     await userEvent.click(within(d).getByRole("button", { name: "Merge 755 pairs" }));
     expect(ok).toHaveBeenCalledOnce();
@@ -113,7 +114,7 @@ describe("Possible duplicates", () => {
     await userEvent.click(within(bar).getByRole("button", { name: "Merge" }));
     const d = await screen.findByRole("alertdialog");
     await userEvent.click(await within(d).findByRole("button", { name: "Merge 2 pairs" }));
-    await screen.findByText("2 of 2 pairs merged");
+    await screen.findByText("2 of 2 pairs merged. You can undo this for 30 days in the merge log.");
     const run = calls.filter((c) => c.name === "climbos_directory_bulk_decide");
     expect(run.map((c) => c.args)).toEqual([
       { decision: "merge", dry_run: true, ids: [PAGE_ONE[0]!.id, PAGE_ONE[1]!.id] },

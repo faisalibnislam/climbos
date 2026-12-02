@@ -14,6 +14,7 @@ import { LOCAL_DIRECTORY_SQL } from "./index";
 import { DirectoryModel } from "./merged";
 import { directoryRpcOverrides } from "./rpc";
 import { DirectoryStore } from "./store";
+import { makeLocalBulkUnmerge } from "./unmerge";
 
 // Bulk "Merge" and "Not the same" on Admin › Directory › Possible duplicates (bulk.ts): filters and pages,
 // "select every pair matching", chains, stale pairs, reruns, the job for big batches, the audit entry, who may
@@ -362,9 +363,20 @@ describe("a big batch, on a directory with thousands of pairs", () => {
 
       // Up to BULK_INLINE_MAX run in the request.
       expect(BULK_INLINE_MAX).toBeGreaterThanOrEqual(200);
+
+      // Undo the first batch from the merge log (unmerge.ts), as a job: its people are separate records again.
+      t = Date.now();
+      const undo = await rpc<{ mode: string; job_id: string; count: number }>("climbos_directory_unmerge", { entry: started.job_id });
+      expect(undo.mode).toBe("job");
+      await makeLocalBulkUnmerge({ pg, model, progressEveryMs: 50 })({ directory_job_id: undo.job_id }, helpers());
+      const undoMs = Date.now() - t;
+      const undone = (await pg.db.query<{ status: string; result: { undone: number; records_back: number } }>("select status, result from public.directory_jobs where id = $1", [undo.job_id])).rows[0]!;
+      expect(undone.status).toBe("done");
+      expect(undone.result.undone).toBe(started.count);
+      expect(await q("select count(*) as n from $people where email like '%corp.com'")).toEqual([{ n: PAIRS + started.count }]);
       console.log(
         `[bulk] ${PAIRS} pairs seeded (import ${importMs} ms); list page ${pageMs} ms; dry run ${dryMs} ms; ` +
-          `${started.count} merged as a job in ${jobMs} ms; ${rest.count} more in ${restMs} ms`,
+          `${started.count} merged as a job in ${jobMs} ms; ${rest.count} more in ${restMs} ms; the first ${started.count} undone as a job in ${undoMs} ms`,
       );
     },
     600_000,

@@ -33,8 +33,9 @@ One `defineTool` entry each in `apps/web/src/lib/assistant/tools.ts`: name, desc
 | add_to_list | `addSelectedToList` (undo: `setCompanyInList` / `deleteList`) | Member | no |
 | create_list | `saveFilterList` (undo: `deleteList`) | Member | no |
 | enrich, check_intent | `startManualRun` (dry run for the estimate) | Member (paid: Owner/Admin) | spend, when paid |
-| merge_duplicates | `mergeDuplicates` | Member | delete/merge |
+| merge_duplicates | `mergeDuplicates` (undo: `undoMerge`) | Member | delete/merge |
 | bulk_merge_directory | `climbos_directory_bulk_decide` (dry run first) | Admin, Mac only | delete/merge |
+| undo_merge | `undoMerge` (workspace, `public.undo_merge`) or `climbos_directory_unmerge` (Directory, dry run first) | Member; Directory: Owner or Admin, Mac only | delete/merge |
 | draft_reply | `saveDraft` | Member | no |
 | create_campaign_draft | `createCampaignDraft` + `saveSteps` | Member | no (nothing sends) |
 | request_campaign_approval | `requestCampaignApproval` | Member | send |

@@ -111,15 +111,16 @@ export const SYNC_SCHEMA = `
 
 export type Change = { hlc: string; origin: string; tbl: string; pk: Record<string, unknown>; op: "upsert" | "delete"; row: Record<string, unknown> | null };
 
-type TableInfo = { name: string; pk: string[]; cols: string[]; types: string[] };
+type TableInfo = { name: string; pk: string[]; cols: string[]; types: string[]; notnull: boolean[] };
 
 /** Every table that syncs, with its primary key and writable (non-generated) columns. */
 export async function syncedTables(db: PGlite): Promise<TableInfo[]> {
-  const r = await db.query<{ name: string; pk: string[]; cols: string[]; types: string[] }>(`
+  const r = await db.query<{ name: string; pk: string[]; cols: string[]; types: string[]; notnull: boolean[] }>(`
     select n.nspname || '.' || c.relname as name,
            array(select a.attname from unnest(con.conkey) with ordinality k(n, i) join pg_attribute a on a.attrelid = c.oid and a.attnum = k.n order by k.i) as pk,
            array(select a.attname from pg_attribute a where a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped and a.attgenerated = '' order by a.attnum) as cols,
-           array(select format_type(a.atttypid, a.atttypmod) from pg_attribute a where a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped and a.attgenerated = '' order by a.attnum) as types
+           array(select format_type(a.atttypid, a.atttypmod) from pg_attribute a where a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped and a.attgenerated = '' order by a.attnum) as types,
+           array(select a.attnotnull from pg_attribute a where a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped and a.attgenerated = '' order by a.attnum) as notnull
       from pg_class c
       join pg_namespace n on n.oid = c.relnamespace
       join pg_constraint con on con.conrelid = c.oid and con.contype = 'p'
@@ -204,9 +205,15 @@ async function writeRow(tx: Tx, t: TableInfo, c: Change): Promise<void> {
     return;
   }
   const cols = t.cols.map((x) => `"${x}"`).join(", ");
-  // JSON columns are copied as they are: a JSON null inside one isn't an SQL NULL.
+  // JSON columns are copied as they are (a JSON string stays a string). A row's JSON null is an SQL NULL (the row
+  // can't tell them apart, and check constraints such as "null or an object" refuse a JSON null), except in a column
+  // that can't be null.
   const values = t.cols
-    .map((x, i) => (t.types[i] === "jsonb" || t.types[i] === "json" ? `($1::jsonb -> '${x.replace(/'/g, "''")}')::${t.types[i]}` : `r."${x}"`))
+    .map((x, i) => {
+      if (t.types[i] !== "jsonb" && t.types[i] !== "json") return `r."${x}"`;
+      const v = `($1::jsonb -> '${x.replace(/'/g, "''")}')`;
+      return t.notnull[i] ? `${v}::${t.types[i]}` : `nullif(${v}, 'null'::jsonb)::${t.types[i]}`;
+    })
     .join(", ");
   const updates = t.cols.filter((x) => !t.pk.includes(x)).map((x) => `"${x}" = excluded."${x}"`);
   await tx.query(

@@ -17,7 +17,7 @@
 import { z } from "zod";
 import { addFromDirectory } from "@/app/directory-actions";
 import { addSelectedToList, deleteList, saveFilterList, saveLeadSettings, setCompanyInList } from "@/app/leads-enrich-actions";
-import { mergeDuplicates } from "@/app/duplicates-actions";
+import { mergeDuplicates, undoMerge } from "@/app/duplicates-actions";
 import { startManualRun } from "@/app/manual-run-actions";
 import { saveDraft, sendReply } from "@/app/outreach-inbox-actions";
 import { createCampaignDraft, requestCampaignApproval, saveSteps } from "@/app/outreach-campaign-actions";
@@ -30,6 +30,7 @@ import { createDirectoryClient, searchBody, type DirectorySearchFilters } from "
 import { sqlFilter } from "@/lib/leads-filters";
 import type { AlertPrefs } from "@/lib/user-settings";
 import { DATA_SOURCES } from "@/lib/data-sources";
+import { canUndo, MERGE_LOG_COLUMNS, UNDO_DAYS, UNDO_NOTE, undoPreview, type WorkspaceMerge } from "@/lib/merge-log";
 import { cleanAlertRules, alertRulesToStore, cleanMonitor, ALERT_TYPES, ALERT_LEVELS } from "@climbos/leads/intel";
 import { defineTool, type AssistantTool, type ToolCtx, type ToolOutcome } from "./registry";
 import { describeReading, directoryFiltersFor, linkFor, pageIdOf, paramsFor, readQuery, SMART_PAGES } from "./smart";
@@ -308,7 +309,7 @@ const createList = defineTool({
 
 const mergeRecords = defineTool({
   name: "merge_duplicates",
-  description: "Merge duplicate companies or people in this workspace into one record (`keep` survives; the others are merged into it). Can't be undone.",
+  description: `Merge duplicate companies or people in this workspace into one record (\`keep\` survives; the others are merged into it). It can be undone for ${UNDO_DAYS} days (undo_merge).`,
   input: z.object({ kind: z.enum(["companies", "people"]), ids: z.array(uuid).min(2).max(50), keep: uuid }),
   role: "member",
   confirm: "delete_merge",
@@ -321,14 +322,128 @@ const mergeRecords = defineTool({
     const kept = rows.find((r) => r.id === i.keep);
     return {
       title: `Merge ${i.ids.length} ${i.kind} into one`,
-      lines: [`Keep: ${kept ? name(kept) : i.keep}`, ...rows.filter((r) => r.id !== i.keep).map((r) => `Merge in: ${name(r)}`), "Their people, notes and history move to the one kept."],
-      irreversible: true,
+      lines: [`Keep: ${kept ? name(kept) : i.keep}`, ...rows.filter((r) => r.id !== i.keep).map((r) => `Merge in: ${name(r)}`), "Their people, notes and history move to the one kept.", UNDO_NOTE],
       confirmLabel: "Merge",
     };
   },
   async run(i, ctx) {
     const s = await mergeDuplicates(undefined, form({ slug: ctx.slug, kind: i.kind, id: [...new Set([i.keep, ...i.ids])], keep: i.keep }));
-    return fromState(s, `Merged ${i.ids.length} ${i.kind} into one.`);
+    const out = fromState(s, `Merged ${i.ids.length} ${i.kind} into one.`);
+    if (!out.ok) return out;
+    // The merge log entry it wrote: Undo right here, as well as in the merge log.
+    const { data } = await ctx.supabase.from("merge_log").select("id").eq("workspace_id", ctx.workspaceId).eq("keep_id", i.keep).order("merged_at", { ascending: false }).limit(1).maybeSingle();
+    const logId = (data as { id?: string } | null)?.id;
+    return logId
+      ? {
+          ...out,
+          undo: {
+            label: "Undo merge",
+            run: async (c: ToolCtx) => {
+              const r = await undoMerge(c.slug, logId);
+              return r.error ? { ok: false as const, error: r.error } : { ok: true as const, summary: r.ok ?? "Merge undone." };
+            },
+          },
+        }
+      : out;
+  },
+});
+
+type DirectoryLog = { entries: { id: string; kind: "single" | "bulk"; can_undo: boolean; made_at: string; made_by: { name: string | null } }[] };
+type UndoDry = { count: number; people: number; companies: number; records: number; groups: number; inline: boolean; examples: { a: { key: string; name: string | null }; b: { key: string; name: string | null } }[] };
+const sideText = (x: { key: string; name: string | null }) => (x.name ? `${x.name} (${x.key.replace(/^[eldn]:/, "")})` : x.key.replace(/^[eldn]:/, ""));
+
+/** The workspace merge to undo: by id, else the latest one into `record_id`, else the latest one that can still be undone. */
+async function workspaceMerge(i: { id?: string; record_id?: string }, ctx: ToolCtx): Promise<WorkspaceMerge> {
+  let q = ctx.supabase.from("merge_log").select(MERGE_LOG_COLUMNS).eq("workspace_id", ctx.workspaceId);
+  if (i.id) q = q.eq("id", i.id);
+  else if (i.record_id) q = q.eq("keep_id", i.record_id);
+  else q = q.is("undone_at", null);
+  const { data } = await q.order("merged_at", { ascending: false }).limit(1).maybeSingle();
+  const m = data as WorkspaceMerge | null;
+  if (!m) throw new Error("There's no merge like that in this workspace's merge log.");
+  if (m.undone_at) throw new Error("That merge was already undone.");
+  if (!canUndo(m)) throw new Error(`Merges can be undone for ${UNDO_DAYS} days. That one is older.`);
+  return m;
+}
+
+/** The Directory merge to undo (Owners and Admins, Mac app): by id, else the latest one that can still be undone. */
+async function directoryEntry(i: { id?: string }, ctx: ToolCtx): Promise<string> {
+  if (!ctx.desktop) throw new Error("Directory merges are undone in the Mac app.");
+  if (ctx.role !== "admin" && ctx.role !== "owner") throw new Error("Only Owners and Admins can undo Directory merges.");
+  if (i.id) return i.id;
+  const { data, error } = await ctx.supabase.rpc("climbos_directory_merge_log", { lim: 20 });
+  if (error) throw new Error(error.message);
+  const e = (data as DirectoryLog | null)?.entries.find((x) => x.can_undo);
+  if (!e) throw new Error(`No Directory merge from the last ${UNDO_DAYS} days is left to undo.`);
+  return e.id;
+}
+
+/** Follows a Directory job (directory_jobs) until it ends, showing its bar. Gives back control after `maxMs`. */
+async function followDirectoryJob(ctx: ToolCtx, id: string, label: string, maxMs = 90_000): Promise<{ state: "done"; detail: string | null } | { state: "failed"; error: string } | { state: "running" }> {
+  const started = Date.now();
+  while (Date.now() - started < maxMs) {
+    if (ctx.signal?.aborted) return { state: "running" };
+    const { data } = await ctx.supabase.from("directory_jobs").select("status, error, progress").eq("id", id).maybeSingle();
+    const row = data as { status: string; error: string | null; progress?: { stage?: string; detail?: string; percent?: number } | null } | null;
+    if (row?.status === "done") return { state: "done", detail: row.progress?.detail ?? null };
+    if (row?.status === "failed") return { state: "failed", error: row.error ?? "It stopped before it finished." };
+    ctx.progress({ label, detail: row?.progress?.detail ?? row?.progress?.stage ?? "Waiting to start", percent: row?.progress?.percent ?? null });
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+  return { state: "running" };
+}
+
+const undoMergeTool = defineTool({
+  name: "undo_merge",
+  description:
+    `Undo a merge from the merge log, for ${UNDO_DAYS} days after it was made. scope "workspace" (default): a merge of companies or people in this workspace; give the merge log entry's id, or record_id (the kept company or person) for the latest merge into it, or neither for the latest merge here. The merged records come back with their links; changes made since stay. scope "directory": a Directory merge or a whole bulk batch from Admin › Directory's merge log (id: the entry's id; Owners and Admins, Mac app only). Shows what comes back first.`,
+  input: z.object({ scope: z.enum(["workspace", "directory"]).default("workspace"), id: uuid.optional(), record_id: uuid.optional() }),
+  role: "member",
+  confirm: "delete_merge",
+  kind: "act",
+  async describe(i, ctx) {
+    if (i.scope === "directory") {
+      const entry = await directoryEntry(i, ctx);
+      const { data, error } = await ctx.supabase.rpc("climbos_directory_unmerge", { entry, dry_run: true });
+      if (error) throw new Error(error.message);
+      const d = data as UndoDry;
+      return {
+        title: d.count === 1 ? "Undo this Directory merge" : `Undo ${plural(d.count, "Directory merge")}`,
+        lines: [
+          d.count === 1 ? "The two records come back apart, each rebuilt from its own source rows." : `${plural(d.groups, "merged record")} split back into ${plural(d.records, "record")}.`,
+          ...d.examples.slice(0, 3).map((e) => `For example: ${sideText(e.b)} apart from ${sideText(e.a)}`),
+          "Linked workspace contacts go back to the record they were added from; the pairs go back to Possible duplicates.",
+          "Edits made since the merge stay.",
+        ],
+        confirmLabel: d.count === 1 ? "Undo merge" : `Undo ${plural(d.count, "merge")}`,
+      };
+    }
+    const m = await workspaceMerge(i, ctx);
+    const p = undoPreview(m);
+    return { title: p.title.replace(/\?$/, ""), lines: [p.body], confirmLabel: "Undo merge" };
+  },
+  async run(i, ctx) {
+    if (i.scope === "directory") {
+      const entry = await directoryEntry(i, ctx);
+      const { data, error } = await ctx.supabase.rpc("climbos_directory_unmerge", { entry });
+      if (error) return { ok: false, error: error.message };
+      const r = data as { mode: "inline"; summary?: string } | { mode: "job"; job_id: string; count: number };
+      if (r.mode === "job") {
+        const done = await followDirectoryJob(ctx, r.job_id, `Undoing ${plural(r.count, "merge")}`);
+        ctx.progress(null);
+        if (done.state === "failed") return { ok: false, error: done.error };
+        return { ok: true, summary: done.state === "done" ? (done.detail ?? `Undid ${plural(r.count, "merge")}.`) : `Undoing ${plural(r.count, "merge")} in the background. Admin › Directory shows the progress.` };
+      }
+      return { ok: true, summary: r.summary ?? "Merge undone." };
+    }
+    let m: WorkspaceMerge;
+    try {
+      m = await workspaceMerge(i, ctx);
+    } catch (e) {
+      return { ok: false, error: e instanceof Error ? e.message : "That merge can't be undone." };
+    }
+    const r = await undoMerge(ctx.slug, m.id);
+    return r.error ? { ok: false, error: r.error } : { ok: true, summary: r.ok ?? "Merge undone." };
   },
 });
 
@@ -337,7 +452,7 @@ type DryRun = { count: number; people: number; companies: number; groups: number
 const bulkMerge = defineTool({
   name: "bulk_merge_directory",
   description:
-    "Admin › Directory › Possible duplicates: merge every pair at least `min_pct` percent alike (optionally only people or only companies). A dry run is shown first. Owners and Admins, Mac app only. Can't be undone.",
+    `Admin › Directory › Possible duplicates: merge every pair at least \`min_pct\` percent alike (optionally only people or only companies). A dry run is shown first. Owners and Admins, Mac app only. The batch can be undone for ${UNDO_DAYS} days (undo_merge, scope "directory").`,
   input: z.object({ min_pct: z.number().int().min(70).max(100).default(95), record_type: z.enum(["person", "company"]).optional() }),
   role: "admin",
   confirm: "delete_merge",
@@ -355,8 +470,8 @@ const bulkMerge = defineTool({
         `${plural(d.people + d.companies, "record")} become ${plural(d.groups, "record")}.`,
         ...(d.examples ?? []).slice(0, 3).map((e) => `For example: ${e.a ?? "?"} and ${e.b ?? "?"}${e.pct ? ` (${e.pct}%)` : ""}`),
         "The smaller id is kept; chains become one; linked contacts follow.",
+        UNDO_NOTE,
       ],
-      irreversible: true,
       confirmLabel: `Merge ${plural(d.count, "pair")}`,
     };
   },
@@ -840,6 +955,7 @@ export const TOOLS: readonly AssistantTool[] = [
   manualTool("intent"),
   mergeRecords,
   bulkMerge,
+  undoMergeTool,
   draftReply,
   createCampaign,
   requestApproval,

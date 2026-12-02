@@ -9,8 +9,8 @@ import { listTrash } from "./trash";
 
 // Admin › Data's scheduled work, every hour on the team's sending Mac (the
 // crontab only runs there, docs/Plan.md 10.8): licence reminders and removal
-// on expiry, the trash's 30 days, retention, the nightly backup, and
-// scheduled database refreshes. Each piece of work is queued as its own
+// on expiry, the trash's 30 days, retention, the nightly backup,
+// scheduled database refreshes, and the merge log's 30 days of undo. Each piece of work is queued as its own
 // data job, so it shows its own progress bar.
 
 export const HOUSEKEEPING_CRON = "17 * * * * data_housekeeping ?max=1&jobKey=data_housekeeping";
@@ -31,6 +31,16 @@ export async function runHousekeeping(deps: HousekeepingDeps): Promise<string[]>
 
   await syncRuns(pg.db, store);
   await sendLicenceReminders(pg, now);
+  // Merges can be undone for 30 days (the merge log): after that the log entry stays and what undo needed goes.
+  await pg.db.query("select public.purge_merge_snapshots()").catch(() => {});
+  // A Directory bulk merge's item list reopens its "already one record" pairs when it's undone: kept for as long.
+  await pg.db
+    .query(
+      `delete from climbos_local.directory_bulk_items i using public.directory_jobs j
+       where j.id = i.job_id and j.kind in ('directory_bulk_decide', 'directory_unmerge') and j.created_at < $1::timestamptz`,
+      [new Date(now.getTime() - 30 * DAY).toISOString()],
+    )
+    .catch(() => {});
   const ended = (
     await pg.db.query<{ source: string }>(
       "select source from public.data_licences where remove_on_expiry and expired_at is null and ends_on is not null and ends_on < $1::date",

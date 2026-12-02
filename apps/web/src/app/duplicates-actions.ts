@@ -3,6 +3,7 @@
 import { refresh } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
+import { UNDO_NOTE, undoSummary, type UndoResult } from "@/lib/merge-log";
 import type { FormState } from "./actions";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -44,7 +45,7 @@ export async function mergeDuplicates(_: FormState, fd: FormData): Promise<FormS
   }
   refresh();
   const n = Number(data ?? 0);
-  return { ok: n ? `Merged ${n} ${n === 1 ? "record" : "records"}.` : "Already merged." };
+  return { ok: n ? `Merged ${n} ${n === 1 ? "record" : "records"}. ${UNDO_NOTE}` : "Already merged." };
 }
 
 /** "Not duplicates": the group won't be suggested again. */
@@ -62,3 +63,26 @@ export async function dismissDuplicates(_: FormState, fd: FormData): Promise<For
   refresh();
   return { ok: "Marked as not duplicates." };
 }
+
+/**
+ * Undo a merge from the merge log, for 30 days (public.undo_merge): the merged-away records come back
+ * with their links; anything changed since the merge stays. The summary says what came back and what didn't.
+ */
+export async function undoMerge(slug: string, logId: string): Promise<{ ok?: string; error?: string; result?: UndoResult }> {
+  const r = await editable(slug);
+  if ("error" in r) return { error: r.error };
+  if (!UUID.test(logId)) return { error: "Choose a merge from the merge log." };
+  const supabase = await createClient();
+  const { data: entry } = await supabase.from("merge_log").select("kind, keep_name").eq("id", logId).eq("workspace_id", r.ws.id).maybeSingle();
+  if (!entry) return { error: "That merge isn't in the merge log." };
+  const { data, error } = await supabase.rpc("undo_merge", { log: logId });
+  if (error) {
+    console.error("[leads] undo_merge failed", error.code ?? "", error.message);
+    return { error: ["42501", "P0002", "22023", "55000"].includes(error.code ?? "") ? error.message : "We couldn't undo that merge. Try again." };
+  }
+  refresh();
+  const result = data as UndoResult;
+  const e = entry as { kind: "companies" | "people"; keep_name: string | null };
+  return { ok: undoSummary(e.kind, result, e.keep_name), result };
+}
+

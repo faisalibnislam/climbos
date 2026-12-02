@@ -11,7 +11,10 @@ vi.mock("@/app/leads-enrich-actions", () => ({
   saveLeadSettings: vi.fn(async () => ({ ok: "Saved" })),
   setCompanyInList: vi.fn(async () => ({})),
 }));
-vi.mock("@/app/duplicates-actions", () => ({ mergeDuplicates: vi.fn(async () => ({ ok: "Merged" })) }));
+vi.mock("@/app/duplicates-actions", () => ({
+  mergeDuplicates: vi.fn(async () => ({ ok: "Merged" })),
+  undoMerge: vi.fn(async () => ({ ok: "2 companies back, with 1 person." })),
+}));
 vi.mock("@/app/manual-run-actions", () => ({ startManualRun: vi.fn(async () => ({ requestId: "job-1" })) }));
 vi.mock("@/app/outreach-inbox-actions", () => ({ saveDraft: vi.fn(async () => ({ ok: true })), sendReply: vi.fn(async () => ({ ok: true })) }));
 vi.mock("@/app/outreach-campaign-actions", () => ({ createCampaignDraft: vi.fn(async () => ({ id: "11111111-1111-4111-8111-111111111111" })), saveSteps: vi.fn(async () => ({ ok: true })), requestCampaignApproval: vi.fn(async () => ({ ok: "Asked" })) }));
@@ -22,6 +25,7 @@ vi.mock("@/app/user-settings-actions", () => ({ setMyAlertPrefs: vi.fn(async () 
 vi.mock("@/app/advisor-actions", () => ({ askAdvisor: vi.fn(async () => ({ ok: "22222222-2222-4222-8222-222222222222" })) }));
 
 import { addFromDirectory } from "@/app/directory-actions";
+import { undoMerge } from "@/app/duplicates-actions";
 import { saveBusinessField } from "@/app/actions";
 import { saveSetting } from "@/app/admin-actions";
 import { startManualRun } from "@/app/manual-run-actions";
@@ -46,6 +50,7 @@ const EXPECTED: Record<string, { role: "member" | "admin" | "owner"; confirm: st
   check_intent: { role: "member", confirm: "none", paid: "spend" },
   merge_duplicates: { role: "member", confirm: "delete_merge" },
   bulk_merge_directory: { role: "admin", confirm: "delete_merge" },
+  undo_merge: { role: "member", confirm: "delete_merge" },
   draft_reply: { role: "member", confirm: "none" },
   create_campaign_draft: { role: "member", confirm: "none" },
   request_campaign_approval: { role: "member", confirm: "send" },
@@ -193,5 +198,66 @@ describe("assistant tools", () => {
     await tool("search_directory").run({ query: "marketing managers in Texas", limit: 5 }, c);
     const body = (sb.rpc.mock.calls as unknown as [string, unknown][]).find((x) => x[0] === "climbos_directory_search")![1] as unknown as { person?: { states?: string[] } };
     expect(body.person?.states?.length).toBeGreaterThan(0);
+  });
+
+  describe("undo_merge", () => {
+    const LOG = "33333333-3333-4333-8333-333333333333";
+    const merge = (over: Record<string, unknown> = {}) => ({
+      id: LOG,
+      kind: "companies",
+      keep_id: "44444444-4444-4444-8444-444444444444",
+      keep_name: "Acme",
+      merged_ids: ["55555555-5555-4555-8555-555555555555"],
+      merged_names: ["Acme Ltd"],
+      moved: { "public.contacts": 2 },
+      merged_by: "u",
+      merged_at: new Date().toISOString(),
+      undo_until: new Date(Date.now() + 86_400_000).toISOString(),
+      undone_at: null,
+      undone_by: null,
+      undo_result: null,
+      ...over,
+    });
+
+    it("asks first (delete or merge class), saying what comes back, then undoes as the person", async () => {
+      const c = ctx({}, { merge_log: merge() });
+      const card = await tool("undo_merge").describe!({ scope: "workspace" }, c);
+      expect(card.title).toBe("Undo the merge into Acme");
+      expect(card.lines.join(" ")).toContain("Acme Ltd comes back as a separate company, as it was, with its 2 people");
+      expect(card.irreversible).toBeFalsy();
+      const out = await tool("undo_merge").run({ scope: "workspace" }, c);
+      expect(undoMerge).toHaveBeenCalledWith("acme", LOG);
+      expect(out).toMatchObject({ ok: true, summary: "2 companies back, with 1 person." });
+    });
+
+    it("refuses a merge older than 30 days or already undone", async () => {
+      await expect(tool("undo_merge").describe!({ scope: "workspace", id: LOG }, ctx({}, { merge_log: merge({ undo_until: new Date(Date.now() - 1000).toISOString() }) }))).rejects.toThrow(/30 days/);
+      await expect(tool("undo_merge").describe!({ scope: "workspace", id: LOG }, ctx({}, { merge_log: merge({ undone_at: new Date().toISOString() }) }))).rejects.toThrow(/already undone/);
+      expect(await tool("undo_merge").run({ scope: "workspace", id: LOG }, ctx({}, { merge_log: merge({ undone_at: new Date().toISOString() }) }))).toMatchObject({ ok: false });
+      expect(undoMerge).not.toHaveBeenCalled();
+    });
+
+    it("Directory merges: Owners and Admins in the Mac app only, as Admin › Directory", async () => {
+      const entry = "66666666-6666-4666-8666-666666666666";
+      await expect(tool("undo_merge").describe!({ scope: "directory", id: entry }, ctx({ role: "member" }))).rejects.toThrow(/Owners and Admins/);
+      await expect(tool("undo_merge").describe!({ scope: "directory", id: entry }, ctx({ role: "admin", desktop: false }))).rejects.toThrow(/Mac app/);
+      const sb = fakeSupabase({ "rpc:climbos_directory_unmerge": { count: 755, people: 755, companies: 0, records: 1510, groups: 755, inline: false, examples: [{ a: { key: "e:jo@x.com", name: "Jo" }, b: { key: "e:j@x.com", name: null } }] } });
+      const c = ctx({ role: "admin", supabase: sb as never });
+      const card = await tool("undo_merge").describe!({ scope: "directory", id: entry }, c);
+      expect(card.title).toBe("Undo 755 Directory merges");
+      expect(card.lines[0]).toBe("755 merged records split back into 1,510 records.");
+      expect(sb.rpc).toHaveBeenCalledWith("climbos_directory_unmerge", { entry, dry_run: true });
+    });
+
+    it("merge_duplicates says it can be undone, and offers Undo for the merge it made", async () => {
+      const c = ctx({}, { merge_log: { id: LOG } });
+      const card = await tool("merge_duplicates").describe!({ kind: "companies", ids: ["44444444-4444-4444-8444-444444444444", "55555555-5555-4555-8555-555555555555"], keep: "44444444-4444-4444-8444-444444444444" }, c);
+      expect(card.lines).toContain("You can undo this for 30 days in the merge log.");
+      expect(card.irreversible).toBeFalsy();
+      const out = await tool("merge_duplicates").run({ kind: "companies", ids: ["44444444-4444-4444-8444-444444444444", "55555555-5555-4555-8555-555555555555"], keep: "44444444-4444-4444-8444-444444444444" }, c);
+      if (!out.ok || !out.undo) throw new Error("no undo");
+      expect(await out.undo.run(c)).toMatchObject({ ok: true });
+      expect(undoMerge).toHaveBeenCalledWith("acme", LOG);
+    });
   });
 });

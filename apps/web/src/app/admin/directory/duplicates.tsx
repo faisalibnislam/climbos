@@ -6,8 +6,10 @@ import { Button, Card, Checkbox, ErrorText, NumberInput, Pill, Select } from "@/
 import { dialogBackdropClass, dialogPopupClass } from "@/components/ui/confirm-dialog";
 import { buttonClass } from "@/components/ui/styles";
 import { PendingProgress } from "@/components/progress";
+import { UNDO_NOTE } from "@/lib/merge-log";
 import { localRpc } from "./local-file";
 import { LiveDirectoryJob } from "./live-job";
+import { DirectoryMergeLog } from "./merge-log";
 import {
   BANDS,
   bandCount,
@@ -32,7 +34,7 @@ import {
 // that look like the same one but weren't merged automatically (apps/mac/src/engine/directory/rpc.ts). Each pair
 // has its own Merge / Not the same; tick pairs (or select a whole filter across pages) to decide many at once
 // (climbos_directory_bulk_decide, engine bulk.ts). A few hundred run in the request; more run as a Directory job
-// with its bar here.
+// with its bar here. Every merge goes in the merge log below, with Undo for 30 days (merge-log.tsx).
 
 export const PAGE = 50;
 
@@ -70,6 +72,8 @@ export function PossibleDuplicates() {
   const [confirm, setConfirm] = useState<{ decision: Decision; preview: Preview | null } | null>(null);
   const [running, setRunning] = useState<{ decision: Decision; count: number; job?: string } | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  // Bumped after every merge, so the merge log below shows it.
+  const [logVersion, setLogVersion] = useState(0);
   const key = JSON.stringify([page, view]);
   const loading = loadedFor !== key;
 
@@ -99,6 +103,10 @@ export function PossibleDuplicates() {
     try {
       await localRpc("climbos_directory_decide", { id, decision });
       setSel((s) => (s.kind === "ids" && s.ids.has(id) ? { kind: "ids", ids: new Set([...s.ids].filter((x) => x !== id)) } : s));
+      if (decision === "merge") {
+        setNote(`Merged. ${UNDO_NOTE}`);
+        setLogVersion((v) => v + 1);
+      }
       await load();
     } catch (e) {
       setError(e instanceof Error ? e.message : "That didn't work.");
@@ -131,9 +139,10 @@ export function PossibleDuplicates() {
         setRunning({ decision, count: r.count, job: r.job_id });
         return;
       }
-      setNote(r.summary);
+      setNote(decision === "merge" ? `${r.summary}. ${UNDO_NOTE}` : r.summary);
       setRunning(null);
       setSel(EMPTY);
+      setLogVersion((v) => v + 1);
       await load();
     } catch (e) {
       setRunning(null);
@@ -283,6 +292,7 @@ export function PossibleDuplicates() {
                 setSel(EMPTY);
                 setNote(row?.status === "failed" ? null : typeof row?.progress?.detail === "string" ? row.progress.detail : "Done.");
                 if (row?.status === "failed") setError(row.error ?? "The job failed.");
+                setLogVersion((v) => v + 1);
                 void load();
               }}
             />
@@ -302,6 +312,8 @@ export function PossibleDuplicates() {
       ) : null}
 
       <BulkConfirm open={!!confirm} decision={confirm?.decision ?? "merge"} preview={confirm?.preview ?? null} onConfirm={() => void run()} onCancel={() => setConfirm(null)} />
+
+      <DirectoryMergeLog version={logVersion} onUndone={() => void load()} />
     </section>
   );
 }
@@ -324,7 +336,7 @@ export function BulkBar({ count, onMerge, onSeparate, onClear }: { count: number
   );
 }
 
-/** climbOS's own confirmation: the count, a few examples, what the decision does, and that it can't be undone. */
+/** climbOS's own confirmation: the count, a few examples, what the decision does, and how to take it back. */
 export function BulkConfirm({ open, decision, preview, onConfirm, onCancel }: { open: boolean; decision: Decision; preview: Preview | null; onConfirm: () => void; onCancel: () => void }) {
   const merge = decision === "merge";
   const count = preview?.count ?? 0;
@@ -366,9 +378,10 @@ export function BulkConfirm({ open, decision, preview, onConfirm, onCancel }: { 
                   <li>The record with the smaller id (the one in the directory longer) is kept; pairs that share a record all become one.</li>
                   <li>Fields combine by the Directory&apos;s rules: a verified value wins, then the more trusted source, then the newer one. Every email, phone and source stays on the kept record.</li>
                   <li>Linked workspace contacts follow the kept record. Pairs already decided, or already one record, are skipped.</li>
+                  <li>Every merge goes in the merge log below.</li>
                 </ul>
               ) : null}
-              <p className="font-medium text-fg">{merge ? "This can't be undone: the merged records can't be split again." : "This can't be undone here."}</p>
+              <p className="font-medium text-fg">{merge ? UNDO_NOTE : "This can't be undone here."}</p>
               {!preview.inline ? <p>It runs in the background with a progress bar; you can leave this page.</p> : null}
             </div>
           )}
