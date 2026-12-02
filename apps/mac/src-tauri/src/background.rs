@@ -942,7 +942,8 @@ pub fn forward_from_engine(app: &AppHandle, request_id: String, command: String,
 }
 
 /// Answers to Rust's own questions to the window (`rust:<n>` request ids, [`window_request`]).
-static RUST_ASKS: Mutex<Option<HashMap<String, mpsc::Sender<Result<Value, String>>>>> = Mutex::new(None);
+type Asks = HashMap<String, mpsc::Sender<Result<Value, String>>>;
+static RUST_ASKS: Mutex<Option<Asks>> = Mutex::new(None);
 
 /// Asks the background window what the engine asks it (`window.local-api`, …) and waits for its answer: the bridge
 /// the Node engine uses, for Rust (api/).
