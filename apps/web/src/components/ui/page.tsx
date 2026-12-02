@@ -24,6 +24,7 @@ export function PageHeader({
   breadcrumb,
   tags,
   tabs,
+  record = false,
 }: {
   title: ReactNode;
   /** One line: what the page is for. */
@@ -37,10 +38,15 @@ export function PageHeader({
   tags?: ReactNode;
   /** LinkTabs (or Tabs) attached to the header divider. */
   tabs?: ReactNode;
+  /**
+   * A record's header (a company, a person): in the Mac app a right-click on it opens the record's menu (a
+   * DropdownMenu or ContextOnlyMenu with `contextMenu="record"` in `actions`), and its name can be selected.
+   */
+  record?: boolean;
 }) {
   const line = description ?? subtitle;
   return (
-    <header className={`flex flex-col ${tabs ? "" : "border-b border-line"}`}>
+    <header className={`flex flex-col ${tabs ? "" : "border-b border-line"}`} {...(record ? { "data-context-record": "" } : {})}>
       <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3 px-gutter pb-4 pt-6">
         {/* basis-64: on a phone the actions wrap under the title instead of squeezing the description. */}
         <div className="flex min-w-0 flex-1 basis-64 flex-col gap-1">
@@ -61,7 +67,7 @@ export function PageHeader({
             </nav>
           ) : null}
           <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <h1 className="text-page-title [overflow-wrap:anywhere]">{title}</h1>
+            <h1 className={`text-page-title [overflow-wrap:anywhere] ${record ? "select-text" : ""}`}>{title}</h1>
             {tags}
           </div>
           {line ? (

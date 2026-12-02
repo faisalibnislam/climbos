@@ -11,6 +11,7 @@ import { ActionForm } from "../action-form";
 import { when } from "../format";
 import { LiveDirectoryJob } from "./live-job";
 import { localRpc } from "./local-file";
+import { JobNote, RetryJob } from "./job-extras";
 import { useDirectoryDisk } from "./disk";
 import { JOB_STAGES, jobDetails, jobLabel, jobTitle, jobStatus, jobSummary, jobTarget, splitNote } from "./jobs";
 
@@ -37,7 +38,8 @@ export function JobRow({
   const s = jobStatus(j);
   const active = j.status === "queued" || j.status === "running";
   const summary = jobSummary(j, local);
-  const details = jobDetails(j, local);
+  // On the Mac the engine's note shows as its own line (JobNote), not in Details.
+  const details = jobDetails(j, local, { note: !local });
   const { disk } = useDirectoryDisk();
   const noted = splitNote(j.progress.note).rejects;
   // Until the dataset's rejected rows file is removed (Overview measures it).
@@ -72,6 +74,8 @@ export function JobRow({
             </Tooltip>
           ) : null}
           {reason ? <p className="text-meta text-amber">{reason}</p> : null}
+          {/* The engine's note on why a run made no paid checks, with "Set up keys" (fix/directory-enrich-memory). */}
+          {local && !reason ? <JobNote note={splitNote(j.progress.note).note} link={j.progress.setup_link} /> : null}
         </div>
         <div className="flex shrink-0 items-center gap-2">
           {active ? (
@@ -84,6 +88,8 @@ export function JobRow({
               <IconSync aria-hidden="true" />
               Retry
             </Button>
+          ) : j.status === "failed" && local ? (
+            <RetryJob id={j.id} />
           ) : null}
         </div>
       </div>

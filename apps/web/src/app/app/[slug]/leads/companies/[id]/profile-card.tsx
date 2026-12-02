@@ -7,6 +7,7 @@
 // "From their website". Fields that didn't pass the quality gate aren't shown.
 
 import { useState } from "react";
+import { CopyValue } from "@/components/ui/copy-value";
 import {
   AUDIENCE_LABEL,
   BUSINESS_MODEL_LABEL,
@@ -72,9 +73,11 @@ function FieldRow({ k, f }: { k: ProfileFieldKey; f: ProfileField }) {
           {f.items.map((i, n) => (
             <li key={n} className="flex min-w-0 flex-col gap-0.5">
               <q className="text-meta text-fg [overflow-wrap:anywhere]">{i.quote}</q>
-              <a href={i.url} target="_blank" rel="noopener noreferrer" className="w-fit text-meta text-fg-2 hover:text-fg hover:underline [overflow-wrap:anywhere]">
-                {host(i.url)}
-              </a>
+              <CopyValue value={i.url} label="source link" open={i.url}>
+                <a href={i.url} target="_blank" rel="noopener noreferrer" className="w-fit text-meta text-fg-2 hover:text-fg hover:underline [overflow-wrap:anywhere]">
+                  {host(i.url)}
+                </a>
+              </CopyValue>
               <span className="text-caption text-fg-3">
                 {f.method === "rules" ? "Read by climbOS's rules" : `${f.model ?? f.method}, ${Math.round(f.confidence * 100)}% sure`}
               </span>

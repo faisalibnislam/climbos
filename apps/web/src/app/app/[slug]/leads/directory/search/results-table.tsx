@@ -6,7 +6,7 @@
 // button beside it (on hover or focus); links keep opening as links.
 
 import type { MouseEvent } from "react";
-import { Checkbox, Pill, Skeleton, Tooltip } from "@/components/ui";
+import { Checkbox, ContextOnlyMenu, CopyMenuItem, MenuItem, MenuSeparator, OpenMenuItem, Pill, Skeleton, Tooltip } from "@/components/ui";
 import { CopyValue } from "@/components/ui/copy-value";
 import {
   contactOf,
@@ -105,13 +105,14 @@ export function ResultsTable({
           const sub = [p.seniority ? seniorityLabel(p.seniority) : null, p.department ? departmentLabel(p.department) : null].filter(Boolean).join(" · ");
           const co = p.company;
           return (
-            <tr key={p.id} onClick={(e) => openRow(e, p)} className={`cursor-pointer border-b border-line align-top last:border-0 hover:bg-hover ${isSelected(p.id) ? "bg-lime-soft/50" : ""}`}>
+            <tr key={p.id} data-context-row="" onClick={(e) => openRow(e, p)} className={`cursor-pointer border-b border-line align-top last:border-0 hover:bg-hover ${isSelected(p.id) ? "bg-lime-soft/50" : ""}`}>
               {canSelect ? (
                 <td className="pl-4 pt-3.5">
                   <Checkbox checked={isSelected(p.id)} disabled={leads} onCheckedChange={(on) => onToggle(p, on)} aria-label={`Select ${p.full_name ?? "this person"}`} />
                 </td>
               ) : null}
               <td className="min-w-0 px-3 py-2.5">
+                <RowMenu person={p} onOpen={onOpen} />
                 <div className="flex min-w-0 items-center gap-2">
                   <CopyValue value={p.full_name} label="name">
                     <button type="button" onClick={() => onOpen(p)} className="min-w-0 truncate text-left font-medium text-fg outline-none hover:underline focus-visible:rounded-tiny focus-visible:ring-2 focus-visible:ring-sage">
@@ -135,12 +136,17 @@ export function ResultsTable({
                   <div className="flex min-w-0 items-start gap-2">
                     <CompanyMark company={co} />
                     <div className="min-w-0">
+                      {/* A company known only by its domain shows the domain once (with Copy and ↗), not twice. */}
                       <p className="flex min-w-0 font-medium">
-                        <CopyValue value={co.name} label="company name">
-                          <span className="min-w-0 truncate">{co.name ?? co.domain ?? "Unknown company"}</span>
-                        </CopyValue>
+                        {sameAsDomain(co.name, co.domain) ? (
+                          <CopyValue value={co.domain} label="domain" open={co.domain} />
+                        ) : (
+                          <CopyValue value={co.name} label="company name">
+                            <span className="min-w-0 truncate">{co.name ?? "Unknown company"}</span>
+                          </CopyValue>
+                        )}
                       </p>
-                      <CompanyLine domain={co.domain} rest={[co.industry ? humanise(co.industry) : null, formatEmployees(co.employees)].filter((x): x is string => !!x).join(" · ")} />
+                      <CompanyLine domain={sameAsDomain(co.name, co.domain) ? null : co.domain} rest={[co.industry ? humanise(co.industry) : null, formatEmployees(co.employees)].filter((x): x is string => !!x).join(" · ")} />
                     </div>
                   </div>
                 ) : (
@@ -167,18 +173,42 @@ export function ResultsTable({
   );
 }
 
-/** The domain (copyable) on its own line, then "Software · 120 employees". */
+/** Whether a company's name says nothing more than its domain (no name, or the domain itself). */
+export function sameAsDomain(name: string | null | undefined, domain: string | null | undefined): boolean {
+  if (!domain) return false;
+  const n = (name ?? "").trim().toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/$/, "");
+  return !n || n === domain.trim().toLowerCase().replace(/^www\./, "");
+}
+
+/** The domain (copyable, with ↗ to open the site) on its own line, then "Software · 120 employees". */
 function CompanyLine({ domain, rest }: { domain: string | null; rest: string }) {
   if (!domain && !rest) return <p className="truncate text-meta text-fg-2">No details</p>;
   return (
     <>
       {domain ? (
         <p className="flex min-w-0 text-meta text-fg-2">
-          <CopyValue value={domain} label="domain" />
+          <CopyValue value={domain} label="domain" open={domain} />
         </p>
       ) : null}
       {rest ? <p className="truncate text-meta text-fg-2">{rest}</p> : null}
     </>
+  );
+}
+
+/** The Mac app's right-click on a row: Open (the person's sheet) and one-click copies of everything the row shows. */
+function RowMenu({ person: p, onOpen }: { person: DirectoryPerson; onOpen: (p: DirectoryPerson) => void }) {
+  const c = contactOf(p);
+  return (
+    <ContextOnlyMenu kind="row" label={`Actions for ${p.full_name ?? "this person"}`}>
+      <MenuItem onClick={() => onOpen(p)}>Open</MenuItem>
+      <MenuSeparator />
+      <CopyMenuItem label="name" value={p.full_name} />
+      <CopyMenuItem label="email" value={c.email} />
+      <CopyMenuItem label="phone" value={c.phone?.text} />
+      <CopyMenuItem label="LinkedIn" value={c.linkedin?.url} />
+      <OpenMenuItem value={c.linkedin?.url} />
+      <OpenMenuItem value={p.company?.domain} />
+    </ContextOnlyMenu>
   );
 }
 
@@ -217,7 +247,7 @@ export function ContactCell({ person: p }: { person: DirectoryPerson }) {
           <span>{c.phoneOnFile ? "Phone on file" : "No phone"}</span>
         )}
         {c.linkedin ? (
-          <CopyValue value={c.linkedin.url} label="LinkedIn URL">
+          <CopyValue value={c.linkedin.url} label="LinkedIn URL" open={c.linkedin.url}>
             <a href={c.linkedin.url} target="_blank" rel="noreferrer" className={`${linkClass} text-sage`}>
               LinkedIn
             </a>

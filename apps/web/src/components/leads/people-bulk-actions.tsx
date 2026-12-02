@@ -54,7 +54,8 @@ function PickerPopover({
     });
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
-      <Popover.Trigger className={buttonClass("secondary", "sm")} disabled={pending}>
+      {/* data-bulk-action: the selection's right-click menu opens this same picker (manual-run/selection.tsx). */}
+      <Popover.Trigger data-bulk-action={label} className={buttonClass("secondary", "sm")} disabled={pending}>
         {label} <IconChevronDown className="size-4 text-fg-3" />
       </Popover.Trigger>
       <Popover.Portal>
@@ -159,6 +160,7 @@ export function PeopleSelectionBar({ slug, canPay, total, lists, campaigns }: { 
   return (
     <SelectionRunBar
       scope="people"
+      menuActions={["Add to list", "Add to campaign"]}
       slug={slug}
       canPay={canPay}
       noun={["person", "people"]}

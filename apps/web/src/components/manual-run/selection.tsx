@@ -4,8 +4,8 @@
 // Opportunities), and the bar that runs Enrich and Check buying intent on
 // them: the ticked rows, or "all matching" the page's filters.
 
-import { useEffect, useSyncExternalStore, type ReactNode } from "react";
-import { Button, Checkbox } from "@/components/ui";
+import { useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
+import { Button, Checkbox, MenuItem } from "@/components/ui";
 import type { ManualKind, ManualTarget } from "@/lib/manual-run";
 import { ManualRunButtons } from "./manual-run-buttons";
 
@@ -67,6 +67,14 @@ export function SelectRow({ scope, id, value, label }: { scope: string; id: stri
 
 const n = (x: number) => x.toLocaleString("en-GB");
 
+/** Unticks every row in a scope (the bulk menu's "Clear selection"). */
+function clearPicked(scope: string) {
+  const s = storeOf(scope);
+  s.picked.clear();
+  s.all = false;
+  emit(s);
+}
+
 /** The bar under a list once a row is ticked: what's selected, "Select all N matching", Enrich and Check buying intent. */
 export function SelectionRunBar({
   scope,
@@ -79,6 +87,7 @@ export function SelectionRunBar({
   allTarget,
   kinds = ["enrich", "intent"],
   extra,
+  menuActions = [],
 }: {
   scope: string;
   slug: string;
@@ -91,8 +100,11 @@ export function SelectionRunBar({
   kinds?: readonly ManualKind[];
   /** More actions for the ticked rows (People: Add to list, Add to campaign); with "all matching", the rows on this page. */
   extra?: (values: string[]) => ReactNode;
+  /** Buttons in `extra` (marked data-bulk-action with these labels) the right-click menu offers too: "Add to list". */
+  menuActions?: string[];
 }) {
   const s = useStore(scope);
+  const bar = useRef<HTMLDivElement>(null);
   const values = [...new Set(s.picked.values())];
   const count = s.all ? total : values.length;
   if (!count) return null;
@@ -101,7 +113,7 @@ export function SelectionRunBar({
   const what = s.all ? `all ${n(total)} matching` : `${n(count)} ${count === 1 ? noun[0] : noun[1]}`;
   return (
     <div className="pointer-events-none sticky bottom-3 z-20 flex justify-center">
-      <div role="region" aria-label="Selected" className="pointer-events-auto flex w-full max-w-3xl flex-wrap items-center gap-x-3 gap-y-2 rounded-card border border-line bg-surface p-3 shadow-md">
+      <div ref={bar} role="region" aria-label="Selected" className="pointer-events-auto flex w-full max-w-3xl flex-wrap items-center gap-x-3 gap-y-2 rounded-card border border-line bg-surface p-3 shadow-md">
         <p className="tnum text-ui font-medium" aria-live="polite">
           {s.all ? `All ${n(total)} matching selected` : `${n(count)} selected`}
         </p>
@@ -119,7 +131,33 @@ export function SelectionRunBar({
         ) : null}
         {!s.all && values.length > 150 ? <p className="text-meta text-amber">Runs on the first 150; use all matching for more.</p> : null}
         <div className="ml-auto flex flex-wrap items-center gap-2">
-          <ManualRunButtons slug={slug} target={target} what={what} count={s.all ? total : Math.min(values.length, 150)} canPay={canPay} kinds={kinds} />
+          {/* The same runs are the selection's right-click menu in the Mac app (a row inside a multi-row selection). */}
+          <ManualRunButtons
+            slug={slug}
+            target={target}
+            what={what}
+            count={s.all ? total : Math.min(values.length, 150)}
+            canPay={canPay}
+            kinds={kinds}
+            contextMenu={{
+              kind: "bulk",
+              label: `Actions for ${what}`,
+              after: (
+                <>
+                  {menuActions.map((label) => (
+                    <MenuItem
+                      key={label}
+                      // The bar's own button, once the menu has closed (its picker opens above the bar).
+                      onClick={() => setTimeout(() => bar.current?.querySelector<HTMLElement>(`[data-bulk-action="${CSS.escape(label)}"]`)?.click(), 0)}
+                    >
+                      {label}…
+                    </MenuItem>
+                  ))}
+                  <MenuItem onClick={() => clearPicked(scope)}>Clear selection</MenuItem>
+                </>
+              ),
+            }}
+          />
           {extra ? extra(s.all ? [...new Set(s.rows.values())] : values) : null}
           <Button
             type="button"

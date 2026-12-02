@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
-import { ButtonLink, Card, EmptyState, Pill } from "@/components/ui";
+import { ButtonLink, Card, ContextOnlyMenu, EmptyState, MenuLink, MenuSeparator, Pill } from "@/components/ui";
 import { IconMail } from "@/components/icons";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
@@ -94,8 +94,9 @@ async function Content({ params }: Props) {
                 const n = numbers.get(c.id);
                 const s = campaignStatus(c.status, c.paused_at);
                 return (
-                  <tr key={c.id} className="h-11 border-t border-line hover:bg-hover">
+                  <tr key={c.id} data-context-row="" className="h-11 border-t border-line hover:bg-hover">
                     <td className="px-4 py-2">
+                      <CampaignRowMenu href={`${base}/campaigns/${c.id}`} name={c.name} />
                       <Link href={`${base}/campaigns/${c.id}`} className="font-medium hover:underline">
                         {c.name}
                       </Link>
@@ -121,7 +122,8 @@ async function Content({ params }: Props) {
               const n = numbers.get(c.id);
               const s = campaignStatus(c.status, c.paused_at);
               return (
-                <li key={c.id}>
+                <li key={c.id} data-context-row="">
+                  <CampaignRowMenu href={`${base}/campaigns/${c.id}`} name={c.name} />
                   <Link href={`${base}/campaigns/${c.id}`} className="flex min-h-11 flex-col gap-1 px-4 py-3 hover:bg-hover">
                     <span className="flex items-center justify-between gap-2">
                       <span className="truncate text-ui font-medium">{c.name}</span>
@@ -138,5 +140,19 @@ async function Content({ params }: Props) {
         </Card>
       )}
     </div>
+  );
+}
+
+/** The Mac app's right-click on a campaign row: Open, or straight to one of its tabs. */
+function CampaignRowMenu({ href, name }: { href: string; name: string }) {
+  return (
+    <ContextOnlyMenu kind="row" label={`Actions for ${name}`}>
+      <MenuLink href={href}>Open</MenuLink>
+      <MenuSeparator />
+      <MenuLink href={`${href}/sequence`}>Sequence</MenuLink>
+      <MenuLink href={`${href}/people`}>People</MenuLink>
+      <MenuLink href={`${href}/schedule`}>Schedule</MenuLink>
+      <MenuLink href={`${href}/settings`}>Settings</MenuLink>
+    </ContextOnlyMenu>
   );
 }

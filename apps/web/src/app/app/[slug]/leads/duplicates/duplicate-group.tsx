@@ -6,8 +6,12 @@ import { dismissDuplicates, mergeDuplicates } from "@/app/duplicates-actions";
 import type { FormState } from "@/app/actions";
 import { useActionForm } from "@/components/action-form";
 import { SubmitButton } from "@/components/submit-button";
-import { Button, ErrorText, Pill, Radio, RadioGroup } from "@/components/ui";
+import { Button, ContextOnlyMenu, ErrorText, MenuItem, MenuLink, MenuSeparator, Pill, Radio, RadioGroup } from "@/components/ui";
 import { UNDO_NOTE } from "@/lib/merge-log";
+import { CopyValue } from "@/components/ui/copy-value";
+
+/** Rows whose values are web pages (Leads › Duplicates' labels). */
+const OPENABLE = new Set(["Website", "LinkedIn"]);
 
 export type DuplicateRecord = {
   id: string;
@@ -44,7 +48,7 @@ export function DuplicateGroup({
   const [keep, setKeep] = useState(defaultKeep);
   const [confirming, setConfirming] = useState(false);
   const { state: merged, pending: merging, form: mergeForm } = useActionForm<FormState>(mergeDuplicates);
-  const { state: dismissed, pending: dismissing, form: dismissForm } = useActionForm<FormState>(dismissDuplicates);
+  const { state: dismissed, pending: dismissing, form: dismissForm, formRef: dismissRef } = useActionForm<FormState>(dismissDuplicates);
   const keeper = records.find((r) => r.id === keep) ?? records[0]!;
   const others = records.length - 1;
   const noun = kind === "companies" ? (others === 1 ? "company" : "companies") : others === 1 ? "person" : "people";
@@ -83,7 +87,14 @@ export function DuplicateGroup({
                 <th scope="row" className="px-4 py-1.5 text-left text-meta font-normal text-fg-2">{label}</th>
                 {records.map((r) => (
                   <td key={r.id} className={`px-4 py-1.5 [overflow-wrap:anywhere] ${r.id === keep && canEdit ? "bg-sage-soft/60" : ""} ${differ ? "text-fg" : "text-fg-2"}`}>
-                    {r.values[i] || <span className="text-fg-3">–</span>}
+                    {r.values[i] ? (
+                      // Copy on every value; ↗ opens a website or LinkedIn profile in the browser.
+                      <CopyValue value={r.values[i]} label={label.toLowerCase()} open={OPENABLE.has(label) ? r.values[i] : null}>
+                        <span className="min-w-0">{r.values[i]}</span>
+                      </CopyValue>
+                    ) : (
+                      <span className="text-fg-3">–</span>
+                    )}
                   </td>
                 ))}
               </tr>
@@ -95,7 +106,39 @@ export function DuplicateGroup({
   );
 
   return (
-    <section className="rounded-card border border-line bg-surface" aria-label={`Possible duplicates: ${records.map((r) => r.title).join(", ")}`}>
+    <section data-context-row="" className="rounded-card border border-line bg-surface" aria-label={`Possible duplicates: ${records.map((r) => r.title).join(", ")}`}>
+      {/* The Mac app's right-click on the group: open a record, pick the one to keep, Merge or Not duplicates. */}
+      <ContextOnlyMenu kind="row" label="Actions for these duplicates">
+        {records.map((r) => (
+          <MenuLink key={r.id} href={r.href}>
+            Open {r.title}
+          </MenuLink>
+        ))}
+        {canEdit ? (
+          <>
+            <MenuSeparator />
+            {records
+              .filter((r) => r.id !== keep)
+              .map((r) => (
+                <MenuItem
+                  key={r.id}
+                  onClick={() => {
+                    setKeep(r.id);
+                    setConfirming(false);
+                  }}
+                >
+                  Keep {r.title} instead
+                </MenuItem>
+              ))}
+            <MenuItem disabled={busy} onClick={() => setConfirming(true)}>
+              Merge into {keeper.title}…
+            </MenuItem>
+            <MenuItem disabled={busy} onClick={() => dismissRef.current?.requestSubmit()}>
+              Not duplicates
+            </MenuItem>
+          </>
+        ) : null}
+      </ContextOnlyMenu>
       <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2.5">
         {reasons.map((r) => <Pill key={r} tone="info">{r}</Pill>)}
         <span className="text-meta text-fg-2">{confidence >= 0.9 ? "Very likely the same" : confidence >= 0.75 ? "Likely the same" : "Possibly the same"}</span>

@@ -167,7 +167,8 @@ export function DatasetRow({ d, jobs, owner, local, onEnrich }: { d: AdminDatase
   ].filter((x): x is { label: string; value: string } => x !== null);
 
   return (
-    <li className="flex flex-col gap-1 border-b border-line px-4 py-3 last:border-0" data-dataset={d.id}>
+    // A right-click on the row opens its ⋯ menu (app-feel's row menus).
+    <li className="flex flex-col gap-1 border-b border-line px-4 py-3 last:border-0" data-dataset={d.id} data-context-row="">
       <div className="flex items-start gap-3">
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <p className="flex min-w-0 items-center gap-2 text-ui">
@@ -268,6 +269,7 @@ export function DatasetMenu({ name, ...items }: { name: string } & Parameters<ty
   return (
     <DropdownMenu
       align="end"
+      contextMenu="row"
       trigger={
         <button type="button" aria-label={`More actions for ${name}`} className="grid size-7 shrink-0 place-items-center rounded-control text-fg-2 hover:bg-hover hover:text-fg">
           <IconEllipsis aria-hidden="true" />

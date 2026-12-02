@@ -11,9 +11,9 @@ import { saveFilterList } from "@/app/leads-enrich-actions";
 import type { FormState } from "@/app/actions";
 import { FormMessage, useActionForm } from "@/components/action-form";
 import { SubmitButton } from "@/components/submit-button";
-import { DropdownMenu, Field, MenuItem, MenuSeparator, buttonClass, inputClass, toast } from "@/components/ui";
+import { CopyMenuItem, DropdownMenu, OpenMenuItem, Field, MenuItem, MenuSeparator, buttonClass, inputClass, toast } from "@/components/ui";
 import { dialogBackdropClass, dialogPopupClass } from "@/components/ui/confirm-dialog";
-import { IconChevronDown, IconPlus, IconSpark } from "@/components/icons";
+import { IconChevronDown, IconIntent, IconPlus, IconSpark } from "@/components/icons";
 import type { ManualKind } from "@/lib/manual-run";
 import { ManualRunDialog } from "@/components/manual-run/manual-run-dialog";
 import { MoreGlyph } from "../toolbar";
@@ -120,13 +120,35 @@ export function SaveListDialog({ slug, query }: { slug: string; query: string })
 }
 
 /** The "⋯" menu on a company row: open it, enrich it, or check its buying intent (the same dialog as the bulk bar). */
-export function CompanyRowMenu({ slug, id, name, enriched, canEdit, canPay = false }: { slug: string; id: string; name: string; enriched: boolean; canEdit: boolean; canPay?: boolean }) {
+export function CompanyRowMenu({
+  slug,
+  id,
+  name,
+  enriched,
+  canEdit,
+  canPay = false,
+  email,
+  phone,
+  website,
+}: {
+  slug: string;
+  id: string;
+  name: string;
+  enriched: boolean;
+  canEdit: boolean;
+  canPay?: boolean;
+  email?: string | null;
+  phone?: string | null;
+  website?: string | null;
+}) {
   const router = useRouter();
   const [open, setOpen] = useState<ManualKind | null>(null);
   return (
     <>
+      {/* Also the row's right-click menu in the Mac app. */}
       <DropdownMenu
         align="end"
+        contextMenu="row"
         trigger={
           <button type="button" aria-label={`Actions for ${name}`} className={buttonClass("ghost", "md", "w-8 px-0")}>
             <MoreGlyph />
@@ -134,13 +156,18 @@ export function CompanyRowMenu({ slug, id, name, enriched, canEdit, canPay = fal
         }
       >
         <MenuItem onClick={() => router.push(`/app/${slug}/leads/companies/${id}`)}>Open</MenuItem>
+        {email || phone || website ? <MenuSeparator /> : null}
+        <CopyMenuItem label="email" value={email} />
+        <CopyMenuItem label="phone" value={phone} />
+        <CopyMenuItem label="website" value={website} />
+        <OpenMenuItem value={website} />
         {canEdit ? (
           <>
             <MenuSeparator />
             <MenuItem icon={<IconSpark />} onClick={() => setOpen("enrich")}>
               {enriched ? "Re-enrich" : "Enrich"}
             </MenuItem>
-            <MenuItem onClick={() => setOpen("intent")}>Check buying intent</MenuItem>
+            <MenuItem icon={<IconIntent />} onClick={() => setOpen("intent")}>Check buying intent</MenuItem>
           </>
         ) : null}
       </DropdownMenu>

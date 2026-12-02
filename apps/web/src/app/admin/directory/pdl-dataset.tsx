@@ -8,6 +8,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button, ErrorText, inputClass } from "@/components/ui";
+import { CopyValue } from "@/components/ui/copy-value";
 import { PendingProgress } from "@/components/progress";
 import { localRpc, sizeLabel } from "./local-file";
 
@@ -53,9 +54,9 @@ export function PdlDataset() {
     <div className="flex flex-col gap-3">
       <p className="text-meta text-fg-2">
         Fill in the form at{" "}
-        <a className="underline underline-offset-2" href="https://www.peopledatalabs.com/company-dataset" target="_blank" rel="noreferrer">
-          peopledatalabs.com/company-dataset
-        </a>
+        <CopyValue value="https://www.peopledatalabs.com/company-dataset" label="link" open="https://www.peopledatalabs.com/company-dataset">
+          <span className="font-medium text-fg">peopledatalabs.com/company-dataset</span>
+        </CopyValue>
         , then paste the download link it gives you.
       </p>
       <div className="flex flex-wrap items-center gap-2">

@@ -374,3 +374,14 @@ describe("Directory people search: full contact details and copy", () => {
     expect(within(row).queryByRole("button", { name: "Copy phone" })).toBeNull();
   });
 });
+
+describe("Find's company cell", () => {
+  it("shows a company known only by its domain once", async () => {
+    const { sameAsDomain } = await import("./results-table");
+    expect(sameAsDomain(null, "bombardier.com")).toBe(true);
+    expect(sameAsDomain("bombardier.com", "bombardier.com")).toBe(true);
+    expect(sameAsDomain("https://www.Bombardier.com/", "bombardier.com")).toBe(true);
+    expect(sameAsDomain("Bombardier", "bombardier.com")).toBe(false);
+    expect(sameAsDomain("Bombardier", null)).toBe(false);
+  });
+});

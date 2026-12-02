@@ -476,7 +476,7 @@ describe("disk space", () => {
         <DatasetsSection datasets={[dataset()]} jobs={{ [dataset().id]: { imported: job(), deleting: false } }} owner local totalBytes={0} />
       </DiskProvider>,
     );
-    expect(await screen.findByText(/18\.4 GB on disk/)).toBeTruthy();
+    expect((await screen.findAllByText(/18\.4 GB on disk/)).length).toBe(2); // the header and the row
     await user.click(screen.getByRole("button", { name: "Details" }));
     expect(screen.getByText("Search index share")).toBeTruthy();
     expect(screen.getByText(/People in several datasets are counted in each dataset's share/)).toBeTruthy();

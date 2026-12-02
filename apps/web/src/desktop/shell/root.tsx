@@ -8,9 +8,13 @@ import { installConnectLinks } from "@/lib/connect-account";
 import { refreshData } from "../data/cache";
 import { db } from "../data/client";
 import { signOutOfDesktop } from "../data/engine";
+import { installAppFeel } from "./app-feel";
+import { LinkMenu } from "./link-menu";
 
 export function RootLayout({ children }: { children: ReactNode }) {
   const router = useRouter();
+  // A Mac app, not a web page: right-click menus, no selecting chrome, no dragging images, no reload or zoom (./app-feel.ts).
+  useEffect(() => installAppFeel(), []);
   useEffect(() => {
     // Plain <a href> links inside the app (not next/link) navigate in the window too, instead of reloading it.
     const onClick = (e: MouseEvent) => {
@@ -39,5 +43,10 @@ export function RootLayout({ children }: { children: ReactNode }) {
   }, []);
   // Every area's Connect links (/api/connections/*/start) run through the engine's one-click sign-in with a progress panel (lib/connect-account.tsx).
   useEffect(() => installConnectLinks((next) => (next ? void router.navigate({ href: next }) : void refreshData())), [router]);
-  return <UIProvider>{children}</UIProvider>;
+  return (
+    <UIProvider>
+      {children}
+      <LinkMenu />
+    </UIProvider>
+  );
 }

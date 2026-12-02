@@ -575,6 +575,33 @@ export function directoryRpc(deps: DirectoryRpcDeps): { rpc: Map<string, RpcOver
     ).rows;
   };
 
+  /**
+   * Retry for a failed job (Recent jobs): queued again with fresh attempts. Enrichment keeps its progress and carries
+   * on after the last batch it saved; other jobs start their work again (their work files went when they failed).
+   */
+  const retryJob: RpcOverride = async (a, caller) => {
+    const me = await requireAdmin(caller);
+    const id = typeof a.job_in === "string" && UUID.test(a.job_in) ? a.job_in : null;
+    const job = id ? (await pg.db.query<{ kind: string; status: string; dataset_id: string | null }>("select kind, status, dataset_id from public.directory_jobs where id = $1", [id])).rows[0] : undefined;
+    if (!id || !job) throw new RestError(404, "P0002", "Job not found.");
+    if (job.status !== "failed") throw new RestError(400, "P0001", "Only a failed job can be retried.");
+    const busy = await pg.db.query("select 1 from public.directory_jobs where kind = $1 and status in ('queued', 'running') and id <> $2", [job.kind, id]);
+    if (busy.rows.length) throw new RestError(400, "P0001", "A job of this kind is already running. Wait for it or stop it first.");
+    return asChecker(caller, async (tx) => {
+      await tx.query(
+        `update public.directory_jobs set status = 'queued', attempts = 0, error = null, finished_at = null, enqueued_at = null, updated_at = now(),
+           progress = case when kind = 'directory_enrich' then coalesce(progress, '{}'::jsonb) else coalesce(progress, '{}'::jsonb) - 'checkpoint' end
+             || '{"stage": "Waiting to start", "detail": "Retrying"}'::jsonb
+         where id = $1 and status = 'failed'`,
+        [id],
+      );
+      if (job.kind === "directory_import" && job.dataset_id) await tx.query("update public.directory_datasets set status = 'importing', error = null, updated_at = now() where id = $1 and status = 'failed'", [job.dataset_id]);
+      await tx.query("select public.write_platform_audit(null, 'admin.directory_job_retried', 'directory_job', $1, $2::jsonb)", [id, JSON.stringify({ kind: job.kind, by: me })]);
+      await tx.query("select public.dispatch_directory_job($1::uuid)", [id]);
+      return { job_id: id, queued: true };
+    });
+  };
+
   // ------------------------------------------------------------ merged records (Plan 10.17), staff only
   const model = deps.model ?? null;
   const needModel = () => {
@@ -1089,6 +1116,7 @@ export function directoryRpc(deps: DirectoryRpcDeps): { rpc: Map<string, RpcOver
     ["climbos_directory_preview", preview],
     ["climbos_directory_import_local", importLocal],
     ["climbos_directory_jobs", jobs],
+    ["climbos_directory_retry_job", retryJob],
     ["climbos_directory_pdl_check", pdlCheckRpc],
     ["climbos_directory_pdl_import", pdlImport],
     ["climbos_directory_db_connections", dbConnections],

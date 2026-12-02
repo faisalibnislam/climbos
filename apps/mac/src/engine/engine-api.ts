@@ -60,6 +60,24 @@ export async function isTeamAdmin(pg: LocalPg, caller: Caller): Promise<boolean>
 
 export { workerModelDeps } from "./models/worker-deps";
 
+/**
+ * "Open in browser" from the window's link menu (apps/web/src/desktop/shell/link-menu.tsx): a web page opens in the
+ * person's browser through the shell's opener, never inside the climbOS window. Web addresses only.
+ */
+export function openUrlAnswer(method: string, body: unknown, openUrl: (url: string) => void): Answer {
+  if (method !== "POST") return { status: 405, body: { message: "Use POST." } };
+  const raw = (body as { url?: unknown } | null)?.url;
+  let url: URL | null = null;
+  try {
+    url = typeof raw === "string" && raw.length <= 4096 ? new URL(raw) : null;
+  } catch {
+    url = null;
+  }
+  if (!url || (url.protocol !== "https:" && url.protocol !== "http:")) return { status: 400, body: { message: "Only web addresses open in the browser." } };
+  openUrl(url.href);
+  return { status: 200, body: { ok: "Opened" } };
+}
+
 export async function engineEndpoints(method: string, path: string, body: unknown, caller: Caller, deps: EngineApiDeps): Promise<Answer | null> {
   if (caller.role !== "authenticated" || !caller.claims.sub) return { status: 401, body: { message: "Sign in first." } };
   const { pg } = deps;
@@ -71,6 +89,7 @@ export async function engineEndpoints(method: string, path: string, body: unknow
     deps.log(`[window] ${clean(b.level, 8)} ${clean(b.path, 200)}: ${clean(b.message, 1000)}`);
     return { status: 204, body: undefined };
   }
+  if (path === "/__climbos/open-url") return openUrlAnswer(method, body, deps.openUrl);
   // The desktop bundle's startup view (src/desktop/startup.ts): which start-up steps run now, and the launch step.
   if (path === "/__climbos/startup") {
     const launch = deps.launch?.();

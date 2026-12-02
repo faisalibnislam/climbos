@@ -117,13 +117,13 @@ export function splitNote(note: unknown): { rejects: string | null; note: string
 }
 
 /** The lines behind "Details": the long clean-up text, notes, attempts, the full error. */
-export function jobDetails(j: AdminDirectoryJob, local: boolean): string[] {
+export function jobDetails(j: AdminDirectoryJob, local: boolean, o: { note?: boolean } = {}): string[] {
   const p = j.progress;
   const out: string[] = [];
   const clean = local && j.kind === "directory_import" ? cleanupOf(j) : "";
   if (clean) out.push(`Clean-up: ${clean}`);
   const { note } = splitNote(p.note);
-  if (note) out.push(note);
+  if (note && o.note !== false) out.push(note);
   if (p.stopped_early) out.push("Stopped at its time limit: start it again to carry on.");
   if (j.kind === "directory_enrich") {
     out.push(`Asked to check up to ${fmt(j.payload.max_people)} people${j.payload.recheck ? ", people checked before included" : ""}.`);

@@ -4,6 +4,7 @@ import type { Metadata } from "next";
 import { AssistantRows } from "@/components/assistant/rows";
 import Link from "next/link";
 import { SelectRow, SelectionRunBar } from "@/components/manual-run/selection";
+import { RunRowMenu } from "@/components/manual-run/run-row-menu";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { DataTable, DataTableToolbar, Field, FilterTag, NumberInput, PageBody, Select, Tooltip, buttonClass, type Column } from "@/components/ui";
@@ -227,6 +228,20 @@ async function OpportunitiesContent({ params, searchParams }: { params: Params; 
           columns={columns}
           rows={rows}
           rowKey={(o) => o.id}
+          // The Mac app's right-click on a row: Open, Open the company, and the runs for its company.
+          rowMenu={(o) => (
+            <RunRowMenu
+              slug={slug}
+              label={`Actions for ${o.problem}`}
+              links={[
+                { href: `${base}/${o.id}`, label: "Open" },
+                { href: `/app/${slug}/leads/companies/${o.company_id}`, label: `Open ${o.company_name ?? "company"}` },
+              ]}
+              target={canEdit ? { company_ids: [o.company_id] } : null}
+              what={o.company_name ?? "this company"}
+              canPay={ws.role === "owner"}
+            />
+          )}
           count={total ? `${n(total)} ${total === 1 ? "opportunity" : "opportunities"}${pages > 1 ? `, page ${page} of ${pages}` : ""}` : undefined}
           empty={
             <OpportunitiesEmpty

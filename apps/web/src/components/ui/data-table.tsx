@@ -61,6 +61,7 @@ export function DataTable<Row>({
   loading = false,
   dense = false,
   actions,
+  rowMenu,
   selection,
   footer,
 }: {
@@ -75,8 +76,10 @@ export function DataTable<Row>({
   loading?: boolean;
   /** 36px rows (admin). */
   dense?: boolean;
-  /** A trailing cell per row (a "..." menu). */
+  /** A trailing cell per row (a "..." menu). A DropdownMenu with `contextMenu="row"` in it also opens on a right-click on the row. */
   actions?: (row: Row) => ReactNode;
+  /** A right-click menu for rows with no "⋯" (a ContextOnlyMenu): rendered hidden in the row, no column of its own. */
+  rowMenu?: (row: Row) => ReactNode;
   /** A leading checkbox cell per row. */
   selection?: { header?: ReactNode; cell: (row: Row) => ReactNode };
   /** Under the frame: paging or "Load more". */
@@ -86,6 +89,8 @@ export function DataTable<Row>({
   const cell = `${dense ? "py-2" : "py-3"} px-4 text-ui`;
   const showEmpty = !loading && rows.length === 0;
   const [primary, ...rest] = columns;
+  // Rows with a menu are what the Mac app's right-click looks for (desktop/shell/app-feel.ts).
+  const contextRow = actions || rowMenu ? { "data-context-row": "" } : {};
   return (
     <div className="flex flex-col gap-2">
       {/* Scrolls sideways rather than clipping a wide cell (full emails and phones are never cut). */}
@@ -128,7 +133,7 @@ export function DataTable<Row>({
                   </tr>
                 ))
               : rows.map((r) => (
-                  <tr key={rowKey(r)} className={`border-b border-line last:border-0 hover:bg-hover ${rowH}`}>
+                  <tr key={rowKey(r)} {...contextRow} className={`border-b border-line last:border-0 hover:bg-hover ${rowH}`}>
                     {selection ? <td className="w-10 px-4">{selection.cell(r)}</td> : null}
                     {columns.map((c, j) => {
                       const Tag = j === 0 ? "th" : "td";
@@ -139,6 +144,7 @@ export function DataTable<Row>({
                           className={`${cell} ${j === 0 ? "font-medium text-fg" : "text-fg"} text-left font-normal ${c.align === "right" ? "text-right tnum" : ""} ${HIDE[c.priority ?? 1]}`}
                         >
                           {filled(c.cell(r))}
+                          {j === 0 && rowMenu ? rowMenu(r) : null}
                         </Tag>
                       );
                     })}
@@ -158,7 +164,7 @@ export function DataTable<Row>({
                 </li>
               ))
             : rows.map((r) => (
-                <li key={rowKey(r)} className="flex items-start gap-3 border-b border-line px-4 py-3 last:border-0">
+                <li key={rowKey(r)} {...contextRow} className="flex items-start gap-3 border-b border-line px-4 py-3 last:border-0">
                   {selection ? <div className="pt-0.5">{selection.cell(r)}</div> : null}
                   <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                     {primary ? <div className="text-ui font-medium text-fg">{filled(primary.cell(r))}</div> : null}
@@ -173,6 +179,7 @@ export function DataTable<Row>({
                       ))}
                   </div>
                   {actions ? <div className="shrink-0">{actions(r)}</div> : null}
+                  {rowMenu ? rowMenu(r) : null}
                 </li>
               ))}
         </ul>
