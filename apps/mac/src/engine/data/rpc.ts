@@ -17,7 +17,7 @@ import { dataRole, requireDataManager } from "./permissions";
 import { eraseLayers, licences, logErasure, maskEmail, retentionSettings, sha, type ErasureCounts } from "./privacy";
 import type { DirectoryModel } from "../directory/merged";
 import { datasetSourceFiles, syncRuns } from "./runs";
-import { layers, parquetFiles } from "./storage";
+import { compactBlocked, layers, parquetFiles } from "./storage";
 import { deleteImpact, listTrash, loadSuppressions, readTrash, TRASH_DAYS } from "./trash";
 
 // Admin › Data's calls (docs/Plan.md 10.20), answered by the engine through
@@ -647,6 +647,10 @@ export function dataRpcOverrides(deps: DataRpcDeps): Map<string, RpcOverride> {
 
   const compact: RpcOverride = async (_a, caller) => {
     const me = await manager(caller);
+    const blocked = await compactBlocked(pg);
+    if (blocked) throw bad(blocked);
+    const waiting = await db.query("select 1 from public.directory_jobs where kind = 'data_compact' and status in ('queued', 'running')");
+    if (waiting.rows.length) throw bad("The Directory is already being compacted.");
     return { job_id: (await queueDataJob(pg, { kind: "data_compact", userId: me.userId, detail: "Compacting the directory's Parquet files", audit: { action: "admin.data_compact_started", targetType: "data_storage" } })).jobId };
   };
 

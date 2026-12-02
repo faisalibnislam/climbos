@@ -230,7 +230,9 @@ describe("importing a CSV on this computer", () => {
 
     const oa = (await viaSql("rpc/admin_directory_overview")).body as Record<string, Record<string, unknown>>;
     const ob = (await viaEngine("rpc/admin_directory_overview")).body as Record<string, Record<string, unknown>>;
-    expect(Object.keys(ob).sort()).toEqual(Object.keys(oa).sort());
+    // The Mac adds its merged companies (Admin › Directory's Companies count); everything else has the SQL shape.
+    expect(Object.keys(ob).filter((k) => k !== "companies").sort()).toEqual(Object.keys(oa).sort());
+    expect(ob).toHaveProperty("companies");
     expect(Object.keys(ob.totals!).sort()).toEqual(Object.keys(oa.totals!).sort());
     expect(Object.keys(ob.size_bytes!).sort()).toEqual(Object.keys(oa.size_bytes!).sort());
     expect(ob.totals).toMatchObject({ people: 35, blocked: 1 });
