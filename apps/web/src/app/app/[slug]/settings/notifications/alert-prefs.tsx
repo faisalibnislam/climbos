@@ -28,9 +28,10 @@ const MUTE_FOR = [
 export function AlertPrefsCard({ initial, desktop }: { initial: AlertPrefs; desktop: boolean }) {
   const [muteUntil, setMuteUntil] = useState(initial.mute_until);
   const muted = alertsMuted({ ...initial, mute_until: muteUntil });
-  const mute = useAutosave<string | null>({ initial: initial.mute_until, save: (v) => setMyAlertPrefs({ mute_until: v }), delay: 0 });
-  const hour = useAutosave<number>({ initial: initial.digest_hour, save: (v) => setMyAlertPrefs({ digest_hour: v }), delay: 0 });
   const [hourValue, setHourValue] = useState(initial.digest_hour);
+  // The assistant's "set my alerts" changes the stored values: show them.
+  const mute = useAutosave<string | null>({ initial: initial.mute_until, save: (v) => setMyAlertPrefs({ mute_until: v }), delay: 0, onExternalChange: setMuteUntil });
+  const hour = useAutosave<number>({ initial: initial.digest_hour, save: (v) => setMyAlertPrefs({ digest_hour: v }), delay: 0, onExternalChange: setHourValue });
   return (
     <Card className="overflow-hidden">
       <div className="border-b border-line bg-surface-2 px-5 py-2 text-xs font-medium text-fg-2">Alerts</div>
@@ -105,7 +106,7 @@ export function AlertPrefsCard({ initial, desktop }: { initial: AlertPrefs; desk
 
 function ChannelSwitch({ channel, label, initial }: { channel: Channel; label: string; initial: boolean }) {
   const [on, setOn] = useState(initial);
-  const auto = useAutosave<boolean>({ initial, save: (v) => setMyAlertPrefs({ [channel]: v }) });
+  const auto = useAutosave<boolean>({ initial, save: (v) => setMyAlertPrefs({ [channel]: v }), onExternalChange: setOn });
   return (
     <div className="relative flex w-12 flex-col items-center">
       <Switch

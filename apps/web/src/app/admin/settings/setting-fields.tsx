@@ -88,7 +88,7 @@ export function BooleanSetting({
 }) {
   const [on, setOn] = useState(value);
   const ask = useConfirm();
-  const auto = useAutosave<boolean>({ initial: value, save: (v) => saveSettingValue(settingKey, v) });
+  const auto = useAutosave<boolean>({ initial: value, save: (v) => saveSettingValue(settingKey, v), onExternalChange: setOn });
 
   const change = async (next: boolean) => {
     const question = next ? confirmOn : confirmOff;
