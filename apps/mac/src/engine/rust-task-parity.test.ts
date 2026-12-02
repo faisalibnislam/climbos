@@ -6,6 +6,12 @@ import { notificationEmail } from "../../../worker/src/tasks/notification-emails
 import { buildAlerts, cleanAlertRules, digestEmail, intentStreakStart, type AlertCandidates, type DigestItem } from "../../../../packages/leads/src/intel/alerts";
 import { cleanBands } from "../../../../packages/leads/src/intel/bands";
 import { cleanMonitor } from "../../../../packages/leads/src/intel/monitor";
+// --- native-intel-A: the news, job board, tender and mention watches (news-watch.json, job-boards.json, tenders.json, mentions.json).
+import { alertArticles, cleanAlertFeeds, signalsForCompanies, unwrapGoogleLink, type WatchedCompany } from "../../../../packages/leads/src/news-watch";
+import { articleMatch, classifyHeadline, gdeltQueryUrl, gdeltUrl, headlineNames, newsDate, newsQueryName, newsSignals, parseGdelt, type NewsArticle } from "../../../../packages/leads/src/signals-news";
+import { filerKey, type RegisterCompany } from "../../../../packages/leads/src/signals-registers";
+import { parseFeed, type Feed } from "../../../../packages/leads/src/feeds";
+// --- end native-intel-A
 import { fairOrder } from "../../../../packages/outreach/src/index";
 import { verifyUnsubscribeToken } from "../../../../packages/messaging/src/tokens";
 import { cleanPageRules, cleanSiteBands, countSessions, foldEvents, normalisePath, pageKindOf, parseRelayEvent, siteSignalsForVisitor, type RelayEvent, type VisitorAction, type VisitorDayView } from "../../../../packages/leads/src/site/index";
@@ -98,6 +104,26 @@ const FUNCTIONS: Record<string, Record<string, (input: never) => unknown>> = {
     buildAlerts: (i: { rules: unknown; monitor: unknown; keywords: string[]; watchOff: string[]; candidates: Omit<AlertCandidates, "recentJumps"> & { recentJumps: string[] } }) =>
       buildAlerts({ ...i.candidates, recentJumps: new Set(i.candidates.recentJumps) }, { rules: cleanAlertRules(i.rules), monitor: cleanMonitor(i.monitor), keywords: i.keywords, watchOff: new Set(i.watchOff) }),
   },
+  // --- native-intel-A
+  "news-watch.json": {
+    filerKey: (s: string) => filerKey(s),
+    newsQueryName: (s: string) => newsQueryName(s),
+    headlineNames: (i: { title: string; name: string }) => headlineNames(i.title, { name: i.name }),
+    classifyHeadline: (t: string) => classifyHeadline(t),
+    parseGdelt: (b: string) => parseGdelt(b),
+    gdeltUrl: (i: { name: string; timespan?: string; max?: number }) => gdeltUrl(i.name, { timespan: i.timespan, max: i.max }),
+    gdeltQueryUrl: (i: { phrase: string; timespan?: string; max?: number }) => gdeltQueryUrl(i.phrase, { timespan: i.timespan, max: i.max }),
+    newsDate: (i: { s: string | null; now: number }) => newsDate(i.s, i.now),
+    articleMatch: (i: { article: NewsArticle; company: RegisterCompany; corroborated: boolean }) => articleMatch(i.article, i.company, { corroborated: i.corroborated }),
+    newsSignals: (i: { articles: NewsArticle[]; company: RegisterCompany; source: "gdelt"; now: number }) => newsSignals(i.articles, i.company, { source: i.source, now: i.now }),
+    unwrapGoogleLink: (l: string) => unwrapGoogleLink(l),
+    alertArticles: (f: Feed) => alertArticles(f),
+    cleanAlertFeeds: (raw: string[]) => cleanAlertFeeds(raw),
+    parseFeed: (i: { xml: string; url: string }) => parseFeed(i.xml, i.url),
+    signalsForCompanies: (i: { articles: NewsArticle[]; companies: WatchedCompany[]; source: "gdelt"; now: number; extra: Record<string, unknown> }) =>
+      Object.fromEntries(signalsForCompanies(i.articles, i.companies, { source: i.source, now: i.now, extra: i.extra })),
+  },
+  // --- end native-intel-A
   "unsubscribes.json": {
     verifyUnsubscribeToken: ([secret, token]: [string, string]) => verifyUnsubscribeToken(secret, token),
   },

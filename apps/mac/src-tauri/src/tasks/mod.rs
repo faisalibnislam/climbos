@@ -198,6 +198,11 @@ pub const TASKS: &[(&str, TaskFn)] = &[
     // Sends: journeys (@climbos/journeys with @climbos/messaging), webhooks (@climbos/webhooks), notification emails.
     ("journey_tick", journeys::journey_tick),
     ("deliver_webhooks", webhooks::deliver_webhooks),
+    // --- native-intel-A
+    // The watches (apps/worker/src/tasks/*-watch.ts, each inside its source run record): free news (GDELT for
+    // watched companies and monitored topics, the team's Google Alerts feeds).
+    ("news_watch", intel::news::news_watch),
+    // --- end native-intel-A
     ("deliver_notification_emails", notification_emails::deliver_notification_emails),
     ("alert_digest", alert_digest::alert_digest),
     // The outreach engine's scheduler (apps/worker/src/outreach/engine.ts runOutreachTick): queues, never sends.
@@ -265,6 +270,9 @@ pub fn ctx_for(job: crate::api::jobs::Job) -> TaskCtx {
 /// (add_job's `preserve_run_at`).
 pub const CRONTAB: &[&str] = &[
     "* * * * * journey_tick ?max=1&queue=journeys&jobKey=cron_journey_tick&jobKeyMode=preserve_run_at",
+    // --- native-intel-A
+    "13 9 * * * news_watch ?max=1&queue=news&jobKey=cron_news_watch&jobKeyMode=preserve_run_at",
+    // --- end native-intel-A
     "*/5 * * * * sweep_job_requests ?max=1&queue=maintenance&jobKey=cron_sweep_job_requests&jobKeyMode=preserve_run_at",
     "* * * * * deliver_webhooks ?max=1&queue=webhooks&jobKey=cron_deliver_webhooks&jobKeyMode=preserve_run_at",
     "* * * * * deliver_notification_emails ?max=1&queue=notifications&jobKey=cron_deliver_notification_emails&jobKeyMode=preserve_run_at",
@@ -336,6 +344,12 @@ mod tests {
             ("QUEUES.intent", "intent"),
             ("QUEUES.outreachTick", "outreach_tick"),
             ("QUEUES.outreachChecks", "outreach_checks"),
+            // --- native-intel-A
+            ("QUEUES.news", "news"),
+            ("QUEUES.jobs", "jobs"),
+            ("QUEUES.tenders", "tenders"),
+            ("QUEUES.mentions", "mentions"),
+            // --- end native-intel-A
         ];
         let line_re = regex::Regex::new(r#"line\("([^"]+)", "([a-z_]+)", (QUEUES\.[a-zA-Z]+)\)"#).unwrap();
         for c in line_re.captures_iter(&ts) {
