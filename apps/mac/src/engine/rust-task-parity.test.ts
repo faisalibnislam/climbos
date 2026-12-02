@@ -22,6 +22,22 @@ import { tenderFrom } from "../../../worker/src/tasks/tender-watch";
 import { afterDate, companyMentionQueries, companyMentionSignals, marketMentions, mentionUrlKey, namesCompany, topicQueries, type TopicQuery } from "../../../../packages/leads/src/intel-sources/mentions";
 import { competitorsToWatch } from "../../../../packages/leads/src/intel/monitor";
 // --- end native-intel-A
+// --- intel2-A imports
+// --- end intel2-A imports
+// --- intel2-B imports
+// --- end intel2-B imports
+// --- intel2-C imports
+// --- end intel2-C imports
+// --- intel2-D imports
+// --- end intel2-D imports
+// --- intel2-E imports
+// --- end intel2-E imports
+// --- intel2-F imports
+// --- end intel2-F imports
+// --- intel2-G imports
+// --- end intel2-G imports
+// --- intel2-H imports
+// --- end intel2-H imports
 import { fairOrder } from "../../../../packages/outreach/src/index";
 // --- native-intel-B: infra_check, funding_search and digital_estimates (infra.json, form-d.json, digital.json).
 import { assertPublicUrl, isPrivateAddress as isPrivateLeadAddress, type FetchLike } from "../../../../packages/leads/src/http";
@@ -168,6 +184,38 @@ const orError = (fn: () => unknown) => {
 };
 
 const FUNCTIONS: Record<string, Record<string, (input: never) => unknown>> = {
+  // --- intel2-A (merged into intent-watch.json / watch-signals.json at the end)
+  "intel2-a.json": {
+  },
+  // --- end intel2-A
+  // --- intel2-B (merged into intent-watch.json / watch-signals.json at the end)
+  "intel2-b.json": {
+  },
+  // --- end intel2-B
+  // --- intel2-C (merged into intent-watch.json / watch-signals.json at the end)
+  "intel2-c.json": {
+  },
+  // --- end intel2-C
+  // --- intel2-D (merged into intent-watch.json / watch-signals.json at the end)
+  "intel2-d.json": {
+  },
+  // --- end intel2-D
+  // --- intel2-E (merged into intent-watch.json / watch-signals.json at the end)
+  "intel2-e.json": {
+  },
+  // --- end intel2-E
+  // --- intel2-F (merged into intent-watch.json / watch-signals.json at the end)
+  "intel2-f.json": {
+  },
+  // --- end intel2-F
+  // --- intel2-G (merged into intent-watch.json / watch-signals.json at the end)
+  "intel2-g.json": {
+  },
+  // --- end intel2-G
+  // --- intel2-H (merged into intent-watch.json / watch-signals.json at the end)
+  "intel2-h.json": {
+  },
+  // --- end intel2-H
   // --- native-intel-D
   "watch-signals.json": {
     cleanPageText: (x: string) => cleanPageText(x),

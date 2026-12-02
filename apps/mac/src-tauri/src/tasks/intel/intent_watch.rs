@@ -14,6 +14,7 @@ use std::sync::Arc;
 
 use serde_json::{json, Map, Value};
 
+use super::free_sources::{load_source_flags, record_dns_history, save_dns_tech, save_github_tech, SourceDeps, SOURCE_IDS};
 use super::filings::{detect_director_changes, detect_npi_expansion, detect_sec_signals, may_be_us_company, npi_kind_for, valid_sec_user_agent, RegisterCompany};
 use super::financials::{financial_signals, read_ch_financials, read_sec_financials, save_financials, stored_financials, ReportedFigure, CH_INFO, SEC_INFO};
 use super::registers::{abr_read, brreg_read, prh_read, recherche_read, register_changes, register_info, register_name, ChangeOpts, RegisterReading, NATIONAL_REGISTERS, REGISTER_SETTING};
@@ -203,6 +204,10 @@ pub struct DetectResult {
     pub signals: Vec<SignalDraft>,
     pub state: Option<Value>,
     pub figures: Option<Vec<ReportedFigure>>,
+    /// The DNS reading's tools (dns-tools.ts DnsTool as JSON) and how many records it read.
+    pub dns_tools: Option<(Vec<Value>, f64)>,
+    /// GitHub's languages as tech (`{name, category}`).
+    pub github_tech: Option<Vec<Value>>,
 }
 
 /// The run's settings (tests make the waits instant).
@@ -224,7 +229,7 @@ impl Default for Deps {
 }
 
 /// The worker's pacer: waits so calls start at least `gap` apart.
-struct Pacer {
+pub struct Pacer {
     gap: f64,
     next: std::sync::Mutex<f64>,
     sleep: Sleep,
@@ -232,7 +237,16 @@ struct Pacer {
 }
 
 impl Pacer {
-    async fn pace(&self) {
+    pub fn new(gap: f64, sleep: Sleep, now: Now) -> Self {
+        Pacer { gap, next: std::sync::Mutex::new(0.0), sleep, now }
+    }
+
+    /// No waiting (tests).
+    pub fn instant() -> Self {
+        Pacer::new(0.0, Arc::new(|_| Box::pin(async {})), super::watch_http::real_now())
+    }
+
+    pub async fn pace(&self) {
         let t = (self.now)();
         let wait = {
             let mut next = self.next.lock().unwrap_or_else(|e| e.into_inner());
@@ -298,6 +312,10 @@ pub async fn load_national_registers(q: &Tx, env: &Env) -> Result<(HashSet<&'sta
 struct Run {
     ctx: TaskCtx,
     deps: Deps,
+    news: super::intent_news::News,
+    /// The free public sources whose switch is on.
+    source_flags: HashSet<&'static str>,
+    competitors: tokio::sync::Mutex<HashMap<String, Arc<Vec<Value>>>>,
     ua: Option<String>,
     ch_key: Option<String>,
     intel_flags: HashSet<&'static str>,
@@ -319,8 +337,10 @@ impl Run {
         match d {
             "sec" => self.ua.is_some(),
             "companies_house" => self.ch_key.is_some(),
-            "npi" | "registers" => true,
+            "npi" | "registers" | "news" => true,
             "financials" => (self.ua.is_some() || self.ch_key.is_some()) && self.intel_flags.contains("financials"),
+            "team_page" | "compliance" => self.intel_flags.contains(d),
+            d if SOURCE_IDS.contains(&d) => self.source_flags.contains(d),
             _ => false,
         }
     }
@@ -331,7 +351,7 @@ impl Run {
         match d {
             "sec" => {
                 let (signals, cik) = detect_sec_signals(http, &t.company(), self.ua.as_deref().unwrap_or(""), now, || pacer.pace()).await?;
-                Ok(DetectResult { signals, state: Some(cik.map(|c| json!({ "cik": c })).unwrap_or(json!({}))), figures: None })
+                Ok(DetectResult { signals, state: Some(cik.map(|c| json!({ "cik": c })).unwrap_or(json!({}))), figures: None, ..Default::default() })
             }
             "companies_house" => {
                 // The TypeScript doesn't pace Companies House or NPI checks (their gaps go unused); neither does this.
@@ -346,8 +366,34 @@ impl Run {
                 self.financials(t).await.map_err(|e| e.message)
             }
             "registers" => self.registers(t).await.map_err(|e| e.message),
+            "news" => self.news.detect(&self.ctx, t, pacer).await,
+            "team_page" => {
+                pacer.pace().await;
+                super::site_pages::team_page(http, Some(&self.ctx.db), t, &self.deps.sleep, now).await
+            }
+            "compliance" => {
+                pacer.pace().await;
+                let comps = self.competitors_of(&t.workspace_id).await?;
+                super::compliance::detect(&self.ctx.db, http, t, &comps, &self.deps.sleep, now).await
+            }
+            d if SOURCE_IDS.contains(&d) => {
+                let deps = SourceDeps { http, db: Some(&self.ctx.db), sleep: self.deps.sleep.clone(), now: self.deps.now.clone(), pace: pacer };
+                super::free_sources::detect(d, t, &deps).await
+            }
             _ => Err("This detector isn't ported yet.".into()),
         }
+    }
+
+    /// The workspace's competitors (intel-sources.ts workspaceCompetitors), read once a run.
+    async fn competitors_of(&self, ws: &str) -> Result<Arc<Vec<Value>>, String> {
+        let mut all = self.competitors.lock().await;
+        if let Some(c) = all.get(ws) {
+            return Ok(c.clone());
+        }
+        let q = self.ctx.db.as_service().await.map_err(|e| e.message)?;
+        let c = Arc::new(super::compliance::workspace_competitors(&q, ws).await.map_err(|e| e.message)?);
+        all.insert(ws.to_string(), c.clone());
+        Ok(c)
     }
 
     async fn financials(&self, t: &Target) -> Result<DetectResult, super::watch_http::SourceError> {
@@ -371,7 +417,7 @@ impl Run {
                 state.insert("ch_format".into(), json!(r.format));
             }
         }
-        Ok(DetectResult { signals: vec![], state: Some(Value::Object(state)), figures: Some(figures) })
+        Ok(DetectResult { signals: vec![], state: Some(Value::Object(state)), figures: Some(figures), ..Default::default() })
     }
 
     async fn registers(&self, t: &Target) -> Result<DetectResult, super::watch_http::SourceError> {
@@ -394,7 +440,7 @@ impl Run {
         };
         let prev = (t.state["register"].as_str() == Some(reg) && t.state["id"].as_str() == Some(id.as_str()) && truthy(&t.state["reading"])).then(|| RegisterReading::from_json(&t.state["reading"]));
         let signals = register_changes(prev.as_ref(), &reading, &ChangeOpts { source: reg, register: register_name(reg), register_id: &id, at: &at, brreg_roles: reg == "brreg" });
-        Ok(DetectResult { signals, state: Some(json!({ "register": reg, "id": id, "reading": reading.to_json(), "at": at })), figures: None })
+        Ok(DetectResult { signals, state: Some(json!({ "register": reg, "id": id, "reading": reading.to_json(), "at": at })), figures: None, ..Default::default() })
     }
 
     /// One company's check, saved in one transaction: figures, then signals, then the check row. The signals added.
@@ -418,6 +464,13 @@ impl Run {
                 r.signals.extend(financial_signals(&stored_financials(&q, &t.workspace_id, &t.company_id).await?, (self.deps.now)()));
             }
             let added = insert_signals(&q, &t.workspace_id, Some(&t.company_id), None, &r.signals, &intent.off).await?.len();
+            if let Some((tools, records)) = &r.dns_tools {
+                save_dns_tech(&q, &t.workspace_id, &t.company_id, tools).await?;
+                record_dns_history(&q, &t.workspace_id, &t.company_id, tools, *records).await?;
+            }
+            if let Some(tech) = &r.github_tech {
+                save_github_tech(&q, &t.workspace_id, &t.company_id, tech).await?;
+            }
             let state = if replace_state(d) {
                 r.state.clone().unwrap_or_else(|| t.state.clone())
             } else {
@@ -452,12 +505,13 @@ async fn watch(ctx: TaskCtx, payload: Value, run: SourceRun, deps: Deps) -> Task
     let only = source_run_only(&payload);
     let now = deps.now.clone();
     let deadline = now() + deps.time_budget_ms;
-    let (ua, ch_key, search_on, intel_flags, (registers_off, abr_guid)) = {
+    let (ua, ch_key, search_on, intel_flags, (registers_off, abr_guid), source_flags) = {
         let q = ctx.db.as_service().await?;
         let ua = load_sec_user_agent(&q, &ctx.env).await?.filter(|u| valid_sec_user_agent(u));
         let ch = platform_secret(&q, "companies_house", &ctx.env).await?.or_else(|| ctx.env.get("COMPANIES_HOUSE_API_KEY"));
-        (ua, ch, search_keys_set(&q, &ctx.env).await?, load_intel_flags(&q).await?, load_national_registers(&q, &ctx.env).await?)
+        (ua, ch, search_keys_set(&q, &ctx.env).await?, load_intel_flags(&q).await?, load_national_registers(&q, &ctx.env).await?, load_source_flags(&q).await?)
     };
+    let news = super::intent_news::News::load(&ctx, search_on, &deps).await?;
     let only_register = payload["source"].as_str().and_then(|s| NATIONAL_REGISTERS.iter().find(|r| **r == s).copied());
     let client = |info| SourceClient::new(info, ctx.http.clone(), deps.sleep.clone(), now.clone());
     let r = Run {
@@ -466,6 +520,9 @@ async fn watch(ctx: TaskCtx, payload: Value, run: SourceRun, deps: Deps) -> Task
         register_clients: NATIONAL_REGISTERS.iter().map(|reg| (*reg, client(register_info(reg)))).collect(),
         ctx: ctx.clone(),
         deps: deps.clone(),
+        news,
+        source_flags,
+        competitors: tokio::sync::Mutex::new(HashMap::new()),
         ua,
         ch_key,
         intel_flags,
@@ -495,7 +552,12 @@ async fn watch(ctx: TaskCtx, payload: Value, run: SourceRun, deps: Deps) -> Task
             .service_rows("select * from public.intent_watch_targets($1, $2, $3, $4::interval)", &[json!(detector), json!(deps.per_workspace), json!(deps.per_run), json!(INTENT_STALE)])
             .await?;
         let targets: Vec<Target> = rows.iter().map(Target::from_row).collect();
-        let pacer = Pacer { gap: deps.gaps.unwrap_or_else(|| gap(detector, search_on)), next: std::sync::Mutex::new(0.0), sleep: deps.sleep.clone(), now: now.clone() };
+        if detector == "news" && search_on {
+            // DataForSEO answers news from its Standard queue for a fraction of a live search: queue the week's
+            // searches per workspace, wait for them, then each check below reads the cache.
+            r.news.prefetch(&ctx, &targets, deadline).await;
+        }
+        let pacer = Pacer::new(deps.gaps.unwrap_or_else(|| gap(detector, search_on)), deps.sleep.clone(), now.clone());
         let (mut companies, mut signals, mut failed) = (0u32, 0usize, 0u32);
         let mut failed_in_a_row = 0u32;
         if targets.is_empty() {
