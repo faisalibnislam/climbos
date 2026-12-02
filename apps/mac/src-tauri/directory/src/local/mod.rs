@@ -11,5 +11,17 @@ pub mod schema;
 pub mod sql;
 pub mod store;
 
+// Model (merged.ts and its parts)
+pub mod companies;
+pub mod keys;
+pub mod matching;
+pub mod merged;
+pub mod searchtable;
+pub mod taxonomy;
+#[cfg(test)]
+mod model_tests;
+#[cfg(test)]
+pub mod testkit;
+
 pub use duckdb::{Boost, Duck, DuckConn, DuckOptions};
 pub use store::{DirectoryStore, Manifest, Totals};
