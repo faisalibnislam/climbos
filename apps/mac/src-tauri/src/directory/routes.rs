@@ -7,4 +7,5 @@ pub fn register(r: &mut crate::api::Router) {
     // --- jobs (import, delete, promote, company import; lanes)
     super::jobs::register(r);
     // --- RPCs (search, the Directory's climbos_directory_* and admin_directory_* overrides, enrich, bulk, unmerge)
+    super::rpc::register(r);
 }
