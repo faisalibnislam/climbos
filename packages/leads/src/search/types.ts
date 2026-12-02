@@ -37,6 +37,10 @@ export const FIELDS = [
   // Only from the business profile's exclusions (profileSearchChips), on Find: never read from typed words.
   "industry_not",
   "company_not",
+  // Time in role: a preset ("3m", "12m", "3y+") or a range of start days ("2026-01-01.."), directory-fields/job-start.ts.
+  "time_in_role",
+  // Within a distance of a place: "lat,lng,km|unit,label" (directory-fields/geo.ts nearToParam).
+  "near",
 ] as const;
 export type Field = (typeof FIELDS)[number];
 
@@ -72,6 +76,8 @@ export const FIELD_LABEL: Record<Field, string> = {
   source: "Source",
   industry_not: "Not industry",
   company_not: "Not company",
+  time_in_role: "Time in role",
+  near: "Near",
 };
 
 /** Where a chip came from: the rules, the local language model, or meaning (e5 nearest values). */

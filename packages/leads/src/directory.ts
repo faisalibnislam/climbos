@@ -10,6 +10,10 @@
 // without a database.
 
 import { splitName } from "./names";
+import { formatGeoValue, parseGeo } from "./directory-fields/geo";
+import { parseJobStart } from "./directory-fields/job-start";
+import { nearestPlace } from "./directory-fields/places";
+import { mapDepartmentValue, mapSeniorityValue } from "./directory-fields/values";
 import {
   cleanCity,
   cleanCompanyName,
@@ -183,6 +187,7 @@ export const DIRECTORY_FIELDS = [
   "full_name", "first_name", "last_name", "email", "company", "website", "domain", "title",
   "phone", "linkedin", "city", "state", "country",
   "postcode", "industry", "employees", "revenue", "company_linkedin", "twitter", "facebook", "instagram", "youtube", "tiktok",
+  "seniority", "department", "job_start", "geo", "latitude", "longitude",
 ] as const;
 export type DirectoryField = (typeof DIRECTORY_FIELDS)[number];
 /**
@@ -229,6 +234,12 @@ export const DIRECTORY_FIELD_LABELS: Record<DirectoryField, string> = {
   instagram: "Instagram",
   youtube: "YouTube",
   tiktok: "TikTok",
+  seniority: "Seniority",
+  department: "Department",
+  job_start: "Job start date",
+  geo: "Geo location",
+  latitude: "Latitude (geo location)",
+  longitude: "Longitude (geo location)",
 };
 
 const ALIASES: Record<DirectoryField, string[]> = {
@@ -255,6 +266,12 @@ const ALIASES: Record<DirectoryField, string[]> = {
   instagram: ["instagram", "instagram url", "ig", "instagram handle", "instagram profile"],
   youtube: ["youtube", "youtube url", "youtube channel"],
   tiktok: ["tiktok", "tiktok url", "tik tok", "tiktok handle"],
+  seniority: ["seniority", "seniority level", "person seniority", "level", "job level", "management level", "title level"],
+  department: ["department", "departments", "function", "functions", "job function", "person functions", "person function", "person department", "departments and functions"],
+  job_start: ["job start date", "job start", "start date", "title start", "title start date", "role start date", "started at", "started on", "start", "position start date", "in role since", "person job start date"],
+  geo: ["geo", "geojson", "location geojson", "person location geojson", "geo location", "geolocation", "coordinates", "coords", "lat lng", "lat long", "latlng", "latlong", "location coordinates", "geo point", "geopoint"],
+  latitude: ["latitude", "lat", "person latitude", "location latitude", "geo lat"],
+  longitude: ["longitude", "lng", "lon", "long", "person longitude", "location longitude", "geo lng", "geo lon"],
 };
 
 const cleanHeader = (h: string) => h.toLowerCase().replace(/[_\-./]+/g, " ").replace(/\s+/g, " ").trim();
@@ -486,7 +503,7 @@ export type DirectoryRow = {
   /** ISO code: from the country column, else the state, phone, email, website or postcode. Never "EU" (that only blocks). */
   country: string | null;
   /** Where country came from. */
-  country_source: "column" | "state" | "phone" | "email" | "website" | "postcode" | null;
+  country_source: "column" | "state" | "geo" | "phone" | "email" | "website" | "postcode" | null;
   /** True when any signal is in a blocked region (the database checks again). */
   region_blocked: boolean;
   extra: Record<string, string>;
@@ -524,6 +541,15 @@ export type DirectoryRow = {
   youtube_handle: string | null;
   tiktok_url: string | null;
   tiktok_handle: string | null;
+  /** What a seniority or department column said, as a standard value (the merged record keeps these; search falls back to the title's). */
+  seniority_column: Seniority | null;
+  department_column: Department | null;
+  /** When the person started in their role: "2017-06-01", "2017-06" or "2017" (precision kept, directory-fields/job-start.ts). */
+  job_start_date: string | null;
+  /** The area or point the file gave, rounded to about 1 km: "lat,lng" or "lat,lng;s,w,n,e" (directory-fields/geo.ts). */
+  geo: string | null;
+  /** City, region and country filled from the coordinates (a lower-trust source than the file's own columns). */
+  place_from_geo: { city: boolean; state: boolean; country: boolean };
   /** The clean-up rules that changed something in this row (the file's row itself is kept as it was). */
   cleaned: CleanRule[];
 };
@@ -595,6 +621,10 @@ export function normaliseLinkedIn(raw: string | null | undefined): string | null
     return null;
   }
 }
+
+/** How far the nearest listed place may be to fill a missing city and region from coordinates, and a missing country. */
+export const GEO_FILL_KM = 30;
+export const GEO_COUNTRY_KM = 30;
 
 const EXTRA_KEY = 60;
 const EXTRA_VALUE = 500;
@@ -718,6 +748,14 @@ export function normaliseDirectoryRow(cells: readonly string[], mapping: Directo
   }
   const fromColumn = countryCode(f.country);
   const fromState = stateR?.country ?? null;
+  // Coordinates: one column (a point, an area's corners or GeoJSON) or a latitude and longitude pair.
+  const geoRaw = f.geo ?? (f.latitude && f.longitude ? `LL:${f.latitude},${f.longitude}` : null);
+  const geoP = parseGeo(geoRaw, { country: fromColumn });
+  if (geoP && !geoP.ok) cleaned.add("geo_bad");
+  const geo = geoP?.ok ? geoP.geo : null;
+  // A missing city, region or country is filled from the nearest listed place (a lower-trust source than the file).
+  const near = geo ? nearestPlace(geo.lat, geo.lng, GEO_FILL_KM) : null;
+  const fromGeo = near && near.km <= GEO_COUNTRY_KM ? near.place.country : null;
   const fromEmail = countryFromDomain(email_domain);
   const fromWebsite = countryFromDomain(company_domain);
   const notEU = (c: string | null) => (c && c !== "EU" ? c : null);
@@ -733,6 +771,7 @@ export function normaliseDirectoryRow(cells: readonly string[], mapping: Directo
   const candidates: [string | null, NonNullable<DirectoryRow["country_source"]>][] = [
     [fromColumn, "column"],
     [fromState, "state"],
+    [fromGeo, "geo"],
     [phoneCountry(phone), "phone"],
     [fromEmail, "email"],
     [fromWebsite, "website"],
@@ -761,6 +800,20 @@ export function normaliseDirectoryRow(cells: readonly string[], mapping: Directo
   }
   if (f.linkedin && linkedin_url && linkedin_url !== f.linkedin) cleaned.add("social");
 
+  // City and region from the coordinates only when the file left both out (a city from one place and a region from another would disagree).
+  const geoCity = !cityR?.city && !stateR?.state && near && near.km <= GEO_FILL_KM && near.place.country === country ? near.place : null;
+  const place_from_geo = { city: !!geoCity, state: !!geoCity?.region, country: country_source === "geo" };
+  if (place_from_geo.city || place_from_geo.country) cleaned.add("place_geo");
+
+  // Job start date, seniority and department columns.
+  const js = parseJobStart(f.job_start ?? null);
+  if (js?.ok) {
+    if (js.value !== f.job_start) cleaned.add("job_start");
+  } else if (js) cleaned.add("job_start_bad");
+  const senCol = mapSeniorityValue(f.seniority);
+  const depCol = mapDepartmentValue(f.department);
+  if ((senCol && senCol !== f.seniority) || (depCol && depCol !== f.department)) cleaned.add("level_value");
+
   const company_name = co?.name ?? null;
   const email_class = emailClass(email, { companyDomain: company_domain, companyName: company_name, firstName: first, lastName: last });
   if (email_class === "role") cleaned.add("role_email");
@@ -785,8 +838,8 @@ export function normaliseDirectoryRow(cells: readonly string[], mapping: Directo
       website,
       phone,
       linkedin_url,
-      city: cityR?.city ?? null,
-      state: stateR?.state ?? null,
+      city: cityR?.city ?? geoCity?.name ?? null,
+      state: stateR?.state ?? geoCity?.region ?? null,
       country,
       country_source,
       region_blocked,
@@ -794,8 +847,9 @@ export function normaliseDirectoryRow(cells: readonly string[], mapping: Directo
       honorific: fullN?.honorific ?? firstN?.honorific ?? lastN?.honorific ?? null,
       suffix: fullN?.suffix ?? lastN?.suffix ?? firstN?.suffix ?? null,
       name_key: matchKey(full),
-      seniority: t?.seniority ?? null,
-      department: t?.department ?? null,
+      // A seniority or department column wins over what the title suggests.
+      seniority: senCol ?? t?.seniority ?? null,
+      department: depCol ?? t?.department ?? null,
       email_class,
       email_name_match: emailNameMatch(email, first, last),
       company_key: co?.key ?? null,
@@ -820,6 +874,11 @@ export function normaliseDirectoryRow(cells: readonly string[], mapping: Directo
       youtube_handle: socialHandle(socials.youtube),
       tiktok_url: socials.tiktok,
       tiktok_handle: socialHandle(socials.tiktok),
+      seniority_column: senCol,
+      department_column: depCol,
+      job_start_date: js?.ok ? js.value : null,
+      geo: geo ? formatGeoValue(geo) : null,
+      place_from_geo,
       cleaned: (Object.keys(CLEAN_ORDER) as CleanRule[]).filter((r) => cleaned.has(r)),
     },
   };
@@ -832,7 +891,7 @@ export const personKey = (r: Pick<DirectoryRow, "email" | "linkedin_url">) => (r
 export function mergeRows(a: DirectoryRow, b: DirectoryRow): DirectoryRow {
   const out = { ...a };
   for (const k of Object.keys(b) as (keyof DirectoryRow)[]) {
-    if (k === "extra" || k === "region_blocked" || k === "cleaned") continue;
+    if (k === "extra" || k === "region_blocked" || k === "cleaned" || k === "place_from_geo") continue;
     if (out[k] === null && b[k] !== null) (out as Record<string, unknown>)[k] = b[k];
   }
   out.extra = { ...b.extra, ...a.extra };

@@ -231,7 +231,7 @@ async function applyAndFinish(
   );
   let fp = o.fingerprint?.fingerprint ?? o.keepFingerprint ?? null;
   if (!fp && isDb(o.source)) {
-    const [h] = await rows<{ h: string }>(c, `select md5(string_agg(${rowHashSql("")}, '' order by ord)) as h from read_parquet(${lit(join(o.work, "stage-*.parquet"))}) where reason is null`);
+    const [h] = await rows<{ h: string }>(c, `select md5(string_agg(${rowHashSql("", false, true)}, '' order by ord)) as h from read_parquet(${lit(join(o.work, "stage-*.parquet"))}) where reason is null`);
     fp = fingerprintOfRows(h?.h ?? "");
   }
   const local = o.source.local_path ?? null;

@@ -43,6 +43,8 @@ import {
   type SocialNet,
 } from "@climbos/leads/clean";
 import { lit, rows } from "./duck";
+import { countryCode, GEO_FILL_KM } from "@climbos/leads/directory";
+import { formatGeoValue, mapDepartmentValue, mapSeniorityValue, nearestPlace, parseGeo, parseJobStart } from "@climbos/leads/directory-fields";
 import { dirHost } from "./host";
 
 // Turns raw rows (columns c0..cN as text, plus `ord`, the row's place in the
@@ -172,6 +174,10 @@ export const LOOKUPS_SQL = `
   create table if not exists lk_city (raw varchar primary key, city varchar, f_text boolean, f_place boolean);
   create table if not exists lk_industry (raw varchar primary key, name varchar);
   create table if not exists lk_size (raw varchar, kind varchar, lo double, hi double, band varchar, primary key (raw, kind));
+  create table if not exists lk_jobstart (raw varchar primary key, value varchar, bad boolean);
+  create table if not exists lk_level (raw varchar, kind varchar, value varchar, primary key (raw, kind));
+  create table if not exists lk_geo (raw varchar, ctry varchar, value varchar, lat double, lng double, bad boolean, primary key (raw, ctry));
+  create table if not exists lk_geoplace (lat double, lng double, city varchar, region varchar, cc varchar, primary key (lat, lng));
 `;
 
 type Cell = string | number | boolean | null;
@@ -315,11 +321,62 @@ export async function normaliseChunk(c: DuckDBConnection, rawTable: string, plan
   // Only the lookup keys are kept as a table (DuckDB works out just those columns); the main query tidies again as it goes,
   // which is cheaper than storing every tidied column.
   const keys = Object.values(keyCols(plan)).flatMap((k) => (Array.isArray(k) ? k.map((n) => n.expr) : [k])).filter((k): k is string => !!k);
-  if (keys.length) {
-    await c.run(`create or replace temp table chunk_keys as select ${keys.join(", ")} from (${tidySql(rawTable, plan)})`);
-    await fillLookups(c, "chunk_keys", plan);
+  const more = fieldKeyCols(plan).filter((k) => !keys.includes(k));
+  if (keys.length || more.length) {
+    await c.run(`create or replace temp table chunk_keys as select ${[...keys, ...more].join(", ")} from (${tidySql(rawTable, plan)})`);
+    if (keys.length) await fillLookups(c, "chunk_keys", plan);
+    if (more.length) await fillFieldLookups(c, plan);
   }
   return normaliseSql(`(${tidySql(rawTable, plan)})`, plan);
+}
+
+const geoMapped = (plan: ColumnPlan) => plan.fields.geo !== undefined || (plan.fields.latitude !== undefined && plan.fields.longitude !== undefined);
+
+/** The keys of the fields read in TypeScript (directory-fields): job start, seniority and department columns, geo. */
+function fieldKeyCols(plan: ColumnPlan): string[] {
+  const f = plan.fields;
+  return [
+    f.job_start !== undefined ? "f_job_start" : null,
+    f.seniority !== undefined ? "f_seniority" : null,
+    f.department !== undefined ? "f_department" : null,
+    geoMapped(plan) ? "geo_raw" : null,
+    geoMapped(plan) ? "f_country" : null,
+  ].filter((x): x is string => !!x);
+}
+
+/**
+ * Lookups for the fields directory-fields reads (no Rust port): every distinct job start date, seniority and
+ * department value and geo location of the chunk the lookups haven't seen, read once in TypeScript, so the
+ * import gives the same answers as normaliseDirectoryRow. A file repeats these values a lot (Apollo writes one
+ * area per city), so few cross over.
+ */
+export async function fillFieldLookups(c: DuckDBConnection, plan: ColumnPlan): Promise<void> {
+  const f = plan.fields;
+  if (f.job_start !== undefined) {
+    const vals = await rows<{ v: string }>(c, "select distinct k.f_job_start as v from chunk_keys k anti join lk_jobstart l on l.raw = k.f_job_start where k.f_job_start is not null");
+    await append(c, "lk_jobstart", vals.map(({ v }) => {
+      const r = parseJobStart(v);
+      return [v, r?.ok ? r.value : null, !!r && !r.ok];
+    }));
+  }
+  for (const [field, kind, map] of [["seniority", "s", mapSeniorityValue], ["department", "d", mapDepartmentValue]] as const) {
+    if (f[field] === undefined) continue;
+    const vals = await rows<{ v: string }>(c, `select distinct k.f_${field} as v from chunk_keys k anti join (select raw from lk_level where kind = '${kind}') l on l.raw = k.f_${field} where k.f_${field} is not null`);
+    await append(c, "lk_level", vals.map(({ v }) => [v, kind, map(v)]));
+  }
+  if (geoMapped(plan)) {
+    const vals = await rows<{ v: string; ctry: string }>(c,
+      "select distinct k.geo_raw as v, coalesce(k.f_country, '') as ctry from chunk_keys k anti join lk_geo l on l.raw = k.geo_raw and l.ctry = coalesce(k.f_country, '') where k.geo_raw is not null");
+    await append(c, "lk_geo", vals.map(({ v, ctry }) => {
+      const r = parseGeo(v, { country: countryCode(ctry || null) });
+      return r?.ok ? [v, ctry, formatGeoValue(r.geo), r.geo.lat, r.geo.lng, false] : [v, ctry, null, null, null, !!r];
+    }), new Set([3, 4]));
+    const pts = await rows<{ lat: number; lng: number }>(c, "select distinct g.lat, g.lng from lk_geo g anti join lk_geoplace p on p.lat = g.lat and p.lng = g.lng where g.lat is not null");
+    await append(c, "lk_geoplace", pts.map(({ lat, lng }) => {
+      const near = nearestPlace(lat, lng, GEO_FILL_KM);
+      return [lat, lng, near?.place.name ?? null, near?.place.region ?? null, near?.place.country ?? null];
+    }), new Set([0, 1]));
+  }
 }
 
 const BLOCKED_LIST = `[${[...BLOCKED_COUNTRIES].map(lit).join(", ")}]`;
@@ -332,6 +389,7 @@ const SOCIAL_COL: Record<SocialNet, string> = {
 
 /** The columns the clean-up adds to each staged row (the stored directory doesn't keep them yet; the merged records will). */
 export const CLEAN_COLUMNS = [
+  "seniority_column", "department_column", "job_start_date", "geo", "place_from_geo",
   "honorific", "suffix", "name_key", "seniority", "department", "email_class", "email_name_match", "company_key", "website_flag",
   "phone_type", "postcode", "industry", "employees_min", "employees_max", "employees_band", "revenue_min", "revenue_max", "revenue_band",
   "linkedin_company_url", "x_url", "x_handle", "facebook_url", "facebook_handle", "instagram_url", "instagram_handle",
@@ -375,6 +433,8 @@ select f.*, ${junk} as is_junk,
     regexp_extract(url_of(jtrim(f_linkedin)), '^[a-zA-Z][a-zA-Z0-9+.-]*://(?:[^/?#]*@)?([^/?#:]*)(?::[^/?#]*)?(/[^?#]*)?', ['host', 'path']) as li,
     cut(f_first_name, 80) as first_c, cut(f_last_name, 80) as last_c, cut(f_full_name, 160) as full_c,
     cut(f_title, 200) as title_c, cut(f_company, 200) as company_c, cut(f_city, 100) as city_c, cut(f_state, 100) as state_c,
+    -- One geo location column, or a latitude and longitude pair (parseGeo reads "LL:" as lat,lng).
+    coalesce(f_geo, case when f_latitude is not null and f_longitude is not null then 'LL:' || f_latitude || ',' || f_longitude end) as geo_raw,
     domain_from(f_website) as wd, regexp_extract(url_of(f_website), '^[a-zA-Z][a-zA-Z0-9+.-]*://([^/?#]*)(/[^?#]*)?', ['a', 'p']) as wp, domain_from(f_domain) as cd, pc_text(f_postcode) as pc
   from f
 `;
@@ -413,7 +473,17 @@ export function normaliseSql(tidyTable: string, plan: ColumnPlan): string {
     ["employees", "left join lk_size se on se.raw = f_employees and se.kind = 'e'", ""],
     ["revenue", "left join lk_size sr on sr.raw = f_revenue and sr.kind = 'r'", ""],
   ];
-  const joins = lookups.filter(([x]) => f[x] !== undefined).map(([, j]) => j).join("\n  ");
+  lookups.push(
+    ["job_start", "left join lk_jobstart lj on lj.raw = f_job_start", ""],
+    ["seniority", "left join lk_level lvs on lvs.raw = f_seniority and lvs.kind = 's'", ""],
+    ["department", "left join lk_level lvd on lvd.raw = f_department and lvd.kind = 'd'", ""],
+  );
+  const geo = geoMapped(plan);
+  const joins = [
+    ...lookups.filter(([x]) => f[x] !== undefined).map(([, j]) => j),
+    ...(geo ? ["left join lk_geo lg on lg.raw = geo_raw and lg.ctry = coalesce(f_country, '') left join lk_geoplace gp on gp.lat = lg.lat and gp.lng = lg.lng"] : []),
+  ].join("\n  ");
+  const hasGeo = (expr: string, type = "varchar") => (geo ? expr : `null::${type}`);
   const has = (x: DirectoryField, expr: string, type = "varchar") => (f[x] !== undefined ? expr : `null::${type}`);
   return String.raw`
 with e as (select * from ${tidyTable}),
@@ -459,7 +529,10 @@ g as (
     ${has("state", "st.state")} as state, ${has("state", "st.code")} as st_cc, ${has("state", "st.f_text", "boolean")} as st_text, ${has("state", "st.f_place", "boolean")} as st_place,
     ${has("country", "cc.code")} as col_cc, ${has("industry", "li2.name")} as industry,
     ${has("employees", "se.lo", "double")} as employees_min, ${has("employees", "se.hi", "double")} as employees_max, ${has("employees", "se.band")} as employees_band,
-    ${has("revenue", "sr.lo", "double")} as revenue_min, ${has("revenue", "sr.hi", "double")} as revenue_max, ${has("revenue", "sr.band")} as revenue_band
+    ${has("revenue", "sr.lo", "double")} as revenue_min, ${has("revenue", "sr.hi", "double")} as revenue_max, ${has("revenue", "sr.band")} as revenue_band,
+    ${has("job_start", "lj.value")} as job_start_date, ${has("job_start", "lj.bad", "boolean")} as lj_bad,
+    ${has("seniority", "lvs.value")} as sen_col, ${has("department", "lvd.value")} as dep_col,
+    ${hasGeo("lg.value")} as geo, ${hasGeo("lg.bad", "boolean")} as lg_bad, ${hasGeo("gp.city")} as gp_city, ${hasGeo("gp.region")} as gp_region, ${hasGeo("gp.cc")} as gp_cc
   from e5
   left join email_typo et on et.bad = em_d0
   left join web_kind w3 on w3.domain = wd3 left join web_kind w2 on w2.domain = wd2
@@ -574,8 +647,8 @@ q as (
 ),
 r as (
   select q.*,
-    coalesce(nullif(col_cc, 'EU'), nullif(st_cc, 'EU'), nullif(phone_cc, 'EU'), nullif(em_cc, 'EU'), nullif(web_cc, 'EU'), postcode_cc(pc)) as country,
-    case when nullif(col_cc, 'EU') is not null then 'column' when nullif(st_cc, 'EU') is not null then 'state'
+    coalesce(nullif(col_cc, 'EU'), nullif(st_cc, 'EU'), gp_cc, nullif(phone_cc, 'EU'), nullif(em_cc, 'EU'), nullif(web_cc, 'EU'), postcode_cc(pc)) as country,
+    case when nullif(col_cc, 'EU') is not null then 'column' when nullif(st_cc, 'EU') is not null then 'state' when gp_cc is not null then 'geo'
       when nullif(phone_cc, 'EU') is not null then 'phone' when nullif(em_cc, 'EU') is not null then 'email'
       when nullif(web_cc, 'EU') is not null then 'website' when postcode_cc(pc) is not null then 'postcode' end as country_source,
     case when email is not null and is_throwaway then 'throwaway_email'
@@ -628,8 +701,12 @@ s2 as (
       else 'sole_trader' end as email_class
   from s
 ),
+s3 as (
+  -- City and region from the coordinates only when the file left both out, and the place is in the row's country.
+  select s2.*, coalesce(city is null and state is null and gp_city is not null and gp_cc = country, false) as geo_city from s2
+),
 u as (
-  select s2.*, (
+  select s3.*, (
     ${rule("junk", "is_junk")} +
     ${rule("text", any("n0_t", "n1_t", "n2_t", "lt_text", "lc_text", "ly_text", "st_text"))} +
     ${rule("name_case", any("n0_c", "n1_c", "n2_c"))} +
@@ -646,11 +723,16 @@ u as (
     ${rule("place", `${any("ly_place", "st_place")} or (postcode is not null and postcode <> f_postcode)`)} +
     ${rule("country", "country is not null and country_source <> 'column'")} +
     ${rule("industry", "industry is not null and industry <> f_industry")} +
-    ${rule("size", "employees_min is not null or revenue_min is not null")}
+    ${rule("size", "employees_min is not null or revenue_min is not null")} +
+    ${rule("job_start", "job_start_date is not null and job_start_date <> f_job_start")} +
+    ${rule("job_start_bad", "coalesce(lj_bad, false)")} +
+    ${rule("level_value", "(sen_col is not null and sen_col <> f_seniority) or (dep_col is not null and dep_col <> f_department)")} +
+    ${rule("geo_bad", "coalesce(lg_bad, false)")} +
+    ${rule("place_geo", "geo_city or country_source = 'geo'")}
   )::uinteger as cleaned,
     -- matchKey(): plain ASCII only needs lower case.
     case when strlen(full_name) = length(full_name) then lower(full_name) else match_key0(full_name) end as nk0
-  from s2
+  from s3
 )
 select ord, reason,
   -- What the file said, for the rejects file.
@@ -670,8 +752,8 @@ select ord, reason,
   ${keep(String.raw`case when regexp_full_match(website0, '(?i)https?://\S+') then website0 end`, "website")},
   ${keep("phone")},
   ${keep("linkedin_url")},
-  ${keep("city")},
-  ${keep("state")},
+  ${keep("case when geo_city then gp_city else city end", "city")},
+  ${keep("case when geo_city then gp_region else state end", "state")},
   ${keep("country")},
   country_source,
   coalesce(col_cc = 'EU', false) or list_contains(${BLOCKED_LIST}, country) is true or (starts_with(phone, '+') and ph_bl) is true or em_bl or web_bl as region_blocked,
@@ -680,8 +762,8 @@ select ord, reason,
   ${keep("coalesce(n0_h, n1_h, n2_h)", "honorific")},
   ${keep("coalesce(n0_s, n2_s, n1_s)", "suffix")},
   ${keep("match_key2(match_key1(nk0))", "name_key")},
-  ${keep("seniority")},
-  ${keep("department")},
+  ${keep("coalesce(sen_col, seniority)", "seniority")},
+  ${keep("coalesce(dep_col, department)", "department")},
   ${keep("email_class")},
   ${keep("email_name_match")},
   ${keep("company_key")},
@@ -692,6 +774,11 @@ select ord, reason,
   ${keep("employees_min")}, ${keep("employees_max")}, ${keep("employees_band")},
   ${keep("revenue_min")}, ${keep("revenue_max")}, ${keep("revenue_band")},
   ${SOCIAL_NETS.map((n) => (n === "linkedin_company" ? keep(SOCIAL_COL[n]) : `${keep(SOCIAL_COL[n])}, ${keep(`social_handle(${SOCIAL_COL[n]})`, SOCIAL_COL[n].replace(/_url$/, "_handle"))}`)).join(",\n  ")},
+  ${keep("sen_col", "seniority_column")},
+  ${keep("dep_col", "department_column")},
+  ${keep("job_start_date")},
+  ${keep("geo")},
+  ${keep("{'city': geo_city, 'state': geo_city and gp_region is not null, 'country': coalesce(country_source = 'geo', false)}", "place_from_geo")},
   case when reason is null then cleaned else 0 end::uinteger as cleaned
 from u`;
 }

@@ -125,6 +125,7 @@ export type AdminDirectoryJob = {
     | "directory_bulk_decide"
     | "directory_ai_clean"
     | "directory_unmerge"
+    | "directory_promote_extras"
     // Admin › Data's jobs share the Directory's queue and table (the Mac app).
     | `data_${string}`;
   dataset_id: string | null;

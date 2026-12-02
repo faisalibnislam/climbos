@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { roleSinceText } from "@climbos/leads/directory-fields";
 import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
@@ -35,7 +36,7 @@ async function PersonContent({ params }: { params: Promise<{ slug: string; id: s
   const [personRes, signalsRes] = await Promise.all([
     supabase
       .from("contacts")
-      .select("id, full_name, role, email, email_status, email_check, phone, linkedin_url, enrichment, consent, consent_source, company_id, intent_score, intent_reasons, enriched_at, companies(name, intent_checked_at)")
+      .select("id, full_name, role, email, email_status, email_check, phone, linkedin_url, enrichment, consent, consent_source, company_id, intent_score, intent_reasons, enriched_at, job_start_date, companies(name, intent_checked_at)")
       .eq("workspace_id", ws.id)
       .eq("id", id)
       .maybeSingle(),
@@ -62,7 +63,7 @@ async function PersonContent({ params }: { params: Promise<{ slug: string; id: s
         title={name}
         record
         tags={p.intent_score !== null ? <IntentBadge score={p.intent_score} reasons={p.intent_reasons} /> : null}
-        description={[p.role, lastRunLine(p.enriched_at, company?.intent_checked_at)].filter(Boolean).join(" · ")}
+        description={[p.role, roleSinceText(p.job_start_date as string | null), lastRunLine(p.enriched_at, company?.intent_checked_at)].filter(Boolean).join(" · ")}
         actions={
           canErase ? (
             <>

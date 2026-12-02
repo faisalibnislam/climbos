@@ -37,6 +37,7 @@ export const JOB_LABEL: Record<Exclude<Kind, `data_${string}`>, string> = {
   directory_bulk_decide: "Duplicates",
   directory_ai_clean: "AI clean-up",
   directory_unmerge: "Undo merge",
+  directory_promote_extras: "Promote kept columns",
 };
 
 export const JOB_TITLE: Record<Exclude<Kind, `data_${string}`>, string> = {
@@ -48,6 +49,7 @@ export const JOB_TITLE: Record<Exclude<Kind, `data_${string}`>, string> = {
   directory_bulk_decide: "Deciding possible duplicates",
   directory_ai_clean: "Cleaning up",
   directory_unmerge: "Undoing a merge",
+  directory_promote_extras: "Promoting job start dates and geo locations kept as extras",
 };
 
 export const REBUILD_STAGES = ["Merging records", "Writing Parquet", "Building indexes", "Updating linked contacts"];
@@ -61,6 +63,7 @@ export const JOB_STAGES: Partial<Record<Kind, string[]>> = {
   directory_bulk_decide: ["Checking pairs", "Recording decisions", "Merging records"],
   directory_unmerge: ["Recording the undo", "Splitting records"],
   directory_ai_clean: AI_CLEAN_STAGES,
+  directory_promote_extras: ["Looking for kept columns", "Adding values", "Updating people"],
 };
 
 export type JobStatusTag = { label: string; tone: "good" | "bad" | "info" | "neutral" };
@@ -94,6 +97,7 @@ export function jobSummary(j: AdminDirectoryJob, local: boolean): string {
     directory_bulk_decide: "Merging or separating possible duplicates",
     directory_unmerge: "Undoing a merge from the merge log",
     directory_ai_clean: "Cleaning up with local AI",
+    directory_promote_extras: "Promoting kept columns",
     directory_company_import: "Importing companies",
   };
   return String(p.detail ?? fallback[j.kind] ?? "");

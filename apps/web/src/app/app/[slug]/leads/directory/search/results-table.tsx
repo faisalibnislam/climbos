@@ -5,6 +5,7 @@
 // Clicking a row (or its name) opens the side sheet. Every value has a copy
 // button beside it (on hover or focus); links keep opening as links.
 
+import { roleSinceText } from "@climbos/leads/directory-fields";
 import type { MouseEvent } from "react";
 import { Checkbox, ContextOnlyMenu, CopyMenuItem, MenuItem, MenuSeparator, OpenMenuItem, Pill, Skeleton, Tooltip } from "@/components/ui";
 import { CopyValue } from "@/components/ui/copy-value";
@@ -130,6 +131,8 @@ export function ResultsTable({
                   </CopyValue>
                 </p>
                 {sub ? <p className="truncate text-meta text-fg-2">{sub}</p> : null}
+                {/* Quiet, and nothing at all when unknown. */}
+                {roleSinceText(p.job_start_date) ? <p className="tnum truncate text-meta text-fg-2">{roleSinceText(p.job_start_date)}</p> : null}
               </td>
               <td className="hidden min-w-0 px-3 py-2.5 md:table-cell">
                 {co ? (

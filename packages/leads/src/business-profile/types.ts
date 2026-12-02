@@ -59,6 +59,7 @@ export const TRIGGER_LABEL: Record<SignalKind, string> = {
   mention: "Asked about it online",
   compliance: "Compliance or certification",
   competitor: "Uses or mentions a competitor",
+  new_in_role: "Someone new in a buying role",
 };
 
 export type Icp = {

@@ -13,9 +13,10 @@ import { allLinkedIds, linkedIds, LINK_SQL, propagate, rewire, type MergedPerson
 import { AUTO_MERGE, companyPairs, MATCH_LIMITS, NEAR_MATCH_MAX_SCOPE, personPairs } from "./match";
 import { COMPANY_FIELDS, EMAILS_TYPE, MERGE_FIELDS, sourceTkSql, mergeGroupSql, MODEL_SQL, PROV_TYPE, rankMacros, recordCandidates, token, type MergeField } from "./model";
 import { freeMailFromDefinition } from "./normalise";
-import { PEOPLE_COLUMN_LIST, type DirectoryStore } from "./store";
+import { PEOPLE_COLUMN_LIST, PEOPLE_COLUMNS, type DirectoryStore } from "./store";
+import { ensureStub, specOf, typedEmpty, withStub } from "./schema";
 import { SEARCH_SQL } from "./search";
-import { SearchTable } from "./searchtable";
+import { SEARCH_COLUMNS, SearchTable, searchRowsSql } from "./searchtable";
 import { TAXONOMY_MACROS } from "./taxonomy";
 
 // The Directory's layers on this computer (docs/Plan.md 10.17; see model.ts):
@@ -93,7 +94,7 @@ export function mergedPeopleSql(groups: string, newId = "null::bigint", passthro
     full_name, first_name, last_name, title, company_name, company_domain, website, phone, linkedin_url, city, state, country,
     region_blocked or coalesce(list_contains(${BLOCKED}, country), false) as region_blocked, email_status, coalesce(extra, '{}') as extra, dataset_ids,
     coalesce(created_at, now()::timestamp) as created_at, case when changed or old_updated is null then now()::timestamp else old_updated end as updated_at,
-    prov, src_tok, other_emails, other_phones, merged_ids, emails${passthrough.map((x) => `, ${x}`).join("")}
+    prov, src_tok, other_emails, other_phones, merged_ids, emails, job_start_date, seniority, department, geo${passthrough.map((x) => `, ${x}`).join("")}
   from (${groups})`;
 }
 
@@ -163,6 +164,7 @@ export class DirectoryModel {
     const def = (await db.query<{ d: string }>("select pg_get_functiondef('public.is_free_mail(text)'::regprocedure) as d")).rows[0]?.d ?? "";
     m.freeMail = freeMailFromDefinition(def);
     await m.loadTrust();
+    await m.ensureSchemaStubs();
     store.onPurge = (erased) => m.purge(erased);
     store.onDatasetDeleted = (id) => m.datasetDeleted(id);
     return m;
@@ -179,6 +181,25 @@ export class DirectoryModel {
       this.macros = sql;
     }
     return this.trust;
+  }
+
+  /** The empty files with today's columns every read lists beside the real ones (schema.ts). */
+  async ensureSchemaStubs(): Promise<void> {
+    const c = await this.connect();
+    try {
+      const root = this.store.root;
+      const delta = [...PEOPLE_COLUMNS, ["deleted", "boolean"], ["seq", "bigint"]] as const;
+      await ensureStub(c, root, "people", typedEmpty(PEOPLE_COLUMNS), specOf(PEOPLE_COLUMNS));
+      await ensureStub(c, root, "people-delta", typedEmpty(delta), specOf(delta));
+      const source: [string, string][] = [["person_id", "bigint"], ["dataset_id", "varchar"], ["row", "bigint"], ["imported_at", "timestamp"],
+        ...MERGE_FIELDS.map((f) => [f, "varchar"] as [string, string]), ["tok", "varchar"], ["tk", PROV_TYPE], ["region_blocked", "boolean"], ["extra", "varchar"]];
+      await ensureStub(c, root, "source", typedEmpty(source), specOf(source));
+      const rowsSql = `select ${SEARCH_COLUMNS.join(", ")} from ${searchRowsSql(`(${typedEmpty(PEOPLE_COLUMNS)})`, null)}`;
+      await ensureStub(c, this.search.root, "search", rowsSql, SEARCH_COLUMNS.join(","));
+      await ensureStub(c, this.search.root, "search-delta", `select *, false as deleted, 0::bigint as seq from (${rowsSql})`, `${SEARCH_COLUMNS.join(",")},deleted,seq`);
+    } finally {
+      c.closeSync();
+    }
   }
 
   async connect(): Promise<DuckDBConnection> {
@@ -212,7 +233,7 @@ export class DirectoryModel {
     if (!files.length)
       return `(select null::bigint as person_id, null::varchar as dataset_id, null::bigint as row, null::timestamp as imported_at, ${MERGE_FIELDS.map((f) => `null::varchar as ${f}`).join(", ")},
         null::varchar as tok, null::${PROV_TYPE} as tk, null::boolean as region_blocked, null::varchar as extra where false)`;
-    return `(select ${SOURCE_COLUMNS} from read_parquet([${files.map(lit).join(", ")}], union_by_name = true, hive_partitioning = false))`;
+    return `(select ${SOURCE_COLUMNS} from read_parquet(${withStub(this.store.root, "source", files)}, union_by_name = true, hive_partitioning = false))`;
   }
 
   sourceFiles(): string[] {

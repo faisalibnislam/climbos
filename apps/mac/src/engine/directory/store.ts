@@ -3,6 +3,7 @@ import { join } from "node:path";
 import type { DuckDBConnection } from "./duck";
 import { latestPerKey, lit, partitionBudgetSql, partitionedCopy, rows, type Duck } from "./duck";
 import { EMAILS_TYPE, PROV_TYPE } from "./model";
+import { withStub } from "./schema";
 
 // The Directory's people on this computer (docs/Plan.md 10.7, 10.17): Parquet
 // files under <data>/directory/people/v<N>/part=<country>/, one folder per
@@ -50,6 +51,11 @@ export const PEOPLE_COLUMNS = [
   ["merged_ids", "bigint[]"],
   // Every address the person has: source, kind (work, personal, role inbox) and verification.
   ["emails", EMAILS_TYPE],
+  // Added 2026-12-02 (merge fields, model.ts); older files read them as empty through the schema stub (schema.ts).
+  ["job_start_date", "varchar"],
+  ["seniority", "varchar"],
+  ["department", "varchar"],
+  ["geo", "varchar"],
 ] as const;
 
 /** People per file block (see writeVersion). */
@@ -152,14 +158,14 @@ export class DirectoryStore {
   /** The people of a version's files alone (no deltas). */
   baseSql(dir: string | null = this.manifest.people): string {
     if (!dir) return `(select ${PEOPLE_COLUMNS.map(([c, t]) => `null::${t} as ${c}`).join(", ")} where false)`;
-    return `(select ${PEOPLE_COLUMN_LIST} from read_parquet(${lit(join(this.root, dir, "**", "*.parquet"))}, hive_partitioning = true, union_by_name = true))`;
+    return `(select ${PEOPLE_COLUMN_LIST} from read_parquet(${withStub(this.root, "people", [join(this.root, dir, "**", "*.parquet")])}, hive_partitioning = false, union_by_name = true))`;
   }
 
   /** The newest delta row per id (with `deleted`), or null when there are none. */
   deltaSql(): string | null {
     const files = this.manifest.delta ?? [];
     if (!files.length) return null;
-    return latestPerKey(`read_parquet([${files.map((f) => lit(join(this.root, f))).join(", ")}], union_by_name = true)`, "id");
+    return latestPerKey(`read_parquet(${withStub(this.root, "people-delta", files.map((f) => join(this.root, f)))}, union_by_name = true, hive_partitioning = false)`, "id");
   }
 
   /** A FROM-able relation with the current people (no rows before the first import): the version, overlaid with its deltas. */

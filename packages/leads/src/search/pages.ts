@@ -6,6 +6,7 @@
 
 import { COMPANY_NOUNS, norm } from "./lexicon";
 import { chipId, type Chip, type Field, type PageId, type Range } from "./types";
+import { nearFromParam, timeInRoleFromParam } from "../directory-fields";
 
 export const PAGE_LABEL: Record<PageId, string> = {
   find: "Find",
@@ -21,10 +22,10 @@ export const PAGE_LABEL: Record<PageId, string> = {
 const COMPANY_FIELDS: Field[] = ["industry", "city", "company", "technology", "technology_not", "signal_kind", "topic", "intent", "min_score", "has_email", "email_verified", "enriched"];
 
 const PAGE_FIELDS: Record<PageId, Field[]> = {
-  find: ["title", "title_like", "seniority", "department", "industry", "industry_not", "country", "state", "city", "company", "company_not", "technology", "employees", "revenue", "founded", "has_email", "email_verified", "has_phone", "has_linkedin"],
+  find: ["title", "title_like", "seniority", "department", "industry", "industry_not", "country", "state", "city", "company", "company_not", "technology", "employees", "revenue", "founded", "has_email", "email_verified", "has_phone", "has_linkedin", "time_in_role", "near"],
   companies: COMPANY_FIELDS,
   lists: COMPANY_FIELDS,
-  people: ["title", "title_like", "seniority", "company", "has_email", "email_verified"],
+  people: ["title", "title_like", "seniority", "company", "has_email", "email_verified", "time_in_role", "near"],
   signals: ["signal_kind", "topic", "since_days", "min_score", "company", "status"],
   intent: ["intent", "trend", "topic", "min_score", "company"],
   opportunities: ["status", "min_score", "company"],
@@ -175,6 +176,18 @@ function dirSlot(f: DirectoryFilters, c: Pick<Chip, "field" | "values" | "range"
       return flag("hasLinkedin");
     case "email_verified":
       return list(() => p.emailStatus, (v) => (p.emailStatus = v), ["valid"]);
+    case "time_in_role": {
+      const t = timeInRoleFromParam(c.values[0]);
+      if (add) p.timeInRole = t ?? undefined;
+      else if (t && JSON.stringify(p.timeInRole) === JSON.stringify(t)) delete p.timeInRole;
+      return;
+    }
+    case "near": {
+      const n = nearFromParam(c.values[0]);
+      if (add) p.near = n ?? undefined;
+      else if (n && p.near && (p.near as { lat?: number }).lat === n.lat && (p.near as { lng?: number }).lng === n.lng) delete p.near;
+      return;
+    }
     default:
       return;
   }
@@ -228,7 +241,7 @@ export function removeFromDirectory(filters: DirectoryFilters, chip: StoredChip)
 export const SMART_PARAMS: Record<Exclude<PageId, "find">, string[]> = {
   companies: ["q", "category", "city", "tech_any", "tech_none", "signal", "topic", "intent", "min_score", "has_email", "enriched"],
   lists: ["q", "category", "city", "tech_any", "tech_none", "signal", "topic", "intent", "min_score", "has_email", "enriched"],
-  people: ["q", "role", "roles", "seniority", "has_email"],
+  people: ["q", "role", "roles", "seniority", "has_email", "tir", "near"],
   signals: ["q", "kind", "topic", "since_days", "min_strength", "status"],
   intent: ["q", "band", "trend", "topic", "min_intent"],
   opportunities: ["q", "status", "min_score"],
@@ -291,6 +304,12 @@ export function toParams(page: Exclude<PageId, "find">, text: string, chips: Chi
         break;
       case "people:has_email":
         out.has_email ??= "any";
+        break;
+      case "people:time_in_role":
+        out.tir = one(c);
+        break;
+      case "people:near":
+        out.near = one(c);
         break;
       case "companies:enriched":
         out.enriched = one(c);

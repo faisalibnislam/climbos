@@ -11,6 +11,7 @@ import type { DirectoryStore } from "../directory/store";
 import type { LocalPg } from "../local-supabase/pg";
 import { Paused, Permanent, type DataJobContext } from "./jobs";
 import { datasetSourceFiles, rowHashSql, STAGE_KEY } from "./runs";
+import { withStub } from "../directory/schema";
 
 // Re-importing a dataset applies only what changed (docs/Plan.md 10.20), on
 // the merged-records layer (directory/merged.ts):
@@ -217,10 +218,10 @@ export async function applyDataset(
     cp.people_before = store.manifest.totals.people;
     const oldRel = cp.old_files.length
       ? `(select filename as file, row, person_id, case when email is not null then 'e:' || email when linkedin_url is not null then 'l:' || linkedin_url end as k, ${rowHashSql("")} as h
-           from read_parquet([${cp.old_files.map(lit).join(", ")}], filename = true, union_by_name = true, hive_partitioning = false) where dataset_id = ${ds})`
+           from read_parquet(${withStub(store.root, "source", cp.old_files)}, filename = true, union_by_name = true, hive_partitioning = false) where dataset_id = ${ds})`
       : "(select null::varchar as file, null::bigint as row, null::bigint as person_id, null::varchar as k, null::varchar as h where false)";
     // Rows the import keeps: usable, and (unless the dataset keeps them) not region-blocked.
-    const newRel = `(select ord, ${STAGE_KEY} as k, ${rowHashSql("")} as h from read_parquet(${lit(stageGlob)}) where reason is null ${o.keepBlocked ? "" : "and not region_blocked"})`;
+    const newRel = `(select ord, ${STAGE_KEY} as k, ${rowHashSql("", false, true)} as h from read_parquet(${lit(stageGlob)}) where reason is null ${o.keepBlocked ? "" : "and not region_blocked"})`;
     await conn.run(`create or replace temp table d_old as select * from ${oldRel}`);
     await conn.run(`create or replace temp table d_new as select * from ${newRel}`);
     const all = o.mode === "all";
@@ -325,11 +326,12 @@ export async function applyDataset(
       for (const f of cp.old_files ?? []) {
         if (!existsSync(f)) continue;
         const gone = `(dataset_id = ${ds} and (row::varchar || '|' || ${rowHashSql("")}) in (select row::varchar || '|' || h from ${removed} where file = ${lit(f)}))`;
-        const [hit] = await rows<{ n: number; rest: number }>(conn, `select count(*) filter (where ${gone}) as n, count(*) filter (where not ${gone}) as rest from read_parquet(${lit(f)})`);
+        // Through the schema stub: a file written before a column existed (directory/schema.ts) reads it as empty.
+        const [hit] = await rows<{ n: number; rest: number }>(conn, `select count(*) filter (where ${gone}) as n, count(*) filter (where not ${gone}) as rest from read_parquet(${withStub(store.root, "source", [f])}, union_by_name = true, hive_partitioning = false)`);
         if (!hit!.n) continue;
         if (!hit!.rest) rmSync(f, { force: true });
         else {
-          await conn.run(`copy (select * from read_parquet(${lit(f)}) where not ${gone}) to ${lit(`${f}.tmp`)} (format parquet, compression zstd, row_group_size 100000)`);
+          await conn.run(`copy (select * from read_parquet(${withStub(store.root, "source", [f])}, union_by_name = true, hive_partitioning = false) where not ${gone}) to ${lit(`${f}.tmp`)} (format parquet, compression zstd, row_group_size 100000)`);
           renameSync(`${f}.tmp`, f);
         }
       }

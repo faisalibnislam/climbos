@@ -123,10 +123,15 @@ export async function syncRuns(db: PGlite, store: DirectoryStore): Promise<numbe
 /** The fields a row's hash covers: every merged field the import keeps (email_status comes from checks, not the file). */
 export const HASH_FIELDS = MERGE_FIELDS.filter((f) => f !== "email_status");
 
-/** md5 of a normalised row; with `hideBlocked`, a region-blocked row's fields count as empty, as the import stores them. */
-export function rowHashSql(alias: string, hideBlocked = false): string {
+/**
+ * md5 of a normalised row; with `hideBlocked`, a region-blocked row's fields count as empty, as the import stores them.
+ * `staged`: a staged row (normalise.ts output), whose seniority and department include the title's reading; the
+ * stored source row keeps only what a seniority or department column said (seniority_column, department_column).
+ */
+export function rowHashSql(alias: string, hideBlocked = false, staged = false): string {
   const a = alias ? `${alias}.` : "";
-  const v = (col: string) => (hideBlocked ? `case when not ${a}region_blocked then ${a}${col} end` : `${a}${col}`);
+  const col = (f: string) => (staged && (f === "seniority" || f === "department") ? `${f}_column` : f);
+  const v = (f: string) => (hideBlocked ? `case when not ${a}region_blocked then ${a}${col(f)} end` : `${a}${col(f)}`);
   return `md5(concat_ws(chr(31), ${[...HASH_FIELDS, "extra"].map((f) => `coalesce(${v(f)}, chr(30))`).join(", ")}, ${a}region_blocked::varchar))`;
 }
 

@@ -154,5 +154,16 @@
 {"q":"hot leads hiring","page":"lists","lang":"en","chips":{"intent":["high"],"signal_kind":["hiring"]}},
 {"q":"vets in Denver","page":"lists","lang":"en","chips":{"industry":["Veterinary Services"],"city":["US:Denver"]}},
 {"q":"insurance brokers in Dublin","page":"lists","lang":"en","chips":{"industry":["Insurance"],"city":["IE:Dublin"]}},
-{"q":"breweries using Shopify","page":"lists","lang":"en","chips":{"industry":["Breweries"],"technology":["Shopify"]}}
+{"q":"breweries using Shopify","page":"lists","lang":"en","chips":{"industry":["Breweries"],"technology":["Shopify"]}},
+{"q":"CTOs who started this year","page":"find","lang":"en","chips":{"title":["CTO"],"time_in_role":["2026-01-01.."]}},
+{"q":"new VPs of sales in the last 6 months","page":"find","lang":"en","chips":{"seniority":["vp"],"department":["sales"],"time_in_role":["6m"]}},
+{"q":"marketing directors who joined last year","page":"find","lang":"en","chips":{"seniority":["director"],"department":["marketing"],"time_in_role":["2025-01-01..2025-12-31"]}},
+{"q":"newly appointed CFOs in Texas","page":"find","lang":"en","chips":{"title":["CFO"],"state":["US:TX"],"time_in_role":["3m"]}},
+{"q":"founders in role for more than 5 years","page":"find","lang":"en","chips":{"seniority":["founder"],"time_in_role":["3y+"]}},
+{"q":"sales managers near Chicago","page":"find","lang":"en","chips":{"seniority":["manager"],"department":["sales"],"near":["41.88,-87.63,50|km,Chicago, IL"]}},
+{"q":"CTOs within 50 miles of Austin","page":"find","lang":"en","chips":{"title":["CTO"],"near":["30.27,-97.74,80.5|mi,Austin, TX"]}},
+{"q":"engineers within 25 km of Toronto with verified emails","page":"find","lang":"en","chips":{"department":["engineering"],"near":["43.65,-79.38,25|km,Toronto, ON"],"email_verified":["true"]}},
+{"q":"CTOs who started this year","page":"people","lang":"en","chips":{"title":["CTO"],"time_in_role":["2026-01-01.."]}},
+{"q":"VPs near Boston","page":"people","lang":"en","chips":{"seniority":["vp"],"near":["42.36,-71.06,50|km,Boston, MA"]}},
+{"q":"companies founded in 2015","page":"find","lang":"en","chips":{"founded":["2015-2015"]}}
 ]

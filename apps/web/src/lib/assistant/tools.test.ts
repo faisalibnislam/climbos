@@ -98,7 +98,7 @@ function fakeSupabase(rows: Record<string, unknown> = {}) {
     const q: Q = { table, filters: [] };
     calls.push(q);
     const c: Record<string, unknown> = {};
-    for (const m of ["select", "eq", "in", "order", "limit", "or", "is"]) c[m] = (...a: unknown[]) => (q.filters.push([m, ...a]), c);
+    for (const m of ["select", "eq", "in", "order", "limit", "or", "is", "not"]) c[m] = (...a: unknown[]) => (q.filters.push([m, ...a]), c);
     c.maybeSingle = async () => ({ data: rows[table] ?? null });
     c.then = (res: (v: unknown) => void) => res({ data: Array.isArray(rows[table]) ? rows[table] : [] });
     return c;
@@ -308,6 +308,31 @@ describe("assistant tools", () => {
     await tool("search_directory").run({ query: "marketing managers in Texas", limit: 5 }, c);
     const body = (sb.rpc.mock.calls as unknown as [string, unknown][]).find((x) => x[0] === "climbos_directory_search")![1] as unknown as { person?: { states?: string[] } };
     expect(body.person?.states?.length).toBeGreaterThan(0);
+  });
+
+  it("search_directory filters by Time in role and distance, and says how long each person has been in role", async () => {
+    const start = new Date(Date.now() - 40 * 86_400_000).toISOString().slice(0, 7);
+    const sb = fakeSupabase({ "rpc:climbos_directory_search": { total: 1, people: [{ id: 7, full_name: "Ann Ash", job_title: "CTO", job_start_date: start, company: null }] } });
+    const c = ctx({ supabase: sb as never });
+    const r = await tool("search_directory").run({ time_in_role: "3m", near: "Austin", within: 50, unit: "mi", limit: 5 }, c);
+    const body = (sb.rpc.mock.calls as unknown as [string, unknown][]).find((x) => x[0] === "climbos_directory_search")![1] as { person?: Record<string, unknown> };
+    expect(body.person?.timeInRole).toEqual({ preset: "3m" });
+    expect(body.person?.near).toMatchObject({ lat: 30.27, lng: -97.74, km: 80.5, unit: "mi", label: "Austin, TX" });
+    expect((r as { data: { people: { in_role: string }[] } }).data.people[0]!.in_role).toMatch(/^In role since [A-Z][a-z]{2} \d{4} \(/);
+    // A custom range, and the query read by smart search.
+    await tool("search_directory").run({ query: "CTOs who started this year", started_to: "2026-06-30", limit: 5 }, c);
+    const b2 = (sb.rpc.mock.calls as unknown as [string, unknown][]).filter((x) => x[0] === "climbos_directory_search").at(-1)![1] as { person?: Record<string, unknown> };
+    expect(b2.person?.timeInRole).toBeTruthy();
+    expect(await tool("search_directory").run({ near: "Atlantis", limit: 5 }, c)).toMatchObject({ ok: false });
+  });
+
+  it("explain_record names people new in their role", async () => {
+    const start = new Date(Date.now() - 30 * 86_400_000).toISOString().slice(0, 10);
+    const c = ctx({}, { companies: { id: "c1", name: "Acme" }, contacts: [{ id: "p1", full_name: "Ann Ash", role: "CTO", job_start_date: start }, { id: "p2", full_name: "Bob Old", role: "CFO", job_start_date: "2015" }] });
+    const r = await tool("explain_record").run({ company_id: "11111111-1111-4111-8111-111111111111" }, c);
+    expect(r.ok).toBe(true);
+    expect((r as { summary: string }).summary).toMatch(/New in role: Ann Ash \(CTO\), since [A-Z][a-z]{2} \d{4}/);
+    expect((r as { data: { people_in_role: unknown[] } }).data.people_in_role).toHaveLength(2);
   });
 
   describe("undo_merge", () => {

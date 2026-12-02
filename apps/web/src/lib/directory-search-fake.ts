@@ -23,9 +23,27 @@ import {
   type SearchRequest,
   type SearchResponse,
 } from "./directory-search";
+import { findPlaces, haversineKm, jobStartDay, TIME_IN_ROLE_PRESETS, timeInRoleRange, type TimeInRole } from "@climbos/leads/directory-fields";
+
+/** A start i months before November 2026: a day, a month or a year; every fifth person has none. */
+function fakeJobStart(i: number): string | null {
+  if (i % 5 === 4) return null;
+  const months = (i * 7) % 120;
+  const d = new Date(Date.UTC(2026, 10 - months, 1 + (i % 27)));
+  const y = d.getUTCFullYear(), m = String(d.getUTCMonth() + 1).padStart(2, "0"), day = String(d.getUTCDate()).padStart(2, "0");
+  return i % 3 === 0 ? `${y}-${m}-${day}` : i % 3 === 1 ? `${y}-${m}` : String(y);
+}
+
+const inRole = (t: TimeInRole, start: string | null | undefined) => {
+  const day = jobStartDay(start);
+  if (!day) return false;
+  const r = timeInRoleRange(t);
+  return (!r.from || day >= r.from) && (!r.to || day <= r.to);
+};
 
 export type FakeCompanyExtras = { technologies: string[]; founded: number | null };
-export type FakePerson = DirectoryPerson & { _company: FakeCompanyExtras };
+/** `_geo`: the rounded centre the engine keeps (never sent to the interface). */
+export type FakePerson = DirectoryPerson & { _company: FakeCompanyExtras; _geo?: { lat: number; lng: number } | null };
 
 // A small seeded generator, so the same seed gives the same people.
 function rng(seed: number) {
@@ -103,7 +121,13 @@ export function samplePeople(count = 240, seed = 7): FakePerson[] {
       sources: 1 + Math.floor(r() * 3),
       updated_at: new Date(Date.UTC(2026, 10, 1 + (i % 28))).toISOString(),
       in_workspace: i % 17 === 0,
+      // Without drawing from the generator (the seeded people stay the same): most have a start, at each precision.
+      job_start_date: fakeJobStart(i),
       _company: { technologies: c.technologies, founded: c.founded },
+      _geo: (() => {
+        const place = findPlaces(`${c.city}, ${c.country}`)[0];
+        return place ? { lat: place.lat, lng: place.lng } : null;
+      })(),
     };
   });
 }
@@ -153,6 +177,8 @@ export function matches(p: FakePerson, f: DirectorySearchFilters, skip: Skip = n
   if (skip !== "revenue_band" && !inRange(cf.revenue, p.company?.revenue)) return false;
   if (skip !== "technologies" && cf.technologies?.length && !cf.technologies.some((t) => p._company.technologies.some((x) => lc(x) === lc(t)))) return false;
   if (!inRange(cf.founded, p._company.founded)) return false;
+  if (skip !== "time_in_role" && pf.timeInRole && !inRole(pf.timeInRole, p.job_start_date)) return false;
+  if (pf.near && (!p._geo || haversineKm(p._geo.lat, p._geo.lng, pf.near.lat, pf.near.lng) > pf.near.km)) return false;
   return true;
 }
 
@@ -168,6 +194,8 @@ function facetValues(p: FakePerson, name: FacetName): (string | null)[] {
     case "email_status": return [p.email_status];
     case "email_class": return [p.email_class];
     case "technologies": return p._company.technologies;
+    // Presets overlap (the last 3 months are in the last 12): a person counts in each that holds them.
+    case "time_in_role": return TIME_IN_ROLE_PRESETS.filter((preset) => inRole({ preset }, p.job_start_date));
   }
 }
 

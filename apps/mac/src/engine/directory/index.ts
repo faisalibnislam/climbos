@@ -16,6 +16,7 @@ import { platformSecrets, type SecretStore } from "./secrets";
 import type { CleanModels } from "@climbos/leads/directory-clean";
 import { makeLocalDirectoryAiClean, queueAiClean, type CleanThrottle } from "./ai-clean/job";
 import { DirectoryStore } from "./store";
+import { makeLocalPromoteExtras, queuePromoteExtras } from "./promote";
 
 // The climbOS Directory in the Mac app: people in Parquet under
 // <data>/directory, searched and imported with DuckDB; PGlite keeps the
@@ -81,6 +82,8 @@ export async function openLocalDirectory(opts: {
   const model = await DirectoryModel.open(store, opts.pg.db, opts.log);
   // Change rows made here or received from teammates are folded in as they arrive.
   model.startAutoApply();
+  // Job start dates and geo locations an earlier import could only keep as extras are promoted once, in the background.
+  if (store.manifest.people) void queuePromoteExtras(opts.pg.db, root).catch((e: unknown) => opts.log.warn("promote extras: not queued", { error: String(e) }));
   // Directories built before stage 2 get their keyword index in the background.
   void model.ensureText().catch((e: unknown) => opts.log.warn("search index build failed", { error: String(e) }));
   // Saved database connections: details in a file, passwords in the Keychain.
@@ -121,6 +124,8 @@ export async function openLocalDirectory(opts: {
       directory_delete: thenRecycle(deleteTask),
       directory_enrich: thenRecycle(makeLocalDirectoryEnrich({ ...opts.enrich, db: opts.pg.db, model })),
       directory_rebuild: thenRecycle(makeLocalDirectoryRebuild({ db: opts.pg.db, model })),
+      // Kept job start and geo columns promoted into their fields, once (promote.ts).
+      directory_promote_extras: thenRecycle(makeLocalPromoteExtras({ db: opts.pg.db, model })),
       // A company-only dataset (People Data Labs' free company dataset): download, unpack, read, build companies.
       directory_company_import: thenRecycle(makeLocalCompanyImport({ db: opts.pg.db, store, model, log: opts.log })),
       // A bulk "Merge" or "Not the same" too big to decide in the request (bulk.ts).

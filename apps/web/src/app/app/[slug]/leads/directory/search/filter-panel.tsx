@@ -39,6 +39,7 @@ import {
   type SectionId,
 } from "@/lib/directory-search";
 import { CountBadge } from "./parts";
+import { DistancePicker, TimeInRolePicker } from "@/components/leads/role-time-filters";
 import { TermInput, type Suggestion } from "./term-input";
 
 // Places people can be searched in (the Directory leaves out the EU, EEA, UK and Switzerland).
@@ -228,6 +229,14 @@ export function FilterPanel({ filters, onChange, facets, inSheet = false }: Prop
         <CheckList options={withFacet(DEPARTMENTS, facet("department"), departmentLabel)} values={p.department} onChange={(department) => setPerson({ department })} />
       </Section>
 
+      <Section id="role_time" count={counts.role_time} onClear={() => clear("role_time")}>
+        <TimeInRolePicker
+          value={p.timeInRole}
+          onChange={(timeInRole) => setPerson({ timeInRole })}
+          counts={facets.time_in_role ? Object.fromEntries(facets.time_in_role.map((b) => [b.value, b.count])) : undefined}
+        />
+      </Section>
+
       <Section id="location" count={counts.location} onClear={() => clear("location")}>
         <Label>Country</Label>
         <TermInput
@@ -243,6 +252,10 @@ export function FilterPanel({ filters, onChange, facets, inSheet = false }: Prop
         <TermInput label="States or regions" placeholder="Any state" values={p.states ?? []} onChange={(states) => setPerson({ states })} suggestions={suggestionsFrom(facet("state"))} />
         <Label>City</Label>
         <TermInput label="Cities" placeholder="Any city" values={p.cities ?? []} onChange={(cities) => setPerson({ cities })} />
+      </Section>
+
+      <Section id="distance" count={counts.distance} onClear={() => clear("distance")}>
+        <DistancePicker value={p.near} onChange={(near) => setPerson({ near })} />
       </Section>
 
       <Section id="company" count={counts.company} onClear={() => clear("company")}>

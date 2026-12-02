@@ -700,3 +700,59 @@ Opportunities: by default a candidate needs the buyers' industry, place and size
 ### Performance
 
 `PROFILE_PERF=<file> npx vitest run tests/profile-perf.test.ts` (5,000 fixture companies, 15,000 signals, PGlite, loaded M5 Pro, 2026-12-02): the first re-rank (all four stages) 6.8 s; a pains change (relevance, scores, opportunities; no fit) 4.5 s; a who-buys change (fit, scores, opportunities; no relevance) 9.7 s. Each page of 500 is its own transaction, so the event loop and the screens stay free. `profileTargets()` 0.05 ms a call; `signalRelevance()` 9 µs a signal. The why lines cost three small reads for the rows on screen (at most 100).
+
+## 14. Job start date and geo location
+
+Two Directory person fields the owner asked for on 2026-12-02 ("job start selector dropdown", "geo location selector dropdown"), end to end. Shared code: `packages/leads/src/directory-fields/` (export `@climbos/leads/directory-fields`), browser-safe, used by the import, the engine, Find, People, smart search and the assistant.
+
+### Import: the field catalogue and suggestions
+
+- **Targets** (`DIRECTORY_FIELDS` in `packages/leads/src/directory.ts`, labels and groups in `DIRECTORY_FIELD_CATALOGUE`): new **Job start date**, **Geo location**, **Latitude** and **Longitude** (a pair), and **Seniority** and **Department** columns, beside the existing ones. `mappingTargetOptions()` is the dropdown's list.
+- **`suggestMapping(headers, sampleRows)`** returns `{ mapping, suggestions }`: per column the target, a confidence and why ("From the header", "From the header and the values (5 of 5 fit)", "From the values: 9 of 10 look like email"). Headers are matched exactly, then with a person prefix stripped (`person_location_city` -> City); a company prefix (`organization_`, `company_`) only ever matches company fields, so `organization_location_city` stays extra. Weaker clues inside longer headers (`*_geojson`, "start date", "seniority", "functions"). Then a value sniff (emails, LinkedIn links, coordinates, standard seniority and department values, dates when the header says start/since/joined, phones, domains); values alone stay below 0.8. Each field goes to one column, the surest first; half a latitude/longitude pair stays extra. Admin › Directory's import dialog reads it through `apps/web/src/app/admin/directory/mapping-adapter.ts`.
+- **Seniority and department values** (`mapSeniorityValue`, `mapDepartmentValue`): standard keys and labels, a word list (Apollo's functions: `media_and_commmunication` -> Marketing, `business_development` -> Sales, `product_management` -> Product, `medical_health` -> Medical and health), then the Directory clean-up's title rules. A column's value wins over what the title suggests (`seniority_column`, `department_column` on the row; merge fields `seniority` and `department`; search falls back to the AI clean-up's reading of the title, then the title rules).
+
+### Job start date
+
+- **Parsing** (`parseJobStart`): `2017-06-01`, `2017-06`, `06/2017`, `Jun 2017`, `June 2017`, `2017`, `2017/6/1`, `6/1/2017` (month first unless the first number can't be a month), `1 June 2017`, ISO timestamps and Excel day numbers (42887 = 1 Jun 2017). Stored with its precision as an ISO date of reduced precision: day, month or year. Future dates (the earliest possible day after today) and dates before 1950 are refused, as are unreadable ones; the import counts them (`job_start_bad`, "left out N job start dates in the future, before 1950 or unreadable") and the ones written another way (`job_start`).
+- **Filters** read a month as its 1st and a year as 1 January (`jobStartDay`; DuckDB `JOB_START_DAY` in `searchtable.ts`, Postgres `public.job_start_day()`).
+- **Display** (`roleSinceText`): "In role since Jun 2017 (8 yrs)", "In role since 2017 (9 yrs)", "under a month"; a year-only start never claims months. Nothing at all when unknown. Find's rows (a quiet line under seniority), the person sheet (header line and a "Started in role" row with the full day), Leads › People's rows and the person page.
+- **Which source wins:** a merge field (`job_start_date` in `MERGE_FIELDS`, with provenance): verified, then source trust, then newer. An edit is parsed the same way (`climbos_directory_edit`). Added people copy it to `contacts.job_start_date` (a trigger on `directory_reveals`), and later changes reach linked contacts (`SHARED_CONTACT_FIELDS`).
+
+### Time in role
+
+Presets: started in the last 3, 6 or 12 months, 1–3 years in role, 3+ years in role, or a custom range of start days (the app's date pickers). `timeInRoleRange()` turns them into start-day ranges on today (3m: today − 3 months … today; 1–3y: today − 36 months … today − 12 months; 3y+: up to today − 36 months). Find and the Directory search: `person.timeInRole`, facet `time_in_role` (one count per preset, overlapping, with the other filters applied), address `tir=3m` or `tir=2024-01-01..2024-06-30`, saved with saved searches. People: `contact_search(f.time_in_role)`, counts from `contact_filter_counts()`, the same address key.
+
+### New in role (signal)
+
+- **Kind** `new_in_role` (category leadership, base strength 0.75, label "New in role"; in `SIGNAL_KINDS`, `KIND_CATEGORY`, `TRIGGER_LABEL` "Someone new in a buying role", and the SQL lists). A contact with a company whose start (day or month precision; a year alone is too rough) is within 90 days gets one signal per start (trigger `contacts_new_in_role`, dedupe `role:<contact>:<start>`), dated from the start (`event_at`), titled "Started as Chief Technology Officer in Oct 2026", with `contact_id`.
+- **Freshness** (`KIND_DECAY.new_in_role`): 100% to 30 days, 85% to 60, 60% to 90, 10% to 180, then nothing. It counts in Signal, Intent (by relevance), Timing and Opportunity like any other evidence.
+- **Profile-driven:** `signalRelevance` reads the title from the signal and, when it fits a buyer role of the business profile (`buyerRoleMatch`, by function and seniority), lifts relevance to at least 0.85 with "a buyer you target (CTO)" in why suggested. A team that chose it as a trigger gets the trigger lift too.
+
+### Geo location
+
+- **Parsing** (`parseGeo`): a point (`40.71, -74.01` or `-74.01, 40.71`), an area's two corners (`-74.26,40.92; -73.70,40.50`, Apollo's `person_location_geojson`), GeoJSON (Point, Polygon, MultiPolygon, Feature: the box and the centroid), WKT `POINT(lng lat)`, or separate latitude and longitude columns. The order of two numbers is read by range, then by the row's country column (the country's box from the place list), then by the nearer known place; otherwise a point is lat,lng and corners lng,lat. Stored as `lat,lng` or `lat,lng;s,w,n,e`, **rounded to two decimals (about 1 km), never more precise**, and never shown raw. Unreadable values are counted (`geo_bad`).
+- **Filling missing places** (`nearestPlace`, `GEO_FILL_KM` 30): a blank city and region come from the nearest listed place in the row's country, a blank country from the nearest place; their provenance is `geo:<source>` with trust 25 (`DEFAULT_TRUST.from_geo`), below a file's own columns (50), so a file's value always wins. A country from coordinates blocks like any other (EU, EEA, UK, Switzerland).
+- **Distance filter:** "Within 25 / 50 / 100 km or mi of <place>": a city from the offline place list in the app's combobox, the unit by the Mac's region (miles in the US and UK, a km/mi switch), kept in the address (`near=lat,lng,km|unit,label`) and saved searches. The engine filters the search table's rounded `geo_lat`/`geo_lng`: a box first (split across the antimeridian), then the great-circle distance (`nearSql`); People uses `public.geo_within()`. People without a location aren't included.
+- **Place list** (`directory-fields/places-data.ts`): a **starter list** of about 300 large cities written for climbOS, offline. To be replaced by GeoNames cities15000 (CC BY 4.0, credit in NOTICE) once the owner approves the download; the format and callers stay the same.
+
+### Smart search
+
+On Find and People only: "CTOs who started this year" -> Title CTO + Time in role "Started since 1 Jan 2026"; "new VPs of sales in the last 6 months" -> VP + Sales + "Last 6 months"; "who joined last year", "started in 2024", "newly appointed", "in role for more than 5 years"; "near Chicago" -> within 50 km (30 mi where miles are used); "within 50 miles of Austin". These patterns run before the date patterns (which would read "this year" as Signals' When). "new companies", "founded in 2015" and "New York" are unchanged; on Signals "new CEO" stays a leadership signal. Gate (`--gate search`, rules only): 11 new cases (Find, People and a founded control); time_in_role 100/100, near 100/100; overall rules all 94.8 / 97.1% (was 94.5 / 96.9%), held-out 93.9 / 95.0% (was 93.4 / 94.5%), 167 queries.
+
+### Assistant
+
+`search_directory` takes `time_in_role`, `started_from`/`started_to`, `near` (a city name from the place list), `within` and `unit`, and returns each person's "In role since …"; `smart_search` reads the same phrases. `explain_record` lists the company's people with their time in role and names those new in role in its summary (it also reads the real signal and opportunity columns now).
+
+### Existing data: promoting kept columns
+
+Files imported before these targets kept `job_start_date` and `person_location_geojson` as extras. A one-time background Directory job, `directory_promote_extras` (`promote.ts`, queued when climbOS opens a directory without `promote-extras.json`), finds such extra keys with the same suggestions, reads their values as an import would, adds them as supplementary source rows of the same dataset, row and token (source rows never change; places from coordinates with the `geo:` token), marks those people changed and re-merges them (incremental, or a full rebuild past 30% of the directory), with a live bar in Admin › Directory. Older Parquet files read the new columns as empty through schema stubs (`schema.ts`: an empty file with today's columns listed beside every read).
+
+### Speed (1M rows, M5 Pro shared with other builds, load average 14–19; `bench-job-start.ts`)
+
+| | Import | Engine peak RSS |
+|---|---|---|
+| main (cb26362a), the four columns kept as extras | 17.2, 17.8, 18.4, 19.5 s | 0.86–1.55 GB |
+| this branch, kept as extras | 17.1, 19.0, 19.7, 19.8 s | 0.72–1.54 GB |
+| this branch, mapped (dates, seniority, department, geo, places filled) | 16.3, 17.4, 17.6 s | 0.87–1.50 GB |
+
+No slower within the noise (mapping them is the cheaper path: the extras JSON is smaller). `suggestMapping` on 14 columns and 5 rows: 1.4–1.6 ms. Searches on the 1M directory (median, facets including Time in role): no filter 33–39 ms, Time in role 12m 9–37 ms, within 50 km of Chicago 32–35 ms (113,637 people), within 100 mi of Austin and 1–3 years 35 ms, a radius with nobody 5–7 ms.

@@ -36,6 +36,11 @@ export const CLEAN_RULES = {
   country: "filled in {n} missing countries",
   industry: "matched {n} industries to the standard list",
   size: "read company size or revenue in {n} rows",
+  job_start: "read {n} job start dates written another way",
+  job_start_bad: "left out {n} job start dates in the future, before 1950 or unreadable",
+  level_value: "matched {n} seniority or department values to the standard list",
+  geo_bad: "left out {n} unreadable geo locations",
+  place_geo: "filled in {n} places from coordinates",
 } as const;
 export type CleanRule = keyof typeof CLEAN_RULES;
 /** The rules in order: bit i of a `cleaned` mask is CLEAN_RULE_KEYS[i]. */

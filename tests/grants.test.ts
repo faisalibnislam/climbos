@@ -61,7 +61,7 @@ const AUTHENTICATED = [
   "ad_campaign_days", "ad_campaign_totals", "partner_totals",
   // Leads pages: keyset pages, select all matching, list counts, the pipeline,
   // the atomic company delete and the cheap duplicates check (20261201020000).
-  "add_companies_to_list", "company_ids_matching", "company_search", "contact_search", "delete_company", "has_duplicates",
+  "add_companies_to_list", "company_ids_matching", "company_search", "contact_filter_counts", "contact_search", "delete_company", "has_duplicates",
   "lead_list_counts", "pipeline_board", "pipeline_totals",
   // Understand pages: experiment totals in SQL (20261201011000).
   "experiment_totals", "experiment_unit_totals",

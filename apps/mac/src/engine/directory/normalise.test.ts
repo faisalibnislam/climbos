@@ -14,6 +14,7 @@ import { freeMailFromDefinition, normaliseChunk, planColumns, prepareLookups } f
 const HEADERS = [
   "Name", "First name", "Last name", "Email", "Company", "Website", "Title", "Phone", "LinkedIn", "City", "State", "Country", "Notes", "Source",
   "Zip", "Industry", "Employees", "Revenue", "Company LinkedIn", "Twitter", "Facebook", "Instagram", "YouTube", "TikTok", "Domain",
+  "Seniority", "Function", "Job start", "Geo",
 ];
 const BASE: string[][] = [
   ["Dr Sarah O'Neill, BDS", "", "", "  Sarah@Acme.COM ", "Acme Ltd", "https://www.Acme.co.uk/about", "Dentist", "+44 20 7946 0958", "", "London", "", "United Kingdom", "vip", "list A"],
@@ -46,6 +47,11 @@ const BASE: string[][] = [
   ["Ben Cohen", "", "", "ben@benjerry.com", "Ben & Jerry's", "", "Co-Founder", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", ""],
   ["Søren Ærø", "", "", "soren@sg.com", "Société Générale S.A.", "", "Directeur", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", ""],
   ["Dee Ng", "", "", "dee.ng@abc.com", "A.B.C. Supply Co.", "sites.google.com/view/abc", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", ""],
+  // Job start, seniority and department columns, geo locations (directory-fields).
+  ["Kim Park", "", "", "kim@parkco.com", "Park Co", "", "Software Engineer", "", "", "Austin", "TX", "US", "", "", "", "", "", "", "", "", "", "", "", "", "", "Entry Level", "['engineering']", "Jun 2017", "-97.75, 30.26"],
+  ["Lou Reed", "", "", "lou@reedco.com", "Reed Co", "", "CTO", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "entry", "human_resources", "2031-01-01", "-97.75, 30.26"],
+  ["Sam Hill", "", "", "sam@hillco.com", "Hill Co", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "2017", "nowhere"],
+  ["Ana Ruiz", "", "", "ana@ruizco.com", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "2019-03-04", "-74.255735, 40.9152555; -73.7002721, 40.4961154"],
   ["\u200BAnn\u00A0Lee\u200D", "", "", "ann.lee@acme.com.", "\u00C3\u00A9cole", "", "Intern", "123-456-7890", "", "Ft. Worth", "Calif.", "", "", "", "", "", "", "", "", "", "", "", "", "", ""],
 ];
 const ROWS: string[][] = BASE.map((r) => Array.from({ length: HEADERS.length }, (_, i) => JSON.parse(`"${(r[i] ?? "").replace(/"/g, '\\"')}"`) as string));

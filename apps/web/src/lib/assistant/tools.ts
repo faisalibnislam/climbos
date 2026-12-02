@@ -14,6 +14,7 @@
 // clean-up and profile suggestions (feat/local-ai, feat/ai-profiles) become
 // read tools the cloud chat calls so the heavy work stays on the Mac.
 
+import { findPlaces, isNewInRole, placeByName, placeLabel, roleSinceText, TIME_IN_ROLE_PRESETS, toKm } from "@climbos/leads/directory-fields";
 import { z } from "zod";
 import { addFromDirectory } from "@/app/directory-actions";
 import { addSelectedToList, deleteList, saveFilterList, saveLeadSettings, setCompanyInList } from "@/app/leads-enrich-actions";
@@ -134,7 +135,7 @@ const smartSearch = defineTool({
 const searchDirectory = defineTool({
   name: "search_directory",
   description:
-    "Search the climbOS Directory of people and their companies (for finding new leads). Prefer `query`, plain language read by smart search exactly as Find's search box reads it (\"heads of marketing at dental clinics in Austin with an email\"); the explicit filters are added on top. Returns people with ids (numbers) to add to leads or lists, and how the query was read. Emails show as placeholders.",
+    "Search the climbOS Directory of people and their companies (for finding new leads). Prefer `query`, plain language read by smart search exactly as Find's search box reads it (\"heads of marketing at dental clinics in Austin with an email\", \"CTOs who started this year\", \"VPs of sales within 50 miles of Austin\"); the explicit filters are added on top. time_in_role: started in the last 3m, 6m or 12m, 1-3y or 3y+ in role, or started_from/started_to (YYYY-MM-DD; a year-only start counts from 1 January). near: a city from the offline place list with within (default 50) and unit (km or mi). Returns people with ids (numbers) to add to leads or lists, each with when they started in their role, and how the query was read.",
   input: z.object({
     query: z.string().max(300).optional(),
     keywords: z.string().max(200).optional(),
@@ -150,12 +151,23 @@ const searchDirectory = defineTool({
     max_employees: z.number().int().min(0).optional(),
     technologies: z.array(z.string().max(60)).max(10).optional(),
     has_email: z.boolean().optional(),
+    time_in_role: z.enum(TIME_IN_ROLE_PRESETS).optional(),
+    started_from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    started_to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    near: z.string().max(80).optional(),
+    within: z.number().min(1).max(500).optional(),
+    unit: z.enum(["km", "mi"]).optional(),
     limit: z.number().int().min(1).max(50).default(15),
   }),
   role: "member",
   confirm: "none",
   kind: "read",
   async run(i, ctx) {
+    // A place by name from the offline place list (no geocoding calls).
+    const place = i.near ? placeByName(i.near) ?? findPlaces(i.near, 1)[0] ?? null : null;
+    if (i.near && !place) return { ok: false, error: `"${i.near}" isn't in the place list. Try a nearby large city.` };
+    const unit = i.unit ?? "km";
+    const near = place ? { lat: place.lat, lng: place.lng, km: Math.round(toKm(i.within ?? (unit === "mi" ? 30 : 50), unit) * 10) / 10, label: placeLabel(place), unit } : null;
     const explicit: DirectorySearchFilters = {
       ...(i.keywords ? { keywords: i.keywords } : {}),
       person: {
@@ -166,6 +178,8 @@ const searchDirectory = defineTool({
         ...(i.states?.length ? { states: i.states } : {}),
         ...(i.cities?.length ? { cities: i.cities } : {}),
         ...(i.has_email ? { hasEmail: true } : {}),
+        ...(i.time_in_role ? { timeInRole: { preset: i.time_in_role } } : i.started_from || i.started_to ? { timeInRole: { ...(i.started_from ? { from: i.started_from } : {}), ...(i.started_to ? { to: i.started_to } : {}) } } : {}),
+        ...(near ? { near } : {}),
       },
       company: {
         ...(i.industries?.length ? { industries: { include: i.industries } } : {}),
@@ -182,7 +196,7 @@ const searchDirectory = defineTool({
     const r = await createDirectoryClient(ctx.supabase).search(searchBody(ctx.workspaceId, filters, { limit: i.limit }), ctx.signal);
     const people = r.people.map((p) => {
       const x = p as unknown as Record<string, unknown> & { company?: Record<string, unknown> | null };
-      return { id: x.id, name: x.name ?? x.full_name, title: x.title ?? x.job_title, email: x.email ?? x.email_masked ?? null, has_phone: Boolean(x.phone ?? x.has_phone), location: [x.city, x.state, x.country].filter(Boolean).join(", ") || null, company: x.company ? { name: x.company.name, domain: x.company.domain, industry: x.company.industry, employees: x.company.employees } : null, in_leads: Boolean(x.contact_id ?? x.added) };
+      return { id: x.id, name: x.name ?? x.full_name, title: x.title ?? x.job_title, email: x.email ?? x.email_masked ?? null, has_phone: Boolean(x.phone ?? x.has_phone), location: [x.city, x.state, x.country].filter(Boolean).join(", ") || null, in_role: roleSinceText(x.job_start_date as string | null) ?? null, company: x.company ? { name: x.company.name, domain: x.company.domain, industry: x.company.industry, employees: x.company.employees } : null, in_leads: Boolean(x.contact_id ?? x.added) };
     });
     return {
       ok: true,
@@ -575,20 +589,30 @@ function manualTool(kind: "enrich" | "intent") {
 
 const explainRecord = defineTool({
   name: "explain_record",
-  description: "Read a company's scores (fit, intent, timing, opportunity), the reasons behind them, its recent signals and open opportunities, to explain why it is hot or not.",
+  description: "Read a company's scores (fit, intent, timing, opportunity), the reasons behind them, its recent signals (\"New in role\" among them), open opportunities and its people with how long they've been in their role, to explain why it is hot or not.",
   input: z.object({ company_id: uuid }),
   role: "member",
   confirm: "none",
   kind: "read",
   async run(i, ctx) {
-    const [company, scores, signals, opps] = await Promise.all([
+    const [company, scores, signals, opps, people] = await Promise.all([
       ctx.supabase.from("companies").select("id, name, domain, category, city, employees").eq("workspace_id", ctx.workspaceId).eq("id", i.company_id).maybeSingle(),
       ctx.supabase.from("company_scores").select("fit, intent, signal, timing, opportunity, band, trend, confidence, explanation, computed_at").eq("company_id", i.company_id).maybeSingle(),
-      ctx.supabase.from("company_signals").select("category, title, summary, strength, observed_at, source").eq("company_id", i.company_id).order("observed_at", { ascending: false }).limit(10),
-      ctx.supabase.from("opportunities").select("title, kind, status, value, why, created_at").eq("company_id", i.company_id).order("created_at", { ascending: false }).limit(5),
+      ctx.supabase.from("company_signals").select("kind, category, title, reason, strength, event_at, detected_at, source").eq("workspace_id", ctx.workspaceId).eq("company_id", i.company_id).order("detected_at", { ascending: false }).limit(10),
+      ctx.supabase.from("opportunities").select("problem, details, status, score, created_at").eq("workspace_id", ctx.workspaceId).eq("company_id", i.company_id).order("created_at", { ascending: false }).limit(5),
+      ctx.supabase.from("contacts").select("id, full_name, role, job_start_date").eq("workspace_id", ctx.workspaceId).eq("company_id", i.company_id).not("job_start_date", "is", null).limit(20),
     ]);
     if (!company.data) return { ok: false, error: "That company isn't in this workspace." };
-    return { ok: true, summary: `Read ${String((company.data as { name?: string }).name ?? "the company")}'s scores and signals.`, data: { company: company.data, scores: scores.data, signals: signals.data ?? [], opportunities: opps.data ?? [] } };
+    const inRole = ((people.data ?? []) as { id: string; full_name: string | null; role: string | null; job_start_date: string | null }[])
+      .map((p) => ({ id: p.id, name: p.full_name, title: p.role, in_role: roleSinceText(p.job_start_date), new_in_role: isNewInRole(p.job_start_date) }))
+      .filter((p) => p.in_role);
+    const fresh = inRole.filter((p) => p.new_in_role);
+    const name = String((company.data as { name?: string }).name ?? "the company");
+    return {
+      ok: true,
+      summary: `Read ${name}'s scores and signals.${fresh.length ? ` New in role: ${fresh.map((p) => `${p.name ?? "someone"}${p.title ? ` (${p.title})` : ""}, ${p.in_role!.replace(/^In role since /, "since ")}`).join("; ")}.` : ""}`,
+      data: { company: company.data, scores: scores.data, signals: signals.data ?? [], opportunities: opps.data ?? [], people_in_role: inRole },
+    };
   },
 });
 
