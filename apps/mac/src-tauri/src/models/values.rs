@@ -269,7 +269,11 @@ pub fn close(params: &Value) -> Value {
         }
         None => map.clear(),
     }
-    json!({ "open": map.len() })
+    let open = map.len();
+    drop(map);
+    // The store's hashes (about 260 MB at 2M titles) are freed now: hand the memory back to macOS too.
+    super::system::release_free_memory();
+    json!({ "open": open })
 }
 
 #[cfg(test)]

@@ -27,6 +27,7 @@ import { shell, type BgConfig } from "./shell";
 import { WindowObjectStore } from "./storage";
 import { windowDatabase, windowTasks } from "./tasks";
 import { createLog } from "../../../worker/src/log";
+import { BACKGROUND_AFTER_LAUNCH_MS } from "../engine/models/background-gate";
 import { setRunGate } from "../../../worker/src/run-gate";
 import { controlsFor } from "../engine/compute/controls";
 import { siteIntent } from "../engine/site";
@@ -81,6 +82,9 @@ const log = (area: string) => (m: string) => console.log(`[${area}] ${m}`);
 const MINUTE = 60_000;
 /** A start-up step, timed and logged like the Node engine's (startup-steps.ts); a stuck step fails start-up with a message the launch screen shows. */
 const step = async <T>(name: string, limitMs: number, run: () => Promise<T> | T) => (await parkAt(name), startupStep(name, limitMs, run, (line) => console.log(line)));
+
+/** When this window's runtime started (climbOS opened). */
+const launchedAt = Date.now();
 
 export async function startRuntime(config: BgConfig, events: { launch(p: LaunchProgress): void; sync(s: SyncState): void; user(u: LocalUser | null): void }): Promise<Runtime> {
   let launch: LaunchProgress = { step: "starting", detail: "Starting climbOS" };
@@ -394,7 +398,12 @@ export async function startRuntime(config: BgConfig, events: { launch(p: LaunchP
       // What fell due while climbOS was closed starts one at a time over the first minute, not all at launch.
       launch: { forMs: 60_000, gapMs: 1_500 },
       // Only kinds someone here can run: this window's own, and the engine's once it has registered them.
-      claimable: () => [...new Set([...Object.keys(native), ...engineJobs.tasks])],
+      // Kinds that can't run without a local model (topic refresh and rebuild load e5) wait out the first minutes
+      // after launch, like the rest of the background model work (models/background-gate.ts).
+      claimable: () => {
+        const early = Date.now() - launchedAt < BACKGROUND_AFTER_LAUNCH_MS;
+        return [...new Set([...Object.keys(native), ...engineJobs.tasks])].filter((k) => !(early && (TASK_NEEDS[k] as { model?: string } | undefined)?.model));
+      },
       cronEnabled: async () => {
         await leaseTick();
         return holdsLease;
