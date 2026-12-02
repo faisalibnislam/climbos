@@ -47,6 +47,7 @@ import { connectNative } from "./local-supabase/pg-native";
 import { wrapLocalPg } from "./local-supabase/pg-core";
 import { serveRpc } from "./rpc";
 import { createShellClient, type ShellEvent } from "./shell";
+import { forwardArrivals } from "./sync/arrivals";
 import { fromBase64, toBase64, type Team } from "./sync/team-core";
 import { DEFAULT_RELAY } from "./sync/cloud";
 import { outreachLinks } from "./outreach-links";
@@ -103,6 +104,9 @@ HelperRegistry.stopLeftovers(HELPER_PIDS);
 const helpers = new HelperRegistry(HELPER_PIDS);
 
 const shell = createShellClient((line) => process.stdout.write(line), process.env.CLIMBOS_SHELL === "tauri");
+// Directory change rows folded in here (directory/merged.ts) move the sync center's "last applied" in the shell's Rust
+// sync center (1.5), which the window's sync icon reads.
+if (process.env.CLIMBOS_SHELL === "tauri") forwardArrivals((count) => void shell.request("sync.note_arrived", { count }).catch(() => {}));
 // The Directory's DuckDB, readers and search index are the shell's (directory/host.ts, stage 2), in window mode too.
 useShell(shell);
 process.stdout.on("error", () => shell.close("The app has closed."));

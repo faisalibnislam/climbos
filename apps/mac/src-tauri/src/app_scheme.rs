@@ -53,6 +53,11 @@ pub fn configure(line: &str) -> bool {
     true
 }
 
+/// Whether the interface's bundle is known (the engine's `app_ui`, or the Rust runtime's own: runtime/launch.rs).
+pub fn ui_configured() -> bool {
+    UI.lock().unwrap_or_else(|e| e.into_inner()).is_some()
+}
+
 #[derive(Debug, PartialEq, Eq)]
 pub enum Route {
     /// A file of the bundle, or index.html.

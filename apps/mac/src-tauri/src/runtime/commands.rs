@@ -3,16 +3,20 @@
 //! steps, person, sync state and team as `climbos://rt` events.
 
 use serde_json::{json, Value};
-use tauri::Webview;
+use tauri::{Manager, Webview};
 
 use super::{get, mode, starting};
 use crate::sync::center::Caller;
 
-/// `command`: "mode", "status", "local_api" {method, path, body, caller}, "lease", "sign_in", "cancel_sign_in",
+/// `command`: "mode", "window_started" (its gateway and jobs are up), "status", "local_api" {method, path, body, caller}, "lease", "sign_in", "cancel_sign_in",
 /// "sign_out", "retry_sync", "note_arrived" {count}.
 #[tauri::command]
 pub async fn rt_call(webview: Webview, command: String, params: Value) -> Result<Value, String> {
     crate::background::guard(&webview)?;
+    if command == "window_started" {
+        super::launch::window_started(webview.app_handle());
+        return Ok(Value::Null);
+    }
     call(&command, &params).await
 }
 

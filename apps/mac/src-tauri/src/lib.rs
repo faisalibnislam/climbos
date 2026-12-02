@@ -243,6 +243,10 @@ fn start_engine(app: &AppHandle) -> Result<(), String> {
                             continue;
                         }
                     }
+                    // The launch screen's steps come from the Rust runtime when it runs (runtime/launch.rs).
+                    if (l.contains("\"event\":\"launch\"") || l.contains("\"event\":\"ready\"")) && runtime::launch::owns_launch() {
+                        continue;
+                    }
                     if l.contains("\"show_launch\"") || l.contains("\"focus\"") || l.contains("\"ready\"") {
                         window_event(&handle, &l);
                     }
@@ -536,6 +540,11 @@ pub(crate) fn shell_command(app: &AppHandle, command: &str, params: &serde_json:
         "render_page" => page_reader::render(app, params),
         // A macOS notification for an alert (alerts.rs, src/engine/alert-notifier.ts).
         "notify" => alerts::notify(app, params),
+        // Rows arrived from elsewhere (Directory auto-apply, src/engine/directory/merged.ts): the Rust sync center.
+        "sync.note_arrived" => {
+            sync::note_arrived(params.get("count").and_then(serde_json::Value::as_u64).unwrap_or(0) as usize);
+            Ok(serde_json::Value::Null)
+        }
         c if c.starts_with("models.") => models::handle(c, params, &|event| emit(event)),
         // Common Crawl's rank file, read in place by the window's enrichment (src/window/shims/cc-ranks.ts).
         "ranks.read" => background::ranks_read(params),
@@ -561,6 +570,10 @@ fn engine_send(app: AppHandle, webview: tauri::Webview, line: String) -> Result<
     if !launch_page(&webview) {
         return Err("Not allowed here.".into());
     }
+    // The launch screen's own requests: answered by the Rust runtime when it runs (runtime/launch.rs).
+    if runtime::launch::try_answer_line(&app, &line) {
+        return Ok(());
+    }
     let state = app.state::<Engine>();
     let mut guard = state.running.lock().unwrap();
     let running = guard.as_mut().ok_or("The engine isn't running")?;
@@ -573,8 +586,15 @@ fn engine_restart(app: AppHandle, webview: tauri::Webview) -> Result<(), String>
     if !launch_page(&webview) {
         return Err("Not allowed here.".into());
     }
+    // The Rust runtime couldn't start: try it again (its launch steps follow on the "engine" channel).
+    let _ = runtime::retry(&app);
     stop_engine(&app);
     start_engine(&app)
+}
+
+/// Whether the Node engine is running (the Rust runtime serves the interface's bundle itself when it isn't).
+pub(crate) fn engine_running(app: &AppHandle) -> bool {
+    app.state::<Engine>().running.lock().map(|g| g.is_some()).unwrap_or(false)
 }
 
 pub fn run() {
