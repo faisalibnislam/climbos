@@ -1,8 +1,8 @@
 //! The native-models slice switched on (docs/native-rust-plan.md section 3): the models manager, smart search and its
-//! value indexer, the alerts notifier, and the boost governor's inputs, running in Rust instead of the Node engine.
+//! value indexer, the alerts notifier, Admin › Devices' local compute (compute_api.rs), and the boost governor's inputs, running in Rust instead of the Node engine.
 //!
 //! Who runs them is decided once, when PostgreSQL has settled (lib.rs `start`): on native PostgreSQL Rust does, and
-//! the engine is told so (`CLIMBOS_RUST_OWNS=models,search,alerts`) and leaves them alone; on PGlite the engine runs
+//! the engine is told so (`CLIMBOS_RUST_OWNS=models,search,alerts,compute`) and leaves them alone; on PGlite the engine runs
 //! them as before and the Rust routes aren't asked (api::handles needs native PostgreSQL). So the two never both run.
 //!
 //! The `/__climbos/models*` routes and the search RPCs are registered with the API router (`register`).
@@ -30,10 +30,11 @@ use crate::models::manager::{
 /// What Rust runs here (empty: the engine runs everything, as before).
 static OWNED: OnceLock<Vec<&'static str>> = OnceLock::new();
 static MANAGER: OnceLock<Arc<Manager>> = OnceLock::new();
+static COMPUTE: OnceLock<Arc<crate::compute_api::LocalCompute>> = OnceLock::new();
 
 /// Decides once: on native PostgreSQL, Rust owns the models manager, smart search and the alerts notifier.
 pub fn owned() -> &'static [&'static str] {
-    OWNED.get_or_init(|| if crate::db::service().is_ok() { vec!["models", "search", "alerts"] } else { vec![] })
+    OWNED.get_or_init(|| if crate::db::service().is_ok() { vec!["models", "search", "alerts", "compute"] } else { vec![] })
 }
 
 /// `CLIMBOS_RUST_OWNS` for the engine (lib.rs start_engine).
@@ -50,8 +51,11 @@ pub fn manager() -> Option<Arc<Manager>> {
     MANAGER.get().cloned()
 }
 
-/// This Mac's device id in the team (`<data>/team.json`), if it has joined one.
+/// This Mac's device id in the team: the Rust runtime's team, else `<data>/team.json`.
 fn device_id(data: &Path) -> Option<String> {
+    if let Some(t) = crate::runtime::get().and_then(|r| r.team()) {
+        return Some(t.device_id);
+    }
     let text = std::fs::read_to_string(data.join("team.json")).ok()?;
     serde_json::from_str::<Value>(&text).ok()?.get("deviceId")?.as_str().map(str::to_string)
 }
@@ -97,8 +101,19 @@ pub fn start(app: &AppHandle, data: PathBuf) {
         m.load().await;
         m.start();
     });
+    start_compute(&manager, db.clone(), data.clone());
     start_search(Arc::clone(&service), data.clone(), launched_at);
     start_alerts(app, db);
+}
+
+/// Admin › Devices' side of this Mac: its pause to the idle monitor, and the capability report (compute_api.rs).
+fn start_compute(manager: &Arc<Manager>, db: crate::query::Db, data: PathBuf) {
+    let m = Arc::clone(manager);
+    let models: Arc<dyn Fn() -> Vec<String> + Send + Sync> = Arc::new(move || m.entries().into_iter().filter(|e| m.d.service.installed(e)).map(|e| e.name).collect());
+    let dir = data.clone();
+    let compute = crate::compute_api::LocalCompute::new(db, Arc::new(crate::compute_api::AppMonitor), Arc::new(move || device_id(&dir)), data, models);
+    compute.start(log("compute"));
+    let _ = COMPUTE.set(compute);
 }
 
 fn start_search(service: Arc<Service>, data: PathBuf, launched_at: i64) {
@@ -227,7 +242,31 @@ async fn models_route(req: crate::api::Request) -> Result<Reply, ApiError> {
     Ok(Reply::json(status, out))
 }
 
+async fn compute_route(req: crate::api::Request) -> Result<Reply, ApiError> {
+    req.caller.signed_in()?;
+    let Some(compute) = COMPUTE.get().cloned() else { return Ok(Reply::message(503, "Still starting.")) };
+    let is_admin = req.ctx.query_as(&req.caller, "select public.is_team_admin() as ok", &[]).await.map(|r| r.first().and_then(|x| x.get("ok")).and_then(Value::as_bool) == Some(true)).unwrap_or(false);
+    let relay = crate::api::budget::app_relay();
+    let r2 = Arc::clone(&relay);
+    let deps = crate::compute_api::ApiDeps {
+        db: compute.db.clone(),
+        this_device: (compute.device_id)(),
+        compute: Some(compute),
+        budget: Some(Arc::new(move || {
+            let r = Arc::clone(&relay);
+            Box::pin(async move { r.status().await })
+        })),
+        last_refusal: Arc::new(move || r2.last_refusal.lock().unwrap().clone()),
+        is_admin,
+        email: req.caller.email().map(str::to_string),
+    };
+    let body = req.json()?;
+    let (status, out) = crate::compute_api::compute_api(&req.method, &body, &deps).await;
+    Ok(Reply::json(status, out))
+}
+
 pub fn register(r: &mut Router) {
+    r.any("/__climbos/devices/compute", compute_route);
     r.any("/__climbos/models", models_route);
     r.prefix("/__climbos/models/", models_route);
     crate::search::register(r);
@@ -242,7 +281,7 @@ mod tests {
     #[test]
     fn the_routes_and_rpcs_are_registered() {
         let r = crate::api::build();
-        for (m, p) in [("GET", "/__climbos/models"), ("POST", "/__climbos/models/install"), ("GET", "/__climbos/models/voice"), ("POST", "/__climbos/models/voice/transcribe")] {
+        for (m, p) in [("GET", "/__climbos/devices/compute"), ("GET", "/__climbos/models"), ("POST", "/__climbos/models/install"), ("GET", "/__climbos/models/voice"), ("POST", "/__climbos/models/voice/transcribe")] {
             assert!(r.find(m, p).is_some(), "{m} {p}");
         }
         let rpcs = r.rpc_names();
