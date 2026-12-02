@@ -68,6 +68,12 @@ hickory-resolver = { version = "=0.26.3", default-features = false, features = [
 tokio-postgres = { version = "0.7", default-features = false, features = ["runtime"] }
 deadpool-postgres = { version = "0.14", default-features = false, features = ["rt_tokio_1"] }
 bytes = "1"
+# Admin › Data in Rust (src/data/, native-data branch; docs/native-rust-plan.md section 3): dates, ids, folder walks
+# and checksums' hex, all already in the tree.
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+uuid = { version = "1", features = ["v4"] }
+walkdir = "2"
+hex = "0.4"
 # The Directory: DuckDB, imports, clean-up rules and the Tantivy index (directory/, stage 2).
 climbos-directory = { path = "directory" }
 
@@ -111,5 +117,7 @@ opt-level = 3
 opt-level = 3
 
 [dev-dependencies]
+# Admin › Data's tests (src/data/): scratch folders; already in the tree.
+tempfile = "3"
 # net.rs tests run the async DNS and fetch on a multi-threaded runtime.
 tokio = { version = "1", features = ["rt-multi-thread"] }
