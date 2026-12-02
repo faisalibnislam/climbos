@@ -1,7 +1,6 @@
 //! The local side of the AI router (packages/plan/src/ai/local): which features may run on this Mac's models, the
-//! router's own checks on a local answer, and the port to the local models. The models service is native-models'
-//! (route_ai, the memory tier, the llm); until it is on native/1.5 the app has no local port and every run goes to
-//! the cloud, as the hosted web app does.
+//! router's own checks on a local answer, and the port to the local models: native-models' manager and the shell's
+//! llama.cpp (local_models.rs) once the manager runs; without it every run goes to the cloud.
 
 use std::sync::{Arc, OnceLock, RwLock};
 
@@ -54,8 +53,9 @@ pub fn set_local_ai(port: Option<Arc<dyn LocalAi>>) {
     *REGISTERED.write().unwrap_or_else(|e| e.into_inner()) = port;
 }
 
+/// The registered port, else native-models' manager once it runs (local_models.rs).
 pub fn local_ai() -> Option<Arc<dyn LocalAi>> {
-    REGISTERED.read().unwrap_or_else(|e| e.into_inner()).clone()
+    REGISTERED.read().unwrap_or_else(|e| e.into_inner()).clone().or_else(super::local_models::app_port)
 }
 
 /// Every string in an answer, in order (keys skipped).

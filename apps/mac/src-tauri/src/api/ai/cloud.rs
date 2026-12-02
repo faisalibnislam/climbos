@@ -21,6 +21,7 @@ pub fn label(p: Provider) -> &'static str {
         Provider::Openai => "OpenAI",
         Provider::Google => "Google Gemini",
         Provider::Gateway => "AI Gateway",
+        Provider::Local => "This Mac",
     }
 }
 
