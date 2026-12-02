@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import type { AdminDataset, AdminDirectoryJob } from "@/lib/directory";
 import { deleteDataset } from "@/app/admin-directory-actions";
-import { Button, ButtonLink, DropdownMenu, EmptyState, MenuItem, MenuSeparator, Pill, useConfirm } from "@/components/ui";
+import { Button, ButtonLink, Checkbox, DropdownMenu, EmptyState, MenuItem, MenuSeparator, Pill, useConfirm } from "@/components/ui";
 import { Disclosure } from "@/components/ui/disclosure";
 import { IconDatabase, IconEllipsis } from "@/components/icons";
 import { day, when } from "../format";
@@ -16,7 +16,9 @@ import { cleanupOf, splitNote } from "./jobs";
 import { directoryTabHref } from "./tabs";
 
 // Admin › Directory › Overview: the datasets as rows (status, counts, actions) under one card, with
-// "Enrich the whole directory" in its header. Enrich and Delete open climbOS's own dialogs.
+// "Enrich the whole directory" in its header. Enrich and Delete open climbOS's own dialogs. On the Mac the owner can
+// also remove every failed import at once and tick several datasets to delete them together; ones with nothing in the
+// directory go at once, the others are deleted in the background (engine: directory/remove-empty.ts).
 
 const STATUS: Record<AdminDataset["status"], { label: string; tone: "neutral" | "info" | "good" | "bad" }> = {
   uploading: { label: "Waiting for its file", tone: "neutral" },
@@ -50,26 +52,121 @@ export function DatasetsSection({
   local: boolean;
   totalBytes: number;
 }) {
+  const router = useRouter();
+  const confirm = useConfirm();
   const [enrich, setEnrich] = useState<{ id: string; name: string } | "all" | null>(null);
   const [note, setNote] = useState<string | null>(null);
-  const { disk } = useDirectoryDisk();
+  const [error, setError] = useState<string | null>(null);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [busy, setBusy] = useState(false);
+  const { disk, reload } = useDirectoryDisk();
+  const manage = owner && local;
+  // Busy rows (importing, already deleting) can't be picked.
+  const selectable = datasets.filter((d) => d.status !== "importing" && !jobs[d.id]?.deleting);
+  const picked = selectable.filter((d) => selected.has(d.id));
+  const failed = datasets.filter((d) => d.status === "failed" && !jobs[d.id]?.importing);
+  const toggle = (id: string, on: boolean) =>
+    setSelected((s) => {
+      const next = new Set(s);
+      if (on) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+
+  const after = async (message: string) => {
+    setNote(message);
+    setSelected(new Set());
+    await reload(true).catch(() => {});
+    router.refresh();
+  };
+
+  const removeFailed = async () => {
+    const ok = await confirm({
+      title: failed.length === 1 ? "Remove the failed import?" : `Remove ${fmt(failed.length)} failed imports?`,
+      body: "Failed imports that added nothing to the directory go now, with their temporary files. The files you imported from stay where they are.",
+      confirmLabel: "Remove",
+      destructive: true,
+    });
+    if (!ok) return;
+    setError(null);
+    setBusy(true);
+    try {
+      const r = await localRpc<{ removed: number }>("climbos_directory_remove_failed_imports");
+      const kept = failed.length - r.removed;
+      await after(
+        `${r.removed === 1 ? "Removed 1 failed import." : `Removed ${fmt(r.removed)} failed imports.`}${kept > 0 ? ` ${fmt(kept)} had people in the directory; delete ${kept === 1 ? "it" : "them"} from ${kept === 1 ? "its" : "their"} menu.` : ""}`,
+      );
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "The failed imports couldn't be removed.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const deletePicked = async () => {
+    const ok = await confirm({
+      title: picked.length === 1 ? `Delete ${picked[0]!.name}?` : `Delete ${fmt(picked.length)} datasets?`,
+      body: "Ones with nothing in the directory go now. The others are deleted in the background: people found only in them are removed. This can't be undone.",
+      confirmLabel: picked.length === 1 ? "Delete dataset" : "Delete datasets",
+      destructive: true,
+    });
+    if (!ok) return;
+    setError(null);
+    setBusy(true);
+    try {
+      const r = await localRpc<{ removed: number; queued: number; skipped: { id: string; why: string }[] }>("climbos_directory_delete_datasets", { ids: picked.map((d) => d.id) });
+      const parts = [
+        r.removed ? `${fmt(r.removed)} deleted` : null,
+        r.queued ? `${fmt(r.queued)} deleting in the background (progress under Recent jobs)` : null,
+        r.skipped.length ? `${fmt(r.skipped.length)} not deleted: ${r.skipped[0]!.why}` : null,
+      ].filter(Boolean);
+      await after(`${parts.join(" · ")}.`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "The datasets couldn't be deleted.");
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
     <section className="flex min-w-0 flex-col rounded-card border border-line bg-surface" aria-labelledby="directory-datasets">
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-line px-4 py-3">
-        <div className="flex min-w-0 flex-col gap-0.5">
-          <h2 id="directory-datasets" className="text-section-title">
-            Datasets
-          </h2>
-          <p className="truncate text-meta tnum text-fg-2">
-            {datasets.length === 1 ? "1 dataset" : `${fmt(datasets.length)} datasets`} · {disk ? bytesLabel(disk.total) : mb(totalBytes)} on disk
-          </p>
+        <div className="flex min-w-0 items-start gap-3">
+          {manage && selectable.length > 1 ? (
+            <Checkbox
+              className="mt-1"
+              aria-label="Select all datasets"
+              checked={picked.length > 0 && picked.length === selectable.length}
+              indeterminate={picked.length > 0 && picked.length < selectable.length}
+              onCheckedChange={(on) => setSelected(on ? new Set(selectable.map((d) => d.id)) : new Set())}
+            />
+          ) : null}
+          <div className="flex min-w-0 flex-col gap-0.5">
+            <h2 id="directory-datasets" className="text-section-title">
+              Datasets
+            </h2>
+            <p className="truncate text-meta tnum text-fg-2">
+              {datasets.length === 1 ? "1 dataset" : `${fmt(datasets.length)} datasets`} · {disk ? bytesLabel(disk.total) : mb(totalBytes)} on disk
+            </p>
+          </div>
         </div>
-        {datasets.some((d) => d.status === "ready") ? (
-          <Button size="sm" variant="secondary" onClick={() => setEnrich("all")}>
-            Enrich the whole directory
-          </Button>
-        ) : null}
+        <div className="flex flex-wrap items-center gap-2">
+          {manage && failed.length ? (
+            <Button size="sm" variant="secondary" onClick={() => void removeFailed()} disabled={busy}>
+              Remove failed imports ({fmt(failed.length)})
+            </Button>
+          ) : null}
+          {datasets.some((d) => d.status === "ready") ? (
+            <Button size="sm" variant="secondary" onClick={() => setEnrich("all")}>
+              Enrich the whole directory
+            </Button>
+          ) : null}
+        </div>
       </div>
+      {error ? (
+        <p role="alert" className="border-b border-line px-4 py-2 text-meta text-red">
+          {error}
+        </p>
+      ) : null}
       {note ? (
         <p role="status" className="border-b border-line px-4 py-2 text-meta text-sage">
           {note}
@@ -85,16 +182,53 @@ export function DatasetsSection({
       ) : (
         <ul>
           {datasets.map((d) => (
-            <DatasetRow key={d.id} d={d} jobs={jobs[d.id] ?? { deleting: false }} owner={owner} local={local} onEnrich={() => setEnrich({ id: d.id, name: d.name })} />
+            <DatasetRow
+              key={d.id}
+              d={d}
+              jobs={jobs[d.id] ?? { deleting: false }}
+              owner={owner}
+              local={local}
+              onEnrich={() => setEnrich({ id: d.id, name: d.name })}
+              selected={manage && selectable.includes(d) ? selected.has(d.id) : undefined}
+              onSelect={(on) => toggle(d.id, on)}
+            />
           ))}
         </ul>
       )}
+      {manage && picked.length ? (
+        <div role="region" aria-label="Selected datasets" className="sticky bottom-4 z-10 mx-4 mb-4 flex flex-wrap items-center gap-2 rounded-panel border border-line bg-surface px-4 py-2.5 shadow-md">
+          <span className="tnum mr-auto text-ui font-medium">{fmt(picked.length)} selected</span>
+          <Button size="sm" variant="danger" onClick={() => void deletePicked()} disabled={busy}>
+            Delete…
+          </Button>
+          <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>
+            Clear
+          </Button>
+        </div>
+      ) : null}
       <EnrichDialog open={enrich !== null} onOpenChange={(o) => !o && setEnrich(null)} dataset={enrich === "all" ? null : enrich} onStarted={setNote} />
     </section>
   );
 }
 
-export function DatasetRow({ d, jobs, owner, local, onEnrich }: { d: AdminDataset; jobs: DatasetJobs; owner: boolean; local: boolean; onEnrich: () => void }) {
+export function DatasetRow({
+  d,
+  jobs,
+  owner,
+  local,
+  onEnrich,
+  selected,
+  onSelect,
+}: {
+  d: AdminDataset;
+  jobs: DatasetJobs;
+  owner: boolean;
+  local: boolean;
+  onEnrich: () => void;
+  /** Ticked for a bulk delete (undefined: no checkbox on this row). */
+  selected?: boolean;
+  onSelect?: (on: boolean) => void;
+}) {
   const router = useRouter();
   const confirm = useConfirm();
   const [error, setError] = useState<string | null>(null);
@@ -170,6 +304,7 @@ export function DatasetRow({ d, jobs, owner, local, onEnrich }: { d: AdminDatase
     // A right-click on the row opens its ⋯ menu (app-feel's row menus).
     <li className="flex flex-col gap-1 border-b border-line px-4 py-3 last:border-0" data-dataset={d.id} data-context-row="">
       <div className="flex items-start gap-3">
+        {selected !== undefined ? <Checkbox className="mt-1" aria-label={`Select ${d.name}`} checked={selected} onCheckedChange={(on) => onSelect?.(on)} /> : null}
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <p className="flex min-w-0 items-center gap-2 text-ui">
             <DatasetName id={d.id} name={d.name} editable={local} editing={renaming} onEditingChange={setRenaming} />

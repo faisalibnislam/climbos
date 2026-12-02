@@ -6,11 +6,13 @@ import { queueDataJob } from "./jobs";
 import { sendLicenceReminders } from "./privacy";
 import { syncRuns } from "./runs";
 import { listTrash } from "./trash";
+import { FAILED_IMPORT_KEEP_MS, removeFailedImports } from "../directory/remove-empty";
 
 // Admin › Data's scheduled work, every hour on the team's sending Mac (the
 // crontab only runs there, docs/Plan.md 10.8): licence reminders and removal
 // on expiry, the trash's 30 days, retention, the nightly backup, the weekly test restore of the newest backup,
-// scheduled database refreshes, and the merge log's 30 days of undo. Each piece of work is queued as its own
+// scheduled database refreshes, the merge log's 30 days of undo, and failed imports with nothing in the Directory
+// after 7 days (removed at once: remove-empty.ts). Each piece of work is queued as its own
 // data job, so it shows its own progress bar.
 
 export const HOUSEKEEPING_CRON = "17 * * * * data_housekeeping ?max=1&jobKey=data_housekeeping";
@@ -55,6 +57,9 @@ export async function runHousekeeping(deps: HousekeepingDeps): Promise<string[]>
     )
   ).rows;
   for (const l of ended) await q("data_licence_remove", `Removing data from ${l.source.slice(0, 60)}: its licence ended`, { payload: { source: l.source, key: l.source.slice(0, 200) } });
+
+  // Failed imports that added nothing, a week after they failed (owner, 2026-12-02).
+  await removeFailedImports({ pg, store }, { by: null, reason: "housekeeping", before: new Date(now.getTime() - FAILED_IMPORT_KEEP_MS) }).catch(() => []);
 
   if (listTrash(store).some((e) => Date.parse(e.purge_after) <= now.getTime())) await q("data_empty_trash", "Removing datasets that were in the trash for 30 days", { payload: { key: "expired" } });
 

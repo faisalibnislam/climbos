@@ -24,6 +24,7 @@ import { auditUnmerge, entryMerges, mergeLog, runUnmerge, unmergePreview, unmerg
 import { PDL_DATASET_URL, PDL_LICENCE, pdlCheck } from "./company-import";
 import { aiCleanRpc } from "./ai-clean/rpc";
 import type { WorkingSpace } from "./working-space";
+import { datasetsWithPeople, removeEmptyDataset, removeFailedImports } from "./remove-empty";
 import { importSpaceCheck, sampleRows } from "./import-space";
 import { datasetWeights, measureDisk, type DiskReport, type JobInfo } from "./disk";
 
@@ -358,13 +359,18 @@ export function directoryRpc(deps: DirectoryRpcDeps): { rpc: Map<string, RpcOver
     return { removed: Math.max(removed, r.removed), suppressed: true };
   };
 
-  const deleteDataset: RpcOverride = async (a, caller) => {
-    await requireAdmin(caller, true);
-    const id = typeof a.dataset_in === "string" && UUID.test(a.dataset_in) ? a.dataset_in : null;
-    const ds = id ? (await pg.db.query<{ name: string }>("select name from public.directory_datasets where id = $1", [id])).rows[0] : undefined;
-    if (!id || !ds) throw new RestError(404, "P0002", "Dataset not found.");
+  const removeDeps = { pg, store, workingSpace: deps.workingSpace ?? null };
+
+  /** One dataset: removed at once when it has no people (remove-empty.ts), otherwise a directory_delete job. */
+  const deleteOne = async (id: string, caller: RpcCaller, people?: Set<string>) => {
+    const ds = (await pg.db.query<{ name: string }>("select name from public.directory_datasets where id = $1", [id])).rows[0];
+    if (!ds) throw new RestError(404, "P0002", "Dataset not found.");
     const running = await pg.db.query("select 1 from public.directory_jobs where dataset_id = $1 and kind = 'directory_import' and status in ('queued', 'running')", [id]);
     if (running.rows.length) throw new RestError(400, "P0001", "This dataset is importing. Stop the import first.");
+    // Nothing in the Directory from it (a failed or stopped import): gone now, even if a delete was waiting in the queue.
+    if (await removeEmptyDataset(removeDeps, id, { by: caller.claims.sub ?? null, reason: "delete", people })) {
+      return { file_path: null, people_removed: 0, people_kept: 0, job_id: null, queued: false, removed: true };
+    }
     const already = (await pg.db.query<{ id: string }>("select id from public.directory_jobs where dataset_id = $1 and kind = 'directory_delete' and status in ('queued', 'running')", [id])).rows[0];
     if (already) return { file_path: null, people_removed: 0, people_kept: 0, job_id: already.id, queued: true };
     // Rewriting the directory without the dataset can take minutes at 300M people: it runs as a job with its own progress bar.
@@ -381,6 +387,50 @@ export function directoryRpc(deps: DirectoryRpcDeps): { rpc: Map<string, RpcOver
       await tx.query("select public.dispatch_directory_job($1::uuid)", [job]);
       return { file_path: null, people_removed: 0, people_kept: 0, job_id: job, queued: true };
     });
+  };
+
+  const deleteDataset: RpcOverride = async (a, caller) => {
+    await requireAdmin(caller, true);
+    const id = typeof a.dataset_in === "string" && UUID.test(a.dataset_in) ? a.dataset_in : null;
+    if (!id) throw new RestError(404, "P0002", "Dataset not found.");
+    return deleteOne(id, caller);
+  };
+
+  /** Several datasets at once (Admin › Directory's selection): each removed at once or queued, or skipped with why. */
+  const deleteDatasets: RpcOverride = async (a, caller) => {
+    await requireAdmin(caller, true);
+    const ids = [...new Set((Array.isArray(a.ids) ? a.ids : []).filter((x): x is string => typeof x === "string" && UUID.test(x)))].slice(0, 500);
+    if (!ids.length) throw new RestError(400, "22023", "Choose at least one dataset.");
+    const people = await datasetsWithPeople(store, ids);
+    const out = { removed: 0, queued: 0, skipped: [] as { id: string; why: string }[] };
+    for (const id of ids) {
+      try {
+        const r = await deleteOne(id, caller, people);
+        if (r.removed) out.removed++;
+        else out.queued++;
+      } catch (e) {
+        out.skipped.push({ id, why: e instanceof Error ? e.message : String(e) });
+      }
+    }
+    return out;
+  };
+
+  /** "Remove failed imports": every failed dataset with nothing in the Directory, at once. */
+  const removeFailed: RpcOverride = async (_a, caller) => {
+    await requireAdmin(caller, true);
+    const removed = await removeFailedImports(removeDeps, { by: caller.claims.sub ?? null, reason: "failed_imports" });
+    return { removed: removed.length, names: removed };
+  };
+
+  /** Stop, and an import stopped before it added anything goes at once instead of staying as a failed dataset. */
+  const stopJob: RpcOverride = async (a, caller) => {
+    const id = typeof a.job_in === "string" && UUID.test(a.job_in) ? a.job_in : null;
+    const job = id ? (await pg.db.query<{ kind: string; dataset_id: string | null }>("select kind, dataset_id::text from public.directory_jobs where id = $1", [id])).rows[0] : undefined;
+    const r = await asCaller(caller, async (tx) => (await tx.query<{ v: unknown }>("select public.admin_directory_stop_job($1::uuid) as v", [id])).rows[0]!.v);
+    if (job?.kind === "directory_import" && job.dataset_id) {
+      await removeEmptyDataset(removeDeps, job.dataset_id, { by: caller.claims.sub ?? null, reason: "stopped", importing: "stop", keepStaging: id ?? undefined }).catch(() => null);
+    }
+    return r;
   };
 
   // ------------------------------------------------------------ importing a file on this computer
@@ -1183,6 +1233,9 @@ export function directoryRpc(deps: DirectoryRpcDeps): { rpc: Map<string, RpcOver
     ["admin_directory_overview", overview],
     ["admin_directory_erase", erase],
     ["admin_directory_delete_dataset", deleteDataset],
+    ["admin_directory_stop_job", stopJob],
+    ["climbos_directory_delete_datasets", deleteDatasets],
+    ["climbos_directory_remove_failed_imports", removeFailed],
     ["climbos_directory_pick_file", pick],
     ["climbos_directory_working_space", workingSpaceView],
     ["climbos_directory_set_working_space", setWorkingSpace],
