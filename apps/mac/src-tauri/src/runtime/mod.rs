@@ -1,0 +1,964 @@
+//! The background runtime's lifecycle in Rust (docs/native-rust-plan.md Phase 3): the part of the background window's
+//! apps/mac/src/window/runtime.ts that holds the team, sync and sign-in. It starts once native PostgreSQL is ready
+//! and keeps:
+//! - this Mac's device id and team (device.json, team.json) and the shared keys (local-keys.json), in the same files
+//!   and formats as before;
+//! - team sync: capture installed, the sync loop (local network first, then the cloud relay), every 3 seconds and at
+//!   once when a synced table changes (LISTEN climbos_sync), the sending lease, the sync center;
+//! - Google sign-in, the launch-time and 10-minute checks, the local person, Settings › Team;
+//! - the launch steps the launch screen shows.
+//!
+//! Which runtime holds these: [`mode`]. `rust` (the default once native PostgreSQL runs) or `window`
+//! (`CLIMBOS_SYNC_RUNTIME=window`: the background window's TypeScript, as in 1.2.x). In `rust` mode the window asks
+//! here (`rt_call`) for the team, the person, the lease and these endpoints, and passes on the launch steps it hears
+//! (`climbos://rt` events); the window goes away once every slice of Phase 3 has moved.
+
+pub mod commands;
+pub mod routes;
+
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
+use std::sync::{Arc, Mutex, OnceLock, RwLock, Weak};
+use std::time::Duration;
+
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use tokio::sync::Notify;
+
+use crate::account::core::{AccountCore, AccountHost, BoxFut, CHECK_EVERY};
+use crate::account::person::{self, LocalUser};
+use crate::account::service::{AuthService, Redeemed, TeamBundle, DEFAULT_AUTH_URL};
+use crate::account::signin::{sign_in_with_google, OpenBrowser, SignInOptions, SIGN_IN_TIMEOUT};
+use crate::account::{bundle_of, parse_identity, team_api, AccountError, Identity, LaunchProgress, SIGNED_OUT_NOTICE};
+use crate::db::Service;
+use crate::sync::center::{self, message, Answer, Caller, CenterDeps, SyncCenter};
+use crate::sync::cloud::{CloudRelay, DEFAULT_RELAY};
+use crate::sync::controller::{now_ms, RoundFn, SyncController, SyncState};
+use crate::sync::crypto::{self, Team};
+use crate::sync::lan::{Lan, LanOptions, Mdns};
+use crate::sync::store::{self, p};
+
+/// Whether team sync and sign-in should run in Rust (CLIMBOS_SYNC_RUNTIME isn't "window"); [`mode`] also needs native
+/// PostgreSQL.
+pub fn wanted() -> bool {
+    std::env::var("CLIMBOS_SYNC_RUNTIME").ok().as_deref() != Some("window")
+}
+
+/// Which runtime holds team sync and sign-in: "rust" or "window".
+pub fn mode() -> &'static str {
+    if !wanted() || !matches!(crate::postgres::status(), crate::postgres::Status::Ready) {
+        "window"
+    } else {
+        "rust"
+    }
+}
+
+/// An event for the window and the interface: (topic, payload).
+pub type EmitFn = Arc<dyn Fn(&str, Value) + Send + Sync>;
+
+/// What the runtime starts with.
+pub struct Config {
+    pub data_dir: PathBuf,
+    pub device_name: String,
+    pub version: String,
+    pub platform: String,
+    /// CLIMBOS_RELAY_URL: the team's relay when team.json names none.
+    pub relay_url: Option<String>,
+    /// CLIMBOS_AUTH_URL: the sign-in service.
+    pub auth_url: Option<String>,
+    /// CLIMBOS_DEV_USER ("Name <email>"): no Google sign-in, this person instead (development and checks).
+    pub dev_user: Option<String>,
+    /// CLIMBOS_DEV_TEAM=start: start a team at once (development and checks).
+    pub dev_team: Option<String>,
+    /// Local network sync (CLIMBOS_LAN=off turns it off).
+    pub lan: bool,
+    pub mdns: Option<Arc<dyn Mdns>>,
+    /// Where the LAN server listens: every interface in the app, 127.0.0.1 in tests.
+    pub bind: String,
+    pub open_browser: OpenBrowser,
+    /// Events for the window and the interface: (topic, payload).
+    pub emit: EmitFn,
+    /// A shell window event: "show_launch" or "focus".
+    pub window_event: Arc<dyn Fn(&str) + Send + Sync>,
+    /// A macOS notification: (title, body, link).
+    pub notify: Option<center::NotifyFn>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct LocalKeys {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    secret_key: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    storage_secret: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    connections_key: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    unsubscribe_secret: Option<String>,
+}
+
+pub struct Runtime {
+    cfg: Config,
+    db: Arc<Service>,
+    connections_key: String,
+    unsubscribe_secret: String,
+    device_id: String,
+    team: RwLock<Option<Team>>,
+    launch: Mutex<LaunchProgress>,
+    user: Mutex<Option<LocalUser>>,
+    lan: Arc<Lan>,
+    cloud: Arc<crate::sync::cloud::CloudRelay>,
+    center: OnceLock<Arc<SyncCenter>>,
+    controller: Mutex<Arc<SyncController>>,
+    pending: AtomicI64,
+    is_sender: AtomicBool,
+    holds_lease: AtomicBool,
+    lease_holder: Mutex<Option<String>>,
+    account: OnceLock<Option<Arc<AccountCore>>>,
+    /// Set once the start-up has finished (the window waits for it).
+    started: AtomicBool,
+    stopped: AtomicBool,
+    tasks: Mutex<Vec<tauri::async_runtime::JoinHandle<()>>>,
+}
+
+fn log(area: &str, m: &str) {
+    eprintln!("[{area}] {m}");
+}
+
+impl Runtime {
+    fn read(&self, name: &str) -> Option<String> {
+        std::fs::read_to_string(self.cfg.data_dir.join(name)).ok()
+    }
+
+    fn write(&self, name: &str, text: &str) {
+        write_file(&self.cfg.data_dir, name, text);
+    }
+
+    pub fn team(&self) -> Option<Team> {
+        self.team.read().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    pub fn user(&self) -> Option<LocalUser> {
+        self.user.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    pub fn launch(&self) -> LaunchProgress {
+        self.launch.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    pub fn account(&self) -> Option<Arc<AccountCore>> {
+        self.account.get().cloned().flatten()
+    }
+
+    pub fn relay_url(&self) -> String {
+        self.team().and_then(|t| t.relay_url).or_else(|| self.cfg.relay_url.clone()).unwrap_or_else(|| DEFAULT_RELAY.into())
+    }
+
+    pub fn sync_state(&self) -> SyncState {
+        self.controller.lock().unwrap_or_else(|e| e.into_inner()).current()
+    }
+
+    fn controller(&self) -> Arc<SyncController> {
+        self.controller.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    pub fn set_launch(&self, p: LaunchProgress) {
+        *self.launch.lock().unwrap_or_else(|e| e.into_inner()) = p.clone();
+        (self.cfg.emit)("launch", serde_json::to_value(p).unwrap_or_default());
+    }
+
+    fn set_user(&self, u: Option<LocalUser>) {
+        *self.user.lock().unwrap_or_else(|e| e.into_inner()) = u.clone();
+        // The API's caller (crate::api::auth) is the person signed in here.
+        crate::api::auth::person_changed(&serde_json::to_value(&u).unwrap_or_default());
+        (self.cfg.emit)("user", json!({ "user": u }));
+    }
+
+    fn save_team(&self, t: &Team) {
+        self.write("team.json", &serde_json::to_string(t).unwrap_or_default());
+    }
+
+    fn set_team(&self, t: Team) {
+        self.save_team(&t);
+        *self.team.write().unwrap_or_else(|e| e.into_inner()) = Some(t.clone());
+        self.lan.set_team(t);
+        (self.cfg.emit)("team", self.team_json());
+    }
+
+    fn team_json(&self) -> Value {
+        match self.team() {
+            Some(t) => json!({ "teamId": t.team_id, "deviceId": t.device_id, "isSender": self.is_sender.load(Ordering::SeqCst) }),
+            None => Value::Null,
+        }
+    }
+
+    /// Signed in (Google), or a development person with no sign-in.
+    fn signed_in(&self) -> bool {
+        match self.account() {
+            None => true,
+            Some(a) => a.identity().is_some(),
+        }
+    }
+
+    /// The caller for the signed-in person (anon when nobody is).
+    pub fn person_caller(&self) -> Caller {
+        match self.user() {
+            Some(u) => Caller { role: "authenticated".into(), claims: json!({ "sub": u.id, "email": u.email, "role": "authenticated", "aud": "authenticated" }) },
+            None => Caller { role: "anon".into(), claims: json!({ "role": "anon" }) },
+        }
+    }
+
+    async fn refresh_sync_facts(&self) {
+        let Ok(c) = self.db.client().await else { return };
+        if let Ok(n) = store::pending_count(&c).await {
+            self.pending.store(n, Ordering::SeqCst);
+        }
+        let me = self.team().map(|t| t.device_id).unwrap_or_default();
+        let sender = store::query_one(&c, "select is_sender from climbos_team.devices where device_id = $1", &[p(me)]).await.ok().flatten().and_then(|r| r.get("is_sender").and_then(Value::as_bool)).unwrap_or(false);
+        self.is_sender.store(sender, Ordering::SeqCst);
+    }
+
+    async fn add_device(&self, sender: bool) -> Result<(), String> {
+        let c = self.db.client().await.map_err(|e| e.message)?;
+        store::execute(&c, "insert into climbos_team.devices (device_id, name, is_sender) values ($1, $2, $3) on conflict (device_id) do nothing", &[p(&self.device_id), p(&self.cfg.device_name), p(sender.to_string())]).await.map_err(|e| e.message)?;
+        Ok(())
+    }
+
+    fn new_team(&self) -> Team {
+        crypto::new_team(&self.device_id, &self.connections_key, &self.unsubscribe_secret, Some(self.cfg.relay_url.as_deref().unwrap_or(DEFAULT_RELAY)))
+    }
+
+    /// Joins the team a sign-in handed out: saves it, starts this Mac's log afresh and copies the team's data from
+    /// teammates on this network and the relay.
+    pub async fn join_team(&self, bundle: TeamBundle) -> Result<(), String> {
+        if self.team().is_some() {
+            return Err("This computer is already in a team.".into());
+        }
+        self.set_launch(LaunchProgress::with("joining_team", "Joining your team"));
+        let team = Team { team_id: bundle.team_id, team_key: bundle.team_key, connections_key: bundle.connections_key, unsubscribe_secret: bundle.unsubscribe_secret, device_id: self.device_id.clone(), relay_url: bundle.relay_url };
+        {
+            let c = self.db.client().await.map_err(|e| e.message)?;
+            store::reset_log(&c).await.map_err(|e| e.message)?;
+        }
+        self.set_team(team);
+        self.set_launch(LaunchProgress::with("joining_team", "Looking for your team on this network and in the climbOS cloud"));
+        let t0 = std::time::Instant::now();
+        while self.lan.teammates().is_empty() && t0.elapsed() < Duration::from_secs(3) {
+            tokio::time::sleep(Duration::from_millis(250)).await;
+        }
+        let mut copied = 0usize;
+        loop {
+            let before = copied;
+            copied += self.lan.pull_all(&|_, _, _| {}).await.map(|r| r.1).unwrap_or(0);
+            copied += self.cloud.round().await.map(|r| r.1).unwrap_or(0);
+            self.set_launch(LaunchProgress::with("joining_team", &format!("Copying your team's data · {} changes", crate::sync::center_core::grouped(copied as i64))));
+            if copied == before {
+                break;
+            }
+        }
+        self.add_device(false).await
+    }
+
+    /// Starts a new team on this Mac (the Owner's first one).
+    pub async fn create_team(&self) -> Result<TeamBundle, String> {
+        if self.team().is_some() {
+            return Err("This computer is already in a team.".into());
+        }
+        let t = self.new_team();
+        self.set_team(t.clone());
+        self.add_device(true).await?;
+        Ok(bundle_of(&t, &self.relay_url()))
+    }
+
+    async fn link_person(&self, email: &str, name: Option<&str>, role: &str) -> Result<(), String> {
+        let c = self.db.client().await.map_err(|e| e.message)?;
+        let u = person::link_local_person(&c, self.user().as_ref(), email, name, role).await.map_err(|e| e.message)?;
+        self.set_user(Some(u));
+        Ok(())
+    }
+
+    fn clear_person(self: &Arc<Self>) {
+        let was = self.user();
+        self.set_user(None);
+        let me = self.clone();
+        tauri::async_runtime::spawn(async move {
+            if let Some(u) = was {
+                if let Ok(c) = me.db.client().await {
+                    let _ = person::revoke_sessions(&c, &u.id).await;
+                }
+            }
+            if let Some(a) = me.account() {
+                a.wait_for_sign_in().await;
+                me.set_launch(LaunchProgress::step("ready"));
+            }
+        });
+    }
+
+    // ------------------------------------------------------------ the sending lease
+
+    /// Asks the relay for the sending lease (only the chosen sending Mac asks). Returns whether this Mac holds it.
+    pub async fn lease_tick(&self) -> bool {
+        if self.team().is_none() || self.stopped.load(Ordering::SeqCst) {
+            return false;
+        }
+        let sender = self.is_sender.load(Ordering::SeqCst);
+        if !sender || !self.signed_in() {
+            self.holds_lease.store(false, Ordering::SeqCst);
+            crate::api::jobs::set_sending_here(false);
+            return false;
+        }
+        match self.cloud.lease(sender, 60_000).await {
+            Ok(l) => {
+                if l.granted != self.holds_lease.load(Ordering::SeqCst) {
+                    log("sync", &format!("sending lease {}", if l.granted { "held by this device".to_string() } else { format!("with {}", l.holder) }));
+                }
+                self.holds_lease.store(l.granted, Ordering::SeqCst);
+                *self.lease_holder.lock().unwrap_or_else(|e| e.into_inner()) = Some(l.holder).filter(|h| !h.is_empty());
+            }
+            Err(_) => {
+                // Can't reach the relay: the chosen sending Mac keeps sending on its own.
+                self.holds_lease.store(sender, Ordering::SeqCst);
+                *self.lease_holder.lock().unwrap_or_else(|e| e.into_inner()) = None;
+            }
+        }
+        let held = self.holds_lease.load(Ordering::SeqCst);
+        // The Rust job runner queues scheduled work only while this Mac holds the lease (crate::api::jobs).
+        crate::api::jobs::set_sending_here(held);
+        held
+    }
+
+    pub fn holds_lease(&self) -> bool {
+        self.holds_lease.load(Ordering::SeqCst)
+    }
+
+    pub fn retry_sync(&self) {
+        self.controller().retry_now();
+    }
+
+    pub fn start_sign_in(&self) {
+        if let Some(a) = self.account() {
+            a.start();
+        }
+    }
+
+    pub fn cancel_sign_in(&self) {
+        if let Some(a) = self.account() {
+            a.cancel();
+        }
+    }
+
+    pub async fn sign_out(&self) {
+        if let Some(a) = self.account() {
+            a.sign_out().await;
+        }
+    }
+
+    pub fn is_started(&self) -> bool {
+        self.started.load(Ordering::SeqCst)
+    }
+
+    /// What the window and the interface read about sync and sign-in (runtime.ts `status()`, without the gateway's
+    /// and the jobs' parts). `relayTeam` carries the team key: only for the background window.
+    pub fn status(&self) -> Value {
+        let team = self.team();
+        let cloud = self.cloud.facts();
+        json!({
+            "mode": "rust",
+            "started": self.is_started(),
+            "launch": self.launch(),
+            "user": self.user(),
+            "team": self.team_json(),
+            "relayTeam": team.as_ref().map(|t| { let mut v = serde_json::to_value(t).unwrap_or_default(); v["relayUrl"] = json!(self.relay_url()); v }),
+            "sync": self.sync_state(),
+            "pending": self.pending.load(Ordering::SeqCst),
+            "sendingHere": self.holds_lease(),
+            "leaseHolder": *self.lease_holder.lock().unwrap_or_else(|e| e.into_inner()),
+            "teammatesOnline": self.lan.teammates().len(),
+            "cloud": { "lastOk": cloud.last_ok, "error": cloud.last_error },
+            "keys": {
+                "connectionsKey": team.as_ref().map(|t| t.connections_key.clone()).unwrap_or_else(|| self.connections_key.clone()),
+                "unsubscribeSecret": team.as_ref().map(|t| t.unsubscribe_secret.clone()).unwrap_or_else(|| self.unsubscribe_secret.clone()),
+            },
+            "relayUrl": self.relay_url(),
+            "deviceId": self.device_id,
+        })
+    }
+
+    async fn is_owner(&self, caller: &Caller) -> bool {
+        center::is_team_admin(&self.db, caller).await.unwrap_or(false)
+    }
+
+    /// The endpoints this runtime answers (runtime.ts `localApi`): Settings › Team, sign-out, the sync center, the sync
+    /// indicator, Admin › Devices. None: not one of them.
+    pub async fn local_api(self: &Arc<Self>, method: &str, path: &str, body: &Value, caller: &Caller) -> Option<Answer> {
+        let ours = team_api::handles(path) || path == "/__climbos/session/signout" || center::handles(path) || path == "/__climbos/sync" || path == "/__climbos/sync/retry" || path == "/__climbos/devices" || path.starts_with("/__climbos/devices/");
+        if !ours {
+            return None;
+        }
+        if !caller.signed_in() {
+            return Some(message(401, "Sign in first."));
+        }
+        if team_api::handles(path) {
+            if let Some(account) = self.account() {
+                let (a1, a2) = (account.clone(), account.clone());
+                let on_signed_out = move || a1.signed_out_by_service();
+                let on_own_role = move |role: String| {
+                    let a = a2.clone();
+                    tauri::async_runtime::spawn(async move { a.own_role_changed(&role).await });
+                };
+                return Some(team_api::team_api(method, path, body, team_api::TeamApiDeps { service: account.service(), identity: account.identity(), db: &self.db, on_signed_out: &on_signed_out, on_own_role: &on_own_role }).await);
+            }
+        }
+        if method == "POST" && path == "/__climbos/session/signout" {
+            let me = self.clone();
+            tauri::async_runtime::spawn(async move {
+                tokio::time::sleep(Duration::from_millis(50)).await;
+                me.sign_out().await;
+            });
+            return Some((200, json!({ "ok": true })));
+        }
+        if let Some(a) = center::api(self.center.get().map(|c| c.as_ref()), method, path, body, caller).await {
+            return Some(a);
+        }
+        let me = self.team().map(|t| t.device_id).unwrap_or_default();
+        let online: std::collections::HashSet<String> = self.lan.teammates().into_iter().map(|p| p.device_id).collect();
+        let c = match self.db.client().await {
+            Ok(c) => c,
+            Err(e) => return Some(message(500, &e.message)),
+        };
+        let r: Result<Answer, crate::db::DbError> = async {
+            match (method, path) {
+                ("GET", "/__climbos/sync") => {
+                    let n = store::query_one(&c, "select count(*)::int as n from climbos_team.devices where device_id <> $1", &[p(&me)]).await?.map(|r| store::int(&r, "n")).unwrap_or(0);
+                    let cloud = self.cloud.facts();
+                    Ok((200, json!({
+                        "state": self.sync_state(),
+                        "pending": self.pending.load(Ordering::SeqCst),
+                        "teammates": n,
+                        "teammatesOnline": online.len(),
+                        "isSender": self.is_sender.load(Ordering::SeqCst),
+                        "sendingHere": self.holds_lease(),
+                        "leaseHolder": *self.lease_holder.lock().unwrap_or_else(|e| e.into_inner()),
+                        "cloud": { "ok": cloud.last_error.is_none() && cloud.last_ok.is_some(), "lastOk": cloud.last_ok, "error": cloud.last_error },
+                    })))
+                }
+                ("GET", "/__climbos/devices") => {
+                    let rows = store::query(&c, "select d.device_id, d.name, d.is_sender, d.added_at::text, s.at::text as last_seen from climbos_team.devices d left join climbos_sync.seen s using (device_id) order by d.added_at", &[]).await?;
+                    let devices: Vec<Value> = rows
+                        .into_iter()
+                        .map(|mut d| {
+                            let id = store::text(&d, "device_id").unwrap_or_default();
+                            d.insert("online".into(), json!(id == me || online.contains(&id)));
+                            Value::Object(d)
+                        })
+                        .collect();
+                    Ok((200, json!({ "canManage": self.is_owner(caller).await, "thisDevice": self.team().map(|t| t.device_id), "devices": devices })))
+                }
+                ("POST", "/__climbos/sync/retry") => {
+                    self.retry_sync();
+                    Ok((200, json!({ "state": self.sync_state() })))
+                }
+                ("POST", "/__climbos/devices/cloud-setup") => {
+                    if !self.is_owner(caller).await {
+                        return Ok(message(403, "Only owners and admins can set up cloud sending."));
+                    }
+                    let Some(team) = self.team() else { return Ok(message(409, "This Mac isn't in a team yet.")) };
+                    let mut v = serde_json::to_value(&team).unwrap_or_default();
+                    v["deviceId"] = json!(crypto::new_device_id());
+                    v["relayUrl"] = json!(self.relay_url());
+                    Ok((200, json!({ "teamJson": v.to_string() })))
+                }
+                ("POST", "/__climbos/devices/sender") => {
+                    if !self.is_owner(caller).await {
+                        return Ok(message(403, "Only owners and admins can choose the sending Mac."));
+                    }
+                    let id = body.get("deviceId").and_then(Value::as_str).unwrap_or("").to_string();
+                    let r = store::query(&c, "update climbos_team.devices set is_sender = (device_id = $1) where exists (select 1 from climbos_team.devices where device_id = $1) returning device_id", &[p(id)]).await?;
+                    if r.is_empty() {
+                        return Ok(message(404, "No such Mac."));
+                    }
+                    self.refresh_sync_facts().await;
+                    Ok((200, json!({ "ok": true })))
+                }
+                _ => Ok(message(404, "Not found.")),
+            }
+        }
+        .await;
+        Some(r.unwrap_or_else(|e| message(500, &e.message)))
+    }
+
+    /// Stops sync, the checks and the LAN server (quit).
+    pub fn stop(&self) {
+        if self.stopped.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        for t in self.tasks.lock().unwrap_or_else(|e| e.into_inner()).drain(..) {
+            t.abort();
+        }
+        if let Some(a) = self.account() {
+            a.cancel();
+            a.stop_checks();
+        }
+        self.controller().stop();
+        self.lan.stop();
+    }
+
+    fn spawn_every(self: &Arc<Self>, every: Duration, f: impl Fn(Arc<Runtime>) -> BoxFut<'static, ()> + Send + Sync + 'static) {
+        let me = Arc::downgrade(self);
+        let h = tauri::async_runtime::spawn(async move {
+            loop {
+                tokio::time::sleep(every).await;
+                let Some(me) = me.upgrade() else { return };
+                if me.stopped.load(Ordering::SeqCst) {
+                    return;
+                }
+                f(me).await;
+            }
+        });
+        self.tasks.lock().unwrap_or_else(|e| e.into_inner()).push(h);
+    }
+}
+
+fn write_file(dir: &std::path::Path, name: &str, text: &str) {
+    let path = dir.join(name);
+    let tmp = dir.join(format!("{name}.tmp"));
+    if let Err(e) = std::fs::write(&tmp, text).and_then(|_| std::fs::rename(&tmp, &path)) {
+        log("runtime", &format!("couldn't save {name}: {e}"));
+    }
+}
+
+// ---------------------------------------------------------------- the account's view of the runtime
+
+struct Host(Weak<Runtime>);
+
+impl Host {
+    fn rt(&self) -> Option<Arc<Runtime>> {
+        self.0.upgrade()
+    }
+}
+
+impl AccountHost for Host {
+    fn device_id(&self) -> String {
+        self.rt().map(|r| r.device_id.clone()).unwrap_or_default()
+    }
+    fn device_name(&self) -> String {
+        self.rt().map(|r| r.cfg.device_name.clone()).unwrap_or_default()
+    }
+    fn local_team_id(&self) -> Option<String> {
+        self.rt()?.team().map(|t| t.team_id)
+    }
+    fn local_bundle(&self) -> Option<TeamBundle> {
+        let rt = self.rt()?;
+        rt.team().map(|t| bundle_of(&t, &rt.relay_url()))
+    }
+    fn set_launch(&self, p: LaunchProgress) {
+        if let Some(rt) = self.rt() {
+            rt.set_launch(p);
+        }
+    }
+    fn join_team(&self, bundle: TeamBundle) -> BoxFut<'_, Result<(), String>> {
+        Box::pin(async move {
+            match self.rt() {
+                Some(rt) => rt.join_team(bundle).await,
+                None => Err("climbOS is stopping.".into()),
+            }
+        })
+    }
+    fn create_team(&self) -> BoxFut<'_, Result<TeamBundle, String>> {
+        Box::pin(async move {
+            match self.rt() {
+                Some(rt) => rt.create_team().await,
+                None => Err("climbOS is stopping.".into()),
+            }
+        })
+    }
+    fn link_person(&self, email: String, name: Option<String>, role: String) -> BoxFut<'_, Result<(), String>> {
+        Box::pin(async move {
+            let rt = self.rt().ok_or("climbOS is stopping.")?;
+            rt.link_person(&email, name.as_deref(), &role).await?;
+            (rt.cfg.window_event)("focus");
+            Ok(())
+        })
+    }
+    fn apply_own_role(&self, role: String) -> BoxFut<'_, ()> {
+        Box::pin(async move {
+            let Some(rt) = self.rt() else { return };
+            let Some(u) = rt.user() else { return };
+            if let Ok(c) = rt.db.client().await {
+                let _ = person::apply_team_role(&c, &u.id, &role).await;
+            }
+        })
+    }
+    fn clear_person(&self) {
+        if let Some(rt) = self.rt() {
+            rt.clear_person();
+        }
+    }
+    fn show_sign_in(&self) {
+        if let Some(rt) = self.rt() {
+            (rt.cfg.window_event)("show_launch");
+        }
+    }
+    fn uploaded_team(&self) -> BoxFut<'_, Option<String>> {
+        Box::pin(async move {
+            let rt = self.rt()?;
+            let c = rt.db.client().await.ok()?;
+            person::setting(&c, "auth_team_uploaded").await.ok().flatten()
+        })
+    }
+    fn set_uploaded_team(&self, team_id: String) -> BoxFut<'_, ()> {
+        Box::pin(async move {
+            let Some(rt) = self.rt() else { return };
+            if let Ok(c) = rt.db.client().await {
+                let _ = person::set_setting(&c, "auth_team_uploaded", &team_id).await;
+            }
+        })
+    }
+    fn save_identity(&self, id: &Identity) {
+        if let Some(rt) = self.rt() {
+            rt.write("identity.json", &serde_json::to_string(id).unwrap_or_default());
+        }
+    }
+    fn remove_identity(&self) {
+        if let Some(rt) = self.rt() {
+            let _ = std::fs::remove_file(rt.cfg.data_dir.join("identity.json"));
+        }
+    }
+    fn sign_in(&self, service: Arc<AuthService>, on_progress: Arc<dyn Fn(&str) + Send + Sync>, cancel: Arc<Notify>) -> BoxFut<'_, Result<Redeemed, AccountError>> {
+        Box::pin(async move {
+            let rt = self.rt().ok_or_else(|| AccountError::Other("climbOS is stopping.".into()))?;
+            sign_in_with_google(SignInOptions { service, device_id: rt.device_id.clone(), device_name: rt.cfg.device_name.clone(), open_browser: rt.cfg.open_browser.clone(), on_progress, cancel, timeout: SIGN_IN_TIMEOUT }).await
+        })
+    }
+    fn log(&self, line: &str) {
+        log("account", line);
+    }
+}
+
+// ---------------------------------------------------------------- start
+
+/// Starts the runtime on the database service: team, sync, sign-in, in the order runtime.ts did.
+pub async fn start(db: Arc<Service>, cfg: Config) -> Result<Arc<Runtime>, String> {
+    let read = |name: &str| std::fs::read_to_string(cfg.data_dir.join(name)).ok();
+
+    // The shared keys (the window keeps its own two beside them in the same file).
+    let saved: LocalKeys = read("local-keys.json").and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+    let keys = LocalKeys {
+        secret_key: Some(saved.secret_key.clone().unwrap_or_else(|| format!("sb_secret_{}", crypto::to_base64_url(&crypto::random_bytes(24))))),
+        storage_secret: Some(saved.storage_secret.clone().unwrap_or_else(|| crypto::to_base64_url(&crypto::random_bytes(32)))),
+        connections_key: Some(saved.connections_key.clone().unwrap_or_else(|| crypto::to_base64(&crypto::random_bytes(32)))),
+        unsubscribe_secret: Some(saved.unsubscribe_secret.clone().unwrap_or_else(|| crypto::to_base64_url(&crypto::random_bytes(32)))),
+    };
+    if serde_json::to_value(&saved).ok() != serde_json::to_value(&keys).ok() {
+        write_file(&cfg.data_dir, "local-keys.json", &serde_json::to_string(&keys).unwrap_or_default());
+    }
+
+    // Team and device.
+    let team: Option<Team> = read("team.json").and_then(|t| serde_json::from_str(&t).ok());
+    let device_file = read("device.json").and_then(|t| serde_json::from_str::<Value>(&t).ok()).and_then(|v| v.get("deviceId").and_then(Value::as_str).map(str::to_string));
+    let device_id = match team.as_ref().map(|t| t.device_id.clone()).or(device_file) {
+        Some(d) => d,
+        None => {
+            let d = crypto::new_device_id();
+            write_file(&cfg.data_dir, "device.json", &json!({ "deviceId": d }).to_string());
+            d
+        }
+    };
+    {
+        let c = db.client().await.map_err(|e| e.message)?;
+        let fresh = store::query_one(&c, "select 1 as x from pg_namespace where nspname = 'climbos_sync'", &[]).await.map_err(|e| e.message)?.is_none();
+        store::install(&c, &device_id).await.map_err(|e| format!("Couldn't set up team sync: {e}"))?;
+        if fresh && team.is_some() {
+            store::reset_log(&c).await.map_err(|e| e.message)?;
+        }
+    }
+
+    let rt = Arc::new_cyclic(|weak: &Weak<Runtime>| {
+        let paused = {
+            let w = weak.clone();
+            Arc::new(move || w.upgrade().and_then(|r| r.center.get().map(|c| c.paused())).unwrap_or(false)) as Arc<dyn Fn() -> bool + Send + Sync>
+        };
+        let lan = Lan::new(db.clone(), team.clone(), &cfg.device_name, LanOptions { mdns: if cfg.lan { cfg.mdns.clone() } else { None }, paused, log: Arc::new(|m| log("sync", m)), bind: cfg.bind.clone() });
+        let (wt, wu) = (weak.clone(), weak.clone());
+        let cloud = CloudRelay::new(db.clone(), Arc::new(move || wt.upgrade().and_then(|r| r.team())), Arc::new(move || wu.upgrade().map(|r| r.relay_url()).unwrap_or_else(|| DEFAULT_RELAY.into())));
+        Runtime {
+            connections_key: keys.connections_key.clone().unwrap_or_default(),
+            unsubscribe_secret: keys.unsubscribe_secret.clone().unwrap_or_default(),
+            device_id: device_id.clone(),
+            team: RwLock::new(team.clone()),
+            launch: Mutex::new(LaunchProgress::with("starting", "Starting climbOS")),
+            user: Mutex::new(None),
+            lan,
+            cloud,
+            center: OnceLock::new(),
+            controller: Mutex::new(SyncController::new(None, Arc::new(|| 0))),
+            pending: AtomicI64::new(0),
+            is_sender: AtomicBool::new(false),
+            holds_lease: AtomicBool::new(false),
+            lease_holder: Mutex::new(None),
+            account: OnceLock::new(),
+            started: AtomicBool::new(false),
+            stopped: AtomicBool::new(false),
+            tasks: Mutex::new(Vec::new()),
+            db: db.clone(),
+            cfg,
+        }
+    });
+
+    rt.cloud.install().await?;
+    if rt.cfg.lan {
+        if let Err(e) = rt.lan.start() {
+            log("sync", &format!("local network sync is off: {e}"));
+        }
+    }
+    if rt.team().is_none() && rt.cfg.dev_team.as_deref() == Some("start") {
+        let t = rt.new_team();
+        rt.set_team(t);
+        rt.add_device(true).await?;
+    }
+    rt.refresh_sync_facts().await;
+
+    // The person saved last time.
+    {
+        let c = db.client().await.map_err(|e| e.message)?;
+        let saved = person::setting(&c, "local_user").await.map_err(|e| e.message)?.and_then(|v| serde_json::from_str::<LocalUser>(&v).ok());
+        *rt.user.lock().unwrap_or_else(|e| e.into_inner()) = saved;
+    }
+
+    // Google sign-in (none with a development person).
+    let dev_user = rt.cfg.dev_user.as_deref().and_then(|s| {
+        let (name, rest) = s.split_once('<')?;
+        Some((name.trim().to_string(), rest.trim_end_matches('>').trim().to_lowercase()))
+    });
+    let account = if dev_user.is_none() {
+        let url = rt.cfg.auth_url.clone().unwrap_or_else(|| DEFAULT_AUTH_URL.into());
+        Some(AccountCore::new(Arc::new(AuthService::new(&url)), Arc::new(Host(Arc::downgrade(&rt))), parse_identity(rt.read("identity.json").as_deref())))
+    } else {
+        None
+    };
+    let _ = rt.account.set(account.clone());
+
+    // The sync loop: the local network first, then the cloud; nothing moves while sync is paused here.
+    let round: RoundFn = {
+        let w = Arc::downgrade(&rt);
+        Arc::new(move || {
+            let w = w.clone();
+            Box::pin(async move {
+                let Some(rt) = w.upgrade() else { return Ok(()) };
+                if !rt.signed_in() {
+                    return Ok(());
+                }
+                let Some(center) = rt.center.get().cloned() else { return Ok(()) };
+                center
+                    .round(async {
+                        let nearby = rt.lan.teammates().len();
+                        let pulled = rt.lan.pull_all(&|_, _, _| {}).await.map(|r| r.1).unwrap_or(0);
+                        let relayed = rt.cloud.round().await;
+                        rt.refresh_sync_facts().await;
+                        match relayed {
+                            Err(e) if nearby == 0 => Err(e),
+                            r => Ok((nearby, pulled + r.map(|x| x.1).unwrap_or(0))),
+                        }
+                    })
+                    .await
+            })
+        })
+    };
+    let pending = {
+        let w = Arc::downgrade(&rt);
+        Arc::new(move || w.upgrade().map(|r| r.pending.load(Ordering::SeqCst)).unwrap_or(0))
+    };
+    let controller = SyncController::new(Some(round), pending);
+    {
+        let emit = rt.cfg.emit.clone();
+        controller.on_change(Arc::new(move |s| emit("sync", json!({ "state": s }))));
+    }
+    *rt.controller.lock().unwrap_or_else(|e| e.into_inner()) = controller;
+
+    // The sync center.
+    let w = Arc::downgrade(&rt);
+    let center = SyncCenter::new(CenterDeps {
+        db: db.clone(),
+        device_id: { let w = w.clone(); Arc::new(move || w.upgrade().and_then(|r| r.team().map(|t| t.device_id))) },
+        device_name: rt.cfg.device_name.clone(),
+        version: rt.cfg.version.clone(),
+        platform: rt.cfg.platform.clone(),
+        relay_url: { let w = w.clone(); Arc::new(move || w.upgrade().map(|r| r.relay_url()).unwrap_or_default()) },
+        controller: { let w = w.clone(); Arc::new(move || w.upgrade().map(|r| r.sync_state()).unwrap_or(SyncState::NotSetUp { pending: 0 })) },
+        cloud: { let w = w.clone(); Arc::new(move || w.upgrade().map(|r| r.cloud.facts())) },
+        nearby: { let w = w.clone(); Arc::new(move || w.upgrade().map(|r| r.lan.teammates().into_iter().map(|p| p.device_id).collect()).unwrap_or_default()) },
+        network_on: { let w = w.clone(); Arc::new(move || w.upgrade().is_some_and(|r| r.cfg.lan)) },
+        is_sender: { let w = w.clone(); Arc::new(move || w.upgrade().is_some_and(|r| r.is_sender.load(Ordering::SeqCst))) },
+        sending_here: { let w = w.clone(); Arc::new(move || w.upgrade().is_some_and(|r| r.holds_lease())) },
+        lease_holder: { let w = w.clone(); Arc::new(move || w.upgrade().and_then(|r| r.lease_holder.lock().unwrap_or_else(|e| e.into_inner()).clone())) },
+        retry_now: { let w = w.clone(); Arc::new(move || if let Some(r) = w.upgrade() { r.retry_sync() }) },
+        user_id: { let w = w.clone(); Arc::new(move || w.upgrade().filter(|r| !r.stopped.load(Ordering::SeqCst)).and_then(|r| r.user().map(|u| u.id))) },
+        notify: rt.cfg.notify.clone(),
+        now: Arc::new(now_ms),
+        log: Arc::new(|m| log("sync", m)),
+    });
+    center.install().await.map_err(|e| e.message)?;
+    let _ = rt.center.set(center);
+
+    // Sign-in at launch.
+    if let Some(account) = &account {
+        if account.identity().is_some() {
+            rt.set_launch(LaunchProgress::with("opening_workspace", "Checking your sign-in"));
+        }
+        let checked = account.check_at_launch().await;
+        match (account.identity(), rt.team()) {
+            (Some(id), Some(_)) => {
+                let linked = rt.user().is_some_and(|u| u.email.eq_ignore_ascii_case(&id.email));
+                if !linked {
+                    rt.link_person(&id.email, id.name.as_deref(), &id.role).await?;
+                }
+            }
+            _ => {
+                account.need_sign_in(if checked == "signed_out" { Some(SIGNED_OUT_NOTICE) } else { None });
+                let (a, r) = (account.clone(), Arc::downgrade(&rt));
+                tauri::async_runtime::spawn(async move {
+                    a.wait_for_sign_in().await;
+                    if let Some(r) = r.upgrade() {
+                        r.set_launch(LaunchProgress::step("ready"));
+                    }
+                });
+            }
+        }
+        account.start_checks(CHECK_EVERY);
+    }
+    if let (None, Some((name, email))) = (rt.user(), dev_user.as_ref()) {
+        let c = db.client().await.map_err(|e| e.message)?;
+        let u = person::ensure_user(&c, email, name).await.map_err(|e| e.message)?;
+        person::set_setting(&c, "local_user", &serde_json::to_string(&u).unwrap_or_default()).await.map_err(|e| e.message)?;
+        person::admit_to_team(&c, &u.id).await.map_err(|e| e.message)?;
+        rt.set_user(Some(u));
+    }
+
+    // Start syncing: every 3 seconds, and at once when a synced table changes here.
+    rt.refresh_sync_facts().await;
+    rt.controller().start();
+    rt.spawn_every(Duration::from_secs(3), |r| Box::pin(async move { r.retry_sync() }));
+    {
+        let mut rx = db.subscribe();
+        let w = Arc::downgrade(&rt);
+        let h = tauri::async_runtime::spawn(async move {
+            while let Ok((channel, _)) = rx.recv().await {
+                let Some(r) = w.upgrade() else { return };
+                if channel == "climbos_sync" && !r.stopped.load(Ordering::SeqCst) {
+                    r.retry_sync();
+                    // A burst of writes is one round, not one per row.
+                    tokio::time::sleep(Duration::from_millis(500)).await;
+                    while rx.try_recv().is_ok() {}
+                }
+            }
+        });
+        rt.tasks.lock().unwrap_or_else(|e| e.into_inner()).push(h);
+    }
+    rt.spawn_every(Duration::from_secs(60), |r| Box::pin(async move { if let Some(c) = r.center.get() { c.tick().await } }));
+    rt.spawn_every(Duration::from_secs(20), |r| Box::pin(async move { r.lease_tick().await; }));
+    rt.lease_tick().await;
+
+    if rt.user().is_some() && (account.is_none() || account.as_ref().is_some_and(|a| a.identity().is_some())) {
+        rt.set_launch(LaunchProgress::step("ready"));
+    } else if let Some(a) = account.as_ref().filter(|a| a.identity().is_none()) {
+        a.need_sign_in(None);
+    }
+    rt.started.store(true, Ordering::SeqCst);
+    (rt.cfg.emit)("started", rt.status());
+    Ok(rt)
+}
+
+// ---------------------------------------------------------------- the app's runtime
+
+static RUNTIME: OnceLock<Arc<Runtime>> = OnceLock::new();
+static STARTING: AtomicBool = AtomicBool::new(false);
+
+/// The app's runtime, once started.
+pub fn get() -> Option<Arc<Runtime>> {
+    RUNTIME.get().cloned()
+}
+
+/// Whether the runtime is starting or started (the window waits for it in `rust` mode).
+pub fn starting() -> bool {
+    STARTING.load(Ordering::SeqCst)
+}
+
+fn host_name() -> String {
+    #[cfg(unix)]
+    {
+        let mut buf = [0u8; 256];
+        // SAFETY: gethostname writes at most buf.len() bytes, NUL-terminated when it fits.
+        if unsafe { libc::gethostname(buf.as_mut_ptr().cast(), buf.len()) } == 0 {
+            let end = buf.iter().position(|b| *b == 0).unwrap_or(buf.len());
+            return String::from_utf8_lossy(&buf[..end]).trim_end_matches(".local").to_string();
+        }
+    }
+    std::env::var("COMPUTERNAME").unwrap_or_else(|_| "Mac".into())
+}
+
+/// Starts the app's runtime once native PostgreSQL is ready (lib.rs calls this when the database has settled). Does
+/// nothing in `window` mode.
+pub fn install(app: &tauri::AppHandle, data_dir: PathBuf) {
+    if mode() != "rust" || STARTING.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let Ok(db) = crate::db::service() else {
+        STARTING.store(false, Ordering::SeqCst);
+        return;
+    };
+    let env = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
+    let (a1, a2, a3, a4) = (app.clone(), app.clone(), app.clone(), app.clone());
+    let cfg = Config {
+        data_dir,
+        device_name: host_name(),
+        version: app.package_info().version.to_string(),
+        platform: format!("{} {}", std::env::consts::OS, std::env::consts::ARCH),
+        relay_url: env("CLIMBOS_RELAY_URL"),
+        auth_url: env("CLIMBOS_AUTH_URL"),
+        dev_user: env("CLIMBOS_DEV_USER"),
+        dev_team: env("CLIMBOS_DEV_TEAM"),
+        lan: env("CLIMBOS_LAN").map(|v| v != "off").unwrap_or(true),
+        mdns: Some(Arc::new(crate::sync::lan::SystemMdns)),
+        bind: "0.0.0.0".into(),
+        open_browser: Arc::new(move |url: &str| {
+            use tauri_plugin_opener::OpenerExt;
+            a1.opener().open_url(url, None::<&str>).map_err(|e| e.to_string())
+        }),
+        emit: Arc::new(move |topic: &str, payload: Value| {
+            use tauri::Emitter;
+            let mut v = json!({ "topic": topic });
+            if let (Some(o), Value::Object(p)) = (v.as_object_mut(), payload) {
+                o.extend(p);
+            }
+            let _ = a2.emit_to(crate::background::LABEL, "climbos://rt", v);
+        }),
+        window_event: Arc::new(move |event: &str| crate::window_event(&a3, &json!({ "event": event }).to_string())),
+        notify: Some(Arc::new(move |title: String, body: String, link: String| {
+            let app = a4.clone();
+            Box::pin(async move {
+                if let Err(e) = crate::alerts::notify(&app, &json!({ "title": title, "body": body, "link": link })) {
+                    log("sync", &format!("notification not shown: {e}"));
+                }
+            })
+        })),
+    };
+    tauri::async_runtime::spawn(async move {
+        match start(db, cfg).await {
+            Ok(rt) => {
+                let _ = RUNTIME.set(rt);
+                log("runtime", "team sync and sign-in run in Rust");
+            }
+            Err(e) => log("runtime", &format!("couldn't start team sync and sign-in: {e}")),
+        }
+    });
+}
+
+/// Quit: stop sync and the LAN server.
+pub fn shutdown() {
+    if let Some(rt) = get() {
+        rt.stop();
+    }
+}
+
+#[cfg(test)]
+mod tests;

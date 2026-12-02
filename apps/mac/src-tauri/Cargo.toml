@@ -80,6 +80,7 @@ chrono = { version = "0.4", default-features = false, features = ["clock", "std"
 uuid = { version = "1", features = ["v4"] }
 walkdir = "2"
 hex = "0.4"
+# --- native-sync: team sync, the relay and sign-in (src/sync/, src/account/, src/runtime/) use ring above too.
 # The Directory: DuckDB, imports, clean-up rules and the Tantivy index (directory/, stage 2).
 climbos-directory = { path = "directory" }
 

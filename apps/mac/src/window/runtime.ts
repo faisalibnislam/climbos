@@ -22,6 +22,7 @@ import { windowAccount } from "./account";
 import { openWindowDb } from "./db";
 import { WindowLan } from "./lan";
 import { netFetch } from "./net";
+import { connectRustRuntime, type RustRuntime } from "./rust-runtime";
 import { shell, type BgConfig } from "./shell";
 import { WindowObjectStore } from "./storage";
 import { windowDatabase, windowTasks } from "./tasks";
@@ -75,6 +76,25 @@ export type Runtime = {
   stop(): Promise<void>;
 };
 
+/** Team sync and sign-in, whichever runtime holds them (this window, or Rust: rust-runtime.ts). */
+type Side = {
+  team(): Team | null;
+  relayUrl(): string;
+  holdsLease(): boolean;
+  leaseTick(): Promise<void>;
+  account: AccountCore | null;
+  syncState(): SyncState;
+  facts(): Record<string, unknown>;
+  localApi(method: string, path: string, body: unknown, caller: Caller): Promise<{ status: number; body: unknown } | null>;
+  retrySync(): void;
+  startSignIn(): void;
+  cancelSignIn(): void;
+  signOut(): Promise<void>;
+  /** End of start-up: "ready", or the sign-in screen. */
+  finish(): void;
+  stop(): Promise<void>;
+};
+
 type LocalKeys = { secretKey: string; storageSecret: string; connectionsKey: string; unsubscribeSecret: string };
 
 const log = (area: string) => (m: string) => console.log(`[${area}] ${m}`);
@@ -104,6 +124,29 @@ export async function startRuntime(config: BgConfig, events: { launch(p: LaunchP
   const db = pg.db;
   let schema = await step("loading_schema", 2 * MINUTE, () => loadSchema(db));
 
+  // Team sync, sign-in and the launch steps: in Rust (src-tauri/src/runtime/) on native PostgreSQL unless
+  // CLIMBOS_SYNC_RUNTIME=window; then this window only passes on its launch steps, person and sync state.
+  let user: LocalUser | null = null;
+  /** The Rust runtime's "ready" waits until this window has started its gateway and jobs too. */
+  let windowStarted = false;
+  let readyHeld = false;
+  const rust = await step("starting_team_sync", 10 * MINUTE, () =>
+    connectRustRuntime({
+      launch: (p) => {
+        if (p.step === "ready" && !windowStarted) {
+          readyHeld = true;
+          return;
+        }
+        if (p.step !== "ready") readyHeld = false;
+        setLaunch(p);
+      },
+      sync: (s) => events.sync(s),
+      user: (u) => {
+        user = u;
+        events.user(u);
+      },
+    }),
+  );
   const savedKeys = JSON.parse((await shell.readFile("local-keys.json")) ?? "{}") as Partial<LocalKeys>;
   const keys: LocalKeys = {
     secretKey: savedKeys.secretKey ?? `sb_secret_${toBase64Url(randomBytes(24))}`,
@@ -115,7 +158,7 @@ export async function startRuntime(config: BgConfig, events: { launch(p: LaunchP
 
   const auth = await step("opening_sign_in", MINUTE, () => LocalAuthCore.openWith(pg, { read: () => shell.readFile("auth-key.json"), write: (k) => shell.writeFile("auth-key.json", k) }, "climbos-local"));
   const savedUser = (await db.query<{ value: string }>("select value from climbos_local.settings where key = 'local_user'")).rows[0];
-  let user: LocalUser | null = savedUser ? (JSON.parse(savedUser.value) as LocalUser) : null;
+  if (!rust) user = savedUser ? (JSON.parse(savedUser.value) as LocalUser) : null;
   const setUser = (u: LocalUser | null) => {
     user = u;
     events.user(u);
@@ -137,212 +180,312 @@ export async function startRuntime(config: BgConfig, events: { launch(p: LaunchP
   // gateway (their secret key in the headers makes them the service role), as the engine does for its own tasks.
   routeInternal(ENGINE_INTERNAL_URL, (request) => gateway.handle(request));
 
-  // ------------------------------------------------------------ team, device and sync
-  const deviceFile = JSON.parse((await shell.readFile("device.json")) ?? "null") as { deviceId: string } | null;
-  let team: Team | null = JSON.parse((await shell.readFile("team.json")) ?? "null") as Team | null;
-  let deviceId = team?.deviceId ?? deviceFile?.deviceId ?? null;
-  if (!deviceId) {
-    deviceId = newDeviceId();
-    await shell.writeFile("device.json", JSON.stringify({ deviceId }));
-  }
-  const relayUrl = () => team?.relayUrl ?? config.relayUrl ?? DEFAULT_RELAY;
-  const saveTeam = (t: Team) => shell.writeFile("team.json", JSON.stringify(t));
-  const freshSync = !(await db.query("select 1 from pg_namespace where nspname = 'climbos_sync'")).rows.length;
-  await step("installing_sync", 2 * MINUTE, () => installSync(db, deviceId!));
-  if (freshSync && team) await db.exec("delete from climbos_sync.changes; delete from climbos_sync.versions; update climbos_sync.state set baseline_done = true");
-
-  let pending = 0;
-  let isSender = false;
-  let holdsLease = false;
-  let leaseHolder: string | null = null;
-  let stopped = false;
-  // The top bar's sync icon and popup (engine/sync/center.ts), set up below once the sync loop exists.
-  let center: SyncCenter | null = null;
-  const lan = new WindowLan(db, team, config.deviceName, { mdns: config.lan, log: log("sync"), paused: () => center?.paused() ?? false });
-  const cloud = new CloudRelay(db, () => team, relayUrl, netFetch);
-  await step("installing_cloud_sync", MINUTE, () => cloud.install());
-  if (config.lan) await step("finding_teammates", MINUTE, () => lan.start()).catch((e: unknown) => console.error(`[sync] local network sync is off: ${String(e)}`));
-
-  if (!team && config.devTeam === "start") {
-    team = newTeam(deviceId, keys.connectionsKey, keys.unsubscribeSecret, config.relayUrl ?? DEFAULT_RELAY);
-    await saveTeam(team);
-    await db.query("insert into climbos_team.devices (device_id, name, is_sender) values ($1, $2, true) on conflict (device_id) do nothing", [team.deviceId, config.deviceName]);
-    lan.setTeam(team);
-  }
-
-  const refreshSyncFacts = async () => {
-    pending = await pendingCount(db);
-    const me = await db.query<{ is_sender: boolean }>("select is_sender from climbos_team.devices where device_id = $1", [team?.deviceId ?? ""]);
-    isSender = Boolean(me.rows[0]?.is_sender);
-  };
-
-  // ------------------------------------------------------------ Google sign-in
-  const devUser = /^(.+?)\s*<([^>]+)>$/.exec(config.devUser ?? "");
-  const needsSignIn = !devUser;
-  const authService = new AuthService((config.authUrl ?? "https://polite-cobra-661.convex.site").replace(/\/+$/, ""), netFetch);
-
-  async function joinTeam(bundle: TeamBundle): Promise<void> {
-    if (team) throw new Error("This computer is already in a team.");
-    setLaunch({ step: "joining_team", detail: "Joining your team" });
-    team = { teamId: bundle.teamId, teamKey: bundle.teamKey, connectionsKey: bundle.connectionsKey, unsubscribeSecret: bundle.unsubscribeSecret, deviceId: deviceId!, ...(bundle.relayUrl ? { relayUrl: bundle.relayUrl } : {}) };
-    await db.exec("delete from climbos_sync.changes; delete from climbos_sync.versions; update climbos_sync.state set baseline_done = true");
-    await saveTeam(team);
-    lan.setTeam(team);
-    setLaunch({ step: "joining_team", detail: "Looking for your team on this network and in the climbOS cloud" });
-    const t0 = Date.now();
-    while (lan.teammates().length === 0 && Date.now() - t0 < 3000) await new Promise((r) => setTimeout(r, 250));
-    let copied = 0;
-    for (;;) {
-      const before = copied;
-      copied += (await lan.pullAll()).applied;
-      copied += (await cloud.round().catch(() => ({ applied: 0 }))).applied;
-      setLaunch({ step: "joining_team", detail: `Copying your team's data · ${copied.toLocaleString("en-US")} changes` });
-      if (copied === before) break;
+  // ------------------------------------------------------------ team, device and sync (window mode)
+  const windowSide = async (): Promise<Side> => {
+    const deviceFile = JSON.parse((await shell.readFile("device.json")) ?? "null") as { deviceId: string } | null;
+    let team: Team | null = JSON.parse((await shell.readFile("team.json")) ?? "null") as Team | null;
+    let deviceId = team?.deviceId ?? deviceFile?.deviceId ?? null;
+    if (!deviceId) {
+      deviceId = newDeviceId();
+      await shell.writeFile("device.json", JSON.stringify({ deviceId }));
     }
-    await db.query("insert into climbos_team.devices (device_id, name, is_sender) values ($1, $2, false) on conflict (device_id) do nothing", [deviceId, config.deviceName]);
-  }
+    const relayUrl = () => team?.relayUrl ?? config.relayUrl ?? DEFAULT_RELAY;
+    const saveTeam = (t: Team) => shell.writeFile("team.json", JSON.stringify(t));
+    const freshSync = !(await db.query("select 1 from pg_namespace where nspname = 'climbos_sync'")).rows.length;
+    await step("installing_sync", 2 * MINUTE, () => installSync(db, deviceId!));
+    if (freshSync && team) await db.exec("delete from climbos_sync.changes; delete from climbos_sync.versions; update climbos_sync.state set baseline_done = true");
 
-  const account = needsSignIn
-    ? await windowAccount({
-        service: authService,
-        deviceId: () => deviceId!,
-        deviceName: config.deviceName,
-        localTeamId: () => team?.teamId ?? null,
-        localBundle: () => (team ? bundleOf(team, relayUrl()) : null),
-        setLaunch,
-        joinTeam,
-        createTeam: async () => {
-          if (team) throw new Error("This computer is already in a team.");
-          team = newTeam(deviceId!, keys.connectionsKey, keys.unsubscribeSecret, config.relayUrl ?? DEFAULT_RELAY);
-          await saveTeam(team);
-          await db.query("insert into climbos_team.devices (device_id, name, is_sender) values ($1, $2, true) on conflict (device_id) do nothing", [team.deviceId, config.deviceName]);
-          lan.setTeam(team);
-          return bundleOf(team, relayUrl());
-        },
-        linkPerson: async (person) => {
-          setUser(await linkLocalPerson(db, auth, user, person));
-          void shell.windowEvent("focus");
-        },
-        applyOwnRole: async (role: Role) => {
-          if (user) await applyTeamRole(db, user.id, role);
-        },
-        clearPerson: () => {
-          const was = user;
-          setUser(null);
-          if (was) void auth.signOut(was.id).catch(() => {});
-          void account!.waitForSignIn().then(() => setLaunch({ step: "ready" }));
-        },
-        showSignIn: () => void shell.windowEvent("show_launch"),
-        uploadedTeam: {
-          get: async () => (await db.query<{ value: string }>("select value from climbos_local.settings where key = 'auth_team_uploaded'")).rows[0]?.value ?? null,
-          set: async (teamId) => void (await setSetting("auth_team_uploaded", teamId)),
-        },
-        log: log("account"),
-      })
-    : null;
-  const signedIn = () => !needsSignIn || account?.identity !== null;
+    let pending = 0;
+    let isSender = false;
+    let holdsLease = false;
+    let leaseHolder: string | null = null;
+    let stopped = false;
+    // The top bar's sync icon and popup (engine/sync/center.ts), set up below once the sync loop exists.
+    let center: SyncCenter | null = null;
+    const lan = new WindowLan(db, team, config.deviceName, { mdns: config.lan, log: log("sync"), paused: () => center?.paused() ?? false });
+    const cloud = new CloudRelay(db, () => team, relayUrl, netFetch);
+    await step("installing_cloud_sync", MINUTE, () => cloud.install());
+    if (config.lan) await step("finding_teammates", MINUTE, () => lan.start()).catch((e: unknown) => console.error(`[sync] local network sync is off: ${String(e)}`));
 
-  // ------------------------------------------------------------ the sync loop and the sending lease
-  let sync = new SyncController({ transport: null, pendingChanges: () => pending });
-  const startSync = () => {
-    sync.stop();
-    sync = new SyncController({
-      transport: {
-        syncOnce: async () => {
-          if (!signedIn()) return;
-          // Nothing moves while sync is paused on this Mac (the sync center).
-          await center!.round(async () => {
-            const nearby = lan.teammates().length;
-            const pulled = await lan.pullAll();
-            let cloudError: unknown = null;
-            const relayed = await cloud.round().catch((e: unknown) => ((cloudError = e), null));
-            await refreshSyncFacts();
-            if (cloudError && nearby === 0) throw cloudError;
-            return { nearby, applied: (pulled?.applied ?? 0) + (relayed?.applied ?? 0) };
-          });
+    if (!team && config.devTeam === "start") {
+      team = newTeam(deviceId, keys.connectionsKey, keys.unsubscribeSecret, config.relayUrl ?? DEFAULT_RELAY);
+      await saveTeam(team);
+      await db.query("insert into climbos_team.devices (device_id, name, is_sender) values ($1, $2, true) on conflict (device_id) do nothing", [team.deviceId, config.deviceName]);
+      lan.setTeam(team);
+    }
+
+    const refreshSyncFacts = async () => {
+      pending = await pendingCount(db);
+      const me = await db.query<{ is_sender: boolean }>("select is_sender from climbos_team.devices where device_id = $1", [team?.deviceId ?? ""]);
+      isSender = Boolean(me.rows[0]?.is_sender);
+    };
+
+    // ------------------------------------------------------------ Google sign-in
+    const devUser = /^(.+?)\s*<([^>]+)>$/.exec(config.devUser ?? "");
+    const needsSignIn = !devUser;
+    const authService = new AuthService((config.authUrl ?? "https://polite-cobra-661.convex.site").replace(/\/+$/, ""), netFetch);
+
+    async function joinTeam(bundle: TeamBundle): Promise<void> {
+      if (team) throw new Error("This computer is already in a team.");
+      setLaunch({ step: "joining_team", detail: "Joining your team" });
+      team = { teamId: bundle.teamId, teamKey: bundle.teamKey, connectionsKey: bundle.connectionsKey, unsubscribeSecret: bundle.unsubscribeSecret, deviceId: deviceId!, ...(bundle.relayUrl ? { relayUrl: bundle.relayUrl } : {}) };
+      await db.exec("delete from climbos_sync.changes; delete from climbos_sync.versions; update climbos_sync.state set baseline_done = true");
+      await saveTeam(team);
+      lan.setTeam(team);
+      setLaunch({ step: "joining_team", detail: "Looking for your team on this network and in the climbOS cloud" });
+      const t0 = Date.now();
+      while (lan.teammates().length === 0 && Date.now() - t0 < 3000) await new Promise((r) => setTimeout(r, 250));
+      let copied = 0;
+      for (;;) {
+        const before = copied;
+        copied += (await lan.pullAll()).applied;
+        copied += (await cloud.round().catch(() => ({ applied: 0 }))).applied;
+        setLaunch({ step: "joining_team", detail: `Copying your team's data · ${copied.toLocaleString("en-US")} changes` });
+        if (copied === before) break;
+      }
+      await db.query("insert into climbos_team.devices (device_id, name, is_sender) values ($1, $2, false) on conflict (device_id) do nothing", [deviceId, config.deviceName]);
+    }
+
+    const account = needsSignIn
+      ? await windowAccount({
+          service: authService,
+          deviceId: () => deviceId!,
+          deviceName: config.deviceName,
+          localTeamId: () => team?.teamId ?? null,
+          localBundle: () => (team ? bundleOf(team, relayUrl()) : null),
+          setLaunch,
+          joinTeam,
+          createTeam: async () => {
+            if (team) throw new Error("This computer is already in a team.");
+            team = newTeam(deviceId!, keys.connectionsKey, keys.unsubscribeSecret, config.relayUrl ?? DEFAULT_RELAY);
+            await saveTeam(team);
+            await db.query("insert into climbos_team.devices (device_id, name, is_sender) values ($1, $2, true) on conflict (device_id) do nothing", [team.deviceId, config.deviceName]);
+            lan.setTeam(team);
+            return bundleOf(team, relayUrl());
+          },
+          linkPerson: async (person) => {
+            setUser(await linkLocalPerson(db, auth, user, person));
+            void shell.windowEvent("focus");
+          },
+          applyOwnRole: async (role: Role) => {
+            if (user) await applyTeamRole(db, user.id, role);
+          },
+          clearPerson: () => {
+            const was = user;
+            setUser(null);
+            if (was) void auth.signOut(was.id).catch(() => {});
+            void account!.waitForSignIn().then(() => setLaunch({ step: "ready" }));
+          },
+          showSignIn: () => void shell.windowEvent("show_launch"),
+          uploadedTeam: {
+            get: async () => (await db.query<{ value: string }>("select value from climbos_local.settings where key = 'auth_team_uploaded'")).rows[0]?.value ?? null,
+            set: async (teamId) => void (await setSetting("auth_team_uploaded", teamId)),
+          },
+          log: log("account"),
+        })
+      : null;
+    const signedIn = () => !needsSignIn || account?.identity !== null;
+
+    // ------------------------------------------------------------ the sync loop and the sending lease
+    let sync = new SyncController({ transport: null, pendingChanges: () => pending });
+    const startSync = () => {
+      sync.stop();
+      sync = new SyncController({
+        transport: {
+          syncOnce: async () => {
+            if (!signedIn()) return;
+            // Nothing moves while sync is paused on this Mac (the sync center).
+            await center!.round(async () => {
+              const nearby = lan.teammates().length;
+              const pulled = await lan.pullAll();
+              let cloudError: unknown = null;
+              const relayed = await cloud.round().catch((e: unknown) => ((cloudError = e), null));
+              await refreshSyncFacts();
+              if (cloudError && nearby === 0) throw cloudError;
+              return { nearby, applied: (pulled?.applied ?? 0) + (relayed?.applied ?? 0) };
+            });
+          },
         },
-      },
-      pendingChanges: () => pending,
+        pendingChanges: () => pending,
+      });
+      sync.onChange((s) => events.sync(s));
+      sync.start();
+    };
+    const syncTimer = setInterval(() => !stopped && sync.retryNow(), 3000);
+    center = new SyncCenter({
+      db,
+      deviceId: () => team?.deviceId ?? null,
+      deviceName: config.deviceName,
+      version: config.version,
+      platform: typeof navigator !== "undefined" ? navigator.platform : "window",
+      relayUrl,
+      controller: () => sync.current,
+      cloud: () => cloud,
+      nearby: () => lan.teammates().map((p) => p.deviceId),
+      networkOn: () => config.lan,
+      isSender: () => isSender,
+      sendingHere: () => holdsLease,
+      leaseHolder: () => leaseHolder,
+      retryNow: () => sync.retryNow(),
+      isAdmin: async (caller) => (await pg.as("authenticated", caller.claims, (tx) => tx.query<{ ok: boolean }>(IS_TEAM_ADMIN_SQL))).rows[0]?.ok === true,
+      userId: () => (stopped ? null : (user?.id ?? null)),
+      // A problem lasting 15 minutes also shows as a Mac notification: through the engine, which posts it as main.ts does.
+      notify: (n) => shell.bridgeEvent({ topic: "notify", title: n.title, body: n.body, link: n.link }),
+      log: log("sync"),
     });
-    sync.onChange((s) => events.sync(s));
-    sync.start();
+    await center.install();
+
+    // The shell's Rust job runner queues its scheduled work only while this Mac holds the lease (src-tauri/src/api/jobs.rs).
+    let leaseSaid: boolean | null = null;
+    const sayLease = () => {
+      if (leaseSaid !== holdsLease) events.lease?.(holdsLease);
+      leaseSaid = holdsLease;
+    };
+    const leaseTick = async () => {
+      await leaseCheck();
+      sayLease();
+    };
+    const leaseCheck = async () => {
+      if (!team || stopped) return;
+      if (!isSender || !signedIn()) {
+        holdsLease = false;
+        return;
+      }
+      try {
+        const r = await cloud.lease(isSender);
+        if (r.granted !== holdsLease) console.log(`[sync] sending lease ${r.granted ? "held by this device" : `with ${r.holder}`}`);
+        holdsLease = r.granted;
+        leaseHolder = r.holder;
+      } catch {
+        // Can't reach the relay: the chosen sending Mac keeps sending on its own.
+        holdsLease = isSender;
+        leaseHolder = null;
+      }
+    };
+    const leaseTimer = setInterval(() => void leaseTick(), 20_000);
+
+    // ------------------------------------------------------------ sign-in at launch
+    if (account) {
+      if (account.identity) setLaunch({ step: "opening_workspace", detail: "Checking your sign-in" });
+      const checked = await step("checking_sign_in", MINUTE, () => account.checkAtLaunch());
+      const id = account.identity;
+      if (id && team) {
+        if (!user || user.email.toLowerCase() !== id.email.toLowerCase()) setUser(await linkLocalPerson(db, auth, user, id));
+      } else {
+        account.needSignIn(checked === "signed_out" ? SIGNED_OUT_NOTICE : undefined);
+        void account.waitForSignIn().then(() => setLaunch({ step: "ready" }));
+      }
+      account.startChecks();
+    }
+    if (!user && devUser) {
+      const u = await auth.ensureUser(devUser[2]!.trim().toLowerCase(), devUser[1]!.trim());
+      await setSetting("local_user", JSON.stringify(u));
+      await admitToTeam(db, u.id);
+      setUser(u);
+    }
+    await refreshSyncFacts();
+    startSync();
+    center.start();
+    void leaseTick();
+
+    const sideApi = async (method: string, path: string, body: unknown, caller: Caller): Promise<{ status: number; body: unknown } | null> => {
+      const online = new Set(lan.teammates().map((p) => p.deviceId));
+      if ((path === "/__climbos/team" || path.startsWith("/__climbos/team/")) && account) {
+        return teamApi(method, path, body, { service: authService, identity: () => account.identity, db, onSignedOut: () => void account.signedOutByService(), onOwnRole: (role) => void account.ownRoleChanged(role) });
+      }
+      if (method === "POST" && path === "/__climbos/session/signout") {
+        setTimeout(() => void account?.signOut(), 50);
+        return { status: 200, body: { ok: true } };
+      }
+      const sc = await syncCenterApi(center, method, path, body, caller);
+      if (sc) return sc;
+      if (method === "GET" && path === "/__climbos/sync") {
+        const size = await db.query<{ n: number }>("select count(*)::int as n from climbos_team.devices where device_id <> $1", [team?.deviceId ?? ""]);
+        return {
+          status: 200,
+          body: { state: sync.current, pending, teammates: size.rows[0]!.n, teammatesOnline: online.size, isSender, sendingHere: holdsLease, leaseHolder, cloud: { ok: cloud.lastError === null && cloud.lastOk !== null, lastOk: cloud.lastOk, error: cloud.lastError } },
+        };
+      }
+      const isOwner = async () => (await pg.as("authenticated", caller.claims, (tx) => tx.query<{ ok: boolean }>(IS_TEAM_ADMIN_SQL))).rows[0]?.ok === true;
+      if (method === "GET" && path === "/__climbos/devices") {
+        const r = await db.query<{ device_id: string; name: string; is_sender: boolean; added_at: string; last_seen: string | null }>(
+          "select d.device_id, d.name, d.is_sender, d.added_at::text, s.at::text as last_seen from climbos_team.devices d left join climbos_sync.seen s using (device_id) order by d.added_at",
+        );
+        return { status: 200, body: { canManage: await isOwner(), thisDevice: team?.deviceId ?? null, devices: r.rows.map((d) => ({ ...d, online: d.device_id === team?.deviceId || online.has(d.device_id) })) } };
+      }
+      if (method === "POST" && path === "/__climbos/sync/retry") {
+        sync.retryNow();
+        return { status: 200, body: { state: sync.current } };
+      }
+      if (method === "POST" && path === "/__climbos/devices/cloud-setup") {
+        if (!(await isOwner())) return { status: 403, body: { message: "Only owners and admins can set up cloud sending." } };
+        if (!team) return { status: 409, body: { message: "This Mac isn't in a team yet." } };
+        return { status: 200, body: { teamJson: JSON.stringify({ ...team, deviceId: newDeviceId(), relayUrl: relayUrl() }) } };
+      }
+      if (method === "POST" && path === "/__climbos/devices/sender") {
+        if (!(await isOwner())) return { status: 403, body: { message: "Only owners and admins can choose the sending Mac." } };
+        const id = String((body as { deviceId?: string } | undefined)?.deviceId ?? "");
+        const r = await db.query("update climbos_team.devices set is_sender = (device_id = $1) where exists (select 1 from climbos_team.devices where device_id = $1) returning device_id", [id]);
+        if (!r.rows.length) return { status: 404, body: { message: "No such Mac." } };
+        await refreshSyncFacts();
+        return { status: 200, body: { ok: true } };
+      }
+      return null;
+    };
+    return {
+      team: () => team,
+      relayUrl,
+      holdsLease: () => holdsLease,
+      leaseTick,
+      account,
+      syncState: () => sync.current,
+      facts: () => ({ team: team ? { teamId: team.teamId, deviceId: team.deviceId, isSender } : null, relayTeam: team ? { ...team, relayUrl: relayUrl() } : null, pending, sendingHere: holdsLease, leaseHolder, teammatesOnline: lan.teammates().length, cloud: { lastOk: cloud.lastOk, error: cloud.lastError } }),
+      localApi: sideApi,
+      retrySync: () => sync.retryNow(),
+      startSignIn: () => account?.start(),
+      cancelSignIn: () => account?.cancel(),
+      signOut: async () => account?.signOut(),
+      finish: () => {
+        if (user && (!account || account.identity)) setLaunch({ step: "ready" });
+        else if (account && !account.identity) account.needSignIn();
+      },
+      async stop() {
+        stopped = true;
+        clearInterval(syncTimer);
+        clearInterval(leaseTimer);
+        center?.stop();
+        account?.cancel();
+        account?.stopChecks();
+        sync.stop();
+        await lan.stop().catch(() => {});
+      },
+    };
   };
-  const syncTimer = setInterval(() => !stopped && sync.retryNow(), 3000);
-  center = new SyncCenter({
-    db,
-    deviceId: () => team?.deviceId ?? null,
-    deviceName: config.deviceName,
-    version: config.version,
-    platform: typeof navigator !== "undefined" ? navigator.platform : "window",
-    relayUrl,
-    controller: () => sync.current,
-    cloud: () => cloud,
-    nearby: () => lan.teammates().map((p) => p.deviceId),
-    networkOn: () => config.lan,
-    isSender: () => isSender,
-    sendingHere: () => holdsLease,
-    leaseHolder: () => leaseHolder,
-    retryNow: () => sync.retryNow(),
-    isAdmin: async (caller) => (await pg.as("authenticated", caller.claims, (tx) => tx.query<{ ok: boolean }>(IS_TEAM_ADMIN_SQL))).rows[0]?.ok === true,
-    userId: () => (stopped ? null : (user?.id ?? null)),
-    // A problem lasting 15 minutes also shows as a Mac notification: through the engine, which posts it as main.ts does.
-    notify: (n) => shell.bridgeEvent({ topic: "notify", title: n.title, body: n.body, link: n.link }),
-    log: log("sync"),
+
+  // ------------------------------------------------------------ team, device and sync (Rust)
+  const rustSide = (r: RustRuntime): Side => ({
+    team: () => r.team(),
+    relayUrl: () => r.relayUrl(),
+    holdsLease: () => r.holdsLease(),
+    leaseTick: async () => void (await r.leaseTick()),
+    account: null,
+    syncState: () => r.syncState(),
+    facts: () => {
+      const s = r.status();
+      return { team: s.team ?? null, relayTeam: s.relayTeam ?? null, pending: s.pending ?? 0, sendingHere: s.sendingHere === true, leaseHolder: s.leaseHolder ?? null, teammatesOnline: s.teammatesOnline ?? 0, cloud: s.cloud ?? { lastOk: null, error: null } };
+    },
+    localApi: (method, path, body, caller) => r.localApi(method, path, body, caller),
+    retrySync: () => void r.retrySync().catch(() => {}),
+    startSignIn: () => void r.startSignIn().catch(() => {}),
+    cancelSignIn: () => void r.cancelSignIn().catch(() => {}),
+    signOut: () => r.signOut(),
+    finish: () => {
+      windowStarted = true;
+      if (readyHeld || r.status().launch?.step === "ready") setLaunch({ step: "ready" });
+    },
+    stop: async () => r.stop(),
   });
-  await center.install();
-
-  // The shell's Rust job runner queues its scheduled work only while this Mac holds the lease (src-tauri/src/api/jobs.rs).
-  let leaseSaid: boolean | null = null;
-  const sayLease = () => {
-    if (leaseSaid !== holdsLease) events.lease?.(holdsLease);
-    leaseSaid = holdsLease;
-  };
-  const leaseTick = async () => {
-    await leaseCheck();
-    sayLease();
-  };
-  const leaseCheck = async () => {
-    if (!team || stopped) return;
-    if (!isSender || !signedIn()) {
-      holdsLease = false;
-      return;
-    }
-    try {
-      const r = await cloud.lease(isSender);
-      if (r.granted !== holdsLease) console.log(`[sync] sending lease ${r.granted ? "held by this device" : `with ${r.holder}`}`);
-      holdsLease = r.granted;
-      leaseHolder = r.holder;
-    } catch {
-      // Can't reach the relay: the chosen sending Mac keeps sending on its own.
-      holdsLease = isSender;
-      leaseHolder = null;
-    }
-  };
-  const leaseTimer = setInterval(() => void leaseTick(), 20_000);
-
-  // ------------------------------------------------------------ sign-in at launch
-  if (account) {
-    if (account.identity) setLaunch({ step: "opening_workspace", detail: "Checking your sign-in" });
-    const checked = await step("checking_sign_in", MINUTE, () => account.checkAtLaunch());
-    const id = account.identity;
-    if (id && team) {
-      if (!user || user.email.toLowerCase() !== id.email.toLowerCase()) setUser(await linkLocalPerson(db, auth, user, id));
-    } else {
-      account.needSignIn(checked === "signed_out" ? SIGNED_OUT_NOTICE : undefined);
-      void account.waitForSignIn().then(() => setLaunch({ step: "ready" }));
-    }
-    account.startChecks();
-  }
-  if (!user && devUser) {
-    const u = await auth.ensureUser(devUser[2]!.trim().toLowerCase(), devUser[1]!.trim());
-    await setSetting("local_user", JSON.stringify(u));
-    await admitToTeam(db, u.id);
-    setUser(u);
-  }
-  await refreshSyncFacts();
-  startSync();
-  center.start();
-  void leaseTick();
+  const side = rust ? rustSide(rust) : await windowSide();
 
   // ------------------------------------------------------------ background jobs
   // The worker's packages reach DNS and the pinned fetch through the shell (platform-net.ts, net.rs), and read their
@@ -350,17 +493,17 @@ export async function startRuntime(config: BgConfig, events: { launch(p: LaunchP
   useWindowNet();
   if (config.netCheck) void netCheck((line) => console.log(line));
   // Journeys' settings (SUPABASE_URL, its key, UNSUBSCRIBE_SECRET, APP_URL) go together, so they come with the engine's.
-  const workerEnv = (): Record<string, string> => ({ CONNECTIONS_KEY: team?.connectionsKey ?? keys.connectionsKey, CLIMBOS_DATA_DIR: config.dataDir });
+  const workerEnv = (): Record<string, string> => ({ CONNECTIONS_KEY: side.team()?.connectionsKey ?? keys.connectionsKey, CLIMBOS_DATA_DIR: config.dataDir });
   const workerTasks = config.workerTasks !== false;
   // The team budget for paid calls made here (local compute phase 1, compute/budget.ts): the engine has its own
   // client for its share; both reserve from the same ledger in the relay.
-  const budget = new RelayBudget({ team: () => team, relayUrl, capOf: (p) => windowDatabase(db).asService((q) => teamCap(q, p)), fetchImpl: netFetch, log: log("budget") });
+  const budget = new RelayBudget({ team: () => side.team(), relayUrl: () => side.relayUrl(), capOf: (p) => windowDatabase(db).asService((q) => teamCap(q, p)), fetchImpl: netFetch, log: log("budget") });
   setTeamBudget(budget);
   // Manual runs (enrich_now, intent_check_now) wait while this Mac's background work is paused in Admin › Devices (as
   // the engine's compute/index.ts does for its own).
   setRunGate({
     paused: async () => {
-      const id = team?.deviceId;
+      const id = side.team()?.deviceId;
       if (!id) return null;
       const c = await controlsFor((sql, params) => db.query(sql, params) as never, id).catch(() => null);
       if (!c?.paused) return null;
@@ -370,12 +513,12 @@ export async function startRuntime(config: BgConfig, events: { launch(p: LaunchP
   const budgetRetry = setInterval(() => void budget.retryUndelivered(), 60_000);
   // The page reader, the local models and DuckDB through the shell (step 4), built once on first use.
   let services: Promise<ShellServices> | null = null;
-  const shellServices = () => (services ??= import("./services").then((m) => m.windowShellServices({ db, dataDir: config.dataDir, env: () => (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env ?? {}, log: (line) => console.log(line), relay: () => budget, deviceId: () => team?.deviceId ?? null, notify: async (n) => void (await shell.bridgeEvent({ topic: "notify", title: n.title, body: n.body, link: n.link })) })));
+  const shellServices = () => (services ??= import("./services").then((m) => m.windowShellServices({ db, dataDir: config.dataDir, env: () => (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env ?? {}, log: (line) => console.log(line), relay: () => budget, deviceId: () => side.team()?.deviceId ?? null, notify: async (n) => void (await shell.bridgeEvent({ topic: "notify", title: n.title, body: n.body, link: n.link })) })));
   // Website events and outreach unsubscribes from the relay (stage 5): pulled here, by the runner's cron on the Mac
   // holding the sending lease; Admin › Websites' endpoints answer here too (localApi), so there is one puller.
   const jobLog = createLog({ level: "info", write: (line) => console.log(`[jobs] ${line}`) });
-  const sites = siteIntent({ db: windowDatabase(db), relay: new HttpSiteRelay(() => team, relayUrl, netFetch), log: jobLog, pulls: () => holdsLease, relayUrl });
-  const links = outreachLinks({ db: windowDatabase(db), log: jobLog, team: () => team, relayUrl, fetchImpl: netFetch });
+  const sites = siteIntent({ db: windowDatabase(db), relay: new HttpSiteRelay(() => side.team(), () => side.relayUrl(), netFetch), log: jobLog, pulls: () => side.holdsLease(), relayUrl: () => side.relayUrl() });
+  const links = outreachLinks({ db: windowDatabase(db), log: jobLog, team: () => side.team(), relayUrl: () => side.relayUrl(), fetchImpl: netFetch });
   // The links outreach email carries; worked out now and again every few minutes (the pull refreshes them too).
   void links.refresh().catch(() => null);
   const linksTimer = setInterval(() => void links.refresh().catch(() => null), 5 * 60_000);
@@ -422,8 +565,8 @@ export async function startRuntime(config: BgConfig, events: { launch(p: LaunchP
         return [...new Set([...Object.keys(native), ...engineJobs.tasks])].filter((k) => !(early && (TASK_NEEDS[k] as { model?: string } | undefined)?.model));
       },
       cronEnabled: async () => {
-        await leaseTick();
-        return holdsLease;
+        await side.leaseTick();
+        return side.holdsLease();
       },
     });
     await jobs.start();
@@ -435,57 +578,16 @@ export async function startRuntime(config: BgConfig, events: { launch(p: LaunchP
   // ------------------------------------------------------------ what the Node engine's /__climbos/ endpoints ask for
   async function localApi(method: string, path: string, body: unknown, caller: Caller): Promise<{ status: number; body: unknown }> {
     if (caller.role !== "authenticated" || !caller.claims.sub) return { status: 401, body: { message: "Sign in first." } };
-    const online = new Set(lan.teammates().map((p) => p.deviceId));
-    if ((path === "/__climbos/team" || path.startsWith("/__climbos/team/")) && account) {
-      return teamApi(method, path, body, { service: authService, identity: () => account.identity, db, onSignedOut: () => void account.signedOutByService(), onOwnRole: (role) => void account.ownRoleChanged(role) });
-    }
-    if (method === "POST" && path === "/__climbos/session/signout") {
-      setTimeout(() => void account?.signOut(), 50);
-      return { status: 200, body: { ok: true } };
-    }
     // Admin › Websites: relay status and "Check now" (Owner and Admins; only the sending Mac pulls).
     if (path.startsWith("/__climbos/sites/")) {
       const r = await sites.api(method, path, body, async () => (await pg.as("authenticated", caller.claims, (tx) => tx.query<{ ok: boolean }>(IS_TEAM_ADMIN_SQL))).rows[0]?.ok === true);
       if (r) return r;
     }
-    const sc = await syncCenterApi(center, method, path, body, caller);
-    if (sc) return sc;
-    if (method === "GET" && path === "/__climbos/sync") {
-      const size = await db.query<{ n: number }>("select count(*)::int as n from climbos_team.devices where device_id <> $1", [team?.deviceId ?? ""]);
-      return {
-        status: 200,
-        body: { state: sync.current, pending, teammates: size.rows[0]!.n, teammatesOnline: online.size, isSender, sendingHere: holdsLease, leaseHolder, cloud: { ok: cloud.lastError === null && cloud.lastOk !== null, lastOk: cloud.lastOk, error: cloud.lastError } },
-      };
-    }
-    const isOwner = async () => (await pg.as("authenticated", caller.claims, (tx) => tx.query<{ ok: boolean }>(IS_TEAM_ADMIN_SQL))).rows[0]?.ok === true;
-    if (method === "GET" && path === "/__climbos/devices") {
-      const r = await db.query<{ device_id: string; name: string; is_sender: boolean; added_at: string; last_seen: string | null }>(
-        "select d.device_id, d.name, d.is_sender, d.added_at::text, s.at::text as last_seen from climbos_team.devices d left join climbos_sync.seen s using (device_id) order by d.added_at",
-      );
-      return { status: 200, body: { canManage: await isOwner(), thisDevice: team?.deviceId ?? null, devices: r.rows.map((d) => ({ ...d, online: d.device_id === team?.deviceId || online.has(d.device_id) })) } };
-    }
-    if (method === "POST" && path === "/__climbos/sync/retry") {
-      sync.retryNow();
-      return { status: 200, body: { state: sync.current } };
-    }
-    if (method === "POST" && path === "/__climbos/devices/cloud-setup") {
-      if (!(await isOwner())) return { status: 403, body: { message: "Only owners and admins can set up cloud sending." } };
-      if (!team) return { status: 409, body: { message: "This Mac isn't in a team yet." } };
-      return { status: 200, body: { teamJson: JSON.stringify({ ...team, deviceId: newDeviceId(), relayUrl: relayUrl() }) } };
-    }
-    if (method === "POST" && path === "/__climbos/devices/sender") {
-      if (!(await isOwner())) return { status: 403, body: { message: "Only owners and admins can choose the sending Mac." } };
-      const id = String((body as { deviceId?: string } | undefined)?.deviceId ?? "");
-      const r = await db.query("update climbos_team.devices set is_sender = (device_id = $1) where exists (select 1 from climbos_team.devices where device_id = $1) returning device_id", [id]);
-      if (!r.rows.length) return { status: 404, body: { message: "No such Mac." } };
-      await refreshSyncFacts();
-      return { status: 200, body: { ok: true } };
-    }
-    return { status: 404, body: { message: "Not found." } };
+    // Settings › Team, sign-out, the sync center, the sync indicator and Admin › Devices.
+    return (await side.localApi(method, path, body, caller)) ?? { status: 404, body: { message: "Not found." } };
   }
 
-  if (user && (!account || account.identity)) setLaunch({ step: "ready" });
-  else if (account && !account.identity) account.needSignIn();
+  side.finish();
 
   return {
     config,
@@ -493,33 +595,27 @@ export async function startRuntime(config: BgConfig, events: { launch(p: LaunchP
     gateway,
     auth,
     schema: () => schema,
-    account,
+    account: side.account,
     launch: () => launch,
     user: () => user,
-    team: () => team,
+    team: () => side.team(),
     personCaller: () => (user ? { role: "authenticated", claims: { sub: user.id, email: user.email, role: "authenticated", aud: "authenticated" } } : { role: "anon", claims: { role: "anon" } }),
-    syncState: () => sync.current,
+    syncState: () => side.syncState(),
     status: () => ({
       launch,
       user,
-      team: team ? { teamId: team.teamId, deviceId: team.deviceId, isSender } : null,
       // For the engine's relay calls (website events, unsubscribe links): the whole team, over the bridge only.
-      relayTeam: team ? { ...team, relayUrl: relayUrl() } : null,
-      sync: sync.current,
-      pending,
-      sendingHere: holdsLease,
-      leaseHolder,
-      teammatesOnline: lan.teammates().length,
-      cloud: { lastOk: cloud.lastOk, error: cloud.lastError },
-      keys: { secretKey: keys.secretKey, connectionsKey: team?.connectionsKey ?? keys.connectionsKey, unsubscribeSecret: team?.unsubscribeSecret ?? keys.unsubscribeSecret },
-      relayUrl: relayUrl(),
+      ...side.facts(),
+      sync: side.syncState(),
+      keys: { secretKey: keys.secretKey, connectionsKey: side.team()?.connectionsKey ?? keys.connectionsKey, unsubscribeSecret: side.team()?.unsubscribeSecret ?? keys.unsubscribeSecret },
+      relayUrl: side.relayUrl(),
       jobs: jobs?.list() ?? [],
     }),
     localApi,
-    retrySync: () => sync.retryNow(),
-    startSignIn: () => account?.start(),
-    cancelSignIn: () => account?.cancel(),
-    signOut: async () => account?.signOut(),
+    retrySync: () => side.retrySync(),
+    startSignIn: () => side.startSignIn(),
+    cancelSignIn: () => side.cancelSignIn(),
+    signOut: () => side.signOut(),
     async registerEngineJobs(names, crontab, run, env) {
       for (const n of names) engineJobs.tasks.add(n);
       engineJobs.run = run;
@@ -544,17 +640,10 @@ export async function startRuntime(config: BgConfig, events: { launch(p: LaunchP
     },
     jobs: () => jobs,
     async stop() {
-      stopped = true;
       clearInterval(budgetRetry);
       clearInterval(linksTimer);
       setTeamBudget(null);
-      clearInterval(syncTimer);
-      clearInterval(leaseTimer);
-      center?.stop();
-      account?.cancel();
-      account?.stopChecks();
-      sync.stop();
-      await lan.stop().catch(() => {});
+      await side.stop();
       await jobs?.stop().catch(() => {});
       await pg.close();
     },
