@@ -8,8 +8,10 @@ import { JOBS_SCHEMA } from "../jobs";
 import { openLocalPg, type LocalPg } from "../local-supabase/pg";
 import { handleRest, type RestRequest } from "../local-supabase/rest";
 import { loadSchema, type SchemaCache } from "../local-supabase/schema";
-import { covers, makeLocalDirectoryAiClean, pipelineOf, queueAiClean, upsertValues } from "./ai-clean/job";
-import { openDuck, rows, type Duck } from "./duck";
+import { parseJson, type CacheRow } from "./ai-clean/cache";
+import { effectiveSql, loadDecided, loadScopes } from "./ai-clean/effective";
+import { covers, coversSql, makeLocalDirectoryAiClean, pipelineOf, queueAiClean } from "./ai-clean/job";
+import { lit, openDuck, rows, type Duck } from "./duck";
 import { makeLocalDirectoryImport } from "./import";
 import { LOCAL_DIRECTORY_SQL } from "./index";
 import { DirectoryModel } from "./merged";
@@ -20,7 +22,8 @@ import { DirectoryStore } from "./store";
 // collected once, rules then (fake) models, results applied to searches by a
 // join, provenance and undo, review decisions, junk rows hidden by default, the
 // cache reused by a second import, company names grouped only with evidence,
-// and a run stopped mid-way carrying on.
+// and a run stopped mid-way carrying on. The machine's results live in the
+// Parquet value cache; Postgres holds only people's decisions.
 
 const MIGRATIONS = join(__dirname, "..", "..", "..", "..", "..", "supabase", "migrations");
 
@@ -139,8 +142,42 @@ const runApply = async () => {
   const ids = (await pg.db.query<{ id: string }>("select id from public.directory_jobs where kind = 'directory_ai_clean' and status = 'queued' order by created_at")).rows;
   for (const { id } of ids) await cleanTask()({ directory_job_id: id }, helpers());
 };
-const value = async (field: string, key: string) =>
-  (await pg.db.query<Record<string, unknown>>("select * from public.directory_clean_values where field = $1 and value_key = $2", [field, key])).rows[0];
+/** A value as searches see it: the cache's row with people's decisions counted in. */
+const value = async (field: string, key: string) => {
+  const c = await model.connect();
+  try {
+    await loadDecided(pg.db, c, model.clean.workRoot);
+    const eff = effectiveSql(model.clean.cache, await loadScopes(pg.db));
+    const r = (await rows<Record<string, unknown>>(c, `select * from ${eff} e where field = ${lit(field)} and value_key = ${lit(key)}`))[0];
+    return r ? ({ ...r, suggestion: parseJson(r.suggestion), context: parseJson(r.context), confidence: Number(r.confidence) } as Record<string, unknown>) : undefined;
+  } finally {
+    c.closeSync();
+  }
+};
+/** Cache rows matching a condition. */
+const cached = async (where: string) => {
+  const c = await model.connect();
+  try {
+    return await rows<Record<string, unknown>>(c, `select * from ${model.clean.cache.sql()} where ${where}`);
+  } finally {
+    c.closeSync();
+  }
+};
+/** Changes a value in the cache as a later model run would. */
+const setMachine = async (field: string, key: string, patch: Partial<CacheRow>) => {
+  const [r] = await cached(`field = ${lit(field)} and value_key = ${lit(key)}`);
+  const c = await model.connect();
+  try {
+    const now = Date.now();
+    model.clean.cache.add([{ ...(r as unknown as CacheRow), ...patch, status_at: now, updated_at: now }]);
+    await model.clean.cache.flush(c);
+  } finally {
+    c.closeSync();
+  }
+};
+/** Machine statuses never reach Postgres: only people's decisions do. */
+const machineRowsInPostgres = async () =>
+  (await pg.db.query<{ n: number }>("select count(*)::integer as n from public.directory_clean_values where status in ('auto', 'review', 'none')")).rows[0]!.n;
 
 let dsA: string;
 
@@ -200,7 +237,7 @@ describe("the AI clean-up pass", () => {
   it("keeps provenance and the original on every value", async () => {
     // A street and house number never go into the shared cache: the value is kept by a hash of its key, the street left out.
     expect(await value("place", "500 main st, springfield, il 62704||")).toBeUndefined();
-    const hashed = (await pg.db.query<{ value_key: string; value: string; context: unknown }>("select value_key, value, context from public.directory_clean_values where field = 'place' and value_key like 'h:%'")).rows;
+    const hashed = (await cached("field = 'place' and value_key like 'h:%'")).map((r) => ({ value_key: r.value_key, value: r.value, context: r.context }));
     expect(hashed).toHaveLength(1);
     expect(hashed[0]!.value).toBe("Springfield, IL, US");
     expect(JSON.stringify(hashed[0])).not.toMatch(/main st|62704/i);
@@ -242,7 +279,7 @@ describe("the AI clean-up pass", () => {
     const st = await rpc<{ fields: Record<string, { review: number; auto: number }> }>("climbos_directory_ai_clean_status");
     expect(st.fields.title!.auto).toBeGreaterThan(0);
     // Make one applied value unsure, as a model's guess would be.
-    await pg.db.query("update public.directory_clean_values set status = 'review', confidence = 0.88 where field = 'title' and value_key = 'jefe de ventas'");
+    await setMachine("title", "jefe de ventas", { status: "review", confidence: 0.88 });
     await runApply();
     expect(names(await search({ person: { department: ["sales"] } }))).not.toContain("Diego Díaz");
     const list = await rpc<{ items: { key: string; value: string; confidence: number }[] }>("climbos_directory_ai_clean_review", { field: "title" });
@@ -250,6 +287,9 @@ describe("the AI clean-up pass", () => {
     // Accept all above 85%.
     const d = await rpc<{ changed: number }>("climbos_directory_ai_clean_decide", { field: "title", min_confidence: 0.85, decision: "accept" });
     expect(d.changed).toBeGreaterThanOrEqual(1);
+    // A bulk decision is one row (synced to the team), not one per value.
+    expect((await pg.db.query("select kind, field, matched from public.directory_clean_scopes")).rows).toEqual([{ kind: "accept", field: "title", matched: d.changed }]);
+    expect(await machineRowsInPostgres()).toBe(0);
     await runApply();
     expect(names(await search({ person: { department: ["sales"] } }))).toContain("Diego Díaz");
     // Undo the whole title field: back to what the import's rules said.
@@ -257,7 +297,21 @@ describe("the AI clean-up pass", () => {
     await runApply();
     expect(names(await search({ person: { department: ["sales"] } }))).toEqual(["Chloé Caron", "Eve Evans"]);
     expect((await value("title", "vertriebsleiterin"))!.status).toBe("undone");
-    // Accepting brings it back.
+    expect((await rpc<{ total: number }>("climbos_directory_ai_clean_review", { field: "title", status: "applied" })).total).toBe(0);
+    expect((await pg.db.query("select count(*)::integer as n from public.directory_clean_scopes where kind = 'undo'")).rows[0]).toEqual({ n: 1 });
+    // Accepting brings it back: one decision, with who and when, in Postgres.
+    await rpc("climbos_directory_ai_clean_decide", { field: "title", keys: ["vertriebsleiterin"], decision: "accept" });
+    expect((await pg.db.query<{ status: string; decided_by: string }>("select status, decided_by from public.directory_clean_values where field = 'title' and value_key = 'vertriebsleiterin'")).rows).toEqual([
+      { status: "accepted", decided_by: admin },
+    ]);
+    await runApply();
+    expect(names(await search({ person: { department: ["sales"] } }))).toEqual(["Anna Albrecht", "Bert Brandt", "Chloé Caron", "Eve Evans"]);
+    // The applied list shows it; undoing it by key takes it back again.
+    const applied = await rpc<{ items: { key: string }[] }>("climbos_directory_ai_clean_review", { field: "title", status: "applied" });
+    expect(applied.items.map((i) => i.key)).toEqual(["vertriebsleiterin"]);
+    expect((await rpc<{ changed: number }>("climbos_directory_ai_clean_undo", { field: "title", keys: ["vertriebsleiterin"] })).changed).toBe(1);
+    await runApply();
+    expect(names(await search({ person: { department: ["sales"] } }))).toEqual(["Chloé Caron", "Eve Evans"]);
     await rpc("climbos_directory_ai_clean_decide", { field: "title", keys: ["vertriebsleiterin"], decision: "accept" });
     await runApply();
     expect(names(await search({ person: { department: ["sales"] } }))).toEqual(["Anna Albrecht", "Bert Brandt", "Chloé Caron", "Eve Evans"]);
@@ -311,17 +365,18 @@ describe("the AI clean-up pass", () => {
     const paused = await job(id);
     expect(paused.status).toBe("queued");
     expect(paused.progress.phase).toBe("models");
-    const doneBefore = (await pg.db.query<{ n: number }>("select count(*)::integer as n from public.directory_clean_values where run_id = $1 and stage >= 2", [id])).rows[0]!.n;
+    const doneBefore = (await cached(`run_id = ${lit(id)} and stage >= 2`)).length;
     expect(doneBefore).toBeGreaterThan(0);
     const calls = { n: 0 };
     const resumed = makeLocalDirectoryAiClean({ db: pg.db, model, models: async () => ({ ...m, embed: async (t) => ((calls.n += t.length), m.embed(t)) }), progressEveryMs: 10 });
     await resumed({ directory_job_id: id }, helpers());
     expect((await job(id)).status).toBe("done");
     // Only the values left (plus the labelled set, embedded again by the new run) went to the model.
-    const left = (await pg.db.query<{ n: number }>("select count(*)::integer as n from public.directory_clean_values where field = 'title' and value_key like 'odd role%'")).rows[0]!.n;
+    const left = (await cached("field = 'title' and value_key like 'odd role%'")).length;
     expect(left).toBe(40);
     expect(calls.n).toBeLessThan(40 + 5000);
-    expect((await pg.db.query<{ n: number }>("select count(*)::integer as n from public.directory_clean_values where stage < 3")).rows[0]!.n).toBe(0);
+    expect((await cached("stage < 3")).length).toBe(0);
+    expect(await machineRowsInPostgres()).toBe(0);
   });
 
   it("hands the title vectors it works out to smart search's title store", async () => {
@@ -359,42 +414,90 @@ describe("the cache key", () => {
   });
 });
 
-describe("clean-up values", () => {
-  const row = (over: Record<string, unknown> = {}) =>
-    ({
-      field: "title",
-      value_key: "noop-test",
-      value: "Ceo",
-      suggestion: { title: "CEO" },
-      context: {},
-      cleaned_by: "rule",
-      confidence: 0.9,
-      model: "",
-      pipeline: "r1|e5:-|gl:-|qw:-",
-      stage: 3,
-      status: "auto",
-      reason: "case",
-      rows_seen: 5,
-      first_dataset: null,
-      run_id: "00000000-0000-4000-8000-000000000001",
-      batch: 1,
-      ...over,
-    }) as Parameters<typeof upsertValues>[1][number];
-  const version = async () =>
-    (await pg.db.query<{ ctid: string; run_id: string }>("select ctid::text, run_id::text from public.directory_clean_values where field = 'title' and value_key = 'noop-test'")).rows[0]!;
+describe("the value cache", () => {
+  const row = (over: Partial<CacheRow> = {}): CacheRow => ({
+    field: "title",
+    value_key: "noop-test",
+    value: "Ceo",
+    suggestion: JSON.stringify({ title: "CEO" }),
+    context: "{}",
+    cleaned_by: "rule",
+    confidence: 0.9,
+    model: "",
+    pipeline: "r1|e5:-|gl:-|qw:-",
+    stage: 3,
+    status: "auto",
+    reason: "case",
+    rows_seen: 5,
+    first_dataset: null,
+    run_id: "00000000-0000-4000-8000-000000000001",
+    batch: 1,
+    first_at: 1_000,
+    status_at: 1_000,
+    updated_at: 1_000,
+    ...over,
+  });
+  const write = async (list: CacheRow[]) => {
+    const c = await model.connect();
+    try {
+      model.clean.cache.add(list);
+      return await model.clean.cache.flush(c);
+    } finally {
+      c.closeSync();
+    }
+  };
+  const get = async () => (await cached("field = 'title' and value_key = 'noop-test'"))[0]!;
 
-  it("aren't rewritten when nothing changed, only when something did", async () => {
-    await upsertValues(pg.db, [row()]);
-    const first = await version();
-    // Same answer from a later run: no new row version.
-    await upsertValues(pg.db, [row({ run_id: "00000000-0000-4000-8000-000000000002" })]);
-    expect(await version()).toEqual(first);
+  it("isn't rewritten when nothing changed, only when something did", async () => {
+    expect(await write([row()])).toBe(1);
+    // Same answer from a later run: nothing written.
+    expect(await write([row({ run_id: "00000000-0000-4000-8000-000000000002", updated_at: 2_000 })])).toBe(0);
     // Seen in more rows: written.
-    await upsertValues(pg.db, [row({ rows_seen: 9 })]);
-    expect((await version()).ctid).not.toBe(first.ctid);
+    expect(await write([row({ rows_seen: 9, updated_at: 3_000 })])).toBe(1);
     // A different suggestion: written.
-    const second = await version();
-    await upsertValues(pg.db, [row({ rows_seen: 9, suggestion: { title: "Chief Executive Officer" } })]);
-    expect((await version()).ctid).not.toBe(second.ctid);
+    expect(await write([row({ rows_seen: 9, suggestion: JSON.stringify({ title: "Chief Executive Officer" }), updated_at: 4_000 })])).toBe(1);
+    expect(parseJson(((await get()) as { suggestion: string }).suggestion)).toEqual({ title: "Chief Executive Officer" });
+  });
+
+  it("keeps the larger row count, the first dataset and time, and the time the status last changed", async () => {
+    await write([row({ rows_seen: 2, first_dataset: "d1", first_at: 500, status_at: 500, confidence: 0.91 })]);
+    expect(await get()).toMatchObject({ rows_seen: 9, first_at: 500, status_at: 500 });
+    await write([row({ rows_seen: 3, first_dataset: "d2", first_at: 6_000, status_at: 6_000, confidence: 0.92 })]);
+    expect(await get()).toMatchObject({ rows_seen: 9, first_at: 500, status_at: 500, confidence: 0.92 });
+    // The status changes: its time is the new one.
+    await write([row({ status: "review", first_at: 7_000, status_at: 7_000, confidence: 0.92 })]);
+    expect(await get()).toMatchObject({ status: "review", first_at: 500, status_at: 7_000 });
+  });
+
+  it("round-trips through compaction and a fresh reader, and a rewrite changes columns", async () => {
+    const c = await model.connect();
+    try {
+      const before = await cached("true");
+      await model.clean.cache.compact(c);
+      expect(model.clean.cache.deltaCount).toBe(0);
+      const strip = (l: Record<string, unknown>[]) => l.map(({ seq: _s, ...x }) => x).sort((a, b) => `${a.field}|${a.value_key}`.localeCompare(`${b.field}|${b.value_key}`));
+      expect(strip(await cached("true"))).toEqual(strip(before));
+      // What another reader (after a restart or a restore) sees.
+      const { ValueCache } = await import("./ai-clean/cache");
+      const again = new ValueCache(model.clean.cache.root, model.clean.workRoot);
+      expect(strip(await rows(c, `select * from ${again.sql()}`))).toEqual(strip(before));
+      await model.clean.cache.compact(c, { reason: "'rewritten'" });
+      expect((await get()).reason).toBe("rewritten");
+    } finally {
+      c.closeSync();
+    }
+  });
+
+  it("matches the pipeline rule in SQL as in TypeScript", async () => {
+    const c = await model.connect();
+    try {
+      const now = pipelineOf(fake.m, false);
+      for (const had of [now, pipelineOf(null, false), pipelineOf(fake.m, true), now.replace("r1", "r0"), now.replace("e5:fake001", "e5:other"), ""]) {
+        const [r] = await rows<{ x: boolean }>(c, `select ${coversSql(lit(had), now)} as x`);
+        expect(r!.x).toBe(covers(had, now));
+      }
+    } finally {
+      c.closeSync();
+    }
   });
 });
