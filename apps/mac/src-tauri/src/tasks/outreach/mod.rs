@@ -2,6 +2,7 @@
 //! the pieces it needs from @climbos/outreach, @climbos/leads and @climbos/platform/mail. Reading mail (outreach_sync,
 //! warm-up, seeds, placement tests, DMARC reports) waits for a MIME parser.
 
+pub mod check;
 pub mod content;
 pub mod js;
 pub mod mail;

@@ -4671,5 +4671,555 @@
    "in": "Asia/Calcutta",
    "out": true
   }
+ ],
+ "checkDomain": [
+  {
+   "in": {
+    "domain": "Acme.test",
+    "providers": [
+     "gmail"
+    ],
+    "tracking": null,
+    "records": {
+     "mx": {
+      "acme.test": [
+       {
+        "exchange": "aspmx.l.google.com",
+        "priority": 1
+       }
+      ]
+     },
+     "txt": {
+      "acme.test": [
+       "v=spf1 include:_spf.google.com ~all",
+       "other"
+      ],
+      "google._domainkey.acme.test": [
+       "v=DKIM1; k=rsa; p=x"
+      ],
+      "_dmarc.acme.test": [
+       "v=DMARC1; p=reject; rua=mailto:x@acme.test"
+      ]
+     }
+    }
+   },
+   "out": [
+    {
+     "key": "mx",
+     "name": "Mail server (MX)",
+     "status": "pass",
+     "detail": "Passing. Replies can reach you.",
+     "fix": null,
+     "record": "aspmx.l.google.com"
+    },
+    {
+     "key": "spf",
+     "name": "Sender check (SPF)",
+     "status": "pass",
+     "detail": "Passing.",
+     "fix": null,
+     "record": "v=spf1 include:_spf.google.com ~all"
+    },
+    {
+     "key": "dkim",
+     "name": "Signature check (DKIM)",
+     "status": "pass",
+     "detail": "Passing.",
+     "fix": null
+    },
+    {
+     "key": "dmarc",
+     "name": "Domain policy (DMARC)",
+     "status": "pass",
+     "detail": "Passing (reject).",
+     "fix": null,
+     "record": "v=DMARC1; p=reject; rua=mailto:x@acme.test"
+    }
+   ]
+  },
+  {
+   "in": {
+    "domain": "acme.test",
+    "providers": [],
+    "tracking": null,
+    "records": {
+     "mx": {
+      "acme.test": []
+     },
+     "txt": {
+      "acme.test": "ENOTFOUND",
+      "_dmarc.acme.test": [
+       "v=DMARC1; sp=none"
+      ]
+     }
+    }
+   },
+   "out": [
+    {
+     "key": "mx",
+     "name": "Mail server (MX)",
+     "status": "fail",
+     "detail": "Missing. Replies to this domain have nowhere to go.",
+     "fix": "Ask whoever manages your domain to add the mail server records your email provider gives you."
+    },
+    {
+     "key": "spf",
+     "name": "Sender check (SPF)",
+     "status": "fail",
+     "detail": "Missing. Mail servers can't tell your emails are really from you.",
+     "fix": "Ask whoever manages your domain to add one SPF record that includes _spf.google.com. We'll show you the exact line to send them.",
+     "record": null
+    },
+    {
+     "key": "dkim",
+     "name": "Signature check (DKIM)",
+     "status": "fail",
+     "detail": "Missing for Google Workspace. Your emails aren't signed, so more land in spam.",
+     "fix": "Turn on email signing in Google Workspace (an admin setting), then ask whoever manages your domain to add the record it shows."
+    },
+    {
+     "key": "dmarc",
+     "name": "Domain policy (DMARC)",
+     "status": "fail",
+     "detail": "Present but broken (no policy).",
+     "fix": "Ask whoever manages your domain to fix it; we'll show you the right line.",
+     "record": "v=DMARC1; sp=none"
+    }
+   ]
+  },
+  {
+   "in": {
+    "domain": "acme.test",
+    "providers": [
+     "gmail",
+     "outlook"
+    ],
+    "tracking": null,
+    "records": {
+     "mx": {
+      "acme.test": "ETIMEOUT"
+     },
+     "txt": {
+      "acme.test": [
+       "v=spf1 include:_spf.google.com +all"
+      ],
+      "google._domainkey.acme.test": [
+       "p=abc"
+      ],
+      "selector1._domainkey.acme.test": "ESERVFAIL",
+      "_dmarc.acme.test": [
+       "v=DMARC1; p=none"
+      ]
+     },
+     "cname": {
+      "selector2._domainkey.acme.test": [
+       "selector2-acme._domainkey.acme.onmicrosoft.com"
+      ]
+     }
+    }
+   },
+   "out": [
+    {
+     "key": "mx",
+     "name": "Mail server (MX)",
+     "status": "warn",
+     "detail": "We couldn't look this up just now.",
+     "fix": "We'll try again later."
+    },
+    {
+     "key": "spf",
+     "name": "Sender check (SPF)",
+     "status": "fail",
+     "detail": "Doesn't list Microsoft 365, which sends your email.",
+     "fix": "Ask whoever manages your domain to add include:spf.protection.outlook.com to the SPF record.",
+     "record": "v=spf1 include:_spf.google.com +all"
+    },
+    {
+     "key": "dkim",
+     "name": "Signature check (DKIM)",
+     "status": "pass",
+     "detail": "Passing.",
+     "fix": null
+    },
+    {
+     "key": "dmarc",
+     "name": "Domain policy (DMARC)",
+     "status": "pass",
+     "detail": "Passing (monitoring only).",
+     "fix": null,
+     "record": "v=DMARC1; p=none"
+    }
+   ]
+  },
+  {
+   "in": {
+    "domain": "acme.test",
+    "providers": [
+     "outlook"
+    ],
+    "tracking": {
+     "host": "track.acme.test",
+     "target": "Track.Climbos.App."
+    },
+    "records": {
+     "mx": {
+      "acme.test": [
+       {
+        "exchange": "aspmx.l.google.com",
+        "priority": 1
+       }
+      ]
+     },
+     "txt": {
+      "acme.test": [
+       "v=spf1 -all",
+       "V=SPF1 include:spf.protection.outlook.com"
+      ],
+      "_dmarc.acme.test": "ETIMEOUT"
+     }
+    }
+   },
+   "out": [
+    {
+     "key": "mx",
+     "name": "Mail server (MX)",
+     "status": "pass",
+     "detail": "Passing. Replies can reach you.",
+     "fix": null,
+     "record": "aspmx.l.google.com"
+    },
+    {
+     "key": "spf",
+     "name": "Sender check (SPF)",
+     "status": "fail",
+     "detail": "There are two SPF records, so both are ignored.",
+     "fix": "Ask whoever manages your domain to merge them into one.",
+     "record": "v=spf1 -all | V=SPF1 include:spf.protection.outlook.com"
+    },
+    {
+     "key": "dkim",
+     "name": "Signature check (DKIM)",
+     "status": "fail",
+     "detail": "Missing for Microsoft 365. Your emails aren't signed, so more land in spam.",
+     "fix": "Turn on email signing in Microsoft 365 (an admin setting), then ask whoever manages your domain to add the record it shows."
+    },
+    {
+     "key": "dmarc",
+     "name": "Domain policy (DMARC)",
+     "status": "warn",
+     "detail": "We couldn't look this up just now.",
+     "fix": "We'll try again later."
+    },
+    {
+     "key": "tracking",
+     "name": "Tracking domain",
+     "status": "fail",
+     "detail": "track.acme.test doesn't point to climbOS yet.",
+     "fix": "Ask whoever manages your domain to add the record we show you. Until then, links aren't tracked."
+    }
+   ]
+  },
+  {
+   "in": {
+    "domain": "acme.test",
+    "providers": [
+     "gmail",
+     "outlook"
+    ],
+    "tracking": {
+     "host": "track.acme.test",
+     "target": "track.climbos.app"
+    },
+    "records": {
+     "mx": {
+      "acme.test": [
+       {
+        "exchange": "aspmx.l.google.com",
+        "priority": 1
+       }
+      ]
+     },
+     "txt": {
+      "acme.test": [
+       "v=spf1 ~all"
+      ],
+      "_dmarc.acme.test": [
+       "v=DMARC1;p=quarantine"
+      ]
+     },
+     "cname": {
+      "track.acme.test": [
+       "track.climbos.app."
+      ]
+     }
+    }
+   },
+   "out": [
+    {
+     "key": "mx",
+     "name": "Mail server (MX)",
+     "status": "pass",
+     "detail": "Passing. Replies can reach you.",
+     "fix": null,
+     "record": "aspmx.l.google.com"
+    },
+    {
+     "key": "spf",
+     "name": "Sender check (SPF)",
+     "status": "fail",
+     "detail": "Doesn't list Google Workspace or Microsoft 365, which sends your email.",
+     "fix": "Ask whoever manages your domain to add include:_spf.google.com include:spf.protection.outlook.com to the SPF record.",
+     "record": "v=spf1 ~all"
+    },
+    {
+     "key": "dkim",
+     "name": "Signature check (DKIM)",
+     "status": "fail",
+     "detail": "Missing for Google Workspace and Microsoft 365. Your emails aren't signed, so more land in spam.",
+     "fix": "Turn on email signing in Google Workspace and Microsoft 365 (an admin setting), then ask whoever manages your domain to add the record it shows."
+    },
+    {
+     "key": "dmarc",
+     "name": "Domain policy (DMARC)",
+     "status": "pass",
+     "detail": "Passing (quarantine).",
+     "fix": null,
+     "record": "v=DMARC1;p=quarantine"
+    },
+    {
+     "key": "tracking",
+     "name": "Tracking domain",
+     "status": "pass",
+     "detail": "Passing. Links use track.acme.test.",
+     "fix": null
+    }
+   ]
+  },
+  {
+   "in": {
+    "domain": "acme.test",
+    "providers": [
+     "gmail"
+    ],
+    "tracking": {
+     "host": "track.acme.test",
+     "target": "t.test"
+    },
+    "records": {
+     "mx": {
+      "acme.test": [
+       {
+        "exchange": "aspmx.l.google.com",
+        "priority": 1
+       }
+      ]
+     },
+     "txt": {
+      "acme.test": [
+       "v=spf1include:_spf.google.com"
+      ],
+      "_dmarc.acme.test": [
+       "v=DMARC1x; p=none"
+      ]
+     },
+     "cname": {
+      "track.acme.test": "ETIMEOUT"
+     }
+    }
+   },
+   "out": [
+    {
+     "key": "mx",
+     "name": "Mail server (MX)",
+     "status": "pass",
+     "detail": "Passing. Replies can reach you.",
+     "fix": null,
+     "record": "aspmx.l.google.com"
+    },
+    {
+     "key": "spf",
+     "name": "Sender check (SPF)",
+     "status": "fail",
+     "detail": "Missing. Mail servers can't tell your emails are really from you.",
+     "fix": "Ask whoever manages your domain to add one SPF record that includes _spf.google.com. We'll show you the exact line to send them.",
+     "record": null
+    },
+    {
+     "key": "dkim",
+     "name": "Signature check (DKIM)",
+     "status": "fail",
+     "detail": "Missing for Google Workspace. Your emails aren't signed, so more land in spam.",
+     "fix": "Turn on email signing in Google Workspace (an admin setting), then ask whoever manages your domain to add the record it shows."
+    },
+    {
+     "key": "dmarc",
+     "name": "Domain policy (DMARC)",
+     "status": "fail",
+     "detail": "Missing. Gmail and Yahoo expect it from anyone sending a lot of email.",
+     "fix": "Ask whoever manages your domain to add it, and we'll show you what to send them."
+    },
+    {
+     "key": "tracking",
+     "name": "Tracking domain",
+     "status": "warn",
+     "detail": "We couldn't look this up just now.",
+     "fix": "We'll try again later."
+    }
+   ]
+  }
+ ],
+ "blocklistQuery": [
+  {
+   "in": {
+    "target": "Acme.Test.",
+    "list": {
+     "id": "x",
+     "name": "X",
+     "kind": "domain",
+     "zone": "{key}.dbl.dq.spamhaus.net",
+     "enabled": true,
+     "terms_url": "https://x"
+    },
+    "key": "KEY"
+   },
+   "out": "acme.test.KEY.dbl.dq.spamhaus.net"
+  },
+  {
+   "in": {
+    "target": "acme.test",
+    "list": {
+     "id": "x",
+     "name": "X",
+     "kind": "domain",
+     "zone": "{key}.dbl.dq.spamhaus.net",
+     "enabled": true,
+     "terms_url": "https://x"
+    },
+    "key": null
+   },
+   "out": null
+  },
+  {
+   "in": {
+    "target": "1.2.3.4",
+    "list": {
+     "id": "y",
+     "name": "Y",
+     "kind": "ip",
+     "zone": "zen.example.test",
+     "enabled": true,
+     "terms_url": "https://y"
+    },
+    "key": null
+   },
+   "out": "4.3.2.1.zen.example.test"
+  },
+  {
+   "in": {
+    "target": "1.2.3",
+    "list": {
+     "id": "y",
+     "name": "Y",
+     "kind": "ip",
+     "zone": "zen.example.test",
+     "enabled": true,
+     "terms_url": "https://y"
+    },
+    "key": null
+   },
+   "out": null
+  },
+  {
+   "in": {
+    "target": "::1",
+    "list": {
+     "id": "y",
+     "name": "Y",
+     "kind": "ip",
+     "zone": "zen.example.test",
+     "enabled": true,
+     "terms_url": "https://y"
+    },
+    "key": null
+   },
+   "out": null
+  },
+  {
+   "in": {
+    "target": "bad_domain.test",
+    "list": {
+     "id": "x",
+     "name": "X",
+     "kind": "domain",
+     "zone": "{key}.dbl.dq.spamhaus.net",
+     "enabled": true,
+     "terms_url": "https://x"
+    },
+    "key": "k"
+   },
+   "out": null
+  },
+  {
+   "in": {
+    "target": "acme.t",
+    "list": {
+     "id": "x",
+     "name": "X",
+     "kind": "domain",
+     "zone": "{key}.dbl.dq.spamhaus.net",
+     "enabled": true,
+     "terms_url": "https://x"
+    },
+    "key": "k"
+   },
+   "out": null
+  }
+ ],
+ "readBlocklistAnswer": [
+  {
+   "in": null,
+   "out": "clear"
+  },
+  {
+   "in": [],
+   "out": "clear"
+  },
+  {
+   "in": [
+    "127.0.0.2"
+   ],
+   "out": "listed"
+  },
+  {
+   "in": [
+    "127.0.0.1"
+   ],
+   "out": "clear"
+  },
+  {
+   "in": [
+    "127.0.1.5"
+   ],
+   "out": "listed"
+  },
+  {
+   "in": [
+    "127.255.255.254",
+    "127.0.0.2"
+   ],
+   "out": "refused"
+  },
+  {
+   "in": [
+    "127.0.2.1"
+   ],
+   "out": "clear"
+  },
+  {
+   "in": [
+    "10.0.0.1"
+   ],
+   "out": "clear"
+  }
  ]
 }

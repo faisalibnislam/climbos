@@ -195,6 +195,9 @@ pub const TASKS: &[(&str, TaskFn)] = &[
     // The outreach engine's sends (apps/worker/src/outreach/engine.ts sendNext; native-outreach): one email at most per
     // run, only for campaigns whose approval still matches.
     ("outreach_send", outreach::send::outreach_send),
+    // Sending-domain DNS and blocklists, and climbOS's pool mailboxes' sign-ins (deliverability.ts, managed.ts).
+    ("outreach_domains_daily", outreach::check::outreach_domains_daily),
+    ("outreach_managed_check", outreach::check::outreach_managed_check),
 ];
 
 /// The kinds in [`TASKS`].
@@ -243,6 +246,7 @@ pub const CRONTAB: &[&str] = &[
     "41 2 * * * refresh_plan_credits ?max=1&queue=maintenance&jobKey=cron_refresh_plan_credits&jobKeyMode=preserve_run_at",
     "11 * * * * intent_engagement ?max=1&queue=intent&jobKey=cron_intent_engagement&jobKeyMode=preserve_run_at",
     "* * * * * outreach_tick ?max=1&queue=outreach_tick&jobKey=cron_outreach_tick&jobKeyMode=preserve_run_at",
+    "37 5 * * * outreach_domains_daily ?max=1&queue=outreach_checks&jobKey=cron_outreach_domains_daily&jobKeyMode=preserve_run_at",
     // apps/mac/src/engine/outreach-links.ts OUTREACH_LINKS_CRONTAB.
     "*/5 * * * * outreach_unsubscribes_pull ?max=1&queue=outreach_checks&jobKey=cron_outreach_unsubscribes_pull&jobKeyMode=preserve_run_at",
     // apps/mac/src/engine/site/index.ts SITE_CRONTAB.
@@ -296,6 +300,7 @@ mod tests {
             ("QUEUES.notifications", "notifications"),
             ("QUEUES.intent", "intent"),
             ("QUEUES.outreachTick", "outreach_tick"),
+            ("QUEUES.outreachChecks", "outreach_checks"),
         ];
         let line_re = regex::Regex::new(r#"line\("([^"]+)", "([a-z_]+)", (QUEUES\.[a-zA-Z]+)\)"#).unwrap();
         for c in line_re.captures_iter(&ts) {

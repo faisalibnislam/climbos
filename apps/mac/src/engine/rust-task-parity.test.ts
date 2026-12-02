@@ -12,8 +12,8 @@ import { buildMime, newMessageId } from "../../../worker/src/outreach/mime";
 import { envelopeRecipients } from "../../../worker/src/outreach/imap";
 import { quotedPrintable } from "../../../../packages/platform/src/mail";
 import {
-  blocks, hostFromMx, inWindow, isTimeZone, localParts, mailboxCap, nextOpenAll, nextSendAfter, nextWindowOpen, pickCampaign, pickLead, pickVariant,
-  preSendChecks, renderEmail, resolveSettings, spin, startOfLocalDay, warmupCeiling, warmupProgress, type CampaignSettings, type SendWindow,
+  blocklistQuery, blocks, checkDomain, hostFromMx, inWindow, isTimeZone, localParts, mailboxCap, nextOpenAll, nextSendAfter, nextWindowOpen, pickCampaign, pickLead, pickVariant,
+  preSendChecks, readBlocklistAnswer, renderEmail, resolveSettings, spin, startOfLocalDay, warmupCeiling, warmupProgress, type BlocklistConfig, type CampaignSettings, type Resolver, type SendWindow,
 } from "../../../../packages/outreach/src/index";
 import { openPixel, rewriteLinks, siteClickId, textToHtml, trackingToken } from "../../../../packages/outreach/src/tracking";
 
@@ -135,6 +135,18 @@ const FUNCTIONS: Record<string, Record<string, (input: never) => unknown>> = {
       return nextSendAfter(new Date(i.at), { minGapMinutes: i.min, randomGapMinutes: i.random }, () => i.rand[k++ % i.rand.length]!).toISOString();
     },
     isTimeZone: (tz: string) => isTimeZone(tz),
+    // A resolver answering from a table: records, or a DNS error code (a missing name is ENODATA, as Node says).
+    checkDomain: (i: { domain: string; providers: ("gmail" | "outlook")[]; tracking: { host: string; target: string } | null; records: Record<string, Record<string, unknown>> }) => {
+      const answer = <T,>(kind: string, name: string): Promise<T> => {
+        const v = i.records[kind]?.[name];
+        if (Array.isArray(v)) return Promise.resolve(v as T);
+        return Promise.reject(Object.assign(new Error(String(v ?? "ENODATA")), { code: typeof v === "string" ? v : "ENODATA" }));
+      };
+      const r: Resolver = { txt: (n) => answer("txt", n), mx: (n) => answer("mx", n), cname: (n) => answer("cname", n) };
+      return checkDomain(r, { domain: i.domain, providers: i.providers, tracking: i.tracking });
+    },
+    blocklistQuery: (i: { target: string; list: BlocklistConfig; key: string | null }) => blocklistQuery(i.target, i.list, i.key),
+    readBlocklistAnswer: (a: string[] | null) => readBlocklistAnswer(a),
   },
   "notification-emails.json": {
     notificationEmail: (i: { title: string; body: string | null; link: string | null; name: string | null; appUrl: string }) =>

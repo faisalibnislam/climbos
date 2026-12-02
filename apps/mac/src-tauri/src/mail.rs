@@ -330,7 +330,8 @@ fn attribute(a: &async_imap::types::NameAttribute<'_>) -> String {
     }
 }
 
-async fn imap_op(r: ImapRequest) -> Result<Value, String> {
+/// Also the Rust outreach engine's pool check (tasks/outreach/check.rs): connect and log out.
+pub(crate) async fn imap_op(r: ImapRequest) -> Result<Value, String> {
     if r.op == "connect" {
         return imap_connect(&r).await;
     }
