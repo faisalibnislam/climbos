@@ -13,6 +13,7 @@ import { ErasePersonForm } from "../../contacts/erase-person-form";
 import { MoreGlyph } from "../../toolbar";
 import { AddPersonForm, CompanyDealForm, DeleteCompanyForm, EditCompanyForm, type CompanyValues } from "./company-forms";
 import { IconChevronDown, IconPlus, IconX } from "@/components/icons";
+import { Tooltip } from "@/components/ui/tooltip";
 
 const formPopupClass = dialogPopupClass.replace("max-w-[440px]", "max-w-[560px]");
 
@@ -131,9 +132,11 @@ export function CompanyLists({ slug, companyId, lists, canEdit }: { slug: string
         canEdit ? (
           <span key={l.id} className="inline-flex h-6 items-center gap-1 rounded-chip border border-line-2 bg-surface pl-2 pr-1 text-meta">
             {l.name}
-            <button type="button" aria-label={`Take out of ${l.name}`} onClick={() => change(l, false)} className="grid size-4 place-items-center rounded-tiny text-fg-3 hover:bg-hover hover:text-fg">
-              <IconX className="size-3" />
-            </button>
+            <Tooltip content={`Take out of ${l.name}`}>
+              <button type="button" aria-label={`Take out of ${l.name}`} onClick={() => change(l, false)} className="grid size-4 place-items-center rounded-tiny text-fg-3 hover:bg-hover hover:text-fg">
+                <IconX className="size-3" />
+              </button>
+            </Tooltip>
           </span>
         ) : (
           <span key={l.id} className="inline-flex h-6 items-center rounded-chip bg-hover px-2 text-meta text-fg-2">

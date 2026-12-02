@@ -8,6 +8,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { PendingProgress, ProgressBar } from "@/components/progress";
 import { dialogBackdropClass } from "@/components/ui/confirm-dialog";
 import { IconX } from "@/components/icons";
+import { Tooltip } from "@/components/ui/tooltip";
 
 /** True once `active` has stayed true for `ms`. */
 export function useDelayed(active: boolean, ms = 500): boolean {
@@ -81,14 +82,16 @@ export function ValueChip({ children, onRemove, removeLabel, tone = "include" }:
         {tone === "exclude" ? <span className="font-medium">Not </span> : null}
         {children}
       </span>
-      <button
-        type="button"
-        onClick={onRemove}
-        aria-label={removeLabel}
-        className="grid size-5 shrink-0 place-items-center rounded-tiny text-current opacity-70 outline-none hover:bg-hover hover:opacity-100 focus-visible:ring-2 focus-visible:ring-sage"
-      >
-        <IconX className="size-3" />
-      </button>
+      <Tooltip content={removeLabel}>
+        <button
+          type="button"
+          onClick={onRemove}
+          aria-label={removeLabel}
+          className="grid size-5 shrink-0 place-items-center rounded-tiny text-current opacity-70 outline-none hover:bg-hover hover:opacity-100 focus-visible:ring-2 focus-visible:ring-sage"
+        >
+          <IconX className="size-3" />
+        </button>
+      </Tooltip>
     </span>
   );
 }
@@ -130,9 +133,11 @@ export function Sheet({
               <Dialog.Title className="truncate text-title">{title}</Dialog.Title>
               {description ? <Dialog.Description className="text-ui text-fg-2">{description}</Dialog.Description> : null}
             </div>
-            <Dialog.Close aria-label="Close" className="grid size-8 shrink-0 place-items-center rounded-control text-fg-2 hover:bg-hover hover:text-fg">
-              <IconX className="size-4" />
-            </Dialog.Close>
+            <Tooltip content="Close">
+              <Dialog.Close aria-label="Close" className="grid size-8 shrink-0 place-items-center rounded-control text-fg-2 hover:bg-hover hover:text-fg">
+                <IconX className="size-4" />
+              </Dialog.Close>
+            </Tooltip>
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">{children}</div>
           {footer ? <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line px-5 py-3">{footer}</div> : null}

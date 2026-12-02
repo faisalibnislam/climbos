@@ -12,6 +12,8 @@ import { TECH_GAPS, TECH_GAP_LABEL, type TechGap } from "@climbos/leads/intel";
 import { techNames, type TechName } from "@/app/tech-actions";
 import { PendingProgress } from "@/components/progress";
 import { Combobox, Select } from "@/components/ui";
+import { Tooltip } from "@/components/ui/tooltip";
+import { IconX } from "@/components/icons";
 import { techList } from "@/lib/leads-filters";
 
 const n = (x: number) => x.toLocaleString("en-GB");
@@ -31,9 +33,11 @@ function TechPicker({ name, label, hint, initial, options, loading }: { name: st
           {chosen.map((c) => (
             <span key={c} className="inline-flex h-7 items-center gap-1 rounded-chip bg-hover pl-2 pr-1 text-meta">
               {c}
-              <button type="button" className="grid size-5 place-items-center rounded-chip text-fg-3 hover:bg-line hover:text-fg" aria-label={`Remove ${c}`} onClick={() => setChosen(chosen.filter((x) => x !== c))}>
-                ×
-              </button>
+              <Tooltip content={`Remove ${c}`}>
+                <button type="button" className="grid size-5 place-items-center rounded-chip text-fg-3 hover:bg-line hover:text-fg" aria-label={`Remove ${c}`} onClick={() => setChosen(chosen.filter((x) => x !== c))}>
+                  <IconX className="size-3" />
+                </button>
+              </Tooltip>
             </span>
           ))}
         </div>
