@@ -217,6 +217,11 @@ pub const TASKS: &[(&str, TaskFn)] = &[
     ("outreach_domains_daily", outreach::check::outreach_domains_daily),
     ("outreach_managed_check", outreach::check::outreach_managed_check),
     ("outreach_domain_check", outreach::check::outreach_domain_check),
+    // --- native-outreach2: reading mail and warm-up (inbound.ts, warmup.ts).
+    ("outreach_sync", outreach::inbound::outreach_sync),
+    ("outreach_warmup_tick", outreach::warmup::outreach_warmup_tick),
+    ("outreach_warmup_send", outreach::warmup::outreach_warmup_send),
+    // --- end native-outreach2
 ];
 
 /// The kinds in [`TASKS`].
@@ -267,6 +272,9 @@ pub const CRONTAB: &[&str] = &[
     "51 * * * * intel_alerts ?max=1&queue=intent&jobKey=cron_intel_alerts&jobKeyMode=preserve_run_at",
     "* * * * * outreach_tick ?max=1&queue=outreach_tick&jobKey=cron_outreach_tick&jobKeyMode=preserve_run_at",
     "37 5 * * * outreach_domains_daily ?max=1&queue=outreach_checks&jobKey=cron_outreach_domains_daily&jobKeyMode=preserve_run_at",
+    // --- native-outreach2
+    "*/5 * * * * outreach_warmup_tick ?max=1&queue=outreach_tick&jobKey=cron_outreach_warmup_tick&jobKeyMode=preserve_run_at",
+    // --- end native-outreach2
     // apps/mac/src/engine/outreach-links.ts OUTREACH_LINKS_CRONTAB.
     "*/5 * * * * outreach_unsubscribes_pull ?max=1&queue=outreach_checks&jobKey=cron_outreach_unsubscribes_pull&jobKeyMode=preserve_run_at",
     // apps/mac/src/engine/site/index.ts SITE_CRONTAB.

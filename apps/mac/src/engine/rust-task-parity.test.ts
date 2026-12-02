@@ -20,6 +20,12 @@ import {
   preSendChecks, readBlocklistAnswer, renderEmail, resolveSettings, spin, startOfLocalDay, warmupCeiling, warmupProgress, type BlocklistConfig, type CampaignSettings, type Resolver, type SendWindow,
 } from "../../../../packages/outreach/src/index";
 import { openPixel, rewriteLinks, siteClickId, textToHtml, trackingToken } from "../../../../packages/outreach/src/tracking";
+// Reading replies and bounces (outreach-sync.json).
+import { detectAutoReply, draftPrompt, draftProblem, labelPrompt, looksLikeBounce, parseLabel, replyText, ruleLabel, type AutoReply, type DraftContext } from "../../../../packages/outreach/src/replies";
+import { parseBounce } from "../../../../packages/outreach/src/dsn";
+// Warm-up pairing and text (outreach-warmup.json).
+import { engagementFor, pickPartner, rampToday, warmupEmail, warmupReply, type PoolMailbox } from "../../../../packages/outreach/src/warmup";
+import { seededRandom } from "../../../../packages/outreach/src/hash";
 
 vi.mock("@climbos/platform/mail", async () => await import("../../../../packages/platform/src/mail"));
 import { eligibility, idempotencyKey, render, schedule, sendGuard, unsubscribeHeaders, unsubscribeToken, type Contact, type Journey, type Step } from "../../../../packages/messaging/src/index";
@@ -184,6 +190,33 @@ const FUNCTIONS: Record<string, Record<string, (input: never) => unknown>> = {
       return { ...m, date: m.date?.toISOString() ?? null };
     },
     htmlToText: (html: string) => htmlToText(html),
+  },
+  "outreach-sync.json": {
+    replyText: (body: string) => replyText(body),
+    detectAutoReply: (i: { headers: Record<string, string>; subject: string; from: string; body: string }) => detectAutoReply(i.headers, i.subject, i.from, i.body),
+    looksLikeBounce: ([from, subject, type]: string[]) => looksLikeBounce(from!, subject!, type),
+    ruleLabel: (i: { text: string; auto: AutoReply }) => ruleLabel(i.text, { ...i.auto, why: null }),
+    labelPrompt: (i: { reply: string; labels: { key: string; meaning: string }[] }) => labelPrompt(i.reply, i.labels),
+    parseLabel: (i: { answer: string; allowed: string[] }) => parseLabel(i.answer, i.allowed),
+    draftPrompt: (c: DraftContext) => draftPrompt(c),
+    draftProblem: (i: { text: string; bookingUrl: string | null; maxWords: number }) => draftProblem(i.text, { bookingUrl: i.bookingUrl }, i.maxWords),
+    parseBounce: (text: string) => parseBounce(text),
+  },
+  "outreach-warmup.json": {
+    seededRandom: (seed: string) => {
+      const r = seededRandom(seed);
+      return [r(), r(), r(), r(), r()];
+    },
+    rampToday: (i: { day: number; target: number; slow: boolean; spamRecently: boolean; seed: string }) => rampToday(i),
+    pickPartner: (i: { sender: PoolMailbox; pool: PoolMailbox[]; history: { recentPairs: string[]; domainCounts7d: Record<string, number>; usedToday: string[] }; rand: number[] }) => {
+      let k = 0;
+      const history = { recentPairs: new Set(i.history.recentPairs), domainCounts7d: new Map(Object.entries(i.history.domainCounts7d)), usedToday: new Set(i.history.usedToday) };
+      return pickPartner(i.sender, i.pool, history, () => i.rand[k++ % i.rand.length]!)?.id ?? null;
+    },
+    engagementFor: (i: { token: string; inSpam: boolean; replyRate: number | null; recovering: boolean }) =>
+      engagementFor(i.token, { inSpam: i.inSpam, ...(i.replyRate === null ? {} : { replyRate: i.replyRate }), recovering: i.recovering }),
+    warmupEmail: (i: { seed: string; from: string; to: string }) => warmupEmail(i.seed, { from: i.from, to: i.to }),
+    warmupReply: (i: { seed: string; subject: string; fromName: string }) => warmupReply(i.seed, i.subject, i.fromName),
   },
   "notification-emails.json": {
     notificationEmail: (i: { title: string; body: string | null; link: string | null; name: string | null; appUrl: string }) =>
