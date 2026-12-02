@@ -9,3 +9,6 @@ do $app$ begin
   end $app$;
   grant anon, authenticated, service_role to climbos_app with inherit false, set true;
   grant climbos_owner to climbos_app with inherit true, set false;
+  -- Team sync applies teammates' changes with triggers and foreign key checks off (session_replication_role = replica,
+  -- sync/store.ts and src-tauri/src/sync/store.rs); a superuser-only setting unless granted.
+  grant set on parameter session_replication_role to climbos_app;

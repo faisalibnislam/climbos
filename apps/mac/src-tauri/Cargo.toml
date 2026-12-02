@@ -68,6 +68,9 @@ hickory-resolver = { version = "=0.26.3", default-features = false, features = [
 tokio-postgres = { version = "0.7", default-features = false, features = ["runtime"] }
 deadpool-postgres = { version = "0.14", default-features = false, features = ["rt_tokio_1"] }
 bytes = "1"
+# Team sync, the cloud relay and sign-in in Rust (src/sync/, src/account/, src/runtime/; docs/native-rust-plan.md
+# Phase 3): AES-256-GCM, HKDF-SHA-256, SHA-256 and HMAC from ring, already in the tree through rustls (no new crate).
+ring = "0.17"
 # The Directory: DuckDB, imports, clean-up rules and the Tantivy index (directory/, stage 2).
 climbos-directory = { path = "directory" }
 
