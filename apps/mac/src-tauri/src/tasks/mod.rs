@@ -21,6 +21,7 @@ pub mod crypto;
 pub mod alert_digest;
 pub mod db;
 pub mod http;
+pub mod pages;
 
 pub mod housekeeping;
 pub mod journeys;
@@ -175,6 +176,8 @@ pub struct TaskCtx {
     pub job: JobInfo,
     pub env: Arc<Env>,
     pub http: Arc<dyn Http>,
+    /// The app's page reader for pages scripts build (pages.rs); None reads plain pages only.
+    pub pages: Option<Arc<dyn pages::PageReader>>,
 }
 
 impl TaskCtx {
@@ -307,7 +310,7 @@ pub fn register(_r: &mut crate::api::Router) {
 /// HTTP client.
 pub fn ctx_for(job: crate::api::jobs::Job) -> TaskCtx {
     let info = JobInfo { id: job.id.to_string(), kind: job.kind.clone(), queue: job.queue.clone(), key: job.key.clone(), attempts: job.attempts, max_attempts: job.max_attempts };
-    TaskCtx { db: Db::new(job.db.clone()), log: TaskLog::stderr(&job.kind), cancel: Cancel(job.abort.clone()), job: info, env: env(), http: http::app_client() }
+    TaskCtx { db: Db::new(job.db.clone()), log: TaskLog::stderr(&job.kind), cancel: Cancel(job.abort.clone()), job: info, env: env(), http: http::app_client(), pages: pages::page_reader() }
 }
 
 /// The crontab lines of the kinds in [`TASKS`], exactly as apps/worker/src/crontab.ts writes them. Both runners queue

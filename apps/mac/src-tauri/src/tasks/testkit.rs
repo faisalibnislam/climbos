@@ -65,6 +65,7 @@ impl Kit {
             job: JobInfo { id: "1".into(), kind: kind.into(), attempts: 1, max_attempts: 1, ..Default::default() },
             env: Arc::new(Env(env.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect::<HashMap<_, _>>())),
             http,
+            pages: None,
         };
         (ctx, lines)
     }

@@ -757,6 +757,8 @@ pub fn run() {
             if let Some(data) = data.clone() {
                 api::install(app.handle(), data);
             }
+            // The Rust tasks' page reader for pages scripts build (tasks/pages.rs, through page_reader.rs).
+            tasks::pages::set_page_reader(std::sync::Arc::new(tasks::pages::AppPageReader::new(app.handle().clone())));
             // The desktop bundle's place, so climbos:// serves it without waiting for the engine (app_scheme.rs).
             app_scheme::install(app.handle());
             if let Some(data) = data.clone() {
