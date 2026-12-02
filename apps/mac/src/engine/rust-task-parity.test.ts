@@ -21,6 +21,24 @@ import {
 } from "../../../../packages/outreach/src/index";
 import { openPixel, rewriteLinks, siteClickId, textToHtml, trackingToken } from "../../../../packages/outreach/src/tracking";
 
+// --- native-misc: ads (ads.json).
+import { campaignDaysToFacts, googleInsightRows, metaInsightRows, metaObjective, metaSpendCap, metaTargeting, planGuard, recordingFetch, type CampaignPlan, type GuardCampaign } from "../../../../packages/ads/src/index";
+import { formatMoney } from "../../../../packages/ads/src/money";
+import { redactMetaToken } from "../../../../packages/ads/src/meta";
+import { platformFor, type AccountRow } from "../../../worker/src/tasks/ads";
+import { redactString } from "../../../worker/src/log";
+import { composeEmails, firstEmailsThisRun, inSendWindow, itemStatusFromBridge, itemSteps, managedFromName, poolMailboxCap, warmupDecision, type BridgeLead, type OutreachStep } from "../../../../packages/leads/src/outreach";
+import { buildMime as ownBuildMime, classifyThread, stableMessageId, type ThreadMessage } from "../../../worker/src/tasks/own-mailbox";
+import { ordersToFacts } from "../../../../packages/commerce/src/facts";
+import { productInsights, trimInsights } from "../../../../packages/commerce/src/insights";
+import { fillCustomerTotals } from "../../../../packages/commerce/src/customers";
+import { chargeToOrder, invoiceToOrder } from "../../../../packages/commerce/src/stripe";
+import { wooDate, wooOrder } from "../../../../packages/commerce/src/woocommerce";
+import { shopifyStatus } from "../../../../packages/commerce/src/shopify";
+import type { Customer as CommerceCustomer, Order as CommerceOrder, Product as CommerceProduct } from "../../../../packages/commerce/src/types";
+import { buildSnapshot } from "../../../../packages/insights/src/snapshot";
+// --- end native-misc imports
+
 vi.mock("@climbos/platform/mail", async () => await import("../../../../packages/platform/src/mail"));
 import { eligibility, idempotencyKey, render, schedule, sendGuard, unsubscribeHeaders, unsubscribeToken, type Contact, type Journey, type Step } from "../../../../packages/messaging/src/index";
 
@@ -177,6 +195,67 @@ const FUNCTIONS: Record<string, Record<string, (input: never) => unknown>> = {
     blocklistQuery: (i: { target: string; list: BlocklistConfig; key: string | null }) => blocklistQuery(i.target, i.list, i.key),
     readBlocklistAnswer: (a: string[] | null) => readBlocklistAnswer(a),
   },
+  // --- native-misc: ads (tasks/ads).
+  "ads.json": {
+    planGuard: (i: { campaigns: (Omit<GuardCampaign, "endAt"> & { endAt: string })[]; monthlyCap: { minor: number; currency: string } | null; monthSpentMinor: number; now: string }) =>
+      planGuard({ campaigns: i.campaigns.map((c) => ({ ...c, endAt: new Date(c.endAt) })), monthlyCap: i.monthlyCap, monthSpentMinor: i.monthSpentMinor, now: new Date(i.now) }),
+    formatMoney: ([minor, currency]: [number, string]) => formatMoney(minor, currency),
+    metaTargeting: (audience: CampaignPlan["audience"]) => metaTargeting({ audience } as CampaignPlan),
+    metaObjective: ([objective, pixel]: [CampaignPlan["objective"], string | null]) => orError(() => metaObjective(objective, pixel ?? undefined)),
+    metaSpendCap: ([minor, currency]: [number, string]) => metaSpendCap(minor, currency) ?? null,
+    metaInsightRows: (i: { rows: unknown[]; currency: string }) => metaInsightRows(i.rows, i.currency),
+    googleInsightRows: (i: { rows: unknown[]; currency: string }) => googleInsightRows(i.rows, i.currency),
+    campaignDaysToFacts: (i: { days: Parameters<typeof campaignDaysToFacts>[0]; currency: string }) => campaignDaysToFacts(i.days, i.currency),
+    redactString: (s: string) => redactString(s),
+    redactMetaToken: ([message, token]: [string, string]) => redactMetaToken(message, token),
+    // ads_launch's dry run: the calls a launch (or a resume) would have made, or where it stopped.
+    dryRunCalls: async (i: { account: AccountRow; plan: Omit<CampaignPlan, "startAt" | "endAt" | "urlTags"> & { startAt: string; endAt: string; urlTags: string | null }; resume: boolean; ids?: Record<string, unknown> }) => {
+      const rec = recordingFetch();
+      const plan: CampaignPlan = { ...i.plan, urlTags: i.plan.urlTags ?? undefined, startAt: new Date(i.plan.startAt), endAt: new Date(i.plan.endAt) };
+      const fake = platformFor(i.account, "dry-run", rec.fetch, { googleDeveloperToken: "dry-run" });
+      let error: string | null = null;
+      try {
+        if (i.resume) await fake.enable(i.ids ?? {});
+        else await fake.launchPaused(plan).then((r) => fake.enable(r.ids));
+      } catch (e) {
+        error = (e as Error).message;
+      }
+      return JSON.parse(JSON.stringify({ calls: rec.calls, error }));
+    },
+  },
+  // --- end native-misc
+  // --- native-misc: openoutreach_sync (tasks/openoutreach).
+  "openoutreach.json": {
+    composeEmails: (i: { steps: OutreachStep[]; vars: Record<string, string>; footer: { senderName: string; postalAddress: string }; url: string | null }) =>
+      composeEmails(i.steps, i.vars, i.footer, i.url ? { unsubscribeUrl: i.url } : {}),
+    itemSteps: (i: { steps: OutreachStep[]; message: { subject: string; body: string } | null }) => itemSteps(i.steps, i.message),
+    managedFromName: (s: string) => managedFromName(s),
+    poolMailboxCap: ([daily_cap, warmup_stage, status]: [number, number, string]) => poolMailboxCap({ daily_cap, warmup_stage, status }),
+    warmupDecision: (i: { warmup_stage: number; stage_changed_at: string; sent_7d: number; bounced_7d: number; opted_out_7d: number; now: string }) => warmupDecision({ ...i, now: new Date(i.now) }),
+    inSendWindow: ([at, tz]: [string, string | null]) => inSendWindow(new Date(at), tz),
+    firstEmailsThisRun: ([remaining, at, tz]: [number, string, string | null]) => firstEmailsThisRun(remaining, new Date(at), tz),
+    itemStatusFromBridge: (l: BridgeLead) => itemStatusFromBridge(l),
+    classifyThread: (i: { us: string; messages: ThreadMessage[] }) => classifyThread(i.messages, i.us),
+    buildMime: (i: Parameters<typeof ownBuildMime>[0] & { date: string }) => orError(() => ownBuildMime({ ...i, date: new Date(i.date) })),
+    stableMessageId: ([from, item, step]: [string, string, number]) => stableMessageId(from, item, step),
+  },
+  // --- end native-misc openoutreach
+  // --- native-misc: commerce_sync (tasks/commerce).
+  "commerce.json": {
+    ordersToFacts: (i: { orders: CommerceOrder[] }) => ordersToFacts(i.orders),
+    productInsights: (i: { orders: CommerceOrder[]; products: CommerceProduct[]; from: string | null; to: string | null; currency: string | null }) => {
+      const full = productInsights(i.orders, i.products, { ...(i.from ? { from: i.from } : {}), ...(i.to ? { to: i.to } : {}), ...(i.currency ? { currency: i.currency } : {}) });
+      return { full, trimmed: trimInsights(full) };
+    },
+    fillCustomerTotals: (i: { customers: CommerceCustomer[]; orders: CommerceOrder[] }) => fillCustomerTotals(i.customers, i.orders),
+    buildSnapshot: (i: { orders: CommerceOrder[]; asOf: string; since: string; currency: string | null; partial: boolean }) => buildSnapshot(i.orders, i),
+    chargeToOrder: (c: Parameters<typeof chargeToOrder>[0]) => chargeToOrder(c),
+    invoiceToOrder: (c: Parameters<typeof invoiceToOrder>[0]) => invoiceToOrder(c),
+    wooOrder: (o: Parameters<typeof wooOrder>[0]) => wooOrder(o),
+    wooDate: (d: string) => wooDate(d),
+    shopifyStatus: ([f, c]: [string | null, string | null]) => shopifyStatus(f, c),
+  },
+  // --- end native-misc commerce
   // Reading mail with the window's parser (postal-mime); the Rust port uses mail-parser.
   "outreach-parse.json": {
     parseMime: async (raw: string) => {
