@@ -5,6 +5,7 @@ import { checkWebhookUrl, isPrivateAddress, signWebhook } from "../../../../pack
 import { notificationEmail } from "../../../worker/src/tasks/notification-emails";
 import { digestEmail, type DigestItem } from "../../../../packages/leads/src/intel/alerts";
 import { fairOrder } from "../../../../packages/outreach/src/index";
+import { verifyUnsubscribeToken } from "../../../../packages/messaging/src/tokens";
 import { eligibility, idempotencyKey, render, schedule, sendGuard, unsubscribeHeaders, unsubscribeToken, type Contact, type Journey, type Step } from "../../../../packages/messaging/src/index";
 
 // Parity between the window's TypeScript tasks and their Rust ports (apps/mac/src-tauri/src/tasks): each fixture
@@ -56,6 +57,9 @@ const FUNCTIONS: Record<string, Record<string, (input: never) => unknown>> = {
   },
   "alert-digest.json": {
     digestEmail: (i: { items: DigestItem[]; name: string | null; appUrl: string }) => digestEmail(i.items, { name: i.name, appUrl: i.appUrl }),
+  },
+  "unsubscribes.json": {
+    verifyUnsubscribeToken: ([secret, token]: [string, string]) => verifyUnsubscribeToken(secret, token),
   },
   "outreach.json": {
     fairOrder: (i: { due: { mailboxId: string; workspaceId: string; dueAt: number }[]; limit: number }) => fairOrder(i.due, i.limit).map((d) => d.mailboxId),
