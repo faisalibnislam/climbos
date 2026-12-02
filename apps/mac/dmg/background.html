@@ -1,0 +1,58 @@
+<!doctype html>
+<!--
+  climbOS's disk image window, 640 × 400 points (render.mjs turns it into background.png and background@2x.png).
+  climbOS's light theme (apps/web/src/app/globals.css): Finder draws the icon labels in dark text, so a light window
+  keeps them readable. Finder places the two icons (128 pt) at the centres in settings.py: (180, 230) and (460, 230);
+  the slots sit around them and their labels. The words go under the logo and the last 80 points stay empty: a
+  Finder with tabs and the status bar showing covers about 57 points more than its title bar, and still shows it all.
+-->
+<html>
+<head>
+<meta charset="utf-8" />
+<style>
+  @font-face { font-family: "Inter"; src: url("{{INTER}}") format("woff2"); font-weight: 100 900; }
+  :root {
+    --shell: #f2f2f0; --surface: #ffffff; --fg: rgb(22 24 21 / 0.92); --fg-2: rgb(22 24 21 / 0.64);
+    --line-2: rgb(22 24 21 / 0.1); --lime: #c3ef88; --lime-soft: #eef9dd; --brand: #698f35; --pine: #2f3c29;
+  }
+  * { margin: 0; box-sizing: border-box; }
+  html, body { width: 640px; height: 400px; overflow: hidden; }
+  body {
+    position: relative; font-family: "Inter", system-ui, sans-serif; -webkit-font-smoothing: antialiased;
+    background:
+      radial-gradient(440px 240px at 50% 0px, var(--lime-soft), transparent 70%),
+      var(--shell);
+  }
+  .logo { position: absolute; top: 60px; left: 50%; transform: translateX(-50%); height: 26px; }
+  .slot {
+    position: absolute; top: 152px; width: 176px; height: 168px; border-radius: 12px;
+    background: var(--surface); border: 1px solid var(--line-2);
+    box-shadow: 0 1px 2px rgb(22 24 21 / 0.04), 0 8px 24px rgb(22 24 21 / 0.05);
+  }
+  .slot.app { left: 92px; }
+  .slot.apps { left: 372px; }
+  .path { position: absolute; top: 218px; left: 282px; width: 76px; height: 24px; }
+  h1 {
+    position: absolute; top: 98px; width: 100%; text-align: center;
+    font-size: 16px; font-weight: 600; letter-spacing: -0.01em; color: var(--fg);
+  }
+  p {
+    position: absolute; top: 121px; width: 100%; text-align: center;
+    font-size: 12.5px; font-weight: 450; color: var(--fg-2);
+  }
+</style>
+</head>
+<body>
+  <img class="logo" src="{{LOGO}}" alt="" />
+  <div class="slot app"></div>
+  <div class="slot apps"></div>
+  <svg class="path" viewBox="0 0 76 24" fill="none">
+    <circle cx="6" cy="12" r="2.5" fill="var(--brand)" opacity="0.35" />
+    <circle cx="18" cy="12" r="2.5" fill="var(--brand)" opacity="0.55" />
+    <circle cx="30" cy="12" r="2.5" fill="var(--brand)" opacity="0.75" />
+    <path d="M44 12h22m0 0-7-7m7 7-7 7" stroke="var(--brand)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+  </svg>
+  <h1>Drag climbOS to Applications</h1>
+  <p>Then open it from your Applications folder.</p>
+</body>
+</html>

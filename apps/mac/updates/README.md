@@ -56,3 +56,13 @@ node apps/mac/scripts/release.mjs --publish                    # the real thing,
 Everything lands in `apps/mac/release/<version>-<build>/` (gitignored): the app, the DMG, `appcast.xml` and `release.json`.
 
 To pull a bad release, upload the previous `appcast.xml` (from its release folder) with the same `wrangler r2 object put climbos-updates/appcast.xml --file … --content-type "application/xml; charset=utf-8" --cache-control no-cache --remote`. Macs that already installed it stay on it until a newer build ships.
+
+## The disk image
+
+climbOS's own design, not Macloving's (owner, 2026-12-02): `apps/mac/dmg/`. `background.html` is the artwork in
+climbOS's light theme (Inter, the climbOS logo, the app and Applications in two slots with an arrow, "Drag climbOS to
+Applications" under the logo); `node apps/mac/dmg/render.mjs` renders it with headless Chrome into `background.png`
+and `background@2x.png`, which are committed. `make-dmg.mjs` (called by release.mjs) builds the DMG with the vendored
+dmgbuild (`apps/mac/vendor/dmgbuild`, BSD/MIT) and the system python3, with the app's icon as the volume icon; if that
+fails, release.mjs makes a plain disk image and says so. The window is 640 × 428 points (400 of art plus Finder's title
+bar); the bottom 80 points of art stay empty so a Finder showing tabs and the status bar still shows everything.
