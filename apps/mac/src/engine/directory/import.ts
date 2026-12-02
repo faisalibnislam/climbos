@@ -25,7 +25,8 @@ import type { WorkingSpace, WorkPlace } from "./working-space";
 //   4. Finishing: rejects file, dataset counts, clean-up
 // Progress goes to directory_jobs.progress about every 0.5 s.
 
-export type ImportTask = (payload: unknown, helpers: { job: { attempts: number; max_attempts: number }; abortSignal?: AbortSignal }) => Promise<void>;
+/** A job task; `queue_name` is the lane it was claimed from (lanes.ts), when a runner gave it. */
+export type ImportTask = (payload: unknown, helpers: { job: { attempts: number; max_attempts: number; queue_name?: string | null }; abortSignal?: AbortSignal }) => Promise<void>;
 
 export type ImportLog = { info(msg: string, meta?: object): void; warn(msg: string, meta?: object): void };
 
