@@ -108,6 +108,9 @@ export type AdminDataset = {
   created_at: string;
   imported_at: string | null;
   created_by_email: string | null;
+  /** The Mac app: false when an import of a very large file didn't keep its source rows (fix/import-disk-space). */
+  source_rows_kept?: boolean | null;
+  sourceRowsKept?: boolean | null;
 };
 
 export type AdminDirectoryJob = {

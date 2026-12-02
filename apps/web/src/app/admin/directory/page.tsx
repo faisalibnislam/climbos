@@ -231,6 +231,11 @@ async function SettingsTab() {
       <DirectoryAccess owner={owner} enabled={o.settings.enabled} cap={o.settings.monthly_cap} />
       {/* The Mac app keeps one merged record per person (Plan 10.17); owners choose which sources win. */}
       {CLIMBOS_LOCAL ? <TrustSettings owner={owner} /> : null}
+      {/*
+        Slot: "Working space for big imports" (fix/import-disk-space, admin/directory/working-space.tsx): the folder on
+        another drive with its free space, Change and Reset. Wire it here at merge time, Mac app only:
+        {CLIMBOS_LOCAL ? <WorkingSpace /> : null}
+      */}
       <EraseCard />
     </PageBody>
   );

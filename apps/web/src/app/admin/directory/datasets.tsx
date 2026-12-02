@@ -178,6 +178,8 @@ export function DatasetRow({ d, jobs, owner, local, onEnrich }: { d: AdminDatase
               {pct !== null && d.status === "importing" ? <span className="tnum">, {pct}%</span> : null}
             </Pill>
             {jobs.deleting ? <Pill tone="info">Deleting</Pill> : null}
+            {/* A very large file's import may skip keeping its source rows (fix/import-disk-space): a quiet tag. */}
+            {d.sourceRowsKept === false || d.source_rows_kept === false ? <Pill>Source rows not kept (very large file)</Pill> : null}
           </p>
           <p className="truncate text-meta tnum text-fg-2">
             {fmt(d.rows_read)} rows · {fmt(d.rows_imported)} new · {fmt(d.rows_merged)} merged · {fmt(d.rows_blocked)} region-blocked · {fmt(d.rows_invalid)} invalid

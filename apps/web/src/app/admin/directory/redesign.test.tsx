@@ -237,6 +237,11 @@ describe("datasets: rename, menus and Delete", () => {
     expect((actions.deleteDataset.mock.calls[0]![1] as FormData).get("id")).toBe(dataset().id);
   });
 
+  it("tags a dataset whose source rows weren't kept, quietly", () => {
+    withDialog(<DatasetsSection datasets={[dataset({ sourceRowsKept: false }), dataset({ id: "33333333-3333-4333-8333-333333333333", name: "Kept" })]} jobs={{}} owner local totalBytes={0} />);
+    expect(screen.getAllByText("Source rows not kept (very large file)")).toHaveLength(1);
+  });
+
   it("pre-fills a tidy name from the file name", () => {
     expect(tidyDatasetName("93M-US-apollo.io-Lead-Generation-Platform-Personal-csv-2018.csv")).toBe("Apollo US personal 2018");
     expect(tidyDatasetName("trade_show_leads_q3.csv")).toBe("Trade show q3");
