@@ -49,6 +49,9 @@ pub mod commerce;
 
 // --- native-misc2: Livoform, the site audit, social posts and playbooks.
 pub mod livoform;
+// --- native-misc2 site_audit
+pub mod site_audit;
+// --- end native-misc2 site_audit
 // --- end native-misc2
 // --- native-misc2 social
 pub mod social;
