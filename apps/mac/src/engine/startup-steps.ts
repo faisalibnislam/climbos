@@ -21,6 +21,14 @@ const stderrLog: StepLog = (line) => process.stderr.write(`${line}\n`);
 const running = new Map<string, number>();
 const finished: { name: string; ms: number }[] = [];
 
+export type StartupStepEvent = { name: string; state: "start" | "end"; ms?: number };
+let observer: ((e: StartupStepEvent) => void) | null = null;
+
+/** Tells `fn` when each step starts and ends (the background window passes them to the shell's startup view, src-tauri/src/api/startup.rs). */
+export function observeStartupSteps(fn: ((e: StartupStepEvent) => void) | null): void {
+  observer = fn;
+}
+
 export type StartupReport = { running: { name: string; ms: number }[]; finished: { name: string; ms: number }[] };
 
 /** What start-up is doing right now (GET /__climbos/startup, the desktop bundle's startup view). */
@@ -32,6 +40,7 @@ export function startupReport(now = Date.now()): StartupReport {
 export async function startupStep<T>(name: string, limitMs: number, run: () => Promise<T> | T, log: StepLog = stderrLog): Promise<T> {
   const t0 = Date.now();
   running.set(name, t0);
+  observer?.({ name, state: "start" });
   let timer: ReturnType<typeof setTimeout> | undefined;
   let outcome = "";
   try {
@@ -47,6 +56,7 @@ export async function startupStep<T>(name: string, limitMs: number, run: () => P
     clearTimeout(timer);
     running.delete(name);
     finished.push({ name, ms: Date.now() - t0 });
+    observer?.({ name, state: "end", ms: Date.now() - t0 });
     if (finished.length > 80) finished.splice(0, finished.length - 40);
     log(`[engine] step ${name} ${Date.now() - t0} ms${outcome}`);
   }

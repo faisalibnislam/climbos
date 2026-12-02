@@ -74,6 +74,8 @@ ring = "0.17"
 security-framework = "3"
 # The job runner's crontab in local time (already in the tree through Tauri).
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+# The rank file's gzip (api/endpoints/ranks.rs); already in the tree.
+flate2 = "1"
 # --- end native-api
 # The Directory: DuckDB, imports, clean-up rules and the Tantivy index (directory/, stage 2).
 climbos-directory = { path = "directory" }

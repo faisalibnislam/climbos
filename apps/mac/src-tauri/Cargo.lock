@@ -944,6 +944,7 @@ dependencies = [
  "chrono",
  "climbos-directory",
  "deadpool-postgres",
+ "flate2",
  "futures-util",
  "hickory-resolver",
  "lettre",

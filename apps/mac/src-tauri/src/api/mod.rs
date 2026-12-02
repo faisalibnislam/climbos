@@ -32,6 +32,7 @@ pub mod csp;
 pub mod endpoints;
 pub mod jobs;
 pub mod secrets;
+pub mod startup;
 
 use std::collections::{BTreeMap, HashMap};
 use std::future::Future;
@@ -465,6 +466,7 @@ async fn rpc_answer(name: String, h: RpcHandler, req: Request) -> Reply {
 fn register_all(r: &mut Router) {
     // --- API layer and desktop endpoints (native-api)
     endpoints::register(r);
+    startup::register(r);
     // --- other slices below
 }
 

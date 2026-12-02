@@ -690,6 +690,8 @@ pub fn run() {
             if let Some(data) = data.clone() {
                 api::install(app.handle(), data);
             }
+            // The desktop bundle's place, so climbos:// serves it without waiting for the engine (app_scheme.rs).
+            app_scheme::install(app.handle());
             if let Some(data) = data.clone() {
                 if let Err(e) = background::install(app.handle(), data) {
                     eprintln!("{e}");

@@ -27,6 +27,14 @@ export function sentryEnvironment() {
   return process.env.CLIMBOS_SENTRY_ENVIRONMENT?.trim() || "local";
 }
 
+/**
+ * What cargo needs at build time (src-tauri/build.rs reruns when they change): the DSN for the pages' Content
+ * Security Policy and the shell's own error reports, the environment and the release. Never printed.
+ */
+export function rustErrorTrackingEnv() {
+  return { CLIMBOS_SENTRY_DSN: sentryDsn(), CLIMBOS_SENTRY_ENVIRONMENT: sentryEnvironment(), CLIMBOS_SENTRY_RELEASE: sentryRelease() };
+}
+
 /** "climbos-mac@<version>", the release every part of the app reports under. */
 export function sentryRelease() {
   return `climbos-mac@${appVersion()}`;

@@ -16,6 +16,7 @@
 //   CLIMBOS_SIGN_IDENTITY   another identity of team 7K32QQ2FX8 (exact name or SHA-1), or "-" to sign ad hoc
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, rmSync } from "node:fs";
+import { rustErrorTrackingEnv } from "./error-tracking-config.mjs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -75,6 +76,8 @@ async function main() {
   step(`tauri build (${profile}, unsigned; signed below)`);
   const env = { ...process.env };
   for (const k of Object.keys(env)) if (/^APPLE_|^TAURI_SIGNING_/.test(k)) delete env[k];
+  // The shell's error tracking and the pages' Content Security Policy name the DSN at build time (src-tauri/src/api/csp.rs).
+  Object.assign(env, rustErrorTrackingEnv());
   const config = { build: { beforeBuildCommand: null }, identifier: DEV_IDENTIFIER, productName: DEV_NAME };
   run("npx", ["tauri", "build", ...(debug ? ["--debug"] : []), "--bundles", "app", "--no-sign", "--config", JSON.stringify(config)], { cwd: MAC, env });
   const app = join(TAURI, "target", profile, "bundle", "macos", `${DEV_NAME}.app`);

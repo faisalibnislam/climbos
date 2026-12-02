@@ -42,6 +42,7 @@ import { fileURLToPath } from "node:url";
 import { prepareNode, NODE_MAJOR } from "./prepare-node.mjs";
 import { PG_VERSION, SHIPPED_BINS, buildPostgres, copyRuntime, postgresMachOs } from "./build-postgres.mjs";
 import { PRODUCTION_AUTH_URL, authUrl } from "./auth-config.mjs";
+import { rustErrorTrackingEnv } from "./error-tracking-config.mjs";
 import { ACCOUNT, SPARKLE_BIN, checkSparkleKey, keychainKey } from "./check-sparkle-key.mjs";
 import { DEVELOPER_ID, TEAM, findIdentity, machOFiles, signApp } from "./signing.mjs";
 import { FEED_URL, KEEP, dmgKey, nextBuild, renderItem, uploadPlan, writeAppcast } from "./appcast.mjs";
@@ -496,6 +497,8 @@ async function main() {
   writeFileSync(config, JSON.stringify({ version: toSemver(version), build: { beforeBuildCommand: null }, bundle: { macOS: { bundleVersion: String(build), signingIdentity: null } } }));
   const env = { ...process.env };
   for (const k of Object.keys(env)) if (/^APPLE_|^TAURI_SIGNING_/.test(k)) delete env[k];
+  // The shell's error tracking and the pages' Content Security Policy name the DSN at build time (src-tauri/src/api/csp.rs).
+  Object.assign(env, rustErrorTrackingEnv());
   run("npx", ["tauri", "build", "--target", TARGET, "--bundles", "app", "--no-sign", "--config", config], { cwd: MAC, env });
   const built = join(TAURI, "target", TARGET, "release", "bundle", "macos", `${NAME}.app`);
   if (!existsSync(built)) throw new Error(`tauri build made no ${built}`);
