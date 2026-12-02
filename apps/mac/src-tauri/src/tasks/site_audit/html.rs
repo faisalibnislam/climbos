@@ -15,6 +15,10 @@ pub trait Handler {
     fn open_tag(&mut self, _name: &str, _attribs: &[(String, String)]) {}
     fn text(&mut self, _text: &str) {}
     fn close_tag(&mut self, _name: &str) {}
+    /// A comment, CDATA section (read as a comment in HTML), bogus comment or declaration ended: domhandler adds a
+    /// node there, so text on either side is two text nodes, not one (models/text.ts pageText's `textOf` joins them
+    /// with a space).
+    fn node(&mut self) {}
 }
 
 /// Parses `html` and reports its events to `h` (`new Parser(h).write(html); .end()`).
@@ -558,6 +562,7 @@ impl<'a, 'h> Parser<'a, 'h> {
     }
 
     fn emit_comment(&mut self, _offset: usize) {
+        self.h.node();
         self.seq_index = 0;
         self.section_start = self.index + 1;
         self.state = State::Text;
@@ -803,6 +808,7 @@ impl<'a, 'h> Parser<'a, 'h> {
 
     fn state_in_declaration(&mut self, c: u8) {
         if c == b'>' || self.fast_forward_to(b'>') {
+            self.h.node();
             self.state = State::Text;
             self.section_start = self.index + 1;
         }
@@ -824,6 +830,7 @@ impl<'a, 'h> Parser<'a, 'h> {
 
     fn state_in_special_comment(&mut self, c: u8) {
         if c == b'>' || self.fast_forward_to(b'>') {
+            self.h.node();
             self.state = State::Text;
             self.section_start = self.index + 1;
         }
@@ -1060,6 +1067,8 @@ impl<'a, 'h> Parser<'a, 'h> {
         if self.in_foreign() {
             let v = self.slice(start, end - offset);
             self.h.text(&v);
+        } else {
+            self.h.node();
         }
     }
 

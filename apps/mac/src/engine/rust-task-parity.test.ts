@@ -192,6 +192,9 @@ import { Parser as HtmlParser } from "../../../../packages/seo/node_modules/html
 import { analyzeHtml } from "../../../../packages/seo/src/page-analyzer";
 import { contactHref, contactIsEmpty, emptyContact, phoneDigits, phonesInText, readJsonLd, type PageContact } from "../../../../packages/seo/src/contact";
 // --- end native-misc2 seo-html imports
+// --- native-enrich: the shared page text (page-text.json).
+import { joinedText, pageText } from "../../../../packages/leads/src/models/text";
+// --- end native-enrich imports
 vi.mock("@climbos/platform/mail", async () => await import("../../../../packages/platform/src/mail"));
 import { eligibility, idempotencyKey, render, schedule, sendGuard, unsubscribeHeaders, unsubscribeToken, type Contact, type Journey, type Step } from "../../../../packages/messaging/src/index";
 
@@ -877,6 +880,12 @@ const FUNCTIONS: Record<string, Record<string, (input: never) => unknown>> = {
     rerankPercent: (i: { plan: RerankStage[]; stage: RerankStage; share: number }) => rerankPercent(i.plan, i.stage, i.share),
   },
   // --- end native-topics
+  // --- native-enrich
+  "page-text.json": {
+    pageText: (html: string) => pageText(html),
+    joinedText: (i: { html: string; max: number | null }) => (i.max === null ? joinedText(pageText(i.html)) : joinedText(pageText(i.html), i.max)),
+  },
+  // --- end native-enrich
   "notification-emails.json": {
     notificationEmail: (i: { title: string; body: string | null; link: string | null; name: string | null; appUrl: string }) =>
       notificationEmail({ id: "x", user_id: "u", kind: "k", email: "a@b.test", title: i.title, body: i.body, link: i.link, name: i.name }, i.appUrl),

@@ -1,0 +1,148 @@
+{
+ "pageText": [
+  {
+   "in": "<html><head><title>T</title></head><body><nav>Home About</nav><h1>Our  team</h1><p>Jane Doe<br>CEO</p></body></html>",
+   "out": {
+    "lines": [
+     "Our team",
+     "Jane Doe",
+     "CEO"
+    ],
+    "headings": [
+     "Our team"
+    ]
+   }
+  },
+  {
+   "in": "<div><strong>Bob</strong> Smith &amp; co&nbsp;ltd</div><img alt=' Alice Jones '><img alt=''>",
+   "out": {
+    "lines": [
+     "Bob",
+     "Smith & co ltd",
+     "[image: Alice Jones]"
+    ],
+    "headings": [
+     "Bob"
+    ]
+   }
+  },
+  {
+   "in": "<p>a<!-- x -->b</p><h2>a<!-- c -->b</h2>",
+   "out": {
+    "lines": [
+     "ab"
+    ],
+    "headings": [
+     "a b"
+    ]
+   }
+  },
+  {
+   "in": "<script>var x = 1;</script><style>p{}</style><p>after</p>",
+   "out": {
+    "lines": [
+     "var x = 1;p{}",
+     "after"
+    ],
+    "headings": []
+   }
+  },
+  {
+   "in": "<ul><li>One</li><li>One</li><li>Two</li></ul><p>long blurb repeated here, ok long blurb repeated here, ok long blurb repeated here, ok long blurb repeated here, ok </p><p>x</p><p>long blurb repeated here, ok long blurb repeated here, ok long blurb repeated here, ok long blurb repeated here, ok </p>",
+   "out": {
+    "lines": [
+     "One",
+     "Two",
+     "long blurb repeated here, ok long blurb repeated here, ok long blurb repeated here, ok long blurb repeated here, ok",
+     "x"
+    ],
+    "headings": []
+   }
+  },
+  {
+   "in": "<header>Head</header><footer>Foot</footer><form><input value=q>Search</form><main><section><span>A</span><em>B</em>C</section></main>",
+   "out": {
+    "lines": [
+     "A",
+     "B",
+     "C"
+    ],
+    "headings": []
+   }
+  },
+  {
+   "in": "<table><tr><td>Name</td><td>Role</td></tr><tr><th>Ann Lee</th></tr></table><p>&amp;nbsp;literal</p>",
+   "out": {
+    "lines": [
+     "Name",
+     "Role",
+     "Ann Lee",
+     "literal"
+    ],
+    "headings": []
+   }
+  },
+  {
+   "in": "<p>Unclosed <b>bold <i>it</p><h3>Head<span>ing</span></h3>",
+   "out": {
+    "lines": [
+     "Unclosed",
+     "bold it",
+     "Head",
+     "ing"
+    ],
+    "headings": [
+     "bold it",
+     "Head ing"
+    ]
+   }
+  },
+  {
+   "in": "<svg><text>skip</text></svg><noscript>no</noscript><p>Café 　 spaces</p><![CDATA[x]]><p>y</p>",
+   "out": {
+    "lines": [
+     "Café spaces",
+     "y"
+    ],
+    "headings": []
+   }
+  },
+  {
+   "in": "",
+   "out": {
+    "lines": [],
+    "headings": []
+   }
+  }
+ ],
+ "joinedText": [
+  {
+   "in": {
+    "html": "<html><head><title>T</title></head><body><nav>Home About</nav><h1>Our  team</h1><p>Jane Doe<br>CEO</p></body></html>",
+    "max": null
+   },
+   "out": "Our team\nJane Doe\nCEO"
+  },
+  {
+   "in": {
+    "html": "<ul><li>One</li><li>One</li><li>Two</li></ul><p>long blurb repeated here, ok long blurb repeated here, ok long blurb repeated here, ok long blurb repeated here, ok </p><p>x</p><p>long blurb repeated here, ok long blurb repeated here, ok long blurb repeated here, ok long blurb repeated here, ok </p>",
+    "max": 30
+   },
+   "out": "One\nTwo"
+  },
+  {
+   "in": {
+    "html": "<div><strong>Bob</strong> Smith &amp; co&nbsp;ltd</div><img alt=' Alice Jones '><img alt=''>",
+    "max": 10
+   },
+   "out": "Bob"
+  },
+  {
+   "in": {
+    "html": "<table><tr><td>Name</td><td>Role</td></tr><tr><th>Ann Lee</th></tr></table><p>&amp;nbsp;literal</p>",
+    "max": 5
+   },
+   "out": "Name"
+  }
+ ]
+}

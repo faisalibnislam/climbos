@@ -59,6 +59,9 @@ pub mod site_audit;
 // --- native-misc2 social
 pub mod social;
 // --- end native-misc2 social
+// --- native-enrich: enrichment, contact finding, email checks and company profiles.
+pub mod leads;
+// --- end native-enrich
 
 #[cfg(test)]
 pub(crate) mod testkit;
