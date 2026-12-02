@@ -176,7 +176,7 @@ declare
   v_role_any text[];
   v_seniority text[];
   v_email text := v_f ->> 'has_email';
-  v_tir boolean := jsonb_typeof(v_f -> 'time_in_role') = 'object';
+  v_tir boolean := coalesce(jsonb_typeof(v_f -> 'time_in_role') = 'object', false);
   v_from date;
   v_to date;
   v_near jsonb := case when jsonb_typeof(v_f -> 'near') = 'object' then v_f -> 'near' end;

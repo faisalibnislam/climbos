@@ -19,6 +19,8 @@ import { DuplicatesBanner } from "../duplicates/banner";
 import { IntentBadge } from "../intent/intent-badge";
 import { LinkMenu } from "../toolbar";
 import { SmartUrlSearch } from "../smart-url-search";
+import { roleSinceText, type TimeInRolePreset } from "@climbos/leads/directory-fields";
+import { PeopleFilters } from "./people-filters";
 
 export const metadata: Metadata = { title: "People" };
 
@@ -51,6 +53,7 @@ type PersonRow = {
   intent_score: number | null;
   intent_reasons: unknown;
   created_at: string;
+  job_start_date?: string | null;
   k1: number;
   total: number;
 };
@@ -68,7 +71,12 @@ async function ContactsContent({ params, searchParams }: { params: Promise<{ slu
   // People are keyset-paged in the database (contact_search, migration 20261201020000), so everyone is reachable.
   // Smart search's chips (role, roles, seniority, has_email; migration 20261217100000).
   const people = peopleFilter(sp);
-  const res = await supabase.rpc("contact_search", { ws: ws.id, q: q || null, sort, after: sqlCursor(after), lim: PAGE_SIZE, f: people.f });
+  // The Time in role counts follow the other filters (migration 20261221100000).
+  const [res, countsRes] = await Promise.all([
+    supabase.rpc("contact_search", { ws: ws.id, q: q || null, sort, after: sqlCursor(after), lim: PAGE_SIZE, f: people.f }),
+    supabase.rpc("contact_filter_counts", { ws: ws.id, q: q || null, f: people.f }),
+  ]);
+  const roleCounts = ((countsRes.data as { time_in_role?: Partial<Record<TimeInRolePreset, number>> } | null)?.time_in_role ?? null);
   const found = (must(res, "people", []) as PersonRow[]).map((r) => ({ ...r, total: Number(r.total) }));
   // Phone and LinkedIn for this page's people (contact_search doesn't return them): nothing about a person is hidden.
   const extra = found.length ? await supabase.from("contacts").select("id, phone, linkedin_url").in("id", found.map((r) => r.id)) : null;
@@ -100,6 +108,7 @@ async function ContactsContent({ params, searchParams }: { params: Promise<{ slu
             {p.full_name || p.email || "Unnamed"}
           </Link>
           {p.role ? <span className="truncate text-meta font-normal text-fg-2">{p.role}</span> : null}
+          {roleSinceText(p.job_start_date) ? <span className="tnum truncate text-meta font-normal text-fg-2">{roleSinceText(p.job_start_date)}</span> : null}
           {p.linkedin_url ? (
             <CopyValue value={p.linkedin_url} label={`LinkedIn address for ${p.full_name || "this person"}`}>
               <a href={p.linkedin_url} target="_blank" rel="noreferrer" className="text-meta font-normal text-sage hover:underline">
@@ -193,6 +202,7 @@ async function ContactsContent({ params, searchParams }: { params: Promise<{ slu
             />
           }
         >
+          <PeopleFilters counts={roleCounts} />
           {q || people.tags.length ? (
             <>
               {q ? (

@@ -3,6 +3,7 @@
 // they always agree on which rows a filter means. The SQL side is
 // companies_matching() in supabase/migrations/20261201020000_leads_area.sql.
 
+import { nearFromParam, nearLabel, timeInRoleFromParam, timeInRoleLabel } from "@climbos/leads/directory-fields";
 import { isTechGap } from "@climbos/leads/intel";
 import { INTENT_FILTERS, intentRange, isIntentFilter, isSignalKind } from "@/lib/intent";
 
@@ -222,6 +223,17 @@ export function peopleFilter(sp: SearchParams | URLSearchParams): { f: Record<st
   if (email === "any" || email === "verified") {
     f.has_email = email;
     tags.push({ key: "has_email", label: email === "verified" ? "Verified email" : "Has email" });
+  }
+  // Time in role ("tir": a preset or "from..to") and distance ("near"), as Find writes them (directory-fields).
+  const tir = timeInRoleFromParam(param(sp, "tir", 40) || null);
+  if (tir) {
+    f.time_in_role = tir;
+    tags.push({ key: "tir", label: `Time in role: ${timeInRoleLabel(tir)}` });
+  }
+  const near = nearFromParam(param(sp, "near", 200) || null);
+  if (near) {
+    f.near = { lat: near.lat, lng: near.lng, km: near.km };
+    tags.push({ key: "near", label: nearLabel(near) });
   }
   return { f, tags };
 }

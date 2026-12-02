@@ -6,6 +6,7 @@
 // best guess first; the rest stays keywords. Runs in well under a
 // millisecond, so it runs on every keystroke in the window.
 
+import { nearLabel, nearToParam, placeByName, placeLabel, timeInRoleLabel, timeInRoleToParam, toKm, type DistanceUnit, type TimeInRole } from "../directory-fields";
 import {
   baseLexicon,
   COMMON_WORD_TECH,
@@ -87,11 +88,13 @@ const money = (n: number) => `$${compact(n)}`;
 const rangeChip = (field: Field, r: Range, conf: number, fmt: (n: number) => string = compact): PartialChip => ({ field, values: [], range: r, labels: [rangeLabel(r, fmt)], confidence: conf });
 
 /** Patterns over the normalised words: each match covers whole words. */
-function patterns(ntext: string, page: PageId, now: Date): { re: RegExp; make: (m: RegExpExecArray) => Omit<Found, "from" | "to"> | null }[] {
+function patterns(ntext: string, page: PageId, now: Date, unit: DistanceUnit = "km"): { re: RegExp; make: (m: RegExpExecArray) => Omit<Found, "from" | "to"> | null }[] {
   const year = now.getUTCFullYear();
   const days = (n: number, unit: string) => n * (/^(day|tag|jour|dia|giorn|dag)/.test(unit) ? 1 : /^(week|woche|wochen|semaine|semana|settiman|weken|week)/.test(unit) ? 7 : /^(month|monat|mois|mes|mesi|maand|mese)/.test(unit) ? 30 : 365);
   const sinceChip = (d: number, conf = 0.9): PartialChip => ({ field: "since_days", values: [String(snapDays(d))], labels: [d <= 1 ? "Today" : `Last ${snapDays(d)} days`], confidence: conf });
   const list: Pat[] = [
+    ...rolePatterns(ntext, page, now),
+    ...nearPatterns(page, unit),
     // Employees.
     { re: new RegExp(String.raw`\b(?:with )?${GT} ${NUM} ${EMP}\b`, "g"), make: (m) => ({ chips: [rangeChip("employees", { min: Math.floor(num(m[1]!, m[2])) + 1 }, 0.95)] }) },
     { re: new RegExp(String.raw`\b${NUM}\+ ${EMP}\b|\b${NUM} (?:plus|or more) ${EMP}\b`, "g"), make: (m) => ({ chips: [rangeChip("employees", { min: Math.floor(num(m[1] ?? m[3]!, m[2] ?? m[4])) }, 0.95)] }) },
@@ -183,6 +186,116 @@ function patterns(ntext: string, page: PageId, now: Date): { re: RegExp; make: (
   return list.filter((p) => p.re.test(ntext) && ((p.re.lastIndex = 0), true));
 }
 
+// ---------------------------------------------------------------------------
+// Time in role and distance (owner, 2026-12-02): "CTOs who started this year", "new VPs of sales in the last 6
+// months", "near Chicago", "within 50 miles of Austin". Only on pages with those filters (Find, People); they run
+// before the date patterns, which would otherwise read "this year" as Signals' "When".
+// ---------------------------------------------------------------------------
+
+const pad2 = (n: number) => String(n).padStart(2, "0");
+const ymd = (d: Date) => `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}-${pad2(d.getUTCDate())}`;
+/** A window of time phrase (normalised words). */
+const WINDOW = String.raw`(this year|this month|this quarter|last year|last month|recently|lately|(?:the )?(?:last|past) (\d{1,3}) (days?|weeks?|months?|years?)|((?:19|20)\d\d))`;
+/** Words that make the words around them about starting a role. */
+const ROLE_CUE = /\b(?:years? in (?:the |their )?(?:role|job|post|position)|in (?:the |their )?(?:role|job|post|position) (?:for )?(?:more|over|less|under|at least)|(?:who|that|they)(?: (?:have|has|recently|just))? (?:started|joined|began)|started (?:as|in (?:a|the|their|this) (?:new )?(?:role|job|position|post))|newly (?:appointed|hired)|recently (?:appointed|hired)|new in (?:their |the )?role|new (?!york|zealand|jersey|orleans|mexico|hampshire|delhi|south wales|brunswick|haven|caledonia|compan|business|startup|product|office|location|website|ads?\b|stack|leadership|executive|hire at|funding|round))\b/;
+const NOT_AFTER_NEW = "(?!york|zealand|jersey|orleans|mexico|hampshire|delhi|south wales|brunswick|haven|caledonia|compan|business|startup|product|office|location|website|ads?\\b|stack|leadership|executive|hire at|funding|round)";
+
+function windowToRole(m: RegExpExecArray, at: number, now: Date): TimeInRole | null {
+  const w = m[at]!;
+  const y = now.getUTCFullYear(), mo = now.getUTCMonth();
+  if (w === "this year") return { from: `${y}-01-01` };
+  if (w === "last year") return { from: `${y - 1}-01-01`, to: `${y - 1}-12-31` };
+  if (w === "this month") return { from: `${y}-${pad2(mo + 1)}-01` };
+  if (w === "last month") return { from: ymd(new Date(Date.UTC(y, mo - 1, 1))), to: ymd(new Date(Date.UTC(y, mo, 0))) };
+  if (w === "this quarter") return { from: ymd(new Date(Date.UTC(y, Math.floor(mo / 3) * 3, 1))) };
+  if (w === "recently" || w === "lately") return { preset: "3m" };
+  if (m[at + 3]) return { from: `${m[at + 3]}-01-01`, to: `${m[at + 3]}-12-31` };
+  const n = Number(m[at + 1]);
+  const u = m[at + 2] ?? "";
+  if (!n) return null;
+  const months = /^day/.test(u) ? n / 30 : /^week/.test(u) ? (n * 7) / 30 : /^month/.test(u) ? n : n * 12;
+  if (months <= 3) return { preset: "3m" };
+  if (months <= 6) return { preset: "6m" };
+  if (months <= 12) return { preset: "12m" };
+  return { from: ymd(new Date(Date.UTC(y, mo - Math.round(months), now.getUTCDate()))) };
+}
+
+const roleChip = (t: TimeInRole, confidence = 0.9): PartialChip => ({ field: "time_in_role", values: [timeInRoleToParam(t)], labels: [timeInRoleLabel(t)], confidence });
+
+function rolePatterns(ntext: string, page: PageId, now: Date): Pat[] {
+  if (!fieldsFor(page).has("time_in_role") || !ROLE_CUE.test(ntext)) return [];
+  const hasWindow = new RegExp(String.raw`\b${WINDOW}\b`).test(ntext);
+  return [
+    // "who started this year", "who joined in the last 6 months", "started in a new role in 2025".
+    {
+      re: new RegExp(String.raw`\b(?:(?:who|that|they) )?(?:(?:have|has|recently|just) )?(?:started|joined|began)(?: (?:as|in) (?:a |the |their |this )?(?:new )?(?:role|job|position|post))?(?: (?:in|during|within|over|since))? ${WINDOW}\b`, "g"),
+      make: (m) => {
+        const t = windowToRole(m, 1, now);
+        return t ? { chips: [roleChip(t, 0.95)] } : null;
+      },
+    },
+    // "over 3 years in role", "in their role for more than 5 years", "less than a year in role".
+    {
+      re: new RegExp(String.raw`\b(?:${GT} (\d{1,2}) years? in (?:the |their )?(?:role|job|post|position)|in (?:the |their )?(?:role|job|post|position) (?:for )?${GT} (\d{1,2}) years?)\b`, "g"),
+      make: (m) => {
+        const n = Number(m[1] ?? m[2]);
+        if (n >= 3) return { chips: [roleChip({ preset: "3y+" })] };
+        return { chips: [roleChip({ to: ymd(new Date(Date.UTC(now.getUTCFullYear() - n, now.getUTCMonth(), now.getUTCDate()))) })] };
+      },
+    },
+    { re: /\b(?:less than|under|fewer than) (?:a|one|1) years? in (?:the |their )?(?:role|job|post|position)\b/g, make: () => ({ chips: [roleChip({ preset: "12m" })] }) },
+    // "new VPs", "newly appointed CFOs", "new in role": the last 3 months, unless a window says otherwise.
+    {
+      re: new RegExp(String.raw`\b(?:new in (?:their |the )?role|newly (?:appointed|hired)|recently (?:appointed|hired)|new ${NOT_AFTER_NEW}(?=\w))`, "g"),
+      make: (m) => {
+        // "new" itself is used up (it isn't a keyword); the chip comes from the window when there is one.
+        const words = m[0].trim();
+        return hasWindow ? { chips: [] } : words === "new" || words.startsWith("new") || words.startsWith("newly") || words.startsWith("recently") ? { chips: [roleChip({ preset: "3m" }, 0.85)] } : null;
+      },
+    },
+    // The window after "new VPs of sales …".
+    {
+      re: new RegExp(String.raw`\b(?:(?:in|during|within|over|since) )?${WINDOW}\b`, "g"),
+      make: (m) => {
+        const t = windowToRole(m, 1, now);
+        return t ? { chips: [roleChip(t, 0.9)] } : null;
+      },
+    },
+  ];
+}
+
+const STOP_AFTER_PLACE = String.raw`(?= (?:in|at|with|who|that|and|working|from|using|on|for|whose|which)\b|$)`;
+
+function nearPatterns(page: PageId, unit: DistanceUnit): Pat[] {
+  if (!fieldsFor(page).has("near")) return [];
+  const chipFor = (placeWords: string, km: number, u: DistanceUnit): Omit<Found, "from" | "to"> | null => {
+    const words = placeWords.trim().split(" ");
+    // The longest run of words that names a place ("new york" before "new").
+    for (let n = Math.min(4, words.length); n >= 1; n--) {
+      const place = placeByName(words.slice(0, n).join(" "));
+      if (!place) continue;
+      if (n < words.length) return null;
+      const near = { lat: place.lat, lng: place.lng, km: Math.round(km * 10) / 10, label: placeLabel(place), unit: u };
+      return { chips: [{ field: "near", values: [nearToParam(near)], labels: [nearLabel(near)], confidence: 0.95 }] };
+    }
+    return null;
+  };
+  return [
+    {
+      re: new RegExp(String.raw`\bwithin (\d{1,3}) ?(miles?|mi|km|kms|kilometers?|kilometres?) (?:of|from|around) ([a-z][a-z ]{1,40}?)${STOP_AFTER_PLACE}`, "g"),
+      make: (m) => {
+        const u: DistanceUnit = /^mi/.test(m[2]!) ? "mi" : "km";
+        return chipFor(m[3]!, toKm(Number(m[1]), u), u);
+      },
+    },
+    {
+      re: new RegExp(String.raw`\b(?:near|close to|nearby|around) ([a-z][a-z ]{1,40}?)${STOP_AFTER_PLACE}`, "g"),
+      // "near Chicago": 50 km, or 30 miles where miles are used.
+      make: (m) => chipFor(m[1]!, unit === "mi" ? toKm(30, "mi") : 50, unit),
+    },
+  ];
+}
+
 /** "people who run IT", "who's in charge of payroll": a role in words, for meaning (title expansion). */
 /** Fields whose words are everyday words elsewhere: no note when the page lacks them. */
 const QUIET = new Set<Field>(["status", "intent", "trend", "open_only", "enriched", "source", "min_score"]);
@@ -195,7 +308,7 @@ const PLACE_CUES = new Set(["in", "from", "based", "located", "near", "around", 
 const TECH_CUES = new Set(["using", "uses", "use", "used", "on", "runs", "running", "with", "built", "powered", "nutzen", "nutzt", "mit", "utilisant", "utilisent", "avec", "usando", "usan", "con", "utilizzano", "met", "gebruiken", "som", "anvander"]);
 const NOT_CUES = ["without", "not using", "not on", "no", "dont use", "don t use", "doesnt use", "doesn t use", "do not use", "does not use", "that dont use", "not", "ohne", "nicht", "sans", "sin", "senza", "zonder", "sem", "utan"];
 
-export type ParseOptions = { page: PageId; vocab?: DynamicVocab; now?: Date };
+export type ParseOptions = { page: PageId; vocab?: DynamicVocab; now?: Date; /** Miles or kilometres for "near X" (the Mac's region). */ unit?: DistanceUnit };
 
 /** Reads a query the fast way: patterns and known words only. */
 export function parseQuery(text: string, opts: ParseOptions): ParseResult {
@@ -262,7 +375,7 @@ export function parseQuery(text: string, opts: ParseOptions): ParseResult {
   };
 
   // 1. Patterns.
-  for (const p of patterns(ntext, page, now)) {
+  for (const p of patterns(ntext, page, now, opts.unit)) {
     for (let m = p.re.exec(ntext); m; m = p.re.exec(ntext)) {
       const ws = wordsIn(m.index, m.index + m[0].length);
       if (!ws.length || ws.some((w) => used[w])) continue;
