@@ -275,6 +275,26 @@ mod tests {
     }
 
     #[test]
+    fn errors_from_model_calls_put_the_previous_version_back() {
+        let dir = temp_dir("api-rollback");
+        let m = manager(&dir);
+        let at = crate::models::manager::iso::format(1_800_000_000_000 - 3_600_000);
+        m.st().rollbacks.insert("qwen3.5-4b".into(), crate::models::manager::types::Rollback { switch_id: "s".into(), model: "qwen3.5-4b".into(), at, previous: None, previous_measured: None, superseded: vec![], errors: 0, last_error_at: None });
+        // Not the model's fault: not counted.
+        m.note_error("qwen3.5-4b", "Not enough free memory to load it");
+        for _ in 0..3 {
+            m.note_error("qwen3.5-4b", "The answer failed its checks");
+        }
+        assert_eq!(m.snapshot().rollbacks["qwen3.5-4b"].errors, 3);
+        block_on(m.housekeeping());
+        let s = m.snapshot();
+        assert!(s.rollbacks.is_empty());
+        assert_eq!(s.history.last().unwrap().kind, "rollback");
+        assert_eq!(s.history.last().unwrap().reason, "3 errors with the new version since the switch");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
     fn voice_status_and_transcribe() {
         let dir = temp_dir("api-voice");
         let m = manager(&dir);

@@ -30,6 +30,10 @@ use crate::models::manager::{
 /// What Rust runs here (empty: the engine runs everything, as before).
 static OWNED: OnceLock<Vec<&'static str>> = OnceLock::new();
 static MANAGER: OnceLock<Arc<Manager>> = OnceLock::new();
+/// The quality gate running now in the window: where its progress goes (the manager's bar).
+static GATE_PROGRESS: std::sync::Mutex<Option<crate::models::manager::core::GateProgress>> = std::sync::Mutex::new(None);
+/// A save of the manager's state is scheduled (notes of use and errors are saved within a minute, as the engine did).
+static SAVE_SOON: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static COMPUTE: OnceLock<Arc<crate::compute_api::LocalCompute>> = OnceLock::new();
 
 /// Decides once: on native PostgreSQL, Rust owns the models manager, smart search and the alerts notifier.
@@ -192,6 +196,35 @@ pub fn input() {
     climbos_directory::boost::governor().input();
 }
 
+// ------------------------------------------------------------------------------------------------ notes from model calls
+
+/// `models.note {name, error?}`: a model call in the window or the engine used `name` (and failed with `error`). Errors
+/// count toward the automatic rollback after a switch (three in seven days put the previous version back).
+pub fn note(params: &Value) -> Value {
+    let Some(m) = manager() else { return json!({ "noted": false }) };
+    let Some(name) = params.get("name").and_then(Value::as_str).filter(|n| !n.is_empty()) else { return json!({ "noted": false }) };
+    match params.get("error").and_then(Value::as_str) {
+        Some(e) => m.note_error(name, e),
+        None => m.note_used(name),
+    }
+    if !SAVE_SOON.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+            SAVE_SOON.store(false, std::sync::atomic::Ordering::SeqCst);
+            m.save_if_dirty().await;
+        });
+    }
+    json!({ "noted": true })
+}
+
+/// `models.gate_progress {done, total, what, slow}`: the window's quality gate moving the manager's bar.
+pub fn gate_progress(params: &Value) -> Value {
+    let Some(p) = GATE_PROGRESS.lock().unwrap().clone() else { return json!({ "running": false }) };
+    let n = |k: &str| params.get(k).and_then(Value::as_u64).unwrap_or(0);
+    p(n("done"), n("total"), params.get("what").and_then(Value::as_str).unwrap_or(""), params.get("slow").and_then(Value::as_str));
+    json!({ "running": true })
+}
+
 // ------------------------------------------------------------------------------------------------ the quality gate
 
 /// The models quality gate, run by the background window (src/window/models-gate.ts) over the bridge: the AI features'
@@ -219,9 +252,13 @@ impl GateRunner for WindowGate {
                 return Err(GateError::Stopped);
             }
             (input.progress)(0, 1, &format!("Quality check for {}", input.name), None);
+            // The window sends its progress with `models.gate_progress` while it runs.
+            *GATE_PROGRESS.lock().unwrap() = Some(Arc::clone(&input.progress));
             let params = json!({ "name": input.name, "tier": input.tier, "bytes": input.bytes, "params": input.params, "activeParams": input.active_params, "gguf": input.gguf.display().to_string(), "features": input.features });
             // A gate runs every labelled example through the model: allow it hours.
-            let v = self.ask("window.models.gate", params, std::time::Duration::from_secs(6 * 3600)).await.map_err(GateError::Failed)?;
+            let v = self.ask("window.models.gate", params, std::time::Duration::from_secs(6 * 3600)).await;
+            *GATE_PROGRESS.lock().unwrap() = None;
+            let v = v.map_err(GateError::Failed)?;
             if (input.stopped)() {
                 return Err(GateError::Stopped);
             }
@@ -300,6 +337,19 @@ mod tests {
         // No manager in tests: the page is told the app is still starting, as the engine said.
         let out = block(r.answer(req(&ctx, "GET", "/__climbos/models/voice", "", person())));
         assert_eq!((out.status, out.body_json()), (503, json!({ "message": "Still starting." })));
+    }
+
+    #[test]
+    fn the_window_gates_progress_moves_the_bar_and_notes_wait_for_the_manager() {
+        let seen = Arc::new(std::sync::Mutex::new(vec![]));
+        let s2 = Arc::clone(&seen);
+        *GATE_PROGRESS.lock().unwrap() = Some(Arc::new(move |done, total, what: &str, slow: Option<&str>| s2.lock().unwrap().push((done, total, what.to_string(), slow.map(str::to_string)))));
+        assert_eq!(gate_progress(&json!({ "done": 3, "total": 40, "what": "Example 3 of 39: plan explain", "slow": null })), json!({ "running": true }));
+        assert_eq!(*seen.lock().unwrap(), vec![(3, 40, "Example 3 of 39: plan explain".to_string(), None)]);
+        *GATE_PROGRESS.lock().unwrap() = None;
+        assert_eq!(gate_progress(&json!({ "done": 4 })), json!({ "running": false }));
+        // No manager in tests (PGlite, or still starting): notes are let go.
+        assert_eq!(note(&json!({ "name": "qwen3.5-4b", "error": "bad" })), json!({ "noted": false }));
     }
 
     #[test]

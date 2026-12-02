@@ -305,7 +305,7 @@ impl Manager {
         }
     }
 
-    async fn save_if_dirty(&self) {
+    pub(crate) async fn save_if_dirty(&self) {
         if self.dirty.load(Ordering::Relaxed) {
             self.save().await;
         }
