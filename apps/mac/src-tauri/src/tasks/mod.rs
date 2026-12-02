@@ -203,6 +203,9 @@ pub const TASKS: &[(&str, TaskFn)] = &[
     ("infra_check", intel::infra::infra_check),
     // Recently funded US companies from SEC EDGAR Form D filings (apps/worker/src/tasks/funding-search.ts), cached 12 hours.
     ("funding_search", intel::form_d::funding_search),
+    // DataForSEO's traffic, keyword and backlink estimates, weekly, paid from the team's budget
+    // (apps/worker/src/tasks/digital-estimates.ts inside trackSourceRun).
+    ("digital_estimates", intel::digital::digital_estimates),
     // --- end native-intel-B
     ("deliver_webhooks", webhooks::deliver_webhooks),
     ("deliver_notification_emails", notification_emails::deliver_notification_emails),
@@ -273,6 +276,9 @@ pub fn ctx_for(job: crate::api::jobs::Job) -> TaskCtx {
 pub const CRONTAB: &[&str] = &[
     "* * * * * journey_tick ?max=1&queue=journeys&jobKey=cron_journey_tick&jobKeyMode=preserve_run_at",
     "*/5 * * * * sweep_job_requests ?max=1&queue=maintenance&jobKey=cron_sweep_job_requests&jobKeyMode=preserve_run_at",
+    // --- native-intel-B
+    "19 8 * * 2 digital_estimates ?max=1&queue=signals&jobKey=cron_digital_estimates&jobKeyMode=preserve_run_at",
+    // --- end native-intel-B
     "* * * * * deliver_webhooks ?max=1&queue=webhooks&jobKey=cron_deliver_webhooks&jobKeyMode=preserve_run_at",
     "* * * * * deliver_notification_emails ?max=1&queue=notifications&jobKey=cron_deliver_notification_emails&jobKeyMode=preserve_run_at",
     "5 * * * * alert_digest ?max=1&queue=notifications&jobKey=cron_alert_digest&jobKeyMode=preserve_run_at",
@@ -343,6 +349,9 @@ mod tests {
             ("QUEUES.intent", "intent"),
             ("QUEUES.outreachTick", "outreach_tick"),
             ("QUEUES.outreachChecks", "outreach_checks"),
+            // --- native-intel-B
+            ("QUEUES.signals", "signals"),
+            // --- end native-intel-B
         ];
         let line_re = regex::Regex::new(r#"line\("([^"]+)", "([a-z_]+)", (QUEUES\.[a-zA-Z]+)\)"#).unwrap();
         for c in line_re.captures_iter(&ts) {

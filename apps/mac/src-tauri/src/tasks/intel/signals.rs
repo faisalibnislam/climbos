@@ -459,7 +459,16 @@ where
     F: FnOnce() -> Fut,
     Fut: std::future::Future<Output = Result<T, E>>,
 {
-    let relay = crate::api::budget::app_relay();
+    paid_call_on(&crate::api::budget::app_relay(), db, provider, estimate, run, cost_of).await
+}
+
+// --- native-intel-B: paid_call on a given ledger client (the tests' fake relay).
+/// [`paid_call`] on `relay`.
+pub async fn paid_call_on<T, E, F, Fut>(relay: &crate::api::budget::RelayBudget, db: &Db, provider: &str, estimate: f64, run: F, cost_of: impl Fn(&T) -> f64) -> Result<Result<T, E>, BudgetRefused>
+where
+    F: FnOnce() -> Fut,
+    Fut: std::future::Future<Output = Result<T, E>>,
+{
     let cap = crate::api::budget::team_cap(db.service(), provider).await;
     let r = relay.reserve(provider, estimate, cap).await.map_err(|e| BudgetRefused(e.message))?;
     match run().await {
@@ -478,6 +487,7 @@ where
         }
     }
 }
+// --- end native-intel-B
 
 #[cfg(test)]
 mod tests {

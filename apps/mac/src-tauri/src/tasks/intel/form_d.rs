@@ -709,7 +709,7 @@ fn text_num(v: &Value) -> String {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::super::super::http::fake::FakeHttp;
     use super::super::super::http::{HttpRequest, HttpResponse};
     use super::super::date_parse;

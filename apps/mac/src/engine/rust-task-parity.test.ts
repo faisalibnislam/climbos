@@ -16,6 +16,9 @@ import {
 } from "../../../../packages/leads/src/form-d";
 import { fundingLabel, readFundingQuery } from "../../../worker/src/tasks/funding-search";
 import { fundingSearchCacheKey } from "../../../worker/src/cache-keys";
+import { parseDataForSeoKey } from "../../../../packages/leads/src/web-search";
+import { dataForSeoClient, dataForSeoEstimates, dataForSeoFits, targetDomain } from "../../../../packages/leads/src/intel-sources/dataforseo";
+import { SourceError, retryAfterMs, withoutQueries } from "../../../../packages/leads/src/intel-sources/adapter";
 
 /** A fetch answering from a fixture by a key the request maps to, recording each request's address and headers. */
 const answering = (answers: Record<string, { status: number; body: string }>, keyOf: (url: URL, body: string | undefined) => string, sent: unknown[]) =>
@@ -168,6 +171,30 @@ const FUNCTIONS: Record<string, Record<string, (input: never) => unknown>> = {
         return { result, sent };
       } catch (e) {
         return { error: (e as Error).message, sent };
+      }
+    },
+  },
+  "digital.json": {
+    parseDataForSeoKey: (raw: string | null) => parseDataForSeoKey(raw),
+    targetDomain: (d: string) => targetDomain(d),
+    dataForSeoFits: ([spent, cap]: [number, number]) => dataForSeoFits(spent, cap),
+    retryAfterMs: (i: { value: string | null; now: string }) => retryAfterMs(i.value ?? undefined, Date.parse(i.now)),
+    withoutQueries: (m: string) => withoutQueries(m),
+    dataForSeoEstimates: async (i: { domain: string; answers: Record<string, { status: number; body: string; headers?: Record<string, string> }[]> }) => {
+      const sent: unknown[] = [];
+      const left = Object.fromEntries(Object.entries(i.answers).map(([k, v]) => [k, [...v]]));
+      const inner = answering({}, () => "", sent);
+      const fetch = (async (input: string, init?: RequestInit) => {
+        await inner(input, init);
+        const a = left[new URL(input).pathname.replace(/^\/v3/, "")]?.shift() ?? { status: 404, body: "" };
+        return new Response(a.body, { status: a.status, headers: a.headers ?? {} });
+      }) as unknown as FetchLike;
+      const client = dataForSeoClient({ fetch, sleep: async () => {} });
+      try {
+        const result = await dataForSeoEstimates(i.domain, { login: "me@acme.example", password: "s3cret", client });
+        return { result, usage: client.usage(), sent };
+      } catch (e) {
+        return { error: (e as Error).message, refused: e instanceof SourceError ? e.refused : null, usage: client.usage(), sent };
       }
     },
   },
