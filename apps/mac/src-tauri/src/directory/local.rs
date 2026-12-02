@@ -36,6 +36,20 @@ pub fn add_local_sql(sql: &str) {
     LOCAL_SQL.lock().unwrap().push(sql.to_string());
 }
 
+/// Called with every Directory once it is open (parts that keep a layer beside the model attach it here: the AI
+/// clean-up's search overlay). Parts register theirs with `add_open_hook` before the first open.
+pub type OpenHook = fn(&Arc<LocalDirectory>);
+
+static OPEN_HOOKS: Mutex<Vec<OpenHook>> = Mutex::new(Vec::new());
+
+/// Adds a hook run every time a Directory opens (each hook once, however often it is added).
+pub fn add_open_hook(hook: OpenHook) {
+    let mut list = OPEN_HOOKS.lock().unwrap_or_else(|e| e.into_inner());
+    if !list.iter().any(|h| std::ptr::fn_addr_eq(*h, hook)) {
+        list.push(hook);
+    }
+}
+
 /// index.ts LOCAL_DIRECTORY_SQL, without the lanes part (lanes.rs adds it): a file chosen on this computer can be far
 /// bigger than a browser upload, so the dataset's size check is widened; deleting a dataset is a job (one at a time
 /// per dataset); a job's payload may hold a custom database query and a JSON file's column paths.
@@ -122,7 +136,12 @@ impl LocalDirectory {
         // Saved database connections: details in a file, passwords in the Keychain.
         let secrets: Arc<dyn SecretStore> = o.secrets.clone().unwrap_or_else(|| Arc::from(platform_secrets()));
         let connections = Arc::new(DbConnections::new(&root.join("connections.json"), secrets));
-        Ok(Arc::new(LocalDirectory { root, pg: o.pg, duck, store, model, working_space, connections, log: o.log }))
+        let dir = Arc::new(LocalDirectory { root, pg: o.pg, duck, store, model, working_space, connections, log: o.log });
+        let hooks = OPEN_HOOKS.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        for hook in hooks {
+            hook(&dir);
+        }
+        Ok(dir)
     }
 
     /// Stops the model's background work, waits for erasures, and closes DuckDB.

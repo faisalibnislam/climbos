@@ -60,3 +60,7 @@ pub mod lanes;
 pub mod promote;
 #[cfg(test)]
 mod import_tests;
+
+// AI clean-up (src/engine/directory/ai-clean/*): the directory_ai_clean job, the move of machine results out of
+// Postgres, Admin › Directory › AI clean-up's RPCs and the search overlay.
+pub mod ai_clean;
