@@ -46,23 +46,45 @@ export const TRIGGER_LABEL: Record<string, string> = { manual: "By hand", bulk: 
 export const COMPANY_COLUMNS =
   "id, name, domain, website, email, phone, address, city, country, category, notes, tech, socials, enrichment, score_reasons, email_pattern, fit_score, intent_score, intent_reasons, intent_need, hiring, facts, enriched_at, tech_read_at, tech_pages, tech_groups, tech_outdated, intent_checked_at, profile, profile_at";
 
+/**
+ * The company page's sections. Each keeps its own address (?tab=technologies), so old links
+ * still open; since the UX audit (owner decision 2026-12-02) they sit in six groups, the
+ * page's tabs, with a switch inside a group that holds more than one.
+ */
 export const COMPANY_TABS = [
   { key: "overview", label: "Overview" },
-  { key: "data", label: "Company data" },
-  { key: "contacts", label: "Contacts" },
+  { key: "contacts", label: "People" },
+  { key: "intent", label: "Intent" },
+  { key: "signals", label: "Signals" },
+  { key: "opportunities", label: "Opportunities" },
+  { key: "data", label: "Details" },
   { key: "technologies", label: "Technologies" },
   { key: "infrastructure", label: "Infrastructure" },
   { key: "financials", label: "Financials" },
   { key: "digital", label: "Digital presence" },
-  { key: "intent", label: "Intent" },
-  { key: "signals", label: "Signals" },
-  { key: "opportunities", label: "Opportunities" },
+  { key: "deals", label: "Deals" },
   { key: "history", label: "History" },
 ] as const;
 export type CompanyTab = (typeof COMPANY_TABS)[number]["key"];
 
+export const COMPANY_GROUPS: { key: string; label: string; tabs: readonly CompanyTab[] }[] = [
+  { key: "overview", label: "Overview", tabs: ["overview"] },
+  { key: "people", label: "People", tabs: ["contacts"] },
+  { key: "intel", label: "Signals and intent", tabs: ["intent", "signals", "opportunities"] },
+  { key: "data", label: "Company data", tabs: ["data", "technologies", "infrastructure", "financials", "digital"] },
+  { key: "deals", label: "Deals", tabs: ["deals"] },
+  { key: "history", label: "History", tabs: ["history"] },
+];
+
+/** The group a section belongs to. */
+export const groupOf = (tab: CompanyTab) => COMPANY_GROUPS.find((g) => g.tabs.includes(tab)) ?? COMPANY_GROUPS[0]!;
+
+/** Other words for a section that links and the assistant use: ?tab=people, ?tab=intel. */
+const ALIASES: Record<string, CompanyTab> = { people: "contacts", intel: "intent", company: "data", tech: "technologies" };
+
 export function readTab(v: string | string[] | undefined): CompanyTab {
   const t = Array.isArray(v) ? v[0] : v;
+  if (t && ALIASES[t]) return ALIASES[t]!;
   return COMPANY_TABS.some((x) => x.key === t) ? (t as CompanyTab) : "overview";
 }
 

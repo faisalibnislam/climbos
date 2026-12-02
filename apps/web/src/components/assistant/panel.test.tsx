@@ -11,7 +11,7 @@ import type { StepAnswer, ToolCallWire } from "@climbos/plan/assistant";
 
 let pathname = "/app/acme/leads/companies";
 const push = vi.fn();
-vi.mock("next/navigation", () => ({ usePathname: () => pathname, useRouter: () => ({ push }) }));
+vi.mock("next/navigation", () => ({ usePathname: () => pathname, useRouter: () => ({ push }), useSearchParams: () => new URLSearchParams() }));
 vi.mock("next/link", () => ({ default: ({ href, children, ...p }: { href: string; children: React.ReactNode }) => <a href={href} {...p}>{children}</a> }));
 
 // The real loop and registry with a scripted model and two tools; only the workspace lookup and Supabase are left out.

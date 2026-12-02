@@ -17,6 +17,7 @@ import { ThisWeek } from "./this-week";
 import { HotThisWeek } from "./leads/intent/hot-this-week";
 import { IntelSummary } from "./intel-summary";
 import { BILLING_HIDDEN } from "@/lib/billing-hidden";
+import { leadsFirst } from "@/lib/overview-order";
 
 // The weekly brief's AI action and the first website check run from this page.
 export const maxDuration = 60;
@@ -46,7 +47,7 @@ async function OverviewContent({ params }: { params: Promise<{ slug: string }> }
   if (!ws) notFound();
   const supabase = await createClient();
   const [profileRes, waitingRes, balanceRes, auditsRes, me, tz, membersRes] = await Promise.all([
-    supabase.from("business_profiles").select("website_url, goal").eq("workspace_id", ws.id).maybeSingle(),
+    supabase.from("business_profiles").select("website_url, goal, business_model, profile").eq("workspace_id", ws.id).maybeSingle(),
     supabase.from("approvals").select(PENDING_COLUMNS, { count: "exact" }).eq("workspace_id", ws.id).eq("status", "pending").order("created_at", { ascending: true }).limit(WAITING_SHOWN),
     supabase.rpc("credit_balance", { ws: ws.id }),
     // The newest audits with their plan items, so the plan needs no second round.
@@ -80,7 +81,9 @@ async function OverviewContent({ params }: { params: Promise<{ slug: string }> }
     "This week" (the buying-intent branch adds "Hot this week"). Build them
     with OverviewCard from ./overview-cards so they match.
   */
-  const extra: ReactNode[] = [
+  // B2B teams see their leads first; local businesses and shops, the website check (lib/overview-order.ts).
+  const leadsOn = leadsFirst(profile);
+  const extra: ReactNode[] = leadsOn ? [] : [
     <Suspense key="hot-this-week" fallback={null}>
       <HotThisWeek slug={slug} workspaceId={ws.id} />
     </Suspense>,
@@ -103,6 +106,16 @@ async function OverviewContent({ params }: { params: Promise<{ slug: string }> }
         }
       />
       <PageBody width="dashboard">
+        {leadsOn ? (
+          <section aria-label="Leads to act on" className="grid items-start gap-section lg:grid-cols-2">
+            <Suspense fallback={<Skeleton className="h-48 rounded-card" />}>
+              <HotThisWeek slug={slug} workspaceId={ws.id} />
+            </Suspense>
+            <Suspense fallback={<Skeleton className="h-64 rounded-card" />}>
+              <IntelSummary slug={slug} workspaceId={ws.id} />
+            </Suspense>
+          </section>
+        ) : null}
         {!lastDone && !running ? (
           // First run: one job and one button, no row of zero tiles.
           <Section card>

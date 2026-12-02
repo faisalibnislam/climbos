@@ -12,23 +12,29 @@ import type { ToolCtx } from "./registry";
 
 export { PAGES as SMART_PAGES, type PageId };
 
-/** Where each page lives under /app/<slug>. */
+/** Where each page lives under /app/<slug>. Intent and Tenders are views of Signals (UX audit, 2026-12-02). */
 export const PAGE_ROUTE: Record<PageId, string> = {
   find: "/leads/directory/search",
   companies: "/leads/companies",
   people: "/leads/contacts",
   lists: "/leads/lists",
   signals: "/leads/signals",
-  intent: "/leads/intent",
+  intent: "/leads/signals?view=intent",
   opportunities: "/leads/opportunities",
-  tenders: "/leads/tenders",
+  tenders: "/leads/signals?view=tenders",
 };
 
 /** The smart-search page for the page on screen, when it has one. */
 export function pageIdOf(p: PageContext): PageId | null {
-  const path = p.route.replace(/^\/app\/[^/]+/, "");
-  for (const id of PAGES) if (path === PAGE_ROUTE[id] || (id !== "find" && path.startsWith(`${PAGE_ROUTE[id]}?`))) return id;
-  if (path.startsWith("/leads/directory")) return "find";
+  const [path, query = ""] = p.route.replace(/^\/app\/[^/]+/, "").split("?");
+  const view = p.view ?? new URLSearchParams(query).get("view");
+  // Signals' Intent and Tenders views have their own smart search; the old addresses redirect there.
+  if (path === "/leads/signals" || path === "/leads/intent" || path === "/leads/tenders") {
+    const v = path === "/leads/signals" ? view : path.slice("/leads/".length);
+    return v === "intent" || v === "tenders" ? v : "signals";
+  }
+  for (const id of PAGES) if (path === PAGE_ROUTE[id]) return id;
+  if (path!.startsWith("/leads/directory")) return "find";
   return null;
 }
 
@@ -71,6 +77,7 @@ export function linkFor(slug: string, page: PageId, r: ParseResult): string {
     const q = filtersToQuery(directoryFiltersFor(r));
     return q ? `${base}?${q}` : base;
   }
-  const q = paramsFor(page, r).toString();
-  return q ? `${base}?${q}` : base;
+  const [path, view] = base.split("?");
+  const q = paramsFor(page, r, new URLSearchParams(view ?? "")).toString();
+  return q ? `${path}?${q}` : path!;
 }

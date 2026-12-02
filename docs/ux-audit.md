@@ -62,18 +62,18 @@ Severity: **High** means a rule broken or a flow that misleads or loses work; **
 | 23 | Manual run dialog | Off-scale title and subtitle sizes. | Low | **Fixed** (part of #11). |
 | 24 | Admin › Settings | Per-field Save buttons (Save, Save credits, Save emails, Save limits, Save setting) instead of autosave; raw setting keys; a JSON value editor; plan credit tiers. | High | **Open.** Needs autosave fields and an "Advanced" disclosure for the raw list. See Decisions 6. |
 | 25 | Leads › Duplicates, Admin › Directory duplicates | Merges can't be undone. | High | **Open** (known). Needs a merge log and undo in the engine. See Decisions 7. |
-| 26 | Leads › Settings | One page about 7,000 px tall at 1280: scoring, signal weights, watches, opportunity weights, monitoring, alerts, topics. | Medium | **Open.** Proposed section nav, see Decisions 4. |
-| 27 | Leads | Nine tabs, with Signals, Intent, Tenders and Opportunities overlapping. Signals has its own Signals / Mentions / Alerts switch, and People sits after Tenders. | Medium | **Open.** See Decisions 1. |
-| 28 | Company page | Eleven tabs. | Medium | **Open.** See Decisions 3. |
+| 26 | Leads › Settings | One page about 7,000 px tall at 1280: scoring, signal weights, watches, opportunity weights, monitoring, alerts, topics. | Medium | **Fixed on `feat/leads-structure`.** A sticky bar with search and jump links to its six sections. |
+| 27 | Leads | Nine tabs, with Signals, Intent, Tenders and Opportunities overlapping. Signals has its own Signals / Mentions / Alerts switch, and People sits after Tenders. | Medium | **Fixed on `feat/leads-structure`.** Seven tabs; Intent and Tenders are Signals views; the old addresses redirect. |
+| 28 | Company page | Eleven tabs. | Medium | **Fixed on `feat/leads-structure`.** Six tabs; old `?tab=` links open in the right group. |
 | 29 | Admin | Web-era SaaS pages in the Mac app: Demo requests, Users, Workspaces with plans, credit grants and Change plan, "Workspaces by plan", and a climbos.app URL on each workspace. | Medium | **Open.** See Decisions 5. |
 | 30 | All row menus | The icon-only ⋯ buttons have an aria-label but no Tooltip. | Medium | **Open.** Needs the Tooltip to wrap Base UI's menu trigger without breaking it; one shared change in `toolbar.tsx`'s MoreGlyph trigger. |
 | 31 | App start | A cold load shows the sidebar skeleton and an empty panel for about 1 s, with no progress or words. | Medium | **Open.** Only on launch or a full reload (in-app navigation keeps the shell). Suggest a panel skeleton with "Opening climbOS…" after 0.5 s. |
-| 32 | People, person page | No Add to list or Add to campaign for people (only Enrich and Check buying intent). Apollo and Instantly lead with these. | Medium | **Open** (a new action, so not added here). |
+| 32 | People, person page | No Add to list or Add to campaign for people (only Enrich and Check buying intent). Apollo and Instantly lead with these. | Medium | **Fixed on `feat/leads-structure`** for People (selection bar). The person page and Find's person sheet are still open. |
 | 33 | Settings › Team (scratch only) | With the relay unreachable it says "Sign in with Google first." to a signed-in person. | Low | **Open.** Wording for the offline case: "Can't reach the climbOS cloud right now. Try again in a minute." |
 | 34 | Companies › Filters | The popover anchors to the right edge instead of under the Filters button, and scrolls a long way. | Low | **Open.** |
 | 35 | Campaign sequence | The editor shows raw `{{company\|your team}}` and suggests `{a\|b}`; DESIGN asks for merge-field tags and no spintax. | Low | **Open.** |
 | 36 | Find results | Addresses arrive in capitals from the source ("455 STREET LANE, LEEDS"). | Low | **Open.** Title-case on display. |
-| 37 | Overview | For a team whose top priority is leads, the first block is "Start with your website" (site audit). | Low | **Open.** See Decisions 2. |
+| 37 | Overview | For a team whose top priority is leads, the first block is "Start with your website" (site audit). | Low | **Fixed on `feat/leads-structure`.** B2B, software and agency workspaces open with leads. |
 | 38 | Campaign pages | The campaign name is an H2 under the Outreach H1, and there are two tab rows (Outreach, then campaign). | Low | **Open.** Fine for now; a breadcrumb header would make the campaign the page. |
 
 **Totals:** 38 findings (10 High, 16 Medium, 12 Low). Fixed: 23 (8 High, 9 Medium, 6 Low). Open: 15 (2 High, 7 Medium, 6 Low).
@@ -108,6 +108,8 @@ In the Mac app, hide the web-only pages (Demo requests, Users, Workspaces' plans
 
 ## 5. Decisions for the owner
 
+**The owner approved all nine (2026-12-02).** 1–4, 8 (People) and 9 are built on `feat/leads-structure` (see 5a). 5 and 6 (Admin) and 7 (undo merges) are with other branches.
+
 Each item changes the navigation, merges pages or removes something. Nothing here was built. My recommendation is first.
 
 1. **Fold Intent and Tenders into Signals (Leads tabs 9 → 7) and put People next to Companies.** *Recommend yes.* The three show the same evidence in different cuts. A view switch inside Signals keeps every feature and halves the tab row.
@@ -119,6 +121,16 @@ Each item changes the navigation, merges pages or removes something. Nothing her
 7. **Undo for merges** (Leads › Duplicates and Admin › Directory). *Recommend building it next:* a merge log with the pre-merge records and a 30-day Undo. Until then, the confirmation should say plainly that a merge can't be undone.
 8. **Add "Add to list" and "Add to campaign" for people** (People bulk bar, person page, Find's person sheet). *Recommend yes.* It is the step every comparable product puts next to Enrich, and it saves a trip through Companies.
 9. **Remove the now-unused enrichment code** (`EnrichButton`, `enrichSelected`, `enrichCompany`). *Recommend yes, after checking that the assistant's tools no longer call them.* They are left in place on this branch.
+
+### 5a. Built on `feat/leads-structure`
+
+- **Leads tabs (decision 1):** Find, Companies, People, Lists, Opportunities, Signals, Pipeline. Signals has five views: Signals, Intent, Tenders, Mentions, Alerts (`?view=`). Each view keeps its own filters, sort, smart search, profile chips, Re-check and assistant rows. `/leads/intent` and `/leads/tenders` redirect to their view with the same filters. Links from the Overview, the command palette and the assistant point at the views. The view switch has five options, one more than DESIGN's segmented-control limit; it scrolls sideways on a phone.
+- **Overview (decision 2):** B2B, software and agency workspaces (from the business profile's kind of business, otherwise its who-buys models) open with Hot this week and Intelligence, which hold the hot companies and top opportunities with their "why suggested". Shops and local businesses keep the website check first (`lib/overview-order.ts`).
+- **Company page (decision 3):** six tabs: Overview, People, Signals and intent (Intent, Signals, Opportunities), Company data (Details, Technologies, Infrastructure, Financials, Digital presence), Deals (new: the company's deals) and History. A group with several sections has a switch. Every old `?tab=` address opens its section in the right group, and `?tab=people` and `?tab=intel` work too.
+- **Leads › Settings (decision 4):** a sticky bar with a search box (matches titles, labels and help) and jump links to Lead scoring, Similar customers, Buying signals, Opportunities, Monitoring and alerts, and Topics. No setting moved.
+- **People (decision 8):** Add to list (lists hold companies, so the people's companies go on it) and Add to campaign (a draft, or a new one; nothing is sent before approval) in the selection bar beside Enrich and Check buying intent.
+- **Old enrich code removed (decision 9):** `EnrichButton`, `enrichSelected` and `enrichCompany` (server actions and desktop twins), the inline enrichment helper and its limit. Neither the assistant's tools nor any twin used them.
+- **Assistant:** the page context carries Signals' view and a company's tab. `smart_search` reads and opens Intent and Tenders under Signals. `navigate` sends the old addresses to the views and lists the new structure. `open_record` takes a company section.
 
 ## 6. Screenshots
 

@@ -20,6 +20,8 @@ import { INTEL_PAGE, day, pageLinks, pageOf, topicOptions, type TopicRow } from 
 import { PageNav } from "../intel/page-nav";
 import { SignalRowMenu } from "../intel/signal-row-menu";
 import { AlertsView, MentionsView, ViewSwitch, viewOf } from "./views";
+import { IntentContent } from "../intent/intent-view";
+import { TendersContent } from "../tenders/tenders-view";
 import { FiltersPopover, LinkMenu } from "../toolbar";
 import { SmartUrlSearch } from "../smart-url-search";
 
@@ -107,6 +109,8 @@ async function SignalsContent({ params, searchParams }: { params: Params; search
   const view = viewOf(sp);
   if (view === "mentions") return <MentionsView slug={slug} workspaceId={ws.id} sp={sp} canEdit={canEditWs} />;
   if (view === "alerts") return <AlertsView slug={slug} workspaceId={ws.id} sp={sp} />;
+  if (view === "intent") return <IntentContent params={params} searchParams={searchParams} />;
+  if (view === "tenders") return <TendersContent params={params} searchParams={searchParams} />;
   const supabase = await createClient();
   const filters = readFilters(sp);
   const sortParam = param(sp, "sort");

@@ -3,9 +3,9 @@
 // Bulk enrichment, saved lists, CSV import and lead settings.
 
 import { refresh } from "next/cache";
-import { guessMapping, hostOf, mapCompanies, mapPeople, parseCsv, politeMap, type ColumnMapping, type ImportKind } from "@climbos/leads";
+import { guessMapping, mapCompanies, mapPeople, parseCsv, type ColumnMapping, type ImportKind } from "@climbos/leads";
 import { workerEnabled } from "@/lib/jobs";
-import { enrichCompanyInline, INLINE_ENRICH_MAX, rescoreCompanies } from "@/lib/leads-enrich";
+import { rescoreCompanies } from "@/lib/leads-enrich";
 import { createClient, currentUser } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 import type { FormState } from "./actions";
@@ -17,7 +17,6 @@ import { activePlatformProviders } from "@/lib/platform-cache";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** The worker's bulk_enrich takes this many per job (apps/worker/src/tasks/bulk-enrich.ts). */
-const BULK_MAX = 150;
 /** Server actions accept about 1 MB; the import form checks this first. */
 const MAX_CSV_CHARS = 950_000;
 const MAX_IMPORT_ROWS = 5000;
@@ -44,7 +43,6 @@ function domainOf(url: string | null | undefined): string | null {
 export type BulkState = { error?: string; ok?: string; requestId?: string; requestIds?: string[] } | undefined;
 
 /** Most companies one "select all matching" action takes. */
-const MATCHING_MAX = 5000;
 
 /**
  * The companies a bulk action is for: the ticked ids, or (all=1) every company
@@ -54,59 +52,6 @@ const MATCHING_MAX = 5000;
 async function bulkTargets(fd: FormData): Promise<{ ids: string[] | null; filter: Record<string, unknown> | null }> {
   if (fd.get("all") !== "1") return { ids: [...new Set(fd.getAll("ids").map(String).filter((v) => UUID.test(v)))], filter: null };
   return { ids: null, filter: sqlFilter(new URLSearchParams(String(fd.get("query") ?? "").slice(0, 6000))) };
-}
-
-export async function enrichSelected(_: BulkState, fd: FormData): Promise<BulkState> {
-  const r = await editable(String(fd.get("slug") ?? ""));
-  if ("error" in r) return { error: r.error };
-  const supabase = await createClient();
-  const t = await bulkTargets(fd);
-  let ids = t.ids ?? [];
-  if (t.filter) {
-    const { data, error } = await supabase.rpc("company_ids_matching", { ws: r.ws.id, f: t.filter, lim: MATCHING_MAX + 1 });
-    if (error) return { error: "We couldn't find the matching companies. Try again." };
-    ids = (data ?? []) as string[];
-    if (ids.length > MATCHING_MAX) return { error: `Enrich up to ${MATCHING_MAX.toLocaleString("en-GB")} companies at a time. Add a filter to narrow them down.` };
-  }
-  if (!ids.length) return { error: "Tick the companies to enrich first." };
-  if (workerEnabled()) {
-    // The worker takes BULK_MAX per job; more run as a queue of jobs, one after another.
-    const requestIds: string[] = [];
-    for (let i = 0; i < ids.length; i += BULK_MAX) {
-      const { data, error } = await supabase.rpc("enqueue_job", { ws: r.ws.id, kind: "bulk_enrich", payload: { company_ids: ids.slice(i, i + BULK_MAX) } });
-      if (error || !data) {
-        if (!requestIds.length) return { error: userMessage(error, "We couldn't start enrichment.") };
-        break;
-      }
-      requestIds.push(String(data));
-    }
-    const queued = Math.min(ids.length, requestIds.length * BULK_MAX);
-    const noun = `compan${queued === 1 ? "y" : "ies"}`;
-    return {
-      requestId: requestIds[0],
-      requestIds,
-      ok:
-        queued < ids.length
-          ? `Enriching ${queued.toLocaleString("en-GB")} of ${ids.length.toLocaleString("en-GB")} companies. Try the rest in an hour.`
-          : `Enriching ${queued.toLocaleString("en-GB")} ${noun} in the background.`,
-    };
-  }
-  if (ids.length > INLINE_ENRICH_MAX) {
-    return { error: `Enrich up to ${INLINE_ENRICH_MAX} companies at a time.` };
-  }
-  const user = await currentUser();
-  const { data: rows } = await supabase.from("companies").select("id, domain, website").eq("workspace_id", r.ws.id).in("id", ids);
-  const results = await politeMap(rows ?? [], (c) => enrichCompanyInline(supabase, r.ws.id, c.id, user?.id ?? null, "bulk"), {
-    concurrency: INLINE_ENRICH_MAX,
-    keyOf: (c) => c.domain ?? (c.website ? hostOf(c.website) : c.id),
-    gapMs: 2_000,
-  });
-  const done = results.filter((x) => x.ok && x.value.ok).length;
-  const people = results.reduce((n, x) => n + (x.ok ? (x.value.summary?.people_added ?? 0) : 0), 0);
-  refresh();
-  return done === results.length
-    ? { ok: `Enriched ${done} compan${done === 1 ? "y" : "ies"}; ${people} new people.` }
-    : { ok: `Enriched ${done} of ${results.length}; the rest couldn't be read (see each company's history).` };
 }
 
 /**
@@ -155,6 +100,14 @@ export async function addSelectedToList(_: BulkState, fd: FormData): Promise<Bul
   if (!name) return { error: "Name the list to add them to." };
   const supabase = await createClient();
   const t = await bulkTargets(fd);
+  // Leads › People: lists hold companies, so ticked people put their companies on the list.
+  const people = String(fd.get("contact_ids") ?? "").split(",").filter((x) => UUID.test(x)).slice(0, 1000);
+  if (people.length) {
+    const { data: rows } = await supabase.from("contacts").select("company_id").eq("workspace_id", r.ws.id).in("id", people);
+    t.ids = [...new Set(((rows ?? []) as { company_id: string | null }[]).map((x) => x.company_id).filter((x): x is string => !!x))];
+    t.filter = null;
+    if (!t.ids.length) return { error: "None of those people has a company yet, so there's nothing to add to a list." };
+  }
   if (t.ids && !t.ids.length) return { error: "Tick the companies to add first." };
   const { data, error } = await supabase.rpc("add_companies_to_list", { ws: r.ws.id, list_name: name, ids: t.ids, f: t.filter });
   if (error) return { error: error.code === "23505" ? "That name belongs to a saved filter. Pick another name." : "We couldn't add them to the list. Try again." };

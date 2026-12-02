@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { AssistantRows } from "@/components/assistant/rows";
 import Link from "next/link";
-import { SelectRow, SelectionRunBar } from "@/components/manual-run/selection";
+import { SelectRow } from "@/components/manual-run/selection";
+import { PeopleSelectionBar } from "@/components/leads/people-bulk-actions";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { Banner, DataTable, DataTableToolbar, EmptyState, FilterTag, PageBody, Pill, Tooltip, buttonClass, type Column } from "@/components/ui";
@@ -72,6 +73,15 @@ async function ContactsContent({ params, searchParams }: { params: Promise<{ slu
   // Phone and LinkedIn for this page's people (contact_search doesn't return them): nothing about a person is hidden.
   const extra = found.length ? await supabase.from("contacts").select("id, phone, linkedin_url").in("id", found.map((r) => r.id)) : null;
   const more = new Map(((extra?.data ?? []) as { id: string; phone: string | null; linkedin_url: string | null }[]).map((x) => [x.id, x]));
+  // For the selection bar: hand-picked lists and campaigns that can still take people.
+  const [listsRes, campaignsRes] = ws.role !== "viewer"
+    ? await Promise.all([
+        supabase.from("lead_lists").select("name").eq("workspace_id", ws.id).eq("kind", "static").order("created_at", { ascending: false }).limit(50),
+        supabase.from("outreach_batches").select("id, name").eq("workspace_id", ws.id).in("status", ["draft", "pending"]).order("created_at", { ascending: false }).limit(50),
+      ])
+    : [null, null];
+  const staticLists = ((listsRes?.data ?? []) as { name: string }[]).map((l) => l.name);
+  const draftCampaigns = (campaignsRes?.data ?? []) as { id: string; name: string }[];
   const rows = found.map((r) => ({ ...r, phone: more.get(r.id)?.phone ?? null, linkedin_url: more.get(r.id)?.linkedin_url ?? null }));
   const total = rows[0]?.total ?? 0;
   const base = `/app/${slug}/leads/contacts`;
@@ -248,7 +258,7 @@ async function ContactsContent({ params, searchParams }: { params: Promise<{ slu
           }
         />
       </div>
-      {canEdit ? <SelectionRunBar scope="people" slug={slug} canPay={ws.role === "owner"} noun={["person", "people"]} of="contact" total={total} /> : null}
+      {canEdit ? <PeopleSelectionBar slug={slug} canPay={ws.role === "owner"} total={total} lists={staticLists} campaigns={draftCampaigns} /> : null}
       <ScrollToHash />
     </PageBody>
   );

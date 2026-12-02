@@ -18,14 +18,12 @@ import type { BulkState, ImportState } from "./leads-enrich-actions";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** The worker's bulk_enrich takes this many per job (apps/worker/src/tasks/bulk-enrich.ts). */
-const BULK_MAX = 150;
 /** The import form checks this first (the server's action body limit). */
 const MAX_CSV_CHARS = 950_000;
 const MAX_IMPORT_ROWS = 5000;
 /** Files with more rows than this import in the background (leads_import). */
 const WORKER_IMPORT_ROWS = 1000;
 /** Most companies one "select all matching" action takes. */
-const MATCHING_MAX = 5000;
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 
@@ -50,41 +48,6 @@ function domainOf(url: string | null | undefined): string | null {
 function bulkTargets(fd: FormData): { ids: string[] | null; filter: Record<string, unknown> | null } {
   if (fd.get("all") !== "1") return { ids: [...new Set(fd.getAll("ids").map(String).filter((v) => UUID.test(v)))], filter: null };
   return { ids: null, filter: sqlFilter(new URLSearchParams(String(fd.get("query") ?? "").slice(0, 6000))) };
-}
-
-/** Enrichment reads each company's website: a queue of bulk_enrich jobs, BULK_MAX companies each. */
-export async function enrichSelected(_: BulkState, fd: FormData): Promise<BulkState> {
-  const r = await editable(String(fd.get("slug") ?? ""));
-  if ("error" in r) return { error: r.error };
-  const supabase = await createClient();
-  const t = bulkTargets(fd);
-  let ids = t.ids ?? [];
-  if (t.filter) {
-    const { data, error } = await supabase.rpc("company_ids_matching", { ws: r.ws.id, f: t.filter, lim: MATCHING_MAX + 1 });
-    if (error) return { error: "We couldn't find the matching companies. Try again." };
-    ids = (data ?? []) as string[];
-    if (ids.length > MATCHING_MAX) return { error: `Enrich up to ${MATCHING_MAX.toLocaleString("en-GB")} companies at a time. Add a filter to narrow them down.` };
-  }
-  if (!ids.length) return { error: "Tick the companies to enrich first." };
-  const requestIds: string[] = [];
-  for (let i = 0; i < ids.length; i += BULK_MAX) {
-    const { data, error } = await supabase.rpc("enqueue_job", { ws: r.ws.id, kind: "bulk_enrich", payload: { company_ids: ids.slice(i, i + BULK_MAX) } });
-    if (error || !data) {
-      if (!requestIds.length) return { error: userMessage(error, "We couldn't start enrichment.") };
-      break;
-    }
-    requestIds.push(String(data));
-  }
-  const queued = Math.min(ids.length, requestIds.length * BULK_MAX);
-  const noun = `compan${queued === 1 ? "y" : "ies"}`;
-  return {
-    requestId: requestIds[0],
-    requestIds,
-    ok:
-      queued < ids.length
-        ? `Enriching ${queued.toLocaleString("en-GB")} of ${ids.length.toLocaleString("en-GB")} companies. Try the rest in an hour.`
-        : `Enriching ${queued.toLocaleString("en-GB")} ${noun} in the background.`,
-  };
 }
 
 /** Re-scores every company on the worker (rescore_companies); the request id to follow, or null when it couldn't be queued. */
@@ -125,6 +88,14 @@ export async function addSelectedToList(_: BulkState, fd: FormData): Promise<Bul
   if (!name) return { error: "Name the list to add them to." };
   const supabase = await createClient();
   const t = bulkTargets(fd);
+  // Leads › People: lists hold companies, so ticked people put their companies on the list.
+  const people = String(fd.get("contact_ids") ?? "").split(",").filter((x) => UUID.test(x)).slice(0, 1000);
+  if (people.length) {
+    const { data: rows } = await supabase.from("contacts").select("company_id").eq("workspace_id", r.ws.id).in("id", people);
+    t.ids = [...new Set(((rows ?? []) as { company_id: string | null }[]).map((x) => x.company_id).filter((x): x is string => !!x))];
+    t.filter = null;
+    if (!t.ids.length) return { error: "None of those people has a company yet, so there's nothing to add to a list." };
+  }
   if (t.ids && !t.ids.length) return { error: "Tick the companies to add first." };
   const { data, error } = await supabase.rpc("add_companies_to_list", { ws: r.ws.id, list_name: name, ids: t.ids, f: t.filter });
   if (error) return { error: error.code === "23505" ? "That name belongs to a saved filter. Pick another name." : "We couldn't add them to the list. Try again." };

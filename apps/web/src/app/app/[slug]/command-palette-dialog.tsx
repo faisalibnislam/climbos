@@ -31,7 +31,7 @@ const KIND: Record<string, { label: string; icon: Icon; href: (h: Hit) => string
   // Smart search (migration 20261217100000 and the Mac's meaning results).
   signal: { label: "Signal", icon: IconSpark, href: (h) => `/leads/signals?q=${encodeURIComponent(h.title.slice(0, 100))}` },
   opportunity: { label: "Opportunity", icon: IconTarget, href: (h) => `/leads/opportunities/${h.id}` },
-  tender: { label: "Tender", icon: IconLayout, href: (h) => `/leads/tenders?q=${encodeURIComponent(h.title.slice(0, 100))}` },
+  tender: { label: "Tender", icon: IconLayout, href: (h) => `/leads/signals?view=tenders&q=${encodeURIComponent(h.title.slice(0, 100))}` },
   list: { label: "List", icon: IconUsers, href: (h) => `/leads/companies?list=${h.id}` },
   topic: { label: "Topic", icon: IconSpark, href: (h) => `/leads/signals?topic=${h.id}` },
   directory: { label: "Directory", icon: IconUser, href: (h) => `/leads/directory?q=${encodeURIComponent(h.title.slice(0, 100))}` },

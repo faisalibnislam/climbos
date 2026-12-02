@@ -183,6 +183,42 @@ describe("assistant tools", () => {
     expect((onCompanies as { link: { href: string } }).link.href).toContain("intent=hot");
   });
 
+  it("navigate opens Intent and Tenders where they live now, under Signals, keeping their filters", async () => {
+    const c = ctx();
+    await tool("navigate").run({ path: "/app/<slug>/leads/intent?band=hot" }, c);
+    expect(c.navigate).toHaveBeenLastCalledWith("/app/acme/leads/signals?view=intent&band=hot");
+    await tool("navigate").run({ path: "/app/acme/leads/tenders" }, c);
+    expect(c.navigate).toHaveBeenLastCalledWith("/app/acme/leads/signals?view=tenders");
+    await tool("navigate").run({ path: "/app/acme/leads/signals?view=mentions" }, c);
+    expect(c.navigate).toHaveBeenLastCalledWith("/app/acme/leads/signals?view=mentions");
+  });
+
+  it("open_record opens a company's section in its tab group", async () => {
+    const c = ctx();
+    const id = "11111111-2222-4333-8444-555555555555";
+    await tool("open_record").run({ type: "company", id }, c);
+    expect(c.navigate).toHaveBeenLastCalledWith(`/app/acme/leads/companies/${id}`);
+    await tool("open_record").run({ type: "company", id, section: "people" }, c);
+    expect(c.navigate).toHaveBeenLastCalledWith(`/app/acme/leads/companies/${id}?tab=contacts`);
+    await tool("open_record").run({ type: "company", id, section: "technologies" }, c);
+    expect(c.navigate).toHaveBeenLastCalledWith(`/app/acme/leads/companies/${id}?tab=technologies`);
+    await tool("open_record").run({ type: "contact", id, section: "deals" }, c);
+    expect(c.navigate).toHaveBeenLastCalledWith(`/app/acme/leads/contacts/${id}`);
+  });
+
+  it("smart_search reads for Signals' Intent and Tenders views and opens them there", async () => {
+    const onIntent = ctx({ page: contextFromRoute("/app/acme/leads/signals?view=intent") });
+    const out = await tool("smart_search").run({ query: "hot companies", open: true }, onIntent);
+    expect((out as { data: { page: string } }).data.page).toBe("intent");
+    expect(vi.mocked(onIntent.navigate).mock.calls[0]![0]).toMatch(/^\/app\/acme\/leads\/signals\?view=intent(&|$)/);
+    const c = ctx();
+    const tenders = await tool("smart_search").run({ query: "cleaning tenders", page: "tenders", open: false }, c);
+    expect((tenders as { link: { href: string } }).link.href).toMatch(/^\/app\/acme\/leads\/signals\?view=tenders/);
+    const signals = ctx({ page: contextFromRoute("/app/acme/leads/signals") });
+    const s2 = await tool("smart_search").run({ query: "funding this month", open: false }, signals);
+    expect((s2 as { data: { page: string } }).data.page).toBe("signals");
+  });
+
   it("search_leads and search_directory use smart search for their query", async () => {
     const sb = fakeSupabase({ "rpc:company_search": [], "rpc:climbos_directory_search": { total: 0, people: [] } });
     const c = ctx({ supabase: sb as never });

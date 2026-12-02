@@ -4,7 +4,7 @@
 // Opportunities), and the bar that runs Enrich and Check buying intent on
 // them: the ticked rows, or "all matching" the page's filters.
 
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore, type ReactNode } from "react";
 import { Button, Checkbox } from "@/components/ui";
 import type { ManualKind, ManualTarget } from "@/lib/manual-run";
 import { ManualRunButtons } from "./manual-run-buttons";
@@ -78,6 +78,7 @@ export function SelectionRunBar({
   total,
   allTarget,
   kinds = ["enrich", "intent"],
+  extra,
 }: {
   scope: string;
   slug: string;
@@ -88,6 +89,8 @@ export function SelectionRunBar({
   /** The run for "all matching" (the page's filters); without it only ticked rows run. */
   allTarget?: ManualTarget;
   kinds?: readonly ManualKind[];
+  /** More actions for the ticked rows (People: Add to list, Add to campaign); with "all matching", the rows on this page. */
+  extra?: (values: string[]) => ReactNode;
 }) {
   const s = useStore(scope);
   const values = [...new Set(s.picked.values())];
@@ -117,6 +120,7 @@ export function SelectionRunBar({
         {!s.all && values.length > 150 ? <p className="text-meta text-amber">Runs on the first 150; use all matching for more.</p> : null}
         <div className="ml-auto flex flex-wrap items-center gap-2">
           <ManualRunButtons slug={slug} target={target} what={what} count={s.all ? total : Math.min(values.length, 150)} canPay={canPay} kinds={kinds} />
+          {extra ? extra(s.all ? [...new Set(s.rows.values())] : values) : null}
           <Button
             type="button"
             size="sm"

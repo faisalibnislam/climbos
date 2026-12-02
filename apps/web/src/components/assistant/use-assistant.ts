@@ -6,7 +6,7 @@
 // panel, which imports this).
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { AssistantRole } from "@climbos/plan/assistant";
 import { createClient } from "@/lib/supabase/client";
@@ -40,7 +40,11 @@ async function loadWorkspace(supabase: SupabaseClient, slug: string): Promise<Wo
 
 /** The page context now, updated when the route or a page's selection changes. */
 export function usePageContext(): PageContext {
-  const pathname = usePathname() ?? "/";
+  const path = usePathname() ?? "/";
+  // Only the view or tab from the query: Signals' Intent and Tenders, a company's tab.
+  const sp = useSearchParams();
+  const view = sp?.get("view") ?? sp?.get("tab") ?? null;
+  const pathname = view ? `${path}?${sp?.get("view") ? "view" : "tab"}=${encodeURIComponent(view)}` : path;
   const subscribe = useCallback((fn: () => void) => onSelectionChange(fn), []);
   const key = useSyncExternalStore(subscribe, () => JSON.stringify(currentPageContext(pathname)), () => JSON.stringify(currentPageContext(pathname)));
   return useMemo(() => JSON.parse(key) as PageContext, [key]);

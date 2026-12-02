@@ -15,6 +15,7 @@ import { ScoringSettingsSection } from "../intel/scoring-settings";
 import { TopicsSection } from "../intel/topics-settings";
 import { MonitoringSection } from "../intel/monitoring-settings";
 import { LookalikeSection } from "../companies/lookalike-settings";
+import { LeadsSettingsNav } from "./settings-nav";
 
 export const metadata: Metadata = { title: "Lead scoring" };
 export const maxDuration = 60;
@@ -69,75 +70,89 @@ async function Content({ params }: { params: Promise<{ slug: string }> }) {
 
   return (
     <PageBody width="dashboard">
-      <Section
-        title="Lead scoring"
-        description="What a good lead looks like for you. Every company gets a score from 0 to 100, with the reasons."
-        actions={canEdit ? <RescoreButton slug={slug} /> : null}
-      >
-        <div className="grid gap-section lg:grid-cols-[minmax(0,1fr)_320px]">
-          {canEdit ? (
-            <LeadSettingsForm
-              slug={slug}
-              isOwner={ws.role === "owner"}
-              paidAvailable={paidAvailable}
-              paidSpent={Number(spent ?? 0)}
-              phoneCost={Number(usage?.phone_cost_credits ?? 10)}
-              searches={searches}
-              values={{
-                categories: join(s?.target_categories),
-                locations: join(s?.target_locations),
-                tech: join(s?.target_tech),
-                minPeople: s?.min_people?.toString() ?? "",
-                maxPeople: s?.max_people?.toString() ?? "",
-                allowPaid: !!s?.allow_paid_lookups,
-                cap: String(s?.monthly_paid_cap_credits ?? 0),
-                enrichPhone: !!s?.enrich_phone,
-              }}
-            />
-          ) : (
-            <Banner>Viewers can see scoring but not change it.</Banner>
-          )}
-          <Section title="How the score adds up" card className="self-start">
-            <ul className="flex flex-col gap-1.5">
-              {(Object.keys(SCORE_WEIGHTS) as (keyof typeof SCORE_WEIGHTS)[]).map((k) => (
-                <li key={k} className="flex gap-2 text-meta">
-                  <span className="tnum w-8 shrink-0 text-right text-fg">{SCORE_WEIGHTS[k]}</span>
-                  <span className="text-fg-2">{FACTOR_TEXT[k]}</span>
+      <LeadsSettingsNav nav={[{ id: "leads-settings-scoring", label: "Lead scoring" }, { id: "leads-settings-lookalikes", label: "Similar customers" }, { id: "leads-settings-signals", label: "Buying signals" }, { id: "leads-settings-opportunities", label: "Opportunities" }, { id: "leads-settings-monitoring", label: "Monitoring and alerts" }, { id: "leads-settings-topics", label: "Topics" }]}>
+      <div id="leads-settings-scoring" data-settings-section data-keywords="Lead scoring fit score targets categories locations tools size paid lookups phone credits web searches" className="scroll-mt-28">
+        <Section
+          title="Lead scoring"
+          description="What a good lead looks like for you. Every company gets a score from 0 to 100, with the reasons."
+          actions={canEdit ? <RescoreButton slug={slug} /> : null}
+        >
+          <div className="grid gap-section lg:grid-cols-[minmax(0,1fr)_320px]">
+            {canEdit ? (
+              <LeadSettingsForm
+                slug={slug}
+                isOwner={ws.role === "owner"}
+                paidAvailable={paidAvailable}
+                paidSpent={Number(spent ?? 0)}
+                phoneCost={Number(usage?.phone_cost_credits ?? 10)}
+                searches={searches}
+                values={{
+                  categories: join(s?.target_categories),
+                  locations: join(s?.target_locations),
+                  tech: join(s?.target_tech),
+                  minPeople: s?.min_people?.toString() ?? "",
+                  maxPeople: s?.max_people?.toString() ?? "",
+                  allowPaid: !!s?.allow_paid_lookups,
+                  cap: String(s?.monthly_paid_cap_credits ?? 0),
+                  enrichPhone: !!s?.enrich_phone,
+                }}
+              />
+            ) : (
+              <Banner>Viewers can see scoring but not change it.</Banner>
+            )}
+            <Section title="How the score adds up" card className="self-start">
+              <ul className="flex flex-col gap-1.5">
+                {(Object.keys(SCORE_WEIGHTS) as (keyof typeof SCORE_WEIGHTS)[]).map((k) => (
+                  <li key={k} className="flex gap-2 text-meta">
+                    <span className="tnum w-8 shrink-0 text-right text-fg">{SCORE_WEIGHTS[k]}</span>
+                    <span className="text-fg-2">{FACTOR_TEXT[k]}</span>
+                  </li>
+                ))}
+                <li className="flex gap-2 text-meta">
+                  <span className="tnum w-8 shrink-0 text-right text-fg">+{SCORE_BONUS.hiring}</span>
+                  <span className="text-fg-2">Bonus: open roles on their public job board (the score still tops out at 100)</span>
                 </li>
-              ))}
-              <li className="flex gap-2 text-meta">
-                <span className="tnum w-8 shrink-0 text-right text-fg">+{SCORE_BONUS.hiring}</span>
-                <span className="text-fg-2">Bonus: open roles on their public job board (the score still tops out at 100)</span>
-              </li>
-              <li className="flex gap-2 text-meta">
-                <span className="tnum w-8 shrink-0 text-right text-fg">+{SCORE_BONUS.lookalike}</span>
-                <span className="text-fg-2">Optional bonus: their website reads like your example customers&apos; (below)</span>
-              </li>
-            </ul>
-            <p className="text-meta text-fg-2">Factors without targets give everyone half their points, so they don&apos;t change the order.</p>
-          </Section>
-        </div>
-      </Section>
-      <div className="border-t border-line" />
-      <Suspense fallback={null}>
-        <LookalikeSection slug={slug} workspaceId={ws.id} canEdit={canEdit} />
-      </Suspense>
-      <div className="border-t border-line" />
-      <Suspense fallback={null}>
-        <IntentSettingsSection slug={slug} workspaceId={ws.id} canEdit={canEdit} canAdmin={canAdmin} />
-      </Suspense>
-      <div className="border-t border-line" />
-      <Suspense fallback={null}>
-        <ScoringSettingsSection slug={slug} workspaceId={ws.id} canAdmin={canAdmin} />
-      </Suspense>
-      <div className="border-t border-line" />
-      <Suspense fallback={null}>
-        <MonitoringSection slug={slug} workspaceId={ws.id} canAdmin={canAdmin} />
-      </Suspense>
-      <div className="border-t border-line" />
-      <Suspense fallback={null}>
-        <TopicsSection slug={slug} workspaceId={ws.id} canEdit={canEdit} />
-      </Suspense>
+                <li className="flex gap-2 text-meta">
+                  <span className="tnum w-8 shrink-0 text-right text-fg">+{SCORE_BONUS.lookalike}</span>
+                  <span className="text-fg-2">Optional bonus: their website reads like your example customers&apos; (below)</span>
+                </li>
+              </ul>
+              <p className="text-meta text-fg-2">Factors without targets give everyone half their points, so they don&apos;t change the order.</p>
+            </Section>
+          </div>
+        </Section>
+      </div>
+      <div id="leads-settings-lookalikes" data-settings-section data-keywords="Similar customers look-alikes example customers won deals" className="scroll-mt-28">
+        <div className="mb-section border-t border-line" />
+        <Suspense fallback={null}>
+          <LookalikeSection slug={slug} workspaceId={ws.id} canEdit={canEdit} />
+        </Suspense>
+      </div>
+      <div id="leads-settings-signals" data-settings-section data-keywords="Buying signals intent strength watches words keywords suggest need" className="scroll-mt-28">
+        <div className="mb-section border-t border-line" />
+        <Suspense fallback={null}>
+          <IntentSettingsSection slug={slug} workspaceId={ws.id} canEdit={canEdit} canAdmin={canAdmin} />
+        </Suspense>
+      </div>
+      <div id="leads-settings-opportunities" data-settings-section data-keywords="Opportunities opportunity weights fades decay bands explain AI" className="scroll-mt-28">
+        <div className="mb-section border-t border-line" />
+        <Suspense fallback={null}>
+          <ScoringSettingsSection slug={slug} workspaceId={ws.id} canAdmin={canAdmin} />
+        </Suspense>
+      </div>
+      <div id="leads-settings-monitoring" data-settings-section data-keywords="Monitoring and alerts alerts monitoring checks companies industries technologies versions competitors keywords how often" className="scroll-mt-28">
+        <div className="mb-section border-t border-line" />
+        <Suspense fallback={null}>
+          <MonitoringSection slug={slug} workspaceId={ws.id} canAdmin={canAdmin} />
+        </Suspense>
+      </div>
+      <div id="leads-settings-topics" data-settings-section data-keywords="Topics topics categories" className="scroll-mt-28">
+        <div className="mb-section border-t border-line" />
+        <Suspense fallback={null}>
+          <TopicsSection slug={slug} workspaceId={ws.id} canEdit={canEdit} />
+        </Suspense>
+      </div>
+      </LeadsSettingsNav>
     </PageBody>
   );
 }

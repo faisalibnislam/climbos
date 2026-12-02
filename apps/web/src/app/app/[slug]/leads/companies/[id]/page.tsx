@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense, type ReactNode } from "react";
 import { notFound } from "next/navigation";
-import { Banner, PageBody, PageHeader, Pill } from "@/components/ui";
+import { Banner, PageBody, PageHeader, Pill, SegmentedLinks } from "@/components/ui";
 import { ManualRunButtons } from "@/components/manual-run/manual-run-buttons";
 import { lastRunLine } from "@/lib/manual-run";
 import { LinkTabs } from "@/components/ui/link-tabs";
@@ -15,7 +15,8 @@ import { IntentBadge } from "../../intent/intent-badge";
 import { BandBadge, TrendBadge } from "../../intel/badges";
 import { type CompanyValues } from "./company-forms";
 import { CompanyActions } from "./company-actions";
-import { COMPANY_COLUMNS, COMPANY_TABS, readTab, tabHref, type CompanyRow, type CompanyTab, type TabProps } from "./company-shared";
+import { COMPANY_COLUMNS, COMPANY_GROUPS, COMPANY_TABS, groupOf, readTab, tabHref, type CompanyRow, type CompanyTab, type TabProps } from "./company-shared";
+import { DealsTab } from "./tab-deals";
 import { CompanyDataTab, ContactsTab, DigitalTab, FinancialsTab, TechnologiesTab } from "./tabs-profile";
 import { IntentTab, OpportunitiesTab, OverviewTab, SignalsTab, type ScoresRow } from "./tabs-intel";
 import { HistoryTab } from "./tab-history";
@@ -49,12 +50,13 @@ const LOADING: Record<CompanyTab, string> = {
   intent: "Loading buying intent",
   signals: "Loading signals",
   opportunities: "Loading opportunities",
+  deals: "Loading the company's deals",
   history: "Loading the company's history",
 };
 
 /**
- * A company: the header (name, scores, actions) and eleven tabs. Only the open
- * tab's records load, so a big company opens as fast as a small one.
+ * A company: the header (name, scores, actions) and six tabs, the groups of its twelve
+ * sections. Only the open section's records load, so a big company opens as fast as a small one.
  */
 async function CompanyContent({ params, searchParams }: { params: Params; searchParams: Search }) {
   const [{ slug, id }, sp] = await Promise.all([params, searchParams]);
@@ -64,6 +66,7 @@ async function CompanyContent({ params, searchParams }: { params: Params; search
   const supabase = await createClient();
   const canEdit = ws.role !== "viewer";
   const tab = readTab(sp.tab);
+  const group = groupOf(tab);
   const pageParam = Number(Array.isArray(sp.page) ? sp.page[0] : sp.page);
   const page = Number.isFinite(pageParam) && pageParam >= 1 ? Math.min(Math.floor(pageParam), 200) - 1 : 0;
   const [companyRes, peopleRes, scoresRes, currency] = await Promise.all([
@@ -125,6 +128,9 @@ async function CompanyContent({ params, searchParams }: { params: Params; search
     case "opportunities":
       body = <OpportunitiesTab {...props} />;
       break;
+    case "deals":
+      body = <DealsTab {...props} />;
+      break;
     case "history":
       body = <HistoryTab {...props} />;
       break;
@@ -170,10 +176,15 @@ async function CompanyContent({ params, searchParams }: { params: Params; search
             </>
           ) : null
         }
-        tabs={<LinkTabs aria-label="Company" items={COMPANY_TABS.map((t) => ({ href: tabHref(base, c.id, t.key), label: t.label, active: t.key === tab }))} />}
+        tabs={<LinkTabs aria-label="Company" items={COMPANY_GROUPS.map((g) => ({ href: tabHref(base, c.id, g.tabs[0]!), label: g.label, active: g.key === group.key }))} />}
       />
       <PageBody>
         {canEdit && !c.website && !c.domain ? <Banner tone="info">Add their website under Edit details in the ⋯ menu, so climbOS can find people and emails.</Banner> : null}
+        {group.tabs.length > 1 ? (
+          <div className="max-w-full overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            <SegmentedLinks aria-label={group.label} size="sm" className="w-max max-w-none!" items={group.tabs.map((t) => ({ href: tabHref(base, c.id, t), label: COMPANY_TABS.find((x) => x.key === t)!.label, active: t === tab }))} />
+          </div>
+        ) : null}
         <Suspense key={`${tab}:${page}`} fallback={<PageSkeleton tiles={0} rows={4} header={false} label={LOADING[tab]} />}>
           {body}
         </Suspense>

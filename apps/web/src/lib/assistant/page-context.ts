@@ -15,6 +15,8 @@ export type PageContext = {
   /** The page's own heading words ("Companies", "Directory search"). */
   title: string;
   record: { type: RecordType; id: string } | null;
+  /** The page's view or tab from its address (Signals' ?view=intent, a company's ?tab=people), when it has one. */
+  view?: string | null;
   selection: { type: RecordType; ids: string[] } | null;
   visible: { type: RecordType; ids: string[] } | null;
 };
@@ -39,6 +41,11 @@ const TITLES: { re: RegExp; title: string }[] = [
   { re: /\/leads\/lists/, title: "Lists" },
   { re: /\/leads\/find/, title: "Find leads" },
   { re: /\/leads\/intent/, title: "Buying intent" },
+  { re: /\/leads\/signals/, title: "Signals" },
+  { re: /\/leads\/tenders/, title: "Tenders" },
+  { re: /\/leads\/opportunities\/[^/]+/, title: "Opportunity" },
+  { re: /\/leads\/opportunities/, title: "Opportunities" },
+  { re: /\/leads\/pipeline/, title: "Pipeline" },
   { re: /\/leads/, title: "Leads" },
   { re: /\/outreach\/campaigns\/[^/]+/, title: "Campaign" },
   { re: /\/outreach/, title: "Outreach" },
@@ -47,6 +54,8 @@ const TITLES: { re: RegExp; title: string }[] = [
   { re: /^\/admin\/directory/, title: "Admin › Directory" },
   { re: /^\/admin/, title: "Admin" },
 ];
+
+const VIEW_TITLES: Record<string, string> = { intent: "Buying intent", tenders: "Tenders", mentions: "Mentions", alerts: "Alerts" };
 
 /** The page context a route gives on its own (no selection yet). */
 export function contextFromRoute(route: string): PageContext {
@@ -61,8 +70,12 @@ export function contextFromRoute(route: string): PageContext {
       break;
     }
   }
-  const title = TITLES.find((t) => t.re.test(slug ? path.replace(/^\/app\/[^/]+/, "") : path))?.title ?? (slug ? "Overview" : "climbOS");
-  return { route: path, slug, area, title, record, selection: null, visible: null };
+  // Signals' views (Intent, Tenders, Mentions, Alerts) and a record's tab live in the address's query.
+  const query = new URLSearchParams(route.split("#")[0]!.split("?")[1] ?? "");
+  const view = query.get("view") ?? query.get("tab") ?? null;
+  let title = TITLES.find((t) => t.re.test(slug ? path.replace(/^\/app\/[^/]+/, "") : path))?.title ?? (slug ? "Overview" : "climbOS");
+  if (title === "Signals" && view) title = VIEW_TITLES[view] ?? title;
+  return { route: path, slug, area, title, record, view, selection: null, visible: null };
 }
 
 // ---------------------------------------------------------------------------
@@ -108,7 +121,7 @@ const count = (n: number, t: RecordType) => `${n} ${NOUNS[t][n === 1 ? 0 : 1]}`;
 
 /** The page context as text for the model (ids only; the window masks it before sending). */
 export function pageText(p: PageContext): string {
-  const lines = [`Page: ${p.title} (${p.route})`];
+  const lines = [`Page: ${p.title} (${p.route}${p.view ? ` ${/\/leads\/companies\//.test(p.route) ? "tab" : "view"} ${p.view}` : ""})`];
   if (p.record) lines.push(`Open record: ${p.record.type} ${p.record.id}`);
   if (p.selection) lines.push(`Selected: ${count(p.selection.ids.length, p.selection.type)}: ${p.selection.ids.slice(0, 100).join(", ")}${p.selection.ids.length > 100 ? ", …" : ""}`);
   if (p.visible) lines.push(`Visible: ${count(p.visible.ids.length, p.visible.type)}: ${p.visible.ids.slice(0, 60).join(", ")}${p.visible.ids.length > 60 ? ", …" : ""}`);

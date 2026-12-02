@@ -15,20 +15,28 @@ import { INTEL_PAGE, day, pageLinks, pageOf } from "../intel/list-params";
 import { PageNav } from "../intel/page-nav";
 import { MentionRowMenu } from "./mention-row-menu";
 
+// Intent (companies by buying intent) and Tenders were their own Leads tabs until the UX audit
+// (owner decision 2026-12-02); they are views here now, and /leads/intent and /leads/tenders redirect.
 export const SIGNAL_VIEWS = [
   { id: "signals", label: "Signals" },
+  { id: "intent", label: "Intent" },
+  { id: "tenders", label: "Tenders" },
   { id: "mentions", label: "Mentions" },
   { id: "alerts", label: "Alerts" },
 ] as const;
 export type SignalView = (typeof SIGNAL_VIEWS)[number]["id"];
 export const viewOf = (sp: SearchParams): SignalView => {
   const v = param(sp, "view");
-  return v === "mentions" || v === "alerts" ? v : "signals";
+  return SIGNAL_VIEWS.some((x) => x.id === v) ? (v as SignalView) : "signals";
 };
 
-/** The view switch at the top of Leads › Signals. */
+/** The view switch at the top of Leads › Signals (scrolls sideways on a phone). */
 export function ViewSwitch({ base, view }: { base: string; view: SignalView }) {
-  return <SegmentedLinks aria-label="Signals views" size="sm" items={SIGNAL_VIEWS.map((v) => ({ href: v.id === "signals" ? base : `${base}?view=${v.id}`, label: v.label, active: v.id === view }))} />;
+  return (
+    <div className="max-w-full overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <SegmentedLinks aria-label="Signals views" size="sm" className="w-max max-w-none!" items={SIGNAL_VIEWS.map((v) => ({ href: v.id === "signals" ? base : `${base}?view=${v.id}`, label: v.label, active: v.id === view }))} />
+    </div>
+  );
 }
 
 const n = (x: number) => x.toLocaleString("en-GB");
