@@ -166,10 +166,16 @@ pub fn is_valid_email_syntax(raw: &str) -> bool {
 /// disposable-domains.ts: a small, hand-picked subset of the community list at
 /// https://github.com/disposable-email-domains/disposable-email-domains (CC0 1.0). Thanks to its maintainers.
 pub const DISPOSABLE_DOMAINS: &[&str] = &[
-    "10minutemail.com", "10minutemail.net", "20minutemail.com", "33mail.com", "anonbox.net", "burnermail.io", "byom.de", "cock.li", "discard.email",
-    "dispostable.com", "dropmail.me", "email-fake.com", "emailondeck.com", "fakeinbox.com", "fakemail.net", "getairmail.com", "getnada.com",
-    "guerrillamail.biz", "guerrillamail.com", "guerrillamail.de", "guerrillamail.info", "guerrillamail.net", "guerrillamail.org",
-    "guerrillamailblock.com", "harakirimail.com", "inboxbear.com", "incognitomail.org", "jetable.org",
+    "10minutemail.com", "10minutemail.net", "20minutemail.com", "33mail.com", "anonbox.net", "burnermail.io",
+    "byom.de", "cock.li", "discard.email", "dispostable.com", "dropmail.me", "email-fake.com", "emailondeck.com",
+    "fakeinbox.com", "fakemail.net", "getairmail.com", "getnada.com", "guerrillamail.biz", "guerrillamail.com",
+    "guerrillamail.de", "guerrillamail.info", "guerrillamail.net", "guerrillamail.org", "guerrillamailblock.com",
+    "harakirimail.com", "inboxbear.com", "incognitomail.org", "jetable.org", "mail-temp.com", "mailcatch.com",
+    "maildrop.cc", "mailinator.com", "mailinator.net", "mailnesia.com", "mailpoof.com", "mintemail.com", "moakt.com",
+    "mohmal.com", "mytemp.email", "nada.email", "sharklasers.com", "spam4.me", "spambox.us", "spamgourmet.com",
+    "temp-mail.io", "temp-mail.org", "tempail.com", "tempinbox.com", "tempmail.com", "tempmail.net", "tempmailo.com",
+    "tempr.email", "throwawaymail.com", "tmail.ws", "trash-mail.com", "trashmail.com", "trashmail.de",
+    "trashmail.net", "yopmail.com", "yopmail.fr", "yopmail.net",
 ];
 
 pub fn is_disposable_domain(domain: &str) -> bool {
