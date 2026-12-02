@@ -1,4 +1,5 @@
 import { AssistantRows } from "@/components/assistant/rows";
+import { CopyValue } from "@/components/ui/copy-value";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { DataTable, DataTableToolbar, EmptyState, Field, FilterTag, PageBody, Pill, Select, buttonClass, type Column } from "@/components/ui";
@@ -123,9 +124,11 @@ export async function TendersContent({ params, searchParams }: { params: Params;
       cell: (r) => (
         <span className="flex min-w-0 max-w-[30rem] flex-col">
           <Tooltip content={ATTRIBUTION[r.source]} className="flex min-w-0 max-w-full">
-            <a href={r.url} target="_blank" rel="noreferrer" className="truncate font-medium hover:underline">
-              {r.title}
-            </a>
+            <CopyValue value={r.url} label="tender link" open={r.url}>
+              <a href={r.url} target="_blank" rel="noreferrer" className="truncate font-medium hover:underline">
+                {r.title}
+              </a>
+            </CopyValue>
           </Tooltip>
           <span className="truncate text-meta text-fg-2">
             {r.company_id ? (

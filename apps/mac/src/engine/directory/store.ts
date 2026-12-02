@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { DuckDBConnection } from "./duck";
-import { lit, partitionBudgetSql, partitionedCopy, rows, type Duck } from "./duck";
+import { latestPerKey, lit, partitionBudgetSql, partitionedCopy, rows, type Duck } from "./duck";
 import { EMAILS_TYPE, PROV_TYPE } from "./model";
 import { withStub } from "./schema";
 
@@ -60,6 +60,8 @@ export const PEOPLE_COLUMNS = [
 
 /** People per file block (see writeVersion). */
 export const BLOCK_IDS = 4_000_000;
+/** People delta files folded into one when there are this many (store.compactDeltas). */
+export const DELTA_COMPACT_AT = 24;
 
 export const PEOPLE_COLUMN_LIST = PEOPLE_COLUMNS.map(([c]) => c).join(", ");
 
@@ -163,8 +165,7 @@ export class DirectoryStore {
   deltaSql(): string | null {
     const files = this.manifest.delta ?? [];
     if (!files.length) return null;
-    return `(select * from read_parquet(${withStub(this.root, "people-delta", files.map((f) => join(this.root, f)))}, union_by_name = true, hive_partitioning = false)
-      qualify row_number() over (partition by id order by seq desc) = 1)`;
+    return latestPerKey(`read_parquet(${withStub(this.root, "people-delta", files.map((f) => join(this.root, f)))}, union_by_name = true, hive_partitioning = false)`, "id");
   }
 
   /** A FROM-able relation with the current people (no rows before the first import): the version, overlaid with its deltas. */
@@ -210,6 +211,9 @@ export class DirectoryStore {
       rmSync(`${file}.tmp`, { force: true });
       return { rows: 0 };
     }
+    // One row per id in a file (reads pick each id's newest file by seq).
+    const [dup] = await rows<{ n: number }>(c, `select count(*) - count(distinct id) as n from read_parquet(${lit(`${file}.tmp`)})`);
+    if (dup!.n) throw new Error("A change batch holds the same record twice.");
     // Totals: take away the records being replaced, add the new ones.
     const ids = `(select id from read_parquet(${lit(`${file}.tmp`)}))`;
     const before = await this.totalsOf(c, `(select * from ${this.peopleSql()} where id in ${ids})`);
@@ -224,7 +228,27 @@ export class DirectoryStore {
       bytes: this.manifest.bytes + statSync(file).size,
       next_id: Math.max(this.manifest.next_id, after.max_id + 1),
     });
+    if ((this.manifest.delta ?? []).length >= DELTA_COMPACT_AT) await this.compactDeltas(c);
     return { rows: n!.n };
+  }
+
+  /**
+   * Folds the delta files into one (the newest row per id, `deleted` kept), so reads don't open more files with every
+   * change batch: enrichment adds one per batch, and 200 of them made every read of the people slower and larger.
+   * Call inside withLock.
+   */
+  async compactDeltas(c: DuckDBConnection): Promise<void> {
+    const old = this.manifest.delta ?? [];
+    const sql = this.deltaSql();
+    if (old.length < 2 || !sql) return;
+    const seq = this.manifest.delta_seq ?? 1;
+    const rel = join("delta", `c${String(seq).padStart(6, "0")}.parquet`);
+    const file = join(this.root, rel);
+    await c.run(`copy (select * from ${sql}) to ${lit(`${file}.tmp`)} (format parquet, compression zstd, row_group_size 20000)`);
+    renameSync(`${file}.tmp`, file);
+    const oldBytes = old.reduce((sum, r) => sum + (existsSync(join(this.root, r)) ? statSync(join(this.root, r)).size : 0), 0);
+    this.saveManifest({ delta: [rel], delta_seq: seq + 1, bytes: Math.max(0, this.manifest.bytes - oldBytes) + statSync(file).size });
+    for (const r of old) rmSync(join(this.root, r), { force: true });
   }
 
   nextVersionDir(): string {

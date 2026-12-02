@@ -2,7 +2,9 @@
 
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { toast } from "./toast";
-import { IconCheck, IconCopy } from "@/components/icons";
+import { Tooltip } from "./tooltip";
+import { IconArrowUpRightFromSquare, IconCheck, IconCopy } from "@/components/icons";
+import { openInBrowser, webHost, webUrl } from "@/lib/open-external";
 
 /*
   A value with a one-click copy button beside it. The button shows on hover
@@ -47,6 +49,7 @@ export function CopyValue({
   label,
   children,
   className = "",
+  open,
 }: {
   /** The exact text to copy. Null, undefined or blank: no button. */
   value: string | null | undefined;
@@ -55,6 +58,12 @@ export function CopyValue({
   /** How the value shows (a link, say). Defaults to the value, truncated. */
   children?: ReactNode;
   className?: string;
+  /**
+   * A web page to open (a website, a LinkedIn or social profile, a source): an ↗ button beside Copy opens it in the
+   * person's browser (the Mac's default browser in the app, never the climbOS window). A bare domain is opened as
+   * https://; anything that isn't http or https gets no button. The value's own text keeps its own action.
+   */
+  open?: string | null;
 }) {
   const [copied, setCopied] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -62,7 +71,8 @@ export function CopyValue({
 
   const text = typeof value === "string" && value.trim() ? value : null;
   const shown = children ?? (text ? <span className="min-w-0 truncate">{text}</span> : null);
-  if (!text) return <>{shown}</>;
+  const url = webUrl(open);
+  if (!text) return url ? <span data-selectable="" className={`group/copy inline-flex min-w-0 max-w-full items-center gap-1 ${className}`}>{shown}<OpenButton url={url} /></span> : <>{shown}</>;
 
   const copy = async (e: MouseEvent) => {
     // Inside a clickable row or a link: copying shouldn't open anything.
@@ -78,7 +88,8 @@ export function CopyValue({
   };
 
   return (
-    <span className={`group/copy inline-flex min-w-0 max-w-full items-center gap-1 ${className}`}>
+    // data-selectable: in the Mac app, where chrome can't be highlighted, a copyable value always can (desktop/shell/app-feel.ts).
+    <span data-selectable="" className={`group/copy inline-flex min-w-0 max-w-full items-center gap-1 ${className}`}>
       {shown}
       <span className="relative inline-flex shrink-0">
         <button
@@ -97,10 +108,38 @@ export function CopyValue({
           </span>
         ) : null}
       </span>
+      {url ? <OpenButton url={url} /> : null}
       <span role="status" className="sr-only">
         {copied ? `Copied ${label}` : ""}
       </span>
     </span>
+  );
+}
+
+/** Shown like Copy (on hover of the value and on keyboard focus); always on touch screens. */
+const hoverReveal = "opacity-0 group-hover/copy:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100";
+
+/** The ↗ beside Copy: opens the page in the person's browser, with a Tooltip and aria-label saying where. */
+export function OpenButton({ url }: { url: string }) {
+  const words = `Open ${webHost(url)} in your browser`;
+  return (
+    <Tooltip content={words} className="inline-flex shrink-0">
+      <button
+        type="button"
+        aria-label={words}
+        onClick={(e: MouseEvent) => {
+          // Inside a clickable row or a link: only the ↗ opens the real site.
+          e.preventDefault();
+          e.stopPropagation();
+          void openInBrowser(url).then((ok) => {
+            if (!ok) toast("We couldn't open your browser", { description: "Copy the address and open it yourself.", tone: "error" });
+          });
+        }}
+        className={`grid size-5 shrink-0 place-items-center rounded-tiny text-fg-3 outline-none transition-opacity duration-100 hover:bg-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-sage ${hoverReveal}`}
+      >
+        <IconArrowUpRightFromSquare className="size-3" />
+      </button>
+    </Tooltip>
   );
 }
 

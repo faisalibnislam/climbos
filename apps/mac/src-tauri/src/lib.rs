@@ -33,6 +33,7 @@ use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, Url};
 
 mod alerts;
+mod app_feel;
 mod app_scheme;
 mod background;
 mod compute;
@@ -531,6 +532,7 @@ pub fn run() {
         .on_page_load(|webview, payload| {
             if payload.event() == tauri::webview::PageLoadEvent::Finished && webview.label() == "main" {
                 perf::page_loaded(webview, payload.url());
+                app_feel::mark_page(webview);
                 go_to_launch_page(webview);
             }
         })
@@ -576,6 +578,8 @@ pub fn run() {
             // The window's first page; if the webview can't say yet, the dev server's or the bundled page's address.
             let reported = app.get_webview_window("main").and_then(|w| w.url().ok());
             let _ = LAUNCH_URL.set(launch_url(reported, app.config().build.dev_url.clone(), tauri::is_dev()));
+            // The release web view: not inspectable, no pinch-zoom, no back-swipe (climbOS Dev stays inspectable).
+            app_feel::install(app.handle());
             // The hidden background window (stage 3), when CLIMBOS_RUNTIME=window or a PGlite benchmark asks for it.
             let data = match std::env::var_os("CLIMBOS_DATA_DIR") {
                 Some(dir) if !dir.is_empty() => Some(PathBuf::from(dir)),

@@ -5,6 +5,7 @@
 // Loaded only when the assistant is first opened (the launcher lazy-loads the
 // panel, which imports this).
 
+import { refreshEverything } from "@/lib/data-changed";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -110,6 +111,7 @@ export function useAssistant(slug: string | null): AssistantState {
               supabase,
               desktop: isDesktop(),
               navigate: (href) => router.push(href),
+              refresh: () => refreshEverything(router, { source: "assistant" }),
               page: pageRef.current,
               progress: () => undefined,
             };

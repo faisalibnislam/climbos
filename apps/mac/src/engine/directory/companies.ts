@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, s
 import { dirBytes } from "./store";
 import { join } from "node:path";
 import type { DuckDBConnection } from "./duck";
-import { lit, partitionedCopy, rows } from "./duck";
+import { latestPerKey, lit, partitionedCopy, rows } from "./duck";
 import { COMPANY_FIELDS, COMPANY_PROV_TYPE } from "./model";
 
 // Merged companies (docs/Plan.md 10.17): one record per company, built from
@@ -54,7 +54,7 @@ export class CompanyStore {
       ? `(select ${COLS} from read_parquet(${lit(m.base.endsWith(".parquet") ? join(this.root, m.base) : join(this.root, m.base, "*.parquet"))}, union_by_name = true))`
       : `(select ${COMPANY_COLUMNS.map(([c, t]) => `null::${t} as ${c}`).join(", ")} where false)`;
     if (!m.delta.length) return base;
-    const delta = `(select * from read_parquet([${m.delta.map((f) => lit(join(this.root, f))).join(", ")}], union_by_name = true) qualify row_number() over (partition by key order by seq desc) = 1)`;
+    const delta = latestPerKey(`read_parquet([${m.delta.map((f) => lit(join(this.root, f))).join(", ")}], union_by_name = true)`, "key");
     return `(select ${COLS} from ${base} b anti join ${delta} x on x.key = b.key union all by name select ${COLS} from ${delta} d where not d.deleted)`;
   }
 

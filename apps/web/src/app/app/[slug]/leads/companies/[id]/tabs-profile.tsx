@@ -7,7 +7,6 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { DetailsList, Pill, Section, Tooltip } from "@/components/ui";
 import { CopyValue, EmailText } from "@/components/ui/copy-value";
-import { IconArrowUpRight } from "@/components/icons";
 import { companyMatches, type CompanyMatches } from "@/lib/directory";
 import { formatDate } from "@/lib/format";
 import { NOT_AVAILABLE } from "@/lib/intel";
@@ -37,9 +36,10 @@ function WebsiteValue({ c, enrichment }: { c: TabProps["c"]; enrichment: Enrichm
   const archived = enrichment.website?.source === "commoncrawl" ? enrichment.website : null;
   return (
     <span className="flex min-w-0 flex-col">
-      <a href={c.website} target="_blank" rel="noreferrer" className="flex min-w-0 items-center gap-1 text-sage hover:underline">
-        <span className="truncate">{String(c.website).replace(/^https?:\/\//, "")}</span> <IconArrowUpRight width={12} height={12} className="shrink-0" />
-      </a>
+      {/* Copy and ↗ (opens the site in the browser), as everywhere a website shows. */}
+      <CopyValue value={c.website} label="website" open={c.website}>
+        <span className="truncate">{String(c.website).replace(/^https?:\/\//, "")}</span>
+      </CopyValue>
       {archived ? (
         <span className="text-meta text-fg-2">
           Read from Common Crawl&apos;s copy{archived.captured_at ? ` of ${new Date(archived.captured_at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}` : ""}: the site {archived.reason === "blocked" ? "turned our reader away" : "didn't answer"}
@@ -169,7 +169,7 @@ export async function ContactsTab({ slug, workspaceId, c, canEdit, base }: TabPr
                       </Link>
                       {p.linkedin_url ? (
                         <Tooltip content={likely ? "Found by web search: likely this person. Check before you rely on it." : null}>
-                          <CopyValue value={p.linkedin_url} label={`LinkedIn address for ${p.full_name ?? "this person"}`}>
+                          <CopyValue value={p.linkedin_url} label={`LinkedIn address for ${p.full_name ?? "this person"}`} open={p.linkedin_url}>
                             <a href={p.linkedin_url} target="_blank" rel="noreferrer" className="shrink-0 text-meta font-normal text-sage hover:underline">
                               {likely ? "LinkedIn (likely)" : "LinkedIn"}
                             </a>
@@ -346,9 +346,11 @@ function ToolHistory({ tools }: { tools: ToolRow[] }) {
             {t.evidence_url ? (
               <>
                 {" · "}
-                <a href={t.evidence_url} target="_blank" rel="noreferrer" className="underline-offset-2 hover:underline">
-                  Evidence
-                </a>
+                <CopyValue value={t.evidence_url} label="evidence link" open={t.evidence_url}>
+                  <a href={t.evidence_url} target="_blank" rel="noreferrer" className="underline-offset-2 hover:underline">
+                    Evidence
+                  </a>
+                </CopyValue>
               </>
             ) : null}
           </span>
@@ -495,10 +497,12 @@ export async function FinancialsTab({ slug, workspaceId, c, canEdit }: TabProps)
       </span>
       <span className="text-meta text-fg-2">
         {f.period_start ? `Year to ${formatDate(f.period_end)}` : `At ${formatDate(f.period_end)}`} ·{" "}
-        <a href={f.source_url} target="_blank" rel="noreferrer" className="underline-offset-2 hover:underline">
+        <CopyValue value={f.source_url} label="source link" open={f.source_url}>
+          <a href={f.source_url} target="_blank" rel="noreferrer" className="underline-offset-2 hover:underline">
           {sourceLabel(f.source)}
           {f.form ? `, ${f.form}` : ""}
         </a>
+        </CopyValue>
         {f.filed ? `, filed ${formatDate(f.filed)}` : ""}
       </span>
     </span>
@@ -643,9 +647,12 @@ export async function DigitalTab({ workspaceId, c }: TabProps) {
           <ul className="-mx-1 flex flex-col">
             {socials.map((s) => (
               <li key={s.url}>
-                <a href={s.url} target="_blank" rel="noreferrer" className="flex h-8 items-center rounded-chip px-1 text-ui capitalize hover:bg-hover">
-                  {s.network}
-                </a>
+                {/* The profile's address with Copy and ↗ (opens it in the browser). */}
+                <span className="flex h-8 items-center px-1 text-ui">
+                  <CopyValue value={s.url} label={`${s.network} address`} open={s.url}>
+                    <span className="capitalize">{s.network}</span>
+                  </CopyValue>
+                </span>
               </li>
             ))}
           </ul>

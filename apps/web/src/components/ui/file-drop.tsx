@@ -36,6 +36,10 @@ export function checkFiles(files: File[], { accept, maxSize, typeHint }: { accep
  * A drop zone with a button, around a real file input (so the file posts with
  * the form under `name`). Clicking opens the system file chooser, which
  * browsers don't let pages replace. Type and size problems show inline.
+ *
+ * In the Mac app a file is read where it is, by its path, which a browser file
+ * input can't give: pass `onBrowse` (opens the Mac's own Open panel through the
+ * engine) and `selected` (what was chosen), and the zone has no file input.
  */
 export function FileDrop({
   name,
@@ -53,6 +57,10 @@ export function FileDrop({
   className = "",
   id,
   form,
+  onBrowse,
+  selected,
+  onClear,
+  error: outsideError,
   "aria-describedby": describedBy,
 }: {
   name?: string;
@@ -75,6 +83,14 @@ export function FileDrop({
   className?: string;
   id?: string;
   form?: string;
+  /** Choose the file some other way (the Mac's Open panel): the button calls this and there is no file input. */
+  onBrowse?: () => void;
+  /** With `onBrowse`: the file that was chosen, shown in the zone. */
+  selected?: { name: string; bytes?: number | null } | null;
+  /** With `onBrowse`: the remove button. */
+  onClear?: () => void;
+  /** A problem found outside (reading the chosen file), shown like the zone's own. */
+  error?: string | null;
   "aria-describedby"?: string;
 }) {
   const auto = useId();
@@ -121,26 +137,37 @@ export function FileDrop({
   };
 
   const errorId = `${inputId}-error`;
+  const browse = !!onBrowse;
+  const shown: { name: string; bytes: number | null }[] = browse
+    ? selected
+      ? [{ name: selected.name, bytes: selected.bytes ?? null }]
+      : []
+    : files.map((f) => ({ name: f.name, bytes: f.size }));
+  const problem = error ?? outsideError ?? null;
   return (
     <div className={`flex min-w-0 flex-col gap-1.5 ${className}`} data-ui-control="">
       <div
         onDragOver={(e) => {
           e.preventDefault();
-          if (!disabled) setOver(true);
+          if (!disabled && !browse) setOver(true);
         }}
         onDragLeave={() => setOver(false)}
-        onDrop={onDrop}
+        onDrop={(e) => {
+          if (!browse) return onDrop(e);
+          e.preventDefault();
+          setOver(false);
+        }}
         className={`relative flex min-w-0 items-center rounded-card border border-dashed text-ui transition-colors duration-100 ${
           compact ? "gap-2.5 px-3 py-2" : "flex-col justify-center gap-2 px-4 py-5 text-center"
-        } ${over ? "border-leaf bg-lime-soft/50" : error ? "border-red/60 bg-red-soft/30" : "border-line-3 bg-surface-2"} ${disabled ? "opacity-55" : ""}`}
+        } ${over ? "border-leaf bg-lime-soft/50" : problem ? "border-red/60 bg-red-soft/30" : "border-line-3 bg-surface-2"} ${disabled ? "opacity-55" : ""}`}
       >
-        {files.length ? (
+        {shown.length ? (
           <div className={`flex min-w-0 items-center gap-2 ${compact ? "flex-1" : "max-w-full"}`}>
             <IconFile className="shrink-0 text-fg-3" />
-            <span className="min-w-0 truncate font-medium text-fg">{files.length === 1 ? files[0]!.name : `${files.length} files`}</span>
-            <span className="shrink-0 text-xs text-fg-2 tnum">{formatBytes(files.reduce((s, f) => s + f.size, 0))}</span>
+            <span className="min-w-0 truncate font-medium text-fg">{shown.length === 1 ? shown[0]!.name : `${shown.length} files`}</span>
+            {shown.some((f) => f.bytes !== null) ? <span className="shrink-0 text-xs text-fg-2 tnum">{formatBytes(shown.reduce((s, f) => s + (f.bytes ?? 0), 0))}</span> : null}
             <Tooltip content="Remove file">
-              <button type="button" onClick={clear} aria-label="Remove file" className="grid size-6 shrink-0 place-items-center rounded-chip text-fg-3 hover:bg-hover hover:text-fg">
+              <button type="button" onClick={browse ? onClear : clear} disabled={disabled} aria-label="Remove file" className="grid size-6 shrink-0 place-items-center rounded-chip text-fg-3 hover:bg-hover hover:text-fg">
                 <IconX className="size-3.5" />
               </button>
             </Tooltip>
@@ -151,9 +178,16 @@ export function FileDrop({
             <span className={`text-fg-2 ${compact ? "min-w-0 flex-1 truncate text-left" : ""}`}>{label}</span>
           </>
         )}
-        <label htmlFor={inputId} className={`${buttonClass("secondary", "sm")} ${disabled ? "pointer-events-none" : "cursor-pointer"} ${files.length && !compact ? "hidden" : ""} shrink-0`}>
-          {files.length ? "Replace" : buttonLabel}
-        </label>
+        {browse ? (
+          <button type="button" onClick={onBrowse} disabled={disabled} className={`${buttonClass("secondary", "sm")} shrink-0`}>
+            {shown.length ? "Replace" : buttonLabel}
+          </button>
+        ) : (
+          <label htmlFor={inputId} className={`${buttonClass("secondary", "sm")} ${disabled ? "pointer-events-none" : "cursor-pointer"} ${files.length && !compact ? "hidden" : ""} shrink-0`}>
+            {files.length ? "Replace" : buttonLabel}
+          </label>
+        )}
+        {browse ? null : (
         <input
           ref={input}
           id={inputId}
@@ -169,10 +203,11 @@ export function FileDrop({
           onChange={(e) => accept_(Array.from(e.currentTarget.files ?? []))}
           className="sr-only"
         />
+        )}
       </div>
-      {error ? (
+      {problem ? (
         <p id={errorId} role="alert" className="text-xs text-red">
-          {error}
+          {problem}
         </p>
       ) : hint ? (
         <p className="text-xs text-fg-2">{hint}</p>

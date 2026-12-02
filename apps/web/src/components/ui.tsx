@@ -131,7 +131,8 @@ export function ComingSoon({ title, body, items, className = "" }: { title: stri
 export { Select, type SelectOption, type SelectGroup, type SelectProps } from "./ui/select";
 export { Combobox, matchesOption, normalizeSearch, type ComboboxOption } from "./ui/combobox";
 export { TimeZoneCombobox } from "./ui/time-zone-combobox";
-export { DropdownMenu, ContextMenu, MenuItem, MenuLink, MenuSeparator, MenuGroup } from "./ui/menu";
+export { DropdownMenu, ContextMenu, ContextOnlyMenu, CopyMenuItem, MenuItem, MenuLink, MenuSeparator, MenuGroup, OpenMenuItem, PressMenuItem, openMenuAt } from "./ui/menu";
+export type { ContextMenuKind } from "./ui/menu";
 export { DatePicker, TimePicker, DateTimePicker } from "./ui/date-picker";
 export { Calendar } from "./ui/calendar";
 export { Checkbox, RadioGroup, Radio, Switch } from "./ui/choices";

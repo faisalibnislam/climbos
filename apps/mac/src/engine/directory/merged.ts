@@ -1,3 +1,4 @@
+import { noteArrived } from "../sync/arrivals";
 import { AiCleanLayer } from "./ai-clean/overlay";
 import { AI_CLEAN_SQL } from "./ai-clean/schema";
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
@@ -331,6 +332,8 @@ export class DirectoryModel {
       if (this.applying || this.store.locked) return;
       this.applying = this.pendingCount()
         .then((n) => (n > 0 ? this.applyPending() : null))
+        // Teammates' changes (or this Mac's own, from a trigger) are folded in: the window reloads its views.
+        .then((r) => void (r && noteArrived(r.applied)))
         .catch((e: unknown) => this.log.warn("directory changes not applied", { error: e instanceof Error ? e.message : String(e) }))
         .finally(() => (this.applying = null));
     }, ms);
@@ -1166,6 +1169,15 @@ export class DirectoryModel {
     } catch {
       return { trust: null, dirty: [], seq: 1 };
     }
+  }
+
+  /**
+   * Whether a rebuild has work to do (Admin › Directory › Settings says so beside Rebuild): the trust ranking
+   * changed since the records were merged (call loadTrust first), or people changed since the last rebuild.
+   */
+  rebuildPending(): { trust_changed: boolean; people_changed: boolean } {
+    const st = this.rebuildState();
+    return { trust_changed: st.trust !== null && st.trust !== this.trustKey(), people_changed: st.dirty.length > 0 };
   }
 
   private saveRebuildState(st: RebuildState): void {

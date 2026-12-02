@@ -9,6 +9,10 @@ import "./styles.css";
 import { installErrorReports } from "./runtime/report";
 import { bindStartupView, pageSettled, startupLine } from "./startup";
 
+// Vite's dev server is a development window: the web view's own menu and ⌘R stay (shell/app-feel.ts). climbOS Dev
+// builds get the same mark from the shell.
+if (import.meta.env.DEV) document.documentElement.setAttribute("data-climbos-dev", "");
+
 // Errors go to the engine's log too (nobody sees this window's console).
 installErrorReports();
 

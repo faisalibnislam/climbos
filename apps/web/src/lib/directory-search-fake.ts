@@ -261,7 +261,7 @@ export function createFakeDirectoryClient(opts: { people?: FakePerson[]; delayMs
         throw new Error(m);
       }
       const f = normaliseFilters(req);
-      const all = sortPeople(fake.people.filter((p) => matches(p, f)), f);
+      const all = sortPeople(fake.people.filter((p) => (!req.ids || req.ids.includes(p.id)) && matches(p, f)), f);
       const offset = Number(req.cursor ?? 0) || 0;
       const limit = req.limit ?? 25;
       const page = all.slice(offset, offset + limit);
@@ -325,6 +325,15 @@ export function createFakeDirectoryClient(opts: { people?: FakePerson[]; delayMs
       fake.calls.push({ method: "deleteSaved", args: [id] });
       await wait(fake.delayMs);
       fake.saved = fake.saved.filter((s) => s.id !== id);
+    },
+    async decideLinkedIn(ws, id, url, decision) {
+      fake.calls.push({ method: "decideLinkedIn", args: [ws, id, url, decision] });
+      await wait(fake.delayMs);
+      const p = fake.people.find((x) => x.id === id);
+      if (!p?.linkedin_candidate || p.linkedin_candidate.url !== url) throw new Error("That possible LinkedIn profile was already decided. Reopen the person to see it.");
+      p.linkedin_candidate = null;
+      if (decision === "accept") p.linkedin_url = url;
+      return { linkedin_url: decision === "accept" ? url : null };
     },
   };
   return fake;

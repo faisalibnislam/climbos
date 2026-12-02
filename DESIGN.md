@@ -483,6 +483,18 @@ From `feat/ui-controls` `confirm.tsx`; this replaces all eleven `window.confirm`
 ### Menus, selects, comboboxes and date pickers
 From `feat/ui-controls`. The surface is `popover` (radius `control`, shadow md, 4px inner padding). Items are 32px with radius `chip` and a `hover` highlight. The popover scales from its trigger (`transform-origin: var(--transform-origin)`). Trigger chevrons sit 10px from the right edge, which fixes the "arrow pushed too far right" complaint. Dates show as "30 Nov 2026" in the trigger, with a calendar popover and typed entry. Time uses a 15-minute list plus typed entry.
 
+### Right-click menus and the Mac app feel
+climbOS on the Mac is a Mac app, not a web page (`apps/web/src/desktop/shell/app-feel.ts`, installed by the desktop bundle's root layout; the web build on climbos.app is unchanged). The rules:
+- **No web view menu** (Reload, Back, Inspect Element) in the release app. Text fields keep the native Cut / Copy / Paste menu, selected text keeps Copy and Look Up, links get climbOS's link menu ("Open" for a page in the app, "Open in browser" for anything else, through the shell's opener and never inside the window, then "Copy link"; email and phone links get "Copy email" / "Copy phone"), and everywhere else nothing. climbOS Dev keeps the web view menu with Inspect Element where climbOS has no menu of its own, and Option-right-click shows it anywhere.
+- **Every row and record with actions has a right-click menu at the pointer**, with the same items as its "⋯": pass `contextMenu="row"` (or `"record"`) to the row's `DropdownMenu`. A row with no "⋯" gets a `ContextOnlyMenu` (in `DataTable` through `rowMenu`) built from the row's own links, buttons and runs. Rows are marked `data-context-row` (`DataTable` does it when there is a menu), record headers `PageHeader record`. Never write a second list of actions for the right-click: reuse the "⋯" or the row's own handlers.
+- **Inside a multi-row selection** a right-click offers the bulk actions (a `ContextOnlyMenu kind="bulk"`, which `ManualRunButtons contextMenu` and the selection bars render); a row outside the selection acts on that row alone.
+- **Copy items** ("Copy email", "Copy phone", "Copy LinkedIn") go in row and record menus wherever the row shows the value (`CopyMenuItem`; nothing for a blank value).
+- **Keyboard:** the Menu key or Shift+F10 opens the focused row's or record's menu; arrows, type-ahead and Escape work as in every menu, and focus goes back to the row.
+- **No selecting chrome:** buttons, nav, tabs, labels, table headers, chips and toolbars can't be highlighted by dragging. Content can: table cells, record fields (`dd`), paragraphs and list items (notes, messages, assistant answers), code, every `CopyValue`, and anything marked `data-selectable` or `select-text`. A new content block that isn't one of those gets `data-selectable`; a new chrome element that isn't a button, tab or label gets `data-chrome`.
+- **No dragging images or links out** (icons, logos, avatars, links). A real drag feature sets `draggable="true"`, and file drop zones are unaffected.
+- **Open a web page in one click:** every website, LinkedIn or other social profile, and source or evidence link shown with Copy also gets an ↗ beside it (`CopyValue open={url}`; `OpenMenuItem` in menus). It shows on hover and keyboard focus like Copy, has a Tooltip and aria-label ("Open bombardier.com in your browser"), opens only http/https (a bare domain becomes https://) in the Mac's default browser through the shell's opener (`lib/open-external.ts`, never the climbOS window; a new tab on the web), and never appears for emails. The value's own text keeps its own action (a row's name still opens the climbOS record). Any click on a link to another site also opens in the browser. A company known only by its domain shows the domain once.
+- **No reload, zoom or back-swipe:** ⌘R, ⌘⇧R, F5, ⌘+ / ⌘− / ⌘0 (climbOS has no text size of its own), pinch-zoom and the two-finger back swipe do nothing. climbOS Dev keeps ⌘R and F5. The pointing-hand cursor on buttons stays (owner's choice).
+
 ### Tooltips
 Use the `Tooltip` component (from `feat/ui-controls`) for icon-only buttons, truncated text and term explanations. It is dark (`fg` on `surface` text), `meta` size, radius `chip` and 240px wide at most. The first tooltip appears after a 500ms delay; adjacent ones then open instantly with no animation. **No `title=` attributes** (26 today). `InfoTip` becomes the Tooltip with a "?" trigger, and the trigger is a 16px circle (circles are fine for an icon-only glyph button).
 
@@ -552,7 +564,7 @@ The owner has committed to a full cold-outreach suite. It **sends only from the 
 - **Do** check every page at 390, 1024, 1280 and 1440 before merging.
 
 ### Don't:
-- **Don't** show native browser UI: no native select, date, time, file, checkbox, radio, `confirm()`, `title=` tooltip, `<details>` marker or textarea resize grip.
+- **Don't** show native browser UI: no native select, date, time, file, checkbox, radio, `confirm()`, `title=` tooltip, `<details>` marker, textarea resize grip, or the web view's right-click menu outside text fields and selected text (Mac app).
 - **Don't** use corners above 12px, and don't make an inner element rounder than its container.
 - **Don't** make buttons, tags, suggestion chips, filter chips or tabs into pills.
 - **Don't** write page descriptions longer than one line, or put legal and technical explanations in them.

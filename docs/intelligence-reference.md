@@ -362,7 +362,7 @@ Free and local sources always run. Paid parts run only with "Include paid lookup
 | Look up missing emails | Hunter, Tomba, Snov.io, People Data Labs (waterfall) | 30 days since the last lookup | Each provider once a person at most |
 | Company profile | People Data Labs, kept as a `firmographics` public fact | 90 days (the fact's freshness, shared by every workspace) | 1 a company |
 | Match other Directory records (Find) | Phone, LinkedIn, name and company, name and postcode keys | Always (local) | |
-| Find the LinkedIn profile (Find) | Web search | Kept once found | 1 a person |
+| Find the LinkedIn profile (Find) | Web search: a confident match (full name and company) is saved, a weaker one is a Possible LinkedIn for Accept / Reject | Every search kept 30 days, found or not, and reused even with Force (never paid twice) | 1 a person |
 | Website, hiring and tech changes | The weekly site watch, for one company | 3 days (`signals_checked_at`) | |
 | Registers and filings | SEC, Companies House, NPI, national registers, filed financials | 6 days (each detector's `company_intent_checks`) | |
 | DNS, feeds, archive and code | DNS, feeds, Wayback, crt.sh, government awards, GitHub, Hacker News, team page, compliance | 6 days | |
@@ -395,7 +395,7 @@ Everyone on the team (Owner, Admin, Member) may run free sources in a workspace 
 - While this Mac's background work is paused in Admin › Devices (its own switch or the team's), the run waits and says why (`apps/worker/src/run-gate.ts`, set by the engine's local compute).
 - Idempotent: a retry skips what's fresh now, and the summary so far is saved every 15 seconds.
 - Results: per record, what was updated, what was skipped as fresh, what was left out as paid, and what failed and why; the first 1,000 records are kept on the request.
-- Directory people: findings are change rows (`directory_changes`, synced to the team) folded into the merged records; nobody is added to leads.
+- Directory people: findings are change rows (`directory_changes`, synced to the team) folded into the merged records at once; nobody is added to leads. The summary says exactly what was stored ("LinkedIn saved", "Possible LinkedIn: review", "No LinkedIn found"; an email no server will confirm is "can't verify" and Find shows "Can't verify · checked 2 Dec"), with a cost line for what was paid and what it bought ("Paid: 1 web search: LinkedIn saved.", counts only). Every view showing the people updates when the run ends, with the dialog open or not (docs/action-results.md).
 
 ### Measured
 

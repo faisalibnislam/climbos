@@ -1,6 +1,7 @@
 "use client";
 
 import { AlertDialog } from "@base-ui/react/alert-dialog";
+import { CopyValue } from "@/components/ui/copy-value";
 import { useCallback, useEffect, useState } from "react";
 import { Button, Card, Checkbox, ErrorText, NumberInput, Pill, Select } from "@/components/ui";
 import { dialogBackdropClass, dialogPopupClass } from "@/components/ui/confirm-dialog";
@@ -58,6 +59,18 @@ export const line = (r: Side, type: Candidate["record_type"]) => {
       : [r.name, r.domain, [r.city, r.state, r.country].filter(Boolean).join(", "), r.people !== null && r.people !== undefined ? `${r.people} people` : null];
   return parts.filter((x) => x !== null && x !== undefined && x !== "").join(" · ");
 };
+
+/** One side's line with Copy, and ↗ to open its website when it has a domain (Admin › Directory). */
+function SideLine({ side, type }: { side: Side; type: Candidate["record_type"] }) {
+  const text = line(side, type);
+  const raw = side ? (type === "person" ? side.company_domain : side.domain) : null;
+  const domain = typeof raw === "string" ? raw : null;
+  return (
+    <CopyValue value={side ? text : null} label="record" open={domain}>
+      <span className="min-w-0 truncate">{text}</span>
+    </CopyValue>
+  );
+}
 
 export function PossibleDuplicates() {
   const [view, setView] = useState<ViewFilter>(NO_FILTER);
@@ -248,8 +261,12 @@ export function PossibleDuplicates() {
                         {c.record_type === "person" ? "People" : "Companies"}: {c.reasons.join(", ")}
                       </span>
                     </p>
-                    <p className="truncate text-meta">{line(c.a, c.record_type)}</p>
-                    <p className="truncate text-meta">{line(c.b, c.record_type)}</p>
+                    <p className="flex min-w-0 text-meta">
+                      <SideLine side={c.a} type={c.record_type} />
+                    </p>
+                    <p className="flex min-w-0 text-meta">
+                      <SideLine side={c.b} type={c.record_type} />
+                    </p>
                   </div>
                   <Button size="sm" pending={busy === c.id} disabled={!!running} onClick={() => void decideOne(c.id, "merge")}>
                     Merge

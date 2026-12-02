@@ -18,6 +18,7 @@ import {
   buildEstimate,
   isFresh,
   outcome,
+  paidLine,
   runSentence,
   totalsOf,
   type PaidCalls,
@@ -32,6 +33,7 @@ import type { LocalPg } from "../local-supabase/pg";
 import { RestError, type RpcCaller, type RpcOverride } from "../local-supabase/rest";
 import { rows } from "./duck";
 import { directoryFindings, PoliteQueue, type LocalEnrichDeps } from "./enrich";
+import { LINKEDIN_SAVE_MIN, LINKEDIN_SEARCH_FIELD, linkedInStates, searchReusable } from "./linkedin-review";
 import { personKey, type ChangeInput, type DirectoryModel } from "./merged";
 
 // "Enrich" on Directory people in Find (docs/intelligence-reference.md,
@@ -44,6 +46,12 @@ import { personKey, type ChangeInput, type DirectoryModel } from "./merged";
 // with "Include paid lookups" (an Owner or Admin), within the estimate.
 // Findings are change rows (directory_changes, synced to the team) folded
 // into the merged records here; teammates' Macs fold them in as they arrive.
+// The dialog says exactly what was stored (docs/action-results.md): "LinkedIn
+// saved" (a confident match, folded in at once), "Possible LinkedIn: review"
+// (a weaker one, kept as a note for Accept / Reject) or "No LinkedIn found";
+// every paid search is kept (linkedin-review.ts) and reused within 30 days
+// instead of paying again; an email no server would confirm is "can't verify",
+// stored with its date, never "not checked".
 //
 //   rpc climbos_directory_enrich_now { ws, person_ids?: number[] | filters + max, include_paid?, force?, dry_run? }
 //     -> { job_request_id }
@@ -175,6 +183,8 @@ export function directoryEnrichNow(ctx: EnrichNowContext): { rpc: RpcOverride; t
           )
         ).rows.map((r) => [r.k, r.at]),
       );
+      // Earlier LinkedIn searches (paid, any Mac) and the decisions on possible matches.
+      const li = await linkedInStates(db, keys);
       const svc: WebSearchService | null = ctx.enrich?.searchService ? await ctx.enrich.searchService().catch(() => null) : null;
       const canSearch = !!svc?.available;
       const t = now();
@@ -190,7 +200,7 @@ export function directoryEnrichNow(ctx: EnrichNowContext): { rpc: RpcOverride; t
           if (people.length === 1) preview.push(outcome("verify", "fresh", undefined, ageDays(at, t)).text);
         }
         const n = nameOf(x);
-        if (canSearch && !x.linkedin_url && n.first && (x.company_name || x.company_domain)) addCalls(calls, { web_search: 1 });
+        if (canSearch && !x.linkedin_url && n.first && (x.company_name || x.company_domain) && !searchReusable(li.get(personKey(x) ?? "")?.search, t)) addCalls(calls, { web_search: 1 });
       }
       const budgets: ProviderBudget[] = canSearch ? [{ provider: "web_search", remaining: await searchesLeft(db as unknown as Queryable, ws), cap: null, source: "workspace", perCall: 1 }] : [];
       const estimate = buildEstimate({ targets: people.length, toRun, fresh, calls, budgets });
@@ -207,6 +217,9 @@ export function directoryEnrichNow(ctx: EnrichNowContext): { rpc: RpcOverride; t
       const mxCache: MxCache = new Map();
       const queue = new PoliteQueue(ctx.enrich?.domainGapMs ?? 5000, Math.min(Math.max(ctx.enrich?.verifierConcurrency ?? 4, 1), 32));
       const items: TargetResult[] = [];
+      // What each paid call bought, for the cost line ("Paid: 1 web search: LinkedIn saved.").
+      const bought: string[] = [];
+      const day = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
       let cancelled = false;
       const slow = { directory: 0, mail: 0, search: 0, saving: 0 };
       const timed = async <T>(k: keyof typeof slow, fn: () => Promise<T>) => {
@@ -294,16 +307,24 @@ export function directoryEnrichNow(ctx: EnrichNowContext): { rpc: RpcOverride; t
               source,
               verified,
               confidence: status === "valid" ? (verified ? 0.98 : 0.7) : status === "invalid" ? 0.95 : 0.5,
-              detail: { reason: ch.reason.slice(0, 120), mx: ch.checks.mx, disposable: ch.checks.disposable, role: ch.checks.role },
+              // result: what the check said, so "unknown" (catch-all, or the server won't say) is told apart from never checked.
+              detail: { result: status === "unverified" ? "unknown" : status, reason: ch.reason.slice(0, 120), mx: ch.checks.mx, disposable: ch.checks.disposable, role: ch.checks.role },
               made_by: job.requested_by,
               workspace_id: ws,
             });
-            out.push(outcome("verify", "updated", `Email checked: ${status === "unverified" ? "unknown" : status}`));
+            out.push(outcome("verify", "updated", status === "unverified" ? "Email checked: can't verify (catch-all, or the server won't say)" : `Email checked: ${status}`));
           }
-          // 3. LinkedIn by web search: paid, only with the tick and within the estimate.
+          // 3. LinkedIn by web search: paid, only with the tick and within the estimate. A search made within the
+          //    last 30 days (on any Mac) is reused instead: it was kept even when nothing was saved.
           const n = nameOf(person);
           if (!person.linkedin_url && n.first && (person.company_name || person.company_domain) && status !== "invalid") {
-            if (!canSearch) out.push(outcome("linkedin", "not_set_up"));
+            const state = li.get(key);
+            let found: { url: string | null; confidence: number; title: string | null } | undefined;
+            let reusedAt: string | null = null;
+            if (searchReusable(state?.search, now())) {
+              found = state!.search!;
+              reusedAt = state!.search!.at;
+            } else if (!canSearch) out.push(outcome("linkedin", "not_set_up"));
             else if (!paid || !search) out.push(outcome("linkedin", "paid_off"));
             else if (!allowance.take("web_search")) out.push(outcome("linkedin", "capped"));
             else {
@@ -312,13 +333,42 @@ export function directoryEnrichNow(ctx: EnrichNowContext): { rpc: RpcOverride; t
               await save();
               try {
                 const match = await timed("search", () => findLinkedInProfile({ fullName: n.full, first: n.first!, last: n.last }, { name: person.company_name, domain: person.company_domain }, search));
-                if (match) {
-                  changes.push({ record_key: key, person_id: person.id, kind: "finding", field: "linkedin_url", value: match.url, source: "web_search", confidence: match.confidence, made_by: job.requested_by, workspace_id: ws });
-                  out.push(outcome("linkedin", "updated", "LinkedIn profile found"));
-                } else out.push(outcome("linkedin", "unchanged", "LinkedIn searched: no profile found"));
+                found = match ? { url: match.url, confidence: match.confidence, title: match.title } : { url: null, confidence: 0, title: null };
+                // The paid answer is kept whatever happens next, so nobody pays for it again.
+                changes.push({
+                  record_key: key,
+                  person_id: person.id,
+                  kind: "note",
+                  field: LINKEDIN_SEARCH_FIELD,
+                  value: found.url ?? "",
+                  source: "web_search",
+                  confidence: found.confidence,
+                  detail: { paid: true, ...(found.title ? { title: found.title.slice(0, 200) } : {}) },
+                  made_by: job.requested_by,
+                  workspace_id: ws,
+                });
               } catch (e) {
                 out.push(outcome("linkedin", "failed", `LinkedIn search failed: ${e instanceof Error ? e.message.slice(0, 160) : "error"}`));
               }
+            }
+            if (found) {
+              const reused = reusedAt ? `LinkedIn search from ${day(reusedAt)} reused, no new charge: ` : "";
+              let said: string;
+              if (found.url && state?.decided.get(found.url) === "rejected") {
+                said = "No LinkedIn found";
+                out.push(outcome("linkedin", "unchanged", `${reused}No LinkedIn found (the possible match was rejected)`));
+              } else if (found.url && found.confidence >= LINKEDIN_SAVE_MIN) {
+                said = "LinkedIn saved";
+                changes.push({ record_key: key, person_id: person.id, kind: "finding", field: "linkedin_url", value: found.url, source: "web_search", confidence: found.confidence, made_by: job.requested_by, workspace_id: ws });
+                out.push(outcome("linkedin", "updated", `${reused}LinkedIn saved`));
+              } else if (found.url) {
+                said = "Possible LinkedIn to review";
+                out.push(outcome("linkedin", "updated", `${reused}Possible LinkedIn: review`));
+              } else {
+                said = "No LinkedIn found";
+                out.push(outcome("linkedin", "unchanged", `${reused}No LinkedIn found`));
+              }
+              if (!reusedAt) bought.push(said);
             }
           }
           items.push({ ref: `directory:${person.id}`, label: [person.full_name, person.company_name].filter(Boolean).join(", ") || person.email || `Person ${person.id}`, outcomes: out, paid: used });
@@ -334,10 +384,14 @@ export function directoryEnrichNow(ctx: EnrichNowContext): { rpc: RpcOverride; t
         }
       }
       const totals = totalsOf(items);
+      const cost = paidLine(allowance.used(), bought);
       await finish("done", {
         kind: "enrich",
         directory: true,
-        message: runSentence("enrich", totals, { cancelled, done: items.length }),
+        message: runSentence("enrich", totals, { cancelled, done: items.length, paidLine: cost }),
+        cost,
+        // The records this run changed, so every view showing them reloads (docs/action-results.md).
+        touched: { directory_person_ids: items.map((i) => Number(i.ref.slice("directory:".length))) },
         totals,
         estimate: paid ? estimate.rows : [],
         paid_used: allowance.used(),

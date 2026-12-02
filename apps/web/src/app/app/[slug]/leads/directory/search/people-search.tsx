@@ -7,6 +7,7 @@
 
 import Link from "next/link";
 import { useAssistantSelection } from "@/lib/assistant/use-selection";
+import { announceDataChanged, useDataChanged, type DataChange } from "@/lib/data-changed";
 import { ManualRunButtons } from "@/components/manual-run/manual-run-buttons";
 import { useCallback, useEffect, useMemo, useState, type ComponentType } from "react";
 import { Banner, Button, DropdownMenu, EmptyState, MenuItem, MenuLink, MenuSeparator, toast, useConfirm } from "@/components/ui";
@@ -211,6 +212,54 @@ export function PeopleSearch({ ws, slug, canEdit, canPay = false, client, lists,
     }
   };
 
+  const [sheetPick, setSheet] = useState<DirectoryPerson | null>(null);
+  // The sheet shows the person as last loaded: the results after a reload, or the person read again by id.
+  const [sheetFresh, setSheetFresh] = useState<DirectoryPerson | null>(null);
+  const sheet = sheetPick ? (people.find((x) => x.id === sheetPick.id) ?? (sheetFresh?.id === sheetPick.id ? sheetFresh : sheetPick)) : null;
+  const [decidingLinkedIn, setDecidingLinkedIn] = useState<"accept" | "reject" | null>(null);
+
+  // ---- After an action: reload what's shown, in place (docs/action-results.md) ----
+  // Enrich, a LinkedIn decision, sync from a teammate or any refresh: the rows already loaded and the open
+  // sheet are read again, without a reload, keeping the page and the selection.
+  const reloadShown = useCallback(
+    async (change: DataChange) => {
+      const l = loaded;
+      if (!l?.data) return;
+      const f = filtersFromQuery(current);
+      try {
+        const limit = Math.min(Math.max(l.people.length, pageSize), 100);
+        // With the facets: the total and every filter's count follow the change too.
+        const fresh = await client.search(searchBody(ws, f, { limit }));
+        setLoaded((cur) => (cur && cur.key === l.key ? { ...cur, data: fresh, people: fresh.people, nextCursor: fresh.nextCursor } : cur));
+        // The open person may no longer match the search (say "No LinkedIn" after one was saved): read them by id.
+        const open = sheetPick?.id;
+        if (open && !fresh.people.some((x) => x.id === open) && (!change.directoryPersonIds || change.directoryPersonIds.includes(open))) {
+          const one = await client.search({ ws, ids: [open], limit: 1, facets: [], cursor: null, sort: DEFAULT_SORT });
+          if (one.people[0]) setSheetFresh(one.people[0]);
+        }
+      } catch {
+        // What's on screen stays; the next change or search reads again.
+      }
+    },
+    [loaded, current, pageSize, client, ws, sheetPick],
+  );
+  useDataChanged((change) => void reloadShown(change));
+
+  const decideLinkedIn = async (decision: "accept" | "reject") => {
+    const p = sheet;
+    if (!p?.linkedin_candidate) return;
+    setDecidingLinkedIn(decision);
+    try {
+      await client.decideLinkedIn(ws, p.id, p.linkedin_candidate.url, decision);
+      toast(decision === "accept" ? "LinkedIn saved." : "Possible LinkedIn rejected.", { tone: "success" });
+      announceDataChanged({ source: "directory-edit", directoryPersonIds: [p.id] });
+    } catch (e) {
+      toast(message(e), { tone: "error" });
+    } finally {
+      setDecidingLinkedIn(null);
+    }
+  };
+
   // ---- Selection ----
   const [picked, setPicked] = useState<Map<number, DirectoryPerson>>(() => new Map());
   const [allKey, setAllKey] = useState<string | null>(null);
@@ -338,7 +387,6 @@ export function PeopleSearch({ ws, slug, canEdit, canPay = false, client, lists,
   }, []);
 
   // ---- Sheets ----
-  const [sheet, setSheet] = useState<DirectoryPerson | null>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
 
   const counts = sectionCounts(filters);
@@ -560,6 +608,17 @@ export function PeopleSearch({ ws, slug, canEdit, canPay = false, client, lists,
                   what={allMatching && data ? `all ${lower(formatTotal(data.total, data.totalIsEstimate))} matching` : `${formatNumber(selectedCount)} ${selectedCount === 1 ? "person" : "people"}`}
                   count={allMatching ? (data?.total ?? null) : picked.size}
                   canPay={canPay}
+                  // The selection's right-click menu in the Mac app: the bar's Add, Enrich and Clear.
+                  contextMenu={{
+                    kind: "bulk",
+                    label: "Actions for the selected people",
+                    before: (
+                      <MenuItem disabled={!selectedCount || busyAdding} onClick={() => void (allMatching ? addAllMatching() : addPeople([...picked.values()]))}>
+                        Add to my leads
+                      </MenuItem>
+                    ),
+                    after: <MenuItem onClick={clearSelection}>Clear selection</MenuItem>,
+                  }}
                 />
                 <Button type="button" size="sm" variant="ghost" onClick={clearSelection} disabled={busyAdding}>
                   Clear
@@ -596,6 +655,8 @@ export function PeopleSearch({ ws, slug, canEdit, canPay = false, client, lists,
         canAdd={canEdit}
         adding={!!adding}
         onAdd={() => sheet && void addPeople([sheet])}
+        onLinkedIn={canEdit ? (d) => void decideLinkedIn(d) : undefined}
+        decidingLinkedIn={decidingLinkedIn}
         extraActions={sheet && canEdit ? <ManualRunButtons slug={slug} kinds={["enrich"]} target={{ person_ids: [sheet.id] }} what={sheet.full_name ?? "this person"} count={1} canPay={canPay} /> : null}
         onCompanySearch={({ domain, name }) => {
           setSheet(null);

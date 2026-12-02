@@ -40,8 +40,10 @@ export function SignalRowMenu({ slug, id, status, title, company, canPay = false
   };
   return (
     <>
+    {/* contextMenu: also the row's right-click menu in the Mac app. */}
     <DropdownMenu
       align="end"
+      contextMenu="row"
       trigger={
         <button type="button" disabled={pending} aria-label={`Actions for ${title}`} className={buttonClass("ghost", "md", "w-8 px-0")}>
           <MoreGlyph />

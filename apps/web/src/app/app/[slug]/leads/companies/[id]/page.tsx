@@ -153,6 +153,7 @@ async function CompanyContent({ params, searchParams }: { params: Params; search
           { label: "Companies", href: `${base}/companies` },
         ]}
         title={c.name}
+        record
         description={lastRunLine(c.enriched_at, c.intent_checked_at)}
         tags={
           <>

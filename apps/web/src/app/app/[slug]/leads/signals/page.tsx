@@ -1,4 +1,5 @@
 import { WhyLine } from "@/components/why-line";
+import { CopyValue } from "@/components/ui/copy-value";
 import { whyForSignals } from "@/lib/why-suggested";
 import type { Metadata } from "next";
 import { AssistantRows } from "@/components/assistant/rows";
@@ -187,9 +188,11 @@ async function SignalsContent({ params, searchParams }: { params: Params; search
               {r.source_url && /^https?:\/\//i.test(r.source_url) ? (
                 <>
                   {" · "}
-                  <a href={r.source_url} target="_blank" rel="noreferrer" className="hover:text-fg hover:underline">
-                    {from ? `Source: ${from}` : "Source"}
-                  </a>
+                  <CopyValue value={r.source_url} label="source link" open={r.source_url}>
+                    <a href={r.source_url} target="_blank" rel="noreferrer" className="hover:text-fg hover:underline">
+                      {from ? `Source: ${from}` : "Source"}
+                    </a>
+                  </CopyValue>
                 </>
               ) : from ? (
                 ` · Source: ${from}`

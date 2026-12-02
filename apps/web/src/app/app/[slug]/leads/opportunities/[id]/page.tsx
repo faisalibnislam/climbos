@@ -1,4 +1,5 @@
 import { WhyLine } from "@/components/why-line";
+import { CopyValue } from "@/components/ui/copy-value";
 import { whyForCompanies } from "@/lib/why-suggested";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -189,9 +190,11 @@ async function OpportunityContent({ params }: { params: Promise<{ slug: string; 
                   <ul className="flex flex-col gap-0.5">
                     {d.evidence_urls.map((u) => (
                       <li key={u} className="min-w-0 truncate text-meta">
-                        <a href={u} target="_blank" rel="noreferrer" className="text-sage hover:underline">
-                          {u.replace(/^https?:\/\//, "")}
-                        </a>
+                        <CopyValue value={u} label="evidence link" open={u}>
+                          <a href={u} target="_blank" rel="noreferrer" className="text-sage hover:underline">
+                            {u.replace(/^https?:\/\//, "")}
+                          </a>
+                        </CopyValue>
                       </li>
                     ))}
                   </ul>

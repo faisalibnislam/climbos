@@ -340,7 +340,31 @@ export function totalsOf(items: readonly TargetResult[]): RunTotals {
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-GB")} ${n === 1 ? one : many}`;
 
 /** One line for the end of a run: "12 updated, 30 already fresh, 1 failed. Paid: 8 Hunter credits." */
-export function runSentence(kind: ManualKind, t: RunTotals, opts: { cancelled?: boolean; done?: number } = {}): string {
+/** Each paid provider's unit, one and many, for the cost line ("1 web search", "2 Hunter credits"). */
+export const PAID_UNITS: Record<PaidProvider, readonly [string, string]> = {
+  hunter: ["Hunter credit", "Hunter credits"],
+  tomba: ["Tomba credit", "Tomba credits"],
+  snov: ["Snov.io credit", "Snov.io credits"],
+  pdl: ["People Data Labs credit", "People Data Labs credits"],
+  web_search: ["web search", "web searches"],
+};
+
+/**
+ * The cost line of a run the person just started (docs/action-results.md): what was paid and what it bought.
+ * Counts and units, never amounts of money (prices are hidden in the Mac app). `bought` holds one short
+ * phrase per paid result ("LinkedIn saved"); equal phrases are counted when there are several.
+ *   "Paid: 1 web search: LinkedIn saved."   "Paid: 3 web searches: LinkedIn saved (2), no LinkedIn found (1)."
+ */
+export function paidLine(paid: PaidCalls, bought: readonly string[] = []): string {
+  const spent = (Object.entries(paid) as [PaidProvider, number][]).filter(([, n]) => n > 0).map(([p, n]) => `${num(n)} ${PAID_UNITS[p][n === 1 ? 0 : 1]}`);
+  if (!spent.length) return "";
+  const counts = new Map<string, number>();
+  for (const b of bought) counts.set(b, (counts.get(b) ?? 0) + 1);
+  const what = bought.length <= 1 ? (bought[0] ?? "") : [...counts].map(([b, n]) => `${b} (${num(n)})`).join(", ");
+  return `Paid: ${spent.join(", ")}${what ? `: ${what}` : ""}.`;
+}
+
+export function runSentence(kind: ManualKind, t: RunTotals, opts: { cancelled?: boolean; done?: number; paidLine?: string } = {}): string {
   const bits: string[] = [];
   if (t.updated) bits.push(`${t.updated.toLocaleString("en-GB")} updated`);
   if (t.unchanged) bits.push(`${t.unchanged.toLocaleString("en-GB")} with nothing new`);
@@ -350,6 +374,7 @@ export function runSentence(kind: ManualKind, t: RunTotals, opts: { cancelled?: 
   let s = opts.cancelled ? `${what} cancelled after ${plural(opts.done ?? t.targets, "record")}: ` : `${what} done: `;
   s += bits.length ? `${bits.join(", ")}.` : "nothing to do.";
   if (kind === "intent" && t.newSignals) s += ` ${plural(t.newSignals, "new signal")}.`;
+  if (opts.paidLine !== undefined) return opts.paidLine ? `${s} ${opts.paidLine}` : s;
   const paid = (Object.entries(t.paid) as [PaidProvider, number][]).filter(([, n]) => n > 0);
   if (paid.length) s += ` Paid: ${paid.map(([p, n]) => `${num(n)} ${PAID_PROVIDERS[p].label} ${n === 1 ? PAID_PROVIDERS[p].unit.replace(/s$/, "") : PAID_PROVIDERS[p].unit}`).join(", ")}.`;
   return s;

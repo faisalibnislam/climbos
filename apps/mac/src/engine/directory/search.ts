@@ -1,4 +1,5 @@
 import { cleanNear, cleanTimeInRole, nearSql, TIME_IN_ROLE_PRESETS, timeInRoleRange, type Near, type TimeInRole } from "@climbos/leads/directory-fields";
+import { pageExtras, type PageExtras } from "./linkedin-review";
 import type { DuckDBConnection } from "./duck";
 import type { LocalPg } from "../local-supabase/pg";
 import { RestError, type RpcCaller, type RpcOverride } from "../local-supabase/rest";
@@ -25,6 +26,8 @@ type StrList = { include?: string[]; exclude?: string[] };
 type Range = { min?: number; max?: number; bands?: string[] };
 export type SearchBody = {
   ws?: string;
+  /** Just these people (a view reloading the records an action changed, e.g. Find's person sheet), up to 100. */
+  ids?: number[];
   keywords?: string;
   person?: {
     titles?: StrList;
@@ -113,6 +116,10 @@ export async function matchWords(c: DuckDBConnection, textPath: string, words: r
 export function compileFilters(b: SearchBody, opts: { text?: boolean } = {}): { conds: Cond[]; words: string[]; wordQueries: WordQuery[]; needsCompany: boolean } {
   const conds: Cond[] = [];
   const add = (group: Cond["group"], sql: string, company = false) => conds.push({ group, sql, company });
+  if (Array.isArray(b.ids)) {
+    const ids = [...new Set(b.ids.map(Number).filter((n) => Number.isSafeInteger(n) && n > 0))].slice(0, 100);
+    add("other", ids.length ? `id in (${ids.join(", ")})` : "false");
+  }
   const words = String(b.keywords ?? "")
     .slice(0, 200)
     .toLowerCase()
@@ -435,8 +442,10 @@ export function searchOverrides(ctx: SearchContext): { rpc: Map<string, RpcOverr
     const withPhone = people.filter((p) => p.has_phone).map((p) => p.id);
     const domains = [...new Set(people.flatMap((p) => (p.company_domain ? [`d:${p.company_domain}`] : [])))];
     const ov = model?.clean.sql() ?? null;
-    const [phones, companyRows] = await Promise.all([
+    const [phones, extras, companyRows] = await Promise.all([
       withPhone.length ? withConn((c) => pagePhones(c, store, withPhone)) : new Map<number, string>(),
+      // When each email was last checked, and a Possible LinkedIn waiting for review (linkedin-review.ts).
+      people.length ? withConn((c) => pageExtras(c, store, pg.db, people)) : new Map<number, PageExtras>(),
       model && domains.length
         ? withConn((c) =>
             rows<Record<string, unknown>>(
@@ -497,6 +506,8 @@ export function searchOverrides(ctx: SearchContext): { rpc: Map<string, RpcOverr
           job_start_date: p.job_start_date ?? null,
           in_workspace: added,
           contact_id: inWs.get(p.id) ?? null,
+          email_checked_at: extras.get(p.id)?.email_checked_at ?? null,
+          linkedin_candidate: extras.get(p.id)?.linkedin_candidate ?? null,
         };
       }),
       facets: Object.fromEntries(facets.map((f, i) => [f, facetRows[i]!])),

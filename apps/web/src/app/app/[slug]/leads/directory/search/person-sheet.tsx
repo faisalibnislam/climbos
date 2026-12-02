@@ -34,6 +34,8 @@ export function PersonSheet({
   onAdd,
   onCompanySearch,
   extraActions,
+  onLinkedIn,
+  decidingLinkedIn = null,
 }: {
   person: DirectoryPerson | null;
   onOpenChange: (open: boolean) => void;
@@ -44,12 +46,22 @@ export function PersonSheet({
   onCompanySearch: (domainOrName: { domain?: string; name?: string }) => void;
   /** More buttons for the footer (Enrich). */
   extraActions?: React.ReactNode;
+  /** Accept or Reject a Possible LinkedIn (people who can edit). */
+  onLinkedIn?: (decision: "accept" | "reject") => void;
+  /** The decision being saved. */
+  decidingLinkedIn?: "accept" | "reject" | null;
 }) {
   const p = person;
   const co = p?.company ?? null;
   const c = p ? contactOf(p) : null;
   // A value with its copy button; empty values show the list's dash.
-  const copy = (value: string | null | undefined, label: string, shown?: ReactNode) => (value ? <CopyValue value={value} label={label}>{shown ?? <span className="min-w-0">{value}</span>}</CopyValue> : null);
+  // `open`: a web page the ↗ beside Copy opens in the browser (a website, LinkedIn).
+  const copy = (value: string | null | undefined, label: string, shown?: ReactNode, open?: string | null) =>
+    value ? (
+      <CopyValue value={value} label={label} open={open}>
+        {shown ?? <span className="min-w-0">{value}</span>}
+      </CopyValue>
+    ) : null;
   // The sheet has room: long values wrap rather than truncate.
   const link = "min-w-0 rounded-tiny text-sage outline-none hover:underline focus-visible:ring-2 focus-visible:ring-sage";
   return (
@@ -106,11 +118,11 @@ export function PersonSheet({
                           {c!.email}
                         </a>,
                       )}
-                      <EmailClassTag value={p.email_class} /> <EmailStatusTag status={p.email_status} />
+                      <EmailClassTag value={p.email_class} /> <EmailStatusTag status={p.email_status} checkedAt={p.email_checked_at} />
                     </span>
                   ) : p.has_email ? (
                     <span className="flex flex-wrap items-center gap-1.5">
-                      {c!.emailMasked ?? "On file"} <EmailClassTag value={p.email_class} /> <EmailStatusTag status={p.email_status} />
+                      {c!.emailMasked ?? "On file"} <EmailClassTag value={p.email_class} /> <EmailStatusTag status={p.email_status} checkedAt={p.email_checked_at} />
                     </span>
                   ) : (
                     "No email"
@@ -139,8 +151,30 @@ export function PersonSheet({
                         <a href={c!.linkedin.url} target="_blank" rel="noreferrer" className={link}>
                           {c!.linkedin.text}
                         </a>,
+                        c!.linkedin.url,
                       )
-                    : "No LinkedIn",
+                    : p.linkedin_candidate
+                      ? (
+                          <span className="flex min-w-0 flex-col gap-1.5">
+                            <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+                              <span className="text-fg-2">Possible LinkedIn:</span>
+                              <a href={p.linkedin_candidate.url} target="_blank" rel="noreferrer" className={link}>
+                                {p.linkedin_candidate.url.replace(/^https?:\/\/(www\.)?/i, "").replace(/\/+$/, "")}
+                              </a>
+                            </span>
+                            {onLinkedIn ? (
+                              <span className="flex gap-2">
+                                <Button type="button" size="sm" pending={decidingLinkedIn === "accept"} disabled={!!decidingLinkedIn} onClick={() => onLinkedIn("accept")}>
+                                  Accept
+                                </Button>
+                                <Button type="button" size="sm" variant="secondary" pending={decidingLinkedIn === "reject"} disabled={!!decidingLinkedIn} onClick={() => onLinkedIn("reject")}>
+                                  Reject
+                                </Button>
+                              </span>
+                            ) : null}
+                          </span>
+                        )
+                      : "No LinkedIn",
                 },
                 { label: "Sources", value: `Seen in ${formatNumber(p.sources)} ${p.sources === 1 ? "source" : "sources"}` },
                 { label: "Updated", value: p.updated_at ? date.format(new Date(p.updated_at)) : null },
@@ -169,6 +203,7 @@ export function PersonSheet({
                       <a href={`https://${co.domain}`} target="_blank" rel="noreferrer" className={link}>
                         {co.domain}
                       </a>,
+                      co.domain,
                     ),
                   },
                   { label: "Industry", value: co.industry ? copy(humanise(co.industry), "industry") : null },

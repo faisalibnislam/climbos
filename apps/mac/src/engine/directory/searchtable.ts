@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { DuckDBConnection } from "./duck";
-import { lit, partitionBudgetSql, rows } from "./duck";
+import { latestPerKey, lit, partitionBudgetSql, rows } from "./duck";
 import { dirBytes } from "./store";
 import { dirHost } from "./host";
 import { withStub } from "./schema";
@@ -122,7 +122,7 @@ export class SearchTable {
   private deltaSql(): string | null {
     const d = this.manifest.delta;
     if (!d.length) return null;
-    return `(select * from read_parquet(${withStub(this.root, "search-delta", d.map((f) => join(this.root, f)))}, union_by_name = true, hive_partitioning = false) qualify row_number() over (partition by id order by seq desc) = 1)`;
+    return latestPerKey(`read_parquet(${withStub(this.root, "search-delta", d.map((f) => join(this.root, f)))}, union_by_name = true, hive_partitioning = false)`, "id");
   }
 
   /** The current search rows (version overlaid with deltas), with `part` (country or 'none') for folder pruning. */

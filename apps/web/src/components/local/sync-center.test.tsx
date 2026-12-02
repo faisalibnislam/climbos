@@ -70,6 +70,26 @@ describe("the sync icon", () => {
     expect(button.getAttribute("aria-label")).toMatch(/^Sync status: \S/);
   });
 
+  it("reloads the open views when teammates' changes arrive, not on its first look (docs/action-results.md)", async () => {
+    const asked: string[] = [];
+    const on = (e: Event) => asked.push((e as CustomEvent<{ source: string }>).detail.source);
+    window.addEventListener("climbos:refresh-request", on);
+    try {
+      const first = statusFixture();
+      first.receive = { ...first.receive, lastAppliedAt: at - 60_000 };
+      const button = await mountIcon(first);
+      expect(asked).toEqual([]);
+      const next = statusFixture();
+      next.receive = { ...next.receive, lastAppliedAt: at };
+      answers["/__climbos/sync/status"] = next;
+      // Opening the popup asks at once (the idle poll would, a little later).
+      await userEvent.click(button);
+      await waitFor(() => expect(asked).toEqual(["sync"]));
+    } finally {
+      window.removeEventListener("climbos:refresh-request", on);
+    }
+  });
+
   it("draws a progress ring while a big transfer runs", async () => {
     const button = await mountIcon(statusFixture({ state: "syncing", transfers: [{ id: "s", kind: "sync_send", label: "Sending", done: 1000, total: 4000, unit: "changes", startedAt: at, detail: "Sending 1,000 company changes", slow: null }] }));
     expect(button.querySelector("[data-ring]")?.getAttribute("data-ring")).toBe("25");

@@ -85,6 +85,29 @@ describe("profile editor", () => {
     for (const p of screen.getByTestId("profile-v2").querySelectorAll("h2 + p")) expect(p.className).toMatch(/truncate/);
   });
 
+  it("shows an accepted suggestion at once, and the next edit keeps it (docs/action-results.md)", async () => {
+    // Accepting a suggestion (or the assistant's update_business_field) changes the stored profile; the page reloads
+    // and passes the new profile. Before, every field kept the value it opened with until a reload, and the next
+    // edit saved the old list back over the accepted one.
+    const { rerender } = render(<ProfileV2Editor slug="fixture-ws" profile={PROFILE} readOnly={false} />);
+    const after = cleanProfile({ ...PROFILE, icp: { ...PROFILE.icp, industries: ["logistics", "couriers"], sizes: ["51-200", "201-500"] }, triggers: [{ kind: "funding", words: [] }, { kind: "hiring", words: ["dispatcher"] }], requireBuyerFit: false });
+    rerender(<ProfileV2Editor slug="fixture-ws" profile={after} readOnly={false} />);
+    const industries = screen.getByLabelText("Industries") as HTMLInputElement;
+    await waitFor(() => expect(industries.value).toBe("logistics, couriers"));
+    const sizes = screen.getAllByRole("group", { name: "Company sizes" })[0]!;
+    expect(Array.from(sizes.querySelectorAll("button")).find((b) => b.textContent === "201–500")!.getAttribute("aria-pressed")).toBe("true");
+    const group = screen.getByRole("group", { name: "Buying triggers" });
+    expect(Array.from(group.querySelectorAll("button")).find((b) => b.textContent === "Raised money")!.getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("switch", { name: /Opportunities match your buyers/ }).getAttribute("aria-checked")).toBe("false");
+    // The next edit starts from the accepted values.
+    await userEvent.type(industries, ", freight");
+    fireEvent.blur(industries);
+    await waitFor(() => expect(saveProfileField).toHaveBeenCalledWith("fixture-ws", "icp.industries", "logistics, couriers, freight"));
+    const band = Array.from(sizes.querySelectorAll("button")).find((b) => b.textContent === "11–50")!;
+    await userEvent.click(band);
+    await waitFor(() => expect(saveProfileField).toHaveBeenCalledWith("fixture-ws", "icp.sizes", JSON.stringify(["11-50", "51-200", "201-500"])));
+  });
+
   it("is read-only for viewers", () => {
     render(<ProfileV2Editor slug="fixture-ws" profile={PROFILE} readOnly />);
     expect((screen.getByLabelText("Industries") as HTMLInputElement).disabled).toBe(true);

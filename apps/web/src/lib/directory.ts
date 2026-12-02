@@ -108,12 +108,26 @@ export type AdminDataset = {
   created_at: string;
   imported_at: string | null;
   created_by_email: string | null;
+  /** The Mac app: false when an import of a very large file didn't keep its source rows (fix/import-disk-space). */
+  source_rows_kept?: boolean | null;
+  sourceRowsKept?: boolean | null;
 };
 
 export type AdminDirectoryJob = {
   id: string;
   /** directory_delete and directory_rebuild: the Mac app only (deleting a dataset and rebuilding merged records run as jobs there). */
-  kind: "directory_import" | "directory_enrich" | "directory_delete" | "directory_rebuild" | "directory_company_import" | "directory_bulk_decide" | "directory_ai_clean" | "directory_unmerge" | "directory_promote_extras";
+  kind:
+    | "directory_import"
+    | "directory_enrich"
+    | "directory_delete"
+    | "directory_rebuild"
+    | "directory_company_import"
+    | "directory_bulk_decide"
+    | "directory_ai_clean"
+    | "directory_unmerge"
+    | "directory_promote_extras"
+    // Admin › Data's jobs share the Directory's queue and table (the Mac app).
+    | `data_${string}`;
   dataset_id: string | null;
   dataset_name: string | null;
   payload: { max_people?: number; linkedin_budget?: number; recheck?: boolean; dataset_name?: string };
@@ -134,6 +148,8 @@ export type DirectoryOverview = {
   reveals: { this_month: number; workspaces_this_month: number; all_time: number };
   settings: { enabled: boolean; monthly_cap: number | null };
   size_bytes: { people_table: number; people_indexes: number; total: number; database: number };
+  /** The Mac app's merged companies (Plan 10.17); not in the web app. */
+  companies?: number | null;
 };
 
 export async function directoryOverview(): Promise<DirectoryOverview> {
