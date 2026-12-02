@@ -27,8 +27,8 @@
 //
 // Steps: Node 24 sidecar → engine + web + UI → `tauri build` (arm64, release, unsigned) → sign inside out: native
 // addons and other Mach-O files in Resources, the Node sidecar (node.entitlements), Sparkle's XPC services,
-// Autoupdate, Updater.app and framework, then the app (climbOS.entitlements) → checks → DMG (DMG Designer from
-// macloving-release when it's installed locally, else hdiutil) → sign the DMG → notarize + staple → Sparkle EdDSA
+// Autoupdate, Updater.app and framework, then the app (climbOS.entitlements) → checks → DMG (climbOS's own design,
+// apps/mac/dmg, with the vendored dmgbuild; else a plain hdiutil one) → sign the DMG → notarize + staple → Sparkle EdDSA
 // signature (sign_update --account climbos) → appcast (the live feed's items + this one, newest 10) → the stapled
 // app as climbOS-<version>-<build>-aarch64.app.tar.gz, signed with the Keychain's Tauri updater key
 // (scripts/updater-key.mjs) → tauri/latest.json and tauri/beta.json → with --publish: `wrangler r2 object put` the
@@ -36,7 +36,7 @@
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { prepareNode, NODE_MAJOR } from "./prepare-node.mjs";
@@ -44,6 +44,7 @@ import { PRODUCTION_AUTH_URL, authUrl } from "./auth-config.mjs";
 import { ACCOUNT, SPARKLE_BIN, checkSparkleKey, keychainKey } from "./check-sparkle-key.mjs";
 import { DEVELOPER_ID, TEAM, findIdentity, machOFiles, signApp } from "./signing.mjs";
 import { FEED_URL, KEEP, dmgKey, nextBuild, renderItem, uploadPlan, writeAppcast } from "./appcast.mjs";
+import { makeDesignedDmg } from "../dmg/make-dmg.mjs";
 import { bumpVersion, readVersion, toSemver, writeVersion } from "./version.mjs";
 import { BUDGETS_FILE, overBudget, perfCheck } from "./perf-check.mjs";
 import { checkUpdaterKey, updaterSecrets } from "./updater-key.mjs";
@@ -236,22 +237,14 @@ export async function launchCheck(app, out) {
   return result;
 }
 
-/** macloving-release (for DMG Designer): MACLOVING_RELEASE_DIR, else beside this repository's main checkout. */
-export function maclovingRelease() {
-  const common = read("git", ["-C", MAC, "rev-parse", "--path-format=absolute", "--git-common-dir"]).stdout.trim();
-  const candidates = [process.env.MACLOVING_RELEASE_DIR, common && join(dirname(dirname(common)), "macloving-release"), join(homedir(), "Documents", "GitHub", "Airly Studio", "macloving-release")];
-  return candidates.find((d) => d && existsSync(join(d, "dmg-designer", "make-dmg.sh"))) ?? null;
-}
-
+/** climbOS's own designed disk image (apps/mac/dmg); a plain one if that can't be made. */
 export function makeDmg(app, dmg) {
   rmSync(dmg, { force: true });
-  const mr = maclovingRelease();
-  const venv = process.env.DMG_DESIGNER_VENV ?? join(homedir(), "Library", "Caches", "macloving-release", "dmgbuild-venv");
-  // DMG Designer installs dmgbuild on first use; only use it when that's already done, so a release never downloads.
-  if (mr && read(join(venv, "bin", "dmgbuild"), ["--help"]).ok) {
-    const r = spawnSync(join(mr, "dmg-designer", "make-dmg.sh"), [app, NAME, dmg], { stdio: "inherit" });
-    if (r.status === 0 && existsSync(dmg)) return "DMG Designer (macloving-release)";
-    console.log("DMG Designer failed; making a plain disk image instead.");
+  try {
+    makeDesignedDmg(app, NAME, dmg);
+    return "climbOS's disk image design (apps/mac/dmg)";
+  } catch (e) {
+    console.log(`The designed disk image failed (${e instanceof Error ? e.message : String(e)}); making a plain one instead.`);
   }
   const stage = mkdtempSync(join(tmpdir(), "climbos-dmg-"));
   run("ditto", [app, join(stage, basename(app))]);
