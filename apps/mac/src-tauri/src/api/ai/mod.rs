@@ -9,6 +9,7 @@ pub mod cloud;
 pub mod data;
 pub mod endpoints;
 pub mod local;
+pub mod local_models;
 pub mod models;
 pub mod ports;
 pub mod prices;

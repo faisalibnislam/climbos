@@ -25,6 +25,7 @@ pub fn price_of(provider: Provider, model: &str) -> ModelPrice {
         (Provider::Openai, "gpt-5.4-mini") => p(0.75, 4.5),
         (Provider::Openai, "gpt-5.4") => p(2.5, 15.0),
         (Provider::Google, "gemini-3.5-flash-lite") => p(0.3, 2.5),
+        (Provider::Local, _) => p(0.0, 0.0),
         _ => HIGHEST,
     }
 }

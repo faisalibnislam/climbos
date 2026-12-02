@@ -41,6 +41,11 @@ pub fn deps(ctx: &Ctx) -> (Option<ModelMaker>, CloudBudgetRef) {
     }
 }
 
+/// This Mac's local models: a test's stand-in (set on the context), else the app's.
+fn local_for(ctx: &Ctx) -> Option<Arc<dyn super::local::LocalAi>> {
+    ctx.ext::<Arc<dyn super::local::LocalAi>>("local").map(|l| (*l).clone()).or_else(local_ai)
+}
+
 async fn can_edit(ctx: &Ctx, caller: &Caller, ws: &str) -> bool {
     ctx.query_as(caller, "select public.can_edit_workspace($1) as ok", &[json!(ws)]).await.ok().and_then(|r| r.first().and_then(|x| x["ok"].as_bool())) == Some(true)
 }
@@ -91,7 +96,7 @@ async fn status(req: Request) -> Result<Reply, ApiError> {
             let balance = n["balance"].as_f64().unwrap_or(0.0);
             // The features this Mac answers with a local model right now (free, no key needed).
             let mut local_features: Vec<&str> = Vec::new();
-            if let Some(local) = local_ai() {
+            if let Some(local) = local_for(ctx) {
                 for f in ["plan_explain", "plan_howto", "insights_themes", "strategist_brief", "advisor_ask", "advisor_refine", "playbook_plan", "playbook_draft", "playbook_titles", "outreach_label", "outreach_draft", "outreach_first_line", "intent_match", "opportunity_explain", "profile_suggest"] {
                     if local_feature(f).is_some() && matches!(local.route(f).await, Route::Local { .. }) {
                         local_features.push(f);
@@ -141,7 +146,7 @@ async fn run(req: Request) -> Result<Reply, ApiError> {
         Box::pin(async move { super::tasks::run_task(&t, &inp, model).await })
     });
     let opts = super::run::RunOpts { feature: task.clone(), target, tier, call, messages: super::run::Messages::for_feature(&task), workspace_id: Some(ws) };
-    Ok(match super::run::run_ai_with(&ports, local_ai(), budget, opts).await {
+    Ok(match super::run::run_ai_with(&ports, local_for(&req.ctx), budget, opts).await {
         super::run::RunResult::Ok { output, run_id } => Reply::ok(json!({ "output": output, "runId": run_id })),
         super::run::RunResult::Err(e) => Reply::ok(json!({ "error": e })),
     })

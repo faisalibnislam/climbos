@@ -171,6 +171,7 @@ impl Model for HttpModel {
                 Provider::Anthropic => (format!("{}/messages", ep.anthropic), vec![("x-api-key", key.clone()), ("anthropic-version", "2023-06-01".to_string())], anthropic_body(&model, &opts, stream)),
                 Provider::Openai => (format!("{}/chat/completions", ep.openai), vec![("authorization", format!("Bearer {key}"))], openai_body(&model, &opts, stream)),
                 Provider::Gateway => (format!("{}/chat/completions", ep.gateway), vec![("authorization", format!("Bearer {key}"))], openai_body(&model, &opts, stream)),
+                Provider::Local => return Err(CallError::new(None, "call failed: a local model isn't called over HTTP")),
                 Provider::Google => {
                     let method = if stream { "streamGenerateContent?alt=sse" } else { "generateContent" };
                     (format!("{}/models/{model}:{method}", ep.google), vec![("x-goog-api-key", key.clone())], google_body(&opts))
@@ -402,6 +403,7 @@ fn whole(provider: Provider, v: &Value) -> Generated {
             let _ = s.event(Provider::Google, v);
             return s.finish().unwrap_or_default();
         }
+        Provider::Local => {}
     }
     g
 }
@@ -505,6 +507,7 @@ impl Stream {
                     _ => Ok(None),
                 }
             }
+            Provider::Local => Ok(None),
             Provider::Google => {
                 if v["usageMetadata"].is_object() {
                     self.usage = TokenUsage { input_tokens: u(&v["usageMetadata"]["promptTokenCount"]), output_tokens: u(&v["usageMetadata"]["candidatesTokenCount"]) + u(&v["usageMetadata"]["thoughtsTokenCount"]) };
