@@ -1150,6 +1150,15 @@ export class DirectoryModel {
     }
   }
 
+  /**
+   * Whether a rebuild has work to do (Admin › Directory › Settings says so beside Rebuild): the trust ranking
+   * changed since the records were merged (call loadTrust first), or people changed since the last rebuild.
+   */
+  rebuildPending(): { trust_changed: boolean; people_changed: boolean } {
+    const st = this.rebuildState();
+    return { trust_changed: st.trust !== null && st.trust !== this.trustKey(), people_changed: st.dirty.length > 0 };
+  }
+
   private saveRebuildState(st: RebuildState): void {
     writeFileSync(`${this.stateFile}.tmp`, JSON.stringify(st, null, 2));
     renameSync(`${this.stateFile}.tmp`, this.stateFile);

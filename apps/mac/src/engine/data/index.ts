@@ -80,6 +80,7 @@ export async function openLocalData(opts: {
   const rpc = dataRpcOverrides(rpcDeps);
   const originalErase = directory.rpc.get("admin_directory_erase");
   if (originalErase) for (const [k, v] of erasureOverrides(rpcDeps, originalErase)) rpc.set(k, v);
+  const compactTask = makeCompactTask({ ...base, store, model, dataDir });
   const tasks = {
     data_reimport: makeReimportTask({ ...base, store, model, importTask: directory.importTask, connections: directory.connections, chunkBytes: opts.chunkBytes }),
     data_reclean: makeRecleanTask({ ...base, store, model, importTask: directory.importTask, connections: directory.connections, chunkBytes: opts.chunkBytes }),
@@ -89,7 +90,14 @@ export async function openLocalData(opts: {
     data_backup: makeBackupTask({ ...base, store, model, dataDir }),
     data_backup_restore: makeBackupRestoreTask({ ...base, store, model, dataDir }),
     data_export: makeExportTask({ ...base, store, dataDir }),
-    data_compact: makeCompactTask({ ...base, store, model, dataDir }),
+    // Compaction rewrites every person: the heavy memory cap, like an import; DuckDB's memory goes back afterwards.
+    data_compact: async (payload: unknown, helpers: Parameters<ReturnType<typeof makeCompactTask>>[1]) => {
+      try {
+        await directory.duck.heavy(() => compactTask(payload, helpers));
+      } finally {
+        directory.duck.recycle();
+      }
+    },
     data_clear_temp: makeClearTempTask({ ...base, store, model, dataDir }),
     data_licence_remove: makeLicenceRemoveTask({ ...base, store }),
     data_retention: makeRetentionTask({ ...base, store }),

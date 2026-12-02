@@ -1,7 +1,7 @@
 import { linkedInDecide } from "./linkedin-review";
 import { createHash, randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
-import { existsSync, rmSync } from "node:fs";
+import { existsSync, rmSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import type { DuckDBValue } from "./duck";
@@ -22,6 +22,7 @@ import { auditBatch, BULK_INLINE_MAX, BULK_MAX, bulkSummary, filterWhere, groups
 import { auditUnmerge, entryMerges, mergeLog, runUnmerge, unmergePreview, unmergeSummary } from "./unmerge";
 import { PDL_DATASET_URL, PDL_LICENCE, pdlCheck } from "./company-import";
 import { aiCleanRpc } from "./ai-clean/rpc";
+import { datasetWeights, measureDisk, type DiskReport, type JobInfo } from "./disk";
 
 // The Directory's RPCs in the Mac app (supabase/migrations/20261130140000_directory.sql),
 // answered from the Parquet files with the same JSON as the SQL functions so
@@ -53,6 +54,8 @@ export type DirectoryRpcDeps = {
   enrich?: EnrichNowContext["enrich"];
   /** Which local models this Mac has (Admin › Directory › AI clean-up says what runs). */
   modelsInstalled?: () => Promise<{ embed: boolean; entities: boolean; llm: boolean } | null>;
+  /** Shows a file in Finder (tests: record it). */
+  reveal?: (path: string) => void;
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -323,6 +326,8 @@ export function directoryRpc(deps: DirectoryRpcDeps): { rpc: Map<string, RpcOver
     const m = store.manifest;
     return {
       ...base,
+      // The merged companies (Plan 10.17), from the company layer's manifest: no query.
+      companies: deps.model ? deps.model.companies.manifest.companies : null,
       totals: m.totals,
       size_bytes: { people_table: m.bytes, people_indexes: 0, total: m.bytes + Number(pgSize.total ?? 0), database: m.bytes + Number(pgSize.database ?? 0) },
     };
@@ -899,6 +904,9 @@ export function directoryRpc(deps: DirectoryRpcDeps): { rpc: Map<string, RpcOver
     return {
       defaults: DEFAULT_TRUST,
       saved,
+      // Admin › Directory › Settings: Rebuild is its own action, so it says when there's something to rebuild.
+      pending: m.rebuildPending(),
+      rebuild_job: (await pg.db.query<{ id: string }>("select id::text from public.directory_jobs where kind = 'directory_rebuild' and status in ('queued', 'running') order by created_at desc limit 1")).rows[0]?.id ?? null,
       sources: [
         ...Object.entries(DEFAULT_TRUST).map(([source, t]) => ({ source, label: source, trust: saved[source] ?? t })),
         ...datasets.map((d) => ({ source: `ds:${d.id}`, label: d.name, trust: saved[`ds:${d.id}`] ?? saved.dataset ?? DEFAULT_TRUST.dataset! })),
@@ -919,19 +927,132 @@ export function directoryRpc(deps: DirectoryRpcDeps): { rpc: Map<string, RpcOver
           "insert into public.directory_source_trust (source, trust, updated_by) values ($1, $2, $3) on conflict (source) do update set trust = excluded.trust, updated_by = excluded.updated_by, updated_at = now()",
           [k, Number(v), me],
         );
+      // Admin › Directory › Settings saves each number as it's typed (rebuild: false) and rebuilds only when asked.
+      if (a.rebuild === false) {
+        await tx.query("select public.write_platform_audit(null, 'admin.directory_trust_changed', 'directory_trust', null, $1::jsonb)", [JSON.stringify(Object.fromEntries(entries))]);
+        return { job_id: null, saved: entries.length };
+      }
       // Every merged record is rebuilt under the new ranking, as a job with a bar.
-      const running = await tx.query("select 1 from public.directory_jobs where kind = 'directory_rebuild' and status in ('queued', 'running')");
-      if (running.rows.length) return { job_id: null, note: "A rebuild is already waiting; it uses the new ranking." };
-      const job = (
-        await tx.query<{ id: string }>(
-          "insert into public.directory_jobs (kind, requested_by, payload, progress) values ('directory_rebuild', $1, '{}'::jsonb, $2::jsonb) returning id",
-          [me, JSON.stringify({ stage: "Waiting to start", detail: "Rebuilding merged records with the new trust ranking" })],
-        )
-      ).rows[0]!.id;
-      await tx.query("select public.write_platform_audit(null, 'admin.directory_trust_changed', 'directory_job', $1, $2::jsonb)", [job, JSON.stringify(Object.fromEntries(entries))]);
-      await tx.query("select public.dispatch_directory_job($1::uuid)", [job]);
-      return { job_id: job };
+      const r = await queueRebuild(tx, me, "Rebuilding merged records with the new trust ranking");
+      if (!r.job_id) return r;
+      await tx.query("select public.write_platform_audit(null, 'admin.directory_trust_changed', 'directory_job', $1, $2::jsonb)", [r.job_id, JSON.stringify(Object.fromEntries(entries))]);
+      return r;
     });
+  };
+
+  /**
+   * Renames a dataset (Admin › Directory, the row's name or ⋯ › Rename; platform Owners and Admins), even while it
+   * imports. Everything that shows a dataset reads its name by id (jobs, Which source wins, a person's sources), so
+   * the new name shows everywhere; directory_datasets is a synced table, so it reaches the team's Macs.
+   */
+  const renameDataset: RpcOverride = async (a, caller) => {
+    await requireAdmin(caller);
+    const id = typeof a.dataset_id === "string" && UUID.test(a.dataset_id) ? a.dataset_id : null;
+    const name = String(a.name ?? "").replace(/\s+/g, " ").trim();
+    if (!name) throw new RestError(400, "22023", "Give the dataset a name.");
+    if (name.length > 120) throw new RestError(400, "22023", "Keep the name to 120 characters.");
+    return asChecker(caller, async (tx) => {
+      const me = (await tx.query<{ me: string }>("select public.require_platform_admin() as me")).rows[0]!.me;
+      const ds = id ? (await tx.query<{ name: string }>("select name from public.directory_datasets where id = $1 for update", [id])).rows[0] : undefined;
+      if (!id || !ds) throw new RestError(404, "P0002", "Dataset not found.");
+      if (ds.name === name) return { id, name, changed: false };
+      const taken = await tx.query("select 1 from public.directory_datasets where lower(name) = lower($1) and id <> $2", [name, id]);
+      if (taken.rows.length) throw new RestError(409, "23505", "Another dataset already has that name.");
+      await tx.query("update public.directory_datasets set name = $2, updated_at = now() where id = $1", [id, name]);
+      await tx.query("select public.write_platform_audit(null, 'admin.directory_dataset_renamed', 'directory_dataset', $1, $2::jsonb)", [id, JSON.stringify({ from: ds.name, to: name, by: me })]);
+      return { id, name, changed: true };
+    });
+  };
+
+  // ------------------------------------------------------------ disk space (Admin › Directory › Overview)
+  // Measured from the files and kept for a few minutes; measured again sooner when the people files change or a
+  // Directory job finishes (imports, deletes, compaction, clean-up), or when the page asks (refresh).
+  let disk: { at: number; key: string; report: DiskReport } | null = null;
+  let weights: { key: string; map: Map<string, number> } | null = null;
+  const DISK_TTL_MS = 3 * 60_000;
+  const diskReport = async (refresh = false): Promise<DiskReport> => {
+    const m = store.manifest;
+    const peopleKey = `${m.version}:${m.updated_at}`;
+    const last = (await pg.db.query<{ t: string | null }>("select max(finished_at)::text as t from public.directory_jobs")).rows[0]?.t ?? "";
+    const key = `${peopleKey}|${last}`;
+    if (!refresh && disk && disk.key === key && Date.now() - disk.at < DISK_TTL_MS) return disk.report;
+    if (!weights || weights.key !== peopleKey) weights = { key: peopleKey, map: await datasetWeights(store).catch(() => new Map<string, number>()) };
+    const datasets = (await pg.db.query<{ id: string }>("select id::text from public.directory_datasets order by created_at")).rows.map((r) => r.id);
+    const jobs = (await pg.db.query<JobInfo>("select id::text, kind, dataset_id::text, status from public.directory_jobs")).rows;
+    const report: DiskReport = measureDisk(store, deps.model ?? null, { datasets, jobs, weights: weights.map });
+    // The last Clean up or Compact of the past 15 minutes, so the page can say how it went after it reloads.
+    const lastJob = (
+      await pg.db.query<{ kind: string; status: string; detail: string | null; error: string | null; finished_at: string }>(
+        `select kind, status, progress->>'detail' as detail, error, finished_at::text from public.directory_jobs
+          where kind in ('data_compact', 'data_clear_temp') and finished_at > now() - interval '15 minutes' order by finished_at desc limit 1`,
+      )
+    ).rows[0];
+    report.last_job = lastJob ?? null;
+    disk = { at: Date.now(), key, report };
+    return report;
+  };
+
+  const diskRpc: RpcOverride = async (a, caller) => {
+    await requireAdmin(caller);
+    return diskReport(a.refresh === true);
+  };
+
+  /** "Remove rejected rows file" on a dataset: its rejects file goes ("Show rejected rows" goes with it). */
+  const removeRejects: RpcOverride = async (a, caller) => {
+    await requireAdmin(caller);
+    const id = typeof a.dataset_id === "string" && UUID.test(a.dataset_id) ? a.dataset_id : null;
+    const ds = id ? (await pg.db.query<{ name: string }>("select name from public.directory_datasets where id = $1", [id])).rows[0] : undefined;
+    if (!id || !ds) throw new RestError(404, "P0002", "Dataset not found.");
+    const importing = await pg.db.query("select 1 from public.directory_jobs where dataset_id = $1 and kind in ('directory_import', 'data_reimport', 'data_reclean') and status in ('queued', 'running')", [id]);
+    if (importing.rows.length) throw new RestError(400, "P0001", "This dataset is importing; its rejected rows file is still being written.");
+    const file = join(store.root, "rejects", `${id}.csv`);
+    if (!existsSync(file)) return { removed: false, bytes: 0 };
+    const bytes = statSync(file).size;
+    rmSync(file, { force: true });
+    await asChecker(caller, (tx) => tx.query("select public.write_platform_audit(null, 'admin.directory_rejects_removed', 'directory_dataset', $1, $2::jsonb)", [id, JSON.stringify({ name: ds.name, bytes })]));
+    disk = null;
+    return { removed: true, bytes };
+  };
+
+  /** A directory_rebuild job, unless one is already waiting or running (that one is returned). */
+  const queueRebuild = async (tx: Tx, me: string, detail: string): Promise<{ job_id: string | null; note?: string; already?: boolean }> => {
+    const running = (await tx.query<{ id: string }>("select id::text from public.directory_jobs where kind = 'directory_rebuild' and status in ('queued', 'running') order by created_at desc limit 1")).rows[0];
+    if (running) return { job_id: running.id, already: true, note: "A rebuild is already waiting or running; it uses the current ranking." };
+    const job = (
+      await tx.query<{ id: string }>(
+        "insert into public.directory_jobs (kind, requested_by, payload, progress) values ('directory_rebuild', $1, '{}'::jsonb, $2::jsonb) returning id",
+        [me, JSON.stringify({ stage: "Waiting to start", detail })],
+      )
+    ).rows[0]!.id;
+    await tx.query("select public.dispatch_directory_job($1::uuid)", [job]);
+    return { job_id: job };
+  };
+
+  /** Admin › Directory › Settings › Rebuild: every merged record under the current ranking, as a job with a bar (platform owners). */
+  const rebuild: RpcOverride = async (_a, caller) => {
+    await requireAdmin(caller, true);
+    needModel();
+    return asChecker(caller, async (tx) => {
+      const me = (await tx.query<{ me: string }>("select public.require_platform_admin(true) as me")).rows[0]!.me;
+      const r = await queueRebuild(tx, me, "Rebuilding merged records with the current trust ranking");
+      if (r.job_id && !r.already) await tx.query("select public.write_platform_audit(null, 'admin.directory_rebuild_started', 'directory_job', $1, '{}'::jsonb)", [r.job_id]);
+      return r;
+    });
+  };
+
+  /**
+   * "Show rejected rows" on an import: the rejects file in Finder. The path is worked out here from the job's
+   * dataset (rejects/<dataset id>.csv in the directory's folder), never taken from the page.
+   */
+  const revealRejects: RpcOverride = async (a, caller) => {
+    await requireAdmin(caller);
+    const id = typeof a.job_id === "string" && UUID.test(a.job_id) ? a.job_id : null;
+    const job = id ? (await pg.db.query<{ dataset_id: string | null }>("select dataset_id::text from public.directory_jobs where id = $1 and kind = 'directory_import'", [id])).rows[0] : undefined;
+    if (!job?.dataset_id) throw new RestError(404, "P0002", "That import wasn't found.");
+    const file = join(store.root, "rejects", `${job.dataset_id}.csv`);
+    if (!existsSync(file)) throw new RestError(404, "P0002", "The rejected rows file is gone (it's removed with its dataset).");
+    (deps.reveal ?? revealFile)(file);
+    return { shown: true };
   };
 
   const company: RpcOverride = async (a, caller) => {
@@ -981,6 +1102,11 @@ export function directoryRpc(deps: DirectoryRpcDeps): { rpc: Map<string, RpcOver
     ["climbos_directory_unmerge", unmergeRpc],
     ["climbos_directory_trust", trust],
     ["climbos_directory_save_trust", saveTrust],
+    ["climbos_directory_rebuild", rebuild],
+    ["climbos_directory_rename_dataset", renameDataset],
+    ["climbos_directory_disk", diskRpc],
+    ["climbos_directory_remove_rejects", removeRejects],
+    ["climbos_directory_reveal_rejects", revealRejects],
     ["climbos_directory_company", company],
     ["directory_search", directorySearch],
     ["directory_company_matches", companyMatches],
@@ -1002,6 +1128,11 @@ export function directoryRpc(deps: DirectoryRpcDeps): { rpc: Map<string, RpcOver
     ...(model ? aiCleanRpc({ pg, model, requireAdmin, modelsInstalled: deps.modelsInstalled }) : []),
   ]);
   return { rpc: rpcs, addMatchingTask: searching.addMatchingTask, enrichNowTask: enrichNow.task };
+}
+
+/** Shows a file in Finder (`open -R`, as Admin › Data's Save to Downloads does). */
+export function revealFile(path: string): void {
+  if (process.platform === "darwin") execFile("open", ["-R", path], () => {});
 }
 
 /** The Mac's file chooser (AppleScript), from the engine; null when the person cancels. */
