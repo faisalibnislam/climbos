@@ -236,7 +236,12 @@ async function CompaniesContent({ params, searchParams }: { params: Params; sear
                 <span className="tnum min-w-0 whitespace-nowrap">{c.phone}</span>
               </CopyValue>
             ) : null}
-            {c.domain ? <span className={`min-w-0 [overflow-wrap:anywhere] ${c.email || c.phone ? "text-meta text-fg-2" : ""}`}>{c.domain}</span> : null}
+            {c.domain ? (
+              // Copy and ↗ (opens the site in the browser); the row's own links open the climbOS record.
+              <CopyValue value={c.domain} label={`website for ${c.name}`} open={c.website ?? c.domain} className={c.email || c.phone ? "text-meta text-fg-2" : ""}>
+                <span className="min-w-0 [overflow-wrap:anywhere]">{c.domain}</span>
+              </CopyValue>
+            ) : null}
           </span>
         ) : null,
     },
@@ -399,7 +404,7 @@ async function CompaniesContent({ params, searchParams }: { params: Params; sear
           rowKey={(c) => c.id}
           count={total ? `${n(total)} ${total === 1 ? "company" : "companies"}${activeList ? ` in ${activeList.name}` : ""}` : undefined}
           selection={canEdit ? { header: <SelectAll />, cell: (c) => <RowCheck id={c.id} label={c.name} /> } : undefined}
-          actions={(c) => <CompanyRowMenu slug={slug} id={c.id} name={c.name} enriched={!!c.enriched_at} canEdit={canEdit} canPay={ws.role === "owner"} />}
+          actions={(c) => <CompanyRowMenu slug={slug} id={c.id} name={c.name} enriched={!!c.enriched_at} canEdit={canEdit} canPay={ws.role === "owner"} email={c.email} phone={c.phone} website={c.website ?? c.domain} />}
           empty={
             after ? (
               <EmptyState

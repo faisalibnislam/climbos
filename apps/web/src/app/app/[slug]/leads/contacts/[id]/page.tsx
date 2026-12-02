@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
-import { DetailsList, PageBody, PageHeader, Pill, Section, Tooltip } from "@/components/ui";
+import { CopyMenuItem, DetailsList, PageBody, PageHeader, Pill, PressMenuItem, Section, Tooltip } from "@/components/ui";
 import { CopyValue, EmailText } from "@/components/ui/copy-value";
 import { ManualRunButtons } from "@/components/manual-run/manual-run-buttons";
 import { lastRunLine } from "@/lib/manual-run";
@@ -60,13 +60,32 @@ async function PersonContent({ params }: { params: Promise<{ slug: string; id: s
           { label: "People", href: `${base}/contacts` },
         ]}
         title={name}
+        record
         tags={p.intent_score !== null ? <IntentBadge score={p.intent_score} reasons={p.intent_reasons} /> : null}
         description={[p.role, lastRunLine(p.enriched_at, company?.intent_checked_at)].filter(Boolean).join(" · ")}
         actions={
           canErase ? (
             <>
               {/* Enrich this person (verify their email, look up a missing one with the paid tick); intent is their company's. */}
-              <ManualRunButtons slug={slug} target={{ contact_ids: [p.id] }} what={name} count={1} canPay={ws.role === "owner"} enrichedAt={p.enriched_at} kinds={p.company_id ? ["enrich", "intent"] : ["enrich"]} />
+              <ManualRunButtons slug={slug} target={{ contact_ids: [p.id] }} what={name} count={1} canPay={ws.role === "owner"} enrichedAt={p.enriched_at} kinds={p.company_id ? ["enrich", "intent"] : ["enrich"]}
+                // The header's right-click menu in the Mac app: copy the contact details, the runs, Erase.
+                contextMenu={{
+                  kind: "record",
+                  label: `Actions for ${name}`,
+                  before: p.email || p.phone || p.linkedin_url ? (
+                    <>
+                      <CopyMenuItem label="email" value={p.email} />
+                      <CopyMenuItem label="phone" value={p.phone} />
+                      <CopyMenuItem label="LinkedIn" value={p.linkedin_url} />
+                    </>
+                  ) : undefined,
+                  after: (
+                    <PressMenuItem press='[data-record-action="erase-person"]' tone="danger">
+                      Erase person…
+                    </PressMenuItem>
+                  ),
+                }}
+              />
               <ErasePersonButton slug={slug} id={p.id} name={name} />
             </>
           ) : null
@@ -114,7 +133,7 @@ async function PersonContent({ params }: { params: Promise<{ slug: string; id: s
                   label: "LinkedIn",
                   value: p.linkedin_url ? (
                     <span className="flex flex-col">
-                      <CopyValue value={p.linkedin_url} label="LinkedIn address">
+                      <CopyValue value={p.linkedin_url} label="LinkedIn address" open={p.linkedin_url}>
                         <a href={p.linkedin_url} target="_blank" rel="noreferrer" className="min-w-0 text-sage [overflow-wrap:anywhere] hover:underline">
                           {p.linkedin_url.replace(/^https?:\/\/(www\.)?/, "")}
                         </a>

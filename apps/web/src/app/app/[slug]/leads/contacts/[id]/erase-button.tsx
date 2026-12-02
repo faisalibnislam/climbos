@@ -9,7 +9,9 @@ import { ErasePersonForm } from "../erase-person-form";
 export function ErasePersonButton({ slug, id, name }: { slug: string; id: string; name: string }) {
   return (
     <Dialog.Root>
-      <Dialog.Trigger className={buttonClass("danger")}>Erase person</Dialog.Trigger>
+      <Dialog.Trigger data-record-action="erase-person" className={buttonClass("danger")}>
+        Erase person
+      </Dialog.Trigger>
       <Dialog.Portal>
         <Dialog.Backdrop className={dialogBackdropClass} />
         <Dialog.Popup className={dialogPopupClass}>

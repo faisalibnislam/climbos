@@ -5,7 +5,7 @@ import { useState } from "react";
 import { undoMerge } from "@/app/duplicates-actions";
 import { IconHistory, IconUndo } from "@/components/icons";
 import { PendingProgress } from "@/components/progress";
-import { Button, ErrorText, useConfirm } from "@/components/ui";
+import { Button, ContextOnlyMenu, ErrorText, MenuItem, MenuLink, useConfirm } from "@/components/ui";
 import { formatDate } from "@/lib/format";
 import { useSlow } from "@/lib/use-slow";
 import { canUndo, linksSummary, UNDO_DAYS, undoPreview, type WorkspaceMerge } from "@/lib/merge-log";
@@ -70,7 +70,18 @@ export function MergeLog({ slug, kind, entries, canEdit }: { slug: string; kind:
             const links = linksSummary(m.moved, 3);
             const names = m.merged_names.map((x) => x || "Unnamed").join(", ");
             return (
-              <li key={m.id} className="flex flex-wrap items-center gap-3 border-b border-line px-4 py-2.5 last:border-0">
+              <li key={m.id} data-context-row="" className="flex flex-wrap items-center gap-3 border-b border-line px-4 py-2.5 last:border-0">
+                {/* The Mac app's right-click on the row: open the record kept, and the row's Undo while it's allowed. */}
+                {!m.undone_at || (open && canEdit) ? (
+                  <ContextOnlyMenu kind="row" label={`Actions for the merge into ${m.keep_name ?? "a record"}`}>
+                    {!m.undone_at ? <MenuLink href={href(m.keep_id)}>Open {m.keep_name ?? "the record kept"}</MenuLink> : null}
+                    {open && canEdit ? (
+                      <MenuItem icon={<IconUndo />} disabled={busy !== null} onClick={() => void undo(m)}>
+                        Undo this merge…
+                      </MenuItem>
+                    ) : null}
+                  </ContextOnlyMenu>
+                ) : null}
                 <div className="min-w-0 flex-1 basis-72">
                   <p className="truncate text-ui">
                     <span className="[overflow-wrap:anywhere]">{names}</span>

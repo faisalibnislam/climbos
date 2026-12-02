@@ -6,8 +6,9 @@
 //   notifications and the digest carry the same ones).
 
 import Link from "next/link";
+import { CopyValue } from "@/components/ui/copy-value";
 import { ALERT_LEVEL_LABEL, ALERT_TYPE_LABEL, isAlertType, type AlertLevel } from "@climbos/leads/intel";
-import { DataTable, EmptyState, PageBody, Pill, SegmentedLinks, buttonClass, type Column } from "@/components/ui";
+import { ContextOnlyMenu, DataTable, EmptyState, MenuLink, PageBody, Pill, SegmentedLinks, buttonClass, type Column } from "@/components/ui";
 import { IconTarget } from "@/components/icons";
 import { withParams, param, type SearchParams } from "@/lib/leads-filters";
 import { createClient } from "@/lib/supabase/server";
@@ -71,9 +72,11 @@ export async function MentionsView({ slug, workspaceId, sp, canEdit }: { slug: s
       header: "Post",
       cell: (m) => (
         <span className="flex min-w-0 flex-col gap-0.5">
-          <a href={m.url} target="_blank" rel="noreferrer" className="truncate text-ui font-medium text-fg hover:underline">
-            {m.title}
-          </a>
+          <CopyValue value={m.url} label="post link" open={m.url}>
+            <a href={m.url} target="_blank" rel="noreferrer" className="truncate text-ui font-medium text-fg hover:underline">
+              {m.title}
+            </a>
+          </CopyValue>
           {m.snippet ? <span className="line-clamp-2 text-meta text-fg-2">{m.snippet}</span> : null}
         </span>
       ),
@@ -163,6 +166,12 @@ export async function AlertsView({ slug, workspaceId, sp }: { slug: string; work
           columns={columns}
           rows={rows}
           rowKey={(a) => a.id}
+          // The Mac app's right-click on an alert: Open (the row's link).
+          rowMenu={(a) => (
+            <ContextOnlyMenu kind="row" label={`Actions for ${a.title}`}>
+              <MenuLink href={`/app/${slug}/${a.page}`}>Open</MenuLink>
+            </ContextOnlyMenu>
+          )}
           count={total ? `${n(total)} ${total === 1 ? "alert" : "alerts"}` : undefined}
           empty={
             <EmptyState

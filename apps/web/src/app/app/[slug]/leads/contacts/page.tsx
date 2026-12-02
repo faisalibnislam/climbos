@@ -3,6 +3,7 @@ import { AssistantRows } from "@/components/assistant/rows";
 import Link from "next/link";
 import { SelectRow } from "@/components/manual-run/selection";
 import { PeopleSelectionBar } from "@/components/leads/people-bulk-actions";
+import { PersonRowMenu } from "@/components/leads/person-row-menu";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { Banner, DataTable, DataTableToolbar, EmptyState, FilterTag, PageBody, Pill, Tooltip, buttonClass, type Column } from "@/components/ui";
@@ -101,7 +102,7 @@ async function ContactsContent({ params, searchParams }: { params: Promise<{ slu
           </Link>
           {p.role ? <span className="truncate text-meta font-normal text-fg-2">{p.role}</span> : null}
           {p.linkedin_url ? (
-            <CopyValue value={p.linkedin_url} label={`LinkedIn address for ${p.full_name || "this person"}`}>
+            <CopyValue value={p.linkedin_url} label={`LinkedIn address for ${p.full_name || "this person"}`} open={p.linkedin_url}>
               <a href={p.linkedin_url} target="_blank" rel="noreferrer" className="text-meta font-normal text-sage hover:underline">
                 LinkedIn
               </a>
@@ -213,6 +214,7 @@ async function ContactsContent({ params, searchParams }: { params: Promise<{ slu
           columns={columns}
           rows={rows}
           rowKey={(p) => p.id}
+          rowMenu={(p) => <PersonRowMenu slug={slug} person={p} canEdit={canEdit} canPay={ws.role === "owner"} />}
           count={total ? `${n(total)} ${total === 1 ? "person" : "people"}` : undefined}
           empty={
             q || after || people.tags.length ? (

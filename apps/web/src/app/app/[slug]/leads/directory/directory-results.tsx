@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { addFromDirectory } from "@/app/directory-actions";
-import { Button, Checkbox, Pill } from "@/components/ui";
+import { Button, Checkbox, ContextOnlyMenu, MenuItem, MenuLink, Pill } from "@/components/ui";
 
 export type ResultPerson = {
   person_id: number;
@@ -69,12 +69,33 @@ export function DirectoryResults({ slug, people, canAdd, showCompany = true }: {
       ) : null}
       {msg?.error ? <p role="alert" className="border-b border-line bg-red-soft px-4 py-2 text-meta text-red">{msg.error}</p> : null}
       {msg?.ok ? <p role="status" className="border-b border-line bg-sage-soft px-4 py-2 text-meta text-sage">{msg.ok}</p> : null}
+      {/* The Mac app's right-click on a row inside a multi-row selection: the same Add and Clear. */}
+      {canAdd && selected.size ? (
+        <ContextOnlyMenu kind="bulk" label="Actions for the selected people">
+          <MenuItem disabled={pending} onClick={() => add([...selected])}>
+            Add {selected.size} to my leads
+          </MenuItem>
+          <MenuItem onClick={() => setSelected(new Set())}>Clear selection</MenuItem>
+        </ContextOnlyMenu>
+      ) : null}
       <ul>
         {people.map((p) => {
           const contact = contactOf(p);
           const place = [p.city, p.state, p.country].filter(Boolean).join(", ");
           return (
-            <li key={p.person_id} className="flex flex-wrap items-center gap-3 border-b border-line px-4 py-2.5 last:border-0 hover:bg-hover">
+            <li key={p.person_id} data-context-row="" className="flex flex-wrap items-center gap-3 border-b border-line px-4 py-2.5 last:border-0 hover:bg-hover">
+              {/* The Mac app's right-click on the row: the row's own Add, or Open once they're in your leads. */}
+              {contact || canAdd ? (
+                <ContextOnlyMenu kind="row" label={`Actions for ${p.full_name ?? "this person"}`}>
+                  {contact ? (
+                    <MenuLink href={`/app/${slug}/leads/contacts/${contact}`}>Open in your leads</MenuLink>
+                  ) : (
+                    <MenuItem disabled={pending} onClick={() => add([p.person_id])}>
+                      Add to my leads
+                    </MenuItem>
+                  )}
+                </ContextOnlyMenu>
+              ) : null}
               {canAdd ? (
                 <Checkbox
                   checked={selected.has(p.person_id)}
