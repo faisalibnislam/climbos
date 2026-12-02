@@ -42,7 +42,8 @@
     "resources": {
       "../dist-engine/": "dist-engine/",
       "../dist-web/": "dist-web/",
-      "../migrations/": "migrations/"
+      "../migrations/": "migrations/",
+      "postgres/": "postgres/"
     },
     "externalBin": ["binaries/node"],
     "macOS": {

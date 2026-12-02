@@ -10,6 +10,9 @@ describe("perf check", () => {
     expect(classify("next-server (v16.4.6) ")).toBe("interface");
     expect(classify("/x/node /x/dist-engine/duck-child.mjs")).toBe("duckdb");
     expect(classify("/x/src-tauri/target/release/climbos-dirhost")).toBe("duckdb");
+    expect(classify("/Applications/climbOS.app/Contents/Resources/postgres/bin/postgres -D /x/postgres")).toBe("postgres");
+    expect(classify("postgres: climbos_app climbos [local] idle")).toBe("postgres");
+    expect(classify("postgres: checkpointer ")).toBe("postgres");
     expect(classify("/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent")).toBe("webcontent");
     expect(classify("/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU")).toBe("webkit");
   });

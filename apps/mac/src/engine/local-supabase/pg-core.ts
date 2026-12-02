@@ -1,4 +1,4 @@
-import type { PGlite } from "@electric-sql/pglite";
+import type { PGlite, Results } from "@electric-sql/pglite";
 import { SUPABASE_SHIM } from "./shim";
 
 // The Mac app's database: Postgres in-process (PGlite), with the same
@@ -23,6 +23,8 @@ export type LocalPg = {
   db: PGlite;
   /** Runs fn in a transaction as the given role, with the request's JWT claims set like PostgREST does. */
   as<T>(role: Role, claims: Claims, fn: (tx: Tx) => Promise<T>): Promise<T>;
+  /** One statement as the given role with the request's claims: on native Postgres a single call (src/window/db-native.ts). */
+  queryAs<T = Record<string, unknown>>(role: Role, claims: Claims, sql: string, params?: unknown[]): Promise<Results<T>>;
   applied(): Promise<string[]>;
   close(): Promise<void>;
 };
@@ -75,14 +77,16 @@ export async function prepareLocalPg(
 }
 
 export function wrapLocalPg(db: PGlite): LocalPg {
+  const as: LocalPg["as"] = (role, claims, fn) =>
+    db.transaction(async (tx) => {
+      await tx.exec(`set local role ${role}`);
+      await tx.query("select set_config('request.jwt.claim.sub', $1, true), set_config('request.jwt.claims', $2, true)", [claims.sub ?? "", JSON.stringify({ ...claims, role })]);
+      return fn(tx);
+    });
   return {
     db,
-    as: (role, claims, fn) =>
-      db.transaction(async (tx) => {
-        await tx.exec(`set local role ${role}`);
-        await tx.query("select set_config('request.jwt.claim.sub', $1, true), set_config('request.jwt.claims', $2, true)", [claims.sub ?? "", JSON.stringify({ ...claims, role })]);
-        return fn(tx);
-      }),
+    as,
+    queryAs: (role, claims, sql, params) => as(role, claims, (tx) => tx.query(sql, params ?? [])),
     applied: async () => (await db.query<{ name: string }>("select name from climbos_local.migrations order by name")).rows.map((r) => r.name),
     close: () => db.close(),
   };

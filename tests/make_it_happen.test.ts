@@ -476,12 +476,9 @@ describe("one plan item per playbook", () => {
   });
 
   it("the migration fixes duplicates already in plans, keeping the newest", async () => {
-    const fresh = new PGlite({ extensions: { pg_trgm } });
     const dir = join(__dirname, "..", "supabase", "migrations");
     const files = readdirSync(dir).filter((f) => f.endsWith(".sql")).sort();
-    const shim = readFileSync(join(__dirname, "db.ts"), "utf8").match(/const SUPABASE_SHIM = `([\s\S]*?)`;/)![1]!;
-    await fresh.exec(shim);
-    for (const f of files.filter((f) => f < "20261130180000")) await fresh.exec(readFileSync(join(dir, f), "utf8"));
+    const fresh = await freshDatabase({ before: "20261130180000" });
     const u = (await fresh.query<{ id: string }>("insert into auth.users (email) values ('o@x.example') returning id")).rows[0]!.id;
     const w = (await fresh.query<{ id: string }>("insert into public.workspaces (name, slug, created_by) values ('W', 'w', $1) returning id", [u]).catch(async () => fresh.query<{ id: string }>("insert into public.workspaces (name, slug) values ('W', 'w') returning id"))).rows[0]!.id;
     const recs: string[] = [];

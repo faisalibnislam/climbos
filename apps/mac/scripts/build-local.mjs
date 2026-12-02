@@ -20,6 +20,7 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { prepareNode } from "./prepare-node.mjs";
+import { buildPostgres, copyRuntime } from "./build-postgres.mjs";
 import { APPLE_DEVELOPMENT, TEAM, findIdentity, signApp, signatureOf, verifyStrict } from "./signing.mjs";
 
 const MAC = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -57,6 +58,9 @@ async function main() {
   // Before the long build, so a missing identity fails at once.
   const identity = findIdentity(APPLE_DEVELOPMENT, { override: process.env.CLIMBOS_SIGN_IDENTITY });
   console.log(`Signing as ${identity.name}${identity.adhoc ? "" : ` (team ${TEAM})`}`);
+
+  step("PostgreSQL (built once per version, then from the cache)");
+  copyRuntime(buildPostgres().prefix);
 
   step("Bundling Node, building the engine, the web app and the UI");
   prepareNode();

@@ -17,11 +17,9 @@ import { installSync, pendingCount } from "../engine/sync/store";
 import { newDeviceId, newTeam, randomBytes, toBase64, toBase64Url, type Team } from "../engine/sync/team-core";
 import { admitToTeam, IS_TEAM_ADMIN_SQL } from "../engine/team-roles";
 import { CRONTAB, QUEUES } from "../../../worker/src/crontab";
-import { startAnalyzer } from "../engine/analyze";
 import { startupStep } from "../engine/startup-steps";
 import { windowAccount } from "./account";
 import { openWindowDb } from "./db";
-import { startCheckpoints } from "./checkpoint";
 import { WindowLan } from "./lan";
 import { netFetch } from "./net";
 import { shell, type BgConfig } from "./shell";
@@ -96,13 +94,13 @@ export async function startRuntime(config: BgConfig, events: { launch(p: LaunchP
 
   const parking = setParkPoint(config.memTrace);
   // ------------------------------------------------------------ database and the local Supabase stand-in
-  // An hour, not ten minutes: opening replays the log written since the last checkpoint, which took ~10 minutes for a
-  // 2.7 GB log before checkpoints (checkpoint.ts). The replay blocks this thread, so no timer could cut it short anyway.
-  const { pg, fsStats } = await step("opening_database", 60 * MINUTE, () => openWindowDb(setLaunch, config.pgFs === "memfs" ? "memfs" : "direct"));
-  const checkpoints = startCheckpoints(pg.db, fsStats() ? () => fsStats()?.walBytes ?? 0 : null, log("db"));
+  // An hour, not ten minutes: native PostgreSQL may be moving a PGlite database first (postgres_move.rs), and on the
+  // PGlite fallback opening replays the log since the last checkpoint. Native PostgreSQL checkpoints, vacuums and
+  // analyzes by itself; the fallback closes PGlite cleanly at quit.
+  const { pg } = await step("opening_database", 60 * MINUTE, () => openWindowDb(setLaunch, config.pgFs === "memfs" ? "memfs" : "direct"));
   // CLIMBOS_MEM_TRACE (checks only): where this window's memory goes (mem-trace.ts).
   let runningJobs: () => string[] = () => [];
-  if (config.memTrace && !parking) traceMemory(pg.db, fsStats, { running: () => runningJobs(), log: (line) => console.log(line) });
+  if (config.memTrace && !parking) traceMemory({ running: () => runningJobs(), log: (line) => console.log(line) });
   const db = pg.db;
   let schema = await step("loading_schema", 2 * MINUTE, () => loadSchema(db));
 
@@ -336,9 +334,6 @@ export async function startRuntime(config: BgConfig, events: { launch(p: LaunchP
   center.start();
   void leaseTick();
 
-  // PGlite has no autovacuum: keep the planner's statistics fresh (analyze.ts), as the Node engine does.
-  const stopAnalyzer = startAnalyzer({ db: db as never, log: log("database"), stopped: () => stopped });
-
   // ------------------------------------------------------------ background jobs
   // The worker's packages reach DNS and the pinned fetch through the shell (platform-net.ts, net.rs), and read their
   // settings from process.env (node-globals.ts): this window's keys now, the engine's settings when it registers.
@@ -535,7 +530,6 @@ export async function startRuntime(config: BgConfig, events: { launch(p: LaunchP
       clearInterval(budgetRetry);
       clearInterval(linksTimer);
       setTeamBudget(null);
-      stopAnalyzer();
       clearInterval(syncTimer);
       clearInterval(leaseTimer);
       center?.stop();
@@ -544,8 +538,6 @@ export async function startRuntime(config: BgConfig, events: { launch(p: LaunchP
       sync.stop();
       await lan.stop().catch(() => {});
       await jobs?.stop().catch(() => {});
-      checkpoints.stop();
-      await checkpoints.now();
       await pg.close();
     },
   };

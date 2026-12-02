@@ -54,19 +54,20 @@ export const SYNC_SCHEMA = `
   -- The model manager (models/manager.ts): each Mac's model versions and features, for Admins.
   ${MODELS_TEAM_SCHEMA}
 
+  -- The counter part of the clock: a sequence, so stamping a change takes no row lock. (Until 1.5.00 every captured
+  -- write locked the state row until its transaction ended: harmless on PGlite, which ran one statement at a time, but on
+  -- native PostgreSQL a long job's transaction would hold back every other synced write, and two such transactions
+  -- could deadlock.) The state row now only keeps the latest clock seen from other computers (observe_hlc).
+  create sequence if not exists climbos_sync.hlc_seq;
   create or replace function climbos_sync.next_hlc() returns text
   language plpgsql as $$
   declare
     s climbos_sync.state;
     now_ms bigint := (extract(epoch from clock_timestamp()) * 1000)::bigint;
+    n bigint := nextval('climbos_sync.hlc_seq');
   begin
-    select * into s from climbos_sync.state where id = 1 for update;
-    if now_ms > s.hlc_ms then
-      update climbos_sync.state set hlc_ms = now_ms, hlc_counter = 0 where id = 1;
-      return lpad(now_ms::text, 15, '0') || '-' || lpad('0', 6, '0') || '-' || s.device_id;
-    end if;
-    update climbos_sync.state set hlc_counter = hlc_counter + 1 where id = 1;
-    return lpad(s.hlc_ms::text, 15, '0') || '-' || lpad((s.hlc_counter + 1)::text, 6, '0') || '-' || s.device_id;
+    select * into s from climbos_sync.state where id = 1;
+    return lpad(greatest(now_ms, s.hlc_ms)::text, 15, '0') || '-' || lpad((n % 1000000)::text, 6, '0') || '-' || s.device_id;
   end;
   $$;
 

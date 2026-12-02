@@ -1,9 +1,13 @@
 import { PGlite } from "@electric-sql/pglite";
 import { afterEach, describe, expect, it } from "vitest";
+import { nativeDatabase, TEST_PG } from "../../../../tests/db";
 import { cronMatches, JobRunner, parseCrontab } from "./jobs";
 import { JobRunnerCore } from "./jobs-core";
 
 const quiet = { info: () => {}, warn: () => {}, error: () => {} };
+
+/** An empty database: native PostgreSQL by default (tests/pg-cluster.ts), PGlite with CLIMBOS_TEST_PG=pglite. */
+const testDb = (mode: "single" | "pool" = "single"): Promise<PGlite> => (TEST_PG === "native" ? nativeDatabase({ from: "empty", mode }) : PGlite.create());
 let runner: JobRunner | null = null;
 afterEach(async () => {
   await runner?.stop(500);
@@ -31,7 +35,7 @@ describe("crontab", () => {
 
 describe("job runner", () => {
   it("spreads the launch backlog out: one at a time, spaced, then back to full concurrency", async () => {
-    const db = await PGlite.create();
+    const db = await testDb();
     const starts: number[] = [];
     let running = 0;
     let most = 0;
@@ -54,7 +58,7 @@ describe("job runner", () => {
   });
 
   it("runs jobs queued through graphile_worker.add_job, retries failures, and runs a queue one at a time", async () => {
-    const db = await PGlite.create();
+    const db = await testDb();
     const seen: string[] = [];
     let concurrentInQueue = 0;
     let maxConcurrent = 0;
@@ -98,7 +102,7 @@ describe("job runner", () => {
   });
 
   it("doesn't count a job stopped by quitting as a failed attempt", async () => {
-    const db = await PGlite.create();
+    const db = await testDb();
     let started = false;
     runner = new JobRunner(
       db,
@@ -124,7 +128,7 @@ describe("job runner", () => {
   });
 
   it("keeps one job per job key and preserves its time when asked", async () => {
-    const db = await PGlite.create();
+    const db = await testDb();
     runner = new JobRunner(db, {}, quiet);
     await runner.start();
     await runner.stop(100);
@@ -132,5 +136,31 @@ describe("job runner", () => {
     await db.query("select graphile_worker.add_job(identifier => 'x', job_key => 'k', run_at => now() + interval '2 hours', job_key_mode => 'preserve_run_at')");
     const r = await db.query<{ n: number; later: boolean }>("select count(*)::int as n, bool_and(run_at < now() + interval '90 minutes') as later from graphile_worker.local_jobs");
     expect(r.rows[0]).toEqual({ n: 1, later: true });
+  });
+
+  it.skipIf(TEST_PG !== "native")("shares the queue between runners on separate connections: each job once, a queue one at a time", async () => {
+    const db = await testDb("pool");
+    const ran = new Map<number, number>();
+    const inQueue = new Map<string, number>();
+    let overlap = false;
+    const work = async (payload: unknown) => {
+      const { i, q } = payload as { i: number; q: string };
+      ran.set(i, (ran.get(i) ?? 0) + 1);
+      inQueue.set(q, (inQueue.get(q) ?? 0) + 1);
+      if (inQueue.get(q)! > 1) overlap = true;
+      await new Promise((r) => setTimeout(r, 5 + (i % 4) * 5));
+      inQueue.set(q, inQueue.get(q)! - 1);
+    };
+    const a = new JobRunnerCore(db, { work }, quiet, { concurrency: 4 });
+    const b = new JobRunnerCore(db, { work }, quiet, { concurrency: 4 });
+    await a.start();
+    await b.start();
+    for (let i = 0; i < 40; i++) await a.add("work", { i, q: `q${i % 3}` }, { queue: `q${i % 3}` });
+    await until(() => ran.size === 40, 15000);
+    await a.stop(500);
+    await b.stop(500);
+    expect([...ran.values()].every((n) => n === 1)).toBe(true);
+    expect(overlap).toBe(false);
+    await db.close();
   });
 });

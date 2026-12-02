@@ -40,6 +40,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { prepareNode, NODE_MAJOR } from "./prepare-node.mjs";
+import { PG_VERSION, SHIPPED_BINS, buildPostgres, copyRuntime, postgresMachOs } from "./build-postgres.mjs";
 import { PRODUCTION_AUTH_URL, authUrl } from "./auth-config.mjs";
 import { ACCOUNT, SPARKLE_BIN, checkSparkleKey, keychainKey } from "./check-sparkle-key.mjs";
 import { DEVELOPER_ID, TEAM, findIdentity, machOFiles, signApp } from "./signing.mjs";
@@ -145,6 +146,7 @@ export function verifyApp(app, { version, build, notarized = false }) {
     if (!v.startsWith(`v${NODE_MAJOR}.`)) problems.push(`bundled Node is ${v || "not runnable"}, not Node ${NODE_MAJOR}`);
     else notes.push(`bundled Node ${v}, ${read("lipo", ["-archs", node]).stdout.trim()}`);
   }
+  problems.push(...postgresProblems(app, signedBy, notes));
   const appEnt = read("codesign", ["-d", "--entitlements", "-", "--xml", app]).out;
   for (const banned of ["get-task-allow", "com.apple.security.app-sandbox", "com.apple.security.cs.allow-jit"]) if (appEnt.includes(banned)) problems.push(`the app's entitlements have ${banned}`);
   // The assistant's voice input needs the microphone under the hardened runtime, and macOS asks with this text.
@@ -184,6 +186,32 @@ export function verifyApp(app, { version, build, notarized = false }) {
   return { problems, notes };
 }
 
+/**
+ * The bundled PostgreSQL (Resources/postgres, plan section 2): the programs climbOS runs are there, signed by the team
+ * with the hardened runtime, are version PG_VERSION, and link nothing outside the bundle and the system.
+ */
+export function postgresProblems(app, signedBy, notes = []) {
+  const problems = [];
+  const dir = join(app, "Contents", "Resources", "postgres");
+  if (!existsSync(join(dir, "bin", "postgres"))) return ["no PostgreSQL at Contents/Resources/postgres (scripts/build-postgres.mjs)"];
+  for (const b of SHIPPED_BINS) {
+    const p = join(dir, "bin", b);
+    if (!existsSync(p)) problems.push(`PostgreSQL's ${b} is missing`);
+    else if (!signedBy(p)) problems.push(`postgres/bin/${b} isn't signed with the team's Developer ID and hardened runtime`);
+  }
+  if (!existsSync(join(dir, "lib", "pg_trgm.dylib")) && !existsSync(join(dir, "lib", "postgresql", "pg_trgm.dylib"))) problems.push("PostgreSQL has no pg_trgm");
+  const v = read(join(dir, "bin", "postgres"), ["--version"]).stdout.trim();
+  if (!v.includes(`PostgreSQL) ${PG_VERSION}`)) problems.push(`bundled PostgreSQL says "${v || "nothing"}", expected ${PG_VERSION}`);
+  else notes.push(`bundled ${v}, ${postgresMachOs(dir).length} programs and libraries`);
+  for (const f of postgresMachOs(dir)) {
+    for (const line of read("otool", ["-L", f]).stdout.split("\n").slice(1)) {
+      const lib = line.trim().split(" (")[0];
+      if (lib && !lib.startsWith("@loader_path/") && !lib.startsWith("@rpath/") && !lib.startsWith("/usr/lib/") && !lib.startsWith("/System/")) problems.push(`${f.slice(dir.length + 1)} links ${lib} (outside the bundle)`);
+    }
+  }
+  return problems;
+}
+
 /** The executable a process runs (its first text mapping), whatever title it gives itself (Next's is "next-server"). */
 const executableOf = (pid) => /^n(.*)$/m.exec(read("lsof", ["-a", "-p", String(pid), "-d", "txt", "-Fn"]).stdout)?.[1] ?? "";
 const alive = (pid) => spawnSync("kill", ["-0", String(pid)]).status === 0;
@@ -200,7 +228,7 @@ export async function launchCheck(app, out) {
   const child = spawn(exe, [], { env, stdio: ["ignore", "ignore", "pipe"] });
   let log = "";
   child.stderr.on("data", (d) => (log += d));
-  const result = { alive: false, engine: false, web: false, localServer: false, listening: [], interfaceProcesses: 0, log: "" };
+  const result = { alive: false, engine: false, web: false, postgres: false, localServer: false, listening: [], interfaceProcesses: 0, log: "" };
   const helpers = () => {
     try {
       return JSON.parse(readFileSync(join(data, "helpers.json"), "utf8"));
@@ -216,6 +244,8 @@ export async function launchCheck(app, out) {
     result.engine = Boolean(engine) && executableOf(engine) === node;
     // The bundle in the window, from the shell's scheme (the shell logs each page the main window loads).
     result.web = /\[perf\] page_loaded \d+ climbos:\/\/localhost\/app/.test(log) && /interface on climbos:\/\/localhost, no local server/.test(log);
+    // The bundled PostgreSQL started on the scratch folder and the window uses it (postgres.rs, window/db.ts).
+    result.postgres = /\[postgres\] ready in \d+ ms/.test(log) && existsSync(join(data, "postgres", "PG_VERSION"));
     if (result.engine && result.web) {
       // Still up a few seconds later, with no interface server beside the engine and no port open by it?
       await new Promise((r) => setTimeout(r, 5000));
@@ -439,6 +469,9 @@ async function main() {
   rmSync(out, { recursive: true, force: true });
   mkdirSync(out, { recursive: true });
 
+  step(`PostgreSQL ${PG_VERSION} (built once per version, then from the cache)`);
+  copyRuntime(buildPostgres().prefix);
+
   step(`Bundling Node ${NODE_MAJOR} (arm64)`);
   const n = prepareNode({ release: true });
   console.log(`${n.copied ? "Copied" : "Already in place"}: ${n.source} → ${n.dest}`);
@@ -480,10 +513,11 @@ async function main() {
     const r = await launchCheck(app, out);
     if (!r.alive) problems.push(`the app quit during the launch check:\n${r.log}`);
     if (!r.engine) problems.push("the engine didn't start on the bundled Node");
+    if (!r.postgres) problems.push(`the bundled PostgreSQL didn't start:\n${r.log}`);
     if (!r.web) problems.push(`the window didn't show the desktop bundle from climbos://:\n${r.log}`);
     if (r.interfaceProcesses) problems.push(`${r.interfaceProcesses} interface process(es) beside the engine (the shell serves the bundle)`);
     if (r.localServer || r.listening.length) problems.push(`the engine started a local web server (${r.listening.join(", ") || "logged"}); window mode has none`);
-    if (r.alive && r.engine && r.web && !r.interfaceProcesses && !r.localServer && !r.listening.length) console.log("  ok  opens; the window owns the database, the engine runs on Contents/MacOS/node, the shell shows the desktop bundle on climbos:// and no local web server runs (scratch data, updates off)");
+    if (r.alive && r.engine && r.web && r.postgres && !r.interfaceProcesses && !r.localServer && !r.listening.length) console.log("  ok  opens; PostgreSQL starts from the bundle, the window owns the database, the engine runs on Contents/MacOS/node, the shell shows the desktop bundle on climbos:// and no local web server runs (scratch data, updates off)");
   }
   if (opts.perfCheck) {
     // Launch time and memory against the budgets: idle, then after a round of the main pages. No soak here; run

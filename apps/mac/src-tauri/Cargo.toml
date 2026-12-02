@@ -46,7 +46,7 @@ base64 = "0.22"
 memmap2 = "0.9"
 regex = "1"
 # The updater's launch and daily checks (src/updates.rs); already in the tree through Tauri.
-tokio = { version = "1", features = ["time", "net"] }
+tokio = { version = "1", features = ["time", "net", "sync", "rt", "macros"] }
 # DNS for the background window's shims (src/net.rs, stage 5): MX, TXT, CNAME, A and AAAA queries from /etc/resolv.conf,
 # as Node's dns.resolve* does. 0.26.3: the newest release at least two weeks old (2026-09-10).
 # The infrastructure check's TLS handshake (src/net_tls.rs): the rustls reqwest already brings, Mozilla's roots (the
@@ -63,6 +63,11 @@ lettre = { version = "=0.11.24", default-features = false, features = ["smtp-tra
 async-imap = { version = "=0.12.0", default-features = false, features = ["runtime-tokio"] }
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 hickory-resolver = { version = "=0.26.3", default-features = false, features = ["system-config", "tokio"] }
+# The workspace database on native PostgreSQL (src/postgres.rs, src/db/; docs/native-rust-plan.md section 2): the
+# Postgres driver and its connection pool (both MIT/Apache-2.0), over the cluster's Unix socket.
+tokio-postgres = { version = "0.7", default-features = false, features = ["runtime"] }
+deadpool-postgres = { version = "0.14", default-features = false, features = ["rt_tokio_1"] }
+bytes = "1"
 # The Directory: DuckDB, imports, clean-up rules and the Tantivy index (directory/, stage 2).
 climbos-directory = { path = "directory" }
 

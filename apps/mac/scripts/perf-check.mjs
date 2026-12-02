@@ -87,6 +87,8 @@ export function classify(command) {
   // DuckDB: its own process before stage 2, the Directory's Rust host when the engine runs without the shell.
   if (/duck-child\.mjs|climbos-dirhost/.test(command)) return "duckdb";
   if (/climbos-mac(\s|$)/.test(command)) return "shell";
+  // Native PostgreSQL (1.5.00): the server the shell starts from Resources/postgres and its backends ("postgres: …").
+  if (/(^|\/)postgres(\s|$)|^postgres: /.test(command)) return "postgres";
   if (/WebKit\.WebContent/.test(command)) return "webcontent";
   if (WEBKIT.test(command)) return "webkit";
   return "other";

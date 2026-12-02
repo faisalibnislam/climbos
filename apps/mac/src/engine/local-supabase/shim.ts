@@ -3,9 +3,12 @@
 // the storage tables, and Supabase's default privileges. Shared by the Mac
 // app's local database and the row-level security tests (tests/db.ts).
 export const SUPABASE_SHIM = `
-  create role anon nologin noinherit;
-  create role authenticated nologin noinherit;
-  create role service_role nologin noinherit bypassrls;
+  -- Roles belong to the whole cluster: on native Postgres they already exist for every database after the first.
+  do $roles$ begin
+    if not exists (select from pg_roles where rolname = 'anon') then create role anon nologin noinherit; end if;
+    if not exists (select from pg_roles where rolname = 'authenticated') then create role authenticated nologin noinherit; end if;
+    if not exists (select from pg_roles where rolname = 'service_role') then create role service_role nologin noinherit bypassrls; end if;
+  end $roles$;
   create schema auth;
   -- Supabase keeps extensions (pg_trgm) here.
   create schema extensions;

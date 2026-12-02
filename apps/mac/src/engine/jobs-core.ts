@@ -299,18 +299,25 @@ export class JobRunnerCore {
   private async claim(): Promise<JobRow | null> {
     const busyQueues = [...this.running.values()].map((r) => r.queue).filter((q): q is string => q !== null);
     const kinds = this.claimable();
-    const r = await this.db.query<JobRow>(
-      `update graphile_worker.local_jobs set locked_at = now(), attempts = attempts + 1, updated_at = now()
-        where id = (
-          select id from graphile_worker.local_jobs
-           where locked_at is null and run_at <= now() and attempts < max_attempts
-             and (queue_name is null or not (queue_name = any($1::text[])))
-             and ($2::text[] is null or task_identifier = any($2::text[]))
-           order by run_at, id limit 1
-        )
-        returning id::text, task_identifier, payload, queue_name, run_at::text, attempts, max_attempts, key`,
-      [busyQueues, kinds],
-    );
+    // Native PostgreSQL runs claims side by side (several runners, or a runner and an add_job): claims take turns on an
+    // advisory lock, skip rows another transaction holds, and leave a queue alone while any runner has a job from it.
+    const r = await this.db.transaction(async (tx) => {
+      await tx.query("select pg_advisory_xact_lock(hashtext('climbos_jobs_claim'))");
+      return tx.query<JobRow>(
+        `update graphile_worker.local_jobs set locked_at = now(), attempts = attempts + 1, updated_at = now()
+          where id = (
+            select j.id from graphile_worker.local_jobs j
+             where j.locked_at is null and j.run_at <= now() and j.attempts < j.max_attempts
+               and (j.queue_name is null or not (j.queue_name = any($1::text[])))
+               and (j.queue_name is null or not exists (select 1 from graphile_worker.local_jobs b where b.queue_name = j.queue_name and b.locked_at is not null))
+               and ($2::text[] is null or j.task_identifier = any($2::text[]))
+             order by j.run_at, j.id limit 1
+             for update skip locked
+          )
+          returning id::text, task_identifier, payload, queue_name, run_at::text, attempts, max_attempts, key`,
+        [busyQueues, kinds],
+      );
+    });
     return r.rows[0] ?? null;
   }
 
