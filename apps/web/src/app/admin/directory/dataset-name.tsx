@@ -80,7 +80,7 @@ export function DatasetName({
 
   if (editing && editable) {
     return (
-      <span className="flex min-w-0 flex-1 flex-col gap-1">
+      <span className="flex min-w-0 flex-col gap-1">
         <span className="flex min-w-0 items-center gap-2">
           <input
             autoFocus
@@ -94,7 +94,7 @@ export function DatasetName({
             }}
             onBlur={finish}
             onKeyDown={onKey}
-            className={`${inputClass} h-7 min-w-0 max-w-sm flex-1 px-2 text-ui font-medium ${invalid || failed ? "border-red" : ""}`}
+            className={`${inputClass} h-7 w-72 min-w-0 max-w-full px-2 text-ui font-medium ${invalid || failed ? "border-red" : ""}`}
           />
           {invalid ? null : <SaveStatus state={auto.state} onRetry={() => void auto.retry()} />}
         </span>

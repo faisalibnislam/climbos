@@ -125,7 +125,7 @@ async function OverviewTab() {
         ) : (
           <Stat label="Region-blocked, never shown" value={num(o.totals.blocked)} />
         )}
-        <Stat label="Datasets" value={num(o.datasets.length)} delta={CLIMBOS_LOCAL ? { label: `${num(o.totals.blocked)} people region-blocked`, tone: "neutral" } : undefined} />
+        <Stat label="Datasets" value={num(o.datasets.length)} delta={CLIMBOS_LOCAL ? { label: `${num(o.totals.blocked)} blocked`, tone: "neutral" } : undefined} />
         <Stat label="Added to leads this month" value={num(o.reveals.this_month)} delta={{ label: `${num(o.reveals.workspaces_this_month)} workspaces`, tone: "neutral" }} />
         <Stat label="Last import" value={ago(lastImport)} />
         <Stat label="Last enrich" value={ago(lastEnrich)} />
