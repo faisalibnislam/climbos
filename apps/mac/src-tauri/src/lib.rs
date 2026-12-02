@@ -784,6 +784,9 @@ pub fn run() {
             if let Err(e) = install_quit_item(app.handle()) {
                 eprintln!("Quit menu item: {e}");
             }
+            // SIGTERM and SIGINT quit through the same clean path as ⌘Q, so PostgreSQL stops with climbOS (postgres.rs).
+            let handle = app.handle().clone();
+            postgres::on_terminate(move || quit_cleanly(&handle, None));
             perf::mark("setup");
             // Native PostgreSQL starts first (postgres.rs); the engine starts once it's ready (or climbOS stays on
             // PGlite), so it gets the socket's address.
