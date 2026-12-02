@@ -26,7 +26,7 @@ The download is about 485 MB, and three processes run. Windows would mean shippi
 | Data calls from pages | The existing local Supabase stand-in (PostgREST emulation, auth claims for row-level security), called in-process with no HTTP, so the 762 existing calls keep working | TypeScript |
 | Network (enrichment, search, AI, Convex, relay) | Tauri's official HTTP plugin | TypeScript calling a plugin |
 | Files, opening the browser, notifications, one running copy, start at login | Tauri's official plugins | Plugins |
-| Updates, Mac and Windows | Tauri's official updater (signed, feed on R2 at updates.climbos.app), replacing Sparkle | Plugin |
+| Updates, Mac and Windows | Mac: Sparkle again from 1.2.06 (owner, 2026-12-02), Tauri's updater as the fallback. Windows: Tauri's official updater (signed, feed on R2 at updates.climbos.app) | Plugin |
 | Sync encryption | Web Crypto in the window | TypeScript |
 | Reading JavaScript-built websites | A hidden Tauri window loads the page and returns the rendered HTML. No Chrome, no Playwright. | TypeScript + Tauri |
 | Directory (300M contacts) and big file imports | Native DuckDB through its official Rust library; Parquet layout and queries carry over from the current design | **Rust** (thin module) |
@@ -589,7 +589,7 @@ Order: 1, 4, 8, 2, 3 first (cheap, high value for leads and intent), then 5, 9, 
 2. **1.2.00 is the transition release.** `release.mjs` publishes it twice: the DMG and an appcast entry (EdDSA, Sparkle key) for 1.0.x and 1.1.x copies, and `tauri/climbOS-1.2.00-<build>-aarch64.app.tar.gz` with `tauri/latest.json` and `tauri/beta.json` for Tauri's updater. Downloads go up first and are checked as served; then the three feeds.
 3. Sparkle installs 1.2.00 on old copies; from then on 1.2.00 runs Tauri's updater (launch + 1 minute, then daily; silent download and verification; "Relaunch Now" or "Later", installed at quit). Sparkle.framework is still inside 1.2.00, dormant, as a per-Mac fallback (`defaults write app.climbos.climbOS climbos.updater sparkle`).
 4. **Before publishing 1.2.00:** on a second Mac with 1.1.00, publish 1.2.00 and watch Sparkle install it; then publish a 1.2.01 and watch Tauri's updater install it. Only then announce.
-5. **Remove Sparkle from the app** in the first release after 1.2.00 has done step 4 (Swift glue, `build_updates`, `vendor/Sparkle`, the framework entry, Info.plist's `SU*` keys, Sparkle's signing and checks in `release.mjs`). Safe because nothing in 1.2.00 or later needs Sparkle to update.
+5. ~~Remove Sparkle from the app~~ (cancelled 2026-12-02: the owner chose Sparkle for the Mac again; 1.2.06 makes it the default and keeps Tauri's updater as the fallback). Was: in the first release after 1.2.00 has done step 4 (Swift glue, `build_updates`, `vendor/Sparkle`, the framework entry, Info.plist's `SU*` keys, Sparkle's signing and checks in `release.mjs`). Safe because nothing in 1.2.00 or later needs Sparkle to update.
 6. **Keep writing appcast entries** for every release until Admin › Devices shows no Mac below 1.2.00 or 60 days after 1.2.00, whichever is later, so a copy that skipped 1.2.00 still updates; then stop and leave the last appcast in place.
 
 ### 6. Windows
@@ -711,4 +711,4 @@ Imported contacts, the workspace database, backups and exports are stored unencr
 
 - **In the app:** Tauri (Rust) with the system webview, React and TypeScript, PGlite, and DuckDB (Rust).
 - **Cloud:** Cloudflare (relay, updates, DNS), Convex and Google (sign-in), Fly (Reacher), Serper, Sentry, your AI provider, and your Gmail or Outlook.
-- **Gone:** Node, Next.js server, playwright-core, Google Chrome dependency, bonjour-service, Sparkle, `@duckdb/node-api`.
+- **Gone:** Node, Next.js server, playwright-core, Google Chrome dependency, bonjour-service, `@duckdb/node-api`. (Sparkle stays: the owner chose it for the Mac again on 2026-12-02.)
