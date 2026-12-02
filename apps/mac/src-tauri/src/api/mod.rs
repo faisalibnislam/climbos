@@ -468,6 +468,12 @@ fn register_all(r: &mut Router) {
     endpoints::register(r);
     startup::register(r);
     // --- other slices below
+    // --- the window's job kinds in Rust (native-jobs)
+    crate::tasks::register(r);
+    // --- Admin › Data (native-data): the database-only climbos_data_* calls (data/routes.rs ROUTED)
+    crate::data::routes::register(r);
+    // --- team sync, sign-in, Settings › Team, the sync center and Admin › Devices (native-sync)
+    crate::runtime::routes::register(r);
 }
 
 static ROUTER: OnceLock<Router> = OnceLock::new();
@@ -502,4 +508,4 @@ pub fn handles(method: &str, path: &str) -> bool {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

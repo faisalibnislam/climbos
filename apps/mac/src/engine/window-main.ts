@@ -472,8 +472,8 @@ async function start(): Promise<void> {
   const keys = windowStatus.keys as WindowKeys;
   // Native PostgreSQL (1.5.00): the engine connects to its socket itself (the shell passes the address); on the PGlite
   // fallback it goes through the window as before (remote-pg.ts).
-  pg = process.env.CLIMBOS_PG_SOCKET
-    ? wrapLocalPg(await connectNative({ socketDir: process.env.CLIMBOS_PG_SOCKET, port: Number(process.env.CLIMBOS_PG_PORT ?? 5432), database: process.env.CLIMBOS_PG_DATABASE ?? "climbos", user: process.env.CLIMBOS_PG_USER ?? "climbos_app", mode: "pool", max: 6, applicationName: "climbos-engine" }))
+  pg = process.env.CLIMBOS_PG_SOCKET && windowStatus.db === "native"
+    ? wrapLocalPg(await connectNative({ socketDir: process.env.CLIMBOS_PG_SOCKET, port: Number(process.env.CLIMBOS_PG_PORT ?? 5432), database: process.env.CLIMBOS_PG_DATABASE ?? "climbos", user: process.env.CLIMBOS_PG_USER ?? "climbos_app", mode: "pool", max: 4, idleMs: 10_000, applicationName: "climbos-engine" }))
     : remotePg(shell);
   const schemaCache: { current: SchemaCache } = { current: await loadSchema(pg.db) };
   const auth = await LocalAuth.open(pg, join(DATA_DIR, "auth-key.json"), "climbos-local");

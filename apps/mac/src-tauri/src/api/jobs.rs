@@ -91,6 +91,9 @@ pub const JOBS_SCHEMA: &str = r#"
     return j;
   end;
   $$;
+  -- Queueing a job from code running as service_role (the outreach engine's defaultEnqueue) needs to see the schema;
+  -- add_job itself is security definer.
+  grant usage on schema graphile_worker to service_role;
 "#;
 
 const CLAIM_SQL: &str = "update graphile_worker.local_jobs set locked_at = now(), attempts = attempts + 1, updated_at = now()

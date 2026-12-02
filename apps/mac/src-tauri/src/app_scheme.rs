@@ -7,9 +7,10 @@
 //!
 //! - **Files**: the bundle (`dist-web/apps/web/desktop`, told by the engine's `app_ui` event), every other path gets
 //!   `index.html` with the pages' Content Security Policy (the engine computes it, static-ui.ts).
-//! - **Data** (`/rest/v1`, `/auth/v1`, `/storage/v1`): passed to the background window's data layer
-//!   (src/window/data-api.ts), which answers as the person signed in on this Mac. No cookie or token: the window
-//!   knows who is signed in, and only the main window showing this scheme may ask.
+//! - **Data** (`/rest/v1`, `/auth/v1`, `/storage/v1`): answered as the person signed in on this Mac by the Rust
+//!   gateway (gateway/mod.rs, through background.rs data_call), or by the background window's data layer
+//!   (src/window/data-api.ts) with `CLIMBOS_GATEWAY=window` or until the window is ready. No cookie or token: the
+//!   window says who is signed in, and only the main window showing this scheme may ask.
 //! - **The engine's endpoints** (`/__climbos/…`) and the RPCs it answers itself (the Directory, Admin › Data,
 //!   similar companies): passed to the engine as `app.request` on its stdin, answered on its stdout, also as the
 //!   person signed in (window-main.ts).

@@ -70,6 +70,7 @@ deadpool-postgres = { version = "0.14", default-features = false, features = ["r
 bytes = "1"
 # --- The API in Rust (src/api/, native-api): session tokens (ES256) and secret sealing (AES-256-GCM) with ring,
 # already in the tree through rustls; the login Keychain through security-framework (also already in the tree).
+# The gateway (src/gateway/, native-gateway) uses ring too: ES256 sessions and HMAC-signed storage links.
 ring = "0.17"
 security-framework = "3"
 # The job runner's crontab in local time (already in the tree through Tauri).
@@ -77,6 +78,12 @@ chrono = { version = "0.4", default-features = false, features = ["clock", "std"
 # The rank file's gzip (api/endpoints/ranks.rs); already in the tree.
 flate2 = "1"
 # --- end native-api
+# Admin › Data in Rust (src/data/, native-data branch; docs/native-rust-plan.md section 3): ids, folder walks and
+# checksums' hex (chrono comes with native-api), all already in the tree.
+uuid = { version = "1", features = ["v4"] }
+walkdir = "2"
+hex = "0.4"
+# --- native-sync: team sync, the relay and sign-in (src/sync/, src/account/, src/runtime/) use ring above too.
 # The Directory: DuckDB, imports, clean-up rules and the Tantivy index (directory/, stage 2).
 climbos-directory = { path = "directory" }
 
@@ -96,11 +103,18 @@ objc2-web-kit = { version = "0.3", features = ["block2", "WKContentRuleList", "W
 # Never part of the app: built only with --features models-cli.
 [features]
 models-cli = []
+# The Rust gateway over stdin/stdout for the parity tests (src/bin/climbos-gateway.rs); never part of the app.
+gateway-cli = []
 
 [[bin]]
 name = "climbos-models"
 path = "src/bin/climbos-models.rs"
 required-features = ["models-cli"]
+
+[[bin]]
+name = "climbos-gateway"
+path = "src/bin/climbos-gateway.rs"
+required-features = ["gateway-cli"]
 
 [profile.release]
 codegen-units = 1
@@ -120,5 +134,7 @@ opt-level = 3
 opt-level = 3
 
 [dev-dependencies]
+# Admin › Data's tests (src/data/): scratch folders; already in the tree.
+tempfile = "3"
 # net.rs tests run the async DNS and fetch on a multi-threaded runtime.
 tokio = { version = "1", features = ["rt-multi-thread"] }

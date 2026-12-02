@@ -118,6 +118,12 @@ pub fn stop_announce() -> Result<Value, String> {
 
 /// Starts browsing; events go to the engine through `emit` until `stop_browse` or `reset`.
 pub fn browse(app: &AppHandle, params: &Value, emit: fn(&AppHandle, Value)) -> Result<Value, String> {
+    let app = app.clone();
+    browse_with(params, std::sync::Arc::new(move |v| emit(&app, v)))
+}
+
+/// Starts browsing with events to a Rust function (the Rust LAN sync, src/sync/lan.rs).
+pub fn browse_with(params: &Value, emit: std::sync::Arc<dyn Fn(Value) + Send + Sync>) -> Result<Value, String> {
     let (ty, domain) = ty_domain(params)?;
     let receiver = with_state(|s| {
         if s.browsing.contains(&domain) {
@@ -128,7 +134,6 @@ pub fn browse(app: &AppHandle, params: &Value, emit: fn(&AppHandle, Value)) -> R
         Ok(Some(rx))
     })?;
     let Some(receiver) = receiver else { return Ok(Value::Null) };
-    let app = app.clone();
     std::thread::Builder::new()
         .name(format!("mdns-browse-{ty}"))
         .spawn(move || {
@@ -146,7 +151,6 @@ pub fn browse(app: &AppHandle, params: &Value, emit: fn(&AppHandle, Value)) -> R
                             .collect();
                         let fullname = info.get_fullname().to_string();
                         emit(
-                            &app,
                             json!({
                                 "topic": "mdns",
                                 "kind": "found",
@@ -161,7 +165,7 @@ pub fn browse(app: &AppHandle, params: &Value, emit: fn(&AppHandle, Value)) -> R
                         );
                     }
                     ServiceEvent::ServiceRemoved(_, fullname) => {
-                        emit(&app, json!({ "topic": "mdns", "kind": "lost", "type": ty, "fullname": fullname }));
+                        emit(json!({ "topic": "mdns", "kind": "lost", "type": ty, "fullname": fullname }));
                     }
                     ServiceEvent::SearchStopped(_) => break,
                     _ => {}
