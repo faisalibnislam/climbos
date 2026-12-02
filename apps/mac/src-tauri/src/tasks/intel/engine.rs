@@ -161,7 +161,7 @@ pub fn lookalike_sql() -> &'static str {
     ts_sql(include_str!("../../../../../worker/src/tasks/rescore.ts"), "export const LOOKALIKE_SQL = `")
 }
 
-async fn load_topics(q: &Tx, ws: &str) -> Result<Vec<Topic>, crate::db::DbError> {
+pub async fn load_topics(q: &Tx, ws: &str) -> Result<Vec<Topic>, crate::db::DbError> {
     let rows = q.query("select id, parent_id, kind, slug, name, keywords, workspace_id from public.intent_topics where (workspace_id is null or workspace_id = $1) and archived_at is null", &[json!(ws)]).await?;
     Ok(rows.iter().map(Topic::from_json).collect())
 }

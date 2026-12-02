@@ -25,6 +25,12 @@ pub mod registers;
 pub mod scores;
 pub mod signals;
 pub mod topics;
+// --- native-topics: topic groups and look-alikes (topic_refresh, topic_rebuild) and the profile re-rank.
+pub mod topic_groups;
+pub mod topic_task;
+#[cfg(test)]
+mod topic_parity;
+// --- end native-topics
 pub mod watch_http;
 // --- native-intel-D: watch_signals' rules and writes (not registered yet).
 pub mod ats_boards;

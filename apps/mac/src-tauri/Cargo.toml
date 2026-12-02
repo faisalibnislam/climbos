@@ -90,6 +90,9 @@ hex = "0.4"
 # --- native-outreach: time zones for the outreach engine's sending windows (src/tasks/outreach/time.rs), read from
 # macOS's /usr/share/zoneinfo like the window's Intl. Already in Cargo.lock (through serde_with); nothing new downloaded.
 jiff = { version = "=0.2.46", default-features = false, features = ["std", "tzdb-zoneinfo"] }
+# --- native-topics: NFKC for topic group words (packages/leads/src/topics/text.ts topicTokens). Already in Cargo.lock
+# (through idna); nothing new downloaded.
+unicode-normalization = "=0.1.26"
 # Reading mail (src/tasks/outreach/parse.rs): Stalwart's mail-parser (Apache-2.0 OR MIT), approved by the owner
 # 2026-12-03; full_encoding reads legacy charsets as the window's postal-mime does (encoding_rs, already in the tree).
 mail-parser = { version = "0.11", default-features = false, features = ["full_encoding"] }

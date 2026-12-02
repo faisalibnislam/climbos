@@ -144,6 +144,13 @@ import { suggestProblems } from "../../../../packages/leads/src/models/problems"
 import { checkExplanation, type ExplainInput, type ExplainRaw } from "../../../../packages/runs/src/ai/opportunity-explain";
 import type { CompanyProfile } from "../../../../packages/leads/src/profile/types";
 // --- end native-intel
+// --- native-topics: topic groups and look-alikes (topics.json).
+import {
+  centreBy, centreMeans, checkGroupLabel, clusterVectors, companyTopicText, describeGroups, groupLabelPrompt, keepGroupIds, knnExact, labelFromTerms, linkGroupToTopic,
+  lookalikes, minClusterSizeFor, nearestGroup, TermCounter, textLanguage, topicTextHash, topicTokens, type TopicSource,
+} from "../../../../packages/leads/src/topics/index";
+import type { Topic as IntelTopic } from "../../../../packages/leads/src/intel/index";
+// --- end native-topics
 
 vi.mock("@climbos/platform/mail", async () => await import("../../../../packages/platform/src/mail"));
 import { eligibility, idempotencyKey, render, schedule, sendGuard, unsubscribeHeaders, unsubscribeToken, type Contact, type Journey, type Step } from "../../../../packages/messaging/src/index";
@@ -684,6 +691,51 @@ const FUNCTIONS: Record<string, Record<string, (input: never) => unknown>> = {
     profileMatchText: (p: CompanyProfile | null) => profileMatchText(p),
   },
   // --- end native-intel
+  // --- native-topics
+  "topics.json": {
+    companyTopicText: (i: TopicSource) => companyTopicText(i),
+    topicTextHash: (t: string) => topicTextHash(t),
+    topicTokens: (t: string) => topicTokens(t),
+    textLanguage: (t: string) => textLanguage(t),
+    centreMeans: (i: { rows: number[][]; groups: string[]; dims: number }) => {
+      const m = centreMeans(Int8Array.from(i.rows.flat()), i.dims, i.groups);
+      const r = (a: Float32Array) => Array.from(a, (x) => Math.round(x * 1e5) / 1e5);
+      return { all: r(m.all), by: Object.fromEntries(Object.entries(m.by).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, v]) => [k, r(v)])) };
+    },
+    knnExact: (i: { rows: number[][]; dims: number; k: number }) => {
+      const r = knnExact(Int8Array.from(i.rows.flat()), i.dims, i.k);
+      return { idx: Array.from(r.idx), score: Array.from(r.score) };
+    },
+    clusterVectors: (i: { rows: number[][]; dims: number; k: number; minClusterSize: number; groups: string[] }) => {
+      const data = Int8Array.from(i.rows.flat());
+      const c = centreBy(data, i.dims, i.groups, centreMeans(data, i.dims, i.groups));
+      const r = clusterVectors(c, i.dims, knnExact(c, i.dims, i.k), { minClusterSize: i.minClusterSize });
+      return { labels: Array.from(r.labels), clusters: r.clusters };
+    },
+    describeGroups: (i: { rows: number[][]; dims: number; k: number; minClusterSize: number; groups: string[] }) => {
+      const data = Int8Array.from(i.rows.flat());
+      const c = centreBy(data, i.dims, i.groups, centreMeans(data, i.dims, i.groups));
+      const { labels, clusters } = clusterVectors(c, i.dims, knnExact(c, i.dims, i.k), { minClusterSize: i.minClusterSize });
+      const r = describeGroups(c, i.dims, labels, clusters);
+      return { groups: r.groups.map((g) => ({ members: g.members, centroid: Array.from(g.centroid), radius: g.radius, typical: g.typical })), fit: Array.from(r.fit) };
+    },
+    termCounter: (i: { companies: [number, string[]][]; groups: number }) => {
+      const t = new TermCounter(i.groups);
+      for (const [g, tokens] of i.companies) t.add(g, tokens);
+      return t.terms();
+    },
+    labelFromTerms: (t: string[]) => labelFromTerms(t),
+    checkGroupLabel: (i: { label: unknown; terms: string[] }) => checkGroupLabel(i.label, i.terms),
+    keepGroupIds: (i: { old: { id: string; members: string[] }[]; fresh: string[][] }) => keepGroupIds(i.old.map((o) => ({ id: o.id, members: new Set(o.members) })), i.fresh),
+    nearestGroup: (i: { v: number[]; groups: { centroid: number[]; radius: number }[] }) =>
+      nearestGroup(Int8Array.from(i.v), i.groups.map((g) => ({ centroid: Int8Array.from(g.centroid), radius: g.radius }))),
+    linkGroupToTopic: (i: { terms: string[]; centroid: number[] | null; topics: IntelTopic[]; topicVectors: { id: string; vector: number[] }[] }) => linkGroupToTopic(i.terms, i.centroid, i.topics, i.topicVectors),
+    lookalikes: (i: { ids: string[]; rows: number[][]; dims: number; seeds: string[] }) =>
+      [...lookalikes({ ids: i.ids, data: Int8Array.from(i.rows.flat()), dims: i.dims }, i.seeds)].map(([id, l]) => ({ id, ...l })),
+    groupLabelPrompt: (i: { terms: string[]; examples: string[] }) => groupLabelPrompt(i.terms, i.examples),
+    minClusterSizeFor: (xs: number[]) => xs.map(minClusterSizeFor),
+  },
+  // --- end native-topics
   "notification-emails.json": {
     notificationEmail: (i: { title: string; body: string | null; link: string | null; name: string | null; appUrl: string }) =>
       notificationEmail({ id: "x", user_id: "u", kind: "k", email: "a@b.test", title: i.title, body: i.body, link: i.link, name: i.name }, i.appUrl),
