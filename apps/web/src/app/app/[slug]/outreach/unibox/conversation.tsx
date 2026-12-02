@@ -73,9 +73,11 @@ export function Conversation({
     <div className="flex min-h-0 flex-1 flex-col">
       <header className="flex flex-wrap items-start justify-between gap-3 border-b border-line px-4 py-3 sm:px-5">
         <div className="flex min-w-0 items-start gap-2">
-          <Link href={backHref} scroll={false} aria-label="Back to conversations" className="-ml-1 grid size-8 shrink-0 place-items-center rounded-control text-fg-2 hover:bg-hover lg:hidden">
-            <IconChevronLeft className="size-4" />
-          </Link>
+          <Tooltip content="Back to conversations">
+            <Link href={backHref} scroll={false} aria-label="Back to conversations" className="-ml-1 grid size-8 shrink-0 place-items-center rounded-control text-fg-2 hover:bg-hover lg:hidden">
+              <IconChevronLeft className="size-4" />
+            </Link>
+          </Tooltip>
           <div className="min-w-0">
             <h2 className="truncate text-title font-semibold">{name}</h2>
             <p className="truncate text-xs text-fg-2">

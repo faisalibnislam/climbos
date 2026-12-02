@@ -17,9 +17,21 @@ export type StepLog = (line: string) => void;
 
 const stderrLog: StepLog = (line) => process.stderr.write(`${line}\n`);
 
+/** Steps running now (name → start time) and the last ones finished, for the window's startup view. */
+const running = new Map<string, number>();
+const finished: { name: string; ms: number }[] = [];
+
+export type StartupReport = { running: { name: string; ms: number }[]; finished: { name: string; ms: number }[] };
+
+/** What start-up is doing right now (GET /__climbos/startup, the desktop bundle's startup view). */
+export function startupReport(now = Date.now()): StartupReport {
+  return { running: [...running].map(([name, t]) => ({ name, ms: now - t })), finished: finished.slice(-40) };
+}
+
 /** Runs one start-up step: logged with its time, and rejected with StartupStepTimeout after `limitMs`. */
 export async function startupStep<T>(name: string, limitMs: number, run: () => Promise<T> | T, log: StepLog = stderrLog): Promise<T> {
   const t0 = Date.now();
+  running.set(name, t0);
   let timer: ReturnType<typeof setTimeout> | undefined;
   let outcome = "";
   try {
@@ -33,6 +45,9 @@ export async function startupStep<T>(name: string, limitMs: number, run: () => P
     throw e;
   } finally {
     clearTimeout(timer);
+    running.delete(name);
+    finished.push({ name, ms: Date.now() - t0 });
+    if (finished.length > 80) finished.splice(0, finished.length - 40);
     log(`[engine] step ${name} ${Date.now() - t0} ms${outcome}`);
   }
 }

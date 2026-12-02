@@ -118,15 +118,19 @@ async function CalendarContent({ params, searchParams }: { params: Params; searc
           <section aria-labelledby="calendar-range" className="min-w-0 overflow-hidden rounded-card border border-line bg-surface">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-3 py-2">
               <div className="flex flex-wrap items-center gap-1">
-                <Link href={href(view, shift(anchor, view, -1))} className={buttonClass("ghost", "sm", "w-7 px-0")} aria-label={view === "month" ? "Previous month" : "Previous week"}>
-                  <IconArrowRight className="rotate-180" />
-                </Link>
+                <Tooltip content={view === "month" ? "Previous month" : "Previous week"}>
+                  <Link href={href(view, shift(anchor, view, -1))} className={buttonClass("ghost", "sm", "w-7 px-0")} aria-label={view === "month" ? "Previous month" : "Previous week"}>
+                    <IconArrowRight className="rotate-180" />
+                  </Link>
+                </Tooltip>
                 <Link href={href(view, today)} className={buttonClass("secondary", "sm")}>
                   Today
                 </Link>
-                <Link href={href(view, shift(anchor, view, 1))} className={buttonClass("ghost", "sm", "w-7 px-0")} aria-label={view === "month" ? "Next month" : "Next week"}>
-                  <IconArrowRight />
-                </Link>
+                <Tooltip content={view === "month" ? "Next month" : "Next week"}>
+                  <Link href={href(view, shift(anchor, view, 1))} className={buttonClass("ghost", "sm", "w-7 px-0")} aria-label={view === "month" ? "Next month" : "Next week"}>
+                    <IconArrowRight />
+                  </Link>
+                </Tooltip>
                 <h2 id="calendar-range" className="ml-2 text-section-title">
                   {rangeLabel(anchor, view)}
                 </h2>

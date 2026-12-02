@@ -3,6 +3,7 @@
 import { useId, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { buttonClass } from "./styles";
 import { IconFile, IconUpload, IconX } from "@/components/icons";
+import { Tooltip } from "./tooltip";
 
 /** "image/*,.csv" → a check for one file's type. */
 export function acceptsFile(file: { name: string; type: string }, accept?: string) {
@@ -138,9 +139,11 @@ export function FileDrop({
             <IconFile className="shrink-0 text-fg-3" />
             <span className="min-w-0 truncate font-medium text-fg">{files.length === 1 ? files[0]!.name : `${files.length} files`}</span>
             <span className="shrink-0 text-xs text-fg-2 tnum">{formatBytes(files.reduce((s, f) => s + f.size, 0))}</span>
-            <button type="button" onClick={clear} aria-label="Remove file" className="grid size-6 shrink-0 place-items-center rounded-chip text-fg-3 hover:bg-hover hover:text-fg">
-              <IconX className="size-3.5" />
-            </button>
+            <Tooltip content="Remove file">
+              <button type="button" onClick={clear} aria-label="Remove file" className="grid size-6 shrink-0 place-items-center rounded-chip text-fg-3 hover:bg-hover hover:text-fg">
+                <IconX className="size-3.5" />
+              </button>
+            </Tooltip>
           </div>
         ) : (
           <>

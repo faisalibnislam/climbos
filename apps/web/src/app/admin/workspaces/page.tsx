@@ -8,6 +8,8 @@ import { PAGE_SIZE } from "../constants";
 import { cap, day, num } from "../format";
 import { SearchBox } from "../search-box";
 import { Pager, Primary, TableSkeleton, pageNumber, param } from "../shell";
+import { CLIMBOS_LOCAL } from "@/lib/supabase/env";
+import { Tooltip } from "@/components/ui/tooltip";
 
 export const metadata: Metadata = { title: "Workspaces" };
 
@@ -16,7 +18,10 @@ type SP = Promise<Record<string, string | string[] | undefined>>;
 export default function AdminWorkspaces({ searchParams }: { searchParams: SP }) {
   return (
     <>
-      <PageHeader title="Workspaces" description="Open a workspace to change its plan, grant credits or suspend it." />
+      <PageHeader
+        title="Workspaces"
+        description={CLIMBOS_LOCAL ? "Open a workspace to see its members, keys, AI and sending, or to suspend it." : "Open a workspace to change its plan, grant credits or suspend it."}
+      />
       <PageBody>
         <Suspense fallback={<TableSkeleton />}>
           <WorkspacesContent searchParams={searchParams} />
@@ -28,7 +33,7 @@ export default function AdminWorkspaces({ searchParams }: { searchParams: SP }) 
 
 type Row = AdminWorkspace;
 
-const columns: Column<Row>[] = [
+const allColumns: Column<Row>[] = [
   {
     key: "name",
     header: "Workspace",
@@ -56,6 +61,9 @@ const columns: Column<Row>[] = [
   { key: "created", header: "Created", priority: 3, cell: (w) => day(w.created_at) },
 ];
 
+// Plans and credits are climbos.app's; the Mac app is the team's own (docs/ux-audit.md, decision 5).
+const columns = CLIMBOS_LOCAL ? allColumns.filter((c) => c.key !== "plan" && c.key !== "credits") : allColumns;
+
 async function WorkspacesContent({ searchParams }: { searchParams: SP }) {
   const sp = await searchParams;
   const q = param(sp, "q");
@@ -74,9 +82,11 @@ async function WorkspacesContent({ searchParams }: { searchParams: SP }) {
         rowKey={(w) => w.id}
         count={total ? `${num(total)} ${total === 1 ? "workspace" : "workspaces"}` : undefined}
         actions={(w) => (
-          <Link href={`/admin/workspaces/${w.id}`} aria-label={`Open ${w.name}`} className="inline-grid size-8 place-items-center rounded-control text-fg-3 hover:bg-hover hover:text-fg">
-            <IconArrowRight />
-          </Link>
+          <Tooltip content={`Open ${w.name}`}>
+            <Link href={`/admin/workspaces/${w.id}`} aria-label={`Open ${w.name}`} className="inline-grid size-8 place-items-center rounded-control text-fg-3 hover:bg-hover hover:text-fg">
+              <IconArrowRight />
+            </Link>
+          </Tooltip>
         )}
         empty={
           <EmptyState

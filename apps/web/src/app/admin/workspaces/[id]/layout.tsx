@@ -4,6 +4,7 @@ import { getWorkspace } from "@/lib/admin";
 import { day } from "../../format";
 import { orNotFound, workspaceId } from "../../shell";
 import { WorkspaceTabs } from "./tabs";
+import { CLIMBOS_LOCAL } from "@/lib/supabase/env";
 
 const CRUMB = [{ label: "Workspaces", href: "/admin/workspaces" }];
 
@@ -29,7 +30,8 @@ async function Header({ params }: { params: Promise<{ id: string }> }) {
       breadcrumb={CRUMB}
       title={w.name}
       tags={w.suspended_at ? <Pill tone="bad">Suspended {day(w.suspended_at)}</Pill> : <Pill tone="good">Active</Pill>}
-      description={`climbos.app/app/${w.slug}, created ${day(w.created_at)}`}
+      // The Mac app has no climbos.app address for a workspace (docs/ux-audit.md, finding 29).
+      description={`${CLIMBOS_LOCAL ? "" : "climbos.app"}/app/${w.slug}, created ${day(w.created_at)}`}
       tabs={<WorkspaceTabs id={id} />}
     />
   );

@@ -1,23 +1,21 @@
 import type { Metadata } from "next";
 import { Fragment, Suspense } from "react";
-import { ButtonLink, Field, PageHeader, PageSkeleton, Section, inputClass } from "@/components/ui";
+import { ButtonLink, PageHeader, PageSkeleton, Section } from "@/components/ui";
 import { getSettings, type PlatformSetting } from "@/lib/admin";
 import { PLANS } from "@/lib/plans";
-import { saveSetting } from "@/app/admin-actions";
-import { ActionForm } from "../action-form";
 import { when } from "../format";
 import { isOwner } from "../gate";
-import { SendingLimitsForm } from "./limits-form";
 import { CLIMBOS_LOCAL } from "@/lib/supabase/env";
 import { RankFileControl } from "./rank-file";
 import { rankFileState } from "../rank-file-actions";
-import { BooleanSetting, EmailListSetting, NumberSetting, PlanNumbersSetting, SettingRow } from "./setting-fields";
+import { AddSettingForm, AdvancedSettings, BooleanSetting, EmailListSetting, JsonSetting, NumberSetting, PlanNumbersSetting, SendingLimitsCard, SettingRow } from "./setting-fields";
 import { DATA_SOURCE_SETTINGS } from "@/lib/data-sources";
 
 export const metadata: Metadata = { title: "Settings" };
 
-// Plain names and one line of help for the settings staff know. The raw key
-// stays visible, small, for support.
+// Plain names and one line of help for the settings Admins know. Every field
+// saves itself (setting-fields.tsx); raw keys, settings without a typed editor
+// and new keys are under Advanced (docs/ux-audit.md, decision 6).
 const KNOWN: Record<string, { label: string; description: string; group: "access" | "allowances" | "admins" }> = {
   signups_open: { label: "Anyone can sign up", description: "Off keeps climbOS invite-only: invitees, approved demo requests and allowed emails only.", group: "access" },
   outreach_managed_enabled: { label: "Managed outreach sending", description: "climbOS sending mailboxes beside each workspace's own Gmail or Outlook. On since the legal review (2026-12-01).", group: "access" },
@@ -43,6 +41,8 @@ const ELSEWHERE = new Set([
   "directory_monthly_reveal_cap",
   "local_models",
   ...DATA_SOURCE_SETTINGS,
+  // Plan credit tiers are climbos.app's; the Mac app has no plans (docs/ux-audit.md, decision 6).
+  ...(CLIMBOS_LOCAL ? ["monthly_credits"] : []),
 ]);
 
 const MANAGED_ON = {
@@ -68,7 +68,7 @@ const isNumberMap = (v: unknown): v is Record<string, number> =>
   Boolean(v) && typeof v === "object" && !Array.isArray(v) && Object.values(v as object).every((x) => typeof x === "number");
 const isStringList = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === "string");
 
-/** The typed editor for one setting, or null when it has no typed editor (shown as JSON instead). */
+/** The typed editor for one setting, or null when it has none (it is edited as JSON under Advanced). */
 function editorFor(s: PlatformSetting, owner: boolean) {
   const label = KNOWN[s.key]?.label ?? s.key;
   if (typeof s.value === "boolean") {
@@ -82,7 +82,7 @@ function editorFor(s: PlatformSetting, owner: boolean) {
   return null;
 }
 
-function Rows({ settings, owner }: { settings: PlatformSetting[]; owner: boolean }) {
+function Rows({ settings, owner, raw = false }: { settings: PlatformSetting[]; owner: boolean; raw?: boolean }) {
   return (
     <div className="flex flex-col divide-y divide-line">
       {settings.map((s) => {
@@ -93,12 +93,13 @@ function Rows({ settings, owner }: { settings: PlatformSetting[]; owner: boolean
           <SettingRow
             key={s.key}
             settingKey={s.key}
+            rawKey={raw}
             label={known?.label ?? s.key}
-            description={known?.description ?? (owner ? "No typed editor. Save a new value with Add a setting, under the same name." : "No typed editor.")}
+            description={known?.description ?? "No typed editor yet."}
             changed={changedLine(s)}
             control={inline ? editor : null}
           >
-            {inline ? null : editor ?? <pre className="overflow-x-auto rounded-chip bg-surface-2 p-3 font-mono text-code text-fg-2">{JSON.stringify(s.value, null, 2)}</pre>}
+            {inline ? null : (editor ?? <JsonSetting settingKey={s.key} value={s.value} disabled={!owner} />)}
           </SettingRow>
         );
       })}
@@ -114,9 +115,8 @@ async function SettingsContent() {
   const other = listed.filter((s) => !KNOWN[s.key]);
   const groups = [
     { id: "access", title: "Access and sending", rows: group("access") },
-    { id: "allowances", title: "Credits and allowances", rows: group("allowances") },
+    { id: "allowances", title: CLIMBOS_LOCAL ? "Allowances" : "Credits and allowances", rows: group("allowances") },
     { id: "admins", title: "Admins", rows: group("admins") },
-    { id: "other", title: "Other settings", rows: other },
   ].filter((g) => g.rows.length);
   // Source switches live only in Admin › Data sources; this card points there and keeps Common Crawl's rank file.
   const sources = (
@@ -164,10 +164,22 @@ async function SettingsContent() {
             {i === sourcesAfter ? sources : null}
           </Fragment>
         ))}
+        <AdvancedSettings>
+          {other.length ? <Rows settings={other} owner={owner} raw /> : <p className="px-4 py-4 text-ui text-fg-2">Every setting has a typed editor above.</p>}
+          {owner ? (
+            <div className="flex flex-col gap-3 border-t border-line px-4 py-4">
+              <div className="flex flex-col gap-0.5">
+                <h3 className="text-ui font-medium">Add a setting</h3>
+                <p className="text-meta text-fg-2">For a new key. An existing name asks before its value is replaced.</p>
+              </div>
+              <AddSettingForm existing={settings.map((s) => s.key)} />
+            </div>
+          ) : null}
+        </AdvancedSettings>
       </div>
       {owner ? (
         <div className="flex flex-col gap-3">
-          <SendingLimitsForm
+          <SendingLimitsCard
             limits={{
               journeyDailyCap: numberSetting(settings, "journey_daily_cap", 50),
               outreachDailyDefault: numberSetting(settings, "outreach_daily_default", 10),
@@ -175,16 +187,6 @@ async function SettingsContent() {
               quiet: quietSetting(settings),
             }}
           />
-          <Section title="Add a setting" description="For a new key. Saving an existing name replaces its value." card>
-            <ActionForm action={saveSetting} submit="Save setting" pending="Saving…" variant="secondary">
-              <Field label="Name" hint="Lowercase letters, numbers and underscores.">
-                <input name="key" required pattern="[a-z][a-z0-9_]{0,62}" placeholder="max_seats_per_plan" className={`${inputClass} font-mono`} />
-              </Field>
-              <Field label="Value" hint='JSON: a number, true or false, "text" in quotes, or an object.'>
-                <input name="value" required placeholder='{"pro": 10}' spellCheck={false} autoComplete="off" className={`${inputClass} font-mono`} />
-              </Field>
-            </ActionForm>
-          </Section>
         </div>
       ) : null}
     </div>

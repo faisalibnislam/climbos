@@ -21,11 +21,14 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           <Logo href="/admin" />
           <Pill tone="info">Admin</Pill>
         </div>
-        <Suspense fallback={<NavSkeleton />}>
-          <StaffOnly>
-            <AdminNav />
-          </StaffOnly>
-        </Suspense>
+        {/* The nav scrolls on its own when the window is short; the account row stays at the bottom. */}
+        <div className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1 pb-1 [scrollbar-width:thin]">
+          <Suspense fallback={<NavSkeleton />}>
+            <StaffOnly>
+              <AdminNav />
+            </StaffOnly>
+          </Suspense>
+        </div>
         <Suspense fallback={null}>
           <Account />
         </Suspense>

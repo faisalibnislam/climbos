@@ -15,6 +15,7 @@ import { MobileUnreadBadge, SidebarSlugGuard } from "./sidebar-guard";
 import { ThemeSync } from "./theme-sync";
 import { WorkspaceSwitcher } from "./workspace-switcher";
 import { BILLING_HIDDEN } from "@/lib/billing-hidden";
+import { PendingProgress } from "@/components/progress";
 
 /**
  * The workspace's own parts of the sidebar, rendered by the @sidebar slot:
@@ -118,7 +119,12 @@ export function ShellSkeleton() {
         ))}
       </aside>
       <div className="flex min-w-0 flex-1 flex-col sm:p-2 md:pl-0">
-        <div className="min-h-full flex-1 bg-surface sm:rounded-panel sm:border sm:border-line" />
+        {/* Never a blank panel (docs/ux-audit.md, finding 31): what's loading, with a bar, once it takes a moment. */}
+        <div className="min-h-full flex-1 bg-surface p-gutter sm:rounded-panel sm:border sm:border-line">
+          <div className="skeleton-delay max-w-md">
+            <PendingProgress pending stages={["Opening your workspace", "Opening your workspace is slow. Big workspaces take a few seconds."]} expectedMs={4_000} title="Opening your workspace" />
+          </div>
+        </div>
       </div>
     </div>
   );

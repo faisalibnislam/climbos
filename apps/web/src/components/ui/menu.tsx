@@ -2,8 +2,29 @@
 
 import { ContextMenu as BaseContext } from "@base-ui/react/context-menu";
 import { Menu as Base } from "@base-ui/react/menu";
-import type { ReactElement, ReactNode } from "react";
+import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { groupLabelClass, itemClass, layerClass, popupClass, separatorClass } from "./styles";
+import { Tooltip } from "./tooltip";
+
+/** Whether a node shows any words (an icon-only trigger shows none). */
+function hasText(n: ReactNode): boolean {
+  if (n === null || n === undefined || typeof n === "boolean") return false;
+  if (typeof n === "string") return n.trim().length > 0;
+  if (typeof n === "number" || typeof n === "bigint") return true;
+  if (Array.isArray(n)) return n.some(hasText);
+  if (isValidElement(n)) return hasText((n.props as { children?: ReactNode }).children);
+  return false;
+}
+
+/**
+ * The tooltip an icon-only trigger ("⋯") gets: its aria-label, as DESIGN.md asks (an icon-only button has an
+ * aria-label and a Tooltip with the same words). A trigger with words gets none.
+ */
+export function triggerTooltip(trigger: ReactElement): string | null {
+  const props = trigger.props as { "aria-label"?: unknown; children?: ReactNode };
+  const label = props["aria-label"];
+  return typeof label === "string" && label.trim() && !hasText(props.children) ? label : null;
+}
 
 type Side = "top" | "bottom" | "left" | "right";
 type Align = "start" | "center" | "end";
@@ -18,16 +39,27 @@ export function DropdownMenu({
   side = "bottom",
   align = "start",
   className = "",
+  tooltip,
 }: {
   trigger: ReactElement;
   children: ReactNode;
   side?: Side;
   align?: Align;
   className?: string;
+  /** The trigger's tooltip. Icon-only triggers get their aria-label by default; false for none. */
+  tooltip?: ReactNode | false;
 }) {
+  const tip = tooltip === undefined ? triggerTooltip(trigger) : tooltip;
+  const button = <Base.Trigger render={trigger} />;
   return (
     <Base.Root modal={false}>
-      <Base.Trigger render={trigger} />
+      {tip ? (
+        <Tooltip content={tip} className="inline-flex shrink-0">
+          {button}
+        </Tooltip>
+      ) : (
+        button
+      )}
       <Base.Portal>
         <Base.Positioner className={layerClass} side={side} align={align} sideOffset={4} collisionPadding={8}>
           <Base.Popup className={`${popupClass} min-w-44 max-w-[min(20rem,var(--available-width))] p-1 ${className}`}>{children}</Base.Popup>

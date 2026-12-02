@@ -7,6 +7,7 @@ import { saveSidebar, type SidebarState } from "@/lib/sidebar-state";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { SideTip } from "./sidebar-tooltip";
+import { Tooltip } from "@/components/ui/tooltip";
 
 export const PALETTE_EVENT = "climbos:open-palette";
 
@@ -221,27 +222,31 @@ export function SidebarFrame({
     <SidebarContext.Provider value={{ compact, folded: state.folded, toggleGroup }}>
       {/* Phones: a top bar with the menu, search and notifications (the slot adds the unread count). */}
       <header className="sticky top-0 z-30 flex h-12 shrink-0 items-center gap-1 border-b border-line bg-shell/90 px-2 backdrop-blur md:hidden">
-        <button
-          ref={menuButton}
-          type="button"
-          onClick={() => setOpen(true)}
-          aria-label="Open menu"
-          aria-expanded={open}
-          aria-controls="workspace-sidebar"
-          className="grid size-11 place-items-center rounded-control text-fg-2 hover:bg-hover hover:text-fg active:bg-press"
-        >
-          <IconMenu />
-        </button>
+        <Tooltip content="Open menu">
+          <button
+            ref={menuButton}
+            type="button"
+            onClick={() => setOpen(true)}
+            aria-label="Open menu"
+            aria-expanded={open}
+            aria-controls="workspace-sidebar"
+            className="grid size-11 place-items-center rounded-control text-fg-2 hover:bg-hover hover:text-fg active:bg-press"
+          >
+            <IconMenu />
+          </button>
+        </Tooltip>
         <div className="min-w-0 flex-1 pl-1">{brand}</div>
-        <button
-          type="button"
-          onClick={openPalette}
-          aria-label="Search"
-          aria-haspopup="dialog"
-          className="grid size-11 place-items-center rounded-control text-fg-2 hover:bg-hover hover:text-fg active:bg-press"
-        >
-          <IconSearch />
-        </button>
+        <Tooltip content="Search">
+          <button
+            type="button"
+            onClick={openPalette}
+            aria-label="Search"
+            aria-haspopup="dialog"
+            className="grid size-11 place-items-center rounded-control text-fg-2 hover:bg-hover hover:text-fg active:bg-press"
+          >
+            <IconSearch />
+          </button>
+        </Tooltip>
         <MobileBellLink />
       </header>
 
@@ -274,9 +279,11 @@ export function SidebarFrame({
         )}
         <div className="flex items-center self-center [grid-area:toggle]">
           {mobile ? (
-            <button ref={closeButton} type="button" onClick={closeAndReturn} aria-label="Close menu" className={iconButton}>
-              <IconX />
-            </button>
+            <Tooltip content="Close menu">
+              <button ref={closeButton} type="button" onClick={closeAndReturn} aria-label="Close menu" className={iconButton}>
+                <IconX />
+              </button>
+            </Tooltip>
           ) : (
             collapseButton
           )}
@@ -295,13 +302,15 @@ function MobileBellLink() {
   const params = useParams<{ slug?: string }>();
   if (typeof params?.slug !== "string") return null;
   return (
-    <Link
-      href={`/app/${params.slug}/notifications`}
-      aria-label="Notifications"
-      className="relative grid size-11 place-items-center rounded-control text-fg-2 hover:bg-hover hover:text-fg active:bg-press"
-    >
-      <IconBell />
-      <span id={MOBILE_BADGE_ID} className="contents" />
-    </Link>
+    <Tooltip content="Notifications">
+      <Link
+        href={`/app/${params.slug}/notifications`}
+        aria-label="Notifications"
+        className="relative grid size-11 place-items-center rounded-control text-fg-2 hover:bg-hover hover:text-fg active:bg-press"
+      >
+        <IconBell />
+        <span id={MOBILE_BADGE_ID} className="contents" />
+      </Link>
+    </Tooltip>
   );
 }

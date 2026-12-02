@@ -16,6 +16,7 @@ import { NumberInput } from "@/components/ui/number-input";
 import { Spinner } from "@/components/ui/spinner";
 import { buttonClass, inputClass, layerClass, popupClass } from "@/components/ui/styles";
 import { PendingProgress } from "@/components/progress";
+import { Tooltip } from "@/components/ui/tooltip";
 
 export type SmartSearchBoxProps = {
   value: string;
@@ -150,14 +151,16 @@ function ChipTag({ chip, onRemove, onEdit }: { chip: Chip; onRemove: () => void;
           </Popover.Positioner>
         </Popover.Portal>
       </Popover.Root>
-      <button
-        type="button"
-        onClick={onRemove}
-        aria-label={`Remove ${text}`}
-        className="grid size-5 shrink-0 place-items-center rounded-tiny text-current opacity-70 outline-none hover:bg-hover hover:opacity-100 focus-visible:ring-2 focus-visible:ring-sage"
-      >
-        <IconX className="size-3" />
-      </button>
+      <Tooltip content={`Remove ${text}`}>
+        <button
+          type="button"
+          onClick={onRemove}
+          aria-label={`Remove ${text}`}
+          className="grid size-5 shrink-0 place-items-center rounded-tiny text-current opacity-70 outline-none hover:bg-hover hover:opacity-100 focus-visible:ring-2 focus-visible:ring-sage"
+        >
+          <IconX className="size-3" />
+        </button>
+      </Tooltip>
     </span>
   );
 }

@@ -5,13 +5,14 @@ import { IconBuilding, IconUsers } from "@/components/icons";
 import { getOverview } from "@/lib/admin";
 import { PLANS } from "./constants";
 import { cap, num } from "./format";
+import { CLIMBOS_LOCAL } from "@/lib/supabase/env";
 
 export const metadata: Metadata = { title: "Overview" };
 
 export default function AdminOverview() {
   return (
     <>
-      <PageHeader title="Overview" description="Everyone on climbOS at a glance." />
+      <PageHeader title="Overview" description={CLIMBOS_LOCAL ? "Your team and its workspaces at a glance." : "Everyone on climbOS at a glance."} />
       <Suspense fallback={<PageSkeleton tiles={4} rows={5} />}>
         <OverviewContent />
       </Suspense>
@@ -29,38 +30,45 @@ async function OverviewContent() {
 
   return (
     <PageBody width="dashboard">
-      <Section title="People and workspaces">
+      {/* The Mac app (docs/ux-audit.md, decision 5): the team's own app, so no plans, credits or sign-up list. */}
+      <Section title={CLIMBOS_LOCAL ? "Team and workspaces" : "People and workspaces"}>
         <StatGrid count={4}>
-          <Stat icon={<IconUsers />} label="Users" value={num(o.users)} delta={week(o.users_new_7d)} href="/admin/users" />
+          <Stat icon={<IconUsers />} label={CLIMBOS_LOCAL ? "People" : "Users"} value={num(o.users)} delta={week(o.users_new_7d)} href={CLIMBOS_LOCAL ? "/admin/admins" : "/admin/users"} />
           <Stat label="Active in the last 7 days" value={num(o.users_active_7d)} delta={o.users_suspended ? { label: `${num(o.users_suspended)} suspended`, tone: "bad" } : undefined} />
           <Stat icon={<IconBuilding />} label="Workspaces" value={num(o.workspaces)} delta={week(o.workspaces_new_7d)} href="/admin/workspaces" />
           <Stat label="Suspended workspaces" value={num(o.workspaces_suspended)} />
         </StatGrid>
       </Section>
       <Section title="Usage">
-        <StatGrid count={4}>
-          <Stat label="Credits granted" value={num(o.credits_granted)} delta={o.credits_granted_by_staff ? { label: `${num(o.credits_granted_by_staff)} by staff`, tone: "neutral" } : undefined} />
-          <Stat label="Credits used" value={num(o.credits_used)} />
+        <StatGrid count={CLIMBOS_LOCAL ? 2 : 4}>
+          {CLIMBOS_LOCAL ? null : (
+            <>
+              <Stat label="Credits granted" value={num(o.credits_granted)} delta={o.credits_granted_by_staff ? { label: `${num(o.credits_granted_by_staff)} by staff`, tone: "neutral" } : undefined} />
+              <Stat label="Credits used" value={num(o.credits_used)} />
+            </>
+          )}
           <Stat label="Site audits run" value={num(o.audits_run)} />
           <Stat label="Leads stored" value={num(o.leads_stored)} />
         </StatGrid>
       </Section>
-      <Section title="Workspaces by plan" card>
-        <ul className="flex flex-col gap-1">
-          {plans.map((p) => {
-            const n = Number(o.plans[p] ?? 0);
-            return (
-              <li key={p} className="grid h-8 grid-cols-[88px_minmax(0,1fr)_56px] items-center gap-3 text-ui">
-                <span className="text-fg-2">{cap(p)}</span>
-                <span className="h-2 overflow-hidden rounded-full bg-hover" aria-hidden="true">
-                  <span className="block h-full rounded-full bg-leaf" style={{ width: `${(n / max) * 100}%` }} />
-                </span>
-                <span className="tnum text-right font-medium">{num(n)}</span>
-              </li>
-            );
-          })}
-        </ul>
-      </Section>
+      {CLIMBOS_LOCAL ? null : (
+        <Section title="Workspaces by plan" card>
+          <ul className="flex flex-col gap-1">
+            {plans.map((p) => {
+              const n = Number(o.plans[p] ?? 0);
+              return (
+                <li key={p} className="grid h-8 grid-cols-[88px_minmax(0,1fr)_56px] items-center gap-3 text-ui">
+                  <span className="text-fg-2">{cap(p)}</span>
+                  <span className="h-2 overflow-hidden rounded-full bg-hover" aria-hidden="true">
+                    <span className="block h-full rounded-full bg-leaf" style={{ width: `${(n / max) * 100}%` }} />
+                  </span>
+                  <span className="tnum text-right font-medium">{num(n)}</span>
+                </li>
+              );
+            })}
+          </ul>
+        </Section>
+      )}
     </PageBody>
   );
 }

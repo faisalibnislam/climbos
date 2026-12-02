@@ -37,11 +37,14 @@ export function useAutosave<V>({
   save,
   validate,
   delay,
+  equals,
 }: {
   initial: V;
   save: (value: V) => Promise<SaveResult>;
   validate?: (value: V) => string | null;
   delay?: number;
+  /** For object values: when two values are the same (default Object.is). */
+  equals?: (a: V, b: V) => boolean;
 }) {
   const [state, setState] = useState<AutosaveState>({ status: "idle" });
   // The latest save and validate, read when a save runs (not during render).
@@ -52,6 +55,7 @@ export function useAutosave<V>({
       saver: createAutosaver<V>({
         initial,
         delay,
+        equals,
         save: (v) => latest.save(v),
         validate: (v) => latest.validate?.(v) ?? null,
         onState: setState,

@@ -60,14 +60,14 @@ Severity: **High** means a rule broken or a flow that misleads or loses work; **
 | 21 | Business profile | Two "who buys" fields (the plan's sentence and Who buys) with a confusing hint. | Low | **Fixed.** The first is "Your customers, in a sentence", and its hint says what each one is for. |
 | 22 | Company page header | The ⋯ menu sat between Create deal and Enrich. | Low | **Fixed.** Enrich, Check buying intent, Create deal, then ⋯. |
 | 23 | Manual run dialog | Off-scale title and subtitle sizes. | Low | **Fixed** (part of #11). |
-| 24 | Admin › Settings | Per-field Save buttons (Save, Save credits, Save emails, Save limits, Save setting) instead of autosave; raw setting keys; a JSON value editor; plan credit tiers. | High | **Open.** Needs autosave fields and an "Advanced" disclosure for the raw list. See Decisions 6. |
+| 24 | Admin › Settings | Per-field Save buttons (Save, Save credits, Save emails, Save limits, Save setting) instead of autosave; raw setting keys; a JSON value editor; plan credit tiers. | High | **Fixed** (`feat/admin-polish`, decision 6). Every field autosaves with Saving / Saved / Couldn't save · Retry (numbers after a pause or on blur, switches and email tags at once, Sending limits as one card); no Save buttons, here or in Data sources. Raw keys, settings without a typed editor (as autosaving JSON) and Add a setting are under "Advanced (raw settings)" (the app's `Disclosure`). Monthly credits per plan is hidden on the Mac. Replacing an existing key and turning on managed sending ask in the app's dialog. |
 | 25 | Leads › Duplicates, Admin › Directory duplicates | Merges can't be undone. | High | **Open** (known). Needs a merge log and undo in the engine. See Decisions 7. |
 | 26 | Leads › Settings | One page about 7,000 px tall at 1280: scoring, signal weights, watches, opportunity weights, monitoring, alerts, topics. | Medium | **Open.** Proposed section nav, see Decisions 4. |
 | 27 | Leads | Nine tabs, with Signals, Intent, Tenders and Opportunities overlapping. Signals has its own Signals / Mentions / Alerts switch, and People sits after Tenders. | Medium | **Open.** See Decisions 1. |
 | 28 | Company page | Eleven tabs. | Medium | **Open.** See Decisions 3. |
-| 29 | Admin | Web-era SaaS pages in the Mac app: Demo requests, Users, Workspaces with plans, credit grants and Change plan, "Workspaces by plan", and a climbos.app URL on each workspace. | Medium | **Open.** See Decisions 5. |
-| 30 | All row menus | The icon-only ⋯ buttons have an aria-label but no Tooltip. | Medium | **Open.** Needs the Tooltip to wrap Base UI's menu trigger without breaking it; one shared change in `toolbar.tsx`'s MoreGlyph trigger. |
-| 31 | App start | A cold load shows the sidebar skeleton and an empty panel for about 1 s, with no progress or words. | Medium | **Open.** Only on launch or a full reload (in-app navigation keeps the shell). Suggest a panel skeleton with "Opening climbOS…" after 0.5 s. |
+| 29 | Admin | Web-era SaaS pages in the Mac app: Demo requests, Users, Workspaces with plans, credit grants and Change plan, "Workspaces by plan", and a climbos.app URL on each workspace. | Medium | **Fixed** (`feat/admin-polish`, decision 5). The Mac Admin has Overview plus five sections (Team and access, Data, Sending, AI and Macs, System). Demo requests and Users are gone from it, and their old addresses redirect (Users to Team, Demo requests to Overview) through their `page.desktop.tsx`; plans, credits, "Workspaces by plan" and the climbos.app address are hidden on Overview and the workspace pages. The web console keeps all of them. |
+| 30 | All row menus | The icon-only ⋯ buttons have an aria-label but no Tooltip. | Medium | **Fixed** (`feat/admin-polish`). `DropdownMenu` gives any icon-only trigger its aria-label as a `Tooltip` (every ⋯ menu, `LinkMenu` included); 18 other icon-only buttons across the app were wrapped (calendar arrows, sheet and dialog close, chip and file remove buttons, the phone top bar, sync center back, Admin workspace arrows). Left for the Leads branch, whose files it owns: Take out of list (company page), Remove technology (Companies filters), the directory search chips and close. |
+| 31 | App start | A cold load shows the sidebar skeleton and an empty panel for about 1 s, with no progress or words. | Medium | **Fixed** (`feat/admin-polish`). A startup view in the desktop bundle's `index.html` (shell colour at once, words and bar after 0.5 s): "Loading climbOS" while the code loads, then "Opening your data", then "Opening this page" until the first page's skeletons are gone, or the engine's own step while it is still starting (`GET /__climbos/startup`: "Starting background work", "Starting sync", "Checking your sign-in"), with a slow note per step after 3 s. Step times go to the engine log (`[window] info …: startup 870 ms: code 223 ms, data 339 ms, page 308 ms`). The workspace shell skeleton's panel also shows "Opening your workspace" with a bar instead of a blank panel. |
 | 32 | People, person page | No Add to list or Add to campaign for people (only Enrich and Check buying intent). Apollo and Instantly lead with these. | Medium | **Open** (a new action, so not added here). |
 | 33 | Settings › Team (scratch only) | With the relay unreachable it says "Sign in with Google first." to a signed-in person. | Low | **Open.** Wording for the offline case: "Can't reach the climbOS cloud right now. Try again in a minute." |
 | 34 | Companies › Filters | The popover anchors to the right edge instead of under the Filters button, and scrolls a long way. | Low | **Open.** |
@@ -76,11 +76,11 @@ Severity: **High** means a rule broken or a flow that misleads or loses work; **
 | 37 | Overview | For a team whose top priority is leads, the first block is "Start with your website" (site audit). | Low | **Open.** See Decisions 2. |
 | 38 | Campaign pages | The campaign name is an H2 under the Outreach H1, and there are two tab rows (Outreach, then campaign). | Low | **Open.** Fine for now; a breadcrumb header would make the campaign the page. |
 
-**Totals:** 38 findings (10 High, 16 Medium, 12 Low). Fixed: 23 (8 High, 9 Medium, 6 Low). Open: 15 (2 High, 7 Medium, 6 Low).
+**Totals:** 38 findings (10 High, 16 Medium, 12 Low). Fixed: 27 (9 High, 12 Medium, 6 Low). Open: 11 (1 High, 4 Medium, 6 Low). Findings 24, 29, 30 and 31 were fixed on `feat/admin-polish` after the audit.
 
 ## 4. Proposed structure
 
-Nothing below is built; it is the shape the open items point to.
+Built so far: the Admin nav groups and hiding the web-only pages on the Mac (`feat/admin-polish`). The rest is the shape the open items point to.
 
 **Sidebar (workspace)**
 - Overview, Ask climbOS
@@ -108,14 +108,14 @@ In the Mac app, hide the web-only pages (Demo requests, Users, Workspaces' plans
 
 ## 5. Decisions for the owner
 
-Each item changes the navigation, merges pages or removes something. Nothing here was built. My recommendation is first.
+Each item changes the navigation, merges pages or removes something. The owner approved 5 and 6, now built; the rest is not. My recommendation is first.
 
 1. **Fold Intent and Tenders into Signals (Leads tabs 9 → 7) and put People next to Companies.** *Recommend yes.* The three show the same evidence in different cuts. A view switch inside Signals keeps every feature and halves the tab row.
 2. **Lead the Overview with leads for B2B workspaces.** *Recommend yes:* hot companies and top opportunities first, then the website check. Keep the website hero first for local and online-store businesses.
 3. **Group the company page's 11 tabs into 6.** *Recommend yes.* Same content, fewer places to look; company data becomes sections on one tab.
 4. **Give Leads › Settings a section nav.** *Recommend yes.* No setting is removed; a 7,000 px page becomes six short ones.
-5. **Hide the web-era SaaS pages in the Mac Admin** (Demo requests, Users, workspace plans and credit grants, "Workspaces by plan") **and group the Admin nav into five sections.** *Recommend yes.* They describe climbos.app customers, not the team's own app, and plan tiers bring prices back into view. Keep them in the web build.
-6. **Rework Admin › Settings:** autosave every field, move the raw key list and JSON editor behind "Advanced (raw settings)", and drop "Monthly credits per plan" from the Mac. *Recommend yes.* The autosave rule then holds everywhere and the page stays simple for Admins.
+5. **Built** (`feat/admin-polish`). **Hide the web-era SaaS pages in the Mac Admin** (Demo requests, Users, workspace plans and credit grants, "Workspaces by plan") **and group the Admin nav into five sections.** *Recommend yes.* They describe climbos.app customers, not the team's own app, and plan tiers bring prices back into view. Keep them in the web build.
+6. **Built** (`feat/admin-polish`). **Rework Admin › Settings:** autosave every field, move the raw key list and JSON editor behind "Advanced (raw settings)", and drop "Monthly credits per plan" from the Mac. *Recommend yes.* The autosave rule then holds everywhere and the page stays simple for Admins.
 7. **Undo for merges** (Leads › Duplicates and Admin › Directory). *Recommend building it next:* a merge log with the pre-merge records and a 30-day Undo. Until then, the confirmation should say plainly that a merge can't be undone.
 8. **Add "Add to list" and "Add to campaign" for people** (People bulk bar, person page, Find's person sheet). *Recommend yes.* It is the step every comparable product puts next to Enrich, and it saves a trip through Companies.
 9. **Remove the now-unused enrichment code** (`EnrichButton`, `enrichSelected`, `enrichCompany`). *Recommend yes, after checking that the assistant's tools no longer call them.* They are left in place on this branch.
@@ -130,3 +130,5 @@ Before, then after, at 1280 × 860 (light):
 - Overview: `/Volumes/Corsair/climbos-ux-scratch/shots/before/app_ws@1280.png` → `/Volumes/Corsair/climbos-ux-scratch/shots/after/key-overview.png`
 
 Every page, before and after: `/Volumes/Corsair/climbos-ux-scratch/shots/{before,after}/` (`<route>@<width>[-dark].png`).
+
+Admin polish (`feat/admin-polish`), before and after, in `/Volumes/Corsair/climbos-admin-scratch/shots/{before,after}/`: `admin@<width>`, `admin_settings@<width>` (390, 1024, 1280, 1440; 1280 dark, and 1440 dark after), `admin_workspaces@1280`; after only: `settings-advanced-open.png`, `settings-replace-confirm.png`, `settings-autosave-saved.png`. Cold start frames every 150 ms at 4-6× CPU throttling: `before/cold/` (blank panel at 468 ms) and `after/cold/` (the startup view at 773 ms).

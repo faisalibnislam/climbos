@@ -123,6 +123,7 @@ export function Tooltip({
   return (
     <span
       ref={anchor}
+      data-tooltip=""
       className={className}
       onPointerEnter={(e) => e.pointerType === "mouse" && show(delay)}
       onPointerLeave={hide}

@@ -7,6 +7,7 @@ import { Button, Card, ColorPicker, FileDrop } from "@/components/ui";
 import { IconPlus, IconX } from "@/components/icons";
 import { BRAND_BUCKET, LOGO_TYPES, logoUrl, MAX_BRAND_COLORS, MAX_LOGO_BYTES } from "@/lib/business-profile";
 import { uploadPath } from "@/lib/content-media";
+import { Tooltip } from "@/components/ui/tooltip";
 
 /** Logo and brand colours on the business profile. Both save as soon as they change. */
 export function BrandFields({
@@ -124,14 +125,16 @@ export function BrandFields({
               )}
               <span className="font-mono text-code text-fg-2">{c.toUpperCase()}</span>
               {!disabled ? (
-                <button
-                  type="button"
-                  aria-label={`Remove colour ${c.toUpperCase()}`}
-                  onClick={() => editColors(colors.filter((_, j) => j !== i), true)}
-                  className="grid size-5 place-items-center rounded-tiny text-fg-3 hover:bg-hover hover:text-fg"
-                >
-                  <IconX width={12} height={12} />
-                </button>
+                <Tooltip content={`Remove colour ${c.toUpperCase()}`}>
+                  <button
+                    type="button"
+                    aria-label={`Remove colour ${c.toUpperCase()}`}
+                    onClick={() => editColors(colors.filter((_, j) => j !== i), true)}
+                    className="grid size-5 place-items-center rounded-tiny text-fg-3 hover:bg-hover hover:text-fg"
+                  >
+                    <IconX width={12} height={12} />
+                  </button>
+                </Tooltip>
               ) : null}
             </span>
           ))}
