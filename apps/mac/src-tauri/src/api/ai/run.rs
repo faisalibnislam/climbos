@@ -63,6 +63,8 @@ pub fn start_error_message(hint: Option<&str>, message: &str) -> String {
         Some("daily_cap") => "Today's AI limit for this workspace is used up. It resets at midnight UTC.".into(),
         Some("failed_cap") => "Too many AI runs failed in this workspace today, so AI is paused until midnight UTC.".into(),
         Some("insufficient_credits") => message.into(),
+        Some("no_own_key") => "This workspace has no AI key of its own. An Owner or Admin adds one in Admin › API keys.".into(),
+        _ if message.starts_with("Only people on the team") || message.starts_with("Unknown AI feature") => message.into(),
         _ => "We couldn't start that. Please try again.".into(),
     }
 }

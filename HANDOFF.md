@@ -890,6 +890,8 @@ Still to build:
 
 ## Change log
 
+- 2026-12-03 (native/1.5): cloud AI no longer charges the old SaaS credits (migration 20261222100000_ai_no_credits); every workspace sat at 0 credits, so the assistant failed with Gemini added. Team budget and daily cap still apply. Synced API keys now open on every team Mac: secrets::connections_key reads team.json's shared key before local-keys.json. Assistant start errors say why.
+
 - 2026-12-03 — native-misc: merged native/1.5 (15a05eef; tasks/mod.rs, the parity test and HANDOFF kept both sides) and wrote down what each remaining window kind needs. Checks: pnpm -r typecheck, the full vitest suite (466 files passed, 5 skipped), cargo clippy --all-targets, cargo test --lib tasks:: (68).
 - 2026-12-03 — commerce_sync in Rust (branch `native-misc`): Shopify, Stripe and WooCommerce syncs into facts and Build segments, with fixtures/commerce.json and DB tests on fake stores. Checks: pnpm -r typecheck, the parity test, cargo clippy --all-targets, cargo test --lib tasks:: (65).
 - 2026-12-03 — openoutreach_sync in Rust (branch `native-misc`): the old outreach batches through the OpenOutreach bridge and own Gmail/Outlook, with fixtures/openoutreach.json and DB tests. Checks: pnpm -r typecheck, the parity test, cargo clippy --all-targets, cargo test --lib tasks:: (62).

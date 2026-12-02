@@ -34,9 +34,13 @@ pub fn parse_key(raw: &str) -> Option<[u8; 32]> {
     STANDARD.decode(raw.trim()).ok()?.try_into().ok()
 }
 
-/// The team's sealing key on this Mac (CONNECTIONS_KEY, as the engine's env gave it: local-keys.json).
+/// The team's sealing key on this Mac (CONNECTIONS_KEY): team.json's shared key when this Mac is in a team, so keys
+/// another Mac sealed (and that arrived by sync) open here too; otherwise this Mac's own key in local-keys.json.
 pub fn connections_key(data_dir: &Path) -> Option<[u8; 32]> {
-    parse_key(&local_keys(data_dir)?.connections_key)
+    let team = std::fs::read_to_string(data_dir.join("team.json")).ok()
+        .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
+        .and_then(|v| v.get("connectionsKey").and_then(|k| k.as_str()).and_then(parse_key));
+    team.or_else(|| parse_key(&local_keys(data_dir)?.connections_key))
 }
 
 fn aad(purpose: &str) -> Result<Vec<u8>, String> {
