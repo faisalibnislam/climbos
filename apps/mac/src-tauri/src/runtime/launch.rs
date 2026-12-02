@@ -122,7 +122,12 @@ fn dir_size(dir: &std::path::Path) -> u64 {
 
 /// One request: Ok(result) or Err(message), as the engine answered them.
 pub async fn answer(app: &AppHandle, method: &str, params: &Value) -> Result<Value, String> {
-    let rt = get().ok_or("climbOS isn't ready yet.")?;
+    let Some(rt) = get() else {
+        return match method {
+            "launch" => Ok(serde_json::to_value(current()).unwrap_or_default()),
+            _ => Err("climbOS isn't ready yet.".into()),
+        };
+    };
     match method {
         "launch" => Ok(serde_json::to_value(current()).unwrap_or_default()),
         "auth.google" => {
@@ -165,7 +170,10 @@ pub async fn answer(app: &AppHandle, method: &str, params: &Value) -> Result<Val
 pub fn try_answer_line(app: &AppHandle, line: &str) -> bool {
     let Ok(v) = serde_json::from_str::<Value>(line) else { return false };
     let method = v.get("method").and_then(Value::as_str).unwrap_or("").to_string();
-    if !handles(&method) {
+    // Before the database is ready there's no runtime yet, and maybe no Node engine to ask: still starting (postgres.rs
+    // sends its own steps meanwhile).
+    let early = method == "launch" && get().is_none() && !crate::engine_running(app) && super::wanted();
+    if !handles(&method) && !early {
         return false;
     }
     let id = v.get("id").cloned().unwrap_or(Value::Null);

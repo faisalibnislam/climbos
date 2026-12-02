@@ -717,6 +717,11 @@ pub async fn start(db: Arc<Service>, cfg: Config) -> Result<Arc<Runtime>, String
         rt.set_team(t);
         rt.add_device(true).await?;
     }
+    // This Mac in the team's list of Macs (Admin › Devices), also when team.json came another way than a sign-in here
+    // (cloud setup, a copied team.json): a row that's already there keeps its settings.
+    if rt.team().is_some() {
+        rt.add_device(false).await?;
+    }
     rt.refresh_sync_facts().await;
 
     // The person saved last time.
