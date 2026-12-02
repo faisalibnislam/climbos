@@ -1,6 +1,7 @@
 //! climbOS's log on disk: `<data>/logs/climbos.log`. Opened from the Dock or Finder, a Mac app's standard error goes
 //! nowhere, so when the engine stopped on 2026-12-02 nothing said why. Here this process's standard error is pointed
-//! at a file (when it isn't a terminal, so `climbos-mac` run in Terminal still prints there); the engine and the tools
+//! at a file when it goes nowhere (launched from the Dock or Finder: /dev/null; `climbos-mac` run in Terminal or by the
+//! release checks, which read it through a pipe, still prints there); the engine and the tools
 //! it starts inherit it, and the background window's console already comes here (background.rs `[window …]` lines).
 //! One older file is kept: the log moves to `climbos.1.log` when it passes MAX_BYTES at launch.
 
@@ -23,14 +24,27 @@ pub fn rotate(data: &Path) -> std::io::Result<PathBuf> {
     Ok(p)
 }
 
-/// Sends standard error to the log file, unless it is a terminal. Errors are printed and otherwise ignored.
+/// Whether standard error goes nowhere: /dev/null (how launchd starts an app from the Dock or Finder) or closed. A
+/// terminal, a pipe (the release's launch and performance checks read it) or a file keeps it.
+#[cfg(unix)]
+fn discarded() -> bool {
+    // SAFETY: fstat fills `st` for descriptor 2; isatty only inspects it.
+    unsafe {
+        let mut st: libc::stat = std::mem::zeroed();
+        if libc::fstat(2, &mut st) != 0 {
+            return true;
+        }
+        (st.st_mode & libc::S_IFMT) == libc::S_IFCHR && libc::isatty(2) != 1
+    }
+}
+
+/// Sends standard error to the log file when it would otherwise go nowhere (see `discarded`). Errors are printed and otherwise ignored.
 pub fn install(data: &Path, version: &str) {
     #[cfg(unix)]
     {
         use std::io::Write;
         use std::os::fd::AsRawFd;
-        // SAFETY: isatty only inspects the descriptor.
-        if unsafe { libc::isatty(2) } == 1 {
+        if !discarded() {
             return;
         }
         let file = rotate(data).and_then(|p| std::fs::OpenOptions::new().create(true).append(true).open(p));
