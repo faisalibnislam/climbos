@@ -307,7 +307,7 @@ grant execute on function public.contact_filter_counts(uuid, text, jsonb) to aut
 
 -- 3. The "New in role" signal -------------------------------------------------
 
-create function pg_temp.extend_check(tbl regclass, con text, col text, additions text[], at_least integer)
+create or replace function pg_temp.extend_check(tbl regclass, con text, col text, additions text[], at_least integer)
 returns void
 language plpgsql
 as $$
@@ -331,7 +331,7 @@ begin
 end;
 $$;
 
-create function pg_temp.add_cases(fn regprocedure, anchor text, cases jsonb)
+create or replace function pg_temp.add_cases(fn regprocedure, anchor text, cases jsonb)
 returns void
 language plpgsql
 as $$
@@ -355,7 +355,7 @@ begin
 end;
 $$;
 
-create function pg_temp.add_to_array(fn regprocedure, anchor text, items text[])
+create or replace function pg_temp.add_to_array(fn regprocedure, anchor text, items text[])
 returns void
 language plpgsql
 as $$

@@ -9,7 +9,7 @@ import { SHARED_CONTACT_FIELDS } from "./model";
 //
 //   Directory -> workspace: when merged records change (an import, an edit,
 //   an enrichment finding), propagate() copies the shared fields (name,
-//   title, phone, LinkedIn, email status) into every linked contact whose
+//   title, phone, LinkedIn, email status, job start date) into every linked contact whose
 //   field still comes from the directory (contacts.enrichment.<field>.source
 //   = 'directory') or is empty.
 //
@@ -79,6 +79,7 @@ export type MergedPerson = {
   title: string | null;
   phone: string | null;
   email_status: string;
+  job_start_date?: string | null;
 };
 
 /** Ids (as text) of merged people with linked contacts, among `ids`. */
@@ -116,7 +117,7 @@ export async function propagate(db: PGlite, people: readonly MergedPerson[], at 
       const part = people.slice(i, i + 2000).map((p) => ({ ...p, id: String(p.id), email_status: p.email_status ?? "unverified" }));
       const r = await tx.query(
         `update public.contacts c set ${sets.join(", ")}, enrichment = coalesce(c.enrichment, '{}') || ${enrichment}, updated_at = now()
-         from jsonb_to_recordset($1::jsonb) as r(id text, full_name text, first_name text, last_name text, title text, phone text, linkedin_url text, email_status text)
+         from jsonb_to_recordset($1::jsonb) as r(id text, full_name text, first_name text, last_name text, title text, phone text, linkedin_url text, email_status text, job_start_date text)
          where c.source ->> 'kind' = 'directory' and c.source ->> 'person_id' = r.id and (${changed})`,
         [JSON.stringify(part), at],
       );
