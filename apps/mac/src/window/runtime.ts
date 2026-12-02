@@ -382,7 +382,13 @@ export async function startRuntime(config: BgConfig, events: { launch(p: LaunchP
   const ownTasks = (): Record<string, Task> => ({ ...(sites.tasks as Record<string, Task>), ...(links.tasks as Record<string, Task>) });
   await parkAt("worker_tasks");
   let native = { ...(await windowTasks(db, log("jobs"), { env: workerEnv(), worker: workerTasks, services: shellServices, unsubscribeLinks: links.links })), ...ownTasks() };
-  if (workerTasks) setProcessEnv(workerEnv());
+  // The worker environment goes to the Rust tasks too (src-tauri/src/tasks), which read the same settings and keys.
+  const handEnv = (env: Record<string, string>) => {
+    setProcessEnv(env);
+    void shell.setTaskEnv(env).catch(() => {});
+  };
+  if (workerTasks) handEnv(workerEnv());
+
   const engineJobs = { tasks: new Set<string>(), run: null as null | ((name: string, payload: unknown, job: Record<string, unknown>, signal: AbortSignal) => Promise<void>) };
   const tasks = new Proxy({} as Record<string, Task>, {
     get(_t, name: string) {
@@ -521,7 +527,7 @@ export async function startRuntime(config: BgConfig, events: { launch(p: LaunchP
         // The engine's worker settings (APP_URL, provider keys…): the window's tasks are rebuilt with the same.
         const merged = { ...env, ...workerEnv() };
         native = { ...(await windowTasks(db, log("jobs"), { env: merged, worker: workerTasks, services: shellServices, unsubscribeLinks: links.links })), ...ownTasks() };
-        if (workerTasks) setProcessEnv(merged);
+        if (workerTasks) handEnv(merged);
       }
       const here = Object.keys(native).sort();
       const there = names.filter((n) => !native[n]).sort();

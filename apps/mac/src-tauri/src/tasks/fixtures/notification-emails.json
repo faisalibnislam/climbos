@@ -1,0 +1,108 @@
+{
+ "notificationEmail": [
+  {
+   "in": {
+    "title": "Import finished",
+    "body": "120 people added.",
+    "link": "/app/acme/contacts",
+    "name": "  Ada   Lovelace ",
+    "appUrl": "https://climbos.app"
+   },
+   "out": {
+    "subject": "Import finished",
+    "text": "Hi Ada,\n\nImport finished\n\n120 people added.\n\nOpen it: https://climbos.app/app/acme/contacts\n\n—\nYou get this because it's on in your notification settings. Change what we email you: https://climbos.app/app/acme/settings/notifications"
+   }
+  },
+  {
+   "in": {
+    "title": "No link",
+    "body": null,
+    "link": null,
+    "name": null,
+    "appUrl": "https://climbos.app"
+   },
+   "out": {
+    "subject": "No link",
+    "text": "Hi,\n\nNo link\n\nOpen it: https://climbos.app/app\n\n—\nYou get this because it's on in your notification settings. Change what we email you: https://climbos.app/app"
+   }
+  },
+  {
+   "in": {
+    "title": "Outside link",
+    "body": "",
+    "link": "https://evil.example/x",
+    "name": "",
+    "appUrl": "https://climbos.app"
+   },
+   "out": {
+    "subject": "Outside link",
+    "text": "Hi,\n\nOutside link\n\nOpen it: https://climbos.app/app\n\n—\nYou get this because it's on in your notification settings. Change what we email you: https://climbos.app/app"
+   }
+  },
+  {
+   "in": {
+    "title": "Protocol-relative",
+    "body": "b",
+    "link": "//evil.example/x",
+    "name": "Bo",
+    "appUrl": "https://climbos.app"
+   },
+   "out": {
+    "subject": "Protocol-relative",
+    "text": "Hi Bo,\n\nProtocol-relative\n\nb\n\nOpen it: https://climbos.app/app\n\n—\nYou get this because it's on in your notification settings. Change what we email you: https://climbos.app/app"
+   }
+  },
+  {
+   "in": {
+    "title": "Slug with query",
+    "body": null,
+    "link": "/app/my-ws?tab=1",
+    "name": "Cy",
+    "appUrl": "https://climbos.app"
+   },
+   "out": {
+    "subject": "Slug with query",
+    "text": "Hi Cy,\n\nSlug with query\n\nOpen it: https://climbos.app/app/my-ws?tab=1\n\n—\nYou get this because it's on in your notification settings. Change what we email you: https://climbos.app/app/my-ws/settings/notifications"
+   }
+  },
+  {
+   "in": {
+    "title": "Not a slug",
+    "body": null,
+    "link": "/app/My_WS/x",
+    "name": null,
+    "appUrl": "https://climbos.app"
+   },
+   "out": {
+    "subject": "Not a slug",
+    "text": "Hi,\n\nNot a slug\n\nOpen it: https://climbos.app/app/My_WS/x\n\n—\nYou get this because it's on in your notification settings. Change what we email you: https://climbos.app/app"
+   }
+  },
+  {
+   "in": {
+    "title": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxé",
+    "body": null,
+    "link": "/settings",
+    "name": "D",
+    "appUrl": "https://climbos.app"
+   },
+   "out": {
+    "subject": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "text": "Hi D,\n\nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxé\n\nOpen it: https://climbos.app/settings\n\n—\nYou get this because it's on in your notification settings. Change what we email you: https://climbos.app/app"
+   }
+  },
+  {
+   "in": {
+    "title": "Ends at slug",
+    "body": null,
+    "link": "/app/acme",
+    "name": "Eve\tSmith",
+    "appUrl": "https://climbos.app"
+   },
+   "out": {
+    "subject": "Ends at slug",
+    "text": "Hi Eve,\n\nEnds at slug\n\nOpen it: https://climbos.app/app/acme\n\n—\nYou get this because it's on in your notification settings. Change what we email you: https://climbos.app/app/acme/settings/notifications"
+   }
+  }
+ ]
+}

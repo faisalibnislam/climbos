@@ -174,6 +174,13 @@ pub struct PinnedRequest {
     refuse_private: bool,
 }
 
+impl PinnedRequest {
+    /// The same request from Rust (the Rust tasks, tasks/http.rs).
+    pub fn new(url: String, address: String, method: String, headers: Vec<(String, String)>, timeout_ms: u64, max_bytes: usize, refuse_private: bool) -> Self {
+        PinnedRequest { url, address, method, headers, timeout_ms, max_bytes, refuse_private }
+    }
+}
+
 /// One client per pinned address would defeat connection reuse; clients are cheap to build and
 /// pinning needs `resolve` at build time, so each request gets its own (as node:https with agent: false).
 fn client_for(host: &str, addr: SocketAddr, timeout: Duration) -> Result<reqwest::Client, String> {

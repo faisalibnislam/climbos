@@ -466,6 +466,8 @@ fn register_all(r: &mut Router) {
     // --- API layer and desktop endpoints (native-api)
     endpoints::register(r);
     // --- other slices below
+    // --- the window's job kinds in Rust (native-jobs)
+    crate::tasks::register(r);
 }
 
 static ROUTER: OnceLock<Router> = OnceLock::new();
