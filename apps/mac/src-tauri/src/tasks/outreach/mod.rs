@@ -7,6 +7,7 @@ pub mod content;
 pub mod js;
 pub mod mail;
 pub mod mime;
+pub mod parse;
 pub mod send;
 pub mod time;
 pub mod verify;
