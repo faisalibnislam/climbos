@@ -96,6 +96,9 @@ async function backgroundWaitNow(models: LocalModelsService): Promise<string | n
   return backgroundModelWait({ startedAt, now: Date.now(), reading: status ? { hidIdleMs: live?.reading.hidIdleMs ?? null, onBattery: status.onBattery } : null });
 }
 await startErrorTracking();
+// What the Rust side runs instead of this engine on native PostgreSQL (src-tauri/src/native_models.rs): the models
+// manager, smart search's value indexer and the alerts notifier. Their endpoints and RPCs are answered in Rust then.
+const RUST_OWNS = new Set((process.env.CLIMBOS_RUST_OWNS ?? "").split(",").filter(Boolean));
 
 mkdirSync(DATA_DIR, { recursive: true });
 const HELPER_PIDS = join(DATA_DIR, "helpers.json");
@@ -540,6 +543,7 @@ async function start(): Promise<void> {
     deviceId: () => ((windowStatus.team as { deviceId?: string } | null)?.deviceId ?? null),
     notify: shell.available ? (n) => shell.request("notify", n, 10_000).then(() => undefined) : undefined,
     log: (m) => process.stderr.write(`[models] ${m}\n`),
+    readOnly: RUST_OWNS.has("models"),
   });
   await modelManager.load();
   localModels.catalog = modelManager;
@@ -564,7 +568,7 @@ async function start(): Promise<void> {
     directorySearch: directory.rpc.get("climbos_directory_search"),
     log: (m) => process.stderr.write(`[search] ${m}\n`),
   });
-  if (shell.available) {
+  if (shell.available && !RUST_OWNS.has("search")) {
     const background = new ValueVectors({ shell, dataDir: DATA_DIR, embed: (t) => models.embedValues(t) });
     const titles = directoryTitles(directory, DATA_DIR);
     valueIndexer = new ValueIndexer(
@@ -659,7 +663,7 @@ async function start(): Promise<void> {
   await startupStep("starting_web", 2 * MINUTE, () => startWeb(keys));
   await startupStep("starting_jobs", 2 * MINUTE, () => serveJobs(keys)).catch((e: unknown) => rpc.emit({ event: "error", message: `Background jobs couldn't start: ${e instanceof Error ? e.message : String(e)}` }));
   // macOS notifications for this Mac's person: High and Very High alerts, through the shell (alert-notifier.ts).
-  if (shell.available) {
+  if (shell.available && !RUST_OWNS.has("alerts")) {
     stopAlerts = startAlertNotifier({
       query: (text, params) => pg!.db.query(text, params) as Promise<{ rows: Record<string, unknown>[] }>,
       shell,

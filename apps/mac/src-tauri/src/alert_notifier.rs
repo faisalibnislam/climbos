@@ -19,9 +19,6 @@ use serde_json::{json, Value};
 use crate::query::{first, rows, text, Db, DbError};
 
 pub const CURSOR_KEY: &str = "alerts_notified_through";
-// Started by the Rust engine host when it takes over from Node (docs/native-rust-plan.md phase 2); until then the
-// engine's alert-notifier.ts shows them, so each alert is shown once.
-#[allow(dead_code)]
 pub const NOTIFY_EVERY: Duration = Duration::from_secs(60);
 
 /// Shows one notification ({title, body, link}); alerts::notify in the app.
@@ -32,7 +29,7 @@ pub struct Deps {
     /// None without a notification centre (tests of the off path).
     pub notify: Option<Notify>,
     /// The person signed in on this Mac (None: nobody, nothing is shown).
-    pub user_id: Arc<dyn Fn() -> Option<String> + Send + Sync>,
+    pub user_id: Arc<dyn Fn() -> crate::query::BoxFut<'static, Option<String>> + Send + Sync>,
     pub log: Arc<dyn Fn(&str) + Send + Sync>,
 }
 
@@ -118,7 +115,8 @@ const ALERTS_SQL: &str = "select a.id::text, w.slug, a.type, a.level, a.title, a
 
 /// One pass: shows what arrived since the last pass. Returns how many notifications were shown.
 pub async fn notify_new_alerts(d: &Deps) -> Result<usize, DbError> {
-    let (Some(notify), Some(uid)) = (d.notify.as_ref(), (d.user_id)()) else { return Ok(0) };
+    let Some(notify) = d.notify.as_ref() else { return Ok(0) };
+    let Some(uid) = (d.user_id)().await else { return Ok(0) };
     let db = d.db.as_ref();
     let now = text(rows(db, "select now()::text as now", vec![]).await?.first().unwrap_or(&Default::default()), "now").unwrap_or_default();
     let saved = first(&rows(db, "select value from climbos_local.settings where key = $1", vec![json!(CURSOR_KEY)]).await?, "value");
@@ -161,8 +159,8 @@ pub async fn notify_new_alerts(d: &Deps) -> Result<usize, DbError> {
     Ok(shown)
 }
 
-/// Checks once a minute until the returned flag is set.
-#[allow(dead_code)]
+/// Checks once a minute until the returned flag is set (native_models.rs, on native PostgreSQL; on PGlite the
+/// engine's alert-notifier.ts shows them instead, so each alert is shown once).
 pub fn start(d: Deps, every: Duration) -> Arc<AtomicBool> {
     let stop = Arc::new(AtomicBool::new(false));
     let flag = stop.clone();
@@ -238,7 +236,7 @@ mod tests {
             shown.lock().unwrap().push(p.clone());
             Ok(Value::Null)
         });
-        Deps { db: w.db.clone(), notify: shell.then_some(notify), user_id: Arc::new(move || user.map(str::to_string)), log: Arc::new(|_| {}) }
+        Deps { db: w.db.clone(), notify: shell.then_some(notify), user_id: Arc::new(move || Box::pin(async move { user.map(str::to_string) })), log: Arc::new(|_| {}) }
     }
 
     #[test]

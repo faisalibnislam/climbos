@@ -292,7 +292,6 @@ pub fn start() {
     let _ = GUARD.set(guard);
 }
 
-#[allow(dead_code)]
 fn with_tags(tags: &[(&str, String)], f: impl FnOnce()) {
     sentry::with_scope(
         |scope| {
@@ -316,7 +315,6 @@ pub fn report_error(error: &(dyn std::error::Error + 'static), tags: &[(&str, St
 }
 
 /// Reports something that went wrong without an error value, titled "Problem: <message>" as the engine's were.
-#[allow(dead_code)]
 pub fn report_problem(message: &str, tags: &[(&str, String)]) {
     if GUARD.get().is_none() {
         return;

@@ -59,6 +59,7 @@ mod updates;
 // --- native-models slice: error tracking, alerts notifier, smart search (docs/native-rust-plan.md section 3) ---
 mod alert_notifier;
 mod error_tracking;
+pub mod native_models;
 pub mod query;
 pub mod search;
 // --- end native-models slice ---
@@ -203,6 +204,7 @@ fn start_engine(app: &AppHandle) -> Result<(), String> {
         .env("CLIMBOS_SHELL", "tauri")
         // Native PostgreSQL's socket, when it's the database (postgres.rs); the engine connects to it with `pg`.
         .envs(postgres::engine_env())
+        .envs(native_models::engine_env())
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::inherit());
@@ -707,7 +709,13 @@ pub fn run() {
             alerts::install(app.handle());
             // Local compute: the idle monitor's start/stop events go to the engine as shell events (compute.rs).
             let handle = app.handle().clone();
-            compute::set_emitter(std::sync::Arc::new(move |event| shell_event(&handle, event)));
+            compute::set_emitter(std::sync::Arc::new(move |event| {
+                // Someone touched the Mac: a boosted heavy job drops back to everyday limits at once (native_models.rs).
+                if event.get("kind").and_then(serde_json::Value::as_str) == Some("stop") {
+                    native_models::input();
+                }
+                shell_event(&handle, event)
+            }));
             if let Err(e) = updates::install(app.handle()) {
                 eprintln!("Updates: {e}");
             }
@@ -721,6 +729,15 @@ pub fn run() {
             let start = |app: &AppHandle| {
                 // The Rust job runner, on native PostgreSQL only (api/jobs.rs); nothing to do without Rust kinds.
                 api::jobs::start_app_runner();
+                // On native PostgreSQL the models manager, smart search and alerts run here (native_models.rs), and
+                // the engine is told to leave them alone.
+                let data = match std::env::var_os("CLIMBOS_DATA_DIR") {
+                    Some(dir) if !dir.is_empty() => Some(PathBuf::from(dir)),
+                    _ => app.path().app_data_dir().ok(),
+                };
+                if let Some(data) = data {
+                    native_models::start(app, data);
+                }
                 if let Err(e) = start_engine(app) {
                     eprintln!("{e}");
                 }
