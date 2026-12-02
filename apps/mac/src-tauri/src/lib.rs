@@ -45,6 +45,8 @@ pub mod data;
 // Native PostgreSQL: the server (postgres.rs), the one-time move from PGlite (postgres_move.rs) and the database
 // service everything else uses (db/).
 pub mod db;
+// The Directory in Rust (src/directory/, native-directory).
+pub mod directory;
 // The local Supabase stand-in in Rust (/rest/v1, /auth/v1, /storage/v1; gateway/mod.rs), native-gateway.
 pub mod gateway;
 mod postgres;

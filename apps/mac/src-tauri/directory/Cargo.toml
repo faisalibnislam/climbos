@@ -29,9 +29,19 @@ encoding_rs = "0.8"
 # Fast byte search in the CSV, JSON and dump readers (already in the build through regex).
 memchr = "=2.8.3"
 
+# Readers, sources and databases: the small .xlsx writer for tests and benchmarks (local/xlsx_write.rs, a port of
+# xlsx-write.ts), only built with the `xlsx-write` feature (and for this crate's tests, below). Its zip is the
+# zip =9.9.0 calamine already brings.
+rust_xlsxwriter = { version = "=0.103.0", default-features = false, features = ["constant_memory"], optional = true }
+
+[features]
+xlsx-write = ["dep:rust_xlsxwriter"]
+
 [dev-dependencies]
 # Writes small .xlsx workbooks for the reader tests (the version calamine already uses).
 zip = { version = "=9.9.0", default-features = false, features = ["deflate"] }
+# Readers, sources and databases: local/xlsx_write.rs in tests.
+rust_xlsxwriter = { version = "=0.103.0", default-features = false, features = ["constant_memory"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

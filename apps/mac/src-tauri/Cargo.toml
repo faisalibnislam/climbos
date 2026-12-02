@@ -96,6 +96,12 @@ mail-parser = { version = "0.11", default-features = false, features = ["full_en
 # --- end native-outreach
 # The Directory: DuckDB, imports, clean-up rules and the Tantivy index (directory/, stage 2).
 climbos-directory = { path = "directory" }
+# Readers, sources and databases (src/directory/databases.rs): live MySQL/MariaDB imports, read only, over the
+# rustls and ring above (Postgres goes through tokio-postgres). MIT/Apache-2.0.
+mysql_async = { version = "=0.37.1", default-features = false, features = ["minimal-rust", "rustls-tls", "ring", "tls12"] }
+# Import and the other jobs (src/directory/company_import.rs): People Data Labs' zip and gzip archives unpacked in
+# Rust instead of macOS ditto and Node's zlib (the version calamine already brings).
+zip = { version = "=9.9.0", default-features = false, features = ["deflate"] }
 # --- native-models slice (models manager, search, alerts, error tracking; docs/native-rust-plan.md section 3) ---
 # Error tracking (src/error_tracking.rs): the Sentry client (MIT), errors only. No built-in transport: reports go out
 # through the reqwest 0.12 already in the tree (sentry's own transport would add reqwest 0.13 and native-tls).
@@ -114,6 +120,9 @@ block2 = "0.6"
 objc2 = "0.6"
 objc2-foundation = { version = "0.3", features = ["NSString", "NSError", "NSUserDefaults"] }
 objc2-web-kit = { version = "0.3", features = ["block2", "WKContentRuleList", "WKContentRuleListStore", "WKPreferences", "WKUserContentController", "WKWebView", "WKWebViewConfiguration"] }
+# Readers, sources and databases (src/directory/secrets.rs): database passwords in the login Keychain, instead of
+# /usr/bin/security (the version already in the build). MIT/Apache-2.0.
+security-framework = "=3.7.0"
 
 # The models over stdin/stdout without the app, for the quality gate (packages/leads/quality/evaluate.ts).
 # Never part of the app: built only with --features models-cli.
@@ -150,6 +159,8 @@ opt-level = 3
 opt-level = 3
 
 [dev-dependencies]
+# Import and the other jobs: the import tests write small .xlsx files with the directory crate's writer.
+climbos-directory = { path = "directory", features = ["xlsx-write"] }
 # Admin › Data's tests (src/data/): scratch folders; already in the tree.
 tempfile = "3"
 # net.rs tests run the async DNS and fetch on a multi-threaded runtime.

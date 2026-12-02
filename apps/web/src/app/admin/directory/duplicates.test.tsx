@@ -50,6 +50,7 @@ beforeEach(() => {
   answers = {
     climbos_directory_candidates: () => list,
     climbos_directory_merge_log: () => ({ total: 0, days: 30, entries: [] }),
+    climbos_directory_merge_checks: () => ({ open: 0, kept: 0, undone: 0, entries: [] }),
     climbos_directory_jobs: () => [{ id: "j1", status: "running", progress: { stage: "Recording decisions", detail: "500 of 755 pairs", percent: 20 }, error: null, started_at: new Date().toISOString() }],
     climbos_directory_bulk_decide: (a) => (a.dry_run ? preview(a.ids ? (a.ids as string[]).length : 755, !!a.ids) : a.ids ? { mode: "inline", result: {}, summary: "2 of 2 pairs merged" } : { mode: "job", job_id: "j1", count: 755 }),
   };

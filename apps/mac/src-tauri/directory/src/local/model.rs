@@ -190,6 +190,7 @@ pub fn rank_macros(trust: &Trust, free_mail: &[String]) -> String {
         .replace("@DATASET@", &round(get("dataset").unwrap_or(50.0)).to_string())
         .replace("@OTHER@", &OTHER_TRUST.to_string())
         .replace("@FREE@", &free)
+        + &super::matching::match_macros()
 }
 
 const RANK_MACROS: &str = r#"
@@ -359,14 +360,12 @@ from (
       then split_part(coalesce(best.email, em[1].email), '@', 2) end as email_co_domain
   from (
     select e.*,
-      -- The best address (owner, 2026-11-30): verified work, then work (the address that fits the name best, then the
-      -- company's own domain), then sole trader, then personal; never a role inbox.
-      case when len(em) = 1 then (case when email_role(em[1].email) then null else {'a': 0, 'b': 0, 'c': 0.0, 'd': 0, 'i': 1, 'email': em[1].email, 'source': em[1].source} end)
+      -- The best address (owner, 2026-12-03), shown first and used by outreach: verified, then the most trusted source
+      -- (the trust order), then the most recent; never a role inbox. Every other address stays in other_emails. `em` is
+      -- already in that order after verification (tok_rank: the source's verified flag, its trust, then its time).
+      case when len(em) = 1 then (case when email_role(em[1].email) then null else {'a': 0, 'i': 1, 'email': em[1].email, 'source': em[1].source} end)
       else list_sort(list_transform(list_filter(em, x -> email_class_named(x.email, nullif(v_company_domain, ''), nullif(v_company_name, ''), nullif(v_first_name, ''), nullif(v_last_name, '')) <> 'role'), (x, i) -> {
-        'a': case when email_class_named(x.email, nullif(v_company_domain, ''), nullif(v_company_name, ''), nullif(v_first_name, ''), nullif(v_last_name, '')) = 'work' and list_contains(valid_emails, x.email) then 0 else 1 end,
-        'b': case email_class_named(x.email, nullif(v_company_domain, ''), nullif(v_company_name, ''), nullif(v_first_name, ''), nullif(v_last_name, '')) when 'work' then 0 when 'sole_trader' then 1 else 2 end,
-        'c': -email_name_fit(x.email, nullif(v_first_name, ''), coalesce(nullif(v_last_name, ''), nullif(v_full_name, ''))),
-        'd': case when split_part(x.email, '@', 2) = nullif(v_company_domain, '') then 0 else 1 end,
+        'a': case when list_contains(valid_emails, x.email) then 0 else 1 end,
         'i': i, 'email': x.email, 'source': x.source}))[1] end as best
     from (
       select g.*, case when len(extras) is null or len(extras) = 0 then '{}' when len(extras) = 1 then extras[1]
@@ -427,7 +426,7 @@ pub fn record_candidates(relation: &str, g_expr: Option<&str>) -> String {
 /// again, so it allows every row a past launch could have written.
 pub const DIRECTORY_JOB_KINDS_SQL: &str = r#"
 alter table public.directory_jobs drop constraint if exists directory_jobs_kind_check;
-alter table public.directory_jobs add constraint directory_jobs_kind_check check (kind in ('directory_import', 'directory_enrich', 'directory_delete', 'directory_rebuild', 'directory_company_import', 'directory_bulk_decide', 'directory_ai_clean', 'directory_unmerge', 'directory_promote_extras') or kind ~ '^data_[a-z_]{1,40}$');
+alter table public.directory_jobs add constraint directory_jobs_kind_check check (kind in ('directory_import', 'directory_enrich', 'directory_delete', 'directory_rebuild', 'directory_company_import', 'directory_bulk_decide', 'directory_ai_clean', 'directory_unmerge', 'directory_promote_extras', 'directory_match_recheck') or kind ~ '^data_[a-z_]{1,40}$');
 "#;
 
 /// The Postgres tables of the model (change rows, trust, review list, local bookkeeping), as model.ts MODEL_SQL.
@@ -500,6 +499,51 @@ create table if not exists climbos_local.directory_applied (change_id uuid prima
 create index if not exists directory_applied_key_idx on climbos_local.directory_applied (record_key);
 
 create table if not exists climbos_local.directory_merge_ids (change_id uuid primary key, a_id bigint not null, b_id bigint not null);
+
+-- The pair-assist step's word on possible duplicates (local AI, matching.rs MatchHooks): a pair with a row here was
+-- looked at, so a stopped step carries on with the others. Kept on this Mac.
+create table if not exists climbos_local.directory_match_assist (
+  record_type text not null,
+  a_key text not null,
+  b_key text not null,
+  score_before real,
+  score_after real,
+  reason text,
+  explanation text,
+  not_sure boolean not null default false,
+  assisted_at timestamptz not null default now(),
+  primary key (record_type, a_key, b_key)
+);
+
+-- Automatic merges (95% and up) that the duplicate rules of 2026-12-03 wouldn't make: Admin › Directory › Duplicates,
+-- "Merges to check". Staff keep each one or undo it (through the merge undo); nothing is undone on its own.
+create table if not exists climbos_local.directory_merge_checks (
+  change_id uuid primary key,
+  record_key text not null,
+  value text not null,
+  score real,
+  reasons jsonb not null default '[]',
+  why text not null,
+  status text not null default 'open' check (status in ('open', 'kept', 'undone')),
+  decided_by uuid,
+  decided_at timestamptz,
+  created_at timestamptz not null default now()
+);
+create index if not exists directory_merge_checks_open_idx on climbos_local.directory_merge_checks (created_at) where status = 'open';
+
+-- The one-time re-check of possible duplicates and past automatic merges with those rules: how far it got.
+create table if not exists climbos_local.directory_match_recheck (
+  version integer primary key,
+  cursor text,
+  merge_cursor text,
+  checked integer not null default 0,
+  dropped integer not null default 0,
+  rescored integer not null default 0,
+  merges_checked integer not null default 0,
+  merges_listed integer not null default 0,
+  done boolean not null default false,
+  updated_at timestamptz not null default now()
+);
 
 create table if not exists climbos_local.directory_bulk_items (
   job_id uuid not null,

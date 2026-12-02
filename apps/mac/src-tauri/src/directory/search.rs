@@ -1,0 +1,1115 @@
+//! Apollo-style search over the merged Directory in the Mac app (search.ts), and rpc.ts's older Directory calls:
+//!   climbos_directory_search        filters, facets, sorting, cursor paging
+//!   climbos_directory_add_matching  a background job adding up to N matching people to leads (directory_add_matching)
+//!   climbos_directory_suggest       values for the filter boxes
+//!   directory_search, directory_company_matches, directory_add_to_leads (the SQL functions' answers, from Parquet)
+//! Members only (checked as the caller); region-blocked people and invalid emails never shown; the platform and
+//! workspace suppression lists applied. climbOS is team-only, so the full email, phone and LinkedIn link are shown
+//! for everyone a member can see (email_masked stays for older callers).
+
+use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, Once, OnceLock};
+use std::time::{Duration, Instant};
+
+use serde_json::{json, Map, Value};
+
+use climbos_directory::boost::total_memory;
+use climbos_directory::duck::host;
+use climbos_directory::engine::{Cell, Param};
+use climbos_directory::local::fields::today_days;
+use climbos_directory::local::limits::everyday_limit_for;
+use climbos_directory::local::merged::person_key_of;
+use climbos_directory::local::searchtable::search_rows_sql;
+use climbos_directory::local::sql::lit;
+use climbos_directory::local::DuckConn;
+
+use super::linkedin_review::page_extras;
+use super::links::stamp_keys;
+use super::merged::DirectoryModel;
+use super::pg::Row;
+use super::rpc::{
+    as_caller, can_edit, clamp_or, contacts_by_email, duck_rows, is_uuid, js_str, mask_email, opt_str, register_job, require_member, route, safe_int, str_arg, suppressed, uuid_arg,
+    EmailOf, Ticker,
+};
+use super::search_filters::{
+    compile_filters, cursor_value_sql, decode_cursor, encode_cursor, num, num_json, phone_display, sort_of, strs, time_in_role_counts_sql, Cursor, WordQuery, TIME_IN_ROLE_PRESETS,
+};
+use super::types::{en_gb, iso_now, Caller, JobCtx, RpcError, RpcResult};
+use super::LocalDirectory;
+use crate::api::Router;
+use crate::db::Role;
+
+/// Above this many people, facet counts come from the search table's 1% sample.
+pub const SAMPLE_FACETS_ABOVE: i64 = 5_000_000;
+
+pub const FACETS: [&str; 11] = ["seniority", "department", "industry", "country", "state", "employees_band", "revenue_band", "email_status", "technologies", "email_class", "time_in_role"];
+
+fn facet_expr(f: &str) -> &'static str {
+    match f {
+        "seniority" => "seniority",
+        "department" => "department",
+        "industry" => "industry",
+        "country" => "country",
+        "state" => "state",
+        "employees_band" => "employees_band(employees_n)",
+        "revenue_band" => "revenue_band(revenue_n)",
+        "email_status" => "email_status",
+        "technologies" => "unnest(technologies)",
+        _ => "email_class",
+    }
+}
+
+const COMPANY_FACETS: [&str; 3] = ["industry", "employees_band", "revenue_band"];
+
+// ------------------------------------------------------------------------------------------------ the AI clean-up
+
+/// The AI clean-up's search overlay (ai-clean, ported separately): rows flagged as junk or team inboxes (left out
+/// unless asked for), and its company names and industries. None of it until that part registers a hook.
+#[derive(Clone, Debug, Default)]
+pub struct SearchOverlay {
+    /// SQL of a relation with the `id`s of flagged rows.
+    pub flags: Option<String>,
+    /// SQL of a relation (key, name): a domain's company names grouped under one.
+    pub company: Option<String>,
+    /// SQL of a relation (key, industry).
+    pub industry: Option<String>,
+}
+
+pub type OverlayHook = Arc<dyn Fn(&DirectoryModel) -> SearchOverlay + Send + Sync>;
+
+static OVERLAY: Mutex<Option<OverlayHook>> = Mutex::new(None);
+
+/// The AI clean-up's part calls this once to have searches use its flags, names and industries.
+pub fn set_overlay(hook: Option<OverlayHook>) {
+    *OVERLAY.lock().unwrap_or_else(|e| e.into_inner()) = hook;
+}
+
+fn overlay(model: &DirectoryModel) -> SearchOverlay {
+    let hook = OVERLAY.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    hook.map(|h| h(model)).unwrap_or_default()
+}
+
+// ------------------------------------------------------------------------------------------------ the search rows
+
+/// searchBase(): the rows search filters run on: the pre-built search table when it's there, else the same columns
+/// worked out from the people (and companies, when a filter, sort or facet needs them), plus `score` for the
+/// keywords: a name match counts 3, title 2, company 1.
+pub fn search_base(dir: &LocalDirectory, words: &[String], company: bool, sample: bool, show_flagged: bool) -> String {
+    let model = &dir.model;
+    let score = if words.is_empty() {
+        "0".to_string()
+    } else {
+        words
+            .iter()
+            .map(|w| {
+                let l = lit(&format!(" {w}"));
+                format!("(case when contains(kn, {l}) then 3 else 0 end + case when contains(kt, {l}) then 2 else 0 end + case when contains(kc, {l}) then 1 else 0 end)")
+            })
+            .collect::<Vec<_>>()
+            .join(" + ")
+    };
+    let ready = model.search.ready();
+    let table = if ready { if sample { model.search.sample_sql() } else { None }.or_else(|| Some(model.search.sql())) } else { None };
+    let rel = table.unwrap_or_else(|| {
+        let companies = company.then(|| model.companies.sql());
+        format!("(select *, coalesce(country, 'none') as part from {})", search_rows_sql(&dir.store.visible_sql(), companies.as_deref(), None))
+    });
+    let m = dir.store.manifest();
+    // People erased but not yet removed from the files stay out.
+    // Rows the AI clean-up flagged as junk or a team inbox stay out unless someone asks to see them.
+    let flags = if !show_flagged && ready { overlay(model).flags } else { None };
+    let mut hide: Vec<String> = vec![];
+    if !m.pending_erase.is_empty() {
+        hide.push(format!("(email is null or email not in ({}))", m.pending_erase.iter().map(|e| lit(e)).collect::<Vec<_>>().join(", ")));
+    }
+    if !m.pending_erase_ids.is_empty() {
+        hide.push(format!("id not in ({})", m.pending_erase_ids.iter().map(i64::to_string).collect::<Vec<_>>().join(", ")));
+    }
+    if let Some(f) = flags {
+        hide.push(format!("id not in (select id from {f})"));
+    }
+    format!("(select *, {score} as score from {rel} {})", if hide.is_empty() { String::new() } else { format!("where {}", hide.join(" and ")) })
+}
+
+/// matchWords(): fills temp table kw_hits on this connection with the people the keyword index matches.
+pub fn match_words(dir: &LocalDirectory, c: &DuckConn, text_path: &std::path::Path, words: &[WordQuery]) -> Result<usize, String> {
+    static N: AtomicU64 = AtomicU64::new(0);
+    // The index writes its hits through a connection of the host's; they are copied onto this one.
+    let name = format!("{}:kw{}", dir.duck.id(), N.fetch_add(1, Ordering::Relaxed));
+    let slot = host().connect(dir.duck.id(), &name)?;
+    let emit: climbos_directory::Emit = Arc::new(|_| {});
+    let words: Vec<Value> = words.iter().map(|w| json!({ "prefix": w.prefix, "exact": w.exact })).collect();
+    let got = climbos_directory::text_index::handle("index.match", &json!({ "conn": name, "path": text_path.to_string_lossy(), "table": "kw_hits", "words": words }), &emit)
+        .and_then(|_| slot.with(|c| c.read("select id from kw_hits", &[])));
+    host().close(&name);
+    let ids = got?.rows;
+    c.run("create or replace temp table kw_hits (id bigint)")?;
+    let n = ids.len();
+    c.append("kw_hits", ids.into_iter().filter_map(|r| r.first().and_then(Value::as_i64)).map(|id| vec![Cell::BigInt(id)]))?;
+    Ok(n)
+}
+
+/// Runs `f` on a connection with the model's macros, the keyword hits in kw_hits. The search cap follows the
+/// directory's size; past it, once more with the heavy-job cap rather than failing the search.
+pub fn with_conn<T>(dir: &LocalDirectory, words: &[WordQuery], f: impl Fn(&DuckConn) -> Result<T, String>) -> Result<T, String> {
+    let model = &dir.model;
+    let rows = model.search.manifest().rows;
+    let people = if rows > 0 { rows } else { dir.store.manifest().totals.people };
+    dir.duck.set_everyday_limit(&everyday_limit_for(people.max(0) as u64, dir.duck.memory_limit(), total_memory()));
+    let once = || -> Result<T, String> {
+        let c = model.connect()?;
+        if let Some(path) = model.search.ready().then(|| model.search.text_path()).flatten() {
+            if !words.is_empty() {
+                match_words(dir, &c, &path, words)?;
+            }
+        }
+        f(&c)
+    };
+    match once() {
+        Err(e) if e.to_lowercase().contains("out of memory") => dir.duck.heavy(once),
+        other => other,
+    }
+}
+
+fn text_ready(dir: &LocalDirectory) -> bool {
+    dir.model.search.ready() && dir.model.search.text_path().is_some()
+}
+
+/// One page of matching people (suppressed ones dropped), from a cursor; and where the next page starts.
+pub fn page(dir: &LocalDirectory, ws: &str, b: &Value, lim: usize, cursor: Option<Cursor>, sort_field: &str, dir_: &str) -> Result<(Vec<Row>, Option<Cursor>), RpcError> {
+    let f = compile_filters(b, text_ready(dir), today_days());
+    let sort = sort_of(sort_field).unwrap_or_else(|| sort_of("relevance").unwrap());
+    let show_flagged = b.get("person").and_then(|p| p.get("showFlagged")) == Some(&json!(true));
+    let base = search_base(dir, &f.words, f.needs_company || sort.company, false, show_flagged);
+    let wh: String = f.conds.iter().map(|x| format!(" and ({})", x.sql)).collect();
+    let mut out: Vec<Row> = vec![];
+    let mut after = cursor;
+    let batch = lim + 50;
+    for _round in 0..50 {
+        if out.len() >= lim {
+            break;
+        }
+        let cur = after
+            .as_ref()
+            .map(|a| {
+                let v = cursor_value_sql(&a.v);
+                format!("and ({} {} {v} or ({} = {v} and id > {}))", sort.expr, if dir_ == "asc" { ">" } else { "<" }, sort.expr, num_json(a.id))
+            })
+            .unwrap_or_default();
+        let sql = format!(
+            "select id, full_name, title, seniority, department, linkedin_url, city, state, country, email, email_domain, email_status, email_class, has_phone,
+               company_name, company_domain, sources, updated_at, job_start_date, {} as _s
+             from {base} where true {wh} {cur}
+             order by {} {dir_}, id limit {batch}",
+            sort.expr, sort.expr
+        );
+        let got = with_conn(dir, &f.word_queries, |c| c.rows(&sql, &[]))?;
+        if got.is_empty() {
+            break;
+        }
+        let sup = suppressed(&dir.pg, ws, &got.iter().map(EmailOf::of).collect::<Vec<_>>())?;
+        for p in &got {
+            after = Some(Cursor { s: sort_field.into(), d: dir_.into(), v: p.get("_s").cloned().unwrap_or(Value::Null), id: p.get("id").and_then(Value::as_f64).unwrap_or(0.0) });
+            if opt_str(p.get("email")).is_some_and(|e| sup.contains(&e)) {
+                continue;
+            }
+            out.push(p.clone());
+            if out.len() == lim {
+                break;
+            }
+        }
+        if got.len() < batch && out.len() < lim {
+            after = None;
+            break;
+        }
+    }
+    let next = if out.len() == lim { after } else { None };
+    Ok((out, next))
+}
+
+fn has_suppressions(dir: &LocalDirectory, ws: &str) -> Result<bool, RpcError> {
+    let v = dir.pg.value(
+        "select exists (select 1 from public.outreach_platform_suppressions) or exists (select 1 from public.suppressions where workspace_id = $1) as v",
+        &[json!(ws)],
+        "v",
+    )?;
+    Ok(v == json!(true))
+}
+
+/// pagePhones(): the phone numbers of these people (one small query per page: the search table holds only has_phone).
+pub fn page_phones(c: &DuckConn, dir: &LocalDirectory, ids: &[i64]) -> Result<HashMap<i64, String>, String> {
+    if ids.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let got = c.rows(
+        &format!("select id, phone from {} where id in ({}) and phone is not null", dir.store.visible_sql(), ids.iter().map(i64::to_string).collect::<Vec<_>>().join(", ")),
+        &[],
+    )?;
+    Ok(got.into_iter().filter_map(|r| Some((r.get("id")?.as_i64()?, opt_str(r.get("phone"))?))).collect())
+}
+
+/// Every other email and phone of these people (owner, 2026-12-03: a merge keeps them all; the best is `email` and
+/// `phone`), for one page.
+/// Other emails and other phones, per person.
+pub type Others = HashMap<i64, (Vec<String>, Vec<String>)>;
+
+pub fn page_others(c: &DuckConn, dir: &LocalDirectory, ids: &[i64]) -> Result<Others, String> {
+    if ids.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let got = c.rows(
+        &format!(
+            "select id, other_emails, other_phones from {} where id in ({}) and (other_emails is not null or other_phones is not null)",
+            dir.store.visible_sql(),
+            ids.iter().map(i64::to_string).collect::<Vec<_>>().join(", ")
+        ),
+        &[],
+    )?;
+    let list = |v: Option<&Value>| -> Vec<String> { v.and_then(Value::as_array).map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect()).unwrap_or_default() };
+    Ok(got.into_iter().filter_map(|r| Some((r.get("id")?.as_i64()?, (list(r.get("other_emails")), list(r.get("other_phones")))))).collect())
+}
+
+fn s(r: &Row, k: &str) -> Value {
+    r.get(k).cloned().unwrap_or(Value::Null)
+}
+
+// ------------------------------------------------------------------------------------------------ climbos_directory_search
+
+pub fn search(dir: &Arc<LocalDirectory>, a: &Value, caller: &Caller) -> RpcResult {
+    let t0 = Instant::now();
+    let ws = require_member(&dir.pg, caller, a.get("ws"))?;
+    let lim = num(a.get("limit")).unwrap_or(25.0).floor().clamp(1.0, 100.0) as usize;
+    let sort = a.get("sort");
+    let field = sort.and_then(|x| x.get("field")).and_then(Value::as_str).filter(|f| sort_of(f).is_some()).unwrap_or("relevance").to_string();
+    let dir_ = match sort.and_then(|x| x.get("dir")).and_then(Value::as_str) {
+        Some(d @ ("asc" | "desc")) => d.to_string(),
+        _ => sort_of(&field).unwrap().dir.to_string(),
+    };
+    let cursor = decode_cursor(a.get("cursor")).filter(|c| c.s == field && c.d == dir_);
+    let facets: Vec<String> = strs(a.get("facets"), 50).into_iter().filter(|f| FACETS.contains(&f.as_str())).collect();
+    let today = today_days();
+    let f = compile_filters(a, text_ready(dir), today);
+    let show_flagged = a.get("person").and_then(|p| p.get("showFlagged")) == Some(&json!(true));
+    let model = &dir.model;
+    // On a very large directory facet counts come from the 1% sample, scaled up and marked as estimates.
+    let sm = model.search.manifest();
+    let sampled = model.search.ready() && model.search.sample_sql().is_some() && sm.rows > SAMPLE_FACETS_ABOVE;
+    let scale = if sampled { sm.rows as f64 / (sm.sample_rows.max(1) as f64) } else { 1.0 };
+
+    // The page, the total and each facet run side by side, each on its own connection.
+    let (res, total, facet_rows) = std::thread::scope(|sc| {
+        let total = sc.spawn(|| -> Result<Value, RpcError> {
+            let base = search_base(dir, &f.words, f.needs_company, false, show_flagged);
+            let sql = format!("select count(*) as n from {base} where true {}", f.conds.iter().map(|x| format!(" and ({})", x.sql)).collect::<String>());
+            let r = with_conn(dir, &f.word_queries, |c| c.rows(&sql, &[]))?;
+            Ok(r.first().and_then(|r| r.get("n").cloned()).unwrap_or(json!(0)))
+        });
+        let facet_jobs: Vec<_> = facets
+            .iter()
+            .map(|fname| {
+                let (f, fname) = (&f, fname.clone());
+                sc.spawn(move || -> Result<Value, RpcError> {
+                    let others: Vec<_> = f.conds.iter().filter(|x| x.group != fname).collect();
+                    let wh: String = others.iter().map(|x| format!(" and ({})", x.sql)).collect();
+                    let fb = search_base(dir, &f.words, others.iter().any(|x| x.company) || COMPANY_FACETS.contains(&fname.as_str()), sampled, show_flagged);
+                    if fname == "time_in_role" {
+                        let sql = format!("select {} from {fb} where true{wh}", time_in_role_counts_sql(today));
+                        let r = with_conn(dir, &f.word_queries, |c| c.rows(&sql, &[]))?;
+                        let r = r.into_iter().next().unwrap_or_default();
+                        let list: Vec<Value> = TIME_IN_ROLE_PRESETS
+                            .iter()
+                            .map(|p| {
+                                let n = r.get(*p).and_then(Value::as_f64).unwrap_or(0.0);
+                                (p, if sampled { (n * scale + 0.5).floor() } else { n })
+                            })
+                            .filter(|(_, n)| *n > 0.0)
+                            .map(|(p, n)| json!({ "value": p, "count": num_json(n) }))
+                            .collect();
+                        return Ok(Value::Array(list));
+                    }
+                    let sql = format!(
+                        "select value, count(*) as count from (select {} as value from {fb} where true{wh})
+           where value is not null and value <> '' group by value order by count desc, value limit 30",
+                        facet_expr(&fname)
+                    );
+                    let got = with_conn(dir, &f.word_queries, |c| c.rows(&sql, &[]))?;
+                    Ok(Value::Array(
+                        got.into_iter()
+                            .map(|g| {
+                                if sampled {
+                                    let n = g.get("count").and_then(Value::as_f64).unwrap_or(0.0);
+                                    json!({ "value": g.get("value"), "count": num_json(((n * scale) + 0.5).floor().max(1.0)) })
+                                } else {
+                                    json!({ "value": g.get("value"), "count": g.get("count") })
+                                }
+                            })
+                            .collect(),
+                    ))
+                })
+            })
+            .collect();
+        let res = page(dir, &ws, a, lim, cursor, &field, &dir_);
+        let total = total.join().unwrap_or_else(|_| Err(RpcError::from("The total count stopped unexpectedly.".to_string())));
+        let facet_rows: Vec<Result<Value, RpcError>> = facet_jobs.into_iter().map(|j| j.join().unwrap_or_else(|_| Err(RpcError::from("A facet count stopped unexpectedly.".to_string())))).collect();
+        (res, total, facet_rows)
+    });
+    let (people, next) = res?;
+    let total = total?;
+    let mut facet_map = Map::new();
+    for (name, r) in facets.iter().zip(facet_rows) {
+        facet_map.insert(name.clone(), r?);
+    }
+
+    // What the workspace already has, and the people's companies.
+    let ids: Vec<i64> = people.iter().filter_map(|p| p.get("id").and_then(Value::as_i64)).collect();
+    let emails: Vec<String> = people.iter().filter_map(|p| opt_str(p.get("email"))).collect();
+    let mut in_ws: HashMap<i64, String> = HashMap::new();
+    if !people.is_empty() {
+        let r = dir.pg.query(
+            "select lower(c.email) as e, c.source ->> 'person_id' as pid, c.id from public.contacts c
+          where c.workspace_id = $1 and (lower(c.email) = any($2::text[]) or (c.source ->> 'kind' = 'directory' and c.source ->> 'person_id' = any($3::text[])))",
+            &[json!(ws), json!(emails), json!(ids.iter().map(i64::to_string).collect::<Vec<_>>())],
+        )?;
+        // Later rows win, as `new Map(rows)` keeps the last.
+        let mut by_email: HashMap<String, String> = HashMap::new();
+        let mut by_id: HashMap<String, String> = HashMap::new();
+        for x in &r {
+            let id = opt_str(x.get("id")).unwrap_or_default();
+            if let Some(e) = opt_str(x.get("e")) {
+                by_email.insert(e, id.clone());
+            }
+            if let Some(pid) = opt_str(x.get("pid")) {
+                by_id.insert(pid, id);
+            }
+        }
+        for p in &people {
+            let Some(pid) = p.get("id").and_then(Value::as_i64) else { continue };
+            let cid = by_id.get(&pid.to_string()).or_else(|| opt_str(p.get("email")).and_then(|e| by_email.get(&e)));
+            if let Some(cid) = cid {
+                in_ws.insert(pid, cid.clone());
+            }
+        }
+    }
+    // Phone numbers for just this page, read alongside the companies (the search table holds only has_phone).
+    let with_phone: Vec<i64> = people.iter().filter(|p| p.get("has_phone") == Some(&json!(true))).filter_map(|p| p.get("id").and_then(Value::as_i64)).collect();
+    let mut domains: Vec<String> = vec![];
+    for p in &people {
+        if let Some(d) = opt_str(p.get("company_domain")) {
+            let k = format!("d:{d}");
+            if !domains.contains(&k) {
+                domains.push(k);
+            }
+        }
+    }
+    let ov = overlay(model);
+    let phones = if with_phone.is_empty() { HashMap::new() } else { with_conn(dir, &[], |c| page_phones(c, dir, &with_phone))? };
+    let others = if people.is_empty() { HashMap::new() } else { with_conn(dir, &[], |c| page_others(c, dir, &ids))? };
+    // When each email was last checked, and a Possible LinkedIn waiting for review (linkedin_review.rs).
+    let extras = if people.is_empty() { HashMap::new() } else { with_conn(dir, &[], |c| page_extras(c, &dir.store, &dir.pg, &ids))? };
+    let company_rows = if domains.is_empty() {
+        vec![]
+    } else {
+        // The AI clean-up's company name (a domain's names grouped under one, without its legal ending) and industry.
+        let sql = format!(
+            "select c.key, {} as name, c.domain,
+                 {} as industry,
+                 employees_num(c.employees) as employees, revenue_num(c.revenue) as revenue, c.city, c.country
+               from {} c
+               {}
+               {}
+               where c.key in ({})",
+            if ov.company.is_some() { "coalesce(oc.name, c.name)" } else { "c.name" },
+            if ov.industry.is_some() { "coalesce(oi.industry, industry_std(c.industry))" } else { "industry_std(c.industry)" },
+            model.companies.sql(),
+            ov.company.as_ref().map(|t| format!("left join {t} oc on oc.key = aic_key(c.domain || '|' || c.name)")).unwrap_or_default(),
+            ov.industry.as_ref().map(|t| format!("left join {t} oi on oi.key = aic_key(c.industry)")).unwrap_or_default(),
+            domains.iter().map(|d| lit(d)).collect::<Vec<_>>().join(", ")
+        );
+        with_conn(dir, &[], |c| c.rows(&sql, &[]))?
+    };
+    let companies: HashMap<String, Row> = company_rows.into_iter().map(|co| (js_str(co.get("key")), co)).collect();
+
+    let list: Vec<Value> = people
+        .iter()
+        .map(|p| {
+            let id = p.get("id").and_then(Value::as_i64).unwrap_or(0);
+            let domain = opt_str(p.get("company_domain"));
+            let co = domain.as_ref().and_then(|d| companies.get(&format!("d:{d}")));
+            let cof = |k: &str| co.and_then(|c| c.get(k)).filter(|v| !v.is_null()).cloned();
+            let email = opt_str(p.get("email"));
+            let phone = phones.get(&id).cloned();
+            let ex = extras.get(&id);
+            json!({
+                "id": id,
+                "full_name": s(p, "full_name"),
+                "job_title": s(p, "title"),
+                "seniority": s(p, "seniority"),
+                "department": s(p, "department"),
+                "linkedin_url": s(p, "linkedin_url"),
+                "has_linkedin": !s(p, "linkedin_url").is_null(),
+                "city": s(p, "city"),
+                "state": s(p, "state"),
+                "country": s(p, "country"),
+                "email": email,
+                "email_masked": mask_email(email.as_deref()),
+                "email_status": s(p, "email_status"),
+                "email_class": s(p, "email_class"),
+                "has_email": email.is_some(),
+                "has_phone": s(p, "has_phone"),
+                "phone": phone,
+                "phone_display": phone_display(phone.as_deref(), p.get("country").and_then(Value::as_str)),
+                // Every other address and number the person was seen with (the best ones are email and phone).
+                "other_emails": others.get(&id).map(|o| o.0.clone()).unwrap_or_default(),
+                "other_phones": others.get(&id).map(|o| o.1.iter().map(|x| json!({ "phone": x, "display": phone_display(Some(x), p.get("country").and_then(Value::as_str)) })).collect::<Vec<_>>()).unwrap_or_default(),
+                "company": {
+                    "id": co.map(|c| s(c, "key")).or_else(|| domain.as_ref().map(|d| json!(format!("d:{d}")))).unwrap_or(Value::Null),
+                    "name": cof("name").unwrap_or_else(|| s(p, "company_name")),
+                    "domain": cof("domain").unwrap_or_else(|| s(p, "company_domain")),
+                    "industry": cof("industry"),
+                    "employees": cof("employees"),
+                    "revenue": cof("revenue"),
+                    "city": cof("city"),
+                    "country": cof("country"),
+                    "logo_url": null,
+                },
+                "sources": p.get("sources").filter(|v| !v.is_null()).cloned().unwrap_or(json!(0)),
+                "updated_at": s(p, "updated_at"),
+                "job_start_date": s(p, "job_start_date"),
+                "in_workspace": in_ws.contains_key(&id),
+                "contact_id": in_ws.get(&id),
+                "email_checked_at": ex.and_then(|e| e.email_checked_at.clone()),
+                "linkedin_candidate": ex.and_then(|e| e.linkedin_candidate.as_ref()).map(|c| serde_json::to_value(c).unwrap_or(Value::Null)),
+            })
+        })
+        .collect();
+
+    Ok(json!({
+        "total": total,
+        // Suppressed people are dropped page by page, so the count can be a little high when suppression lists exist.
+        "totalIsEstimate": has_suppressions(dir, &ws)?,
+        "people": list,
+        "facets": facet_map,
+        // Facet counts from the sample on very large directories (rounded estimates).
+        "facetsAreEstimates": sampled,
+        "nextCursor": next.as_ref().map(encode_cursor),
+        "tookMs": t0.elapsed().as_millis() as u64,
+    }))
+}
+
+// ------------------------------------------------------------------------------------------------ add matching
+
+fn add_matching(dir: &Arc<LocalDirectory>, a: &Value, caller: &Caller) -> RpcResult {
+    let ws = uuid_arg(a.get("ws")).ok_or_else(|| RpcError::forbidden("Workspace not found."))?;
+    require_member(&dir.pg, caller, a.get("ws"))?;
+    if !can_edit(&dir.pg, caller, &ws)? {
+        return Err(RpcError::forbidden("Viewers can't add leads. Ask an owner or editor."));
+    }
+    let max = num(a.get("max")).unwrap_or(0.0).floor();
+    if !(1.0..=50_000.0).contains(&max) {
+        return Err(RpcError::new(400, "22023", "Add between 1 and 50,000 people at a time."));
+    }
+    let list_id = match a.get("list_id") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(s)) if s.is_empty() => None,
+        Some(v) => Some(js_str(Some(v))),
+    };
+    if let Some(l) = &list_id {
+        if !is_uuid(l) || dir.pg.query("select 1 from public.lead_lists where id = $1 and workspace_id = $2", &[json!(l), json!(ws)])?.is_empty() {
+            return Err(RpcError::new(400, "22023", "That list isn't in this workspace."));
+        }
+    }
+    let mut filters = a.as_object().cloned().unwrap_or_default();
+    for k in ["ws", "max", "list_id", "cursor", "limit", "facets", "sort"] {
+        filters.remove(k);
+    }
+    let payload = json!({ "filters": filters, "max": max as i64, "list_id": list_id });
+    if payload.to_string().chars().map(char::len_utf16).sum::<usize>() > 8000 {
+        return Err(RpcError::new(400, "22023", "Those filters are too long."));
+    }
+    let progress = json!({ "stage": "Waiting to start", "detail": format!("Adding up to {} people", en_gb(max)), "history": [] });
+    let id = dir.pg.value(
+        "insert into public.job_requests (workspace_id, kind, payload, requested_by, progress) values ($1, 'directory_add_matching', $2::jsonb, $3, $4::jsonb) returning id",
+        &[json!(ws), json!(payload.to_string()), json!(caller.sub()), json!(progress.to_string())],
+        "id",
+    )?;
+    dir.pg.query("select public.dispatch_job_request($1)", std::slice::from_ref(&id))?;
+    Ok(json!({ "job_request_id": id }))
+}
+
+const STAGE_FIND: &str = "Finding everyone who matches";
+const STAGE_ADD: &str = "Adding people to your leads";
+const STAGE_LIST: &str = "Adding their companies to your list";
+
+#[derive(Default)]
+struct AddState {
+    stage: String,
+    detail: String,
+    percent: f64,
+    added: f64,
+    already: f64,
+    skipped: f64,
+    limited: f64,
+    listed: f64,
+    seen: f64,
+    cursor: Option<Cursor>,
+    history: Vec<String>,
+}
+
+impl AddState {
+    fn to(&mut self, stage: &str) {
+        if self.stage != stage && !self.history.contains(&self.stage) {
+            self.history.push(self.stage.clone());
+        }
+        self.stage = stage.to_string();
+    }
+
+    fn snapshot(&self) -> Value {
+        json!({
+            "stage": self.stage, "detail": self.detail, "percent": num_json(self.percent),
+            "added": num_json(self.added), "already": num_json(self.already), "skipped": num_json(self.skipped), "limited": num_json(self.limited), "listed": num_json(self.listed),
+            "seen": num_json(self.seen), "cursor": self.cursor.as_ref().map(encode_cursor), "history": self.history, "at": iso_now(),
+        })
+    }
+}
+
+const JOB_REQUEST_PROGRESS_SQL: &str = "update public.job_requests set progress = $2::jsonb, updated_at = now() where id = $1 and status = 'running'";
+
+/// The directory_add_matching job: pages through the matches in name order and adds them 100 at a time with the
+/// add-to-leads rules; their companies go on the chosen list.
+pub fn add_matching_task(dir: &Arc<LocalDirectory>, payload: &Value, ctx: &JobCtx) -> Result<(), String> {
+    let Some(rid) = uuid_arg(payload.get("request_id")) else { return Ok(()) };
+    let pg = &dir.pg;
+    let job = pg
+        .query(
+            "update public.job_requests set status = 'running', attempts = attempts + 1, started_at = coalesce(started_at, now()), updated_at = now()
+          where id = $1 and kind = 'directory_add_matching' and status in ('queued', 'running') returning id, workspace_id, payload, requested_by, progress",
+            &[json!(rid)],
+        )
+        .map_err(|e| e.message)?;
+    let Some(job) = job.into_iter().next() else { return Ok(()) };
+    let id = js_str(job.get("id"));
+    let ws = js_str(job.get("workspace_id"));
+    let jp = job.get("payload").cloned().unwrap_or(Value::Null);
+    let filters = jp.get("filters").cloned().unwrap_or(json!({}));
+    let max = super::rpc::js_num(jp.get("max"));
+    let max = if max.is_nan() { 0.0 } else { max };
+    let list_id = opt_str(jp.get("list_id"));
+    let mut claims = Map::new();
+    if let Some(by) = opt_str(job.get("requested_by")) {
+        claims.insert("sub".into(), json!(by));
+    }
+    let caller = Caller { role: Role::Authenticated, claims: Value::Object(claims) };
+    let prev = job.get("progress").cloned().filter(Value::is_object).unwrap_or(json!({}));
+    let n = |k: &str| {
+        let x = super::rpc::js_num(prev.get(k).or(Some(&json!(0))));
+        if x.is_nan() {
+            0.0
+        } else {
+            x
+        }
+    };
+    let st = Arc::new(Mutex::new(AddState {
+        stage: STAGE_FIND.into(),
+        detail: "Starting".into(),
+        percent: 0.0,
+        added: n("added"),
+        already: n("already"),
+        skipped: n("skipped"),
+        limited: n("limited"),
+        listed: n("listed"),
+        seen: n("seen"),
+        cursor: decode_cursor(prev.get("cursor")),
+        history: prev.get("history").and_then(Value::as_array).map(|h| h.iter().map(|x| js_str(Some(x))).collect()).unwrap_or_default(),
+    }));
+    let snap: super::rpc::Snapshot = {
+        let st = st.clone();
+        Arc::new(move || st.lock().unwrap_or_else(|e| e.into_inner()).snapshot())
+    };
+    let mut tick = Ticker::start(pg, JOB_REQUEST_PROGRESS_SQL, &id, Duration::from_millis(500), snap.clone());
+    let t0 = Instant::now();
+    let work = || -> Result<bool, String> {
+        loop {
+            let (seen, cursor) = {
+                let s = st.lock().unwrap();
+                (s.seen, s.cursor.clone())
+            };
+            if seen >= max {
+                break;
+            }
+            if ctx.aborted() {
+                return Err("Paused while climbOS closes; it carries on at the next launch.".into());
+            }
+            let status = pg.value("select status from public.job_requests where id = $1", &[json!(id)], "status").map_err(|e| e.message)?;
+            if status != json!("running") {
+                return Ok(false);
+            }
+            st.lock().unwrap().to(STAGE_FIND);
+            let (rows, next) = page(dir, &ws, &filters, (max - seen).min(100.0) as usize, cursor, "name", "asc").map_err(|e| e.message)?;
+            if rows.is_empty() {
+                break;
+            }
+            st.lock().unwrap().to(STAGE_ADD);
+            let ids: Vec<Value> = rows.iter().filter_map(|x| x.get("id").cloned()).collect();
+            let r = add_to_leads(dir, &json!({ "ws": ws, "people": ids }), &caller).map_err(|e| e.message)?;
+            let get = |k: &str| r.get(k).and_then(Value::as_f64).unwrap_or(0.0);
+            {
+                let mut s = st.lock().unwrap();
+                s.added += get("added");
+                s.already += get("already");
+                s.skipped += get("skipped");
+                s.limited += get("limited");
+            }
+            if let Some(list) = &list_id {
+                let contacts: Vec<String> = r.get("people").and_then(Value::as_array).into_iter().flatten().filter_map(|x| opt_str(x.get("contact_id")).filter(|c| !c.is_empty())).collect();
+                if !contacts.is_empty() {
+                    st.lock().unwrap().to(STAGE_LIST);
+                    let l = pg
+                        .execute(
+                            "insert into public.lead_list_members (list_id, company_id, workspace_id)
+               select distinct $1::uuid, c.company_id, $2::uuid from public.contacts c where c.id = any($3::uuid[]) and c.company_id is not null and c.workspace_id = $2
+               on conflict do nothing",
+                            &[json!(list), json!(ws), json!(contacts)],
+                        )
+                        .map_err(|e| e.message)?;
+                    st.lock().unwrap().listed += l as f64;
+                }
+            }
+            let mut s = st.lock().unwrap();
+            s.seen += rows.len() as f64;
+            s.cursor = next;
+            let rate = s.seen / (t0.elapsed().as_secs_f64()).max(0.001);
+            let left = ((max - s.seen) / rate.max(0.001) + 0.5).floor();
+            let parts = [
+                format!("{} of up to {} people", en_gb(s.seen), en_gb(max)),
+                format!("{} added, {} already there, {} skipped", en_gb(s.added), en_gb(s.already), en_gb(s.skipped)),
+                if s.limited > 0.0 { format!("{} over the monthly limit", en_gb(s.limited)) } else { String::new() },
+                if left > 1.0 { format!("about {} left", if left < 60.0 { format!("{left} s") } else { format!("{} min", ((left / 60.0) + 0.5).floor()) }) } else { String::new() },
+            ];
+            s.detail = parts.into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" · ");
+            s.percent = (((s.seen / max) * 100.0) + 0.5).floor().min(99.0);
+            if s.cursor.is_none() || s.limited > 0.0 {
+                break;
+            }
+        }
+        Ok(true)
+    };
+    match work() {
+        Ok(false) => {
+            tick.finish();
+            Ok(())
+        }
+        Ok(true) => {
+            tick.finish();
+            let s = st.lock().unwrap();
+            let mut result = s.snapshot();
+            let o = result.as_object_mut().unwrap();
+            o.insert("stage".into(), json!("Done"));
+            o.insert("percent".into(), json!(100));
+            o.insert("detail".into(), json!(format!("{} people added to leads", en_gb(s.added))));
+            pg.query(
+                "update public.job_requests set status = 'done', result = $2::jsonb, progress = $2::jsonb, finished_at = now(), updated_at = now() where id = $1 and status = 'running'",
+                &[json!(id), json!(result.to_string())],
+            )
+            .map_err(|e| e.message)?;
+            Ok(())
+        }
+        Err(e) => {
+            tick.finish();
+            let paused = ctx.aborted();
+            let fin = !paused && ctx.attempts >= ctx.max_attempts;
+            let _ = pg.query(
+                "update public.job_requests set status = $2, error = left($3, 1000), progress = $4::jsonb, finished_at = case when $2 = 'failed' then now() end, updated_at = now() where id = $1 and status = 'running'",
+                &[json!(id), json!(if fin { "failed" } else { "queued" }), json!(e), json!(snap().to_string())],
+            );
+            if fin {
+                Ok(())
+            } else {
+                Err(e)
+            }
+        }
+    }
+}
+
+// ------------------------------------------------------------------------------------------------ suggest
+
+fn suggest(dir: &Arc<LocalDirectory>, a: &Value, caller: &Caller) -> RpcResult {
+    require_member(&dir.pg, caller, a.get("ws"))?;
+    let field = js_str(a.get("field"));
+    let prefix = climbos_directory::clean::js::slice16(&climbos_directory::clean::js::lower(climbos_directory::clean::js::trim(&js_str(a.get("prefix")))), 100).into_owned();
+    let lim = num(a.get("limit")).unwrap_or(10.0).floor().clamp(1.0, 20.0) as i64;
+    let (v, company) = match field.as_str() {
+        "title" => ("title", false),
+        "company" => ("company_name", false),
+        "city" => ("city", false),
+        "state" => ("state", false),
+        "industry" => ("industry", true),
+        "technology" => ("unnest(technologies)", false),
+        _ => return Err(RpcError::new(400, "22023", "Choose title, company, city, state, industry or technology.")),
+    };
+    let sql = format!(
+        "select value, count(*) as count from (select {v} as value from {})
+         where value is not null and value <> '' {}
+         group by value order by count desc, value limit {lim}",
+        search_base(dir, &[], company, false, false),
+        if prefix.is_empty() { String::new() } else { format!("and starts_with(lower(value), {})", lit(&prefix)) }
+    );
+    Ok(Value::Array(with_conn(dir, &[], |c| c.rows(&sql, &[]))?.into_iter().map(Value::Object).collect()))
+}
+
+/// Everyone a Find search matches (suppressed people left out), by id: "all matching" for Enrich (search.ts
+/// matchingIds). `filters` is the search body without paging.
+pub fn matching_ids(dir: &LocalDirectory, ws: &str, filters: &Value, max: usize) -> Result<Vec<i64>, RpcError> {
+    let mut out: Vec<i64> = vec![];
+    let mut cursor: Option<Cursor> = None;
+    while out.len() < max {
+        let (rows, next) = page(dir, ws, filters, (max - out.len()).min(500), cursor, "name", "asc")?;
+        out.extend(rows.iter().filter_map(|x| x.get("id").and_then(Value::as_i64)));
+        match next {
+            Some(n) => cursor = Some(n),
+            None => break,
+        }
+    }
+    Ok(out)
+}
+
+// ------------------------------------------------------------------------------------------------ rpc.ts: the older calls
+
+const PERSON: &str = "id, email, email_domain, full_name, title, company_name, company_domain, city, state, country,
+    phone, linkedin_url, phone is not null as has_phone, linkedin_url is not null as has_linkedin, email_status";
+const VISIBLE: &str = "not region_blocked and email_status <> 'invalid'";
+
+/// directory_search: the website's list (members only), a page after `after_id`.
+fn directory_search(dir: &Arc<LocalDirectory>, a: &Value, caller: &Caller) -> RpcResult {
+    let ws = require_member(&dir.pg, caller, a.get("ws"))?;
+    let mut conds: Vec<String> = vec![VISIBLE.into()];
+    // Texts only (Param isn't Clone): bound afresh for each round.
+    let mut params: Vec<String> = vec![];
+    for w in super::search_filters::keywords(a.get("q")) {
+        conds.push(r"len(list_filter(regexp_split_to_array(lower(concat_ws(' ', full_name, title, company_name)), '[^\p{L}\p{N}]+'), t -> starts_with(t, ?))) > 0".into());
+        params.push(w);
+    }
+    let lower = climbos_directory::clean::js::lower;
+    let trim = climbos_directory::clean::js::trim;
+    if let Some(company) = str_arg(a.get("company_q"), 100) {
+        conds.push("(contains(lower(company_name), ?) or company_domain = ?)".into());
+        params.push(lower(&company));
+        params.push(lower(trim(&js_str(a.get("company_q")))));
+    }
+    for (col, k) in [("title", "title_q"), ("city", "city_q"), ("state", "state_q")] {
+        if let Some(t) = str_arg(a.get(k), 100) {
+            conds.push(format!("contains(lower({col}), ?)"));
+            params.push(lower(&t));
+        }
+    }
+    let country = climbos_directory::clean::js::upper(trim(&js_str(a.get("country_q"))));
+    if country.len() == 2 && country.chars().all(|c| c.is_ascii_uppercase()) {
+        conds.push("country = ?".into());
+        params.push(country);
+    }
+    static WWW: OnceLock<regex::Regex> = OnceLock::new();
+    let www = WWW.get_or_init(|| regex::Regex::new(r"^(https?://)?(www\.)?").unwrap());
+    let domain = lower(trim(&www.replace(&js_str(a.get("domain_q")), "")));
+    if !domain.is_empty() {
+        conds.push("company_domain = ?".into());
+        params.push(domain);
+    }
+    let lim = clamp_or(a.get("lim"), 25.0, 1.0, 101.0).floor() as usize;
+    let mut after: Option<f64> = match a.get("after_id") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(s)) if s.is_empty() => None,
+        v => Some(super::rpc::js_num(v)),
+    };
+    let mut out: Vec<Row> = vec![];
+    // Suppressed people are dropped after the scan, so read a little more than a page and go on until it's full.
+    let batch = lim + 50;
+    for _round in 0..50 {
+        if out.len() >= lim {
+            break;
+        }
+        let mut ps: Vec<Param> = params.iter().map(|t| Param::Text(t.clone())).collect();
+        if let Some(x) = after {
+            ps.push(if x.fract() == 0.0 && x.is_finite() { Param::Int(x as i64) } else { Param::Double(x) });
+        }
+        let got = duck_rows(
+            dir,
+            &format!(
+                "select {PERSON} from {} where {} {} order by id limit {batch}",
+                dir.store.visible_sql(),
+                conds.join(" and "),
+                if after.is_some() { "and id > ?" } else { "" }
+            ),
+            &ps,
+        )?;
+        if got.is_empty() {
+            break;
+        }
+        let sup = suppressed(&dir.pg, &ws, &got.iter().map(EmailOf::of).collect::<Vec<_>>())?;
+        for p in &got {
+            if opt_str(p.get("email")).is_some_and(|e| sup.contains(&e)) {
+                continue;
+            }
+            out.push(p.clone());
+            if out.len() == lim {
+                break;
+            }
+        }
+        if got.len() < batch {
+            break;
+        }
+        after = got.last().and_then(|p| p.get("id")).and_then(Value::as_f64);
+    }
+    let contacts = contacts_by_email(&dir.pg, &ws, &out.iter().filter_map(|p| opt_str(p.get("email"))).collect::<Vec<_>>())?;
+    Ok(Value::Array(
+        out.iter()
+            .map(|p| {
+                let email = opt_str(p.get("email"));
+                json!({
+                    "person_id": s(p, "id"),
+                    "full_name": s(p, "full_name"),
+                    "job_title": s(p, "title"),
+                    "company_name": s(p, "company_name"),
+                    "company_domain": s(p, "company_domain"),
+                    "city": s(p, "city"),
+                    "state": s(p, "state"),
+                    "country": s(p, "country"),
+                    // The team's own data: the full email, phone and LinkedIn link (email_masked stays for older callers).
+                    "email": email,
+                    "email_masked": mask_email(email.as_deref()),
+                    "phone": s(p, "phone"),
+                    "phone_display": phone_display(p.get("phone").and_then(Value::as_str), p.get("country").and_then(Value::as_str)),
+                    "linkedin_url": s(p, "linkedin_url"),
+                    "has_email": email.is_some(),
+                    "has_phone": s(p, "has_phone"),
+                    "has_linkedin": s(p, "has_linkedin"),
+                    "email_status": s(p, "email_status"),
+                    "contact_id": email.as_ref().and_then(|e| contacts.get(e)),
+                })
+            })
+            .collect(),
+    ))
+}
+
+/// directory_company_matches: people at a workspace company's domain who aren't contacts yet.
+fn company_matches(dir: &Arc<LocalDirectory>, a: &Value, caller: &Caller) -> RpcResult {
+    let ws = require_member(&dir.pg, caller, a.get("ws"))?;
+    let none = || json!({ "domain": null, "total": 0, "people": [] });
+    let Some(company) = uuid_arg(a.get("company")) else { return Ok(none()) };
+    let domain = dir.pg.value("select c.domain from public.companies c where c.id = $1 and c.workspace_id = $2", &[json!(company), json!(ws)], "domain")?;
+    let Some(domain) = domain.as_str().filter(|d| !d.is_empty()).map(str::to_string) else { return Ok(none()) };
+    let all = duck_rows(dir, &format!("select id, email, email_domain from {} where company_domain = ? and {VISIBLE} order by id", dir.store.visible_sql()), &[Param::Text(domain.clone())])?;
+    let sup = suppressed(&dir.pg, &ws, &all.iter().map(EmailOf::of).collect::<Vec<_>>())?;
+    let visible: Vec<&Row> = all.iter().filter(|p| !opt_str(p.get("email")).is_some_and(|e| sup.contains(&e))).collect();
+    let lim = clamp_or(a.get("lim"), 10.0, 1.0, 50.0).floor() as usize;
+    let known = contacts_by_email(&dir.pg, &ws, &visible.iter().filter_map(|p| opt_str(p.get("email"))).collect::<Vec<_>>())?;
+    let ids: Vec<i64> = visible.iter().filter(|p| !opt_str(p.get("email")).is_some_and(|e| known.contains_key(&e))).take(lim).filter_map(|p| p.get("id").and_then(Value::as_i64)).collect();
+    let people = if ids.is_empty() {
+        vec![]
+    } else {
+        duck_rows(
+            dir,
+            &format!("select {PERSON} from {} where id in ({}) order by id", dir.store.visible_sql(), ids.iter().map(|_| "?").collect::<Vec<_>>().join(", ")),
+            &ids.iter().map(|x| Param::Int(*x)).collect::<Vec<_>>(),
+        )?
+    };
+    Ok(json!({
+        "domain": domain,
+        "total": visible.len(),
+        "people": people.iter().map(|p| {
+            let email = opt_str(p.get("email"));
+            json!({
+                "person_id": s(p, "id"),
+                "full_name": s(p, "full_name"),
+                "job_title": s(p, "title"),
+                "company_name": s(p, "company_name"),
+                "city": s(p, "city"),
+                "state": s(p, "state"),
+                "country": s(p, "country"),
+                "email": email,
+                "email_masked": mask_email(email.as_deref()),
+                "phone": s(p, "phone"),
+                "phone_display": phone_display(p.get("phone").and_then(Value::as_str), p.get("country").and_then(Value::as_str)),
+                "linkedin_url": s(p, "linkedin_url"),
+                "has_email": email.is_some(),
+                "has_phone": s(p, "has_phone"),
+                "has_linkedin": s(p, "has_linkedin"),
+                "email_status": s(p, "email_status"),
+            })
+        }).collect::<Vec<_>>(),
+    }))
+}
+
+/// Copies these people from Parquet into public.directory_people, where the database function finds them.
+pub fn copy_people_to_table(dir: &LocalDirectory, ids: &[i64]) -> Result<(), RpcError> {
+    if ids.is_empty() {
+        return Ok(());
+    }
+    let people = duck_rows(
+        dir,
+        &format!(
+            "select id, email, email_domain, full_name, first_name, last_name, title, company_name, company_domain, website, phone, linkedin_url,
+           city, state, country, region_blocked, email_status, extra, dataset_ids, job_start_date,
+           round(try_cast(split_part(split_part(geo, ';', 1), ',', 1) as double), 2) as geo_lat, round(try_cast(split_part(split_part(geo, ';', 1), ',', 2) as double), 2) as geo_lng
+         from {} where id in ({})",
+            dir.store.visible_sql(),
+            ids.iter().map(|_| "?").collect::<Vec<_>>().join(", ")
+        ),
+        &ids.iter().map(|x| Param::Int(*x)).collect::<Vec<_>>(),
+    )?;
+    dir.pg.transaction(|tx| {
+        for p in &people {
+            if !s(p, "email").is_null() {
+                tx.query("delete from public.directory_people where email = $1 and id <> $2", &[s(p, "email"), s(p, "id")])?;
+            }
+            let ds: Vec<String> = p.get("dataset_ids").and_then(Value::as_array).map(|a| a.iter().map(|x| js_str(Some(x))).collect()).unwrap_or_default();
+            let extra = match p.get("extra") {
+                None | Some(Value::Null) => json!("{}"),
+                Some(Value::String(t)) => json!(t),
+                Some(other) => json!(other.to_string()),
+            };
+            tx.query(
+                "insert into public.directory_people (id, email, email_domain, full_name, first_name, last_name, title, company_name, company_domain,
+               website, phone, linkedin_url, city, state, country, region_blocked, email_status, extra, dataset_ids, job_start_date, geo_lat, geo_lng)
+             overriding system value
+             values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18::jsonb, $19::uuid[], $20, $21, $22)
+             on conflict (id) do update set email = excluded.email, email_domain = excluded.email_domain, full_name = excluded.full_name,
+               first_name = excluded.first_name, last_name = excluded.last_name, title = excluded.title, company_name = excluded.company_name,
+               company_domain = excluded.company_domain, website = excluded.website, phone = excluded.phone, linkedin_url = excluded.linkedin_url,
+               city = excluded.city, state = excluded.state, country = excluded.country, region_blocked = excluded.region_blocked,
+               email_status = excluded.email_status, extra = excluded.extra, dataset_ids = excluded.dataset_ids, job_start_date = excluded.job_start_date,
+               geo_lat = excluded.geo_lat, geo_lng = excluded.geo_lng, updated_at = now()",
+                &[
+                    s(p, "id"),
+                    s(p, "email"),
+                    s(p, "email_domain"),
+                    s(p, "full_name"),
+                    s(p, "first_name"),
+                    s(p, "last_name"),
+                    s(p, "title"),
+                    s(p, "company_name"),
+                    s(p, "company_domain"),
+                    s(p, "website"),
+                    s(p, "phone"),
+                    s(p, "linkedin_url"),
+                    s(p, "city"),
+                    s(p, "state"),
+                    s(p, "country"),
+                    s(p, "region_blocked"),
+                    s(p, "email_status"),
+                    extra,
+                    json!(format!("{{{}}}", ds.join(","))),
+                    s(p, "job_start_date"),
+                    s(p, "geo_lat"),
+                    s(p, "geo_lng"),
+                ],
+            )?;
+        }
+        Ok::<(), super::pg::PgError>(())
+    })?;
+    Ok(())
+}
+
+/// directory_add_to_leads: the chosen people (up to 100) copied into public.directory_people, then the database
+/// function adds them with its rules (as the caller); the new contacts are linked to the merged record's key.
+pub fn add_to_leads(dir: &LocalDirectory, a: &Value, caller: &Caller) -> RpcResult {
+    let ws = a.get("ws").cloned().unwrap_or(Value::Null);
+    let mut seen = HashSet::new();
+    let ids: Vec<i64> = a.get("people").and_then(Value::as_array).into_iter().flatten().filter_map(|x| safe_int(Some(x))).filter(|x| *x > 0 && seen.insert(*x)).collect();
+    let ws_ok = uuid_arg(Some(&ws));
+    let edit = match &ws_ok {
+        Some(w) => can_edit(&dir.pg, caller, w)?,
+        None => false,
+    };
+    let copy = edit && !ids.is_empty() && ids.len() <= 100;
+    if copy {
+        copy_people_to_table(dir, &ids)?;
+    }
+    let list = format!("{{{}}}", ids.iter().map(i64::to_string).collect::<Vec<_>>().join(","));
+    let out = as_caller(&dir.pg, caller, |tx| tx.value("select public.directory_add_to_leads($1::uuid, $2::bigint[]) as v", &[ws.clone(), json!(list)], "v"))?;
+    // The contacts stay linked to the merged record by its stable key too (links.rs).
+    if copy {
+        let people = duck_rows(
+            dir,
+            &format!("select id, email, linkedin_url from {} where id in ({})", dir.store.visible_sql(), ids.iter().map(|_| "?").collect::<Vec<_>>().join(", ")),
+            &ids.iter().map(|x| Param::Int(*x)).collect::<Vec<_>>(),
+        )?;
+        let keys: Vec<(i64, String)> = people.iter().filter_map(|p| Some((p.get("id")?.as_i64()?, person_key_of(p)?))).collect();
+        stamp_keys(&dir.pg, ws_ok.as_deref().unwrap_or_default(), &keys)?;
+    }
+    Ok(out)
+}
+
+// ------------------------------------------------------------------------------------------------ job_requests kinds
+
+/// Every job_requests kind the migrations allow (a fresh database's job_requests_kind_check). search_sql() puts them
+/// all back (tests/job-kinds.test.ts keeps this list in step with the migrations).
+pub const MIGRATION_JOB_KINDS: [&str; 22] = [
+    "bulk_enrich",
+    "commerce_sync",
+    "enrich_company",
+    "funding_search",
+    "google_sync",
+    "lead_search",
+    "leads_import",
+    "livoform_import",
+    "openoutreach_sync",
+    "outreach_domain_check",
+    "outreach_personalise",
+    "outreach_placement_test",
+    "infra_check",
+    "playbook_run",
+    "profile_rerank",
+    "profile_suggest",
+    "rescore_companies",
+    "site_audit",
+    "topic_rebuild",
+    "enrich_now",
+    "intent_check_now",
+    // feat/ai-profiles (20261216100000_ai_profiles.sql).
+    "company_profile",
+];
+
+/// The Directory's own job_requests kinds (Mac only): adding matching people to leads, and Enrich on Directory people.
+pub const DIRECTORY_REQUEST_KINDS: [&str; 2] = ["directory_add_matching", "directory_enrich_now"];
+
+/// search.ts SEARCH_SQL (Mac only): adds the Directory's own job kinds to job_requests_kind_check, keeping (and
+/// restoring) every other kind.
+pub fn search_sql() -> String {
+    let kinds = MIGRATION_JOB_KINDS.iter().chain(DIRECTORY_REQUEST_KINDS.iter()).map(|k| format!("'{k}'")).collect::<Vec<_>>().join(", ");
+    format!(
+        r"
+do $$
+declare def text; kinds text[];
+begin
+  select pg_catalog.pg_get_constraintdef(c.oid) into def
+  from pg_catalog.pg_constraint c where c.conname = 'job_requests_kind_check' and c.conrelid = 'public.job_requests'::regclass;
+  select array_agg(distinct x.k order by x.k) into kinds from (
+    select (regexp_matches(coalesce(def, ''), '''([a-z_]+)''', 'g'))[1] as k
+    union select unnest(string_to_array((regexp_match(coalesce(def, ''), '''\{{([a-z_,]*)\}}'''))[1], ','))
+    union select unnest(array[{kinds}])
+  ) x where x.k <> '';
+  alter table public.job_requests drop constraint if exists job_requests_kind_check;
+  execute format('alter table public.job_requests add constraint job_requests_kind_check check (kind = any (%L::text[]))', kinds);
+end;
+$$;
+"
+    )
+}
+
+// ------------------------------------------------------------------------------------------------ registration
+
+pub fn register(r: &mut Router) {
+    static SQL: Once = Once::new();
+    SQL.call_once(|| super::local::add_local_sql(&search_sql()));
+    route(r, "climbos_directory_search", search);
+    route(r, "climbos_directory_add_matching", add_matching);
+    route(r, "climbos_directory_suggest", suggest);
+    route(r, "directory_search", directory_search);
+    route(r, "directory_company_matches", company_matches);
+    route(r, "directory_add_to_leads", |d, a, c| add_to_leads(d, a, c));
+    register_job("directory_add_matching", false, add_matching_task);
+}
+
+#[cfg(test)]
+#[path = "search_tests.rs"]
+mod tests;

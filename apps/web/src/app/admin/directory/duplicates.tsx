@@ -10,6 +10,7 @@ import { PendingProgress } from "@/components/progress";
 import { UNDO_NOTE } from "@/lib/merge-log";
 import { localRpc } from "./local-file";
 import { LiveDirectoryJob } from "./live-job";
+import { MergesToCheck } from "./merge-checks";
 import { DirectoryMergeLog } from "./merge-log";
 import {
   BANDS,
@@ -35,12 +36,15 @@ import {
 // that look like the same one but weren't merged automatically (apps/mac/src/engine/directory/rpc.ts). Each pair
 // has its own Merge / Not the same; tick pairs (or select a whole filter across pages) to decide many at once
 // (climbos_directory_bulk_decide, engine bulk.ts). A few hundred run in the request; more run as a Directory job
-// with its bar here. Every merge goes in the merge log below, with Undo for 30 days (merge-log.tsx).
+// with its bar here. Every merge goes in the merge log below, with Undo for 30 days (merge-log.tsx). Automatic merges the
+// duplicate rules of 2026-12-03 wouldn't make are listed under Merges to check (merge-checks.tsx), to keep or undo.
 
 export const PAGE = 50;
 
 type Side = Record<string, string | number | null> | null;
-export type Candidate = { id: string; record_type: "person" | "company"; score: number; pct: number; reasons: string[]; a: Side; b: Side };
+/** What the local-AI pair-assist step said about a pair: a reason with a line of explanation, or that it isn't sure. */
+type Assist = { reason: string | null; explanation: string | null; not_sure: boolean } | null;
+export type Candidate = { id: string; record_type: "person" | "company"; score: number; pct: number; reasons: string[]; a: Side; b: Side; assist?: Assist };
 type List = { total: number; matching: number; pcts: { pct: number; n: number }[]; reasons: { reason: string; n: number }[]; candidates: Candidate[] };
 export type Preview = { count: number; people: number; companies: number; records: number; groups: number; inline: boolean; examples: Candidate[] };
 type Decision = "merge" | "separate";
@@ -58,6 +62,14 @@ export const line = (r: Side, type: Candidate["record_type"]) => {
       ? [r.full_name, r.title, r.company_name ?? r.company_domain, [r.city, r.state, r.country].filter(Boolean).join(", "), r.email, r.phone]
       : [r.name, r.domain, [r.city, r.state, r.country].filter(Boolean).join(", "), r.people !== null && r.people !== undefined ? `${r.people} people` : null];
   return parts.filter((x) => x !== null && x !== undefined && x !== "").join(" · ");
+};
+
+/** The pair-assist step's word on a pair, in one line (or nothing). */
+export const assistLine = (a: Assist | undefined) => {
+  if (!a) return null;
+  if (a.not_sure) return "Local AI isn't sure about this pair";
+  const text = a.explanation ?? a.reason;
+  return text ? `Local AI: ${text}` : null;
 };
 
 /** One side's line with Copy, and ↗ to open its website when it has a domain (Admin › Directory). */
@@ -261,6 +273,7 @@ export function PossibleDuplicates() {
                         {c.record_type === "person" ? "People" : "Companies"}: {c.reasons.join(", ")}
                       </span>
                     </p>
+                    {assistLine(c.assist) ? <p className="truncate text-meta text-fg-2">{assistLine(c.assist)}</p> : null}
                     <p className="flex min-w-0 text-meta">
                       <SideLine side={c.a} type={c.record_type} />
                     </p>
@@ -329,6 +342,14 @@ export function PossibleDuplicates() {
       ) : null}
 
       <BulkConfirm open={!!confirm} decision={confirm?.decision ?? "merge"} preview={confirm?.preview ?? null} onConfirm={() => void run()} onCancel={() => setConfirm(null)} />
+
+      <MergesToCheck
+        version={logVersion}
+        onChanged={() => {
+          setLogVersion((v) => v + 1);
+          void load();
+        }}
+      />
 
       <DirectoryMergeLog version={logVersion} onUndone={() => void load()} />
     </section>

@@ -142,6 +142,50 @@ export function PersonSheet({
                       ? "On file"
                       : "No phone",
                 },
+                ...(p.other_emails?.length
+                  ? [
+                      {
+                        label: "Other emails",
+                        value: (
+                          <span className="flex min-w-0 flex-col gap-1">
+                            {p.other_emails.map((e) => (
+                              <span key={e}>
+                                {copy(
+                                  e,
+                                  "email",
+                                  <a href={`mailto:${e}`} className={link}>
+                                    {e}
+                                  </a>,
+                                )}
+                              </span>
+                            ))}
+                          </span>
+                        ),
+                      },
+                    ]
+                  : []),
+                ...(p.other_phones?.length
+                  ? [
+                      {
+                        label: "Other phones",
+                        value: (
+                          <span className="flex min-w-0 flex-col gap-1">
+                            {p.other_phones.map((x) => (
+                              <span key={x.phone}>
+                                {copy(
+                                  x.display?.trim() || x.phone,
+                                  "phone",
+                                  <a href={`tel:${x.phone.replace(/[^\d+]/g, "") || x.phone}`} className={link}>
+                                    {x.display?.trim() || x.phone}
+                                  </a>,
+                                )}
+                              </span>
+                            ))}
+                          </span>
+                        ),
+                      },
+                    ]
+                  : []),
                 {
                   label: "LinkedIn",
                   value: c!.linkedin

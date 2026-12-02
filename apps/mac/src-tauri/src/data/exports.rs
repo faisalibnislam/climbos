@@ -14,9 +14,11 @@ use super::trash::load_suppressions;
 use super::util::{file_mtime_ms, iso, is_uuid, lit, lit_path, now_iso, short, size};
 use super::DataEnv;
 
-pub const EXPORT_COLUMNS: [&str; 18] = [
+/// The columns of an export: email and phone are the best ones; every other address and number the person was seen
+/// with follows, separated by "; " (owner, 2026-12-03: a merge keeps them all).
+pub const EXPORT_COLUMNS: [&str; 20] = [
     "id", "email", "full_name", "first_name", "last_name", "title", "company_name", "company_domain", "website", "phone", "linkedin_url", "city", "state", "country", "email_status", "extra",
-    "created_at", "updated_at",
+    "created_at", "updated_at", "array_to_string(other_emails, '; ') as other_emails", "array_to_string(other_phones, '; ') as other_phones",
 ];
 
 /// The filters an export takes, cleaned (cleanFilters): only known keys with valid values.
