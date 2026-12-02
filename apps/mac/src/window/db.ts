@@ -41,7 +41,7 @@ export async function openWindowDb(setLaunch: (p: LaunchProgress) => void, pgFs:
     let backingUp = true;
     const off = await shell.on<{ done: number; total: number }>("climbos://backup", (p) =>
       backingUp &&
-      setLaunch({ step: "opening_workspace", detail: `Backing up your database · ${Math.round(p.done / 1e6)} of ${Math.round(p.total / 1e6)} MB`, done: p.done, total: p.total }),
+      setLaunch({ step: "opening_workspace", detail: "Backing up your database", done: p.done, total: p.total, unit: "bytes" }),
     );
     try {
       const copied = await shell.pgBackup("pg", backup);

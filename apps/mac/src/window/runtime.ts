@@ -21,6 +21,7 @@ import { startAnalyzer } from "../engine/analyze";
 import { startupStep } from "../engine/startup-steps";
 import { windowAccount } from "./account";
 import { openWindowDb } from "./db";
+import { startCheckpoints } from "./checkpoint";
 import { WindowLan } from "./lan";
 import { netFetch } from "./net";
 import { shell, type BgConfig } from "./shell";
@@ -95,7 +96,10 @@ export async function startRuntime(config: BgConfig, events: { launch(p: LaunchP
 
   const parking = setParkPoint(config.memTrace);
   // ------------------------------------------------------------ database and the local Supabase stand-in
-  const { pg, fsStats } = await step("opening_database", 10 * MINUTE, () => openWindowDb(setLaunch, config.pgFs === "memfs" ? "memfs" : "direct"));
+  // An hour, not ten minutes: opening replays the log written since the last checkpoint, which took ~10 minutes for a
+  // 2.7 GB log before checkpoints (checkpoint.ts). The replay blocks this thread, so no timer could cut it short anyway.
+  const { pg, fsStats } = await step("opening_database", 60 * MINUTE, () => openWindowDb(setLaunch, config.pgFs === "memfs" ? "memfs" : "direct"));
+  const checkpoints = startCheckpoints(pg.db, fsStats() ? () => fsStats()?.walBytes ?? 0 : null, log("db"));
   // CLIMBOS_MEM_TRACE (checks only): where this window's memory goes (mem-trace.ts).
   let runningJobs: () => string[] = () => [];
   if (config.memTrace && !parking) traceMemory(pg.db, fsStats, { running: () => runningJobs(), log: (line) => console.log(line) });
@@ -540,6 +544,8 @@ export async function startRuntime(config: BgConfig, events: { launch(p: LaunchP
       sync.stop();
       await lan.stop().catch(() => {});
       await jobs?.stop().catch(() => {});
+      checkpoints.stop();
+      await checkpoints.now();
       await pg.close();
     },
   };
