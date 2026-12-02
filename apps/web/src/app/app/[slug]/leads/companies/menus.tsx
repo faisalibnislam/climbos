@@ -13,7 +13,7 @@ import { FormMessage, useActionForm } from "@/components/action-form";
 import { SubmitButton } from "@/components/submit-button";
 import { CopyMenuItem, DropdownMenu, OpenMenuItem, Field, MenuItem, MenuSeparator, buttonClass, inputClass, toast } from "@/components/ui";
 import { dialogBackdropClass, dialogPopupClass } from "@/components/ui/confirm-dialog";
-import { IconChevronDown, IconPlus, IconSpark } from "@/components/icons";
+import { IconChevronDown, IconIntent, IconPlus, IconSpark } from "@/components/icons";
 import type { ManualKind } from "@/lib/manual-run";
 import { ManualRunDialog } from "@/components/manual-run/manual-run-dialog";
 import { MoreGlyph } from "../toolbar";
@@ -167,7 +167,7 @@ export function CompanyRowMenu({
             <MenuItem icon={<IconSpark />} onClick={() => setOpen("enrich")}>
               {enriched ? "Re-enrich" : "Enrich"}
             </MenuItem>
-            <MenuItem onClick={() => setOpen("intent")}>Check buying intent</MenuItem>
+            <MenuItem icon={<IconIntent />} onClick={() => setOpen("intent")}>Check buying intent</MenuItem>
           </>
         ) : null}
       </DropdownMenu>

@@ -7,7 +7,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ContextOnlyMenu, CopyMenuItem, MenuItem, MenuSeparator, OpenMenuItem } from "@/components/ui";
-import { IconSpark } from "@/components/icons";
+import { IconIntent, IconSpark } from "@/components/icons";
 import { ManualRunDialog } from "@/components/manual-run/manual-run-dialog";
 import type { ManualKind } from "@/lib/manual-run";
 
@@ -42,7 +42,7 @@ export function PersonRowMenu({
             <MenuItem icon={<IconSpark />} onClick={() => setOpen("enrich")}>
               Enrich
             </MenuItem>
-            <MenuItem onClick={() => setOpen("intent")}>Check buying intent</MenuItem>
+            <MenuItem icon={<IconIntent />} onClick={() => setOpen("intent")}>Check buying intent</MenuItem>
           </>
         ) : null}
       </ContextOnlyMenu>

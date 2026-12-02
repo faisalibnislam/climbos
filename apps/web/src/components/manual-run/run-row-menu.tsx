@@ -5,7 +5,7 @@
 
 import { useState, type ReactNode } from "react";
 import { ContextOnlyMenu, MenuItem, MenuLink, MenuSeparator } from "@/components/ui";
-import { IconSpark } from "@/components/icons";
+import { IconIntent, IconSpark } from "@/components/icons";
 import type { ManualKind, ManualTarget } from "@/lib/manual-run";
 import { ManualRunDialog } from "./manual-run-dialog";
 
@@ -49,7 +49,7 @@ export function RunRowMenu({
                 Enrich
               </MenuItem>
             ) : null}
-            {kinds.includes("intent") ? <MenuItem onClick={() => setOpen("intent")}>Check buying intent</MenuItem> : null}
+            {kinds.includes("intent") ? <MenuItem icon={<IconIntent />} onClick={() => setOpen("intent")}>Check buying intent</MenuItem> : null}
           </>
         ) : null}
       </ContextOnlyMenu>

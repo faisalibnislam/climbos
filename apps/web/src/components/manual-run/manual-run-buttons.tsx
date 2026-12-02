@@ -5,7 +5,7 @@
 
 import { useState, type ReactNode } from "react";
 import { Button, ContextOnlyMenu, MenuItem, MenuSeparator, type ContextMenuKind } from "@/components/ui";
-import { IconSpark } from "@/components/icons";
+import { IconIntent, IconSpark } from "@/components/icons";
 import { lastRunLine, type ManualKind, type ManualTarget } from "@/lib/manual-run";
 import { ManualRunDialog } from "./manual-run-dialog";
 
@@ -47,7 +47,7 @@ export function ManualRunButtons({
       ) : null}
       {kinds.includes("intent") ? (
         <Button type="button" size={size} variant={variant} onClick={() => setOpen("intent")}>
-          Check buying intent
+          <IconIntent /> Check buying intent
         </Button>
       ) : null}
       {contextMenu ? (
@@ -63,7 +63,7 @@ export function ManualRunButtons({
               {enrichedAt ? "Re-enrich" : "Enrich"} {what}
             </MenuItem>
           ) : null}
-          {kinds.includes("intent") ? <MenuItem onClick={() => setOpen("intent")}>Check buying intent</MenuItem> : null}
+          {kinds.includes("intent") ? <MenuItem icon={<IconIntent />} onClick={() => setOpen("intent")}>Check buying intent</MenuItem> : null}
           {contextMenu.after ? (
             <>
               <MenuSeparator />
