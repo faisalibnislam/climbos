@@ -271,7 +271,7 @@ describe("rollback, retention, disk and overrides", () => {
   it("reads stored state and policy defensively", () => {
     expect(parseState("not json")).toEqual(emptyState());
     expect(parseState({ version: 2 })).toEqual(emptyState());
-    expect(parsePolicy(null)).toEqual({ autoUpdate: true, pauseOnMetered: true, pauseOnBattery: true, overrides: {} });
+    expect(parsePolicy(null)).toEqual({ autoUpdate: true, autoDownload: true, pauseOnMetered: true, pauseOnBattery: true, overrides: {} });
     expect(parsePolicy({ autoUpdate: false, overrides: { plan_howto: "qwen3.5-9b", bad: 3 } })).toMatchObject({ autoUpdate: false, overrides: { plan_howto: "qwen3.5-9b" } });
   });
 

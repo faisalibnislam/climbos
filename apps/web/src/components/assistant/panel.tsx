@@ -16,7 +16,7 @@ import { IconArrowUp, IconCheck, IconCompose, IconExpand, IconHistory, IconStop,
 import type { DisplayMessage } from "@/lib/assistant/loop";
 import { isDesktop } from "@/lib/assistant/transport";
 import { useAssistant, type AssistantState } from "./use-assistant";
-import { VoiceButton } from "./voice-button";
+import { useVoiceInput, VoiceButton, VoiceNotice } from "./voice-button";
 
 export type PanelProps = { slug: string | null; mode: "float" | "full"; onClose?: () => void; onExpand?: () => void };
 
@@ -110,6 +110,16 @@ function Chat({ a, full }: { a: AssistantState; full: boolean }) {
   const input = useRef<HTMLTextAreaElement>(null);
   const log = useRef<HTMLDivElement>(null);
   const waiting = s.pending !== null;
+  const desktop = isDesktop();
+  const voice = useVoiceInput({
+    enabled: desktop,
+    onPartial: setPartial,
+    onFinal: (text) => {
+      setPartial(null);
+      if (text) setDraft((d) => (d ? `${d} ${text}` : text));
+      input.current?.focus();
+    },
+  });
 
   useEffect(() => {
     input.current?.focus();
@@ -151,6 +161,7 @@ function Chat({ a, full }: { a: AssistantState; full: boolean }) {
           </button>
         </div>
       ) : null}
+      {desktop ? <VoiceNotice voice={voice} /> : null}
       <form
         className="flex flex-col gap-1.5 border-t border-line p-2"
         onSubmit={(e) => {
@@ -175,17 +186,7 @@ function Chat({ a, full }: { a: AssistantState; full: boolean }) {
           aria-describedby="assistant-cost"
         />
         <div className="flex items-center gap-2">
-          {isDesktop() ? (
-            <VoiceButton
-              disabled={s.busy || waiting}
-              onPartial={setPartial}
-              onFinal={(text) => {
-                setPartial(null);
-                if (text) setDraft((d) => (d ? `${d} ${text}` : text));
-                input.current?.focus();
-              }}
-            />
-          ) : null}
+          {desktop ? <VoiceButton voice={voice} disabled={s.busy || waiting} /> : null}
           <p id="assistant-cost" className="min-w-0 flex-1 truncate text-caption text-fg-3">
             {s.costUsd > 0 ? `Cloud AI for this conversation: ${formatUsd(s.costUsd)}` : "⌘J opens and closes the assistant"}
           </p>

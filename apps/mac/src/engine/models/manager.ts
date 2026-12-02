@@ -26,9 +26,9 @@
 
 import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { modelBytes, modelFileUrl, MODELS, MODEL_STEPS, type ModelEntry, type ModelTier } from "@climbos/leads/models";
+import { modelBytes, modelFileUrl, MODELS, MODEL_STEPS, SPEECH_MODEL, type ModelEntry, type ModelTier } from "@climbos/leads/models";
 import { AI_FEATURES } from "../../../../web/src/lib/ai-features";
-import { LOCAL_AI_GATE, LOCAL_FEATURES, routeAi, tierRank, type GateResults, type LocalGenerated, type LocalGenerateRequest, type MemoryTier, type ModelResult } from "../../../../../packages/plan/src/ai";
+import { LOCAL_AI_GATE, LOCAL_FEATURES, routeAi, tierRank, type GateResults, type LocalAiMode, type LocalGenerated, type LocalGenerateRequest, type MemoryTier, type ModelResult } from "../../../../../packages/plan/src/ai";
 import {
   autoRollbackDue,
   catalogEntry,
@@ -63,12 +63,20 @@ import {
 import type { ShellClient } from "../shell";
 import { readLocalAiMode } from "./ai-local";
 import { GateStopped, gatedFeatures, runLlmGate, type GateRunInput } from "./gate-run";
-import type { LocalModelsService, ModelCatalog, Query } from "./service";
+import { DownloadPaused, stopReason, type DownloadPriority, type LocalModelsService, type ModelCatalog, type Query } from "./service";
 
 export const MANAGER_KEY = "model_manager";
 /** At most one automatic check a day. */
 export const CHECK_EVERY_MS = 24 * 3600_000;
 const TICK_MS = 10 * 60_000;
+/** After people's downloads finish, background work is looked at again this soon. */
+/** 1st, 2nd, 3rd, 4th… for a place in line. */
+export const ordinal = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] ?? "th"}`;
+const RESUME_AFTER_MS = 2_000;
+/** A trial download that broke off is tried again this many times, then it waits for Retry or Remove. */
+const MAX_TRIAL_RETRIES = 3;
+/** A recommended model whose download failed is tried again on its own after a day ("Download recommended" any time). */
+const AUTO_RETRY_MS = 86_400_000;
 
 export { MODELS_TEAM_SCHEMA } from "./team-schema";
 
@@ -79,8 +87,16 @@ export type ModelStatus = "not_downloaded" | "downloading" | "checking" | "unver
 export type ManagerView = {
   tier: ModelTier;
   totalMemory: number;
+  /** The chip as macOS names it ("Apple M5 Pro"), or null from an older shell. */
+  chip: string | null;
+  mode: LocalAiMode;
   disk: { modelsBytes: number; freeBytes: number | null; minFreeBytes: number };
   loadedLlm: string | null;
+  /**
+   * What this Mac should have: the recommended models, those still missing (and their size), how many AI features run
+   * locally now out of those that can here, how many have no local model yet, and the automatic download's state.
+   */
+  recommended: { models: string[]; missing: string[]; missingBytes: number; ready: number; features: number; cloudOnly: number; auto: { on: boolean; why: string | null } };
   policy: TeamModelPolicy;
   canManage: boolean;
   work: Work | null;
@@ -105,7 +121,21 @@ export type ManagerView = {
     inUse: boolean;
     uses: { feature: string; label: string; why: string; score: number | null }[];
     rollback: { to: string; until: string } | null;
+    /** recommended (this Mac should have it), optional (fits, not needed in this mode), too_big (needs more memory). */
+    group: "recommended" | "optional" | "too_big";
+    /** What it does here, in plain words ("For first lines, reply labels and the weekly brief."). */
+    powers: string;
+    /** Someone removed it on this Mac: automatic downloads skip it until someone downloads it again. */
+    removed: { by: string; at: string } | null;
+    /** Its previous version, kept for rollback, with its size (removable on its own). */
+    previous: { version: string; bytes: number } | null;
+    /** Its last download stopped on an error, in plain words ("Download stopped: the connection dropped."). */
+    stopped: string | null;
   }[];
+  /** The models folder in parts that add up, with each unfinished file. */
+  storage: DiskReport;
+  /** Models on this Mac no feature uses in the current mode ("Remove unused"). */
+  unused: { names: string[]; bytes: number };
   features: {
     feature: string;
     label: string;
@@ -141,6 +171,61 @@ type Deps = {
 const iso = (d: Date) => d.toISOString();
 const gb = (b: number) => `${(b / 1e9).toFixed(1)} GB`;
 
+/** What a feature's model does, in plain words, for "For first lines, reply labels and the weekly brief". */
+const POWERS: Record<string, string> = {
+  plan_explain: "plan explanations",
+  plan_howto: "How do I do this? answers",
+  insights_themes: "insight themes",
+  strategist_brief: "the weekly brief",
+  advisor_ask: "advisor answers",
+  advisor_refine: "advisor follow-ups",
+  playbook_plan: "Make it happen plans",
+  playbook_draft: "Make it happen drafts",
+  playbook_titles: "Make it happen titles",
+  outreach_label: "reply labels",
+  outreach_draft: "reply drafts",
+  outreach_first_line: "first lines",
+  intent_match: "likely needs",
+  opportunity_explain: "opportunity explanations",
+  profile_suggest: "business profile suggestions",
+  company_profile: "company summaries",
+  job_needs: "initiatives in job posts",
+  directory_clean: "the Directory clean-up",
+};
+
+/** What the tier's enrichment models do, by kind. */
+const ENRICH_POWER: Record<string, string> = {
+  embed: "Search by meaning, similar companies, titles and industries.",
+  entities: "Finds people and job titles on company websites.",
+  llm: "Reads company websites for people, summaries and labels.",
+  speech: "Turns your voice into text in the assistant; your voice never leaves this Mac.",
+};
+
+/** A folder name as words, for files no candidate or model claims ("gemma-4-12b" → "Gemma 4 12b"). */
+const readable = (name: string) => name.replace(/[-_]+/g, " ").replace(/^\w/, (c) => c.toUpperCase());
+
+const joinAnd = (xs: string[]) => (xs.length <= 1 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
+
+/** Plain words for what a model does here: the features it runs, then what it does for enrichment or voice. */
+export function powersText(features: string[], extra: string[]): string {
+  const f = [...new Set(features.map((x) => POWERS[x] ?? featureLabel(x).toLowerCase()))];
+  const shown = f.length > 5 ? [...f.slice(0, 4), `${f.length - 4} more`] : f;
+  return [shown.length ? `For ${joinAnd(shown)}.` : "", ...new Set(extra)].filter(Boolean).join(" ");
+}
+
+/** What the models folder holds; the byte counts add up to the folder's total. */
+export type DiskReport = {
+  modelsBytes: number;
+  models: number;
+  trialsBytes: number;
+  previousBytes: number;
+  unfinishedBytes: number;
+  unfinished: { path: string; label: string; why: string; bytes: number; active: boolean }[];
+};
+
+/** This Mac's recommended models under a mode: each feature's pick (or an Admin's override), the tier's enrichment models, voice once in use. */
+export type Recommended = { names: string[]; features: Map<string, string[]>; extra: Map<string, string[]>; local: string[] };
+
 function featureLabel(f: string): string {
   return (AI_FEATURES as Record<string, { label: string }>)[f]?.label ?? (MODEL_JOB_FEATURES as Record<string, { label: string }>)[f]?.label ?? f.replace(/_/g, " ");
 }
@@ -168,6 +253,8 @@ export class ModelManager implements ModelCatalog {
   private published: string | null = null;
   private checking = false;
   work: Work | null = null;
+  /** Why the automatic download of the recommended models waits now (power, network, someone's download), or null. */
+  autoWhy: string | null = null;
 
   constructor(private d: Deps) {}
 
@@ -245,6 +332,12 @@ export class ModelManager implements ModelCatalog {
 
   /** Starts the background work: adopts files downloaded before checksums were recorded, then every 10 minutes. */
   start(): void {
+    // When people's downloads are done, background work picks up again (still only idle, on power, not metered).
+    this.d.models.onDownloadsIdle(() => {
+      if (this.stopping) return;
+      const t = setTimeout(() => void this.tick(), RESUME_AFTER_MS);
+      (t as { unref?: () => void }).unref?.();
+    });
     void this.adopt().then(() => this.tick());
     this.timer = setInterval(() => void this.tick(), TICK_MS);
     this.timer.unref?.();
@@ -327,6 +420,11 @@ export class ModelManager implements ModelCatalog {
         if (this.state.candidates[c.key]) continue;
         // An older candidate of the same model and kind is superseded by the newer commit.
         for (const old of Object.values(this.state.candidates)) if (old.name === c.name && old.kind === c.kind && ["found", "held"].includes(old.status)) delete this.state.candidates[old.key];
+        const removed = this.state.removed[c.name];
+        if (c.status === "found" && removed) {
+          c.status = "held";
+          c.why = `Removed on this Mac by ${removed.by}; it isn't downloaded again until someone does`;
+        }
         if (c.status === "found" && tierRank(c.minTier) > tierRank(tier as MemoryTier)) {
           c.status = "held";
           c.why = `Needs a Mac with ${c.minTier.replace("gb", " GB")} or more; this one is ${tier.replace("gb", " GB")}`;
@@ -383,9 +481,14 @@ export class ModelManager implements ModelCatalog {
       await this.switchTo(passed.key, "auto");
       return;
     }
+    // This Mac's recommended models come first (local AI first), then update candidates.
+    if (policy.autoDownload && (await this.autoDownload(policy))) return;
+    else if (!policy.autoDownload) this.autoWhy = null;
+    // One trial at a time: the one already under way, else the smallest; never a model someone removed here.
+    const begun = (c: Candidate) => (c.status === "found" ? 1 : 0);
     const next = Object.values(this.state.candidates)
-      .filter((c) => c.status === "found" || c.status === "downloading" || c.status === "checking" || c.status === "gating")
-      .sort((a, b) => (a.kind === b.kind ? a.bytes - b.bytes : a.kind === "update" ? -1 : 1))[0];
+      .filter((c) => (c.status === "found" || c.status === "downloading" || c.status === "checking" || c.status === "gating") && !this.state.removed[c.name])
+      .sort((a, b) => begun(a) - begun(b) || a.bytes - b.bytes)[0];
     if (!next) return;
     const tier = (await this.d.models.tier()) as MemoryTier;
     if (!GATED_ROLES.includes(next.role)) return this.hold(next, "No quality check runs on a Mac for this kind of model yet");
@@ -405,9 +508,108 @@ export class ModelManager implements ModelCatalog {
       next.why = wait;
       return;
     }
-    if (this.d.models.downloading()) return;
+    // Background downloads start only when no download runs or waits (people's requests go first).
+    if (this.d.models.downloadBusy()) return;
     await this.stage(next);
     if (next.status === "checking") await this.gateCandidate(next);
+  }
+
+  /** The recommended models for this Mac now (the team's mode, overrides, this Mac's tier). */
+  async recommended(mode?: LocalAiMode): Promise<Recommended & { tier: MemoryTier; mode: LocalAiMode }> {
+    const status = await this.d.models.readStatus(30_000);
+    const tier = (status?.tier ?? "8gb") as MemoryTier;
+    const m = mode ?? (await readLocalAiMode(this.d.query));
+    const policy = await this.d.models.policy().catch(() => DEFAULT_POLICY);
+    return { ...this.recommendedFor(tier, m, policy), tier, mode: m };
+  }
+
+  recommendedFor(tier: MemoryTier, mode: LocalAiMode, policy: TeamModelPolicy): Recommended {
+    const entries = this.entries();
+    const byName = new Map(entries.map((m) => [m.name, m]));
+    const features = new Map<string, string[]>();
+    const extra = new Map<string, string[]>();
+    const local: string[] = [];
+    const fits = (name: string) => byName.has(name) && tierRank(byName.get(name)!.minTier as MemoryTier) <= tierRank(tier);
+    for (const f of [...Object.keys(LOCAL_FEATURES), ...Object.keys(MODEL_JOB_FEATURES)]) {
+      const gate = f in MODEL_JOB_FEATURES ? this.gate(MODEL_JOB_GATE) : this.gate(LOCAL_AI_GATE);
+      const over = policy.overrides[f];
+      const pick = over && fits(over) ? over : (pickFor(gate, f, tier, mode)?.name ?? null);
+      if (!pick || !byName.has(pick)) continue;
+      local.push(f);
+      features.set(pick, [...(features.get(pick) ?? []), f]);
+    }
+    for (const m of this.d.models.forTierEntries(tier as ModelTier)) extra.set(m.name, [...(extra.get(m.name) ?? []), ENRICH_POWER[m.kind] ?? m.purpose]);
+    // Voice once it is used or about to be (downloaded, downloading or waiting to).
+    const speech = byName.get(SPEECH_MODEL);
+    if (speech && (this.d.models.present(speech) || this.d.models.downloads().some((d) => d.name === SPEECH_MODEL))) extra.set(SPEECH_MODEL, [ENRICH_POWER.speech!]);
+    const names = entries.map((m) => m.name).filter((n) => features.has(n) || extra.has(n));
+    return { names, features, extra, local };
+  }
+
+  /** The recommended models not downloaded yet, smallest enrichment models first. */
+  private async missingRecommended(): Promise<ModelEntry[]> {
+    const rec = await this.recommended();
+    return rec.names
+      .map((n) => this.d.models.entry(n))
+      .filter((m): m is ModelEntry => !!m && !this.d.models.present(m))
+      .sort((a, b) => (a.kind === "llm" ? 1 : 0) - (b.kind === "llm" ? 1 : 0) || modelBytes(a) - modelBytes(b));
+  }
+
+  /**
+   * One recommended model this Mac lacks, downloaded as background work (after any download someone asked for, and only
+   * idle, on power and not metered). True when it downloaded or has to wait, so update candidates wait their turn.
+   */
+  private async autoDownload(policy: TeamModelPolicy): Promise<boolean> {
+    const now = this.now().getTime();
+    const missing = (await this.missingRecommended()).filter((m) => m.name !== SPEECH_MODEL && !this.state.removed[m.name] && !(this.state.failures[m.name] && now - Date.parse(this.state.failures[m.name]!.at) < AUTO_RETRY_MS));
+    if (!missing.length) {
+      this.autoWhy = null;
+      return false;
+    }
+    const wait = await this.downloadWait(policy);
+    if (wait) {
+      this.autoWhy = wait;
+      return true;
+    }
+    if (this.d.models.downloadBusy()) return true;
+    const m = missing[0]!;
+    this.autoWhy = null;
+    this.d.log?.(`downloading ${m.name}, recommended for this Mac`);
+    try {
+      await this.d.models.install(m.name, { priority: "background" });
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      if (e instanceof DownloadPaused || /stopped|keeps at least/i.test(msg)) this.autoWhy = msg;
+      else {
+        this.state.failures[m.name] = { at: iso(this.now()), what: `Download failed: ${msg}` };
+        this.dirty = true;
+      }
+    }
+    return true;
+  }
+
+  /** "Download recommended": every recommended model not here yet, as someone's request (ahead of background work), in line. */
+  async downloadRecommended(by: string): Promise<{ queued: string[]; bytes: number; skipped: { label: string; why: string }[] }> {
+    const missing = await this.missingRecommended();
+    const queued: string[] = [];
+    const skipped: { label: string; why: string }[] = [];
+    let bytes = 0;
+    for (const m of missing) {
+      try {
+        void this.d.models.install(m.name, { priority: "person" }).catch(() => undefined);
+        queued.push(m.label);
+        bytes += modelBytes(m);
+        delete this.state.failures[m.name];
+        delete this.state.removed[m.name];
+      } catch (e) {
+        skipped.push({ label: m.label, why: e instanceof Error ? e.message : String(e) });
+      }
+    }
+    if (queued.length) {
+      this.dirty = true;
+      await this.d.query("select public.write_platform_audit(null, $1, 'setting', $2, $3::jsonb)", ["local_ai.download_recommended", MODEL_POLICY_SETTING, JSON.stringify({ models: queued, bytes, by })]).catch(() => undefined);
+    }
+    return { queued, bytes, skipped };
   }
 
   private hold(c: Candidate, why: string): void {
@@ -437,7 +639,7 @@ export class ModelManager implements ModelCatalog {
   }
 
   /** Downloads a candidate to staging (each file checked against its SHA-256 by the shell, which records it). */
-  async stage(c: Candidate): Promise<void> {
+  async stage(c: Candidate, priority: DownloadPriority = "background"): Promise<void> {
     if (c.pin.files.some((f) => !/^[0-9a-f]{64}$/.test(f.sha256))) return this.fail(c, "A file has no SHA-256 recorded, so it is never downloaded");
     const base = this.d.models.baseUrl;
     const files = c.pin.files.map((f) => {
@@ -452,19 +654,32 @@ export class ModelManager implements ModelCatalog {
     await this.save();
     try {
       this.work = { kind: "download", name: c.name, label: c.label, done: 0, total: c.bytes, startedAt: Date.now(), what: `Downloading ${c.label} to staging`, slow: null };
-      await this.d.models.download({ name: c.name, label: c.label, files, staging: true });
+      await this.d.models.download({ name: c.name, label: c.label, files, staging: true, priority });
       c.status = "checking";
       c.why = "Downloaded and its checksum matched; its quality check comes next";
+      c.retries = 0;
       c.updatedAt = iso(this.now());
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
-      if (/stopped/i.test(msg)) {
-        c.status = "found";
-        c.why = "Download stopped; it resumes next time";
-      } else if (/keeps at least/.test(msg)) {
+      const reason = stopReason(msg);
+      c.updatedAt = iso(this.now());
+      if (e instanceof DownloadPaused) {
+        // Stepped aside for someone's download: the partial file stays and it resumes when the line is empty.
         c.status = "found";
         c.why = msg;
-      } else this.fail(c, `Download failed: ${msg}`);
+      } else if (/stopped/i.test(msg)) {
+        // Someone pressed Stop: it waits for Retry or Remove (its partial file is listed under unfinished downloads).
+        c.status = "stopped";
+        c.why = "Download stopped by an Owner or Admin";
+      } else if (/keeps at least/.test(msg)) {
+        c.status = "found";
+        c.why = `Waits for disk space: ${msg.includes(": ") ? msg.slice(msg.indexOf(": ") + 2).replace(/\.$/, "") : reason}`;
+      } else if (reason === "the connection dropped") {
+        // Tried again on its own a few times (it resumes where it stopped), then it waits for Retry or Remove.
+        c.retries = (c.retries ?? 0) + 1;
+        c.status = c.retries < MAX_TRIAL_RETRIES ? "found" : "stopped";
+        c.why = c.retries < MAX_TRIAL_RETRIES ? "Download stopped: the connection dropped. It tries again on its own" : "Download stopped: the connection dropped";
+      } else this.fail(c, `Download stopped: ${reason}`);
     } finally {
       this.work = null;
       this.dirty = true;
@@ -739,9 +954,14 @@ export class ModelManager implements ModelCatalog {
     }
   }
 
-  /** Removes a model's files (refused while it answers or is busy here); its rollback goes with them. */
-  async remove(name: string): Promise<number> {
+  /**
+   * Removes a model's files (refused while it answers or is busy here); its rollback copy goes with them. Remembered on
+   * this Mac: automatic downloads and updates skip it until someone downloads it again.
+   */
+  async remove(name: string, by = "an Admin"): Promise<number> {
     const freed = await this.d.models.remove(name);
+    this.state.removed[name] = { by, at: iso(this.now()) };
+    delete this.state.failures[name];
     delete this.state.rollbacks[name];
     for (const c of Object.values(this.state.candidates)) if (c.name === name && ["downloading", "checking", "gating", "passed"].includes(c.status)) {
       this.deleteStaged(c);
@@ -754,11 +974,185 @@ export class ModelManager implements ModelCatalog {
     return freed;
   }
 
+  /** Someone downloads a model again (Download, the mic): automatic downloads and updates may bring it back. */
+  async forgetRemoved(name: string): Promise<void> {
+    if (!this.state.removed[name] && !this.state.failures[name]) return;
+    delete this.state.removed[name];
+    delete this.state.failures[name];
+    await this.save();
+  }
+
+  /** Removes a model's previous version, kept for rollback (no rollback afterwards). */
+  async removePrevious(name: string): Promise<number> {
+    const rb = this.state.rollbacks[name];
+    if (!rb?.previous) throw new Error("No previous version is kept for this model.");
+    const before = this.modelsDirBytes();
+    this.deleteVersion(rb.previous, this.entries().find((m) => m.name === name));
+    delete this.state.rollbacks[name];
+    this.dirty = true;
+    await this.save();
+    return Math.max(0, before - this.modelsDirBytes());
+  }
+
+  /** Removes a trial (a staged new version or model): its download stops, its files go, and it isn't tried again. */
+  async removeCandidate(key: string, by = "an Admin"): Promise<number> {
+    const c = this.state.candidates[key];
+    if (!c) throw new Error("No such candidate.");
+    if (this.work && this.work.name === c.name && this.work.kind !== "download") throw new Error(`Wait for ${this.work.what.toLowerCase()} to finish.`);
+    const dl = this.d.models.downloads().find((d) => d.name === c.name && d.staging);
+    if (dl) await this.d.models.cancel(c.name).catch(() => undefined);
+    const before = this.modelsDirBytes();
+    this.deleteStaged(c);
+    this.d.models.forgetFailure(c.name);
+    c.status = "held";
+    c.why = `Removed by ${by}${c.kind === "new_model" ? "; it isn't tried again" : "; a newer version is still tried"}`;
+    c.updatedAt = iso(this.now());
+    if (c.kind === "new_model") this.state.removed[c.name] = { by, at: iso(this.now()) };
+    this.dirty = true;
+    await this.save();
+    return Math.max(0, before - this.modelsDirBytes());
+  }
+
+  /** Retry for a trial whose download stopped: it starts again now, ahead of background work, and resumes where it stopped. */
+  async retryCandidate(key: string): Promise<void> {
+    const c = this.state.candidates[key];
+    if (!c) throw new Error("No such candidate.");
+    if (!["stopped", "failed", "found"].includes(c.status)) throw new Error(`${c.label} isn't stopped.`);
+    c.retries = 0;
+    delete this.state.failures[c.name];
+    const run = this.stage(c, "person");
+    void run.then(() => {
+      this.dirty = true;
+      if (c.status === "checking") void this.tick();
+    });
+    await new Promise((r) => setTimeout(r, 20));
+  }
+
+  /**
+   * What's on disk under models/: the models in use (their active files), trials (finished staged files), previous
+   * versions kept for rollback, and unfinished files (stopped or half-finished downloads, leftover trial files, old
+   * versions, anything climbOS doesn't know) with what each is. The parts add up to the folder's total.
+   */
+  diskReport(): DiskReport {
+    const root = join(this.d.models.dataDir, "models");
+    const size = (p: string): number => {
+      try {
+        const st = statSync(p);
+        return st.isFile() ? st.size : readdirSync(p).reduce((n, x) => n + size(join(p, x)), 0);
+      } catch {
+        return 0;
+      }
+    };
+    const list = (p: string) => {
+      try {
+        return readdirSync(p);
+      } catch {
+        return [];
+      }
+    };
+    const running = this.d.models.downloading();
+    const activeFile = running?.file ?? "";
+    const out: DiskReport = { modelsBytes: 0, models: 0, trialsBytes: 0, previousBytes: 0, unfinishedBytes: 0, unfinished: [] };
+    const unfinished = (path: string, label: string, why: string) => {
+      const bytes = size(path);
+      if (!bytes) return;
+      const active = !!activeFile && (activeFile === path.replace(/\.part$/, "") || activeFile.startsWith(`${path}/`));
+      out.unfinished.push({ path, label, why: active ? "Downloading now" : why, bytes, active });
+      out.unfinishedBytes += bytes;
+    };
+    const entries = new Map(this.entries().map((m) => [m.name, m]));
+    for (const name of list(root)) {
+      const p = join(root, name);
+      if (name === "staging") {
+        for (const cname of list(p)) {
+          for (const sha of list(join(p, cname))) {
+            const dir = join(p, cname, sha);
+            const cand = Object.values(this.state.candidates).find((c) => c.name === cname && c.pin.files.some((f) => f.sha256 === sha));
+            const label = cand?.label ?? Object.values(this.state.candidates).find((c) => c.name === cname)?.label ?? entries.get(cname)?.label ?? readable(cname);
+            const parts = list(dir).filter((f) => f.endsWith(".part"));
+            for (const f of parts) unfinished(join(dir, f), label, cand?.status === "stopped" ? "Stopped trial download" : cand?.status === "found" ? "Trial download, paused" : "Unfinished trial download");
+            const rest = list(dir).filter((f) => !f.endsWith(".part"));
+            const keep = cand && ["downloading", "checking", "gating", "passed", "found"].includes(cand.status);
+            for (const f of rest) {
+              if (keep) out.trialsBytes += size(join(dir, f));
+              else unfinished(join(dir, f), label, "Leftover trial file");
+            }
+          }
+        }
+        continue;
+      }
+      const m = entries.get(name);
+      if (!m || !statSync(p).isDirectory()) {
+        unfinished(p, readable(name), "Not a model climbOS knows");
+        continue;
+      }
+      const activeShas = new Set(m.files.map((f) => f.sha256));
+      const prevShas = new Set(this.state.rollbacks[name]?.previous?.files.map((f) => f.sha256) ?? []);
+      let any = false;
+      for (const sha of list(p)) {
+        const dir = join(p, sha);
+        if (activeShas.has(sha)) {
+          for (const f of list(dir)) {
+            if (f.endsWith(".part")) unfinished(join(dir, f), m.label, "Unfinished download");
+            else {
+              out.modelsBytes += size(join(dir, f));
+              any = true;
+            }
+          }
+        } else if (prevShas.has(sha)) out.previousBytes += size(dir);
+        else unfinished(dir, m.label, "Old version no longer used");
+      }
+      if (any) out.models++;
+    }
+    return out;
+  }
+
+  /** Clean up: deletes every unfinished file but the download running now; stopped trials then wait for Retry or Remove. */
+  async cleanup(by = "an Admin"): Promise<{ freed: number; removed: number }> {
+    const r = this.diskReport();
+    let freed = 0;
+    let removed = 0;
+    for (const u of r.unfinished) {
+      if (u.active) continue;
+      rmSync(u.path, { recursive: true, force: true });
+      freed += u.bytes;
+      removed++;
+    }
+    for (const c of Object.values(this.state.candidates)) if (c.status === "stopped") c.why = `${c.why}; its unfinished files were cleaned up by ${by}`;
+    for (const f of this.d.models.downloadFailures()) this.d.models.forgetFailure(f.name);
+    this.dirty = true;
+    await this.save();
+    await this.d.query("select public.write_platform_audit(null, $1, 'setting', $2, $3::jsonb)", ["local_ai.cleanup", MODEL_POLICY_SETTING, JSON.stringify({ freed, files: removed, by })]).catch(() => undefined);
+    return { freed, removed };
+  }
+
+  /** The models on this Mac that no feature uses in the current mode (not recommended here now). */
+  async unused(): Promise<ModelEntry[]> {
+    const rec = new Set((await this.recommended()).names);
+    return this.entries().filter((m) => !rec.has(m.name) && this.d.models.present(m));
+  }
+
+  /** Remove unused: every model no feature on this Mac uses in the current mode; one answering now is left with the reason. */
+  async removeUnused(by = "an Admin"): Promise<{ removed: string[]; freed: number; refused: { label: string; why: string }[] }> {
+    const removed: string[] = [];
+    const refused: { label: string; why: string }[] = [];
+    let freed = 0;
+    for (const m of await this.unused()) {
+      try {
+        freed += await this.remove(m.name, by);
+        removed.push(m.label);
+      } catch (e) {
+        refused.push({ label: m.label, why: e instanceof Error ? e.message : String(e) });
+      }
+    }
+    return { removed, freed, refused };
+  }
+
   /** The team's policy (Owners and Admins; the API checks). Autosaved one switch at a time. */
-  async setPolicy(change: Partial<Pick<TeamModelPolicy, "autoUpdate" | "pauseOnMetered" | "pauseOnBattery">>, actor: string | null): Promise<TeamModelPolicy> {
+  async setPolicy(change: Partial<Pick<TeamModelPolicy, "autoUpdate" | "autoDownload" | "pauseOnMetered" | "pauseOnBattery">>, actor: string | null): Promise<TeamModelPolicy> {
     const cur = await this.d.models.policy();
     const next: TeamModelPolicy = { ...cur };
-    for (const k of ["autoUpdate", "pauseOnMetered", "pauseOnBattery"] as const) if (typeof change[k] === "boolean") next[k] = change[k]!;
+    for (const k of ["autoUpdate", "autoDownload", "pauseOnMetered", "pauseOnBattery"] as const) if (typeof change[k] === "boolean") next[k] = change[k]!;
     await this.putPolicy(next, actor);
     await this.d.query("select public.write_platform_audit(null, $1, 'setting', $2, $3::jsonb)", ["local_ai.model_policy", MODEL_POLICY_SETTING, JSON.stringify({ ...change, by: actor })]).catch(() => undefined);
     return next;
@@ -832,6 +1226,20 @@ export class ModelManager implements ModelCatalog {
     const features = [...Object.keys(LOCAL_FEATURES), ...Object.keys(MODEL_JOB_FEATURES)];
     const route = (f: string, installed: string[]) => routeAi({ feature: f, mode, runtime: { tier: tier as MemoryTier, paused: null, installed, loaded: null }, gate: gateFor(f), override: policy.overrides[f] ?? null });
     const dl = this.d.models.downloading();
+    const queue = this.d.models.downloads();
+    const rec = this.recommendedFor(tier as MemoryTier, mode, policy);
+    const recSet = new Set(rec.names);
+    const quality = mode === "quality" ? rec : this.recommendedFor(tier as MemoryTier, "quality", policy);
+    const failedDl = new Map(this.d.models.downloadFailures().filter((f) => !f.staging).map((f) => [f.name, f.reason]));
+    const storage = this.diskReport();
+    const dirBytes = (p: string): number => {
+      try {
+        const st = statSync(p);
+        return st.isFile() ? st.size : readdirSync(p).reduce((n, x) => n + dirBytes(join(p, x)), 0);
+      } catch {
+        return 0;
+      }
+    };
 
     const featureRows: ManagerView["features"] = features.map((f) => {
       const r = route(f, installedLlms);
@@ -877,6 +1285,11 @@ export class ModelManager implements ModelCatalog {
         statusWhy = this.work.what;
       }
       if (downloading) status = "downloading";
+      const waiting = queue.find((d) => d.name === m.name && !d.staging && d.state === "queued");
+      if (waiting) {
+        status = "downloading";
+        statusWhy = `Waiting to download: ${ordinal(waiting.position ?? 1)} in line, after ${dl?.label ?? "the download running now"}`;
+      }
       // What it's used for on this Mac, and why.
       const uses: ManagerView["models"][number]["uses"] = [];
       if (m.kind === "llm") {
@@ -909,13 +1322,42 @@ export class ModelManager implements ModelCatalog {
         inUse: this.d.models.inUse(m.name),
         uses,
         rollback: rb ? { to: rb.previous ? shortVersion(rb.previous.files[0]?.hf.repo ?? m.name, rb.previous.revision) : "not using it", until: new Date(Date.parse(rb.lastErrorAt ?? rb.at) + ROLLBACK_DAYS * 86_400_000).toISOString() } : null,
+        removed: !installed && !present ? (this.state.removed[m.name] ?? null) : null,
+        previous: rb?.previous ? { version: shortVersion(rb.previous.files[0]?.hf.repo ?? m.name, rb.previous.revision), bytes: rb.previous.files.reduce((n, f) => n + dirBytes(dirname(this.livePath(m.name, f))), 0) } : null,
+        stopped: !installed ? (failedDl.get(m.name) ?? null) : null,
+        group: recSet.has(m.name) ? "recommended" : tierRank(m.minTier as MemoryTier) > tierRank(tier as MemoryTier) ? "too_big" : "optional",
+        powers: recSet.has(m.name)
+          ? powersText(rec.features.get(m.name) ?? [], rec.extra.get(m.name) ?? [])
+          : tierRank(m.minTier as MemoryTier) > tierRank(tier as MemoryTier)
+            ? `Needs a Mac with ${m.minTier.replace("gb", " GB")} of memory or more; this one is in the ${tier.replace("gb", " GB")} tier.`
+            : m.kind === "speech"
+              ? "Voice input for the assistant. It downloads the first time someone uses the mic."
+              : quality.features.has(m.name)
+                ? `Higher quality mode uses it ${powersText(quality.features.get(m.name) ?? [], []).replace(/^For/, "for")}`
+                : "No feature uses it on this Mac in this mode.",
       };
     });
 
     const last = this.state.lastCheck ? Date.parse(this.state.lastCheck.at) : null;
+    const missing = models.filter((x) => x.group === "recommended" && (x.status === "not_downloaded" || x.status === "failed"));
+    const allFeatures = [...Object.keys(LOCAL_FEATURES), ...Object.keys(MODEL_JOB_FEATURES)].length;
+    const unused = models.filter((x) => !recSet.has(x.name) && (x.status !== "not_downloaded" || this.d.models.present(this.d.models.entry(x.name)!)));
     return {
       tier,
       totalMemory: status?.totalMemory ?? 0,
+      chip: status?.chip ?? null,
+      mode,
+      recommended: {
+        models: rec.names,
+        missing: missing.map((x) => x.name),
+        missingBytes: missing.reduce((n, x) => n + x.bytes, 0),
+        ready: featureRows.filter((r) => r.model && rec.local.includes(r.feature)).length,
+        features: rec.local.length,
+        cloudOnly: allFeatures - rec.local.length,
+        auto: { on: policy.autoDownload, why: this.autoWhy },
+      },
+      storage,
+      unused: { names: unused.map((x) => x.name), bytes: unused.reduce((n, x) => n + x.bytes, 0) },
       disk: { modelsBytes: this.modelsDirBytes(), freeBytes: this.d.models.freeBytes(), minFreeBytes: MIN_FREE_BYTES },
       loadedLlm,
       policy,

@@ -913,7 +913,7 @@ export function currentPath(path: string): string {
 const navigate = defineTool({
   name: "navigate",
   description:
-    "Open a page in climbOS (a path such as /app/<slug>/leads/companies or /admin/settings). Only climbOS's own pages. Leads: /leads (Find), /leads/companies, /leads/contacts (People), /leads/lists, /leads/opportunities, /leads/signals (views: ?view=intent for companies by buying intent, ?view=tenders, ?view=mentions, ?view=alerts), /leads/pipeline, /leads/settings. A company's sections are ?tab=people, intent, signals, opportunities, data, technologies, infrastructure, financials, digital, deals or history.",
+    "Open a page in climbOS (a path such as /app/<slug>/leads/companies or /admin/settings). Only climbOS's own pages. Leads: /leads (Find), /leads/companies, /leads/contacts (People), /leads/lists, /leads/opportunities, /leads/signals (views: ?view=intent for companies by buying intent, ?view=tenders, ?view=mentions, ?view=alerts), /leads/pipeline, /leads/settings. Admin (Owners and Admins): /admin/models is Admin › Local AI models (which models this Mac should download, and Download recommended when local AI isn't set up). A company's sections are ?tab=people, intent, signals, opportunities, data, technologies, infrastructure, financials, digital, deals or history.",
   input: z.object({ path: z.string().max(300) }),
   role: "member",
   confirm: "none",
@@ -963,6 +963,130 @@ const syncStatus = defineTool({
   },
 });
 
+type ModelsView = {
+  manager?: {
+    recommended?: { missing: string[]; missingBytes: number; ready: number; features: number };
+    models?: { name: string; label: string; bytes: number; status: string; removed?: { by: string } | null; previous?: { bytes: number } | null; uses?: { label: string }[]; stopped?: string | null }[];
+    storage?: { unfinished: { label: string; why: string; bytes: number; active: boolean }[] };
+    unused?: { names: string[]; bytes: number };
+  };
+  queued?: string[];
+  queuedBytes?: number;
+  skipped?: { label: string; why: string }[];
+  freed?: number;
+  removedModels?: string[];
+  refused?: { label: string; why: string }[];
+  message?: string;
+};
+type RecommendedView = ModelsView;
+const gbOrMb = (b: number) => (b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(b / 1e6))} MB`);
+
+const downloadRecommended = defineTool({
+  name: "download_recommended_models",
+  description:
+    "Download this Mac's recommended local AI models (Admin › Local AI models, \"Download recommended\"): the model each AI feature uses on this Mac, plus enrichment's. Use it when local AI isn't set up (features then fall back to cloud AI). They download one at a time, ahead of background work, while the person keeps working; progress is on /admin/models. Mac app; Owners and Admins.",
+  input: z.object({}),
+  role: "admin",
+  confirm: "settings",
+  kind: "act",
+  desktopOnly: true,
+  async describe() {
+    const { engineApi } = await import("@/desktop/data/engine");
+    const v = await engineApi<RecommendedView>("/__climbos/models");
+    const r = v.manager?.recommended;
+    if (!r || !r.missing.length) return { title: "Everything this Mac needs is downloaded", lines: ["No recommended model is missing."], confirmLabel: "OK" };
+    const models = r.missing.map((n) => v.manager?.models?.find((m) => m.name === n));
+    const labels = r.missing.map((n, i) => models[i]?.label ?? n);
+    const removed = models.filter((m) => m?.removed).map((m) => `${m!.label} (removed by ${m!.removed!.by})`);
+    return {
+      title: `Download ${plural(r.missing.length, "recommended model")} (${gbOrMb(r.missingBytes)})`,
+      lines: [
+        labels.join(", "),
+        ...(removed.length ? [`Includes ${removed.join(", ")}: downloading brings ${removed.length === 1 ? "it" : "them"} back.`] : []),
+        `Local AI runs ${r.ready} of ${r.features} features on this Mac now.`,
+        "They download in the background, one at a time; you can keep working.",
+      ],
+      confirmLabel: "Download them",
+    };
+  },
+  async run(_i, ctx) {
+    const { engineApi } = await import("@/desktop/data/engine");
+    const r = await engineApi<RecommendedView>("/__climbos/models/install-recommended", {});
+    const n = r.queued?.length ?? 0;
+    const skipped = r.skipped?.length ? ` Not downloaded: ${r.skipped.map((x) => `${x.label} (${x.why})`).join("; ")}.` : "";
+    if (!n) return { ok: true, summary: `Everything this Mac needs is downloaded.${skipped}` };
+    ctx.navigate("/admin/models");
+    return { ok: true, summary: `Downloading ${plural(n, "model")} (${gbOrMb(r.queuedBytes ?? 0)}), one at a time. Progress is on Admin › Local AI models.${skipped}`, data: { queued: r.queued, bytes: r.queuedBytes } };
+  },
+});
+
+/** Finds models by id or name, as the person said them. */
+function pickModels(v: ModelsView, wanted: string[]) {
+  const all = v.manager?.models ?? [];
+  return wanted.map((w) => all.find((m) => m.name === w || m.label.toLowerCase() === w.trim().toLowerCase()) ?? null);
+}
+
+const removeModels = defineTool({
+  name: "remove_models",
+  description:
+    "Free disk space taken by local AI models on this Mac (Admin › Local AI models): action \"remove\" deletes the named models (ids or names) and remembers it so automatic downloads skip them; \"cleanup\" deletes unfinished downloads and leftover trial files; \"unused\" removes every model no feature uses in the current mode. Features that used a removed model use cloud AI until it's downloaded again. Mac app; Owners and Admins.",
+  input: z.object({ action: z.enum(["remove", "cleanup", "unused"]), models: z.array(z.string().max(80)).max(20).optional() }),
+  role: "admin",
+  confirm: "delete_merge",
+  kind: "act",
+  desktopOnly: true,
+  async describe(i) {
+    const { engineApi } = await import("@/desktop/data/engine");
+    const v = await engineApi<ModelsView>("/__climbos/models");
+    if (i.action === "cleanup") {
+      const u = (v.manager?.storage?.unfinished ?? []).filter((x) => !x.active);
+      const bytes = u.reduce((n, x) => n + x.bytes, 0);
+      return u.length
+        ? { title: `Clean up ${gbOrMb(bytes)} of unfinished downloads`, lines: u.slice(0, 8).map((x) => `${x.label} · ${x.why} · ${gbOrMb(x.bytes)}`), confirmLabel: "Clean up" }
+        : { title: "Nothing to clean up", lines: ["No unfinished downloads or leftover files."], confirmLabel: "OK" };
+    }
+    const list = i.action === "unused" ? pickModels(v, v.manager?.unused?.names ?? []) : pickModels(v, i.models ?? []);
+    const found = list.filter((m): m is NonNullable<typeof m> => !!m && (m.status !== "not_downloaded" || !!m.stopped));
+    if (!found.length) return { title: i.action === "unused" ? "No unused models" : "No such downloaded model", lines: [i.action === "unused" ? "Every model on this Mac is used by a feature." : "Name a model shown in Admin › Local AI models."], confirmLabel: "OK" };
+    const bytes = found.reduce((n, m) => n + m.bytes + (m.previous?.bytes ?? 0), 0);
+    return {
+      title: `Remove ${plural(found.length, "model")} (frees ${gbOrMb(bytes)})`,
+      lines: [
+        ...found.map((m) => `${m.label} · ${gbOrMb(m.bytes)}${m.uses?.length ? ` · ${m.uses.map((u) => u.label).join(", ")} will use cloud AI` : ""}`),
+        "Automatic downloads skip them until someone downloads them again.",
+      ],
+      confirmLabel: "Remove",
+    };
+  },
+  async run(i, ctx) {
+    const { engineApi } = await import("@/desktop/data/engine");
+    if (i.action === "cleanup") {
+      const r = await engineApi<ModelsView>("/__climbos/models/cleanup", {});
+      return { ok: true, summary: `Cleaned up ${gbOrMb(r.freed ?? 0)} of unfinished downloads.` };
+    }
+    if (i.action === "unused") {
+      const r = await engineApi<ModelsView>("/__climbos/models/remove-unused", {});
+      const refused = r.refused?.length ? ` Not removed: ${r.refused.map((x) => `${x.label} (${x.why})`).join("; ")}.` : "";
+      return { ok: true, summary: r.removedModels?.length ? `Removed ${r.removedModels.join(", ")}, freeing ${gbOrMb(r.freed ?? 0)}.${refused}` : `No unused models to remove.${refused}` };
+    }
+    const v = await engineApi<ModelsView>("/__climbos/models");
+    const done: string[] = [];
+    const refused: string[] = [];
+    for (const m of pickModels(v, i.models ?? [])) {
+      if (!m) continue;
+      try {
+        await engineApi<ModelsView>("/__climbos/models/remove", { name: m.name });
+        done.push(m.label);
+      } catch (e) {
+        refused.push(`${m.label} (${e instanceof Error ? e.message : String(e)})`);
+      }
+    }
+    if (!done.length && !refused.length) return { ok: false, error: "No downloaded model by that name on this Mac." };
+    ctx.navigate("/admin/models");
+    return { ok: true, summary: `${done.length ? `Removed ${done.join(", ")}.` : ""}${refused.length ? ` Not removed: ${refused.join("; ")}.` : ""}`.trim() };
+  },
+});
+
 /** Every tool, in the order the model is told about them. */
 export const TOOLS: readonly AssistantTool[] = [
   smartSearch,
@@ -990,4 +1114,6 @@ export const TOOLS: readonly AssistantTool[] = [
   navigate,
   openRecord,
   syncStatus,
+  downloadRecommended,
+  removeModels,
 ] as readonly AssistantTool[];

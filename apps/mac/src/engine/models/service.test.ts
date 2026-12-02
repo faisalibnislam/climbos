@@ -2,11 +2,12 @@ import { mkdirSync, mkdtempSync, rmSync, truncateSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { SPEECH_MODEL } from "@climbos/leads/models";
 import { MODELS, modelFilePath, MODELS_BASE_URL } from "@climbos/leads/models";
 import type { WebsiteFacts } from "@climbos/leads";
 import type { ShellClient, ShellEvent } from "../shell";
 import { modelsApi } from "./api";
-import { LocalModelsService, modelsBaseUrl } from "./service";
+import { DownloadPaused, LocalModelsService, modelsBaseUrl } from "./service";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -106,14 +107,20 @@ describe("local models in the engine", () => {
     const svc = new LocalModelsService({ shell, dataDir: dir, query: fakeDb().query, env: {} });
     svc.install("e5-small");
     expect((await svc.view()).installing?.name).toBe("e5-small");
-    expect(() => svc.install("gliner-multi")).toThrow(/downloading/);
-    await new Promise((r) => setTimeout(r, 80));
+    // A second request waits its turn (never "X is downloading").
+    expect(() => svc.install("gliner-multi")).not.toThrow();
+    expect((await svc.view()).downloads.map((d) => [d.name, d.state, d.position])).toEqual([
+      ["e5-small", "running", null],
+      ["gliner-multi", "queued", 1],
+    ]);
+    for (let i = 0; i < 100 && svc.downloadBusy(); i++) await new Promise((r) => setTimeout(r, 10));
     const v = await svc.view();
     expect(v.installing).toBeNull();
     expect(v.models.find((m) => m.name === "e5-small")!.installed).toBe(true);
+    expect(v.models.find((m) => m.name === "gliner-multi")!.installed).toBe(true);
     expect(v.models.find((m) => m.name === "qwen3-4b")!.forThisMac).toBe(false);
     const urls = asked.filter((a) => a.command === "models.install").map((a) => a.params.url);
-    expect(urls).toEqual(MODELS[0]!.files.map((f) => `${MODELS_BASE_URL}/${f.hf.repo}/resolve/${f.hf.revision}/${f.hf.file}`));
+    expect(urls.slice(0, MODELS[0]!.files.length)).toEqual(MODELS[0]!.files.map((f) => `${MODELS_BASE_URL}/${f.hf.repo}/resolve/${f.hf.revision}/${f.hf.file}`));
   });
 
   it("runs no step that is switched off, and saves the switches", async () => {
@@ -280,5 +287,215 @@ describe("voice input (the speech model)", () => {
     expect((await modelsApi(models, "POST", "/__climbos/models/voice/transcribe", { audio: "not base64!" }, { canManage })).status).toBe(400);
     // The admin-only routes stay admin-only.
     expect((await modelsApi(models, "POST", "/__climbos/models/install", { name: "e5-small" }, { canManage })).status).toBe(403);
+  });
+});
+
+/**
+ * A shell whose downloads run until the test finishes them (or a stop comes in), with progress the test sets:
+ * streamed events, or answers to `models.download_progress` (the engine's poll when events are late).
+ */
+function heldShell() {
+  const running = new Map<string, { finish: () => void; stop: () => void }>();
+  const polled = new Map<string, number>();
+  const started: string[] = [];
+  const cancelled: string[] = [];
+  let emitter: ((e: ShellEvent) => void) | null = null;
+  const fake = fakeShell({}, (command, p, emit) => {
+    emitter = emit;
+    const dest = String(p.dest ?? "");
+    if (command === "models.install") {
+      started.push(dest);
+      return new Promise((resolve, reject) => {
+        running.set(dest, {
+          finish: () => {
+            mkdirSync(dirname(dest), { recursive: true });
+            writeFileSync(dest, "");
+            truncateSync(dest, Number(p.size));
+            writeFileSync(`${dest}.sha256`, JSON.stringify({ sha256: p.sha256, size: p.size }));
+            resolve({ downloaded: true });
+          },
+          stop: () => reject(new Error("Download stopped.")),
+        });
+      });
+    }
+    if (command === "models.cancel") {
+      cancelled.push(dest);
+      const r = running.get(dest);
+      running.delete(dest);
+      r?.stop();
+      return {};
+    }
+    if (command === "models.download_progress") return polled.has(dest) ? { active: true, received: polled.get(dest), total: 0 } : { active: false };
+    return {};
+  });
+  const settle = () => new Promise((r) => setTimeout(r, 5));
+  return {
+    ...fake,
+    started,
+    cancelled,
+    polled,
+    running: () => [...running.keys()],
+    emit: (e: ShellEvent) => emitter?.(e),
+    /** Finishes whichever file is downloading now. */
+    async finish() {
+      await settle();
+      const [dest, r] = [...running.entries()][0] ?? [];
+      if (!dest || !r) throw new Error("Nothing is downloading.");
+      running.delete(dest);
+      r.finish();
+      await settle();
+    },
+    /** Finishes files until `name`'s download is done. */
+    async finishModel(svc: LocalModelsService, name: string) {
+      for (let i = 0; i < 20 && [svc.downloading(), ...svc.downloads()].some((d) => d?.name === name); i++) await this.finish();
+    },
+  };
+}
+
+/** A background staging download, as the model manager starts one for a candidate. */
+function stage(svc: LocalModelsService, dir: string) {
+  const sha = "5".repeat(64);
+  const dest = join(dir, "models", "staging", "smollm3-3b", sha, "model.gguf");
+  return { dest, run: svc.download({ name: "smollm3-3b", label: "SmolLM3 3B", files: [{ url: "https://huggingface.co/x/y/resolve/1/model.gguf", sha256: sha, size: 1_900_000_000, dest }], staging: true }) };
+}
+
+describe("downloads in line: people first, background work steps aside", () => {
+  const speech = MODELS.find((m) => m.name === SPEECH_MODEL)!;
+
+  it("pauses a background download at once for the voice model, starts the voice model, and never refuses the person", async () => {
+    const dir = dataDir();
+    const sh = heldShell();
+    const svc = new LocalModelsService({ shell: sh.shell, dataDir: dir, query: fakeDb().query, env: {}, freeBytes: () => 500e9 });
+    const bg = stage(svc, dir);
+    await new Promise((r) => setTimeout(r, 5));
+    expect(svc.downloading()).toMatchObject({ name: "smollm3-3b", priority: "background", state: "running" });
+
+    // The mic press: the voice model's download, through the route anyone signed in may use.
+    const started = await modelsApi(svc, "POST", "/__climbos/models/voice/install", {}, { canManage: async () => false });
+    expect(started.status).toBe(202);
+    expect(sh.cancelled).toEqual([bg.dest]);
+    const paused = await bg.run.then(
+      () => null,
+      (e: unknown) => e,
+    );
+    expect(paused).toBeInstanceOf(DownloadPaused);
+    expect((paused as Error).message).toBe(`Paused for ${speech.label}, which someone asked for; it resumes where it stopped after that`);
+    await new Promise((r) => setTimeout(r, 5));
+    expect(sh.started.at(-1)).toBe(join(dir, modelFilePath(speech, speech.files[0]!)));
+    expect(svc.speechStatus()).toMatchObject({ installed: false, download: { received: 0, total: speech.files.reduce((n, f) => n + f.size, 0) }, queued: null, error: null });
+    // Admin › Local AI models sees both: the person's running, the background one paused for it.
+    expect(svc.downloads().map((d) => [d.name, d.state, d.pausedFor])).toEqual([
+      ["parakeet-tdt-v3", "running", null],
+      ["smollm3-3b", "paused", speech.label],
+    ]);
+    // While anything downloads, background work doesn't start; it is told why (never a person).
+    await expect(stage(svc, dir).run).rejects.toThrow(`Waits for ${speech.label}, which someone asked for`);
+
+    // Done: the line is empty, the idle listeners run (the manager resumes background work there), the pause note goes.
+    let idle = 0;
+    svc.onDownloadsIdle(() => idle++);
+    await sh.finishModel(svc, SPEECH_MODEL);
+    expect(svc.speechStatus()).toMatchObject({ installed: true, download: null });
+    expect(idle).toBe(1);
+    expect(svc.downloads()).toEqual([]);
+    // Resumed later into the same file (the shell asks for the rest with a Range request).
+    const again = stage(svc, dir);
+    await new Promise((r) => setTimeout(r, 5));
+    expect(sh.started.at(-1)).toBe(again.dest);
+    await sh.finish();
+    await again.run;
+  });
+
+  it("queues people's requests in order, each with its place and the download ahead, and stops one on request", async () => {
+    const dir = dataDir();
+    const sh = heldShell();
+    const svc = new LocalModelsService({ shell: sh.shell, dataDir: dir, query: fakeDb().query, env: {}, freeBytes: () => 500e9 });
+    svc.install("e5-small");
+    svc.install("gliner-multi");
+    svc.installSpeech();
+    svc.installSpeech(); // asked twice: still one download
+    await new Promise((r) => setTimeout(r, 5));
+    expect(svc.downloads().map((d) => [d.name, d.state, d.position])).toEqual([
+      ["e5-small", "running", null],
+      ["gliner-multi", "queued", 1],
+      ["parakeet-tdt-v3", "queued", 2],
+    ]);
+    sh.emit({ topic: "models.progress", dest: sh.running()[0]!, received: 1000, total: 0 });
+    expect(svc.speechStatus().queued).toMatchObject({ position: 2, ahead: { label: MODELS.find((m) => m.name === "e5-small")!.label, received: 1000 } });
+    // The manager's view says where a waiting model stands.
+    await sh.finishModel(svc, "e5-small");
+    expect(svc.downloads().map((d) => [d.name, d.state, d.position])).toEqual([
+      ["gliner-multi", "running", null],
+      ["parakeet-tdt-v3", "queued", 1],
+    ]);
+    // Cancel while waiting: out of the line, the running one carries on.
+    const cancelled = await modelsApi(svc, "POST", "/__climbos/models/voice/cancel", {}, { canManage: async () => false });
+    expect(cancelled).toMatchObject({ status: 200, body: { queued: null, download: null, installed: false } });
+    expect(svc.downloads().map((d) => d.name)).toEqual(["gliner-multi"]);
+    // Cancel while running: the shell is told to stop (it keeps the partial file).
+    svc.installSpeech();
+    await sh.finishModel(svc, "gliner-multi");
+    await new Promise((r) => setTimeout(r, 5));
+    const dest = sh.running()[0]!;
+    await modelsApi(svc, "POST", "/__climbos/models/voice/cancel", {}, { canManage: async () => false });
+    expect(sh.cancelled).toEqual([dest]);
+    await new Promise((r) => setTimeout(r, 5));
+    expect(svc.speechStatus()).toMatchObject({ download: null, queued: null, error: null });
+    // A person's stop isn't an error the panel shows.
+    expect((await svc.view()).installing).toBeNull();
+    // Background work asked while people wait would be refused, not queued ahead of them.
+    expect(svc.downloadBusy()).toBe(false);
+  });
+
+  it("moves the bar inside a big file: bytes polled from the shell when no event came, with speed, time left and a slow note", async () => {
+    const dir = dataDir();
+    const sh = heldShell();
+    const svc = new LocalModelsService({ shell: sh.shell, dataDir: dir, query: fakeDb().query, env: {}, freeBytes: () => 500e9 });
+    svc.installSpeech();
+    await new Promise((r) => setTimeout(r, 5));
+    const first = sh.running()[0]!;
+    // The preprocessor first (small), then the 652 MB encoder: no events at all, only the poll.
+    await sh.finish();
+    const encoder = sh.running()[0]!;
+    expect(encoder).not.toBe(first);
+    const before = speech.files[0]!.size;
+    sh.polled.set(encoder, 100_000_000);
+    await new Promise((r) => setTimeout(r, 1100));
+    expect(svc.speechStatus().download!.received).toBe(before + 100_000_000);
+    sh.polled.set(encoder, 200_000_000);
+    await new Promise((r) => setTimeout(r, 1050));
+    const s = svc.speechStatus().download!;
+    expect(s.received).toBe(before + 200_000_000);
+    expect(s.bytesPerSecond).toBeGreaterThan(40_000_000);
+    expect(s.secondsLeft).toBeGreaterThan(0);
+    expect(s.slow).toBe(false);
+    expect(sh.asked.filter((a) => a.command === "models.download_progress").every((a) => a.params.dest === encoder || a.params.dest === first)).toBe(true);
+    await svc.cancelSpeech();
+  }, 10_000);
+});
+
+describe("a download that stops on an error", () => {
+  it("says why in plain words, on the model and on the voice panel, never the raw error", async () => {
+    const dir = dataDir();
+    const { shell } = fakeShell({}, (command) => {
+      if (command === "models.install") throw new Error("The model download broke off: error decoding response body: connection reset");
+      return {};
+    });
+    const svc = new LocalModelsService({ shell, dataDir: dir, query: fakeDb().query, env: {}, freeBytes: () => 500e9 });
+    svc.installSpeech();
+    for (let i = 0; i < 50 && svc.downloadBusy(); i++) await new Promise((r) => setTimeout(r, 5));
+    expect(svc.downloadFailures()).toMatchObject([{ name: SPEECH_MODEL, reason: "Download stopped: the connection dropped." }]);
+    expect(svc.speechStatus().error).toBe("Download stopped: the connection dropped.");
+    // Tried again: the old reason goes.
+    svc.forgetFailure(SPEECH_MODEL);
+    expect(svc.speechStatus().error).toBeNull();
+  });
+
+  it("words the usual causes plainly", async () => {
+    const { stopReason } = await import("./service");
+    expect(stopReason("The model download failed (HTTP 404).")).toBe("the server answered with an error (HTTP 404)");
+    expect(stopReason("The model download didn't match its checksum (1 of 2 bytes); it was deleted.")).toBe("the file didn't match its checksum, so it was deleted");
+    expect(stopReason("gemma 4 12b isn't downloaded: it keeps at least 10.0 GB free.")).toBe("there isn't enough free disk space (climbOS keeps 10 GB free)");
+    expect(stopReason("Download stopped.")).toBe("it was stopped");
   });
 });

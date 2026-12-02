@@ -22,6 +22,29 @@ vi.mock("@/app/actions", () => ({ saveBusinessField: vi.fn(async () => ({ ok: tr
 vi.mock("@/app/intel-actions", () => ({ saveMonitoringRules: vi.fn(async () => ({ ok: true })) }));
 vi.mock("@/app/admin-actions", () => ({ saveSetting: vi.fn(async () => ({ ok: "Setting saved." })) }));
 vi.mock("@/app/user-settings-actions", () => ({ setMyAlertPrefs: vi.fn(async () => ({ ok: true })) }));
+const engineCalls: { path: string; body: unknown }[] = [];
+vi.mock("@/desktop/data/engine", () => ({
+  engineApi: vi.fn(async (path: string, body?: unknown) => {
+    engineCalls.push({ path, body });
+    if (path === "/__climbos/models")
+      return {
+        manager: {
+          recommended: { missing: ["e5-small", "qwen3.5-2b"], missingBytes: 1_416_000_000, ready: 0, features: 9 },
+          models: [
+            { name: "e5-small", label: "Multilingual E5 small", bytes: 135e6, status: "not_downloaded" },
+            { name: "qwen3.5-2b", label: "Qwen3.5 2B", bytes: 1.28e9, status: "not_downloaded", removed: { by: "Ana" } },
+            { name: "qwen3.5-9b", label: "Qwen3.5 9B", bytes: 5.68e9, status: "ready", uses: [{ label: "Explain an opportunity" }] },
+          ],
+          storage: { unfinished: [{ label: "Gemma 4 12B", why: "Stopped trial download", bytes: 1.5e9, active: false }] },
+          unused: { names: ["qwen3.5-9b"], bytes: 5.68e9 },
+        },
+      };
+    if (path === "/__climbos/models/remove") return {};
+    if (path === "/__climbos/models/cleanup") return { freed: 1.5e9 };
+    if (path === "/__climbos/models/install-recommended") return { queued: ["Multilingual E5 small", "Qwen3.5 2B"], queuedBytes: 1_416_000_000, skipped: [] };
+    throw new Error(path);
+  }),
+}));
 vi.mock("@/app/advisor-actions", () => ({ askAdvisor: vi.fn(async () => ({ ok: "22222222-2222-4222-8222-222222222222" })) }));
 
 import { addFromDirectory } from "@/app/directory-actions";
@@ -64,6 +87,8 @@ const EXPECTED: Record<string, { role: "member" | "admin" | "owner"; confirm: st
   navigate: { role: "member", confirm: "none" },
   open_record: { role: "member", confirm: "none" },
   sync_status: { role: "member", confirm: "none" },
+  download_recommended_models: { role: "admin", confirm: "settings" },
+  remove_models: { role: "admin", confirm: "delete_merge" },
 };
 
 type Q = { table: string; filters: unknown[] };
@@ -88,6 +113,33 @@ function ctx(over: Partial<ToolCtx> = {}, rows: Record<string, unknown> = {}): T
 beforeEach(() => vi.clearAllMocks());
 
 describe("assistant tools", () => {
+  it("remove_models says what goes, the space and which features use the cloud, before it removes or cleans up", async () => {
+    const t = tool("remove_models");
+    const c = ctx({ role: "admin" });
+    const card = await t.describe!({ action: "remove", models: ["Qwen3.5 9B"] }, c);
+    expect(card).toMatchObject({ title: "Remove 1 model (frees 5.7 GB)", confirmLabel: "Remove" });
+    expect(card.lines[0]).toBe("Qwen3.5 9B · 5.7 GB · Explain an opportunity will use cloud AI");
+    expect(await t.run({ action: "remove", models: ["qwen3.5-9b"] }, c)).toMatchObject({ ok: true, summary: "Removed Qwen3.5 9B." });
+    expect(engineCalls.at(-1)).toEqual({ path: "/__climbos/models/remove", body: { name: "qwen3.5-9b" } });
+    const clean = await t.describe!({ action: "cleanup" }, c);
+    expect(clean).toMatchObject({ title: "Clean up 1.5 GB of unfinished downloads", lines: ["Gemma 4 12B · Stopped trial download · 1.5 GB"] });
+    expect(await t.run({ action: "cleanup" }, c)).toMatchObject({ ok: true, summary: "Cleaned up 1.5 GB of unfinished downloads." });
+    expect((await t.describe!({ action: "unused" }, c)).title).toBe("Remove 1 model (frees 5.7 GB)");
+  });
+
+  it("download_recommended_models says what it downloads first, then queues them and opens Admin › Local AI models", async () => {
+    const t = tool("download_recommended_models");
+    const c = ctx({ role: "admin" });
+    const card = await t.describe!({}, c);
+    expect(card).toMatchObject({ title: "Download 2 recommended models (1.4 GB)", confirmLabel: "Download them" });
+    expect(card.lines).toContain("Multilingual E5 small, Qwen3.5 2B");
+    expect(card.lines).toContain("Includes Qwen3.5 2B (removed by Ana): downloading brings it back.");
+    const out = await t.run({}, c);
+    expect(out).toMatchObject({ ok: true, summary: "Downloading 2 models (1.4 GB), one at a time. Progress is on Admin › Local AI models." });
+    expect(engineCalls.at(-1)).toEqual({ path: "/__climbos/models/install-recommended", body: {} });
+    expect(c.navigate).toHaveBeenCalledWith("/admin/models");
+  });
+
   it("lists every tool with its role and confirmation class", () => {
     expect([...reg.keys()].sort()).toEqual(Object.keys(EXPECTED).sort());
     for (const [name, e] of Object.entries(EXPECTED)) {
@@ -105,9 +157,10 @@ describe("assistant tools", () => {
 
   it("offers Members no admin tools, Admins all of them, and the website no Mac-only ones", () => {
     const member = toolSpecs(reg, "member", true).map((t) => t.name);
-    for (const n of ["bulk_merge_directory", "send_reply", "update_monitoring_rules", "toggle_data_source", "set_limits"]) expect(member).not.toContain(n);
+    for (const n of ["bulk_merge_directory", "send_reply", "update_monitoring_rules", "toggle_data_source", "set_limits", "download_recommended_models", "remove_models"]) expect(member).not.toContain(n);
     expect(toolSpecs(reg, "admin", true)).toHaveLength(reg.size);
     expect(toolSpecs(reg, "owner", false).map((t) => t.name)).not.toContain("sync_status");
+    expect(toolSpecs(reg, "owner", false).map((t) => t.name)).not.toContain("download_recommended_models");
     expect(offered(tool("bulk_merge_directory"), "admin", false)).toBe(false);
     // Every schema is a JSON Schema object the model can read.
     for (const s of toolSpecs(reg, "owner", true)) expect(s.parameters.type, s.name).toBe("object");

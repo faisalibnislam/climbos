@@ -40,10 +40,12 @@ function fakeInstall(dir: string, name: string) {
 
 type Status = { tier: string; onBattery: boolean; batteryPercent: number | null; memoryPressure: string };
 
-function fakeShell(status: Partial<Status> = {}, network: { expensive?: boolean } = {}) {
+function fakeShell(status: Partial<Status> = {}, network: { expensive?: boolean } = {}, hold?: (dest: string) => boolean, failWith?: (dest: string) => string | null) {
   const listeners = new Map<string, ((e: ShellEvent) => void)[]>();
   const asked: { command: string; params: Record<string, unknown> }[] = [];
   const notified: unknown[] = [];
+  /** Downloads held until the test lets them finish (or a stop comes in). */
+  const held = new Map<string, { finish: () => void; stop: () => void }>();
   const shell: ShellClient = {
     available: true,
     async request<T>(command: string, params: unknown = {}) {
@@ -51,6 +53,25 @@ function fakeShell(status: Partial<Status> = {}, network: { expensive?: boolean 
       asked.push({ command, params: p });
       if (command === "models.status") return { tier: "24gb", totalMemory: 24 << 30, memoryPressure: "normal", onBattery: false, batteryPercent: 100, loaded: [], ...status } as T;
       if (command === "compute.status") return { reading: { network: { expensive: !!network.expensive, constrained: false } } } as T;
+      const failure = command === "models.install" ? failWith?.(String(p.dest)) : null;
+      if (failure) throw new Error(failure);
+      if (command === "models.install" && hold?.(String(p.dest))) {
+        return new Promise<T>((resolve, reject) =>
+          held.set(String(p.dest), {
+            finish: () => {
+              placeFile(String(p.dest), Number(p.size), String(p.sha256));
+              resolve({ downloaded: true } as T);
+            },
+            stop: () => reject(new Error("Download stopped.")),
+          }),
+        );
+      }
+      if (command === "models.cancel") {
+        const h = held.get(String(p.dest));
+        held.delete(String(p.dest));
+        h?.stop();
+        return {} as T;
+      }
       if (command === "models.install") {
         // The shell checks the size and SHA-256, then records the checksum next to the file.
         placeFile(String(p.dest), Number(p.size), String(p.sha256));
@@ -78,7 +99,7 @@ function fakeShell(status: Partial<Status> = {}, network: { expensive?: boolean 
     handlers: {},
     close: () => undefined,
   };
-  return { shell, asked, notified };
+  return { shell, asked, notified, held };
 }
 
 function fakeDb() {
@@ -160,11 +181,13 @@ function fakeGate(delta: number, over: Record<string, Partial<ModelResult>> = {}
   return { gate, runs };
 }
 
-function setup(o: { status?: Partial<Status>; network?: { expensive?: boolean }; hf?: HfClient; gate?: ReturnType<typeof fakeGate>; free?: number; now?: () => Date; install?: string[] } = {}) {
+function setup(o: { status?: Partial<Status>; network?: { expensive?: boolean }; hf?: HfClient; gate?: ReturnType<typeof fakeGate>; free?: number; now?: () => Date; install?: string[]; hold?: (dest: string) => boolean; autoDownload?: boolean; failWith?: (dest: string) => string | null } = {}) {
   const dir = dataDir();
   for (const n of o.install ?? ["qwen3.5-4b"]) fakeInstall(dir, n);
   const db = fakeDb();
-  const { shell, asked, notified } = fakeShell(o.status, o.network);
+  const { shell, asked, notified, held } = fakeShell(o.status, o.network, o.hold, o.failWith);
+  // The automatic download of the recommended models is off here unless a test is about it (it would come first).
+  if (!o.autoDownload) db.platform.set("local_ai_models", { autoDownload: false });
   const models = new LocalModelsService({ shell, dataDir: dir, query: db.query, env: {}, freeBytes: () => o.free ?? 500e9 });
   const gate = o.gate ?? fakeGate(0.01);
   const manager = new ModelManager({
@@ -179,7 +202,7 @@ function setup(o: { status?: Partial<Status>; network?: { expensive?: boolean };
     now: o.now,
   });
   models.catalog = manager;
-  return { dir, db, shell, asked, notified, models, manager, gate };
+  return { dir, db, shell, asked, notified, models, manager, gate, held };
 }
 
 const UPDATE_4B = {
@@ -251,7 +274,7 @@ describe("model manager: updates, staging, the gate before a switch, rollback", 
 
   it("waits for an Admin when auto-update is off", async () => {
     const t = setup({ hf: fakeHf(UPDATE_4B) });
-    t.db.platform.set("local_ai_models", { autoUpdate: false });
+    t.db.platform.set("local_ai_models", { autoUpdate: false, autoDownload: false });
     await t.manager.load();
     await t.manager.check("admin");
     await t.manager.advance();
@@ -400,10 +423,217 @@ describe("model manager: updates, staging, the gate before a switch, rollback", 
     await metered.manager.advance();
     expect(metered.manager.candidate(`qwen3.5-4b@${REV("c")}`)!.why).toMatch(/isn't metered/);
     // Off in the team's policy: it goes ahead.
-    metered.db.platform.set("local_ai_models", { pauseOnMetered: false });
+    metered.db.platform.set("local_ai_models", { pauseOnMetered: false, autoDownload: false });
     metered.models.forgetPolicy();
     await metered.manager.advance();
     expect(metered.manager.candidate(`qwen3.5-4b@${REV("c")}`)!.status).toBe("passed");
+  });
+
+  it("pauses its staging download at once for a model someone asked for, then resumes it into the same file when the line is empty", async () => {
+    let stagingTries = 0;
+    const t = setup({ hf: fakeHf(UPDATE_4B), hold: (dest) => (dest.includes("/staging/") ? ++stagingTries === 1 : dest.includes("parakeet")) });
+    await t.manager.load();
+    t.manager.start();
+    const key = `qwen3.5-4b@${REV("c")}`;
+    const staged = join(t.dir, "models", "staging", "qwen3.5-4b", SHA("3"), "model.gguf");
+    const until = async (ok: () => boolean, ms = 6_000) => {
+      for (const at = Date.now(); !ok() && Date.now() - at < ms; ) await new Promise((r) => setTimeout(r, 10));
+      expect(ok()).toBe(true);
+    };
+    await until(() => t.held.has(staged));
+    expect(t.manager.candidate(key)).toMatchObject({ status: "downloading" });
+
+    // Someone presses the mic: the voice model goes first, staging stops at once (its partial file stays).
+    const speech = MODELS.find((m) => m.name === "parakeet-tdt-v3")!;
+    const r = await modelsApi(t.models, "POST", "/__climbos/models/voice/install", {}, { canManage: async () => false });
+    expect(r.status).toBe(202);
+    await until(() => t.manager.candidate(key)!.status === "found");
+    expect(t.manager.candidate(key)!.why).toBe(`Paused for ${speech.label}, which someone asked for; it resumes where it stopped after that`);
+    expect(t.asked.find((a) => a.command === "models.cancel")!.params.dest).toBe(staged);
+    await until(() => [...t.held.keys()].some((d) => d.includes("parakeet")));
+    // Admin › Local AI models: the person's download, and the paused one with whom it waits for.
+    const view = (await modelsApi(t.models, "GET", "/__climbos/models", undefined, { canManage: async () => true, manager: t.manager })).body as { downloads: { name: string; state: string; pausedFor: string | null }[] };
+    expect(view.downloads.map((d) => [d.name, d.state, d.pausedFor])).toEqual([
+      ["parakeet-tdt-v3", "running", null],
+      ["qwen3.5-4b", "paused", speech.label],
+    ]);
+    // A tick while the person's download runs doesn't start background work.
+    await t.manager.advance();
+    expect(t.asked.filter((a) => a.command === "models.install" && a.params.dest === staged)).toHaveLength(1);
+
+    // The voice model's four files arrive; then the manager resumes staging (same file, so the shell resumes it) and gates it.
+    for (let i = 0; i < 4; i++) {
+      await until(() => t.held.size > 0);
+      const [dest, h] = [...t.held.entries()][0]!;
+      t.held.delete(dest);
+      h.finish();
+    }
+    await until(() => t.manager.candidate(key)!.status === "passed");
+    const installs = t.asked.filter((a) => a.command === "models.install").map((a) => String(a.params.dest));
+    expect(installs[0]).toBe(staged);
+    expect(installs.slice(1, 5).every((d) => d.includes("parakeet-tdt-v3"))).toBe(true);
+    expect(installs[5]).toBe(staged);
+    expect(t.models.downloads()).toEqual([]);
+    await t.manager.stop();
+  }, 15_000);
+
+  it("downloads this Mac's recommended models by themselves in the background, smallest first, before update candidates, and only on power", async () => {
+    const t = setup({ autoDownload: true, install: [] });
+    await t.manager.load();
+    const v0 = await t.manager.view(true);
+    // A 24 GB Mac in Balanced: e5, GLiNER, the tier's enrichment Qwen and each feature's pick; voice only once used.
+    const rec = v0.recommended;
+    expect(rec.models).toEqual(expect.arrayContaining(["e5-small", "gliner-multi", "qwen3-4b", "qwen3.5-2b", "qwen3.5-4b", "qwen3.5-9b", "qwen3-1.7b"]));
+    expect(rec.models).not.toContain("parakeet-tdt-v3");
+    expect(rec.missing.length).toBe(rec.models.length);
+    expect(rec.ready).toBe(0);
+    expect(rec.features).toBeGreaterThan(5);
+    expect(v0.models.find((m) => m.name === "qwen3.6-35b-a3b")).toMatchObject({ group: "too_big", powers: expect.stringMatching(/^Needs a Mac with 32 GB/) });
+    expect(v0.models.find((m) => m.name === "qwen3.5-2b")!.powers).toMatch(/^For .*first lines/);
+    expect(v0.models.find((m) => m.name === "e5-small")!.powers).toBe("Search by meaning, similar companies, titles and industries.");
+    expect(v0.models.find((m) => m.name === "parakeet-tdt-v3")).toMatchObject({ group: "optional" });
+
+    // On battery: nothing downloads, and the page says why.
+    const s = t.models as unknown as { status: { at: number; value: unknown } };
+    s.status = { at: Date.now(), value: { tier: "24gb", totalMemory: 24 << 30, memoryPressure: "normal", onBattery: true, batteryPercent: 90, loaded: [] } };
+    await t.manager.advance();
+    expect(t.asked.some((a) => a.command === "models.install")).toBe(false);
+    expect((await t.manager.view(true)).recommended.auto.why).toMatch(/Waits for power/);
+
+    // On power: one model per step, the small enrichment models first, through the queue as background work.
+    s.status = { at: 0, value: null };
+    await t.manager.advance();
+    await t.manager.advance();
+    const installs = t.asked.filter((a) => a.command === "models.install").map((a) => String(a.params.dest));
+    expect(installs[0]).toContain("/models/e5-small/");
+    expect(installs.some((d) => d.includes("/models/gliner-multi/"))).toBe(true);
+    expect(installs.every((d) => !d.includes("/staging/"))).toBe(true);
+    expect(t.models.installed(t.models.entry("e5-small")!)).toBe(true);
+  });
+
+  it("\"Download recommended\" queues every missing recommended model as someone's request, ahead of background work", async () => {
+    const t = setup({ install: ["e5-small", "gliner-multi"], hold: () => true });
+    await t.manager.load();
+    const before = (await t.manager.view(true)).recommended;
+    expect(before.missing).not.toContain("e5-small");
+    const r = await modelsApi(t.models, "POST", "/__climbos/models/install-recommended", {}, { canManage: async () => true, manager: t.manager });
+    expect(r.status).toBe(202);
+    const body = r.body as { queued: string[]; queuedBytes: number; downloads: { name: string; state: string; priority: string; position: number | null }[] };
+    expect(body.queued.length).toBe(before.missing.length);
+    expect(body.queuedBytes).toBe(before.missingBytes);
+    expect(body.downloads.every((d) => d.priority === "person")).toBe(true);
+    expect(body.downloads.map((d) => d.position)).toEqual([null, ...body.downloads.slice(1).map((_, i) => i + 1)]);
+    // Members can't; a queued model reads as downloading with its place.
+    expect((await modelsApi(t.models, "POST", "/__climbos/models/install-recommended", {}, { canManage: async () => false, manager: t.manager })).status).toBe(403);
+    const v = await t.manager.view(true);
+    const second = v.models.find((m) => m.name === body.downloads[1]!.name)!;
+    expect(second).toMatchObject({ status: "downloading", statusWhy: expect.stringMatching(/^Waiting to download: 1st in line/) });
+    expect(v.recommended.missing).toEqual([]);
+    for (const n of body.downloads.map((d) => d.name)) await t.models.cancel(n);
+  });
+
+  it("removes a model only when it isn't answering, remembers who removed it, and nothing brings it back on its own", async () => {
+    const t = setup({ autoDownload: true, install: ["e5-small", "gliner-multi", "qwen3.5-4b"], hf: fakeHf(UPDATE_4B) });
+    await t.manager.load();
+    const api = (path: string, body: object = {}) => modelsApi(t.models, "POST", `/__climbos/models/${path}`, body, { canManage: async () => true, manager: t.manager, actorName: () => "Ana" });
+    // Answering now: refused with the reason.
+    const inFlight = (t.models as unknown as { inFlight: Map<string, number> }).inFlight;
+    inFlight.set("e5-small", 1);
+    expect(await api("remove", { name: "e5-small" })).toMatchObject({ status: 400, body: { message: "Multilingual E5 small is answering right now; remove it when it's done." } });
+    inFlight.delete("e5-small");
+    const r = await api("remove", { name: "e5-small" });
+    expect(r.status).toBe(200);
+    const card = (r.body as { manager: { models: { name: string; removed: unknown; status: string }[] } }).manager.models.find((m) => m.name === "e5-small")!;
+    expect(card).toMatchObject({ status: "not_downloaded", removed: { by: "Ana" } });
+    // The automatic download of recommended models skips it; updates of a removed model aren't staged either.
+    await api("remove", { name: "qwen3.5-4b" });
+    for (let i = 0; i < 4; i++) await t.manager.advance();
+    expect(t.asked.some((a) => a.command === "models.install" && String(a.params.dest).includes("/e5-small/"))).toBe(false);
+    await t.manager.check("auto");
+    expect(t.manager.candidate(`qwen3.5-4b@${REV("c")}`)).toMatchObject({ status: "held", why: expect.stringMatching(/^Removed on this Mac by Ana/) });
+    // Someone downloads it again: remembered no more, and it downloads.
+    expect((await api("install", { name: "e5-small" })).status).toBe(202);
+    for (let i = 0; i < 50 && t.models.downloadBusy(); i++) await new Promise((res) => setTimeout(res, 10));
+    expect(t.models.installed(t.models.entry("e5-small")!)).toBe(true);
+    expect((await t.manager.view(true)).models.find((m) => m.name === "e5-small")!.removed).toBeNull();
+  });
+
+  it("lists unfinished downloads and leftovers with their sizes so the disk adds up, and Clean up removes them", async () => {
+    const t = setup({ install: ["qwen3.5-4b"] });
+    await t.manager.load();
+    const root = join(t.dir, "models");
+    const e5 = MODELS.find((m) => m.name === "e5-small")!;
+    placeFile(`${join(t.dir, modelFilePath(e5, e5.files[0]!))}.part`, 1_000_000, null);
+    placeFile(join(root, "staging", "gemma-4-12b", SHA("9"), "model.gguf.part"), 2_000_000, null);
+    placeFile(join(root, "staging", "smollm3-3b", SHA("8"), "model.gguf"), 500_000, null);
+    placeFile(join(root, "junk.bin"), 300_000, null);
+    placeFile(join(root, "qwen3.5-4b", SHA("7"), "model.gguf"), 400_000, null);
+    const v = await t.manager.view(true);
+    const st = v.storage;
+    expect(st.models).toBe(1);
+    expect(st.unfinished.map((u) => [u.label, u.why, u.bytes]).sort()).toEqual(
+      [
+        ["Multilingual E5 small", "Unfinished download", 1_000_000],
+        ["Gemma 4 12b", "Unfinished trial download", 2_000_000],
+        ["Smollm3 3b", "Leftover trial file", 500_000],
+        ["Junk.bin", "Not a model climbOS knows", 300_000],
+        ["Qwen3.5 4B", "Old version no longer used", 400_000],
+      ].sort(),
+    );
+    expect(st.unfinishedBytes).toBe(4_200_000);
+    // The parts add up to the whole folder.
+    expect(st.modelsBytes + st.trialsBytes + st.previousBytes + st.unfinishedBytes).toBe(v.disk.modelsBytes);
+    const r = await modelsApi(t.models, "POST", "/__climbos/models/cleanup", {}, { canManage: async () => true, manager: t.manager });
+    expect(r).toMatchObject({ status: 200, body: { freed: 4_200_000, cleaned: 5 } });
+    const after = (r.body as { manager: { storage: { unfinished: unknown[]; modelsBytes: number } } }).manager.storage;
+    expect(after.unfinished).toEqual([]);
+    expect(t.models.installed(t.models.entry("qwen3.5-4b")!)).toBe(true);
+    expect(existsSync(join(root, "junk.bin"))).toBe(false);
+  });
+
+  it("Remove unused takes every model no feature uses in the current mode, and remembers each", async () => {
+    const t = setup({ install: ["qwen3.5-4b", "qwen3.6-35b-a3b"] });
+    await t.manager.load();
+    const v = await t.manager.view(true);
+    expect(v.unused.names).toEqual(["qwen3.6-35b-a3b"]);
+    const r = await modelsApi(t.models, "POST", "/__climbos/models/remove-unused", {}, { canManage: async () => true, manager: t.manager, actorName: () => "Ana" });
+    expect(r).toMatchObject({ status: 200, body: { removedModels: ["Qwen3.6 35B-A3B"], refused: [] } });
+    expect(t.models.present(t.models.entry("qwen3.6-35b-a3b")!)).toBe(false);
+    expect(t.models.installed(t.models.entry("qwen3.5-4b")!)).toBe(true);
+    expect((await t.manager.view(true)).models.find((m) => m.name === "qwen3.6-35b-a3b")!.removed).toMatchObject({ by: "Ana" });
+    // Members can't.
+    expect((await modelsApi(t.models, "POST", "/__climbos/models/remove-unused", {}, { canManage: async () => false, manager: t.manager })).status).toBe(403);
+  });
+
+  it("tries one trial at a time, smallest first; a dropped download is tried again, then waits with Retry and Remove in plain words", async () => {
+    const q2 = MODELS.find((m) => m.name === "qwen3.5-2b")!.files[0]!;
+    const hf = fakeHf({
+      models: { ...UPDATE_4B.models, [q2.hf.repo]: { sha: REV("d") } },
+      trees: { ...UPDATE_4B.trees, [`${q2.hf.repo}@${REV("d")}`]: [{ path: q2.hf.file, size: 1_200_000_000, sha256: SHA("4") }] },
+    });
+    let drops = 3;
+    const t = setup({ hf, install: ["qwen3.5-4b", "qwen3.5-2b"], failWith: (dest) => (dest.includes(SHA("4")) && drops-- > 0 ? "The model download broke off: connection reset by peer" : null) });
+    await t.manager.load();
+    await t.manager.check("auto");
+    const small = `qwen3.5-2b@${REV("d")}`;
+    await t.manager.advance();
+    const staged = t.asked.filter((a) => a.command === "models.install").map((a) => String(a.params.dest));
+    expect(staged[0]).toContain(SHA("4"));
+    expect(t.manager.candidate(small)).toMatchObject({ status: "found", retries: 1, why: "Download stopped: the connection dropped. It tries again on its own" });
+    await t.manager.advance();
+    await t.manager.advance();
+    expect(t.manager.candidate(small)).toMatchObject({ status: "stopped", why: "Download stopped: the connection dropped" });
+    // The bigger trial was never started while the smaller one was under way.
+    expect(t.asked.filter((a) => a.command === "models.install").every((a) => String(a.params.dest).includes(SHA("4")))).toBe(true);
+    // Retry: someone's request now, and it goes through.
+    const r = await modelsApi(t.models, "POST", "/__climbos/models/retry-candidate", { key: small }, { canManage: async () => true, manager: t.manager });
+    expect(r.status).toBe(202);
+    for (let i = 0; i < 50 && t.manager.candidate(small)!.status === "stopped"; i++) await new Promise((res) => setTimeout(res, 10));
+    expect(["checking", "gating", "passed"]).toContain(t.manager.candidate(small)!.status);
+    // Remove a trial: its staged files go and a new family model isn't tried again.
+    const removed = await modelsApi(t.models, "POST", "/__climbos/models/remove-candidate", { key: `qwen3.5-4b@${REV("c")}` }, { canManage: async () => true, manager: t.manager, actorName: () => "Ana" });
+    expect(removed.status).toBe(200);
+    expect(t.manager.candidate(`qwen3.5-4b@${REV("c")}`)).toMatchObject({ status: "held", why: "Removed by Ana; a newer version is still tried" });
   });
 
   it("shows the assistant's voice model in the catalogue, held from updates, and checks an older download before voice uses it", async () => {

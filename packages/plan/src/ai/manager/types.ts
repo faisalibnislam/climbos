@@ -65,6 +65,8 @@ export type CandidateStatus =
   | "switched"
   /** Failed the gate, the checksum or the download; kept with the reason so it isn't tried again. */
   | "failed"
+  /** Its download stopped (the connection kept dropping, or someone stopped it): Retry or Remove, never tried again on its own. */
+  | "stopped"
   /** Not tried: the reason says why (licence, no in-app gate, too big for this Mac, no checksum published). */
   | "held";
 
@@ -91,6 +93,8 @@ export type Candidate = {
   updatedAt: string;
   /** Download progress while downloading. */
   received?: number;
+  /** Downloads that broke off and were tried again on their own (at most 3, then it waits as "stopped"). */
+  retries?: number;
   /** This Mac's gate results, per feature. */
   gate?: Record<string, ModelResult>;
   /** What the switch would change (per feature), once gated. */
@@ -161,6 +165,11 @@ export type ManagerState = {
   lastUsed: Record<string, string>;
   /** The last download, checksum or gate failure per model. */
   failures: Record<string, { at: string; what: string }>;
+  /**
+   * Models someone removed on this Mac (by name): automatic downloads and updates skip them until someone downloads them
+   * again (Download, Download recommended, the mic).
+   */
+  removed: Record<string, { by: string; at: string }>;
 };
 
 export const emptyState = (): ManagerState => ({
@@ -175,6 +184,7 @@ export const emptyState = (): ManagerState => ({
   lastCheck: null,
   lastUsed: {},
   failures: {},
+  removed: {},
 });
 
 /** Reads a stored state, dropping anything malformed (a bad row never stops the engine). */
@@ -195,6 +205,7 @@ export function parseState(raw: unknown): ManagerState {
     lastCheck: s.lastCheck ?? null,
     lastUsed: obj(s.lastUsed),
     failures: obj(s.failures),
+    removed: obj(s.removed),
   };
 }
 
@@ -210,6 +221,8 @@ function safeJson(s: string): unknown {
 export type TeamModelPolicy = {
   /** Switch to a new version or model once it passed its gate here (owner: on). */
   autoUpdate: boolean;
+  /** Download this Mac's recommended models by themselves, in the background (idle, on power, not metered; owner: on). */
+  autoDownload: boolean;
   /** Background downloads wait on a metered (expensive or constrained) network. */
   pauseOnMetered: boolean;
   /** Background downloads wait while the Mac runs on battery. */
@@ -220,7 +233,7 @@ export type TeamModelPolicy = {
 
 export const MODEL_POLICY_SETTING = "local_ai_models";
 
-export const DEFAULT_POLICY: TeamModelPolicy = { autoUpdate: true, pauseOnMetered: true, pauseOnBattery: true, overrides: {} };
+export const DEFAULT_POLICY: TeamModelPolicy = { autoUpdate: true, autoDownload: true, pauseOnMetered: true, pauseOnBattery: true, overrides: {} };
 
 export function parsePolicy(raw: unknown): TeamModelPolicy {
   const v = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
@@ -229,7 +242,7 @@ export function parsePolicy(raw: unknown): TeamModelPolicy {
   if (v.overrides && typeof v.overrides === "object" && !Array.isArray(v.overrides)) {
     for (const [f, m] of Object.entries(v.overrides as Record<string, unknown>)) if (typeof m === "string" && m && f.length <= 60) overrides[f] = m.slice(0, 80);
   }
-  return { autoUpdate: bool("autoUpdate"), pauseOnMetered: bool("pauseOnMetered"), pauseOnBattery: bool("pauseOnBattery"), overrides };
+  return { autoUpdate: bool("autoUpdate"), autoDownload: bool("autoDownload"), pauseOnMetered: bool("pauseOnMetered"), pauseOnBattery: bool("pauseOnBattery"), overrides };
 }
 
 /** What each Mac reports to the team (synced climbos_team.device_models), written only when it changes. */
