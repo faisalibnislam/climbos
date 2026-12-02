@@ -1,0 +1,834 @@
+{
+ "composeEmails": [
+  {
+   "in": {
+    "steps": [
+     {
+      "subject": "Hello {{ first_name | there }} at {{company}}",
+      "body": "Hi {{first_name}},\n\n{{ first_line }}\n\nBest"
+     },
+     {
+      "body": "Just checking in, {{first_name}}.",
+      "delay_days": 3
+     },
+     {
+      "subject": "A new idea for {{ company }}",
+      "body": "Another note.",
+      "delay_days": 5
+     }
+    ],
+    "vars": {
+     "first_name": " Ada ",
+     "company": "Lovelace Ltd",
+     "first_line": "Loved your talk."
+    },
+    "footer": {
+     "senderName": " Ann at Acme ",
+     "postalAddress": "1 High St, London "
+    },
+    "url": "https://app.example.test/u/tok"
+   },
+   "out": {
+    "subject": "Hello Ada at Lovelace Ltd",
+    "bodies": [
+     "Hi Ada,\n\nLoved your talk.\n\nBest\n\n--\nAnn at Acme\n1 High St, London\n\nNot interested? Unsubscribe here and you won't hear from us again: https://app.example.test/u/tok",
+     "Just checking in, Ada.\n\n--\nAnn at Acme\n1 High St, London\n\nNot interested? Unsubscribe here and you won't hear from us again: https://app.example.test/u/tok",
+     "Another note.\n\n--\nAnn at Acme\n1 High St, London\n\nNot interested? Unsubscribe here and you won't hear from us again: https://app.example.test/u/tok"
+    ],
+    "subjects": [
+     "Hello Ada at Lovelace Ltd",
+     "Re: Hello Ada at Lovelace Ltd",
+     "A new idea for Lovelace Ltd"
+    ],
+    "threaded": [
+     true,
+     true,
+     false
+    ]
+   }
+  },
+  {
+   "in": {
+    "steps": [
+     {
+      "subject": "Hello {{ first_name | there }} at {{company}}",
+      "body": "Hi {{first_name}},\n\n{{ first_line }}\n\nBest"
+     },
+     {
+      "body": "Just checking in, {{first_name}}.",
+      "delay_days": 3
+     },
+     {
+      "subject": "A new idea for {{ company }}",
+      "body": "Another note.",
+      "delay_days": 5
+     }
+    ],
+    "vars": {
+     "company": "Lovelace Ltd",
+     "first_line": "x",
+     "notice": "  We found your address on lovelace.test.  "
+    },
+    "footer": {
+     "senderName": " Ann at Acme ",
+     "postalAddress": "1 High St, London "
+    },
+    "url": null
+   },
+   "out": {
+    "missing": [
+     "first_name"
+    ]
+   }
+  },
+  {
+   "in": {
+    "steps": [
+     {
+      "subject": "Re: hi  {{ title }}",
+      "body": "{{unknown}} body {{ city | your city }}"
+     },
+     {
+      "subject": "RE:  hi ",
+      "body": "b",
+      "delay_days": 1
+     }
+    ],
+    "vars": {},
+    "footer": {
+     "senderName": " Ann at Acme ",
+     "postalAddress": "1 High St, London "
+    },
+    "url": null
+   },
+   "out": {
+    "missing": [
+     "title"
+    ]
+   }
+  },
+  {
+   "in": {
+    "steps": [
+     {
+      "subject": "Line\nbreak subject",
+      "body": "  trimmed  "
+     }
+    ],
+    "vars": {
+     "first_name": "Zoë"
+    },
+    "footer": {
+     "senderName": "",
+     "postalAddress": ""
+    },
+    "url": null
+   },
+   "out": {
+    "subject": "Line break subject",
+    "bodies": [
+     "trimmed\n\n--\n\n"
+    ],
+    "subjects": [
+     "Line break subject"
+    ],
+    "threaded": [
+     true
+    ]
+   }
+  }
+ ],
+ "itemSteps": [
+  {
+   "in": {
+    "steps": [
+     {
+      "subject": "Hello {{ first_name | there }} at {{company}}",
+      "body": "Hi {{first_name}},\n\n{{ first_line }}\n\nBest"
+     },
+     {
+      "body": "Just checking in, {{first_name}}.",
+      "delay_days": 3
+     },
+     {
+      "subject": "A new idea for {{ company }}",
+      "body": "Another note.",
+      "delay_days": 5
+     }
+    ],
+    "message": {
+     "subject": "Own subject",
+     "body": "Own body"
+    }
+   },
+   "out": [
+    {
+     "subject": "Own subject",
+     "body": "Own body"
+    },
+    {
+     "body": "Just checking in, {{first_name}}.",
+     "delay_days": 3
+    },
+    {
+     "subject": "A new idea for {{ company }}",
+     "body": "Another note.",
+     "delay_days": 5
+    }
+   ]
+  },
+  {
+   "in": {
+    "steps": [
+     {
+      "subject": "Hello {{ first_name | there }} at {{company}}",
+      "body": "Hi {{first_name}},\n\n{{ first_line }}\n\nBest"
+     },
+     {
+      "body": "Just checking in, {{first_name}}.",
+      "delay_days": 3
+     },
+     {
+      "subject": "A new idea for {{ company }}",
+      "body": "Another note.",
+      "delay_days": 5
+     }
+    ],
+    "message": {
+     "subject": "  ",
+     "body": "x"
+    }
+   },
+   "out": [
+    {
+     "subject": "Hello {{ first_name | there }} at {{company}}",
+     "body": "Hi {{first_name}},\n\n{{ first_line }}\n\nBest"
+    },
+    {
+     "body": "Just checking in, {{first_name}}.",
+     "delay_days": 3
+    },
+    {
+     "subject": "A new idea for {{ company }}",
+     "body": "Another note.",
+     "delay_days": 5
+    }
+   ]
+  },
+  {
+   "in": {
+    "steps": [
+     {
+      "subject": "Hello {{ first_name | there }} at {{company}}",
+      "body": "Hi {{first_name}},\n\n{{ first_line }}\n\nBest"
+     },
+     {
+      "body": "Just checking in, {{first_name}}.",
+      "delay_days": 3
+     },
+     {
+      "subject": "A new idea for {{ company }}",
+      "body": "Another note.",
+      "delay_days": 5
+     }
+    ],
+    "message": null
+   },
+   "out": [
+    {
+     "subject": "Hello {{ first_name | there }} at {{company}}",
+     "body": "Hi {{first_name}},\n\n{{ first_line }}\n\nBest"
+    },
+    {
+     "body": "Just checking in, {{first_name}}.",
+     "delay_days": 3
+    },
+    {
+     "subject": "A new idea for {{ company }}",
+     "body": "Another note.",
+     "delay_days": 5
+    }
+   ]
+  }
+ ],
+ "managedFromName": [
+  {
+   "in": "Ann at Acme",
+   "out": "Ann at Acme via climbOS"
+  },
+  {
+   "in": "  ",
+   "out": "climbOS"
+  },
+  {
+   "in": "Tab\there\u0007bell",
+   "out": "Tab here bell via climbOS"
+  },
+  {
+   "in": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "out": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx via climbOS"
+  },
+  {
+   "in": "a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a ",
+   "out": "a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a  via climbOS"
+  }
+ ],
+ "poolMailboxCap": [
+  {
+   "in": [
+    30,
+    1,
+    "active"
+   ],
+   "out": 5
+  },
+  {
+   "in": [
+    30,
+    3,
+    "active"
+   ],
+   "out": 20
+  },
+  {
+   "in": [
+    8,
+    5,
+    "active"
+   ],
+   "out": 8
+  },
+  {
+   "in": [
+    30,
+    0,
+    "active"
+   ],
+   "out": 5
+  },
+  {
+   "in": [
+    30,
+    9,
+    "active"
+   ],
+   "out": 30
+  },
+  {
+   "in": [
+    30,
+    2,
+    "paused"
+   ],
+   "out": 0
+  }
+ ],
+ "warmupDecision": [
+  {
+   "in": {
+    "warmup_stage": 1,
+    "stage_changed_at": "2027-01-01T00:00:00.000Z",
+    "sent_7d": 25,
+    "bounced_7d": 2,
+    "opted_out_7d": 0,
+    "now": "2027-01-10T00:00:00.000Z"
+   },
+   "out": {
+    "action": "pause",
+    "reason": "Bounces were 8% of sends in the last 7 days."
+   }
+  },
+  {
+   "in": {
+    "warmup_stage": 1,
+    "stage_changed_at": "2027-01-01T00:00:00.000Z",
+    "sent_7d": 25,
+    "bounced_7d": 0,
+    "opted_out_7d": 0,
+    "now": "2027-01-10T00:00:00.000Z"
+   },
+   "out": {
+    "action": "advance",
+    "stage": 2
+   }
+  },
+  {
+   "in": {
+    "warmup_stage": 2,
+    "stage_changed_at": "2027-01-05T00:00:00.000Z",
+    "sent_7d": 40,
+    "bounced_7d": 0,
+    "opted_out_7d": 0,
+    "now": "2027-01-10T00:00:00.000Z"
+   },
+   "out": {
+    "action": "hold"
+   }
+  },
+  {
+   "in": {
+    "warmup_stage": 3,
+    "stage_changed_at": "2027-01-01T00:00:00.000Z",
+    "sent_7d": 100,
+    "bounced_7d": 1,
+    "opted_out_7d": 3,
+    "now": "2027-01-10T00:00:00.000Z"
+   },
+   "out": {
+    "action": "hold"
+   }
+  },
+  {
+   "in": {
+    "warmup_stage": 5,
+    "stage_changed_at": "2027-01-01T00:00:00.000Z",
+    "sent_7d": 10,
+    "bounced_7d": 5,
+    "opted_out_7d": 0,
+    "now": "2027-01-10T00:00:00.000Z"
+   },
+   "out": {
+    "action": "hold"
+   }
+  },
+  {
+   "in": {
+    "warmup_stage": 2,
+    "stage_changed_at": "2027-01-01T00:00:00.000Z",
+    "sent_7d": 30,
+    "bounced_7d": 0,
+    "opted_out_7d": 0,
+    "now": "2027-01-10T00:00:00.000Z"
+   },
+   "out": {
+    "action": "advance",
+    "stage": 3
+   }
+  }
+ ],
+ "inSendWindow": [
+  {
+   "in": [
+    "2027-01-11T09:00:00.000Z",
+    null
+   ],
+   "out": true
+  },
+  {
+   "in": [
+    "2027-01-11T07:59:00.000Z",
+    "UTC"
+   ],
+   "out": false
+  },
+  {
+   "in": [
+    "2027-01-11T17:59:59.000Z",
+    ""
+   ],
+   "out": true
+  },
+  {
+   "in": [
+    "2027-01-11T18:00:00.000Z",
+    null
+   ],
+   "out": false
+  },
+  {
+   "in": [
+    "2027-01-10T12:00:00.000Z",
+    null
+   ],
+   "out": false
+  },
+  {
+   "in": [
+    "2027-01-11T13:30:00.000Z",
+    "America/New_York"
+   ],
+   "out": true
+  },
+  {
+   "in": [
+    "2027-01-11T23:30:00.000Z",
+    "Asia/Tokyo"
+   ],
+   "out": true
+  },
+  {
+   "in": [
+    "2027-01-11T12:00:00.000Z",
+    "Not/AZone"
+   ],
+   "out": true
+  }
+ ],
+ "firstEmailsThisRun": [
+  {
+   "in": [
+    10,
+    "2027-01-11T09:00:00.000Z",
+    null
+   ],
+   "out": 1
+  },
+  {
+   "in": [
+    10,
+    "2027-01-11T17:55:00.000Z",
+    null
+   ],
+   "out": 10
+  },
+  {
+   "in": [
+    100,
+    "2027-01-11T12:07:00.000Z",
+    "Europe/London"
+   ],
+   "out": 3
+  },
+  {
+   "in": [
+    0,
+    "2027-01-11T09:00:00.000Z",
+    null
+   ],
+   "out": 0
+  },
+  {
+   "in": [
+    3,
+    "2027-01-11T20:00:00.000Z",
+    null
+   ],
+   "out": 0
+  },
+  {
+   "in": [
+    7,
+    "2027-01-11T16:00:00.000Z",
+    "America/Chicago"
+   ],
+   "out": 1
+  }
+ ],
+ "itemStatusFromBridge": [
+  {
+   "in": {
+    "lead_id": "a",
+    "state": "Completed",
+    "outcome": "unsubscribed"
+   },
+   "out": {
+    "status": "opted_out",
+    "outcome": "unsubscribed"
+   }
+  },
+  {
+   "in": {
+    "lead_id": "a",
+    "state": "Emailed",
+    "stop_requested": true
+   },
+   "out": {
+    "status": "opted_out",
+    "outcome": "asked_to_stop"
+   }
+  },
+  {
+   "in": {
+    "lead_id": "a",
+    "state": "Completed",
+    "outcome": "undeliverable"
+   },
+   "out": {
+    "status": "bounced",
+    "outcome": "undeliverable"
+   }
+  },
+  {
+   "in": {
+    "lead_id": "a",
+    "state": "Emailed",
+    "replied_at": "2027-01-01T00:00:00Z"
+   },
+   "out": {
+    "status": "replied",
+    "outcome": null
+   }
+  },
+  {
+   "in": {
+    "lead_id": "a",
+    "state": "Emailed",
+    "stop": true
+   },
+   "out": {
+    "status": "stopped",
+    "outcome": "stopped"
+   }
+  },
+  {
+   "in": {
+    "lead_id": "a",
+    "state": "Completed",
+    "outcome": "unresponsive"
+   },
+   "out": {
+    "status": "finished",
+    "outcome": "unresponsive"
+   }
+  },
+  {
+   "in": {
+    "lead_id": "a",
+    "state": "Ready to Email",
+    "emailed_at": "2027-01-01"
+   },
+   "out": {
+    "status": "emailed",
+    "outcome": null
+   }
+  },
+  {
+   "in": {
+    "lead_id": "a",
+    "state": "Ready to Email"
+   },
+   "out": {
+    "status": "pushed",
+    "outcome": null
+   }
+  },
+  {
+   "in": {
+    "lead_id": "a",
+    "state": "Completed",
+    "outcome": ""
+   },
+   "out": {
+    "status": "finished",
+    "outcome": null
+   }
+  }
+ ],
+ "classifyThread": [
+  {
+   "in": {
+    "us": "Me@Acme.test",
+    "messages": [
+     {
+      "from": "Me <me@acme.test>",
+      "date": "1"
+     },
+     {
+      "from": "Ada <ada@x.test>",
+      "date": "2"
+     }
+    ]
+   },
+   "out": {
+    "kind": "replied",
+    "at": "2"
+   }
+  },
+  {
+   "in": {
+    "us": "me@acme.test",
+    "messages": [
+     {
+      "from": "Ada <ada@x.test>",
+      "date": "2",
+      "subject": "Automatic reply: away"
+     },
+     {
+      "from": "Ada <ada@x.test>",
+      "date": "3",
+      "autoSubmitted": "auto-replied"
+     }
+    ]
+   },
+   "out": {
+    "kind": "none"
+   }
+  },
+  {
+   "in": {
+    "us": "me@acme.test",
+    "messages": [
+     {
+      "from": "Ada <ada@x.test>",
+      "date": "2"
+     },
+     {
+      "from": "Mail Delivery Subsystem <mailer-daemon@x.test>",
+      "date": "3"
+     }
+    ]
+   },
+   "out": {
+    "kind": "bounced",
+    "at": "3"
+   }
+  },
+  {
+   "in": {
+    "us": "me@acme.test",
+    "messages": [
+     {
+      "from": "x@y.test",
+      "date": null,
+      "subject": "Undeliverable: Hello"
+     }
+    ]
+   },
+   "out": {
+    "kind": "bounced",
+    "at": null
+   }
+  },
+  {
+   "in": {
+    "us": "me@acme.test",
+    "messages": [
+     {
+      "from": "x@y.test",
+      "date": "4",
+      "contentType": "multipart/report; report-type=delivery-status"
+     }
+    ]
+   },
+   "out": {
+    "kind": "bounced",
+    "at": "4"
+   }
+  },
+  {
+   "in": {
+    "us": "me@acme.test",
+    "messages": [
+     {
+      "from": "x@y.test",
+      "date": "5",
+      "subject": "Out of office until Monday"
+     },
+     {
+      "from": "x@y.test",
+      "date": "6",
+      "subject": "Outbound"
+     }
+    ]
+   },
+   "out": {
+    "kind": "replied",
+    "at": "6"
+   }
+  },
+  {
+   "in": {
+    "us": "me@acme.test",
+    "messages": []
+   },
+   "out": {
+    "kind": "none"
+   }
+  }
+ ],
+ "buildMime": [
+  {
+   "in": {
+    "fromName": "Ann at Acme",
+    "fromAddress": "ann@acme.test",
+    "to": "ada@lovelace.test",
+    "subject": "Hello\r\nthere",
+    "body": "Line one\nLine two\r\nZoë Line one\nLine two\r\nZoë Line one\nLine two\r\nZoë Line one\nLine two\r\nZoë Line one\nLine two\r\nZoë Line one\nLine two\r\nZoë ",
+    "messageId": "<m1@acme.test>",
+    "references": [],
+    "unsubscribeUrl": "https://app.example.test/u/tok",
+    "date": "2027-01-11T09:05:03.000Z"
+   },
+   "out": "From: Ann at Acme <ann@acme.test>\r\nTo: ada@lovelace.test\r\nSubject: Hello there\r\nDate: Mon, 11 Jan 2027 09:05:03 +0000\r\nMessage-ID: <m1@acme.test>\r\nList-Unsubscribe: <https://app.example.test/u/tok>\r\nList-Unsubscribe-Post: List-Unsubscribe=One-Click\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=\"UTF-8\"\r\nContent-Transfer-Encoding: base64\r\n\r\nTGluZSBvbmUNCkxpbmUgdHdvDQpab8OrIExpbmUgb25lDQpMaW5lIHR3bw0KWm/DqyBMaW5lIG9u\r\nZQ0KTGluZSB0d28NClpvw6sgTGluZSBvbmUNCkxpbmUgdHdvDQpab8OrIExpbmUgb25lDQpMaW5l\r\nIHR3bw0KWm/DqyBMaW5lIG9uZQ0KTGluZSB0d28NClpvw6sg\r\n"
+  },
+  {
+   "in": {
+    "fromName": "Ann \"The\" Seller, Acme",
+    "fromAddress": "ann@acme.test",
+    "to": "ada@lovelace.test",
+    "subject": "Re: Héllo",
+    "body": "b",
+    "messageId": "<m2@acme.test>",
+    "references": [
+     "<m0@acme.test>",
+     "<m1@acme.test>"
+    ],
+    "unsubscribeUrl": "http://insecure.test/u",
+    "date": "2027-01-01T00:00:00.000Z"
+   },
+   "out": "From: \"Ann \\\"The\\\" Seller, Acme\" <ann@acme.test>\r\nTo: ada@lovelace.test\r\nSubject: =?UTF-8?B?UmU6IEjDqWxsbw==?=\r\nDate: Fri, 01 Jan 2027 00:00:00 +0000\r\nMessage-ID: <m2@acme.test>\r\nIn-Reply-To: <m1@acme.test>\r\nReferences: <m0@acme.test> <m1@acme.test>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=\"UTF-8\"\r\nContent-Transfer-Encoding: base64\r\n\r\nYg==\r\n"
+  },
+  {
+   "in": {
+    "fromName": "Zoë",
+    "fromAddress": "ann@acme.test",
+    "to": "not an address",
+    "subject": "s",
+    "body": "b",
+    "messageId": "<m@x>",
+    "references": [],
+    "date": "2027-01-01T00:00:00.000Z"
+   },
+   "out": {
+    "error": "Not an email address."
+   }
+  },
+  {
+   "in": {
+    "fromName": "  ",
+    "fromAddress": "ann@acme.test",
+    "to": "ada@lovelace.test",
+    "subject": "s",
+    "body": "",
+    "messageId": "<m@x>",
+    "references": [],
+    "date": "2027-01-01T00:00:00.000Z"
+   },
+   "out": "From: ann@acme.test\r\nTo: ada@lovelace.test\r\nSubject: s\r\nDate: Fri, 01 Jan 2027 00:00:00 +0000\r\nMessage-ID: <m@x>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=\"UTF-8\"\r\nContent-Transfer-Encoding: base64\r\n\r\n"
+  }
+ ],
+ "stableMessageId": [
+  {
+   "in": [
+    "ann@acme.test",
+    "1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed",
+    2
+   ],
+   "out": "<climbos.1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed.2@acme.test>"
+  },
+  {
+   "in": [
+    "ann@ac me!.test",
+    "x/y",
+    -1
+   ],
+   "out": "<climbos.xy.0@acme.test>"
+  },
+  {
+   "in": [
+    "noat",
+    "",
+    0
+   ],
+   "out": "<climbos.item.0@climbos.app>"
+  },
+  {
+   "in": [
+    "a@b.test",
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    1.7
+   ],
+   "out": "<climbos.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.1@b.test>"
+  }
+ ]
+}

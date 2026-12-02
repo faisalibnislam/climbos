@@ -43,6 +43,7 @@ pub mod site_rules;
 
 // --- native-misc: ads, topics and profiles, the rest of the window's kinds.
 pub mod ads;
+pub mod openoutreach;
 // --- end native-misc
 
 #[cfg(test)]
@@ -225,6 +226,8 @@ pub const TASKS: &[(&str, TaskFn)] = &[
     ("ads_launch", ads::ads_launch),
     ("ads_guard", ads::ads_guard),
     ("ads_sync", ads::ads_sync),
+    // The old outreach batches: the OpenOutreach bridge and own Gmail/Outlook (apps/worker/src/tasks/openoutreach-sync.ts).
+    ("openoutreach_sync", openoutreach::openoutreach_sync),
     // --- end native-misc
 ];
 
@@ -286,6 +289,7 @@ pub const CRONTAB: &[&str] = &[
     "*/5 * * * * ads_launch ?max=1&queue=ads&jobKey=cron_ads_launch&jobKeyMode=preserve_run_at",
     "*/10 * * * * ads_guard ?max=1&queue=ads_guard&jobKey=cron_ads_guard&jobKeyMode=preserve_run_at",
     "23 * * * * ads_sync ?max=1&queue=ads&jobKey=cron_ads_sync&jobKeyMode=preserve_run_at",
+    "*/10 * * * * openoutreach_sync ?max=1&queue=outreach&jobKey=cron_openoutreach_sync&jobKeyMode=preserve_run_at",
     // --- end native-misc
 ];
 

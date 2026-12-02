@@ -27,6 +27,8 @@ import { formatMoney } from "../../../../packages/ads/src/money";
 import { redactMetaToken } from "../../../../packages/ads/src/meta";
 import { platformFor, type AccountRow } from "../../../worker/src/tasks/ads";
 import { redactString } from "../../../worker/src/log";
+import { composeEmails, firstEmailsThisRun, inSendWindow, itemStatusFromBridge, itemSteps, managedFromName, poolMailboxCap, warmupDecision, type BridgeLead, type OutreachStep } from "../../../../packages/leads/src/outreach";
+import { buildMime as ownBuildMime, classifyThread, stableMessageId, type ThreadMessage } from "../../../worker/src/tasks/own-mailbox";
 // --- end native-misc imports
 
 vi.mock("@climbos/platform/mail", async () => await import("../../../../packages/platform/src/mail"));
@@ -214,6 +216,22 @@ const FUNCTIONS: Record<string, Record<string, (input: never) => unknown>> = {
     },
   },
   // --- end native-misc
+  // --- native-misc: openoutreach_sync (tasks/openoutreach).
+  "openoutreach.json": {
+    composeEmails: (i: { steps: OutreachStep[]; vars: Record<string, string>; footer: { senderName: string; postalAddress: string }; url: string | null }) =>
+      composeEmails(i.steps, i.vars, i.footer, i.url ? { unsubscribeUrl: i.url } : {}),
+    itemSteps: (i: { steps: OutreachStep[]; message: { subject: string; body: string } | null }) => itemSteps(i.steps, i.message),
+    managedFromName: (s: string) => managedFromName(s),
+    poolMailboxCap: ([daily_cap, warmup_stage, status]: [number, number, string]) => poolMailboxCap({ daily_cap, warmup_stage, status }),
+    warmupDecision: (i: { warmup_stage: number; stage_changed_at: string; sent_7d: number; bounced_7d: number; opted_out_7d: number; now: string }) => warmupDecision({ ...i, now: new Date(i.now) }),
+    inSendWindow: ([at, tz]: [string, string | null]) => inSendWindow(new Date(at), tz),
+    firstEmailsThisRun: ([remaining, at, tz]: [number, string, string | null]) => firstEmailsThisRun(remaining, new Date(at), tz),
+    itemStatusFromBridge: (l: BridgeLead) => itemStatusFromBridge(l),
+    classifyThread: (i: { us: string; messages: ThreadMessage[] }) => classifyThread(i.messages, i.us),
+    buildMime: (i: Parameters<typeof ownBuildMime>[0] & { date: string }) => orError(() => ownBuildMime({ ...i, date: new Date(i.date) })),
+    stableMessageId: ([from, item, step]: [string, string, number]) => stableMessageId(from, item, step),
+  },
+  // --- end native-misc openoutreach
   "notification-emails.json": {
     notificationEmail: (i: { title: string; body: string | null; link: string | null; name: string | null; appUrl: string }) =>
       notificationEmail({ id: "x", user_id: "u", kind: "k", email: "a@b.test", title: i.title, body: i.body, link: i.link, name: i.name }, i.appUrl),
