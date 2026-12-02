@@ -32,7 +32,6 @@ import { parseDmarcReport, summariseDmarc, type DmarcReport } from "../../../../
 // Mailbox health, pool warm-up stages and A/B winners (outreach-health.json).
 import { autoPauseReason, healthScore, type HealthInput } from "../../../../packages/outreach/src/health";
 import { decideWinner, type VariantResult, type WinnerOptions } from "../../../../packages/outreach/src/ab";
-import { warmupDecision } from "../../../../packages/leads/src/outreach";
 import { analyseExperiment, type AnalysisInput } from "../../../../packages/experiments/src/analysis";
 
 // --- native-misc: ads (ads.json).
