@@ -10,6 +10,13 @@ import { fairOrder } from "../../../../packages/outreach/src/index";
 import { verifyUnsubscribeToken } from "../../../../packages/messaging/src/tokens";
 import { cleanPageRules, cleanSiteBands, countSessions, foldEvents, normalisePath, pageKindOf, parseRelayEvent, siteSignalsForVisitor, type RelayEvent, type VisitorAction, type VisitorDayView } from "../../../../packages/leads/src/site/index";
 import { companyDomainFromEmail } from "../../../../packages/leads/src/website-fallback";
+// --- native-intel-D: the weekly site and job-board watch's rules (watch-signals.json).
+import { changeSnippet, cleanPageText, hashBasis, hashText, pageChangeSignal, type PageSnapshot } from "../../../../packages/leads/src/watch";
+import { hiringSignal, newCitySignals, problemMatchSignals, summariseJobs, type AtsBoard, type HiringSummary, type Job } from "../../../../packages/leads/src/hiring";
+import { matchJobs } from "../../../../packages/leads/src/intent/terms";
+import { canonicalTool, diffTools, RULESET_VERSION, stackTech, toolSignals, versionSignals, type DetectedTool, type StoredTool } from "../../../../packages/leads/src/tools";
+import { closedGaps, techGapSignals, type GapInput } from "../../../../packages/leads/src/intel/gaps";
+// --- end native-intel-D
 // The outreach engine's sending side (outreach-send.json). buildMime writes through @climbos/platform/mail, which Node
 // resolves to nodemailer; the window (and so the Rust port) uses the platform's own writer, mail.ts.
 import { buildMime, newMessageId } from "../../../worker/src/outreach/mime";
@@ -60,6 +67,32 @@ const orError = (fn: () => unknown) => {
 };
 
 const FUNCTIONS: Record<string, Record<string, (input: never) => unknown>> = {
+  // --- native-intel-D
+  "watch-signals.json": {
+    cleanPageText: (x: string) => cleanPageText(x),
+    hashPage: (i: { kind: PageSnapshot["kind"]; text: string }) => hashText(hashBasis(i.kind, i.text)),
+    changeSnippet: (i: { before: string; after: string; minChars: number }) => changeSnippet(i.before, i.after, { minChars: i.minChars }),
+    pageChangeSignal: (i: { prev: { hash: string; content: string } | null; next: PageSnapshot }) => pageChangeSignal(i.prev, i.next),
+    summariseJobs: (i: { jobs: Job[]; board: AtsBoard; at: string; more: boolean; total: number | null }) => summariseJobs(i.jobs, i.board, i.at, i.more, i.total ?? undefined),
+    hiringSignal: (i: { prev: HiringSummary | null; next: HiringSummary | null }) => hiringSignal(i.prev, i.next),
+    newCitySignals: (i: { prev: HiringSummary | null; next: HiringSummary | null }) => newCitySignals(i.prev, i.next),
+    matchJobs: (i: { keywords: string[]; offerings: string | null; jobs: Job[] }) => matchJobs(i.jobs, intentTerms({ keywords: i.keywords, offerings: i.offerings })),
+    problemMatchSignals: (i: { keywords: string[]; offerings: string | null; jobs: Job[]; next: HiringSummary | null }) =>
+      problemMatchSignals(matchJobs(i.jobs, intentTerms({ keywords: i.keywords, offerings: i.offerings })), i.next),
+    canonicalTool: (xs: string[]) => xs.map(canonicalTool),
+    diffTools: (i: { stored: StoredTool[]; now: DetectedTool[]; at: string; firstCheck: boolean; url: string | null; known: [string, string][] }) => {
+      const c = diffTools(i.stored, i.now, { at: i.at, firstCheck: i.firstCheck, url: i.url, known: new Map(i.known) });
+      return { started: c.started.map((t) => t.name), stopped: c.stopped, replaced: c.replaced.map((r) => ({ from: r.from, to: r.to })), rows: c.rows, renamed: c.renamed };
+    },
+    toolSignals: (i: { stored: StoredTool[]; now: DetectedTool[]; at: string; firstCheck: boolean; url: string | null; known: [string, string][] }) =>
+      toolSignals(diffTools(i.stored, i.now, { at: i.at, firstCheck: i.firstCheck, url: i.url, known: new Map(i.known) }), { at: i.at, url: i.url }),
+    versionSignals: (i: { stored: StoredTool[]; rows: StoredTool[]; at: string; url: string | null }) => versionSignals(i.stored, i.rows, { at: i.at, url: i.url }),
+    stackTech: (tools: DetectedTool[]) => stackTech([], tools),
+    techGapSignals: (i: GapInput) => techGapSignals(i),
+    closedGaps: (groups: string[]) => closedGaps(groups),
+    rulesetVersion: () => RULESET_VERSION,
+  },
+  // --- end native-intel-D
   "messaging.json": {
     eligibility: (i: { contact: Contact; channel: "email" | "sms" | "whatsapp"; suppressed: boolean; sharedDomain?: boolean }) =>
       eligibility(i.contact, i.channel, { suppressed: i.suppressed, ...(i.sharedDomain === undefined ? {} : { sharedDomain: i.sharedDomain }) }),

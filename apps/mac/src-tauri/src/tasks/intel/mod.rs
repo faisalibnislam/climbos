@@ -20,11 +20,16 @@ pub mod fit;
 pub mod opps;
 pub mod scores;
 pub mod signals;
+pub mod tools;
 pub mod topics;
+pub mod watch;
+pub mod watch_task;
 pub mod words;
 
 #[cfg(test)]
 mod parity_tests;
+#[cfg(test)]
+mod watch_parity_tests;
 
 use std::cmp::Ordering;
 use std::sync::OnceLock;
