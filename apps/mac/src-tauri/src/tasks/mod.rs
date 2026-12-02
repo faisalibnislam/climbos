@@ -27,6 +27,7 @@ pub mod journeys;
 pub mod messaging;
 pub mod notification_emails;
 pub mod outreach_tick;
+pub mod outreach_unsubscribes;
 pub mod webhooks;
 
 #[cfg(test)]
@@ -187,6 +188,8 @@ pub const TASKS: &[(&str, TaskFn)] = &[
     ("alert_digest", alert_digest::alert_digest),
     // The outreach engine's scheduler (apps/worker/src/outreach/engine.ts runOutreachTick): queues, never sends.
     ("outreach_tick", outreach_tick::outreach_tick),
+    // Unsubscribes from the team's relay (apps/mac/src/engine/outreach-links.ts), with native-sync's team.
+    ("outreach_unsubscribes_pull", outreach_unsubscribes::outreach_unsubscribes_pull),
 ];
 
 /// The kinds in [`TASKS`].
@@ -235,6 +238,8 @@ pub const CRONTAB: &[&str] = &[
     "41 2 * * * refresh_plan_credits ?max=1&queue=maintenance&jobKey=cron_refresh_plan_credits&jobKeyMode=preserve_run_at",
     "11 * * * * intent_engagement ?max=1&queue=intent&jobKey=cron_intent_engagement&jobKeyMode=preserve_run_at",
     "* * * * * outreach_tick ?max=1&queue=outreach_tick&jobKey=cron_outreach_tick&jobKeyMode=preserve_run_at",
+    // apps/mac/src/engine/outreach-links.ts OUTREACH_LINKS_CRONTAB.
+    "*/5 * * * * outreach_unsubscribes_pull ?max=1&queue=outreach_checks&jobKey=cron_outreach_unsubscribes_pull&jobKeyMode=preserve_run_at",
     // apps/mac/src/engine/site/index.ts SITE_CRONTAB.
     "31 3 * * * site_prune ?max=1&queue=maintenance&jobKey=cron_site_prune&jobKeyMode=preserve_run_at",
     "*/15 * * * * playbook_schedules ?max=1&queue=maintenance&jobKey=cron_playbook_schedules&jobKeyMode=preserve_run_at",
@@ -298,7 +303,8 @@ mod tests {
             assert!(CRONTAB.contains(&want.as_str()), "missing or different cron line: {want}");
         }
         // The window's own lines (website events), word for word.
-        let site = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../src/engine/site/index.ts")).unwrap();
+        let site = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../src/engine/site/index.ts")).unwrap()
+            + &std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../src/engine/outreach-links.ts")).unwrap();
         for l in regex::Regex::new(r#""([^"]+ ([a-z_]+) \?max=[^"]+)""#).unwrap().captures_iter(&site) {
             if ks.contains(&&l[2]) {
                 assert!(CRONTAB.contains(&&l[1]), "missing or different cron line: {}", &l[1]);
