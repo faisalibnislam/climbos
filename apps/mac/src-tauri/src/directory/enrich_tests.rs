@@ -376,13 +376,9 @@ fn enrich_now_updates_the_directory_record_for_the_team() {
         ..Default::default()
     };
     let mut deps = EnrichNowDeps::new(enrich);
-    // "All matching" comes from Find's search (search.rs); a stand-in here: everyone whose email has the keyword.
+    // "All matching" comes from Find's search (search.rs), as in the app.
     let dir = e.dir.clone();
-    deps.matching_ids = Some(Arc::new(move |_ws: &str, f: &Value, _max: usize| {
-        let k = f["keywords"].as_str().unwrap_or("").to_string();
-        let c = dir.model.connect()?;
-        Ok(c.rows(&format!("select id from {} where contains(email, '{k}') order by id", dir.store.visible_sql()), &[])?.iter().filter_map(|r| r["id"].as_i64()).collect())
-    }));
+    deps.matching_ids = Some(Arc::new(move |ws: &str, f: &Value, max: usize| crate::directory::search::matching_ids(&dir, ws, f, max).map_err(|e| e.message)));
     let r = Run { e: &e, deps };
     let (ben, cal, dee, eve) = (e.id_of("ben@alpha.io"), e.id_of("cal@beta.co"), e.id_of("dee@gamma.io"), e.id_of("eve@delta.io"));
 

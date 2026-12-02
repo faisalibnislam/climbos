@@ -217,10 +217,16 @@ fn the_merge_log_and_undo() {
     // A single merge is in the merge log, and Undo splits the records and reopens the pair.
     let pair = id(&pair_for(&e, "kim.lo@single.com", "klo@single.com"));
     let before: Vec<i64> = ["kim.lo@single.com", "klo@single.com"].iter().map(|m| e.id_of(m)).collect();
+    // The second Kim is in a workspace already.
+    e.ok("directory_add_to_leads", json!({ "ws": e.ws, "people": [before[1]] }));
+    let contact = e.pg_one("select id::text from public.contacts where email = 'klo@single.com'", &[])["id"].as_str().unwrap().to_string();
+    let linked = || e.pg_one("select source from public.contacts where id = $1", &[json!(contact)])["source"].clone();
     let decided = e.ok("climbos_directory_decide", json!({ "id": pair, "decision": "merge" }));
     assert_eq!(decided["decided"], "merge");
     let entry = decided["entry"].as_str().unwrap().to_string();
     assert_eq!(count(&e, "email like '%@single.com'"), 1);
+    assert_eq!(crate::directory::rpc::js_num(Some(&linked()["person_id"])) as i64, before[0].min(before[1]));
+    assert_eq!(linked()["origin_key"], "e:klo@single.com");
     let en = entry_of(&entry);
     for (k, v) in [("kind", json!("single")), ("record_type", json!("person")), ("pairs", json!(1)), ("records", json!(2)), ("can_undo", json!(true)), ("undone_pairs", json!(0))] {
         assert_eq!(en[k], v, "{k}: {en}");
@@ -236,6 +242,10 @@ fn the_merge_log_and_undo() {
     assert_eq!(r["mode"], "inline");
     assert_eq!((r["result"]["undone"].clone(), r["result"]["records_back"].clone(), r["result"]["reopened"].clone()), (json!(1), json!(1), json!(1)));
     assert!(r["summary"].as_str().unwrap().starts_with("1 merge undone"), "{r}");
+    // The workspace contact is linked to the record it was added from again.
+    assert_eq!(r["result"]["contacts"], json!(1));
+    assert_eq!(crate::directory::rpc::js_num(Some(&linked()["person_id"])) as i64, before[1]);
+    assert_eq!(linked()["record_key"], "e:klo@single.com");
     let after = e.q("select id, email, other_emails, title from $people where email like '%@single.com' order by id");
     let mut sorted = before.clone();
     sorted.sort();

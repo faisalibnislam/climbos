@@ -28,12 +28,15 @@ pub mod sources;
 // remove-empty.ts, import-space.ts): the Directory's RPC overrides and the jobs they queue.
 pub mod bulk;
 pub mod disk;
+pub mod edit_values;
 pub mod enrich;
 pub mod enrich_now;
 pub mod import_space;
 pub mod remove_empty;
 pub mod rpc;
 pub mod rpc_admin;
+#[cfg(test)]
+mod rpc_admin_tests;
 pub mod rpc_import;
 pub mod rpc_merge;
 #[cfg(test)]

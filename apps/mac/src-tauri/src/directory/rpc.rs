@@ -527,6 +527,17 @@ pub fn js_round1(x: f64) -> Value {
     }
 }
 
+/// A number as JavaScript's JSON writes it: whole numbers without a fraction.
+pub fn jnum(x: f64) -> Value {
+    if x.is_finite() && x.fract() == 0.0 && x.abs() < 9.007_199_254_740_992e15 {
+        json!(x as i64)
+    } else if x.is_finite() {
+        json!(x)
+    } else {
+        Value::Null
+    }
+}
+
 /// PgError -> String for job code.
 pub fn pg_msg(e: PgError) -> String {
     e.message
