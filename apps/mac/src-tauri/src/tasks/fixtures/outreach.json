@@ -1,0 +1,113 @@
+{
+ "fairOrder": [
+  {
+   "in": {
+    "due": [
+     {
+      "mailboxId": "a1",
+      "workspaceId": "A",
+      "dueAt": 5
+     },
+     {
+      "mailboxId": "a2",
+      "workspaceId": "A",
+      "dueAt": 1
+     },
+     {
+      "mailboxId": "b1",
+      "workspaceId": "B",
+      "dueAt": 3
+     },
+     {
+      "mailboxId": "c1",
+      "workspaceId": "C",
+      "dueAt": 2
+     },
+     {
+      "mailboxId": "b2",
+      "workspaceId": "B",
+      "dueAt": 4
+     }
+    ],
+    "limit": 300
+   },
+   "out": [
+    "a2",
+    "c1",
+    "b1",
+    "a1",
+    "b2"
+   ]
+  },
+  {
+   "in": {
+    "due": [
+     {
+      "mailboxId": "a1",
+      "workspaceId": "A",
+      "dueAt": 5
+     },
+     {
+      "mailboxId": "a2",
+      "workspaceId": "A",
+      "dueAt": 1
+     },
+     {
+      "mailboxId": "b1",
+      "workspaceId": "B",
+      "dueAt": 3
+     },
+     {
+      "mailboxId": "c1",
+      "workspaceId": "C",
+      "dueAt": 2
+     },
+     {
+      "mailboxId": "b2",
+      "workspaceId": "B",
+      "dueAt": 4
+     }
+    ],
+    "limit": 2
+   },
+   "out": [
+    "a2",
+    "c1"
+   ]
+  },
+  {
+   "in": {
+    "due": [],
+    "limit": 5
+   },
+   "out": []
+  },
+  {
+   "in": {
+    "due": [
+     {
+      "mailboxId": "x",
+      "workspaceId": "W",
+      "dueAt": 1
+     },
+     {
+      "mailboxId": "y",
+      "workspaceId": "W",
+      "dueAt": 1
+     },
+     {
+      "mailboxId": "z",
+      "workspaceId": "V",
+      "dueAt": 1
+     }
+    ],
+    "limit": 10
+   },
+   "out": [
+    "x",
+    "z",
+    "y"
+   ]
+  }
+ ]
+}

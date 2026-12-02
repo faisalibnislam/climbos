@@ -7,6 +7,9 @@
 // (jobs-core.ts), so a Mac can stop working the moment its person comes back.
 //
 // No Node APIs: the background window and the engine share it.
+//
+// native/1.5 (Phase 3b-2): kinds ported to Rust are listed in src-tauri/src/tasks/mod.rs TASKS. Once the shell's Rust
+// runner claims them, the window's runner leaves them alone (window/native-kinds.ts); until then they run here.
 
 export type Needs = {
   /** Reaches the internet (any outside request). */

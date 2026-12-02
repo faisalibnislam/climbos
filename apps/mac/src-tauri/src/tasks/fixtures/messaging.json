@@ -1,0 +1,1231 @@
+{
+ "eligibility": [
+  {
+   "in": {
+    "contact": {
+     "id": "c1",
+     "email": "ada@example.com",
+     "phone": null,
+     "firstName": "Ada",
+     "consent": "opted_in",
+     "kind": "consumer",
+     "country": null,
+     "unsubscribed": false
+    },
+    "channel": "email",
+    "suppressed": false
+   },
+   "out": {
+    "ok": true
+   }
+  },
+  {
+   "in": {
+    "contact": {
+     "id": "c1",
+     "email": "ada@example.com",
+     "phone": null,
+     "firstName": "Ada",
+     "consent": "opted_in",
+     "kind": "consumer",
+     "country": null,
+     "unsubscribed": true
+    },
+    "channel": "email",
+    "suppressed": false
+   },
+   "out": {
+    "ok": false,
+    "reason": "This contact has unsubscribed."
+   }
+  },
+  {
+   "in": {
+    "contact": {
+     "id": "c1",
+     "email": "ada@example.com",
+     "phone": null,
+     "firstName": "Ada",
+     "consent": "opted_in",
+     "kind": "consumer",
+     "country": null,
+     "unsubscribed": false
+    },
+    "channel": "email",
+    "suppressed": true
+   },
+   "out": {
+    "ok": false,
+    "reason": "This address is on the suppression list (an earlier bounce or complaint)."
+   }
+  },
+  {
+   "in": {
+    "contact": {
+     "id": "c1",
+     "email": "ada@example.com",
+     "phone": null,
+     "firstName": "Ada",
+     "consent": "none",
+     "kind": "consumer",
+     "country": null,
+     "unsubscribed": false
+    },
+    "channel": "email",
+    "suppressed": false
+   },
+   "out": {
+    "ok": false,
+    "reason": "This contact hasn't agreed to hear from you."
+   }
+  },
+  {
+   "in": {
+    "contact": {
+     "id": "c1",
+     "email": "ada@example.com",
+     "phone": null,
+     "firstName": "Ada",
+     "consent": "none",
+     "kind": "consumer",
+     "country": null,
+     "unsubscribed": false,
+     "marketingChannels": [
+      "email"
+     ]
+    },
+    "channel": "email",
+    "suppressed": false
+   },
+   "out": {
+    "ok": true
+   }
+  },
+  {
+   "in": {
+    "contact": {
+     "id": "c1",
+     "email": "ada@example.com",
+     "phone": null,
+     "firstName": "Ada",
+     "consent": "opted_in",
+     "kind": "consumer",
+     "country": null,
+     "unsubscribed": false,
+     "marketingChannels": [
+      "sms"
+     ]
+    },
+    "channel": "email",
+    "suppressed": false
+   },
+   "out": {
+    "ok": false,
+    "reason": "This contact hasn't agreed to marketing emails."
+   }
+  },
+  {
+   "in": {
+    "contact": {
+     "id": "c1",
+     "email": " ada@example.com ",
+     "phone": null,
+     "firstName": "Ada",
+     "consent": "opted_in",
+     "kind": "consumer",
+     "country": null,
+     "unsubscribed": false
+    },
+    "channel": "email",
+    "suppressed": false
+   },
+   "out": {
+    "ok": true
+   }
+  },
+  {
+   "in": {
+    "contact": {
+     "id": "c1",
+     "email": "ada@example",
+     "phone": null,
+     "firstName": "Ada",
+     "consent": "opted_in",
+     "kind": "consumer",
+     "country": null,
+     "unsubscribed": false
+    },
+    "channel": "email",
+    "suppressed": false
+   },
+   "out": {
+    "ok": false,
+    "reason": "This contact has no valid email address."
+   }
+  },
+  {
+   "in": {
+    "contact": {
+     "id": "c1",
+     "email": null,
+     "phone": null,
+     "firstName": "Ada",
+     "consent": "opted_in",
+     "kind": "consumer",
+     "country": null,
+     "unsubscribed": false
+    },
+    "channel": "email",
+    "suppressed": false
+   },
+   "out": {
+    "ok": false,
+    "reason": "This contact has no valid email address."
+   }
+  },
+  {
+   "in": {
+    "contact": {
+     "id": "c1",
+     "email": "ada@example.com",
+     "phone": null,
+     "firstName": "Ada",
+     "consent": "customer",
+     "kind": "consumer",
+     "country": null,
+     "unsubscribed": false
+    },
+    "channel": "email",
+    "suppressed": false
+   },
+   "out": {
+    "ok": true
+   }
+  },
+  {
+   "in": {
+    "contact": {
+     "id": "c1",
+     "email": "ada@example.com",
+     "phone": null,
+     "firstName": "Ada",
+     "consent": "legitimate_interest",
+     "kind": "consumer",
+     "country": null,
+     "unsubscribed": false
+    },
+    "channel": "email",
+    "suppressed": false
+   },
+   "out": {
+    "ok": false,
+    "reason": "Consumers need to opt in or be customers before you can email them."
+   }
+  },
+  {
+   "in": {
+    "contact": {
+     "id": "c1",
+     "email": "ada@example.com",
+     "phone": null,
+     "firstName": "Ada",
+     "consent": "legitimate_interest",
+     "kind": "business",
+     "country": " ca ",
+     "unsubscribed": false
+    },
+    "channel": "email",
+    "suppressed": false
+   },
+   "out": {
+    "ok": false,
+    "reason": "Contacts in CA need to opt in first: legitimate interest isn't enough there."
+   }
+  },
+  {
+   "in": {
+    "contact": {
+     "id": "c1",
+     "email": "ada@example.com",
+     "phone": null,
+     "firstName": "Ada",
+     "consent": "legitimate_interest",
+     "kind": "business",
+     "country": "GB",
+     "unsubscribed": false
+    },
+    "channel": "email",
+    "suppressed": false
+   },
+   "out": {
+    "ok": false,
+    "reason": "Business contacts without opt-in can't be emailed from the shared sending domain. Verify your own domain, or send from your own mailbox."
+   }
+  },
+  {
+   "in": {
+    "contact": {
+     "id": "c1",
+     "email": "ada@example.com",
+     "phone": null,
+     "firstName": "Ada",
+     "consent": "legitimate_interest",
+     "kind": "business",
+     "country": "GB",
+     "unsubscribed": false
+    },
+    "channel": "email",
+    "suppressed": false,
+    "sharedDomain": false
+   },
+   "out": {
+    "ok": true
+   }
+  },
+  {
+   "in": {
+    "contact": {
+     "id": "c1",
+     "email": "ada@example.com",
+     "phone": null,
+     "firstName": "Ada",
+     "consent": "legitimate_interest",
+     "kind": "business",
+     "country": null,
+     "unsubscribed": false
+    },
+    "channel": "email",
+    "suppressed": false,
+    "sharedDomain": false
+   },
+   "out": {
+    "ok": true
+   }
+  },
+  {
+   "in": {
+    "contact": {
+     "id": "c1",
+     "email": "ada@example.com",
+     "phone": "+44 (20) 7946-0958",
+     "firstName": "Ada",
+     "consent": "opted_in",
+     "kind": "consumer",
+     "country": null,
+     "unsubscribed": false
+    },
+    "channel": "sms",
+    "suppressed": false
+   },
+   "out": {
+    "ok": true
+   }
+  },
+  {
+   "in": {
+    "contact": {
+     "id": "c1",
+     "email": "ada@example.com",
+     "phone": "020 7946 0958",
+     "firstName": "Ada",
+     "consent": "opted_in",
+     "kind": "consumer",
+     "country": null,
+     "unsubscribed": false
+    },
+    "channel": "sms",
+    "suppressed": false
+   },
+   "out": {
+    "ok": false,
+    "reason": "This contact has no valid mobile number (use the +country code format)."
+   }
+  },
+  {
+   "in": {
+    "contact": {
+     "id": "c1",
+     "email": "ada@example.com",
+     "phone": "+44 20 7946 0958",
+     "firstName": "Ada",
+     "consent": "customer",
+     "kind": "consumer",
+     "country": null,
+     "unsubscribed": false
+    },
+    "channel": "whatsapp",
+    "suppressed": false
+   },
+   "out": {
+    "ok": false,
+    "reason": "This contact needs to opt in to WhatsApp messages first."
+   }
+  },
+  {
+   "in": {
+    "contact": {
+     "id": "c1",
+     "email": "ada@example.com",
+     "phone": "+12345",
+     "firstName": "Ada",
+     "consent": "opted_in",
+     "kind": "consumer",
+     "country": null,
+     "unsubscribed": false
+    },
+    "channel": "whatsapp",
+    "suppressed": false
+   },
+   "out": {
+    "ok": false,
+    "reason": "This contact has no valid mobile number (use the +country code format)."
+   }
+  }
+ ],
+ "sendGuard": [
+  {
+   "in": {
+    "sent": 0,
+    "bounced": 0,
+    "complaints": 0,
+    "windowHours": 24,
+    "limits": {}
+   },
+   "out": {
+    "ok": true
+   }
+  },
+  {
+   "in": {
+    "sent": 50,
+    "bounced": 0,
+    "complaints": 0,
+    "windowHours": 24,
+    "limits": {}
+   },
+   "out": {
+    "ok": false,
+    "pause": true,
+    "reason": "The daily limit of 50 messages is used up. Sending starts again tomorrow, or verify your own domain to raise the limit."
+   }
+  },
+  {
+   "in": {
+    "sent": 49,
+    "bounced": 0,
+    "complaints": 0,
+    "windowHours": 24,
+    "limits": {}
+   },
+   "out": {
+    "ok": true
+   }
+  },
+  {
+   "in": {
+    "sent": 100,
+    "bounced": 5,
+    "complaints": 0,
+    "windowHours": 24,
+    "limits": {
+     "maxPerDay": 1000
+    }
+   },
+   "out": {
+    "ok": false,
+    "pause": true,
+    "reason": "Sending is paused: 5% of recent messages bounced (the limit is 4%). Clean the list before sending again."
+   }
+  },
+  {
+   "in": {
+    "sent": 1000,
+    "bounced": 0,
+    "complaints": 2,
+    "windowHours": 24,
+    "limits": {
+     "maxPerDay": 5000
+    }
+   },
+   "out": {
+    "ok": false,
+    "pause": true,
+    "reason": "Sending is paused: 0.2% of recent messages were marked as spam (the limit is 0.1%)."
+   }
+  },
+  {
+   "in": {
+    "sent": 300,
+    "bounced": 13,
+    "complaints": 0,
+    "windowHours": 24,
+    "limits": {
+     "maxPerDay": 1000
+    }
+   },
+   "out": {
+    "ok": false,
+    "pause": true,
+    "reason": "Sending is paused: 4.3% of recent messages bounced (the limit is 4%). Clean the list before sending again."
+   }
+  },
+  {
+   "in": {
+    "sent": 7,
+    "bounced": 0,
+    "complaints": 0,
+    "windowHours": 24,
+    "limits": {
+     "maxPerDay": 7
+    }
+   },
+   "out": {
+    "ok": false,
+    "pause": true,
+    "reason": "The daily limit of 7 messages is used up. Sending starts again tomorrow, or verify your own domain to raise the limit."
+   }
+  },
+  {
+   "in": {
+    "sent": 10,
+    "bounced": 0,
+    "complaints": 0,
+    "windowHours": 24,
+    "limits": {
+     "maxPerDay": 12.5
+    }
+   },
+   "out": {
+    "ok": true
+   }
+  },
+  {
+   "in": {
+    "sent": 3,
+    "bounced": 1,
+    "complaints": 1,
+    "windowHours": 24,
+    "limits": {}
+   },
+   "out": {
+    "ok": false,
+    "pause": true,
+    "reason": "Sending is paused: 33.3% of recent messages were marked as spam (the limit is 0.1%)."
+   }
+  }
+ ],
+ "render": [
+  {
+   "in": {
+    "step": {
+     "id": "s1",
+     "waitHours": 0,
+     "channel": "email",
+     "subject": "Hi {{firstName}}",
+     "body": "Hello {{ firstName }}, welcome to {{business}}.\n\nVisit https://example.com/a?b=1. Thanks!\nLine two <b>&</b>",
+     "condition": "always"
+    },
+    "vars": {
+     "firstName": "Ada",
+     "business": "Acme & Co",
+     "address": "1 Main St\nTown",
+     "unsubscribeUrl": "https://climbos.app/u/tok"
+    }
+   },
+   "out": {
+    "subject": "Hi Ada",
+    "text": "Hello Ada, welcome to Acme & Co.\n\nVisit https://example.com/a?b=1. Thanks!\nLine two <b>&</b>\n\n--\nAcme & Co\n1 Main St\nTown\nUnsubscribe: https://climbos.app/u/tok\n",
+    "html": "<!doctype html>\n<html><head><meta charset=\"utf-8\">\n<title>Hi Ada</title></head>\n<body style=\"font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;font-size:16px;line-height:1.5;color:#1a1a1a;max-width:560px;margin:0 auto;padding:24px\">\n<p>Hello Ada, welcome to Acme &amp; Co.</p>\n<p>Visit <a href=\"https://example.com/a?b=1\">https://example.com/a?b=1</a>. Thanks!<br>Line two &lt;b&gt;&amp;&lt;/b&gt;</p>\n<hr style=\"border:none;border-top:1px solid #ddd;margin:32px 0 16px\">\n<p style=\"font-size:13px;color:#666\">Acme &amp; Co<br>1 Main St<br>Town<br>\n<a href=\"https://climbos.app/u/tok\" style=\"color:#666\">Unsubscribe</a></p>\n</body></html>"
+   }
+  },
+  {
+   "in": {
+    "step": {
+     "id": "s1",
+     "waitHours": 0,
+     "channel": "email",
+     "subject": "Hi {{firstName}}",
+     "body": "Hello {{ firstName }}, welcome to {{business}}.\n\nVisit https://example.com/a?b=1. Thanks!\nLine two <b>&</b>",
+     "condition": "always"
+    },
+    "vars": {
+     "firstName": "  ",
+     "business": "Acme & Co",
+     "address": "1 Main St\nTown",
+     "unsubscribeUrl": "https://climbos.app/u/tok"
+    }
+   },
+   "out": {
+    "subject": "Hi there",
+    "text": "Hello there, welcome to Acme & Co.\n\nVisit https://example.com/a?b=1. Thanks!\nLine two <b>&</b>\n\n--\nAcme & Co\n1 Main St\nTown\nUnsubscribe: https://climbos.app/u/tok\n",
+    "html": "<!doctype html>\n<html><head><meta charset=\"utf-8\">\n<title>Hi there</title></head>\n<body style=\"font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;font-size:16px;line-height:1.5;color:#1a1a1a;max-width:560px;margin:0 auto;padding:24px\">\n<p>Hello there, welcome to Acme &amp; Co.</p>\n<p>Visit <a href=\"https://example.com/a?b=1\">https://example.com/a?b=1</a>. Thanks!<br>Line two &lt;b&gt;&amp;&lt;/b&gt;</p>\n<hr style=\"border:none;border-top:1px solid #ddd;margin:32px 0 16px\">\n<p style=\"font-size:13px;color:#666\">Acme &amp; Co<br>1 Main St<br>Town<br>\n<a href=\"https://climbos.app/u/tok\" style=\"color:#666\">Unsubscribe</a></p>\n</body></html>"
+   }
+  },
+  {
+   "in": {
+    "step": {
+     "id": "s1",
+     "waitHours": 0,
+     "channel": "email",
+     "subject": "Line\r\nbreak {{business}}",
+     "body": "Hello {{ firstName }}, welcome to {{business}}.\n\nVisit https://example.com/a?b=1. Thanks!\nLine two <b>&</b>",
+     "condition": "always"
+    },
+    "vars": {
+     "firstName": "Ada",
+     "business": "Acme & Co",
+     "address": "1 Main St\nTown",
+     "unsubscribeUrl": "https://climbos.app/u/tok"
+    }
+   },
+   "out": {
+    "subject": "Line break Acme & Co",
+    "text": "Hello Ada, welcome to Acme & Co.\n\nVisit https://example.com/a?b=1. Thanks!\nLine two <b>&</b>\n\n--\nAcme & Co\n1 Main St\nTown\nUnsubscribe: https://climbos.app/u/tok\n",
+    "html": "<!doctype html>\n<html><head><meta charset=\"utf-8\">\n<title>Line break Acme &amp; Co</title></head>\n<body style=\"font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;font-size:16px;line-height:1.5;color:#1a1a1a;max-width:560px;margin:0 auto;padding:24px\">\n<p>Hello Ada, welcome to Acme &amp; Co.</p>\n<p>Visit <a href=\"https://example.com/a?b=1\">https://example.com/a?b=1</a>. Thanks!<br>Line two &lt;b&gt;&amp;&lt;/b&gt;</p>\n<hr style=\"border:none;border-top:1px solid #ddd;margin:32px 0 16px\">\n<p style=\"font-size:13px;color:#666\">Acme &amp; Co<br>1 Main St<br>Town<br>\n<a href=\"https://climbos.app/u/tok\" style=\"color:#666\">Unsubscribe</a></p>\n</body></html>"
+   }
+  },
+  {
+   "in": {
+    "step": {
+     "id": "s1",
+     "waitHours": 0,
+     "channel": "email",
+     "subject": "Hi {{firstName}}",
+     "body": "Go to {{link}}",
+     "condition": "always"
+    },
+    "vars": {
+     "firstName": "Ada",
+     "business": "Acme & Co",
+     "address": "1 Main St\nTown",
+     "unsubscribeUrl": "https://climbos.app/u/tok"
+    }
+   },
+   "out": {
+    "error": "Missing value for {{link}}."
+   }
+  },
+  {
+   "in": {
+    "step": {
+     "id": "s1",
+     "waitHours": 0,
+     "channel": "email",
+     "subject": "Hi {{firstName}}",
+     "body": "Go to {{link}}",
+     "condition": "always"
+    },
+    "vars": {
+     "firstName": "Ada",
+     "business": "Acme & Co",
+     "address": "1 Main St\nTown",
+     "unsubscribeUrl": "https://climbos.app/u/tok",
+     "link": "https://shop.example/x)."
+    }
+   },
+   "out": {
+    "subject": "Hi Ada",
+    "text": "Go to https://shop.example/x).\n\n--\nAcme & Co\n1 Main St\nTown\nUnsubscribe: https://climbos.app/u/tok\n",
+    "html": "<!doctype html>\n<html><head><meta charset=\"utf-8\">\n<title>Hi Ada</title></head>\n<body style=\"font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;font-size:16px;line-height:1.5;color:#1a1a1a;max-width:560px;margin:0 auto;padding:24px\">\n<p>Go to <a href=\"https://shop.example/x\">https://shop.example/x</a>).</p>\n<hr style=\"border:none;border-top:1px solid #ddd;margin:32px 0 16px\">\n<p style=\"font-size:13px;color:#666\">Acme &amp; Co<br>1 Main St<br>Town<br>\n<a href=\"https://climbos.app/u/tok\" style=\"color:#666\">Unsubscribe</a></p>\n</body></html>"
+   }
+  },
+  {
+   "in": {
+    "step": {
+     "id": "s1",
+     "waitHours": 0,
+     "channel": "email",
+     "subject": "  ",
+     "body": "Hello {{ firstName }}, welcome to {{business}}.\n\nVisit https://example.com/a?b=1. Thanks!\nLine two <b>&</b>",
+     "condition": "always"
+    },
+    "vars": {
+     "firstName": "Ada",
+     "business": "Acme & Co",
+     "address": "1 Main St\nTown",
+     "unsubscribeUrl": "https://climbos.app/u/tok"
+    }
+   },
+   "out": {
+    "error": "Email step \"s1\" has no subject."
+   }
+  },
+  {
+   "in": {
+    "step": {
+     "id": "s1",
+     "waitHours": 0,
+     "channel": "email",
+     "subject": "Hi {{firstName}}",
+     "body": "Hello {{ firstName }}, welcome to {{business}}.\n\nVisit https://example.com/a?b=1. Thanks!\nLine two <b>&</b>",
+     "condition": "always"
+    },
+    "vars": {
+     "firstName": "Ada",
+     "business": "Acme & Co",
+     "address": "",
+     "unsubscribeUrl": "https://climbos.app/u/tok"
+    }
+   },
+   "out": {
+    "error": "Missing value for {{address}}."
+   }
+  },
+  {
+   "in": {
+    "step": {
+     "id": "s1",
+     "waitHours": 0,
+     "channel": "email",
+     "subject": "Hi {{firstName}}",
+     "body": "Hello {{ firstName }}, welcome to {{business}}.\n\nVisit https://example.com/a?b=1. Thanks!\nLine two <b>&</b>",
+     "condition": "always"
+    },
+    "vars": {
+     "firstName": "Ada",
+     "business": "Acme & Co",
+     "address": "1 Main St\nTown",
+     "unsubscribeUrl": "ftp://x"
+    }
+   },
+   "out": {
+    "error": "unsubscribeUrl must be an http(s) URL."
+   }
+  },
+  {
+   "in": {
+    "step": {
+     "id": "s1",
+     "waitHours": 0,
+     "channel": "sms",
+     "subject": null,
+     "body": "Your order {{firstName}}",
+     "condition": "always"
+    },
+    "vars": {
+     "business": "Acme",
+     "firstName": ""
+    }
+   },
+   "out": {
+    "text": "Acme: Your order there\nReply STOP to opt out"
+   }
+  },
+  {
+   "in": {
+    "step": {
+     "id": "s1",
+     "waitHours": 0,
+     "channel": "whatsapp",
+     "subject": null,
+     "body": "  hi  ",
+     "condition": "always"
+    },
+    "vars": {
+     "business": "Acme"
+    }
+   },
+   "out": {
+    "text": "hi"
+   }
+  },
+  {
+   "in": {
+    "step": {
+     "id": "s1",
+     "waitHours": 0,
+     "channel": "email",
+     "subject": "Hi {{firstName}}",
+     "body": "See (https://a.example/x), and http://b.example/y!",
+     "condition": "always"
+    },
+    "vars": {
+     "firstName": "Ada",
+     "business": "Acme & Co",
+     "address": "1 Main St\nTown",
+     "unsubscribeUrl": "https://climbos.app/u/tok"
+    }
+   },
+   "out": {
+    "subject": "Hi Ada",
+    "text": "See (https://a.example/x), and http://b.example/y!\n\n--\nAcme & Co\n1 Main St\nTown\nUnsubscribe: https://climbos.app/u/tok\n",
+    "html": "<!doctype html>\n<html><head><meta charset=\"utf-8\">\n<title>Hi Ada</title></head>\n<body style=\"font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;font-size:16px;line-height:1.5;color:#1a1a1a;max-width:560px;margin:0 auto;padding:24px\">\n<p>See (<a href=\"https://a.example/x\">https://a.example/x</a>), and <a href=\"http://b.example/y\">http://b.example/y</a>!</p>\n<hr style=\"border:none;border-top:1px solid #ddd;margin:32px 0 16px\">\n<p style=\"font-size:13px;color:#666\">Acme &amp; Co<br>1 Main St<br>Town<br>\n<a href=\"https://climbos.app/u/tok\" style=\"color:#666\">Unsubscribe</a></p>\n</body></html>"
+   }
+  }
+ ],
+ "idempotencyKey": [
+  {
+   "in": [
+    "w1",
+    "j1",
+    "c1",
+    "s1"
+   ],
+   "out": "d7586f93f3f4995c04ddafc41422a671a7aa7e6229222d0f666d562c6d11bb2f"
+  },
+  {
+   "in": [
+    "6f1c2a4e-0000-4000-8000-00000000000a",
+    "j",
+    "c",
+    "s"
+   ],
+   "out": "8418d0e4ffd1c915787de8afd043f8f312df06e393baa7333cf5f2657ea7cef0"
+  }
+ ],
+ "unsubscribeToken": [
+  {
+   "in": [
+    "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "ws-1",
+    "contact-1"
+   ],
+   "out": "v1.d3MtMQ.Y29udGFjdC0x.HVmZ4F_xPW0ItLff1J5hCa2zqXsZvn-5RM7XVNmS_j8"
+  },
+  {
+   "in": [
+    "ssssssssssssssssssssssssssssssssssssssss",
+    "6f1c2a4e-0000-4000-8000-00000000000a",
+    "é"
+   ],
+   "out": "v1.NmYxYzJhNGUtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDBh.w6k.pBBE65293QsIMUZ4D-ZUHj2krwMI-Xg4tUk1aowzDhA"
+  },
+  {
+   "in": [
+    "short",
+    "a",
+    "b"
+   ],
+   "out": {
+    "error": "The unsubscribe secret must be at least 32 characters."
+   }
+  },
+  {
+   "in": [
+    "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+    "",
+    "b"
+   ],
+   "out": {
+    "error": "workspaceId and contactId are required."
+   }
+  }
+ ],
+ "unsubscribeHeaders": [
+  {
+   "in": "https://climbos.app/u/abc",
+   "out": {
+    "List-Unsubscribe": "<https://climbos.app/u/abc>",
+    "List-Unsubscribe-Post": "List-Unsubscribe=One-Click"
+   }
+  },
+  {
+   "in": "HTTPS://X.example/u",
+   "out": {
+    "List-Unsubscribe": "<HTTPS://X.example/u>",
+    "List-Unsubscribe-Post": "List-Unsubscribe=One-Click"
+   }
+  },
+  {
+   "in": "http://climbos.app/u/abc",
+   "out": {
+    "error": "One-click unsubscribe needs an https URL."
+   }
+  }
+ ],
+ "schedule": [
+  {
+   "in": {
+    "journey": {
+     "id": "j1",
+     "steps": [
+      {
+       "id": "a",
+       "waitHours": 0,
+       "channel": "email",
+       "subject": "s",
+       "body": "b",
+       "condition": "always"
+      },
+      {
+       "id": "b",
+       "waitHours": 24,
+       "channel": "email",
+       "subject": "s",
+       "body": "b",
+       "condition": "always"
+      }
+     ]
+    },
+    "startedAt": "2026-12-01T10:00:00.000Z",
+    "progress": [],
+    "purchased": false,
+    "now": "2026-12-01T10:00:00.000Z"
+   },
+   "out": {
+    "due": "a",
+    "at": "2026-12-01T10:00:00.000Z",
+    "done": false
+   }
+  },
+  {
+   "in": {
+    "journey": {
+     "id": "j1",
+     "steps": [
+      {
+       "id": "a",
+       "waitHours": 0,
+       "channel": "email",
+       "subject": "s",
+       "body": "b",
+       "condition": "always"
+      },
+      {
+       "id": "b",
+       "waitHours": 24,
+       "channel": "email",
+       "subject": "s",
+       "body": "b",
+       "condition": "always"
+      }
+     ]
+    },
+    "startedAt": "2026-12-01T10:00:00.000Z",
+    "progress": [
+     {
+      "stepId": "a",
+      "sentAt": "2026-12-01T10:05:00.000Z",
+      "opened": false
+     }
+    ],
+    "purchased": false,
+    "now": "2026-12-01T11:00:00.000Z"
+   },
+   "out": {
+    "due": null,
+    "at": "2026-12-02T10:05:00.000Z",
+    "done": false
+   }
+  },
+  {
+   "in": {
+    "journey": {
+     "id": "j1",
+     "steps": [
+      {
+       "id": "a",
+       "waitHours": 0,
+       "channel": "email",
+       "subject": "s",
+       "body": "b",
+       "condition": "always"
+      },
+      {
+       "id": "b",
+       "waitHours": 24,
+       "channel": "email",
+       "subject": "s",
+       "body": "b",
+       "condition": "always"
+      }
+     ]
+    },
+    "startedAt": "2026-12-01T10:00:00.000Z",
+    "progress": [
+     {
+      "stepId": "a",
+      "sentAt": "2026-12-01T10:05:00.000Z"
+     },
+     {
+      "stepId": "b",
+      "sentAt": "2026-12-02T10:05:00.000Z"
+     }
+    ],
+    "purchased": false,
+    "now": "2026-12-03T11:00:00.000Z"
+   },
+   "out": {
+    "due": null,
+    "at": null,
+    "done": true
+   }
+  },
+  {
+   "in": {
+    "journey": {
+     "id": "j1",
+     "steps": [
+      {
+       "id": "a",
+       "waitHours": 2,
+       "channel": "email",
+       "subject": "s",
+       "body": "b",
+       "condition": "not_purchased"
+      },
+      {
+       "id": "b",
+       "waitHours": 3,
+       "channel": "email",
+       "subject": "s",
+       "body": "b",
+       "condition": "always"
+      }
+     ]
+    },
+    "startedAt": "2026-12-01T10:00:00.000Z",
+    "progress": [],
+    "purchased": true,
+    "now": "2026-12-01T12:00:00.000Z"
+   },
+   "out": {
+    "due": null,
+    "at": "2026-12-01T15:00:00.000Z",
+    "done": false
+   }
+  },
+  {
+   "in": {
+    "journey": {
+     "id": "j1",
+     "steps": [
+      {
+       "id": "a",
+       "waitHours": 0,
+       "channel": "email",
+       "subject": "s",
+       "body": "b",
+       "condition": "always"
+      },
+      {
+       "id": "b",
+       "waitHours": 1,
+       "channel": "email",
+       "subject": "s",
+       "body": "b",
+       "condition": "not_opened"
+      },
+      {
+       "id": "c",
+       "waitHours": 1,
+       "channel": "email",
+       "subject": "s",
+       "body": "b",
+       "condition": "always"
+      }
+     ]
+    },
+    "startedAt": "2026-12-01T10:00:00.000Z",
+    "progress": [
+     {
+      "stepId": "a",
+      "sentAt": "2026-12-01T10:00:00.000Z",
+      "opened": true
+     }
+    ],
+    "purchased": false,
+    "now": "2026-12-01T13:00:00.000Z"
+   },
+   "out": {
+    "due": "c",
+    "at": "2026-12-01T12:00:00.000Z",
+    "done": false
+   }
+  },
+  {
+   "in": {
+    "journey": {
+     "id": "j1",
+     "steps": [
+      {
+       "id": "a",
+       "waitHours": -5,
+       "channel": "email",
+       "subject": "s",
+       "body": "b",
+       "condition": "always"
+      }
+     ]
+    },
+    "startedAt": "2026-12-01T10:00:00.000Z",
+    "progress": [],
+    "purchased": false,
+    "now": "2026-12-01T09:00:00.000Z"
+   },
+   "out": {
+    "due": null,
+    "at": "2026-12-01T10:00:00.000Z",
+    "done": false
+   }
+  },
+  {
+   "in": {
+    "journey": {
+     "id": "j1",
+     "steps": [
+      {
+       "id": "a",
+       "waitHours": 0,
+       "channel": "email",
+       "subject": "s",
+       "body": "b",
+       "condition": "always"
+      }
+     ],
+     "quietHours": {
+      "start": 21,
+      "end": 8,
+      "tz": "Europe/London"
+     }
+    },
+    "startedAt": "2026-12-01T22:30:15.250Z",
+    "progress": [],
+    "purchased": false,
+    "now": "2026-12-01T22:31:00.000Z"
+   },
+   "out": {
+    "due": null,
+    "at": "2026-12-02T08:00:00.000Z",
+    "done": false
+   }
+  },
+  {
+   "in": {
+    "journey": {
+     "id": "j1",
+     "steps": [
+      {
+       "id": "a",
+       "waitHours": 0,
+       "channel": "email",
+       "subject": "s",
+       "body": "b",
+       "condition": "always"
+      }
+     ],
+     "quietHours": {
+      "start": 21,
+      "end": 8,
+      "tz": "America/New_York"
+     }
+    },
+    "startedAt": "2026-12-01T20:00:00.000Z",
+    "progress": [],
+    "purchased": false,
+    "now": "2026-12-02T03:00:00.000Z"
+   },
+   "out": {
+    "due": null,
+    "at": "2026-12-02T13:00:00.000Z",
+    "done": false
+   }
+  },
+  {
+   "in": {
+    "journey": {
+     "id": "j1",
+     "steps": [
+      {
+       "id": "a",
+       "waitHours": 1,
+       "channel": "email",
+       "subject": "s",
+       "body": "b",
+       "condition": "always"
+      }
+     ],
+     "quietHours": {
+      "start": 9,
+      "end": 17,
+      "tz": "Asia/Kolkata"
+     }
+    },
+    "startedAt": "2026-12-01T03:00:00.000Z",
+    "progress": [],
+    "purchased": false,
+    "now": "2026-12-01T13:00:00.000Z"
+   },
+   "out": {
+    "due": "a",
+    "at": "2026-12-01T11:30:00.000Z",
+    "done": false
+   }
+  },
+  {
+   "in": {
+    "journey": {
+     "id": "j1",
+     "steps": [
+      {
+       "id": "a",
+       "waitHours": 0,
+       "channel": "email",
+       "subject": "s",
+       "body": "b",
+       "condition": "always"
+      }
+     ],
+     "quietHours": {
+      "start": 5,
+      "end": 5,
+      "tz": "UTC"
+     }
+    },
+    "startedAt": "2026-12-01T05:30:00.000Z",
+    "progress": [],
+    "purchased": false,
+    "now": "2026-12-01T05:30:00.000Z"
+   },
+   "out": {
+    "due": "a",
+    "at": "2026-12-01T05:30:00.000Z",
+    "done": false
+   }
+  },
+  {
+   "in": {
+    "journey": {
+     "id": "j1",
+     "steps": [
+      {
+       "id": "a",
+       "waitHours": 0,
+       "channel": "email",
+       "subject": "s",
+       "body": "b",
+       "condition": "always"
+      },
+      {
+       "id": "b",
+       "waitHours": 2,
+       "channel": "email",
+       "subject": "s",
+       "body": "b",
+       "condition": "always"
+      }
+     ],
+     "quietHours": {
+      "start": 0,
+      "end": 6,
+      "tz": "Australia/Sydney"
+     }
+    },
+    "startedAt": "2026-12-01T12:00:00.000Z",
+    "progress": [
+     {
+      "stepId": "a",
+      "sentAt": "2026-12-01T12:00:00.000Z"
+     }
+    ],
+    "purchased": false,
+    "now": "2026-12-01T20:00:00.000Z"
+   },
+   "out": {
+    "due": "b",
+    "at": "2026-12-01T19:00:00.000Z",
+    "done": false
+   }
+  }
+ ]
+}

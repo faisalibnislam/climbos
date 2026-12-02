@@ -66,6 +66,10 @@ export const shell = {
     invoke<void>("bridge_reply", { requestId, result: "result" in outcome ? (outcome.result ?? null) : null, error: "error" in outcome ? outcome.error : null })),
   bridgeEvent: (params: Record<string, unknown>) => invoke<void>("bridge_event", { params }),
   windowEvent: (event: "show_launch" | "focus") => invoke<void>("bg_window_event", { event }),
+  /** The job kinds the shell's Rust runner claims now (src-tauri/src/tasks); this window's runner leaves them alone. */
+  nativeTaskKinds: () => invoke<string[]>("tasks_native_kinds"),
+  /** The worker environment for the Rust tasks (what this window's tasks read from process.env). */
+  setTaskEnv: (env: Record<string, string>) => invoke<void>("tasks_set_env", { env }),
 
   on<T>(event: string, fn: (payload: T) => void): Promise<UnlistenFn> {
     return listen<T>(event, (e) => {

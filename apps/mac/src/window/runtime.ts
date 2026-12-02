@@ -23,6 +23,7 @@ import { openWindowDb } from "./db";
 import { WindowLan } from "./lan";
 import { netFetch } from "./net";
 import { shell, type BgConfig } from "./shell";
+import { nativeKinds } from "./native-kinds";
 import { WindowObjectStore } from "./storage";
 import { windowDatabase, windowTasks } from "./tasks";
 import { createLog } from "../../../worker/src/log";
@@ -372,7 +373,14 @@ export async function startRuntime(config: BgConfig, events: { launch(p: LaunchP
   const ownTasks = (): Record<string, Task> => ({ ...(sites.tasks as Record<string, Task>), ...(links.tasks as Record<string, Task>) });
   await parkAt("worker_tasks");
   let native = { ...(await windowTasks(db, log("jobs"), { env: workerEnv(), worker: workerTasks, services: shellServices, unsubscribeLinks: links.links })), ...ownTasks() };
-  if (workerTasks) setProcessEnv(workerEnv());
+  // The worker environment goes to the Rust tasks too (src-tauri/src/tasks), which read the same settings and keys.
+  const handEnv = (env: Record<string, string>) => {
+    setProcessEnv(env);
+    void shell.setTaskEnv(env).catch(() => {});
+  };
+  if (workerTasks) handEnv(workerEnv());
+  // Kinds the Rust runner claims stay with it (native-kinds.ts).
+  const rustKinds = nativeKinds(() => shell.nativeTaskKinds());
   const engineJobs = { tasks: new Set<string>(), run: null as null | ((name: string, payload: unknown, job: Record<string, unknown>, signal: AbortSignal) => Promise<void>) };
   const tasks = new Proxy({} as Record<string, Task>, {
     get(_t, name: string) {
@@ -401,13 +409,14 @@ export async function startRuntime(config: BgConfig, events: { launch(p: LaunchP
       // after launch, like the rest of the background model work (models/background-gate.ts).
       claimable: () => {
         const early = Date.now() - launchedAt < BACKGROUND_AFTER_LAUNCH_MS;
-        return [...new Set([...Object.keys(native), ...engineJobs.tasks])].filter((k) => !(early && (TASK_NEEDS[k] as { model?: string } | undefined)?.model));
+        return [...new Set([...Object.keys(native), ...engineJobs.tasks])].filter((k) => !rustKinds.has(k) && !(early && (TASK_NEEDS[k] as { model?: string } | undefined)?.model));
       },
       cronEnabled: async () => {
         await leaseTick();
         return holdsLease;
       },
     });
+    await rustKinds.refresh();
     await jobs.start();
     await jobs.add("sweep_job_requests", {}, { jobKey: "sweep_job_requests", queue: QUEUES.maintenance });
   };
@@ -509,7 +518,7 @@ export async function startRuntime(config: BgConfig, events: { launch(p: LaunchP
         // The engine's worker settings (APP_URL, provider keys…): the window's tasks are rebuilt with the same.
         const merged = { ...env, ...workerEnv() };
         native = { ...(await windowTasks(db, log("jobs"), { env: merged, worker: workerTasks, services: shellServices, unsubscribeLinks: links.links })), ...ownTasks() };
-        if (workerTasks) setProcessEnv(merged);
+        if (workerTasks) handEnv(merged);
       }
       const here = Object.keys(native).sort();
       const there = names.filter((n) => !native[n]).sort();
@@ -529,6 +538,7 @@ export async function startRuntime(config: BgConfig, events: { launch(p: LaunchP
       stopped = true;
       clearInterval(budgetRetry);
       clearInterval(linksTimer);
+      rustKinds.stop();
       setTeamBudget(null);
       clearInterval(syncTimer);
       clearInterval(leaseTimer);

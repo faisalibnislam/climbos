@@ -54,6 +54,8 @@ mod page_reader;
 mod perf;
 mod pgfs;
 mod updates;
+// The background window's job kinds in Rust (native/1.5 Phase 3b-2, native-jobs): tasks/, registered with the job runner.
+pub mod tasks;
 
 struct Running {
     child: Child,
@@ -646,6 +648,10 @@ pub fn run() {
             db::db_tx_commit,
             db::db_tx_rollback,
             db::db_listen,
+            // The job kinds Rust runs (tasks/, native-jobs): which kinds the window leaves to Rust, and the worker
+            // environment the window hands over.
+            tasks::tasks_native_kinds,
+            tasks::tasks_set_env,
         ])
         .setup(|app| {
             // The window's first page; if the webview can't say yet, the dev server's or the bundled page's address.
