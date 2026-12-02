@@ -146,6 +146,15 @@ function setLaunch(next: LaunchProgress) {
 }
 
 const pickRequests = new Map<string, (path: string | null) => void>();
+/** The shell's folder chooser (the working space for big imports): the same Open panel, for folders. */
+function shellPickFolder(title: string): Promise<string | null> {
+  const requestId = randomBytes(8).toString("hex");
+  return new Promise((resolve) => {
+    pickRequests.set(requestId, resolve);
+    process.stdout.write(`${JSON.stringify({ event: "pick_file", requestId, title, folder: true })}\n`);
+  });
+}
+
 function shellPickFile(title: string): Promise<string | null> {
   const requestId = randomBytes(8).toString("hex");
   return new Promise((resolve) => {
@@ -456,7 +465,9 @@ async function start(): Promise<void> {
   const storage = new LocalStorage(join(DATA_DIR, "storage"), "unused-signing-secret");
   setLaunch({ step: "opening_workspace", detail: "Opening the directory" });
   directory = await startupStep("opening_directory", 3 * MINUTE, () => openLocalDirectory({
-    ...(process.env.CLIMBOS_SHELL === "tauri" ? { pickFile: () => shellPickFile("Choose contact data to import") } : {}),
+    ...(process.env.CLIMBOS_SHELL === "tauri"
+      ? { pickFile: () => shellPickFile("Choose contact data to import"), pickFolder: () => shellPickFolder("Choose a folder for big imports' working files") }
+      : {}),
     dataDir: DATA_DIR,
     pg: pg!,
     storageRoot: join(DATA_DIR, "storage"),

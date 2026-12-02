@@ -34,6 +34,8 @@ export type LogEntry = {
   undone_by: { id: string | null; name: string | null } | null;
   undo_until: string;
   can_undo: boolean;
+  /** Why some or all of this entry can't be undone (people from a very large import whose source rows weren't kept). */
+  undo_note?: string;
   examples: { record_type: string; a: { key: string; name: string | null }; b: { key: string; name: string | null } }[];
 };
 
@@ -43,6 +45,8 @@ export type UnmergeResult = {
   /** Merges undone now. */
   undone: number;
   already_undone: number;
+  /** Merges left as they are: people from a very large import whose source rows weren't kept. */
+  not_kept: number;
   /** Records split off again (people, by applyPending). */
   records_back: number;
   /** Workspace contacts moved back to the record they were added from. */
@@ -55,6 +59,18 @@ export type UnmergeResult = {
 type MergeRow = { id: string; record_type: "person" | "company"; record_key: string; value: string; made_at: string };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Why merges of people from a very large import can't be undone, in the log, the dialog and the job. */
+export const NOT_KEPT_UNDO =
+  "people from a very large import whose original rows climbOS didn't keep (Source rows not kept), so they can't be split again and stay merged";
+
+/** The person merges among these that involve people from a dataset whose source rows weren't kept. */
+async function notKeptMerges(model: DirectoryModel, merges: readonly MergeRow[]): Promise<Set<string>> {
+  const people = merges.filter((m) => m.record_type === "person");
+  if (!people.length || !model.notKeptDatasets().length) return new Set();
+  const keys = await model.notKeptKeys(people.flatMap((m) => [m.record_key, m.value]));
+  return new Set(people.filter((m) => keys.has(m.record_key) || keys.has(m.value)).map((m) => m.id));
+}
 const short = (n: number) => n.toLocaleString("en-GB");
 
 /** The staff merges of an entry (a batch id or a single merge's change id), oldest first. */
@@ -147,9 +163,24 @@ export async function mergeLog(deps: { db: PGlite; model: DirectoryModel }, opts
     model,
     list.flatMap((e) => e.examples.flatMap((x) => [{ record_type: x.record_type, key: x.a }, { record_type: x.record_type, key: x.b }])),
   );
+  // Entries with people from a very large import whose source rows weren't kept: they can't be split again.
+  const blocked = new Map<string, { n: number; of: number }>();
+  if (model.notKeptDatasets().length && list.length) {
+    const rowsOf = (await db.query<MergeRow & { entry: string }>(`select * from (${base}) m where m.entry = any($1::text[])`, [list.map((e) => e.entry)])).rows;
+    const hit = await notKeptMerges(model, rowsOf);
+    for (const r of rowsOf) {
+      const b = blocked.get(r.entry) ?? { n: 0, of: 0 };
+      b.of++;
+      if (hit.has(r.id)) b.n++;
+      blocked.set(r.entry, b);
+    }
+  }
   const entries = list.map((e): LogEntry => {
     const until = Date.parse(e.made_at) + UNDO_DAYS * DAY;
+    const b = blocked.get(e.entry);
+    const allBlocked = !!b && b.n > 0 && b.n >= b.of;
     return {
+      ...(b && b.n > 0 ? { undo_note: allBlocked ? `Can't be undone: ${NOT_KEPT_UNDO}.` : `${short(b.n)} of these merges involve ${NOT_KEPT_UNDO}.` } : {}),
       id: e.entry,
       kind: e.bulk ? "bulk" : "single",
       record_type: e.types.length > 1 ? "mixed" : (e.types[0] as "person" | "company"),
@@ -161,7 +192,7 @@ export async function mergeLog(deps: { db: PGlite; model: DirectoryModel }, opts
       undone_at: e.undone_at,
       undone_by: e.undone_pairs ? { id: e.undone_by, name: e.undone_by ? (who.get(e.undone_by) ?? null) : null } : null,
       undo_until: new Date(until).toISOString(),
-      can_undo: e.undone_pairs < e.pairs && until > now,
+      can_undo: e.undone_pairs < e.pairs && until > now && !allBlocked,
       examples: e.examples.map((x) => ({
         record_type: x.record_type,
         a: { key: x.a, name: names.get(`${x.record_type}|${x.a}`) ?? null },
@@ -178,8 +209,11 @@ export async function unmergePreview(deps: { db: PGlite; model: DirectoryModel }
   if (!merges.length) throw new Error("That merge isn't in the merge log.");
   const first = merges[0]!;
   if (Date.parse(first.made_at) + UNDO_DAYS * DAY <= now.getTime()) throw new Error(`Merges can be undone for ${UNDO_DAYS} days. This one is older.`);
-  const left = merges.filter((m) => !m.undone);
-  if (!left.length) throw new Error("That merge was already undone.");
+  const standing = merges.filter((m) => !m.undone);
+  if (!standing.length) throw new Error("That merge was already undone.");
+  const stuck = await notKeptMerges(deps.model, standing);
+  const left = standing.filter((m) => !stuck.has(m.id));
+  if (!left.length) throw new Error(`This can't be undone: it merged ${NOT_KEPT_UNDO}.`);
   const pairs = left.map((m) => ({ record_type: m.record_type, a_key: m.value, b_key: m.record_key }));
   const names = await namesOf(deps.model, left.slice(0, 3).flatMap((m) => [{ record_type: m.record_type, key: m.value }, { record_type: m.record_type, key: m.record_key }]));
   return {
@@ -189,6 +223,9 @@ export async function unmergePreview(deps: { db: PGlite; model: DirectoryModel }
     companies: left.filter((m) => m.record_type === "company").length,
     ...groupsOf(pairs),
     inline: left.length <= BULK_INLINE_MAX,
+    /** Merges that stay: people from a very large import whose source rows weren't kept. */
+    not_kept: stuck.size,
+    not_kept_note: stuck.size ? `${short(stuck.size)} of these merges involve ${NOT_KEPT_UNDO}.` : null,
     examples: left.slice(0, 3).map((m) => ({
       record_type: m.record_type,
       a: { key: m.value, name: names.get(`${m.record_type}|${m.value}`) ?? null },
@@ -211,8 +248,12 @@ export async function runUnmerge(
   const { db, model } = deps;
   const all = await entryMerges(db, opts.entry);
   const wanted = opts.ids ? new Set(opts.ids) : null;
-  const merges = wanted ? all.filter((m) => wanted.has(m.id)) : all;
-  const res: UnmergeResult = { entry: opts.entry, requested: merges.length, undone: 0, already_undone: 0, records_back: 0, contacts: 0, reopened: 0, ms: 0 };
+  const asked = wanted ? all.filter((m) => wanted.has(m.id)) : all;
+  // Merges of people from a very large import (no source rows to split them from) stay merged.
+  const stuck = await notKeptMerges(model, asked.filter((m) => !m.undone));
+  if (stuck.size) await opts.outcomes?.(asked.filter((m) => stuck.has(m.id)).map((m) => ({ id: m.id, outcome: "not_kept" })));
+  const merges = asked.filter((m) => !stuck.has(m.id));
+  const res: UnmergeResult = { entry: opts.entry, requested: asked.length, undone: 0, already_undone: 0, not_kept: stuck.size, records_back: 0, contacts: 0, reopened: 0, ms: 0 };
   const say = (stage: string, detail: string, percent: number) => opts.onProgress?.(stage, detail, percent);
   for (let i = 0; i < merges.length; i += BULK_CHUNK) {
     if (opts.shouldStop?.()) break;
@@ -273,6 +314,7 @@ export function unmergeSummary(r: UnmergeResult): string {
     r.contacts ? `${short(r.contacts)} linked ${r.contacts === 1 ? "contact" : "contacts"} moved back` : null,
     r.reopened ? `${short(r.reopened)} ${r.reopened === 1 ? "pair" : "pairs"} back in Possible duplicates` : null,
     r.already_undone ? `${short(r.already_undone)} already undone` : null,
+    r.not_kept ? `${short(r.not_kept)} left merged (people from a very large import whose source rows weren't kept)` : null,
   ].filter(Boolean);
   return parts.join(", ");
 }

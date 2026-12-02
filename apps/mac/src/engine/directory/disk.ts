@@ -3,6 +3,7 @@ import { basename, join } from "node:path";
 import { rows } from "./duck";
 import type { DirectoryModel } from "./merged";
 import { dirBytes, type DirectoryStore } from "./store";
+import { WorkingSpace } from "./working-space";
 
 // Admin › Directory's disk space (owner's decisions 2026-12-02): what the Directory takes on this Mac, measured
 // from its files (never estimated), split into people data, search index, companies, clean-up data, rejected rows
@@ -92,7 +93,10 @@ export function processAlive(pid: number): boolean {
  * - DuckDB spill folders of an engine that isn't running any more (tmp/p<gen>-<pid>, another pid, not alive);
  * - other work files in tmp/ and people versions other than the current one (a crash, a failed or stopped import
  *   or compaction leaves them), only while no Directory job is running and once they're a few minutes old;
- * - copies an interrupted restore left (source.before-*).
+ * - copies an interrupted restore left (source.before-*), and source row files a failed import left half written
+ *   (source/ds=<id>/*.tmp);
+ * - the same staging and spill folders in the working space for big imports (<working space>/climbos-work, another
+ *   drive: working-space.ts), listed with their full path.
  * A queued or running job's files are never listed.
  */
 export function findLeftovers(
@@ -108,11 +112,20 @@ export function findLeftovers(
   const out: Leftover[] = [];
   const add = (path: string, kind: LeftoverKind, job: JobInfo | null = null) => out.push({ path, kind, bytes: dirBytes(path) || fileBytes(path), job_id: job?.id ?? null, dataset_id: job?.dataset_id ?? null });
 
-  for (const name of list(join(root, "imports"))) {
-    const p = join(root, "imports", name);
-    const job = byId.get(name) ?? null;
-    if (job ? ACTIVE.has(job.status) : !settled(p)) continue;
-    add(p, "import", job);
+  const ws = new WorkingSpace(root).get();
+  const work = ws && existsSync(join(ws, "climbos-work")) ? join(ws, "climbos-work") : null;
+  for (const dir of [join(root, "imports"), ...(work ? [join(work, "imports")] : [])])
+    for (const name of list(dir)) {
+      const p = join(dir, name);
+      const job = byId.get(name) ?? null;
+      if (job ? ACTIVE.has(job.status) : !settled(p)) continue;
+      add(p, "import", job);
+    }
+  if (work) {
+    for (const name of list(join(work, "spill"))) {
+      const owner = Number(name.match(/^p\d+-(\d+)$/)?.[1] ?? NaN);
+      if (Number.isFinite(owner) && owner !== pid && !alive(owner)) add(join(work, "spill", name), "spill");
+    }
   }
   for (const name of list(join(root, "tmp"))) {
     const p = join(root, "tmp", name);
@@ -131,6 +144,8 @@ export function findLeftovers(
       if (name !== current && settled(p)) add(p, "version");
     }
     for (const name of list(root)) if (/^source\.before-/.test(name)) add(join(root, name), "restore");
+    for (const ds of list(join(root, "source")).filter((d) => d.startsWith("ds=")))
+      for (const name of list(join(root, "source", ds))) if (name.endsWith(".tmp")) add(join(root, "source", ds, name), "work");
   }
   return out;
 }
@@ -247,7 +262,8 @@ export function measureDisk(
     free: freeBytes(existsSync(root) ? root : "/"),
     categories,
     datasets,
-    leftovers: leftovers.map((l) => ({ ...l, path: l.path.slice(root.length + 1) })),
+    // In the Directory's folder: relative; in the working space on another drive: the full path.
+    leftovers: leftovers.map((l) => ({ ...l, path: l.path.startsWith(`${root}/`) ? l.path.slice(root.length + 1) : l.path })),
     leftover_bytes: leftoverBytes,
   };
 }

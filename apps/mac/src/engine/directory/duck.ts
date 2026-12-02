@@ -275,7 +275,7 @@ export async function openDuck(opts: { tempDir: string; memoryLimit?: string; ev
       for (const dir of limit === null ? [spill, ...watched] : []) {
         const free = freeBytes(dir);
         if (free < floor) {
-          hit = { dir, free, spilled: diskUsed(spill) };
+          hit = { dir: dir === spill ? spillRoot : dir, free, spilled: diskUsed(spill) };
           break;
         }
       }

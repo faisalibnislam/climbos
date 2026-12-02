@@ -27,6 +27,7 @@ import { makeLocalDirectoryImport } from "./import";
 import { LOCAL_DIRECTORY_SQL } from "./index";
 import { directoryRpcOverrides } from "./rpc";
 import { DirectoryStore } from "./store";
+import { WorkingSpace } from "./working-space";
 
 const work = process.argv[2] ?? "/tmp/climbos-bench";
 const ROWS = Number(process.env.ROWS ?? 5_000_000);
@@ -125,7 +126,10 @@ async function main() {
     (await handleRest(pg, () => schema, { method: "POST", path, query: new URLSearchParams(), headers: {}, body, ...caller }, overrides)).body;
   const ws = (await call("rpc/create_workspace", { ws_name: "Bench", ws_slug: "bench" })) as string;
   // As the app runs it: DuckDB in its own process (CHILD=0 keeps it in this one).
-  const duck = await openDuck({ tempDir: join(work, "directory", "tmp"), memoryLimit: process.env.MEMORY, threads: process.env.THREADS ? Number(process.env.THREADS) : undefined });
+  const duck = await openDuck({ tempDir: join(work, "directory", "tmp"), memoryLimit: process.env.MEMORY, threads: process.env.THREADS ? Number(process.env.THREADS) : undefined, watchDirs: [join(work, "directory")] });
+  // WORKING_SPACE=<folder>: big imports' temporary and staging files there (another drive), as Admin › Directory › Settings sets it.
+  const workingSpace = new WorkingSpace(join(work, "directory"));
+  if (process.env.WORKING_SPACE) workingSpace.set(process.env.WORKING_SPACE);
   const store = new DirectoryStore(join(work, "directory"), duck);
   const model = await DirectoryModel.open(store, pg.db, { info: (m, x) => console.log(`  [model] ${m} ${JSON.stringify(x ?? {})}`), warn: console.warn });
   const overrides = directoryRpcOverrides({ pg, store, model });
@@ -135,7 +139,7 @@ async function main() {
   console.log(`DuckDB: memory_limit ${duck.memoryLimit} for heavy jobs, ${duck.everydayLimit} for searches, ${duck.threads} threads; engine RSS before import ${(baseline / 1e6).toFixed(0)} MB`);
 
   const pv = (await call("rpc/climbos_directory_preview", { path: csv }, overrides)) as { headers: string[] };
-  const task = makeLocalDirectoryImport({ db: pg.db, store, storageRoot: join(work, "storage"), log: { info: () => {}, warn: console.warn }, model, chunkBytes: process.env.CHUNK_MB ? Number(process.env.CHUNK_MB) * 1024 * 1024 : undefined });
+  const task = makeLocalDirectoryImport({ db: pg.db, store, storageRoot: join(work, "storage"), log: { info: () => {}, warn: console.warn }, model, workingSpace, chunkBytes: process.env.CHUNK_MB ? Number(process.env.CHUNK_MB) * 1024 * 1024 : undefined });
   // TWICE=1 imports the same file again as a second dataset: every row then matches someone stored (the worst case for merging).
   for (let pass = 1; pass <= (process.env.REBUILD_ONLY ? 0 : process.env.TWICE ? 2 : 1); pass++) {
   console.log(`-- import ${pass}${pass === 2 ? " (same file again: every row matches someone stored)" : ""}`);

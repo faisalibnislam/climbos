@@ -22,6 +22,8 @@ import { auditBatch, BULK_INLINE_MAX, BULK_MAX, bulkSummary, filterWhere, groups
 import { auditUnmerge, entryMerges, mergeLog, runUnmerge, unmergePreview, unmergeSummary } from "./unmerge";
 import { PDL_DATASET_URL, PDL_LICENCE, pdlCheck } from "./company-import";
 import { aiCleanRpc } from "./ai-clean/rpc";
+import type { WorkingSpace } from "./working-space";
+import { importSpaceCheck, sampleRows } from "./import-space";
 import { datasetWeights, measureDisk, type DiskReport, type JobInfo } from "./disk";
 
 // The Directory's RPCs in the Mac app (supabase/migrations/20261130140000_directory.sql),
@@ -48,6 +50,10 @@ export type DirectoryRpcDeps = {
   model?: DirectoryModel | null;
   /** Opens the system's file chooser; null when cancelled. */
   pickFile?: () => Promise<string | null>;
+  /** Opens the system's folder chooser (the working space for big imports); null when cancelled. */
+  pickFolder?: () => Promise<string | null>;
+  /** The working space for big imports on this Mac (working-space.ts). */
+  workingSpace?: WorkingSpace;
   /** Saved live-database connections (passwords in the Keychain). */
   connections?: DbConnections;
   /** Mailbox checks and web search, for Enrich on Directory people (enrich-now.ts). */
@@ -324,8 +330,14 @@ export function directoryRpc(deps: DirectoryRpcDeps): { rpc: Map<string, RpcOver
     const base = await asCaller(caller, async (tx) => (await tx.query<{ v: Record<string, unknown> }>("select public.admin_directory_overview() as v")).rows[0]!.v);
     const pgSize = (base.size_bytes ?? {}) as { total?: number; database?: number };
     const m = store.manifest;
+    // Datasets imported without their source rows (a very large file) say so on their row.
+    const notKept = new Set(deps.model?.notKeptDatasets() ?? []);
+    const datasets = Array.isArray(base.datasets)
+      ? (base.datasets as Record<string, unknown>[]).map((d) => ({ ...d, source_rows_kept: !notKept.has(String(d.id)) }))
+      : base.datasets;
     return {
       ...base,
+      datasets,
       // The merged companies (Plan 10.17), from the company layer's manifest: no query.
       companies: deps.model ? deps.model.companies.manifest.companies : null,
       totals: m.totals,
@@ -383,6 +395,35 @@ export function directoryRpc(deps: DirectoryRpcDeps): { rpc: Map<string, RpcOver
     return { path };
   };
 
+  // ------------------------------------------------------------ working space for big imports (per Mac)
+  const needSpace = () => {
+    if (!deps.workingSpace) throw new RestError(400, "P0001", "The working space is only on the Mac app.");
+    return deps.workingSpace;
+  };
+  /** climbos_directory_working_space: the folder, its free space, and the Mac's. */
+  const workingSpaceView: RpcOverride = async (_a, caller) => {
+    await requireAdmin(caller);
+    return needSpace().view();
+  };
+  /** climbos_directory_set_working_space { pick: true } (the system's folder chooser) | { path } | { reset: true }. */
+  const setWorkingSpace: RpcOverride = async (a, caller) => {
+    await requireAdmin(caller);
+    const ws = needSpace();
+    if (a.reset === true) return ws.set(null);
+    let path = typeof a.path === "string" ? a.path.trim().replace(/^~(?=\/)/, homedir()) : null;
+    if (a.pick === true) {
+      if (!deps.pickFolder) throw new RestError(400, "P0001", "Type or paste the folder's path instead.");
+      path = await deps.pickFolder();
+      if (!path) return ws.view();
+    }
+    if (!path) throw new RestError(400, "22023", "Choose a folder.");
+    try {
+      return ws.set(path.replace(/\/+$/, "") || "/");
+    } catch (e) {
+      throw new RestError(400, "22023", e instanceof Error ? e.message : String(e));
+    }
+  };
+
   const readable = (e: unknown, fallback: string) => {
     if (e instanceof RestError) return e;
     return new RestError(400, "22023", e instanceof Error ? e.message : fallback);
@@ -402,10 +443,21 @@ export function directoryRpc(deps: DirectoryRpcDeps): { rpc: Map<string, RpcOver
 
   const preview: RpcOverride = async (a, caller) => {
     await requireAdmin(caller);
+    let pv: Preview;
     try {
-      return await previewOf(a);
+      pv = await previewOf(a);
     } catch (e) {
       throw readable(e, "That file can't be read.");
+    }
+    // The up-front space check for the dialog's check step: the file's size and rows (sampled for text files; about
+    // 300 bytes a row for a database) against the disks this import will use.
+    try {
+      const textFile = !pv.connection_id && ["csv", "sql", "json"].includes(pv.kind) && existsSync(pv.path) && statSync(pv.path).isFile();
+      const rows = pv.rows ?? (textFile ? sampleRows(pv.path, pv.bytes) : 0);
+      const bytes = pv.connection_id ? Math.max(pv.bytes, rows * 300) : pv.bytes;
+      return { ...pv, space: importSpaceCheck({ bytes, rows, directoryRoot: store.root, ws: deps.workingSpace?.view() ?? null }) };
+    } catch {
+      return pv;
     }
   };
 
@@ -1115,6 +1167,8 @@ export function directoryRpc(deps: DirectoryRpcDeps): { rpc: Map<string, RpcOver
     ["admin_directory_erase", erase],
     ["admin_directory_delete_dataset", deleteDataset],
     ["climbos_directory_pick_file", pick],
+    ["climbos_directory_working_space", workingSpaceView],
+    ["climbos_directory_set_working_space", setWorkingSpace],
     ["climbos_directory_preview", preview],
     ["climbos_directory_import_local", importLocal],
     ["climbos_directory_jobs", jobs],
@@ -1133,6 +1187,22 @@ export function directoryRpc(deps: DirectoryRpcDeps): { rpc: Map<string, RpcOver
 /** Shows a file in Finder (`open -R`, as Admin › Data's Save to Downloads does). */
 export function revealFile(path: string): void {
   if (process.platform === "darwin") execFile("open", ["-R", path], () => {});
+}
+
+/** The Mac's folder chooser (AppleScript), from the engine without the app's shell; null when the person cancels. */
+export function macFolderPicker(): Promise<string | null> {
+  return new Promise((resolve, reject) => {
+    if (process.platform !== "darwin") return reject(new RestError(400, "P0001", "Type or paste the folder's path instead."));
+    execFile(
+      "osascript",
+      ["-e", 'set f to choose folder with prompt "Choose a folder on another drive for big imports\' working files"', "-e", "POSIX path of f"],
+      { timeout: 15 * 60_000 },
+      (err, stdout) => {
+        if (err) return /-128|cancel/i.test(String(err.message) + String((err as { stderr?: string }).stderr ?? "")) ? resolve(null) : reject(err);
+        resolve(stdout.trim().replace(/\/+$/, "") || null);
+      },
+    );
+  });
 }
 
 /** The Mac's file chooser (AppleScript), from the engine; null when the person cancels. */

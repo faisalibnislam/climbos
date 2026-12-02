@@ -1,9 +1,9 @@
-import { existsSync, mkdirSync, readdirSync, rmSync, statfsSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statfsSync, statSync } from "node:fs";
 import { join } from "node:path";
 import type { PGlite } from "@electric-sql/pglite";
 import type { DuckDBConnection } from "./duck";
 import type { DirectoryMapping } from "@climbos/leads/directory";
-import { lit, parseBytes, partitionedCopy, rows, runWithProgress } from "./duck";
+import { freeFloor, lit, parseBytes, partitionedCopy, rows, runWithProgress, WORKING_SPACE_HINT } from "./duck";
 import { CLEAN_RULE_KEYS, cleanupSummary } from "@climbos/leads/clean";
 import { freeMailFromDefinition, normaliseChunk, planColumns, prepareLookups, rejectReasonSql } from "./normalise";
 import type { DbConnections } from "./databases";
@@ -11,7 +11,8 @@ import { openSource, SourceError, type Chunk, type OpenedSource, type SourceCurs
 import { dirBytes, PEOPLE_COLUMN_LIST, type DirectoryStore } from "./store";
 import { datasetSource, EMAILS_TYPE, MERGE_FIELDS, PROV_TYPE, mergeGroupSql, rankMacros, recordCandidates, token as makeToken, tokStruct } from "./model";
 import { KEY_MACROS } from "./keys";
-import { mergedPeopleSql, type DirectoryModel } from "./merged";
+import { mergedPeopleSql, NOT_KEPT_FILE, type DirectoryModel } from "./merged";
+import type { WorkingSpace, WorkPlace } from "./working-space";
 
 // The Mac app's directory_import job (docs/Plan.md 10.14): the same
 // directory_jobs row and dataset as the web worker's import, but the file is
@@ -44,7 +45,20 @@ export type ImportDeps = {
   connections?: DbConnections;
   /** After an import is done (the AI clean-up queues its pass for the dataset); a failure here never fails the import. */
   onDone?: (datasetId: string, jobId: string) => Promise<unknown>;
+  /** The working space for big imports (another drive), checked before each job; without it, work stays in the Directory's folder. */
+  workingSpace?: WorkingSpace;
+  /** Tests: smaller thresholds for "very large file" (HUGE_IMPORT_ROWS, HUGE_IMPORT_BYTES). */
+  huge?: { rows: number; bytes: number };
 };
+
+/**
+ * A file this big keeps no separate copy of its original rows (the owner, 2026-12-02): more than 10M rows, or more than
+ * 5 GB. The dataset says "Source rows not kept (very large file)"; rebuilds use its people's merged records instead
+ * (DirectoryModel.sourcesSql), and merges of its people can't be undone from the merge log.
+ */
+export const HUGE_IMPORT_ROWS = 10_000_000;
+export const HUGE_IMPORT_BYTES = 5e9;
+export const isHugeImport = (rows: number, bytes: number, maxRows = HUGE_IMPORT_ROWS, maxBytes = HUGE_IMPORT_BYTES) => rows > maxRows || bytes > maxBytes;
 
 type Checkpoint = {
   phase: "read" | "dedupe" | "write" | "finish";
@@ -58,6 +72,10 @@ type Checkpoint = {
   new_from?: number;
   /** The layers after the import (indexes, companies, duplicates, links) are done. */
   after_done?: boolean;
+  /** Where this import's work files are (a working space on another drive, or the Directory's folder), kept for a resume. */
+  work_root?: string;
+  /** A very large file: its source rows aren't kept (HUGE_IMPORT_ROWS). */
+  huge?: boolean;
 };
 
 type Counts = {
@@ -125,10 +143,20 @@ export function makeLocalDirectoryImport(deps: ImportDeps): ImportTask {
     ).rows[0];
 
     const store = deps.store;
-    const work = join(store.root, "imports", job.id);
-    mkdirSync(work, { recursive: true });
     const prev = job.progress ?? {};
     const cp: Checkpoint = (prev.checkpoint as Checkpoint | undefined) ?? { phase: "read", chunk: 0, cursor: {}, rows_before: 0 };
+    // Work files on the working space for big imports when it's usable (checked now), else in the Directory's folder; a
+    // resume keeps the place it started in while that is still there.
+    const place: WorkPlace =
+      cp.work_root && existsSync(cp.work_root)
+        ? { root: cp.work_root, onWorkingSpace: cp.work_root !== store.root, note: null }
+        : (deps.workingSpace?.place() ?? { root: store.root, onWorkingSpace: false, note: null });
+    cp.work_root = place.root;
+    const work = join(place.root, "imports", job.id);
+    mkdirSync(work, { recursive: true });
+    if (place.onWorkingSpace) store.duck.setSpillRoot(join(place.root, "spill"));
+    // The watchdog keeps the last 10 GB free on this folder's disk as on the Directory's.
+    store.duck.watchDir(work);
     const counts: Counts = {
       rows_read: n0(prev.rows_read),
       inserted: n0(prev.inserted),
@@ -145,7 +173,7 @@ export function makeLocalDirectoryImport(deps: ImportDeps): ImportTask {
       percent: 0,
       bytes_read: n0(prev.bytes_read),
       bytes_total: n0(prev.bytes_total) || null,
-      note: undefined as string | undefined,
+      note: place.note ?? undefined,
     };
     let stopped = false;
     let lastWrite = Promise.resolve();
@@ -210,9 +238,10 @@ export function makeLocalDirectoryImport(deps: ImportDeps): ImportTask {
       // ---------------------------------------------------------------- 1. read
       if (cp.phase === "read") {
         stage("read", "Checking free disk space", 0);
-        const free = deps.freeBytes?.() ?? freeDisk(store.root);
-        const need = Math.round(sourceBytes * 0.6 + store.manifest.bytes * 2 + 2e9);
-        if (free < need && cp.chunk === 0) throw new Permanent(`Not enough free disk space: this import needs about ${size(need)} and ${size(free)} is free.`);
+        // The owner's rule: no limit while importing, only the last 10 GB of each disk stays free (the import dialog
+        // warns up front when the disks look short; the watchdog in duck.ts stops a step at the floor).
+        const free = Math.min(deps.freeBytes?.() ?? freeDisk(store.root), freeDisk(work));
+        if (free < freeFloor() && cp.chunk === 0) throw new Permanent(`Not enough disk space: ${size(free)} is free, and climbOS always leaves ${size(freeFloor())} free. ${WORKING_SPACE_HINT}`);
         // Chunks written before an interruption but not checkpointed are redone.
         for (const f of readdirSync(work)) {
           const m = /^(?:stage|prej|src)-(\d+)\./.exec(f);
@@ -563,7 +592,13 @@ export function makeLocalDirectoryImport(deps: ImportDeps): ImportTask {
           }
           const dir = store.nextVersionDir();
           const people = short(existing + counts.inserted);
-          if (deps.model) {
+          cp.huge ??= isHugeImport(counts.rows_read, sourceBytes, deps.huge?.rows, deps.huge?.bytes);
+          if (deps.model && cp.huge) {
+            // A very large file: no separate copy of its rows (it doubled the import's disk and temporary space).
+            deps.model.markSourceNotKept(dsRow.id, { rows: counts.rows_read, bytes: sourceBytes, job: job.id });
+            if (!history.some((h) => h.startsWith("Source rows not kept")))
+              history.push(`Source rows not kept (very large file: ${short(counts.rows_read)} rows, ${size(sourceBytes)}): rebuilds use these people's merged records, and merges of them can't be undone from the merge log`);
+          } else if (deps.model) {
             const onSrc = phaseTimer("write", "Keeping this file's rows as source rows (never changed)", 72, 1);
             // Without people found more than once there's no duplicates file: an empty one keeps the query simple.
             if (!readdirSync(merged).some((f) => f.startsWith("dup-")))
@@ -683,10 +718,17 @@ export function makeLocalDirectoryImport(deps: ImportDeps): ImportTask {
       }
       const final = e instanceof Permanent || (e instanceof SourceError && e.permanent) || helpers.job.attempts >= helpers.job.max_attempts;
       deps.log.warn("directory import failed", { job: job.id, final, error: message });
+      // A failed attempt is cleaned up and the next one (or Retry) reads the whole file again from the start (the owner,
+      // 2026-12-02), unless this import's people are already in (then only the steps after carry on).
+      const applied = store.manifest.applied_jobs.includes(job.id);
+      if (!applied) cleanUpAttempt(store, deps.model ?? null, job.id, dsRow?.id ?? null, work);
+      const progress = applied
+        ? snapshot()
+        : { stage: final ? "Failed" : "Waiting to try again", detail: final ? message : `Starting again from the first row: ${message}`, percent: 0, history, note: p.note, at: new Date().toISOString() };
       await db.query(
         `update public.directory_jobs set status = $2, error = left($3, 1000), progress = $4::jsonb,
            finished_at = case when $2 = 'failed' then now() end, updated_at = now() where id = $1 and status = 'running'`,
-        [job.id, final ? "failed" : "queued", message, JSON.stringify(snapshot())],
+        [job.id, final ? "failed" : "queued", message, JSON.stringify(progress)],
       );
       if (final) {
         await db.query("update public.directory_datasets set status = 'failed', error = left($2, 1000), updated_at = now() where id = $1 and status = 'importing'", [
@@ -701,8 +743,30 @@ export function makeLocalDirectoryImport(deps: ImportDeps): ImportTask {
       clearInterval(tick);
       await opened?.close();
       c?.closeSync();
+      store.duck.watchDir(work, false);
+      if (place.onWorkingSpace) store.duck.setSpillRoot(null);
     }
   };
+}
+
+/**
+ * Before another attempt: removes what a failed one left (its staging folder, a half-written source rows file or
+ * not-kept mark of this job, a people version it was writing), so the next attempt starts from a clean slate.
+ */
+export function cleanUpAttempt(store: DirectoryStore, model: DirectoryModel | null, jobId: string, datasetId: string | null, work: string): void {
+  rmSync(work, { recursive: true, force: true });
+  if (model && datasetId) {
+    const dir = join(model.sourceRoot, `ds=${datasetId}`);
+    for (const f of [`${jobId}.parquet`, `${jobId}.parquet.tmp`]) rmSync(join(dir, f), { force: true });
+    const mark = join(dir, NOT_KEPT_FILE);
+    try {
+      if ((JSON.parse(readFileSync(mark, "utf8")) as { job?: string }).job === jobId) rmSync(mark, { force: true });
+    } catch {
+      // No mark.
+    }
+  }
+  const next = store.nextVersionDir();
+  if (next !== store.manifest.people) rmSync(join(store.root, next), { recursive: true, force: true });
 }
 
 const EMPTY: Partial<Record<SourceKind, string>> = {
@@ -882,11 +946,12 @@ from ${nw} n where n.ord between ${lo} and ${hi} and n.g not in (select g from d
       const cols = `${ds} as dataset_id, n.ord + 1 as row, epoch_ms(${importedAtMs}::bigint) as imported_at,
          n.email, ${MERGE_FIELDS.filter((f) => f !== "email" && f !== "email_status").map((f) => `n.${f}`).join(", ")}, null::varchar as email_status,
          ${tok} as tok, ${sparseTk} as tk, n.region_blocked, n.extra`;
-      return `(select ${next} + n.ord as person_id, ${cols} from ${nw} n
-         where n.g not in (select g from read_parquet(${lit(dupKeysFile)})) ${keepBlocked ? "" : "and not n.region_blocked"}
-       union all by name
-       select m.id as person_id, ${cols} from ${nw} n
-         join (select g, id from read_parquet(${lit(join(mergedDir, "dup-*.parquet"))}, union_by_name = true) where new_rows > 0 and keep_row) m on m.g = n.g)`;
+      // One pass over the file's rows: a person found more than once takes the merged person's id, everyone else
+      // next_id + their place (two passes, each joining every row to the stored keys again, doubled the work).
+      return `(select coalesce(m.id, ${next} + n.ord) as person_id, ${cols} from ${nw} n
+         left join (select g, id from read_parquet(${lit(join(mergedDir, "dup-*.parquet"))}, union_by_name = true) where new_rows > 0 and keep_row) m on m.g = n.g
+         left join (select distinct g from read_parquet(${lit(dupKeysFile)})) d on d.g = n.g
+         where m.id is not null or (d.g is null ${keepBlocked ? "" : "and not n.region_blocked"}))`;
     },
   };
 }

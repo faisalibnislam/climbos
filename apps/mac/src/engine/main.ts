@@ -267,6 +267,15 @@ loopDelay?.enable();
 
 const pickRequests = new Map<string, (path: string | null) => void>();
 
+/** The shell's folder chooser (the working space for big imports): the same Open panel, for folders. */
+function shellPickFolder(title: string): Promise<string | null> {
+  const requestId = randomBytes(8).toString("hex");
+  return new Promise((resolve) => {
+    pickRequests.set(requestId, resolve);
+    process.stdout.write(`${JSON.stringify({ event: "pick_file", requestId, title, folder: true })}\n`);
+  });
+}
+
 /** Asks the Tauri shell for its native Open panel; resolves with the chosen path, or null when cancelled. */
 function shellPickFile(title: string): Promise<string | null> {
   const requestId = randomBytes(8).toString("hex");
@@ -778,7 +787,9 @@ async function start(): Promise<void> {
   setLaunch({ step: "opening_workspace", detail: "Opening the directory" });
   directory = await startupStep("opening_directory", 3 * MINUTE, () => openLocalDirectory({
     // In the app, the shell shows the system's Open panel; run on its own, the engine falls back to AppleScript.
-    ...(process.env.CLIMBOS_SHELL === "tauri" ? { pickFile: () => shellPickFile("Choose contact data to import") } : {}),
+    ...(process.env.CLIMBOS_SHELL === "tauri"
+      ? { pickFile: () => shellPickFile("Choose contact data to import"), pickFolder: () => shellPickFolder("Choose a folder for big imports' working files") }
+      : {}),
     dataDir: DATA_DIR,
     pg: db,
     storageRoot: join(DATA_DIR, "storage"),

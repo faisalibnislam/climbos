@@ -309,24 +309,29 @@ fn stop_engine(app: &AppHandle) {
     stop_group(pid, true);
 }
 
-/// The engine asks for a native Open panel with `{"event":"pick_file","requestId":…,"title":…,"extensions":[…]}`.
-fn pick_file_request(line: &str) -> Option<(String, String, Vec<String>)> {
+/// What the engine asked the Open panel for: the request id, the title, file extensions, and whether it wants a folder.
+type PickRequest = (String, String, Vec<String>, bool);
+
+/// The engine asks for a native Open panel with `{"event":"pick_file","requestId":…,"title":…,"extensions":[…]}`, or
+/// for a folder with `"folder":true` (the working space for big imports).
+fn pick_file_request(line: &str) -> Option<PickRequest> {
     let v: serde_json::Value = serde_json::from_str(line).ok()?;
     if v.get("event")?.as_str()? != "pick_file" {
         return None;
     }
     let id = v.get("requestId")?.as_str()?.to_string();
-    let title = v.get("title").and_then(|t| t.as_str()).unwrap_or("Choose a file").to_string();
+    let folder = v.get("folder").and_then(|f| f.as_bool()).unwrap_or(false);
+    let title = v.get("title").and_then(|t| t.as_str()).unwrap_or(if folder { "Choose a folder" } else { "Choose a file" }).to_string();
     let exts = v
         .get("extensions")
         .and_then(|e| e.as_array())
         .map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect())
         .unwrap_or_default();
-    Some((id, title, exts))
+    Some((id, title, exts, folder))
 }
 
 /// Shows the system's Open panel (macOS now, Windows later) and sends the chosen path back to the engine.
-fn pick_file(app: AppHandle, (id, title, exts): (String, String, Vec<String>)) {
+fn pick_file(app: AppHandle, (id, title, exts, folder): PickRequest) {
     use tauri_plugin_dialog::DialogExt;
     thread::spawn(move || {
         let mut dialog = app.dialog().file().set_title(&title);
@@ -334,7 +339,8 @@ fn pick_file(app: AppHandle, (id, title, exts): (String, String, Vec<String>)) {
             let refs: Vec<&str> = exts.iter().map(String::as_str).collect();
             dialog = dialog.add_filter("Contact data", &refs);
         }
-        let path = dialog.blocking_pick_file().and_then(|p| p.into_path().ok()).map(|p| p.display().to_string());
+        let picked = if folder { dialog.blocking_pick_folder() } else { dialog.blocking_pick_file() };
+        let path = picked.and_then(|p| p.into_path().ok()).map(|p| p.display().to_string());
         let reply = serde_json::json!({ "id": 0, "method": "pick_file.result", "params": { "requestId": id, "path": path } });
         let state = app.state::<Engine>();
         let mut guard = state.running.lock().unwrap();
@@ -648,6 +654,15 @@ mod tests {
 
     fn url(s: &str) -> Url {
         Url::parse(s).unwrap()
+    }
+
+    #[test]
+    fn pick_requests_ask_for_a_file_or_a_folder() {
+        let file = pick_file_request(r#"{"event":"pick_file","requestId":"a1","title":"Choose","extensions":["csv"]}"#).unwrap();
+        assert_eq!(file, ("a1".to_string(), "Choose".to_string(), vec!["csv".to_string()], false));
+        let folder = pick_file_request(r#"{"event":"pick_file","requestId":"b2","folder":true}"#).unwrap();
+        assert_eq!(folder, ("b2".to_string(), "Choose a folder".to_string(), vec![], true));
+        assert!(pick_file_request(r#"{"event":"ready"}"#).is_none());
     }
 
     #[test]

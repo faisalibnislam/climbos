@@ -32,10 +32,24 @@ export type DirectoryLogEntry = {
   undone_by: { id: string | null; name: string | null } | null;
   undo_until: string;
   can_undo: boolean;
+  /** Why some or all of it can't be undone (people from a very large import whose source rows weren't kept). */
+  undo_note?: string;
   examples: { record_type: string; a: Side; b: Side }[];
 };
 type Log = { total: number; days: number; entries: DirectoryLogEntry[] };
-export type UndoPreview = { entry: string; count: number; people: number; companies: number; records: number; groups: number; inline: boolean; examples: { record_type: string; a: Side; b: Side }[] };
+export type UndoPreview = {
+  entry: string;
+  count: number;
+  people: number;
+  companies: number;
+  records: number;
+  groups: number;
+  inline: boolean;
+  examples: { record_type: string; a: Side; b: Side }[];
+  /** Merges that stay as they are (people from a very large import whose source rows weren't kept), with why. */
+  not_kept?: number;
+  not_kept_note?: string | null;
+};
 type UndoAnswer = { mode: "inline"; summary: string } | { mode: "job"; job_id: string; count: number };
 
 const PAGE = 10;
@@ -173,6 +187,7 @@ export function DirectoryMergeLog({ version = 0, onUndone }: { version?: number;
                           : `Undo ended ${formatDate(e.undo_until)}`,
                     ].join(" · ")}
                   </p>
+                  {e.undo_note ? <p className="text-meta text-fg-2">{e.undo_note}</p> : null}
                 </div>
                 {e.can_undo ? (
                   <Button size="sm" variant="secondary" disabled={!!running || ask !== null} onClick={() => void open(e)}>
@@ -227,6 +242,7 @@ export function UndoConfirm({ open, entry, preview, onConfirm, onCancel }: { ope
                   ? "The two records come back apart, each as it would be without the merge."
                   : `${fmt(preview.groups)} merged ${preview.groups === 1 ? "record splits" : "records split"} back into ${fmt(preview.records)}${preview.companies ? ` (${fmt(preview.people)} people merges, ${fmt(preview.companies)} company merges)` : ""}.`}
               </AlertDialog.Description>
+              {preview.not_kept_note ? <p className="text-ui text-red">{preview.not_kept_note}</p> : null}
               <ul className="flex flex-col gap-2" aria-label="Examples">
                 {preview.examples.map((x) => (
                   <li key={`${x.a.key}|${x.b.key}`} className="rounded-control border border-line px-3 py-2">

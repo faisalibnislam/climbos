@@ -15,6 +15,7 @@ import { LiveDirectoryJob, type LiveRow } from "./live-job";
 import { LocalDatabasePicker } from "./local-database";
 import { KIND, localRpc, sizeLabel, type LocalPreview } from "./local-file";
 import { directoryTargetOptions, suggestDirectoryMapping } from "./mapping-adapter";
+import { SpaceCheck } from "./space-check";
 
 // Admin › Directory › Import › Import dataset: one step at a time. 1 Choose a file (a file on this Mac or a
 // live database in the Mac app; a CSV upload on the web), 2 its name, source and licence or terms, 3 check
@@ -469,6 +470,7 @@ function ColumnsStep({ picked, mapping, check, onTarget }: { picked: Picked; map
         {picked.headers.length} columns in {picked.local?.query ? "the query" : (picked.local?.table ?? picked.name)}: {check.used} used, {check.extra} kept as extra, {check.ignored} left out.
         {warnings ? ` ${warnings} to check.` : ""}
       </p>
+      <SpaceCheck space={picked.local?.space} />
       {check.blocking ? (
         <p role="alert" className="flex items-start gap-2 rounded-control bg-red-soft px-3 py-2 text-ui text-red">
           <IconAlert className="mt-0.5 shrink-0" aria-hidden="true" />
