@@ -26,6 +26,9 @@ import { parseBounce } from "../../../../packages/outreach/src/dsn";
 // Warm-up pairing and text (outreach-warmup.json).
 import { engagementFor, pickPartner, rampToday, warmupEmail, warmupReply, type PoolMailbox } from "../../../../packages/outreach/src/warmup";
 import { seededRandom } from "../../../../packages/outreach/src/hash";
+// DMARC aggregate reports (outreach-dmarc.json).
+import { unpackReport } from "../../../worker/src/outreach/deliverability";
+import { parseDmarcReport, summariseDmarc, type DmarcReport } from "../../../../packages/outreach/src/dmarc";
 
 vi.mock("@climbos/platform/mail", async () => await import("../../../../packages/platform/src/mail"));
 import { eligibility, idempotencyKey, render, schedule, sendGuard, unsubscribeHeaders, unsubscribeToken, type Contact, type Journey, type Step } from "../../../../packages/messaging/src/index";
@@ -217,6 +220,14 @@ const FUNCTIONS: Record<string, Record<string, (input: never) => unknown>> = {
       engagementFor(i.token, { inSpam: i.inSpam, ...(i.replyRate === null ? {} : { replyRate: i.replyRate }), recovering: i.recovering }),
     warmupEmail: (i: { seed: string; from: string; to: string }) => warmupEmail(i.seed, { from: i.from, to: i.to }),
     warmupReply: (i: { seed: string; subject: string; fromName: string }) => warmupReply(i.seed, i.subject, i.fromName),
+  },
+  "outreach-dmarc.json": {
+    unpackReport: (i: { name: string; hex: string }) => unpackReport(i.name, Buffer.from(i.hex, "hex")),
+    parseDmarcReport: (xml: string) => {
+      const r = parseDmarcReport(xml);
+      return r ? { ...r, begin: r.begin.toISOString(), end: r.end.toISOString() } : null;
+    },
+    summariseDmarc: (xmls: string[]) => summariseDmarc(xmls.map(parseDmarcReport).filter((r): r is DmarcReport => r !== null)),
   },
   "notification-emails.json": {
     notificationEmail: (i: { title: string; body: string | null; link: string | null; name: string | null; appUrl: string }) =>

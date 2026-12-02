@@ -13,10 +13,13 @@ pub mod read;
 pub mod ai;
 pub mod inbound;
 pub mod warmup;
+pub mod deliver;
 pub mod send;
 pub mod time;
 pub mod verify;
 
+#[cfg(test)]
+mod deliver_tests;
 #[cfg(test)]
 mod inbound_tests;
 #[cfg(test)]

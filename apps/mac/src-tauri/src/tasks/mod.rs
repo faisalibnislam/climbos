@@ -221,6 +221,11 @@ pub const TASKS: &[(&str, TaskFn)] = &[
     ("outreach_sync", outreach::inbound::outreach_sync),
     ("outreach_warmup_tick", outreach::warmup::outreach_warmup_tick),
     ("outreach_warmup_send", outreach::warmup::outreach_warmup_send),
+    // Seeds, placement tests, DMARC reports and AI first lines (deliverability.ts, tasks/outreach.ts personalise).
+    ("outreach_seeds", outreach::deliver::outreach_seeds),
+    ("outreach_dmarc", outreach::deliver::outreach_dmarc),
+    ("outreach_placement_test", outreach::deliver::outreach_placement_test),
+    ("outreach_personalise", outreach::deliver::outreach_personalise),
     // --- end native-outreach2
 ];
 
@@ -274,6 +279,8 @@ pub const CRONTAB: &[&str] = &[
     "37 5 * * * outreach_domains_daily ?max=1&queue=outreach_checks&jobKey=cron_outreach_domains_daily&jobKeyMode=preserve_run_at",
     // --- native-outreach2
     "*/5 * * * * outreach_warmup_tick ?max=1&queue=outreach_tick&jobKey=cron_outreach_warmup_tick&jobKeyMode=preserve_run_at",
+    "*/2 * * * * outreach_seeds ?max=1&queue=outreach_checks&jobKey=cron_outreach_seeds&jobKeyMode=preserve_run_at",
+    "13 * * * * outreach_dmarc ?max=1&queue=outreach_checks&jobKey=cron_outreach_dmarc&jobKeyMode=preserve_run_at",
     // --- end native-outreach2
     // apps/mac/src/engine/outreach-links.ts OUTREACH_LINKS_CRONTAB.
     "*/5 * * * * outreach_unsubscribes_pull ?max=1&queue=outreach_checks&jobKey=cron_outreach_unsubscribes_pull&jobKeyMode=preserve_run_at",
