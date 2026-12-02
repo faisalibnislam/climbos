@@ -1,6 +1,7 @@
 // The Company facts card on a company's page (the buying signals moved to ../../intent/evidence-panel.tsx).
 
 import { abnUrl, annuaireUrl, brregUrl, companiesHouseUrl, gleifRecordUrl, secCompanyUrl, ytjUrl, type CompanyFacts } from "@climbos/leads";
+import { CopyValue } from "@/components/ui/copy-value";
 import { DetailsList, Section } from "@/components/ui";
 import { formatDate } from "@/lib/format";
 
@@ -75,9 +76,11 @@ export function FactsCard({ facts }: { facts: CompanyFacts }) {
                   value: (
                     <span className="flex min-w-0 flex-col">
                       {links.map(([label, href]) => (
-                        <a key={href} href={href} target="_blank" rel="noreferrer" className="truncate text-sage hover:underline">
-                          {label}
-                        </a>
+                        <CopyValue key={href} value={href} label="registry record" open={href}>
+                          <a href={href} target="_blank" rel="noreferrer" className="truncate text-sage hover:underline">
+                            {label}
+                          </a>
+                        </CopyValue>
                       ))}
                     </span>
                   ),

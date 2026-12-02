@@ -48,7 +48,13 @@ export function PersonSheet({
   const co = p?.company ?? null;
   const c = p ? contactOf(p) : null;
   // A value with its copy button; empty values show the list's dash.
-  const copy = (value: string | null | undefined, label: string, shown?: ReactNode) => (value ? <CopyValue value={value} label={label}>{shown ?? <span className="min-w-0">{value}</span>}</CopyValue> : null);
+  // `open`: a web page the ↗ beside Copy opens in the browser (a website, LinkedIn).
+  const copy = (value: string | null | undefined, label: string, shown?: ReactNode, open?: string | null) =>
+    value ? (
+      <CopyValue value={value} label={label} open={open}>
+        {shown ?? <span className="min-w-0">{value}</span>}
+      </CopyValue>
+    ) : null;
   // The sheet has room: long values wrap rather than truncate.
   const link = "min-w-0 rounded-tiny text-sage outline-none hover:underline focus-visible:ring-2 focus-visible:ring-sage";
   return (
@@ -132,6 +138,7 @@ export function PersonSheet({
                         <a href={c!.linkedin.url} target="_blank" rel="noreferrer" className={link}>
                           {c!.linkedin.text}
                         </a>,
+                        c!.linkedin.url,
                       )
                     : "No LinkedIn",
                 },
@@ -162,6 +169,7 @@ export function PersonSheet({
                       <a href={`https://${co.domain}`} target="_blank" rel="noreferrer" className={link}>
                         {co.domain}
                       </a>,
+                      co.domain,
                     ),
                   },
                   { label: "Industry", value: co.industry ? copy(humanise(co.industry), "industry") : null },

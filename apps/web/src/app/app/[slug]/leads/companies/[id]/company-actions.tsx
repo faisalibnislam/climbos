@@ -7,7 +7,7 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { startTransition, useOptimistic, useState, type ReactNode } from "react";
 import { setCompanyInList } from "@/app/leads-enrich-actions";
-import { DropdownMenu, MenuItem, MenuSeparator, buttonClass, toast } from "@/components/ui";
+import { CopyMenuItem, DropdownMenu, OpenMenuItem, MenuItem, MenuSeparator, buttonClass, toast } from "@/components/ui";
 import { dialogBackdropClass, dialogPopupClass } from "@/components/ui/confirm-dialog";
 import { ErasePersonForm } from "../../contacts/erase-person-form";
 import { MoreGlyph } from "../../toolbar";
@@ -54,8 +54,10 @@ export function CompanyActions({
       <button type="button" className={buttonClass("secondary")} onClick={() => setOpen("deal")}>
         Create deal
       </button>
+      {/* Also the header's right-click menu in the Mac app (PageHeader `record`). */}
       <DropdownMenu
         align="end"
+        contextMenu="record"
         trigger={
           <button type="button" aria-label={`More actions for ${company.name}`} className={buttonClass("secondary", "md", "w-8 px-0")}>
             <MoreGlyph />
@@ -64,6 +66,11 @@ export function CompanyActions({
       >
         <MenuItem onClick={() => setOpen("edit")}>Edit details</MenuItem>
         <MenuItem onClick={() => setOpen("person")}>Add a person</MenuItem>
+        {company.email || company.phone || company.website ? <MenuSeparator /> : null}
+        <CopyMenuItem label="email" value={company.email} />
+        <CopyMenuItem label="phone" value={company.phone} />
+        <CopyMenuItem label="website" value={company.website} />
+        <OpenMenuItem value={company.website} />
         <MenuSeparator />
         {people.length ? (
           <MenuItem tone="danger" onClick={() => setOpen("erase")}>

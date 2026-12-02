@@ -560,6 +560,17 @@ export function PeopleSearch({ ws, slug, canEdit, canPay = false, client, lists,
                   what={allMatching && data ? `all ${lower(formatTotal(data.total, data.totalIsEstimate))} matching` : `${formatNumber(selectedCount)} ${selectedCount === 1 ? "person" : "people"}`}
                   count={allMatching ? (data?.total ?? null) : picked.size}
                   canPay={canPay}
+                  // The selection's right-click menu in the Mac app: the bar's Add, Enrich and Clear.
+                  contextMenu={{
+                    kind: "bulk",
+                    label: "Actions for the selected people",
+                    before: (
+                      <MenuItem disabled={!selectedCount || busyAdding} onClick={() => void (allMatching ? addAllMatching() : addPeople([...picked.values()]))}>
+                        Add to my leads
+                      </MenuItem>
+                    ),
+                    after: <MenuItem onClick={clearSelection}>Clear selection</MenuItem>,
+                  }}
                 />
                 <Button type="button" size="sm" variant="ghost" onClick={clearSelection} disabled={busyAdding}>
                   Clear

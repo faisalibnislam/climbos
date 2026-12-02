@@ -15,6 +15,20 @@ body,
   height: 100%;
 }
 
+/* A Mac app, not a web page (launch-feel.ts): the screen's words can't be highlighted by dragging, fields can;
+   images and links don't drag out. */
+html {
+  -webkit-user-select: none;
+  user-select: none;
+}
+:where(input, textarea, select, [contenteditable]:not([contenteditable="false"])) {
+  -webkit-user-select: text;
+  user-select: text;
+}
+:where(img, svg, a) {
+  -webkit-user-drag: none;
+}
+
 
 @keyframes launch-slide {
   0% {

@@ -4,6 +4,7 @@
 // and every signal with its date, one-line reason and a link to where it came from.
 
 import type { HiringSummary } from "@climbos/leads";
+import { CopyValue } from "@/components/ui/copy-value";
 import Link from "next/link";
 import { PROVIDER_LABEL, type AtsProvider } from "@climbos/leads";
 import { markSignalsSeen } from "@/app/leads-enrich-actions";
@@ -116,9 +117,11 @@ export function EvidencePanel({
         <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2.5 text-meta text-fg-2">
           <Pill tone={hiring.open_roles ? "good" : "neutral"}>{hiring.open_roles ? `${hiring.open_roles}${hiring.more ? "+" : ""} open roles` : "No open roles"}</Pill>
           {safeHref(hiring.board_url) ? (
-            <a href={safeHref(hiring.board_url)!} target="_blank" rel="noreferrer" className="hover:text-fg hover:underline">
-              {PROVIDER_LABEL[hiring.provider as AtsProvider] ?? hiring.provider} job board
-            </a>
+            <CopyValue value={safeHref(hiring.board_url)!} label="job board link" open={safeHref(hiring.board_url)!}>
+              <a href={safeHref(hiring.board_url)!} target="_blank" rel="noreferrer" className="hover:text-fg hover:underline">
+                {PROVIDER_LABEL[hiring.provider as AtsProvider] ?? hiring.provider} job board
+              </a>
+            </CopyValue>
           ) : null}
           <span>checked {formatDate(hiring.checked_at)}</span>
           {hiring.departments.length ? <span className="truncate">· {hiring.departments.slice(0, 3).map((d) => `${d.name} (${d.count})`).join(", ")}</span> : null}
@@ -146,9 +149,11 @@ export function EvidencePanel({
                 <p className="flex flex-wrap items-center gap-x-2 text-meta text-fg-2">
                   {s.reason && s.title !== s.reason ? <span className="min-w-0 truncate">{s.title}</span> : null}
                   {href ? (
-                    <a href={href} target="_blank" rel="noreferrer" className="hover:text-fg hover:underline">
-                      {from ? `Source: ${from}` : "Source"}
-                    </a>
+                    <CopyValue value={href} label="source link" open={href}>
+                      <a href={href} target="_blank" rel="noreferrer" className="hover:text-fg hover:underline">
+                        {from ? `Source: ${from}` : "Source"}
+                      </a>
+                    </CopyValue>
                   ) : from ? (
                     <span>Source: {from}</span>
                   ) : null}

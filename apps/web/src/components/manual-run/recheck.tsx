@@ -4,16 +4,20 @@
 // row: a small button, or a menu item that opens the same dialog.
 
 import { useState } from "react";
-import { Button, MenuItem } from "@/components/ui";
+import { Button, ContextOnlyMenu, MenuItem, MenuLink } from "@/components/ui";
 import { ManualRunDialog } from "./manual-run-dialog";
 
 export type RecheckCompany = { id: string; name: string };
 
-/** The row's button (Leads › Intent). */
+/** The row's button (Leads › Intent). In the Mac app the row's right-click menu offers Open and the same check. */
 export function RecheckCompanyButton({ slug, company, canPay }: { slug: string; company: RecheckCompany; canPay: boolean }) {
   const [open, setOpen] = useState(false);
   return (
     <>
+      <ContextOnlyMenu kind="row" label={`Actions for ${company.name}`}>
+        <MenuLink href={`/app/${slug}/leads/companies/${company.id}`}>Open {company.name}</MenuLink>
+        <MenuItem onClick={() => setOpen(true)}>Check buying intent</MenuItem>
+      </ContextOnlyMenu>
       <Button type="button" size="sm" variant="ghost" aria-label={`Check buying intent for ${company.name}`} onClick={() => setOpen(true)}>
         Re-check
       </Button>

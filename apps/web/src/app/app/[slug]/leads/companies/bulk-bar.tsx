@@ -5,7 +5,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { addSelectedToList, type BulkState } from "@/app/leads-enrich-actions";
 import { useActionForm, FormMessage } from "@/components/action-form";
 import { SubmitButton } from "@/components/submit-button";
-import { Button, Checkbox, inputClass } from "@/components/ui";
+import { Button, Checkbox, MenuItem, inputClass } from "@/components/ui";
 import { buttonClass, layerClass, popupClass } from "@/components/ui/styles";
 import { IconChevronDown } from "@/components/icons";
 import { ManualRunButtons } from "@/components/manual-run/manual-run-buttons";
@@ -190,12 +190,23 @@ export function BulkBar({
             {count ? (
               <>
                 {/* Enrich / Re-enrich and Check buying intent with the options dialog (ticked rows, or all matching). */}
+                {/* The same runs, Add to list and Clear are the selection's right-click menu in the Mac app. */}
                 <ManualRunButtons
                   slug={slug}
                   target={all ? { query } : { company_ids: [...picked].slice(0, 150) }}
                   what={all ? `all ${n(total)} matching` : `${n(count)} ${count === 1 ? "company" : "companies"}`}
                   count={all ? total : Math.min(count, 150)}
                   canPay={canPay}
+                  contextMenu={{
+                    kind: "bulk",
+                    label: "Actions for the selected companies",
+                    after: (
+                      <>
+                        <MenuItem onClick={() => setTimeout(() => setListOpen(true), 0)}>Add to list…</MenuItem>
+                        <MenuItem onClick={clear}>Clear selection</MenuItem>
+                      </>
+                    ),
+                  }}
                 />
                 <Popover.Root open={listOpen} onOpenChange={setListOpen}>
                   <Popover.Trigger className={buttonClass("secondary", "sm")} disabled={pending}>

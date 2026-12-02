@@ -22,8 +22,10 @@ export function ListRowMenu({ slug, id, name, canEdit }: { slug: string; id: str
     });
   };
   return (
+    // contextMenu: also the row's right-click menu in the Mac app.
     <DropdownMenu
       align="end"
+      contextMenu="row"
       trigger={
         <button type="button" aria-label={`Actions for ${name}`} className={buttonClass("ghost", "md", "w-8 px-0")}>
           <MoreGlyph />
