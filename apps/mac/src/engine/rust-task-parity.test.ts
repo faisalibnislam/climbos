@@ -21,6 +21,14 @@ import {
 } from "../../../../packages/outreach/src/index";
 import { openPixel, rewriteLinks, siteClickId, textToHtml, trackingToken } from "../../../../packages/outreach/src/tracking";
 
+// --- native-misc: ads (ads.json).
+import { campaignDaysToFacts, googleInsightRows, metaInsightRows, metaObjective, metaSpendCap, metaTargeting, planGuard, recordingFetch, type CampaignPlan, type GuardCampaign } from "../../../../packages/ads/src/index";
+import { formatMoney } from "../../../../packages/ads/src/money";
+import { redactMetaToken } from "../../../../packages/ads/src/meta";
+import { platformFor, type AccountRow } from "../../../worker/src/tasks/ads";
+import { redactString } from "../../../worker/src/log";
+// --- end native-misc imports
+
 vi.mock("@climbos/platform/mail", async () => await import("../../../../packages/platform/src/mail"));
 import { eligibility, idempotencyKey, render, schedule, sendGuard, unsubscribeHeaders, unsubscribeToken, type Contact, type Journey, type Step } from "../../../../packages/messaging/src/index";
 
@@ -177,6 +185,35 @@ const FUNCTIONS: Record<string, Record<string, (input: never) => unknown>> = {
     blocklistQuery: (i: { target: string; list: BlocklistConfig; key: string | null }) => blocklistQuery(i.target, i.list, i.key),
     readBlocklistAnswer: (a: string[] | null) => readBlocklistAnswer(a),
   },
+  // --- native-misc: ads (tasks/ads).
+  "ads.json": {
+    planGuard: (i: { campaigns: (Omit<GuardCampaign, "endAt"> & { endAt: string })[]; monthlyCap: { minor: number; currency: string } | null; monthSpentMinor: number; now: string }) =>
+      planGuard({ campaigns: i.campaigns.map((c) => ({ ...c, endAt: new Date(c.endAt) })), monthlyCap: i.monthlyCap, monthSpentMinor: i.monthSpentMinor, now: new Date(i.now) }),
+    formatMoney: ([minor, currency]: [number, string]) => formatMoney(minor, currency),
+    metaTargeting: (audience: CampaignPlan["audience"]) => metaTargeting({ audience } as CampaignPlan),
+    metaObjective: ([objective, pixel]: [CampaignPlan["objective"], string | null]) => orError(() => metaObjective(objective, pixel ?? undefined)),
+    metaSpendCap: ([minor, currency]: [number, string]) => metaSpendCap(minor, currency) ?? null,
+    metaInsightRows: (i: { rows: unknown[]; currency: string }) => metaInsightRows(i.rows, i.currency),
+    googleInsightRows: (i: { rows: unknown[]; currency: string }) => googleInsightRows(i.rows, i.currency),
+    campaignDaysToFacts: (i: { days: Parameters<typeof campaignDaysToFacts>[0]; currency: string }) => campaignDaysToFacts(i.days, i.currency),
+    redactString: (s: string) => redactString(s),
+    redactMetaToken: ([message, token]: [string, string]) => redactMetaToken(message, token),
+    // ads_launch's dry run: the calls a launch (or a resume) would have made, or where it stopped.
+    dryRunCalls: async (i: { account: AccountRow; plan: Omit<CampaignPlan, "startAt" | "endAt" | "urlTags"> & { startAt: string; endAt: string; urlTags: string | null }; resume: boolean; ids?: Record<string, unknown> }) => {
+      const rec = recordingFetch();
+      const plan: CampaignPlan = { ...i.plan, urlTags: i.plan.urlTags ?? undefined, startAt: new Date(i.plan.startAt), endAt: new Date(i.plan.endAt) };
+      const fake = platformFor(i.account, "dry-run", rec.fetch, { googleDeveloperToken: "dry-run" });
+      let error: string | null = null;
+      try {
+        if (i.resume) await fake.enable(i.ids ?? {});
+        else await fake.launchPaused(plan).then((r) => fake.enable(r.ids));
+      } catch (e) {
+        error = (e as Error).message;
+      }
+      return JSON.parse(JSON.stringify({ calls: rec.calls, error }));
+    },
+  },
+  // --- end native-misc
   "notification-emails.json": {
     notificationEmail: (i: { title: string; body: string | null; link: string | null; name: string | null; appUrl: string }) =>
       notificationEmail({ id: "x", user_id: "u", kind: "k", email: "a@b.test", title: i.title, body: i.body, link: i.link, name: i.name }, i.appUrl),

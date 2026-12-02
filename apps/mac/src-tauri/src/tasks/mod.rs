@@ -41,6 +41,10 @@ pub mod site_events;
 pub mod site_rules;
 // --- end native-jobs2
 
+// --- native-misc: ads, topics and profiles, the rest of the window's kinds.
+pub mod ads;
+// --- end native-misc
+
 #[cfg(test)]
 pub(crate) mod testkit;
 
@@ -216,6 +220,12 @@ pub const TASKS: &[(&str, TaskFn)] = &[
     // Sending-domain DNS and blocklists, and climbOS's pool mailboxes' sign-ins (deliverability.ts, managed.ts).
     ("outreach_domains_daily", outreach::check::outreach_domains_daily),
     ("outreach_managed_check", outreach::check::outreach_managed_check),
+    // --- native-misc
+    // Ads (apps/worker/src/tasks/ads.ts with @climbos/ads): launches only what an owner approved, the guard pauses.
+    ("ads_launch", ads::ads_launch),
+    ("ads_guard", ads::ads_guard),
+    ("ads_sync", ads::ads_sync),
+    // --- end native-misc
 ];
 
 /// The kinds in [`TASKS`].
@@ -272,6 +282,11 @@ pub const CRONTAB: &[&str] = &[
     "*/5 * * * * site_events_pull ?max=1&queue=intent&jobKey=cron_site_events_pull&jobKeyMode=preserve_run_at",
     "31 3 * * * site_prune ?max=1&queue=maintenance&jobKey=cron_site_prune&jobKeyMode=preserve_run_at",
     "*/15 * * * * playbook_schedules ?max=1&queue=maintenance&jobKey=cron_playbook_schedules&jobKeyMode=preserve_run_at",
+    // --- native-misc
+    "*/5 * * * * ads_launch ?max=1&queue=ads&jobKey=cron_ads_launch&jobKeyMode=preserve_run_at",
+    "*/10 * * * * ads_guard ?max=1&queue=ads_guard&jobKey=cron_ads_guard&jobKeyMode=preserve_run_at",
+    "23 * * * * ads_sync ?max=1&queue=ads&jobKey=cron_ads_sync&jobKeyMode=preserve_run_at",
+    // --- end native-misc
 ];
 
 // ---------------------------------------------------------------- the runner and the window
@@ -321,6 +336,12 @@ mod tests {
             ("QUEUES.intent", "intent"),
             ("QUEUES.outreachTick", "outreach_tick"),
             ("QUEUES.outreachChecks", "outreach_checks"),
+            // native-misc
+            ("QUEUES.ads", "ads"),
+            ("QUEUES.adsGuard", "ads_guard"),
+            ("QUEUES.topics", "topics"),
+            ("QUEUES.outreach", "outreach"),
+            ("QUEUES.publish", "publish"),
         ];
         let line_re = regex::Regex::new(r#"line\("([^"]+)", "([a-z_]+)", (QUEUES\.[a-zA-Z]+)\)"#).unwrap();
         for c in line_re.captures_iter(&ts) {
