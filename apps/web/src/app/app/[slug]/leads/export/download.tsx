@@ -5,8 +5,10 @@
 // toast when it takes longer than half a second.
 
 import { useEffect, useState } from "react";
+import { FileChip } from "@/components/desktop/share";
 import { PendingProgress } from "@/components/progress";
 import { toast } from "@/components/ui/toast";
+import { desktopBridge } from "@/lib/desktop/bridge";
 
 export function openDownload(href: string): void {
   if (process.env.NEXT_PUBLIC_CLIMBOS_DESKTOP === "1") {
@@ -19,11 +21,16 @@ export function openDownload(href: string): void {
 async function downloadInWindow(href: string): Promise<void> {
   const { downloadExport, exportTarget } = await import("./route.desktop");
   const target = exportTarget(href);
-  let work: Promise<void>;
+  let work: Promise<unknown>;
   let what: string;
   if (target) {
     what = target.kind === "people" ? "people" : "companies";
-    work = downloadExport(target);
+    const saving = downloadExport(target);
+    work = saving;
+    // climbOS for Mac: the saved file can also be dragged out of the window or shared.
+    if (desktopBridge().has("dragOut")) {
+      void saving.then(({ name, csv }) => toast(`Saved ${name}`, { description: <FileChip name={name} build={async () => csv} />, tone: "success", timeout: 15_000 }), () => {});
+    }
   } else {
     // Leads › Opportunities has its own export (opportunities/export/route.desktop.ts).
     const opp = await import("../opportunities/export/route.desktop");
@@ -46,7 +53,7 @@ async function downloadInWindow(href: string): Promise<void> {
   }
 }
 
-function ExportProgress({ work, what }: { work: Promise<void>; what: string }) {
+function ExportProgress({ work, what }: { work: Promise<unknown>; what: string }) {
   const [state, setState] = useState<"running" | "done" | "failed">("running");
   useEffect(() => {
     let live = true;

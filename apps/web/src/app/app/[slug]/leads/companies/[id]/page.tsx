@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { ShareButton } from "@/components/desktop/share";
 import { Suspense, type ReactNode } from "react";
 import { notFound } from "next/navigation";
 import { Banner, PageBody, PageHeader, Pill, SegmentedLinks } from "@/components/ui";
@@ -168,14 +169,18 @@ async function CompanyContent({ params, searchParams }: { params: Params; search
           </>
         }
         actions={
-          canEdit ? (
-            <>
-              {/* Enrich / Re-enrich and Check buying intent: free sources first, paid lookups as a choice (Owner or Admin). */}
-              <ManualRunButtons slug={slug} target={{ company_ids: [c.id] }} what={c.name} count={1} canPay={ws.role === "owner"} enrichedAt={c.enriched_at} />
-              {/* Create deal, then the ⋯ menu last. */}
-              <CompanyActions slug={slug} company={values} people={personOptions} symbol={currencySymbol(currency)} />
-            </>
-          ) : null
+          <>
+            {/* climbOS for Mac: the company through the Mac's Share menu (File › Share… presses it). */}
+            <ShareButton text={[c.name, c.website].filter(Boolean).join("\n")} url={c.website} />
+            {canEdit ? (
+              <>
+                {/* Enrich / Re-enrich and Check buying intent: free sources first, paid lookups as a choice (Owner or Admin). */}
+                <ManualRunButtons slug={slug} target={{ company_ids: [c.id] }} what={c.name} count={1} canPay={ws.role === "owner"} enrichedAt={c.enriched_at} />
+                {/* Create deal, then the ⋯ menu last. */}
+                <CompanyActions slug={slug} company={values} people={personOptions} symbol={currencySymbol(currency)} />
+              </>
+            ) : null}
+          </>
         }
         tabs={<LinkTabs aria-label="Company" items={COMPANY_GROUPS.map((g) => ({ href: tabHref(base, c.id, g.tabs[0]!), label: g.label, active: g.key === group.key }))} />}
       />

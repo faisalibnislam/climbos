@@ -9,6 +9,7 @@ import { refreshData } from "../data/cache";
 import { db } from "../data/client";
 import { signOutOfDesktop } from "../data/engine";
 import { installAppFeel } from "./app-feel";
+import { DesktopCommands } from "./desktop-commands";
 import { LinkMenu } from "./link-menu";
 
 export function RootLayout({ children }: { children: ReactNode }) {
@@ -47,6 +48,8 @@ export function RootLayout({ children }: { children: ReactNode }) {
     <UIProvider>
       {children}
       <LinkMenu />
+      {/* climbOS for Mac: the menu bar's commands, notification actions, the window chrome (./desktop-commands.tsx). */}
+      <DesktopCommands />
     </UIProvider>
   );
 }
