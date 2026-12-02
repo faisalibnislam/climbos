@@ -160,7 +160,8 @@ impl LocalDirectory {
 
 impl LocalDirectory {
     /// The app's hooks for an open Directory (index.ts and the engine's wiring): team sync hears about change rows
-    /// folded in, smart search reads the Directory's titles, and kept job start and geo columns are promoted once.
+    /// folded in, smart search reads the Directory's titles, kept job start and geo columns are promoted once, and
+    /// possible duplicates are checked once with the duplicate rules of 2026-12-03 (recheck.rs).
     pub fn connect_app_hooks(self: &Arc<Self>) {
         *self.model.on_arrived.lock().unwrap() = Some(Arc::new(|n| crate::sync::note_arrived(n as usize)));
         self.provide_titles();
@@ -169,6 +170,10 @@ impl LocalDirectory {
             std::thread::spawn(move || {
                 if let Err(e) = super::promote::queue_promote_extras(&pg, &root, true) {
                     log("warn", "promote extras: not queued", &serde_json::json!({ "error": e.message }));
+                }
+                // Possible duplicates and past automatic merges checked once with the duplicate rules of 2026-12-03.
+                if let Err(e) = super::recheck::queue_match_recheck(&pg, true) {
+                    log("warn", "duplicates re-check: not queued", &serde_json::json!({ "error": e }));
                 }
             });
         }

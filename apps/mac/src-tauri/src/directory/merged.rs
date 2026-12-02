@@ -31,7 +31,7 @@ use serde_json::{json, Map, Value};
 use climbos_directory::local::companies::{CompanyStore, COMPANY_KEY_SQL};
 use climbos_directory::local::keys::{keys_sql, KeyIndexes, KEY_MACROS};
 use climbos_directory::local::limits::parse_bytes;
-use climbos_directory::local::matching::{company_pairs, person_pairs, AUTO_MERGE, MAX_REVIEW, NEAR_MATCH_MAX_SCOPE};
+use climbos_directory::local::matching::{clamp_assist_score, company_pairs, match_hooks, person_pairs, AssistPair, AUTO_MERGE, MAX_REVIEW, NEAR_MATCH_MAX_SCOPE, REVIEW};
 use climbos_directory::local::merged as files;
 use climbos_directory::local::merged::{change_candidates, merged_people_sql, source_candidates, PERSON_KEY_SQL};
 use climbos_directory::local::model::{merge_group_sql, model_sql, prov_type, rank_macros, record_candidates, token, Trust, COMPANY_FIELDS, MERGE_FIELDS};
@@ -47,6 +47,20 @@ use super::pg::{Pg, Row, Tx};
 use super::types::en_gb;
 
 pub use climbos_directory::local::merged::{person_key, person_key_of, RebuildState, NOT_KEPT_FILE};
+
+/// A possible duplicate on its way to the review list: both people's keys and ids, the score and the reasons.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ReviewPair {
+    pub a: String,
+    pub b: String,
+    pub a_id: i64,
+    pub b_id: i64,
+    pub score: f64,
+    pub reasons: Vec<String>,
+}
+
+/// Pairs the pair-assist step gets at a time.
+const ASSIST_BATCH: usize = 50;
 
 /// Where the model's log lines go: (level "info" or "warn", message, details).
 pub type ModelLog = Arc<dyn Fn(&str, &str, &Value) + Send + Sync>;
@@ -331,7 +345,8 @@ pub struct DirectoryModel {
 /// TypeScript engine they ran as PGlite's superuser. The interface never runs as service_role.
 pub const MODEL_GRANTS_SQL: &str = "
 grant usage on schema climbos_local to service_role;
-grant select, insert, update, delete on climbos_local.directory_applied, climbos_local.directory_merge_ids, climbos_local.directory_bulk_items to service_role;
+grant select, insert, update, delete on climbos_local.directory_applied, climbos_local.directory_merge_ids, climbos_local.directory_bulk_items,
+  climbos_local.directory_match_assist, climbos_local.directory_merge_checks, climbos_local.directory_match_recheck to service_role;
 ";
 
 pub use climbos_directory::local::normalise::free_mail_from_definition;
@@ -1185,7 +1200,7 @@ impl DirectoryModel {
         let key_of: HashMap<i64, Option<String>> = key_rows.iter().filter_map(|r| Some((i(r, "id")?, s(r, "key")))).collect();
         let pair_key = |a: &str, b: &str| format!("{a}\n{b}");
         let mut merges: Vec<ChangeInput> = vec![];
-        let mut review: Vec<Value> = vec![];
+        let mut review: Vec<ReviewPair> = vec![];
         for p in &pairs {
             let (Some(Some(a)), Some(Some(b))) = (key_of.get(&p.a), key_of.get(&p.b)) else { continue };
             if sep.contains(&pair_key(a, b)) || sep.contains(&pair_key(b, a)) {
@@ -1203,7 +1218,7 @@ impl DirectoryModel {
                     ..Default::default()
                 });
             } else {
-                review.push(json!({ "a": a, "b": b, "a_id": p.a, "b_id": p.b, "score": p.score, "reasons": p.reasons }));
+                review.push(ReviewPair { a: a.clone(), b: b.clone(), a_id: p.a, b_id: p.b, score: p.score, reasons: p.reasons.clone() });
             }
         }
         on_progress("Looking for the same companies under other names", 75.0);
@@ -1234,6 +1249,16 @@ impl DirectoryModel {
             .map(|p| json!({ "a": p.a, "b": p.b, "a_id": null, "b_id": null, "score": p.score, "reasons": p.reasons }))
             .collect();
         review.truncate(MAX_REVIEW);
+        // The pair-assist step (local AI), when there is one: before the pairs are stored. Pairs it doesn't reach (the
+        // job stopped) are stored as the rules scored them and looked at later (assist_open_pairs).
+        if match_hooks().pair_assist.is_some() {
+            let on = |done: usize, total: usize| on_progress(&format!("Checking possible duplicates with local AI ({} of {})", en_gb(done as f64), en_gb(total as f64)), 72.0);
+            let stop = || should_stop.is_some_and(|f| f());
+            if let Err(e) = self.assist_pairs(&mut review, &on, Some(&stop)) {
+                self.warn("directory: the pair-assist step failed; pairs stored as the rules scored them", json!({ "error": e }));
+            }
+        }
+        let review: Vec<Value> = review.iter().map(|p| json!({ "a": p.a, "b": p.b, "a_id": p.a_id, "b_id": p.b_id, "score": p.score, "reasons": p.reasons })).collect();
         let reviewed = self.save_candidates("person", &review)? + self.save_candidates("company", &company_review)?;
         // 4. Contacts linked to people the import changed.
         on_progress("Updating linked workspace contacts", 90.0);
@@ -1247,6 +1272,122 @@ impl DirectoryModel {
         self.pg.query("delete from climbos_local.directory_applied where not resolved", &[])?;
         c.run("drop view if exists m_scope; drop table if exists m_sck")?;
         Ok(AfterImport { auto_merged: merges.len() as u64, review: reviewed, contacts })
+    }
+
+    /// The pair-assist step (local AI, matching.rs MatchHooks) on the review-band pairs among these: it may move a
+    /// score within the band (never to a merge), add a reason with a line of explanation, or say it isn't sure. Each
+    /// pair it looked at is recorded (climbos_local.directory_match_assist), so a stopped step carries on with the
+    /// rest. Returns how many it looked at; without the hook, nothing happens.
+    pub fn assist_pairs(&self, pairs: &mut [ReviewPair], on_progress: &dyn Fn(usize, usize), should_stop: Option<&dyn Fn() -> bool>) -> Result<usize, String> {
+        let Some(assist) = match_hooks().pair_assist else { return Ok(0) };
+        let band: Vec<usize> = (0..pairs.len()).filter(|i| pairs[*i].score >= REVIEW && pairs[*i].score < AUTO_MERGE).collect();
+        let mut done = 0;
+        for chunk in band.chunks(ASSIST_BATCH) {
+            if should_stop.is_some_and(|f| f()) {
+                break;
+            }
+            on_progress(done, band.len());
+            let ids = dedup(chunk.iter().flat_map(|i| [pairs[*i].a_id, pairs[*i].b_id]));
+            let c = self.connect()?;
+            let rows = c.rows(&format!("select * exclude (prov) from {} where id in ({})", self.store.visible_sql(), join_ids(&ids)), &[])?;
+            drop(c);
+            let by_id: HashMap<i64, Map<String, Value>> = rows.into_iter().filter_map(|r| Some((i(&r, "id")?, r))).collect();
+            let items: Vec<AssistPair> = chunk
+                .iter()
+                .map(|i| {
+                    let p = &pairs[*i];
+                    AssistPair {
+                        a: p.a_id,
+                        b: p.b_id,
+                        score: p.score,
+                        reasons: p.reasons.clone(),
+                        person_a: by_id.get(&p.a_id).cloned().unwrap_or_default(),
+                        person_b: by_id.get(&p.b_id).cloned().unwrap_or_default(),
+                    }
+                })
+                .collect();
+            let answers = assist(&items)?;
+            let mut notes: Vec<Value> = vec![];
+            for (n, i) in chunk.iter().enumerate() {
+                let ans = answers.get(n).cloned().unwrap_or_default();
+                let p = &mut pairs[*i];
+                let before = p.score;
+                if let Some(sc) = ans.score {
+                    p.score = clamp_assist_score(sc);
+                }
+                let (reason, explanation) = match ans.reason {
+                    Some((r, e)) => (Some(r), Some(e)),
+                    None => (None, None),
+                };
+                if let Some(r) = &reason {
+                    if !p.reasons.contains(r) {
+                        p.reasons.push(r.clone());
+                    }
+                }
+                notes.push(json!({ "a": p.a, "b": p.b, "sb": before, "sa": p.score, "r": reason, "e": explanation, "ns": ans.not_sure }));
+            }
+            self.pg.query(
+                "insert into climbos_local.directory_match_assist (record_type, a_key, b_key, score_before, score_after, reason, explanation, not_sure)
+                 select 'person', x.a, x.b, x.sb, x.sa, left(x.r, 200), left(x.e, 300), coalesce(x.ns, false)
+                 from jsonb_to_recordset($1::jsonb) as x(a text, b text, sb real, sa real, r text, e text, ns boolean)
+                 on conflict (record_type, a_key, b_key) do update set score_before = excluded.score_before, score_after = excluded.score_after,
+                   reason = excluded.reason, explanation = excluded.explanation, not_sure = excluded.not_sure, assisted_at = now()",
+                &[Value::String(Value::Array(notes).to_string())],
+            )?;
+            done += chunk.len();
+        }
+        on_progress(done, band.len());
+        Ok(done)
+    }
+
+    /// The pair-assist step on the stored review-band pairs it hasn't looked at yet (a step that stopped, or pairs
+    /// from before there was one). Returns how many it looked at.
+    pub fn assist_open_pairs(&self, on_progress: &dyn Fn(usize, usize), should_stop: Option<&dyn Fn() -> bool>) -> Result<usize, String> {
+        if match_hooks().pair_assist.is_none() {
+            return Ok(0);
+        }
+        const WAITING: &str = "from public.directory_match_candidates c where c.status = 'open' and c.record_type = 'person' and c.a_id is not null and c.b_id is not null
+           and c.score >= 0.7 and c.score < 0.95
+           and not exists (select 1 from climbos_local.directory_match_assist x where x.record_type = c.record_type and x.a_key = c.a_key and x.b_key = c.b_key)";
+        let total = self.pg.value(&format!("select count(*)::int as n {WAITING}"), &[], "n")?.as_u64().unwrap_or(0) as usize;
+        let mut done = 0;
+        loop {
+            if should_stop.is_some_and(|f| f()) {
+                break;
+            }
+            let rows = self.pg.query(&format!("select c.id::text as id, c.a_key, c.b_key, c.a_id::text as a_id, c.b_id::text as b_id, c.score, c.reasons {WAITING} order by c.score desc, c.id limit 500"), &[])?;
+            if rows.is_empty() {
+                break;
+            }
+            let mut list: Vec<ReviewPair> = rows
+                .iter()
+                .filter_map(|r| {
+                    Some(ReviewPair {
+                        a: s(r, "a_key")?,
+                        b: s(r, "b_key")?,
+                        a_id: s(r, "a_id").and_then(|x| x.parse().ok())?,
+                        b_id: s(r, "b_id").and_then(|x| x.parse().ok())?,
+                        score: f(r, "score"),
+                        reasons: str_list(r, "reasons"),
+                    })
+                })
+                .collect();
+            let base = done;
+            let on = |d: usize, _t: usize| on_progress(base + d, total.max(base + d));
+            let n = self.assist_pairs(&mut list, &on, should_stop)?;
+            if n == 0 {
+                break;
+            }
+            let updates: Vec<Value> = list.iter().map(|p| json!({ "a": p.a, "b": p.b, "score": p.score, "reasons": p.reasons })).collect();
+            self.pg.query(
+                "update public.directory_match_candidates c set score = x.score, reasons = x.reasons
+                 from jsonb_to_recordset($1::jsonb) as x(a text, b text, score real, reasons jsonb)
+                 where c.record_type = 'person' and c.a_key = x.a and c.b_key = x.b and c.status = 'open'",
+                &[Value::String(Value::Array(updates).to_string())],
+            )?;
+            done += n;
+        }
+        Ok(done)
     }
 
     /// Pairs staff said are different (never merged automatically), as "a\nb".

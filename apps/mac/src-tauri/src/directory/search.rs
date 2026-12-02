@@ -249,6 +249,27 @@ pub fn page_phones(c: &DuckConn, dir: &LocalDirectory, ids: &[i64]) -> Result<Ha
     Ok(got.into_iter().filter_map(|r| Some((r.get("id")?.as_i64()?, opt_str(r.get("phone"))?))).collect())
 }
 
+/// Every other email and phone of these people (owner, 2026-12-03: a merge keeps them all; the best is `email` and
+/// `phone`), for one page.
+/// Other emails and other phones, per person.
+pub type Others = HashMap<i64, (Vec<String>, Vec<String>)>;
+
+pub fn page_others(c: &DuckConn, dir: &LocalDirectory, ids: &[i64]) -> Result<Others, String> {
+    if ids.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let got = c.rows(
+        &format!(
+            "select id, other_emails, other_phones from {} where id in ({}) and (other_emails is not null or other_phones is not null)",
+            dir.store.visible_sql(),
+            ids.iter().map(i64::to_string).collect::<Vec<_>>().join(", ")
+        ),
+        &[],
+    )?;
+    let list = |v: Option<&Value>| -> Vec<String> { v.and_then(Value::as_array).map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect()).unwrap_or_default() };
+    Ok(got.into_iter().filter_map(|r| Some((r.get("id")?.as_i64()?, (list(r.get("other_emails")), list(r.get("other_phones")))))).collect())
+}
+
 fn s(r: &Row, k: &str) -> Value {
     r.get(k).cloned().unwrap_or(Value::Null)
 }
@@ -383,6 +404,7 @@ pub fn search(dir: &Arc<LocalDirectory>, a: &Value, caller: &Caller) -> RpcResul
     }
     let ov = overlay(model);
     let phones = if with_phone.is_empty() { HashMap::new() } else { with_conn(dir, &[], |c| page_phones(c, dir, &with_phone))? };
+    let others = if people.is_empty() { HashMap::new() } else { with_conn(dir, &[], |c| page_others(c, dir, &ids))? };
     // When each email was last checked, and a Possible LinkedIn waiting for review (linkedin_review.rs).
     let extras = if people.is_empty() { HashMap::new() } else { with_conn(dir, &[], |c| page_extras(c, &dir.store, &dir.pg, &ids))? };
     let company_rows = if domains.is_empty() {
@@ -437,6 +459,9 @@ pub fn search(dir: &Arc<LocalDirectory>, a: &Value, caller: &Caller) -> RpcResul
                 "has_phone": s(p, "has_phone"),
                 "phone": phone,
                 "phone_display": phone_display(phone.as_deref(), p.get("country").and_then(Value::as_str)),
+                // Every other address and number the person was seen with (the best ones are email and phone).
+                "other_emails": others.get(&id).map(|o| o.0.clone()).unwrap_or_default(),
+                "other_phones": others.get(&id).map(|o| o.1.iter().map(|x| json!({ "phone": x, "display": phone_display(Some(x), p.get("country").and_then(Value::as_str)) })).collect::<Vec<_>>()).unwrap_or_default(),
                 "company": {
                     "id": co.map(|c| s(c, "key")).or_else(|| domain.as_ref().map(|d| json!(format!("d:{d}")))).unwrap_or(Value::Null),
                     "name": cof("name").unwrap_or_else(|| s(p, "company_name")),

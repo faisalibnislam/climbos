@@ -77,6 +77,21 @@ pub fn with_sides(dir: &LocalDirectory, list: &[Row]) -> Result<Vec<Value>, RpcE
         vec![]
     };
     let by_key: HashMap<String, Row> = companies.into_iter().filter_map(|c| Some((opt_str(c.get("key"))?, c))).collect();
+    // What the local-AI pair-assist step said about each pair (a reason with a line of explanation, or "not sure").
+    let pairs: Vec<Value> = list.iter().map(|r| json!({ "t": opt_str(r.get("record_type")), "a": opt_str(r.get("a_key")), "b": opt_str(r.get("b_key")) })).collect();
+    let assist: HashMap<(String, String, String), Row> = if pairs.is_empty() {
+        HashMap::new()
+    } else {
+        dir.pg
+            .query(
+                "select x.record_type, x.a_key, x.b_key, x.reason, x.explanation, x.not_sure from climbos_local.directory_match_assist x
+                 join jsonb_to_recordset($1::jsonb) as p(t text, a text, b text) on x.record_type = p.t and x.a_key = p.a and x.b_key = p.b",
+                &[json!(Value::Array(pairs).to_string())],
+            )?
+            .into_iter()
+            .filter_map(|r| Some(((opt_str(r.get("record_type"))?, opt_str(r.get("a_key"))?, opt_str(r.get("b_key"))?), r)))
+            .collect()
+    };
     Ok(list
         .iter()
         .map(|r| {
@@ -88,6 +103,11 @@ pub fn with_sides(dir: &LocalDirectory, list: &[Row]) -> Result<Vec<Value>, RpcE
             let mut o = r.clone();
             o.insert("a".into(), side("a_id", "a_key"));
             o.insert("b".into(), side("b_id", "b_key"));
+            let k = (opt_str(r.get("record_type")).unwrap_or_default(), opt_str(r.get("a_key")).unwrap_or_default(), opt_str(r.get("b_key")).unwrap_or_default());
+            o.insert(
+                "assist".into(),
+                assist.get(&k).map(|x| json!({ "reason": x.get("reason"), "explanation": x.get("explanation"), "not_sure": x.get("not_sure") == Some(&json!(true)) })).unwrap_or(Value::Null),
+            );
             Value::Object(o)
         })
         .collect())

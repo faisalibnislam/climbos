@@ -323,7 +323,6 @@ impl<'a> UnmergeOptions<'a> {
 /// Undoes these merges (change ids) of one entry: an unmerge row for each still standing, the pairs reopened, then
 /// the records split by apply_pending(). Idempotent: a merge already undone is skipped.
 pub fn run_unmerge(pg: &Pg, model: &DirectoryModel, o: &UnmergeOptions) -> Result<UnmergeResult, String> {
-    let t0 = Instant::now();
     let all = entry_merges(pg, &o.entry)?;
     let asked: Vec<&MergeRow> = match o.ids {
         Some(ids) => {
@@ -332,6 +331,31 @@ pub fn run_unmerge(pg: &Pg, model: &DirectoryModel, o: &UnmergeOptions) -> Resul
         }
         None => all.iter().collect(),
     };
+    undo_merges(pg, model, &asked, o)
+}
+
+/// Merges (staff or automatic) by their change ids, oldest first.
+pub fn merges_by_ids(pg: &Pg, ids: &[String]) -> Result<Vec<MergeRow>, String> {
+    let ids: Vec<&String> = ids.iter().filter(|x| is_uuid(x)).collect();
+    if ids.is_empty() {
+        return Ok(vec![]);
+    }
+    Ok(pg
+        .query(
+            "select m.id::text, m.record_type, m.record_key, m.value, m.made_at::text,
+               exists (select 1 from public.directory_changes u where u.kind = 'unmerge' and u.detail ->> 'merge' = m.id::text) as undone
+             from public.directory_changes m where m.kind = 'merge' and m.value is not null and m.id = any($1::uuid[]) order by m.made_at, m.id",
+            &[json!(ids)],
+        )?
+        .iter()
+        .map(MergeRow::of)
+        .collect())
+}
+
+/// Undoes these merges (`o.entry` names the undo in each unmerge row): an unmerge row for each still standing, the
+/// pairs reopened, then the records split by apply_pending(). Idempotent: a merge already undone is skipped.
+pub fn undo_merges(pg: &Pg, model: &DirectoryModel, asked: &[&MergeRow], o: &UnmergeOptions) -> Result<UnmergeResult, String> {
+    let t0 = Instant::now();
     let stuck = not_kept_merges(model, &asked.iter().copied().filter(|m| !m.undone).collect::<Vec<_>>())?;
     if !stuck.is_empty() {
         if let Some(f) = o.outcomes {
@@ -445,12 +469,17 @@ pub fn unmerge_job(pg: &Pg, model: &DirectoryModel, payload: &Value, ctx: &JobCt
     let on_progress = |stage: &str, detail: &str, percent: f64| p.step(stage, detail, percent, (t0.elapsed().as_millis() as f64 / 1000.0).round() as u64);
     let stop = || ticker.stopped() || ctx.aborted();
     let outcomes = |list: &[(String, String)]| save_outcomes(pg, &job_id, list);
-    let mut o = UnmergeOptions::new(&entry, requested_by.clone(), &job_id);
-    o.ids = Some(&items);
-    o.on_progress = Some(&on_progress);
-    o.should_stop = Some(&stop);
-    o.outcomes = Some(&outcomes);
-    let out = run_unmerge(pg, model, &o);
+    let out = if jp.get("checks") == Some(&json!(true)) {
+        // Automatic merges from "Merges to check" (recheck.rs): undone by change id, then their entries marked.
+        super::recheck::undo_checked(pg, model, &items, requested_by.clone(), &job_id, Some(&on_progress), Some(&stop))
+    } else {
+        let mut o = UnmergeOptions::new(&entry, requested_by.clone(), &job_id);
+        o.ids = Some(&items);
+        o.on_progress = Some(&on_progress);
+        o.should_stop = Some(&stop);
+        o.outcomes = Some(&outcomes);
+        run_unmerge(pg, model, &o)
+    };
     let stopped = ticker.stopped();
     ticker.finish();
     match out {

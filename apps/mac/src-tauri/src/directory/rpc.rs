@@ -551,6 +551,7 @@ pub fn register(r: &mut Router) {
     super::rpc_admin::register(r);
     super::rpc_import::register(r);
     super::rpc_merge::register(r);
+    super::recheck::register(r);
     super::enrich_now::register(r);
     super::enrich::register(r);
 }

@@ -227,7 +227,7 @@ fn the_test_kit_imports_people_and_answers_rpcs() {
         "climbos_directory_bulk_decide", "climbos_directory_candidates", "climbos_directory_company", "climbos_directory_db_connect", "climbos_directory_db_connections",
         "climbos_directory_db_forget", "climbos_directory_decide", "climbos_directory_delete_datasets", "climbos_directory_disk", "climbos_directory_edit",
         "climbos_directory_enrich_now", "climbos_directory_import_local", "climbos_directory_jobs", "climbos_directory_linkedin_decide", "climbos_directory_lookup",
-        "climbos_directory_merge_log", "climbos_directory_pdl_check", "climbos_directory_pdl_import", "climbos_directory_person", "climbos_directory_pick_file",
+        "climbos_directory_merge_check_decide", "climbos_directory_merge_checks", "climbos_directory_merge_log", "climbos_directory_pdl_check", "climbos_directory_pdl_import", "climbos_directory_person", "climbos_directory_pick_file",
         "climbos_directory_preview", "climbos_directory_rebuild", "climbos_directory_remove_failed_imports", "climbos_directory_remove_rejects", "climbos_directory_rename_dataset",
         "climbos_directory_retry_job", "climbos_directory_reveal_rejects", "climbos_directory_save_trust", "climbos_directory_search", "climbos_directory_set_working_space",
         "climbos_directory_suggest", "climbos_directory_trust", "climbos_directory_unmerge", "climbos_directory_working_space", "directory_add_to_leads",
@@ -236,7 +236,7 @@ fn the_test_kit_imports_people_and_answers_rpcs() {
     want.sort();
     assert_eq!(e.router.rpc_names(), want);
     let kinds = crate::api::jobs::rust_kinds();
-    for k in ["directory_enrich", "directory_rebuild", "directory_bulk_decide", "directory_unmerge", "directory_add_matching", "directory_enrich_now"] {
+    for k in ["directory_enrich", "directory_rebuild", "directory_bulk_decide", "directory_unmerge", "directory_add_matching", "directory_enrich_now", "directory_match_recheck"] {
         assert!(kinds.iter().any(|x| x == k), "{k} isn't registered");
     }
 }
