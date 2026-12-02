@@ -165,3 +165,45 @@ fn tool_rules_match_the_typescript() {
     }
     assert_eq!(json!(RULESET_VERSION), cases(&f, "rulesetVersion")[0]["out"]);
 }
+
+#[test]
+fn board_rules_match_the_typescript() {
+    use super::boards::{detect_ats_boards, parse_job_postings_json_ld};
+    let f = fixture();
+    for c in cases(&f, "detectAtsBoards") {
+        let got: Vec<Value> = detect_ats_boards(c["in"].as_str().unwrap())
+            .iter()
+            .map(|b| {
+                let mut v = json!({ "provider": b.provider, "token": b.token, "url": b.url });
+                if let Some(r) = &b.region {
+                    v["region"] = json!(r);
+                }
+                if let Some(t) = &b.tld {
+                    v["tld"] = json!(t);
+                }
+                v
+            })
+            .collect();
+        assert_eq!(Value::Array(got), c["out"], "detectAtsBoards {}", c["in"]);
+    }
+    for c in cases(&f, "parseJobPostingsJsonLd") {
+        let i = &c["in"];
+        let got = parse_job_postings_json_ld(i["html"].as_str().unwrap(), super::date_parse(i["now"].as_str().unwrap()).unwrap()).map(|jobs| {
+            Value::Array(
+                jobs.iter()
+                    .map(|j| {
+                        let mut v = json!({ "title": j.title, "department": j.department, "location": j.location });
+                        if let Some(t) = &j.text {
+                            v["text"] = json!(t);
+                        }
+                        if let Some(u) = &j.url {
+                            v["url"] = json!(u);
+                        }
+                        v
+                    })
+                    .collect(),
+            )
+        });
+        assert_eq!(got.unwrap_or(Value::Null), c["out"], "parseJobPostingsJsonLd {}", i["html"]);
+    }
+}

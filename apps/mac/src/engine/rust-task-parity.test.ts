@@ -12,7 +12,7 @@ import { cleanPageRules, cleanSiteBands, countSessions, foldEvents, normalisePat
 import { companyDomainFromEmail } from "../../../../packages/leads/src/website-fallback";
 // --- native-intel-D: the weekly site and job-board watch's rules (watch-signals.json).
 import { changeSnippet, cleanPageText, hashBasis, hashText, pageChangeSignal, type PageSnapshot } from "../../../../packages/leads/src/watch";
-import { hiringSignal, newCitySignals, problemMatchSignals, summariseJobs, type AtsBoard, type HiringSummary, type Job } from "../../../../packages/leads/src/hiring";
+import { detectAtsBoards, hiringSignal, newCitySignals, parseJobPostingsJsonLd, problemMatchSignals, summariseJobs, type AtsBoard, type HiringSummary, type Job } from "../../../../packages/leads/src/hiring";
 import { matchJobs } from "../../../../packages/leads/src/intent/terms";
 import { canonicalTool, diffTools, RULESET_VERSION, stackTech, toolSignals, versionSignals, type DetectedTool, type StoredTool } from "../../../../packages/leads/src/tools";
 import { closedGaps, techGapSignals, type GapInput } from "../../../../packages/leads/src/intel/gaps";
@@ -91,6 +91,8 @@ const FUNCTIONS: Record<string, Record<string, (input: never) => unknown>> = {
     techGapSignals: (i: GapInput) => techGapSignals(i),
     closedGaps: (groups: string[]) => closedGaps(groups),
     rulesetVersion: () => RULESET_VERSION,
+    detectAtsBoards: (html: string) => detectAtsBoards(html),
+    parseJobPostingsJsonLd: (i: { html: string; now: string }) => parseJobPostingsJsonLd(i.html, new Date(i.now)),
   },
   // --- end native-intel-D
   "messaging.json": {

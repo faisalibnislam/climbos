@@ -14,6 +14,7 @@
 //!
 //! Parity: fixtures/intel-engine.json (the TypeScript's answers, checked by both sides).
 
+pub mod boards;
 pub mod engine;
 pub mod explain;
 pub mod fit;

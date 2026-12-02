@@ -5091,5 +5091,191 @@
    "in": null,
    "out": "2026-12-01:7dba7bf3e8b4"
   }
+ ],
+ "detectAtsBoards": [
+  {
+   "in": "<a href=\"https://boards.greenhouse.io/Acme\">Jobs</a> <iframe src=\"https://boards.greenhouse.io/embed/job_board?for=acme&amp;b=1\"></iframe> <script src=\"https:\\/\\/jobs.lever.co\\/AcmeCo\"></script>",
+   "out": [
+    {
+     "provider": "greenhouse",
+     "token": "acme",
+     "url": "https://job-boards.greenhouse.io/acme"
+    },
+    {
+     "provider": "lever",
+     "token": "AcmeCo",
+     "url": "https://jobs.lever.co/AcmeCo"
+    }
+   ]
+  },
+  {
+   "in": "x https://jobs.eu.lever.co/acme-eu/ y https://jobs.ashbyhq.com/Acme%20Labs z https://jobs.ashbyhq.com/bad%zz w https://apply.workable.com/acme/ https://careers.smartrecruiters.com/AcmeInc",
+   "out": [
+    {
+     "provider": "lever",
+     "token": "acme-eu",
+     "url": "https://jobs.eu.lever.co/acme-eu",
+     "region": "eu"
+    },
+    {
+     "provider": "ashby",
+     "token": "Acme Labs",
+     "url": "https://jobs.ashbyhq.com/Acme%20Labs"
+    },
+    {
+     "provider": "workable",
+     "token": "acme",
+     "url": "https://apply.workable.com/acme/"
+    },
+    {
+     "provider": "smartrecruiters",
+     "token": "AcmeInc",
+     "url": "https://jobs.smartrecruiters.com/AcmeInc"
+    }
+   ]
+  },
+  {
+   "in": "https://ACME.recruitee.com https://www.recruitee.com https://acme.jobs.personio.de https://acme.jobs.personio.com/ https://acme.teamtailor.com/jobs https://acme.wd5.myworkdayjobs.com/en-US/External https://x.wd1.myworkdayjobs.com/wday",
+   "out": [
+    {
+     "provider": "recruitee",
+     "token": "acme",
+     "url": "https://acme.recruitee.com/"
+    },
+    {
+     "provider": "personio",
+     "token": "acme",
+     "url": "https://acme.jobs.personio.de/",
+     "tld": "de"
+    },
+    {
+     "provider": "teamtailor",
+     "token": "acme",
+     "url": "https://acme.teamtailor.com/jobs"
+    },
+    {
+     "provider": "workday",
+     "token": "acme/wd5/External",
+     "url": "https://acme.wd5.myworkdayjobs.com/External"
+    }
+   ]
+  },
+  {
+   "in": "https://acme.bamboohr.com/careers https://acme.breezy.hr https://acme.pinpointhq.com https://ats.rippling.com/en-GB/acme-inc/jobs https://acme.applytojob.com/apply https://acme.homerun.co/ https://acme.homerun.com/ notboards.greenhouse.io/x https://boards.greenhouse.io/embed https://boards-api.greenhouse.io/v1/boards/acme/jobs",
+   "out": [
+    {
+     "provider": "bamboohr",
+     "token": "acme",
+     "url": "https://acme.bamboohr.com/careers"
+    },
+    {
+     "provider": "breezy",
+     "token": "acme",
+     "url": "https://acme.breezy.hr/"
+    },
+    {
+     "provider": "pinpoint",
+     "token": "acme",
+     "url": "https://acme.pinpointhq.com/"
+    },
+    {
+     "provider": "rippling",
+     "token": "acme-inc",
+     "url": "https://ats.rippling.com/acme-inc/jobs"
+    },
+    {
+     "provider": "jazzhr",
+     "token": "acme",
+     "url": "https://acme.applytojob.com/apply"
+    },
+    {
+     "provider": "homerun",
+     "token": "acme",
+     "url": "https://acme.homerun.co/"
+    },
+    {
+     "provider": "greenhouse",
+     "token": "acme",
+     "url": "https://job-boards.greenhouse.io/acme"
+    }
+   ]
+  },
+  {
+   "in": "https://jobs.lever.co/acme. and https://jobs.lever.co/ACME again",
+   "out": [
+    {
+     "provider": "lever",
+     "token": "acme",
+     "url": "https://jobs.lever.co/acme"
+    }
+   ]
+  },
+  {
+   "in": "",
+   "out": []
+  }
+ ],
+ "parseJobPostingsJsonLd": [
+  {
+   "in": {
+    "now": "2026-11-27T04:29:00.000Z",
+    "html": "<script type=\"application/ld+json\">{\"@context\":\"https://schema.org\",\"@type\":\"JobPosting\",\"title\":\"Senior &amp; Lead Engineer\",\"description\":\"&lt;p&gt;Build &amp;amp; ship payroll&lt;/p&gt;\",\"jobLocation\":{\"@type\":\"Place\",\"address\":{\"addressLocality\":\"London\",\"addressRegion\":\"\",\"addressCountry\":\"GB\"}},\"hiringOrganization\":{\"department\":\"Engineering\"},\"url\":\" https://acme.test/jobs/1 \",\"validThrough\":\"2027-01-01\"}</script>"
+   },
+   "out": [
+    {
+     "title": "Senior & Lead Engineer",
+     "department": "Engineering",
+     "location": "London, GB",
+     "text": "Build & ship payroll",
+     "url": "https://acme.test/jobs/1"
+    }
+   ]
+  },
+  {
+   "in": {
+    "now": "2026-11-27T04:29:00.000Z",
+    "html": "<script type='application/ld+json'><!-- {\"@graph\":[{\"@type\":[\"JobPosting\"],\"name\":\"Designer\",\"jobLocationType\":\"TELECOMMUTE\",\"occupationalCategory\":\"Design\"},{\"@type\":\"JobPosting\",\"title\":\"Old\",\"validThrough\":\"2020-01-01\"},{\"@type\":\"JobPosting\",\"title\":\"Designer\",\"jobLocationType\":\"TELECOMMUTE\"}]} --></script><script type=application/ld+json>{broken</script>"
+   },
+   "out": [
+    {
+     "title": "Designer",
+     "department": "Design",
+     "location": "Remote"
+    }
+   ]
+  },
+  {
+   "in": {
+    "now": "2026-11-27T04:29:00.000Z",
+    "html": "<script type=\"application/ld+json\">{\"@type\":\"ItemList\",\"itemListElement\":[{\"item\":{\"@type\":\"JobPosting\",\"title\":\"  Account   Executive \",\"jobLocation\":[{\"address\":{\"addressCountry\":{\"name\":\"Germany\"}}}],\"department\":\"Sales\",\"description\":\"<b>Sell</b>&nbsp;things\",\"url\":\"ftp://x\"}},{\"@type\":\"JobPosting\",\"title\":\"Ops\",\"jobLocation\":{\"address\":{\"addressLocality\":\"Leeds\"}}}]}</script>"
+   },
+   "out": [
+    {
+     "title": "Account Executive",
+     "department": "Sales",
+     "location": "Germany",
+     "text": "Sell things"
+    },
+    {
+     "title": "Ops",
+     "department": null,
+     "location": "Leeds"
+    }
+   ]
+  },
+  {
+   "in": {
+    "now": "2026-11-27T04:29:00.000Z",
+    "html": "<script type=\"application/ld+json\">{\"@type\":\"Organization\",\"name\":\"Acme\"}</script>"
+   },
+   "out": null
+  },
+  {
+   "in": {
+    "now": "2026-11-27T04:29:00.000Z",
+    "html": "<p>No data</p>"
+   },
+   "out": null
+  }
  ]
 }
