@@ -23,7 +23,10 @@
 //! (download.rs `check_pinned`). Loaded
 //! models stay in memory between calls and are let go after five idle minutes.
 
+pub mod catalog;
 pub mod download;
+// native-models slice: the manager moved from the engine.
+pub mod manager;
 mod embed;
 mod gliner;
 pub mod knn;
