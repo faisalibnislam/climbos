@@ -18,6 +18,7 @@
     "@base-ui/react": "1.9.0",
     "@climbos/ads": "workspace:*",
     "@climbos/commerce": "workspace:*",
+    "@climbos/design-tokens": "workspace:*",
     "@climbos/experiments": "workspace:*",
     "@climbos/forecast": "workspace:*",
     "@climbos/insights": "workspace:*",
