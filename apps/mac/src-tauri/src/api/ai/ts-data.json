@@ -1,0 +1,1383 @@
+{
+  "schemas": {
+    "plan_explain": {
+      "type": "object",
+      "properties": {
+        "intro": {
+          "type": "string",
+          "description": "A friendly 2 to 3 sentence introduction to the plan."
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "key": {
+                "type": "string",
+                "description": "The item key, copied exactly."
+              },
+              "why": {
+                "type": "string",
+                "description": "The reworded reason, 1 to 2 short sentences."
+              },
+              "evidenceRefs": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Every evidence ref of the item, copied exactly."
+              }
+            },
+            "required": [
+              "key",
+              "why",
+              "evidenceRefs"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "intro",
+        "items"
+      ],
+      "additionalProperties": false
+    },
+    "plan_howto": {
+      "type": "object",
+      "properties": {
+        "steps": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "3 to 7 short, concrete steps, in order."
+        }
+      },
+      "required": [
+        "steps"
+      ],
+      "additionalProperties": false
+    },
+    "strategist_brief": {
+      "type": "object",
+      "properties": {
+        "points": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "factIds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "The ids of the 1 or 2 facts this point is about, for example F1."
+              },
+              "actionKey": {
+                "description": "The key of the recommended action that follows from these facts, or null.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "factIds",
+              "actionKey"
+            ],
+            "additionalProperties": false
+          },
+          "description": "2 to 5 points, most important first."
+        }
+      },
+      "required": [
+        "points"
+      ],
+      "additionalProperties": false
+    },
+    "advisor": {
+      "type": "object",
+      "properties": {
+        "stage": {
+          "type": "string",
+          "enum": [
+            "traffic",
+            "conversion",
+            "retention",
+            "pricing",
+            "pipeline",
+            "reputation"
+          ]
+        },
+        "recommendations": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "playbook": {
+                "description": "A playbook id like P3, or null.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "facts": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Fact ids like F2 that this recommendation rests on."
+              },
+              "title": {
+                "type": "string"
+              },
+              "why": {
+                "type": "string"
+              },
+              "steps": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "impact": {
+                "type": "string",
+                "enum": [
+                  "high",
+                  "medium",
+                  "low"
+                ]
+              },
+              "effort": {
+                "type": "string",
+                "enum": [
+                  "small",
+                  "medium",
+                  "large"
+                ]
+              }
+            },
+            "required": [
+              "playbook",
+              "facts",
+              "title",
+              "why",
+              "steps",
+              "impact",
+              "effort"
+            ],
+            "additionalProperties": false
+          },
+          "description": "Up to 5, most useful first."
+        },
+        "followUps": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Up to 2 short questions, only if the facts can't answer something important."
+        }
+      },
+      "required": [
+        "stage",
+        "recommendations",
+        "followUps"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "planners": {
+    "build-nearby-business-list": {
+      "instructions": "Fill the search for a prospect list: the kinds of business this company serves, the places it works in and a name for the list.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "kinds": {
+            "maxItems": 5,
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Two to four kinds of local business this company sells to, as a person would type them into a map search (e.g. 'dental clinic', 'law firm'). Plural or singular, no adjectives."
+          },
+          "places": {
+            "maxItems": 5,
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "One to three towns or cities to search, from where the business works (e.g. 'Austin, TX')."
+          },
+          "listName": {
+            "type": "string",
+            "description": "A short name for the list, under 40 characters, e.g. 'Agency prospects'."
+          }
+        },
+        "required": [
+          "kinds",
+          "places",
+          "listName"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "check-in-before-renewal": {
+      "instructions": "Suggest the angle for check-in emails to current clients before their contracts renew.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "angle": {
+            "type": "string",
+            "description": "One sentence the check-in emails build on: what the business can offer a current client before renewal (a review of results, ideas for next period). No numbers, prices or promises."
+          }
+        },
+        "required": [
+          "angle"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "clear-stalled-deals": {
+      "instructions": "Suggest the angle for short follow-up emails to prospects who went quiet.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "angle": {
+            "type": "string",
+            "description": "One sentence the follow-up emails can build on: a useful reason to pick the conversation up again, in the business's own terms. No numbers, prices or promises."
+          }
+        },
+        "required": [
+          "angle"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "one-clear-next-step": {
+      "instructions": "Suggest the single main action for this business's pages: the button label and a short heading for the button at the end of each page.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "ctaLabel": {
+            "type": "string",
+            "description": "The one action visitors should take, as a button label of two to four words that starts with a verb, e.g. 'Book a free check-up'. No prices or numbers."
+          },
+          "ctaHeading": {
+            "type": "string",
+            "description": "A short heading above the final button, under 50 characters, e.g. 'Ready to book?'. No prices, numbers or promises."
+          }
+        },
+        "required": [
+          "ctaLabel",
+          "ctaHeading"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "partner-referrals": {
+      "instructions": "Suggest which kinds of business would make good referral partners, and the angle for an intro email.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "partnerKinds": {
+            "maxItems": 4,
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Two to four kinds of local business that serve the same customers as this company without competing with it, as typed into a map search (e.g. 'estate agent')."
+          },
+          "angle": {
+            "type": "string",
+            "description": "One sentence for the intro email: why referring clients to each other helps both businesses. No numbers, fees or promises."
+          }
+        },
+        "required": [
+          "partnerKinds",
+          "angle"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "personal-outreach-to-best-fit": {
+      "instructions": "Suggest the angle for short, personal first emails to best-fit prospects.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "angle": {
+            "type": "string",
+            "description": "One sentence the emails build on: the specific problem this business solves for companies like these, in plain words. No numbers, prices or promises."
+          }
+        },
+        "required": [
+          "angle"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "plan-steady-helpful-content": {
+      "instructions": "Suggest topics for a month of short, helpful posts that answer what this business's customers ask.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "themes": {
+            "maxItems": 6,
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Four to six topics for short, helpful posts this business's customers would search for or ask about. Each a plain phrase or question under 100 characters. Use the customers' questions and the audit when given. No numbers, prices or promises."
+          }
+        },
+        "required": [
+          "themes"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "test-stronger-offer": {
+      "instructions": "Suggest one stronger offer this business could test on its landing page.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "offer": {
+            "type": "string",
+            "description": "One stronger offer to test on this business's main landing page, under 120 characters: a free consultation, a trial, a first-visit extra or similar that fits what it sells. No prices, percentages or numbers unless they're in the data."
+          }
+        },
+        "required": [
+          "offer"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "playbooks": [
+    {
+      "key": "fix-slowest-mobile-page",
+      "title": "Fix the slowest page on phones",
+      "stage": "traffic",
+      "industries": [
+        "other"
+      ],
+      "keywords": [
+        "slow website",
+        "site is slow",
+        "pages take ages to load",
+        "mobile",
+        "nobody finds us",
+        "less traffic"
+      ],
+      "summary": "Most visitors arrive on a phone, and search engines rank slow pages lower. Fixing the slowest page first removes the biggest reason people leave before they see what you offer.",
+      "steps": [
+        "Open Growth plan and run a fresh website audit.",
+        "Sort the fixes by page speed and pick the page that loads slowest on phones.",
+        "Compress or replace the largest images on that page.",
+        "Remove widgets, pop-ups and scripts the page does not need.",
+        "Run the audit again to confirm the page now loads faster."
+      ],
+      "module": "plan",
+      "effort": "small",
+      "needsApproval": false,
+      "signals": [
+        "search_clicks",
+        "sessions"
+      ]
+    },
+    {
+      "key": "rewrite-titles-for-searchers",
+      "title": "Rewrite page titles so searchers see what you offer",
+      "stage": "traffic",
+      "industries": [
+        "other"
+      ],
+      "keywords": [
+        "not showing on google",
+        "low search traffic",
+        "seo",
+        "page titles",
+        "meta description",
+        "nobody clicks"
+      ],
+      "summary": "The title and description are what people read in search results before they decide to click. Plain titles that name the service and place help the right people choose you.",
+      "steps": [
+        "Open Growth plan and find the fixes for missing or weak titles and descriptions.",
+        "Write each title so it names the service or product and, for local work, the town.",
+        "Write a description that tells a searcher what they get and what to do next.",
+        "Give every page its own title so your pages do not compete with each other.",
+        "Check Measure after a few weeks to see whether search clicks have changed."
+      ],
+      "module": "plan",
+      "effort": "small",
+      "needsApproval": false,
+      "signals": [
+        "search_clicks",
+        "search_impressions"
+      ]
+    },
+    {
+      "key": "local-search-basics",
+      "title": "Get the basics right for local search",
+      "stage": "traffic",
+      "industries": [
+        "local_services"
+      ],
+      "keywords": [
+        "not on google maps",
+        "local customers",
+        "near me",
+        "local seo",
+        "nobody nearby finds us",
+        "new clients"
+      ],
+      "summary": "People looking for a nearby clinic, salon or tradesperson see businesses with complete, consistent details first. Matching details across your site and listings make you easier to trust and find.",
+      "steps": [
+        "Open Business profile and confirm your name, address, phone number and opening hours.",
+        "Make sure the same details appear in the footer of every page on your site.",
+        "Open Growth plan and complete the local search fixes it lists.",
+        "Add a separate page for each location or service area you cover.",
+        "Update your map and directory listings so the details match exactly."
+      ],
+      "module": "plan",
+      "effort": "medium",
+      "needsApproval": false,
+      "signals": [
+        "search_impressions",
+        "search_position"
+      ]
+    },
+    {
+      "key": "find-pages-losing-search-clicks",
+      "title": "Find the pages that are losing search clicks",
+      "stage": "traffic",
+      "industries": [
+        "other"
+      ],
+      "keywords": [
+        "traffic dropped",
+        "fewer visitors",
+        "lost rankings",
+        "google traffic down",
+        "search clicks falling"
+      ],
+      "summary": "A drop in traffic usually comes from a handful of pages rather than the whole site. Finding those pages first tells you where a refresh will matter most.",
+      "steps": [
+        "Open Measure and compare search clicks for this month with the month before.",
+        "List the pages and search terms where clicks or position dropped the most.",
+        "Check each of those pages for outdated details, thin content or broken links.",
+        "Refresh the content so it answers the search term more fully than before.",
+        "Recheck position in Measure each week until it settles."
+      ],
+      "module": "measure",
+      "effort": "medium",
+      "needsApproval": false,
+      "signals": [
+        "search_clicks",
+        "search_position",
+        "sessions"
+      ]
+    },
+    {
+      "key": "plan-steady-helpful-content",
+      "title": "Plan a steady rhythm of helpful posts",
+      "stage": "traffic",
+      "industries": [
+        "other"
+      ],
+      "keywords": [
+        "no social media",
+        "what to post",
+        "content ideas",
+        "nobody knows us",
+        "brand awareness",
+        "blog"
+      ],
+      "summary": "Answering the questions customers already ask gives people a reason to find and remember you. A regular schedule matters more than volume, so start small and keep going.",
+      "steps": [
+        "Open Customer insights and note the questions customers ask most often.",
+        "Open Content and turn each question into a short post or article idea.",
+        "Schedule one piece a week so the calendar never sits empty.",
+        "Link each piece back to the page where customers can book or buy.",
+        "Approve each post before climbOS publishes it."
+      ],
+      "module": "calendar",
+      "effort": "medium",
+      "needsApproval": true,
+      "signals": [
+        "sessions",
+        "users"
+      ]
+    },
+    {
+      "key": "cap-ad-spend-while-testing",
+      "title": "Set a spending cap before you scale ads",
+      "stage": "traffic",
+      "industries": [
+        "other"
+      ],
+      "keywords": [
+        "ads cost too much",
+        "ads not working",
+        "wasting money on ads",
+        "facebook ads",
+        "google ads",
+        "expensive clicks"
+      ],
+      "summary": "Ads that run without a cap can spend money faster than you learn from them. A firm cap and one landing page per offer let you see which ads bring customers before you spend more.",
+      "steps": [
+        "Open Ads and set a daily budget cap you are comfortable spending while you learn.",
+        "Point each campaign to a single landing page built for that offer.",
+        "Pause ads that bring clicks but no enquiries or orders.",
+        "Move the saved budget to the ad that brings the most customers.",
+        "Approve every budget change before climbOS applies it."
+      ],
+      "module": "ads",
+      "effort": "small",
+      "needsApproval": true,
+      "signals": [
+        "sessions",
+        "orders"
+      ]
+    },
+    {
+      "key": "one-clear-next-step",
+      "title": "Give every page one clear next step",
+      "stage": "conversion",
+      "industries": [
+        "other"
+      ],
+      "keywords": [
+        "visitors leave",
+        "no bookings",
+        "not enough bookings",
+        "people visit but do not buy",
+        "no enquiries"
+      ],
+      "summary": "Visitors who cannot see what to do next tend to leave. One obvious action per page, repeated where people finish reading, makes booking or buying the easy choice.",
+      "steps": [
+        "Open Landing pages and review the page that gets the most visits.",
+        "Decide the single action you want a visitor to take, such as booking or buying.",
+        "Place one button for that action near the top and repeat it at the end.",
+        "Remove competing links that pull visitors away from that action.",
+        "Ask a friend to find the button on their phone and watch where they get stuck."
+      ],
+      "module": "pages",
+      "effort": "small",
+      "needsApproval": false,
+      "signals": [
+        "orders",
+        "revenue"
+      ]
+    },
+    {
+      "key": "test-stronger-offer",
+      "title": "Test a stronger offer on your landing page",
+      "stage": "conversion",
+      "industries": [
+        "ecommerce",
+        "local_services",
+        "saas"
+      ],
+      "keywords": [
+        "offer not working",
+        "low conversion",
+        "people do not sign up",
+        "not enough sales",
+        "nobody books"
+      ],
+      "summary": "The offer is often the biggest reason people say yes or no. Testing two versions side by side shows you what your own visitors respond to, instead of guessing.",
+      "steps": [
+        "Open Experiments and pick the landing page with the most visitors.",
+        "Write a second version of the offer, such as a free consultation, a trial or a first-visit extra.",
+        "Change only the offer so you can tell what made the difference.",
+        "Split visitors evenly between the two versions and let the test run until both have plenty of visits.",
+        "Keep the winner and plan the next test from what you learned."
+      ],
+      "module": "experiments",
+      "effort": "medium",
+      "needsApproval": false,
+      "signals": [
+        "orders",
+        "revenue"
+      ]
+    },
+    {
+      "key": "shorten-enquiry-form",
+      "title": "Shorten the enquiry form to the fields you need",
+      "stage": "conversion",
+      "industries": [
+        "local_services",
+        "agency",
+        "b2b"
+      ],
+      "keywords": [
+        "form too long",
+        "people do not fill the form",
+        "few enquiries",
+        "contact form",
+        "booking form"
+      ],
+      "summary": "Every extra field gives a visitor another reason to give up. Asking only what you need to reply makes it easier for people to get in touch.",
+      "steps": [
+        "Open Landing pages and list every field on your enquiry or booking form.",
+        "Remove any field you do not use to reply or quote.",
+        "Label the remaining fields clearly and explain why you ask for anything personal.",
+        "Show a short confirmation that says when the customer will hear back.",
+        "Compare enquiries before and after the change to see whether more people finish the form."
+      ],
+      "module": "pages",
+      "effort": "small",
+      "needsApproval": false
+    },
+    {
+      "key": "fix-broken-links-and-contact-details",
+      "title": "Repair broken links and missing contact details",
+      "stage": "conversion",
+      "industries": [
+        "other"
+      ],
+      "keywords": [
+        "broken links",
+        "people cannot contact us",
+        "missing phone number",
+        "website errors",
+        "lost customers"
+      ],
+      "summary": "A broken link or a missing phone number stops a ready customer at the last moment. Clearing these fixes removes friction that costs you enquiries without you noticing.",
+      "steps": [
+        "Open Growth plan and filter the fixes to broken links and missing contact details.",
+        "Update or remove every link that leads to an error page.",
+        "Add your phone number and address where visitors expect to find them, such as the header and footer.",
+        "Run the audit again and confirm the list is clear."
+      ],
+      "module": "plan",
+      "effort": "small",
+      "needsApproval": false
+    },
+    {
+      "key": "follow-up-unbooked-enquiries",
+      "title": "Follow up every enquiry that did not book",
+      "stage": "conversion",
+      "industries": [
+        "local_services",
+        "agency",
+        "b2b"
+      ],
+      "keywords": [
+        "enquiries do not book",
+        "people ask but do not buy",
+        "no follow up",
+        "leads go cold",
+        "quotes ignored"
+      ],
+      "summary": "Many people who enquire are still deciding and simply get busy. A polite, timely follow-up reminds them you are ready and answers what held them back.",
+      "steps": [
+        "Open Journeys and start a follow-up sequence for new enquiries.",
+        "Write a first reply that thanks them and answers the question people ask most.",
+        "Add a second email a few days later with a simple way to book.",
+        "Stop the sequence as soon as the person books or replies.",
+        "Review and approve the emails before climbOS sends them."
+      ],
+      "module": "journeys",
+      "effort": "small",
+      "needsApproval": true
+    },
+    {
+      "key": "welcome-new-customers",
+      "title": "Welcome new customers with a short email series",
+      "stage": "retention",
+      "industries": [
+        "other"
+      ],
+      "keywords": [
+        "customers do not come back",
+        "one time buyers",
+        "no repeat customers",
+        "welcome email",
+        "onboarding"
+      ],
+      "summary": "The first days after someone buys are when they pay the most attention. A short welcome series sets expectations, helps them get value and makes the next purchase feel natural.",
+      "steps": [
+        "Open Journeys and choose the welcome sequence.",
+        "Write a first email that thanks the customer and tells them what happens next.",
+        "Add a second email with a tip that helps them get more from what they bought.",
+        "Add a third email that invites them to reply with questions.",
+        "Approve the sequence so climbOS can send it to each new customer."
+      ],
+      "module": "journeys",
+      "effort": "small",
+      "needsApproval": true
+    },
+    {
+      "key": "win-back-lapsed-customers",
+      "title": "Win back customers who have not ordered in a while",
+      "stage": "retention",
+      "industries": [
+        "ecommerce"
+      ],
+      "keywords": [
+        "sales dropped",
+        "fewer orders",
+        "customers stopped buying",
+        "repeat orders",
+        "lapsed customers",
+        "win back"
+      ],
+      "summary": "Past customers already know and trust you, so reminding them is often easier than finding someone new. A friendly note with a small reason to return brings some of them back.",
+      "steps": [
+        "Open Money and find the segment of customers who have not ordered in a while.",
+        "Open Journeys and create a win-back sequence for that segment.",
+        "Write a friendly note that mentions what they bought before and what is new.",
+        "Offer a small reason to return, such as free delivery on the next order.",
+        "Approve the sequence before climbOS sends it."
+      ],
+      "module": "journeys",
+      "effort": "small",
+      "needsApproval": true,
+      "signals": [
+        "orders",
+        "revenue"
+      ]
+    },
+    {
+      "key": "remind-clients-to-rebook",
+      "title": "Remind regular clients when it is time to book again",
+      "stage": "retention",
+      "industries": [
+        "local_services"
+      ],
+      "keywords": [
+        "clients do not rebook",
+        "empty appointments",
+        "quiet diary",
+        "not enough bookings",
+        "regulars stopped coming"
+      ],
+      "summary": "Clients of salons, clinics and trades often mean to come back but lose track of time. A well-timed reminder with a booking link does the remembering for them.",
+      "steps": [
+        "Open Business profile and note how often clients usually need each service.",
+        "Open Journeys and set up a reminder for when that time has passed since their last visit.",
+        "Write the reminder in your own voice with a direct link to book.",
+        "Leave out clients who already have an appointment booked.",
+        "Approve the reminder before climbOS sends it."
+      ],
+      "module": "journeys",
+      "effort": "small",
+      "needsApproval": true,
+      "signals": [
+        "orders",
+        "revenue"
+      ]
+    },
+    {
+      "key": "guide-trial-users-to-first-win",
+      "title": "Help new trial users reach their first success",
+      "stage": "retention",
+      "industries": [
+        "saas"
+      ],
+      "keywords": [
+        "trial users do not convert",
+        "users sign up and leave",
+        "churn",
+        "low activation",
+        "onboarding emails"
+      ],
+      "summary": "Trial users who never reach the moment your product proves its value rarely pay. Emails that lead each person to that single action give them a reason to stay.",
+      "steps": [
+        "Write down the one action that shows a new user has found value in your product.",
+        "Open Journeys and build an onboarding sequence that leads to that action.",
+        "Send each email only to users who have not taken the action yet.",
+        "Point every email to a single screen or page, not a list of features.",
+        "Approve the sequence, then ask a few new users which email helped them most."
+      ],
+      "module": "journeys",
+      "effort": "medium",
+      "needsApproval": true,
+      "signals": [
+        "users"
+      ]
+    },
+    {
+      "key": "check-in-before-renewal",
+      "title": "Check in with clients before their contract ends",
+      "stage": "retention",
+      "industries": [
+        "agency",
+        "b2b",
+        "saas"
+      ],
+      "keywords": [
+        "clients leave",
+        "contracts not renewed",
+        "losing clients",
+        "client churn",
+        "retainers ending"
+      ],
+      "summary": "Clients decide whether to renew well before the contract ends. A planned check-in that shows what you delivered gives you time to fix problems and talk about what comes next.",
+      "steps": [
+        "Open Leads and add a stage on your pipeline board for clients near renewal.",
+        "Move each client into that stage a month or two before their contract ends.",
+        "Prepare a short summary of what you delivered for them this period.",
+        "Invite them to a call about what they need next before you mention renewal.",
+        "Send the invitation from your own Gmail or Outlook after you approve it."
+      ],
+      "module": "leads",
+      "effort": "small",
+      "needsApproval": true,
+      "signals": [
+        "revenue"
+      ]
+    },
+    {
+      "key": "show-a-starting-price",
+      "title": "Add a clear price or starting price",
+      "stage": "pricing",
+      "industries": [
+        "local_services",
+        "agency",
+        "b2b"
+      ],
+      "keywords": [
+        "people ask how much",
+        "price shoppers",
+        "wrong enquiries",
+        "too expensive",
+        "no prices on website"
+      ],
+      "summary": "When no price is shown, many visitors assume the worst and leave, while others enquire without a budget that fits. A starting price filters for people who can buy from you.",
+      "steps": [
+        "Open Business profile and list each offering with what it usually costs.",
+        "Choose a starting price or range you are comfortable showing publicly.",
+        "Open Landing pages and add the price next to each offering.",
+        "Explain what is included so visitors can compare you fairly.",
+        "Watch whether new enquiries fit your prices better than before."
+      ],
+      "module": "pages",
+      "effort": "small",
+      "needsApproval": false
+    },
+    {
+      "key": "bundle-products-for-order-value",
+      "title": "Bundle products to raise order value",
+      "stage": "pricing",
+      "industries": [
+        "ecommerce"
+      ],
+      "keywords": [
+        "small orders",
+        "low order value",
+        "customers buy one thing",
+        "average order value",
+        "bundles"
+      ],
+      "summary": "Customers who buy one product often need another that goes with it. Offering the pair as a bundle saves them effort and raises what each order is worth.",
+      "steps": [
+        "Open Money and look at which products customers often buy together.",
+        "Pick a pair or small set that makes sense as one purchase.",
+        "Open Landing pages and build a page for the bundle with a clear combined price.",
+        "Link to the bundle from the product page of each item it includes.",
+        "Check average order value in Money after a few weeks."
+      ],
+      "module": "money",
+      "effort": "medium",
+      "needsApproval": false,
+      "signals": [
+        "revenue"
+      ]
+    },
+    {
+      "key": "free-delivery-threshold",
+      "title": "Set a free delivery threshold above your typical order",
+      "stage": "pricing",
+      "industries": [
+        "ecommerce"
+      ],
+      "keywords": [
+        "shipping costs",
+        "delivery charges",
+        "low order value",
+        "cart abandonment",
+        "free shipping"
+      ],
+      "summary": "A free delivery threshold just above your usual order gives customers a reason to add one more item. It also covers more of your delivery cost on each order.",
+      "steps": [
+        "Open Money and find your average order value.",
+        "Set a free delivery threshold a little above that amount in your store settings.",
+        "Show the threshold clearly in the cart and on product pages.",
+        "Suggest small add-on products that help customers reach it.",
+        "Compare average order value and revenue in Money after a month."
+      ],
+      "module": "money",
+      "effort": "small",
+      "needsApproval": false,
+      "signals": [
+        "revenue",
+        "orders"
+      ]
+    },
+    {
+      "key": "package-services-into-tiers",
+      "title": "Package your services into clear tiers",
+      "stage": "pricing",
+      "industries": [
+        "agency",
+        "b2b",
+        "saas"
+      ],
+      "keywords": [
+        "pricing confusing",
+        "custom quotes take too long",
+        "clients haggle",
+        "underpriced",
+        "packages"
+      ],
+      "summary": "Custom quotes for every client slow you down and invite haggling. A small set of clear packages lets buyers choose quickly and makes the value of each option easy to see.",
+      "steps": [
+        "Open Business profile and group your offerings into a small, medium and large option.",
+        "Describe each tier by the result the client gets, not the hours you spend.",
+        "Mark the tier most clients should pick and place it in the middle.",
+        "Open Landing pages and show the tiers side by side with what each includes.",
+        "Review which tier new clients choose and change the contents of any tier nobody picks."
+      ],
+      "module": "pages",
+      "effort": "medium",
+      "needsApproval": false
+    },
+    {
+      "key": "stop-discounting-by-default",
+      "title": "Stop discounting by default",
+      "stage": "pricing",
+      "industries": [
+        "ecommerce",
+        "local_services"
+      ],
+      "keywords": [
+        "too many discounts",
+        "margins too low",
+        "customers wait for sales",
+        "discount codes",
+        "low profit"
+      ],
+      "summary": "Constant discounts teach customers to wait for the next one and shrink your margin. Saving them for specific moments and using cheaper extras protects what each sale earns.",
+      "steps": [
+        "Open Money and compare orders placed with and without a discount.",
+        "Check whether discounted customers come back to buy at full price.",
+        "Replace blanket discounts with extras that cost you less, such as a free add-on.",
+        "Keep discounts for specific moments, such as a win-back or a quiet week.",
+        "Track revenue and order value in Money to confirm the change is working."
+      ],
+      "module": "money",
+      "effort": "small",
+      "needsApproval": false,
+      "signals": [
+        "revenue"
+      ]
+    },
+    {
+      "key": "build-nearby-business-list",
+      "title": "Build a list of nearby businesses that need you",
+      "stage": "pipeline",
+      "industries": [
+        "b2b",
+        "agency",
+        "local_services"
+      ],
+      "keywords": [
+        "need more clients",
+        "no leads",
+        "find customers",
+        "prospecting",
+        "who to sell to",
+        "new business"
+      ],
+      "summary": "Selling is easier when you start from a short list of companies that fit what you do. Building it from real local businesses gives you prospects you can reach this week.",
+      "steps": [
+        "Open Leads and use Find to search maps and the web for the kinds of business you serve in your area.",
+        "Enrich the results so you have websites and contact details for each company.",
+        "Remove companies that are too small, too far away or already customers.",
+        "Save the rest as a list and add the best ones to your pipeline board.",
+        "Note one reason each company might need you before any outreach."
+      ],
+      "module": "leads",
+      "effort": "medium",
+      "needsApproval": false
+    },
+    {
+      "key": "personal-outreach-to-best-fit",
+      "title": "Reach out personally to your best-fit prospects",
+      "stage": "pipeline",
+      "industries": [
+        "b2b",
+        "agency",
+        "saas"
+      ],
+      "keywords": [
+        "cold outreach",
+        "prospects do not reply",
+        "need meetings",
+        "sales emails",
+        "no new deals"
+      ],
+      "summary": "A few personal messages to people who clearly fit usually get more replies than a large generic blast. Mentioning something specific shows you understand their business.",
+      "steps": [
+        "Open Leads and pick a short list of prospects from your pipeline board.",
+        "Find the right person at each company using the people search.",
+        "Write a short, personal email that mentions something specific about their business.",
+        "Send it from your own Gmail or Outlook after you approve each message.",
+        "Move each prospect to the next stage when they reply."
+      ],
+      "module": "leads",
+      "effort": "medium",
+      "needsApproval": true
+    },
+    {
+      "key": "clear-stalled-deals",
+      "title": "Clear out stalled deals on your pipeline board",
+      "stage": "pipeline",
+      "industries": [
+        "b2b",
+        "agency",
+        "saas"
+      ],
+      "keywords": [
+        "deals stuck",
+        "pipeline messy",
+        "prospects gone quiet",
+        "sales slow",
+        "forecast unclear"
+      ],
+      "summary": "A board full of stalled deals hides the ones worth your time. Deciding the fate of each one shows where real opportunities are and where your process loses people.",
+      "steps": [
+        "Open Leads and sort the pipeline board by how long each deal has sat in its stage.",
+        "Decide for each stalled deal whether to follow up, park it or close it as lost.",
+        "Write down why lost deals were lost so patterns show up over time.",
+        "Set a weekly time to review the board so deals do not go quiet again."
+      ],
+      "module": "leads",
+      "effort": "small",
+      "needsApproval": false
+    },
+    {
+      "key": "import-existing-contacts",
+      "title": "Bring your existing contacts into one place",
+      "stage": "pipeline",
+      "industries": [
+        "other"
+      ],
+      "keywords": [
+        "contacts everywhere",
+        "spreadsheet of customers",
+        "old crm",
+        "lost track of leads",
+        "import contacts"
+      ],
+      "summary": "Past customers and warm contacts scattered across inboxes and spreadsheets get forgotten. Putting them in one list shows who to talk to before you look for strangers.",
+      "steps": [
+        "Export contacts from your spreadsheet or old CRM as a CSV file.",
+        "Open Leads and import the CSV into a new list.",
+        "Merge duplicates and fill the gaps with enrichment.",
+        "Tag past customers, warm contacts and cold prospects separately.",
+        "Add warm contacts to the pipeline board so none of them are forgotten."
+      ],
+      "module": "leads",
+      "effort": "small",
+      "needsApproval": false
+    },
+    {
+      "key": "partner-referrals",
+      "title": "Ask partner businesses to refer clients to you",
+      "stage": "pipeline",
+      "industries": [
+        "local_services",
+        "agency",
+        "b2b"
+      ],
+      "keywords": [
+        "referrals",
+        "word of mouth",
+        "partnerships",
+        "affiliates",
+        "need more clients"
+      ],
+      "summary": "Businesses that serve the same customers without competing with you meet your future clients every day. A simple referral arrangement turns those meetings into introductions.",
+      "steps": [
+        "List businesses that serve your customers without competing with you.",
+        "Open Partners and create a referral code for each partner.",
+        "Agree a simple thank-you for each referral, such as a fee or a referral in return.",
+        "Give each partner a short description of who you help so they know who to point your way.",
+        "Review referrals in Partners each month and thank the partners who brought them."
+      ],
+      "module": "partners",
+      "effort": "medium",
+      "needsApproval": false
+    },
+    {
+      "key": "ask-for-reviews-after-visit",
+      "title": "Ask happy customers for a review after each visit",
+      "stage": "reputation",
+      "industries": [
+        "local_services",
+        "ecommerce"
+      ],
+      "keywords": [
+        "not enough reviews",
+        "few google reviews",
+        "bad reviews",
+        "star rating",
+        "competitors have more reviews"
+      ],
+      "summary": "Happy customers rarely leave a review unless someone asks. A timely request with a direct link makes it easy, and steady new reviews help people choose you.",
+      "steps": [
+        "Open Journeys and set up the review request sequence.",
+        "Time the request for shortly after the visit or delivery, while the experience is fresh.",
+        "Link directly to your review page so customers can leave a review in one tap.",
+        "Leave out customers who raised a complaint and contact them personally instead.",
+        "Approve the sequence before climbOS sends it."
+      ],
+      "module": "journeys",
+      "effort": "small",
+      "needsApproval": true
+    },
+    {
+      "key": "read-complaints-first",
+      "title": "Read your complaints before changing anything",
+      "stage": "reputation",
+      "industries": [
+        "other"
+      ],
+      "keywords": [
+        "bad reviews",
+        "complaints",
+        "unhappy customers",
+        "refunds",
+        "customers leaving",
+        "what is wrong"
+      ],
+      "summary": "Complaints point to the problems customers care about most. Fixing the most common cause first protects your reputation better than changing things at random.",
+      "steps": [
+        "Open Customer insights and import your recent reviews, feedback and survey answers.",
+        "Read the complaint themes climbOS groups together.",
+        "Pick the theme that comes up most and fix its cause before changing anything else.",
+        "Write the fix into your process so new staff follow it too.",
+        "Check the themes again next month to see whether the complaint fades."
+      ],
+      "module": "insights",
+      "effort": "small",
+      "needsApproval": false
+    },
+    {
+      "key": "reply-to-every-review",
+      "title": "Reply to every review, good or bad",
+      "stage": "reputation",
+      "industries": [
+        "other"
+      ],
+      "keywords": [
+        "negative review",
+        "how to respond to reviews",
+        "review replies",
+        "angry customer",
+        "reputation"
+      ],
+      "summary": "Future customers read your replies as closely as the reviews. Calm, specific answers show that you listen and put things right when they go wrong.",
+      "steps": [
+        "Open Customer insights and list the reviews that have no reply yet.",
+        "Thank happy reviewers by name and mention something specific they said.",
+        "Answer critical reviews calmly, admit what went wrong and offer to put it right.",
+        "Keep replies short and never argue in public.",
+        "Reply within a day or two of each new review from now on."
+      ],
+      "module": "insights",
+      "effort": "small",
+      "needsApproval": false
+    },
+    {
+      "key": "show-testimonials-where-people-decide",
+      "title": "Show testimonials where people decide",
+      "stage": "reputation",
+      "industries": [
+        "other"
+      ],
+      "keywords": [
+        "people do not trust us",
+        "new business",
+        "no social proof",
+        "testimonials",
+        "case studies"
+      ],
+      "summary": "Visitors trust other customers more than they trust your own claims. Placing a real quote next to the price or booking button answers doubts at the moment they arise.",
+      "steps": [
+        "Open Customer insights and pick reviews that describe a specific result or experience.",
+        "Ask each customer for permission to quote them on your site.",
+        "Open Landing pages and place the quotes next to the booking button or price.",
+        "Add the customer's first name and town or type of business so the quotes feel real.",
+        "Replace older quotes with fresh ones every few months."
+      ],
+      "module": "pages",
+      "effort": "small",
+      "needsApproval": false
+    },
+    {
+      "key": "share-customer-stories",
+      "title": "Turn happy customer stories into posts",
+      "stage": "reputation",
+      "industries": [
+        "local_services",
+        "ecommerce",
+        "agency"
+      ],
+      "keywords": [
+        "what to post",
+        "nobody knows us",
+        "social proof",
+        "customer stories",
+        "instagram"
+      ],
+      "summary": "A real story from a happy customer shows what working with you is like better than any claim. Sharing those stories builds trust with people who have not bought yet.",
+      "steps": [
+        "Open Customer insights and pick a review that tells a clear story.",
+        "Ask the customer whether you may share it and how they want to be named.",
+        "Open Content and draft a short post that tells the story in their words.",
+        "Add a photo of the work or product when the customer agrees.",
+        "Approve the post before climbOS publishes it."
+      ],
+      "module": "calendar",
+      "effort": "small",
+      "needsApproval": true
+    }
+  ],
+  "actionVerbs": [
+    "add",
+    "adjust",
+    "answer",
+    "ask",
+    "attach",
+    "avoid",
+    "book",
+    "bring",
+    "change",
+    "check",
+    "choose",
+    "claim",
+    "clean",
+    "click",
+    "collect",
+    "combine",
+    "compare",
+    "compress",
+    "confirm",
+    "connect",
+    "copy",
+    "create",
+    "crop",
+    "cut",
+    "delete",
+    "describe",
+    "disable",
+    "don't",
+    "download",
+    "draft",
+    "drop",
+    "edit",
+    "email",
+    "enable",
+    "explain",
+    "export",
+    "fill",
+    "film",
+    "find",
+    "fix",
+    "follow",
+    "format",
+    "gather",
+    "give",
+    "go",
+    "group",
+    "head",
+    "hide",
+    "highlight",
+    "import",
+    "include",
+    "install",
+    "keep",
+    "label",
+    "link",
+    "list",
+    "log",
+    "look",
+    "make",
+    "mark",
+    "measure",
+    "merge",
+    "move",
+    "name",
+    "note",
+    "number",
+    "open",
+    "order",
+    "paste",
+    "photograph",
+    "pick",
+    "pin",
+    "place",
+    "plan",
+    "point",
+    "post",
+    "preview",
+    "print",
+    "publish",
+    "put",
+    "read",
+    "record",
+    "redirect",
+    "reduce",
+    "remove",
+    "rename",
+    "reorder",
+    "repeat",
+    "replace",
+    "reply",
+    "request",
+    "resize",
+    "respond",
+    "restore",
+    "review",
+    "rewrite",
+    "run",
+    "save",
+    "schedule",
+    "search",
+    "select",
+    "send",
+    "set",
+    "share",
+    "shorten",
+    "show",
+    "shrink",
+    "sign",
+    "sort",
+    "split",
+    "start",
+    "state",
+    "submit",
+    "swap",
+    "switch",
+    "tag",
+    "take",
+    "tell",
+    "test",
+    "tidy",
+    "track",
+    "trim",
+    "turn",
+    "type",
+    "update",
+    "upload",
+    "use",
+    "verify",
+    "watch",
+    "write"
+  ]
+}

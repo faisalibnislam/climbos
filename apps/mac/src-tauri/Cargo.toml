@@ -77,6 +77,8 @@ security-framework = "3"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 # The rank file's gzip (api/endpoints/ranks.rs); already in the tree.
 flate2 = "1"
+# The assistant's masking needs look-around (JavaScript's patterns, packages/plan/src/assistant/mask.ts); already in the tree.
+fancy-regex = "0.17"
 # --- end native-api
 # Admin › Data in Rust (src/data/, native-data branch; docs/native-rust-plan.md section 3): ids, folder walks and
 # checksums' hex (chrono comes with native-api), all already in the tree.

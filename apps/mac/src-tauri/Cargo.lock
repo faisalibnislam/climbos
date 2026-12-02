@@ -944,6 +944,7 @@ dependencies = [
  "chrono",
  "climbos-directory",
  "deadpool-postgres",
+ "fancy-regex",
  "flate2",
  "futures-util",
  "hex",

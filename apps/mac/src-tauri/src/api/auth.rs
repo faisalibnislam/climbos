@@ -11,7 +11,8 @@
 //! 3. Nobody signed in: anon.
 //!
 //! Who is signed in: the window's `user` bridge event (background.rs `bridge_event`) keeps it current; before the
-//! first event it is `climbos_local.settings.local_user`, where the window keeps it.
+//! first event it is `climbos_local.settings.local_user`, where the window keeps it. When the Rust runtime runs the
+//! team (native-sync), its signed-in person is the answer.
 
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -112,6 +113,12 @@ pub fn person_changed(user: &Value) {
 
 /// Who is signed in on this Mac.
 pub async fn person(ctx: &Ctx) -> Result<Option<Person>, ApiError> {
+    // The Rust runtime (native-sync), when it runs the team, knows who is signed in.
+    if ctx.app.is_some() {
+        if let Some(rt) = crate::runtime::get() {
+            return Ok(rt.user().map(|u| Person { id: u.id, email: u.email, name: u.name }));
+        }
+    }
     if let Some(p) = ctx.person.get() {
         return Ok(p);
     }
