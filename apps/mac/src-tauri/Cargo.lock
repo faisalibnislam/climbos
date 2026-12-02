@@ -1021,10 +1021,7 @@ dependencies = [
  "tokio-postgres",
  "tokio-rustls",
  "unicode-normalization",
-<<<<<<< HEAD
  "unicode-segmentation",
-=======
->>>>>>> native-topics
  "url",
  "uuid",
  "walkdir",

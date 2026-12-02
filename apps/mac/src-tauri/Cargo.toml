@@ -99,7 +99,6 @@ mail-parser = { version = "0.11", default-features = false, features = ["full_en
 # --- end native-outreach
 # --- native-misc2: NFKC for feedback text (tasks/livoform, @climbos/insights text.ts `normalize("NFKC")`); already in
 # Cargo.lock through url/idna, nothing new downloaded.
-unicode-normalization = "0.1"
 # Grapheme clusters for social post lengths (tasks/social, @climbos/social text.ts Intl.Segmenter); already in Cargo.lock.
 unicode-segmentation = "1"
 # --- native-misc2 seo-html: the named character references for the site audit's HTML parser (tasks/site_audit/html.rs);

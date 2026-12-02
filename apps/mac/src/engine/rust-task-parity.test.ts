@@ -162,7 +162,6 @@ import { buildPlan, validatePlan, type BusinessProfile as PlanBusinessProfile, t
 import { planProfileFields, type PlanProfileRow } from "../../../../packages/leads/src/business-profile/plan";
 // --- end native-misc2 plan imports
 
-<<<<<<< HEAD
 // --- native-intel: the intelligence engine (intel-engine.json).
 import { intentTerms, termMatches, cleanWeights, learnWeights } from "../../../../packages/leads/src/intent/index";
 import {
@@ -187,14 +186,12 @@ import type { Topic as IntelTopic } from "../../../../packages/leads/src/intel/i
 import { hashOf, rerankPercent, rerankPlan, type RerankStage } from "../../../../packages/leads/src/business-profile/index";
 // --- end native-topics
 
-=======
 // --- native-misc2 seo-html: site_audit's HTML side (seo-html.json).
 // htmlparser2 is @climbos/seo's dependency, not the Mac app's: imported through its package folder.
 import { Parser as HtmlParser } from "../../../../packages/seo/node_modules/htmlparser2";
 import { analyzeHtml } from "../../../../packages/seo/src/page-analyzer";
 import { contactHref, contactIsEmpty, emptyContact, phoneDigits, phonesInText, readJsonLd, type PageContact } from "../../../../packages/seo/src/contact";
 // --- end native-misc2 seo-html imports
->>>>>>> native-misc2
 vi.mock("@climbos/platform/mail", async () => await import("../../../../packages/platform/src/mail"));
 import { eligibility, idempotencyKey, render, schedule, sendGuard, unsubscribeHeaders, unsubscribeToken, type Contact, type Journey, type Step } from "../../../../packages/messaging/src/index";
 

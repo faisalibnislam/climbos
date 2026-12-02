@@ -284,7 +284,6 @@ pub const TASKS: &[(&str, TaskFn)] = &[
     // Store syncs and "Build segments" (apps/worker/src/tasks/commerce-sync.ts with @climbos/commerce, @climbos/insights).
     ("commerce_sync", commerce::commerce_sync),
     // --- end native-misc
-<<<<<<< HEAD
     // --- native-outreach2: reading mail and warm-up (inbound.ts, warmup.ts).
     ("outreach_sync", outreach::inbound::outreach_sync),
     ("outreach_warmup_tick", outreach::warmup::outreach_warmup_tick),
@@ -297,7 +296,6 @@ pub const TASKS: &[(&str, TaskFn)] = &[
     // Mailbox health, automatic pauses, A/B winners and the pool's warm-up stages (engine.ts, managed.ts).
     ("outreach_health", outreach::health::outreach_health),
     // --- end native-outreach2
-=======
     // --- native-misc2
     // "Import new responses" (apps/worker/src/tasks/livoform-import.ts with @climbos/insights/livoform and its scoring).
     ("livoform_import", livoform::livoform_import),
@@ -310,7 +308,6 @@ pub const TASKS: &[(&str, TaskFn)] = &[
     // Scheduled social posts (apps/worker/src/tasks/publish-posts.ts with @climbos/social; Bluesky's OAuth session in Rust).
     ("publish_due_posts", social::publish_due_posts),
     // --- end native-misc2 social
->>>>>>> native-misc2
 ];
 
 /// The kinds in [`TASKS`].
