@@ -28,6 +28,9 @@ import {
 import { lit, rows, runWithProgress, type DuckDBConnection } from "../duck";
 import { left, short, type ImportLog } from "../import";
 import type { DirectoryModel } from "../merged";
+import { jsonText, parseJson, type CacheRow } from "./cache";
+import { effectiveSql, loadDecided, loadScopes } from "./effective";
+import { freshMove, machineRowsLeft, moveToCache, type MoveProgress } from "./move";
 import { AI_CLEAN_SETTING } from "./schema";
 
 // The directory_ai_clean job (docs/mac-architecture-plan.md, stage 2, "AI clean-up").
@@ -35,8 +38,9 @@ import { AI_CLEAN_SETTING } from "./schema";
 // Queued after every import (for that dataset) and on demand. The import has
 // already cleaned every row with the rules at full speed; this pass improves
 // what they couldn't, in the background, one phase at a time:
+//   0. move     machine results still in Postgres (an older install, or a teammate's older climbOS) into the cache (move.ts)
 //   1. collect  the distinct values the rules left unresolved (DuckDB, never per row), and the junk candidates
-//   2. rules    more rules on what isn't in the cache yet; results upserted into public.directory_clean_values
+//   2. rules    more rules on what isn't in the cache yet; results written to the value cache (Parquet, cache.ts)
 //   3. apply    the applied suggestions written for searches (overlay.ts) and the touched search rows refreshed
 //   4. models   e5 / GLiNER on the rules' residue, most-used values first, in batches
 //   5. apply
@@ -44,7 +48,10 @@ import { AI_CLEAN_SETTING } from "./schema";
 //   7. apply
 // Searches work at once and improve after each apply. Each value's row is its
 // own checkpoint (its stage), so a stopped or interrupted run carries on where
-// it was, and a later import reuses every value already worked out. Model work
+// it was, and a later import reuses every value already worked out. Results go
+// to the cache in files of up to 50,000 values (5,000 in the models phase, and
+// at least every minute), so the pass never holds the window's database: the
+// only Postgres reads are people's decisions (effective.ts), and it writes none. Model work
 // waits while the Mac is in use, on battery below 20% and under memory
 // pressure (CleanThrottle), and never runs two values' model calls at once.
 //
@@ -82,6 +89,14 @@ export type AiCleanDeps = {
   /** Values per model batch (default 256 for e5, 16 for GLiNER). */
   modelBatch?: number;
   /**
+   * Values per model batch for a field, asked before every batch; undefined keeps the default. The seam for a
+   * "plugged in and idle" profile that lets the models take bigger batches (their thread counts are the model
+   * service's own setting, not this job's).
+   */
+  batchFor?: (field: CleanField) => number | undefined;
+  /** Values per cache file in the rules phase (default 50,000) and in the models phase (default 5,000). */
+  flushRows?: { rules?: number; models?: number };
+  /**
    * Hands on the e5 title vectors the pass works out ("query: <title>"), for smart search's title store
    * (search/values.ts addEmbedded), so a title is embedded once for both. Errors are ignored.
    */
@@ -107,6 +122,10 @@ type Progress = {
   phase: Phase;
   pipeline: string;
   applied?: { changed: number; refreshed: number; flags: number };
+  /** Moving machine results out of Postgres (move.ts), when there were any. */
+  move?: MoveProgress;
+  /** How long each phase took, in seconds (also in climbOS's log). */
+  took?: Partial<Record<Phase | "move", number>>;
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -127,54 +146,36 @@ export function covers(had: string, now: string): boolean {
   return ["e5", "gl", "qw"].every((k) => b[k] === "-" || a[k] === b[k]);
 }
 
-type Row = {
-  field: CleanField;
-  value_key: string;
-  value: string;
-  suggestion: unknown;
-  context: Record<string, unknown>;
-  cleaned_by: string;
-  confidence: number;
-  model: string;
-  pipeline: string;
-  stage: number;
-  status: string;
-  reason: string | null;
-  rows_seen: number;
-  first_dataset: string | null;
-  run_id: string | null;
-  batch: number;
-};
+/** A value on its way through the pass: a cache row with its suggestion and context read. */
+type Row = Omit<CacheRow, "suggestion" | "context"> & { suggestion: unknown; context: Record<string, unknown> };
 
 /** The key a place with a street is kept by: a hash, so the address itself is never stored or shared. */
 export const streetKey = (key: string) => `h:${createHash("sha256").update(key, "utf8").digest("hex")}`;
 
-/** Upserts value rows in one statement; never over a person's decision (accepted, rejected, undone). */
-export async function upsertValues(db: PGlite, list: Row[]): Promise<void> {
-  for (let i = 0; i < list.length; i += 1000) {
-    if (i) await new Promise<void>((r) => setImmediate(r));
-    const part = list.slice(i, i + 1000);
-    await db.query(
-      `insert into public.directory_clean_values (field, value_key, value, suggestion, context, cleaned_by, confidence, model, pipeline, stage, status, reason, rows_seen, first_dataset, run_id, batch, updated_at)
-       select field, value_key, value, suggestion, coalesce(context, '{}'::jsonb), cleaned_by, confidence, model, pipeline, stage, status, reason, rows_seen, first_dataset, run_id, batch, now()
-         from jsonb_to_recordset($1::jsonb) as x(field text, value_key text, value text, suggestion jsonb, context jsonb, cleaned_by text, confidence real, model text, pipeline text,
-           stage smallint, status text, reason text, rows_seen integer, first_dataset uuid, run_id uuid, batch smallint)
-       on conflict (field, value_key) do update set value = excluded.value, suggestion = excluded.suggestion, context = excluded.context, cleaned_by = excluded.cleaned_by,
-         confidence = excluded.confidence, model = excluded.model, pipeline = excluded.pipeline, stage = excluded.stage, status = excluded.status, reason = excluded.reason,
-         rows_seen = greatest(directory_clean_values.rows_seen, excluded.rows_seen), run_id = excluded.run_id, batch = excluded.batch,
-         first_dataset = coalesce(directory_clean_values.first_dataset, excluded.first_dataset), updated_at = now()
-       where directory_clean_values.status not in ('accepted', 'rejected', 'undone')
-         -- Nothing new: no write (a run over a large Directory otherwise rewrote millions of identical rows).
-         and ((directory_clean_values.value, directory_clean_values.suggestion, directory_clean_values.context, directory_clean_values.cleaned_by,
-              directory_clean_values.confidence, directory_clean_values.model, directory_clean_values.pipeline, directory_clean_values.stage,
-              directory_clean_values.status, directory_clean_values.reason)
-           is distinct from (excluded.value, excluded.suggestion, excluded.context, excluded.cleaned_by, excluded.confidence, excluded.model,
-              excluded.pipeline, excluded.stage, excluded.status, excluded.reason)
-           or excluded.rows_seen > directory_clean_values.rows_seen)`,
-      [JSON.stringify(part)],
-    );
-  }
+/** The SQL condition "worked out with at least today's models" (covers()) on a pipeline column. */
+export function coversSql(col: string, now: string): string {
+  const parts = now.split("|");
+  const conds = [`split_part(${col}, '|', 1) = ${lit(parts[0] ?? "")}`];
+  parts.slice(1).forEach((x, i) => {
+    if (!x.endsWith(":-")) conds.push(`split_part(${col}, '|', ${i + 2}) = ${lit(x)}`);
+  });
+  return `(${conds.join(" and ")})`;
 }
+
+const toCache = (r: Row): CacheRow => ({ ...r, suggestion: jsonText(r.suggestion), context: JSON.stringify(r.context ?? {}) });
+const fromCache = (r: Record<string, unknown>): Row =>
+  ({
+    ...(r as unknown as CacheRow),
+    confidence: Number(r.confidence),
+    stage: Number(r.stage),
+    rows_seen: Number(r.rows_seen),
+    batch: Number(r.batch),
+    first_at: Number(r.first_at),
+    status_at: Number(r.status_at),
+    updated_at: Number(r.updated_at),
+    suggestion: parseJson(r.suggestion),
+    context: parseJson(r.context) ?? {},
+  }) as Row;
 
 const itemOf = (r: Pick<Row, "value_key" | "value" | "rows_seen" | "context">): CleanItem => ({
   key: r.value_key,
@@ -270,6 +271,7 @@ export function makeLocalDirectoryAiClean(deps: AiCleanDeps) {
     const work = join(layer.workRoot, job.id);
     const counts = (f: CleanField | "junk") => (p.fields[f] ??= zero());
     const t0 = Date.now();
+    const vc = layer.cache;
 
     const models = mode === "run" && deps.models ? await deps.models().catch(() => null) : null;
     const pipeline = pipelineOf(models, sw.qwen);
@@ -389,9 +391,33 @@ export function makeLocalDirectoryAiClean(deps: AiCleanDeps) {
       });
     };
 
+    // ------------------------------------------------------------------ writing to the cache
+    const flushRules = deps.flushRows?.rules ?? 50_000;
+    const flushModels = deps.flushRows?.models ?? 5_000;
+    let lastFlush = Date.now();
+    /** Writes what's buffered as one cache file (and folds the files together when they pile up). */
+    const flushCache = async (c?: DuckDBConnection) => {
+      lastFlush = Date.now();
+      if (!vc.pending) return;
+      const go = async (cc: DuckDBConnection) => {
+        await vc.flush(cc);
+        await vc.compactIfMany(cc);
+      };
+      if (c) await go(c);
+      else await withConn(go);
+    };
+    /** Results into the cache's buffer; written once `every` are waiting (and at least every minute in the models phase). */
+    const put = async (list: Row[], c: DuckDBConnection | undefined, every: number) => {
+      const now = Date.now();
+      // (The cache keeps the first time and the time the status last changed: these are "now" for a write.)
+      vc.add(list.map((r) => toCache({ ...r, first_at: now, status_at: now, updated_at: now })));
+      if (vc.pending >= every || (every === flushModels && now - lastFlush > 60_000)) await flushCache(c);
+    };
+
     // ------------------------------------------------------------------ 2. rules
     const toRow = (v: Verdict, it: CleanItem, stageNo: number, batch: number, context: Record<string, unknown> = {}): Row => {
       const status = v.suggestion ? statusFor(v.field, v.method, v.confidence) : "none";
+      const now = Date.now();
       return {
         field: v.field,
         value_key: v.key,
@@ -409,6 +435,9 @@ export function makeLocalDirectoryAiClean(deps: AiCleanDeps) {
         first_dataset: job.dataset_id,
         run_id: job.id,
         batch,
+        first_at: now,
+        status_at: now,
+        updated_at: now,
       };
     };
     const contextOf = (f: CleanField, it: CleanItem, ex: (string | null)[]): Record<string, unknown> => {
@@ -429,20 +458,15 @@ export function makeLocalDirectoryAiClean(deps: AiCleanDeps) {
       }
     };
 
-    /** The cache: which keys need no work (done with at least today's models, or decided by a person). */
-    const known = async (f: CleanField, keys: string[]): Promise<Set<string>> => {
-      const out = new Set<string>();
-      for (let i = 0; i < keys.length; i += 5000) {
-        const r = await db.query<{ value_key: string; stage: number; status: string; pipeline: string }>(
-          "select value_key, stage, status, pipeline from public.directory_clean_values where field = $1 and value_key = any($2::text[])",
-          [f, keys.slice(i, i + 5000)],
-        );
-        for (const x of r.rows) {
-          // A person's decision stands; a value still on its way through (an interrupted run) carries on from its stage.
-          if (["accepted", "rejected", "undone"].includes(x.status) || x.stage < 3 || covers(x.pipeline, pipeline)) out.add(x.value_key);
-        }
-      }
-      return out;
+    /**
+     * The cache, as temp table aic_hit (key): the keys of `f` that need no work (decided by a person, still on their
+     * way through the pass, or worked out with at least today's models). One DuckDB statement for the whole field.
+     */
+    const hitsFor = async (c: DuckDBConnection, f: CleanField) => {
+      await loadDecided(db, c, layer.workRoot, { field: f, table: "aic_dec_f" });
+      await c.run(`create or replace temp table aic_hit as
+        select value_key as key from ${vc.sql()} where field = ${lit(f)} and (stage < 3 or ${coversSql("pipeline", pipeline)})
+        union select value_key from aic_dec_f`);
     };
 
     const rules = async () => {
@@ -451,66 +475,73 @@ export function makeLocalDirectoryAiClean(deps: AiCleanDeps) {
       for (const f of fieldsOn) {
         const file = join(work, `${f}.parquet`);
         if (!existsSync(file)) continue;
-        if (f === "company") {
-          await companyRules(file);
-          continue;
-        }
-        for (let off = 0; ; off += chunk) {
-          if (stop()) return;
-          const got = await withConn((c) => rows<Record<string, unknown>>(c, `select * from read_parquet(${lit(file)}) order by n desc, key limit ${chunk} offset ${off}`));
-          if (!got.length) break;
-          const items: (CleanItem & { ex: (string | null)[] })[] = got.map((r) =>
-            f === "place"
-              ? { key: String(r.key), value: [r.city, r.state, r.country].filter(Boolean).join(", "), rows: Number(r.n), place: { city: (r.city as string) ?? null, state: (r.state as string) ?? null, country: (r.country as string) ?? null }, ex: [] }
-              : { key: String(r.key), value: String(r.value), rows: Number(r.n), ex: [r.ex1 as string | null, r.ex2 as string | null] },
-          );
-          // A place with a street or house number is kept by a hash of its key, never its text (streetKey()).
-          for (const it of items) if (f === "place" && hasStreet(it.value)) it.key = streetKey(it.key);
-          const hit = await known(f, items.map((i) => i.key));
-          counts(f).cached += hit.size;
-          const todo = items.filter((i) => !hit.has(i.key));
-          const partial: PartialAnswers = new Map();
-          const r = rulesPhase(f, todo, partial);
-          const byKey = new Map(todo.map((i) => [i.key, i]));
-          const out: Row[] = r.verdicts.map((v) => {
-            const it = byKey.get(v.key)!;
-            if (!v.key.startsWith("h:")) return toRow(v, it, 3, 1, contextOf(f, it, it.ex));
-            // Only the cleaned place goes into the shared cache: no street, no postcode, no original text.
-            const s = v.suggestion as { city: string | null; state: string | null; country: string | null };
-            const clean = [s.city, s.state, s.country].filter(Boolean).join(", ") || "(no place)";
-            return toRow(v, { ...it, value: clean }, 3, 1, { place: s, street: true });
-          });
-          tally(f, out, "rules");
-          // A street address the rules couldn't settle stays as it is (it would need its text kept for the models).
-          r.rest = r.rest.filter((it) => !it.key.startsWith("h:"));
-          for (const [k] of partial) if (k.startsWith("h:")) partial.delete(k);
-          // What the rules left goes on to the models (stage 1), with any partial answer.
-          for (const it of r.rest) {
-            const pv = partial.get(it.key);
-            out.push(
-              pv
-                ? { ...toRow(pv, it, 1, 1, contextOf(f, it, byKey.get(it.key)!.ex)) }
-                : { ...toRow({ key: it.key, field: f, suggestion: null, method: "rule", confidence: 0, model: "", reason: "" } as Verdict, it, 1, 1, contextOf(f, it, byKey.get(it.key)!.ex)), cleaned_by: "none" },
+        await withConn(async (c) => {
+          await hitsFor(c, f);
+          if (f === "company") return companyRules(c, file);
+          // What's left to work on, most-used first (a place with a street is in the cache by the hash of its key).
+          const todo = join(work, `${f}-todo.parquet`);
+          await c.run(`copy (select w.*, row_number() over (order by w.n desc, w.key) as rn from read_parquet(${lit(file)}) w anti join aic_hit h on h.key = w.key
+              ${f === "place" ? "anti join aic_hit h2 on h2.key = 'h:' || sha256(w.key)" : ""} order by rn) to ${lit(todo)} (format parquet)`);
+          const left = Number((await rows<{ n: number }>(c, `select count(*) as n from read_parquet(${lit(todo)})`))[0]!.n);
+          counts(f).cached += Math.max(0, counts(f).found - left);
+          done += Math.max(0, counts(f).found - left);
+          for (let off = 0; off < left; off += chunk) {
+            if (stop()) return;
+            const got = await rows<Record<string, unknown>>(c, `select * from read_parquet(${lit(todo)}) where rn > ${off} and rn <= ${off + chunk} order by rn`);
+            if (!got.length) break;
+            const items: (CleanItem & { ex: (string | null)[] })[] = got.map((r) =>
+              f === "place"
+                ? { key: String(r.key), value: [r.city, r.state, r.country].filter(Boolean).join(", "), rows: Number(r.n), place: { city: (r.city as string) ?? null, state: (r.state as string) ?? null, country: (r.country as string) ?? null }, ex: [] }
+                : { key: String(r.key), value: String(r.value), rows: Number(r.n), ex: [r.ex1 as string | null, r.ex2 as string | null] },
             );
+            // A place with a street or house number is kept by a hash of its key, never its text (streetKey()).
+            for (const it of items) if (f === "place" && hasStreet(it.value)) it.key = streetKey(it.key);
+            const partial: PartialAnswers = new Map();
+            const r = rulesPhase(f, items, partial);
+            const byKey = new Map(items.map((i) => [i.key, i]));
+            const out: Row[] = r.verdicts.map((v) => {
+              const it = byKey.get(v.key)!;
+              if (!v.key.startsWith("h:")) return toRow(v, it, 3, 1, contextOf(f, it, it.ex));
+              // Only the cleaned place goes into the cache: no street, no postcode, no original text.
+              const s = v.suggestion as { city: string | null; state: string | null; country: string | null };
+              const clean = [s.city, s.state, s.country].filter(Boolean).join(", ") || "(no place)";
+              return toRow(v, { ...it, value: clean }, 3, 1, { place: s, street: true });
+            });
+            tally(f, out, "rules");
+            // A street address the rules couldn't settle stays as it is (it would need its text kept for the models).
+            r.rest = r.rest.filter((it) => !it.key.startsWith("h:"));
+            for (const [k] of partial) if (k.startsWith("h:")) partial.delete(k);
+            // What the rules left goes on to the models (stage 1), with any partial answer.
+            for (const it of r.rest) {
+              const pv = partial.get(it.key);
+              out.push(
+                pv
+                  ? { ...toRow(pv, it, 1, 1, contextOf(f, it, byKey.get(it.key)!.ex)) }
+                  : { ...toRow({ key: it.key, field: f, suggestion: null, method: "rule", confidence: 0, model: "", reason: "" } as Verdict, it, 1, 1, contextOf(f, it, byKey.get(it.key)!.ex)), cleaned_by: "none" },
+              );
+            }
+            await put(out, c, flushRules);
+            done += got.length;
+            stage(AI_CLEAN_STAGES[1]!, `${short(done)} of ${short(total)} values through the rules (${f})`, 15 + (done / total) * 15);
+            await breathe();
           }
-          await upsertValues(db, out);
-          done += got.length;
-          stage(AI_CLEAN_STAGES[1]!, `${short(done)} of ${short(total)} values through the rules (${f})`, 15 + (done / total) * 15);
-          await breathe();
-        }
+          await flushCache(c);
+        });
       }
+      await flushCache();
     };
 
-    const companyRules = async (file: string) => {
+    const companyRules = async (c: DuckDBConnection, file: string) => {
       // Whole groups at a time (a group's names are next to each other in the file), a few thousand groups per chunk, so
       // the engine stays responsive and memory stays flat on a large directory.
       type G = { evidence: "domain" | "place"; grp: string };
-      const total = Number((await withConn((c) => rows<{ n: number | null }>(c, `select max(gi) as n from read_parquet(${lit(file)})`)))[0]?.n ?? 0) || 1;
+      const total = Number((await rows<{ n: number | null }>(c, `select max(gi) as n from read_parquet(${lit(file)})`))[0]?.n ?? 0) || 1;
       const k = counts("company");
       for (let i = 1; i <= total; i += 1000) {
         if (stop()) return;
-        const got = await withConn((c) =>
-          rows<G & { key: string; value: string; n: number }>(c, `select evidence, grp, key, value, n from read_parquet(${lit(file)}) where gi between ${i} and ${i + 999}`),
+        const got = await rows<G & { key: string; value: string; n: number; hit: boolean }>(
+          c,
+          `select w.evidence, w.grp, w.key, w.value, w.n, h.key is not null as hit from read_parquet(${lit(file)}) w left join aic_hit h on h.key = w.key where w.gi between ${i} and ${i + 999}`,
         );
         const groups = new Map<string, CleanItem>();
         for (const r of got) {
@@ -523,9 +554,9 @@ export function makeLocalDirectoryAiClean(deps: AiCleanDeps) {
         const r = rulesPhase("company", [...groups.values()]);
         // Only names the rules have something to say about are values to work on (the group's own name, written as it
         // should be, and names that don't agree with it need nothing; e5 on those was worse than chance at the gate).
-        const hit = await known("company", r.verdicts.map((v) => v.key));
+        const hit = new Set(got.filter((x) => x.hit).map((x) => x.key));
         k.found += r.verdicts.length;
-        k.cached += hit.size;
+        k.cached += r.verdicts.filter((v) => hit.has(v.key)).length;
         const nameOf = new Map(got.map((x) => [x.key, x]));
         const out: Row[] = [];
         for (const v of r.verdicts) {
@@ -536,25 +567,26 @@ export function makeLocalDirectoryAiClean(deps: AiCleanDeps) {
         tally("company", out, "rules");
         if (THRESHOLDS.company.e5)
           for (const it of r.rest) if (!hit.has(it.key)) out.push({ ...toRow({ key: it.key, field: "company", suggestion: null, method: "rule", confidence: 0, model: "", reason: "" } as Verdict, it, 1, 1, contextOf("company", it, [])), cleaned_by: "none" });
-        await upsertValues(db, out);
+        await put(out, c, flushRules);
         stage(AI_CLEAN_STAGES[1]!, `${short(Math.min(i + 999, total))} of ${short(total)} company name groups through the rules`, 15 + (Math.min(i + 999, total) / total) * 15);
         await breathe();
       }
+      await flushCache(c);
     };
 
     // ------------------------------------------------------------------ 4. models, 6. qwen
-    const pending = async (f: CleanField, stageNo: number, limit: number, onlyNone = false): Promise<Row[]> =>
-      (
-        await db.query<Row>(
-          `select * from public.directory_clean_values where field = $1 and stage = $2 ${onlyNone ? "and status = 'none'" : ""} order by rows_seen desc, value_key limit $3`,
-          [f, stageNo, limit],
-        )
-      ).rows;
+    /** Moves every cached value at stage `from` on to stage `to` (one rewrite of the cache, only when there are any). */
+    const bumpStage = (from: number, to: number) =>
+      withConn(async (c) => {
+        await flushCache(c);
+        const n = Number((await rows<{ n: number }>(c, `select count(*) as n from ${vc.sql()} where stage = ${from}`))[0]!.n);
+        if (n) await vc.compact(c, { stage: `case when stage = ${from} then ${to} else stage end` });
+      });
 
     const modelStep = async () => {
       if (!models) {
         p.slow = "The local models aren't installed or can't run here: the rules' answers stand.";
-        await db.query("update public.directory_clean_values set stage = 2 where stage = 1");
+        await bumpStage(1, 2);
         return;
       }
       // Title embeddings also go to smart search's title store (one e5 pass for both).
@@ -570,18 +602,32 @@ export function makeLocalDirectoryAiClean(deps: AiCleanDeps) {
             },
           }
         : models;
-      const totalRow = await db.query<{ n: number }>("select count(*)::integer as n from public.directory_clean_values where stage = 1 and field = any($1::text[])", [fieldsOn]);
-      const total = Math.max(1, totalRow.rows[0]!.n);
+      // What's left per field, most-used first, as files (the cache changes under them as results are written; a value
+      // done in an earlier attempt is at stage 2 and isn't listed again).
+      const lists = await withConn(async (c) => {
+        await flushCache(c);
+        const out = {} as Record<CleanField, number>;
+        for (const f of fieldsOn) {
+          const file = join(work, `models-${f}.parquet`);
+          await c.run(`copy (select *, row_number() over (order by rows_seen desc, value_key) as rn from ${vc.sql()} where field = ${lit(f)} and stage = 1 order by rn) to ${lit(file)} (format parquet)`);
+          out[f] = Number((await rows<{ n: number }>(c, `select count(*) as n from read_parquet(${lit(file)})`))[0]!.n);
+        }
+        return out;
+      });
+      const total = Math.max(1, fieldsOn.reduce((n, f) => n + lists[f], 0));
       let done = 0;
       const tStart = Date.now();
       for (const f of fieldsOn) {
-        const batch = deps.modelBatch ?? (f === "place" ? 16 : 256);
+        const file = join(work, `models-${f}.parquet`);
         const what = f === "title" ? "titles by e5" : f === "industry" ? "industries by e5" : f === "place" ? "places by GLiNER" : "company names by e5";
-        for (;;) {
+        let off = 0;
+        while (off < lists[f]) {
           if (stop()) return;
           await gate();
           if (stop()) return;
-          const got = await pending(f, 1, batch);
+          const batch = Math.max(1, Math.floor(deps.batchFor?.(f) ?? deps.modelBatch ?? (f === "place" ? 16 : 256)));
+          const got = (await withConn((c) => rows<Record<string, unknown>>(c, `select * exclude (rn, seq) from read_parquet(${lit(file)}) where rn > ${off} and rn <= ${off + batch} order by rn`))).map(fromCache);
+          off += batch;
           if (!got.length) break;
           const items = got.map(itemOf);
           const partial: PartialAnswers = new Map(
@@ -597,20 +643,26 @@ export function makeLocalDirectoryAiClean(deps: AiCleanDeps) {
             else out.push({ ...r, stage: 2, pipeline, run_id: job.id, batch: 2 });
           }
           tally(f, out.filter((o) => settled.has(o.value_key)), "models");
-          await upsertValues(db, out);
+          await put(out, undefined, flushModels);
           done += got.length;
           const rate = done / Math.max(1, Date.now() - tStart);
           p.slow = Date.now() - t > 5000 * (batch / 16) ? `${what} is slow right now (${Math.round((Date.now() - t) / got.length)} ms a value)` : null;
           stage(AI_CLEAN_STAGES[2]!, `${short(done)} of ${short(total)} values · ${what}${rate > 0 ? ` · ${left((total - done) / rate)}` : ""}`, 35 + (done / total) * 40);
         }
       }
+      await flushCache();
     };
 
     const qwenStep = async () => {
       const max = deps.qwenMax ?? 50;
       if (models?.has.llm && sw.qwen) {
         for (const f of fieldsOn.filter((x) => x !== "company")) {
-          const got = await pending(f, 2, max, true);
+          const got = (
+            await withConn(async (c) => {
+              await flushCache(c);
+              return rows<Record<string, unknown>>(c, `select * exclude (seq) from ${vc.sql()} where field = ${lit(f)} and stage = 2 and status = 'none' order by rows_seen desc, value_key limit ${Math.max(0, Math.floor(max))}`);
+            })
+          ).map(fromCache);
           let done = 0;
           for (const r of got) {
             if (stop()) return;
@@ -620,13 +672,13 @@ export function makeLocalDirectoryAiClean(deps: AiCleanDeps) {
             const v = q.verdicts[0];
             const out = v ? toRow(v, itemOf(r), 3, 3, r.context) : { ...r, stage: 3, pipeline, run_id: job.id, batch: 3 };
             if (v) tally(f, [out], "qwen");
-            await upsertValues(db, [out]);
+            await put([out], undefined, flushModels);
             done++;
             stage(AI_CLEAN_STAGES[3]!, `Qwen on the ${short(got.length)} most-used ${f === "title" ? "titles" : f === "industry" ? "industries" : "places"} still unsure (${done} done)`, 80 + (done / Math.max(1, got.length)) * 15);
           }
         }
       }
-      await db.query("update public.directory_clean_values set stage = 3 where stage = 2");
+      await bumpStage(2, 3);
     };
 
     // ------------------------------------------------------------------ junk patterns
@@ -657,7 +709,10 @@ export function makeLocalDirectoryAiClean(deps: AiCleanDeps) {
            select reason, value_key, rows_seen, confidence, status, first_dataset, run_id
              from jsonb_to_recordset($1::jsonb) as x(reason text, value_key text, rows_seen integer, confidence real, status text, first_dataset uuid, run_id uuid)
            on conflict (reason, value_key) do update set rows_seen = excluded.rows_seen, updated_at = now(),
-             status = case when directory_clean_junk.status in ('accepted', 'rejected', 'undone') or directory_clean_junk.person_score is not null then directory_clean_junk.status else excluded.status end`,
+             status = case when directory_clean_junk.status in ('accepted', 'rejected', 'undone') or directory_clean_junk.person_score is not null then directory_clean_junk.status else excluded.status end
+           -- Nothing new: no write.
+           where directory_clean_junk.rows_seen is distinct from excluded.rows_seen
+              or (directory_clean_junk.status not in ('accepted', 'rejected', 'undone') and directory_clean_junk.person_score is null and directory_clean_junk.status is distinct from excluded.status)`,
           [JSON.stringify(part)],
         );
       }
@@ -687,11 +742,15 @@ export function makeLocalDirectoryAiClean(deps: AiCleanDeps) {
 
     // ------------------------------------------------------------------ 3, 5, 7. apply
     const apply = async (from: number, span: number) => {
+      await flushCache();
       stage(AI_CLEAN_STAGES[4]!, "Writing the applied suggestions", from);
+      const scopes = await loadScopes(db);
       const res = await dm.store.withLock(() =>
         withConn(async (c) => {
           const on = Object.fromEntries(CLEAN_FIELDS.map((f) => [f, sw[f]])) as Record<CleanField, boolean>;
-          const changed = await layer.write(c, db, on);
+          // The machine's results from the cache with people's decisions counted in (effective.ts): DuckDB, no paging.
+          await loadDecided(db, c, layer.workRoot);
+          const changed = await layer.write(c, effectiveSql(vc, scopes), on);
           const flags = await layer.writeFlags(c, db, sw.junk);
           const n = Object.values(changed).reduce((a, b) => a + b, 0);
           let refreshed = 0;
@@ -718,29 +777,40 @@ export function makeLocalDirectoryAiClean(deps: AiCleanDeps) {
       return res;
     };
 
-    /**
-     * After a phase that wrote many values: VACUUM the table once. PGlite has no autovacuum, and the window's vacuum
-     * waits for a quiet minute that a long run never leaves; until then every later read (the apply step pages through
-     * all applied values) cleans up the dead row versions it meets, and with data checksums on each page it touches
-     * goes into the write-ahead log again.
-     */
-    const tidy = async (why: string) => {
-      const t = Date.now();
-      try {
-        await db.query("vacuum (analyze) public.directory_clean_values");
-        deps.log?.info("directory ai clean-up: vacuumed its values", { job: job.id, after: why, ms: Date.now() - t });
-      } catch (e) {
-        deps.log?.warn("directory ai clean-up: vacuum failed", { job: job.id, error: e instanceof Error ? e.message : String(e) });
-      }
-    };
-
     // ------------------------------------------------------------------ the run
+    // Each phase's length goes to climbOS's log (and the job's progress), so a slow one shows which.
+    const took = (p.took ??= {});
+    let phaseAt = Date.now();
+    const timed = (ph: Phase | "move") => {
+      const secs = Math.round((Date.now() - phaseAt) / 100) / 10;
+      took[ph] = Math.round(((took[ph] ?? 0) + secs) * 10) / 10;
+      deps.log?.info("directory ai clean-up: phase done", { job: job.id, phase: ph, secs, total_secs: took[ph] });
+      phaseAt = Date.now();
+    };
     try {
       const at = (ph: Phase) => PHASES.indexOf(p.phase) <= PHASES.indexOf(ph);
       const next = async (ph: Phase) => {
+        timed(p.phase);
         p.phase = ph;
         await save();
       };
+      // 0. Machine results still in Postgres go to the cache first (the one-time move for an older install, or rows a
+      // teammate's older climbOS synced in), so every step after reads one place.
+      if (p.move ? p.move.step !== "done" : await machineRowsLeft(db)) {
+        p.move ??= freshMove();
+        const done = await moveToCache({
+          db,
+          cache: vc,
+          connect: () => dm.connect(),
+          progress: p.move,
+          save: () => save(true),
+          onStage: (detail, fraction) => stage(mode === "apply" ? AI_CLEAN_STAGES[4]! : AI_CLEAN_STAGES[0]!, detail, fraction * (mode === "apply" ? 90 : 5)),
+          stop,
+          log: deps.log,
+        });
+        timed("move");
+        if (!done) throw new Error("stopped");
+      }
       if (mode === "run") {
         if (at("collect")) {
           await collect();
@@ -751,7 +821,6 @@ export function makeLocalDirectoryAiClean(deps: AiCleanDeps) {
           await rules();
           await junk();
           if (stop()) throw new Error("stopped");
-          await tidy("rules");
           await next("apply1");
         }
         if (at("apply1")) {
@@ -761,7 +830,6 @@ export function makeLocalDirectoryAiClean(deps: AiCleanDeps) {
         if (at("models")) {
           await modelStep();
           if (stop()) throw new Error("stopped");
-          await tidy("models");
           await next("apply2");
         }
         if (at("apply2")) {
@@ -775,6 +843,7 @@ export function makeLocalDirectoryAiClean(deps: AiCleanDeps) {
         }
       }
       await apply(95, 5);
+      timed("final");
       clearInterval(tick);
       await lastWrite;
       if (!p.history.includes(p.stage)) p.history.push(p.stage);
@@ -793,10 +862,12 @@ export function makeLocalDirectoryAiClean(deps: AiCleanDeps) {
         JSON.stringify(p),
       ]);
       rmSync(work, { recursive: true, force: true });
-      deps.log?.info("directory ai clean-up done", { job: job.id, mode, secs, fields: p.fields });
+      deps.log?.info("directory ai clean-up done", { job: job.id, mode, secs, took: p.took, fields: p.fields });
     } catch (e) {
       clearInterval(tick);
       await lastWrite;
+      // What's worked out and still in memory goes to the cache (a stop or a quit carries on from it).
+      await flushCache().catch((err: unknown) => deps.log?.warn("directory ai clean-up: couldn't save the last results", { job: job.id, error: String(err) }));
       const message = e instanceof Error ? e.message : String(e);
       if (stopped) {
         // Staff stopped it: what's done stays (every value saved is reused), the work files go.

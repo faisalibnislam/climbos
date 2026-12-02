@@ -34,6 +34,27 @@ describe("crontab", () => {
 });
 
 describe("job runner", () => {
+  it("leaves the Rust runner's kinds alone: never claimed, their locks kept at start", async () => {
+    const db = await testDb();
+    const ran: string[] = [];
+    const core = new JobRunnerCore(db, { mine: async () => void ran.push("mine"), rusty: async () => void ran.push("rusty") }, quiet, { foreign: ["rusty"] });
+    await db.exec("create schema if not exists graphile_worker");
+    await core.start();
+    await db.query("insert into graphile_worker.local_jobs (task_identifier, locked_at) values ('rusty', now())");
+    await core.add("rusty", {});
+    await core.add("mine", {});
+    await until(() => ran.includes("mine"));
+    await new Promise((r) => setTimeout(r, 200));
+    expect(ran).toEqual(["mine"]);
+    await core.stop(200);
+    // A restart hands back only its own kinds' locks.
+    const again = new JobRunnerCore(db, {}, quiet, { foreign: ["rusty"] });
+    await again.start();
+    const locked = await db.query<{ n: number }>("select count(*)::int as n from graphile_worker.local_jobs where task_identifier = 'rusty' and locked_at is not null");
+    expect(locked.rows[0]!.n).toBe(1);
+    await again.stop(200);
+  });
+
   it("spreads the launch backlog out: one at a time, spaced, then back to full concurrency", async () => {
     const db = await testDb();
     const starts: number[] = [];

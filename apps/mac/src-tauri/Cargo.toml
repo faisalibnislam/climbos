@@ -68,9 +68,14 @@ hickory-resolver = { version = "=0.26.3", default-features = false, features = [
 tokio-postgres = { version = "0.7", default-features = false, features = ["runtime"] }
 deadpool-postgres = { version = "0.14", default-features = false, features = ["rt_tokio_1"] }
 bytes = "1"
-# Team sync, the cloud relay and sign-in in Rust (src/sync/, src/account/, src/runtime/; docs/native-rust-plan.md
-# Phase 3): AES-256-GCM, HKDF-SHA-256, SHA-256 and HMAC from ring, already in the tree through rustls (no new crate).
+# --- The API in Rust (src/api/, native-api): session tokens (ES256) and secret sealing (AES-256-GCM) with ring,
+# already in the tree through rustls; the login Keychain through security-framework (also already in the tree).
 ring = "0.17"
+security-framework = "3"
+# The job runner's crontab in local time (already in the tree through Tauri).
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+# --- end native-api
+# --- native-sync: team sync, the relay and sign-in (src/sync/, src/account/, src/runtime/) use ring above too.
 # The Directory: DuckDB, imports, clean-up rules and the Tantivy index (directory/, stage 2).
 climbos-directory = { path = "directory" }
 

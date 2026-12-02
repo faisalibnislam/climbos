@@ -17,6 +17,7 @@ import { WorkingSpace } from "./working-space";
 import { platformSecrets, type SecretStore } from "./secrets";
 import type { CleanModels } from "@climbos/leads/directory-clean";
 import { makeLocalDirectoryAiClean, queueAiClean, type CleanThrottle } from "./ai-clean/job";
+import { queueAiCleanMove } from "./ai-clean/move";
 import { DirectoryStore } from "./store";
 import { makeLocalPromoteExtras, queuePromoteExtras } from "./promote";
 import { boostLog, stepTime } from "../compute/boost";
@@ -96,6 +97,8 @@ export async function openLocalDirectory(opts: {
   model.startAutoApply();
   // Job start dates and geo locations an earlier import could only keep as extras are promoted once, in the background.
   if (store.manifest.people) void queuePromoteExtras(opts.pg.db, root).catch((e: unknown) => opts.log.warn("promote extras: not queued", { error: String(e) }));
+  // AI clean-up values an older climbOS kept in the database move to files, once, in the background (ai-clean/move.ts).
+  void queueAiCleanMove(opts.pg.db).catch((e: unknown) => opts.log.warn("ai clean-up move: not queued", { error: String(e) }));
   // Directories built before stage 2 get their keyword index in the background.
   void model.ensureText().catch((e: unknown) => opts.log.warn("search index build failed", { error: String(e) }));
   // Saved database connections: details in a file, passwords in the Keychain.
