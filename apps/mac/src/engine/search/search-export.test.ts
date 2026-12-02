@@ -84,8 +84,12 @@ const FILES: [string, () => string][] = [
   ["lexicon.json", lexiconJson],
   ["tables.json", tablesJson],
   ["seed-values.json", seedValuesJson],
-  ["places.tsv", placesTsv],
 ];
+
+/** The place list's gzip as the TypeScript ships it (the Rust side unpacks it with flate2 when it is first needed). */
+export function placesGz(): Buffer {
+  return Buffer.from(PLACES_GZ_BASE64, "base64");
+}
 
 describe("smart search's data for the Rust side", () => {
   for (const [name, make] of FILES)
@@ -95,4 +99,11 @@ describe("smart search's data for the Rust side", () => {
       if (process.env.UPDATE_SEARCH_DATA) writeFileSync(file, fresh);
       expect(readFileSync(file, "utf8") === fresh, `${name} is stale: run with UPDATE_SEARCH_DATA=1 to rewrite it`).toBe(true);
     });
+  it("places.tsv.gz is up to date with the TypeScript", () => {
+    const file = join(DIR, "places.tsv.gz");
+    if (process.env.UPDATE_SEARCH_DATA) writeFileSync(file, placesGz());
+    expect(readFileSync(file).equals(placesGz()), "places.tsv.gz is stale: run with UPDATE_SEARCH_DATA=1 to rewrite it").toBe(true);
+    // What the Rust side reads once unpacked.
+    expect(gunzipSync(readFileSync(file)).toString("utf8")).toBe(placesTsv());
+  });
 });

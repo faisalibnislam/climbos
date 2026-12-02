@@ -536,6 +536,10 @@ pub fn handle(command: &str, params: &Value, emit: &dyn Fn(Value)) -> Result<Val
             download::cancel(Path::new(params.get("dest").and_then(Value::as_str).ok_or("Missing dest.")?));
             Ok(json!({}))
         }
+        // The Rust models manager (native_models.rs): a model call's use or error from the window or the engine, and the
+        // window's quality-gate progress.
+        "models.note" => Ok(crate::native_models::note(params)),
+        "models.gate_progress" => Ok(crate::native_models::gate_progress(params)),
         "models.remove" => download::remove(Path::new(params.get("path").and_then(Value::as_str).ok_or("Missing path.")?)),
         other => Err(format!("The app doesn't know {other:?}.")),
     }

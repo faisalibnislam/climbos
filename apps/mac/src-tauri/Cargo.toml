@@ -76,7 +76,7 @@ ring = "0.17"
 security-framework = "3"
 # The job runner's crontab in local time (already in the tree through Tauri).
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
-# The rank file's gzip (api/endpoints/ranks.rs); already in the tree.
+# The rank file's gzip (api/endpoints/ranks.rs) and the search place list (search/places.rs); already in the tree.
 flate2 = "1"
 # The assistant's masking needs look-around (JavaScript's patterns, packages/plan/src/assistant/mask.ts); already in the tree.
 fancy-regex = "0.17"

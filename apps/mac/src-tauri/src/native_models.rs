@@ -1,8 +1,8 @@
 //! The native-models slice switched on (docs/native-rust-plan.md section 3): the models manager, smart search and its
-//! value indexer, the alerts notifier, and the boost governor's inputs, running in Rust instead of the Node engine.
+//! value indexer, the alerts notifier, Admin › Devices' local compute (compute_api.rs), and the boost governor's inputs, running in Rust instead of the Node engine.
 //!
 //! Who runs them is decided once, when PostgreSQL has settled (lib.rs `start`): on native PostgreSQL Rust does, and
-//! the engine is told so (`CLIMBOS_RUST_OWNS=models,search,alerts`) and leaves them alone; on PGlite the engine runs
+//! the engine is told so (`CLIMBOS_RUST_OWNS=models,search,alerts,compute`) and leaves them alone; on PGlite the engine runs
 //! them as before and the Rust routes aren't asked (api::handles needs native PostgreSQL). So the two never both run.
 //!
 //! The `/__climbos/models*` routes and the search RPCs are registered with the API router (`register`).
@@ -30,10 +30,15 @@ use crate::models::manager::{
 /// What Rust runs here (empty: the engine runs everything, as before).
 static OWNED: OnceLock<Vec<&'static str>> = OnceLock::new();
 static MANAGER: OnceLock<Arc<Manager>> = OnceLock::new();
+/// The quality gate running now in the window: where its progress goes (the manager's bar).
+static GATE_PROGRESS: std::sync::Mutex<Option<crate::models::manager::core::GateProgress>> = std::sync::Mutex::new(None);
+/// A save of the manager's state is scheduled (notes of use and errors are saved within a minute, as the engine did).
+static SAVE_SOON: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static COMPUTE: OnceLock<Arc<crate::compute_api::LocalCompute>> = OnceLock::new();
 
 /// Decides once: on native PostgreSQL, Rust owns the models manager, smart search and the alerts notifier.
 pub fn owned() -> &'static [&'static str] {
-    OWNED.get_or_init(|| if crate::db::service().is_ok() { vec!["models", "search", "alerts"] } else { vec![] })
+    OWNED.get_or_init(|| if crate::db::service().is_ok() { vec!["models", "search", "alerts", "compute"] } else { vec![] })
 }
 
 /// `CLIMBOS_RUST_OWNS` for the engine (lib.rs start_engine).
@@ -50,8 +55,11 @@ pub fn manager() -> Option<Arc<Manager>> {
     MANAGER.get().cloned()
 }
 
-/// This Mac's device id in the team (`<data>/team.json`), if it has joined one.
+/// This Mac's device id in the team: the Rust runtime's team, else `<data>/team.json`.
 fn device_id(data: &Path) -> Option<String> {
+    if let Some(t) = crate::runtime::get().and_then(|r| r.team()) {
+        return Some(t.device_id);
+    }
     let text = std::fs::read_to_string(data.join("team.json")).ok()?;
     serde_json::from_str::<Value>(&text).ok()?.get("deviceId")?.as_str().map(str::to_string)
 }
@@ -97,8 +105,19 @@ pub fn start(app: &AppHandle, data: PathBuf) {
         m.load().await;
         m.start();
     });
+    start_compute(&manager, db.clone(), data.clone());
     start_search(Arc::clone(&service), data.clone(), launched_at);
     start_alerts(app, db);
+}
+
+/// Admin › Devices' side of this Mac: its pause to the idle monitor, and the capability report (compute_api.rs).
+fn start_compute(manager: &Arc<Manager>, db: crate::query::Db, data: PathBuf) {
+    let m = Arc::clone(manager);
+    let models: Arc<dyn Fn() -> Vec<String> + Send + Sync> = Arc::new(move || m.entries().into_iter().filter(|e| m.d.service.installed(e)).map(|e| e.name).collect());
+    let dir = data.clone();
+    let compute = crate::compute_api::LocalCompute::new(db, Arc::new(crate::compute_api::AppMonitor), Arc::new(move || device_id(&dir)), data, models);
+    compute.start(log("compute"));
+    let _ = COMPUTE.set(compute);
 }
 
 fn start_search(service: Arc<Service>, data: PathBuf, launched_at: i64) {
@@ -125,7 +144,9 @@ fn start_search(service: Arc<Service>, data: PathBuf, launched_at: i64) {
         })
     });
     let small = crate::api::ctx().map(crate::search::small_from_db);
-    let _ = start_indexer(data, embed, can_run, None, small, Some(log("search")));
+    // The Directory's titles once native-directory provides its side (search::directory_titles::provide).
+    let titles: Arc<dyn crate::search::values::TitleSource> = crate::search::directory_titles::ProvidedTitles::new(&data);
+    let _ = start_indexer(data, embed, can_run, Some(titles), small, Some(log("search")));
 }
 
 fn start_alerts(app: &AppHandle, db: crate::query::Db) {
@@ -177,6 +198,35 @@ pub fn input() {
     climbos_directory::boost::governor().input();
 }
 
+// ------------------------------------------------------------------------------------------------ notes from model calls
+
+/// `models.note {name, error?}`: a model call in the window or the engine used `name` (and failed with `error`). Errors
+/// count toward the automatic rollback after a switch (three in seven days put the previous version back).
+pub fn note(params: &Value) -> Value {
+    let Some(m) = manager() else { return json!({ "noted": false }) };
+    let Some(name) = params.get("name").and_then(Value::as_str).filter(|n| !n.is_empty()) else { return json!({ "noted": false }) };
+    match params.get("error").and_then(Value::as_str) {
+        Some(e) => m.note_error(name, e),
+        None => m.note_used(name),
+    }
+    if !SAVE_SOON.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+            SAVE_SOON.store(false, std::sync::atomic::Ordering::SeqCst);
+            m.save_if_dirty().await;
+        });
+    }
+    json!({ "noted": true })
+}
+
+/// `models.gate_progress {done, total, what, slow}`: the window's quality gate moving the manager's bar.
+pub fn gate_progress(params: &Value) -> Value {
+    let Some(p) = GATE_PROGRESS.lock().unwrap().clone() else { return json!({ "running": false }) };
+    let n = |k: &str| params.get(k).and_then(Value::as_u64).unwrap_or(0);
+    p(n("done"), n("total"), params.get("what").and_then(Value::as_str).unwrap_or(""), params.get("slow").and_then(Value::as_str));
+    json!({ "running": true })
+}
+
 // ------------------------------------------------------------------------------------------------ the quality gate
 
 /// The models quality gate, run by the background window (src/window/models-gate.ts) over the bridge: the AI features'
@@ -204,9 +254,13 @@ impl GateRunner for WindowGate {
                 return Err(GateError::Stopped);
             }
             (input.progress)(0, 1, &format!("Quality check for {}", input.name), None);
+            // The window sends its progress with `models.gate_progress` while it runs.
+            *GATE_PROGRESS.lock().unwrap() = Some(Arc::clone(&input.progress));
             let params = json!({ "name": input.name, "tier": input.tier, "bytes": input.bytes, "params": input.params, "activeParams": input.active_params, "gguf": input.gguf.display().to_string(), "features": input.features });
             // A gate runs every labelled example through the model: allow it hours.
-            let v = self.ask("window.models.gate", params, std::time::Duration::from_secs(6 * 3600)).await.map_err(GateError::Failed)?;
+            let v = self.ask("window.models.gate", params, std::time::Duration::from_secs(6 * 3600)).await;
+            *GATE_PROGRESS.lock().unwrap() = None;
+            let v = v.map_err(GateError::Failed)?;
             if (input.stopped)() {
                 return Err(GateError::Stopped);
             }
@@ -227,7 +281,31 @@ async fn models_route(req: crate::api::Request) -> Result<Reply, ApiError> {
     Ok(Reply::json(status, out))
 }
 
+async fn compute_route(req: crate::api::Request) -> Result<Reply, ApiError> {
+    req.caller.signed_in()?;
+    let Some(compute) = COMPUTE.get().cloned() else { return Ok(Reply::message(503, "Still starting.")) };
+    let is_admin = req.ctx.query_as(&req.caller, "select public.is_team_admin() as ok", &[]).await.map(|r| r.first().and_then(|x| x.get("ok")).and_then(Value::as_bool) == Some(true)).unwrap_or(false);
+    let relay = crate::api::budget::app_relay();
+    let r2 = Arc::clone(&relay);
+    let deps = crate::compute_api::ApiDeps {
+        db: compute.db.clone(),
+        this_device: (compute.device_id)(),
+        compute: Some(compute),
+        budget: Some(Arc::new(move || {
+            let r = Arc::clone(&relay);
+            Box::pin(async move { r.status().await })
+        })),
+        last_refusal: Arc::new(move || r2.last_refusal.lock().unwrap().clone()),
+        is_admin,
+        email: req.caller.email().map(str::to_string),
+    };
+    let body = req.json()?;
+    let (status, out) = crate::compute_api::compute_api(&req.method, &body, &deps).await;
+    Ok(Reply::json(status, out))
+}
+
 pub fn register(r: &mut Router) {
+    r.any("/__climbos/devices/compute", compute_route);
     r.any("/__climbos/models", models_route);
     r.prefix("/__climbos/models/", models_route);
     crate::search::register(r);
@@ -242,7 +320,7 @@ mod tests {
     #[test]
     fn the_routes_and_rpcs_are_registered() {
         let r = crate::api::build();
-        for (m, p) in [("GET", "/__climbos/models"), ("POST", "/__climbos/models/install"), ("GET", "/__climbos/models/voice"), ("POST", "/__climbos/models/voice/transcribe")] {
+        for (m, p) in [("GET", "/__climbos/devices/compute"), ("GET", "/__climbos/models"), ("POST", "/__climbos/models/install"), ("GET", "/__climbos/models/voice"), ("POST", "/__climbos/models/voice/transcribe")] {
             assert!(r.find(m, p).is_some(), "{m} {p}");
         }
         let rpcs = r.rpc_names();
@@ -261,6 +339,19 @@ mod tests {
         // No manager in tests: the page is told the app is still starting, as the engine said.
         let out = block(r.answer(req(&ctx, "GET", "/__climbos/models/voice", "", person())));
         assert_eq!((out.status, out.body_json()), (503, json!({ "message": "Still starting." })));
+    }
+
+    #[test]
+    fn the_window_gates_progress_moves_the_bar_and_notes_wait_for_the_manager() {
+        let seen = Arc::new(std::sync::Mutex::new(vec![]));
+        let s2 = Arc::clone(&seen);
+        *GATE_PROGRESS.lock().unwrap() = Some(Arc::new(move |done, total, what: &str, slow: Option<&str>| s2.lock().unwrap().push((done, total, what.to_string(), slow.map(str::to_string)))));
+        assert_eq!(gate_progress(&json!({ "done": 3, "total": 40, "what": "Example 3 of 39: plan explain", "slow": null })), json!({ "running": true }));
+        assert_eq!(*seen.lock().unwrap(), vec![(3, 40, "Example 3 of 39: plan explain".to_string(), None)]);
+        *GATE_PROGRESS.lock().unwrap() = None;
+        assert_eq!(gate_progress(&json!({ "done": 4 })), json!({ "running": false }));
+        // No manager in tests (PGlite, or still starting): notes are let go.
+        assert_eq!(note(&json!({ "name": "qwen3.5-4b", "error": "bad" })), json!({ "noted": false }));
     }
 
     #[test]

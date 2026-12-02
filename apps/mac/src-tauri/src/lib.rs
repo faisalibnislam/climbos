@@ -71,6 +71,7 @@ pub mod account;
 pub mod runtime;
 // --- native-models slice: error tracking, alerts notifier, smart search (docs/native-rust-plan.md section 3) ---
 mod alert_notifier;
+pub mod compute_api;
 mod error_tracking;
 pub mod native_models;
 pub mod query;
