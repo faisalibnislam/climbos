@@ -8,7 +8,7 @@ use super::tables::{static_re, tables};
 use super::text::strip_marks;
 
 /// industries.ts's norm(): lower case, "&" as "and", letters and digits only, filler words ("industry") out.
-fn norm(s: &str) -> String {
+pub(crate) fn norm(s: &str) -> String {
     let t = tables();
     let k = lower(&strip_marks(s)).replace('&', " and ");
     let k = static_re!("[^a-z0-9]+").replace_all(&k, " ");
@@ -17,7 +17,7 @@ fn norm(s: &str) -> String {
 }
 
 /// singular(): "restaurants" -> "restaurant".
-fn singular(s: &str) -> String {
+pub(crate) fn singular(s: &str) -> String {
     tables().industry_singular.replace_all(s, "${1}").into_owned()
 }
 
