@@ -28,6 +28,7 @@ pub mod topics;
 // --- native-topics: topic groups and look-alikes (topic_refresh, topic_rebuild) and the profile re-rank.
 pub mod topic_groups;
 pub mod topic_task;
+pub mod rerank;
 #[cfg(test)]
 mod topic_parity;
 // --- end native-topics

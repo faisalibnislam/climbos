@@ -253,6 +253,9 @@ pub const TASKS: &[(&str, TaskFn)] = &[
     // companies, and Regroup now.
     ("topic_refresh", intel::topic_task::topic_refresh),
     ("topic_rebuild", intel::topic_task::topic_rebuild),
+    // The re-rank after a business profile change (apps/worker/src/tasks/business-profile-rerank.ts): fit, signal
+    // relevance, scores and opportunities, only the stages the change affects.
+    ("profile_rerank", intel::rerank::profile_rerank),
     // --- end native-topics
     // The outreach engine's sends (apps/worker/src/outreach/engine.ts sendNext; native-outreach): one email at most per
     // run, only for campaigns whose approval still matches.

@@ -150,6 +150,7 @@ import {
   lookalikes, minClusterSizeFor, nearestGroup, TermCounter, textLanguage, topicTextHash, topicTokens, type TopicSource,
 } from "../../../../packages/leads/src/topics/index";
 import type { Topic as IntelTopic } from "../../../../packages/leads/src/intel/index";
+import { hashOf, rerankPercent, rerankPlan, type RerankStage } from "../../../../packages/leads/src/business-profile/index";
 // --- end native-topics
 
 vi.mock("@climbos/platform/mail", async () => await import("../../../../packages/platform/src/mail"));
@@ -734,6 +735,11 @@ const FUNCTIONS: Record<string, Record<string, (input: never) => unknown>> = {
       [...lookalikes({ ids: i.ids, data: Int8Array.from(i.rows.flat()), dims: i.dims }, i.seeds)].map(([id, l]) => ({ id, ...l })),
     groupLabelPrompt: (i: { terms: string[]; examples: string[] }) => groupLabelPrompt(i.terms, i.examples),
     minClusterSizeFor: (xs: number[]) => xs.map(minClusterSizeFor),
+  },
+  "profiles.json": {
+    hashOf: (s: string) => hashOf(s),
+    rerankPlan: (i: { hashes: { fit: string; relevance: string; opportunities: string; terms: string }; stored: Record<string, string> | null }) => rerankPlan({ hashes: i.hashes }, i.stored),
+    rerankPercent: (i: { plan: RerankStage[]; stage: RerankStage; share: number }) => rerankPercent(i.plan, i.stage, i.share),
   },
   // --- end native-topics
   "notification-emails.json": {
