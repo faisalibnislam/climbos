@@ -7,8 +7,14 @@ import { ShellFilesBackend } from "./pg-files";
 import { ShellDirectFS, xhrTransport } from "./pg-direct";
 import { parkAt } from "./mem-trace";
 import { shell } from "./shell";
+import { dbStatus, nativeLocalPg } from "./db-native";
 
-// The workspace database in the background window: PGlite on its in-memory
+// The workspace database in the background window. Since 1.5.00 it's native PostgreSQL, run by the shell
+// (src-tauri/src/postgres.rs) and reached through its database service (db-native.ts); the shell also moves a PGlite
+// database over once. Until that move has happened, if native PostgreSQL can't start or the move fails, the window
+// falls back to what follows (kept for this release only):
+//
+// PGlite on its in-memory
 // filesystem, saved to `<data>/pg` by the shell after every query (pg-files.ts),
 // with the bundled migrations. These are the Node engine's own files, so an
 // existing Mac's database opens as it is. The first time the window opens a
@@ -27,11 +33,24 @@ export const WINDOW_PG_INITIAL_MEMORY = 32 * 1024 * 1024;
  */
 export const WINDOW_PG_SETTINGS = ["-c", "shared_buffers=16MB"];
 
-export type WindowDb = { pg: LocalPg; backend: ShellFilesBackend | null; adoptedFrom: string | null; fsStats: () => ShellDirectFS["stats"] | null };
+export type WindowDb = { pg: LocalPg; backend: ShellFilesBackend | null; adoptedFrom: string | null; fsStats: () => ShellDirectFS["stats"] | null; native: boolean };
 
 type RuntimeFile = { adoptedAt?: string; backup?: string };
 
 export async function openWindowDb(setLaunch: (p: LaunchProgress) => void, pgFs: "direct" | "memfs" = "direct"): Promise<WindowDb> {
+  // The shell starts native PostgreSQL before this window (and moves a PGlite database over first); wait for it.
+  const status = await dbStatus(true).catch((e: unknown) => ({ state: "fallback" as const, detail: `No database service: ${String(e)}` }));
+  if (status.state === "ready") {
+    console.log("[db] native PostgreSQL");
+    return { pg: nativeLocalPg(), backend: null, adoptedFrom: null, fsStats: () => null, native: true };
+  }
+  if (status.state === "failed") throw new Error(`The database couldn't start: ${status.detail}`);
+  console.log(`[db] on PGlite: ${status.detail}`);
+  return openPglite(setLaunch, pgFs);
+}
+
+/** The PGlite fallback (1.2's database), for a Mac whose data hasn't moved to native PostgreSQL. */
+async function openPglite(setLaunch: (p: LaunchProgress) => void, pgFs: "direct" | "memfs"): Promise<WindowDb> {
   const state = JSON.parse((await shell.readFile("window-runtime.json")) ?? "{}") as RuntimeFile;
   let adoptedFrom: string | null = null;
   if (!state.adoptedAt) {
@@ -92,7 +111,7 @@ export async function openWindowDb(setLaunch: (p: LaunchProgress) => void, pgFs:
       created_at timestamptz not null default now(), attempts int not null default 0, rejected_reason text
     );
   `);
-  return { pg, backend, adoptedFrom, fsStats: () => (fs instanceof ShellDirectFS ? fs.stats : null) };
+  return { pg, backend, adoptedFrom, fsStats: () => (fs instanceof ShellDirectFS ? fs.stats : null), native: false };
 }
 
 /** A statement this slow (waiting for its turn included: PGlite runs one at a time) goes to climbOS's log. */

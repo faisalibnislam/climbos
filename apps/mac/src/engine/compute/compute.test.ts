@@ -2,13 +2,14 @@
 // may change what, the team's defaults), how they reach the shell's idle
 // monitor and travel to teammates through sync, the stop events phase 2 will
 // hang off, and the capability report that is written only when it changes.
-import { PGlite } from "@electric-sql/pglite";
+import type { PGlite } from "@electric-sql/pglite";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { ShellClient, ShellEvent } from "../shell";
 import { applyChanges, changesSince, installSync } from "../sync/store";
 import { computeApi, type ComputeApiDeps } from "./api";
 import { LocalCompute, reportOf, type ShellCapability, type ShellStatus } from "./capability";
 import { allControls, BUILT_IN, setControls, TEAM_DEFAULTS_ID, type Query } from "./controls";
+import { emptyDatabase } from "../../../../../tests/db";
 
 const MAC_A = "aaaaaaaa00000001";
 const MAC_B = "bbbbbbbb00000002";
@@ -50,7 +51,7 @@ function fakeShell(cap: Partial<ShellCapability> = {}) {
 }
 
 async function mac(deviceId: string) {
-  const db = new PGlite();
+  const db = await emptyDatabase();
   await installSync(db, deviceId);
   await db.query("insert into climbos_team.devices (device_id, name, is_sender) values ($1, 'Mac A', true), ($2, 'Mac B', false)", [MAC_A, MAC_B]);
   const query: Query = (text, params) => db.query(text, params) as never;

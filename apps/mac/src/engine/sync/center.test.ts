@@ -1,9 +1,10 @@
-import { PGlite } from "@electric-sql/pglite";
+import type { PGlite } from "@electric-sql/pglite";
 import { describe, expect, it } from "vitest";
 import type { SyncState } from "../protocol";
 import { SyncCenter, syncCenterApi, type Caller, type RelayFacts, type SyncCenterDeps } from "./center";
 import { applyChanges, installSync } from "./store";
 import { noteArrived, resetArrivals } from "./arrivals";
+import { emptyDatabase } from "../../../../../tests/db";
 
 const WS = "11111111-1111-1111-1111-111111111111";
 const OTHER_WS = "22222222-2222-2222-2222-222222222222";
@@ -13,7 +14,7 @@ const admin: Caller = { role: "authenticated", claims: { sub: ANA } };
 const member: Caller = { role: "authenticated", claims: { sub: BEN } };
 
 async function mac(device = "mac-a") {
-  const db = await PGlite.create();
+  const db = await emptyDatabase();
   await db.exec(`
     create table public.workspaces (id uuid primary key, slug text not null);
     create table public.profiles (id uuid primary key, email text not null, full_name text, last_workspace_id uuid);

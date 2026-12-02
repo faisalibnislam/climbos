@@ -38,6 +38,11 @@ mod app_scheme;
 mod background;
 mod compute;
 mod datalock;
+// Native PostgreSQL: the server (postgres.rs), the one-time move from PGlite (postgres_move.rs) and the database
+// service everything else uses (db/).
+pub mod db;
+mod postgres;
+mod postgres_move;
 mod logfile;
 mod mdns;
 mod mail;
@@ -188,6 +193,8 @@ fn start_engine(app: &AppHandle) -> Result<(), String> {
         .env("CLIMBOS_DATA_DIR", data_dir)
         // Tells the engine it can ask this shell for native dialogs (pick_file below).
         .env("CLIMBOS_SHELL", "tauri")
+        // Native PostgreSQL's socket, when it's the database (postgres.rs); the engine connects to it with `pg`.
+        .envs(postgres::engine_env())
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::inherit());
@@ -292,6 +299,8 @@ fn quit_cleanly(app: &AppHandle, code: Option<i32>) {
         let t0 = Instant::now();
         let closed = background::close_database(&app, Duration::from_secs(10));
         eprintln!("[quit] database {} in {} ms", if closed { "closed" } else { "not closed (timed out)" }, t0.elapsed().as_millis());
+        // Native PostgreSQL: a fast shutdown once nothing uses it (postgres.rs).
+        postgres::shutdown(Duration::from_secs(10));
         if code == Some(tauri::RESTART_EXIT_CODE) {
             app.restart();
         } else {
@@ -627,6 +636,16 @@ pub fn run() {
             // The page reader, the local models and DuckDB for the window's tasks (background.rs bg_shell, stage 5).
             background::bg_shell,
             background::bg_db_closed,
+            // The database service for the background window (db/, native PostgreSQL).
+            db::db_status,
+            db::db_query_as,
+            db::db_exec,
+            db::db_tx_begin,
+            db::db_tx_query,
+            db::db_tx_exec,
+            db::db_tx_commit,
+            db::db_tx_rollback,
+            db::db_listen,
         ])
         .setup(|app| {
             // The window's first page; if the webview can't say yet, the dev server's or the bundled page's address.
@@ -665,14 +684,7 @@ pub fn run() {
             if let Some(data) = &data {
                 logfile::install(data, &app.package_info().version.to_string());
             }
-            // The database's log replay at launch, on the launch screen (pgfs.rs): the window can't report it itself.
-            let handle = app.handle().clone();
-            pgfs::on_replay_progress(move |done, total| {
-                let detail = "Catching up on changes from your last session";
-                let line = serde_json::json!({ "event": "launch", "step": "opening_workspace", "detail": detail, "done": done, "total": total, "unit": "bytes" });
-                let _ = handle.emit("engine", line.to_string());
-            });
-            if let Some(data) = data {
+            if let Some(data) = data.clone() {
                 if let Err(e) = background::install(app.handle(), data) {
                     eprintln!("{e}");
                 }
@@ -690,8 +702,16 @@ pub fn run() {
                 eprintln!("Quit menu item: {e}");
             }
             perf::mark("setup");
-            if let Err(e) = start_engine(app.handle()) {
-                eprintln!("{e}");
+            // Native PostgreSQL starts first (postgres.rs); the engine starts once it's ready (or climbOS stays on
+            // PGlite), so it gets the socket's address.
+            let start = |app: &AppHandle| {
+                if let Err(e) = start_engine(app) {
+                    eprintln!("{e}");
+                }
+            };
+            match data {
+                Some(data) => postgres::install(app.handle(), data, start),
+                None => start(app.handle()),
             }
             Ok(())
         })
@@ -710,6 +730,7 @@ pub fn run() {
             }
             if let RunEvent::Exit = event {
                 stop_engine(app);
+                postgres::shutdown(Duration::from_secs(10));
                 compute::shutdown();
                 models::unload_all();
                 // A downloaded update the person chose to take "Later" goes in now, after everything has stopped.

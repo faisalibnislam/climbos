@@ -1,14 +1,15 @@
-import { PGlite } from "@electric-sql/pglite";
+import type { PGlite } from "@electric-sql/pglite";
 import { describe, expect, it } from "vitest";
 import { CloudRelay, PUSH_BATCH_BYTES } from "./cloud";
 import { installSync } from "./store";
 import { newTeam } from "./team-core";
+import { emptyDatabase } from "../../../../../tests/db";
 
 // The relay client's pushes stay small, and a relay out of reach costs one cheap check per round (not a batch read and
 // sealed each time, which is what filled the background window's memory at launch with the relay unreachable).
 
 async function mac() {
-  const db = await PGlite.create();
+  const db = await emptyDatabase();
   await db.exec("create table public.companies (id int primary key, name text not null, notes text)");
   await installSync(db, "mac-a");
   const cloud = new CloudRelay(db, () => null, () => "http://relay.test");

@@ -132,10 +132,7 @@ describe("upgrading a database that already has runs", () => {
   it("keeps earlier failed runs counting as nothing and leaves other runs alone", async () => {
     const dir = join(__dirname, "..", "supabase", "migrations");
     const files = readdirSync(dir).filter((f) => f.endsWith(".sql")).sort();
-    const old = new PGlite();
-    const shim = readFileSync(join(__dirname, "db.ts"), "utf8").match(/const SUPABASE_SHIM = `([\s\S]*?)`;/)![1]!;
-    await old.exec(shim);
-    for (const f of files.filter((f) => f < MIGRATION)) await old.exec(readFileSync(join(dir, f), "utf8"));
+    const old = await freshDatabase({ before: MIGRATION });
     const u = await createUser(old, "x@example.com");
     const w = (await as(old, { userId: u }, (tx) => tx.query<{ id: string }>("select public.create_workspace('Old','old') as id"))).rows[0]!.id;
     await as(old, { role: "service_role" }, (tx) => tx.query("insert into public.credit_ledger (workspace_id, delta, reason, reference) values ($1, 50, 'grant', 'g')", [w]));

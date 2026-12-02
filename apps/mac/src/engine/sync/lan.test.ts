@@ -1,9 +1,10 @@
-import { PGlite } from "@electric-sql/pglite";
+import type { PGlite } from "@electric-sql/pglite";
 import { afterEach, describe, expect, it } from "vitest";
 import { LanSync } from "./lan";
 import { memoryMdns } from "./mdns";
 import { installSync } from "./store";
 import { newTeam, PairingCodes, type Team } from "./team";
+import { emptyDatabase } from "../../../../../tests/db";
 
 // Two "Macs" on this computer. They find each other through an in-process mDNS
 // stand-in (the app's real mDNS is Rust, in the shell: src-tauri/src/mdns.rs), then
@@ -17,7 +18,7 @@ afterEach(async () => {
 });
 
 async function mac(device: string, team: Team | null, codes = new PairingCodes()) {
-  const db = await PGlite.create();
+  const db = await emptyDatabase();
   await db.exec("create table public.notes (id int primary key, body text)");
   await installSync(db, device);
   const lan = new LanSync(db, team, codes, device, { mdns: network.transport() });
@@ -87,7 +88,7 @@ describe("local network sync", () => {
   }, 20_000);
 
   it("works without mDNS (cloud sync only): nobody is found", async () => {
-    const db = await PGlite.create();
+    const db = await emptyDatabase();
     await installSync(db, "abab000000000007");
     const logs: string[] = [];
     const lan = new LanSync(db, newTeam("abab000000000007", "x", "u".repeat(40)), new PairingCodes(), "solo", { log: (m) => logs.push(m) });

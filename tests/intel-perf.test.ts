@@ -15,7 +15,6 @@ import { createLog } from "../apps/worker/src/log";
 import { alertsForWorkspace } from "../apps/worker/src/tasks/alerts";
 import { refreshWorkspace } from "../apps/worker/src/tasks/intel";
 import { traceSlowStatements } from "../apps/mac/src/engine/perf-trace";
-import { analyzeStale } from "../apps/mac/src/engine/analyze";
 
 const ON = process.env.CLIMBOS_INTEL_PERF === "1";
 const COMPANIES = Number(process.env.CLIMBOS_INTEL_PERF_COMPANIES ?? 5000);
@@ -33,10 +32,9 @@ const workerDb = (): Database => createDatabase((fn) => db.transaction((tx) => f
 const svc = async <T = Record<string, unknown>>(sql: string, params: unknown[] = []) => as(db, { role: "service_role" }, async (tx) => (await tx.query<T>(sql, params)).rows);
 const asUser = async <T = Record<string, unknown>>(sql: string, params: unknown[] = []) => as(db, { userId: owner }, async (tx) => (await tx.query<T>(sql, params)).rows);
 const timings: Record<string, number> = {};
+// What autovacuum does for the app on native PostgreSQL (the engine's own analyze.ts went with PGlite).
 const engineAnalyze = async () => {
-  await db.query("select pg_stat_force_next_flush()");
-  await db.query("select 1");
-  return analyzeStale(db as never, { yieldEach: async () => undefined });
+  await db.exec("analyze");
 };
 const timed = async <T>(name: string, fn: () => Promise<T>): Promise<T> => {
   const t = performance.now();

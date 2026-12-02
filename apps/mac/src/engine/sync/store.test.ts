@@ -1,9 +1,10 @@
-import { PGlite } from "@electric-sql/pglite";
+import type { PGlite } from "@electric-sql/pglite";
 import { describe, expect, it } from "vitest";
 import { applyChanges, changesSince, installSync, myVector, pendingCount } from "./store";
+import { emptyDatabase, TEST_PG } from "../../../../../tests/db";
 
 async function mac(device: string, seed = true): Promise<PGlite> {
-  const db = await PGlite.create();
+  const db = await emptyDatabase();
   await db.exec(`
     create table public.notes (id int primary key, body text not null, size int generated always as (length(body)) stored);
     create table public.tags (note_id int references public.notes (id), tag text, primary key (note_id, tag));
@@ -100,7 +101,7 @@ describe("team sync store", () => {
 
   it("copies an SQL NULL in a JSON column as NULL, so 'null or an object' checks hold on the other Mac", async () => {
     const make = async (device: string) => {
-      const db = await PGlite.create();
+      const db = await emptyDatabase();
       await db.exec(`create table public.facts (id int primary key, hiring jsonb check (hiring is null or jsonb_typeof(hiring) = 'object'), tags jsonb not null default 'null'::jsonb, label jsonb)`);
       await installSync(db, device);
       return db;
@@ -115,5 +116,29 @@ describe("team sync store", () => {
     ]);
     expect((await b.query("select hiring is null as n, jsonb_typeof(tags) as t from public.facts where id = 1")).rows).toEqual([{ n: true, t: "null" }]);
     expect((await b.query("select 1 from climbos_sync.failed")).rows).toEqual([]);
+  });
+
+  it.skipIf(TEST_PG !== "native")("stamps changes from transactions running side by side without one waiting for the other", async () => {
+    const db = await emptyDatabase({ mode: "pool" });
+    await db.exec("create table public.notes (id int primary key, body text not null)");
+    await installSync(db, "mac-a");
+    // A long transaction (a job) has written a synced row and stays open; a page's write must not wait for it.
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    const job = db.transaction(async (tx) => {
+      await tx.query("insert into public.notes (id, body) values (1, 'job')");
+      await held;
+    });
+    await new Promise((r) => setTimeout(r, 50));
+    const t0 = Date.now();
+    await db.query("insert into public.notes (id, body) values (2, 'page')");
+    const waited = Date.now() - t0;
+    release();
+    await job;
+    expect(waited).toBeLessThan(1000);
+    const hlcs = (await db.query<{ hlc: string }>("select hlc from climbos_sync.changes order by hlc")).rows.map((r) => r.hlc);
+    expect(new Set(hlcs).size).toBe(hlcs.length);
+    expect(hlcs.length).toBeGreaterThanOrEqual(2);
+    await db.close();
   });
 });

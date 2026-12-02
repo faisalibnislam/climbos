@@ -89,8 +89,8 @@ export function machOFiles(dir) {
 }
 
 /**
- * Signs the app inside out with the hardened runtime: every Mach-O file in Resources (DuckDB's and PGlite's native
- * modules, dylibs, executables), the Node sidecar (node.entitlements), Sparkle's XPC services, Autoupdate,
+ * Signs the app inside out with the hardened runtime: every Mach-O file in Resources (PostgreSQL's programs and
+ * libraries in Resources/postgres, other native modules, dylibs, executables), the Node sidecar (node.entitlements), Sparkle's XPC services, Autoupdate,
  * Updater.app and framework, then the app (climbOS.entitlements). `timestamp` adds Apple's secure timestamp
  * (needed for notarization; local builds skip it, it needs the network).
  */
@@ -101,7 +101,10 @@ export function signApp(app, id, { timestamp = true } = {}) {
   };
   const resources = join(app, "Contents", "Resources");
   const native = machOFiles(resources);
-  console.log(`Signing ${native.length} native files in Resources (addons, dylibs, executables)`);
+  const postgres = native.filter((f) => f.startsWith(join(resources, "postgres") + "/"));
+  if (!postgres.length) throw new Error(`No PostgreSQL in ${resources}/postgres (node scripts/build-postgres.mjs before tauri build)`);
+  // PostgreSQL needs no entitlements: no JIT, and the modules it loads (pg_trgm, plpgsql) carry the same signature.
+  console.log(`Signing ${native.length} native files in Resources (${postgres.length} of them PostgreSQL's; addons, dylibs, executables)`);
   for (const f of native) sign(f);
   console.log("Signing the Node sidecar (node.entitlements)");
   sign(join(app, "Contents", "MacOS", "node"), "--entitlements", ENTITLEMENTS.node);
