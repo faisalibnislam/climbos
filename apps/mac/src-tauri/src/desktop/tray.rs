@@ -102,7 +102,10 @@ pub fn install(app: &AppHandle) -> tauri::Result<()> {
             _ => {}
         })
         .build(app)?;
-    app.manage(Tray { icon, status, pause, sync_now, shown: Mutex::new(None) });
+    eprintln!("[desktop] menu bar icon {} ({})", icon.id().as_ref(), if icon_for("synced").is_some() { "drawn" } else { "fallback image" });
+    if !app.manage(Tray { icon, status, pause, sync_now, shown: Mutex::new(None) }) {
+        eprintln!("[desktop] menu bar icon was already there");
+    }
     let handle = app.clone();
     thread::Builder::new().name("menu bar icon".into()).spawn(move || poll(handle)).map_err(|e| tauri::Error::Anyhow(e.into()))?;
     Ok(())

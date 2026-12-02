@@ -80,8 +80,9 @@ fn register(app: &AppHandle, accelerator: &str) -> Option<String> {
 
 pub fn install(app: &AppHandle) {
     let chosen = saved::get(SHORTCUT_KEY).unwrap_or_else(|| chrome::DEFAULT_SHORTCUT.to_string());
-    if let Some(e) = register(app, &chosen) {
-        eprintln!("Quick Add shortcut {chosen}: {e}");
+    match register(app, &chosen) {
+        Some(e) => eprintln!("[desktop] Quick Add shortcut {chosen}: {e}"),
+        None => eprintln!("[desktop] Quick Add shortcut {chosen}"),
     }
 }
 
