@@ -53,6 +53,9 @@ pub mod livoform;
 // --- native-misc2 social
 pub mod social;
 // --- end native-misc2 social
+// --- native-misc2 site_audit
+pub mod site_audit;
+// --- end native-misc2 site_audit
 
 #[cfg(test)]
 pub(crate) mod testkit;

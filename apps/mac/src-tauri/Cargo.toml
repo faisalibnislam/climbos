@@ -99,6 +99,9 @@ mail-parser = { version = "0.11", default-features = false, features = ["full_en
 unicode-normalization = "0.1"
 # Grapheme clusters for social post lengths (tasks/social, @climbos/social text.ts Intl.Segmenter); already in Cargo.lock.
 unicode-segmentation = "1"
+# --- native-misc2 seo-html: the named character references for the site audit's HTML parser (tasks/site_audit/html.rs);
+# already in Cargo.lock (html5ever's), nothing new downloaded.
+markup5ever = "=0.40.0"
 # The Directory: DuckDB, imports, clean-up rules and the Tantivy index (directory/, stage 2).
 climbos-directory = { path = "directory" }
 # --- native-models slice (models manager, search, alerts, error tracking; docs/native-rust-plan.md section 3) ---
