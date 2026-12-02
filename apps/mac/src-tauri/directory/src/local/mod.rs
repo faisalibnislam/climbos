@@ -13,7 +13,9 @@ pub mod store;
 
 // Model (merged.ts and its parts)
 pub mod companies;
+pub mod junk;
 pub mod keys;
+pub mod mail_hosts_data;
 pub mod matching;
 pub mod merged;
 pub mod searchtable;

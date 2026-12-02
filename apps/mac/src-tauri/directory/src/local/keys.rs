@@ -101,12 +101,15 @@ fn kv(ix: &str, k: &str) -> String {
 }
 
 /// Every (ix, k, id) of the people in `relation` (people columns).
-pub fn keys_sql(relation: &str) -> String {
-    let social = "[
+/// A person's social profiles as keys (a list with nulls), from linkedin_url and the extras.
+pub const SOCIAL_LIST_SQL: &str = "[
       case when linkedin_url is not null then 'linkedin.com/in/' || split_part(linkedin_url, '/in/', 2) end,
       norm_social('x.com', extra_of(extra, '(twitter|x)([ _-]?(url|handle|profile|link))?')),
       norm_social('facebook.com', extra_of(extra, 'facebook([ _-]?(url|page|profile|link))?')),
       norm_social('instagram.com', extra_of(extra, 'instagram([ _-]?(url|handle|profile|link))?'))]";
+
+pub fn keys_sql(relation: &str) -> String {
+    let social = SOCIAL_LIST_SQL;
     // One pass over the people (a CTE read six times was materialised whole: 48M rows with their extras, spilled to
     // disk); each person gives a list of (ix, k) that is unnested.
     format!(

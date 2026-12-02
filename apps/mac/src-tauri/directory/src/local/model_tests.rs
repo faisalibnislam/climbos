@@ -71,6 +71,8 @@ fn email_class_macros_follow_the_shared_rules() {
 }
 
 const PHONE: &str = "Same phone and a similar name";
+/// The people columns the scoring reads that the small test relations don't have.
+const SCORE_NULLS: &str = "null::varchar as company_name, null::varchar as title, null::varchar as email, null::varchar[] as other_emails, null::varchar as phone, null::varchar[] as other_phones, null::varchar as linkedin_url, '{}'::varchar as extra";
 const SOCIAL: &str = "Same social profile";
 const NAME_CO: &str = "Same name at the same company";
 
@@ -90,7 +92,7 @@ fn scoring_candidate_pairs() {
       (11, 'Al Fox', 'o.com')) t(id, full_name, company_domain)",
     )
     .unwrap();
-    c.run("create or replace temp view sp_people_v as select id::bigint as id, full_name, null::varchar as first_name, null::varchar as last_name, company_domain from sp_people").unwrap();
+    c.run(&format!("create or replace temp view sp_people_v as select id::bigint as id, full_name, null::varchar as first_name, null::varchar as last_name, company_domain, {SCORE_NULLS} from sp_people")).unwrap();
     c.run(&format!(
         "create or replace temp table sp_pairs as select a::bigint as a, b::bigint as b, score::double as score, reason from (values
       (1, 2, 0.95, '{PHONE}'), (1, 2, 0.9, '{NAME_CO}'),
@@ -124,10 +126,10 @@ fn scoring_candidate_pairs() {
     // 950,000 phone pairs within a 256 MB cap: 100,000 people in groups of 20 (MAX_SHARED) sharing a phone and a name,
     // each at a company of their own.
     assert_eq!(MAX_SHARED, 20);
-    c.run(
-        "create or replace temp table big_people as select i::bigint as id, 'Jo Ray ' || (i // 20) as full_name, null::varchar as first_name,
-      null::varchar as last_name, 'c' || i || '.com' as company_domain from range(100000) t(i)",
-    )
+    c.run(&format!(
+        "create or replace temp table big_people as select i::bigint as id, 'Jo Ray' as full_name, null::varchar as first_name,
+      null::varchar as last_name, 'c' || i || '.com' as company_domain, {SCORE_NULLS} from range(100000) t(i)"
+    ))
     .unwrap();
     let big = dir.path().join("big-pairs.parquet");
     c.run(&format!(
@@ -427,4 +429,111 @@ fn person_pairs_find_duplicates_under_other_keys() {
     assert_eq!(cp.len(), 1);
     assert_eq!((cp[0].a.as_str(), cp[0].b.as_str()), ("d:acmewidgets.com", "n:acme widgets|US|austin"));
     assert!(cp[0].score >= 0.95);
+}
+
+/// The owner's duplicate rules of 2026-12-03 (matching.rs): mailbox providers aren't companies, junk names never
+/// match, big company domains need a second signal, differences never count against a match.
+#[test]
+fn owner_duplicate_rules() {
+    use super::matching::{person_pairs_with, rescore_pairs, MatchHooks, EMAIL_REASON, TITLE_NEAR_REASON, TITLE_REASON, WHY_BIG, WHY_JUNK, WHY_MAIL_HOST};
+    use std::sync::Arc;
+    let (dir, duck) = test_duck("rules");
+    define_model(&duck, &FREE_MAIL);
+    let c = duck.connect().unwrap();
+    // 60 people at big.com make it a big domain (letters only: digits would make the names junk).
+    people_table(
+        &c,
+        "rp",
+        "select * from (values
+           (1::bigint, 'deb.spence@telus.net', 'Deb Spence', null, 'telus.net', null, null, null, null::varchar[]),
+           (2, 'dspence@telus.net', 'Deb Spence', null, 'telus.net', null, null, null, null),
+           (3, 'r1@acmeone.com', 'Robert Robert', 'Acme One', 'acmeone.com', null, '+14155550101', null, null),
+           (4, 'robert@acmeone.com', 'Robert Robert', 'Acme One', 'acmeone.com', null, '+14155550101', null, null),
+           (5, 'rr@acmetwo.com', 'Robert Robert', 'Acme Two', 'acmetwo.com', null, '+14155550101', null, null),
+           (6, 'david.quinn@avenir.ie', 'David Quinn', 'Avenir', 'avenir.ie', null, null, null, null),
+           (7, 'dq@gmail.com', 'David Quinn', 'Ave1', null, null, null, null, null),
+           (8, 'dquinn@avenir.ie', 'David Quinn', 'Avenir', 'avenir.ie', null, null, null, null),
+           (9, 'jennings.noreen@gmail.com', 'Noreen Jennings', null, 'gmail.com', null, null, null, null),
+           (10, 'jennings.noreen1@gmail.com', 'Noreen Jennings', null, 'gmail.com', null, null, null, null),
+           (11, 'noreen.j@gmail.com', 'Noreen Jennings', null, 'gmail.com', null, '+14155550199', null, null),
+           (12, 'nj@gmail.com', 'Noreen Jennings', null, 'gmail.com', null, '+14155550199', null, null),
+           (13, 'sam.hill@big.com', 'Sam Hill', 'Big', 'big.com', 'Engineer', null, null, null),
+           (14, 'shill@big.com', 'Sam Hill', 'Big', 'big.com', 'Accountant', null, null, null),
+           (15, 'ann.ward@big.com', 'Ann Ward', 'Big', 'big.com', 'Head of Sales', null, null, null),
+           (16, 'award@big.com', 'Ann Ward', 'Big', 'big.com', 'Head of sales', null, null, null),
+           (17, 'tom.lake@big.com', 'Tom Lake', 'Big', 'big.com', 'VP Sales', null, null, null),
+           (18, 'tlake@big.com', 'Tom Lake', 'Big', 'big.com', 'Vice President, Sales', null, null, null),
+           (19, 'lee.park@uni.ac.uk', 'Lee Park', 'Uni', 'uni.ac.uk', null, null, null, null),
+           (20, 'lpark@uni.ac.uk', 'Lee Park', 'Uni', 'uni.ac.uk', null, null, null, null),
+           (21, 'kim@small.com', 'Kim Ode', 'Small', 'small.com', null, '+14155550111', null, null),
+           (22, 'kode@small.com', 'Kim Ode', 'Small', 'small.com', null, '+14155550122', null, null),
+           (23, 'lou@smalltwo.com', 'Lou Fox', 'Small Two', 'smalltwo.com', null, null, null, null),
+           (24, 'lfox@smalltwo.com', 'Lou Fox', 'Small Two', 'smalltwo.com', null, null, null, ['lou@smalltwo.com'])
+         ) t(id, email, full_name, company_name, company_domain, title, phone, linkedin_url, other_emails)
+         union all by name select 100 + i as id, 'p' || i || '@big.com' as email, 'Person ' || chr((97 + i % 26)::int) || chr((97 + i // 26)::int) || 'son' as full_name,
+           'Big' as company_name, 'big.com' as company_domain, null as title, null as phone, null as linkedin_url, null as other_emails from range(60) t(i)",
+    );
+    let idx = KeyIndexes::new(&dir.path().join("index"));
+    idx.build(&c, "rp", 84.0, &mut |_, _, _| {}).unwrap();
+    let pairs_with = |hooks: &MatchHooks| person_pairs_with(&c, &idx, "rp", "rp", true, &dir.path().join("tmp"), hooks).unwrap();
+    let none = MatchHooks::default();
+    let pairs = pairs_with(&none);
+    let find = |ps: &[Pair], a, b| ps.iter().find(|p| p.a == a && p.b == b).cloned();
+    let touches = |ps: &[Pair], id: i64| ps.iter().any(|p| p.a == id || p.b == id);
+    // 1. Deb Spence twice at telus.net: an internet provider isn't a company, so not a duplicate.
+    assert!(find(&pairs, 1, 2).is_none(), "{pairs:?}");
+    // 2. Robert Robert at several domains, even sharing a phone: a placeholder name never matches.
+    assert!(!touches(&pairs, 3) && !touches(&pairs, 4) && !touches(&pairs, 5));
+    assert_eq!(super::junk::junk_name_reason(Some("Robert Robert"), Some("Robert"), Some("Robert")), Some("same_names"));
+    // David Quinn at avenir.ie twice: the same name at the same (small) company. The one at "Ave1" with a gmail address
+    // is another company by the rules...
+    let dq = find(&pairs, 6, 8).expect("David Quinn twice at avenir.ie");
+    assert_eq!(dq.reasons, vec![NAME_CO.to_string()]);
+    assert!(find(&pairs, 6, 7).is_none() && find(&pairs, 7, 8).is_none());
+    // ...unless the AI clean-up's company groups say Ave1 is Avenir.
+    c.run("create or replace temp table rp_groups as select * from (values ('ave1', 'avenir.ie'), ('avenir.ie', 'avenir.ie')) t(variant, canonical)").unwrap();
+    let grouped = MatchHooks { company_groups: Some(Arc::new(|_c: &DuckConn| Ok(Some("rp_groups".to_string())))), ..Default::default() };
+    let gp = pairs_with(&grouped);
+    assert_eq!(find(&gp, 6, 7).map(|p| p.reasons), Some(vec![NAME_CO.to_string()]));
+    // Noreen Jennings at gmail.com with two addresses: gmail isn't a company, so nothing...
+    assert!(find(&pairs, 9, 10).is_none() && find(&pairs, 9, 11).is_none());
+    // ...unless another signal backs it (a shared phone).
+    assert_eq!(find(&pairs, 11, 12).map(|p| p.reasons), Some(vec![PHONE.to_string()]));
+    // 3. Big domain (60+ people at big.com): a name alone isn't enough, a shared title is...
+    assert!(find(&pairs, 13, 14).is_none());
+    let ann = find(&pairs, 15, 16).expect("Ann Ward with the same title");
+    assert_eq!(ann.reasons, vec![TITLE_REASON.to_string(), NAME_CO.to_string()]);
+    assert!(ann.score < 0.95);
+    // ...and a near-identical one when the title-similarity hook says so.
+    assert!(find(&pairs, 17, 18).is_none());
+    let titled = MatchHooks { title_similarity: Some(Arc::new(|a: &str, b: &str| Some(if a.contains("Sales") && b.contains("Sales") { 0.95 } else { 0.1 }))), ..Default::default() };
+    let tp = pairs_with(&titled);
+    let tom = find(&tp, 17, 18).expect("Tom Lake with a near-identical title");
+    assert!(tom.reasons.contains(&TITLE_NEAR_REASON.to_string()) && tom.score < 0.95);
+    assert!(find(&tp, 13, 14).is_none());
+    // An education domain counts as big however few people it has.
+    assert!(find(&pairs, 19, 20).is_none());
+    // 4. Different emails and phones never lower a score; a shared email counts for it.
+    assert_eq!(find(&pairs, 21, 22).map(|p| ((p.score * 1e9).round() / 1e9, p.reasons)), Some((0.9, vec![NAME_CO.to_string()])));
+    let lou = find(&pairs, 23, 24).expect("Lou Fox sharing an address");
+    assert_eq!(lou.reasons, vec![EMAIL_REASON.to_string(), NAME_CO.to_string()]);
+    assert!((lou.score - 0.93).abs() < 1e-9);
+    // The "looks like a person" hook has the last word on names the rules pass.
+    let picky = MatchHooks { junk_name: Some(Arc::new(|n: &str| if n == "Kim Ode" { Some(false) } else { None })), ..Default::default() };
+    assert!(find(&pairs_with(&picky), 21, 22).is_none());
+    assert!(super::store::list_dir(&dir.path().join("tmp")).is_empty());
+
+    // Checking existing pairs again: each says why it no longer qualifies.
+    c.run("create or replace temp table rp_old as select * from (values (1, 2), (3, 4), (13, 14), (21, 22), (9, 10), (6, 999)) t(a, b)").unwrap();
+    let base = dir.path().join("rs").to_string_lossy().into_owned();
+    let re = rescore_pairs(&c, "rp_old", "rp", "rp", &base, &none).unwrap();
+    let why = |a, b| re.iter().find(|r| r.a == a && r.b == b).map(|r| r.why_not);
+    assert_eq!(why(1, 2), Some(Some(WHY_MAIL_HOST)));
+    assert_eq!(why(3, 4), Some(Some(WHY_JUNK)));
+    assert_eq!(why(13, 14), Some(Some(WHY_BIG)));
+    assert_eq!(why(21, 22), Some(None));
+    assert_eq!(why(9, 10), Some(Some(WHY_MAIL_HOST)));
+    // A pair with someone no longer in the directory isn't judged.
+    assert_eq!(why(6, 999), None);
+    assert!(super::store::list_dir(dir.path()).iter().all(|f| !f.starts_with("rs.")));
 }
