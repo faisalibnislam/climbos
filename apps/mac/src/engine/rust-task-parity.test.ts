@@ -23,6 +23,29 @@ import { afterDate, companyMentionQueries, companyMentionSignals, marketMentions
 import { competitorsToWatch } from "../../../../packages/leads/src/intel/monitor";
 // --- end native-intel-A
 import { fairOrder } from "../../../../packages/outreach/src/index";
+// --- native-intel-B: infra_check, funding_search and digital_estimates (infra.json, form-d.json, digital.json).
+import { assertPublicUrl, isPrivateAddress as isPrivateLeadAddress, type FetchLike } from "../../../../packages/leads/src/http";
+import { loadRobots, normaliseStart, sameSite } from "../../../../packages/leads/src/website";
+import { cdnOf, infraFromHome, infraSignals, parseHsts, parsePeerCertificate, parseSans, serverOf, subdomainsFrom, type InfraReading } from "../../../../packages/leads/src/infra";
+import {
+  findRecentlyFunded, formDFilingUrl, formDSearchUrl, formDTextQuery, formDXmlUrl, industryGroupOf, latestPerIssuer, parseFormDSearch, parseFormDXml, validSecUserAgent, windowDates, type FormDQuery,
+} from "../../../../packages/leads/src/form-d";
+import { fundingLabel, readFundingQuery } from "../../../worker/src/tasks/funding-search";
+import { fundingSearchCacheKey } from "../../../worker/src/cache-keys";
+import { parseDataForSeoKey } from "../../../../packages/leads/src/web-search";
+import { dataForSeoClient, dataForSeoEstimates, dataForSeoFits, targetDomain } from "../../../../packages/leads/src/intel-sources/dataforseo";
+import { SourceError, retryAfterMs, withoutQueries } from "../../../../packages/leads/src/intel-sources/adapter";
+
+/** A fetch answering from a fixture by a key the request maps to, recording each request's address and headers. */
+const answering = (answers: Record<string, { status: number; body: string }>, keyOf: (url: URL, body: string | undefined) => string, sent: unknown[]) =>
+  (async (input: string, init?: RequestInit) => {
+    const url = new URL(String(input));
+    const body = typeof init?.body === "string" ? init.body : undefined;
+    sent.push({ method: init?.method ?? "GET", url: url.href, headers: Object.entries((init?.headers ?? {}) as Record<string, string>).sort(([a], [b]) => (a < b ? -1 : 1)), body: body ?? null });
+    const a = answers[keyOf(url, body)] ?? { status: 404, body: "" };
+    return new Response(a.body, { status: a.status });
+  }) as unknown as FetchLike;
+// --- end native-intel-B
 import { verifyUnsubscribeToken } from "../../../../packages/messaging/src/tokens";
 import { cleanPageRules, cleanSiteBands, countSessions, foldEvents, normalisePath, pageKindOf, parseRelayEvent, siteSignalsForVisitor, type RelayEvent, type VisitorAction, type VisitorDayView } from "../../../../packages/leads/src/site/index";
 import { companyDomainFromEmail } from "../../../../packages/leads/src/website-fallback";
@@ -174,6 +197,81 @@ const FUNCTIONS: Record<string, Record<string, (input: never) => unknown>> = {
   "unsubscribes.json": {
     verifyUnsubscribeToken: ([secret, token]: [string, string]) => verifyUnsubscribeToken(secret, token),
   },
+  // --- native-intel-B
+  "infra.json": {
+    isPrivateAddress: (ip: string) => isPrivateLeadAddress(ip),
+    assertPublicUrl: async (u: string) => {
+      try {
+        return (await assertPublicUrl(u, false)).href;
+      } catch (e) {
+        return { error: (e as Error).message };
+      }
+    },
+    loadRobots: async (i: { origin: string; status: number; body: string; urls: string[] }) => {
+      const r = await loadRobots(i.origin, (async () => new Response(i.body, { status: i.status })) as unknown as FetchLike, 1000);
+      return { allowed: i.urls.map((u) => r.isAllowed(u)), crawlDelayMs: r.crawlDelayMs, unavailable: r.unavailable ?? null };
+    },
+    parseSans: (raw: string | null) => parseSans(raw ?? undefined),
+    parsePeerCertificate: (i: { cert: Parameters<typeof parsePeerCertificate>[0]; authorized: boolean; error: string | null; protocol: string | null }) => parsePeerCertificate(i.cert, i.authorized, i.error, i.protocol),
+    parseHsts: (v: string | null) => parseHsts(v),
+    cdnOf: (h: Record<string, string>) => cdnOf(h),
+    serverOf: (h: Record<string, string>) => serverOf(h),
+    subdomainsFrom: (i: { domain: string; sources: Record<string, string[]> }) => subdomainsFrom(i.domain, i.sources),
+    infraFromHome: (i: { home: Parameters<typeof infraFromHome>[0]; tls: InfraReading["tls"]; httpRedirects: boolean | null }) => infraFromHome(i.home, { tls: i.tls, httpRedirects: i.httpRedirects, subdomains: [] }),
+    infraSignals: (i: { prev: { cdn: string | null } | null; now: InfraReading; at: string }) => infraSignals(i.prev, i.now, { at: i.at }),
+    normaliseStart: (s: string) => normaliseStart(s),
+    sameSite: ([a, b]: [string, string]) => sameSite(new URL(a), new URL(b)),
+  },
+  "form-d.json": {
+    parseFormDXml: (x: string) => parseFormDXml(x),
+    validSecUserAgent: (ua: string | null) => validSecUserAgent(ua),
+    industryGroupOf: (t: string | null) => industryGroupOf(t),
+    windowDates: (i: { days: number; now: string }) => windowDates(i.days, new Date(i.now)),
+    formDTextQuery: (i: FormDQuery["industry"]) => formDTextQuery(i),
+    formDSearchUrl: (i: { query: FormDQuery; now: string; from: number }) => formDSearchUrl(i.query, new Date(i.now), i.from),
+    parseFormDSearch: (b: unknown) => orError(() => parseFormDSearch(b)),
+    latestPerIssuer: (rows: { cik: string; filedOn: string; accession: string }[]) => latestPerIssuer(rows),
+    formDXmlUrl: ([cik, acc]: [string, string]) => formDXmlUrl(cik, acc),
+    formDFilingUrl: ([cik, acc]: [string, string]) => formDFilingUrl(cik, acc),
+    readFundingQuery: (p: Record<string, unknown>) => orError(() => readFundingQuery(p)),
+    fundingLabel: (q: Parameters<typeof fundingLabel>[0]) => fundingLabel(q),
+    fundingSearchCacheKey: ([state, industry, days]: [string, string, number]) => fundingSearchCacheKey(state, industry, days),
+    findRecentlyFunded: async (i: { query: FormDQuery; now: string; maxFilings: number; answers: Record<string, { status: number; body: string }> }) => {
+      const sent: unknown[] = [];
+      const fetch = answering(i.answers, (u) => (u.pathname.endsWith("primary_doc.xml") ? `xml:${u.pathname.split("/").at(-2)}` : `search:${u.searchParams.get("from") ?? 0}`), sent);
+      try {
+        const result = await findRecentlyFunded(i.query, { userAgent: "climbOS admin@climbos.app", fetch, now: () => new Date(i.now), sleep: async () => {}, gapMs: 0, maxFilings: i.maxFilings });
+        return { result, sent };
+      } catch (e) {
+        return { error: (e as Error).message, sent };
+      }
+    },
+  },
+  "digital.json": {
+    parseDataForSeoKey: (raw: string | null) => parseDataForSeoKey(raw),
+    targetDomain: (d: string) => targetDomain(d),
+    dataForSeoFits: ([spent, cap]: [number, number]) => dataForSeoFits(spent, cap),
+    retryAfterMs: (i: { value: string | null; now: string }) => retryAfterMs(i.value ?? undefined, Date.parse(i.now)),
+    withoutQueries: (m: string) => withoutQueries(m),
+    dataForSeoEstimates: async (i: { domain: string; answers: Record<string, { status: number; body: string; headers?: Record<string, string> }[]> }) => {
+      const sent: unknown[] = [];
+      const left = Object.fromEntries(Object.entries(i.answers).map(([k, v]) => [k, [...v]]));
+      const inner = answering({}, () => "", sent);
+      const fetch = (async (input: string, init?: RequestInit) => {
+        await inner(input, init);
+        const a = left[new URL(input).pathname.replace(/^\/v3/, "")]?.shift() ?? { status: 404, body: "" };
+        return new Response(a.body, { status: a.status, headers: a.headers ?? {} });
+      }) as unknown as FetchLike;
+      const client = dataForSeoClient({ fetch, sleep: async () => {} });
+      try {
+        const result = await dataForSeoEstimates(i.domain, { login: "me@acme.example", password: "s3cret", client });
+        return { result, usage: client.usage(), sent };
+      } catch (e) {
+        return { error: (e as Error).message, refused: e instanceof SourceError ? e.refused : null, usage: client.usage(), sent };
+      }
+    },
+  },
+  // --- end native-intel-B
   "outreach.json": {
     fairOrder: (i: { due: { mailboxId: string; workspaceId: string; dueAt: number }[]; limit: number }) => fairOrder(i.due, i.limit).map((d) => d.mailboxId),
   },

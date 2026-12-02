@@ -197,6 +197,16 @@ pub const TASKS: &[(&str, TaskFn)] = &[
     ("site_prune", housekeeping::site_prune),
     // Sends: journeys (@climbos/journeys with @climbos/messaging), webhooks (@climbos/webhooks), notification emails.
     ("journey_tick", journeys::journey_tick),
+    // --- native-intel-B
+    // "Check now" on a company's Infrastructure tab (apps/worker/src/tasks/infra-check.ts): robots.txt, the home page,
+    // the TLS certificate and the http:// redirect, then the signals.
+    ("infra_check", intel::infra::infra_check),
+    // Recently funded US companies from SEC EDGAR Form D filings (apps/worker/src/tasks/funding-search.ts), cached 12 hours.
+    ("funding_search", intel::form_d::funding_search),
+    // DataForSEO's traffic, keyword and backlink estimates, weekly, paid from the team's budget
+    // (apps/worker/src/tasks/digital-estimates.ts inside trackSourceRun).
+    ("digital_estimates", intel::digital::digital_estimates),
+    // --- end native-intel-B
     ("deliver_webhooks", webhooks::deliver_webhooks),
     // --- native-intel-A
     // The watches (apps/worker/src/tasks/*-watch.ts, each inside its source run record): free news (GDELT for
@@ -283,6 +293,9 @@ pub const CRONTAB: &[&str] = &[
     "43 7 * * * mention_watch ?max=1&queue=mentions&jobKey=cron_mention_watch&jobKeyMode=preserve_run_at",
     // --- end native-intel-A
     "*/5 * * * * sweep_job_requests ?max=1&queue=maintenance&jobKey=cron_sweep_job_requests&jobKeyMode=preserve_run_at",
+    // --- native-intel-B
+    "19 8 * * 2 digital_estimates ?max=1&queue=signals&jobKey=cron_digital_estimates&jobKeyMode=preserve_run_at",
+    // --- end native-intel-B
     "* * * * * deliver_webhooks ?max=1&queue=webhooks&jobKey=cron_deliver_webhooks&jobKeyMode=preserve_run_at",
     "* * * * * deliver_notification_emails ?max=1&queue=notifications&jobKey=cron_deliver_notification_emails&jobKeyMode=preserve_run_at",
     "5 * * * * alert_digest ?max=1&queue=notifications&jobKey=cron_alert_digest&jobKeyMode=preserve_run_at",
@@ -359,6 +372,9 @@ mod tests {
             ("QUEUES.tenders", "tenders"),
             ("QUEUES.mentions", "mentions"),
             // --- end native-intel-A
+            // --- native-intel-B
+            ("QUEUES.signals", "signals"),
+            // --- end native-intel-B
         ];
         let line_re = regex::Regex::new(r#"line\("([^"]+)", "([a-z_]+)", (QUEUES\.[a-zA-Z]+)\)"#).unwrap();
         for c in line_re.captures_iter(&ts) {
