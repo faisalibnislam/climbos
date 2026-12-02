@@ -119,6 +119,9 @@ export type DirectoryPerson = {
   /** The full number as stored (E.164 when it parsed), and formatted to read. */
   phone?: string | null;
   phone_display?: string | null;
+  /** Every other address and number the person was seen with (the Mac engine); email and phone are the best ones. */
+  other_emails?: string[];
+  other_phones?: { phone: string; display: string | null }[];
   company: DirectoryCompany | null;
   sources: number;
   updated_at: string | null;
