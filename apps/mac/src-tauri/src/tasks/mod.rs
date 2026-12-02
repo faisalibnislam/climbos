@@ -30,6 +30,12 @@ pub mod outreach_tick;
 pub mod outreach_unsubscribes;
 pub mod webhooks;
 
+// --- native-jobs2: the remaining window kinds (not outreach).
+pub mod js;
+pub mod site_events;
+pub mod site_rules;
+// --- end native-jobs2
+
 #[cfg(test)]
 pub(crate) mod testkit;
 
@@ -190,6 +196,10 @@ pub const TASKS: &[(&str, TaskFn)] = &[
     ("outreach_tick", outreach_tick::outreach_tick),
     // Unsubscribes from the team's relay (apps/mac/src/engine/outreach-links.ts), with native-sync's team.
     ("outreach_unsubscribes_pull", outreach_unsubscribes::outreach_unsubscribes_pull),
+    // --- native-jobs2
+    // First-party website intent from the team's relay (apps/worker/src/tasks/site-intent.ts), with native-sync's team.
+    ("site_events_pull", site_events::site_events_pull),
+    // --- end native-jobs2
 ];
 
 /// The kinds in [`TASKS`].
@@ -241,6 +251,7 @@ pub const CRONTAB: &[&str] = &[
     // apps/mac/src/engine/outreach-links.ts OUTREACH_LINKS_CRONTAB.
     "*/5 * * * * outreach_unsubscribes_pull ?max=1&queue=outreach_checks&jobKey=cron_outreach_unsubscribes_pull&jobKeyMode=preserve_run_at",
     // apps/mac/src/engine/site/index.ts SITE_CRONTAB.
+    "*/5 * * * * site_events_pull ?max=1&queue=intent&jobKey=cron_site_events_pull&jobKeyMode=preserve_run_at",
     "31 3 * * * site_prune ?max=1&queue=maintenance&jobKey=cron_site_prune&jobKeyMode=preserve_run_at",
     "*/15 * * * * playbook_schedules ?max=1&queue=maintenance&jobKey=cron_playbook_schedules&jobKeyMode=preserve_run_at",
 ];

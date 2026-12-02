@@ -6,6 +6,8 @@ import { notificationEmail } from "../../../worker/src/tasks/notification-emails
 import { digestEmail, type DigestItem } from "../../../../packages/leads/src/intel/alerts";
 import { fairOrder } from "../../../../packages/outreach/src/index";
 import { verifyUnsubscribeToken } from "../../../../packages/messaging/src/tokens";
+import { cleanPageRules, cleanSiteBands, countSessions, foldEvents, normalisePath, pageKindOf, parseRelayEvent, siteSignalsForVisitor, type RelayEvent, type VisitorAction, type VisitorDayView } from "../../../../packages/leads/src/site/index";
+import { companyDomainFromEmail } from "../../../../packages/leads/src/website-fallback";
 import { eligibility, idempotencyKey, render, schedule, sendGuard, unsubscribeHeaders, unsubscribeToken, type Contact, type Journey, type Step } from "../../../../packages/messaging/src/index";
 
 // Parity between the window's TypeScript tasks and their Rust ports (apps/mac/src-tauri/src/tasks): each fixture
@@ -63,6 +65,23 @@ const FUNCTIONS: Record<string, Record<string, (input: never) => unknown>> = {
   },
   "outreach.json": {
     fairOrder: (i: { due: { mailboxId: string; workspaceId: string; dueAt: number }[]; limit: number }) => fairOrder(i.due, i.limit).map((d) => d.mailboxId),
+  },
+  "site.json": {
+    normalisePath: (p: string) => normalisePath(p),
+    pageKindOf: (i: { path: string; rules: unknown }) => pageKindOf(i.path, cleanPageRules(i.rules)),
+    cleanPageRules: (raw: unknown) => cleanPageRules(raw),
+    parseRelayEvent: (raw: unknown) => parseRelayEvent(raw),
+    foldEvents: (i: { events: unknown[]; rules: unknown }) =>
+      foldEvents(
+        i.events.map(parseRelayEvent).filter((e): e is RelayEvent => e !== null),
+        cleanPageRules(i.rules),
+      ),
+    countSessions: (i: { times: number[]; lastSeen: number | null }) => countSessions(i.times, i.lastSeen),
+    cleanSiteBands: (raw: unknown) => cleanSiteBands(raw),
+    siteSignalsForVisitor: (i: { views: VisitorDayView[]; actions: VisitorAction[]; bands: unknown; only: string[] | null }) =>
+      siteSignalsForVisitor(i.views, i.actions, { bands: cleanSiteBands(i.bands), ...(i.only ? { only: new Set(i.only) } : {}) }),
+    companyDomainFromEmail: (e: string) => companyDomainFromEmail(e),
+    localeCompare: ([a, b]: [string, string]) => Math.sign(a.localeCompare(b)),
   },
   "notification-emails.json": {
     notificationEmail: (i: { title: string; body: string | null; link: string | null; name: string | null; appUrl: string }) =>
