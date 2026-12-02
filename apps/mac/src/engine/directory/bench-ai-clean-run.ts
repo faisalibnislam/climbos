@@ -34,6 +34,12 @@ const MIGRATIONS = process.env.MIGRATIONS ?? join(process.cwd(), "..", "..", "su
 const ODD = ["Lighthouse Keeper", "Store Associate", "Barista", "Warehouse Associate", "Line Cook", "Dispatcher", "Estimator", "Foreman", "Machinist", "Welder"];
 const CITIES = ["Austin", "Denver", "Chicago", "Seattle", "Phoenix", "Portland", "Boston", "Dallas", "Miami", "Atlanta"];
 
+const letters = (n: number) => {
+  let s = "";
+  for (let x = n + 1; x > 0; x = Math.floor(x / 26)) s = "bcdfghjklmnpqrstvwxzaeiouy"[x % 26]! + s;
+  return s.charAt(0).toUpperCase() + s.slice(1) + "son";
+};
+
 async function writeCsv(file: string, n: number): Promise<void> {
   const out = createWriteStream(file, { highWaterMark: 4 * 1024 * 1024 });
   const write = (s: string) => (out.write(s) ? Promise.resolve() : new Promise<void>((r) => out.once("drain", () => r())));
@@ -46,7 +52,9 @@ async function writeCsv(file: string, n: number): Promise<void> {
     const title = p % 2 ? `${ODD[h % ODD.length]!} ${["Shift", "Site", "Team", "Unit"][(h >>> 4) % 4]} ${p}` : ["CEO", "VP Sales", "Software Engineer", "HR Manager"][p % 4]!;
     // Places: half clean, half "City 12345"-style texts the pass reads (distinct).
     const [city, state, country] = p % 2 ? [`${CITIES[h % CITIES.length]!} ${10000 + p}`, "", ""] : [CITIES[p % CITIES.length]!, "TX", "US"];
-    buf += `Pat Person${p},pat${p}@company${co}.com,Company ${co},company${co}.com,${title},${city},${state},${country},Software\n`;
+    // (Names without digits: a digit in a name is a junk pattern, which isn't what this measures.)
+    const name = `Pat ${letters(p)}`;
+    buf += `${name},pat${p}@company${co}.com,Company ${co},company${co}.com,${title},${city},${state},${country},Software\n`;
     if (buf.length > 1_000_000) {
       await write(buf);
       buf = "";
@@ -99,7 +107,7 @@ const mb = (b: number) => `${(b / 1e6).toFixed(0)} MB`;
 async function main() {
   mkdirSync(work, { recursive: true });
   rmSync(join(work, "directory"), { recursive: true, force: true });
-  const csv = join(work, `run-people-${ROWS}.csv`);
+  const csv = join(work, `run-people-v2-${ROWS}.csv`);
   if (!existsSync(csv)) await writeCsv(csv, ROWS);
   console.log(`file: ${mb(statSync(csv).size)} (${ROWS} rows)`);
   const pg = await openLocalPg(null, MIGRATIONS);
@@ -151,8 +159,8 @@ async function main() {
   await step("clean-up, first run (rules only)", async () => void (first = await runJob(null, "run")));
   console.log(`  values: ${JSON.stringify((first as { fields?: unknown })?.fields)}`);
   await step("clean-up, second run (every value already worked out)", () => runJob(null, "run"));
-  await step("undo the title field, then apply", async () => {
-    await call("rpc/climbos_directory_ai_clean_undo", { field: "title" });
+  await step("undo the place field, then apply", async () => {
+    console.log(`  undo: ${JSON.stringify(await call("rpc/climbos_directory_ai_clean_undo", { field: "place" }))}`);
     const ids = (await pg.db.query<{ id: string }>("select id from public.directory_jobs where kind = 'directory_ai_clean' and status = 'queued'")).rows;
     for (const { id } of ids) await duck.heavy(() => task({ directory_job_id: id }, { job: { attempts: 1, max_attempts: 3 } }));
   });

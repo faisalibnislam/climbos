@@ -81,7 +81,6 @@ async function main() {
   const duck = await openDuck({ tempDir: join(work, "directory", "tmp"), memoryLimit: process.env.MEMORY ?? "2GB" });
   const store = new DirectoryStore(join(work, "directory"), duck);
   const model = await DirectoryModel.open(store, pg.db, { info: () => {}, warn: console.warn });
-  await installSync(pg.db, "bench-mac");
   const admin = (await pg.db.query<{ id: string }>("insert into auth.users (email, raw_user_meta_data) values ('bench@example.com', '{}') returning id")).rows[0]!.id;
 
   // 1.2.06's layout: every value a synced row (mostly places, as on the owner's Mac), plus a few hundred decisions.
@@ -103,6 +102,9 @@ async function main() {
     `update public.directory_clean_values set status = 'accepted', decided_by = $1, decided_at = now() where value_key in (select value_key from public.directory_clean_values where status = 'review' limit 300)`,
     [admin],
   );
+  // Team sync switched on afterwards: its first pass logs every existing row (a sync change and a version each), as
+  // the trigger did for every write on the owner's Mac (much faster to fill this way).
+  await installSync(pg.db, "bench-mac");
   await pg.db.exec("vacuum analyze public.directory_clean_values");
   await pg.db.exec("checkpoint");
   console.log(`filled ${N} values in ${((Date.now() - t) / 1000).toFixed(1)} s`);

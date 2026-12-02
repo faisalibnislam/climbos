@@ -98,6 +98,18 @@ export async function moveToCache(d: MoveDeps): Promise<boolean> {
   const t0 = Date.now();
   const timings: Record<string, number> = {};
   const hasSync = !!(await db.query<{ t: string | null }>("select to_regclass('climbos_sync.changes')::text as t")).rows[0]?.t;
+  // Turning team sync's capture off needs the right to set session_replication_role (PGlite's user has it; on a
+  // native Postgres where the app's role doesn't, the deletes are captured, so teammates drop the same machine rows,
+  // which their next clean-up works out again: slower for them, never wrong).
+  const quiet = await db
+    .transaction(async (tx) => {
+      await tx.exec("set local session_replication_role = replica");
+    })
+    .then(() => true)
+    .catch((e: unknown) => {
+      d.log?.warn("directory ai clean-up: moving values with team sync's capture on", { error: e instanceof Error ? e.message : String(e) });
+      return false;
+    });
 
   // ------------------------------------------------------------ 1-2. rows into the cache, then out of Postgres
   if (p.step === "rows") {
@@ -113,7 +125,7 @@ export async function moveToCache(d: MoveDeps): Promise<boolean> {
       for (const [from, to] of ranges) {
         await db.transaction(async (tx) => {
           // Team sync's capture off: each Mac moves its own rows; nothing is sent to teammates.
-          await tx.exec("set local session_replication_role = replica");
+          if (quiet) await tx.exec("set local session_replication_role = replica");
           await tx.query(
             hasSync
               ? `with gone as (delete from ${TABLE} where (field, value_key) > ($1, $2) and (field, value_key) <= ($3, $4) and status in ('auto', 'review', 'none') returning field, value_key)
