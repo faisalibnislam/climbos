@@ -488,6 +488,8 @@ fn register_all(r: &mut Router) {
     crate::data::routes::register(r);
     // --- team sync, sign-in, Settings › Team, the sync center and Admin › Devices (native-sync)
     crate::runtime::routes::register(r);
+    // --- native-models slice: /__climbos/models*, smart search and similar companies
+    crate::native_models::register(r);
 }
 
 static ROUTER: OnceLock<Router> = OnceLock::new();

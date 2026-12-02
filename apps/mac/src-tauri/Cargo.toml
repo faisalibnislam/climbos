@@ -93,6 +93,12 @@ jiff = { version = "=0.2.46", default-features = false, features = ["std", "tzdb
 # --- end native-outreach
 # The Directory: DuckDB, imports, clean-up rules and the Tantivy index (directory/, stage 2).
 climbos-directory = { path = "directory" }
+# --- native-models slice (models manager, search, alerts, error tracking; docs/native-rust-plan.md section 3) ---
+# Error tracking (src/error_tracking.rs): the Sentry client (MIT), errors only. No built-in transport: reports go out
+# through the reqwest 0.12 already in the tree (sentry's own transport would add reqwest 0.13 and native-tls).
+# 0.49.6: 2026-11-16, at least two weeks old.
+sentry = { version = "=0.49.6", default-features = false, features = ["backtrace", "contexts", "panic"] }
+# --- end native-models slice ---
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

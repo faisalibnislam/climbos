@@ -659,7 +659,11 @@ pub fn start_app_runner() {
         launch: Some((Duration::from_secs(60), Duration::from_millis(1500))),
         // The sending lease: the Rust runtime's when it runs the team (native-sync), else the window's lease event.
         cron_enabled: Arc::new(|| crate::runtime::get().map(|r| r.holds_lease()).unwrap_or_else(|| SENDING_HERE.load(Ordering::SeqCst))),
-        on_gave_up: Arc::new(|kind, attempts, error| log(&format!("job gave up {{\"task\":\"{kind}\",\"attempts\":{attempts},\"error\":{}}}", json!(error)))),
+        on_gave_up: Arc::new(|kind, attempts, error| {
+            log(&format!("job gave up {{\"task\":\"{kind}\",\"attempts\":{attempts},\"error\":{}}}", json!(error)));
+            // Jobs that used up their attempts go to error tracking, as the engine's did (native-models slice).
+            crate::error_tracking::report_problem(error, &[("task", kind.to_string()), ("attempts", attempts.to_string())]);
+        }),
         ..RunnerOptions::default()
     };
     let runner = Runner::new(db, reg, opts);

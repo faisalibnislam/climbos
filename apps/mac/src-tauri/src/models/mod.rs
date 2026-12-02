@@ -23,7 +23,10 @@
 //! (download.rs `check_pinned`). Loaded
 //! models stay in memory between calls and are let go after five idle minutes.
 
+pub mod catalog;
 pub mod download;
+// native-models slice: the manager moved from the engine.
+pub mod manager;
 mod embed;
 mod gliner;
 pub mod knn;
@@ -31,7 +34,8 @@ pub mod speech;
 #[cfg(target_os = "macos")]
 mod llm;
 pub mod system;
-mod values;
+// Smart search reads and fills the value stores directly (search/values.rs).
+pub(crate) mod values;
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};

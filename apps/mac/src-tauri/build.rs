@@ -5,6 +5,7 @@ use std::process::Command;
 fn main() {
     let manifest = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap());
     ensure_node_sidecar(&manifest);
+    bake_error_tracking(&manifest);
     // The error-tracking DSN the pages' Content Security Policy names (src/api/csp.rs).
     println!("cargo:rerun-if-env-changed=CLIMBOS_SENTRY_DSN");
     if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
@@ -167,4 +168,38 @@ fn xcrun(args: &[&str]) -> String {
     let out = Command::new("xcrun").args(args).output().expect("Couldn't run xcrun");
     assert!(out.status.success(), "xcrun {args:?} failed");
     String::from_utf8(out.stdout).unwrap().trim().to_string()
+}
+
+/// Error tracking's settings, baked into the binary (src/error_tracking.rs), as scripts/error-tracking-config.mjs
+/// bakes them into the engine: the DSN from CLIMBOS_SENTRY_DSN, else the login Keychain item "climbos-sentry-dsn"
+/// (only for app builds, which pass Tauri's --config; plain `cargo test` and `cargo clippy` never ask the Keychain);
+/// the environment from CLIMBOS_SENTRY_ENVIRONMENT, else "local"; the release "climbos-mac@<version>" from
+/// CLIMBOS_VERSION, else apps/mac/VERSION. Without a DSN the app sends nothing. The DSN is never printed.
+fn bake_error_tracking(manifest: &Path) {
+    for k in ["CLIMBOS_SENTRY_DSN", "CLIMBOS_SENTRY_ENVIRONMENT", "CLIMBOS_VERSION", "TAURI_CONFIG"] {
+        println!("cargo:rerun-if-env-changed={k}");
+    }
+    let version_file = manifest.join("../VERSION");
+    println!("cargo:rerun-if-changed={}", version_file.display());
+    let dsn = match env::var("CLIMBOS_SENTRY_DSN") {
+        Ok(d) => d.trim().to_string(),
+        Err(_) if env::var_os("TAURI_CONFIG").is_some() && env::var("HOST").is_ok_and(|h| h.contains("apple")) => Command::new("security")
+            .args(["find-generic-password", "-s", "climbos-sentry-dsn", "-w"])
+            .output()
+            .ok()
+            .filter(|o| o.status.success())
+            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+            .unwrap_or_default(),
+        Err(_) => String::new(),
+    };
+    let environment = env::var("CLIMBOS_SENTRY_ENVIRONMENT").ok().map(|e| e.trim().to_string()).filter(|e| !e.is_empty()).unwrap_or_else(|| "local".into());
+    let version = env::var("CLIMBOS_VERSION")
+        .ok()
+        .map(|v| v.trim().to_string())
+        .filter(|v| !v.is_empty())
+        .or_else(|| std::fs::read_to_string(&version_file).ok().map(|v| v.trim().to_string()))
+        .unwrap_or_default();
+    println!("cargo:rustc-env=CLIMBOS_BAKED_SENTRY_DSN={dsn}");
+    println!("cargo:rustc-env=CLIMBOS_BAKED_SENTRY_ENVIRONMENT={environment}");
+    println!("cargo:rustc-env=CLIMBOS_BAKED_SENTRY_RELEASE=climbos-mac@{version}");
 }
