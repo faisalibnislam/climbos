@@ -3,18 +3,16 @@
 import { useParams, usePathname } from "next/navigation";
 import { LinkTabs } from "@/components/ui/link-tabs";
 
-// Nine tabs. The Directory and Import are ways to find leads, so Find stays
-// lit there; Scoring and Duplicates are Companies actions, so Companies does.
-// Opportunities, Signals, Intent and Tenders are the intelligence views.
+// Seven tabs (UX audit, owner decision 2026-12-02). The Directory and Import are ways to find
+// leads, so Find stays lit there; Scoring and Duplicates are Companies actions, so Companies
+// does. Intent and Tenders are views of Signals (their old addresses redirect there).
 const TABS: { href: string; label: string; also?: string[] }[] = [
   { href: "", label: "Find", also: ["/directory", "/import"] },
   { href: "/companies", label: "Companies", also: ["/settings", "/duplicates"] },
-  { href: "/opportunities", label: "Opportunities" },
-  { href: "/signals", label: "Signals" },
-  { href: "/intent", label: "Intent" },
-  { href: "/tenders", label: "Tenders" },
   { href: "/contacts", label: "People" },
   { href: "/lists", label: "Lists" },
+  { href: "/opportunities", label: "Opportunities" },
+  { href: "/signals", label: "Signals", also: ["/intent", "/tenders"] },
   { href: "/pipeline", label: "Pipeline" },
 ];
 

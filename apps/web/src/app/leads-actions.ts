@@ -3,14 +3,12 @@
 import { refresh } from "next/cache";
 import { findLocalBusinesses, type Company } from "@climbos/leads";
 import { FORM_D_INDUSTRIES, FORM_D_NOT_SET_UP, FORM_D_WINDOWS, US_STATES } from "@climbos/leads/form-d-options";
-import { enrichCompanyInline } from "@/lib/leads-enrich";
 import { fundingSearchReady, workerEnabled } from "@/lib/jobs";
 import { cleanPickedCompanies, domainOf, httpUrl } from "@/lib/leads-input";
 import { workspaceRateHit } from "@/lib/rate-limit";
 import { createClient, currentUser } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 import type { FormState } from "./actions";
-import type { JobFormState } from "@/lib/use-job-form";
 
 /** Inline search: the results. Worker search: the job request to follow (its result has the same companies). */
 export type FoundState =
@@ -152,34 +150,6 @@ export async function addCompany(_: FormState, fd: FormData): Promise<FormState>
   if (error) return { error: error.code === "23505" ? "That company is already in your leads." : "We couldn't add the company." };
   refresh();
   return { ok: `Added ${name}`, link: `/app/${r.ws.slug}/leads/companies/${data.id}` };
-}
-
-/**
- * Enrich one company: website -> people -> emails -> checks. With the worker
- * on, it runs there (and may use paid lookups within the owner's cap);
- * otherwise it runs inline here, free sources only. People found are
- * business contacts with consent 'none'.
- */
-export async function enrichCompany(_: JobFormState, fd: FormData): Promise<JobFormState> {
-  const r = await editableWorkspace(String(fd.get("slug") ?? ""));
-  if ("error" in r) return { error: r.error };
-  const id = String(fd.get("id") ?? "");
-  const supabase = await createClient();
-  if (workerEnabled()) {
-    // The page follows the job and refreshes when it ends (useJobForm).
-    const { data: requestId, error } = await supabase.rpc("enqueue_job", { ws: r.ws.id, kind: "enrich_company", payload: { company_id: id } });
-    if (error || !requestId) {
-      if (error) console.error("[leads] enqueue enrich failed", error.code ?? "", error.message);
-      return { error: error?.code === "P0001" ? "Too many background jobs this hour. Try again later." : "We couldn't start enrichment. Try again." };
-    }
-    return { requestId: String(requestId), ok: "Finding people and emails…" };
-  }
-  const user = await currentUser();
-  const result = await enrichCompanyInline(supabase, r.ws.id, id, user?.id ?? null);
-  refresh();
-  if (!result.ok) return { error: result.error ?? "Enrichment failed." };
-  const s = result.summary;
-  return { ok: s ? `Found ${s.people_found} people and ${s.emails_found} emails.` : "Done." };
 }
 
 export async function addDeal(_: FormState, fd: FormData): Promise<FormState> {

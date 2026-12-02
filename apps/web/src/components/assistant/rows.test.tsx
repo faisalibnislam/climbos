@@ -2,7 +2,7 @@
 // The shared hook list pages use: visible and selected rows reach the assistant's page context, and leaving forgets them.
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-vi.mock("next/navigation", () => ({ usePathname: () => "/app/acme/leads/signals" }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/app/acme/leads/signals", useSearchParams: () => new URLSearchParams() }));
 import { currentPageContext, pageText } from "@/lib/assistant/page-context";
 import { AssistantRows } from "./rows";
 

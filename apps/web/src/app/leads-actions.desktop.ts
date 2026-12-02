@@ -8,7 +8,6 @@ import { FORM_D_INDUSTRIES, FORM_D_NOT_SET_UP, FORM_D_WINDOWS, US_STATES } from 
 import { fundingSearchReady } from "@/lib/jobs";
 import { cleanPickedCompanies, domainOf, httpUrl } from "@/lib/leads-input";
 import { createClient, currentUser } from "@/lib/supabase/server";
-import type { JobFormState } from "@/lib/use-job-form";
 import { workspaceBySlug } from "@/lib/workspaces";
 import type { FormState } from "./actions";
 import type { FoundState } from "./leads-actions";
@@ -122,19 +121,6 @@ export async function addCompany(_: FormState, fd: FormData): Promise<FormState>
   if (error) return { error: error.code === "23505" ? "That company is already in your leads." : "We couldn't add the company." };
   refresh();
   return { ok: `Added ${name}`, link: `/app/${r.ws.slug}/leads/companies/${data.id}` };
-}
-
-/** Enrichment reads the company's website: always a background job here (the server could also run it inline). */
-export async function enrichCompany(_: JobFormState, fd: FormData): Promise<JobFormState> {
-  const r = await editableWorkspace(String(fd.get("slug") ?? ""));
-  if ("error" in r) return { error: r.error };
-  const id = String(fd.get("id") ?? "");
-  const supabase = await createClient();
-  const { data: requestId, error } = await supabase.rpc("enqueue_job", { ws: r.ws.id, kind: "enrich_company", payload: { company_id: id } });
-  if (error || !requestId) {
-    return { error: error?.code === "P0001" ? "Too many background jobs this hour. Try again later." : "We couldn't start enrichment. Try again." };
-  }
-  return { requestId: String(requestId), ok: "Finding people and emails…" };
 }
 
 export async function addDeal(_: FormState, fd: FormData): Promise<FormState> {

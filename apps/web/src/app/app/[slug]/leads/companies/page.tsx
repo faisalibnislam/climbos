@@ -5,8 +5,6 @@ import { notFound } from "next/navigation";
 import { DataTable, DataTableToolbar, EmptyState, FilterTag, Field, NumberInput, PageBody, Pill, Select, Tooltip, buttonClass, inputClass, type Column } from "@/components/ui";
 import { SegmentedLinks } from "@/components/ui/segmented";
 import { IconTarget } from "@/components/icons";
-import { workerEnabled } from "@/lib/jobs";
-import { INLINE_ENRICH_MAX } from "@/lib/leads-enrich-limits";
 import { KIND_LABEL, SIGNAL_KINDS, TIER_LABEL, isSignalKind } from "@/lib/intent";
 import {
   COMPANY_FILTER_KEYS,
@@ -461,7 +459,7 @@ async function CompaniesContent({ params, searchParams }: { params: Params; sear
         />
       </div>
       {canEdit && rows.length ? (
-        <BulkBar slug={slug} canPay={ws.role === "owner"} workerOn={workerEnabled()} inlineMax={INLINE_ENRICH_MAX} total={total} query={query} lists={lists.filter((l) => l.kind === "static").map((l) => l.name)} />
+        <BulkBar slug={slug} canPay={ws.role === "owner"} total={total} query={query} lists={lists.filter((l) => l.kind === "static").map((l) => l.name)} />
       ) : null}
     </PageBody>
   );

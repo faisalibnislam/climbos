@@ -95,7 +95,7 @@ export function IntelSummaryCard({ slug, data, now = new Date(), whys = {} }: { 
           <Figure label="Open opportunities" value={data.open_opportunities} href={`${base}/opportunities`} />
           <Figure label="New opportunities" value={data.new_opportunities} href={`${base}/opportunities?status=new`} />
           <Figure label="Signals this week" value={data.signals_week} href={`${base}/signals?since_days=7`} />
-          <Figure label="Companies scored" value={data.scored} href={`${base}/intent`} />
+          <Figure label="Companies scored" value={data.scored} href={`${base}/signals?view=intent`} />
         </div>
         <div className="flex flex-col gap-2">
           <h3 className="text-meta font-medium">Signals per week</h3>
@@ -113,7 +113,7 @@ export function IntelSummaryCard({ slug, data, now = new Date(), whys = {} }: { 
             <ul className="flex flex-wrap gap-x-4 gap-y-1 text-meta text-fg-2">
               {bands.map((b) => (
                 <li key={b.band}>
-                  <Link href={`${base}/intent?band=${b.band}`} className="hover:text-fg hover:underline">
+                  <Link href={`${base}/signals?view=intent&band=${b.band}`} className="hover:text-fg hover:underline">
                     {isBand(b.band) ? BAND_LABEL[b.band] : b.band} <span className="tnum">{n(b.count)}</span>
                   </Link>
                 </li>

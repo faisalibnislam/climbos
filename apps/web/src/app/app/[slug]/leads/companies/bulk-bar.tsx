@@ -127,9 +127,6 @@ export function BulkBar({
   slug: string;
   /** Owner or Admin: Enrich and Check buying intent may include paid lookups. */
   canPay?: boolean;
-  /** Kept for the callers; the bar no longer runs its own enrichment (Enrich below does). */
-  workerOn?: boolean;
-  inlineMax?: number;
   /** Companies the filters match, on every page. */
   total: number;
   /** The page's search params, sent with "all matching" so the server applies the same filters. */
