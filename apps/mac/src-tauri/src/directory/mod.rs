@@ -26,3 +26,16 @@ pub mod sources;
 
 #[cfg(test)]
 pub mod testing;
+
+// Import and the other jobs (src/engine/directory/{import,lanes,delete-job,promote,company-import,check}.ts and
+// index.ts's tasks): the directory_import, directory_delete, directory_promote_extras and directory_company_import
+// jobs on the Rust job runner, their two lanes, and the launch check.
+pub mod check;
+pub mod company_import;
+pub mod delete_job;
+pub mod import;
+pub mod jobs;
+pub mod lanes;
+pub mod promote;
+#[cfg(test)]
+mod import_tests;

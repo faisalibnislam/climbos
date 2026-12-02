@@ -87,6 +87,9 @@ climbos-directory = { path = "directory" }
 # Readers, sources and databases (src/directory/databases.rs): live MySQL/MariaDB imports, read only, over the
 # rustls and ring above (Postgres goes through tokio-postgres). MIT/Apache-2.0.
 mysql_async = { version = "=0.37.1", default-features = false, features = ["minimal-rust", "rustls-tls", "ring", "tls12"] }
+# Import and the other jobs (src/directory/company_import.rs): People Data Labs' zip and gzip archives unpacked in
+# Rust instead of macOS ditto and Node's zlib (the version calamine already brings).
+zip = { version = "=9.9.0", default-features = false, features = ["deflate"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
@@ -138,6 +141,8 @@ opt-level = 3
 opt-level = 3
 
 [dev-dependencies]
+# Import and the other jobs: the import tests write small .xlsx files with the directory crate's writer.
+climbos-directory = { path = "directory", features = ["xlsx-write"] }
 # Admin › Data's tests (src/data/): scratch folders; already in the tree.
 tempfile = "3"
 # net.rs tests run the async DNS and fetch on a multi-threaded runtime.
