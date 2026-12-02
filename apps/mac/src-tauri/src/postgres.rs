@@ -92,6 +92,10 @@ struct Server {
 }
 
 static SERVER: Mutex<Option<Server>> = Mutex::new(None);
+
+/// Tests that start the app's own server (the global above) take turns.
+#[cfg(test)]
+pub(crate) static TEST_SERIAL: Mutex<()> = Mutex::new(());
 static TARGET: OnceLock<Target> = OnceLock::new();
 static STOPPING: AtomicBool = AtomicBool::new(false);
 
@@ -278,23 +282,118 @@ pub fn cluster_state(bin: &Path, cluster: &Path) -> Option<String> {
     String::from_utf8_lossy(&out.stdout).lines().find_map(|l| l.strip_prefix("Database cluster state:").map(|s| s.trim().to_string()))
 }
 
-/// A server left running by a climbOS that stopped without quitting: stop it (datalock.rs makes sure no other climbOS
-/// uses this data folder, so it's ours).
-fn stop_leftover(bin: &Path, cluster: &Path) {
-    let pidfile = cluster.join("postmaster.pid");
-    let Some(pid) = fs::read_to_string(&pidfile).ok().and_then(|t| t.lines().next().and_then(|l| l.trim().parse::<i32>().ok())) else { return };
-    // SAFETY: signal 0 only checks that the process exists.
-    if unsafe { libc::kill(pid, 0) } != 0 {
-        return;
+/// What `postmaster.pid` says: the server's process and the data folder it serves (its first two lines).
+fn pidfile(cluster: &Path) -> Option<(i32, PathBuf)> {
+    let text = fs::read_to_string(cluster.join("postmaster.pid")).ok()?;
+    let mut lines = text.lines();
+    let pid = lines.next()?.trim().parse::<i32>().ok()?;
+    let dir = PathBuf::from(lines.next()?.trim());
+    Some((pid, dir))
+}
+
+/// The executable a process runs (macOS proc_pidpath), if it can be read.
+#[cfg(target_os = "macos")]
+fn executable_of(pid: i32) -> Option<PathBuf> {
+    let mut buf = vec![0u8; 4096];
+    // SAFETY: proc_pidpath writes at most buf.len() bytes into our buffer and returns how many.
+    let n = unsafe { libc::proc_pidpath(pid, buf.as_mut_ptr().cast(), buf.len() as u32) };
+    if n <= 0 {
+        return None;
     }
-    eprintln!("[postgres] a server from the last session is still running (pid {pid}); stopping it");
-    let _ = Command::new(bin.join("pg_ctl")).arg("-D").arg(cluster).args(["-m", "fast", "-w", "-t", "30", "stop"]).stdout(Stdio::null()).stderr(Stdio::null()).status();
+    buf.truncate(n as usize);
+    Some(PathBuf::from(String::from_utf8_lossy(&buf).into_owned()))
+}
+#[cfg(not(target_os = "macos"))]
+fn executable_of(_pid: i32) -> Option<PathBuf> {
+    None
+}
+
+fn alive(pid: i32) -> bool {
+    // SAFETY: signal 0 only checks that the process exists.
+    unsafe { libc::kill(pid, 0) == 0 }
+}
+
+fn same_dir(a: &Path, b: &Path) -> bool {
+    match (fs::canonicalize(a), fs::canonicalize(b)) {
+        (Ok(x), Ok(y)) => x == y,
+        _ => a == b,
+    }
+}
+
+/// What start-up finds in a cluster before starting it.
+#[derive(Debug, PartialEq)]
+pub enum Leftover {
+    /// Nothing there, or a lock file whose process is gone: start normally.
+    None,
+    /// A lock file naming a process that is now something else (its number was reused after a crash).
+    Stale(i32),
+    /// Postgres from an earlier climbOS is still serving this data folder (it was killed, or crashed).
+    Running(i32),
+}
+
+/// Looks at `postmaster.pid`: whether a server from an earlier climbOS still runs on this data folder. It's ours when
+/// the process is a `postgres` executable and the lock file names this folder (datalock.rs keeps any other climbOS off
+/// it).
+pub fn leftover(cluster: &Path) -> Leftover {
+    let Some((pid, dir)) = pidfile(cluster) else { return Leftover::None };
+    if !alive(pid) {
+        return Leftover::None;
+    }
+    let is_postgres = executable_of(pid).is_some_and(|exe| exe.file_name().is_some_and(|n| n == "postgres"));
+    if is_postgres && same_dir(&dir, cluster) {
+        Leftover::Running(pid)
+    } else {
+        Leftover::Stale(pid)
+    }
+}
+
+/// Lock files left by a server that is gone: `postmaster.pid`, and the socket's `.s.PGSQL.<port>.lock` (and socket),
+/// which name a process number that may now belong to something else. Postgres refuses to start while either names a
+/// live process.
+fn remove_stale_locks(cluster: &Path, socket: &Path) {
+    let _ = fs::remove_file(cluster.join("postmaster.pid"));
+    let lock = socket.join(format!(".s.PGSQL.{PORT}.lock"));
+    let stale_socket_lock = fs::read_to_string(&lock).ok().and_then(|t| t.lines().next().and_then(|l| l.trim().parse::<i32>().ok())).is_some_and(|pid| !alive(pid) || executable_of(pid).is_none_or(|e| e.file_name().is_none_or(|n| n != "postgres")));
+    if stale_socket_lock || !lock.exists() {
+        let _ = fs::remove_file(&lock);
+        let _ = fs::remove_file(socket.join(format!(".s.PGSQL.{PORT}")));
+    }
+}
+
+/// A server left running by a climbOS that stopped without quitting (killed, crashed): stop it cleanly (a fast
+/// shutdown, then an immediate one), then clear lock files a dead server left behind, so the start that follows works.
+pub fn stop_leftover(bin: &Path, cluster: &Path, socket: &Path) {
+    match leftover(cluster) {
+        Leftover::None => remove_stale_locks(cluster, socket),
+        Leftover::Stale(pid) => {
+            eprintln!("[postgres] the lock file names process {pid}, which isn't this folder's database any more; removing the stale lock");
+            remove_stale_locks(cluster, socket);
+        }
+        Leftover::Running(pid) => {
+            eprintln!("[postgres] a server from the last session is still running (pid {pid}); stopping it");
+            let stop = |mode: &str, secs: &str| {
+                Command::new(bin.join("pg_ctl")).arg("-D").arg(cluster).args(["-m", mode, "-w", "-t", secs, "stop"]).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success())
+            };
+            if !stop("fast", "20") && alive(pid) {
+                eprintln!("[postgres] it didn't stop within 20 s; stopping it at once");
+                stop("immediate", "10");
+            }
+            // pg_ctl can return before the last child is gone.
+            let t0 = Instant::now();
+            while alive(pid) && t0.elapsed() < Duration::from_secs(10) {
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            if !alive(pid) {
+                remove_stale_locks(cluster, socket);
+            }
+        }
+    }
 }
 
 /// Starts `postgres` on `cluster` (config already written) with its output in the log. Returns once it takes
 /// connections as `user`; `on_wait` hears how long it has waited.
 pub async fn start_server(data: &Path, bin: &Path, cluster: &Path, socket: &Path, user: &str, mut on_wait: impl FnMut(Duration)) -> Result<(), String> {
-    stop_leftover(bin, cluster);
+    stop_leftover(bin, cluster, socket);
     let log = log_path(data).map_err(|e| format!("Couldn't open the database log: {e}"))?;
     let out = OpenOptions::new().create(true).append(true).open(&log).map_err(|e| format!("Couldn't open the database log: {e}"))?;
     let err = out.try_clone().map_err(|e| e.to_string())?;
@@ -494,6 +593,58 @@ async fn open(app: &AppHandle, data: &Path) -> Result<(), Outcome> {
     Ok(())
 }
 
+static TERM_PIPE: OnceLock<(i32, i32)> = OnceLock::new();
+
+extern "C" fn on_signal(_: libc::c_int) {
+    if let Some((_, w)) = TERM_PIPE.get() {
+        let b = [1u8];
+        // SAFETY: write(2) on a pipe is async-signal-safe; a full pipe just drops the byte.
+        unsafe {
+            libc::write(*w, b.as_ptr().cast(), 1);
+        }
+    }
+}
+
+/// SIGTERM and SIGINT (a `kill`, Ctrl-C in a terminal, a logout) run `quit` instead of ending climbOS on the spot, so
+/// the database stops cleanly on the way out (lib.rs passes `quit_cleanly`). A second signal while quitting stops the
+/// database at once and exits.
+pub fn on_terminate(quit: impl Fn() + Send + 'static) {
+    let mut fds = [0i32; 2];
+    // SAFETY: pipe(2) fills two descriptors we own; sigaction installs a handler that only writes to the pipe.
+    unsafe {
+        if libc::pipe(fds.as_mut_ptr()) != 0 {
+            return;
+        }
+        libc::fcntl(fds[1], libc::F_SETFL, libc::O_NONBLOCK);
+    }
+    if TERM_PIPE.set((fds[0], fds[1])).is_err() {
+        return;
+    }
+    unsafe {
+        let mut sa: libc::sigaction = std::mem::zeroed();
+        sa.sa_sigaction = on_signal as *const () as usize;
+        libc::sigemptyset(&mut sa.sa_mask);
+        libc::sigaction(libc::SIGTERM, &sa, std::ptr::null_mut());
+        libc::sigaction(libc::SIGINT, &sa, std::ptr::null_mut());
+    }
+    std::thread::spawn(move || {
+        let mut seen = 0;
+        let mut b = [0u8; 1];
+        // SAFETY: reading from our own pipe.
+        while unsafe { libc::read(fds[0], b.as_mut_ptr().cast(), 1) } == 1 {
+            seen += 1;
+            if seen == 1 {
+                eprintln!("[quit] asked to stop (signal): quitting cleanly");
+                quit();
+            } else {
+                eprintln!("[quit] asked again: stopping the database at once");
+                shutdown(Duration::from_secs(2));
+                std::process::exit(1);
+            }
+        }
+    });
+}
+
 /// A fast shutdown (Postgres finishes its checkpoint and exits), waited for up to `wait`; then an immediate one.
 /// True when it stopped in time. Safe to call more than once.
 pub fn shutdown(wait: Duration) -> bool {
@@ -550,6 +701,7 @@ mod tests {
     /// (node scripts/build-postgres.mjs); skipped without it.
     #[test]
     fn starts_migrates_serves_and_stops() {
+        let _turn = TEST_SERIAL.lock().unwrap_or_else(|e| e.into_inner());
         let bin = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("postgres").join("bin");
         if !bin.join("postgres").is_file() {
             eprintln!("skipped: no Postgres build in src-tauri/postgres");
@@ -617,3 +769,150 @@ mod tests {
         let _ = fs::remove_dir_all(&data);
     }
 }
+
+/// climbOS killed or crashed with its database running, then started again (the bug found 2026-12-03: the next launch
+/// stopped on "lock file already exists" and fell back to PGlite). The "app" is this test binary run again as a child
+/// (`app_child`), which starts the server the way the app does and then waits to be killed.
+#[cfg(test)]
+mod restart_tests {
+    use super::*;
+
+    const CHILD_DATA: &str = "CLIMBOS_TEST_CHILD_DATA";
+
+    fn bin() -> Option<PathBuf> {
+        let b = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("postgres").join("bin");
+        b.join("postgres").is_file().then_some(b)
+    }
+
+    /// Runs only as the child: start the server like the app, quit cleanly on SIGTERM, otherwise wait to be killed.
+    #[test]
+    #[ignore = "run by the restart tests as a child process"]
+    fn app_child() {
+        let Some(data) = std::env::var_os(CHILD_DATA).map(PathBuf::from) else { return };
+        let bin = bin().unwrap();
+        let (cluster, socket) = (cluster_dir(&data), socket_dir(&data));
+        write_config(&cluster, &socket).unwrap();
+        tauri::async_runtime::block_on(start_server(&data, &bin, &cluster, &socket, OWNER, |_| {})).unwrap();
+        on_terminate(|| {
+            shutdown(Duration::from_secs(10));
+            std::process::exit(0);
+        });
+        println!("CHILD READY");
+        use std::io::Write as _;
+        let _ = std::io::stdout().flush();
+        loop {
+            std::thread::sleep(Duration::from_secs(1));
+        }
+    }
+
+    fn spawn_app(data: &Path) -> std::process::Child {
+        use std::io::{BufRead, BufReader};
+        let mut child = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "postgres::restart_tests::app_child", "--ignored", "--nocapture", "--test-threads=1"])
+            .env(CHILD_DATA, data)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap();
+        let out = child.stdout.take().unwrap();
+        let ready = BufReader::new(out).lines().map_while(Result::ok).any(|l| l.contains("CHILD READY"));
+        assert!(ready, "the child app didn't start its database");
+        child
+    }
+
+    fn fresh(tag: &str) -> (PathBuf, PathBuf, PathBuf, PathBuf) {
+        let bin = bin().unwrap();
+        let data = PathBuf::from(format!("/tmp/climbos-restart-{tag}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&data);
+        fs::create_dir_all(&data).unwrap();
+        let (cluster, socket) = (cluster_dir(&data), socket_dir(&data));
+        init_cluster(&bin, &cluster).unwrap();
+        (bin, data, cluster, socket)
+    }
+
+    fn start_and_check(data: &Path, bin: &Path, cluster: &Path, socket: &Path) {
+        write_config(cluster, socket).unwrap();
+        tauri::async_runtime::block_on(async {
+            start_server(data, bin, cluster, socket, OWNER, |_| {}).await.expect("the next start recovers");
+            let c = owner_client(socket, "postgres").await.unwrap();
+            assert_eq!(c.query_one("select 1", &[]).await.unwrap().get::<_, i32>(0), 1);
+        });
+        assert!(shutdown(Duration::from_secs(10)));
+        reset_stopping();
+    }
+
+    #[test]
+    fn a_killed_app_leaves_a_server_the_next_start_stops() {
+        if bin().is_none() {
+            return;
+        }
+        let _turn = TEST_SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+        let (bin, data, cluster, socket) = fresh("kill");
+        let mut app = spawn_app(&data);
+        let (pid, _) = pidfile(&cluster).unwrap();
+        // SIGKILL: no handler runs, the server keeps going on its own.
+        let _ = app.kill();
+        let _ = app.wait();
+        assert!(alive(pid));
+        assert_eq!(leftover(&cluster), Leftover::Running(pid));
+        start_and_check(&data, &bin, &cluster, &socket);
+        assert!(!alive(pid));
+        let _ = fs::remove_dir_all(&data);
+    }
+
+    #[test]
+    fn sigterm_stops_the_database_with_the_app() {
+        if bin().is_none() {
+            return;
+        }
+        let _turn = TEST_SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+        let (bin, data, cluster, socket) = fresh("term");
+        let mut app = spawn_app(&data);
+        let (pid, _) = pidfile(&cluster).unwrap();
+        // SAFETY: signalling our own child.
+        unsafe {
+            libc::kill(app.id() as i32, libc::SIGTERM);
+        }
+        let status = app.wait().unwrap();
+        assert!(status.success(), "the app quit cleanly on SIGTERM");
+        assert!(!alive(pid), "its database stopped with it");
+        assert_eq!(cluster_state(&bin, &cluster).as_deref(), Some("shut down"));
+        start_and_check(&data, &bin, &cluster, &socket);
+        let _ = fs::remove_dir_all(&data);
+    }
+
+    #[test]
+    fn a_stale_lock_naming_another_process_is_cleared() {
+        if bin().is_none() {
+            return;
+        }
+        let _turn = TEST_SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+        let (bin, data, cluster, socket) = fresh("stale");
+        let mut app = spawn_app(&data);
+        let _ = app.kill();
+        let _ = app.wait();
+        // The server dies too (a crash, a power cut), and its process number goes to something else.
+        let (pid, _) = pidfile(&cluster).unwrap();
+        unsafe {
+            libc::kill(pid, libc::SIGKILL);
+        }
+        while alive(pid) {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let mut other = Command::new("/bin/sleep").arg("30").spawn().unwrap();
+        let text = fs::read_to_string(cluster.join("postmaster.pid")).unwrap();
+        let rest: Vec<&str> = text.lines().skip(1).collect();
+        fs::write(cluster.join("postmaster.pid"), format!("{}\n{}\n", other.id(), rest.join("\n"))).unwrap();
+        let lock = socket.join(format!(".s.PGSQL.{PORT}.lock"));
+        if let Ok(t) = fs::read_to_string(&lock) {
+            let rest: Vec<&str> = t.lines().skip(1).collect();
+            fs::write(&lock, format!("{}\n{}\n", other.id(), rest.join("\n"))).unwrap();
+        }
+        assert_eq!(leftover(&cluster), Leftover::Stale(other.id() as i32));
+        start_and_check(&data, &bin, &cluster, &socket);
+        let _ = other.kill();
+        let _ = other.wait();
+        let _ = fs::remove_dir_all(&data);
+    }
+}
+
