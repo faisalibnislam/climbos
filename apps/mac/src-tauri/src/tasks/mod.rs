@@ -50,6 +50,16 @@ pub mod openoutreach;
 pub mod commerce;
 // --- end native-misc
 
+// --- native-misc2: Livoform, the site audit, social posts and playbooks.
+pub mod livoform;
+// --- native-misc2 site_audit
+pub mod site_audit;
+// --- end native-misc2 site_audit
+// --- end native-misc2
+// --- native-misc2 social
+pub mod social;
+// --- end native-misc2 social
+
 #[cfg(test)]
 pub(crate) mod testkit;
 
@@ -265,6 +275,7 @@ pub const TASKS: &[(&str, TaskFn)] = &[
     // Store syncs and "Build segments" (apps/worker/src/tasks/commerce-sync.ts with @climbos/commerce, @climbos/insights).
     ("commerce_sync", commerce::commerce_sync),
     // --- end native-misc
+<<<<<<< HEAD
     // --- native-outreach2: reading mail and warm-up (inbound.ts, warmup.ts).
     ("outreach_sync", outreach::inbound::outreach_sync),
     ("outreach_warmup_tick", outreach::warmup::outreach_warmup_tick),
@@ -277,6 +288,20 @@ pub const TASKS: &[(&str, TaskFn)] = &[
     // Mailbox health, automatic pauses, A/B winners and the pool's warm-up stages (engine.ts, managed.ts).
     ("outreach_health", outreach::health::outreach_health),
     // --- end native-outreach2
+=======
+    // --- native-misc2
+    // "Import new responses" (apps/worker/src/tasks/livoform-import.ts with @climbos/insights/livoform and its scoring).
+    ("livoform_import", livoform::livoform_import),
+    // --- native-misc2 site_audit
+    // "Check my site" (apps/worker/src/tasks/site-audit.ts with @climbos/seo auditSite, pageSpeed and @climbos/plan).
+    ("site_audit", site_audit::site_audit),
+    // --- end native-misc2 site_audit
+    // --- end native-misc2
+    // --- native-misc2 social
+    // Scheduled social posts (apps/worker/src/tasks/publish-posts.ts with @climbos/social; Bluesky's OAuth session in Rust).
+    ("publish_due_posts", social::publish_due_posts),
+    // --- end native-misc2 social
+>>>>>>> native-misc2
 ];
 
 /// The kinds in [`TASKS`].
@@ -358,6 +383,9 @@ pub const CRONTAB: &[&str] = &[
     "23 * * * * ads_sync ?max=1&queue=ads&jobKey=cron_ads_sync&jobKeyMode=preserve_run_at",
     "*/10 * * * * openoutreach_sync ?max=1&queue=outreach&jobKey=cron_openoutreach_sync&jobKeyMode=preserve_run_at",
     // --- end native-misc
+    // --- native-misc2 social
+    "* * * * * publish_due_posts ?max=1&queue=publish&jobKey=cron_publish_due_posts&jobKeyMode=preserve_run_at",
+    // --- end native-misc2 social
 ];
 
 // ---------------------------------------------------------------- the runner and the window

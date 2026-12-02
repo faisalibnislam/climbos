@@ -129,6 +129,19 @@ function getParsedSitemapSections(parsed: unknown): {
   };
 }
 
+/** One sitemap document's nested sitemaps and page URLs, resolved against `finalUrl`. */
+export function parseSitemapXml(body: string, finalUrl: string): { nestedSitemaps: string[]; pageUrls: string[] } {
+  const parsed = xmlParser.parse(body) as unknown;
+  const sections = getParsedSitemapSections(parsed);
+  const nestedSitemaps = getSitemapLocations(sections.sitemap)
+    .map((loc) => normalizeUrl(loc.trim(), finalUrl))
+    .filter((loc): loc is string => loc !== null);
+  const pageUrls = getSitemapLocations(sections.url)
+    .map((loc) => normalizeUrl(loc.trim(), finalUrl))
+    .filter((loc): loc is string => loc !== null);
+  return { nestedSitemaps, pageUrls };
+}
+
 async function fetchSitemapDocument(
   f: Fetcher,
   sitemapUrl: string,
@@ -162,15 +175,7 @@ async function fetchSitemapDocument(
     ) {
       return empty;
     }
-    const parsed = xmlParser.parse(body) as unknown;
-    const sections = getParsedSitemapSections(parsed);
-    const nestedSitemaps = getSitemapLocations(sections.sitemap)
-      .map((loc) => normalizeUrl(loc.trim(), finalUrl))
-      .filter((loc): loc is string => loc !== null);
-    const pageUrls = getSitemapLocations(sections.url)
-      .map((loc) => normalizeUrl(loc.trim(), finalUrl))
-      .filter((loc): loc is string => loc !== null);
-    return { nestedSitemaps, pageUrls };
+    return parseSitemapXml(body, finalUrl);
   } catch {
     return empty;
   }

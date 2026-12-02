@@ -1,0 +1,2144 @@
+{
+ "findLinks": [
+  {
+   "in": "Check out acme.com/shop and https://example.org/a?b=1. #Launch #2026 @ada.bsky.social",
+   "out": [
+    {
+     "start": 10,
+     "end": 23,
+     "value": "acme.com/shop"
+    },
+    {
+     "start": 28,
+     "end": 53,
+     "value": "https://example.org/a?b=1"
+    }
+   ]
+  },
+  {
+   "in": "Email me at ada@acme.com, or see Node.js docs (www.example.co.uk/x).",
+   "out": [
+    {
+     "start": 47,
+     "end": 66,
+     "value": "www.example.co.uk/x"
+    }
+   ]
+  },
+  {
+   "in": "Hi @bob @carol_x and #café #one#two &#notatag /#nope",
+   "out": []
+  },
+  {
+   "in": "Emoji 👍🏽 and 家族 with a link https://x.com/very/long/path?with=query",
+   "out": [
+    {
+     "start": 30,
+     "end": 69,
+     "value": "https://x.com/very/long/path?with=query"
+    }
+   ]
+  },
+  {
+   "in": "#a #b #c #d #e #f",
+   "out": []
+  },
+  {
+   "in": "",
+   "out": []
+  },
+  {
+   "in": "Trailing punctuation: https://acme.io/path)!. Done.",
+   "out": [
+    {
+     "start": 22,
+     "end": 42,
+     "value": "https://acme.io/path"
+    }
+   ]
+  }
+ ],
+ "findHashtags": [
+  {
+   "in": "Check out acme.com/shop and https://example.org/a?b=1. #Launch #2026 @ada.bsky.social",
+   "out": [
+    {
+     "start": 55,
+     "end": 62,
+     "value": "#Launch"
+    }
+   ]
+  },
+  {
+   "in": "Email me at ada@acme.com, or see Node.js docs (www.example.co.uk/x).",
+   "out": []
+  },
+  {
+   "in": "Hi @bob @carol_x and #café #one#two &#notatag /#nope",
+   "out": [
+    {
+     "start": 21,
+     "end": 26,
+     "value": "#café"
+    },
+    {
+     "start": 27,
+     "end": 31,
+     "value": "#one"
+    }
+   ]
+  },
+  {
+   "in": "Emoji 👍🏽 and 家族 with a link https://x.com/very/long/path?with=query",
+   "out": []
+  },
+  {
+   "in": "#a #b #c #d #e #f",
+   "out": [
+    {
+     "start": 0,
+     "end": 2,
+     "value": "#a"
+    },
+    {
+     "start": 3,
+     "end": 5,
+     "value": "#b"
+    },
+    {
+     "start": 6,
+     "end": 8,
+     "value": "#c"
+    },
+    {
+     "start": 9,
+     "end": 11,
+     "value": "#d"
+    },
+    {
+     "start": 12,
+     "end": 14,
+     "value": "#e"
+    },
+    {
+     "start": 15,
+     "end": 17,
+     "value": "#f"
+    }
+   ]
+  },
+  {
+   "in": "",
+   "out": []
+  },
+  {
+   "in": "Trailing punctuation: https://acme.io/path)!. Done.",
+   "out": []
+  }
+ ],
+ "findMentions": [
+  {
+   "in": "Check out acme.com/shop and https://example.org/a?b=1. #Launch #2026 @ada.bsky.social",
+   "out": [
+    {
+     "start": 69,
+     "end": 85,
+     "value": "@ada.bsky.social"
+    }
+   ]
+  },
+  {
+   "in": "Email me at ada@acme.com, or see Node.js docs (www.example.co.uk/x).",
+   "out": []
+  },
+  {
+   "in": "Hi @bob @carol_x and #café #one#two &#notatag /#nope",
+   "out": [
+    {
+     "start": 3,
+     "end": 7,
+     "value": "@bob"
+    },
+    {
+     "start": 8,
+     "end": 16,
+     "value": "@carol_x"
+    }
+   ]
+  },
+  {
+   "in": "Emoji 👍🏽 and 家族 with a link https://x.com/very/long/path?with=query",
+   "out": []
+  },
+  {
+   "in": "#a #b #c #d #e #f",
+   "out": []
+  },
+  {
+   "in": "",
+   "out": []
+  },
+  {
+   "in": "Trailing punctuation: https://acme.io/path)!. Done.",
+   "out": []
+  }
+ ],
+ "countLength": [
+  {
+   "in": [
+    "Check out acme.com/shop and https://example.org/a?b=1. #Launch #2026 @ada.bsky.social",
+    "x"
+   ],
+   "out": 93
+  },
+  {
+   "in": [
+    "Check out acme.com/shop and https://example.org/a?b=1. #Launch #2026 @ada.bsky.social",
+    "bluesky"
+   ],
+   "out": 85
+  },
+  {
+   "in": [
+    "Check out acme.com/shop and https://example.org/a?b=1. #Launch #2026 @ada.bsky.social",
+    "threads"
+   ],
+   "out": 85
+  },
+  {
+   "in": [
+    "Email me at ada@acme.com, or see Node.js docs (www.example.co.uk/x).",
+    "x"
+   ],
+   "out": 72
+  },
+  {
+   "in": [
+    "Email me at ada@acme.com, or see Node.js docs (www.example.co.uk/x).",
+    "bluesky"
+   ],
+   "out": 68
+  },
+  {
+   "in": [
+    "Email me at ada@acme.com, or see Node.js docs (www.example.co.uk/x).",
+    "threads"
+   ],
+   "out": 68
+  },
+  {
+   "in": [
+    "Hi @bob @carol_x and #café #one#two &#notatag /#nope",
+    "x"
+   ],
+   "out": 52
+  },
+  {
+   "in": [
+    "Hi @bob @carol_x and #café #one#two &#notatag /#nope",
+    "bluesky"
+   ],
+   "out": 52
+  },
+  {
+   "in": [
+    "Hi @bob @carol_x and #café #one#two &#notatag /#nope",
+    "threads"
+   ],
+   "out": 52
+  },
+  {
+   "in": [
+    "Emoji 👍🏽 and 家族 with a link https://x.com/very/long/path?with=query",
+    "x"
+   ],
+   "out": 53
+  },
+  {
+   "in": [
+    "Emoji 👍🏽 and 家族 with a link https://x.com/very/long/path?with=query",
+    "bluesky"
+   ],
+   "out": 66
+  },
+  {
+   "in": [
+    "Emoji 👍🏽 and 家族 with a link https://x.com/very/long/path?with=query",
+    "threads"
+   ],
+   "out": 69
+  },
+  {
+   "in": [
+    "🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂",
+    "x"
+   ],
+   "out": 640
+  },
+  {
+   "in": [
+    "🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂",
+    "bluesky"
+   ],
+   "out": 320
+  },
+  {
+   "in": [
+    "🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂",
+    "threads"
+   ],
+   "out": 640
+  },
+  {
+   "in": [
+    "Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème #hashtag @mention.test",
+    "x"
+   ],
+   "out": 462
+  },
+  {
+   "in": [
+    "Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème #hashtag @mention.test",
+    "bluesky"
+   ],
+   "out": 462
+  },
+  {
+   "in": [
+    "Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème #hashtag @mention.test",
+    "threads"
+   ],
+   "out": 462
+  }
+ ],
+ "validatePost": [
+  {
+   "in": [
+    "Check out acme.com/shop and https://example.org/a?b=1. #Launch #2026 @ada.bsky.social",
+    "linkedin",
+    []
+   ],
+   "out": []
+  },
+  {
+   "in": [
+    "#a #b #c #d #e #f",
+    "linkedin",
+    [
+     {
+      "url": "https://cdn.test/a.jpg",
+      "mime": "image/jpeg",
+      "bytes": 3000000,
+      "width": 1000,
+      "height": 1000,
+      "altText": "A"
+     }
+    ]
+   ],
+   "out": [
+    {
+     "code": "many_hashtags",
+     "severity": "warning",
+     "message": "6 hashtags is a lot for LinkedIn; 3 or fewer usually works better."
+    }
+   ]
+  },
+  {
+   "in": [
+    "",
+    "linkedin",
+    [
+     {
+      "url": "https://cdn.test/v.mp4",
+      "bytes": 400000000,
+      "durationSeconds": 1300.4,
+      "width": 1920,
+      "height": 1080
+     }
+    ]
+   ],
+   "out": []
+  },
+  {
+   "in": [
+    "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "linkedin",
+    [
+     {
+      "url": "http://cdn.test/a.png"
+     },
+     {
+      "url": "https://cdn.test/b.gif",
+      "mime": "image/gif",
+      "bytes": 12345678
+     },
+     {
+      "url": "https://cdn.test/v.mov?x=1"
+     }
+    ]
+   ],
+   "out": [
+    {
+     "code": "mixed_media",
+     "severity": "error",
+     "message": "LinkedIn can't mix images and videos in one post. Use one or the other."
+    },
+    {
+     "code": "media_not_https",
+     "severity": "error",
+     "message": "Media links must start with https://."
+    },
+    {
+     "code": "missing_alt_text",
+     "severity": "warning",
+     "message": "Add a short description (alt text) to every image so people using screen readers know what it shows."
+    }
+   ]
+  },
+  {
+   "in": [
+    "Emoji 👍🏽 and 家族 with a link https://x.com/very/long/path?with=query",
+    "linkedin",
+    [
+     {
+      "url": "https://cdn.test/v.mp4",
+      "kind": "video",
+      "mime": "video/mp4",
+      "bytes": 50000,
+      "durationSeconds": 2,
+      "width": 100,
+      "height": 1000,
+      "altText": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+     }
+    ]
+   ],
+   "out": [
+    {
+     "code": "media_too_small",
+     "severity": "error",
+     "message": "Video 1: LinkedIn needs files of at least 0.1 MB."
+    },
+    {
+     "code": "video_too_short",
+     "severity": "error",
+     "message": "Video 1: LinkedIn needs videos of at least 3 seconds."
+    }
+   ]
+  },
+  {
+   "in": [
+    "hi",
+    "linkedin",
+    [
+     {
+      "url": "https://cdn.test/0.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/1.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/2.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/3.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/4.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/5.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/6.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/7.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/8.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/9.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/10.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/11.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/12.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/13.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/14.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/15.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/16.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/17.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/18.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/19.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/20.jpg",
+      "altText": "ok"
+     }
+    ]
+   ],
+   "out": [
+    {
+     "code": "too_many_images",
+     "severity": "error",
+     "message": "LinkedIn allows up to 20 images in one post; this has 21."
+    }
+   ]
+  },
+  {
+   "in": [
+    "Check out acme.com/shop and https://example.org/a?b=1. #Launch #2026 @ada.bsky.social",
+    "x",
+    []
+   ],
+   "out": []
+  },
+  {
+   "in": [
+    "#a #b #c #d #e #f",
+    "x",
+    [
+     {
+      "url": "https://cdn.test/a.jpg",
+      "mime": "image/jpeg",
+      "bytes": 3000000,
+      "width": 1000,
+      "height": 1000,
+      "altText": "A"
+     }
+    ]
+   ],
+   "out": [
+    {
+     "code": "many_hashtags",
+     "severity": "warning",
+     "message": "6 hashtags is a lot for X; 2 or fewer usually works better."
+    }
+   ]
+  },
+  {
+   "in": [
+    "",
+    "x",
+    [
+     {
+      "url": "https://cdn.test/v.mp4",
+      "bytes": 400000000,
+      "durationSeconds": 1300.4,
+      "width": 1920,
+      "height": 1080
+     }
+    ]
+   ],
+   "out": [
+    {
+     "code": "video_too_long",
+     "severity": "error",
+     "message": "Video 1: X takes videos up to 20 minutes; this is 21.7 minutes."
+    }
+   ]
+  },
+  {
+   "in": [
+    "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "x",
+    [
+     {
+      "url": "http://cdn.test/a.png"
+     },
+     {
+      "url": "https://cdn.test/b.gif",
+      "mime": "image/gif",
+      "bytes": 12345678
+     },
+     {
+      "url": "https://cdn.test/v.mov?x=1"
+     }
+    ]
+   ],
+   "out": [
+    {
+     "code": "too_long",
+     "severity": "error",
+     "message": "X allows 280 characters; this is 400. Cut 120."
+    },
+    {
+     "code": "mixed_media",
+     "severity": "error",
+     "message": "X can't mix images and videos in one post. Use one or the other."
+    },
+    {
+     "code": "media_not_https",
+     "severity": "error",
+     "message": "Media links must start with https://."
+    },
+    {
+     "code": "missing_alt_text",
+     "severity": "warning",
+     "message": "Add a short description (alt text) to every image so people using screen readers know what it shows."
+    }
+   ]
+  },
+  {
+   "in": [
+    "Emoji 👍🏽 and 家族 with a link https://x.com/very/long/path?with=query",
+    "x",
+    [
+     {
+      "url": "https://cdn.test/v.mp4",
+      "kind": "video",
+      "mime": "video/mp4",
+      "bytes": 50000,
+      "durationSeconds": 2,
+      "width": 100,
+      "height": 1000,
+      "altText": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+     }
+    ]
+   ],
+   "out": [
+    {
+     "code": "media_aspect",
+     "severity": "error",
+     "message": "Video 1: X doesn't take this shape (100×1000). Crop it to between 1:3 and 3:1."
+    }
+   ]
+  },
+  {
+   "in": [
+    "hi",
+    "x",
+    [
+     {
+      "url": "https://cdn.test/0.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/1.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/2.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/3.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/4.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/5.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/6.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/7.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/8.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/9.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/10.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/11.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/12.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/13.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/14.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/15.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/16.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/17.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/18.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/19.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/20.jpg",
+      "altText": "ok"
+     }
+    ]
+   ],
+   "out": [
+    {
+     "code": "too_many_images",
+     "severity": "error",
+     "message": "X allows up to 4 images in one post; this has 21."
+    }
+   ]
+  },
+  {
+   "in": [
+    "Check out acme.com/shop and https://example.org/a?b=1. #Launch #2026 @ada.bsky.social",
+    "facebook",
+    []
+   ],
+   "out": []
+  },
+  {
+   "in": [
+    "#a #b #c #d #e #f",
+    "facebook",
+    [
+     {
+      "url": "https://cdn.test/a.jpg",
+      "mime": "image/jpeg",
+      "bytes": 3000000,
+      "width": 1000,
+      "height": 1000,
+      "altText": "A"
+     }
+    ]
+   ],
+   "out": [
+    {
+     "code": "many_hashtags",
+     "severity": "warning",
+     "message": "6 hashtags is a lot for Facebook Page; 3 or fewer usually works better."
+    }
+   ]
+  },
+  {
+   "in": [
+    "",
+    "facebook",
+    [
+     {
+      "url": "https://cdn.test/v.mp4",
+      "bytes": 400000000,
+      "durationSeconds": 1300.4,
+      "width": 1920,
+      "height": 1080
+     }
+    ]
+   ],
+   "out": []
+  },
+  {
+   "in": [
+    "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "facebook",
+    [
+     {
+      "url": "http://cdn.test/a.png"
+     },
+     {
+      "url": "https://cdn.test/b.gif",
+      "mime": "image/gif",
+      "bytes": 12345678
+     },
+     {
+      "url": "https://cdn.test/v.mov?x=1"
+     }
+    ]
+   ],
+   "out": [
+    {
+     "code": "mixed_media",
+     "severity": "error",
+     "message": "Facebook Page can't mix images and videos in one post. Use one or the other."
+    },
+    {
+     "code": "media_not_https",
+     "severity": "error",
+     "message": "Media links must start with https://."
+    },
+    {
+     "code": "missing_alt_text",
+     "severity": "warning",
+     "message": "Add a short description (alt text) to every image so people using screen readers know what it shows."
+    },
+    {
+     "code": "media_too_large",
+     "severity": "error",
+     "message": "Image 2: Facebook Page takes files up to 10 MB; this is 12.3 MB."
+    }
+   ]
+  },
+  {
+   "in": [
+    "Emoji 👍🏽 and 家族 with a link https://x.com/very/long/path?with=query",
+    "facebook",
+    [
+     {
+      "url": "https://cdn.test/v.mp4",
+      "kind": "video",
+      "mime": "video/mp4",
+      "bytes": 50000,
+      "durationSeconds": 2,
+      "width": 100,
+      "height": 1000,
+      "altText": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+     }
+    ]
+   ],
+   "out": []
+  },
+  {
+   "in": [
+    "hi",
+    "facebook",
+    [
+     {
+      "url": "https://cdn.test/0.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/1.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/2.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/3.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/4.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/5.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/6.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/7.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/8.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/9.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/10.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/11.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/12.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/13.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/14.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/15.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/16.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/17.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/18.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/19.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/20.jpg",
+      "altText": "ok"
+     }
+    ]
+   ],
+   "out": [
+    {
+     "code": "too_many_images",
+     "severity": "error",
+     "message": "Facebook Page allows up to 10 images in one post; this has 21."
+    }
+   ]
+  },
+  {
+   "in": [
+    "Check out acme.com/shop and https://example.org/a?b=1. #Launch #2026 @ada.bsky.social",
+    "instagram",
+    []
+   ],
+   "out": [
+    {
+     "code": "needs_media",
+     "severity": "error",
+     "message": "Instagram posts need at least one image or video."
+    },
+    {
+     "code": "links_not_clickable",
+     "severity": "warning",
+     "message": "Links in captions can't be clicked. Point people to the link in your bio instead."
+    }
+   ]
+  },
+  {
+   "in": [
+    "#a #b #c #d #e #f",
+    "instagram",
+    [
+     {
+      "url": "https://cdn.test/a.jpg",
+      "mime": "image/jpeg",
+      "bytes": 3000000,
+      "width": 1000,
+      "height": 1000,
+      "altText": "A"
+     }
+    ]
+   ],
+   "out": [
+    {
+     "code": "many_hashtags",
+     "severity": "warning",
+     "message": "6 hashtags is a lot for Instagram; 5 or fewer usually works better."
+    }
+   ]
+  },
+  {
+   "in": [
+    "",
+    "instagram",
+    [
+     {
+      "url": "https://cdn.test/v.mp4",
+      "bytes": 400000000,
+      "durationSeconds": 1300.4,
+      "width": 1920,
+      "height": 1080
+     }
+    ]
+   ],
+   "out": [
+    {
+     "code": "media_too_large",
+     "severity": "error",
+     "message": "Video 1: Instagram takes files up to 300 MB; this is 400 MB."
+    },
+    {
+     "code": "video_too_long",
+     "severity": "error",
+     "message": "Video 1: Instagram takes videos up to 15 minutes; this is 21.7 minutes."
+    }
+   ]
+  },
+  {
+   "in": [
+    "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "instagram",
+    [
+     {
+      "url": "http://cdn.test/a.png"
+     },
+     {
+      "url": "https://cdn.test/b.gif",
+      "mime": "image/gif",
+      "bytes": 12345678
+     },
+     {
+      "url": "https://cdn.test/v.mov?x=1"
+     }
+    ]
+   ],
+   "out": [
+    {
+     "code": "media_not_https",
+     "severity": "error",
+     "message": "Media links must start with https://."
+    },
+    {
+     "code": "missing_alt_text",
+     "severity": "warning",
+     "message": "Add a short description (alt text) to every image so people using screen readers know what it shows."
+    },
+    {
+     "code": "media_format",
+     "severity": "error",
+     "message": "Image 2: Instagram takes JPEG images."
+    },
+    {
+     "code": "media_too_large",
+     "severity": "error",
+     "message": "Image 2: Instagram takes files up to 8 MB; this is 12.3 MB."
+    }
+   ]
+  },
+  {
+   "in": [
+    "Emoji 👍🏽 and 家族 with a link https://x.com/very/long/path?with=query",
+    "instagram",
+    [
+     {
+      "url": "https://cdn.test/v.mp4",
+      "kind": "video",
+      "mime": "video/mp4",
+      "bytes": 50000,
+      "durationSeconds": 2,
+      "width": 100,
+      "height": 1000,
+      "altText": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+     }
+    ]
+   ],
+   "out": [
+    {
+     "code": "video_too_short",
+     "severity": "error",
+     "message": "Video 1: Instagram needs videos of at least 3 seconds."
+    },
+    {
+     "code": "links_not_clickable",
+     "severity": "warning",
+     "message": "Links in captions can't be clicked. Point people to the link in your bio instead."
+    }
+   ]
+  },
+  {
+   "in": [
+    "hi",
+    "instagram",
+    [
+     {
+      "url": "https://cdn.test/0.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/1.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/2.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/3.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/4.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/5.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/6.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/7.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/8.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/9.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/10.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/11.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/12.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/13.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/14.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/15.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/16.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/17.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/18.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/19.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/20.jpg",
+      "altText": "ok"
+     }
+    ]
+   ],
+   "out": [
+    {
+     "code": "too_many_images",
+     "severity": "error",
+     "message": "Instagram allows up to 20 images in one post; this has 21."
+    },
+    {
+     "code": "too_many_items",
+     "severity": "error",
+     "message": "Instagram allows up to 20 images and videos in one post; this has 21."
+    }
+   ]
+  },
+  {
+   "in": [
+    "Check out acme.com/shop and https://example.org/a?b=1. #Launch #2026 @ada.bsky.social",
+    "threads",
+    []
+   ],
+   "out": []
+  },
+  {
+   "in": [
+    "#a #b #c #d #e #f",
+    "threads",
+    [
+     {
+      "url": "https://cdn.test/a.jpg",
+      "mime": "image/jpeg",
+      "bytes": 3000000,
+      "width": 1000,
+      "height": 1000,
+      "altText": "A"
+     }
+    ]
+   ],
+   "out": [
+    {
+     "code": "too_many_hashtags",
+     "severity": "error",
+     "message": "Threads allows 1 hashtag per post; this has 6."
+    }
+   ]
+  },
+  {
+   "in": [
+    "",
+    "threads",
+    [
+     {
+      "url": "https://cdn.test/v.mp4",
+      "bytes": 400000000,
+      "durationSeconds": 1300.4,
+      "width": 1920,
+      "height": 1080
+     }
+    ]
+   ],
+   "out": [
+    {
+     "code": "video_too_long",
+     "severity": "error",
+     "message": "Video 1: Threads takes videos up to 5 minutes; this is 21.7 minutes."
+    }
+   ]
+  },
+  {
+   "in": [
+    "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "threads",
+    [
+     {
+      "url": "http://cdn.test/a.png"
+     },
+     {
+      "url": "https://cdn.test/b.gif",
+      "mime": "image/gif",
+      "bytes": 12345678
+     },
+     {
+      "url": "https://cdn.test/v.mov?x=1"
+     }
+    ]
+   ],
+   "out": [
+    {
+     "code": "media_not_https",
+     "severity": "error",
+     "message": "Media links must start with https://."
+    },
+    {
+     "code": "missing_alt_text",
+     "severity": "warning",
+     "message": "Add a short description (alt text) to every image so people using screen readers know what it shows."
+    },
+    {
+     "code": "media_format",
+     "severity": "error",
+     "message": "Image 2: Threads takes JPEG, PNG images."
+    },
+    {
+     "code": "media_too_large",
+     "severity": "error",
+     "message": "Image 2: Threads takes files up to 8 MB; this is 12.3 MB."
+    }
+   ]
+  },
+  {
+   "in": [
+    "Emoji 👍🏽 and 家族 with a link https://x.com/very/long/path?with=query",
+    "threads",
+    [
+     {
+      "url": "https://cdn.test/v.mp4",
+      "kind": "video",
+      "mime": "video/mp4",
+      "bytes": 50000,
+      "durationSeconds": 2,
+      "width": 100,
+      "height": 1000,
+      "altText": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+     }
+    ]
+   ],
+   "out": [
+    {
+     "code": "alt_text_too_long",
+     "severity": "error",
+     "message": "Threads allows descriptions (alt text) up to 1,000 characters."
+    }
+   ]
+  },
+  {
+   "in": [
+    "hi",
+    "threads",
+    [
+     {
+      "url": "https://cdn.test/0.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/1.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/2.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/3.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/4.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/5.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/6.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/7.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/8.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/9.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/10.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/11.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/12.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/13.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/14.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/15.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/16.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/17.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/18.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/19.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/20.jpg",
+      "altText": "ok"
+     }
+    ]
+   ],
+   "out": [
+    {
+     "code": "too_many_images",
+     "severity": "error",
+     "message": "Threads allows up to 20 images in one post; this has 21."
+    },
+    {
+     "code": "too_many_items",
+     "severity": "error",
+     "message": "Threads allows up to 20 images and videos in one post; this has 21."
+    }
+   ]
+  },
+  {
+   "in": [
+    "Check out acme.com/shop and https://example.org/a?b=1. #Launch #2026 @ada.bsky.social",
+    "bluesky",
+    []
+   ],
+   "out": []
+  },
+  {
+   "in": [
+    "#a #b #c #d #e #f",
+    "bluesky",
+    [
+     {
+      "url": "https://cdn.test/a.jpg",
+      "mime": "image/jpeg",
+      "bytes": 3000000,
+      "width": 1000,
+      "height": 1000,
+      "altText": "A"
+     }
+    ]
+   ],
+   "out": [
+    {
+     "code": "media_too_large",
+     "severity": "error",
+     "message": "Image 1: Bluesky takes files up to 2 MB; this is 3 MB."
+    },
+    {
+     "code": "many_hashtags",
+     "severity": "warning",
+     "message": "6 hashtags is a lot for Bluesky; 3 or fewer usually works better."
+    }
+   ]
+  },
+  {
+   "in": [
+    "",
+    "bluesky",
+    [
+     {
+      "url": "https://cdn.test/v.mp4",
+      "bytes": 400000000,
+      "durationSeconds": 1300.4,
+      "width": 1920,
+      "height": 1080
+     }
+    ]
+   ],
+   "out": [
+    {
+     "code": "media_too_large",
+     "severity": "error",
+     "message": "Video 1: Bluesky takes files up to 300 MB; this is 400 MB."
+    },
+    {
+     "code": "video_too_long",
+     "severity": "error",
+     "message": "Video 1: Bluesky takes videos up to 10 minutes; this is 21.7 minutes."
+    }
+   ]
+  },
+  {
+   "in": [
+    "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "bluesky",
+    [
+     {
+      "url": "http://cdn.test/a.png"
+     },
+     {
+      "url": "https://cdn.test/b.gif",
+      "mime": "image/gif",
+      "bytes": 12345678
+     },
+     {
+      "url": "https://cdn.test/v.mov?x=1"
+     }
+    ]
+   ],
+   "out": [
+    {
+     "code": "too_long",
+     "severity": "error",
+     "message": "Bluesky allows 300 characters; this is 400. Cut 100."
+    },
+    {
+     "code": "mixed_media",
+     "severity": "error",
+     "message": "Bluesky can't mix images and videos in one post. Use one or the other."
+    },
+    {
+     "code": "media_not_https",
+     "severity": "error",
+     "message": "Media links must start with https://."
+    },
+    {
+     "code": "missing_alt_text",
+     "severity": "warning",
+     "message": "Add a short description (alt text) to every image so people using screen readers know what it shows."
+    },
+    {
+     "code": "media_too_large",
+     "severity": "error",
+     "message": "Image 2: Bluesky takes files up to 2 MB; this is 12.3 MB."
+    }
+   ]
+  },
+  {
+   "in": [
+    "Emoji 👍🏽 and 家族 with a link https://x.com/very/long/path?with=query",
+    "bluesky",
+    [
+     {
+      "url": "https://cdn.test/v.mp4",
+      "kind": "video",
+      "mime": "video/mp4",
+      "bytes": 50000,
+      "durationSeconds": 2,
+      "width": 100,
+      "height": 1000,
+      "altText": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+     }
+    ]
+   ],
+   "out": [
+    {
+     "code": "alt_text_too_long",
+     "severity": "error",
+     "message": "Bluesky allows descriptions (alt text) up to 2,000 characters."
+    }
+   ]
+  },
+  {
+   "in": [
+    "hi",
+    "bluesky",
+    [
+     {
+      "url": "https://cdn.test/0.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/1.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/2.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/3.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/4.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/5.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/6.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/7.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/8.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/9.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/10.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/11.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/12.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/13.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/14.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/15.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/16.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/17.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/18.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/19.jpg",
+      "altText": "ok"
+     },
+     {
+      "url": "https://cdn.test/20.jpg",
+      "altText": "ok"
+     }
+    ]
+   ],
+   "out": [
+    {
+     "code": "too_many_images",
+     "severity": "error",
+     "message": "Bluesky allows up to 4 images in one post; this has 21."
+    }
+   ]
+  }
+ ],
+ "adaptPost": [
+  {
+   "in": [
+    "Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word https://example.com/a-very-long-link-that-should-not-be-cut tail tail tail tail tail tail tail tail tail tail tail tail tail tail tail tail tail tail tail tail tail tail tail tail tail tail tail tail tail tail ",
+    "x"
+   ],
+   "out": {
+    "text": "Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word…",
+    "trimmed": true
+   }
+  },
+  {
+   "in": [
+    "Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word https://example.com/a-very-long-link-that-should-not-be-cut tail tail tail tail tail tail tail tail tail tail tail tail tail tail tail tail tail tail tail tail tail tail tail tail tail tail tail tail tail tail ",
+    "bluesky"
+   ],
+   "out": {
+    "text": "Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word…",
+    "trimmed": true
+   }
+  },
+  {
+   "in": [
+    "Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word https://example.com/a-very-long-link-that-should-not-be-cut tail tail tail tail tail tail tail tail tail tail tail tail tail tail tail tail tail tail tail tail tail tail tail tail tail tail tail tail tail tail ",
+    "threads"
+   ],
+   "out": {
+    "text": "Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word Word https://example.com/a-very-long-link-that-should-not-be-cut tail tail tail tail tail tail tail tail tail tail tail tail tail tail tail tail tail tail…",
+    "trimmed": true
+   }
+  },
+  {
+   "in": [
+    "🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂",
+    "x"
+   ],
+   "out": {
+    "text": "🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂…",
+    "trimmed": true
+   }
+  },
+  {
+   "in": [
+    "🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂",
+    "bluesky"
+   ],
+   "out": {
+    "text": "🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂…",
+    "trimmed": true
+   }
+  },
+  {
+   "in": [
+    "🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂",
+    "threads"
+   ],
+   "out": {
+    "text": "🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂…",
+    "trimmed": true
+   }
+  },
+  {
+   "in": [
+    "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "x"
+   ],
+   "out": {
+    "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…",
+    "trimmed": true
+   }
+  },
+  {
+   "in": [
+    "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "bluesky"
+   ],
+   "out": {
+    "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…",
+    "trimmed": true
+   }
+  },
+  {
+   "in": [
+    "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "threads"
+   ],
+   "out": {
+    "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "trimmed": false
+   }
+  },
+  {
+   "in": [
+    "Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème #hashtag @mention.test",
+    "x"
+   ],
+   "out": {
+    "text": "Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème…",
+    "trimmed": true
+   }
+  },
+  {
+   "in": [
+    "Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème #hashtag @mention.test",
+    "bluesky"
+   ],
+   "out": {
+    "text": "Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème…",
+    "trimmed": true
+   }
+  },
+  {
+   "in": [
+    "Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème #hashtag @mention.test",
+    "threads"
+   ],
+   "out": {
+    "text": "Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème Café crème #hashtag @mention.test",
+    "trimmed": false
+   }
+  },
+  {
+   "in": [
+    "short  \n",
+    "x"
+   ],
+   "out": {
+    "text": "short",
+    "trimmed": false
+   }
+  },
+  {
+   "in": [
+    "short  \n",
+    "bluesky"
+   ],
+   "out": {
+    "text": "short",
+    "trimmed": false
+   }
+  },
+  {
+   "in": [
+    "short  \n",
+    "threads"
+   ],
+   "out": {
+    "text": "short",
+    "trimmed": false
+   }
+  }
+ ],
+ "blueskyFacets": [
+  {
+   "in": "Check out acme.com/shop and https://example.org/a?b=1. #Launch #2026 @ada.bsky.social",
+   "out": [
+    {
+     "index": {
+      "byteStart": 10,
+      "byteEnd": 23
+     },
+     "features": [
+      {
+       "$type": "app.bsky.richtext.facet#link",
+       "uri": "https://acme.com/shop"
+      }
+     ]
+    },
+    {
+     "index": {
+      "byteStart": 28,
+      "byteEnd": 53
+     },
+     "features": [
+      {
+       "$type": "app.bsky.richtext.facet#link",
+       "uri": "https://example.org/a?b=1"
+      }
+     ]
+    },
+    {
+     "index": {
+      "byteStart": 55,
+      "byteEnd": 62
+     },
+     "features": [
+      {
+       "$type": "app.bsky.richtext.facet#tag",
+       "tag": "Launch"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "in": "Email me at ada@acme.com, or see Node.js docs (www.example.co.uk/x).",
+   "out": [
+    {
+     "index": {
+      "byteStart": 47,
+      "byteEnd": 66
+     },
+     "features": [
+      {
+       "$type": "app.bsky.richtext.facet#link",
+       "uri": "https://www.example.co.uk/x"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "in": "Hi @bob @carol_x and #café #one#two &#notatag /#nope",
+   "out": [
+    {
+     "index": {
+      "byteStart": 21,
+      "byteEnd": 27
+     },
+     "features": [
+      {
+       "$type": "app.bsky.richtext.facet#tag",
+       "tag": "café"
+      }
+     ]
+    },
+    {
+     "index": {
+      "byteStart": 28,
+      "byteEnd": 32
+     },
+     "features": [
+      {
+       "$type": "app.bsky.richtext.facet#tag",
+       "tag": "one"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "in": "Emoji 👍🏽 and 家族 with a link https://x.com/very/long/path?with=query",
+   "out": [
+    {
+     "index": {
+      "byteStart": 38,
+      "byteEnd": 77
+     },
+     "features": [
+      {
+       "$type": "app.bsky.richtext.facet#link",
+       "uri": "https://x.com/very/long/path?with=query"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "in": "#a #b #c #d #e #f",
+   "out": [
+    {
+     "index": {
+      "byteStart": 0,
+      "byteEnd": 2
+     },
+     "features": [
+      {
+       "$type": "app.bsky.richtext.facet#tag",
+       "tag": "a"
+      }
+     ]
+    },
+    {
+     "index": {
+      "byteStart": 3,
+      "byteEnd": 5
+     },
+     "features": [
+      {
+       "$type": "app.bsky.richtext.facet#tag",
+       "tag": "b"
+      }
+     ]
+    },
+    {
+     "index": {
+      "byteStart": 6,
+      "byteEnd": 8
+     },
+     "features": [
+      {
+       "$type": "app.bsky.richtext.facet#tag",
+       "tag": "c"
+      }
+     ]
+    },
+    {
+     "index": {
+      "byteStart": 9,
+      "byteEnd": 11
+     },
+     "features": [
+      {
+       "$type": "app.bsky.richtext.facet#tag",
+       "tag": "d"
+      }
+     ]
+    },
+    {
+     "index": {
+      "byteStart": 12,
+      "byteEnd": 14
+     },
+     "features": [
+      {
+       "$type": "app.bsky.richtext.facet#tag",
+       "tag": "e"
+      }
+     ]
+    },
+    {
+     "index": {
+      "byteStart": 15,
+      "byteEnd": 17
+     },
+     "features": [
+      {
+       "$type": "app.bsky.richtext.facet#tag",
+       "tag": "f"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "in": "",
+   "out": []
+  },
+  {
+   "in": "Trailing punctuation: https://acme.io/path)!. Done.",
+   "out": [
+    {
+     "index": {
+      "byteStart": 22,
+      "byteEnd": 42
+     },
+     "features": [
+      {
+       "$type": "app.bsky.richtext.facet#link",
+       "uri": "https://acme.io/path"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "linkedinCommentary": [
+  {
+   "in": "Check out acme.com/shop and https://example.org/a?b=1. #Launch #2026 @ada.bsky.social",
+   "out": "Check out acme.com/shop and https://example.org/a?b=1. {hashtag|\\#|Launch} \\#2026 \\@ada.bsky.social"
+  },
+  {
+   "in": "Email me at ada@acme.com, or see Node.js docs (www.example.co.uk/x).",
+   "out": "Email me at ada\\@acme.com, or see Node.js docs \\(www.example.co.uk/x\\)."
+  },
+  {
+   "in": "Hi @bob @carol_x and #café #one#two &#notatag /#nope",
+   "out": "Hi \\@bob \\@carol\\_x and {hashtag|\\#|café} {hashtag|\\#|one}\\#two &\\#notatag /\\#nope"
+  },
+  {
+   "in": "Emoji 👍🏽 and 家族 with a link https://x.com/very/long/path?with=query",
+   "out": "Emoji 👍🏽 and 家族 with a link https://x.com/very/long/path?with=query"
+  },
+  {
+   "in": "#a #b #c #d #e #f",
+   "out": "{hashtag|\\#|a} {hashtag|\\#|b} {hashtag|\\#|c} {hashtag|\\#|d} {hashtag|\\#|e} {hashtag|\\#|f}"
+  },
+  {
+   "in": "",
+   "out": ""
+  },
+  {
+   "in": "Trailing punctuation: https://acme.io/path)!. Done.",
+   "out": "Trailing punctuation: https://acme.io/path\\)!. Done."
+  },
+  {
+   "in": "Use (parens) [b] {c} <d> *e* _f_ ~g~ | \\ @h #tag",
+   "out": "Use \\(parens\\) \\[b\\] \\{c\\} \\<d\\> \\*e\\* \\_f\\_ \\~g\\~ \\| \\\\ \\@h {hashtag|\\#|tag}"
+  }
+ ],
+ "scrubTokens": [
+  {
+   "in": "token EAAabcdefghijklmnopqrstuv in text",
+   "out": "token [redacted] in text"
+  },
+  {
+   "in": "url?access_token=abc123&x=1 Access_Token=zzz",
+   "out": "url?access_token=[redacted]&x=1 Access_Token=[redacted]"
+  },
+  {
+   "in": "Bearer abcdefgh.ijk= and bearer short",
+   "out": "Bearer [redacted] and bearer short"
+  }
+ ],
+ "mediaKind": [
+  {
+   "in": {
+    "url": "https://a/b.MP4?x"
+   },
+   "out": "video"
+  },
+  {
+   "in": {
+    "url": "https://a/b.jpg"
+   },
+   "out": "image"
+  },
+  {
+   "in": {
+    "url": "https://a/b",
+    "mime": "video/webm"
+   },
+   "out": "video"
+  },
+  {
+   "in": {
+    "url": "https://a/b.mov",
+    "kind": "image"
+   },
+   "out": "image"
+  }
+ ],
+ "parseCredentials": [
+  {
+   "in": [
+    "x",
+    "{\"network\": \"x\", \"accessToken\": \"t\", \"userId\": \"1\"}"
+   ],
+   "out": {
+    "network": "x",
+    "accessToken": "t",
+    "userId": "1"
+   }
+  },
+  {
+   "in": [
+    "x",
+    "{\"network\": \"x\", \"accessToken\": \" \", \"userId\": \"1\"}"
+   ],
+   "out": {
+    "error": "Posting to X is not connected yet."
+   }
+  },
+  {
+   "in": [
+    "bluesky",
+    "{\"network\": \"bluesky\", \"did\": \"did:plc:a\", \"session\": {}}"
+   ],
+   "out": {
+    "network": "bluesky",
+    "did": "did:plc:a",
+    "session": {}
+   }
+  },
+  {
+   "in": [
+    "bluesky",
+    "{\"network\": \"bluesky\", \"did\": \"did:plc:a\", \"appPassword\": \"p\"}"
+   ],
+   "out": {
+    "error": "Posting to Bluesky is not connected yet."
+   }
+  },
+  {
+   "in": [
+    "linkedin",
+    "not json"
+   ],
+   "out": {
+    "error": "Posting to LinkedIn is not connected yet."
+   }
+  },
+  {
+   "in": [
+    "facebook",
+    "{\"network\": \"instagram\", \"igUserId\": \"1\", \"accessToken\": \"t\"}"
+   ],
+   "out": {
+    "error": "Posting to Facebook Page is not connected yet."
+   }
+  }
+ ]
+}

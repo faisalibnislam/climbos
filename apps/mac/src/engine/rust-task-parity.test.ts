@@ -128,7 +128,41 @@ import { shopifyStatus } from "../../../../packages/commerce/src/shopify";
 import type { Customer as CommerceCustomer, Order as CommerceOrder, Product as CommerceProduct } from "../../../../packages/commerce/src/types";
 import { buildSnapshot } from "../../../../packages/insights/src/snapshot";
 // --- end native-misc imports
+// --- native-misc2: livoform_import (livoform.json).
+import { normalise as insightsNormalise, sentences as insightsSentences, singular as insightsSingular, words as insightsWords } from "../../../../packages/insights/src/text";
+import { feedbackSentiment } from "../../../../packages/insights/src/sentiment";
+import { candidates as themeCandidates } from "../../../../packages/insights/src/themes";
+import { analyseOne } from "../../../../packages/insights/src/feedback";
+import { contactsToCreate, feedbackRows, livoformClientIdFrom, normaliseResponse, type LivoformQuestion, type LivoformResponse } from "../../../../packages/insights/src/livoform";
+// --- end native-misc2 imports
+// --- native-misc2 seo-crawl: site_audit's crawler (seo-crawl.json).
+import { normalizeUrl, isSameOrigin, isAuditablePageUrl } from "../../../../packages/seo/src/url-utils";
+import { normaliseSiteUrl, isCrawlableUrl, isPublicAddress } from "../../../../packages/seo/src/url-policy";
+import { parseRobotsTxt, parseSitemapXml } from "../../../../packages/seo/src/discovery";
+import { classifyFetch } from "../../../../packages/seo/src/classify-fetch";
+import { finish as finishAudit, hasNoindex, linkHeaderCanonicals } from "../../../../packages/seo/src/audit";
+import { runPageReporters } from "../../../../packages/seo/src/page-reporters";
+import { brokenLinkDetails, findBrokenInternalLinks, findDuplicates, findOrphans } from "../../../../packages/seo/src/multipage-checks";
+import { scoreSite } from "../../../../packages/seo/src/score";
+import { parsePageSpeed } from "../../../../packages/seo/src/pagespeed";
+import type { CrawledPage } from "../../../../packages/seo/src/crawled-page";
+import type { Issue } from "../../../../packages/seo/src/types";
+// --- end native-misc2 seo-crawl imports
+// --- native-misc2 social: publish_due_posts (social.json).
+import { countLength, findHashtags, findLinks, findMentions } from "../../../../packages/social/src/text";
+import { adaptPost, mediaKind, validatePost, type Media as SocialMedia } from "../../../../packages/social/src/validate";
+import { blueskyFacets } from "../../../../packages/social/src/publishers";
+import { linkedinCommentary } from "../../../../packages/social/src/linkedin";
+import { scrubTokens } from "../../../../packages/social/src/http";
+import { parseCredentials } from "../../../../packages/social/src/credentials";
+import type { Network as SocialNetwork } from "../../../../packages/social/src/rules";
+// --- end native-misc2 social imports
+// --- native-misc2 plan: site_audit's growth plan (plan.json).
+import { buildPlan, validatePlan, type BusinessProfile as PlanBusinessProfile, type PageSpeed as PlanPageSpeed, type Plan as GrowthPlan, type SiteAudit as PlanSiteAudit } from "../../../../packages/plan/src/index";
+import { planProfileFields, type PlanProfileRow } from "../../../../packages/leads/src/business-profile/plan";
+// --- end native-misc2 plan imports
 
+<<<<<<< HEAD
 // --- native-intel: the intelligence engine (intel-engine.json).
 import { intentTerms, termMatches, cleanWeights, learnWeights } from "../../../../packages/leads/src/intent/index";
 import {
@@ -145,6 +179,14 @@ import { checkExplanation, type ExplainInput, type ExplainRaw } from "../../../.
 import type { CompanyProfile } from "../../../../packages/leads/src/profile/types";
 // --- end native-intel
 
+=======
+// --- native-misc2 seo-html: site_audit's HTML side (seo-html.json).
+// htmlparser2 is @climbos/seo's dependency, not the Mac app's: imported through its package folder.
+import { Parser as HtmlParser } from "../../../../packages/seo/node_modules/htmlparser2";
+import { analyzeHtml } from "../../../../packages/seo/src/page-analyzer";
+import { contactHref, contactIsEmpty, emptyContact, phoneDigits, phonesInText, readJsonLd, type PageContact } from "../../../../packages/seo/src/contact";
+// --- end native-misc2 seo-html imports
+>>>>>>> native-misc2
 vi.mock("@climbos/platform/mail", async () => await import("../../../../packages/platform/src/mail"));
 import { eligibility, idempotencyKey, render, schedule, sendGuard, unsubscribeHeaders, unsubscribeToken, type Contact, type Journey, type Step } from "../../../../packages/messaging/src/index";
 
@@ -568,6 +610,102 @@ const FUNCTIONS: Record<string, Record<string, (input: never) => unknown>> = {
     shopifyStatus: ([f, c]: [string | null, string | null]) => shopifyStatus(f, c),
   },
   // --- end native-misc commerce
+  // --- native-misc2: livoform_import (tasks/livoform).
+  "livoform.json": {
+    normalise: (t: string) => insightsNormalise(t),
+    sentences: (t: string) => insightsSentences(t),
+    words: (t: string) => insightsWords(t),
+    singular: (w: string) => insightsSingular(w),
+    candidates: (tokens: string[]) => [...themeCandidates(tokens).entries()],
+    feedbackSentiment: ([text, rating]: [string, number | null]) => {
+      const s = feedbackSentiment(text, rating);
+      return { value: s.value, label: s.label, score: s.text.score, words: s.text.words, comparative: s.text.comparative, normalised: s.text.normalised, hits: s.text.hits };
+    },
+    analyseOne: ([text, rating]: [string, number | null]) => analyseOne({ text, rating }),
+    normaliseResponse: (i: { raw: unknown; questions: [string, LivoformQuestion][]; title: string | null }) => normaliseResponse(i.raw, new Map(i.questions), i.title),
+    contactsToCreate: (i: { responses: LivoformResponse[]; known: string[] }) => contactsToCreate(i.responses, new Set(i.known)),
+    feedbackRows: (i: { responses: LivoformResponse[]; known: [string, string][] }) => feedbackRows(i.responses, new Map(i.known)),
+    livoformClientIdFrom: (env: Record<string, string>) => livoformClientIdFrom(env),
+  },
+  // --- end native-misc2 livoform
+  // --- native-misc2 seo-crawl: site_audit's crawler (tasks/site_audit).
+  "seo-crawl.json": {
+    normalizeUrl: ([url, base, keep]: [string, string | null, boolean]) => normalizeUrl(url, base ?? undefined, { keepTrackingParams: keep }),
+    isSameOrigin: ([url, origin]: [string, string]) => isSameOrigin(url, origin),
+    isAuditablePageUrl: (url: string) => isAuditablePageUrl(url),
+    normaliseSiteUrl: (url: string) => normaliseSiteUrl(url),
+    isCrawlableUrl: (url: string) => isCrawlableUrl(url),
+    isPublicAddress: (ip: string) => isPublicAddress(ip),
+    robots: (i: { text: string | null; urls: string[]; ua: string }) => {
+      const r = parseRobotsTxt("https://acme.test", i.text, i.ua);
+      return { allowed: i.urls.map((u) => r.isAllowed(u)), sitemaps: r.sitemapUrls };
+    },
+    parseSitemapXml: ([body, finalUrl]: [string, string]) => orError(() => parseSitemapXml(body, finalUrl)),
+    classifyFetch: ([status, mitigated, body]: [number, boolean, string]) => classifyFetch(status, mitigated, body),
+    hasNoindex: (v: string | null) => hasNoindex(v),
+    linkHeaderCanonicals: (v: string | null) => linkHeaderCanonicals(v),
+    runPageReporters: (p: CrawledPage) => runPageReporters(p),
+    findDuplicates: (pages: CrawledPage[]) => findDuplicates(pages),
+    findBrokenInternalLinks: (pages: CrawledPage[]) => findBrokenInternalLinks(pages),
+    brokenLinkDetails: (pages: CrawledPage[]) => brokenLinkDetails(pages),
+    findOrphans: ([pages, home]: [CrawledPage[], string]) => findOrphans(pages, home),
+    finish: (i: { pages: CrawledPage[]; site: [string, string][]; stopped: "done" | "page-limit" | "time-limit"; home: string }) => {
+      const { url: _u, startedAt: _s, finishedAt: _f, ...rest } = finishAudit({ startedAt: new Date(0) }, "https://acme.test", i.pages, i.site.map(([issueType, pageUrl]) => ({ issueType, pageUrl })), i.stopped, i.home);
+      return rest;
+    },
+    scoreSite: ([issues, pages]: [Pick<Issue, "severity" | "pages">[], number]) => scoreSite(issues as Issue[], pages),
+    parsePageSpeed: ([body, strategy]: [unknown, "mobile" | "desktop"]) => parsePageSpeed(body, strategy),
+  },
+  // --- end native-misc2 seo-crawl
+  // --- native-misc2 seo-html: site_audit's HTML parser, page analyzer and contact details (tasks/site_audit).
+  "seo-html.json": {
+    trace: (html: string) => {
+      const out: unknown[] = [];
+      const p = new HtmlParser({
+        onopentag: (name, attribs) => out.push(["open", name, Object.entries(attribs)]),
+        ontext: (t) => out.push(["text", t]),
+        onclosetag: (name) => out.push(["close", name]),
+      });
+      p.write(html);
+      p.end();
+      return out;
+    },
+    analyzeHtml: (i: { url: string; html: string }) => analyzeHtml(i.html, i.url),
+    phonesInText: (t: string) => phonesInText(t),
+    contactHref: (h: string) => contactHref(h),
+    readJsonLd: (t: string) => {
+      const c = emptyContact();
+      readJsonLd(t, c);
+      return c;
+    },
+    phoneDigits: (s: string) => phoneDigits(s),
+    contactIsEmpty: (c: PageContact) => contactIsEmpty(c),
+  },
+  // --- end native-misc2 seo-html
+  // --- native-misc2 social: publish_due_posts (tasks/social).
+  "social.json": {
+    findLinks: (t: string) => findLinks(t),
+    findHashtags: (t: string) => findHashtags(t),
+    findMentions: (t: string) => findMentions(t),
+    countLength: ([t, n]: [string, SocialNetwork]) => countLength(t, n),
+    validatePost: ([t, n, m]: [string, SocialNetwork, SocialMedia[]]) => validatePost(t, n, m),
+    adaptPost: ([t, n]: [string, SocialNetwork]) => adaptPost(t, n),
+    blueskyFacets: async (t: string) => blueskyFacets(t),
+    linkedinCommentary: (t: string) => linkedinCommentary(t),
+    scrubTokens: (t: string) => scrubTokens(t),
+    mediaKind: (m: SocialMedia) => mediaKind(m),
+    parseCredentials: ([n, raw]: [SocialNetwork, string]) => orError(() => parseCredentials(n, raw)),
+  },
+  // --- end native-misc2 social
+  // --- native-misc2 plan: site_audit's growth plan (tasks/site_audit/plan.rs, profile.rs).
+  "plan.json": {
+    buildPlan: (i: { audit: PlanSiteAudit; profile: PlanBusinessProfile; pageSpeed: PlanPageSpeed | null; now: string }) =>
+      buildPlan({ audit: i.audit, profile: i.profile, pageSpeed: i.pageSpeed, now: new Date(i.now) }),
+    validatePlan: (i: { plan: GrowthPlan; audit: PlanSiteAudit; pageSpeed: PlanPageSpeed | null; profile: PlanBusinessProfile }) =>
+      validatePlan(i.plan, i.audit, { pageSpeed: i.pageSpeed, profile: i.profile }),
+    planProfileFields: (row: PlanProfileRow | null) => planProfileFields(row),
+  },
+  // --- end native-misc2 plan
   // Reading mail with the window's parser (postal-mime); the Rust port uses mail-parser.
   "outreach-parse.json": {
     parseMime: async (raw: string) => {

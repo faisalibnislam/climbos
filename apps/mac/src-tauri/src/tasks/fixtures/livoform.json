@@ -1,0 +1,1907 @@
+{
+ "normalise": [
+  {
+   "in": "The coffee beans were stale and the delivery was slow. Not happy!",
+   "out": "the coffee beans were stale and the delivery was slow. not happy!"
+  },
+  {
+   "in": "Great value for money; customer service was really helpful.\nWould buy again.",
+   "out": "great value for money; customer service was really helpful. would buy again."
+  },
+  {
+   "in": "I don't like the new packaging. It isn't bad, but the prices went up.",
+   "out": "i don't like the new packaging. it isn't bad, but the prices went up."
+  },
+  {
+   "in": "Check https://example.com/x or mail me at Ada@Example.co.uk — @shop thanks!!",
+   "out": "check or mail me at thanks!!"
+  },
+  {
+   "in": "  “Fast shipping”, friendly staff (and a rip-off price) — never arrived…  ",
+   "out": "\"fast shipping\", friendly staff (and a rip-off price) never arrived..."
+  },
+  {
+   "in": "Café crème was délicieux. Prices: too high? The café's croissants are the best in town.",
+   "out": "café crème was délicieux. prices: too high? the café's croissants are the best in town."
+  },
+  {
+   "in": "Customer service, customer service and more customer service. Service with a smile",
+   "out": "customer service, customer service and more customer service. service with a smile"
+  },
+  {
+   "in": "",
+   "out": ""
+  },
+  {
+   "in": "12 boxes arrived; 3 broken. Waste of money.",
+   "out": "12 boxes arrived; 3 broken. waste of money."
+  },
+  {
+   "in": "Not working. Stopped working after 2 days. Took forever to get a reply from support",
+   "out": "not working. stopped working after 2 days. took forever to get a reply from support"
+  },
+  {
+   "in": "The app crashes constantly and the UI is laggy, but the co-op team's support is knowledgeable",
+   "out": "the app crashes constantly and the ui is laggy, but the co-op team's support is knowledgeable"
+  },
+  {
+   "in": "Hatte ein schönes Erlebnis. Sehr gut! Ünïcödé wörds hère.",
+   "out": "hatte ein schönes erlebnis. sehr gut! ünïcödé wörds hère."
+  },
+  {
+   "in": "The size guide was off and the sizes run small; sizes, sizing, sized.",
+   "out": "the size guide was off and the sizes run small; sizes, sizing, sized."
+  }
+ ],
+ "sentences": [
+  {
+   "in": "The coffee beans were stale and the delivery was slow. Not happy!",
+   "out": [
+    "The coffee beans were stale and the delivery was slow.",
+    "Not happy!"
+   ]
+  },
+  {
+   "in": "Great value for money; customer service was really helpful.\nWould buy again.",
+   "out": [
+    "Great value for money;",
+    "customer service was really helpful.",
+    "Would buy again."
+   ]
+  },
+  {
+   "in": "I don't like the new packaging. It isn't bad, but the prices went up.",
+   "out": [
+    "I don't like the new packaging.",
+    "It isn't bad, but the prices went up."
+   ]
+  },
+  {
+   "in": "Check https://example.com/x or mail me at Ada@Example.co.uk — @shop thanks!!",
+   "out": [
+    "Check https://example.com/x or mail me at Ada@Example.co.uk — @shop thanks!!"
+   ]
+  },
+  {
+   "in": "  “Fast shipping”, friendly staff (and a rip-off price) — never arrived…  ",
+   "out": [
+    "“Fast shipping”, friendly staff (and a rip-off price) — never arrived…"
+   ]
+  },
+  {
+   "in": "Café crème was délicieux. Prices: too high? The café's croissants are the best in town.",
+   "out": [
+    "Café crème was délicieux.",
+    "Prices: too high?",
+    "The café's croissants are the best in town."
+   ]
+  },
+  {
+   "in": "Customer service, customer service and more customer service. Service with a smile",
+   "out": [
+    "Customer service, customer service and more customer service.",
+    "Service with a smile"
+   ]
+  },
+  {
+   "in": "",
+   "out": []
+  },
+  {
+   "in": "12 boxes arrived; 3 broken. Waste of money.",
+   "out": [
+    "12 boxes arrived;",
+    "3 broken.",
+    "Waste of money."
+   ]
+  },
+  {
+   "in": "Not working. Stopped working after 2 days. Took forever to get a reply from support",
+   "out": [
+    "Not working.",
+    "Stopped working after 2 days.",
+    "Took forever to get a reply from support"
+   ]
+  },
+  {
+   "in": "The app crashes constantly and the UI is laggy, but the co-op team's support is knowledgeable",
+   "out": [
+    "The app crashes constantly and the UI is laggy, but the co-op team's support is knowledgeable"
+   ]
+  },
+  {
+   "in": "Hatte ein schönes Erlebnis. Sehr gut! Ünïcödé wörds hère.",
+   "out": [
+    "Hatte ein schönes Erlebnis.",
+    "Sehr gut!",
+    "Ünïcödé wörds hère."
+   ]
+  },
+  {
+   "in": "The size guide was off and the sizes run small; sizes, sizing, sized.",
+   "out": [
+    "The size guide was off and the sizes run small;",
+    "sizes, sizing, sized."
+   ]
+  },
+  {
+   "in": "Hi. there!  Ok;fine\r\n\r\nnext ...  ",
+   "out": [
+    "Hi.",
+    "there!",
+    "Ok;fine",
+    "next ..."
+   ]
+  },
+  {
+   "in": "e.g. this. and that",
+   "out": [
+    "e.g.",
+    "this.",
+    "and that"
+   ]
+  }
+ ],
+ "words": [
+  {
+   "in": "can't stop-me now -- it's co-op's 3rd ünïcödé x",
+   "out": [
+    "can't",
+    "stop-me",
+    "now",
+    "it's",
+    "co-op's",
+    "3rd",
+    "ünïcödé",
+    "x"
+   ]
+  },
+  {
+   "in": "a-b-c 'quoted' it''s",
+   "out": [
+    "a-b-c",
+    "quoted",
+    "it",
+    "s"
+   ]
+  }
+ ],
+ "singular": [
+  {
+   "in": "prices",
+   "out": "price"
+  },
+  {
+   "in": "boxes",
+   "out": "box"
+  },
+  {
+   "in": "classes",
+   "out": "class"
+  },
+  {
+   "in": "buses",
+   "out": "buse"
+  },
+  {
+   "in": "analysis",
+   "out": "analysis"
+  },
+  {
+   "in": "cherries",
+   "out": "cherry"
+  },
+  {
+   "in": "ties",
+   "out": "tie"
+  },
+  {
+   "in": "its",
+   "out": "its"
+  },
+  {
+   "in": "cat's",
+   "out": "cat"
+  },
+  {
+   "in": "dishes",
+   "out": "dish"
+  },
+  {
+   "in": "churches",
+   "out": "church"
+  },
+  {
+   "in": "fizzes",
+   "out": "fizz"
+  },
+  {
+   "in": "glass",
+   "out": "glass"
+  },
+  {
+   "in": "yes",
+   "out": "yes"
+  },
+  {
+   "in": "news",
+   "out": "new"
+  }
+ ],
+ "candidates": [
+  {
+   "in": [
+    "the",
+    "coffee",
+    "beans",
+    "were",
+    "stale"
+   ],
+   "out": [
+    [
+     "coffee",
+     [
+      "coffee"
+     ]
+    ],
+    [
+     "coffee bean",
+     [
+      "coffee beans"
+     ]
+    ],
+    [
+     "bean",
+     [
+      "beans"
+     ]
+    ]
+   ]
+  },
+  {
+   "in": [
+    "value",
+    "for",
+    "money",
+    "and",
+    "customer",
+    "service"
+   ],
+   "out": [
+    [
+     "value",
+     [
+      "value"
+     ]
+    ],
+    [
+     "value for money",
+     [
+      "value for money"
+     ]
+    ],
+    [
+     "money",
+     [
+      "money"
+     ]
+    ],
+    [
+     "customer",
+     [
+      "customer"
+     ]
+    ],
+    [
+     "customer service",
+     [
+      "customer service"
+     ]
+    ],
+    [
+     "service",
+     [
+      "service"
+     ]
+    ]
+   ]
+  },
+  {
+   "in": [
+    "a",
+    "b",
+    "delivery",
+    "driver",
+    "12",
+    "boxes",
+    "x"
+   ],
+   "out": [
+    [
+     "b delivery",
+     [
+      "b delivery"
+     ]
+    ],
+    [
+     "b delivery driver",
+     [
+      "b delivery driver"
+     ]
+    ],
+    [
+     "delivery",
+     [
+      "delivery"
+     ]
+    ],
+    [
+     "delivery driver",
+     [
+      "delivery driver"
+     ]
+    ],
+    [
+     "driver",
+     [
+      "driver"
+     ]
+    ],
+    [
+     "box",
+     [
+      "boxes"
+     ]
+    ],
+    [
+     "box x",
+     [
+      "boxes x"
+     ]
+    ]
+   ]
+  }
+ ],
+ "feedbackSentiment": [
+  {
+   "in": [
+    "The coffee beans were stale and the delivery was slow. Not happy!",
+    null
+   ],
+   "out": {
+    "value": -0.875,
+    "label": "negative",
+    "score": -7,
+    "words": 12,
+    "comparative": -0.5833,
+    "normalised": -0.875,
+    "hits": [
+     {
+      "term": "stale",
+      "value": -2,
+      "negated": false
+     },
+     {
+      "term": "slow",
+      "value": -2,
+      "negated": false
+     },
+     {
+      "term": "happy",
+      "value": -3,
+      "negated": true
+     }
+    ]
+   }
+  },
+  {
+   "in": [
+    "Great value for money; customer service was really helpful.\nWould buy again.",
+    5
+   ],
+   "out": {
+    "value": 0.9375,
+    "label": "positive",
+    "score": 7,
+    "words": 12,
+    "comparative": 0.5833,
+    "normalised": 0.875,
+    "hits": [
+     {
+      "term": "great",
+      "value": 3,
+      "negated": false
+     },
+     {
+      "term": "value for money",
+      "value": 2,
+      "negated": false
+     },
+     {
+      "term": "helpful",
+      "value": 2,
+      "negated": false
+     }
+    ]
+   }
+  },
+  {
+   "in": [
+    "I don't like the new packaging. It isn't bad, but the prices went up.",
+    2
+   ],
+   "out": {
+    "value": -0.125,
+    "label": "negative",
+    "score": 1,
+    "words": 14,
+    "comparative": 0.0714,
+    "normalised": 0.25,
+    "hits": [
+     {
+      "term": "don't like",
+      "value": -2,
+      "negated": false
+     },
+     {
+      "term": "bad",
+      "value": 3,
+      "negated": true
+     }
+    ]
+   }
+  },
+  {
+   "in": [
+    "Check https://example.com/x or mail me at Ada@Example.co.uk — @shop thanks!!",
+    null
+   ],
+   "out": {
+    "value": 0.4588,
+    "label": "positive",
+    "score": 2,
+    "words": 6,
+    "comparative": 0.3333,
+    "normalised": 0.4588,
+    "hits": [
+     {
+      "term": "thanks",
+      "value": 2,
+      "negated": false
+     }
+    ]
+   }
+  },
+  {
+   "in": [
+    "  “Fast shipping”, friendly staff (and a rip-off price) — never arrived…  ",
+    3.5
+   ],
+   "out": {
+    "value": -0.1044,
+    "label": "negative",
+    "score": -2,
+    "words": 10,
+    "comparative": -0.2,
+    "normalised": -0.4588,
+    "hits": [
+     {
+      "term": "fast",
+      "value": 2,
+      "negated": false
+     },
+     {
+      "term": "friendly",
+      "value": 2,
+      "negated": false
+     },
+     {
+      "term": "rip-off",
+      "value": -3,
+      "negated": false
+     },
+     {
+      "term": "never arrived",
+      "value": -3,
+      "negated": false
+     }
+    ]
+   }
+  },
+  {
+   "in": [
+    "Café crème was délicieux. Prices: too high? The café's croissants are the best in town.",
+    4
+   ],
+   "out": {
+    "value": 0.5562,
+    "label": "positive",
+    "score": 3,
+    "words": 15,
+    "comparative": 0.2,
+    "normalised": 0.6124,
+    "hits": [
+     {
+      "term": "best",
+      "value": 3,
+      "negated": false
+     }
+    ]
+   }
+  },
+  {
+   "in": [
+    "Customer service, customer service and more customer service. Service with a smile",
+    null
+   ],
+   "out": {
+    "value": 0.4588,
+    "label": "positive",
+    "score": 2,
+    "words": 12,
+    "comparative": 0.1667,
+    "normalised": 0.4588,
+    "hits": [
+     {
+      "term": "smile",
+      "value": 2,
+      "negated": false
+     }
+    ]
+   }
+  },
+  {
+   "in": [
+    "",
+    1
+   ],
+   "out": {
+    "value": -1,
+    "label": "negative",
+    "score": 0,
+    "words": 0,
+    "comparative": 0,
+    "normalised": 0,
+    "hits": []
+   }
+  },
+  {
+   "in": [
+    "12 boxes arrived; 3 broken. Waste of money.",
+    null
+   ],
+   "out": {
+    "value": -0.7184,
+    "label": "negative",
+    "score": -4,
+    "words": 8,
+    "comparative": -0.5,
+    "normalised": -0.7184,
+    "hits": [
+     {
+      "term": "broken",
+      "value": -1,
+      "negated": false
+     },
+     {
+      "term": "waste of money",
+      "value": -3,
+      "negated": false
+     }
+    ]
+   }
+  },
+  {
+   "in": [
+    "Not working. Stopped working after 2 days. Took forever to get a reply from support",
+    1
+   ],
+   "out": {
+    "value": -0.8953,
+    "label": "negative",
+    "score": -5,
+    "words": 15,
+    "comparative": -0.3333,
+    "normalised": -0.7906,
+    "hits": [
+     {
+      "term": "not working",
+      "value": -3,
+      "negated": false
+     },
+     {
+      "term": "stopped working",
+      "value": -2,
+      "negated": false
+     },
+     {
+      "term": "took forever",
+      "value": -2,
+      "negated": false
+     },
+     {
+      "term": "support",
+      "value": 2,
+      "negated": false
+     }
+    ]
+   }
+  },
+  {
+   "in": [
+    "The app crashes constantly and the UI is laggy, but the co-op team's support is knowledgeable",
+    3
+   ],
+   "out": {
+    "value": 0,
+    "label": "neutral",
+    "score": 0,
+    "words": 16,
+    "comparative": 0,
+    "normalised": 0,
+    "hits": [
+     {
+      "term": "crashes",
+      "value": -2,
+      "negated": false
+     },
+     {
+      "term": "laggy",
+      "value": -2,
+      "negated": false
+     },
+     {
+      "term": "support",
+      "value": 2,
+      "negated": false
+     },
+     {
+      "term": "knowledgeable",
+      "value": 2,
+      "negated": false
+     }
+    ]
+   }
+  },
+  {
+   "in": [
+    "Hatte ein schönes Erlebnis. Sehr gut! Ünïcödé wörds hère.",
+    null
+   ],
+   "out": {
+    "value": 0,
+    "label": "neutral",
+    "score": 0,
+    "words": 9,
+    "comparative": 0,
+    "normalised": 0,
+    "hits": []
+   }
+  },
+  {
+   "in": [
+    "The size guide was off and the sizes run small; sizes, sizing, sized.",
+    2
+   ],
+   "out": {
+    "value": -0.5,
+    "label": "negative",
+    "score": 0,
+    "words": 13,
+    "comparative": 0,
+    "normalised": 0,
+    "hits": []
+   }
+  }
+ ],
+ "analyseOne": [
+  {
+   "in": [
+    "The coffee beans were stale and the delivery was slow. Not happy!",
+    null
+   ],
+   "out": {
+    "sentiment": -0.875,
+    "label": "negative",
+    "keyphrases": [
+     "coffee bean",
+     "delivery"
+    ]
+   }
+  },
+  {
+   "in": [
+    "Great value for money; customer service was really helpful.\nWould buy again.",
+    5
+   ],
+   "out": {
+    "sentiment": 0.9375,
+    "label": "positive",
+    "keyphrases": [
+     "value for money",
+     "customer service",
+     "buy"
+    ]
+   }
+  },
+  {
+   "in": [
+    "I don't like the new packaging. It isn't bad, but the prices went up.",
+    2
+   ],
+   "out": {
+    "sentiment": -0.125,
+    "label": "negative",
+    "keyphrases": [
+     "new packaging",
+     "price"
+    ]
+   }
+  },
+  {
+   "in": [
+    "Check https://example.com/x or mail me at Ada@Example.co.uk — @shop thanks!!",
+    null
+   ],
+   "out": {
+    "sentiment": 0.4588,
+    "label": "positive",
+    "keyphrases": [
+     "example com x",
+     "check http",
+     "mail"
+    ]
+   }
+  },
+  {
+   "in": [
+    "  “Fast shipping”, friendly staff (and a rip-off price) — never arrived…  ",
+    3.5
+   ],
+   "out": {
+    "sentiment": -0.1044,
+    "label": "negative",
+    "keyphrases": [
+     "arrived",
+     "price",
+     "shipping",
+     "staff"
+    ]
+   }
+  },
+  {
+   "in": [
+    "Café crème was délicieux. Prices: too high? The café's croissants are the best in town.",
+    4
+   ],
+   "out": {
+    "sentiment": 0.5562,
+    "label": "positive",
+    "keyphrases": [
+     "café",
+     "crème",
+     "croissant",
+     "délicieux",
+     "high"
+    ]
+   }
+  },
+  {
+   "in": [
+    "Customer service, customer service and more customer service. Service with a smile",
+    null
+   ],
+   "out": {
+    "sentiment": 0.4588,
+    "label": "positive",
+    "keyphrases": [
+     "service",
+     "customer"
+    ]
+   }
+  },
+  {
+   "in": [
+    "",
+    1
+   ],
+   "out": {
+    "sentiment": -1,
+    "label": "negative",
+    "keyphrases": []
+   }
+  },
+  {
+   "in": [
+    "12 boxes arrived; 3 broken. Waste of money.",
+    null
+   ],
+   "out": {
+    "sentiment": -0.7184,
+    "label": "negative",
+    "keyphrases": [
+     "box arrived",
+     "money"
+    ]
+   }
+  },
+  {
+   "in": [
+    "Not working. Stopped working after 2 days. Took forever to get a reply from support",
+    1
+   ],
+   "out": {
+    "sentiment": -0.8953,
+    "label": "negative",
+    "keyphrases": [
+     "working",
+     "took forever",
+     "reply"
+    ]
+   }
+  },
+  {
+   "in": [
+    "The app crashes constantly and the UI is laggy, but the co-op team's support is knowledgeable",
+    3
+   ],
+   "out": {
+    "sentiment": 0,
+    "label": "neutral",
+    "keyphrases": [
+     "co-op team",
+     "app",
+     "constantly",
+     "ui"
+    ]
+   }
+  },
+  {
+   "in": [
+    "Hatte ein schönes Erlebnis. Sehr gut! Ünïcödé wörds hère.",
+    null
+   ],
+   "out": {
+    "sentiment": 0,
+    "label": "neutral",
+    "keyphrases": [
+     "ein schöne erlebnis",
+     "hatte ein schöne",
+     "ünïcödé wörd hère",
+     "sehr gut"
+    ]
+   }
+  },
+  {
+   "in": [
+    "The size guide was off and the sizes run small; sizes, sizing, sized.",
+    2
+   ],
+   "out": {
+    "sentiment": -0.5,
+    "label": "negative",
+    "keyphrases": [
+     "siz",
+     "run small",
+     "size guide",
+     "sized",
+     "sizing"
+    ]
+   }
+  }
+ ],
+ "normaliseResponse": [
+  {
+   "in": {
+    "raw": {
+     "id": "r1",
+     "formId": "f1",
+     "submittedAt": "2026-11-20T10:00:00Z",
+     "complete": true,
+     "respondent": {
+      "name": "  Ada Lovelace ",
+      "email": " Ada@Example.TEST "
+     },
+     "answers": [
+      {
+       "questionId": "q3",
+       "key": "consent_q",
+       "question": "Can we email you offers?",
+       "value": "Yes"
+      },
+      {
+       "questionId": "q4",
+       "value": "  Lovely coffee, slow delivery. "
+      },
+      {
+       "questionId": "q5",
+       "value": [
+        "fast",
+        "cheap"
+       ]
+      },
+      {
+       "questionId": "q6",
+       "value": "4"
+      }
+     ]
+    },
+    "questions": [
+     [
+      "q1",
+      {
+       "type": "email",
+       "title": "Your email",
+       "key": "email"
+      }
+     ],
+     [
+      "q2",
+      {
+       "type": "name",
+       "title": "Name",
+       "key": null
+      }
+     ],
+     [
+      "q3",
+      {
+       "type": "yes-no",
+       "title": "Can we email you offers?",
+       "key": "consent_q"
+      }
+     ],
+     [
+      "q4",
+      {
+       "type": "long-text",
+       "title": "Tell us more",
+       "key": null
+      }
+     ],
+     [
+      "q5",
+      {
+       "type": "short-text",
+       "title": "One word",
+       "key": null
+      }
+     ],
+     [
+      "q6",
+      {
+       "type": "rating",
+       "title": "Stars",
+       "key": null
+      }
+     ],
+     [
+      "q7",
+      {
+       "type": "scale",
+       "title": "NPS",
+       "key": null
+      }
+     ],
+     [
+      "q8",
+      {
+       "type": "yes-no",
+       "title": "Are you over 18?",
+       "key": "age"
+      }
+     ],
+     [
+      "q9",
+      {
+       "type": "multiple-choice",
+       "title": "Pick",
+       "key": null
+      }
+     ]
+    ],
+    "title": "Survey"
+   },
+   "out": {
+    "id": "r1",
+    "formId": "f1",
+    "formTitle": "Survey",
+    "submittedAt": "2026-11-20T10:00:00.000Z",
+    "email": "ada@example.test",
+    "name": "Ada Lovelace",
+    "consent": true,
+    "text": "Lovely coffee, slow delivery.\n\nfast, cheap",
+    "rating": 4
+   }
+  },
+  {
+   "in": {
+    "raw": {
+     "id": "r2",
+     "formId": "f1",
+     "submittedAt": "2026-11-21T10:00:00.5+01:00",
+     "respondent": {},
+     "answers": [
+      {
+       "questionId": "q1",
+       "value": "Bob@X.test"
+      },
+      {
+       "questionId": "q2",
+       "value": "Bob"
+      },
+      {
+       "questionId": "q8",
+       "value": "Yes"
+      },
+      {
+       "questionId": "q7",
+       "value": "9"
+      },
+      {
+       "questionId": "q6",
+       "value": "2"
+      }
+     ]
+    },
+    "questions": [
+     [
+      "q1",
+      {
+       "type": "email",
+       "title": "Your email",
+       "key": "email"
+      }
+     ],
+     [
+      "q2",
+      {
+       "type": "name",
+       "title": "Name",
+       "key": null
+      }
+     ],
+     [
+      "q3",
+      {
+       "type": "yes-no",
+       "title": "Can we email you offers?",
+       "key": "consent_q"
+      }
+     ],
+     [
+      "q4",
+      {
+       "type": "long-text",
+       "title": "Tell us more",
+       "key": null
+      }
+     ],
+     [
+      "q5",
+      {
+       "type": "short-text",
+       "title": "One word",
+       "key": null
+      }
+     ],
+     [
+      "q6",
+      {
+       "type": "rating",
+       "title": "Stars",
+       "key": null
+      }
+     ],
+     [
+      "q7",
+      {
+       "type": "scale",
+       "title": "NPS",
+       "key": null
+      }
+     ],
+     [
+      "q8",
+      {
+       "type": "yes-no",
+       "title": "Are you over 18?",
+       "key": "age"
+      }
+     ],
+     [
+      "q9",
+      {
+       "type": "multiple-choice",
+       "title": "Pick",
+       "key": null
+      }
+     ]
+    ],
+    "title": null
+   },
+   "out": {
+    "id": "r2",
+    "formId": "f1",
+    "formTitle": null,
+    "submittedAt": "2026-11-21T09:00:00.500Z",
+    "email": "bob@x.test",
+    "name": "Bob",
+    "consent": false,
+    "text": null,
+    "rating": 4.5
+   }
+  },
+  {
+   "in": {
+    "raw": {
+     "id": "r3",
+     "formId": "f1",
+     "submittedAt": "2026-11-22T10:00:00Z",
+     "complete": false,
+     "answers": []
+    },
+    "questions": [
+     [
+      "q1",
+      {
+       "type": "email",
+       "title": "Your email",
+       "key": "email"
+      }
+     ],
+     [
+      "q2",
+      {
+       "type": "name",
+       "title": "Name",
+       "key": null
+      }
+     ],
+     [
+      "q3",
+      {
+       "type": "yes-no",
+       "title": "Can we email you offers?",
+       "key": "consent_q"
+      }
+     ],
+     [
+      "q4",
+      {
+       "type": "long-text",
+       "title": "Tell us more",
+       "key": null
+      }
+     ],
+     [
+      "q5",
+      {
+       "type": "short-text",
+       "title": "One word",
+       "key": null
+      }
+     ],
+     [
+      "q6",
+      {
+       "type": "rating",
+       "title": "Stars",
+       "key": null
+      }
+     ],
+     [
+      "q7",
+      {
+       "type": "scale",
+       "title": "NPS",
+       "key": null
+      }
+     ],
+     [
+      "q8",
+      {
+       "type": "yes-no",
+       "title": "Are you over 18?",
+       "key": "age"
+      }
+     ],
+     [
+      "q9",
+      {
+       "type": "multiple-choice",
+       "title": "Pick",
+       "key": null
+      }
+     ]
+    ],
+    "title": "Survey"
+   },
+   "out": null
+  },
+  {
+   "in": {
+    "raw": {
+     "id": "",
+     "formId": "f1",
+     "submittedAt": "2026-11-22T10:00:00Z"
+    },
+    "questions": [
+     [
+      "q1",
+      {
+       "type": "email",
+       "title": "Your email",
+       "key": "email"
+      }
+     ],
+     [
+      "q2",
+      {
+       "type": "name",
+       "title": "Name",
+       "key": null
+      }
+     ],
+     [
+      "q3",
+      {
+       "type": "yes-no",
+       "title": "Can we email you offers?",
+       "key": "consent_q"
+      }
+     ],
+     [
+      "q4",
+      {
+       "type": "long-text",
+       "title": "Tell us more",
+       "key": null
+      }
+     ],
+     [
+      "q5",
+      {
+       "type": "short-text",
+       "title": "One word",
+       "key": null
+      }
+     ],
+     [
+      "q6",
+      {
+       "type": "rating",
+       "title": "Stars",
+       "key": null
+      }
+     ],
+     [
+      "q7",
+      {
+       "type": "scale",
+       "title": "NPS",
+       "key": null
+      }
+     ],
+     [
+      "q8",
+      {
+       "type": "yes-no",
+       "title": "Are you over 18?",
+       "key": "age"
+      }
+     ],
+     [
+      "q9",
+      {
+       "type": "multiple-choice",
+       "title": "Pick",
+       "key": null
+      }
+     ]
+    ],
+    "title": null
+   },
+   "out": null
+  },
+  {
+   "in": {
+    "raw": {
+     "id": "r5",
+     "formId": "f1",
+     "submittedAt": "not a date"
+    },
+    "questions": [
+     [
+      "q1",
+      {
+       "type": "email",
+       "title": "Your email",
+       "key": "email"
+      }
+     ],
+     [
+      "q2",
+      {
+       "type": "name",
+       "title": "Name",
+       "key": null
+      }
+     ],
+     [
+      "q3",
+      {
+       "type": "yes-no",
+       "title": "Can we email you offers?",
+       "key": "consent_q"
+      }
+     ],
+     [
+      "q4",
+      {
+       "type": "long-text",
+       "title": "Tell us more",
+       "key": null
+      }
+     ],
+     [
+      "q5",
+      {
+       "type": "short-text",
+       "title": "One word",
+       "key": null
+      }
+     ],
+     [
+      "q6",
+      {
+       "type": "rating",
+       "title": "Stars",
+       "key": null
+      }
+     ],
+     [
+      "q7",
+      {
+       "type": "scale",
+       "title": "NPS",
+       "key": null
+      }
+     ],
+     [
+      "q8",
+      {
+       "type": "yes-no",
+       "title": "Are you over 18?",
+       "key": "age"
+      }
+     ],
+     [
+      "q9",
+      {
+       "type": "multiple-choice",
+       "title": "Pick",
+       "key": null
+      }
+     ]
+    ],
+    "title": "Survey"
+   },
+   "out": null
+  },
+  {
+   "in": {
+    "raw": {
+     "id": "r6",
+     "formId": "f1",
+     "submittedAt": "2026-11-23T10:00:00Z",
+     "respondent": {
+      "email": "not-an-email"
+     },
+     "answers": [
+      {
+       "questionId": "qx",
+       "value": "orphan"
+      },
+      {
+       "questionId": "q1",
+       "value": "bad email"
+      },
+      {
+       "questionId": "q9",
+       "value": "A"
+      },
+      null,
+      3,
+      {
+       "questionId": "q4",
+       "value": [
+        1,
+        2
+       ]
+      },
+      {
+       "questionId": "q4",
+       "value": ""
+      },
+      {
+       "questionId": "q7",
+       "value": "-1"
+      },
+      {
+       "questionId": "q6",
+       "value": "12"
+      }
+     ]
+    },
+    "questions": [
+     [
+      "q1",
+      {
+       "type": "email",
+       "title": "Your email",
+       "key": "email"
+      }
+     ],
+     [
+      "q2",
+      {
+       "type": "name",
+       "title": "Name",
+       "key": null
+      }
+     ],
+     [
+      "q3",
+      {
+       "type": "yes-no",
+       "title": "Can we email you offers?",
+       "key": "consent_q"
+      }
+     ],
+     [
+      "q4",
+      {
+       "type": "long-text",
+       "title": "Tell us more",
+       "key": null
+      }
+     ],
+     [
+      "q5",
+      {
+       "type": "short-text",
+       "title": "One word",
+       "key": null
+      }
+     ],
+     [
+      "q6",
+      {
+       "type": "rating",
+       "title": "Stars",
+       "key": null
+      }
+     ],
+     [
+      "q7",
+      {
+       "type": "scale",
+       "title": "NPS",
+       "key": null
+      }
+     ],
+     [
+      "q8",
+      {
+       "type": "yes-no",
+       "title": "Are you over 18?",
+       "key": "age"
+      }
+     ],
+     [
+      "q9",
+      {
+       "type": "multiple-choice",
+       "title": "Pick",
+       "key": null
+      }
+     ]
+    ],
+    "title": null
+   },
+   "out": {
+    "id": "r6",
+    "formId": "f1",
+    "formTitle": null,
+    "submittedAt": "2026-11-23T10:00:00.000Z",
+    "email": null,
+    "name": null,
+    "consent": false,
+    "text": null,
+    "rating": 5
+   }
+  },
+  {
+   "in": {
+    "raw": {
+     "id": "r7",
+     "formId": "f2",
+     "submittedAt": "2026-11-24",
+     "respondent": {
+      "name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+     },
+     "answers": [
+      {
+       "questionId": "q3",
+       "value": "yes"
+      },
+      {
+       "questionId": "q4",
+       "value": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy"
+      }
+     ]
+    },
+    "questions": [
+     [
+      "q1",
+      {
+       "type": "email",
+       "title": "Your email",
+       "key": "email"
+      }
+     ],
+     [
+      "q2",
+      {
+       "type": "name",
+       "title": "Name",
+       "key": null
+      }
+     ],
+     [
+      "q3",
+      {
+       "type": "yes-no",
+       "title": "Can we email you offers?",
+       "key": "consent_q"
+      }
+     ],
+     [
+      "q4",
+      {
+       "type": "long-text",
+       "title": "Tell us more",
+       "key": null
+      }
+     ],
+     [
+      "q5",
+      {
+       "type": "short-text",
+       "title": "One word",
+       "key": null
+      }
+     ],
+     [
+      "q6",
+      {
+       "type": "rating",
+       "title": "Stars",
+       "key": null
+      }
+     ],
+     [
+      "q7",
+      {
+       "type": "scale",
+       "title": "NPS",
+       "key": null
+      }
+     ],
+     [
+      "q8",
+      {
+       "type": "yes-no",
+       "title": "Are you over 18?",
+       "key": "age"
+      }
+     ],
+     [
+      "q9",
+      {
+       "type": "multiple-choice",
+       "title": "Pick",
+       "key": null
+      }
+     ]
+    ],
+    "title": "Survey"
+   },
+   "out": {
+    "id": "r7",
+    "formId": "f2",
+    "formTitle": "Survey",
+    "submittedAt": "2026-11-24T00:00:00.000Z",
+    "email": null,
+    "name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "consent": false,
+    "text": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+    "rating": null
+   }
+  }
+ ],
+ "contactsToCreate": [
+  {
+   "in": {
+    "responses": [
+     {
+      "id": "r1",
+      "formId": "f1",
+      "formTitle": "Survey",
+      "submittedAt": "2026-11-20T10:00:00.000Z",
+      "email": "ada@example.test",
+      "name": "Ada",
+      "consent": true,
+      "text": "Great",
+      "rating": 4
+     },
+     {
+      "id": "r2",
+      "formId": "f1",
+      "formTitle": null,
+      "submittedAt": "2026-11-21T10:00:00.000Z",
+      "email": "bob@x.test",
+      "name": null,
+      "consent": false,
+      "text": null,
+      "rating": null
+     },
+     {
+      "id": "r3",
+      "formId": "f2",
+      "formTitle": null,
+      "submittedAt": "2026-11-22T10:00:00.000Z",
+      "email": "ada@example.test",
+      "name": "Ada again",
+      "consent": true,
+      "text": "Again",
+      "rating": 4.5
+     },
+     {
+      "id": "r4",
+      "formId": "f2",
+      "formTitle": null,
+      "submittedAt": "2026-11-23T10:00:00.000Z",
+      "email": "known@x.test",
+      "name": null,
+      "consent": true,
+      "text": "Known",
+      "rating": null
+     },
+     {
+      "id": "r5",
+      "formId": "f3",
+      "formTitle": null,
+      "submittedAt": "2026-11-23T11:00:00.000Z",
+      "email": null,
+      "name": "Anon",
+      "consent": false,
+      "text": "No email",
+      "rating": 1
+     }
+    ],
+    "known": [
+     "known@x.test"
+    ]
+   },
+   "out": [
+    {
+     "email": "ada@example.test",
+     "full_name": "Ada",
+     "kind": "consumer",
+     "consent": "opted_in",
+     "consent_source": "Livoform form Survey",
+     "consent_at": "2026-11-20T10:00:00.000Z",
+     "source": {
+      "kind": "livoform",
+      "form": "f1",
+      "response": "r1"
+     }
+    },
+    {
+     "email": "bob@x.test",
+     "full_name": null,
+     "kind": "consumer",
+     "consent": "none",
+     "consent_source": null,
+     "consent_at": null,
+     "source": {
+      "kind": "livoform",
+      "form": "f1",
+      "response": "r2"
+     }
+    }
+   ]
+  }
+ ],
+ "feedbackRows": [
+  {
+   "in": {
+    "responses": [
+     {
+      "id": "r1",
+      "formId": "f1",
+      "formTitle": "Survey",
+      "submittedAt": "2026-11-20T10:00:00.000Z",
+      "email": "ada@example.test",
+      "name": "Ada",
+      "consent": true,
+      "text": "Great",
+      "rating": 4
+     },
+     {
+      "id": "r2",
+      "formId": "f1",
+      "formTitle": null,
+      "submittedAt": "2026-11-21T10:00:00.000Z",
+      "email": "bob@x.test",
+      "name": null,
+      "consent": false,
+      "text": null,
+      "rating": null
+     },
+     {
+      "id": "r3",
+      "formId": "f2",
+      "formTitle": null,
+      "submittedAt": "2026-11-22T10:00:00.000Z",
+      "email": "ada@example.test",
+      "name": "Ada again",
+      "consent": true,
+      "text": "Again",
+      "rating": 4.5
+     },
+     {
+      "id": "r4",
+      "formId": "f2",
+      "formTitle": null,
+      "submittedAt": "2026-11-23T10:00:00.000Z",
+      "email": "known@x.test",
+      "name": null,
+      "consent": true,
+      "text": "Known",
+      "rating": null
+     },
+     {
+      "id": "r5",
+      "formId": "f3",
+      "formTitle": null,
+      "submittedAt": "2026-11-23T11:00:00.000Z",
+      "email": null,
+      "name": "Anon",
+      "consent": false,
+      "text": "No email",
+      "rating": 1
+     }
+    ],
+    "known": [
+     [
+      "ada@example.test",
+      "c1"
+     ],
+     [
+      "known@x.test",
+      "c2"
+     ]
+    ]
+   },
+   "out": [
+    {
+     "source": "livoform",
+     "external_id": "f1:r1",
+     "contact_id": "c1",
+     "author": "Ada",
+     "rating": 4,
+     "text": "Great",
+     "created_at": "2026-11-20T10:00:00.000Z"
+    },
+    {
+     "source": "livoform",
+     "external_id": "f2:r3",
+     "contact_id": "c1",
+     "author": "Ada again",
+     "rating": 4.5,
+     "text": "Again",
+     "created_at": "2026-11-22T10:00:00.000Z"
+    },
+    {
+     "source": "livoform",
+     "external_id": "f2:r4",
+     "contact_id": "c2",
+     "author": null,
+     "rating": null,
+     "text": "Known",
+     "created_at": "2026-11-23T10:00:00.000Z"
+    },
+    {
+     "source": "livoform",
+     "external_id": "f3:r5",
+     "contact_id": null,
+     "author": "Anon",
+     "rating": 1,
+     "text": "No email",
+     "created_at": "2026-11-23T11:00:00.000Z"
+    }
+   ]
+  }
+ ],
+ "livoformClientIdFrom": [
+  {
+   "in": {},
+   "out": null
+  },
+  {
+   "in": {
+    "LIVOFORM_CLIENT_ID": " abc "
+   },
+   "out": "abc"
+  },
+  {
+   "in": {
+    "APP_URL": "https://climbos.app/"
+   },
+   "out": "https://climbos.app/api/connections/livoform/client"
+  },
+  {
+   "in": {
+    "APP_URL": "http://climbos.app"
+   },
+   "out": null
+  },
+  {
+   "in": {
+    "APP_URL": "https://localhost:3000"
+   },
+   "out": null
+  },
+  {
+   "in": {
+    "APP_URL": "https://box.local"
+   },
+   "out": null
+  },
+  {
+   "in": {
+    "APP_URL": "https://[::1]/"
+   },
+   "out": null
+  },
+  {
+   "in": {
+    "APP_URL": "not a url"
+   },
+   "out": null
+  }
+ ]
+}

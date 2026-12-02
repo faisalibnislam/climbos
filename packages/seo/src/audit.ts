@@ -79,12 +79,12 @@ function isHtmlContentType(contentType: string | null): boolean | null {
   return type.includes("text/html") || type.includes("application/xhtml+xml");
 }
 
-function hasNoindex(value: string | null): boolean {
+export function hasNoindex(value: string | null): boolean {
   return !!value && /\b(noindex|none)\b/i.test(value);
 }
 
 /** Canonical URLs from a `Link: <url>; rel="canonical"` header. */
-function linkHeaderCanonicals(header: string | null): string[] {
+export function linkHeaderCanonicals(header: string | null): string[] {
   if (!header) return [];
   const out: string[] = [];
   for (const match of header.matchAll(/<([^>]*)>([^,]*)/g)) {
@@ -451,7 +451,8 @@ const SEVERITY_ORDER: Record<Severity, number> = {
   notice: 2,
 };
 
-function finish(
+/** Exported for the Rust port's parity test (apps/mac/src/engine/rust-task-parity.test.ts). */
+export function finish(
   ctx: { startedAt: Date },
   origin: string,
   pages: CrawledPage[],
