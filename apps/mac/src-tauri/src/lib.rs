@@ -54,6 +54,11 @@ mod page_reader;
 mod perf;
 mod pgfs;
 mod updates;
+// --- native-models slice: error tracking, alerts notifier, smart search (docs/native-rust-plan.md section 3) ---
+mod alert_notifier;
+mod error_tracking;
+pub mod query;
+// --- end native-models slice ---
 
 struct Running {
     child: Child,
@@ -567,6 +572,8 @@ fn engine_restart(app: AppHandle, webview: tauri::Webview) -> Result<(), String>
 
 pub fn run() {
     perf::started();
+    // Panics and reported problems go to error tracking (only in builds with a DSN baked in).
+    error_tracking::start();
     let mut builder = tauri::Builder::default();
     // One running copy per data folder: launching climbOS again brings the open window forward instead of starting
     // a second engine on the same database. Registered first, as the plugin requires. A scratch data folder
@@ -733,6 +740,8 @@ pub fn run() {
                 postgres::shutdown(Duration::from_secs(10));
                 compute::shutdown();
                 models::unload_all();
+                // Reports still queued go out before the app exits (at most 2 s).
+                error_tracking::flush(Duration::from_secs(2));
                 // A downloaded update the person chose to take "Later" goes in now, after everything has stopped.
                 if let Err(e) = updates::install_ready(app) {
                     eprintln!("Updates: couldn't install the downloaded update: {e}");
