@@ -102,11 +102,22 @@ export function defaultMemoryLimit(total = totalmem()): string {
 export const EVERYDAY_LIMIT = "512MB";
 
 /**
- * The search cap for a directory of this many people: 512 MB, and 1 GB from 20M people, where a keyword search's
- * parallel queries (page, total, facets) ran out of memory at 512 MB (50M people). Never above the heavy cap.
+ * The everyday cap by the Mac's memory: 512 MB up to 16 GB, 1 GB from 24 GB (32 GB and up). It is a ceiling, not memory
+ * taken: an idle Directory holds little, and DuckDB's process restarts after heavy jobs, so idle memory stays within
+ * apps/mac/perf-budgets.json either way; searches and small changes on a bigger Mac just get more room before spilling.
  */
-export function everydayLimitFor(people: number, heavy: string): string {
-  const want = people >= 20_000_000 ? "1GB" : EVERYDAY_LIMIT;
+export function defaultEverydayLimit(total = totalmem()): string {
+  return total >= 24 * 1024 ** 3 ? "1GB" : EVERYDAY_LIMIT;
+}
+
+/**
+ * The search cap for a directory of this many people: the everyday cap (above), and at least 1 GB from 20M people,
+ * where a keyword search's parallel queries (page, total, facets) ran out of memory at 512 MB (50M people). Never above
+ * the heavy cap.
+ */
+export function everydayLimitFor(people: number, heavy: string, total = totalmem()): string {
+  const base = defaultEverydayLimit(total);
+  const want = people >= 20_000_000 && parseBytes(base) < parseBytes("1GB") ? "1GB" : base;
   return parseBytes(want) > parseBytes(heavy) ? heavy : want;
 }
 
@@ -183,7 +194,7 @@ export async function openDuck(opts: { tempDir: string; memoryLimit?: string; ev
   const host = opts.host ?? dirHost();
   const memoryLimit = opts.memoryLimit || defaultMemoryLimit();
   // Never above the heavy cap (tests run with small caps).
-  let everydayLimit = opts.everydayLimit || (parseBytes(memoryLimit) < parseBytes(EVERYDAY_LIMIT) ? memoryLimit : EVERYDAY_LIMIT);
+  let everydayLimit = opts.everydayLimit || (parseBytes(memoryLimit) < parseBytes(defaultEverydayLimit()) ? memoryLimit : defaultEverydayLimit());
   // Leave a core or two for the interface and the rest of the engine.
   // At most 8: each thread keeps its own Parquet read and write buffers, which DuckDB's memory cap doesn't count.
   const threads = opts.threads ?? Math.min(8, Math.max(1, cpus().length - 2));
@@ -278,15 +289,22 @@ export async function openDuck(opts: { tempDir: string; memoryLimit?: string; ev
     stop();
   };
 
-  const setCap = async () => {
-    if (!isOpen) return;
-    const c = `${id}:cap-${++seq}`;
-    await call("connect", { conn: c });
-    try {
-      await call("run", { conn: c, sql: `set global memory_limit = ${lit(cap())}` });
-    } finally {
-      await call("close", { conn: c });
-    }
+  // One cap change at a time, each setting the cap of the moment: two overlapping changes (a heavy job ending as the
+  // next starts) could otherwise land in the wrong order and leave a heavy job under the everyday cap.
+  let capChain: Promise<void> = Promise.resolve();
+  const setCap = (): Promise<void> => {
+    const next = capChain.then(async () => {
+      if (!isOpen) return;
+      const c = `${id}:cap-${++seq}`;
+      await call("connect", { conn: c });
+      try {
+        await call("run", { conn: c, sql: `set global memory_limit = ${lit(cap())}` });
+      } finally {
+        await call("close", { conn: c });
+      }
+    });
+    capChain = next.catch(() => {});
+    return next;
   };
 
   const connect = async (): Promise<DuckDBConnection> => {
@@ -520,6 +538,15 @@ export function parseBytes(v: string): number {
   const m = /^\s*([\d.]+)\s*([kmgt]?)i?b?\s*$/i.exec(v);
   if (!m) return 0;
   return Number(m[1]) * 1024 ** "_kmgt".indexOf((m[2] || "_").toLowerCase());
+}
+
+/**
+ * The newest row per `key` (highest `seq`) of a relation of change rows (people, search rows or companies deltas).
+ * A semi join to the small (key, max seq) list, not a window over whole rows: the window held every delta row, with
+ * extras and email lists, in memory at once.
+ */
+export function latestPerKey(rel: string, key: string): string {
+  return `(select d.* from ${rel} d semi join (select ${key} as k, max(seq) as s from ${rel} group by ${key}) m on m.k = d.${key} and m.s = d.seq)`;
 }
 
 /** A SQL string literal. */

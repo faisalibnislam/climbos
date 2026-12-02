@@ -8,5 +8,6 @@ export const DESKTOP_AS_IS = [
   "eraseDirectoryPerson",
   "startDirectoryEnrich",
   "stopDirectoryJob",
+  "retryDirectoryJob",
   "saveDirectorySettings",
 ] as const;

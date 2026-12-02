@@ -131,6 +131,13 @@ export async function stopDirectoryJob(_: FormState, fd: FormData): Promise<Form
   return run("admin_directory_stop_job", { job_in: id }, "Stopped.");
 }
 
+/** The Mac app: run a failed Directory job again (enrichment carries on after the last batch it saved). */
+export async function retryDirectoryJob(_: FormState, fd: FormData): Promise<FormState> {
+  const id = text(fd, "id", 60);
+  if (!UUID.test(id)) return { error: "Job not found." };
+  return run("climbos_directory_retry_job", { job_in: id }, "Queued again.");
+}
+
 /** Platform owners: turn the directory on or off, and the monthly limit per workspace (blank = none). */
 export async function saveDirectorySettings(_: FormState, fd: FormData): Promise<FormState> {
   const enabled = text(fd, "enabled", 5) === "on";
