@@ -5,7 +5,9 @@ import { left, type ImportLog, type ImportTask } from "../directory/import";
 // Admin › Data's background jobs (docs/Plan.md 10.20): rows in
 // public.directory_jobs with a data_* kind, run one at a time on the
 // 'directory' queue with the directory's own jobs, so a backup never copies
-// half an import. Like the import and delete jobs: progress (stage, detail,
+// half an import; quick bookkeeping ones (clearing temporary files, the
+// trash, retention, small exports) on the light lane beside them
+// (directory/lanes.ts). Like the import and delete jobs: progress (stage, detail,
 // percent, time left, history) is written about every 0.5 s; a job resumes
 // from its checkpoint after climbOS quits; staff can stop it.
 
@@ -74,6 +76,8 @@ export type DataJobContext = {
   timer(name: string, what: string, from: number, span: number): (q: { percent: number | null }) => void;
   every: number;
   signal?: AbortSignal;
+  /** The lane it runs on (directory/lanes.ts): 'directory_light' may run beside a long job. */
+  queue: string | null;
 };
 
 export type DataJobDeps = { pg: LocalPg; log: ImportLog; progressEveryMs?: number };
@@ -121,6 +125,7 @@ export function makeDataTask(
       history,
       every,
       signal: helpers.abortSignal,
+      queue: helpers.job.queue_name ?? null,
       stage(name, detail, percent) {
         if (p.stage !== name) {
           if (p.stage !== "Starting" && !history.includes(p.stage)) history.push(p.stage);

@@ -11,6 +11,7 @@ import { makeLocalDirectoryImport, type ImportLog, type ImportTask } from "./imp
 import { makeLocalDirectoryEnrich, makeLocalDirectoryRebuild, type LocalEnrichDeps } from "./enrich";
 import { DirectoryModel } from "./merged";
 import { DIRECTORY_JOB_KINDS_SQL } from "./model";
+import { LANES_SQL, laneLoggedAll, rerouteLightJobs } from "./lanes";
 import { directoryRpc, macFilePicker, macFolderPicker } from "./rpc";
 import { WorkingSpace } from "./working-space";
 import { platformSecrets, type SecretStore } from "./secrets";
@@ -27,8 +28,9 @@ import { makeLocalPromoteExtras, queuePromoteExtras } from "./promote";
  * Local-only schema changes (the web database keeps its own rules): a file
  * chosen on this computer can be far bigger than the 250 MB a browser upload
  * may be, so the dataset's size check is widened; deleting a dataset is a
- * job (kind directory_delete, one at a time per dataset); and a job's
- * payload may hold a custom database query and a JSON file's column paths.
+ * job (kind directory_delete, one at a time per dataset); a job's
+ * payload may hold a custom database query and a JSON file's column paths;
+ * and jobs go on two lanes, quick ones beside one long one (lanes.ts).
  */
 export const LOCAL_DIRECTORY_SQL = `
   alter table public.directory_datasets drop constraint if exists directory_datasets_file_bytes_check;
@@ -38,6 +40,7 @@ export const LOCAL_DIRECTORY_SQL = `
   alter table public.directory_jobs add constraint directory_jobs_payload_check check (jsonb_typeof(payload) = 'object' and octet_length(payload::text) <= 64000);
   create unique index if not exists directory_jobs_one_delete on public.directory_jobs (dataset_id)
     where kind = 'directory_delete' and status in ('queued', 'running');
+  ${LANES_SQL}
 `;
 
 export type LocalDirectory = {
@@ -77,6 +80,8 @@ export async function openLocalDirectory(opts: {
   };
 }): Promise<LocalDirectory> {
   await opts.pg.db.exec(LOCAL_DIRECTORY_SQL);
+  // Deletes and clean-ups queued before the light lane existed stop waiting behind a long job.
+  await rerouteLightJobs(opts.pg.db, opts.log).catch((e: unknown) => opts.log.warn("light lane: waiting jobs not moved", { error: String(e) }));
   const root = join(opts.dataDir, "directory");
   // DuckDB runs in Rust (the app's shell, or climbos-dirhost without it), so heavy imports and rebuilds can't grow
   // the engine; the database closes after each heavy job and its memory goes back to the Mac (duck.ts).
@@ -126,7 +131,8 @@ export async function openLocalDirectory(opts: {
     rpc: rpcs.rpc,
     importTask,
     deleteTask,
-    tasks: {
+    // Each logs when it runs on the light lane beside a long job (lanes.ts).
+    tasks: laneLoggedAll({
       directory_import: thenRecycle(importTask),
       directory_delete: thenRecycle(deleteTask),
       directory_enrich: thenRecycle(makeLocalDirectoryEnrich({ ...opts.enrich, db: opts.pg.db, model })),
@@ -144,7 +150,7 @@ export async function openLocalDirectory(opts: {
       directory_ai_clean: thenRecycle(makeLocalDirectoryAiClean({ db: opts.pg.db, model, models: opts.aiClean?.models, throttle: opts.aiClean?.throttle, shareTitleVectors: opts.aiClean?.shareTitleVectors, log: opts.log })),
       // Enrich on Directory people in Find (enrich-now.ts): updates the Directory record, never the leads.
       directory_enrich_now: rpcs.enrichNowTask,
-    },
+    }, { db: opts.pg.db, log: opts.log }),
     close: async () => {
       await model.stop().catch(() => {});
       await store.settled().catch(() => {});

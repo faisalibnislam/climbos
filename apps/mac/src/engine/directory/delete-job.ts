@@ -2,7 +2,8 @@ import { readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import type { DuckDBConnection } from "./duck";
 import type { LocalPg } from "../local-supabase/pg";
-import { lit, rows, runWithProgress } from "./duck";
+import { freeBytes, freeFloor, lit, rows, runWithProgress } from "./duck";
+import { LIGHT_QUEUE } from "./lanes";
 import { left, short, size, type ImportLog, type ImportTask } from "./import";
 import type { DirectoryStore } from "./store";
 
@@ -15,6 +16,9 @@ import type { DirectoryStore } from "./store";
 //   2. Writing Parquet   the directory's next version without the dataset, then switch to it
 //   3. Finishing         the database's copies, the dataset row, its rejects file, the audit log
 // Progress (stage, detail, percent, time left) goes to directory_jobs.progress about every 0.5 s.
+// A small delete runs on the light lane, beside a long job (lanes.ts): it waits for the long job's switch at the
+// Directory's lock, and before writing checks that the new version fits above the free-space floor, waiting (and
+// saying so) while it doesn't and another job is running, so it never pushes that job into the floor.
 
 export const DELETE_STAGES = ["Counting people", "Writing Parquet", "Finishing"];
 
@@ -38,8 +42,18 @@ function hasParquet(dir: string): boolean {
 
 const n0 = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0);
 
-export function makeLocalDirectoryDelete(deps: { pg: LocalPg; store: DirectoryStore; log: ImportLog; progressEveryMs?: number }): ImportTask {
+export function makeLocalDirectoryDelete(deps: {
+  pg: LocalPg;
+  store: DirectoryStore;
+  log: ImportLog;
+  progressEveryMs?: number;
+  /** Free space of the disk holding a folder (tests simulate a full disk). */
+  freeBytes?: (dir: string) => number;
+  /** How often a light delete waiting for disk space looks again (default 5 s). */
+  roomCheckMs?: number;
+}): ImportTask {
   const every = deps.progressEveryMs ?? 500;
+  const free = deps.freeBytes ?? freeBytes;
   return async (payload, helpers) => {
     const id = (payload as { directory_job_id?: unknown } | null)?.directory_job_id;
     if (typeof id !== "string" || !UUID.test(id)) return;
@@ -100,13 +114,41 @@ export function makeLocalDirectoryDelete(deps: { pg: LocalPg; store: DirectorySt
       };
     };
 
-    let c: DuckDBConnection | null = null;
+    // Beside a long job: no DuckDB connection is held while waiting (for room or for the lock), so the long job's
+    // DuckDB can still restart between its steps (duck.relieve only does that with no connection open).
+    const light = helpers.job.queue_name === LIGHT_QUEUE;
+    const db0 = { c: null as DuckDBConnection | null };
+    const open = async () => (db0.c ??= await store.duck.connect());
+    const release = () => {
+      db0.c?.closeSync();
+      db0.c = null;
+    };
+    /** Light lane: waits until the new version fits above the floor, or until no other job is running. */
+    const waitForRoom = async () => {
+      for (;;) {
+        // The new version, its sort and its spill files (a few times a country's share): half again the Directory.
+        const need = Math.ceil(store.manifest.bytes * 1.5) + 1e9;
+        const have = free(store.root) - freeFloor();
+        if (have >= need) return;
+        const others = (await db.query<{ n: number }>("select count(*)::integer as n from public.directory_jobs where status = 'running' and id <> $1", [job.id])).rows[0]?.n ?? 0;
+        // Nothing to wait for: as before, DuckDB's watchdog keeps the floor and stops the write if it gets there.
+        if (!others) return;
+        stage(
+          "write",
+          `Waiting for disk space: writing the directory again needs about ${size(need)} beyond the last ${size(freeFloor())} climbOS keeps free, and ${size(Math.max(0, have))} is there. It carries on when the other job finishes or frees space.`,
+          10,
+        );
+        await save();
+        check();
+        await new Promise((r) => setTimeout(r, deps.roomCheckMs ?? 5000));
+        check();
+      }
+    };
     try {
-      c = await store.duck.connect();
-      const conn = c;
       const ds = lit(datasetId);
       // ---------------------------------------------------------------- 1. count
       if (cp.phase === "count") {
+        const conn = await open();
         const people = short(store.manifest.totals.people);
         const onCount = timer("count", `Checking ${people} people for ${name}`, 0, 10);
         onCount({ percent: 0 });
@@ -129,11 +171,16 @@ export function makeLocalDirectoryDelete(deps: { pg: LocalPg; store: DirectorySt
       // ---------------------------------------------------------------- 2. write
       if (cp.phase === "write" && store.manifest.applied_jobs.includes(job.id)) cp.phase = "finish";
       if (cp.phase === "write") {
+        if (light) {
+          release();
+          await waitForRoom();
+        }
         stage("write", store.locked ? "Waiting for another change to the directory to finish" : "Starting", 10);
         await store.withLock(async () => {
           // Staff may have stopped it while it waited for the lock.
           await save();
           check();
+          const conn = await open();
           await conn.run("set preserve_insertion_order = false");
           const keep = short(Math.max(0, store.manifest.totals.people - counts.people_removed));
           const dir = store.nextVersionDir();
@@ -231,7 +278,7 @@ export function makeLocalDirectoryDelete(deps: { pg: LocalPg; store: DirectorySt
       if (!final) throw e;
     } finally {
       clearInterval(tick);
-      c?.closeSync();
+      release();
     }
   };
 }

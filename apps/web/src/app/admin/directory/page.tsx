@@ -139,7 +139,7 @@ async function OverviewTab() {
 
       {CLIMBOS_LOCAL ? (
         <p className="text-meta text-fg-2">
-          Directory jobs run on this Mac, one at a time, while climbOS is open. LinkedIn lookups need a web search key (Serper, Brave Search or DataForSEO) and mailbox checks need
+          Directory jobs run on this Mac while climbOS is open: long ones one at a time, with quick ones (small deletes, clearing temporary files, the trash, small exports) beside them. LinkedIn lookups need a web search key (Serper, Brave Search or DataForSEO) and mailbox checks need
           the Reacher key: add them in{" "}
           <Link href="/admin/keys" className="font-medium text-fg underline underline-offset-2 hover:no-underline">
             Admin › API keys
