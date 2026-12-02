@@ -1009,6 +1009,7 @@ dependencies = [
  "tokio-postgres",
  "tokio-rustls",
  "unicode-normalization",
+ "unicode-segmentation",
  "url",
  "uuid",
  "walkdir",

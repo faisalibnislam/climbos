@@ -50,6 +50,9 @@ pub mod commerce;
 // --- native-misc2: Livoform, the site audit, social posts and playbooks.
 pub mod livoform;
 // --- end native-misc2
+// --- native-misc2 social
+pub mod social;
+// --- end native-misc2 social
 
 #[cfg(test)]
 pub(crate) mod testkit;
@@ -241,6 +244,10 @@ pub const TASKS: &[(&str, TaskFn)] = &[
     // "Import new responses" (apps/worker/src/tasks/livoform-import.ts with @climbos/insights/livoform and its scoring).
     ("livoform_import", livoform::livoform_import),
     // --- end native-misc2
+    // --- native-misc2 social
+    // Scheduled social posts (apps/worker/src/tasks/publish-posts.ts with @climbos/social; Bluesky's OAuth session in Rust).
+    ("publish_due_posts", social::publish_due_posts),
+    // --- end native-misc2 social
 ];
 
 /// The kinds in [`TASKS`].
@@ -303,6 +310,9 @@ pub const CRONTAB: &[&str] = &[
     "23 * * * * ads_sync ?max=1&queue=ads&jobKey=cron_ads_sync&jobKeyMode=preserve_run_at",
     "*/10 * * * * openoutreach_sync ?max=1&queue=outreach&jobKey=cron_openoutreach_sync&jobKeyMode=preserve_run_at",
     // --- end native-misc
+    // --- native-misc2 social
+    "* * * * * publish_due_posts ?max=1&queue=publish&jobKey=cron_publish_due_posts&jobKeyMode=preserve_run_at",
+    // --- end native-misc2 social
 ];
 
 // ---------------------------------------------------------------- the runner and the window

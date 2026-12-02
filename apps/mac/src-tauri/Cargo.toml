@@ -97,6 +97,8 @@ mail-parser = { version = "0.11", default-features = false, features = ["full_en
 # --- native-misc2: NFKC for feedback text (tasks/livoform, @climbos/insights text.ts `normalize("NFKC")`); already in
 # Cargo.lock through url/idna, nothing new downloaded.
 unicode-normalization = "0.1"
+# Grapheme clusters for social post lengths (tasks/social, @climbos/social text.ts Intl.Segmenter); already in Cargo.lock.
+unicode-segmentation = "1"
 # The Directory: DuckDB, imports, clean-up rules and the Tantivy index (directory/, stage 2).
 climbos-directory = { path = "directory" }
 # --- native-models slice (models manager, search, alerts, error tracking; docs/native-rust-plan.md section 3) ---

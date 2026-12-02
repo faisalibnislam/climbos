@@ -117,8 +117,10 @@ export const TASK_NEEDS: Record<string, Entry> = {
   // models through the window's router (rules and e5 only without them); the re-rank waits while background work is paused.
   profile_suggest: { network: true, expectedMs: 60_000, ...W },
   profile_rerank: { network: false, expectedMs: 120_000, ...W },
+  // Scheduled social posts: Rust only (src-tauri/src/tasks/social, Bluesky's OAuth session included); the window builds
+  // no task for it (RUST_ONLY_KINDS), since its worker deps have no social settings and would only dry-run.
+  publish_due_posts: { network: true, single: true, expectedMs: 60_000, ...W },
   // Still in the Node task host.
-  publish_due_posts: { network: true, single: true, expectedMs: 60_000, ...engine("Bluesky signs in with @atproto/oauth-client-node, and media comes from Storage through the engine's local server") },
   directory_import: { network: false, directory: true, expectedMs: 600_000, ...engine(DIRECTORY) },
   directory_enrich: { network: true, directory: true, expectedMs: 600_000, ...engine(DIRECTORY) },
   // main 1.1.03: the Directory's AI clean-up, bulk Merge/Not the same, Enrich on Directory people (the Directory stays in the engine).
@@ -130,6 +132,9 @@ export const TASK_NEEDS: Record<string, Entry> = {
 
 /** Kinds the window's runtime builds itself (they need its team and sending lease: window/runtime.ts), not windowTasks. */
 export const WINDOW_RUNTIME_KINDS = ["site_events_pull", "site_prune", "outreach_unsubscribes_pull"];
+
+/** Window kinds only the Rust runner takes: the window's task list leaves them out. */
+export const RUST_ONLY_KINDS = ["publish_due_posts"];
 
 /** The kinds this list says the window runs. */
 export const WINDOW_TASK_KINDS = Object.entries(TASK_NEEDS)

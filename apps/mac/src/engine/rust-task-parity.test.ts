@@ -45,6 +45,15 @@ import { candidates as themeCandidates } from "../../../../packages/insights/src
 import { analyseOne } from "../../../../packages/insights/src/feedback";
 import { contactsToCreate, feedbackRows, livoformClientIdFrom, normaliseResponse, type LivoformQuestion, type LivoformResponse } from "../../../../packages/insights/src/livoform";
 // --- end native-misc2 imports
+// --- native-misc2 social: publish_due_posts (social.json).
+import { countLength, findHashtags, findLinks, findMentions } from "../../../../packages/social/src/text";
+import { adaptPost, mediaKind, validatePost, type Media as SocialMedia } from "../../../../packages/social/src/validate";
+import { blueskyFacets } from "../../../../packages/social/src/publishers";
+import { linkedinCommentary } from "../../../../packages/social/src/linkedin";
+import { scrubTokens } from "../../../../packages/social/src/http";
+import { parseCredentials } from "../../../../packages/social/src/credentials";
+import type { Network as SocialNetwork } from "../../../../packages/social/src/rules";
+// --- end native-misc2 social imports
 
 vi.mock("@climbos/platform/mail", async () => await import("../../../../packages/platform/src/mail"));
 import { eligibility, idempotencyKey, render, schedule, sendGuard, unsubscribeHeaders, unsubscribeToken, type Contact, type Journey, type Step } from "../../../../packages/messaging/src/index";
@@ -281,6 +290,21 @@ const FUNCTIONS: Record<string, Record<string, (input: never) => unknown>> = {
     livoformClientIdFrom: (env: Record<string, string>) => livoformClientIdFrom(env),
   },
   // --- end native-misc2 livoform
+  // --- native-misc2 social: publish_due_posts (tasks/social).
+  "social.json": {
+    findLinks: (t: string) => findLinks(t),
+    findHashtags: (t: string) => findHashtags(t),
+    findMentions: (t: string) => findMentions(t),
+    countLength: ([t, n]: [string, SocialNetwork]) => countLength(t, n),
+    validatePost: ([t, n, m]: [string, SocialNetwork, SocialMedia[]]) => validatePost(t, n, m),
+    adaptPost: ([t, n]: [string, SocialNetwork]) => adaptPost(t, n),
+    blueskyFacets: async (t: string) => blueskyFacets(t),
+    linkedinCommentary: (t: string) => linkedinCommentary(t),
+    scrubTokens: (t: string) => scrubTokens(t),
+    mediaKind: (m: SocialMedia) => mediaKind(m),
+    parseCredentials: ([n, raw]: [SocialNetwork, string]) => orError(() => parseCredentials(n, raw)),
+  },
+  // --- end native-misc2 social
   // Reading mail with the window's parser (postal-mime); the Rust port uses mail-parser.
   "outreach-parse.json": {
     parseMime: async (raw: string) => {

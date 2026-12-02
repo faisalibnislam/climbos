@@ -13,7 +13,7 @@ import type { IntelDeps } from "../../../worker/src/tasks/intel";
 import type { TopicsDeps } from "../../../worker/src/tasks/topics";
 import type { ProfileSuggestDeps } from "../../../worker/src/tasks/business-profile-suggest";
 import type { Task } from "../engine/jobs-core";
-import { WINDOW_TASK_KINDS } from "../engine/task-needs";
+import { RUST_ONLY_KINDS, WINDOW_TASK_KINDS } from "../engine/task-needs";
 import { asTask, windowLog } from "./task-wrap";
 
 // The worker's own tasks (apps/worker/src/tasks) running in the background window
@@ -61,7 +61,7 @@ export function windowWorkerTasks(db: Database, env: WorkerEnv, write: (line: st
       speed: (url) => pageSpeed(url, { strategy: "mobile", apiKey: config.pagespeedApiKey }),
     },
     journeys: config.journeys ? { runDue: makeRunDue(config.journeys, log) } : {},
-    // Social posts and the Directory stay in the engine; their deps aren't built here.
+    // Social posts run in Rust (RUST_ONLY_KINDS) and the Directory in the engine; their deps aren't built here.
     directory: { files: null },
     // The page reader and the local models through the shell, as buildWorker gives them in the engine.
     enrich: {
@@ -79,6 +79,7 @@ export function windowWorkerTasks(db: Database, env: WorkerEnv, write: (line: st
   const outreach = makeOutreachTasks(db, { ...outreachDepsFromEnv(db, env as NodeJS.ProcessEnv), ...(unsubscribeLinks ? { unsubscribe: unsubscribeLinks } : {}) }) as Record<string, (typeof handlers)[string]>;
   const out: Record<string, Task> = {};
   for (const kind of kinds) {
+    if (RUST_ONLY_KINDS.includes(kind)) continue;
     const h = handlers[kind] ?? outreach[kind];
     if (h) out[kind] = asTask(kind, h, write);
   }
