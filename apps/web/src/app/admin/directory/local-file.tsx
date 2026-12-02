@@ -1,6 +1,7 @@
 "use client";
 
 import { createClient } from "@/lib/supabase/client";
+import type { ImportSpaceCheck } from "./space-check";
 
 // The Mac app only (NEXT_PUBLIC_CLIMBOS_LOCAL): what the engine says about a
 // file on this computer or a live database it previews (import-dialog.tsx
@@ -21,6 +22,8 @@ export type LocalPreview = {
   rows?: number | null;
   connection_id?: string;
   query?: string | null;
+  /** The engine's up-front space check (shown in the check step). */
+  space?: ImportSpaceCheck | null;
 };
 
 export const KIND: Record<LocalPreview["kind"], string> = {

@@ -2,20 +2,21 @@ import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { MAX_TEMP_CAP, maxTempFor, openDuck, plainDuckError, type Duck } from "./duck";
+import { FREE_FLOOR, freeBytes, maxTempFor, openDuck, plainDuckError, type Duck } from "./duck";
 import { readParallelism } from "./import";
 
-// Guards around DuckDB's resources: the spill limit (a share of the free disk, enforced by climbOS as well as DuckDB),
-// errors that say plainly what ran out, and the import's read parallelism under a memory cap.
+// Guards around DuckDB's resources: the free floor (every disk the Directory writes to keeps its last 10 GB, enforced
+// by climbOS as well as DuckDB), errors that say plainly what ran out, and the import's read parallelism.
 
 describe("the spill limit", () => {
-  it("is half the free disk, at most 64 GB and at least 256 MB", () => {
+  it("is everything but the last 10 GB of the disk (no cap), at least 256 MB", () => {
     const env = process.env.CLIMBOS_DUCK_MAX_TEMP;
     delete process.env.CLIMBOS_DUCK_MAX_TEMP;
     try {
-      expect(maxTempFor("/", 40e9)).toBe(20e9);
-      expect(maxTempFor("/", 500e9)).toBe(MAX_TEMP_CAP);
-      expect(maxTempFor("/", 100e6)).toBe(256e6);
+      expect(FREE_FLOOR).toBe(10e9);
+      expect(maxTempFor("/", 40e9)).toBe(30e9);
+      expect(maxTempFor("/", 500e9)).toBe(490e9);
+      expect(maxTempFor("/", 5e9)).toBe(256e6);
     } finally {
       if (env !== undefined) process.env.CLIMBOS_DUCK_MAX_TEMP = env;
     }
@@ -24,7 +25,9 @@ describe("the spill limit", () => {
   it("puts DuckDB's resource errors plainly", () => {
     const oom = plainDuckError(new Error("Out of Memory Error: failed to pin block of size 256.0 KiB (488.0 MiB/488.2 MiB used)\n\nPossible solutions: ..."), "512MB", null);
     expect(oom.message).toBe("Out of memory: this step needed more than the Directory's memory cap (512 MB) and stopped. (Out of Memory Error: failed to pin block of size 256.0 KiB (488.0 MiB/488.2 MiB used))");
-    expect(plainDuckError(new Error("INTERRUPT Error: Interrupted!"), "512MB", 5e9).message).toMatch(/^Not enough disk space: this step needed more than 5\.0 GB of temporary files/);
+    const floor = plainDuckError(new Error("INTERRUPT Error: Interrupted!"), "512MB", { dir: "/Volumes/Work/climbos-work", free: 9.6e9, spilled: 35e9 }).message;
+    expect(floor).toMatch(/^Not enough disk space: the disk with \/Volumes\/Work\/climbos-work was down to its last 10 GB \(9\.6 GB free\) after this step had written 35 GB of temporary files/);
+    expect(floor).toMatch(/working space for big imports on another drive in Admin › Directory › Settings/);
     // A stop by staff (no spill limit hit) stays an interrupt, so the jobs see it as one.
     expect(plainDuckError(new Error("INTERRUPT Error: Interrupted!"), "512MB", null).message).toBe("INTERRUPT Error: Interrupted!");
     expect(plainDuckError(new Error("Binder Error: no such column"), "512MB", null).message).toBe("Binder Error: no such column");
@@ -36,6 +39,34 @@ describe("the spill limit", () => {
     expect(readParallelism("2GB", 8)).toEqual({ threads: 6, lanes: 2 });
     expect(readParallelism("8GB", 8)).toEqual({ threads: 8, lanes: 2 });
     expect(readParallelism("8GB", 2)).toEqual({ threads: 2, lanes: 1 });
+  });
+
+  describe("the floor, held by climbOS", () => {
+    let tmp: string;
+    let duck: Duck;
+    beforeAll(async () => {
+      tmp = mkdtempSync(join(tmpdir(), "dir-floor-"));
+      duck = await openDuck({ tempDir: join(tmp, "spill"), threads: 2, memoryLimit: "64MB" });
+    }, 60_000);
+    afterAll(() => {
+      delete process.env.CLIMBOS_DUCK_FREE_FLOOR;
+      duck?.close();
+      rmSync(tmp, { recursive: true, force: true });
+    });
+
+    it("stops a step when the disk it spills to gets down to the floor, and says how far it got", async () => {
+      // A small disk, simulated: the floor sits 80 MB under what's free now, so spilling about 1 GB reaches it.
+      process.env.CLIMBOS_DUCK_FREE_FLOOR = String(Math.max(1, freeBytes(tmp) - 80e6));
+      const c = await duck.connect();
+      const err = await c
+        .run("create or replace temp table sorted as select i, md5(i::varchar) as h from range(20000000) t(i) order by h")
+        .then(() => null, (e: Error) => e);
+      delete process.env.CLIMBOS_DUCK_FREE_FLOOR;
+      expect(err?.message).toMatch(/^Not enough disk space: the disk with .* was down to its last/);
+      expect(err?.message).toMatch(/of temporary files, and it needed more/);
+      await c.run("select 1");
+      c.closeSync();
+    }, 60_000);
   });
 
   describe("held by climbOS", () => {

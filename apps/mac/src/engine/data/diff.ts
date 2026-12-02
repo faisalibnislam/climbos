@@ -211,6 +211,10 @@ export async function applyDataset(
   const addedFile = join(o.work, "d_added.parquet");
   const removedFile = join(o.work, "d_removed.parquet");
 
+  // A very large file kept no source rows to compare with (directory/import.ts HUGE_IMPORT_ROWS): it can't be
+  // compared or re-cleaned row by row; deleting it and importing it again does the same.
+  if (model.notKeptDatasets().includes(o.datasetId))
+    throw new Error("This dataset was a very large file, so climbOS didn't keep a copy of its original rows to compare with. To update it, delete it and import the new file.");
   // ------------------------------------------------------------ 1. compare
   if (!cp.diffed) {
     ctx.stage("Comparing rows", "Hashing this file's rows and the dataset's stored rows", o.from);

@@ -88,6 +88,26 @@ export const PERSON_KEY_SQL = "case when email is not null then 'e:' || email wh
 /** Source rows: every imported row as it arrived (normalised), with the person it went to. */
 export const SOURCE_COLUMNS = `person_id, dataset_id, row, imported_at, ${MERGE_FIELDS.join(", ")}, tok, tk, region_blocked, extra`;
 
+/** In a dataset's source folder: its source rows weren't kept (a very large file). */
+export const NOT_KEPT_FILE = "NOT_KEPT.json";
+
+/**
+ * Stand-in source rows for datasets whose rows weren't kept: one per person and such dataset, from the merged record,
+ * each field only when its provenance says that dataset gave it (SOURCE_COLUMNS). The email and LinkedIn link always:
+ * they are how the dataset's rows found the person (with the dataset's own token when another source won them).
+ */
+export function standInSourcesSql(people: string, datasets: readonly string[], ids: string | null = null): string {
+  const list = `[${datasets.map(lit).join(", ")}]`;
+  const eff = (f: string) => `coalesce(p.prov.${f}, case when p.${f} is not null${f === "email_status" ? " and p.email_status <> 'unverified'" : ""} then coalesce(p.src_tok, legacy_tok(p.dataset_ids, p.created_at)) end)`;
+  const own = (f: string) => `starts_with(${eff(f)}, 'ds:' || p.nk_ds || '|')`;
+  const key = (f: string) => f === "email" || f === "linkedin_url";
+  const dsTok = "'ds:' || p.nk_ds || '|' || epoch_ms(p.created_at) || '|0|1|'";
+  return `select p.id as person_id, p.nk_ds as dataset_id, 0::bigint as row, p.created_at as imported_at,
+      ${MERGE_FIELDS.map((f) => (key(f) ? `p.${f}` : `case when ${own(f)} then p.${f} end as ${f}`)).join(", ")}, null::varchar as tok,
+      {${MERGE_FIELDS.map((f) => `'${f}': case when ${own(f)} then ${eff(f)}${key(f) ? ` when p.${f} is not null then ${dsTok}` : ""} end`).join(", ")}}::${PROV_TYPE} as tk, p.region_blocked, p.extra
+    from (select *, unnest(list_filter(dataset_ids, x -> list_contains(${list}, x))) as nk_ds from ${people} where list_has_any(dataset_ids, ${list})${ids ? ` and id in ${ids}` : ""}) p`;
+}
+
 /** People columns from mergeGroupSql()'s output; `newId` gives ids to groups without a stored record. */
 export function mergedPeopleSql(groups: string, newId = "null::bigint", passthrough: readonly string[] = []): string {
   return `select coalesce(old_id, ${newId}) as id, email, case when email is not null then split_part(email, '@', 2) end as email_domain,
@@ -228,12 +248,69 @@ export class DirectoryModel {
 
   // ------------------------------------------------------------------ source rows
 
-  sourcesSql(): string {
+  /**
+   * Every source row: the kept files, plus for a dataset whose rows weren't kept (a very large file, notKeptDatasets())
+   * one stand-in row per person in it, made from their merged record with only the fields that dataset gave them
+   * (by provenance). So rebuilds, recomputes and deletes keep what such a dataset contributed, though not the values
+   * of it that lost to another source (those were never kept).
+   */
+  sourcesSql(ids: string | null = null): string {
     const files = this.sourceFiles();
-    if (!files.length)
+    const notKept = this.notKeptDatasets();
+    if (!files.length && !notKept.length)
       return `(select null::bigint as person_id, null::varchar as dataset_id, null::bigint as row, null::timestamp as imported_at, ${MERGE_FIELDS.map((f) => `null::varchar as ${f}`).join(", ")},
         null::varchar as tok, null::${PROV_TYPE} as tk, null::boolean as region_blocked, null::varchar as extra where false)`;
-    return `(select ${SOURCE_COLUMNS} from read_parquet(${withStub(this.store.root, "source", files)}, union_by_name = true, hive_partitioning = false))`;
+    const parts: string[] = [];
+    // Kept files are read with the schema stub (schema.ts), so files written by older versions get today's columns.
+    if (files.length) parts.push(`select ${SOURCE_COLUMNS} from read_parquet(${withStub(this.store.root, "source", files)}, union_by_name = true, hive_partitioning = false)`);
+    // `ids` (a relation of merged ids) narrows the stand-ins to those people, when only they are recomputed.
+    if (notKept.length) parts.push(standInSourcesSql(this.store.peopleSql(), notKept, ids));
+    return `(${parts.join(" union all by name ")})`;
+  }
+
+  /**
+   * Of these person keys (e:<email>, l:<LinkedIn>), the ones whose merged record holds people from a dataset whose source
+   * rows weren't kept: merges of those can't be split again (there are no rows to rebuild each side from).
+   */
+  async notKeptKeys(keys: readonly string[]): Promise<Set<string>> {
+    const ds = this.notKeptDatasets();
+    const out = new Set<string>();
+    const emails = [...new Set(keys.filter((k) => k.startsWith("e:")).map((k) => k.slice(2)))];
+    const links = [...new Set(keys.filter((k) => k.startsWith("l:")).map((k) => k.slice(2)))];
+    if (!ds.length || (!emails.length && !links.length)) return out;
+    const c = await this.connect();
+    try {
+      await c.run("create or replace temp table nk_keys (k varchar)");
+      const all = [...emails.map((e) => `e:${e}`), ...links.map((l) => `l:${l}`)];
+      for (let i = 0; i < all.length; i += 5000) await c.run(`insert into nk_keys values ${all.slice(i, i + 5000).map((k) => `(${lit(k)})`).join(", ")}`);
+      const hit = await rows<{ k: string }>(
+        c,
+        `with p as (select email, other_emails, linkedin_url from ${this.store.peopleSql()} where list_has_any(dataset_ids, [${ds.map(lit).join(", ")}])),
+         pk as (select 'e:' || unnest(list_filter([email] || coalesce(other_emails, []), x -> x is not null)) as k from p
+                union all select 'l:' || linkedin_url from p where linkedin_url is not null)
+         select distinct k from pk semi join nk_keys using (k)`,
+      );
+      for (const h of hit) out.add(h.k);
+      await c.run("drop table if exists nk_keys");
+    } finally {
+      c.closeSync();
+    }
+    return out;
+  }
+
+  /** Datasets imported without their source rows (a very large file): a NOT_KEPT.json in their source folder. */
+  notKeptDatasets(): string[] {
+    if (!existsSync(this.sourceRoot)) return [];
+    return readdirSync(this.sourceRoot)
+      .filter((d) => d.startsWith("ds=") && existsSync(join(this.sourceRoot, d, NOT_KEPT_FILE)))
+      .map((d) => d.slice(3));
+  }
+
+  /** Records that this dataset's source rows weren't kept (rows and bytes of the file, for the record). */
+  markSourceNotKept(datasetId: string, info: { rows: number; bytes: number; job: string }): void {
+    const dir = join(this.sourceRoot, `ds=${datasetId}`);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, NOT_KEPT_FILE), JSON.stringify({ ...info, reason: "very large file", at: new Date().toISOString() }, null, 2));
   }
 
   sourceFiles(): string[] {
@@ -259,7 +336,8 @@ export class DirectoryModel {
   async ensureSourceLayer(c: DuckDBConnection): Promise<void> {
     const marker = join(this.sourceRoot, ".ready");
     if (existsSync(marker)) return;
-    if (this.store.manifest.people && !this.sourceFiles().length) {
+    // (A directory whose only data is a very large file has no source files either, on purpose: no copy then.)
+    if (this.store.manifest.people && !this.sourceFiles().length && !this.notKeptDatasets().length) {
       const dir = join(this.sourceRoot, "ds=legacy");
       mkdirSync(dir, { recursive: true });
       await c.run(`copy (select id as person_id, coalesce(dataset_ids[1], 'legacy') as dataset_id, 0::bigint as row, created_at as imported_at, ${MERGE_FIELDS.join(", ")},
@@ -1298,7 +1376,7 @@ export class DirectoryModel {
     const src = `(select 'i:' || coalesce(a.root, s.person_id) as g, s.row as sk, 'row' as src, s.person_id as id, ${MERGE_FIELDS.map((f) => `s.${f}`).join(", ")}, ${sourceTkSql("s")} as tk,
         s.region_blocked, s.extra, [s.dataset_id] as dataset_ids, null::varchar[] as other_emails, null::varchar[] as other_phones, null::bigint[] as merged_ids, null::${EMAILS_TYPE} as emails,
         s.imported_at as created_at, s.imported_at as updated_at
-      from ${this.sourcesSql()} s left join m_alias a on a.id = s.person_id where coalesce(a.root, s.person_id) in (select id from m_ids))`;
+      from ${this.sourcesSql("(select id from m_ids)")} s left join m_alias a on a.id = s.person_id where coalesce(a.root, s.person_id) in (select id from m_ids))`;
     await c.run(`create or replace temp table m_new as ${mergedPeopleSql(mergeGroupSql(`(select * from ${src} union all by name select * from ${changeCandidates("m_chg")})`))}`);
     // People left with no source rows at all go.
     await this.store.writeDelta(

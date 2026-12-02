@@ -1,6 +1,6 @@
 import { cpus, totalmem } from "node:os";
 import { mkdirSync, readdirSync, rmSync, statfsSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { randomBytes } from "node:crypto";
 import { dirHost, type DirHost } from "./host";
 
@@ -87,6 +87,15 @@ export type Duck = {
   rss(): Promise<number>;
   /** That process's id (the app's shell or climbos-dirhost; null before it starts). */
   pid(): number | null;
+  /**
+   * Spill files under `dir` (a working space on another drive) from now on, or back under the Directory's own temp
+   * folder with null. Takes effect at once when nothing is running (DuckDB restarts on next use), else at the next open.
+   */
+  setSpillRoot(dir: string | null): void;
+  /** Also stop jobs when the disk holding `dir` gets down to the free floor (an import's working folder); null removes it. */
+  watchDir(dir: string, on?: boolean): void;
+  /** The folder spill files go under now. */
+  readonly spillRoot: string;
 };
 
 /**
@@ -121,27 +130,37 @@ export function everydayLimitFor(people: number, heavy: string, total = totalmem
   return parseBytes(want) > parseBytes(heavy) ? heavy : want;
 }
 
-/** The most DuckDB may spill (max_temp_directory_size), however much disk is free. */
-export const MAX_TEMP_CAP = 64e9;
+/**
+ * What every disk the Directory writes to keeps free, whatever a job needs: 10 GB (the owner, 2026-12-02: "no limit
+ * please while importing", so imports may use everything else). CLIMBOS_DUCK_FREE_FLOOR overrides it (tests).
+ */
+export const FREE_FLOOR = 10e9;
+
+export function freeFloor(): number {
+  const env = process.env.CLIMBOS_DUCK_FREE_FLOOR;
+  return env && parseBytes(env) > 0 ? parseBytes(env) : FREE_FLOOR;
+}
 
 /**
- * The spill limit, in bytes, for a database opening now: half the free disk where it spills, at most MAX_TEMP_CAP
- * (and at least 256 MB), so a runaway query can never fill the disk (DuckDB's own default is 90% of the free disk,
- * and one such query once wrote 50 GB). DuckDB gets it as max_temp_directory_size, and openDuck() holds the spill
- * folder to it as well. CLIMBOS_DUCK_MAX_TEMP overrides it (tests, benches).
+ * DuckDB's spill limit (max_temp_directory_size), in bytes, for a database opening now: the free space where it spills
+ * less the floor (at least 256 MB). DuckDB alone doesn't hold to it, so openDuck() also watches every disk the
+ * Directory writes to and stops a job when one gets down to the floor. CLIMBOS_DUCK_MAX_TEMP overrides it (tests).
  */
 export function maxTempFor(dir: string, free = freeBytes(dir)): number {
   const env = process.env.CLIMBOS_DUCK_MAX_TEMP;
   if (env && parseBytes(env) > 0) return parseBytes(env);
-  return Math.max(256e6, Math.min(MAX_TEMP_CAP, Math.floor(free / 2)));
+  return Math.max(256e6, free - freeFloor());
 }
 
-function freeBytes(dir: string): number {
-  try {
-    const s = statfsSync(dir);
-    return Number(s.bavail) * Number(s.bsize);
-  } catch {
-    return MAX_TEMP_CAP * 2;
+/** Free space on the disk holding `dir` (the nearest folder that exists), in bytes; Infinity when it can't be read. */
+export function freeBytes(dir: string): number {
+  for (let d = dir; ; d = dirname(d)) {
+    try {
+      const s = statfsSync(d);
+      return Number(s.bavail) * Number(s.bsize);
+    } catch {
+      if (dirname(d) === d) return Number.POSITIVE_INFINITY;
+    }
   }
 }
 
@@ -167,17 +186,25 @@ export function diskUsed(dir: string): number {
 
 const gb = (b: number) => `${(b / 1e9).toFixed(b < 1e10 ? 1 : 0)} GB`;
 
+/** Why climbOS stopped a statement for disk space: the folder whose disk got down to the floor, and the spill so far. */
+export type DiskStop = { dir: string; free: number; spilled: number; limit?: number };
+
+/** Where to choose a working space on another drive, for the out-of-space messages. */
+export const WORKING_SPACE_HINT = "Choose a working space for big imports on another drive in Admin › Directory › Settings, or free up space, then retry.";
+
 /**
  * DuckDB's resource errors in plain words, for the job's error and the log. Out of memory keeps "Out of memory" at the
- * start (callers retry on it). `spillLimit` is set when climbOS stopped the statement because its temporary files
- * passed the limit. Anything else comes back as it was.
+ * start (callers retry on it). `stop` is set when climbOS stopped the statement because a disk got down to its last
+ * 10 GB (or past CLIMBOS_DUCK_MAX_TEMP). Anything else comes back as it was.
  */
-export function plainDuckError(e: unknown, memoryCap: string, spillLimit: number | null): Error {
+export function plainDuckError(e: unknown, memoryCap: string, stop: DiskStop | null): Error {
   const msg = e instanceof Error ? e.message : String(e);
   const first = msg.split("\n")[0]!;
-  if (spillLimit !== null && /interrupt/i.test(msg))
+  if (stop !== null && /interrupt/i.test(msg))
     return new Error(
-      `Not enough disk space: this step needed more than ${gb(spillLimit)} of temporary files, the most the Directory may use on this Mac (half the free disk, at most ${gb(MAX_TEMP_CAP)}), so climbOS stopped it and deleted them.`,
+      stop.limit !== undefined
+        ? `Not enough disk space: this step needed more than ${gb(stop.limit)} of temporary files, so climbOS stopped it and deleted them. ${WORKING_SPACE_HINT}`
+        : `Not enough disk space: the disk with ${stop.dir} was down to its last ${gb(freeFloor())} (${gb(stop.free)} free) after this step had written ${gb(stop.spilled)} of temporary files, and it needed more, so climbOS stopped it and deleted them. ${WORKING_SPACE_HINT}`,
     );
   if (/max_temp_directory_size|could not (?:write|offload).*temp|No space left on device/i.test(msg))
     return new Error(`Not enough disk space for temporary files: this step stopped and its temporary files were deleted. (${first})`);
@@ -189,7 +216,7 @@ export function plainDuckError(e: unknown, memoryCap: string, spillLimit: number
 type Progress = { percentage: number; rows_processed: number; total_rows_to_process: number } | null;
 type ReadResult = { names: string[]; types: DuckDBType[]; rows: unknown[][] };
 
-export async function openDuck(opts: { tempDir: string; memoryLimit?: string; everydayLimit?: string; threads?: number; host?: DirHost }): Promise<Duck> {
+export async function openDuck(opts: { tempDir: string; memoryLimit?: string; everydayLimit?: string; threads?: number; host?: DirHost; watchDirs?: string[] }): Promise<Duck> {
   mkdirSync(opts.tempDir, { recursive: true });
   const host = opts.host ?? dirHost();
   const memoryLimit = opts.memoryLimit || defaultMemoryLimit();
@@ -217,11 +244,19 @@ export async function openDuck(opts: { tempDir: string; memoryLimit?: string; ev
   let heavyJobs = 0;
   let recycleWanted = false;
   let spill = "";
+  // Where spill files go: opts.tempDir, or a working space on another drive (setSpillRoot), from the next open.
+  let spillRoot = opts.tempDir;
   // DuckDB's max_temp_directory_size alone doesn't hold the folder to its size (measured: 46 GB of spill files under
-  // a 5 GB limit, DuckDB 1.5.6), so every second while a statement runs the folder is measured, and past the limit
-  // every running statement is interrupted and the process restarted (which deletes the folder) once they end.
+  // a 5 GB limit, DuckDB 1.5.6), so every second while a statement runs the free space of every disk the Directory
+  // writes to is read (the spill folder's, the Directory's own, an import's working space), and when one gets down to
+  // the floor every running statement is interrupted and the process restarted (which deletes the spill folder).
   let spillLimit = 0;
-  let spillHit: number | null = null;
+  let spillHit: DiskStop | null = null;
+  const watched = new Set<string>(opts.watchDirs ?? []);
+  const explicitLimit = () => {
+    const env = process.env.CLIMBOS_DUCK_MAX_TEMP;
+    return env && parseBytes(env) > 0 ? parseBytes(env) : null;
+  };
   const running = new Set<string>();
   let watching: ReturnType<typeof setInterval> | null = null;
   const watchSpill = () => {
@@ -232,8 +267,20 @@ export async function openDuck(opts: { tempDir: string; memoryLimit?: string; ev
         watching = null;
         return;
       }
-      if (spillHit !== null || diskUsed(spill) <= spillLimit) return;
-      spillHit = spillLimit;
+      if (spillHit !== null) return;
+      const floor = freeFloor();
+      const limit = explicitLimit();
+      let hit: DiskStop | null = null;
+      if (limit !== null && diskUsed(spill) > limit) hit = { dir: spill, free: freeBytes(spill), spilled: diskUsed(spill), limit };
+      for (const dir of limit === null ? [spill, ...watched] : []) {
+        const free = freeBytes(dir);
+        if (free < floor) {
+          hit = { dir: dir === spill ? spillRoot : dir, free, spilled: diskUsed(spill) };
+          break;
+        }
+      }
+      if (!hit) return;
+      spillHit = hit;
       recycleWanted = true;
       for (const conn of running) void call("interrupt", { conn }).catch(() => {});
     }, 1000);
@@ -247,7 +294,7 @@ export async function openDuck(opts: { tempDir: string; memoryLimit?: string; ev
     if (opening) return opening;
     opening = (async () => {
       // A spill folder of its own each time it opens (an old one finishing must not remove the new one's spill files).
-      spill = join(opts.tempDir, `p${++generation}-${process.pid}`);
+      spill = join(spillRoot, `p${++generation}-${process.pid}`);
       mkdirSync(spill, { recursive: true });
       spillLimit = maxTempFor(spill);
       spillHit = null;
@@ -445,6 +492,18 @@ export async function openDuck(opts: { tempDir: string; memoryLimit?: string; ev
     relieve,
     rss: () => call<number>("rss").catch(() => 0),
     pid: () => host.pid(),
+    setSpillRoot: (dir) => {
+      const next = dir ?? opts.tempDir;
+      if (next === spillRoot) return;
+      mkdirSync(next, { recursive: true });
+      spillRoot = next;
+      recycleWanted = true;
+      maybeStop();
+    },
+    watchDir: (dir, on = true) => void (on ? watched.add(dir) : watched.delete(dir)),
+    get spillRoot() {
+      return spillRoot;
+    },
   };
 }
 

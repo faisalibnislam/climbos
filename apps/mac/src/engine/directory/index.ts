@@ -11,7 +11,8 @@ import { makeLocalDirectoryImport, type ImportLog, type ImportTask } from "./imp
 import { makeLocalDirectoryEnrich, makeLocalDirectoryRebuild, type LocalEnrichDeps } from "./enrich";
 import { DirectoryModel } from "./merged";
 import { DIRECTORY_JOB_KINDS_SQL } from "./model";
-import { directoryRpc, macFilePicker } from "./rpc";
+import { directoryRpc, macFilePicker, macFolderPicker } from "./rpc";
+import { WorkingSpace } from "./working-space";
 import { platformSecrets, type SecretStore } from "./secrets";
 import type { CleanModels } from "@climbos/leads/directory-clean";
 import { makeLocalDirectoryAiClean, queueAiClean, type CleanThrottle } from "./ai-clean/job";
@@ -61,6 +62,8 @@ export async function openLocalDirectory(opts: {
   memoryLimit?: string;
   threads?: number;
   pickFile?: () => Promise<string | null>;
+  /** The system's folder chooser, through the app's shell (the working space for big imports). */
+  pickFolder?: () => Promise<string | null>;
   secrets?: SecretStore;
   /** Mailbox checks and web search for enrichment (from the worker's settings). */
   enrich?: Omit<LocalEnrichDeps, "db" | "model">;
@@ -77,7 +80,10 @@ export async function openLocalDirectory(opts: {
   const root = join(opts.dataDir, "directory");
   // DuckDB runs in Rust (the app's shell, or climbos-dirhost without it), so heavy imports and rebuilds can't grow
   // the engine; the database closes after each heavy job and its memory goes back to the Mac (duck.ts).
-  const duck = await openDuck({ tempDir: join(root, "tmp"), memoryLimit: opts.memoryLimit, threads: opts.threads });
+  // The watchdog keeps the last 10 GB free on the Directory's own disk too (the final data is written there).
+  const duck = await openDuck({ tempDir: join(root, "tmp"), memoryLimit: opts.memoryLimit, threads: opts.threads, watchDirs: [root] });
+  // The working space for big imports, per Mac (working-space.ts).
+  const workingSpace = new WorkingSpace(root);
   const store = new DirectoryStore(root, duck);
   const model = await DirectoryModel.open(store, opts.pg.db, opts.log);
   // Change rows made here or received from teammates are folded in as they arrive.
@@ -88,7 +94,7 @@ export async function openLocalDirectory(opts: {
   void model.ensureText().catch((e: unknown) => opts.log.warn("search index build failed", { error: String(e) }));
   // Saved database connections: details in a file, passwords in the Keychain.
   const connections = new DbConnections(join(root, "connections.json"), opts.secrets ?? platformSecrets());
-  const rpcs = directoryRpc({ pg: opts.pg, store, model, pickFile: opts.pickFile ?? macFilePicker, connections, enrich: opts.enrich, modelsInstalled: opts.aiClean?.modelsInstalled });
+  const rpcs = directoryRpc({ pg: opts.pg, store, model, pickFile: opts.pickFile ?? macFilePicker, pickFolder: opts.pickFolder ?? macFolderPicker, workingSpace, connections, enrich: opts.enrich, modelsInstalled: opts.aiClean?.modelsInstalled });
   // Every finished import queues the AI clean-up of its dataset (it runs after, in the background, with its own bar).
   const importTask = makeLocalDirectoryImport({
     db: opts.pg.db,
@@ -97,6 +103,7 @@ export async function openLocalDirectory(opts: {
     log: opts.log,
     connections,
     model,
+    workingSpace,
     onDone: (datasetId) => queueAiClean(opts.pg.db, { dataset_id: datasetId, mode: "run" }),
   });
   const deleteTask = makeLocalDirectoryDelete({ pg: opts.pg, store, log: opts.log });
