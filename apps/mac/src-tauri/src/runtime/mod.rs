@@ -14,6 +14,7 @@
 //! (`climbos://rt` events); the window goes away once every slice of Phase 3 has moved.
 
 pub mod commands;
+pub mod launch;
 pub mod routes;
 
 use std::path::PathBuf;
@@ -716,6 +717,11 @@ pub async fn start(db: Arc<Service>, cfg: Config) -> Result<Arc<Runtime>, String
         rt.set_team(t);
         rt.add_device(true).await?;
     }
+    // This Mac in the team's list of Macs (Admin › Devices), also when team.json came another way than a sign-in here
+    // (cloud setup, a copied team.json): a row that's already there keeps its settings.
+    if rt.team().is_some() {
+        rt.add_device(false).await?;
+    }
     rt.refresh_sync_facts().await;
 
     // The person saved last time.
@@ -899,6 +905,7 @@ fn host_name() -> String {
 /// Starts the app's runtime once native PostgreSQL is ready (lib.rs calls this when the database has settled). Does
 /// nothing in `window` mode.
 pub fn install(app: &tauri::AppHandle, data_dir: PathBuf) {
+    let _ = DATA_DIR.set(data_dir.clone());
     if mode() != "rust" || STARTING.swap(true, Ordering::SeqCst) {
         return;
     }
@@ -926,6 +933,12 @@ pub fn install(app: &tauri::AppHandle, data_dir: PathBuf) {
         }),
         emit: Arc::new(move |topic: &str, payload: Value| {
             use tauri::Emitter;
+            // The launch screen hears the runtime's steps directly (launch.rs).
+            if topic == "launch" {
+                if let Ok(p) = serde_json::from_value::<LaunchProgress>(payload.clone()) {
+                    launch::on_runtime_launch(&a2, p);
+                }
+            }
             let mut v = json!({ "topic": topic });
             if let (Some(o), Value::Object(p)) = (v.as_object_mut(), payload) {
                 o.extend(p);
@@ -942,15 +955,44 @@ pub fn install(app: &tauri::AppHandle, data_dir: PathBuf) {
             })
         })),
     };
+    let app = app.clone();
     tauri::async_runtime::spawn(async move {
         match start(db, cfg).await {
             Ok(rt) => {
+                let launch_now = rt.launch();
                 let _ = RUNTIME.set(rt);
+                launch::note_started();
+                // No Node engine to serve the interface's bundle: the shell serves it on climbos:// itself.
+                if !crate::engine_running(&app) && !launch::configure_bundle(&app) {
+                    log("runtime", "the interface's bundle wasn't found");
+                }
+                // Steps sent before the runtime was registered, again (the launch screen may have asked meanwhile).
+                launch::on_runtime_launch(&app, launch_now);
                 log("runtime", "team sync and sign-in run in Rust");
             }
-            Err(e) => log("runtime", &format!("couldn't start team sync and sign-in: {e}")),
+            Err(e) => {
+                STARTING.store(false, Ordering::SeqCst);
+                log("runtime", &format!("couldn't start team sync and sign-in: {e}"));
+                launch::failed(&app, &format!("climbOS couldn't start: {e}"));
+            }
         }
     });
+}
+
+static DATA_DIR: OnceLock<PathBuf> = OnceLock::new();
+
+/// The launch screen's Retry: starts the runtime again if it couldn't start. True when it's (re)starting.
+pub fn retry(app: &tauri::AppHandle) -> bool {
+    if get().is_some() || starting() {
+        return true;
+    }
+    match DATA_DIR.get() {
+        Some(d) => {
+            install(app, d.clone());
+            starting()
+        }
+        None => false,
+    }
 }
 
 /// Quit: stop sync and the LAN server.

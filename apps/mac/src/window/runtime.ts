@@ -481,6 +481,7 @@ export async function startRuntime(config: BgConfig, events: { launch(p: LaunchP
     signOut: () => r.signOut(),
     finish: () => {
       windowStarted = true;
+      r.windowStarted();
       if (readyHeld || r.status().launch?.step === "ready") setLaunch({ step: "ready" });
     },
     stop: async () => r.stop(),
