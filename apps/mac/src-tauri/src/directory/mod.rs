@@ -7,5 +7,12 @@
 pub mod pg;
 pub mod types;
 
+// Model (merged.ts and its parts)
+pub mod linkedin_review;
+pub mod links;
+pub mod merged;
+#[cfg(test)]
+mod model_tests;
+
 #[cfg(test)]
 pub mod testing;
