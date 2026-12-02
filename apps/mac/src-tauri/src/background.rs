@@ -1003,6 +1003,35 @@ pub async fn bg_shell(app: AppHandle, webview: Webview, command: String, params:
     tauri::async_runtime::spawn_blocking(move || crate::shell_command(&app, &command, &params, emit)).await.map_err(|e| e.to_string())?
 }
 
+// ---------------------------------------------------------------- closing the database at quit
+
+static DB_CLOSED: (std::sync::Mutex<bool>, std::sync::Condvar) = (std::sync::Mutex::new(false), std::sync::Condvar::new());
+
+/// The window has closed its database (background.ts, on `climbos://quit`).
+#[tauri::command]
+pub fn bg_db_closed(webview: Webview) -> Result<(), String> {
+    guard(&webview)?;
+    *DB_CLOSED.0.lock().unwrap() = true;
+    DB_CLOSED.1.notify_all();
+    Ok(())
+}
+
+/// Asks the background window to close its database cleanly (a checkpoint and Postgres's shutdown, so the next launch
+/// replays nothing) and waits up to `wait`. Never call it on the main thread: the window's answer arrives there.
+/// True when it closed (or there is no window database).
+pub fn close_database(app: &AppHandle, wait: Duration) -> bool {
+    if mode() != "window" || app.get_webview_window(LABEL).is_none() {
+        return true;
+    }
+    *DB_CLOSED.0.lock().unwrap() = false;
+    if app.emit_to(LABEL, "climbos://quit", ()).is_err() {
+        return false;
+    }
+    let guard = DB_CLOSED.0.lock().unwrap();
+    let (done, _) = DB_CLOSED.1.wait_timeout_while(guard, wait, |closed| !*closed).unwrap();
+    *done
+}
+
 /// Brings the main window forward (after a sign-in in the browser) or back to the app's own page (signed out).
 #[tauri::command]
 pub fn bg_window_event(app: AppHandle, webview: Webview, event: String) -> Result<(), String> {

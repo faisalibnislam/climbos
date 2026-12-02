@@ -46,6 +46,20 @@ async function main() {
     sync: (state) => notify("sync", { state }),
     user: (user) => notify("user", { user }),
   });
+  // climbOS quitting (lib.rs, ExitRequested): close the database cleanly, so the next launch has no log to replay and
+  // the table statistics the vacuum relies on survive. The shell waits for bg_db_closed (at most a few seconds).
+  let closing: Promise<void> | null = null;
+  void shell.on("climbos://quit", () => {
+    closing ??= (async () => {
+      try {
+        if (runtime) await runtime.stop();
+      } catch (e) {
+        console.error(`closing the database: ${e instanceof Error ? e.message : String(e)}`);
+      }
+      console.log(runtime ? "database closed" : "quit before the database opened");
+      await invoke("bg_db_closed").catch(() => {});
+    })();
+  });
   // Answer the engine at once (with launch progress) while the database opens.
   await serveBridge(ready, { status: () => ({ launch, user: null, team: null }) });
   await serveDataApi(() => runtime?.gateway ?? null, () => runtime?.personCaller() ?? { role: "anon", claims: { role: "anon" } });

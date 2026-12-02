@@ -276,6 +276,9 @@ fn stop_group(pid: u32, force: bool) {
 
 /// Asks the engine to stop (it saves its work and stops its helpers), then
 /// makes sure its process group is gone.
+/// Set once quitting has started (the second exit request, ours, goes through).
+static QUITTING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 fn stop_engine(app: &AppHandle) {
     let running = app.state::<Engine>().running.lock().unwrap().take();
     let Some(Running { mut child, mut stdin }) = running else {
@@ -580,6 +583,7 @@ pub fn run() {
             mail::mail_imap,
             // The page reader, the local models and DuckDB for the window's tasks (background.rs bg_shell, stage 5).
             background::bg_shell,
+            background::bg_db_closed,
         ])
         .setup(|app| {
             // The window's first page; if the webview can't say yet, the dev server's or the bundled page's address.
@@ -647,6 +651,27 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("climbOS couldn't start")
         .run(|app, event| {
+            // Quitting: hold the exit while the engine stops and the window closes the database cleanly (otherwise
+            // every launch replays the log since the last checkpoint and loses the table statistics), then exit
+            // (or restart, for an update) for real. Off the main thread: the window's answer arrives there.
+            if let RunEvent::ExitRequested { code, api, .. } = &event {
+                if !QUITTING.swap(true, std::sync::atomic::Ordering::SeqCst) {
+                    api.prevent_exit();
+                    let (app, code) = (app.clone(), *code);
+                    thread::spawn(move || {
+                        stop_engine(&app);
+                        let t0 = Instant::now();
+                        let closed = background::close_database(&app, Duration::from_secs(10));
+                        eprintln!("[quit] database {} in {} ms", if closed { "closed" } else { "not closed (timed out)" }, t0.elapsed().as_millis());
+                        if code == Some(tauri::RESTART_EXIT_CODE) {
+                            app.restart();
+                        } else {
+                            app.exit(code.unwrap_or(0));
+                        }
+                    });
+                }
+                return;
+            }
             if let RunEvent::Exit = event {
                 stop_engine(app);
                 compute::shutdown();

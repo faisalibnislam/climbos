@@ -78,6 +78,7 @@ export async function openWindowDb(setLaunch: (p: LaunchProgress) => void, pgFs:
   // 32 MB plus its caches, ~50-70 MB), and the collector runs that much sooner.
   const db = await PGlite.create({ fs, extensions: { pg_trgm }, initialMemory: WINDOW_PG_INITIAL_MEMORY, startParams: [...PGlite.defaultStartParams, ...PG_SETTINGS, ...WINDOW_PG_SETTINGS] });
   console.log(`[db] files: ${pgFs}`);
+  logSlowQueries(db);
   await parkAt("migrations");
   const migrations = await shell.migrations();
   const sql = new Map(migrations.map((m) => [m.name, m.sql]));
@@ -92,4 +93,33 @@ export async function openWindowDb(setLaunch: (p: LaunchProgress) => void, pgFs:
     );
   `);
   return { pg, backend, adoptedFrom, fsStats: () => (fs instanceof ShellDirectFS ? fs.stats : null) };
+}
+
+/** A statement this slow (waiting for its turn included: PGlite runs one at a time) goes to climbOS's log. */
+export const SLOW_QUERY_MS = 3000;
+
+/** The start of a statement, whitespace folded: enough to tell which one it was (no parameters are logged). */
+export function statementHead(sql: string, max = 90): string {
+  const flat = sql.replace(/\s+/g, " ").trim();
+  return flat.length > max ? `${flat.slice(0, max)}…` : flat;
+}
+
+/**
+ * Logs statements that take SLOW_QUERY_MS or longer, with how long and where they start, so a slow or stuck window
+ * says what held the database (on 2026-12-02 pages waited minutes behind the Directory AI clean-up with nothing in
+ * the log to show it).
+ */
+export function logSlowQueries(db: Pick<PGlite, "query" | "exec">, log: (line: string) => void = (l) => console.log(l)): void {
+  const wrap = <F extends (...a: never[]) => Promise<unknown>>(fn: F): F =>
+    (async (...args: Parameters<F>) => {
+      const t0 = performance.now();
+      try {
+        return await fn(...args);
+      } finally {
+        const ms = Math.round(performance.now() - t0);
+        if (ms >= SLOW_QUERY_MS) log(`[db] slow ${ms} ms: ${statementHead(String(args[0] ?? ""))}`);
+      }
+    }) as F;
+  db.query = wrap(db.query.bind(db)) as typeof db.query;
+  db.exec = wrap(db.exec.bind(db)) as typeof db.exec;
 }
