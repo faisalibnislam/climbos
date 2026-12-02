@@ -40,6 +40,8 @@ use values::{param_text, to_json, Raw, TextParam};
 
 /// A transaction nobody touches for this long is rolled back, so it can't hold rows or a connection forever.
 pub const TX_IDLE: Duration = Duration::from_secs(60);
+/// A pooled connection unused this long is closed (each is a Postgres process of its own, ~20-30 MB).
+pub const POOL_IDLE: Duration = Duration::from_secs(30);
 /// The channels the service listens on from the start.
 pub const CHANNELS: [&str; 2] = ["climbos_jobs", "climbos_sync"];
 /// Prepared statements kept per connection before the cache is emptied (the interface builds many distinct ones).
@@ -230,7 +232,8 @@ pub async fn open(app: Option<AppHandle>, target: Target, max: usize) -> Result<
 /// A service of its own on `target` (tests, tools), not registered as the app's.
 pub async fn open_standalone(app: Option<AppHandle>, target: Target, max: usize) -> Result<Arc<Service>, DbError> {
     let mgr = Manager::from_config(target.config("climbos"), NoTls, ManagerConfig { recycling_method: RecyclingMethod::Fast });
-    let pool = Pool::builder(mgr).max_size(max).build().map_err(|e| DbError::msg(format!("Couldn't set up database connections: {e}")))?;
+    // Last in, first out: steady work reuses the same warm connection and the rest go idle and are closed (POOL_IDLE).
+    let pool = Pool::builder(mgr).max_size(max).queue_mode(deadpool_postgres::QueueMode::Lifo).build().map_err(|e| DbError::msg(format!("Couldn't set up database connections: {e}")))?;
     // A first connection now, so a wrong setup shows at launch rather than on the first page.
     drop(pool.get().await?);
     let (notify, _) = broadcast::channel(256);
@@ -639,6 +642,7 @@ impl Service {
         tauri::async_runtime::spawn(async move {
             loop {
                 tokio::time::sleep(Duration::from_secs(5)).await;
+                self.pool.retain(|_, m| m.last_used() < POOL_IDLE);
                 let ids: Vec<String> = {
                     let txs = self.txs.lock().await;
                     let mut stale = Vec::new();

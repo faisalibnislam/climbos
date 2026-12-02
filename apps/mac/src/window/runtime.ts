@@ -603,6 +603,8 @@ export async function startRuntime(config: BgConfig, events: { launch(p: LaunchP
     syncState: () => side.syncState(),
     status: () => ({
       launch,
+      // Which database the window opened: the engine connects to native PostgreSQL itself, or goes through the window.
+      db: nativeDb ? "native" : "pglite",
       user,
       // For the engine's relay calls (website events, unsubscribe links): the whole team, over the bridge only.
       ...side.facts(),
