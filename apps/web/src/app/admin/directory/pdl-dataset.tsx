@@ -3,7 +3,7 @@
 // The Mac app only (NEXT_PUBLIC_CLIMBOS_LOCAL): People Data Labs' free company dataset into the
 // Directory (1.1.02). PDL hands the file out through a form, so the admin pastes the download link
 // it gives them; the size is shown before anything downloads, and the import (download, unpack,
-// read, build companies) runs as a Directory job with its live bar in the jobs list below.
+// read, build companies) runs as a Directory job with its live bar under Imports.
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -76,7 +76,7 @@ export function PdlDataset() {
       </div>
       <PendingProgress pending={busy === "check"} stages={["Asking the server for the file's size"]} expectedMs={3_000} />
       {checked ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-card bg-surface-2 px-3 py-2">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-control bg-surface-2 px-3 py-2">
           <span className="text-meta tnum">
             {checked.filename}: {checked.bytes ? sizeLabel(checked.bytes) : "size not given"}
             {checked.resumable ? ", resumes if stopped" : ", can't resume if stopped"}. {checked.licence}
@@ -86,7 +86,7 @@ export function PdlDataset() {
           </Button>
         </div>
       ) : null}
-      {started ? <p className="text-meta text-fg-2">Started. Its progress is in the jobs list.</p> : null}
+      {started ? <p className="text-meta text-fg-2">Started. Its progress shows under Imports below.</p> : null}
       {error ? <ErrorText>{error}</ErrorText> : null}
     </div>
   );

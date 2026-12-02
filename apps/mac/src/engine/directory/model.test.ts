@@ -148,6 +148,30 @@ describe("field rules", () => {
     expect(res.remerged).toBe(1);
   });
 
+  it("saves trust without a rebuild, says one is due, and rebuilds only when asked (Admin › Directory › Settings)", async () => {
+    const rebuilds = async () => (await pg.db.query<{ n: number }>("select count(*)::int as n from public.directory_jobs where kind = 'directory_rebuild'")).rows[0]!.n;
+    const before = await rebuilds();
+    type Trust = { sources: { source: string; trust: number }[]; pending: { trust_changed: boolean; people_changed: boolean }; rebuild_job: string | null };
+    expect((await rpc<Trust>("climbos_directory_trust")).pending.trust_changed).toBe(false);
+    const saved = await rpc<{ job_id: string | null; saved: number }>("climbos_directory_save_trust", { trust: { web_search: 12 }, rebuild: false });
+    expect(saved).toMatchObject({ job_id: null, saved: 1 });
+    expect(await rebuilds()).toBe(before);
+    const t = await rpc<Trust>("climbos_directory_trust");
+    expect(t.sources.find((x) => x.source === "web_search")!.trust).toBe(12);
+    expect(t.pending.trust_changed).toBe(true);
+    expect(t.rebuild_job).toBeNull();
+
+    const r = await rpc<{ job_id: string }>("climbos_directory_rebuild");
+    expect(r.job_id).toBeTruthy();
+    // Asking again while it waits gives the same job, not a second one.
+    expect(await rpc("climbos_directory_rebuild")).toMatchObject({ job_id: r.job_id, already: true });
+    expect((await rpc<Trust>("climbos_directory_trust")).rebuild_job).toBe(r.job_id);
+    await makeLocalDirectoryRebuild({ db: pg.db, model, progressEveryMs: 5 })({ directory_job_id: r.job_id }, helpers());
+    const after = await rpc<Trust>("climbos_directory_trust");
+    expect(after.pending.trust_changed).toBe(false);
+    expect(after.rebuild_job).toBeNull();
+  });
+
   it("re-merges only the people a later import touched, and gives what a full rebuild gives", async () => {
     await importCsv(["Email,Name,Title,Company,Country", "max@rules.com,Max Rule,Board member,Rules Inc,US", "new@rules.com,New Person,CFO,Rules Inc,US"], "Rules C");
     const dirty = model.rebuildState().dirty.length;
@@ -451,5 +475,58 @@ describe("polite mailbox checks", () => {
     expect(slept.some((ms) => ms > 4000 && ms <= 5000)).toBe(true);
     expect(slept.some((ms) => ms > 5000)).toBe(true);
     expect(tries).toBe(2);
+  });
+});
+
+describe("rejected rows", () => {
+  it("shows an import's rejects file in Finder from the job alone (Admin › Directory › Show rejected rows)", async () => {
+    const shown: string[] = [];
+    const withReveal = directoryRpcOverrides({ pg, store, model, reveal: (p) => shown.push(p) });
+    const call = async (name: string, body: unknown) => handleRest(pg, () => schema, req(`rpc/${name}`, body), withReveal);
+    const ds = await importCsv(["Email,Name,Country", "kept@rejects.com,Kept Row,US", "not-an-email,Bad Row,US"], "Rejects");
+    const job = (await pg.db.query<{ id: string; progress: { note?: string } }>("select id::text, progress from public.directory_jobs where dataset_id = $1 and kind = 'directory_import'", [ds])).rows[0]!;
+    expect(job.progress.note).toMatch(/rejected rows? listed in /);
+    const r = await call("climbos_directory_reveal_rejects", { job_id: job.id });
+    expect(r.body).toEqual({ shown: true });
+    expect(shown).toEqual([join(store.root, "rejects", `${ds}.csv`)]);
+    // Only an import's own file, found by its id: anything else is refused.
+    await expect(call("climbos_directory_reveal_rejects", { job_id: "00000000-0000-4000-8000-000000000000" })).rejects.toThrow("That import wasn't found.");
+    await expect(call("climbos_directory_reveal_rejects", { job_id: "../../etc/passwd" })).rejects.toThrow("That import wasn't found.");
+    expect(shown).toHaveLength(1);
+  });
+});
+
+describe("renaming a dataset", () => {
+  it("renames by id, refuses empty and taken names, works while importing, and the new name shows in jobs, the ranking and a person's sources", async () => {
+    const ds = await importCsv(["Email,Name,Title,Company,Country", "rena@rename.com,Rena Name,CEO,Rename Co,US"], "93M-US-apollo.io-Personal-csv-2018");
+    type Renamed = { id: string; name: string; changed: boolean };
+    expect(await rpc<Renamed>("climbos_directory_rename_dataset", { dataset_id: ds, name: "  Apollo US   personal 2018 " })).toEqual({ id: ds, name: "Apollo US personal 2018", changed: true });
+
+    const call = (body: unknown) => handleRest(pg, () => schema, req("rpc/climbos_directory_rename_dataset", body), overrides);
+    await expect(call({ dataset_id: ds, name: "   " })).rejects.toThrow("Give the dataset a name.");
+    await expect(call({ dataset_id: ds, name: "rules a" })).rejects.toThrow("Another dataset already has that name.");
+    await expect(call({ dataset_id: "00000000-0000-4000-8000-000000000000", name: "Nope" })).rejects.toThrow("Dataset not found.");
+
+    // Its jobs (past ones too), Which source wins and a person's sources go by the dataset's id.
+    const overview = await rpc<{ jobs: { dataset_id: string | null; dataset_name: string | null }[] }>("admin_directory_overview");
+    expect(overview.jobs.filter((j) => j.dataset_id === ds).map((j) => j.dataset_name)).toContain("Apollo US personal 2018");
+    const trust = await rpc<{ sources: { source: string; label: string }[] }>("climbos_directory_trust");
+    expect(trust.sources.find((x) => x.source === `ds:${ds}`)!.label).toBe("Apollo US personal 2018");
+    const rena = await one<{ id: number }>("select id from $people where email = 'rena@rename.com'");
+    const p = await rpc<{ sources: Record<string, { label: string } | null> }>("climbos_directory_person", { id: rena.id });
+    expect(p.sources.company_name).toMatchObject({ label: "Apollo US personal 2018" });
+    // Audited as the person who renamed it.
+    const a = (await pg.db.query<{ actor_id: string; details: { from: string; to: string } }>("select actor_id, details from public.audit_log where action = 'admin.directory_dataset_renamed' order by created_at desc limit 1")).rows[0]!;
+    expect(a).toMatchObject({ actor_id: admin, details: { from: "93M-US-apollo.io-Personal-csv-2018", to: "Apollo US personal 2018" } });
+
+    // While it imports: the dataset row exists from the start, and the import keeps the new name when it finishes.
+    const f = join(tmp, "importing.csv");
+    writeFileSync(f, "Email,Name,Country\nlive@rename.com,Live Rename,US\n");
+    const pv = await rpc<{ headers: string[] }>("climbos_directory_preview", { path: f });
+    const started = await rpc<{ dataset_id: string; job_id: string }>("climbos_directory_import_local", { name: "importing", path: f, mapping: guessDirectoryMapping(pv.headers), keep_blocked: true });
+    expect((await rpc<Renamed>("climbos_directory_rename_dataset", { dataset_id: started.dataset_id, name: "Live list" })).changed).toBe(true);
+    await task({ directory_job_id: started.job_id }, helpers());
+    const after = (await pg.db.query<{ name: string; status: string }>("select name, status from public.directory_datasets where id = $1", [started.dataset_id])).rows[0]!;
+    expect(after).toEqual({ name: "Live list", status: "ready" });
   });
 });

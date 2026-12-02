@@ -14,7 +14,8 @@ import { LiveDirectoryJob } from "./live-job";
 // web build and the desktop bundle (no server action, nothing to twin). Each
 // change queues one background job that updates searches; its bar shows here.
 
-export const AI_CLEAN_STAGES = ["Finding values to clean", "Rules", "Local models", "Qwen", "Updating searches"];
+import { AI_CLEAN_STAGES } from "./ai-clean-stages";
+export { AI_CLEAN_STAGES };
 
 type Field = "title" | "company" | "industry" | "place" | "junk";
 type Counts = { auto: number; accepted: number; review: number; rejected: number; undone: number; unsure: number; rows_fixed: number };

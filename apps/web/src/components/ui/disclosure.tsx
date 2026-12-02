@@ -42,8 +42,14 @@ export function Disclosure({
         ) : null}
         {summary}
       </Collapsible.Trigger>
-      <Collapsible.Panel keepMounted hiddenUntilFound className={panelClassName}>
-        {children}
+      {/*
+        Closed, the panel is hidden="until-found", which browsers draw as content-visibility: hidden, not
+        display: none: the panel's own box (padding, border, background, shadow) still shows. So the panel
+        itself carries no styling and panelClassName goes on the box inside it, which isn't drawn while
+        closed. (Admin › Directory's Enrich popovers showed as two empty white boxes this way.)
+      */}
+      <Collapsible.Panel keepMounted hiddenUntilFound>
+        <div className={panelClassName}>{children}</div>
       </Collapsible.Panel>
     </Collapsible.Root>
   );

@@ -134,6 +134,8 @@ export type DirectoryOverview = {
   reveals: { this_month: number; workspaces_this_month: number; all_time: number };
   settings: { enabled: boolean; monthly_cap: number | null };
   size_bytes: { people_table: number; people_indexes: number; total: number; database: number };
+  /** The Mac app's merged companies (Plan 10.17); not in the web app. */
+  companies?: number | null;
 };
 
 export async function directoryOverview(): Promise<DirectoryOverview> {
