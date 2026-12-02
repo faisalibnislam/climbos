@@ -3,9 +3,13 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { checkWebhookUrl, isPrivateAddress, signWebhook } from "../../../../packages/webhooks/src/index";
 import { notificationEmail } from "../../../worker/src/tasks/notification-emails";
-import { digestEmail, type DigestItem } from "../../../../packages/leads/src/intel/alerts";
+import { buildAlerts, cleanAlertRules, digestEmail, intentStreakStart, type AlertCandidates, type DigestItem } from "../../../../packages/leads/src/intel/alerts";
+import { cleanBands } from "../../../../packages/leads/src/intel/bands";
+import { cleanMonitor } from "../../../../packages/leads/src/intel/monitor";
 import { fairOrder } from "../../../../packages/outreach/src/index";
 import { verifyUnsubscribeToken } from "../../../../packages/messaging/src/tokens";
+import { cleanPageRules, cleanSiteBands, countSessions, foldEvents, normalisePath, pageKindOf, parseRelayEvent, siteSignalsForVisitor, type RelayEvent, type VisitorAction, type VisitorDayView } from "../../../../packages/leads/src/site/index";
+import { companyDomainFromEmail } from "../../../../packages/leads/src/website-fallback";
 import { eligibility, idempotencyKey, render, schedule, sendGuard, unsubscribeHeaders, unsubscribeToken, type Contact, type Journey, type Step } from "../../../../packages/messaging/src/index";
 
 // Parity between the window's TypeScript tasks and their Rust ports (apps/mac/src-tauri/src/tasks): each fixture
@@ -58,11 +62,36 @@ const FUNCTIONS: Record<string, Record<string, (input: never) => unknown>> = {
   "alert-digest.json": {
     digestEmail: (i: { items: DigestItem[]; name: string | null; appUrl: string }) => digestEmail(i.items, { name: i.name, appUrl: i.appUrl }),
   },
+  "intel-alerts.json": {
+    cleanAlertRules: (raw: unknown) => cleanAlertRules(raw),
+    highFloor: (raw: unknown) => cleanBands(raw).high,
+    intentStreakStart: (i: { history: { day: string; intent: number | null }[]; today: string; current: number; highFloor: number }) =>
+      intentStreakStart(i.history, i.today, i.current, i.highFloor),
+    buildAlerts: (i: { rules: unknown; monitor: unknown; keywords: string[]; watchOff: string[]; candidates: Omit<AlertCandidates, "recentJumps"> & { recentJumps: string[] } }) =>
+      buildAlerts({ ...i.candidates, recentJumps: new Set(i.candidates.recentJumps) }, { rules: cleanAlertRules(i.rules), monitor: cleanMonitor(i.monitor), keywords: i.keywords, watchOff: new Set(i.watchOff) }),
+  },
   "unsubscribes.json": {
     verifyUnsubscribeToken: ([secret, token]: [string, string]) => verifyUnsubscribeToken(secret, token),
   },
   "outreach.json": {
     fairOrder: (i: { due: { mailboxId: string; workspaceId: string; dueAt: number }[]; limit: number }) => fairOrder(i.due, i.limit).map((d) => d.mailboxId),
+  },
+  "site.json": {
+    normalisePath: (p: string) => normalisePath(p),
+    pageKindOf: (i: { path: string; rules: unknown }) => pageKindOf(i.path, cleanPageRules(i.rules)),
+    cleanPageRules: (raw: unknown) => cleanPageRules(raw),
+    parseRelayEvent: (raw: unknown) => parseRelayEvent(raw),
+    foldEvents: (i: { events: unknown[]; rules: unknown }) =>
+      foldEvents(
+        i.events.map(parseRelayEvent).filter((e): e is RelayEvent => e !== null),
+        cleanPageRules(i.rules),
+      ),
+    countSessions: (i: { times: number[]; lastSeen: number | null }) => countSessions(i.times, i.lastSeen),
+    cleanSiteBands: (raw: unknown) => cleanSiteBands(raw),
+    siteSignalsForVisitor: (i: { views: VisitorDayView[]; actions: VisitorAction[]; bands: unknown; only: string[] | null }) =>
+      siteSignalsForVisitor(i.views, i.actions, { bands: cleanSiteBands(i.bands), ...(i.only ? { only: new Set(i.only) } : {}) }),
+    companyDomainFromEmail: (e: string) => companyDomainFromEmail(e),
+    localeCompare: ([a, b]: [string, string]) => Math.sign(a.localeCompare(b)),
   },
   "notification-emails.json": {
     notificationEmail: (i: { title: string; body: string | null; link: string | null; name: string | null; appUrl: string }) =>
