@@ -17,6 +17,7 @@ export type DataJobKind =
   | "data_empty_trash"
   | "data_backup"
   | "data_backup_restore"
+  | "data_backup_test"
   | "data_export"
   | "data_compact"
   | "data_clear_temp"
@@ -31,6 +32,7 @@ export const DATA_JOB_TITLES: Record<DataJobKind, string> = {
   data_empty_trash: "Emptying the trash",
   data_backup: "Backing up",
   data_backup_restore: "Restoring a backup",
+  data_backup_test: "Testing a backup",
   data_export: "Exporting people",
   data_compact: "Compacting Parquet files",
   data_clear_temp: "Clearing temporary files",

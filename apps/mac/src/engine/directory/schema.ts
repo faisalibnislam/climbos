@@ -58,6 +58,27 @@ export async function ensureStub(c: DuckDBConnection, root: string, name: StubNa
   return file;
 }
 
+/**
+ * Lets reads under `toRoot` (a backup's frozen or restored copy of a Directory) list the stubs written for `fromRoot`
+ * (the live Directory), so files written before a column existed read there too. Returns how many it found.
+ */
+export function shareStubs(fromRoot: string, toRoot: string): number {
+  let n = 0;
+  for (const name of ["people", "people-delta", "source", "search", "search-delta"] as StubName[]) {
+    for (const [from, to] of [
+      [fromRoot, toRoot],
+      [join(fromRoot, "search"), join(toRoot, "search")],
+    ] as const) {
+      const p = stubPath(from, name);
+      if (p) {
+        stubs.set(`${to}\u0000${name}`, p);
+        n++;
+      }
+    }
+  }
+  return n;
+}
+
 /** A typed empty relation of these columns ("select null::t as c, ..."), the usual stub query. */
 export const typedEmpty = (columns: readonly (readonly [string, string])[]) => `select ${columns.map(([c, t]) => `null::${t} as ${c}`).join(", ")}`;
 export const specOf = (columns: readonly (readonly [string, string])[]) => columns.map(([c, t]) => `${c} ${t}`).join(",");

@@ -49,6 +49,12 @@ export class AiCleanLayer {
     this.m = existsSync(this.file) ? (JSON.parse(readFileSync(this.file, "utf8")) as Manifest) : { version: 0, files: {}, updated_at: new Date().toISOString() };
   }
 
+  /** Reads the manifest again (a backup restore put back the files). */
+  reload(): void {
+    mkdirSync(this.root, { recursive: true });
+    this.m = existsSync(this.file) ? (JSON.parse(readFileSync(this.file, "utf8")) as Manifest) : { version: 0, files: {}, updated_at: new Date().toISOString() };
+  }
+
   get workRoot(): string {
     return join(this.root, "work");
   }

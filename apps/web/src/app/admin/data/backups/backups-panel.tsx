@@ -6,26 +6,35 @@ import { Button, EmptyState, Field, NumberInput, PageBody, Pill, Section, Segmen
 import { PendingProgress } from "@/components/progress";
 import { bytes, dataRpc, Loading, LoadError, num, RunningJobs, useData, useDataJobs, useStart, when, type DataRole } from "../data-ui";
 import { IconDatabase } from "@/components/icons";
+import { Tooltip } from "@/components/ui/tooltip";
 
-// Admin › Data › Backups: local snapshots of the directory and its tables
-// (nightly on the sending Mac and on demand, keeping the last N), restoring
-// the whole directory or one dataset with a confirmation that names what
-// changes, and filtered exports of people to CSV or Parquet.
+// Admin › Data › Backups: backups of the whole Directory and its tables (nightly on the sending Mac and on demand,
+// keeping the last N) on the working space drive or this Mac, the weekly test restore's result, restoring the whole
+// directory (every dataset, very large ones included) or one dataset with a confirmation that names what changes,
+// and filtered exports of people to CSV or Parquet.
 
 type Backup = {
   id: string;
   created_at: string;
   kind: "nightly" | "manual";
+  /** 1: source rows only (older backups); 2: the whole Directory's files. */
+  format?: 1 | 2;
   directory: { totals: { people: number } };
-  datasets: { id: string; name: string; people: number }[];
+  datasets: { id: string; name: string; people: number; source_rows_kept?: boolean }[];
   tables: Record<string, number>;
   bytes: number;
   own_bytes: number;
   r2: { uploaded: boolean; note: string };
+  location?: { kind: "drive" | "mac"; root: string; label: string; note?: string | null };
+  stats?: { files: number; new_files: number; reused_files: number; written_bytes: number };
 };
+type TestResult = { at: string; ok: boolean; message: string; backup_id: string };
 type Backups = {
   role: DataRole;
   backups: Backup[];
+  /** Where the next backup goes and what backups take now. */
+  location?: { root: string; kind: "drive" | "mac"; note: string | null; bytes: number; snapshots: number };
+  test?: TestResult | null;
   settings: { keep: number; nightly: boolean };
   exports: { file: string; bytes: number; created_at: string }[];
   datasets: { id: string; name: string }[];
@@ -38,11 +47,15 @@ type Preview = {
   datasets_back: string[];
   datasets_removed: string[];
   datasets_changed: string[];
+  not_kept?: string[];
   dataset?: { name: string; people_now: number; people_then: number };
 };
 
 const err = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const list = (names: string[]) => (names.length > 4 ? `${names.slice(0, 4).join(", ")} and ${names.length - 4} more` : names.join(", "));
+/** "2 Dec" */
+const shortDay = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+const veryLarge = (d: Backup["datasets"][number]) => d.source_rows_kept === false;
 
 export function BackupsPanel() {
   const { data, error, reload } = useData<Backups>("climbos_data_backups");
@@ -68,6 +81,11 @@ export function BackupsPanel() {
       ? `${p.dataset.name} goes back to how it was on ${when(b.created_at)}: ${num(p.dataset.people_now)} people now, ${num(p.dataset.people_then)} then. Other datasets don't change. Anyone erased or suppressed since stays out.`
       : [
           `The directory goes back to ${when(b.created_at)}: ${num(p.people_now)} people now, ${num(p.people_then)} then.`,
+          b.format === 2
+            ? `Every dataset comes back${p.not_kept?.length ? `, very large ones included (${list(p.not_kept)})` : ""}.`
+            : p.not_kept?.length
+              ? `This older backup holds source rows only: ${list(p.not_kept)} can't come back from it.`
+              : "",
           p.datasets_removed.length ? `Imported since, so removed: ${list(p.datasets_removed)}.` : "",
           p.datasets_back.length ? `Deleted since, so back: ${list(p.datasets_back)}.` : "",
           p.datasets_changed.length ? `Changed since: ${list(p.datasets_changed)}.` : "",
@@ -81,17 +99,27 @@ export function BackupsPanel() {
 
   return (
     <PageBody width="dashboard">
-      <RunningJobs jobs={jobs} kick={kick} filter={(j) => ["data_backup", "data_backup_restore", "data_export"].includes(j.kind)} />
+      <RunningJobs jobs={jobs} kick={kick} filter={(j) => ["data_backup", "data_backup_restore", "data_backup_test", "data_export"].includes(j.kind)} />
 
       <Section
         title="Snapshots"
-        description="Backups stay on this Mac for now. They aren't copied to the cloud."
+        description={
+          data.location?.kind === "drive"
+            ? `On the working space drive (${data.location.root}), not in the cloud.`
+            : "In this Mac's data folder, not in the cloud. A working space on another drive (Admin › Directory › Settings) keeps them there."
+        }
         actions={
           <Button variant="primary" size="sm" pending={busy === "climbos_data_backup_now"} onClick={() => void start("climbos_data_backup_now")}>
             Back up now
           </Button>
         }
       >
+        {data.location?.note ? (
+          <p role="status" className="text-meta text-amber">
+            {data.location.note}
+          </p>
+        ) : null}
+        <TestStatus test={data.test ?? null} hasBackup={data.backups.some((b) => b.format === 2)} busy={busy === "climbos_data_backup_test"} onTest={() => void start("climbos_data_backup_test")} />
         <BackupSettings initial={data.settings} />
         {data.backups.length === 0 ? (
           <EmptyState icon={<IconDatabase />} title="No snapshots yet" body="The first nightly snapshot runs after 2:00 on the sending Mac, or take one now." />
@@ -107,6 +135,30 @@ export function BackupsPanel() {
 
       <ExportForm data={data} start={start} busy={busy} />
     </PageBody>
+  );
+}
+
+/** "Last test restore: OK · 2 Dec", what it checked, and Test restore now. */
+function TestStatus({ test, hasBackup, busy, onTest }: { test: TestResult | null; hasBackup: boolean; busy: boolean; onTest: () => void }) {
+  return (
+    <div className="flex flex-wrap items-center gap-3 rounded-card border border-line px-4 py-3">
+      <div className="min-w-0 flex-1 basis-72">
+        {test ? (
+          <p className="text-ui font-medium">
+            <span className={test.ok ? "text-sage" : "text-red"}>Last test restore: {test.ok ? "OK" : "Failed"}</span>
+            <span className="tnum text-fg-2"> · {shortDay(test.at)}</span>
+          </p>
+        ) : (
+          <p className="text-ui font-medium">Not tested yet</p>
+        )}
+        <Tooltip content={test?.message ?? "Once a week, when the sending Mac is idle and plugged in"} className="flex min-w-0">
+          <p className="truncate text-meta text-fg-2">{test ? test.message : "Once a week the newest backup is restored into a scratch folder on its drive and compared, when the sending Mac is idle and plugged in."}</p>
+        </Tooltip>
+      </div>
+      <Button variant="secondary" size="sm" disabled={!hasBackup} pending={busy} onClick={onTest}>
+        Test restore now
+      </Button>
+    </div>
   );
 }
 
@@ -154,21 +206,40 @@ function BackupSettings({ initial }: { initial: { keep: number; nightly: boolean
 
 function SnapshotRow({ b, owner, busy, onRestore }: { b: Backup; owner: boolean; busy: boolean; onRestore: (datasetId: string | null) => void }) {
   const [ds, setDs] = useState("");
+  const whole = b.format === 2;
   return (
     <li className="flex flex-wrap items-center gap-3 px-4 py-3">
       <div className="min-w-0 flex-1 basis-72">
         <p className="flex items-center gap-2 text-ui font-medium">
           {when(b.created_at)}
           <Pill>{b.kind === "nightly" ? "Nightly" : "On demand"}</Pill>
+          <Tooltip content={b.location?.root ?? "This Mac"} className="inline-flex">
+            <span className="text-meta font-normal text-fg-2">{b.location?.kind === "drive" ? "Working space drive" : "This Mac"}</span>
+          </Tooltip>
         </p>
         <p className="tnum text-meta text-fg-2">
-          {num(b.directory.totals.people)} people · {b.datasets.length} dataset{b.datasets.length === 1 ? "" : "s"} · {num(Object.values(b.tables).reduce((s, n) => s + n, 0))} table rows · {bytes(b.own_bytes)} of its own
+          {num(b.directory.totals.people)} people · {b.datasets.length} dataset{b.datasets.length === 1 ? "" : "s"} ·{" "}
+          {whole ? `${bytes(b.bytes)} · ${bytes(b.own_bytes)} new` : `${bytes(b.own_bytes)} of its own · older backup, source rows only`}
         </p>
+        {b.datasets.length ? (
+          <p className="truncate text-meta text-fg-2">{b.datasets.map((d) => (veryLarge(d) ? `${d.name} (very large)` : d.name)).join(", ")}</p>
+        ) : null}
       </div>
       <div className="flex flex-wrap items-center gap-2">
         {b.datasets.length ? (
           <>
-            <Select aria-label="Dataset to restore" className="w-52" placeholder="One dataset…" options={b.datasets.map((d) => ({ value: d.id, label: d.name, description: `${num(d.people)} people` }))} value={ds} onValueChange={setDs} />
+            <Select
+              aria-label="Dataset to restore"
+              className="w-52"
+              placeholder="One dataset…"
+              options={b.datasets.map((d) =>
+                veryLarge(d)
+                  ? { value: d.id, label: d.name, description: whole ? "Very large: comes back with Restore all" : "Very large: not in this older backup", disabled: true }
+                  : { value: d.id, label: d.name, description: `${num(d.people)} people` },
+              )}
+              value={ds}
+              onValueChange={setDs}
+            />
             <Button variant="secondary" size="sm" disabled={!ds} pending={busy && !!ds} onClick={() => onRestore(ds)}>
               Restore dataset
             </Button>

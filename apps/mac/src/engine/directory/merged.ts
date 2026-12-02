@@ -13,6 +13,7 @@ import { allLinkedIds, linkedIds, LINK_SQL, propagate, rewire, type MergedPerson
 import { AUTO_MERGE, companyPairs, MATCH_LIMITS, NEAR_MATCH_MAX_SCOPE, personPairs } from "./match";
 import { COMPANY_FIELDS, EMAILS_TYPE, MERGE_FIELDS, sourceTkSql, mergeGroupSql, MODEL_SQL, PROV_TYPE, rankMacros, recordCandidates, token, type MergeField } from "./model";
 import { freeMailFromDefinition } from "./normalise";
+import { dirHost } from "./host";
 import { PEOPLE_COLUMN_LIST, PEOPLE_COLUMNS, type DirectoryStore } from "./store";
 import { ensureStub, specOf, typedEmpty, withStub } from "./schema";
 import { SEARCH_SQL } from "./search";
@@ -220,6 +221,23 @@ export class DirectoryModel {
     } finally {
       c.closeSync();
     }
+  }
+
+  /**
+   * After a backup restore put back the Directory's files (data/backups.ts): every layer reads its manifest again, the
+   * keyword index's readers for `textPaths` are dropped (the same folder may now hold other files), and the schema stubs
+   * are written again. Call inside the store's lock.
+   */
+  async reloadFiles(textPaths: string[] = []): Promise<void> {
+    this.store.reload();
+    this.indexes.reload();
+    this.companies.reload();
+    this.search.reload();
+    this.clean.reload();
+    mkdirSync(this.sourceRoot, { recursive: true });
+    const now = this.search.textPath();
+    for (const path of new Set([...textPaths, ...(now ? [now] : [])])) await dirHost().request("dir.index.forget", { path }).catch(() => {});
+    await this.ensureSchemaStubs();
   }
 
   async connect(): Promise<DuckDBConnection> {

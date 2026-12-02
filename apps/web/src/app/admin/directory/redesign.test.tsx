@@ -467,6 +467,27 @@ describe("disk space", () => {
     expect(await screen.findByText("An import is running. Compact the Directory when it has finished.")).toBeTruthy();
   });
 
+  it("shows backups on their own line with where they live, outside the total and Clean up", async () => {
+    const { DiskCard, DiskProvider } = await import("./disk");
+    const root = "/Volumes/Corsair/climbOS/climbos-backups";
+    answers.climbos_directory_disk = () => ({
+      ...report(),
+      backups: { bytes: 4_200_000_000, snapshots: 7, roots: [{ kind: "drive", root, bytes: 4_200_000_000 }], next: { kind: "drive", root, note: null }, note: null },
+    });
+    withDialog(
+      <DiskProvider local>
+        <DiskCard canManage />
+      </DiskProvider>,
+    );
+    expect(await screen.findByText("Directory: 18.4 GB on disk · 312 GB free")).toBeTruthy();
+    const line = screen.getByLabelText("Backups");
+    expect(within(line).getByText("4.2 GB")).toBeTruthy();
+    expect(within(line).getByText(`· 7 kept on the working space drive (${root})`)).toBeTruthy();
+    expect(within(line).getByText(/Not in the total above\. Clean up never removes a kept backup/)).toBeTruthy();
+    // Clean up still offers only the leftovers.
+    expect(screen.getByRole("button", { name: /Clean up leftovers · 2\.0 GB/ })).toBeTruthy();
+  });
+
   it("a dataset shows its size, its breakdown in Details, and its rejected rows file can be removed", async () => {
     const user = userEvent.setup();
     const { DiskProvider } = await import("./disk");

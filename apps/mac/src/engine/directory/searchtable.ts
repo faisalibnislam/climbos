@@ -113,6 +113,13 @@ export class SearchTable {
     return !!this.manifest.base;
   }
 
+  /** Reads the manifest again (a backup restore put back the files). */
+  reload(): void {
+    mkdirSync(join(this.root, "delta"), { recursive: true });
+    if (existsSync(this.file)) this.manifest = JSON.parse(readFileSync(this.file, "utf8")) as Manifest;
+    else this.manifest = { version: 0, base: null, delta: [], delta_seq: 1, rows: 0, sample_rows: 0, bytes: 0, updated_at: new Date().toISOString() };
+  }
+
   private save(next: Partial<Manifest>): void {
     this.manifest = { ...this.manifest, ...next, updated_at: new Date().toISOString() };
     writeFileSync(`${this.file}.tmp`, JSON.stringify(this.manifest, null, 2));

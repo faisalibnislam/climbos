@@ -106,6 +106,12 @@ export class KeyIndexes {
     return !!this.manifest;
   }
 
+  /** Reads the manifest again (a backup restore put back the files). */
+  reload(): void {
+    mkdirSync(this.root, { recursive: true });
+    this.manifest = existsSync(this.file) ? (JSON.parse(readFileSync(this.file, "utf8")) as IndexManifest) : null;
+  }
+
   private save(m: IndexManifest | null): void {
     this.manifest = m;
     if (!m) return void rmSync(this.file, { force: true });

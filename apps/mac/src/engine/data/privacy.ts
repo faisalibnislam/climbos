@@ -6,7 +6,9 @@ import type { DuckDBConnection } from "../directory/duck";
 import { lit, rows } from "../directory/duck";
 import type { DirectoryStore } from "../directory/store";
 import type { LocalPg } from "../local-supabase/pg";
-import { backupsRoot } from "./backups";
+import { dirname } from "node:path";
+import { readSnapshotFiles, reachableRoots, refreshChecksums, relPath, snapshotIds, SNAPSHOT_ID } from "./backup-files";
+import { recountSnapshot } from "./backups";
 import { exportsRoot } from "./exports";
 import { audit, makeDataTask, type DataJobDeps } from "./jobs";
 import { listTrash, trashRoot, TRASH_DAYS } from "./trash";
@@ -63,25 +65,45 @@ export async function eraseLayers(store: DirectoryStore, dataDir: string, email:
   const c = await store.duck.connect();
   try {
     for (const f of filesUnder(trashRoot(store), (x) => x.endsWith(".parquet"))) counts.trash += await scrubParquet(c, f, people);
-    const broot = backupsRoot(dataDir);
-    for (const f of filesUnder(broot, (x) => x.endsWith(".parquet"))) counts.backups += await scrubParquet(c, f, people);
-    // Their change rows inside snapshots.
-    for (const f of filesUnder(broot, (x) => x.endsWith("directory_changes.ndjson"))) {
-      const lines = readFileSync(f, "utf8").split("\n").filter(Boolean);
-      const keep = lines.filter((l) => (JSON.parse(l) as { record_key?: string }).record_key !== `e:${email}`);
-      if (keep.length !== lines.length) {
-        counts.backups += lines.length - keep.length;
-        writeFileSync(f, keep.join("\n") + (keep.length ? "\n" : ""));
+    // Backups on this Mac and on the working space drive when it's plugged in (one on an unplugged drive is scrubbed
+    // by the next erasure while it's plugged in, and a restore keeps erased people out in any case: backups.ts keepOut).
+    for (const { root: broot } of reachableRoots(dataDir, store.root)) {
+      const objs = new Set<string>();
+      const tables: { id: string; table: string }[] = [];
+      // A rewritten table or shared file gets its new checksum in the snapshots using it (format 2).
+      const noteTable = (f: string) => {
+        const id = relPath(broot, f).split("/")[0] ?? "";
+        if (SNAPSHOT_ID.test(id)) tables.push({ id, table: relPath(dirname(f), f).replace(/\.ndjson$/, "") });
+      };
+      for (const f of filesUnder(broot, (x) => x.endsWith(".parquet") && !x.includes("test-restore-"))) {
+        const n = await scrubParquet(c, f, people);
+        counts.backups += n;
+        if (n && relPath(broot, f).startsWith("files/")) objs.add(relPath(broot, f));
       }
-    }
-    // The database copies inside snapshots (people added to leads).
-    for (const f of filesUnder(broot, (x) => x.endsWith("directory_people.ndjson"))) {
-      const lines = readFileSync(f, "utf8").split("\n").filter(Boolean);
-      const keep = lines.filter((l) => (JSON.parse(l) as { email?: string }).email !== email);
-      if (keep.length !== lines.length) {
-        counts.backups += lines.length - keep.length;
-        writeFileSync(f, keep.join("\n") + (keep.length ? "\n" : ""));
+      // Their change rows inside snapshots.
+      for (const f of filesUnder(broot, (x) => x.endsWith("directory_changes.ndjson"))) {
+        const lines = readFileSync(f, "utf8").split("\n").filter(Boolean);
+        const keep = lines.filter((l) => (JSON.parse(l) as { record_key?: string }).record_key !== `e:${email}`);
+        if (keep.length !== lines.length) {
+          counts.backups += lines.length - keep.length;
+          writeFileSync(f, keep.join("\n") + (keep.length ? "\n" : ""));
+          noteTable(f);
+        }
       }
+      // The database copies inside snapshots (people added to leads).
+      for (const f of filesUnder(broot, (x) => x.endsWith("directory_people.ndjson"))) {
+        const lines = readFileSync(f, "utf8").split("\n").filter(Boolean);
+        const keep = lines.filter((l) => (JSON.parse(l) as { email?: string }).email !== email);
+        if (keep.length !== lines.length) {
+          counts.backups += lines.length - keep.length;
+          writeFileSync(f, keep.join("\n") + (keep.length ? "\n" : ""));
+          noteTable(f);
+        }
+      }
+      if (objs.size || tables.length) await refreshChecksums(broot, objs, tables);
+      // Their counts too, so the weekly test restore compares with what's there now.
+      for (const id of objs.size ? snapshotIds(broot) : [])
+        if (readSnapshotFiles(broot, id)?.files.some((e) => objs.has(e.obj))) await recountSnapshot(store.duck, broot, id, store.root);
     }
     for (const f of filesUnder(join(store.root, "rejects"), (x) => x.endsWith(".csv")).concat(filesUnder(trashRoot(store), (x) => x.endsWith("rejects.csv")))) {
       const [n] = await rows<{ n: number }>(c, `select count(*) as n from read_csv(${lit(f)}, header = true, all_varchar = true) where lower(trim(email)) = ${e}`).catch(() => [{ n: 0 }]);

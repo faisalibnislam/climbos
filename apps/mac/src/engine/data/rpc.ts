@@ -9,7 +9,8 @@ import { freeMailFromDefinition } from "../directory/normalise";
 import type { DirectoryStore } from "../directory/store";
 import type { LocalPg } from "../local-supabase/pg";
 import { RestError, type RpcCaller, type RpcOverride } from "../local-supabase/rest";
-import { backupSetting, listBackups, readBackup, restorePreview } from "./backups";
+import { backupUse } from "./backup-files";
+import { backupSetting, listBackups, readBackup, readTestResult, restorePreview } from "./backups";
 import { cleanFilters, exportsRoot, listExports } from "./exports";
 import { isDb, lastSource } from "./imports";
 import { audit, DATA_JOB_TITLES, queueDataJob, type DataJobKind } from "./jobs";
@@ -147,7 +148,7 @@ export function dataRpcOverrides(deps: DataRpcDeps): Map<string, RpcOverride> {
     } catch {
       lastSync = null;
     }
-    const backups = listBackups(dataDir);
+    const backups = listBackups(dataDir, store.root);
     const disk = layers(store, deps.model, dataDir, deps.pgDir ?? null);
     return {
       role: me.role,
@@ -559,9 +560,14 @@ export function dataRpcOverrides(deps: DataRpcDeps): Map<string, RpcOverride> {
   // ------------------------------------------------------------ backups and exports
   const backups: RpcOverride = async (_a, caller) => {
     const me = await manager(caller);
+    const use = backupUse(dataDir, store.root);
     return {
       role: me.role,
-      backups: listBackups(dataDir),
+      // Without each snapshot's sample (the test restore's): the page needs dates, sizes, places and datasets.
+      backups: listBackups(dataDir, store.root).map(({ sample: _s, ...b }) => b),
+      // Where the next backup goes, what backups take now, and the last weekly test restore.
+      location: { ...use.next, bytes: use.bytes, snapshots: use.snapshots, note: use.note ?? use.next.note },
+      test: readTestResult(dataDir),
       settings: { keep: await backupSetting(db, "data_backups_keep"), nightly: await backupSetting(db, "data_backups_nightly") },
       exports: listExports(dataDir),
       datasets: (await db.query("select id, name from public.directory_datasets order by name")).rows,
@@ -572,6 +578,13 @@ export function dataRpcOverrides(deps: DataRpcDeps): Map<string, RpcOverride> {
   const backupNow: RpcOverride = async (_a, caller) => {
     const me = await manager(caller);
     return { job_id: (await queueDataJob(pg, { kind: "data_backup", userId: me.userId, payload: { kind: "manual" }, detail: "Taking a snapshot of the directory", audit: { action: "admin.data_backup_started", targetType: "data_backup" } })).jobId };
+  };
+
+  /** "Test restore now": the weekly check, on demand (it doesn't wait for the Mac to be idle). */
+  const backupTest: RpcOverride = async (_a, caller) => {
+    const me = await manager(caller);
+    if (!listBackups(dataDir, store.root).some((b) => b.format === 2)) throw bad("There's no backup of the whole Directory to test yet. Back up now first.");
+    return { job_id: (await queueDataJob(pg, { kind: "data_backup_test", userId: me.userId, payload: { kind: "manual", key: "manual" }, detail: "Restoring the newest backup into a scratch folder to check it", audit: { action: "admin.data_backup_test_started", targetType: "data_backup" } })).jobId };
   };
 
   const backupSettings: RpcOverride = async (a, caller) => {
@@ -590,7 +603,7 @@ export function dataRpcOverrides(deps: DataRpcDeps): Map<string, RpcOverride> {
   const backupPreview: RpcOverride = async (a, caller) => {
     await manager(caller);
     const id = str(a.backup_id, 40) ?? "";
-    if (!readBackup(dataDir, id)) throw new RestError(404, "P0002", "That snapshot isn't on this Mac any more.");
+    if (!readBackup(dataDir, id, store.root)) throw new RestError(404, "P0002", "That snapshot isn't on this Mac or its working space drive any more.");
     const ds = a.dataset_id ? uuid(a.dataset_id) : null;
     try {
       return await restorePreview({ pg, store, dataDir }, id, ds);
@@ -604,8 +617,10 @@ export function dataRpcOverrides(deps: DataRpcDeps): Map<string, RpcOverride> {
     // Restoring everything replaces the whole team's directory: the Owner only.
     const me = await manager(caller, !ds);
     const id = str(a.backup_id, 40) ?? "";
-    const b = readBackup(dataDir, id);
-    if (!b) throw new RestError(404, "P0002", "That snapshot isn't on this Mac any more.");
+    const b = readBackup(dataDir, id, store.root);
+    if (!b) throw new RestError(404, "P0002", "That snapshot isn't on this Mac or its working space drive any more.");
+    if (ds && b.datasets.some((d) => d.id === ds && d.source_rows_kept === false))
+      throw bad("This dataset kept no source rows (a very large file), so it comes back only when the whole directory is restored from this backup.");
     if (ds && (await busy(ds))) throw bad("This dataset is busy with another job. Wait for it to finish.");
     const { jobId } = await queueDataJob(pg, {
       kind: "data_backup_restore",
@@ -692,6 +707,7 @@ export function dataRpcOverrides(deps: DataRpcDeps): Map<string, RpcOverride> {
     ["climbos_data_audit", auditLog],
     ["climbos_data_backups", backups],
     ["climbos_data_backup_now", backupNow],
+    ["climbos_data_backup_test", backupTest],
     ["climbos_data_backup_settings", backupSettings],
     ["climbos_data_backup_preview", backupPreview],
     ["climbos_data_backup_restore", backupRestore],

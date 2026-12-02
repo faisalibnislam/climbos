@@ -17,6 +17,7 @@ const DATA_LABEL: Record<string, string> = {
   data_empty_trash: "Empty trash",
   data_backup: "Backup",
   data_backup_restore: "Restore backup",
+  data_backup_test: "Test restore",
   data_export: "Export",
   data_compact: "Compact",
   data_clear_temp: "Clean up leftovers",
