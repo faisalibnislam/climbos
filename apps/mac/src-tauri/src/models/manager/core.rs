@@ -26,6 +26,7 @@ use crate::query::{first, rows, BoxFut, Db};
 use super::background_gate::{background_model_wait, Reading, BACKGROUND_AFTER_LAUNCH_MS};
 use super::decide::{auto_rollback_due, check_override, gb, merge_gate, pick_for, plan_switch, retention_over};
 use super::downloads::{stop_reason, DownloadError, DownloadFile, Priority};
+use super::families::memory_for;
 use super::iso;
 use super::service::Service;
 use super::types::*;
@@ -235,16 +236,6 @@ pub fn catalog_entry(c: &Candidate) -> ModelEntry {
         params: c.params,
         active_params: c.active_params,
         memory: memory_for(&c.role, c.bytes),
-    }
-}
-
-/// families.ts memoryFor: about the file plus room for the context (language models), or the file and a little.
-pub fn memory_for(role: &str, bytes: u64) -> u64 {
-    const MB: u64 = 1024 * 1024;
-    if role == "llm" {
-        (bytes as f64 * 1.15).round() as u64 + 512 * MB
-    } else {
-        (bytes as f64 * 1.3).round() as u64 + 64 * MB
     }
 }
 
@@ -483,8 +474,10 @@ impl Manager {
             }
         };
         let models: Vec<CheckModel> = {
+            // The catalogue first: entries() takes the state lock itself, and the lock isn't re-entrant.
+            let entries = self.entries();
             let st = self.st();
-            self.entries()
+            entries
                 .into_iter()
                 .map(|m| CheckModel { pin: st.active.get(&m.name).cloned().unwrap_or_else(|| Pin::of(&m)), name: m.name, label: m.label, kind: m.kind, licence: m.licence, params: m.params, active_params: m.active_params, min_tier: m.min_tier })
                 .collect()
