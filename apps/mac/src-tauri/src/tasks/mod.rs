@@ -49,6 +49,9 @@ pub mod commerce;
 
 // --- native-misc2: Livoform, the site audit, social posts and playbooks.
 pub mod livoform;
+// --- native-misc2 site_audit
+pub mod site_audit;
+// --- end native-misc2 site_audit
 // --- end native-misc2
 // --- native-misc2 social
 pub mod social;
@@ -243,6 +246,10 @@ pub const TASKS: &[(&str, TaskFn)] = &[
     // --- native-misc2
     // "Import new responses" (apps/worker/src/tasks/livoform-import.ts with @climbos/insights/livoform and its scoring).
     ("livoform_import", livoform::livoform_import),
+    // --- native-misc2 site_audit
+    // "Check my site" (apps/worker/src/tasks/site-audit.ts with @climbos/seo auditSite, pageSpeed and @climbos/plan).
+    ("site_audit", site_audit::site_audit),
+    // --- end native-misc2 site_audit
     // --- end native-misc2
     // --- native-misc2 social
     // Scheduled social posts (apps/worker/src/tasks/publish-posts.ts with @climbos/social; Bluesky's OAuth session in Rust).

@@ -45,6 +45,19 @@ import { candidates as themeCandidates } from "../../../../packages/insights/src
 import { analyseOne } from "../../../../packages/insights/src/feedback";
 import { contactsToCreate, feedbackRows, livoformClientIdFrom, normaliseResponse, type LivoformQuestion, type LivoformResponse } from "../../../../packages/insights/src/livoform";
 // --- end native-misc2 imports
+// --- native-misc2 seo-crawl: site_audit's crawler (seo-crawl.json).
+import { normalizeUrl, isSameOrigin, isAuditablePageUrl } from "../../../../packages/seo/src/url-utils";
+import { normaliseSiteUrl, isCrawlableUrl, isPublicAddress } from "../../../../packages/seo/src/url-policy";
+import { parseRobotsTxt, parseSitemapXml } from "../../../../packages/seo/src/discovery";
+import { classifyFetch } from "../../../../packages/seo/src/classify-fetch";
+import { finish as finishAudit, hasNoindex, linkHeaderCanonicals } from "../../../../packages/seo/src/audit";
+import { runPageReporters } from "../../../../packages/seo/src/page-reporters";
+import { brokenLinkDetails, findBrokenInternalLinks, findDuplicates, findOrphans } from "../../../../packages/seo/src/multipage-checks";
+import { scoreSite } from "../../../../packages/seo/src/score";
+import { parsePageSpeed } from "../../../../packages/seo/src/pagespeed";
+import type { CrawledPage } from "../../../../packages/seo/src/crawled-page";
+import type { Issue } from "../../../../packages/seo/src/types";
+// --- end native-misc2 seo-crawl imports
 // --- native-misc2 social: publish_due_posts (social.json).
 import { countLength, findHashtags, findLinks, findMentions } from "../../../../packages/social/src/text";
 import { adaptPost, mediaKind, validatePost, type Media as SocialMedia } from "../../../../packages/social/src/validate";
@@ -290,6 +303,35 @@ const FUNCTIONS: Record<string, Record<string, (input: never) => unknown>> = {
     livoformClientIdFrom: (env: Record<string, string>) => livoformClientIdFrom(env),
   },
   // --- end native-misc2 livoform
+  // --- native-misc2 seo-crawl: site_audit's crawler (tasks/site_audit).
+  "seo-crawl.json": {
+    normalizeUrl: ([url, base, keep]: [string, string | null, boolean]) => normalizeUrl(url, base ?? undefined, { keepTrackingParams: keep }),
+    isSameOrigin: ([url, origin]: [string, string]) => isSameOrigin(url, origin),
+    isAuditablePageUrl: (url: string) => isAuditablePageUrl(url),
+    normaliseSiteUrl: (url: string) => normaliseSiteUrl(url),
+    isCrawlableUrl: (url: string) => isCrawlableUrl(url),
+    isPublicAddress: (ip: string) => isPublicAddress(ip),
+    robots: (i: { text: string | null; urls: string[]; ua: string }) => {
+      const r = parseRobotsTxt("https://acme.test", i.text, i.ua);
+      return { allowed: i.urls.map((u) => r.isAllowed(u)), sitemaps: r.sitemapUrls };
+    },
+    parseSitemapXml: ([body, finalUrl]: [string, string]) => orError(() => parseSitemapXml(body, finalUrl)),
+    classifyFetch: ([status, mitigated, body]: [number, boolean, string]) => classifyFetch(status, mitigated, body),
+    hasNoindex: (v: string | null) => hasNoindex(v),
+    linkHeaderCanonicals: (v: string | null) => linkHeaderCanonicals(v),
+    runPageReporters: (p: CrawledPage) => runPageReporters(p),
+    findDuplicates: (pages: CrawledPage[]) => findDuplicates(pages),
+    findBrokenInternalLinks: (pages: CrawledPage[]) => findBrokenInternalLinks(pages),
+    brokenLinkDetails: (pages: CrawledPage[]) => brokenLinkDetails(pages),
+    findOrphans: ([pages, home]: [CrawledPage[], string]) => findOrphans(pages, home),
+    finish: (i: { pages: CrawledPage[]; site: [string, string][]; stopped: "done" | "page-limit" | "time-limit"; home: string }) => {
+      const { url: _u, startedAt: _s, finishedAt: _f, ...rest } = finishAudit({ startedAt: new Date(0) }, "https://acme.test", i.pages, i.site.map(([issueType, pageUrl]) => ({ issueType, pageUrl })), i.stopped, i.home);
+      return rest;
+    },
+    scoreSite: ([issues, pages]: [Pick<Issue, "severity" | "pages">[], number]) => scoreSite(issues as Issue[], pages),
+    parsePageSpeed: ([body, strategy]: [unknown, "mobile" | "desktop"]) => parsePageSpeed(body, strategy),
+  },
+  // --- end native-misc2 seo-crawl
   // --- native-misc2 social: publish_due_posts (tasks/social).
   "social.json": {
     findLinks: (t: string) => findLinks(t),
