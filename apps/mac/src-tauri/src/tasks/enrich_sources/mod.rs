@@ -24,7 +24,16 @@ use crate::tasks::http::Http;
 use crate::tasks::intel::leads_http::Robots;
 use crate::tasks::intel::search::SearchResult;
 
+pub mod common;
+pub mod company;
+pub mod crtsh;
+pub mod dns;
+pub mod feeds;
+pub mod github;
+pub mod gov;
+pub mod hackernews;
 pub mod phones;
+pub mod wayback;
 
 pub type BoxFut<T> = Pin<Box<dyn Future<Output = T> + Send>>;
 
@@ -73,16 +82,14 @@ pub struct SiteInfo {
 /// `siteInfoFromFacts(facts, domain, company?)`: `facts` is WebsiteFacts' JSON (url, feeds, teamPage, aboutPage,
 /// careersPage, pricingPage, githubLinks, people[].foundOn).
 pub fn site_info_from_facts(facts: &Value, domain: &str, company: Option<Value>) -> SiteInfo {
-    let _ = (facts, company);
-    SiteInfo { domain: domain.to_string(), ..Default::default() }
+    company::site_info_from_facts(facts, domain, company)
 }
 
 /// `runCompanySources(site, { enabled, prev, deps: { cache } })` -> SourcesOutcome JSON
 /// (`{ log, signals, states, dnsTools, githubTech? }`). `enabled` is Partial<SourceFlags>, `prev` SourceStates.
 /// Never fails.
 pub async fn run_company_sources(ctx: &SourceCtx, site: &SiteInfo, enabled: &Value, prev: &Value) -> Value {
-    let _ = (ctx, site, enabled, prev);
-    serde_json::json!({ "log": [], "signals": [], "states": {}, "dnsTools": null })
+    company::run(ctx, site, enabled, prev).await
 }
 
 /// `lookupCompanyFacts(company, { companiesHouseKey, secUserAgent, nationalRegisters })` -> RegistryOutcome JSON
