@@ -968,6 +968,8 @@ Still to build:
 
 ## Change log
 
+- 2026-12-03 (fix-keys-mailbox, for 1.5.01): Keychain prompts. Database passwords 1.2.x saved through /usr/bin/security belong to that tool, so 1.5.00 asked once per item. directory/secrets.rs now keeps climbOS's own items under `app.climbos.climbOS.db-passwords`: a read tries that first; an old item (`app.climbos.climbOS.db-connections`, where macOS may ask once; that first prompt can't be skipped) is copied to a new climbOS-created item, read back, and only then deleted. A failed or wrong copy keeps the old item; an interrupted move is finished once per run without reading the old item; saving and removing clear old items. The raw calls sit behind a `Keychain` trait; 5 tests with a fake Keychain that counts prompts (no real Keychain).
+
 - 2026-12-03: climbOS for Mac 1.5.00 released: native/1.5 merged into main (Rust + native PostgreSQL 19, no Node, no background window). Owner approved publishing.
 
 - 2026-12-03 (native/1.5): perf-check's soak moves between pages in the interface by default (--reload keeps the old full-load tour). In-app soak 10 on the native-mem build: total -122 MB, WebContent -114, PostgreSQL shared-once flat (108 → 102); the old tour's WebContent growth was WebKit's page cache from a full reload every 3 s.
