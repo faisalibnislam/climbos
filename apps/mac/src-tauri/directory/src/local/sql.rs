@@ -143,7 +143,7 @@ pub fn run_with_progress(
     let handle = c.handle();
     let done = AtomicBool::new(false);
     std::thread::scope(|s| {
-        s.spawn(|| {
+        let watcher = s.spawn(|| {
             while !done.load(Ordering::SeqCst) {
                 std::thread::park_timeout(every);
                 if done.load(Ordering::SeqCst) {
@@ -159,6 +159,9 @@ pub fn run_with_progress(
         });
         let out = c.run(sql);
         done.store(true, Ordering::SeqCst);
+        // Wake the watcher now: the scope waits for it, and a parked watcher held every statement up to `every` longer
+        // (the import's 48 merge batches of about 0.5 s each took 35-49 s instead of 25 s at 0.5 s).
+        watcher.thread().unpark();
         out
     })
 }
@@ -242,6 +245,23 @@ create or replace macro mask_email(e) as case when e is null or strpos(e, '@') <
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn progress_watcher_never_holds_a_statement_up() {
+        // A quick statement returns at once, not after the next progress tick (the watcher used to sleep it out).
+        let (_d, duck) = super::super::testkit::test_duck("progress-watch");
+        let c = duck.connect().unwrap();
+        let ticks = std::sync::atomic::AtomicUsize::new(0);
+        let t = std::time::Instant::now();
+        for _ in 0..5 {
+            run_with_progress(&c, "select 42", &|_| { ticks.fetch_add(1, Ordering::SeqCst); }, Duration::from_secs(5), Some(&|| false)).unwrap();
+        }
+        assert!(t.elapsed() < Duration::from_secs(2), "5 quick statements took {:?}", t.elapsed());
+        assert_eq!(ticks.load(Ordering::SeqCst), 0);
+        // A long one still reports progress.
+        run_with_progress(&c, "select count(*) from range(600000000) a, range(2) b", &|_| { ticks.fetch_add(1, Ordering::SeqCst); }, Duration::from_millis(20), None).unwrap();
+        assert!(ticks.load(Ordering::SeqCst) > 0);
+    }
 
     #[test]
     fn literals_and_budgets() {

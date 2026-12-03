@@ -1375,6 +1375,10 @@ fn bench_import() {
     if let Some(mb) = std::env::var("CHUNK_MB").ok().and_then(|m| m.parse::<u64>().ok()) {
         d.chunk_bytes = mb * 1024 * 1024;
     }
+    // KEEP_MERGE=<folder>: keeps the last import's buckets of people found more than once for bench_merge.
+    if let Ok(keep) = std::env::var("KEEP_MERGE") {
+        *super::import::KEEP_MERGE_INPUT.lock().unwrap() = Some(PathBuf::from(keep));
+    }
     let task = then_recycle(make_import(d), "directory_import", duck.clone());
     // TWICE=1 imports the same file again as a second dataset: every row then matches someone stored (the worst case
     // for merging).
@@ -1394,3 +1398,103 @@ fn bench_import() {
     }
     eprintln!("directory on disk {:.2} GB for {} people", k.store.manifest().bytes as f64 / 1e9, k.store.manifest().totals.people);
 }
+
+/// The import's merge of people found more than once on its own, on buckets kept by bench_import (KEEP_MERGE), in this
+/// process or in a climbos-dirhost child (how the TypeScript engine ran DuckDB), with the same statement and settings:
+///   MERGE_INPUT=<KEEP_MERGE folder> MODE=inproc|dirhost [DIRHOST=<binary>] [MEMORY=..] [THREADS=..] [PASSES=n]
+///   cargo test --release --lib directory::import_tests::bench_merge -- --ignored --nocapture
+#[test]
+#[ignore]
+fn bench_merge() {
+    use climbos_directory::local::{Boost, Duck, DuckOptions};
+    use std::io::{BufRead, BufReader, Write};
+    use std::time::Instant;
+    let input = PathBuf::from(std::env::var("MERGE_INPUT").expect("MERGE_INPUT"));
+    let sql = std::fs::read_to_string(input.join("merge.sql")).unwrap();
+    let defs: Vec<String> = serde_json::from_str(&std::fs::read_to_string(input.join("defs.json")).unwrap()).unwrap();
+    let mut buckets = list_dir(&input.join("dups"));
+    buckets.sort();
+    let out_dir = input.join("out");
+    let mode = std::env::var("MODE").unwrap_or_else(|_| "inproc".into());
+    let passes: usize = std::env::var("PASSES").ok().and_then(|p| p.parse().ok()).unwrap_or(1);
+    let duck = Duck::open(DuckOptions {
+        temp_dir: input.join("tmp"),
+        memory_limit: std::env::var("MEMORY").ok(),
+        everyday_limit: None,
+        threads: std::env::var("THREADS").ok().and_then(|t| t.parse().ok()),
+        watch_dirs: vec![input.clone()],
+        boost: Boost::Off,
+    })
+    .unwrap();
+    let statement = |b: &str, i: usize| {
+        let _ = std::fs::create_dir_all(&out_dir);
+        sql.replace("@FILES@", &input.join("dups").join(b).join("*.parquet").to_string_lossy()).replace("@OUT@", &out_dir.join(format!("dup-{i}.parquet")).to_string_lossy())
+    };
+    for (i, d) in defs.iter().enumerate() {
+        duck.define(&format!("bench-{i}"), d).unwrap();
+    }
+    // PRE="<sql>;;<sql>": statements run on the merging connection first (settings, tables that hold memory).
+    let pre: Vec<String> = std::env::var("PRE").map(|p| p.split(";;").map(str::to_string).filter(|s| !s.trim().is_empty()).collect()).unwrap_or_default();
+    eprintln!("{} buckets, mode {mode}, memory_limit {}, {} threads", buckets.len(), duck.memory_limit(), duck.threads());
+    for pass in 1..=passes {
+        let t0 = Instant::now();
+        let mut each = vec![];
+        if mode == "dirhost" {
+            let bin = std::env::var("DIRHOST").map(PathBuf::from).unwrap_or_else(|_| Path::new(env!("CARGO_MANIFEST_DIR")).join("target/release/climbos-dirhost"));
+            let mut child = std::process::Command::new(bin).stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).spawn().unwrap();
+            let mut tx = child.stdin.take().unwrap();
+            let mut rx = BufReader::new(child.stdout.take().unwrap());
+            let mut n = 0;
+            let mut call = |command: &str, params: Value| -> Value {
+                n += 1;
+                writeln!(tx, "{}", json!({ "event": "shell", "requestId": n.to_string(), "command": command, "params": params })).unwrap();
+                loop {
+                    let mut line = String::new();
+                    rx.read_line(&mut line).unwrap();
+                    let v: Value = serde_json::from_str(&line).unwrap();
+                    if v["method"] == "shell.result" {
+                        assert!(v["params"]["error"].is_null(), "{command}: {}", v["params"]["error"]);
+                        return v["params"]["result"].clone();
+                    }
+                }
+            };
+            let spill = input.join("tmp").join("dirhost");
+            std::fs::create_dir_all(&spill).unwrap();
+            call(
+                "duck.open",
+                json!({ "db": "b", "config": {
+                    "threads": duck.threads().to_string(), "partitioned_write_flush_threshold": "50000",
+                    "autoinstall_known_extensions": "false", "autoload_known_extensions": "true",
+                    "memory_limit": duck.memory_limit(), "temp_directory": spill.to_string_lossy(), "max_temp_directory_size": "100000MB" } }),
+            );
+            call("duck.connect", json!({ "db": "b", "conn": "b:1" }));
+            for d in defs.iter().chain(pre.iter()) {
+                call("duck.run", json!({ "conn": "b:1", "sql": d }));
+            }
+            for (i, b) in buckets.iter().enumerate() {
+                let t = Instant::now();
+                call("duck.run", json!({ "conn": "b:1", "sql": statement(b, i) }));
+                each.push(t.elapsed().as_secs_f64());
+            }
+            drop(tx);
+            let _ = child.wait();
+        } else {
+            duck.heavy(|| {
+                let c = duck.connect().unwrap();
+                for p in &pre {
+                    c.run(p).unwrap();
+                }
+                for (i, b) in buckets.iter().enumerate() {
+                    let t = Instant::now();
+                    c.run(&statement(b, i)).unwrap();
+                    each.push(t.elapsed().as_secs_f64());
+                }
+            });
+            duck.close();
+        }
+        let total = t0.elapsed().as_secs_f64();
+        each.sort_by(f64::total_cmp);
+        eprintln!("pass {pass} {mode}: {total:.1} s for {} buckets (median {:.2} s, slowest {:.2} s)", each.len(), each[each.len() / 2], each[each.len() - 1]);
+    }
+}
+

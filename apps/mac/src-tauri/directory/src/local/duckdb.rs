@@ -389,6 +389,11 @@ impl Duck {
         ThreadLimit { duck: Some(self.clone()), id }
     }
 
+    /// What runs whenever DuckDB starts (macros and the like), in order: the import bench replays it elsewhere.
+    pub fn definitions(&self) -> Vec<String> {
+        self.0.defs.lock().unwrap().iter().map(|d| d.1.clone()).collect()
+    }
+
     /// Runs `sql` now and again whenever DuckDB restarts (macros), replacing what was defined under `key`.
     pub fn define(&self, key: &str, sql: &str) -> Result<(), String> {
         {
