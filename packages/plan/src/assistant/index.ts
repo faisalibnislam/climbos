@@ -13,6 +13,7 @@ export {
   type AssistantRole,
   type ConfirmClass,
   type StepAnswer,
+  type StepReplay,
   type StepRequest,
   type StepResult,
   type ToolCallWire,

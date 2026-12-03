@@ -6,6 +6,16 @@
 //! - the assistant's step: text streamed as it arrives, plus the tool calls the model asks for (declared without
 //!   code, so they come back to the window).
 //!
+//! - replay: what a provider needs back unchanged on the next call of the same tool-use turn, kept on the assistant
+//!   message (`Msg::Assistant::replay`, the step result's `replay`, the window's wire message): Gemini's parts with
+//!   their `thoughtSignature` (Gemini 3 refuses a follow-up whose functionCall parts lost it), Anthropic's content
+//!   blocks with any `thinking` / `redacted_thinking` blocks and their signatures, and OpenRouter's
+//!   `reasoning_details`. OpenAI's Chat Completions returns no reasoning items to pass back (only the Responses API
+//!   has them), so nothing is kept for it. A replay is used only for the same provider and model and only when it
+//!   still matches the message's text and tool calls; otherwise the message is rebuilt from them (Gemini's first
+//!   functionCall part then carries Google's documented placeholder signature, so a conversation that began on
+//!   another model, or before 1.5.01, still goes through).
+//!
 //! Errors keep the status and the provider's words so the router can tell an auth, quota, rate-limit, server or
 //! timeout failure (try the next provider) from a refusal (stop). Keys go in headers only and are never logged.
 
@@ -23,7 +33,9 @@ use crate::api::BoxFuture;
 #[derive(Debug, Clone, PartialEq)]
 pub enum Msg {
     User(String),
-    Assistant { text: String, tool_calls: Vec<ToolCall> },
+    /// `replay`: the provider's own form of this answer, `{ provider, model, parts | content | reasoning_details }`
+    /// (see the module notes), sent back unchanged when the next call goes to the same provider and model.
+    Assistant { text: String, tool_calls: Vec<ToolCall>, replay: Option<Value> },
     Tool(Vec<ToolResult>),
 }
 
@@ -67,7 +79,7 @@ impl CallOptions {
             .iter()
             .map(|m| match m {
                 Msg::User(t) => t.len(),
-                Msg::Assistant { text, tool_calls } => text.len() + tool_calls.iter().map(|c| c.input.to_string().len() + 200).sum::<usize>(),
+                Msg::Assistant { text, tool_calls, replay } => text.len() + tool_calls.iter().map(|c| c.input.to_string().len() + 200).sum::<usize>() + replay.as_ref().map_or(0, |r| r.to_string().len()),
                 Msg::Tool(r) => r.iter().map(|x| x.output.len()).sum(),
             })
             .sum();
@@ -83,6 +95,8 @@ pub struct Generated {
     pub tool_calls: Vec<ToolCall>,
     pub usage: TokenUsage,
     pub finish_reason: String,
+    /// What the next call of this turn must send back unchanged (module notes), stamped with provider and model.
+    pub replay: Option<Value>,
 }
 
 /// A failed call: the HTTP status (None for a network failure or timeout) and what the provider said.
@@ -123,6 +137,7 @@ pub struct Endpoints {
     pub openai: String,
     pub google: String,
     pub gateway: String,
+    pub openrouter: String,
 }
 
 impl Default for Endpoints {
@@ -132,6 +147,7 @@ impl Default for Endpoints {
             openai: "https://api.openai.com/v1".into(),
             google: "https://generativelanguage.googleapis.com/v1beta".into(),
             gateway: "https://ai-gateway.vercel.sh/v1".into(),
+            openrouter: "https://openrouter.ai/api/v1".into(),
         }
     }
 }
@@ -169,12 +185,14 @@ impl Model for HttpModel {
             let stream = on_text.is_some();
             let (url, headers, body) = match provider {
                 Provider::Anthropic => (format!("{}/messages", ep.anthropic), vec![("x-api-key", key.clone()), ("anthropic-version", "2023-06-01".to_string())], anthropic_body(&model, &opts, stream)),
-                Provider::Openai => (format!("{}/chat/completions", ep.openai), vec![("authorization", format!("Bearer {key}"))], openai_body(&model, &opts, stream)),
-                Provider::Gateway => (format!("{}/chat/completions", ep.gateway), vec![("authorization", format!("Bearer {key}"))], openai_body(&model, &opts, stream)),
+                Provider::Openai => (format!("{}/chat/completions", ep.openai), vec![("authorization", format!("Bearer {key}"))], openai_body(Provider::Openai, &model, &opts, stream)),
+                Provider::Gateway => (format!("{}/chat/completions", ep.gateway), vec![("authorization", format!("Bearer {key}"))], openai_body(Provider::Gateway, &model, &opts, stream)),
+                // OpenRouter asks apps to name themselves; only the app's name goes, never anything about the person.
+                Provider::Openrouter => (format!("{}/chat/completions", ep.openrouter), vec![("authorization", format!("Bearer {key}")), ("x-title", "climbOS".to_string())], openai_body(Provider::Openrouter, &model, &opts, stream)),
                 Provider::Local => return Err(CallError::new(None, "call failed: a local model isn't called over HTTP")),
                 Provider::Google => {
                     let method = if stream { "streamGenerateContent?alt=sse" } else { "generateContent" };
-                    (format!("{}/models/{model}:{method}", ep.google), vec![("x-goog-api-key", key.clone())], google_body(&opts))
+                    (format!("{}/models/{model}:{method}", ep.google), vec![("x-goog-api-key", key.clone())], google_body(&model, &opts))
                 }
             };
             let mut req = client().post(&url).header("content-type", "application/json");
@@ -228,13 +246,77 @@ impl Model for HttpModel {
                 let v: Value = serde_json::from_str(&text).map_err(|_| CallError::new(Some(status), "The answer wasn't JSON."))?;
                 whole(provider, &v)
             };
-            let mut out = out;
+            let mut out = stamped(out, provider, &model);
             if opts.schema.is_some() && out.object.is_none() {
                 out.object = parse_json_text(&out.text);
             }
             Ok(out)
         })
     }
+}
+
+/// A replay with the provider and model it came from, so it is only ever sent back to them.
+fn stamped(mut g: Generated, provider: Provider, model: &str) -> Generated {
+    if let Some(Value::Object(m)) = g.replay.as_mut() {
+        m.insert("provider".into(), json!(provider.name()));
+        m.insert("model".into(), json!(model));
+    }
+    g
+}
+
+/// The message's replay when it came from this provider and model.
+fn replay_for<'a>(replay: &'a Option<Value>, provider: Provider, model: &str) -> Option<&'a Value> {
+    replay.as_ref().filter(|r| r["provider"] == provider.name() && r["model"] == model)
+}
+
+/// Tool input as compared with a replay (a missing input reads as an empty object, as the window sends it).
+fn same_input(a: &Value, b: &Value) -> bool {
+    let n = |v: &Value| if v.is_null() { json!({}) } else { v.clone() };
+    n(a) == n(b)
+}
+
+/// Gemini's placeholder for a functionCall part with no signature of its own (Google's thought-signature guide, for
+/// history written by another model or edited by the app): it skips the check instead of failing the call.
+pub const GEMINI_SKIP_SIGNATURE: &str = "skip_thought_signature_validator";
+
+/// Part fields carrying content a replay can't be checked against; a replay holding one is not used.
+const GEMINI_UNCHECKED: [&str; 5] = ["functionResponse", "inlineData", "fileData", "executableCode", "codeExecutionResult"];
+
+/// Gemini's parts from a replay, when they still say exactly the message's text and tool calls.
+fn gemini_replay_parts(r: &Value, text: &str, calls: &[ToolCall]) -> Option<Vec<Value>> {
+    let parts = r["parts"].as_array()?;
+    let (mut said, mut asked) = (String::new(), Vec::new());
+    for p in parts {
+        let o = p.as_object()?;
+        if p["thought"] == true || GEMINI_UNCHECKED.iter().any(|k| o.contains_key(*k)) {
+            return None;
+        }
+        if let Some(t) = p.get("text") {
+            said.push_str(t.as_str()?);
+        }
+        if let Some(f) = p.get("functionCall") {
+            asked.push((f["name"].as_str()?.to_string(), f["args"].clone()));
+        }
+    }
+    let same = said == text && asked.len() == calls.len() && asked.iter().zip(calls).all(|((n, a), c)| *n == c.name && same_input(a, &c.input));
+    same.then(|| parts.clone())
+}
+
+/// Anthropic's content blocks from a replay, when their text and tool calls are still the message's. Thinking blocks
+/// are signed by Anthropic, which checks them itself.
+fn anthropic_replay_content(r: &Value, text: &str, calls: &[ToolCall]) -> Option<Vec<Value>> {
+    let blocks = r["content"].as_array()?;
+    let (mut said, mut asked) = (String::new(), Vec::new());
+    for b in blocks {
+        match b["type"].as_str()? {
+            "text" => said.push_str(b["text"].as_str()?),
+            "tool_use" => asked.push((b["id"].as_str()?.to_string(), b["name"].as_str()?.to_string(), b["input"].clone())),
+            "thinking" | "redacted_thinking" => {}
+            _ => return None,
+        }
+    }
+    let same = said == text && asked.len() == calls.len() && asked.iter().zip(calls).all(|((id, n, a), c)| *id == c.id && *n == c.name && same_input(a, &c.input));
+    same.then(|| blocks.clone())
 }
 
 /// The JSON in a model's text answer (fenced in ``` or not).
@@ -251,7 +333,11 @@ fn anthropic_body(model: &str, o: &CallOptions, stream: bool) -> Value {
     for m in &o.messages {
         match m {
             Msg::User(t) => messages.push(json!({ "role": "user", "content": t })),
-            Msg::Assistant { text, tool_calls } => {
+            Msg::Assistant { text, tool_calls, replay } => {
+                if let Some(content) = replay_for(replay, Provider::Anthropic, model).and_then(|r| anthropic_replay_content(r, text, tool_calls)) {
+                    messages.push(json!({ "role": "assistant", "content": content }));
+                    continue;
+                }
                 let mut content: Vec<Value> = Vec::new();
                 if !text.is_empty() {
                     content.push(json!({ "type": "text", "text": text }));
@@ -286,7 +372,7 @@ fn anthropic_body(model: &str, o: &CallOptions, stream: bool) -> Value {
     body
 }
 
-fn openai_body(model: &str, o: &CallOptions, stream: bool) -> Value {
+fn openai_body(provider: Provider, model: &str, o: &CallOptions, stream: bool) -> Value {
     let mut messages: Vec<Value> = Vec::new();
     if let Some(s) = &o.system {
         messages.push(json!({ "role": "system", "content": s }));
@@ -294,10 +380,14 @@ fn openai_body(model: &str, o: &CallOptions, stream: bool) -> Value {
     for m in &o.messages {
         match m {
             Msg::User(t) => messages.push(json!({ "role": "user", "content": t })),
-            Msg::Assistant { text, tool_calls } => {
+            Msg::Assistant { text, tool_calls, replay } => {
                 let mut v = json!({ "role": "assistant", "content": text });
                 if !tool_calls.is_empty() {
                     v["tool_calls"] = json!(tool_calls.iter().map(|c| json!({ "id": c.id, "type": "function", "function": { "name": c.name, "arguments": c.input.to_string() } })).collect::<Vec<_>>());
+                }
+                // OpenRouter: the reasoning blocks exactly as they came, in order (its reasoning-tokens guide).
+                if let Some(details) = replay_for(replay, provider, model).and_then(|r| r["reasoning_details"].as_array()).filter(|d| !d.is_empty()) {
+                    v["reasoning_details"] = json!(details);
                 }
                 messages.push(v);
             }
@@ -308,7 +398,9 @@ fn openai_body(model: &str, o: &CallOptions, stream: bool) -> Value {
             }
         }
     }
-    let mut body = json!({ "model": model, "messages": messages, "max_completion_tokens": o.max_tokens.max(1) });
+    // OpenRouter reads max_tokens; OpenAI's newer models want max_completion_tokens.
+    let cap = if provider == Provider::Openrouter { "max_tokens" } else { "max_completion_tokens" };
+    let mut body = json!({ "model": model, "messages": messages, cap: o.max_tokens.max(1) });
     if let Some(t) = o.temperature {
         body["temperature"] = json!(t);
     }
@@ -325,22 +417,44 @@ fn openai_body(model: &str, o: &CallOptions, stream: bool) -> Value {
     body
 }
 
-fn google_body(o: &CallOptions) -> Value {
+fn google_body(model: &str, o: &CallOptions) -> Value {
     let mut contents: Vec<Value> = Vec::new();
+    // Ids Gemini gave its function calls; their responses carry them back.
+    let mut gemini_ids: Vec<String> = Vec::new();
     for m in &o.messages {
         match m {
             Msg::User(t) => contents.push(json!({ "role": "user", "parts": [{ "text": t }] })),
-            Msg::Assistant { text, tool_calls } => {
+            Msg::Assistant { text, tool_calls, replay } => {
+                // The parts as Gemini sent them, signatures and all.
+                if let Some(parts) = replay_for(replay, Provider::Google, model).and_then(|r| gemini_replay_parts(r, text, tool_calls)) {
+                    gemini_ids.extend(parts.iter().filter_map(|p| p["functionCall"]["id"].as_str().map(str::to_string)));
+                    contents.push(json!({ "role": "model", "parts": parts }));
+                    continue;
+                }
                 let mut parts: Vec<Value> = Vec::new();
                 if !text.is_empty() {
                     parts.push(json!({ "text": text }));
                 }
-                for c in tool_calls {
-                    parts.push(json!({ "functionCall": { "name": c.name, "args": c.input } }));
+                for (i, c) in tool_calls.iter().enumerate() {
+                    let mut part = json!({ "functionCall": { "name": c.name, "args": c.input } });
+                    // Only the first call of a step must carry a signature; with none of Gemini's own, the placeholder.
+                    if i == 0 {
+                        part["thoughtSignature"] = json!(GEMINI_SKIP_SIGNATURE);
+                    }
+                    parts.push(part);
                 }
                 contents.push(json!({ "role": "model", "parts": parts }));
             }
-            Msg::Tool(results) => contents.push(json!({ "role": "user", "parts": results.iter().map(|r| json!({ "functionResponse": { "name": r.name, "response": { "name": r.name, "content": r.output } } })).collect::<Vec<_>>() })),
+            Msg::Tool(results) => contents.push(json!({
+                "role": "user",
+                "parts": results.iter().map(|r| {
+                    let mut f = json!({ "name": r.name, "response": { "name": r.name, "content": r.output } });
+                    if gemini_ids.contains(&r.id) {
+                        f["id"] = json!(r.id);
+                    }
+                    json!({ "functionResponse": f })
+                }).collect::<Vec<_>>()
+            })),
         }
     }
     let mut config = json!({ "maxOutputTokens": o.max_tokens.max(1) });
@@ -372,7 +486,12 @@ fn whole(provider: Provider, v: &Value) -> Generated {
     let mut g = Generated::default();
     match provider {
         Provider::Anthropic => {
-            for block in v["content"].as_array().cloned().unwrap_or_default() {
+            let blocks: Vec<Value> = v["content"].as_array().cloned().unwrap_or_default();
+            let kept: Vec<Value> = blocks.iter().filter(|b| !(b["type"] == "tool_use" && b["name"] == "json")).cloned().collect();
+            if !kept.is_empty() {
+                g.replay = Some(json!({ "content": kept }));
+            }
+            for block in blocks {
                 match block["type"].as_str() {
                     Some("text") => g.text.push_str(block["text"].as_str().unwrap_or("")),
                     Some("tool_use") if block["name"] == "json" => g.object = Some(block["input"].clone()),
@@ -383,9 +502,12 @@ fn whole(provider: Provider, v: &Value) -> Generated {
             g.usage = TokenUsage { input_tokens: u(&v["usage"]["input_tokens"]), output_tokens: u(&v["usage"]["output_tokens"]) };
             g.finish_reason = v["stop_reason"].as_str().unwrap_or("stop").into();
         }
-        Provider::Openai | Provider::Gateway => {
+        Provider::Openai | Provider::Gateway | Provider::Openrouter => {
             let m = &v["choices"][0]["message"];
             g.text = m["content"].as_str().unwrap_or("").into();
+            if let Some(d) = m["reasoning_details"].as_array().filter(|d| !d.is_empty()) {
+                g.replay = Some(json!({ "reasoning_details": d }));
+            }
             if let Some(r) = m["refusal"].as_str() {
                 g.finish_reason = format!("refusal: {r}");
             }
@@ -415,9 +537,43 @@ struct Stream {
     calls: Vec<(String, String, String)>,
     /// Anthropic's content blocks by index: tool (id, name, json so far).
     blocks: Map<String, Value>,
+    /// Anthropic's content blocks as they will be replayed (text, tool_use, thinking with its signature), by index.
+    ablocks: std::collections::BTreeMap<u64, Value>,
+    /// Gemini's parts as they will be replayed: function calls verbatim, streamed text joined, signatures kept.
+    gparts: Vec<Value>,
+    /// OpenRouter's reasoning blocks, put together from the stream.
+    rdetails: Vec<Value>,
     object: Option<Value>,
     usage: TokenUsage,
     finish: String,
+}
+
+/// Streamed text added to a field of the Anthropic block at `at`.
+fn append(blocks: &mut std::collections::BTreeMap<u64, Value>, at: u64, field: &str, more: &str) {
+    if let Some(b) = blocks.get_mut(&at) {
+        let joined = format!("{}{more}", b[field].as_str().unwrap_or(""));
+        b[field] = json!(joined);
+    }
+}
+
+/// One streamed reasoning_details piece folded into the block it continues (same index and type) or added.
+fn merge_reasoning(into: &mut Vec<Value>, piece: &Value) {
+    let same = piece["index"].as_u64().and_then(|i| into.iter().position(|x| x["index"].as_u64() == Some(i) && x["type"] == piece["type"]));
+    let Some(at) = same else {
+        into.push(piece.clone());
+        return;
+    };
+    let block = &mut into[at];
+    for (k, v) in piece.as_object().cloned().unwrap_or_default() {
+        match (k.as_str(), &v) {
+            (_, Value::Null) => {}
+            ("text" | "summary" | "data", Value::String(more)) => {
+                let joined = format!("{}{more}", block[k.as_str()].as_str().unwrap_or(""));
+                block[k.as_str()] = json!(joined);
+            }
+            _ => block[k.as_str()] = v.clone(),
+        }
+    }
 }
 
 impl Stream {
@@ -431,18 +587,33 @@ impl Stream {
                 }
                 "content_block_start" => {
                     let b = &v["content_block"];
+                    let mut kept = b.clone();
                     if b["type"] == "tool_use" {
                         self.blocks.insert(v["index"].to_string(), json!([b["id"], b["name"], ""]));
+                        kept["input"] = json!({});
                     }
+                    self.ablocks.insert(v["index"].as_u64().unwrap_or(0), kept);
                     Ok(None)
                 }
                 "content_block_delta" => {
                     let d = &v["delta"];
+                    let at = v["index"].as_u64().unwrap_or(0);
                     match d["type"].as_str() {
                         Some("text_delta") => {
                             let t = d["text"].as_str().unwrap_or("").to_string();
+                            append(&mut self.ablocks, at, "text", &t);
                             self.text.push_str(&t);
                             Ok(Some(t))
+                        }
+                        Some("thinking_delta") => {
+                            append(&mut self.ablocks, at, "thinking", d["thinking"].as_str().unwrap_or(""));
+                            Ok(None)
+                        }
+                        Some("signature_delta") => {
+                            if let Some(b) = self.ablocks.get_mut(&at) {
+                                b["signature"] = d["signature"].clone();
+                            }
+                            Ok(None)
                         }
                         Some("input_json_delta") => {
                             if let Some(b) = self.blocks.get_mut(&v["index"].to_string()) {
@@ -457,9 +628,14 @@ impl Stream {
                 "content_block_stop" => {
                     if let Some(b) = self.blocks.remove(&v["index"].to_string()) {
                         let (id, name, input) = (b[0].as_str().unwrap_or("").to_string(), b[1].as_str().unwrap_or("").to_string(), b[2].as_str().unwrap_or("").to_string());
+                        let at = v["index"].as_u64().unwrap_or(0);
                         if name == "json" {
                             self.object = serde_json::from_str(&input).ok();
+                            self.ablocks.remove(&at);
                         } else {
+                            if let Some(b) = self.ablocks.get_mut(&at) {
+                                b["input"] = serde_json::from_str(&input).unwrap_or(json!({}));
+                            }
                             self.calls.push((id, name, input));
                         }
                     }
@@ -475,7 +651,10 @@ impl Stream {
                 "error" => Err(CallError::new(None, format!("anthropic stream error: {}", v["error"]["message"].as_str().unwrap_or("unknown")))),
                 _ => Ok(None),
             },
-            Provider::Openai | Provider::Gateway => {
+            Provider::Openai | Provider::Gateway | Provider::Openrouter => {
+                for piece in c_reasoning(v) {
+                    merge_reasoning(&mut self.rdetails, &piece);
+                }
                 if v["usage"].is_object() {
                     self.usage = TokenUsage { input_tokens: u(&v["usage"]["prompt_tokens"]), output_tokens: u(&v["usage"]["completion_tokens"]) };
                 }
@@ -518,15 +697,41 @@ impl Stream {
                 }
                 let mut said = String::new();
                 for p in cand["content"]["parts"].as_array().cloned().unwrap_or_default() {
+                    // Thought summaries aren't asked for; a part with one isn't shown or kept.
                     if p["thought"] == true {
+                        continue;
+                    }
+                    let signature = p.get("thoughtSignature").filter(|s| s.is_string()).cloned();
+                    if p["functionCall"].is_object() {
+                        let n = self.calls.len();
+                        let id = p["functionCall"]["id"].as_str().filter(|i| !i.is_empty()).map(str::to_string).unwrap_or_else(|| format!("call_{n}"));
+                        self.calls.push((id, p["functionCall"]["name"].as_str().unwrap_or("").into(), p["functionCall"]["args"].to_string()));
+                        // Verbatim: the signature must go back on this very part.
+                        self.gparts.push(p.clone());
                         continue;
                     }
                     if let Some(t) = p["text"].as_str() {
                         said.push_str(t);
-                    }
-                    if p["functionCall"].is_object() {
-                        let n = self.calls.len();
-                        self.calls.push((format!("call_{n}"), p["functionCall"]["name"].as_str().unwrap_or("").into(), p["functionCall"]["args"].to_string()));
+                        // Streamed text arrives in pieces: joined into one part until a piece carries the signature.
+                        match self.gparts.last_mut() {
+                            Some(last) if last["text"].is_string() && last.get("functionCall").is_none() && last.get("thoughtSignature").is_none() => {
+                                let joined = format!("{}{t}", last["text"].as_str().unwrap_or(""));
+                                last["text"] = json!(joined);
+                                if let Some(s) = signature {
+                                    last["thoughtSignature"] = s;
+                                }
+                            }
+                            _ => {
+                                let mut part = json!({ "text": t });
+                                if let Some(s) = signature {
+                                    part["thoughtSignature"] = s;
+                                }
+                                self.gparts.push(part);
+                            }
+                        }
+                    } else if let Some(s) = signature {
+                        // A signature on a part of its own (a stream can end this way).
+                        self.gparts.push(json!({ "text": "", "thoughtSignature": s }));
                     }
                 }
                 self.text.push_str(&said);
@@ -536,7 +741,17 @@ impl Stream {
     }
 
     fn finish(self) -> Result<Generated, CallError> {
+        let replay = if !self.gparts.is_empty() {
+            Some(json!({ "parts": self.gparts }))
+        } else if !self.ablocks.is_empty() {
+            Some(json!({ "content": self.ablocks.into_values().collect::<Vec<_>>() }))
+        } else if !self.rdetails.is_empty() {
+            Some(json!({ "reasoning_details": self.rdetails }))
+        } else {
+            None
+        };
         Ok(Generated {
+            replay,
             text: self.text,
             object: self.object,
             tool_calls: self.calls.into_iter().filter(|c| !c.1.is_empty()).map(|(id, name, input)| ToolCall { id, name, input: serde_json::from_str(&input).unwrap_or(json!({})) }).collect(),
@@ -544,6 +759,11 @@ impl Stream {
             finish_reason: if self.finish.is_empty() { "stop".into() } else { self.finish },
         })
     }
+}
+
+/// A chunk's reasoning_details pieces (OpenRouter streams them in `delta`).
+fn c_reasoning(v: &Value) -> Vec<Value> {
+    v["choices"][0]["delta"]["reasoning_details"].as_array().cloned().unwrap_or_default()
 }
 
 // ------------------------------------------------------------------------------------------------ a fake for tests
@@ -607,7 +827,7 @@ mod tests {
     fn requests_take_each_providers_shape() {
         let o = CallOptions {
             system: Some("sys".into()),
-            messages: vec![Msg::User("hi".into()), Msg::Assistant { text: String::new(), tool_calls: vec![ToolCall { id: "t1".into(), name: "find".into(), input: json!({ "q": 1 }) }] }, Msg::Tool(vec![ToolResult { id: "t1".into(), name: "find".into(), output: "ok".into() }])],
+            messages: vec![Msg::User("hi".into()), Msg::Assistant { text: String::new(), tool_calls: vec![ToolCall { id: "t1".into(), name: "find".into(), input: json!({ "q": 1 }) }], replay: None }, Msg::Tool(vec![ToolResult { id: "t1".into(), name: "find".into(), output: "ok".into() }])],
             schema: Some(json!({ "type": "object" })),
             tools: vec![],
             max_tokens: 100,
@@ -617,12 +837,12 @@ mod tests {
         assert_eq!(a["tool_choice"], json!({ "type": "tool", "name": "json" }));
         assert_eq!(a["messages"][1]["content"][0]["type"], "tool_use");
         assert_eq!(a["messages"][2]["content"][0]["tool_use_id"], "t1");
-        let oa = openai_body("m", &o, true);
+        let oa = openai_body(Provider::Openai, "m", &o, true);
         assert_eq!(oa["messages"][0]["role"], "system");
         assert_eq!(oa["messages"][2]["tool_calls"][0]["function"]["arguments"], "{\"q\":1}");
         assert_eq!(oa["response_format"]["type"], "json_schema");
         assert_eq!(oa["stream_options"]["include_usage"], true);
-        let g = google_body(&o);
+        let g = google_body("m", &o);
         assert_eq!(g["generationConfig"]["responseMimeType"], "application/json");
         assert_eq!(g["contents"][1]["role"], "model");
     }
@@ -662,3 +882,7 @@ mod tests {
         assert_eq!(parse_json_text("```json\n{\"a\":1}\n```"), Some(json!({ "a": 1 })));
     }
 }
+
+#[cfg(test)]
+#[path = "provider_tests.rs"]
+pub(crate) mod http_tests;

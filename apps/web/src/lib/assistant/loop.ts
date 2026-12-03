@@ -288,7 +288,9 @@ export class AssistantSession {
         } else if (shown) {
           this.messages = this.messages.filter((m) => m.id !== answerId);
         }
-        this.wire.push(r.toolCalls.length ? { role: "assistant", text: r.text, toolCalls: r.toolCalls } : { role: "assistant", text: r.text });
+        // The replay goes back exactly as it came (Gemini refuses a follow-up whose function calls lost their signatures).
+        const replay = r.replay ? { replay: r.replay } : {};
+        this.wire.push(r.toolCalls.length ? { role: "assistant", text: r.text, toolCalls: r.toolCalls, ...replay } : { role: "assistant", text: r.text, ...replay });
         if (!r.toolCalls.length) break;
         const results: { id: string; name: string; output: string }[] = [];
         const paused = await this.callTools(r.toolCalls, results);
@@ -406,7 +408,8 @@ export class AssistantSession {
   }
 }
 
-/** Consecutive assistant texts become one message (restored history has no tool calls). */
+/** Consecutive assistant texts become one message (restored history has no tool calls); a merged message no longer
+ * matches its replays, so it carries none. */
 function mergeRuns(wire: WireMessage[]): WireMessage[] {
   const out: WireMessage[] = [];
   for (const m of wire) {

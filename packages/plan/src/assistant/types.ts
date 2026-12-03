@@ -39,8 +39,15 @@ export type ToolCallWire = { id: string; name: string; input: unknown };
 /** The conversation as sent for one step (already masked by the window). */
 export type WireMessage =
   | { role: "user"; text: string }
-  | { role: "assistant"; text: string; toolCalls?: ToolCallWire[] }
+  | { role: "assistant"; text: string; toolCalls?: ToolCallWire[]; replay?: StepReplay }
   | { role: "tool"; results: { id: string; name: string; output: string }[] };
+
+/**
+ * What the provider needs back unchanged on the next step of the same turn (Gemini's parts with their
+ * thoughtSignature, Anthropic's signed thinking blocks, OpenRouter's reasoning_details), stamped with the provider
+ * and model it came from. Opaque to the window: kept on the wire message as the step returned it.
+ */
+export type StepReplay = { provider: string; model: string; [k: string]: unknown };
 
 export type StepRequest = {
   messages: WireMessage[];
@@ -60,6 +67,10 @@ export type StepResult = {
   costUsd: number;
   provider: string;
   model: string;
+  /** Sent back on the next step's assistant message (see StepReplay); absent when the provider needs nothing. */
+  replay?: StepReplay | null;
+  /** This Mac's local model answered (text only) because the cloud couldn't. */
+  local?: boolean;
 };
 
 /** The step endpoints' answer once a step ends. */

@@ -3,6 +3,7 @@
 //! steps and the AI tasks the window asks for.
 
 pub mod assistant;
+pub mod assistant_settings;
 pub mod brief;
 pub mod check;
 pub mod cloud;

@@ -185,6 +185,7 @@ impl Model for LocalModel {
                 tool_calls: Vec::new(),
                 usage: TokenUsage { input_tokens: r["promptTokens"].as_u64().unwrap_or(0), output_tokens: r["tokens"].as_u64().unwrap_or(0) },
                 finish_reason: if cut { "length".into() } else { "stop".into() },
+                replay: None,
             })
         })
     }

@@ -51,13 +51,13 @@ export const DAILY_FAILED_RUN_CAP = 20;
  */
 export const rejectedCharge = (cost: number) => Math.ceil(cost / 2);
 
-/** What the owner is told when a run fails, matching what finish_ai_run did with the credits. */
-export function failureMessage(ownKey: boolean, providerError: boolean, cost: number, refunded: number): string {
+/**
+ * What the owner is told when a run fails. The team app has no credits (migration 20261222100000), so nothing about
+ * credits is said; the arguments stay for the callers' shape.
+ */
+export function failureMessage(_ownKey: boolean, providerError: boolean, _cost: number, _refunded: number): string {
   const what = providerError ? "The AI provider didn't answer, so nothing changed." : "The AI answer didn't pass our checks, so nothing changed.";
-  if (ownKey) return `${what} Please try again.`;
-  if (refunded >= cost) return `${what} Your credits were given back. Please try again.`;
-  const kept = cost - refunded;
-  return `${what} The model still ran, so it used ${kept} of the ${cost} credit${cost === 1 ? "" : "s"}${refunded > 0 ? "; the rest were given back" : ""}. Please try again.`;
+  return `${what} Please try again.`;
 }
 
 /** Whether a feature's failure came from the model call itself (it threw) rather than our checks. */

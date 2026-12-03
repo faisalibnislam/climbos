@@ -38,18 +38,11 @@ pub fn feature(f: &str) -> Option<(u32, Tier)> {
     })
 }
 
-/// What the owner is told when a run fails, matching what finish_ai_run did with the credits.
-pub fn failure_message(own_key: bool, provider_error: bool, cost: u32, refunded: f64) -> String {
+/// What the owner is told when a run fails. The team app has no credits (migration 20261222100000), so nothing
+/// about credits is said; spending goes through the team budget.
+pub fn failure_message(provider_error: bool) -> String {
     let what = if provider_error { "The AI provider didn't answer, so nothing changed." } else { "The AI answer didn't pass our checks, so nothing changed." };
-    if own_key {
-        return format!("{what} Please try again.");
-    }
-    if refunded >= cost as f64 {
-        return format!("{what} Your credits were given back. Please try again.");
-    }
-    let refunded = refunded.max(0.0) as u32;
-    let kept = cost.saturating_sub(refunded);
-    format!("{what} The model still ran, so it used {kept} of the {cost} credit{}{}. Please try again.", if cost == 1 { "" } else { "s" }, if refunded > 0 { "; the rest were given back" } else { "" })
+    format!("{what} Please try again.")
 }
 
 pub const AI_OFF_MESSAGE: &str = "AI features are coming soon for your workspace.";
@@ -104,7 +97,7 @@ impl Outcome {
         Outcome::Failed { reason, usage, failure }
     }
 
-    fn usage(&self) -> TokenUsage {
+    pub fn usage(&self) -> TokenUsage {
         match self {
             Outcome::Ok { usage, .. } | Outcome::Failed { usage, .. } => *usage,
         }
@@ -162,7 +155,7 @@ pub struct Messages {
     pub unavailable: String,
     pub not_saved: String,
     pub no_cloud: Option<String>,
-    /// The feature's credits, for failure_message.
+    /// The feature's cost in the database's run units (kept for the run records; never shown).
     pub credits: u32,
 }
 
@@ -172,8 +165,13 @@ impl Messages {
         Messages { off: AI_OFF_MESSAGE.into(), unavailable: AI_UNAVAILABLE_MESSAGE.into(), not_saved: AI_NOT_SAVED_MESSAGE.into(), no_cloud: None, credits: feature(f).map(|x| x.0).unwrap_or(1) }
     }
 
-    fn failure(&self, own: bool, provider_error: bool, refunded: f64) -> String {
-        failure_message(own, provider_error, self.credits, refunded)
+    fn failure(&self, provider_error: bool) -> String {
+        failure_message(provider_error)
+    }
+
+    /// The failure message (for runners outside this module).
+    pub fn failure_text(&self, provider_error: bool) -> String {
+        self.failure(provider_error)
     }
 }
 
@@ -222,15 +220,15 @@ impl Model for Recording {
 }
 
 /// A check on an answer: Err(reason) fails it.
-type Check = dyn Fn(&Value) -> Result<(), String> + Sync;
+pub(super) type Check = dyn Fn(&Value) -> Result<(), String> + Sync;
 
-struct Attempt {
-    outcome: Outcome,
-    run_id: String,
-    refunded: Option<f64>,
+pub(super) struct Attempt {
+    pub outcome: Outcome,
+    pub run_id: String,
+    pub refunded: Option<f64>,
 }
 
-async fn attempt(ports: &dyn Ports, o: &RunOpts, provider: &str, model_id: &str, own: bool, model: Arc<dyn Model>, check: Option<&Check>) -> Result<Attempt, String> {
+pub(super) async fn attempt(ports: &dyn Ports, o: &RunOpts, provider: &str, model_id: &str, own: bool, model: Arc<dyn Model>, check: Option<&Check>) -> Result<Attempt, String> {
     let run_id = ports.start(StartRun { feature: o.feature.clone(), target: o.target.clone(), provider: provider.into(), model: model_id.into(), own_key: own }).await?;
     let call = o.call.clone();
     // Its own task, so a panic in a feature's code is a failed attempt, not a lost run.
@@ -311,7 +309,7 @@ pub async fn run_ai_with(ports: &dyn Ports, local: Option<Arc<dyn LocalAi>>, bud
     let choices = ports.chain().await;
     if choices.is_empty() {
         if local_failure {
-            return RunResult::Err(o.messages.failure(false, false, 0.0));
+            return RunResult::Err(o.messages.failure(false));
         }
         return RunResult::Err(if local.is_some() { o.messages.no_cloud.clone().unwrap_or_else(|| NO_CLOUD_MESSAGE.into()) } else { o.messages.off.clone() });
     }
@@ -364,7 +362,7 @@ pub async fn run_ai_with(ports: &dyn Ports, local: Option<Arc<dyn LocalAi>>, bud
             "costUsd": (meter.usd * 1e6).round() / 1e6, "runId": done.run_id,
         }))
         .await;
-        let Some(refunded) = done.refunded else { return RunResult::Err(o.messages.not_saved.clone()) };
+        let Some(_) = done.refunded else { return RunResult::Err(o.messages.not_saved.clone()) };
         let (reason, failure) = match done.outcome {
             Outcome::Ok { output, .. } => return RunResult::Ok { output, run_id: done.run_id },
             Outcome::Failed { reason, failure, .. } => (reason, failure),
@@ -374,7 +372,7 @@ pub async fn run_ai_with(ports: &dyn Ports, local: Option<Arc<dyn LocalAi>>, bud
         if matches!(kind, ErrorKind::TotalLimit | ErrorKind::NoBudget) {
             return RunResult::Err(meter.error.map(|e| e.message).unwrap_or_else(|| o.messages.unavailable.clone()));
         }
-        last = Some(o.messages.failure(choice.own, failure == Failure::ProviderError, refunded));
+        last = Some(o.messages.failure(failure == Failure::ProviderError));
         if !kind.falls_through() {
             return RunResult::Err(last.unwrap_or_default());
         }
@@ -388,10 +386,9 @@ mod tests {
 
     #[test]
     fn messages_match_the_web_app() {
-        assert_eq!(failure_message(true, true, 2, 0.0), "The AI provider didn't answer, so nothing changed. Please try again.");
-        assert_eq!(failure_message(false, true, 2, 2.0), "The AI provider didn't answer, so nothing changed. Your credits were given back. Please try again.");
-        assert_eq!(failure_message(false, false, 5, 2.0), "The AI answer didn't pass our checks, so nothing changed. The model still ran, so it used 3 of the 5 credits; the rest were given back. Please try again.");
-        assert_eq!(failure_message(false, false, 1, 0.0), "The AI answer didn't pass our checks, so nothing changed. The model still ran, so it used 1 of the 1 credit. Please try again.");
+        assert_eq!(failure_message(true), "The AI provider didn't answer, so nothing changed. Please try again.");
+        assert_eq!(failure_message(false), "The AI answer didn't pass our checks, so nothing changed. Please try again.");
+        assert!(!failure_message(true).contains("credit"));
         assert_eq!(start_error_message(Some("daily_cap"), ""), "Today's AI limit for this workspace is used up. It resets at midnight UTC.");
         assert_eq!(start_error_message(Some("insufficient_credits"), "Not enough credits."), "Not enough credits.");
         assert!(provider_failed("call failed: timeout"));

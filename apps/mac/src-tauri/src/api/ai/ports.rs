@@ -38,13 +38,25 @@ pub struct WorkspacePorts {
     pub workspace_id: String,
     pub actor: String,
     pub make_model: ModelMaker,
+    /// A test's maker was given (model_named then asks it too, so nothing real is called).
+    custom: bool,
     chain: Arc<Mutex<Vec<Sealed>>>,
 }
 
 impl WorkspacePorts {
     pub fn new(ctx: Arc<Ctx>, workspace_id: &str, actor: &str, make_model: Option<ModelMaker>) -> WorkspacePorts {
+        let custom = make_model.is_some();
         let make_model = make_model.unwrap_or_else(|| Arc::new(|p: Provider, key: &str, tier: Tier| Arc::new(HttpModel::new(p, model_id_for(p, tier), key, Endpoints::default())) as Arc<dyn Model>));
-        WorkspacePorts { ctx, workspace_id: workspace_id.into(), actor: actor.into(), make_model, chain: Default::default() }
+        WorkspacePorts { ctx, workspace_id: workspace_id.into(), actor: actor.into(), make_model, custom, chain: Default::default() }
+    }
+
+    /// A named model (the assistant's chosen one) with this key: over HTTP, or the test's maker when one was given.
+    pub fn model_named(&self, provider: Provider, model: &str, key: &str) -> Arc<dyn Model> {
+        if self.custom {
+            (self.make_model)(provider, key, Tier::Rewrite)
+        } else {
+            Arc::new(HttpModel::new(provider, model, key, Endpoints::default()))
+        }
     }
 
     /// The AI Gateway's key on this Mac (AI_GATEWAY_API_KEY).

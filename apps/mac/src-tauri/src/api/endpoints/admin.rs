@@ -28,8 +28,8 @@ pub fn register(r: &mut Router) {
 
 /// Errors the database raises on purpose carry plain-language messages (the web app's READABLE set).
 const READABLE: [&str; 6] = ["42501", "P0001", "P0002", "22023", "23505", "23514"];
-const SECRET_PROVIDERS: [&str; 20] = [
-    "anthropic", "openai", "google_ai", "dataforseo", "bettercontact", "reacher", "resend", "pagespeed", "serper", "brave_search", "companies_house", "spamhaus_dqs", "sam_gov", "hunter", "sec_user_agent", "abr_guid", "tomba", "snov", "pdl", "usajobs",
+const SECRET_PROVIDERS: [&str; 21] = [
+    "anthropic", "openai", "google_ai", "openrouter", "dataforseo", "bettercontact", "reacher", "resend", "pagespeed", "serper", "brave_search", "companies_house", "spamhaus_dqs", "sam_gov", "hunter", "sec_user_agent", "abr_guid", "tomba", "snov", "pdl", "usajobs",
 ];
 const AGAIN: &str = "That didn't work. Please try again.";
 const NO_KEY: &str = "This Mac can't encrypt keys yet. Restart climbOS and try again.";

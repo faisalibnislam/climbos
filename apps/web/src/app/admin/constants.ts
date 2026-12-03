@@ -7,6 +7,7 @@ export const PROVIDERS = [
   { value: "anthropic", label: "Anthropic" },
   { value: "openai", label: "OpenAI" },
   { value: "google_ai", label: "Google AI" },
+  { value: "openrouter", label: "OpenRouter (the assistant's models through one key)" },
   { value: "dataforseo", label: "DataForSEO (web and news search; paste login:password)" },
   { value: "bettercontact", label: "BetterContact (paid email and phone lookups)" },
   { value: "reacher", label: "Reacher (email checks; paste its address and secret)" },

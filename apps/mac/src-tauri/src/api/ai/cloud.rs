@@ -21,6 +21,7 @@ pub fn label(p: Provider) -> &'static str {
         Provider::Openai => "OpenAI",
         Provider::Google => "Google Gemini",
         Provider::Gateway => "AI Gateway",
+        Provider::Openrouter => "OpenRouter",
         Provider::Local => "This Mac",
     }
 }
@@ -30,7 +31,7 @@ pub fn parse_chain(value: &Value) -> (Vec<Provider>, Vec<Provider>) {
     let list = |k: &str| -> Vec<Provider> {
         let mut out: Vec<Provider> = Vec::new();
         for p in value.get(k).and_then(Value::as_array).cloned().unwrap_or_default() {
-            if let Some(p) = p.as_str().and_then(Provider::parse).filter(|p| *p != Provider::Gateway) {
+            if let Some(p) = p.as_str().and_then(Provider::parse).filter(|p| !matches!(p, Provider::Gateway | Provider::Openrouter)) {
                 if !out.contains(&p) {
                     out.push(p);
                 }

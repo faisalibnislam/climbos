@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ComponentType, SVGProps } from "react";
-import { IconArrowUpRight, IconBoxArchive, IconBuilding, IconChart, IconDatabase, IconGlobe, IconHome, IconInbox, IconKey, IconLaptop, IconList, IconMicrochip, IconPlug, IconSend, IconServer, IconSettings, IconShieldCheck, IconUsers } from "@/components/icons";
+import { IconArrowUpRight, IconBoxArchive, IconBuilding, IconChart, IconDatabase, IconGlobe, IconHome, IconInbox, IconKey, IconLaptop, IconList, IconMicrochip, IconPlug, IconSend, IconServer, IconSettings, IconShieldCheck, IconSpark, IconUsers } from "@/components/icons";
 import { LinkTabs } from "@/components/ui/link-tabs";
 import { CLIMBOS_LOCAL } from "@/lib/supabase/env";
 
@@ -47,6 +47,8 @@ export const MAC_ADMIN_NAV: NavGroup[] = [
   {
     label: "AI and Macs",
     items: [
+      // The assistant's cloud model, backup model and keys (Owners and Admins; owner decisions 2026-12-03).
+      { href: "/admin/assistant", label: "Assistant", icon: IconSpark },
       // The local AI models on this Mac and the team's Macs: versions, updates, rollback, per-feature models.
       { href: "/admin/models", label: "Local AI models", icon: IconMicrochip },
       { href: "/admin/devices", label: "Devices", icon: IconLaptop },
