@@ -1,0 +1,901 @@
+{
+ "parseGreenhouse": [
+  {
+   "in": {
+    "jobs": {
+     "jobs": [
+      {
+       "id": 1,
+       "title": "  Senior  Engineer ",
+       "location": {
+        "name": "London"
+       },
+       "content": "&lt;p&gt;Build &amp;amp; ship&lt;/p&gt;",
+       "absolute_url": "https://boards.greenhouse.io/acme/jobs/1"
+      },
+      {
+       "id": 2,
+       "title": "Designer",
+       "location": {},
+       "content": ""
+      },
+      {
+       "title": ""
+      }
+     ]
+    },
+    "depts": {
+     "departments": [
+      {
+       "name": "Engineering",
+       "jobs": [
+        {
+         "id": 1
+        }
+       ]
+      },
+      {
+       "name": "No Department",
+       "jobs": [
+        {
+         "id": 2
+        }
+       ]
+      }
+     ]
+    }
+   },
+   "out": [
+    {
+     "title": "Senior Engineer",
+     "department": "Engineering",
+     "location": "London",
+     "text": "Build & ship",
+     "url": "https://boards.greenhouse.io/acme/jobs/1"
+    },
+    {
+     "title": "Designer",
+     "department": null,
+     "location": null
+    }
+   ]
+  },
+  {
+   "in": {
+    "jobs": {
+     "jobs": [
+      {
+       "id": 1,
+       "title": "  Senior  Engineer ",
+       "location": {
+        "name": "London"
+       },
+       "content": "&lt;p&gt;Build &amp;amp; ship&lt;/p&gt;",
+       "absolute_url": "https://boards.greenhouse.io/acme/jobs/1"
+      },
+      {
+       "id": 2,
+       "title": "Designer",
+       "location": {},
+       "content": ""
+      },
+      {
+       "title": ""
+      }
+     ]
+    },
+    "depts": null
+   },
+   "out": [
+    {
+     "title": "Senior Engineer",
+     "department": null,
+     "location": "London",
+     "text": "Build & ship",
+     "url": "https://boards.greenhouse.io/acme/jobs/1"
+    },
+    {
+     "title": "Designer",
+     "department": null,
+     "location": null
+    }
+   ]
+  }
+ ],
+ "parseLever": [
+  {
+   "in": [
+    {
+     "text": "Sales Lead",
+     "categories": {
+      "team": "Sales",
+      "location": "NYC"
+     },
+     "descriptionPlain": "Sell things",
+     "hostedUrl": "https://jobs.lever.co/acme/1"
+    },
+    {
+     "text": null
+    }
+   ],
+   "out": [
+    {
+     "title": "Sales Lead",
+     "department": "Sales",
+     "location": "NYC",
+     "text": "Sell things",
+     "url": "https://jobs.lever.co/acme/1"
+    }
+   ]
+  }
+ ],
+ "parseAshby": [
+  {
+   "in": {
+    "jobs": [
+     {
+      "title": "PM",
+      "department": "Product",
+      "location": "Remote",
+      "isListed": true,
+      "jobUrl": "ftp://x"
+     },
+     {
+      "title": "Hidden",
+      "isListed": false
+     }
+    ]
+   },
+   "out": [
+    {
+     "title": "PM",
+     "department": "Product",
+     "location": "Remote"
+    }
+   ]
+  }
+ ],
+ "parseWorkable": [
+  {
+   "in": {
+    "jobs": [
+     {
+      "title": "Ops",
+      "city": "Berlin",
+      "country": "Germany",
+      "department": "Ops",
+      "shortlink": "https://apply.workable.com/j/1"
+     },
+     {
+      "title": "Remote role",
+      "telecommuting": true
+     }
+    ]
+   },
+   "out": [
+    {
+     "title": "Ops",
+     "department": "Ops",
+     "location": "Berlin, Germany",
+     "url": "https://apply.workable.com/j/1"
+    },
+    {
+     "title": "Remote role",
+     "department": null,
+     "location": "Remote"
+    }
+   ]
+  }
+ ],
+ "parseSmartRecruiters": [
+  {
+   "in": {
+    "content": [
+     {
+      "name": "Analyst",
+      "location": {
+       "city": "Paris",
+       "country": "fr"
+      },
+      "department": {
+       "label": "Finance"
+      }
+     },
+     {
+      "name": "Remote dev",
+      "location": {
+       "remote": true
+      },
+      "function": {
+       "label": "IT"
+      }
+     }
+    ],
+    "totalFound": 120
+   },
+   "out": {
+    "jobs": [
+     {
+      "title": "Analyst",
+      "department": "Finance",
+      "location": "Paris, FR"
+     },
+     {
+      "title": "Remote dev",
+      "department": "IT",
+      "location": "Remote"
+     }
+    ],
+    "total": 120
+   }
+  },
+  {
+   "in": {
+    "content": []
+   },
+   "out": {
+    "jobs": [],
+    "total": 0
+   }
+  }
+ ],
+ "parseRecruitee": [
+  {
+   "in": {
+    "offers": [
+     {
+      "title": "Chef",
+      "status": "published",
+      "city": "Amsterdam",
+      "country": "NL",
+      "department": "Kitchen",
+      "description": "<b>Cook</b>",
+      "careers_url": "https://acme.recruitee.com/o/chef"
+     },
+     {
+      "title": "Draft",
+      "status": "draft"
+     },
+     {
+      "sharing_title": "Shared",
+      "location": "Utrecht"
+     }
+    ]
+   },
+   "out": [
+    {
+     "title": "Chef",
+     "department": "Kitchen",
+     "location": "Amsterdam, NL",
+     "text": "Cook",
+     "url": "https://acme.recruitee.com/o/chef"
+    },
+    {
+     "title": "Shared",
+     "department": null,
+     "location": "Utrecht"
+    }
+   ]
+  }
+ ],
+ "parsePersonioXml": [
+  {
+   "in": "<?xml version=\"1.0\"?><workzag-jobs><position><name>Backend Dev</name><office>Munich</office><department>Tech</department><jobDescriptions><jobDescription><value><![CDATA[<p>Python &amp; Go</p>]]></value></jobDescription></jobDescriptions></position><position><name></name></position></workzag-jobs>",
+   "out": [
+    {
+     "title": "Backend Dev",
+     "department": "Tech",
+     "location": "Munich",
+     "text": "Python & Go"
+    }
+   ]
+  }
+ ],
+ "parseTeamtailorRss": [
+  {
+   "in": "<rss><channel><item><title>Barista</title><tt:city>Stockholm</tt:city><tt:department>Cafe</tt:department><description>&lt;p&gt;Coffee&lt;/p&gt;</description><link>https://acme.teamtailor.com/jobs/1</link></item><item><title>Remote writer</title><remoteStatus>fully</remoteStatus></item></channel></rss>",
+   "out": [
+    {
+     "title": "Barista",
+     "department": "Cafe",
+     "location": "Stockholm",
+     "text": "Coffee",
+     "url": "https://acme.teamtailor.com/jobs/1"
+    },
+    {
+     "title": "Remote writer",
+     "department": null,
+     "location": "Remote"
+    }
+   ]
+  }
+ ],
+ "parseWorkday": [
+  {
+   "in": {
+    "jobPostings": [
+     {
+      "title": "Nurse",
+      "locationsText": "Boston, MA"
+     },
+     {
+      "x": 1
+     }
+    ],
+    "total": 45
+   },
+   "out": {
+    "jobs": [
+     {
+      "title": "Nurse",
+      "department": null,
+      "location": "Boston, MA"
+     }
+    ],
+    "total": 45
+   }
+  }
+ ],
+ "parseBambooHr": [
+  {
+   "in": {
+    "result": [
+     {
+      "jobOpeningName": "HR Partner",
+      "departmentLabel": "People",
+      "location": {
+       "city": "Denver",
+       "state": "CO"
+      }
+     },
+     {
+      "title": "Remote",
+      "isRemote": true,
+      "atsLocation": {
+       "country": "US"
+      }
+     }
+    ]
+   },
+   "out": [
+    {
+     "title": "HR Partner",
+     "department": "People",
+     "location": "Denver, CO"
+    },
+    {
+     "title": "Remote",
+     "department": null,
+     "location": "US"
+    }
+   ]
+  }
+ ],
+ "parseBreezy": [
+  {
+   "in": [
+    {
+     "name": "Mechanic",
+     "location": {
+      "city": "Austin",
+      "country": {
+       "name": "United States"
+      }
+     },
+     "department": "Shop"
+    },
+    {
+     "name": "Driver",
+     "location": {
+      "name": "Anywhere"
+     },
+     "department": {
+      "name": "Fleet"
+     }
+    }
+   ],
+   "out": [
+    {
+     "title": "Mechanic",
+     "department": "Shop",
+     "location": "Austin, United States"
+    },
+    {
+     "title": "Driver",
+     "department": "Fleet",
+     "location": "Anywhere"
+    }
+   ]
+  }
+ ],
+ "parsePinpoint": [
+  {
+   "in": {
+    "data": [
+     {
+      "title": "Teacher",
+      "job": {
+       "department": {
+        "name": "Education"
+       }
+      },
+      "location": {
+       "name": "Leeds"
+      },
+      "description": "Teach",
+      "url": "https://acme.pinpointhq.com/jobs/1"
+     }
+    ]
+   },
+   "out": [
+    {
+     "title": "Teacher",
+     "department": "Education",
+     "location": "Leeds",
+     "text": "Teach",
+     "url": "https://acme.pinpointhq.com/jobs/1"
+    }
+   ]
+  }
+ ],
+ "feedUrl": [
+  {
+   "in": {
+    "provider": "greenhouse",
+    "token": "acme co",
+    "url": "https://acme.test/careers",
+    "region": null,
+    "tld": null
+   },
+   "out": "https://boards-api.greenhouse.io/v1/boards/acme%20co/jobs?content=true"
+  },
+  {
+   "in": {
+    "provider": "lever",
+    "token": "acme",
+    "url": "https://acme.test/careers",
+    "region": "eu",
+    "tld": null
+   },
+   "out": "https://api.eu.lever.co/v0/postings/acme?mode=json&limit=250"
+  },
+  {
+   "in": {
+    "provider": "ashby",
+    "token": "acme",
+    "url": "https://acme.test/careers",
+    "region": null,
+    "tld": null
+   },
+   "out": "https://api.ashbyhq.com/posting-api/job-board/acme"
+  },
+  {
+   "in": {
+    "provider": "workable",
+    "token": "acme",
+    "url": "https://acme.test/careers",
+    "region": null,
+    "tld": null
+   },
+   "out": "https://apply.workable.com/api/v1/widget/accounts/acme"
+  },
+  {
+   "in": {
+    "provider": "smartrecruiters",
+    "token": "Acme",
+    "url": "https://acme.test/careers",
+    "region": null,
+    "tld": null
+   },
+   "out": "https://api.smartrecruiters.com/v1/companies/Acme/postings?limit=100"
+  },
+  {
+   "in": {
+    "provider": "recruitee",
+    "token": "acme",
+    "url": "https://acme.test/careers",
+    "region": null,
+    "tld": null
+   },
+   "out": "https://acme.recruitee.com/api/offers/"
+  },
+  {
+   "in": {
+    "provider": "personio",
+    "token": "acme",
+    "url": "https://acme.test/careers",
+    "region": null,
+    "tld": "com"
+   },
+   "out": "https://acme.jobs.personio.com/xml"
+  },
+  {
+   "in": {
+    "provider": "personio",
+    "token": "acme",
+    "url": "https://acme.test/careers",
+    "region": null,
+    "tld": null
+   },
+   "out": "https://acme.jobs.personio.de/xml"
+  },
+  {
+   "in": {
+    "provider": "teamtailor",
+    "token": "acme",
+    "url": "https://acme.test/careers",
+    "region": null,
+    "tld": null
+   },
+   "out": "https://acme.teamtailor.com/jobs.rss"
+  },
+  {
+   "in": {
+    "provider": "workday",
+    "token": "acme/wd5/External Careers",
+    "url": "https://acme.test/careers",
+    "region": null,
+    "tld": null
+   },
+   "out": "https://acme.wd5.myworkdayjobs.com/wday/cxs/acme/External%20Careers/jobs"
+  },
+  {
+   "in": {
+    "provider": "bamboohr",
+    "token": "acme",
+    "url": "https://acme.test/careers",
+    "region": null,
+    "tld": null
+   },
+   "out": "https://acme.bamboohr.com/careers/list"
+  },
+  {
+   "in": {
+    "provider": "breezy",
+    "token": "acme",
+    "url": "https://acme.test/careers",
+    "region": null,
+    "tld": null
+   },
+   "out": "https://acme.breezy.hr/json"
+  },
+  {
+   "in": {
+    "provider": "pinpoint",
+    "token": "acme",
+    "url": "https://acme.test/careers",
+    "region": null,
+    "tld": null
+   },
+   "out": "https://acme.pinpointhq.com/postings.json"
+  },
+  {
+   "in": {
+    "provider": "website",
+    "token": "https://acme.test/careers",
+    "url": "https://acme.test/careers",
+    "region": null,
+    "tld": null
+   },
+   "out": "https://acme.test/careers"
+  }
+ ],
+ "decodeEntities": [
+  {
+   "in": "&amp;lt; &#x41;&#66; &nbsp;&bogus; &#0; &#x110000;",
+   "out": "< AB &bogus; &#0; &#x110000;"
+  },
+  {
+   "in": "plain",
+   "out": "plain"
+  }
+ ],
+ "parseCollinfo": [
+  {
+   "in": "[{\"id\": \"CC-MAIN-2026-40\", \"name\": \"October 2026 Index\", \"cdx-api\": \"https://index.commoncrawl.org/CC-MAIN-2026-40-index\"}, {\"id\": \"CC-MAIN-2026-44\", \"name\": \"November 2026 Index\", \"cdx-api\": \"https://index.commoncrawl.org/CC-MAIN-2026-44-index\", \"from\": \"2026-10-01\", \"to\": \"2026-11-01\"}, {\"id\": \"bad\", \"cdx-api\": \"x\"}, {\"id\": \"CC-MAIN-2025-01\"}]",
+   "out": [
+    {
+     "id": "CC-MAIN-2026-44",
+     "name": "November 2026 Index",
+     "cdxApi": "https://index.commoncrawl.org/CC-MAIN-2026-44-index",
+     "from": "2026-10-01",
+     "to": "2026-11-01"
+    },
+    {
+     "id": "CC-MAIN-2026-40",
+     "name": "October 2026 Index",
+     "cdxApi": "https://index.commoncrawl.org/CC-MAIN-2026-40-index",
+     "from": null,
+     "to": null
+    }
+   ]
+  }
+ ],
+ "cdxQueryUrl": [
+  {
+   "in": {
+    "cdxApi": "https://index.commoncrawl.org/CC-MAIN-2026-44-index",
+    "domain": "acme.test"
+   },
+   "out": "https://index.commoncrawl.org/CC-MAIN-2026-44-index?url=acme.test&matchType=domain&output=json&filter=%3Dstatus%3A200&filter=%7Emime%3Atext%2Fhtml&collapse=urlkey&fl=url%2Ctimestamp%2Cfilename%2Coffset%2Clength%2Cmime%2Cstatus%2Cencoding&limit=400"
+  },
+  {
+   "in": {
+    "cdxApi": "https://index.commoncrawl.org/x?url=old&limit=5",
+    "domain": "acme.test"
+   },
+   "out": "https://index.commoncrawl.org/x?url=acme.test&limit=400&matchType=domain&output=json&filter=%3Dstatus%3A200&filter=%7Emime%3Atext%2Fhtml&collapse=urlkey&fl=url%2Ctimestamp%2Cfilename%2Coffset%2Clength%2Cmime%2Cstatus%2Cencoding"
+  }
+ ],
+ "parseCdxLines": [
+  {
+   "in": "{\"url\": \"https://acme.test/\", \"timestamp\": \"20261101000000\", \"filename\": \"crawl-data/CC-MAIN-2026-44/segments/1/warc/a.warc.gz\", \"offset\": \"100\", \"length\": \"5000\", \"mime\": \"text/html\", \"status\": \"200\", \"encoding\": \"UTF-8\"}\nnot json\n{\"url\": \"https://acme.test/team\", \"timestamp\": \"2026\", \"filename\": \"crawl-data/CC-MAIN-2026-44/a.warc.gz\", \"offset\": \"1\", \"length\": \"2\"}\n{\"url\": \"https://acme.test/x\", \"timestamp\": \"20261101000000\", \"filename\": \"evil/a.warc.gz\", \"offset\": \"1\", \"length\": \"2\"}\n{\"url\": \"https://acme.test/big\", \"timestamp\": \"20261101000000\", \"filename\": \"crawl-data/CC-MAIN-1/a.warc.gz\", \"offset\": \"1\", \"length\": \"6000000\"}\n{\"url\": \"https://acme.test/ok\", \"timestamp\": \"20261101000000\", \"filename\": \"crawl-data/CC-MAIN-1/b.warc.gz\", \"offset\": \"10\", \"length\": \"20\"}\n",
+   "out": [
+    {
+     "url": "https://acme.test/",
+     "timestamp": "20261101000000",
+     "filename": "crawl-data/CC-MAIN-2026-44/segments/1/warc/a.warc.gz",
+     "offset": 100,
+     "length": 5000,
+     "mime": "text/html",
+     "status": 200,
+     "encoding": "UTF-8"
+    },
+    {
+     "url": "https://acme.test/ok",
+     "timestamp": "20261101000000",
+     "filename": "crawl-data/CC-MAIN-1/b.warc.gz",
+     "offset": 10,
+     "length": 20,
+     "mime": null,
+     "status": 200,
+     "encoding": null
+    }
+   ]
+  }
+ ],
+ "pageKey": [
+  {
+   "in": "https://www.Acme.test/team/?a=1",
+   "out": "acme.test/team?a=1"
+  },
+  {
+   "in": "https://acme.test",
+   "out": "acme.test/"
+  },
+  {
+   "in": "not a url",
+   "out": null
+  },
+  {
+   "in": "http://acme.test//",
+   "out": "acme.test/"
+  }
+ ],
+ "ccDate": [
+  {
+   "in": "20261101123456",
+   "out": "2026-11-01T12:34:56Z"
+  }
+ ],
+ "describeArchive": [
+  {
+   "in": {
+    "source": "commoncrawl",
+    "crawl": "CC-MAIN-2026-44",
+    "crawlName": "November 2026 Index",
+    "capturedAt": "x",
+    "pages": [
+     {
+      "url": "u",
+      "capturedAt": "x"
+     }
+    ],
+    "reason": "blocked"
+   },
+   "out": "Read from Common Crawl's copy (November 2026 crawl, 1 page) because the site turned our reader away."
+  },
+  {
+   "in": {
+    "crawlName": "Oct",
+    "pages": [],
+    "reason": "down"
+   },
+   "out": "Read from Common Crawl's copy (Oct, 0 pages) because the site didn't answer."
+  }
+ ],
+ "nameFromDomain": [
+  {
+   "in": "smithlogistics.com",
+   "out": "Smith Logistics"
+  },
+  {
+   "in": "www.abc-plumbing.co.uk",
+   "out": "Abc Plumbing"
+  },
+  {
+   "in": "jbcarriers.com",
+   "out": "JB Carriers"
+  },
+  {
+   "in": "acme.io",
+   "out": "Acme"
+  },
+  {
+   "in": "bestdentalcare.com",
+   "out": "Best Dental Care"
+  },
+  {
+   "in": "ww.com",
+   "out": "WW"
+  }
+ ],
+ "companyNameFromTitle": [
+  {
+   "in": {
+    "title": "Home | Smith Logistics - Freight Services in Dallas, TX",
+    "domain": "smithlogistics.com",
+    "place": "Dallas, TX"
+   },
+   "out": "Smith Logistics"
+  },
+  {
+   "in": {
+    "title": "Welcome to Acme Plumbing",
+    "domain": "acmeplumbing.com",
+    "place": null
+   },
+   "out": "Acme Plumbing"
+  },
+  {
+   "in": {
+    "title": "Best Plumbers Near Me | Top Rated",
+    "domain": "joesplumbing.com",
+    "place": "Austin"
+   },
+   "out": "Joes Plumbing"
+  },
+  {
+   "in": {
+    "title": "Dallas Freight Services",
+    "domain": "xyzfreight.com",
+    "place": "Dallas"
+   },
+   "out": "XYZ Freight"
+  },
+  {
+   "in": {
+    "title": "About Us – Bright Dental Care Austin",
+    "domain": "brightdental.com",
+    "place": "Austin"
+   },
+   "out": "Bright Dental Care"
+  },
+  {
+   "in": {
+    "title": "Contact",
+    "domain": "foo-bar.com",
+    "place": null
+   },
+   "out": "Foo Bar"
+  },
+  {
+   "in": {
+    "title": "Jones & Co · Accountants · London",
+    "domain": "jonesco.co.uk",
+    "place": "London"
+   },
+   "out": "Jones & Co"
+  }
+ ],
+ "domainFromUrl": [
+  {
+   "in": "https://www.Acme.test/x",
+   "out": "acme.test"
+  },
+  {
+   "in": "acme.test",
+   "out": "acme.test"
+  },
+  {
+   "in": null,
+   "out": null
+  },
+  {
+   "in": "",
+   "out": null
+  },
+  {
+   "in": "http://",
+   "out": null
+  },
+  {
+   "in": "https://[::1]/",
+   "out": "[::1]"
+  }
+ ],
+ "websiteFromValue": [
+  {
+   "in": "acme.com",
+   "out": {
+    "website": "https://acme.com/",
+    "domain": "acme.com"
+   }
+  },
+  {
+   "in": "http://WWW.Acme.com/about; other.com",
+   "out": {
+    "website": "http://www.acme.com/",
+    "domain": "acme.com"
+   }
+  },
+  {
+   "in": "https://localhost",
+   "out": null
+  },
+  {
+   "in": "",
+   "out": null
+  },
+  {
+   "in": null,
+   "out": null
+  },
+  {
+   "in": "bad value",
+   "out": null
+  }
+ ],
+ "wikidataWebsiteQuery": [
+  {
+   "in": {
+    "qid": "Q95",
+    "name": "Google"
+   },
+   "out": "SELECT ?website WHERE { wd:Q95 wdt:P856 ?website . } LIMIT 3"
+  },
+  {
+   "in": {
+    "qid": "x",
+    "name": "Acme \"Widgets\" Ltd"
+   },
+   "out": "SELECT DISTINCT ?item ?website WHERE {\n  VALUES ?label { \"Acme  Widgets\"@en \"Acme  Widgets  Ltd\"@en }\n  ?item rdfs:label ?label ; wdt:P856 ?website ; wdt:P31/wdt:P279* wd:Q43229 .\n} LIMIT 5"
+  },
+  {
+   "in": {
+    "qid": null,
+    "name": "Ab Inc"
+   },
+   "out": null
+  },
+  {
+   "in": {
+    "qid": null,
+    "name": null
+   },
+   "out": null
+  }
+ ],
+ "domainFromEmails": [
+  {
+   "in": [
+    "a@acme.test",
+    "b@acme.test",
+    "c@other.test",
+    null,
+    "d@gmail.com"
+   ],
+   "out": "acme.test"
+  },
+  {
+   "in": [
+    "x@mail.acme.test"
+   ],
+   "out": null
+  },
+  {
+   "in": [],
+   "out": null
+  }
+ ]
+}

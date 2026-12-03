@@ -1,0 +1,7587 @@
+{
+ "dnsRules": [
+  {
+   "in": null,
+   "out": [
+    {
+     "name": "Google Workspace",
+     "category": "Email hosting",
+     "spf": [
+      "_spf.google.com"
+     ],
+     "mx": [
+      "google.com",
+      "googlemail.com"
+     ],
+     "txt": [
+      "google-gws-recovery-domain-verification="
+     ],
+     "source": "support.google.com, SPF and MX setup guide"
+    },
+    {
+     "name": "Microsoft 365",
+     "category": "Email hosting",
+     "spf": [
+      "spf.protection.outlook.com"
+     ],
+     "mx": [
+      "mail.protection.outlook.com"
+     ],
+     "txt": [
+      "MS="
+     ],
+     "source": "learn.microsoft.com, SPF and MX setup guide"
+    },
+    {
+     "name": "HEY for Domains",
+     "category": "Email hosting",
+     "spf": [
+      "_spf.hey.com"
+     ],
+     "mx": [
+      "app.hey.com"
+     ],
+     "txt": [
+      "hey-verification:"
+     ],
+     "source": "hey.com, HEY for Domains setup guide"
+    },
+    {
+     "name": "Zoho Mail",
+     "category": "Email hosting",
+     "spf": [
+      "zoho.com",
+      "zoho.eu",
+      "zohomail.com"
+     ],
+     "mx": [
+      "zoho.com",
+      "zoho.eu"
+     ],
+     "txt": [
+      "zoho-verification="
+     ],
+     "source": "www.zoho.com, SPF and MX setup guide"
+    },
+    {
+     "name": "Proofpoint",
+     "category": "Security",
+     "spf": [
+      "pphosted.com"
+     ],
+     "mx": [
+      "pphosted.com",
+      "ppe-hosted.com"
+     ],
+     "source": "help.proofpoint.com, SPF and MX setup guide"
+    },
+    {
+     "name": "Mimecast",
+     "category": "Security",
+     "spf": [
+      "mimecast.com"
+     ],
+     "mx": [
+      "mimecast.com"
+     ],
+     "source": "community.mimecast.com, SPF and MX setup guide"
+    },
+    {
+     "name": "Atlassian",
+     "category": "Productivity",
+     "spf": [
+      "_spf.atlassian.net"
+     ],
+     "txt": [
+      "atlassian-domain-verification="
+     ],
+     "source": "support.atlassian.com, SPF and verification setup"
+    },
+    {
+     "name": "Slack",
+     "category": "Productivity",
+     "txt": [
+      "slack-domain-verification="
+     ],
+     "source": "slack.com, domain verification guide"
+    },
+    {
+     "name": "Zoom",
+     "category": "Video meetings",
+     "txt": [
+      "ZOOM_verify_",
+      "zoom-domain-verification="
+     ],
+     "source": "support.zoom.com, domain verification guide"
+    },
+    {
+     "name": "Cisco Webex",
+     "category": "Video meetings",
+     "txt": [
+      "cisco-ci-domain-verification=",
+      "webexdomainverification."
+     ],
+     "source": "help.webex.com, domain verification guide"
+    },
+    {
+     "name": "Dropbox",
+     "category": "Productivity",
+     "txt": [
+      "dropbox-domain-verification="
+     ],
+     "source": "help.dropbox.com, domain verification guide"
+    },
+    {
+     "name": "Airtable",
+     "category": "Productivity",
+     "txt": [
+      "airtable-verification="
+     ],
+     "source": "support.airtable.com, domain verification guide"
+    },
+    {
+     "name": "Smartsheet",
+     "category": "Productivity",
+     "txt": [
+      "smartsheet-site-validation="
+     ],
+     "source": "help.smartsheet.com, domain verification guide"
+    },
+    {
+     "name": "Miro",
+     "category": "Productivity",
+     "txt": [
+      "miro-verification="
+     ],
+     "source": "help.miro.com, domain verification guide"
+    },
+    {
+     "name": "Canva",
+     "category": "Design",
+     "txt": [
+      "canva-site-verification="
+     ],
+     "source": "www.canva.com, domain verification guide"
+    },
+    {
+     "name": "Adobe",
+     "category": "Design",
+     "txt": [
+      "adobe-idp-site-verification="
+     ],
+     "source": "helpx.adobe.com, domain verification guide"
+    },
+    {
+     "name": "Adobe Acrobat Sign",
+     "category": "E-signature",
+     "txt": [
+      "adobe-sign-verification="
+     ],
+     "source": "helpx.adobe.com, domain verification guide"
+    },
+    {
+     "name": "DocuSign",
+     "category": "E-signature",
+     "txt": [
+      "docusign="
+     ],
+     "source": "support.docusign.com, domain verification guide"
+    },
+    {
+     "name": "OpenAI",
+     "category": "AI",
+     "txt": [
+      "openai-domain-verification="
+     ],
+     "source": "help.openai.com, domain verification guide"
+    },
+    {
+     "name": "Zapier",
+     "category": "Automation",
+     "txt": [
+      "zapier-domain-verification-challenge="
+     ],
+     "source": "help.zapier.com, domain verification guide"
+    },
+    {
+     "name": "Postman",
+     "category": "Developer tools",
+     "txt": [
+      "postman-domain-verification="
+     ],
+     "source": "learning.postman.com, domain verification guide"
+    },
+    {
+     "name": "1Password",
+     "category": "Security",
+     "txt": [
+      "1password-site-verification="
+     ],
+     "source": "support.1password.com, domain verification guide"
+    },
+    {
+     "name": "LastPass",
+     "category": "Security",
+     "txt": [
+      "lastpass-verification-code="
+     ],
+     "source": "support.lastpass.com, domain verification guide"
+    },
+    {
+     "name": "KnowBe4",
+     "category": "Security",
+     "txt": [
+      "knowbe4-site-verification="
+     ],
+     "source": "support.knowbe4.com, domain verification guide"
+    },
+    {
+     "name": "OneTrust",
+     "category": "Cookie consent",
+     "txt": [
+      "onetrust-domain-verification="
+     ],
+     "source": "my.onetrust.com, domain verification guide"
+    },
+    {
+     "name": "GoTo",
+     "category": "Video meetings",
+     "txt": [
+      "logmein-verification-code="
+     ],
+     "source": "support.goto.com, domain verification guide"
+    },
+    {
+     "name": "Citrix",
+     "category": "Productivity",
+     "txt": [
+      "citrix-verification-code="
+     ],
+     "source": "docs.citrix.com, domain verification guide"
+    },
+    {
+     "name": "Apple Business",
+     "category": "Business",
+     "txt": [
+      "apple-domain-verification="
+     ],
+     "source": "support.apple.com, domain verification guide"
+    },
+    {
+     "name": "Stripe",
+     "category": "Payments",
+     "txt": [
+      "stripe-verification="
+     ],
+     "source": "docs.stripe.com, domain verification guide"
+    },
+    {
+     "name": "Google Search Console",
+     "category": "SEO",
+     "txt": [
+      "google-site-verification="
+     ],
+     "source": "support.google.com, domain verification guide"
+    },
+    {
+     "name": "Bing Webmaster Tools",
+     "category": "SEO",
+     "txt": [
+      "bing-site-verification="
+     ],
+     "source": "www.bing.com, domain verification guide"
+    },
+    {
+     "name": "Yandex Webmaster",
+     "category": "SEO",
+     "txt": [
+      "yandex-verification:"
+     ],
+     "source": "yandex.com, domain verification guide"
+    },
+    {
+     "name": "Ahrefs",
+     "category": "SEO",
+     "txt": [
+      "ahrefs-site-verification_"
+     ],
+     "source": "help.ahrefs.com, domain verification guide"
+    },
+    {
+     "name": "Meta Business",
+     "category": "Advertising",
+     "txt": [
+      "facebook-domain-verification="
+     ],
+     "source": "www.facebook.com, domain verification guide"
+    },
+    {
+     "name": "Pinterest Business",
+     "category": "Advertising",
+     "txt": [
+      "pinterest-site-verification="
+     ],
+     "source": "help.pinterest.com, domain verification guide"
+    },
+    {
+     "name": "HubSpot",
+     "category": "CRM",
+     "group": "crm",
+     "spf": [
+      "hubspotemail.net"
+     ],
+     "source": "knowledge.hubspot.com, SPF setup guide"
+    },
+    {
+     "name": "Salesforce",
+     "category": "CRM",
+     "group": "crm",
+     "spf": [
+      "_spf.salesforce.com"
+     ],
+     "source": "help.salesforce.com, SPF setup guide"
+    },
+    {
+     "name": "Salesforce Marketing Cloud",
+     "category": "Email marketing",
+     "group": "email",
+     "spf": [
+      "exacttarget.com"
+     ],
+     "source": "help.salesforce.com, SPF setup guide"
+    },
+    {
+     "name": "Pardot",
+     "category": "Marketing automation",
+     "group": "email",
+     "spf": [
+      "aspmx.pardot.com"
+     ],
+     "source": "help.salesforce.com, SPF setup guide"
+    },
+    {
+     "name": "Marketo",
+     "category": "Marketing automation",
+     "group": "email",
+     "spf": [
+      "mktomail.com"
+     ],
+     "source": "experienceleague.adobe.com, SPF setup guide"
+    },
+    {
+     "name": "Mailchimp",
+     "category": "Email marketing",
+     "group": "email",
+     "spf": [
+      "servers.mcsv.net",
+      "mcsv.net"
+     ],
+     "source": "mailchimp.com, SPF setup guide"
+    },
+    {
+     "name": "Mailchimp Transactional",
+     "category": "Email marketing",
+     "group": "email",
+     "spf": [
+      "spf.mandrillapp.com"
+     ],
+     "source": "mailchimp.com, SPF setup guide"
+    },
+    {
+     "name": "SendGrid",
+     "category": "Email marketing",
+     "group": "email",
+     "spf": [
+      "sendgrid.net"
+     ],
+     "source": "www.twilio.com, SPF setup guide"
+    },
+    {
+     "name": "Mailgun",
+     "category": "Email marketing",
+     "group": "email",
+     "spf": [
+      "mailgun.org"
+     ],
+     "source": "documentation.mailgun.com, SPF setup guide"
+    },
+    {
+     "name": "Amazon SES",
+     "category": "Email marketing",
+     "group": "email",
+     "spf": [
+      "amazonses.com"
+     ],
+     "txt": [
+      "amazonses:"
+     ],
+     "source": "docs.aws.amazon.com, SPF and verification setup"
+    },
+    {
+     "name": "Postmark",
+     "category": "Email marketing",
+     "group": "email",
+     "spf": [
+      "spf.mtasv.net"
+     ],
+     "source": "postmarkapp.com, SPF setup guide"
+    },
+    {
+     "name": "SparkPost",
+     "category": "Email marketing",
+     "group": "email",
+     "spf": [
+      "sparkpostmail.com"
+     ],
+     "source": "support.sparkpost.com, SPF setup guide"
+    },
+    {
+     "name": "Constant Contact",
+     "category": "Email marketing",
+     "group": "email",
+     "spf": [
+      "spf.constantcontact.com"
+     ],
+     "source": "knowledgebase.constantcontact.com, SPF setup guide"
+    },
+    {
+     "name": "Campaign Monitor",
+     "category": "Email marketing",
+     "group": "email",
+     "spf": [
+      "_spf.createsend.com"
+     ],
+     "source": "help.campaignmonitor.com, SPF setup guide"
+    },
+    {
+     "name": "Brevo",
+     "category": "Email marketing",
+     "group": "email",
+     "spf": [
+      "spf.sendinblue.com",
+      "spf.brevo.com"
+     ],
+     "txt": [
+      "brevo-code:",
+      "sendinblue-code:"
+     ],
+     "source": "help.brevo.com, SPF and verification setup"
+    },
+    {
+     "name": "ActiveCampaign",
+     "category": "Email marketing",
+     "group": "email",
+     "spf": [
+      "emsd1.com"
+     ],
+     "source": "help.activecampaign.com, SPF setup guide"
+    },
+    {
+     "name": "Keap",
+     "category": "Email marketing",
+     "group": "email",
+     "spf": [
+      "infusionmail.com"
+     ],
+     "source": "help.keap.com, SPF setup guide"
+    },
+    {
+     "name": "AWeber",
+     "category": "Email marketing",
+     "group": "email",
+     "spf": [
+      "send.aweber.com"
+     ],
+     "source": "help.aweber.com, SPF setup guide"
+    },
+    {
+     "name": "MailerLite",
+     "category": "Email marketing",
+     "group": "email",
+     "spf": [
+      "_spf.mlsend.com"
+     ],
+     "source": "www.mailerlite.com, SPF setup guide"
+    },
+    {
+     "name": "Mailjet",
+     "category": "Email marketing",
+     "group": "email",
+     "spf": [
+      "spf.mailjet.com"
+     ],
+     "source": "documentation.mailjet.com, SPF setup guide"
+    },
+    {
+     "name": "Zoho Campaigns",
+     "category": "Email marketing",
+     "group": "email",
+     "spf": [
+      "zcsend.net"
+     ],
+     "source": "help.zoho.com, SPF setup guide"
+    },
+    {
+     "name": "Twilio",
+     "category": "Messaging",
+     "txt": [
+      "twilio-domain-verification="
+     ],
+     "source": "www.twilio.com, domain verification guide"
+    },
+    {
+     "name": "Segment",
+     "category": "Analytics",
+     "group": "analytics",
+     "txt": [
+      "segment-site-verification="
+     ],
+     "source": "segment.com, domain verification guide"
+    },
+    {
+     "name": "Zendesk",
+     "category": "Helpdesk",
+     "spf": [
+      "mail.zendesk.com"
+     ],
+     "txt": [
+      "zendeskverification="
+     ],
+     "source": "support.zendesk.com, SPF and verification setup"
+    },
+    {
+     "name": "Freshdesk",
+     "category": "Helpdesk",
+     "spf": [
+      "email.freshdesk.com"
+     ],
+     "source": "support.freshdesk.com, SPF setup guide"
+    },
+    {
+     "name": "Help Scout",
+     "category": "Helpdesk",
+     "spf": [
+      "helpscoutemail.com"
+     ],
+     "source": "docs.helpscout.com, SPF setup guide"
+    },
+    {
+     "name": "Intercom",
+     "category": "Live chat",
+     "group": "chat",
+     "spf": [
+      "intercom.io"
+     ],
+     "source": "www.intercom.com, SPF setup guide"
+    },
+    {
+     "name": "Shopify",
+     "category": "Ecommerce",
+     "group": "ecommerce",
+     "spf": [
+      "shops.shopify.com"
+     ],
+     "source": "help.shopify.com, SPF setup guide"
+    }
+   ]
+  }
+ ],
+ "detectDnsTools": [
+  {
+   "in": {
+    "txt": [
+     "v=spf1 include:_spf.google.com include:servers.mcsv.net ~all",
+     "google-site-verification=abc",
+     "MS=ms123",
+     "v=spf1 redirect=spf.protection.outlook.com",
+     "facebook-domain-verification=x",
+     "atlassian-domain-verification=y",
+     "docusign=z"
+    ],
+    "mx": [
+     "aspmx.l.google.com",
+     "mail.acme.test",
+     "acme-com.mail.protection.outlook.com"
+    ]
+   },
+   "out": [
+    {
+     "name": "Atlassian",
+     "category": "Productivity",
+     "group": null,
+     "evidence": "TXT atlassian-domain-verification"
+    },
+    {
+     "name": "DocuSign",
+     "category": "E-signature",
+     "group": null,
+     "evidence": "TXT docusign"
+    },
+    {
+     "name": "Google Search Console",
+     "category": "SEO",
+     "group": null,
+     "evidence": "TXT google-site-verification"
+    },
+    {
+     "name": "Google Workspace",
+     "category": "Email hosting",
+     "group": null,
+     "evidence": "SPF include:_spf.google.com"
+    },
+    {
+     "name": "Mailchimp",
+     "category": "Email marketing",
+     "group": "email",
+     "evidence": "SPF include:servers.mcsv.net"
+    },
+    {
+     "name": "Meta Business",
+     "category": "Advertising",
+     "group": null,
+     "evidence": "TXT facebook-domain-verification"
+    },
+    {
+     "name": "Microsoft 365",
+     "category": "Email hosting",
+     "group": null,
+     "evidence": "SPF include:spf.protection.outlook.com"
+    }
+   ]
+  },
+  {
+   "in": {
+    "txt": [],
+    "mx": []
+   },
+   "out": []
+  },
+  {
+   "in": {
+    "txt": [
+     "v=spf1 include:mail.zendesk.com include:sendgrid.net -all",
+     "zendeskverification=1"
+    ],
+    "mx": [
+     "mx1.pphosted.com"
+    ]
+   },
+   "out": [
+    {
+     "name": "Proofpoint",
+     "category": "Security",
+     "group": null,
+     "evidence": "MX mx1.pphosted.com"
+    },
+    {
+     "name": "SendGrid",
+     "category": "Email marketing",
+     "group": "email",
+     "evidence": "SPF include:sendgrid.net"
+    },
+    {
+     "name": "Zendesk",
+     "category": "Helpdesk",
+     "group": null,
+     "evidence": "SPF include:mail.zendesk.com"
+    }
+   ]
+  }
+ ],
+ "spfDomains": [
+  {
+   "in": [
+    "v=spf1 include:_spf.google.com include:servers.mcsv.net ~all",
+    "google-site-verification=abc",
+    "MS=ms123",
+    "v=spf1 redirect=spf.protection.outlook.com",
+    "facebook-domain-verification=x",
+    "atlassian-domain-verification=y",
+    "docusign=z"
+   ],
+   "out": [
+    "_spf.google.com",
+    "servers.mcsv.net",
+    "spf.protection.outlook.com"
+   ]
+  },
+  {
+   "in": [
+    "v=spf1 +include:A.Example.com. exists:%{i}.x.test -redirect=b.test",
+    "nope include:x.test"
+   ],
+   "out": [
+    "a.example.com",
+    "%{i}.x.test",
+    "b.test"
+   ]
+  }
+ ],
+ "dnsHosts": [
+  {
+   "in": {
+    "domain": "acme.test",
+    "txt": [
+     "v=spf1 include:_spf.acme.test a:mail.acme.test mx:mx.other.test ~all"
+    ],
+    "mx": [
+     "mail.acme.test.",
+     "mx.acme.test"
+    ]
+   },
+   "out": [
+    "mail.acme.test",
+    "mx.acme.test",
+    "_spf.acme.test"
+   ]
+  }
+ ],
+ "dnsToolSignals": [
+  {
+   "in": {
+    "prev": null,
+    "tools": [
+     {
+      "name": "HubSpot",
+      "category": "CRM",
+      "group": "crm",
+      "evidence": "SPF include:hubspotemail.net"
+     },
+     {
+      "name": "Slack",
+      "category": "Productivity",
+      "group": null,
+      "evidence": "TXT slack-domain-verification"
+     }
+    ],
+    "records": 3,
+    "at": "2026-12-01T10:00:00.000Z",
+    "domain": "acme.test"
+   },
+   "out": []
+  },
+  {
+   "in": {
+    "prev": [
+     "Slack",
+     "Zendesk"
+    ],
+    "tools": [
+     {
+      "name": "HubSpot",
+      "category": "CRM",
+      "group": "crm",
+      "evidence": "SPF include:hubspotemail.net"
+     },
+     {
+      "name": "Slack",
+      "category": "Productivity",
+      "group": null,
+      "evidence": "TXT slack-domain-verification"
+     }
+    ],
+    "records": 3,
+    "at": "2026-12-01T10:00:00.000Z",
+    "domain": "acme.test"
+   },
+   "out": [
+    {
+     "kind": "tool_change",
+     "title": "Started using HubSpot (found in their DNS records)",
+     "reason": "Started using HubSpot (CRM)",
+     "detail": {
+      "tool": "HubSpot",
+      "category": "CRM",
+      "change": "started",
+      "evidence": "SPF include:hubspotemail.net",
+      "domain": "acme.test"
+     },
+     "strength": 0.65,
+     "eventAt": "2026-12-01T10:00:00.000Z",
+     "source": "dns",
+     "sourceUrl": null,
+     "dedupeKey": "dns:start:hubspot:2026-12-01"
+    },
+    {
+     "kind": "tool_change",
+     "title": "Stopped using Zendesk (gone from their DNS records)",
+     "reason": "Stopped using Zendesk",
+     "detail": {
+      "tool": "Zendesk",
+      "change": "stopped",
+      "domain": "acme.test"
+     },
+     "strength": 0.45,
+     "eventAt": "2026-12-01T10:00:00.000Z",
+     "source": "dns",
+     "sourceUrl": null,
+     "dedupeKey": "dns:stop:zendesk:2026-12-01"
+    }
+   ]
+  },
+  {
+   "in": {
+    "prev": [
+     "Zendesk"
+    ],
+    "tools": [],
+    "records": 0,
+    "at": "2026-12-01T10:00:00.000Z",
+    "domain": "acme.test"
+   },
+   "out": []
+  }
+ ],
+ "describeDnsTools": [
+  {
+   "in": [
+    {
+     "name": "HubSpot",
+     "category": "CRM",
+     "group": "crm",
+     "evidence": "SPF include:hubspotemail.net"
+    },
+    {
+     "name": "Slack",
+     "category": "Productivity",
+     "group": null,
+     "evidence": "TXT slack-domain-verification"
+    }
+   ],
+   "out": "Their DNS records show HubSpot and Slack."
+  },
+  {
+   "in": [],
+   "out": "No tools found in their DNS records."
+  },
+  {
+   "in": [
+    {
+     "name": "HubSpot",
+     "category": "CRM",
+     "group": "crm",
+     "evidence": "SPF include:hubspotemail.net"
+    }
+   ],
+   "out": "Their DNS records show HubSpot."
+  },
+  {
+   "in": [
+    {
+     "name": "HubSpot",
+     "category": "CRM",
+     "group": "crm",
+     "evidence": "SPF include:hubspotemail.net"
+    },
+    {
+     "name": "Slack",
+     "category": "Productivity",
+     "group": null,
+     "evidence": "TXT slack-domain-verification"
+    },
+    {
+     "name": "Zoom",
+     "category": "x",
+     "group": null,
+     "evidence": "e"
+    }
+   ],
+   "out": "Their DNS records show HubSpot, Slack and Zoom."
+  }
+ ],
+ "parseCrtSh": [
+  {
+   "in": {
+    "body": "[{\"not_before\": \"2026-11-25T00:00:00\", \"name_value\": \"shop.acme.test\\nwww.acme.test\", \"common_name\": \"acme.test\"}, {\"not_before\": \"2025-01-01T00:00:00\", \"name_value\": \"*.acme.test\\ncareers.acme.test\"}, {\"entry_timestamp\": \"2026-11-20T10:00:00.123\", \"name_value\": \"careers.acme.test\\napi.eu.acme.test\\nBAD_NAME.acme.test\"}, {\"not_before\": \"bad\", \"name_value\": \"x.acme.test\"}, {\"not_before\": \"2026-11-28T00:00:00\", \"name_value\": \"status.acme.test other.test\"}]",
+    "domain": "acme.test"
+   },
+   "out": [
+    {
+     "name": "api.eu.acme.test",
+     "first": "2026-11-20T10:00:00.123Z"
+    },
+    {
+     "name": "careers.acme.test",
+     "first": "2025-01-01T00:00:00.000Z"
+    },
+    {
+     "name": "shop.acme.test",
+     "first": "2026-11-25T00:00:00.000Z"
+    },
+    {
+     "name": "status.acme.test",
+     "first": "2026-11-28T00:00:00.000Z"
+    },
+    {
+     "name": "www.acme.test",
+     "first": "2026-11-25T00:00:00.000Z"
+    }
+   ]
+  },
+  {
+   "in": {
+    "body": "",
+    "domain": "acme.test"
+   },
+   "out": []
+  },
+  {
+   "in": {
+    "body": "<html>",
+    "domain": "acme.test"
+   },
+   "out": {
+    "error": "crt.sh sent an answer that isn't JSON (it may be overloaded)."
+   }
+  },
+  {
+   "in": {
+    "body": "{}",
+    "domain": "acme.test"
+   },
+   "out": []
+  }
+ ],
+ "subdomainMeaning": [
+  {
+   "in": {
+    "name": "shop.acme.test",
+    "domain": "acme.test"
+   },
+   "out": {
+    "kind": "expansion",
+    "strength": 0.6,
+    "what": "an online shop"
+   }
+  },
+  {
+   "in": {
+    "name": "jobs.acme.test",
+    "domain": "acme.test"
+   },
+   "out": {
+    "kind": "hiring",
+    "strength": 0.6,
+    "what": "a careers site"
+   }
+  },
+  {
+   "in": {
+    "name": "api.eu.acme.test",
+    "domain": "acme.test"
+   },
+   "out": null
+  },
+  {
+   "in": {
+    "name": "my.acme.test",
+    "domain": "acme.test"
+   },
+   "out": {
+    "kind": "news",
+    "strength": 0.55,
+    "what": "a web app or customer portal"
+   }
+  },
+  {
+   "in": {
+    "name": "status.acme.test",
+    "domain": "acme.test"
+   },
+   "out": {
+    "kind": "website_change",
+    "strength": 0.45,
+    "what": "a new public site"
+   }
+  },
+  {
+   "in": {
+    "name": "foo.acme.test",
+    "domain": "acme.test"
+   },
+   "out": null
+  },
+  {
+   "in": {
+    "name": "docs.acme.test",
+    "domain": "acme.test"
+   },
+   "out": {
+    "kind": "news",
+    "strength": 0.55,
+    "what": "an API or developer docs"
+   }
+  }
+ ],
+ "crtShSignals": [
+  {
+   "in": {
+    "names": [
+     {
+      "name": "api.eu.acme.test",
+      "first": "2026-11-20T10:00:00.123Z"
+     },
+     {
+      "name": "careers.acme.test",
+      "first": "2025-01-01T00:00:00.000Z"
+     },
+     {
+      "name": "shop.acme.test",
+      "first": "2026-11-25T00:00:00.000Z"
+     },
+     {
+      "name": "status.acme.test",
+      "first": "2026-11-28T00:00:00.000Z"
+     },
+     {
+      "name": "app.acme.test",
+      "first": "2026-11-29T00:00:00.000Z"
+     },
+     {
+      "name": "blog.acme.test",
+      "first": "2026-11-29T00:00:00.000Z"
+     }
+    ],
+    "prev": null,
+    "domain": "acme.test",
+    "now": 1796119200000
+   },
+   "out": [
+    {
+     "kind": "expansion",
+     "title": "New subdomain shop.acme.test: likely an online shop (first certificate 2026-11-25, crt.sh)",
+     "reason": "New subdomain: shop.acme.test",
+     "detail": {
+      "subdomain": "shop.acme.test",
+      "first_certificate": "2026-11-25T00:00:00.000Z",
+      "meaning": "an online shop",
+      "domain": "acme.test"
+     },
+     "strength": 0.6,
+     "eventAt": "2026-11-25T00:00:00.000Z",
+     "source": "crtsh",
+     "sourceUrl": "https://crt.sh/?q=shop.acme.test",
+     "dedupeKey": "crtsh:shop.acme.test"
+    },
+    {
+     "kind": "news",
+     "title": "New subdomain app.acme.test: likely a web app or customer portal (first certificate 2026-11-29, crt.sh)",
+     "reason": "New subdomain: app.acme.test",
+     "detail": {
+      "subdomain": "app.acme.test",
+      "first_certificate": "2026-11-29T00:00:00.000Z",
+      "meaning": "a web app or customer portal",
+      "domain": "acme.test"
+     },
+     "strength": 0.55,
+     "eventAt": "2026-11-29T00:00:00.000Z",
+     "source": "crtsh",
+     "sourceUrl": "https://crt.sh/?q=app.acme.test",
+     "dedupeKey": "crtsh:app.acme.test"
+    },
+    {
+     "kind": "website_change",
+     "title": "New subdomain status.acme.test: likely a new public site (first certificate 2026-11-28, crt.sh)",
+     "reason": "New subdomain: status.acme.test",
+     "detail": {
+      "subdomain": "status.acme.test",
+      "first_certificate": "2026-11-28T00:00:00.000Z",
+      "meaning": "a new public site",
+      "domain": "acme.test"
+     },
+     "strength": 0.45,
+     "eventAt": "2026-11-28T00:00:00.000Z",
+     "source": "crtsh",
+     "sourceUrl": "https://crt.sh/?q=status.acme.test",
+     "dedupeKey": "crtsh:status.acme.test"
+    }
+   ]
+  },
+  {
+   "in": {
+    "names": [
+     {
+      "name": "api.eu.acme.test",
+      "first": "2026-11-20T10:00:00.123Z"
+     },
+     {
+      "name": "careers.acme.test",
+      "first": "2025-01-01T00:00:00.000Z"
+     },
+     {
+      "name": "shop.acme.test",
+      "first": "2026-11-25T00:00:00.000Z"
+     },
+     {
+      "name": "status.acme.test",
+      "first": "2026-11-28T00:00:00.000Z"
+     },
+     {
+      "name": "app.acme.test",
+      "first": "2026-11-29T00:00:00.000Z"
+     },
+     {
+      "name": "blog.acme.test",
+      "first": "2026-11-29T00:00:00.000Z"
+     }
+    ],
+    "prev": {
+     "names": [
+      "shop.acme.test"
+     ],
+     "at": "x"
+    },
+    "domain": "acme.test",
+    "now": 1796119200000
+   },
+   "out": [
+    {
+     "kind": "hiring",
+     "title": "New subdomain careers.acme.test: likely a careers site (first certificate 2025-01-01, crt.sh)",
+     "reason": "New subdomain: careers.acme.test",
+     "detail": {
+      "subdomain": "careers.acme.test",
+      "first_certificate": "2025-01-01T00:00:00.000Z",
+      "meaning": "a careers site",
+      "domain": "acme.test"
+     },
+     "strength": 0.6,
+     "eventAt": "2025-01-01T00:00:00.000Z",
+     "source": "crtsh",
+     "sourceUrl": "https://crt.sh/?q=careers.acme.test",
+     "dedupeKey": "crtsh:careers.acme.test"
+    },
+    {
+     "kind": "news",
+     "title": "New subdomain app.acme.test: likely a web app or customer portal (first certificate 2026-11-29, crt.sh)",
+     "reason": "New subdomain: app.acme.test",
+     "detail": {
+      "subdomain": "app.acme.test",
+      "first_certificate": "2026-11-29T00:00:00.000Z",
+      "meaning": "a web app or customer portal",
+      "domain": "acme.test"
+     },
+     "strength": 0.55,
+     "eventAt": "2026-11-29T00:00:00.000Z",
+     "source": "crtsh",
+     "sourceUrl": "https://crt.sh/?q=app.acme.test",
+     "dedupeKey": "crtsh:app.acme.test"
+    },
+    {
+     "kind": "website_change",
+     "title": "New subdomain status.acme.test: likely a new public site (first certificate 2026-11-28, crt.sh)",
+     "reason": "New subdomain: status.acme.test",
+     "detail": {
+      "subdomain": "status.acme.test",
+      "first_certificate": "2026-11-28T00:00:00.000Z",
+      "meaning": "a new public site",
+      "domain": "acme.test"
+     },
+     "strength": 0.45,
+     "eventAt": "2026-11-28T00:00:00.000Z",
+     "source": "crtsh",
+     "sourceUrl": "https://crt.sh/?q=status.acme.test",
+     "dedupeKey": "crtsh:status.acme.test"
+    }
+   ]
+  }
+ ],
+ "crtShState": [
+  {
+   "in": {
+    "names": [
+     {
+      "name": "api.eu.acme.test",
+      "first": "2026-11-20T10:00:00.123Z"
+     },
+     {
+      "name": "careers.acme.test",
+      "first": "2025-01-01T00:00:00.000Z"
+     },
+     {
+      "name": "shop.acme.test",
+      "first": "2026-11-25T00:00:00.000Z"
+     },
+     {
+      "name": "status.acme.test",
+      "first": "2026-11-28T00:00:00.000Z"
+     },
+     {
+      "name": "app.acme.test",
+      "first": "2026-11-29T00:00:00.000Z"
+     },
+     {
+      "name": "blog.acme.test",
+      "first": "2026-11-29T00:00:00.000Z"
+     }
+    ],
+    "prev": {
+     "names": [
+      "old.acme.test",
+      "shop.acme.test"
+     ],
+     "at": "x"
+    },
+    "at": "2026-12-01T10:00:00.000Z"
+   },
+   "out": {
+    "names": [
+     "old.acme.test",
+     "shop.acme.test",
+     "api.eu.acme.test",
+     "careers.acme.test",
+     "status.acme.test",
+     "app.acme.test",
+     "blog.acme.test"
+    ],
+    "at": "2026-12-01T10:00:00.000Z"
+   }
+  },
+  {
+   "in": {
+    "names": [
+     {
+      "name": "n000.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n001.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n002.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n003.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n004.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n005.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n006.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n007.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n008.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n009.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n010.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n011.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n012.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n013.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n014.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n015.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n016.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n017.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n018.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n019.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n020.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n021.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n022.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n023.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n024.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n025.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n026.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n027.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n028.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n029.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n030.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n031.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n032.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n033.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n034.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n035.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n036.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n037.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n038.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n039.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n040.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n041.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n042.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n043.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n044.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n045.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n046.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n047.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n048.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n049.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n050.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n051.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n052.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n053.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n054.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n055.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n056.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n057.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n058.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n059.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n060.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n061.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n062.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n063.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n064.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n065.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n066.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n067.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n068.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n069.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n070.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n071.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n072.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n073.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n074.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n075.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n076.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n077.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n078.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n079.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n080.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n081.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n082.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n083.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n084.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n085.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n086.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n087.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n088.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n089.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n090.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n091.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n092.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n093.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n094.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n095.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n096.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n097.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n098.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n099.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n100.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n101.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n102.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n103.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n104.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n105.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n106.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n107.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n108.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n109.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n110.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n111.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n112.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n113.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n114.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n115.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n116.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n117.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n118.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n119.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n120.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n121.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n122.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n123.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n124.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n125.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n126.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n127.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n128.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n129.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n130.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n131.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n132.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n133.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n134.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n135.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n136.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n137.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n138.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n139.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n140.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n141.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n142.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n143.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n144.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n145.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n146.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n147.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n148.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n149.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n150.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n151.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n152.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n153.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n154.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n155.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n156.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n157.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n158.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n159.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n160.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n161.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n162.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n163.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n164.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n165.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n166.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n167.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n168.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n169.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n170.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n171.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n172.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n173.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n174.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n175.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n176.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n177.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n178.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n179.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n180.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n181.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n182.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n183.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n184.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n185.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n186.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n187.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n188.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n189.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n190.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n191.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n192.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n193.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n194.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n195.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n196.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n197.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n198.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n199.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n200.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n201.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n202.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n203.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n204.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n205.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n206.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n207.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n208.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n209.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n210.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n211.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n212.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n213.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n214.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n215.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n216.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n217.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n218.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n219.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n220.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n221.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n222.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n223.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n224.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n225.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n226.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n227.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n228.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n229.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n230.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n231.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n232.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n233.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n234.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n235.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n236.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n237.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n238.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n239.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n240.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n241.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n242.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n243.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n244.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n245.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n246.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n247.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n248.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n249.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n250.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n251.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n252.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n253.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n254.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n255.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n256.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n257.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n258.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n259.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n260.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n261.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n262.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n263.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n264.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n265.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n266.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n267.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n268.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n269.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n270.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n271.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n272.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n273.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n274.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n275.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n276.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n277.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n278.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n279.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n280.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n281.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n282.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n283.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n284.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n285.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n286.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n287.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n288.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n289.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n290.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n291.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n292.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n293.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n294.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n295.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n296.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n297.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n298.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n299.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n300.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n301.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n302.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n303.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n304.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n305.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n306.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n307.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n308.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n309.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n310.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n311.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n312.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n313.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n314.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n315.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n316.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n317.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n318.acme.test",
+      "first": "x"
+     },
+     {
+      "name": "n319.acme.test",
+      "first": "x"
+     }
+    ],
+    "prev": null,
+    "at": "2026-12-01T10:00:00.000Z"
+   },
+   "out": {
+    "names": [
+     "n020.acme.test",
+     "n021.acme.test",
+     "n022.acme.test",
+     "n023.acme.test",
+     "n024.acme.test",
+     "n025.acme.test",
+     "n026.acme.test",
+     "n027.acme.test",
+     "n028.acme.test",
+     "n029.acme.test",
+     "n030.acme.test",
+     "n031.acme.test",
+     "n032.acme.test",
+     "n033.acme.test",
+     "n034.acme.test",
+     "n035.acme.test",
+     "n036.acme.test",
+     "n037.acme.test",
+     "n038.acme.test",
+     "n039.acme.test",
+     "n040.acme.test",
+     "n041.acme.test",
+     "n042.acme.test",
+     "n043.acme.test",
+     "n044.acme.test",
+     "n045.acme.test",
+     "n046.acme.test",
+     "n047.acme.test",
+     "n048.acme.test",
+     "n049.acme.test",
+     "n050.acme.test",
+     "n051.acme.test",
+     "n052.acme.test",
+     "n053.acme.test",
+     "n054.acme.test",
+     "n055.acme.test",
+     "n056.acme.test",
+     "n057.acme.test",
+     "n058.acme.test",
+     "n059.acme.test",
+     "n060.acme.test",
+     "n061.acme.test",
+     "n062.acme.test",
+     "n063.acme.test",
+     "n064.acme.test",
+     "n065.acme.test",
+     "n066.acme.test",
+     "n067.acme.test",
+     "n068.acme.test",
+     "n069.acme.test",
+     "n070.acme.test",
+     "n071.acme.test",
+     "n072.acme.test",
+     "n073.acme.test",
+     "n074.acme.test",
+     "n075.acme.test",
+     "n076.acme.test",
+     "n077.acme.test",
+     "n078.acme.test",
+     "n079.acme.test",
+     "n080.acme.test",
+     "n081.acme.test",
+     "n082.acme.test",
+     "n083.acme.test",
+     "n084.acme.test",
+     "n085.acme.test",
+     "n086.acme.test",
+     "n087.acme.test",
+     "n088.acme.test",
+     "n089.acme.test",
+     "n090.acme.test",
+     "n091.acme.test",
+     "n092.acme.test",
+     "n093.acme.test",
+     "n094.acme.test",
+     "n095.acme.test",
+     "n096.acme.test",
+     "n097.acme.test",
+     "n098.acme.test",
+     "n099.acme.test",
+     "n100.acme.test",
+     "n101.acme.test",
+     "n102.acme.test",
+     "n103.acme.test",
+     "n104.acme.test",
+     "n105.acme.test",
+     "n106.acme.test",
+     "n107.acme.test",
+     "n108.acme.test",
+     "n109.acme.test",
+     "n110.acme.test",
+     "n111.acme.test",
+     "n112.acme.test",
+     "n113.acme.test",
+     "n114.acme.test",
+     "n115.acme.test",
+     "n116.acme.test",
+     "n117.acme.test",
+     "n118.acme.test",
+     "n119.acme.test",
+     "n120.acme.test",
+     "n121.acme.test",
+     "n122.acme.test",
+     "n123.acme.test",
+     "n124.acme.test",
+     "n125.acme.test",
+     "n126.acme.test",
+     "n127.acme.test",
+     "n128.acme.test",
+     "n129.acme.test",
+     "n130.acme.test",
+     "n131.acme.test",
+     "n132.acme.test",
+     "n133.acme.test",
+     "n134.acme.test",
+     "n135.acme.test",
+     "n136.acme.test",
+     "n137.acme.test",
+     "n138.acme.test",
+     "n139.acme.test",
+     "n140.acme.test",
+     "n141.acme.test",
+     "n142.acme.test",
+     "n143.acme.test",
+     "n144.acme.test",
+     "n145.acme.test",
+     "n146.acme.test",
+     "n147.acme.test",
+     "n148.acme.test",
+     "n149.acme.test",
+     "n150.acme.test",
+     "n151.acme.test",
+     "n152.acme.test",
+     "n153.acme.test",
+     "n154.acme.test",
+     "n155.acme.test",
+     "n156.acme.test",
+     "n157.acme.test",
+     "n158.acme.test",
+     "n159.acme.test",
+     "n160.acme.test",
+     "n161.acme.test",
+     "n162.acme.test",
+     "n163.acme.test",
+     "n164.acme.test",
+     "n165.acme.test",
+     "n166.acme.test",
+     "n167.acme.test",
+     "n168.acme.test",
+     "n169.acme.test",
+     "n170.acme.test",
+     "n171.acme.test",
+     "n172.acme.test",
+     "n173.acme.test",
+     "n174.acme.test",
+     "n175.acme.test",
+     "n176.acme.test",
+     "n177.acme.test",
+     "n178.acme.test",
+     "n179.acme.test",
+     "n180.acme.test",
+     "n181.acme.test",
+     "n182.acme.test",
+     "n183.acme.test",
+     "n184.acme.test",
+     "n185.acme.test",
+     "n186.acme.test",
+     "n187.acme.test",
+     "n188.acme.test",
+     "n189.acme.test",
+     "n190.acme.test",
+     "n191.acme.test",
+     "n192.acme.test",
+     "n193.acme.test",
+     "n194.acme.test",
+     "n195.acme.test",
+     "n196.acme.test",
+     "n197.acme.test",
+     "n198.acme.test",
+     "n199.acme.test",
+     "n200.acme.test",
+     "n201.acme.test",
+     "n202.acme.test",
+     "n203.acme.test",
+     "n204.acme.test",
+     "n205.acme.test",
+     "n206.acme.test",
+     "n207.acme.test",
+     "n208.acme.test",
+     "n209.acme.test",
+     "n210.acme.test",
+     "n211.acme.test",
+     "n212.acme.test",
+     "n213.acme.test",
+     "n214.acme.test",
+     "n215.acme.test",
+     "n216.acme.test",
+     "n217.acme.test",
+     "n218.acme.test",
+     "n219.acme.test",
+     "n220.acme.test",
+     "n221.acme.test",
+     "n222.acme.test",
+     "n223.acme.test",
+     "n224.acme.test",
+     "n225.acme.test",
+     "n226.acme.test",
+     "n227.acme.test",
+     "n228.acme.test",
+     "n229.acme.test",
+     "n230.acme.test",
+     "n231.acme.test",
+     "n232.acme.test",
+     "n233.acme.test",
+     "n234.acme.test",
+     "n235.acme.test",
+     "n236.acme.test",
+     "n237.acme.test",
+     "n238.acme.test",
+     "n239.acme.test",
+     "n240.acme.test",
+     "n241.acme.test",
+     "n242.acme.test",
+     "n243.acme.test",
+     "n244.acme.test",
+     "n245.acme.test",
+     "n246.acme.test",
+     "n247.acme.test",
+     "n248.acme.test",
+     "n249.acme.test",
+     "n250.acme.test",
+     "n251.acme.test",
+     "n252.acme.test",
+     "n253.acme.test",
+     "n254.acme.test",
+     "n255.acme.test",
+     "n256.acme.test",
+     "n257.acme.test",
+     "n258.acme.test",
+     "n259.acme.test",
+     "n260.acme.test",
+     "n261.acme.test",
+     "n262.acme.test",
+     "n263.acme.test",
+     "n264.acme.test",
+     "n265.acme.test",
+     "n266.acme.test",
+     "n267.acme.test",
+     "n268.acme.test",
+     "n269.acme.test",
+     "n270.acme.test",
+     "n271.acme.test",
+     "n272.acme.test",
+     "n273.acme.test",
+     "n274.acme.test",
+     "n275.acme.test",
+     "n276.acme.test",
+     "n277.acme.test",
+     "n278.acme.test",
+     "n279.acme.test",
+     "n280.acme.test",
+     "n281.acme.test",
+     "n282.acme.test",
+     "n283.acme.test",
+     "n284.acme.test",
+     "n285.acme.test",
+     "n286.acme.test",
+     "n287.acme.test",
+     "n288.acme.test",
+     "n289.acme.test",
+     "n290.acme.test",
+     "n291.acme.test",
+     "n292.acme.test",
+     "n293.acme.test",
+     "n294.acme.test",
+     "n295.acme.test",
+     "n296.acme.test",
+     "n297.acme.test",
+     "n298.acme.test",
+     "n299.acme.test",
+     "n300.acme.test",
+     "n301.acme.test",
+     "n302.acme.test",
+     "n303.acme.test",
+     "n304.acme.test",
+     "n305.acme.test",
+     "n306.acme.test",
+     "n307.acme.test",
+     "n308.acme.test",
+     "n309.acme.test",
+     "n310.acme.test",
+     "n311.acme.test",
+     "n312.acme.test",
+     "n313.acme.test",
+     "n314.acme.test",
+     "n315.acme.test",
+     "n316.acme.test",
+     "n317.acme.test",
+     "n318.acme.test",
+     "n319.acme.test"
+    ],
+    "at": "2026-12-01T10:00:00.000Z"
+   }
+  }
+ ],
+ "describeCrtSh": [
+  {
+   "in": {
+    "names": [
+     {
+      "name": "api.eu.acme.test",
+      "first": "2026-11-20T10:00:00.123Z"
+     },
+     {
+      "name": "careers.acme.test",
+      "first": "2025-01-01T00:00:00.000Z"
+     },
+     {
+      "name": "shop.acme.test",
+      "first": "2026-11-25T00:00:00.000Z"
+     },
+     {
+      "name": "status.acme.test",
+      "first": "2026-11-28T00:00:00.000Z"
+     },
+     {
+      "name": "app.acme.test",
+      "first": "2026-11-29T00:00:00.000Z"
+     },
+     {
+      "name": "blog.acme.test",
+      "first": "2026-11-29T00:00:00.000Z"
+     }
+    ],
+    "fresh": 2
+   },
+   "out": "6 subdomains in certificate logs (api, careers, shop, status, app, blog), 2 new."
+  },
+  {
+   "in": {
+    "names": [],
+    "fresh": 0
+   },
+   "out": "No subdomains in certificate logs."
+  },
+  {
+   "in": {
+    "names": [
+     {
+      "name": "api.eu.acme.test",
+      "first": "2026-11-20T10:00:00.123Z"
+     }
+    ],
+    "fresh": 0
+   },
+   "out": "1 subdomain in certificate logs (api)."
+  }
+ ],
+ "waybackDate": [
+  {
+   "in": "20240501120000",
+   "out": "2024-05-01T12:00:00Z"
+  },
+  {
+   "in": "20240501",
+   "out": "2024-05-01T00:00:00Z"
+  },
+  {
+   "in": "2024050112",
+   "out": "2024-05-01T12:00:00Z"
+  },
+  {
+   "in": "2024139912000",
+   "out": null
+  },
+  {
+   "in": "abc",
+   "out": null
+  }
+ ],
+ "cdxUrl": [
+  {
+   "in": {
+    "url": "https://acme.test/pricing/",
+    "now": 1796119200000
+   },
+   "out": "https://web.archive.org/cdx/search/cdx?url=acme.test%2Fpricing&output=json&fl=timestamp%2Cdigest%2Cstatuscode&filter=statuscode%3A200&collapse=timestamp%3A8&from=20231202&limit=1500"
+  },
+  {
+   "in": {
+    "url": "http://acme.test/team?x=1 y",
+    "now": 1796119200000
+   },
+   "out": "https://web.archive.org/cdx/search/cdx?url=acme.test%2Fteam%3Fx%3D1+y&output=json&fl=timestamp%2Cdigest%2Cstatuscode&filter=statuscode%3A200&collapse=timestamp%3A8&from=20231202&limit=1500"
+  }
+ ],
+ "parseCdx": [
+  {
+   "in": "[[\"timestamp\", \"digest\", \"statuscode\"], [\"20251201000000\", \"A\", \"200\"], [\"20240101000000\", \"A\", \"200\"], [\"20250601000000\", \"B\", \"200\"], [\"bad\", \"C\", \"200\"], [\"20261101000000\", \"C\", \"200\"], [\"20261120000000\", \"\", \"\"]]",
+   "out": [
+    {
+     "timestamp": "20240101000000",
+     "digest": "A"
+    },
+    {
+     "timestamp": "20250601000000",
+     "digest": "B"
+    },
+    {
+     "timestamp": "20251201000000",
+     "digest": "A"
+    },
+    {
+     "timestamp": "20261101000000",
+     "digest": "C"
+    }
+   ]
+  },
+  {
+   "in": "",
+   "out": []
+  },
+  {
+   "in": "[]",
+   "out": []
+  },
+  {
+   "in": "[[\"x\", \"y\"], [\"1\", \"2\"]]",
+   "out": []
+  }
+ ],
+ "summariseCaptures": [
+  {
+   "in": {
+    "kind": "pricing",
+    "url": "https://acme.test/pricing",
+    "caps": [
+     {
+      "timestamp": "20240101000000",
+      "digest": "A"
+     },
+     {
+      "timestamp": "20250601000000",
+      "digest": "B"
+     },
+     {
+      "timestamp": "20251201000000",
+      "digest": "B"
+     },
+     {
+      "timestamp": "20261101000000",
+      "digest": "C"
+     }
+    ]
+   },
+   "out": {
+    "kind": "pricing",
+    "url": "https://acme.test/pricing",
+    "captures": 4,
+    "first": "2024-01-01T00:00:00Z",
+    "last": "2026-11-01T00:00:00Z",
+    "changes": [
+     "20250601000000",
+     "20261101000000"
+    ],
+    "latest": {
+     "timestamp": "20261101000000",
+     "digest": "C"
+    },
+    "yearAgo": {
+     "timestamp": "20251201000000",
+     "digest": "B"
+    },
+    "dynamic": false
+   }
+  },
+  {
+   "in": {
+    "kind": "careers",
+    "url": "https://acme.test/careers",
+    "caps": [
+     {
+      "timestamp": "20260101000000",
+      "digest": "1"
+     },
+     {
+      "timestamp": "20260201000000",
+      "digest": "0"
+     },
+     {
+      "timestamp": "20260301000000",
+      "digest": "1"
+     },
+     {
+      "timestamp": "20260401000000",
+      "digest": "0"
+     },
+     {
+      "timestamp": "20260501000000",
+      "digest": "1"
+     },
+     {
+      "timestamp": "20260601000000",
+      "digest": "0"
+     },
+     {
+      "timestamp": "20260701000000",
+      "digest": "1"
+     },
+     {
+      "timestamp": "20260801000000",
+      "digest": "0"
+     },
+     {
+      "timestamp": "20260901000000",
+      "digest": "1"
+     },
+     {
+      "timestamp": "20261001000000",
+      "digest": "0"
+     },
+     {
+      "timestamp": "20261101000000",
+      "digest": "1"
+     }
+    ]
+   },
+   "out": {
+    "kind": "careers",
+    "url": "https://acme.test/careers",
+    "captures": 11,
+    "first": "2026-01-01T00:00:00Z",
+    "last": "2026-11-01T00:00:00Z",
+    "changes": [
+     "20260201000000",
+     "20260301000000",
+     "20260401000000",
+     "20260501000000",
+     "20260601000000",
+     "20260701000000",
+     "20260801000000",
+     "20260901000000",
+     "20261001000000",
+     "20261101000000"
+    ],
+    "latest": {
+     "timestamp": "20261101000000",
+     "digest": "1"
+    },
+    "yearAgo": {
+     "timestamp": "20260101000000",
+     "digest": "1"
+    },
+    "dynamic": true
+   }
+  },
+  {
+   "in": {
+    "kind": "team",
+    "url": "https://acme.test/team",
+    "caps": []
+   },
+   "out": {
+    "kind": "team",
+    "url": "https://acme.test/team",
+    "captures": 0,
+    "first": null,
+    "last": null,
+    "changes": [],
+    "latest": null,
+    "yearAgo": null,
+    "dynamic": false
+   }
+  }
+ ],
+ "waybackSignals": [
+  {
+   "in": {
+    "histories": [
+     {
+      "kind": "pricing",
+      "url": "https://acme.test/pricing",
+      "captures": 4,
+      "first": "2024-01-01T00:00:00Z",
+      "last": "2026-11-01T00:00:00Z",
+      "changes": [
+       "20250601000000",
+       "20261101000000"
+      ],
+      "latest": {
+       "timestamp": "20261101000000",
+       "digest": "C"
+      },
+      "yearAgo": {
+       "timestamp": "20251201000000",
+       "digest": "B"
+      },
+      "dynamic": false
+     },
+     {
+      "kind": "careers",
+      "url": "https://acme.test/careers",
+      "captures": 11,
+      "first": "2026-10-01T00:00:00Z",
+      "last": "2026-11-01T00:00:00Z",
+      "changes": [
+       "20261101000000"
+      ],
+      "latest": {
+       "timestamp": "20261101000000",
+       "digest": "1"
+      },
+      "yearAgo": null,
+      "dynamic": true,
+      "text": {
+       "at": "20261125000000",
+       "since": "20261001000000",
+       "changed": {
+        "before": "a",
+        "after": "b"
+       }
+      }
+     },
+     {
+      "kind": "team",
+      "url": "https://acme.test/team",
+      "captures": 0,
+      "first": null,
+      "last": null,
+      "changes": [],
+      "latest": null,
+      "yearAgo": null,
+      "dynamic": false
+     },
+     {
+      "kind": "about",
+      "url": "https://acme.test/about",
+      "captures": 3,
+      "first": "2024-01-01T00:00:00Z",
+      "last": "2024-02-01T00:00:00Z",
+      "changes": [],
+      "latest": {
+       "timestamp": "20240101000000",
+       "digest": "A"
+      },
+      "yearAgo": null,
+      "dynamic": true,
+      "text": {
+       "at": "20240201000000",
+       "since": null,
+       "changed": null
+      }
+     }
+    ],
+    "now": 1796119200000,
+    "team": {
+     "before": 5,
+     "after": 9,
+     "since": "2025-11-01T00:00:00Z"
+    }
+   },
+   "out": [
+    {
+     "kind": "website_change",
+     "title": "Pricing page changed (archived 2026-11-01, Wayback Machine)",
+     "reason": "Pricing page changed",
+     "detail": {
+      "page": "pricing",
+      "url": "https://acme.test/pricing",
+      "changed": "2026-11-01T00:00:00Z",
+      "changes": 2,
+      "captures": 4,
+      "first": "2024-01-01T00:00:00Z",
+      "last": "2026-11-01T00:00:00Z"
+     },
+     "strength": 0.55,
+     "eventAt": "2026-11-01T00:00:00Z",
+     "source": "wayback",
+     "sourceUrl": "https://web.archive.org/web/20261101000000/https://acme.test/pricing",
+     "dedupeKey": "wayback:pricing:20261101000000"
+    },
+    {
+     "kind": "website_change",
+     "title": "Careers page changed (archived copies of 2026-10-01 and 2026-11-25, Wayback Machine)",
+     "reason": "Careers page changed",
+     "detail": {
+      "page": "careers",
+      "url": "https://acme.test/careers",
+      "since": "2026-10-01T00:00:00Z",
+      "changed": "2026-11-25T00:00:00Z",
+      "before": "a",
+      "after": "b",
+      "captures": 11
+     },
+     "strength": 0.5,
+     "eventAt": "2026-11-25T00:00:00Z",
+     "source": "wayback",
+     "sourceUrl": "https://web.archive.org/web/20261125000000/https://acme.test/careers",
+     "dedupeKey": "wayback:careers:text:20261125000000"
+    },
+    {
+     "kind": "hiring",
+     "title": "Careers page appeared (first archived 2026-10-01, Wayback Machine)",
+     "reason": "Careers page appeared",
+     "detail": {
+      "page": "careers",
+      "url": "https://acme.test/careers",
+      "first": "2026-10-01T00:00:00Z",
+      "captures": 11
+     },
+     "strength": 0.6,
+     "eventAt": "2026-10-01T00:00:00Z",
+     "source": "wayback",
+     "sourceUrl": "https://acme.test/careers",
+     "dedupeKey": "wayback:careers_appeared:acme.test/careers"
+    },
+    {
+     "kind": "hiring",
+     "title": "Team page grew from 5 to 9 people since 2025-11-01 (Wayback Machine)",
+     "reason": "Team page grew from 5 to 9 people",
+     "detail": {
+      "page": "team",
+      "url": "https://acme.test/team",
+      "before": 5,
+      "after": 9,
+      "since": "2025-11-01T00:00:00Z"
+     },
+     "strength": 0.65,
+     "eventAt": "2026-12-01T10:00:00.000Z",
+     "source": "wayback",
+     "sourceUrl": "https://acme.test/team",
+     "dedupeKey": "wayback:team_grew:5-9"
+    }
+   ]
+  },
+  {
+   "in": {
+    "histories": [
+     {
+      "kind": "pricing",
+      "url": "https://acme.test/pricing",
+      "captures": 4,
+      "first": "2024-01-01T00:00:00Z",
+      "last": "2026-11-01T00:00:00Z",
+      "changes": [
+       "20250601000000",
+       "20261101000000"
+      ],
+      "latest": {
+       "timestamp": "20261101000000",
+       "digest": "C"
+      },
+      "yearAgo": {
+       "timestamp": "20251201000000",
+       "digest": "B"
+      },
+      "dynamic": false
+     },
+     {
+      "kind": "careers",
+      "url": "https://acme.test/careers",
+      "captures": 11,
+      "first": "2026-10-01T00:00:00Z",
+      "last": "2026-11-01T00:00:00Z",
+      "changes": [
+       "20261101000000"
+      ],
+      "latest": {
+       "timestamp": "20261101000000",
+       "digest": "1"
+      },
+      "yearAgo": null,
+      "dynamic": true,
+      "text": {
+       "at": "20261125000000",
+       "since": "20261001000000",
+       "changed": {
+        "before": "a",
+        "after": "b"
+       }
+      }
+     },
+     {
+      "kind": "team",
+      "url": "https://acme.test/team",
+      "captures": 0,
+      "first": null,
+      "last": null,
+      "changes": [],
+      "latest": null,
+      "yearAgo": null,
+      "dynamic": false
+     },
+     {
+      "kind": "about",
+      "url": "https://acme.test/about",
+      "captures": 3,
+      "first": "2024-01-01T00:00:00Z",
+      "last": "2024-02-01T00:00:00Z",
+      "changes": [],
+      "latest": {
+       "timestamp": "20240101000000",
+       "digest": "A"
+      },
+      "yearAgo": null,
+      "dynamic": true,
+      "text": {
+       "at": "20240201000000",
+       "since": null,
+       "changed": null
+      }
+     }
+    ],
+    "now": 1796119200000,
+    "team": {
+     "before": 5,
+     "after": 6,
+     "since": "x"
+    }
+   },
+   "out": [
+    {
+     "kind": "website_change",
+     "title": "Pricing page changed (archived 2026-11-01, Wayback Machine)",
+     "reason": "Pricing page changed",
+     "detail": {
+      "page": "pricing",
+      "url": "https://acme.test/pricing",
+      "changed": "2026-11-01T00:00:00Z",
+      "changes": 2,
+      "captures": 4,
+      "first": "2024-01-01T00:00:00Z",
+      "last": "2026-11-01T00:00:00Z"
+     },
+     "strength": 0.55,
+     "eventAt": "2026-11-01T00:00:00Z",
+     "source": "wayback",
+     "sourceUrl": "https://web.archive.org/web/20261101000000/https://acme.test/pricing",
+     "dedupeKey": "wayback:pricing:20261101000000"
+    },
+    {
+     "kind": "website_change",
+     "title": "Careers page changed (archived copies of 2026-10-01 and 2026-11-25, Wayback Machine)",
+     "reason": "Careers page changed",
+     "detail": {
+      "page": "careers",
+      "url": "https://acme.test/careers",
+      "since": "2026-10-01T00:00:00Z",
+      "changed": "2026-11-25T00:00:00Z",
+      "before": "a",
+      "after": "b",
+      "captures": 11
+     },
+     "strength": 0.5,
+     "eventAt": "2026-11-25T00:00:00Z",
+     "source": "wayback",
+     "sourceUrl": "https://web.archive.org/web/20261125000000/https://acme.test/careers",
+     "dedupeKey": "wayback:careers:text:20261125000000"
+    },
+    {
+     "kind": "hiring",
+     "title": "Careers page appeared (first archived 2026-10-01, Wayback Machine)",
+     "reason": "Careers page appeared",
+     "detail": {
+      "page": "careers",
+      "url": "https://acme.test/careers",
+      "first": "2026-10-01T00:00:00Z",
+      "captures": 11
+     },
+     "strength": 0.6,
+     "eventAt": "2026-10-01T00:00:00Z",
+     "source": "wayback",
+     "sourceUrl": "https://acme.test/careers",
+     "dedupeKey": "wayback:careers_appeared:acme.test/careers"
+    }
+   ]
+  },
+  {
+   "in": {
+    "histories": [],
+    "now": 1796119200000,
+    "team": null
+   },
+   "out": []
+  }
+ ],
+ "describeHistories": [
+  {
+   "in": [
+    {
+     "kind": "pricing",
+     "url": "https://acme.test/pricing",
+     "captures": 4,
+     "first": "2024-01-01T00:00:00Z",
+     "last": "2026-11-01T00:00:00Z",
+     "changes": [
+      "20250601000000",
+      "20261101000000"
+     ],
+     "latest": {
+      "timestamp": "20261101000000",
+      "digest": "C"
+     },
+     "yearAgo": {
+      "timestamp": "20251201000000",
+      "digest": "B"
+     },
+     "dynamic": false
+    },
+    {
+     "kind": "careers",
+     "url": "https://acme.test/careers",
+     "captures": 11,
+     "first": "2026-10-01T00:00:00Z",
+     "last": "2026-11-01T00:00:00Z",
+     "changes": [
+      "20261101000000"
+     ],
+     "latest": {
+      "timestamp": "20261101000000",
+      "digest": "1"
+     },
+     "yearAgo": null,
+     "dynamic": true,
+     "text": {
+      "at": "20261125000000",
+      "since": "20261001000000",
+      "changed": {
+       "before": "a",
+       "after": "b"
+      }
+     }
+    },
+    {
+     "kind": "team",
+     "url": "https://acme.test/team",
+     "captures": 0,
+     "first": null,
+     "last": null,
+     "changes": [],
+     "latest": null,
+     "yearAgo": null,
+     "dynamic": false
+    },
+    {
+     "kind": "about",
+     "url": "https://acme.test/about",
+     "captures": 3,
+     "first": "2024-01-01T00:00:00Z",
+     "last": "2024-02-01T00:00:00Z",
+     "changes": [],
+     "latest": {
+      "timestamp": "20240101000000",
+      "digest": "A"
+     },
+     "yearAgo": null,
+     "dynamic": true,
+     "text": {
+      "at": "20240201000000",
+      "since": null,
+      "changed": null
+     }
+    }
+   ],
+   "out": "Pricing page: 4 captures since 2024-01-01, changed 2 times (last 2026-11-01); Careers page: 11 captures since 2026-10-01, different on most captures (changing content); its text changed between 2026-10-01 and 2026-11-25; Team page: not archived; About page: 3 captures since 2024-01-01, different on most captures (changing content)."
+  },
+  {
+   "in": [],
+   "out": "No team, about, careers or pricing page to look up."
+  },
+  {
+   "in": [
+    {
+     "kind": "careers",
+     "url": "https://acme.test/careers",
+     "captures": 11,
+     "first": "2026-10-01T00:00:00Z",
+     "last": "2026-11-01T00:00:00Z",
+     "changes": [
+      "20261101000000"
+     ],
+     "latest": {
+      "timestamp": "20261101000000",
+      "digest": "1"
+     },
+     "yearAgo": null,
+     "dynamic": true,
+     "text": {
+      "at": "20261125000000",
+      "since": "20261001000000",
+      "changed": null
+     }
+    }
+   ],
+   "out": "Careers page: 11 captures since 2026-10-01, different on most captures (changing content); its text hasn't changed."
+  }
+ ],
+ "waybackState": [
+  {
+   "in": {
+    "histories": [
+     {
+      "kind": "pricing",
+      "url": "https://acme.test/pricing",
+      "captures": 4,
+      "first": "2024-01-01T00:00:00Z",
+      "last": "2026-11-01T00:00:00Z",
+      "changes": [
+       "20250601000000",
+       "20261101000000"
+      ],
+      "latest": {
+       "timestamp": "20261101000000",
+       "digest": "C"
+      },
+      "yearAgo": {
+       "timestamp": "20251201000000",
+       "digest": "B"
+      },
+      "dynamic": false
+     },
+     {
+      "kind": "careers",
+      "url": "https://acme.test/careers",
+      "captures": 11,
+      "first": "2026-10-01T00:00:00Z",
+      "last": "2026-11-01T00:00:00Z",
+      "changes": [
+       "20261101000000"
+      ],
+      "latest": {
+       "timestamp": "20261101000000",
+       "digest": "1"
+      },
+      "yearAgo": null,
+      "dynamic": true,
+      "text": {
+       "at": "20261125000000",
+       "since": "20261001000000",
+       "changed": {
+        "before": "a",
+        "after": "b"
+       }
+      }
+     },
+     {
+      "kind": "team",
+      "url": "https://acme.test/team",
+      "captures": 0,
+      "first": null,
+      "last": null,
+      "changes": [],
+      "latest": null,
+      "yearAgo": null,
+      "dynamic": false
+     },
+     {
+      "kind": "about",
+      "url": "https://acme.test/about",
+      "captures": 3,
+      "first": "2024-01-01T00:00:00Z",
+      "last": "2024-02-01T00:00:00Z",
+      "changes": [],
+      "latest": {
+       "timestamp": "20240101000000",
+       "digest": "A"
+      },
+      "yearAgo": null,
+      "dynamic": true,
+      "text": {
+       "at": "20240201000000",
+       "since": null,
+       "changed": null
+      }
+     }
+    ],
+    "team": {
+     "before": 5,
+     "after": 9,
+     "since": "2025-11-01T00:00:00Z"
+    },
+    "at": "2026-12-01T10:00:00.000Z"
+   },
+   "out": {
+    "pages": {
+     "pricing": {
+      "url": "https://acme.test/pricing",
+      "captures": 4,
+      "changes": 2,
+      "last_change": "2026-11-01T00:00:00Z"
+     },
+     "careers": {
+      "url": "https://acme.test/careers",
+      "captures": 11,
+      "changes": 1,
+      "last_change": "2026-11-01T00:00:00Z",
+      "dynamic": true,
+      "text_at": "20261125000000"
+     },
+     "team": {
+      "url": "https://acme.test/team",
+      "captures": 0,
+      "changes": 0,
+      "last_change": null
+     },
+     "about": {
+      "url": "https://acme.test/about",
+      "captures": 3,
+      "changes": 0,
+      "last_change": null,
+      "dynamic": true,
+      "text_at": "20240201000000"
+     }
+    },
+    "team": {
+     "before": 5,
+     "after": 9,
+     "since": "2025-11-01T00:00:00Z"
+    },
+    "at": "2026-12-01T10:00:00.000Z"
+   }
+  },
+  {
+   "in": {
+    "histories": [
+     {
+      "kind": "pricing",
+      "url": "https://acme.test/pricing",
+      "captures": 4,
+      "first": "2024-01-01T00:00:00Z",
+      "last": "2026-11-01T00:00:00Z",
+      "changes": [
+       "20250601000000",
+       "20261101000000"
+      ],
+      "latest": {
+       "timestamp": "20261101000000",
+       "digest": "C"
+      },
+      "yearAgo": {
+       "timestamp": "20251201000000",
+       "digest": "B"
+      },
+      "dynamic": false
+     }
+    ],
+    "team": null,
+    "at": "2026-12-01T10:00:00.000Z"
+   },
+   "out": {
+    "pages": {
+     "pricing": {
+      "url": "https://acme.test/pricing",
+      "captures": 4,
+      "changes": 2,
+      "last_change": "2026-11-01T00:00:00Z"
+     }
+    },
+    "at": "2026-12-01T10:00:00.000Z"
+   }
+  }
+ ],
+ "contentText": [
+  {
+   "in": "<html><head><title>x</title></head><body><nav><a>A</a><a>B</a><a>C</a></nav><div role='navigation'>skip</div><ul><li><a href=1>Product one here</a></li><li><a href=2>Product two here</a></li><li><a href=3>Product three</a></li></ul><p>Pricing $10/mo per user</p><div><a>x</a><a>y</a><a>z $5</a> long enough text for list min ok</div><p>&copy; 2024 Acme   aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa end</p></body></html>",
+   "out": {
+    "text": "Product one here Product two here Product three Pricing $10/mo per user x y z $5 long enough text for list min ok © Acme end",
+    "lists": [
+     "Product one here Product two here Product three"
+    ]
+   }
+  },
+  {
+   "in": "<p>hi<!-- c -->there</p><script>x</script>",
+   "out": {
+    "text": "hi there",
+    "lists": []
+   }
+  },
+  {
+   "in": "",
+   "out": {
+    "text": "",
+    "lists": []
+   }
+  }
+ ],
+ "withoutSiteWide": [
+  {
+   "in": {
+    "page": {
+     "text": "Menu one two three Body text Menu one two three",
+     "lists": [
+      "Menu one two three",
+      "Other"
+     ]
+    },
+    "home": {
+     "text": "",
+     "lists": [
+      "Menu one two three"
+     ]
+    }
+   },
+   "out": "Body text"
+  },
+  {
+   "in": {
+    "page": {
+     "text": "a  b",
+     "lists": []
+    },
+    "home": null
+   },
+   "out": "a  b"
+  }
+ ],
+ "govNameKeys": [
+  {
+   "in": "The Acme Corporation, Inc.",
+   "out": {
+    "strict": "the acme corp inc",
+    "base": "acme"
+   }
+  },
+  {
+   "in": "Café & Co Limited",
+   "out": {
+    "strict": "cafe and co ltd",
+    "base": "cafe and"
+   }
+  },
+  {
+   "in": "L L C Holdings",
+   "out": {
+    "strict": "llc holdings",
+    "base": "llc holdings"
+   }
+  },
+  {
+   "in": "A",
+   "out": {
+    "strict": "a",
+    "base": "a"
+   }
+  },
+  {
+   "in": "Smith and",
+   "out": {
+    "strict": "smith and",
+    "base": "smith and"
+   }
+  },
+  {
+   "in": "Foo Bar And Co",
+   "out": {
+    "strict": "foo bar and co",
+    "base": "foo bar"
+   }
+  }
+ ],
+ "sameCompanyName": [
+  {
+   "in": {
+    "names": [
+     "Acme Inc"
+    ],
+    "candidate": "ACME, INC."
+   },
+   "out": true
+  },
+  {
+   "in": {
+    "names": [
+     "Ab"
+    ],
+    "candidate": "Ab Ltd"
+   },
+   "out": false
+  },
+  {
+   "in": {
+    "names": [
+     "Acme"
+    ],
+    "candidate": "Acme Labs"
+   },
+   "out": false
+  }
+ ],
+ "govCountry": [
+  {
+   "in": "uk",
+   "out": "GB"
+  },
+  {
+   "in": "United States",
+   "out": "US"
+  },
+  {
+   "in": "de",
+   "out": "DE"
+  },
+  {
+   "in": "Germany",
+   "out": null
+  },
+  {
+   "in": "",
+   "out": null
+  },
+  {
+   "in": null,
+   "out": null
+  },
+  {
+   "in": "USA",
+   "out": "US"
+  }
+ ],
+ "govNames": [
+  {
+   "in": {
+    "name": "Acme",
+    "legalName": "ACME Inc"
+   },
+   "out": [
+    "ACME Inc",
+    "Acme"
+   ]
+  },
+  {
+   "in": {
+    "name": "Acme Inc",
+    "legalName": "acme inc."
+   },
+   "out": [
+    "acme inc."
+   ]
+  },
+  {
+   "in": {
+    "name": " A ",
+    "legalName": null
+   },
+   "out": []
+  }
+ ],
+ "parseUsRecipients": [
+  {
+   "in": {
+    "results": [
+     {
+      "name": "ACME INC",
+      "uei": "U1",
+      "amount": 100
+     },
+     {
+      "name": "ACME INC",
+      "uei": "U1",
+      "amount": "500"
+     },
+     {
+      "name": "Acme Incorporated",
+      "uei": "U2",
+      "amount": 50
+     },
+     {
+      "name": "Other",
+      "uei": "U3"
+     },
+     {
+      "uei": "U4",
+      "name": ""
+     }
+    ]
+   },
+   "out": [
+    {
+     "name": "ACME INC",
+     "uei": "U1",
+     "amount": 500
+    },
+    {
+     "name": "Acme Incorporated",
+     "uei": "U2",
+     "amount": 50
+    },
+    {
+     "name": "Other",
+     "uei": "U3",
+     "amount": 0
+    }
+   ]
+  },
+  {
+   "in": null,
+   "out": []
+  },
+  {
+   "in": {
+    "results": "x"
+   },
+   "out": []
+  }
+ ],
+ "pickUsRecipient": [
+  {
+   "in": {
+    "recipients": [
+     {
+      "name": "ACME INC",
+      "uei": "U1",
+      "amount": 500
+     },
+     {
+      "name": "Acme Incorporated",
+      "uei": "U2",
+      "amount": 50
+     }
+    ],
+    "c": {
+     "name": "Acme",
+     "country": "US"
+    }
+   },
+   "out": {
+    "recipient": {
+     "name": "ACME INC",
+     "uei": "U1",
+     "amount": 500
+    },
+    "match": "probable"
+   }
+  },
+  {
+   "in": {
+    "recipients": [
+     {
+      "name": "ACME INC",
+      "uei": "U1",
+      "amount": 500
+     }
+    ],
+    "c": {
+     "name": "Acme",
+     "country": "US"
+    }
+   },
+   "out": {
+    "recipient": {
+     "name": "ACME INC",
+     "uei": "U1",
+     "amount": 500
+    },
+    "match": "exact"
+   }
+  },
+  {
+   "in": {
+    "recipients": [
+     {
+      "name": "ACME INC",
+      "uei": "U1",
+      "amount": 500
+     },
+     {
+      "name": "Acme Incorporated",
+      "uei": "U2",
+      "amount": 50
+     }
+    ],
+    "c": {
+     "name": "Zed"
+    }
+   },
+   "out": null
+  }
+ ],
+ "parseUsAwards": [
+  {
+   "in": {
+    "body": {
+     "results": [
+      {
+       "Recipient UEI": "U1",
+       "generated_internal_id": "CONT_1",
+       "Recipient Name": "ACME",
+       "Award Amount": 1500000,
+       "Awarding Agency": "DoD",
+       "Awarding Sub Agency": "Army",
+       "Base Obligation Date": "2026-11-01",
+       "Description": "Widgets"
+      },
+      {
+       "Recipient UEI": "U2",
+       "generated_internal_id": "X"
+      },
+      {
+       "Recipient UEI": "U1",
+       "Start Date": "2026-10-01"
+      },
+      {
+       "Recipient UEI": "U1",
+       "generated_internal_id": "ASST 2",
+       "Award Amount": "12.5",
+       "Start Date": "2026-10-01"
+      }
+     ]
+    },
+    "uei": "U1",
+    "type": "contract",
+    "match": "exact"
+   },
+   "out": [
+    {
+     "source": "usaspending",
+     "id": "CONT_1",
+     "type": "contract",
+     "recipient": "ACME",
+     "amount": 1500000,
+     "currency": "USD",
+     "agency": "DoD",
+     "subAgency": "Army",
+     "date": "2026-11-01",
+     "title": "Widgets",
+     "url": "https://www.usaspending.gov/award/CONT_1",
+     "match": "exact"
+    },
+    {
+     "source": "usaspending",
+     "id": "ASST 2",
+     "type": "contract",
+     "recipient": "",
+     "amount": 12.5,
+     "currency": "USD",
+     "agency": null,
+     "subAgency": null,
+     "date": "2026-10-01",
+     "title": null,
+     "url": "https://www.usaspending.gov/award/ASST%202",
+     "match": "exact"
+    }
+   ]
+  }
+ ],
+ "usAwardsQuery": [
+  {
+   "in": {
+    "uei": "U1",
+    "type": "contract",
+    "now": 1796119200000
+   },
+   "out": {
+    "filters": {
+     "recipient_search_text": [
+      "U1"
+     ],
+     "award_type_codes": [
+      "A",
+      "B",
+      "C",
+      "D"
+     ],
+     "time_period": [
+      {
+       "start_date": "2025-12-01",
+       "end_date": "2026-12-01",
+       "date_type": "new_awards_only"
+      }
+     ]
+    },
+    "fields": [
+     "Award ID",
+     "Recipient Name",
+     "Recipient UEI",
+     "Award Amount",
+     "Awarding Agency",
+     "Awarding Sub Agency",
+     "Start Date",
+     "Base Obligation Date",
+     "Description",
+     "generated_internal_id"
+    ],
+    "sort": "Base Obligation Date",
+    "order": "desc",
+    "limit": 25,
+    "page": 1
+   }
+  },
+  {
+   "in": {
+    "uei": "U1",
+    "type": "grant",
+    "now": 1796119200000
+   },
+   "out": {
+    "filters": {
+     "recipient_search_text": [
+      "U1"
+     ],
+     "award_type_codes": [
+      "02",
+      "03",
+      "04",
+      "05"
+     ],
+     "time_period": [
+      {
+       "start_date": "2025-12-01",
+       "end_date": "2026-12-01",
+       "date_type": "new_awards_only"
+      }
+     ]
+    },
+    "fields": [
+     "Award ID",
+     "Recipient Name",
+     "Recipient UEI",
+     "Award Amount",
+     "Awarding Agency",
+     "Awarding Sub Agency",
+     "Start Date",
+     "Description",
+     "generated_internal_id"
+    ],
+    "sort": "Start Date",
+    "order": "desc",
+    "limit": 25,
+    "page": 1
+   }
+  }
+ ],
+ "parseContractsFinder": [
+  {
+   "in": {
+    "body": {
+     "noticeList": [
+      {
+       "item": {
+        "id": "abc-1",
+        "awardedSupplier": "Other Ltd; ACME LIMITED",
+        "awardedValue": 250000,
+        "organisationName": "NHS &amp; Co",
+        "awardedDate": "2026-11-02T00:00:00",
+        "title": "Cleaning &amp; more"
+       }
+      },
+      {
+       "item": {
+        "id": "abc-2",
+        "awardedSupplier": "Nobody"
+       }
+      },
+      {
+       "item": {
+        "id": "abc-3",
+        "awardedSupplier": "Acme Ltd",
+        "awardedValue": 0,
+        "publishedDate": "2026-10-05T10:00:00"
+       }
+      }
+     ]
+    },
+    "c": {
+     "name": "Acme",
+     "country": "GB"
+    }
+   },
+   "out": [
+    {
+     "source": "contracts_finder",
+     "id": "abc-1",
+     "type": "contract",
+     "recipient": "ACME LIMITED",
+     "amount": 250000,
+     "currency": "GBP",
+     "agency": "NHS & Co",
+     "subAgency": null,
+     "date": "2026-11-02",
+     "title": "Cleaning & more",
+     "url": "https://www.contractsfinder.service.gov.uk/Notice/abc-1",
+     "match": "exact"
+    },
+    {
+     "source": "contracts_finder",
+     "id": "abc-3",
+     "type": "contract",
+     "recipient": "Acme Ltd",
+     "amount": null,
+     "currency": "GBP",
+     "agency": null,
+     "subAgency": null,
+     "date": "2026-10-05",
+     "title": null,
+     "url": "https://www.contractsfinder.service.gov.uk/Notice/abc-3",
+     "match": "exact"
+    }
+   ]
+  },
+  {
+   "in": {
+    "body": {
+     "noticeList": [
+      {
+       "item": {
+        "id": "abc-1",
+        "awardedSupplier": "Other Ltd; ACME LIMITED",
+        "awardedValue": 250000,
+        "organisationName": "NHS &amp; Co",
+        "awardedDate": "2026-11-02T00:00:00",
+        "title": "Cleaning &amp; more"
+       }
+      },
+      {
+       "item": {
+        "id": "abc-2",
+        "awardedSupplier": "Nobody"
+       }
+      },
+      {
+       "item": {
+        "id": "abc-3",
+        "awardedSupplier": "Acme Ltd",
+        "awardedValue": 0,
+        "publishedDate": "2026-10-05T10:00:00"
+       }
+      }
+     ]
+    },
+    "c": {
+     "name": "Acme"
+    }
+   },
+   "out": [
+    {
+     "source": "contracts_finder",
+     "id": "abc-1",
+     "type": "contract",
+     "recipient": "ACME LIMITED",
+     "amount": 250000,
+     "currency": "GBP",
+     "agency": "NHS & Co",
+     "subAgency": null,
+     "date": "2026-11-02",
+     "title": "Cleaning & more",
+     "url": "https://www.contractsfinder.service.gov.uk/Notice/abc-1",
+     "match": "probable"
+    },
+    {
+     "source": "contracts_finder",
+     "id": "abc-3",
+     "type": "contract",
+     "recipient": "Acme Ltd",
+     "amount": null,
+     "currency": "GBP",
+     "agency": null,
+     "subAgency": null,
+     "date": "2026-10-05",
+     "title": null,
+     "url": "https://www.contractsfinder.service.gov.uk/Notice/abc-3",
+     "match": "probable"
+    }
+   ]
+  }
+ ],
+ "formatAmount": [
+  {
+   "in": {
+    "amount": null,
+    "currency": "USD"
+   },
+   "out": null
+  },
+  {
+   "in": {
+    "amount": 0,
+    "currency": "USD"
+   },
+   "out": null
+  },
+  {
+   "in": {
+    "amount": 1500000,
+    "currency": "USD"
+   },
+   "out": "$1.5M"
+  },
+  {
+   "in": {
+    "amount": 2000000000,
+    "currency": "GBP"
+   },
+   "out": "£2B"
+  },
+  {
+   "in": {
+    "amount": 1234.5,
+    "currency": "GBP"
+   },
+   "out": "£1,235"
+  },
+  {
+   "in": {
+    "amount": 999999,
+    "currency": "USD"
+   },
+   "out": "$999,999"
+  },
+  {
+   "in": {
+    "amount": 1250000000,
+    "currency": "USD"
+   },
+   "out": "$1.3B"
+  }
+ ],
+ "govSignals": [
+  {
+   "in": {
+    "awards": [
+     {
+      "source": "usaspending",
+      "id": "CONT_1",
+      "type": "contract",
+      "recipient": "ACME",
+      "amount": 1500000,
+      "currency": "USD",
+      "agency": "DoD",
+      "subAgency": "Army",
+      "date": "2026-11-01",
+      "title": "W",
+      "url": "https://u/1",
+      "match": "exact"
+     },
+     {
+      "source": "contracts_finder",
+      "id": "abc-1",
+      "type": "contract",
+      "recipient": "ACME",
+      "amount": null,
+      "currency": "GBP",
+      "agency": null,
+      "subAgency": null,
+      "date": "2026-11-20",
+      "title": null,
+      "url": "https://c/1",
+      "match": "probable"
+     },
+     {
+      "source": "usaspending",
+      "id": "OLD",
+      "type": "grant",
+      "recipient": "ACME",
+      "amount": 5000,
+      "currency": "USD",
+      "agency": "NSF",
+      "subAgency": "NSF",
+      "date": "2025-01-01",
+      "title": null,
+      "url": "https://u/2",
+      "match": "exact"
+     },
+     {
+      "source": "usaspending",
+      "id": "ND",
+      "type": "grant",
+      "recipient": "ACME",
+      "amount": 120000,
+      "currency": "USD",
+      "agency": "NSF",
+      "subAgency": null,
+      "date": null,
+      "title": null,
+      "url": "https://u/3",
+      "match": "exact"
+     }
+    ],
+    "prev": null,
+    "now": 1796119200000
+   },
+   "out": [
+    {
+     "kind": "budget",
+     "title": "Probable match: Won a contract from a public body (Contracts Finder)",
+     "reason": "Won a government contract",
+     "detail": {
+      "award_id": "abc-1",
+      "type": "contract",
+      "amount": null,
+      "currency": "GBP",
+      "agency": null,
+      "sub_agency": null,
+      "recipient": "ACME",
+      "date": "2026-11-20",
+      "title": null,
+      "match": "probable"
+     },
+     "strength": 0.36,
+     "eventAt": "2026-11-20T00:00:00.000Z",
+     "source": "contracts_finder",
+     "sourceUrl": "https://c/1",
+     "dedupeKey": "contracts_finder:abc-1"
+    },
+    {
+     "kind": "budget",
+     "title": "Won a $1.5M contract from DoD (Army) (USAspending.gov)",
+     "reason": "Won a $1.5M government contract",
+     "detail": {
+      "award_id": "CONT_1",
+      "type": "contract",
+      "amount": 1500000,
+      "currency": "USD",
+      "agency": "DoD",
+      "sub_agency": "Army",
+      "recipient": "ACME",
+      "date": "2026-11-01",
+      "title": "W",
+      "match": "exact"
+     },
+     "strength": 0.8,
+     "eventAt": "2026-11-01T00:00:00.000Z",
+     "source": "usaspending",
+     "sourceUrl": "https://u/1",
+     "dedupeKey": "usaspending:CONT_1"
+    }
+   ]
+  },
+  {
+   "in": {
+    "awards": [
+     {
+      "source": "usaspending",
+      "id": "CONT_1",
+      "type": "contract",
+      "recipient": "ACME",
+      "amount": 1500000,
+      "currency": "USD",
+      "agency": "DoD",
+      "subAgency": "Army",
+      "date": "2026-11-01",
+      "title": "W",
+      "url": "https://u/1",
+      "match": "exact"
+     },
+     {
+      "source": "contracts_finder",
+      "id": "abc-1",
+      "type": "contract",
+      "recipient": "ACME",
+      "amount": null,
+      "currency": "GBP",
+      "agency": null,
+      "subAgency": null,
+      "date": "2026-11-20",
+      "title": null,
+      "url": "https://c/1",
+      "match": "probable"
+     },
+     {
+      "source": "usaspending",
+      "id": "OLD",
+      "type": "grant",
+      "recipient": "ACME",
+      "amount": 5000,
+      "currency": "USD",
+      "agency": "NSF",
+      "subAgency": "NSF",
+      "date": "2025-01-01",
+      "title": null,
+      "url": "https://u/2",
+      "match": "exact"
+     },
+     {
+      "source": "usaspending",
+      "id": "ND",
+      "type": "grant",
+      "recipient": "ACME",
+      "amount": 120000,
+      "currency": "USD",
+      "agency": "NSF",
+      "subAgency": null,
+      "date": null,
+      "title": null,
+      "url": "https://u/3",
+      "match": "exact"
+     }
+    ],
+    "prev": {
+     "awards": [
+      "usaspending:CONT_1"
+     ],
+     "count_12m": 1,
+     "total_usd_12m": 0,
+     "total_gbp_12m": 0,
+     "at": "x"
+    },
+    "now": 1796119200000
+   },
+   "out": [
+    {
+     "kind": "budget",
+     "title": "Won a $120,000 grant from NSF (USAspending.gov)",
+     "reason": "Won a $120,000 government grant",
+     "detail": {
+      "award_id": "ND",
+      "type": "grant",
+      "amount": 120000,
+      "currency": "USD",
+      "agency": "NSF",
+      "sub_agency": null,
+      "recipient": "ACME",
+      "date": null,
+      "title": null,
+      "match": "exact"
+     },
+     "strength": 0.7,
+     "eventAt": null,
+     "source": "usaspending",
+     "sourceUrl": "https://u/3",
+     "dedupeKey": "usaspending:ND"
+    },
+    {
+     "kind": "budget",
+     "title": "Probable match: Won a contract from a public body (Contracts Finder)",
+     "reason": "Won a government contract",
+     "detail": {
+      "award_id": "abc-1",
+      "type": "contract",
+      "amount": null,
+      "currency": "GBP",
+      "agency": null,
+      "sub_agency": null,
+      "recipient": "ACME",
+      "date": "2026-11-20",
+      "title": null,
+      "match": "probable"
+     },
+     "strength": 0.36,
+     "eventAt": "2026-11-20T00:00:00.000Z",
+     "source": "contracts_finder",
+     "sourceUrl": "https://c/1",
+     "dedupeKey": "contracts_finder:abc-1"
+    },
+    {
+     "kind": "budget",
+     "title": "Won a $5,000 grant from NSF (USAspending.gov)",
+     "reason": "Won a $5,000 government grant",
+     "detail": {
+      "award_id": "OLD",
+      "type": "grant",
+      "amount": 5000,
+      "currency": "USD",
+      "agency": "NSF",
+      "sub_agency": "NSF",
+      "recipient": "ACME",
+      "date": "2025-01-01",
+      "title": null,
+      "match": "exact"
+     },
+     "strength": 0.6,
+     "eventAt": "2025-01-01T00:00:00.000Z",
+     "source": "usaspending",
+     "sourceUrl": "https://u/2",
+     "dedupeKey": "usaspending:OLD"
+    }
+   ]
+  }
+ ],
+ "govState": [
+  {
+   "in": {
+    "awards": [
+     {
+      "source": "usaspending",
+      "id": "CONT_1",
+      "type": "contract",
+      "recipient": "ACME",
+      "amount": 1500000,
+      "currency": "USD",
+      "agency": "DoD",
+      "subAgency": "Army",
+      "date": "2026-11-01",
+      "title": "W",
+      "url": "https://u/1",
+      "match": "exact"
+     },
+     {
+      "source": "contracts_finder",
+      "id": "abc-1",
+      "type": "contract",
+      "recipient": "ACME",
+      "amount": null,
+      "currency": "GBP",
+      "agency": null,
+      "subAgency": null,
+      "date": "2026-11-20",
+      "title": null,
+      "url": "https://c/1",
+      "match": "probable"
+     },
+     {
+      "source": "usaspending",
+      "id": "OLD",
+      "type": "grant",
+      "recipient": "ACME",
+      "amount": 5000,
+      "currency": "USD",
+      "agency": "NSF",
+      "subAgency": "NSF",
+      "date": "2025-01-01",
+      "title": null,
+      "url": "https://u/2",
+      "match": "exact"
+     },
+     {
+      "source": "usaspending",
+      "id": "ND",
+      "type": "grant",
+      "recipient": "ACME",
+      "amount": 120000,
+      "currency": "USD",
+      "agency": "NSF",
+      "subAgency": null,
+      "date": null,
+      "title": null,
+      "url": "https://u/3",
+      "match": "exact"
+     }
+    ],
+    "prev": {
+     "awards": [
+      "a:1"
+     ],
+     "count_12m": 1,
+     "total_usd_12m": 0,
+     "total_gbp_12m": 0,
+     "at": "x"
+    },
+    "us": {
+     "name": "ACME",
+     "uei": "U1",
+     "match": "exact"
+    },
+    "at": "2026-12-01T10:00:00.000Z"
+   },
+   "out": {
+    "us": {
+     "name": "ACME",
+     "uei": "U1",
+     "match": "exact"
+    },
+    "awards": [
+     "a:1",
+     "usaspending:CONT_1",
+     "contracts_finder:abc-1",
+     "usaspending:OLD",
+     "usaspending:ND"
+    ],
+    "count_12m": 4,
+    "total_usd_12m": 1625000,
+    "total_gbp_12m": 0,
+    "at": "2026-12-01T10:00:00.000Z"
+   }
+  },
+  {
+   "in": {
+    "awards": [],
+    "prev": null,
+    "us": null,
+    "at": "2026-12-01T10:00:00.000Z"
+   },
+   "out": {
+    "us": null,
+    "awards": [],
+    "count_12m": 0,
+    "total_usd_12m": 0,
+    "total_gbp_12m": 0,
+    "at": "2026-12-01T10:00:00.000Z"
+   }
+  }
+ ],
+ "describeGov": [
+  {
+   "in": {
+    "awards": [
+     {
+      "source": "usaspending",
+      "id": "CONT_1",
+      "type": "contract",
+      "recipient": "ACME",
+      "amount": 1500000,
+      "currency": "USD",
+      "agency": "DoD",
+      "subAgency": "Army",
+      "date": "2026-11-01",
+      "title": "W",
+      "url": "https://u/1",
+      "match": "exact"
+     },
+     {
+      "source": "contracts_finder",
+      "id": "abc-1",
+      "type": "contract",
+      "recipient": "ACME",
+      "amount": null,
+      "currency": "GBP",
+      "agency": null,
+      "subAgency": null,
+      "date": "2026-11-20",
+      "title": null,
+      "url": "https://c/1",
+      "match": "probable"
+     },
+     {
+      "source": "usaspending",
+      "id": "OLD",
+      "type": "grant",
+      "recipient": "ACME",
+      "amount": 5000,
+      "currency": "USD",
+      "agency": "NSF",
+      "subAgency": "NSF",
+      "date": "2025-01-01",
+      "title": null,
+      "url": "https://u/2",
+      "match": "exact"
+     },
+     {
+      "source": "usaspending",
+      "id": "ND",
+      "type": "grant",
+      "recipient": "ACME",
+      "amount": 120000,
+      "currency": "USD",
+      "agency": "NSF",
+      "subAgency": null,
+      "date": null,
+      "title": null,
+      "url": "https://u/3",
+      "match": "exact"
+     }
+    ],
+    "checked": [
+     "USAspending.gov",
+     "Contracts Finder"
+    ],
+    "us": {
+     "name": "ACME",
+     "uei": "U1",
+     "match": "exact"
+    }
+   },
+   "out": "4 government awards in the last year, $1.6M in all (probable match); USAspending recipient ACME (UEI U1)."
+  },
+  {
+   "in": {
+    "awards": [],
+    "checked": [
+     "Contracts Finder"
+    ],
+    "us": null
+   },
+   "out": "No government contracts or grants in the last year (Contracts Finder)."
+  },
+  {
+   "in": {
+    "awards": [],
+    "checked": [],
+    "us": null
+   },
+   "out": "Not a US or UK company: no government awards to look up."
+  },
+  {
+   "in": {
+    "awards": [
+     {
+      "source": "contracts_finder",
+      "id": "abc-1",
+      "type": "contract",
+      "recipient": "ACME",
+      "amount": null,
+      "currency": "GBP",
+      "agency": null,
+      "subAgency": null,
+      "date": "2026-11-20",
+      "title": null,
+      "url": "https://c/1",
+      "match": "probable"
+     }
+    ],
+    "checked": [
+     "Contracts Finder"
+    ],
+    "us": null
+   },
+   "out": "1 government award in the last year (probable match)."
+  }
+ ],
+ "githubCandidates": [
+  {
+   "in": [
+    "https://github.com/acme",
+    "https://github.com/acme/repo",
+    "https://www.github.com/orgs/AcmeHQ/repositories",
+    "https://github.com/features",
+    "https://gitlab.com/acme",
+    "not a url",
+    "https://github.com/-bad",
+    "https://github.com/other/x",
+    "https://github.com/other/y"
+   ],
+   "out": [
+    {
+     "login": "acme",
+     "profile": true
+    },
+    {
+     "login": "acmehq",
+     "profile": true
+    },
+    {
+     "login": "other",
+     "profile": false
+    }
+   ]
+  },
+  {
+   "in": [],
+   "out": []
+  }
+ ],
+ "parseAccount": [
+  {
+   "in": {
+    "login": "acme",
+    "type": "Organization",
+    "name": " Acme ",
+    "blog": "https://acme.test",
+    "public_repos": 12,
+    "html_url": "https://github.com/acme"
+   },
+   "out": {
+    "login": "acme",
+    "type": "Organization",
+    "name": "Acme",
+    "blog": "https://acme.test",
+    "publicRepos": 12,
+    "url": "https://github.com/acme"
+   }
+  },
+  {
+   "in": {
+    "login": "x"
+   },
+   "out": {
+    "login": "x",
+    "type": "User",
+    "name": null,
+    "blog": null,
+    "publicRepos": 0,
+    "url": "https://github.com/x"
+   }
+  },
+  {
+   "in": null,
+   "out": null
+  },
+  {
+   "in": {
+    "name": "no login"
+   },
+   "out": null
+  }
+ ],
+ "parseRepos": [
+  {
+   "in": [
+    {
+     "name": "web",
+     "full_name": "acme/web",
+     "fork": false,
+     "archived": false,
+     "language": "TypeScript",
+     "size": 3000,
+     "stargazers_count": 50,
+     "pushed_at": "2026-11-25T00:00:00Z",
+     "created_at": "2026-11-20T00:00:00Z",
+     "html_url": "https://github.com/acme/web"
+    },
+    {
+     "name": "api",
+     "full_name": "acme/api",
+     "language": "Go",
+     "size": 1000,
+     "stargazers_count": 80,
+     "pushed_at": "2026-10-01T00:00:00Z",
+     "created_at": "2024-01-01T00:00:00Z"
+    },
+    {
+     "name": "fork",
+     "full_name": "acme/fork",
+     "fork": true,
+     "language": "C",
+     "size": 99999
+    },
+    {
+     "name": "old",
+     "full_name": "acme/old",
+     "archived": true,
+     "language": "Perl",
+     "size": 500,
+     "stargazers_count": 999,
+     "created_at": "2020-01-01T00:00:00Z"
+    },
+    {
+     "name": "tiny",
+     "full_name": "acme/tiny",
+     "language": "Shell",
+     "size": 0
+    },
+    {
+     "bad": 1
+    }
+   ],
+   "out": [
+    {
+     "name": "web",
+     "fullName": "acme/web",
+     "fork": false,
+     "archived": false,
+     "language": "TypeScript",
+     "size": 3000,
+     "stars": 50,
+     "pushedAt": "2026-11-25T00:00:00Z",
+     "createdAt": "2026-11-20T00:00:00Z",
+     "url": "https://github.com/acme/web"
+    },
+    {
+     "name": "api",
+     "fullName": "acme/api",
+     "fork": false,
+     "archived": false,
+     "language": "Go",
+     "size": 1000,
+     "stars": 80,
+     "pushedAt": "2026-10-01T00:00:00Z",
+     "createdAt": "2024-01-01T00:00:00Z",
+     "url": "https://github.com/acme/api"
+    },
+    {
+     "name": "fork",
+     "fullName": "acme/fork",
+     "fork": true,
+     "archived": false,
+     "language": "C",
+     "size": 99999,
+     "stars": 0,
+     "pushedAt": null,
+     "createdAt": null,
+     "url": "https://github.com/acme/fork"
+    },
+    {
+     "name": "old",
+     "fullName": "acme/old",
+     "fork": false,
+     "archived": true,
+     "language": "Perl",
+     "size": 500,
+     "stars": 999,
+     "pushedAt": null,
+     "createdAt": "2020-01-01T00:00:00Z",
+     "url": "https://github.com/acme/old"
+    },
+    {
+     "name": "tiny",
+     "fullName": "acme/tiny",
+     "fork": false,
+     "archived": false,
+     "language": "Shell",
+     "size": 0,
+     "stars": 0,
+     "pushedAt": null,
+     "createdAt": null,
+     "url": "https://github.com/acme/tiny"
+    }
+   ]
+  },
+  {
+   "in": {
+    "x": 1
+   },
+   "out": []
+  }
+ ],
+ "contributorCount": [
+  {
+   "in": {
+    "status": 204,
+    "body": null,
+    "link": null
+   },
+   "out": 0
+  },
+  {
+   "in": {
+    "status": 403,
+    "body": null,
+    "link": null
+   },
+   "out": null
+  },
+  {
+   "in": {
+    "status": 200,
+    "body": [
+     1
+    ],
+    "link": "<https://api.github.com/x?per_page=1&page=2>; rel=\"next\", <https://api.github.com/x?per_page=1&page=37>; rel=\"last\""
+   },
+   "out": 37
+  },
+  {
+   "in": {
+    "status": 200,
+    "body": [
+     1
+    ],
+    "link": null
+   },
+   "out": 1
+  },
+  {
+   "in": {
+    "status": 200,
+    "body": {},
+    "link": null
+   },
+   "out": null
+  }
+ ],
+ "accountIsCompany": [
+  {
+   "in": {
+    "account": {
+     "login": "acme",
+     "type": "Organization",
+     "name": "Acme",
+     "blog": "https://www.acme.test",
+     "publicRepos": 12,
+     "url": "https://github.com/acme"
+    },
+    "candidate": {
+     "login": "acme",
+     "profile": false
+    },
+    "company": {
+     "domain": "acme.test",
+     "name": null
+    }
+   },
+   "out": true
+  },
+  {
+   "in": {
+    "account": {
+     "login": "acme",
+     "type": "Organization",
+     "name": "Acme",
+     "blog": null,
+     "publicRepos": 12,
+     "url": "https://github.com/acme"
+    },
+    "candidate": {
+     "login": "acme",
+     "profile": true
+    },
+    "company": {
+     "domain": "x.test",
+     "name": "Acme Inc"
+    }
+   },
+   "out": true
+  },
+  {
+   "in": {
+    "account": {
+     "login": "acme",
+     "type": "Organization",
+     "name": "Acme",
+     "blog": null,
+     "publicRepos": 12,
+     "url": "https://github.com/acme"
+    },
+    "candidate": {
+     "login": "acme",
+     "profile": false
+    },
+    "company": {
+     "domain": "x.test",
+     "name": "Acme Inc"
+    }
+   },
+   "out": false
+  },
+  {
+   "in": {
+    "account": {
+     "login": "acme",
+     "type": "Organization",
+     "name": "Acme",
+     "blog": "https://shop.acme.test",
+     "publicRepos": 12,
+     "url": "https://github.com/acme"
+    },
+    "candidate": {
+     "login": "acme",
+     "profile": false
+    },
+    "company": {
+     "domain": "acme.test"
+    }
+   },
+   "out": true
+  }
+ ],
+ "topLanguages": [
+  {
+   "in": [
+    {
+     "name": "web",
+     "fullName": "acme/web",
+     "fork": false,
+     "archived": false,
+     "language": "TypeScript",
+     "size": 3000,
+     "stars": 50,
+     "pushedAt": "2026-11-25T00:00:00Z",
+     "createdAt": "2026-11-20T00:00:00Z",
+     "url": "https://github.com/acme/web"
+    },
+    {
+     "name": "api",
+     "fullName": "acme/api",
+     "fork": false,
+     "archived": false,
+     "language": "Go",
+     "size": 1000,
+     "stars": 80,
+     "pushedAt": "2026-10-01T00:00:00Z",
+     "createdAt": "2024-01-01T00:00:00Z",
+     "url": "https://github.com/acme/api"
+    },
+    {
+     "name": "fork",
+     "fullName": "acme/fork",
+     "fork": true,
+     "archived": false,
+     "language": "C",
+     "size": 99999,
+     "stars": 0,
+     "pushedAt": null,
+     "createdAt": null,
+     "url": "u"
+    },
+    {
+     "name": "old",
+     "fullName": "acme/old",
+     "fork": false,
+     "archived": true,
+     "language": "Perl",
+     "size": 500,
+     "stars": 999,
+     "pushedAt": null,
+     "createdAt": "2020-01-01T00:00:00Z",
+     "url": "u2"
+    },
+    {
+     "name": "tiny",
+     "fullName": "acme/tiny",
+     "fork": false,
+     "archived": false,
+     "language": "Shell",
+     "size": 0,
+     "stars": 0,
+     "pushedAt": null,
+     "createdAt": null,
+     "url": "u3"
+    }
+   ],
+   "out": [
+    {
+     "name": "TypeScript",
+     "share": 0.75
+    },
+    {
+     "name": "Go",
+     "share": 0.25
+    }
+   ]
+  },
+  {
+   "in": [],
+   "out": []
+  }
+ ],
+ "summariseRepos": [
+  {
+   "in": {
+    "account": {
+     "login": "acme",
+     "type": "Organization",
+     "name": "Acme",
+     "blog": "https://www.acme.test",
+     "publicRepos": 12,
+     "url": "https://github.com/acme"
+    },
+    "repos": [
+     {
+      "name": "web",
+      "fullName": "acme/web",
+      "fork": false,
+      "archived": false,
+      "language": "TypeScript",
+      "size": 3000,
+      "stars": 50,
+      "pushedAt": "2026-11-25T00:00:00Z",
+      "createdAt": "2026-11-20T00:00:00Z",
+      "url": "https://github.com/acme/web"
+     },
+     {
+      "name": "api",
+      "fullName": "acme/api",
+      "fork": false,
+      "archived": false,
+      "language": "Go",
+      "size": 1000,
+      "stars": 80,
+      "pushedAt": "2026-10-01T00:00:00Z",
+      "createdAt": "2024-01-01T00:00:00Z",
+      "url": "https://github.com/acme/api"
+     },
+     {
+      "name": "fork",
+      "fullName": "acme/fork",
+      "fork": true,
+      "archived": false,
+      "language": "C",
+      "size": 99999,
+      "stars": 0,
+      "pushedAt": null,
+      "createdAt": null,
+      "url": "u"
+     },
+     {
+      "name": "old",
+      "fullName": "acme/old",
+      "fork": false,
+      "archived": true,
+      "language": "Perl",
+      "size": 500,
+      "stars": 999,
+      "pushedAt": null,
+      "createdAt": "2020-01-01T00:00:00Z",
+      "url": "u2"
+     },
+     {
+      "name": "tiny",
+      "fullName": "acme/tiny",
+      "fork": false,
+      "archived": false,
+      "language": "Shell",
+      "size": 0,
+      "stars": 0,
+      "pushedAt": null,
+      "createdAt": null,
+      "url": "u3"
+     }
+    ],
+    "now": 1796119200000
+   },
+   "out": {
+    "account": {
+     "login": "acme",
+     "type": "Organization",
+     "name": "Acme",
+     "blog": "https://www.acme.test",
+     "publicRepos": 12,
+     "url": "https://github.com/acme"
+    },
+    "repos": 4,
+    "languages": [
+     {
+      "name": "TypeScript",
+      "share": 0.75
+     },
+     {
+      "name": "Go",
+      "share": 0.25
+     }
+    ],
+    "active30": 1,
+    "lastPush": "2026-11-25T00:00:00Z",
+    "recent": [
+     {
+      "name": "web",
+      "fullName": "acme/web",
+      "createdAt": "2026-11-20T00:00:00Z",
+      "url": "https://github.com/acme/web"
+     },
+     {
+      "name": "api",
+      "fullName": "acme/api",
+      "createdAt": "2024-01-01T00:00:00Z",
+      "url": "https://github.com/acme/api"
+     },
+     {
+      "name": "old",
+      "fullName": "acme/old",
+      "createdAt": "2020-01-01T00:00:00Z",
+      "url": "u2"
+     }
+    ],
+    "names": [
+     "acme/web",
+     "acme/api",
+     "acme/old",
+     "acme/tiny"
+    ],
+    "topRepos": [
+     {
+      "name": "api",
+      "fullName": "acme/api",
+      "fork": false,
+      "archived": false,
+      "language": "Go",
+      "size": 1000,
+      "stars": 80,
+      "pushedAt": "2026-10-01T00:00:00Z",
+      "createdAt": "2024-01-01T00:00:00Z",
+      "url": "https://github.com/acme/api"
+     },
+     {
+      "name": "web",
+      "fullName": "acme/web",
+      "fork": false,
+      "archived": false,
+      "language": "TypeScript",
+      "size": 3000,
+      "stars": 50,
+      "pushedAt": "2026-11-25T00:00:00Z",
+      "createdAt": "2026-11-20T00:00:00Z",
+      "url": "https://github.com/acme/web"
+     },
+     {
+      "name": "tiny",
+      "fullName": "acme/tiny",
+      "fork": false,
+      "archived": false,
+      "language": "Shell",
+      "size": 0,
+      "stars": 0,
+      "pushedAt": null,
+      "createdAt": null,
+      "url": "u3"
+     }
+    ]
+   }
+  }
+ ],
+ "githubSignals": [
+  {
+   "in": {
+    "r": {
+     "account": {
+      "login": "acme",
+      "type": "Organization",
+      "name": "Acme",
+      "blog": "https://www.acme.test",
+      "publicRepos": 12,
+      "url": "https://github.com/acme"
+     },
+     "repos": 4,
+     "languages": [
+      {
+       "name": "TypeScript",
+       "share": 0.75
+      },
+      {
+       "name": "Go",
+       "share": 0.25
+      }
+     ],
+     "active30": 5,
+     "lastPush": "2026-11-25T00:00:00Z",
+     "contributors": 30,
+     "top": [
+      {
+       "name": "acme/api",
+       "stars": 80,
+       "contributors": 20,
+       "url": "u"
+      },
+      {
+       "name": "acme/web",
+       "stars": 50,
+       "contributors": 10,
+       "url": "u"
+      }
+     ],
+     "recent": [
+      {
+       "name": "web",
+       "fullName": "acme/web",
+       "createdAt": "2026-11-20T00:00:00Z",
+       "url": "https://github.com/acme/web"
+      },
+      {
+       "name": "two",
+       "fullName": "acme/two",
+       "createdAt": "2026-10-20T00:00:00Z",
+       "url": "u"
+      },
+      {
+       "name": "three",
+       "fullName": "acme/three",
+       "createdAt": "2026-11-21T00:00:00Z",
+       "url": "u"
+      }
+     ],
+     "names": [
+      "acme/web",
+      "acme/api",
+      "acme/two"
+     ]
+    },
+    "prev": null,
+    "now": 1796119200000
+   },
+   "out": [
+    {
+     "kind": "launch",
+     "title": "New public GitHub repository acme/web (created 2026-11-20)",
+     "reason": "New public repository: web",
+     "detail": {
+      "repository": "acme/web",
+      "created": "2026-11-20T00:00:00Z",
+      "account": "acme"
+     },
+     "strength": 0.45,
+     "eventAt": "2026-11-20T00:00:00Z",
+     "source": "github",
+     "sourceUrl": "https://github.com/acme/web",
+     "dedupeKey": "github:repo:acme/web"
+    },
+    {
+     "kind": "launch",
+     "title": "New public GitHub repository acme/three (created 2026-11-21)",
+     "reason": "New public repository: three",
+     "detail": {
+      "repository": "acme/three",
+      "created": "2026-11-21T00:00:00Z",
+      "account": "acme"
+     },
+     "strength": 0.45,
+     "eventAt": "2026-11-21T00:00:00Z",
+     "source": "github",
+     "sourceUrl": "u",
+     "dedupeKey": "github:repo:acme/three"
+    }
+   ]
+  },
+  {
+   "in": {
+    "r": {
+     "account": {
+      "login": "acme",
+      "type": "Organization",
+      "name": "Acme",
+      "blog": "https://www.acme.test",
+      "publicRepos": 12,
+      "url": "https://github.com/acme"
+     },
+     "repos": 4,
+     "languages": [
+      {
+       "name": "TypeScript",
+       "share": 0.75
+      },
+      {
+       "name": "Go",
+       "share": 0.25
+      }
+     ],
+     "active30": 5,
+     "lastPush": "2026-11-25T00:00:00Z",
+     "contributors": 30,
+     "top": [
+      {
+       "name": "acme/api",
+       "stars": 80,
+       "contributors": 20,
+       "url": "u"
+      },
+      {
+       "name": "acme/web",
+       "stars": 50,
+       "contributors": 10,
+       "url": "u"
+      }
+     ],
+     "recent": [
+      {
+       "name": "web",
+       "fullName": "acme/web",
+       "createdAt": "2026-11-20T00:00:00Z",
+       "url": "https://github.com/acme/web"
+      },
+      {
+       "name": "two",
+       "fullName": "acme/two",
+       "createdAt": "2026-10-20T00:00:00Z",
+       "url": "u"
+      },
+      {
+       "name": "three",
+       "fullName": "acme/three",
+       "createdAt": "2026-11-21T00:00:00Z",
+       "url": "u"
+      }
+     ],
+     "names": [
+      "acme/web",
+      "acme/api",
+      "acme/two"
+     ]
+    },
+    "prev": {
+     "login": "ACME",
+     "repos": [
+      "acme/api"
+     ],
+     "active_30d": 1,
+     "contributors": 20,
+     "languages": [
+      "Go"
+     ],
+     "at": "2026-10-01T00:00:00.000Z"
+    },
+    "now": 1796119200000
+   },
+   "out": [
+    {
+     "kind": "launch",
+     "title": "New public GitHub repository acme/web (created 2026-11-20)",
+     "reason": "New public repository: web",
+     "detail": {
+      "repository": "acme/web",
+      "created": "2026-11-20T00:00:00Z",
+      "account": "acme"
+     },
+     "strength": 0.45,
+     "eventAt": "2026-11-20T00:00:00Z",
+     "source": "github",
+     "sourceUrl": "https://github.com/acme/web",
+     "dedupeKey": "github:repo:acme/web"
+    },
+    {
+     "kind": "launch",
+     "title": "New public GitHub repository acme/two (created 2026-10-20)",
+     "reason": "New public repository: two",
+     "detail": {
+      "repository": "acme/two",
+      "created": "2026-10-20T00:00:00Z",
+      "account": "acme"
+     },
+     "strength": 0.45,
+     "eventAt": "2026-10-20T00:00:00Z",
+     "source": "github",
+     "sourceUrl": "u",
+     "dedupeKey": "github:repo:acme/two"
+    },
+    {
+     "kind": "expansion",
+     "title": "GitHub activity jumped: 5 repositories updated in the last 30 days, up from 1",
+     "reason": "GitHub activity up: 5 active repositories, from 1",
+     "detail": {
+      "account": "acme",
+      "before": 1,
+      "after": 5,
+      "since": "2026-10-01T00:00:00.000Z"
+     },
+     "strength": 0.5,
+     "eventAt": "2026-12-01T10:00:00.000Z",
+     "source": "github",
+     "sourceUrl": "https://github.com/acme",
+     "dedupeKey": "github:activity:acme:1-5:2026-12-01"
+    },
+    {
+     "kind": "expansion",
+     "title": "More people contributing on GitHub: 30 contributors on their top repositories, up from 20",
+     "reason": "GitHub contributors up: 30, from 20",
+     "detail": {
+      "account": "acme",
+      "before": 20,
+      "after": 30,
+      "repositories": [
+       "acme/api",
+       "acme/web"
+      ],
+      "since": "2026-10-01T00:00:00.000Z"
+     },
+     "strength": 0.5,
+     "eventAt": "2026-12-01T10:00:00.000Z",
+     "source": "github",
+     "sourceUrl": "https://github.com/acme",
+     "dedupeKey": "github:contributors:acme:20-30"
+    }
+   ]
+  },
+  {
+   "in": {
+    "r": {
+     "account": {
+      "login": "acme",
+      "type": "Organization",
+      "name": "Acme",
+      "blog": "https://www.acme.test",
+      "publicRepos": 12,
+      "url": "https://github.com/acme"
+     },
+     "repos": 4,
+     "languages": [
+      {
+       "name": "TypeScript",
+       "share": 0.75
+      },
+      {
+       "name": "Go",
+       "share": 0.25
+      }
+     ],
+     "active30": 5,
+     "lastPush": "2026-11-25T00:00:00Z",
+     "contributors": 30,
+     "top": [
+      {
+       "name": "acme/api",
+       "stars": 80,
+       "contributors": 20,
+       "url": "u"
+      },
+      {
+       "name": "acme/web",
+       "stars": 50,
+       "contributors": 10,
+       "url": "u"
+      }
+     ],
+     "recent": [
+      {
+       "name": "web",
+       "fullName": "acme/web",
+       "createdAt": "2026-11-20T00:00:00Z",
+       "url": "https://github.com/acme/web"
+      },
+      {
+       "name": "two",
+       "fullName": "acme/two",
+       "createdAt": "2026-10-20T00:00:00Z",
+       "url": "u"
+      },
+      {
+       "name": "three",
+       "fullName": "acme/three",
+       "createdAt": "2026-11-21T00:00:00Z",
+       "url": "u"
+      }
+     ],
+     "names": [
+      "acme/web",
+      "acme/api",
+      "acme/two"
+     ]
+    },
+    "prev": {
+     "login": "other",
+     "repos": [],
+     "active_30d": 0,
+     "contributors": null,
+     "languages": [],
+     "at": "x"
+    },
+    "now": 1796119200000
+   },
+   "out": [
+    {
+     "kind": "launch",
+     "title": "New public GitHub repository acme/web (created 2026-11-20)",
+     "reason": "New public repository: web",
+     "detail": {
+      "repository": "acme/web",
+      "created": "2026-11-20T00:00:00Z",
+      "account": "acme"
+     },
+     "strength": 0.45,
+     "eventAt": "2026-11-20T00:00:00Z",
+     "source": "github",
+     "sourceUrl": "https://github.com/acme/web",
+     "dedupeKey": "github:repo:acme/web"
+    },
+    {
+     "kind": "launch",
+     "title": "New public GitHub repository acme/three (created 2026-11-21)",
+     "reason": "New public repository: three",
+     "detail": {
+      "repository": "acme/three",
+      "created": "2026-11-21T00:00:00Z",
+      "account": "acme"
+     },
+     "strength": 0.45,
+     "eventAt": "2026-11-21T00:00:00Z",
+     "source": "github",
+     "sourceUrl": "u",
+     "dedupeKey": "github:repo:acme/three"
+    }
+   ]
+  }
+ ],
+ "githubState": [
+  {
+   "in": {
+    "r": {
+     "account": {
+      "login": "acme",
+      "type": "Organization",
+      "name": "Acme",
+      "blog": "https://www.acme.test",
+      "publicRepos": 12,
+      "url": "https://github.com/acme"
+     },
+     "repos": 4,
+     "languages": [
+      {
+       "name": "TypeScript",
+       "share": 0.75
+      },
+      {
+       "name": "Go",
+       "share": 0.25
+      }
+     ],
+     "active30": 5,
+     "lastPush": "2026-11-25T00:00:00Z",
+     "contributors": 30,
+     "top": [
+      {
+       "name": "acme/api",
+       "stars": 80,
+       "contributors": 20,
+       "url": "u"
+      },
+      {
+       "name": "acme/web",
+       "stars": 50,
+       "contributors": 10,
+       "url": "u"
+      }
+     ],
+     "recent": [
+      {
+       "name": "web",
+       "fullName": "acme/web",
+       "createdAt": "2026-11-20T00:00:00Z",
+       "url": "https://github.com/acme/web"
+      },
+      {
+       "name": "two",
+       "fullName": "acme/two",
+       "createdAt": "2026-10-20T00:00:00Z",
+       "url": "u"
+      },
+      {
+       "name": "three",
+       "fullName": "acme/three",
+       "createdAt": "2026-11-21T00:00:00Z",
+       "url": "u"
+      }
+     ],
+     "names": [
+      "acme/web",
+      "acme/api",
+      "acme/two"
+     ]
+    },
+    "prev": {
+     "login": "ACME",
+     "repos": [
+      "acme/api"
+     ],
+     "active_30d": 1,
+     "contributors": 20,
+     "languages": [
+      "Go"
+     ],
+     "at": "2026-10-01T00:00:00.000Z"
+    },
+    "at": "2026-12-01T10:00:00.000Z"
+   },
+   "out": {
+    "login": "acme",
+    "repos": [
+     "acme/api",
+     "acme/web",
+     "acme/two"
+    ],
+    "active_30d": 5,
+    "contributors": 30,
+    "languages": [
+     "TypeScript",
+     "Go"
+    ],
+    "at": "2026-12-01T10:00:00.000Z"
+   }
+  },
+  {
+   "in": {
+    "r": null,
+    "prev": {
+     "login": "ACME",
+     "repos": [
+      "acme/api"
+     ],
+     "active_30d": 1,
+     "contributors": 20,
+     "languages": [
+      "Go"
+     ],
+     "at": "2026-10-01T00:00:00.000Z"
+    },
+    "at": "2026-12-01T10:00:00.000Z"
+   },
+   "out": {
+    "login": null,
+    "at": "2026-12-01T10:00:00.000Z"
+   }
+  }
+ ],
+ "describeGitHub": [
+  {
+   "in": {
+    "r": {
+     "account": {
+      "login": "acme",
+      "type": "Organization",
+      "name": "Acme",
+      "blog": "https://www.acme.test",
+      "publicRepos": 12,
+      "url": "https://github.com/acme"
+     },
+     "repos": 4,
+     "languages": [
+      {
+       "name": "TypeScript",
+       "share": 0.75
+      },
+      {
+       "name": "Go",
+       "share": 0.25
+      }
+     ],
+     "active30": 5,
+     "lastPush": "2026-11-25T00:00:00Z",
+     "contributors": 30,
+     "top": [
+      {
+       "name": "acme/api",
+       "stars": 80,
+       "contributors": 20,
+       "url": "u"
+      },
+      {
+       "name": "acme/web",
+       "stars": 50,
+       "contributors": 10,
+       "url": "u"
+      }
+     ],
+     "recent": [
+      {
+       "name": "web",
+       "fullName": "acme/web",
+       "createdAt": "2026-11-20T00:00:00Z",
+       "url": "https://github.com/acme/web"
+      },
+      {
+       "name": "two",
+       "fullName": "acme/two",
+       "createdAt": "2026-10-20T00:00:00Z",
+       "url": "u"
+      },
+      {
+       "name": "three",
+       "fullName": "acme/three",
+       "createdAt": "2026-11-21T00:00:00Z",
+       "url": "u"
+      }
+     ],
+     "names": [
+      "acme/web",
+      "acme/api",
+      "acme/two"
+     ]
+    },
+    "linked": true
+   },
+   "out": "GitHub acme: 4 public repositories (TypeScript 75%, Go 25%), 5 updated in the last 30 days, 30 contributors on the top 2."
+  },
+  {
+   "in": {
+    "r": null,
+    "linked": true
+   },
+   "out": "Their site links GitHub, but no account there is clearly theirs."
+  },
+  {
+   "in": {
+    "r": null,
+    "linked": false
+   },
+   "out": "No GitHub account linked from their site."
+  },
+  {
+   "in": {
+    "r": {
+     "account": {
+      "login": "acme",
+      "type": "Organization",
+      "name": "Acme",
+      "blog": "https://www.acme.test",
+      "publicRepos": 12,
+      "url": "https://github.com/acme"
+     },
+     "repos": 1,
+     "languages": [],
+     "active30": 5,
+     "lastPush": "2026-11-25T00:00:00Z",
+     "contributors": null,
+     "top": [
+      {
+       "name": "acme/api",
+       "stars": 80,
+       "contributors": 20,
+       "url": "u"
+      },
+      {
+       "name": "acme/web",
+       "stars": 50,
+       "contributors": 10,
+       "url": "u"
+      }
+     ],
+     "recent": [
+      {
+       "name": "web",
+       "fullName": "acme/web",
+       "createdAt": "2026-11-20T00:00:00Z",
+       "url": "https://github.com/acme/web"
+      },
+      {
+       "name": "two",
+       "fullName": "acme/two",
+       "createdAt": "2026-10-20T00:00:00Z",
+       "url": "u"
+      },
+      {
+       "name": "three",
+       "fullName": "acme/three",
+       "createdAt": "2026-11-21T00:00:00Z",
+       "url": "u"
+      }
+     ],
+     "names": [
+      "acme/web",
+      "acme/api",
+      "acme/two"
+     ]
+    },
+    "linked": true
+   },
+   "out": "GitHub acme: 1 public repository, 5 updated in the last 30 days."
+  }
+ ],
+ "parseDomainStories": [
+  {
+   "in": {
+    "body": {
+     "hits": [
+      {
+       "objectID": "1",
+       "title": "Acme &amp; friends &#x2F; launch",
+       "url": "https://www.acme.test/blog",
+       "points": 150,
+       "num_comments": 20,
+       "created_at": "2026-11-25T00:00:00Z",
+       "_tags": [
+        "story"
+       ]
+      },
+      {
+       "objectID": "2",
+       "title": "Show HN: Acme widgets",
+       "url": "https://docs.acme.test/x",
+       "points": 5,
+       "created_at": "2026-11-26T00:00:00Z",
+       "_tags": [
+        "story",
+        "show_hn"
+       ]
+      },
+      {
+       "objectID": "3",
+       "title": "Elsewhere",
+       "url": "https://notacme.test",
+       "created_at": "2026-11-26T00:00:00Z"
+      },
+      {
+       "objectID": "4",
+       "title": "",
+       "url": "https://acme.test",
+       "created_at": "x"
+      },
+      {
+       "objectID": "5",
+       "title": "Launch HN: Acme (YC W25) – widgets for all",
+       "url": null,
+       "points": 300,
+       "created_at": "2026-11-27T00:00:00Z",
+       "_tags": [
+        "launch_hn"
+       ]
+      }
+     ]
+    },
+    "domain": "acme.test"
+   },
+   "out": [
+    {
+     "id": "1",
+     "title": "Acme & friends / launch",
+     "url": "https://www.acme.test/blog",
+     "points": 150,
+     "comments": 20,
+     "createdAt": "2026-11-25T00:00:00Z",
+     "kind": "story"
+    },
+    {
+     "id": "2",
+     "title": "Show HN: Acme widgets",
+     "url": "https://docs.acme.test/x",
+     "points": 5,
+     "comments": 0,
+     "createdAt": "2026-11-26T00:00:00Z",
+     "kind": "show"
+    }
+   ]
+  }
+ ],
+ "launchName": [
+  {
+   "in": "Launch HN: Acme (YC W25) – widgets",
+   "out": "Acme"
+  },
+  {
+   "in": "Show HN: Acme - the thing",
+   "out": "Acme"
+  },
+  {
+   "in": "Launch HN: Acme Labs: more",
+   "out": "Acme Labs"
+  },
+  {
+   "in": "Launch HN: Zed",
+   "out": "Zed"
+  },
+  {
+   "in": "Hello",
+   "out": null
+  }
+ ],
+ "parseNamedLaunches": [
+  {
+   "in": {
+    "body": {
+     "hits": [
+      {
+       "objectID": "1",
+       "title": "Acme &amp; friends &#x2F; launch",
+       "url": "https://www.acme.test/blog",
+       "points": 150,
+       "num_comments": 20,
+       "created_at": "2026-11-25T00:00:00Z",
+       "_tags": [
+        "story"
+       ]
+      },
+      {
+       "objectID": "2",
+       "title": "Show HN: Acme widgets",
+       "url": "https://docs.acme.test/x",
+       "points": 5,
+       "created_at": "2026-11-26T00:00:00Z",
+       "_tags": [
+        "story",
+        "show_hn"
+       ]
+      },
+      {
+       "objectID": "3",
+       "title": "Elsewhere",
+       "url": "https://notacme.test",
+       "created_at": "2026-11-26T00:00:00Z"
+      },
+      {
+       "objectID": "4",
+       "title": "",
+       "url": "https://acme.test",
+       "created_at": "x"
+      },
+      {
+       "objectID": "5",
+       "title": "Launch HN: Acme (YC W25) – widgets for all",
+       "url": null,
+       "points": 300,
+       "created_at": "2026-11-27T00:00:00Z",
+       "_tags": [
+        "launch_hn"
+       ]
+      }
+     ]
+    },
+    "names": [
+     "Acme Inc"
+    ]
+   },
+   "out": [
+    {
+     "id": "5",
+     "title": "Launch HN: Acme (YC W25) – widgets for all",
+     "url": null,
+     "points": 300,
+     "comments": 0,
+     "createdAt": "2026-11-27T00:00:00Z",
+     "kind": "launch"
+    }
+   ]
+  },
+  {
+   "in": {
+    "body": {
+     "hits": [
+      {
+       "objectID": "1",
+       "title": "Acme &amp; friends &#x2F; launch",
+       "url": "https://www.acme.test/blog",
+       "points": 150,
+       "num_comments": 20,
+       "created_at": "2026-11-25T00:00:00Z",
+       "_tags": [
+        "story"
+       ]
+      },
+      {
+       "objectID": "2",
+       "title": "Show HN: Acme widgets",
+       "url": "https://docs.acme.test/x",
+       "points": 5,
+       "created_at": "2026-11-26T00:00:00Z",
+       "_tags": [
+        "story",
+        "show_hn"
+       ]
+      },
+      {
+       "objectID": "3",
+       "title": "Elsewhere",
+       "url": "https://notacme.test",
+       "created_at": "2026-11-26T00:00:00Z"
+      },
+      {
+       "objectID": "4",
+       "title": "",
+       "url": "https://acme.test",
+       "created_at": "x"
+      },
+      {
+       "objectID": "5",
+       "title": "Launch HN: Acme (YC W25) – widgets for all",
+       "url": null,
+       "points": 300,
+       "created_at": "2026-11-27T00:00:00Z",
+       "_tags": [
+        "launch_hn"
+       ]
+      }
+     ]
+    },
+    "names": [
+     "Ab"
+    ]
+   },
+   "out": []
+  }
+ ],
+ "parseHiringThreads": [
+  {
+   "in": {
+    "hits": [
+     {
+      "objectID": "t1",
+      "title": "Ask HN: Who is hiring? (November 2026)",
+      "created_at": "2026-11-01T00:00:00Z"
+     },
+     {
+      "objectID": "t2",
+      "title": "Ask HN: Who is hiring? (December 2026)",
+      "created_at": "2026-12-01T00:00:00Z"
+     },
+     {
+      "objectID": "t3",
+      "title": "Ask HN: Who wants to be hired?",
+      "created_at": "2026-12-01T00:00:00Z"
+     }
+    ]
+   },
+   "out": [
+    {
+     "id": "t2",
+     "title": "Ask HN: Who is hiring? (December 2026)",
+     "createdAt": "2026-12-01T00:00:00Z"
+    },
+    {
+     "id": "t1",
+     "title": "Ask HN: Who is hiring? (November 2026)",
+     "createdAt": "2026-11-01T00:00:00Z"
+    }
+   ]
+  }
+ ],
+ "parseHiringPosts": [
+  {
+   "in": {
+    "body": {
+     "hits": [
+      {
+       "objectID": "c1",
+       "parent_id": "t1",
+       "comment_text": "Acme (YC W25) | Remote | Engineers<p>More at https://acme.test/jobs",
+       "created_at": "2026-11-02T00:00:00Z"
+      },
+      {
+       "objectID": "c2",
+       "parent_id": "t1",
+       "comment_text": "Other Co | see www.acme.test.",
+       "created_at": "2026-11-03T00:00:00Z"
+      },
+      {
+       "objectID": "c3",
+       "parent_id": "t9",
+       "comment_text": "Acme | x",
+       "created_at": "2026-11-03T00:00:00Z"
+      },
+      {
+       "objectID": "c4",
+       "parent_id": "t1",
+       "comment_text": "Zed | nothing",
+       "created_at": "2026-11-03T00:00:00Z"
+      }
+     ]
+    },
+    "thread": {
+     "id": "t1",
+     "title": "Ask HN: Who is hiring? (November 2026)"
+    },
+    "company": {
+     "names": [
+      "Acme Inc"
+     ],
+     "domain": "acme.test"
+    }
+   },
+   "out": [
+    {
+     "id": "c1",
+     "threadId": "t1",
+     "thread": "Ask HN: Who is hiring? (November 2026)",
+     "firstLine": "Acme (YC W25) | Remote | Engineers",
+     "createdAt": "2026-11-02T00:00:00Z"
+    },
+    {
+     "id": "c2",
+     "threadId": "t1",
+     "thread": "Ask HN: Who is hiring? (November 2026)",
+     "firstLine": "Other Co | see www.acme.test.",
+     "createdAt": "2026-11-03T00:00:00Z"
+    }
+   ]
+  }
+ ],
+ "hackerNewsSignals": [
+  {
+   "in": {
+    "r": {
+     "stories": [
+      {
+       "id": "5",
+       "title": "Launch HN: Acme (YC W25) – widgets",
+       "url": null,
+       "points": 300,
+       "comments": 0,
+       "createdAt": "2026-11-27T00:00:00Z",
+       "kind": "launch"
+      },
+      {
+       "id": "1",
+       "title": "Acme story",
+       "url": "u",
+       "points": 150,
+       "comments": 2,
+       "createdAt": "2026-11-25T00:00:00Z",
+       "kind": "story"
+      },
+      {
+       "id": "9",
+       "title": "Small",
+       "url": "u",
+       "points": 3,
+       "comments": 0,
+       "createdAt": "2026-11-25T00:00:00Z",
+       "kind": "story"
+      },
+      {
+       "id": "8",
+       "title": "Show HN: old",
+       "url": "u",
+       "points": 3,
+       "comments": 0,
+       "createdAt": "2025-01-25T00:00:00Z",
+       "kind": "show"
+      }
+     ],
+     "hiring": [
+      {
+       "id": "c1",
+       "threadId": "t1",
+       "thread": "Ask HN: Who is hiring? (November 2026)",
+       "firstLine": "Acme | Remote",
+       "createdAt": "2026-11-02T00:00:00Z"
+      }
+     ]
+    },
+    "prev": null,
+    "now": 1796119200000
+   },
+   "out": [
+    {
+     "kind": "launch",
+     "title": "Launched on Hacker News: Acme (YC W25) – widgets (300 points)",
+     "reason": "Launch HN post",
+     "detail": {
+      "item": "5",
+      "title": "Launch HN: Acme (YC W25) – widgets",
+      "url": null,
+      "points": 300,
+      "comments": 0,
+      "kind": "launch"
+     },
+     "strength": 0.65,
+     "eventAt": "2026-11-27T00:00:00Z",
+     "source": "hackernews",
+     "sourceUrl": "https://news.ycombinator.com/item?id=5",
+     "dedupeKey": "hackernews:5"
+    },
+    {
+     "kind": "hiring",
+     "title": "Hiring on Hacker News (November 2026): Acme | Remote",
+     "reason": "Posted in \"Who is hiring?\" (November 2026)",
+     "detail": {
+      "item": "c1",
+      "thread": "Ask HN: Who is hiring? (November 2026)",
+      "thread_id": "t1",
+      "first_line": "Acme | Remote"
+     },
+     "strength": 0.65,
+     "eventAt": "2026-11-02T00:00:00Z",
+     "source": "hackernews",
+     "sourceUrl": "https://news.ycombinator.com/item?id=c1",
+     "dedupeKey": "hackernews:c1"
+    },
+    {
+     "kind": "news",
+     "title": "On Hacker News: Acme story (150 points)",
+     "reason": "Hacker News story with 150 points",
+     "detail": {
+      "item": "1",
+      "title": "Acme story",
+      "url": "u",
+      "points": 150,
+      "comments": 2,
+      "kind": "story"
+     },
+     "strength": 0.45,
+     "eventAt": "2026-11-25T00:00:00Z",
+     "source": "hackernews",
+     "sourceUrl": "https://news.ycombinator.com/item?id=1",
+     "dedupeKey": "hackernews:1"
+    }
+   ]
+  },
+  {
+   "in": {
+    "r": {
+     "stories": [
+      {
+       "id": "5",
+       "title": "Launch HN: Acme (YC W25) – widgets",
+       "url": null,
+       "points": 300,
+       "comments": 0,
+       "createdAt": "2026-11-27T00:00:00Z",
+       "kind": "launch"
+      },
+      {
+       "id": "1",
+       "title": "Acme story",
+       "url": "u",
+       "points": 150,
+       "comments": 2,
+       "createdAt": "2026-11-25T00:00:00Z",
+       "kind": "story"
+      },
+      {
+       "id": "9",
+       "title": "Small",
+       "url": "u",
+       "points": 3,
+       "comments": 0,
+       "createdAt": "2026-11-25T00:00:00Z",
+       "kind": "story"
+      },
+      {
+       "id": "8",
+       "title": "Show HN: old",
+       "url": "u",
+       "points": 3,
+       "comments": 0,
+       "createdAt": "2025-01-25T00:00:00Z",
+       "kind": "show"
+      }
+     ],
+     "hiring": [
+      {
+       "id": "c1",
+       "threadId": "t1",
+       "thread": "Ask HN: Who is hiring? (November 2026)",
+       "firstLine": "Acme | Remote",
+       "createdAt": "2026-11-02T00:00:00Z"
+      }
+     ]
+    },
+    "prev": {
+     "seen": [
+      "5"
+     ],
+     "at": "x"
+    },
+    "now": 1796119200000
+   },
+   "out": [
+    {
+     "kind": "hiring",
+     "title": "Hiring on Hacker News (November 2026): Acme | Remote",
+     "reason": "Posted in \"Who is hiring?\" (November 2026)",
+     "detail": {
+      "item": "c1",
+      "thread": "Ask HN: Who is hiring? (November 2026)",
+      "thread_id": "t1",
+      "first_line": "Acme | Remote"
+     },
+     "strength": 0.65,
+     "eventAt": "2026-11-02T00:00:00Z",
+     "source": "hackernews",
+     "sourceUrl": "https://news.ycombinator.com/item?id=c1",
+     "dedupeKey": "hackernews:c1"
+    },
+    {
+     "kind": "launch",
+     "title": "Showed on Hacker News: old (3 points)",
+     "reason": "Show HN post",
+     "detail": {
+      "item": "8",
+      "title": "Show HN: old",
+      "url": "u",
+      "points": 3,
+      "comments": 0,
+      "kind": "show"
+     },
+     "strength": 0.55,
+     "eventAt": "2025-01-25T00:00:00Z",
+     "source": "hackernews",
+     "sourceUrl": "https://news.ycombinator.com/item?id=8",
+     "dedupeKey": "hackernews:8"
+    },
+    {
+     "kind": "news",
+     "title": "On Hacker News: Acme story (150 points)",
+     "reason": "Hacker News story with 150 points",
+     "detail": {
+      "item": "1",
+      "title": "Acme story",
+      "url": "u",
+      "points": 150,
+      "comments": 2,
+      "kind": "story"
+     },
+     "strength": 0.45,
+     "eventAt": "2026-11-25T00:00:00Z",
+     "source": "hackernews",
+     "sourceUrl": "https://news.ycombinator.com/item?id=1",
+     "dedupeKey": "hackernews:1"
+    }
+   ]
+  }
+ ],
+ "hackerNewsState": [
+  {
+   "in": {
+    "r": {
+     "stories": [
+      {
+       "id": "5",
+       "title": "Launch HN: Acme (YC W25) – widgets",
+       "url": null,
+       "points": 300,
+       "comments": 0,
+       "createdAt": "2026-11-27T00:00:00Z",
+       "kind": "launch"
+      },
+      {
+       "id": "1",
+       "title": "Acme story",
+       "url": "u",
+       "points": 150,
+       "comments": 2,
+       "createdAt": "2026-11-25T00:00:00Z",
+       "kind": "story"
+      },
+      {
+       "id": "9",
+       "title": "Small",
+       "url": "u",
+       "points": 3,
+       "comments": 0,
+       "createdAt": "2026-11-25T00:00:00Z",
+       "kind": "story"
+      },
+      {
+       "id": "8",
+       "title": "Show HN: old",
+       "url": "u",
+       "points": 3,
+       "comments": 0,
+       "createdAt": "2025-01-25T00:00:00Z",
+       "kind": "show"
+      }
+     ],
+     "hiring": [
+      {
+       "id": "c1",
+       "threadId": "t1",
+       "thread": "Ask HN: Who is hiring? (November 2026)",
+       "firstLine": "Acme | Remote",
+       "createdAt": "2026-11-02T00:00:00Z"
+      }
+     ]
+    },
+    "prev": {
+     "seen": [
+      "old",
+      "5"
+     ],
+     "at": "x"
+    },
+    "at": "2026-12-01T10:00:00.000Z"
+   },
+   "out": {
+    "seen": [
+     "old",
+     "5",
+     "1",
+     "9",
+     "8",
+     "c1"
+    ],
+    "at": "2026-12-01T10:00:00.000Z"
+   }
+  }
+ ],
+ "describeHackerNews": [
+  {
+   "in": {
+    "stories": [
+     {
+      "id": "5",
+      "title": "Launch HN: Acme (YC W25) – widgets",
+      "url": null,
+      "points": 300,
+      "comments": 0,
+      "createdAt": "2026-11-27T00:00:00Z",
+      "kind": "launch"
+     },
+     {
+      "id": "1",
+      "title": "Acme story",
+      "url": "u",
+      "points": 150,
+      "comments": 2,
+      "createdAt": "2026-11-25T00:00:00Z",
+      "kind": "story"
+     },
+     {
+      "id": "9",
+      "title": "Small",
+      "url": "u",
+      "points": 3,
+      "comments": 0,
+      "createdAt": "2026-11-25T00:00:00Z",
+      "kind": "story"
+     },
+     {
+      "id": "8",
+      "title": "Show HN: old",
+      "url": "u",
+      "points": 3,
+      "comments": 0,
+      "createdAt": "2025-01-25T00:00:00Z",
+      "kind": "show"
+     }
+    ],
+    "hiring": [
+     {
+      "id": "c1",
+      "threadId": "t1",
+      "thread": "Ask HN: Who is hiring? (November 2026)",
+      "firstLine": "Acme | Remote",
+      "createdAt": "2026-11-02T00:00:00Z"
+     }
+    ]
+   },
+   "out": "4 Hacker News stories linking their site in two years, 2 Show or Launch HN, 1 post in recent \"Who is hiring?\" threads."
+  },
+  {
+   "in": {
+    "stories": [],
+    "hiring": []
+   },
+   "out": "0 Hacker News stories linking their site in two years."
+  },
+  {
+   "in": {
+    "stories": [
+     {
+      "id": "1",
+      "title": "Acme story",
+      "url": "u",
+      "points": 150,
+      "comments": 2,
+      "createdAt": "2026-11-25T00:00:00Z",
+      "kind": "story"
+     }
+    ],
+    "hiring": []
+   },
+   "out": "1 Hacker News story linking their site in two years."
+  }
+ ],
+ "feedLinksFromHtml": [
+  {
+   "in": {
+    "html": "<head><link rel=\"alternate\" type=\"application/rss+xml\" href=\"/feed?a=1&amp;b=2\"><LINK REL=alternate TYPE=application/atom+xml HREF=https://acme.test/atom.xml><link rel=\"alternate\" type=\"application/rss+xml\" title=\"Comments feed\" href=\"/comments/feed\"><link rel=\"stylesheet\" href=\"/x.css\"><link rel=\"alternate\" type=\"text/html\" href=\"/fr\"><link rel=\"alternate home\" type=\"application/rss+xml\" href=\"/blog/rss\"><link rel=\"alternate\" type=\"application/rss+xml\" href=\"/more\"></head>",
+    "url": "https://acme.test/home"
+   },
+   "out": [
+    "https://acme.test/feed?a=1&b=2",
+    "https://acme.test/atom.xml",
+    "https://acme.test/blog/rss"
+   ]
+  },
+  {
+   "in": {
+    "html": "",
+    "url": "https://acme.test"
+   },
+   "out": []
+  }
+ ],
+ "feedSignals": [
+  {
+   "in": {
+    "feeds": [
+     {
+      "url": "https://acme.test/press/feed",
+      "title": "Acme",
+      "posts": [
+       {
+        "title": "Acme raises $10M Series A to grow",
+        "link": "https://acme.test/p/1",
+        "published": "2026-11-28T00:00:00.000Z"
+       },
+       {
+        "title": "A quiet update",
+        "link": "https://acme.test/p/2",
+        "published": "2026-11-27T00:00:00.000Z"
+       },
+       {
+        "title": "Old news raises",
+        "link": "https://acme.test/p/0",
+        "published": "2026-01-01T00:00:00.000Z"
+       },
+       {
+        "title": "No date",
+        "link": "https://acme.test/p/3",
+        "published": null
+       }
+      ]
+     },
+     {
+      "url": "https://acme.test/blog/feed",
+      "title": "Blog",
+      "posts": [
+       {
+        "title": "We are launching a new product today xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "link": "https://acme.test/b/1",
+        "published": "2026-11-29T00:00:00.000Z"
+       },
+       {
+        "title": "Acme raises $10M Series A to grow",
+        "link": "https://acme.test/p/1",
+        "published": "2026-11-28T00:00:00.000Z"
+       },
+       {
+        "title": "Recipes",
+        "link": "https://acme.test/b/2",
+        "published": "2026-11-29T00:00:00.000Z"
+       }
+      ]
+     }
+    ],
+    "prev": null,
+    "now": 1796119200000
+   },
+   "out": [
+    {
+     "kind": "funding",
+     "title": "In their newsroom: Acme raises $10M Series A to grow",
+     "reason": "Announced: raised money",
+     "detail": {
+      "post_title": "Acme raises $10M Series A to grow",
+      "link": "https://acme.test/p/1",
+      "published": "2026-11-28T00:00:00.000Z",
+      "feed": "https://acme.test/press/feed",
+      "feed_title": "Acme",
+      "classes": [
+       "funding"
+      ]
+     },
+     "strength": 0.7,
+     "eventAt": "2026-11-28T00:00:00.000Z",
+     "source": "rss",
+     "sourceUrl": "https://acme.test/p/1",
+     "dedupeKey": "feed:da395e2b4b1e2fc5bbff33a8"
+    },
+    {
+     "kind": "news",
+     "title": "On their blog: We are launching a new product today…",
+     "reason": "Announced: launched something new",
+     "detail": {
+      "post_title": "We are launching a new product today xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "link": "https://acme.test/b/1",
+      "published": "2026-11-29T00:00:00.000Z",
+      "feed": "https://acme.test/blog/feed",
+      "feed_title": "Blog",
+      "classes": [
+       "launch"
+      ]
+     },
+     "strength": 0.5,
+     "eventAt": "2026-11-29T00:00:00.000Z",
+     "source": "rss",
+     "sourceUrl": "https://acme.test/b/1",
+     "dedupeKey": "feed:7df917b5d31b4c019f30e32d"
+    },
+    {
+     "kind": "news",
+     "title": "In their newsroom: A quiet update",
+     "reason": "Announced on their site",
+     "detail": {
+      "post_title": "A quiet update",
+      "link": "https://acme.test/p/2",
+      "published": "2026-11-27T00:00:00.000Z",
+      "feed": "https://acme.test/press/feed",
+      "feed_title": "Acme",
+      "classes": []
+     },
+     "strength": 0.4,
+     "eventAt": "2026-11-27T00:00:00.000Z",
+     "source": "rss",
+     "sourceUrl": "https://acme.test/p/2",
+     "dedupeKey": "feed:ac7ce94085bc31794675318f"
+    }
+   ]
+  },
+  {
+   "in": {
+    "feeds": [
+     {
+      "url": "https://acme.test/press/feed",
+      "title": "Acme",
+      "posts": [
+       {
+        "title": "Acme raises $10M Series A to grow",
+        "link": "https://acme.test/p/1",
+        "published": "2026-11-28T00:00:00.000Z"
+       },
+       {
+        "title": "A quiet update",
+        "link": "https://acme.test/p/2",
+        "published": "2026-11-27T00:00:00.000Z"
+       },
+       {
+        "title": "Old news raises",
+        "link": "https://acme.test/p/0",
+        "published": "2026-01-01T00:00:00.000Z"
+       },
+       {
+        "title": "No date",
+        "link": "https://acme.test/p/3",
+        "published": null
+       }
+      ]
+     },
+     {
+      "url": "https://acme.test/blog/feed",
+      "title": "Blog",
+      "posts": [
+       {
+        "title": "We are launching a new product today xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "link": "https://acme.test/b/1",
+        "published": "2026-11-29T00:00:00.000Z"
+       },
+       {
+        "title": "Acme raises $10M Series A to grow",
+        "link": "https://acme.test/p/1",
+        "published": "2026-11-28T00:00:00.000Z"
+       },
+       {
+        "title": "Recipes",
+        "link": "https://acme.test/b/2",
+        "published": "2026-11-29T00:00:00.000Z"
+       }
+      ]
+     }
+    ],
+    "prev": {
+     "latest": "2026-11-28T12:00:00.000Z"
+    },
+    "now": 1796119200000
+   },
+   "out": [
+    {
+     "kind": "news",
+     "title": "On their blog: We are launching a new product today…",
+     "reason": "Announced: launched something new",
+     "detail": {
+      "post_title": "We are launching a new product today xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "link": "https://acme.test/b/1",
+      "published": "2026-11-29T00:00:00.000Z",
+      "feed": "https://acme.test/blog/feed",
+      "feed_title": "Blog",
+      "classes": [
+       "launch"
+      ]
+     },
+     "strength": 0.5,
+     "eventAt": "2026-11-29T00:00:00.000Z",
+     "source": "rss",
+     "sourceUrl": "https://acme.test/b/1",
+     "dedupeKey": "feed:7df917b5d31b4c019f30e32d"
+    }
+   ]
+  },
+  {
+   "in": {
+    "feeds": [
+     {
+      "url": "https://acme.test/press/feed",
+      "title": "Acme",
+      "posts": [
+       {
+        "title": "Acme raises $10M Series A to grow",
+        "link": "https://acme.test/p/1",
+        "published": "2026-11-28T00:00:00.000Z"
+       },
+       {
+        "title": "A quiet update",
+        "link": "https://acme.test/p/2",
+        "published": "2026-11-27T00:00:00.000Z"
+       },
+       {
+        "title": "Old news raises",
+        "link": "https://acme.test/p/0",
+        "published": "2026-01-01T00:00:00.000Z"
+       },
+       {
+        "title": "No date",
+        "link": "https://acme.test/p/3",
+        "published": null
+       }
+      ]
+     },
+     {
+      "url": "https://acme.test/blog/feed",
+      "title": "Blog",
+      "posts": [
+       {
+        "title": "We are launching a new product today xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "link": "https://acme.test/b/1",
+        "published": "2026-11-29T00:00:00.000Z"
+       },
+       {
+        "title": "Acme raises $10M Series A to grow",
+        "link": "https://acme.test/p/1",
+        "published": "2026-11-28T00:00:00.000Z"
+       },
+       {
+        "title": "Recipes",
+        "link": "https://acme.test/b/2",
+        "published": "2026-11-29T00:00:00.000Z"
+       }
+      ]
+     }
+    ],
+    "prev": {
+     "latest": null
+    },
+    "now": 1796119200000
+   },
+   "out": [
+    {
+     "kind": "funding",
+     "title": "In their newsroom: Acme raises $10M Series A to grow",
+     "reason": "Announced: raised money",
+     "detail": {
+      "post_title": "Acme raises $10M Series A to grow",
+      "link": "https://acme.test/p/1",
+      "published": "2026-11-28T00:00:00.000Z",
+      "feed": "https://acme.test/press/feed",
+      "feed_title": "Acme",
+      "classes": [
+       "funding"
+      ]
+     },
+     "strength": 0.7,
+     "eventAt": "2026-11-28T00:00:00.000Z",
+     "source": "rss",
+     "sourceUrl": "https://acme.test/p/1",
+     "dedupeKey": "feed:da395e2b4b1e2fc5bbff33a8"
+    },
+    {
+     "kind": "news",
+     "title": "On their blog: We are launching a new product today…",
+     "reason": "Announced: launched something new",
+     "detail": {
+      "post_title": "We are launching a new product today xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "link": "https://acme.test/b/1",
+      "published": "2026-11-29T00:00:00.000Z",
+      "feed": "https://acme.test/blog/feed",
+      "feed_title": "Blog",
+      "classes": [
+       "launch"
+      ]
+     },
+     "strength": 0.5,
+     "eventAt": "2026-11-29T00:00:00.000Z",
+     "source": "rss",
+     "sourceUrl": "https://acme.test/b/1",
+     "dedupeKey": "feed:7df917b5d31b4c019f30e32d"
+    },
+    {
+     "kind": "news",
+     "title": "In their newsroom: A quiet update",
+     "reason": "Announced on their site",
+     "detail": {
+      "post_title": "A quiet update",
+      "link": "https://acme.test/p/2",
+      "published": "2026-11-27T00:00:00.000Z",
+      "feed": "https://acme.test/press/feed",
+      "feed_title": "Acme",
+      "classes": []
+     },
+     "strength": 0.4,
+     "eventAt": "2026-11-27T00:00:00.000Z",
+     "source": "rss",
+     "sourceUrl": "https://acme.test/p/2",
+     "dedupeKey": "feed:ac7ce94085bc31794675318f"
+    }
+   ]
+  }
+ ],
+ "feedState": [
+  {
+   "in": {
+    "feeds": [
+     {
+      "url": "https://acme.test/press/feed",
+      "title": "Acme",
+      "posts": [
+       {
+        "title": "Acme raises $10M Series A to grow",
+        "link": "https://acme.test/p/1",
+        "published": "2026-11-28T00:00:00.000Z"
+       },
+       {
+        "title": "A quiet update",
+        "link": "https://acme.test/p/2",
+        "published": "2026-11-27T00:00:00.000Z"
+       },
+       {
+        "title": "Old news raises",
+        "link": "https://acme.test/p/0",
+        "published": "2026-01-01T00:00:00.000Z"
+       },
+       {
+        "title": "No date",
+        "link": "https://acme.test/p/3",
+        "published": null
+       }
+      ]
+     },
+     {
+      "url": "https://acme.test/blog/feed",
+      "title": "Blog",
+      "posts": [
+       {
+        "title": "We are launching a new product today xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "link": "https://acme.test/b/1",
+        "published": "2026-11-29T00:00:00.000Z"
+       },
+       {
+        "title": "Acme raises $10M Series A to grow",
+        "link": "https://acme.test/p/1",
+        "published": "2026-11-28T00:00:00.000Z"
+       },
+       {
+        "title": "Recipes",
+        "link": "https://acme.test/b/2",
+        "published": "2026-11-29T00:00:00.000Z"
+       }
+      ]
+     }
+    ],
+    "at": "2026-12-01T10:00:00.000Z"
+   },
+   "out": {
+    "feeds": [
+     "https://acme.test/press/feed",
+     "https://acme.test/blog/feed"
+    ],
+    "latest": "2026-11-29T00:00:00.000Z",
+    "recent": [
+     {
+      "title": "We are launching a new product today xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "link": "https://acme.test/b/1",
+      "published": "2026-11-29T00:00:00.000Z"
+     },
+     {
+      "title": "Recipes",
+      "link": "https://acme.test/b/2",
+      "published": "2026-11-29T00:00:00.000Z"
+     },
+     {
+      "title": "Acme raises $10M Series A to grow",
+      "link": "https://acme.test/p/1",
+      "published": "2026-11-28T00:00:00.000Z"
+     },
+     {
+      "title": "Acme raises $10M Series A to grow",
+      "link": "https://acme.test/p/1",
+      "published": "2026-11-28T00:00:00.000Z"
+     },
+     {
+      "title": "A quiet update",
+      "link": "https://acme.test/p/2",
+      "published": "2026-11-27T00:00:00.000Z"
+     }
+    ],
+    "at": "2026-12-01T10:00:00.000Z"
+   }
+  },
+  {
+   "in": {
+    "feeds": [],
+    "at": "2026-12-01T10:00:00.000Z"
+   },
+   "out": {
+    "feeds": [],
+    "latest": null,
+    "recent": [],
+    "at": "2026-12-01T10:00:00.000Z"
+   }
+  }
+ ],
+ "describeFeeds": [
+  {
+   "in": [
+    {
+     "url": "https://acme.test/press/feed",
+     "title": "Acme",
+     "posts": [
+      {
+       "title": "Acme raises $10M Series A to grow",
+       "link": "https://acme.test/p/1",
+       "published": "2026-11-28T00:00:00.000Z"
+      },
+      {
+       "title": "A quiet update",
+       "link": "https://acme.test/p/2",
+       "published": "2026-11-27T00:00:00.000Z"
+      },
+      {
+       "title": "Old news raises",
+       "link": "https://acme.test/p/0",
+       "published": "2026-01-01T00:00:00.000Z"
+      },
+      {
+       "title": "No date",
+       "link": "https://acme.test/p/3",
+       "published": null
+      }
+     ]
+    },
+    {
+     "url": "https://acme.test/blog/feed",
+     "title": "Blog",
+     "posts": [
+      {
+       "title": "We are launching a new product today xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+       "link": "https://acme.test/b/1",
+       "published": "2026-11-29T00:00:00.000Z"
+      },
+      {
+       "title": "Acme raises $10M Series A to grow",
+       "link": "https://acme.test/p/1",
+       "published": "2026-11-28T00:00:00.000Z"
+      },
+      {
+       "title": "Recipes",
+       "link": "https://acme.test/b/2",
+       "published": "2026-11-29T00:00:00.000Z"
+      }
+     ]
+    }
+   ],
+   "out": "2 feeds (7 posts), newest 2026-11-29: \"We are launching a new product today xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"."
+  },
+  {
+   "in": [],
+   "out": "No blog or press feed found on their site."
+  },
+  {
+   "in": [
+    {
+     "url": "u",
+     "title": null,
+     "posts": []
+    }
+   ],
+   "out": "1 feed (0 posts)."
+  }
+ ],
+ "siteInfoFromFacts": [
+  {
+   "in": {
+    "facts": {
+     "url": "https://acme.test/",
+     "feeds": [
+      "https://acme.test/feed"
+     ],
+     "teamPage": "https://acme.test/team/",
+     "aboutPage": "https://acme.test/about",
+     "careersPage": null,
+     "githubLinks": [
+      "https://github.com/acme"
+     ],
+     "people": [
+      {
+       "foundOn": "https://acme.test/team"
+      },
+      {
+       "foundOn": "https://acme.test/team?x"
+      },
+      {
+       "foundOn": "https://acme.test/about"
+      }
+     ]
+    },
+    "domain": "acme.test",
+    "company": {
+     "name": "Acme",
+     "country": "GB"
+    }
+   },
+   "out": {
+    "domain": "acme.test",
+    "homeUrl": "https://acme.test/",
+    "feeds": [
+     "https://acme.test/feed"
+    ],
+    "pages": {
+     "team": "https://acme.test/team/",
+     "about": "https://acme.test/about",
+     "careers": null,
+     "pricing": null
+    },
+    "teamPeopleNow": 2,
+    "githubLinks": [
+     "https://github.com/acme"
+    ],
+    "company": {
+     "name": "Acme",
+     "country": "GB"
+    }
+   }
+  },
+  {
+   "in": {
+    "facts": {
+     "url": "https://x.test",
+     "people": []
+    },
+    "domain": "x.test",
+    "company": null
+   },
+   "out": {
+    "domain": "x.test",
+    "homeUrl": "https://x.test",
+    "feeds": [],
+    "pages": {
+     "team": null,
+     "about": null,
+     "careers": null,
+     "pricing": null
+    },
+    "teamPeopleNow": null,
+    "githubLinks": []
+   }
+  },
+  {
+   "in": {
+    "facts": {
+     "url": "https://acme.test/",
+     "feeds": [
+      "https://acme.test/feed"
+     ],
+     "teamPage": "https://acme.test/team/",
+     "aboutPage": "https://acme.test/about",
+     "careersPage": null,
+     "githubLinks": [
+      "https://github.com/acme"
+     ],
+     "people": []
+    },
+    "domain": "acme.test",
+    "company": null
+   },
+   "out": {
+    "domain": "acme.test",
+    "homeUrl": "https://acme.test/",
+    "feeds": [
+     "https://acme.test/feed"
+    ],
+    "pages": {
+     "team": "https://acme.test/team/",
+     "about": "https://acme.test/about",
+     "careers": null,
+     "pricing": null
+    },
+    "teamPeopleNow": null,
+    "githubLinks": [
+     "https://github.com/acme"
+    ]
+   }
+  }
+ ],
+ "applies": [
+  {
+   "in": {
+    "id": "dns",
+    "site": {
+     "domain": "acme.test",
+     "homeUrl": "https://acme.test",
+     "pages": {
+      "team": null,
+      "pricing": "https://acme.test/pricing"
+     },
+     "githubLinks": [],
+     "company": {
+      "name": "A"
+     }
+    }
+   },
+   "out": true
+  },
+  {
+   "in": {
+    "id": "dns",
+    "site": {
+     "domain": "x.test",
+     "homeUrl": null,
+     "pages": {},
+     "githubLinks": [
+      "g"
+     ],
+     "company": {
+      "name": "Acme",
+      "legalName": null
+     }
+    }
+   },
+   "out": true
+  },
+  {
+   "in": {
+    "id": "feeds",
+    "site": {
+     "domain": "acme.test",
+     "homeUrl": "https://acme.test",
+     "pages": {
+      "team": null,
+      "pricing": "https://acme.test/pricing"
+     },
+     "githubLinks": [],
+     "company": {
+      "name": "A"
+     }
+    }
+   },
+   "out": true
+  },
+  {
+   "in": {
+    "id": "feeds",
+    "site": {
+     "domain": "x.test",
+     "homeUrl": null,
+     "pages": {},
+     "githubLinks": [
+      "g"
+     ],
+     "company": {
+      "name": "Acme",
+      "legalName": null
+     }
+    }
+   },
+   "out": false
+  },
+  {
+   "in": {
+    "id": "wayback",
+    "site": {
+     "domain": "acme.test",
+     "homeUrl": "https://acme.test",
+     "pages": {
+      "team": null,
+      "pricing": "https://acme.test/pricing"
+     },
+     "githubLinks": [],
+     "company": {
+      "name": "A"
+     }
+    }
+   },
+   "out": true
+  },
+  {
+   "in": {
+    "id": "wayback",
+    "site": {
+     "domain": "x.test",
+     "homeUrl": null,
+     "pages": {},
+     "githubLinks": [
+      "g"
+     ],
+     "company": {
+      "name": "Acme",
+      "legalName": null
+     }
+    }
+   },
+   "out": false
+  },
+  {
+   "in": {
+    "id": "crtsh",
+    "site": {
+     "domain": "acme.test",
+     "homeUrl": "https://acme.test",
+     "pages": {
+      "team": null,
+      "pricing": "https://acme.test/pricing"
+     },
+     "githubLinks": [],
+     "company": {
+      "name": "A"
+     }
+    }
+   },
+   "out": true
+  },
+  {
+   "in": {
+    "id": "crtsh",
+    "site": {
+     "domain": "x.test",
+     "homeUrl": null,
+     "pages": {},
+     "githubLinks": [
+      "g"
+     ],
+     "company": {
+      "name": "Acme",
+      "legalName": null
+     }
+    }
+   },
+   "out": true
+  },
+  {
+   "in": {
+    "id": "gov_contracts",
+    "site": {
+     "domain": "acme.test",
+     "homeUrl": "https://acme.test",
+     "pages": {
+      "team": null,
+      "pricing": "https://acme.test/pricing"
+     },
+     "githubLinks": [],
+     "company": {
+      "name": "A"
+     }
+    }
+   },
+   "out": false
+  },
+  {
+   "in": {
+    "id": "gov_contracts",
+    "site": {
+     "domain": "x.test",
+     "homeUrl": null,
+     "pages": {},
+     "githubLinks": [
+      "g"
+     ],
+     "company": {
+      "name": "Acme",
+      "legalName": null
+     }
+    }
+   },
+   "out": true
+  },
+  {
+   "in": {
+    "id": "github",
+    "site": {
+     "domain": "acme.test",
+     "homeUrl": "https://acme.test",
+     "pages": {
+      "team": null,
+      "pricing": "https://acme.test/pricing"
+     },
+     "githubLinks": [],
+     "company": {
+      "name": "A"
+     }
+    }
+   },
+   "out": false
+  },
+  {
+   "in": {
+    "id": "github",
+    "site": {
+     "domain": "x.test",
+     "homeUrl": null,
+     "pages": {},
+     "githubLinks": [
+      "g"
+     ],
+     "company": {
+      "name": "Acme",
+      "legalName": null
+     }
+    }
+   },
+   "out": true
+  },
+  {
+   "in": {
+    "id": "hackernews",
+    "site": {
+     "domain": "acme.test",
+     "homeUrl": "https://acme.test",
+     "pages": {
+      "team": null,
+      "pricing": "https://acme.test/pricing"
+     },
+     "githubLinks": [],
+     "company": {
+      "name": "A"
+     }
+    }
+   },
+   "out": true
+  },
+  {
+   "in": {
+    "id": "hackernews",
+    "site": {
+     "domain": "x.test",
+     "homeUrl": null,
+     "pages": {},
+     "githubLinks": [
+      "g"
+     ],
+     "company": {
+      "name": "Acme",
+      "legalName": null
+     }
+    }
+   },
+   "out": true
+  }
+ ]
+}

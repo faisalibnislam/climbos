@@ -1,0 +1,4295 @@
+{
+ "employeeRange": [
+  {
+   "in": 0,
+   "out": {
+    "label": "1-10",
+    "min": 1,
+    "max": 10
+   }
+  },
+  {
+   "in": 1,
+   "out": {
+    "label": "1-10",
+    "min": 1,
+    "max": 10
+   }
+  },
+  {
+   "in": 10.4,
+   "out": {
+    "label": "1-10",
+    "min": 1,
+    "max": 10
+   }
+  },
+  {
+   "in": 11,
+   "out": {
+    "label": "11-50",
+    "min": 11,
+    "max": 50
+   }
+  },
+  {
+   "in": 199.6,
+   "out": {
+    "label": "51-200",
+    "min": 51,
+    "max": 200
+   }
+  },
+  {
+   "in": 750,
+   "out": {
+    "label": "501-1000",
+    "min": 501,
+    "max": 1000
+   }
+  },
+  {
+   "in": 5000,
+   "out": {
+    "label": "1001-5000",
+    "min": 1001,
+    "max": 5000
+   }
+  },
+  {
+   "in": 10001,
+   "out": {
+    "label": "10,001+",
+    "min": 10001,
+    "max": null
+   }
+  },
+  {
+   "in": 250000,
+   "out": {
+    "label": "10,001+",
+    "min": 10001,
+    "max": null
+   }
+  }
+ ],
+ "mergeFacts": [
+  {
+   "in": [
+    {
+     "employees": {
+      "value": "11-50",
+      "source": "wikidata",
+      "at": "2026-12-01T10:00:00.000Z",
+      "count": 20,
+      "min": 11,
+      "max": 50
+     },
+     "country": {
+      "value": "GB",
+      "source": "wikidata",
+      "at": "2026-12-01T10:00:00.000Z"
+     },
+     "registry_ids": {
+      "value": {
+       "wikidata": "Q1"
+      },
+      "at": "2026-12-01T10:00:00.000Z"
+     }
+    },
+    {
+     "country": {
+      "value": "United Kingdom",
+      "source": "companies_house",
+      "at": "2026-12-01T10:00:00.000Z"
+     },
+     "status": {
+      "value": "active",
+      "source": "companies_house",
+      "at": "2026-12-01T10:00:00.000Z"
+     },
+     "registry_ids": {
+      "value": {
+       "companies_house": "123"
+      },
+      "at": "later"
+     }
+    },
+    {
+     "country": {
+      "value": "X",
+      "source": "pdl",
+      "at": "2026-12-01T10:00:00.000Z"
+     },
+     "hq": null,
+     "employees": {
+      "value": "1-10",
+      "source": "gleif",
+      "at": "2026-12-01T10:00:00.000Z",
+      "count": 2,
+      "min": 1,
+      "max": 10
+     }
+    }
+   ],
+   "out": {
+    "employees": {
+     "value": "1-10",
+     "source": "gleif",
+     "at": "2026-12-01T10:00:00.000Z",
+     "count": 2,
+     "min": 1,
+     "max": 10
+    },
+    "country": {
+     "value": "United Kingdom",
+     "source": "companies_house",
+     "at": "2026-12-01T10:00:00.000Z"
+    },
+    "registry_ids": {
+     "value": {
+      "wikidata": "Q1",
+      "companies_house": "123"
+     },
+     "at": "later"
+    },
+    "status": {
+     "value": "active",
+     "source": "companies_house",
+     "at": "2026-12-01T10:00:00.000Z"
+    }
+   }
+  },
+  {
+   "in": [
+    null,
+    {
+     "country": {
+      "value": "X",
+      "source": "pdl",
+      "at": "2026-12-01T10:00:00.000Z"
+     },
+     "hq": null,
+     "employees": {
+      "value": "1-10",
+      "source": "gleif",
+      "at": "2026-12-01T10:00:00.000Z",
+      "count": 2,
+      "min": 1,
+      "max": 10
+     }
+    },
+    {
+     "employees": {
+      "value": "11-50",
+      "source": "wikidata",
+      "at": "2026-12-01T10:00:00.000Z",
+      "count": 20,
+      "min": 11,
+      "max": 50
+     },
+     "country": {
+      "value": "GB",
+      "source": "wikidata",
+      "at": "2026-12-01T10:00:00.000Z"
+     },
+     "registry_ids": {
+      "value": {
+       "wikidata": "Q1"
+      },
+      "at": "2026-12-01T10:00:00.000Z"
+     }
+    }
+   ],
+   "out": {
+    "country": {
+     "value": "GB",
+     "source": "wikidata",
+     "at": "2026-12-01T10:00:00.000Z"
+    },
+    "employees": {
+     "value": "1-10",
+     "source": "gleif",
+     "at": "2026-12-01T10:00:00.000Z",
+     "count": 2,
+     "min": 1,
+     "max": 10
+    },
+    "registry_ids": {
+     "value": {
+      "wikidata": "Q1"
+     },
+     "at": "2026-12-01T10:00:00.000Z"
+    }
+   }
+  },
+  {
+   "in": [],
+   "out": {}
+  }
+ ],
+ "nameSimilarity": [
+  {
+   "in": [
+    "Acme Ltd",
+    "ACME LIMITED"
+   ],
+   "out": 1
+  },
+  {
+   "in": [
+    "Acme Widgets",
+    "Acme Gadgets"
+   ],
+   "out": 0.7
+  },
+  {
+   "in": [
+    "A",
+    "B"
+   ],
+   "out": 0
+  },
+  {
+   "in": [
+    "The Co",
+    "Ltd"
+   ],
+   "out": 0
+  },
+  {
+   "in": [
+    "Smith & Sons",
+    "Smith and Sons Plc"
+   ],
+   "out": 1
+  },
+  {
+   "in": [
+    "Ab",
+    "Abc"
+   ],
+   "out": 0.6666666666666666
+  },
+  {
+   "in": [
+    "Ünïcode Café",
+    "Unicode Cafe"
+   ],
+   "out": 1
+  }
+ ],
+ "pickRegisterMatch": [
+  {
+   "in": {
+    "company": {
+     "name": "Acme",
+     "domain": "acme.no"
+    },
+    "candidates": [
+     {
+      "id": "1",
+      "name": "Acme AS",
+      "otherNames": [
+       "Acme Old"
+      ],
+      "website": "www.acme.no",
+      "postcode": "0150",
+      "city": "Oslo",
+      "active": true
+     },
+     {
+      "id": "2",
+      "name": "ACME A/S",
+      "website": null,
+      "postcode": "5003",
+      "city": "Bergen",
+      "active": false
+     },
+     {
+      "id": "3",
+      "name": "Acme",
+      "postcode": "0150",
+      "city": "Oslo",
+      "active": true
+     }
+    ]
+   },
+   "out": {
+    "id": "1",
+    "confidence": 0.95,
+    "basis": "website"
+   }
+  },
+  {
+   "in": {
+    "company": {
+     "name": "Acme AS",
+     "postcode": "0150"
+    },
+    "candidates": [
+     {
+      "id": "1",
+      "name": "Acme AS",
+      "otherNames": [
+       "Acme Old"
+      ],
+      "website": "www.acme.no",
+      "postcode": "0150",
+      "city": "Oslo",
+      "active": true
+     },
+     {
+      "id": "2",
+      "name": "ACME A/S",
+      "website": null,
+      "postcode": "5003",
+      "city": "Bergen",
+      "active": false
+     },
+     {
+      "id": "3",
+      "name": "Acme",
+      "postcode": "0150",
+      "city": "Oslo",
+      "active": true
+     }
+    ]
+   },
+   "out": null
+  },
+  {
+   "in": {
+    "company": {
+     "name": "Acme",
+     "city": "Bergen"
+    },
+    "candidates": [
+     {
+      "id": "1",
+      "name": "Acme AS",
+      "otherNames": [
+       "Acme Old"
+      ],
+      "website": "www.acme.no",
+      "postcode": "0150",
+      "city": "Oslo",
+      "active": true
+     },
+     {
+      "id": "2",
+      "name": "ACME A/S",
+      "website": null,
+      "postcode": "5003",
+      "city": "Bergen",
+      "active": false
+     },
+     {
+      "id": "3",
+      "name": "Acme",
+      "postcode": "0150",
+      "city": "Oslo",
+      "active": true
+     }
+    ]
+   },
+   "out": {
+    "id": "2",
+    "confidence": 0.8,
+    "basis": "name_city"
+   }
+  },
+  {
+   "in": {
+    "company": {
+     "name": "Acme",
+     "postcode": "9999"
+    },
+    "candidates": [
+     {
+      "id": "1",
+      "name": "Acme AS",
+      "otherNames": [
+       "Acme Old"
+      ],
+      "website": "www.acme.no",
+      "postcode": "0150",
+      "city": "Oslo",
+      "active": true
+     },
+     {
+      "id": "2",
+      "name": "ACME A/S",
+      "website": null,
+      "postcode": "5003",
+      "city": "Bergen",
+      "active": false
+     },
+     {
+      "id": "3",
+      "name": "Acme",
+      "postcode": "0150",
+      "city": "Oslo",
+      "active": true
+     }
+    ]
+   },
+   "out": null
+  },
+  {
+   "in": {
+    "company": {
+     "name": null
+    },
+    "candidates": [
+     {
+      "id": "1",
+      "name": "Acme AS",
+      "otherNames": [
+       "Acme Old"
+      ],
+      "website": "www.acme.no",
+      "postcode": "0150",
+      "city": "Oslo",
+      "active": true
+     },
+     {
+      "id": "2",
+      "name": "ACME A/S",
+      "website": null,
+      "postcode": "5003",
+      "city": "Bergen",
+      "active": false
+     },
+     {
+      "id": "3",
+      "name": "Acme",
+      "postcode": "0150",
+      "city": "Oslo",
+      "active": true
+     }
+    ]
+   },
+   "out": null
+  },
+  {
+   "in": {
+    "company": {
+     "name": "Acme",
+     "domain": "other.no",
+     "postcode": "0150"
+    },
+    "candidates": [
+     {
+      "id": "1",
+      "name": "Acme AS",
+      "otherNames": [
+       "Acme Old"
+      ],
+      "website": "www.acme.no",
+      "postcode": "0150",
+      "city": "Oslo",
+      "active": true
+     },
+     {
+      "id": "2",
+      "name": "ACME A/S",
+      "website": null,
+      "postcode": "5003",
+      "city": "Bergen",
+      "active": false
+     },
+     {
+      "id": "3",
+      "name": "Acme",
+      "postcode": "0150",
+      "city": "Oslo",
+      "active": true
+     }
+    ]
+   },
+   "out": {
+    "id": "3",
+    "confidence": 0.9,
+    "basis": "name_postcode"
+   }
+  }
+ ],
+ "registerCountry": [
+  {
+   "in": {
+    "c": {
+     "country": "Norway"
+    },
+    "hint": null
+   },
+   "out": "NO"
+  },
+  {
+   "in": {
+    "c": {
+     "domain": "acme.fi."
+    },
+    "hint": null
+   },
+   "out": "FI"
+  },
+  {
+   "in": {
+    "c": {
+     "domain": "acme.com"
+    },
+    "hint": "FR"
+   },
+   "out": "FR"
+  },
+  {
+   "in": {
+    "c": {
+     "country": " "
+    },
+    "hint": "Australia"
+   },
+   "out": "AU"
+  },
+  {
+   "in": {
+    "c": {},
+    "hint": null
+   },
+   "out": null
+  }
+ ],
+ "countryCode": [
+  {
+   "in": "gb",
+   "out": "GB"
+  },
+  {
+   "in": "UK",
+   "out": "GB"
+  },
+  {
+   "in": "usa",
+   "out": "US"
+  },
+  {
+   "in": "United Kingdom",
+   "out": "GB"
+  },
+  {
+   "in": "Germany",
+   "out": "DE"
+  },
+  {
+   "in": "Holland",
+   "out": "NL"
+  },
+  {
+   "in": "zz",
+   "out": null
+  },
+  {
+   "in": "eu",
+   "out": null
+  },
+  {
+   "in": "Narnia",
+   "out": null
+  },
+  {
+   "in": "",
+   "out": null
+  },
+  {
+   "in": null,
+   "out": null
+  },
+  {
+   "in": "Côte d’Ivoire",
+   "out": null
+  },
+  {
+   "in": "Czechia",
+   "out": "CZ"
+  },
+  {
+   "in": "Türkiye",
+   "out": null
+  },
+  {
+   "in": "DD",
+   "out": "DE"
+  }
+ ],
+ "gleifCountry": [
+  {
+   "in": {
+    "c": {
+     "country": "France"
+    },
+    "hint": null
+   },
+   "out": "FR"
+  },
+  {
+   "in": {
+    "c": {
+     "domain": "acme.io"
+    },
+    "hint": "DE"
+   },
+   "out": "DE"
+  },
+  {
+   "in": {
+    "c": {
+     "domain": "acme.de"
+    },
+    "hint": null
+   },
+   "out": "DE"
+  },
+  {
+   "in": {
+    "c": {
+     "domain": "acme.com"
+    },
+    "hint": null
+   },
+   "out": null
+  }
+ ],
+ "websiteVariants": [
+  {
+   "in": "www.Acme.com.",
+   "out": [
+    "https://acme.com",
+    "https://acme.com/",
+    "https://www.acme.com",
+    "https://www.acme.com/",
+    "http://acme.com",
+    "http://acme.com/",
+    "http://www.acme.com",
+    "http://www.acme.com/"
+   ]
+  },
+  {
+   "in": "acme",
+   "out": []
+  },
+  {
+   "in": "x.co.uk",
+   "out": [
+    "https://x.co.uk",
+    "https://x.co.uk/",
+    "https://www.x.co.uk",
+    "https://www.x.co.uk/",
+    "http://x.co.uk",
+    "http://x.co.uk/",
+    "http://www.x.co.uk",
+    "http://www.x.co.uk/"
+   ]
+  }
+ ],
+ "wikidataQuery": [
+  {
+   "in": "acme.com",
+   "out": "SELECT ?item ?itemLabel ?employees ?asOf ?inception ?industryLabel ?hqLabel ?countryLabel WHERE {\n  VALUES ?website { <https://acme.com> <https://acme.com/> <https://www.acme.com> <https://www.acme.com/> <http://acme.com> <http://acme.com/> <http://www.acme.com> <http://www.acme.com/> }\n  ?item wdt:P856 ?website .\n  OPTIONAL { ?item p:P1128 ?st . ?st ps:P1128 ?employees . OPTIONAL { ?st pq:P585 ?asOf } }\n  OPTIONAL { ?item wdt:P571 ?inception }\n  OPTIONAL { ?item wdt:P452 ?industry }\n  OPTIONAL { ?item wdt:P159 ?hq }\n  OPTIONAL { ?item wdt:P17 ?country }\n  SERVICE wikibase:label { bd:serviceParam wikibase:language \"en\". }\n} LIMIT 200"
+  },
+  {
+   "in": "bad",
+   "out": null
+  }
+ ],
+ "parseWikidata": [
+  {
+   "in": {
+    "body": {
+     "results": {
+      "bindings": [
+       {
+        "item": {
+         "value": "http://www.wikidata.org/entity/Q1"
+        },
+        "itemLabel": {
+         "value": "Acme Corp"
+        },
+        "employees": {
+         "value": "120"
+        },
+        "asOf": {
+         "value": "2020-01-01T00:00:00Z"
+        },
+        "inception": {
+         "value": "1999-05-01T00:00:00Z"
+        },
+        "industryLabel": {
+         "value": "software"
+        },
+        "hqLabel": {
+         "value": "London"
+        },
+        "countryLabel": {
+         "value": "United Kingdom"
+        }
+       },
+       {
+        "item": {
+         "value": "http://www.wikidata.org/entity/Q1"
+        },
+        "itemLabel": {
+         "value": "Acme Corp"
+        },
+        "employees": {
+         "value": "300"
+        },
+        "asOf": {
+         "value": "2023-01-01T00:00:00Z"
+        },
+        "industryLabel": {
+         "value": "Q123"
+        },
+        "hqLabel": {
+         "value": "London, United Kingdom"
+        }
+       },
+       {
+        "item": {
+         "value": "http://www.wikidata.org/entity/Q2"
+        },
+        "itemLabel": {
+         "value": "Other"
+        }
+       }
+      ]
+     }
+    },
+    "name": "Acme",
+    "at": "2026-12-01T10:00:00.000Z"
+   },
+   "out": {
+    "facts": {
+     "registry_ids": {
+      "value": {
+       "wikidata": "Q1"
+      },
+      "at": "2026-12-01T10:00:00.000Z"
+     },
+     "employees": {
+      "source": "wikidata",
+      "at": "2026-12-01T10:00:00.000Z",
+      "url": "https://www.wikidata.org/wiki/Q1",
+      "confidence": 0.85,
+      "value": "201-500",
+      "count": 300,
+      "min": 201,
+      "max": 500,
+      "as_of": "2023-01-01"
+     },
+     "founded": {
+      "source": "wikidata",
+      "at": "2026-12-01T10:00:00.000Z",
+      "url": "https://www.wikidata.org/wiki/Q1",
+      "confidence": 0.85,
+      "value": "1999-05-01",
+      "year": 1999
+     },
+     "industry": {
+      "source": "wikidata",
+      "at": "2026-12-01T10:00:00.000Z",
+      "url": "https://www.wikidata.org/wiki/Q1",
+      "confidence": 0.85,
+      "value": "software"
+     },
+     "hq": {
+      "source": "wikidata",
+      "at": "2026-12-01T10:00:00.000Z",
+      "url": "https://www.wikidata.org/wiki/Q1",
+      "confidence": 0.85,
+      "value": "London, United Kingdom"
+     },
+     "country": {
+      "source": "wikidata",
+      "at": "2026-12-01T10:00:00.000Z",
+      "url": "https://www.wikidata.org/wiki/Q1",
+      "confidence": 0.85,
+      "value": "United Kingdom"
+     }
+    },
+    "id": "Q1",
+    "confidence": 0.85
+   }
+  },
+  {
+   "in": {
+    "body": {
+     "results": {
+      "bindings": [
+       {
+        "item": {
+         "value": "http://www.wikidata.org/entity/Q1"
+        },
+        "itemLabel": {
+         "value": "Acme Corp"
+        },
+        "employees": {
+         "value": "120"
+        },
+        "asOf": {
+         "value": "2020-01-01T00:00:00Z"
+        },
+        "inception": {
+         "value": "1999-05-01T00:00:00Z"
+        },
+        "industryLabel": {
+         "value": "software"
+        },
+        "hqLabel": {
+         "value": "London"
+        },
+        "countryLabel": {
+         "value": "United Kingdom"
+        }
+       },
+       {
+        "item": {
+         "value": "http://www.wikidata.org/entity/Q1"
+        },
+        "itemLabel": {
+         "value": "Acme Corp"
+        },
+        "employees": {
+         "value": "300"
+        },
+        "asOf": {
+         "value": "2023-01-01T00:00:00Z"
+        },
+        "industryLabel": {
+         "value": "Q123"
+        },
+        "hqLabel": {
+         "value": "London, United Kingdom"
+        }
+       },
+       {
+        "item": {
+         "value": "http://www.wikidata.org/entity/Q2"
+        },
+        "itemLabel": {
+         "value": "Other"
+        }
+       }
+      ]
+     }
+    },
+    "name": "Zzz",
+    "at": "2026-12-01T10:00:00.000Z"
+   },
+   "out": {
+    "facts": {
+     "registry_ids": {
+      "value": {
+       "wikidata": "Q1"
+      },
+      "at": "2026-12-01T10:00:00.000Z"
+     },
+     "employees": {
+      "source": "wikidata",
+      "at": "2026-12-01T10:00:00.000Z",
+      "url": "https://www.wikidata.org/wiki/Q1",
+      "confidence": 0.6,
+      "value": "201-500",
+      "count": 300,
+      "min": 201,
+      "max": 500,
+      "as_of": "2023-01-01"
+     },
+     "founded": {
+      "source": "wikidata",
+      "at": "2026-12-01T10:00:00.000Z",
+      "url": "https://www.wikidata.org/wiki/Q1",
+      "confidence": 0.6,
+      "value": "1999-05-01",
+      "year": 1999
+     },
+     "industry": {
+      "source": "wikidata",
+      "at": "2026-12-01T10:00:00.000Z",
+      "url": "https://www.wikidata.org/wiki/Q1",
+      "confidence": 0.6,
+      "value": "software"
+     },
+     "hq": {
+      "source": "wikidata",
+      "at": "2026-12-01T10:00:00.000Z",
+      "url": "https://www.wikidata.org/wiki/Q1",
+      "confidence": 0.6,
+      "value": "London, United Kingdom"
+     },
+     "country": {
+      "source": "wikidata",
+      "at": "2026-12-01T10:00:00.000Z",
+      "url": "https://www.wikidata.org/wiki/Q1",
+      "confidence": 0.6,
+      "value": "United Kingdom"
+     }
+    },
+    "id": "Q1",
+    "confidence": 0.6
+   }
+  },
+  {
+   "in": {
+    "body": {
+     "results": {
+      "bindings": [
+       {
+        "item": {
+         "value": "http://www.wikidata.org/entity/Q1"
+        },
+        "itemLabel": {
+         "value": "Acme Corp"
+        },
+        "employees": {
+         "value": "120"
+        },
+        "asOf": {
+         "value": "2020-01-01T00:00:00Z"
+        },
+        "inception": {
+         "value": "1999-05-01T00:00:00Z"
+        },
+        "industryLabel": {
+         "value": "software"
+        },
+        "hqLabel": {
+         "value": "London"
+        },
+        "countryLabel": {
+         "value": "United Kingdom"
+        }
+       },
+       {
+        "item": {
+         "value": "http://www.wikidata.org/entity/Q1"
+        },
+        "itemLabel": {
+         "value": "Acme Corp"
+        },
+        "employees": {
+         "value": "300"
+        },
+        "asOf": {
+         "value": "2023-01-01T00:00:00Z"
+        },
+        "industryLabel": {
+         "value": "Q123"
+        },
+        "hqLabel": {
+         "value": "London, United Kingdom"
+        }
+       },
+       {
+        "item": {
+         "value": "http://www.wikidata.org/entity/Q2"
+        },
+        "itemLabel": {
+         "value": "Other"
+        }
+       }
+      ]
+     }
+    },
+    "name": null,
+    "at": "2026-12-01T10:00:00.000Z"
+   },
+   "out": {
+    "facts": {
+     "registry_ids": {
+      "value": {
+       "wikidata": "Q1"
+      },
+      "at": "2026-12-01T10:00:00.000Z"
+     },
+     "employees": {
+      "source": "wikidata",
+      "at": "2026-12-01T10:00:00.000Z",
+      "url": "https://www.wikidata.org/wiki/Q1",
+      "confidence": 0.85,
+      "value": "201-500",
+      "count": 300,
+      "min": 201,
+      "max": 500,
+      "as_of": "2023-01-01"
+     },
+     "founded": {
+      "source": "wikidata",
+      "at": "2026-12-01T10:00:00.000Z",
+      "url": "https://www.wikidata.org/wiki/Q1",
+      "confidence": 0.85,
+      "value": "1999-05-01",
+      "year": 1999
+     },
+     "industry": {
+      "source": "wikidata",
+      "at": "2026-12-01T10:00:00.000Z",
+      "url": "https://www.wikidata.org/wiki/Q1",
+      "confidence": 0.85,
+      "value": "software"
+     },
+     "hq": {
+      "source": "wikidata",
+      "at": "2026-12-01T10:00:00.000Z",
+      "url": "https://www.wikidata.org/wiki/Q1",
+      "confidence": 0.85,
+      "value": "London, United Kingdom"
+     },
+     "country": {
+      "source": "wikidata",
+      "at": "2026-12-01T10:00:00.000Z",
+      "url": "https://www.wikidata.org/wiki/Q1",
+      "confidence": 0.85,
+      "value": "United Kingdom"
+     }
+    },
+    "id": "Q1",
+    "confidence": 0.85
+   }
+  },
+  {
+   "in": {
+    "body": {
+     "results": {
+      "bindings": []
+     }
+    },
+    "name": "A",
+    "at": "2026-12-01T10:00:00.000Z"
+   },
+   "out": null
+  },
+  {
+   "in": {
+    "body": {
+     "results": {
+      "bindings": [
+       {
+        "item": {
+         "value": "x/Q9"
+        },
+        "itemLabel": {
+         "value": "Acme"
+        },
+        "inception": {
+         "value": "2999-01-01"
+        },
+        "countryLabel": {
+         "value": "France"
+        }
+       }
+      ]
+     }
+    },
+    "name": "Acme",
+    "at": "2026-12-01T10:00:00.000Z"
+   },
+   "out": {
+    "facts": {
+     "registry_ids": {
+      "value": {
+       "wikidata": "Q9"
+      },
+      "at": "2026-12-01T10:00:00.000Z"
+     },
+     "country": {
+      "source": "wikidata",
+      "at": "2026-12-01T10:00:00.000Z",
+      "url": "https://www.wikidata.org/wiki/Q9",
+      "confidence": 0.85,
+      "value": "France"
+     }
+    },
+    "id": "Q9",
+    "confidence": 0.85
+   }
+  }
+ ],
+ "isUkCompany": [
+  {
+   "in": {
+    "country": "England"
+   },
+   "out": true
+  },
+  {
+   "in": {
+    "postcode": "sw1a 1aa"
+   },
+   "out": true
+  },
+  {
+   "in": {
+    "domain": "acme.co.uk"
+   },
+   "out": true
+  },
+  {
+   "in": {
+    "country": "France",
+    "domain": "x.uk"
+   },
+   "out": true
+  },
+  {
+   "in": {},
+   "out": false
+  }
+ ],
+ "pickCompaniesHouseMatch": [
+  {
+   "in": {
+    "company": {
+     "name": "Acme Ltd",
+     "domain": "acme.co.uk",
+     "postcode": "SW1A1AA"
+    },
+    "items": [
+     {
+      "company_number": "01",
+      "title": "ACME LIMITED",
+      "company_status": "active",
+      "address": {
+       "postal_code": "SW1A 1AA"
+      }
+     },
+     {
+      "company_number": "02",
+      "title": "ACME LTD",
+      "company_status": "dissolved",
+      "address": {
+       "postal_code": "SW1A 2BB"
+      }
+     },
+     {
+      "company_number": "03",
+      "title": "Acme Widgets Ltd"
+     },
+     {
+      "title": "No number"
+     }
+    ]
+   },
+   "out": {
+    "item": {
+     "company_number": "01",
+     "title": "ACME LIMITED",
+     "company_status": "active",
+     "address": {
+      "postal_code": "SW1A 1AA"
+     }
+    },
+    "confidence": 1
+   }
+  },
+  {
+   "in": {
+    "company": {
+     "name": "Acme",
+     "postcode": null
+    },
+    "items": [
+     {
+      "company_number": "01",
+      "title": "ACME LIMITED",
+      "company_status": "active",
+      "address": {
+       "postal_code": "SW1A 1AA"
+      }
+     },
+     {
+      "company_number": "02",
+      "title": "ACME LTD",
+      "company_status": "dissolved",
+      "address": {
+       "postal_code": "SW1A 2BB"
+      }
+     },
+     {
+      "company_number": "03",
+      "title": "Acme Widgets Ltd"
+     },
+     {
+      "title": "No number"
+     }
+    ]
+   },
+   "out": {
+    "item": {
+     "company_number": "01",
+     "title": "ACME LIMITED",
+     "company_status": "active",
+     "address": {
+      "postal_code": "SW1A 1AA"
+     }
+    },
+    "confidence": 0.65
+   }
+  },
+  {
+   "in": {
+    "company": {
+     "name": "Acme",
+     "postcode": "SW1A 9ZZ"
+    },
+    "items": [
+     {
+      "company_number": "01",
+      "title": "ACME LIMITED",
+      "company_status": "active",
+      "address": {
+       "postal_code": "SW1A 1AA"
+      }
+     },
+     {
+      "company_number": "02",
+      "title": "ACME LTD",
+      "company_status": "dissolved",
+      "address": {
+       "postal_code": "SW1A 2BB"
+      }
+     }
+    ]
+   },
+   "out": {
+    "item": {
+     "company_number": "01",
+     "title": "ACME LIMITED",
+     "company_status": "active",
+     "address": {
+      "postal_code": "SW1A 1AA"
+     }
+    },
+    "confidence": 0.78
+   }
+  }
+ ],
+ "sicDescription": [
+  {
+   "in": "62012",
+   "out": "Business and domestic software development"
+  },
+  {
+   "in": "62999",
+   "out": "Information and communication"
+  },
+  {
+   "in": "01110",
+   "out": "Agriculture, forestry and fishing"
+  },
+  {
+   "in": "04000",
+   "out": null
+  },
+  {
+   "in": "99999",
+   "out": "Dormant Company"
+  },
+  {
+   "in": "x",
+   "out": null
+  }
+ ],
+ "officerDisplayName": [
+  {
+   "in": "SMITH, John Paul",
+   "out": "John Paul Smith"
+  },
+  {
+   "in": "O'NEILL, sarah-jane",
+   "out": "sarah-jane O'Neill"
+  },
+  {
+   "in": "PLAIN NAME",
+   "out": "Plain Name"
+  },
+  {
+   "in": "SMITH,",
+   "out": "Smith,"
+  }
+ ],
+ "parseDirectors": [
+  {
+   "in": {
+    "body": {
+     "items": [
+      {
+       "name": "SMITH, John",
+       "officer_role": "director",
+       "appointed_on": "2020-01-01"
+      },
+      {
+       "name": "DOE, Jane Q.",
+       "officer_role": "director",
+       "appointed_on": "2022-01-01"
+      },
+      {
+       "name": "GONE, Old",
+       "officer_role": "director",
+       "resigned_on": "2021-01-01"
+      },
+      {
+       "name": "SEC, Ret",
+       "officer_role": "secretary"
+      },
+      {
+       "name": "SMITH, John",
+       "officer_role": "director",
+       "appointed_on": "2019-01-01"
+      },
+      {
+       "name": "DR WHO, Mr",
+       "officer_role": "director"
+      }
+     ]
+    },
+    "number": "0123",
+    "max": 5
+   },
+   "out": [
+    {
+     "name": "Jane Doe",
+     "firstName": "Jane",
+     "lastName": "Doe",
+     "role": "Director",
+     "appointedOn": "2022-01-01",
+     "url": "https://find-and-update.company-information.service.gov.uk/company/0123/officers"
+    },
+    {
+     "name": "John Smith",
+     "firstName": "John",
+     "lastName": "Smith",
+     "role": "Director",
+     "appointedOn": "2020-01-01",
+     "url": "https://find-and-update.company-information.service.gov.uk/company/0123/officers"
+    },
+    {
+     "name": "Who",
+     "firstName": "Who",
+     "lastName": null,
+     "role": "Director",
+     "appointedOn": null,
+     "url": "https://find-and-update.company-information.service.gov.uk/company/0123/officers"
+    }
+   ]
+  },
+  {
+   "in": {
+    "body": {
+     "items": [
+      {
+       "name": "SMITH, John",
+       "officer_role": "director",
+       "appointed_on": "2020-01-01"
+      },
+      {
+       "name": "DOE, Jane Q.",
+       "officer_role": "director",
+       "appointed_on": "2022-01-01"
+      },
+      {
+       "name": "GONE, Old",
+       "officer_role": "director",
+       "resigned_on": "2021-01-01"
+      },
+      {
+       "name": "SEC, Ret",
+       "officer_role": "secretary"
+      },
+      {
+       "name": "SMITH, John",
+       "officer_role": "director",
+       "appointed_on": "2019-01-01"
+      },
+      {
+       "name": "DR WHO, Mr",
+       "officer_role": "director"
+      }
+     ]
+    },
+    "number": "0123",
+    "max": 1
+   },
+   "out": [
+    {
+     "name": "Jane Doe",
+     "firstName": "Jane",
+     "lastName": "Doe",
+     "role": "Director",
+     "appointedOn": "2022-01-01",
+     "url": "https://find-and-update.company-information.service.gov.uk/company/0123/officers"
+    }
+   ]
+  },
+  {
+   "in": {
+    "body": null,
+    "number": "1",
+    "max": 5
+   },
+   "out": []
+  }
+ ],
+ "parseCompaniesHouseProfile": [
+  {
+   "in": {
+    "body": {
+     "company_name": " Acme Ltd ",
+     "company_number": "0123",
+     "company_status": "active",
+     "date_of_creation": "2010-02-03",
+     "sic_codes": [
+      "62012",
+      "62020",
+      "62012",
+      "70100"
+     ],
+     "registered_office_address": {
+      "locality": "London",
+      "postal_code": "SW1A 1AA",
+      "country": "England"
+     }
+    },
+    "at": "2026-12-01T10:00:00.000Z",
+    "confidence": 0.9
+   },
+   "out": {
+    "registry_ids": {
+     "value": {
+      "companies_house": "0123"
+     },
+     "at": "2026-12-01T10:00:00.000Z"
+    },
+    "founded": {
+     "source": "companies_house",
+     "at": "2026-12-01T10:00:00.000Z",
+     "url": "https://find-and-update.company-information.service.gov.uk/company/0123",
+     "confidence": 0.9,
+     "value": "2010-02-03",
+     "year": 2010
+    },
+    "industry": {
+     "source": "companies_house",
+     "at": "2026-12-01T10:00:00.000Z",
+     "url": "https://find-and-update.company-information.service.gov.uk/company/0123",
+     "confidence": 0.9,
+     "value": "Business and domestic software development; Information technology consultancy activities"
+    },
+    "status": {
+     "source": "companies_house",
+     "at": "2026-12-01T10:00:00.000Z",
+     "url": "https://find-and-update.company-information.service.gov.uk/company/0123",
+     "confidence": 0.9,
+     "value": "active"
+    },
+    "legal_name": {
+     "source": "companies_house",
+     "at": "2026-12-01T10:00:00.000Z",
+     "url": "https://find-and-update.company-information.service.gov.uk/company/0123",
+     "confidence": 0.9,
+     "value": "Acme Ltd"
+    },
+    "registered_office": {
+     "source": "companies_house",
+     "at": "2026-12-01T10:00:00.000Z",
+     "url": "https://find-and-update.company-information.service.gov.uk/company/0123",
+     "confidence": 0.9,
+     "value": "London, SW1A 1AA, England"
+    },
+    "country": {
+     "source": "companies_house",
+     "at": "2026-12-01T10:00:00.000Z",
+     "url": "https://find-and-update.company-information.service.gov.uk/company/0123",
+     "confidence": 0.9,
+     "value": "England"
+    }
+   }
+  },
+  {
+   "in": {
+    "body": {
+     "company_number": "9",
+     "date_of_creation": "bad"
+    },
+    "at": "2026-12-01T10:00:00.000Z",
+    "confidence": 0.7
+   },
+   "out": {
+    "registry_ids": {
+     "value": {
+      "companies_house": "9"
+     },
+     "at": "2026-12-01T10:00:00.000Z"
+    }
+   }
+  }
+ ],
+ "parseTickers": [
+  {
+   "in": {
+    "0": {
+     "cik_str": 320193,
+     "ticker": "AAPL",
+     "title": "Apple Inc."
+    },
+    "1": {
+     "cik_str": 1,
+     "ticker": "ACME",
+     "title": "ACME CORP"
+    },
+    "2": {
+     "cik_str": 2,
+     "ticker": "ACM2",
+     "title": "Acme Corporation"
+    },
+    "3": {
+     "cik_str": "x",
+     "title": "bad"
+    },
+    "4": {
+     "cik_str": 3,
+     "title": "No Ticker Co"
+    }
+   },
+   "out": [
+    {
+     "cik": 320193,
+     "ticker": "AAPL",
+     "title": "Apple Inc."
+    },
+    {
+     "cik": 1,
+     "ticker": "ACME",
+     "title": "ACME CORP"
+    },
+    {
+     "cik": 2,
+     "ticker": "ACM2",
+     "title": "Acme Corporation"
+    },
+    {
+     "cik": 3,
+     "ticker": "",
+     "title": "No Ticker Co"
+    }
+   ]
+  },
+  {
+   "in": null,
+   "out": []
+  }
+ ],
+ "matchTicker": [
+  {
+   "in": {
+    "name": "Apple",
+    "tickers": [
+     {
+      "cik": 320193,
+      "ticker": "AAPL",
+      "title": "Apple Inc."
+     },
+     {
+      "cik": 1,
+      "ticker": "ACME",
+      "title": "ACME CORP"
+     },
+     {
+      "cik": 2,
+      "ticker": "ACM2",
+      "title": "Acme Corporation"
+     },
+     {
+      "cik": 1,
+      "ticker": "ACMB",
+      "title": "Acme Corp."
+     }
+    ]
+   },
+   "out": {
+    "cik": 320193,
+    "ticker": "AAPL",
+    "title": "Apple Inc."
+   }
+  },
+  {
+   "in": {
+    "name": "Acme",
+    "tickers": [
+     {
+      "cik": 320193,
+      "ticker": "AAPL",
+      "title": "Apple Inc."
+     },
+     {
+      "cik": 1,
+      "ticker": "ACME",
+      "title": "ACME CORP"
+     },
+     {
+      "cik": 2,
+      "ticker": "ACM2",
+      "title": "Acme Corporation"
+     },
+     {
+      "cik": 1,
+      "ticker": "ACMB",
+      "title": "Acme Corp."
+     }
+    ]
+   },
+   "out": null
+  },
+  {
+   "in": {
+    "name": "Ltd",
+    "tickers": [
+     {
+      "cik": 320193,
+      "ticker": "AAPL",
+      "title": "Apple Inc."
+     },
+     {
+      "cik": 1,
+      "ticker": "ACME",
+      "title": "ACME CORP"
+     },
+     {
+      "cik": 2,
+      "ticker": "ACM2",
+      "title": "Acme Corporation"
+     },
+     {
+      "cik": 1,
+      "ticker": "ACMB",
+      "title": "Acme Corp."
+     }
+    ]
+   },
+   "out": null
+  },
+  {
+   "in": {
+    "name": "Zed",
+    "tickers": [
+     {
+      "cik": 320193,
+      "ticker": "AAPL",
+      "title": "Apple Inc."
+     },
+     {
+      "cik": 1,
+      "ticker": "ACME",
+      "title": "ACME CORP"
+     },
+     {
+      "cik": 2,
+      "ticker": "ACM2",
+      "title": "Acme Corporation"
+     },
+     {
+      "cik": 1,
+      "ticker": "ACMB",
+      "title": "Acme Corp."
+     }
+    ]
+   },
+   "out": null
+  }
+ ],
+ "parseSubmissions": [
+  {
+   "in": {
+    "body": {
+     "cik": "320193",
+     "name": "Apple Inc.",
+     "sicDescription": "Electronic Computers",
+     "website": "https://www.apple.com",
+     "addresses": {
+      "business": {
+       "city": "CUPERTINO",
+       "stateOrCountry": "CA"
+      }
+     }
+    },
+    "domain": "apple.com",
+    "at": "2026-12-01T10:00:00.000Z"
+   },
+   "out": {
+    "facts": {
+     "registry_ids": {
+      "value": {
+       "sec_edgar": "0000320193"
+      },
+      "at": "2026-12-01T10:00:00.000Z"
+     },
+     "industry": {
+      "source": "sec_edgar",
+      "at": "2026-12-01T10:00:00.000Z",
+      "url": "https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK=0000320193",
+      "confidence": 0.9,
+      "value": "Electronic Computers"
+     },
+     "legal_name": {
+      "source": "sec_edgar",
+      "at": "2026-12-01T10:00:00.000Z",
+      "url": "https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK=0000320193",
+      "confidence": 0.9,
+      "value": "Apple Inc."
+     },
+     "hq": {
+      "source": "sec_edgar",
+      "at": "2026-12-01T10:00:00.000Z",
+      "url": "https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK=0000320193",
+      "confidence": 0.9,
+      "value": "Cupertino, CA"
+     }
+    },
+    "id": "0000320193",
+    "confidence": 0.9
+   }
+  },
+  {
+   "in": {
+    "body": {
+     "cik": "320193",
+     "name": "Apple Inc.",
+     "sicDescription": "Electronic Computers",
+     "website": "https://www.apple.com",
+     "addresses": {
+      "business": {
+       "city": "CUPERTINO",
+       "stateOrCountry": "CA"
+      }
+     }
+    },
+    "domain": "other.com",
+    "at": "2026-12-01T10:00:00.000Z"
+   },
+   "out": null
+  },
+  {
+   "in": {
+    "body": {
+     "cik": "320193",
+     "name": "Apple Inc.",
+     "sicDescription": "Electronic Computers",
+     "website": "",
+     "addresses": {
+      "business": {
+       "city": "CUPERTINO",
+       "stateOrCountry": "CA"
+      }
+     }
+    },
+    "domain": null,
+    "at": "2026-12-01T10:00:00.000Z"
+   },
+   "out": {
+    "facts": {
+     "registry_ids": {
+      "value": {
+       "sec_edgar": "0000320193"
+      },
+      "at": "2026-12-01T10:00:00.000Z"
+     },
+     "industry": {
+      "source": "sec_edgar",
+      "at": "2026-12-01T10:00:00.000Z",
+      "url": "https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK=0000320193",
+      "confidence": 0.7,
+      "value": "Electronic Computers"
+     },
+     "legal_name": {
+      "source": "sec_edgar",
+      "at": "2026-12-01T10:00:00.000Z",
+      "url": "https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK=0000320193",
+      "confidence": 0.7,
+      "value": "Apple Inc."
+     },
+     "hq": {
+      "source": "sec_edgar",
+      "at": "2026-12-01T10:00:00.000Z",
+      "url": "https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK=0000320193",
+      "confidence": 0.7,
+      "value": "Cupertino, CA"
+     }
+    },
+    "id": "0000320193",
+    "confidence": 0.7
+   }
+  },
+  {
+   "in": {
+    "body": {},
+    "domain": null,
+    "at": "2026-12-01T10:00:00.000Z"
+   },
+   "out": null
+  }
+ ],
+ "pickGleifMatch": [
+  {
+   "in": {
+    "company": {
+     "name": "Acme SAS",
+     "city": null
+    },
+    "country": "FR",
+    "records": [
+     {
+      "type": "lei-records",
+      "id": "L1",
+      "attributes": {
+       "lei": "L1",
+       "entity": {
+        "legalName": {
+         "name": "ACME SAS"
+        },
+        "otherNames": [],
+        "legalAddress": {
+         "city": "Paris",
+         "country": "FR",
+         "postalCode": "75001",
+         "region": "FR-IDF"
+        },
+        "headquartersAddress": {
+         "city": "PARIS",
+         "country": "FR",
+         "addressLines": [
+          "x"
+         ]
+        },
+        "registeredAt": {
+         "id": "RA000189"
+        },
+        "registeredAs": "123 456 789",
+        "category": "GENERAL",
+        "legalForm": {
+         "id": "5RDO",
+         "other": null
+        },
+        "status": "ACTIVE"
+       },
+       "registration": {
+        "status": "ISSUED"
+       }
+      },
+      "relationships": {
+       "direct-parent": {
+        "data": {
+         "type": "lei-records",
+         "id": "PARENT1"
+        }
+       },
+       "ultimate-parent": {
+        "data": null
+       }
+      }
+     },
+     {
+      "type": "lei-records",
+      "id": "L2",
+      "attributes": {
+       "lei": "L2",
+       "entity": {
+        "legalName": {
+         "name": "Acme S.A.S."
+        },
+        "otherNames": [],
+        "legalAddress": {
+         "city": "Lyon",
+         "country": "FR",
+         "postalCode": "75001",
+         "region": "FR-IDF"
+        },
+        "headquartersAddress": {
+         "city": "PARIS",
+         "country": "FR",
+         "addressLines": [
+          "x"
+         ]
+        },
+        "registeredAt": {
+         "id": "RA000189"
+        },
+        "registeredAs": "123 456 789",
+        "category": "GENERAL",
+        "legalForm": {
+         "id": "5RDO",
+         "other": null
+        },
+        "status": "INACTIVE"
+       },
+       "registration": {
+        "status": "LAPSED"
+       }
+      },
+      "relationships": {
+       "direct-parent": {
+        "data": {
+         "type": "lei-records",
+         "id": "PARENT1"
+        }
+       },
+       "ultimate-parent": {
+        "data": null
+       }
+      }
+     },
+     {
+      "type": "lei-records",
+      "id": "L3",
+      "attributes": {
+       "lei": "L3",
+       "entity": {
+        "legalName": {
+         "name": "Acme"
+        },
+        "otherNames": [],
+        "legalAddress": {
+         "city": "Berlin",
+         "country": "DE",
+         "postalCode": "75001",
+         "region": "FR-IDF"
+        },
+        "headquartersAddress": {
+         "city": "PARIS",
+         "country": "DE",
+         "addressLines": [
+          "x"
+         ]
+        },
+        "registeredAt": {
+         "id": "RA000189"
+        },
+        "registeredAs": "123 456 789",
+        "category": "GENERAL",
+        "legalForm": {
+         "id": "5RDO",
+         "other": null
+        },
+        "status": "ACTIVE"
+       },
+       "registration": {
+        "status": "ISSUED"
+       }
+      },
+      "relationships": {
+       "direct-parent": {
+        "data": {
+         "type": "lei-records",
+         "id": "PARENT1"
+        }
+       },
+       "ultimate-parent": {
+        "data": null
+       }
+      }
+     },
+     {
+      "type": "lei-records",
+      "id": "L4",
+      "attributes": {
+       "lei": "L4",
+       "entity": {
+        "legalName": {
+         "name": "Acme SAS"
+        },
+        "otherNames": [],
+        "legalAddress": {
+         "city": "Paris",
+         "country": "FR",
+         "postalCode": "75001",
+         "region": "FR-IDF"
+        },
+        "headquartersAddress": {
+         "city": "PARIS",
+         "country": "FR",
+         "addressLines": [
+          "x"
+         ]
+        },
+        "registeredAt": {
+         "id": "RA000189"
+        },
+        "registeredAs": "123 456 789",
+        "category": "SOLE_PROPRIETOR",
+        "legalForm": {
+         "id": "5RDO",
+         "other": null
+        },
+        "status": "ACTIVE"
+       },
+       "registration": {
+        "status": "ISSUED"
+       }
+      },
+      "relationships": {
+       "direct-parent": {
+        "data": {
+         "type": "lei-records",
+         "id": "PARENT1"
+        }
+       },
+       "ultimate-parent": {
+        "data": null
+       }
+      }
+     }
+    ]
+   },
+   "out": {
+    "record": {
+     "type": "lei-records",
+     "id": "L1",
+     "attributes": {
+      "lei": "L1",
+      "entity": {
+       "legalName": {
+        "name": "ACME SAS"
+       },
+       "otherNames": [],
+       "legalAddress": {
+        "city": "Paris",
+        "country": "FR",
+        "postalCode": "75001",
+        "region": "FR-IDF"
+       },
+       "headquartersAddress": {
+        "city": "PARIS",
+        "country": "FR",
+        "addressLines": [
+         "x"
+        ]
+       },
+       "registeredAt": {
+        "id": "RA000189"
+       },
+       "registeredAs": "123 456 789",
+       "category": "GENERAL",
+       "legalForm": {
+        "id": "5RDO",
+        "other": null
+       },
+       "status": "ACTIVE"
+      },
+      "registration": {
+       "status": "ISSUED"
+      }
+     },
+     "relationships": {
+      "direct-parent": {
+       "data": {
+        "type": "lei-records",
+        "id": "PARENT1"
+       }
+      },
+      "ultimate-parent": {
+       "data": null
+      }
+     }
+    },
+    "confidence": 0.85
+   }
+  },
+  {
+   "in": {
+    "company": {
+     "name": "Acme",
+     "city": "Lyon"
+    },
+    "country": "FR",
+    "records": [
+     {
+      "type": "lei-records",
+      "id": "L1",
+      "attributes": {
+       "lei": "L1",
+       "entity": {
+        "legalName": {
+         "name": "ACME SAS"
+        },
+        "otherNames": [],
+        "legalAddress": {
+         "city": "Paris",
+         "country": "FR",
+         "postalCode": "75001",
+         "region": "FR-IDF"
+        },
+        "headquartersAddress": {
+         "city": "PARIS",
+         "country": "FR",
+         "addressLines": [
+          "x"
+         ]
+        },
+        "registeredAt": {
+         "id": "RA000189"
+        },
+        "registeredAs": "123 456 789",
+        "category": "GENERAL",
+        "legalForm": {
+         "id": "5RDO",
+         "other": null
+        },
+        "status": "ACTIVE"
+       },
+       "registration": {
+        "status": "ISSUED"
+       }
+      },
+      "relationships": {
+       "direct-parent": {
+        "data": {
+         "type": "lei-records",
+         "id": "PARENT1"
+        }
+       },
+       "ultimate-parent": {
+        "data": null
+       }
+      }
+     },
+     {
+      "type": "lei-records",
+      "id": "L2",
+      "attributes": {
+       "lei": "L2",
+       "entity": {
+        "legalName": {
+         "name": "Acme S.A.S."
+        },
+        "otherNames": [],
+        "legalAddress": {
+         "city": "Lyon",
+         "country": "FR",
+         "postalCode": "75001",
+         "region": "FR-IDF"
+        },
+        "headquartersAddress": {
+         "city": "PARIS",
+         "country": "FR",
+         "addressLines": [
+          "x"
+         ]
+        },
+        "registeredAt": {
+         "id": "RA000189"
+        },
+        "registeredAs": "123 456 789",
+        "category": "GENERAL",
+        "legalForm": {
+         "id": "5RDO",
+         "other": null
+        },
+        "status": "INACTIVE"
+       },
+       "registration": {
+        "status": "LAPSED"
+       }
+      },
+      "relationships": {
+       "direct-parent": {
+        "data": {
+         "type": "lei-records",
+         "id": "PARENT1"
+        }
+       },
+       "ultimate-parent": {
+        "data": null
+       }
+      }
+     },
+     {
+      "type": "lei-records",
+      "id": "L3",
+      "attributes": {
+       "lei": "L3",
+       "entity": {
+        "legalName": {
+         "name": "Acme"
+        },
+        "otherNames": [],
+        "legalAddress": {
+         "city": "Berlin",
+         "country": "DE",
+         "postalCode": "75001",
+         "region": "FR-IDF"
+        },
+        "headquartersAddress": {
+         "city": "PARIS",
+         "country": "DE",
+         "addressLines": [
+          "x"
+         ]
+        },
+        "registeredAt": {
+         "id": "RA000189"
+        },
+        "registeredAs": "123 456 789",
+        "category": "GENERAL",
+        "legalForm": {
+         "id": "5RDO",
+         "other": null
+        },
+        "status": "ACTIVE"
+       },
+       "registration": {
+        "status": "ISSUED"
+       }
+      },
+      "relationships": {
+       "direct-parent": {
+        "data": {
+         "type": "lei-records",
+         "id": "PARENT1"
+        }
+       },
+       "ultimate-parent": {
+        "data": null
+       }
+      }
+     },
+     {
+      "type": "lei-records",
+      "id": "L4",
+      "attributes": {
+       "lei": "L4",
+       "entity": {
+        "legalName": {
+         "name": "Acme SAS"
+        },
+        "otherNames": [],
+        "legalAddress": {
+         "city": "Paris",
+         "country": "FR",
+         "postalCode": "75001",
+         "region": "FR-IDF"
+        },
+        "headquartersAddress": {
+         "city": "PARIS",
+         "country": "FR",
+         "addressLines": [
+          "x"
+         ]
+        },
+        "registeredAt": {
+         "id": "RA000189"
+        },
+        "registeredAs": "123 456 789",
+        "category": "SOLE_PROPRIETOR",
+        "legalForm": {
+         "id": "5RDO",
+         "other": null
+        },
+        "status": "ACTIVE"
+       },
+       "registration": {
+        "status": "ISSUED"
+       }
+      },
+      "relationships": {
+       "direct-parent": {
+        "data": {
+         "type": "lei-records",
+         "id": "PARENT1"
+        }
+       },
+       "ultimate-parent": {
+        "data": null
+       }
+      }
+     },
+     {
+      "type": "lei-records",
+      "id": "L5",
+      "attributes": {
+       "lei": "L5",
+       "entity": {
+        "legalName": {
+         "name": "Other"
+        },
+        "otherNames": [
+         {
+          "name": "Acme SAS",
+          "type": "AUTO_ASCII_TRANSLITERATED_LEGAL_NAME"
+         }
+        ],
+        "legalAddress": {
+         "city": "Paris",
+         "country": "FR",
+         "postalCode": "75001",
+         "region": "FR-IDF"
+        },
+        "headquartersAddress": {
+         "city": "PARIS",
+         "country": "FR",
+         "addressLines": [
+          "x"
+         ]
+        },
+        "registeredAt": {
+         "id": "RA000189"
+        },
+        "registeredAs": "123 456 789",
+        "category": "GENERAL",
+        "legalForm": {
+         "id": "5RDO",
+         "other": null
+        },
+        "status": "ACTIVE"
+       },
+       "registration": {
+        "status": "ISSUED"
+       }
+      },
+      "relationships": {
+       "direct-parent": {
+        "data": {
+         "type": "lei-records",
+         "id": "PARENT1"
+        }
+       },
+       "ultimate-parent": {
+        "data": null
+       }
+      }
+     }
+    ]
+   },
+   "out": {
+    "record": {
+     "type": "lei-records",
+     "id": "L2",
+     "attributes": {
+      "lei": "L2",
+      "entity": {
+       "legalName": {
+        "name": "Acme S.A.S."
+       },
+       "otherNames": [],
+       "legalAddress": {
+        "city": "Lyon",
+        "country": "FR",
+        "postalCode": "75001",
+        "region": "FR-IDF"
+       },
+       "headquartersAddress": {
+        "city": "PARIS",
+        "country": "FR",
+        "addressLines": [
+         "x"
+        ]
+       },
+       "registeredAt": {
+        "id": "RA000189"
+       },
+       "registeredAs": "123 456 789",
+       "category": "GENERAL",
+       "legalForm": {
+        "id": "5RDO",
+        "other": null
+       },
+       "status": "INACTIVE"
+      },
+      "registration": {
+       "status": "LAPSED"
+      }
+     },
+     "relationships": {
+      "direct-parent": {
+       "data": {
+        "type": "lei-records",
+        "id": "PARENT1"
+       }
+      },
+      "ultimate-parent": {
+       "data": null
+      }
+     }
+    },
+    "confidence": 0.7
+   }
+  },
+  {
+   "in": {
+    "company": {
+     "name": "Acme",
+     "city": "paris"
+    },
+    "country": "FR",
+    "records": [
+     {
+      "type": "lei-records",
+      "id": "L1",
+      "attributes": {
+       "lei": "L1",
+       "entity": {
+        "legalName": {
+         "name": "ACME SAS"
+        },
+        "otherNames": [],
+        "legalAddress": {
+         "city": "Paris",
+         "country": "FR",
+         "postalCode": "75001",
+         "region": "FR-IDF"
+        },
+        "headquartersAddress": {
+         "city": "PARIS",
+         "country": "FR",
+         "addressLines": [
+          "x"
+         ]
+        },
+        "registeredAt": {
+         "id": "RA000189"
+        },
+        "registeredAs": "123 456 789",
+        "category": "GENERAL",
+        "legalForm": {
+         "id": "5RDO",
+         "other": null
+        },
+        "status": "ACTIVE"
+       },
+       "registration": {
+        "status": "ISSUED"
+       }
+      },
+      "relationships": {
+       "direct-parent": {
+        "data": {
+         "type": "lei-records",
+         "id": "PARENT1"
+        }
+       },
+       "ultimate-parent": {
+        "data": null
+       }
+      }
+     },
+     {
+      "type": "lei-records",
+      "id": "L2",
+      "attributes": {
+       "lei": "L2",
+       "entity": {
+        "legalName": {
+         "name": "Acme S.A.S."
+        },
+        "otherNames": [],
+        "legalAddress": {
+         "city": "Lyon",
+         "country": "FR",
+         "postalCode": "75001",
+         "region": "FR-IDF"
+        },
+        "headquartersAddress": {
+         "city": "PARIS",
+         "country": "FR",
+         "addressLines": [
+          "x"
+         ]
+        },
+        "registeredAt": {
+         "id": "RA000189"
+        },
+        "registeredAs": "123 456 789",
+        "category": "GENERAL",
+        "legalForm": {
+         "id": "5RDO",
+         "other": null
+        },
+        "status": "INACTIVE"
+       },
+       "registration": {
+        "status": "LAPSED"
+       }
+      },
+      "relationships": {
+       "direct-parent": {
+        "data": {
+         "type": "lei-records",
+         "id": "PARENT1"
+        }
+       },
+       "ultimate-parent": {
+        "data": null
+       }
+      }
+     },
+     {
+      "type": "lei-records",
+      "id": "L3",
+      "attributes": {
+       "lei": "L3",
+       "entity": {
+        "legalName": {
+         "name": "Acme"
+        },
+        "otherNames": [],
+        "legalAddress": {
+         "city": "Berlin",
+         "country": "DE",
+         "postalCode": "75001",
+         "region": "FR-IDF"
+        },
+        "headquartersAddress": {
+         "city": "PARIS",
+         "country": "DE",
+         "addressLines": [
+          "x"
+         ]
+        },
+        "registeredAt": {
+         "id": "RA000189"
+        },
+        "registeredAs": "123 456 789",
+        "category": "GENERAL",
+        "legalForm": {
+         "id": "5RDO",
+         "other": null
+        },
+        "status": "ACTIVE"
+       },
+       "registration": {
+        "status": "ISSUED"
+       }
+      },
+      "relationships": {
+       "direct-parent": {
+        "data": {
+         "type": "lei-records",
+         "id": "PARENT1"
+        }
+       },
+       "ultimate-parent": {
+        "data": null
+       }
+      }
+     },
+     {
+      "type": "lei-records",
+      "id": "L4",
+      "attributes": {
+       "lei": "L4",
+       "entity": {
+        "legalName": {
+         "name": "Acme SAS"
+        },
+        "otherNames": [],
+        "legalAddress": {
+         "city": "Paris",
+         "country": "FR",
+         "postalCode": "75001",
+         "region": "FR-IDF"
+        },
+        "headquartersAddress": {
+         "city": "PARIS",
+         "country": "FR",
+         "addressLines": [
+          "x"
+         ]
+        },
+        "registeredAt": {
+         "id": "RA000189"
+        },
+        "registeredAs": "123 456 789",
+        "category": "SOLE_PROPRIETOR",
+        "legalForm": {
+         "id": "5RDO",
+         "other": null
+        },
+        "status": "ACTIVE"
+       },
+       "registration": {
+        "status": "ISSUED"
+       }
+      },
+      "relationships": {
+       "direct-parent": {
+        "data": {
+         "type": "lei-records",
+         "id": "PARENT1"
+        }
+       },
+       "ultimate-parent": {
+        "data": null
+       }
+      }
+     },
+     {
+      "type": "lei-records",
+      "id": "L5",
+      "attributes": {
+       "lei": "L5",
+       "entity": {
+        "legalName": {
+         "name": "Other"
+        },
+        "otherNames": [
+         {
+          "name": "Acme SAS",
+          "type": "AUTO_ASCII_TRANSLITERATED_LEGAL_NAME"
+         }
+        ],
+        "legalAddress": {
+         "city": "Paris",
+         "country": "FR",
+         "postalCode": "75001",
+         "region": "FR-IDF"
+        },
+        "headquartersAddress": {
+         "city": "PARIS",
+         "country": "FR",
+         "addressLines": [
+          "x"
+         ]
+        },
+        "registeredAt": {
+         "id": "RA000189"
+        },
+        "registeredAs": "123 456 789",
+        "category": "GENERAL",
+        "legalForm": {
+         "id": "5RDO",
+         "other": null
+        },
+        "status": "ACTIVE"
+       },
+       "registration": {
+        "status": "ISSUED"
+       }
+      },
+      "relationships": {
+       "direct-parent": {
+        "data": {
+         "type": "lei-records",
+         "id": "PARENT1"
+        }
+       },
+       "ultimate-parent": {
+        "data": null
+       }
+      }
+     }
+    ]
+   },
+   "out": null
+  },
+  {
+   "in": {
+    "company": {
+     "name": "Acme",
+     "city": null
+    },
+    "country": "DE",
+    "records": [
+     {
+      "type": "lei-records",
+      "id": "L1",
+      "attributes": {
+       "lei": "L1",
+       "entity": {
+        "legalName": {
+         "name": "ACME SAS"
+        },
+        "otherNames": [],
+        "legalAddress": {
+         "city": "Paris",
+         "country": "FR",
+         "postalCode": "75001",
+         "region": "FR-IDF"
+        },
+        "headquartersAddress": {
+         "city": "PARIS",
+         "country": "FR",
+         "addressLines": [
+          "x"
+         ]
+        },
+        "registeredAt": {
+         "id": "RA000189"
+        },
+        "registeredAs": "123 456 789",
+        "category": "GENERAL",
+        "legalForm": {
+         "id": "5RDO",
+         "other": null
+        },
+        "status": "ACTIVE"
+       },
+       "registration": {
+        "status": "ISSUED"
+       }
+      },
+      "relationships": {
+       "direct-parent": {
+        "data": {
+         "type": "lei-records",
+         "id": "PARENT1"
+        }
+       },
+       "ultimate-parent": {
+        "data": null
+       }
+      }
+     },
+     {
+      "type": "lei-records",
+      "id": "L2",
+      "attributes": {
+       "lei": "L2",
+       "entity": {
+        "legalName": {
+         "name": "Acme S.A.S."
+        },
+        "otherNames": [],
+        "legalAddress": {
+         "city": "Lyon",
+         "country": "FR",
+         "postalCode": "75001",
+         "region": "FR-IDF"
+        },
+        "headquartersAddress": {
+         "city": "PARIS",
+         "country": "FR",
+         "addressLines": [
+          "x"
+         ]
+        },
+        "registeredAt": {
+         "id": "RA000189"
+        },
+        "registeredAs": "123 456 789",
+        "category": "GENERAL",
+        "legalForm": {
+         "id": "5RDO",
+         "other": null
+        },
+        "status": "INACTIVE"
+       },
+       "registration": {
+        "status": "LAPSED"
+       }
+      },
+      "relationships": {
+       "direct-parent": {
+        "data": {
+         "type": "lei-records",
+         "id": "PARENT1"
+        }
+       },
+       "ultimate-parent": {
+        "data": null
+       }
+      }
+     },
+     {
+      "type": "lei-records",
+      "id": "L3",
+      "attributes": {
+       "lei": "L3",
+       "entity": {
+        "legalName": {
+         "name": "Acme"
+        },
+        "otherNames": [],
+        "legalAddress": {
+         "city": "Berlin",
+         "country": "DE",
+         "postalCode": "75001",
+         "region": "FR-IDF"
+        },
+        "headquartersAddress": {
+         "city": "PARIS",
+         "country": "DE",
+         "addressLines": [
+          "x"
+         ]
+        },
+        "registeredAt": {
+         "id": "RA000189"
+        },
+        "registeredAs": "123 456 789",
+        "category": "GENERAL",
+        "legalForm": {
+         "id": "5RDO",
+         "other": null
+        },
+        "status": "ACTIVE"
+       },
+       "registration": {
+        "status": "ISSUED"
+       }
+      },
+      "relationships": {
+       "direct-parent": {
+        "data": {
+         "type": "lei-records",
+         "id": "PARENT1"
+        }
+       },
+       "ultimate-parent": {
+        "data": null
+       }
+      }
+     },
+     {
+      "type": "lei-records",
+      "id": "L4",
+      "attributes": {
+       "lei": "L4",
+       "entity": {
+        "legalName": {
+         "name": "Acme SAS"
+        },
+        "otherNames": [],
+        "legalAddress": {
+         "city": "Paris",
+         "country": "FR",
+         "postalCode": "75001",
+         "region": "FR-IDF"
+        },
+        "headquartersAddress": {
+         "city": "PARIS",
+         "country": "FR",
+         "addressLines": [
+          "x"
+         ]
+        },
+        "registeredAt": {
+         "id": "RA000189"
+        },
+        "registeredAs": "123 456 789",
+        "category": "SOLE_PROPRIETOR",
+        "legalForm": {
+         "id": "5RDO",
+         "other": null
+        },
+        "status": "ACTIVE"
+       },
+       "registration": {
+        "status": "ISSUED"
+       }
+      },
+      "relationships": {
+       "direct-parent": {
+        "data": {
+         "type": "lei-records",
+         "id": "PARENT1"
+        }
+       },
+       "ultimate-parent": {
+        "data": null
+       }
+      }
+     },
+     {
+      "type": "lei-records",
+      "id": "L5",
+      "attributes": {
+       "lei": "L5",
+       "entity": {
+        "legalName": {
+         "name": "Other"
+        },
+        "otherNames": [
+         {
+          "name": "Acme SAS",
+          "type": "AUTO_ASCII_TRANSLITERATED_LEGAL_NAME"
+         }
+        ],
+        "legalAddress": {
+         "city": "Paris",
+         "country": "FR",
+         "postalCode": "75001",
+         "region": "FR-IDF"
+        },
+        "headquartersAddress": {
+         "city": "PARIS",
+         "country": "FR",
+         "addressLines": [
+          "x"
+         ]
+        },
+        "registeredAt": {
+         "id": "RA000189"
+        },
+        "registeredAs": "123 456 789",
+        "category": "GENERAL",
+        "legalForm": {
+         "id": "5RDO",
+         "other": null
+        },
+        "status": "ACTIVE"
+       },
+       "registration": {
+        "status": "ISSUED"
+       }
+      },
+      "relationships": {
+       "direct-parent": {
+        "data": {
+         "type": "lei-records",
+         "id": "PARENT1"
+        }
+       },
+       "ultimate-parent": {
+        "data": null
+       }
+      }
+     }
+    ]
+   },
+   "out": {
+    "record": {
+     "type": "lei-records",
+     "id": "L3",
+     "attributes": {
+      "lei": "L3",
+      "entity": {
+       "legalName": {
+        "name": "Acme"
+       },
+       "otherNames": [],
+       "legalAddress": {
+        "city": "Berlin",
+        "country": "DE",
+        "postalCode": "75001",
+        "region": "FR-IDF"
+       },
+       "headquartersAddress": {
+        "city": "PARIS",
+        "country": "DE",
+        "addressLines": [
+         "x"
+        ]
+       },
+       "registeredAt": {
+        "id": "RA000189"
+       },
+       "registeredAs": "123 456 789",
+       "category": "GENERAL",
+       "legalForm": {
+        "id": "5RDO",
+        "other": null
+       },
+       "status": "ACTIVE"
+      },
+      "registration": {
+       "status": "ISSUED"
+      }
+     },
+     "relationships": {
+      "direct-parent": {
+       "data": {
+        "type": "lei-records",
+        "id": "PARENT1"
+       }
+      },
+      "ultimate-parent": {
+       "data": null
+      }
+     }
+    },
+    "confidence": 0.85
+   }
+  }
+ ],
+ "formatGleifAddress": [
+  {
+   "in": {
+    "city": "NEW YORK",
+    "region": "US-NY",
+    "postalCode": "10001",
+    "country": "US"
+   },
+   "out": "New York, NY 10001, United States"
+  },
+  {
+   "in": {
+    "city": "Paris",
+    "postalCode": " 75001 ",
+    "country": "fr"
+   },
+   "out": "Paris, 75001, France"
+  },
+  {
+   "in": null,
+   "out": ""
+  },
+  {
+   "in": {
+    "country": "GB"
+   },
+   "out": "United Kingdom"
+  }
+ ],
+ "parseGleifRecord": [
+  {
+   "in": {
+    "match": {
+     "record": {
+      "type": "lei-records",
+      "id": "L1",
+      "attributes": {
+       "lei": "L1",
+       "entity": {
+        "legalName": {
+         "name": "ACME SAS"
+        },
+        "otherNames": [],
+        "legalAddress": {
+         "city": "Paris",
+         "country": "FR",
+         "postalCode": "75001",
+         "region": "FR-IDF"
+        },
+        "headquartersAddress": {
+         "city": "PARIS",
+         "country": "FR",
+         "addressLines": [
+          "x"
+         ]
+        },
+        "registeredAt": {
+         "id": "RA000189"
+        },
+        "registeredAs": "123 456 789",
+        "category": "GENERAL",
+        "legalForm": {
+         "id": "5RDO",
+         "other": null
+        },
+        "status": "ACTIVE"
+       },
+       "registration": {
+        "status": "ISSUED"
+       }
+      },
+      "relationships": {
+       "direct-parent": {
+        "data": {
+         "type": "lei-records",
+         "id": "PARENT1"
+        }
+       },
+       "ultimate-parent": {
+        "data": null
+       }
+      }
+     },
+     "confidence": 0.85
+    },
+    "at": "2026-12-01T10:00:00.000Z",
+    "parents": {
+     "direct": {
+      "lei": "PARENT1",
+      "name": "Parent SA"
+     },
+     "ultimate": null
+    },
+    "legalFormName": "société par actions simplifiée"
+   },
+   "out": {
+    "facts": {
+     "registry_ids": {
+      "value": {
+       "gleif": "L1"
+      },
+      "at": "2026-12-01T10:00:00.000Z"
+     },
+     "legal_name": {
+      "source": "gleif",
+      "at": "2026-12-01T10:00:00.000Z",
+      "url": "https://search.gleif.org/#/record/L1",
+      "confidence": 0.85,
+      "value": "ACME SAS"
+     },
+     "legal_form": {
+      "source": "gleif",
+      "at": "2026-12-01T10:00:00.000Z",
+      "url": "https://search.gleif.org/#/record/L1",
+      "confidence": 0.85,
+      "value": "société par actions simplifiée",
+      "code": "5RDO"
+     },
+     "status": {
+      "source": "gleif",
+      "at": "2026-12-01T10:00:00.000Z",
+      "url": "https://search.gleif.org/#/record/L1",
+      "confidence": 0.85,
+      "value": "active"
+     },
+     "registered_office": {
+      "source": "gleif",
+      "at": "2026-12-01T10:00:00.000Z",
+      "url": "https://search.gleif.org/#/record/L1",
+      "confidence": 0.85,
+      "value": "Paris, 75001, France"
+     },
+     "hq": {
+      "source": "gleif",
+      "at": "2026-12-01T10:00:00.000Z",
+      "url": "https://search.gleif.org/#/record/L1",
+      "confidence": 0.85,
+      "value": "Paris, France"
+     },
+     "country": {
+      "source": "gleif",
+      "at": "2026-12-01T10:00:00.000Z",
+      "url": "https://search.gleif.org/#/record/L1",
+      "confidence": 0.85,
+      "value": "France"
+     },
+     "registration_authority": {
+      "source": "gleif",
+      "at": "2026-12-01T10:00:00.000Z",
+      "url": "https://search.gleif.org/#/record/L1",
+      "confidence": 0.85,
+      "value": "RA000189",
+      "number": "123 456 789"
+     },
+     "direct_parent": {
+      "source": "gleif",
+      "at": "2026-12-01T10:00:00.000Z",
+      "url": "https://search.gleif.org/#/record/PARENT1",
+      "confidence": 0.85,
+      "value": "Parent SA",
+      "lei": "PARENT1"
+     }
+    },
+    "id": "L1",
+    "confidence": 0.85
+   }
+  },
+  {
+   "in": {
+    "match": {
+     "record": {
+      "type": "lei-records",
+      "id": "L9",
+      "attributes": {
+       "lei": "L9",
+       "entity": {
+        "legalName": {
+         "name": "X"
+        },
+        "otherNames": [],
+        "legalAddress": {
+         "city": "DOVER",
+         "country": "US",
+         "postalCode": "75001",
+         "region": "FR-IDF"
+        },
+        "headquartersAddress": {
+         "city": "PARIS",
+         "country": "US",
+         "addressLines": [
+          "x"
+         ]
+        },
+        "registeredAt": {
+         "id": "RA000189"
+        },
+        "registeredAs": "123 456 789",
+        "category": "GENERAL",
+        "legalForm": {
+         "id": "5RDO",
+         "other": null
+        },
+        "status": "NULL"
+       },
+       "registration": {
+        "status": "ISSUED"
+       }
+      },
+      "relationships": {
+       "direct-parent": {
+        "data": {
+         "type": "lei-records",
+         "id": "PARENT1"
+        }
+       },
+       "ultimate-parent": {
+        "data": null
+       }
+      }
+     },
+     "confidence": 0.7
+    },
+    "at": "2026-12-01T10:00:00.000Z",
+    "parents": {
+     "direct": null,
+     "ultimate": null
+    },
+    "legalFormName": null
+   },
+   "out": {
+    "facts": {
+     "registry_ids": {
+      "value": {
+       "gleif": "L9"
+      },
+      "at": "2026-12-01T10:00:00.000Z"
+     },
+     "legal_name": {
+      "source": "gleif",
+      "at": "2026-12-01T10:00:00.000Z",
+      "url": "https://search.gleif.org/#/record/L9",
+      "confidence": 0.7,
+      "value": "X"
+     },
+     "registered_office": {
+      "source": "gleif",
+      "at": "2026-12-01T10:00:00.000Z",
+      "url": "https://search.gleif.org/#/record/L9",
+      "confidence": 0.7,
+      "value": "Dover, IDF 75001, United States"
+     },
+     "hq": {
+      "source": "gleif",
+      "at": "2026-12-01T10:00:00.000Z",
+      "url": "https://search.gleif.org/#/record/L9",
+      "confidence": 0.7,
+      "value": "Paris, United States"
+     },
+     "country": {
+      "source": "gleif",
+      "at": "2026-12-01T10:00:00.000Z",
+      "url": "https://search.gleif.org/#/record/L9",
+      "confidence": 0.7,
+      "value": "United States"
+     },
+     "registration_authority": {
+      "source": "gleif",
+      "at": "2026-12-01T10:00:00.000Z",
+      "url": "https://search.gleif.org/#/record/L9",
+      "confidence": 0.7,
+      "value": "RA000189",
+      "number": "123 456 789"
+     }
+    },
+    "id": "L9",
+    "confidence": 0.7
+   }
+  }
+ ],
+ "gleifSearchPath": [
+  {
+   "in": {
+    "name": "Acme & Co",
+    "country": "FR"
+   },
+   "out": "/lei-records?filter%5Bentity.legalName%5D=Acme+%26+Co&filter%5Bentity.legalAddress.country%5D=FR&page%5Bsize%5D=25&include=direct-parent%2Cultimate-parent"
+  }
+ ],
+ "brregCandidates": [
+  {
+   "in": {
+    "_embedded": {
+     "enheter": [
+      {
+       "organisasjonsnummer": "912345678",
+       "navn": "ACME AS",
+       "hjemmeside": "www.acme.no",
+       "forretningsadresse": {
+        "postnummer": "0150",
+        "poststed": "OSLO",
+        "landkode": "NO"
+       },
+       "organisasjonsform": {
+        "kode": "AS",
+        "beskrivelse": "Aksjeselskap"
+       },
+       "naeringskode1": {
+        "kode": "62.010",
+        "beskrivelse": "Programmeringstjenester"
+       },
+       "stiftelsesdato": "2015-03-01",
+       "antallAnsatte": 42,
+       "harRegistrertAntallAnsatte": true,
+       "historiskeNavn": [
+        {
+         "navn": "Acme Old AS"
+        }
+       ]
+      },
+      {
+       "organisasjonsnummer": "999",
+       "navn": "Gone AS",
+       "postadresse": {
+        "poststed": "bergen"
+       },
+       "konkurs": true
+      },
+      {
+       "navn": "no id"
+      }
+     ]
+    }
+   },
+   "out": [
+    {
+     "id": "912345678",
+     "name": "ACME AS",
+     "otherNames": [
+      "Acme Old AS"
+     ],
+     "website": "www.acme.no",
+     "postcode": "0150",
+     "city": "OSLO",
+     "active": true
+    },
+    {
+     "id": "999",
+     "name": "Gone AS",
+     "otherNames": [],
+     "website": null,
+     "postcode": null,
+     "city": "bergen",
+     "active": false
+    }
+   ]
+  }
+ ],
+ "parseBrregUnit": [
+  {
+   "in": {
+    "u": {
+     "organisasjonsnummer": "912345678",
+     "navn": "ACME AS",
+     "hjemmeside": "www.acme.no",
+     "forretningsadresse": {
+      "postnummer": "0150",
+      "poststed": "OSLO",
+      "landkode": "NO"
+     },
+     "organisasjonsform": {
+      "kode": "AS",
+      "beskrivelse": "Aksjeselskap"
+     },
+     "naeringskode1": {
+      "kode": "62.010",
+      "beskrivelse": "Programmeringstjenester"
+     },
+     "stiftelsesdato": "2015-03-01",
+     "antallAnsatte": 42,
+     "harRegistrertAntallAnsatte": true,
+     "historiskeNavn": [
+      {
+       "navn": "Acme Old AS"
+      }
+     ]
+    },
+    "at": "2026-12-01T10:00:00.000Z",
+    "confidence": 0.95
+   },
+   "out": {
+    "registry_ids": {
+     "value": {
+      "brreg": "912345678"
+     },
+     "at": "2026-12-01T10:00:00.000Z"
+    },
+    "legal_name": {
+     "source": "brreg",
+     "at": "2026-12-01T10:00:00.000Z",
+     "url": "https://virksomhet.brreg.no/nb/oppslag/enheter/912345678",
+     "confidence": 0.95,
+     "value": "ACME AS"
+    },
+    "status": {
+     "source": "brreg",
+     "at": "2026-12-01T10:00:00.000Z",
+     "url": "https://virksomhet.brreg.no/nb/oppslag/enheter/912345678",
+     "confidence": 0.95,
+     "value": "Active"
+    },
+    "founded": {
+     "source": "brreg",
+     "at": "2026-12-01T10:00:00.000Z",
+     "url": "https://virksomhet.brreg.no/nb/oppslag/enheter/912345678",
+     "confidence": 0.95,
+     "value": "2015-03-01",
+     "year": 2015
+    },
+    "industry": {
+     "source": "brreg",
+     "at": "2026-12-01T10:00:00.000Z",
+     "url": "https://virksomhet.brreg.no/nb/oppslag/enheter/912345678",
+     "confidence": 0.95,
+     "value": "Programmeringstjenester (NACE 62.010)"
+    },
+    "legal_form": {
+     "source": "brreg",
+     "at": "2026-12-01T10:00:00.000Z",
+     "url": "https://virksomhet.brreg.no/nb/oppslag/enheter/912345678",
+     "confidence": 0.95,
+     "value": "Aksjeselskap",
+     "code": "AS"
+    },
+    "registered_office": {
+     "source": "brreg",
+     "at": "2026-12-01T10:00:00.000Z",
+     "url": "https://virksomhet.brreg.no/nb/oppslag/enheter/912345678",
+     "confidence": 0.95,
+     "value": "Oslo, 0150, NO"
+    },
+    "country": {
+     "source": "brreg",
+     "at": "2026-12-01T10:00:00.000Z",
+     "url": "https://virksomhet.brreg.no/nb/oppslag/enheter/912345678",
+     "confidence": 0.95,
+     "value": "NO"
+    },
+    "employees": {
+     "source": "brreg",
+     "at": "2026-12-01T10:00:00.000Z",
+     "url": "https://virksomhet.brreg.no/nb/oppslag/enheter/912345678",
+     "confidence": 0.95,
+     "value": "11-50",
+     "count": 42,
+     "min": 11,
+     "max": 50
+    }
+   }
+  },
+  {
+   "in": {
+    "u": {
+     "organisasjonsnummer": "999",
+     "navn": "Gone AS",
+     "postadresse": {
+      "poststed": "bergen"
+     },
+     "konkurs": true
+    },
+    "at": "2026-12-01T10:00:00.000Z",
+    "confidence": 0.8
+   },
+   "out": {
+    "registry_ids": {
+     "value": {
+      "brreg": "999"
+     },
+     "at": "2026-12-01T10:00:00.000Z"
+    },
+    "legal_name": {
+     "source": "brreg",
+     "at": "2026-12-01T10:00:00.000Z",
+     "url": "https://virksomhet.brreg.no/nb/oppslag/enheter/999",
+     "confidence": 0.8,
+     "value": "Gone AS"
+    },
+    "status": {
+     "source": "brreg",
+     "at": "2026-12-01T10:00:00.000Z",
+     "url": "https://virksomhet.brreg.no/nb/oppslag/enheter/999",
+     "confidence": 0.8,
+     "value": "Bankrupt"
+    },
+    "registered_office": {
+     "source": "brreg",
+     "at": "2026-12-01T10:00:00.000Z",
+     "url": "https://virksomhet.brreg.no/nb/oppslag/enheter/999",
+     "confidence": 0.8,
+     "value": "Bergen"
+    }
+   }
+  }
+ ],
+ "rechercheCandidates": [
+  {
+   "in": {
+    "results": [
+     {
+      "siren": "123456789",
+      "nom_complet": "ACME (ACME FRANCE)",
+      "nom_raison_sociale": "ACME",
+      "sigle": "AF",
+      "siege": {
+       "code_postal": "75001",
+       "libelle_commune": "PARIS 1ER"
+      },
+      "activite_principale": "62.01Z",
+      "section_activite_principale": "J",
+      "date_creation": "2001-01-01",
+      "tranche_effectif_salarie": "12",
+      "annee_tranche_effectif_salarie": "2022",
+      "etat_administratif": "A"
+     },
+     {
+      "siren": "2",
+      "nom_complet": "Solo",
+      "complements": {
+       "est_entrepreneur_individuel": true
+      }
+     },
+     {
+      "siren": "3",
+      "nom_complet": "Private",
+      "opposition_diffusion_commerciale": true,
+      "tranche_effectif_salarie": "53",
+      "etat_administratif": "C"
+     }
+    ]
+   },
+   "out": [
+    {
+     "id": "123456789",
+     "name": "ACME",
+     "otherNames": [
+      "ACME (ACME FRANCE)",
+      "AF"
+     ],
+     "postcode": "75001",
+     "city": "PARIS 1ER",
+     "active": true
+    },
+    {
+     "id": "3",
+     "name": "Private",
+     "otherNames": [
+      "Private"
+     ],
+     "postcode": null,
+     "city": null,
+     "active": false
+    }
+   ]
+  }
+ ],
+ "parseRecherche": [
+  {
+   "in": {
+    "r": {
+     "siren": "123456789",
+     "nom_complet": "ACME (ACME FRANCE)",
+     "nom_raison_sociale": "ACME",
+     "sigle": "AF",
+     "siege": {
+      "code_postal": "75001",
+      "libelle_commune": "PARIS 1ER"
+     },
+     "activite_principale": "62.01Z",
+     "section_activite_principale": "J",
+     "date_creation": "2001-01-01",
+     "tranche_effectif_salarie": "12",
+     "annee_tranche_effectif_salarie": "2022",
+     "etat_administratif": "A"
+    },
+    "at": "2026-12-01T10:00:00.000Z",
+    "confidence": 0.9
+   },
+   "out": {
+    "registry_ids": {
+     "value": {
+      "recherche_entreprises": "123456789"
+     },
+     "at": "2026-12-01T10:00:00.000Z"
+    },
+    "legal_name": {
+     "source": "recherche_entreprises",
+     "at": "2026-12-01T10:00:00.000Z",
+     "url": "https://annuaire-entreprises.data.gouv.fr/entreprise/123456789",
+     "confidence": 0.9,
+     "value": "ACME"
+    },
+    "status": {
+     "source": "recherche_entreprises",
+     "at": "2026-12-01T10:00:00.000Z",
+     "url": "https://annuaire-entreprises.data.gouv.fr/entreprise/123456789",
+     "confidence": 0.9,
+     "value": "Active"
+    },
+    "founded": {
+     "source": "recherche_entreprises",
+     "at": "2026-12-01T10:00:00.000Z",
+     "url": "https://annuaire-entreprises.data.gouv.fr/entreprise/123456789",
+     "confidence": 0.9,
+     "value": "2001-01-01",
+     "year": 2001
+    },
+    "industry": {
+     "source": "recherche_entreprises",
+     "at": "2026-12-01T10:00:00.000Z",
+     "url": "https://annuaire-entreprises.data.gouv.fr/entreprise/123456789",
+     "confidence": 0.9,
+     "value": "Information and communication (NAF 62.01Z)"
+    },
+    "employees": {
+     "source": "recherche_entreprises",
+     "at": "2026-12-01T10:00:00.000Z",
+     "url": "https://annuaire-entreprises.data.gouv.fr/entreprise/123456789",
+     "confidence": 0.9,
+     "value": "20-49",
+     "count": 20,
+     "min": 20,
+     "max": 49,
+     "as_of": "2022"
+    },
+    "registered_office": {
+     "source": "recherche_entreprises",
+     "at": "2026-12-01T10:00:00.000Z",
+     "url": "https://annuaire-entreprises.data.gouv.fr/entreprise/123456789",
+     "confidence": 0.9,
+     "value": "Paris 1er, 75001, FR"
+    },
+    "country": {
+     "source": "recherche_entreprises",
+     "at": "2026-12-01T10:00:00.000Z",
+     "url": "https://annuaire-entreprises.data.gouv.fr/entreprise/123456789",
+     "confidence": 0.9,
+     "value": "FR"
+    }
+   }
+  },
+  {
+   "in": {
+    "r": {
+     "siren": "2",
+     "nom_complet": "Solo",
+     "complements": {
+      "est_entrepreneur_individuel": true
+     }
+    },
+    "at": "2026-12-01T10:00:00.000Z",
+    "confidence": 0.9
+   },
+   "out": {
+    "registry_ids": {
+     "value": {
+      "recherche_entreprises": "2"
+     },
+     "at": "2026-12-01T10:00:00.000Z"
+    },
+    "legal_name": {
+     "source": "recherche_entreprises",
+     "at": "2026-12-01T10:00:00.000Z",
+     "url": "https://annuaire-entreprises.data.gouv.fr/entreprise/2",
+     "confidence": 0.9,
+     "value": "Solo"
+    },
+    "status": {
+     "source": "recherche_entreprises",
+     "at": "2026-12-01T10:00:00.000Z",
+     "url": "https://annuaire-entreprises.data.gouv.fr/entreprise/2",
+     "confidence": 0.9,
+     "value": "Active"
+    },
+    "registered_office": {
+     "source": "recherche_entreprises",
+     "at": "2026-12-01T10:00:00.000Z",
+     "url": "https://annuaire-entreprises.data.gouv.fr/entreprise/2",
+     "confidence": 0.9,
+     "value": "FR"
+    },
+    "country": {
+     "source": "recherche_entreprises",
+     "at": "2026-12-01T10:00:00.000Z",
+     "url": "https://annuaire-entreprises.data.gouv.fr/entreprise/2",
+     "confidence": 0.9,
+     "value": "FR"
+    }
+   }
+  },
+  {
+   "in": {
+    "r": {
+     "siren": "3",
+     "nom_complet": "Private",
+     "opposition_diffusion_commerciale": true,
+     "tranche_effectif_salarie": "53",
+     "etat_administratif": "C"
+    },
+    "at": "2026-12-01T10:00:00.000Z",
+    "confidence": 0.9
+   },
+   "out": {
+    "registry_ids": {
+     "value": {
+      "recherche_entreprises": "3"
+     },
+     "at": "2026-12-01T10:00:00.000Z"
+    },
+    "register_opt_out": {
+     "source": "recherche_entreprises",
+     "at": "2026-12-01T10:00:00.000Z",
+     "url": "https://annuaire-entreprises.data.gouv.fr/entreprise/3",
+     "confidence": 0.9,
+     "value": "Opposes commercial prospecting with its register data (France)"
+    }
+   }
+  },
+  {
+   "in": {
+    "r": {
+     "siren": "4",
+     "nom_complet": "Big",
+     "tranche_effectif_salarie": "53",
+     "etat_administratif": "C"
+    },
+    "at": "2026-12-01T10:00:00.000Z",
+    "confidence": 0.8
+   },
+   "out": {
+    "registry_ids": {
+     "value": {
+      "recherche_entreprises": "4"
+     },
+     "at": "2026-12-01T10:00:00.000Z"
+    },
+    "legal_name": {
+     "source": "recherche_entreprises",
+     "at": "2026-12-01T10:00:00.000Z",
+     "url": "https://annuaire-entreprises.data.gouv.fr/entreprise/4",
+     "confidence": 0.8,
+     "value": "Big"
+    },
+    "status": {
+     "source": "recherche_entreprises",
+     "at": "2026-12-01T10:00:00.000Z",
+     "url": "https://annuaire-entreprises.data.gouv.fr/entreprise/4",
+     "confidence": 0.8,
+     "value": "Ceased"
+    },
+    "employees": {
+     "source": "recherche_entreprises",
+     "at": "2026-12-01T10:00:00.000Z",
+     "url": "https://annuaire-entreprises.data.gouv.fr/entreprise/4",
+     "confidence": 0.8,
+     "value": "10,000+",
+     "count": 10000,
+     "min": 10000,
+     "max": null,
+     "as_of": null
+    },
+    "registered_office": {
+     "source": "recherche_entreprises",
+     "at": "2026-12-01T10:00:00.000Z",
+     "url": "https://annuaire-entreprises.data.gouv.fr/entreprise/4",
+     "confidence": 0.8,
+     "value": "FR"
+    },
+    "country": {
+     "source": "recherche_entreprises",
+     "at": "2026-12-01T10:00:00.000Z",
+     "url": "https://annuaire-entreprises.data.gouv.fr/entreprise/4",
+     "confidence": 0.8,
+     "value": "FR"
+    }
+   }
+  }
+ ],
+ "prhCandidates": [
+  {
+   "in": {
+    "companies": [
+     {
+      "businessId": {
+       "value": "1234567-8",
+       "registrationDate": "2005-06-07"
+      },
+      "names": [
+       {
+        "name": "Acme Oy",
+        "type": "1"
+       },
+       {
+        "name": "Old Oy",
+        "type": "1",
+        "endDate": "2010-01-01"
+       }
+      ],
+      "website": {
+       "url": "acme.fi"
+      },
+      "addresses": [
+       {
+        "type": 2,
+        "postCode": "00100"
+       },
+       {
+        "type": 1,
+        "postCode": "00200",
+        "postOffices": [
+         {
+          "city": "HELSINKI",
+          "languageCode": "1"
+         },
+         {
+          "city": "HELSINGFORS",
+          "languageCode": "2"
+         }
+        ]
+       }
+      ],
+      "mainBusinessLine": {
+       "type": "62010",
+       "descriptions": [
+        {
+         "languageCode": "1",
+         "description": "Ohjelmisto"
+        },
+        {
+         "languageCode": "3",
+         "description": "Software"
+        }
+       ]
+      },
+      "companyForms": [
+       {
+        "type": "16",
+        "descriptions": [
+         {
+          "languageCode": "3",
+          "description": "Limited company"
+         }
+        ]
+       }
+      ],
+      "companySituations": [
+       {
+        "type": "SELTILA"
+       }
+      ]
+     },
+     {
+      "businessId": {
+       "value": "2"
+      },
+      "names": []
+     },
+     {
+      "businessId": {
+       "value": "3"
+      },
+      "names": [
+       {
+        "name": "Plain"
+       }
+      ],
+      "tradeRegisterStatus": "4"
+     }
+    ]
+   },
+   "out": [
+    {
+     "id": "1234567-8",
+     "name": "Acme Oy",
+     "otherNames": [
+      "Acme Oy",
+      "Old Oy"
+     ],
+     "website": "acme.fi",
+     "postcode": "00200",
+     "city": "Helsinki",
+     "active": false
+    },
+    {
+     "id": "3",
+     "name": "Plain",
+     "otherNames": [
+      "Plain"
+     ],
+     "website": null,
+     "postcode": null,
+     "city": null,
+     "active": false
+    }
+   ]
+  }
+ ],
+ "parsePrh": [
+  {
+   "in": {
+    "c": {
+     "businessId": {
+      "value": "1234567-8",
+      "registrationDate": "2005-06-07"
+     },
+     "names": [
+      {
+       "name": "Acme Oy",
+       "type": "1"
+      },
+      {
+       "name": "Old Oy",
+       "type": "1",
+       "endDate": "2010-01-01"
+      }
+     ],
+     "website": {
+      "url": "acme.fi"
+     },
+     "addresses": [
+      {
+       "type": 2,
+       "postCode": "00100"
+      },
+      {
+       "type": 1,
+       "postCode": "00200",
+       "postOffices": [
+        {
+         "city": "HELSINKI",
+         "languageCode": "1"
+        },
+        {
+         "city": "HELSINGFORS",
+         "languageCode": "2"
+        }
+       ]
+      }
+     ],
+     "mainBusinessLine": {
+      "type": "62010",
+      "descriptions": [
+       {
+        "languageCode": "1",
+        "description": "Ohjelmisto"
+       },
+       {
+        "languageCode": "3",
+        "description": "Software"
+       }
+      ]
+     },
+     "companyForms": [
+      {
+       "type": "16",
+       "descriptions": [
+        {
+         "languageCode": "3",
+         "description": "Limited company"
+        }
+       ]
+      }
+     ],
+     "companySituations": [
+      {
+       "type": "SELTILA"
+      }
+     ]
+    },
+    "at": "2026-12-01T10:00:00.000Z",
+    "confidence": 0.9
+   },
+   "out": {
+    "registry_ids": {
+     "value": {
+      "prh": "1234567-8"
+     },
+     "at": "2026-12-01T10:00:00.000Z"
+    },
+    "legal_name": {
+     "source": "prh",
+     "at": "2026-12-01T10:00:00.000Z",
+     "url": "https://tietopalvelu.ytj.fi/yritys/1234567-8",
+     "confidence": 0.9,
+     "value": "Acme Oy"
+    },
+    "status": {
+     "source": "prh",
+     "at": "2026-12-01T10:00:00.000Z",
+     "url": "https://tietopalvelu.ytj.fi/yritys/1234567-8",
+     "confidence": 0.9,
+     "value": "Liquidation"
+    },
+    "founded": {
+     "source": "prh",
+     "at": "2026-12-01T10:00:00.000Z",
+     "url": "https://tietopalvelu.ytj.fi/yritys/1234567-8",
+     "confidence": 0.9,
+     "value": "2005-06-07",
+     "year": 2005
+    },
+    "industry": {
+     "source": "prh",
+     "at": "2026-12-01T10:00:00.000Z",
+     "url": "https://tietopalvelu.ytj.fi/yritys/1234567-8",
+     "confidence": 0.9,
+     "value": "Software (TOL 62010)"
+    },
+    "legal_form": {
+     "source": "prh",
+     "at": "2026-12-01T10:00:00.000Z",
+     "url": "https://tietopalvelu.ytj.fi/yritys/1234567-8",
+     "confidence": 0.9,
+     "value": "Limited company"
+    },
+    "registered_office": {
+     "source": "prh",
+     "at": "2026-12-01T10:00:00.000Z",
+     "url": "https://tietopalvelu.ytj.fi/yritys/1234567-8",
+     "confidence": 0.9,
+     "value": "Helsinki, 00200, FI"
+    },
+    "country": {
+     "source": "prh",
+     "at": "2026-12-01T10:00:00.000Z",
+     "url": "https://tietopalvelu.ytj.fi/yritys/1234567-8",
+     "confidence": 0.9,
+     "value": "FI"
+    }
+   }
+  },
+  {
+   "in": {
+    "c": {
+     "businessId": {
+      "value": "2"
+     },
+     "names": []
+    },
+    "at": "2026-12-01T10:00:00.000Z",
+    "confidence": 0.9
+   },
+   "out": {
+    "registry_ids": {
+     "value": {
+      "prh": "2"
+     },
+     "at": "2026-12-01T10:00:00.000Z"
+    },
+    "status": {
+     "source": "prh",
+     "at": "2026-12-01T10:00:00.000Z",
+     "url": "https://tietopalvelu.ytj.fi/yritys/2",
+     "confidence": 0.9,
+     "value": "Registered"
+    },
+    "registered_office": {
+     "source": "prh",
+     "at": "2026-12-01T10:00:00.000Z",
+     "url": "https://tietopalvelu.ytj.fi/yritys/2",
+     "confidence": 0.9,
+     "value": "FI"
+    },
+    "country": {
+     "source": "prh",
+     "at": "2026-12-01T10:00:00.000Z",
+     "url": "https://tietopalvelu.ytj.fi/yritys/2",
+     "confidence": 0.9,
+     "value": "FI"
+    }
+   }
+  },
+  {
+   "in": {
+    "c": {
+     "businessId": {
+      "value": "3"
+     },
+     "names": [
+      {
+       "name": "Plain"
+      }
+     ],
+     "tradeRegisterStatus": "4"
+    },
+    "at": "2026-12-01T10:00:00.000Z",
+    "confidence": 0.9
+   },
+   "out": {
+    "registry_ids": {
+     "value": {
+      "prh": "3"
+     },
+     "at": "2026-12-01T10:00:00.000Z"
+    },
+    "legal_name": {
+     "source": "prh",
+     "at": "2026-12-01T10:00:00.000Z",
+     "url": "https://tietopalvelu.ytj.fi/yritys/3",
+     "confidence": 0.9,
+     "value": "Plain"
+    },
+    "status": {
+     "source": "prh",
+     "at": "2026-12-01T10:00:00.000Z",
+     "url": "https://tietopalvelu.ytj.fi/yritys/3",
+     "confidence": 0.9,
+     "value": "Ceased"
+    },
+    "registered_office": {
+     "source": "prh",
+     "at": "2026-12-01T10:00:00.000Z",
+     "url": "https://tietopalvelu.ytj.fi/yritys/3",
+     "confidence": 0.9,
+     "value": "FI"
+    },
+    "country": {
+     "source": "prh",
+     "at": "2026-12-01T10:00:00.000Z",
+     "url": "https://tietopalvelu.ytj.fi/yritys/3",
+     "confidence": 0.9,
+     "value": "FI"
+    }
+   }
+  }
+ ],
+ "abrCandidates": [
+  {
+   "in": {
+    "Names": [
+     {
+      "Abn": "111",
+      "Name": "ACME PTY LTD",
+      "Postcode": "2000",
+      "AbnStatus": "Active",
+      "IsCurrent": true
+     },
+     {
+      "Abn": "111",
+      "Name": "Acme Trading"
+     },
+     {
+      "Abn": "222",
+      "Name": "Old",
+      "AbnStatus": "Cancelled"
+     },
+     {
+      "Abn": "333",
+      "Name": "Gone",
+      "IsCurrent": false
+     }
+    ]
+   },
+   "out": [
+    {
+     "id": "111",
+     "abn": "111",
+     "name": "ACME PTY LTD",
+     "postcode": "2000",
+     "city": null,
+     "active": true,
+     "otherNames": [
+      "Acme Trading"
+     ]
+    },
+    {
+     "id": "222",
+     "abn": "222",
+     "name": "Old",
+     "postcode": null,
+     "city": null,
+     "active": false
+    }
+   ]
+  }
+ ],
+ "parseAbrDetails": [
+  {
+   "in": {
+    "d": {
+     "Abn": "111",
+     "AbnStatus": "Active",
+     "EntityName": "ACME PTY LTD",
+     "EntityTypeCode": "PRV",
+     "EntityTypeName": "Australian Private Company",
+     "AddressState": "NSW",
+     "AddressPostcode": "2000"
+    },
+    "at": "2026-12-01T10:00:00.000Z",
+    "confidence": 0.9
+   },
+   "out": {
+    "registry_ids": {
+     "value": {
+      "abr": "111"
+     },
+     "at": "2026-12-01T10:00:00.000Z"
+    },
+    "legal_name": {
+     "source": "abr",
+     "at": "2026-12-01T10:00:00.000Z",
+     "url": "https://abr.business.gov.au/ABN/View?abn=111",
+     "confidence": 0.9,
+     "value": "ACME PTY LTD"
+    },
+    "status": {
+     "source": "abr",
+     "at": "2026-12-01T10:00:00.000Z",
+     "url": "https://abr.business.gov.au/ABN/View?abn=111",
+     "confidence": 0.9,
+     "value": "Active"
+    },
+    "legal_form": {
+     "source": "abr",
+     "at": "2026-12-01T10:00:00.000Z",
+     "url": "https://abr.business.gov.au/ABN/View?abn=111",
+     "confidence": 0.9,
+     "value": "Australian Private Company",
+     "code": "PRV"
+    },
+    "registered_office": {
+     "source": "abr",
+     "at": "2026-12-01T10:00:00.000Z",
+     "url": "https://abr.business.gov.au/ABN/View?abn=111",
+     "confidence": 0.9,
+     "value": "NSW, 2000, AU"
+    },
+    "country": {
+     "source": "abr",
+     "at": "2026-12-01T10:00:00.000Z",
+     "url": "https://abr.business.gov.au/ABN/View?abn=111",
+     "confidence": 0.9,
+     "value": "AU"
+    }
+   }
+  },
+  {
+   "in": {
+    "d": {
+     "Abn": "2"
+    },
+    "at": "2026-12-01T10:00:00.000Z",
+    "confidence": 0.8
+   },
+   "out": {
+    "registry_ids": {
+     "value": {
+      "abr": "2"
+     },
+     "at": "2026-12-01T10:00:00.000Z"
+    },
+    "status": {
+     "source": "abr",
+     "at": "2026-12-01T10:00:00.000Z",
+     "url": "https://abr.business.gov.au/ABN/View?abn=2",
+     "confidence": 0.8,
+     "value": "Unknown"
+    },
+    "registered_office": {
+     "source": "abr",
+     "at": "2026-12-01T10:00:00.000Z",
+     "url": "https://abr.business.gov.au/ABN/View?abn=2",
+     "confidence": 0.8,
+     "value": "AU"
+    },
+    "country": {
+     "source": "abr",
+     "at": "2026-12-01T10:00:00.000Z",
+     "url": "https://abr.business.gov.au/ABN/View?abn=2",
+     "confidence": 0.8,
+     "value": "AU"
+    }
+   }
+  }
+ ]
+}
