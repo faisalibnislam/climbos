@@ -76,6 +76,9 @@
   const barNow = () => [...document.querySelectorAll("[role=progressbar]")].filter(visible).length > 0;
   const spinnerNow = () => [...document.querySelectorAll("[aria-busy=true],[data-pending],.animate-spin")].filter(visible).length > 0;
   const openLayers = () => [...document.querySelectorAll("[role=dialog],[role=alertdialog],[role=menu],[role=listbox],[data-popup-open]:not(button)")].filter(visible);
+  // Layers that were already open before a press (a filter rail's listbox, a sheet) aren't the press's to close.
+  let baseLayers = new Set();
+  const newLayers = () => openLayers().filter((l) => !baseLayers.has(l));
 
   async function settle(max = 15000) {
     const start = performance.now();
@@ -155,7 +158,8 @@
       const s = getComputedStyle(el);
       if (s.position !== "sticky" || !visible(el)) return false;
       if (el.closest("[data-app-sidebar],[role=dialog],aside")) return false;
-      return s.top !== "auto"; // top-pinned headers and toolbars (bottom bars are checked when they appear)
+      // Top-pinned headers and toolbars across the content (a sticky side column beside it is not a header).
+      return s.top !== "auto" && el.getBoundingClientRect().width >= 0.6 * (sc === document.scrollingElement ? innerWidth - (document.querySelector("[data-app-sidebar]")?.getBoundingClientRect().width ?? 0) : sc.clientWidth);
     });
     if (!stickies.length) return;
     sc.scrollTop = Math.min(sc.scrollHeight - sc.clientHeight, before + 600);
@@ -198,11 +202,12 @@
   }
 
   // Never pressed: anything that destroys, sends, signs out, leaves the app or opens a native file or save panel.
-  const DANGER = /delete|remove|erase|\bsend|merge|approve|sign out|log out|disconnect|revoke|cancel campaign|quit|restart|install|update now|reset|download|export|upload|choose file|browse|leave|transfer|unsubscribe|suppress|wipe|forget|open in browser|open folder|show in finder|reveal/i;
+  const DANGER = /delete|remove|erase|\bsend|merge|approve|sign out|log out|disconnect|revoke|cancel campaign|quit|restart|install|update now|reset|download|export|upload|choose file|browse|leave|transfer|unsubscribe|suppress|wipe|forget|open in browser|open folder|show in finder|reveal|choose|pick a file|select file/i;
 
   async function observe(action) {
     const url0 = location.href;
-    const layers0 = openLayers().length;
+    baseLayers = new Set(openLayers());
+    const layers0 = 0;
     let mutations = 0;
     const mo = new MutationObserver((list) => (mutations += list.length));
     mo.observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true });
@@ -230,9 +235,9 @@
     }
     mo.disconnect();
     dbg("observed " + (performance.now() - start));
-    const layers = openLayers().length;
+    const layers = newLayers().length;
     if (location.href !== url0) res.result = "navigated";
-    else if (layers > layers0) res.result = openLayers().some((l) => l.matches("[role=dialog],[role=alertdialog]")) ? "dialog" : "menu";
+    else if (layers > layers0) res.result = newLayers().some((l) => l.matches("[role=dialog],[role=alertdialog]")) ? "dialog" : "menu";
     else if (reqSeq > reqBefore) res.result = "request";
     else if (mutations > 0) res.result = "changed";
     res.waitMs = Math.round(longest);
@@ -245,12 +250,12 @@
 
   /** Escape, as a person would press it; a menu or popover that ignores it is then closed by a press outside. */
   async function closeLayers() {
-    for (let i = 0; i < 3 && openLayers().length; i++) {
+    for (let i = 0; i < 3 && newLayers().length; i++) {
       (document.activeElement || document.body).dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", keyCode: 27, bubbles: true, cancelable: true }));
       await sleep(400);
     }
-    const escaped = openLayers().length === 0;
-    for (let i = 0; i < 2 && openLayers().length; i++) {
+    const escaped = newLayers().length === 0;
+    for (let i = 0; i < 2 && newLayers().length; i++) {
       for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup", "click"]) {
         const E = type.startsWith("pointer") ? PointerEvent : MouseEvent;
         document.body.dispatchEvent(new E(type, { bubbles: true, cancelable: true, clientX: 2, clientY: innerHeight - 2, pointerType: "mouse", button: 0 }));
@@ -262,6 +267,13 @@
 
   /** A full mouse press (Base UI's menus open on pointer down, buttons act on click). */
   function press(el) {
+    // A submit button submits its form the way a real press does (a scripted click event can make WebKit submit the
+    // form natively as well as through React, which reloads the window).
+    if (el instanceof HTMLButtonElement && el.type === "submit" && el.form) {
+      el.focus();
+      el.form.requestSubmit(el);
+      return;
+    }
     const r = el.getBoundingClientRect();
     const at = { bubbles: true, cancelable: true, composed: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, button: 0, pointerType: "mouse", pointerId: 1, isPrimary: true };
     el.dispatchEvent(new PointerEvent("pointerdown", at));
@@ -327,14 +339,14 @@
       const r = await observe(() => press(b));
       const entry = { name: name || `(unnamed ${b.tagName.toLowerCase()})`, role: b.getAttribute("role") || "button", ...r, errors: errors.slice(errs0) };
       if (r.result === "dialog") {
-        const dlg = openLayers().find((l) => l.matches("[role=dialog],[role=alertdialog]"));
+        const dlg = newLayers().find((l) => l.matches("[role=dialog],[role=alertdialog]"));
         if (dlg) {
           entry.dialog = (dlg.querySelector("h1,h2,h3,[id$=title]") || dlg).innerText.split("\n")[0].slice(0, 60);
           await fillFields(dlg, `dialog: ${entry.dialog}`);
         }
       }
       dbg("result " + r.result);
-      if (openLayers().length) entry.closesWithEscape = await closeLayers();
+      if (newLayers().length) entry.closesWithEscape = await closeLayers();
       dbg("closed " + entry.closesWithEscape);
       if (r.result === "navigated") {
         history.back();

@@ -48,6 +48,7 @@ export function pagesFrom(patterns, ids) {
       if (owner === "companies") return ids.company ?? PLACEHOLDER_ID;
       if (owner === "contacts") return ids.contact ?? PLACEHOLDER_ID;
       if (owner === "workspaces") return ids.workspace ?? PLACEHOLDER_ID;
+      if (owner === "campaigns") return ids.campaign ?? PLACEHOLDER_ID;
       return PLACEHOLDER_ID;
     });
     out.push(filled.join("/"));
@@ -295,6 +296,11 @@ async function main() {
       const company = (await s.q("select id::text from public.companies where workspace_id = $1 limit 1", [wsId]))[0]?.id;
       const contact = (await s.q("select id::text from public.contacts where workspace_id = $1 limit 1", [wsId]))[0]?.id;
       ids = { slug, workspace: wsId, company, contact };
+      if (argv.includes("--act")) {
+        // A hand-picked list and a draft campaign, so their pages have something to press (nothing is approved or sent).
+        await s.q("insert into public.lead_lists (workspace_id, name, kind) values ($1, 'Click-through list', 'static') on conflict do nothing", [wsId]);
+        ids.campaign = (await s.q("select public.create_outreach_campaign($1::uuid, 'Click-through draft')::text as id", [wsId]))[0]?.id;
+      }
     } finally {
       await s.close();
     }
