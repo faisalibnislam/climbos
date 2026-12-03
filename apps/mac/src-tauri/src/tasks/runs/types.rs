@@ -77,16 +77,17 @@ pub struct Estimate {
     pub ai_credits: f64,
     pub seconds: f64,
     pub text: String,
-    pub approval: bool,
+    /// Some when the TypeScript sets the key (even to false, as `approval: p.expected > 0` does).
+    pub approval: Option<bool>,
     pub counts: Option<Value>,
 }
 
 impl Estimate {
     pub fn new(credits: f64, ai_credits: f64, seconds: f64, text: impl Into<String>) -> Estimate {
-        Estimate { credits, ai_credits, seconds, text: text.into(), approval: false, counts: None }
+        Estimate { credits, ai_credits, seconds, text: text.into(), approval: None, counts: None }
     }
     pub fn approval(mut self, a: bool) -> Estimate {
-        self.approval = a;
+        self.approval = Some(a);
         self
     }
     pub fn counts(mut self, c: Value) -> Estimate {
@@ -96,8 +97,8 @@ impl Estimate {
     /// The estimate as the TypeScript object (`approval` and `counts` only when set).
     pub fn to_json(&self) -> Value {
         let mut v = json!({ "credits": self.credits, "aiCredits": self.ai_credits, "seconds": self.seconds, "text": self.text });
-        if self.approval {
-            v["approval"] = json!(true);
+        if let Some(a) = self.approval {
+            v["approval"] = json!(a);
         }
         if let Some(c) = &self.counts {
             v["counts"] = c.clone();
