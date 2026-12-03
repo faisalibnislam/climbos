@@ -27,7 +27,6 @@ use crate::models::manager::{
 /// What Rust runs here (empty: the engine runs everything, as before).
 static OWNED: OnceLock<Vec<&'static str>> = OnceLock::new();
 static MANAGER: OnceLock<Arc<Manager>> = OnceLock::new();
-/// The quality gate running now in the window: where its progress goes (the manager's bar).
 /// A save of the manager's state is scheduled (notes of use and errors are saved within a minute, as the engine did).
 static SAVE_SOON: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static COMPUTE: OnceLock<Arc<crate::compute_api::LocalCompute>> = OnceLock::new();
@@ -92,10 +91,8 @@ pub fn start(app: &AppHandle, data: PathBuf) {
         now: Arc::new(iso::now_ms),
         launched_at,
         updates: HfUpdates::app().ok().map(|u| Arc::new(u) as Arc<dyn crate::models::manager::core::UpdateChecker>),
-        // The quality gate runs the AI features' own code, still TypeScript, in the background window (models-gate.ts).
-        // The LLM quality gate ran the AI features' TypeScript in the background window, which 1.5.00 doesn't have:
-        // new models and updates wait, staged, until it's ported (models/manager/core.rs gate_candidate).
-        gate: None,
+        // The AI features' quality gate, on this Mac's llama.cpp (models/manager/gate).
+        gate: Some(Arc::new(crate::models::manager::gate::AppGate)),
     });
     let _ = MANAGER.set(Arc::clone(&manager));
     let m = Arc::clone(&manager);
@@ -216,8 +213,6 @@ pub fn note(params: &Value) -> Value {
     }
     json!({ "noted": true })
 }
-
-// ------------------------------------------------------------------------------------------------ the quality gate
 
 // ------------------------------------------------------------------------------------------------ routes
 
