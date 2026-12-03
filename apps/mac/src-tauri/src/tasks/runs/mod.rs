@@ -26,6 +26,8 @@ mod leads_tests;
 #[cfg(test)]
 mod pages_parity;
 #[cfg(test)]
+mod content_parity;
+#[cfg(test)]
 mod parity_tests;
 #[cfg(test)]
 pub(crate) mod tests;
