@@ -418,7 +418,8 @@ pub fn urlencoding(s: &str) -> String {
 
 // ---------------------------------------------------------------- the service
 
-/// One workspace's web search (createWebSearch with dbSearchCache and cappedSearchMeter).
+/// One workspace's web search (createWebSearch with dbSearchCache and cappedSearchMeter). An empty `workspace` is
+/// searchFor(db)(null): the shared cache, usage recorded without a workspace, no monthly cap.
 pub struct WebSearch<'a> {
     pub db: &'a Db,
     pub http: &'a dyn Http,
@@ -458,6 +459,10 @@ impl WebSearch<'_> {
     }
 
     async fn left(&self, purpose: &str) -> Result<f64, DbError> {
+        // No workspace (dbSearchMeter(db, null): the Directory's enrichment): no monthly cap, Number.MAX_SAFE_INTEGER.
+        if self.workspace.is_empty() {
+            return Ok(9_007_199_254_740_991.0);
+        }
         let q = self.db.as_service().await?;
         let mut q = q;
         let n = if purpose == "mentions" { mention_searches_left(&q, &self.workspace).await? } else { searches_left(&q, &self.workspace).await? };
@@ -500,7 +505,7 @@ impl WebSearch<'_> {
             match r {
                 Ok(results) => {
                     self.db
-                        .service_rows("insert into public.web_search_usage (workspace_id, purpose, provider, kind, mode) values ($1, $2, $3, $4, $5)", &[json!(self.workspace), json!(purpose), json!(p), json!(kind.as_str()), json!("live")])
+                        .service_rows("insert into public.web_search_usage (workspace_id, purpose, provider, kind, mode) values ($1, $2, $3, $4, $5)", &[if self.workspace.is_empty() { Value::Null } else { json!(self.workspace) }, json!(purpose), json!(p), json!(kind.as_str()), json!("live")])
                         .await
                         .map_err(|e| SearchFail::Failed(e.message))?;
                     self.cache_set(&key, kind, query, p, json!({ "results": results }), ttl).await;

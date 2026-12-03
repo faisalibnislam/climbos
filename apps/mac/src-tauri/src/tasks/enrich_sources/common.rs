@@ -140,8 +140,10 @@ pub fn set_people_counter(f: Option<PeopleCountFn>) {
     *PEOPLE.lock().unwrap_or_else(|e| e.into_inner()) = f;
 }
 
+/// The counter set with [`set_people_counter`] (tests), else the people extract.ts finds on the page.
 pub fn people_counter() -> Option<PeopleCountFn> {
-    PEOPLE.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    let set = PEOPLE.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    Some(set.unwrap_or_else(|| Arc::new(|html: &str, url: &str| crate::tasks::leads::extract::extract_page(html, url, None).people.len())))
 }
 
 /// A log line for a source that ran (company-sources.ts `ok`).

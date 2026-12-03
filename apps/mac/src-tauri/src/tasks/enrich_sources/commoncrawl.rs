@@ -35,8 +35,17 @@ pub fn set_website_reader(f: Option<WebsiteReader>) {
     *READER.lock().unwrap_or_else(|e| e.into_inner()) = f;
 }
 
+/// The reader set with [`set_website_reader`] (tests), else enrichment's own enrichFromWebsite.
 fn reader() -> Option<WebsiteReader> {
-    READER.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    let set = READER.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    Some(set.unwrap_or_else(|| {
+        Arc::new(|start: String, http: Arc<dyn Http>, max_pages: usize, budget_ms: u64, detect: Option<StackFn>| {
+            Box::pin(async move {
+                let o = crate::tasks::enrich::website::CrawlOpts { max_pages, time_budget_ms: budget_ms as f64, detect_stack: detect, ..Default::default() };
+                crate::tasks::enrich::website::enrich_from_website(&*http, &start, &o).await
+            }) as BoxFut<Result<Value, String>>
+        })
+    }))
 }
 
 async fn cc_get(ctx: &SourceCtx, url: &str, accept: &str, range: Option<(u64, u64)>, timeout_ms: u64) -> Result<HttpResponse, String> {

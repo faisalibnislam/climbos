@@ -71,6 +71,14 @@ pub fn set_enrich_hooks(h: Option<EnrichHooks>) {
     *HOOKS.lock().unwrap_or_else(|e| e.into_inner()) = h;
 }
 
+/// Changes some of the hooks, keeping the rest (the Directory sets its domain lookup when it opens).
+pub fn update_enrich_hooks(f: impl FnOnce(&mut EnrichHooks)) {
+    let mut h = HOOKS.lock().unwrap_or_else(|e| e.into_inner());
+    let mut cur = h.clone().unwrap_or_default();
+    f(&mut cur);
+    *h = Some(cur);
+}
+
 fn hooks() -> EnrichHooks {
     HOOKS.lock().unwrap_or_else(|e| e.into_inner()).clone().unwrap_or_default()
 }

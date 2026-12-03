@@ -84,7 +84,7 @@ fn a_company_is_enriched_from_its_website() {
         enrich_company_with(&ctx, &cfg(), &payload).await.unwrap();
         let st = state(&kit, &id).await;
         assert_eq!(st["status"], "done", "{st}");
-        assert_eq!(st["result"]["message"], "Found 2 people and 3 emails (2 verified).", "{st}");
+        assert_eq!(st["result"]["message"], "Found 2 people, 3 emails (2 verified) and 1 phone.", "{st}");
         let people = kit.owner("select full_name, role, seniority, email, email_status, consent, kind from public.contacts where company_id = $1::uuid order by full_name", &[json!(co)]).await;
         assert_eq!(
             people,
@@ -100,8 +100,12 @@ fn a_company_is_enriched_from_its_website() {
         let sources = kit.owner("select source from public.enrichment_log where company_id = $1::uuid order by id", &[json!(co)]).await;
         let sources: Vec<&str> = sources.iter().map(|r| r["source"].as_str().unwrap()).collect();
         assert!(sources.contains(&"website") && sources.contains(&"pattern") && sources.contains(&"reacher"), "{sources:?}");
-        // Robots, the home page, the sitemap and the linked pages; Reacher for Bob's guess (Jane's address is on the site).
-        assert!(http.requests().iter().all(|r| r.url.contains("acme.co.uk") || r.url.starts_with("https://reacher.test/")));
+        // Robots, the home page, the sitemap and the linked pages; Reacher for Bob's guess (Jane's address is on the site);
+        // the free registries and public sources (all answered by the fake). Never a paid provider.
+        let urls: Vec<String> = http.requests().iter().map(|r| r.url.clone()).collect();
+        assert!(urls.iter().any(|u| u.starts_with("https://reacher.test/")), "{urls:?}");
+        let paid = ["bettercontact", "hunter.io", "tomba.io", "snov.io", "peopledatalabs", "serper.dev", "search.brave.com", "dataforseo"];
+        assert!(!urls.iter().any(|u| paid.iter().any(|p| u.contains(p))), "{urls:?}");
         let activity = kit.owner("select title from public.activities where company_id = $1::uuid", &[json!(co)]).await;
         assert!(activity[0]["title"].as_str().unwrap().starts_with("Enriched. Found 2 people"));
     });

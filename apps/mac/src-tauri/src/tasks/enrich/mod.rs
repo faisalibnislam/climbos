@@ -17,9 +17,9 @@ use std::sync::Arc;
 use serde_json::{json, Value};
 
 pub mod bettercontact;
-pub mod dom;
+/// The page tree and extract.ts live in tasks/leads, shared with company profiles.
+pub use crate::tasks::leads::{dom, extract};
 pub mod emails;
-pub mod extract;
 pub mod people;
 pub mod persist;
 pub mod profile_search;
@@ -37,7 +37,7 @@ mod parity;
 mod tests;
 
 pub use task::{
-    bulk_enrich, enrich_company, enrich_one_company, hunter_steps, load_paid_budget, search_service, set_enrich_hooks, AdjustFn, EnrichCfg, EnrichHooks, EnrichOneOpts, EnrichOneResult, PaidBudget, RunOptions, SearchService,
+    bulk_enrich, enrich_company, enrich_one_company, hunter_steps, load_paid_budget, search_service, set_enrich_hooks, update_enrich_hooks, AdjustFn, EnrichCfg, EnrichHooks, EnrichOneOpts, EnrichOneResult, PaidBudget, RunOptions, SearchService,
 };
 
 pub type Fut<T> = Pin<Box<dyn Future<Output = T> + Send>>;

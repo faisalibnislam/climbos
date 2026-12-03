@@ -1,75 +1,118 @@
-//! domhandler's tree (htmlparser2's `parseDocument`) built from the site audit's htmlparser2 port
-//! (site_audit/html.rs): elements with their attributes in order (first one wins, names lowercased), adjacent text as
-//! one text node, comments and directives as nodes without text. For the readers that walk a page's elements
-//! (extract.ts `extractPage`; models/text.ts reads the same events through text.rs).
+//! domhandler's tree from htmlparser2's events (`parseDocument(html)`), as extract.ts reads it: elements with their
+//! lower-cased names and attributes (first one wins), text (adjacent text is one node) and the nodes a comment or
+//! declaration leaves (no text, no children). The parser is the site audit's port (site_audit/html.rs).
 
 use crate::tasks::site_audit::html::{self, Handler};
 
-#[derive(Debug, Clone, PartialEq)]
-pub enum Node {
+#[derive(Debug, Clone)]
+pub enum Kind {
     Text(String),
-    /// A comment, CDATA or directive: no text, no children.
+    /// A comment, CDATA or directive.
     Other,
-    Element(Element),
+    Element { name: String, attrs: Vec<(String, String)> },
 }
 
-#[derive(Debug, Clone, PartialEq)]
-pub struct Element {
-    pub name: String,
-    pub attribs: Vec<(String, String)>,
-    pub children: Vec<Node>,
+#[derive(Debug, Clone)]
+pub struct Node {
+    pub kind: Kind,
+    pub children: Vec<usize>,
+    pub parent: Option<usize>,
 }
 
-impl Element {
-    /// `el.attribs[name]`.
-    pub fn attr(&self, name: &str) -> Option<&str> {
-        self.attribs.iter().find(|(k, _)| k == name).map(|(_, v)| v.as_str())
-    }
+/// The document: node 0 is the root.
+pub struct Doc {
+    pub nodes: Vec<Node>,
 }
 
-#[derive(Default)]
 struct Builder {
-    stack: Vec<Element>,
-    root: Vec<Node>,
+    nodes: Vec<Node>,
+    stack: Vec<usize>,
 }
 
 impl Builder {
-    fn children(&mut self) -> &mut Vec<Node> {
-        match self.stack.last_mut() {
-            Some(e) => &mut e.children,
-            None => &mut self.root,
-        }
+    fn cur(&self) -> usize {
+        *self.stack.last().unwrap_or(&0)
+    }
+    fn push(&mut self, kind: Kind) -> usize {
+        let parent = self.cur();
+        let id = self.nodes.len();
+        self.nodes.push(Node { kind, children: Vec::new(), parent: Some(parent) });
+        self.nodes[parent].children.push(id);
+        id
     }
 }
 
 impl Handler for Builder {
     fn open_tag(&mut self, name: &str, attribs: &[(String, String)]) {
-        self.stack.push(Element { name: name.to_string(), attribs: attribs.to_vec(), children: Vec::new() });
+        let id = self.push(Kind::Element { name: name.to_string(), attrs: attribs.to_vec() });
+        self.stack.push(id);
     }
     fn text(&mut self, text: &str) {
-        let c = self.children();
-        if let Some(Node::Text(t)) = c.last_mut() {
-            t.push_str(text);
-        } else {
-            c.push(Node::Text(text.to_string()));
+        let cur = self.cur();
+        if let Some(&last) = self.nodes[cur].children.last() {
+            if let Kind::Text(t) = &mut self.nodes[last].kind {
+                t.push_str(text);
+                return;
+            }
         }
+        self.push(Kind::Text(text.to_string()));
     }
     fn close_tag(&mut self, _name: &str) {
-        if let Some(e) = self.stack.pop() {
-            self.children().push(Node::Element(e));
-        }
+        self.stack.pop();
     }
     fn node(&mut self) {
-        self.children().push(Node::Other);
+        self.push(Kind::Other);
     }
 }
 
-/// `parseDocument(html).children`.
-pub fn parse_document(html_text: &str) -> Vec<Node> {
-    let mut b = Builder::default();
-    html::parse(html_text, &mut b);
-    while !b.stack.is_empty() {
-        b.close_tag("");
+impl Doc {
+    pub fn parse(html_text: &str) -> Doc {
+        let mut b = Builder { nodes: vec![Node { kind: Kind::Other, children: Vec::new(), parent: None }], stack: Vec::new() };
+        html::parse(html_text, &mut b);
+        Doc { nodes: b.nodes }
     }
-    b.root
+
+    pub fn root(&self) -> usize {
+        0
+    }
+
+    pub fn name(&self, n: usize) -> Option<&str> {
+        match &self.nodes[n].kind {
+            Kind::Element { name, .. } => Some(name),
+            _ => None,
+        }
+    }
+
+    pub fn is_element(&self, n: usize) -> bool {
+        matches!(self.nodes[n].kind, Kind::Element { .. })
+    }
+
+    pub fn text(&self, n: usize) -> Option<&str> {
+        match &self.nodes[n].kind {
+            Kind::Text(t) => Some(t),
+            _ => None,
+        }
+    }
+
+    pub fn attr(&self, n: usize, key: &str) -> Option<&str> {
+        match &self.nodes[n].kind {
+            Kind::Element { attrs, .. } => attrs.iter().find(|(k, _)| k == key).map(|(_, v)| v.as_str()),
+            _ => None,
+        }
+    }
+
+    pub fn children(&self, n: usize) -> &[usize] {
+        &self.nodes[n].children
+    }
+
+    pub fn element_children(&self, n: usize) -> Vec<usize> {
+        self.nodes[n].children.iter().copied().filter(|&c| self.is_element(c)).collect()
+    }
+
+    pub fn next_sibling(&self, n: usize) -> Option<usize> {
+        let p = self.nodes[n].parent?;
+        let sibs = &self.nodes[p].children;
+        let i = sibs.iter().position(|&c| c == n)?;
+        sibs.get(i + 1).copied()
+    }
 }

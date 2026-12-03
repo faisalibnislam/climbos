@@ -11,7 +11,7 @@ use super::dom::Doc;
 use crate::ejs;
 use crate::tasks::outreach::js;
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct PageLink {
     pub href: String,
     pub text: String,

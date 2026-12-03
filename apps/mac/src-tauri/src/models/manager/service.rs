@@ -371,7 +371,7 @@ impl Service {
         Ok(next)
     }
 
-    fn has(&self, tier: &str) -> (bool, bool, bool) {
+    pub fn has(&self, tier: &str) -> (bool, bool, bool) {
         let mine = self.for_tier_entries(tier);
         let ok = |kind: &str| mine.iter().any(|m| m.kind == kind && self.installed(m));
         (ok("embed"), ok("entities"), ok("llm"))

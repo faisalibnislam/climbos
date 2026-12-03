@@ -38,6 +38,8 @@ pub mod rpc_admin;
 #[cfg(test)]
 mod rpc_admin_tests;
 pub mod rpc_import;
+// The app's wiring for an open Directory: AI clean-up models, enrichment helpers, the run gate, the launch check.
+pub mod wiring;
 pub mod rpc_merge;
 #[cfg(test)]
 pub mod rpc_testkit;

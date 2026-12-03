@@ -109,23 +109,7 @@ fn empty_facts(url: &str) -> Map<String, Value> {
     v.as_object().cloned().unwrap_or_default()
 }
 
-pub fn is_html(headers: &BTreeMap<String, String>, body: &str) -> bool {
-    match headers.get("content-type") {
-        Some(ct) => js::test(ejs!("html|xml", "i"), ct),
-        None => js::test(ejs!("<html|<body|<!doctype html", "i"), &super::cut(body, 2000)),
-    }
-}
-
-/// A firewall's challenge page in place of the site.
-pub fn looks_like_bot_wall(status: u16, html: &str) -> bool {
-    if html.encode_utf16().count() > 60_000 {
-        return false;
-    }
-    let head = super::cut(html, 6_000);
-    js::test(ejs!(r"<title>\s*(just a moment|attention required|access denied|checking your browser|please wait|security check|ddos-guard)", "i"), &head)
-        || (status == 202 && js::test(ejs!("captcha|challenge", "i"), &head))
-        || js::test(ejs!("cf-browser-verification|_cf_chl_opt|perimeterx|px-captcha|datadome", "i"), &head)
-}
+pub use crate::tasks::leads::page_facts::{is_html, looks_like_bot_wall};
 
 /// RSS or Atom feeds a page links (feeds.ts feedLinksFromHtml), at most three.
 pub fn feed_links_from_html(html: &str, page_url: &str) -> Vec<String> {
