@@ -59,6 +59,12 @@ const FIXTURES: Record<string, unknown> = {
   },
   climbos_data_backup_preview: { backup: { created_at: now, people: 1200 }, people_now: 1150, people_then: 1200, datasets_back: ["Apollo 93M"], datasets_removed: [], datasets_changed: [], not_kept: ["Apollo 93M"] },
   climbos_data_backup_restore: { job_id: "r1" },
+  climbos_data_rollback_preview: { backup: { id: "b1", kind: "backup", created_at: now, bytes: 2e6 }, other_macs: 1, team_macs: 2 },
+  climbos_data_rollback: { started: true, status: null },
+  climbos_data_rollback_status: {
+    status: { running: true, ok: null, backup_created_at: now, stage: "Putting the database back", detail: "4.0 MB loaded", slow: "Loading every table and rebuilding its indexes: about a minute per GB", percent: 50, history: ["Stopping background work", "Taking a safety backup"], started_at: Date.now(), message: null },
+    safety: [],
+  },
   climbos_data_storage: {
     role: "owner",
     layers: [{ key: "directory", label: "Directory (people Parquet)", bytes: 4e8, path: "/x" }, { key: "backups", label: "Backups", bytes: 1e6, path: "/y", note: "Only what isn't shared" }],
@@ -68,8 +74,10 @@ const FIXTURES: Record<string, unknown> = {
 };
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/admin/data", useRouter: () => ({ refresh: () => {} }) }));
+const rpcCalls = vi.hoisted(() => [] as [string, unknown][]);
 vi.mock("../directory/local-file", () => ({
-  localRpc: async (name: string) => {
+  localRpc: async (name: string, args?: unknown) => {
+    rpcCalls.push([name, args]);
     if (!(name in FIXTURES)) throw new Error(`no fixture for ${name}`);
     return FIXTURES[name];
   },
@@ -143,6 +151,44 @@ describe("Admin › Data panels", () => {
     expect(within(ask).getByText(/1,150 people now, 1,200 then/)).toBeTruthy();
     await user.click(within(ask).getByRole("button", { name: "Restore" }));
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+  });
+
+  it("Backups: the Owner puts everything back only after typing RESTORE, then sees the rollback's progress", async () => {
+    const user = userEvent.setup();
+    const { BackupsPanel } = await import("./backups/backups-panel");
+    show(<BackupsPanel />);
+    await user.click(await screen.findByRole("button", { name: "Put everything back to this backup…" }));
+    const ask = await screen.findByRole("alertdialog");
+    expect(within(ask).getByText(/Leads, contacts, workspaces, outreach and settings go back/)).toBeTruthy();
+    expect(within(ask).getByText(/suppressions, erased people and the Directory stay as they are now/)).toBeTruthy();
+    expect(within(ask).getByText("Your teammate's Mac gets the rollback through sync.")).toBeTruthy();
+    expect(within(ask).getByText("A safety backup of now is taken first, so you can undo this.")).toBeTruthy();
+    const go = within(ask).getByRole("button", { name: "Put everything back" }) as HTMLButtonElement;
+    expect(go.disabled).toBe(true);
+    await user.type(within(ask).getByLabelText("Type RESTORE to confirm"), "restore");
+    expect(go.disabled).toBe(true);
+    await user.clear(within(ask).getByLabelText("Type RESTORE to confirm"));
+    await user.type(within(ask).getByLabelText("Type RESTORE to confirm"), "RESTORE");
+    expect(go.disabled).toBe(false);
+    await user.click(go);
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(rpcCalls.find(([n]) => n === "climbos_data_rollback")?.[1]).toEqual({ backup_id: "b1", confirm: "RESTORE" });
+    await waitFor(() => expect(screen.getAllByText(/Putting the database back/).length).toBeGreaterThan(0));
+    expect(screen.getByText(/about a minute per GB/)).toBeTruthy();
+  });
+
+  it("Backups: Admins don't see putting everything back", async () => {
+    const backups = FIXTURES.climbos_data_backups as { role: string };
+    backups.role = "admin";
+    try {
+      const { BackupsPanel } = await import("./backups/backups-panel");
+      show(<BackupsPanel />);
+      await waitFor(() => expect(screen.getByText("Nightly")).toBeTruthy());
+      expect(screen.queryByRole("button", { name: "Put everything back to this backup…" })).toBeNull();
+      expect(screen.queryByText("Restore all…")).toBeNull();
+    } finally {
+      backups.role = "owner";
+    }
   });
 
   it("Storage: layers, the directory's files and this Mac's copy", async () => {
