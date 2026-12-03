@@ -281,7 +281,7 @@ function SpendBreakdown({ month }: { month: AiView["spending"]["month"] }) {
       <div className="flex h-12 items-end gap-0.5" role="img" aria-label={`Spend by day: ${month.byDay.map((d) => `${d.day} ${usd(d.usd)}`).join(", ")}`}>
         {month.byDay.map((d) => (
           <Tooltip key={d.day} content={`${d.day}: ${usd(d.usd)}`} className="flex h-full items-end">
-            <span className="w-2 rounded-sm bg-accent" style={{ height: `${Math.max(4, (100 * d.usd) / max)}%` }} />
+            <span className="w-2 rounded-sm bg-sage" style={{ height: `${Math.max(4, (100 * d.usd) / max)}%` }} />
           </Tooltip>
         ))}
       </div>

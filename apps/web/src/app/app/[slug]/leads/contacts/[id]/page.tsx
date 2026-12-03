@@ -6,6 +6,7 @@ import { notFound } from "next/navigation";
 import { CopyMenuItem, DetailsList, PageBody, PageHeader, Pill, PressMenuItem, Section, Tooltip } from "@/components/ui";
 import { CopyValue, EmailText } from "@/components/ui/copy-value";
 import { ManualRunButtons } from "@/components/manual-run/manual-run-buttons";
+import { PeopleAddToCampaign, PeopleAddToList } from "@/components/leads/people-bulk-actions";
 import { lastRunLine } from "@/lib/manual-run";
 import { must, mustRows } from "@/lib/must";
 import { createClient } from "@/lib/supabase/server";
@@ -33,7 +34,7 @@ async function PersonContent({ params }: { params: Promise<{ slug: string; id: s
   const ws = await workspaceBySlug(slug);
   if (!ws) notFound();
   const supabase = await createClient();
-  const [personRes, signalsRes] = await Promise.all([
+  const [personRes, signalsRes, listsRes, campaignsRes] = await Promise.all([
     supabase
       .from("contacts")
       .select("id, full_name, role, email, email_status, email_check, phone, linkedin_url, enrichment, consent, consent_source, company_id, intent_score, intent_reasons, enriched_at, job_start_date, companies(name, intent_checked_at)")
@@ -41,7 +42,12 @@ async function PersonContent({ params }: { params: Promise<{ slug: string; id: s
       .eq("id", id)
       .maybeSingle(),
     supabase.from("company_signals").select(EVIDENCE_COLUMNS).eq("workspace_id", ws.id).eq("contact_id", id).order("detected_at", { ascending: false }).limit(30),
+    // Add to list and Add to campaign (owner decision 8): hand-picked lists and campaigns that can still take people, as on People.
+    supabase.from("lead_lists").select("name").eq("workspace_id", ws.id).eq("kind", "static").order("created_at", { ascending: false }).limit(50),
+    supabase.from("outreach_batches").select("id, name").eq("workspace_id", ws.id).in("status", ["draft", "pending"]).order("created_at", { ascending: false }).limit(50),
   ]);
+  const staticLists = ((listsRes.data ?? []) as { name: string }[]).map((l) => l.name);
+  const draftCampaigns = (campaignsRes.data ?? []) as { id: string; name: string }[];
   const p = must(personRes, "the person");
   if (!p) notFound();
   const signals = mustRows(signalsRes, "the person's signals") as EvidenceSignal[];
@@ -87,6 +93,8 @@ async function PersonContent({ params }: { params: Promise<{ slug: string; id: s
                   ),
                 }}
               />
+              <PeopleAddToList slug={slug} contactIds={[p.id]} lists={staticLists} />
+              <PeopleAddToCampaign slug={slug} contactIds={[p.id]} campaigns={draftCampaigns} />
               <ErasePersonButton slug={slug} id={p.id} name={name} />
             </>
           ) : null

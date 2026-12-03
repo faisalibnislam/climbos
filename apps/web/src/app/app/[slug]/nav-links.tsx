@@ -23,9 +23,9 @@ export const NAV_SECTIONS: NavSection[] = [
   {
     label: "Grow",
     items: [
-      { href: "/plan", label: "Growth plan", icon: IconSpark, keywords: "audit seo site" },
       { href: "/leads", label: "Leads", icon: IconTarget, keywords: "companies contacts people pipeline crm prospects" },
       { href: "/outreach", label: "Outreach", icon: IconSend, keywords: "cold email campaigns sequences unibox replies mailboxes warm-up deliverability" },
+      { href: "/plan", label: "Growth plan", icon: IconSpark, keywords: "audit seo site" },
       { href: "/partners", label: "Partners", icon: IconUsers, keywords: "creators affiliates influencers" },
       { href: "/ads", label: "Ads", icon: IconMegaphone, keywords: "meta google campaigns spend" },
     ],
