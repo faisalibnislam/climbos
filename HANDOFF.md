@@ -2,6 +2,7 @@
 
 Read this first if you are picking the project up. Keep it current: after every change, update "Current state", "Next steps" and "Change log", and commit it.
 
+Last updated: 2026-12-04 (two fixes on native/1.5, not released: the Directory's split by country 16 countries at a time, and the compute monitor no longer waiting on itself)
 Last updated: 2026-12-03 (the December audit leftovers on `dec-leftovers`, UX audit 1.5 finding 18: Filters popover under its button, chips for merge fields and word choices in the sequence editor, proper-case addresses in Find, the campaign name as the page title)
 Last updated: 2026-12-03 (the 12 ideas from the Apollo, Instantly and Clay study on `competitor-ideas`: run notifications, new vs held counts on Find, re-run what didn't finish, quiet cost preview, a campaign pre-launch checklist with a test send to yourself, bounce-spike pauses, person labels win, typed counts, budget pauses that resume, a getting-started checklist)
 Last updated: 2026-12-03 (the four small UX-audit items on `small-fixes`: Data sources button names, today's role names in every message, the cloud-out-of-reach message in Settings › Team, Add to list and Add to campaign on Find's person sheet)
@@ -60,6 +61,10 @@ climbOS is an open-source growth and marketing stack for small businesses, run a
 - Never commit secrets, customer data or private notes. The repository holds Font Awesome Pro icon paths (`apps/web/src/components/icons.tsx`), licensed to the owner: never publish them; if the repository goes public again, take the icons out first.
 
 ## Current state
+
+**After 1.5.03 (2026-12-04, not released):** two fixes on `native/1.5`.
+- **Directory write, split by country:** `DirectoryStore::write_version` wrote every country (about 250) in one COPY, while its flush budget assumed 32 partitions. The 137.4M-person Apollo US 2018 import spilled 70 GB and stopped. The countries are now numbered in a temp table and written through `partitioned_copy`, at most 16 per statement, then renamed back to `part=<country>`. Measured with 200 countries at a 2 GB cap: 3M people, peak spill 17.6 GB → 0.28 GB (133 s → 105 s); 6M people, 29.9 GB → 0.31 GB (885 s → 189 s). Test: `a_version_with_many_countries_is_split_sixteen_at_a_time`.
+- **Deadlock, stuck at "Saving findings":** the compute monitor emitted its start/stop events while holding its state lock. A stop calls `native_models::input()` → the boost governor's `check()` (holding `serial`) → `read` → `compute.status` → the same lock, so the thread waited on itself. From then on, every boost hold (`Duck::heavy`, so Enrich's `apply_pending`), ranks-auto, dup-ai and the jobs asking the compute status waited forever. Seen in 1.5.03 by sampling the app. The monitor now releases its lock before emitting. Test: `a_listener_may_read_the_status_while_told`, which hangs without the fix.
 
 **After 1.5.02 (2026-12-03, not released):** `dec-leftovers` (December audit #34–36, #38) and `competitor-ideas` (10 of 12 built, 5 and 11 already there) are merged into `native/1.5`. Checks: typecheck, cargo lib 777 passed, clippy clean, vitest 3994 passed. Release when the owner says so.
 
@@ -851,6 +856,8 @@ Accounts: Supabase organisation climbOS (Free plan). Google Cloud project `climb
 
 ## Next steps
 
+- **Release these two fixes** (1.5.04). Then on the owner's Mac: quit and reopen climbOS (the running 1.5.03 is deadlocked), and Retry the Apollo US 2018 import. The failed attempt left `directory/people/v18.countries` (1.4 GB), which the next write removes.
+
 - **`dec-leftovers`:** review and merge into `native/1.5`. On climbOS Dev: Companies › Filters on a short window (under the button, scrolls inside); a campaign's Sequence (type, Personalise at the caret, click a chip and change its fallback, Backspace over a chip, paste `{{company}}`, Cmd+Z); a Find map search with capital addresses; a campaign page (one H1, breadcrumb, tabs).
 - **`competitor-ideas`:** review and merge into `native/1.5`. On climbOS Dev: a campaign's Overview before launch (each checklist line, then Send a test to me with a real mailbox: the email arrives at your own address with "[Test]" and the unsubscribe link goes nowhere); Find's "new · already in your leads" subtitle; an Enrich run that hits a budget, then raise the budget and watch it carry on; deleting two Directory datasets asks for the count. Not done: "a number" in the selection model (idea 11).
 
@@ -1029,6 +1036,7 @@ Still to build:
 
 ## Change log
 
+- 2026-12-04: `write_version` splits by country 16 at a time through `partitioned_copy` (the 137M-person import's 70 GB spill); compute monitor emits without its lock (deadlock: Enrich stuck at Saving findings, boost, ranks-auto and dup-ai blocked).
 - 2026-12-03: merged dec-leftovers and competitor-ideas into native/1.5 (not released). Migrations 20261225200000 run_notifications, 20261225200100 person_label_wins, 20261225200200 campaign_test_send.
 - 2026-12-03 (dec-leftovers, from 1.5.02 at 47bbf49b): December audit #34, #35, #36, #38 (UX audit 1.5 finding 18). `triggerCollision` on every trigger popover; `TokenField` chips for merge fields and word choices in the sequence editor (stored text unchanged) and a sample person in the preview; `displayAddress` proper case in Find and the company profile; the campaign name as the page's H1 under "Outreach / Campaigns". Tests: popover-anchor, merge-tokens, token-field, address-case, outreach/header.
 - 2026-12-03 (competitor-ideas, from native/1.5): the 12 ideas from the Apollo, Instantly and Clay study (docs/ux-audit-1.5.md section 4): run notifications with outcome and link and none for estimates (20261225200000); Find counts new vs already held; Run again on what didn't finish; quiet cost line for small runs and a cost tick for large ones; campaign pre-launch checklist with a Rust test send to yourself (20261225200200, `outreach_test_send`); bounce-spike pause in outreach_health; a person's label beats the AI's, opt-outs still apply (20261225200100); typed count for permanent or large bulk actions; paid runs pause on a budget and resume; getting-started checklist on the Overview. Ideas 5 and 11 were already in place (11 without "a number").

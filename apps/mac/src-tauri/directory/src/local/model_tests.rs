@@ -537,3 +537,30 @@ fn owner_duplicate_rules() {
     assert_eq!(why(6, 999), None);
     assert!(super::store::list_dir(dir.path()).iter().all(|f| !f.starts_with("rs.")));
 }
+
+#[test]
+fn a_version_with_many_countries_is_split_sixteen_at_a_time() {
+    let (dir, duck) = test_duck("countries");
+    let store = DirectoryStore::open(&dir.path().join("directory"), duck.clone()).unwrap();
+    let c = duck.connect().unwrap();
+    // 40 countries (more than one statement may write) plus people with none.
+    people_table(
+        &c,
+        "many",
+        "select i::bigint as id, 'p' || i || '@x' || (i % 41) || '.com' as email,
+           case when i % 41 = 40 then null else chr((65 + (i % 41) // 26)::int) || chr((65 + (i % 41) % 26)::int) end as country
+         from range(1, 2001) t(i)",
+    );
+    let v = store.next_version_dir();
+    store.write_version(&c, "many", &v, &mut |s| c.run(s), &mut |_, _| {}).unwrap();
+    let mut parts = super::store::list_dir(&dir.path().join("directory").join(&v));
+    parts.sort();
+    assert_eq!(parts.len(), 41);
+    assert!(parts.iter().all(|p| p.starts_with("part=")), "{parts:?}");
+    assert!(parts.contains(&"part=none".to_string()) && parts.contains(&"part=AA".to_string()));
+    store.switch_to(&c, &v, |_| {}).unwrap();
+    assert_eq!(n(&c, &format!("select count(*) as n from {}", store.people_sql())), 2000);
+    assert_eq!(n(&c, &format!("select count(*) as n from {} where country = 'AB'", store.people_sql())), n(&c, "select count(*) as n from many where country = 'AB'"));
+    // Nothing left behind but the version.
+    assert!(super::store::list_dir(&dir.path().join("directory").join("people")).iter().all(|f| !f.contains('.')));
+}

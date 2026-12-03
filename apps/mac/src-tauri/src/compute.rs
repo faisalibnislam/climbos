@@ -388,7 +388,14 @@ impl Monitor {
             st.cpu_ns += thread_cpu_ns().saturating_sub(before);
             let interval = st.interval;
             if let Some((may, reasons)) = change {
+                // Without the lock: a listener reads the status (a stop tells the boost governor, which reads it again),
+                // and holding it here left this thread waiting on itself, with every job that asks the status behind it.
+                drop(st);
                 emit(json!({ "topic": "compute", "kind": if may { "start" } else { "stop" }, "reasons": reasons }));
+                st = me.lock();
+                if st.stop {
+                    return;
+                }
             }
             // Sleeps until the next poll, or until configure() wakes it.
             let _ = me.wake.wait_timeout(st, interval);
@@ -716,6 +723,35 @@ mod tests {
         let stop = ev.iter().rev().find(|(_, k)| k == "stop").expect("a stop event");
         let latency = stop.0.saturating_duration_since(touched);
         assert!(latency <= FAST_POLL + Duration::from_millis(100), "stopped after {latency:?}");
+        m.shutdown();
+    }
+
+    #[test]
+    fn a_listener_may_read_the_status_while_told() {
+        // native_models::input() reads compute.status again on a stop (boost governor): that must not wait on the monitor.
+        let fake = Arc::new(Fake(Mutex::new(Reading::calm())));
+        let m = Monitor::new(fake.clone());
+        m.configure(Controls { paused: false, idle_secs: 1 });
+        let seen = Arc::new(AtomicUsize::new(0));
+        let (m2, s2) = (m.clone(), seen.clone());
+        m.spawn(Arc::new(move |_v: Value| {
+            let _ = m2.status();
+            s2.fetch_add(1, Ordering::SeqCst);
+        }));
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !m.status().may_work && Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(20));
+        }
+        assert!(m.status().may_work, "started");
+        let before = seen.load(Ordering::SeqCst);
+        fake.0.lock().unwrap().hid_idle_ms = Some(0);
+        let touched = Instant::now();
+        while seen.load(Ordering::SeqCst) == before && touched.elapsed() < Duration::from_secs(3) {
+            thread::sleep(Duration::from_millis(20));
+        }
+        assert!(seen.load(Ordering::SeqCst) > before, "the stop never reached the listener");
+        // And the monitor still answers.
+        assert!(!m.status().may_work);
         m.shutdown();
     }
 

@@ -18,7 +18,7 @@ use super::duckdb::{Duck, DuckConn};
 use super::limits::dir_bytes;
 use super::model::{prov_type, EMAILS_TYPE};
 use super::schema::with_stub;
-use super::sql::{first_num, latest_per_key, lit, lit_path, partition_budget_sql, partitioned_copy, PartitionedCopy};
+use super::sql::{first_num, latest_per_key, lit, lit_path, partitioned_copy, PartitionedCopy};
 use crate::engine::Param;
 
 /// The people columns and their DuckDB types, in file order.
@@ -478,12 +478,35 @@ impl DirectoryStore {
         let by_country = PathBuf::from(format!("{}.countries", full.to_string_lossy()));
         let _ = std::fs::remove_dir_all(&by_country);
         let threads = self.duck.threads();
-        c.run(&partition_budget_sql(32, threads, 350, None))?;
-        run(&format!(
-            "copy (select {}, coalesce(country, 'none') as part from {relation})\n      to {} (format parquet, compression zstd, partition_by (part), row_group_size 50000)",
-            people_column_list(),
-            lit_path(&by_country)
-        ))?;
+        // The countries in this write, numbered, so at most 16 are written by one statement (partitioned_copy). All of
+        // them at once (about 250) held 250 partitions' rows per thread: a 137M-person import spilled 70 GB and stopped.
+        let countries = c.rows(&format!("select coalesce(country, 'none') as vp_part, count(*)::bigint as n from {relation} group by 1 order by 1"), &[])?;
+        let rows: u64 = countries.iter().map(|r| first_num(std::slice::from_ref(r), "n") as u64).sum();
+        let names: Vec<String> = countries.iter().filter_map(|r| r.get("vp_part").and_then(Value::as_str).map(str::to_string)).collect();
+        c.run("create or replace temp table version_parts (vp_part varchar, vp_idx bigint)")?;
+        for (k, chunk) in names.chunks(500).enumerate() {
+            let values: Vec<String> = chunk.iter().enumerate().map(|(i, p)| format!("({}, {})", lit(p), k * 500 + i)).collect();
+            c.run(&format!("insert into version_parts values {}", values.join(", ")))?;
+        }
+        let mut pc = PartitionedCopy::new(
+            format!("select {}, vp_idx from {relation} join version_parts on vp_part = coalesce(country, 'none')", people_column_list()),
+            "vp_idx",
+            names.len().max(1) as u64,
+            &by_country,
+            format!("{}.cgroups", full.to_string_lossy()),
+            "format parquet, compression zstd, row_group_size 50000",
+        );
+        pc.rows = Some(rows);
+        pc.threads = threads;
+        partitioned_copy(c, &pc, &mut *run, &mut |_, _| {})?;
+        c.run("drop table if exists version_parts")?;
+        // Folders back to part=<country>, as the readers expect.
+        for (i, name) in names.iter().enumerate() {
+            let from = by_country.join(format!("vp_idx={i}"));
+            if from.exists() {
+                rename(&from, &by_country.join(format!("part={name}")))?;
+            }
+        }
         let next_id = self.manifest.lock().unwrap().next_id;
         let blocks = (next_id as f64 / BLOCK_IDS as f64).ceil() as u64 + 1;
         let mut parts: Vec<String> = list_dir(&by_country);
