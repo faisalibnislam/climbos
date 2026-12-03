@@ -249,7 +249,8 @@ export function summariseActs(acts) {
       if (c.reloaded) add("press reloaded the window", a.page, c.name);
       if (c.progress === "no-progress") add("wait without progress", a.page, `${c.name} (${c.waitMs} ms)`);
       if (c.progress === "spinner-only") add("wait with only a spinner", a.page, `${c.name} (${c.waitMs} ms)`);
-      if (c.closesWithEscape === false) add("layer doesn't close with Escape", a.page, c.dialog ?? c.name);
+      // Behind other windows WebKit holds exit animations, so a closed layer can look open: listed apart.
+      if (c.closesWithEscape === false) add(c.hidden ? "layer still shown after Escape (window was hidden; recheck)" : "layer doesn't close with Escape", a.page, c.dialog ?? c.name);
       if (c.stuck) add("back didn't return", a.page, `${c.name} → ${c.stuck}`);
       for (const e of c.errors ?? []) add("error after a click", a.page, `${c.name}: ${e}`);
     }
@@ -344,7 +345,7 @@ async function main() {
       for (const i of items.slice(0, 40)) console.log(`    ${i}`);
       if (items.length > 40) console.log(`    … ${items.length - 40} more in --json`);
     }
-    actProblems = [...kinds.entries()].filter(([k]) => !/spinner|console error/.test(k)).reduce((n, [, v]) => n + v.length, 0);
+    actProblems = [...kinds.entries()].filter(([k]) => !/spinner|console error|recheck/.test(k)).reduce((n, [, v]) => n + v.length, 0);
   }
   const outFile = val("--json", null);
   if (outFile) writeFileSync(outFile, JSON.stringify({ ids, results, acts, interfaceUrl, localServer, signing: signing && { ...signing, log: signing.log.filter((l) => !l.startsWith("[jobs]")).slice(-200) }, appLog: lines.filter((l) => !l.startsWith("[jobs]")).slice(-400) }, null, 1));

@@ -123,7 +123,7 @@ describe("Admin › Data panels", () => {
     await waitFor(() => expect(screen.getByText("b•••@x.io")).toBeTruthy());
     expect(screen.getByText("10 days left")).toBeTruthy();
     expect(screen.getByText(/20 people blocked now/)).toBeTruthy();
-    expect(screen.getByText("data exported")).toBeTruthy();
+    expect(screen.getByText("Data exported")).toBeTruthy();
   });
 
   it("Backups: where they are, the last test restore, snapshots with their datasets, settings and exports", async () => {

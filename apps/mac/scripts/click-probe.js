@@ -24,7 +24,8 @@
   const t0 = performance.now();
   // Times are measured, not counted: a window behind others runs its timers late (WebKit's hidden-page throttling).
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-  const dbg = () => null;
+  // window.__probeDebug = true before the probe: every step goes to the log too.
+  const dbg = (m) => (window.__probeDebug ? post(`${RUN} press field: dbg ${m}`) : null);
   const realFetch = window.fetch.bind(window);
   window.addEventListener("error", (e) => void post(`${RUN} error ${e.message}`));
 
@@ -68,7 +69,8 @@
     if (r.width < 2 || r.height < 2) return false;
     const s = getComputedStyle(el);
     if (s.visibility === "hidden" || s.display === "none" || Number(s.opacity) === 0) return false;
-    return !el.closest("[inert],[aria-hidden='true']");
+    // Folded sections (hidden="until-found", content-visibility) keep a box but show nothing.
+    return !el.closest("[inert],[aria-hidden='true'],[hidden]") && el.checkVisibility?.({ contentVisibilityAuto: true }) !== false;
   };
   const nameOf = (el) =>
     (el.getAttribute("aria-label") || el.innerText || el.getAttribute("title") || (el.labels && el.labels[0] && el.labels[0].innerText) || el.getAttribute("placeholder") || el.getAttribute("name") || "").replace(/\s+/g, " ").trim().slice(0, 60);
@@ -214,6 +216,7 @@
     const reqBefore = reqSeq;
     const start = performance.now();
     action();
+    dbg("acted");
     let res = { result: "nothing", waitMs: 0, progress: "none-needed" };
     let longest = 0;
     let barSeen = false;
@@ -250,6 +253,7 @@
 
   /** Escape, as a person would press it; a menu or popover that ignores it is then closed by a press outside. */
   async function closeLayers() {
+    dbg("closing " + newLayers().length);
     for (let i = 0; i < 3 && newLayers().length; i++) {
       (document.activeElement || document.body).dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", keyCode: 27, bubbles: true, cancelable: true }));
       await sleep(400);
@@ -337,7 +341,7 @@
       const errs0 = errors.length;
       b.scrollIntoView({ block: "center" });
       const r = await observe(() => press(b));
-      const entry = { name: name || `(unnamed ${b.tagName.toLowerCase()})`, role: b.getAttribute("role") || "button", ...r, errors: errors.slice(errs0) };
+      const entry = { name: name || `(unnamed ${b.tagName.toLowerCase()})`, role: b.getAttribute("role") || "button", ...r, errors: errors.slice(errs0), hidden: document.visibilityState === "hidden" || undefined };
       if (r.result === "dialog") {
         const dlg = newLayers().find((l) => l.matches("[role=dialog],[role=alertdialog]"));
         if (dlg) {
