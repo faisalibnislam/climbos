@@ -12,7 +12,7 @@
 // back to the sign-in screen (tauri://localhost). --no-signout skips it.
 //
 //   node apps/mac/scripts/click-through.mjs --app <climbOS.app> [--companies 2000] [--pause 3000] [--keep] [--json FILE] [--no-signout]
-//                                           [--act] [--only REGEX] [--ui DIR] [--shard I/N]
+//                                           [--act] [--only REGEX] [--ui DIR] [--shard I/N] [--shots DIR]
 //
 // --act: after the page loads, visit every page again and run click-probe.js in it: rule checks (native controls,
 // title= tooltips, unnamed buttons, unlabelled fields, corners over 12px), sticky headers scrolled in light and dark
@@ -20,13 +20,14 @@
 // (what happened, and whether a wait over 0.5 s showed a progress bar) and every text field typed into. Prints a
 // summary per problem kind; the full results go to --json. --only limits the pages (a regular expression on the
 // path). --ui serves another desktop bundle (CLIMBOS_UI_ROOT), so a fresh `node scripts/build-web.mjs` can be checked
-// on an existing app build without rebuilding the app.
+// on an existing app build without rebuilding the app. --shots DIR saves a screenshot of the window after each probed
+// page (screencapture of the app's window; a window behind others captures blank, so keep it in front).
 //
 // Like perf-check.mjs it never touches /Applications/climbOS.app or the owner's data folder (scratch folder under the
 // system's temporary folder, Google sign-in skipped, local network off, the relay on a closed port). Exits 1 when a page
 // reported an error or wasn't in the bundle.
-import { spawn } from "node:child_process";
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync, spawn } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createInterface } from "node:readline";
@@ -182,8 +183,19 @@ export function probeResult(probes, page, force = false, from = 0) {
   return out;
 }
 
+/** The app's main window number (CoreGraphics), for screencapture -l. */
+function windowNumber(pid) {
+  const swift = `import CoreGraphics\nlet l = CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as! [[String: Any]]\nfor w in l where (w[kCGWindowOwnerPID as String] as? Int32) == ${pid} && (w[kCGWindowLayer as String] as? Int) == 0 && ((w[kCGWindowBounds as String] as? [String: Any])?["Width"] as? Double ?? 0) > 400 { print(w[kCGWindowNumber as String]!); break }`;
+  try {
+    return execFileSync("swift", ["-e", swift], { encoding: "utf8", timeout: 60_000 }).trim() || null;
+  } catch {
+    return null;
+  }
+}
+
 /** Visits each page and runs the probe in it, one page at a time. */
-async function actOnPages(lines, tour, pages) {
+async function actOnPages(lines, tour, pages, shots = null, pid = null) {
+  const win = shots && pid ? windowNumber(pid) : null;
   const line = await probeLine();
   const results = [];
   for (const page of pages) {
@@ -227,6 +239,12 @@ async function actOnPages(lines, tour, pages) {
     }
     if (!r && process.env.CLICK_DEBUG) process.stderr.write(lines.filter((l) => /^\[(perf|window)\]/.test(l)).slice(-15).map((l) => l.slice(0, 300)).join("\n") + "\n");
     results.push(r ?? { page, broken: "the probe never reported" });
+    if (win) {
+      const file = join(shots, `${page.replace(/^\//, "").replace(/[/:]+/g, "_").replace(/_[0-9a-f-]{36}/g, "_id") || "root"}.png`);
+      try {
+        execFileSync("screencapture", ["-x", "-o", `-l${win}`, file]);
+      } catch {}
+    }
     process.stderr.write(`  probed ${page} ${r ? (r.broken ? "✗" : "✓") : "…timed out"}\n`);
   }
   return results;
@@ -321,7 +339,9 @@ async function main() {
       results.push({ page, loadedAtMs: load?.ms ?? null, errors: mine.filter((r) => r.level === "error").map((r) => r.message), warnings: mine.filter((r) => r.level === "warn").map((r) => r.message) });
     }
     // Pages that move elsewhere (redirects) and the sign-in launcher are probed where they land.
-    if (argv.includes("--act")) acts = await actOnPages(lines, tour, pages.filter((p) => !/^\/(onboarding|quick-add)$/.test(p)));
+    const shots = val("--shots", null) && resolve(val("--shots"));
+    if (shots) mkdirSync(shots, { recursive: true });
+    if (argv.includes("--act")) acts = await actOnPages(lines, tour, pages.filter((p) => !/^\/(onboarding|quick-add)$/.test(p)), shots, child.pid);
   } finally {
     await quit(child);
   }
