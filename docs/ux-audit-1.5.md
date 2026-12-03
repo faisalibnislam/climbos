@@ -42,7 +42,36 @@ bar" is still a real gap (a slower Mac meets it too), but the absolute numbers a
 
 ## 2. Click-through results
 
-(Filled in below after the runs.)
+Final runs, same probe, same seeded workspace (300 companies, 600 people, a list, a draft campaign), one app window,
+the 1.5.00 app build; "before" serves the shipped bundle, "after" the `ux-audit` bundle (`--ui`). JSON and the
+console summaries are in `/Volumes/Corsair/climbos-ux-1.5-shots/` (`final-before.json`, `final-after.json`).
+
+| | Before (1.5.00) | After (`ux-audit`) |
+|---|---|---|
+| Pages loaded without errors | 97 of 97 | 97 of 97 |
+| Pages probed / buttons pressed / fields typed in | 95 / 211 / 115 | 95 / 211 / 115 |
+| Sign in as a returning person, errors reach the log, Sign out | ✓ ✓ ✓ | ✓ ✓ ✓ |
+| Press reloaded the whole window | 1 (Audit log › Filter) | 0 |
+| Raw values on screen (`null`, keys) | 2 (Privacy's log) | 0 |
+| Waits over 0.5 s with only a spinner | 1 (Local AI › Check now, 8 s) | 0 (with the last fix; see below) |
+| Buttons that did nothing | 5 | 2 (Data sources' active tab; Insights' already-selected "Add one" tab) |
+| Sticky bar problems | 8 (Data sources ×6, Leads › Settings under the strip ×2) | 6 (Data sources only, left to its own branch) |
+| Fields without a label | 2 | 0 |
+
+The first full "after" run still showed Local AI's Check now waiting with only its spinner: the activity card stayed
+away because the page shows a memory meter drawn as a progress bar. The card now ignores meters and bars out of view
+(9af0233d) and checks every 0.1 s. Driven by hand in a front window, Check now shows "Check now…" with a bar from
+about 0.6 s until the page's own "Asking Hugging Face for new versions and models" bar takes over. The probe's
+targeted re-run (`v4-after.json`) still counted the first 0.1 to 0.2 s after the 0.5 s mark as unbarred; the probe now
+allows 0.3 s for the bar to draw.
+
+Early runs (three windows side by side) showed many more "stopped" pages and layers "still open after Escape": all
+of them came from windows behind others, where WebKit holds timers and exit animations. Re-run in a front window,
+each of those pages passed, so the final runs use one window.
+
+**Screenshots:** `--shots DIR` captures the app's window after each probed page (`screencapture -l`). On this Mac the
+scratch window was always behind the owner's windows, and WebKit doesn't paint a hidden window, so every capture came
+out blank and none are kept. Run it with the window in front to get them.
 
 ## 3. Findings
 

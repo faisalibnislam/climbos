@@ -122,7 +122,7 @@ export function PendingActivity() {
       const what = busySince.current?.what || oldest?.what || "Working";
       const slow = ms >= SLOW_AFTER_MS ? (oldest ? slowPart(oldest.url) : null) : null;
       setShown({ what, slow, ms });
-    }, 200);
+    }, 100);
     return () => {
       window.clearInterval(timer);
       window.removeEventListener("pointerdown", onPress, true);

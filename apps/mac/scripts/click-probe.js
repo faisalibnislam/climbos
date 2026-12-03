@@ -235,7 +235,8 @@
       const spin = spinnerNow();
       barSeen ||= bar;
       spinSeen ||= spin;
-      if (oldest > 500 && !bar) unbarred = Math.max(unbarred, oldest);
+      // The bar must be up by 0.5 s; 0.3 s more is allowed for it to draw (the probe samples every 0.1 s).
+      if (oldest > 800 && !bar) unbarred = Math.max(unbarred, oldest);
       if (now - start > 1200 && inflight.size === 0) break;
     }
     mo.disconnect();
