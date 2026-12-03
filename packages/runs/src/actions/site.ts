@@ -13,6 +13,7 @@ import { landingLinks, replaceLinks } from "../site/landing";
 import { byPage, escapeHtml, linkChanges, shortUrl, statusText, suggestReplacement, type CheckedLink } from "../site/links";
 import { bytes, seconds, speedBrief } from "../site/speed";
 import { counted, templateTitles, TITLE_MAX } from "../site/titles";
+import { ISSUE_ITEMS_MAX, ISSUE_PAGES_MAX, issueItems, taskItems } from "../site/issues";
 import type { ActionContext, FixBrief, PlanFacts, SiteAudit, SitePage, SpeedReport, TitleInput } from "../types";
 import { defineAction, mapLimit, outputOf, plural } from "./define";
 
@@ -607,4 +608,45 @@ export const landingTitles = defineAction({
   },
 });
 
-export const siteActions = [audit, brokenLinks, contactCheck, fixLandingLinks, linksBrief, localSchema, speedCheck, speedFixBrief, writeTitles, landingTitles];
+// ---------------------------------------------------------------------------
+// site.issues_brief (fix-what-the-site-check-found)
+// ---------------------------------------------------------------------------
+
+export type IssuesBriefOutput = { items: number; pages: number; open: string[]; fixed: string[] };
+
+export const issuesBrief = defineAction({
+  key: "site.issues_brief",
+  title: "Write a fix brief for what the website check found, page by page, with the exact change and a snippet where one helps",
+  params: z.object({ from: line(40, "audit"), title: line(120, ""), codes: phrases(12, 60), pages: phrases(60, 300), tasks: phrases(6, 200) }),
+  estimate: (p, { facts }) => {
+    const issues = (facts.audit?.issues ?? []).filter((i) => p.codes.includes(i.code));
+    const pages = issues.reduce((n, i) => n + Math.min(i.pages, ISSUE_PAGES_MAX), 0);
+    const text = pages
+      ? `Write a fix brief for your web person: ${plural(issues.length, "problem", "problems")} on up to ${plural(pages, "page", "pages")}, each with the exact change`
+      : "Write a fix brief for your web person, page by page, with the exact change for each problem";
+    return { credits: 0, aiCredits: 0, seconds: 1, text };
+  },
+  async run(p, ctx) {
+    const a = await auditOf(ctx, p.from);
+    const title = p.title || "Fix what the website check found";
+    const found = p.codes.length ? issueItems(a, p.codes, p.pages) : { items: taskItems(p.tasks, title), open: [], fixed: [] };
+    const pages = new Set(found.items.map((i) => i.page)).size;
+    const gone = found.fixed.length ? ` ${plural(found.fixed.length, "problem", "problems")} from the plan ${found.fixed.length === 1 ? "is" : "are"} no longer found.` : "";
+    if (!found.items.length) {
+      return { output: { items: 0, pages: 0, open: found.open, fixed: found.fixed }, summary: "Nothing to fix: the latest website check no longer finds these problems." };
+    }
+    const brief: FixBrief = {
+      title,
+      summary: `${plural(found.items.length, "change", "changes")} on ${plural(pages, "page", "pages")}, grouped by page, each with the exact change for your web person.`,
+      items: found.items.slice(0, ISSUE_ITEMS_MAX).map(({ page: _page, ...rest }) => rest),
+    };
+    await ctx.record({ kind: "fix_brief", ref: ctx.run.id, label: title });
+    return {
+      output: { items: found.items.length, pages, open: found.open, fixed: found.fixed },
+      summary: `Wrote a fix brief with ${plural(found.items.length, "change", "changes")} on ${plural(pages, "page", "pages")}.${gone}`,
+      briefs: [brief],
+    };
+  },
+});
+
+export const siteActions = [audit, brokenLinks, contactCheck, fixLandingLinks, linksBrief, localSchema, speedCheck, speedFixBrief, writeTitles, landingTitles, issuesBrief];

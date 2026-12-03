@@ -18,6 +18,7 @@ import { RunAuditForm } from "./run-audit-form";
 import { SiteVitals } from "./site-vitals";
 import { EvidenceChips, HowTo, PLAN_ITEM_COLUMNS, PlanTags, impactText, type Item } from "./plan-item-parts";
 import { PlanStatusActions, PlanStatusTag } from "./plan-status";
+import { loadPlanItemRuns, PlanItemRunAction, PlanItemRunTag, type ItemRun } from "./plan-item-run";
 import { StatusScope } from "./status-scope";
 
 export const metadata: Metadata = { title: "Growth plan" };
@@ -75,13 +76,15 @@ async function PlanContent({ params }: { params: Promise<{ slug: string }> }) {
   const done = audit?.status === "done";
   const planItems = done ? (audit.plan_items ?? []) : [];
   // Second round, only what depends on the audit: its AI rewording, or the worker's job while it runs.
-  const [explained, howTos, job] = await Promise.all([
+  const [explained, howTos, job, itemRuns] = await Promise.all([
     done ? latestRun<PlanExplainOutput>(supabase, ws.id, "plan_explain", audit.id) : null,
     done ? latestRunsByTarget<HowToOutput>(supabase, ws.id, "plan_howto", planItems.map((i) => i.id)) : new Map<string, LatestRun<HowToOutput>>(),
     // The worker's job for a running audit, so the page can follow it instead of polling.
     running
       ? supabase.from("job_requests").select("id").eq("workspace_id", ws.id).eq("kind", "site_audit").eq("payload->>audit_id", audit.id).order("created_at", { ascending: false }).limit(1).maybeSingle().then((r) => r.data)
       : null,
+    // Each item's latest Make it happen run.
+    done ? loadPlanItemRuns(supabase, ws.id, planItems.map((i) => i.id)) : ({} as Record<string, ItemRun>),
   ]);
   const aiMode = ai?.access.kind ?? "off";
   const issues = ((audit?.issues ?? []) as Issue[]).slice().sort((a, b) => SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity));
@@ -163,6 +166,7 @@ async function PlanContent({ params }: { params: Promise<{ slug: string }> }) {
                                   <span className="text-meta text-fg-2">{impactText(it)}</span>
                                   <PlanTags item={it} />
                                   <PlanStatusTag />
+                                  <PlanItemRunTag run={itemRuns[it.id]} />
                                 </div>
                               </div>
                               <IconChevronRight className="mt-0.5 size-3.5 shrink-0 text-fg-3 transition-transform duration-150 group-data-[open]/disclosure:rotate-90" />
@@ -180,6 +184,7 @@ async function PlanContent({ params }: { params: Promise<{ slug: string }> }) {
                             ) : null}
                             <HowTo slug={slug} item={it} howTo={howTos.get(it.id)?.output} mode={aiMode} canEdit={canEdit} />
                             <EvidenceChips evidence={it.evidence} />
+                            <PlanItemRunAction slug={slug} item={it} run={itemRuns[it.id]} canEdit={canEdit} />
                             <div className="flex flex-wrap items-start gap-2">
                               {canEdit ? <PlanStatusActions /> : null}
                               <Link href={`/app/${slug}/plan/${it.id}`} className={buttonClass("ghost", "sm", "ml-auto")}>

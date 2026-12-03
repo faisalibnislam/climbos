@@ -7,6 +7,7 @@
 import { z } from "zod";
 import { TITLE_CREDITS } from "../actions/site";
 import { BUSINESS_TYPES, guessBusinessType, parseAddress, typeLabel } from "../site/jsonld";
+import { issueLabel } from "../site/issues";
 import { count, line, oneOf, phrases, prose, url } from "../schemas";
 import type { InputSpec, PlanFacts } from "../types";
 import { defineRecipe, optionsOf } from "./define";
@@ -202,5 +203,49 @@ export const rewriteTitles = defineRecipe<TitleParams>({
   ],
 });
 
-export const siteRecipes = [fixBrokenLinks, fixSlowestMobilePage, localSearchBasics, rewriteTitles];
+// ---------------------------------------------------------------------------
+// fix-what-the-site-check-found (growth plan items no other recipe covers)
+// ---------------------------------------------------------------------------
+
+export const KEY_ISSUES = "fix-what-the-site-check-found";
+
+const issuesParams = z.object({
+  maxAgeDays: count(0, 30, 7),
+  fresh: oneOf(YES_NO, "no"),
+  title: line(120, ""),
+  codes: phrases(12, 60),
+  pages: phrases(60, 300),
+  tasks: phrases(6, 200),
+});
+export type IssuesParams = z.output<typeof issuesParams>;
+
+export const fixSiteCheckFindings = defineRecipe<IssuesParams>({
+  key: KEY_ISSUES,
+  title: "Fix what the website check found",
+  params: issuesParams,
+  defaults: async ({ facts }) => {
+    const item = facts.planItem;
+    return issuesParams.parse(item ? { title: item.title, codes: item.codes, pages: item.pages, tasks: item.codes.length ? [] : item.steps } : {});
+  },
+  inputs(p, facts) {
+    const choices = optionsOf(p.codes, facts.planItem?.codes ?? []).map((o) => o.value);
+    const age = facts.audit ? `Your latest check finished ${facts.audit.finishedAt.slice(0, 10)}. Older than this, climbOS checks your website again first.` : "You have no website check yet, so climbOS runs one first.";
+    return [
+      { key: "maxAgeDays", kind: "number", label: "Reuse a website check up to", min: 0, max: 30, unit: "days old", help: age },
+      ...(choices.length
+        ? [{ key: "codes", kind: "multi" as const, label: "Problems to brief", help: "Each one becomes exact changes, page by page, for your web person.", options: choices.map((c) => ({ value: c, label: issueLabel(c) })), max: 12 }]
+        : []),
+    ];
+  },
+  steps: (p) => [
+    { id: "audit", action: "site.audit", params: { maxAgeDays: p.maxAgeDays, fresh: p.fresh === "yes" } },
+    { id: "brief", action: "site.issues_brief", params: { from: "audit", title: p.title, codes: p.codes, pages: p.pages, tasks: p.tasks } },
+  ],
+  repeatable: true,
+  // Every week: a fresh check, and the brief for what is still open.
+  weekly: (p) => ({ ...p, fresh: "yes" }),
+  weeklyNote: "Every week, a fresh website check and a brief for what is still open.",
+});
+
+export const siteRecipes = [fixBrokenLinks, fixSlowestMobilePage, localSearchBasics, rewriteTitles, fixSiteCheckFindings];
 export { SEARCH_CONSOLE };

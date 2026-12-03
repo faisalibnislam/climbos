@@ -46,6 +46,34 @@ export function creditsText(credits: number, ownKey: boolean, aiCredits = credit
   return `Up to ${credits} credit${credits === 1 ? "" : "s"}`;
 }
 
+/** One line of a run's cost preview. */
+export type CostRow = { label: string; value: string };
+export type CostPreview = { rows: CostRow[]; short: boolean; note: string | null };
+
+/**
+ * The plan's cost against the team's limits (there are no credits in the team app, 20261222100000_ai_no_credits):
+ * the AI it may use against what today's AI limit has left, and paid lookups against the team budget, which climbOS
+ * checks before every paid call. `short` when the plan needs more AI than today's limit has left.
+ */
+export function costPreview(estimate: { credits: number; aiCredits: number }, ai: { ownKey: boolean; usedToday: number; cap: number }): CostPreview {
+  const whole = (n: number) => Math.max(0, Math.floor(Number.isFinite(n) ? n : 0));
+  const cap = whole(ai.cap);
+  const used = Math.min(whole(ai.usedToday), cap);
+  const left = cap - used;
+  const aiUse = ai.ownKey ? 0 : whole(estimate.aiCredits);
+  const paid = whole(estimate.credits - estimate.aiCredits);
+  const rows: CostRow[] = [{ label: "AI use", value: ai.ownKey ? "On your own AI key" : aiUse ? `Up to ${aiUse.toLocaleString("en-US")} of ${left.toLocaleString("en-US")} left today` : "None" }];
+  if (!ai.ownKey) rows.push({ label: "Today's AI limit", value: `${used.toLocaleString("en-US")} of ${cap.toLocaleString("en-US")} used` });
+  if (paid) rows.push({ label: "Paid lookups", value: `Up to ${paid.toLocaleString("en-US")}, from the team budget` });
+  const short = aiUse > left;
+  const note = short
+    ? "This plan needs more AI than today's limit has left. Make it smaller, or an Owner or Admin can raise the limit."
+    : paid
+      ? "Each paid lookup is checked against the team budget first; climbOS stops when it runs out."
+      : null;
+  return { rows, short, note };
+}
+
 /** Labels for the kinds of things a run makes, on the result page. */
 export const ITEM_LABELS: Record<string, { one: string; many: string }> = {
   list: { one: "list", many: "lists" },

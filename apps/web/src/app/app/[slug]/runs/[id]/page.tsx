@@ -1,13 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Suspense } from "react";
+import { Fragment, Suspense } from "react";
 import { notFound } from "next/navigation";
-import { connected, creditsText, describeRun, durationText, fixBriefMailto, fixBriefText, ITEM_LABELS, missingInputs, runDisplay, type FixBrief, type InputSpec, type RunStatus } from "@climbos/runs";
+import { connected, costPreview, describeRun, durationText, fixBriefMailto, fixBriefText, ITEM_LABELS, missingInputs, runDisplay, type FixBrief, type InputSpec, type RunStatus } from "@climbos/runs";
 import { cancelRun, setSchedule, tickStep } from "@/app/run-actions";
 import { IconArrowRight, IconCheck } from "@/components/icons";
 import { aiStatus } from "@/lib/ai";
 import { formatDateTime } from "@/lib/format";
-import { loadPlanFacts, recipeForRec, type RecRow } from "@/lib/runs";
+import { loadPlanFacts, recipeForRec, REC_COLUMNS, type RecRow } from "@/lib/runs";
 import { createClient, currentUser } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 import { decideApproval, remindApprovers } from "@/app/actions";
@@ -20,7 +20,6 @@ import { OutreachPeople } from "../../approvals/outreach-people";
 import { StatusTag } from "../status-tag";
 import { approvalNote, contentConnectLinks, editorsConnect } from "../content-connect";
 import { AnswerForm, ConnectionInput, CopyButton, FileInput, InputsForm, LiveProgress, RepeatForm, StartForm, UndoForm, type ConnectLink } from "./parts";
-import { BILLING_HIDDEN } from "@/lib/billing-hidden";
 
 export const metadata: Metadata = { title: "Make it happen" };
 
@@ -76,7 +75,7 @@ async function RunContent({ params }: { params: Promise<{ slug: string; id: stri
   const base = `/app/${slug}`;
   const canEdit = ws.role !== "viewer";
   const [{ data: rec }, { data: itemRows }, { data: schedules }] = await Promise.all([
-    run.recommendation_id ? supabase.from("advisor_recommendations").select("id, title, why, steps, module, playbook_key, status, question_id").eq("id", run.recommendation_id).maybeSingle() : Promise.resolve({ data: null }),
+    run.recommendation_id ? supabase.from("advisor_recommendations").select(REC_COLUMNS).eq("id", run.recommendation_id).maybeSingle() : Promise.resolve({ data: null }),
     supabase.from("playbook_run_items").select("id, kind, ref, label, link, reversible, state, note").eq("run_id", run.id).order("id").limit(500),
     supabase.from("playbook_schedules").select("id, status, next_run_at, last_error").eq("workspace_id", ws.id).or(`source_run_id.eq.${run.id}${run.schedule_id ? `,id.eq.${run.schedule_id}` : ""}`).neq("status", "stopped").limit(1),
   ]);
@@ -150,7 +149,7 @@ async function RunContent({ params }: { params: Promise<{ slug: string; id: stri
               <section className={`${card} flex flex-col gap-2 border-red p-4`}>
                 <h2 className="text-section-title">This run didn&apos;t finish</h2>
                 <p className="text-ui text-red">{run.error ?? "Something went wrong."}</p>
-                <p className="text-meta text-fg-2">What it made so far is listed below. Credits it didn&apos;t use came back.</p>
+                <p className="text-meta text-fg-2">What it made so far is listed below. AI it didn&apos;t use isn&apos;t counted.</p>
                 {canEdit ? <StartForm slug={slug} runId={run.id} disabled={false} label="Try again from where it stopped" stages={stageTexts} title={run.title} /> : null}
               </section>
             ) : null}
@@ -172,12 +171,10 @@ async function RunContent({ params }: { params: Promise<{ slug: string; id: stri
             {(run.state?.briefs ?? []).map((b, i) => (
               <Brief key={i} slug={slug} brief={b} />
             ))}
-            <Section card title="Credits">
+            <Section card title="Cost">
               <DetailsList
                 items={[
-                  { label: "Set aside", value: <span className="tnum">{run.reserved_credits.toLocaleString("en-GB")}</span> },
-                  { label: "Used", value: <span className="tnum">{run.used_credits.toLocaleString("en-GB")}</span> },
-                  ...(run.refunded_credits ? [{ label: "Given back", value: <span className="tnum text-sage">{run.refunded_credits.toLocaleString("en-GB")}</span> }] : []),
+                  { label: "AI used", value: run.reserved_credits ? <span className="tnum">{`${run.used_credits.toLocaleString("en-GB")} of ${run.reserved_credits.toLocaleString("en-GB")} allowed`}</span> : "None" },
                   ...(run.finished_at ? [{ label: "Finished", value: formatDateTime(run.finished_at, { timeZone: tz }) }] : []),
                 ]}
               />
@@ -218,8 +215,9 @@ async function Draft({ slug, run, rec, recipe, ws, canEdit }: { slug: string; ru
   }
   const { inputs, estimate, params } = described;
   const missing = missingInputs(inputs, params as Record<string, unknown>, facts);
-  const reserve = estimate.reserve;
-  const short = !facts.ownAiKey && reserve > ai.balance;
+  // The cost against today's AI limit and the team budget (no credits in the team app).
+  const cost = costPreview(estimate, { ownKey: facts.ownAiKey, usedToday: ai.usedToday, cap: ai.cap });
+  const short = cost.short;
   const next = `/app/${slug}/runs/${run.id}`;
   const connectLinks = (s: InputSpec): ConnectLink[] => {
     const own = contentConnectLinks(s, slug);
@@ -271,15 +269,17 @@ async function Draft({ slug, run, rec, recipe, ws, canEdit }: { slug: string; ru
         ) : null}
         <section className={`${card} flex flex-col gap-3 p-4`}>
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-ui tnum">
-            <dt className="text-fg-2">Credits</dt>
-            <dd className="text-right">{BILLING_HIDDEN ? "Included" : creditsText(estimate.credits, facts.ownAiKey, estimate.aiCredits)}</dd>
+            {cost.rows.map((r) => (
+              <Fragment key={r.label}>
+                <dt className="text-fg-2">{r.label}</dt>
+                <dd className="text-right">{r.value}</dd>
+              </Fragment>
+            ))}
             <dt className="text-fg-2">Time</dt>
             <dd className="text-right">{durationText(estimate.seconds)}</dd>
-            <dt className="text-fg-2">Balance</dt>
-            <dd className="tnum text-right">{facts.ownAiKey ? "Own AI key" : ai.balance.toLocaleString("en-US")}</dd>
           </dl>
           {estimate.approval ? <p className="text-meta text-fg-2">{approvalNote(estimate.steps.filter((x) => x.approval).map((x) => x.action))}</p> : null}
-          {reserve > 0 ? <p className="text-meta text-fg-2">The credits are set aside when you start; whatever isn&apos;t used comes back.</p> : null}
+          {cost.note && !short ? <p className="text-meta text-fg-2">{cost.note}</p> : null}
           {missing.length ? (
             <div className="rounded-control bg-amber-soft px-3 py-2 text-meta text-amber">
               <p className="font-medium">Before you start</p>
@@ -290,7 +290,7 @@ async function Draft({ slug, run, rec, recipe, ws, canEdit }: { slug: string; ru
               </ul>
             </div>
           ) : null}
-          {short ? <p className="text-meta text-red">Not enough credits for this plan. Make it smaller, or ask the climbOS team for more.</p> : null}
+          {short ? <p className="text-meta text-red">{cost.note}</p> : null}
           {canEdit ? <StartForm slug={slug} runId={run.id} disabled={missing.length > 0 || short} label="Start" stages={estimate.steps.map((s) => s.text)} title={run.title} /> : <p className="text-meta text-fg-2">Only people on the team can start this.</p>}
           {canEdit ? (
             <form action={cancelRun}>

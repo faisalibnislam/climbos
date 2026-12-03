@@ -402,6 +402,82 @@
    "out": {
     "error": "These settings don't work: value invalid input: expected object, received null."
    }
+  },
+  {
+   "in": {
+    "playbook": "fix-what-the-site-check-found",
+    "params": {}
+   },
+   "out": [
+    {
+     "id": "audit",
+     "action": "site.audit",
+     "params": {
+      "maxAgeDays": 7,
+      "fresh": false
+     }
+    },
+    {
+     "id": "brief",
+     "action": "site.issues_brief",
+     "params": {
+      "from": "audit",
+      "title": "",
+      "codes": [],
+      "pages": [],
+      "tasks": []
+     }
+    }
+   ]
+  },
+  {
+   "in": {
+    "playbook": "fix-what-the-site-check-found",
+    "params": {
+     "maxAgeDays": 99,
+     "fresh": "yes",
+     "title": "Fix your headings",
+     "codes": [
+      "missing-h1",
+      "multiple-h1",
+      "missing-h1"
+     ],
+     "pages": [
+      "https://brightsmile.example/about"
+     ],
+     "tasks": [
+      "Ask your web person"
+     ]
+    }
+   },
+   "out": [
+    {
+     "id": "audit",
+     "action": "site.audit",
+     "params": {
+      "maxAgeDays": 30,
+      "fresh": true
+     }
+    },
+    {
+     "id": "brief",
+     "action": "site.issues_brief",
+     "params": {
+      "from": "audit",
+      "title": "Fix your headings",
+      "codes": [
+       "missing-h1",
+       "multiple-h1"
+      ],
+      "pages": [
+       "https://brightsmile.example/about"
+      ],
+      "tasks": [
+       "Ask your web person"
+      ]
+     }
+    }
+   ]
   }
  ],
  "estimate": [
@@ -660,6 +736,34 @@
     "aiCredits": 0,
     "seconds": 1,
     "text": "Write a report of the pages losing clicks and why, and a fix brief for each"
+   }
+  },
+  {
+   "in": {
+    "action": "site.issues_brief",
+    "params": {}
+   },
+   "out": {
+    "credits": 0,
+    "aiCredits": 0,
+    "seconds": 1,
+    "text": "Write a fix brief for your web person, page by page, with the exact change for each problem"
+   }
+  },
+  {
+   "in": {
+    "action": "site.issues_brief",
+    "params": {
+     "codes": [
+      "noindex"
+     ]
+    }
+   },
+   "out": {
+    "credits": 0,
+    "aiCredits": 0,
+    "seconds": 1,
+    "text": "Write a fix brief for your web person, page by page, with the exact change for each problem"
    }
   }
  ],
@@ -6065,6 +6169,941 @@
         "start": "2026-10-03"
        }
       ],
+      "titleInputs": 0
+     }
+    }
+   }
+  },
+  {
+   "in": {
+    "playbook": "fix-what-the-site-check-found",
+    "params": {
+     "title": "Fix what the check found",
+     "codes": [
+      "noindex",
+      "missing-h1",
+      "multiple-h1",
+      "orphan-page",
+      "no-outgoing-links",
+      "redirect-chain",
+      "thin-content",
+      "images-missing-alt",
+      "weird-thing",
+      "title-too-long",
+      "slow-response",
+      "broken-page",
+      "duplicate-title"
+     ]
+    },
+    "seed": {
+     "site": {
+      "audits": [
+       {
+        "sample": {
+         "issues": [
+          {
+           "code": "noindex",
+           "severity": "critical",
+           "title": "Page hidden from search",
+           "pages": [
+            "https://brightsmile.example/about"
+           ],
+           "count": 1
+          },
+          {
+           "code": "missing-h1",
+           "severity": "warning",
+           "title": "No main heading",
+           "pages": [
+            "https://brightsmile.example/services/teeth-whitening"
+           ],
+           "count": 1
+          },
+          {
+           "code": "multiple-h1",
+           "severity": "notice",
+           "title": "Several main headings",
+           "pages": [
+            "https://brightsmile.example/"
+           ],
+           "count": 1
+          },
+          {
+           "code": "orphan-page",
+           "severity": "notice",
+           "title": "Nothing links here",
+           "pages": [
+            "https://brightsmile.example/contact"
+           ],
+           "count": 1
+          },
+          {
+           "code": "no-outgoing-links",
+           "severity": "notice",
+           "title": "Links nowhere",
+           "pages": [
+            "https://brightsmile.example/about"
+           ],
+           "count": 1
+          },
+          {
+           "code": "redirect-chain",
+           "severity": "notice",
+           "title": "Redirect chain",
+           "pages": [
+            "https://brightsmile.example/old-blog"
+           ],
+           "count": 1
+          },
+          {
+           "code": "thin-content",
+           "severity": "warning",
+           "title": "Little text",
+           "pages": [
+            "https://brightsmile.example/about"
+           ],
+           "count": 1
+          },
+          {
+           "code": "images-missing-alt",
+           "severity": "notice",
+           "title": "Images without alt",
+           "pages": [
+            "https://brightsmile.example/"
+           ],
+           "count": 4
+          },
+          {
+           "code": "weird-thing",
+           "severity": "notice",
+           "title": "Weird thing",
+           "pages": [
+            "https://brightsmile.example/"
+           ],
+           "count": 1
+          },
+          {
+           "code": "title-too-long",
+           "severity": "notice",
+           "title": "Title too long",
+           "pages": [
+            "https://brightsmile.example/services/teeth-whitening"
+           ],
+           "count": 1
+          },
+          {
+           "code": "slow-response",
+           "severity": "warning",
+           "title": "Slow",
+           "pages": [
+            "https://brightsmile.example/services/teeth-whitening"
+           ],
+           "count": 1
+          },
+          {
+           "code": "broken-page",
+           "severity": "critical",
+           "title": "Broken page",
+           "pages": [
+            "https://brightsmile.example/whitening"
+           ],
+           "count": 1
+          }
+         ]
+        }
+       }
+      ]
+     }
+    }
+   },
+   "out": {
+    "calls": [
+     [
+      "site.latestAudit",
+      []
+     ],
+     [
+      "site.latestAudit",
+      []
+     ]
+    ],
+    "error": null,
+    "items": [
+     {
+      "kind": "fix_brief",
+      "label": "Fix what the check found",
+      "ref": "00000000-0000-4000-8000-00000000ffff"
+     }
+    ],
+    "log": [],
+    "state": {
+     "answers": {},
+     "briefs": [
+      {
+       "items": [
+        {
+         "language": "html",
+         "snippet": "<meta name=\"robots\" content=\"index, follow\">",
+         "what": "Remove the noindex tag so search engines can list this page",
+         "where": "/about",
+         "why": "It tells search engines to leave the page out of their results."
+        },
+        {
+         "language": "html",
+         "snippet": "<a href=\"/contact\">Contact us</a>",
+         "what": "Add links from this page to related pages, like your contact page",
+         "where": "/about",
+         "why": "It links nowhere, so visitors reach a dead end."
+        },
+        {
+         "what": "Add more useful text: what you offer, who it is for, prices and how to get in touch",
+         "where": "/about",
+         "why": "It has 300 words, too few for search engines to know what it offers."
+        },
+        {
+         "language": "html",
+         "snippet": "<h1>Teeth whitening</h1>",
+         "what": "Add one main heading: “Teeth whitening”",
+         "where": "/services/teeth-whitening",
+         "why": "Each page needs one main heading that says what it is about."
+        },
+        {
+         "what": "Write a title of about 50 to 60 characters that says what this page offers",
+         "where": "/services/teeth-whitening",
+         "why": "Its title is “Teeth whitening | Bright Smile” (30 characters)."
+        },
+        {
+         "what": "Ask your web host to speed up how fast this page starts loading",
+         "where": "/services/teeth-whitening",
+         "why": "It took 900 ms to start answering."
+        },
+        {
+         "what": "Keep one main heading and make the others subheadings",
+         "where": "/",
+         "why": "It has more than one main heading, which blurs what the page is about."
+        },
+        {
+         "language": "html",
+         "snippet": "<img src=\"photo.jpg\" alt=\"Describe what the photo shows\">",
+         "what": "Describe each image in a few words (alt text)",
+         "where": "/",
+         "why": "Images without a description are invisible to search engines and screen readers."
+        },
+        {
+         "what": "Fix: Weird thing",
+         "where": "/",
+         "why": "The website check found this on this page."
+        },
+        {
+         "language": "html",
+         "snippet": "<a href=\"/contact\">Contact us</a>",
+         "what": "Link to “Contact us” from a related page or your menu",
+         "where": "/contact",
+         "why": "No other page links to it, so visitors and search engines rarely find it."
+        },
+        {
+         "what": "Point links straight to the page's final address",
+         "where": "/old-blog",
+         "why": "It redirects more than once before it loads, which slows visitors and search engines."
+        },
+        {
+         "what": "Fix this page or redirect it to a page that works",
+         "where": "/whitening",
+         "why": "It is missing (404)."
+        }
+       ],
+       "summary": "12 changes on 6 pages, grouped by page, each with the exact change for your web person.",
+       "title": "Fix what the check found"
+      }
+     ],
+     "cursor": 2,
+     "outputs": {
+      "audit": {
+       "auditId": "audit-1",
+       "finishedAt": "2026-11-28T10:00:00.000Z",
+       "fresh": false,
+       "pages": 6,
+       "url": "https://brightsmile.example"
+      },
+      "brief": {
+       "fixed": [],
+       "items": 12,
+       "open": [
+        "noindex",
+        "missing-h1",
+        "multiple-h1",
+        "orphan-page",
+        "no-outgoing-links",
+        "redirect-chain",
+        "thin-content",
+        "images-missing-alt",
+        "weird-thing",
+        "title-too-long",
+        "slow-response",
+        "broken-page"
+       ],
+       "pages": 6
+      }
+     },
+     "steps": [
+      {
+       "finishedAt": "2026-11-30T12:00:00.000Z",
+       "id": "audit",
+       "startedAt": "2026-11-30T12:00:00.000Z",
+       "status": "done",
+       "summary": "Used your website audit from 28 Nov (6 pages)."
+      },
+      {
+       "finishedAt": "2026-11-30T12:00:00.000Z",
+       "id": "brief",
+       "startedAt": "2026-11-30T12:00:00.000Z",
+       "status": "done",
+       "summary": "Wrote a fix brief with 12 changes on 6 pages."
+      }
+     ],
+     "waiting": null
+    },
+    "status": "done",
+    "waiting": null,
+    "world": {
+     "adAlerts": {
+      "email": false,
+      "push": true
+     },
+     "adCap": null,
+     "batches": [],
+     "companies": [],
+     "contacts": [],
+     "copies": [],
+     "deals": [],
+     "drafts": [],
+     "enriched": [],
+     "experiments": [],
+     "journeyDrafts": [],
+     "journeys": [],
+     "links": [],
+     "lists": [],
+     "pages": [],
+     "partners": [],
+     "pm": {
+      "approvals": [],
+      "drafts": [],
+      "inspected": [],
+      "landing": []
+     },
+     "posts": [],
+     "site": {
+      "audits": 1,
+      "landing": [],
+      "log": [],
+      "publishRequests": [],
+      "searchQueries": [],
+      "titleInputs": 0
+     }
+    }
+   }
+  },
+  {
+   "in": {
+    "playbook": "fix-what-the-site-check-found",
+    "params": {
+     "title": "Improve your product pages.",
+     "tasks": [
+      "Write a description for each product",
+      "Describe each product photo"
+     ]
+    },
+    "seed": {
+     "site": {
+      "audits": [
+       {
+        "sample": {}
+       }
+      ]
+     }
+    }
+   },
+   "out": {
+    "calls": [
+     [
+      "site.latestAudit",
+      []
+     ],
+     [
+      "site.latestAudit",
+      []
+     ]
+    ],
+    "error": null,
+    "items": [
+     {
+      "kind": "fix_brief",
+      "label": "Improve your product pages.",
+      "ref": "00000000-0000-4000-8000-00000000ffff"
+     }
+    ],
+    "log": [],
+    "state": {
+     "answers": {},
+     "briefs": [
+      {
+       "items": [
+        {
+         "what": "Write a description for each product",
+         "where": "Your website",
+         "why": "From your growth plan: Improve your product pages."
+        },
+        {
+         "what": "Describe each product photo",
+         "where": "Your website",
+         "why": "From your growth plan: Improve your product pages."
+        }
+       ],
+       "summary": "2 changes on 1 page, grouped by page, each with the exact change for your web person.",
+       "title": "Improve your product pages."
+      }
+     ],
+     "cursor": 2,
+     "outputs": {
+      "audit": {
+       "auditId": "audit-1",
+       "finishedAt": "2026-11-28T10:00:00.000Z",
+       "fresh": false,
+       "pages": 6,
+       "url": "https://brightsmile.example"
+      },
+      "brief": {
+       "fixed": [],
+       "items": 2,
+       "open": [],
+       "pages": 1
+      }
+     },
+     "steps": [
+      {
+       "finishedAt": "2026-11-30T12:00:00.000Z",
+       "id": "audit",
+       "startedAt": "2026-11-30T12:00:00.000Z",
+       "status": "done",
+       "summary": "Used your website audit from 28 Nov (6 pages)."
+      },
+      {
+       "finishedAt": "2026-11-30T12:00:00.000Z",
+       "id": "brief",
+       "startedAt": "2026-11-30T12:00:00.000Z",
+       "status": "done",
+       "summary": "Wrote a fix brief with 2 changes on 1 page."
+      }
+     ],
+     "waiting": null
+    },
+    "status": "done",
+    "waiting": null,
+    "world": {
+     "adAlerts": {
+      "email": false,
+      "push": true
+     },
+     "adCap": null,
+     "batches": [],
+     "companies": [],
+     "contacts": [],
+     "copies": [],
+     "deals": [],
+     "drafts": [],
+     "enriched": [],
+     "experiments": [],
+     "journeyDrafts": [],
+     "journeys": [],
+     "links": [],
+     "lists": [],
+     "pages": [],
+     "partners": [],
+     "pm": {
+      "approvals": [],
+      "drafts": [],
+      "inspected": [],
+      "landing": []
+     },
+     "posts": [],
+     "site": {
+      "audits": 1,
+      "landing": [],
+      "log": [],
+      "publishRequests": [],
+      "searchQueries": [],
+      "titleInputs": 0
+     }
+    }
+   }
+  },
+  {
+   "in": {
+    "playbook": "fix-what-the-site-check-found",
+    "params": {
+     "codes": [
+      "thin-content",
+      "broken-internal-link"
+     ],
+     "pages": [
+      "https://brightsmile.example/contact",
+      "https://brightsmile.example/about"
+     ]
+    },
+    "seed": {
+     "site": {
+      "audits": [
+       {
+        "sample": {
+         "issues": [
+          {
+           "code": "noindex",
+           "severity": "critical",
+           "title": "Page hidden from search",
+           "pages": [
+            "https://brightsmile.example/about"
+           ],
+           "count": 1
+          },
+          {
+           "code": "missing-h1",
+           "severity": "warning",
+           "title": "No main heading",
+           "pages": [
+            "https://brightsmile.example/services/teeth-whitening"
+           ],
+           "count": 1
+          },
+          {
+           "code": "multiple-h1",
+           "severity": "notice",
+           "title": "Several main headings",
+           "pages": [
+            "https://brightsmile.example/"
+           ],
+           "count": 1
+          },
+          {
+           "code": "orphan-page",
+           "severity": "notice",
+           "title": "Nothing links here",
+           "pages": [
+            "https://brightsmile.example/contact"
+           ],
+           "count": 1
+          },
+          {
+           "code": "no-outgoing-links",
+           "severity": "notice",
+           "title": "Links nowhere",
+           "pages": [
+            "https://brightsmile.example/about"
+           ],
+           "count": 1
+          },
+          {
+           "code": "redirect-chain",
+           "severity": "notice",
+           "title": "Redirect chain",
+           "pages": [
+            "https://brightsmile.example/old-blog"
+           ],
+           "count": 1
+          },
+          {
+           "code": "thin-content",
+           "severity": "warning",
+           "title": "Little text",
+           "pages": [
+            "https://brightsmile.example/about"
+           ],
+           "count": 1
+          },
+          {
+           "code": "images-missing-alt",
+           "severity": "notice",
+           "title": "Images without alt",
+           "pages": [
+            "https://brightsmile.example/"
+           ],
+           "count": 4
+          },
+          {
+           "code": "weird-thing",
+           "severity": "notice",
+           "title": "Weird thing",
+           "pages": [
+            "https://brightsmile.example/"
+           ],
+           "count": 1
+          },
+          {
+           "code": "title-too-long",
+           "severity": "notice",
+           "title": "Title too long",
+           "pages": [
+            "https://brightsmile.example/services/teeth-whitening"
+           ],
+           "count": 1
+          },
+          {
+           "code": "slow-response",
+           "severity": "warning",
+           "title": "Slow",
+           "pages": [
+            "https://brightsmile.example/services/teeth-whitening"
+           ],
+           "count": 1
+          },
+          {
+           "code": "broken-page",
+           "severity": "critical",
+           "title": "Broken page",
+           "pages": [
+            "https://brightsmile.example/whitening"
+           ],
+           "count": 1
+          }
+         ]
+        }
+       }
+      ]
+     }
+    }
+   },
+   "out": {
+    "calls": [
+     [
+      "site.latestAudit",
+      []
+     ],
+     [
+      "site.latestAudit",
+      []
+     ]
+    ],
+    "error": null,
+    "items": [
+     {
+      "kind": "fix_brief",
+      "label": "Fix what the website check found",
+      "ref": "00000000-0000-4000-8000-00000000ffff"
+     }
+    ],
+    "log": [],
+    "state": {
+     "answers": {},
+     "briefs": [
+      {
+       "items": [
+        {
+         "what": "Add more useful text: what you offer, who it is for, prices and how to get in touch",
+         "where": "/about",
+         "why": "It has 300 words, too few for search engines to know what it offers."
+        }
+       ],
+       "summary": "1 change on 1 page, grouped by page, each with the exact change for your web person.",
+       "title": "Fix what the website check found"
+      }
+     ],
+     "cursor": 2,
+     "outputs": {
+      "audit": {
+       "auditId": "audit-1",
+       "finishedAt": "2026-11-28T10:00:00.000Z",
+       "fresh": false,
+       "pages": 6,
+       "url": "https://brightsmile.example"
+      },
+      "brief": {
+       "fixed": [
+        "broken-internal-link"
+       ],
+       "items": 1,
+       "open": [
+        "thin-content"
+       ],
+       "pages": 1
+      }
+     },
+     "steps": [
+      {
+       "finishedAt": "2026-11-30T12:00:00.000Z",
+       "id": "audit",
+       "startedAt": "2026-11-30T12:00:00.000Z",
+       "status": "done",
+       "summary": "Used your website audit from 28 Nov (6 pages)."
+      },
+      {
+       "finishedAt": "2026-11-30T12:00:00.000Z",
+       "id": "brief",
+       "startedAt": "2026-11-30T12:00:00.000Z",
+       "status": "done",
+       "summary": "Wrote a fix brief with 1 change on 1 page. 1 problem from the plan is no longer found."
+      }
+     ],
+     "waiting": null
+    },
+    "status": "done",
+    "waiting": null,
+    "world": {
+     "adAlerts": {
+      "email": false,
+      "push": true
+     },
+     "adCap": null,
+     "batches": [],
+     "companies": [],
+     "contacts": [],
+     "copies": [],
+     "deals": [],
+     "drafts": [],
+     "enriched": [],
+     "experiments": [],
+     "journeyDrafts": [],
+     "journeys": [],
+     "links": [],
+     "lists": [],
+     "pages": [],
+     "partners": [],
+     "pm": {
+      "approvals": [],
+      "drafts": [],
+      "inspected": [],
+      "landing": []
+     },
+     "posts": [],
+     "site": {
+      "audits": 1,
+      "landing": [],
+      "log": [],
+      "publishRequests": [],
+      "searchQueries": [],
+      "titleInputs": 0
+     }
+    }
+   }
+  },
+  {
+   "in": {
+    "playbook": "fix-what-the-site-check-found",
+    "params": {
+     "codes": [
+      "thin-content"
+     ],
+     "pages": [
+      "https://brightsmile.example/contact"
+     ]
+    },
+    "seed": {
+     "site": {
+      "audits": [
+       {
+        "sample": {
+         "issues": [
+          {
+           "code": "noindex",
+           "severity": "critical",
+           "title": "Page hidden from search",
+           "pages": [
+            "https://brightsmile.example/about"
+           ],
+           "count": 1
+          },
+          {
+           "code": "missing-h1",
+           "severity": "warning",
+           "title": "No main heading",
+           "pages": [
+            "https://brightsmile.example/services/teeth-whitening"
+           ],
+           "count": 1
+          },
+          {
+           "code": "multiple-h1",
+           "severity": "notice",
+           "title": "Several main headings",
+           "pages": [
+            "https://brightsmile.example/"
+           ],
+           "count": 1
+          },
+          {
+           "code": "orphan-page",
+           "severity": "notice",
+           "title": "Nothing links here",
+           "pages": [
+            "https://brightsmile.example/contact"
+           ],
+           "count": 1
+          },
+          {
+           "code": "no-outgoing-links",
+           "severity": "notice",
+           "title": "Links nowhere",
+           "pages": [
+            "https://brightsmile.example/about"
+           ],
+           "count": 1
+          },
+          {
+           "code": "redirect-chain",
+           "severity": "notice",
+           "title": "Redirect chain",
+           "pages": [
+            "https://brightsmile.example/old-blog"
+           ],
+           "count": 1
+          },
+          {
+           "code": "thin-content",
+           "severity": "warning",
+           "title": "Little text",
+           "pages": [
+            "https://brightsmile.example/about"
+           ],
+           "count": 1
+          },
+          {
+           "code": "images-missing-alt",
+           "severity": "notice",
+           "title": "Images without alt",
+           "pages": [
+            "https://brightsmile.example/"
+           ],
+           "count": 4
+          },
+          {
+           "code": "weird-thing",
+           "severity": "notice",
+           "title": "Weird thing",
+           "pages": [
+            "https://brightsmile.example/"
+           ],
+           "count": 1
+          },
+          {
+           "code": "title-too-long",
+           "severity": "notice",
+           "title": "Title too long",
+           "pages": [
+            "https://brightsmile.example/services/teeth-whitening"
+           ],
+           "count": 1
+          },
+          {
+           "code": "slow-response",
+           "severity": "warning",
+           "title": "Slow",
+           "pages": [
+            "https://brightsmile.example/services/teeth-whitening"
+           ],
+           "count": 1
+          },
+          {
+           "code": "broken-page",
+           "severity": "critical",
+           "title": "Broken page",
+           "pages": [
+            "https://brightsmile.example/whitening"
+           ],
+           "count": 1
+          }
+         ]
+        }
+       }
+      ]
+     }
+    }
+   },
+   "out": {
+    "calls": [
+     [
+      "site.latestAudit",
+      []
+     ],
+     [
+      "site.latestAudit",
+      []
+     ]
+    ],
+    "error": null,
+    "items": [],
+    "log": [],
+    "state": {
+     "answers": {},
+     "briefs": [],
+     "cursor": 2,
+     "outputs": {
+      "audit": {
+       "auditId": "audit-1",
+       "finishedAt": "2026-11-28T10:00:00.000Z",
+       "fresh": false,
+       "pages": 6,
+       "url": "https://brightsmile.example"
+      },
+      "brief": {
+       "fixed": [
+        "thin-content"
+       ],
+       "items": 0,
+       "open": [],
+       "pages": 0
+      }
+     },
+     "steps": [
+      {
+       "finishedAt": "2026-11-30T12:00:00.000Z",
+       "id": "audit",
+       "startedAt": "2026-11-30T12:00:00.000Z",
+       "status": "done",
+       "summary": "Used your website audit from 28 Nov (6 pages)."
+      },
+      {
+       "finishedAt": "2026-11-30T12:00:00.000Z",
+       "id": "brief",
+       "startedAt": "2026-11-30T12:00:00.000Z",
+       "status": "done",
+       "summary": "Nothing to fix: the latest website check no longer finds these problems."
+      }
+     ],
+     "waiting": null
+    },
+    "status": "done",
+    "waiting": null,
+    "world": {
+     "adAlerts": {
+      "email": false,
+      "push": true
+     },
+     "adCap": null,
+     "batches": [],
+     "companies": [],
+     "contacts": [],
+     "copies": [],
+     "deals": [],
+     "drafts": [],
+     "enriched": [],
+     "experiments": [],
+     "journeyDrafts": [],
+     "journeys": [],
+     "links": [],
+     "lists": [],
+     "pages": [],
+     "partners": [],
+     "pm": {
+      "approvals": [],
+      "drafts": [],
+      "inspected": [],
+      "landing": []
+     },
+     "posts": [],
+     "site": {
+      "audits": 1,
+      "landing": [],
+      "log": [],
+      "publishRequests": [],
+      "searchQueries": [],
       "titleInputs": 0
      }
     }

@@ -1,6 +1,6 @@
 import { formatReasons, parseReasons } from "@climbos/leads/intent";
 import "server-only";
-import { audienceCountOf, audienceJson, checklistRecipe, currentOffer, recipeFor, type AdsOverview, type ConnectionProvider, type FeedbackItem, type FeedbackQuery, type LandingPageSummary, type DealSummary, type PlanContext, type PlanData, type PlanFacts, type Recipe } from "@climbos/runs";
+import { audienceCountOf, audienceJson, checklistRecipe, currentOffer, planItemFacts, planItemPlaybook, recipeFor, type AdsOverview, type ConnectionProvider, type FeedbackItem, type FeedbackQuery, type LandingPageSummary, type DealSummary, type PlanContext, type PlanData, type PlanFacts, type Recipe } from "@climbos/runs";
 import { fillPlan } from "@climbos/runs/ai";
 import type { AdvisorModule } from "@climbos/plan/advisor";
 import { aiAccess, runAi } from "@/lib/ai";
@@ -23,7 +23,10 @@ export type RecRow = {
   module: string;
   playbook_key: string | null;
   status: string;
-  question_id: string;
+  /** Ask climbOS: the question it answers. Empty for a growth plan item's row. */
+  question_id: string | null;
+  /** A growth plan item's row (Make it happen on the plan; migration 20261224100000_plan_item_runs.sql). */
+  plan_item_id?: string | null;
 };
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -34,6 +37,24 @@ export function recipeForRec(rec: Pick<RecRow, "playbook_key" | "title" | "steps
   const own = recipeFor(rec.playbook_key);
   if (own && rec.playbook_key) return { key: rec.playbook_key, recipe: own };
   return { key: "custom", recipe: checklistRecipe({ key: "custom", title: rec.title, steps: rec.steps, module: (rec.module as AdvisorModule) ?? "plan" }) };
+}
+
+/** The advisor_recommendations columns a run reads (plan_item_id: a growth plan item's row). */
+export const REC_COLUMNS = "id, title, why, steps, module, playbook_key, status, question_id, plan_item_id";
+const PLAN_ITEM_FACT_COLUMNS = "id, key, title, steps, evidence";
+
+/**
+ * The recommendation row behind Make it happen on a growth plan item: made (or updated) by plan_item_recommendation()
+ * with the playbook packages/runs/src/plan-items.ts maps the item to. An error message when it can't.
+ */
+export async function planItemRecommendation(supabase: Supabase, workspaceId: string, itemId: string): Promise<{ rec: RecRow } | { error: string }> {
+  const { data: item } = await supabase.from("plan_items").select("id, key").eq("workspace_id", workspaceId).eq("id", itemId).maybeSingle();
+  if (!item) return { error: "That plan item isn't here any more. Check your website again for a fresh plan." };
+  const { playbook } = planItemPlaybook(String(item.key));
+  const { data: id, error } = await supabase.rpc("plan_item_recommendation", { item: item.id, key_in: playbook });
+  if (error || !id) return { error: error?.message?.includes("Only people") ? error.message : "climbOS couldn't plan this item right now. Please try again." };
+  const { data: rec } = await supabase.from("advisor_recommendations").select(REC_COLUMNS).eq("workspace_id", workspaceId).eq("id", String(id)).maybeSingle();
+  return rec ? { rec: rec as unknown as RecRow } : { error: "climbOS couldn't plan this item right now. Please try again." };
 }
 
 const CONNECTIONS: Record<string, ConnectionProvider> = {
@@ -62,15 +83,16 @@ export async function loadPlanFacts(supabase: Supabase, ws: { id: string; name: 
     loadProfileTargets(supabase, ws.id),
     supabase.from("connections").select("provider, status").eq("workspace_id", ws.id).in("provider", Object.keys(CONNECTIONS)),
     aiAccess(supabase, ws.id),
-    rec ? supabase.from("advisor_questions").select("question").eq("id", rec.question_id).maybeSingle() : Promise.resolve({ data: null }),
+    rec?.question_id ? supabase.from("advisor_questions").select("question").eq("id", rec.question_id).maybeSingle() : Promise.resolve({ data: null }),
     supabase.from("site_audits").select("id, url, finished_at, stats, issues, pagespeed").eq("workspace_id", ws.id).eq("status", "done").order("started_at", { ascending: false }).limit(1).maybeSingle(),
     supabase.from("companies").select("id", { count: "exact", head: true }).eq("workspace_id", ws.id),
     supabase.from("contacts").select("id", { count: "exact", head: true }).eq("workspace_id", ws.id).not("email", "is", null),
     supabase.from("deals").select("id", { count: "exact", head: true }).eq("workspace_id", ws.id).in("stage", ["lead", "qualified", "booked"]),
   ]);
-  const [feedback, landingPages] = await Promise.all([
+  const [feedback, landingPages, planItem] = await Promise.all([
     supabase.from("feedback").select("id", { count: "exact", head: true }).eq("workspace_id", ws.id),
     supabase.from("landing_pages").select("id", { count: "exact", head: true }).eq("workspace_id", ws.id),
+    rec?.plan_item_id ? supabase.from("plan_items").select(PLAN_ITEM_FACT_COLUMNS).eq("workspace_id", ws.id).eq("id", rec.plan_item_id).maybeSingle() : Promise.resolve({ data: null }),
   ]);
   const { data: items } = audit ? await supabase.from("plan_items").select("title, why").eq("audit_id", audit.id).in("status", ["suggested", "accepted"]).order("rank").limit(5) : { data: [] };
   const connections: PlanFacts["connections"] = {};
@@ -99,6 +121,7 @@ export async function loadPlanFacts(supabase: Supabase, ws: { id: string; name: 
     ownAiKey: access.kind === "own",
     recommendation: rec ? { title: rec.title, why: rec.why, steps: rec.steps, question: (question?.question as string | null) ?? null } : null,
     auditItems: (items ?? []).map((i) => ({ title: String(i.title), why: String(i.why) })),
+    planItem: planItem.data ? planItemFacts(planItem.data as { id: string; key: string; title: string; steps: unknown; evidence: unknown }) : null,
     counts: { companies: companies.count ?? 0, contactsWithEmail: contacts.count ?? 0, openDeals: deals.count ?? 0, feedback: feedback.count ?? 0, landingPages: landingPages.count ?? 0 },
   };
 }

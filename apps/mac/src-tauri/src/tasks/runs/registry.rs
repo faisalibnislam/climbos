@@ -36,6 +36,7 @@ pub const PLAYBOOK_KEYS: &[&str] = &[
     "reply-to-every-review",
     "show-testimonials-where-people-decide",
     "share-customer-stories",
+    "fix-what-the-site-check-found",
 ];
 
 /// The checklist recipe (fallback.ts checklistRecipe): never run by the job, so it needs no steps here.

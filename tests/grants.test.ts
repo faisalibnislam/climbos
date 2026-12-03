@@ -57,6 +57,8 @@ const AUTHENTICATED = [
   "enroll_journey_audience", "journey_audience_count",
   // Make it happen: landing page playbooks (20261130232000).
   "save_playbook_page_draft",
+  // Make it happen on growth plan items: the item's recommendation row (20261224100000).
+  "plan_item_recommendation",
   // Grow pages: totals in the database (20261201010000).
   "ad_campaign_days", "ad_campaign_totals", "partner_totals",
   // Leads pages: keyset pages, select all matching, list counts, the pipeline,

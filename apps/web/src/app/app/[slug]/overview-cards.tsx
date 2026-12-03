@@ -5,6 +5,7 @@ import { IconArrowRight, IconCheck } from "@/components/icons";
 import { ApprovalCard, type ApprovalCardData } from "@/components/ui/approval-card";
 import { EmptyState, Pill } from "@/components/ui";
 import { effortLabel } from "./plan/plan-item-parts";
+import { PlanItemRunAction, PlanItemRunTag, type ItemRun } from "./plan/plan-item-run";
 
 /*
   The Overview's cards. Each is a titled column block with an optional link
@@ -70,27 +71,34 @@ export function WaitingForYou({ slug, cards, total, canDecide }: { slug: string;
   );
 }
 
-type PlanItem = { id: string; title: string; why: string; effort: keyof typeof effortLabel };
+type PlanItem = { id: string; key: string; title: string; why: string; effort: keyof typeof effortLabel };
 
-/** "Do this next": the top of the growth plan. */
-export function DoThisNext({ slug, items }: { slug: string; items: PlanItem[] }) {
+/** "Do this next": the top of the growth plan, with Make it happen on the first item. */
+export function DoThisNext({ slug, items, runs = {}, canEdit = false }: { slug: string; items: PlanItem[]; runs?: Record<string, ItemRun>; canEdit?: boolean }) {
   const [first, ...rest] = items;
   return (
     <OverviewCard title="Do this next" link={{ href: `/app/${slug}/plan`, label: "Whole plan" }}>
       <div className="overflow-hidden rounded-card border border-line bg-surface">
         {first ? (
           <>
-            <Link href={`/app/${slug}/plan/${first.id}`} className="group flex flex-col gap-1.5 border-b border-line px-4 py-3 last:border-0 hover:bg-hover">
-              <span className="flex flex-wrap items-center gap-2">
-                <span className="text-ui font-medium">{first.title}</span>
-                <Pill>{effortLabel[first.effort] ?? "Next"}</Pill>
-              </span>
-              <span className="line-clamp-2 max-w-prose text-meta text-fg-2">{first.why}</span>
-            </Link>
+            <div className="flex flex-col gap-2.5 border-b border-line px-4 py-3 last:border-0">
+              <Link href={`/app/${slug}/plan/${first.id}`} className="group flex flex-col gap-1.5 rounded-tiny hover:text-fg">
+                <span className="flex flex-wrap items-center gap-2">
+                  <span className="text-ui font-medium group-hover:underline">{first.title}</span>
+                  <Pill>{effortLabel[first.effort] ?? "Next"}</Pill>
+                  <PlanItemRunTag run={runs[first.id]} />
+                </span>
+                <span className="line-clamp-2 max-w-prose text-meta text-fg-2">{first.why}</span>
+              </Link>
+              <PlanItemRunAction slug={slug} item={first} run={runs[first.id]} canEdit={canEdit} />
+            </div>
             {rest.map((it) => (
               <Link key={it.id} href={`/app/${slug}/plan/${it.id}`} className="flex items-center justify-between gap-3 border-b border-line px-4 py-2.5 text-ui last:border-0 hover:bg-hover">
                 <span className="min-w-0 truncate">{it.title}</span>
-                <IconArrowRight className="size-3.5 shrink-0 text-fg-3" />
+                <span className="flex shrink-0 items-center gap-2">
+                  <PlanItemRunTag run={runs[it.id]} />
+                  <IconArrowRight className="size-3.5 shrink-0 text-fg-3" />
+                </span>
               </Link>
             ))}
           </>

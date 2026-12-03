@@ -618,4 +618,25 @@ export const PLAYBOOKS: readonly Playbook[] = [
     effort: "small",
     needsApproval: true,
   },
+  // Growth plan items no other playbook covers (packages/runs/src/plan-items.ts): climbOS can't edit the owner's own
+  // site, so it writes the exact changes, page by page, for their web person.
+  {
+    key: "fix-what-the-site-check-found",
+    title: "Fix what the website check found",
+    stage: "traffic",
+    industries: ["other"],
+    keywords: ["website problems", "seo problems", "site check", "fix my website", "web person", "search engines"],
+    summary:
+      "Small problems on your pages, like missing headings, hidden pages or images without descriptions, quietly cost you visits. A clear list of exact changes lets your web person fix them in one go.",
+    steps: [
+      "Open Growth plan and check your website again if the last check is old.",
+      "Pick the problems you want fixed from the plan.",
+      "Hand the fix brief to your web person, with the exact change for each page.",
+      "Check your website again once the changes are live to confirm they worked.",
+    ],
+    module: "plan",
+    effort: "small",
+    needsApproval: false,
+    signals: ["search_clicks", "search_impressions"],
+  },
 ];

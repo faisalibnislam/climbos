@@ -1,7 +1,7 @@
 // Today's role names in messages written for the old ones (docs/ux-audit-1.5.md,
 // finding 12). The team has three roles, Owner, Admin and Member; the old
 // workspace "owner" is now the Owner or an Admin, an "editor" is a Member, and
-// there are no viewers. supabase/migrations/20261224100000_role_wording.sql
+// there are no viewers. supabase/migrations/20261224200000_role_wording.sql
 // rewrites the database's own messages with the same rules; this catches them
 // on the way to the page too, for a database that hasn't run it yet.
 

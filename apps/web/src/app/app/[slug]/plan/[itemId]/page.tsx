@@ -13,6 +13,7 @@ import { PageHeader, PageSkeleton } from "../../page-header";
 import { HowTo, PLAN_ITEM_COLUMNS, confidenceLabel, effortLabel, impactText, type Item } from "../plan-item-parts";
 import { PlanStatusActions, PlanStatusTag } from "../plan-status";
 import { StatusScope } from "../status-scope";
+import { loadPlanItemRuns, PlanItemRunAction, PlanItemRunTag } from "../plan-item-run";
 import { BILLING_HIDDEN } from "@/lib/billing-hidden";
 
 export const metadata: Metadata = { title: "Plan item" };
@@ -67,13 +68,19 @@ async function PlanItemContent({ params }: { params: Promise<{ slug: string; ite
   const aiMode = ai?.access.kind ?? "off";
   const outdated = latest && latest.id !== it.audit_id;
   const why = explained?.output.items[it.key] ?? it.why;
+  const runs = await loadPlanItemRuns(supabase, ws.id, [it.id]);
 
   return (
     <StatusScope action={setPlanItemStatus} status={it.status} fields={{ id: it.id }}>
       <PageHeader
         breadcrumb={[{ label: "Growth plan", href: `/app/${slug}/plan` }, { label: `Item ${it.rank}` }]}
         title={it.title}
-        tags={<PlanStatusTag />}
+        tags={
+          <>
+            <PlanStatusTag />
+            <PlanItemRunTag run={runs[it.id]} />
+          </>
+        }
         description={impactText(it)}
       />
       <PageBody width="dashboard">
@@ -85,6 +92,11 @@ async function PlanItemContent({ params }: { params: Promise<{ slug: string; ite
         ) : null}
         <div className="grid items-start gap-section lg:grid-cols-[minmax(0,1fr)_320px]">
           <div className="flex min-w-0 flex-col gap-section">
+            {canEdit || runs[it.id] ? (
+              <Section card title="Make it happen" description="See the plan and its cost first, then press Start.">
+                <PlanItemRunAction slug={slug} item={it} run={runs[it.id]} canEdit={canEdit} size="md" />
+              </Section>
+            ) : null}
             <Section card title="Why it matters">
               <p className="max-w-prose text-body text-fg-2">{why}</p>
               {explained?.output.items[it.key] ? <p className="text-meta text-fg-2">Reworded by AI from the check. Numbers and evidence are unchanged.</p> : null}

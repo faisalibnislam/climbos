@@ -33,7 +33,8 @@
     "read-complaints-first",
     "reply-to-every-review",
     "show-testimonials-where-people-decide",
-    "share-customer-stories"
+    "share-customer-stories",
+    "fix-what-the-site-check-found"
    ]
   }
  ],
@@ -65,6 +66,7 @@
     "fix-slowest-mobile-page",
     "local-search-basics",
     "rewrite-titles-for-searchers",
+    "fix-what-the-site-check-found",
     "find-pages-losing-search-clicks",
     "plan-steady-helpful-content",
     "share-customer-stories",
@@ -116,6 +118,7 @@
     "site.speed_brief",
     "site.write_titles",
     "site.landing_titles",
+    "site.issues_brief",
     "measure.page_queries",
     "measure.compare_pages",
     "measure.losing_brief",
