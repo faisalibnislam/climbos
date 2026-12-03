@@ -41,7 +41,7 @@ fn test(re: &fancy_regex::Regex, s: &str) -> bool {
 }
 
 fn last_segment(path: &str) -> String {
-    let seg = path.split('/').filter(|s| !s.is_empty()).last().unwrap_or("");
+    let seg = path.split('/').rfind(|s| !s.is_empty()).unwrap_or("");
     js::replace_all(jre!(r"\.(html?|php|aspx?)$", "i"), seg, "")
 }
 

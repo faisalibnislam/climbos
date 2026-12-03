@@ -23,6 +23,9 @@ use crate::tasks::intel::{jn, now_ms};
 use crate::tasks::request::{is_uuid, run_request, Progress, ReqError};
 use crate::tasks::{TaskCtx, TaskFuture};
 
+/// A step's progress: (stage, detail, percent).
+pub type Report<'a> = &'a (dyn Fn(&str, Option<&str>, Option<f64>) + Sync);
+
 pub const PROFILE_MAX_AGE_DAYS: f64 = 30.0;
 /// Companies one background profile run takes.
 pub const PROFILE_BATCH: usize = 100;
@@ -213,7 +216,7 @@ fn plural(n: usize, one: &str, many: &str) -> String {
 }
 
 /// `runCompanyProfile(db, ws, companyId, { force })`: one company's profile, end to end.
-pub async fn run_company_profile(ctx: &TaskCtx, ws: &str, company_id: &str, force: bool, cancelled: &(dyn Fn() -> bool + Sync), progress: &(dyn Fn(&str, Option<&str>, Option<f64>) + Sync)) -> Result<Value, RunError> {
+pub async fn run_company_profile(ctx: &TaskCtx, ws: &str, company_id: &str, force: bool, cancelled: &(dyn Fn() -> bool + Sync), progress: Report<'_>) -> Result<Value, RunError> {
     let t0 = std::time::Instant::now();
     let c = ctx.db.service_row("select id, name, website, domain, profile, profile_at::text from public.companies where id = $1 and workspace_id = $2", &[json!(company_id), json!(ws)]).await?;
     let Some(c) = c else { return Err(RunError::Message("That company isn't in this workspace.".into())) };

@@ -94,13 +94,13 @@ pub fn find_quote(lines: &[String], quote: &str) -> Option<String> {
     let n = len16(q);
     for l in lines {
         if let Some(i) = index_of(&loose_text(l), q) {
-            return Some(snippet(&js::trim(&js::collapse_spaces(l)), i, Some(i + n)));
+            return Some(snippet(js::trim(&js::collapse_spaces(l)), i, Some(i + n)));
         }
     }
     for k in 0..lines.len().saturating_sub(1) {
         let joined = format!("{} {}", lines[k], lines[k + 1]);
         if let Some(i) = index_of(&loose_text(&joined), q) {
-            return Some(snippet(&js::trim(&js::collapse_spaces(&joined)), i, Some(i + n)));
+            return Some(snippet(js::trim(&js::collapse_spaces(&joined)), i, Some(i + n)));
         }
     }
     None

@@ -290,7 +290,7 @@ pub fn rule_customer_types(lines: &[Line]) -> Option<ProfileField> {
         let whole = c.get(0).expect("match");
         let lower = c.get(1).map(|g| g.as_str()).unwrap_or("").to_lowercase();
         let phrase = js::trim(&js::replace_all(jre!(r"^(the|and|&|of)\s+", ""), &lower, "")).to_string();
-        let last = phrase.split(js::is_space).last().unwrap_or("").to_string();
+        let last = phrase.split(js::is_space).next_back().unwrap_or("").to_string();
         if test(not_customers(), &last) || len16(&phrase) < 4 {
             continue;
         }

@@ -195,6 +195,18 @@ pub async fn suggest_business_profile(pages: &[SourcePage], model: Arc<dyn Model
     Outcome::Ok { output: json!({ "suggestions": kept, "dropped": dropped }), usage: g.usage }
 }
 
+static AI: RwLock<Option<Arc<crate::tasks::intel::engine::AiDeps>>> = RwLock::new(None);
+
+/// Tests set their own AI runner; None goes back to the app's (the engine's: the workspace's ports, this Mac's
+/// local model and the team's cloud budget).
+pub fn set_suggest_ai(d: Option<Arc<crate::tasks::intel::engine::AiDeps>>) {
+    *AI.write().unwrap_or_else(|e| e.into_inner()) = d;
+}
+
+fn ai_deps() -> Option<Arc<crate::tasks::intel::engine::AiDeps>> {
+    AI.read().unwrap_or_else(|e| e.into_inner()).clone().or_else(crate::tasks::intel::engine::ai_deps)
+}
+
 // ---------------------------------------------------------------- this Mac's GLiNER and e5
 
 static MODELS: RwLock<Option<Arc<dyn SuggestModels>>> = RwLock::new(None);
@@ -319,7 +331,7 @@ async fn run(ctx: &TaskCtx, request_id: &str, ws: &str, actor: &str, payload: &V
     let ai: ProfileAi = Box::new(move |input: Vec<SourcePage>| {
         let (ws, actor) = (ws2.clone(), actor2.clone());
         Box::pin(async move {
-            let deps = crate::tasks::intel::engine::ai_deps()?;
+            let deps = ai_deps()?;
             let ports = (deps.ports)(&ws, &actor);
             let input = Arc::new(input);
             let call: crate::api::ai::run::Call = Arc::new(move |model| {
