@@ -101,12 +101,19 @@ export async function LegacyBatch({ slug, id }: { slug: string; id: string }) {
     <div className="flex flex-col gap-5 p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <Link href={`/app/${slug}/outreach/campaigns`} className="text-xs text-fg-3 hover:text-fg">
-            Campaigns /
-          </Link>
-          <h2 className="flex items-center gap-2 text-lg">
+          <nav aria-label="Breadcrumb" className="text-meta text-fg-2">
+            <Link href={`/app/${slug}/outreach/campaigns`} className="hover:text-fg hover:underline">
+              Outreach
+            </Link>
+            <span aria-hidden="true" className="px-1 text-fg-3">/</span>
+            <Link href={`/app/${slug}/outreach/campaigns`} className="hover:text-fg hover:underline">
+              Campaigns
+            </Link>
+          </nav>
+          {/* The batch is the page (December audit #38): its name is the page title. */}
+          <h1 className="flex items-center gap-2 text-page-title [overflow-wrap:anywhere]">
             {batch.name} <Pill tone={status.tone}>{status.label}</Pill>
-          </h2>
+          </h1>
           <p className="text-ui text-fg-2">
             {items.length} {items.length === 1 ? "person" : "people"}
             {listName ? ` from “${listName}”` : ""}. At most {sending.daily_limit ?? 10} new people a day, {fromLine}.

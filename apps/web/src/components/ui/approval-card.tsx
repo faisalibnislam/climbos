@@ -6,7 +6,7 @@ import { startTransition, useActionState, useLayoutEffect, useOptimistic, useRef
 import type { MergePart } from "@/lib/merge-fields";
 import { IconArrowRight, IconCheck, IconCoins, IconUsers, IconX } from "../icons";
 import { Spinner } from "./spinner";
-import { buttonClass, layerClass, popupClass, textareaClass } from "./styles";
+import { buttonClass, layerClass, triggerCollision, popupClass, textareaClass } from "./styles";
 
 /*
   The approval card (DESIGN.md Approval card), the product's signature
@@ -257,8 +257,8 @@ function RejectButton({ onReject, disabled }: { onReject: (note: string) => void
         <IconX /> Reject
       </Popover.Trigger>
       <Popover.Portal>
-        <Popover.Positioner className={layerClass} side="top" align="end" sideOffset={6} collisionPadding={12}>
-          <Popover.Popup className={`${popupClass} flex w-[min(320px,calc(100vw-24px))] flex-col gap-2 p-3`}>
+        <Popover.Positioner className={layerClass} collisionAvoidance={triggerCollision} side="top" align="end" sideOffset={6} collisionPadding={12}>
+          <Popover.Popup className={`${popupClass} flex max-h-[var(--available-height)] w-[min(320px,calc(100vw-24px))] flex-col gap-2 overflow-y-auto p-3`}>
             <Popover.Title className="text-section-title">Reject this?</Popover.Title>
             <label className="flex flex-col gap-1.5">
               <span className="text-ui font-medium">Why (optional)</span>

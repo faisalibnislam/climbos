@@ -14,7 +14,7 @@ import { IconSearch, IconX } from "@/components/icons";
 import { Checkbox } from "@/components/ui/choices";
 import { NumberInput } from "@/components/ui/number-input";
 import { Spinner } from "@/components/ui/spinner";
-import { buttonClass, inputClass, layerClass, popupClass } from "@/components/ui/styles";
+import { buttonClass, inputClass, layerClass, triggerCollision, popupClass } from "@/components/ui/styles";
 import { PendingProgress } from "@/components/progress";
 import { Tooltip } from "@/components/ui/tooltip";
 
@@ -136,7 +136,7 @@ function ChipTag({ chip, onRemove, onEdit }: { chip: Chip; onRemove: () => void;
           {text}
         </Popover.Trigger>
         <Popover.Portal>
-          <Popover.Positioner className={layerClass} side="bottom" align="start" sideOffset={6} collisionPadding={12}>
+          <Popover.Positioner className={layerClass} collisionAvoidance={triggerCollision} side="bottom" align="start" sideOffset={6} collisionPadding={12}>
             <Popover.Popup className={`${popupClass} max-h-[min(var(--available-height),60vh)] w-[min(320px,calc(100vw-24px))] overflow-y-auto p-3`}>
               <Popover.Title className="text-ui font-medium">{FIELD_LABEL[chip.field]}</Popover.Title>
               <ChipEditor

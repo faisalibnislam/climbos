@@ -43,6 +43,14 @@ export const triggerIconClass = "size-4 shrink-0 text-fg-3 transition-transform 
 /** Positioner layer: above the app, the sidebar sheet and dialogs opened earlier. */
 export const layerClass = "z-[70] outline-none";
 
+/**
+ * Collision rules for a popover that opens from a trigger (Filters, date and colour pickers, bulk-bar panels).
+ * Base UI's popover default may move a popup that is too tall for the space above or below to the
+ * trigger's right-hand side; this keeps it under (or over) its trigger, nudged along the row to stay
+ * inside the window, and lets it scroll within `var(--available-height)` instead.
+ */
+export const triggerCollision = { side: "flip", align: "shift", fallbackAxisSide: "none" } as const;
+
 /** The floating surface shared by menus, selects, comboboxes, date pickers and popovers. */
 export const popupClass = [
   "origin-[var(--transform-origin)] rounded-control border border-line bg-surface text-fg shadow-md outline-none",

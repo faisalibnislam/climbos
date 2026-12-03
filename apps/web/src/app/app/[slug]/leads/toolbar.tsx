@@ -12,7 +12,7 @@ import { useEffect, useRef, useState, useTransition, type FormEvent, type ReactN
 import { IconCheck, IconChevronDown, IconEllipsis, IconSearch } from "@/components/icons";
 import { DropdownMenu, MenuItem, MenuSeparator } from "@/components/ui";
 import { Spinner } from "@/components/ui/spinner";
-import { buttonClass, inputClass, layerClass, popupClass } from "@/components/ui/styles";
+import { buttonClass, inputClass, layerClass, triggerCollision, popupClass } from "@/components/ui/styles";
 import { openDownload } from "./export/download";
 
 /** The params to keep when the search or the filters change, as [name, value] pairs. */
@@ -98,7 +98,7 @@ export function FiltersPopover({ count, keep, children }: { count: number; keep:
         <IconChevronDown className="size-4 text-fg-3" />
       </Popover.Trigger>
       <Popover.Portal>
-        <Popover.Positioner className={layerClass} side="bottom" align="start" sideOffset={6} collisionPadding={12}>
+        <Popover.Positioner className={layerClass} collisionAvoidance={triggerCollision} side="bottom" align="start" sideOffset={6} collisionPadding={12}>
           <Popover.Popup className={`${popupClass} max-h-[min(var(--available-height),80vh)] w-[min(400px,calc(100vw-24px))] overflow-y-auto p-4`}>
             <Popover.Title className="sr-only">Filters</Popover.Title>
             <form onSubmit={apply} className="flex flex-col gap-4">

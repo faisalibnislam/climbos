@@ -6,7 +6,7 @@ import { addSelectedToList, type BulkState } from "@/app/leads-enrich-actions";
 import { useActionForm, FormMessage } from "@/components/action-form";
 import { SubmitButton } from "@/components/submit-button";
 import { Button, Checkbox, MenuItem, inputClass } from "@/components/ui";
-import { buttonClass, layerClass, popupClass } from "@/components/ui/styles";
+import { buttonClass, layerClass, triggerCollision, popupClass } from "@/components/ui/styles";
 import { IconChevronDown } from "@/components/icons";
 import { ManualRunButtons } from "@/components/manual-run/manual-run-buttons";
 import { publishAssistantSelection } from "@/lib/assistant/page-context";
@@ -213,8 +213,8 @@ export function BulkBar({
                     Add to list <IconChevronDown className="size-4 text-fg-3" />
                   </Popover.Trigger>
                   <Popover.Portal>
-                    <Popover.Positioner className={layerClass} side="top" align="end" sideOffset={6} collisionPadding={12}>
-                      <Popover.Popup className={`${popupClass} flex w-[min(300px,calc(100vw-24px))] flex-col gap-2 p-3`}>
+                    <Popover.Positioner className={layerClass} collisionAvoidance={triggerCollision} side="top" align="end" sideOffset={6} collisionPadding={12}>
+                      <Popover.Popup className={`${popupClass} flex max-h-[var(--available-height)] w-[min(300px,calc(100vw-24px))] flex-col gap-2 overflow-y-auto p-3`}>
                         <Popover.Title className="text-section-title">Add {all ? `all ${n(total)}` : n(count)} to a list</Popover.Title>
                         {lists.length ? (
                           <ul className="-mx-1 flex max-h-48 flex-col overflow-y-auto">

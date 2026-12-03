@@ -99,7 +99,7 @@ inconsistent; **Low**, polish. "Probe" means `click-through.mjs --act` found it;
 | 15 | Admin › Settings › email lists | Add did nothing with an empty field. (Probe.) | Low | **Fixed.** Off until there's an address. |
 | 16 | New experiment | The version-name fields had only placeholders, no labels. (Probe.) | Low | **Fixed.** "Version A name"… |
 | 17 | Admin › Data sources | Twelve icon-only buttons without a name, and the active filter tab does nothing when pressed (probe). | Low | **Fixed** (`small-fixes`): the twelve were the key forms' Save key, read with no text inside closed panels; every repeated button now names its source ("Save key for Hunter"). The active tab scrolls to its own section, so pressing it when you're there changes nothing; left as is. |
-| 18 | Companies › Filters, campaign sequence, Find results, campaign header | December audit #34 (popover anchors right), #35 (raw `{{merge|fallback}}` and spintax in the editor), #36 (addresses in capitals), #38 (campaign name as H2 under Outreach). | Low | **Open**, unchanged. |
+| 18 | Companies › Filters, campaign sequence, Find results, campaign header | December audit #34 (popover anchors right), #35 (raw `{{merge|fallback}}` and spintax in the editor), #36 (addresses in capitals), #38 (campaign name as H2 under Outreach). | Low | **Fixed** (`dec-leftovers`). #34: Base UI let a popover too tall for the space below fall back to its trigger's right side; every trigger popover now uses `triggerCollision` (stays under or over its trigger, shifts to stay in the window, scrolls inside). #35: merge fields and word choices show as blue chips ("First name, or “there”", "One of: Hi / Hello") in `TokenField`; a click changes the field, fallback or options; stored text unchanged; the preview uses a sample person when the campaign has no one. #36: `displayAddress` shows capitals in proper case (postcodes, state codes, NW, PO Box kept) in Find results and the company profile; stored data unchanged. #38: the campaign's name is the page's H1 under an "Outreach / Campaigns" breadcrumb with its own tabs; the Outreach title and tab row step aside there. |
 
 **Not findings (checked and cleared):** no `window.alert/confirm/prompt`, no native `<select>` or date/time/colour inputs,
 no corners over 12px (the "99+" count badge is a logical pill), no `title=` tooltips on any page, every page loads
@@ -111,6 +111,7 @@ pressing the tab or section that is already selected.
 
 **Totals:** 18 findings (4 High, 7 Medium, 7 Low). Fixed: 13 (3 High, 7 Medium, 3 Low; #2 and #7 in part).
 Open: 5 (#3 High; #12, #13, #17, #18 Low), plus Data sources' own bar (#2) and Find's person sheet (#7).
+Since then: #3, #7, #12, #13 and #17 fixed in 1.5.02, and #18 on `dec-leftovers`, so none is open.
 
 ## 4. How Apollo, Instantly and Clay handle the same jobs
 

@@ -6,7 +6,7 @@
 import { Popover } from "@base-ui/react/popover";
 import { useState, type FormEvent } from "react";
 import { Button, DropdownMenu, MenuItem, toast, useConfirm } from "@/components/ui";
-import { buttonClass, inputClass, layerClass, popupClass } from "@/components/ui/styles";
+import { buttonClass, inputClass, layerClass, triggerCollision, popupClass } from "@/components/ui/styles";
 import { activeFilterCount, cleanName, type DirectoryClient, type DirectorySearchFilters, type SavedSearch } from "@/lib/directory-search";
 import { WaitProgress } from "./parts";
 import { IconChevronDown, IconEllipsis } from "@/components/icons";
@@ -105,8 +105,8 @@ export function SavedSearches({
         Saved searches <IconChevronDown className="size-4 text-fg-3" />
       </Popover.Trigger>
       <Popover.Portal>
-        <Popover.Positioner className={layerClass} side="bottom" align="end" sideOffset={4} collisionPadding={8}>
-          <Popover.Popup className={`${popupClass} flex w-80 max-w-[var(--available-width)] flex-col`}>
+        <Popover.Positioner className={layerClass} collisionAvoidance={triggerCollision} side="bottom" align="end" sideOffset={4} collisionPadding={8}>
+          <Popover.Popup className={`${popupClass} flex max-h-[var(--available-height)] w-80 max-w-[var(--available-width)] flex-col overflow-y-auto`}>
             <div className="flex flex-col gap-0.5 border-b border-line px-3 py-2.5">
               <Popover.Title className="text-section-title">Saved searches</Popover.Title>
               <Popover.Description className="text-meta text-fg-2">Shared with everyone in this workspace.</Popover.Description>

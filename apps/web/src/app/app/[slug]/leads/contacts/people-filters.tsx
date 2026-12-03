@@ -8,7 +8,7 @@ import { Popover } from "@base-ui/react/popover";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { nearFromParam, nearToParam, timeInRoleFromParam, timeInRoleToParam, type TimeInRolePreset } from "@climbos/leads/directory-fields";
 import { buttonClass } from "@/components/ui";
-import { layerClass, popupClass } from "@/components/ui/styles";
+import { layerClass, triggerCollision, popupClass } from "@/components/ui/styles";
 import { IconChevronDown } from "@/components/icons";
 import { DistancePicker, TimeInRolePicker } from "@/components/leads/role-time-filters";
 
@@ -32,8 +32,8 @@ export function PeopleFilters({ counts }: { counts: Partial<Record<TimeInRolePre
         <IconChevronDown aria-hidden />
       </Popover.Trigger>
       <Popover.Portal>
-        <Popover.Positioner className={layerClass} side="bottom" align="start" sideOffset={6} collisionPadding={12}>
-          <Popover.Popup className={`${popupClass} flex w-[min(320px,calc(100vw-24px))] flex-col gap-2 p-3`}>
+        <Popover.Positioner className={layerClass} collisionAvoidance={triggerCollision} side="bottom" align="start" sideOffset={6} collisionPadding={12}>
+          <Popover.Popup className={`${popupClass} flex max-h-[var(--available-height)] w-[min(320px,calc(100vw-24px))] flex-col gap-2 overflow-y-auto p-3`}>
             <Popover.Title className="text-section-title">{label}</Popover.Title>
             {body}
           </Popover.Popup>
