@@ -14,6 +14,8 @@ export type ConfirmOptions = {
   cancelLabel?: string;
   /** Red confirm button, for anything that deletes, erases or can't be undone. */
   destructive?: boolean;
+  /** A count the person types before the confirm button works (lib/typed-count.ts), for large bulk actions. */
+  typeToConfirm?: string | null;
 };
 
 type Ask = (options: ConfirmOptions) => Promise<boolean>;
