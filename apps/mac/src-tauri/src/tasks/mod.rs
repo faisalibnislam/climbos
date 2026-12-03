@@ -63,6 +63,9 @@ pub mod social;
 pub mod leads;
 pub mod enrich_sources;
 pub mod profiles;
+// --- native-enrich-core
+pub mod enrich;
+// --- end native-enrich-core
 // --- end native-enrich
 
 #[cfg(test)]
@@ -316,6 +319,10 @@ pub const TASKS: &[(&str, TaskFn)] = &[
     ("company_profile", profiles::company_profile),
     ("profile_suggest", profiles::profile_suggest),
     // --- end native-enrich-profiles
+    // --- native-enrich-core
+    ("enrich_company", enrich::enrich_company),
+    ("bulk_enrich", enrich::bulk_enrich),
+    // --- end native-enrich-core
     // --- end native-misc2 social
 ];
 

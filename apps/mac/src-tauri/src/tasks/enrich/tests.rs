@@ -1,0 +1,181 @@
+//! DB tests for enrich_company and bulk_enrich on a temporary cluster, with a fake website, a fake mail resolver, a
+//! fake Reacher and fake providers. Nothing reaches the network; no paid provider is called for real.
+
+use std::sync::Arc;
+
+use serde_json::{json, Value};
+
+use super::task::{bulk_enrich_with, enrich_company_with, BulkOpts, EnrichCfg};
+use super::verify::{Mx, MxResolver};
+use crate::api::budget::RelayBudget;
+use crate::tasks::http::fake::FakeHttp;
+use crate::tasks::http::{HttpRequest, HttpResponse};
+use crate::tasks::request::testing::{queue, state};
+use crate::tasks::testkit::{workspace, Kit};
+
+const HOME: &str = r#"<html><head><title>Acme Widgets</title><meta name="description" content="Widgets made in Leeds."></head>
+<body><a href="/team">Our team</a><a href="/contact">Contact</a>
+<div class="team-member"><h3>Jane Doe</h3><p>Managing Director</p><a href="mailto:jane.doe@acme.co.uk">Email Jane</a></div>
+<div class="team-member"><h3>Bob Smith</h3><p>Head of Sales</p></div>
+<p>Write to info@acme.co.uk or call 0113 496 0000.</p></body></html>"#;
+
+fn html(body: &str) -> HttpResponse {
+    HttpResponse { status: 200, headers: vec![("content-type".into(), "text/html".into())], body: body.as_bytes().to_vec() }
+}
+
+fn reacher_answer(req: &HttpRequest) -> HttpResponse {
+    let b: Value = serde_json::from_slice(&req.body).unwrap();
+    let to = b["to_email"].as_str().unwrap_or("");
+    let reachable = if to == "bob.smith@acme.co.uk" || to == "jane.doe@acme.co.uk" { "safe" } else { "invalid" };
+    HttpResponse { status: 200, headers: vec![], body: json!({ "input": to, "is_reachable": reachable, "smtp": { "is_catch_all": false, "is_deliverable": reachable == "safe" }, "mx": { "accepts_mail": true }, "misc": {} }).to_string().into_bytes() }
+}
+
+/// acme.co.uk's site (each company host gets the same pages) and Reacher; anything else is a 404.
+fn site() -> Arc<FakeHttp> {
+    let http = FakeHttp::new(|req: &HttpRequest| {
+        let u = url::Url::parse(&req.url).unwrap();
+        let host = u.host_str().unwrap_or("");
+        if host == "reacher.test" {
+            return Ok(reacher_answer(req));
+        }
+        if host.ends_with("co.uk") && u.path() == "/" {
+            return Ok(html(&HOME.replace("acme.co.uk", host.trim_start_matches("www."))));
+        }
+        Ok(HttpResponse { status: 404, headers: vec![], body: vec![] })
+    });
+    for h in ["acme.co.uk", "www.acme.co.uk", "beta.co.uk", "gamma.co.uk"] {
+        http.resolve(h, &["93.184.216.34"]);
+    }
+    http
+}
+
+fn mx() -> MxResolver {
+    Arc::new(|d: String| Box::pin(async move { if d.ends_with("co.uk") { Mx::Records(vec![(format!("mx.{d}"), 10.0)]) } else { Mx::NoDomain } }))
+}
+
+fn cfg() -> EnrichCfg {
+    EnrichCfg {
+        paid_cost_credits: 1.0,
+        relay: Arc::new(RelayBudget::new(Arc::new(|| None), Arc::new(String::new))),
+        resolver: mx(),
+        hooks: Default::default(),
+        known_website_online: false,
+        bc_poll_ms: 0,
+        reacher_backoff_ms: [0; 4],
+        poll_ms: 0,
+        now: super::real_now(),
+    }
+}
+
+async fn company(kit: &Kit, ws: &str, name: &str, website: Option<&str>) -> String {
+    let domain = website.map(|w| w.trim_start_matches("https://").trim_end_matches('/').to_string());
+    kit.owner("insert into public.companies (workspace_id, name, website, domain, country) values ($1::uuid, $2, $3, $4, 'GB') returning id::text", &[json!(ws), json!(name), json!(website), json!(domain)]).await[0]["id"].as_str().unwrap().to_string()
+}
+
+#[test]
+fn a_company_is_enriched_from_its_website() {
+    let Some(kit) = Kit::start() else { return };
+    tauri::async_runtime::block_on(async {
+        let (ws, user) = workspace(&kit, "enrich").await;
+        let co = company(&kit, &ws, "Acme Widgets Ltd", Some("https://acme.co.uk")).await;
+        let http = site();
+        let (ctx, _log) = kit.ctx("enrich_company", http.clone(), &[("REACHER_URL", "https://reacher.test")]);
+        let (id, payload) = queue(&kit, &ws, &user, "enrich_company", json!({ "company_id": co })).await;
+        enrich_company_with(&ctx, &cfg(), &payload).await.unwrap();
+        let st = state(&kit, &id).await;
+        assert_eq!(st["status"], "done", "{st}");
+        assert_eq!(st["result"]["message"], "Found 2 people and 3 emails (2 verified).", "{st}");
+        let people = kit.owner("select full_name, role, seniority, email, email_status, consent, kind from public.contacts where company_id = $1::uuid order by full_name", &[json!(co)]).await;
+        assert_eq!(
+            people,
+            vec![
+                json!({ "full_name": "Bob Smith", "role": "Head of Sales", "seniority": "director", "email": "bob.smith@acme.co.uk", "email_status": "valid", "consent": "none", "kind": "business" }),
+                json!({ "full_name": "Jane Doe", "role": "Managing Director", "seniority": "owner", "email": "jane.doe@acme.co.uk", "email_status": "valid", "consent": "none", "kind": "business" }),
+            ]
+        );
+        let c = kit.owner("select email, email_pattern->>'pattern' as pattern, enrichment->'email'->>'source' as src, fit_score is not null as scored from public.companies where id = $1::uuid", &[json!(co)]).await;
+        assert_eq!(c[0], json!({ "email": "info@acme.co.uk", "pattern": "first.last", "src": "website", "scored": true }));
+        let run = kit.owner("select status, summary->>'verified' as verified from public.enrichment_runs where company_id = $1::uuid", &[json!(co)]).await;
+        assert_eq!(run, vec![json!({ "status": "done", "verified": "2" })]);
+        let sources = kit.owner("select source from public.enrichment_log where company_id = $1::uuid order by id", &[json!(co)]).await;
+        let sources: Vec<&str> = sources.iter().map(|r| r["source"].as_str().unwrap()).collect();
+        assert!(sources.contains(&"website") && sources.contains(&"pattern") && sources.contains(&"reacher"), "{sources:?}");
+        // Robots, the home page, the sitemap and the linked pages; Reacher for Bob's guess (Jane's address is on the site).
+        assert!(http.requests().iter().all(|r| r.url.contains("acme.co.uk") || r.url.starts_with("https://reacher.test/")));
+        let activity = kit.owner("select title from public.activities where company_id = $1::uuid", &[json!(co)]).await;
+        assert!(activity[0]["title"].as_str().unwrap().starts_with("Enriched. Found 2 people"));
+    });
+}
+
+#[test]
+fn paid_lookups_are_refused_without_budget() {
+    let Some(kit) = Kit::start() else { return };
+    tauri::async_runtime::block_on(async {
+        let (ws, user) = workspace(&kit, "nopaid").await;
+        kit.owner("insert into public.lead_settings (workspace_id, allow_paid_lookups, monthly_paid_cap_credits) values ($1::uuid, true, 0) on conflict (workspace_id) do update set allow_paid_lookups = true, monthly_paid_cap_credits = 0", &[json!(ws)]).await;
+        let co = company(&kit, &ws, "Acme", Some("https://acme.co.uk")).await;
+        let http = site();
+        // BetterContact's and Hunter's keys are set: the cap leaves nothing to reserve, and the team budget (no team
+        // here) refuses Hunter, so neither is asked.
+        let (ctx, _) = kit.ctx("enrich_company", http.clone(), &[("BETTERCONTACT_API_KEY", "bc-test"), ("HUNTER_API_KEY", "h-test")]);
+        let (id, payload) = queue(&kit, &ws, &user, "enrich_company", json!({ "company_id": co })).await;
+        enrich_company_with(&ctx, &cfg(), &payload).await.unwrap();
+        assert_eq!(state(&kit, &id).await["status"], "done");
+        let hosts: Vec<String> = http.requests().iter().map(|r| url::Url::parse(&r.url).unwrap().host_str().unwrap().to_string()).collect();
+        assert!(!hosts.iter().any(|h| h.contains("bettercontact") || h.contains("hunter")), "{hosts:?}");
+        let cost = kit.owner("select coalesce(sum(cost_credits), 0)::int as c from public.enrichment_log where company_id = $1::uuid", &[json!(co)]).await;
+        assert_eq!(cost[0]["c"], 0);
+        let hunter = kit.owner("select count(*)::int as n from public.enrichment_log where company_id = $1::uuid and source = 'hunter'", &[json!(co)]).await;
+        assert_eq!(hunter[0]["n"], 2, "Hunter was tried for both people and answered nothing");
+    });
+}
+
+#[test]
+fn bulk_enriches_several_companies() {
+    let Some(kit) = Kit::start() else { return };
+    tauri::async_runtime::block_on(async {
+        let (ws, user) = workspace(&kit, "bulk").await;
+        let a = company(&kit, &ws, "Acme", Some("https://acme.co.uk")).await;
+        let b = company(&kit, &ws, "Beta", Some("https://beta.co.uk")).await;
+        let g = company(&kit, &ws, "Gamma", Some("https://gamma.co.uk")).await;
+        let (ctx, _) = kit.ctx("bulk_enrich", site(), &[("REACHER_URL", "https://reacher.test")]);
+        let (id, payload) = queue(&kit, &ws, &user, "bulk_enrich", json!({ "company_ids": [a, b, g, a, "nope"] })).await;
+        bulk_enrich_with(&ctx, &cfg(), &payload, BulkOpts { gap_ms: 0, ..Default::default() }).await.unwrap();
+        let st = state(&kit, &id).await;
+        assert_eq!(st["status"], "done", "{st}");
+        let r = &st["result"];
+        assert_eq!((r["total"].clone(), r["done"].clone(), r["failed"].clone(), r["skipped"].clone()), (json!(3), json!(3), json!(0), json!(0)), "{r}");
+        assert_eq!(r["people_added"], 6);
+        let runs = kit.owner("select count(*)::int as n from public.enrichment_runs where trigger = 'bulk' and status = 'done'", &[]).await;
+        assert_eq!(runs[0]["n"], 3);
+
+        let (id, payload) = queue(&kit, &ws, &user, "bulk_enrich", json!({ "company_ids": [] })).await;
+        bulk_enrich_with(&ctx, &cfg(), &payload, BulkOpts::default()).await.unwrap();
+        let st = state(&kit, &id).await;
+        assert_eq!((st["status"].clone(), st["error"].clone()), (json!("failed"), json!("Pick at least one company.")));
+    });
+}
+
+#[test]
+fn a_company_without_a_website_is_enriched_from_what_is_known() {
+    let Some(kit) = Kit::start() else { return };
+    tauri::async_runtime::block_on(async {
+        let (ws, user) = workspace(&kit, "nosite").await;
+        let co = company(&kit, &ws, "Nowhere Ltd", None).await;
+        let (ctx, _) = kit.ctx("enrich_company", FakeHttp::status(404), &[]);
+        let (id, payload) = queue(&kit, &ws, &user, "enrich_company", json!({ "company_id": co })).await;
+        enrich_company_with(&ctx, &cfg(), &payload).await.unwrap();
+        let st = state(&kit, &id).await;
+        assert_eq!(st["status"], "done", "{st}");
+        assert_eq!(st["result"]["message"], "Website not found. Found 0 people and 0 emails.");
+        let log = kit.owner("select source, ok, note from public.enrichment_log where company_id = $1::uuid order by id", &[json!(co)]).await;
+        assert_eq!(log[0]["source"], "website");
+        assert_eq!(log[0]["note"], "No website found: web search isn't set up to look for one. Enriched from registries and what's already known.");
+        let c = kit.owner("select enrichment->'website'->>'source' as w, enriched_at is not null as done from public.companies where id = $1::uuid", &[json!(co)]).await;
+        assert_eq!(c[0], json!({ "w": "not_found", "done": true }));
+
+        let (id, payload) = queue(&kit, &ws, &user, "enrich_company", json!({ "company_id": "x" })).await;
+        enrich_company_with(&ctx, &cfg(), &payload).await.unwrap();
+        assert_eq!(state(&kit, &id).await["error"], "company_id is required.");
+    });
+}
