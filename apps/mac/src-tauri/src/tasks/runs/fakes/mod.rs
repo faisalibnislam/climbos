@@ -116,6 +116,10 @@ impl FakeServices {
 
     fn dispatch(&self, method: &str, args: Vec<Value>, progress: Option<OnProgress>) -> Result<Value, String> {
         self.world().calls.push(json!([method, args]));
+        // native-runs-b1: calls the journeys scenarios need before the leads fakes are merged (reconcile at merge).
+        if let Some(r) = journeys::shared(self, method, &args) {
+            return r;
+        }
         let (area, verb) = method.split_once('.').unwrap_or((method, ""));
         match area {
             "leads" | "pipeline" | "outreach" | "partners" | "drafts" | "sender" => leads::call(self, area, verb, args, progress),

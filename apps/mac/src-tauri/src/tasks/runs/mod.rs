@@ -27,6 +27,8 @@ mod leads_tests;
 mod parity_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod journeys_tests;
 
 use std::sync::Arc;
 
