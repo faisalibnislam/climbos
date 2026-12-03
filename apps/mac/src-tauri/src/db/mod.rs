@@ -42,6 +42,12 @@ use values::{param_text, to_json, Raw, TextParam};
 pub const TX_IDLE: Duration = Duration::from_secs(60);
 /// A pooled connection unused this long is closed (each is a Postgres process of its own, ~20-30 MB).
 pub const POOL_IDLE: Duration = Duration::from_secs(30);
+/// A pooled connection older than this is closed instead of reused (when it is next idle or next asked for). A
+/// backend keeps what it grew while it worked: catalog and plan caches, and on macOS the freed malloc pages of its
+/// biggest queries, which stay in its footprint until the process ends (a backend that ran a re-score holds 20-30 MB
+/// of freed pages against ~10 MB in use). Replacing connections every few minutes keeps the pool's memory bounded
+/// during long sessions; a fresh connection costs a few milliseconds.
+pub const POOL_MAX_AGE: Duration = Duration::from_secs(5 * 60);
 /// The channels the service listens on from the start.
 pub const CHANNELS: [&str; 2] = ["climbos_jobs", "climbos_sync"];
 /// Prepared statements kept per connection before the cache is emptied (the interface builds many distinct ones).
@@ -233,7 +239,14 @@ pub async fn open(app: Option<AppHandle>, target: Target, max: usize) -> Result<
 pub async fn open_standalone(app: Option<AppHandle>, target: Target, max: usize) -> Result<Arc<Service>, DbError> {
     let mgr = Manager::from_config(target.config("climbos"), NoTls, ManagerConfig { recycling_method: RecyclingMethod::Fast });
     // Last in, first out: steady work reuses the same warm connection and the rest go idle and are closed (POOL_IDLE).
-    let pool = Pool::builder(mgr).max_size(max).queue_mode(deadpool_postgres::QueueMode::Lifo).build().map_err(|e| DbError::msg(format!("Couldn't set up database connections: {e}")))?;
+    // A connection past POOL_MAX_AGE is dropped when it is next handed out (the pool opens a fresh one instead); the
+    // idle reaper closes the ones nobody asks for.
+    let pool = Pool::builder(mgr)
+        .max_size(max)
+        .queue_mode(deadpool_postgres::QueueMode::Lifo)
+        .pre_recycle(deadpool_postgres::Hook::sync_fn(|_, metrics| if retire(metrics.age(), Duration::ZERO) { Err(deadpool_postgres::HookError::message("past its age")) } else { Ok(()) }))
+        .build()
+        .map_err(|e| DbError::msg(format!("Couldn't set up database connections: {e}")))?;
     // A first connection now, so a wrong setup shows at launch rather than on the first page.
     drop(pool.get().await?);
     let (notify, _) = broadcast::channel(256);
@@ -248,6 +261,12 @@ pub async fn open_standalone(app: Option<AppHandle>, target: Target, max: usize)
     svc.clone().start_listener(app, target).await?;
     svc.clone().start_idle_reaper();
     Ok(svc)
+}
+
+/// Whether a pooled connection of this age, unused for `idle`, should be closed rather than kept (POOL_IDLE,
+/// POOL_MAX_AGE).
+pub fn retire(age: Duration, idle: Duration) -> bool {
+    idle >= POOL_IDLE || age >= POOL_MAX_AGE
 }
 
 /// Whether a statement is one whose row count PGlite reports (INSERT, UPDATE, DELETE, MERGE, COPY), looking past
@@ -642,7 +661,7 @@ impl Service {
         tauri::async_runtime::spawn(async move {
             loop {
                 tokio::time::sleep(Duration::from_secs(5)).await;
-                self.pool.retain(|_, m| m.last_used() < POOL_IDLE);
+                self.pool.retain(|_, m| !retire(m.age(), m.last_used()));
                 let ids: Vec<String> = {
                     let txs = self.txs.lock().await;
                     let mut stale = Vec::new();
@@ -726,5 +745,14 @@ mod tests {
     fn scripts_split_on_top_level_semicolons() {
         assert_eq!(split_counted("insert into t values (';'); select 1; update t set x = 2"), vec![true, false, true]);
         assert_eq!(split_counted("create function f() returns int as $$ begin; return 1; end $$ language plpgsql; delete from t"), vec![false, true]);
+    }
+
+    #[test]
+    fn pooled_connections_retire_when_idle_or_old() {
+        let s = Duration::from_secs;
+        assert!(!retire(s(60), s(1)));
+        assert!(retire(s(60), POOL_IDLE));
+        assert!(retire(POOL_MAX_AGE, Duration::ZERO));
+        assert!(!retire(POOL_MAX_AGE - s(1), POOL_IDLE - s(1)));
     }
 }

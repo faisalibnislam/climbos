@@ -148,6 +148,8 @@ max_locks_per_transaction = 1024\n\
 shared_buffers = 64MB\n\
 work_mem = 8MB\n\
 maintenance_work_mem = 64MB\n\
+# The bundled server is built without LLVM; saying so keeps the planner from costing JIT for big queries.\n\
+jit = off\n\
 autovacuum = on\n\
 checkpoint_timeout = 5min\n\
 max_wal_size = 512MB\n\
@@ -632,6 +634,7 @@ mod tests {
         assert!(s.contains("unix_socket_directories = '/tmp/x'"));
         assert!(s.contains("shared_buffers = 64MB"));
         assert!(s.contains("max_connections = 30"));
+        assert!(s.contains("jit = off"));
         assert!(!HBA.contains("host"));
     }
 
