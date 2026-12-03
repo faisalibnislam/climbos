@@ -165,6 +165,29 @@ describe("ManualRunDialog", () => {
     expect(refresh).toHaveBeenCalled();
   });
 
+  it("runs again on only the records that didn't finish, after a fresh estimate", async () => {
+    const user = userEvent.setup();
+    jobs.byId.set("est-1", estimate({ targets: 3, toRun: 3 }));
+    const target = { company_ids: ["c1", "c2", "c3"] };
+    const r = open({ target, what: "3 companies", count: 3 });
+    await user.click(await screen.findByRole("button", { name: "Enrich 3" }));
+    const item = (ref: string, status: "updated" | "failed" | "capped") => ({ ref, label: ref, paid: {}, outcomes: [{ part: "website" as const, status, text: `${ref} ${status}` }] });
+    const result: RunResult = {
+      kind: "enrich",
+      message: "Enrichment done: 1 updated, 2 failed.",
+      totals: { targets: 3, updated: 1, unchanged: 0, allFresh: 0, failed: 2, freshParts: 0, paidOffParts: 0, paid: {}, newSignals: 0 },
+      paid_used: {},
+      include_paid: false,
+      items: [item("company:c1", "updated"), item("company:c2", "failed"), item("company:c3", "capped")],
+    };
+    jobs.byId.set("run-2", { state: "done", result });
+    r.rerender(<ManualRunDialog open onOpenChange={() => {}} slug="fixture" kind="enrich" target={target} what="3 companies" count={3} canPay />);
+    await user.click(screen.getByRole("button", { name: "Run again on the 2 that didn't finish" }));
+    // A new estimate on just those two; the one that worked isn't run again.
+    await waitFor(() => expect(actions.startManualRun).toHaveBeenLastCalledWith(expect.objectContaining({ dryRun: true, target: { company_ids: ["c2", "c3"] } })));
+    expect(screen.getByRole("dialog").textContent).toContain("Enrich: the 2 that didn't finish");
+  });
+
   it("Directory people: says the record is updated for the whole team, not added to leads", async () => {
     jobs.byId.set("est-1", estimate());
     open({ target: { person_ids: [7] }, what: "Fixture Person" });

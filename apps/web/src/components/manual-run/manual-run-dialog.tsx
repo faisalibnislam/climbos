@@ -55,8 +55,13 @@ export type ManualRunDialogProps = {
   canPay: boolean;
 };
 
-export function ManualRunDialog({ open, onOpenChange, slug, kind, target, what, count, canPay }: ManualRunDialogProps) {
+export function ManualRunDialog({ open, onOpenChange, slug, kind, target: asked, what: askedWhat, count: askedCount, canPay }: ManualRunDialogProps) {
   const router = useRouter();
+  // "Run again on the ones that didn't finish": the same dialog, on just those records (a fresh estimate first).
+  const [leftOver, setLeftOver] = useState<{ target: ManualTarget; count: number } | null>(null);
+  const target = leftOver?.target ?? asked;
+  const count = leftOver ? leftOver.count : askedCount;
+  const what = leftOver ? `the ${leftOver.count === 1 ? "one" : leftOver.count.toLocaleString("en-GB")} that didn't finish` : askedWhat;
   const [force, setForce] = useState(false);
   const [paid, setPaid] = useState(false);
   const [estimateId, setEstimateId] = useState<string | null>(null);
@@ -88,9 +93,9 @@ export function ManualRunDialog({ open, onOpenChange, slug, kind, target, what, 
       live = false;
       clearTimeout(slow);
     };
-    // The target is set when the dialog opens; its identity changes on every render of the caller.
+    // The target is set when the dialog opens (or a left-over run is picked); its identity changes on every render of the caller.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, force, slug, kind, runId]);
+  }, [open, force, slug, kind, runId, leftOver]);
 
   // When a run on this page ends (done, or failed after some records were saved), every view showing those
   // records reloads: the page's loaders, and views that keep their own state (Find's results and person sheet).
@@ -102,6 +107,7 @@ export function ManualRunDialog({ open, onOpenChange, slug, kind, target, what, 
   }, [run, runId, router]);
 
   const reset = () => {
+    setLeftOver(null);
     setRunId(null);
     setEstimateId(null);
     setPaid(false);
@@ -207,7 +213,15 @@ export function ManualRunDialog({ open, onOpenChange, slug, kind, target, what, 
           ) : (
             <div className="mt-4 flex flex-col gap-3">
               {run.state === "done" ? (
-                <RunSummary result={run.result as RunResult} />
+                <RunSummary
+                  result={run.result as RunResult}
+                  onRunLeftOver={(t, c) => {
+                    setRunId(null);
+                    setEstimateId(null);
+                    setError(null);
+                    setLeftOver({ target: t, count: c });
+                  }}
+                />
               ) : background ? (
                 <>
                   <JobProgressPanel job={run} title={title} stages={RUN_STAGES[kind]} compact />
