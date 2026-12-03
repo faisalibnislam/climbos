@@ -69,6 +69,12 @@ export type GateCase = {
    * `run` to show the reference passes the production checks and scores high.
    */
   referenceAnswer(): string;
+  /**
+   * The case as data, for the Mac app's Rust gate (gate-export.test.ts writes
+   * them to src-tauri/src/models/gate/cases.json): `input` is what the
+   * feature's production call is given, `ref` the rubric's reference.
+   */
+  data(): Promise<{ input: unknown; ref: unknown }>;
 };
 
 // ---------------------------------------------------------------------------
@@ -173,6 +179,7 @@ function planExplainCase(businessId: string, ref: ExplainRef): GateCase {
     feature: "plan_explain",
     id: `plan_explain:${b.id}`,
     run: (model) => AI_ENGINE_CALLS.plan_explain({ target: b.id, plan: planOf(b), profile: b.profile }, model),
+    data: async () => ({ input: { target: b.id, plan: planOf(b), profile: b.profile }, ref }),
     score(output) {
       const o = obj(output);
       const summary = typeof o.summary === "string" ? o.summary : null;
@@ -211,6 +218,7 @@ function howToCase(businessId: string, key: string, points: readonly Point[], st
     feature: "plan_howto",
     id: `plan_howto:${b.id}:${key}`,
     run: (model) => AI_ENGINE_CALLS.plan_howto({ target: `${b.id}--${key}`, item: itemOf(b, key), profile: b.profile }, model),
+    data: async () => ({ input: { target: `${b.id}--${key}`, item: itemOf(b, key), profile: b.profile }, ref: { points } }),
     score(output) {
       const s = strings(obj(output).steps);
       return coverage(s.join("\n"), points) * (s.length >= 3 ? 1 : 0.5);
@@ -271,6 +279,10 @@ function themesCase(id: string, items: FeedbackInput[], points: readonly Point[]
     run: (model) => {
       const { prompt, allowedSource } = themesInput(items);
       return AI_ENGINE_CALLS.insights_themes({ target: id, prompt, allowedSource, maxChars: 900, maxSentences: 5 }, model);
+    },
+    async data() {
+      const { prompt, allowedSource } = themesInput(items);
+      return { input: { target: id, prompt, allowedSource, maxChars: 900, maxSentences: 5 }, ref: { points, forbidden } };
     },
     score(output) {
       const t = textOf(obj(output).text);
@@ -347,6 +359,7 @@ function briefCase(businessId: string, ref: BriefRef, points: { factIds: string[
     feature: "strategist_brief",
     id: `strategist_brief:${b.id}`,
     run: (model) => AI_ENGINE_CALLS.strategist_brief({ target: b.id, brief: buildBrief(briefInput(b)), business: b.profile.offerings, goal: b.profile.goal }, model),
+    data: async () => ({ input: { target: b.id, brief: buildBrief(briefInput(b)), business: b.profile.offerings, goal: b.profile.goal }, ref }),
     score(output) {
       const pts = (Array.isArray(obj(output).points) ? (obj(output).points as unknown[]) : []).map(obj);
       const cited = new Set(pts.flatMap((p) => strings(p.factIds)));
@@ -414,6 +427,7 @@ function advisorCase(feature: "advisor_ask" | "advisor_refine", id: string, inpu
     feature,
     id: `${feature}:${id}`,
     run: (model) => AI_ENGINE_CALLS[feature]({ target: id, advisor: input }, model),
+    data: async () => ({ input: { target: id, advisor: input }, ref }),
     score(output) {
       const answer = obj(obj(output).answer);
       const list = Array.isArray(answer.recommendations) ? (answer.recommendations as unknown[]) : [];
@@ -555,6 +569,12 @@ function plannerCase(id: string, recipe: string, facts: PlanFacts, fields: Recor
       const defaults = await r.defaults({ facts, data: {} as PlanData, now: BENCH_NOW });
       return AI_ENGINE_CALLS.playbook_plan({ target: recipe, recipe, defaults, facts }, model);
     },
+    async data() {
+      const r = recipeFor(recipe);
+      if (!r?.planner) throw new Error(`${recipe} has no planner`);
+      const defaults = await r.defaults({ facts, data: {} as PlanData, now: BENCH_NOW });
+      return { input: { target: recipe, recipe, defaults, facts }, ref: { fields } };
+    },
     score(output) {
       const a = obj(obj(output).answer);
       return mean(Object.entries(fields).map(([k, f]) => fieldScore(a[k], f)));
@@ -609,13 +629,16 @@ const PLAYBOOK_PLAN: GateCase[] = [
 
 type DraftLike = { subject?: unknown; body?: unknown };
 
-function emailCase(id: string, call: (model: LanguageModel) => ReturnType<typeof draftEmail>, points: readonly Point[], answer: { subject: string; body: string }, minBody = 150): GateCase {
+/** The writer a run asks: a personal email (draftEmail) or a journey email (draftJourneyEmail). */
+type EmailWriter = { kind: "draft"; input: DraftInput } | { kind: "journeyEmail"; input: JourneyDraftInput };
+
+function emailCase(id: string, writer: EmailWriter, points: readonly Point[], answer: { subject: string; body: string }, minBody = 150): GateCase {
   return {
     feature: "playbook_draft",
     id: `playbook_draft:${id}`,
     async run(model) {
       // makeRunDrafter (apps/worker/src/ai.ts): the draft is the output.
-      const d = await call(model);
+      const d = writer.kind === "draft" ? await draftEmail(writer.input, model) : await draftJourneyEmail(writer.input, model);
       return d.ok ? { ok: true, output: d.draft, usage: d.usage } : { ok: false, reason: d.reason, usage: d.usage, failure: d.failure };
     },
     score(output) {
@@ -623,6 +646,7 @@ function emailCase(id: string, call: (model: LanguageModel) => ReturnType<typeof
       const body = typeof d.body === "string" ? d.body : "";
       return coverage(`${typeof d.subject === "string" ? d.subject : ""}\n${body}`, points) * longEnough(body, minBody);
     },
+    data: async () => ({ input: writer, ref: { points, minBody } }),
     referenceAnswer: () => json(answer),
   };
 }
@@ -669,19 +693,19 @@ const welcomeRidgeline: JourneyDraftInput = {
 };
 
 const PLAYBOOK_DRAFT: GateCase[] = [
-  emailCase("prospect:acme-dental", (m) => draftEmail(acmeDental, m), [["Acme Dental"], ["emergency"], ["booking"]], {
+  emailCase("prospect:acme-dental", { kind: "draft", input: acmeDental }, [["Acme Dental"], ["emergency"], ["booking"]], {
     subject: "Emergency bookings at Acme Dental",
     body: "Hi Ann,\n\nI saw Acme Dental offers emergency appointments in Austin. We build booking pages that fill empty chairs for dental clinics.\n\nWould a short call next week be useful? I'd be glad to show you how it works.",
   }),
-  emailCase("partner_intro:acme-dental", (m) => draftEmail({ ...acmeDental, kind: "partner_intro", extra: { referral_link: "https://climbos.app/l/ref-1a2b" } }, m), [["https://climbos.app/l/ref-1a2b"], ["Acme Dental"], ["refer"]], {
+  emailCase("partner_intro:acme-dental", { kind: "draft", input: { ...acmeDental, kind: "partner_intro", extra: { referral_link: "https://climbos.app/l/ref-1a2b" } } }, [["https://climbos.app/l/ref-1a2b"], ["Acme Dental"], ["refer"]], {
     subject: "Referrals between Acme Dental and Bright Smile",
     body: "Hi Ann,\n\nAcme Dental and Bright Smile serve the same people in Austin without competing. We could refer clients to each other: share https://climbos.app/l/ref-1a2b with anyone who needs a booking website.\n\nWould you be open to trying it?",
   }),
-  emailCase("prospect:fixture-factory", (m) => draftEmail(fixtureFactory, m), [["Fixture Factory"], ["ERP", "legacy"], ["Leeds"]], {
+  emailCase("prospect:fixture-factory", { kind: "draft", input: fixtureFactory }, [["Fixture Factory"], ["ERP", "legacy"], ["Leeds"]], {
     subject: "Your ERP change at Fixture Factory",
     body: "Hi Fixture,\n\nI saw Fixture Factory Ltd is replacing its legacy ERP system with a new platform and hiring 2 roles in Leeds. We run ERP rollouts for manufacturing companies replacing a legacy system.\n\nWould a short call to compare notes be useful?",
   }),
-  emailCase("journey:review-request", (m) => draftJourneyEmail(reviewRequest, m), [["{{link}}"], ["review"], ["{{firstName}}"]], {
+  emailCase("journey:review-request", { kind: "journeyEmail", input: reviewRequest }, [["{{link}}"], ["review"], ["{{firstName}}"]], {
     subject: "How was your visit?",
     // packages/runs/src/journeys.test.ts's accepted body.
     body: "Hi {{firstName}},\n\nThank you for visiting Bright Smile. Would you leave us a short review? It helps other families find us: {{link}}\n\n{{business}}",
@@ -689,7 +713,7 @@ const PLAYBOOK_DRAFT: GateCase[] = [
     // Journey emails are short by design (JOURNEY_MIN_BODY is 80).
     100,
   ),
-  emailCase("journey:welcome-us-ecom-coffee", (m) => draftJourneyEmail(welcomeRidgeline, m), [["{{link}}"], ["thank"], ["coffee", "subscription"]], {
+  emailCase("journey:welcome-us-ecom-coffee", { kind: "journeyEmail", input: welcomeRidgeline }, [["{{link}}"], ["thank"], ["coffee", "subscription"]], {
     subject: "Thank you from {{business}}",
     body: "Hi {{firstName}},\n\nThank you for choosing {{business}}. We hope you enjoy your small-batch coffee beans.\n\nYou can manage your subscription and find everything else here: {{link}}\n\nIf you have a question, just reply to this email. A real person reads every one.\n\n{{business}}",
     },
@@ -712,6 +736,7 @@ function titleCase(id: string, input: TitleInput, points: readonly Point[], answ
     score(output) {
       return coverage(textOf(output), points);
     },
+    data: async () => ({ input, ref: { points } }),
     referenceAnswer: () => json(answer),
   };
 }
@@ -771,6 +796,7 @@ function labelCase(id: string, reply: string, label: string): GateCase {
     feature: "outreach_label",
     id: `outreach_label:${id}`,
     run: (model) => outreachLabelCall({ reply, labels: LABELS })(model),
+    data: async () => ({ input: { reply, labels: LABELS }, ref: { label } }),
     score: (output) => (output === label ? 1 : 0),
     referenceAnswer: () => label,
   };
@@ -803,6 +829,7 @@ function outreachDraftCase(id: string, context: DraftContext, points: readonly P
     feature: "outreach_draft",
     id: `outreach_draft:${id}`,
     run: (model) => outreachDraftCall(context)(model),
+    data: async () => ({ input: context, ref: { points, forbidden } }),
     score(output) {
       const t = typeof output === "string" ? output : "";
       return coverage(t, points) * longEnough(t, 40) * clean(t, forbidden);
@@ -839,6 +866,8 @@ function firstLineCase(id: string, facts: Record<string, string>, points: readon
     feature: "outreach_first_line",
     id: `outreach_first_line:${id}`,
     run: (model) => outreachFirstLineCall(facts)(model),
+    // In order (the prompt lists them as given), as [key, value] pairs.
+    data: async () => ({ input: Object.entries(facts), ref: { points } }),
     score(output) {
       const t = typeof output === "string" ? output : "";
       return coverage(t, points) * (t.split(/\s+/).filter(Boolean).length >= 6 ? 1 : 0.5);
@@ -899,6 +928,7 @@ function intentCase(id: string, input: IntentMatchInput, ref: IntentRef, answer:
       const r = await matchIntent(input, model);
       return r.ok ? { ok: true, output: { need: r.need, headlines: r.headlines }, usage: r.usage } : { ok: false, reason: r.reason, usage: r.usage, failure: r.failure };
     },
+    data: async () => ({ input, ref }),
     score(output) {
       if (!output || typeof output !== "object") return 0;
       const o = obj(output);
@@ -1011,6 +1041,7 @@ function opportunityCase(id: string, input: ExplainInput, ref: OpportunityRef, a
       const r = await explainOpportunity(input, model);
       return r.ok ? { ok: true, output: r, usage: r.usage } : { ok: false, reason: r.reason, usage: r.usage, failure: r.failure };
     },
+    data: async () => ({ input, ref }),
     score(output) {
       const details = obj(obj(output).details);
       const problemIds = new Set(strings(obj(details.problem).evidence_ids));
@@ -1106,6 +1137,7 @@ function profileCase(id: string, pages: SourcePage[], expected: [string, string]
       const r = await suggestBusinessProfile(pages, model);
       return r.ok ? { ok: true, output: r.output.suggestions, usage: r.usage } : { ok: false, reason: r.reason, usage: r.usage, failure: r.failure };
     },
+    data: async () => ({ input: pages, ref: { expected } }),
     score(output) {
       const got = Array.isArray(output) ? (output as ProfileSuggestion[]) : [];
       const text = (s: ProfileSuggestion) => lower(JSON.stringify(s.value));

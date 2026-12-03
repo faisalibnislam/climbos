@@ -33,7 +33,7 @@ pub struct LlmQueue {
 }
 
 impl LlmQueue {
-    async fn enter(&self, interactive: bool) {
+    pub async fn enter(&self, interactive: bool) {
         let rx = {
             let mut st = self.state.lock().unwrap_or_else(|e| e.into_inner());
             if !st.0 {
@@ -48,7 +48,7 @@ impl LlmQueue {
         let _ = rx.await;
     }
 
-    fn leave(&self) {
+    pub fn leave(&self) {
         let mut st = self.state.lock().unwrap_or_else(|e| e.into_inner());
         // Hand the turn straight to the next waiter (busy stays true), or free it.
         while let Some((_, tx)) = st.1.pop_front() {
@@ -190,12 +190,17 @@ impl Model for LocalModel {
     }
 }
 
-/// The app's port, once native-models' manager runs (it starts with native PostgreSQL).
-pub fn app_port() -> Option<Arc<dyn LocalAi>> {
+/// The app's one queue for local answers (the router's calls and the models manager's quality gate).
+pub fn app_queue() -> Arc<LlmQueue> {
     use std::sync::OnceLock;
     static QUEUE: OnceLock<Arc<LlmQueue>> = OnceLock::new();
+    QUEUE.get_or_init(Default::default).clone()
+}
+
+/// The app's port, once native-models' manager runs (it starts with native PostgreSQL).
+pub fn app_port() -> Option<Arc<dyn LocalAi>> {
     let manager = crate::native_models::manager()?;
-    Some(Arc::new(ModelsPort { manager, queue: QUEUE.get_or_init(Default::default).clone() }))
+    Some(Arc::new(ModelsPort { manager, queue: app_queue() }))
 }
 
 #[cfg(test)]
