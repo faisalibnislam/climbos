@@ -11,7 +11,7 @@ import { useRouter } from "next/navigation";
 import { addSelectedToList } from "@/app/leads-enrich-actions";
 import { addPeople, createCampaignDraft } from "@/app/outreach-campaign-actions";
 import { Button, inputClass, toast } from "@/components/ui";
-import { buttonClass, layerClass, popupClass } from "@/components/ui/styles";
+import { buttonClass, layerClass, triggerCollision, popupClass } from "@/components/ui/styles";
 import { IconChevronDown } from "@/components/icons";
 import { SelectionRunBar } from "@/components/manual-run/selection";
 import { ProgressBar } from "@/components/progress";
@@ -82,8 +82,8 @@ export function PickerPopover({
         {label} <IconChevronDown className="size-4 text-fg-3" />
       </Popover.Trigger>
       <Popover.Portal>
-        <Popover.Positioner className={layerClass} side="top" align="end" sideOffset={6} collisionPadding={12}>
-          <Popover.Popup className={`${popupClass} flex w-[min(300px,calc(100vw-24px))] flex-col gap-2 p-3`}>
+        <Popover.Positioner className={layerClass} collisionAvoidance={triggerCollision} side="top" align="end" sideOffset={6} collisionPadding={12}>
+          <Popover.Popup className={`${popupClass} flex max-h-[var(--available-height)] w-[min(300px,calc(100vw-24px))] flex-col gap-2 overflow-y-auto p-3`}>
             <Popover.Title className="text-section-title">{title}</Popover.Title>
             {hint ? <p className="text-meta text-fg-2">{hint}</p> : null}
             {items.length ? (

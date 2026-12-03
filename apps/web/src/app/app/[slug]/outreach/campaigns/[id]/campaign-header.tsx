@@ -6,6 +6,7 @@ import { useActionState, useState, useTransition } from "react";
 import type { FormState } from "@/app/actions";
 import { cancelCampaign, requestCampaignApproval, setCampaignPaused } from "@/app/outreach-campaign-actions";
 import { Button, toast, useConfirm } from "@/components/ui";
+import { LinkTabs } from "@/components/ui/link-tabs";
 
 const TABS = [
   { href: "", label: "Overview" },
@@ -15,30 +16,11 @@ const TABS = [
   { href: "/settings", label: "Settings" },
 ];
 
-/** The campaign's sections, as links flush with the header divider. */
+/** The campaign's sections, as page tabs flush with the header divider. */
 export function CampaignTabs({ slug, id }: { slug: string; id: string }) {
   const path = usePathname();
   const base = `/app/${slug}/outreach/campaigns/${id}`;
-  return (
-    <div className="-mx-4 overflow-x-auto px-4 [scrollbar-width:none] sm:-mx-6 sm:px-6 [&::-webkit-scrollbar]:hidden">
-      <nav aria-label="Campaign" className="-mb-px flex w-max gap-1">
-        {TABS.map((t) => {
-          const to = base + t.href;
-          const active = t.href === "" ? path === base : path.startsWith(to);
-          return (
-            <Link
-              key={t.label}
-              href={to}
-              aria-current={active ? "page" : undefined}
-              className={`flex h-9 items-center border-b-2 px-2 text-ui transition-colors duration-150 ${active ? "border-fg text-fg" : "border-transparent text-fg-2 hover:text-fg"}`}
-            >
-              {t.label}
-            </Link>
-          );
-        })}
-      </nav>
-    </div>
-  );
+  return <LinkTabs aria-label="Campaign" items={TABS.map((t) => ({ href: base + t.href, label: t.label, active: t.href === "" ? path === base : path.startsWith(base + t.href) }))} />;
 }
 
 /** Send for approval (drafts), pause or resume (approved), cancel (behind a confirmation). */

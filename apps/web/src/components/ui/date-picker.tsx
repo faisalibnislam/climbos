@@ -5,7 +5,7 @@ import { Popover } from "@base-ui/react/popover";
 import { lazy, Suspense, useMemo, useRef, useState } from "react";
 import { formatDate, parseISODate, parseTime, timeSteps, toISODate } from "./dates";
 import { HiddenValue } from "./hidden-value";
-import { controlHeight, itemClass, layerClass, popupClass, triggerClass, triggerIconClass, type ControlSize } from "./styles";
+import { controlHeight, itemClass, layerClass, triggerCollision, popupClass, triggerClass, triggerIconClass, type ControlSize } from "./styles";
 import { IconCalendar, IconClock } from "@/components/icons";
 
 // The calendar (react-day-picker) loads when a date picker first opens, so
@@ -77,8 +77,8 @@ export function DatePicker({
           <IconCalendar className={triggerIconClass} />
         </Popover.Trigger>
         <Popover.Portal>
-          <Popover.Positioner className={layerClass} sideOffset={4} align="start" collisionPadding={8}>
-            <Popover.Popup className={`${popupClass} p-3`} initialFocus={false} aria-label="Choose a date">
+          <Popover.Positioner className={layerClass} collisionAvoidance={triggerCollision} sideOffset={4} align="start" collisionPadding={8}>
+            <Popover.Popup className={`${popupClass} max-h-[var(--available-height)] overflow-y-auto p-3`} initialFocus={false} aria-label="Choose a date">
               <Suspense fallback={calendarFallback}>
                 <Calendar
                   selected={selected}

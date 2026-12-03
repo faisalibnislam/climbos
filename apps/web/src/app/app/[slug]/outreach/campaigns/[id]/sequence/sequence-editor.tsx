@@ -1,30 +1,36 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 import { MAX_STEPS, OUTREACH_VARIABLES, stepsProblem, waitLabel, type OutreachFooter, type OutreachVars, type PersonalMessage } from "@climbos/leads/outreach";
 import { preSendChecks, renderEmail, spintaxProblem, variantsOf, VARIANT_KEYS, type CampaignStep, type Variant, type VariantKey } from "@climbos/outreach";
 import { saveSteps } from "@/app/outreach-campaign-actions";
-import { Button, Card, DropdownMenu, MenuItem, NumberInput, Pill, Select, Switch, inputClass, segmentItemClass, segmentListClass, segmentActiveClass, textareaClass } from "@/components/ui";
+import { Button, Card, DropdownMenu, MenuItem, NumberInput, Pill, Select, Switch, segmentItemClass, segmentListClass, segmentActiveClass } from "@/components/ui";
 import { SaveStatus, useAutosave } from "@/components/autosave";
+import { VARIABLE_LABEL } from "./merge-tokens";
+import { TokenField, type TokenFieldHandle } from "./token-field";
 
 export type PreviewPerson = { id: string; label: string; vars: OutreachVars; message: PersonalMessage | null };
 export type VariantResults = Record<number, { key: string; sent: number; replies: number; positive: number }[]>;
 
-const VARIABLE_LABEL: Record<string, string> = {
-  first_name: "First name",
-  last_name: "Last name",
-  full_name: "Full name",
-  company: "Company",
-  title: "Job title",
-  website: "Website",
-  city: "City",
-  first_line: "Personal first line (AI)",
-};
 const FALLBACK: Record<string, string> = { first_name: "there", company: "your team", full_name: "there", city: "your area" };
+
+/** Who the preview shows before anyone is in the campaign: a sample person, and someone with no details (the fallbacks). */
+export const SAMPLE_PEOPLE: PreviewPerson[] = [
+  {
+    id: "sample",
+    label: "Sample: Ada Lovelace",
+    vars: { first_name: "Ada", last_name: "Lovelace", full_name: "Ada Lovelace", company: "Analytical Engines", title: "Head of Operations", website: "analyticalengines.example", city: "London" },
+    message: null,
+  },
+  { id: "blank", label: "Someone with no details", vars: {}, message: null },
+];
 
 const STARTER: CampaignStep[] = [{ subject: "Quick question for {{company|your team}}", body: "Hi {{first_name|there}},\n\n" }];
 
 type Field = { step: number; variant: VariantKey; part: "subject" | "body" };
+
+/** The syntax Personalise puts in for a field, with its usual fallback. */
+export const mergeTagFor = (v: string) => (FALLBACK[v] ? `{{${v}|${FALLBACK[v]}}}` : `{{${v}}}`);
 
 /** The sequence: step cards with waits between them, versions A to E per step, a live preview. */
 export function SequenceEditor({
@@ -46,10 +52,15 @@ export function SequenceEditor({
   results: VariantResults;
   winners: Record<string, string | null>;
 }) {
+  const sampled = people.length === 0;
+  const previewPeople = sampled ? SAMPLE_PEOPLE : people;
   const [steps, setSteps] = useState<CampaignStep[]>(initial.length ? initial : STARTER);
   const [active, setActive] = useState<Record<number, VariantKey>>({});
-  const [personId, setPersonId] = useState(people[0]?.id ?? "");
-  const focused = useRef<{ field: Field; el: HTMLInputElement | HTMLTextAreaElement } | null>(null);
+  const [personId, setPersonId] = useState(previewPeople[0]?.id ?? "");
+  // The subject and message fields on screen, by "step-part", and the one last typed in.
+  const fields = useRef(new Map<string, TokenFieldHandle>());
+  const lastField = useRef<string | null>(null);
+  const uid = useId();
   const auto = useAutosave<CampaignStep[]>({
     initial: initial.length ? initial : STARTER,
     delay: 1200,
@@ -81,18 +92,15 @@ export function SequenceEditor({
     return (part === "subject" ? v?.subject : v?.body) ?? "";
   };
 
-  const insert = (tag: string) => {
-    const f = focused.current;
-    if (!f || readOnly) return;
-    const { el, field } = f;
-    const start = el.selectionStart ?? el.value.length;
-    const end = el.selectionEnd ?? start;
-    const value = `${el.value.slice(0, start)}${tag}${el.value.slice(end)}`;
-    setText(field, value);
-    requestAnimationFrame(() => {
-      el.focus();
-      el.setSelectionRange(start + tag.length, start + tag.length);
-    });
+  // Personalise puts the field where the person was last typing in this step, or at the end of its message.
+  const insert = (n: number, tag: string) => {
+    if (readOnly) return;
+    const key = lastField.current?.startsWith(`${n}-`) ? lastField.current : `${n}-body`;
+    fields.current.get(key)?.insert(tag);
+  };
+  const bind = (key: string) => (h: TokenFieldHandle | null) => {
+    if (h) fields.current.set(key, h);
+    else fields.current.delete(key);
   };
 
   const addVariant = (n: number) => {
@@ -117,7 +125,7 @@ export function SequenceEditor({
     );
   };
 
-  const person = people.find((p) => p.id === personId) ?? null;
+  const person = previewPeople.find((p) => p.id === personId) ?? null;
   const unsubscribeUrl = "https://climbos.app/u/preview";
   const previewFooter = { senderName: footer.senderName || "Your name", postalAddress: footer.postalAddress || "Your postal address (add it in Business profile)" };
   const rendered = useMemo(
@@ -134,7 +142,7 @@ export function SequenceEditor({
       <div className="flex min-w-0 flex-col">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <p className="text-ui text-fg-2">
-            {readOnly ? "The approved emails." : "Your changes save as you type."} Write {"{a|b}"} to vary words between people.
+            {readOnly ? "The approved emails." : "Your changes save as you type. Click a blue field to change it."}
           </p>
           {!readOnly ? <SaveStatus state={auto.state} onRetry={() => void auto.retry()} /> : null}
         </div>
@@ -193,7 +201,7 @@ export function SequenceEditor({
                         }
                       >
                         {OUTREACH_VARIABLES.map((v) => (
-                          <MenuItem key={v} onClick={() => insert(FALLBACK[v] ? `{{${v}|${FALLBACK[v]}}}` : `{{${v}}}`)}>
+                          <MenuItem key={v} onClick={() => insert(n, mergeTagFor(v))}>
                             {VARIABLE_LABEL[v] ?? v}
                           </MenuItem>
                         ))}
@@ -276,33 +284,42 @@ export function SequenceEditor({
                   </dl>
                 ) : null}
 
-                <label className="flex flex-col gap-1.5">
-                  <span className="text-ui font-medium">Subject{n > 0 ? " (optional)" : ""}</span>
-                  <input
+                <div className="flex flex-col gap-1.5">
+                  <span id={`${uid}-${n}-subject`} className="text-ui font-medium">
+                    Subject{n > 0 ? " (optional)" : ""}
+                  </span>
+                  <TokenField
+                    ref={bind(`${n}-subject`)}
+                    labelledBy={`${uid}-${n}-subject`}
                     value={textOf(n, k, "subject")}
                     disabled={readOnly}
                     maxLength={200}
-                    placeholder={n > 0 ? "Leave empty to reply in the same thread" : k === "A" ? "Quick question for {{company|your team}}" : "Same as version A"}
-                    onFocus={(e) => (focused.current = { field: { step: n, variant: k, part: "subject" }, el: e.currentTarget })}
-                    onChange={(e) => setText({ step: n, variant: k, part: "subject" }, e.target.value.replace(/[\r\n]+/g, " "))}
+                    placeholder={n > 0 ? "Leave empty to reply in the same thread" : k === "A" ? "Quick question for your team" : "Same as version A"}
+                    onFocus={() => (lastField.current = `${n}-subject`)}
+                    onChange={(v) => setText({ step: n, variant: k, part: "subject" }, v)}
                     onBlur={() => void auto.flush()}
-                    className={inputClass}
                   />
-                </label>
-                <label className="flex flex-col gap-1.5">
-                  <span className="text-ui font-medium">Message</span>
-                  <textarea
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <span id={`${uid}-${n}-body`} className="text-ui font-medium">
+                    Message
+                  </span>
+                  <TokenField
+                    ref={bind(`${n}-body`)}
+                    labelledBy={`${uid}-${n}-body`}
+                    describedBy={`${uid}-${n}-body-note`}
+                    multiline
                     value={textOf(n, k, "body")}
                     disabled={readOnly}
                     maxLength={5000}
-                    rows={8}
-                    onFocus={(e) => (focused.current = { field: { step: n, variant: k, part: "body" }, el: e.currentTarget })}
-                    onChange={(e) => setText({ step: n, variant: k, part: "body" }, e.target.value)}
+                    onFocus={() => (lastField.current = `${n}-body`)}
+                    onChange={(v) => setText({ step: n, variant: k, part: "body" }, v)}
                     onBlur={() => void auto.flush()}
-                    className={`${textareaClass} resize-none`}
                   />
-                  <span className="text-xs text-fg-2">Your signature, postal address and a one-click unsubscribe line are added to every email.</span>
-                </label>
+                  <span id={`${uid}-${n}-body-note`} className="text-xs text-fg-2">
+                    Your signature, postal address and a one-click unsubscribe line are added to every email.
+                  </span>
+                </div>
                 {checks.length ? (
                   <ul className="flex flex-col gap-1">
                     {checks.map((c) => (
@@ -329,11 +346,8 @@ export function SequenceEditor({
         <Card className="flex flex-col gap-3 p-4">
           <div className="flex flex-col gap-1.5">
             <h3 className="text-body font-semibold">Preview</h3>
-            {people.length ? (
-              <Select aria-label="Preview as" value={personId} onValueChange={setPersonId} options={people.map((p) => ({ value: p.id, label: `Preview as: ${p.label}`, textValue: p.label }))} />
-            ) : (
-              <p className="text-xs text-fg-2">Add people to see their own emails. This shows the fallbacks for now.</p>
-            )}
+            <Select aria-label="Preview as" value={personId} onValueChange={setPersonId} options={previewPeople.map((p) => ({ value: p.id, label: `Preview as: ${p.label}`, textValue: p.label }))} />
+            {sampled ? <p className="text-xs text-fg-2">No one is in this campaign yet, so this uses a sample person.</p> : null}
           </div>
           {rendered.map((r, n) => (
             <div key={n} className="flex flex-col gap-1 border-t border-line pt-3">
@@ -344,7 +358,7 @@ export function SequenceEditor({
               </p>
               {"missing" in r ? (
                 <p className="text-xs text-red">
-                  {person ? `${person.label} has no ${r.missing.map((m) => VARIABLE_LABEL[m]?.toLowerCase() ?? m).join(", ")}.` : `Missing ${r.missing.join(", ")}.`} Add a fallback, like {"{{first_name|there}}"}.
+                  {person ? `${person.label} has no ${r.missing.map((m) => VARIABLE_LABEL[m]?.toLowerCase() ?? m).join(", ")}.` : `No ${r.missing.map((m) => VARIABLE_LABEL[m]?.toLowerCase() ?? m).join(", ")} to fill in.`} Click that field in the email to add a fallback, like “there”.
                 </p>
               ) : (
                 <div className="rounded-chip bg-surface-2 p-3">

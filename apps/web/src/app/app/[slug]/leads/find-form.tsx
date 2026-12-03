@@ -2,6 +2,7 @@
 
 import { useMemo, useRef, useState } from "react";
 import { exclusionOf, whyCompany, type ProfileTargets } from "@climbos/leads/business-profile";
+import { displayAddress } from "@/lib/address-case";
 import { WhyLine } from "@/components/why-line";
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
@@ -222,7 +223,7 @@ export function FindForm({ model, fundingReady = false, directory = false, targe
                           </Tooltip>
                         ) : null}
                       </p>
-                      <p className="truncate text-meta text-fg-2">{[categoryLabel(c.category), c.address ?? c.city, licensedOn(c)].filter(Boolean).join(" · ")}</p>
+                      <p className="truncate text-meta text-fg-2">{[categoryLabel(c.category), displayAddress(c.address ?? c.city), licensedOn(c)].filter(Boolean).join(" · ")}</p>
                       <WhyLine text={whyOf(c)} />
                     </div>
                     {c.website ? (

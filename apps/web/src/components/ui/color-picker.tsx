@@ -3,7 +3,7 @@
 import { Popover } from "@base-ui/react/popover";
 import { useState } from "react";
 import { HiddenValue } from "./hidden-value";
-import { controlHeight, layerClass, popupClass, type ControlSize } from "./styles";
+import { controlHeight, layerClass, triggerCollision, popupClass, type ControlSize } from "./styles";
 import { Tooltip } from "./tooltip";
 
 /** A small palette that reads well on white and dark backgrounds. */
@@ -59,8 +59,8 @@ export function ColorPicker({
           </Popover.Trigger>
         </Tooltip>
         <Popover.Portal>
-          <Popover.Positioner className={layerClass} sideOffset={4} align="start" collisionPadding={8}>
-            <Popover.Popup className={`${popupClass} w-56 p-3`} aria-label={ariaLabel}>
+          <Popover.Positioner className={layerClass} collisionAvoidance={triggerCollision} sideOffset={4} align="start" collisionPadding={8}>
+            <Popover.Popup className={`${popupClass} max-h-[var(--available-height)] w-56 overflow-y-auto p-3`} aria-label={ariaLabel}>
               <div className="grid grid-cols-8 gap-1.5" role="group" aria-label="Colours">
                 {swatches.map((c) => (
                   <button

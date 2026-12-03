@@ -8,7 +8,7 @@ import { IconChevronLeft, IconCircleCheck, IconCirclePause, IconCloudSlash, Icon
 import { Button } from "@/components/ui";
 import { ProgressBar } from "@/components/progress";
 import { DropdownMenu, MenuItem } from "@/components/ui/menu";
-import { buttonClass, layerClass, popupClass } from "@/components/ui/styles";
+import { buttonClass, layerClass, triggerCollision, popupClass } from "@/components/ui/styles";
 import { toast } from "@/components/ui/toast";
 import { Tooltip } from "@/components/ui/tooltip";
 import {
@@ -136,7 +136,7 @@ export function SyncCenter() {
           </Popover.Trigger>
         </Tooltip>
         <Popover.Portal>
-          <Popover.Positioner className={layerClass} side="bottom" align="start" sideOffset={6} collisionPadding={8}>
+          <Popover.Positioner className={layerClass} collisionAvoidance={triggerCollision} side="bottom" align="start" sideOffset={6} collisionPadding={8}>
             <Popover.Popup className={`${popupClass} flex max-h-[min(640px,var(--available-height))] w-[380px] max-w-[calc(100vw-16px)] flex-col overflow-hidden`}>
               <Popover.Title className="sr-only">Sync status</Popover.Title>
               <SyncPanel status={status} reload={load} />

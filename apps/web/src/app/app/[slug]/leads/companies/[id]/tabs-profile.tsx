@@ -5,6 +5,7 @@ import type { CompanyFacts } from "@climbos/leads";
 import { describeRank, type RankRow } from "@climbos/seo/vitals";
 import Link from "next/link";
 import { Suspense } from "react";
+import { displayAddress } from "@/lib/address-case";
 import { DetailsList, Pill, Section, Tooltip } from "@/components/ui";
 import { CopyValue, EmailText } from "@/components/ui/copy-value";
 import { companyMatches, type CompanyMatches } from "@/lib/directory";
@@ -85,7 +86,7 @@ export function CompanyDataTab({ slug, c, canEdit, base }: TabProps) {
                   </span>
                 ) : null,
               },
-              { label: "Address", value: (c.address ?? c.city) ? <span className="flex flex-col"><span>{c.address ?? c.city}</span>{from("address")}</span> : null },
+              { label: "Address", value: (c.address ?? c.city) ? <span className="flex flex-col"><span>{displayAddress(c.address ?? c.city)}</span>{from("address")}</span> : null },
               { label: "Country", value: c.country ?? null },
               { label: "Category", value: c.category ? <span className="flex flex-col"><span>{c.category}</span>{from("category")}</span> : null },
               { label: "Notes", value: c.notes ? <span className="whitespace-pre-wrap break-words">{c.notes}</span> : null },
