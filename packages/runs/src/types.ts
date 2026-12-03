@@ -153,6 +153,8 @@ export type PlanFacts = {
   recommendation: { title: string; why: string; steps: string[]; question: string | null } | null;
   /** The latest website audit's top fixes. */
   auditItems: { title: string; why: string }[];
+  /** The growth plan item the run comes from (Make it happen on a website-check item; plan-items.ts). */
+  planItem?: PlanItemFacts | null;
   counts: {
     companies: number;
     contactsWithEmail: number;
@@ -162,6 +164,20 @@ export type PlanFacts = {
     /** climbOS landing pages (experiments playbook). */
     landingPages?: number;
   };
+};
+
+/** A growth plan item as the planner sees it: what it is and what the website check found for it. */
+export type PlanItemFacts = {
+  id: string;
+  /** plan_items.key, e.g. "seo-headings" or "issue-noindex". */
+  key: string;
+  title: string;
+  /** The check's problem codes behind it (from its evidence), in order. */
+  codes: string[];
+  /** The pages its evidence names (empty: every page with those problems). */
+  pages: string[];
+  /** Its own steps, for items without problem codes. */
+  steps: string[];
 };
 
 /** The latest site audit as the planner sees it: counts only. */

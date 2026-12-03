@@ -1,5 +1,6 @@
 //! packages/runs/src/recipes/site.ts: fix-broken-links-and-contact-details, fix-slowest-mobile-page,
-//! local-search-basics and rewrite-titles-for-searchers: each recipe's params schema and steps.
+//! local-search-basics, rewrite-titles-for-searchers and fix-what-the-site-check-found: each recipe's params schema and
+//! steps.
 
 use serde_json::{json, Map, Value};
 
@@ -93,9 +94,32 @@ fn steps_titles(p: &Value) -> Vec<StepSpec> {
     ]
 }
 
+const KEY_ISSUES: &str = "fix-what-the-site-check-found";
+
+fn parse_issues(v: &Value) -> Result<Value, String> {
+    parse_object(v, |o| {
+        obj(vec![
+            ("maxAgeDays", count(f(o, "maxAgeDays"), 0.0, 30.0, 7.0)),
+            ("fresh", one_of(f(o, "fresh"), YES_NO, "no")),
+            ("title", line(f(o, "title"), 120, "")),
+            ("codes", phrases(f(o, "codes"), 12, 60)),
+            ("pages", phrases(f(o, "pages"), 60, 300)),
+            ("tasks", phrases(f(o, "tasks"), 6, 200)),
+        ])
+    })
+}
+
+fn steps_issues(p: &Value) -> Vec<StepSpec> {
+    vec![
+        StepSpec::new("audit", "site.audit", json!({ "maxAgeDays": p["maxAgeDays"], "fresh": s(p, "fresh") == "yes" })),
+        StepSpec::new("brief", "site.issues_brief", json!({ "from": "audit", "title": p["title"], "codes": p["codes"], "pages": p["pages"], "tasks": p["tasks"] })),
+    ]
+}
+
 pub static RECIPES: &[Recipe] = &[
     Recipe { key: KEY_LINKS, parse: parse_links, steps: steps_links, checklist: false },
     Recipe { key: KEY_SPEED, parse: parse_speed, steps: steps_speed, checklist: false },
     Recipe { key: "local-search-basics", parse: parse_local, steps: steps_local, checklist: false },
     Recipe { key: "rewrite-titles-for-searchers", parse: parse_titles, steps: steps_titles, checklist: false },
+    Recipe { key: KEY_ISSUES, parse: parse_issues, steps: steps_issues, checklist: false },
 ];

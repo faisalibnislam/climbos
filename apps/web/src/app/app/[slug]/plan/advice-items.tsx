@@ -26,6 +26,8 @@ export async function AdviceItems({ slug, workspaceId, canEdit }: { slug: string
     .from("advisor_recommendations")
     .select("id, title, why, steps, module, effort, playbook_key, status, question_id, status_changed_at, playbook_runs(id, recommendation_id, status, params, guessed, checklist, job_request_id, playbook_key, title, created_at)")
     .eq("workspace_id", workspaceId)
+    // Growth plan items' own rows show on their items below, not here.
+    .is("plan_item_id", null)
     .or(`status.eq.planned,and(status.eq.done,status_changed_at.gte.${since})`)
     .order("status_changed_at", { ascending: false })
     .order("created_at", { referencedTable: "playbook_runs", ascending: false })
@@ -96,7 +98,7 @@ export async function AdviceItems({ slug, workspaceId, canEdit }: { slug: string
               className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line px-4 py-3 last:border-0 data-[status=dismissed]:hidden"
             >
               <div className="flex min-w-0 flex-1 basis-64 flex-col gap-0.5">
-                <Link href={`${base}/ask?q=${r.question_id}`} className="text-ui font-medium hover:underline">
+                <Link href={r.question_id ? `${base}/ask?q=${r.question_id}` : `${base}/plan`} className="text-ui font-medium hover:underline">
                   {r.title}
                 </Link>
                 <p className="line-clamp-1 text-meta text-fg-2">{r.why}</p>

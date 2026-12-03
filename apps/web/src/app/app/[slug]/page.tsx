@@ -13,6 +13,7 @@ import { DoThisNext, WaitingForYou } from "./overview-cards";
 import { effortLabel } from "./plan/plan-item-parts";
 import { RefreshWhileRunning } from "./plan/refresh-while-running";
 import { RunAuditForm } from "./plan/run-audit-form";
+import { loadPlanItemRuns } from "./plan/plan-item-run";
 import { ThisWeek } from "./this-week";
 import { HotThisWeek } from "./leads/intent/hot-this-week";
 import { IntelSummary } from "./intel-summary";
@@ -38,7 +39,7 @@ type Audit = {
   status: string;
   score: number | null;
   finished_at: string | null;
-  plan_items: { id: string; title: string; why: string; effort: keyof typeof effortLabel; status: string; rank: number }[] | null;
+  plan_items: { id: string; key: string; title: string; why: string; effort: keyof typeof effortLabel; status: string; rank: number }[] | null;
 };
 
 async function OverviewContent({ params }: { params: Promise<{ slug: string }> }) {
@@ -51,7 +52,7 @@ async function OverviewContent({ params }: { params: Promise<{ slug: string }> }
     supabase.from("approvals").select(PENDING_COLUMNS, { count: "exact" }).eq("workspace_id", ws.id).eq("status", "pending").order("created_at", { ascending: true }).limit(WAITING_SHOWN),
     supabase.rpc("credit_balance", { ws: ws.id }),
     // The newest audits with their plan items, so the plan needs no second round.
-    supabase.from("site_audits").select("id, status, score, finished_at, plan_items(id, title, why, effort, status, rank)").eq("workspace_id", ws.id).order("started_at", { ascending: false }).limit(3),
+    supabase.from("site_audits").select("id, status, score, finished_at, plan_items(id, key, title, why, effort, status, rank)").eq("workspace_id", ws.id).order("started_at", { ascending: false }).limit(3),
     myProfile(),
     myTimeZone(),
     supabase.rpc("workspace_member_profiles", { ws: ws.id }),
@@ -71,6 +72,8 @@ async function OverviewContent({ params }: { params: Promise<{ slug: string }> }
     .filter((i) => i.status === "suggested" || i.status === "accepted")
     .sort((a, b) => a.rank - b.rank)
     .slice(0, 3);
+  // Make it happen on the top items: their latest runs.
+  const topRuns = await loadPlanItemRuns(supabase, ws.id, top.map((i) => i.id));
   const siteUrl = profile?.website_url ?? "";
   const site = siteUrl.replace(/^https?:\/\//, "").replace(/\/$/, "");
   const canEdit = ws.role !== "viewer";
@@ -160,7 +163,7 @@ async function OverviewContent({ params }: { params: Promise<{ slug: string }> }
         <div className="grid items-start gap-section lg:grid-cols-2">
           <WaitingForYou slug={slug} cards={cards} total={waitingCount} canDecide={ws.role === "owner"} />
           <div className="flex min-w-0 flex-col gap-section">
-            {lastDone ? <DoThisNext slug={slug} items={top} /> : null}
+            {lastDone ? <DoThisNext slug={slug} items={top} runs={topRuns} canEdit={canEdit} /> : null}
             <Suspense fallback={<Skeleton className="h-48 rounded-card" />}>
               <ThisWeek slug={slug} workspaceId={ws.id} canEdit={canEdit} />
             </Suspense>

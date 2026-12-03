@@ -4,6 +4,7 @@
 //! landing pages are changed as drafts, and anything live waits for the owner's approval (request_page_publish).
 
 pub mod contact;
+pub mod issues;
 pub mod jsonld;
 pub mod landing;
 pub mod links;
@@ -861,6 +862,53 @@ async fn landing_titles_run(p: Value, ctx: ActionCtx) -> StepResult {
 
 // ---------------------------------------------------------------- the catalog
 
+// ---------------------------------------------------------------- site.issues_brief (fix-what-the-site-check-found)
+
+fn parse_issues_brief(v: &Value) -> Result<Value, String> {
+    parse_object(v, |o| {
+        obj(vec![
+            ("from", line(field(o, "from"), 40, "audit")),
+            ("title", line(field(o, "title"), 120, "")),
+            ("codes", phrases(field(o, "codes"), 12, 60)),
+            ("pages", phrases(field(o, "pages"), 60, 300)),
+            ("tasks", phrases(field(o, "tasks"), 6, 200)),
+        ])
+    })
+}
+
+/// The estimate without the planner's facts (the job has none): the TypeScript's text for no audit.
+fn estimate_issues_brief(_p: &Value) -> Estimate {
+    Estimate::new(0.0, 0.0, 1.0, "Write a fix brief for your web person, page by page, with the exact change for each problem")
+}
+
+async fn issues_brief_run(p: Value, ctx: ActionCtx) -> StepResult {
+    let a = audit_of(&ctx, s(&p, "from")).await?;
+    let title = opt(&p, "title").filter(|t| !t.is_empty()).unwrap_or("Fix what the website check found").to_string();
+    let codes = strings(p.get("codes"));
+    let (items, open, fixed) = if codes.is_empty() { (self::issues::task_items(&strings(p.get("tasks")), &title), vec![], vec![]) } else { self::issues::issue_items(&a, &codes, &strings(p.get("pages"))) };
+    let mut pages: Vec<&str> = vec![];
+    for (pg, _) in &items {
+        if !pages.contains(&pg.as_str()) {
+            pages.push(pg);
+        }
+    }
+    let gone = if fixed.is_empty() { String::new() } else { format!(" {} from the plan {} no longer found.", plural(fixed.len() as f64, "problem", "problems"), if fixed.len() == 1 { "is" } else { "are" }) };
+    if items.is_empty() {
+        return Ok(ActionResult::new(json!({ "items": 0, "pages": 0, "open": open, "fixed": fixed }), "Nothing to fix: the latest website check no longer finds these problems."));
+    }
+    let brief = json!({
+        "title": title,
+        "summary": format!("{} on {}, grouped by page, each with the exact change for your web person.", plural(items.len() as f64, "change", "changes"), plural(pages.len() as f64, "page", "pages")),
+        "items": items.iter().take(self::issues::ISSUE_ITEMS_MAX).map(|(_, v)| v.clone()).collect::<Vec<_>>(),
+    });
+    ctx.record(NewItem::new("fix_brief", &ctx.run.id, &title)).await?;
+    Ok(ActionResult::new(
+        json!({ "items": items.len(), "pages": pages.len(), "open": open, "fixed": fixed }),
+        format!("Wrote a fix brief with {} on {}.{gone}", plural(items.len() as f64, "change", "changes"), plural(pages.len() as f64, "page", "pages")),
+    )
+    .briefs(vec![brief]))
+}
+
 pub static ACTIONS: &[ActionDef] = &[
     ActionDef { key: "site.audit", parse: parse_audit, estimate: estimate_audit, run: |p, c| Box::pin(audit_run(p, c)) },
     ActionDef { key: "site.broken_links", parse: parse_broken, estimate: estimate_broken, run: |p, c| Box::pin(broken_run(p, c)) },
@@ -872,4 +920,5 @@ pub static ACTIONS: &[ActionDef] = &[
     ActionDef { key: "site.speed_brief", parse: parse_speed_brief, estimate: estimate_speed_brief, run: |p, c| Box::pin(speed_brief_run(p, c)) },
     ActionDef { key: "site.write_titles", parse: parse_write, estimate: estimate_write, run: |p, c| Box::pin(write_run(p, c)) },
     ActionDef { key: "site.landing_titles", parse: parse_landing_titles, estimate: estimate_landing_titles, run: |p, c| Box::pin(landing_titles_run(p, c)) },
+    ActionDef { key: "site.issues_brief", parse: parse_issues_brief, estimate: estimate_issues_brief, run: |p, c| Box::pin(issues_brief_run(p, c)) },
 ];

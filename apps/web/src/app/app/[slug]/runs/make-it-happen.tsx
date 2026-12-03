@@ -7,15 +7,19 @@ import { SubmitButton } from "@/components/submit-button";
 import { IconSpark } from "@/components/icons";
 import { PendingProgress } from "@/components/progress";
 
-const PLAN_STAGES = ["Reading your business profile and leads", "Choosing what to search and who to contact", "Working out the numbers"];
+const PLAN_STAGES = ["Reading your business profile, website check and leads", "Choosing what to do first", "Working out the numbers and the cost"];
 
-/** The primary "Make it happen" button: plans a run and opens the run screen. */
-export function MakeItHappenButton({ slug, rec, label = "Make it happen", size = "md" }: { slug: string; rec: string; label?: string; size?: "sm" | "md" }) {
+/**
+ * The primary "Make it happen" button: plans a run and opens the run screen. For an Ask climbOS recommendation
+ * (`rec`) or a growth plan item (`item`, which gets its recommendation row when pressed).
+ */
+export function MakeItHappenButton({ slug, rec, item, label = "Make it happen", size = "md" }: { slug: string; rec?: string; item?: string; label?: string; size?: "sm" | "md" }) {
   const { state, pending, form } = useActionForm<FormState>(makeItHappen);
   return (
     <form {...form} className="flex flex-col gap-2">
       <input type="hidden" name="slug" value={slug} />
-      <input type="hidden" name="rec" value={rec} />
+      {rec ? <input type="hidden" name="rec" value={rec} /> : null}
+      {item ? <input type="hidden" name="item" value={item} /> : null}
       <SubmitButton size={size} icon={<IconSpark />} className="self-start">
         {label}
       </SubmitButton>

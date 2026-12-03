@@ -35,6 +35,8 @@ pub(crate) mod tests;
 mod journeys_tests;
 #[cfg(test)]
 mod site_parity_tests;
+#[cfg(test)]
+mod plan_item_tests;
 
 use std::sync::Arc;
 

@@ -17,7 +17,7 @@ import { userMessage } from "@/lib/db-errors";
 import { IMPORT_ATTESTATION } from "@/lib/lead-import";
 import { domainOf } from "@/lib/leads-input";
 import { readDateColumn } from "@/lib/run-file-dates";
-import { aiFiller, loadPlanFacts, planContext, recipeForRec, type AnyRecipe, type RecRow } from "@/lib/runs";
+import { aiFiller, loadPlanFacts, planContext, planItemRecommendation, recipeForRec, REC_COLUMNS, type AnyRecipe, type RecRow } from "@/lib/runs";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 import type { FormState } from "./actions";
@@ -47,7 +47,6 @@ type RunRow = {
   state: { waiting?: InputSpec | null } | null;
 };
 
-const REC_COLUMNS = "id, title, why, steps, module, playbook_key, status, question_id";
 
 async function loadRun(supabase: Supabase, workspaceId: string, id: string) {
   if (!UUID.test(id)) return null;
@@ -71,15 +70,25 @@ async function loadRun(supabase: Supabase, workspaceId: string, id: string) {
 /** "Make it happen" on a recommendation: plans a run (or reopens the open one) and opens the run screen. */
 export async function makeItHappen(_: FormState, fd: FormData): Promise<FormState> {
   const ws = await editor(fd);
-  if (!ws) return { error: "Only owners and editors can do this." };
+  if (!ws) return { error: "Only people on the team can do this." };
   const supabase = await createClient();
-  const recId = str(fd, "rec", 60);
-  const { data: rec } = UUID.test(recId) ? await supabase.from("advisor_recommendations").select(REC_COLUMNS).eq("workspace_id", ws.id).eq("id", recId).maybeSingle() : { data: null };
+  // A growth plan item (item) gets its own recommendation row first; Ask climbOS sends the recommendation (rec).
+  const itemId = str(fd, "item", 60);
+  let rec: RecRow | null = null;
+  if (UUID.test(itemId)) {
+    const found = await planItemRecommendation(supabase, ws.id, itemId);
+    if ("error" in found) return { error: found.error };
+    rec = found.rec;
+  } else {
+    const recId = str(fd, "rec", 60);
+    const { data } = UUID.test(recId) ? await supabase.from("advisor_recommendations").select(REC_COLUMNS).eq("workspace_id", ws.id).eq("id", recId).maybeSingle() : { data: null };
+    rec = (data as unknown as RecRow | null) ?? null;
+  }
   if (!rec) return { error: "That recommendation isn't here any more." };
   const { data: open } = await supabase.from("playbook_runs").select("id").eq("recommendation_id", rec.id).in("status", ["draft", "queued", "running", "needs_input"]).order("created_at", { ascending: false }).limit(1).maybeSingle();
   if (open) redirect(`/app/${ws.slug}/runs/${open.id}`);
 
-  const r = rec as unknown as RecRow;
+  const r = rec;
   const { key, recipe } = recipeForRec(r);
   const facts = await loadPlanFacts(supabase, ws, r);
   const ctx = planContext(supabase, facts);
@@ -96,7 +105,8 @@ export async function makeItHappen(_: FormState, fd: FormData): Promise<FormStat
     ws: ws.id,
     rec: r.id,
     key_in: key,
-    title_in: recipe.title.length >= 3 ? recipe.title : r.title,
+    // A growth plan item keeps its own name (several items share the fix-brief playbook).
+    title_in: r.plan_item_id || recipe.title.length < 3 ? r.title : recipe.title,
     params_in: planned.params,
     guessed_in: planned.guessed,
     estimate_in: storedEstimate(planned.estimate),
