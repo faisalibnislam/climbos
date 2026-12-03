@@ -22,6 +22,8 @@ pub mod types;
 pub mod writers;
 
 #[cfg(test)]
+mod pages_parity;
+#[cfg(test)]
 mod parity_tests;
 #[cfg(test)]
 mod tests;

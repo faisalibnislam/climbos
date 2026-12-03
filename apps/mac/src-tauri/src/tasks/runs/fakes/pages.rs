@@ -16,7 +16,8 @@ pub fn defaults(d: &mut Map<String, Value>) {
 
 pub fn snapshot(w: &FakeWorld, out: &mut Map<String, Value>) {
     let pm = w.get("pm");
-    out.insert("pm".into(), json!({ "landing": pm["landing"], "drafts": pm["drafts"], "approvals": pm["approvals"], "inspected": pm["inspected"] }));
+    let list = |k: &str| if pm[k].is_array() { pm[k].clone() } else { json!([]) };
+    out.insert("pm".into(), json!({ "landing": list("landing"), "drafts": list("drafts"), "approvals": list("approvals"), "inspected": list("inspected") }));
 }
 
 fn list<'a>(pm: &'a mut Value, k: &str) -> &'a mut Vec<Value> {

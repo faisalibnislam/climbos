@@ -382,8 +382,9 @@ impl Handler for Extract {
             if let Some((text, ty, in_form)) = self.button.take() {
                 let t = cut(&squash(&text), 60);
                 if !t.is_empty() {
-                    if in_form && self.form.is_some() && ty == "submit" && self.form.as_ref().unwrap().submit.is_none() {
-                        self.form.as_mut().unwrap().submit = Some(t);
+                    let open_form = self.form.as_mut().filter(|f| in_form && ty == "submit" && f.submit.is_none());
+                    if let Some(f) = open_form {
+                        f.submit = Some(t);
                     } else if !in_form && self.chrome == 0 {
                         self.actions.push((t, None));
                     }

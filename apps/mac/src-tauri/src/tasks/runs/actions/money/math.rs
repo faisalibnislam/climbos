@@ -319,7 +319,7 @@ fn round_decimal(n: f64, digits: usize) -> (String, String) {
 fn group(s: &str) -> String {
     let mut out = String::new();
     for (i, c) in s.chars().enumerate() {
-        if i > 0 && (s.len() - i) % 3 == 0 {
+        if i > 0 && (s.len() - i).is_multiple_of(3) {
             out.push(',');
         }
         out.push(c);
@@ -363,7 +363,9 @@ pub fn money(n: Option<f64>, currency: Option<&str>) -> String {
         return format!("{fixed}{}", currency.map(|c| format!(" {c}")).unwrap_or_default());
     }
     let (w, f) = round_decimal(n, 2);
-    let body = if whole { group(&w) } else { format!("{}.{f}", group(&w)) };
+    // Whole amounts drop the pence (minimumFractionDigits 0), but still show up to two places when rounding leaves them.
+    let f = if whole { f.trim_end_matches('0').to_string() } else { f };
+    let body = if f.is_empty() { group(&w) } else { format!("{}.{f}", group(&w)) };
     let negative = n < 0.0 && (w != "0" || f.bytes().any(|b| b != b'0'));
     format!("{}{}{body}", if negative { "-" } else { "" }, currency_symbol(&code.to_ascii_uppercase()))
 }
