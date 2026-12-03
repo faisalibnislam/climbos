@@ -1,0 +1,7255 @@
+{
+ "detectStack": [
+  {
+   "in": {
+    "html": "<!doctype html><html><head><meta name=\"generator\" content=\"WordPress 6.4.2\"><meta name=\"generator\" content=\"WooCommerce 8.2.1\"><meta name=\"generator\" content=\"Elementor 3.17.3; features: e_dom_optimization\">\n<link rel=\"stylesheet\" href=\"https://acme.test/wp-includes/css/dist/block-library/style.min.css?ver=6.4.2\">\n<link rel=\"stylesheet\" href=\"/wp-content/plugins/woocommerce/assets/css/woocommerce.css?ver=8.2.1\">\n<link rel=\"stylesheet\" href=\"/wp-content/plugins/contact-form-7/includes/css/styles.css?ver=5.8.4\">\n<script src=\"https://acme.test/wp-includes/js/jquery/jquery.min.js?ver=3.7.1\"></script>\n<script src=\"/wp-content/plugins/elementor/assets/js/frontend.min.js?ver=6.4.2\"></script>\n<script async src=\"https://www.googletagmanager.com/gtag/js?id=G-ABC123\"></script>\n<script>window.dataLayer = window.dataLayer || []; function gtag(){dataLayer.push(arguments);} gtag('config', 'G-ABC123'); var wc_add_to_cart_params = {};</script>\n<!-- This site is optimized with the Yoast SEO plugin v21.6 - https://yoast.com/wordpress/plugins/seo/ -->\n</head><body class=\"home wp-theme-astra woocommerce\"><div class=\"elementor elementor-kit-5\">Hello</div><a href=\"https://acme.test/wp-json/\">api</a></body></html>",
+    "headers": {
+     "Server": "Apache/2.4.41 (Ubuntu)",
+     "X-Powered-By": "PHP/7.4.33",
+     "Link": "<https://acme.test/wp-json/>; rel=\"https://api.w.org/\"",
+     "Set-Cookie": "woocommerce_items_in_cart=1; path=/, wp_woocommerce_session_abc=xyz; path=/"
+    },
+    "url": "https://acme.test/",
+    "now": 1796256000000
+   },
+   "out": {
+    "tools": [
+     {
+      "name": "Google Analytics",
+      "group": "analytics",
+      "source": "climbos",
+      "category": "Analytics",
+      "vendor": "Google",
+      "evidence": "script https://www.googletagmanager.com/gtag/js?id=G-ABC123",
+      "confidence": 0.9,
+      "groups": [
+       "analytics"
+      ],
+      "version": null,
+      "versionEvidence": null,
+      "versionConfidence": null
+     },
+     {
+      "name": "Elementor",
+      "group": "cms",
+      "source": "climbos",
+      "category": "Page builder",
+      "vendor": null,
+      "evidence": "page contains /wp-content/plugins/elementor/",
+      "confidence": 0.75,
+      "groups": [
+       "cms"
+      ],
+      "version": "3.17.3",
+      "versionEvidence": "meta generator=\"Elementor 3.17.3; features: e_dom_optimization\"",
+      "versionConfidence": 0.95,
+      "versionStatus": null,
+      "versionWhy": null
+     },
+     {
+      "name": "WordPress",
+      "group": "cms",
+      "source": "climbos",
+      "category": "CMS",
+      "vendor": null,
+      "evidence": "page contains /wp-content/",
+      "confidence": 0.75,
+      "groups": [
+       "cms"
+      ],
+      "version": "6.4.2",
+      "versionEvidence": "meta generator=\"WordPress 6.4.2\"",
+      "versionConfidence": 0.95,
+      "versionStatus": "outdated",
+      "versionWhy": "WordPress 6.4.2 is behind the newest release, 7.1.5 (endoflife.date, 2026-12-01)"
+     },
+     {
+      "name": "WooCommerce",
+      "group": "ecommerce",
+      "source": "climbos",
+      "category": "Ecommerce",
+      "vendor": "Automattic",
+      "evidence": "page contains /wp-content/plugins/woocommerce/",
+      "confidence": 0.75,
+      "groups": [
+       "ecommerce"
+      ],
+      "version": "8.2.1",
+      "versionEvidence": "meta generator=\"WooCommerce 8.2.1\"",
+      "versionConfidence": 0.95,
+      "versionStatus": null,
+      "versionWhy": null
+     },
+     {
+      "name": "Apache",
+      "group": "other",
+      "source": "climbos",
+      "category": "Web server",
+      "vendor": null,
+      "evidence": "header server: Apache/2.4.41 (Ubuntu)",
+      "confidence": 0.9,
+      "groups": [
+       "other"
+      ],
+      "version": "2.4.41",
+      "versionEvidence": "header server: Apache/2.4.41 (Ubuntu)",
+      "versionConfidence": 0.95,
+      "versionStatus": "outdated",
+      "versionWhy": "Apache 2.4.41 is behind the newest release, 2.4.71 (endoflife.date, 2026-12-01)"
+     },
+     {
+      "name": "Google Tag Manager",
+      "group": "other",
+      "source": "webappanalyzer",
+      "category": "Tag managers",
+      "vendor": null,
+      "evidence": "script https://www.googletagmanager.com/gtag/js?id=G-ABC123",
+      "confidence": 0.85,
+      "groups": [
+       "other"
+      ],
+      "version": null,
+      "versionEvidence": null,
+      "versionConfidence": null
+     },
+     {
+      "name": "jQuery",
+      "group": "other",
+      "source": "climbos",
+      "category": "JavaScript library",
+      "vendor": null,
+      "evidence": "script https://acme.test/wp-includes/js/jquery/jquery.min.js?ver=3.7.1",
+      "confidence": 0.9,
+      "groups": [
+       "other"
+      ],
+      "version": "3.7.1",
+      "versionEvidence": "script https://acme.test/wp-includes/js/jquery/jquery.min.js?ver=3.7.1",
+      "versionConfidence": 0.85,
+      "versionStatus": "outdated",
+      "versionWhy": "jQuery 3.7.1 is behind the newest release, 4.1.0 (endoflife.date, 2026-12-01)"
+     },
+     {
+      "name": "MySQL",
+      "group": "other",
+      "source": "webappanalyzer",
+      "category": "Databases",
+      "vendor": null,
+      "evidence": "implied by WordPress",
+      "confidence": 0.6,
+      "groups": [
+       "other"
+      ],
+      "version": null,
+      "versionEvidence": null,
+      "versionConfidence": null
+     },
+     {
+      "name": "PHP",
+      "group": "other",
+      "source": "climbos",
+      "category": "Programming language",
+      "vendor": null,
+      "evidence": "header x-powered-by: PHP/7.4.33",
+      "confidence": 0.9,
+      "groups": [
+       "other"
+      ],
+      "version": "7.4.33",
+      "versionEvidence": "header x-powered-by: PHP/7.4.33",
+      "versionConfidence": 0.95,
+      "versionStatus": "eol",
+      "versionWhy": "PHP 7.4.33 is past its end of life (2022-11-28) (endoflife.date, 2026-12-01)"
+     },
+     {
+      "name": "Ubuntu",
+      "group": "other",
+      "source": "webappanalyzer",
+      "category": "Operating systems",
+      "vendor": null,
+      "evidence": "header server: Apache/2.4.41 (Ubuntu)",
+      "confidence": 0.85,
+      "groups": [
+       "other"
+      ],
+      "version": null,
+      "versionEvidence": null,
+      "versionConfidence": null
+     },
+     {
+      "name": "Yoast SEO",
+      "group": "other",
+      "source": "webappanalyzer",
+      "category": "SEO",
+      "vendor": null,
+      "evidence": "page contains <!-- This site is optimized with the Yoast SEO plugin v21.6 -",
+      "confidence": 0.7,
+      "groups": [
+       "other"
+      ],
+      "version": "21.6",
+      "versionEvidence": "optimized with the Yoast SEO plugin v21.6",
+      "versionConfidence": 0.9,
+      "versionStatus": null,
+      "versionWhy": null
+     }
+    ],
+    "tech": [
+     {
+      "name": "WordPress",
+      "category": "CMS",
+      "version": "6.4.2",
+      "versionStatus": "outdated",
+      "versionConfidence": 0.95
+     },
+     {
+      "name": "WooCommerce",
+      "category": "Ecommerce",
+      "version": "8.2.1",
+      "versionConfidence": 0.95
+     },
+     {
+      "name": "Elementor",
+      "category": "Page builder",
+      "version": "3.17.3",
+      "versionConfidence": 0.95
+     },
+     {
+      "name": "Google Analytics",
+      "category": "Analytics"
+     },
+     {
+      "name": "Apache",
+      "category": "Web server",
+      "version": "2.4.41",
+      "versionStatus": "outdated",
+      "versionConfidence": 0.95
+     },
+     {
+      "name": "PHP",
+      "category": "Programming language",
+      "version": "7.4.33",
+      "versionStatus": "eol",
+      "versionConfidence": 0.95
+     },
+     {
+      "name": "jQuery",
+      "category": "JavaScript library",
+      "version": "3.7.1",
+      "versionStatus": "outdated",
+      "versionConfidence": 0.85
+     },
+     {
+      "name": "Google Tag Manager",
+      "category": "Tag managers"
+     },
+     {
+      "name": "MySQL",
+      "category": "Databases"
+     },
+     {
+      "name": "Ubuntu",
+      "category": "Operating systems"
+     },
+     {
+      "name": "Yoast SEO",
+      "category": "SEO",
+      "version": "21.6",
+      "versionConfidence": 0.9
+     }
+    ]
+   }
+  },
+  {
+   "in": {
+    "html": "<html><head><link rel=\"preconnect\" href=\"https://cdn.shopify.com\"><script src=\"//cdn.shopify.com/s/files/1/0001/t/1/assets/theme.js?v=123\" defer></script>\n<script>var Shopify = Shopify || {}; Shopify.shop = \"acme.myshopify.com\"; Shopify.theme = {\"name\":\"Dawn\",\"id\":1}; Shopify.routes = {};</script>\n<script src=\"https://js.klaviyo.com/onsite/js/klaviyo.js?company_id=AbC\"></script>\n<script src=\"https://static.klaviyo.com/onsite/js/klaviyo.js\"></script>\n<meta name=\"shopify-checkout-api-token\" content=\"x\"></head><body><div id=\"shopify-section-header\"></div></body></html>",
+    "headers": {
+     "x-shopid": "123",
+     "x-shopify-stage": "production",
+     "server": "cloudflare",
+     "cf-ray": "8a-LHR",
+     "Set-Cookie": "_shopify_y=abc; Expires=Wed, 03 Dec 2027 00:00:00 GMT; path=/, _shopify_s=def; path=/, __cf_bm=zz; path=/"
+    },
+    "url": null,
+    "now": 1796256000000
+   },
+   "out": {
+    "tools": [
+     {
+      "name": "Cloudflare",
+      "group": "cdn",
+      "source": "climbos",
+      "category": "CDN",
+      "vendor": null,
+      "evidence": "header server: cloudflare",
+      "confidence": 0.9,
+      "groups": [
+       "cdn"
+      ],
+      "version": null,
+      "versionEvidence": null,
+      "versionConfidence": null
+     },
+     {
+      "name": "Shopify",
+      "group": "ecommerce",
+      "source": "climbos",
+      "category": "Ecommerce",
+      "vendor": null,
+      "evidence": "script //cdn.shopify.com/s/files/1/0001/t/1/assets/theme.js?v=123",
+      "confidence": 0.9,
+      "groups": [
+       "ecommerce"
+      ],
+      "version": null,
+      "versionEvidence": null,
+      "versionConfidence": null
+     },
+     {
+      "name": "Klaviyo",
+      "group": "email",
+      "source": "climbos",
+      "category": "Email marketing",
+      "vendor": null,
+      "evidence": "script https://static.klaviyo.com/onsite/js/klaviyo.js",
+      "confidence": 0.9,
+      "groups": [
+       "email"
+      ],
+      "version": null,
+      "versionEvidence": null,
+      "versionConfidence": null
+     },
+     {
+      "name": "Cloudflare Bot Management",
+      "group": "security",
+      "source": "webappanalyzer",
+      "category": "Security",
+      "vendor": null,
+      "evidence": "cookie __cf_bm",
+      "confidence": 0.8,
+      "groups": [
+       "security"
+      ],
+      "version": null,
+      "versionEvidence": null,
+      "versionConfidence": null
+     }
+    ],
+    "tech": [
+     {
+      "name": "Shopify",
+      "category": "Ecommerce"
+     },
+     {
+      "name": "Klaviyo",
+      "category": "Email marketing"
+     },
+     {
+      "name": "Cloudflare",
+      "category": "CDN"
+     },
+     {
+      "name": "Cloudflare Bot Management",
+      "category": "Security"
+     }
+    ]
+   }
+  },
+  {
+   "in": {
+    "html": "<!DOCTYPE html><html lang=\"en\"><head><meta name=\"next-head-count\" content=\"3\"><meta name=\"generator\" content=\"Next.js 14.1.0\">\n<link rel=\"preload\" href=\"/_next/static/css/abc.css\" as=\"style\"><script src=\"/_next/static/chunks/webpack-1.js\" defer></script>\n<script src=\"https://unpkg.com/react@18.2.0/umd/react.production.min.js\"></script>\n<script src=\"https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js\"></script>\n<link href=\"https://fonts.googleapis.com/css2?family=Inter&display=swap\" rel=\"stylesheet\"></head>\n<body><div id=\"__next\"></div><script id=\"__NEXT_DATA__\" type=\"application/json\">{\"props\":{},\"page\":\"/\",\"buildId\":\"x\"}</script></body></html>",
+    "headers": {
+     "x-powered-by": "Next.js",
+     "x-vercel-id": "lhr1::abc",
+     "server": "Vercel",
+     "x-vercel-cache": "HIT"
+    },
+    "url": "https://next.test/",
+    "now": 1796256000000
+   },
+   "out": {
+    "tools": [
+     {
+      "name": "jsDelivr",
+      "group": "cdn",
+      "source": "webappanalyzer",
+      "category": "CDN",
+      "vendor": null,
+      "evidence": "script https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js",
+      "confidence": 0.85,
+      "groups": [
+       "cdn"
+      ],
+      "version": null,
+      "versionEvidence": null,
+      "versionConfidence": null
+     },
+     {
+      "name": "Unpkg",
+      "group": "cdn",
+      "source": "webappanalyzer",
+      "category": "CDN",
+      "vendor": null,
+      "evidence": "script https://unpkg.com/react@18.2.0/umd/react.production.min.js",
+      "confidence": 0.85,
+      "groups": [
+       "cdn"
+      ],
+      "version": null,
+      "versionEvidence": null,
+      "versionConfidence": null
+     },
+     {
+      "name": "Vercel",
+      "group": "hosting",
+      "source": "climbos",
+      "category": "Hosting",
+      "vendor": null,
+      "evidence": "header server: Vercel",
+      "confidence": 0.9,
+      "groups": [
+       "hosting"
+      ],
+      "version": null,
+      "versionEvidence": null,
+      "versionConfidence": null
+     },
+     {
+      "name": "Bootstrap",
+      "group": "other",
+      "source": "webappanalyzer",
+      "category": "UI frameworks",
+      "vendor": null,
+      "evidence": "script https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js",
+      "confidence": 0.85,
+      "groups": [
+       "other"
+      ],
+      "version": "5.3.2",
+      "versionEvidence": "asset https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js",
+      "versionConfidence": 0.9,
+      "versionStatus": "outdated",
+      "versionWhy": "Bootstrap 5.3.2 is behind the newest release, 5.3.9 (endoflife.date, 2026-12-01)"
+     },
+     {
+      "name": "Google Fonts",
+      "group": "other",
+      "source": "climbos",
+      "category": "Fonts",
+      "vendor": "Google",
+      "evidence": "page contains fonts.googleapis.com",
+      "confidence": 0.75,
+      "groups": [
+       "other"
+      ]
+     },
+     {
+      "name": "Next.js",
+      "group": "other",
+      "source": "climbos",
+      "category": "JavaScript framework",
+      "vendor": null,
+      "evidence": "page contains <script id=\"__NEXT_DATA__\"",
+      "confidence": 0.75,
+      "groups": [
+       "other"
+      ],
+      "version": "14.1.0",
+      "versionEvidence": "meta generator=\"Next.js 14.1.0\"",
+      "versionConfidence": 0.9,
+      "versionStatus": "eol",
+      "versionWhy": "Next.js 14.1.0 is past its end of life (2025-10-26) (endoflife.date, 2026-12-01)"
+     },
+     {
+      "name": "React",
+      "group": "other",
+      "source": "webappanalyzer",
+      "category": "JavaScript frameworks",
+      "vendor": null,
+      "evidence": "implied by Next.js",
+      "confidence": 0.6,
+      "groups": [
+       "other"
+      ],
+      "version": "18.2.0",
+      "versionEvidence": "script https://unpkg.com/react@18.2.0/umd/react.production.min.js",
+      "versionConfidence": 0.9,
+      "versionStatus": "outdated",
+      "versionWhy": "React 18.2.0 is behind the newest release, 19.3.1 (endoflife.date, 2026-12-01)"
+     },
+     {
+      "name": "Webpack",
+      "group": "other",
+      "source": "webappanalyzer",
+      "category": "Miscellaneous",
+      "vendor": null,
+      "evidence": "implied by Next.js",
+      "confidence": 0.6,
+      "groups": [
+       "other"
+      ],
+      "version": null,
+      "versionEvidence": null,
+      "versionConfidence": null
+     }
+    ],
+    "tech": [
+     {
+      "name": "Next.js",
+      "category": "JavaScript framework",
+      "version": "14.1.0",
+      "versionStatus": "eol",
+      "versionConfidence": 0.9
+     },
+     {
+      "name": "Vercel",
+      "category": "Hosting"
+     },
+     {
+      "name": "Google Fonts",
+      "category": "Fonts"
+     },
+     {
+      "name": "jsDelivr",
+      "category": "CDN"
+     },
+     {
+      "name": "Unpkg",
+      "category": "CDN"
+     },
+     {
+      "name": "Bootstrap",
+      "category": "UI frameworks",
+      "version": "5.3.2",
+      "versionStatus": "outdated",
+      "versionConfidence": 0.9
+     },
+     {
+      "name": "React",
+      "category": "JavaScript frameworks",
+      "version": "18.2.0",
+      "versionStatus": "outdated",
+      "versionConfidence": 0.9
+     },
+     {
+      "name": "Webpack",
+      "category": "Miscellaneous"
+     }
+    ]
+   }
+  },
+  {
+   "in": {
+    "html": "<html><head><title>Acme</title><script type=\"text/javascript\" id=\"hs-script-loader\" async defer src=\"//js.hs-scripts.com/1234567.js\"></script>\n<script src=\"https://code.jquery.com/jquery-3.6.0.min.js\"></script><script src=\"https://code.jquery.com/ui/1.13.2/jquery-ui.min.js\"></script>\n<link rel=\"stylesheet\" href=\"https://stackpath.bootstrapcdn.com/bootstrap/4.6.2/css/bootstrap.min.css\">\n<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start': new Date().getTime(),event:'gtm.js'});})(window,document,'script','dataLayer','GTM-XXXX');</script>\n<script src=\"https://www.googletagmanager.com/gtm.js?id=GTM-XXXX\"></script>\n<script>!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){};}(window, document,'script','https://connect.facebook.net/en_US/fbevents.js'); fbq('init', '123'); fbq('track', 'PageView');</script>\n<script src=\"https://snap.licdn.com/li.lms-analytics/insight.min.js\"></script>\n<script src=\"https://static.hotjar.com/c/hotjar-123.js?sv=6\"></script>\n<script src=\"https://cdn.cookielaw.org/scripttemplates/otSDKStub.js\" data-domain-script=\"abc\"></script>\n<script src=\"https://js.stripe.com/v3/\"></script><script src=\"https://assets.calendly.com/assets/external/widget.js\"></script>\n<script>window.intercomSettings = { app_id: \"abc\" };</script><script src=\"https://widget.intercom.io/widget/abc\"></script>\n</head><body><style>/*! Bootstrap v4.6.2 (https://getbootstrap.com/) */</style></body></html>",
+    "headers": {
+     "Server": "cloudflare",
+     "CF-Ray": "abc-LHR",
+     "Set-Cookie": "__cf_bm=a; path=/; HttpOnly, __hssc=1; path=/, hubspotutk=2; path=/",
+     "Strict-Transport-Security": "max-age=31536000",
+     "Content-Security-Policy": "script-src https://js.hs-scripts.com https://www.google-analytics.com"
+    },
+    "url": "https://hub.test/",
+    "now": 1796256000000
+   },
+   "out": {
+    "tools": [
+     {
+      "name": "LinkedIn Insight Tag",
+      "group": "ads",
+      "source": "climbos",
+      "category": "Advertising",
+      "vendor": "LinkedIn (Microsoft)",
+      "evidence": "script https://snap.licdn.com/li.lms-analytics/insight.min.js",
+      "confidence": 0.9,
+      "groups": [
+       "ads",
+       "analytics"
+      ],
+      "version": null,
+      "versionEvidence": null,
+      "versionConfidence": null
+     },
+     {
+      "name": "Meta Pixel",
+      "group": "ads",
+      "source": "climbos",
+      "category": "Advertising",
+      "vendor": "Meta",
+      "evidence": "page contains connect.facebook.net/en_US/fbevents.js",
+      "confidence": 0.75,
+      "groups": [
+       "ads",
+       "analytics"
+      ],
+      "version": null,
+      "versionEvidence": null,
+      "versionConfidence": null
+     },
+     {
+      "name": "Hotjar",
+      "group": "analytics",
+      "source": "climbos",
+      "category": "Analytics",
+      "vendor": null,
+      "evidence": "script https://static.hotjar.com/c/hotjar-123.js?sv=6",
+      "confidence": 0.9,
+      "groups": [
+       "analytics"
+      ],
+      "version": null,
+      "versionEvidence": null,
+      "versionConfidence": null
+     },
+     {
+      "name": "Calendly",
+      "group": "booking",
+      "source": "climbos",
+      "category": "Scheduling",
+      "vendor": null,
+      "evidence": "script https://assets.calendly.com/assets/external/widget.js",
+      "confidence": 0.9,
+      "groups": [
+       "booking"
+      ],
+      "version": null,
+      "versionEvidence": null,
+      "versionConfidence": null
+     },
+     {
+      "name": "Cloudflare",
+      "group": "cdn",
+      "source": "climbos",
+      "category": "CDN",
+      "vendor": null,
+      "evidence": "header server: cloudflare",
+      "confidence": 0.9,
+      "groups": [
+       "cdn"
+      ],
+      "version": null,
+      "versionEvidence": null,
+      "versionConfidence": null
+     },
+     {
+      "name": "jQuery CDN",
+      "group": "cdn",
+      "source": "webappanalyzer",
+      "category": "CDN",
+      "vendor": null,
+      "evidence": "script https://code.jquery.com/jquery-3.6.0.min.js",
+      "confidence": 0.85,
+      "groups": [
+       "cdn"
+      ],
+      "version": null,
+      "versionEvidence": null,
+      "versionConfidence": null
+     },
+     {
+      "name": "Intercom",
+      "group": "chat",
+      "source": "climbos",
+      "category": "Live chat",
+      "vendor": null,
+      "evidence": "script https://widget.intercom.io/widget/abc",
+      "confidence": 0.9,
+      "groups": [
+       "chat",
+       "crm"
+      ]
+     },
+     {
+      "name": "OneTrust",
+      "group": "consent",
+      "source": "climbos",
+      "category": "Cookie consent",
+      "vendor": null,
+      "evidence": "page contains cdn.cookielaw.org",
+      "confidence": 0.75,
+      "groups": [
+       "consent"
+      ],
+      "version": null,
+      "versionEvidence": null,
+      "versionConfidence": null
+     },
+     {
+      "name": "HubSpot",
+      "group": "email",
+      "source": "climbos",
+      "category": "Marketing automation",
+      "vendor": null,
+      "evidence": "script //js.hs-scripts.com/1234567.js",
+      "confidence": 0.9,
+      "groups": [
+       "email"
+      ],
+      "version": null,
+      "versionEvidence": null,
+      "versionConfidence": null
+     },
+     {
+      "name": "Bootstrap",
+      "group": "other",
+      "source": "webappanalyzer",
+      "category": "UI frameworks",
+      "vendor": null,
+      "evidence": "page contains <link rel=\"stylesheet\" href=\"https://stackpath.bootstrapcdn.com/bootstrap/4.6.2/css/bootstrap.min.css",
+      "confidence": 0.7,
+      "groups": [
+       "other"
+      ],
+      "version": "4.6.2",
+      "versionEvidence": "asset https://stackpath.bootstrapcdn.com/bootstrap/4.6.2/css/bootstrap.min.css",
+      "versionConfidence": 0.9,
+      "versionStatus": "eol",
+      "versionWhy": "Bootstrap 4.6.2 is past its end of life (2023-01-01) (endoflife.date, 2026-12-01)"
+     },
+     {
+      "name": "Google Tag Manager",
+      "group": "other",
+      "source": "climbos",
+      "category": "Tag manager",
+      "vendor": "Google",
+      "evidence": "script https://www.googletagmanager.com/gtm.js?id=GTM-XXXX",
+      "confidence": 0.9,
+      "groups": [
+       "other"
+      ],
+      "version": null,
+      "versionEvidence": null,
+      "versionConfidence": null
+     },
+     {
+      "name": "jQuery",
+      "group": "other",
+      "source": "climbos",
+      "category": "JavaScript library",
+      "vendor": null,
+      "evidence": "script https://code.jquery.com/jquery-3.6.0.min.js",
+      "confidence": 0.9,
+      "groups": [
+       "other"
+      ],
+      "version": "3.6.0",
+      "versionEvidence": "script https://code.jquery.com/jquery-3.6.0.min.js",
+      "versionConfidence": 0.9,
+      "versionStatus": "outdated",
+      "versionWhy": "jQuery 3.6.0 is behind the newest release, 4.1.0 (endoflife.date, 2026-12-01)"
+     },
+     {
+      "name": "jQuery UI",
+      "group": "other",
+      "source": "webappanalyzer",
+      "category": "JavaScript libraries",
+      "vendor": null,
+      "evidence": "script https://code.jquery.com/ui/1.13.2/jquery-ui.min.js",
+      "confidence": 0.85,
+      "groups": [
+       "other"
+      ],
+      "version": "1.13.2",
+      "versionEvidence": "script https://code.jquery.com/ui/1.13.2/jquery-ui.min.js",
+      "versionConfidence": 0.7,
+      "versionStatus": null,
+      "versionWhy": null
+     },
+     {
+      "name": "Stripe",
+      "group": "payments",
+      "source": "climbos",
+      "category": "Payments",
+      "vendor": null,
+      "evidence": "script https://js.stripe.com/v3/",
+      "confidence": 0.9,
+      "groups": [
+       "payments"
+      ],
+      "version": null,
+      "versionEvidence": null,
+      "versionConfidence": null
+     },
+     {
+      "name": "Cloudflare Bot Management",
+      "group": "security",
+      "source": "webappanalyzer",
+      "category": "Security",
+      "vendor": null,
+      "evidence": "cookie __cf_bm",
+      "confidence": 0.8,
+      "groups": [
+       "security"
+      ],
+      "version": null,
+      "versionEvidence": null,
+      "versionConfidence": null
+     },
+     {
+      "name": "HSTS",
+      "group": "security",
+      "source": "webappanalyzer",
+      "category": "Security",
+      "vendor": null,
+      "evidence": "header strict-transport-security: max-age=31536000",
+      "confidence": 0.85,
+      "groups": [
+       "security"
+      ],
+      "version": null,
+      "versionEvidence": null,
+      "versionConfidence": null
+     }
+    ],
+    "tech": [
+     {
+      "name": "Google Tag Manager",
+      "category": "Tag manager"
+     },
+     {
+      "name": "Meta Pixel",
+      "category": "Advertising"
+     },
+     {
+      "name": "LinkedIn Insight Tag",
+      "category": "Advertising"
+     },
+     {
+      "name": "Hotjar",
+      "category": "Analytics"
+     },
+     {
+      "name": "HubSpot",
+      "category": "Marketing automation"
+     },
+     {
+      "name": "Intercom",
+      "category": "Live chat"
+     },
+     {
+      "name": "Calendly",
+      "category": "Scheduling"
+     },
+     {
+      "name": "Stripe",
+      "category": "Payments"
+     },
+     {
+      "name": "Cloudflare",
+      "category": "CDN"
+     },
+     {
+      "name": "OneTrust",
+      "category": "Cookie consent"
+     },
+     {
+      "name": "jQuery",
+      "category": "JavaScript library",
+      "version": "3.6.0",
+      "versionStatus": "outdated",
+      "versionConfidence": 0.9
+     },
+     {
+      "name": "jQuery CDN",
+      "category": "CDN"
+     },
+     {
+      "name": "Bootstrap",
+      "category": "UI frameworks",
+      "version": "4.6.2",
+      "versionStatus": "eol",
+      "versionConfidence": 0.9
+     },
+     {
+      "name": "jQuery UI",
+      "category": "JavaScript libraries",
+      "version": "1.13.2",
+      "versionConfidence": 0.7
+     },
+     {
+      "name": "Cloudflare Bot Management",
+      "category": "Security"
+     },
+     {
+      "name": "HSTS",
+      "category": "Security"
+     }
+    ]
+   }
+  },
+  {
+   "in": {
+    "html": "<html><head><meta name=\"Generator\" content=\"Drupal 10 (https://www.drupal.org)\"><script src=\"/core/misc/drupal.js?v=10.1.6\"></script>\n<script type=\"application/json\" data-drupal-selector=\"drupal-settings-json\">{\"path\":{\"baseUrl\":\"\\/\"}}</script></head><body><div class=\"views-element-container\"></div></body></html>",
+    "headers": {
+     "X-Generator": "Drupal 10 (https://www.drupal.org)",
+     "Server": "nginx/1.18.0",
+     "X-Drupal-Cache": "HIT"
+    },
+    "url": null,
+    "now": 1796256000000
+   },
+   "out": {
+    "tools": [
+     {
+      "name": "Drupal",
+      "group": "cms",
+      "source": "climbos",
+      "category": "CMS",
+      "vendor": null,
+      "evidence": "meta generator=\"Drupal 10 (https://www.drupal.org)\"",
+      "confidence": 0.9,
+      "groups": [
+       "cms"
+      ],
+      "version": "10",
+      "versionEvidence": "header x-generator: Drupal 10 (https://www.drupal.org)",
+      "versionConfidence": 0.72,
+      "versionStatus": "outdated",
+      "versionWhy": "Drupal 10 is behind the newest release, 11.4.14 (endoflife.date, 2026-12-01)"
+     },
+     {
+      "name": "Nginx",
+      "group": "other",
+      "source": "climbos",
+      "category": "Web server",
+      "vendor": null,
+      "evidence": "header server: nginx/1.18.0",
+      "confidence": 0.9,
+      "groups": [
+       "other"
+      ],
+      "version": "1.18.0",
+      "versionEvidence": "header server: nginx/1.18.0",
+      "versionConfidence": 0.95,
+      "versionStatus": "eol",
+      "versionWhy": "Nginx 1.18.0 is past its end of life (2021-04-20) (endoflife.date, 2026-12-01)"
+     },
+     {
+      "name": "PHP",
+      "group": "other",
+      "source": "webappanalyzer",
+      "category": "Programming languages",
+      "vendor": null,
+      "evidence": "implied by Drupal",
+      "confidence": 0.6,
+      "groups": [
+       "other"
+      ],
+      "version": null,
+      "versionEvidence": null,
+      "versionConfidence": null
+     }
+    ],
+    "tech": [
+     {
+      "name": "Drupal",
+      "category": "CMS",
+      "version": "10",
+      "versionStatus": "outdated",
+      "versionConfidence": 0.72
+     },
+     {
+      "name": "Nginx",
+      "category": "Web server",
+      "version": "1.18.0",
+      "versionStatus": "eol",
+      "versionConfidence": 0.95
+     },
+     {
+      "name": "PHP",
+      "category": "Programming languages"
+     }
+    ]
+   }
+  },
+  {
+   "in": {
+    "html": "<html><head><meta name=\"generator\" content=\"Joomla! 3.9.28 - Open Source Content Management\"><script src=\"/media/jui/js/jquery.min.js?abc\"></script></head><body><div class=\"moduletable\"></div></body></html>",
+    "headers": {
+     "Server": "Microsoft-IIS/10.0",
+     "X-Powered-By": "ASP.NET",
+     "X-AspNet-Version": "4.0.30319"
+    },
+    "url": null,
+    "now": 1796256000000
+   },
+   "out": {
+    "tools": [
+     {
+      "name": "Joomla",
+      "group": "cms",
+      "source": "climbos",
+      "category": "CMS",
+      "vendor": null,
+      "evidence": "page contains /media/jui/js/",
+      "confidence": 0.75,
+      "groups": [
+       "cms"
+      ],
+      "version": "3.9.28",
+      "versionEvidence": "meta generator=\"Joomla! 3.9.28 - Open Source Content Management\"",
+      "versionConfidence": 0.9,
+      "versionStatus": "eol",
+      "versionWhy": "Joomla 3.9.28 is past its end of life (2023-08-17) (endoflife.date, 2026-12-01)"
+     },
+     {
+      "name": "ASP.NET",
+      "group": "other",
+      "source": "climbos",
+      "category": "Web framework",
+      "vendor": "Microsoft",
+      "evidence": "header x-powered-by: ASP.NET",
+      "confidence": 0.9,
+      "groups": [
+       "other"
+      ],
+      "version": "4.0.30319",
+      "versionEvidence": "header x-aspnet-version: 4.0.30319",
+      "versionConfidence": 0.7,
+      "versionStatus": null,
+      "versionWhy": null
+     },
+     {
+      "name": "IIS",
+      "group": "other",
+      "source": "webappanalyzer",
+      "category": "Web servers",
+      "vendor": null,
+      "evidence": "header server: Microsoft-IIS/10.0",
+      "confidence": 0.85,
+      "groups": [
+       "other"
+      ],
+      "version": "10.0",
+      "versionEvidence": "header server: Microsoft-IIS/10.0",
+      "versionConfidence": 0.95,
+      "versionStatus": null,
+      "versionWhy": null
+     },
+     {
+      "name": "jQuery",
+      "group": "other",
+      "source": "climbos",
+      "category": "JavaScript library",
+      "vendor": null,
+      "evidence": "script /media/jui/js/jquery.min.js?abc",
+      "confidence": 0.9,
+      "groups": [
+       "other"
+      ],
+      "version": null,
+      "versionEvidence": null,
+      "versionConfidence": null
+     },
+     {
+      "name": "PHP",
+      "group": "other",
+      "source": "webappanalyzer",
+      "category": "Programming languages",
+      "vendor": null,
+      "evidence": "implied by Joomla",
+      "confidence": 0.6,
+      "groups": [
+       "other"
+      ],
+      "version": null,
+      "versionEvidence": null,
+      "versionConfidence": null
+     },
+     {
+      "name": "Windows Server",
+      "group": "other",
+      "source": "webappanalyzer",
+      "category": "Operating systems",
+      "vendor": null,
+      "evidence": "implied by IIS",
+      "confidence": 0.6,
+      "groups": [
+       "other"
+      ],
+      "version": null,
+      "versionEvidence": null,
+      "versionConfidence": null
+     }
+    ],
+    "tech": [
+     {
+      "name": "Joomla",
+      "category": "CMS",
+      "version": "3.9.28",
+      "versionStatus": "eol",
+      "versionConfidence": 0.9
+     },
+     {
+      "name": "jQuery",
+      "category": "JavaScript library"
+     },
+     {
+      "name": "ASP.NET",
+      "category": "Web framework",
+      "version": "4.0.30319",
+      "versionConfidence": 0.7
+     },
+     {
+      "name": "IIS",
+      "category": "Web servers",
+      "version": "10.0",
+      "versionConfidence": 0.95
+     },
+     {
+      "name": "PHP",
+      "category": "Programming languages"
+     },
+     {
+      "name": "Windows Server",
+      "category": "Operating systems"
+     }
+    ]
+   }
+  },
+  {
+   "in": {
+    "html": "<html><head><script type=\"text/x-magento-init\">{\"*\":{}}</script><link rel=\"stylesheet\" href=\"https://shop.test/static/version1700000000/frontend/Magento/luma/en_US/css/styles-m.css\"></head><body data-mage-init='{\"x\":{}}'></body></html>",
+    "headers": {
+     "Server": "openresty/1.21.4.1",
+     "Set-Cookie": "PHPSESSID=abc; path=/, form_key=xyz; path=/"
+    },
+    "url": null,
+    "now": 1796256000000
+   },
+   "out": {
+    "tools": [
+     {
+      "name": "Magento",
+      "group": "ecommerce",
+      "source": "climbos",
+      "category": "Ecommerce",
+      "vendor": null,
+      "evidence": "page contains /static/version1700000000/frontend/",
+      "confidence": 0.75,
+      "groups": [
+       "ecommerce"
+      ],
+      "version": "2",
+      "versionEvidence": "Magento 2 static files (static/…/frontend/…)",
+      "versionConfidence": 0.8,
+      "versionStatus": null,
+      "versionWhy": null
+     },
+     {
+      "name": "Nginx",
+      "group": "other",
+      "source": "webappanalyzer",
+      "category": "Web servers",
+      "vendor": null,
+      "evidence": "implied by OpenResty",
+      "confidence": 0.6,
+      "groups": [
+       "other"
+      ],
+      "version": null,
+      "versionEvidence": null,
+      "versionConfidence": null
+     },
+     {
+      "name": "OpenResty",
+      "group": "other",
+      "source": "webappanalyzer",
+      "category": "Web servers",
+      "vendor": null,
+      "evidence": "header server: openresty/1.21.4.1",
+      "confidence": 0.85,
+      "groups": [
+       "other"
+      ],
+      "version": "1.21.4.1",
+      "versionEvidence": "header server: openresty/1.21.4.1",
+      "versionConfidence": 0.95,
+      "versionStatus": null,
+      "versionWhy": null
+     },
+     {
+      "name": "PHP",
+      "group": "other",
+      "source": "webappanalyzer",
+      "category": "Programming languages",
+      "vendor": null,
+      "evidence": "cookie phpsessid",
+      "confidence": 0.8,
+      "groups": [
+       "other"
+      ],
+      "version": null,
+      "versionEvidence": null,
+      "versionConfidence": null
+     }
+    ],
+    "tech": [
+     {
+      "name": "Magento",
+      "category": "Ecommerce",
+      "version": "2",
+      "versionConfidence": 0.8
+     },
+     {
+      "name": "Nginx",
+      "category": "Web servers"
+     },
+     {
+      "name": "OpenResty",
+      "category": "Web servers",
+      "version": "1.21.4.1",
+      "versionConfidence": 0.95
+     },
+     {
+      "name": "PHP",
+      "category": "Programming languages"
+     }
+    ]
+   }
+  },
+  {
+   "in": {
+    "html": "",
+    "headers": {},
+    "url": null,
+    "now": 1796256000000
+   },
+   "out": {
+    "tools": [],
+    "tech": []
+   }
+  },
+  {
+   "in": {
+    "html": "<html><head><meta name=\"generator\" content=\"Wix.com Website Builder\"><link rel=\"preconnect\" href=\"https://static.wixstatic.com\"><script src=\"https://static.parastorage.com/services/wix-thunderbolt/dist/main.js\"></script></head><body><div id=\"SITE_CONTAINER\"></div><!-- comment --><script>var wixBiSession = {}; window.viewerModel = {}</script></body></html>",
+    "headers": {
+     "x-wix-request-id": "abc",
+     "Server": "Pepyaka"
+    },
+    "url": "https://www.wix-site.test/",
+    "now": 1796256000000
+   },
+   "out": {
+    "tools": [
+     {
+      "name": "WebsiteBuilder",
+      "group": "cms",
+      "source": "webappanalyzer",
+      "category": "CMS",
+      "vendor": null,
+      "evidence": "meta generator=\"Wix.com Website Builder\"",
+      "confidence": 0.85,
+      "groups": [
+       "cms"
+      ],
+      "version": null,
+      "versionEvidence": null,
+      "versionConfidence": null
+     },
+     {
+      "name": "Wix",
+      "group": "cms",
+      "source": "climbos",
+      "category": "Website builder",
+      "vendor": null,
+      "evidence": "page contains static.wixstatic.com",
+      "confidence": 0.75,
+      "groups": [
+       "cms"
+      ],
+      "version": null,
+      "versionEvidence": null,
+      "versionConfidence": null
+     },
+     {
+      "name": "React",
+      "group": "other",
+      "source": "webappanalyzer",
+      "category": "JavaScript frameworks",
+      "vendor": null,
+      "evidence": "implied by Wix",
+      "confidence": 0.6,
+      "groups": [
+       "other"
+      ],
+      "version": null,
+      "versionEvidence": null,
+      "versionConfidence": null
+     }
+    ],
+    "tech": [
+     {
+      "name": "Wix",
+      "category": "Website builder"
+     },
+     {
+      "name": "WebsiteBuilder",
+      "category": "CMS"
+     },
+     {
+      "name": "React",
+      "category": "JavaScript frameworks"
+     }
+    ]
+   }
+  },
+  {
+   "in": {
+    "html": "<html><head><meta name=\"generator\" content=\"WordPress 4.6.1\"><script src=\"https://ajax.googleapis.com/ajax/libs/jquery/1.12.4/jquery.min.js\"></script><script src=\"https://www.google-analytics.com/analytics.js\"></script><script>ga('create','UA-1','auto');</script></head><body><img src=\"/wp-content/uploads/x.png\"></body></html>",
+    "headers": {
+     "Server": "nginx/1.31.10",
+     "X-Powered-By": "PHP/8.5.13"
+    },
+    "url": null,
+    "now": 1796256000000
+   },
+   "out": {
+    "tools": [
+     {
+      "name": "Google Analytics",
+      "group": "analytics",
+      "source": "climbos",
+      "category": "Analytics",
+      "vendor": "Google",
+      "evidence": "script https://www.google-analytics.com/analytics.js",
+      "confidence": 0.9,
+      "groups": [
+       "analytics"
+      ],
+      "version": null,
+      "versionEvidence": null,
+      "versionConfidence": null
+     },
+     {
+      "name": "Google Hosted Libraries",
+      "group": "cdn",
+      "source": "webappanalyzer",
+      "category": "CDN",
+      "vendor": null,
+      "evidence": "script https://ajax.googleapis.com/ajax/libs/jquery/1.12.4/jquery.min.js",
+      "confidence": 0.85,
+      "groups": [
+       "cdn"
+      ],
+      "version": null,
+      "versionEvidence": null,
+      "versionConfidence": null
+     },
+     {
+      "name": "WordPress",
+      "group": "cms",
+      "source": "climbos",
+      "category": "CMS",
+      "vendor": null,
+      "evidence": "page contains /wp-content/",
+      "confidence": 0.75,
+      "groups": [
+       "cms"
+      ],
+      "version": "4.6.1",
+      "versionEvidence": "meta generator=\"WordPress 4.6.1\"",
+      "versionConfidence": 0.95,
+      "versionStatus": "eol",
+      "versionWhy": "WordPress 4.6.1 is past its end of life (2025-07-31) (endoflife.date, 2026-12-01)"
+     },
+     {
+      "name": "jQuery",
+      "group": "other",
+      "source": "climbos",
+      "category": "JavaScript library",
+      "vendor": null,
+      "evidence": "script https://ajax.googleapis.com/ajax/libs/jquery/1.12.4/jquery.min.js",
+      "confidence": 0.9,
+      "groups": [
+       "other"
+      ],
+      "version": "1.12.4",
+      "versionEvidence": "script https://ajax.googleapis.com/ajax/libs/jquery/1.12.4/jquery.min.js",
+      "versionConfidence": 0.9,
+      "versionStatus": "eol",
+      "versionWhy": "jQuery 1.12.4 is past its end of life (endoflife.date, 2026-12-01)"
+     },
+     {
+      "name": "MySQL",
+      "group": "other",
+      "source": "webappanalyzer",
+      "category": "Databases",
+      "vendor": null,
+      "evidence": "implied by WordPress",
+      "confidence": 0.6,
+      "groups": [
+       "other"
+      ],
+      "version": null,
+      "versionEvidence": null,
+      "versionConfidence": null
+     },
+     {
+      "name": "Nginx",
+      "group": "other",
+      "source": "climbos",
+      "category": "Web server",
+      "vendor": null,
+      "evidence": "header server: nginx/1.31.10",
+      "confidence": 0.9,
+      "groups": [
+       "other"
+      ],
+      "version": "1.31.10",
+      "versionEvidence": "header server: nginx/1.31.10",
+      "versionConfidence": 0.95,
+      "versionStatus": "current",
+      "versionWhy": "Nginx 1.31.10 is the newest release line (endoflife.date, 2026-12-01)"
+     },
+     {
+      "name": "PHP",
+      "group": "other",
+      "source": "climbos",
+      "category": "Programming language",
+      "vendor": null,
+      "evidence": "header x-powered-by: PHP/8.5.13",
+      "confidence": 0.9,
+      "groups": [
+       "other"
+      ],
+      "version": "8.5.13",
+      "versionEvidence": "header x-powered-by: PHP/8.5.13",
+      "versionConfidence": 0.95,
+      "versionStatus": "outdated",
+      "versionWhy": "PHP 8.5.13 is behind the newest release, 8.6.0 (endoflife.date, 2026-12-01)"
+     }
+    ],
+    "tech": [
+     {
+      "name": "WordPress",
+      "category": "CMS",
+      "version": "4.6.1",
+      "versionStatus": "eol",
+      "versionConfidence": 0.95
+     },
+     {
+      "name": "Google Analytics",
+      "category": "Analytics"
+     },
+     {
+      "name": "Nginx",
+      "category": "Web server",
+      "version": "1.31.10",
+      "versionStatus": "current",
+      "versionConfidence": 0.95
+     },
+     {
+      "name": "PHP",
+      "category": "Programming language",
+      "version": "8.5.13",
+      "versionStatus": "outdated",
+      "versionConfidence": 0.95
+     },
+     {
+      "name": "jQuery",
+      "category": "JavaScript library",
+      "version": "1.12.4",
+      "versionStatus": "eol",
+      "versionConfidence": 0.9
+     },
+     {
+      "name": "Google Hosted Libraries",
+      "category": "CDN"
+     },
+     {
+      "name": "MySQL",
+      "category": "Databases"
+     }
+    ]
+   }
+  }
+ ],
+ "requiredText": [
+  {
+   "in": "cdn\\.shopify\\.com",
+   "out": [
+    [
+     "cdn.shopify.com"
+    ]
+   ]
+  },
+  {
+   "in": "(?:jquery)?(?:\\.min)?\\.js\\?ver=([\\d.]+)",
+   "out": [
+    [
+     ".js?ver="
+    ]
+   ]
+  },
+  {
+   "in": "<a [^>]*id=\"TTE[^\"]",
+   "out": [
+    [
+     "id=\"tte"
+    ],
+    [
+     "<a "
+    ]
+   ]
+  },
+  {
+   "in": "js\\.hs-scripts\\.com/(\\d+)",
+   "out": [
+    [
+     "js.hs-scripts.com/"
+    ]
+   ]
+  },
+  {
+   "in": "^(?:https?:)?//(?:www\\.)?googletagmanager\\.com",
+   "out": [
+    [
+     "googletagmanager.com"
+    ]
+   ]
+  },
+  {
+   "in": "wp-(?:content|includes)/",
+   "out": [
+    [
+     "content",
+     "includes"
+    ],
+    [
+     "wp-"
+    ]
+   ]
+  },
+  {
+   "in": "(foo|barbaz|qux)",
+   "out": [
+    [
+     "foo",
+     "barbaz",
+     "qux"
+    ]
+   ]
+  },
+  {
+   "in": "(?:a|bcd)efg",
+   "out": [
+    [
+     "efg"
+    ]
+   ]
+  },
+  {
+   "in": "abc(?=def)ghi",
+   "out": [
+    [
+     "abc"
+    ],
+    [
+     "ghi"
+    ]
+   ]
+  },
+  {
+   "in": "\\bshopify(?:\\.theme)?\\b",
+   "out": [
+    [
+     "shopify"
+    ]
+   ]
+  },
+  {
+   "in": "x{2,}yz",
+   "out": null
+  },
+  {
+   "in": "[a-z]+\\.example\\.com/v(\\d+)",
+   "out": [
+    [
+     ".example.com/v"
+    ]
+   ]
+  },
+  {
+   "in": "(?<name>hello)world",
+   "out": [
+    [
+     "hello"
+    ],
+    [
+     "world"
+    ]
+   ]
+  },
+  {
+   "in": "\\u0041bc\\x42def",
+   "out": [
+    [
+     "def"
+    ]
+   ]
+  }
+ ],
+ "parsePattern": [
+  {
+   "in": "jquery(?:-(\\d+\\.\\d+\\.\\d+))?(?:\\.min)?\\.js\\;version:\\1\\;confidence:50",
+   "out": {
+    "src": "jquery(?:-(\\d+\\.\\d+\\.\\d+))?(?:\\.min)?\\.js",
+    "need": [
+     [
+      "jquery"
+     ],
+     [
+      ".js"
+     ]
+    ],
+    "version": "\\1",
+    "weight": 0.5
+   }
+  },
+  {
+   "in": "wordpress\\;version:\\1?\\1:4.x",
+   "out": {
+    "src": "wordpress",
+    "need": [
+     [
+      "wordpress"
+     ]
+    ],
+    "version": "\\1?\\1:4.x",
+    "weight": 1
+   }
+  },
+  {
+   "in": "abc\\;confidence:120",
+   "out": {
+    "src": "abc",
+    "need": [
+     [
+      "abc"
+     ]
+    ],
+    "version": null,
+    "weight": 1
+   }
+  },
+  {
+   "in": "x\\;foo:bar\\;version:",
+   "out": {
+    "src": "x",
+    "need": null,
+    "version": null,
+    "weight": 1
+   }
+  },
+  {
+   "in": "x\\;confidence: 75 ",
+   "out": {
+    "src": "x",
+    "need": null,
+    "version": null,
+    "weight": 0.75
+   }
+  }
+ ],
+ "extractVersions": [
+  {
+   "in": {
+    "html": "<!doctype html><html><head><meta name=\"generator\" content=\"WordPress 6.4.2\"><meta name=\"generator\" content=\"WooCommerce 8.2.1\"><meta name=\"generator\" content=\"Elementor 3.17.3; features: e_dom_optimization\">\n<link rel=\"stylesheet\" href=\"https://acme.test/wp-includes/css/dist/block-library/style.min.css?ver=6.4.2\">\n<link rel=\"stylesheet\" href=\"/wp-content/plugins/woocommerce/assets/css/woocommerce.css?ver=8.2.1\">\n<link rel=\"stylesheet\" href=\"/wp-content/plugins/contact-form-7/includes/css/styles.css?ver=5.8.4\">\n<script src=\"https://acme.test/wp-includes/js/jquery/jquery.min.js?ver=3.7.1\"></script>\n<script src=\"/wp-content/plugins/elementor/assets/js/frontend.min.js?ver=6.4.2\"></script>\n<script async src=\"https://www.googletagmanager.com/gtag/js?id=G-ABC123\"></script>\n<script>window.dataLayer = window.dataLayer || []; function gtag(){dataLayer.push(arguments);} gtag('config', 'G-ABC123'); var wc_add_to_cart_params = {};</script>\n<!-- This site is optimized with the Yoast SEO plugin v21.6 - https://yoast.com/wordpress/plugins/seo/ -->\n</head><body class=\"home wp-theme-astra woocommerce\"><div class=\"elementor elementor-kit-5\">Hello</div><a href=\"https://acme.test/wp-json/\">api</a></body></html>",
+    "headers": {
+     "Server": "Apache/2.4.41 (Ubuntu)",
+     "X-Powered-By": "PHP/7.4.33",
+     "Link": "<https://acme.test/wp-json/>; rel=\"https://api.w.org/\"",
+     "Set-Cookie": "woocommerce_items_in_cart=1; path=/, wp_woocommerce_session_abc=xyz; path=/"
+    }
+   },
+   "out": [
+    {
+     "name": "WordPress",
+     "version": "6.4.2",
+     "evidence": "meta generator=\"WordPress 6.4.2\"",
+     "confidence": 0.95
+    },
+    {
+     "name": "WooCommerce",
+     "version": "8.2.1",
+     "evidence": "meta generator=\"WooCommerce 8.2.1\"",
+     "confidence": 0.95
+    },
+    {
+     "name": "Elementor",
+     "version": "3.17.3",
+     "evidence": "meta generator=\"Elementor 3.17.3; features: e_dom_optimization\"",
+     "confidence": 0.95
+    },
+    {
+     "name": "Yoast SEO",
+     "version": "21.6",
+     "evidence": "optimized with the Yoast SEO plugin v21.6",
+     "confidence": 0.9
+    },
+    {
+     "name": "Contact Form 7",
+     "version": "5.8.4",
+     "evidence": "asset /wp-content/plugins/contact-form-7/includes/css/styles.css?ver=5.8.4",
+     "confidence": 0.7
+    },
+    {
+     "name": "jQuery",
+     "version": "3.7.1",
+     "evidence": "script https://acme.test/wp-includes/js/jquery/jquery.min.js?ver=3.7.1",
+     "confidence": 0.85
+    },
+    {
+     "name": "PHP",
+     "version": "7.4.33",
+     "evidence": "header x-powered-by: PHP/7.4.33",
+     "confidence": 0.95
+    },
+    {
+     "name": "Apache",
+     "version": "2.4.41",
+     "evidence": "header server: Apache/2.4.41 (Ubuntu)",
+     "confidence": 0.95
+    }
+   ]
+  },
+  {
+   "in": {
+    "html": "<html><head><link rel=\"preconnect\" href=\"https://cdn.shopify.com\"><script src=\"//cdn.shopify.com/s/files/1/0001/t/1/assets/theme.js?v=123\" defer></script>\n<script>var Shopify = Shopify || {}; Shopify.shop = \"acme.myshopify.com\"; Shopify.theme = {\"name\":\"Dawn\",\"id\":1}; Shopify.routes = {};</script>\n<script src=\"https://js.klaviyo.com/onsite/js/klaviyo.js?company_id=AbC\"></script>\n<script src=\"https://static.klaviyo.com/onsite/js/klaviyo.js\"></script>\n<meta name=\"shopify-checkout-api-token\" content=\"x\"></head><body><div id=\"shopify-section-header\"></div></body></html>",
+    "headers": {
+     "x-shopid": "123",
+     "x-shopify-stage": "production",
+     "server": "cloudflare",
+     "cf-ray": "8a-LHR",
+     "Set-Cookie": "_shopify_y=abc; Expires=Wed, 03 Dec 2027 00:00:00 GMT; path=/, _shopify_s=def; path=/, __cf_bm=zz; path=/"
+    }
+   },
+   "out": []
+  },
+  {
+   "in": {
+    "html": "<!DOCTYPE html><html lang=\"en\"><head><meta name=\"next-head-count\" content=\"3\"><meta name=\"generator\" content=\"Next.js 14.1.0\">\n<link rel=\"preload\" href=\"/_next/static/css/abc.css\" as=\"style\"><script src=\"/_next/static/chunks/webpack-1.js\" defer></script>\n<script src=\"https://unpkg.com/react@18.2.0/umd/react.production.min.js\"></script>\n<script src=\"https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js\"></script>\n<link href=\"https://fonts.googleapis.com/css2?family=Inter&display=swap\" rel=\"stylesheet\"></head>\n<body><div id=\"__next\"></div><script id=\"__NEXT_DATA__\" type=\"application/json\">{\"props\":{},\"page\":\"/\",\"buildId\":\"x\"}</script></body></html>",
+    "headers": {
+     "x-powered-by": "Next.js",
+     "x-vercel-id": "lhr1::abc",
+     "server": "Vercel",
+     "x-vercel-cache": "HIT"
+    }
+   },
+   "out": [
+    {
+     "name": "Bootstrap",
+     "version": "5.3.2",
+     "evidence": "asset https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js",
+     "confidence": 0.9
+    },
+    {
+     "name": "React",
+     "version": "18.2.0",
+     "evidence": "script https://unpkg.com/react@18.2.0/umd/react.production.min.js",
+     "confidence": 0.9
+    },
+    {
+     "name": "Next.js",
+     "version": "14.1.0",
+     "evidence": "meta generator=\"Next.js 14.1.0\"",
+     "confidence": 0.9
+    }
+   ]
+  },
+  {
+   "in": {
+    "html": "<html><head><title>Acme</title><script type=\"text/javascript\" id=\"hs-script-loader\" async defer src=\"//js.hs-scripts.com/1234567.js\"></script>\n<script src=\"https://code.jquery.com/jquery-3.6.0.min.js\"></script><script src=\"https://code.jquery.com/ui/1.13.2/jquery-ui.min.js\"></script>\n<link rel=\"stylesheet\" href=\"https://stackpath.bootstrapcdn.com/bootstrap/4.6.2/css/bootstrap.min.css\">\n<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start': new Date().getTime(),event:'gtm.js'});})(window,document,'script','dataLayer','GTM-XXXX');</script>\n<script src=\"https://www.googletagmanager.com/gtm.js?id=GTM-XXXX\"></script>\n<script>!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){};}(window, document,'script','https://connect.facebook.net/en_US/fbevents.js'); fbq('init', '123'); fbq('track', 'PageView');</script>\n<script src=\"https://snap.licdn.com/li.lms-analytics/insight.min.js\"></script>\n<script src=\"https://static.hotjar.com/c/hotjar-123.js?sv=6\"></script>\n<script src=\"https://cdn.cookielaw.org/scripttemplates/otSDKStub.js\" data-domain-script=\"abc\"></script>\n<script src=\"https://js.stripe.com/v3/\"></script><script src=\"https://assets.calendly.com/assets/external/widget.js\"></script>\n<script>window.intercomSettings = { app_id: \"abc\" };</script><script src=\"https://widget.intercom.io/widget/abc\"></script>\n</head><body><style>/*! Bootstrap v4.6.2 (https://getbootstrap.com/) */</style></body></html>",
+    "headers": {
+     "Server": "cloudflare",
+     "CF-Ray": "abc-LHR",
+     "Set-Cookie": "__cf_bm=a; path=/; HttpOnly, __hssc=1; path=/, hubspotutk=2; path=/",
+     "Strict-Transport-Security": "max-age=31536000",
+     "Content-Security-Policy": "script-src https://js.hs-scripts.com https://www.google-analytics.com"
+    }
+   },
+   "out": [
+    {
+     "name": "jQuery",
+     "version": "3.6.0",
+     "evidence": "script https://code.jquery.com/jquery-3.6.0.min.js",
+     "confidence": 0.9
+    },
+    {
+     "name": "Bootstrap",
+     "version": "4.6.2",
+     "evidence": "asset https://stackpath.bootstrapcdn.com/bootstrap/4.6.2/css/bootstrap.min.css",
+     "confidence": 0.9
+    }
+   ]
+  },
+  {
+   "in": {
+    "html": "<html><head><meta name=\"Generator\" content=\"Drupal 10 (https://www.drupal.org)\"><script src=\"/core/misc/drupal.js?v=10.1.6\"></script>\n<script type=\"application/json\" data-drupal-selector=\"drupal-settings-json\">{\"path\":{\"baseUrl\":\"\\/\"}}</script></head><body><div class=\"views-element-container\"></div></body></html>",
+    "headers": {
+     "X-Generator": "Drupal 10 (https://www.drupal.org)",
+     "Server": "nginx/1.18.0",
+     "X-Drupal-Cache": "HIT"
+    }
+   },
+   "out": [
+    {
+     "name": "Nginx",
+     "version": "1.18.0",
+     "evidence": "header server: nginx/1.18.0",
+     "confidence": 0.95
+    },
+    {
+     "name": "Drupal",
+     "version": "10",
+     "evidence": "header x-generator: Drupal 10 (https://www.drupal.org)",
+     "confidence": 0.9
+    }
+   ]
+  },
+  {
+   "in": {
+    "html": "<html><head><meta name=\"generator\" content=\"Joomla! 3.9.28 - Open Source Content Management\"><script src=\"/media/jui/js/jquery.min.js?abc\"></script></head><body><div class=\"moduletable\"></div></body></html>",
+    "headers": {
+     "Server": "Microsoft-IIS/10.0",
+     "X-Powered-By": "ASP.NET",
+     "X-AspNet-Version": "4.0.30319"
+    }
+   },
+   "out": [
+    {
+     "name": "IIS",
+     "version": "10.0",
+     "evidence": "header server: Microsoft-IIS/10.0",
+     "confidence": 0.95
+    },
+    {
+     "name": "Joomla",
+     "version": "3.9.28",
+     "evidence": "meta generator=\"Joomla! 3.9.28 - Open Source Content Management\"",
+     "confidence": 0.9
+    }
+   ]
+  },
+  {
+   "in": {
+    "html": "<html><head><script type=\"text/x-magento-init\">{\"*\":{}}</script><link rel=\"stylesheet\" href=\"https://shop.test/static/version1700000000/frontend/Magento/luma/en_US/css/styles-m.css\"></head><body data-mage-init='{\"x\":{}}'></body></html>",
+    "headers": {
+     "Server": "openresty/1.21.4.1",
+     "Set-Cookie": "PHPSESSID=abc; path=/, form_key=xyz; path=/"
+    }
+   },
+   "out": [
+    {
+     "name": "OpenResty",
+     "version": "1.21.4.1",
+     "evidence": "header server: openresty/1.21.4.1",
+     "confidence": 0.95
+    },
+    {
+     "name": "Magento",
+     "version": "2",
+     "evidence": "Magento 2 static files (static/…/frontend/…)",
+     "confidence": 0.8
+    }
+   ]
+  },
+  {
+   "in": {
+    "html": "",
+    "headers": {}
+   },
+   "out": []
+  },
+  {
+   "in": {
+    "html": "<html><head><meta name=\"generator\" content=\"Wix.com Website Builder\"><link rel=\"preconnect\" href=\"https://static.wixstatic.com\"><script src=\"https://static.parastorage.com/services/wix-thunderbolt/dist/main.js\"></script></head><body><div id=\"SITE_CONTAINER\"></div><!-- comment --><script>var wixBiSession = {}; window.viewerModel = {}</script></body></html>",
+    "headers": {
+     "x-wix-request-id": "abc",
+     "Server": "Pepyaka"
+    }
+   },
+   "out": []
+  },
+  {
+   "in": {
+    "html": "<html><head><meta name=\"generator\" content=\"WordPress 4.6.1\"><script src=\"https://ajax.googleapis.com/ajax/libs/jquery/1.12.4/jquery.min.js\"></script><script src=\"https://www.google-analytics.com/analytics.js\"></script><script>ga('create','UA-1','auto');</script></head><body><img src=\"/wp-content/uploads/x.png\"></body></html>",
+    "headers": {
+     "Server": "nginx/1.31.10",
+     "X-Powered-By": "PHP/8.5.13"
+    }
+   },
+   "out": [
+    {
+     "name": "WordPress",
+     "version": "4.6.1",
+     "evidence": "meta generator=\"WordPress 4.6.1\"",
+     "confidence": 0.95
+    },
+    {
+     "name": "jQuery",
+     "version": "1.12.4",
+     "evidence": "script https://ajax.googleapis.com/ajax/libs/jquery/1.12.4/jquery.min.js",
+     "confidence": 0.9
+    },
+    {
+     "name": "PHP",
+     "version": "8.5.13",
+     "evidence": "header x-powered-by: PHP/8.5.13",
+     "confidence": 0.95
+    },
+    {
+     "name": "Nginx",
+     "version": "1.31.10",
+     "evidence": "header server: nginx/1.31.10",
+     "confidence": 0.95
+    }
+   ]
+  }
+ ],
+ "versionStatus": [
+  {
+   "in": {
+    "name": "WordPress",
+    "version": "6.4.2",
+    "confidence": 0.95,
+    "now": 1796256000000
+   },
+   "out": {
+    "status": "outdated",
+    "confidence": 0.95,
+    "latest": "7.1.5",
+    "eol": null,
+    "why": "WordPress 6.4.2 is behind the newest release, 7.1.5 (endoflife.date, 2026-12-01)"
+   }
+  },
+  {
+   "in": {
+    "name": "WordPress",
+    "version": "4.6.1",
+    "confidence": 0.95,
+    "now": 1796256000000
+   },
+   "out": {
+    "status": "eol",
+    "confidence": 0.95,
+    "latest": "7.1.5",
+    "eol": "2025-07-31",
+    "why": "WordPress 4.6.1 is past its end of life (2025-07-31) (endoflife.date, 2026-12-01)"
+   }
+  },
+  {
+   "in": {
+    "name": "WordPress",
+    "version": "7.1.5",
+    "confidence": 0.9,
+    "now": 1796256000000
+   },
+   "out": {
+    "status": "current",
+    "confidence": 0.9,
+    "latest": "7.1.5",
+    "eol": null,
+    "why": "WordPress 7.1.5 is the newest release line (endoflife.date, 2026-12-01)"
+   }
+  },
+  {
+   "in": {
+    "name": "WordPress",
+    "version": "7.1.2",
+    "confidence": 0.9,
+    "now": 1796256000000
+   },
+   "out": {
+    "status": "outdated",
+    "confidence": 0.9,
+    "latest": "7.1.5",
+    "eol": null,
+    "why": "WordPress 7.1.2 is behind the newest release, 7.1.5 (endoflife.date, 2026-12-01)"
+   }
+  },
+  {
+   "in": {
+    "name": "WordPress",
+    "version": "7.1",
+    "confidence": 0.9,
+    "now": 1796256000000
+   },
+   "out": {
+    "status": "current",
+    "confidence": 0.9,
+    "latest": "7.1.5",
+    "eol": null,
+    "why": "WordPress 7.1 is the newest release line (endoflife.date, 2026-12-01)"
+   }
+  },
+  {
+   "in": {
+    "name": "PHP",
+    "version": "7.4.33",
+    "confidence": 0.95,
+    "now": 1796256000000
+   },
+   "out": {
+    "status": "eol",
+    "confidence": 0.95,
+    "latest": "8.6.0",
+    "eol": "2022-11-28",
+    "why": "PHP 7.4.33 is past its end of life (2022-11-28) (endoflife.date, 2026-12-01)"
+   }
+  },
+  {
+   "in": {
+    "name": "PHP",
+    "version": "8.5.13",
+    "confidence": 0.95,
+    "now": 1796256000000
+   },
+   "out": {
+    "status": "outdated",
+    "confidence": 0.95,
+    "latest": "8.6.0",
+    "eol": "2029-12-31",
+    "why": "PHP 8.5.13 is behind the newest release, 8.6.0 (endoflife.date, 2026-12-01)"
+   }
+  },
+  {
+   "in": {
+    "name": "PHP",
+    "version": "8.2.1",
+    "confidence": 0.9,
+    "now": 1796256000000
+   },
+   "out": {
+    "status": "outdated",
+    "confidence": 0.9,
+    "latest": "8.6.0",
+    "eol": "2026-12-31",
+    "why": "PHP 8.2.1 is behind the newest release, 8.6.0 (endoflife.date, 2026-12-01)"
+   }
+  },
+  {
+   "in": {
+    "name": "jQuery",
+    "version": "3.7.1",
+    "confidence": 0.85,
+    "now": 1796256000000
+   },
+   "out": {
+    "status": "outdated",
+    "confidence": 0.85,
+    "latest": "4.1.0",
+    "eol": null,
+    "why": "jQuery 3.7.1 is behind the newest release, 4.1.0 (endoflife.date, 2026-12-01)"
+   }
+  },
+  {
+   "in": {
+    "name": "jQuery",
+    "version": "1.12.4",
+    "confidence": 0.9,
+    "now": 1796256000000
+   },
+   "out": {
+    "status": "eol",
+    "confidence": 0.9,
+    "latest": "4.1.0",
+    "eol": null,
+    "why": "jQuery 1.12.4 is past its end of life (endoflife.date, 2026-12-01)"
+   }
+  },
+  {
+   "in": {
+    "name": "Drupal",
+    "version": "10",
+    "confidence": 0.9,
+    "now": 1796256000000
+   },
+   "out": {
+    "status": "outdated",
+    "confidence": 0.72,
+    "latest": "11.4.14",
+    "eol": "2026-12-09",
+    "why": "Drupal 10 is behind the newest release, 11.4.14 (endoflife.date, 2026-12-01)"
+   }
+  },
+  {
+   "in": {
+    "name": "Magento",
+    "version": "2",
+    "confidence": 0.8,
+    "now": 1796256000000
+   },
+   "out": null
+  },
+  {
+   "in": {
+    "name": "Nginx",
+    "version": "1.18.0",
+    "confidence": 0.95,
+    "now": 1796256000000
+   },
+   "out": {
+    "status": "eol",
+    "confidence": 0.95,
+    "latest": "1.31.10",
+    "eol": "2021-04-20",
+    "why": "Nginx 1.18.0 is past its end of life (2021-04-20) (endoflife.date, 2026-12-01)"
+   }
+  },
+  {
+   "in": {
+    "name": "nginx",
+    "version": "1.31.10",
+    "confidence": 0.95,
+    "now": 1796256000000
+   },
+   "out": {
+    "status": "current",
+    "confidence": 0.95,
+    "latest": "1.31.10",
+    "eol": null,
+    "why": "nginx 1.31.10 is the newest release line (endoflife.date, 2026-12-01)"
+   }
+  },
+  {
+   "in": {
+    "name": "Apache",
+    "version": "2.4.41",
+    "confidence": 0.95,
+    "now": 1796256000000
+   },
+   "out": {
+    "status": "outdated",
+    "confidence": 0.95,
+    "latest": "2.4.71",
+    "eol": null,
+    "why": "Apache 2.4.41 is behind the newest release, 2.4.71 (endoflife.date, 2026-12-01)"
+   }
+  },
+  {
+   "in": {
+    "name": "Unknown",
+    "version": "1.0",
+    "confidence": 0.5,
+    "now": 1796256000000
+   },
+   "out": null
+  },
+  {
+   "in": {
+    "name": "React",
+    "version": "18.2.0",
+    "confidence": 0.9,
+    "now": 1796256000000
+   },
+   "out": {
+    "status": "outdated",
+    "confidence": 0.9,
+    "latest": "19.3.1",
+    "eol": null,
+    "why": "React 18.2.0 is behind the newest release, 19.3.1 (endoflife.date, 2026-12-01)"
+   }
+  },
+  {
+   "in": {
+    "name": "Next.js",
+    "version": "14.1.0",
+    "confidence": 0.9,
+    "now": 1796256000000
+   },
+   "out": {
+    "status": "eol",
+    "confidence": 0.9,
+    "latest": "16.4.6",
+    "eol": "2025-10-26",
+    "why": "Next.js 14.1.0 is past its end of life (2025-10-26) (endoflife.date, 2026-12-01)"
+   }
+  },
+  {
+   "in": {
+    "name": "Bootstrap",
+    "version": "4.6.2",
+    "confidence": 0.85,
+    "now": 1796256000000
+   },
+   "out": {
+    "status": "eol",
+    "confidence": 0.85,
+    "latest": "5.3.9",
+    "eol": "2023-01-01",
+    "why": "Bootstrap 4.6.2 is past its end of life (2023-01-01) (endoflife.date, 2026-12-01)"
+   }
+  },
+  {
+   "in": {
+    "name": "WordPress",
+    "version": "x",
+    "confidence": 0.5,
+    "now": 1796256000000
+   },
+   "out": null
+  }
+ ],
+ "compareVersions": [
+  {
+   "in": [
+    "6.10",
+    "6.9"
+   ],
+   "out": 1
+  },
+  {
+   "in": [
+    "1.2",
+    "1.2.0"
+   ],
+   "out": 0
+  },
+  {
+   "in": [
+    "2.4.9",
+    "2.4.10"
+   ],
+   "out": -1
+  },
+  {
+   "in": [
+    "1a",
+    "1"
+   ],
+   "out": 0
+  },
+  {
+   "in": [
+    "10.0-rc1",
+    "10.0"
+   ],
+   "out": 0
+  }
+ ],
+ "uncompilable": [
+  {
+   "in": null,
+   "out": []
+  }
+ ],
+ "needsHash": [
+  {
+   "in": null,
+   "out": "0925c6e3e2deaa4745c7a9eb86ac6b12ea4071f05795e67e5ece0b96a1134858"
+  }
+ ],
+ "corpus": [
+  {
+   "in": "<!doctype html><html><head><meta name=\"generator\" content=\"WordPress 6.4.2\"><meta name=\"generator\" content=\"WooCommerce 8.2.1\"><meta name=\"generator\" content=\"Elementor 3.17.3; features: e_dom_optimization\">\n<link rel=\"stylesheet\" href=\"https://acme.test/wp-includes/css/dist/block-library/style.min.css?ver=6.4.2\">\n<link rel=\"stylesheet\" href=\"/wp-content/plugins/woocommerce/assets/css/woocommerce.css?ver=8.2.1\">\n<link rel=\"stylesheet\" href=\"/wp-content/plugins/contact-form-7/includes/css/styles.css?ver=5.8.4\">\n<script src=\"https://acme.test/wp-includes/js/jquery/jquery.min.js?ver=3.7.1\"></script>\n<script src=\"/wp-content/plugins/elementor/assets/js/frontend.min.js?ver=6.4.2\"></script>\n<script async src=\"https://www.googletagmanager.com/gtag/js?id=G-ABC123\"></script>\n<script>window.dataLayer = window.dataLayer || []; function gtag(){dataLayer.push(arguments);} gtag('config', 'G-ABC123'); var wc_add_to_cart_params = {};</script>\n<!-- This site is optimized with the Yoast SEO plugin v21.6 - https://yoast.com/wordpress/plugins/seo/ -->\n</head><body class=\"home wp-theme-astra woocommerce\"><div class=\"elementor elementor-kit-5\">Hello</div><a href=\"https://acme.test/wp-json/\">api</a></body></html>\n<html><head><link rel=\"preconnect\" href=\"https://cdn.shopify.com\"><script src=\"//cdn.shopify.com/s/files/1/0001/t/1/assets/theme.js?v=123\" defer></script>\n<script>var Shopify = Shopify || {}; Shopify.shop = \"acme.myshopify.com\"; Shopify.theme = {\"name\":\"Dawn\",\"id\":1}; Shopify.routes = {};</script>\n<script src=\"https://js.klaviyo.com/onsite/js/klaviyo.js?company_id=AbC\"></script>\n<script src=\"https://static.klaviyo.com/onsite/js/klaviyo.js\"></script>\n<meta name=\"shopify-checkout-api-token\" content=\"x\"></head><body><div id=\"shopify-section-header\"></div></body></html>\n<!DOCTYPE html><html lang=\"en\"><head><meta name=\"next-head-count\" content=\"3\"><meta name=\"generator\" content=\"Next.js 14.1.0\">\n<link rel=\"preload\" href=\"/_next/static/css/abc.css\" as=\"style\"><script src=\"/_next/static/chunks/webpack-1.js\" defer></script>\n<script src=\"https://unpkg.com/react@18.2.0/umd/react.production.min.js\"></script>\n<script src=\"https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js\"></script>\n<link href=\"https://fonts.googleapis.com/css2?family=Inter&display=swap\" rel=\"stylesheet\"></head>\n<body><div id=\"__next\"></div><script id=\"__NEXT_DATA__\" type=\"application/json\">{\"props\":{},\"page\":\"/\",\"buildId\":\"x\"}</script></body></html>\n<html><head><title>Acme</title><script type=\"text/javascript\" id=\"hs-script-loader\" async defer src=\"//js.hs-scripts.com/1234567.js\"></script>\n<script src=\"https://code.jquery.com/jquery-3.6.0.min.js\"></script><script src=\"https://code.jquery.com/ui/1.13.2/jquery-ui.min.js\"></script>\n<link rel=\"stylesheet\" href=\"https://stackpath.bootstrapcdn.com/bootstrap/4.6.2/css/bootstrap.min.css\">\n<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start': new Date().getTime(),event:'gtm.js'});})(window,document,'script','dataLayer','GTM-XXXX');</script>\n<script src=\"https://www.googletagmanager.com/gtm.js?id=GTM-XXXX\"></script>\n<script>!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){};}(window, document,'script','https://connect.facebook.net/en_US/fbevents.js'); fbq('init', '123'); fbq('track', 'PageView');</script>\n<script src=\"https://snap.licdn.com/li.lms-analytics/insight.min.js\"></script>\n<script src=\"https://static.hotjar.com/c/hotjar-123.js?sv=6\"></script>\n<script src=\"https://cdn.cookielaw.org/scripttemplates/otSDKStub.js\" data-domain-script=\"abc\"></script>\n<script src=\"https://js.stripe.com/v3/\"></script><script src=\"https://assets.calendly.com/assets/external/widget.js\"></script>\n<script>window.intercomSettings = { app_id: \"abc\" };</script><script src=\"https://widget.intercom.io/widget/abc\"></script>\n</head><body><style>/*! Bootstrap v4.6.2 (https://getbootstrap.com/) */</style></body></html>\n<html><head><meta name=\"Generator\" content=\"Drupal 10 (https://www.drupal.org)\"><script src=\"/core/misc/drupal.js?v=10.1.6\"></script>\n<script type=\"application/json\" data-drupal-selector=\"drupal-settings-json\">{\"path\":{\"baseUrl\":\"\\/\"}}</script></head><body><div class=\"views-element-container\"></div></body></html>\n<html><head><meta name=\"generator\" content=\"Joomla! 3.9.28 - Open Source Content Management\"><script src=\"/media/jui/js/jquery.min.js?abc\"></script></head><body><div class=\"moduletable\"></div></body></html>\n<html><head><script type=\"text/x-magento-init\">{\"*\":{}}</script><link rel=\"stylesheet\" href=\"https://shop.test/static/version1700000000/frontend/Magento/luma/en_US/css/styles-m.css\"></head><body data-mage-init='{\"x\":{}}'></body></html>\n\n<html><head><meta name=\"generator\" content=\"Wix.com Website Builder\"><link rel=\"preconnect\" href=\"https://static.wixstatic.com\"><script src=\"https://static.parastorage.com/services/wix-thunderbolt/dist/main.js\"></script></head><body><div id=\"SITE_CONTAINER\"></div><!-- comment --><script>var wixBiSession = {}; window.viewerModel = {}</script></body></html>\n<html><head><meta name=\"generator\" content=\"WordPress 4.6.1\"><script src=\"https://ajax.googleapis.com/ajax/libs/jquery/1.12.4/jquery.min.js\"></script><script src=\"https://www.google-analytics.com/analytics.js\"></script><script>ga('create','UA-1','auto');</script></head><body><img src=\"/wp-content/uploads/x.png\"></body></html>",
+   "out": [
+    [
+     "1C-Bitrix",
+     "cookies",
+     3,
+     ""
+    ],
+    [
+     "1C-Bitrix",
+     "cookies",
+     4,
+     ""
+    ],
+    [
+     "1C-Bitrix",
+     "cookies",
+     5,
+     ""
+    ],
+    [
+     "24nettbutikk",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "24nettbutikk",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "4-Tell",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "4-Tell",
+     "cookies",
+     2,
+     ""
+    ],
+    [
+     "4-Tell",
+     "cookies",
+     3,
+     ""
+    ],
+    [
+     "6Valley eCommerce CMS",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "AWIN",
+     "cookies",
+     2,
+     ""
+    ],
+    [
+     "AWIN",
+     "cookies",
+     3,
+     ""
+    ],
+    [
+     "Absorb",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "Actito",
+     "cookies",
+     2,
+     ""
+    ],
+    [
+     "AdFixus",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "Adminer",
+     "cookies",
+     3,
+     ""
+    ],
+    [
+     "Adminer",
+     "cookies",
+     4,
+     ""
+    ],
+    [
+     "Adobe Audience Manager",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "Adobe Audience Manager",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Adobe ColdFusion",
+     "cookies",
+     4,
+     ""
+    ],
+    [
+     "AdonisJS",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "AdonisJS",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Ahoy",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "Ahoy",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Ahoy",
+     "cookies",
+     2,
+     ""
+    ],
+    [
+     "Ahrefs",
+     "meta",
+     0,
+     ""
+    ],
+    [
+     "Akamai",
+     "headers",
+     0,
+     ""
+    ],
+    [
+     "Akamai",
+     "headers",
+     1,
+     ""
+    ],
+    [
+     "Akamai",
+     "headers",
+     2,
+     ""
+    ],
+    [
+     "Akamai Bot Manager",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "Akamai Bot Manager",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Akamai Bot Manager",
+     "cookies",
+     2,
+     ""
+    ],
+    [
+     "Akamai mPulse",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Algolia",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Alibaba Cloud Object Storage Service",
+     "headers",
+     0,
+     ""
+    ],
+    [
+     "Alibaba Cloud Object Storage Service",
+     "headers",
+     1,
+     ""
+    ],
+    [
+     "Alibaba Cloud Object Storage Service",
+     "headers",
+     2,
+     ""
+    ],
+    [
+     "AlumnIQ",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "Amazon ALB",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "Amazon ALB",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Amazon CloudFront",
+     "headers",
+     1,
+     ""
+    ],
+    [
+     "Amazon ELB",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Amazon S3",
+     "headers",
+     2,
+     ""
+    ],
+    [
+     "Amazon Web Services",
+     "headers",
+     1,
+     ""
+    ],
+    [
+     "Amazon Web Services",
+     "headers",
+     2,
+     ""
+    ],
+    [
+     "Amazon Web Services",
+     "headers",
+     3,
+     ""
+    ],
+    [
+     "Amazon Web Services",
+     "headers",
+     4,
+     ""
+    ],
+    [
+     "Amazon Web Services",
+     "headers",
+     5,
+     ""
+    ],
+    [
+     "Amazon Web Services",
+     "headers",
+     6,
+     ""
+    ],
+    [
+     "Amazon Web Services",
+     "headers",
+     7,
+     ""
+    ],
+    [
+     "Amazon Web Services",
+     "headers",
+     8,
+     ""
+    ],
+    [
+     "Analysys Ark",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Anubis",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "Anubis",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Apache APISIX",
+     "headers",
+     0,
+     ""
+    ],
+    [
+     "Apple Sign-in",
+     "meta",
+     1,
+     ""
+    ],
+    [
+     "Apptus",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Apptus",
+     "cookies",
+     2,
+     ""
+    ],
+    [
+     "Arastta",
+     "headers",
+     2,
+     ""
+    ],
+    [
+     "ArcSpan",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "ArcSpan",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "ArtPlacer",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Atlassian Confluence",
+     "meta",
+     0,
+     ""
+    ],
+    [
+     "Atlassian Confluence",
+     "headers",
+     1,
+     ""
+    ],
+    [
+     "Atlassian FishEye",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Atlassian Jira",
+     "meta",
+     1,
+     "6.4.2"
+    ],
+    [
+     "Atlassian Statuspage",
+     "headers",
+     1,
+     ""
+    ],
+    [
+     "Atlassian Statuspage",
+     "headers",
+     2,
+     ""
+    ],
+    [
+     "Auth0",
+     "headers",
+     2,
+     ""
+    ],
+    [
+     "Auxilia",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Avature",
+     "meta",
+     0,
+     ""
+    ],
+    [
+     "Avature",
+     "meta",
+     1,
+     ""
+    ],
+    [
+     "Axeptio",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "Axeptio",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Axeptio",
+     "cookies",
+     2,
+     ""
+    ],
+    [
+     "Azoya",
+     "headers",
+     0,
+     ""
+    ],
+    [
+     "Azure",
+     "headers",
+     0,
+     ""
+    ],
+    [
+     "Azure",
+     "headers",
+     1,
+     ""
+    ],
+    [
+     "Azure",
+     "headers",
+     2,
+     ""
+    ],
+    [
+     "Azure",
+     "headers",
+     3,
+     ""
+    ],
+    [
+     "Azure",
+     "headers",
+     5,
+     ""
+    ],
+    [
+     "Azure",
+     "headers",
+     6,
+     ""
+    ],
+    [
+     "Azure",
+     "headers",
+     7,
+     ""
+    ],
+    [
+     "Azure",
+     "cookies",
+     8,
+     ""
+    ],
+    [
+     "Azure",
+     "cookies",
+     9,
+     ""
+    ],
+    [
+     "Azure CDN",
+     "headers",
+     0,
+     ""
+    ],
+    [
+     "Azure Front Door",
+     "headers",
+     0,
+     ""
+    ],
+    [
+     "Azure Front Door",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Azure Front Door",
+     "cookies",
+     2,
+     ""
+    ],
+    [
+     "Azuriom",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "BOOM",
+     "headers",
+     1,
+     "mana"
+    ],
+    [
+     "BSmart",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "Backdrop",
+     "headers",
+     1,
+     ""
+    ],
+    [
+     "BackerKit",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Bag",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "Bagisto",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "Bahooosh",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "Base",
+     "meta",
+     1,
+     ""
+    ],
+    [
+     "Base",
+     "meta",
+     2,
+     "6"
+    ],
+    [
+     "BetterCMS",
+     "headers",
+     1,
+     ""
+    ],
+    [
+     "Beyable",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Beyable",
+     "cookies",
+     2,
+     ""
+    ],
+    [
+     "Bigware",
+     "cookies",
+     2,
+     ""
+    ],
+    [
+     "Bigware",
+     "cookies",
+     3,
+     ""
+    ],
+    [
+     "Blesta",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "Bolt CMS",
+     "meta",
+     0,
+     "bolt"
+    ],
+    [
+     "Bonfire",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "BookStack",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "Bootstrap",
+     "html",
+     1,
+     "<link rel=\"stylesheet\" href=\"https://stackpath.bootstrapcdn.com/bootstrap/4.6.2/css/bootstrap.min.cs"
+    ],
+    [
+     "Bootstrap",
+     "scriptSrc",
+     2,
+     "/bootstrap.bundle.min.js"
+    ],
+    [
+     "Botble CMS",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "BowNow",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "BowNow",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "BowNow",
+     "cookies",
+     2,
+     ""
+    ],
+    [
+     "BowNow",
+     "cookies",
+     3,
+     ""
+    ],
+    [
+     "Brimble",
+     "headers",
+     1,
+     ""
+    ],
+    [
+     "Bsale",
+     "cookies",
+     2,
+     ""
+    ],
+    [
+     "Bubble",
+     "headers",
+     0,
+     ""
+    ],
+    [
+     "Bubble",
+     "headers",
+     1,
+     ""
+    ],
+    [
+     "Bubble",
+     "headers",
+     2,
+     ""
+    ],
+    [
+     "Bugzilla",
+     "cookies",
+     5,
+     ""
+    ],
+    [
+     "CFML",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "CMS Made Simple",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "CacheFly",
+     "headers",
+     1,
+     ""
+    ],
+    [
+     "CacheFly",
+     "headers",
+     2,
+     ""
+    ],
+    [
+     "CakePHP",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Calendly",
+     "scriptSrc",
+     0,
+     "assets.calendly.com/"
+    ],
+    [
+     "Cargo",
+     "meta",
+     1,
+     ""
+    ],
+    [
+     "CartRocket",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "Chatbase",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Chicago Boss",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "Chicago Boss",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Chorus",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "Chorus",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Ciklik",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "Circle",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "Clio",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Cloud Guard",
+     "headers",
+     0,
+     ""
+    ],
+    [
+     "CloudCannon",
+     "headers",
+     0,
+     "6"
+    ],
+    [
+     "CloudSuite",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "Cloudflare",
+     "headers",
+     2,
+     ""
+    ],
+    [
+     "Cloudflare",
+     "headers",
+     3,
+     ""
+    ],
+    [
+     "Cloudflare",
+     "cookies",
+     4,
+     ""
+    ],
+    [
+     "Cloudflare Bot Management",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "Cloudfy",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Cloudify.store",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "Clym",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "CoconutSoftware",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "CodeIgniter",
+     "cookies",
+     2,
+     ""
+    ],
+    [
+     "CodeIgniter",
+     "cookies",
+     3,
+     ""
+    ],
+    [
+     "CodeIgniter",
+     "cookies",
+     4,
+     ""
+    ],
+    [
+     "CollectiveAccess",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "CollectiveAccess",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Combahton FlowShield",
+     "headers",
+     1,
+     ""
+    ],
+    [
+     "Combahton FlowShield",
+     "cookies",
+     2,
+     ""
+    ],
+    [
+     "Commerce Server",
+     "headers",
+     0,
+     ""
+    ],
+    [
+     "Commerce.js",
+     "headers",
+     3,
+     "<!doctype html><html><head><meta name=\"generator\" content=\"WordPress 6.4.2\"><meta name=\"generator\" c"
+    ],
+    [
+     "Concrete CMS",
+     "cookies",
+     2,
+     ""
+    ],
+    [
+     "Congressus",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Congressus",
+     "cookies",
+     2,
+     ""
+    ],
+    [
+     "Consent Manager",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "Consent Manager",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Consent Manager",
+     "cookies",
+     2,
+     ""
+    ],
+    [
+     "Contentful",
+     "headers",
+     3,
+     ""
+    ],
+    [
+     "CookieOfficer",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "CoreMedia",
+     "meta",
+     1,
+     ""
+    ],
+    [
+     "CoreMedia Content Cloud",
+     "meta",
+     0,
+     ""
+    ],
+    [
+     "Cosmoshop",
+     "meta",
+     3,
+     ""
+    ],
+    [
+     "Cova",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "Craft CMS",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Craft CMS",
+     "cookies",
+     2,
+     ""
+    ],
+    [
+     "Cratejoy",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "Cratejoy",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Cxense",
+     "meta",
+     1,
+     ""
+    ],
+    [
+     "Cxense",
+     "meta",
+     2,
+     ""
+    ],
+    [
+     "Cxense",
+     "meta",
+     3,
+     ""
+    ],
+    [
+     "Cxense",
+     "meta",
+     4,
+     ""
+    ],
+    [
+     "DERAK.CLOUD",
+     "headers",
+     0,
+     ""
+    ],
+    [
+     "DERAK.CLOUD",
+     "cookies",
+     2,
+     ""
+    ],
+    [
+     "DERAK.CLOUD",
+     "cookies",
+     3,
+     ""
+    ],
+    [
+     "DNN",
+     "headers",
+     6,
+     ""
+    ],
+    [
+     "DNN",
+     "cookies",
+     8,
+     ""
+    ],
+    [
+     "Dart",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "DataDome",
+     "headers",
+     2,
+     ""
+    ],
+    [
+     "DataDome",
+     "headers",
+     3,
+     ""
+    ],
+    [
+     "DataDome",
+     "cookies",
+     4,
+     ""
+    ],
+    [
+     "DataDome",
+     "cookies",
+     5,
+     ""
+    ],
+    [
+     "DataDome",
+     "cookies",
+     6,
+     ""
+    ],
+    [
+     "Devuelving",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "DevzCart",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "DigitalRiver",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Django",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Doctena",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Docusaurus",
+     "meta",
+     0,
+     ""
+    ],
+    [
+     "Docusaurus",
+     "meta",
+     1,
+     ""
+    ],
+    [
+     "DokuWiki",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Dotclear",
+     "headers",
+     0,
+     ""
+    ],
+    [
+     "Droxit",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Drupal",
+     "scriptSrc",
+     1,
+     "drupal.js"
+    ],
+    [
+     "Drupal",
+     "headers",
+     5,
+     ""
+    ],
+    [
+     "Drupal",
+     "cookies",
+     7,
+     ""
+    ],
+    [
+     "Duel",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Dynamic Yield",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Dynamic Yield",
+     "cookies",
+     2,
+     ""
+    ],
+    [
+     "Dynamicweb",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Dynatrace",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "EKM",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "Eaglecart",
+     "cookies",
+     2,
+     ""
+    ],
+    [
+     "EatStreet",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "EcForce",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "Ecomtrack",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Ecomz",
+     "headers",
+     2,
+     ""
+    ],
+    [
+     "Edgio",
+     "headers",
+     1,
+     ""
+    ],
+    [
+     "Edgio",
+     "headers",
+     2,
+     ""
+    ],
+    [
+     "Edgio",
+     "cookies",
+     4,
+     ""
+    ],
+    [
+     "Edgio",
+     "cookies",
+     5,
+     ""
+    ],
+    [
+     "Edgio",
+     "cookies",
+     6,
+     ""
+    ],
+    [
+     "ElasticPress",
+     "headers",
+     0,
+     ""
+    ],
+    [
+     "ElasticSuite",
+     "cookies",
+     2,
+     ""
+    ],
+    [
+     "ElasticSuite",
+     "cookies",
+     3,
+     ""
+    ],
+    [
+     "Elcodi",
+     "headers",
+     0,
+     ""
+    ],
+    [
+     "Elementor",
+     "cookies",
+     2,
+     ""
+    ],
+    [
+     "Eloqua",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Encharge",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Endurance Page Cache",
+     "headers",
+     0,
+     ""
+    ],
+    [
+     "Enonic",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Ensi",
+     "headers",
+     1,
+     ""
+    ],
+    [
+     "Envoy",
+     "headers",
+     1,
+     ""
+    ],
+    [
+     "Enzuzo",
+     "headers",
+     1,
+     ""
+    ],
+    [
+     "Enzuzo",
+     "headers",
+     2,
+     ""
+    ],
+    [
+     "Eploy",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "Eviivo",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "ExoClick",
+     "meta",
+     1,
+     ""
+    ],
+    [
+     "Express",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "ExpressionEngine",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "ExpressionEngine",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "ExpressionEngine",
+     "cookies",
+     2,
+     ""
+    ],
+    [
+     "F5 BigIP",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "F5 BigIP",
+     "cookies",
+     2,
+     ""
+    ],
+    [
+     "F5 BigIP",
+     "cookies",
+     3,
+     ""
+    ],
+    [
+     "F5 BigIP",
+     "cookies",
+     4,
+     ""
+    ],
+    [
+     "F5 BigIP",
+     "cookies",
+     5,
+     ""
+    ],
+    [
+     "F5 BigIP",
+     "cookies",
+     6,
+     ""
+    ],
+    [
+     "F5 BigIP",
+     "cookies",
+     7,
+     ""
+    ],
+    [
+     "F5 BigIP",
+     "cookies",
+     8,
+     ""
+    ],
+    [
+     "F5 Distributed Cloud Services",
+     "headers",
+     1,
+     ""
+    ],
+    [
+     "FASO",
+     "headers",
+     0,
+     ""
+    ],
+    [
+     "FASO",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Facebook Pixel",
+     "scriptSrc",
+     1,
+     "connect.facebook.net/en_US/fbevents.js"
+    ],
+    [
+     "Facebook Pixel",
+     "scripts",
+     2,
+     "//connect.facebook.net/en_US/fbevents.js"
+    ],
+    [
+     "FarCry",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "Fastly",
+     "headers",
+     0,
+     ""
+    ],
+    [
+     "Fastly",
+     "headers",
+     2,
+     ""
+    ],
+    [
+     "Fastly",
+     "headers",
+     4,
+     ""
+    ],
+    [
+     "Fastly",
+     "headers",
+     5,
+     ""
+    ],
+    [
+     "Ferron",
+     "headers",
+     1,
+     ""
+    ],
+    [
+     "FintechOS",
+     "meta",
+     0,
+     " v21.6 "
+    ],
+    [
+     "First-id",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Fleeq",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "FlexCMP",
+     "headers",
+     2,
+     ""
+    ],
+    [
+     "Flip",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Florist Window",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Fly.io",
+     "headers",
+     0,
+     ""
+    ],
+    [
+     "Fly.io",
+     "cookies",
+     3,
+     ""
+    ],
+    [
+     "Flyads",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "Flybook",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "Flyspray",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Flywheel",
+     "headers",
+     0,
+     ""
+    ],
+    [
+     "Flywheel",
+     "headers",
+     1,
+     ""
+    ],
+    [
+     "Flywheel",
+     "headers",
+     3,
+     ""
+    ],
+    [
+     "Flywheel",
+     "headers",
+     4,
+     ""
+    ],
+    [
+     "Foodomaa",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "Foodomaa",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Format",
+     "headers",
+     1,
+     ""
+    ],
+    [
+     "Formcan",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "ForoshGostar",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Forter",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Fortinet FortiGate",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "Foswiki",
+     "meta",
+     1,
+     ""
+    ],
+    [
+     "Foswiki",
+     "meta",
+     2,
+     ""
+    ],
+    [
+     "Foswiki",
+     "headers",
+     3,
+     ""
+    ],
+    [
+     "Foswiki",
+     "headers",
+     4,
+     ""
+    ],
+    [
+     "Foswiki",
+     "cookies",
+     5,
+     ""
+    ],
+    [
+     "Foswiki",
+     "cookies",
+     6,
+     ""
+    ],
+    [
+     "Frontastic",
+     "headers",
+     0,
+     ""
+    ],
+    [
+     "GDPR Cookie Consent Plugin by Webtoffee",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "GLPI",
+     "meta",
+     1,
+     ""
+    ],
+    [
+     "Gamma",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "Gauges",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "Ghost",
+     "headers",
+     1,
+     ""
+    ],
+    [
+     "GitHub Pages",
+     "headers",
+     2,
+     ""
+    ],
+    [
+     "GitLab",
+     "cookies",
+     3,
+     ""
+    ],
+    [
+     "Gitea",
+     "cookies",
+     2,
+     ""
+    ],
+    [
+     "Global-e",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Global-e",
+     "cookies",
+     2,
+     ""
+    ],
+    [
+     "Global-e",
+     "cookies",
+     3,
+     ""
+    ],
+    [
+     "GoCache",
+     "headers",
+     1,
+     ""
+    ],
+    [
+     "GoCertify",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "GoDaddy Website Builder",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "GoPrep",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "Gobot",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Gogs",
+     "cookies",
+     4,
+     ""
+    ],
+    [
+     "Goodbits",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "Google Analytics",
+     "scriptSrc",
+     0,
+     "google-analytics.com/analytics.js"
+    ],
+    [
+     "Google Analytics",
+     "scriptSrc",
+     1,
+     "googletagmanager.com/gtag/js"
+    ],
+    [
+     "Google Analytics",
+     "scripts",
+     3,
+     "gtag('config', 'G-"
+    ],
+    [
+     "Google Analytics",
+     "cookies",
+     4,
+     ""
+    ],
+    [
+     "Google Analytics",
+     "cookies",
+     5,
+     ""
+    ],
+    [
+     "Google Analytics",
+     "cookies",
+     6,
+     ""
+    ],
+    [
+     "Google Analytics",
+     "cookies",
+     7,
+     ""
+    ],
+    [
+     "Google Cloud Trace",
+     "headers",
+     0,
+     ""
+    ],
+    [
+     "Google Hosted Libraries",
+     "scriptSrc",
+     0,
+     "ajax.googleapis.com/ajax/libs/"
+    ],
+    [
+     "Google PageSpeed",
+     "headers",
+     0,
+     "6.4.2"
+    ],
+    [
+     "Google PageSpeed",
+     "headers",
+     1,
+     "<!doctype html><html><head><meta name=\"generator\" content=\"WordPress 6.4.2\"><meta name=\"generator\" c"
+    ],
+    [
+     "Google Sign-in",
+     "meta",
+     1,
+     ""
+    ],
+    [
+     "Google Sign-in",
+     "meta",
+     2,
+     ""
+    ],
+    [
+     "Google Tag Manager",
+     "scriptSrc",
+     2,
+     "googletagmanager.com/gtm.js"
+    ],
+    [
+     "Google Tag Manager",
+     "scriptSrc",
+     3,
+     ".googletagmanager.com/"
+    ],
+    [
+     "Google Web Toolkit",
+     "meta",
+     0,
+     ""
+    ],
+    [
+     "Graffiti CMS",
+     "cookies",
+     2,
+     ""
+    ],
+    [
+     "GrandNode",
+     "cookies",
+     2,
+     ""
+    ],
+    [
+     "Gravito",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "GrowingIO",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "GrowingIO",
+     "cookies",
+     2,
+     ""
+    ],
+    [
+     "Guesty",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "Guesty",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Gumroad",
+     "cookies",
+     3,
+     ""
+    ],
+    [
+     "Gumroad",
+     "cookies",
+     4,
+     ""
+    ],
+    [
+     "H2O",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "HCL Digital Experience",
+     "headers",
+     1,
+     ""
+    ],
+    [
+     "HCL Digital Experience",
+     "headers",
+     2,
+     ""
+    ],
+    [
+     "HSTS",
+     "headers",
+     1,
+     ""
+    ],
+    [
+     "Heights Platform",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Higher Logic Vanilla",
+     "headers",
+     0,
+     "6.4.2"
+    ],
+    [
+     "Hosttech Website Creator",
+     "meta",
+     1,
+     ""
+    ],
+    [
+     "Hotaru CMS",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Hotjar",
+     "scriptSrc",
+     0,
+     "//static.hotjar.com/"
+    ],
+    [
+     "HubSpot",
+     "scriptSrc",
+     1,
+     ".hs-scripts.com/"
+    ],
+    [
+     "HubSpot CMS Hub",
+     "headers",
+     1,
+     ""
+    ],
+    [
+     "Huberway",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "IBM DataPower",
+     "headers",
+     0,
+     ""
+    ],
+    [
+     "IBM DataPower",
+     "headers",
+     1,
+     ""
+    ],
+    [
+     "ID5",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "IP2Location.io",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "IPB",
+     "cookies",
+     2,
+     ""
+    ],
+    [
+     "IPB",
+     "cookies",
+     3,
+     ""
+    ],
+    [
+     "IPFS",
+     "headers",
+     0,
+     ""
+    ],
+    [
+     "IPFS",
+     "headers",
+     1,
+     ""
+    ],
+    [
+     "IPFS",
+     "headers",
+     2,
+     ""
+    ],
+    [
+     "IPFS",
+     "headers",
+     3,
+     ""
+    ],
+    [
+     "IPFS",
+     "headers",
+     4,
+     ""
+    ],
+    [
+     "IPFS",
+     "headers",
+     5,
+     ""
+    ],
+    [
+     "IPFS",
+     "headers",
+     6,
+     ""
+    ],
+    [
+     "IPFS",
+     "headers",
+     7,
+     ""
+    ],
+    [
+     "IPFS",
+     "headers",
+     8,
+     ""
+    ],
+    [
+     "Impact",
+     "cookies",
+     2,
+     ""
+    ],
+    [
+     "Impact",
+     "cookies",
+     3,
+     ""
+    ],
+    [
+     "Imperva",
+     "headers",
+     2,
+     ""
+    ],
+    [
+     "ImpressCMS",
+     "cookies",
+     2,
+     ""
+    ],
+    [
+     "ImpressCMS",
+     "cookies",
+     3,
+     ""
+    ],
+    [
+     "Includable",
+     "headers",
+     0,
+     ""
+    ],
+    [
+     "Indico",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Inertia.js",
+     "headers",
+     1,
+     ""
+    ],
+    [
+     "InnoShop",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "InstantCMS",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Invenio",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Inveon",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Inveon",
+     "cookies",
+     2,
+     ""
+    ],
+    [
+     "Invision Power Board",
+     "cookies",
+     3,
+     ""
+    ],
+    [
+     "Invision Power Board",
+     "cookies",
+     4,
+     ""
+    ],
+    [
+     "JTL Shop",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Java",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "Jenkins",
+     "headers",
+     1,
+     "6.4.2"
+    ],
+    [
+     "Jibres",
+     "cookies",
+     3,
+     ""
+    ],
+    [
+     "Jimdo",
+     "headers",
+     1,
+     ""
+    ],
+    [
+     "Jimdo",
+     "headers",
+     2,
+     ""
+    ],
+    [
+     "Jive",
+     "headers",
+     0,
+     ""
+    ],
+    [
+     "Jive",
+     "headers",
+     1,
+     ""
+    ],
+    [
+     "Jive",
+     "headers",
+     2,
+     ""
+    ],
+    [
+     "Jive",
+     "headers",
+     3,
+     ""
+    ],
+    [
+     "Jive",
+     "headers",
+     4,
+     ""
+    ],
+    [
+     "Job Boardly",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Joomla",
+     "meta",
+     3,
+     "Joomla! 3.9.28"
+    ],
+    [
+     "Joomla",
+     "headers",
+     4,
+     "Joomla! 3.9.28"
+    ],
+    [
+     "Joomla",
+     "cookies",
+     5,
+     ""
+    ],
+    [
+     "JuicyAds",
+     "meta",
+     0,
+     ""
+    ],
+    [
+     "JumpCloud",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "June",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Justia",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "Kajabi",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "Kameleoon",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Kasada",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "Kentico CMS",
+     "cookies",
+     3,
+     ""
+    ],
+    [
+     "Kentico CMS",
+     "cookies",
+     4,
+     ""
+    ],
+    [
+     "Kicksite",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "Kinsta",
+     "headers",
+     0,
+     ""
+    ],
+    [
+     "Kirby",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "Kitcart",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "Klarna Checkout",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Klarna Checkout",
+     "cookies",
+     2,
+     ""
+    ],
+    [
+     "Klaviyo",
+     "scriptSrc",
+     0,
+     "klaviyo.com"
+    ],
+    [
+     "KlickPages",
+     "meta",
+     1,
+     ""
+    ],
+    [
+     "Knorish",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "Kobalte",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "Kohana",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Koken",
+     "cookies",
+     3,
+     ""
+    ],
+    [
+     "Kssib",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Kuroco",
+     "headers",
+     0,
+     ""
+    ],
+    [
+     "Kuroco",
+     "headers",
+     1,
+     ""
+    ],
+    [
+     "Lagoon",
+     "headers",
+     0,
+     ""
+    ],
+    [
+     "Laravel",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "LeadDyno",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "LearnUpon",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "Liferay",
+     "headers",
+     0,
+     "WordPress 6.4.2"
+    ],
+    [
+     "Lift",
+     "headers",
+     0,
+     "<!doctype html><html><head><meta name=\"generator\" content=\"WordPress 6.4.2\"><meta name=\"generator\" c"
+    ],
+    [
+     "LightMon Engine",
+     "cookies",
+     2,
+     ""
+    ],
+    [
+     "Linkedin Insight Tag",
+     "scriptSrc",
+     0,
+     "snap.licdn.com/li.lms-analytics/insight.min.js"
+    ],
+    [
+     "Liquid Web",
+     "headers",
+     0,
+     ""
+    ],
+    [
+     "LiteSpeed Cache",
+     "headers",
+     1,
+     ""
+    ],
+    [
+     "Litespeed Cache",
+     "headers",
+     0,
+     ""
+    ],
+    [
+     "Lithium",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Little Hotelier",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "LogiCommerce",
+     "meta",
+     1,
+     ""
+    ],
+    [
+     "Loop Web",
+     "meta",
+     1,
+     ""
+    ],
+    [
+     "Loop54",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "Lovable",
+     "cookies",
+     2,
+     ""
+    ],
+    [
+     "Magento",
+     "cookies",
+     4,
+     ""
+    ],
+    [
+     "Magento",
+     "cookies",
+     5,
+     ""
+    ],
+    [
+     "Magento",
+     "cookies",
+     6,
+     ""
+    ],
+    [
+     "Magento",
+     "cookies",
+     7,
+     ""
+    ],
+    [
+     "Magento",
+     "cookies",
+     8,
+     ""
+    ],
+    [
+     "Magento",
+     "cookies",
+     9,
+     ""
+    ],
+    [
+     "Magnolia CMS",
+     "headers",
+     0,
+     ""
+    ],
+    [
+     "Maho",
+     "cookies",
+     6,
+     ""
+    ],
+    [
+     "Makaira",
+     "headers",
+     1,
+     ""
+    ],
+    [
+     "Marketo",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Mars Flag",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Marsello",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Mastodon",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Matomo Analytics",
+     "cookies",
+     5,
+     ""
+    ],
+    [
+     "Medallia",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "MediaWiki",
+     "cookies",
+     4,
+     ""
+    ],
+    [
+     "Mediavine",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Medusajs",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "Meetup Express",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "Meilisearch",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "MemberStack",
+     "cookies",
+     2,
+     ""
+    ],
+    [
+     "Mercado Shops",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Merchello",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "Methode",
+     "meta",
+     1,
+     "6"
+    ],
+    [
+     "Methode",
+     "meta",
+     2,
+     "6"
+    ],
+    [
+     "Methode",
+     "meta",
+     3,
+     ""
+    ],
+    [
+     "Methode",
+     "meta",
+     4,
+     "6.4.2"
+    ],
+    [
+     "Methode",
+     "meta",
+     5,
+     "d"
+    ],
+    [
+     "MetricsCube",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Microsoft ASP.NET",
+     "headers",
+     2,
+     "<!doctype html><html><head><meta name=\"generator\" content=\"WordPress 6.4.2\"><meta name=\"generator\" c"
+    ],
+    [
+     "Microsoft ASP.NET",
+     "cookies",
+     5,
+     ""
+    ],
+    [
+     "Microsoft ASP.NET",
+     "cookies",
+     6,
+     ""
+    ],
+    [
+     "Microsoft ASP.NET",
+     "cookies",
+     7,
+     ""
+    ],
+    [
+     "Microsoft Advertising",
+     "cookies",
+     1,
+     "doctype"
+    ],
+    [
+     "Microsoft Advertising",
+     "cookies",
+     2,
+     "doctype"
+    ],
+    [
+     "Microsoft SharePoint",
+     "headers",
+     2,
+     ""
+    ],
+    [
+     "Microsoft SharePoint",
+     "headers",
+     3,
+     ""
+    ],
+    [
+     "Microsoft SharePoint",
+     "headers",
+     4,
+     ""
+    ],
+    [
+     "Mixin",
+     "meta",
+     0,
+     ""
+    ],
+    [
+     "Model Context Protocol",
+     "headers",
+     2,
+     ""
+    ],
+    [
+     "MoinMoin",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "MonoBill",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "Moodle",
+     "cookies",
+     2,
+     ""
+    ],
+    [
+     "Moodle",
+     "cookies",
+     3,
+     ""
+    ],
+    [
+     "MyBB",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "MyBB",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "MyCashFlow",
+     "headers",
+     0,
+     ""
+    ],
+    [
+     "Naver Analytics",
+     "meta",
+     1,
+     ""
+    ],
+    [
+     "Nelio Testing",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "Nestify",
+     "headers",
+     0,
+     ""
+    ],
+    [
+     "Netlify",
+     "headers",
+     2,
+     ""
+    ],
+    [
+     "Nette Framework",
+     "cookies",
+     4,
+     ""
+    ],
+    [
+     "Next.js",
+     "cookies",
+     2,
+     ""
+    ],
+    [
+     "NextAuth.js",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "NextAuth.js",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Nextcloud",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "Nextcloud",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Nginx",
+     "headers",
+     1,
+     ""
+    ],
+    [
+     "Nosto",
+     "meta",
+     1,
+     "6.4.2"
+    ],
+    [
+     "Nyehandel",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "OVHcloud",
+     "headers",
+     0,
+     ""
+    ],
+    [
+     "October CMS",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Oddle",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Ometria",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Omnisend",
+     "meta",
+     1,
+     ""
+    ],
+    [
+     "Omnisend",
+     "cookies",
+     2,
+     ""
+    ],
+    [
+     "OneTrust",
+     "scriptSrc",
+     0,
+     "cdn.cookielaw.org"
+    ],
+    [
+     "OneTrust",
+     "scriptSrc",
+     2,
+     "otSDKStub.js"
+    ],
+    [
+     "OneTrust",
+     "scriptSrc",
+     3,
+     "cdn.cookielaw.org"
+    ],
+    [
+     "OneTrust",
+     "cookies",
+     5,
+     ""
+    ],
+    [
+     "Open Journal Systems",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "OpenCart",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "OpenGrok",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "OpenUI5",
+     "meta",
+     1,
+     ""
+    ],
+    [
+     "OpenWeb",
+     "meta",
+     0,
+     ""
+    ],
+    [
+     "OpnForm",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Optimizely",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Optimizely Commerce",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Optimizely Content Management",
+     "cookies",
+     2,
+     ""
+    ],
+    [
+     "Optimizely Content Management",
+     "cookies",
+     3,
+     ""
+    ],
+    [
+     "Optimizely Content Management",
+     "cookies",
+     4,
+     ""
+    ],
+    [
+     "Optimizely Content Management",
+     "cookies",
+     5,
+     ""
+    ],
+    [
+     "Oracle Commerce",
+     "headers",
+     0,
+     ""
+    ],
+    [
+     "Oracle Dynamic Monitoring Service",
+     "headers",
+     0,
+     ""
+    ],
+    [
+     "OrderMyGear",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "OroCommerce",
+     "cookies",
+     3,
+     ""
+    ],
+    [
+     "OtterText",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Outlook Web App",
+     "headers",
+     2,
+     ""
+    ],
+    [
+     "PHP",
+     "cookies",
+     4,
+     ""
+    ],
+    [
+     "PHPFusion",
+     "headers",
+     2,
+     "<html><head><meta name=\"generator\" content=\"WordPress 4.6.1\"><script src=\"https://ajax.googleapis.co"
+    ],
+    [
+     "Pandectes",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Pantheon",
+     "headers",
+     1,
+     ""
+    ],
+    [
+     "Pantheon",
+     "headers",
+     2,
+     ""
+    ],
+    [
+     "PayHere",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Paymenter",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "PerimeterX",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "PerimeterX",
+     "cookies",
+     2,
+     ""
+    ],
+    [
+     "PerimeterX",
+     "cookies",
+     3,
+     ""
+    ],
+    [
+     "PerimeterX",
+     "cookies",
+     4,
+     ""
+    ],
+    [
+     "Phabricator",
+     "cookies",
+     2,
+     ""
+    ],
+    [
+     "Phoenix Cart",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "Phoenix Site",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "Pixenio",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "Platform.sh",
+     "headers",
+     0,
+     ""
+    ],
+    [
+     "Platform.sh",
+     "headers",
+     1,
+     ""
+    ],
+    [
+     "Platform.sh",
+     "headers",
+     2,
+     ""
+    ],
+    [
+     "Platform.sh",
+     "headers",
+     3,
+     ""
+    ],
+    [
+     "Play",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "Plesk",
+     "meta",
+     1,
+     ""
+    ],
+    [
+     "Plug&Pay",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Plug&Pay",
+     "cookies",
+     2,
+     ""
+    ],
+    [
+     "Plum Popup",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Plum Popup",
+     "cookies",
+     2,
+     ""
+    ],
+    [
+     "Pocket",
+     "meta",
+     1,
+     ""
+    ],
+    [
+     "Podia",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Polylang",
+     "cookies",
+     1,
+     "do"
+    ],
+    [
+     "Popmenu",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "Porch",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Praedium",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "Prepr",
+     "meta",
+     2,
+     ""
+    ],
+    [
+     "Prepr",
+     "cookies",
+     3,
+     ""
+    ],
+    [
+     "PrestaShop",
+     "cookies",
+     7,
+     ""
+    ],
+    [
+     "ProProfs Quiz Maker",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "ProductDyno",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "ProfilePress",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "PromoBuilding",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Proticaret",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "Pterodactyl Panel",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "Public CMS",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Pulse Secure",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "PurpleAds",
+     "meta",
+     1,
+     ""
+    ],
+    [
+     "PyScript",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "PyroCMS",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Quanta",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Quintype",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "RND",
+     "cookies",
+     4,
+     ""
+    ],
+    [
+     "RND",
+     "cookies",
+     5,
+     ""
+    ],
+    [
+     "RND",
+     "cookies",
+     6,
+     ""
+    ],
+    [
+     "RackCache",
+     "headers",
+     0,
+     ""
+    ],
+    [
+     "Rakuten",
+     "cookies",
+     2,
+     ""
+    ],
+    [
+     "Rawabit",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "RebelMouse",
+     "headers",
+     1,
+     ""
+    ],
+    [
+     "RebelMouse",
+     "headers",
+     2,
+     ""
+    ],
+    [
+     "RedCart",
+     "cookies",
+     0,
+     "6"
+    ],
+    [
+     "Redmine",
+     "cookies",
+     2,
+     ""
+    ],
+    [
+     "Replicache",
+     "headers",
+     0,
+     ""
+    ],
+    [
+     "Replit",
+     "headers",
+     1,
+     ""
+    ],
+    [
+     "RevLifter",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Revel",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "Revel",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Revv",
+     "meta",
+     0,
+     ""
+    ],
+    [
+     "Rosti",
+     "headers",
+     0,
+     ""
+    ],
+    [
+     "Ruby on Rails",
+     "cookies",
+     4,
+     ""
+    ],
+    [
+     "SAP Commerce Cloud",
+     "headers",
+     2,
+     ""
+    ],
+    [
+     "SAP Commerce Cloud",
+     "cookies",
+     3,
+     ""
+    ],
+    [
+     "SIMsite",
+     "meta",
+     1,
+     ""
+    ],
+    [
+     "SLAED CMS",
+     "meta",
+     1,
+     ""
+    ],
+    [
+     "SPDY",
+     "headers",
+     0,
+     "6.4"
+    ],
+    [
+     "SPIP",
+     "headers",
+     2,
+     ""
+    ],
+    [
+     "SabaVision",
+     "meta",
+     0,
+     ""
+    ],
+    [
+     "Sails.js",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Sailthru",
+     "meta",
+     1,
+     ""
+    ],
+    [
+     "Sailthru",
+     "meta",
+     2,
+     ""
+    ],
+    [
+     "Sailthru",
+     "cookies",
+     3,
+     ""
+    ],
+    [
+     "Sakai",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "Salesforce",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Salesforce Commerce Cloud",
+     "cookies",
+     2,
+     ""
+    ],
+    [
+     "Salesforce Commerce Cloud",
+     "cookies",
+     3,
+     ""
+    ],
+    [
+     "Salesforce Experience Cloud",
+     "meta",
+     1,
+     ""
+    ],
+    [
+     "Salesforce Marketing Cloud Account Engagement",
+     "headers",
+     0,
+     ""
+    ],
+    [
+     "Salesforce Marketing Cloud Account Engagement",
+     "headers",
+     1,
+     ""
+    ],
+    [
+     "Salesforce Marketing Cloud Account Engagement",
+     "headers",
+     2,
+     ""
+    ],
+    [
+     "Sanity",
+     "headers",
+     0,
+     ""
+    ],
+    [
+     "Sanity.io",
+     "headers",
+     1,
+     ""
+    ],
+    [
+     "Section.io",
+     "headers",
+     0,
+     ""
+    ],
+    [
+     "Section.io",
+     "headers",
+     1,
+     ""
+    ],
+    [
+     "Section.io",
+     "headers",
+     2,
+     ""
+    ],
+    [
+     "Selldone",
+     "meta",
+     0,
+     ""
+    ],
+    [
+     "Selldone",
+     "meta",
+     1,
+     ""
+    ],
+    [
+     "Selldone",
+     "meta",
+     2,
+     ""
+    ],
+    [
+     "Selldone",
+     "meta",
+     3,
+     ""
+    ],
+    [
+     "Sensors Data",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Sensors Data",
+     "cookies",
+     2,
+     ""
+    ],
+    [
+     "Sentry",
+     "headers",
+     4,
+     ""
+    ],
+    [
+     "Service Provider Pro",
+     "cookies",
+     3,
+     ""
+    ],
+    [
+     "Service Provider Pro",
+     "cookies",
+     4,
+     ""
+    ],
+    [
+     "Service Provider Pro",
+     "cookies",
+     5,
+     ""
+    ],
+    [
+     "Sezzle",
+     "meta",
+     1,
+     ""
+    ],
+    [
+     "Shift4Shop",
+     "cookies",
+     2,
+     ""
+    ],
+    [
+     "ShopFast",
+     "meta",
+     2,
+     ""
+    ],
+    [
+     "ShopGold",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "ShopGold",
+     "cookies",
+     2,
+     ""
+    ],
+    [
+     "Shopaholic",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "Shopery",
+     "headers",
+     0,
+     ""
+    ],
+    [
+     "Shopify",
+     "scriptSrc",
+     1,
+     "cdn.shopify.com"
+    ],
+    [
+     "Shopify",
+     "meta",
+     4,
+     ""
+    ],
+    [
+     "Shopify",
+     "meta",
+     5,
+     ""
+    ],
+    [
+     "Shopify",
+     "headers",
+     6,
+     ""
+    ],
+    [
+     "Shopify",
+     "headers",
+     7,
+     ""
+    ],
+    [
+     "Shopify",
+     "cookies",
+     8,
+     ""
+    ],
+    [
+     "Shopify",
+     "cookies",
+     9,
+     ""
+    ],
+    [
+     "Shopify",
+     "cookies",
+     10,
+     ""
+    ],
+    [
+     "Shopify",
+     "cookies",
+     11,
+     ""
+    ],
+    [
+     "Shopify",
+     "cookies",
+     12,
+     ""
+    ],
+    [
+     "Shoplazza",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "Shopmatic",
+     "meta",
+     0,
+     ""
+    ],
+    [
+     "Shopware",
+     "headers",
+     10,
+     ""
+    ],
+    [
+     "Shopware",
+     "headers",
+     12,
+     ""
+    ],
+    [
+     "SimpleSAMLphp",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "SimpleSAMLphp",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Simplero Websites",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "Sirv",
+     "headers",
+     1,
+     ""
+    ],
+    [
+     "Sirv",
+     "headers",
+     2,
+     ""
+    ],
+    [
+     "Sitecore",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Sitecore",
+     "cookies",
+     2,
+     ""
+    ],
+    [
+     "Sitecore",
+     "cookies",
+     3,
+     ""
+    ],
+    [
+     "Sitecore",
+     "cookies",
+     4,
+     ""
+    ],
+    [
+     "Sitevision CMS",
+     "cookies",
+     4,
+     ""
+    ],
+    [
+     "Skilldo",
+     "headers",
+     1,
+     "6.4.2"
+    ],
+    [
+     "SkyCMS by Netkoncept",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "SkyCMS by Netkoncept",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Smartstore",
+     "cookies",
+     3,
+     ""
+    ],
+    [
+     "Smartstore",
+     "cookies",
+     4,
+     ""
+    ],
+    [
+     "SmugMug",
+     "headers",
+     0,
+     ""
+    ],
+    [
+     "Snipcart",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Snowplow Analytics",
+     "cookies",
+     6,
+     ""
+    ],
+    [
+     "Snowplow Analytics",
+     "cookies",
+     7,
+     ""
+    ],
+    [
+     "SoTellUs",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Social Snowball",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "Social Snowball",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Solodev",
+     "headers",
+     2,
+     ""
+    ],
+    [
+     "Solusquare OmniCommerce Cloud",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Sourcepoint",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Spark CMS",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "SpeedyCache",
+     "headers",
+     0,
+     ""
+    ],
+    [
+     "Spicy Rocket",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "SpiritShop",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "Spring",
+     "headers",
+     0,
+     ""
+    ],
+    [
+     "Spring for creators",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Sprocket",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Starhost",
+     "headers",
+     1,
+     ""
+    ],
+    [
+     "Statsig",
+     "headers",
+     0,
+     ""
+    ],
+    [
+     "SterkCommerce",
+     "cookies",
+     2,
+     ""
+    ],
+    [
+     "Store Vantage",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "Store Vantage",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Streamlit",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "Streamlit",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Streamlit",
+     "cookies",
+     2,
+     ""
+    ],
+    [
+     "Stripe",
+     "scriptSrc",
+     1,
+     "js.stripe.com"
+    ],
+    [
+     "Stripe",
+     "cookies",
+     2,
+     ""
+    ],
+    [
+     "Stripe",
+     "cookies",
+     3,
+     ""
+    ],
+    [
+     "Sucuri",
+     "headers",
+     0,
+     ""
+    ],
+    [
+     "Sucuri",
+     "headers",
+     1,
+     ""
+    ],
+    [
+     "SuiteCRM",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Swell",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "Symfony",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Systeme.io",
+     "cookies",
+     2,
+     ""
+    ],
+    [
+     "TN Express Web",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "TWiki",
+     "cookies",
+     2,
+     ""
+    ],
+    [
+     "Taboola",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Tallentor Widget",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "Tawk.to",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Teachable",
+     "cookies",
+     2,
+     "6"
+    ],
+    [
+     "ThinkPHP",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Thinkific",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Totara",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "TownNews",
+     "headers",
+     0,
+     ""
+    ],
+    [
+     "Trac",
+     "cookies",
+     2,
+     ""
+    ],
+    [
+     "Trac",
+     "cookies",
+     3,
+     ""
+    ],
+    [
+     "TradePro",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Trove Recommerce",
+     "headers",
+     0,
+     ""
+    ],
+    [
+     "Trove Recommerce",
+     "headers",
+     1,
+     ""
+    ],
+    [
+     "Trove Recommerce",
+     "headers",
+     2,
+     ""
+    ],
+    [
+     "Trove Recommerce",
+     "headers",
+     3,
+     ""
+    ],
+    [
+     "Trumpia",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "TrustedSite",
+     "cookies",
+     2,
+     ""
+    ],
+    [
+     "TrustedSite",
+     "cookies",
+     3,
+     ""
+    ],
+    [
+     "Tula",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "Tumblr",
+     "headers",
+     2,
+     ""
+    ],
+    [
+     "Twsaa",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "Typof",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Umbraco",
+     "cookies",
+     4,
+     ""
+    ],
+    [
+     "Unas",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "Unas",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Unbounce",
+     "headers",
+     1,
+     ""
+    ],
+    [
+     "Unpkg",
+     "scriptSrc",
+     0,
+     "unpkg.com/"
+    ],
+    [
+     "Unpoly",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Unstack",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Upravel",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "Ushahidi",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "VB Media",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "VIVVO",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "VTEX",
+     "cookies",
+     2,
+     ""
+    ],
+    [
+     "VTEX",
+     "cookies",
+     3,
+     ""
+    ],
+    [
+     "VTEX",
+     "cookies",
+     4,
+     ""
+    ],
+    [
+     "VTEX",
+     "cookies",
+     5,
+     ""
+    ],
+    [
+     "Variti",
+     "headers",
+     0,
+     ""
+    ],
+    [
+     "Varnish",
+     "headers",
+     1,
+     ""
+    ],
+    [
+     "Varnish",
+     "headers",
+     2,
+     ""
+    ],
+    [
+     "Varnish",
+     "headers",
+     3,
+     ""
+    ],
+    [
+     "Varnish",
+     "headers",
+     4,
+     ""
+    ],
+    [
+     "Varnish",
+     "headers",
+     5,
+     ""
+    ],
+    [
+     "VentryShield",
+     "headers",
+     1,
+     ""
+    ],
+    [
+     "VentryShield",
+     "cookies",
+     2,
+     ""
+    ],
+    [
+     "Vercel",
+     "headers",
+     1,
+     ""
+    ],
+    [
+     "Vercel",
+     "headers",
+     2,
+     ""
+    ],
+    [
+     "Vercel",
+     "headers",
+     3,
+     ""
+    ],
+    [
+     "Vigbo",
+     "cookies",
+     2,
+     ""
+    ],
+    [
+     "VikaOn",
+     "headers",
+     0,
+     "<!doctype html><html><head><meta name=\"generator\" content=\"WordPress 6.4.2\"><meta name=\"generator\" c"
+    ],
+    [
+     "VirtFusion",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "Visualsoft",
+     "meta",
+     0,
+     "6"
+    ],
+    [
+     "Visualsoft",
+     "meta",
+     1,
+     ""
+    ],
+    [
+     "Visualsoft",
+     "cookies",
+     2,
+     ""
+    ],
+    [
+     "Voracio",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "Voracio",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "WEBDEV",
+     "headers",
+     2,
+     ""
+    ],
+    [
+     "WP Engine",
+     "headers",
+     0,
+     ""
+    ],
+    [
+     "WP Engine",
+     "headers",
+     2,
+     ""
+    ],
+    [
+     "WP Engine",
+     "headers",
+     3,
+     ""
+    ],
+    [
+     "WP Rocket",
+     "headers",
+     4,
+     ""
+    ],
+    [
+     "WPML",
+     "cookies",
+     2,
+     ""
+    ],
+    [
+     "WebGUI",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "WebMetric",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "WebNode",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "WebSphere",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "Webreed",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "Websale",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "Website Creator",
+     "meta",
+     1,
+     ""
+    ],
+    [
+     "Weglot",
+     "headers",
+     2,
+     ""
+    ],
+    [
+     "Welcart",
+     "cookies",
+     3,
+     ""
+    ],
+    [
+     "Wix",
+     "scriptSrc",
+     0,
+     "static.parastorage.com"
+    ],
+    [
+     "Wix",
+     "meta",
+     1,
+     "Wix.com Website Builder"
+    ],
+    [
+     "Wix",
+     "headers",
+     2,
+     ""
+    ],
+    [
+     "Wix",
+     "headers",
+     3,
+     ""
+    ],
+    [
+     "Wix",
+     "headers",
+     4,
+     ""
+    ],
+    [
+     "Wix eCommerce",
+     "scripts",
+     0,
+     "static.wixstatic.com"
+    ],
+    [
+     "Wolfeo",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "WooCommerce",
+     "scriptSrc",
+     0,
+     "<!doctype html><html><head><meta name=\"generator\" content=\"WordPress 6.4.2\"><meta name=\"generator\" c"
+    ],
+    [
+     "WooCommerce",
+     "meta",
+     2,
+     "WooCommerce 8.2.1"
+    ],
+    [
+     "WooCommerce",
+     "cookies",
+     3,
+     ""
+    ],
+    [
+     "WordPress",
+     "html",
+     0,
+     "<link rel=\"stylesheet\" href=\"https://acme.test/wp-includes/"
+    ],
+    [
+     "WordPress",
+     "scriptSrc",
+     2,
+     "/wp-includes/"
+    ],
+    [
+     "WordPress",
+     "meta",
+     6,
+     ""
+    ],
+    [
+     "WordPress Popular Posts",
+     "headers",
+     1,
+     ""
+    ],
+    [
+     "WordPress Super Cache",
+     "headers",
+     1,
+     ""
+    ],
+    [
+     "Wysistat",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "XMB",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "XMB",
+     "cookies",
+     2,
+     ""
+    ],
+    [
+     "XenForo",
+     "cookies",
+     2,
+     ""
+    ],
+    [
+     "XenForo",
+     "cookies",
+     3,
+     ""
+    ],
+    [
+     "Yandex SmartCaptcha",
+     "headers",
+     1,
+     ""
+    ],
+    [
+     "Yektanet",
+     "meta",
+     0,
+     ""
+    ],
+    [
+     "Yii",
+     "cookies",
+     5,
+     ""
+    ],
+    [
+     "Yoast SEO",
+     "html",
+     0,
+     "<!-- This site is optimized with the Yoast SEO plugin v21.6 -"
+    ],
+    [
+     "Yottaa",
+     "meta",
+     1,
+     ""
+    ],
+    [
+     "Yottaa",
+     "meta",
+     2,
+     ""
+    ],
+    [
+     "Zeabur",
+     "headers",
+     0,
+     ""
+    ],
+    [
+     "ZenBasket",
+     "meta",
+     3,
+     ""
+    ],
+    [
+     "ZenBasket",
+     "cookies",
+     4,
+     ""
+    ],
+    [
+     "Zend",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Zendesk",
+     "headers",
+     1,
+     ""
+    ],
+    [
+     "Zendesk",
+     "cookies",
+     2,
+     ""
+    ],
+    [
+     "Zendesk",
+     "cookies",
+     3,
+     ""
+    ],
+    [
+     "Zendesk",
+     "cookies",
+     4,
+     ""
+    ],
+    [
+     "Zevi",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "Zid",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "Zipkin",
+     "headers",
+     0,
+     ""
+    ],
+    [
+     "Zipkin",
+     "headers",
+     1,
+     ""
+    ],
+    [
+     "Zipkin",
+     "headers",
+     2,
+     ""
+    ],
+    [
+     "Zipkin",
+     "headers",
+     3,
+     ""
+    ],
+    [
+     "Zipkin",
+     "headers",
+     4,
+     ""
+    ],
+    [
+     "bdok",
+     "meta",
+     1,
+     ""
+    ],
+    [
+     "bun",
+     "headers",
+     0,
+     "bun"
+    ],
+    [
+     "cPanel",
+     "cookies",
+     2,
+     ""
+    ],
+    [
+     "cPanel",
+     "cookies",
+     3,
+     ""
+    ],
+    [
+     "e107",
+     "cookies",
+     2,
+     ""
+    ],
+    [
+     "ePages",
+     "headers",
+     0,
+     ""
+    ],
+    [
+     "eZ Publish",
+     "cookies",
+     2,
+     ""
+    ],
+    [
+     "eola",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "iEXExchanger",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "imperia CMS",
+     "meta",
+     1,
+     ""
+    ],
+    [
+     "inSales",
+     "meta",
+     0,
+     ""
+    ],
+    [
+     "jQuery",
+     "scriptSrc",
+     0,
+     "jquery"
+    ],
+    [
+     "jQuery",
+     "scriptSrc",
+     1,
+     "/jquery-3.6.0."
+    ],
+    [
+     "jQuery",
+     "scriptSrc",
+     2,
+     "/1.12.4/jquery.m"
+    ],
+    [
+     "jQuery CDN",
+     "scriptSrc",
+     0,
+     "code.jquery.com/"
+    ],
+    [
+     "jQuery UI",
+     "scriptSrc",
+     1,
+     "1.13.2/jquery-ui.min.js"
+    ],
+    [
+     "jQuery UI",
+     "scriptSrc",
+     2,
+     "jquery-ui.min.js"
+    ],
+    [
+     "jQuery-pjax",
+     "meta",
+     3,
+     ""
+    ],
+    [
+     "jQuery-pjax",
+     "meta",
+     4,
+     ""
+    ],
+    [
+     "jQuery-pjax",
+     "meta",
+     5,
+     ""
+    ],
+    [
+     "jsDelivr",
+     "scriptSrc",
+     0,
+     "cdn.jsdelivr.net"
+    ],
+    [
+     "n8n",
+     "meta",
+     2,
+     ""
+    ],
+    [
+     "n8n",
+     "meta",
+     3,
+     ""
+    ],
+    [
+     "n8n",
+     "cookies",
+     4,
+     ""
+    ],
+    [
+     "nopCommerce",
+     "cookies",
+     2,
+     ""
+    ],
+    [
+     "osCommerce",
+     "cookies",
+     3,
+     ""
+    ],
+    [
+     "osTicket",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "phpBB",
+     "cookies",
+     6,
+     ""
+    ],
+    [
+     "phpwcms",
+     "headers",
+     0,
+     ""
+    ],
+    [
+     "phpwcms",
+     "headers",
+     1,
+     ""
+    ],
+    [
+     "pinoox",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "plentymarkets",
+     "headers",
+     2,
+     ""
+    ],
+    [
+     "simploCMS",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "theMarketer",
+     "cookies",
+     1,
+     ""
+    ],
+    [
+     "uhChat",
+     "cookies",
+     0,
+     ""
+    ],
+    [
+     "vBulletin",
+     "cookies",
+     2,
+     ""
+    ],
+    [
+     "vBulletin",
+     "cookies",
+     3,
+     ""
+    ],
+    [
+     "vBulletin",
+     "cookies",
+     4,
+     ""
+    ]
+   ]
+  }
+ ]
+}

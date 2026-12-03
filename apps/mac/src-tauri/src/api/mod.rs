@@ -508,8 +508,10 @@ pub fn build() -> Router {
 /// Sets up the API for the app (lib.rs setup): the router and the data folder; the parts' `register` add their job
 /// kinds as the router is built.
 pub fn install(app: &AppHandle, data_dir: PathBuf) {
-    let _ = CTX.set(Arc::new(Ctx::new(data_dir, Some(app.clone()), None)));
+    let _ = CTX.set(Arc::new(Ctx::new(data_dir.clone(), Some(app.clone()), None)));
     let _ = ROUTER.set(build());
+    // CLIMBOS_DIRECTORY_CHECK=<csv file>: the Directory's launch check, once Postgres is up (directory/wiring.rs).
+    crate::directory::wiring::start_launch_check(&data_dir);
 }
 
 pub fn router() -> Option<&'static Router> {

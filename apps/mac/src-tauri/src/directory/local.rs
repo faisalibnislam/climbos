@@ -190,6 +190,7 @@ impl LocalDirectory {
         self.provide_titles();
         // Local AI for duplicates: e5, GLiNER and Qwen on pairs the rules leave in question, while the Mac is idle.
         super::dup_ai::install(self);
+        super::wiring::connect(self);
         if self.store.manifest().people.is_some() {
             let (pg, root, log) = (self.pg.clone(), self.root.clone(), self.log.clone());
             std::thread::spawn(move || {

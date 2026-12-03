@@ -63,6 +63,17 @@ pub mod social;
 // --- native-runs: "Make it happen" runs (@climbos/runs, apps/worker/src/tasks/playbook-run.ts).
 pub mod runs;
 // --- end native-runs
+// --- native-enrich: enrichment, contact finding, email checks and company profiles.
+pub mod leads;
+pub mod enrich_sources;
+pub mod profiles;
+// --- native-enrich-core
+pub mod enrich;
+// --- end native-enrich-core
+// --- native-enrich-manual
+pub mod manual;
+// --- end native-enrich-manual
+// --- end native-enrich
 
 #[cfg(test)]
 pub(crate) mod testkit;
@@ -320,6 +331,21 @@ pub const TASKS: &[(&str, TaskFn)] = &[
     // --- native-misc2 social
     // Scheduled social posts (apps/worker/src/tasks/publish-posts.ts with @climbos/social; Bluesky's OAuth session in Rust).
     ("publish_due_posts", social::publish_due_posts),
+    // --- native-enrich-profiles
+    ("company_profile", profiles::company_profile),
+    ("profile_suggest", profiles::profile_suggest),
+    // --- end native-enrich-profiles
+    // --- native-enrich-core
+    ("enrich_company", enrich::enrich_company),
+    ("bulk_enrich", enrich::bulk_enrich),
+    // --- end native-enrich-core
+    // --- native-enrich-leadsearch
+    ("lead_search", enrich_sources::lead_search::lead_search),
+    // --- end native-enrich-leadsearch
+    // --- native-enrich-manual
+    ("enrich_now", manual::enrich_now),
+    ("intent_check_now", manual::intent_check_now),
+    // --- end native-enrich-manual
     // --- end native-misc2 social
     // --- native-runs
     // "Make it happen" runs (apps/worker/src/tasks/playbook-run.ts with @climbos/runs): every recipe and action, lead

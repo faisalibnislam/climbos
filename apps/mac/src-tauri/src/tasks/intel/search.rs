@@ -527,7 +527,8 @@ impl WebSearch<'_> {
 
 // ---------------------------------------------------------------- the service
 
-/// One workspace's web search (createWebSearch with dbSearchCache and cappedSearchMeter).
+/// One workspace's web search (createWebSearch with dbSearchCache and cappedSearchMeter). An empty `workspace` is
+/// searchFor(db)(null): the shared cache, usage recorded without a workspace, no monthly cap.
 pub struct WebSearch<'a> {
     pub db: &'a Db,
     pub http: &'a dyn Http,
@@ -567,6 +568,10 @@ impl WebSearch<'_> {
     }
 
     async fn left(&self, purpose: &str) -> Result<f64, DbError> {
+        // No workspace (dbSearchMeter(db, null): the Directory's enrichment): no monthly cap, Number.MAX_SAFE_INTEGER.
+        if self.workspace.is_empty() {
+            return Ok(9_007_199_254_740_991.0);
+        }
         let q = self.db.as_service().await?;
         let mut q = q;
         let n = if purpose == "mentions" { mention_searches_left(&q, &self.workspace).await? } else { searches_left(&q, &self.workspace).await? };
@@ -576,6 +581,12 @@ impl WebSearch<'_> {
 
     /// One search (live), from the cache when it has the answer: raw results as JSON.
     pub async fn run(&self, kind: Kind, query: &str, purpose: &str) -> Result<Vec<Value>, SearchFail> {
+        self.run_with(kind, query, purpose, None).await.map(|(v, _)| v)
+    }
+
+    /// [`WebSearch::run`] with an extra cap on live searches (a manual run's allowance: `allowanceMeter`'s `left`),
+    /// telling a live (metered) answer from a cached one.
+    pub async fn run_with(&self, kind: Kind, query: &str, purpose: &str, extra_left: Option<f64>) -> Result<(Vec<Value>, bool), SearchFail> {
         let providers = self.providers();
         if providers.is_empty() {
             return Err(SearchFail::Failed("Web search isn't set up (Admin › API keys: Serper, Brave Search or DataForSEO).".into()));
@@ -586,16 +597,16 @@ impl WebSearch<'_> {
         if let Some(h) = &hit {
             let pending = h["value"]["pending"].as_str();
             if let (None, Some(results)) = (pending, h["value"]["results"].as_array()) {
-                return Ok(results.clone());
+                return Ok((results.clone(), false));
             }
             if let (Some(id), Some(login)) = (pending, &self.keys.dataforseo) {
                 if let Ok(Some(ready)) = dataforseo_get(self.http, login, kind, id).await {
                     self.cache_set(&key, kind, query, "dataforseo", json!({ "results": ready }), ttl).await;
-                    return Ok(ready);
+                    return Ok((ready, false));
                 }
             }
         }
-        if self.left(purpose).await.map_err(|e| SearchFail::Failed(e.message))? < 1.0 {
+        if self.left(purpose).await.map_err(|e| SearchFail::Failed(e.message))?.min(extra_left.unwrap_or(f64::INFINITY)) < 1.0 {
             return Err(SearchFail::Budget);
         }
         let now = (self.now)();
@@ -609,11 +620,11 @@ impl WebSearch<'_> {
             match r {
                 Ok(results) => {
                     self.db
-                        .service_rows("insert into public.web_search_usage (workspace_id, purpose, provider, kind, mode) values ($1, $2, $3, $4, $5)", &[json!(self.workspace), json!(purpose), json!(p), json!(kind.as_str()), json!("live")])
+                        .service_rows("insert into public.web_search_usage (workspace_id, purpose, provider, kind, mode) values ($1, $2, $3, $4, $5)", &[if self.workspace.is_empty() { Value::Null } else { json!(self.workspace) }, json!(purpose), json!(p), json!(kind.as_str()), json!("live")])
                         .await
                         .map_err(|e| SearchFail::Failed(e.message))?;
                     self.cache_set(&key, kind, query, p, json!({ "results": results }), ttl).await;
-                    return Ok(results);
+                    return Ok((results, true));
                 }
                 Err(e) => last = e,
             }

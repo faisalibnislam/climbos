@@ -284,6 +284,107 @@ import { Parser as HtmlParser } from "../../../../packages/seo/node_modules/html
 import { analyzeHtml } from "../../../../packages/seo/src/page-analyzer";
 import { contactHref, contactIsEmpty, emptyContact, phoneDigits, phonesInText, readJsonLd, type PageContact } from "../../../../packages/seo/src/contact";
 // --- end native-misc2 seo-html imports
+// --- native-enrich: the shared page text (page-text.json).
+import { joinedText, pageText } from "../../../../packages/leads/src/models/text";
+// --- native-enrich-sources imports
+import { checkPhone, checkPhones, describePhoneCheck, phoneRegion } from "../../../../packages/leads/src/phones";
+import { DNS_RULES, detectDnsTools, dnsHosts, dnsToolSignals, describeDnsTools, spfDomains } from "../../../../packages/leads/src/dns-tools";
+import { parseCrtSh, subdomainMeaning, crtShSignals, crtShState, describeCrtSh } from "../../../../packages/leads/src/crtsh";
+import { waybackDate, cdxUrl, parseCdx, summariseCaptures, waybackSignals, describeHistories, waybackState, contentText, withoutSiteWide } from "../../../../packages/leads/src/wayback";
+import { govNameKeys, sameCompanyName as govSameCompanyName, govCountry, govNames, parseUsRecipients, pickUsRecipient, parseUsAwards, usAwardsQuery, parseContractsFinder, formatAmount, govSignals, govState, describeGov } from "../../../../packages/leads/src/gov-awards";
+import { githubCandidates, parseAccount, parseRepos, contributorCount, accountIsCompany, topLanguages, summariseRepos, githubSignals, githubState, describeGitHub } from "../../../../packages/leads/src/github-org";
+import { parseDomainStories, launchName, parseNamedLaunches, parseHiringThreads, parseHiringPosts, hackerNewsSignals, hackerNewsState, describeHackerNews } from "../../../../packages/leads/src/hackernews";
+import { feedLinksFromHtml, feedSignals, feedState, describeFeeds } from "../../../../packages/leads/src/feeds";
+import { applies as sourceApplies, siteInfoFromFacts } from "../../../../packages/leads/src/company-sources";
+import { employeeRange, mergeFacts } from "../../../../packages/leads/src/facts";
+import { nameSimilarity } from "../../../../packages/leads/src/company-names";
+import { pickRegisterMatch, registerCountry } from "../../../../packages/leads/src/registry-match";
+import { countryCode, gleifCountry, pickGleifMatch, formatGleifAddress, parseGleifRecord, gleifSearchPath } from "../../../../packages/leads/src/gleif";
+import { websiteVariants, wikidataQuery, parseWikidata } from "../../../../packages/leads/src/wikidata";
+import { isUkCompany, pickCompaniesHouseMatch, sicDescription, officerDisplayName, parseDirectors, parseCompaniesHouseProfile } from "../../../../packages/leads/src/companies-house";
+import { parseTickers, matchTicker, parseSubmissions } from "../../../../packages/leads/src/edgar";
+import { brregCandidates, parseBrregUnit } from "../../../../packages/leads/src/brreg";
+import { rechercheCandidates, parseRecherche } from "../../../../packages/leads/src/recherche-entreprises";
+import { prhCandidates, parsePrh } from "../../../../packages/leads/src/prh";
+import { abrCandidates, parseAbrDetails } from "../../../../packages/leads/src/abr";
+import { parseGreenhouse, parseLever, parseAshby, parseWorkable, parseSmartRecruiters, parseRecruitee, parsePersonioXml, parseTeamtailorRss, parseWorkday, parseBambooHr, parseBreezy, parsePinpoint, feedUrl, plainText as hiringPlainText } from "../../../../packages/leads/src/hiring";
+import { parseCollinfo, cdxQueryUrl, parseCdxLines, pageKey, ccDate, describeArchive } from "../../../../packages/leads/src/commoncrawl";
+import { nameFromDomain, companyNameFromTitle } from "../../../../packages/leads/src/web-discovery";
+import { domainFromUrl } from "../../../../packages/leads/src/osm";
+import { websiteFromValue, wikidataWebsiteQuery, domainFromEmails } from "../../../../packages/leads/src/website-fallback";
+// --- end native-enrich-sources imports
+// --- native-enrich-profiles: company_profile and profile_suggest (company-profile.json, profile-suggest.json).
+import { extractPage } from "../../../../packages/leads/src/extract";
+import { isHtml, looksLikeBotWall } from "../../../../packages/leads/src/website";
+import { findQuote, looseText, snippet } from "../../../../packages/leads/src/profile/evidence";
+import { linkKind, pickProfileLinks, profilePage } from "../../../../packages/leads/src/profile/pages";
+import { ruleProfile } from "../../../../packages/leads/src/profile/rules";
+import { grounded, parseQwenProfile, qwenText, summaryShape } from "../../../../packages/leads/src/profile/models";
+import { mergeProfileFields, PROFILE_GATE, profileFresh } from "../../../../packages/leads/src/profile/profile";
+import type { ProfileField as CompanyProfileField, ProfilePage } from "../../../../packages/leads/src/profile/types";
+import { dedupe as dedupeSuggestions, parseModelSuggestions, rulesSuggest, snippetIn, sourceFromHtml, suggestionPrompt, alreadyInProfile, PASTED_URL, type ProfileSuggestion, type SourcePage } from "../../../../packages/leads/src/business-profile/suggest";
+import { cleanField, cleanProfile, type ProfileField as BusinessProfileField } from "../../../../packages/leads/src/business-profile/types";
+// --- end native-enrich-profiles imports
+// --- native-enrich-leadsearch: Find's sources (lead-search.json).
+import { boxIndex, buildOverpassQuery, categoryKey, isOnlineOnlyCategory, resolveSearchArea, searchOpenStreetMap, tagsForCategory, type SearchArea } from "../../../../packages/leads/src/osm";
+import { mergeCompanies, normaliseName, phoneKey, sameBusiness, streetKey } from "../../../../packages/leads/src/merge";
+import { flagFromOsmTags, flagFromOverture, flagProspects } from "../../../../packages/leads/src/prospect-flags";
+import { businessName, entityLike, residentialAddress, usPhone, zip5 } from "../../../../packages/leads/src/public-records";
+import { usLocalities } from "../../../../packages/leads/src/us-states";
+import { buildNpiRequests, npiApplies, parseNpiResponse } from "../../../../packages/leads/src/npi";
+import { buildLicenceQuery, licenceKindKey, licenceMatchFor, licenceTargets, LICENCE_CITIES, parseLicenceResponse } from "../../../../packages/leads/src/licences";
+import { buildOvertureQuery, filesForBox, overtureMatchFor, overtureRowToCompany, type OvertureMatch, type OvertureRow } from "../../../../packages/leads/src/overture";
+import type { Company } from "../../../../packages/leads/src/types";
+import { centreOf } from "../../../worker/src/lead-sources";
+import { leadSearchCacheKey } from "../../../worker/src/cache-keys";
+const leadCity = (id: string) => LICENCE_CITIES.find((c) => c.id === id)!;
+const leadErr = <T>(f: () => T) => {
+  try {
+    return f();
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : String(e) };
+  }
+};
+/** A fetch answering Nominatim with `first` (as its one result) and Overpass with `elements`. */
+const leadFetch = (first: unknown, elements: unknown[]) =>
+  (async (input: string) => {
+    const url = new URL(String(input));
+    if (url.host.includes("nominatim")) return new Response(JSON.stringify(first ? [first] : []), { status: 200 });
+    return new Response(JSON.stringify({ elements }), { status: 200 });
+  }) as unknown as typeof fetch;
+// --- end native-enrich-leadsearch imports
+// --- end native-enrich imports
+// --- native-enrich-core: enrichment's pure parts (enrich-people.json, enrich-website.json, enrich-persist.json).
+import { classifyEmail, normaliseNamePart, shapesFor } from "../../../../packages/leads/src/emails";
+import { seniorityOf, splitName } from "../../../../packages/leads/src/names";
+import { candidateEmails, inferEmailPattern, patternsMatching, hostOf } from "../../../../packages/leads/src/pattern";
+import { matchEmailToPerson, nameFromAddress } from "../../../../packages/leads/src/people";
+import { cleanEmail, deobfuscate, looksLikeName, normalisePhone, socialFromUrl } from "../../../../packages/leads/src/extract";
+import { detectTech } from "../../../../packages/leads/src/tech";
+import { fold, pickProfile } from "../../../../packages/leads/src/profile-search";
+import { parseReacherKey } from "../../../../packages/leads/src/reacher";
+import { betterContactCacheKey } from "../../../../packages/leads/src/bettercontact";
+import { mergeDnsTech } from "../../../../packages/leads/src/dns-tools";
+import { siteTopicText } from "../../../../packages/leads/src/topics/site-text";
+import { enrichmentSentence, planEnrichmentWrite } from "../../../../packages/leads/src/persist";
+import { hunterStatus } from "../../../../packages/leads/src/intel-sources/hunter";
+import { providerStatus } from "../../../../packages/leads/src/intel-sources/email-providers";
+// --- end native-enrich-core imports
+// --- native-enrich-stack: tools.ts detectStack (stack.json).
+import { createHash } from "node:crypto";
+import { detectStack, webappanalyzerRules } from "../../../../packages/leads/src/tools";
+import { compilePattern as stackCompile, parsePattern as stackParsePattern, requiredText as stackRequiredText, type FingerprintRule as StackRule } from "../../../../packages/leads/src/fingerprints";
+import { extractVersions } from "../../../../packages/leads/src/tech-versions";
+import { compareVersions, versionStatus } from "../../../../packages/leads/src/tech-lifecycle";
+// --- end native-enrich-stack imports
+// --- native-enrich-manual: enrich_now and intent_check_now's pure parts (manual-run.json).
+import {
+  ageDays as manualAgeDays, buildEstimate as manualBuildEstimate, CallAllowance as ManualCallAllowance, estimateRows as manualEstimateRows, freshText as manualFreshText, isFresh as manualIsFresh,
+  outcome as manualOutcome, paidLine as manualPaidLine, paidOffText as manualPaidOffText, providerList as manualProviderList, readManualPayload, refusalText as manualRefusalText, runSentence as manualRunSentence,
+  totalsOf as manualTotalsOf, uuids as manualUuids, type Estimate as ManualEstimate, type ManualKind, type PaidCalls as ManualPaidCalls, type PaidProvider as ManualPaidProvider, type PartKey as ManualPartKey,
+  type ProviderBudget as ManualProviderBudget, type TargetResult as ManualTargetResult, type OutcomeStatus as ManualOutcomeStatus,
+} from "../../../../packages/leads/src/manual-run";
+// --- end native-enrich-manual imports
 vi.mock("@climbos/platform/mail", async () => await import("../../../../packages/platform/src/mail"));
 import { eligibility, idempotencyKey, render, schedule, sendGuard, unsubscribeHeaders, unsubscribeToken, type Contact, type Journey, type Step } from "../../../../packages/messaging/src/index";
 
@@ -1279,11 +1380,382 @@ const FUNCTIONS: Record<string, Record<string, (input: never) => unknown>> = {
     rerankPercent: (i: { plan: RerankStage[]; stage: RerankStage; share: number }) => rerankPercent(i.plan, i.stage, i.share),
   },
   // --- end native-topics
+  // --- native-enrich
+  "page-text.json": {
+    pageText: (html: string) => pageText(html),
+    joinedText: (i: { html: string; max: number | null }) => (i.max === null ? joinedText(pageText(i.html)) : joinedText(pageText(i.html), i.max)),
+  },
+  // --- native-enrich-sources
+  "phones.json": {
+    checkPhone: (i: { raw: string; region: string | null }) => checkPhone(i.raw, i.region),
+    checkPhones: (i: { raws: string[]; region: string | null }) => {
+      const check = checkPhones(i.raws, i.region);
+      return { check, text: describePhoneCheck(check) };
+    },
+    phoneRegion: (i: { country: string | null; domain: string | null }) => phoneRegion(i.country, i.domain) ?? null,
+  },
+  "enrich-sources.json": {
+    dnsRules: () => DNS_RULES,
+    detectDnsTools: (i: { txt: string[]; mx: string[] }) => detectDnsTools(i),
+    spfDomains: (t: string[]) => spfDomains(t),
+    dnsHosts: (i: { domain: string; txt: string[]; mx: string[] }) => dnsHosts(i.domain, i),
+    dnsToolSignals: (i: { prev: string[] | null; tools: never[]; records: number; at: string; domain: string }) => dnsToolSignals(i.prev, { tools: i.tools, records: i.records }, { at: i.at, domain: i.domain }),
+    describeDnsTools: (t: never[]) => describeDnsTools(t),
+    parseCrtSh: (i: { body: string; domain: string }) => {
+      try {
+        return parseCrtSh(i.body, i.domain);
+      } catch (e) {
+        return { error: (e as Error).message };
+      }
+    },
+    subdomainMeaning: (i: { name: string; domain: string }) => subdomainMeaning(i.name, i.domain),
+    crtShSignals: (i: { names: never[]; prev: never; domain: string; now: number }) => crtShSignals(i.names, i.prev, { domain: i.domain, now: i.now }),
+    crtShState: (i: { names: never[]; prev: never; at: string }) => crtShState(i.names, i.prev, i.at),
+    describeCrtSh: (i: { names: never[]; fresh: number }) => describeCrtSh(i.names, i.fresh),
+    waybackDate: (s: string) => waybackDate(s),
+    cdxUrl: (i: { url: string; now: number }) => cdxUrl(i.url, i.now),
+    parseCdx: (b: string) => parseCdx(b),
+    summariseCaptures: (i: { kind: never; url: string; caps: never[] }) => summariseCaptures(i.kind, i.url, i.caps),
+    waybackSignals: (i: { histories: never[]; now: number; team: never }) => waybackSignals(i.histories, { now: i.now, team: i.team }),
+    describeHistories: (h: never[]) => describeHistories(h),
+    waybackState: (i: { histories: never[]; team: never; at: string }) => waybackState(i.histories, i.team, i.at),
+    contentText: (h: string) => contentText(h),
+    withoutSiteWide: (i: { page: never; home: never }) => withoutSiteWide(i.page, i.home),
+    govNameKeys: (s: string) => govNameKeys(s),
+    sameCompanyName: (i: { names: string[]; candidate: string }) => govSameCompanyName(i.names, i.candidate),
+    govCountry: (s: string | null) => govCountry(s),
+    govNames: (c: never) => govNames(c),
+    parseUsRecipients: (b: unknown) => parseUsRecipients(b),
+    pickUsRecipient: (i: { recipients: never[]; c: never }) => pickUsRecipient(i.recipients, i.c),
+    parseUsAwards: (i: { body: unknown; uei: string; type: never; match: never }) => parseUsAwards(i.body, i.uei, i.type, i.match),
+    usAwardsQuery: (i: { uei: string; type: never; now: number }) => usAwardsQuery(i.uei, i.type, i.now),
+    parseContractsFinder: (i: { body: unknown; c: never }) => parseContractsFinder(i.body, i.c),
+    formatAmount: (i: { amount: number | null; currency: never }) => formatAmount(i.amount, i.currency),
+    govSignals: (i: { awards: never[]; prev: never; now: number }) => govSignals(i.awards, i.prev, { now: i.now }),
+    govState: (i: { awards: never[]; prev: never; us: never; at: string }) => govState(i.awards, i.prev, i.us, i.at),
+    describeGov: (i: { awards: never[]; checked: string[]; us: never }) => describeGov(i.awards, i.checked, i.us),
+    githubCandidates: (l: string[]) => githubCandidates(l),
+    parseAccount: (b: unknown) => parseAccount(b),
+    parseRepos: (b: unknown) => parseRepos(b),
+    contributorCount: (a: never) => contributorCount(a),
+    accountIsCompany: (i: { account: never; candidate: never; company: never }) => accountIsCompany(i.account, i.candidate, i.company),
+    topLanguages: (r: never[]) => topLanguages(r),
+    summariseRepos: (i: { account: never; repos: never[]; now: number }) => summariseRepos(i.account, i.repos, i.now),
+    githubSignals: (i: { r: never; prev: never; now: number }) => githubSignals(i.r, i.prev, { now: i.now }),
+    githubState: (i: { r: never; prev: never; at: string }) => githubState(i.r, i.prev, i.at),
+    describeGitHub: (i: { r: never; linked: boolean }) => describeGitHub(i.r, i.linked),
+    parseDomainStories: (i: { body: never; domain: string }) => parseDomainStories(i.body, i.domain),
+    launchName: (t: string) => launchName(t),
+    parseNamedLaunches: (i: { body: never; names: string[] }) => parseNamedLaunches(i.body, i.names),
+    parseHiringThreads: (b: never) => parseHiringThreads(b),
+    parseHiringPosts: (i: { body: never; thread: never; company: never }) => parseHiringPosts(i.body, i.thread, i.company),
+    hackerNewsSignals: (i: { r: never; prev: never; now: number }) => hackerNewsSignals(i.r, i.prev, { now: i.now }),
+    hackerNewsState: (i: { r: never; prev: never; at: string }) => hackerNewsState(i.r, i.prev, i.at),
+    describeHackerNews: (r: never) => describeHackerNews(r),
+    feedLinksFromHtml: (i: { html: string; url: string }) => feedLinksFromHtml(i.html, i.url),
+    feedSignals: (i: { feeds: never[]; prev: never; now: number }) => feedSignals(i.feeds, i.prev, { now: i.now }),
+    feedState: (i: { feeds: never[]; at: string }) => feedState(i.feeds, i.at),
+    describeFeeds: (f: never[]) => describeFeeds(f),
+    siteInfoFromFacts: (i: { facts: never; domain: string; company: never }) => siteInfoFromFacts(i.facts, i.domain, i.company ?? undefined),
+    applies: (i: { id: never; site: never }) => sourceApplies(i.id, i.site),
+  },
+  "enrich-registry.json": {
+    employeeRange: (n: number) => employeeRange(n),
+    mergeFacts: (parts: never[]) => mergeFacts(...parts),
+    nameSimilarity: (i: [string, string]) => nameSimilarity(i[0], i[1]),
+    pickRegisterMatch: (i: { company: never; candidates: never[] }) => {
+      const m = pickRegisterMatch(i.company, i.candidates);
+      return m ? { id: (m.candidate as { id: string }).id, confidence: m.confidence, basis: m.basis } : null;
+    },
+    registerCountry: (i: { c: never; hint: string | null }) => registerCountry(i.c, i.hint),
+    countryCode: (s: string | null) => countryCode(s),
+    gleifCountry: (i: { c: never; hint: string | null }) => gleifCountry(i.c, i.hint),
+    websiteVariants: (s: string) => websiteVariants(s),
+    wikidataQuery: (s: string) => wikidataQuery(s),
+    parseWikidata: (i: { body: unknown; name: string | null; at: string }) => parseWikidata(i.body, i.name, i.at),
+    isUkCompany: (c: never) => isUkCompany(c),
+    pickCompaniesHouseMatch: (i: { company: never; items: never[] }) => pickCompaniesHouseMatch(i.company, i.items),
+    sicDescription: (s: string) => sicDescription(s),
+    officerDisplayName: (s: string) => officerDisplayName(s),
+    parseDirectors: (i: { body: unknown; number: string; max: number }) => parseDirectors(i.body, i.number, i.max),
+    parseCompaniesHouseProfile: (i: { body: unknown; at: string; confidence: number }) => parseCompaniesHouseProfile(i.body, i.at, i.confidence),
+    parseTickers: (b: unknown) => parseTickers(b),
+    matchTicker: (i: { name: string; tickers: never[] }) => matchTicker(i.name, i.tickers),
+    parseSubmissions: (i: { body: unknown; domain: string | null; at: string }) => parseSubmissions(i.body, i.domain, i.at),
+    pickGleifMatch: (i: { company: never; country: string; records: never[] }) => pickGleifMatch(i.company, i.country, i.records),
+    formatGleifAddress: (a: never) => formatGleifAddress(a),
+    parseGleifRecord: (i: { match: never; at: string; parents: never; legalFormName: string | null }) => parseGleifRecord(i.match, i.at, { parents: i.parents, legalFormName: i.legalFormName }),
+    gleifSearchPath: (i: { name: string; country: string }) => gleifSearchPath(i.name, i.country),
+    brregCandidates: (b: unknown) => brregCandidates(b).map(({ unit: _u, ...c }) => c),
+    parseBrregUnit: (i: { u: never; at: string; confidence: number }) => parseBrregUnit(i.u, i.at, i.confidence),
+    rechercheCandidates: (b: unknown) => rechercheCandidates(b).map(({ result: _r, ...c }) => c),
+    parseRecherche: (i: { r: never; at: string; confidence: number }) => parseRecherche(i.r, i.at, i.confidence),
+    prhCandidates: (b: unknown) => prhCandidates(b).map(({ company: _c, ...c }) => c),
+    parsePrh: (i: { c: never; at: string; confidence: number }) => parsePrh(i.c, i.at, i.confidence),
+    abrCandidates: (b: unknown) => abrCandidates(b),
+    parseAbrDetails: (i: { d: never; at: string; confidence: number }) => parseAbrDetails(i.d, i.at, i.confidence),
+  },
+  "enrich-web.json": {
+    parseGreenhouse: (i: { jobs: unknown; depts: unknown }) => parseGreenhouse(i.jobs, i.depts ?? undefined),
+    parseLever: (b: unknown) => parseLever(b),
+    parseAshby: (b: unknown) => parseAshby(b),
+    parseWorkable: (b: unknown) => parseWorkable(b),
+    parseSmartRecruiters: (b: unknown) => parseSmartRecruiters(b),
+    parseRecruitee: (b: unknown) => parseRecruitee(b),
+    parsePersonioXml: (x: string) => parsePersonioXml(x),
+    // Teamtailor writes text even when null; the Rust Job leaves a missing text out.
+    parseTeamtailorRss: (x: string) => parseTeamtailorRss(x).map((j) => (j.text === null ? (({ text: _t, ...rest }) => rest)(j) : j)),
+    parseWorkday: (b: unknown) => parseWorkday(b),
+    parseBambooHr: (b: unknown) => parseBambooHr(b),
+    parseBreezy: (b: unknown) => parseBreezy(b),
+    parsePinpoint: (b: unknown) => parsePinpoint(b),
+    feedUrl: (b: never) => feedUrl(b),
+    // decodeEntities is private: plainText runs it twice around stripping tags, which these inputs survive.
+    decodeEntities: (s: string) => hiringPlainText(s, 1500),
+    parseCollinfo: (b: string) => parseCollinfo(b),
+    cdxQueryUrl: (i: { cdxApi: string; domain: string }) => cdxQueryUrl({ id: "x", name: "x", cdxApi: i.cdxApi, from: null, to: null }, i.domain),
+    parseCdxLines: (b: string) => parseCdxLines(b),
+    pageKey: (u: string) => pageKey(u),
+    ccDate: (t: string) => ccDate(t),
+    describeArchive: (a: never) => describeArchive(a),
+    nameFromDomain: (d: string) => nameFromDomain(d),
+    companyNameFromTitle: (i: { title: string; domain: string; place: string | null }) => companyNameFromTitle(i.title, i.domain, i.place === null ? {} : { place: i.place }),
+    domainFromUrl: (u: string | null) => domainFromUrl(u),
+    websiteFromValue: (v: string | null) => websiteFromValue(v),
+    wikidataWebsiteQuery: (q: never) => wikidataWebsiteQuery(q),
+    domainFromEmails: (e: (string | null)[]) => domainFromEmails(e),
+  },
+  // --- end native-enrich-sources
+  // --- native-enrich-profiles
+  "company-profile.json": {
+    pageBasics: (i: { html: string; url: string }) => {
+      const f = extractPage(i.html, i.url, null);
+      return { title: f.title, description: f.description, links: f.links, address: f.address };
+    },
+    profilePage: (i: { url: string; html: string; kind: ProfilePage["kind"] }) => profilePage(i.url, i.html, i.kind),
+    linkKind: (i: { href: string; text: string }) => linkKind(i),
+    pickProfileLinks: (i: { links: { href: string; text: string }[]; home: string; max: number }) => pickProfileLinks(i.links, new URL(i.home), i.max),
+    looseText: (s: string) => looseText(s),
+    snippet: (i: { line: string; start: number; end: number | null }) => (i.end === null ? snippet(i.line, i.start) : snippet(i.line, i.start, i.end)),
+    findQuote: (i: { lines: string[]; quote: string }) => findQuote(i.lines, i.quote),
+    ruleProfile: () => ruleProfile(cpPages()).fields,
+    mergeProfileFields: (i: { qwen: Partial<Record<string, CompanyProfileField>> }) => mergeProfileFields({ rules: ruleProfile(cpPages()).fields, qwen: i.qwen }, PROFILE_GATE),
+    qwenText: (i: { max: number }) => qwenText(cpPages(), i.max),
+    parseQwenProfile: (i: { raw: unknown; model: string }) => parseQwenProfile(i.raw, cpPages(), i.model),
+    grounded: (i: { summary: string }) => grounded(i.summary, cpPages()),
+    summaryShape: (i: { text: string }) => summaryShape(i.text, cpPages()),
+    profileFresh: (i: { p: { version?: string; at?: string } | null; now: string }) => profileFresh(i.p, new Date(i.now)),
+    isHtml: (i: { headers: Record<string, string>; body: string }) => isHtml(i.headers, i.body),
+    looksLikeBotWall: (i: { status: number; html: string }) => looksLikeBotWall(i.status, i.html),
+  },
+  "profile-suggest.json": {
+    sourceFromHtml: (i: { url: string; html: string }) => sourceFromHtml(i.url, i.html),
+    rulesSuggest: (i: { html: [string, string][]; pasted: string }) => rulesSuggest(spPages(i)),
+    suggestionPrompt: (i: { html: [string, string][]; pasted: string; max: number }) => suggestionPrompt(spPages(i), i.max),
+    parseModelSuggestions: (i: { html: [string, string][]; pasted: string; raw: unknown; method: "cloud" | "qwen" }) => parseModelSuggestions(i.raw, spPages(i), i.method),
+    sentenceAround: (i: { text: string; at: number }) => sentenceAroundForParity(i.text, i.at),
+    snippetIn: (i: { snippet: string; url: string | null; pages: [string, string][] }) =>
+      snippetIn(i.snippet, i.pages.map(([url, text]) => ({ url, text })), i.url ?? undefined)?.url ?? null,
+    cleanField: (i: { field: BusinessProfileField; value: unknown }) => cleanField(i.field, i.value ?? undefined),
+    cleanProfile: (v: unknown) => cleanProfile(v),
+    alreadyInProfile: (i: { profile: unknown; s: Pick<ProfileSuggestion, "field" | "value"> }) => alreadyInProfile(cleanProfile(i.profile), i.s),
+    dedupe: (list: ProfileSuggestion[]) => dedupeSuggestions(list),
+  },
+  // --- end native-enrich-profiles
+  // --- native-enrich-leadsearch
+  "lead-search.json": {
+    categoryKey: (c: string) => categoryKey(c),
+    tagsForCategory: (c: string) => tagsForCategory(c),
+    isOnlineOnlyCategory: (c: string) => isOnlineOnlyCategory(c),
+    buildOverpassQuery: (i: { category: string; boxes: [number, number, number, number][]; limit: number }) => buildOverpassQuery(i.category, i.boxes, i.limit),
+    resolveSearchArea: async (i: { category: string; place: string; first: unknown; cities: unknown[] }) => {
+      try {
+        // Each case its own Nominatim host, so the one-request-a-second gap doesn't add up.
+        const host = `https://n${i.place.toLowerCase().replace(/[^a-z0-9]+/g, "")}.nominatim.test`;
+        return await resolveSearchArea({ category: i.category, place: i.place }, { fetch: leadFetch(i.first, i.cities), nominatimUrl: host });
+      } catch (e) {
+        return { error: (e as Error).message };
+      }
+    },
+    searchOpenStreetMap: (i: { category: string; area: SearchArea; limit: number; elements: unknown[] }) => searchOpenStreetMap(i.category, i.area, i.limit, { fetch: leadFetch(null, i.elements) }),
+    boxIndex: (i: { boxes: [number, number, number, number][]; lat: number | null; lon: number | null }) => boxIndex(i.boxes, i.lat, i.lon),
+    centreOf: (i: { box: [number, number, number, number]; span: number }) => centreOf(i.box, i.span),
+    leadSearchCacheKey: (i: { category: string; place: string }) => leadSearchCacheKey(i.category, i.place),
+    mergeCompanies: (i: { lists: Company[][]; boxes: [number, number, number, number][]; limit: number; areas: string[] | null }) => mergeCompanies(i.lists, i.boxes, i.limit, i.areas ?? undefined),
+    normaliseName: (s: string) => normaliseName(s),
+    sameBusiness: ([a, b]: [Company, Company]) => sameBusiness(a, b),
+    phoneKey: (s: string | null) => phoneKey(s),
+    streetKey: (s: string | null) => streetKey(s),
+    flagProspects: (cs: Company[]) => flagProspects(cs),
+    flagFromOsmTags: (i: { tags: Record<string, string>; name: string; domain: string | null }) => flagFromOsmTags(i.tags, i.name, i.domain),
+    flagFromOverture: (i: { row: { brand?: string | null; brand_wikidata?: string | null; category: string | null }; name: string; domain: string | null }) => flagFromOverture({ ...i.row, category: i.row.category ?? null }, i.name, i.domain),
+    publicRecords: (s: string) => ({ tidyName: tidyName(s), entityLike: entityLike(s) }),
+    businessName: ([t, l]: [string | null, string | null]) => businessName(t, l),
+    usPhone: (s: string | null) => usPhone(s),
+    zip5: (s: string | null) => zip5(s),
+    residentialAddress: (s: string | null) => residentialAddress(s),
+    usLocalities: (a: SearchArea) => usLocalities(a),
+    npiKindFor: (c: string) => npiKindFor(c)?.terms ?? null,
+    npiApplies: (i: { category: string; area: SearchArea }) => npiApplies(i.category, i.area),
+    buildNpiRequests: (i: { category: string; area: SearchArea; max: number }) => buildNpiRequests(i.category, i.area, i.max),
+    parseNpiResponse: (i: { body: string; category: string }) => leadErr(() => parseNpiResponse(i.body, npiKindFor(i.category)?.primary)),
+    licenceKindKey: (c: string) => licenceKindKey(c),
+    licenceMatchFor: (i: { city: string; category: string }) => licenceMatchFor(leadCity(i.city), i.category),
+    licenceTargets: (i: { category: string; area: SearchArea }) => licenceTargets(i.category, i.area).map((c) => c.id),
+    buildLicenceQuery: (i: { city: string; category: string; limit: number; today: string; token: string | null }) => buildLicenceQuery(leadCity(i.city), i.category, i.limit, i.today, i.token ?? undefined),
+    parseLicenceResponse: (i: { city: string; body: string; category: string }) => leadErr(() => parseLicenceResponse(leadCity(i.city), i.body, i.category)),
+    overtureMatchFor: (c: string) => overtureMatchFor(c),
+    filesForBox: (i: { files: { url: string; bbox: [number, number, number, number] }[]; box: [number, number, number, number] }) => filesForBox(i.files, i.box),
+    buildOvertureQuery: (i: { files: string[]; box: [number, number, number, number]; match: OvertureMatch; limit: number }) => buildOvertureQuery(i.files, i.box, i.match, i.limit),
+    overtureRowToCompany: (r: OvertureRow) => overtureRowToCompany(r),
+  },
+  // --- end native-enrich-leadsearch
+  // --- end native-enrich
+  // --- native-enrich-core
+  "enrich-people.json": {
+    classifyEmail: (a: string) => classifyEmail(a),
+    normaliseNamePart: (a: string) => normaliseNamePart(a),
+    shapesFor: (a: string) => shapesFor(a),
+    splitName: (a: string) => splitName(a),
+    seniorityOf: (a: string | null) => seniorityOf(a),
+    hostOf: (a: string) => hostOf(a),
+    patternsMatching: (i: { first: string; last: string | null; email: string }) => patternsMatching({ first: i.first, last: i.last }, i.email),
+    inferEmailPattern: (i: { pairs: { name: string; email: string }[]; domain: string; loose: string[] }) => inferEmailPattern(i.pairs, i.domain, i.loose),
+    candidateEmails: (i: { first: string; last: string | null; domain: string; inferred: never; max: number }) => candidateEmails({ first: i.first, last: i.last }, i.domain, i.inferred, i.max),
+    nameFromAddress: (a: string) => nameFromAddress(a),
+    matchEmailToPerson: (i: { people: string[]; emails: string[] }) => [...matchEmailToPerson(i.people.map((name) => ({ name })), i.emails).entries()],
+    cleanEmail: (a: string) => cleanEmail(a),
+    deobfuscate: (a: string) => deobfuscate(a),
+    normalisePhone: (i: { raw: string; country: string | null }) => normalisePhone(i.raw, i.country),
+    socialFromUrl: (a: string) => socialFromUrl(a),
+    looksLikeName: (a: string) => looksLikeName(a),
+    fold: (a: string) => fold(a),
+    pickProfile: (i: { results: never; first: string; last: string | null; name: string | null; domain: string | null }) => pickProfile(i.results, { first: i.first, last: i.last }, { name: i.name, domain: i.domain }),
+    parseReacherKey: (a: string | null) => parseReacherKey(a),
+    hunterStatus: (a: string | null) => hunterStatus(a),
+    providerStatus: (i: { status: string | null; result: string | null }) => providerStatus(i.status, i.result),
+    betterContactCacheKey: (i: never) => betterContactCacheKey(i),
+    describeArchive: (a: never) => describeArchive(a),
+    mergeDnsTech: (i: { tech: never; dns: never }) => mergeDnsTech(i.tech, i.dns),
+  },
+  "enrich-website.json": {
+    extractPage: (i: { html: string; url: string; country: string | null }) => extractPage(i.html, i.url, i.country),
+    detectTech: (i: { html: string; headers: Record<string, string> }) => detectTech(i.html, i.headers),
+    feedLinksFromHtml: (i: { html: string; url: string }) => feedLinksFromHtml(i.html, i.url),
+    isHtml: (i: { headers: Record<string, string>; body: string }) => isHtml(i.headers, i.body),
+    looksLikeBotWall: (i: { status: number; html: string }) => looksLikeBotWall(i.status, i.html),
+  },
+  "enrich-persist.json": {
+    planEnrichmentWrite: (i: { company: never; outcome: never; existing: never; at: string }) =>
+      planEnrichmentWrite({ company: i.company, outcome: i.outcome, existingContacts: i.existing, profile: { categories: [], locations: [], tech: [] }, at: i.at }),
+    enrichmentSentence: (s: never) => enrichmentSentence(s),
+    mergeFacts: (parts: never[]) => mergeFacts(...parts),
+    siteTopicText: (f: never) => siteTopicText(f),
+  },
+  // --- end native-enrich-core
+  // --- native-enrich-stack
+  "stack.json": {
+    detectStack: (i: { html: string; headers: Record<string, string>; url: string | null; now: number }) => detectStack(i.html, i.headers, undefined, { ...(i.url ? { url: i.url } : {}), now: new Date(i.now) }),
+    requiredText: (src: string) => stackRequiredText(src),
+    parsePattern: (raw: string) => {
+      const p = stackParsePattern(raw);
+      return { src: p.src, need: p.need, version: p.version, weight: p.weight };
+    },
+    extractVersions: (i: { html: string; headers: Record<string, string> }) => extractVersions(i.html, i.headers),
+    versionStatus: (i: { name: string; version: string; confidence: number; now: number }) => versionStatus(i.name, i.version, i.confidence, new Date(i.now)),
+    compareVersions: (i: [string, string]) => compareVersions(i[0], i[1]),
+    uncompilable: () =>
+      webappanalyzerRules()
+        .flatMap((r) => stackPatterns(r).filter(([, p]) => !stackCompile(p.src)).map(([, p]) => `${r.name} :: ${p.src}`))
+        .sort(),
+    needsHash: () => createHash("sha256").update(JSON.stringify(webappanalyzerRules().map((r) => stackPatterns(r).map(([, p]) => p.need)))).digest("hex"),
+    corpus: (text: string) =>
+      webappanalyzerRules().flatMap((r) =>
+        stackPatterns(r).flatMap(([field, p], i) => {
+          const re = stackCompile(p.src);
+          const m = re ? re.exec(text) : null;
+          return m ? [[r.name, field, i, m[0].slice(0, 100)]] : [];
+        }),
+      ),
+  },
+  // --- end native-enrich-stack
+  // --- native-enrich-manual
+  "manual-run.json": {
+    ageDays: (i: { at: string | null; now: number }) => manualAgeDays(i.at, i.now),
+    isFresh: (i: { part: ManualPartKey; at: string | null; now: number; force: boolean }) => manualIsFresh(i.part, i.at, i.now, i.force),
+    freshText: (i: { part: ManualPartKey; days: number | null }) => manualFreshText(i.part, i.days),
+    paidOffText: (part: ManualPartKey) => manualPaidOffText(part),
+    providerList: (p: ManualPaidProvider[]) => manualProviderList(p),
+    outcome: (i: { part: ManualPartKey; status: ManualOutcomeStatus; text: string | null; days: number | null }) => manualOutcome(i.part, i.status, i.text ?? undefined, i.days),
+    estimateRows: (i: { calls: ManualPaidCalls; budgets: ManualProviderBudget[] }) => manualEstimateRows(i.calls, i.budgets),
+    refusalText: (i: { calls: ManualPaidCalls; budgets: ManualProviderBudget[] }) => manualRefusalText(manualEstimateRows(i.calls, i.budgets).rows),
+    buildEstimate: (i: { targets: number; toRun: number; fresh: number; calls: ManualPaidCalls; budgets: ManualProviderBudget[] }) => manualBuildEstimate(i),
+    callAllowance: (i: { limits: ManualPaidCalls; ops: [string, ManualPaidProvider, number][] }) => {
+      const a = new ManualCallAllowance(i.limits);
+      const out = i.ops.map(([op, p, n]) => (op === "take" ? a.take(p, n) : op === "back" ? (a.giveBack(p, n), null) : a.remaining(p)));
+      return { out, used: a.used() };
+    },
+    totalsOf: (items: ManualTargetResult[]) => manualTotalsOf(items),
+    paidLine: (i: { paid: ManualPaidCalls; bought: string[] }) => manualPaidLine(i.paid, i.bought),
+    runSentence: (i: { kind: ManualKind; items: ManualTargetResult[]; cancelled: boolean; done: number | null; paidLine: string | null }) =>
+      manualRunSentence(i.kind, manualTotalsOf(i.items), { cancelled: i.cancelled, ...(i.done !== null ? { done: i.done } : {}), ...(i.paidLine !== null ? { paidLine: i.paidLine } : {}) }),
+    readManualPayload: (p: Record<string, unknown>) => readManualPayload(p),
+    uuids: (raw: unknown) => manualUuids(raw),
+    estimateSentence: (i: { kind: ManualKind; e: ManualEstimate }) => estimateSentenceForParity(i.kind, i.e),
+    nameParts: (c: { full_name: string | null; first_name: string | null; last_name: string | null }) => namePartsForParity(c),
+  },
+  // --- end native-enrich-manual
   "notification-emails.json": {
     notificationEmail: (i: { title: string; body: string | null; link: string | null; name: string | null; appUrl: string }) =>
       notificationEmail({ id: "x", user_id: "u", kind: "k", email: "a@b.test", title: i.title, body: i.body, link: i.link, name: i.name }, i.appUrl),
   },
 };
+
+// --- native-enrich-stack helpers
+/** A rule's patterns in a fixed order: html, scriptSrc, scripts, url, then meta, header and cookie values. */
+function stackPatterns(r: StackRule): [string, StackRule["html"][number]][] {
+  return [
+    ...r.html.map((p) => ["html", p] as [string, typeof p]),
+    ...r.scriptSrc.map((p) => ["scriptSrc", p] as [string, typeof p]),
+    ...r.scripts.map((p) => ["scripts", p] as [string, typeof p]),
+    ...r.url.map((p) => ["url", p] as [string, typeof p]),
+    ...r.meta.map(([, p]) => ["meta", p] as [string, typeof p]),
+    ...r.headers.map(([, p]) => ["headers", p] as [string, typeof p]),
+    ...r.cookies.map(([, p]) => ["cookies", p] as [string, typeof p]),
+  ];
+}
+// --- end native-enrich-stack helpers
+// --- native-enrich-profiles helpers
+/** company-profile.json's pages: its profilePage inputs read as the profile reads them (links left out). */
+function cpPages(): ProfilePage[] {
+  const f = JSON.parse(readFileSync(join(DIR, "company-profile.json"), "utf8")) as { profilePage: { in: { url: string; html: string; kind: ProfilePage["kind"] } }[] };
+  return f.profilePage.map((c) => {
+    const { links: _links, ...page } = profilePage(c.in.url, c.in.html, c.in.kind);
+    return page;
+  });
+}
+/** profile-suggest.json's pages: each page's HTML read with sourceFromHtml, then the pasted text. */
+const spPages = (i: { html: [string, string][]; pasted: string }): SourcePage[] => [...i.html.map(([url, html]) => sourceFromHtml(url, html)), { url: PASTED_URL, text: i.pasted }];
+/** suggest.ts's sentenceAround (not exported): the snippet the rules keep, through rulesSuggest's own call. */
+function sentenceAroundForParity(text: string, at: number, max = 220): string {
+  const start = Math.max(text.lastIndexOf("\n", at), text.lastIndexOf(". ", at) + 1, 0);
+  let end = text.slice(at).search(/\n|\. /);
+  end = end < 0 ? text.length : at + end + 1;
+  return text.slice(start, Math.min(end, start + max)).trim();
+}
+// --- end native-enrich-profiles helpers
+// --- native-enrich-manual helpers: copies of apps/worker/src/tasks/manual-run.ts's private estimateSentence and nameParts.
+function estimateSentenceForParity(kind: ManualKind, e: ManualEstimate): string {
+  const what = kind === "enrich" ? "enrich" : "check";
+  const n = (x: number) => x.toLocaleString("en-GB");
+  return e.toRun === 0 ? `Everything is fresh: nothing to ${what}. Tick "Force everything" to run it anyway.` : `${n(e.toRun)} of ${n(e.targets)} to ${what}${e.fresh ? `, ${n(e.fresh)} ${e.fresh === 1 ? "part" : "parts"} still fresh` : ""}.`;
+}
+function namePartsForParity(c: { full_name: string | null; first_name: string | null; last_name: string | null }) {
+  const full = (c.full_name ?? [c.first_name, c.last_name].filter(Boolean).join(" ")).trim();
+  const [first, ...rest] = full.split(/\s+/);
+  return { first: c.first_name ?? first ?? "", last: c.last_name ?? (rest.length ? rest.join(" ") : null), full };
+}
+// --- end native-enrich-manual helpers
 
 describe("Rust task parity fixtures", () => {
   it("every fixture file has its TypeScript functions", () => {

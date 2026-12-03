@@ -124,6 +124,14 @@ pub fn regex(source: &str, flags: &str) -> fancy_regex::Regex {
                     i += len;
                     push_char(&mut out, char::from_u32(code).unwrap_or_else(|| panic!("bad escape in {source}")));
                 }
+                // Unicode properties (`u` flag): `\p{L}`, `\P{Lu}` as written.
+                'p' | 'P' if chars.get(i) == Some(&'{') => {
+                    let close = chars[i..].iter().position(|c| *c == '}').unwrap_or_else(|| panic!("bad escape in {source}"));
+                    out.push('\\');
+                    out.push(n);
+                    out.extend(&chars[i..=i + close]);
+                    i += close + 1;
+                }
                 'n' | 'r' | 't' | 'A' | 'z' => {
                     out.push('\\');
                     out.push(n);
