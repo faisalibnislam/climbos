@@ -88,9 +88,10 @@ describe("perf check", () => {
     expect(pages).toContain("/admin");
   });
 
-  it("can tour inside the interface instead of loading each page", () => {
+  it("tours inside the interface by default, and loads each page with --reload", () => {
+    expect(parseArgs([]).spa).toBe(true);
     expect(parseArgs(["--spa"]).spa).toBe(true);
-    expect(parseArgs([]).spa).toBe(false);
+    expect(parseArgs(["--reload"]).spa).toBe(false);
     const line = inAppVisit("/app/acme/leads");
     expect(line.startsWith("!js ")).toBe(true);
     expect(line).toContain('a.href = "/app/acme/leads"');
