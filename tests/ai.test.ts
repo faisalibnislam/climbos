@@ -72,10 +72,11 @@ describe("charge_credits", () => {
 });
 
 describe("AI runs", () => {
-  it("charges the feature cost, records tokens and refunds failed runs", async () => {
+  it("records the feature cost and tokens, refunds failed runs on the run, and leaves the credit ledger alone", async () => {
+    // climbOS for Mac has no plans or top-ups: AI runs no longer charge or refund public.credit_ledger.
     const before = await balance(ws);
     const run = await start(editor, "plan_explain", false, "audit-1");
-    expect(await balance(ws)).toBe(before - 2);
+    expect(await balance(ws)).toBe(before);
     await finish(editor, run, true);
     const [row] = await q<{ status: string; credits: number; input_tokens: number; output_tokens: number; own_key: boolean; created_by: string; output: unknown }>(
       rival,
@@ -86,19 +87,32 @@ describe("AI runs", () => {
     await expect(finish(editor, run, true)).rejects.toThrow(/already finished/);
 
     const failed = await start(owner, "plan_howto");
-    expect(await balance(ws)).toBe(before - 4);
+    expect(await balance(ws)).toBe(before);
     await finish(owner, failed, false);
-    expect(await balance(ws)).toBe(before - 2);
-    const [f] = await q<{ status: string; error: string; output: unknown }>(owner, "select status, error, output from public.ai_runs where id = $1", [failed]);
-    expect(f).toEqual({ status: "failed", error: "offline", output: null });
+    expect(await balance(ws)).toBe(before);
+    const [f] = await q<{ status: string; error: string; output: unknown; credits: number; refunded_credits: number }>(
+      owner,
+      "select status, error, output, credits, refunded_credits from public.ai_runs where id = $1",
+      [failed],
+    );
+    expect(f).toEqual({ status: "failed", error: "offline", output: null, credits: 2, refunded_credits: 2 });
+    // No charge or refund rows for either run.
+    expect(
+      await q(owner, "select id from public.credit_ledger where reference in ($1, $2, $3, $4)", [`ai_run:${run}`, `ai_run:${failed}`, `ai_refund:${run}`, `ai_refund:${failed}`]),
+    ).toHaveLength(0);
   });
 
-  it("refuses people off the team, unknown features and low balances", async () => {
+  it("refuses people off the team and unknown features, and runs with an empty credit balance", async () => {
     await expect(start(viewer, "plan_explain")).rejects.toThrow(/Only people on the team can use AI/);
     await expect(start(owner, "write_novel")).rejects.toThrow(/Unknown AI feature/);
-    await expect(start(rival, "strategist_brief", false, "t", rivalWs)).rejects.toThrow(/Not enough credits/);
-    // A refused charge leaves no run behind.
-    expect(await q(rival, "select id from public.ai_runs where workspace_id = $1", [rivalWs])).toHaveLength(0);
+    // A refused start leaves no run behind.
+    expect(await q(owner, "select id from public.ai_runs where feature = 'write_novel'")).toHaveLength(0);
+    // The rival workspace never had credits: its run starts anyway and the ledger stays empty.
+    expect(await balance(rivalWs)).toBe(0);
+    const rivalRun = await start(rival, "strategist_brief", false, "t", rivalWs);
+    expect(await q(rival, "select id from public.ai_runs where workspace_id = $1", [rivalWs])).toHaveLength(1);
+    await finish(rival, rivalRun, true);
+    expect(await balance(rivalWs)).toBe(0);
     // Runs are only visible to the team, and can't be written directly.
     expect(await q(viewer, "select id from public.ai_runs where workspace_id = $1", [ws])).toHaveLength(0);
     await expect(q(owner, "insert into public.ai_runs (workspace_id, feature, provider, model, credits) values ($1, 'plan_explain', 'x', 'y', 0)", [ws])).rejects.toThrow(/permission denied/);

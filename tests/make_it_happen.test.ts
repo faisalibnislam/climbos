@@ -137,20 +137,27 @@ describe("planning and starting", () => {
     await expect(q({ userId: editor }, "select public.update_playbook_run($1, '{}', '[]', '{}')", [id])).rejects.toThrow(/has started/);
   });
 
-  it("Start reserves the estimate, queues one job request and can't start twice", async () => {
+  // climbOS for Mac has no plans or top-ups (20261222100000_ai_no_credits.sql): a run's reservation is its own cap on AI
+  // use, and reserving, settling and cancelling leave public.credit_ledger alone.
+  it("Start reserves the estimate as the run's AI cap without touching the ledger, queues one job request and can't start twice", async () => {
     const before = await balance();
     const id = await create(editor, null, { credits: 7, ai_credits: 7 });
     const job = (await one<{ j: string }>({ userId: editor }, "select public.start_playbook_run($1) as j", [id])).j;
-    expect(await balance()).toBe(before - 7);
+    expect(await balance()).toBe(before);
+    expect(await q(svc, "select id from public.credit_ledger where reference like $1", [`playbook_run:${id}:%`])).toHaveLength(0);
     expect(await runRow(id)).toMatchObject({ status: "queued", reserved_credits: 7, reservations: 1, started_by: editor, job_request_id: job });
     expect(await one(svc, "select kind, payload, requested_by, status from public.job_requests where id = $1", [job])).toEqual({ kind: "playbook_run", payload: { run_id: id }, requested_by: editor, status: "queued" });
     await expect(q({ userId: editor }, "select public.start_playbook_run($1)", [id])).rejects.toThrow(/already started/);
   });
 
-  it("refuses to start without enough credits, leaving the draft as it was", async () => {
+  it("starts a run whose estimate is more than the ledger holds, reserving it (up to 100000) as the run's cap", async () => {
+    const before = await balance();
     const id = await create(editor, null, { credits: 999999, ai_credits: 999999 });
-    await expect(q({ userId: editor }, "select public.start_playbook_run($1)", [id])).rejects.toThrow(/Not enough credits/);
-    expect(await runRow(id)).toMatchObject({ status: "draft", reserved_credits: 0 });
+    await q({ userId: editor }, "select public.start_playbook_run($1)", [id]);
+    // playbook_reserve_amount still caps one reservation at 100000.
+    expect(await runRow(id)).toMatchObject({ status: "queued", reserved_credits: 100000, reservations: 1 });
+    expect(await balance()).toBe(before);
+    await q({ userId: editor }, "select public.cancel_playbook_run($1)", [id]);
   });
 
   it("reserves no AI credits on the workspace's own key", async () => {
@@ -191,15 +198,16 @@ describe("credits during and after a run", () => {
     expect(await balance()).toBe(before);
   });
 
-  it("returns unused credits when a run does less or fails, once", async () => {
+  it("records unused credits as refunded on the run when it does less or fails, once, without paying them into the ledger", async () => {
     const id = await running({ credits: 10, ai_credits: 10 });
     const before = await balance();
     await finishAi(await startAi(id), true);
     await q(svc, "select public.finish_playbook_run($1, 'failed', null, 'The website reader is down.')", [id]);
-    expect(await balance()).toBe(before + 9);
+    expect(await balance()).toBe(before);
     expect(await runRow(id)).toMatchObject({ status: "failed", error: "The website reader is down.", used_credits: 1, refunded_credits: 9 });
     expect(Number((await one<{ n: number }>(svc, "select public.settle_playbook_run($1) as n", [id])).n)).toBe(0);
-    expect(await balance()).toBe(before + 9);
+    expect((await runRow(id)).refunded_credits).toBe(9);
+    expect(await balance()).toBe(before);
   });
 
   it("Try again reserves what's still needed and carries on", async () => {
@@ -208,7 +216,7 @@ describe("credits during and after a run", () => {
     await q(svc, "select public.finish_playbook_run($1, 'failed', null, 'oops')", [id]);
     const before = await balance();
     await q({ userId: editor }, "select public.start_playbook_run($1)", [id]);
-    expect(await balance()).toBe(before - 3);
+    expect(await balance()).toBe(before);
     expect(await runRow(id)).toMatchObject({ status: "queued", reservations: 2, reserved_credits: 7, used_credits: 1, refunded_credits: 3, error: null });
   });
 
@@ -255,12 +263,13 @@ describe("the run state machine in the database", () => {
     await expect(q({ userId: editor }, "select public.answer_playbook_run($1, 'partners', '[]')", [id])).rejects.toThrow(/isn't waiting/);
   });
 
-  it("cancels unfinished runs with a refund; a cancelled run meanwhile ignores the worker's finish", async () => {
+  it("cancels unfinished runs, recording the unused reservation as refunded; a cancelled run meanwhile ignores the worker's finish", async () => {
     const id = await create(editor, null, { credits: 4, ai_credits: 4 });
     await q({ userId: editor }, "select public.start_playbook_run($1)", [id]);
     const before = await balance();
     await q({ userId: owner }, "select public.cancel_playbook_run($1)", [id]);
-    expect(await balance()).toBe(before + 4);
+    expect(await balance()).toBe(before);
+    expect(await runRow(id)).toMatchObject({ status: "cancelled", reserved_credits: 4, refunded_credits: 4 });
     await q(svc, "select public.finish_playbook_run($1, 'done', '{\"cursor\": 9}')", [id]);
     expect(await runRow(id)).toMatchObject({ status: "cancelled", state: { cursor: 9 } });
     await expect(q({ userId: owner }, "select public.cancel_playbook_run($1)", [id])).rejects.toThrow(/already finished/);
@@ -403,7 +412,7 @@ describe("weekly repeats", () => {
     return id;
   }
 
-  it("schedules a finished run, once, and starts it when due with credits reserved", async () => {
+  it("schedules a finished run, once, and starts it when due with its AI cap reserved and the ledger untouched", async () => {
     const id = await doneRun();
     const s = (await one<{ s: string }>({ userId: editor }, "select public.schedule_playbook_run($1, $2::jsonb) as s", [id, JSON.stringify({ kinds: ["dentist"], onlyNew: true })])).s;
     expect((await one<{ s: string }>({ userId: owner }, "select public.schedule_playbook_run($1, '{\"onlyNew\": true}') as s", [id])).s).toBe(s);
@@ -418,7 +427,7 @@ describe("weekly repeats", () => {
     const next = await one<{ id: string; status: string; params: object; reserved_credits: number; schedule_id: string; job_request_id: string; started_by: string }>(svc, "select * from public.playbook_runs where schedule_id = $1 and id <> $2", [s, id]);
     expect(next).toMatchObject({ status: "queued", params: { onlyNew: true }, reserved_credits: 2, started_by: editor });
     expect(next.job_request_id).toBeTruthy();
-    expect(await balance()).toBe(before - 2);
+    expect(await balance()).toBe(before);
     // Not twice while the last one is still going.
     await q(svc, "update public.playbook_schedules set next_run_at = now() - interval '1 minute' where id = $1", [s]);
     expect(Number((await one<{ n: number }>(svc, "select public.start_scheduled_playbook_runs(10) as n")).n)).toBe(0);
@@ -437,13 +446,18 @@ describe("weekly repeats", () => {
     await expect(q({ userId: editor }, "select public.set_playbook_schedule($1, 'active')", [s])).rejects.toThrow(/was stopped/);
   });
 
-  it("skips a week without enough credits and pauses when its creator has left the team", async () => {
+  it("runs a week whose estimate is more than the ledger holds, and pauses when its creator has left the team", async () => {
     const id = await doneRun();
     const s = (await one<{ s: string }>({ userId: editor }, "select public.schedule_playbook_run($1, '{}') as s", [id])).s;
     await q(svc, "update public.playbook_schedules set next_run_at = now() - interval '1 minute', estimate = '{\"credits\": 999999, \"ai_credits\": 999999}' where id = $1", [s]);
-    expect(Number((await one<{ n: number }>(svc, "select public.start_scheduled_playbook_runs(10) as n")).n)).toBe(0);
-    expect((await one<{ e: string }>(svc, "select last_error as e from public.playbook_schedules where id = $1", [s])).e).toMatch(/^Skipped this week: Not enough credits/);
-    expect(await q(svc, "select 1 from public.playbook_runs where schedule_id = $1 and id <> $2", [s, id])).toHaveLength(0);
+    const before = await balance();
+    expect(Number((await one<{ n: number }>(svc, "select public.start_scheduled_playbook_runs(10) as n")).n)).toBe(1);
+    expect((await one<{ e: string | null }>(svc, "select last_error as e from public.playbook_schedules where id = $1", [s])).e).toBeNull();
+    const week = await one<{ id: string; status: string; reserved_credits: number }>(svc, "select id, status, reserved_credits from public.playbook_runs where schedule_id = $1 and id <> $2", [s, id]);
+    expect(week).toMatchObject({ status: "queued", reserved_credits: 100000 });
+    expect(await balance()).toBe(before);
+    await q(svc, "update public.playbook_runs set status = 'running' where id = $1", [week.id]);
+    await q(svc, "select public.finish_playbook_run($1, 'done', '{}'::jsonb)", [week.id]);
     await q(svc, "update public.playbook_schedules set next_run_at = now() - interval '1 minute' where id = $1", [s]);
     await q(svc, "delete from public.team_members where user_id = $1", [editor]);
     await q(svc, "select public.start_scheduled_playbook_runs(10)");

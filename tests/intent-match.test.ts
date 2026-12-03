@@ -1,6 +1,6 @@
 // The weekly "Likely need" step on the worker (apps/worker/src/tasks/intent-match.ts)
-// with the mock model: hot companies only, one intent_match run (1 credit)
-// each, the answer stored with its cited signals, nothing asked again until a
+// with the mock model: hot companies only, one intent_match run (1 credit,
+// counted against the daily cap, not the credit ledger) each, the answer stored with its cited signals, nothing asked again until a
 // new signal, the weekly cap, and the owner's switch.
 import { randomBytes } from "node:crypto";
 import { beforeAll, describe, expect, it } from "vitest";
@@ -56,7 +56,7 @@ beforeAll(async () => {
 });
 
 describe("likely need", () => {
-  it("asks about hot companies only, stores a checked answer and charges one credit", async () => {
+  it("asks about hot companies only, stores a checked answer and records a one-credit run without touching the ledger", async () => {
     const s = await signal(hot, "Hiring for Payroll: 3 roles", 0.85, "a");
     await signal(cold, "Changed their home page", 0.2, "b");
     answer = () => ({ fits: true, offering: "Payroll software", because: "They are hiring three payroll roles, so their payroll work is growing fast.", signal_ids: [s.id] });
@@ -67,8 +67,8 @@ describe("likely need", () => {
     expect(prompts[0]).not.toContain("Cold Co");
     const need = (await one<{ intent_need: Record<string, unknown> }>("select intent_need from public.companies where id = $1", [hot])).intent_need;
     expect(need).toMatchObject({ offering: "Payroll software", signal_ids: [s.id], because: expect.stringContaining("payroll") });
-    expect(await balance()).toBe(before - 1);
-    expect(await svc("select feature, target, status from public.ai_runs where feature = 'intent_match'")).toEqual([{ feature: "intent_match", target: hot, status: "succeeded" }]);
+    expect(await balance()).toBe(before);
+    expect(await svc("select feature, target, status, credits from public.ai_runs where feature = 'intent_match'")).toEqual([{ feature: "intent_match", target: hot, status: "succeeded", credits: 1 }]);
   });
 
   it("isn't asked again until there's a new signal; a bad answer is rejected and nothing is stored", async () => {

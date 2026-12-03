@@ -46,7 +46,7 @@ beforeAll(async () => {
 });
 
 describe("expire_stuck_ai_runs", () => {
-  it("fails runs stuck for over 15 minutes and refunds credits once", async () => {
+  it("fails runs stuck for over 15 minutes once, records the refund on the run and leaves the credit ledger alone", async () => {
     const before = await balance();
     const stuck = await start("strategist_brief"); // 3 credits
     const ownKeyStuck = await (async () => {
@@ -59,7 +59,8 @@ describe("expire_stuck_ai_runs", () => {
     const fresh = await start("plan_explain"); // 2 credits, only 5 minutes old
     const done = await start("plan_howto");
     await svc("select public.finish_ai_run($1, true, 1, 1, '{}'::jsonb)", [done]);
-    expect(await balance()).toBe(before - 3 - 2 - 2);
+    // AI runs no longer charge the credit ledger (20261222100000_ai_no_credits.sql).
+    expect(await balance()).toBe(before);
 
     await age("ai_runs", stuck, "created_at", "16 minutes");
     await age("ai_runs", ownKeyStuck, "created_at", "1 hour");
@@ -68,23 +69,24 @@ describe("expire_stuck_ai_runs", () => {
     await svc("update public.ai_runs set created_at = greatest(date_trunc('day', now()), now() - interval '2 hours') where id = $1", [done]);
 
     expect((await svc<{ n: number }>("select public.expire_stuck_ai_runs() as n"))[0]!.n).toBe(2);
-    const rows = await svc<{ id: string; status: string; error: string | null; finished_at: string | null }>(
-      "select id, status, error, finished_at from public.ai_runs where id = any($1)",
+    const rows = await svc<{ id: string; status: string; error: string | null; finished_at: string | null; refunded_credits: number }>(
+      "select id, status, error, finished_at, refunded_credits from public.ai_runs where id = any($1)",
       [[stuck, ownKeyStuck, fresh, done]],
     );
     const byId = Object.fromEntries(rows.map((r) => [r.id, r]));
-    expect(byId[stuck]).toMatchObject({ status: "failed", error: "Timed out: the AI run did not finish." });
+    expect(byId[stuck]).toMatchObject({ status: "failed", error: "Timed out: the AI run did not finish.", refunded_credits: 3 });
     expect(byId[stuck]!.finished_at).not.toBeNull();
     expect(byId[ownKeyStuck]!.status).toBe("failed");
     expect(byId[fresh]!.status).toBe("running");
     expect(byId[done]!.status).toBe("succeeded");
-    // Only the credit-paid stuck run is refunded; the own-key run cost nothing.
-    expect(await balance()).toBe(before - 2 - 2);
+    // Nothing goes back into the ledger: nothing was taken from it.
+    expect(await balance()).toBe(before);
+    expect(await svc("select id from public.credit_ledger where reference like 'ai_refund:%' or reference like 'ai_run:%'")).toHaveLength(0);
     expect((await svc<{ n: number }>("select public.expire_stuck_ai_runs() as n"))[0]!.n).toBe(0);
-    expect(await balance()).toBe(before - 2 - 2);
-    // The app finishing it late is refused instead of charging or refunding twice.
+    // The app finishing it late is refused instead of refunding twice.
     await expect(svc("select public.finish_ai_run($1, false, 0, 0, null, 'late')", [stuck])).rejects.toThrow(/already finished/);
-    expect(await balance()).toBe(before - 2 - 2);
+    expect((await svc<{ r: number }>("select refunded_credits as r from public.ai_runs where id = $1", [stuck]))[0]!.r).toBe(3);
+    expect(await balance()).toBe(before);
     // A failed run no longer counts towards today's cap.
     const used = Number((await q<{ u: number }>(owner, "select public.ai_used_today($1) as u", [ws]))[0]!.u);
     expect(used).toBe(2 + 2);

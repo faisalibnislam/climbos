@@ -147,7 +147,7 @@ describe("playbook runs on the worker", () => {
     expect(Number((await one<{ n: number }>(svc, "select count(*)::integer as n from public.lead_lists where workspace_id = $1 and name = 'Dentist prospects'", [ws])).n)).toBe(1);
   });
 
-  it("personal-outreach-to-best-fit: drafts a personal email per prospect with AI from the reservation, in one approval", async () => {
+  it("personal-outreach-to-best-fit: drafts a personal email per prospect with AI within the reservation, in one approval, leaving the credit ledger alone", async () => {
     const companies = await q<{ id: string; name: string }>(svc, "select c.id, c.name from public.companies c where c.workspace_id = $1 and exists (select 1 from public.contacts p where p.company_id = c.id) order by c.name limit 3", [ws]);
     const before = Number((await one<{ b: number }>(svc, "select sum(delta)::integer as b from public.credit_ledger where workspace_id = $1", [ws])).b);
     const run = await plan("personal-outreach-to-best-fit", {
@@ -169,7 +169,7 @@ describe("playbook runs on the worker", () => {
     const ai = await q<{ credits: number; status: string }>(svc, "select credits, status from public.ai_runs where playbook_run_id = $1", [run]);
     expect(ai).toEqual([1, 2, 3].map(() => ({ credits: 1, status: "succeeded" })));
     expect(await one(svc, "select reserved_credits, used_credits, refunded_credits from public.playbook_runs where id = $1", [run])).toEqual({ reserved_credits: 3, used_credits: 3, refunded_credits: 0 });
-    expect(Number((await one<{ b: number }>(svc, "select sum(delta)::integer as b from public.credit_ledger where workspace_id = $1", [ws])).b)).toBe(before - 3);
+    expect(Number((await one<{ b: number }>(svc, "select sum(delta)::integer as b from public.credit_ledger where workspace_id = $1", [ws])).b)).toBe(before);
   });
 
   it("partner-referrals: pauses for the owner to pick, then partners, referral codes and intros; undo removes them", async () => {

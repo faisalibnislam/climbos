@@ -64,20 +64,27 @@ describe("who may record runs", () => {
 });
 
 describe("refunds", () => {
-  it("refunds in full only for a provider error with no tokens", async () => {
+  // AI runs no longer charge or refund the credit ledger (20261222100000_ai_no_credits.sql); the refund is recorded on
+  // the run and decides what counts against the daily cap.
+  it("refunds in full only for a provider error with no tokens, on the run, without touching the ledger", async () => {
     const before = await balance();
+    const usedBefore = await used();
     const run = await start(owner, "strategist_brief");
-    expect(await balance()).toBe(before - 3);
-    expect(await finish(run, false, 0, "provider_error")).toBe(3);
     expect(await balance()).toBe(before);
+    expect(await finish(run, false, 0, "provider_error")).toBe(3);
+    const [r] = await q<{ failure: string; refunded_credits: number }>(owner, "select failure, refunded_credits from public.ai_runs where id = $1", [run]);
+    expect(r).toEqual({ failure: "provider_error", refunded_credits: 3 });
+    expect(await used()).toBe(usedBefore);
+    expect(await balance()).toBe(before);
+    expect(await q(owner, "select id from public.credit_ledger where reference = $1", [`ai_refund:${run}`])).toHaveLength(0);
   });
 
-  it("keeps half the cost, rounded up, when the model answered but failed our checks", async () => {
+  it("keeps half the cost, rounded up, against the daily cap when the model answered but failed our checks", async () => {
     const before = await balance();
     const usedBefore = await used();
     const run = await start(owner, "strategist_brief");
     expect(await finish(run, false, 500, "rejected")).toBe(1);
-    expect(await balance()).toBe(before - 2);
+    expect(await balance()).toBe(before);
     expect(await used()).toBe(usedBefore + 2);
     // A "provider error" that used tokens is charged like a rejection; no failure kind means rejected.
     const tokens = await start(owner, "plan_explain");
