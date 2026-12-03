@@ -1,1 +1,567 @@
-{}
+{
+ "snapshotSite": [
+  {
+   "in": {
+    "url": "acme.test",
+    "answers": [
+     [
+      "https://acme.test/robots.txt",
+      200,
+      {
+       "content-type": "text/plain"
+      },
+      "User-agent: *\nDisallow: /private\nCrawl-delay: 1.5"
+     ],
+     [
+      "https://acme.test/",
+      200,
+      {
+       "content-type": "text/html",
+       "server": "nginx",
+       "strict-transport-security": "max-age=63072000"
+      },
+      "<html><head><title>Acme</title><style>.x{}</style></head><body><h1>Acme  Bakery</h1><p>Open 7 days, 365 days a year. Visitors today: 1234</p><p>build a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8</p><noscript>Enable JS</noscript><a href=\"/pricing\">Pricing</a><a href=\"/careers\">Careers</a><a href=\"/private/x\">Secret</a><footer>&copy; 2019 - 2026 Acme Ltd</footer></body></html>"
+     ],
+     [
+      "https://acme.test/pricing",
+      200,
+      {
+       "content-type": "text/html; charset=utf-8"
+      },
+      "<html><body><p>Basic £10</p><p>Pro £25 per month</p></body></html>"
+     ],
+     [
+      "https://acme.test/careers",
+      200,
+      {
+       "content-type": "text/html; charset=utf-8"
+      },
+      "<html><body><p>Join us</p><a href=\"https://jobs.lever.co/acme\">Open roles</a><a href=\"https://jobs.lever.co/ACME\">Same board</a><script type=\"application/ld+json\">{\"@context\":\"https://schema.org\",\"@graph\":[{\"@type\":\"JobPosting\",\"title\":\"Head Baker\",\"jobLocation\":{\"@type\":\"Place\",\"address\":{\"addressLocality\":\"Leeds\",\"addressCountry\":\"GB\"}},\"description\":\"<p>Run the ovens &amp; the team.</p>\",\"url\":\"https://acme.test/careers/baker\"}]}</script></body></html>"
+     ]
+    ],
+    "rendered": null
+   },
+   "out": {
+    "out": {
+     "url": "https://acme.test/",
+     "pages": [
+      {
+       "kind": "home",
+       "url": "https://acme.test/",
+       "hash": "9b0790497dad2ca9c484d17c202ff177ad66d637a8e5908885b178d82f7e3fe9",
+       "content": "Acme Bakery Open 7 days, 365 days a year. Visitors today: 1234 build Pricing Careers Secret © Acme Ltd"
+      },
+      {
+       "kind": "pricing",
+       "url": "https://acme.test/pricing",
+       "hash": "f73262628217b61c0b2cdbe8cb9cfd8c58b9e428251462f94a4e34d62852c263",
+       "content": "Basic £10 Pro £25 per month"
+      },
+      {
+       "kind": "careers",
+       "url": "https://acme.test/careers",
+       "hash": "29e91789ecdb14f8e48723bd2ca9b5ad321bb9a78ca377cf0fe7b47cbd665658",
+       "content": "Join us Open roles Same board"
+      }
+     ],
+     "boards": [
+      {
+       "provider": "lever",
+       "token": "acme",
+       "url": "https://jobs.lever.co/acme"
+      }
+     ],
+     "home": {
+      "url": "https://acme.test/",
+      "status": 200,
+      "headers": {
+       "content-type": "text/html",
+       "server": "nginx",
+       "strict-transport-security": "max-age=63072000"
+      },
+      "redirects": []
+     },
+     "jobPostings": {
+      "url": "https://acme.test/careers",
+      "jobs": [
+       {
+        "title": "Head Baker",
+        "department": null,
+        "location": "Leeds, GB",
+        "text": "Run the ovens & the team.",
+        "url": "https://acme.test/careers/baker"
+       }
+      ]
+     }
+    },
+    "requests": [
+     "GET https://acme.test/robots.txt",
+     "GET https://acme.test/",
+     "GET https://acme.test/pricing",
+     "GET https://acme.test/careers"
+    ],
+    "waits": [
+     1500,
+     1500
+    ],
+    "onHome": {
+     "length": 369,
+     "headers": {
+      "content-type": "text/html",
+      "server": "nginx",
+      "strict-transport-security": "max-age=63072000"
+     }
+    }
+   }
+  },
+  {
+   "in": {
+    "url": "https://acme.test",
+    "answers": [
+     [
+      "https://acme.test/robots.txt",
+      200,
+      {
+       "content-type": "text/plain"
+      },
+      "User-agent: *\nDisallow: /"
+     ]
+    ],
+    "rendered": null
+   },
+   "out": {
+    "out": {
+     "url": "https://acme.test/",
+     "pages": [],
+     "boards": []
+    },
+    "requests": [
+     "GET https://acme.test/robots.txt"
+    ],
+    "waits": [],
+    "onHome": null
+   }
+  },
+  {
+   "in": {
+    "url": "acme.test",
+    "answers": [
+     [
+      "https://acme.test/",
+      301,
+      {
+       "location": "https://other.test/"
+      },
+      ""
+     ],
+     [
+      "https://other.test/",
+      200,
+      {
+       "content-type": "text/html; charset=utf-8"
+      },
+      "<html><body>Other</body></html>"
+     ]
+    ],
+    "rendered": null
+   },
+   "out": {
+    "out": {
+     "url": "https://acme.test/",
+     "pages": [],
+     "boards": []
+    },
+    "requests": [
+     "GET https://acme.test/robots.txt",
+     "GET https://acme.test/",
+     "GET https://other.test/"
+    ],
+    "waits": [],
+    "onHome": null
+   }
+  },
+  {
+   "in": {
+    "url": "http://shop.test",
+    "answers": [
+     [
+      "http://shop.test/",
+      301,
+      {
+       "location": "https://www.shop.test/"
+      },
+      ""
+     ],
+     [
+      "https://www.shop.test/robots.txt",
+      200,
+      {
+       "content-type": "text/plain"
+      },
+      "User-agent: *\nCrawl-delay: 5"
+     ],
+     [
+      "https://www.shop.test/",
+      200,
+      {
+       "content-type": "text/html; charset=utf-8"
+      },
+      "<html><body>Shop <a href=\"/plans\">Plans</a><a href=\"/work-with-us\">Work with us</a></body></html>"
+     ],
+     [
+      "https://www.shop.test/plans",
+      301,
+      {
+       "location": "https://elsewhere.test/plans"
+      },
+      ""
+     ],
+     [
+      "https://www.shop.test/work-with-us",
+      302,
+      {
+       "location": "https://shop.test/jobs"
+      },
+      ""
+     ],
+     [
+      "https://shop.test/jobs",
+      200,
+      {
+       "content-type": "text/html; charset=utf-8"
+      },
+      "<html><body>Jobs at Shop <a href=\"https://apply.workable.com/shop/\">Apply</a></body></html>"
+     ]
+    ],
+    "rendered": null
+   },
+   "out": {
+    "out": {
+     "url": "https://www.shop.test/",
+     "pages": [
+      {
+       "kind": "home",
+       "url": "https://www.shop.test/",
+       "hash": "a2e1bcd6ede811957b673ae31c981f715b129d7e69719dbfdeebfc2e5ff759e3",
+       "content": "Shop Plans Work with us"
+      }
+     ],
+     "boards": [],
+     "home": {
+      "url": "https://www.shop.test/",
+      "status": 200,
+      "headers": {
+       "content-type": "text/html; charset=utf-8"
+      },
+      "redirects": [
+       {
+        "url": "http://shop.test/",
+        "status": 301
+       }
+      ]
+     }
+    },
+    "requests": [
+     "GET http://shop.test/robots.txt",
+     "GET http://shop.test/",
+     "GET https://www.shop.test/",
+     "GET https://www.shop.test/robots.txt",
+     "GET https://www.shop.test/plans",
+     "GET https://elsewhere.test/plans",
+     "GET https://www.shop.test/work-with-us",
+     "GET https://shop.test/jobs"
+    ],
+    "waits": [
+     2000,
+     2000
+    ],
+    "onHome": {
+     "length": 97,
+     "headers": {
+      "content-type": "text/html; charset=utf-8"
+     }
+    }
+   }
+  },
+  {
+   "in": {
+    "url": "shellco.test",
+    "answers": [
+     [
+      "https://shellco.test/",
+      200,
+      {
+       "content-type": "text/html; charset=utf-8"
+      },
+      "<html><head><script src=\"/app.js\"></script></head><body><div id=\"root\"></div><a href=\"https://boards.greenhouse.io/shellco\">Jobs</a></body></html>"
+     ],
+     [
+      "https://shellco.test/careers",
+      200,
+      {
+       "content-type": "text/html; charset=utf-8"
+      },
+      "<html><head><script src=\"/app.js\"></script></head><body><div id=\"root\"></div><a href=\"https://boards.greenhouse.io/shellco\">Jobs</a></body></html>"
+     ]
+    ],
+    "rendered": [
+     [
+      "https://shellco.test/",
+      "<html><body><h1>ShellCo</h1><p>We build rockets</p><a href=\"/careers\">Careers</a><a href=\"/pricing\">Pricing</a></body></html>",
+      "https://shellco.test/"
+     ],
+     [
+      "https://shellco.test/careers",
+      "<html><body>Careers elsewhere</body></html>",
+      "https://evil.test/careers"
+     ]
+    ]
+   },
+   "out": {
+    "out": {
+     "url": "https://shellco.test/",
+     "pages": [
+      {
+       "kind": "home",
+       "url": "https://shellco.test/",
+       "hash": "e22f5a7dff743f65431babc49597f0980e19b49d05a297e8e11e51afc55a995a",
+       "content": "ShellCo We build rockets Careers Pricing"
+      }
+     ],
+     "boards": [
+      {
+       "provider": "greenhouse",
+       "token": "shellco",
+       "url": "https://job-boards.greenhouse.io/shellco"
+      }
+     ],
+     "home": {
+      "url": "https://shellco.test/",
+      "status": 200,
+      "headers": {
+       "content-type": "text/html; charset=utf-8"
+      },
+      "redirects": []
+     }
+    },
+    "requests": [
+     "GET https://shellco.test/robots.txt",
+     "GET https://shellco.test/",
+     "GET https://shellco.test/pricing",
+     "GET https://shellco.test/careers"
+    ],
+    "waits": [
+     1000,
+     1000
+    ],
+    "onHome": {
+     "length": 125,
+     "headers": {
+      "content-type": "text/html; charset=utf-8"
+     }
+    }
+   }
+  },
+  {
+   "in": {
+    "url": "shellco.test",
+    "answers": [
+     [
+      "https://shellco.test/",
+      200,
+      {
+       "content-type": "text/html; charset=utf-8"
+      },
+      "<html><head><script src=\"/app.js\"></script></head><body><div id=\"root\"></div><a href=\"https://boards.greenhouse.io/shellco\">Jobs</a></body></html>"
+     ]
+    ],
+    "rendered": null
+   },
+   "out": {
+    "out": {
+     "url": "https://shellco.test/",
+     "pages": [],
+     "boards": [
+      {
+       "provider": "greenhouse",
+       "token": "shellco",
+       "url": "https://job-boards.greenhouse.io/shellco"
+      }
+     ],
+     "home": {
+      "url": "https://shellco.test/",
+      "status": 200,
+      "headers": {
+       "content-type": "text/html; charset=utf-8"
+      },
+      "redirects": []
+     }
+    },
+    "requests": [
+     "GET https://shellco.test/robots.txt",
+     "GET https://shellco.test/"
+    ],
+    "waits": [],
+    "onHome": {
+     "length": 146,
+     "headers": {
+      "content-type": "text/html; charset=utf-8"
+     }
+    }
+   }
+  },
+  {
+   "in": {
+    "url": "down.test",
+    "answers": [
+     [
+      "https://down.test/",
+      503,
+      {
+       "content-type": "text/html; charset=utf-8"
+      },
+      "<html><body>Oops</body></html>"
+     ]
+    ],
+    "rendered": null
+   },
+   "out": {
+    "out": {
+     "url": "https://down.test/",
+     "pages": [],
+     "boards": [],
+     "home": {
+      "url": "https://down.test/",
+      "status": 503,
+      "headers": {
+       "content-type": "text/html; charset=utf-8"
+      },
+      "redirects": []
+     }
+    },
+    "requests": [
+     "GET https://down.test/robots.txt",
+     "GET https://down.test/"
+    ],
+    "waits": [],
+    "onHome": null
+   }
+  },
+  {
+   "in": {
+    "url": "api.test",
+    "answers": [
+     [
+      "https://api.test/",
+      200,
+      {
+       "content-type": "application/json"
+      },
+      "{\"ok\":true}"
+     ]
+    ],
+    "rendered": null
+   },
+   "out": {
+    "out": {
+     "url": "https://api.test/",
+     "pages": [],
+     "boards": [],
+     "home": {
+      "url": "https://api.test/",
+      "status": 200,
+      "headers": {
+       "content-type": "application/json"
+      },
+      "redirects": []
+     }
+    },
+    "requests": [
+     "GET https://api.test/robots.txt",
+     "GET https://api.test/"
+    ],
+    "waits": [],
+    "onHome": null
+   }
+  },
+  {
+   "in": {
+    "url": "http://127.0.0.1",
+    "answers": [],
+    "rendered": null
+   },
+   "out": {
+    "error": "Private or internal address blocked: 127.0.0.1",
+    "requests": [],
+    "waits": []
+   }
+  },
+  {
+   "in": {
+    "url": "https://intranet.local",
+    "answers": [],
+    "rendered": null
+   },
+   "out": {
+    "error": "Internal hostname blocked: intranet.local",
+    "requests": [],
+    "waits": []
+   }
+  }
+ ],
+ "websiteBoard": [
+  {
+   "in": "https://acme.test/careers",
+   "out": {
+    "provider": "website",
+    "token": "https://acme.test/careers",
+    "url": "https://acme.test/careers"
+   }
+  },
+  {
+   "in": "https://www.shop.test/jobs?x=1",
+   "out": {
+    "provider": "website",
+    "token": "https://www.shop.test/jobs?x=1",
+    "url": "https://www.shop.test/jobs?x=1"
+   }
+  }
+ ],
+ "watchKey": [
+  {
+   "in": {
+    "domain": "acme.test",
+    "website": "https://acme.test"
+   },
+   "out": "acme.test"
+  },
+  {
+   "in": {
+    "domain": " HTTPS://www.Acme.test:8080/x ",
+    "website": "x"
+   },
+   "out": "acme.test"
+  },
+  {
+   "in": {
+    "domain": "",
+    "website": "https://Acme.TEST/"
+   },
+   "out": "https://acme.test/"
+  },
+  {
+   "in": {
+    "domain": null,
+    "website": "HTTP://Shop.test"
+   },
+   "out": "http://shop.test"
+  },
+  {
+   "in": {
+    "domain": "sub.Shop.co.uk/path",
+    "website": "y"
+   },
+   "out": "sub.shop.co.uk"
+  }
+ ]
+}

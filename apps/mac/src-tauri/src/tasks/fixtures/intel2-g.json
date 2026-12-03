@@ -1,1 +1,3668 @@
-{}
+{
+ "githubCandidates": [
+  {
+   "in": [
+    "https://github.com/someone/lib",
+    "https://github.com/acme",
+    "https://github.com/acme/robot",
+    "https://github.com/features"
+   ],
+   "out": [
+    {
+     "login": "acme",
+     "profile": true
+    },
+    {
+     "login": "someone",
+     "profile": false
+    }
+   ]
+  },
+  {
+   "in": [
+    "https://github.com/orgs/Beta/people",
+    "https://www.github.com/alpha/x",
+    "https://github.com/alpha/y",
+    "https://GitHub.com/Gamma",
+    "https://github.com/orgs/Delta/repositories/x",
+    "https://github.com/orgs/",
+    "https://github.com/login",
+    "https://gitlab.com/x",
+    "nope",
+    "https://github.com/-bad",
+    "https://github.com/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   ],
+   "out": [
+    {
+     "login": "beta",
+     "profile": true
+    },
+    {
+     "login": "delta",
+     "profile": true
+    },
+    {
+     "login": "gamma",
+     "profile": true
+    },
+    {
+     "login": "alpha",
+     "profile": false
+    }
+   ]
+  },
+  {
+   "in": [],
+   "out": []
+  }
+ ],
+ "parseAccount": [
+  {
+   "in": [
+    {
+     "login": "Acme",
+     "type": "Organization",
+     "name": " Acme ",
+     "blog": "  ",
+     "public_repos": 4,
+     "html_url": "https://github.com/Acme"
+    },
+    {
+     "login": "x"
+    },
+    {
+     "name": "no login"
+    },
+    null,
+    [
+     1
+    ]
+   ],
+   "out": [
+    {
+     "login": "Acme",
+     "type": "Organization",
+     "name": "Acme",
+     "blog": null,
+     "publicRepos": 4,
+     "url": "https://github.com/Acme"
+    },
+    {
+     "login": "x",
+     "type": "User",
+     "name": null,
+     "blog": null,
+     "publicRepos": 0,
+     "url": "https://github.com/x"
+    },
+    null,
+    null,
+    null
+   ]
+  }
+ ],
+ "parseRepos": [
+  {
+   "in": [
+    {
+     "name": "robot",
+     "full_name": "Acme/robot",
+     "language": "Rust",
+     "size": 800,
+     "stargazers_count": 50,
+     "pushed_at": "2026-11-10T00:00:00Z",
+     "created_at": "2026-11-01T00:00:00Z",
+     "html_url": "https://github.com/Acme/robot"
+    },
+    {
+     "name": "site",
+     "full_name": "Acme/site",
+     "language": "TypeScript",
+     "size": 200,
+     "stargazers_count": 5,
+     "pushed_at": "2026-11-12T00:00:00Z",
+     "created_at": "2024-01-01T00:00:00Z"
+    },
+    {
+     "name": "old",
+     "full_name": "Acme/old",
+     "archived": true,
+     "language": "Perl",
+     "size": 5000,
+     "stargazers_count": 90
+    },
+    {
+     "name": "fork",
+     "full_name": "Acme/fork",
+     "fork": true,
+     "language": "Go",
+     "size": 9000,
+     "stargazers_count": 900
+    },
+    {
+     "name": 7,
+     "full_name": "x"
+    },
+    {
+     "name": "weird",
+     "full_name": "Acme/weird",
+     "fork": "yes",
+     "archived": 1,
+     "language": 5,
+     "size": "9",
+     "stargazers_count": null
+    }
+   ],
+   "out": [
+    {
+     "name": "robot",
+     "fullName": "Acme/robot",
+     "fork": false,
+     "archived": false,
+     "language": "Rust",
+     "size": 800,
+     "stars": 50,
+     "pushedAt": "2026-11-10T00:00:00Z",
+     "createdAt": "2026-11-01T00:00:00Z",
+     "url": "https://github.com/Acme/robot"
+    },
+    {
+     "name": "site",
+     "fullName": "Acme/site",
+     "fork": false,
+     "archived": false,
+     "language": "TypeScript",
+     "size": 200,
+     "stars": 5,
+     "pushedAt": "2026-11-12T00:00:00Z",
+     "createdAt": "2024-01-01T00:00:00Z",
+     "url": "https://github.com/Acme/site"
+    },
+    {
+     "name": "old",
+     "fullName": "Acme/old",
+     "fork": false,
+     "archived": true,
+     "language": "Perl",
+     "size": 5000,
+     "stars": 90,
+     "pushedAt": null,
+     "createdAt": null,
+     "url": "https://github.com/Acme/old"
+    },
+    {
+     "name": "fork",
+     "fullName": "Acme/fork",
+     "fork": true,
+     "archived": false,
+     "language": "Go",
+     "size": 9000,
+     "stars": 900,
+     "pushedAt": null,
+     "createdAt": null,
+     "url": "https://github.com/Acme/fork"
+    },
+    {
+     "name": "weird",
+     "fullName": "Acme/weird",
+     "fork": false,
+     "archived": false,
+     "language": null,
+     "size": 0,
+     "stars": 0,
+     "pushedAt": null,
+     "createdAt": null,
+     "url": "https://github.com/Acme/weird"
+    }
+   ]
+  },
+  {
+   "in": {
+    "message": "Not Found"
+   },
+   "out": []
+  }
+ ],
+ "contributorCount": [
+  {
+   "in": [
+    {
+     "status": 204,
+     "body": null,
+     "link": null
+    },
+    {
+     "status": 403,
+     "body": null,
+     "link": null
+    },
+    {
+     "status": 200,
+     "body": [
+      {}
+     ],
+     "link": "<https://api.github.com/x?per_page=1&page=2>; rel=\"next\", <https://api.github.com/x?per_page=1&page=12>; rel=\"last\""
+    },
+    {
+     "status": 200,
+     "body": [
+      {}
+     ],
+     "link": null
+    },
+    {
+     "status": 200,
+     "body": {
+      "x": 1
+     },
+     "link": null
+    },
+    {
+     "status": 200,
+     "body": [],
+     "link": "<a?page=3>; rel=\"next\""
+    }
+   ],
+   "out": [
+    0,
+    null,
+    12,
+    1,
+    null,
+    0
+   ]
+  }
+ ],
+ "accountIsCompany": [
+  {
+   "in": [
+    {
+     "account": {
+      "login": "Acme",
+      "type": "Organization",
+      "name": "Acme Robotics",
+      "blog": "https://www.acme.example",
+      "publicRepos": 4,
+      "url": "https://github.com/Acme"
+     },
+     "candidate": {
+      "login": "acme",
+      "profile": false
+     },
+     "company": {
+      "domain": "acme.example",
+      "name": "Acme Robotics"
+     }
+    },
+    {
+     "account": {
+      "login": "Acme",
+      "type": "Organization",
+      "name": "Acme Robotics",
+      "blog": "https://acme.example.co.uk",
+      "publicRepos": 4,
+      "url": "https://github.com/Acme"
+     },
+     "candidate": {
+      "login": "acme",
+      "profile": false
+     },
+     "company": {
+      "domain": "shop.acme.example.co.uk",
+      "name": null
+     }
+    },
+    {
+     "account": {
+      "login": "Acme",
+      "type": "Organization",
+      "name": "Acme Robotics",
+      "blog": "blog.acme.example",
+      "publicRepos": 4,
+      "url": "https://github.com/Acme"
+     },
+     "candidate": {
+      "login": "acme",
+      "profile": false
+     },
+     "company": {
+      "domain": "acme.example",
+      "name": "Acme Robotics"
+     }
+    },
+    {
+     "account": {
+      "login": "acme-robotics",
+      "type": "Organization",
+      "name": null,
+      "blog": null,
+      "publicRepos": 4,
+      "url": "https://github.com/Acme"
+     },
+     "candidate": {
+      "login": "acme-robotics",
+      "profile": true
+     },
+     "company": {
+      "domain": "other.example",
+      "name": "Acme Robotics, Inc."
+     }
+    },
+    {
+     "account": {
+      "login": "acme-robotics",
+      "type": "Organization",
+      "name": null,
+      "blog": null,
+      "publicRepos": 4,
+      "url": "https://github.com/Acme"
+     },
+     "candidate": {
+      "login": "acme-robotics",
+      "profile": false
+     },
+     "company": {
+      "domain": "other.example",
+      "name": "Acme Robotics"
+     }
+    },
+    {
+     "account": {
+      "login": "Acme",
+      "type": "Organization",
+      "name": "The A&B Co",
+      "blog": null,
+      "publicRepos": 4,
+      "url": "https://github.com/Acme"
+     },
+     "candidate": {
+      "login": "acme",
+      "profile": true
+     },
+     "company": {
+      "domain": "other.example",
+      "name": "A and B Company"
+     }
+    },
+    {
+     "account": {
+      "login": "Acme",
+      "type": "Organization",
+      "name": "Acme Robotics",
+      "blog": null,
+      "publicRepos": 4,
+      "url": "https://github.com/Acme"
+     },
+     "candidate": {
+      "login": "acme",
+      "profile": true
+     },
+     "company": {
+      "domain": "other.example",
+      "name": "AB"
+     }
+    },
+    {
+     "account": {
+      "login": "Acme",
+      "type": "Organization",
+      "name": "Acme Robotics",
+      "blog": "not a site",
+      "publicRepos": 4,
+      "url": "https://github.com/Acme"
+     },
+     "candidate": {
+      "login": "acme",
+      "profile": true
+     },
+     "company": {
+      "domain": "other.example",
+      "name": null
+     }
+    }
+   ],
+   "out": [
+    true,
+    true,
+    true,
+    true,
+    false,
+    true,
+    false,
+    false
+   ]
+  }
+ ],
+ "topLanguages": [
+  {
+   "in": [
+    {
+     "name": "robot",
+     "fullName": "Acme/robot",
+     "fork": false,
+     "archived": false,
+     "language": "Rust",
+     "size": 800,
+     "stars": 50,
+     "pushedAt": "2026-11-10T00:00:00Z",
+     "createdAt": "2026-11-01T00:00:00Z",
+     "url": "https://github.com/Acme/robot"
+    },
+    {
+     "name": "site",
+     "fullName": "Acme/site",
+     "fork": false,
+     "archived": false,
+     "language": "TypeScript",
+     "size": 200,
+     "stars": 5,
+     "pushedAt": "2026-11-12T00:00:00Z",
+     "createdAt": "2024-01-01T00:00:00Z",
+     "url": "https://github.com/Acme/site"
+    },
+    {
+     "name": "cli",
+     "fullName": "Acme/cli",
+     "fork": false,
+     "archived": false,
+     "language": "Rust",
+     "size": 0,
+     "stars": 50,
+     "pushedAt": "2026-10-30T00:00:00Z",
+     "createdAt": "2026-10-20T00:00:00Z",
+     "url": "https://github.com/Acme/cli"
+    },
+    {
+     "name": "docs",
+     "fullName": "Acme/docs",
+     "fork": false,
+     "archived": false,
+     "language": null,
+     "size": 10,
+     "stars": 1,
+     "pushedAt": null,
+     "createdAt": null,
+     "url": "https://github.com/Acme/docs"
+    },
+    {
+     "name": "tiny",
+     "fullName": "Acme/tiny",
+     "fork": false,
+     "archived": false,
+     "language": "Shell",
+     "size": 30,
+     "stars": 0,
+     "pushedAt": "bad",
+     "createdAt": "2026-11-15T00:00:00Z",
+     "url": "https://github.com/Acme/tiny"
+    },
+    {
+     "name": "old",
+     "fullName": "Acme/old",
+     "fork": false,
+     "archived": true,
+     "language": "Perl",
+     "size": 5000,
+     "stars": 90,
+     "pushedAt": "2020-01-01T00:00:00Z",
+     "createdAt": "2019-01-01T00:00:00Z",
+     "url": "https://github.com/Acme/old"
+    },
+    {
+     "name": "fork",
+     "fullName": "Acme/fork",
+     "fork": true,
+     "archived": false,
+     "language": "Go",
+     "size": 9000,
+     "stars": 900,
+     "pushedAt": "2026-11-17T00:00:00Z",
+     "createdAt": "2026-11-16T00:00:00Z",
+     "url": "https://github.com/Acme/fork"
+    }
+   ],
+   "out": [
+    {
+     "name": "Rust",
+     "share": 0.78
+    },
+    {
+     "name": "TypeScript",
+     "share": 0.19
+    }
+   ]
+  },
+  {
+   "in": [],
+   "out": []
+  },
+  {
+   "in": [
+    {
+     "name": "robot",
+     "fullName": "Acme/robot",
+     "fork": false,
+     "archived": false,
+     "language": "A",
+     "size": 96,
+     "stars": 50,
+     "pushedAt": "2026-11-10T00:00:00Z",
+     "createdAt": "2026-11-01T00:00:00Z",
+     "url": "https://github.com/Acme/robot"
+    },
+    {
+     "name": "robot",
+     "fullName": "Acme/robot",
+     "fork": false,
+     "archived": false,
+     "language": "B",
+     "size": 4,
+     "stars": 50,
+     "pushedAt": "2026-11-10T00:00:00Z",
+     "createdAt": "2026-11-01T00:00:00Z",
+     "url": "https://github.com/Acme/robot"
+    },
+    {
+     "name": "robot",
+     "fullName": "Acme/robot",
+     "fork": false,
+     "archived": false,
+     "language": "C",
+     "size": 0,
+     "stars": 50,
+     "pushedAt": "2026-11-10T00:00:00Z",
+     "createdAt": "2026-11-01T00:00:00Z",
+     "url": "https://github.com/Acme/robot"
+    }
+   ],
+   "out": [
+    {
+     "name": "A",
+     "share": 0.95
+    }
+   ]
+  }
+ ],
+ "summariseRepos": [
+  {
+   "in": {
+    "account": {
+     "login": "Acme",
+     "type": "Organization",
+     "name": "Acme Robotics",
+     "blog": "https://www.acme.example",
+     "publicRepos": 4,
+     "url": "https://github.com/Acme"
+    },
+    "repos": [
+     {
+      "name": "robot",
+      "fullName": "Acme/robot",
+      "fork": false,
+      "archived": false,
+      "language": "Rust",
+      "size": 800,
+      "stars": 50,
+      "pushedAt": "2026-11-10T00:00:00Z",
+      "createdAt": "2026-11-01T00:00:00Z",
+      "url": "https://github.com/Acme/robot"
+     },
+     {
+      "name": "site",
+      "fullName": "Acme/site",
+      "fork": false,
+      "archived": false,
+      "language": "TypeScript",
+      "size": 200,
+      "stars": 5,
+      "pushedAt": "2026-11-12T00:00:00Z",
+      "createdAt": "2024-01-01T00:00:00Z",
+      "url": "https://github.com/Acme/site"
+     },
+     {
+      "name": "cli",
+      "fullName": "Acme/cli",
+      "fork": false,
+      "archived": false,
+      "language": "Rust",
+      "size": 0,
+      "stars": 50,
+      "pushedAt": "2026-10-30T00:00:00Z",
+      "createdAt": "2026-10-20T00:00:00Z",
+      "url": "https://github.com/Acme/cli"
+     },
+     {
+      "name": "docs",
+      "fullName": "Acme/docs",
+      "fork": false,
+      "archived": false,
+      "language": null,
+      "size": 10,
+      "stars": 1,
+      "pushedAt": null,
+      "createdAt": null,
+      "url": "https://github.com/Acme/docs"
+     },
+     {
+      "name": "tiny",
+      "fullName": "Acme/tiny",
+      "fork": false,
+      "archived": false,
+      "language": "Shell",
+      "size": 30,
+      "stars": 0,
+      "pushedAt": "bad",
+      "createdAt": "2026-11-15T00:00:00Z",
+      "url": "https://github.com/Acme/tiny"
+     },
+     {
+      "name": "old",
+      "fullName": "Acme/old",
+      "fork": false,
+      "archived": true,
+      "language": "Perl",
+      "size": 5000,
+      "stars": 90,
+      "pushedAt": "2020-01-01T00:00:00Z",
+      "createdAt": "2019-01-01T00:00:00Z",
+      "url": "https://github.com/Acme/old"
+     },
+     {
+      "name": "fork",
+      "fullName": "Acme/fork",
+      "fork": true,
+      "archived": false,
+      "language": "Go",
+      "size": 9000,
+      "stars": 900,
+      "pushedAt": "2026-11-17T00:00:00Z",
+      "createdAt": "2026-11-16T00:00:00Z",
+      "url": "https://github.com/Acme/fork"
+     }
+    ],
+    "now": 1795000000000
+   },
+   "out": {
+    "account": {
+     "login": "Acme",
+     "type": "Organization",
+     "name": "Acme Robotics",
+     "blog": "https://www.acme.example",
+     "publicRepos": 4,
+     "url": "https://github.com/Acme"
+    },
+    "repos": 6,
+    "languages": [
+     {
+      "name": "Rust",
+      "share": 0.78
+     },
+     {
+      "name": "TypeScript",
+      "share": 0.19
+     }
+    ],
+    "active30": 3,
+    "lastPush": "bad",
+    "recent": [
+     {
+      "name": "tiny",
+      "fullName": "Acme/tiny",
+      "createdAt": "2026-11-15T00:00:00Z",
+      "url": "https://github.com/Acme/tiny"
+     },
+     {
+      "name": "robot",
+      "fullName": "Acme/robot",
+      "createdAt": "2026-11-01T00:00:00Z",
+      "url": "https://github.com/Acme/robot"
+     },
+     {
+      "name": "cli",
+      "fullName": "Acme/cli",
+      "createdAt": "2026-10-20T00:00:00Z",
+      "url": "https://github.com/Acme/cli"
+     },
+     {
+      "name": "site",
+      "fullName": "Acme/site",
+      "createdAt": "2024-01-01T00:00:00Z",
+      "url": "https://github.com/Acme/site"
+     },
+     {
+      "name": "old",
+      "fullName": "Acme/old",
+      "createdAt": "2019-01-01T00:00:00Z",
+      "url": "https://github.com/Acme/old"
+     }
+    ],
+    "names": [
+     "acme/robot",
+     "acme/site",
+     "acme/cli",
+     "acme/docs",
+     "acme/tiny",
+     "acme/old"
+    ],
+    "topRepos": [
+     {
+      "name": "cli",
+      "fullName": "Acme/cli",
+      "fork": false,
+      "archived": false,
+      "language": "Rust",
+      "size": 0,
+      "stars": 50,
+      "pushedAt": "2026-10-30T00:00:00Z",
+      "createdAt": "2026-10-20T00:00:00Z",
+      "url": "https://github.com/Acme/cli"
+     },
+     {
+      "name": "robot",
+      "fullName": "Acme/robot",
+      "fork": false,
+      "archived": false,
+      "language": "Rust",
+      "size": 800,
+      "stars": 50,
+      "pushedAt": "2026-11-10T00:00:00Z",
+      "createdAt": "2026-11-01T00:00:00Z",
+      "url": "https://github.com/Acme/robot"
+     },
+     {
+      "name": "site",
+      "fullName": "Acme/site",
+      "fork": false,
+      "archived": false,
+      "language": "TypeScript",
+      "size": 200,
+      "stars": 5,
+      "pushedAt": "2026-11-12T00:00:00Z",
+      "createdAt": "2024-01-01T00:00:00Z",
+      "url": "https://github.com/Acme/site"
+     }
+    ]
+   }
+  }
+ ],
+ "githubSignals": [
+  {
+   "in": {
+    "reading": {
+     "account": {
+      "login": "Acme",
+      "type": "Organization",
+      "name": "Acme Robotics",
+      "blog": "https://www.acme.example",
+      "publicRepos": 4,
+      "url": "https://github.com/Acme"
+     },
+     "repos": 6,
+     "languages": [
+      {
+       "name": "Rust",
+       "share": 0.77
+      },
+      {
+       "name": "TypeScript",
+       "share": 0.19
+      }
+     ],
+     "active30": 5,
+     "lastPush": "2026-11-12T00:00:00Z",
+     "contributors": 13,
+     "top": [
+      {
+       "name": "Acme/robot",
+       "stars": 50,
+       "contributors": 12,
+       "url": "https://github.com/Acme/robot"
+      },
+      {
+       "name": "Acme/cli",
+       "stars": 50,
+       "contributors": 1,
+       "url": "https://github.com/Acme/cli"
+      }
+     ],
+     "recent": [
+      {
+       "name": "tiny",
+       "fullName": "Acme/tiny",
+       "createdAt": "2026-11-15T00:00:00Z",
+       "url": "https://github.com/Acme/tiny"
+      },
+      {
+       "name": "robot",
+       "fullName": "Acme/robot",
+       "createdAt": "2026-11-01T00:00:00Z",
+       "url": "https://github.com/Acme/robot"
+      },
+      {
+       "name": "cli",
+       "fullName": "Acme/cli",
+       "createdAt": "2026-10-20T00:00:00Z",
+       "url": "https://github.com/Acme/cli"
+      },
+      {
+       "name": "site",
+       "fullName": "Acme/site",
+       "createdAt": "2024-01-01T00:00:00Z",
+       "url": "https://github.com/Acme/site"
+      }
+     ],
+     "names": [
+      "acme/robot",
+      "acme/site",
+      "acme/cli",
+      "acme/docs",
+      "acme/tiny",
+      "acme/old"
+     ]
+    },
+    "prev": null,
+    "now": 1795000000000
+   },
+   "out": [
+    {
+     "kind": "launch",
+     "title": "New public GitHub repository Acme/tiny (created 2026-11-15)",
+     "reason": "New public repository: tiny",
+     "detail": {
+      "repository": "Acme/tiny",
+      "created": "2026-11-15T00:00:00Z",
+      "account": "Acme"
+     },
+     "strength": 0.45,
+     "eventAt": "2026-11-15T00:00:00Z",
+     "source": "github",
+     "sourceUrl": "https://github.com/Acme/tiny",
+     "dedupeKey": "github:repo:acme/tiny"
+    },
+    {
+     "kind": "launch",
+     "title": "New public GitHub repository Acme/robot (created 2026-11-01)",
+     "reason": "New public repository: robot",
+     "detail": {
+      "repository": "Acme/robot",
+      "created": "2026-11-01T00:00:00Z",
+      "account": "Acme"
+     },
+     "strength": 0.45,
+     "eventAt": "2026-11-01T00:00:00Z",
+     "source": "github",
+     "sourceUrl": "https://github.com/Acme/robot",
+     "dedupeKey": "github:repo:acme/robot"
+    }
+   ]
+  },
+  {
+   "in": {
+    "reading": {
+     "account": {
+      "login": "Acme",
+      "type": "Organization",
+      "name": "Acme Robotics",
+      "blog": "https://www.acme.example",
+      "publicRepos": 4,
+      "url": "https://github.com/Acme"
+     },
+     "repos": 6,
+     "languages": [
+      {
+       "name": "Rust",
+       "share": 0.77
+      },
+      {
+       "name": "TypeScript",
+       "share": 0.19
+      }
+     ],
+     "active30": 5,
+     "lastPush": "2026-11-12T00:00:00Z",
+     "contributors": 13,
+     "top": [
+      {
+       "name": "Acme/robot",
+       "stars": 50,
+       "contributors": 12,
+       "url": "https://github.com/Acme/robot"
+      },
+      {
+       "name": "Acme/cli",
+       "stars": 50,
+       "contributors": 1,
+       "url": "https://github.com/Acme/cli"
+      }
+     ],
+     "recent": [
+      {
+       "name": "tiny",
+       "fullName": "Acme/tiny",
+       "createdAt": "2026-11-15T00:00:00Z",
+       "url": "https://github.com/Acme/tiny"
+      },
+      {
+       "name": "robot",
+       "fullName": "Acme/robot",
+       "createdAt": "2026-11-01T00:00:00Z",
+       "url": "https://github.com/Acme/robot"
+      },
+      {
+       "name": "cli",
+       "fullName": "Acme/cli",
+       "createdAt": "2026-10-20T00:00:00Z",
+       "url": "https://github.com/Acme/cli"
+      },
+      {
+       "name": "site",
+       "fullName": "Acme/site",
+       "createdAt": "2024-01-01T00:00:00Z",
+       "url": "https://github.com/Acme/site"
+      }
+     ],
+     "names": [
+      "acme/robot",
+      "acme/site",
+      "acme/cli",
+      "acme/docs",
+      "acme/tiny",
+      "acme/old"
+     ]
+    },
+    "prev": {
+     "login": "acme",
+     "repos": [
+      "acme/robot"
+     ],
+     "active_30d": 1,
+     "contributors": 4,
+     "languages": [],
+     "at": "2026-11-11T00:00:00.000Z"
+    },
+    "now": 1795000000000
+   },
+   "out": [
+    {
+     "kind": "launch",
+     "title": "New public GitHub repository Acme/tiny (created 2026-11-15)",
+     "reason": "New public repository: tiny",
+     "detail": {
+      "repository": "Acme/tiny",
+      "created": "2026-11-15T00:00:00Z",
+      "account": "Acme"
+     },
+     "strength": 0.45,
+     "eventAt": "2026-11-15T00:00:00Z",
+     "source": "github",
+     "sourceUrl": "https://github.com/Acme/tiny",
+     "dedupeKey": "github:repo:acme/tiny"
+    },
+    {
+     "kind": "launch",
+     "title": "New public GitHub repository Acme/cli (created 2026-10-20)",
+     "reason": "New public repository: cli",
+     "detail": {
+      "repository": "Acme/cli",
+      "created": "2026-10-20T00:00:00Z",
+      "account": "Acme"
+     },
+     "strength": 0.45,
+     "eventAt": "2026-10-20T00:00:00Z",
+     "source": "github",
+     "sourceUrl": "https://github.com/Acme/cli",
+     "dedupeKey": "github:repo:acme/cli"
+    },
+    {
+     "kind": "expansion",
+     "title": "GitHub activity jumped: 5 repositories updated in the last 30 days, up from 1",
+     "reason": "GitHub activity up: 5 active repositories, from 1",
+     "detail": {
+      "account": "Acme",
+      "before": 1,
+      "after": 5,
+      "since": "2026-11-11T00:00:00.000Z"
+     },
+     "strength": 0.5,
+     "eventAt": "2026-11-18T11:06:40.000Z",
+     "source": "github",
+     "sourceUrl": "https://github.com/Acme",
+     "dedupeKey": "github:activity:acme:1-5:2026-11-18"
+    },
+    {
+     "kind": "expansion",
+     "title": "More people contributing on GitHub: 13 contributors on their top repositories, up from 4",
+     "reason": "GitHub contributors up: 13, from 4",
+     "detail": {
+      "account": "Acme",
+      "before": 4,
+      "after": 13,
+      "repositories": [
+       "Acme/robot",
+       "Acme/cli"
+      ],
+      "since": "2026-11-11T00:00:00.000Z"
+     },
+     "strength": 0.5,
+     "eventAt": "2026-11-18T11:06:40.000Z",
+     "source": "github",
+     "sourceUrl": "https://github.com/Acme",
+     "dedupeKey": "github:contributors:acme:4-13"
+    }
+   ]
+  },
+  {
+   "in": {
+    "reading": {
+     "account": {
+      "login": "Acme",
+      "type": "Organization",
+      "name": "Acme Robotics",
+      "blog": "https://www.acme.example",
+      "publicRepos": 4,
+      "url": "https://github.com/Acme"
+     },
+     "repos": 6,
+     "languages": [
+      {
+       "name": "Rust",
+       "share": 0.77
+      },
+      {
+       "name": "TypeScript",
+       "share": 0.19
+      }
+     ],
+     "active30": 5,
+     "lastPush": "2026-11-12T00:00:00Z",
+     "contributors": 13,
+     "top": [
+      {
+       "name": "Acme/robot",
+       "stars": 50,
+       "contributors": 12,
+       "url": "https://github.com/Acme/robot"
+      },
+      {
+       "name": "Acme/cli",
+       "stars": 50,
+       "contributors": 1,
+       "url": "https://github.com/Acme/cli"
+      }
+     ],
+     "recent": [
+      {
+       "name": "tiny",
+       "fullName": "Acme/tiny",
+       "createdAt": "2026-11-15T00:00:00Z",
+       "url": "https://github.com/Acme/tiny"
+      },
+      {
+       "name": "robot",
+       "fullName": "Acme/robot",
+       "createdAt": "2026-11-01T00:00:00Z",
+       "url": "https://github.com/Acme/robot"
+      },
+      {
+       "name": "cli",
+       "fullName": "Acme/cli",
+       "createdAt": "2026-10-20T00:00:00Z",
+       "url": "https://github.com/Acme/cli"
+      },
+      {
+       "name": "site",
+       "fullName": "Acme/site",
+       "createdAt": "2024-01-01T00:00:00Z",
+       "url": "https://github.com/Acme/site"
+      }
+     ],
+     "names": [
+      "acme/robot",
+      "acme/site",
+      "acme/cli",
+      "acme/docs",
+      "acme/tiny",
+      "acme/old"
+     ]
+    },
+    "prev": {
+     "login": "acme",
+     "repos": [
+      "acme/robot",
+      "acme/tiny",
+      "acme/cli",
+      "acme/site"
+     ],
+     "active_30d": 2,
+     "contributors": 10,
+     "languages": [],
+     "at": "x"
+    },
+    "now": 1795000000000
+   },
+   "out": [
+    {
+     "kind": "expansion",
+     "title": "GitHub activity jumped: 5 repositories updated in the last 30 days, up from 2",
+     "reason": "GitHub activity up: 5 active repositories, from 2",
+     "detail": {
+      "account": "Acme",
+      "before": 2,
+      "after": 5,
+      "since": "x"
+     },
+     "strength": 0.5,
+     "eventAt": "2026-11-18T11:06:40.000Z",
+     "source": "github",
+     "sourceUrl": "https://github.com/Acme",
+     "dedupeKey": "github:activity:acme:2-5:2026-11-18"
+    }
+   ]
+  },
+  {
+   "in": {
+    "reading": {
+     "account": {
+      "login": "Acme",
+      "type": "Organization",
+      "name": "Acme Robotics",
+      "blog": "https://www.acme.example",
+      "publicRepos": 4,
+      "url": "https://github.com/Acme"
+     },
+     "repos": 6,
+     "languages": [
+      {
+       "name": "Rust",
+       "share": 0.77
+      },
+      {
+       "name": "TypeScript",
+       "share": 0.19
+      }
+     ],
+     "active30": 5,
+     "lastPush": "2026-11-12T00:00:00Z",
+     "contributors": 13,
+     "top": [
+      {
+       "name": "Acme/robot",
+       "stars": 50,
+       "contributors": 12,
+       "url": "https://github.com/Acme/robot"
+      },
+      {
+       "name": "Acme/cli",
+       "stars": 50,
+       "contributors": 1,
+       "url": "https://github.com/Acme/cli"
+      }
+     ],
+     "recent": [
+      {
+       "name": "tiny",
+       "fullName": "Acme/tiny",
+       "createdAt": "2026-11-15T00:00:00Z",
+       "url": "https://github.com/Acme/tiny"
+      },
+      {
+       "name": "robot",
+       "fullName": "Acme/robot",
+       "createdAt": "2026-11-01T00:00:00Z",
+       "url": "https://github.com/Acme/robot"
+      },
+      {
+       "name": "cli",
+       "fullName": "Acme/cli",
+       "createdAt": "2026-10-20T00:00:00Z",
+       "url": "https://github.com/Acme/cli"
+      },
+      {
+       "name": "site",
+       "fullName": "Acme/site",
+       "createdAt": "2024-01-01T00:00:00Z",
+       "url": "https://github.com/Acme/site"
+      }
+     ],
+     "names": [
+      "acme/robot",
+      "acme/site",
+      "acme/cli",
+      "acme/docs",
+      "acme/tiny",
+      "acme/old"
+     ]
+    },
+    "prev": {
+     "login": "other",
+     "repos": [],
+     "active_30d": 0,
+     "contributors": 0,
+     "languages": [],
+     "at": "x"
+    },
+    "now": 1795000000000
+   },
+   "out": [
+    {
+     "kind": "launch",
+     "title": "New public GitHub repository Acme/tiny (created 2026-11-15)",
+     "reason": "New public repository: tiny",
+     "detail": {
+      "repository": "Acme/tiny",
+      "created": "2026-11-15T00:00:00Z",
+      "account": "Acme"
+     },
+     "strength": 0.45,
+     "eventAt": "2026-11-15T00:00:00Z",
+     "source": "github",
+     "sourceUrl": "https://github.com/Acme/tiny",
+     "dedupeKey": "github:repo:acme/tiny"
+    },
+    {
+     "kind": "launch",
+     "title": "New public GitHub repository Acme/robot (created 2026-11-01)",
+     "reason": "New public repository: robot",
+     "detail": {
+      "repository": "Acme/robot",
+      "created": "2026-11-01T00:00:00Z",
+      "account": "Acme"
+     },
+     "strength": 0.45,
+     "eventAt": "2026-11-01T00:00:00Z",
+     "source": "github",
+     "sourceUrl": "https://github.com/Acme/robot",
+     "dedupeKey": "github:repo:acme/robot"
+    }
+   ]
+  },
+  {
+   "in": {
+    "reading": {
+     "account": {
+      "login": "Acme",
+      "type": "Organization",
+      "name": "Acme Robotics",
+      "blog": "https://www.acme.example",
+      "publicRepos": 4,
+      "url": "https://github.com/Acme"
+     },
+     "repos": 6,
+     "languages": [
+      {
+       "name": "Rust",
+       "share": 0.77
+      },
+      {
+       "name": "TypeScript",
+       "share": 0.19
+      }
+     ],
+     "active30": 5,
+     "lastPush": "2026-11-12T00:00:00Z",
+     "contributors": 13,
+     "top": [
+      {
+       "name": "Acme/robot",
+       "stars": 50,
+       "contributors": 12,
+       "url": "https://github.com/Acme/robot"
+      },
+      {
+       "name": "Acme/cli",
+       "stars": 50,
+       "contributors": 1,
+       "url": "https://github.com/Acme/cli"
+      }
+     ],
+     "recent": [
+      {
+       "name": "tiny",
+       "fullName": "Acme/tiny",
+       "createdAt": "2026-11-15T00:00:00Z",
+       "url": "https://github.com/Acme/tiny"
+      },
+      {
+       "name": "robot",
+       "fullName": "Acme/robot",
+       "createdAt": "2026-11-01T00:00:00Z",
+       "url": "https://github.com/Acme/robot"
+      },
+      {
+       "name": "cli",
+       "fullName": "Acme/cli",
+       "createdAt": "2026-10-20T00:00:00Z",
+       "url": "https://github.com/Acme/cli"
+      },
+      {
+       "name": "site",
+       "fullName": "Acme/site",
+       "createdAt": "2024-01-01T00:00:00Z",
+       "url": "https://github.com/Acme/site"
+      }
+     ],
+     "names": [
+      "acme/robot",
+      "acme/site",
+      "acme/cli",
+      "acme/docs",
+      "acme/tiny",
+      "acme/old"
+     ]
+    },
+    "prev": {
+     "login": null,
+     "at": "x"
+    },
+    "now": 1795000000000
+   },
+   "out": [
+    {
+     "kind": "launch",
+     "title": "New public GitHub repository Acme/tiny (created 2026-11-15)",
+     "reason": "New public repository: tiny",
+     "detail": {
+      "repository": "Acme/tiny",
+      "created": "2026-11-15T00:00:00Z",
+      "account": "Acme"
+     },
+     "strength": 0.45,
+     "eventAt": "2026-11-15T00:00:00Z",
+     "source": "github",
+     "sourceUrl": "https://github.com/Acme/tiny",
+     "dedupeKey": "github:repo:acme/tiny"
+    },
+    {
+     "kind": "launch",
+     "title": "New public GitHub repository Acme/robot (created 2026-11-01)",
+     "reason": "New public repository: robot",
+     "detail": {
+      "repository": "Acme/robot",
+      "created": "2026-11-01T00:00:00Z",
+      "account": "Acme"
+     },
+     "strength": 0.45,
+     "eventAt": "2026-11-01T00:00:00Z",
+     "source": "github",
+     "sourceUrl": "https://github.com/Acme/robot",
+     "dedupeKey": "github:repo:acme/robot"
+    }
+   ]
+  },
+  {
+   "in": {
+    "reading": {
+     "account": {
+      "login": "Acme",
+      "type": "Organization",
+      "name": "Acme Robotics",
+      "blog": "https://www.acme.example",
+      "publicRepos": 4,
+      "url": "https://github.com/Acme"
+     },
+     "repos": 6,
+     "languages": [
+      {
+       "name": "Rust",
+       "share": 0.77
+      },
+      {
+       "name": "TypeScript",
+       "share": 0.19
+      }
+     ],
+     "active30": 5,
+     "lastPush": "2026-11-12T00:00:00Z",
+     "contributors": null,
+     "top": [
+      {
+       "name": "Acme/robot",
+       "stars": 50,
+       "contributors": 12,
+       "url": "https://github.com/Acme/robot"
+      },
+      {
+       "name": "Acme/cli",
+       "stars": 50,
+       "contributors": 1,
+       "url": "https://github.com/Acme/cli"
+      }
+     ],
+     "recent": [
+      {
+       "name": "tiny",
+       "fullName": "Acme/tiny",
+       "createdAt": "2026-11-15T00:00:00Z",
+       "url": "https://github.com/Acme/tiny"
+      },
+      {
+       "name": "robot",
+       "fullName": "Acme/robot",
+       "createdAt": "2026-11-01T00:00:00Z",
+       "url": "https://github.com/Acme/robot"
+      },
+      {
+       "name": "cli",
+       "fullName": "Acme/cli",
+       "createdAt": "2026-10-20T00:00:00Z",
+       "url": "https://github.com/Acme/cli"
+      },
+      {
+       "name": "site",
+       "fullName": "Acme/site",
+       "createdAt": "2024-01-01T00:00:00Z",
+       "url": "https://github.com/Acme/site"
+      }
+     ],
+     "names": [
+      "acme/robot",
+      "acme/site",
+      "acme/cli",
+      "acme/docs",
+      "acme/tiny",
+      "acme/old"
+     ]
+    },
+    "prev": {
+     "login": "Acme",
+     "repos": [],
+     "active_30d": 0.5,
+     "contributors": null,
+     "languages": [],
+     "at": "y"
+    },
+    "now": 1795000000000
+   },
+   "out": [
+    {
+     "kind": "launch",
+     "title": "New public GitHub repository Acme/tiny (created 2026-11-15)",
+     "reason": "New public repository: tiny",
+     "detail": {
+      "repository": "Acme/tiny",
+      "created": "2026-11-15T00:00:00Z",
+      "account": "Acme"
+     },
+     "strength": 0.45,
+     "eventAt": "2026-11-15T00:00:00Z",
+     "source": "github",
+     "sourceUrl": "https://github.com/Acme/tiny",
+     "dedupeKey": "github:repo:acme/tiny"
+    },
+    {
+     "kind": "launch",
+     "title": "New public GitHub repository Acme/robot (created 2026-11-01)",
+     "reason": "New public repository: robot",
+     "detail": {
+      "repository": "Acme/robot",
+      "created": "2026-11-01T00:00:00Z",
+      "account": "Acme"
+     },
+     "strength": 0.45,
+     "eventAt": "2026-11-01T00:00:00Z",
+     "source": "github",
+     "sourceUrl": "https://github.com/Acme/robot",
+     "dedupeKey": "github:repo:acme/robot"
+    },
+    {
+     "kind": "expansion",
+     "title": "GitHub activity jumped: 5 repositories updated in the last 30 days, up from 0.5",
+     "reason": "GitHub activity up: 5 active repositories, from 0.5",
+     "detail": {
+      "account": "Acme",
+      "before": 0.5,
+      "after": 5,
+      "since": "y"
+     },
+     "strength": 0.5,
+     "eventAt": "2026-11-18T11:06:40.000Z",
+     "source": "github",
+     "sourceUrl": "https://github.com/Acme",
+     "dedupeKey": "github:activity:acme:0.5-5:2026-11-18"
+    }
+   ]
+  }
+ ],
+ "githubState": [
+  {
+   "in": {
+    "reading": {
+     "account": {
+      "login": "Acme",
+      "type": "Organization",
+      "name": "Acme Robotics",
+      "blog": "https://www.acme.example",
+      "publicRepos": 4,
+      "url": "https://github.com/Acme"
+     },
+     "repos": 6,
+     "languages": [
+      {
+       "name": "Rust",
+       "share": 0.77
+      },
+      {
+       "name": "TypeScript",
+       "share": 0.19
+      }
+     ],
+     "active30": 5,
+     "lastPush": "2026-11-12T00:00:00Z",
+     "contributors": 13,
+     "top": [
+      {
+       "name": "Acme/robot",
+       "stars": 50,
+       "contributors": 12,
+       "url": "https://github.com/Acme/robot"
+      },
+      {
+       "name": "Acme/cli",
+       "stars": 50,
+       "contributors": 1,
+       "url": "https://github.com/Acme/cli"
+      }
+     ],
+     "recent": [
+      {
+       "name": "tiny",
+       "fullName": "Acme/tiny",
+       "createdAt": "2026-11-15T00:00:00Z",
+       "url": "https://github.com/Acme/tiny"
+      },
+      {
+       "name": "robot",
+       "fullName": "Acme/robot",
+       "createdAt": "2026-11-01T00:00:00Z",
+       "url": "https://github.com/Acme/robot"
+      },
+      {
+       "name": "cli",
+       "fullName": "Acme/cli",
+       "createdAt": "2026-10-20T00:00:00Z",
+       "url": "https://github.com/Acme/cli"
+      },
+      {
+       "name": "site",
+       "fullName": "Acme/site",
+       "createdAt": "2024-01-01T00:00:00Z",
+       "url": "https://github.com/Acme/site"
+      }
+     ],
+     "names": [
+      "acme/robot",
+      "acme/site",
+      "acme/cli",
+      "acme/docs",
+      "acme/tiny",
+      "acme/old"
+     ]
+    },
+    "prev": null,
+    "at": "2026-11-18T11:06:40.000Z"
+   },
+   "out": {
+    "login": "Acme",
+    "repos": [
+     "acme/robot",
+     "acme/site",
+     "acme/cli",
+     "acme/docs",
+     "acme/tiny",
+     "acme/old"
+    ],
+    "active_30d": 5,
+    "contributors": 13,
+    "languages": [
+     "Rust",
+     "TypeScript"
+    ],
+    "at": "2026-11-18T11:06:40.000Z"
+   }
+  },
+  {
+   "in": {
+    "reading": {
+     "account": {
+      "login": "Acme",
+      "type": "Organization",
+      "name": "Acme Robotics",
+      "blog": "https://www.acme.example",
+      "publicRepos": 4,
+      "url": "https://github.com/Acme"
+     },
+     "repos": 6,
+     "languages": [
+      {
+       "name": "Rust",
+       "share": 0.77
+      },
+      {
+       "name": "TypeScript",
+       "share": 0.19
+      }
+     ],
+     "active30": 5,
+     "lastPush": "2026-11-12T00:00:00Z",
+     "contributors": 13,
+     "top": [
+      {
+       "name": "Acme/robot",
+       "stars": 50,
+       "contributors": 12,
+       "url": "https://github.com/Acme/robot"
+      },
+      {
+       "name": "Acme/cli",
+       "stars": 50,
+       "contributors": 1,
+       "url": "https://github.com/Acme/cli"
+      }
+     ],
+     "recent": [
+      {
+       "name": "tiny",
+       "fullName": "Acme/tiny",
+       "createdAt": "2026-11-15T00:00:00Z",
+       "url": "https://github.com/Acme/tiny"
+      },
+      {
+       "name": "robot",
+       "fullName": "Acme/robot",
+       "createdAt": "2026-11-01T00:00:00Z",
+       "url": "https://github.com/Acme/robot"
+      },
+      {
+       "name": "cli",
+       "fullName": "Acme/cli",
+       "createdAt": "2026-10-20T00:00:00Z",
+       "url": "https://github.com/Acme/cli"
+      },
+      {
+       "name": "site",
+       "fullName": "Acme/site",
+       "createdAt": "2024-01-01T00:00:00Z",
+       "url": "https://github.com/Acme/site"
+      }
+     ],
+     "names": [
+      "acme/robot",
+      "acme/site",
+      "acme/cli",
+      "acme/docs",
+      "acme/tiny",
+      "acme/old"
+     ]
+    },
+    "prev": {
+     "login": "ACME",
+     "repos": [
+      "acme/gone",
+      "acme/robot"
+     ],
+     "active_30d": 1,
+     "contributors": 4,
+     "languages": [],
+     "at": "x"
+    },
+    "at": "z"
+   },
+   "out": {
+    "login": "Acme",
+    "repos": [
+     "acme/gone",
+     "acme/robot",
+     "acme/site",
+     "acme/cli",
+     "acme/docs",
+     "acme/tiny",
+     "acme/old"
+    ],
+    "active_30d": 5,
+    "contributors": 13,
+    "languages": [
+     "Rust",
+     "TypeScript"
+    ],
+    "at": "z"
+   }
+  },
+  {
+   "in": {
+    "reading": {
+     "account": {
+      "login": "Acme",
+      "type": "Organization",
+      "name": "Acme Robotics",
+      "blog": "https://www.acme.example",
+      "publicRepos": 4,
+      "url": "https://github.com/Acme"
+     },
+     "repos": 6,
+     "languages": [
+      {
+       "name": "Rust",
+       "share": 0.77
+      },
+      {
+       "name": "TypeScript",
+       "share": 0.19
+      }
+     ],
+     "active30": 5,
+     "lastPush": "2026-11-12T00:00:00Z",
+     "contributors": 13,
+     "top": [
+      {
+       "name": "Acme/robot",
+       "stars": 50,
+       "contributors": 12,
+       "url": "https://github.com/Acme/robot"
+      },
+      {
+       "name": "Acme/cli",
+       "stars": 50,
+       "contributors": 1,
+       "url": "https://github.com/Acme/cli"
+      }
+     ],
+     "recent": [
+      {
+       "name": "tiny",
+       "fullName": "Acme/tiny",
+       "createdAt": "2026-11-15T00:00:00Z",
+       "url": "https://github.com/Acme/tiny"
+      },
+      {
+       "name": "robot",
+       "fullName": "Acme/robot",
+       "createdAt": "2026-11-01T00:00:00Z",
+       "url": "https://github.com/Acme/robot"
+      },
+      {
+       "name": "cli",
+       "fullName": "Acme/cli",
+       "createdAt": "2026-10-20T00:00:00Z",
+       "url": "https://github.com/Acme/cli"
+      },
+      {
+       "name": "site",
+       "fullName": "Acme/site",
+       "createdAt": "2024-01-01T00:00:00Z",
+       "url": "https://github.com/Acme/site"
+      }
+     ],
+     "names": [
+      "acme/repository-with-a-rather-long-name-number-000",
+      "acme/repository-with-a-rather-long-name-number-001",
+      "acme/repository-with-a-rather-long-name-number-002",
+      "acme/repository-with-a-rather-long-name-number-003",
+      "acme/repository-with-a-rather-long-name-number-004",
+      "acme/repository-with-a-rather-long-name-number-005",
+      "acme/repository-with-a-rather-long-name-number-006",
+      "acme/repository-with-a-rather-long-name-number-007",
+      "acme/repository-with-a-rather-long-name-number-008",
+      "acme/repository-with-a-rather-long-name-number-009",
+      "acme/repository-with-a-rather-long-name-number-010",
+      "acme/repository-with-a-rather-long-name-number-011",
+      "acme/repository-with-a-rather-long-name-number-012",
+      "acme/repository-with-a-rather-long-name-number-013",
+      "acme/repository-with-a-rather-long-name-number-014",
+      "acme/repository-with-a-rather-long-name-number-015",
+      "acme/repository-with-a-rather-long-name-number-016",
+      "acme/repository-with-a-rather-long-name-number-017",
+      "acme/repository-with-a-rather-long-name-number-018",
+      "acme/repository-with-a-rather-long-name-number-019",
+      "acme/repository-with-a-rather-long-name-number-020",
+      "acme/repository-with-a-rather-long-name-number-021",
+      "acme/repository-with-a-rather-long-name-number-022",
+      "acme/repository-with-a-rather-long-name-number-023",
+      "acme/repository-with-a-rather-long-name-number-024",
+      "acme/repository-with-a-rather-long-name-number-025",
+      "acme/repository-with-a-rather-long-name-number-026",
+      "acme/repository-with-a-rather-long-name-number-027",
+      "acme/repository-with-a-rather-long-name-number-028",
+      "acme/repository-with-a-rather-long-name-number-029",
+      "acme/repository-with-a-rather-long-name-number-030",
+      "acme/repository-with-a-rather-long-name-number-031",
+      "acme/repository-with-a-rather-long-name-number-032",
+      "acme/repository-with-a-rather-long-name-number-033",
+      "acme/repository-with-a-rather-long-name-number-034",
+      "acme/repository-with-a-rather-long-name-number-035",
+      "acme/repository-with-a-rather-long-name-number-036",
+      "acme/repository-with-a-rather-long-name-number-037",
+      "acme/repository-with-a-rather-long-name-number-038",
+      "acme/repository-with-a-rather-long-name-number-039",
+      "acme/repository-with-a-rather-long-name-number-040",
+      "acme/repository-with-a-rather-long-name-number-041",
+      "acme/repository-with-a-rather-long-name-number-042",
+      "acme/repository-with-a-rather-long-name-number-043",
+      "acme/repository-with-a-rather-long-name-number-044",
+      "acme/repository-with-a-rather-long-name-number-045",
+      "acme/repository-with-a-rather-long-name-number-046",
+      "acme/repository-with-a-rather-long-name-number-047",
+      "acme/repository-with-a-rather-long-name-number-048",
+      "acme/repository-with-a-rather-long-name-number-049",
+      "acme/repository-with-a-rather-long-name-number-050",
+      "acme/repository-with-a-rather-long-name-number-051",
+      "acme/repository-with-a-rather-long-name-number-052",
+      "acme/repository-with-a-rather-long-name-number-053",
+      "acme/repository-with-a-rather-long-name-number-054",
+      "acme/repository-with-a-rather-long-name-number-055",
+      "acme/repository-with-a-rather-long-name-number-056",
+      "acme/repository-with-a-rather-long-name-number-057",
+      "acme/repository-with-a-rather-long-name-number-058",
+      "acme/repository-with-a-rather-long-name-number-059",
+      "acme/repository-with-a-rather-long-name-number-060",
+      "acme/repository-with-a-rather-long-name-number-061",
+      "acme/repository-with-a-rather-long-name-number-062",
+      "acme/repository-with-a-rather-long-name-number-063",
+      "acme/repository-with-a-rather-long-name-number-064",
+      "acme/repository-with-a-rather-long-name-number-065",
+      "acme/repository-with-a-rather-long-name-number-066",
+      "acme/repository-with-a-rather-long-name-number-067",
+      "acme/repository-with-a-rather-long-name-number-068",
+      "acme/repository-with-a-rather-long-name-number-069",
+      "acme/repository-with-a-rather-long-name-number-070",
+      "acme/repository-with-a-rather-long-name-number-071",
+      "acme/repository-with-a-rather-long-name-number-072",
+      "acme/repository-with-a-rather-long-name-number-073",
+      "acme/repository-with-a-rather-long-name-number-074",
+      "acme/repository-with-a-rather-long-name-number-075",
+      "acme/repository-with-a-rather-long-name-number-076",
+      "acme/repository-with-a-rather-long-name-number-077",
+      "acme/repository-with-a-rather-long-name-number-078",
+      "acme/repository-with-a-rather-long-name-number-079",
+      "acme/repository-with-a-rather-long-name-number-080",
+      "acme/repository-with-a-rather-long-name-number-081",
+      "acme/repository-with-a-rather-long-name-number-082",
+      "acme/repository-with-a-rather-long-name-number-083",
+      "acme/repository-with-a-rather-long-name-number-084",
+      "acme/repository-with-a-rather-long-name-number-085",
+      "acme/repository-with-a-rather-long-name-number-086",
+      "acme/repository-with-a-rather-long-name-number-087",
+      "acme/repository-with-a-rather-long-name-number-088",
+      "acme/repository-with-a-rather-long-name-number-089",
+      "acme/repository-with-a-rather-long-name-number-090",
+      "acme/repository-with-a-rather-long-name-number-091",
+      "acme/repository-with-a-rather-long-name-number-092",
+      "acme/repository-with-a-rather-long-name-number-093",
+      "acme/repository-with-a-rather-long-name-number-094",
+      "acme/repository-with-a-rather-long-name-number-095",
+      "acme/repository-with-a-rather-long-name-number-096",
+      "acme/repository-with-a-rather-long-name-number-097",
+      "acme/repository-with-a-rather-long-name-number-098",
+      "acme/repository-with-a-rather-long-name-number-099",
+      "acme/repository-with-a-rather-long-name-number-100",
+      "acme/repository-with-a-rather-long-name-number-101",
+      "acme/repository-with-a-rather-long-name-number-102",
+      "acme/repository-with-a-rather-long-name-number-103",
+      "acme/repository-with-a-rather-long-name-number-104",
+      "acme/repository-with-a-rather-long-name-number-105",
+      "acme/repository-with-a-rather-long-name-number-106",
+      "acme/repository-with-a-rather-long-name-number-107",
+      "acme/repository-with-a-rather-long-name-number-108",
+      "acme/repository-with-a-rather-long-name-number-109",
+      "acme/repository-with-a-rather-long-name-number-110",
+      "acme/repository-with-a-rather-long-name-number-111",
+      "acme/repository-with-a-rather-long-name-number-112",
+      "acme/repository-with-a-rather-long-name-number-113",
+      "acme/repository-with-a-rather-long-name-number-114",
+      "acme/repository-with-a-rather-long-name-number-115",
+      "acme/repository-with-a-rather-long-name-number-116",
+      "acme/repository-with-a-rather-long-name-number-117",
+      "acme/repository-with-a-rather-long-name-number-118",
+      "acme/repository-with-a-rather-long-name-number-119",
+      "acme/repository-with-a-rather-long-name-number-120",
+      "acme/repository-with-a-rather-long-name-number-121",
+      "acme/repository-with-a-rather-long-name-number-122",
+      "acme/repository-with-a-rather-long-name-number-123",
+      "acme/repository-with-a-rather-long-name-number-124",
+      "acme/repository-with-a-rather-long-name-number-125",
+      "acme/repository-with-a-rather-long-name-number-126",
+      "acme/repository-with-a-rather-long-name-number-127",
+      "acme/repository-with-a-rather-long-name-number-128",
+      "acme/repository-with-a-rather-long-name-number-129",
+      "acme/repository-with-a-rather-long-name-number-130",
+      "acme/repository-with-a-rather-long-name-number-131",
+      "acme/repository-with-a-rather-long-name-number-132",
+      "acme/repository-with-a-rather-long-name-number-133",
+      "acme/repository-with-a-rather-long-name-number-134",
+      "acme/repository-with-a-rather-long-name-number-135",
+      "acme/repository-with-a-rather-long-name-number-136",
+      "acme/repository-with-a-rather-long-name-number-137",
+      "acme/repository-with-a-rather-long-name-number-138",
+      "acme/repository-with-a-rather-long-name-number-139",
+      "acme/repository-with-a-rather-long-name-number-140",
+      "acme/repository-with-a-rather-long-name-number-141",
+      "acme/repository-with-a-rather-long-name-number-142",
+      "acme/repository-with-a-rather-long-name-number-143",
+      "acme/repository-with-a-rather-long-name-number-144",
+      "acme/repository-with-a-rather-long-name-number-145",
+      "acme/repository-with-a-rather-long-name-number-146",
+      "acme/repository-with-a-rather-long-name-number-147",
+      "acme/repository-with-a-rather-long-name-number-148",
+      "acme/repository-with-a-rather-long-name-number-149",
+      "acme/repository-with-a-rather-long-name-number-150",
+      "acme/repository-with-a-rather-long-name-number-151",
+      "acme/repository-with-a-rather-long-name-number-152",
+      "acme/repository-with-a-rather-long-name-number-153",
+      "acme/repository-with-a-rather-long-name-number-154",
+      "acme/repository-with-a-rather-long-name-number-155",
+      "acme/repository-with-a-rather-long-name-number-156",
+      "acme/repository-with-a-rather-long-name-number-157",
+      "acme/repository-with-a-rather-long-name-number-158",
+      "acme/repository-with-a-rather-long-name-number-159",
+      "acme/repository-with-a-rather-long-name-number-160",
+      "acme/repository-with-a-rather-long-name-number-161",
+      "acme/repository-with-a-rather-long-name-number-162",
+      "acme/repository-with-a-rather-long-name-number-163",
+      "acme/repository-with-a-rather-long-name-number-164",
+      "acme/repository-with-a-rather-long-name-number-165",
+      "acme/repository-with-a-rather-long-name-number-166",
+      "acme/repository-with-a-rather-long-name-number-167",
+      "acme/repository-with-a-rather-long-name-number-168",
+      "acme/repository-with-a-rather-long-name-number-169",
+      "acme/repository-with-a-rather-long-name-number-170",
+      "acme/repository-with-a-rather-long-name-number-171",
+      "acme/repository-with-a-rather-long-name-number-172",
+      "acme/repository-with-a-rather-long-name-number-173",
+      "acme/repository-with-a-rather-long-name-number-174",
+      "acme/repository-with-a-rather-long-name-number-175",
+      "acme/repository-with-a-rather-long-name-number-176",
+      "acme/repository-with-a-rather-long-name-number-177",
+      "acme/repository-with-a-rather-long-name-number-178",
+      "acme/repository-with-a-rather-long-name-number-179",
+      "acme/repository-with-a-rather-long-name-number-180",
+      "acme/repository-with-a-rather-long-name-number-181",
+      "acme/repository-with-a-rather-long-name-number-182",
+      "acme/repository-with-a-rather-long-name-number-183",
+      "acme/repository-with-a-rather-long-name-number-184",
+      "acme/repository-with-a-rather-long-name-number-185",
+      "acme/repository-with-a-rather-long-name-number-186",
+      "acme/repository-with-a-rather-long-name-number-187",
+      "acme/repository-with-a-rather-long-name-number-188",
+      "acme/repository-with-a-rather-long-name-number-189",
+      "acme/repository-with-a-rather-long-name-number-190",
+      "acme/repository-with-a-rather-long-name-number-191",
+      "acme/repository-with-a-rather-long-name-number-192",
+      "acme/repository-with-a-rather-long-name-number-193",
+      "acme/repository-with-a-rather-long-name-number-194",
+      "acme/repository-with-a-rather-long-name-number-195",
+      "acme/repository-with-a-rather-long-name-number-196",
+      "acme/repository-with-a-rather-long-name-number-197",
+      "acme/repository-with-a-rather-long-name-number-198",
+      "acme/repository-with-a-rather-long-name-number-199",
+      "acme/repository-with-a-rather-long-name-number-200",
+      "acme/repository-with-a-rather-long-name-number-201",
+      "acme/repository-with-a-rather-long-name-number-202",
+      "acme/repository-with-a-rather-long-name-number-203",
+      "acme/repository-with-a-rather-long-name-number-204",
+      "acme/repository-with-a-rather-long-name-number-205",
+      "acme/repository-with-a-rather-long-name-number-206",
+      "acme/repository-with-a-rather-long-name-number-207",
+      "acme/repository-with-a-rather-long-name-number-208",
+      "acme/repository-with-a-rather-long-name-number-209",
+      "acme/repository-with-a-rather-long-name-number-210",
+      "acme/repository-with-a-rather-long-name-number-211",
+      "acme/repository-with-a-rather-long-name-number-212",
+      "acme/repository-with-a-rather-long-name-number-213",
+      "acme/repository-with-a-rather-long-name-number-214",
+      "acme/repository-with-a-rather-long-name-number-215",
+      "acme/repository-with-a-rather-long-name-number-216",
+      "acme/repository-with-a-rather-long-name-number-217",
+      "acme/repository-with-a-rather-long-name-number-218",
+      "acme/repository-with-a-rather-long-name-number-219",
+      "acme/repository-with-a-rather-long-name-number-220",
+      "acme/repository-with-a-rather-long-name-number-221",
+      "acme/repository-with-a-rather-long-name-number-222",
+      "acme/repository-with-a-rather-long-name-number-223",
+      "acme/repository-with-a-rather-long-name-number-224",
+      "acme/repository-with-a-rather-long-name-number-225",
+      "acme/repository-with-a-rather-long-name-number-226",
+      "acme/repository-with-a-rather-long-name-number-227",
+      "acme/repository-with-a-rather-long-name-number-228",
+      "acme/repository-with-a-rather-long-name-number-229",
+      "acme/repository-with-a-rather-long-name-number-230",
+      "acme/repository-with-a-rather-long-name-number-231",
+      "acme/repository-with-a-rather-long-name-number-232",
+      "acme/repository-with-a-rather-long-name-number-233",
+      "acme/repository-with-a-rather-long-name-number-234",
+      "acme/repository-with-a-rather-long-name-number-235",
+      "acme/repository-with-a-rather-long-name-number-236",
+      "acme/repository-with-a-rather-long-name-number-237",
+      "acme/repository-with-a-rather-long-name-number-238",
+      "acme/repository-with-a-rather-long-name-number-239",
+      "acme/repository-with-a-rather-long-name-number-240",
+      "acme/repository-with-a-rather-long-name-number-241",
+      "acme/repository-with-a-rather-long-name-number-242",
+      "acme/repository-with-a-rather-long-name-number-243",
+      "acme/repository-with-a-rather-long-name-number-244",
+      "acme/repository-with-a-rather-long-name-number-245",
+      "acme/repository-with-a-rather-long-name-number-246",
+      "acme/repository-with-a-rather-long-name-number-247",
+      "acme/repository-with-a-rather-long-name-number-248",
+      "acme/repository-with-a-rather-long-name-number-249"
+     ]
+    },
+    "prev": {
+     "login": "other",
+     "repos": [
+      "x/y"
+     ],
+     "at": "x"
+    },
+    "at": "z"
+   },
+   "out": {
+    "login": "Acme",
+    "repos": [
+     "acme/repository-with-a-rather-long-name-number-088",
+     "acme/repository-with-a-rather-long-name-number-089",
+     "acme/repository-with-a-rather-long-name-number-090",
+     "acme/repository-with-a-rather-long-name-number-091",
+     "acme/repository-with-a-rather-long-name-number-092",
+     "acme/repository-with-a-rather-long-name-number-093",
+     "acme/repository-with-a-rather-long-name-number-094",
+     "acme/repository-with-a-rather-long-name-number-095",
+     "acme/repository-with-a-rather-long-name-number-096",
+     "acme/repository-with-a-rather-long-name-number-097",
+     "acme/repository-with-a-rather-long-name-number-098",
+     "acme/repository-with-a-rather-long-name-number-099",
+     "acme/repository-with-a-rather-long-name-number-100",
+     "acme/repository-with-a-rather-long-name-number-101",
+     "acme/repository-with-a-rather-long-name-number-102",
+     "acme/repository-with-a-rather-long-name-number-103",
+     "acme/repository-with-a-rather-long-name-number-104",
+     "acme/repository-with-a-rather-long-name-number-105",
+     "acme/repository-with-a-rather-long-name-number-106",
+     "acme/repository-with-a-rather-long-name-number-107",
+     "acme/repository-with-a-rather-long-name-number-108",
+     "acme/repository-with-a-rather-long-name-number-109",
+     "acme/repository-with-a-rather-long-name-number-110",
+     "acme/repository-with-a-rather-long-name-number-111",
+     "acme/repository-with-a-rather-long-name-number-112",
+     "acme/repository-with-a-rather-long-name-number-113",
+     "acme/repository-with-a-rather-long-name-number-114",
+     "acme/repository-with-a-rather-long-name-number-115",
+     "acme/repository-with-a-rather-long-name-number-116",
+     "acme/repository-with-a-rather-long-name-number-117",
+     "acme/repository-with-a-rather-long-name-number-118",
+     "acme/repository-with-a-rather-long-name-number-119",
+     "acme/repository-with-a-rather-long-name-number-120",
+     "acme/repository-with-a-rather-long-name-number-121",
+     "acme/repository-with-a-rather-long-name-number-122",
+     "acme/repository-with-a-rather-long-name-number-123",
+     "acme/repository-with-a-rather-long-name-number-124",
+     "acme/repository-with-a-rather-long-name-number-125",
+     "acme/repository-with-a-rather-long-name-number-126",
+     "acme/repository-with-a-rather-long-name-number-127",
+     "acme/repository-with-a-rather-long-name-number-128",
+     "acme/repository-with-a-rather-long-name-number-129",
+     "acme/repository-with-a-rather-long-name-number-130",
+     "acme/repository-with-a-rather-long-name-number-131",
+     "acme/repository-with-a-rather-long-name-number-132",
+     "acme/repository-with-a-rather-long-name-number-133",
+     "acme/repository-with-a-rather-long-name-number-134",
+     "acme/repository-with-a-rather-long-name-number-135",
+     "acme/repository-with-a-rather-long-name-number-136",
+     "acme/repository-with-a-rather-long-name-number-137",
+     "acme/repository-with-a-rather-long-name-number-138",
+     "acme/repository-with-a-rather-long-name-number-139",
+     "acme/repository-with-a-rather-long-name-number-140",
+     "acme/repository-with-a-rather-long-name-number-141",
+     "acme/repository-with-a-rather-long-name-number-142",
+     "acme/repository-with-a-rather-long-name-number-143",
+     "acme/repository-with-a-rather-long-name-number-144",
+     "acme/repository-with-a-rather-long-name-number-145",
+     "acme/repository-with-a-rather-long-name-number-146",
+     "acme/repository-with-a-rather-long-name-number-147",
+     "acme/repository-with-a-rather-long-name-number-148",
+     "acme/repository-with-a-rather-long-name-number-149",
+     "acme/repository-with-a-rather-long-name-number-150",
+     "acme/repository-with-a-rather-long-name-number-151",
+     "acme/repository-with-a-rather-long-name-number-152",
+     "acme/repository-with-a-rather-long-name-number-153",
+     "acme/repository-with-a-rather-long-name-number-154",
+     "acme/repository-with-a-rather-long-name-number-155",
+     "acme/repository-with-a-rather-long-name-number-156",
+     "acme/repository-with-a-rather-long-name-number-157",
+     "acme/repository-with-a-rather-long-name-number-158",
+     "acme/repository-with-a-rather-long-name-number-159",
+     "acme/repository-with-a-rather-long-name-number-160",
+     "acme/repository-with-a-rather-long-name-number-161",
+     "acme/repository-with-a-rather-long-name-number-162",
+     "acme/repository-with-a-rather-long-name-number-163",
+     "acme/repository-with-a-rather-long-name-number-164",
+     "acme/repository-with-a-rather-long-name-number-165",
+     "acme/repository-with-a-rather-long-name-number-166",
+     "acme/repository-with-a-rather-long-name-number-167",
+     "acme/repository-with-a-rather-long-name-number-168",
+     "acme/repository-with-a-rather-long-name-number-169",
+     "acme/repository-with-a-rather-long-name-number-170",
+     "acme/repository-with-a-rather-long-name-number-171",
+     "acme/repository-with-a-rather-long-name-number-172",
+     "acme/repository-with-a-rather-long-name-number-173",
+     "acme/repository-with-a-rather-long-name-number-174",
+     "acme/repository-with-a-rather-long-name-number-175",
+     "acme/repository-with-a-rather-long-name-number-176",
+     "acme/repository-with-a-rather-long-name-number-177",
+     "acme/repository-with-a-rather-long-name-number-178",
+     "acme/repository-with-a-rather-long-name-number-179",
+     "acme/repository-with-a-rather-long-name-number-180",
+     "acme/repository-with-a-rather-long-name-number-181",
+     "acme/repository-with-a-rather-long-name-number-182",
+     "acme/repository-with-a-rather-long-name-number-183",
+     "acme/repository-with-a-rather-long-name-number-184",
+     "acme/repository-with-a-rather-long-name-number-185",
+     "acme/repository-with-a-rather-long-name-number-186",
+     "acme/repository-with-a-rather-long-name-number-187",
+     "acme/repository-with-a-rather-long-name-number-188",
+     "acme/repository-with-a-rather-long-name-number-189",
+     "acme/repository-with-a-rather-long-name-number-190",
+     "acme/repository-with-a-rather-long-name-number-191",
+     "acme/repository-with-a-rather-long-name-number-192",
+     "acme/repository-with-a-rather-long-name-number-193",
+     "acme/repository-with-a-rather-long-name-number-194",
+     "acme/repository-with-a-rather-long-name-number-195",
+     "acme/repository-with-a-rather-long-name-number-196",
+     "acme/repository-with-a-rather-long-name-number-197",
+     "acme/repository-with-a-rather-long-name-number-198",
+     "acme/repository-with-a-rather-long-name-number-199",
+     "acme/repository-with-a-rather-long-name-number-200",
+     "acme/repository-with-a-rather-long-name-number-201",
+     "acme/repository-with-a-rather-long-name-number-202",
+     "acme/repository-with-a-rather-long-name-number-203",
+     "acme/repository-with-a-rather-long-name-number-204",
+     "acme/repository-with-a-rather-long-name-number-205",
+     "acme/repository-with-a-rather-long-name-number-206",
+     "acme/repository-with-a-rather-long-name-number-207",
+     "acme/repository-with-a-rather-long-name-number-208",
+     "acme/repository-with-a-rather-long-name-number-209",
+     "acme/repository-with-a-rather-long-name-number-210",
+     "acme/repository-with-a-rather-long-name-number-211",
+     "acme/repository-with-a-rather-long-name-number-212",
+     "acme/repository-with-a-rather-long-name-number-213",
+     "acme/repository-with-a-rather-long-name-number-214",
+     "acme/repository-with-a-rather-long-name-number-215",
+     "acme/repository-with-a-rather-long-name-number-216",
+     "acme/repository-with-a-rather-long-name-number-217",
+     "acme/repository-with-a-rather-long-name-number-218",
+     "acme/repository-with-a-rather-long-name-number-219",
+     "acme/repository-with-a-rather-long-name-number-220",
+     "acme/repository-with-a-rather-long-name-number-221",
+     "acme/repository-with-a-rather-long-name-number-222",
+     "acme/repository-with-a-rather-long-name-number-223",
+     "acme/repository-with-a-rather-long-name-number-224",
+     "acme/repository-with-a-rather-long-name-number-225",
+     "acme/repository-with-a-rather-long-name-number-226",
+     "acme/repository-with-a-rather-long-name-number-227",
+     "acme/repository-with-a-rather-long-name-number-228",
+     "acme/repository-with-a-rather-long-name-number-229",
+     "acme/repository-with-a-rather-long-name-number-230",
+     "acme/repository-with-a-rather-long-name-number-231",
+     "acme/repository-with-a-rather-long-name-number-232",
+     "acme/repository-with-a-rather-long-name-number-233",
+     "acme/repository-with-a-rather-long-name-number-234",
+     "acme/repository-with-a-rather-long-name-number-235",
+     "acme/repository-with-a-rather-long-name-number-236",
+     "acme/repository-with-a-rather-long-name-number-237",
+     "acme/repository-with-a-rather-long-name-number-238",
+     "acme/repository-with-a-rather-long-name-number-239",
+     "acme/repository-with-a-rather-long-name-number-240",
+     "acme/repository-with-a-rather-long-name-number-241",
+     "acme/repository-with-a-rather-long-name-number-242",
+     "acme/repository-with-a-rather-long-name-number-243",
+     "acme/repository-with-a-rather-long-name-number-244",
+     "acme/repository-with-a-rather-long-name-number-245",
+     "acme/repository-with-a-rather-long-name-number-246",
+     "acme/repository-with-a-rather-long-name-number-247",
+     "acme/repository-with-a-rather-long-name-number-248",
+     "acme/repository-with-a-rather-long-name-number-249"
+    ],
+    "active_30d": 5,
+    "contributors": 13,
+    "languages": [
+     "Rust",
+     "TypeScript"
+    ],
+    "at": "z"
+   }
+  },
+  {
+   "in": {
+    "reading": null,
+    "prev": {
+     "login": "acme",
+     "repos": [],
+     "at": "x"
+    },
+    "at": "z"
+   },
+   "out": {
+    "login": null,
+    "at": "z"
+   }
+  }
+ ],
+ "githubTech": [
+  {
+   "in": {
+    "account": {
+     "login": "Acme",
+     "type": "Organization",
+     "name": "Acme Robotics",
+     "blog": "https://www.acme.example",
+     "publicRepos": 4,
+     "url": "https://github.com/Acme"
+    },
+    "repos": 6,
+    "languages": [
+     {
+      "name": "Rust",
+      "share": 0.77
+     },
+     {
+      "name": "TypeScript",
+      "share": 0.19
+     }
+    ],
+    "active30": 5,
+    "lastPush": "2026-11-12T00:00:00Z",
+    "contributors": 13,
+    "top": [
+     {
+      "name": "Acme/robot",
+      "stars": 50,
+      "contributors": 12,
+      "url": "https://github.com/Acme/robot"
+     },
+     {
+      "name": "Acme/cli",
+      "stars": 50,
+      "contributors": 1,
+      "url": "https://github.com/Acme/cli"
+     }
+    ],
+    "recent": [
+     {
+      "name": "tiny",
+      "fullName": "Acme/tiny",
+      "createdAt": "2026-11-15T00:00:00Z",
+      "url": "https://github.com/Acme/tiny"
+     },
+     {
+      "name": "robot",
+      "fullName": "Acme/robot",
+      "createdAt": "2026-11-01T00:00:00Z",
+      "url": "https://github.com/Acme/robot"
+     },
+     {
+      "name": "cli",
+      "fullName": "Acme/cli",
+      "createdAt": "2026-10-20T00:00:00Z",
+      "url": "https://github.com/Acme/cli"
+     },
+     {
+      "name": "site",
+      "fullName": "Acme/site",
+      "createdAt": "2024-01-01T00:00:00Z",
+      "url": "https://github.com/Acme/site"
+     }
+    ],
+    "names": [
+     "acme/robot",
+     "acme/site",
+     "acme/cli",
+     "acme/docs",
+     "acme/tiny",
+     "acme/old"
+    ]
+   },
+   "out": [
+    {
+     "name": "Rust",
+     "category": "Programming language",
+     "source": "github"
+    },
+    {
+     "name": "TypeScript",
+     "category": "Programming language",
+     "source": "github"
+    }
+   ]
+  }
+ ],
+ "readGitHub": [
+  {
+   "in": {
+    "links": [
+     "https://github.com/someone/lib",
+     "https://github.com/acme",
+     "https://github.com/acme/robot",
+     "https://github.com/features"
+    ],
+    "company": {
+     "domain": "acme.example",
+     "name": "Acme Robotics"
+    },
+    "now": 1795000000000,
+    "answers": [
+     [
+      "https://api.github.com/users/acme",
+      200,
+      {},
+      "{\"login\": \"Acme\", \"type\": \"Organization\", \"name\": \" Acme Robotics \", \"blog\": \"https://www.acme.example\", \"public_repos\": 4, \"html_url\": \"https://github.com/Acme\"}"
+     ],
+     [
+      "https://api.github.com/users/someone",
+      200,
+      {},
+      "{\"login\": \"someone\", \"name\": \"Someone\"}"
+     ],
+     [
+      "https://api.github.com/users/Acme/repos?type=owner&sort=pushed&per_page=100",
+      200,
+      {},
+      "[{\"name\": \"robot\", \"full_name\": \"Acme/robot\", \"language\": \"Rust\", \"size\": 800, \"stargazers_count\": 50, \"pushed_at\": \"2026-11-10T00:00:00Z\", \"created_at\": \"2026-11-01T00:00:00Z\", \"html_url\": \"https://github.com/Acme/robot\"}, {\"name\": \"site\", \"full_name\": \"Acme/site\", \"language\": \"TypeScript\", \"size\": 200, \"stargazers_count\": 5, \"pushed_at\": \"2026-11-12T00:00:00Z\", \"created_at\": \"2024-01-01T00:00:00Z\"}, {\"name\": \"old\", \"full_name\": \"Acme/old\", \"archived\": true, \"language\": \"Perl\", \"size\": 5000, \"stargazers_count\": 90}, {\"name\": \"fork\", \"full_name\": \"Acme/fork\", \"fork\": true, \"language\": \"Go\", \"size\": 9000, \"stargazers_count\": 900}, {\"name\": 7, \"full_name\": \"x\"}, {\"name\": \"weird\", \"full_name\": \"Acme/weird\", \"fork\": \"yes\", \"archived\": 1, \"language\": 5, \"size\": \"9\", \"stargazers_count\": null}]"
+     ],
+     [
+      "https://api.github.com/repos/Acme/robot/contributors?per_page=1&anon=1",
+      200,
+      {
+       "link": "<https://api.github.com/x?per_page=1&page=2>; rel=\"next\", <https://api.github.com/x?per_page=1&page=12>; rel=\"last\""
+      },
+      "[{}]"
+     ],
+     [
+      "https://api.github.com/repos/Acme/site/contributors?per_page=1&anon=1",
+      403,
+      {},
+      "{\"message\":\"too large\"}"
+     ]
+    ]
+   },
+   "out": {
+    "out": {
+     "account": {
+      "login": "Acme",
+      "type": "Organization",
+      "name": "Acme Robotics",
+      "blog": "https://www.acme.example",
+      "publicRepos": 4,
+      "url": "https://github.com/Acme"
+     },
+     "repos": 4,
+     "languages": [
+      {
+       "name": "Rust",
+       "share": 0.8
+      },
+      {
+       "name": "TypeScript",
+       "share": 0.2
+      }
+     ],
+     "active30": 2,
+     "lastPush": "2026-11-12T00:00:00Z",
+     "recent": [
+      {
+       "name": "robot",
+       "fullName": "Acme/robot",
+       "createdAt": "2026-11-01T00:00:00Z",
+       "url": "https://github.com/Acme/robot"
+      },
+      {
+       "name": "site",
+       "fullName": "Acme/site",
+       "createdAt": "2024-01-01T00:00:00Z",
+       "url": "https://github.com/Acme/site"
+      }
+     ],
+     "names": [
+      "acme/robot",
+      "acme/site",
+      "acme/old",
+      "acme/weird"
+     ],
+     "top": [
+      {
+       "name": "Acme/robot",
+       "stars": 50,
+       "contributors": 12,
+       "url": "https://github.com/Acme/robot"
+      },
+      {
+       "name": "Acme/site",
+       "stars": 5,
+       "contributors": null,
+       "url": "https://github.com/Acme/site"
+      },
+      {
+       "name": "Acme/weird",
+       "stars": 0,
+       "contributors": null,
+       "url": "https://github.com/Acme/weird"
+      }
+     ],
+     "contributors": 12
+    },
+    "requests": [
+     "https://api.github.com/users/acme",
+     "https://api.github.com/users/Acme/repos?type=owner&sort=pushed&per_page=100",
+     "https://api.github.com/repos/Acme/robot/contributors?per_page=1&anon=1",
+     "https://api.github.com/repos/Acme/site/contributors?per_page=1&anon=1",
+     "https://api.github.com/repos/Acme/weird/contributors?per_page=1&anon=1"
+    ]
+   }
+  },
+  {
+   "in": {
+    "links": [
+     "https://github.com/someone/lib"
+    ],
+    "company": {
+     "domain": "acme.example",
+     "name": "Acme Robotics"
+    },
+    "now": 1795000000000,
+    "answers": [
+     [
+      "https://api.github.com/users/acme",
+      200,
+      {},
+      "{\"login\": \"Acme\", \"type\": \"Organization\", \"name\": \" Acme Robotics \", \"blog\": \"https://www.acme.example\", \"public_repos\": 4, \"html_url\": \"https://github.com/Acme\"}"
+     ],
+     [
+      "https://api.github.com/users/someone",
+      200,
+      {},
+      "{\"login\": \"someone\", \"name\": \"Someone\"}"
+     ],
+     [
+      "https://api.github.com/users/Acme/repos?type=owner&sort=pushed&per_page=100",
+      200,
+      {},
+      "[{\"name\": \"robot\", \"full_name\": \"Acme/robot\", \"language\": \"Rust\", \"size\": 800, \"stargazers_count\": 50, \"pushed_at\": \"2026-11-10T00:00:00Z\", \"created_at\": \"2026-11-01T00:00:00Z\", \"html_url\": \"https://github.com/Acme/robot\"}, {\"name\": \"site\", \"full_name\": \"Acme/site\", \"language\": \"TypeScript\", \"size\": 200, \"stargazers_count\": 5, \"pushed_at\": \"2026-11-12T00:00:00Z\", \"created_at\": \"2024-01-01T00:00:00Z\"}, {\"name\": \"old\", \"full_name\": \"Acme/old\", \"archived\": true, \"language\": \"Perl\", \"size\": 5000, \"stargazers_count\": 90}, {\"name\": \"fork\", \"full_name\": \"Acme/fork\", \"fork\": true, \"language\": \"Go\", \"size\": 9000, \"stargazers_count\": 900}, {\"name\": 7, \"full_name\": \"x\"}, {\"name\": \"weird\", \"full_name\": \"Acme/weird\", \"fork\": \"yes\", \"archived\": 1, \"language\": 5, \"size\": \"9\", \"stargazers_count\": null}]"
+     ],
+     [
+      "https://api.github.com/repos/Acme/robot/contributors?per_page=1&anon=1",
+      200,
+      {
+       "link": "<https://api.github.com/x?per_page=1&page=2>; rel=\"next\", <https://api.github.com/x?per_page=1&page=12>; rel=\"last\""
+      },
+      "[{}]"
+     ],
+     [
+      "https://api.github.com/repos/Acme/site/contributors?per_page=1&anon=1",
+      403,
+      {},
+      "{\"message\":\"too large\"}"
+     ]
+    ]
+   },
+   "out": {
+    "out": null,
+    "requests": [
+     "https://api.github.com/users/someone"
+    ]
+   }
+  },
+  {
+   "in": {
+    "links": [
+     "https://github.com/someone/lib",
+     "https://github.com/acme",
+     "https://github.com/acme/robot",
+     "https://github.com/features"
+    ],
+    "company": {
+     "domain": "acme.example",
+     "name": "Acme Robotics"
+    },
+    "now": 1795000000000,
+    "answers": [
+     [
+      "https://api.github.com/users/acme",
+      403,
+      {
+       "x-ratelimit-remaining": "0",
+       "x-ratelimit-reset": "1795003600"
+      },
+      "{}"
+     ]
+    ]
+   },
+   "out": {
+    "error": "GitHub's hourly limit reached; tried again after 12:06 UTC.",
+    "requests": [
+     "https://api.github.com/users/acme"
+    ]
+   }
+  },
+  {
+   "in": {
+    "links": [
+     "https://github.com/someone/lib",
+     "https://github.com/acme",
+     "https://github.com/acme/robot",
+     "https://github.com/features"
+    ],
+    "company": {
+     "domain": "acme.example",
+     "name": "Acme Robotics"
+    },
+    "now": 1795000000000,
+    "answers": [
+     [
+      "https://api.github.com/users/acme",
+      429,
+      {},
+      "API rate limit exceeded"
+     ]
+    ]
+   },
+   "out": {
+    "error": "GitHub's hourly limit reached; tried again after 12:06 UTC.",
+    "requests": [
+     "https://api.github.com/users/acme"
+    ]
+   }
+  },
+  {
+   "in": {
+    "links": [
+     "https://github.com/someone/lib",
+     "https://github.com/acme",
+     "https://github.com/acme/robot",
+     "https://github.com/features"
+    ],
+    "company": {
+     "domain": "acme.example",
+     "name": "Acme Robotics"
+    },
+    "now": 1795000000000,
+    "answers": [
+     [
+      "https://api.github.com/users/acme",
+      503,
+      {},
+      ""
+     ]
+    ]
+   },
+   "out": {
+    "error": "GitHub is having trouble (503).",
+    "requests": [
+     "https://api.github.com/users/acme"
+    ]
+   }
+  },
+  {
+   "in": {
+    "links": [
+     "https://github.com/someone/lib",
+     "https://github.com/acme",
+     "https://github.com/acme/robot",
+     "https://github.com/features"
+    ],
+    "company": {
+     "domain": "acme.example",
+     "name": "Acme Robotics"
+    },
+    "now": 1795000000000,
+    "answers": [
+     [
+      "https://api.github.com/users/acme",
+      200,
+      {},
+      "{\"login\": \"Acme\", \"type\": \"Organization\", \"name\": \" Acme Robotics \", \"blog\": \"https://www.acme.example\", \"public_repos\": 4, \"html_url\": \"https://github.com/Acme\"}"
+     ],
+     [
+      "https://api.github.com/users/Acme/repos?type=owner&sort=pushed&per_page=100",
+      200,
+      {
+       "x-ratelimit-remaining": "0",
+       "x-ratelimit-reset": "1"
+      },
+      "not json"
+     ]
+    ]
+   },
+   "out": {
+    "out": {
+     "account": {
+      "login": "Acme",
+      "type": "Organization",
+      "name": "Acme Robotics",
+      "blog": "https://www.acme.example",
+      "publicRepos": 4,
+      "url": "https://github.com/Acme"
+     },
+     "repos": 0,
+     "languages": [],
+     "active30": 0,
+     "lastPush": null,
+     "recent": [],
+     "names": [],
+     "top": [],
+     "contributors": null
+    },
+    "requests": [
+     "https://api.github.com/users/acme",
+     "https://api.github.com/users/Acme/repos?type=owner&sort=pushed&per_page=100"
+    ]
+   }
+  }
+ ],
+ "detectCertifications": [
+  {
+   "in": {
+    "text": "We are ISO/IEC 27001 and ISO-27701 certified,\n  SOC 2 Type II audited, hold Cyber Essentials Plus and Cyber Essentials, PCI DSS level 1, HIPAA compliant, HITRUST, FedRAMP, CSA STAR, TISAX, Certified B Corp, ISO 9001:2015, iso 14001.",
+    "url": "https://a.example/"
+   },
+   "out": [
+    {
+     "name": "ISO 27001",
+     "evidence": "We are ISO/IEC 27001 and ISO-27701 certified, SOC 2 Type II audited, hold Cyber",
+     "url": "https://a.example/"
+    },
+    {
+     "name": "ISO 27701",
+     "evidence": "We are ISO/IEC 27001 and ISO-27701 certified, SOC 2 Type II audited, hold Cyber Essentials Plu",
+     "url": "https://a.example/"
+    },
+    {
+     "name": "ISO 9001",
+     "evidence": "liant, HITRUST, FedRAMP, CSA STAR, TISAX, Certified B Corp, ISO 9001:2015, iso 14001.",
+     "url": "https://a.example/"
+    },
+    {
+     "name": "ISO 14001",
+     "evidence": "FedRAMP, CSA STAR, TISAX, Certified B Corp, ISO 9001:2015, iso 14001.",
+     "url": "https://a.example/"
+    },
+    {
+     "name": "SOC 2",
+     "evidence": "We are ISO/IEC 27001 and ISO-27701 certified, SOC 2 Type II audited, hold Cyber Essentials Plus and Cyber Essen",
+     "url": "https://a.example/"
+    },
+    {
+     "name": "Cyber Essentials Plus",
+     "evidence": "27001 and ISO-27701 certified, SOC 2 Type II audited, hold Cyber Essentials Plus and Cyber Essentials, PCI DSS level 1, HIPAA compliant, HIT",
+     "url": "https://a.example/"
+    },
+    {
+     "name": "PCI DSS",
+     "evidence": "I audited, hold Cyber Essentials Plus and Cyber Essentials, PCI DSS level 1, HIPAA compliant, HITRUST, FedRAMP, CSA STAR, TISAX",
+     "url": "https://a.example/"
+    },
+    {
+     "name": "HIPAA",
+     "evidence": "yber Essentials Plus and Cyber Essentials, PCI DSS level 1, HIPAA compliant, HITRUST, FedRAMP, CSA STAR, TISAX, Certified B Corp, ISO 9",
+     "url": "https://a.example/"
+    },
+    {
+     "name": "HITRUST",
+     "evidence": "lus and Cyber Essentials, PCI DSS level 1, HIPAA compliant, HITRUST, FedRAMP, CSA STAR, TISAX, Certified B Corp, ISO 9001:2015,",
+     "url": "https://a.example/"
+    },
+    {
+     "name": "FedRAMP",
+     "evidence": "yber Essentials, PCI DSS level 1, HIPAA compliant, HITRUST, FedRAMP, CSA STAR, TISAX, Certified B Corp, ISO 9001:2015, iso 1400",
+     "url": "https://a.example/"
+    },
+    {
+     "name": "CSA STAR",
+     "evidence": "ntials, PCI DSS level 1, HIPAA compliant, HITRUST, FedRAMP, CSA STAR, TISAX, Certified B Corp, ISO 9001:2015, iso 14001.",
+     "url": "https://a.example/"
+    },
+    {
+     "name": "TISAX",
+     "evidence": "I DSS level 1, HIPAA compliant, HITRUST, FedRAMP, CSA STAR, TISAX, Certified B Corp, ISO 9001:2015, iso 14001.",
+     "url": "https://a.example/"
+    },
+    {
+     "name": "B Corp",
+     "evidence": "evel 1, HIPAA compliant, HITRUST, FedRAMP, CSA STAR, TISAX, Certified B Corp, ISO 9001:2015, iso 14001.",
+     "url": "https://a.example/"
+    }
+   ]
+  },
+  {
+   "in": {
+    "text": "Cyber Essentials certified. word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word ISO 27001 near the end of a long sentence that keeps on going for a while longer.",
+    "url": "u"
+   },
+   "out": [
+    {
+     "name": "ISO 27001",
+     "evidence": "word word word word word word word word word word word word ISO 27001 near the end of a long sentence that keeps on going for a w",
+     "url": "u"
+    },
+    {
+     "name": "Cyber Essentials",
+     "evidence": "Cyber Essentials certified. word word word word word word word word word wor",
+     "url": "u"
+    }
+   ]
+  },
+  {
+   "in": {
+    "text": "Café über ISO 27001 — naïve ✓ text with SOC2 and B Corporation certified",
+    "url": "u"
+   },
+   "out": [
+    {
+     "name": "ISO 27001",
+     "evidence": "Café über ISO 27001 — naïve ✓ text with SOC2 and B Corporation certified",
+     "url": "u"
+    },
+    {
+     "name": "SOC 2",
+     "evidence": "Café über ISO 27001 — naïve ✓ text with SOC2 and B Corporation certified",
+     "url": "u"
+    },
+    {
+     "name": "B Corp",
+     "evidence": "Café über ISO 27001 — naïve ✓ text with SOC2 and B Corporation certified",
+     "url": "u"
+    }
+   ]
+  },
+  {
+   "in": {
+    "text": "ISO270011 SOC 25 HIPAA alone isoiec",
+    "url": "u"
+   },
+   "out": []
+  }
+ ],
+ "isSecurityTxt": [
+  {
+   "in": [
+    {
+     "body": "Contact: mailto:x@a.example",
+     "contentType": "text/plain; charset=utf-8"
+    },
+    {
+     "body": "Contact: x",
+     "contentType": "text/html"
+    },
+    {
+     "body": "# hi\n  Contact: https://a.example/report\n",
+     "contentType": null
+    },
+    {
+     "body": "<!doctype html>Contact: x",
+     "contentType": null
+    },
+    {
+     "body": "Contact:",
+     "contentType": null
+    },
+    {
+     "body": "Expires: x",
+     "contentType": "text/plain"
+    }
+   ],
+   "out": [
+    true,
+    false,
+    true,
+    false,
+    false,
+    false
+   ]
+  }
+ ],
+ "competitorMentions": [
+  {
+   "in": {
+    "text": "Switching from Hubspot? Unlike salesforce, we're simple. Acmex is not Acme. See Rival.",
+    "links": [
+     {
+      "href": "https://www.rival.example/pricing"
+     },
+     {
+      "href": "not a url"
+     },
+     {
+      "href": "https://sub.other.example/x"
+     }
+    ],
+    "competitors": [
+     {
+      "domain": "rival.example",
+      "name": "rival"
+     },
+     {
+      "domain": "",
+      "name": "Hubspot"
+     },
+     {
+      "domain": "",
+      "name": "Salesforce"
+     },
+     {
+      "domain": "",
+      "name": "Acme"
+     },
+     {
+      "domain": "other.example",
+      "name": "other"
+     },
+     {
+      "domain": "own.example",
+      "name": "Owner"
+     },
+     {
+      "domain": "sub.own.example",
+      "name": "x"
+     },
+     {
+      "domain": "",
+      "name": "Zoho"
+     }
+    ],
+    "own": "app.own.example"
+   },
+   "out": [
+    {
+     "domain": "rival.example",
+     "how": "link",
+     "evidence": "https://www.rival.example/pricing"
+    },
+    {
+     "domain": "Hubspot",
+     "how": "name",
+     "evidence": "Switching from Hubspot? Unlike salesforce, we're simple. Acmex is not Acme. See Ri"
+    },
+    {
+     "domain": "other.example",
+     "how": "link",
+     "evidence": "https://sub.other.example/x"
+    }
+   ]
+  },
+  {
+   "in": {
+    "text": "Acmex then Acme!",
+    "links": [],
+    "competitors": [
+     {
+      "domain": "",
+      "name": "acmex then"
+     },
+     {
+      "domain": "",
+      "name": "Acme!"
+     },
+     {
+      "domain": "",
+      "name": "Acme"
+     }
+    ],
+    "own": "x.example"
+   },
+   "out": [
+    {
+     "domain": "acmex then",
+     "how": "name",
+     "evidence": "Acmex then Acme!"
+    },
+    {
+     "domain": "Acme!",
+     "how": "name",
+     "evidence": "Acmex then Acme!"
+    }
+   ]
+  },
+  {
+   "in": {
+    "text": "Wir sind besser als Überflieger GmbH und überflieger.",
+    "links": [],
+    "competitors": [
+     {
+      "domain": "ueber.example",
+      "name": "Überflieger"
+     }
+    ],
+    "own": "x.example"
+   },
+   "out": [
+    {
+     "domain": "ueber.example",
+     "how": "name",
+     "evidence": "Wir sind besser als Überflieger GmbH und überflieger."
+    }
+   ]
+  }
+ ],
+ "complianceSignals": [
+  {
+   "in": {
+    "reading": {
+     "certifications": [
+      {
+       "name": "ISO 27001",
+       "evidence": "We are ISO 27001",
+       "url": "https://a.example/"
+      },
+      {
+       "name": "SOC 2",
+       "evidence": "SOC 2",
+       "url": "https://a.example/security"
+      }
+     ],
+     "securityTxt": "https://a.example/.well-known/security.txt",
+     "consentTools": [
+      "Cookiebot"
+     ],
+     "competitors": [
+      {
+       "domain": "rival.example",
+       "how": "link",
+       "evidence": "https://rival.example",
+       "url": "https://a.example/"
+      },
+      {
+       "domain": "Hubspot",
+       "how": "name",
+       "evidence": "from Hubspot",
+       "url": "https://a.example/"
+      }
+     ],
+     "pagesRead": 4
+    },
+    "prev": null,
+    "at": "2026-11-20T10:00:00.000Z"
+   },
+   "out": {
+    "signals": [
+     {
+      "kind": "compliance",
+      "title": "States ISO 27001 on their site",
+      "reason": "States ISO 27001",
+      "detail": {
+       "certification": "ISO 27001",
+       "evidence": "We are ISO 27001",
+       "verification": "observed",
+       "change": "listed"
+      },
+      "strength": 0.3,
+      "eventAt": "2026-11-20T10:00:00.000Z",
+      "source": "website",
+      "sourceUrl": "https://a.example/",
+      "dedupeKey": "cert:iso 27001"
+     },
+     {
+      "kind": "compliance",
+      "title": "States SOC 2 on their site",
+      "reason": "States SOC 2",
+      "detail": {
+       "certification": "SOC 2",
+       "evidence": "SOC 2",
+       "verification": "observed",
+       "change": "listed"
+      },
+      "strength": 0.3,
+      "eventAt": "2026-11-20T10:00:00.000Z",
+      "source": "website",
+      "sourceUrl": "https://a.example/security",
+      "dedupeKey": "cert:soc 2"
+     },
+     {
+      "kind": "competitor",
+      "title": "Links to your competitor rival.example on their site",
+      "reason": "Mentions competitor rival.example",
+      "detail": {
+       "competitor": "rival.example",
+       "how": "link",
+       "evidence": "https://rival.example",
+       "verification": "observed"
+      },
+      "strength": 0.45,
+      "eventAt": "2026-11-20T10:00:00.000Z",
+      "source": "website",
+      "sourceUrl": "https://a.example/",
+      "dedupeKey": "competitor:rival.example"
+     },
+     {
+      "kind": "competitor",
+      "title": "Names your competitor Hubspot on their site",
+      "reason": "Mentions competitor Hubspot",
+      "detail": {
+       "competitor": "Hubspot",
+       "how": "name",
+       "evidence": "from Hubspot",
+       "verification": "observed"
+      },
+      "strength": 0.45,
+      "eventAt": "2026-11-20T10:00:00.000Z",
+      "source": "website",
+      "sourceUrl": "https://a.example/",
+      "dedupeKey": "competitor:Hubspot"
+     }
+    ],
+    "state": {
+     "certs": [
+      "ISO 27001",
+      "SOC 2"
+     ],
+     "security_txt": true,
+     "consent": [
+      "Cookiebot"
+     ],
+     "competitors": [
+      "rival.example",
+      "Hubspot"
+     ],
+     "at": "2026-11-20T10:00:00.000Z"
+    }
+   }
+  },
+  {
+   "in": {
+    "reading": {
+     "certifications": [
+      {
+       "name": "ISO 27001",
+       "evidence": "We are ISO 27001",
+       "url": "https://a.example/"
+      },
+      {
+       "name": "SOC 2",
+       "evidence": "SOC 2",
+       "url": "https://a.example/security"
+      }
+     ],
+     "securityTxt": "https://a.example/.well-known/security.txt",
+     "consentTools": [
+      "Cookiebot"
+     ],
+     "competitors": [
+      {
+       "domain": "rival.example",
+       "how": "link",
+       "evidence": "https://rival.example",
+       "url": "https://a.example/"
+      },
+      {
+       "domain": "Hubspot",
+       "how": "name",
+       "evidence": "from Hubspot",
+       "url": "https://a.example/"
+      }
+     ],
+     "pagesRead": 4
+    },
+    "prev": {
+     "certs": [
+      "ISO 27001"
+     ],
+     "security_txt": false,
+     "consent": [],
+     "competitors": [
+      "Hubspot",
+      "c0.example",
+      "c1.example",
+      "c2.example",
+      "c3.example",
+      "c4.example",
+      "c5.example",
+      "c6.example",
+      "c7.example",
+      "c8.example",
+      "c9.example",
+      "c10.example",
+      "c11.example",
+      "c12.example",
+      "c13.example",
+      "c14.example",
+      "c15.example",
+      "c16.example",
+      "c17.example",
+      "c18.example",
+      "c19.example"
+     ],
+     "at": "x"
+    },
+    "at": "2026-11-27T10:00:00.000Z"
+   },
+   "out": {
+    "signals": [
+     {
+      "kind": "compliance",
+      "title": "Now states SOC 2 on their site",
+      "reason": "New: SOC 2",
+      "detail": {
+       "certification": "SOC 2",
+       "evidence": "SOC 2",
+       "verification": "observed",
+       "change": "added"
+      },
+      "strength": 0.55,
+      "eventAt": "2026-11-27T10:00:00.000Z",
+      "source": "website",
+      "sourceUrl": "https://a.example/security",
+      "dedupeKey": "cert:soc 2"
+     },
+     {
+      "kind": "compliance",
+      "title": "Published a security.txt (vulnerability disclosure contact)",
+      "reason": "Published a security.txt",
+      "detail": {
+       "change": "added",
+       "verification": "observed"
+      },
+      "strength": 0.4,
+      "eventAt": "2026-11-27T10:00:00.000Z",
+      "source": "website",
+      "sourceUrl": "https://a.example/.well-known/security.txt",
+      "dedupeKey": "security_txt:2026-11-27"
+     },
+     {
+      "kind": "compliance",
+      "title": "Added a cookie consent tool: Cookiebot",
+      "reason": "Added cookie consent (Cookiebot)",
+      "detail": {
+       "tool": "Cookiebot",
+       "change": "added",
+       "verification": "observed"
+      },
+      "strength": 0.4,
+      "eventAt": "2026-11-27T10:00:00.000Z",
+      "source": "website",
+      "sourceUrl": null,
+      "dedupeKey": "consent:cookiebot:2026-11-27"
+     },
+     {
+      "kind": "competitor",
+      "title": "Links to your competitor rival.example on their site",
+      "reason": "Mentions competitor rival.example",
+      "detail": {
+       "competitor": "rival.example",
+       "how": "link",
+       "evidence": "https://rival.example",
+       "verification": "observed"
+      },
+      "strength": 0.6,
+      "eventAt": "2026-11-27T10:00:00.000Z",
+      "source": "website",
+      "sourceUrl": "https://a.example/",
+      "dedupeKey": "competitor:rival.example"
+     }
+    ],
+    "state": {
+     "certs": [
+      "ISO 27001",
+      "SOC 2"
+     ],
+     "security_txt": true,
+     "consent": [
+      "Cookiebot"
+     ],
+     "competitors": [
+      "Hubspot",
+      "c0.example",
+      "c1.example",
+      "c2.example",
+      "c3.example",
+      "c4.example",
+      "c5.example",
+      "c6.example",
+      "c7.example",
+      "c8.example",
+      "c9.example",
+      "c10.example",
+      "c11.example",
+      "c12.example",
+      "c13.example",
+      "c14.example",
+      "c15.example",
+      "c16.example",
+      "c17.example",
+      "c18.example"
+     ],
+     "at": "2026-11-27T10:00:00.000Z"
+    }
+   }
+  },
+  {
+   "in": {
+    "reading": {
+     "certifications": [
+      {
+       "name": "ISO 27001",
+       "evidence": "We are ISO 27001",
+       "url": "https://a.example/"
+      },
+      {
+       "name": "SOC 2",
+       "evidence": "SOC 2",
+       "url": "https://a.example/security"
+      }
+     ],
+     "securityTxt": null,
+     "consentTools": [],
+     "competitors": [
+      {
+       "domain": "rival.example",
+       "how": "link",
+       "evidence": "https://rival.example",
+       "url": "https://a.example/"
+      },
+      {
+       "domain": "Hubspot",
+       "how": "name",
+       "evidence": "from Hubspot",
+       "url": "https://a.example/"
+      }
+     ],
+     "pagesRead": 4
+    },
+    "prev": {
+     "certs": [
+      "ISO 27001",
+      "SOC 2"
+     ],
+     "security_txt": true,
+     "consent": [
+      "Cookiebot"
+     ],
+     "competitors": [
+      "rival.example",
+      "Hubspot"
+     ],
+     "at": "x"
+    },
+    "at": "2026-11-27T10:00:00.000Z"
+   },
+   "out": {
+    "signals": [],
+    "state": {
+     "certs": [
+      "ISO 27001",
+      "SOC 2"
+     ],
+     "security_txt": false,
+     "consent": [],
+     "competitors": [
+      "rival.example",
+      "Hubspot"
+     ],
+     "at": "2026-11-27T10:00:00.000Z"
+    }
+   }
+  }
+ ],
+ "competitorToolSignals": [
+  {
+   "in": {
+    "tools": [
+     {
+      "name": "HubSpot CRM",
+      "vendor": null
+     },
+     {
+      "name": "Stripe",
+      "vendor": "Stripe, Inc."
+     },
+     {
+      "name": "Pipedrive"
+     }
+    ],
+    "competitors": [
+     {
+      "domain": "",
+      "name": "Hubspot"
+     },
+     {
+      "domain": "stripe.example",
+      "name": "Stripe Inc"
+     },
+     {
+      "domain": "x.example",
+      "name": "Pay"
+     },
+     {
+      "domain": "pipedrive.com",
+      "name": "pipedrive"
+     }
+    ],
+    "at": "2026-11-20T10:00:00.000Z"
+   },
+   "out": [
+    {
+     "kind": "competitor",
+     "title": "Uses HubSpot CRM, from your competitor Hubspot",
+     "reason": "Uses competitor's HubSpot CRM",
+     "detail": {
+      "competitor": "Hubspot",
+      "tool": "HubSpot CRM",
+      "how": "stack",
+      "verification": "observed"
+     },
+     "strength": 0.65,
+     "eventAt": "2026-11-20T10:00:00.000Z",
+     "source": "website",
+     "sourceUrl": null,
+     "dedupeKey": "competitor_tool:Hubspot:hubspotcrm"
+    },
+    {
+     "kind": "competitor",
+     "title": "Uses Stripe, from your competitor stripe.example",
+     "reason": "Uses competitor's Stripe",
+     "detail": {
+      "competitor": "stripe.example",
+      "tool": "Stripe",
+      "how": "stack",
+      "verification": "observed"
+     },
+     "strength": 0.65,
+     "eventAt": "2026-11-20T10:00:00.000Z",
+     "source": "website",
+     "sourceUrl": null,
+     "dedupeKey": "competitor_tool:stripe.example:stripe"
+    },
+    {
+     "kind": "competitor",
+     "title": "Uses Pipedrive, from your competitor pipedrive.com",
+     "reason": "Uses competitor's Pipedrive",
+     "detail": {
+      "competitor": "pipedrive.com",
+      "tool": "Pipedrive",
+      "how": "stack",
+      "verification": "observed"
+     },
+     "strength": 0.65,
+     "eventAt": "2026-11-20T10:00:00.000Z",
+     "source": "website",
+     "sourceUrl": null,
+     "dedupeKey": "competitor_tool:pipedrive.com:pipedrive"
+    }
+   ]
+  }
+ ],
+ "readCompliance": [
+  {
+   "in": {
+    "website": "a.example",
+    "competitors": [
+     {
+      "domain": "rival.example",
+      "name": "rival"
+     },
+     {
+      "domain": "",
+      "name": "Hubspot"
+     },
+     {
+      "domain": "a.example",
+      "name": "Acme Own"
+     }
+    ],
+    "answers": [
+     [
+      "https://a.example/robots.txt",
+      200,
+      "text/plain",
+      "User-agent: *\nDisallow: /private\nCrawl-delay: 1.5\n"
+     ],
+     [
+      "https://a.example/",
+      200,
+      "text/html; charset=utf-8",
+      "<html><head><script>var x = \"SOC 1\";</script><style>.a{content:\"PCI DSS\"}</style></head><body>\n<p>We are ISO/IEC 27001 certified &amp; hold Cyber&nbsp;Essentials Plus.</p><p>Teams switching from Hubspot love us.</p>\n<a href=\"/security#top\">Security</a> <a href=\"/security\">Security again</a> <a href=\"https://www.a.example/trust\">Trust</a> <a href=\"/compliance\">Compliance</a> <a href=\"https://other.example/security\">Theirs</a>\n<a href=\"https://www.rival.example/pricing\">Compare with Rival</a>\n<script src=\"https://consent.cookiebot.com/uc.js\"></script></body></html>"
+     ],
+     [
+      "https://a.example/security",
+      200,
+      "text/html",
+      "<html><body>SOC 2 Type II and ISO 27001.</body></html>"
+     ],
+     [
+      "https://www.a.example/trust",
+      200,
+      "text/html",
+      "<html><body>PCI-DSS level 1</body></html>"
+     ],
+     [
+      "https://a.example/.well-known/security.txt",
+      200,
+      "text/plain",
+      "Contact: mailto:security@a.example\n"
+     ]
+    ]
+   },
+   "out": {
+    "out": {
+     "certifications": [
+      {
+       "name": "ISO 27001",
+       "evidence": "We are ISO/IEC 27001 certified & hold Cyber Essentials Plus. Teams switching fro",
+       "url": "https://a.example/"
+      },
+      {
+       "name": "Cyber Essentials Plus",
+       "evidence": "We are ISO/IEC 27001 certified & hold Cyber Essentials Plus. Teams switching from Hubspot love us. Security Security ag",
+       "url": "https://a.example/"
+      },
+      {
+       "name": "SOC 2",
+       "evidence": "SOC 2 Type II and ISO 27001.",
+       "url": "https://a.example/security"
+      }
+     ],
+     "securityTxt": "https://a.example/.well-known/security.txt",
+     "consentTools": [
+      "Cookiebot"
+     ],
+     "competitors": [
+      {
+       "domain": "rival.example",
+       "how": "link",
+       "evidence": "https://www.rival.example/pricing",
+       "url": "https://a.example/"
+      },
+      {
+       "domain": "Hubspot",
+       "how": "name",
+       "evidence": "certified & hold Cyber Essentials Plus. Teams switching from Hubspot love us. Security Security again Trust Compliance Theirs Co",
+       "url": "https://a.example/"
+      }
+     ],
+     "pagesRead": 3
+    },
+    "requests": [
+     "https://a.example/robots.txt",
+     "https://a.example/",
+     "https://a.example/security",
+     "https://a.example/.well-known/security.txt"
+    ],
+    "sleeps": [
+     1500,
+     1500,
+     1500
+    ]
+   }
+  },
+  {
+   "in": {
+    "website": "https://a.example",
+    "competitors": [],
+    "answers": [
+     [
+      "https://a.example/robots.txt",
+      200,
+      "text/plain",
+      "User-agent: *\nDisallow: /"
+     ]
+    ]
+   },
+   "out": {
+    "out": {
+     "certifications": [],
+     "securityTxt": null,
+     "consentTools": [],
+     "competitors": [],
+     "pagesRead": 0
+    },
+    "requests": [
+     "https://a.example/robots.txt"
+    ],
+    "sleeps": []
+   }
+  },
+  {
+   "in": {
+    "website": "a.example",
+    "competitors": [],
+    "answers": [
+     [
+      "https://a.example/",
+      200,
+      "application/json",
+      "{}"
+     ]
+    ]
+   },
+   "out": {
+    "out": {
+     "certifications": [],
+     "securityTxt": null,
+     "consentTools": [],
+     "competitors": [],
+     "pagesRead": 1
+    },
+    "requests": [
+     "https://a.example/robots.txt",
+     "https://a.example/"
+    ],
+    "sleeps": []
+   }
+  },
+  {
+   "in": {
+    "website": "a.example",
+    "competitors": [],
+    "answers": [
+     [
+      "https://a.example/",
+      301,
+      "text/html",
+      ""
+     ]
+    ]
+   },
+   "out": {
+    "out": {
+     "certifications": [],
+     "securityTxt": null,
+     "consentTools": [],
+     "competitors": [],
+     "pagesRead": 2
+    },
+    "requests": [
+     "https://a.example/robots.txt",
+     "https://a.example/",
+     "https://a.example/.well-known/security.txt"
+    ],
+    "sleeps": [
+     1000
+    ]
+   }
+  },
+  {
+   "in": {
+    "website": "http://localhost:3000",
+    "competitors": [],
+    "answers": []
+   },
+   "out": {
+    "error": "Non-standard port blocked: 3000",
+    "requests": [],
+    "sleeps": []
+   }
+  },
+  {
+   "in": {
+    "website": "a.example",
+    "competitors": [],
+    "answers": [
+     [
+      "https://a.example/robots.txt",
+      500,
+      "text/plain",
+      ""
+     ]
+    ]
+   },
+   "out": {
+    "out": {
+     "certifications": [],
+     "securityTxt": null,
+     "consentTools": [],
+     "competitors": [],
+     "pagesRead": 0
+    },
+    "requests": [
+     "https://a.example/robots.txt"
+    ],
+    "sleeps": []
+   }
+  },
+  {
+   "in": {
+    "website": "a.example",
+    "competitors": [],
+    "answers": [
+     [
+      "https://a.example/",
+      200,
+      "text/html",
+      "<a href='/trust'>t</a> ISO 9001"
+     ],
+     [
+      "https://a.example/trust",
+      500,
+      "text/html",
+      "x"
+     ],
+     [
+      "https://a.example/.well-known/security.txt",
+      200,
+      "text/html",
+      "Contact: x"
+     ]
+    ]
+   },
+   "out": {
+    "out": {
+     "certifications": [
+      {
+       "name": "ISO 9001",
+       "evidence": "t ISO 9001",
+       "url": "https://a.example/"
+      }
+     ],
+     "securityTxt": null,
+     "consentTools": [],
+     "competitors": [],
+     "pagesRead": 3
+    },
+    "requests": [
+     "https://a.example/robots.txt",
+     "https://a.example/",
+     "https://a.example/trust",
+     "https://a.example/.well-known/security.txt"
+    ],
+    "sleeps": [
+     1000,
+     1000
+    ]
+   }
+  }
+ ]
+}

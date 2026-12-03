@@ -76,10 +76,43 @@ import { labelledTitles as needsLabelledTitles } from "../../../../packages/lead
 import { politeMap as needsPoliteMap } from "../../../../packages/leads/src/polite";
 // --- end intel2-E imports
 // --- intel2-F imports
+import { execRole as f2ExecRole, teamChanges as f2TeamChanges, teamExecs as f2TeamExecs, type TeamExec as F2TeamExec, type TeamState as F2TeamState } from "../../../../packages/leads/src/intel-sources/leadership";
+import { feedLinksFromHtml as f2FeedLinksFromHtml, feedSignals as f2FeedSignals, feedState as f2FeedState, type Feed as F2Feed } from "../../../../packages/leads/src/feeds";
+import {
+  cdxUrl as f2CdxUrl, contentText as f2ContentText, parseCdx as f2ParseCdx, readWayback as f2ReadWayback, summariseCaptures as f2SummariseCaptures, waybackDate as f2WaybackDate,
+  waybackSignals as f2WaybackSignals, waybackState as f2WaybackState, withoutSiteWide as f2WithoutSiteWide,
+  type Capture as F2Capture, type PageHistory as F2PageHistory, type PageText as F2PageText, type WatchedPage as F2WatchedPage,
+} from "../../../../packages/leads/src/wayback";
+import { readSitePages as f2ReadSitePages, runFeedsSource as f2RunFeedsSource } from "../../../../packages/leads/src/company-sources";
+import type { FetchLike as F2FetchLike } from "../../../../packages/leads/src/http";
+/** A recorded answer: [part of the URL, status, body, content type]; the first that matches answers, else 404. */
+type F2Answer = [string, number, string, string];
+const f2Fetch = (answers: F2Answer[]) => {
+  const requests: string[] = [];
+  const fetch = (async (url: string) => {
+    requests.push(String(url));
+    const a = answers.find(([k]) => String(url).includes(k));
+    return new Response(a ? a[2] : "", { status: a ? a[1] : 404, headers: { "content-type": a ? a[3] : "text/plain" } });
+  }) as unknown as F2FetchLike;
+  return { fetch, requests };
+};
 // --- end intel2-F imports
 // --- intel2-G imports
+import {
+  accountIsCompany as ghAccountIsCompany, contributorCount as ghContributorCount, githubCandidates as ghCandidates, githubSignals as ghSignals, githubState as ghState, githubTech as ghTech,
+  parseAccount as ghParseAccount, parseRepos as ghParseRepos, readGitHub as ghRead, summariseRepos as ghSummariseRepos, topLanguages as ghTopLanguages,
+  type GitHubAccount, type GitHubCandidate, type GitHubReading, type GitHubRepo, type GitHubState,
+} from "../../../../packages/leads/src/github-org";
+import {
+  competitorMentions as cpCompetitorMentions, competitorToolSignals as cpCompetitorToolSignals, complianceSignals as cpComplianceSignals, detectCertifications as cpDetectCertifications,
+  isSecurityTxt as cpIsSecurityTxt, readCompliance as cpReadCompliance, type ComplianceReading, type ComplianceState,
+} from "../../../../packages/leads/src/intel-sources/compliance";
 // --- end intel2-G imports
 // --- intel2-H imports
+import { snapshotSite as h2SnapshotSite } from "../../../../packages/leads/src/watch";
+import { websiteBoard as h2WebsiteBoard } from "../../../../packages/leads/src/hiring";
+import { hostOf as h2HostOf } from "../../../../packages/leads/src/pattern";
+import type { FetchLike as H2FetchLike } from "../../../../packages/leads/src/http";
 // --- end intel2-H imports
 import { fairOrder } from "../../../../packages/outreach/src/index";
 // --- native-intel-B: infra_check, funding_search and digital_estimates (infra.json, form-d.json, digital.json).
@@ -406,14 +439,142 @@ const FUNCTIONS: Record<string, Record<string, (input: never) => unknown>> = {
   // --- end intel2-E
   // --- intel2-F (merged into intent-watch.json / watch-signals.json at the end)
   "intel2-f.json": {
+    execRole: (titles: string[]) => titles.map((t) => f2ExecRole(t)),
+    teamExecs: (i: { people: { name: string; role: string | null }[]; domain: string }) => f2TeamExecs(i.people, i.domain),
+    teamChanges: (i: { prev: F2TeamState | null; now: F2TeamExec[]; at: string; url: string | null; peopleNow: number }) => f2TeamChanges(i.prev, i.now, { at: i.at, url: i.url, peopleNow: i.peopleNow }),
+    feedLinksFromHtml: (i: { html: string; url: string }) => f2FeedLinksFromHtml(i.html, i.url),
+    feedSignals: (i: { feeds: F2Feed[]; prev: { latest: string | null } | null; now: string }) => f2FeedSignals(i.feeds, i.prev, { now: Date.parse(i.now) }),
+    feedState: (i: { feeds: F2Feed[]; at: string }) => f2FeedState(i.feeds, i.at),
+    waybackDate: (xs: string[]) => xs.map(f2WaybackDate),
+    cdxUrl: (i: { url: string; now: string }) => f2CdxUrl(i.url, Date.parse(i.now)),
+    parseCdx: (body: string) => orError(() => f2ParseCdx(body)),
+    summariseCaptures: (i: { kind: F2WatchedPage; url: string; caps: F2Capture[] }) => f2SummariseCaptures(i.kind, i.url, i.caps),
+    contentText: (html: string) => f2ContentText(html),
+    withoutSiteWide: (i: { page: F2PageText; home: F2PageText | null }) => f2WithoutSiteWide(i.page, i.home),
+    waybackSignals: (i: { histories: F2PageHistory[]; now: string; team: { before: number; after: number; since: string } | null }) => f2WaybackSignals(i.histories, { now: Date.parse(i.now), team: i.team }),
+    waybackState: (i: { histories: F2PageHistory[]; team: { before: number; after: number; since: string } | null; at: string }) => f2WaybackState(i.histories, i.team, i.at),
+    readWayback: async (i: { pages: Record<F2WatchedPage, string | null>; teamPeopleNow: number | null; prev: Record<string, unknown> | null; now: string; answers: F2Answer[] }) => {
+      const { fetch, requests } = f2Fetch(i.answers);
+      try {
+        return { out: await f2ReadWayback(i.pages, { fetch, now: () => Date.parse(i.now), teamPeopleNow: i.teamPeopleNow, prev: i.prev as never }), requests };
+      } catch (e) {
+        return { error: (e as Error).message, requests };
+      }
+    },
+    readSitePages: async (i: { website: string; answers: F2Answer[]; check: string[] }) => {
+      const { fetch, requests } = f2Fetch(i.answers);
+      const sleeps: number[] = [];
+      try {
+        const { isAllowed, ...site } = await f2ReadSitePages(i.website, { fetch, sleep: async (ms) => void sleeps.push(ms) });
+        return { site, allowed: i.check.map((u) => isAllowed!(u)), requests, sleeps };
+      } catch (e) {
+        return { error: (e as Error).message, requests, sleeps };
+      }
+    },
+    runFeedsSource: async (i: { site: { domain: string; homeUrl: string | null; homeHtml: string | null; feeds: string[]; robotsKnown: boolean; disallowed: string[] }; prev: Record<string, unknown> | null; now: string; answers: F2Answer[] }) => {
+      const { fetch, requests } = f2Fetch(i.answers);
+      const origin = i.site.homeUrl ? new URL(i.site.homeUrl).origin : null;
+      const site = {
+        domain: i.site.domain,
+        homeUrl: i.site.homeUrl,
+        homeHtml: i.site.homeHtml,
+        feeds: i.site.feeds,
+        pages: {},
+        ...(i.site.robotsKnown ? { isAllowed: (url: string) => !origin || !url.startsWith(origin) || !i.site.disallowed.some((p) => url === `${origin}${p}`) } : {}),
+      };
+      try {
+        const r = await f2RunFeedsSource(site, i.prev ?? undefined, { fetch, now: () => Date.parse(i.now) });
+        return { signals: r.signals, state: r.state, requests };
+      } catch (e) {
+        return { error: (e as Error).message, requests };
+      }
+    },
   },
   // --- end intel2-F
   // --- intel2-G (merged into intent-watch.json / watch-signals.json at the end)
   "intel2-g.json": {
+    githubCandidates: (links: string[]) => ghCandidates(links),
+    parseAccount: (bodies: unknown[]) => bodies.map((b) => ghParseAccount(b)),
+    parseRepos: (body: unknown) => ghParseRepos(body),
+    contributorCount: (xs: { status: number; body: unknown; link: string | null }[]) => xs.map((a) => ghContributorCount(a)),
+    accountIsCompany: (xs: { account: GitHubAccount; candidate: GitHubCandidate; company: { domain: string; name?: string | null } }[]) => xs.map((x) => ghAccountIsCompany(x.account, x.candidate, x.company)),
+    topLanguages: (repos: GitHubRepo[]) => ghTopLanguages(repos),
+    summariseRepos: (i: { account: GitHubAccount; repos: GitHubRepo[]; now: number }) => ghSummariseRepos(i.account, i.repos, i.now),
+    githubSignals: (i: { reading: GitHubReading; prev: GitHubState | null; now: number }) => ghSignals(i.reading, i.prev, { now: i.now }),
+    githubState: (i: { reading: GitHubReading | null; prev: GitHubState | null; at: string }) => ghState(i.reading, i.prev, i.at),
+    githubTech: (r: GitHubReading) => ghTech(r),
+    // GitHub's API answered from the fixture (by exact address); no cache, so the hour's limit isn't remembered.
+    readGitHub: async (i: { links: string[]; company: { domain: string; name: string | null }; now: number; answers: [string, number, Record<string, string>, string][] }) => {
+      const requests: string[] = [];
+      const fetch = (async (url: string) => {
+        requests.push(String(url));
+        const a = i.answers.find(([u]) => u === String(url));
+        return new Response(a ? a[3] : "", { status: a ? a[1] : 404, headers: a ? a[2] : {} });
+      }) as unknown as FetchLike;
+      try {
+        return { out: await ghRead(i.links, i.company, { fetch, now: () => i.now }), requests };
+      } catch (e) {
+        return { error: (e as Error).message, requests };
+      }
+    },
+    detectCertifications: (i: { text: string; url: string }) => cpDetectCertifications(i.text, i.url),
+    isSecurityTxt: (xs: { body: string; contentType: string | null }[]) => xs.map((x) => cpIsSecurityTxt(x.body, x.contentType ?? undefined)),
+    competitorMentions: (i: { text: string; links: { href: string }[]; competitors: { domain: string; name: string }[]; own: string }) => cpCompetitorMentions(i.text, i.links, i.competitors, i.own),
+    complianceSignals: (i: { reading: ComplianceReading; prev: ComplianceState | null; at: string }) => cpComplianceSignals(i.reading, i.prev, { at: i.at }),
+    competitorToolSignals: (i: { tools: { name: string; vendor?: string | null }[]; competitors: { domain: string; name: string }[]; at: string }) => cpCompetitorToolSignals(i.tools, i.competitors, { at: i.at }),
+    // The site answered from the fixture (by exact address, with a content type); the waits recorded.
+    readCompliance: async (i: { website: string; competitors: { domain: string; name: string }[]; answers: [string, number, string, string][] }) => {
+      const requests: string[] = [];
+      const sleeps: number[] = [];
+      const fetch = (async (url: string) => {
+        requests.push(String(url));
+        const a = i.answers.find(([u]) => u === String(url));
+        return new Response(a ? a[3] : "", { status: a ? a[1] : 404, headers: { "content-type": a ? a[2] : "text/plain" } });
+      }) as unknown as FetchLike;
+      try {
+        return { out: await cpReadCompliance(i.website, i.competitors, { fetch, sleep: async (ms) => void sleeps.push(ms) }), requests, sleeps };
+      } catch (e) {
+        return { error: (e as Error).message, requests, sleeps };
+      }
+    },
   },
   // --- end intel2-G
   // --- intel2-H (merged into intent-watch.json / watch-signals.json at the end)
   "intel2-h.json": {
+    // A scripted snapshotSite run: answers by exact address (404 otherwise), the waits, the requests and what onHome got.
+    snapshotSite: async (i: { url: string; answers: [string, number, Record<string, string>, string][]; rendered: [string, string, string][] | null }) => {
+      const requests: string[] = [];
+      const waits: number[] = [];
+      let onHome: unknown = null;
+      const fetch = (async (url: string, init?: RequestInit) => {
+        requests.push(`${init?.method ?? "GET"} ${url}`);
+        const a = i.answers.find(([k]) => k === url);
+        return new Response(a ? a[3] : "", { status: a ? a[1] : 404, headers: a ? a[2] : { "content-type": "text/html" } });
+      }) as unknown as H2FetchLike;
+      const rendered = i.rendered;
+      const render = rendered
+        ? async (url: string) => {
+            const r = rendered.find(([k]) => k === url);
+            return r ? { html: r[1], url: r[2] } : null;
+          }
+        : null;
+      try {
+        const out = await h2SnapshotSite(i.url, {
+          fetch,
+          sleep: async (ms) => void waits.push(ms),
+          render,
+          onHome: (html, headers) => {
+            onHome = { length: html.length, headers };
+          },
+        });
+        return { out: JSON.parse(JSON.stringify(out)), requests, waits, onHome };
+      } catch (e) {
+        return { error: (e as Error).message, requests, waits };
+      }
+    },
+    websiteBoard: (url: string) => h2WebsiteBoard(url),
+    // watch-signals.ts makeWatchSignals keyOf.
+    watchKey: (t: { domain: string | null; website: string }) => (t.domain ? h2HostOf(t.domain) : t.website).toLowerCase(),
   },
   // --- end intel2-H
   // --- native-intel-D
