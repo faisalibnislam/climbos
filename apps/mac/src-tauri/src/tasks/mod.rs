@@ -312,6 +312,10 @@ pub const TASKS: &[(&str, TaskFn)] = &[
     // --- native-misc2 social
     // Scheduled social posts (apps/worker/src/tasks/publish-posts.ts with @climbos/social; Bluesky's OAuth session in Rust).
     ("publish_due_posts", social::publish_due_posts),
+    // --- native-enrich-profiles
+    ("company_profile", profiles::company_profile),
+    ("profile_suggest", profiles::profile_suggest),
+    // --- end native-enrich-profiles
     // --- end native-misc2 social
 ];
 
