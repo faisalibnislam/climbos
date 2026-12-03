@@ -16,12 +16,13 @@ use std::time::{Duration, Instant};
 use fancy_regex::Regex;
 use serde_json::{json, Map, Value};
 
-use super::cloud::{CloudBudget, Hold, LimitError, LimitScope};
+use super::cloud::{classify, CloudBudget, ErrorKind, Guarded, Hold, LimitError, LimitScope};
+use super::local::{LocalAi, Route};
 use super::data::{fence_data, looks_like_injection, TokenUsage};
 use super::models::Provider;
 use super::prices::{cost_of, price_of};
 use super::provider::{CallOptions, Model, Msg, OnText, ToolCall, ToolResult, ToolSpec};
-use super::run::{run_ai_with, Messages, Outcome, RunOpts, RunResult};
+use super::run::{attempt, Failure, Messages, Outcome, Ports, RunOpts, RunResult};
 use super::models::Tier;
 use crate::api::jobs::Abort;
 use crate::api::BoxFuture;
@@ -311,6 +312,8 @@ pub const LIMIT_CHARS: usize = 80_000;
 pub const LIMIT_TOOLS: usize = 48;
 pub const LIMIT_TOOL_CHARS: usize = 24_000;
 pub const LIMIT_OUTPUT_TOKENS: u32 = 900;
+/// One assistant message's replay (provider.rs): Gemini signatures and Anthropic thinking run to a few kilobytes.
+pub const LIMIT_REPLAY_CHARS: usize = 120_000;
 
 fn tool_name_ok(n: &str) -> bool {
     let b = n.as_bytes();
@@ -352,12 +355,17 @@ pub fn parse_step_request(body: &Value) -> Result<StepRequest, String> {
                 let calls: Vec<Value> = m["toolCalls"].as_array().map(|a| a.iter().filter(|c| c["id"].is_string() && tool_name_ok(&text(&c["name"]))).cloned().collect()).unwrap_or_default();
                 let t = text(&m["text"]);
                 chars += len16(&t) + len16(&json!(calls).to_string());
-                if calls.is_empty() {
-                    messages.push(json!({ "role": "assistant", "text": t }));
+                let mut out = if calls.is_empty() {
+                    json!({ "role": "assistant", "text": t })
                 } else {
                     let calls: Vec<Value> = calls.iter().map(|c| json!({ "id": utf16_cut(&text(&c["id"]), 80), "name": c["name"], "input": if c["input"].is_null() { json!({}) } else { c["input"].clone() } })).collect();
-                    messages.push(json!({ "role": "assistant", "text": t, "toolCalls": calls }));
+                    json!({ "role": "assistant", "text": t, "toolCalls": calls })
+                };
+                // What the provider needs back unchanged (provider.rs checks it still matches before using it).
+                if let Some(r) = m.get("replay").filter(|r| r["provider"].is_string() && r["model"].is_string() && r.to_string().len() <= LIMIT_REPLAY_CHARS) {
+                    out["replay"] = r.clone();
                 }
+                messages.push(out);
             }
             Some("tool") => {
                 let results: Vec<Value> = m["results"].as_array().map(|a| a.iter().filter(|r| r["id"].is_string() && tool_name_ok(&text(&r["name"]))).cloned().collect()).unwrap_or_default();
@@ -374,6 +382,13 @@ pub fn parse_step_request(body: &Value) -> Result<StepRequest, String> {
     }
     if messages[0]["role"] != "user" {
         return Err("A conversation starts with the person's message.".into());
+    }
+    // Only the turn in progress (after the person's last message) needs its replays; older ones are dropped.
+    let last_user = messages.iter().rposition(|m| m["role"] == "user").unwrap_or(0);
+    for m in messages.iter_mut().take(last_user) {
+        if let Some(o) = m.as_object_mut() {
+            o.remove("replay");
+        }
     }
     let mut tools = Vec::new();
     if let Some(list) = body.get("tools").and_then(Value::as_array) {
@@ -405,6 +420,7 @@ pub fn to_model_messages(messages: &[Value]) -> Vec<Msg> {
             Some("assistant") => Msg::Assistant {
                 text: m["text"].as_str().unwrap_or("").into(),
                 tool_calls: m["toolCalls"].as_array().map(|a| a.iter().map(|c| ToolCall { id: c["id"].as_str().unwrap_or("").into(), name: c["name"].as_str().unwrap_or("").into(), input: c["input"].clone() }).collect()).unwrap_or_default(),
+                replay: m.get("replay").filter(|r| r.is_object()).cloned(),
             },
             _ => Msg::Tool(m["results"].as_array().map(|a| a.iter().map(|r| ToolResult { id: r["id"].as_str().unwrap_or("").into(), name: r["name"].as_str().unwrap_or("").into(), output: fenced_output(r["output"].as_str().unwrap_or("")) }).collect()).unwrap_or_default()),
         })
@@ -413,8 +429,27 @@ pub fn to_model_messages(messages: &[Value]) -> Vec<Msg> {
 
 /// One step: streams text to `on_text`; the text, tool calls, usage and cost.
 pub async fn run_step(model: Arc<dyn Model>, request: &StepRequest, on_text: Option<OnText>, abort: Abort) -> Outcome {
-    let safe = mask_one_way(&json!({ "messages": request.messages, "page": request.page }));
-    let messages: Vec<Value> = safe["messages"].as_array().cloned().unwrap_or_default();
+    // Replays go back to the provider byte for byte, so they skip the masking (they hold only what the model wrote
+    // from masked text; provider.rs uses one only while it still matches the masked message).
+    let replays: Vec<Option<Value>> = request.messages.iter().map(|m| m.get("replay").cloned()).collect();
+    let bare: Vec<Value> = request
+        .messages
+        .iter()
+        .map(|m| {
+            let mut m = m.clone();
+            if let Some(o) = m.as_object_mut() {
+                o.remove("replay");
+            }
+            m
+        })
+        .collect();
+    let safe = mask_one_way(&json!({ "messages": bare, "page": request.page }));
+    let mut messages: Vec<Value> = safe["messages"].as_array().cloned().unwrap_or_default();
+    for (m, r) in messages.iter_mut().zip(replays) {
+        if let Some(r) = r {
+            m["replay"] = r;
+        }
+    }
     let opts = CallOptions {
         system: Some(system_prompt(safe["page"].as_str(), request.role.as_deref())),
         messages: to_model_messages(&messages),
@@ -429,7 +464,7 @@ pub async fn run_step(model: Arc<dyn Model>, request: &StepRequest, on_text: Opt
             let cost = cost_of(price_of(provider, &model_id), g.usage.input_tokens, g.usage.output_tokens);
             Outcome::Ok {
                 usage: g.usage,
-                output: json!({ "text": g.text, "toolCalls": g.tool_calls, "finishReason": g.finish_reason, "usage": g.usage, "costUsd": cost, "provider": provider.name(), "model": model_id }),
+                output: json!({ "text": g.text, "toolCalls": g.tool_calls, "finishReason": g.finish_reason, "usage": g.usage, "costUsd": cost, "provider": provider.name(), "model": model_id, "replay": g.replay }),
             }
         }
         Err(e) => Outcome::Failed { reason: format!("call failed: {}", e.message), usage: TokenUsage::default(), failure: super::run::Failure::ProviderError },
@@ -481,6 +516,124 @@ impl CloudBudget for Arc<Watched> {
     }
 }
 
+// ------------------------------------------------------------------------------------------------ the models a step tries
+
+/// One model a step may try (assistant_settings.rs step_candidates).
+pub struct Candidate {
+    pub provider: Provider,
+    pub model_id: String,
+    /// The workspace's own key (for the run record).
+    pub own: bool,
+    /// "main", "backup", or "chain" when Admin › Assistant has no model saved.
+    pub role: &'static str,
+    /// The model with its key: Ok(None) when there is no key, Err when it couldn't be read.
+    pub model: Result<Option<Arc<dyn Model>>, String>,
+}
+
+/// The local feature whose model stands in for the assistant when the cloud can't answer: it answers in text only
+/// (no tools), free, on this Mac.
+pub const LOCAL_STANDIN: &str = "advisor_ask";
+
+fn cut(s: &str, n: usize) -> String {
+    s.chars().take(n).collect()
+}
+
+/// One assistant step: the main model, then the backup on any failure (a different provider is fine), then this
+/// Mac's local model when both failed or no key is set. Each cloud attempt is its own recorded run, held to the team
+/// budget and the daily AI cap; a team limit stops the step (the backup would hit it too).
+pub async fn run_assistant(ports: &dyn Ports, candidates: Vec<Candidate>, local: Option<Arc<dyn LocalAi>>, budget: super::CloudBudgetRef, o: &RunOpts, abort: &Abort) -> RunResult {
+    let record = |e: Value| {
+        let mut e = e;
+        e["feature"] = json!(o.feature);
+        e["workspaceId"] = json!(o.workspace_id);
+        ports.record(e)
+    };
+    let mut tried = false;
+    let mut last: Option<String> = None;
+    for c in candidates {
+        if abort.is_aborted() {
+            break;
+        }
+        let (provider, model_id) = (c.provider, c.model_id.clone());
+        let inner = match c.model {
+            Ok(Some(m)) => m,
+            Ok(None) => {
+                record(json!({ "kind": "cloud_attempt", "provider": provider.name(), "model": model_id, "outcome": "skipped", "reason": "no_key", "detail": c.role })).await;
+                continue;
+            }
+            Err(e) => {
+                eprintln!("[ai] key could not be read: {e}");
+                record(json!({ "kind": "cloud_attempt", "provider": provider.name(), "model": model_id, "outcome": "skipped", "reason": "key_unreadable", "detail": c.role })).await;
+                last = Some(o.messages.unavailable.clone());
+                continue;
+            }
+        };
+        tried = true;
+        let guarded = Arc::new(Guarded::new(inner, budget.clone()));
+        let t0 = Instant::now();
+        let done = match attempt(ports, o, provider.name(), &model_id, c.own, guarded.clone(), None).await {
+            Ok(d) => d,
+            Err(e) => return RunResult::Err(e),
+        };
+        let meter = guarded.meter();
+        let kind = match &done.outcome {
+            Outcome::Ok { .. } => None,
+            Outcome::Failed { failure, .. } => Some(match &meter.error {
+                Some(e) => classify(e),
+                None if *failure == Failure::ProviderError => ErrorKind::Other,
+                None => ErrorKind::Rejected,
+            }),
+        };
+        let u = done.outcome.usage();
+        let detail = match &done.outcome {
+            Outcome::Failed { reason, .. } => json!(cut(&format!("{}: {reason}", c.role), 300)),
+            _ => json!(c.role),
+        };
+        record(json!({
+            "kind": "cloud_attempt", "provider": provider.name(), "model": model_id, "outcome": if kind.is_none() { "succeeded" } else { "failed" },
+            "reason": kind.map(ErrorKind::name), "detail": detail, "ms": t0.elapsed().as_millis() as u64,
+            "inputTokens": if meter.input_tokens > 0 { meter.input_tokens } else { u.input_tokens },
+            "outputTokens": if meter.output_tokens > 0 { meter.output_tokens } else { u.output_tokens },
+            "costUsd": (meter.usd * 1e6).round() / 1e6, "runId": done.run_id,
+        }))
+        .await;
+        if done.refunded.is_none() {
+            return RunResult::Err(o.messages.not_saved.clone());
+        }
+        let (reason, failure) = match done.outcome {
+            Outcome::Ok { output, .. } => return RunResult::Ok { output, run_id: done.run_id },
+            Outcome::Failed { reason, failure, .. } => (reason, failure),
+        };
+        let kind = kind.unwrap_or(ErrorKind::Rejected);
+        eprintln!("[ai] {} failed on {} {} ({}): {}", o.feature, provider.name(), model_id, kind.name(), cut(&reason, 200));
+        if matches!(kind, ErrorKind::TotalLimit | ErrorKind::NoBudget) {
+            return RunResult::Err(meter.error.map(|e| e.message).unwrap_or_else(|| o.messages.unavailable.clone()));
+        }
+        last = Some(o.messages.failure_text(failure == Failure::ProviderError));
+    }
+    // This Mac's model, text only, when the cloud couldn't answer.
+    if let (Some(local), false) = (&local, abort.is_aborted()) {
+        if let Route::Local { model, .. } = local.route(LOCAL_STANDIN).await {
+            let t0 = Instant::now();
+            let done = match attempt(ports, o, "local", &model, false, local.model(&model, LOCAL_STANDIN), None).await {
+                Ok(d) => d,
+                Err(e) => return RunResult::Err(e),
+            };
+            let ok = matches!(done.outcome, Outcome::Ok { .. });
+            let u = done.outcome.usage();
+            record(json!({ "kind": "local", "model": model, "outcome": if ok { "succeeded" } else { "failed" }, "detail": "assistant stand-in", "ms": t0.elapsed().as_millis() as u64, "inputTokens": u.input_tokens, "outputTokens": u.output_tokens, "costUsd": 0, "runId": done.run_id })).await;
+            if done.refunded.is_none() {
+                return RunResult::Err(o.messages.not_saved.clone());
+            }
+            if let Outcome::Ok { mut output, .. } = done.outcome {
+                output["local"] = json!(true);
+                return RunResult::Ok { output, run_id: done.run_id };
+            }
+        }
+    }
+    RunResult::Err(last.unwrap_or_else(|| if tried { o.messages.unavailable.clone() } else { o.messages.no_cloud.clone().unwrap_or_else(|| o.messages.off.clone()) }))
+}
+
 // ------------------------------------------------------------------------------------------------ the steps
 
 const KEEP: Duration = Duration::from_secs(120);
@@ -509,7 +662,7 @@ fn sweep() {
 }
 
 /// Starts a step (can_edit_workspace was checked by the caller). Its id.
-pub fn start_step(who: &str, ports: Arc<dyn super::run::Ports>, budget: super::CloudBudgetRef, request: StepRequest, workspace_id: &str) -> Result<String, (u16, String)> {
+pub fn start_step(who: &str, ports: Arc<dyn Ports>, budget: super::CloudBudgetRef, request: StepRequest, workspace_id: &str, candidates: Vec<Candidate>, local: Option<Arc<dyn LocalAi>>) -> Result<String, (u16, String)> {
     sweep();
     let running = with_steps(|m| m.values().filter(|s| s.owner == who && !s.done).count());
     if running >= MAX_RUNNING_PER_PERSON {
@@ -542,8 +695,9 @@ pub fn start_step(who: &str, ports: Arc<dyn super::run::Ports>, budget: super::C
         let mut messages = Messages::for_feature("assistant_chat");
         messages.off = ASSISTANT_OFF_MESSAGE.into();
         messages.no_cloud = Some(ASSISTANT_OFF_MESSAGE.into());
-        // Never local: the chat is cheap cloud always (the heavy work goes to local models through tools).
-        let out = run_ai_with(ports.as_ref(), None, budget, RunOpts { feature: "assistant_chat".into(), target: Some("assistant".into()), tier: Tier::Rewrite, call, messages, workspace_id: Some(ws) }).await;
+        // The chosen cloud model first; this Mac's model only when the cloud fails or has no key.
+        let opts = RunOpts { feature: "assistant_chat".into(), target: Some("assistant".into()), tier: Tier::Rewrite, call, messages, workspace_id: Some(ws) };
+        let out = run_assistant(ports.as_ref(), candidates, local, budget, &opts, &abort).await;
         let limit = watched.and_then(|w| w.hit.lock().unwrap_or_else(|e| e.into_inner()).clone());
         let aborted = abort.is_aborted();
         let answer = match out {

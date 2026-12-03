@@ -21,6 +21,7 @@ pub fn register(r: &mut Router) {
     r.any("/__climbos/ai/run", run);
     r.any("/__climbos/ai/status", status);
     r.prefix("/__climbos/ai/assistant/", assistant_api);
+    super::assistant_settings::register(r);
 }
 
 pub fn refuse(status: u16, text: &str) -> Reply {
@@ -42,7 +43,7 @@ pub fn deps(ctx: &Ctx) -> (Option<ModelMaker>, CloudBudgetRef) {
 }
 
 /// This Mac's local models: a test's stand-in (set on the context), else the app's.
-fn local_for(ctx: &Ctx) -> Option<Arc<dyn super::local::LocalAi>> {
+pub fn local_for(ctx: &Ctx) -> Option<Arc<dyn super::local::LocalAi>> {
     ctx.ext::<Arc<dyn super::local::LocalAi>>("local").map(|l| (*l).clone()).or_else(local_ai)
 }
 
@@ -175,7 +176,9 @@ async fn assistant_api(req: Request) -> Result<Reply, ApiError> {
             }
             let (make_model, budget) = deps(&req.ctx);
             let ports = Arc::new(WorkspacePorts::new(req.ctx.clone(), &ws, &who, make_model));
-            match assistant::start_step(&who, ports, budget, request, &ws) {
+            // Admin › Assistant's main and backup models (else the team's chain), then this Mac's local model.
+            let candidates = super::assistant_settings::step_candidates(&req.ctx, &ports, &ws).await;
+            match assistant::start_step(&who, ports, budget, request, &ws, candidates, local_for(&req.ctx)) {
                 Ok(id) => Ok(Reply::ok(json!({ "stepId": id }))),
                 Err((status, text)) => Ok(refuse(status, &text)),
             }

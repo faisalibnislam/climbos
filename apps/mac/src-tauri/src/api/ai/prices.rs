@@ -25,6 +25,18 @@ pub fn price_of(provider: Provider, model: &str) -> ModelPrice {
         (Provider::Openai, "gpt-5.4-mini") => p(0.75, 4.5),
         (Provider::Openai, "gpt-5.4") => p(2.5, 15.0),
         (Provider::Google, "gemini-3.5-flash-lite") => p(0.3, 2.5),
+        // The assistant's curated models (assistant_models.json; checked 2026-12-03 on each provider's model page,
+        // Gemini's from OpenRouter's pass-through prices where Google's page shows none).
+        (Provider::Anthropic, "claude-opus-5-5") | (Provider::Openrouter, "anthropic/claude-opus-5.5") => p(4.0, 20.0),
+        (Provider::Openrouter, "anthropic/claude-haiku-5.5") => HAIKU,
+        (Provider::Openrouter, "anthropic/claude-sonnet-5.5") => SONNET,
+        (Provider::Openai, "gpt-6-luna") | (Provider::Openrouter, "openai/gpt-6-luna") => p(0.1, 0.5),
+        (Provider::Openai, "gpt-6.1-terra") => p(1.0, 5.0),
+        (Provider::Openai, "gpt-6.2-sol") | (Provider::Openrouter, "openai/gpt-6.2-sol") => p(2.0, 10.0),
+        (Provider::Google, "gemini-3.8-flash") | (Provider::Openrouter, "google/gemini-3.8-flash") => p(0.75, 3.75),
+        (Provider::Google, "gemini-4-neon") | (Provider::Openrouter, "google/gemini-4-neon") => p(3.0, 15.0),
+        (Provider::Google, "gemini-4-carbon") => p(4.0, 20.0),
+        (Provider::Openrouter, "deepseek/deepseek-v4-flash") => p(0.07, 0.5),
         (Provider::Local, _) => p(0.0, 0.0),
         _ => HIGHEST,
     }

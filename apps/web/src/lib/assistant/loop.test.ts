@@ -4,12 +4,12 @@
 // tries to give orders can't act on its own, undo, and the step limit.
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import type { StepAnswer, StepRequest, ToolCallWire } from "@climbos/plan/assistant";
+import type { StepAnswer, StepReplay, StepRequest, ToolCallWire } from "@climbos/plan/assistant";
 import { AssistantSession, MAX_STEPS, type StepTransport } from "./loop";
 import { contextFromRoute } from "./page-context";
 import { defineTool, registry, type AssistantTool, type ToolCtx } from "./registry";
 
-type Turn = { text?: string; calls?: ToolCallWire[] } | ((req: StepRequest) => { text?: string; calls?: ToolCallWire[] });
+type Turn = { text?: string; calls?: ToolCallWire[]; replay?: StepReplay } | ((req: StepRequest) => { text?: string; calls?: ToolCallWire[]; replay?: StepReplay });
 
 function scripted(turns: Turn[]) {
   const requests: StepRequest[] = [];
@@ -20,7 +20,7 @@ function scripted(turns: Turn[]) {
       if (!t) return { ok: false, error: "no more turns" } satisfies StepAnswer;
       const r = typeof t === "function" ? t(req) : t;
       if (r.text) for (const w of r.text.split(/(?<= )/)) onText(w);
-      return { ok: true, runId: "run", result: { text: r.text ?? "", toolCalls: r.calls ?? [], finishReason: r.calls?.length ? "tool-calls" : "stop", usage: { inputTokens: 100, outputTokens: 10 }, costUsd: 0.001, provider: "anthropic", model: "claude-haiku-5-5" } };
+      return { ok: true, runId: "run", result: { text: r.text ?? "", toolCalls: r.calls ?? [], finishReason: r.calls?.length ? "tool-calls" : "stop", usage: { inputTokens: 100, outputTokens: 10 }, costUsd: 0.001, provider: "anthropic", model: "claude-haiku-5-5", ...(r.replay ? { replay: r.replay } : {}) } };
     },
   };
   return { transport, requests };
@@ -70,6 +70,15 @@ function session(turns: Turn[], role: ToolCtx["role"] = "member", audit = vi.fn(
 const call = (name: string, input: unknown = {}, id = `c-${name}`): ToolCallWire => ({ id, name, input });
 
 describe("the loop", () => {
+  it("sends each step's replay back unchanged on the next step of the turn (Gemini's thought signatures)", async () => {
+    const replay: StepReplay = { provider: "google", model: "gemini-3.8-flash", parts: [{ functionCall: { name: "read_company", args: { id: "co_1" } }, thoughtSignature: "CiQBVKhc7mSIG_A+/==" }] };
+    const { sess, requests } = session([{ calls: [call("read_company", { id: "co_1" })], replay }, { text: "Acme it is." }]);
+    await sess.send("Who is co_1?");
+    expect(requests).toHaveLength(2);
+    expect(requests[1]!.messages[1]).toEqual({ role: "assistant", text: "", toolCalls: [call("read_company", { id: "co_1" })], replay });
+    expect(requests[0]!.messages.some((m) => "replay" in m)).toBe(false);
+  });
+
   it("answers with streamed text and adds up the cost", async () => {
     const { sess } = session([{ text: "Hello there, how can I help?" }]);
     await sess.send("hi");

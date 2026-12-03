@@ -132,7 +132,7 @@ mod end_to_end {
             let budget: Arc<dyn CloudBudget> = Arc::new(Arc::new(RelayCloudBudget::new(relay_budget, c.db().unwrap())));
 
             // A fake Claude that streams a sentence and asks for a tool.
-            let fake = FakeModel::new(Provider::Anthropic, "claude-haiku-5-5", vec![Ok(Generated { text: "Looking those up now.".into(), tool_calls: vec![ToolCall { id: "tu1".into(), name: "find_leads".into(), input: json!({ "q": "dentists" }) }], usage: crate::api::ai::data::TokenUsage { input_tokens: 1200, output_tokens: 40 }, finish_reason: "tool_use".into(), object: None })]);
+            let fake = FakeModel::new(Provider::Anthropic, "claude-haiku-5-5", vec![Ok(Generated { text: "Looking those up now.".into(), tool_calls: vec![ToolCall { id: "tu1".into(), name: "find_leads".into(), input: json!({ "q": "dentists" }) }], usage: crate::api::ai::data::TokenUsage { input_tokens: 1200, output_tokens: 40 }, finish_reason: "tool_use".into(), object: None, replay: None })]);
             let f = fake.clone();
             c.set_ext("ai", AiDeps { make_model: Some(Arc::new(move |_p: Provider, k: &str, _t: Tier| { assert_eq!(k, "sk-ant-test-1234567890"); Arc::new(f.clone()) as Arc<dyn Model> })), budget: Some(Some(budget)) });
 

@@ -10,6 +10,8 @@ pub enum Provider {
     Google,
     /// The Vercel AI Gateway, which routes "provider/model" ids.
     Gateway,
+    /// OpenRouter (OpenAI-compatible chat completions, "provider/model" ids); the assistant's choice only.
+    Openrouter,
     /// This Mac's own models (free; never in a cloud chain).
     Local,
 }
@@ -21,6 +23,7 @@ impl Provider {
             Provider::Openai => "openai",
             Provider::Google => "google",
             Provider::Gateway => "gateway",
+            Provider::Openrouter => "openrouter",
             Provider::Local => "local",
         }
     }
@@ -31,6 +34,7 @@ impl Provider {
             "openai" => Provider::Openai,
             "google" => Provider::Google,
             "gateway" => Provider::Gateway,
+            "openrouter" => Provider::Openrouter,
             _ => return None,
         })
     }
@@ -63,6 +67,8 @@ pub fn model_id_for(provider: Provider, tier: Tier) -> &'static str {
         (Provider::Google, Tier::Analysis) => "gemini-3.5-flash",
         (Provider::Gateway, Tier::Rewrite) => "anthropic/claude-haiku-5.5",
         (Provider::Gateway, Tier::Analysis) => "anthropic/claude-sonnet-5.5",
+        (Provider::Openrouter, Tier::Rewrite) => "anthropic/claude-haiku-5.5",
+        (Provider::Openrouter, Tier::Analysis) => "anthropic/claude-sonnet-5.5",
         (Provider::Local, _) => "local",
     }
 }
