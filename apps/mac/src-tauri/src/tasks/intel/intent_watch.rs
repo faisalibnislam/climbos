@@ -17,7 +17,7 @@ use super::free_sources::{load_source_flags, record_dns_history, save_dns_tech, 
 use super::filings::{detect_director_changes, detect_npi_expansion, detect_sec_signals, may_be_us_company, npi_kind_for, valid_sec_user_agent, RegisterCompany};
 use super::financials::{financial_signals, read_ch_financials, read_sec_financials, save_financials, stored_financials, ReportedFigure, CH_INFO, SEC_INFO};
 use super::registers::{abr_read, brreg_read, prh_read, recherche_read, register_changes, register_info, register_name, ChangeOpts, RegisterReading, NATIONAL_REGISTERS, REGISTER_SETTING};
-use super::signals::{insert_signals, load_intel_flags, load_intent_context, mark_checked, platform_secret, source_run_only, track_source_run, IntentContext, SignalDraft, SourceRun};
+use super::signals::{insert_signals, load_intel_flags, load_intent_context, mark_checked, platform_secret, source_run_only, track_source_run, IntentContext, SignalDraft};
 use super::watch_http::{real_now, real_sleep, Now, Sleep, SourceClient};
 use super::{cut, len16, text_of, trim};
 use crate::js_re;
@@ -500,11 +500,64 @@ pub fn intent_watch(ctx: TaskCtx, payload: Value) -> TaskFuture {
 }
 
 pub async fn run_intent_watch(ctx: &TaskCtx, payload: &Value, deps: Deps) -> TaskResult {
-    track_source_run(ctx, "intent_watch", payload, |run| watch(ctx.clone(), payload.clone(), run, deps)).await
+    track_source_run(ctx, "intent_watch", payload, |run| async move {
+        let report: &ReportFn<'_> = &move |stage: String, detail: Option<String>, percent: Option<f64>| {
+            let run = run.clone();
+            Box::pin(async move { run.report(&stage, detail.as_deref(), percent).await })
+        };
+        run_watch(ctx, payload, deps, WatchOpts::new(report)).await
+    })
+    .await
 }
 
-async fn watch(ctx: TaskCtx, payload: Value, run: SourceRun, deps: Deps) -> TaskResult {
-    let only = source_run_only(&payload);
+/// A boxed future that may borrow for `'a`.
+pub type BoxFut<'a, T> = std::pin::Pin<Box<dyn std::future::Future<Output = T> + Send + 'a>>;
+
+/// What one company's check came to (intent-watch.ts onChecked's `r`).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Checked {
+    /// Signals added.
+    pub signals: usize,
+    /// The detector didn't apply to the company (marked checked, nothing asked).
+    pub skipped: bool,
+    pub error: Option<String>,
+}
+
+/// The chosen companies for one detector instead of the week's due ones (manual runs).
+pub type TargetsFn<'a> = dyn Fn(&'static str) -> BoxFut<'a, Result<Vec<Target>, TaskError>> + Send + Sync + 'a;
+/// Told after each company's check (manual runs).
+pub type OnCheckedFn<'a> = dyn Fn(&'static str, &Target, &Checked) + Send + Sync + 'a;
+/// The run's progress: (stage, detail, percent).
+pub type ReportFn<'a> = dyn Fn(String, Option<String>, Option<f64>) -> BoxFut<'a, ()> + Send + Sync + 'a;
+
+/// How a watch is run: the weekly job's defaults, or a manual run's companies, callbacks and paid-search rules
+/// (intent-watch.ts IntentWatchDeps' targets, onChecked, paidSearch and searchService).
+pub struct WatchOpts<'a> {
+    pub targets: Option<&'a TargetsFn<'a>>,
+    pub on_checked: Option<&'a OnCheckedFn<'a>>,
+    pub report: &'a ReportFn<'a>,
+    /// False: news through GDELT only (paid web searches not included).
+    pub paid_search: bool,
+    /// The manual run's allowance on top of the workspace's monthly searches (allowanceMeter).
+    pub news_allowance: Option<Arc<dyn super::intent_news::NewsAllowance>>,
+}
+
+impl<'a> WatchOpts<'a> {
+    pub fn new(report: &'a ReportFn<'a>) -> Self {
+        WatchOpts { targets: None, on_checked: None, report, paid_search: true, news_allowance: None }
+    }
+}
+
+/// makeIntentWatch's run: each detector over its companies (the week's due ones, or `opts.targets`), paced per
+/// source, with the time budget, the crt.sh per-company back-off and the stop-on-refusal rules.
+pub async fn run_watch(ctx: &TaskCtx, payload: &Value, deps: Deps, opts: WatchOpts<'_>) -> TaskResult {
+    let report = |stage: String, detail: Option<String>, percent: Option<f64>| (opts.report)(stage, detail, percent);
+    let checked = |d: &'static str, t: &Target, c: Checked| {
+        if let Some(f) = opts.on_checked {
+            f(d, t, &c);
+        }
+    };
+    let only = source_run_only(payload);
     let now = deps.now.clone();
     let deadline = now() + deps.time_budget_ms;
     let (ua, ch_key, search_on, intel_flags, (registers_off, abr_guid), source_flags) = {
@@ -513,7 +566,10 @@ async fn watch(ctx: TaskCtx, payload: Value, run: SourceRun, deps: Deps) -> Task
         let ch = platform_secret(&q, "companies_house", &ctx.env).await?.or_else(|| ctx.env.get("COMPANIES_HOUSE_API_KEY"));
         (ua, ch, search_keys_set(&q, &ctx.env).await?, load_intel_flags(&q).await?, load_national_registers(&q, &ctx.env).await?, load_source_flags(&q).await?)
     };
-    let news = super::intent_news::News::load(&ctx, search_on, &deps).await?;
+    let mut news = super::intent_news::News::load(ctx, search_on, &deps).await?;
+    // Paid searches not included: news goes to GDELT (the gap stays the search service's when a key is set).
+    news.search_on = search_on && opts.paid_search;
+    news.allowance = opts.news_allowance.clone();
     let only_register = payload["source"].as_str().and_then(|s| NATIONAL_REGISTERS.iter().find(|r| **r == s).copied());
     let client = |info| SourceClient::new(info, ctx.http.clone(), deps.sleep.clone(), now.clone());
     let r = Run {
@@ -534,47 +590,53 @@ async fn watch(ctx: TaskCtx, payload: Value, run: SourceRun, deps: Deps) -> Task
     };
     let mut intents: HashMap<String, Arc<IntentContext>> = HashMap::new();
     let mut totals = Map::new();
-    let detectors: Vec<&str> = DETECTORS.iter().copied().filter(|d| only.as_ref().is_none_or(|o| o.iter().any(|x| x == d))).collect();
+    let detectors: Vec<&'static str> = DETECTORS.iter().copied().filter(|d| only.as_ref().is_none_or(|o| o.iter().any(|x| x == d))).collect();
     let n = detectors.len() as f64;
     for (di, detector) in detectors.iter().copied().enumerate() {
         let di = di as f64;
         if !r.set_up(detector) {
             ctx.log.info("intent watch: detector not set up", Some(json!({ "detector": detector })));
             if only.is_some() {
-                run.report("Nothing to do", Some("This source is off or isn't set up (its key or contact)."), None).await;
+                report("Nothing to do".into(), Some("This source is off or isn't set up (its key or contact).".into()), None).await;
             }
             continue;
         }
-        run.report(&format!("Finding companies due a {} check", label(detector)), None, Some(di / n * 100.0)).await;
+        report(format!("Finding companies due a {} check", label(detector)), None, Some(di / n * 100.0)).await;
         if ctx.stopping() || now() > deadline {
             break;
         }
-        let rows = ctx
-            .db
-            .service_rows("select * from public.intent_watch_targets($1, $2, $3, $4::interval)", &[json!(detector), json!(deps.per_workspace), json!(deps.per_run), json!(INTENT_STALE)])
-            .await?;
-        let targets: Vec<Target> = rows.iter().map(Target::from_row).collect();
-        if detector == "news" && search_on {
+        let targets: Vec<Target> = match opts.targets {
+            Some(f) => f(detector).await?,
+            None => ctx
+                .db
+                .service_rows("select * from public.intent_watch_targets($1, $2, $3, $4::interval)", &[json!(detector), json!(deps.per_workspace), json!(deps.per_run), json!(INTENT_STALE)])
+                .await?
+                .iter()
+                .map(Target::from_row)
+                .collect(),
+        };
+        if detector == "news" && r.news.search_on {
             // DataForSEO answers news from its Standard queue for a fraction of a live search: queue the week's
             // searches per workspace, wait for them, then each check below reads the cache.
-            r.news.prefetch(&ctx, &targets, deadline).await;
+            r.news.prefetch(ctx, &targets, deadline).await;
         }
         let pacer = Pacer::new(deps.gaps.unwrap_or_else(|| gap(detector, search_on)), deps.sleep.clone(), now.clone());
         let (mut companies, mut signals, mut failed) = (0u32, 0usize, 0u32);
         let mut failed_in_a_row = 0u32;
         if targets.is_empty() {
-            run.report(&format!("No company is due a {} check", label(detector)), Some("Each company rests for its workspace's monitoring frequency (weekly by default)"), Some((di + 1.0) / n * 100.0)).await;
+            report(format!("No company is due a {} check", label(detector)), Some("Each company rests for its workspace's monitoring frequency (weekly by default)".into()), Some((di + 1.0) / n * 100.0)).await;
         }
         let count = targets.len() as f64;
         for (ti, t) in targets.iter().enumerate() {
             if ctx.stopping() || now() > deadline {
                 break;
             }
-            run.report(&format!("Checking {}", label(detector)), Some(&format!("{}, {} of {}; {}", t.name, ti + 1, targets.len(), slow(detector))), Some((di + ti as f64 / count) / n * 100.0)).await;
+            report(format!("Checking {}", label(detector)), Some(format!("{}, {} of {}; {}", t.name, ti + 1, targets.len(), slow(detector))), Some((di + ti as f64 / count) / n * 100.0)).await;
             if !applies(detector, t) {
                 let q = ctx.db.as_service().await?;
                 mark_checked(&q, &t.workspace_id, &t.company_id, detector, &t.state, None).await?;
                 commit(q).await?;
+                checked(detector, t, Checked { skipped: true, ..Default::default() });
                 continue;
             }
             companies += 1;
@@ -582,9 +644,11 @@ async fn watch(ctx: TaskCtx, payload: Value, run: SourceRun, deps: Deps) -> Task
                 Ok(added) => {
                     signals += added;
                     failed_in_a_row = 0;
+                    checked(detector, t, Checked { signals: added, ..Default::default() });
                 }
                 Err(message) => {
                     failed += 1;
+                    checked(detector, t, Checked { error: Some(message.clone()), ..Default::default() });
                     if detector == "crtsh" && !js_re!(r"refused|slow down|limit reached", i).is_match(&message) {
                         // Slow or failing for this company: back it off on its own and carry on with the next one.
                         let failures = t.state["failures"].as_f64().unwrap_or(0.0) + 1.0;

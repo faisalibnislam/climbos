@@ -20,8 +20,7 @@ const HOME: &str = r#"<html><head><title>Acme Widgets</title></head>
 <body><div class="team-member"><h3>Jane Doe</h3><p>Managing Director</p><a href="mailto:jane.doe@acme.co.uk">Email Jane</a></div>
 <div class="team-member"><h3>Bob Smith</h3><p>Head of Sales</p></div></body></html>"#;
 
-fn site() -> Arc<FakeHttp> {
-    let http = FakeHttp::new(|req: &HttpRequest| {
+fn site_answer(req: &HttpRequest) -> Result<HttpResponse, crate::tasks::http::HttpError> {
         let u = url::Url::parse(&req.url).unwrap();
         let host = u.host_str().unwrap_or("").to_string();
         if host == "reacher.test" {
@@ -36,7 +35,10 @@ fn site() -> Arc<FakeHttp> {
             return Ok(HttpResponse { status: 200, headers: vec![("content-type".into(), "text/html".into())], body: page.into_bytes() });
         }
         Ok(HttpResponse { status: 404, headers: vec![], body: vec![] })
-    });
+}
+
+fn site() -> Arc<FakeHttp> {
+    let http = FakeHttp::new(site_answer);
     for h in ["acme.co.uk", "www.acme.co.uk", "beta.co.uk", "www.beta.co.uk"] {
         http.resolve(h, &["93.184.216.34"]);
     }
@@ -64,7 +66,6 @@ fn deps(ctx: &TaskCtx) -> ManualDeps {
     d.sleep = Arc::new(|_| Box::pin(async {}));
     d.gate = Some(Arc::new(|_| Box::pin(async { None })));
     d.watch_one = None;
-    d.detect = None;
     d.infra = crate::tasks::intel::infra::InfraDeps { tls: Arc::new(|_| Box::pin(async { Err("no handshake in tests".to_string()) })), gap_ms: 0 };
     d
 }
@@ -194,8 +195,9 @@ fn intent_check_now_watches_rescores_and_records_new_evidence() {
         let a = company(&kit, &ws, "Acme Widgets Ltd", "acme.co.uk").await;
         let (ctx, _log) = kit.ctx("intent_check_now", site(), &[]);
         let mut d = deps(&ctx);
-        d.watch_one = Some(Arc::new(|ctx: TaskCtx, ws: String, company: String, _website, _domain| {
+        d.watch_one = Some(Arc::new(|ctx: TaskCtx, t: crate::tasks::intel::watch_task::WatchTarget, _intent| {
             Box::pin(async move {
+                let (ws, company) = (t.workspace_id, t.company_id);
                 ctx.db
                     .service_rows(
                         "insert into public.company_signals (workspace_id, company_id, kind, title, detail, dedupe_key, source) values ($1, $2, 'hiring', 'Hiring 3 engineers', '{}'::jsonb, 'test:hiring', 'website')",
@@ -218,5 +220,64 @@ fn intent_check_now_watches_rescores_and_records_new_evidence() {
         assert!(item["newSignals"].as_i64().unwrap() >= 1, "{item}");
         assert!(st["result"]["message"].as_str().unwrap().starts_with("Intent check done: 1 updated."), "{st}");
         assert_eq!(kit.owner("select intent_checked_at is not null as c from public.companies where id = $1::uuid", &[json!(a)]).await[0]["c"], json!(true));
+    });
+}
+
+#[test]
+fn intent_check_now_runs_the_intent_watch_with_its_pacing_and_crtsh_back_off() {
+    let Some(kit) = Kit::start() else { return };
+    tauri::async_runtime::block_on(async {
+        let (ws, user) = workspace(&kit, "manual-intent-watch").await;
+        let a = company(&kit, &ws, "Acme Widgets Ltd", "acme.co.uk").await;
+        // crt.sh is busy for this company; everything else answers from the fake site (or 404).
+        let http = FakeHttp::new(|req: &HttpRequest| {
+            if req.url.starts_with("https://crt.sh/") {
+                return Ok(HttpResponse { status: 502, headers: vec![], body: vec![] });
+            }
+            site_answer(req)
+        });
+        for h in ["acme.co.uk", "www.acme.co.uk"] {
+            http.resolve(h, &["93.184.216.34"]);
+        }
+        let (ctx, _log) = kit.ctx("intent_check_now", http.clone(), &[]);
+        let mut d = deps(&ctx);
+        d.detector_gaps = Some(0.0);
+        let crtsh = || http.requests().iter().filter(|r| r.url.starts_with("https://crt.sh/")).count();
+        let check = |detector: &'static str| {
+            let kit = &kit;
+            let a = a.clone();
+            async move { kit.owner("select state, error from public.company_intent_checks where company_id = $1::uuid and detector = $2", &[json!(a), json!(detector)]).await.into_iter().next() }
+        };
+
+        // First run: the real site watch reads the website, the watch's detectors check the company, crt.sh fails.
+        let (id, payload) = queue(&kit, &ws, &user, "intent_check_now", json!({ "company_ids": [a] })).await;
+        run_manual(&ctx, &d, "intent", &payload).await.unwrap();
+        let st = state(&kit, &id).await;
+        assert_eq!(st["status"], "done", "{st}");
+        let got = statuses(&st["result"]["items"][0]);
+        assert!(got.iter().any(|(p, s)| p == "site_watch" && s != "not_set_up"), "{got:?}");
+        assert!(got.iter().any(|(p, _)| p == "web_sources"), "{got:?}");
+        assert!(crtsh() >= 1);
+        let c = check("crtsh").await.expect("a crt.sh check row");
+        assert_eq!(c["error"], json!("crt.sh is busy (502)."), "{c}");
+        assert_eq!(c["state"]["failures"], json!(1), "{c}");
+        assert!(c["state"]["retry_after"].is_string());
+        // The other free sources ran through the same watch (one check row each).
+        for detector in ["dns", "feeds", "wayback", "hackernews"] {
+            assert!(check(detector).await.is_some(), "no {detector} check");
+        }
+        assert!(kit.owner("select signals_checked_at is not null as c from public.companies where id = $1::uuid", &[json!(a)]).await[0]["c"] == json!(true));
+
+        // A second failure backs the company off for two weeks…
+        let (_, payload) = queue(&kit, &ws, &user, "intent_check_now", json!({ "company_ids": [a], "force": true })).await;
+        run_manual(&ctx, &d, "intent", &payload).await.unwrap();
+        let c = check("crtsh").await.unwrap();
+        assert_eq!(c["state"]["failures"], json!(2), "{c}");
+        // …so a forced run straight after leaves crt.sh alone for this company.
+        let before = crtsh();
+        let (_, payload) = queue(&kit, &ws, &user, "intent_check_now", json!({ "company_ids": [a], "force": true })).await;
+        run_manual(&ctx, &d, "intent", &payload).await.unwrap();
+        assert_eq!(crtsh(), before);
+        assert_eq!(check("crtsh").await.unwrap()["state"]["failures"], json!(2));
     });
 }
