@@ -3,11 +3,10 @@
 //! company at most once per monitoring interval, the least recently checked first, paced per source, with a time
 //! budget, the per-company failure rules and the run's record.
 //!
-//! Ported detectors: `sec` (filings.rs), `companies_house`, `npi`, `financials` (financials.rs) and `registers`
-//! (registers.rs). Not ported yet (see `PORTED`): `news` (the web search service with its DataForSEO queue, GDELT
-//! and the headline rules), the free public sources `dns`, `feeds`, `wayback`, `crtsh`, `gov_contracts`, `github`,
-//! `hackernews` (company-sources.ts and the site reader), `team_page` and `compliance`. Until they are, the kind
-//! stays out of `tasks::TASKS`: a partial watch would quietly drop their signals.
+//! Every detector is ported: `sec` (filings.rs), `companies_house`, `npi`, `financials` (financials.rs),
+//! `registers` (registers.rs), `news` (intent_news.rs), the seven free public sources through free_sources.rs
+//! (src_dns, src_feeds, src_wayback, src_crtsh, src_gov, src_github, src_hn), `team_page` (site_pages.rs) and
+//! `compliance` (compliance.rs). The kind is registered in `tasks::TASKS` with the worker's cron line.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -33,8 +32,11 @@ pub const INTENT_TIME_BUDGET_MS: f64 = 40.0 * 60_000.0;
 pub const CRTSH_DOWN_AFTER: u32 = 5;
 
 pub const DETECTORS: [&str; 15] = ["sec", "companies_house", "npi", "news", "dns", "feeds", "wayback", "crtsh", "gov_contracts", "github", "hackernews", "financials", "team_page", "compliance", "registers"];
-/// The detectors Rust runs so far. The kind is registered only when this is all of DETECTORS.
-pub const PORTED: [&str; 5] = ["sec", "companies_house", "npi", "financials", "registers"];
+/// The detectors Rust runs. The kind is registered only when this is all of DETECTORS.
+pub const PORTED: [&str; 15] = DETECTORS;
+/// The first five, which the registers-and-filings test below answers for.
+#[cfg(test)]
+const REGISTER_DETECTORS: [&str; 5] = ["sec", "companies_house", "npi", "financials", "registers"];
 
 fn label(d: &str) -> &'static str {
     match d {
@@ -492,7 +494,7 @@ fn truthy(v: &Value) -> bool {
     !matches!(v, Value::Null | Value::Bool(false)) && v != &json!("") && v != &json!(0)
 }
 
-/// The job kind (not registered yet: see the file's header).
+/// The job kind.
 pub fn intent_watch(ctx: TaskCtx, payload: Value) -> TaskFuture {
     Box::pin(async move { run_intent_watch(&ctx, &payload, Deps::default()).await })
 }
@@ -683,7 +685,7 @@ mod tests {
             let (ctx, log) = kit.ctx("intent_watch", http.clone(), &[("SEC_USER_AGENT", "climbOS ops@example.test"), ("COMPANIES_HOUSE_API_KEY", "ch-key")]);
             let fixed = date_parse_ms("2026-11-20T10:00:00.000Z");
             let deps = Deps { sleep: Arc::new(|_| Box::pin(async {})), now: Arc::new(move || fixed), gaps: Some(0.0), ..Deps::default() };
-            run_intent_watch(&ctx, &json!({ "only": PORTED }), deps.clone()).await.unwrap();
+            run_intent_watch(&ctx, &json!({ "only": REGISTER_DETECTORS }), deps.clone()).await.unwrap();
 
             let sigs = kit.owner("select company_id::text, kind, dedupe_key, source from public.company_signals order by kind, dedupe_key", &[]).await;
             let got: Vec<(String, String)> = sigs.iter().map(|s| (s["company_id"].as_str().unwrap().to_string(), s["dedupe_key"].as_str().unwrap().to_string())).collect();
@@ -713,7 +715,7 @@ mod tests {
 
             // A second run finds nothing due: every company rests for the week.
             let before = http.requests().len();
-            run_intent_watch(&ctx, &json!({ "only": PORTED }), deps).await.unwrap();
+            run_intent_watch(&ctx, &json!({ "only": REGISTER_DETECTORS }), deps).await.unwrap();
             assert_eq!(http.requests().len(), before);
             assert_eq!(kit.owner("select count(*)::int as n from public.company_signals", &[]).await[0]["n"], json!(sigs.len()));
         });
@@ -724,8 +726,9 @@ mod tests {
     }
 
     #[test]
-    fn the_kind_waits_for_every_detector() {
-        assert!(DETECTORS.iter().any(|d| !PORTED.contains(d)), "every detector is ported: register intent_watch in tasks::TASKS");
-        assert!(!crate::tasks::TASKS.iter().any(|(k, _)| *k == "intent_watch"));
+    fn the_kind_is_registered_only_with_every_detector() {
+        assert!(DETECTORS.iter().all(|d| PORTED.contains(d)), "a detector isn't ported: intent_watch mustn't be registered");
+        assert!(crate::tasks::TASKS.iter().any(|(k, _)| *k == "intent_watch"));
+        assert!(crate::tasks::CRONTAB.contains(&"29 5 * * * intent_watch ?max=1&queue=signals&jobKey=cron_intent_watch&jobKeyMode=preserve_run_at"));
     }
 }

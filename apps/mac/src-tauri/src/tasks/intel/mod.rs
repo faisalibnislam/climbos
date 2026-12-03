@@ -26,7 +26,7 @@ pub mod scores;
 pub mod signals;
 pub mod topics;
 pub mod watch_http;
-// --- native-intel-D: watch_signals' rules and writes (not registered yet).
+// --- native-intel-D: watch_signals' rules and writes.
 pub mod ats_boards;
 pub mod tools;
 pub mod watch;

@@ -1,5 +1,4 @@
-//! intel2-D's parity checks with the TypeScript (its fixture: fixtures/intel2-d.json until it is merged into
-//! intent-watch.json or watch-signals.json; written by apps/mac/src/engine/rust-task-parity.test.ts): tool
+//! intel2-D's parity checks with the TypeScript (its fixture: its cases in fixtures/watch-signals.json; written by apps/mac/src/engine/rust-task-parity.test.ts): tool
 //! detection on home pages (detectStack/detectTools with webappanalyzer's fingerprints), detectTech(Evidence),
 //! extractVersions, versionStatus, compilePattern, requiredText, ruleCounts and toolGroupFor.
 
@@ -12,7 +11,7 @@ use super::tech_detect::{
 use super::tools::DetectedTool;
 
 fn fixture() -> Value {
-    serde_json::from_str(include_str!("../fixtures/intel2-d.json")).unwrap()
+    serde_json::from_str(include_str!("../fixtures/watch-signals.json")).unwrap()
 }
 
 fn cases<'a>(f: &'a Value, name: &str) -> &'a Vec<Value> {

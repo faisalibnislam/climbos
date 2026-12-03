@@ -1,5 +1,4 @@
-//! intel2-H's parity checks with the TypeScript (its fixture: fixtures/intel2-h.json until it is merged into
-//! intent-watch.json or watch-signals.json; written by apps/mac/src/engine/rust-task-parity.test.ts): snapshotSite on
+//! intel2-H's parity checks with the TypeScript (its fixture: its cases in fixtures/watch-signals.json; written by apps/mac/src/engine/rust-task-parity.test.ts): snapshotSite on
 //! recorded answers (the normalised page text and its hashes, boards, JobPosting data, the home's answer, the
 //! requests and waits), websiteBoard and the watch's politeness key.
 
@@ -16,7 +15,7 @@ use crate::tasks::http::{HttpRequest, HttpResponse};
 use crate::tasks::pages::{PageFuture, PageReader, RenderedPage};
 
 fn fixture() -> Value {
-    serde_json::from_str(include_str!("../fixtures/intel2-h.json")).unwrap()
+    serde_json::from_str(include_str!("../fixtures/watch-signals.json")).unwrap()
 }
 
 fn cases<'a>(f: &'a Value, name: &str) -> &'a Vec<Value> {

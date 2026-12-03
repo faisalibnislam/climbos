@@ -1,5 +1,4 @@
-//! intel2-F's parity checks with the TypeScript (its fixture: fixtures/intel2-f.json until it is merged into
-//! intent-watch.json or watch-signals.json; written by apps/mac/src/engine/rust-task-parity.test.ts): leadership.ts
+//! intel2-F's parity checks with the TypeScript (its fixture: its cases in fixtures/intent-watch.json; written by apps/mac/src/engine/rust-task-parity.test.ts): leadership.ts
 //! execRole/teamExecs/teamChanges, feeds.ts feedLinksFromHtml/feedSignals/feedState, wayback.ts's parsers, text,
 //! signals and state, and readSitePages, readWayback and runFeedsSource on recorded answers.
 
@@ -19,7 +18,7 @@ use crate::tasks::http::fake::FakeHttp;
 use crate::tasks::http::HttpResponse;
 
 fn fixture() -> Value {
-    serde_json::from_str(include_str!("../fixtures/intel2-f.json")).unwrap()
+    serde_json::from_str(include_str!("../fixtures/intent-watch.json")).unwrap()
 }
 
 fn cases<'a>(f: &'a Value, name: &str) -> &'a Vec<Value> {

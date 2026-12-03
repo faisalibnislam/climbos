@@ -1,5 +1,4 @@
-//! intel2-A's parity checks with the TypeScript (its fixture: fixtures/intel2-a.json until it is merged into
-//! intent-watch.json or watch-signals.json; written by apps/mac/src/engine/rust-task-parity.test.ts): the HTML
+//! intel2-A's parity checks with the TypeScript (its fixture: its cases in fixtures/watch-signals.json; written by apps/mac/src/engine/rust-task-parity.test.ts): the HTML
 //! reader against htmlparser2's parseDocument and domutils, extract.ts, and the page helpers.
 
 use std::collections::BTreeMap;
@@ -14,7 +13,7 @@ use super::extract::{
 use super::html::{parse_document, Dom, Kind, NodeId};
 
 fn fixture() -> Value {
-    serde_json::from_str(include_str!("../fixtures/intel2-a.json")).unwrap()
+    serde_json::from_str(include_str!("../fixtures/watch-signals.json")).unwrap()
 }
 
 fn cases<'a>(f: &'a Value, name: &str) -> &'a Vec<Value> {

@@ -10,7 +10,7 @@
 //! between pages on one site), one company per site at a time, a time budget, and it stops early when the worker
 //! shuts down. In the TypeScript it isn't wrapped in trackSourceRun (handlers.ts), so it isn't here either.
 //!
-//! Not registered in tasks::TASKS / CRONTAB here (the lead does that).
+//! Registered in tasks::TASKS with the worker's cron line (29 4 * * *, signals queue).
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::panic::AssertUnwindSafe;
@@ -350,7 +350,7 @@ async fn intent_of(ctx: &TaskCtx, cache: &tokio::sync::Mutex<HashMap<String, Arc
     Ok(i)
 }
 
-/// The job kind (not registered yet: the lead does that).
+/// The job kind.
 pub fn watch_signals(ctx: TaskCtx, payload: Value) -> TaskFuture {
     Box::pin(async move { run_watch_signals(&ctx, &payload, WatchDeps::default()).await })
 }

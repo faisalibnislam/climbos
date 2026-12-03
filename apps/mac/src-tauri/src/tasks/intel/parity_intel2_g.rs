@@ -1,5 +1,4 @@
-//! intel2-G's parity checks with the TypeScript (its fixture: fixtures/intel2-g.json until it is merged into
-//! intent-watch.json or watch-signals.json; written by apps/mac/src/engine/rust-task-parity.test.ts): the GitHub
+//! intel2-G's parity checks with the TypeScript (its fixture: its cases in fixtures/intent-watch.json; written by apps/mac/src/engine/rust-task-parity.test.ts): the GitHub
 //! source's parsers, account matching, summaries, signals, state and tech, readGitHub on recorded answers, and the
 //! compliance detector's page rules, signals and readCompliance on a recorded site.
 
@@ -22,7 +21,7 @@ use crate::tasks::http::{HttpRequest, HttpResponse};
 use super::watch_http::Sleep;
 
 fn fixture() -> Value {
-    serde_json::from_str(include_str!("../fixtures/intel2-g.json")).unwrap()
+    serde_json::from_str(include_str!("../fixtures/intent-watch.json")).unwrap()
 }
 
 fn cases<'a>(f: &'a Value, name: &str) -> &'a Vec<Value> {

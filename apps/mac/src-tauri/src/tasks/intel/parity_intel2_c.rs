@@ -1,5 +1,4 @@
-//! intel2-C's parity checks with the TypeScript (its fixture: fixtures/intel2-c.json until it is merged into
-//! intent-watch.json or watch-signals.json; written by apps/mac/src/engine/rust-task-parity.test.ts): the DNS,
+//! intel2-C's parity checks with the TypeScript (its fixture: its cases in fixtures/intent-watch.json; written by apps/mac/src/engine/rust-task-parity.test.ts): the DNS,
 //! crt.sh, government award and Hacker News sources' parsers, signals and states, and the companies.tech merges.
 
 use serde_json::{json, Value};
@@ -15,7 +14,7 @@ use super::src_hn::{hacker_news_signals, hacker_news_state, launch_name, on_doma
 use super::strings;
 
 fn fixture() -> Value {
-    serde_json::from_str(include_str!("../fixtures/intel2-c.json")).unwrap()
+    serde_json::from_str(include_str!("../fixtures/intent-watch.json")).unwrap()
 }
 
 fn cases<'a>(f: &'a Value, name: &str) -> &'a Vec<Value> {

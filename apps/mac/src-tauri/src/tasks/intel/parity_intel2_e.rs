@@ -1,5 +1,4 @@
-//! intel2-E's parity checks with the TypeScript (its fixture: fixtures/intel2-e.json until it is merged into
-//! intent-watch.json or watch-signals.json; written by apps/mac/src/engine/rust-task-parity.test.ts): the job boards'
+//! intel2-E's parity checks with the TypeScript (its fixture: its cases in fixtures/watch-signals.json; written by apps/mac/src/engine/rust-task-parity.test.ts): the job boards'
 //! feed addresses and parsers, findHiringJobs on recorded answers, the job posts' needs rules and signals, findQuote,
 //! the labelled titles and politeMap.
 
@@ -15,7 +14,7 @@ use crate::tasks::http::fake::FakeHttp;
 use crate::tasks::http::HttpResponse;
 
 fn fixture() -> Value {
-    serde_json::from_str(include_str!("../fixtures/intel2-e.json")).unwrap()
+    serde_json::from_str(include_str!("../fixtures/watch-signals.json")).unwrap()
 }
 
 fn cases<'a>(f: &'a Value, name: &str) -> &'a Vec<Value> {

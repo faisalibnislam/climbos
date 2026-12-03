@@ -1,5 +1,4 @@
-//! intel2-B's parity checks with the TypeScript (its fixture: fixtures/intel2-b.json until it is merged into
-//! intent-watch.json or watch-signals.json; written by apps/mac/src/engine/rust-task-parity.test.ts): the news
+//! intel2-B's parity checks with the TypeScript (its fixture: its cases in fixtures/intent-watch.json; written by apps/mac/src/engine/rust-task-parity.test.ts): the news
 //! detector's search parsers, DataForSEO's queue, detectNews with recorded answers, the queue's query list and batch.
 
 use std::collections::{HashMap, HashSet};
@@ -20,8 +19,11 @@ use crate::api::BoxFuture;
 use crate::tasks::http::fake::FakeHttp;
 use crate::tasks::http::{HttpRequest, HttpResponse};
 
+/// This part's functions in intent-watch.json.
+const NAMES: &[&str] = &["serperNews", "braveNews", "parseDataForSeoNews", "dataForSeoPost", "dataForSeoGet", "newsQueryName", "newsSignalsModel", "detectNews", "prefetchQueries", "queueBatch", "newsRoute"];
+
 fn fixture() -> Value {
-    serde_json::from_str(include_str!("../fixtures/intel2-b.json")).unwrap()
+    serde_json::from_str(include_str!("../fixtures/intent-watch.json")).unwrap()
 }
 
 /// Answers by the first key the URL contains (404 otherwise), as the TypeScript's fake fetch.
@@ -144,7 +146,7 @@ fn run(name: &str, i: &Value) -> Value {
 fn intel2_b_parity_with_the_typescript() {
     let f = fixture();
     assert!(!f.as_object().unwrap().is_empty(), "the fixture has no cases yet");
-    for (name, cases) in f.as_object().unwrap() {
+    for (name, cases) in f.as_object().unwrap().iter().filter(|(n, _)| NAMES.contains(&n.as_str())) {
         for c in cases.as_array().unwrap() {
             assert_eq!(run(name, &c["in"]), c["out"], "{name}({})", c["in"]);
         }

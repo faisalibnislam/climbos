@@ -22,7 +22,7 @@ import { tenderFrom } from "../../../worker/src/tasks/tender-watch";
 import { afterDate, companyMentionQueries, companyMentionSignals, marketMentions, mentionUrlKey, namesCompany, topicQueries, type TopicQuery } from "../../../../packages/leads/src/intel-sources/mentions";
 import { competitorsToWatch } from "../../../../packages/leads/src/intel/monitor";
 // --- end native-intel-A
-// --- intel2-A imports
+// --- native-intel2-A imports
 import { parseDocument as a2ParseDocument } from "../../../../packages/leads/node_modules/htmlparser2";
 import type { AnyNode as A2Node, Element as A2Element } from "../../../../packages/leads/node_modules/domhandler";
 import { getElementsByTagName as a2ByTag, textContent as a2TextContent } from "../../../../packages/leads/node_modules/domutils";
@@ -40,13 +40,13 @@ const a2Tree = (nodes: A2Node[]): unknown[] =>
     const el = n as A2Element;
     return [el.name, Object.entries(el.attribs), a2Tree(el.children)];
   });
-// --- end intel2-A imports
-// --- intel2-B imports
+// --- end native-intel2-A imports
+// --- native-intel2-B imports
 import { braveNews, detectNews, newsSearchFor, serperNews, type NewsClass } from "../../../../packages/leads/src/signals-news";
 import { createWebSearch, dataForSeoGet, dataForSeoPost, memorySearchCache, parseDataForSeoNews, searchCacheKey } from "../../../../packages/leads/src/web-search";
 const dfsLogin = { login: "me@example.test", password: "pw" };
-// --- end intel2-B imports
-// --- intel2-C imports
+// --- end native-intel2-B imports
+// --- native-intel2-C imports
 import { crtShSignals, crtShState, parseCrtSh, subdomainMeaning, type CertName, type CrtShState } from "../../../../packages/leads/src/crtsh";
 import { detectDnsTools, dnsHosts, dnsToolSignals, mergeDnsTech, spfDomains, type DnsTool } from "../../../../packages/leads/src/dns-tools";
 import { mergeGithubTech } from "../../../../packages/leads/src/github-org";
@@ -56,15 +56,15 @@ import {
 } from "../../../../packages/leads/src/gov-awards";
 import { hackerNewsSignals, hackerNewsState, launchName, onDomain, parseDomainStories, parseHiringPosts, parseHiringThreads, parseNamedLaunches, type HnReading, type HnState } from "../../../../packages/leads/src/hackernews";
 import type { Tech } from "../../../../packages/leads/src/types";
-// --- end intel2-C imports
-// --- intel2-D imports
+// --- end native-intel2-C imports
+// --- native-intel2-D imports
 import { buildRules as tdBuildRules, compilePattern as tdCompilePattern, detectStack as tdDetectStack, ruleCounts as tdRuleCounts, toolGroupFor as tdToolGroupFor } from "../../../../packages/leads/src/tools";
 import { detectTech as tdDetectTech, detectTechEvidence as tdDetectTechEvidence } from "../../../../packages/leads/src/tech";
 import { extractVersions as tdExtractVersions } from "../../../../packages/leads/src/tech-versions";
 import { versionStatus as tdVersionStatus } from "../../../../packages/leads/src/tech-lifecycle";
 import { requiredText as tdRequiredText, type RawData as TdRawData } from "../../../../packages/leads/src/fingerprints";
-// --- end intel2-D imports
-// --- intel2-E imports
+// --- end native-intel2-D imports
+// --- native-intel2-E imports
 import {
   feedUrl as hiringFeedUrl, findHiringJobs as hiringFindJobs, parseAshby, parseBambooHr, parseBreezy, parseGreenhouse, parseLever, parsePersonioXml, parsePinpoint, parseRecruitee, parseSmartRecruiters,
   parseTeamtailorRss, parseWorkable, parseWorkday,
@@ -74,8 +74,8 @@ import { dedupePosts as needsDedupePosts, type JobPostInput as NeedsPost } from 
 import { findQuote as needsFindQuote } from "../../../../packages/leads/src/profile/evidence";
 import { labelledTitles as needsLabelledTitles } from "../../../../packages/leads/src/models/titles";
 import { politeMap as needsPoliteMap } from "../../../../packages/leads/src/polite";
-// --- end intel2-E imports
-// --- intel2-F imports
+// --- end native-intel2-E imports
+// --- native-intel2-F imports
 import { execRole as f2ExecRole, teamChanges as f2TeamChanges, teamExecs as f2TeamExecs, type TeamExec as F2TeamExec, type TeamState as F2TeamState } from "../../../../packages/leads/src/intel-sources/leadership";
 import { feedLinksFromHtml as f2FeedLinksFromHtml, feedSignals as f2FeedSignals, feedState as f2FeedState, type Feed as F2Feed } from "../../../../packages/leads/src/feeds";
 import {
@@ -96,8 +96,8 @@ const f2Fetch = (answers: F2Answer[]) => {
   }) as unknown as F2FetchLike;
   return { fetch, requests };
 };
-// --- end intel2-F imports
-// --- intel2-G imports
+// --- end native-intel2-F imports
+// --- native-intel2-G imports
 import {
   accountIsCompany as ghAccountIsCompany, contributorCount as ghContributorCount, githubCandidates as ghCandidates, githubSignals as ghSignals, githubState as ghState, githubTech as ghTech,
   parseAccount as ghParseAccount, parseRepos as ghParseRepos, readGitHub as ghRead, summariseRepos as ghSummariseRepos, topLanguages as ghTopLanguages,
@@ -107,13 +107,13 @@ import {
   competitorMentions as cpCompetitorMentions, competitorToolSignals as cpCompetitorToolSignals, complianceSignals as cpComplianceSignals, detectCertifications as cpDetectCertifications,
   isSecurityTxt as cpIsSecurityTxt, readCompliance as cpReadCompliance, type ComplianceReading, type ComplianceState,
 } from "../../../../packages/leads/src/intel-sources/compliance";
-// --- end intel2-G imports
-// --- intel2-H imports
+// --- end native-intel2-G imports
+// --- native-intel2-H imports
 import { snapshotSite as h2SnapshotSite } from "../../../../packages/leads/src/watch";
 import { websiteBoard as h2WebsiteBoard } from "../../../../packages/leads/src/hiring";
 import { hostOf as h2HostOf } from "../../../../packages/leads/src/pattern";
 import type { FetchLike as H2FetchLike } from "../../../../packages/leads/src/http";
-// --- end intel2-H imports
+// --- end native-intel2-H imports
 import { fairOrder } from "../../../../packages/outreach/src/index";
 // --- native-intel-B: infra_check, funding_search and digital_estimates (infra.json, form-d.json, digital.json).
 import { assertPublicUrl, isPrivateAddress as isPrivateLeadAddress, type FetchLike } from "../../../../packages/leads/src/http";
@@ -260,8 +260,33 @@ const orError = (fn: () => unknown) => {
 };
 
 const FUNCTIONS: Record<string, Record<string, (input: never) => unknown>> = {
-  // --- intel2-A (merged into intent-watch.json / watch-signals.json at the end)
-  "intel2-a.json": {
+  // --- native-intel-D
+  "watch-signals.json": {
+    cleanPageText: (x: string) => cleanPageText(x),
+    hashPage: (i: { kind: PageSnapshot["kind"]; text: string }) => hashText(hashBasis(i.kind, i.text)),
+    changeSnippet: (i: { before: string; after: string; minChars: number }) => changeSnippet(i.before, i.after, { minChars: i.minChars }),
+    pageChangeSignal: (i: { prev: { hash: string; content: string } | null; next: PageSnapshot }) => pageChangeSignal(i.prev, i.next),
+    summariseJobs: (i: { jobs: Job[]; board: AtsBoard; at: string; more: boolean; total: number | null }) => summariseJobs(i.jobs, i.board, i.at, i.more, i.total ?? undefined),
+    hiringSignal: (i: { prev: HiringSummary | null; next: HiringSummary | null }) => hiringSignal(i.prev, i.next),
+    newCitySignals: (i: { prev: HiringSummary | null; next: HiringSummary | null }) => newCitySignals(i.prev, i.next),
+    matchJobs: (i: { keywords: string[]; offerings: string | null; jobs: Job[] }) => matchJobs(i.jobs, intentTerms({ keywords: i.keywords, offerings: i.offerings })),
+    problemMatchSignals: (i: { keywords: string[]; offerings: string | null; jobs: Job[]; next: HiringSummary | null }) =>
+      problemMatchSignals(matchJobs(i.jobs, intentTerms({ keywords: i.keywords, offerings: i.offerings })), i.next),
+    canonicalTool: (xs: string[]) => xs.map(canonicalTool),
+    diffTools: (i: { stored: StoredTool[]; now: DetectedTool[]; at: string; firstCheck: boolean; url: string | null; known: [string, string][] }) => {
+      const c = diffTools(i.stored, i.now, { at: i.at, firstCheck: i.firstCheck, url: i.url, known: new Map(i.known) });
+      return { started: c.started.map((t) => t.name), stopped: c.stopped, replaced: c.replaced.map((r) => ({ from: r.from, to: r.to })), rows: c.rows, renamed: c.renamed };
+    },
+    toolSignals: (i: { stored: StoredTool[]; now: DetectedTool[]; at: string; firstCheck: boolean; url: string | null; known: [string, string][] }) =>
+      toolSignals(diffTools(i.stored, i.now, { at: i.at, firstCheck: i.firstCheck, url: i.url, known: new Map(i.known) }), { at: i.at, url: i.url }),
+    versionSignals: (i: { stored: StoredTool[]; rows: StoredTool[]; at: string; url: string | null }) => versionSignals(i.stored, i.rows, { at: i.at, url: i.url }),
+    stackTech: (tools: DetectedTool[]) => stackTech([], tools),
+    techGapSignals: (i: GapInput) => techGapSignals(i),
+    closedGaps: (groups: string[]) => closedGaps(groups),
+    rulesetVersion: () => RULESET_VERSION,
+    detectAtsBoards: (html: string) => detectAtsBoards(html),
+    parseJobPostingsJsonLd: (i: { html: string; now: string }) => parseJobPostingsJsonLd(i.html, new Date(i.now)),
+    // intel2-A
     parseTree: (html: string) => {
       const doc = a2ParseDocument(html);
       return { tree: a2Tree(doc.children), text: a2TextContent(doc) };
@@ -282,91 +307,7 @@ const FUNCTIONS: Record<string, Record<string, (input: never) => unknown>> = {
     normalisePhone: (xs: { raw: string; country: string | null }[]) => xs.map((x) => a2NormalisePhone(x.raw, x.country)),
     socialFromUrl: (xs: string[]) => xs.map(a2SocialFromUrl),
     looksLikeName: (xs: string[]) => xs.map(a2LooksLikeName),
-  },
-  // --- end intel2-A
-  // --- intel2-B (merged into intent-watch.json / watch-signals.json at the end)
-  "intel2-b.json": {
-    serperNews: (i: { query: string; now: string; answer: FakeAnswer }) => recorded((fetch) => serperNews("serper-key", { fetch: fetch as unknown as FetchLike, now: () => Date.parse(i.now) })(i.query), [["serper.dev", i.answer]]),
-    braveNews: (i: { query: string; now: string; answer: FakeAnswer }) => recorded((fetch) => braveNews("brave-key", { fetch: fetch as unknown as FetchLike, now: () => Date.parse(i.now) })(i.query), [["brave.com", i.answer]]),
-    parseDataForSeoNews: (task: Record<string, unknown>) => parseDataForSeoNews(task),
-    dataForSeoPost: (i: { queries: string[]; answer: FakeAnswer }) => recorded(async (fetch) => [...(await dataForSeoPost("news", i.queries, dfsLogin, { fetch: fetch as unknown as FetchLike }))], [["task_post", i.answer]]),
-    dataForSeoGet: (i: { id: string; answer: FakeAnswer }) => recorded((fetch) => dataForSeoGet("news", i.id, dfsLogin, { fetch: fetch as unknown as FetchLike }), [["task_get", i.answer]]),
-    newsQueryName: (name: string) => newsQueryName(name),
-    newsSignalsModel: (i: { articles: NewsArticle[]; company: RegisterCompany & { category?: string | null }; now: string; source: "gdelt" | "serper_news"; classes: Record<string, NewsClass | "hiring" | null> }) =>
-      newsSignals(i.articles, i.company, { source: i.source, now: Date.parse(i.now), modelClasses: new Map(Object.entries(i.classes)) }),
-    detectNews: (i: { company: RegisterCompany & { category?: string | null }; now: string; via: "serper" | "brave" | null; answers: [string, FakeAnswer][]; classes?: Record<string, NewsClass | "hiring" | null> }) =>
-      recorded(async (fetch) => {
-        const asked: string[][] = [];
-        const f = fetch as unknown as FetchLike;
-        const signals = await detectNews(i.company, {
-          news: i.via ? newsSearchFor(i.via, "news-key", { fetch: f }) : null,
-          fetch: f,
-          sleep: noSleep,
-          now: Date.parse(i.now),
-          ...(i.classes ? { classifyTitles: async (titles: string[]) => (asked.push(titles), titles.map((t) => i.classes![t] ?? null)) } : {}),
-        });
-        return { signals, asked };
-      }, i.answers),
-    prefetchQueries: (targets: IntentTarget[]) => {
-      // intent-watch.ts, before the news detector's loop.
-      const byWs = new Map<string, string[]>();
-      for (const t of targets) if (applies("news", t)) byWs.set(t.workspace_id, [...(byWs.get(t.workspace_id) ?? []), `"${newsQueryName(t.name)}"`]);
-      return [...byWs];
-    },
-    queueBatch: async (i: { queries: string[]; cached: string[]; left: number }) => {
-      const cache = memorySearchCache();
-      for (const q of i.cached) await cache.set(searchCacheKey("news", q), { pending: "old", provider: "dataforseo", kind: "news", query: q }, 3600);
-      const posted: string[] = [];
-      const fetch = (async (url: string, init?: RequestInit) => {
-        if (url.includes("task_post")) {
-          const tasks = JSON.parse(String(init?.body)) as { keyword: string; tag: string }[];
-          posted.push(...tasks.map((t) => t.keyword));
-          return new Response(JSON.stringify({ status_code: 20000, tasks: tasks.map((t) => ({ id: `t${t.tag}`, status_code: 20100, data: { tag: t.tag } })) }), { status: 200 });
-        }
-        return new Response(JSON.stringify({ status_code: 20000, tasks: [{ status_code: 20000, result: [{ items: [] }] }] }), { status: 200 });
-      }) as unknown as FetchLike;
-      const s = createWebSearch({ keys: { dataforseo: dfsLogin }, cache, meter: { left: async () => i.left, record: async () => {} }, fetch, sleep: noSleep });
-      const r = await s.prefetch("news", i.queries, { purpose: "news", waitMs: 60_000, pollMs: 0 });
-      return { posted, ...r };
-    },
-    newsRoute: (i: { searchOn: boolean; left: number }) => (i.searchOn && i.left > 0 ? "search" : "gdelt"),
-  },
-  // --- end intel2-B
-  // --- intel2-C (merged into intent-watch.json / watch-signals.json at the end)
-  "intel2-c.json": {
-    parseCrtSh: (i: { body: string; domain: string }) => orError(() => parseCrtSh(i.body, i.domain)),
-    subdomainMeaning: (i: { name: string; domain: string }[]) => i.map((x) => subdomainMeaning(x.name, x.domain)),
-    crtShSignals: (i: { names: CertName[]; prev: CrtShState | null; domain: string; now: number }) => crtShSignals(i.names, i.prev, { domain: i.domain, now: i.now }),
-    crtShState: (i: { names: CertName[]; prev: CrtShState | null; at: string }) => crtShState(i.names, i.prev, i.at),
-    spfDomains: (txt: string[]) => spfDomains(txt),
-    detectDnsTools: (i: { txt: string[]; mx: string[] }) => detectDnsTools(i),
-    dnsHosts: (i: { domain: string; txt: string[]; mx: string[] }) => dnsHosts(i.domain, i),
-    dnsToolSignals: (i: { prev: string[] | null; tools: DnsTool[]; records: number; at: string; domain: string }) => dnsToolSignals(i.prev, { tools: i.tools, records: i.records }, { at: i.at, domain: i.domain }),
-    mergeDnsTech: (i: { tech: Tech[]; dns: DnsTool[] }) => mergeDnsTech(i.tech, i.dns),
-    mergeGithubTech: (i: { tech: Tech[]; github: Tech[] }) => mergeGithubTech(i.tech, i.github),
-    govNameKeys: (names: string[]) => names.map((n) => govNameKeys(n)),
-    govNames: (cs: GovCompany[]) => cs.map((c) => govNames(c)),
-    govCountry: (cs: (string | null)[]) => cs.map((c) => govCountry(c)),
-    parseUsRecipients: (body: unknown) => parseUsRecipients(body),
-    pickUsRecipient: (i: { recipients: UsRecipient[]; company: GovCompany }) => pickUsRecipient(i.recipients, i.company),
-    parseUsAwards: (i: { body: unknown; uei: string; type: "contract" | "grant"; match: MatchQuality }) => parseUsAwards(i.body, i.uei, i.type, i.match),
-    usAwardsQuery: (i: { uei: string; type: "contract" | "grant"; now: number }) => usAwardsQuery(i.uei, i.type, i.now),
-    parseContractsFinder: (i: { body: unknown; company: GovCompany }) => parseContractsFinder(i.body, i.company),
-    formatAmount: (xs: [number | null, "USD" | "GBP"][]) => xs.map(([a, c]) => govFormatAmount(a, c)),
-    govSignals: (i: { awards: GovAward[]; prev: GovState | null; now: number }) => govSignals(i.awards, i.prev, { now: i.now }),
-    govState: (i: { awards: GovAward[]; prev: GovState | null; us?: GovState["us"]; at: string }) => govState(i.awards, i.prev, i.us, i.at),
-    onDomain: (xs: { url: string | null; domain: string }[]) => xs.map((x) => onDomain(x.url, x.domain)),
-    parseDomainStories: (i: { body: Record<string, unknown>; domain: string }) => parseDomainStories(i.body, i.domain),
-    launchName: (titles: string[]) => titles.map((t) => launchName(t)),
-    parseNamedLaunches: (i: { body: Record<string, unknown>; names: string[] }) => parseNamedLaunches(i.body, i.names),
-    parseHiringThreads: (body: Record<string, unknown>) => parseHiringThreads(body),
-    parseHiringPosts: (i: { body: Record<string, unknown>; thread: { id: string; title: string }; names: string[]; domain: string }) => parseHiringPosts(i.body, i.thread, { names: i.names, domain: i.domain }),
-    hackerNewsSignals: (i: { reading: HnReading; prev: HnState | null; now: number }) => hackerNewsSignals(i.reading, i.prev, { now: i.now }),
-    hackerNewsState: (i: { reading: HnReading; prev: HnState | null; at: string }) => hackerNewsState(i.reading, i.prev, i.at),
-  },
-  // --- end intel2-C
-  // --- intel2-D (merged into intent-watch.json / watch-signals.json at the end)
-  "intel2-d.json": {
+    // intel2-D
     // detectTools is detectStack(...).tools; the day is fixed so the lifecycle verdicts don't move.
     detectStack: (i: { html: string; headers: Record<string, string>; now: string }) => JSON.parse(JSON.stringify(tdDetectStack(i.html, i.headers, undefined, { now: new Date(i.now) }))),
     customRules: (i: { data: TdRawData; html: string; headers: Record<string, string>; now: string }) =>
@@ -382,10 +323,7 @@ const FUNCTIONS: Record<string, Record<string, (input: never) => unknown>> = {
     requiredText: (src: string) => tdRequiredText(src),
     ruleCounts: () => tdRuleCounts(),
     toolGroupFor: ([name, category]: [string, string]) => tdToolGroupFor(name, category),
-  },
-  // --- end intel2-D
-  // --- intel2-E (merged into intent-watch.json / watch-signals.json at the end)
-  "intel2-e.json": {
+    // intel2-E
     feedUrl: (b: AtsBoard) => hiringFeedUrl(b) ?? null,
     parseGreenhouse: (i: { jobs: unknown; departments: unknown }) => parseGreenhouse(i.jobs, i.departments),
     parseLever: (b: unknown) => parseLever(b),
@@ -435,112 +373,7 @@ const FUNCTIONS: Record<string, Record<string, (input: never) => unknown>> = {
         return { error: (e as Error).message, requests };
       }
     },
-  },
-  // --- end intel2-E
-  // --- intel2-F (merged into intent-watch.json / watch-signals.json at the end)
-  "intel2-f.json": {
-    execRole: (titles: string[]) => titles.map((t) => f2ExecRole(t)),
-    teamExecs: (i: { people: { name: string; role: string | null }[]; domain: string }) => f2TeamExecs(i.people, i.domain),
-    teamChanges: (i: { prev: F2TeamState | null; now: F2TeamExec[]; at: string; url: string | null; peopleNow: number }) => f2TeamChanges(i.prev, i.now, { at: i.at, url: i.url, peopleNow: i.peopleNow }),
-    feedLinksFromHtml: (i: { html: string; url: string }) => f2FeedLinksFromHtml(i.html, i.url),
-    feedSignals: (i: { feeds: F2Feed[]; prev: { latest: string | null } | null; now: string }) => f2FeedSignals(i.feeds, i.prev, { now: Date.parse(i.now) }),
-    feedState: (i: { feeds: F2Feed[]; at: string }) => f2FeedState(i.feeds, i.at),
-    waybackDate: (xs: string[]) => xs.map(f2WaybackDate),
-    cdxUrl: (i: { url: string; now: string }) => f2CdxUrl(i.url, Date.parse(i.now)),
-    parseCdx: (body: string) => orError(() => f2ParseCdx(body)),
-    summariseCaptures: (i: { kind: F2WatchedPage; url: string; caps: F2Capture[] }) => f2SummariseCaptures(i.kind, i.url, i.caps),
-    contentText: (html: string) => f2ContentText(html),
-    withoutSiteWide: (i: { page: F2PageText; home: F2PageText | null }) => f2WithoutSiteWide(i.page, i.home),
-    waybackSignals: (i: { histories: F2PageHistory[]; now: string; team: { before: number; after: number; since: string } | null }) => f2WaybackSignals(i.histories, { now: Date.parse(i.now), team: i.team }),
-    waybackState: (i: { histories: F2PageHistory[]; team: { before: number; after: number; since: string } | null; at: string }) => f2WaybackState(i.histories, i.team, i.at),
-    readWayback: async (i: { pages: Record<F2WatchedPage, string | null>; teamPeopleNow: number | null; prev: Record<string, unknown> | null; now: string; answers: F2Answer[] }) => {
-      const { fetch, requests } = f2Fetch(i.answers);
-      try {
-        return { out: await f2ReadWayback(i.pages, { fetch, now: () => Date.parse(i.now), teamPeopleNow: i.teamPeopleNow, prev: i.prev as never }), requests };
-      } catch (e) {
-        return { error: (e as Error).message, requests };
-      }
-    },
-    readSitePages: async (i: { website: string; answers: F2Answer[]; check: string[] }) => {
-      const { fetch, requests } = f2Fetch(i.answers);
-      const sleeps: number[] = [];
-      try {
-        const { isAllowed, ...site } = await f2ReadSitePages(i.website, { fetch, sleep: async (ms) => void sleeps.push(ms) });
-        return { site, allowed: i.check.map((u) => isAllowed!(u)), requests, sleeps };
-      } catch (e) {
-        return { error: (e as Error).message, requests, sleeps };
-      }
-    },
-    runFeedsSource: async (i: { site: { domain: string; homeUrl: string | null; homeHtml: string | null; feeds: string[]; robotsKnown: boolean; disallowed: string[] }; prev: Record<string, unknown> | null; now: string; answers: F2Answer[] }) => {
-      const { fetch, requests } = f2Fetch(i.answers);
-      const origin = i.site.homeUrl ? new URL(i.site.homeUrl).origin : null;
-      const site = {
-        domain: i.site.domain,
-        homeUrl: i.site.homeUrl,
-        homeHtml: i.site.homeHtml,
-        feeds: i.site.feeds,
-        pages: {},
-        ...(i.site.robotsKnown ? { isAllowed: (url: string) => !origin || !url.startsWith(origin) || !i.site.disallowed.some((p) => url === `${origin}${p}`) } : {}),
-      };
-      try {
-        const r = await f2RunFeedsSource(site, i.prev ?? undefined, { fetch, now: () => Date.parse(i.now) });
-        return { signals: r.signals, state: r.state, requests };
-      } catch (e) {
-        return { error: (e as Error).message, requests };
-      }
-    },
-  },
-  // --- end intel2-F
-  // --- intel2-G (merged into intent-watch.json / watch-signals.json at the end)
-  "intel2-g.json": {
-    githubCandidates: (links: string[]) => ghCandidates(links),
-    parseAccount: (bodies: unknown[]) => bodies.map((b) => ghParseAccount(b)),
-    parseRepos: (body: unknown) => ghParseRepos(body),
-    contributorCount: (xs: { status: number; body: unknown; link: string | null }[]) => xs.map((a) => ghContributorCount(a)),
-    accountIsCompany: (xs: { account: GitHubAccount; candidate: GitHubCandidate; company: { domain: string; name?: string | null } }[]) => xs.map((x) => ghAccountIsCompany(x.account, x.candidate, x.company)),
-    topLanguages: (repos: GitHubRepo[]) => ghTopLanguages(repos),
-    summariseRepos: (i: { account: GitHubAccount; repos: GitHubRepo[]; now: number }) => ghSummariseRepos(i.account, i.repos, i.now),
-    githubSignals: (i: { reading: GitHubReading; prev: GitHubState | null; now: number }) => ghSignals(i.reading, i.prev, { now: i.now }),
-    githubState: (i: { reading: GitHubReading | null; prev: GitHubState | null; at: string }) => ghState(i.reading, i.prev, i.at),
-    githubTech: (r: GitHubReading) => ghTech(r),
-    // GitHub's API answered from the fixture (by exact address); no cache, so the hour's limit isn't remembered.
-    readGitHub: async (i: { links: string[]; company: { domain: string; name: string | null }; now: number; answers: [string, number, Record<string, string>, string][] }) => {
-      const requests: string[] = [];
-      const fetch = (async (url: string) => {
-        requests.push(String(url));
-        const a = i.answers.find(([u]) => u === String(url));
-        return new Response(a ? a[3] : "", { status: a ? a[1] : 404, headers: a ? a[2] : {} });
-      }) as unknown as FetchLike;
-      try {
-        return { out: await ghRead(i.links, i.company, { fetch, now: () => i.now }), requests };
-      } catch (e) {
-        return { error: (e as Error).message, requests };
-      }
-    },
-    detectCertifications: (i: { text: string; url: string }) => cpDetectCertifications(i.text, i.url),
-    isSecurityTxt: (xs: { body: string; contentType: string | null }[]) => xs.map((x) => cpIsSecurityTxt(x.body, x.contentType ?? undefined)),
-    competitorMentions: (i: { text: string; links: { href: string }[]; competitors: { domain: string; name: string }[]; own: string }) => cpCompetitorMentions(i.text, i.links, i.competitors, i.own),
-    complianceSignals: (i: { reading: ComplianceReading; prev: ComplianceState | null; at: string }) => cpComplianceSignals(i.reading, i.prev, { at: i.at }),
-    competitorToolSignals: (i: { tools: { name: string; vendor?: string | null }[]; competitors: { domain: string; name: string }[]; at: string }) => cpCompetitorToolSignals(i.tools, i.competitors, { at: i.at }),
-    // The site answered from the fixture (by exact address, with a content type); the waits recorded.
-    readCompliance: async (i: { website: string; competitors: { domain: string; name: string }[]; answers: [string, number, string, string][] }) => {
-      const requests: string[] = [];
-      const sleeps: number[] = [];
-      const fetch = (async (url: string) => {
-        requests.push(String(url));
-        const a = i.answers.find(([u]) => u === String(url));
-        return new Response(a ? a[3] : "", { status: a ? a[1] : 404, headers: { "content-type": a ? a[2] : "text/plain" } });
-      }) as unknown as FetchLike;
-      try {
-        return { out: await cpReadCompliance(i.website, i.competitors, { fetch, sleep: async (ms) => void sleeps.push(ms) }), requests, sleeps };
-      } catch (e) {
-        return { error: (e as Error).message, requests, sleeps };
-      }
-    },
-  },
-  // --- end intel2-G
-  // --- intel2-H (merged into intent-watch.json / watch-signals.json at the end)
-  "intel2-h.json": {
+    // intel2-H
     // A scripted snapshotSite run: answers by exact address (404 otherwise), the waits, the requests and what onHome got.
     snapshotSite: async (i: { url: string; answers: [string, number, Record<string, string>, string][]; rendered: [string, string, string][] | null }) => {
       const requests: string[] = [];
@@ -575,34 +408,6 @@ const FUNCTIONS: Record<string, Record<string, (input: never) => unknown>> = {
     websiteBoard: (url: string) => h2WebsiteBoard(url),
     // watch-signals.ts makeWatchSignals keyOf.
     watchKey: (t: { domain: string | null; website: string }) => (t.domain ? h2HostOf(t.domain) : t.website).toLowerCase(),
-  },
-  // --- end intel2-H
-  // --- native-intel-D
-  "watch-signals.json": {
-    cleanPageText: (x: string) => cleanPageText(x),
-    hashPage: (i: { kind: PageSnapshot["kind"]; text: string }) => hashText(hashBasis(i.kind, i.text)),
-    changeSnippet: (i: { before: string; after: string; minChars: number }) => changeSnippet(i.before, i.after, { minChars: i.minChars }),
-    pageChangeSignal: (i: { prev: { hash: string; content: string } | null; next: PageSnapshot }) => pageChangeSignal(i.prev, i.next),
-    summariseJobs: (i: { jobs: Job[]; board: AtsBoard; at: string; more: boolean; total: number | null }) => summariseJobs(i.jobs, i.board, i.at, i.more, i.total ?? undefined),
-    hiringSignal: (i: { prev: HiringSummary | null; next: HiringSummary | null }) => hiringSignal(i.prev, i.next),
-    newCitySignals: (i: { prev: HiringSummary | null; next: HiringSummary | null }) => newCitySignals(i.prev, i.next),
-    matchJobs: (i: { keywords: string[]; offerings: string | null; jobs: Job[] }) => matchJobs(i.jobs, intentTerms({ keywords: i.keywords, offerings: i.offerings })),
-    problemMatchSignals: (i: { keywords: string[]; offerings: string | null; jobs: Job[]; next: HiringSummary | null }) =>
-      problemMatchSignals(matchJobs(i.jobs, intentTerms({ keywords: i.keywords, offerings: i.offerings })), i.next),
-    canonicalTool: (xs: string[]) => xs.map(canonicalTool),
-    diffTools: (i: { stored: StoredTool[]; now: DetectedTool[]; at: string; firstCheck: boolean; url: string | null; known: [string, string][] }) => {
-      const c = diffTools(i.stored, i.now, { at: i.at, firstCheck: i.firstCheck, url: i.url, known: new Map(i.known) });
-      return { started: c.started.map((t) => t.name), stopped: c.stopped, replaced: c.replaced.map((r) => ({ from: r.from, to: r.to })), rows: c.rows, renamed: c.renamed };
-    },
-    toolSignals: (i: { stored: StoredTool[]; now: DetectedTool[]; at: string; firstCheck: boolean; url: string | null; known: [string, string][] }) =>
-      toolSignals(diffTools(i.stored, i.now, { at: i.at, firstCheck: i.firstCheck, url: i.url, known: new Map(i.known) }), { at: i.at, url: i.url }),
-    versionSignals: (i: { stored: StoredTool[]; rows: StoredTool[]; at: string; url: string | null }) => versionSignals(i.stored, i.rows, { at: i.at, url: i.url }),
-    stackTech: (tools: DetectedTool[]) => stackTech([], tools),
-    techGapSignals: (i: GapInput) => techGapSignals(i),
-    closedGaps: (groups: string[]) => closedGaps(groups),
-    rulesetVersion: () => RULESET_VERSION,
-    detectAtsBoards: (html: string) => detectAtsBoards(html),
-    parseJobPostingsJsonLd: (i: { html: string; now: string }) => parseJobPostingsJsonLd(i.html, new Date(i.now)),
   },
   // --- end native-intel-D
   "messaging.json": {
@@ -825,6 +630,177 @@ const FUNCTIONS: Record<string, Record<string, (input: never) => unknown>> = {
     validSecUserAgent: (s: string) => validSecUserAgent(s),
     npiKindFor: (s: string) => npiKindFor(s) !== null,
     tidyName: (s: string) => tidyName(s),
+    // intel2-B
+    serperNews: (i: { query: string; now: string; answer: FakeAnswer }) => recorded((fetch) => serperNews("serper-key", { fetch: fetch as unknown as FetchLike, now: () => Date.parse(i.now) })(i.query), [["serper.dev", i.answer]]),
+    braveNews: (i: { query: string; now: string; answer: FakeAnswer }) => recorded((fetch) => braveNews("brave-key", { fetch: fetch as unknown as FetchLike, now: () => Date.parse(i.now) })(i.query), [["brave.com", i.answer]]),
+    parseDataForSeoNews: (task: Record<string, unknown>) => parseDataForSeoNews(task),
+    dataForSeoPost: (i: { queries: string[]; answer: FakeAnswer }) => recorded(async (fetch) => [...(await dataForSeoPost("news", i.queries, dfsLogin, { fetch: fetch as unknown as FetchLike }))], [["task_post", i.answer]]),
+    dataForSeoGet: (i: { id: string; answer: FakeAnswer }) => recorded((fetch) => dataForSeoGet("news", i.id, dfsLogin, { fetch: fetch as unknown as FetchLike }), [["task_get", i.answer]]),
+    newsQueryName: (name: string) => newsQueryName(name),
+    newsSignalsModel: (i: { articles: NewsArticle[]; company: RegisterCompany & { category?: string | null }; now: string; source: "gdelt" | "serper_news"; classes: Record<string, NewsClass | "hiring" | null> }) =>
+      newsSignals(i.articles, i.company, { source: i.source, now: Date.parse(i.now), modelClasses: new Map(Object.entries(i.classes)) }),
+    detectNews: (i: { company: RegisterCompany & { category?: string | null }; now: string; via: "serper" | "brave" | null; answers: [string, FakeAnswer][]; classes?: Record<string, NewsClass | "hiring" | null> }) =>
+      recorded(async (fetch) => {
+        const asked: string[][] = [];
+        const f = fetch as unknown as FetchLike;
+        const signals = await detectNews(i.company, {
+          news: i.via ? newsSearchFor(i.via, "news-key", { fetch: f }) : null,
+          fetch: f,
+          sleep: noSleep,
+          now: Date.parse(i.now),
+          ...(i.classes ? { classifyTitles: async (titles: string[]) => (asked.push(titles), titles.map((t) => i.classes![t] ?? null)) } : {}),
+        });
+        return { signals, asked };
+      }, i.answers),
+    prefetchQueries: (targets: IntentTarget[]) => {
+      // intent-watch.ts, before the news detector's loop.
+      const byWs = new Map<string, string[]>();
+      for (const t of targets) if (applies("news", t)) byWs.set(t.workspace_id, [...(byWs.get(t.workspace_id) ?? []), `"${newsQueryName(t.name)}"`]);
+      return [...byWs];
+    },
+    queueBatch: async (i: { queries: string[]; cached: string[]; left: number }) => {
+      const cache = memorySearchCache();
+      for (const q of i.cached) await cache.set(searchCacheKey("news", q), { pending: "old", provider: "dataforseo", kind: "news", query: q }, 3600);
+      const posted: string[] = [];
+      const fetch = (async (url: string, init?: RequestInit) => {
+        if (url.includes("task_post")) {
+          const tasks = JSON.parse(String(init?.body)) as { keyword: string; tag: string }[];
+          posted.push(...tasks.map((t) => t.keyword));
+          return new Response(JSON.stringify({ status_code: 20000, tasks: tasks.map((t) => ({ id: `t${t.tag}`, status_code: 20100, data: { tag: t.tag } })) }), { status: 200 });
+        }
+        return new Response(JSON.stringify({ status_code: 20000, tasks: [{ status_code: 20000, result: [{ items: [] }] }] }), { status: 200 });
+      }) as unknown as FetchLike;
+      const s = createWebSearch({ keys: { dataforseo: dfsLogin }, cache, meter: { left: async () => i.left, record: async () => {} }, fetch, sleep: noSleep });
+      const r = await s.prefetch("news", i.queries, { purpose: "news", waitMs: 60_000, pollMs: 0 });
+      return { posted, ...r };
+    },
+    newsRoute: (i: { searchOn: boolean; left: number }) => (i.searchOn && i.left > 0 ? "search" : "gdelt"),
+    // intel2-C
+    parseCrtSh: (i: { body: string; domain: string }) => orError(() => parseCrtSh(i.body, i.domain)),
+    subdomainMeaning: (i: { name: string; domain: string }[]) => i.map((x) => subdomainMeaning(x.name, x.domain)),
+    crtShSignals: (i: { names: CertName[]; prev: CrtShState | null; domain: string; now: number }) => crtShSignals(i.names, i.prev, { domain: i.domain, now: i.now }),
+    crtShState: (i: { names: CertName[]; prev: CrtShState | null; at: string }) => crtShState(i.names, i.prev, i.at),
+    spfDomains: (txt: string[]) => spfDomains(txt),
+    detectDnsTools: (i: { txt: string[]; mx: string[] }) => detectDnsTools(i),
+    dnsHosts: (i: { domain: string; txt: string[]; mx: string[] }) => dnsHosts(i.domain, i),
+    dnsToolSignals: (i: { prev: string[] | null; tools: DnsTool[]; records: number; at: string; domain: string }) => dnsToolSignals(i.prev, { tools: i.tools, records: i.records }, { at: i.at, domain: i.domain }),
+    mergeDnsTech: (i: { tech: Tech[]; dns: DnsTool[] }) => mergeDnsTech(i.tech, i.dns),
+    mergeGithubTech: (i: { tech: Tech[]; github: Tech[] }) => mergeGithubTech(i.tech, i.github),
+    govNameKeys: (names: string[]) => names.map((n) => govNameKeys(n)),
+    govNames: (cs: GovCompany[]) => cs.map((c) => govNames(c)),
+    govCountry: (cs: (string | null)[]) => cs.map((c) => govCountry(c)),
+    parseUsRecipients: (body: unknown) => parseUsRecipients(body),
+    pickUsRecipient: (i: { recipients: UsRecipient[]; company: GovCompany }) => pickUsRecipient(i.recipients, i.company),
+    parseUsAwards: (i: { body: unknown; uei: string; type: "contract" | "grant"; match: MatchQuality }) => parseUsAwards(i.body, i.uei, i.type, i.match),
+    usAwardsQuery: (i: { uei: string; type: "contract" | "grant"; now: number }) => usAwardsQuery(i.uei, i.type, i.now),
+    parseContractsFinder: (i: { body: unknown; company: GovCompany }) => parseContractsFinder(i.body, i.company),
+    formatAmount: (xs: [number | null, "USD" | "GBP"][]) => xs.map(([a, c]) => govFormatAmount(a, c)),
+    govSignals: (i: { awards: GovAward[]; prev: GovState | null; now: number }) => govSignals(i.awards, i.prev, { now: i.now }),
+    govState: (i: { awards: GovAward[]; prev: GovState | null; us?: GovState["us"]; at: string }) => govState(i.awards, i.prev, i.us, i.at),
+    onDomain: (xs: { url: string | null; domain: string }[]) => xs.map((x) => onDomain(x.url, x.domain)),
+    parseDomainStories: (i: { body: Record<string, unknown>; domain: string }) => parseDomainStories(i.body, i.domain),
+    launchName: (titles: string[]) => titles.map((t) => launchName(t)),
+    parseNamedLaunches: (i: { body: Record<string, unknown>; names: string[] }) => parseNamedLaunches(i.body, i.names),
+    parseHiringThreads: (body: Record<string, unknown>) => parseHiringThreads(body),
+    parseHiringPosts: (i: { body: Record<string, unknown>; thread: { id: string; title: string }; names: string[]; domain: string }) => parseHiringPosts(i.body, i.thread, { names: i.names, domain: i.domain }),
+    hackerNewsSignals: (i: { reading: HnReading; prev: HnState | null; now: number }) => hackerNewsSignals(i.reading, i.prev, { now: i.now }),
+    hackerNewsState: (i: { reading: HnReading; prev: HnState | null; at: string }) => hackerNewsState(i.reading, i.prev, i.at),
+    // intel2-F
+    execRole: (titles: string[]) => titles.map((t) => f2ExecRole(t)),
+    teamExecs: (i: { people: { name: string; role: string | null }[]; domain: string }) => f2TeamExecs(i.people, i.domain),
+    teamChanges: (i: { prev: F2TeamState | null; now: F2TeamExec[]; at: string; url: string | null; peopleNow: number }) => f2TeamChanges(i.prev, i.now, { at: i.at, url: i.url, peopleNow: i.peopleNow }),
+    feedLinksFromHtml: (i: { html: string; url: string }) => f2FeedLinksFromHtml(i.html, i.url),
+    feedSignals: (i: { feeds: F2Feed[]; prev: { latest: string | null } | null; now: string }) => f2FeedSignals(i.feeds, i.prev, { now: Date.parse(i.now) }),
+    feedState: (i: { feeds: F2Feed[]; at: string }) => f2FeedState(i.feeds, i.at),
+    waybackDate: (xs: string[]) => xs.map(f2WaybackDate),
+    cdxUrl: (i: { url: string; now: string }) => f2CdxUrl(i.url, Date.parse(i.now)),
+    parseCdx: (body: string) => orError(() => f2ParseCdx(body)),
+    summariseCaptures: (i: { kind: F2WatchedPage; url: string; caps: F2Capture[] }) => f2SummariseCaptures(i.kind, i.url, i.caps),
+    contentText: (html: string) => f2ContentText(html),
+    withoutSiteWide: (i: { page: F2PageText; home: F2PageText | null }) => f2WithoutSiteWide(i.page, i.home),
+    waybackSignals: (i: { histories: F2PageHistory[]; now: string; team: { before: number; after: number; since: string } | null }) => f2WaybackSignals(i.histories, { now: Date.parse(i.now), team: i.team }),
+    waybackState: (i: { histories: F2PageHistory[]; team: { before: number; after: number; since: string } | null; at: string }) => f2WaybackState(i.histories, i.team, i.at),
+    readWayback: async (i: { pages: Record<F2WatchedPage, string | null>; teamPeopleNow: number | null; prev: Record<string, unknown> | null; now: string; answers: F2Answer[] }) => {
+      const { fetch, requests } = f2Fetch(i.answers);
+      try {
+        return { out: await f2ReadWayback(i.pages, { fetch, now: () => Date.parse(i.now), teamPeopleNow: i.teamPeopleNow, prev: i.prev as never }), requests };
+      } catch (e) {
+        return { error: (e as Error).message, requests };
+      }
+    },
+    readSitePages: async (i: { website: string; answers: F2Answer[]; check: string[] }) => {
+      const { fetch, requests } = f2Fetch(i.answers);
+      const sleeps: number[] = [];
+      try {
+        const { isAllowed, ...site } = await f2ReadSitePages(i.website, { fetch, sleep: async (ms) => void sleeps.push(ms) });
+        return { site, allowed: i.check.map((u) => isAllowed!(u)), requests, sleeps };
+      } catch (e) {
+        return { error: (e as Error).message, requests, sleeps };
+      }
+    },
+    runFeedsSource: async (i: { site: { domain: string; homeUrl: string | null; homeHtml: string | null; feeds: string[]; robotsKnown: boolean; disallowed: string[] }; prev: Record<string, unknown> | null; now: string; answers: F2Answer[] }) => {
+      const { fetch, requests } = f2Fetch(i.answers);
+      const origin = i.site.homeUrl ? new URL(i.site.homeUrl).origin : null;
+      const site = {
+        domain: i.site.domain,
+        homeUrl: i.site.homeUrl,
+        homeHtml: i.site.homeHtml,
+        feeds: i.site.feeds,
+        pages: {},
+        ...(i.site.robotsKnown ? { isAllowed: (url: string) => !origin || !url.startsWith(origin) || !i.site.disallowed.some((p) => url === `${origin}${p}`) } : {}),
+      };
+      try {
+        const r = await f2RunFeedsSource(site, i.prev ?? undefined, { fetch, now: () => Date.parse(i.now) });
+        return { signals: r.signals, state: r.state, requests };
+      } catch (e) {
+        return { error: (e as Error).message, requests };
+      }
+    },
+    // intel2-G
+    githubCandidates: (links: string[]) => ghCandidates(links),
+    parseAccount: (bodies: unknown[]) => bodies.map((b) => ghParseAccount(b)),
+    parseRepos: (body: unknown) => ghParseRepos(body),
+    contributorCount: (xs: { status: number; body: unknown; link: string | null }[]) => xs.map((a) => ghContributorCount(a)),
+    accountIsCompany: (xs: { account: GitHubAccount; candidate: GitHubCandidate; company: { domain: string; name?: string | null } }[]) => xs.map((x) => ghAccountIsCompany(x.account, x.candidate, x.company)),
+    topLanguages: (repos: GitHubRepo[]) => ghTopLanguages(repos),
+    summariseRepos: (i: { account: GitHubAccount; repos: GitHubRepo[]; now: number }) => ghSummariseRepos(i.account, i.repos, i.now),
+    githubSignals: (i: { reading: GitHubReading; prev: GitHubState | null; now: number }) => ghSignals(i.reading, i.prev, { now: i.now }),
+    githubState: (i: { reading: GitHubReading | null; prev: GitHubState | null; at: string }) => ghState(i.reading, i.prev, i.at),
+    githubTech: (r: GitHubReading) => ghTech(r),
+    // GitHub's API answered from the fixture (by exact address); no cache, so the hour's limit isn't remembered.
+    readGitHub: async (i: { links: string[]; company: { domain: string; name: string | null }; now: number; answers: [string, number, Record<string, string>, string][] }) => {
+      const requests: string[] = [];
+      const fetch = (async (url: string) => {
+        requests.push(String(url));
+        const a = i.answers.find(([u]) => u === String(url));
+        return new Response(a ? a[3] : "", { status: a ? a[1] : 404, headers: a ? a[2] : {} });
+      }) as unknown as FetchLike;
+      try {
+        return { out: await ghRead(i.links, i.company, { fetch, now: () => i.now }), requests };
+      } catch (e) {
+        return { error: (e as Error).message, requests };
+      }
+    },
+    detectCertifications: (i: { text: string; url: string }) => cpDetectCertifications(i.text, i.url),
+    isSecurityTxt: (xs: { body: string; contentType: string | null }[]) => xs.map((x) => cpIsSecurityTxt(x.body, x.contentType ?? undefined)),
+    competitorMentions: (i: { text: string; links: { href: string }[]; competitors: { domain: string; name: string }[]; own: string }) => cpCompetitorMentions(i.text, i.links, i.competitors, i.own),
+    complianceSignals: (i: { reading: ComplianceReading; prev: ComplianceState | null; at: string }) => cpComplianceSignals(i.reading, i.prev, { at: i.at }),
+    competitorToolSignals: (i: { tools: { name: string; vendor?: string | null }[]; competitors: { domain: string; name: string }[]; at: string }) => cpCompetitorToolSignals(i.tools, i.competitors, { at: i.at }),
+    // The site answered from the fixture (by exact address, with a content type); the waits recorded.
+    readCompliance: async (i: { website: string; competitors: { domain: string; name: string }[]; answers: [string, number, string, string][] }) => {
+      const requests: string[] = [];
+      const sleeps: number[] = [];
+      const fetch = (async (url: string) => {
+        requests.push(String(url));
+        const a = i.answers.find(([u]) => u === String(url));
+        return new Response(a ? a[3] : "", { status: a ? a[1] : 404, headers: { "content-type": a ? a[2] : "text/plain" } });
+      }) as unknown as FetchLike;
+      try {
+        return { out: await cpReadCompliance(i.website, i.competitors, { fetch, sleep: async (ms) => void sleeps.push(ms) }), requests, sleeps };
+      } catch (e) {
+        return { error: (e as Error).message, requests, sleeps };
+      }
+    },
   },
   // --- end native-intel-C
   "site.json": {

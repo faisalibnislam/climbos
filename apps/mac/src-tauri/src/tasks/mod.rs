@@ -251,6 +251,13 @@ pub const TASKS: &[(&str, TaskFn)] = &[
     ("intent_daily", intel::engine::intent_daily),
     ("rescore_companies", intel::engine::rescore_companies),
     // --- end native-intel
+    // --- native-intel2
+    // The daily site and job-board watch (apps/worker/src/tasks/watch-signals.ts): page changes, hiring, tools,
+    // infrastructure and job posts' needs for the companies people work on.
+    ("watch_signals", intel::snapshot::watch_signals),
+    // Buying signals from public registers, the news and the free public sources (apps/worker/src/tasks/intent-watch.ts).
+    ("intent_watch", intel::intent_watch::intent_watch),
+    // --- end native-intel2
     // The outreach engine's sends (apps/worker/src/outreach/engine.ts sendNext; native-outreach): one email at most per
     // run, only for campaigns whose approval still matches.
     ("outreach_send", outreach::send::outreach_send),
@@ -341,6 +348,10 @@ pub const CRONTAB: &[&str] = &[
     "37 6 * * * intent_daily ?max=1&queue=intent&jobKey=cron_intent_daily&jobKeyMode=preserve_run_at",
     "41 * * * * intel_refresh ?max=1&queue=intent&jobKey=cron_intel_refresh&jobKeyMode=preserve_run_at",
     // --- end native-intel
+    // --- native-intel2
+    "29 4 * * * watch_signals ?max=1&queue=signals&jobKey=cron_watch_signals&jobKeyMode=preserve_run_at",
+    "29 5 * * * intent_watch ?max=1&queue=signals&jobKey=cron_intent_watch&jobKeyMode=preserve_run_at",
+    // --- end native-intel2
     "* * * * * outreach_tick ?max=1&queue=outreach_tick&jobKey=cron_outreach_tick&jobKeyMode=preserve_run_at",
     "37 5 * * * outreach_domains_daily ?max=1&queue=outreach_checks&jobKey=cron_outreach_domains_daily&jobKeyMode=preserve_run_at",
     // --- native-outreach2
