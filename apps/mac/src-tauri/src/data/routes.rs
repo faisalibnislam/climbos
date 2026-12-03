@@ -39,7 +39,7 @@ pub const KINDS: [&str; 14] = [
 ];
 
 pub fn register(r: &mut Router) {
-    for name in NAMES {
+    for name in NAMES.into_iter().chain(super::rollback::NAMES) {
         r.rpc(name, move |c: RpcCall| async move { answer(name, c).await });
     }
     for kind in KINDS {
@@ -75,17 +75,40 @@ pub async fn env_for(ctx: &Arc<Ctx>) -> Result<Arc<DataEnv>, Fail> {
         if let Some(bin) = crate::postgres::bin_dir(app) {
             env.pg_tools = Some(PgTools::new(bin, crate::postgres::socket_dir(&data_dir)));
         }
+        env.migrations_dir = Some(crate::postgres::migrations_dir(app));
         let app = app.clone();
         env.notify = Some(Arc::new(move |title, body, link| {
             let _ = crate::alerts::notify(&app, &json!({ "title": title, "body": body, "link": link }));
             Box::pin(async {})
         }));
         env.may_run_background = Some(Arc::new(|| Box::pin(async { tokio::task::spawn_blocking(idle_reason).await.ok().flatten() })));
+        env.hold_background = Some(Arc::new(|on: bool| Box::pin(hold_background(on))));
     }
     install_data_sql(&env.pg).await?;
     let env = Arc::new(env);
     ENVS.lock().unwrap().get_or_insert_with(HashMap::new).insert(data_dir, env.clone());
     Ok(env)
+}
+
+/// The database rollback's stop (true) and start again (false): team sync held (after a round in flight), the job
+/// runner paused with its running jobs stopped; then both let go and a sync round started at once.
+async fn hold_background(on: bool) {
+    let runner = crate::api::jobs::app_runner();
+    if on {
+        crate::sync::hold().await;
+        if let Some(r) = runner {
+            r.pause();
+            r.cancel(|_| true).await;
+        }
+    } else {
+        if let Some(r) = runner {
+            r.resume();
+        }
+        crate::sync::release();
+        if let Some(rt) = crate::runtime::get() {
+            rt.retry_sync();
+        }
+    }
 }
 
 /// Why background work should wait (the Mac on battery or in use), from the shell's idle monitor.
@@ -100,6 +123,9 @@ fn idle_reason() -> Option<String> {
 async fn answer(name: &str, c: RpcCall) -> Result<Option<Value>, ApiError> {
     let env = env_for(&c.ctx).await.map_err(api_error)?;
     let caller = Caller { role: c.caller.role.name().to_string(), claims: c.caller.claims.clone() };
+    if super::rollback::NAMES.contains(&name) {
+        return super::rollback::call(&env, name, Value::Object(c.args), &caller).await.map(Some).map_err(api_error);
+    }
     call(&env, name, Value::Object(c.args), &caller).await.map(Some).map_err(api_error)
 }
 

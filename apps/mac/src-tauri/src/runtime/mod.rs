@@ -664,7 +664,8 @@ pub async fn start(db: Arc<Service>, cfg: Config) -> Result<Arc<Runtime>, String
     let rt = Arc::new_cyclic(|weak: &Weak<Runtime>| {
         let paused = {
             let w = weak.clone();
-            Arc::new(move || w.upgrade().and_then(|r| r.center.get().map(|c| c.paused())).unwrap_or(false)) as Arc<dyn Fn() -> bool + Send + Sync>
+            // Paused in the sync center, or held while the Owner puts the database back from a backup.
+            Arc::new(move || crate::sync::held() || w.upgrade().and_then(|r| r.center.get().map(|c| c.paused())).unwrap_or(false)) as Arc<dyn Fn() -> bool + Send + Sync>
         };
         let lan = Lan::new(db.clone(), team.clone(), &cfg.device_name, LanOptions { mdns: if cfg.lan { cfg.mdns.clone() } else { None }, paused, log: Arc::new(|m| log("sync", m)), bind: cfg.bind.clone() });
         let (wt, wu) = (weak.clone(), weak.clone());
@@ -741,6 +742,8 @@ pub async fn start(db: Arc<Service>, cfg: Config) -> Result<Arc<Runtime>, String
                 if !rt.signed_in() {
                     return Ok(());
                 }
+                // Nothing moves while the database is being put back from a backup (data/rollback.rs).
+                let Some(_gate) = crate::sync::round_gate() else { return Ok(()) };
                 let Some(center) = rt.center.get().cloned() else { return Ok(()) };
                 center
                     .round(async {

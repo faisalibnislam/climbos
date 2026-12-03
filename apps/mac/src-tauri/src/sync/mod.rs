@@ -30,3 +30,30 @@ mod compat;
 pub fn note_arrived(count: usize) {
     center::note_arrived(count, controller::now_ms());
 }
+
+// ---------------------------------------------------------------- holding sync (the Owner's database rollback)
+
+static GATE: std::sync::LazyLock<std::sync::Arc<tokio::sync::RwLock<()>>> = std::sync::LazyLock::new(|| std::sync::Arc::new(tokio::sync::RwLock::new(())));
+static HOLD: std::sync::Mutex<Option<tokio::sync::OwnedRwLockWriteGuard<()>>> = std::sync::Mutex::new(None);
+
+/// Holds team sync on this Mac (data/rollback.rs, while the whole database is put back from a backup): waits for a
+/// round in flight to finish, then no round runs and teammates' pulls are turned away until [`release`].
+pub async fn hold() {
+    let g = GATE.clone().write_owned().await;
+    *HOLD.lock().unwrap_or_else(|e| e.into_inner()) = Some(g);
+}
+
+/// Lets sync run again after [`hold`].
+pub fn release() {
+    HOLD.lock().unwrap_or_else(|e| e.into_inner()).take();
+}
+
+/// Whether sync is held (or about to be) on this Mac.
+pub fn held() -> bool {
+    GATE.try_read().is_err()
+}
+
+/// What a sync round holds while it runs; None while sync is held (the round is skipped).
+pub fn round_gate() -> Option<tokio::sync::OwnedRwLockReadGuard<()>> {
+    GATE.clone().try_read_owned().ok()
+}

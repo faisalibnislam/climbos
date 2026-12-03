@@ -28,7 +28,7 @@ impl PgTools {
         PgTools { bin, socket, port: crate::postgres::PORT, database: crate::postgres::DATABASE.into(), owner: crate::postgres::OWNER.into() }
     }
 
-    fn cmd(&self, program: &str) -> Command {
+    pub(crate) fn cmd(&self, program: &str) -> Command {
         let mut c = Command::new(self.bin.join(program));
         c.arg("-h").arg(&self.socket).arg("-p").arg(self.port.to_string()).arg("-U").arg(&self.owner);
         // The bundled libraries next to the programs (build-postgres.mjs puts lib/ beside bin/).
@@ -40,7 +40,7 @@ impl PgTools {
     }
 }
 
-fn stderr_line(out: &std::process::Output) -> String {
+pub(crate) fn stderr_line(out: &std::process::Output) -> String {
     let e = String::from_utf8_lossy(&out.stderr);
     e.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("").chars().take(500).collect()
 }

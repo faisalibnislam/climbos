@@ -7,11 +7,13 @@ import { PendingProgress } from "@/components/progress";
 import { bytes, dataRpc, Loading, LoadError, num, RunningJobs, useData, useDataJobs, useStart, when, type DataRole } from "../data-ui";
 import { IconDatabase } from "@/components/icons";
 import { Tooltip } from "@/components/ui/tooltip";
+import { useRollback, type SafetyBackup } from "./rollback";
 
 // Admin › Data › Backups: backups of the whole Directory and its tables (nightly on the sending Mac and on demand,
 // keeping the last N) on the working space drive or this Mac, the weekly test restore's result, restoring the whole
 // directory (every dataset, very large ones included) or one dataset with a confirmation that names what changes,
-// and filtered exports of people to CSV or Parquet.
+// and filtered exports of people to CSV or Parquet. The Owner can also put the whole database back to a backup
+// (rollback.tsx), with the safety backups each rollback takes listed to undo it.
 
 type Backup = {
   id: string;
@@ -39,6 +41,8 @@ type Backups = {
   exports: { file: string; bytes: number; created_at: string }[];
   datasets: { id: string; name: string }[];
   countries: { country: string; n: number }[];
+  /** The Owner's safety backups, taken before each database rollback. */
+  safety?: SafetyBackup[];
 };
 type Preview = {
   backup: { created_at: string; people: number };
@@ -63,6 +67,7 @@ export function BackupsPanel() {
   const { start, busy } = useStart(kick);
   const confirm = useConfirm();
   const [previewing, setPreviewing] = useState<string | null>(null);
+  const rollback = useRollback(reload);
   if (error) return <PageBody width="dashboard"><LoadError message={error} retry={() => void reload()} /></PageBody>;
   if (!data) return <PageBody width="dashboard"><Loading stages={["Reading snapshots", "Reading exports"]} /></PageBody>;
 
@@ -126,11 +131,41 @@ export function BackupsPanel() {
         ) : (
           <ul className="divide-y divide-line rounded-card border border-line">
             {data.backups.map((b) => (
-              <SnapshotRow key={b.id} b={b} owner={data.role === "owner"} busy={busy === `restore:${b.id}` || previewing?.startsWith(b.id) === true} onRestore={(ds) => void restore(b, ds)} />
+              <SnapshotRow
+                key={b.id}
+                b={b}
+                owner={data.role === "owner"}
+                busy={busy === `restore:${b.id}` || previewing?.startsWith(b.id) === true}
+                onRestore={(ds) => void restore(b, ds)}
+                rollingBack={rollback.busy}
+                onRollback={() => void rollback.ask({ backup_id: b.id })}
+              />
             ))}
           </ul>
         )}
         {previewing ? <PendingProgress pending stages={["Reading the snapshot", "Comparing it with the directory now"]} expectedMs={3000} /> : null}
+        {rollback.ui}
+        {data.role === "owner" && data.safety?.length ? (
+          <div className="flex flex-col gap-2">
+            <p className="text-ui font-medium">Safety backups</p>
+            <p className="truncate text-meta text-fg-2">Taken before each rollback, to undo it. The last three are kept.</p>
+            <ul className="divide-y divide-line rounded-card border border-line">
+              {data.safety.map((sb) => (
+                <li key={sb.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
+                  <div className="min-w-0 flex-1 basis-72">
+                    <p className="text-ui font-medium">{when(sb.created_at)}</p>
+                    <p className="tnum truncate text-meta text-fg-2">
+                      The database before going back{sb.before ? ` to ${when(sb.before.created_at)}` : ""} · {bytes(sb.bytes)}
+                    </p>
+                  </div>
+                  <Button variant="danger" size="sm" disabled={rollback.busy} onClick={() => void rollback.ask({ safety_id: sb.id })}>
+                    Put everything back…
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
       </Section>
 
       <ExportForm data={data} start={start} busy={busy} />
@@ -204,7 +239,21 @@ function BackupSettings({ initial }: { initial: { keep: number; nightly: boolean
   );
 }
 
-function SnapshotRow({ b, owner, busy, onRestore }: { b: Backup; owner: boolean; busy: boolean; onRestore: (datasetId: string | null) => void }) {
+function SnapshotRow({
+  b,
+  owner,
+  busy,
+  onRestore,
+  rollingBack,
+  onRollback,
+}: {
+  b: Backup;
+  owner: boolean;
+  busy: boolean;
+  onRestore: (datasetId: string | null) => void;
+  rollingBack: boolean;
+  onRollback: () => void;
+}) {
   const [ds, setDs] = useState("");
   const whole = b.format === 2;
   return (
@@ -250,6 +299,15 @@ function SnapshotRow({ b, owner, busy, onRestore }: { b: Backup; owner: boolean;
           <Button variant="danger" size="sm" pending={busy && !ds} onClick={() => onRestore(null)}>
             Restore all…
           </Button>
+        ) : null}
+        {/* The whole database back to this backup: the Owner only (checked again in Rust). Backups from before 1.5
+            hold no copy of the database. */}
+        {owner && (b.format ?? 1) === 2 ? (
+          <Tooltip content="The whole database back to this backup: leads, outreach, settings and jobs" className="inline-flex">
+            <Button variant="danger" size="sm" disabled={rollingBack} onClick={onRollback}>
+              Put everything back to this backup…
+            </Button>
+          </Tooltip>
         ) : null}
       </div>
     </li>

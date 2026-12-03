@@ -10,6 +10,7 @@
 //!   backups.rs      backups of the whole Directory and the native database, restores, the weekly test restore
 //!   backup_files.rs their files: shared by checksum, on the working space drive or this Mac
 //!   pgdump.rs       the database's pg_dump in each backup, pg_restore
+//!   rollback.rs     the Owner's "put everything back to this backup": the whole database from a backup's pg_dump
 //!   exports.rs      filtered exports
 //!   privacy.rs      erasure across layers, licences, retention
 //!   storage.rs      disk per layer, compaction, temporary files
@@ -31,6 +32,7 @@ pub mod permissions;
 pub mod pg;
 pub mod pgdump;
 pub mod privacy;
+pub mod rollback;
 pub mod routes;
 pub mod rpc;
 pub mod runs;
@@ -41,6 +43,8 @@ pub mod util;
 
 #[cfg(test)]
 mod dir_tests;
+#[cfg(test)]
+mod rollback_tests;
 #[cfg(test)]
 mod tests;
 
@@ -60,6 +64,8 @@ use util::FreeFn;
 pub type Notify = Arc<dyn Fn(String, String, String) -> BoxFut<'static, ()> + Send + Sync>;
 /// Why background work should wait now (the Mac in use or on battery), or None.
 pub type MayRun = Arc<dyn Fn() -> BoxFut<'static, Option<String>> + Send + Sync>;
+/// Stops (true) or restarts (false) this Mac's background work: the job runner (running jobs stopped) and team sync.
+pub type HoldFn = Arc<dyn Fn(bool) -> BoxFut<'static, ()> + Send + Sync>;
 
 /// Everything Admin › Data works with (openLocalData's options).
 pub struct DataEnv {
@@ -86,6 +92,12 @@ pub struct DataEnv {
     pub chunk_bytes: u64,
     /// The Overview's health numbers, cached by manifest version.
     pub(crate) health_cache: std::sync::Mutex<Option<(String, Value)>>,
+    /// Stops and restarts the job runner and sync around a database rollback (None: nothing to stop, tests).
+    pub hold_background: Option<HoldFn>,
+    /// The migrations a rolled-back database is brought up to date with (None: the database can't be rolled back).
+    pub migrations_dir: Option<PathBuf>,
+    /// The database rollback in progress or last finished (rollback.rs).
+    pub(crate) rollback: rollback::State,
 }
 
 impl DataEnv {
@@ -105,6 +117,9 @@ impl DataEnv {
             every_ms: 500,
             chunk_bytes: 128 * 1024 * 1024,
             health_cache: std::sync::Mutex::new(None),
+            hold_background: None,
+            migrations_dir: None,
+            rollback: rollback::State::default(),
         }
     }
 }
