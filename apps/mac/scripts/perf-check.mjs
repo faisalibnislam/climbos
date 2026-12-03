@@ -183,7 +183,7 @@ export function socketDir(data) {
 
 /**
  * A session on the app's database as the signed-in person: `q(sql, params)` runs one statement in its own
- * transaction with the role and claims the gateway uses (`set local role authenticated` + `request.jwt.claims`).
+ * transaction with the role and claims the gateway uses (`set local role authenticated`, `request.jwt.claim.sub` and `request.jwt.claims`).
  */
 export async function personSession(data, email) {
   const { default: pg } = await import("pg");
@@ -196,7 +196,8 @@ export async function personSession(data, email) {
     await client.query("begin");
     try {
       await client.query("set local role authenticated");
-      await client.query("select set_config('request.jwt.claims', $1, true)", [claims]);
+      // As the app's database service does (src-tauri/src/db/mod.rs): the sub for auth.uid(), and the whole claims.
+      await client.query("select set_config('request.jwt.claim.sub', $1, true), set_config('request.jwt.claims', $2, true)", [id, claims]);
       const r = await client.query(sql, params);
       await client.query("commit");
       return r.rows;

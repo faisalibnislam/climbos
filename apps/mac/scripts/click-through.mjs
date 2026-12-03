@@ -19,6 +19,7 @@
 import { spawn } from "node:child_process";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { createInterface } from "node:readline";
 import { DEV_USER, isInterface, personSession, scratchEnv, scratchFolder, seedWorkspace, waitFor } from "./perf-check.mjs";
 
@@ -173,7 +174,7 @@ async function main() {
   process.exit(bad.length || (signing && !(signing.signedIn && signing.errorsReachLog && signing.signedOut)) ? 1 : 0);
 }
 
-if (process.argv[1] === new URL(import.meta.url).pathname) main().catch((e) => {
+if (process.argv[1] === fileURLToPath(import.meta.url)) main().catch((e) => {
   console.error(e);
   process.exit(1);
 });

@@ -34,9 +34,9 @@ pub const OWNER: &str = "climbos_owner";
 pub const APP_ROLE: &str = "climbos_app";
 pub const DATABASE: &str = "climbos";
 pub const PORT: u16 = 5432;
-/// Connections the app's pool may hold (the server allows 30: the listener, the job runner's claims, the move's and
-/// the owner's maintenance connections and the tests' own take the rest).
-const POOL_MAX: usize = 12;
+/// Connections the app's pool may hold (the server allows 30: the listener and the owner's maintenance connection take
+/// a few). Each backend keeps its own caches (20-40 MB footprint once warm), so the pool stays small.
+const POOL_MAX: usize = 8;
 const LOG_MAX_BYTES: u64 = 20 * 1024 * 1024;
 /// How long a start may take before climbOS gives up (crash recovery of a large database can take a while).
 const START_TIMEOUT: Duration = Duration::from_secs(600);

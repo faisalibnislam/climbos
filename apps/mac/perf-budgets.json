@@ -1,5 +1,5 @@
 {
-  "about": "Budgets for scripts/perf-check.mjs (release.mjs refuses a build over them). Memory is physical footprint in MB, times in ms. 1.5.00 (docs/native-rust-plan.md): one Rust process (\"shell\": the API, gateway, sync, job runner, Directory and models manager), native PostgreSQL and its backends (\"postgres\"), and the interface's WebKit processes. \"engine\" (a Node process) and \"interface\" (an interface server) are 0: either appearing fails a build. WebKit's own memory varies by about 100 MB from run to run, so it has no budget of its own and the totals leave room for it. Idle total target 500 MB (plan Phase 3 aims lower, ~300).",
+  "about": "Budgets for scripts/perf-check.mjs (release.mjs refuses a build over them). Memory is physical footprint in MB, times in ms. 1.5.00 (docs/native-rust-plan.md): one Rust process (\"shell\": the API, gateway, sync, job runner, Directory and models manager), native PostgreSQL and its backends (\"postgres\"), and the interface's WebKit processes. \"engine\" (a Node process) and \"interface\" (an interface server) are 0: either appearing fails a build. WebKit's own memory varies by about 100 MB from run to run, so it has no budget of its own and the totals leave room for it. Idle total target 500 MB (plan Phase 3 aims lower, ~300). Set 2026-12-03 from a debug build on scratch data with 2,000 companies: idle shell 64-71, postgres 124-170 (10-11 processes: the pool's 8 backends keep 20-40 MB of caches each once warm), WebKit ~110, total 298-357; after a round of pages postgres 274-319, total 448-492.",
   "app": {
     "launchMs": {
       "firstWindow": 1000,
@@ -7,21 +7,21 @@
       "ready": 4500
     },
     "idleMB": {
-      "shell": 250,
+      "shell": 150,
       "engine": 0,
-      "postgres": 120,
+      "postgres": 170,
       "interface": 0,
       "total": 500
     },
     "pagesMB": {
       "engine": 0,
-      "postgres": 160,
+      "postgres": 340,
       "interface": 0,
       "total": 650
     },
     "soakGrowthMB": {
       "engine": 0,
-      "postgres": 40,
+      "postgres": 60,
       "interface": 0,
       "total": 150
     }
