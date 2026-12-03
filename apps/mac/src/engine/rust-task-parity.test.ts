@@ -194,6 +194,9 @@ import { contactHref, contactIsEmpty, emptyContact, phoneDigits, phonesInText, r
 // --- end native-misc2 seo-html imports
 // --- native-enrich: the shared page text (page-text.json).
 import { joinedText, pageText } from "../../../../packages/leads/src/models/text";
+// --- native-enrich-sources imports
+import { checkPhone, checkPhones, describePhoneCheck, phoneRegion } from "../../../../packages/leads/src/phones";
+// --- end native-enrich-sources imports
 // --- end native-enrich imports
 vi.mock("@climbos/platform/mail", async () => await import("../../../../packages/platform/src/mail"));
 import { eligibility, idempotencyKey, render, schedule, sendGuard, unsubscribeHeaders, unsubscribeToken, type Contact, type Journey, type Step } from "../../../../packages/messaging/src/index";
@@ -885,6 +888,16 @@ const FUNCTIONS: Record<string, Record<string, (input: never) => unknown>> = {
     pageText: (html: string) => pageText(html),
     joinedText: (i: { html: string; max: number | null }) => (i.max === null ? joinedText(pageText(i.html)) : joinedText(pageText(i.html), i.max)),
   },
+  // --- native-enrich-sources
+  "phones.json": {
+    checkPhone: (i: { raw: string; region: string | null }) => checkPhone(i.raw, i.region),
+    checkPhones: (i: { raws: string[]; region: string | null }) => {
+      const check = checkPhones(i.raws, i.region);
+      return { check, text: describePhoneCheck(check) };
+    },
+    phoneRegion: (i: { country: string | null; domain: string | null }) => phoneRegion(i.country, i.domain) ?? null,
+  },
+  // --- end native-enrich-sources
   // --- end native-enrich
   "notification-emails.json": {
     notificationEmail: (i: { title: string; body: string | null; link: string | null; name: string | null; appUrl: string }) =>
