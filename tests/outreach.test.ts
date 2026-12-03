@@ -560,7 +560,7 @@ describe("managed sending", () => {
 
   it("moves a clean mailbox up a warm-up stage and pauses one that bounces", async () => {
     await enableManaged(2);
-    await run(svc, "update public.outreach_pool_mailboxes set stage_changed_at = now() - interval '8 days'");
+    await run(svc, "update public.outreach_pool_mailboxes set stage_changed_at = $1::timestamptz - interval '8 days'", [WEDNESDAY.toISOString()]);
     const id = (await one<{ id: string }>({ userId: editor }, "select public.create_outreach_batch($1, 'x', $2) as id", [ws, list])).id;
     // These tests cover the legacy engine (batches made before 20261130260000_outreach_engine.sql, and managed sending).
     await db.query("update public.outreach_batches set engine = 'legacy' where id = $1", [id]);
@@ -569,13 +569,14 @@ describe("managed sending", () => {
     for (const [box, sent, bounced] of [["box1@send.climbos.app", 40, 0], ["box2@send.climbos.app", 30, 3]] as const) {
       for (let n = 0; n < sent; n++) {
         const c = await person(`p${n}-${box}`);
-        await run(svc, "insert into public.outreach_items (workspace_id, batch_id, contact_id, email, status, sent_from, emailed_at) values ($1, $2, $3, $4, $5, $6, now() - interval '1 day')", [
+        await run(svc, "insert into public.outreach_items (workspace_id, batch_id, contact_id, email, status, sent_from, emailed_at) values ($1, $2, $3, $4, $5, $6, $7::timestamptz - interval '1 day')", [
           ws,
           id,
           c,
           `p${n}-${box}`,
           n < bounced ? "bounced" : "finished",
           box,
+          WEDNESDAY.toISOString(),
         ]);
       }
     }
