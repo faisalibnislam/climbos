@@ -208,6 +208,53 @@ pub fn rank_of_reversed(dir: &Path, rev: &str) -> Option<u32> {
     None
 }
 
+/// cc-ranks-core.ts reverseHost: "www.acme.com" -> "com.acme.www", the form the rank files use.
+pub fn reverse_host(name: &str) -> String {
+    name.split('.').rev().collect::<Vec<_>>().join(".")
+}
+
+/// The site's host as `new URL` reads it (lower case, no trailing dot), when it's a plain host name.
+fn plain_host(site: &str) -> Option<String> {
+    let t = site.trim();
+    let lower = t.to_ascii_lowercase();
+    let full = if lower.starts_with("http://") || lower.starts_with("https://") { t.to_string() } else { format!("https://{t}") };
+    let host = url::Url::parse(&full).ok()?.host_str()?.to_lowercase();
+    let host = host.strip_suffix('.').unwrap_or(&host).to_string();
+    let labels: Vec<&str> = host.split('.').collect();
+    let ok = labels.len() >= 2 && labels.iter().all(|l| !l.is_empty() && l.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-'));
+    ok.then_some(host)
+}
+
+/// cc-ranks-core.ts rankCandidates: the names a site may be ranked under, longest first (at the domain level every
+/// suffix of two labels or more, "www." dropped; at the host level the host with and without "www.").
+pub fn rank_candidates(site: &str, level: &str) -> Vec<String> {
+    let Some(host) = plain_host(site) else { return vec![] };
+    if level == "host" {
+        return match host.strip_prefix("www.") {
+            Some(rest) => vec![host.clone(), rest.to_string()],
+            None => vec![host.clone(), format!("www.{host}")],
+        };
+    }
+    let labels: Vec<&str> = host.strip_prefix("www.").unwrap_or(&host).split('.').collect();
+    (0..labels.len()).take_while(|i| labels.len() - i >= 2).map(|i| labels[i..].join(".")).collect()
+}
+
+/// @climbos/seo site-metrics.ts siteDomain: the site's bare host ("www." dropped), or None when it isn't a website
+/// address.
+pub fn site_domain(raw: &str) -> Option<String> {
+    let s = raw.trim().to_lowercase();
+    if s.is_empty() {
+        return None;
+    }
+    let full = if s.starts_with("http://") || s.starts_with("https://") { s } else { format!("https://{s}") };
+    let host = url::Url::parse(&full).ok()?.host_str()?.to_string();
+    let host = host.strip_prefix("www.").unwrap_or(&host);
+    let host = host.strip_suffix('.').unwrap_or(host).to_string();
+    let labels: Vec<&str> = host.split('.').collect();
+    let ok = labels.len() >= 2 && labels.iter().all(|l| !l.is_empty() && l.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')) && host.len() <= 253;
+    ok.then_some(host)
+}
+
 fn now_iso() -> String {
     chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
 }
@@ -251,6 +298,30 @@ impl RankStore {
         let meta = read_json(&dir.join("meta.json"))?;
         let ok = meta.get("version").and_then(Value::as_u64) == Some(INDEX_VERSION) && fs::metadata(dir.join("ranks.idx")).map(|m| m.len() as usize == (BUCKETS + 1) * 4).unwrap_or(false) && dir.join("ranks.bin").is_file();
         ok.then_some(meta)
+    }
+
+    /// The current index's folder and its meta, when a whole index is there.
+    fn current_index(&self) -> Option<(PathBuf, Value)> {
+        let pointer = read_json(&self.file("current-{level}.json"))?;
+        let dir = self.dir.join(pointer.get("dir")?.as_str()?);
+        let meta = self.current_meta()?;
+        Some((dir, meta))
+    }
+
+    /// RankStore.lookup: None while the index isn't on this Mac ("missing"; a lookup never downloads), else the site's
+    /// rank (HostRank: the longest of its candidate names that's in the graph) or null.
+    pub fn lookup(&self, site: &str) -> Option<Value> {
+        let (dir, meta) = self.current_index()?;
+        let release = meta.get("release").and_then(Value::as_str).unwrap_or("").to_string();
+        let level = meta.get("level").and_then(Value::as_str).unwrap_or(self.level).to_string();
+        let count = meta.get("count").and_then(Value::as_f64).unwrap_or(0.0);
+        for name in rank_candidates(site, &level) {
+            if let Some(rank) = rank_of_reversed(&dir, &reverse_host(&name)) {
+                let top = ((rank as f64 / count) * 1_000_000.0).round() / 10_000.0;
+                return Some(json!({ "source": "Common Crawl", "release": release, "level": level, "name": name, "rank": rank, "of": count as u64, "topPercent": top.max(0.0001) }));
+            }
+        }
+        Some(Value::Null)
     }
 
     /// The Admin control's status (RankStore.status).
@@ -528,6 +599,23 @@ async fn rank_file(req: Request) -> Result<Reply, ApiError> {
     }
 }
 
+/// A rank store in `dir` whose index ranks `names` (reverse form, "com.acme") 1, 2, 3… (other modules' tests).
+#[cfg(test)]
+pub fn test_store(dir: &Path, names: &[&str]) -> RankStore {
+    let release = "cc-main-test";
+    fs::create_dir_all(dir).unwrap();
+    let gz = dir.join("src.gz");
+    let mut enc = flate2::write::GzEncoder::new(fs::File::create(&gz).unwrap(), flate2::Compression::fast());
+    enc.write_all(b"#harmonicc_pos\t#harmonicc_val\t#pr_pos\t#pr_val\t#host_rev\n").unwrap();
+    for (i, n) in names.iter().enumerate() {
+        writeln!(enc, "{}\t1\t{}\t1\t{n}", i + 1, i + 1).unwrap();
+    }
+    enc.finish().unwrap();
+    build_index(&gz, &dir.join(format!("{release}-domain")), release, "domain", |_, _, _, _| {}).unwrap();
+    fs::write(dir.join("current-domain.json"), json!({ "dir": format!("{release}-domain") }).to_string()).unwrap();
+    RankStore { dir: dir.to_path_buf(), level: "domain", page_url: WEBGRAPH_PAGE.into(), data_url: None, retry_base: Duration::from_millis(1) }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -613,6 +701,15 @@ mod tests {
         assert!(st.get("tookSeconds").is_some());
         assert_eq!(rank_of_reversed(&store.dir.join("cc-main-2026-jan-feb-mar-domain"), "com.x7"), Some(7));
         assert!(!store.dir.join("cc-main-2026-jan-feb-mar-domain-ranks.txt.gz").exists(), "the download goes once indexed");
+        // Lookups: the longest candidate name in the graph; null when it isn't ranked.
+        let hit = store.lookup("https://shop.x7.com/page").unwrap();
+        assert_eq!(hit, json!({ "source": "Common Crawl", "release": "cc-main-2026-jan-feb-mar", "level": "domain", "name": "x7.com", "rank": 7, "of": 300, "topPercent": 2.3333 }));
+        assert_eq!(store.lookup("nobody-ranks-this.example"), Some(Value::Null));
+        assert_eq!(rank_candidates("https://WWW.Shop.Acme.co.uk./x", "domain"), vec!["shop.acme.co.uk", "acme.co.uk", "co.uk"]);
+        assert_eq!(rank_candidates("acme.com", "host"), vec!["acme.com", "www.acme.com"]);
+        assert_eq!(rank_candidates("localhost", "domain"), Vec::<String>::new());
+        assert_eq!(site_domain(" https://www.Acme.com/about "), Some("acme.com".into()));
+        assert_eq!(site_domain("not a site"), None);
         // Checked this week already: nothing more to do.
         store.download().unwrap();
         // Refused while another process holds a fresh lock.
@@ -621,6 +718,7 @@ mod tests {
         fs::remove_file(store.lock_path()).unwrap();
         store.remove().unwrap();
         assert_eq!(store.status(), json!({ "state": "missing" }));
+        assert_eq!(store.lookup("x7.com"), None);
         let _ = fs::remove_dir_all(&dir);
     }
 }

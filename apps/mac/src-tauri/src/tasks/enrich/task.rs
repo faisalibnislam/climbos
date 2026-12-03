@@ -57,12 +57,14 @@ const REGISTER_SETTING: &[(&str, &str)] = &[("brreg", "source_registry_no"), ("r
 // ---------------------------------------------------------------- hooks the app sets
 
 /// What the app plugs in: the shared technology detector (tools.ts detectStack; climbOS's own rules without it),
-/// the local models' refineFacts (stage 2b), and the Directory's domain for a company name.
+/// the local models' refineFacts (stage 2b; EnrichCfg::app falls back to refine.rs's, this Mac's models), the
+/// Directory's domain for a company name, and the Common Crawl rank file (EnrichCfg::app: the one in the data folder).
 #[derive(Clone, Default)]
 pub struct EnrichHooks {
     pub detect_stack: Option<StackFn>,
     pub refine_facts: Option<RefineFn>,
     pub directory_domain: Option<DirectoryDomainFn>,
+    pub rank_store: Option<Arc<crate::api::endpoints::ranks::RankStore>>,
 }
 
 static HOOKS: Mutex<Option<EnrichHooks>> = Mutex::new(None);
@@ -107,7 +109,16 @@ impl EnrichCfg {
             paid_cost_credits: cost,
             relay: crate::api::budget::app_relay(),
             resolver: system_mx(),
-            hooks: hooks(),
+            hooks: {
+                let mut h = hooks();
+                if h.refine_facts.is_none() {
+                    h.refine_facts = super::refine::app_refine();
+                }
+                if h.rank_store.is_none() {
+                    h.rank_store = crate::api::ctx().map(|c| Arc::new(crate::api::endpoints::ranks::RankStore::for_data(&c.data_dir)));
+                }
+                h
+            },
             known_website_online: true,
             bc_poll_ms: 5_000,
             reacher_backoff_ms: [2_000, 5_000, 10_000, 15_000],
@@ -1169,8 +1180,52 @@ async fn enrich_one(ctx: &TaskCtx, cfg: &EnrichCfg, ws: &str, company_id: &str, 
             let _ = q.commit().await;
         }
     }
-    // saveCompanyRank (Common Crawl's link rank from the index on this Mac) isn't ported: see HANDOFF.
+    // Its Common Crawl link rank, from the index on this Mac (none without the downloaded file).
+    if let Ok(mut q) = ctx.db.as_service().await {
+        let site = company["domain"].as_str().or_else(|| company["website"].as_str()).map(str::to_string);
+        if save_company_rank(&q, ws, site.as_deref(), cfg.hooks.rank_store.clone(), (cfg.now)()).await.is_some() {
+            let _ = q.commit().await;
+        }
+    }
     Ok(EnrichOneResult { company_id: company_id.into(), run_id, ok: true, error: None, summary: Some(plan.summary.clone()), cost_credits: plan.cost_credits })
+}
+
+// ---------------------------------------------------------------- Common Crawl rank (site-metrics.ts)
+
+/// site-metrics.ts loadSiteMetricFlags' ranks switch: off unless set true (the Admin download turns it on).
+async fn ranks_on(q: &Tx) -> Result<bool, DbError> {
+    Ok(q.row("select value from public.platform_settings where key = 'source_common_crawl_ranks'", &[]).await?.is_some_and(|r| r["value"] == json!(true)))
+}
+
+/// site-metrics.ts saveCompanyRank: a company's Common Crawl rank after enrichment, from the index on this Mac, kept
+/// as today's `commoncrawl` row in site_metrics. None (and nothing written) when ranks are off, the file isn't
+/// downloaded or there's no site; never starts a download, never fails the enrichment.
+pub async fn save_company_rank(q: &Tx, ws: &str, site: Option<&str>, store: Option<Arc<crate::api::endpoints::ranks::RankStore>>, now_ms: f64) -> Option<Value> {
+    use crate::api::endpoints::ranks::site_domain;
+    let site = site.filter(|s| !s.is_empty())?;
+    let store = store?;
+    if !ranks_on(q).await.ok()? {
+        return None;
+    }
+    let domain = site_domain(site)?;
+    let level = store.level;
+    let d = domain.clone();
+    let rank = tokio::task::spawn_blocking(move || store.lookup(&d)).await.ok()??;
+    let row = json!({
+        "source": "Common Crawl",
+        "release": rank["release"].as_str().unwrap_or(""),
+        "level": rank["level"].as_str().unwrap_or(level),
+        "rank": rank,
+        "fetchedAt": crate::tasks::js::iso(now_ms),
+    });
+    q.query(
+        "insert into public.site_metrics (workspace_id, domain, source, data) values ($1, $2, 'commoncrawl', $3::jsonb)
+       on conflict (workspace_id, domain, source, day) do update set data = excluded.data, checked_at = now()",
+        &[json!(ws), json!(domain), json!(row.to_string())],
+    )
+    .await
+    .ok()?;
+    Some(row)
 }
 
 // ---------------------------------------------------------------- the job kinds

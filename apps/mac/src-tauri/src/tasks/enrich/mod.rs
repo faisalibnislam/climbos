@@ -25,6 +25,7 @@ pub mod persist;
 pub mod profile_search;
 pub mod providers;
 pub mod reacher;
+pub mod refine;
 pub mod task;
 pub mod tech;
 pub mod verify;

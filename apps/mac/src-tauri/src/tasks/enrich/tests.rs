@@ -183,3 +183,38 @@ fn a_company_without_a_website_is_enriched_from_what_is_known() {
         assert_eq!(state(&kit, &id).await["error"], "company_id is required.");
     });
 }
+
+#[test]
+fn the_local_models_refine_the_facts_and_the_common_crawl_rank_is_kept() {
+    let Some(kit) = Kit::start() else { return };
+    tauri::async_runtime::block_on(async {
+        let (ws, user) = workspace(&kit, "enrich-refine").await;
+        let co = company(&kit, &ws, "Acme Widgets Ltd", Some("https://acme.co.uk")).await;
+        kit.owner("insert into public.platform_settings (key, value) values ('source_common_crawl_ranks', 'true'::jsonb) on conflict (key) do update set value = excluded.value", &[]).await;
+        let dir = std::env::temp_dir().join(format!("climbos-enrich-rank-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let mut c = cfg();
+        c.hooks.rank_store = Some(Arc::new(crate::api::endpoints::ranks::test_store(&dir, &["com.other", "uk.co.acme"])));
+        // The models' pass sees the kept pages and adds a summary and its step.
+        c.hooks.refine_facts = Some(Arc::new(|mut facts: Value, company: Value| {
+            Box::pin(async move {
+                assert!(facts["pages"].as_array().is_some_and(|p| !p.is_empty()), "the pages are kept for the models");
+                assert_eq!(company["name"], "Acme Widgets Ltd");
+                facts["model"] = json!({ "summary": "Acme makes widgets in Leeds.", "summarySource": "qwen3-4b" });
+                Ok((facts, vec![super::StepLog::new("local_models", true, &[], None, 0.0, 1.0).note("Local models: summaries."), super::StepLog::new("local_summary", true, &["summary"], Some(0.6), 0.0, 1.0).note("Acme makes widgets in Leeds.")]))
+            })
+        }));
+        let (ctx, _log) = kit.ctx("enrich_company", site(), &[("REACHER_URL", "https://reacher.test")]);
+        let (id, payload) = queue(&kit, &ws, &user, "enrich_company", json!({ "company_id": co })).await;
+        enrich_company_with(&ctx, &c, &payload).await.unwrap();
+        assert_eq!(state(&kit, &id).await["status"], "done");
+        let sources = kit.owner("select source from public.enrichment_log where company_id = $1::uuid order by id", &[json!(co)]).await;
+        let sources: Vec<&str> = sources.iter().map(|r| r["source"].as_str().unwrap()).collect();
+        assert!(sources.contains(&"local_models") && sources.contains(&"local_summary"), "{sources:?}");
+        let summary = kit.owner("select enrichment->'summary'->>'value' as s, enrichment->'summary'->>'source' as src from public.companies where id = $1::uuid", &[json!(co)]).await;
+        assert_eq!(summary[0], json!({ "s": "Acme makes widgets in Leeds.", "src": "qwen3-4b" }));
+        let rank = kit.owner("select domain, source, data->'rank'->>'name' as name, (data->'rank'->>'rank')::int as rank, data->>'level' as level from public.site_metrics where workspace_id = $1::uuid", &[json!(ws)]).await;
+        assert_eq!(rank, vec![json!({ "domain": "acme.co.uk", "source": "commoncrawl", "name": "acme.co.uk", "rank": 2, "level": "domain" })]);
+        let _ = std::fs::remove_dir_all(&dir);
+    });
+}
