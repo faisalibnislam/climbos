@@ -10,6 +10,7 @@ import { ProgressBar } from "@/components/progress";
 import { Disclosure } from "@/components/ui/disclosure";
 import { ModelManagerPanel, type DownloadRow, type ManagerView } from "../models/model-manager";
 import { LocalAiSection, type AiView } from "./local-ai";
+import { DuplicateAiSetting } from "./duplicate-ai";
 
 // Admin › Local AI models (Mac app only, docs/mac-architecture-plan.md 2b):
 // the model manager (catalogue, updates, overrides, team Macs), the per-step
@@ -133,6 +134,7 @@ export function LocalModelsPanel() {
           settings={
             <>
               <Steps view={view} busy={busy} post={post} />
+          <DuplicateAiSetting />
               {view.ai ? <LocalAiSection ai={view.ai} canManage={view.canManage} save={async (body, what) => void (await post("ai", body, what))} /> : null}
             </>
           }
@@ -197,6 +199,7 @@ export function LocalModelsPanel() {
       {view.manager ? null : (
         <>
           <Steps view={view} busy={busy} post={post} />
+          <DuplicateAiSetting />
           {view.ai ? <LocalAiSection ai={view.ai} canManage={view.canManage} save={async (body, what) => void (await post("ai", body, what))} /> : null}
         </>
       )}
