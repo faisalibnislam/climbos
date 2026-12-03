@@ -137,7 +137,7 @@ async fn orders(s: &DbServices, days: f64) -> Result<Value, String> {
     if !STORES.contains(&provider.as_str()) {
         return Ok(json!({ "ok": false, "reason": "No store is connected." }));
     }
-    let ctx = TaskCtx { db: s.db.clone(), log: s.log.clone(), cancel: Cancel::default(), job: JobInfo::default(), env: s.env.clone(), http: s.http.clone() };
+    let ctx = TaskCtx { db: s.db.clone(), log: s.log.clone(), cancel: Cancel::default(), job: JobInfo::default(), env: s.env.clone(), http: s.http.clone(), pages: None };
     let deps = crate::tasks::commerce::Deps::from_ctx(&ctx);
     if deps.key.is_none() {
         return Ok(json!({ "ok": false, "reason": "Reading orders isn't set up on climbOS's background worker yet." }));

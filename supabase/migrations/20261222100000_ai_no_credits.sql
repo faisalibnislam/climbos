@@ -47,3 +47,40 @@ begin
   return run;
 end;
 $function$;
+
+-- Make it happen: a run's reservation stays as its own cap on AI use (start_playbook_ai_run refuses past it), but
+-- reserving no longer takes from the empty ledger, so starting a playbook no longer fails with "Not enough credits",
+-- and settling no longer pays the unused part back into it.
+create or replace function public.reserve_playbook_credits(run uuid)
+returns integer
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  r public.playbook_runs;
+  amount integer;
+begin
+  select * into r from public.playbook_runs where id = run for update;
+  amount := public.playbook_reserve_amount(r);
+  update public.playbook_runs set reserved_credits = reserved_credits + amount, reservations = reservations + 1, updated_at = now()
+  where id = run;
+  return amount;
+end;
+$$;
+
+create or replace function public.settle_playbook_run(run uuid)
+returns integer
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  r public.playbook_runs;
+  refund integer;
+begin
+  select * into r from public.playbook_runs where id = run for update;
+  if r.id is null then return 0; end if;
+  refund := greatest(0, r.reserved_credits - r.used_credits - r.refunded_credits);
+  if refund > 0 then
+    update public.playbook_runs set refunded_credits = refunded_credits + refund, updated_at = now() where id = run;
+  end if;
+  return refund;
+end;
+$$;
