@@ -25,6 +25,7 @@ use crate::tasks::intel::leads_http::Robots;
 use crate::tasks::intel::search::SearchResult;
 
 pub mod common;
+pub mod commoncrawl;
 pub mod company;
 pub mod crtsh;
 pub mod dns;
@@ -32,13 +33,17 @@ pub mod feeds;
 pub mod github;
 pub mod gov;
 pub mod hackernews;
+pub mod hiring;
 pub mod phones;
 pub mod registry;
 pub mod wayback;
+pub mod website;
 #[cfg(test)]
 mod parity_tests;
 #[cfg(test)]
 mod registry_tests;
+#[cfg(test)]
+mod web_tests;
 
 pub type BoxFut<T> = Pin<Box<dyn Future<Output = T> + Send>>;
 
@@ -107,26 +112,23 @@ pub async fn lookup_company_facts(ctx: &SourceCtx, company: &Value, opts: &Value
 
 /// `findHiring(boards)` -> HiringSummary JSON, None when no board answered. `boards` is AtsBoard[].
 pub async fn find_hiring(ctx: &SourceCtx, boards: &Value) -> Option<Value> {
-    let _ = (ctx, boards);
-    None
+    hiring::find_hiring(ctx, boards).await.ok().flatten()
 }
 
 /// `readArchivedSite(website, reason, { cache, detectStack })` -> ArchivedSite JSON, None when Common Crawl has no
 /// copy. `reason` is "blocked" or "down".
 pub async fn read_archived_site(ctx: &SourceCtx, website: &str, reason: &str, detect_stack: StackFn) -> Option<Value> {
-    let _ = (ctx, website, reason, detect_stack);
-    None
+    commoncrawl::read_archived_site(ctx, website, reason, detect_stack).await.ok().flatten()
 }
 
 /// `findCompanyWebsite(company, search)` -> FoundWebsite JSON or None. `company` is `{ name, city?, region? }`.
 pub async fn find_company_website(ctx: &SourceCtx, company: &Value, search: WebSearchFn) -> Option<Value> {
-    let _ = (ctx, company, search);
-    None
+    let _ = ctx;
+    website::find_company_website(company["name"].as_str().unwrap_or(""), company["city"].as_str(), company["region"].as_str(), &search).await.ok().flatten()
 }
 
 /// `websiteFromKnownPlaces(c, { directoryDomain, offline })` -> WebsiteCandidate JSON (`{ website, domain, source,
 /// note }`) or None. `c` is WebsiteFallbackInput (`{ name, email, contactEmails, source, wikidataId }`).
 pub async fn website_from_known_places(ctx: &SourceCtx, c: &Value, directory_domain: Option<DirectoryDomainFn>, offline: bool) -> Option<Value> {
-    let _ = (ctx, c, directory_domain, offline);
-    None
+    website::website_from_known_places(ctx, c, directory_domain, offline).await
 }

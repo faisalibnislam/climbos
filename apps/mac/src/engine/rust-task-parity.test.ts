@@ -215,6 +215,11 @@ import { brregCandidates, parseBrregUnit } from "../../../../packages/leads/src/
 import { rechercheCandidates, parseRecherche } from "../../../../packages/leads/src/recherche-entreprises";
 import { prhCandidates, parsePrh } from "../../../../packages/leads/src/prh";
 import { abrCandidates, parseAbrDetails } from "../../../../packages/leads/src/abr";
+import { parseGreenhouse, parseLever, parseAshby, parseWorkable, parseSmartRecruiters, parseRecruitee, parsePersonioXml, parseTeamtailorRss, parseWorkday, parseBambooHr, parseBreezy, parsePinpoint, feedUrl, plainText as hiringPlainText } from "../../../../packages/leads/src/hiring";
+import { parseCollinfo, cdxQueryUrl, parseCdxLines, pageKey, ccDate, describeArchive } from "../../../../packages/leads/src/commoncrawl";
+import { nameFromDomain, companyNameFromTitle } from "../../../../packages/leads/src/web-discovery";
+import { domainFromUrl } from "../../../../packages/leads/src/osm";
+import { websiteFromValue, wikidataWebsiteQuery, domainFromEmails } from "../../../../packages/leads/src/website-fallback";
 // --- end native-enrich-sources imports
 // --- end native-enrich imports
 vi.mock("@climbos/platform/mail", async () => await import("../../../../packages/platform/src/mail"));
@@ -1016,6 +1021,36 @@ const FUNCTIONS: Record<string, Record<string, (input: never) => unknown>> = {
     parsePrh: (i: { c: never; at: string; confidence: number }) => parsePrh(i.c, i.at, i.confidence),
     abrCandidates: (b: unknown) => abrCandidates(b),
     parseAbrDetails: (i: { d: never; at: string; confidence: number }) => parseAbrDetails(i.d, i.at, i.confidence),
+  },
+  "enrich-web.json": {
+    parseGreenhouse: (i: { jobs: unknown; depts: unknown }) => parseGreenhouse(i.jobs, i.depts ?? undefined),
+    parseLever: (b: unknown) => parseLever(b),
+    parseAshby: (b: unknown) => parseAshby(b),
+    parseWorkable: (b: unknown) => parseWorkable(b),
+    parseSmartRecruiters: (b: unknown) => parseSmartRecruiters(b),
+    parseRecruitee: (b: unknown) => parseRecruitee(b),
+    parsePersonioXml: (x: string) => parsePersonioXml(x),
+    // Teamtailor writes text even when null; the Rust Job leaves a missing text out.
+    parseTeamtailorRss: (x: string) => parseTeamtailorRss(x).map((j) => (j.text === null ? (({ text: _t, ...rest }) => rest)(j) : j)),
+    parseWorkday: (b: unknown) => parseWorkday(b),
+    parseBambooHr: (b: unknown) => parseBambooHr(b),
+    parseBreezy: (b: unknown) => parseBreezy(b),
+    parsePinpoint: (b: unknown) => parsePinpoint(b),
+    feedUrl: (b: never) => feedUrl(b),
+    // decodeEntities is private: plainText runs it twice around stripping tags, which these inputs survive.
+    decodeEntities: (s: string) => hiringPlainText(s, 1500),
+    parseCollinfo: (b: string) => parseCollinfo(b),
+    cdxQueryUrl: (i: { cdxApi: string; domain: string }) => cdxQueryUrl({ id: "x", name: "x", cdxApi: i.cdxApi, from: null, to: null }, i.domain),
+    parseCdxLines: (b: string) => parseCdxLines(b),
+    pageKey: (u: string) => pageKey(u),
+    ccDate: (t: string) => ccDate(t),
+    describeArchive: (a: never) => describeArchive(a),
+    nameFromDomain: (d: string) => nameFromDomain(d),
+    companyNameFromTitle: (i: { title: string; domain: string; place: string | null }) => companyNameFromTitle(i.title, i.domain, i.place === null ? {} : { place: i.place }),
+    domainFromUrl: (u: string | null) => domainFromUrl(u),
+    websiteFromValue: (v: string | null) => websiteFromValue(v),
+    wikidataWebsiteQuery: (q: never) => wikidataWebsiteQuery(q),
+    domainFromEmails: (e: (string | null)[]) => domainFromEmails(e),
   },
   // --- end native-enrich-sources
   // --- end native-enrich
