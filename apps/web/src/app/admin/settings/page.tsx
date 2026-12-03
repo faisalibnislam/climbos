@@ -6,8 +6,6 @@ import { PLANS } from "@/lib/plans";
 import { when } from "../format";
 import { isOwner } from "../gate";
 import { CLIMBOS_LOCAL } from "@/lib/supabase/env";
-import { RankFileControl } from "./rank-file";
-import { rankFileState } from "../rank-file-actions";
 import { AddSettingForm, AdvancedSettings, BooleanSetting, EmailListSetting, JsonSetting, NumberSetting, PlanNumbersSetting, SendingLimitsCard, SettingRow } from "./setting-fields";
 import { DATA_SOURCE_SETTINGS } from "@/lib/data-sources";
 
@@ -109,7 +107,7 @@ function Rows({ settings, owner, raw = false }: { settings: PlatformSetting[]; o
 
 async function SettingsContent() {
   // A failure throws to admin/error.tsx.
-  const [settings, owner, rankFile] = await Promise.all([getSettings(), isOwner(), rankFileState()]);
+  const [settings, owner] = await Promise.all([getSettings(), isOwner()]);
   const listed = settings.filter((s) => !ELSEWHERE.has(s.key));
   const group = (g: "access" | "allowances" | "admins") => listed.filter((s) => KNOWN[s.key]?.group === g);
   const other = listed.filter((s) => !KNOWN[s.key]);
@@ -118,18 +116,15 @@ async function SettingsContent() {
     { id: "allowances", title: CLIMBOS_LOCAL ? "Allowances" : "Credits and allowances", rows: group("allowances") },
     { id: "admins", title: "Admins", rows: group("admins") },
   ].filter((g) => g.rows.length);
-  // Source switches live only in Admin › Data sources; this card points there and keeps Common Crawl's rank file.
+  // Source switches, Common Crawl's link ranks included, live only in Admin › Data sources; this card points there.
   const sources = (
     <Fragment key="sources">
       <Section title="Data sources" card flush>
         <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-4">
-          <p className="min-w-0 flex-1 basis-64 text-ui text-fg-2">Every source&apos;s switch, key, monthly cap and Run now are in Data sources.</p>
+          <p className="min-w-0 flex-1 basis-64 text-ui text-fg-2">Every source&apos;s switch, key, monthly cap and Run now, and link ranks, are in Data sources.</p>
           <ButtonLink href="/admin/sources" variant="secondary" size="sm">
             Open Data sources
           </ButtonLink>
-        </div>
-        <div className="border-t border-line">
-          <RankFileControl initial={rankFile} canChange={owner} />
         </div>
       </Section>
       {/* Right after the data sources: the Mac app's local models have their own page (Admin › Local AI models). */}

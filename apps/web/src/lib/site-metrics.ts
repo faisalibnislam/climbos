@@ -12,12 +12,12 @@ import { platformKey } from "@/lib/platform-keys";
 
 export type SiteMetricsRow = { domain: string; source: "crux" | "commoncrawl"; day: string; data: unknown; checked_at: string };
 
-/** The switches: CrUX and the archived copy are on unless set false; ranks are off unless set true (by the Admin download). */
+/** The switches: CrUX, the archived copy and link ranks are on unless set false (ranks also need the rank file on this computer). */
 export async function siteMetricFlags(admin: SupabaseClient | null = createAdminClient()): Promise<SiteMetricFlags> {
   if (!admin) return { crux: true, commonCrawl: true, ranks: false };
   const { data } = await admin.from("platform_settings").select("key, value").in("key", [SITE_METRIC_SETTINGS.crux, SITE_METRIC_SETTINGS.commonCrawl, SITE_METRIC_SETTINGS.ranks]);
   const value = new Map((data ?? []).map((r) => [r.key as string, r.value as unknown]));
-  return { crux: value.get(SITE_METRIC_SETTINGS.crux) !== false, commonCrawl: value.get(SITE_METRIC_SETTINGS.commonCrawl) !== false, ranks: value.get(SITE_METRIC_SETTINGS.ranks) === true };
+  return { crux: value.get(SITE_METRIC_SETTINGS.crux) !== false, commonCrawl: value.get(SITE_METRIC_SETTINGS.commonCrawl) !== false, ranks: value.get(SITE_METRIC_SETTINGS.ranks) !== false };
 }
 
 /** The Google key for CrUX: Admin › API keys "crux", else "pagespeed", else CRUX_API_KEY or PAGESPEED_API_KEY. */
