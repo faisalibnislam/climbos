@@ -1010,6 +1010,8 @@ async fn backups(env: &DataEnv, caller: &Caller) -> Result<Value, Fail> {
         "exports": list_exports(&env.data_dir),
         "datasets": arr(env.pg.rows("select id::text, name from public.directory_datasets order by name", vec![]).await?),
         "countries": arr(countries),
+        // The Owner's "put everything back": the safety backups taken before each rollback (rollback.rs).
+        "safety": if role == super::permissions::DataRole::Owner { super::rollback::list_safety(&env.data_dir) } else { vec![] },
     }))
 }
 

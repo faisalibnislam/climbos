@@ -21,29 +21,29 @@ use super::util::{iso, now_ms};
 use super::*;
 use crate::db::testing::TempCluster;
 
-struct T {
-    _c: TempCluster,
-    tmp: tempfile::TempDir,
-    env: Arc<DataEnv>,
-    tasks: HashMap<&'static str, jobs::TaskFn>,
-    owner: String,
-    admin: String,
-    member: String,
-    data: PathBuf,
-    store: Arc<DirectoryStore>,
-    socket: PathBuf,
-    notified: Arc<std::sync::Mutex<Vec<String>>>,
+pub(super) struct T {
+    pub(super) _c: TempCluster,
+    pub(super) tmp: tempfile::TempDir,
+    pub(super) env: Arc<DataEnv>,
+    pub(super) tasks: HashMap<&'static str, jobs::TaskFn>,
+    pub(super) owner: String,
+    pub(super) admin: String,
+    pub(super) member: String,
+    pub(super) data: PathBuf,
+    pub(super) store: Arc<DirectoryStore>,
+    pub(super) socket: PathBuf,
+    pub(super) notified: Arc<std::sync::Mutex<Vec<String>>>,
 }
 
 const DS_A: &str = "00000000-0000-4000-8000-00000000000a";
 const DS_B: &str = "00000000-0000-4000-8000-00000000000b";
 
-async fn owner_exec(socket: &Path, sql: &str) {
+pub(super) async fn owner_exec(socket: &Path, sql: &str) {
     let c = crate::postgres::owner_client(socket, crate::postgres::DATABASE).await.unwrap();
     c.batch_execute(sql).await.unwrap();
 }
 
-async fn owner_one(socket: &Path, sql: &str) -> String {
+pub(super) async fn owner_one(socket: &Path, sql: &str) -> String {
     let c = crate::postgres::owner_client(socket, crate::postgres::DATABASE).await.unwrap();
     c.query_one(sql, &[]).await.unwrap().get::<_, String>(0)
 }
@@ -80,7 +80,7 @@ fn write_people(store: &Arc<DirectoryStore>, rows: &[(i64, String, &str, &str)])
     store.switch_to(&c, &dir, |_| {}).unwrap();
 }
 
-fn clone_env(e: &DataEnv) -> DataEnv {
+pub(super) fn clone_env(e: &DataEnv) -> DataEnv {
     DataEnv {
         pg: e.pg.clone(),
         dir: e.dir.clone(),
@@ -96,10 +96,13 @@ fn clone_env(e: &DataEnv) -> DataEnv {
         every_ms: e.every_ms,
         chunk_bytes: e.chunk_bytes,
         health_cache: std::sync::Mutex::new(None),
+        hold_background: e.hold_background.clone(),
+        migrations_dir: e.migrations_dir.clone(),
+        rollback: rollback::State::default(),
     }
 }
 
-fn setup() -> Option<T> {
+pub(super) fn setup() -> Option<T> {
     let c = TempCluster::start()?;
     let tmp = tempfile::tempdir().unwrap();
     let data = tmp.path().join("data");
@@ -162,23 +165,23 @@ fn setup() -> Option<T> {
 }
 
 impl T {
-    async fn call(&self, name: &str, args: Value, sub: &str) -> Result<Value, Fail> {
+    pub(super) async fn call(&self, name: &str, args: Value, sub: &str) -> Result<Value, Fail> {
         call(&self.env, name, args, &Caller { role: "authenticated".into(), claims: json!({ "sub": sub }) }).await
     }
-    async fn rpc(&self, name: &str, args: Value) -> Value {
+    pub(super) async fn rpc(&self, name: &str, args: Value) -> Value {
         self.call(name, args, &self.owner.clone()).await.unwrap_or_else(|e| panic!("{name}: {e}"))
     }
-    async fn job(&self, id: &str) -> Row {
+    pub(super) async fn job(&self, id: &str) -> Row {
         self.env.pg.one("select id::text, kind, status, error, progress, result from public.directory_jobs where id = $1", vec![json!(id)]).await.unwrap().unwrap()
     }
     /// Runs a queued job with the task for its kind.
-    async fn run(&self, id: &str) -> Row {
+    pub(super) async fn run(&self, id: &str) -> Row {
         let kind = s(&self.job(id).await, "kind");
         let task = self.tasks.get(kind.as_str()).unwrap_or_else(|| panic!("no task for {kind}"));
         let _ = task(json!({ "directory_job_id": id }), TaskHelpers::default()).await;
         self.job(id).await
     }
-    async fn run_rpc(&self, name: &str, args: Value) -> Row {
+    pub(super) async fn run_rpc(&self, name: &str, args: Value) -> Row {
         let r = self.rpc(name, args).await;
         let id = r["job_id"].as_str().unwrap().to_string();
         let j = self.run(&id).await;
@@ -200,7 +203,7 @@ impl T {
     }
 }
 
-fn status(e: &Fail) -> u16 {
+pub(super) fn status(e: &Fail) -> u16 {
     match e {
         Fail::Rest { status, .. } => *status,
         _ => 0,

@@ -108,7 +108,7 @@ pub fn bin_dir(app: &AppHandle) -> Option<PathBuf> {
     [env, bundled, dev].into_iter().flatten().find(|d| d.join("postgres").is_file() && d.join("initdb").is_file())
 }
 
-fn migrations_dir(app: &AppHandle) -> PathBuf {
+pub fn migrations_dir(app: &AppHandle) -> PathBuf {
     let bundled = app.path().resource_dir().map(|d| d.join("migrations")).ok().filter(|p| p.is_dir());
     bundled.unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../supabase/migrations"))
 }
@@ -143,6 +143,8 @@ unix_socket_directories = '{}'\n\
 unix_socket_permissions = 0700\n\
 max_connections = 30\n\
 superuser_reserved_connections = 3\n\
+# Putting the whole database back from a backup (data/rollback.rs) drops and makes every object in one transaction.\n\
+max_locks_per_transaction = 1024\n\
 shared_buffers = 64MB\n\
 work_mem = 8MB\n\
 maintenance_work_mem = 64MB\n\
