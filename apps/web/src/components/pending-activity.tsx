@@ -67,10 +67,12 @@ function busyControls(): string[] {
 }
 
 /** Whether the page already shows its own progress bar in view (then this card stays away). A bar that's scrolled away,
- *  folded or hidden doesn't tell anyone anything, so it doesn't count. */
+ *  folded or hidden doesn't tell anyone anything, and a meter isn't a wait, so neither counts. */
 function pageShowsBar(): boolean {
   for (const el of document.querySelectorAll<HTMLElement>("[role='progressbar']")) {
     if (el.closest("[data-activity], [hidden], [aria-hidden='true'], [inert]")) continue;
+    // A meter drawn as a progress bar (disk used, budget spent: a value, not busy) isn't a wait.
+    if (el.getAttribute("aria-busy") !== "true" && el.hasAttribute("aria-valuenow")) continue;
     const r = el.getBoundingClientRect();
     if (r.width < 1 || r.height < 1 || r.bottom < 0 || r.top > window.innerHeight) continue;
     const s = getComputedStyle(el);
