@@ -261,7 +261,8 @@ async fn get_json(ctx: &SourceCtx, url: &str) -> Result<(u16, Value), String> {
 
 /// `robotsAllowed(url)`, its answer per origin kept a day.
 async fn robots_allowed(ctx: &SourceCtx, url: &str) -> bool {
-    static CACHE: OnceLock<Mutex<HashMap<String, (f64, Option<Robots>)>>> = OnceLock::new();
+    type Answers = Mutex<HashMap<String, (f64, Option<Robots>)>>;
+    static CACHE: OnceLock<Answers> = OnceLock::new();
     let Ok(u) = url::Url::parse(url) else { return false };
     let origin = u.origin().ascii_serialization();
     let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
@@ -285,13 +286,16 @@ async fn robots_allowed(ctx: &SourceCtx, url: &str) -> bool {
     r.is_none_or(|r| r.is_allowed(url))
 }
 
-/// `fetchJobs(board)` -> (jobs, more, total), None when the board has none to read.
-pub async fn fetch_jobs(ctx: &SourceCtx, b: &AtsBoard) -> Result<Option<(Vec<Job>, bool, Option<f64>)>, String> {
+/// A board's jobs: (jobs, more, total).
+pub type BoardJobs = (Vec<Job>, bool, Option<f64>);
+
+/// `fetchJobs(board)`, None when the board has none to read.
+pub async fn fetch_jobs(ctx: &SourceCtx, b: &AtsBoard) -> Result<Option<BoardJobs>, String> {
     let url = feed_url(b);
     if ROBOTS_CHECKED.contains(&b.provider.as_str()) && !robots_allowed(ctx, &url).await {
         return Ok(None);
     }
-    let missing = |status: u16| -> Result<Option<(Vec<Job>, bool, Option<f64>)>, String> {
+    let missing = |status: u16| -> Result<Option<BoardJobs>, String> {
         if status == 404 || status == 410 {
             Ok(None)
         } else {

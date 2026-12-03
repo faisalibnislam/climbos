@@ -27,7 +27,7 @@ pub fn thousands(n: f64) -> String {
     let s = (n as i64).abs().to_string();
     let mut out = String::new();
     for (i, c) in s.chars().enumerate() {
-        if i > 0 && (s.len() - i) % 3 == 0 {
+        if i > 0 && (s.len() - i).is_multiple_of(3) {
             out.push(',');
         }
         out.push(c);
@@ -969,7 +969,10 @@ pub fn format_gleif_address(a: &Value) -> String {
 }
 
 /// `parseGleifRecord(match, at, { parents, legalFormName })`.
-pub fn parse_gleif_record(m: &Value, at: &str, parents: (Option<(String, String)>, Option<(String, String)>), legal_form_name: Option<&str>) -> Value {
+/// A parent's (LEI, legal name).
+pub type Parent = Option<(String, String)>;
+
+pub fn parse_gleif_record(m: &Value, at: &str, parents: (Parent, Parent), legal_form_name: Option<&str>) -> Value {
     let record = &m["record"];
     let confidence = m["confidence"].as_f64().unwrap_or(0.0);
     let lei = record["id"].as_str().unwrap_or("");

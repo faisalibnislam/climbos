@@ -44,6 +44,8 @@ mod parity_tests;
 mod registry_tests;
 #[cfg(test)]
 mod web_tests;
+#[cfg(test)]
+mod run_tests;
 
 pub type BoxFut<T> = Pin<Box<dyn Future<Output = T> + Send>>;
 

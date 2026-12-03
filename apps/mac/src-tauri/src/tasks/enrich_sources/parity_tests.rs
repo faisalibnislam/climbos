@@ -23,7 +23,7 @@ pub fn same(a: &Value, b: &Value) -> bool {
     }
 }
 
-fn opt<'a>(v: &'a Value) -> Option<&'a Value> {
+fn opt(v: &Value) -> Option<&Value> {
     (!v.is_null()).then_some(v)
 }
 
