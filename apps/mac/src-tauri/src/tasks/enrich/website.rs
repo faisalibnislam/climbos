@@ -192,12 +192,15 @@ async fn sitemap_pages(http: &dyn Http, home: &Url, timeout_ms: u64) -> Vec<Url>
     out
 }
 
+/// Told each page read: (address, pages so far, most pages).
+pub type PageFn = Arc<dyn Fn(&str, usize, usize) + Send + Sync>;
+
 /// enrichFromWebsite's options.
 #[derive(Clone)]
 pub struct CrawlOpts {
     pub max_pages: usize,
     pub time_budget_ms: f64,
-    pub on_page: Option<Arc<dyn Fn(&str, usize, usize) + Send + Sync>>,
+    pub on_page: Option<PageFn>,
     pub detect_stack: Option<StackFn>,
     pub keep_pages: bool,
     pub now: NowFn,
@@ -401,7 +404,7 @@ pub async fn enrich_from_website(http: &dyn Http, url: &str, o: &CrawlOpts) -> R
                 }
             }
         }
-        counts.sort_by(|a, b| b.1.cmp(&a.1));
+        counts.sort_by_key(|c| std::cmp::Reverse(c.1));
         if let Some((page, n)) = counts.first() {
             if *n >= 2 {
                 facts.insert("teamPage".into(), json!(page));

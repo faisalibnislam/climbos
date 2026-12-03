@@ -195,6 +195,26 @@ import { contactHref, contactIsEmpty, emptyContact, phoneDigits, phonesInText, r
 // --- native-enrich: the shared page text (page-text.json).
 import { joinedText, pageText } from "../../../../packages/leads/src/models/text";
 // --- end native-enrich imports
+// --- native-enrich-core: enrichment's pure parts (enrich-people.json, enrich-website.json, enrich-persist.json).
+import { classifyEmail, normaliseNamePart, shapesFor } from "../../../../packages/leads/src/emails";
+import { seniorityOf, splitName } from "../../../../packages/leads/src/names";
+import { candidateEmails, inferEmailPattern, patternsMatching, hostOf } from "../../../../packages/leads/src/pattern";
+import { matchEmailToPerson, nameFromAddress } from "../../../../packages/leads/src/people";
+import { cleanEmail, deobfuscate, extractPage, looksLikeName, normalisePhone, socialFromUrl } from "../../../../packages/leads/src/extract";
+import { detectTech } from "../../../../packages/leads/src/tech";
+import { feedLinksFromHtml } from "../../../../packages/leads/src/feeds";
+import { isHtml, looksLikeBotWall } from "../../../../packages/leads/src/website";
+import { fold, pickProfile } from "../../../../packages/leads/src/profile-search";
+import { parseReacherKey } from "../../../../packages/leads/src/reacher";
+import { betterContactCacheKey } from "../../../../packages/leads/src/bettercontact";
+import { describeArchive } from "../../../../packages/leads/src/commoncrawl";
+import { mergeDnsTech } from "../../../../packages/leads/src/dns-tools";
+import { mergeFacts } from "../../../../packages/leads/src/facts";
+import { siteTopicText } from "../../../../packages/leads/src/topics/site-text";
+import { enrichmentSentence, planEnrichmentWrite } from "../../../../packages/leads/src/persist";
+import { hunterStatus } from "../../../../packages/leads/src/intel-sources/hunter";
+import { providerStatus } from "../../../../packages/leads/src/intel-sources/email-providers";
+// --- end native-enrich-core imports
 vi.mock("@climbos/platform/mail", async () => await import("../../../../packages/platform/src/mail"));
 import { eligibility, idempotencyKey, render, schedule, sendGuard, unsubscribeHeaders, unsubscribeToken, type Contact, type Journey, type Step } from "../../../../packages/messaging/src/index";
 
@@ -886,6 +906,48 @@ const FUNCTIONS: Record<string, Record<string, (input: never) => unknown>> = {
     joinedText: (i: { html: string; max: number | null }) => (i.max === null ? joinedText(pageText(i.html)) : joinedText(pageText(i.html), i.max)),
   },
   // --- end native-enrich
+  // --- native-enrich-core
+  "enrich-people.json": {
+    classifyEmail: (a: string) => classifyEmail(a),
+    normaliseNamePart: (a: string) => normaliseNamePart(a),
+    shapesFor: (a: string) => shapesFor(a),
+    splitName: (a: string) => splitName(a),
+    seniorityOf: (a: string | null) => seniorityOf(a),
+    hostOf: (a: string) => hostOf(a),
+    patternsMatching: (i: { first: string; last: string | null; email: string }) => patternsMatching({ first: i.first, last: i.last }, i.email),
+    inferEmailPattern: (i: { pairs: { name: string; email: string }[]; domain: string; loose: string[] }) => inferEmailPattern(i.pairs, i.domain, i.loose),
+    candidateEmails: (i: { first: string; last: string | null; domain: string; inferred: never; max: number }) => candidateEmails({ first: i.first, last: i.last }, i.domain, i.inferred, i.max),
+    nameFromAddress: (a: string) => nameFromAddress(a),
+    matchEmailToPerson: (i: { people: string[]; emails: string[] }) => [...matchEmailToPerson(i.people.map((name) => ({ name })), i.emails).entries()],
+    cleanEmail: (a: string) => cleanEmail(a),
+    deobfuscate: (a: string) => deobfuscate(a),
+    normalisePhone: (i: { raw: string; country: string | null }) => normalisePhone(i.raw, i.country),
+    socialFromUrl: (a: string) => socialFromUrl(a),
+    looksLikeName: (a: string) => looksLikeName(a),
+    fold: (a: string) => fold(a),
+    pickProfile: (i: { results: never; first: string; last: string | null; name: string | null; domain: string | null }) => pickProfile(i.results, { first: i.first, last: i.last }, { name: i.name, domain: i.domain }),
+    parseReacherKey: (a: string | null) => parseReacherKey(a),
+    hunterStatus: (a: string | null) => hunterStatus(a),
+    providerStatus: (i: { status: string | null; result: string | null }) => providerStatus(i.status, i.result),
+    betterContactCacheKey: (i: never) => betterContactCacheKey(i),
+    describeArchive: (a: never) => describeArchive(a),
+    mergeDnsTech: (i: { tech: never; dns: never }) => mergeDnsTech(i.tech, i.dns),
+  },
+  "enrich-website.json": {
+    extractPage: (i: { html: string; url: string; country: string | null }) => extractPage(i.html, i.url, i.country),
+    detectTech: (i: { html: string; headers: Record<string, string> }) => detectTech(i.html, i.headers),
+    feedLinksFromHtml: (i: { html: string; url: string }) => feedLinksFromHtml(i.html, i.url),
+    isHtml: (i: { headers: Record<string, string>; body: string }) => isHtml(i.headers, i.body),
+    looksLikeBotWall: (i: { status: number; html: string }) => looksLikeBotWall(i.status, i.html),
+  },
+  "enrich-persist.json": {
+    planEnrichmentWrite: (i: { company: never; outcome: never; existing: never; at: string }) =>
+      planEnrichmentWrite({ company: i.company, outcome: i.outcome, existingContacts: i.existing, profile: { categories: [], locations: [], tech: [] }, at: i.at }),
+    enrichmentSentence: (s: never) => enrichmentSentence(s),
+    mergeFacts: (parts: never[]) => mergeFacts(...parts),
+    siteTopicText: (f: never) => siteTopicText(f),
+  },
+  // --- end native-enrich-core
   "notification-emails.json": {
     notificationEmail: (i: { title: string; body: string | null; link: string | null; name: string | null; appUrl: string }) =>
       notificationEmail({ id: "x", user_id: "u", kind: "k", email: "a@b.test", title: i.title, body: i.body, link: i.link, name: i.name }, i.appUrl),

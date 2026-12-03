@@ -146,7 +146,7 @@ async fn release_paid(q: &Tx, id: Option<&str>) -> Result<(), DbError> {
 /// hunterSteps: Hunter's finder and verifier for one run. Each checks the month's credits (hunter_monthly_cap_credits)
 /// and reserves from the team budget before its call, records what Hunter charged, and both stop for the run once
 /// Hunter refuses or the budget can't reserve (`on_refused` gets the reason). A failed call is no answer.
-pub fn hunter_steps(db: Db, http: Arc<dyn Http>, relay: Arc<RelayBudget>, key: String, cap: f64, poll_ms: u64, on_refused: Option<Arc<dyn Fn(&str) + Send + Sync>>) -> (FindFn, VerifyFn) {
+pub fn hunter_steps(db: Db, http: Arc<dyn Http>, relay: Arc<RelayBudget>, key: String, cap: f64, poll_ms: u64, on_refused: Option<NoteFn>) -> (FindFn, VerifyFn) {
     let refused = Arc::new(AtomicBool::new(false));
     let client = providers::client(providers::HUNTER, http);
     #[derive(Clone)]
@@ -157,7 +157,7 @@ pub fn hunter_steps(db: Db, http: Arc<dyn Http>, relay: Arc<RelayBudget>, key: S
         cap: f64,
         refused: Arc<AtomicBool>,
         client: Arc<SourceClient>,
-        on_refused: Option<Arc<dyn Fn(&str) + Send + Sync>>,
+        on_refused: Option<NoteFn>,
     }
     let c = C { db, relay, key, cap, refused, client, on_refused };
     async fn call(c: &C, credits: f64, verify: Option<String>, find: Option<FinderInput>, poll_ms: u64) -> Option<super::EmailFinding> {
@@ -413,6 +413,9 @@ pub struct RunOptions {
     pub sources: Option<(Value, Value, Option<String>)>,
     pub common_crawl: bool,
 }
+
+/// A short note for the person (a refusal's reason).
+pub type NoteFn = Arc<dyn Fn(&str) + Send + Sync>;
 
 pub type AdjustFn = Arc<dyn Fn(RunOptions) -> RunOptions + Send + Sync>;
 
@@ -703,7 +706,6 @@ pub async fn apply_enrichment(q: &Tx, ws: &str, company_id: &str, run_id: &str, 
         if sql.is_empty() {
             continue;
         }
-        let sql = sql.replace("email_checked_at = $", "email_checked_at = $").to_string();
         let mut all = vec![json!(id), json!(ws)];
         all.extend(params);
         q.query("savepoint contact_update", &[]).await?;
@@ -1043,7 +1045,7 @@ async fn enrich_one(ctx: &TaskCtx, cfg: &EnrichCfg, ws: &str, company_id: &str, 
     let (hunter, hunter_verify) = match &setup.hunter_key {
         Some(key) => {
             let p = opts.on_progress.clone();
-            let refused: Arc<dyn Fn(&str) + Send + Sync> = Arc::new(move |detail: &str| {
+            let refused: NoteFn = Arc::new(move |detail: &str| {
                 if let Some(p) = &p {
                     p("Finding each person's email", Some(detail), None);
                 }

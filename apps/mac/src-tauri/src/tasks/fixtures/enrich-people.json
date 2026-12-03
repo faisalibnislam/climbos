@@ -1,0 +1,958 @@
+{
+ "classifyEmail": [
+  {
+   "in": "info@acme.com",
+   "out": "generic"
+  },
+  {
+   "in": "jane.doe@acme.com",
+   "out": "personal"
+  },
+  {
+   "in": "sales-uk@acme.com",
+   "out": "generic"
+  },
+  {
+   "in": "office2@acme.com",
+   "out": "generic"
+  },
+  {
+   "in": "info.london@acme.com",
+   "out": "generic"
+  },
+  {
+   "in": "kevin@acme.com",
+   "out": "personal"
+  },
+  {
+   "in": "no-reply@acme.com",
+   "out": "generic"
+  }
+ ],
+ "normaliseNamePart": [
+  {
+   "in": "José-María",
+   "out": "josemaria"
+  },
+  {
+   "in": "Æsir",
+   "out": "aesir"
+  },
+  {
+   "in": "Łukasz",
+   "out": "lukasz"
+  },
+  {
+   "in": "Øystein",
+   "out": "oystein"
+  },
+  {
+   "in": "Straße",
+   "out": "strasse"
+  },
+  {
+   "in": "O'Neill",
+   "out": "oneill"
+  },
+  {
+   "in": "李",
+   "out": ""
+  }
+ ],
+ "shapesFor": [
+  {
+   "in": "jane.doe",
+   "out": [
+    "first.last",
+    "last.first"
+   ]
+  },
+  {
+   "in": "j.doe",
+   "out": [
+    "f.last"
+   ]
+  },
+  {
+   "in": "jane_doe",
+   "out": [
+    "first_last"
+   ]
+  },
+  {
+   "in": "jane",
+   "out": [
+    "first"
+   ]
+  },
+  {
+   "in": "janed",
+   "out": [
+    "firstl"
+   ]
+  },
+  {
+   "in": "janedoe",
+   "out": [
+    "firstlast"
+   ]
+  },
+  {
+   "in": "xyzabc",
+   "out": [
+    "flast",
+    "last"
+   ]
+  },
+  {
+   "in": "j",
+   "out": []
+  }
+ ],
+ "splitName": [
+  {
+   "in": "Dr Sarah O'Neill, BDS",
+   "out": {
+    "display": "Sarah O'Neill",
+    "first": "Sarah",
+    "last": "O'Neill"
+   }
+  },
+  {
+   "in": "Mr. John Q. Public Jr.",
+   "out": {
+    "display": "John Public",
+    "first": "John",
+    "last": "Public"
+   }
+  },
+  {
+   "in": "Jane",
+   "out": {
+    "display": "Jane",
+    "first": "Jane",
+    "last": null
+   }
+  },
+  {
+   "in": "Prof. Anna (Annie) Smith",
+   "out": {
+    "display": "Anna Smith",
+    "first": "Anna",
+    "last": "Smith"
+   }
+  },
+  {
+   "in": "  ",
+   "out": null
+  },
+  {
+   "in": "J. R. R. Tolkien",
+   "out": {
+    "display": "J. Tolkien",
+    "first": "J.",
+    "last": "Tolkien"
+   }
+  },
+  {
+   "in": "Bob Smith, Sr.",
+   "out": {
+    "display": "Bob Smith.",
+    "first": "Bob",
+    "last": "Smith."
+   }
+  },
+  {
+   "in": "sen. john doe ii",
+   "out": {
+    "display": "john doe",
+    "first": "john",
+    "last": "doe"
+   }
+  }
+ ],
+ "seniorityOf": [
+  {
+   "in": "Co-Founder & CEO",
+   "out": "owner"
+  },
+  {
+   "in": "Head of Sales",
+   "out": "director"
+  },
+  {
+   "in": "Marketing Manager",
+   "out": "manager"
+  },
+  {
+   "in": "Designer",
+   "out": "staff"
+  },
+  {
+   "in": "",
+   "out": null
+  },
+  {
+   "in": null,
+   "out": null
+  },
+  {
+   "in": "VP Engineering",
+   "out": "director"
+  },
+  {
+   "in": "Team Lead",
+   "out": "manager"
+  }
+ ],
+ "hostOf": [
+  {
+   "in": "https://www.Acme.com/about",
+   "out": "acme.com"
+  },
+  {
+   "in": "acme.co.uk:8080",
+   "out": "acme.co.uk"
+  },
+  {
+   "in": "  WWW.x.org ",
+   "out": "x.org"
+  }
+ ],
+ "patternsMatching": [
+  {
+   "in": {
+    "first": "Jane",
+    "last": "Doe",
+    "email": "jane.doe@acme.com"
+   },
+   "out": [
+    "first.last"
+   ]
+  },
+  {
+   "in": {
+    "first": "Jane",
+    "last": "Doe",
+    "email": "jdoe@acme.com"
+   },
+   "out": [
+    "flast"
+   ]
+  },
+  {
+   "in": {
+    "first": "Jane",
+    "last": null,
+    "email": "jane@acme.com"
+   },
+   "out": [
+    "first"
+   ]
+  },
+  {
+   "in": {
+    "first": "Zoë",
+    "last": "Brown",
+    "email": "zoe.brown@x.io"
+   },
+   "out": [
+    "first.last"
+   ]
+  }
+ ],
+ "inferEmailPattern": [
+  {
+   "in": {
+    "pairs": [
+     {
+      "name": "Jane Doe",
+      "email": "jane.doe@acme.com"
+     },
+     {
+      "name": "Bob Smith",
+      "email": "bob.smith@acme.com"
+     }
+    ],
+    "domain": "acme.com",
+    "loose": [
+     "kevin@acme.com"
+    ]
+   },
+   "out": {
+    "pattern": "first.last",
+    "confidence": 0.64,
+    "examples": [
+     "jane.doe@acme.com",
+     "bob.smith@acme.com"
+    ],
+    "evidence": 3,
+    "conflicts": 1
+   }
+  },
+  {
+   "in": {
+    "pairs": [],
+    "domain": "acme.com",
+    "loose": [
+     "jdoe@acme.com",
+     "info@acme.com",
+     "asmith@acme.com"
+    ]
+   },
+   "out": {
+    "pattern": "flast",
+    "confidence": 0.33,
+    "examples": [
+     "jdoe@acme.com",
+     "asmith@acme.com"
+    ],
+    "evidence": 2,
+    "conflicts": 0
+   }
+  },
+  {
+   "in": {
+    "pairs": [
+     {
+      "name": "Jane Doe",
+      "email": "jane@acme.com"
+     }
+    ],
+    "domain": "www.acme.com",
+    "loose": []
+   },
+   "out": {
+    "pattern": "first",
+    "confidence": 0.7,
+    "examples": [
+     "jane@acme.com"
+    ],
+    "evidence": 1,
+    "conflicts": 0
+   }
+  },
+  {
+   "in": {
+    "pairs": [],
+    "domain": "sps.nyu.edu",
+    "loose": [
+     "jane.doe@nyu.edu"
+    ]
+   },
+   "out": {
+    "pattern": "first.last",
+    "confidence": 0.31,
+    "examples": [
+     "jane.doe@nyu.edu"
+    ],
+    "evidence": 1,
+    "conflicts": 0
+   }
+  },
+  {
+   "in": {
+    "pairs": [],
+    "domain": "acme.com",
+    "loose": []
+   },
+   "out": null
+  }
+ ],
+ "candidateEmails": [
+  {
+   "in": {
+    "first": "Jane",
+    "last": "Doe",
+    "domain": "acme.com",
+    "inferred": null,
+    "max": 3
+   },
+   "out": [
+    {
+     "address": "jane.doe@acme.com",
+     "pattern": "first.last",
+     "confidence": 0.35
+    },
+    {
+     "address": "jane@acme.com",
+     "pattern": "first",
+     "confidence": 0.32
+    },
+    {
+     "address": "jdoe@acme.com",
+     "pattern": "flast",
+     "confidence": 0.28
+    }
+   ]
+  },
+  {
+   "in": {
+    "first": "Jane",
+    "last": "Doe",
+    "domain": "acme.com",
+    "inferred": {
+     "pattern": "flast",
+     "confidence": 0.77,
+     "examples": [],
+     "evidence": 1,
+     "conflicts": 0
+    },
+    "max": 12
+   },
+   "out": [
+    {
+     "address": "jdoe@acme.com",
+     "pattern": "flast",
+     "confidence": 0.65
+    },
+    {
+     "address": "jane.doe@acme.com",
+     "pattern": "first.last",
+     "confidence": 0.35
+    },
+    {
+     "address": "jane@acme.com",
+     "pattern": "first",
+     "confidence": 0.32
+    },
+    {
+     "address": "janed@acme.com",
+     "pattern": "firstl",
+     "confidence": 0.21
+    },
+    {
+     "address": "janedoe@acme.com",
+     "pattern": "firstlast",
+     "confidence": 0.18
+    },
+    {
+     "address": "j.doe@acme.com",
+     "pattern": "f.last",
+     "confidence": 0.18
+    },
+    {
+     "address": "jane_doe@acme.com",
+     "pattern": "first_last",
+     "confidence": 0.14
+    },
+    {
+     "address": "doe.jane@acme.com",
+     "pattern": "last.first",
+     "confidence": 0.11
+    },
+    {
+     "address": "doe@acme.com",
+     "pattern": "last",
+     "confidence": 0.07
+    },
+    {
+     "address": "jane-doe@acme.com",
+     "pattern": "first-last",
+     "confidence": 0.05
+    },
+    {
+     "address": "doej@acme.com",
+     "pattern": "lastf",
+     "confidence": 0.04
+    },
+    {
+     "address": "jd@acme.com",
+     "pattern": "fl",
+     "confidence": 0.03
+    }
+   ]
+  },
+  {
+   "in": {
+    "first": "Jane",
+    "last": null,
+    "domain": "acme.com",
+    "inferred": null,
+    "max": 3
+   },
+   "out": [
+    {
+     "address": "jane@acme.com",
+     "pattern": "first",
+     "confidence": 0.32
+    }
+   ]
+  }
+ ],
+ "nameFromAddress": [
+  {
+   "in": "kevin@acme.com",
+   "out": "Kevin"
+  },
+  {
+   "in": "jane.doe@acme.com",
+   "out": "Jane Doe"
+  },
+  {
+   "in": "j.doe@acme.com",
+   "out": null
+  },
+  {
+   "in": "info@acme.com",
+   "out": null
+  },
+  {
+   "in": "bob2@acme.com",
+   "out": null
+  },
+  {
+   "in": "a.b.c@acme.com",
+   "out": null
+  },
+  {
+   "in": "o'neil@x.com",
+   "out": "O'neil"
+  }
+ ],
+ "matchEmailToPerson": [
+  {
+   "in": {
+    "people": [
+     "Jane Doe",
+     "Bob Smith",
+     "Jane Dorn"
+    ],
+    "emails": [
+     "jane.doe@acme.com",
+     "bsmith@acme.com",
+     "info@acme.com",
+     "jane@acme.com"
+    ]
+   },
+   "out": [
+    [
+     "Jane Doe",
+     "jane.doe@acme.com"
+    ],
+    [
+     "Bob Smith",
+     "bsmith@acme.com"
+    ]
+   ]
+  }
+ ],
+ "cleanEmail": [
+  {
+   "in": "mailto:Jane.Doe@Acme.com?subject=hi",
+   "out": "jane.doe@acme.com"
+  },
+  {
+   "in": "logo@2x.png",
+   "out": null
+  },
+  {
+   "in": "user@example.com",
+   "out": null
+  },
+  {
+   "in": "%E2%80%8Bjo@x.co",
+   "out": null
+  },
+  {
+   "in": "name@acme.com",
+   "out": null
+  },
+  {
+   "in": "..a.b@acme.io..",
+   "out": "a.b@acme.io"
+  },
+  {
+   "in": "bad%zz@x.com",
+   "out": "bad%zz@x.com"
+  }
+ ],
+ "deobfuscate": [
+  {
+   "in": "jane [at] acme [dot] com",
+   "out": "jane@acme.com"
+  },
+  {
+   "in": "jane(at)acme(dot)co(dot)uk",
+   "out": "jane@acme.co.uk"
+  },
+  {
+   "in": "write to bob at acme dot com today",
+   "out": "write to bob@acme.com today"
+  },
+  {
+   "in": "no email here",
+   "out": "no email here"
+  }
+ ],
+ "normalisePhone": [
+  {
+   "in": {
+    "raw": "020 7946 0958",
+    "country": "GB"
+   },
+   "out": "+442079460958"
+  },
+  {
+   "in": {
+    "raw": "+44 (0)20 7946 0958",
+    "country": null
+   },
+   "out": "+442079460958"
+  },
+  {
+   "in": {
+    "raw": "tel:+1-415-555-0100 ext 12",
+    "country": null
+   },
+   "out": "+14155550100"
+  },
+  {
+   "in": {
+    "raw": "(415) 555-0100",
+    "country": "US"
+   },
+   "out": "+14155550100"
+  },
+  {
+   "in": {
+    "raw": "0044 20 7946 0958",
+    "country": null
+   },
+   "out": "+442079460958"
+  },
+  {
+   "in": {
+    "raw": "12+34",
+    "country": null
+   },
+   "out": null
+  },
+  {
+   "in": {
+    "raw": "0123 456 789",
+    "country": "FR"
+   },
+   "out": "+33123456789"
+  },
+  {
+   "in": {
+    "raw": "555 0100 1234",
+    "country": null
+   },
+   "out": "555 0100 1234"
+  }
+ ],
+ "socialFromUrl": [
+  {
+   "in": "https://uk.linkedin.com/company/acme/",
+   "out": {
+    "network": "linkedin",
+    "url": "https://www.linkedin.com/company/acme"
+   }
+  },
+  {
+   "in": "https://www.facebook.com/profile.php?id=123",
+   "out": {
+    "network": "facebook",
+    "url": "https://www.facebook.com/profile.php?id=123"
+   }
+  },
+  {
+   "in": "https://twitter.com/intent/tweet",
+   "out": null
+  },
+  {
+   "in": "https://x.com/acme",
+   "out": {
+    "network": "x",
+    "url": "https://x.com/acme"
+   }
+  },
+  {
+   "in": "//instagram.com/acme",
+   "out": {
+    "network": "instagram",
+    "url": "https://www.instagram.com/acme"
+   }
+  },
+  {
+   "in": "https://www.youtube.com/@acme",
+   "out": {
+    "network": "youtube",
+    "url": "https://www.youtube.com/@acme"
+   }
+  },
+  {
+   "in": "https://linkedin.com/in",
+   "out": null
+  },
+  {
+   "in": "https://tiktok.com/acme",
+   "out": null
+  },
+  {
+   "in": "https://example.com/x",
+   "out": null
+  }
+ ],
+ "looksLikeName": [
+  {
+   "in": "Jane Doe",
+   "out": "Jane Doe"
+  },
+  {
+   "in": "Dr. Sarah O’Neill, BDS MSc",
+   "out": "Dr. Sarah O’Neill"
+  },
+  {
+   "in": "Col. Rick Gonder (USA Retired)",
+   "out": "Rick Gonder"
+  },
+  {
+   "in": "Meet The Team",
+   "out": null
+  },
+  {
+   "in": "Chief Executive Officer",
+   "out": null
+  },
+  {
+   "in": "Jean-Luc van der Berg",
+   "out": "Jean-Luc van der Berg"
+  },
+  {
+   "in": "Ana María López",
+   "out": "Ana María López"
+  },
+  {
+   "in": "bob smith",
+   "out": null
+  },
+  {
+   "in": "Mary-Kate Olsen Jr.",
+   "out": "Mary-Kate Olsen Jr."
+  }
+ ],
+ "fold": [
+  {
+   "in": "Zoë O'Brien",
+   "out": "zoe obrien"
+  },
+  {
+   "in": "  Acme, Inc.  ",
+   "out": "acme inc"
+  },
+  {
+   "in": "Ça va—bien",
+   "out": "ca vabien"
+  }
+ ],
+ "pickProfile": [
+  {
+   "in": {
+    "results": [
+     {
+      "title": "Jane Doe - Head of Sales - Acme | LinkedIn",
+      "url": "https://uk.linkedin.com/in/jane-doe-123/",
+      "snippet": "Acme Ltd"
+     },
+     {
+      "title": "Jane Doe | LinkedIn",
+      "url": "https://www.linkedin.com/in/other",
+      "snippet": "Elsewhere"
+     }
+    ],
+    "first": "Jane",
+    "last": "Doe",
+    "name": "Acme Ltd",
+    "domain": "acme.com"
+   },
+   "out": {
+    "url": "https://www.linkedin.com/in/jane-doe-123",
+    "confidence": 0.8,
+    "title": "Jane Doe - Head of Sales - Acme | LinkedIn"
+   }
+  },
+  {
+   "in": {
+    "results": [
+     {
+      "title": "Bob – CTO at Up Merch",
+      "url": "https://www.linkedin.com/in/bob",
+      "snippet": ""
+     }
+    ],
+    "first": "Bob",
+    "last": null,
+    "name": "Up Merch",
+    "domain": null
+   },
+   "out": {
+    "url": "https://www.linkedin.com/in/bob",
+    "confidence": 0.55,
+    "title": "Bob – CTO at Up Merch"
+   }
+  }
+ ],
+ "parseReacherKey": [
+  {
+   "in": "{\"url\":\"https://r.fly.dev/\",\"secret\":\"s3\"}",
+   "out": {
+    "baseUrl": "https://r.fly.dev",
+    "secret": "s3"
+   }
+  },
+  {
+   "in": "https://r.fly.dev | abc",
+   "out": {
+    "baseUrl": "https://r.fly.dev",
+    "secret": "abc"
+   }
+  },
+  {
+   "in": "https://r.fly.dev abc def",
+   "out": {
+    "baseUrl": "https://r.fly.dev",
+    "secret": "abcdef"
+   }
+  },
+  {
+   "in": "ftp://x",
+   "out": null
+  },
+  {
+   "in": "",
+   "out": null
+  },
+  {
+   "in": null,
+   "out": null
+  }
+ ],
+ "hunterStatus": [
+  {
+   "in": "valid",
+   "out": "valid"
+  },
+  {
+   "in": "accept_all",
+   "out": "risky"
+  },
+  {
+   "in": "disposable",
+   "out": "invalid"
+  },
+  {
+   "in": "unknown",
+   "out": "unverified"
+  },
+  {
+   "in": null,
+   "out": "unverified"
+  }
+ ],
+ "providerStatus": [
+  {
+   "in": {
+    "status": "valid",
+    "result": null
+   },
+   "out": "valid"
+  },
+  {
+   "in": {
+    "status": null,
+    "result": "undeliverable"
+   },
+   "out": "invalid"
+  },
+  {
+   "in": {
+    "status": "webmail",
+    "result": null
+   },
+   "out": "risky"
+  },
+  {
+   "in": {
+    "status": "x",
+    "result": "y"
+   },
+   "out": "unverified"
+  }
+ ],
+ "betterContactCacheKey": [
+  {
+   "in": {
+    "key": "0",
+    "email": true,
+    "phone": false,
+    "input": {
+     "firstName": " Jane ",
+     "lastName": "Doe",
+     "companyName": "Acme",
+     "companyDomain": "ACME.com",
+     "linkedinUrl": null
+    }
+   },
+   "out": "bettercontact:e:jane|doe|acme.com|acme|"
+  }
+ ],
+ "describeArchive": [
+  {
+   "in": {
+    "source": "commoncrawl",
+    "crawl": "CC-MAIN-2026-40",
+    "crawlName": "September 2026 Index",
+    "capturedAt": "2026-09-10",
+    "pages": [
+     {
+      "url": "a",
+      "capturedAt": "b"
+     }
+    ],
+    "reason": "blocked"
+   },
+   "out": "Read from Common Crawl's copy (September 2026 crawl, 1 page) because the site turned our reader away."
+  }
+ ],
+ "mergeDnsTech": [
+  {
+   "in": {
+    "tech": [
+     {
+      "name": "WordPress",
+      "category": "CMS"
+     },
+     {
+      "name": "Google Workspace",
+      "category": "Email",
+      "source": "dns"
+     }
+    ],
+    "dns": [
+     {
+      "name": "wordpress",
+      "category": "x"
+     },
+     {
+      "name": "Microsoft 365",
+      "category": "Email"
+     }
+    ]
+   },
+   "out": [
+    {
+     "name": "WordPress",
+     "category": "CMS"
+    },
+    {
+     "name": "Microsoft 365",
+     "category": "Email",
+     "source": "dns"
+    }
+   ]
+  }
+ ]
+}
