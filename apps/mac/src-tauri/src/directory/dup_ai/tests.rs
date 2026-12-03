@@ -261,7 +261,7 @@ fn local_ai_checks_pairs_as_its_own_phase_and_shows_the_verdict() {
 }
 
 #[test]
-fn title_and_name_checks_answer_only_while_idle_and_company_groups_join_cleaned_names() {
+fn title_and_name_checks_answer_while_busy_pair_check_waits_and_company_groups_join_cleaned_names() {
     let Some((e, _g)) = env("dup-ai-hooks") else { return };
     let _reset = Reset;
     let (idle, ready) = idle_flag();
@@ -296,7 +296,18 @@ fn title_and_name_checks_answer_only_while_idle_and_company_groups_join_cleaned_
     assert_eq!(p.looks_like_person("Sales Team"), Some(false));
     assert_eq!(p.looks_like_person("Deb Spence"), Some(true));
     idle.store(false, Ordering::SeqCst);
-    assert_eq!(p.title_similarity("CTO", "Chief Technology Officer"), None, "busy: the rules decide alone");
-    assert_eq!(p.looks_like_person("Noreen Jennings"), None);
+    // Owner, 2026-12-03: the light checks keep answering while the Mac is in use; only the Qwen pair check waits.
+    assert_eq!(p.title_similarity("CTO", "Chief Technology Officer").map(|s| s >= 0.9), Some(true), "busy: e5 still answers");
+    assert_eq!(p.looks_like_person("Noreen Jennings"), Some(true), "busy: GLiNER still answers");
     assert_eq!(p.check_pairs("qwen-big", &[pair_case(0)]).unwrap_err(), ASSIST_PAUSED);
+}
+
+#[test]
+fn light_checks_run_while_the_mac_is_in_use() {
+    use super::light_ok;
+    let r = |xs: &[&str]| xs.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+    assert!(light_ok(&r(&["in_use", "on_battery", "settling"]), None).is_ok());
+    assert!(light_ok(&r(&["low_power"]), None).is_err());
+    assert!(light_ok(&r(&["hot"]), None).is_err());
+    assert!(light_ok(&[], Some("Paused in Admin › Local AI models".into())).is_err());
 }

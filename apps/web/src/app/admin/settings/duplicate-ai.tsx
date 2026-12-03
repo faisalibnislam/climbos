@@ -60,7 +60,7 @@ export function DuplicateAiSetting() {
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
         <div className="flex min-w-0 flex-1 basis-72 flex-col gap-0.5">
           <p className="text-ui text-fg">Duplicate check with local AI</p>
-          <p className="truncate text-meta text-fg-2">Checks pairs the rules leave unsure while the Mac is idle and plugged in. Never merges.</p>
+          <p className="truncate text-meta text-fg-2">Title and name checks run anytime; the pair check waits for an idle, plugged-in Mac. Never merges.</p>
         </div>
         <Switch
           checked={view.on}

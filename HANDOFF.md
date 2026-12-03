@@ -949,6 +949,8 @@ Still to build:
 
 ## Change log
 
+- 2026-12-03 (native/1.5): owner chose light duplicate checks anytime: e5 titles and GLiNER names now answer while the Mac is in use (they wait only while models are paused, in Low Power Mode or when hot); the Qwen pair check and the quality gate stay idle and plugged in only. `dup_ai::light_ok`, Admin › Local AI models subtitle updated.
+
 - 2026-12-03 (native/1.5): Make it happen no longer reserves from or refunds to the empty credit ledger (reserve_playbook_credits / settle_playbook_run in 20261222100000_ai_no_credits); the run's reservation stays as its AI cap. Fixed the runs/services TaskCtx missing `pages` after the native-intel2 + native-runs merges.
 
 - 2026-12-03 — local AI for Directory duplicates (branch `native-dupai`): e5 title similarity, GLiNER person check, Qwen pair check with verdict and reason on the duplicate card, AI clean-up company groups, per-part quality gate on labelled cases (smallest Qwen that passes), the idle-only `directory_dup_ai` job with its bar, and the switch in Admin › Local AI models. Checks: directory crate tests (119), cargo test --lib directory::, cargo clippy --all-targets, pnpm -r typecheck, vitest (admin).

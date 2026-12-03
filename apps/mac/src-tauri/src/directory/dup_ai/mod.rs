@@ -8,7 +8,8 @@
 //!     (the directory_dup_ai job);
 //!   - the AI clean-up's company groups decide "same company".
 //!
-//! AI never merges on its own: automatic merges stay rules-only at 95%+ (the pair check is clamped below). Model work
+//! AI never merges on its own: automatic merges stay rules-only at 95%+ (the pair check is clamped below). The light
+//! checks (e5 titles, GLiNER names) run anytime, also while the Mac is in use (owner, 2026-12-03). The Qwen pair check
 //! runs only while the Mac is idle and plugged in (compute.rs's monitor; else the rules decide alone and the pair check
 //! waits), with a bar saying what is happening and what is slow. Each model part must pass its quality gate on
 //! labelled cases (climbos_directory::local::dup_ai) before its hook is set; the pair check uses the smallest Qwen that
@@ -107,6 +108,9 @@ pub struct Provider {
     pub pg: Pg,
     pub models: Arc<dyn DupModels>,
     pub ready: Ready,
+    /// For the light checks (e5 titles, GLiNER names): the owner let them run while the Mac is in use (2026-12-03);
+    /// they wait only while local models are paused, in Low Power Mode or when the Mac is hot.
+    pub light: Ready,
     pub companies: Option<CompanySource>,
     /// Work files (company groups).
     pub work: PathBuf,
@@ -118,7 +122,7 @@ pub struct Provider {
 
 impl Provider {
     pub fn new(pg: Pg, models: Arc<dyn DupModels>, ready: Ready, companies: Option<CompanySource>, work: PathBuf) -> Arc<Provider> {
-        Arc::new(Provider { pg, models, ready, companies, work, titles: Mutex::default(), names: Mutex::default(), pair_progress: Mutex::default(), groups: Mutex::default() })
+        Arc::new(Provider { pg, models, ready, light: Arc::new(|| Ok(())), companies, work, titles: Mutex::default(), names: Mutex::default(), pair_progress: Mutex::default(), groups: Mutex::default() })
     }
 
     /// The switch (on unless an Admin turned it off).
@@ -126,9 +130,9 @@ impl Provider {
         switched_on(&self.pg)
     }
 
-    /// How alike two titles are by e5, or None (not idle, or no answer).
+    /// How alike two titles are by e5, or None (models paused, or no answer). Runs while the Mac is in use.
     pub fn title_similarity(&self, a: &str, b: &str) -> Option<f32> {
-        (self.ready)().ok()?;
+        (self.light)().ok()?;
         let (ka, kb) = (title_text(a), title_text(b));
         let missing: Vec<String> = {
             let cache = self.titles.lock().unwrap_or_else(|e| e.into_inner());
@@ -150,9 +154,10 @@ impl Provider {
         Some(cosine(cache.get(&ka)?, cache.get(&kb)?))
     }
 
-    /// Whether GLiNER reads a name as a person's (Some(false): junk), or None (not idle, or it can't tell).
+    /// Whether GLiNER reads a name as a person's (Some(false): junk), or None (models paused, or it can't tell). Runs
+    /// while the Mac is in use.
     pub fn looks_like_person(&self, name: &str) -> Option<bool> {
-        (self.ready)().ok()?;
+        (self.light)().ok()?;
         let key = name.split_whitespace().collect::<Vec<_>>().join(" ");
         if let Some(v) = self.names.lock().unwrap_or_else(|e| e.into_inner()).get(&key) {
             return *v;
@@ -344,6 +349,30 @@ pub fn idle_and_plugged(reasons: &[String], models_paused: Option<String>) -> Re
     Ok(())
 }
 
+/// The light checks' gate: not while local models are paused, in Low Power Mode or when the Mac is hot; in use or on
+/// battery is fine (owner, 2026-12-03).
+pub fn light_ok(reasons: &[String], models_paused: Option<String>) -> Result<(), String> {
+    let has = |r: &str| reasons.iter().any(|x| x == r);
+    if has("low_power") {
+        return Err("Waits while Low Power Mode is on".into());
+    }
+    if has("hot") {
+        return Err("Waits for the Mac to cool down".into());
+    }
+    match models_paused {
+        Some(why) => Err(why),
+        None => Ok(()),
+    }
+}
+
+fn app_light_ready() -> Result<(), String> {
+    let reasons: Vec<String> = crate::compute::handle("compute.status", &json!({}))
+        .ok()
+        .and_then(|s| s.get("reasons").and_then(Value::as_array).map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect()))
+        .unwrap_or_default();
+    light_ok(&reasons, crate::native_models::manager().and_then(|m| m.d.service.paused_because()))
+}
+
 fn app_ready() -> Result<(), String> {
     let status = crate::compute::handle("compute.status", &json!({})).map_err(|_| "Waits for the idle monitor".to_string())?;
     let reasons: Vec<String> = status.get("reasons").and_then(Value::as_array).map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect()).unwrap_or_default();
@@ -431,6 +460,14 @@ pub fn install(dir: &Arc<LocalDirectory>) {
         Some((d.store.visible_sql(), overlay, m.version))
     });
     let p = Provider::new(dir.pg.clone(), Arc::new(AppModels), Arc::new(app_ready), Some(companies), dir.root.join("dup-ai"));
+    // Arc::get_mut can't be used once shared, so the light gate is set before anyone else holds it.
+    let p = match Arc::try_unwrap(p) {
+        Ok(mut inner) => {
+            inner.light = Arc::new(app_light_ready);
+            Arc::new(inner)
+        }
+        Err(p) => p,
+    };
     set_provider(Some(p.clone()));
     let w = Arc::downgrade(&p);
     let _ = std::thread::Builder::new().name("climbos-dup-ai".into()).spawn(move || {
