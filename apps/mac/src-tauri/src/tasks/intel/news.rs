@@ -345,6 +345,13 @@ fn is_own(a: &NewsArticle, own: &str) -> bool {
 
 /// How sure we are an article is about this company: 2 or more counts (signals-news.ts articleMatch).
 pub fn article_match(a: &NewsArticle, c: &NewsCompany, corroborated: bool) -> u32 {
+    article_match_with(a, c, corroborated, &[])
+}
+
+// intel2-B: articleMatch and newsSignals with the company's US state name among the context words (usStateOf, for
+// intent_watch's companies, which have an address) and the local model's classes (stage 2b).
+/// [`article_match`] with `extra` context words (the company's US state name, lower case).
+pub fn article_match_with(a: &NewsArticle, c: &NewsCompany, corroborated: bool, extra: &[String]) -> u32 {
     let own = own_domain(c);
     if is_own(a, &own) {
         return 2;
@@ -360,7 +367,7 @@ pub fn article_match(a: &NewsArticle, c: &NewsCompany, corroborated: bool) -> u3
     }
     let t = a.title.to_lowercase();
     let text = format!("{t} {}", a.snippet.as_deref().unwrap_or("").to_lowercase());
-    if context_words(c).iter().any(|w| text.contains(&w.to_lowercase())) {
+    if context_words(c).iter().chain(extra).any(|w| text.contains(&w.to_lowercase())) {
         score += 1;
     }
     let label = if own.is_empty() { String::new() } else { domain_label(&own) };
@@ -431,6 +438,22 @@ pub fn short_headline(title: &str) -> String {
 /// Signals from a news answer: matched, newsworthy articles from the last NEWS_MAX_AGE_DAYS days, one per headline,
 /// the strongest 3, one per story.
 pub fn news_signals(articles: &[NewsArticle], c: &NewsCompany, source: &str, now: f64) -> Vec<SignalDraft> {
+    news_signals_with(articles, c, source, now, &[], None)
+}
+
+/// [`news_signals`] with `extra` context words and the local model's class per headline the rules can't place
+/// (`Some(None)`: the model couldn't either; "hiring" isn't a news class). A model's class is marked `classed_by`.
+pub fn news_signals_with(articles: &[NewsArticle], c: &NewsCompany, source: &str, now: f64, extra: &[String], model: Option<&HashMap<String, Option<String>>>) -> Vec<SignalDraft> {
+    let classes_of = |title: &str| -> (Vec<&'static str>, bool) {
+        let rules = classify_headline(title);
+        if !rules.is_empty() {
+            return (rules, false);
+        }
+        match model.and_then(|m| m.get(title)).and_then(|k| k.as_deref()).and_then(|k| CLASSES.iter().find(|c| **c == k)) {
+            Some(k) => (vec![*k], true),
+            None => (vec![], false),
+        }
+    };
     let oldest = now - NEWS_MAX_AGE_DAYS * 86_400_000.0;
     let own = own_domain(c);
     let usable: Vec<&NewsArticle> = articles.iter().filter(|a| newsworthy(&a.title, &a.domain)).collect();
@@ -439,10 +462,10 @@ pub fn news_signals(articles: &[NewsArticle], c: &NewsCompany, source: &str, now
     let mut out: Vec<SignalDraft> = Vec::new();
     let mut seen_titles = HashSet::new();
     for a in usable {
-        if article_match(a, c, corroborated) < 2 {
+        if article_match_with(a, c, corroborated, extra) < 2 {
             continue;
         }
-        let classes = classify_headline(&a.title);
+        let (classes, by_model) = classes_of(&a.title);
         if is_own(a, &own) && classes.is_empty() {
             continue;
         }
@@ -463,7 +486,10 @@ pub fn news_signals(articles: &[NewsArticle], c: &NewsCompany, source: &str, now
         let clear = (classes.len() == 1).then(|| news_class_signal(classes[0]));
         let publisher = a.publisher.as_deref().map(trim).filter(|p| !p.is_empty());
         let place = publisher.map(str::to_string).or_else(|| Some(a.domain.clone()).filter(|d| !d.is_empty())).unwrap_or_else(|| "news".into());
-        let detail = json!({ "headline": cut(&a.title, 300), "domain": a.domain, "publisher": a.publisher, "classes": classes, "ambiguous": clear.is_none(), "seen": at });
+        let mut detail = json!({ "headline": cut(&a.title, 300), "domain": a.domain, "publisher": a.publisher, "classes": classes, "ambiguous": clear.is_none(), "seen": at });
+        if by_model {
+            detail["classed_by"] = json!("e5");
+        }
         let mut s = SignalDraft::new(clear.map(|c| c.0).unwrap_or("news"), cut(&format!("{} ({place})", short_headline(&a.title)), 300), detail);
         s.reason = Some(cut(clear.map(|c| c.2).unwrap_or("In the news"), 200));
         s.strength = Some(clear.map(|c| c.1).unwrap_or(0.45));

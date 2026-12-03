@@ -74,7 +74,9 @@ pub fn bare_domain(raw: &str) -> Option<String> {
     }
     let with_scheme = if s.starts_with("http://") || s.starts_with("https://") { s.clone() } else { format!("https://{s}") };
     let host = url::Url::parse(&with_scheme).ok()?.host_str()?.to_string();
-    let host = host.strip_prefix("www.").unwrap_or(&host).trim_end_matches('.').to_string();
+    let host = host.strip_prefix("www.").unwrap_or(&host);
+    // `.replace(/\.$/, "")`: one trailing dot.
+    let host = host.strip_suffix('.').unwrap_or(host).to_string();
     let ok = host.split('.').count() >= 2 && host.split('.').all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-'));
     ok.then_some(host)
 }
@@ -207,22 +209,100 @@ pub async fn detect(id: &str, t: &Target, d: &SourceDeps<'_>) -> Result<DetectRe
 
 // ---------------------------------------------------------------- saving what the sources read (worker sources.ts, intel-sources.ts)
 
-/// sources.ts saveDnsTech: companies.tech with the DNS reading's tools merged in (mergeDnsTech).
-pub async fn save_dns_tech(_q: &Tx, _ws: &str, _company_id: &str, _tools: &[Value]) -> Result<(), DbError> {
-    // intel2-C: port sources.ts saveDnsTech / mergeDnsTech.
+fn tech_name(t: &Value) -> String {
+    t["name"].as_str().unwrap_or_default().to_lowercase()
+}
+
+/// dns-tools.ts mergeDnsTech: companies.tech with the DNS tools in (source "dns"), replacing earlier DNS entries; a
+/// tool the site already shows keeps its entry.
+pub fn merge_dns_tech(tech: &[Value], dns: &[Value]) -> Vec<Value> {
+    let mut out: Vec<Value> = tech.iter().filter(|t| t["source"] != json!("dns")).cloned().collect();
+    let names: HashSet<String> = out.iter().map(tech_name).collect();
+    out.extend(dns.iter().filter(|d| !names.contains(&tech_name(d))).map(|d| json!({ "name": d["name"], "category": d["category"], "source": "dns" })));
+    out
+}
+
+/// github-org.ts mergeGithubTech: companies.tech with today's GitHub languages in place of the last ones.
+pub fn merge_github_tech(tech: &[Value], github: &[Value]) -> Vec<Value> {
+    let mut out: Vec<Value> = tech.iter().filter(|t| t["source"] != json!("github")).cloned().collect();
+    let names: HashSet<String> = out.iter().map(tech_name).collect();
+    out.extend(github.iter().filter(|g| !names.contains(&tech_name(g))).cloned());
+    out
+}
+
+/// saveDnsTech / saveGithubTech: companies.tech read, merged and written back.
+async fn save_tech(q: &Tx, ws: &str, company_id: &str, merge: impl FnOnce(&[Value]) -> Vec<Value>) -> Result<(), DbError> {
+    let rows = q.query("select tech from public.companies where id = $1 and workspace_id = $2", &[json!(company_id), json!(ws)]).await?;
+    let Some(row) = rows.first() else { return Ok(()) };
+    let tech = merge(row["tech"].as_array().map(Vec::as_slice).unwrap_or(&[]));
+    q.query("update public.companies set tech = $3::jsonb where id = $1 and workspace_id = $2", &[json!(company_id), json!(ws), json!(Value::Array(tech).to_string())]).await?;
     Ok(())
 }
 
-/// intel-sources.ts recordDnsHistory: the DNS tools' history rows.
-pub async fn record_dns_history(_q: &Tx, _ws: &str, _company_id: &str, _tools: &[Value], _records: f64) -> Result<(), DbError> {
-    // intel2-C: port intel-sources.ts recordDnsHistory.
+/// sources.ts saveDnsTech: companies.tech with the DNS reading's tools merged in (mergeDnsTech).
+pub async fn save_dns_tech(q: &Tx, ws: &str, company_id: &str, tools: &[Value]) -> Result<(), DbError> {
+    save_tech(q, ws, company_id, |tech| merge_dns_tech(tech, tools)).await
+}
+
+/// tools.ts toolGroupFor: the signal group for a technology by its category (public.tech_tool_group()).
+fn tool_group_for(name: &str, category: &str) -> &'static str {
+    const AD_TAGS: [&str; 8] = ["google ads", "google ads conversion tracking", "google adsense", "meta pixel", "facebook pixel", "linkedin insight tag", "linkedin ads", "tiktok pixel"];
+    if AD_TAGS.contains(&name.to_lowercase().as_str()) {
+        return "ads";
+    }
+    match category {
+        "CRM" => "crm",
+        "Ecommerce" => "ecommerce",
+        "Scheduling" | "Reservations" => "booking",
+        "Analytics" => "analytics",
+        "Advertising" => "ads",
+        "Email marketing" | "Marketing automation" => "email",
+        "Live chat" => "chat",
+        "Hosting" => "hosting",
+        "CMS" | "Website builder" | "Page builder" => "cms",
+        "Payments" => "payments",
+        "CDN" => "cdn",
+        "Security" => "security",
+        "Cookie consent" => "consent",
+        "Helpdesk" => "support",
+        _ => "other",
+    }
+}
+
+/// intel-sources.ts recordDnsHistory: today's DNS tools seen now (with the record that shows them), and a DNS tool
+/// missing from two readings in a row marked removed. A lookup that found no records says nothing about removals.
+pub async fn record_dns_history(q: &Tx, ws: &str, company_id: &str, tools: &[Value], records: f64) -> Result<(), DbError> {
+    if records == 0.0 {
+        return Ok(());
+    }
+    for t in tools {
+        let s = |k: &str| t[k].as_str().unwrap_or_default().to_string();
+        let (name, category) = (s("name"), s("category"));
+        let group = t["group"].as_str().map(str::to_string).unwrap_or_else(|| tool_group_for(&name, &category).to_string());
+        q.query(
+            "insert into public.company_tools (company_id, workspace_id, name, grp, first_seen, last_seen, missing, removed_at, category, evidence, confidence, detected_by)
+       values ($1, $2, $3, $4, now(), now(), 0, null, $5, $6, 0.9, 'dns')
+       on conflict (company_id, name) do update set last_seen = now(), missing = 0,
+         first_seen = case when company_tools.removed_at is not null then now() else company_tools.first_seen end, removed_at = null,
+         category = excluded.category, evidence = excluded.evidence, confidence = excluded.confidence,
+         detected_by = case when company_tools.detected_by = 'website' and company_tools.removed_at is null then company_tools.detected_by else 'dns' end",
+            &[json!(company_id), json!(ws), json!(super::cut(&name, 120)), json!(group), json!(super::cut(&category, 60)), json!(super::cut(&format!("DNS {}", s("evidence")), 300))],
+        )
+        .await?;
+    }
+    let names: Vec<String> = tools.iter().map(tech_name).collect();
+    q.query(
+        "update public.company_tools set missing = missing + 1, removed_at = case when missing + 1 >= 2 then now() else null end
+     where company_id = $1 and workspace_id = $2 and detected_by = 'dns' and removed_at is null and not (lower(name) = any($3::text[]))",
+        &[json!(company_id), json!(ws), json!(names)],
+    )
+    .await?;
     Ok(())
 }
 
 /// sources.ts saveGithubTech: companies.tech with today's GitHub languages in place of the last ones (mergeGithubTech).
-pub async fn save_github_tech(_q: &Tx, _ws: &str, _company_id: &str, _languages: &[Value]) -> Result<(), DbError> {
-    // intel2-C: port sources.ts saveGithubTech / mergeGithubTech.
-    Ok(())
+pub async fn save_github_tech(q: &Tx, ws: &str, company_id: &str, languages: &[Value]) -> Result<(), DbError> {
+    save_tech(q, ws, company_id, |tech| merge_github_tech(tech, languages)).await
 }
 
 #[cfg(test)]

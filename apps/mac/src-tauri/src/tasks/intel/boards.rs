@@ -309,7 +309,7 @@ pub struct Post {
     pub sources: Vec<String>,
 }
 
-fn norm(s: &str) -> String {
+pub(crate) fn norm(s: &str) -> String {
     let d = crate::search::lexicon::decompose(s, true);
     js_re!(r"\p{M}").replace_all(&d, "").to_lowercase()
 }
@@ -324,7 +324,7 @@ pub fn title_key(title: &str) -> String {
     trim(&squash(&s)).to_string()
 }
 
-fn city_key(loc: Option<&str>) -> String {
+pub(crate) fn city_key(loc: Option<&str>) -> String {
     let n = norm(loc.unwrap_or(""));
     let c = trim(js_re!(r"[,;/|(-]").split(&n).next().unwrap_or("")).to_string();
     if js_re!(r"remote|anywhere|worldwide").is_match(&c) {
@@ -395,16 +395,16 @@ const AREAS: [(&str, Area, &str, bool); 17] = [
 ];
 
 impl Area {
-    fn of(s: &str) -> Area {
+    pub(crate) fn of(s: &str) -> Area {
         AREAS.iter().find(|a| a.0 == s).map(|a| a.1).unwrap_or(Area::Other)
     }
-    fn name(self) -> &'static str {
+    pub(crate) fn name(self) -> &'static str {
         AREAS.iter().find(|a| a.1 == self).map(|a| a.0).unwrap_or("other")
     }
-    fn need(self) -> &'static str {
+    pub(crate) fn need(self) -> &'static str {
         AREAS.iter().find(|a| a.1 == self).map(|a| a.2).unwrap_or("Tooling in use")
     }
-    fn hiring(self) -> bool {
+    pub(crate) fn hiring(self) -> bool {
         AREAS.iter().find(|a| a.1 == self).is_some_and(|a| a.3)
     }
 }
@@ -412,7 +412,7 @@ impl Area {
 pub struct TechEntry {
     pub name: String,
     pub area: Area,
-    re: fancy_regex::Regex,
+    pub(crate) re: fancy_regex::Regex,
 }
 
 fn esc(s: &str) -> String {
@@ -470,7 +470,7 @@ pub fn job_tech_list() -> &'static [TechEntry] {
 }
 
 /// A post's sentences (`text.split(/(?<=[.!?•;])\s+|\n+/)`, trimmed, empty ones left out).
-fn sentences(text: &str) -> Vec<String> {
+pub(crate) fn sentences(text: &str) -> Vec<String> {
     let ws = |c: char| JS_WS_CHARS.contains(c) || ('\u{2000}'..='\u{200A}').contains(&c);
     let mut out = Vec::new();
     let mut cur = String::new();
@@ -506,7 +506,7 @@ const JS_WS_CHARS: &str = "\t\n\u{0B}\u{0C}\r \u{A0}\u{1680}\u{2028}\u{2029}\u{2
 const MAX_QUOTE: usize = 180;
 
 /// evidence.ts snippet: at most MAX_QUOTE characters around [start, end), cut on word boundaries.
-fn snippet(line: &str, start: usize, end: usize) -> String {
+pub(crate) fn snippet(line: &str, start: usize, end: usize) -> String {
     let text: Vec<char> = trim(&squash(line)).chars().collect();
     if text.len() <= MAX_QUOTE {
         return text.into_iter().collect();
@@ -529,13 +529,13 @@ fn snippet(line: &str, start: usize, end: usize) -> String {
     trim(&text[a..b.max(a)].iter().collect::<String>()).to_string()
 }
 
-fn scrub_quote(s: &str) -> String {
+pub(crate) fn scrub_quote(s: &str) -> String {
     let s = js_re!(r"[\w.+-]+@[\w-]+\.[\w.-]+").replace_all(s, "[email]");
     js_re!(r"\+?\d[\d ()/.-]{7,}\d").replace_all(&s, "[phone]").into_owned()
 }
 
 /// The quote for a match: its sentence (or the text around it), without emails and phone numbers.
-fn quote_at(text: &str, at_byte: usize, len_bytes: usize) -> String {
+pub(crate) fn quote_at(text: &str, at_byte: usize, len_bytes: usize) -> String {
     let at = text[..at_byte].chars().count();
     let n = text[at_byte..at_byte + len_bytes].chars().count();
     let chars: Vec<char> = text.chars().collect();
@@ -553,7 +553,7 @@ fn quote_at(text: &str, at_byte: usize, len_bytes: usize) -> String {
     scrub_quote(&snippet(text, at, at + n))
 }
 
-fn dept_words() -> &'static [(fancy_regex::Regex, &'static str)] {
+pub(crate) fn dept_words() -> &'static [(fancy_regex::Regex, &'static str)] {
     static R: OnceLock<Vec<(fancy_regex::Regex, &'static str)>> = OnceLock::new();
     R.get_or_init(|| {
         [
@@ -583,7 +583,7 @@ fn department_of(title: &str) -> Option<&'static str> {
     by_title
 }
 
-fn seniority_of(title: &str) -> Option<&'static str> {
+pub(crate) fn seniority_of(title: &str) -> Option<&'static str> {
     if js_re!(r"\b(practicante|praktikant\w*|stagiaire|pasante|becari[oa]|werkstudent\w*|trainee|intern(ship)?|stage)\b", i).is_match(title) {
         return Some("intern");
     }

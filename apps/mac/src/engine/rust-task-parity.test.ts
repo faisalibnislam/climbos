@@ -23,14 +23,57 @@ import { afterDate, companyMentionQueries, companyMentionSignals, marketMentions
 import { competitorsToWatch } from "../../../../packages/leads/src/intel/monitor";
 // --- end native-intel-A
 // --- intel2-A imports
+import { parseDocument as a2ParseDocument } from "../../../../packages/leads/node_modules/htmlparser2";
+import type { AnyNode as A2Node, Element as A2Element } from "../../../../packages/leads/node_modules/domhandler";
+import { getElementsByTagName as a2ByTag, textContent as a2TextContent } from "../../../../packages/leads/node_modules/domutils";
+import { cleanEmail as a2CleanEmail, countryFromHost as a2CountryFromHost, decodeCfEmail as a2DecodeCfEmail, deobfuscate as a2Deobfuscate, extractPage as a2ExtractPage, looksLikeName as a2LooksLikeName, normaliseCountry as a2NormaliseCountry, normalisePhone as a2NormalisePhone, socialFromUrl as a2SocialFromUrl, type PageLink as A2PageLink } from "../../../../packages/leads/src/extract";
+import { isHtml as a2IsHtml, looksLikeBotWall as a2LooksLikeBotWall, watchPagesFromLinks as a2WatchPagesFromLinks } from "../../../../packages/leads/src/website";
+import { normalisePageText as a2NormalisePageText } from "../../../../packages/leads/src/watch";
+import { looksClientRendered as a2LooksClientRendered } from "../../../../packages/leads/src/render";
+import { githubLinksIn as a2GithubLinksIn } from "../../../../packages/leads/src/company-sources";
+/** parseDocument's tree as plain data: ["#text", data], ["#comment", data], ["#pi", name, data] or [name, attribs, children]. */
+const a2Tree = (nodes: A2Node[]): unknown[] =>
+  nodes.map((n) => {
+    if (n.type === "text") return ["#text", (n as unknown as { data: string }).data];
+    if (n.type === "comment") return ["#comment", (n as unknown as { data: string }).data];
+    if (n.type === "directive") return ["#pi", (n as unknown as { name: string }).name, (n as unknown as { data: string }).data];
+    const el = n as A2Element;
+    return [el.name, Object.entries(el.attribs), a2Tree(el.children)];
+  });
 // --- end intel2-A imports
 // --- intel2-B imports
+import { braveNews, detectNews, newsSearchFor, serperNews, type NewsClass } from "../../../../packages/leads/src/signals-news";
+import { createWebSearch, dataForSeoGet, dataForSeoPost, memorySearchCache, parseDataForSeoNews, searchCacheKey } from "../../../../packages/leads/src/web-search";
+const dfsLogin = { login: "me@example.test", password: "pw" };
 // --- end intel2-B imports
 // --- intel2-C imports
+import { crtShSignals, crtShState, parseCrtSh, subdomainMeaning, type CertName, type CrtShState } from "../../../../packages/leads/src/crtsh";
+import { detectDnsTools, dnsHosts, dnsToolSignals, mergeDnsTech, spfDomains, type DnsTool } from "../../../../packages/leads/src/dns-tools";
+import { mergeGithubTech } from "../../../../packages/leads/src/github-org";
+import {
+  formatAmount as govFormatAmount, govCountry, govNameKeys, govNames, govSignals, govState, parseContractsFinder, parseUsAwards, parseUsRecipients, pickUsRecipient, usAwardsQuery,
+  type GovAward, type GovCompany, type GovState, type MatchQuality, type UsRecipient,
+} from "../../../../packages/leads/src/gov-awards";
+import { hackerNewsSignals, hackerNewsState, launchName, onDomain, parseDomainStories, parseHiringPosts, parseHiringThreads, parseNamedLaunches, type HnReading, type HnState } from "../../../../packages/leads/src/hackernews";
+import type { Tech } from "../../../../packages/leads/src/types";
 // --- end intel2-C imports
 // --- intel2-D imports
+import { buildRules as tdBuildRules, compilePattern as tdCompilePattern, detectStack as tdDetectStack, ruleCounts as tdRuleCounts, toolGroupFor as tdToolGroupFor } from "../../../../packages/leads/src/tools";
+import { detectTech as tdDetectTech, detectTechEvidence as tdDetectTechEvidence } from "../../../../packages/leads/src/tech";
+import { extractVersions as tdExtractVersions } from "../../../../packages/leads/src/tech-versions";
+import { versionStatus as tdVersionStatus } from "../../../../packages/leads/src/tech-lifecycle";
+import { requiredText as tdRequiredText, type RawData as TdRawData } from "../../../../packages/leads/src/fingerprints";
 // --- end intel2-D imports
 // --- intel2-E imports
+import {
+  feedUrl as hiringFeedUrl, findHiringJobs as hiringFindJobs, parseAshby, parseBambooHr, parseBreezy, parseGreenhouse, parseLever, parsePersonioXml, parsePinpoint, parseRecruitee, parseSmartRecruiters,
+  parseTeamtailorRss, parseWorkable, parseWorkday,
+} from "../../../../packages/leads/src/hiring";
+import { jobPosts as needsJobPosts } from "../../../worker/src/profiles";
+import { dedupePosts as needsDedupePosts, type JobPostInput as NeedsPost } from "../../../../packages/leads/src/profile/needs";
+import { findQuote as needsFindQuote } from "../../../../packages/leads/src/profile/evidence";
+import { labelledTitles as needsLabelledTitles } from "../../../../packages/leads/src/models/titles";
+import { politeMap as needsPoliteMap } from "../../../../packages/leads/src/polite";
 // --- end intel2-E imports
 // --- intel2-F imports
 // --- end intel2-F imports
@@ -186,22 +229,179 @@ const orError = (fn: () => unknown) => {
 const FUNCTIONS: Record<string, Record<string, (input: never) => unknown>> = {
   // --- intel2-A (merged into intent-watch.json / watch-signals.json at the end)
   "intel2-a.json": {
+    parseTree: (html: string) => {
+      const doc = a2ParseDocument(html);
+      return { tree: a2Tree(doc.children), text: a2TextContent(doc) };
+    },
+    elementsByTag: (i: { html: string; tag: string }) => a2ByTag(i.tag, a2ParseDocument(i.html).children).map((e) => [e.name, a2TextContent(e)]),
+    extractPage: (i: { html: string; url: string; country: string | null }) => a2ExtractPage(i.html, i.url, i.country),
+    normalisePageText: (html: string) => a2NormalisePageText(html),
+    watchPagesFromLinks: (i: { links: A2PageLink[]; home: string }) => a2WatchPagesFromLinks(i.links, new URL(i.home)),
+    isHtml: (i: { headers: Record<string, string>; body: string }) => a2IsHtml(i.headers, i.body),
+    looksLikeBotWall: (i: { status: number; html: string }) => a2LooksLikeBotWall(i.status, i.html),
+    looksClientRendered: (html: string) => a2LooksClientRendered(html),
+    githubLinksIn: (links: { href: string }[]) => a2GithubLinksIn(links),
+    cleanEmail: (xs: string[]) => xs.map(a2CleanEmail),
+    deobfuscate: (xs: string[]) => xs.map(a2Deobfuscate),
+    decodeCfEmail: (xs: string[]) => xs.map(a2DecodeCfEmail),
+    countryFromHost: (xs: string[]) => xs.map(a2CountryFromHost),
+    normaliseCountry: (xs: (string | null)[]) => xs.map(a2NormaliseCountry),
+    normalisePhone: (xs: { raw: string; country: string | null }[]) => xs.map((x) => a2NormalisePhone(x.raw, x.country)),
+    socialFromUrl: (xs: string[]) => xs.map(a2SocialFromUrl),
+    looksLikeName: (xs: string[]) => xs.map(a2LooksLikeName),
   },
   // --- end intel2-A
   // --- intel2-B (merged into intent-watch.json / watch-signals.json at the end)
   "intel2-b.json": {
+    serperNews: (i: { query: string; now: string; answer: FakeAnswer }) => recorded((fetch) => serperNews("serper-key", { fetch: fetch as unknown as FetchLike, now: () => Date.parse(i.now) })(i.query), [["serper.dev", i.answer]]),
+    braveNews: (i: { query: string; now: string; answer: FakeAnswer }) => recorded((fetch) => braveNews("brave-key", { fetch: fetch as unknown as FetchLike, now: () => Date.parse(i.now) })(i.query), [["brave.com", i.answer]]),
+    parseDataForSeoNews: (task: Record<string, unknown>) => parseDataForSeoNews(task),
+    dataForSeoPost: (i: { queries: string[]; answer: FakeAnswer }) => recorded(async (fetch) => [...(await dataForSeoPost("news", i.queries, dfsLogin, { fetch: fetch as unknown as FetchLike }))], [["task_post", i.answer]]),
+    dataForSeoGet: (i: { id: string; answer: FakeAnswer }) => recorded((fetch) => dataForSeoGet("news", i.id, dfsLogin, { fetch: fetch as unknown as FetchLike }), [["task_get", i.answer]]),
+    newsQueryName: (name: string) => newsQueryName(name),
+    newsSignalsModel: (i: { articles: NewsArticle[]; company: RegisterCompany & { category?: string | null }; now: string; source: "gdelt" | "serper_news"; classes: Record<string, NewsClass | "hiring" | null> }) =>
+      newsSignals(i.articles, i.company, { source: i.source, now: Date.parse(i.now), modelClasses: new Map(Object.entries(i.classes)) }),
+    detectNews: (i: { company: RegisterCompany & { category?: string | null }; now: string; via: "serper" | "brave" | null; answers: [string, FakeAnswer][]; classes?: Record<string, NewsClass | "hiring" | null> }) =>
+      recorded(async (fetch) => {
+        const asked: string[][] = [];
+        const f = fetch as unknown as FetchLike;
+        const signals = await detectNews(i.company, {
+          news: i.via ? newsSearchFor(i.via, "news-key", { fetch: f }) : null,
+          fetch: f,
+          sleep: noSleep,
+          now: Date.parse(i.now),
+          ...(i.classes ? { classifyTitles: async (titles: string[]) => (asked.push(titles), titles.map((t) => i.classes![t] ?? null)) } : {}),
+        });
+        return { signals, asked };
+      }, i.answers),
+    prefetchQueries: (targets: IntentTarget[]) => {
+      // intent-watch.ts, before the news detector's loop.
+      const byWs = new Map<string, string[]>();
+      for (const t of targets) if (applies("news", t)) byWs.set(t.workspace_id, [...(byWs.get(t.workspace_id) ?? []), `"${newsQueryName(t.name)}"`]);
+      return [...byWs];
+    },
+    queueBatch: async (i: { queries: string[]; cached: string[]; left: number }) => {
+      const cache = memorySearchCache();
+      for (const q of i.cached) await cache.set(searchCacheKey("news", q), { pending: "old", provider: "dataforseo", kind: "news", query: q }, 3600);
+      const posted: string[] = [];
+      const fetch = (async (url: string, init?: RequestInit) => {
+        if (url.includes("task_post")) {
+          const tasks = JSON.parse(String(init?.body)) as { keyword: string; tag: string }[];
+          posted.push(...tasks.map((t) => t.keyword));
+          return new Response(JSON.stringify({ status_code: 20000, tasks: tasks.map((t) => ({ id: `t${t.tag}`, status_code: 20100, data: { tag: t.tag } })) }), { status: 200 });
+        }
+        return new Response(JSON.stringify({ status_code: 20000, tasks: [{ status_code: 20000, result: [{ items: [] }] }] }), { status: 200 });
+      }) as unknown as FetchLike;
+      const s = createWebSearch({ keys: { dataforseo: dfsLogin }, cache, meter: { left: async () => i.left, record: async () => {} }, fetch, sleep: noSleep });
+      const r = await s.prefetch("news", i.queries, { purpose: "news", waitMs: 60_000, pollMs: 0 });
+      return { posted, ...r };
+    },
+    newsRoute: (i: { searchOn: boolean; left: number }) => (i.searchOn && i.left > 0 ? "search" : "gdelt"),
   },
   // --- end intel2-B
   // --- intel2-C (merged into intent-watch.json / watch-signals.json at the end)
   "intel2-c.json": {
+    parseCrtSh: (i: { body: string; domain: string }) => orError(() => parseCrtSh(i.body, i.domain)),
+    subdomainMeaning: (i: { name: string; domain: string }[]) => i.map((x) => subdomainMeaning(x.name, x.domain)),
+    crtShSignals: (i: { names: CertName[]; prev: CrtShState | null; domain: string; now: number }) => crtShSignals(i.names, i.prev, { domain: i.domain, now: i.now }),
+    crtShState: (i: { names: CertName[]; prev: CrtShState | null; at: string }) => crtShState(i.names, i.prev, i.at),
+    spfDomains: (txt: string[]) => spfDomains(txt),
+    detectDnsTools: (i: { txt: string[]; mx: string[] }) => detectDnsTools(i),
+    dnsHosts: (i: { domain: string; txt: string[]; mx: string[] }) => dnsHosts(i.domain, i),
+    dnsToolSignals: (i: { prev: string[] | null; tools: DnsTool[]; records: number; at: string; domain: string }) => dnsToolSignals(i.prev, { tools: i.tools, records: i.records }, { at: i.at, domain: i.domain }),
+    mergeDnsTech: (i: { tech: Tech[]; dns: DnsTool[] }) => mergeDnsTech(i.tech, i.dns),
+    mergeGithubTech: (i: { tech: Tech[]; github: Tech[] }) => mergeGithubTech(i.tech, i.github),
+    govNameKeys: (names: string[]) => names.map((n) => govNameKeys(n)),
+    govNames: (cs: GovCompany[]) => cs.map((c) => govNames(c)),
+    govCountry: (cs: (string | null)[]) => cs.map((c) => govCountry(c)),
+    parseUsRecipients: (body: unknown) => parseUsRecipients(body),
+    pickUsRecipient: (i: { recipients: UsRecipient[]; company: GovCompany }) => pickUsRecipient(i.recipients, i.company),
+    parseUsAwards: (i: { body: unknown; uei: string; type: "contract" | "grant"; match: MatchQuality }) => parseUsAwards(i.body, i.uei, i.type, i.match),
+    usAwardsQuery: (i: { uei: string; type: "contract" | "grant"; now: number }) => usAwardsQuery(i.uei, i.type, i.now),
+    parseContractsFinder: (i: { body: unknown; company: GovCompany }) => parseContractsFinder(i.body, i.company),
+    formatAmount: (xs: [number | null, "USD" | "GBP"][]) => xs.map(([a, c]) => govFormatAmount(a, c)),
+    govSignals: (i: { awards: GovAward[]; prev: GovState | null; now: number }) => govSignals(i.awards, i.prev, { now: i.now }),
+    govState: (i: { awards: GovAward[]; prev: GovState | null; us?: GovState["us"]; at: string }) => govState(i.awards, i.prev, i.us, i.at),
+    onDomain: (xs: { url: string | null; domain: string }[]) => xs.map((x) => onDomain(x.url, x.domain)),
+    parseDomainStories: (i: { body: Record<string, unknown>; domain: string }) => parseDomainStories(i.body, i.domain),
+    launchName: (titles: string[]) => titles.map((t) => launchName(t)),
+    parseNamedLaunches: (i: { body: Record<string, unknown>; names: string[] }) => parseNamedLaunches(i.body, i.names),
+    parseHiringThreads: (body: Record<string, unknown>) => parseHiringThreads(body),
+    parseHiringPosts: (i: { body: Record<string, unknown>; thread: { id: string; title: string }; names: string[]; domain: string }) => parseHiringPosts(i.body, i.thread, { names: i.names, domain: i.domain }),
+    hackerNewsSignals: (i: { reading: HnReading; prev: HnState | null; now: number }) => hackerNewsSignals(i.reading, i.prev, { now: i.now }),
+    hackerNewsState: (i: { reading: HnReading; prev: HnState | null; at: string }) => hackerNewsState(i.reading, i.prev, i.at),
   },
   // --- end intel2-C
   // --- intel2-D (merged into intent-watch.json / watch-signals.json at the end)
   "intel2-d.json": {
+    // detectTools is detectStack(...).tools; the day is fixed so the lifecycle verdicts don't move.
+    detectStack: (i: { html: string; headers: Record<string, string>; now: string }) => JSON.parse(JSON.stringify(tdDetectStack(i.html, i.headers, undefined, { now: new Date(i.now) }))),
+    customRules: (i: { data: TdRawData; html: string; headers: Record<string, string>; now: string }) =>
+      JSON.parse(JSON.stringify(tdDetectStack(i.html, i.headers, tdBuildRules(i.data), { now: new Date(i.now) }).tools)),
+    detectTechEvidence: (i: { html: string; headers: Record<string, string> }) => tdDetectTechEvidence(i.html, i.headers),
+    detectTech: (i: { html: string; headers: Record<string, string> }) => tdDetectTech(i.html, i.headers),
+    extractVersions: (i: { html: string; headers: Record<string, string> }) => tdExtractVersions(i.html, i.headers),
+    versionStatus: (i: { name: string; version: string; confidence: number; now: string }) => tdVersionStatus(i.name, i.version, i.confidence, new Date(i.now)),
+    compilePattern: (i: { raw: string; texts: string[] }) => {
+      const re = tdCompilePattern(i.raw);
+      return re ? i.texts.map((t) => re.exec(t)?.[0] ?? null) : null;
+    },
+    requiredText: (src: string) => tdRequiredText(src),
+    ruleCounts: () => tdRuleCounts(),
+    toolGroupFor: ([name, category]: [string, string]) => tdToolGroupFor(name, category),
   },
   // --- end intel2-D
   // --- intel2-E (merged into intent-watch.json / watch-signals.json at the end)
   "intel2-e.json": {
+    feedUrl: (b: AtsBoard) => hiringFeedUrl(b) ?? null,
+    parseGreenhouse: (i: { jobs: unknown; departments: unknown }) => parseGreenhouse(i.jobs, i.departments),
+    parseLever: (b: unknown) => parseLever(b),
+    parseAshby: (b: unknown) => parseAshby(b),
+    parseWorkable: (b: unknown) => parseWorkable(b),
+    parseSmartRecruiters: (b: unknown) => parseSmartRecruiters(b),
+    parseRecruitee: (b: unknown) => parseRecruitee(b),
+    parsePersonioXml: (x: string) => parsePersonioXml(x),
+    parseTeamtailorRss: (x: string) => parseTeamtailorRss(x),
+    parseWorkday: (b: unknown) => parseWorkday(b),
+    parseBambooHr: (b: unknown) => parseBambooHr(b),
+    parseBreezy: (b: unknown) => parseBreezy(b),
+    parsePinpoint: (b: unknown) => parsePinpoint(b),
+    jobPosts: (i: { jobs: Job[]; board: { provider: AtsBoard["provider"]; board_url: string } }) => needsJobPosts(i.jobs, i.board),
+    dedupePosts: (posts: NeedsPost[]) => needsDedupePosts(posts),
+    ruleNeeds: (i: { post: NeedsPost; employer: string | null }) => ruleJobNeeds([i.post], i.employer)[0],
+    needSignals: (i: { posts: NeedsPost[]; at: string }) => needSignals(ruleJobNeeds(i.posts), { at: i.at }),
+    findQuote: (i: { lines: string[]; quote: string }) => needsFindQuote(i.lines, i.quote),
+    labelledTitles: () => {
+      const l = needsLabelledTitles();
+      return { count: l.length, first: l.slice(0, 8), last: l.slice(-8), sample: l.filter((_, n) => n % 400 === 0) };
+    },
+    politeMap: async (i: { items: { key: string; fail?: boolean }[]; concurrency: number; gapMs: number; stopAfter: number | null }) => {
+      let started = 0;
+      const sleeps: number[] = [];
+      const results = await needsPoliteMap(
+        i.items.map((it, n) => ({ ...it, n })),
+        async (it) => {
+          started++;
+          if (it.fail) throw new Error(`broken ${it.n}`);
+          return it.n;
+        },
+        { concurrency: i.concurrency, keyOf: (it) => it.key, gapMs: i.gapMs, sleep: async (ms) => void sleeps.push(ms), shouldStop: () => i.stopAfter !== null && started >= i.stopAfter },
+      );
+      return { results, sleeps: sleeps.length };
+    },
+    findHiringJobs: async (i: { boards: AtsBoard[]; answers: [string, number, string][]; now: string }) => {
+      const requests: { method: string; url: string }[] = [];
+      const fetch = (async (url: string, init?: RequestInit) => {
+        requests.push({ method: init?.method ?? "GET", url: String(url) });
+        const a = i.answers.find(([k]) => String(url).includes(k));
+        return new Response(a ? a[2] : "", { status: a ? a[1] : 404 });
+      }) as unknown as FetchLike;
+      try {
+        return { out: (await hiringFindJobs(i.boards, { fetch, now: () => new Date(i.now) })) ?? null, requests };
+      } catch (e) {
+        return { error: (e as Error).message, requests };
+      }
+    },
   },
   // --- end intel2-E
   // --- intel2-F (merged into intent-watch.json / watch-signals.json at the end)

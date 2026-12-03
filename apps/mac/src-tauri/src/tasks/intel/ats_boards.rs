@@ -64,7 +64,7 @@ fn patterns() -> &'static [Pattern] {
 }
 
 /// `encodeURIComponent`.
-fn encode_uri_component(s: &str) -> String {
+pub(crate) fn encode_uri_component(s: &str) -> String {
     let mut out = String::new();
     for b in s.bytes() {
         if b.is_ascii_alphanumeric() || b"-_.!~*'()".contains(&b) {
@@ -165,14 +165,14 @@ pub fn detect_ats_boards(html: &str) -> Vec<AtsBoard> {
 // ---------------------------------------------------------------- JobPosting data
 
 /// A short clean string (trimmed, spaces collapsed, at most 120 characters), or None.
-fn short(v: &Value) -> Option<String> {
+pub(crate) fn short(v: &Value) -> Option<String> {
     let s = v.as_str()?;
     let t = trim(s);
     (!t.is_empty()).then(|| cut(&super::squash(t), 120))
 }
 
 /// The few entities job feeds use, and numeric ones.
-fn decode_entities(s: &str) -> String {
+pub(crate) fn decode_entities(s: &str) -> String {
     js_re!(r"&(#x[0-9a-f]+|#\d+|[a-z]+);", i)
         .replace_all(s, |c: &regex::Captures| {
             let e = &c[1];
