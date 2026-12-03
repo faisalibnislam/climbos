@@ -43,6 +43,8 @@ pub mod lead_registers;
 pub mod lead_search;
 #[cfg(test)]
 mod lead_parity_tests;
+#[cfg(test)]
+mod lead_search_tests;
 // --- end native-enrich-leadsearch
 pub mod registry;
 pub mod wayback;

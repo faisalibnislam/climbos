@@ -1171,7 +1171,7 @@ const FUNCTIONS: Record<string, Record<string, (input: never) => unknown>> = {
     streetKey: (s: string | null) => streetKey(s),
     flagProspects: (cs: Company[]) => flagProspects(cs),
     flagFromOsmTags: (i: { tags: Record<string, string>; name: string; domain: string | null }) => flagFromOsmTags(i.tags, i.name, i.domain),
-    flagFromOverture: (i: { row: { brand?: string | null; brand_wikidata?: string | null; category: string | null }; name: string; domain: string | null }) => flagFromOverture({ category: null, ...i.row }, i.name, i.domain),
+    flagFromOverture: (i: { row: { brand?: string | null; brand_wikidata?: string | null; category: string | null }; name: string; domain: string | null }) => flagFromOverture({ ...i.row, category: i.row.category ?? null }, i.name, i.domain),
     publicRecords: (s: string) => ({ tidyName: tidyName(s), entityLike: entityLike(s) }),
     businessName: ([t, l]: [string | null, string | null]) => businessName(t, l),
     usPhone: (s: string | null) => usPhone(s),

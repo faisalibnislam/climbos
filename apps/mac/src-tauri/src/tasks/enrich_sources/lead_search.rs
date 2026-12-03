@@ -200,7 +200,7 @@ pub async fn combined_find(ctx: &SourceCtx, d: &FindDeps, category: &str, place:
         sources.push("overture");
         lists.push(c.into_iter().flatten().collect());
     }
-    if let Ok(c) = web.as_ref().map(Clone::clone) {
+    if let Ok(c) = web {
         if !c.is_empty() {
             sources.push("web");
             lists.push(c);

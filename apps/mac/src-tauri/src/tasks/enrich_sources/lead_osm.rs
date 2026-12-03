@@ -548,7 +548,7 @@ pub fn pick_cities(elements: &[Value], region: Option<&str>) -> Vec<PickedCity> 
             (!name.is_empty()).then_some((name, population, lat, lon))
         })
         .collect();
-    cities.sort_by(|a, b| b.1.cmp(&a.1));
+    cities.sort_by_key(|c| std::cmp::Reverse(c.1));
     let mut picked: Vec<PickedCity> = Vec::new();
     for (name, _, lat, lon) in cities {
         if picked.iter().any(|p| p.0 == name) {
