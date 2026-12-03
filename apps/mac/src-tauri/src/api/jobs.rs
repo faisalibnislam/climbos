@@ -513,6 +513,8 @@ impl Runner {
         let task = self.registry.tasks.get(&kind).cloned();
         tauri::async_runtime::spawn(async move {
             let t0 = Instant::now();
+            // Work the person started keeps macOS from napping the app until it ends (crate::activity).
+            let awake = crate::activity::Activity::for_job(&kind);
             let out = match task {
                 // Its own task, so a panic is a failed run rather than a stuck one.
                 Some(f) => match tauri::async_runtime::spawn(f(job)).await {
@@ -521,6 +523,7 @@ impl Runner {
                 },
                 None => Err(format!("No task named {kind}")),
             };
+            drop(awake);
             // Let go after a cancel: the job was handed back; a late finish mustn't touch it.
             if !detached.load(Ordering::SeqCst) {
                 let result: Result<(), DbError> = async {
