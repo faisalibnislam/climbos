@@ -42,6 +42,16 @@ pub const MERGE_FIELDS: [&str; 18] = [
     "geo",
 ];
 
+/// A change row's field for one address's mailbox verdict (owner, 2026-12-03: every email is checked, not just the
+/// best): value "<email>|<status>" (valid, risky, invalid or unverified). Not a merged field: the newest verdict per
+/// address sets that address's status in `emails`, and a verified address ranks first when the best one is picked.
+pub const EMAIL_VERDICT_FIELD: &str = "email_verdict";
+
+/// "<email>|<status>" for an email_verdict change row.
+pub fn email_verdict_value(email: &str, status: &str) -> String {
+    format!("{}|{}", email.trim().to_lowercase().replace('|', ""), status)
+}
+
 /// Fields a person in a workspace shares with the merged record (contact column -> directory field).
 pub const SHARED_CONTACT_FIELDS: [(&str, &str); 8] = [
     ("full_name", "full_name"),
@@ -236,6 +246,11 @@ create or replace macro email_name_fit(e, first, last) as
 -- of one person took 5 GB).
 create or replace macro lod_runs(s) as list_transform(list_filter(list_zip(s, list_prepend(null, s)[1:len(s)]), p -> p[2] is null or p[1].x is distinct from p[2].x), p -> {'i': p[1].i, 'x': p[1].x});
 create or replace macro list_ordered_distinct(l) as list_transform(list_sort(lod_runs(list_sort(list_filter(list_transform(l, (x, i) -> {'x': x, 'i': i}), y -> y.x is not null)))), y -> y.x);
+-- The newest mailbox verdict per address ({email, t, status} entries, see merge_group_sql) and the addresses whose newest
+-- verdict is `st`. Same runs trick as lod_runs: sorted newest first per address, the first of each run kept.
+create or replace macro latest_verdicts(vs) as list_transform(list_filter(list_zip(list_sort(vs, 'DESC'), list_prepend(null, list_sort(vs, 'DESC'))[1:len(vs)]),
+  p -> p[2] is null or p[1].email is distinct from p[2].email), p -> p[1]);
+create or replace macro verdict_emails(vs, st) as list_transform(list_filter(latest_verdicts(vs), v -> v.status = st), v -> v.email);
 create or replace macro trust_of(s) as case s @CASES@ else (case when starts_with(s, 'email:') then @FROM_EMAIL@ when starts_with(s, 'geo:') then @FROM_GEO@ when starts_with(s, 'ds:') then @DATASET@ else @OTHER@ end) end;
 -- Free and consumer mail providers (public.is_free_mail()): their domain is never a company's.
 create or replace macro free_mail_domain(d) as list_contains([@FREE@], d);
@@ -350,11 +365,14 @@ select g, old_id, first_row,
   -- Every address seen, kept as a list only when there is more than the person's own (one address is just email + prov).
   case when len(em) > 1 or best.email is null then
     nullif(list_transform(em, e -> {'email': e.email, 'kind': email_class_named(e.email, coalesce(nullif(v_company_domain, ''), email_co_domain), nullif(v_company_name, ''), nullif(v_first_name, ''), nullif(v_last_name, '')), 'source': e.source,
-      'status': case when e.email = best.email then status_now when list_contains(valid_emails, e.email) then 'valid' else 'unverified' end}), [])::@EMAILS_TYPE@ end as emails,
+      'status': case when e.email = best.email then status_now when list_contains(vd_valid, e.email) then 'valid' when list_contains(vd_risky, e.email) then 'risky'
+        when list_contains(vd_invalid, e.email) then 'invalid' when list_contains(valid_emails, e.email) then 'valid' else 'unverified' end}), [])::@EMAILS_TYPE@ end as emails,
   created_at, old_updated, changed@EXTRA_NAMES@
 from (
   select m.*,
-    case when best.email is not null and (best.email = prev_email or prev_email is null) then coalesce(nullif(v_email_status, ''), 'unverified')
+    -- A mailbox verdict for the best address itself wins; else its email_status as before.
+    case when list_contains(vd_valid, best.email) then 'valid' when list_contains(vd_risky, best.email) then 'risky' when list_contains(vd_invalid, best.email) then 'invalid'
+      when best.email is not null and (best.email = prev_email or prev_email is null) then coalesce(nullif(v_email_status, ''), 'unverified')
       when list_contains(valid_emails, best.email) then 'valid' else 'unverified' end as status_now,
     case when coalesce(best.email, em[1].email) is not null and not free_mail_domain(split_part(coalesce(best.email, em[1].email), '@', 2))
       then split_part(coalesce(best.email, em[1].email), '@', 2) end as email_co_domain
@@ -365,7 +383,8 @@ from (
       -- already in that order after verification (tok_rank: the source's verified flag, its trust, then its time).
       case when len(em) = 1 then (case when email_role(em[1].email) then null else {'a': 0, 'i': 1, 'email': em[1].email, 'source': em[1].source} end)
       else list_sort(list_transform(list_filter(em, x -> email_class_named(x.email, nullif(v_company_domain, ''), nullif(v_company_name, ''), nullif(v_first_name, ''), nullif(v_last_name, '')) <> 'role'), (x, i) -> {
-        'a': case when list_contains(valid_emails, x.email) then 0 else 1 end,
+        'a': case when list_contains(vd_valid, x.email) then 0 when list_contains(vd_invalid, x.email) then 2
+          when list_contains(valid_emails, x.email) and not list_contains(vd_risky, x.email) then 0 else 1 end,
         'i': i, 'email': x.email, 'source': x.source}))[1] end as best
     from (
       select g.*, case when len(extras) is null or len(extras) = 0 then '{}' when len(extras) = 1 then extras[1]
@@ -373,7 +392,8 @@ from (
         -- Every address once, the best-sourced first: sorted by address, each one's best entry starts its run, found by pairing
         -- each entry with the one before (no lambda reads the list itself either, see list_ordered_distinct).
         list_sort(list_transform(list_filter(list_zip(em_by, list_prepend(null, em_by)[1:len(em_by)]), p -> p[2] is null or p[1].email is distinct from p[2].email),
-          p -> {'r': p[1].r, 'email': p[1].email, 'source': p[1].source}), 'DESC', 'NULLS LAST') as em
+          p -> {'r': p[1].r, 'email': p[1].email, 'source': p[1].source}), 'DESC', 'NULLS LAST') as em,
+        verdict_emails(verdict_all, 'valid') as vd_valid, verdict_emails(verdict_all, 'risky') as vd_risky, verdict_emails(verdict_all, 'invalid') as vd_invalid
       from (select *, list_sort(list_transform(em_sorted, y -> {'email': y.email, 'r': y.r, 'source': y.source}), 'DESC', 'NULLS LAST') as em_by from (
         select g,
           coalesce(min(id) filter (where src = 'record'), min(id) filter (where src = 'row')) as old_id,
@@ -383,12 +403,18 @@ from (
           list(extra order by sk) filter (where extra is not null and extra <> '{}') as extras,
           list_ordered_distinct(flatten(list(dataset_ids order by sk) filter (where dataset_ids is not null))) as ds_all,
           list_sort(
-            coalesce(flatten(list(list_transform(emails, e -> {'r': tok_rank(e.source, 0), 'email': e.email, 'source': e.source})) filter (where emails is not null)), [])
+            coalesce(flatten(list(list_transform(list_filter(emails, e -> e.kind is distinct from 'verdict'), e -> {'r': tok_rank(e.source, 0), 'email': e.email, 'source': e.source})) filter (where emails is not null)), [])
             || coalesce(list({'r': tok_rank(tk.email, -sk), 'email': email, 'source': tk.email}) filter (where email is not null and tk.email is not null), [])
             || coalesce(flatten(list(list_transform(other_emails, e -> {'r': tok_rank(null::varchar, 0), 'email': e, 'source': null::varchar})) filter (where other_emails is not null)), []),
             'DESC', 'NULLS LAST') as em_sorted,
-          list_distinct(coalesce(flatten(list(list_transform(list_filter(emails, e -> e.status = 'valid'), e -> e.email)) filter (where emails is not null)), [])
+          list_distinct(coalesce(flatten(list(list_transform(list_filter(emails, e -> e.status = 'valid' and e.kind is distinct from 'verdict'), e -> e.email)) filter (where emails is not null)), [])
             || coalesce(list(email) filter (where src = 'record' and email_status = 'valid' and email is not null), [])) as valid_emails,
+          -- Mailbox verdicts {email, t, status}: email_verdict change rows (t = when) and the stored record's statuses of its
+          -- other addresses (t = -1, so any newer verdict wins; its own address's status is email_status).
+          coalesce(flatten(list(list_transform(list_filter(emails, e -> e.status is not null and e.status <> 'unverified'
+              and (e.kind = 'verdict' or (src = 'record' and e.email is distinct from email))),
+            e -> {'email': e.email, 't': case when e.kind = 'verdict' then coalesce(try_cast(split_part(e.source, '|', 2) as bigint), 0) else -1 end, 'status': e.status}))
+            filter (where emails is not null)), []) as verdict_all,
           min(email) filter (where src = 'record') as prev_email,
           list_distinct(coalesce(flatten(list(other_phones) filter (where other_phones is not null)), []) || coalesce(list(phone) filter (where starts_with(phone, '+') and src <> 'change'), [])) as phones_all,
           list_distinct(coalesce(flatten(list(merged_ids) filter (where merged_ids is not null)), []) || coalesce(list(id) filter (where id is not null and src <> 'change'), [])) as ids_all,

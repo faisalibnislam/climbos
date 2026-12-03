@@ -223,7 +223,8 @@ fn a_merge_keeps_every_email_and_phone_with_the_best_first() {
     let id = ann[0]["id"].as_i64().unwrap();
     let c = e.dir.model.connect().unwrap();
     let others = super::super::search::page_others(&c, &e.dir, &[id]).unwrap();
-    assert_eq!(others.get(&id).cloned(), Some((vec!["ann.lee@annco.com".to_string()], vec!["+14155550111".to_string()])));
+    let o = others.get(&id).cloned().unwrap();
+    assert_eq!((o.emails, o.phones), (vec!["ann.lee@annco.com".to_string()], vec!["+14155550111".to_string()]));
     let rec = e.ok("climbos_directory_person", json!({ "id": id }));
     let rec = if rec.get("person").is_some() { rec["person"].clone() } else { rec };
     assert_eq!(rec["other_emails"], json!(["ann.lee@annco.com"]), "{rec}");

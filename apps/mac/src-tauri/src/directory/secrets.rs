@@ -264,9 +264,12 @@ mod tests {
     }
 
     /// A Keychain in memory that knows which app owns each item and counts the times macOS would ask the person.
+    /// (service, account) -> (data, the app that owns the item).
+    type FakeItems = HashMap<(String, String), (Vec<u8>, &'static str)>;
+
     #[derive(Default)]
     struct FakeKeychain {
-        items: Mutex<HashMap<(String, String), (Vec<u8>, &'static str)>>,
+        items: Mutex<FakeItems>,
         prompts: Mutex<usize>,
         deny: Mutex<bool>,
         fail_write: Mutex<bool>,

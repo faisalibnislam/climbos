@@ -250,9 +250,16 @@ pub fn page_phones(c: &DuckConn, dir: &LocalDirectory, ids: &[i64]) -> Result<Ha
 }
 
 /// Every other email and phone of these people (owner, 2026-12-03: a merge keeps them all; the best is `email` and
-/// `phone`), for one page.
-/// Other emails and other phones, per person.
-pub type Others = HashMap<i64, (Vec<String>, Vec<String>)>;
+/// `phone`), for one page, with each other address's mailbox status (valid, risky, invalid or unverified).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct PersonOthers {
+    pub emails: Vec<String>,
+    pub phones: Vec<String>,
+    /// Other address -> its status, from the merged record's `emails` list.
+    pub statuses: std::collections::BTreeMap<String, String>,
+}
+
+pub type Others = HashMap<i64, PersonOthers>;
 
 pub fn page_others(c: &DuckConn, dir: &LocalDirectory, ids: &[i64]) -> Result<Others, String> {
     if ids.is_empty() {
@@ -260,14 +267,30 @@ pub fn page_others(c: &DuckConn, dir: &LocalDirectory, ids: &[i64]) -> Result<Ot
     }
     let got = c.rows(
         &format!(
-            "select id, other_emails, other_phones from {} where id in ({}) and (other_emails is not null or other_phones is not null)",
+            "select id, other_emails, other_phones, emails from {} where id in ({}) and (other_emails is not null or other_phones is not null)",
             dir.store.visible_sql(),
             ids.iter().map(i64::to_string).collect::<Vec<_>>().join(", ")
         ),
         &[],
     )?;
     let list = |v: Option<&Value>| -> Vec<String> { v.and_then(Value::as_array).map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect()).unwrap_or_default() };
-    Ok(got.into_iter().filter_map(|r| Some((r.get("id")?.as_i64()?, (list(r.get("other_emails")), list(r.get("other_phones")))))).collect())
+    Ok(got
+        .into_iter()
+        .filter_map(|r| {
+            let emails = list(r.get("other_emails"));
+            let statuses = r
+                .get("emails")
+                .and_then(Value::as_array)
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|e| Some((e.get("email")?.as_str()?.to_string(), e.get("status")?.as_str()?.to_string())))
+                        .filter(|(e, _)| emails.contains(e))
+                        .collect()
+                })
+                .unwrap_or_default();
+            Some((r.get("id")?.as_i64()?, PersonOthers { emails, phones: list(r.get("other_phones")), statuses }))
+        })
+        .collect())
 }
 
 fn s(r: &Row, k: &str) -> Value {
@@ -460,8 +483,10 @@ pub fn search(dir: &Arc<LocalDirectory>, a: &Value, caller: &Caller) -> RpcResul
                 "phone": phone,
                 "phone_display": phone_display(phone.as_deref(), p.get("country").and_then(Value::as_str)),
                 // Every other address and number the person was seen with (the best ones are email and phone).
-                "other_emails": others.get(&id).map(|o| o.0.clone()).unwrap_or_default(),
-                "other_phones": others.get(&id).map(|o| o.1.iter().map(|x| json!({ "phone": x, "display": phone_display(Some(x), p.get("country").and_then(Value::as_str)) })).collect::<Vec<_>>()).unwrap_or_default(),
+                "other_emails": others.get(&id).map(|o| o.emails.clone()).unwrap_or_default(),
+                // Each other address's mailbox status (additive; addresses never checked read "unverified").
+                "other_email_statuses": others.get(&id).map(|o| json!(o.statuses)).unwrap_or_else(|| json!({})),
+                "other_phones": others.get(&id).map(|o| o.phones.iter().map(|x| json!({ "phone": x, "display": phone_display(Some(x), p.get("country").and_then(Value::as_str)) })).collect::<Vec<_>>()).unwrap_or_default(),
                 "company": {
                     "id": co.map(|c| s(c, "key")).or_else(|| domain.as_ref().map(|d| json!(format!("d:{d}")))).unwrap_or(Value::Null),
                     "name": cof("name").unwrap_or_else(|| s(p, "company_name")),

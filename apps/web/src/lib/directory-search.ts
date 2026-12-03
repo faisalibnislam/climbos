@@ -121,6 +121,8 @@ export type DirectoryPerson = {
   phone_display?: string | null;
   /** Every other address and number the person was seen with (the Mac engine); email and phone are the best ones. */
   other_emails?: string[];
+  /** Each other address's mailbox check (valid, risky, invalid or unverified; the Mac engine). Every email is checked. */
+  other_email_statuses?: Record<string, string>;
   other_phones?: { phone: string; display: string | null }[];
   company: DirectoryCompany | null;
   sources: number;
