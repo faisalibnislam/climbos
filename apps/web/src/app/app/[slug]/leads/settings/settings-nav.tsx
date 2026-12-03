@@ -80,7 +80,12 @@ export function LeadsSettingsNav({ nav, children }: { nav: SettingsNavItem[]; ch
     setActive(id);
     let box: HTMLElement | null = el.parentElement;
     while (box && !/(auto|scroll)/.test(getComputedStyle(box).overflowY)) box = box.parentElement;
-    if (!box) return el.scrollIntoView({ behavior: "smooth", block: "start" });
+    // The page itself scrolls: land below the bar, which pins at --sticky-top (app/mac.css).
+    if (!box) {
+      const pinned = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--sticky-top")) || 0;
+      const top = el.getBoundingClientRect().top + window.scrollY - pinned - (bar.current?.offsetHeight ?? 0) - 8;
+      return window.scrollTo({ top, behavior: "smooth" });
+    }
     const top = el.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop - (bar.current?.offsetHeight ?? 0) - 8;
     box.scrollTo({ top, behavior: "smooth" });
   };

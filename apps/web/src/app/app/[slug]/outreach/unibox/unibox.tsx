@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { setThreadLabel, updateThread } from "@/app/outreach-inbox-actions";
 import { IconInbox } from "@/components/icons";
 import { Pill, Select, toast } from "@/components/ui";
+import { buttonClass } from "@/components/ui/styles";
 import { Conversation } from "./conversation";
 import { LabelsSheet, ShortcutsSheet } from "./sheets";
 
@@ -205,6 +206,16 @@ export function Unibox({
             <p className="max-w-[48ch] text-ui text-fg-2">
               {filters.label || filters.campaign || filters.mailbox ? "No conversations match this filter." : "Replies to your campaigns from every mailbox show here, sorted and labelled by climbOS."}
             </p>
+            {/* Never a dead end: clear the filter, or go to where replies come from. */}
+            {filters.label || filters.campaign || filters.mailbox ? (
+              <Link href={href({ label: null, campaign: null, mailbox: null, thread: null })} className={buttonClass("secondary", "sm")}>
+                Clear filters
+              </Link>
+            ) : (
+              <Link href={`/app/${slug}/outreach/campaigns`} className={buttonClass("secondary", "sm")}>
+                Open campaigns
+              </Link>
+            )}
           </div>
         ) : (
           <ul className="min-h-0 flex-1 divide-y divide-line overflow-y-auto">

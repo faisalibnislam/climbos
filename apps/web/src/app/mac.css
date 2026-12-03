@@ -19,6 +19,7 @@
    drags the window in the app, so no part of a bar sits under it. */
 :root { --sticky-top: 0px; }
 :root[data-desktop="mac"] { --sticky-top: 8px; }
+:root[data-desktop="mac"] .ui-titlebar-strip { background: var(--shell); z-index: 40; }
 
 /* No title bar: the window buttons sit over the sidebar's top left, so the sidebar starts below them, and a collapsed
    sidebar (too narrow for them) moves the page panel down instead. In full screen the system shows them on its own bar. */

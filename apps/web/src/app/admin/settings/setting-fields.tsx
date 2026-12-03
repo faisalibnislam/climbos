@@ -239,7 +239,7 @@ export function EmailListSetting({ settingKey, value, disabled }: { settingKey: 
               aria-invalid={problem ? true : undefined}
               className={inputClass}
             />
-            <Button type="button" variant="secondary" onClick={add}>
+            <Button type="button" variant="secondary" onClick={add} disabled={!draft.trim()}>
               Add
             </Button>
           </div>

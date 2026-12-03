@@ -87,6 +87,8 @@ describe("Leads settings nav", () => {
     const scroll = vi.fn();
     Element.prototype.scrollIntoView = scroll;
     Element.prototype.scrollTo = scroll as never;
+    // The page itself scrolls in the app (no scrolling box around the sections): the bar scrolls the window.
+    window.scrollTo = scroll as never;
     render(
       <LeadsSettingsNav
         nav={[

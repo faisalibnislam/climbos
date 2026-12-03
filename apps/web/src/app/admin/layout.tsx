@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { AssistantLauncher } from "@/components/assistant/launcher";
+import { PendingActivity } from "@/components/pending-activity";
 import { Suspense } from "react";
 import { Logo, PageSkeleton, Pill, Skeleton, Tooltip } from "@/components/ui";
 import { IconLogout } from "@/components/icons";
@@ -49,6 +50,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         </main>
       </div>
       <AssistantLauncher />
+      {/* A bar and words for any wait over 0.5 s that the page doesn't already show (components/pending-activity.tsx). */}
+      <PendingActivity />
     </div>
   );
 }
