@@ -119,6 +119,10 @@ export function Conversation({
                 <IconSpark width={12} height={12} /> Set by climbOS
               </span>
             </Tooltip>
+          ) : label && t.label_source === "person" ? (
+            <Tooltip content="Set by your team. climbOS never changes it, except when they ask to be removed.">
+              <span className="text-xs text-fg-2">Set by your team</span>
+            </Tooltip>
           ) : null}
           {canEdit ? (
             <DropdownMenu align="end" trigger={<Button variant="ghost" size="sm" disabled={pending}>More</Button>}>

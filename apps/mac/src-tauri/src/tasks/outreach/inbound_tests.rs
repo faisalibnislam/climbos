@@ -189,6 +189,38 @@ fn sync_files_replies_bounces_and_warmup_mail_and_skips_the_rest() {
 }
 
 #[test]
+fn a_persons_label_stands_so_the_ai_isnt_asked_and_the_draft_follows_it() {
+    let Some(kit) = Kit::start() else { return };
+    tauri::async_runtime::block_on(async {
+        clear_token_cache();
+        let s = seed(&kit).await;
+        // Someone on the team labelled the conversation before the reply came in.
+        kit.owner("update public.outreach_threads set label = 'question', label_source = 'person' where id = $1", &[json!(s.thread)]).await;
+        let http = gmail(200);
+        let key = crate::tasks::crypto::b64(&KEY);
+        let (ctx, _) = kit.ctx("outreach_sync", http.clone(), &[("CONNECTIONS_KEY", &key), ("GOOGLE_CLIENT_ID", "id"), ("GOOGLE_CLIENT_SECRET", "secret")]);
+        let ai = Arc::new(FakeAi::default());
+        let got = run(&ctx, &s.mailbox, Some(ai.clone())).await;
+        assert_eq!(got.replies, 1);
+        let thread = kit.owner("select label, label_source, draft_body from public.outreach_threads where id = $1", &[json!(s.thread)]).await;
+        assert_eq!((thread[0]["label"].clone(), thread[0]["label_source"].clone()), (json!("question"), json!("person")));
+        assert_eq!(thread[0]["draft_body"], "Hi Bob, happy to share more. Does Tuesday work?");
+        // No AI label (nothing spent on one); only the draft, for the person's label.
+        assert_eq!(*ai.asked.lock().unwrap(), vec!["draft:Ada:1".to_string()]);
+
+        // Cleared by a person: no label and no draft.
+        kit.owner("update public.outreach_threads set label = null, label_source = 'person', draft_body = null where id = $1", &[json!(s.thread)]).await;
+        kit.owner("delete from public.outreach_messages where provider_message_id = 'm-reply'", &[]).await;
+        kit.owner("update public.outreach_mailboxes set sync_cursor = '100' where id = $1", &[json!(s.mailbox)]).await;
+        let ai2 = Arc::new(FakeAi::default());
+        run(&ctx, &s.mailbox, Some(ai2.clone())).await;
+        assert!(ai2.asked.lock().unwrap().is_empty(), "{:?}", ai2.asked.lock().unwrap());
+        let thread = kit.owner("select label, label_source, draft_body from public.outreach_threads where id = $1", &[json!(s.thread)]).await;
+        assert_eq!((thread[0]["label"].clone(), thread[0]["label_source"].clone(), thread[0]["draft_body"].clone()), (Value::Null, json!("person"), Value::Null));
+    });
+}
+
+#[test]
 fn a_failing_mailbox_is_noted_and_a_missing_sign_in_is_left_alone() {
     let Some(kit) = Kit::start() else { return };
     tauri::async_runtime::block_on(async {
