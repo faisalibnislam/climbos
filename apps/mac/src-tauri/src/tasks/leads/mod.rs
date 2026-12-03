@@ -2,3 +2,5 @@
 //! enrichment and company profiles.
 
 pub mod text;
+pub mod dom;
+pub mod page_facts;

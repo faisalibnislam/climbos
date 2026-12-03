@@ -74,6 +74,11 @@ fn industries() -> &'static Industries {
     })
 }
 
+/// The standard industries' names, in industries.ts' order (INDUSTRIES.map((i) => i.name)).
+pub fn industry_names() -> Vec<&'static str> {
+    industries().list.iter().map(|i| i.name.as_str()).collect()
+}
+
 /// The standard industry a free-text value means, or None.
 pub fn standard_industry(raw: Option<&str>) -> Option<&'static Industry> {
     let raw = raw.filter(|r| !r.is_empty())?;
@@ -758,7 +763,7 @@ fn ts_list(ts: &'static str, head: &str) -> Vec<&'static str> {
     Regex::new(r#""([^"]+)""#).unwrap().captures_iter(&body[open..close]).map(|c| c.get(1).unwrap().as_str()).collect()
 }
 
-fn clean_roles(v: &Value) -> Vec<BuyerRole> {
+pub fn clean_roles(v: &Value) -> Vec<BuyerRole> {
     let raw: Vec<Value> = match v {
         Value::String(s) => js_re!(r"\r?\n|[,;]").split(s).map(|x| Value::String(x.to_string())).collect(),
         Value::Array(a) => a.clone(),
@@ -812,7 +817,7 @@ fn clean_trigger(v: &Value) -> Option<Trigger> {
     Some(Trigger { kind: kind.into(), words: clean_list(o.get("words").unwrap_or(&Value::Null), 12) })
 }
 
-fn clean_triggers(v: &Value) -> Vec<Trigger> {
+pub fn clean_triggers(v: &Value) -> Vec<Trigger> {
     let raw: Vec<Value> = match v {
         Value::Array(a) => a.clone(),
         Value::String(s) => js_re!(r"\r?\n|;").split(s).map(|x| Value::String(x.to_string())).collect(),

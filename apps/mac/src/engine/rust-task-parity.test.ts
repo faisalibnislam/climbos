@@ -221,6 +221,18 @@ import { nameFromDomain, companyNameFromTitle } from "../../../../packages/leads
 import { domainFromUrl } from "../../../../packages/leads/src/osm";
 import { websiteFromValue, wikidataWebsiteQuery, domainFromEmails } from "../../../../packages/leads/src/website-fallback";
 // --- end native-enrich-sources imports
+// --- native-enrich-profiles: company_profile and profile_suggest (company-profile.json, profile-suggest.json).
+import { extractPage } from "../../../../packages/leads/src/extract";
+import { isHtml, looksLikeBotWall } from "../../../../packages/leads/src/website";
+import { findQuote, looseText, snippet } from "../../../../packages/leads/src/profile/evidence";
+import { linkKind, pickProfileLinks, profilePage } from "../../../../packages/leads/src/profile/pages";
+import { ruleProfile } from "../../../../packages/leads/src/profile/rules";
+import { grounded, parseQwenProfile, qwenText, summaryShape } from "../../../../packages/leads/src/profile/models";
+import { mergeProfileFields, PROFILE_GATE, profileFresh } from "../../../../packages/leads/src/profile/profile";
+import type { ProfileField as CompanyProfileField, ProfilePage } from "../../../../packages/leads/src/profile/types";
+import { dedupe as dedupeSuggestions, parseModelSuggestions, rulesSuggest, snippetIn, sourceFromHtml, suggestionPrompt, alreadyInProfile, PASTED_URL, type ProfileSuggestion, type SourcePage } from "../../../../packages/leads/src/business-profile/suggest";
+import { cleanField, cleanProfile, type ProfileField as BusinessProfileField } from "../../../../packages/leads/src/business-profile/types";
+// --- end native-enrich-profiles imports
 // --- end native-enrich imports
 vi.mock("@climbos/platform/mail", async () => await import("../../../../packages/platform/src/mail"));
 import { eligibility, idempotencyKey, render, schedule, sendGuard, unsubscribeHeaders, unsubscribeToken, type Contact, type Journey, type Step } from "../../../../packages/messaging/src/index";
@@ -1053,12 +1065,68 @@ const FUNCTIONS: Record<string, Record<string, (input: never) => unknown>> = {
     domainFromEmails: (e: (string | null)[]) => domainFromEmails(e),
   },
   // --- end native-enrich-sources
+  // --- native-enrich-profiles
+  "company-profile.json": {
+    pageBasics: (i: { html: string; url: string }) => {
+      const f = extractPage(i.html, i.url, null);
+      return { title: f.title, description: f.description, links: f.links, address: f.address };
+    },
+    profilePage: (i: { url: string; html: string; kind: ProfilePage["kind"] }) => profilePage(i.url, i.html, i.kind),
+    linkKind: (i: { href: string; text: string }) => linkKind(i),
+    pickProfileLinks: (i: { links: { href: string; text: string }[]; home: string; max: number }) => pickProfileLinks(i.links, new URL(i.home), i.max),
+    looseText: (s: string) => looseText(s),
+    snippet: (i: { line: string; start: number; end: number | null }) => (i.end === null ? snippet(i.line, i.start) : snippet(i.line, i.start, i.end)),
+    findQuote: (i: { lines: string[]; quote: string }) => findQuote(i.lines, i.quote),
+    ruleProfile: () => ruleProfile(cpPages()).fields,
+    mergeProfileFields: (i: { qwen: Partial<Record<string, CompanyProfileField>> }) => mergeProfileFields({ rules: ruleProfile(cpPages()).fields, qwen: i.qwen }, PROFILE_GATE),
+    qwenText: (i: { max: number }) => qwenText(cpPages(), i.max),
+    parseQwenProfile: (i: { raw: unknown; model: string }) => parseQwenProfile(i.raw, cpPages(), i.model),
+    grounded: (i: { summary: string }) => grounded(i.summary, cpPages()),
+    summaryShape: (i: { text: string }) => summaryShape(i.text, cpPages()),
+    profileFresh: (i: { p: { version?: string; at?: string } | null; now: string }) => profileFresh(i.p, new Date(i.now)),
+    isHtml: (i: { headers: Record<string, string>; body: string }) => isHtml(i.headers, i.body),
+    looksLikeBotWall: (i: { status: number; html: string }) => looksLikeBotWall(i.status, i.html),
+  },
+  "profile-suggest.json": {
+    sourceFromHtml: (i: { url: string; html: string }) => sourceFromHtml(i.url, i.html),
+    rulesSuggest: (i: { html: [string, string][]; pasted: string }) => rulesSuggest(spPages(i)),
+    suggestionPrompt: (i: { html: [string, string][]; pasted: string; max: number }) => suggestionPrompt(spPages(i), i.max),
+    parseModelSuggestions: (i: { html: [string, string][]; pasted: string; raw: unknown; method: "cloud" | "qwen" }) => parseModelSuggestions(i.raw, spPages(i), i.method),
+    sentenceAround: (i: { text: string; at: number }) => sentenceAroundForParity(i.text, i.at),
+    snippetIn: (i: { snippet: string; url: string | null; pages: [string, string][] }) =>
+      snippetIn(i.snippet, i.pages.map(([url, text]) => ({ url, text })), i.url ?? undefined)?.url ?? null,
+    cleanField: (i: { field: BusinessProfileField; value: unknown }) => cleanField(i.field, i.value ?? undefined),
+    cleanProfile: (v: unknown) => cleanProfile(v),
+    alreadyInProfile: (i: { profile: unknown; s: Pick<ProfileSuggestion, "field" | "value"> }) => alreadyInProfile(cleanProfile(i.profile), i.s),
+    dedupe: (list: ProfileSuggestion[]) => dedupeSuggestions(list),
+  },
+  // --- end native-enrich-profiles
   // --- end native-enrich
   "notification-emails.json": {
     notificationEmail: (i: { title: string; body: string | null; link: string | null; name: string | null; appUrl: string }) =>
       notificationEmail({ id: "x", user_id: "u", kind: "k", email: "a@b.test", title: i.title, body: i.body, link: i.link, name: i.name }, i.appUrl),
   },
 };
+
+// --- native-enrich-profiles helpers
+/** company-profile.json's pages: its profilePage inputs read as the profile reads them (links left out). */
+function cpPages(): ProfilePage[] {
+  const f = JSON.parse(readFileSync(join(DIR, "company-profile.json"), "utf8")) as { profilePage: { in: { url: string; html: string; kind: ProfilePage["kind"] } }[] };
+  return f.profilePage.map((c) => {
+    const { links: _links, ...page } = profilePage(c.in.url, c.in.html, c.in.kind);
+    return page;
+  });
+}
+/** profile-suggest.json's pages: each page's HTML read with sourceFromHtml, then the pasted text. */
+const spPages = (i: { html: [string, string][]; pasted: string }): SourcePage[] => [...i.html.map(([url, html]) => sourceFromHtml(url, html)), { url: PASTED_URL, text: i.pasted }];
+/** suggest.ts's sentenceAround (not exported): the snippet the rules keep, through rulesSuggest's own call. */
+function sentenceAroundForParity(text: string, at: number, max = 220): string {
+  const start = Math.max(text.lastIndexOf("\n", at), text.lastIndexOf(". ", at) + 1, 0);
+  let end = text.slice(at).search(/\n|\. /);
+  end = end < 0 ? text.length : at + end + 1;
+  return text.slice(start, Math.min(end, start + max)).trim();
+}
+// --- end native-enrich-profiles helpers
 
 describe("Rust task parity fixtures", () => {
   it("every fixture file has its TypeScript functions", () => {

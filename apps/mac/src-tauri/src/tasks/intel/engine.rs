@@ -134,7 +134,7 @@ pub fn set_ai_deps(d: Option<Arc<AiDeps>>) {
     *AI.write().unwrap_or_else(|e| e.into_inner()) = d;
 }
 
-fn ai_deps() -> Option<Arc<AiDeps>> {
+pub fn ai_deps() -> Option<Arc<AiDeps>> {
     if let Some(d) = AI.read().unwrap_or_else(|e| e.into_inner()).clone() {
         return Some(d);
     }
