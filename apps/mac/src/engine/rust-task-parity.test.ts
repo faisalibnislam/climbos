@@ -50,10 +50,7 @@ const dfsLogin = { login: "me@example.test", password: "pw" };
 import { crtShSignals, crtShState, parseCrtSh, subdomainMeaning, type CertName, type CrtShState } from "../../../../packages/leads/src/crtsh";
 import { detectDnsTools, dnsHosts, dnsToolSignals, mergeDnsTech, spfDomains, type DnsTool } from "../../../../packages/leads/src/dns-tools";
 import { mergeGithubTech } from "../../../../packages/leads/src/github-org";
-import {
-  formatAmount as govFormatAmount, govCountry, govNameKeys, govNames, govSignals, govState, parseContractsFinder, parseUsAwards, parseUsRecipients, pickUsRecipient, usAwardsQuery,
-  type GovAward, type GovCompany, type GovState, type MatchQuality, type UsRecipient,
-} from "../../../../packages/leads/src/gov-awards";
+import { formatAmount as govFormatAmount, govCountry, govNameKeys, govNames, govSignals, govState, parseContractsFinder, parseUsAwards, parseUsRecipients, pickUsRecipient, usAwardsQuery, type GovAward, type GovCompany, type GovState, type MatchQuality, type UsRecipient } from "../../../../packages/leads/src/gov-awards";
 import { hackerNewsSignals, hackerNewsState, launchName, onDomain, parseDomainStories, parseHiringPosts, parseHiringThreads, parseNamedLaunches, type HnReading, type HnState } from "../../../../packages/leads/src/hackernews";
 import type { Tech } from "../../../../packages/leads/src/types";
 // --- end native-intel2-C imports
@@ -65,10 +62,7 @@ import { versionStatus as tdVersionStatus } from "../../../../packages/leads/src
 import { requiredText as tdRequiredText, type RawData as TdRawData } from "../../../../packages/leads/src/fingerprints";
 // --- end native-intel2-D imports
 // --- native-intel2-E imports
-import {
-  feedUrl as hiringFeedUrl, findHiringJobs as hiringFindJobs, parseAshby, parseBambooHr, parseBreezy, parseGreenhouse, parseLever, parsePersonioXml, parsePinpoint, parseRecruitee, parseSmartRecruiters,
-  parseTeamtailorRss, parseWorkable, parseWorkday,
-} from "../../../../packages/leads/src/hiring";
+import { feedUrl as hiringFeedUrl, findHiringJobs as hiringFindJobs, parseAshby, parseBambooHr, parseBreezy, parseGreenhouse, parseLever, parsePersonioXml, parsePinpoint, parseRecruitee, parseSmartRecruiters, parseTeamtailorRss, parseWorkable, parseWorkday } from "../../../../packages/leads/src/hiring";
 import { jobPosts as needsJobPosts } from "../../../worker/src/profiles";
 import { dedupePosts as needsDedupePosts, type JobPostInput as NeedsPost } from "../../../../packages/leads/src/profile/needs";
 import { findQuote as needsFindQuote } from "../../../../packages/leads/src/profile/evidence";
@@ -78,11 +72,7 @@ import { politeMap as needsPoliteMap } from "../../../../packages/leads/src/poli
 // --- native-intel2-F imports
 import { execRole as f2ExecRole, teamChanges as f2TeamChanges, teamExecs as f2TeamExecs, type TeamExec as F2TeamExec, type TeamState as F2TeamState } from "../../../../packages/leads/src/intel-sources/leadership";
 import { feedLinksFromHtml as f2FeedLinksFromHtml, feedSignals as f2FeedSignals, feedState as f2FeedState, type Feed as F2Feed } from "../../../../packages/leads/src/feeds";
-import {
-  cdxUrl as f2CdxUrl, contentText as f2ContentText, parseCdx as f2ParseCdx, readWayback as f2ReadWayback, summariseCaptures as f2SummariseCaptures, waybackDate as f2WaybackDate,
-  waybackSignals as f2WaybackSignals, waybackState as f2WaybackState, withoutSiteWide as f2WithoutSiteWide,
-  type Capture as F2Capture, type PageHistory as F2PageHistory, type PageText as F2PageText, type WatchedPage as F2WatchedPage,
-} from "../../../../packages/leads/src/wayback";
+import { cdxUrl as f2CdxUrl, contentText as f2ContentText, parseCdx as f2ParseCdx, readWayback as f2ReadWayback, summariseCaptures as f2SummariseCaptures, waybackDate as f2WaybackDate, waybackSignals as f2WaybackSignals, waybackState as f2WaybackState, withoutSiteWide as f2WithoutSiteWide, type Capture as F2Capture, type PageHistory as F2PageHistory, type PageText as F2PageText, type WatchedPage as F2WatchedPage } from "../../../../packages/leads/src/wayback";
 import { readSitePages as f2ReadSitePages, runFeedsSource as f2RunFeedsSource } from "../../../../packages/leads/src/company-sources";
 import type { FetchLike as F2FetchLike } from "../../../../packages/leads/src/http";
 /** A recorded answer: [part of the URL, status, body, content type]; the first that matches answers, else 404. */
@@ -98,15 +88,8 @@ const f2Fetch = (answers: F2Answer[]) => {
 };
 // --- end native-intel2-F imports
 // --- native-intel2-G imports
-import {
-  accountIsCompany as ghAccountIsCompany, contributorCount as ghContributorCount, githubCandidates as ghCandidates, githubSignals as ghSignals, githubState as ghState, githubTech as ghTech,
-  parseAccount as ghParseAccount, parseRepos as ghParseRepos, readGitHub as ghRead, summariseRepos as ghSummariseRepos, topLanguages as ghTopLanguages,
-  type GitHubAccount, type GitHubCandidate, type GitHubReading, type GitHubRepo, type GitHubState,
-} from "../../../../packages/leads/src/github-org";
-import {
-  competitorMentions as cpCompetitorMentions, competitorToolSignals as cpCompetitorToolSignals, complianceSignals as cpComplianceSignals, detectCertifications as cpDetectCertifications,
-  isSecurityTxt as cpIsSecurityTxt, readCompliance as cpReadCompliance, type ComplianceReading, type ComplianceState,
-} from "../../../../packages/leads/src/intel-sources/compliance";
+import { accountIsCompany as ghAccountIsCompany, contributorCount as ghContributorCount, githubCandidates as ghCandidates, githubSignals as ghSignals, githubState as ghState, githubTech as ghTech, parseAccount as ghParseAccount, parseRepos as ghParseRepos, readGitHub as ghRead, summariseRepos as ghSummariseRepos, topLanguages as ghTopLanguages, type GitHubAccount, type GitHubCandidate, type GitHubReading, type GitHubRepo, type GitHubState } from "../../../../packages/leads/src/github-org";
+import { competitorMentions as cpCompetitorMentions, competitorToolSignals as cpCompetitorToolSignals, complianceSignals as cpComplianceSignals, detectCertifications as cpDetectCertifications, isSecurityTxt as cpIsSecurityTxt, readCompliance as cpReadCompliance, type ComplianceReading, type ComplianceState } from "../../../../packages/leads/src/intel-sources/compliance";
 // --- end native-intel2-G imports
 // --- native-intel2-H imports
 import { snapshotSite as h2SnapshotSite } from "../../../../packages/leads/src/watch";
@@ -119,9 +102,7 @@ import { fairOrder } from "../../../../packages/outreach/src/index";
 import { assertPublicUrl, isPrivateAddress as isPrivateLeadAddress, type FetchLike } from "../../../../packages/leads/src/http";
 import { loadRobots, normaliseStart, sameSite } from "../../../../packages/leads/src/website";
 import { cdnOf, infraFromHome, infraSignals, parseHsts, parsePeerCertificate, parseSans, serverOf, subdomainsFrom, type InfraReading } from "../../../../packages/leads/src/infra";
-import {
-  findRecentlyFunded, formDFilingUrl, formDSearchUrl, formDTextQuery, formDXmlUrl, industryGroupOf, latestPerIssuer, parseFormDSearch, parseFormDXml, validSecUserAgent, windowDates, type FormDQuery,
-} from "../../../../packages/leads/src/form-d";
+import { findRecentlyFunded, formDFilingUrl, formDSearchUrl, formDTextQuery, formDXmlUrl, industryGroupOf, latestPerIssuer, parseFormDSearch, parseFormDXml, validSecUserAgent, windowDates, type FormDQuery } from "../../../../packages/leads/src/form-d";
 import { fundingLabel, readFundingQuery } from "../../../worker/src/tasks/funding-search";
 import { fundingSearchCacheKey } from "../../../worker/src/cache-keys";
 import { parseDataForSeoKey } from "../../../../packages/leads/src/web-search";
@@ -184,10 +165,7 @@ import { closedGaps, techGapSignals, type GapInput } from "../../../../packages/
 import { buildMime, newMessageId, parseMime } from "../../../worker/src/outreach/mime";
 import { envelopeRecipients } from "../../../worker/src/outreach/imap";
 import { htmlToText, quotedPrintable } from "../../../../packages/platform/src/mail";
-import {
-  blocklistQuery, blocks, checkDomain, hostFromMx, inWindow, isTimeZone, localParts, mailboxCap, nextOpenAll, nextSendAfter, nextWindowOpen, pickCampaign, pickLead, pickVariant,
-  preSendChecks, readBlocklistAnswer, renderEmail, resolveSettings, spin, startOfLocalDay, warmupCeiling, warmupProgress, type BlocklistConfig, type CampaignSettings, type Resolver, type SendWindow,
-} from "../../../../packages/outreach/src/index";
+import { blocklistQuery, blocks, checkDomain, hostFromMx, inWindow, isTimeZone, localParts, mailboxCap, nextOpenAll, nextSendAfter, nextWindowOpen, pickCampaign, pickLead, pickVariant, preSendChecks, readBlocklistAnswer, renderEmail, resolveSettings, spin, startOfLocalDay, warmupCeiling, warmupProgress, type BlocklistConfig, type CampaignSettings, type Resolver, type SendWindow } from "../../../../packages/outreach/src/index";
 import { openPixel, rewriteLinks, siteClickId, textToHtml, trackingToken } from "../../../../packages/outreach/src/tracking";
 // Reading replies and bounces (outreach-sync.json).
 import { detectAutoReply, draftPrompt, draftProblem, labelPrompt, looksLikeBounce, parseLabel, replyText, ruleLabel, type AutoReply, type DraftContext } from "../../../../packages/outreach/src/replies";
@@ -256,10 +234,7 @@ import { planProfileFields, type PlanProfileRow } from "../../../../packages/lea
 
 // --- native-intel: the intelligence engine (intel-engine.json).
 import { intentTerms, termMatches, cleanWeights, learnWeights } from "../../../../packages/leads/src/intent/index";
-import {
-  buildCandidates, candidateScore, cleanProfiles, cleanScoreWeights, keepCited, matchTopicRules, offerRelevance, parseDetails, pickDecisionMaker, problemKey, profileFor,
-  scoreCompany, signalFreshness, titleFits, trendOf, type Evidence, type Offer, type OppEvidence, type Topic,
-} from "../../../../packages/leads/src/intel/index";
+import { buildCandidates, candidateScore, cleanProfiles, cleanScoreWeights, keepCited, matchTopicRules, offerRelevance, parseDetails, pickDecisionMaker, problemKey, profileFor, scoreCompany, signalFreshness, titleFits, trendOf, type Evidence, type Offer, type OppEvidence, type Topic } from "../../../../packages/leads/src/intel/index";
 import { standardIndustry } from "../../../../packages/leads/src/clean/industries";
 import { scoreStoredCompany, type LeadScore } from "../../../../packages/leads/src/score";
 import { readLookalike } from "../../../../packages/leads/src/topics/similar";
@@ -270,10 +245,7 @@ import { checkExplanation, type ExplainInput, type ExplainRaw } from "../../../.
 import type { CompanyProfile } from "../../../../packages/leads/src/profile/types";
 // --- end native-intel
 // --- native-topics: topic groups and look-alikes (topics.json).
-import {
-  centreBy, centreMeans, checkGroupLabel, clusterVectors, companyTopicText, describeGroups, groupLabelPrompt, keepGroupIds, knnExact, labelFromTerms, linkGroupToTopic,
-  lookalikes, minClusterSizeFor, nearestGroup, TermCounter, textLanguage, topicTextHash, topicTokens, type TopicSource,
-} from "../../../../packages/leads/src/topics/index";
+import { centreBy, centreMeans, checkGroupLabel, clusterVectors, companyTopicText, describeGroups, groupLabelPrompt, keepGroupIds, knnExact, labelFromTerms, linkGroupToTopic, lookalikes, minClusterSizeFor, nearestGroup, TermCounter, textLanguage, topicTextHash, topicTokens, type TopicSource } from "../../../../packages/leads/src/topics/index";
 import type { Topic as IntelTopic } from "../../../../packages/leads/src/intel/index";
 import { hashOf, rerankPercent, rerankPlan, type RerankStage } from "../../../../packages/leads/src/business-profile/index";
 // --- end native-topics
@@ -288,12 +260,12 @@ import { contactHref, contactIsEmpty, emptyContact, phoneDigits, phonesInText, r
 import { joinedText, pageText } from "../../../../packages/leads/src/models/text";
 // --- native-enrich-sources imports
 import { checkPhone, checkPhones, describePhoneCheck, phoneRegion } from "../../../../packages/leads/src/phones";
-import { DNS_RULES, detectDnsTools, dnsHosts, dnsToolSignals, describeDnsTools, spfDomains } from "../../../../packages/leads/src/dns-tools";
-import { parseCrtSh, subdomainMeaning, crtShSignals, crtShState, describeCrtSh } from "../../../../packages/leads/src/crtsh";
+import { DNS_RULES, describeDnsTools } from "../../../../packages/leads/src/dns-tools";
+import { describeCrtSh } from "../../../../packages/leads/src/crtsh";
 import { waybackDate, cdxUrl, parseCdx, summariseCaptures, waybackSignals, describeHistories, waybackState, contentText, withoutSiteWide } from "../../../../packages/leads/src/wayback";
-import { govNameKeys, sameCompanyName as govSameCompanyName, govCountry, govNames, parseUsRecipients, pickUsRecipient, parseUsAwards, usAwardsQuery, parseContractsFinder, formatAmount, govSignals, govState, describeGov } from "../../../../packages/leads/src/gov-awards";
+import { sameCompanyName as govSameCompanyName, formatAmount, describeGov } from "../../../../packages/leads/src/gov-awards";
 import { githubCandidates, parseAccount, parseRepos, contributorCount, accountIsCompany, topLanguages, summariseRepos, githubSignals, githubState, describeGitHub } from "../../../../packages/leads/src/github-org";
-import { parseDomainStories, launchName, parseNamedLaunches, parseHiringThreads, parseHiringPosts, hackerNewsSignals, hackerNewsState, describeHackerNews } from "../../../../packages/leads/src/hackernews";
+import { describeHackerNews } from "../../../../packages/leads/src/hackernews";
 import { feedLinksFromHtml, feedSignals, feedState, describeFeeds } from "../../../../packages/leads/src/feeds";
 import { applies as sourceApplies, siteInfoFromFacts } from "../../../../packages/leads/src/company-sources";
 import { employeeRange, mergeFacts } from "../../../../packages/leads/src/facts";
@@ -307,7 +279,7 @@ import { brregCandidates, parseBrregUnit } from "../../../../packages/leads/src/
 import { rechercheCandidates, parseRecherche } from "../../../../packages/leads/src/recherche-entreprises";
 import { prhCandidates, parsePrh } from "../../../../packages/leads/src/prh";
 import { abrCandidates, parseAbrDetails } from "../../../../packages/leads/src/abr";
-import { parseGreenhouse, parseLever, parseAshby, parseWorkable, parseSmartRecruiters, parseRecruitee, parsePersonioXml, parseTeamtailorRss, parseWorkday, parseBambooHr, parseBreezy, parsePinpoint, feedUrl, plainText as hiringPlainText } from "../../../../packages/leads/src/hiring";
+import { feedUrl, plainText as hiringPlainText } from "../../../../packages/leads/src/hiring";
 import { parseCollinfo, cdxQueryUrl, parseCdxLines, pageKey, ccDate, describeArchive } from "../../../../packages/leads/src/commoncrawl";
 import { nameFromDomain, companyNameFromTitle } from "../../../../packages/leads/src/web-discovery";
 import { domainFromUrl } from "../../../../packages/leads/src/osm";
@@ -364,7 +336,6 @@ import { detectTech } from "../../../../packages/leads/src/tech";
 import { fold, pickProfile } from "../../../../packages/leads/src/profile-search";
 import { parseReacherKey } from "../../../../packages/leads/src/reacher";
 import { betterContactCacheKey } from "../../../../packages/leads/src/bettercontact";
-import { mergeDnsTech } from "../../../../packages/leads/src/dns-tools";
 import { siteTopicText } from "../../../../packages/leads/src/topics/site-text";
 import { enrichmentSentence, planEnrichmentWrite } from "../../../../packages/leads/src/persist";
 import { hunterStatus } from "../../../../packages/leads/src/intel-sources/hunter";
@@ -378,12 +349,7 @@ import { extractVersions } from "../../../../packages/leads/src/tech-versions";
 import { compareVersions, versionStatus } from "../../../../packages/leads/src/tech-lifecycle";
 // --- end native-enrich-stack imports
 // --- native-enrich-manual: enrich_now and intent_check_now's pure parts (manual-run.json).
-import {
-  ageDays as manualAgeDays, buildEstimate as manualBuildEstimate, CallAllowance as ManualCallAllowance, estimateRows as manualEstimateRows, freshText as manualFreshText, isFresh as manualIsFresh,
-  outcome as manualOutcome, paidLine as manualPaidLine, paidOffText as manualPaidOffText, providerList as manualProviderList, readManualPayload, refusalText as manualRefusalText, runSentence as manualRunSentence,
-  totalsOf as manualTotalsOf, uuids as manualUuids, type Estimate as ManualEstimate, type ManualKind, type PaidCalls as ManualPaidCalls, type PaidProvider as ManualPaidProvider, type PartKey as ManualPartKey,
-  type ProviderBudget as ManualProviderBudget, type TargetResult as ManualTargetResult, type OutcomeStatus as ManualOutcomeStatus,
-} from "../../../../packages/leads/src/manual-run";
+import { ageDays as manualAgeDays, buildEstimate as manualBuildEstimate, CallAllowance as ManualCallAllowance, estimateRows as manualEstimateRows, freshText as manualFreshText, isFresh as manualIsFresh, outcome as manualOutcome, paidLine as manualPaidLine, paidOffText as manualPaidOffText, providerList as manualProviderList, readManualPayload, refusalText as manualRefusalText, runSentence as manualRunSentence, totalsOf as manualTotalsOf, uuids as manualUuids, type Estimate as ManualEstimate, type ManualKind, type PaidCalls as ManualPaidCalls, type PaidProvider as ManualPaidProvider, type PartKey as ManualPartKey, type ProviderBudget as ManualProviderBudget, type TargetResult as ManualTargetResult, type OutcomeStatus as ManualOutcomeStatus } from "../../../../packages/leads/src/manual-run";
 // --- end native-enrich-manual imports
 vi.mock("@climbos/platform/mail", async () => await import("../../../../packages/platform/src/mail"));
 import { eligibility, idempotencyKey, render, schedule, sendGuard, unsubscribeHeaders, unsubscribeToken, type Contact, type Journey, type Step } from "../../../../packages/messaging/src/index";
