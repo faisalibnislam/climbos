@@ -233,6 +233,34 @@ import type { ProfileField as CompanyProfileField, ProfilePage } from "../../../
 import { dedupe as dedupeSuggestions, parseModelSuggestions, rulesSuggest, snippetIn, sourceFromHtml, suggestionPrompt, alreadyInProfile, PASTED_URL, type ProfileSuggestion, type SourcePage } from "../../../../packages/leads/src/business-profile/suggest";
 import { cleanField, cleanProfile, type ProfileField as BusinessProfileField } from "../../../../packages/leads/src/business-profile/types";
 // --- end native-enrich-profiles imports
+// --- native-enrich-leadsearch: Find's sources (lead-search.json).
+import { boxIndex, buildOverpassQuery, categoryKey, isOnlineOnlyCategory, resolveSearchArea, searchOpenStreetMap, tagsForCategory, type SearchArea } from "../../../../packages/leads/src/osm";
+import { mergeCompanies, normaliseName, phoneKey, sameBusiness, streetKey } from "../../../../packages/leads/src/merge";
+import { flagFromOsmTags, flagFromOverture, flagProspects } from "../../../../packages/leads/src/prospect-flags";
+import { businessName, entityLike, residentialAddress, usPhone, zip5 } from "../../../../packages/leads/src/public-records";
+import { usLocalities } from "../../../../packages/leads/src/us-states";
+import { buildNpiRequests, npiApplies, parseNpiResponse } from "../../../../packages/leads/src/npi";
+import { buildLicenceQuery, licenceKindKey, licenceMatchFor, licenceTargets, LICENCE_CITIES, parseLicenceResponse } from "../../../../packages/leads/src/licences";
+import { buildOvertureQuery, filesForBox, overtureMatchFor, overtureRowToCompany, type OvertureMatch, type OvertureRow } from "../../../../packages/leads/src/overture";
+import type { Company } from "../../../../packages/leads/src/types";
+import { centreOf } from "../../../worker/src/lead-sources";
+import { leadSearchCacheKey } from "../../../worker/src/cache-keys";
+const leadCity = (id: string) => LICENCE_CITIES.find((c) => c.id === id)!;
+const leadErr = <T>(f: () => T) => {
+  try {
+    return f();
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : String(e) };
+  }
+};
+/** A fetch answering Nominatim with `first` (as its one result) and Overpass with `elements`. */
+const leadFetch = (first: unknown, elements: unknown[]) =>
+  (async (input: string) => {
+    const url = new URL(String(input));
+    if (url.host.includes("nominatim")) return new Response(JSON.stringify(first ? [first] : []), { status: 200 });
+    return new Response(JSON.stringify({ elements }), { status: 200 });
+  }) as unknown as typeof fetch;
+// --- end native-enrich-leadsearch imports
 // --- end native-enrich imports
 // --- native-enrich-core: enrichment's pure parts (enrich-people.json, enrich-website.json, enrich-persist.json).
 import { classifyEmail, normaliseNamePart, shapesFor } from "../../../../packages/leads/src/emails";
@@ -1124,6 +1152,54 @@ const FUNCTIONS: Record<string, Record<string, (input: never) => unknown>> = {
     dedupe: (list: ProfileSuggestion[]) => dedupeSuggestions(list),
   },
   // --- end native-enrich-profiles
+  // --- native-enrich-leadsearch
+  "lead-search.json": {
+    categoryKey: (c: string) => categoryKey(c),
+    tagsForCategory: (c: string) => tagsForCategory(c),
+    isOnlineOnlyCategory: (c: string) => isOnlineOnlyCategory(c),
+    buildOverpassQuery: (i: { category: string; boxes: [number, number, number, number][]; limit: number }) => buildOverpassQuery(i.category, i.boxes, i.limit),
+    resolveSearchArea: async (i: { category: string; place: string; first: unknown; cities: unknown[] }) => {
+      try {
+        // Each case its own Nominatim host, so the one-request-a-second gap doesn't add up.
+        const host = `https://n${i.place.toLowerCase().replace(/[^a-z0-9]+/g, "")}.nominatim.test`;
+        return await resolveSearchArea({ category: i.category, place: i.place }, { fetch: leadFetch(i.first, i.cities), nominatimUrl: host });
+      } catch (e) {
+        return { error: (e as Error).message };
+      }
+    },
+    searchOpenStreetMap: (i: { category: string; area: SearchArea; limit: number; elements: unknown[] }) => searchOpenStreetMap(i.category, i.area, i.limit, { fetch: leadFetch(null, i.elements) }),
+    boxIndex: (i: { boxes: [number, number, number, number][]; lat: number | null; lon: number | null }) => boxIndex(i.boxes, i.lat, i.lon),
+    centreOf: (i: { box: [number, number, number, number]; span: number }) => centreOf(i.box, i.span),
+    leadSearchCacheKey: (i: { category: string; place: string }) => leadSearchCacheKey(i.category, i.place),
+    mergeCompanies: (i: { lists: Company[][]; boxes: [number, number, number, number][]; limit: number; areas: string[] | null }) => mergeCompanies(i.lists, i.boxes, i.limit, i.areas ?? undefined),
+    normaliseName: (s: string) => normaliseName(s),
+    sameBusiness: ([a, b]: [Company, Company]) => sameBusiness(a, b),
+    phoneKey: (s: string | null) => phoneKey(s),
+    streetKey: (s: string | null) => streetKey(s),
+    flagProspects: (cs: Company[]) => flagProspects(cs),
+    flagFromOsmTags: (i: { tags: Record<string, string>; name: string; domain: string | null }) => flagFromOsmTags(i.tags, i.name, i.domain),
+    flagFromOverture: (i: { row: { brand?: string | null; brand_wikidata?: string | null; category: string | null }; name: string; domain: string | null }) => flagFromOverture({ ...i.row, category: i.row.category ?? null }, i.name, i.domain),
+    publicRecords: (s: string) => ({ tidyName: tidyName(s), entityLike: entityLike(s) }),
+    businessName: ([t, l]: [string | null, string | null]) => businessName(t, l),
+    usPhone: (s: string | null) => usPhone(s),
+    zip5: (s: string | null) => zip5(s),
+    residentialAddress: (s: string | null) => residentialAddress(s),
+    usLocalities: (a: SearchArea) => usLocalities(a),
+    npiKindFor: (c: string) => npiKindFor(c)?.terms ?? null,
+    npiApplies: (i: { category: string; area: SearchArea }) => npiApplies(i.category, i.area),
+    buildNpiRequests: (i: { category: string; area: SearchArea; max: number }) => buildNpiRequests(i.category, i.area, i.max),
+    parseNpiResponse: (i: { body: string; category: string }) => leadErr(() => parseNpiResponse(i.body, npiKindFor(i.category)?.primary)),
+    licenceKindKey: (c: string) => licenceKindKey(c),
+    licenceMatchFor: (i: { city: string; category: string }) => licenceMatchFor(leadCity(i.city), i.category),
+    licenceTargets: (i: { category: string; area: SearchArea }) => licenceTargets(i.category, i.area).map((c) => c.id),
+    buildLicenceQuery: (i: { city: string; category: string; limit: number; today: string; token: string | null }) => buildLicenceQuery(leadCity(i.city), i.category, i.limit, i.today, i.token ?? undefined),
+    parseLicenceResponse: (i: { city: string; body: string; category: string }) => leadErr(() => parseLicenceResponse(leadCity(i.city), i.body, i.category)),
+    overtureMatchFor: (c: string) => overtureMatchFor(c),
+    filesForBox: (i: { files: { url: string; bbox: [number, number, number, number] }[]; box: [number, number, number, number] }) => filesForBox(i.files, i.box),
+    buildOvertureQuery: (i: { files: string[]; box: [number, number, number, number]; match: OvertureMatch; limit: number }) => buildOvertureQuery(i.files, i.box, i.match, i.limit),
+    overtureRowToCompany: (r: OvertureRow) => overtureRowToCompany(r),
+  },
+  // --- end native-enrich-leadsearch
   // --- end native-enrich
   // --- native-enrich-core
   "enrich-people.json": {

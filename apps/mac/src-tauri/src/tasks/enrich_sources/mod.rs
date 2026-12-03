@@ -35,6 +35,17 @@ pub mod gov;
 pub mod hackernews;
 pub mod hiring;
 pub mod phones;
+// --- native-enrich-leadsearch: Find's sources and the lead_search job.
+pub mod lead_merge;
+pub mod lead_osm;
+pub mod lead_overture;
+pub mod lead_registers;
+pub mod lead_search;
+#[cfg(test)]
+mod lead_parity_tests;
+#[cfg(test)]
+mod lead_search_tests;
+// --- end native-enrich-leadsearch
 pub mod registry;
 pub mod wayback;
 pub mod website;
