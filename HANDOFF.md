@@ -5,6 +5,7 @@ Read this first if you are picking the project up. Keep it current: after every 
 Last updated: 2026-12-03 (the December audit leftovers on `dec-leftovers`, UX audit 1.5 finding 18: Filters popover under its button, chips for merge fields and word choices in the sequence editor, proper-case addresses in Find, the campaign name as the page title)
 Last updated: 2026-12-03 (the 12 ideas from the Apollo, Instantly and Clay study on `competitor-ideas`: run notifications, new vs held counts on Find, re-run what didn't finish, quiet cost preview, a campaign pre-launch checklist with a test send to yourself, bounce-spike pauses, person labels win, typed counts, budget pauses that resume, a getting-started checklist)
 Last updated: 2026-12-03 (the four small UX-audit items on `small-fixes`: Data sources button names, today's role names in every message, the cloud-out-of-reach message in Settings › Team, Add to list and Add to campaign on Find's person sheet)
+Last updated: 2026-12-03 (dec-leftovers and competitor-ideas merged into native/1.5; not released)
 Last updated: 2026-12-03 (1.5.02: small-fixes and plan-mih merged into native/1.5 and released)
 Last updated: 2026-12-03 (1.5.01: ranks-auto, assistant-admin, fix-keys-mailbox, fix-dir-speed, fix-app-nap and ux-audit merged into native/1.5 and released)
 Last updated: 2026-12-03 (Common Crawl link ranks on their own on `ranks-auto`, for 1.5.01: Admin › Data sources, idle-time download with range resume, weekly new-release check and atomic swap, disk guard; the Data sources sticky bar fixed)
@@ -59,6 +60,8 @@ climbOS is an open-source growth and marketing stack for small businesses, run a
 - Never commit secrets, customer data or private notes. The repository holds Font Awesome Pro icon paths (`apps/web/src/components/icons.tsx`), licensed to the owner: never publish them; if the repository goes public again, take the icons out first.
 
 ## Current state
+
+**After 1.5.02 (2026-12-03, not released):** `dec-leftovers` (December audit #34–36, #38) and `competitor-ideas` (10 of 12 built, 5 and 11 already there) are merged into `native/1.5`. Checks: typecheck, cargo lib 777 passed, clippy clean, vitest 3994 passed. Release when the owner says so.
 
 **December audit leftovers (branch `dec-leftovers`, worktree `../climbos-wt-dec`, from 1.5.02 at 47bbf49b; not merged, pushed or released).** docs/ux-audit-1.5.md finding 18 (December audit #34, #35, #36, #38), all marked fixed. Web UI only, no Rust, no migration.
 - **Popovers open from their trigger (#34):** Base UI's popover default (`fallbackAxisSide: "end"`) moved a popup too tall for the space below or above to the trigger's right side; that is what Companies › Filters did. `triggerCollision` in `components/ui/styles.ts` (flip top/bottom, shift along the row, never sideways) is on every trigger popover: Filters (Companies, Opportunities, Signals, Intent, Tenders), People filters, saved searches, smart search, sync center, bulk bars, approval reject, date and colour pickers; the ones without a height limit now scroll within `--available-height`. `components/ui/popover-anchor.test.ts` fails if a new trigger popover leaves it out.
@@ -1026,6 +1029,7 @@ Still to build:
 
 ## Change log
 
+- 2026-12-03: merged dec-leftovers and competitor-ideas into native/1.5 (not released). Migrations 20261225200000 run_notifications, 20261225200100 person_label_wins, 20261225200200 campaign_test_send.
 - 2026-12-03 (dec-leftovers, from 1.5.02 at 47bbf49b): December audit #34, #35, #36, #38 (UX audit 1.5 finding 18). `triggerCollision` on every trigger popover; `TokenField` chips for merge fields and word choices in the sequence editor (stored text unchanged) and a sample person in the preview; `displayAddress` proper case in Find and the company profile; the campaign name as the page's H1 under "Outreach / Campaigns". Tests: popover-anchor, merge-tokens, token-field, address-case, outreach/header.
 - 2026-12-03 (competitor-ideas, from native/1.5): the 12 ideas from the Apollo, Instantly and Clay study (docs/ux-audit-1.5.md section 4): run notifications with outcome and link and none for estimates (20261225200000); Find counts new vs already held; Run again on what didn't finish; quiet cost line for small runs and a cost tick for large ones; campaign pre-launch checklist with a Rust test send to yourself (20261225200200, `outreach_test_send`); bounce-spike pause in outreach_health; a person's label beats the AI's, opt-outs still apply (20261225200100); typed count for permanent or large bulk actions; paid runs pause on a budget and resume; getting-started checklist on the Overview. Ideas 5 and 11 were already in place (11 without "a number").
 - 2026-12-03: 1.5.02 released from `native/1.5` (Make it happen on every growth plan item, Find sheet Add to list/campaign, Owner/Admin/Member wording, cloud-unreachable message, named Data sources buttons). Migration role_wording renamed to 20261224200000.
