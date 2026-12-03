@@ -45,6 +45,7 @@ export function CampaignTabs({ slug, id }: { slug: string; id: string }) {
 export function CampaignActions({ slug, id, status, paused, hasSteps }: { slug: string; id: string; status: string; paused: boolean; hasSteps: boolean }) {
   const [state, action, pending] = useActionState<FormState, FormData>(requestCampaignApproval, undefined);
   const [busy, start] = useTransition();
+  const [doing, setDoing] = useState<"pause" | "cancel" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const confirm = useConfirm();
   const running = status === "approved" || status === "sending";
@@ -52,6 +53,7 @@ export function CampaignActions({ slug, id, status, paused, hasSteps }: { slug: 
 
   const pause = () =>
     start(async () => {
+      setDoing("pause");
       setError(null);
       const r = await setCampaignPaused(slug, id, !paused);
       if (!r.ok) setError(r.error);
@@ -67,6 +69,7 @@ export function CampaignActions({ slug, id, status, paused, hasSteps }: { slug: 
     });
     if (!ok) return;
     start(async () => {
+      setDoing("cancel");
       const r = await cancelCampaign(slug, id);
       if (!r.ok) setError(r.error);
       else toast("Cancelled the campaign", { tone: "success" });
@@ -77,12 +80,12 @@ export function CampaignActions({ slug, id, status, paused, hasSteps }: { slug: 
     <div className="flex flex-col items-end gap-1.5">
       <div className="flex flex-wrap items-center justify-end gap-2">
         {open ? (
-          <Button type="button" variant="danger" onClick={() => void cancel()} disabled={busy}>
+          <Button type="button" variant="danger" onClick={() => void cancel()} disabled={busy} pending={busy && doing === "cancel"}>
             Cancel campaign
           </Button>
         ) : null}
         {running ? (
-          <Button type="button" variant="secondary" onClick={pause} disabled={busy}>
+          <Button type="button" variant="secondary" onClick={pause} disabled={busy} pending={busy && doing === "pause"}>
             {paused ? "Resume" : "Pause"}
           </Button>
         ) : null}

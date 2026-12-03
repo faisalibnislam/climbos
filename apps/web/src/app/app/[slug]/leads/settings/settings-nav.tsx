@@ -80,7 +80,12 @@ export function LeadsSettingsNav({ nav, children }: { nav: SettingsNavItem[]; ch
     setActive(id);
     let box: HTMLElement | null = el.parentElement;
     while (box && !/(auto|scroll)/.test(getComputedStyle(box).overflowY)) box = box.parentElement;
-    if (!box) return el.scrollIntoView({ behavior: "smooth", block: "start" });
+    // The page itself scrolls: land below the bar, which pins at --sticky-top (app/mac.css).
+    if (!box) {
+      const pinned = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--sticky-top")) || 0;
+      const top = el.getBoundingClientRect().top + window.scrollY - pinned - (bar.current?.offsetHeight ?? 0) - 8;
+      return window.scrollTo({ top, behavior: "smooth" });
+    }
     const top = el.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop - (bar.current?.offsetHeight ?? 0) - 8;
     box.scrollTo({ top, behavior: "smooth" });
   };
@@ -88,7 +93,7 @@ export function LeadsSettingsNav({ nav, children }: { nav: SettingsNavItem[]; ch
 
   return (
     <div ref={root} className="flex flex-col gap-section">
-      <div ref={bar} className="sticky top-0 z-10 -mx-1 flex flex-col gap-2 border-b border-line bg-surface px-1 pb-2 pt-2">
+      <div ref={bar} className="sticky top-[var(--sticky-top)] z-20 -mx-1 flex flex-col gap-2 border-b border-line bg-surface px-1 pb-2 pt-2">
         <div className="flex items-center gap-2">
           <span className="relative flex max-w-md flex-1 items-center">
             <IconSearch aria-hidden className="pointer-events-none absolute left-3 size-4 text-fg-3" />

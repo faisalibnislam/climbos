@@ -7,6 +7,7 @@ import { NavLinks } from "./[slug]/nav-links";
 import { MacTitlebarStrip, ScrollFade, SearchButton, SidebarFrame } from "./[slug]/sidebar-frame";
 import { ShellSkeleton } from "./[slug]/sidebar";
 import { AssistantLauncher } from "@/components/assistant/launcher";
+import { PendingActivity } from "@/components/pending-activity";
 
 /*
   The workspace app shell: grey sidebar, and the page in a white panel inset
@@ -48,6 +49,8 @@ async function Shell({ children, sidebar }: { children: ReactNode; sidebar: Reac
       <MacTitlebarStrip />
       {/* The assistant (components/assistant): a button until it's opened. */}
       <AssistantLauncher />
+      {/* A bar and words for any wait over 0.5 s that the page doesn't already show (components/pending-activity.tsx). */}
+      <PendingActivity />
     </div>
   );
 }
