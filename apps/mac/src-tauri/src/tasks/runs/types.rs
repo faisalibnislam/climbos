@@ -160,7 +160,7 @@ pub type OnProgress = Arc<dyn Fn(Value) + Send + Sync>;
 /// `"pipeline.openDeals"`, `"sender"`), with the TypeScript's positional arguments as a JSON array and its answer as
 /// JSON (`undefined` is null, a Set an array). An Err is the TypeScript's thrown Error message.
 ///
-/// The app answers with the database, the Directory and the AI runner (services/mod.rs); tests with an in-memory
+/// The app answers with the database, lead search, enrichment and the AI runner (services/mod.rs); tests with an in-memory
 /// workspace (testing.rs).
 pub trait Services: Send + Sync {
     fn call(&self, method: &str, args: Vec<Value>, progress: Option<OnProgress>) -> BoxFuture<Result<Value, String>>;
