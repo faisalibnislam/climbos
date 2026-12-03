@@ -11,6 +11,9 @@ import { PeopleSearch } from "./people-search";
 
 // Enrich (the manual run dialog) is a server action; these tests don't start runs.
 vi.mock("@/app/manual-run-actions", () => ({ startManualRun: async () => ({ error: "not in tests" }), cancelManualRun: async () => ({}) }));
+// The person sheet's Add to list and Add to campaign use People's server actions (person-add-to.test.tsx covers them).
+vi.mock("@/app/leads-enrich-actions", () => ({ addSelectedToList: async () => ({ error: "not in tests" }) }));
+vi.mock("@/app/outreach-campaign-actions", () => ({ addPeople: async () => ({ error: "not in tests" }), createCampaignDraft: async () => ({ error: "not in tests" }) }));
 vi.mock("next/navigation", async (orig) => ({ ...(await orig<object>()), useRouter: () => ({ refresh: () => {}, push: () => {} }) }));
 
 beforeAll(() => {
