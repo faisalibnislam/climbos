@@ -81,7 +81,7 @@ impl ObjectStore {
         if key.ends_with(".__meta") {
             return Err("Invalid object path".into());
         }
-        crate::background::inside_root(&self.root, key)
+        inside_root(&self.root, key)
     }
 
     pub fn put(&self, bucket: &str, path: &str, data: &[u8], content_type: &str, upsert: bool) -> Result<String, StoreError> {
@@ -174,6 +174,19 @@ impl ObjectStore {
         let Some(given) = from_b64(mac) else { return false };
         hmac::verify(&self.key, format!("{kind}:{bucket}/{path}:{}", number_to_string(exp)).as_bytes(), &given).is_ok()
     }
+}
+
+/// A path inside `root` for a stored key, with no way out of it (no `..`, no absolute parts, no NUL).
+fn inside_root(root: &std::path::Path, rel: &str) -> Result<std::path::PathBuf, String> {
+    let rel = rel.trim_start_matches('/');
+    if rel.contains('\0') {
+        return Err("Invalid path.".into());
+    }
+    let p = std::path::Path::new(rel);
+    if p.components().any(|c| !matches!(c, std::path::Component::Normal(_))) {
+        return Err(format!("Invalid path: {rel:?}"));
+    }
+    Ok(root.join(p))
 }
 
 #[cfg(test)]

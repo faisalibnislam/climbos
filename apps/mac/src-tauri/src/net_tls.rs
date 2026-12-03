@@ -20,7 +20,6 @@ use rustls::client::WebPkiServerVerifier;
 use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
 use rustls::{CertificateError, DigitallySignedStruct, Error as TlsError, RootCertStore, SignatureScheme};
 use serde_json::{json, Value};
-use tauri::Webview;
 use tokio::net::TcpStream;
 use tokio_rustls::TlsConnector;
 use x509_cert::der::Decode;
@@ -207,16 +206,6 @@ pub async fn peer(host: &str, port: u16, timeout: Duration) -> Result<Value, Str
         None => (false, Some("no certificate".to_string())),
     };
     Ok(json!({ "cert": cert, "authorized": authorized, "error": error, "protocol": protocol }))
-}
-
-/// `net_tls_peer {host, port, timeoutMs}` for the background window (packages/platform `tls`).
-#[tauri::command]
-pub async fn net_tls_peer(webview: Webview, host: String, port: Option<u16>, timeout_ms: Option<u64>) -> Result<Value, String> {
-    crate::background::guard(&webview)?;
-    if host.is_empty() || host.len() > 253 {
-        return Err(err("EINVAL", "Bad name"));
-    }
-    peer(&host, port.unwrap_or(443), Duration::from_millis(timeout_ms.unwrap_or(8_000).min(30_000))).await
 }
 
 #[cfg(test)]

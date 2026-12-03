@@ -445,34 +445,80 @@ pub const CRONTAB: &[&str] = &[
     // --- end native-misc2 social
 ];
 
-// ---------------------------------------------------------------- the runner and the window
+// ---------------------------------------------------------------- the worker environment
 
-static ENV: OnceLock<RwLock<Arc<Env>>> = OnceLock::new();
+/// Set by tests (and checks) to stand in for the app's environment.
+static ENV: OnceLock<RwLock<Option<Arc<Env>>>> = OnceLock::new();
 
-fn env_cell() -> &'static RwLock<Arc<Env>> {
-    ENV.get_or_init(|| RwLock::new(Arc::new(Env::default())))
+fn env_cell() -> &'static RwLock<Option<Arc<Env>>> {
+    ENV.get_or_init(|| RwLock::new(None))
 }
 
-/// The worker environment the tasks read (the window's copy).
+/// The worker environment the tasks read: what 1.2's Node engine gave the worker (window-main.ts `serveJobs`: its
+/// process environment, the app's keys, the internal Supabase address and the worker settings) with the team's shared
+/// connections key over this Mac's own (window/runtime.ts `workerEnv`).
 pub fn env() -> Arc<Env> {
-    env_cell().read().unwrap_or_else(|e| e.into_inner()).clone()
+    if let Some(e) = env_cell().read().unwrap_or_else(|e| e.into_inner()).clone() {
+        return e;
+    }
+    let data_dir = crate::api::ctx().map(|c| c.data_dir.clone());
+    let team = crate::runtime::get().and_then(|rt| rt.team()).map(|t| t.connections_key);
+    Arc::new(Env(app_env(std::env::vars(), data_dir.as_deref(), team)))
 }
 
+/// See [`env`]. `vars` is the process environment.
+pub fn app_env(vars: impl Iterator<Item = (String, String)>, data_dir: Option<&std::path::Path>, team_connections_key: Option<String>) -> HashMap<String, String> {
+    let mut m: HashMap<String, String> = vars.collect();
+    // The app's own address for Supabase-style calls (static-ui.ts ENGINE_INTERNAL_URL), as APP_URL too.
+    let internal = "http://engine.climbos.internal".to_string();
+    m.insert("SUPABASE_URL".into(), internal.clone());
+    m.insert("APP_URL".into(), internal);
+    m.insert("DATABASE_URL".into(), "postgres://localhost/climbos-local".into());
+    m.insert("WORKER_CONCURRENCY".into(), "4".into());
+    m.insert("CLIMBOS_RENDER".into(), "off".into());
+    if let Some(dir) = data_dir {
+        if let Some(k) = crate::api::secrets::local_keys(dir) {
+            m.insert("SUPABASE_SECRET_KEY".into(), k.secret_key);
+            m.insert("CONNECTIONS_KEY".into(), k.connections_key);
+            m.insert("UNSUBSCRIBE_SECRET".into(), k.unsubscribe_secret);
+        }
+        m.insert("CLIMBOS_DATA_DIR".into(), dir.display().to_string());
+    }
+    if let Some(k) = team_connections_key.filter(|k| !k.is_empty()) {
+        m.insert("CONNECTIONS_KEY".into(), k);
+    }
+    m
+}
+
+/// Tests: the environment the tasks read instead of the app's.
 pub fn set_env(values: HashMap<String, String>) {
-    *env_cell().write().unwrap_or_else(|e| e.into_inner()) = Arc::new(Env(values));
-}
-
-/// The window hands over the worker environment it builds (window/runtime.ts workerEnv and the engine's keys).
-#[tauri::command]
-pub fn tasks_set_env(webview: tauri::Webview, env: HashMap<String, String>) -> Result<(), String> {
-    crate::background::guard(&webview)?;
-    set_env(env);
-    Ok(())
+    *env_cell().write().unwrap_or_else(|e| e.into_inner()) = Some(Arc::new(Env(values)));
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_worker_environment_is_the_engines_with_the_teams_connections_key() {
+        let dir = std::env::temp_dir().join(format!("climbos-task-env-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("local-keys.json"), r#"{"secretKey":"sb_secret_x","storageSecret":"s","connectionsKey":"mine","unsubscribeSecret":"u"}"#).unwrap();
+        let vars = vec![("RESEND_API_KEY".to_string(), "re_x".to_string()), ("APP_URL".to_string(), "https://elsewhere".to_string())];
+        let env = app_env(vars.clone().into_iter(), Some(&dir), None);
+        assert_eq!(env["RESEND_API_KEY"], "re_x");
+        assert_eq!(env["APP_URL"], "http://engine.climbos.internal");
+        assert_eq!(env["SUPABASE_URL"], "http://engine.climbos.internal");
+        assert_eq!(env["SUPABASE_SECRET_KEY"], "sb_secret_x");
+        assert_eq!(env["CONNECTIONS_KEY"], "mine");
+        assert_eq!(env["UNSUBSCRIBE_SECRET"], "u");
+        assert_eq!(env["CLIMBOS_DATA_DIR"], dir.display().to_string());
+        assert_eq!(env["WORKER_CONCURRENCY"], "4");
+        // The team's shared key wins, so connections other Macs sealed open here.
+        assert_eq!(app_env(vars.into_iter(), Some(&dir), Some("team".into()))["CONNECTIONS_KEY"], "team");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn every_kind_has_one_task_and_its_window_cron_line() {

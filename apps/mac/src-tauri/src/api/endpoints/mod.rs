@@ -6,6 +6,7 @@ pub mod ads;
 pub mod connections;
 pub mod engine;
 pub mod ranks;
+pub mod sites;
 
 use std::time::Duration;
 
@@ -19,6 +20,7 @@ pub fn register(r: &mut Router) {
     admin::register(r);
     connections::register(r);
     ranks::register(r);
+    sites::register(r);
 }
 
 /// The text of a JSON value as `String(v ?? "")` gives it.
@@ -81,15 +83,15 @@ pub fn open_in_browser(ctx: &Ctx, url: &str) {
     }
 }
 
-/// Signs this Mac out, as the window's Sign out does (a moment later, so the answer goes out first).
-pub fn sign_out(ctx: &Ctx, caller: &Caller) {
-    let Some(app) = ctx.app.clone() else { return };
-    let caller = serde_json::json!({ "role": caller.role.name(), "claims": caller.claims });
-    std::thread::spawn(move || {
-        std::thread::sleep(Duration::from_millis(50));
-        let params = serde_json::json!({ "method": "POST", "path": "/__climbos/session/signout", "body": {}, "caller": caller });
-        if let Err(e) = crate::background::window_request(&app, "window.local-api", params, Duration::from_secs(60)) {
-            eprintln!("[account] sign out: {e}");
+/// Signs this Mac out, as Settings' Sign out does (a moment later, so the answer goes out first).
+pub fn sign_out(ctx: &Ctx, _caller: &Caller) {
+    if ctx.app.is_none() {
+        return;
+    }
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        if let Some(rt) = crate::runtime::get() {
+            rt.sign_out().await;
         }
     });
 }

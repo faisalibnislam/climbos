@@ -12,7 +12,8 @@
 //!    row counts are written to `<data>/postgres-move.json`.
 //! 5. The server stops, and the copy becomes `<data>/postgres`.
 //!
-//! If any step fails, the original goes back to `<data>/pg` and climbOS keeps running on PGlite, saying why.
+//! If any step fails, the original goes back to `<data>/pg` untouched, the launch screen says why, and the move runs
+//! again at the next launch.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -131,7 +132,7 @@ pub async fn run(data: &Path, bin: &Path, socket: &Path, mut progress: impl FnMu
             Ok(())
         }
         Err(why) => {
-            // Put the original back where PGlite opens it.
+            // Put the original back where it was, for the next try.
             let _ = fs::remove_dir_all(data.join("postgres.moving"));
             if !data.join("pg").exists() {
                 let _ = fs::rename(&backup, data.join("pg"));
@@ -139,7 +140,7 @@ pub async fn run(data: &Path, bin: &Path, socket: &Path, mut progress: impl FnMu
             state.failed = Some(why.clone());
             state.backup = None;
             write_state(data, &state);
-            Err(format!("Couldn't move your database to the new engine, so climbOS keeps using the current one: {why}"))
+            Err(format!("Couldn't move your database to the new engine. Your data is unchanged; quit climbOS and open it again to retry: {why}"))
         }
     }
 }

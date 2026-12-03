@@ -48,6 +48,11 @@ async fn relay_call(ctx: &TaskCtx, team: Option<&SiteTeam>, site_key: &str, acti
     res.json().ok_or_else(|| TaskError("climbOS cloud's answer wasn't JSON".into()))
 }
 
+/// The relay's view of a site (Admin › Websites' status: queued events, the last one received, refusals).
+pub async fn relay_status(ctx: &TaskCtx, team: Option<&SiteTeam>, site_key: &str) -> Result<Value, TaskError> {
+    relay_call(ctx, team, site_key, "status", json!({})).await
+}
+
 // ---------------------------------------------------------------- one batch
 
 #[derive(Debug, Default, Clone, PartialEq)]

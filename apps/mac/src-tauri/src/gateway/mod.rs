@@ -821,15 +821,6 @@ impl From<RestError> for StorageFailure {
 
 // ---------------------------------------------------------------- in the app
 
-/// Whether the Rust gateway answers (`CLIMBOS_GATEWAY=window` turns it off).
-pub fn enabled() -> bool {
-    static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var("CLIMBOS_GATEWAY").map(|v| v.trim() != "window").unwrap_or(true))
-}
-
-/// Whether the background window has said its runtime is ready: its keys (`local-keys.json`, `auth-key.json`) are
-/// settled then. Until it is, the window answers (as before: "climbOS is still starting").
-static WINDOW_READY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static DATA: OnceLock<PathBuf> = OnceLock::new();
 static INSTANCE: tokio::sync::OnceCell<Arc<Gateway>> = tokio::sync::OnceCell::const_new();
 
@@ -838,19 +829,10 @@ pub fn install(data: PathBuf) {
     let _ = DATA.set(data);
 }
 
-/// The background window's events (background.ts notify, through background.rs bridge_event): `runtime` when it's
-/// ready. (Who is signed in is followed by api/auth.rs, which gives the gateway its callers.)
-pub fn on_window_event(params: &serde_json::Value) {
-    if params.get("topic").and_then(|t| t.as_str()) == Some("runtime") && params.get("ready").and_then(|r| r.as_bool()) == Some(true) {
-        WINDOW_READY.store(true, std::sync::atomic::Ordering::Relaxed);
-    }
-}
-
-/// The app's gateway, opened on first use once the window is ready and the database service is up.
+/// The app's gateway, opened on first use once the runtime has settled the keys (`local-keys.json`; runtime/mod.rs
+/// `start`) and the database service is up.
 async fn instance() -> Option<Arc<Gateway>> {
-    if !enabled() || !WINDOW_READY.load(std::sync::atomic::Ordering::Relaxed) {
-        return None;
-    }
+    crate::runtime::get()?;
     let data = DATA.get()?.clone();
     let db = crate::db::service().ok()?;
     let g = INSTANCE
@@ -863,7 +845,7 @@ async fn instance() -> Option<Arc<Gateway>> {
     match g {
         Ok(g) => Some(g.clone()),
         Err(e) => {
-            eprintln!("[local-supabase] the Rust gateway didn't open, the window answers: {e}");
+            eprintln!("[local-supabase] the Rust gateway didn't open: {e}");
             None
         }
     }
@@ -884,13 +866,10 @@ async fn api_caller(g: &Gateway, authorization: Option<&str>) -> Caller {
 
 const PATHS: [&str; 4] = ["/rest/v1/", "/auth/v1/", "/storage/v1/", "/realtime/v1/"];
 
-/// A data call (background.rs data_call: the climbos:// protocol and `data_request`) answered here instead of in
-/// the window: the packed reply, or None to pass it to the window (switched off, not ready, or another path).
+/// A data call from the climbos:// protocol (app_scheme.rs): the packed reply, or None when the gateway isn't open yet
+/// or it's another path.
 /// `meta` is `{method, url, headers, service?}` as JSON or URI-encoded JSON; `from` is the calling window's label.
 pub fn try_data_call(from: &str, meta: &str, body: &[u8]) -> Option<Vec<u8>> {
-    if !enabled() {
-        return None;
-    }
     let text = if meta.starts_with('{') { meta.to_string() } else { decode_component(meta)? };
     let m: serde_json::Value = serde_json::from_str(&text).ok()?;
     let url = m.get("url")?.as_str()?.to_string();

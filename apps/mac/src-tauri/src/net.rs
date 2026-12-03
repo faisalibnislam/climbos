@@ -23,8 +23,6 @@ use hickory_resolver::proto::rr::{RData, RecordType};
 use hickory_resolver::TokioResolver;
 use serde::Deserialize;
 use serde_json::{json, Value};
-use tauri::ipc::{InvokeBody, Request, Response};
-use tauri::Webview;
 
 /// An error the window turns into a Node-style error with this `code` (ENOTFOUND, ENODATA, ETIMEOUT…).
 fn err(code: &str, message: impl std::fmt::Display) -> String {
@@ -130,37 +128,6 @@ pub(crate) async fn resolve(kind: &str, name: &str, timeout_ms: u64, tries: u32)
     Ok(Value::Array(out))
 }
 
-/// getaddrinfo, as Node's `dns.lookup`: every address, in the system's order.
-async fn lookup(name: &str, family: u8) -> Result<Value, String> {
-    let found = tokio::net::lookup_host((name, 0)).await.map_err(|e| err("ENOTFOUND", format!("getaddrinfo ENOTFOUND {name} ({e})")))?;
-    let mut seen = Vec::new();
-    for addr in found {
-        let ip = addr.ip();
-        if (family == 4 && !ip.is_ipv4()) || (family == 6 && !ip.is_ipv6()) || seen.contains(&ip) {
-            continue;
-        }
-        seen.push(ip);
-    }
-    if seen.is_empty() {
-        return Err(err("ENOTFOUND", format!("getaddrinfo ENOTFOUND {name}")));
-    }
-    Ok(Value::Array(seen.into_iter().map(|ip| json!({ "address": ip.to_string(), "family": if ip.is_ipv4() { 4 } else { 6 } })).collect()))
-}
-
-/// `kind`: "lookup" (getaddrinfo) or a record type. Errors are JSON `{code, message}`.
-#[tauri::command]
-pub async fn net_dns(webview: Webview, kind: String, name: String, family: Option<u8>, timeout_ms: Option<u64>, tries: Option<u32>) -> Result<Value, String> {
-    crate::background::guard(&webview)?;
-    if name.is_empty() || name.len() > 253 {
-        return Err(err("EINVAL", "Bad name"));
-    }
-    if kind == "lookup" {
-        lookup(&name, family.unwrap_or(0)).await
-    } else {
-        resolve(&kind, &name, timeout_ms.unwrap_or(5_000), tries.unwrap_or(4)).await
-    }
-}
-
 // ---------------------------------------------------------------- pinned fetch
 
 #[derive(Deserialize)]
@@ -250,25 +217,6 @@ pub async fn fetch_pinned(req: PinnedRequest, body: Vec<u8>) -> Result<Vec<u8>, 
     Ok(out)
 }
 
-/// The request's description in the `x-climbos-request` header (JSON), its body as the raw invoke body.
-#[tauri::command]
-pub async fn net_fetch_pinned(webview: Webview, request: Request<'_>) -> Result<Response, String> {
-    crate::background::guard(&webview)?;
-    let meta = request.headers().get("x-climbos-request").and_then(|v| v.to_str().ok()).ok_or_else(|| err("EINVAL", "No request"))?;
-    let meta = String::from_utf8(base64_decode(meta)).map_err(|e| err("EINVAL", e))?;
-    let req: PinnedRequest = serde_json::from_str(&meta).map_err(|e| err("EINVAL", e))?;
-    let body = match request.body() {
-        InvokeBody::Raw(b) => b.clone(),
-        _ => Vec::new(),
-    };
-    fetch_pinned(req, body).await.map(Response::new)
-}
-
-fn base64_decode(s: &str) -> Vec<u8> {
-    use base64::Engine;
-    base64::engine::general_purpose::STANDARD.decode(s).unwrap_or_default()
-}
-
 /// A shared runtime for tests.
 #[cfg(test)]
 fn rt() -> &'static tokio::runtime::Runtime {
@@ -339,14 +287,6 @@ mod tests {
         assert!(e.contains("EBLOCKED"));
         let e = rt().block_on(fetch_pinned(request("file:///etc/passwd".into(), "127.0.0.1", false, 10), Vec::new())).unwrap_err();
         assert!(e.contains("EINVAL"));
-    }
-
-    #[test]
-    fn looks_up_names_with_the_system_resolver() {
-        let v = rt().block_on(lookup("localhost", 4)).unwrap();
-        assert!(v.as_array().unwrap().iter().any(|a| a["address"] == "127.0.0.1" && a["family"] == 4));
-        let e = rt().block_on(lookup("nothing-here.invalid", 0)).unwrap_err();
-        assert!(e.contains("ENOTFOUND"));
     }
 
     /// Needs the network: run with `cargo test --lib net:: -- --ignored`.

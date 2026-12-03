@@ -31,7 +31,7 @@ use deadpool_postgres::{Manager, ManagerConfig, Object, Pool, RecyclingMethod};
 use futures_util::{pin_mut, TryStreamExt};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
-use tauri::{AppHandle, Emitter, Webview};
+use tauri::AppHandle;
 use tokio::sync::{broadcast, Mutex};
 use tokio_postgres::types::ToSql;
 use tokio_postgres::{NoTls, SimpleQueryMessage, Statement};
@@ -666,7 +666,7 @@ impl Service {
     /// A dedicated connection that LISTENs and forwards notifications; it reconnects if the server restarts.
     async fn start_listener(self: Arc<Self>, app: Option<AppHandle>, target: Target) -> Result<(), DbError> {
         let svc = self.clone();
-        let connect = move |svc: Arc<Service>, app: Option<AppHandle>, target: Target| async move {
+        let connect = move |svc: Arc<Service>, _app: Option<AppHandle>, target: Target| async move {
             let (client, mut conn) = target.config("climbos-listen").connect(NoTls).await?;
             let tx = svc.notify.clone();
             let handle = tauri::async_runtime::spawn(async move {
@@ -675,9 +675,6 @@ impl Service {
                 while let Ok(Some(msg)) = stream.try_next().await {
                     if let tokio_postgres::AsyncMessage::Notification(n) = msg {
                         let _ = tx.send((n.channel().to_string(), n.payload().to_string()));
-                        if let Some(app) = &app {
-                            let _ = app.emit_to(crate::background::LABEL, "climbos://db-notify", json!({ "channel": n.channel(), "payload": n.payload() }));
-                        }
                     }
                 }
             });
@@ -709,80 +706,6 @@ impl Service {
         });
         Ok(())
     }
-}
-
-// ---------------------------------------------------------------- the background window's commands
-
-fn err_value(e: DbError) -> Value {
-    serde_json::to_value(e).unwrap_or_else(|_| json!({ "message": "Database error" }))
-}
-
-type CmdResult<T> = Result<T, Value>;
-
-fn guard(webview: &Webview) -> CmdResult<()> {
-    crate::background::guard(webview).map_err(|m| json!({ "message": m }))
-}
-
-/// Where the database stands: `starting` (with what it's doing), `ready`, `fallback` (PGlite, with why) or `failed`.
-/// With `wait`, answers only once it's no longer starting.
-#[tauri::command]
-pub async fn db_status(webview: Webview, wait: Option<bool>) -> CmdResult<Value> {
-    guard(&webview)?;
-    if wait.unwrap_or(false) {
-        crate::postgres::wait_settled().await;
-    }
-    Ok(crate::postgres::status_json())
-}
-
-/// One statement, optionally as a role with claims or inside an open transaction: one call per request.
-#[tauri::command]
-pub async fn db_query_as(webview: Webview, req: QueryRequest) -> CmdResult<QueryResult> {
-    guard(&webview)?;
-    service().map_err(err_value)?.query(&req).await.map_err(err_value)
-}
-
-#[tauri::command]
-pub async fn db_exec(webview: Webview, sql: String, tx: Option<String>) -> CmdResult<Vec<QueryResult>> {
-    guard(&webview)?;
-    service().map_err(err_value)?.exec(&sql, tx.as_deref()).await.map_err(err_value)
-}
-
-#[tauri::command]
-pub async fn db_tx_begin(webview: Webview, role: Option<Role>, claims: Option<Value>) -> CmdResult<String> {
-    guard(&webview)?;
-    service().map_err(err_value)?.begin(role, claims.as_ref()).await.map_err(err_value)
-}
-
-#[tauri::command]
-pub async fn db_tx_query(webview: Webview, tx: String, sql: String, params: Option<Vec<Value>>, row_mode: Option<String>) -> CmdResult<QueryResult> {
-    guard(&webview)?;
-    service().map_err(err_value)?.tx_query(&tx, &sql, &params.unwrap_or_default(), row_mode.as_deref() == Some("array")).await.map_err(err_value)
-}
-
-#[tauri::command]
-pub async fn db_tx_exec(webview: Webview, tx: String, sql: String) -> CmdResult<Vec<QueryResult>> {
-    guard(&webview)?;
-    service().map_err(err_value)?.tx_exec(&tx, &sql).await.map_err(err_value)
-}
-
-#[tauri::command]
-pub async fn db_tx_commit(webview: Webview, tx: String) -> CmdResult<()> {
-    guard(&webview)?;
-    service().map_err(err_value)?.commit(&tx).await.map_err(err_value)
-}
-
-#[tauri::command]
-pub async fn db_tx_rollback(webview: Webview, tx: String) -> CmdResult<()> {
-    guard(&webview)?;
-    service().map_err(err_value)?.rollback(&tx).await.map_err(err_value)
-}
-
-/// Adds a notification channel (climbos_jobs and climbos_sync are always on); notifications arrive as the
-/// `climbos://db-notify` event, `{channel, payload}`.
-#[tauri::command]
-pub async fn db_listen(webview: Webview, channel: String) -> CmdResult<()> {
-    guard(&webview)?;
-    service().map_err(err_value)?.listen(&channel).await.map_err(err_value)
 }
 
 #[cfg(test)]

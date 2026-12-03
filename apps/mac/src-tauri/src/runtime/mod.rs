@@ -8,12 +8,8 @@
 //! - Google sign-in, the launch-time and 10-minute checks, the local person, Settings › Team;
 //! - the launch steps the launch screen shows.
 //!
-//! Which runtime holds these: [`mode`]. `rust` (the default once native PostgreSQL runs) or `window`
-//! (`CLIMBOS_SYNC_RUNTIME=window`: the background window's TypeScript, as in 1.2.x). In `rust` mode the window asks
-//! here (`rt_call`) for the team, the person, the lease and these endpoints, and passes on the launch steps it hears
-//! (`climbos://rt` events); the window goes away once every slice of Phase 3 has moved.
+//! Since 1.5.00 this is the only runtime (the background window and its TypeScript are gone).
 
-pub mod commands;
 pub mod launch;
 pub mod routes;
 
@@ -39,19 +35,10 @@ use crate::sync::crypto::{self, Team};
 use crate::sync::lan::{Lan, LanOptions, Mdns};
 use crate::sync::store::{self, p};
 
-/// Whether team sync and sign-in should run in Rust (CLIMBOS_SYNC_RUNTIME isn't "window"); [`mode`] also needs native
-/// PostgreSQL.
-pub fn wanted() -> bool {
-    std::env::var("CLIMBOS_SYNC_RUNTIME").ok().as_deref() != Some("window")
-}
-
-/// Which runtime holds team sync and sign-in: "rust" or "window".
+/// Which runtime holds team sync and sign-in: always "rust" since 1.5.00 (kept for the status the launch screen and
+/// checks read).
 pub fn mode() -> &'static str {
-    if !wanted() || !matches!(crate::postgres::status(), crate::postgres::Status::Ready) {
-        "window"
-    } else {
-        "rust"
-    }
+    "rust"
 }
 
 /// An event for the window and the interface: (topic, payload).
@@ -884,7 +871,7 @@ pub fn get() -> Option<Arc<Runtime>> {
     RUNTIME.get().cloned()
 }
 
-/// Whether the runtime is starting or started (the window waits for it in `rust` mode).
+/// Whether the runtime is starting or started.
 pub fn starting() -> bool {
     STARTING.load(Ordering::SeqCst)
 }
@@ -902,11 +889,10 @@ fn host_name() -> String {
     std::env::var("COMPUTERNAME").unwrap_or_else(|_| "Mac".into())
 }
 
-/// Starts the app's runtime once native PostgreSQL is ready (lib.rs calls this when the database has settled). Does
-/// nothing in `window` mode.
+/// Starts the app's runtime once native PostgreSQL is ready (lib.rs calls this when the database is ready).
 pub fn install(app: &tauri::AppHandle, data_dir: PathBuf) {
     let _ = DATA_DIR.set(data_dir.clone());
-    if mode() != "rust" || STARTING.swap(true, Ordering::SeqCst) {
+    if STARTING.swap(true, Ordering::SeqCst) {
         return;
     }
     let Ok(db) = crate::db::service() else {
@@ -932,18 +918,14 @@ pub fn install(app: &tauri::AppHandle, data_dir: PathBuf) {
             a1.opener().open_url(url, None::<&str>).map_err(|e| e.to_string())
         }),
         emit: Arc::new(move |topic: &str, payload: Value| {
-            use tauri::Emitter;
             // The launch screen hears the runtime's steps directly (launch.rs).
             if topic == "launch" {
                 if let Ok(p) = serde_json::from_value::<LaunchProgress>(payload.clone()) {
                     launch::on_runtime_launch(&a2, p);
                 }
             }
-            let mut v = json!({ "topic": topic });
-            if let (Some(o), Value::Object(p)) = (v.as_object_mut(), payload) {
-                o.extend(p);
-            }
-            let _ = a2.emit_to(crate::background::LABEL, "climbos://rt", v);
+            // Signed in or out: the API's caller follows (api/auth.rs reads the runtime's person).
+            let _ = topic;
         }),
         window_event: Arc::new(move |event: &str| crate::window_event(&a3, &json!({ "event": event }).to_string())),
         notify: Some(Arc::new(move |title: String, body: String, link: String| {
@@ -962,8 +944,8 @@ pub fn install(app: &tauri::AppHandle, data_dir: PathBuf) {
                 let launch_now = rt.launch();
                 let _ = RUNTIME.set(rt);
                 launch::note_started();
-                // No Node engine to serve the interface's bundle: the shell serves it on climbos:// itself.
-                if !crate::engine_running(&app) && !launch::configure_bundle(&app) {
+                // The interface's bundle on climbos:// (app_scheme.rs), with the RPC names the Rust API answers.
+                if !launch::configure_bundle(&app) {
                     log("runtime", "the interface's bundle wasn't found");
                 }
                 // Steps sent before the runtime was registered, again (the launch screen may have asked meanwhile).

@@ -4,7 +4,7 @@
 //! - `[perf] <mark> <ms>` lines on stderr: milliseconds since the shell started
 //!   (`setup`, then `page_loaded <ms> <url>` for every page the main window
 //!   finishes loading).
-//! - `CLIMBOS_PERF_NAV=<file>`: once the interface has loaded (climbos://, or 127.0.0.1 with the Node engine), the main window
+//! - `CLIMBOS_PERF_NAV=<file>`: once the interface has loaded (climbos://), the main window
 //!   follows that file. Its first line is the pause between pages in
 //!   milliseconds, the rest are paths on the web app's address, visited in turn
 //!   and round again. An empty file stops the tour (idle measurements). The
@@ -41,10 +41,9 @@ pub fn mark(name: &str) {
     }
 }
 
-/// The interface rather than the launch page: the bundle on the shell's scheme (window mode, app_scheme.rs) or the
-/// Node engine's local server (CLIMBOS_RUNTIME=node).
+/// The interface rather than the launch page: the bundle on the app's scheme (app_scheme.rs).
 fn is_interface(url: &Url) -> bool {
-    url.scheme() == crate::app_scheme::SCHEME || url.host_str() == Some("127.0.0.1")
+    url.scheme() == crate::app_scheme::SCHEME
 }
 
 /// The tour file: the pause and the paths (an empty or missing file: none).
@@ -63,7 +62,7 @@ pub fn page_loaded(webview: &tauri::Webview, url: &Url) {
     let mut shown = url.clone();
     shown.set_query(None);
     eprintln!("[perf] page_loaded {} {}", elapsed_ms(), shown);
-    // The tour starts once the interface is showing (climbos://localhost, or 127.0.0.1 with the Node engine).
+    // The tour starts once the interface is showing (climbos://localhost).
     let Ok(file) = std::env::var("CLIMBOS_PERF_NAV") else { return };
     if !is_interface(url) || TOUR.swap(true, Ordering::SeqCst) {
         return;
@@ -115,7 +114,7 @@ mod tests {
     #[test]
     fn the_tour_starts_on_the_interface_not_the_launch_page() {
         assert!(is_interface(&Url::parse("climbos://localhost/app").unwrap()));
-        assert!(is_interface(&Url::parse("http://127.0.0.1:52011/app").unwrap()));
+        assert!(!is_interface(&Url::parse("http://127.0.0.1:52011/app").unwrap()));
         assert!(!is_interface(&Url::parse("tauri://localhost").unwrap()));
     }
 }

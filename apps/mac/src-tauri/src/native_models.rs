@@ -7,7 +7,6 @@
 //!
 //! The `/__climbos/models*` routes and the search RPCs are registered with the API router (`register`).
 
-use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
@@ -15,12 +14,10 @@ use serde_json::{json, Value};
 use tauri::AppHandle;
 
 use crate::api::{ApiError, Reply, Router};
-use crate::models::catalog::ModelResult;
-use crate::query::BoxFut;
 use crate::models::manager::{
     api::{answer, Who},
     background_gate::{background_model_wait, Reading},
-    core::{Deps, GateError, GateRunInput, GateRunner, Manager, Notify},
+    core::{Deps, Manager, Notify},
     downloads::{Downloads, RealFetch},
     iso,
     service::{models_base_url, AppMachine, Machine, Service},
@@ -31,7 +28,6 @@ use crate::models::manager::{
 static OWNED: OnceLock<Vec<&'static str>> = OnceLock::new();
 static MANAGER: OnceLock<Arc<Manager>> = OnceLock::new();
 /// The quality gate running now in the window: where its progress goes (the manager's bar).
-static GATE_PROGRESS: std::sync::Mutex<Option<crate::models::manager::core::GateProgress>> = std::sync::Mutex::new(None);
 /// A save of the manager's state is scheduled (notes of use and errors are saved within a minute, as the engine did).
 static SAVE_SOON: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static COMPUTE: OnceLock<Arc<crate::compute_api::LocalCompute>> = OnceLock::new();
@@ -97,7 +93,9 @@ pub fn start(app: &AppHandle, data: PathBuf) {
         launched_at,
         updates: HfUpdates::app().ok().map(|u| Arc::new(u) as Arc<dyn crate::models::manager::core::UpdateChecker>),
         // The quality gate runs the AI features' own code, still TypeScript, in the background window (models-gate.ts).
-        gate: Some(Arc::new(WindowGate(app.clone()))),
+        // The LLM quality gate ran the AI features' TypeScript in the background window, which 1.5.00 doesn't have:
+        // new models and updates wait, staged, until it's ported (models/manager/core.rs gate_candidate).
+        gate: None,
     });
     let _ = MANAGER.set(Arc::clone(&manager));
     let m = Arc::clone(&manager);
@@ -219,55 +217,7 @@ pub fn note(params: &Value) -> Value {
     json!({ "noted": true })
 }
 
-/// `models.gate_progress {done, total, what, slow}`: the window's quality gate moving the manager's bar.
-pub fn gate_progress(params: &Value) -> Value {
-    let Some(p) = GATE_PROGRESS.lock().unwrap().clone() else { return json!({ "running": false }) };
-    let n = |k: &str| params.get(k).and_then(Value::as_u64).unwrap_or(0);
-    p(n("done"), n("total"), params.get("what").and_then(Value::as_str).unwrap_or(""), params.get("slow").and_then(Value::as_str));
-    json!({ "running": true })
-}
-
 // ------------------------------------------------------------------------------------------------ the quality gate
-
-/// The models quality gate, run by the background window (src/window/models-gate.ts) over the bridge: the AI features'
-/// own code and labelled cases are TypeScript; the language model runs in this app (`models.generate`).
-struct WindowGate(AppHandle);
-
-impl WindowGate {
-    async fn ask(&self, command: &'static str, params: Value, wait: std::time::Duration) -> Result<Value, String> {
-        let app = self.0.clone();
-        tokio::task::spawn_blocking(move || crate::background::window_request(&app, command, params, wait)).await.map_err(|e| e.to_string())?
-    }
-}
-
-impl GateRunner for WindowGate {
-    fn gated(&self) -> BoxFut<'_, Vec<String>> {
-        Box::pin(async move {
-            let v = self.ask("window.models.gated", json!({}), std::time::Duration::from_secs(60)).await.unwrap_or(Value::Null);
-            serde_json::from_value(v).unwrap_or_default()
-        })
-    }
-
-    fn run(&self, input: GateRunInput) -> BoxFut<'_, Result<BTreeMap<String, ModelResult>, GateError>> {
-        Box::pin(async move {
-            if (input.stopped)() {
-                return Err(GateError::Stopped);
-            }
-            (input.progress)(0, 1, &format!("Quality check for {}", input.name), None);
-            // The window sends its progress with `models.gate_progress` while it runs.
-            *GATE_PROGRESS.lock().unwrap() = Some(Arc::clone(&input.progress));
-            let params = json!({ "name": input.name, "tier": input.tier, "bytes": input.bytes, "params": input.params, "activeParams": input.active_params, "gguf": input.gguf.display().to_string(), "features": input.features });
-            // A gate runs every labelled example through the model: allow it hours.
-            let v = self.ask("window.models.gate", params, std::time::Duration::from_secs(6 * 3600)).await;
-            *GATE_PROGRESS.lock().unwrap() = None;
-            let v = v.map_err(GateError::Failed)?;
-            if (input.stopped)() {
-                return Err(GateError::Stopped);
-            }
-            serde_json::from_value(v).map_err(|e| GateError::Failed(format!("The quality check's answer couldn't be read: {e}")))
-        })
-    }
-}
 
 // ------------------------------------------------------------------------------------------------ routes
 
@@ -342,15 +292,8 @@ mod tests {
     }
 
     #[test]
-    fn the_window_gates_progress_moves_the_bar_and_notes_wait_for_the_manager() {
-        let seen = Arc::new(std::sync::Mutex::new(vec![]));
-        let s2 = Arc::clone(&seen);
-        *GATE_PROGRESS.lock().unwrap() = Some(Arc::new(move |done, total, what: &str, slow: Option<&str>| s2.lock().unwrap().push((done, total, what.to_string(), slow.map(str::to_string)))));
-        assert_eq!(gate_progress(&json!({ "done": 3, "total": 40, "what": "Example 3 of 39: plan explain", "slow": null })), json!({ "running": true }));
-        assert_eq!(*seen.lock().unwrap(), vec![(3, 40, "Example 3 of 39: plan explain".to_string(), None)]);
-        *GATE_PROGRESS.lock().unwrap() = None;
-        assert_eq!(gate_progress(&json!({ "done": 4 })), json!({ "running": false }));
-        // No manager in tests (PGlite, or still starting): notes are let go.
+    fn notes_wait_for_the_manager() {
+        // No manager in tests (still starting): notes are let go.
         assert_eq!(note(&json!({ "name": "qwen3.5-4b", "error": "bad" })), json!({ "noted": false }));
     }
 

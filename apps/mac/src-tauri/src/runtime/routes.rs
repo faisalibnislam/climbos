@@ -39,11 +39,8 @@ async fn answer(req: Request) -> Result<Reply, ApiError> {
     })
 }
 
-/// Registers the endpoints, unless team sync and sign-in stay in the background window (CLIMBOS_SYNC_RUNTIME=window).
+/// Registers the endpoints.
 pub fn register(r: &mut Router) {
-    if !super::wanted() {
-        return;
-    }
     for p in PATHS {
         r.any(p, answer);
     }

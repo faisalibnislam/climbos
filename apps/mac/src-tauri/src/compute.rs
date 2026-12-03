@@ -547,10 +547,6 @@ fn inject_allowed() -> bool {
     cfg!(debug_assertions) || std::env::var("CLIMBOS_COMPUTE_INJECT").as_deref() == Ok("1")
 }
 
-pub fn handles(command: &str) -> bool {
-    command.starts_with("compute.")
-}
-
 pub fn handle(command: &str, params: &Value) -> Result<Value, String> {
     let s = shared();
     match command {

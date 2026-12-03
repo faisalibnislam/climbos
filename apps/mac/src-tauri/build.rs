@@ -4,7 +4,6 @@ use std::process::Command;
 
 fn main() {
     let manifest = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap());
-    ensure_node_sidecar(&manifest);
     bake_error_tracking(&manifest);
     // The error-tracking DSN the pages' Content Security Policy names (src/api/csp.rs).
     println!("cargo:rerun-if-env-changed=CLIMBOS_SENTRY_DSN");
@@ -25,32 +24,6 @@ fn link_compiler_runtime() {
     if !dir.is_empty() && Path::new(&dir).join("libclang_rt.osx.a").exists() {
         println!("cargo:rustc-link-search=native={dir}");
         println!("cargo:rustc-link-lib=static=clang_rt.osx");
-    }
-}
-
-/// tauri-build refuses to build without the Node sidecar (bundle.externalBin). The build scripts make it with
-/// scripts/prepare-node.mjs; a bare `cargo build` makes it here with the `node` on PATH.
-fn ensure_node_sidecar(manifest: &Path) {
-    let target = env::var("TARGET").unwrap();
-    let exe = if target.contains("windows") { ".exe" } else { "" };
-    let sidecar = manifest.join(format!("binaries/node-{target}{exe}"));
-    println!("cargo:rerun-if-changed={}", sidecar.display());
-    if sidecar.exists() {
-        return;
-    }
-    // Only this Mac's own Node can be copied; another target needs that platform's Node put there by hand.
-    if env::var("HOST").as_deref() != Ok(target.as_str()) {
-        panic!("No Node sidecar for {target} at {}", sidecar.display());
-    }
-    let script = manifest.join("../scripts/prepare-node.mjs");
-    let ok = Command::new("node")
-        .arg(&script)
-        .env("TAURI_ENV_TARGET_TRIPLE", &target)
-        .status()
-        .map(|s| s.success())
-        .unwrap_or(false);
-    if !ok || !sidecar.exists() {
-        panic!("No Node sidecar at {}: run `node scripts/prepare-node.mjs` in apps/mac", sidecar.display());
     }
 }
 
