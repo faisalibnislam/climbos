@@ -33,9 +33,12 @@ pub mod github;
 pub mod gov;
 pub mod hackernews;
 pub mod phones;
+pub mod registry;
 pub mod wayback;
 #[cfg(test)]
 mod parity_tests;
+#[cfg(test)]
+mod registry_tests;
 
 pub type BoxFut<T> = Pin<Box<dyn Future<Output = T> + Send>>;
 
@@ -99,8 +102,7 @@ pub async fn run_company_sources(ctx: &SourceCtx, site: &SiteInfo, enabled: &Val
 /// city? }`); `opts` is `{ companiesHouseKey: string|null, secUserAgent: string|null, nationalRegisters?: { off,
 /// abrGuid } }`. Never fails (a failed register is a log line).
 pub async fn lookup_company_facts(ctx: &SourceCtx, company: &Value, opts: &Value) -> Value {
-    let _ = (ctx, company, opts);
-    serde_json::json!({ "facts": {}, "directors": [], "log": [] })
+    registry::lookup(ctx, company, opts).await
 }
 
 /// `findHiring(boards)` -> HiringSummary JSON, None when no board answered. `boards` is AtsBoard[].

@@ -204,6 +204,17 @@ import { githubCandidates, parseAccount, parseRepos, contributorCount, accountIs
 import { parseDomainStories, launchName, parseNamedLaunches, parseHiringThreads, parseHiringPosts, hackerNewsSignals, hackerNewsState, describeHackerNews } from "../../../../packages/leads/src/hackernews";
 import { feedLinksFromHtml, feedSignals, feedState, describeFeeds } from "../../../../packages/leads/src/feeds";
 import { applies as sourceApplies, siteInfoFromFacts } from "../../../../packages/leads/src/company-sources";
+import { employeeRange, mergeFacts } from "../../../../packages/leads/src/facts";
+import { nameSimilarity } from "../../../../packages/leads/src/company-names";
+import { pickRegisterMatch, registerCountry } from "../../../../packages/leads/src/registry-match";
+import { countryCode, gleifCountry, pickGleifMatch, formatGleifAddress, parseGleifRecord, gleifSearchPath } from "../../../../packages/leads/src/gleif";
+import { websiteVariants, wikidataQuery, parseWikidata } from "../../../../packages/leads/src/wikidata";
+import { isUkCompany, pickCompaniesHouseMatch, sicDescription, officerDisplayName, parseDirectors, parseCompaniesHouseProfile } from "../../../../packages/leads/src/companies-house";
+import { parseTickers, matchTicker, parseSubmissions } from "../../../../packages/leads/src/edgar";
+import { brregCandidates, parseBrregUnit } from "../../../../packages/leads/src/brreg";
+import { rechercheCandidates, parseRecherche } from "../../../../packages/leads/src/recherche-entreprises";
+import { prhCandidates, parsePrh } from "../../../../packages/leads/src/prh";
+import { abrCandidates, parseAbrDetails } from "../../../../packages/leads/src/abr";
 // --- end native-enrich-sources imports
 // --- end native-enrich imports
 vi.mock("@climbos/platform/mail", async () => await import("../../../../packages/platform/src/mail"));
@@ -969,6 +980,42 @@ const FUNCTIONS: Record<string, Record<string, (input: never) => unknown>> = {
     describeFeeds: (f: never[]) => describeFeeds(f),
     siteInfoFromFacts: (i: { facts: never; domain: string; company: never }) => siteInfoFromFacts(i.facts, i.domain, i.company ?? undefined),
     applies: (i: { id: never; site: never }) => sourceApplies(i.id, i.site),
+  },
+  "enrich-registry.json": {
+    employeeRange: (n: number) => employeeRange(n),
+    mergeFacts: (parts: never[]) => mergeFacts(...parts),
+    nameSimilarity: (i: [string, string]) => nameSimilarity(i[0], i[1]),
+    pickRegisterMatch: (i: { company: never; candidates: never[] }) => {
+      const m = pickRegisterMatch(i.company, i.candidates);
+      return m ? { id: (m.candidate as { id: string }).id, confidence: m.confidence, basis: m.basis } : null;
+    },
+    registerCountry: (i: { c: never; hint: string | null }) => registerCountry(i.c, i.hint),
+    countryCode: (s: string | null) => countryCode(s),
+    gleifCountry: (i: { c: never; hint: string | null }) => gleifCountry(i.c, i.hint),
+    websiteVariants: (s: string) => websiteVariants(s),
+    wikidataQuery: (s: string) => wikidataQuery(s),
+    parseWikidata: (i: { body: unknown; name: string | null; at: string }) => parseWikidata(i.body, i.name, i.at),
+    isUkCompany: (c: never) => isUkCompany(c),
+    pickCompaniesHouseMatch: (i: { company: never; items: never[] }) => pickCompaniesHouseMatch(i.company, i.items),
+    sicDescription: (s: string) => sicDescription(s),
+    officerDisplayName: (s: string) => officerDisplayName(s),
+    parseDirectors: (i: { body: unknown; number: string; max: number }) => parseDirectors(i.body, i.number, i.max),
+    parseCompaniesHouseProfile: (i: { body: unknown; at: string; confidence: number }) => parseCompaniesHouseProfile(i.body, i.at, i.confidence),
+    parseTickers: (b: unknown) => parseTickers(b),
+    matchTicker: (i: { name: string; tickers: never[] }) => matchTicker(i.name, i.tickers),
+    parseSubmissions: (i: { body: unknown; domain: string | null; at: string }) => parseSubmissions(i.body, i.domain, i.at),
+    pickGleifMatch: (i: { company: never; country: string; records: never[] }) => pickGleifMatch(i.company, i.country, i.records),
+    formatGleifAddress: (a: never) => formatGleifAddress(a),
+    parseGleifRecord: (i: { match: never; at: string; parents: never; legalFormName: string | null }) => parseGleifRecord(i.match, i.at, { parents: i.parents, legalFormName: i.legalFormName }),
+    gleifSearchPath: (i: { name: string; country: string }) => gleifSearchPath(i.name, i.country),
+    brregCandidates: (b: unknown) => brregCandidates(b).map(({ unit: _u, ...c }) => c),
+    parseBrregUnit: (i: { u: never; at: string; confidence: number }) => parseBrregUnit(i.u, i.at, i.confidence),
+    rechercheCandidates: (b: unknown) => rechercheCandidates(b).map(({ result: _r, ...c }) => c),
+    parseRecherche: (i: { r: never; at: string; confidence: number }) => parseRecherche(i.r, i.at, i.confidence),
+    prhCandidates: (b: unknown) => prhCandidates(b).map(({ company: _c, ...c }) => c),
+    parsePrh: (i: { c: never; at: string; confidence: number }) => parsePrh(i.c, i.at, i.confidence),
+    abrCandidates: (b: unknown) => abrCandidates(b),
+    parseAbrDetails: (i: { d: never; at: string; confidence: number }) => parseAbrDetails(i.d, i.at, i.confidence),
   },
   // --- end native-enrich-sources
   // --- end native-enrich
