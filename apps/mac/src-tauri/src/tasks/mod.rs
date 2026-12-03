@@ -62,6 +62,7 @@ pub mod social;
 // --- native-enrich: enrichment, contact finding, email checks and company profiles.
 pub mod leads;
 pub mod enrich_sources;
+pub mod profiles;
 // --- end native-enrich
 
 #[cfg(test)]
