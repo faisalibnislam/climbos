@@ -238,7 +238,7 @@ fn lead_search_and_enrichment_run_as_the_window() {
         let id = saved[0]["id"].clone();
         let r = call(&s, "leads.enrich", vec![json!([id])]).await;
         assert_eq!(r, json!({ "done": 1, "failed": 0, "skipped": 0 }));
-        let runs = kit.owner("select trigger, status from public.enrichment_runs where company_id = $1::uuid", &[id.clone()]).await;
+        let runs = kit.owner("select trigger, status from public.enrichment_runs where company_id = $1::uuid", std::slice::from_ref(&id)).await;
         assert_eq!(runs, vec![json!({ "trigger": "bulk", "status": "done" })]);
         assert!(http.requests().iter().any(|r| r.url.starts_with("https://sourire.example") || r.url.starts_with("https://www.sourire.example")));
         assert_eq!(kit.owner("select enriched_at is not null as e from public.companies where id = $1::uuid", &[id]).await[0]["e"], json!(true));

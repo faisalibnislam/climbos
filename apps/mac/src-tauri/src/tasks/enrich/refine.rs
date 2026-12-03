@@ -338,8 +338,10 @@ pub fn contact_seniority(s: Option<&str>) -> Option<&'static str> {
 }
 
 /// e5 vectors kept per model version (TitleClassifier and IndustryClassifier keep theirs for the app's life).
-fn vectors_for(kind: &str, models: &dyn CleanModels, texts: impl FnOnce() -> Vec<String>) -> Result<Arc<Vec<Vec<f32>>>, String> {
-    static V: OnceLock<Mutex<HashMap<String, Arc<Vec<Vec<f32>>>>>> = OnceLock::new();
+type Vectors = Arc<Vec<Vec<f32>>>;
+
+fn vectors_for(kind: &str, models: &dyn CleanModels, texts: impl FnOnce() -> Vec<String>) -> Result<Vectors, String> {
+    static V: OnceLock<Mutex<HashMap<String, Vectors>>> = OnceLock::new();
     let key = format!("{kind}:{}", models.versions().embed.unwrap_or_default());
     let cache = V.get_or_init(Default::default);
     if let Some(v) = cache.lock().unwrap_or_else(|e| e.into_inner()).get(&key) {
