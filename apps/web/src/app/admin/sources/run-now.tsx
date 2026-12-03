@@ -82,7 +82,7 @@ export function RunNow({ sourceId, name, blocked, canChange }: { sourceId: strin
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <Button size="sm" variant="secondary" onClick={onRun} pending={pending} disabled={going || !!reason || pending}>
+        <Button size="sm" variant="secondary" aria-label={`Run now for ${name}`} onClick={onRun} pending={pending} disabled={going || !!reason || pending}>
           Run now
         </Button>
         {going && !mine ? (

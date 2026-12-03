@@ -18,6 +18,7 @@ export function Disclosure({
   summaryClassName = "",
   panelClassName = "",
   chevron = true,
+  "aria-label": ariaLabel,
 }: {
   summary: ReactNode;
   children: ReactNode;
@@ -31,10 +32,13 @@ export function Disclosure({
   panelClassName?: string;
   /** Show the rotating chevron before the summary. */
   chevron?: boolean;
+  /** A fuller name for the summary row when several rows say the same thing ("Add the key" for each source). */
+  "aria-label"?: string;
 }) {
   return (
     <Collapsible.Root defaultOpen={defaultOpen} open={open} onOpenChange={(o) => onOpenChange?.(o)} className={`group/disclosure ${className}`}>
       <Collapsible.Trigger
+        aria-label={ariaLabel}
         className={`flex w-full cursor-pointer select-none items-center gap-1.5 rounded-chip text-left outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-sage ${summaryClassName}`}
       >
         {chevron ? (
