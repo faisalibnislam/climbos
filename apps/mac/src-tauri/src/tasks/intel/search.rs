@@ -472,6 +472,12 @@ impl WebSearch<'_> {
 
     /// One search (live), from the cache when it has the answer: raw results as JSON.
     pub async fn run(&self, kind: Kind, query: &str, purpose: &str) -> Result<Vec<Value>, SearchFail> {
+        self.run_with(kind, query, purpose, None).await.map(|(v, _)| v)
+    }
+
+    /// [`WebSearch::run`] with an extra cap on live searches (a manual run's allowance: `allowanceMeter`'s `left`),
+    /// telling a live (metered) answer from a cached one.
+    pub async fn run_with(&self, kind: Kind, query: &str, purpose: &str, extra_left: Option<f64>) -> Result<(Vec<Value>, bool), SearchFail> {
         let providers = self.providers();
         if providers.is_empty() {
             return Err(SearchFail::Failed("Web search isn't set up (Admin › API keys: Serper, Brave Search or DataForSEO).".into()));
@@ -482,16 +488,16 @@ impl WebSearch<'_> {
         if let Some(h) = &hit {
             let pending = h["value"]["pending"].as_str();
             if let (None, Some(results)) = (pending, h["value"]["results"].as_array()) {
-                return Ok(results.clone());
+                return Ok((results.clone(), false));
             }
             if let (Some(id), Some(login)) = (pending, &self.keys.dataforseo) {
                 if let Ok(Some(ready)) = dataforseo_get(self.http, login, kind, id).await {
                     self.cache_set(&key, kind, query, "dataforseo", json!({ "results": ready }), ttl).await;
-                    return Ok(ready);
+                    return Ok((ready, false));
                 }
             }
         }
-        if self.left(purpose).await.map_err(|e| SearchFail::Failed(e.message))? < 1.0 {
+        if self.left(purpose).await.map_err(|e| SearchFail::Failed(e.message))?.min(extra_left.unwrap_or(f64::INFINITY)) < 1.0 {
             return Err(SearchFail::Budget);
         }
         let now = (self.now)();
@@ -509,7 +515,7 @@ impl WebSearch<'_> {
                         .await
                         .map_err(|e| SearchFail::Failed(e.message))?;
                     self.cache_set(&key, kind, query, p, json!({ "results": results }), ttl).await;
-                    return Ok(results);
+                    return Ok((results, true));
                 }
                 Err(e) => last = e,
             }

@@ -250,6 +250,14 @@ import { enrichmentSentence, planEnrichmentWrite } from "../../../../packages/le
 import { hunterStatus } from "../../../../packages/leads/src/intel-sources/hunter";
 import { providerStatus } from "../../../../packages/leads/src/intel-sources/email-providers";
 // --- end native-enrich-core imports
+// --- native-enrich-manual: enrich_now and intent_check_now's pure parts (manual-run.json).
+import {
+  ageDays as manualAgeDays, buildEstimate as manualBuildEstimate, CallAllowance as ManualCallAllowance, estimateRows as manualEstimateRows, freshText as manualFreshText, isFresh as manualIsFresh,
+  outcome as manualOutcome, paidLine as manualPaidLine, paidOffText as manualPaidOffText, providerList as manualProviderList, readManualPayload, refusalText as manualRefusalText, runSentence as manualRunSentence,
+  totalsOf as manualTotalsOf, uuids as manualUuids, type Estimate as ManualEstimate, type ManualKind, type PaidCalls as ManualPaidCalls, type PaidProvider as ManualPaidProvider, type PartKey as ManualPartKey,
+  type ProviderBudget as ManualProviderBudget, type TargetResult as ManualTargetResult, type OutcomeStatus as ManualOutcomeStatus,
+} from "../../../../packages/leads/src/manual-run";
+// --- end native-enrich-manual imports
 vi.mock("@climbos/platform/mail", async () => await import("../../../../packages/platform/src/mail"));
 import { eligibility, idempotencyKey, render, schedule, sendGuard, unsubscribeHeaders, unsubscribeToken, type Contact, type Journey, type Step } from "../../../../packages/messaging/src/index";
 
@@ -1160,6 +1168,32 @@ const FUNCTIONS: Record<string, Record<string, (input: never) => unknown>> = {
     siteTopicText: (f: never) => siteTopicText(f),
   },
   // --- end native-enrich-core
+  // --- native-enrich-manual
+  "manual-run.json": {
+    ageDays: (i: { at: string | null; now: number }) => manualAgeDays(i.at, i.now),
+    isFresh: (i: { part: ManualPartKey; at: string | null; now: number; force: boolean }) => manualIsFresh(i.part, i.at, i.now, i.force),
+    freshText: (i: { part: ManualPartKey; days: number | null }) => manualFreshText(i.part, i.days),
+    paidOffText: (part: ManualPartKey) => manualPaidOffText(part),
+    providerList: (p: ManualPaidProvider[]) => manualProviderList(p),
+    outcome: (i: { part: ManualPartKey; status: ManualOutcomeStatus; text: string | null; days: number | null }) => manualOutcome(i.part, i.status, i.text ?? undefined, i.days),
+    estimateRows: (i: { calls: ManualPaidCalls; budgets: ManualProviderBudget[] }) => manualEstimateRows(i.calls, i.budgets),
+    refusalText: (i: { calls: ManualPaidCalls; budgets: ManualProviderBudget[] }) => manualRefusalText(manualEstimateRows(i.calls, i.budgets).rows),
+    buildEstimate: (i: { targets: number; toRun: number; fresh: number; calls: ManualPaidCalls; budgets: ManualProviderBudget[] }) => manualBuildEstimate(i),
+    callAllowance: (i: { limits: ManualPaidCalls; ops: [string, ManualPaidProvider, number][] }) => {
+      const a = new ManualCallAllowance(i.limits);
+      const out = i.ops.map(([op, p, n]) => (op === "take" ? a.take(p, n) : op === "back" ? (a.giveBack(p, n), null) : a.remaining(p)));
+      return { out, used: a.used() };
+    },
+    totalsOf: (items: ManualTargetResult[]) => manualTotalsOf(items),
+    paidLine: (i: { paid: ManualPaidCalls; bought: string[] }) => manualPaidLine(i.paid, i.bought),
+    runSentence: (i: { kind: ManualKind; items: ManualTargetResult[]; cancelled: boolean; done: number | null; paidLine: string | null }) =>
+      manualRunSentence(i.kind, manualTotalsOf(i.items), { cancelled: i.cancelled, ...(i.done !== null ? { done: i.done } : {}), ...(i.paidLine !== null ? { paidLine: i.paidLine } : {}) }),
+    readManualPayload: (p: Record<string, unknown>) => readManualPayload(p),
+    uuids: (raw: unknown) => manualUuids(raw),
+    estimateSentence: (i: { kind: ManualKind; e: ManualEstimate }) => estimateSentenceForParity(i.kind, i.e),
+    nameParts: (c: { full_name: string | null; first_name: string | null; last_name: string | null }) => namePartsForParity(c),
+  },
+  // --- end native-enrich-manual
   "notification-emails.json": {
     notificationEmail: (i: { title: string; body: string | null; link: string | null; name: string | null; appUrl: string }) =>
       notificationEmail({ id: "x", user_id: "u", kind: "k", email: "a@b.test", title: i.title, body: i.body, link: i.link, name: i.name }, i.appUrl),
@@ -1185,6 +1219,18 @@ function sentenceAroundForParity(text: string, at: number, max = 220): string {
   return text.slice(start, Math.min(end, start + max)).trim();
 }
 // --- end native-enrich-profiles helpers
+// --- native-enrich-manual helpers: copies of apps/worker/src/tasks/manual-run.ts's private estimateSentence and nameParts.
+function estimateSentenceForParity(kind: ManualKind, e: ManualEstimate): string {
+  const what = kind === "enrich" ? "enrich" : "check";
+  const n = (x: number) => x.toLocaleString("en-GB");
+  return e.toRun === 0 ? `Everything is fresh: nothing to ${what}. Tick "Force everything" to run it anyway.` : `${n(e.toRun)} of ${n(e.targets)} to ${what}${e.fresh ? `, ${n(e.fresh)} ${e.fresh === 1 ? "part" : "parts"} still fresh` : ""}.`;
+}
+function namePartsForParity(c: { full_name: string | null; first_name: string | null; last_name: string | null }) {
+  const full = (c.full_name ?? [c.first_name, c.last_name].filter(Boolean).join(" ")).trim();
+  const [first, ...rest] = full.split(/\s+/);
+  return { first: c.first_name ?? first ?? "", last: c.last_name ?? (rest.length ? rest.join(" ") : null), full };
+}
+// --- end native-enrich-manual helpers
 
 describe("Rust task parity fixtures", () => {
   it("every fixture file has its TypeScript functions", () => {
