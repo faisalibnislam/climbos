@@ -19,6 +19,8 @@ use tauri::{AppHandle, Manager, RunEvent, Url};
 mod alerts;
 // climbOS's API in Rust: the climbos:// endpoints, caller auth, the job runner (api/, native-api).
 pub mod api;
+// Keeps macOS from napping the app while work the person started runs (NSProcessInfo activity).
+pub mod activity;
 mod app_feel;
 mod app_scheme;
 mod compute;
