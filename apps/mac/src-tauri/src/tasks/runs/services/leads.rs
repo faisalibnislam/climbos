@@ -3,17 +3,13 @@
 //! and merge_contacts, deals, create_outreach_batch and request_outreach_approval, partners and tracked links. Writes run
 //! as the person who started the run, so RLS and every function's own checks apply.
 //!
-//! Lead search and enrichment go through the climbOS Directory on this Mac (crate::directory), not the window's map
-//! and web readers:
-//! - leads.search reads the shared 7-day lead-search cache first (worker_cache, the key the lead_search job writes),
-//!   so a search the window already ran answers the same; otherwise it searches the Directory's merged companies for
-//!   the kind of business (industry or name) in the place (city, state or country), businesses with reachable people
-//!   first, shaped as @climbos/leads Company with source kind "directory". It doesn't write the cache: the Find page's
-//!   cached answers stay the map search's. Without a Directory (or with an empty one) it finds nothing and says why.
-//! - leads.enrich adds each company's best Directory people (at its domain, with an email, senior first, suppressed
-//!   and region-blocked people left out, at most three) as contacts through directory_add_to_leads as the run's
-//!   starter (the Directory's own monthly cap and rules). A company with no domain, or nobody in the Directory, is left
-//!   for later ("skipped"); a refusal or error counts as failed. Nothing is bought or sent.
+//! Lead search and enrichment run as the window's did (playbook-services.ts):
+//! - leads.search is lead-search.ts searchCached (enrich_sources/lead_search.rs search_cached): the shared 7-day
+//!   lead-search cache first, else OpenStreetMap, Overture (on the Directory's DuckDB, when this Mac has it), the
+//!   public registers and the workspace's discovery search, the answer kept for 7 days when it found anything.
+//! - leads.enrich is enrichOneCompany (enrich/task.rs enrich_one_company) per company with trigger "bulk", the
+//!   workspace's paid-lookup setting and monthly cap (loadPaidBudget), politely: three at a time, one company per
+//!   domain at a time with a gap between them.
 //!
 //! Nothing here sends: outreach.createBatch and outreach.requestApproval make the batch and ask for approval; the
 //! outreach engine sends only what a person approved.
@@ -33,8 +29,6 @@ use crate::tasks::runs::types::OnProgress;
 pub const ENRICH_GAP_MS: u64 = 5_000;
 /// bulk-enrich.ts BULK_CONCURRENCY.
 pub const ENRICH_CONCURRENCY: usize = 3;
-/// People added per company by enrichment.
-pub const PEOPLE_PER_COMPANY: usize = 3;
 
 const ROLE_RANK: &str = "case p.seniority when 'owner' then 0 when 'director' then 1 when 'manager' then 2 else 3 end";
 
@@ -582,136 +576,70 @@ async fn company_facts(s: &DbServices, ids: &[String]) -> Result<Value, String> 
         .collect::<Vec<_>>()))
 }
 
-// ---------------------------------------------------------------- the Directory
+// ---------------------------------------------------------------- lead search and enrichment
 
-const NO_DIRECTORY: &str = "The climbOS Directory isn't set up on this Mac, so Find had no businesses to search.";
-const EMPTY_DIRECTORY: &str = "The climbOS Directory has no businesses yet. Import people into it first.";
-
+/// leads.search: searchCached, the first `limit` companies and its notice.
 async fn search(s: &DbServices, q: &Value, progress: Option<OnProgress>) -> Result<Value, String> {
     let (category, place) = (sc::s(q, "category").to_string(), sc::s(q, "place").to_string());
-    let limit = q.get("limit").and_then(Value::as_f64).unwrap_or(0.0).max(0.0) as usize;
-    let key = lead_search_cache_key(&category, &place);
-    if let Some(hit) = s.service_rows("select value from public.worker_cache where key = $1 and expires_at > now()", &[json!(key)]).await?.into_iter().next().map(|r| r["value"].clone()).filter(|v| !v.is_null()) {
-        let companies: Vec<Value> = sc::arr(&hit, "companies").iter().take(limit).cloned().collect();
-        let mut out = json!({ "companies": companies });
-        if let Some(n) = hit.get("notice").and_then(Value::as_str) {
-            out["notice"] = json!(n);
+    let limit = q.get("limit").and_then(Value::as_f64).map(|l| l.max(0.0) as usize);
+    let find = match &s.find {
+        Some(f) => f.clone(),
+        None => crate::tasks::enrich_sources::lead_search::find_deps(&s.task, s.ws()).await,
+    };
+    let report: crate::tasks::enrich_sources::lead_search::FindProgress = Arc::new(move |stage: &str, detail: Option<&str>, _percent: Option<f64>| {
+        if let Some(p) = &progress {
+            p(json!(match detail {
+                Some(d) if !d.is_empty() => format!("{}: {d}", stage.to_lowercase()),
+                _ => stage.to_lowercase(),
+            }));
         }
-        return Ok(out);
+    });
+    let r = crate::tasks::enrich_sources::lead_search::search_cached(&s.task, &find, &category, &place, &report).await?;
+    let companies: Vec<Value> = sc::arr(&r, "companies").iter().take(limit.unwrap_or(usize::MAX)).cloned().collect();
+    let mut out = json!({ "companies": companies });
+    if let Some(n) = r.get("notice").filter(|n| !n.is_null()) {
+        out["notice"] = n.clone();
     }
-    let Some(dir) = s.directory() else { return Ok(json!({ "companies": [], "notice": NO_DIRECTORY })) };
-    if let Some(p) = &progress {
-        p(json!("searching the Directory"));
-    }
-    let found = tauri::async_runtime::spawn_blocking(move || directory_companies(&dir, &category, &place, limit)).await.map_err(|e| e.to_string())??;
-    Ok(found)
+    Ok(out)
 }
 
-/// Directory companies of a kind in a place, as Find results: `{ companies, notice? }`.
-pub fn directory_companies(dir: &crate::directory::LocalDirectory, category: &str, place: &str, limit: usize) -> Result<Value, String> {
-    use climbos_directory::local::sql::lit;
-    let companies = dir.model.companies.sql();
-    let any = crate::directory::search::with_conn(dir, &[], |c| c.rows(&format!("select count(*)::bigint as n from {companies}"), &[]))?;
-    if any.first().and_then(|r| r.get("n")).and_then(Value::as_i64).unwrap_or(0) == 0 {
-        return Ok(json!({ "companies": [], "notice": EMPTY_DIRECTORY }));
-    }
-    let cat = sc::trim(category).to_lowercase();
-    let parts: Vec<String> = place.split(',').map(|p| sc::trim(p).to_lowercase()).filter(|p| !p.is_empty()).collect();
-    let mut conds: Vec<String> = vec![];
-    if !cat.is_empty() {
-        conds.push(format!("(contains(lower(coalesce(industry, '')), {c}) or contains(lower(coalesce(name, '')), {c}))", c = lit(&cat)));
-    }
-    if let Some(first) = parts.first() {
-        conds.push(format!("(lower(city) = {p} or lower(state) = {p} or lower(country) = {p})", p = lit(first)));
-    }
-    if let Some(region) = parts.get(1) {
-        conds.push(format!("(lower(state) = {p} or lower(country) = {p})", p = lit(region)));
-    }
-    let wh = if conds.is_empty() { "true".to_string() } else { conds.join(" and ") };
-    let sql = format!(
-        "select key, name, domain, website, phone, city, state, country, industry from {companies}
-         where name is not null and coalesce(visible_people, 0) > 0 and {wh}
-         order by coalesce(visible_people, 0) desc, lower(name), key limit {limit}"
-    );
-    let rows = crate::directory::search::with_conn(dir, &[], |c| c.rows(&sql, &[]))?;
-    let out: Vec<Value> = rows
-        .iter()
-        .map(|r| {
-            let domain = r.get("domain").and_then(Value::as_str).filter(|d| !d.is_empty());
-            let website = r.get("website").and_then(Value::as_str).filter(|w| !w.is_empty()).map(String::from).or_else(|| domain.map(|d| format!("https://{d}")));
-            json!({
-                "name": r["name"], "website": website, "domain": domain, "phone": r.get("phone").cloned().unwrap_or(Value::Null), "email": null, "address": null,
-                "city": r.get("city").cloned().unwrap_or(Value::Null), "postcode": null, "country": r.get("country").cloned().unwrap_or(Value::Null), "lat": null, "lon": null,
-                "category": r.get("industry").and_then(Value::as_str).filter(|i| !i.is_empty()).map(String::from).unwrap_or_else(|| category.to_string()),
-                "source": { "kind": "directory", "id": r["key"] },
-            })
-        })
-        .collect();
-    Ok(json!({ "companies": out }))
-}
-
+/// leads.enrich: enrichOneCompany for each company, politeMap'd by domain; `{ done, failed, skipped }`.
 async fn enrich(s: &DbServices, company_ids: &[String], progress: Option<OnProgress>) -> Result<Value, String> {
+    use crate::tasks::enrich::task::{enrich_one_company, load_paid_budget, EnrichOneOpts, PaidBudget};
     if company_ids.is_empty() {
         return Ok(json!({ "done": 0, "failed": 0, "skipped": 0 }));
     }
     let rows = s.service_rows("select id, website, domain from public.companies where workspace_id = $1 and id = any($2::uuid[])", &[json!(s.ws()), json!(company_ids)]).await?;
+    let (allow, budget) = {
+        let mut q = s.db.as_service().await.map_err(|e| e.message)?;
+        let b = load_paid_budget(&q, s.ws(), s.enrich.paid_cost_credits).await.map_err(|e| e.message)?;
+        q.commit().await.map_err(|e| e.message)?;
+        b
+    };
+    let budget = Arc::new(std::sync::Mutex::new(budget));
     let total = rows.len();
-    let dir = s.directory();
-    let (mut done, mut failed, mut skipped) = (0usize, 0usize, 0usize);
-    for (i, c) in rows.iter().enumerate() {
-        let domain = host(c.get("domain").and_then(Value::as_str)).or_else(|| website_host(c.get("website").and_then(Value::as_str)));
-        match (&dir, domain) {
-            (Some(dir), Some(domain)) => {
-                let (dir, ws, user) = (dir.clone(), s.ws().to_string(), s.run.user_id.clone());
-                match tauri::async_runtime::spawn_blocking(move || add_people(&dir, &ws, &user, &domain)).await.map_err(|e| e.to_string())? {
-                    Ok(0) => skipped += 1,
-                    Ok(_) => done += 1,
-                    Err(e) => {
-                        s.log.warn("playbook enrichment through the Directory failed", Some(json!({ "company_id": c["id"], "error": e })));
-                        failed += 1;
-                    }
-                }
+    let finished = std::sync::atomic::AtomicUsize::new(0);
+    let key_of = |c: &Value| {
+        let d = c["domain"].as_str().filter(|d| !d.is_empty()).map(str::to_string);
+        d.or_else(|| c["website"].as_str().filter(|w| !w.is_empty()).map(crate::tasks::enrich::emails::host_of)).unwrap_or_else(|| c["id"].as_str().unwrap_or("").to_string()).to_lowercase()
+    };
+    let results = crate::tasks::manual::polite_map(&rows, key_of, ENRICH_CONCURRENCY, s.enrich_gap_ms, crate::tasks::intel::sources::real_sleep(), || false, |i: usize| {
+        let (c, budget, finished, progress) = (&rows[i], budget.clone(), &finished, &progress);
+        async move {
+            let mut o = EnrichOneOpts::new("bulk", allow, PaidBudget::default());
+            o.budget = budget;
+            o.request_id = s.run.request_id.clone();
+            o.requested_by = Some(s.run.user_id.clone());
+            let r = enrich_one_company(&s.task, &s.enrich, s.ws(), c["id"].as_str().unwrap_or(""), o).await;
+            let f = finished.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+            if let Some(p) = progress {
+                p(json!([f, total]));
             }
-            _ => skipped += 1,
+            r.ok
         }
-        if let Some(p) = &progress {
-            p(json!([i + 1, total]));
-        }
-    }
-    Ok(json!({ "done": done, "failed": failed, "skipped": skipped }))
+    })
+    .await;
+    let done = results.iter().filter(|r| **r == Some(true)).count();
+    let skipped = results.iter().filter(|r| r.is_none()).count();
+    Ok(json!({ "done": done, "failed": results.len() - done - skipped, "skipped": skipped }))
 }
-
-fn website_host(w: Option<&str>) -> Option<String> {
-    let w = w.filter(|w| !w.is_empty())?;
-    let full = if w.contains("://") { w.to_string() } else { format!("https://{w}") };
-    url::Url::parse(&full).ok().and_then(|u| u.host_str().map(|h| h.to_lowercase())).map(|h| h.strip_prefix("www.").map(String::from).unwrap_or(h))
-}
-
-/// Adds the best Directory people at `domain` to the workspace's leads as `user`: how many are now contacts there
-/// (added, or already contacts).
-pub fn add_people(dir: &crate::directory::LocalDirectory, ws: &str, user: &str, domain: &str) -> Result<usize, String> {
-    use climbos_directory::local::sql::lit;
-    use crate::directory::rpc::{suppressed, EmailOf};
-    let sql = format!(
-        "select id, email, email_domain from {} where company_domain = {} and email is not null and email_status <> 'invalid' and not coalesce(region_blocked, false)
-         order by case lower(coalesce(seniority, '')) when 'owner' then 0 when 'founder' then 0 when 'c_suite' then 1 when 'executive' then 1 when 'vp' then 2 when 'director' then 2 when 'head' then 3 when 'manager' then 4 else 5 end,
-           case email_status when 'valid' then 0 when 'unverified' then 1 else 2 end, id
-         limit 20",
-        dir.store.visible_sql(),
-        lit(&domain.to_lowercase())
-    );
-    let people = crate::directory::rpc::duck_rows(dir, &sql, &[]).map_err(|e| e.message.to_string())?;
-    if people.is_empty() {
-        return Ok(0);
-    }
-    let blocked = suppressed(&dir.pg, ws, &people.iter().map(EmailOf::of).collect::<Vec<_>>()).map_err(|e| e.message.to_string())?;
-    let ids: Vec<i64> = people.iter().filter(|p| p.get("email").and_then(Value::as_str).is_some_and(|e| !blocked.contains(e))).filter_map(|p| p.get("id").and_then(Value::as_i64)).take(PEOPLE_PER_COMPANY).collect();
-    if ids.is_empty() {
-        return Ok(0);
-    }
-    let caller = crate::directory::types::Caller { role: crate::db::Role::Authenticated, claims: json!({ "sub": user, "role": "authenticated" }) };
-    let r = crate::directory::search::add_to_leads(dir, &json!({ "ws": ws, "people": ids }), &caller).map_err(|e| e.message.to_string())?;
-    Ok((crate::tasks::js::number(r.get("added")).max(0.0) + crate::tasks::js::number(r.get("already")).max(0.0)) as usize)
-}
-
-pub type Directory = Arc<crate::directory::LocalDirectory>;

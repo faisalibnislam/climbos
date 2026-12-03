@@ -4,7 +4,7 @@
 //! workspace use the service role with a workspace filter.
 //!
 //! Calls go by their TypeScript path ("leads.search"); each area's module answers its own:
-//! - leads.rs: leads, pipeline, outreach, partners (lead search and enrichment through the Directory);
+//! - leads.rs: leads, pipeline, outreach, partners (lead search: OpenStreetMap and Overture with the 7-day cache; enrichment: enrichOneCompany);
 //! - journeys.rs: journeys;
 //! - pages.rs: pages, commerce;
 //! - site.rs: site, searchConsole;
@@ -17,7 +17,6 @@ pub mod leads;
 pub mod pages;
 pub mod site;
 
-use std::path::PathBuf;
 use std::sync::Arc;
 
 use serde_json::{json, Value};
@@ -48,9 +47,12 @@ pub struct DbDeps {
     pub ai: Arc<dyn RunAi>,
     /// The app's public address, for referral links and landing pages (APP_URL, else https://climbos.app).
     pub app_url: String,
-    /// The app's data folder: the Directory (lead search and enrichment) lives there. None: no Directory (tests,
-    /// a Mac that has none), so lead search finds nothing and enrichment skips.
-    pub data_dir: Option<PathBuf>,
+    /// The job's context (lead search and enrichment run as the lead_search and enrich_company jobs do).
+    pub task: crate::tasks::TaskCtx,
+    /// Enrichment's settings (EnrichDeps).
+    pub enrich: crate::tasks::enrich::EnrichCfg,
+    /// The lead finder's sources (None: from the environment, as lead_search builds them).
+    pub find: Option<crate::tasks::enrich_sources::lead_search::FindDeps>,
     /// Enrichment politeness between requests to one domain (tests set zero).
     pub enrich_gap_ms: u64,
 }
@@ -90,12 +92,6 @@ impl DbServices {
         let rows = tx.query(sql, params).await.map_err(|e| e.message)?;
         tx.commit().await.map_err(|e| e.message)?;
         Ok(rows)
-    }
-
-    /// The Directory on this Mac, when it has one.
-    pub fn directory(&self) -> Option<Arc<crate::directory::LocalDirectory>> {
-        let dir = self.data_dir.as_ref()?;
-        crate::directory::LocalDirectory::get(dir).ok()
     }
 
     /// playbookServices' sender(): the business as outreach signs it.
@@ -138,7 +134,7 @@ impl Services for DbServices {
 }
 
 /// Test help for each area's database tests: services on a temporary cluster as `user` in `ws` for run `run_id`, with
-/// the writers `ai` (FakeAi below answers from a closure) and no Directory unless `data_dir` is given.
+/// the writers `ai` (FakeAi below answers from a closure) and lead search through `find` (None: the environment's sources).
 #[cfg(test)]
 pub mod testing {
     use std::sync::Arc;
@@ -154,6 +150,22 @@ pub mod testing {
 
     pub struct FakeAi(pub Answer);
 
+    /// Enrichment with nothing reaching a mail server, the team ledger or a paid provider.
+    pub fn enrich_cfg() -> crate::tasks::enrich::EnrichCfg {
+        use crate::tasks::enrich::verify::Mx;
+        crate::tasks::enrich::EnrichCfg {
+            paid_cost_credits: 1.0,
+            relay: Arc::new(crate::api::budget::RelayBudget::new(Arc::new(|| None), Arc::new(String::new))),
+            resolver: Arc::new(|_d: String| Box::pin(async { Mx::NoDomain })),
+            hooks: Default::default(),
+            known_website_online: false,
+            bc_poll_ms: 0,
+            reacher_backoff_ms: [0; 4],
+            poll_ms: 0,
+            now: crate::tasks::enrich::real_now(),
+        }
+    }
+
     impl RunAi for FakeAi {
         fn write(&self, kind: &str, input: Value) -> BoxFuture<Value> {
             let v = (self.0)(kind, &input);
@@ -161,7 +173,7 @@ pub mod testing {
         }
     }
 
-    pub fn services(ctx: &crate::tasks::TaskCtx, ws: &str, user: &str, run_id: &str, ai: Arc<dyn RunAi>, data_dir: Option<std::path::PathBuf>) -> DbServices {
+    pub fn services(ctx: &crate::tasks::TaskCtx, ws: &str, user: &str, run_id: &str, ai: Arc<dyn RunAi>, find: Option<crate::tasks::enrich_sources::lead_search::FindDeps>) -> DbServices {
         DbServices(Arc::new(DbDeps {
             db: ctx.db.clone(),
             http: ctx.http.clone(),
@@ -170,7 +182,9 @@ pub mod testing {
             run: RunIdentity { workspace_id: ws.into(), user_id: user.into(), run_id: run_id.into(), request_id: None },
             ai,
             app_url: "https://climbos.app".into(),
-            data_dir,
+            task: ctx.clone(),
+            enrich: enrich_cfg(),
+            find,
             enrich_gap_ms: 0,
         }))
     }

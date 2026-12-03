@@ -287,8 +287,17 @@ pub fn set_news_hooks(name: &str, hooks: NewsHooks) {
     h.push((name.to_string(), Arc::new(hooks)));
 }
 
+/// A manual run's allowance on top of the workspace's monthly searches (manual-run.ts allowanceMeter): what's left,
+/// and one live search taken.
+pub trait NewsAllowance: Send + Sync {
+    fn remaining(&self) -> f64;
+    fn take(&self);
+}
+
 pub struct News {
     pub search_on: bool,
+    /// The manual run's allowance (None: only the workspace's month).
+    pub allowance: Option<Arc<dyn NewsAllowance>>,
     pub keys: SearchKeys,
     /// The team's ledger (None: the app's).
     pub relay: Option<Arc<RelayBudget>>,
@@ -308,7 +317,7 @@ impl News {
             SearchKeys::default()
         };
         #[allow(unused_mut)]
-        let mut news = News { search_on, keys, relay: None, model: app_model(), sleep: deps.sleep.clone(), now: deps.now.clone(), queue_wait_ms: QUEUE_WAIT_MS, poll_ms: QUEUE_POLL_MS };
+        let mut news = News { search_on, keys, allowance: None, relay: None, model: app_model(), sleep: deps.sleep.clone(), now: deps.now.clone(), queue_wait_ms: QUEUE_WAIT_MS, poll_ms: QUEUE_POLL_MS };
         #[cfg(test)]
         if let Some(h) = ctx.env.get(TEST_HOOKS_ENV).and_then(|n| HOOKS.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|(k, _)| *k == n).map(|(_, h)| h.clone())) {
             news.relay = h.relay.clone();
@@ -317,6 +326,18 @@ impl News {
             news.poll_ms = h.poll_ms;
         }
         Ok(news)
+    }
+
+    /// The meter's `left` within the run's allowance.
+    fn capped(&self, left: f64) -> f64 {
+        self.allowance.as_ref().map_or(left, |a| left.min(a.remaining()))
+    }
+
+    /// The meter's `record`: one search taken from the run's allowance.
+    fn took(&self) {
+        if let Some(a) = &self.allowance {
+            a.take();
+        }
     }
 
     fn relay(&self) -> Arc<RelayBudget> {
@@ -349,7 +370,7 @@ impl News {
                 }
             }
         }
-        if w.searches_left_for("news").await.map_err(|e| NewsFail::Failed(e.message))? < 1.0 {
+        if self.capped(w.searches_left_for("news").await.map_err(|e| NewsFail::Failed(e.message))?) < 1.0 {
             return Err(NewsFail::Budget);
         }
         let now = (self.now)();
@@ -369,6 +390,7 @@ impl News {
             match r {
                 Ok((results, _)) => {
                     // As the TypeScript: the meter failing is that provider failing.
+                    self.took();
                     if let Err(e) = w.record_use("news", p, Kind::News, "live").await {
                         last = NewsFail::Failed(e.message);
                         continue;
@@ -418,7 +440,7 @@ impl News {
                 cached.insert(key);
             }
         }
-        let left = w.searches_left_for("news").await.map_err(|e| e.message)?;
+        let left = self.capped(w.searches_left_for("news").await.map_err(|e| e.message)?);
         let batch = queue_batch(queries, &cached, left);
         let mut ids: Vec<(String, String)> = Vec::new();
         for chunk in batch.chunks(100) {
@@ -432,6 +454,7 @@ impl News {
                     Some(e) => e.1 = id.clone(),
                     None => ids.push((q.clone(), id.clone())),
                 }
+                self.took();
                 w.record_use("news", "dataforseo", Kind::News, "queued").await.map_err(|e| e.message)?;
                 // Remembered so a later search reads the task instead of paying for a live one.
                 w.remember(&search_cache_key(Kind::News, &q), Kind::News, &q, "dataforseo", json!({ "pending": id }), PENDING_TTL_SECS).await;
@@ -551,7 +574,7 @@ mod tests {
     fn news(keys: SearchKeys, relay: Arc<RelayBudget>) -> News {
         // The clock moves a second each time it's read, so the queue's wait always ends.
         let tick = Arc::new(AtomicU64::new(0));
-        News {
+        News { allowance: None,
             search_on: true,
             keys,
             relay: Some(relay),

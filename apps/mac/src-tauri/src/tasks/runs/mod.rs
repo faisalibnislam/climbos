@@ -48,7 +48,7 @@ use super::request::{is_uuid, run_request, ReqError};
 use super::{TaskCtx, TaskFuture};
 use crate::api::BoxFuture;
 
-/// How the job builds a run's services; tests give fakes. None: the database, the Directory and the AI runner.
+/// How the job builds a run's services; tests give fakes. None: the database, lead search, enrichment and the AI runner.
 pub type ServicesFor = Arc<dyn Fn(&TaskCtx, &RunIdentity) -> Arc<dyn Services> + Send + Sync>;
 
 /// The job kind (tasks/mod.rs TASKS).
@@ -72,7 +72,9 @@ pub fn app_services(ctx: &TaskCtx, run: &RunIdentity) -> Arc<dyn Services> {
         run: run.clone(),
         ai,
         app_url,
-        data_dir: api.map(|c| c.data_dir.clone()),
+        task: ctx.clone(),
+        enrich: crate::tasks::enrich::EnrichCfg::app(&ctx.env),
+        find: None,
         enrich_gap_ms: services::leads::ENRICH_GAP_MS,
     })))
 }

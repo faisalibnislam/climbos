@@ -3,32 +3,30 @@
 //! hosting, mentions (paid web search); after every chunk website visits, the rescore and the AI explanation where
 //! new evidence turned up.
 //!
-//! The intent watch (intel/intent_watch.rs) has no per-company entry point, so the detectors it has ported are run
-//! here from their public readers (filings.rs, financials.rs, registers.rs) with the watch's rules (applies, the state
-//! merge, signals then the check row in one transaction); the free public sources that need only the domain and name
-//! (DNS, crt.sh, government awards, Hacker News) come from enrich_sources. The rest (news, feeds, wayback, github,
-//! team_page, compliance) run through [`super::set_intent_detect`] once they are in Rust; until then they're left for
-//! the weekly watch.
+//! Step 2 is the intent watch itself (intel/intent_watch.rs `run_watch`, as manual-run.ts calls makeIntentWatch):
+//! every detector on these companies, paced per source, crt.sh's per-company weekly back-off, news through the
+//! run's allowance (GDELT without the paid tick), with this run's companies instead of the week's due ones.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
 
-use serde_json::{json, Map, Value};
+use serde_json::{json, Value};
 
-use super::rules::{age_days, is_fresh, outcome, part_def, Calls, MENTION_SEARCHES_PER_COMPANY};
+use super::rules::{age_days, is_fresh, outcome, part_def, CallAllowance, Calls, MENTION_SEARCHES_PER_COMPANY};
 use super::{polite_map, s, Plan, Run, Target};
 use crate::db::DbError;
 use crate::tasks::db::Tx;
-use crate::tasks::intel::filings::{detect_director_changes, detect_npi_expansion, detect_sec_signals, valid_sec_user_agent};
-use crate::tasks::intel::financials::{financial_signals, read_ch_financials, read_sec_financials, save_financials, stored_financials, ReportedFigure, CH_INFO, SEC_INFO};
-use crate::tasks::intel::intent_watch::{applies, load_national_registers, load_sec_user_agent, Target as IntentTarget, DETECTORS};
+use crate::tasks::intel::intent_news::NewsAllowance;
+use crate::tasks::intel::intent_watch::{run_watch, Checked, Deps as WatchDeps, OnCheckedFn, ReportFn, TargetsFn, Target as IntentTarget, WatchOpts};
+use crate::tasks::intel::watch_task::WatchTarget;
 use crate::tasks::intel::mentions::{company_mention_queries, company_mention_signals, Batch};
-use crate::tasks::intel::registers::{abr_read, brreg_read, prh_read, recherche_read, register_changes, register_info, register_name, ChangeOpts, RegisterReading, NATIONAL_REGISTERS};
 use crate::tasks::intel::search::Kind as SearchKind;
-use crate::tasks::intel::signals::{insert_signals, load_intel_flags, load_intent_context, mark_checked, platform_secret, setting_on, IntentContext, SignalDraft};
-use crate::tasks::intel::watch_http::SourceClient;
+use crate::tasks::intel::signals::{insert_signals, load_intent_context, mark_checked};
 use crate::tasks::intel::cut;
+
+/// The manual run's time budget for the intent watch (manual-run.ts timeBudgetMs).
+const WATCH_BUDGET_MS: f64 = 6.0 * 3_600_000.0;
 
 /// Which part of the run each intent detector's result belongs to.
 pub fn detector_part(d: &str) -> &'static str {
@@ -37,11 +35,6 @@ pub fn detector_part(d: &str) -> &'static str {
         "news" => "news",
         _ => "web_sources",
     }
-}
-
-/// Detectors whose new state replaces the last one whole (intent_watch.rs replace_state).
-fn replace_state(d: &str) -> bool {
-    matches!(d, "dns" | "feeds" | "wayback" | "crtsh" | "gov_contracts" | "github" | "hackernews" | "team_page" | "compliance" | "registers")
 }
 
 #[derive(Debug, Clone)]
@@ -127,178 +120,21 @@ struct Tally {
     errors: Vec<String>,
 }
 
-/// The ported detectors, set up for one chunk (intent_watch.rs's Run).
-struct Detectors {
-    ua: Option<String>,
-    ch_key: Option<String>,
-    financials_on: bool,
-    registers_off: HashSet<&'static str>,
-    abr_guid: Option<String>,
-    sources_on: HashSet<&'static str>,
-    sec: SourceClient,
-    ch: SourceClient,
-    registers: HashMap<&'static str, SourceClient>,
+/// The run's allowance as the news search's meter (allowanceMeter): each live search counted.
+struct RunAllowance {
+    allowance: Arc<Mutex<CallAllowance>>,
+    counter: Arc<AtomicI64>,
 }
 
-const DOMAIN_SOURCES: [&str; 4] = ["dns", "crtsh", "gov_contracts", "hackernews"];
-
-impl Detectors {
-    async fn load(run: &Run<'_>) -> Result<Detectors, DbError> {
-        let ctx = run.ctx;
-        let q = ctx.db.as_service().await?;
-        let ua = load_sec_user_agent(&q, &ctx.env).await?.filter(|u| valid_sec_user_agent(u));
-        let ch_key = platform_secret(&q, "companies_house", &ctx.env).await?.or_else(|| ctx.env.get("COMPANIES_HOUSE_API_KEY"));
-        let financials_on = load_intel_flags(&q).await?.contains("financials");
-        let (registers_off, abr_guid) = load_national_registers(&q, &ctx.env).await?;
-        let mut sources_on = HashSet::new();
-        for id in DOMAIN_SOURCES {
-            let key = crate::tasks::enrich::task::SOURCE_SETTING.iter().find(|x| x.0 == id).map(|x| x.1).unwrap_or("");
-            if setting_on(&q, key).await? {
-                sources_on.insert(id);
-            }
-        }
-        let sleep = run.deps.sleep.clone();
-        let now: crate::tasks::intel::watch_http::Now = run.deps.cfg.now.clone();
-        let client = |info| SourceClient::new(info, ctx.http.clone(), sleep.clone(), now.clone());
-        Ok(Detectors {
-            ua,
-            ch_key,
-            financials_on,
-            registers_off,
-            abr_guid,
-            sources_on,
-            sec: client(SEC_INFO),
-            ch: client(CH_INFO),
-            registers: NATIONAL_REGISTERS.iter().map(|r| (*r, client(register_info(r)))).collect(),
-        })
+impl NewsAllowance for RunAllowance {
+    fn remaining(&self) -> f64 {
+        self.allowance.lock().unwrap_or_else(|e| e.into_inner()).remaining("web_search") as f64
     }
 
-    fn handles(&self, d: &str) -> bool {
-        match d {
-            "sec" => self.ua.is_some(),
-            "companies_house" => self.ch_key.is_some(),
-            "npi" | "registers" => true,
-            "financials" => (self.ua.is_some() || self.ch_key.is_some()) && self.financials_on,
-            x => DOMAIN_SOURCES.contains(&x) && self.sources_on.contains(x),
-        }
+    fn take(&self) {
+        self.allowance.lock().unwrap_or_else(|e| e.into_inner()).take("web_search", 1);
+        self.counter.fetch_add(1, Ordering::SeqCst);
     }
-
-    /// (signals, new state, financial figures) for one company.
-    async fn detect(&self, run: &Run<'_>, d: &str, t: &IntentTarget) -> Result<(Vec<SignalDraft>, Option<Value>, Option<Vec<ReportedFigure>>), String> {
-        let http = run.ctx.http.as_ref();
-        let now = run.deps.now();
-        let at = crate::tasks::js::iso(now);
-        let reg_id = |k: &str| t.facts["registry_ids"]["value"][k].as_str().map(str::to_string).filter(|x| !x.is_empty());
-        match d {
-            "sec" => {
-                let (signals, cik) = detect_sec_signals(http, &t.company(), self.ua.as_deref().unwrap_or(""), now, || async {}).await?;
-                Ok((signals, Some(cik.map(|c| json!({ "cik": c })).unwrap_or(json!({}))), None))
-            }
-            "companies_house" => Ok((detect_director_changes(http, &reg_id("companies_house").unwrap_or_default(), self.ch_key.as_deref().unwrap_or(""), now).await?, None, None)),
-            "npi" => Ok((detect_npi_expansion(http, &t.company(), &t.known_cities, now).await?, None, None)),
-            "financials" => {
-                let cik = t.company().cik.filter(|c| !c.is_empty());
-                let mut figures = Vec::new();
-                let mut state: Map<String, Value> = t.state.as_object().cloned().unwrap_or_default();
-                state.insert("at".into(), json!(at));
-                if let (Some(cik), Some(ua)) = (&cik, &self.ua) {
-                    figures.extend(read_sec_financials(&self.sec, cik, ua, now).await.map_err(|e| e.message)?);
-                    state.insert("cik".into(), json!(cik));
-                }
-                if let (Some(ch), Some(key)) = (reg_id("companies_house"), &self.ch_key) {
-                    let r = read_ch_financials(&self.ch, &ch, key, t.state["ch_transaction"].as_str()).await.map_err(|e| e.message)?;
-                    figures.extend(r.figures);
-                    if let Some(l) = &r.latest {
-                        state.insert("ch_transaction".into(), json!(l.transaction_id));
-                    }
-                    if !r.unchanged {
-                        state.insert("ch_format".into(), json!(r.format));
-                    }
-                }
-                Ok((vec![], Some(Value::Object(state)), Some(figures)))
-            }
-            "registers" => {
-                let (reg, id) = t.register().unwrap_or(("abr", String::new()));
-                if self.registers_off.contains(reg) || (reg == "abr" && self.abr_guid.is_none()) {
-                    return Ok((vec![], Some(t.state.clone()), None));
-                }
-                let client = &self.registers[reg];
-                let reading = match reg {
-                    "brreg" => brreg_read(client, &id).await,
-                    "recherche_entreprises" => recherche_read(client, &id).await,
-                    "prh" => prh_read(client, &id).await,
-                    _ => abr_read(client, &id, self.abr_guid.as_deref().unwrap_or("")).await,
-                }
-                .map_err(|e| e.message)?;
-                let Some(reading) = reading else {
-                    let mut st = t.state.as_object().cloned().unwrap_or_default();
-                    st.insert("at".into(), json!(at));
-                    return Ok((vec![], Some(Value::Object(st)), None));
-                };
-                let truthy = !matches!(t.state["reading"], Value::Null | Value::Bool(false));
-                let prev = (t.state["register"].as_str() == Some(reg) && t.state["id"].as_str() == Some(id.as_str()) && truthy).then(|| RegisterReading::from_json(&t.state["reading"]));
-                let signals = register_changes(prev.as_ref(), &reading, &ChangeOpts { source: reg, register: register_name(reg), register_id: &id, at: &at, brreg_roles: reg == "brreg" });
-                Ok((signals, Some(json!({ "register": reg, "id": id, "reading": reading.to_json(), "at": at })), None))
-            }
-            _ => {
-                // The free public sources that need only the domain and the name (intent-watch.ts `source`).
-                if let Some(until) = t.state["retry_after"].as_str().and_then(crate::tasks::intel::date_parse) {
-                    if until > now {
-                        return Ok((vec![], Some(t.state.clone()), None));
-                    }
-                }
-                let raw = t.domain.clone().or_else(|| t.website.clone()).unwrap_or_default();
-                let no_scheme = raw.trim_start_matches("https://").trim_start_matches("http://");
-                let domain = no_scheme.strip_prefix("www.").unwrap_or(no_scheme).split('/').next().unwrap_or("").to_string();
-                let company = json!({ "name": t.name, "legalName": t.facts["legal_name"]["value"], "country": t.country.clone().map(Value::String).unwrap_or_else(|| t.facts["country"]["value"].clone()) });
-                let site = crate::tasks::enrich_sources::SiteInfo { domain, company: Some(company), ..Default::default() };
-                let mut enabled = Map::new();
-                for id in crate::tasks::enrich_sources::company::SOURCE_IDS {
-                    enabled.insert(id.into(), json!(id == d));
-                }
-                let prev = if t.state["failures"].is_number() && !t.state["retry_after"].is_null() {
-                    let mut st = t.state.as_object().cloned().unwrap_or_default();
-                    st.remove("failures");
-                    st.remove("retry_after");
-                    Value::Object(st)
-                } else {
-                    t.state.clone()
-                };
-                let sctx = crate::tasks::enrich_sources::SourceCtx { http: run.ctx.http.clone(), db: Some(run.ctx.db.clone()), now: run.deps.cfg.now.clone() };
-                let out = crate::tasks::enrich_sources::run_company_sources(&sctx, &site, &Value::Object(enabled), &json!({ d: prev })).await;
-                if let Some(e) = out["log"].as_array().and_then(|l| l.iter().find(|x| x["error"].is_string())) {
-                    return Err(e["error"].as_str().unwrap_or("Failed").to_string());
-                }
-                let signals = out["signals"].as_array().map(|a| a.iter().map(SignalDraft::from_json).collect()).unwrap_or_default();
-                Ok((signals, Some(out["states"][d].clone()).filter(|v| !v.is_null()), None))
-            }
-        }
-    }
-}
-
-/// One company's check saved as the intent watch saves it: figures, signals, then the check row. The signals added.
-async fn save_check(run: &Run<'_>, d: &str, t: &IntentTarget, intent: &IntentContext, signals: Vec<SignalDraft>, state: Option<Value>, figures: Option<Vec<ReportedFigure>>) -> Result<usize, DbError> {
-    let mut q = run.ctx.db.as_service().await?;
-    let mut signals = signals;
-    if let Some(figures) = &figures {
-        if !figures.is_empty() {
-            save_financials(&q, &t.workspace_id, &t.company_id, figures).await?;
-        }
-        signals.extend(financial_signals(&stored_financials(&q, &t.workspace_id, &t.company_id).await?, run.deps.now()));
-    }
-    let added = insert_signals(&q, &t.workspace_id, Some(&t.company_id), None, &signals, &intent.off).await?.len();
-    let st = if replace_state(d) {
-        state.unwrap_or_else(|| t.state.clone())
-    } else {
-        let mut m: Map<String, Value> = t.state.as_object().cloned().unwrap_or_default();
-        if let Some(Value::Object(add)) = state {
-            m.extend(add);
-        }
-        Value::Object(m)
-    };
-    mark_checked(&q, &t.workspace_id, &t.company_id, d, &st, None).await?;
-    q.commit().await?;
-    Ok(added)
 }
 
 async fn signal_counts(run: &Run<'_>, ids: &[String]) -> HashMap<String, i64> {
@@ -337,9 +173,11 @@ pub async fn run_chunk(run: &Run<'_>, targets: &[Target]) -> Vec<Value> {
     // 1. Website, job board and tech changes (the weekly site watch, one company at a time).
     let key_of = |t: &Target| t.domain.clone().unwrap_or_else(|| t.r#ref.clone()).to_lowercase();
     let ctx = run.ctx;
+    let intent = Arc::new(intent);
+    let watch = run.deps.watch_one.clone().unwrap_or_else(|| super::app_watch_one(run.deps));
     polite_map(targets, key_of, run.deps.concurrency, run.deps.gap_ms.unwrap_or(2_000), run.deps.sleep.clone(), || ctx.stopping(), |i: usize| {
         let t = &targets[i];
-        let (state, add, detail, ws) = (&state, &add, &detail, &ws);
+        let (state, add, detail, ws, watch, intent) = (&state, &add, &detail, &ws, &watch, &intent);
         async move {
             let Some(id) = t.company_id.clone() else { return };
             let Some(st) = state.get(&id) else { return };
@@ -349,11 +187,8 @@ pub async fn run_chunk(run: &Run<'_>, targets: &[Target]) -> Vec<Value> {
             if is_fresh("site_watch", st.signals_checked_at.as_deref(), now, run.force) {
                 return add(&id, outcome("site_watch", "fresh", None, age_days(st.signals_checked_at.as_deref(), now)), 0);
             }
-            let Some(watch) = run.deps.watch_one.clone() else {
-                return add(&id, outcome("site_watch", "not_set_up", None, None), 0);
-            };
             run.progress.report("Checking buying intent", Some(&detail(format!("{}: website, hiring and tech", t.label))), None);
-            match run.timed("site_watch", watch(ctx.clone(), ws.clone(), id.clone(), website, t.domain.clone())).await {
+            match run.timed("site_watch", watch(ctx.clone(), WatchTarget { workspace_id: ws.clone(), company_id: id.clone(), website, domain: t.domain.clone(), hiring: None }, intent.clone())).await {
                 Ok(n) => add(
                     &id,
                     outcome("site_watch", if n > 0 { "updated" } else { "unchanged" }, (n > 0).then(|| format!("Website, hiring and tech: {n} new {}", if n == 1 { "signal" } else { "signals" })).as_deref(), None),
@@ -366,65 +201,72 @@ pub async fn run_chunk(run: &Run<'_>, targets: &[Target]) -> Vec<Value> {
     .await;
 
     // 2. Registers, filings, public web sources and news: the intent watch's detectors on these companies.
-    let mut tally: HashMap<String, HashMap<&'static str, Tally>> = HashMap::new();
-    let mut fresh_age: HashMap<String, HashMap<&'static str, i64>> = HashMap::new();
-    let detectors = Detectors::load(run).await.ok();
-    let t_reg = run.deps.now();
-    for d in DETECTORS {
-        if ctx.stopping() {
-            break;
-        }
-        let part = detector_part(d);
-        let ours = detectors.as_ref().is_some_and(|x| x.handles(d));
-        let hook = run.deps.detect.clone();
-        if !ours && hook.is_none() {
-            continue;
-        }
-        let rows = db.service_rows("select * from public.intent_check_targets($1, $2, $3::uuid[])", &[json!(d), json!(ws), json!(ids)]).await.unwrap_or_default();
-        for row in rows {
-            let t = IntentTarget::from_row(&row);
-            let last = s(&row, "last_checked");
-            if is_fresh(part, last.as_deref(), now, run.force) {
-                let m = fresh_age.entry(t.company_id.clone()).or_default();
+    let tally: Mutex<HashMap<String, HashMap<&'static str, Tally>>> = Mutex::new(HashMap::new());
+    let fresh_age: Mutex<HashMap<String, HashMap<&'static str, i64>>> = Mutex::new(HashMap::new());
+    let news_searches = Arc::new(AtomicI64::new(0));
+    let last_searches = AtomicI64::new(0);
+    let targets_of: &TargetsFn<'_> = &|d: &'static str| {
+        let (db, ws, ids, fresh_age) = (&db, &ws, &ids, &fresh_age);
+        Box::pin(async move {
+            let part = detector_part(d);
+            let rows = db.service_rows("select * from public.intent_check_targets($1, $2, $3::uuid[])", &[json!(d), json!(ws), json!(ids)]).await?;
+            let mut due = Vec::new();
+            for row in rows {
+                let t = IntentTarget::from_row(&row);
+                let last = s(&row, "last_checked");
+                if !is_fresh(part, last.as_deref(), now, run.force) {
+                    due.push(t);
+                    continue;
+                }
+                let mut all = fresh_age.lock().unwrap_or_else(|e| e.into_inner());
+                let m = all.entry(t.company_id.clone()).or_default();
                 let a = age_days(last.as_deref(), now).unwrap_or(0);
                 m.insert(part, m.get(part).copied().unwrap_or(i64::MAX).min(a));
-                continue;
             }
-            run.progress.report("Checking buying intent", Some(&detail(format!("{}: {}", t.name, part_def(part).label.to_lowercase()))), None);
-            if !applies(d, &t) {
-                if let Ok(mut q) = db.as_service().await {
-                    let _ = mark_checked(&q, &t.workspace_id, &t.company_id, d, &t.state, None).await;
-                    let _ = q.commit().await;
-                }
-                continue;
+            Ok(due)
+        })
+    };
+    let on_checked: &OnCheckedFn<'_> = &|d: &'static str, t: &IntentTarget, c: &Checked| {
+        let part = detector_part(d);
+        {
+            let mut all = tally.lock().unwrap_or_else(|e| e.into_inner());
+            let x = all.entry(t.company_id.clone()).or_default().entry(part).or_default();
+            if !c.skipped {
+                x.checked += 1;
             }
-            let found = if ours {
-                Some(detectors.as_ref().map(|x| x.detect(run, d, &t)).expect("set up").await)
-            } else {
-                match hook.as_ref() {
-                    Some(h) => h(ctx.clone(), d.to_string(), row.clone()).await.map(|r| r.map(|(sig, st)| (sig, st, None))),
-                    None => None,
-                }
-            };
-            let Some(found) = found else { continue };
-            let x = tally.entry(t.company_id.clone()).or_default().entry(part).or_default();
-            x.checked += 1;
-            match found {
-                Ok((signals, st, figures)) => match save_check(run, d, &t, &intent, signals, st, figures).await {
-                    Ok(n) => x.signals += n,
-                    Err(e) => x.errors.push(cut(&e.message, 120)),
-                },
-                Err(message) => {
-                    x.errors.push(cut(&message, 120));
-                    if let Ok(mut q) = db.as_service().await {
-                        let _ = mark_checked(&q, &t.workspace_id, &t.company_id, d, &t.state, Some(&message)).await;
-                        let _ = q.commit().await;
-                    }
+            x.signals += c.signals;
+            if let Some(e) = &c.error {
+                x.errors.push(cut(e, 120));
+            }
+        }
+        if d == "news" {
+            let n = news_searches.load(Ordering::SeqCst);
+            let last = last_searches.swap(n, Ordering::SeqCst);
+            if n > last {
+                if let Some(r) = results.lock().unwrap_or_else(|e| e.into_inner()).get_mut(&t.company_id) {
+                    r.paid.add("web_search", n - last);
                 }
             }
         }
+    };
+    let report: &ReportFn<'_> = &|stage: String, text: Option<String>, _percent: Option<f64>| {
+        run.progress.report("Checking buying intent", Some(&detail(text.unwrap_or(stage))), None);
+        Box::pin(async {})
+    };
+    let paid_news = run.paid && run.setup.search;
+    let opts = WatchOpts {
+        targets: Some(targets_of),
+        on_checked: Some(on_checked),
+        report,
+        paid_search: run.paid,
+        news_allowance: paid_news.then(|| Arc::new(RunAllowance { allowance: run.allowance.clone(), counter: news_searches.clone() }) as Arc<dyn NewsAllowance>),
+    };
+    let watch_deps = WatchDeps { sleep: run.deps.sleep.clone(), now: run.deps.cfg.now.clone(), gaps: run.deps.detector_gaps, time_budget_ms: WATCH_BUDGET_MS, ..WatchDeps::default() };
+    if let Err(e) = run.timed("registers", run_watch(ctx, &json!({}), watch_deps, opts)).await {
+        ctx.log.warn("intent check: the intent watch failed", Some(json!({ "error": cut(&e.0, 200) })));
     }
-    run.add_slow("registers", run.deps.now() - t_reg);
+    let tally = tally.into_inner().unwrap_or_else(|e| e.into_inner());
+    let fresh_age = fresh_age.into_inner().unwrap_or_else(|e| e.into_inner());
     for t in targets {
         let Some(id) = t.company_id.clone() else { continue };
         for part in ["registers", "web_sources", "news"] {
@@ -442,6 +284,8 @@ pub async fn run_chunk(run: &Run<'_>, targets: &[Target]) -> Vec<Value> {
                 add(&id, outcome(part, if all_failed { "failed" } else if x.signals > 0 { "updated" } else { "unchanged" }, text.as_deref(), None), x.signals as i64);
             } else if let Some(a) = age {
                 add(&id, outcome(part, "fresh", None, Some(a)), 0);
+            } else if part == "news" && !run.paid && run.setup.search {
+                add(&id, outcome("news", "not_applicable", Some("News: nothing new from GDELT (paid news search not included)"), None), 0);
             }
         }
     }

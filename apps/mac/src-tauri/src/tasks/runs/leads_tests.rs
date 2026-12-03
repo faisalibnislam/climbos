@@ -1,5 +1,6 @@
 //! The leads area of the playbook port: parity with @climbos/runs (fixtures/runs-leads.json), the services' SQL on a
-//! temporary native cluster, and lead search and enrichment through a Directory on a scratch folder.
+//! temporary native cluster, and lead search (OpenStreetMap, the 7-day cache) and enrichment (enrichOneCompany) on a
+//! fake network.
 
 use std::sync::Arc;
 
@@ -12,7 +13,7 @@ use super::fakes::{number_ids, run_info, FakeServices, NOW_MS};
 use super::parity_tests::{check_file, common};
 use super::recipes::leads::per_search;
 use super::registry::recipe_for;
-use super::services::leads::{add_people, age_text, directory_companies, lead_search_cache_key};
+use super::services::leads::{age_text, lead_search_cache_key};
 use super::services::testing::{services, FakeAi};
 use super::types::Services;
 use super::writers::draft::{check_draft, draft_email};
@@ -20,7 +21,6 @@ use crate::api::ai::models::Provider;
 use crate::api::ai::provider::{FakeModel, Msg};
 use crate::api::ai::run::Outcome;
 use crate::tasks::http::fake::FakeHttp;
-use crate::tasks::js;
 use crate::tasks::testkit::{workspace, Kit};
 use crate::tasks::Cancel;
 
@@ -178,7 +178,7 @@ fn leads_services_use_the_windows_sql() {
         // Merging with nothing in scope merges nothing.
         assert_eq!(call(&s, "leads.mergeDuplicates", vec![json!({ "companyIds": [], "contactIds": [] })]).await, json!([]));
 
-        // Lead search: the shared cache first, else the Directory (none here).
+        // Lead search: the shared cache first.
         kit.owner(
             "insert into public.worker_cache (key, value, expires_at) values ($1, $2::jsonb, now() + interval '1 day')",
             &[json!(lead_search_cache_key("Dentist", "Austin")), json!(json!({ "companies": [{ "name": "A" }, { "name": "B" }], "notice": "From the cache" }).to_string())],
@@ -186,42 +186,63 @@ fn leads_services_use_the_windows_sql() {
         .await;
         let hit = call(&s, "leads.search", vec![json!({ "category": "dentist", "place": " austin", "limit": 1 })]).await;
         assert_eq!(hit, json!({ "companies": [{ "name": "A" }], "notice": "From the cache" }));
-        let miss = call(&s, "leads.search", vec![json!({ "category": "vet", "place": "Austin", "limit": 5 })]).await;
-        assert_eq!(miss["companies"], json!([]));
-        assert!(miss["notice"].as_str().unwrap().contains("Directory"));
-        // Enrichment without a Directory leaves everything for later.
-        assert_eq!(call(&s, "leads.enrich", vec![ids.clone()]).await, json!({ "done": 0, "failed": 0, "skipped": 2 }));
     });
 }
 
 #[test]
-fn lead_search_and_enrichment_go_through_the_directory() {
-    use crate::directory::rpc_testkit::{env, person, EDITOR};
-    let Some((e, _g)) = env("runs-leads") else { return };
-    e.import(
-        "Leads",
-        &[
-            person("ann@acmedental.example", json!({ "full_name": "Ann Owner", "seniority": "owner", "company_name": "Acme Dental", "company_domain": "acmedental.example", "city": "Austin", "state": "TX", "country": "US" })),
-            person("bo@acmedental.example", json!({ "full_name": "Bo Staff", "company_name": "Acme Dental", "company_domain": "acmedental.example", "city": "Austin", "state": "TX", "country": "US" })),
-            person("cy@farvet.example", json!({ "full_name": "Cy Vet", "company_name": "Far Vet", "company_domain": "farvet.example", "city": "Paris", "country": "FR" })),
-        ],
-    );
-    let found = directory_companies(&e.dir, "dental", "Austin, TX", 10).unwrap();
-    let names: Vec<&str> = found["companies"].as_array().unwrap().iter().filter_map(|c| c["name"].as_str()).collect();
-    assert_eq!(names, vec!["Acme Dental"], "{found}");
-    assert_eq!(found["companies"][0]["source"]["kind"], "directory");
-    assert_eq!(found["companies"][0]["domain"], "acmedental.example");
-    assert_eq!(directory_companies(&e.dir, "dental", "Paris", 10).unwrap()["companies"], json!([]));
+fn lead_search_and_enrichment_run_as_the_window() {
+    use crate::tasks::enrich_sources::lead_osm::OsmUrls;
+    use crate::tasks::enrich_sources::lead_search::{FindDeps, OVERTURE_TIMEOUT_MS, REGISTER_TIMEOUT_MS};
+    use crate::tasks::http::{HttpError, HttpErrorKind, HttpRequest, HttpResponse};
+    let Some(kit) = Kit::start() else { return };
+    crate::tasks::enrich_sources::common::set_no_wait(true);
+    tauri::async_runtime::block_on(async {
+        let (ws, user) = workspace(&kit, "runs-leads-find").await;
+        kit.owner("insert into public.team_members (user_id, role) select $1::uuid, 'owner' where not exists (select 1 from public.team_members)", &[json!(user)]).await;
+        let ok = |body: String, kind: &str| Ok::<_, HttpError>(HttpResponse { status: 200, headers: vec![("content-type".into(), kind.into())], body: body.into_bytes() });
+        let http = FakeHttp::new(move |r: &HttpRequest| {
+            let u = url::Url::parse(&r.url).unwrap();
+            match u.host_str().unwrap_or("") {
+                "nominatim.openstreetmap.org" => ok(
+                    json!([{ "display_name": "Lyon, France", "name": "Lyon", "boundingbox": ["45.70", "45.80", "4.77", "4.90"], "address": { "country_code": "fr", "city": "Lyon" }, "osm_type": "relation", "osm_id": 120965 }]).to_string(),
+                    "application/json",
+                ),
+                "overpass-api.de" | "maps.mail.ru" => ok(
+                    json!({ "elements": [{ "type": "node", "id": 7, "lat": 45.76, "lon": 4.83, "tags": { "name": "Cabinet Sourire", "amenity": "dentist", "website": "https://sourire.example" } }] }).to_string(),
+                    "application/json",
+                ),
+                "sourire.example" | "www.sourire.example" if u.path() == "/" => ok("<html><head><title>Cabinet Sourire</title></head><body><p>Dentiste à Lyon. Contact: 04 72 00 00 00</p></body></html>".into(), "text/html"),
+                "sourire.example" | "www.sourire.example" => Ok(HttpResponse { status: 404, headers: vec![], body: vec![] }),
+                other => Err(HttpError { kind: HttpErrorKind::Failed, message: format!("unexpected host {other}") }),
+            }
+        });
+        for h in ["sourire.example", "www.sourire.example"] {
+            http.resolve(h, &["93.184.216.34"]);
+        }
+        let (ctx, _lines) = kit.ctx("playbook_run", http.clone(), &[]);
+        let find = FindDeps { urls: OsmUrls::default(), overture: None, web: None, socrata_app_token: None, overture_max_boxes: 3, overture_timeout_ms: OVERTURE_TIMEOUT_MS, register_timeout_ms: REGISTER_TIMEOUT_MS };
+        let s = services(&ctx, &ws, &user, "00000000-0000-4000-8000-00000000fffe", no_ai(), Some(find));
 
-    // The company in leads, then its people from the Directory as contacts.
-    e.pg("insert into public.companies (workspace_id, name, domain) values ($1, 'Acme Dental', 'acmedental.example')", &[json!(e.ws)]);
-    let n = add_people(&e.dir, &e.ws, EDITOR, "acmedental.example").unwrap();
-    assert_eq!(n, 2);
-    let contacts = e.pg("select lower(c.email) as email from public.contacts c join public.companies co on co.id = c.company_id where c.workspace_id = $1 and co.domain = 'acmedental.example' order by 1", &[json!(e.ws)]);
-    assert_eq!(contacts.len(), 2);
-    // Nobody at a domain: nothing added.
-    assert_eq!(add_people(&e.dir, &e.ws, EDITOR, "nobody.example").unwrap(), 0);
-    let _ = js::now_iso();
+        // searchCached: the map's answer, kept for the week, then served from the cache without asking again.
+        let found = call(&s, "leads.search", vec![json!({ "category": "dentist", "place": "Lyon", "limit": 5 })]).await;
+        let names: Vec<&str> = found["companies"].as_array().unwrap().iter().filter_map(|c| c["name"].as_str()).collect();
+        assert_eq!(names, vec!["Cabinet Sourire"], "{found}");
+        assert_eq!(found["companies"][0]["source"]["kind"], "openstreetmap");
+        assert_eq!(kit.owner("select count(*)::int as n from public.worker_cache where key = $1", &[json!(lead_search_cache_key("dentist", "Lyon"))]).await[0]["n"], json!(1));
+        let asked = http.requests().len();
+        assert_eq!(call(&s, "leads.search", vec![json!({ "category": "dentist", "place": "Lyon", "limit": 5 })]).await["companies"], found["companies"]);
+        assert_eq!(http.requests().len(), asked);
+
+        // enrichOneCompany for each company: the website read, an enrichment run recorded as "bulk", nothing paid.
+        let saved = call(&s, "leads.addCompanies", vec![found["companies"].clone()]).await;
+        let id = saved[0]["id"].clone();
+        let r = call(&s, "leads.enrich", vec![json!([id])]).await;
+        assert_eq!(r, json!({ "done": 1, "failed": 0, "skipped": 0 }));
+        let runs = kit.owner("select trigger, status from public.enrichment_runs where company_id = $1::uuid", std::slice::from_ref(&id)).await;
+        assert_eq!(runs, vec![json!({ "trigger": "bulk", "status": "done" })]);
+        assert!(http.requests().iter().any(|r| r.url.starts_with("https://sourire.example") || r.url.starts_with("https://www.sourire.example")));
+        assert_eq!(kit.owner("select enriched_at is not null as e from public.companies where id = $1::uuid", &[id]).await[0]["e"], json!(true));
+    });
 }
 
 #[test]

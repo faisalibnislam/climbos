@@ -14,10 +14,10 @@
 //!   cancellable between chunks (cancel_job_request), waits while this Mac's background work is paused in Admin ›
 //!   Devices (run-gate.ts), and resumable: the summary so far is kept in the request's result (the last 1,000 items).
 //!
-//! The intent check re-reads, per company: the website, job board and tech (the weekly site watch: behind
-//! [`set_watch_one`] until watch-signals' reading side is in Rust), registers and filings and the public web
-//! sources (the ported detectors; the rest behind [`set_intent_detect`]), certificate and hosting, mentions (paid),
-//! website visits; then rescores and rewrites opportunity explanations only where new evidence turned up.
+//! The intent check re-reads, per company: the website, job board and tech (the weekly site watch's one-company
+//! check, intel/snapshot.rs `watch_one`), registers and filings, the public web sources and news (the intent watch
+//! itself on these companies, intel/intent_watch.rs `run_watch`), certificate and hosting, mentions (paid), website
+//! visits; then rescores and rewrites opportunity explanations only where new evidence turned up.
 
 use std::collections::HashSet;
 use std::future::Future;
@@ -59,25 +59,17 @@ pub const ITEMS_KEPT: usize = 1000;
 
 // ---------------------------------------------------------------- hooks
 
-/// watch-signals.ts makeWatchOne for one company: (ctx, workspace, company, website, domain) -> new signals. Not in
-/// Rust yet (watch_task.rs has the writes, not the reading side); until set, the part says it isn't set up.
-pub type WatchOneFn = Arc<dyn Fn(TaskCtx, String, String, String, Option<String>) -> Fut<Result<usize, String>> + Send + Sync>;
+/// watch-signals.ts makeWatchOne for one company: (ctx, the company, the workspace's intent settings) -> new
+/// signals. ManualDeps::app leaves it None for the real one ([`app_watch_one`]); tests set a fake.
+pub type WatchOneFn = Arc<dyn Fn(TaskCtx, crate::tasks::intel::watch_task::WatchTarget, Arc<crate::tasks::intel::signals::IntentContext>) -> Fut<Result<usize, String>> + Send + Sync>;
 
-/// An intent detector the Rust port doesn't run itself (news, feeds, wayback, github, team_page, compliance): (ctx,
-/// detector, intent_check_targets row) -> Some((signals, new state)) when it handled it, None when it didn't.
-pub type DetectFn = Arc<dyn Fn(TaskCtx, String, Value) -> Fut<Option<Result<(Vec<crate::tasks::intel::signals::SignalDraft>, Option<Value>), String>>> + Send + Sync>;
-
-static WATCH_ONE: Mutex<Option<WatchOneFn>> = Mutex::new(None);
-static DETECT: Mutex<Option<DetectFn>> = Mutex::new(None);
-
-/// The site watch's one-company check, once watch-signals' reading side is in Rust.
-pub fn set_watch_one(f: Option<WatchOneFn>) {
-    *WATCH_ONE.lock().unwrap_or_else(|e| e.into_inner()) = f;
-}
-
-/// The intent detectors not ported here, once they are (intent_watch.rs's other detectors).
-pub fn set_intent_detect(f: Option<DetectFn>) {
-    *DETECT.lock().unwrap_or_else(|e| e.into_inner()) = f;
+/// The site watch's one-company check (intel/snapshot.rs watch_one) with this run's clock, waits and infra checks.
+pub fn app_watch_one(deps: &ManualDeps) -> WatchOneFn {
+    let wd = crate::tasks::intel::snapshot::WatchDeps { sleep: deps.sleep.clone(), now: deps.cfg.now.clone(), infra: Some(deps.infra.clone()), ..Default::default() };
+    Arc::new(move |ctx: TaskCtx, t, intent| {
+        let wd = wd.clone();
+        Box::pin(async move { crate::tasks::intel::snapshot::watch_one(&ctx, &t, &intent, &wd).await })
+    })
 }
 
 /// Why this computer shouldn't work now (run-gate.ts), or None.
@@ -96,8 +88,8 @@ pub struct ManualDeps {
     pub save_every_ms: f64,
     pub sleep: Sleep,
     pub gate: Option<GateFn>,
+    /// None: the real site watch ([`app_watch_one`]).
     pub watch_one: Option<WatchOneFn>,
-    pub detect: Option<DetectFn>,
     pub infra: crate::tasks::intel::infra::InfraDeps,
     /// Gaps between detector calls (tests: 0).
     pub detector_gaps: Option<f64>,
@@ -115,8 +107,7 @@ impl ManualDeps {
             save_every_ms: 15_000.0,
             sleep: real_sleep(),
             gate: None,
-            watch_one: WATCH_ONE.lock().unwrap_or_else(|e| e.into_inner()).clone(),
-            detect: DETECT.lock().unwrap_or_else(|e| e.into_inner()).clone(),
+            watch_one: None,
             infra: Default::default(),
             detector_gaps: None,
         }
