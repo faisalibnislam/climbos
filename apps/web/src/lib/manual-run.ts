@@ -5,7 +5,7 @@
 
 import type { Estimate, ManualKind, TargetResult, PaidCalls, RunTotals } from "@climbos/leads/manual-run";
 
-export { MANUAL_RUN_FOREGROUND_MAX, MANUAL_RUN_MAX, PAID_PROVIDERS, lastRunLine } from "@climbos/leads/manual-run";
+export { MANUAL_RUN_FOREGROUND_MAX, MANUAL_RUN_MAX, PAID_PROVIDERS, costLine, costNeedsReview, lastRunLine } from "@climbos/leads/manual-run";
 export type { Estimate, EstimateRow, ManualKind, OutcomeStatus, PartOutcome, TargetResult } from "@climbos/leads/manual-run";
 
 /** What a run is on: ticked companies or people, every company the Companies filters match, a saved list, or Directory people in Find. */
@@ -55,3 +55,28 @@ export const RUN_STAGES: Record<ManualKind, readonly string[]> = {
   enrich: ["Finding the records", "Working out what's fresh", "Enriching"],
   intent: ["Finding the records", "Working out what's fresh", "Checking buying intent", "Rescoring", "Explaining what's new"],
 };
+
+/**
+ * A run again on only the records that didn't finish (an outcome failed, or skipped because the paid estimate ran
+ * out), never the ones that worked (docs/ux-audit-1.5.md section 4, idea 3). Null when there are none listed
+ * (a run keeps its first 1,000 records).
+ */
+export function leftOverTarget(result: Pick<RunResult, "items"> | null | undefined): { target: ManualTarget; count: number } | null {
+  if (!result) return null;
+  const companies: string[] = [];
+  const contacts: string[] = [];
+  const people: number[] = [];
+  for (const i of result.items ?? []) {
+    if (!i.outcomes?.some((o) => o.status === "failed" || o.status === "capped")) continue;
+    const [kind, id] = String(i.ref ?? "").split(":");
+    if (!id) continue;
+    if (kind === "company") companies.push(id);
+    else if (kind === "contact") contacts.push(id);
+    else if (kind === "directory" && Number.isSafeInteger(Number(id)) && Number(id) > 0) people.push(Number(id));
+  }
+  // A run is on companies or on people, never both; at most 150 named at a time (start_manual_run).
+  if (companies.length) return { target: { company_ids: [...new Set(companies)].slice(0, 150) }, count: Math.min(new Set(companies).size, 150) };
+  if (contacts.length) return { target: { contact_ids: [...new Set(contacts)].slice(0, 150) }, count: Math.min(new Set(contacts).size, 150) };
+  if (people.length) return { target: { person_ids: [...new Set(people)] }, count: new Set(people).size };
+  return null;
+}

@@ -4,6 +4,7 @@ import { decideApproval, remindApprovers } from "@/app/actions";
 import { IconArrowRight, IconCheck } from "@/components/icons";
 import { ApprovalCard, type ApprovalCardData } from "@/components/ui/approval-card";
 import { EmptyState, Pill } from "@/components/ui";
+import type { GettingStartedStep } from "@/lib/getting-started";
 import { effortLabel } from "./plan/plan-item-parts";
 import { PlanItemRunAction, PlanItemRunTag, type ItemRun } from "./plan/plan-item-run";
 
@@ -107,5 +108,46 @@ export function DoThisNext({ slug, items, runs = {}, canEdit = false }: { slug: 
         )}
       </div>
     </OverviewCard>
+  );
+}
+
+/** "Getting started": the few steps that make climbOS useful, in the profile's order; gone once all are done. */
+export function GettingStarted({ steps }: { steps: GettingStartedStep[] }) {
+  if (!steps.length) return null;
+  const done = steps.filter((s) => s.done).length;
+  const next = steps.find((s) => !s.done);
+  return (
+    <section aria-label="Getting started" className="flex flex-col gap-3 rounded-card border border-line bg-surface p-4">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+        <h2 className="text-section-title">Getting started</h2>
+        <span className="tnum text-meta text-fg-2">
+          {done} of {steps.length} done
+        </span>
+      </div>
+      <div className="h-1.5 overflow-hidden rounded-full bg-hover" role="progressbar" aria-label="Getting started" aria-valuemin={0} aria-valuemax={steps.length} aria-valuenow={done}>
+        <div className="h-full rounded-full bg-leaf" style={{ width: `${(done / steps.length) * 100}%` }} />
+      </div>
+      <ol className="flex flex-col">
+        {steps.map((s) => (
+          <li key={s.key} className="flex items-center gap-3 border-t border-line py-2.5 first:border-t-0">
+            <span aria-hidden className={`flex size-5 shrink-0 items-center justify-center rounded-full ${s.done ? "bg-leaf text-white" : "border border-line-2"}`}>
+              {s.done ? <IconCheck className="size-3" /> : null}
+            </span>
+            <div className="flex min-w-0 flex-1 flex-col">
+              <span className={`truncate text-ui font-medium ${s.done ? "text-fg-2 line-through" : ""}`}>
+                {s.title}
+                <span className="sr-only">{s.done ? " (done)" : ""}</span>
+              </span>
+              {!s.done ? <span className="truncate text-meta text-fg-2">{s.why}</span> : null}
+            </div>
+            {!s.done ? (
+              <Link href={s.href} className={`shrink-0 text-ui font-medium ${s === next ? "text-sage hover:text-fg" : "text-fg-2 hover:text-fg"}`}>
+                {s.action}
+              </Link>
+            ) : null}
+          </li>
+        ))}
+      </ol>
+    </section>
   );
 }

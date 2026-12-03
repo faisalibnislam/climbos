@@ -127,6 +127,27 @@ pub fn auto_pause_reason(sent: f64, bounces: f64, complaints: f64) -> Option<Str
     None
 }
 
+/// A bounce spike in the last 24 hours (docs/ux-audit-1.5.md section 4, idea 7): the 7-day rule above needs 50 sends,
+/// so a new mailbox or a bad list could bounce a third of a day's emails before it spoke up. At least this many sent…
+pub const SPIKE_MIN_SENT: f64 = 10.0;
+/// …at least this many hard bounces…
+pub const SPIKE_MIN_BOUNCES: f64 = 3.0;
+/// …and at least this share of the day's sends.
+pub const SPIKE_RATE: f64 = 0.1;
+
+/// A plain reason to pause the mailbox for a bounce spike today, with how to fix it, or None.
+pub fn spike_pause_reason(sent_24h: f64, bounces_24h: f64) -> Option<String> {
+    if sent_24h < SPIKE_MIN_SENT || bounces_24h < SPIKE_MIN_BOUNCES || bounces_24h / sent_24h < SPIKE_RATE {
+        return None;
+    }
+    Some(format!(
+        "{} of the {} emails sent in the last day bounced ({}%). Paused to protect your mailbox. To fix it: open the campaign's People, take out the addresses marked invalid or risky, check the rest in Leads › People, then resume.",
+        bounces_24h as i64,
+        sent_24h as i64,
+        round(bounces_24h / sent_24h * 100.0) as i64
+    ))
+}
+
 /// ab.ts `VariantResult`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct VariantResult {
@@ -222,6 +243,8 @@ pub async fn run_outreach_health(ctx: &TaskCtx, now: i64) -> Result<(u32, u32, u
                    (select count(*) from public.outreach_messages x where x.mailbox_id = $1 and x.direction = 'out' and x.kind in ('campaign', 'subsequence') and x.status = 'sent' and x.sent_at > $2::timestamptz - interval '7 days') as sent,
                    (select count(*) from public.outreach_messages x where x.mailbox_id = $1 and x.direction = 'in' and x.kind = 'bounce' and coalesce((x.bounce ->> 'hard')::boolean, false) and x.received_at > $2::timestamptz - interval '7 days') as bounces,
                    (select count(*) from public.outreach_items i where i.mailbox_id = $1 and i.status = 'opted_out' and i.updated_at > $2::timestamptz - interval '7 days') as opt_outs,
+                   (select count(*) from public.outreach_messages x where x.mailbox_id = $1 and x.direction = 'out' and x.kind in ('campaign', 'subsequence') and x.status = 'sent' and x.sent_at > $2::timestamptz - interval '1 day') as sent_24h,
+                   (select count(*) from public.outreach_messages x where x.mailbox_id = $1 and x.direction = 'in' and x.kind = 'bounce' and coalesce((x.bounce ->> 'hard')::boolean, false) and x.received_at > $2::timestamptz - interval '1 day') as bounces_24h,
                    (select count(*) from public.outreach_messages x where x.mailbox_id = $1 and x.direction = 'in' and x.kind = 'reply' and x.received_at > $2::timestamptz - interval '7 days') as replies,
                    ((select count(*) from public.outreach_threads t where t.mailbox_id = $1 and t.label = 'unsubscribe' and t.label_source = 'rule' and t.snippet ~* '(spam|harass|report you|gdpr|lawyer)' and t.last_inbound_at > $2::timestamptz - interval '7 days')
                     + (select count(*) from public.outreach_messages x where x.mailbox_id = $1 and x.kind = 'complaint' and x.received_at > $2::timestamptz - interval '7 days')) as complaints,
@@ -248,7 +271,11 @@ pub async fn run_outreach_health(ctx: &TaskCtx, now: i64) -> Result<(u32, u32, u
             needs_sign_in: m["status"] == "error",
         };
         let h = health_score(&input);
-        let reason = if m["status"] == "active" { auto_pause_reason(input.sent_7d, input.hard_bounces_7d, input.complaints_7d) } else { None };
+        let reason = if m["status"] == "active" {
+            auto_pause_reason(input.sent_7d, input.hard_bounces_7d, input.complaints_7d).or_else(|| spike_pause_reason(num(&stats, "sent_24h"), num(&stats, "bounces_24h")))
+        } else {
+            None
+        };
         let mut q = ctx.db.as_service().await?;
         let summary = json!({ "band": h.band, "parts": h.parts_json(), "at": at, "sent_7d": input.sent_7d as i64, "bounces_7d": input.hard_bounces_7d as i64, "complaints_7d": input.complaints_7d as i64 });
         q.query("update public.outreach_mailboxes set health_score = $2, health = health || $3::jsonb, updated_at = now() where id = $1", &[json!(id), json!(h.score as i64), json!(summary.to_string())]).await?;

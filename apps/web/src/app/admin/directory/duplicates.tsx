@@ -2,9 +2,10 @@
 
 import { AlertDialog } from "@base-ui/react/alert-dialog";
 import { CopyValue } from "@/components/ui/copy-value";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import { Button, Card, Checkbox, ErrorText, NumberInput, Pill, Select } from "@/components/ui";
-import { dialogBackdropClass, dialogPopupClass } from "@/components/ui/confirm-dialog";
+import { dialogBackdropClass, dialogPopupClass, TypedCountField } from "@/components/ui/confirm-dialog";
+import { typedCount, typedMatches } from "@/lib/typed-count";
 import { buttonClass } from "@/components/ui/styles";
 import { PendingProgress } from "@/components/progress";
 import { UNDO_NOTE } from "@/lib/merge-log";
@@ -344,7 +345,7 @@ export function PossibleDuplicates() {
         <BulkBar count={n} onMerge={() => void ask("merge")} onSeparate={() => void ask("separate")} onClear={() => setSel(EMPTY)} />
       ) : null}
 
-      <BulkConfirm open={!!confirm} decision={confirm?.decision ?? "merge"} preview={confirm?.preview ?? null} onConfirm={() => void run()} onCancel={() => setConfirm(null)} />
+      <BulkConfirm open={!!confirm} decision={confirm?.decision ?? "merge"} preview={confirm?.preview ?? null} allMatching={sel.kind === "filter"} onConfirm={() => void run()} onCancel={() => setConfirm(null)} />
 
       <MergesToCheck
         version={logVersion}
@@ -378,11 +379,38 @@ export function BulkBar({ count, onMerge, onSeparate, onClear }: { count: number
 }
 
 /** climbOS's own confirmation: the count, a few examples, what the decision does, and how to take it back. */
-export function BulkConfirm({ open, decision, preview, onConfirm, onCancel }: { open: boolean; decision: Decision; preview: Preview | null; onConfirm: () => void; onCancel: () => void }) {
+export function BulkConfirm({
+  open,
+  decision,
+  preview,
+  allMatching = false,
+  onConfirm,
+  onCancel,
+}: {
+  open: boolean;
+  decision: Decision;
+  preview: Preview | null;
+  /** "All matching" rather than ticked pairs: a large one asks for the count to be typed (lib/typed-count.ts). */
+  allMatching?: boolean;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
   const merge = decision === "merge";
   const count = preview?.count ?? 0;
+  // Merges can be undone for 30 days and "Not the same" keeps both records, so only a large "all matching" asks.
+  const mustType = typedCount(count, { allMatching, undoable: true });
+  const [typed, setTyped] = useState("");
+  const typedId = useId();
+  const blocked = !!mustType && !typedMatches(typed, mustType);
   return (
-    <AlertDialog.Root open={open} onOpenChange={(o) => (o ? null : onCancel())}>
+    <AlertDialog.Root
+      open={open}
+      onOpenChange={(o) => {
+        if (o) return;
+        setTyped("");
+        onCancel();
+      }}
+    >
       <AlertDialog.Portal>
         <AlertDialog.Backdrop className={dialogBackdropClass} />
         <AlertDialog.Popup className={`${dialogPopupClass} max-w-[520px]`}>
@@ -424,11 +452,20 @@ export function BulkConfirm({ open, decision, preview, onConfirm, onCancel }: { 
               ) : null}
               <p className="font-medium text-fg">{merge ? UNDO_NOTE : "This can't be undone here."}</p>
               {!preview.inline ? <p>It runs in the background with a progress bar; you can leave this page.</p> : null}
+              {mustType ? <TypedCountField id={typedId} expected={mustType} value={typed} onChange={setTyped} /> : null}
             </div>
           )}
           <div className="mt-5 flex flex-wrap justify-end gap-2">
             <AlertDialog.Close className={buttonClass("secondary")}>Cancel</AlertDialog.Close>
-            <button type="button" disabled={!preview || count === 0} className={buttonClass(merge ? "primary" : "secondary")} onClick={onConfirm}>
+            <button
+              type="button"
+              disabled={!preview || count === 0 || blocked}
+              className={buttonClass(merge ? "primary" : "secondary")}
+              onClick={() => {
+                setTyped("");
+                onConfirm();
+              }}
+            >
               {merge ? `Merge ${preview ? pairs(count) : ""}`.trim() : `Not the same${preview ? ` (${fmt(count)})` : ""}`}
             </button>
           </div>

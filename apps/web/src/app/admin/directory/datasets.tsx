@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import type { AdminDataset, AdminDirectoryJob } from "@/lib/directory";
 import { deleteDataset } from "@/app/admin-directory-actions";
+import { typedCount } from "@/lib/typed-count";
 import { Button, ButtonLink, Checkbox, DropdownMenu, EmptyState, MenuItem, MenuSeparator, Pill, useConfirm } from "@/components/ui";
 import { Disclosure } from "@/components/ui/disclosure";
 import { IconDatabase, IconEllipsis } from "@/components/icons";
@@ -109,6 +110,8 @@ export function DatasetsSection({
       body: "Ones with nothing in the directory go now. The others are deleted in the background: people found only in them are removed. This can't be undone.",
       confirmLabel: picked.length === 1 ? "Delete dataset" : "Delete datasets",
       destructive: true,
+      // Several at once can't be undone: the count is typed first.
+      typeToConfirm: typedCount(picked.length, { allMatching: false, undoable: false }),
     });
     if (!ok) return;
     setError(null);

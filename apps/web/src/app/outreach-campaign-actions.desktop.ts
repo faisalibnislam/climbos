@@ -13,6 +13,7 @@ export const DESKTOP_AS_IS = [
   "saveMailboxes",
   "requestCampaignApproval",
   "setCampaignPaused",
+  "sendCampaignTest",
   "cancelCampaign",
   "addPeople",
   "removePerson",

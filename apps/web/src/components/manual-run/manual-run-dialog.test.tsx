@@ -91,6 +91,11 @@ describe("ManualRunDialog", () => {
     expect(await screen.findByText("Email verified 4 days ago, skipped")).toBeTruthy();
     expect(screen.queryByRole("table")).toBeNull();
     await user.click(screen.getByRole("checkbox", { name: /Include paid lookups/ }));
+    // A small run stays quiet: one line, the table behind Details, no extra tick.
+    expect(screen.getByText("Up to 2 Hunter credits and 8 web searches, well within what's left this month.")).toBeTruthy();
+    expect(screen.queryByRole("table")).toBeNull();
+    expect(screen.queryByRole("checkbox", { name: /I've checked the cost/ })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Details" }));
     const table = screen.getByRole("table");
     expect(table.textContent).toContain("Hunter");
     expect(table.textContent).toContain("2 credits");
@@ -106,6 +111,21 @@ describe("ManualRunDialog", () => {
     await user.click(await screen.findByRole("checkbox", { name: /Include paid lookups/ }));
     expect(screen.getByRole("alert").textContent).toMatch(/0 left this month/);
     expect((screen.getByRole("button", { name: "Enrich 1" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("a large run that uses a real share of the budget shows the table and needs a look at the cost first", async () => {
+    const user = userEvent.setup();
+    jobs.byId.set(
+      "est-1",
+      estimate({ targets: 120, toRun: 120, rows: [{ provider: "hunter", label: "Hunter", unit: "credits", calls: 120, amount: 120, remaining: 300, cap: 500, source: "team", fits: true }] }),
+    );
+    open({ target: { query: "q=dentist" }, what: "all 120 matching", count: 120 });
+    await user.click(await screen.findByRole("checkbox", { name: /Include paid lookups/ }));
+    expect(screen.getByRole("table").textContent).toContain("120 credits");
+    const go = screen.getByRole("button", { name: "Enrich 120" }) as HTMLButtonElement;
+    expect(go.disabled).toBe(true);
+    await user.click(screen.getByRole("checkbox", { name: /I've checked the cost/ }));
+    expect(go.disabled).toBe(false);
   });
 
   it("only an Owner or Admin can tick paid lookups", async () => {
@@ -163,6 +183,29 @@ describe("ManualRunDialog", () => {
     expect(screen.getByText("Found 1 of 2 missing emails")).toBeTruthy();
     expect(screen.getByText("Company profile failed: timed out").closest("li")!.className).toContain("text-red");
     expect(refresh).toHaveBeenCalled();
+  });
+
+  it("runs again on only the records that didn't finish, after a fresh estimate", async () => {
+    const user = userEvent.setup();
+    jobs.byId.set("est-1", estimate({ targets: 3, toRun: 3 }));
+    const target = { company_ids: ["c1", "c2", "c3"] };
+    const r = open({ target, what: "3 companies", count: 3 });
+    await user.click(await screen.findByRole("button", { name: "Enrich 3" }));
+    const item = (ref: string, status: "updated" | "failed" | "capped") => ({ ref, label: ref, paid: {}, outcomes: [{ part: "website" as const, status, text: `${ref} ${status}` }] });
+    const result: RunResult = {
+      kind: "enrich",
+      message: "Enrichment done: 1 updated, 2 failed.",
+      totals: { targets: 3, updated: 1, unchanged: 0, allFresh: 0, failed: 2, freshParts: 0, paidOffParts: 0, paid: {}, newSignals: 0 },
+      paid_used: {},
+      include_paid: false,
+      items: [item("company:c1", "updated"), item("company:c2", "failed"), item("company:c3", "capped")],
+    };
+    jobs.byId.set("run-2", { state: "done", result });
+    r.rerender(<ManualRunDialog open onOpenChange={() => {}} slug="fixture" kind="enrich" target={target} what="3 companies" count={3} canPay />);
+    await user.click(screen.getByRole("button", { name: "Run again on the 2 that didn't finish" }));
+    // A new estimate on just those two; the one that worked isn't run again.
+    await waitFor(() => expect(actions.startManualRun).toHaveBeenLastCalledWith(expect.objectContaining({ dryRun: true, target: { company_ids: ["c2", "c3"] } })));
+    expect(screen.getByRole("dialog").textContent).toContain("Enrich: the 2 that didn't finish");
   });
 
   it("Directory people: says the record is updated for the whole team, not added to leads", async () => {

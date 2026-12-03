@@ -491,6 +491,29 @@ describe("replies, the Unibox and opt-outs", () => {
     expect(an.a.totals).toMatchObject({ people: 2, sent: 2, replies: 1, positive: 1, meetings: 1, opportunities: 1, opened: null });
   });
 
+  it("a person's label beats climbOS's, clearing it included; an opt-out the rules find still applies", async () => {
+    const { a, c } = await sentTo(["ann@smile.co.uk"]);
+    await world.receive("ann@acme.co.uk", { from: "ann@smile.co.uk", subject: "Re: hi", text: "Thanks, I'll think about it.", inReplyTo: rfcTo("ann@smile.co.uk") });
+    await syncMailbox(deps(), a);
+    const t = await one<{ id: string }>(svc, "select id from public.outreach_threads");
+    const label = () => one(svc, "select label, label_source from public.outreach_threads where id = $1", [t.id]);
+    // A person clears the label: it stays cleared, whatever the AI or an away-reply rule says next.
+    await run({ userId: editor }, "select public.set_outreach_thread_label($1, null)", [t.id]);
+    expect(await label()).toEqual({ label: null, label_source: "person" });
+    await run(svc, "select public.apply_outreach_label($1, 'interested', 'ai')", [t.id]);
+    await run(svc, "select public.apply_outreach_label($1, 'out_of_office', 'rule')", [t.id]);
+    expect(await label()).toEqual({ label: null, label_source: "person" });
+    // A person's label stays too.
+    await run({ userId: editor }, "select public.set_outreach_thread_label($1, 'not_now')", [t.id]);
+    await run(svc, "select public.apply_outreach_label($1, 'interested', 'ai')", [t.id]);
+    expect(await label()).toEqual({ label: "not_now", label_source: "person" });
+    // But when they ask to be removed, the opt-out applies: label, suppression, no more email.
+    await run(svc, "select public.apply_outreach_label($1, 'unsubscribe', 'rule')", [t.id]);
+    expect(await label()).toEqual({ label: "unsubscribe", label_source: "rule" });
+    expect(await one(svc, "select status from public.outreach_items where batch_id = $1", [c])).toEqual({ status: "opted_out" });
+    expect(await one(svc, "select value from public.suppressions where workspace_id = $1", [ws])).toEqual({ value: "ann@smile.co.uk" });
+  });
+
   it("honours an opt-out at once and everywhere", async () => {
     const { a, c } = await sentTo(["ann@smile.co.uk"]);
     // Ann is also queued in another (draft) campaign of a colleague... and must never get it.

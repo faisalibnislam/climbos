@@ -1039,6 +1039,166 @@ async fn send_queued_reply(run: &mut Run<'_, '_>) -> Result<Option<Outcome>, Mai
     }
 }
 
+// ---------------------------------------------------------------- a test to yourself
+
+/// Tests one person may send for one campaign in a day (request_outreach_test_send says the same).
+pub const TEST_SENDS_PER_DAY: i64 = 5;
+
+/// A test's unsubscribe link: it must never unsubscribe the person the test was written for.
+fn test_unsubscribe_url(links: &PublicLinks) -> String {
+    format!("{}/u/test", links.app_url.trim_end_matches('/'))
+}
+
+/// What a refused test says (content.rs `first_block` codes).
+fn block_text(code: &str) -> &'static str {
+    match code {
+        "empty_subject" => "The first email has no subject.",
+        "empty_body" => "The first email is empty.",
+        "unfilled_tag" => "The first email still has a merge field that isn't filled in.",
+        "no_address" => "The first email doesn't show your postal address.",
+        _ => "The first email has no working unsubscribe link.",
+    }
+}
+
+/// `outreach_test_send`: the campaign's first email (version A), written for its first person, sent once to the
+/// address the requester signs in with, from the campaign's first active mailbox. Nobody else ever gets it. The rules
+/// of a real send hold: outreach not paused, a postal address and an unsubscribe line in the email (the pre-send
+/// checks), an active mailbox under today's limits, a recipient who isn't suppressed. The subject starts "[Test]",
+/// and it isn't stored as an outreach message, so results and threads never count it.
+pub async fn send_test(ctx: &TaskCtx, links: Option<PublicLinks>, ws: &str, batch: &str, requested_by: Option<&str>, now: i64) -> Result<Value, crate::tasks::request::ReqError> {
+    use crate::tasks::request::ReqError;
+    let no = |m: &str| Err(ReqError::permanent(m));
+    let Some(row) = ctx.db.service_row("select to_jsonb(b.*) as c from public.outreach_batches b where b.id = $1::uuid and b.workspace_id = $2::uuid and b.engine = 'v2'", &[json!(batch), json!(ws)]).await? else {
+        return no("Campaign not found.");
+    };
+    let c = Campaign::from(&row["c"]);
+    if matches!(row["c"]["status"].as_str(), Some("done" | "cancelled")) {
+        return no("This campaign can't send a test any more.");
+    }
+    // Only ever to the person who asked, at the address they sign in with.
+    let Some(uid) = requested_by else { return no("A test goes to the person who asks for it, and nobody asked.") };
+    let to = ctx.db.service_row("select public.outreach_test_recipient($1::uuid) as email", &[json!(uid)]).await?.and_then(|r| text(&r, "email")).unwrap_or_default();
+    if !super::mime::is_address(&to) {
+        return no("Your sign-in has no email address to send the test to.");
+    }
+    let tests = ctx
+        .db
+        .service_row(
+            "select count(*) as n from public.job_requests where kind = 'outreach_test_send' and workspace_id = $1::uuid and payload ->> 'batch_id' = $2 and requested_by = $3::uuid and created_at > now() - interval '1 day'",
+            &[json!(ws), json!(batch), json!(uid)],
+        )
+        .await?;
+    if tests.map(|r| num(&r, "n")).unwrap_or(0.0) as i64 > TEST_SENDS_PER_DAY {
+        return no("You can send five tests a day for each campaign. Try again tomorrow.");
+    }
+    let paused = ctx.db.service_row("select paused from public.outreach_settings where workspace_id = $1", &[json!(ws)]).await?.is_some_and(|r| r["paused"] == json!(true));
+    if paused {
+        return no("Outreach is paused for this workspace.");
+    }
+    let s = ctx.db.service_row("select sender_name, postal_address, time_zone from public.outreach_sender($1)", &[json!(ws)]).await?.unwrap_or(Value::Null);
+    let sender = Sender { name: text(&s, "sender_name").unwrap_or_default(), postal_address: text(&s, "postal_address").unwrap_or_default(), time_zone: text(&s, "time_zone") };
+    if super::js::trim(&sender.postal_address).is_empty() {
+        return no("Add your business's postal address in Business profile first. Every email shows it, the test too.");
+    }
+    let Some(links) = links else { return Err(ReqError::retry("climbOS is still setting up unsubscribe links. Try again in a minute.")) };
+    let suppressed = ctx.db.service_row("select public.address_suppressed($1::uuid, $2) as s", &[json!(ws), json!(to)]).await?.is_some_and(|r| r["s"] == json!(true));
+    if suppressed {
+        return no("Your own address is on the do-not-contact list, so the test can't go to it.");
+    }
+
+    // The campaign's first active mailbox (any active sending mailbox while it's a draft with none chosen).
+    let ids: Vec<String> = row["c"]["mailbox_ids"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default();
+    let pick = ctx
+        .db
+        .service_row(
+            "select m.id::text from public.outreach_mailboxes m
+             where m.workspace_id = $1::uuid and 'send' = any (m.capabilities) and m.status = 'active' and (cardinality($2::uuid[]) = 0 or m.id = any ($2::uuid[]))
+             order by array_position($2::uuid[], m.id) nulls last, m.address limit 1",
+            &[json!(ws), json!(ids)],
+        )
+        .await?;
+    let Some(m) = (match pick.and_then(|r| text(&r, "id")) {
+        Some(id) => load_mailbox(ctx, &id).await?,
+        None => None,
+    }) else {
+        return no("Connect a mailbox to send from first (Outreach › Mailboxes), or resume a paused one.");
+    };
+    if m.r.connection_id.is_none() && m.r.pool_mailbox_id.is_none() {
+        return no(&format!("Sign in to {} again first.", m.r.address));
+    }
+    let win = mailbox_window(&m, sender.time_zone.as_deref());
+    let day_start = start_of_local_day(now, win.time_zone.as_deref());
+    let (cold, all) = today_counts(ctx, &m, day_start).await?;
+    let warm = content::warmup_gate(m.warmup_enabled, m.warmup_started_ms, m.warmup_slow, now, m.daily_limit);
+    let (platform_max, pool_cap, _, _) = sending_limits(ctx, &m, day_start).await?;
+    let cap = content::mailbox_cap(m.daily_limit, platform_max, &m.band, warm).min(pool_cap.unwrap_or(f64::INFINITY));
+    if cold >= cap || all >= content::provider_budget(&m.r.provider) {
+        return no(&format!("{} has sent all it can today. Try the test tomorrow.", m.r.address));
+    }
+
+    // Written for the campaign's first person, exactly as their first email would be (version A).
+    let Some(first) = ctx
+        .db
+        .service_row(&format!("select {ITEM_COLUMNS} from public.outreach_items i left join public.contacts c on c.id = i.contact_id where i.batch_id = $1::uuid order by i.created_at, i.id limit 1"), &[json!(batch)])
+        .await?
+    else {
+        return no("Add people first: the test is written for the first person in the campaign.");
+    };
+    let it = Item::from(&first);
+    let box_row = ctx.db.service_row("select sender_name, signature from public.outreach_mailboxes where id = $1::uuid", &[json!(m.r.id)]).await?.unwrap_or(Value::Null);
+    let unsubscribe_url = test_unsubscribe_url(&links);
+    let footer = Footer { sender_name: &sender.name, postal_address: &sender.postal_address };
+    let r = render_email(&RenderInput { steps: &c.steps, message: &it.message, step: 0, variant: "A", vars: &it.vars, footer, signature: box_row["signature"].as_str(), seed: &it.id, unsubscribe_url: Some(&unsubscribe_url) });
+    let (subject, body) = match r {
+        Rendered::Missing(missing) => return no(&format!("{} has no {}, which the first email uses. Fill it in or change the email.", it.email, missing.first().map(String::as_str).unwrap_or("value"))),
+        Rendered::Email { subject, body, .. } => (subject, body),
+    };
+    if let Some(code) = first_block(&subject, &body, &sender.postal_address, Some(&unsubscribe_url)) {
+        return no(block_text(code));
+    }
+    let subject = format!("[Test] {subject}");
+    let rfc = new_message_id(&m.r.address, None);
+    let out = Outgoing {
+        from_name: text(&box_row, "sender_name").filter(|x| !x.trim().is_empty()).unwrap_or_else(|| sender.name.clone()),
+        from_address: m.r.address.clone(),
+        to: to.clone(),
+        subject: subject.clone(),
+        text: body,
+        message_id: rfc.clone(),
+        date_ms: now,
+        ..Default::default()
+    };
+    let raw = build_mime(&out).map_err(ReqError::permanent)?;
+    let sent = async {
+        let client = open_client(ctx, &m.r).await?;
+        send_guarded(ctx, &m.r, &client, raw.as_bytes(), None, &rfc).await
+    }
+    .await;
+    match sent {
+        Ok(_) => Ok(json!({
+            "sent_to": to, "from": m.r.address, "person": it.email, "subject": subject,
+            "message": format!("Sent to {to} from {}, written for {}.", m.r.address, it.email),
+        })),
+        Err(MailError::Reconnect(_)) => no(&format!("Sign in to {} again first.", m.r.address)),
+        Err(e @ MailError::Provider { .. }) => Err(ReqError::retry(error_text(&e))),
+        Err(e) => no(&error_text(&e)),
+    }
+}
+
+/// outreach_test_send (a job request: `{ batch_id }`, from request_outreach_test_send).
+pub fn outreach_test_send(ctx: TaskCtx, payload: Value) -> TaskFuture {
+    Box::pin(async move {
+        let c = ctx.clone();
+        crate::tasks::request::run_request(&ctx, "outreach_test_send", &payload, |req, progress| async move {
+            let batch = req.payload["batch_id"].as_str().filter(|s| is_uuid(s)).map(String::from);
+            let Some(batch) = batch else { return Err(crate::tasks::request::ReqError::permanent("batch_id is required.")) };
+            progress.report("Sending the test to you", None, None);
+            send_test(&c, team_links(), &req.workspace_id, &batch, req.requested_by.as_deref(), super::now_ms()).await
+        })
+        .await
+    })
+}
+
 // ---------------------------------------------------------------- the task
 
 fn is_uuid(s: &str) -> bool {

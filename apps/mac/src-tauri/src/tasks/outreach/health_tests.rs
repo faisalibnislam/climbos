@@ -3,7 +3,7 @@
 
 use serde_json::json;
 
-use super::health::{pick_winners, run_managed_health, run_outreach_health};
+use super::health::{pick_winners, run_managed_health, run_outreach_health, spike_pause_reason};
 use crate::tasks::http::fake::FakeHttp;
 use crate::tasks::testkit::{workspace, Kit};
 
@@ -73,5 +73,47 @@ fn health_pauses_a_bouncing_mailbox_picks_a_winner_and_moves_the_pool_on() {
         if let Some(s) = svc.first() {
             assert_eq!((s["links"].clone(), s["in_use"].clone()), (json!("false"), json!(1)));
         }
+    });
+}
+
+#[test]
+fn a_bounce_spike_today_pauses_a_mailbox_the_weekly_rule_would_miss() {
+    // The rule alone: enough sends, enough bounces, a real share.
+    assert_eq!(spike_pause_reason(9.0, 5.0), None);
+    assert_eq!(spike_pause_reason(40.0, 2.0), None);
+    assert_eq!(spike_pause_reason(40.0, 3.0), None);
+    assert!(spike_pause_reason(12.0, 4.0).unwrap().starts_with("4 of the 12 emails sent in the last day bounced (33%). Paused to protect your mailbox. To fix it:"));
+
+    let Some(kit) = Kit::start() else { return };
+    tauri::async_runtime::block_on(async {
+        let (ws, uid) = workspace(&kit, "spike").await;
+        let (mb, old) = (id(), id());
+        kit.owner_script(&format!(
+            "set session_replication_role = replica;
+             insert into public.workspace_members (workspace_id, user_id, role) values ('{ws}', '{uid}', 'owner') on conflict do nothing;
+             insert into public.outreach_mailboxes (id, workspace_id, provider, address, status, capabilities) values
+               ('{mb}', '{ws}', 'gmail', 'new@acme.test', 'active', array['send','read']),
+               ('{old}', '{ws}', 'gmail', 'old@acme.test', 'active', array['send','read']);
+             -- A new mailbox: 12 emails today (under the weekly rule's 50), 4 hard bounces.
+             insert into public.outreach_messages (workspace_id, mailbox_id, direction, kind, status, sent_at)
+               select '{ws}', '{mb}', 'out', 'campaign', 'sent', now() - interval '3 hours' from generate_series(1, 12);
+             insert into public.outreach_messages (workspace_id, mailbox_id, direction, kind, status, received_at, bounce)
+               select '{ws}', '{mb}', 'in', 'bounce', 'received', now() - interval '1 hour', '{{\"hard\": true}}'::jsonb from generate_series(1, 4);
+             -- The same bounces, but three days ago: not a spike today.
+             insert into public.outreach_messages (workspace_id, mailbox_id, direction, kind, status, sent_at)
+               select '{ws}', '{old}', 'out', 'campaign', 'sent', now() - interval '3 days' from generate_series(1, 12);
+             insert into public.outreach_messages (workspace_id, mailbox_id, direction, kind, status, received_at, bounce)
+               select '{ws}', '{old}', 'in', 'bounce', 'received', now() - interval '3 days', '{{\"hard\": true}}'::jsonb from generate_series(1, 4);
+             reset session_replication_role;"
+        ))
+        .await;
+        let (ctx, _) = kit.ctx("outreach_health", FakeHttp::status(500), &[]);
+        let (_, paused, _) = run_outreach_health(&ctx, super::now_ms()).await.unwrap();
+        assert_eq!(paused, 1);
+        let m = kit.owner("select status, auto_paused, status_reason from public.outreach_mailboxes where id = $1", &[json!(mb)]).await;
+        assert_eq!((m[0]["status"].clone(), m[0]["auto_paused"].clone()), (json!("paused"), json!(true)));
+        assert!(m[0]["status_reason"].as_str().unwrap().starts_with("4 of the 12 emails sent in the last day bounced (33%)."));
+        let o = kit.owner("select status from public.outreach_mailboxes where id = $1", &[json!(old)]).await;
+        assert_eq!(o[0]["status"], "active");
     });
 }

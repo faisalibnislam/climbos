@@ -90,6 +90,20 @@ describe("the confirmation", () => {
     expect(ok).toHaveBeenCalledOnce();
   });
 
+  it("asks for the count to be typed before merging a large 'all matching' selection", async () => {
+    const ok = vi.fn();
+    render(<BulkConfirm open decision="merge" preview={preview(755, false)} allMatching onConfirm={ok} onCancel={() => {}} />);
+    const d = await screen.findByRole("alertdialog");
+    const go = within(d).getByRole("button", { name: "Merge 755 pairs" }) as HTMLButtonElement;
+    expect(go.disabled).toBe(true);
+    await userEvent.type(within(d).getByLabelText("Type 755 to confirm"), "75");
+    expect(go.disabled).toBe(true);
+    await userEvent.type(within(d).getByLabelText("Type 755 to confirm"), "5");
+    expect(go.disabled).toBe(false);
+    await userEvent.click(go);
+    expect(ok).toHaveBeenCalledOnce();
+  });
+
   it("shows a bar while it counts, and says when nothing is left to decide", async () => {
     const { rerender } = render(<BulkConfirm open decision="separate" preview={null} onConfirm={() => {}} onCancel={() => {}} />);
     const d = await screen.findByRole("alertdialog");
@@ -138,6 +152,8 @@ describe("Possible duplicates", () => {
     expect(bar.textContent).toContain("754 selected");
     await userEvent.click(within(bar).getByRole("button", { name: "Merge" }));
     const d = await screen.findByRole("alertdialog");
+    // A large "all matching" merge asks for the count to be typed first.
+    await userEvent.type(await within(d).findByLabelText("Type 755 to confirm"), "755");
     await userEvent.click(await within(d).findByRole("button", { name: "Merge 755 pairs" }));
     const last = calls.filter((c) => c.name === "climbos_directory_bulk_decide").at(-1)!;
     expect(last.args).toEqual({ decision: "merge", filter: { record_type: null, min_pct: null, max_pct: null, reasons: null }, except: [PAGE_ONE[3]!.id], include: [] });

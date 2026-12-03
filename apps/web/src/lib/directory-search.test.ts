@@ -15,6 +15,7 @@ import {
   describeAddResult,
   filtersFromQuery,
   filtersToQuery,
+  formatNewHeld,
   formatTotal,
   normaliseFilters,
   rangeFromBands,
@@ -165,6 +166,17 @@ describe("formatting", () => {
     expect(formatTotal(1_234_567, true)).toBe("About 1.2M people");
     expect(formatTotal(1_234, false)).toBe("1,234 people");
     expect(formatTotal(1, false)).toBe("1 person");
+  });
+  it("says how many matches are new and how many are already leads, so nobody pays twice", () => {
+    expect(formatNewHeld(1_200, 34, false)).toBe("1,166 new · 34 already in your leads");
+    expect(formatNewHeld(12, 0, false)).toBe("All 12 are new");
+    expect(formatNewHeld(1, 0, false)).toBe("New to your leads");
+    expect(formatNewHeld(5, 5, false)).toBe("All already in your leads");
+    expect(formatNewHeld(1_234_567, 12_000, true)).toBe("About 1.2M new · 12K already in your leads");
+    expect(formatNewHeld(1_234_567, 0, true)).toBe("None in your leads yet");
+    // Unknown (later pages, a very large workspace) or nothing found: nothing to say.
+    expect(formatNewHeld(40, null, false)).toBeNull();
+    expect(formatNewHeld(0, 0, false)).toBeNull();
   });
   it("names countries and summarises adds", () => {
     expect(countryLabel("US")).toBe("United States");

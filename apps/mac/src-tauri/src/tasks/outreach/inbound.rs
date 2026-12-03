@@ -478,11 +478,20 @@ pub async fn handle_inbound(ctx: &TaskCtx, d: &mut Deps<'_>, m: &Mailbox, r: &Me
     let Some(ai) = d.ai.clone() else { return Ok(Kind::Replies) };
     let created_by = campaign.as_ref().and_then(|c| text(c, "created_by"));
     let Some(actor) = ai_actor(ctx, &ws, created_by.as_deref()).await? else { return Ok(Kind::Replies) };
-    let custom = ctx.db.service_rows("select key, name from public.outreach_labels where workspace_id = $1", &[json!(ws)]).await?;
-    let mut labels = built_in_choices();
-    labels.extend(custom.iter().map(|c| (text(c, "key").unwrap_or_default(), text(c, "name").unwrap_or_default())));
-    let Ok(label) = ai.label(&ws, &actor, &found.thread_id, &text_, &labels).await else { return Ok(Kind::Replies) };
-    ctx.db.service_rows("select public.apply_outreach_label($1, $2, 'ai')", &[json!(found.thread_id), json!(label)]).await?;
+    // A person's label (or a person clearing it) stands: the AI isn't asked (nothing spent on a label that would be
+    // ignored), and the draft follows the person's label.
+    let current = ctx.db.service_row("select label, label_source from public.outreach_threads where id = $1", &[json!(found.thread_id)]).await?.unwrap_or(Value::Null);
+    let label = if current["label_source"] == json!("person") {
+        let Some(mine) = text(&current, "label") else { return Ok(Kind::Replies) };
+        mine
+    } else {
+        let custom = ctx.db.service_rows("select key, name from public.outreach_labels where workspace_id = $1", &[json!(ws)]).await?;
+        let mut labels = built_in_choices();
+        labels.extend(custom.iter().map(|c| (text(c, "key").unwrap_or_default(), text(c, "name").unwrap_or_default())));
+        let Ok(label) = ai.label(&ws, &actor, &found.thread_id, &text_, &labels).await else { return Ok(Kind::Replies) };
+        ctx.db.service_rows("select public.apply_outreach_label($1, $2, 'ai')", &[json!(found.thread_id), json!(label)]).await?;
+        label
+    };
 
     // A drafted answer, for the owner to edit and send. Never sent by itself.
     if DRAFT_FOR.contains(&label.as_str()) {

@@ -4,7 +4,8 @@
 // updated, skipped as fresh, left out as paid, and what failed and why.
 
 import { useState } from "react";
-import type { OutcomeStatus, RunResult } from "@/lib/manual-run";
+import { Button } from "@/components/ui";
+import { leftOverTarget, type ManualTarget, type OutcomeStatus, type RunResult } from "@/lib/manual-run";
 
 const DOT: Record<OutcomeStatus, string> = {
   updated: "bg-sage",
@@ -18,9 +19,11 @@ const DOT: Record<OutcomeStatus, string> = {
 };
 const SHOWN = 12;
 
-export function RunSummary({ result }: { result: RunResult }) {
+export function RunSummary({ result, onRunLeftOver }: { result: RunResult; onRunLeftOver?: (target: ManualTarget, count: number) => void }) {
   const [all, setAll] = useState(false);
   const items = result.items ?? [];
+  // Only the records that failed or were skipped when the paid estimate ran out; the rest are done.
+  const leftOver = onRunLeftOver && !result.cancelled ? leftOverTarget(result) : null;
   const shown = all ? items : items.slice(0, SHOWN);
   return (
     <div className="flex flex-col gap-3">
@@ -51,6 +54,11 @@ export function RunSummary({ result }: { result: RunResult }) {
         </button>
       ) : null}
       {result.items_left_out ? <p className="text-meta text-fg-2">{result.items_left_out.toLocaleString("en-GB")} more aren&apos;t listed here.</p> : null}
+      {leftOver ? (
+        <Button type="button" size="sm" variant="secondary" className="w-fit" onClick={() => onRunLeftOver!(leftOver.target, leftOver.count)}>
+          Run again on the {leftOver.count === 1 ? "one" : leftOver.count.toLocaleString("en-GB")} that didn&apos;t finish
+        </Button>
+      ) : null}
     </div>
   );
 }

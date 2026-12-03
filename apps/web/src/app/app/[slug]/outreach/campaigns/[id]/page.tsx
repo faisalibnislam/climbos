@@ -1,9 +1,13 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { stepsProblem } from "@climbos/leads/outreach";
 import { Card, Pill } from "@/components/ui";
+import { launchChecklist, type LaunchFacts } from "@/lib/launch-checklist";
+import { senderDefaults } from "@/lib/sender-defaults";
 import { createClient } from "@/lib/supabase/server";
 import { loadCampaign } from "../campaign-data";
 import { fmt, pct } from "../status";
+import { LaunchChecklist } from "./launch-checklist";
 
 export const metadata: Metadata = { title: "Campaign" };
 
@@ -39,6 +43,10 @@ export default async function Overview({ params }: { params: Promise<{ slug: str
   if (error) throw new Error("Couldn't load this campaign's results. Try again.");
   const a = data as Analytics | null;
   const t = a?.totals;
+
+  if ((!t || !t.sent) && loaded.campaign.status !== "done" && loaded.campaign.status !== "cancelled") {
+    return <PreLaunch slug={slug} id={id} loaded={loaded} people={t?.people ?? 0} />;
+  }
 
   if (!t || !t.sent) {
     return (
@@ -134,6 +142,50 @@ export default async function Overview({ params }: { params: Promise<{ slug: str
         <h3 className="px-4 pb-2 pt-4 text-body font-semibold">By mailbox</h3>
         <ResultsTable head={["Mailbox", "Sent", "Replies", "Bounced"]} rows={a!.mailboxes.map((m) => [m.address, fmt(m.sent), `${fmt(m.replies)} (${pct(m.replies, m.sent)})`, fmt(m.bounced)])} />
       </Card>
+    </div>
+  );
+}
+
+/** Before the first email: the pre-launch checklist, ending in a test send to yourself and the approval. */
+async function PreLaunch({ slug, id, loaded, people }: { slug: string; id: string; loaded: NonNullable<Awaited<ReturnType<typeof loadCampaign>>>; people: number }) {
+  const { ws, campaign: c } = loaded;
+  const supabase = await createClient();
+  const reads = await Promise.all([
+    supabase.from("outreach_items").select("id, email, vars, message").eq("batch_id", id).eq("workspace_id", ws.id).order("created_at").limit(50),
+    supabase.from("outreach_mailboxes").select("id, address, status, capabilities").eq("workspace_id", ws.id).order("address"),
+    supabase.from("outreach_domains").select("domain, checks, checked_at").eq("workspace_id", ws.id),
+    supabase
+      .from("job_requests")
+      .select("id, status, error, result")
+      .eq("workspace_id", ws.id)
+      .eq("kind", "outreach_test_send")
+      .eq("payload->>batch_id", id)
+      .order("created_at", { ascending: false })
+      .limit(1),
+  ]);
+  for (const r of reads) if (r.error) throw new Error("Couldn't load this campaign's checklist. Try again.");
+  const [items, boxes, domains, tests] = reads;
+  const sender = await senderDefaults(ws.id);
+  const sending = ((boxes.data ?? []) as { id: string; address: string; status: string; capabilities: string[] | null }[]).filter(
+    (m) => (m.capabilities ?? []).includes("send") && (!c.mailbox_ids?.length || c.mailbox_ids.includes(m.id)),
+  );
+  const test = ((tests.data ?? []) as ({ id: string } & NonNullable<LaunchFacts["test"]>)[])[0] ?? null;
+  const facts: LaunchFacts = {
+    status: c.status,
+    steps: c.steps,
+    stepsProblem: stepsProblem(c.steps),
+    settings: c.settings,
+    people,
+    sample: (items.data ?? []) as LaunchFacts["sample"],
+    mailboxes: sending,
+    domains: (domains.data ?? []) as LaunchFacts["domains"],
+    sender,
+    test,
+  };
+  const canEdit = ws.role !== "viewer";
+  return (
+    <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-4 p-4 sm:p-6">
+      <LaunchChecklist slug={slug} id={id} items={launchChecklist(slug, id, facts)} people={people} canEdit={canEdit} testWaiting={test && (test.status === "queued" || test.status === "running") ? test.id : null} />
     </div>
   );
 }

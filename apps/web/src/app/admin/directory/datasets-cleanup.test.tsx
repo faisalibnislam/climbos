@@ -119,7 +119,11 @@ describe("cleaning up datasets", () => {
     await user.click(within(bar).getByRole("button", { name: "Delete…" }));
     const ask = await screen.findByRole("alertdialog");
     expect(within(ask).getByText("Delete 2 datasets?")).toBeTruthy();
-    await user.click(within(ask).getByRole("button", { name: "Delete datasets" }));
+    // Deleting can't be undone, so the count is typed first.
+    const go = within(ask).getByRole("button", { name: "Delete datasets" }) as HTMLButtonElement;
+    expect(go.disabled).toBe(true);
+    await user.type(within(ask).getByLabelText("Type 2 to confirm"), "2");
+    await user.click(go);
     await waitFor(() => expect(calls.find((c) => c.name === "climbos_directory_delete_datasets")?.args).toEqual({ ids: [a.id, b.id] }));
     expect(await screen.findByText("1 deleted · 1 deleting in the background (progress under Recent jobs).")).toBeTruthy();
     expect(screen.queryByRole("region", { name: "Selected datasets" })).toBeNull();

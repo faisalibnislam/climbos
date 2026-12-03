@@ -18,6 +18,8 @@ import { buttonClass } from "@/components/ui/styles";
 import { useJobRequest } from "@/lib/use-job-request";
 import {
   KIND_TITLE,
+  costLine,
+  costNeedsReview,
   MANUAL_RUN_FOREGROUND_MAX,
   RUN_STAGES,
   isDirectoryTarget,
@@ -55,10 +57,18 @@ export type ManualRunDialogProps = {
   canPay: boolean;
 };
 
-export function ManualRunDialog({ open, onOpenChange, slug, kind, target, what, count, canPay }: ManualRunDialogProps) {
+export function ManualRunDialog({ open, onOpenChange, slug, kind, target: asked, what: askedWhat, count: askedCount, canPay }: ManualRunDialogProps) {
   const router = useRouter();
+  // "Run again on the ones that didn't finish": the same dialog, on just those records (a fresh estimate first).
+  const [leftOver, setLeftOver] = useState<{ target: ManualTarget; count: number } | null>(null);
+  const target = leftOver?.target ?? asked;
+  const count = leftOver ? leftOver.count : askedCount;
+  const what = leftOver ? `the ${leftOver.count === 1 ? "one" : leftOver.count.toLocaleString("en-GB")} that didn't finish` : askedWhat;
   const [force, setForce] = useState(false);
   const [paid, setPaid] = useState(false);
+  // A large paid run asks for a look at the cost (a tick); a small one stays quiet, with the table behind Details.
+  const [costChecked, setCostChecked] = useState(false);
+  const [costDetails, setCostDetails] = useState(false);
   const [estimateId, setEstimateId] = useState<string | null>(null);
   const [runId, setRunId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -77,6 +87,7 @@ export function ManualRunDialog({ open, onOpenChange, slug, kind, target, what, 
     let live = true;
     setEstimateId(null);
     setError(null);
+    setCostChecked(false);
     setSlowEstimate(false);
     const slow = setTimeout(() => live && setSlowEstimate(true), 500);
     void startManualRun({ slug, kind, target, includePaid: false, force, dryRun: true }).then((r) => {
@@ -88,9 +99,9 @@ export function ManualRunDialog({ open, onOpenChange, slug, kind, target, what, 
       live = false;
       clearTimeout(slow);
     };
-    // The target is set when the dialog opens; its identity changes on every render of the caller.
+    // The target is set when the dialog opens (or a left-over run is picked); its identity changes on every render of the caller.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, force, slug, kind, runId]);
+  }, [open, force, slug, kind, runId, leftOver]);
 
   // When a run on this page ends (done, or failed after some records were saved), every view showing those
   // records reloads: the page's loaders, and views that keep their own state (Find's results and person sheet).
@@ -102,10 +113,13 @@ export function ManualRunDialog({ open, onOpenChange, slug, kind, target, what, 
   }, [run, runId, router]);
 
   const reset = () => {
+    setLeftOver(null);
     setRunId(null);
     setEstimateId(null);
     setPaid(false);
     setForce(false);
+    setCostChecked(false);
+    setCostDetails(false);
     setError(null);
     setCancelling(false);
   };
@@ -117,6 +131,7 @@ export function ManualRunDialog({ open, onOpenChange, slug, kind, target, what, 
   const est = estimate.state === "done" ? (estimate.result as EstimateResult) : null;
   const rows = est?.estimate.rows ?? [];
   const over = paid && est && !est.estimate.fits;
+  const review = !!(paid && est && !over && costNeedsReview(rows));
   const start = async () => {
     setStarting(true);
     setError(null);
@@ -187,7 +202,27 @@ export function ManualRunDialog({ open, onOpenChange, slug, kind, target, what, 
                   disabled={!canPay}
                   onCheckedChange={(on) => setPaid(on === true)}
                 />
-                {paid && est ? <EstimateTable rows={rows} notSetUp={est.estimate.notSetUp} /> : null}
+                {paid && est ? (
+                  review || over || !rows.length ? (
+                    <EstimateTable rows={rows} notSetUp={est.estimate.notSetUp} />
+                  ) : (
+                    <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                      <p className="text-meta text-fg-2">{costLine(rows)}</p>
+                      <button type="button" className="text-meta text-sage underline-offset-2 hover:underline" aria-expanded={costDetails} onClick={() => setCostDetails((d) => !d)}>
+                        {costDetails ? "Hide details" : "Details"}
+                      </button>
+                      {costDetails ? <EstimateTable rows={rows} notSetUp={est.estimate.notSetUp} /> : null}
+                    </div>
+                  )
+                ) : null}
+                {review ? (
+                  <Checkbox
+                    label="I've checked the cost"
+                    description="This run is large and uses a real share of what's left this month."
+                    checked={costChecked}
+                    onCheckedChange={(on) => setCostChecked(on === true)}
+                  />
+                ) : null}
                 {over ? (
                   <p role="alert" className="text-meta text-red">
                     {est!.estimate.refusal}
@@ -198,7 +233,7 @@ export function ManualRunDialog({ open, onOpenChange, slug, kind, target, what, 
 
               <div className="flex flex-wrap items-center justify-end gap-2">
                 <Dialog.Close className={buttonClass("secondary")}>Close</Dialog.Close>
-                <Button type="button" pending={starting} disabled={!est || !!over || starting} onClick={() => void start()}>
+                <Button type="button" pending={starting} disabled={!est || !!over || (review && !costChecked) || starting} onClick={() => void start()}>
                   {kind === "enrich" ? "Enrich" : "Check now"}
                   {total ? ` ${n(total)}` : ""}
                 </Button>
@@ -207,7 +242,15 @@ export function ManualRunDialog({ open, onOpenChange, slug, kind, target, what, 
           ) : (
             <div className="mt-4 flex flex-col gap-3">
               {run.state === "done" ? (
-                <RunSummary result={run.result as RunResult} />
+                <RunSummary
+                  result={run.result as RunResult}
+                  onRunLeftOver={(t, c) => {
+                    setRunId(null);
+                    setEstimateId(null);
+                    setError(null);
+                    setLeftOver({ target: t, count: c });
+                  }}
+                />
               ) : background ? (
                 <>
                   <JobProgressPanel job={run} title={title} stages={RUN_STAGES[kind]} compact />

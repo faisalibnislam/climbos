@@ -29,6 +29,7 @@ import {
   filtersToQuery,
   formatCompact,
   formatNumber,
+  formatNewHeld,
   formatTotal,
   normaliseFilters,
   searchBody,
@@ -468,7 +469,11 @@ export function PeopleSearch({ ws, slug, canEdit, canPay = false, client, lists,
                 {data ? formatTotal(data.total, data.totalIsEstimate) : loading ? "Searching the Directory" : "No results"}
               </h2>
               <p className="truncate text-meta text-fg-2">
-                {[data && !loading ? `Found in ${(data.tookMs / 1000).toFixed(2)} s` : null, remaining !== null ? `You can add ${formatNumber(remaining)} more this month` : null]
+                {[
+                  data && !loading ? formatNewHeld(data.total, data.held, data.totalIsEstimate) : null,
+                  data && !loading ? `Found in ${(data.tookMs / 1000).toFixed(2)} s` : null,
+                  remaining !== null ? `You can add ${formatNumber(remaining)} more this month` : null,
+                ]
                   .filter(Boolean)
                   .join(" · ") || "Business people from public sources"}
               </p>

@@ -11,7 +11,8 @@ vi.mock("@/app/actions", () => ({ decideApproval: async () => undefined, remindA
 vi.mock("@/app/run-actions", () => ({ makeItHappen: async () => undefined }));
 
 import { ConfirmProvider } from "@/components/ui/confirm";
-import { DoThisNext } from "./overview-cards";
+import { DoThisNext, GettingStarted } from "./overview-cards";
+import { gettingStarted } from "@/lib/getting-started";
 
 afterEach(cleanup);
 
@@ -54,5 +55,26 @@ describe("Do this next", () => {
   it("says the plan is clear when nothing is left", () => {
     render(<DoThisNext slug="clinic" items={[]} canEdit />);
     expect(screen.getByText("Your plan is clear")).toBeTruthy();
+  });
+});
+
+describe("Getting started", () => {
+  const b2b = { website_url: "https://acme.test", goal: "More demos", business_model: "b2b", profile: null };
+  it("lists the steps with why and one link each, the next one first in line, and counts what's done", () => {
+    const steps = gettingStarted("acme", { profile: b2b, siteChecked: false, leads: 3, mailboxes: 0, campaignsSent: 0 });
+    render(<GettingStarted steps={steps} />);
+    expect(screen.getByText("2 of 5 done")).toBeTruthy();
+    expect(screen.getByRole("progressbar", { name: "Getting started" }).getAttribute("aria-valuenow")).toBe("2");
+    const connect = screen.getByRole("link", { name: "Connect a mailbox" });
+    expect(connect.getAttribute("href")).toBe("/app/acme/outreach/mailboxes");
+    expect(connect.className).toContain("text-sage");
+    expect(screen.getByText("Emails go out from your own address, one click with Google or Microsoft.")).toBeTruthy();
+    // Done steps have no link.
+    expect(screen.queryByRole("link", { name: "Find people" })).toBeNull();
+  });
+  it("disappears once everything is done", () => {
+    const steps = gettingStarted("acme", { profile: b2b, siteChecked: true, leads: 1, mailboxes: 1, campaignsSent: 1 });
+    const { container } = render(<GettingStarted steps={steps} />);
+    expect(container.textContent).toBe("");
   });
 });

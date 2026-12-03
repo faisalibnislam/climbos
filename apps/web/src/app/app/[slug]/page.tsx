@@ -9,7 +9,8 @@ import { must, mustCount, mustRows } from "@/lib/must";
 import { createClient } from "@/lib/supabase/server";
 import type { Person } from "@/lib/user-settings";
 import { workspaceBySlug } from "@/lib/workspaces";
-import { DoThisNext, WaitingForYou } from "./overview-cards";
+import { DoThisNext, GettingStarted, WaitingForYou } from "./overview-cards";
+import { gettingStarted } from "@/lib/getting-started";
 import { effortLabel } from "./plan/plan-item-parts";
 import { RefreshWhileRunning } from "./plan/refresh-while-running";
 import { RunAuditForm } from "./plan/run-audit-form";
@@ -47,7 +48,7 @@ async function OverviewContent({ params }: { params: Promise<{ slug: string }> }
   const ws = await workspaceBySlug(slug);
   if (!ws) notFound();
   const supabase = await createClient();
-  const [profileRes, waitingRes, balanceRes, auditsRes, me, tz, membersRes] = await Promise.all([
+  const [profileRes, waitingRes, balanceRes, auditsRes, me, tz, membersRes, leadsRes, mailboxesRes, campaignsRes] = await Promise.all([
     supabase.from("business_profiles").select("website_url, goal, business_model, profile").eq("workspace_id", ws.id).maybeSingle(),
     supabase.from("approvals").select(PENDING_COLUMNS, { count: "exact" }).eq("workspace_id", ws.id).eq("status", "pending").order("created_at", { ascending: true }).limit(WAITING_SHOWN),
     supabase.rpc("credit_balance", { ws: ws.id }),
@@ -56,6 +57,10 @@ async function OverviewContent({ params }: { params: Promise<{ slug: string }> }
     myProfile(),
     myTimeZone(),
     supabase.rpc("workspace_member_profiles", { ws: ws.id }),
+    // The getting-started checklist: whether there is one of each (one row at most, no counting).
+    supabase.from("contacts").select("id").eq("workspace_id", ws.id).limit(1),
+    supabase.from("outreach_mailboxes").select("id").eq("workspace_id", ws.id).limit(1),
+    supabase.from("outreach_batches").select("id").eq("workspace_id", ws.id).neq("status", "draft").limit(1),
   ]);
   const profile = must(profileRes, "your business profile");
   const waitingRows = mustRows(waitingRes as { data: unknown[] | null; error: null }, "your approvals") as ApprovalRow[];
@@ -78,6 +83,14 @@ async function OverviewContent({ params }: { params: Promise<{ slug: string }> }
   const site = siteUrl.replace(/^https?:\/\//, "").replace(/\/$/, "");
   const canEdit = ws.role !== "viewer";
   const firstName = me?.full_name?.trim().split(/\s+/)[0];
+  // Counts the checklist can do without: a failed count just leaves that step undone.
+  const steps = gettingStarted(slug, {
+    profile,
+    siteChecked: !!lastDone,
+    leads: leadsRes.data?.length ?? 0,
+    mailboxes: mailboxesRes.data?.length ?? 0,
+    campaignsSent: campaignsRes.data?.length ?? 0,
+  });
 
   /*
     Extra Overview cards from other areas go here, in the right column under
@@ -109,6 +122,7 @@ async function OverviewContent({ params }: { params: Promise<{ slug: string }> }
         }
       />
       <PageBody width="dashboard">
+        {canEdit ? <GettingStarted steps={steps} /> : null}
         {leadsOn ? (
           <section aria-label="Leads to act on" className="grid items-start gap-section lg:grid-cols-2">
             <Suspense fallback={<Skeleton className="h-48 rounded-card" />}>

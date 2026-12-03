@@ -110,6 +110,8 @@ export const TASK_NEEDS: Record<string, Entry> = {
   outreach_domains_daily: { network: true, expectedMs: 60_000, ...W },
   outreach_domain_check: { network: true, expectedMs: 30_000, ...W },
   outreach_placement_test: { network: true, mail: true, single: true, expectedMs: 120_000, ...W },
+  // A campaign's test send to yourself (competitor idea 6): Rust only (src-tauri/src/tasks/outreach/send.rs send_test).
+  outreach_test_send: { network: true, mail: true, single: true, expectedMs: 30_000, ...W },
   outreach_personalise: { network: true, expectedMs: 30_000, ...W },
   // Company profiles from websites and job posts into needs (main's feat/ai-profiles): the Mac's models through the window's own provider (window/services.ts setProfileModels); rules only without them.
   company_profile: { network: true, expectedMs: 60_000, ...W },
@@ -134,7 +136,7 @@ export const TASK_NEEDS: Record<string, Entry> = {
 export const WINDOW_RUNTIME_KINDS = ["site_events_pull", "site_prune", "outreach_unsubscribes_pull"];
 
 /** Window kinds only the Rust runner takes: the window's task list leaves them out. */
-export const RUST_ONLY_KINDS = ["publish_due_posts"];
+export const RUST_ONLY_KINDS = ["publish_due_posts", "outreach_test_send"];
 
 /** The kinds this list says the window runs. */
 export const WINDOW_TASK_KINDS = Object.entries(TASK_NEEDS)

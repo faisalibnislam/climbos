@@ -14,8 +14,8 @@ import { cancelManualRun } from "@/app/manual-run-actions";
 import { JobProgressPanel } from "@/components/progress";
 import { Button } from "@/components/ui";
 import type { JobProgressInfo, JobStatus } from "@/lib/jobs";
-import { KIND_TITLE, RUN_STAGES, type ManualKind, type RunResult } from "@/lib/manual-run";
-import { MANUAL_RUN_EVENT, touchedPeople } from "./manual-run-dialog";
+import { KIND_TITLE, RUN_STAGES, type ManualKind, type ManualTarget, type RunResult } from "@/lib/manual-run";
+import { MANUAL_RUN_EVENT, ManualRunDialog, touchedPeople } from "./manual-run-dialog";
 import { RunSummary } from "./run-summary";
 
 type Row = {
@@ -42,6 +42,8 @@ export function ManualRunsPanel() {
   const [rows, setRows] = useState<Row[]>([]);
   const [open, setOpen] = useState<string | null>(null);
   const [hidden, setHidden] = useState<Set<string>>(new Set());
+  // "Run again on the ones that didn't finish" from a finished run's details.
+  const [again, setAgain] = useState<{ kind: ManualKind; target: ManualTarget; count: number; canPay: boolean } | null>(null);
 
   const load = useCallback(async () => {
     if (!slug) return [] as Row[];
@@ -137,11 +139,29 @@ export function ManualRunsPanel() {
                   </Button>
                 </div>
               )}
-              {open === r.id && r.result ? <RunSummary result={r.result} /> : null}
+              {open === r.id && r.result ? (
+                <RunSummary
+                  result={r.result}
+                  // Paid lookups again only if the run had them (start_manual_run checks the role once more).
+                  onRunLeftOver={(target, count) => setAgain({ kind, target, count, canPay: !!r.result?.include_paid })}
+                />
+              ) : null}
             </li>
           );
         })}
       </ul>
+      {again && slug ? (
+        <ManualRunDialog
+          open
+          onOpenChange={(o) => !o && setAgain(null)}
+          slug={slug}
+          kind={again.kind}
+          target={again.target}
+          what={`the ${again.count === 1 ? "one" : again.count.toLocaleString("en-GB")} that didn't finish`}
+          count={again.count}
+          canPay={again.canPay}
+        />
+      ) : null}
     </section>
   );
 }

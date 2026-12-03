@@ -273,6 +273,7 @@ export function createFakeDirectoryClient(opts: { people?: FakePerson[]; delayMs
       return {
         total: all.length,
         totalIsEstimate: opts.estimateAbove !== undefined && all.length > opts.estimateAbove,
+        held: offset === 0 ? all.filter((p) => p.in_workspace).length : null,
         people: page.map(({ _company: _c, ...p }) => (void _c, p)),
         facets,
         nextCursor: offset + limit < all.length ? String(offset + limit) : null,
