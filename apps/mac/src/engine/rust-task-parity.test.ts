@@ -214,7 +214,24 @@ const orError = (fn: () => unknown) => {
   }
 };
 
+// --- native-runs: playbook_run (runs*.json), with @climbos/runs's fake world.
+import { RUNS_FUNCTIONS } from "./runs-parity/index";
+import { FUNCTIONS as RUNS_LEADS } from "./runs-parity/leads";
+import { FUNCTIONS as RUNS_JOURNEYS } from "./runs-parity/journeys";
+import { FUNCTIONS as RUNS_PAGES } from "./runs-parity/pages";
+import { FUNCTIONS as RUNS_SITE } from "./runs-parity/site";
+import { FUNCTIONS as RUNS_CONTENT } from "./runs-parity/content";
+// --- end native-runs imports
+
 const FUNCTIONS: Record<string, Record<string, (input: never) => unknown>> = {
+  // --- native-runs
+  "runs.json": RUNS_FUNCTIONS,
+  "runs-leads.json": RUNS_LEADS,
+  "runs-journeys.json": RUNS_JOURNEYS,
+  "runs-pages.json": RUNS_PAGES,
+  "runs-site.json": RUNS_SITE,
+  "runs-content.json": RUNS_CONTENT,
+  // --- end native-runs
   // --- native-intel-D
   "watch-signals.json": {
     cleanPageText: (x: string) => cleanPageText(x),
