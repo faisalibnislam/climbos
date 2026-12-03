@@ -36,7 +36,7 @@ pub fn run_info() -> RunInfo {
 }
 
 /// The fixed clock of the scenarios (2026-11-30T12:00:00Z, testing.ts's "now").
-pub const NOW_MS: f64 = 1_764_504_000_000.0;
+pub const NOW_MS: f64 = 1_796_040_000_000.0;
 
 pub struct FakeWorld {
     /// Each area's state by fakeWorld's field names.
@@ -116,6 +116,10 @@ impl FakeServices {
 
     fn dispatch(&self, method: &str, args: Vec<Value>, progress: Option<OnProgress>) -> Result<Value, String> {
         self.world().calls.push(json!([method, args]));
+        // native-runs-b1: calls the journeys scenarios need before the leads fakes are merged (reconcile at merge).
+        if let Some(r) = journeys::shared(self, method, &args) {
+            return r;
+        }
         let (area, verb) = method.split_once('.').unwrap_or((method, ""));
         match area {
             "leads" | "pipeline" | "outreach" | "partners" | "drafts" | "sender" => leads::call(self, area, verb, args, progress),
