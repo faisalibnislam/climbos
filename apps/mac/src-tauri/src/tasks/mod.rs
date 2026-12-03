@@ -60,6 +60,9 @@ pub mod site_audit;
 // --- native-misc2 social
 pub mod social;
 // --- end native-misc2 social
+// --- native-runs: "Make it happen" runs (@climbos/runs, apps/worker/src/tasks/playbook-run.ts).
+pub mod runs;
+// --- end native-runs
 
 #[cfg(test)]
 pub(crate) mod testkit;
@@ -318,6 +321,11 @@ pub const TASKS: &[(&str, TaskFn)] = &[
     // Scheduled social posts (apps/worker/src/tasks/publish-posts.ts with @climbos/social; Bluesky's OAuth session in Rust).
     ("publish_due_posts", social::publish_due_posts),
     // --- end native-misc2 social
+    // --- native-runs
+    // "Make it happen" runs (apps/worker/src/tasks/playbook-run.ts with @climbos/runs): every recipe and action, lead
+    // search and enrichment through the Directory, AI from the run's reserved credits; sends only through Approvals.
+    ("playbook_run", runs::playbook_run),
+    // --- end native-runs
 ];
 
 /// The kinds in [`TASKS`].

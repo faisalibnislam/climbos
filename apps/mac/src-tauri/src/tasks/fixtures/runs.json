@@ -1,0 +1,442 @@
+{
+ "playbookKeys": [
+  {
+   "in": null,
+   "out": [
+    "fix-slowest-mobile-page",
+    "rewrite-titles-for-searchers",
+    "local-search-basics",
+    "find-pages-losing-search-clicks",
+    "plan-steady-helpful-content",
+    "cap-ad-spend-while-testing",
+    "one-clear-next-step",
+    "test-stronger-offer",
+    "shorten-enquiry-form",
+    "fix-broken-links-and-contact-details",
+    "follow-up-unbooked-enquiries",
+    "welcome-new-customers",
+    "win-back-lapsed-customers",
+    "remind-clients-to-rebook",
+    "guide-trial-users-to-first-win",
+    "check-in-before-renewal",
+    "show-a-starting-price",
+    "bundle-products-for-order-value",
+    "free-delivery-threshold",
+    "package-services-into-tiers",
+    "stop-discounting-by-default",
+    "build-nearby-business-list",
+    "personal-outreach-to-best-fit",
+    "clear-stalled-deals",
+    "import-existing-contacts",
+    "partner-referrals",
+    "ask-for-reviews-after-visit",
+    "read-complaints-first",
+    "reply-to-every-review",
+    "show-testimonials-where-people-decide",
+    "share-customer-stories"
+   ]
+  }
+ ],
+ "recipeKeys": [
+  {
+   "in": null,
+   "out": [
+    "build-nearby-business-list",
+    "import-existing-contacts",
+    "clear-stalled-deals",
+    "check-in-before-renewal",
+    "personal-outreach-to-best-fit",
+    "partner-referrals",
+    "welcome-new-customers",
+    "win-back-lapsed-customers",
+    "ask-for-reviews-after-visit",
+    "follow-up-unbooked-enquiries",
+    "remind-clients-to-rebook",
+    "guide-trial-users-to-first-win",
+    "one-clear-next-step",
+    "package-services-into-tiers",
+    "shorten-enquiry-form",
+    "show-a-starting-price",
+    "show-testimonials-where-people-decide",
+    "free-delivery-threshold",
+    "bundle-products-for-order-value",
+    "stop-discounting-by-default",
+    "fix-broken-links-and-contact-details",
+    "fix-slowest-mobile-page",
+    "local-search-basics",
+    "rewrite-titles-for-searchers",
+    "find-pages-losing-search-clicks",
+    "plan-steady-helpful-content",
+    "share-customer-stories",
+    "read-complaints-first",
+    "reply-to-every-review",
+    "cap-ad-spend-while-testing",
+    "test-stronger-offer"
+   ]
+  }
+ ],
+ "actionKeys": [
+  {
+   "in": null,
+   "out": [
+    "leads.find",
+    "leads.save",
+    "leads.enrich",
+    "leads.pipeline",
+    "leads.import",
+    "leads.merge",
+    "leads.tag",
+    "leads.pick",
+    "outreach.draft",
+    "pipeline.lost",
+    "partners.confirm",
+    "partners.create",
+    "journeys.import",
+    "journeys.create",
+    "journeys.enroll",
+    "journeys.activate",
+    "guide.checklist",
+    "site.fix_brief",
+    "pages.inspect",
+    "pages.edit",
+    "pages.publish",
+    "pages.site_brief",
+    "money.analyse",
+    "money.free_delivery",
+    "money.bundle",
+    "money.discounts",
+    "money.check",
+    "site.audit",
+    "site.broken_links",
+    "site.contact_check",
+    "site.fix_landing_links",
+    "site.links_brief",
+    "site.local_schema",
+    "site.speed_check",
+    "site.speed_brief",
+    "site.write_titles",
+    "site.landing_titles",
+    "measure.page_queries",
+    "measure.compare_pages",
+    "measure.losing_brief",
+    "content.plan",
+    "content.draft",
+    "content.request_publish",
+    "insights.analyse",
+    "insights.complaints_report",
+    "insights.stories",
+    "insights.testimonials",
+    "insights.reply_drafts",
+    "ads.set_cap",
+    "ads.alerts",
+    "ads.platform_limits",
+    "experiments.offer_pages",
+    "experiments.own_site_brief",
+    "experiments.create",
+    "experiments.request_start"
+   ]
+  }
+ ],
+ "steps": [
+  {
+   "in": {
+    "playbook": "nope",
+    "params": {}
+   },
+   "out": {
+    "error": "no recipe"
+   }
+  },
+  {
+   "in": {
+    "playbook": "clear-stalled-deals-x",
+    "params": null
+   },
+   "out": {
+    "error": "no recipe"
+   }
+  }
+ ],
+ "estimate": [
+  {
+   "in": {
+    "action": "nope.x",
+    "params": {}
+   },
+   "out": {
+    "error": "Unknown action: nope.x."
+   }
+  }
+ ],
+ "readState": [
+  {
+   "in": {
+    "raw": null,
+    "ids": [
+     "a",
+     "b"
+    ]
+   },
+   "out": {
+    "cursor": 0,
+    "steps": [
+     {
+      "id": "a",
+      "status": "pending"
+     },
+     {
+      "id": "b",
+      "status": "pending"
+     }
+    ],
+    "outputs": {},
+    "answers": {},
+    "waiting": null,
+    "briefs": []
+   }
+  },
+  {
+   "in": {
+    "raw": {
+     "cursor": 5,
+     "steps": [
+      {
+       "id": "b",
+       "status": "done",
+       "summary": "x"
+      },
+      {
+       "id": "zz",
+       "status": "done"
+      }
+     ],
+     "outputs": {
+      "b": {
+       "n": 1
+      }
+     },
+     "answers": {
+      "k": 1
+     },
+     "waiting": {
+      "key": "k"
+     },
+     "briefs": [
+      {
+       "title": "t"
+      }
+     ],
+     "checked": [
+      1,
+      0,
+      "x",
+      null
+     ]
+    },
+    "ids": [
+     "a",
+     "b"
+    ]
+   },
+   "out": {
+    "cursor": 2,
+    "steps": [
+     {
+      "id": "a",
+      "status": "pending"
+     },
+     {
+      "id": "b",
+      "status": "done",
+      "summary": "x"
+     }
+    ],
+    "outputs": {
+     "b": {
+      "n": 1
+     }
+    },
+    "answers": {
+     "k": 1
+    },
+    "waiting": {
+     "key": "k"
+    },
+    "briefs": [
+     {
+      "title": "t"
+     }
+    ],
+    "checked": [
+     true,
+     false,
+     true,
+     false
+    ]
+   }
+  },
+  {
+   "in": {
+    "raw": {
+     "cursor": 1.5,
+     "steps": "x",
+     "outputs": "no"
+    },
+    "ids": [
+     "a"
+    ]
+   },
+   "out": {
+    "cursor": 0,
+    "steps": [
+     {
+      "id": "a",
+      "status": "pending"
+     }
+    ],
+    "outputs": {},
+    "answers": {},
+    "waiting": null,
+    "briefs": []
+   }
+  },
+  {
+   "in": {
+    "raw": {
+     "cursor": -3
+    },
+    "ids": [
+     "a"
+    ]
+   },
+   "out": {
+    "cursor": 0,
+    "steps": [
+     {
+      "id": "a",
+      "status": "pending"
+     }
+    ],
+    "outputs": {},
+    "answers": {},
+    "waiting": null,
+    "briefs": []
+   }
+  }
+ ],
+ "cleanText": [
+  {
+   "in": {
+    "v": "  Hello <b>world</b>\n\t{x}\\ ",
+    "max": 60
+   },
+   "out": "Hello bworld/b x"
+  },
+  {
+   "in": {
+    "v": 5,
+    "max": 10
+   },
+   "out": ""
+  },
+  {
+   "in": {
+    "v": "a  b  c",
+    "max": 3
+   },
+   "out": "a b"
+  },
+  {
+   "in": {
+    "v": "éè café 😀 end",
+    "max": 8
+   },
+   "out": "éè café"
+  }
+ ],
+ "plural": [
+  {
+   "in": {
+    "n": 1,
+    "one": "company",
+    "many": "companies"
+   },
+   "out": "1 company"
+  },
+  {
+   "in": {
+    "n": 1234567,
+    "one": "x",
+    "many": "xs"
+   },
+   "out": "1,234,567 xs"
+  },
+  {
+   "in": {
+    "n": 0,
+    "one": "x",
+    "many": "xs"
+   },
+   "out": "0 xs"
+  },
+  {
+   "in": {
+    "n": 2.5,
+    "one": "x",
+    "many": "xs"
+   },
+   "out": "2.5 xs"
+  }
+ ],
+ "joined": [
+  {
+   "in": [],
+   "out": ""
+  },
+  {
+   "in": [
+    "a"
+   ],
+   "out": "a"
+  },
+  {
+   "in": [
+    "a",
+    "b"
+   ],
+   "out": "a and b"
+  },
+  {
+   "in": [
+    "a",
+    "b",
+    "c"
+   ],
+   "out": "a, b and c"
+  }
+ ],
+ "quoted": [
+  {
+   "in": [],
+   "out": ""
+  },
+  {
+   "in": [
+    "a",
+    "b"
+   ],
+   "out": "“a”, “b”"
+  }
+ ],
+ "scenario": [
+  {
+   "in": {
+    "playbook": "nope",
+    "params": {}
+   },
+   "out": {
+    "error": "no recipe"
+   }
+  }
+ ]
+}

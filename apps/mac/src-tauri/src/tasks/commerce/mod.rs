@@ -100,14 +100,14 @@ fn segments_error_message(provider: &str) -> String {
     format!("We couldn't read orders from {}. Check the connection on the Money page, then try again.", label(provider))
 }
 
-/// One connection as the task reads it.
-struct Conn {
-    id: String,
-    provider: String,
-    settings: Value,
-    external_id: Value,
-    account_label: Value,
-    scopes: Value,
+/// One connection as the task reads it (also playbook runs' store reads, tasks/runs/services/pages.rs).
+pub(crate) struct Conn {
+    pub(crate) id: String,
+    pub(crate) provider: String,
+    pub(crate) settings: Value,
+    pub(crate) external_id: Value,
+    pub(crate) account_label: Value,
+    pub(crate) scopes: Value,
 }
 
 // ---------------------------------------------------------------- the connection's secret (secretPort)
@@ -136,7 +136,7 @@ async fn save_secret(ctx: &TaskCtx, deps: &Deps, user: &str, ws: &str, conn: &Co
 }
 
 /// sync.ts `openConnector`: the secret (a Shopify token renewed and saved when due), then the connector.
-async fn open_connector(ctx: &TaskCtx, deps: &Deps, user: &str, ws: &str, conn: &Conn) -> Result<Connector, CErr> {
+pub(crate) async fn open_connector(ctx: &TaskCtx, deps: &Deps, user: &str, ws: &str, conn: &Conn) -> Result<Connector, CErr> {
     let mut s = read_secret(ctx, deps, user, conn).await?;
     let shop = conn.settings.get("shop").and_then(Value::as_str).unwrap_or("").to_string();
     if conn.provider == "shopify" && connectors::shopify_needs_refresh(&s, (deps.now)()) {
