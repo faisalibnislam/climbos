@@ -6,3 +6,5 @@ pub mod text;
 pub mod dom;
 pub mod extract;
 pub mod page_facts;
+/// tools.ts detectStack: climbOS's rules and the webappanalyzer fingerprints, versions and their lifecycle.
+pub mod stack;

@@ -5,7 +5,7 @@
 //! Hunter goes through the team budget (api/budget.rs, the relay's ledger), Tomba, Snov.io and People Data Labs
 //! through their monthly caps. Every run and source is recorded in enrichment_runs and enrichment_log.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -843,10 +843,16 @@ async fn load_setup(q: &Tx, env: &Env, ws: &str, company_id: &str) -> Result<Set
     })
 }
 
+/// The technology detector for a run: the hook's (tests), else tools.ts detectStack (leads/stack.rs), as the worker
+/// passes it.
+fn stack_of(cfg: &EnrichCfg) -> StackFn {
+    cfg.hooks.detect_stack.clone().unwrap_or_else(crate::tasks::leads::stack::stack_fn)
+}
+
 fn people_deps(ctx: &TaskCtx, cfg: &EnrichCfg, o: &RunOptions, ws: &str) -> PeopleDeps {
     let http = ctx.http.clone();
     let mut d = PeopleDeps::new(http.clone(), cfg.resolver.clone());
-    d.crawl_opts.detect_stack = cfg.hooks.detect_stack.clone();
+    d.crawl_opts.detect_stack = Some(stack_of(cfg));
     d.crawl_opts.now = cfg.now.clone();
     d.now = cfg.now.clone();
     d.refine_facts = cfg.hooks.refine_facts.clone();
@@ -913,7 +919,7 @@ fn people_deps(ctx: &TaskCtx, cfg: &EnrichCfg, o: &RunOptions, ws: &str) -> Peop
     }
     if o.common_crawl {
         let sctx = sctx.clone();
-        let stack: StackFn = cfg.hooks.detect_stack.clone().unwrap_or_else(|| Arc::new(|h: &str, hd: &BTreeMap<String, String>| super::tech::detect_tech_stack(h, hd)));
+        let stack: StackFn = stack_of(cfg);
         d.archive = Some(Arc::new(move |website, reason| {
             let (sctx, stack) = (sctx.clone(), stack.clone());
             Box::pin(async move { Ok(src::read_archived_site(&sctx, &website, &reason, stack).await) })
