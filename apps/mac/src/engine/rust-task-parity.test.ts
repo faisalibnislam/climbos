@@ -250,6 +250,13 @@ import { enrichmentSentence, planEnrichmentWrite } from "../../../../packages/le
 import { hunterStatus } from "../../../../packages/leads/src/intel-sources/hunter";
 import { providerStatus } from "../../../../packages/leads/src/intel-sources/email-providers";
 // --- end native-enrich-core imports
+// --- native-enrich-stack: tools.ts detectStack (stack.json).
+import { createHash } from "node:crypto";
+import { detectStack, webappanalyzerRules } from "../../../../packages/leads/src/tools";
+import { compilePattern as stackCompile, parsePattern as stackParsePattern, requiredText as stackRequiredText, type FingerprintRule as StackRule } from "../../../../packages/leads/src/fingerprints";
+import { extractVersions } from "../../../../packages/leads/src/tech-versions";
+import { compareVersions, versionStatus } from "../../../../packages/leads/src/tech-lifecycle";
+// --- end native-enrich-stack imports
 vi.mock("@climbos/platform/mail", async () => await import("../../../../packages/platform/src/mail"));
 import { eligibility, idempotencyKey, render, schedule, sendGuard, unsubscribeHeaders, unsubscribeToken, type Contact, type Journey, type Step } from "../../../../packages/messaging/src/index";
 
@@ -1160,12 +1167,52 @@ const FUNCTIONS: Record<string, Record<string, (input: never) => unknown>> = {
     siteTopicText: (f: never) => siteTopicText(f),
   },
   // --- end native-enrich-core
+  // --- native-enrich-stack
+  "stack.json": {
+    detectStack: (i: { html: string; headers: Record<string, string>; url: string | null; now: number }) => detectStack(i.html, i.headers, undefined, { ...(i.url ? { url: i.url } : {}), now: new Date(i.now) }),
+    requiredText: (src: string) => stackRequiredText(src),
+    parsePattern: (raw: string) => {
+      const p = stackParsePattern(raw);
+      return { src: p.src, need: p.need, version: p.version, weight: p.weight };
+    },
+    extractVersions: (i: { html: string; headers: Record<string, string> }) => extractVersions(i.html, i.headers),
+    versionStatus: (i: { name: string; version: string; confidence: number; now: number }) => versionStatus(i.name, i.version, i.confidence, new Date(i.now)),
+    compareVersions: (i: [string, string]) => compareVersions(i[0], i[1]),
+    uncompilable: () =>
+      webappanalyzerRules()
+        .flatMap((r) => stackPatterns(r).filter(([, p]) => !stackCompile(p.src)).map(([, p]) => `${r.name} :: ${p.src}`))
+        .sort(),
+    needsHash: () => createHash("sha256").update(JSON.stringify(webappanalyzerRules().map((r) => stackPatterns(r).map(([, p]) => p.need)))).digest("hex"),
+    corpus: (text: string) =>
+      webappanalyzerRules().flatMap((r) =>
+        stackPatterns(r).flatMap(([field, p], i) => {
+          const re = stackCompile(p.src);
+          const m = re ? re.exec(text) : null;
+          return m ? [[r.name, field, i, m[0].slice(0, 100)]] : [];
+        }),
+      ),
+  },
+  // --- end native-enrich-stack
   "notification-emails.json": {
     notificationEmail: (i: { title: string; body: string | null; link: string | null; name: string | null; appUrl: string }) =>
       notificationEmail({ id: "x", user_id: "u", kind: "k", email: "a@b.test", title: i.title, body: i.body, link: i.link, name: i.name }, i.appUrl),
   },
 };
 
+// --- native-enrich-stack helpers
+/** A rule's patterns in a fixed order: html, scriptSrc, scripts, url, then meta, header and cookie values. */
+function stackPatterns(r: StackRule): [string, StackRule["html"][number]][] {
+  return [
+    ...r.html.map((p) => ["html", p] as [string, typeof p]),
+    ...r.scriptSrc.map((p) => ["scriptSrc", p] as [string, typeof p]),
+    ...r.scripts.map((p) => ["scripts", p] as [string, typeof p]),
+    ...r.url.map((p) => ["url", p] as [string, typeof p]),
+    ...r.meta.map(([, p]) => ["meta", p] as [string, typeof p]),
+    ...r.headers.map(([, p]) => ["headers", p] as [string, typeof p]),
+    ...r.cookies.map(([, p]) => ["cookies", p] as [string, typeof p]),
+  ];
+}
+// --- end native-enrich-stack helpers
 // --- native-enrich-profiles helpers
 /** company-profile.json's pages: its profilePage inputs read as the profile reads them (links left out). */
 function cpPages(): ProfilePage[] {

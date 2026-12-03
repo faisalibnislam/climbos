@@ -18,6 +18,8 @@ pub struct TechRule {
     pub category: String,
     pub scripts: Vec<Regex>,
     pub html: Vec<Regex>,
+    /// The html patterns' JavaScript sources (fingerprints.ts requiredText reads `re.source`).
+    pub html_src: Vec<String>,
     pub meta: Vec<(String, Regex)>,
     pub headers: Vec<(String, Regex)>,
     pub cookies: Vec<Regex>,
@@ -157,6 +159,13 @@ fn res(l: Option<&Lit>) -> Vec<Regex> {
     }
 }
 
+fn srcs(l: Option<&Lit>) -> Vec<String> {
+    match l {
+        Some(Lit::Arr(a)) => a.iter().filter_map(|x| if let Lit::Re(s, _) = x { Some(s.clone()) } else { None }).collect(),
+        _ => vec![],
+    }
+}
+
 fn pairs(l: Option<&Lit>) -> Vec<(String, Regex)> {
     match l {
         Some(Lit::Obj(o)) => o.iter().map(|(k, v)| (k.clone(), re_of(v))).collect(),
@@ -184,6 +193,7 @@ pub fn rules() -> &'static [TechRule] {
                     category: s("category").expect("category"),
                     scripts: res(get("scripts")),
                     html: res(get("html")),
+                    html_src: srcs(get("html")),
                     meta: pairs(get("meta")),
                     headers: pairs(get("headers")),
                     cookies: res(get("cookies")),
