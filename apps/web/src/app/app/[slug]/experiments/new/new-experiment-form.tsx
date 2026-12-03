@@ -150,7 +150,7 @@ export function NewExperimentForm({ slug, planItems }: { slug: string; planItems
           {versions.map((v, i) => (
             <div key={v.id} className="flex items-center gap-2">
               <span className="tnum w-5 text-meta text-fg-2">{i === 0 ? "A" : String.fromCharCode(65 + i)}</span>
-              <input name="variation_name" value={v.name} onChange={(e) => update(v.id, { name: e.target.value })} required maxLength={120} placeholder={i === 0 ? "Current version" : "What's different"} className={inputClass} />
+              <input name="variation_name" value={v.name} onChange={(e) => update(v.id, { name: e.target.value })} required maxLength={120} placeholder={i === 0 ? "Current version" : "What's different"} aria-label={`Version ${String.fromCharCode(65 + i)} name`} className={inputClass} />
               <div className="relative w-24 shrink-0">
                 <input name="variation_weight" value={v.weight} onChange={(e) => update(v.id, { weight: e.target.value })} inputMode="decimal" aria-label="Share of traffic" className={`${inputClass} pr-6 text-right`} />
                 <span className="pointer-events-none absolute right-2.5 top-2 text-meta text-fg-2">%</span>

@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
+import Form from "next/form";
 import Link from "next/link";
 import { Suspense } from "react";
 import { DataTable, EmptyState, PageBody, PageHeader, Pill, Tooltip, buttonClass, inputClass, type Column } from "@/components/ui";
 import { auditLog, type AuditRow } from "@/lib/admin";
+import { actionText, detailsText } from "@/lib/audit-text";
 import { when } from "../format";
 import { TableSkeleton, param } from "../shell";
 import { IconList } from "@/components/icons";
@@ -25,11 +27,9 @@ export default function AdminAudit({ searchParams }: { searchParams: SP }) {
   );
 }
 
+/** The details in words, leaving out empty ones (lib/audit-text.ts). */
 function summary(details: Record<string, unknown>): string {
-  return Object.entries(details)
-    .filter(([, v]) => v !== null && v !== "" && v !== undefined)
-    .map(([k, v]) => `${k}: ${typeof v === "object" ? JSON.stringify(v) : String(v)}`)
-    .join(", ");
+  return detailsText(Object.fromEntries(Object.entries(details).filter(([, v]) => v !== null && v !== "" && v !== undefined)), 12);
 }
 
 async function AuditContent({ searchParams }: { searchParams: SP }) {
@@ -51,8 +51,8 @@ async function AuditContent({ searchParams }: { searchParams: SP }) {
       cell: (r) => (
         <span className="flex min-w-0 flex-col gap-0.5">
           <span className="flex flex-wrap items-center gap-1.5">
-            <code className="font-mono text-code font-medium">{r.action}</code>
-            {r.platform ? <Pill tone="info">Staff</Pill> : null}
+            <span className="font-medium">{actionText(r.action)}</span>
+            {r.platform ? <Pill tone="info">Admin area</Pill> : null}
             {r.workspace_slug ? (
               <Link href={`/admin/workspaces/${r.workspace_id}`} className="text-meta font-normal text-fg-2 hover:text-fg hover:underline">
                 /{r.workspace_slug}
@@ -60,7 +60,7 @@ async function AuditContent({ searchParams }: { searchParams: SP }) {
             ) : null}
           </span>
           {Object.keys(r.details ?? {}).length ? (
-            <Tooltip content={JSON.stringify(r.details)} className="block min-w-0 max-w-[60ch]">
+            <Tooltip content={`${r.action} · ${summary(r.details)}`} className="block min-w-0 max-w-[60ch]">
               <span className="block truncate text-meta font-normal text-fg-2">{summary(r.details)}</span>
             </Tooltip>
           ) : null}
@@ -87,7 +87,8 @@ async function AuditContent({ searchParams }: { searchParams: SP }) {
 
   return (
     <>
-      <form action="/admin/audit" className="flex flex-wrap items-end gap-2" role="search" aria-label="Filter the audit log">
+      {/* next/form: filtering moves within the window (a plain GET form reloaded the whole app). */}
+      <Form action="/admin/audit" className="flex flex-wrap items-end gap-2" role="search" aria-label="Filter the audit log">
         <label className="flex flex-col gap-1.5">
           <span className="text-ui font-medium">Action starts with</span>
           <input name="action" defaultValue={filters.action} placeholder="admin." className={`${inputClass} w-44 font-mono`} />
@@ -108,7 +109,7 @@ async function AuditContent({ searchParams }: { searchParams: SP }) {
             Clear filters
           </Link>
         ) : null}
-      </form>
+      </Form>
       <DataTable
         dense
         caption="Audit log"

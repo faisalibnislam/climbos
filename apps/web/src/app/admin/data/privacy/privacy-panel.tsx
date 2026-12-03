@@ -1,5 +1,6 @@
 "use client";
 
+import { actionText, auditLine } from "@/lib/audit-text";
 import { useEffect, useState } from "react";
 import { AutoFieldFrame, useAutosave } from "@/components/autosave";
 import { Button, DatePicker, Field, NumberInput, PageBody, Pill, Section, Switch, inputClass, textareaClass, toast, useConfirm } from "@/components/ui";
@@ -452,12 +453,11 @@ function AuditLog() {
             {all.map((r) => (
               <li key={r.id} className="flex flex-col gap-0.5 px-4 py-2.5">
                 <p className="text-ui">
-                  <span className="font-medium">{r.action.replace(/^admin\./, "").replace(/_/g, " ")}</span>
+                  <span className="font-medium">{actionText(r.action)}</span>
                   <span className="text-fg-2"> · {when(r.created_at)} · {r.actor_email ?? "climbOS"}</span>
                 </p>
                 <p className="truncate text-meta text-fg-2">
-                  {r.target_type ? `${r.target_type.replace(/_/g, " ")} ${r.target_id ?? ""}` : ""}
-                  {Object.keys(r.details ?? {}).length ? ` · ${Object.entries(r.details).slice(0, 6).map(([k, v]) => `${k.replace(/_/g, " ")}: ${typeof v === "object" ? JSON.stringify(v) : String(v)}`).join(", ")}` : ""}
+                  {auditLine(r)}
                 </p>
               </li>
             ))}

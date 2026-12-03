@@ -65,6 +65,7 @@ export function Tooltip({
   align = "center",
   delay = 500,
   className = "inline-flex min-w-0 max-w-full",
+  openOnPress = false,
 }: {
   content: ReactNode;
   children: ReactNode;
@@ -72,6 +73,8 @@ export function Tooltip({
   align?: Align;
   delay?: number;
   className?: string;
+  /** Also open on a press (a "?" explainer is something people click, not only hover). */
+  openOnPress?: boolean;
 }) {
   const id = useId();
   const anchor = useRef<HTMLSpanElement>(null);
@@ -128,6 +131,7 @@ export function Tooltip({
       onPointerEnter={(e) => e.pointerType === "mouse" && show(delay)}
       onPointerLeave={hide}
       onPointerDown={hide}
+      onClick={openOnPress ? () => show(0) : undefined}
       onFocus={(e) => {
         if (e.target instanceof HTMLElement && e.target.matches(":focus-visible")) show(0);
       }}
