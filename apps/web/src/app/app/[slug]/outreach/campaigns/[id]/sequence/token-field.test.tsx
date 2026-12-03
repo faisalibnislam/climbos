@@ -1,14 +1,14 @@
 // @vitest-environment jsdom
 // December audit #35: the subject and message fields show chips, not {{merge|fallback}} or {a|b},
 // stay editable, and hand back exactly the stored syntax.
-import { createRef, useState } from "react";
+import { createRef, useState, type Ref } from "react";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { TokenField, renderInto, serialize, type TokenFieldHandle } from "./token-field";
 
 afterEach(cleanup);
 
-function Harness({ initial, multiline = true, handle, onValue }: { initial: string; multiline?: boolean; handle?: React.Ref<TokenFieldHandle>; onValue?: (v: string) => void }) {
+function Harness({ initial, multiline = true, handle, onValue }: { initial: string; multiline?: boolean; handle?: Ref<TokenFieldHandle>; onValue?: (v: string) => void }) {
   const [v, setV] = useState(initial);
   return (
     <>
