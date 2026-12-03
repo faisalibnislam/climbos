@@ -128,6 +128,8 @@ pub struct GateRunInput {
     pub features: Option<Vec<String>>,
     pub progress: GateProgress,
     pub stopped: Arc<dyn Fn() -> bool + Send + Sync>,
+    /// Why the run has to wait before its next example (the Mac in use or on battery), or None when it may go on.
+    pub ready: Arc<dyn Fn() -> Option<String> + Send + Sync>,
 }
 
 pub enum GateError {
@@ -136,8 +138,7 @@ pub enum GateError {
     Failed(String),
 }
 
-/// Runs the AI features' quality gate on a language model (the features' own code and labelled cases, which stay in
-/// TypeScript: src/engine/models/gate-run.ts).
+/// Runs the AI features' quality gate on a language model (the features' own code and labelled cases: gate/).
 pub trait GateRunner: Send + Sync {
     /// The features this Mac can gate (every AI feature with labelled cases).
     fn gated(&self) -> BoxFut<'_, Vec<String>>;
@@ -888,7 +889,7 @@ impl Manager {
         let gated = runner.gated().await;
         self.set_work(Some(Work { kind: "gate", name: c.name.clone(), label: c.label.clone(), done: 0, total: 1, started_at: iso::now_ms(), what: format!("Quality check for {}", c.label), slow: None }));
         let features = (c.kind == "update").then(|| self.gate(&catalog().local_ai_gate).features.iter().filter(|(_, g)| g.models.contains_key(&c.name)).map(|(f, _)| f.clone()).collect());
-        let input = self.gate_input(&c.name, &c.min_tier, c.bytes, c.params, c.active_params, gguf, features);
+        let input = self.gate_input(&c.name, &c.min_tier, c.bytes, c.params, c.active_params, gguf, features, true);
         let out = runner.run(input).await;
         match out {
             Ok(results) => {
@@ -934,7 +935,9 @@ impl Manager {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn gate_input(&self, name: &str, tier: &str, bytes: u64, params: f64, active_params: f64, gguf: PathBuf, features: Option<Vec<String>>) -> GateRunInput {
+    /// `background`: a candidate's check, which runs only while the Mac is idle and plugged in; "Re-run quality gate"
+    /// (someone asked, at the Mac) waits only for power.
+    fn gate_input(&self, name: &str, tier: &str, bytes: u64, params: f64, active_params: f64, gguf: PathBuf, features: Option<Vec<String>>, background: bool) -> GateRunInput {
         // The gate's progress moves this manager's bar; its stop is the app closing.
         let me = self.me.clone();
         let progress: GateProgress = Arc::new(move |done, total, what, slow| {
@@ -949,7 +952,24 @@ impl Manager {
         });
         let me = self.me.clone();
         let stopped: Arc<dyn Fn() -> bool + Send + Sync> = Arc::new(move || me.upgrade().is_none_or(|m| m.stopping.load(Ordering::Relaxed)));
-        GateRunInput { name: name.into(), tier: tier.into(), bytes, params, active_params, gguf, features, progress, stopped }
+        let me = self.me.clone();
+        let ready: Arc<dyn Fn() -> Option<String> + Send + Sync> = Arc::new(move || me.upgrade().and_then(|m| m.gate_wait(background)));
+        GateRunInput { name: name.into(), tier: tier.into(), bytes, params, active_params, gguf, features, progress, stopped, ready }
+    }
+
+    /// Why a quality check waits before its next example now, or None: the Mac's own pause, then (background) idle
+    /// and plugged in as for every background model job, or (asked for) plugged in.
+    pub fn gate_wait(&self, background: bool) -> Option<String> {
+        if let Some(p) = self.d.service.paused_because() {
+            return Some(p);
+        }
+        let s = self.d.service.read_status(5_000);
+        if !background {
+            return s.is_some_and(|s| s.on_battery).then(|| "Waits for power (quality checks pause on battery)".to_string());
+        }
+        let reading = self.d.service.machine.reading();
+        let r = s.as_ref().map(|s| Reading { hid_idle_ms: reading.as_ref().and_then(|r| r.get("hidIdleMs")).and_then(Value::as_u64), on_battery: Some(s.on_battery) });
+        background_model_wait(self.d.launched_at, self.now(), r)
     }
 
     /// Whether this Mac already runs a model of this family (its downloaded models' names start with the family's).
@@ -1223,7 +1243,7 @@ impl Manager {
         }
         let runner = self.d.gate.clone().ok_or("Quality checks run once the app's AI features are ready.")?;
         self.set_work(Some(Work { kind: "gate", name: name.into(), label: m.label.clone(), done: 0, total: 1, started_at: iso::now_ms(), what: format!("Quality check for {}", m.label), slow: None }));
-        let input = self.gate_input(name, &m.min_tier, m.bytes(), m.params, m.active_params, self.d.service.path(&m, &m.files[0]), None);
+        let input = self.gate_input(name, &m.min_tier, m.bytes(), m.params, m.active_params, self.d.service.path(&m, &m.files[0]), None, false);
         let out = runner.run(input).await;
         self.set_work(None);
         let results = match out {

@@ -9,6 +9,7 @@ pub mod core;
 pub mod decide;
 pub mod downloads;
 pub mod families;
+pub mod gate;
 pub mod hf;
 pub mod iso;
 pub mod service;
