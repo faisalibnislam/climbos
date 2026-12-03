@@ -42,7 +42,7 @@ const AUTHENTICATED = [
   "platform_admin_role", "platform_defaults", "record_company_signals", "record_connection_error", "record_page_view",
   "remember_workspace", "remove_suppression", "request_ad_budget_change", "request_ad_campaign_launch", "request_ad_pause",
   "request_ad_resume", "request_content_publish", "request_demo", "request_experiment_start", "request_journey_activation",
-  "request_outreach_approval", "request_page_publish", "resolve_outreach_send", "safe_destination", "save_advisor_answer", "save_alert_feeds",
+  "request_outreach_approval", "request_outreach_test_send", "request_page_publish", "resolve_outreach_send", "safe_destination", "save_advisor_answer", "save_alert_feeds",
   "save_connection", "save_intent_settings", "save_outreach_mailbox", "save_push_subscription", "search_workspace",
   "set_ad_spend_cap", "set_advisor_status", "set_my_notification_pref", "set_connection_settings", "set_contact_consent", "set_feedback_analysis", "set_market_mention_status", "set_tender_status", "tender_search",
   "set_plan_item_status", "shell_context", "start_site_audit", "stop_experiment", "stop_outreach_item", "suppression_is_durable",
