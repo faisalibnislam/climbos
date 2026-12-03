@@ -1,50 +1,51 @@
-//! Admin › Data's calls on the Rust router (crate::api). Only the calls that work on the database alone are routed
-//! here now: the Directory's files and DuckDB still belong to the Node engine until the Directory itself runs in Rust,
-//! and two processes must never change them at once (datalock.rs). So every call that reads or writes the Directory
-//! (overview, imports, deletes, backups, exports, storage, erasure) and every data_* job and housekeeping stay with
-//! the engine; `ROUTED` grows as the Directory moves.
+//! Admin › Data on the app's Rust API (crate::api): every climbos_data_* call and the admin_directory_erase override
+//! (rpc.rs NAMES), the 13 data_* job kinds and data_housekeeping on the Rust job runner, and housekeeping's hourly
+//! crontab line. All work on the app's Rust Directory (crate::directory::LocalDirectory, through dir_host.rs).
+//!
+//! Registered after the Directory's own routes, so the erase override (which wraps the Directory's erasure with the
+//! other layers and the proof counts) is the one that answers.
 
-use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 
-use serde_json::{Map, Value};
+use serde_json::{json, Value};
 
-use super::duck::Duck;
-use super::host::{DirLock, DirectoryHost, FolderSql, JobInfo, Leftover, Manifest, OpenSource, SourceChunks, StageFn, StopFn};
-use super::jobs::{BoxFut, Fail};
+use super::dir_host::DirHost;
+use super::jobs::{Fail, TaskHelpers};
 use super::pg::Pg;
-use super::rpc::{call, Caller};
-use super::DataEnv;
-use crate::api::{ApiError, RpcCall, Router};
+use super::pgdump::PgTools;
+use super::rpc::{call, Caller, NAMES};
+use super::{install_data_sql, tasks, DataEnv, HOUSEKEEPING_CRON};
+use crate::api::{ApiError, Ctx, RpcCall, Router};
 
-/// The calls Rust answers now: the database's alone (plus the suppression list's CSV, written to Downloads).
-pub const ROUTED: [&str; 16] = [
-    "climbos_data_role",
-    "climbos_data_jobs",
-    "climbos_data_stop_job",
-    "climbos_data_suppressions",
-    "climbos_data_suppression_add",
-    "climbos_data_suppression_import",
-    "climbos_data_suppression_export",
-    "climbos_data_suppression_remove",
-    "climbos_data_erasures",
-    "climbos_data_licences",
-    "climbos_data_licence_save",
-    "climbos_data_retention",
-    "climbos_data_retention_save",
-    "climbos_data_retention_run",
-    "climbos_data_audit",
-    "climbos_data_backup_settings",
+/// The kinds the Rust job runner runs for Admin › Data.
+pub const KINDS: [&str; 14] = [
+    "data_reimport",
+    "data_reclean",
+    "data_trash",
+    "data_restore",
+    "data_empty_trash",
+    "data_backup",
+    "data_backup_restore",
+    "data_backup_test",
+    "data_export",
+    "data_compact",
+    "data_clear_temp",
+    "data_licence_remove",
+    "data_retention",
+    "data_housekeeping",
 ];
 
 pub fn register(r: &mut Router) {
-    for name in ROUTED {
-        let name = name.to_string();
-        r.rpc(&name.clone(), move |c: RpcCall| {
-            let name = name.clone();
-            async move { answer(&name, c).await }
-        });
+    for name in NAMES {
+        r.rpc(name, move |c: RpcCall| async move { answer(name, c).await });
     }
+    for kind in KINDS {
+        crate::api::jobs::register_task(kind, move |job: crate::api::jobs::Job| async move { run_job(kind, job).await });
+    }
+    crate::api::jobs::register_cron(HOUSEKEEPING_CRON);
 }
 
 /// Fail as the page expects it: PostgREST's `{ code, message }` with the RestError's status, a database error with
@@ -57,193 +58,69 @@ pub fn api_error(e: Fail) -> ApiError {
     }
 }
 
+/// Admin › Data's environment for a data folder: opened once (the Directory, the kind check widened), then shared.
+pub async fn env_for(ctx: &Arc<Ctx>) -> Result<Arc<DataEnv>, Fail> {
+    static ENVS: Mutex<Option<HashMap<PathBuf, Arc<DataEnv>>>> = Mutex::new(None);
+    let data_dir = ctx.data_dir.clone();
+    if let Some(e) = ENVS.lock().unwrap().as_ref().and_then(|m| m.get(&data_dir).cloned()) {
+        return Ok(e);
+    }
+    let svc = ctx.db().map_err(|e| Fail::Other(e.text().to_string()))?;
+    let dd = data_dir.clone();
+    // Opening the Directory blocks (DuckDB, and the owner's connection): on a blocking thread.
+    let dir = tokio::task::spawn_blocking(move || crate::directory::LocalDirectory::get(&dd)).await.map_err(|e| Fail::Other(e.to_string()))?.map_err(Fail::Other)?;
+    let mut env = DataEnv::new(Pg::new(svc), Arc::new(DirHost::new(dir, data_dir.clone())), data_dir.clone());
+    env.pg_dir = Some(crate::postgres::cluster_dir(&data_dir));
+    if let Some(app) = &ctx.app {
+        if let Some(bin) = crate::postgres::bin_dir(app) {
+            env.pg_tools = Some(PgTools::new(bin, crate::postgres::socket_dir(&data_dir)));
+        }
+        let app = app.clone();
+        env.notify = Some(Arc::new(move |title, body, link| {
+            let _ = crate::alerts::notify(&app, &json!({ "title": title, "body": body, "link": link }));
+            Box::pin(async {})
+        }));
+        env.may_run_background = Some(Arc::new(|| Box::pin(async { tokio::task::spawn_blocking(idle_reason).await.ok().flatten() })));
+    }
+    install_data_sql(&env.pg).await?;
+    let env = Arc::new(env);
+    ENVS.lock().unwrap().get_or_insert_with(HashMap::new).insert(data_dir, env.clone());
+    Ok(env)
+}
+
+/// Why background work should wait (the Mac on battery or in use), from the shell's idle monitor.
+fn idle_reason() -> Option<String> {
+    let s = crate::compute::handle("compute.status", &json!({})).ok()?;
+    let r = s.get("reading").unwrap_or(&s);
+    let power = r.get("power").and_then(Value::as_str);
+    let idle = r.get("hidIdleMs").or(r.get("hid_idle_ms")).and_then(Value::as_f64);
+    super::idle_and_plugged_in(power, idle)
+}
+
 async fn answer(name: &str, c: RpcCall) -> Result<Option<Value>, ApiError> {
-    let svc = c.ctx.db()?;
-    let env = DataEnv::new(Pg::new(svc), Arc::new(PathHost { root: c.ctx.data_dir.join("directory") }), c.ctx.data_dir.clone());
+    let env = env_for(&c.ctx).await.map_err(api_error)?;
     let caller = Caller { role: c.caller.role.name().to_string(), claims: c.caller.claims.clone() };
     call(&env, name, Value::Object(c.args), &caller).await.map(Some).map_err(api_error)
 }
 
-/// The Directory's folder only: what the database-only calls need (the suppression list's temporary CSV).
-struct PathHost {
-    root: PathBuf,
+async fn run_job(kind: &'static str, job: crate::api::jobs::Job) -> Result<(), String> {
+    let ctx = crate::api::ctx().ok_or("climbOS isn't ready yet.")?;
+    let env = env_for(&ctx).await.map_err(|e| e.to_string())?;
+    run_with(&env, kind, &job.payload, job.attempts, job.max_attempts, job.queue.clone(), &job.abort).await
 }
 
-fn engine<T>() -> Result<T, Fail> {
-    Err(Fail::Other("The Directory runs in the engine for now.".into()))
-}
-
-impl DirectoryHost for PathHost {
-    fn root(&self) -> PathBuf {
-        self.root.clone()
-    }
-    fn manifest(&self) -> Manifest {
-        Manifest::read(&self.root)
-    }
-    fn save_manifest(&self, _patch: Map<String, Value>) -> Result<(), Fail> {
-        engine()
-    }
-    fn locked(&self) -> bool {
-        false
-    }
-    fn lock(&self) -> BoxFut<'_, DirLock> {
-        Box::pin(async { Box::new(()) as DirLock })
-    }
-    fn connect(&self) -> Result<Duck, Fail> {
-        engine()
-    }
-    fn people_sql(&self) -> String {
-        String::new()
-    }
-    fn visible_sql(&self) -> String {
-        String::new()
-    }
-    fn folder_sql(&self, _root: &Path) -> FolderSql {
-        FolderSql { people: String::new(), has_people: false, companies: None, search: None }
-    }
-    fn heavy(&self) -> BoxFut<'_, DirLock> {
-        Box::pin(async { Box::new(()) as DirLock })
-    }
-    fn rewrite_people(&self, _r: String, _j: String, _s: StageFn, _st: StopFn, _e: u64) -> BoxFut<'_, Result<(), Fail>> {
-        Box::pin(async { engine() })
-    }
-    fn purge_erased(&self) -> BoxFut<'_, Result<(), Fail>> {
-        Box::pin(async { engine() })
-    }
-    fn recount_totals(&self) -> BoxFut<'_, Result<(), Fail>> {
-        Box::pin(async { engine() })
-    }
-    fn find_leftovers(&self, _jobs: &[JobInfo]) -> Vec<Leftover> {
-        vec![]
-    }
-    fn remove_failed_imports(&self, _before_ms: i64) -> BoxFut<'_, Result<Vec<String>, Fail>> {
-        Box::pin(async { engine() })
-    }
-    fn source_root(&self) -> PathBuf {
-        self.root.join("source")
-    }
-    fn source_files(&self) -> Vec<PathBuf> {
-        vec![]
-    }
-    fn sources_sql(&self) -> String {
-        String::new()
-    }
-    fn not_kept_datasets(&self) -> Vec<String> {
-        vec![]
-    }
-    fn recompute(&self, _ids: Vec<i64>) -> BoxFut<'_, Result<(), Fail>> {
-        Box::pin(async { engine() })
-    }
-    fn search_text_path(&self) -> Option<PathBuf> {
-        None
-    }
-    fn reload_files(&self, _keep: Vec<PathBuf>) -> BoxFut<'_, Result<(), Fail>> {
-        Box::pin(async { engine() })
-    }
-    fn apply_pending(&self, _p: Arc<dyn Fn(&str) + Send + Sync>) -> BoxFut<'_, Result<i64, Fail>> {
-        Box::pin(async { engine() })
-    }
-    fn rebuild(&self, _s: StageFn, _st: StopFn, _e: u64) -> BoxFut<'_, Result<i64, Fail>> {
-        Box::pin(async { engine() })
-    }
-    fn erase(&self, _email: String, _caller: Caller) -> BoxFut<'_, Result<Value, Fail>> {
-        Box::pin(async { engine() })
-    }
-    fn connections(&self) -> Vec<Value> {
-        vec![]
-    }
-    fn connection(&self, _id: &str) -> Option<Value> {
-        None
-    }
-    fn test_connection(&self, _id: String) -> BoxFut<'_, Result<usize, String>> {
-        Box::pin(async { Err("The Directory runs in the engine for now.".to_string()) })
-    }
-    fn run_import(&self, _j: String, _a: Arc<std::sync::atomic::AtomicBool>) -> BoxFut<'_, Result<(), Fail>> {
-        Box::pin(async { engine() })
-    }
-    fn check_columns(&self, _f: PathBuf, _p: Value, _h: Vec<String>) -> BoxFut<'_, Result<(), Fail>> {
-        Box::pin(async { engine() })
-    }
-    fn open_source<'a>(&'a self, _o: OpenSource<'a>) -> BoxFut<'a, Result<Box<dyn SourceChunks>, Fail>> {
-        Box::pin(async { engine() })
-    }
-    fn prepare_normaliser<'a>(&'a self, _d: &'a mut Duck, _f: Vec<String>, _s: Vec<String>) -> BoxFut<'a, Result<(), Fail>> {
-        Box::pin(async { engine() })
-    }
-    fn normalise_sql<'a>(&'a self, _d: &'a mut Duck, _v: &'a str, _m: &'a Value, _h: &'a [String]) -> BoxFut<'a, Result<String, Fail>> {
-        Box::pin(async { engine() })
-    }
-    fn reject_reason_sql(&self, col: &str) -> String {
-        col.to_string()
-    }
-    fn with_stub(&self, _kind: &str, _files: &[PathBuf]) -> String {
-        String::new()
-    }
-    fn merge_fields(&self) -> Vec<String> {
-        climbos_directory::local::model::MERGE_FIELDS.iter().map(|f| f.to_string()).collect()
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::api::auth::Caller as ApiCaller;
-    use crate::api::{Ctx, Request};
-    use crate::db::testing::TempCluster;
-    use crate::db::Role;
-    use serde_json::json;
-    use std::collections::BTreeMap;
-
-    #[test]
-    fn the_database_calls_answer_through_the_router_and_the_rest_stays_with_the_engine() {
-        let Some(c) = TempCluster::start() else { return };
-        let dir = tempfile::tempdir().unwrap();
-        tauri::async_runtime::block_on(async {
-            let svc = c.service().await;
-            let owner_client = crate::postgres::owner_client(c.socket(), crate::postgres::DATABASE).await.unwrap();
-            let owner: String = owner_client.query_one("insert into auth.users (email, raw_user_meta_data) values ('o@example.com', '{}') returning id::text", &[]).await.unwrap().get(0);
-            let member: String = owner_client.query_one("insert into auth.users (email, raw_user_meta_data) values ('m@example.com', '{}') returning id::text", &[]).await.unwrap().get(0);
-            owner_client
-                .batch_execute(&format!(
-                    "insert into public.team_members (user_id, role, added_by) values ('{owner}', 'owner', '{owner}') on conflict (user_id) do update set role = 'owner';
-                     insert into public.team_members (user_id, role, added_by) values ('{member}', 'member', '{owner}') on conflict (user_id) do update set role = 'member';"
-                ))
-                .await
-                .unwrap();
-            let ctx = Arc::new(Ctx::new(dir.path().to_path_buf(), None, Some(svc)));
-            let mut r = Router::new();
-            register(&mut r);
-            let names = r.rpc_names();
-            assert!(names.contains(&"climbos_data_licence_save".to_string()) && !names.contains(&"climbos_data_overview".to_string()));
-            let ask = |name: &str, body: Value, sub: &str| Request {
-                method: "POST".into(),
-                path: format!("/rest/v1/rpc/{name}"),
-                query: vec![],
-                headers: BTreeMap::new(),
-                body: body.to_string().into_bytes(),
-                caller: ApiCaller { role: Role::Authenticated, claims: json!({ "sub": sub, "role": "authenticated" }) },
-                ctx: ctx.clone(),
-            };
-            let rep = r.answer(ask("climbos_data_role", json!({}), &owner)).await;
-            assert_eq!((rep.status, rep.body_json()), (200, json!({ "role": "owner" })));
-            let rep = r.answer(ask("climbos_data_licences", json!({}), &member)).await;
-            assert_eq!(rep.status, 403);
-            assert_eq!(rep.body_json()["code"], "42501");
-            assert_eq!(rep.body_json()["message"], "Only Owners and Admins can manage data.");
-            let rep = r.answer(ask("climbos_data_licence_save", json!({ "source": "Leads Co", "ends_on": "2027-01-31" }), &owner)).await;
-            assert_eq!((rep.status, rep.body_json()), (200, json!({ "ok": true })));
-            let rep = r.answer(ask("climbos_data_licence_save", json!({ "source": "Leads Co", "ends_on": "soon" }), &owner)).await;
-            assert_eq!((rep.status, rep.body_json()["message"].clone()), (400, json!("Choose the date the licence ends.")));
-            let rep = r.answer(ask("climbos_data_licences", json!({}), &owner)).await;
-            assert_eq!(rep.body_json()[0]["ends_on"], "2027-01-31");
-            let rep = r.answer(ask("climbos_data_suppression_add", json!({ "value": "x@spam.io" }), &owner)).await;
-            assert_eq!(rep.body_json(), json!({ "added": 1, "already": 0, "invalid": 0 }));
-            let rep = r.answer(ask("climbos_data_retention_save", json!({ "rejects_days": 30 }), &owner)).await;
-            assert_eq!(rep.body_json(), json!({ "rejects_days": 30, "job_logs_days": 90, "trash_days": 30 }));
-            let rep = r.answer(ask("climbos_data_backup_settings", json!({ "keep": 3 }), &owner)).await;
-            assert_eq!(rep.body_json(), json!({ "keep": 3, "nightly": true }));
-            let rep = r.answer(ask("climbos_data_audit", json!({ "q": "licence" }), &owner)).await;
-            assert!(rep.body_json().as_array().unwrap().iter().any(|a| a["action"] == "admin.data_licence_changed"));
-        });
-    }
+/// Runs one data task for a runner's job: the abort flag follows the runner's.
+pub async fn run_with(env: &Arc<DataEnv>, kind: &str, payload: &Value, attempts: i32, max_attempts: i32, queue: Option<String>, abort: &crate::api::jobs::Abort) -> Result<(), String> {
+    let flag = Arc::new(AtomicBool::new(abort.is_aborted()));
+    let watch = {
+        let (a, j) = (flag.clone(), abort.clone());
+        tauri::async_runtime::spawn(async move {
+            j.aborted().await;
+            a.store(true, Ordering::SeqCst);
+        })
+    };
+    let task = tasks(env.clone()).remove(kind).ok_or_else(|| format!("No task named {kind}"))?;
+    let out = task(payload.clone(), TaskHelpers { attempts: attempts.max(0) as i64, max_attempts: max_attempts.max(0) as i64, queue, abort: flag }).await;
+    watch.abort();
+    out
 }

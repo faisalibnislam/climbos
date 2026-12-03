@@ -94,7 +94,8 @@ fn overview(d: &Arc<LocalDirectory>, _a: &Value, caller: &Caller) -> RpcResult {
     Ok(base)
 }
 
-fn erase(d: &Arc<LocalDirectory>, a: &Value, caller: &Caller) -> RpcResult {
+/// The Directory's own erasure (Admin › Data wraps it: data/rpc.rs erase).
+pub(crate) fn erase(d: &Arc<LocalDirectory>, a: &Value, caller: &Caller) -> RpcResult {
     // The database function checks the caller, suppresses the address platform-wide and audits.
     let email_in = a.get("email_in").cloned().unwrap_or(Value::Null);
     let r = as_caller(&d.pg, caller, |tx| tx.value("select public.admin_directory_erase($1) as v", std::slice::from_ref(&email_in), "v"))?;

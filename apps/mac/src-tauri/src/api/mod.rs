@@ -484,12 +484,13 @@ fn register_all(r: &mut Router) {
     // --- other slices below
     // --- the window's job kinds in Rust (native-jobs)
     crate::tasks::register(r);
-    // --- Admin › Data (native-data): the database-only climbos_data_* calls (data/routes.rs ROUTED)
-    crate::data::routes::register(r);
     // --- team sync, sign-in, Settings › Team, the sync center and Admin › Devices (native-sync)
     crate::runtime::routes::register(r);
     // --- the Directory (native-directory): its jobs and RPC overrides (directory/routes.rs)
     crate::directory::routes::register(r);
+    // --- Admin › Data (native-data): every climbos_data_* call, the erase override, the data_* jobs and housekeeping
+    //     (after the Directory's routes, so its admin_directory_erase override is the one that answers)
+    crate::data::routes::register(r);
     // --- native-models slice: /__climbos/models*, smart search and similar companies
     crate::native_models::register(r);
 }
