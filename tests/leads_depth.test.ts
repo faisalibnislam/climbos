@@ -108,7 +108,7 @@ describe("lead settings", () => {
     );
     await expect(
       as(db, { userId: editor }, (tx) => tx.query("update public.lead_settings set allow_paid_lookups = true where workspace_id = $1", [ws])),
-    ).rejects.toThrow(/Only owners/);
+    ).rejects.toThrow(/Only an Owner or Admin/);
     await as(db, { userId: owner }, (tx) =>
       tx.query("update public.lead_settings set allow_paid_lookups = true, monthly_paid_cap_credits = 50 where workspace_id = $1", [ws]),
     );

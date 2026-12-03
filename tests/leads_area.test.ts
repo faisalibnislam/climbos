@@ -147,7 +147,7 @@ describe("select all matching", () => {
     const ids = (await q<{ id: string }>(svc, "select id from public.companies where workspace_id = $1 order by name limit 3", [ws])).map((r) => r.id);
     const r = await one<{ added: string }>({ userId: owner }, "select * from public.add_companies_to_list($1, 'Three', $2::uuid[])", [ws, ids]);
     expect(Number(r.added)).toBe(3);
-    await expect(q({ userId: outsider }, "select * from public.add_companies_to_list($1, 'Nope', $2::uuid[])", [ws, ids])).rejects.toThrow(/not found|Viewers/i);
+    await expect(q({ userId: outsider }, "select * from public.add_companies_to_list($1, 'Nope', $2::uuid[])", [ws, ids])).rejects.toThrow(/not found|people on the team/i);
     await q(svc, "insert into public.lead_lists (workspace_id, name, kind, filters) values ($1, 'Leeds dentists', 'filter', '{\"city\":\"Leeds\",\"category\":\"dentist\"}')", [ws]);
     await expect(q({ userId: owner }, "select * from public.add_companies_to_list($1, 'Leeds dentists', $2::uuid[])", [ws, ids])).rejects.toThrow(/saved filter/);
     // Another workspace's company can't be slipped in.

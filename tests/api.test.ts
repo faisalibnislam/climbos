@@ -68,8 +68,8 @@ describe("API keys", () => {
     await expect(
       as(db, { userId: owner }, (tx) => tx.query("select * from public.create_api_key($1, 'k', array['read'])", [ws])),
     ).rejects.toThrow(/permission denied/);
-    await expect(createKey(editor)).rejects.toThrow(/Only owners/);
-    await expect(createKey(outsider)).rejects.toThrow(/Only owners/);
+    await expect(createKey(editor)).rejects.toThrow(/Only an Owner or Admin/);
+    await expect(createKey(outsider)).rejects.toThrow(/Only an Owner or Admin/);
     await expect(createKey(owner, ["admin"])).rejects.toThrow(/valid scope/);
     await expect(createKey(owner, [])).rejects.toThrow(/valid scope/);
     await expect(createKey(owner, ["read"], "x", 0)).rejects.toThrow(/expire/);
@@ -160,7 +160,7 @@ describe("webhooks", () => {
     ).rejects.toThrow(/https/);
     await expect(
       as(db, { userId: editor, role: "service_role" }, (tx) => tx.query("select * from public.create_webhook_endpoint($1, 'https://x.example.com')", [ws])),
-    ).rejects.toThrow(/Only owners/);
+    ).rejects.toThrow(/Only an Owner or Admin/);
     await expect(
       as(db, { userId: owner, role: "service_role" }, (tx) => tx.query("select * from public.create_webhook_endpoint($1, 'https://x.example.com', $2)", [ws, ["everything"]])),
     ).rejects.toThrow(/event types/);

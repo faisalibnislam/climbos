@@ -102,9 +102,9 @@ describe("the one search meter and the shared cache", () => {
 
 describe("phone lookups", () => {
   it("only owners turn them on, like paid lookups", async () => {
-    await expect(rows(editor, "insert into public.lead_settings (workspace_id, enrich_phone) values ($1, true)", [ws])).rejects.toThrow(/Only owners/);
+    await expect(rows(editor, "insert into public.lead_settings (workspace_id, enrich_phone) values ($1, true)", [ws])).rejects.toThrow(/Only an Owner or Admin/);
     await rows(owner, "insert into public.lead_settings (workspace_id, allow_paid_lookups, monthly_paid_cap_credits, enrich_phone) values ($1, true, 100, true)", [ws]);
-    await expect(rows(editor, "update public.lead_settings set enrich_phone = false where workspace_id = $1", [ws])).rejects.toThrow(/Only owners/);
+    await expect(rows(editor, "update public.lead_settings set enrich_phone = false where workspace_id = $1", [ws])).rejects.toThrow(/Only an Owner or Admin/);
   });
 
   it("enrichment reserves for an email and a phone per person and passes BetterContact's key, phone choice and cache", async () => {

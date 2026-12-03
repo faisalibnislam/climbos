@@ -127,7 +127,7 @@ describe("AI runs", () => {
   it("needs a connected own key to skip credits, and own-key runs are free", async () => {
     await expect(start(owner, "strategist_brief", true)).rejects.toThrow(/no AI key of its own/);
     await expect(q(editor, "select public.save_ai_key($1, 'ai_anthropic', 'Mine', 'v1.sealed.secret.value', 'abcd')", [ws])).rejects.toThrow(/permission denied/);
-    await expect(legacy(editor, "select public.save_ai_key($1, 'ai_anthropic', 'Mine', 'v1.sealed.secret.value', 'abcd')", [ws])).rejects.toThrow(/Only owners/);
+    await expect(legacy(editor, "select public.save_ai_key($1, 'ai_anthropic', 'Mine', 'v1.sealed.secret.value', 'abcd')", [ws])).rejects.toThrow(/Only an Owner or Admin/);
     await expect(legacy(owner, "select public.save_ai_key($1, 'ai_gemini', 'Mine', 'v1.sealed.secret.value', 'abcd')", [ws])).rejects.toThrow(/Unsupported/);
     await legacy(owner, "select public.save_ai_key($1, 'ai_openai', 'Mine', 'v1.sealed.secret.value', 'wxyz')", [ws]);
     await legacy(owner, "select public.save_ai_key($1, 'ai_anthropic', 'Mine', 'v1.sealed.secret.value', 'abcd')", [ws]);
@@ -146,14 +146,14 @@ describe("AI runs", () => {
     expect(await q(owner, "select id from public.credit_ledger where reference = $1", [`ai_run:${run}`])).toHaveLength(0);
 
     await expect(q(editor, "select public.remove_ai_key($1)", [ws])).rejects.toThrow(/permission denied/);
-    await expect(legacy(editor, "select public.remove_ai_key($1)", [ws])).rejects.toThrow(/Only owners/);
+    await expect(legacy(editor, "select public.remove_ai_key($1)", [ws])).rejects.toThrow(/Only an Owner or Admin/);
     await legacy(owner, "select public.remove_ai_key($1)", [ws]);
     await expect(start(owner, "strategist_brief", true)).rejects.toThrow(/no AI key of its own/);
   });
 
   it("enforces the daily cap, own-key runs included, and only owners change it", async () => {
     await expect(q(editor, "select public.set_ai_daily_cap($1, 5)", [ws])).rejects.toThrow(/permission denied/);
-    await expect(legacy(editor, "select public.set_ai_daily_cap($1, 5)", [ws])).rejects.toThrow(/Only owners/);
+    await expect(legacy(editor, "select public.set_ai_daily_cap($1, 5)", [ws])).rejects.toThrow(/Only an Owner or Admin/);
     await expect(legacy(owner, "select public.set_ai_daily_cap($1, -1)", [ws])).rejects.toThrow(/between 0 and 100000/);
     const used = (await q<{ u: number }>(owner, "select public.ai_used_today($1) as u", [ws]))[0]!.u;
     // Succeeded runs so far: plan_explain 2 + insights_themes 1 + own-key brief 3. The failed run doesn't count.

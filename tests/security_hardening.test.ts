@@ -39,7 +39,7 @@ describe("connections (M1)", () => {
   it("allows only known providers, and owners only for mailboxes, AI keys and ad accounts", async () => {
     await expect(run({ userId: editor }, "select public.save_connection($1, 'made_up', 'x', 'x', '{}', 'v1.a', '{}')", [ws])).rejects.toThrow(/can't connect/);
     for (const p of ["gmail", "outlook", "ai_openai", "meta_ads", "google_ads"]) {
-      await expect(run({ userId: editor }, "select public.save_connection($1, $2, 'x', 'x', '{}', 'v1.a', '{}')", [ws, p])).rejects.toThrow(/owners/);
+      await expect(run({ userId: editor }, "select public.save_connection($1, $2, 'x', 'x', '{}', 'v1.a', '{}')", [ws, p])).rejects.toThrow(/Owner or Admin/);
     }
     await run({ userId: editor }, "select public.save_connection($1, 'social_x', 'x', 'x', '{}', 'v1.a', '{}')", [ws]);
     const mailbox = (await one<{ id: string }>({ userId: owner }, "select public.save_connection($1, 'gmail', 'o@acme.test', 'o@acme.test', '{}', 'v1.a', '{}') as id", [ws])).id;
@@ -81,7 +81,7 @@ describe("durable unsubscribes (M2)", () => {
     await expect(run({ userId: editor }, "update public.suppressions set reason = 'manual' where value = 'v@z.test'")).rejects.toThrow(/do-not-contact/);
     await run({ userId: editor }, "insert into public.suppressions (workspace_id, value, reason) values ($1, 'manual@z.test', 'manual')", [ws]);
     expect(await run({ userId: editor }, "delete from public.suppressions where value = 'manual@z.test' returning id")).toHaveLength(1);
-    await expect(run({ userId: editor }, "select public.remove_suppression($1, 'v@z.test', 'They asked to rejoin')", [ws])).rejects.toThrow(/owners/);
+    await expect(run({ userId: editor }, "select public.remove_suppression($1, 'v@z.test', 'They asked to rejoin')", [ws])).rejects.toThrow(/Owner or Admin/);
     await expect(run({ userId: owner }, "select public.remove_suppression($1, 'v@z.test', '')", [ws])).rejects.toThrow(/why/);
     expect((await one<{ r: boolean }>({ userId: owner }, "select public.remove_suppression($1, 'v@z.test', 'They asked to rejoin') as r", [ws])).r).toBe(true);
     expect(await run(svc, "select 1 from public.audit_log where action = 'suppression.removed'")).toHaveLength(1);

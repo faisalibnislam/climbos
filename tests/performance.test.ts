@@ -135,8 +135,8 @@ describe("import_leads", () => {
     const ok = await importLeads(editor, "people", [{ full_name: "Zed", email: "zed@home.net", consent: "opted_in" }], { contactKind: "consumer", attested: true });
     expect(ok.added).toBe(1);
     expect((await one<{ kind: string }>({ userId: owner }, "select kind from public.contacts where email = 'zed@home.net'")).kind).toBe("consumer");
-    await expect(importLeads(outsider, "companies", [{ name: "Nope" }])).rejects.toThrow(/Viewers can't change leads/);
-    await expect(importLeads(outsider, "companies", [{ name: "Theirs" }], { workspace: rivalWs })).rejects.toThrow(/Viewers can't change leads/);
+    await expect(importLeads(outsider, "companies", [{ name: "Nope" }])).rejects.toThrow(/Only people on the team can change leads/);
+    await expect(importLeads(outsider, "companies", [{ name: "Theirs" }], { workspace: rivalWs })).rejects.toThrow(/Only people on the team can change leads/);
     await expect(importLeads(owner, "companies", Array.from({ length: 5001 }, (_, i) => ({ name: `C${i}` })))).rejects.toThrow(/at most 5,000/);
     // Ticked without the wording doesn't count.
     await expect(
