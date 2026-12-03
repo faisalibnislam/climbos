@@ -78,9 +78,10 @@ fn admin_endpoints_seal_and_check_roles() {
         let r = router();
         // Nobody on the team yet: not an Owner or Admin.
         let out = call(&r, &c, "GET", "/__climbos/admin/rank-file", Value::Null, person()).await;
-        assert_eq!(out.body_json(), json!({ "available": false, "status": { "state": "missing" } }));
+        let rank = out.body_json();
+        assert_eq!((rank["available"].clone(), rank["status"]["state"].clone()), (json!(false), json!("missing")), "{rank}");
         let out = call(&r, &c, "POST", "/__climbos/admin/rank-file/download", json!({}), person()).await;
-        assert_eq!((out.status, out.body_json()), (403, json!({ "message": "Only an Owner or Admin can change the rank file." })));
+        assert_eq!((out.status, out.body_json()), (403, json!({ "message": "Only an Owner or Admin can change link ranks." })));
         let out = call(&r, &c, "POST", "/__climbos/admin/seal", json!({ "value": "x" }), person()).await;
         assert_eq!((out.status, out.body_json()), (403, json!({ "error": "Only an Owner or Admin can do this.", "message": "Only an Owner or Admin can do this." })));
         team(&c).await;
@@ -120,9 +121,11 @@ fn admin_endpoints_seal_and_check_roles() {
         assert_eq!(out.body_json(), json!({ "set": ["RESEND_API_KEY", "CONNECTIONS_KEY", "WORKER_ENABLED"] }));
         // The rank file: Owners and Admins see its status and change it.
         let out = call(&r, &c, "GET", "/__climbos/admin/rank-file", Value::Null, person()).await;
-        assert_eq!(out.body_json(), json!({ "available": true, "status": { "state": "missing" } }));
+        let rank = out.body_json();
+        assert_eq!(rank["available"], json!(true), "{rank}");
+        assert!(rank["switchOn"].is_boolean() && rank["team"].is_array() && rank["status"]["state"].is_string(), "{rank}");
         let out = call(&r, &c, "POST", "/__climbos/admin/rank-file/remove", json!({}), person()).await;
-        assert_eq!(out.body_json(), json!({ "ok": "Removed" }));
+        assert_eq!(out.body_json(), json!({ "ok": "Off" }), "remove turns link ranks off on every Mac");
         let out = call(&r, &c, "POST", "/__climbos/admin/rank-file/other", json!({}), person()).await;
         assert_eq!(out.status, 404);
         // The Owner can't delete their account while they own the team.

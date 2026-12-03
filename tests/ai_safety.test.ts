@@ -175,11 +175,10 @@ describe("app helpers", () => {
     expect(pickOwnKey([])).toBeNull();
   });
 
-  it("only says credits were given back when they were", () => {
-    expect(failureMessage(false, true, 3, 3)).toMatch(/credits were given back/);
-    expect(failureMessage(false, false, 3, 1)).toMatch(/used 2 of the 3 credits; the rest were given back/);
-    expect(failureMessage(false, false, 1, 0)).toMatch(/used 1 of the 1 credit\. /);
-    expect(failureMessage(true, false, 3, 1)).not.toMatch(/credit/);
+  it("never mentions credits, and says whether the provider or our checks failed", () => {
+    expect(failureMessage(false, true, 3, 3)).toBe("The AI provider didn't answer, so nothing changed. Please try again.");
+    expect(failureMessage(false, false, 3, 1)).toBe("The AI answer didn't pass our checks, so nothing changed. Please try again.");
+    for (const own of [true, false]) expect(failureMessage(own, false, 1, 0)).not.toMatch(/credit/);
     expect(providerFailed("model: call failed: offline")).toBe(true);
     expect(providerFailed("summary: adds numbers")).toBe(false);
   });
