@@ -44,11 +44,11 @@ function fakes(delayMs = 0) {
       await wait();
       return { ok: `Added 1 company to "${String(fd.get("list_name"))}".` };
     }),
-    addPeople: vi.fn(async () => {
+    addPeople: vi.fn(async (_s: unknown, _fd: FormData) => {
       await wait();
       return { ok: "Added 1 person." };
     }),
-    createCampaignDraft: vi.fn(async () => ({ id: "00000000-0000-4000-8000-0000000000c2" })),
+    createCampaignDraft: vi.fn(async (_slug: string, _name: string) => ({ id: "00000000-0000-4000-8000-0000000000c2" })),
   };
 }
 
@@ -127,7 +127,7 @@ describe("Find's person sheet: Add to list and Add to campaign", () => {
 
     expect(await screen.findByText("Added to your leads. Added 1 person. Open Outreach › Campaigns to review it.")).toBeTruthy();
     expect(actions.createCampaignDraft).toHaveBeenCalledWith("acme", "Autumn follow-up");
-    const fd = actions.addPeople.mock.calls[0]![1] as FormData;
+    const fd = actions.addPeople.mock.calls[0]![1];
     expect([fd.get("batch_id"), fd.get("contact_ids")]).toEqual(["00000000-0000-4000-8000-0000000000c2", `contact-${bo.id}`]);
   });
 
@@ -143,7 +143,7 @@ describe("Find's person sheet: Add to list and Add to campaign", () => {
     await user.click(within(await screen.findByRole("dialog", { name: "Add Cy Okafor to a campaign" })).getByRole("button", { name: "Spring hello" }));
 
     expect(await screen.findByText("Already in your leads. Added 1 person. Open Outreach › Campaigns to review it.")).toBeTruthy();
-    const fd = actions.addPeople.mock.calls[0]![1] as FormData;
+    const fd = actions.addPeople.mock.calls[0]![1];
     expect([fd.get("batch_id"), fd.get("contact_ids")]).toEqual([CAMPAIGNS[0]!.id, `contact-${cy.id}`]);
     expect(actions.createCampaignDraft).not.toHaveBeenCalled();
 
