@@ -66,6 +66,9 @@ pub mod profiles;
 // --- native-enrich-core
 pub mod enrich;
 // --- end native-enrich-core
+// --- native-enrich-manual
+pub mod manual;
+// --- end native-enrich-manual
 // --- end native-enrich
 
 #[cfg(test)]
@@ -326,6 +329,10 @@ pub const TASKS: &[(&str, TaskFn)] = &[
     // --- native-enrich-leadsearch
     ("lead_search", enrich_sources::lead_search::lead_search),
     // --- end native-enrich-leadsearch
+    // --- native-enrich-manual
+    ("enrich_now", manual::enrich_now),
+    ("intent_check_now", manual::intent_check_now),
+    // --- end native-enrich-manual
     // --- end native-misc2 social
 ];
 
