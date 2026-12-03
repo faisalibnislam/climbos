@@ -622,6 +622,11 @@ impl DirectoryStore {
         Ok(found)
     }
 
+    /// Addresses erased but not yet rewritten out of every file (never checked or shown meanwhile).
+    pub fn pending_erase_emails(&self) -> Vec<String> {
+        self.manifest.lock().unwrap().pending_erase.clone()
+    }
+
     /// Rewrites the files (version and deltas) that still hold erased people, without them.
     pub fn purge_erased(&self) -> Result<(), String> {
         let (emails, ids, people) = {

@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use super::duckdb::DuckConn;
-use super::model::{prov_type, record_candidates, EMAILS_TYPE, MERGE_FIELDS};
+use super::model::{prov_type, record_candidates, EMAILS_TYPE, EMAIL_VERDICT_FIELD, MERGE_FIELDS};
 use super::searchtable::blocked_list_sql;
 use super::sql::{lit, lit_path};
 use super::store::{iso_now, list_dir, DirectoryStore};
@@ -116,7 +116,9 @@ pub fn change_candidates(table: &str) -> String {
     {},
     {{{}}}::{} as tk,
     false as region_blocked, null::varchar as extra, null::varchar[] as dataset_ids, null::varchar[] as other_emails,
-    null::varchar[] as other_phones, null::bigint[] as merged_ids, null::{EMAILS_TYPE} as emails, null::timestamp as created_at, null::timestamp as updated_at
+    null::varchar[] as other_phones, null::bigint[] as merged_ids,
+    case when field = '{EMAIL_VERDICT_FIELD}' and value like '%@%|%' then [{{'email': lower(split_part(value, '|', 1)), 'kind': 'verdict', 'source': tok, 'status': split_part(value, '|', 2)}}]::{EMAILS_TYPE} end as emails,
+    null::timestamp as created_at, null::timestamp as updated_at
   from {table})",
         MERGE_FIELDS.iter().map(|f| format!("case when field = '{f}' then value end as {f}")).collect::<Vec<_>>().join(", "),
         MERGE_FIELDS.iter().map(|f| format!("'{f}': case when field = '{f}' then tok end")).collect::<Vec<_>>().join(", "),

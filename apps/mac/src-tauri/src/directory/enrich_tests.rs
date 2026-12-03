@@ -397,8 +397,11 @@ fn enrich_now_updates_the_directory_record_for_the_team() {
     assert_eq!(texts(&x, ben), vec!["Other records: nothing to add", "Email checked: valid", "Find the LinkedIn profile (Web search (Serper or DataForSEO)) is paid, not included"]);
     assert_eq!(*checks.lock().unwrap(), vec!["ben@alpha.io".to_string()]);
     assert!(searches.lock().unwrap().is_empty());
-    assert_eq!(e.pg_one("select count(*)::int as n from public.directory_changes", &[])["n"].as_i64().unwrap(), before + 1);
-    let last = e.pg_one("select field, value, source, made_by::text, workspace_id::text from public.directory_changes order by made_at desc limit 1", &[]);
+    // The email_status finding and the address's own verdict (email_verdict), both made by the member.
+    assert_eq!(e.pg_one("select count(*)::int as n from public.directory_changes", &[])["n"].as_i64().unwrap(), before + 2);
+    let verdict = e.pg_one("select value, source, made_by::text from public.directory_changes where field = 'email_verdict' order by made_at desc limit 1", &[]);
+    assert_eq!(Value::Object(verdict), json!({ "value": "ben@alpha.io|valid", "source": "email_check", "made_by": EDITOR }));
+    let last = e.pg_one("select field, value, source, made_by::text, workspace_id::text from public.directory_changes where field = 'email_status' order by made_at desc limit 1", &[]);
     assert_eq!(Value::Object(last), json!({ "field": "email_status", "value": "valid", "source": "email_check", "made_by": EDITOR, "workspace_id": e.ws }));
     assert!(e.pg("select 1 from public.contacts where workspace_id = $1", &[json!(e.ws)]).is_empty());
 
@@ -480,4 +483,110 @@ fn enrich_now_updates_the_directory_record_for_the_team() {
     // A run whose people are all gone has nothing to do.
     let x = r.go(json!({ "person_ids": [999_999] }), OWNER);
     assert_eq!((x["status"].clone(), x["result"]["message"].clone()), (json!("done"), json!("Enrichment done: nothing to do.")));
+}
+
+// ------------------------------------------------------------------------------------------------ every email
+
+#[test]
+fn every_email_is_checked_and_a_verified_address_becomes_the_best() {
+    let Some((e, _g)) = env("enrich-every-email") else { return };
+    allow_enrich_now_kind(&e);
+    let ann = json!({ "full_name": "Ann Lee", "company_name": "Annco", "company_domain": "annco.com", "country": "US", "linkedin_url": "linkedin.com/in/ann-lee-1" });
+    // Three addresses for Ann (the same LinkedIn profile merges them); the newest is the best one so far.
+    e.import("First", &[person("ann.lee@annco.com", ann.clone())]);
+    e.import("Second", &[person("ann.lee@gmail.com", ann.clone()), person("bo@boco.com", json!({ "full_name": "Bo Ray", "company_name": "Boco", "company_domain": "boco.com", "country": "US" }))]);
+    e.import("Third", &[person("ann@blocked.com", ann.clone())]);
+    let before = e.q("select email, other_emails from $people where full_name = 'Ann Lee'");
+    assert_eq!(before.len(), 1, "{before:?}");
+    assert_eq!(before[0]["email"], "ann@blocked.com");
+    // A suppressed domain is never checked.
+    e.pg("insert into public.outreach_platform_suppressions (value, source) values ('blocked.com', 'admin')", &[]);
+
+    let calls = Arc::new(Mutex::new(Vec::<String>::new()));
+    let c2 = calls.clone();
+    let reacher: Reacher = Arc::new(move |email: &str| {
+        c2.lock().unwrap().push(email.to_string());
+        let status = match email {
+            "ann.lee@annco.com" => "valid",
+            "ann.lee@gmail.com" => "invalid",
+            _ => "risky",
+        };
+        Ok(ReacherVerdict { email: email.to_string(), status: status.into() })
+    });
+    let deps = EnrichDeps {
+        check_email: Some(Arc::new(|email: &str, _: &MxCache| Ok(EmailCheck::simple(email, "unknown")))),
+        reacher: Some(reacher),
+        domain_gap_ms: Some(0),
+        progress_every_ms: Some(20),
+        ..Default::default()
+    };
+    let id = start_enrich(&e, None, 0, false);
+    run_enrich(&e.dir.model, &deps, &json!({ "directory_job_id": id }), &e.job_ctx()).unwrap();
+    let j = job_row(&e, &id);
+    assert_eq!(j["status"], "done", "{j}");
+    let mut called = calls.lock().unwrap().clone();
+    called.sort();
+    assert_eq!(called, vec!["ann.lee@annco.com", "ann.lee@gmail.com", "bo@boco.com"]);
+    assert_eq!((j["progress"]["processed"].clone(), j["progress"]["emails_checked"].clone()), (json!(2), json!(3)));
+    assert_eq!((j["progress"]["valid"].clone(), j["progress"]["invalid"].clone(), j["progress"]["risky"].clone()), (json!(1), json!(1), json!(1)));
+
+    // The verified address is the best one now; every other address stays, each with its own result.
+    let a = e.q("select id, email, email_status, other_emails from $people where full_name = 'Ann Lee'");
+    assert_eq!(a.len(), 1, "{a:?}");
+    assert_eq!((a[0]["email"].clone(), a[0]["email_status"].clone()), (json!("ann.lee@annco.com"), json!("valid")));
+    let mut others: Vec<String> = a[0]["other_emails"].as_array().unwrap().iter().map(|x| x.as_str().unwrap().to_string()).collect();
+    others.sort();
+    assert_eq!(others, vec!["ann.lee@gmail.com", "ann@blocked.com"]);
+    let ann_id = a[0]["id"].as_i64().unwrap();
+    let c = e.dir.model.connect().unwrap();
+    let o = crate::directory::search::page_others(&c, &e.dir, &[ann_id]).unwrap();
+    let st = &o.get(&ann_id).unwrap().statuses;
+    assert_eq!(st.get("ann.lee@gmail.com").map(String::as_str), Some("invalid"));
+    assert_eq!(st.get("ann@blocked.com").map(String::as_str), Some("unverified"));
+    drop(c);
+    assert_eq!(e.q("select email_status from $people where email = 'bo@boco.com'")[0]["email_status"], "risky");
+
+    // A second run pays for nothing: every address was checked recently (or is suppressed).
+    calls.lock().unwrap().clear();
+    let again = start_enrich(&e, None, 0, false);
+    run_enrich(&e.dir.model, &deps, &json!({ "directory_job_id": again }), &e.job_ctx()).unwrap();
+    assert_eq!(job_row(&e, &again)["progress"]["processed"], 0);
+    assert!(calls.lock().unwrap().is_empty());
+
+    // Enrich now counts every address in its estimate and shows each address's result.
+    let r = Run { e: &e, deps: EnrichNowDeps::new(deps.clone()) };
+    let x = r.go(json!({ "person_ids": [ann_id], "dry_run": true }), OWNER);
+    assert_eq!(x["result"]["estimate"]["emails"], json!({ "toCheck": 0, "fresh": 2, "skipped": 1 }), "{x}");
+    assert_eq!(x["result"]["message"], "1 Directory record to update for the whole team · 2 emails checked recently.");
+    let x = r.go(json!({ "person_ids": [ann_id], "dry_run": true, "force": true }), OWNER);
+    assert_eq!(x["result"]["message"], "1 Directory record to update for the whole team · 2 emails to check.");
+    let x = r.go(json!({ "person_ids": [ann_id], "force": true }), OWNER);
+    assert_eq!(x["status"], "done", "{x}");
+    assert!(texts(&x, ann_id).contains(&"2 emails checked: ann.lee@annco.com valid, ann.lee@gmail.com invalid".to_string()), "{x}");
+    let item = x["result"]["items"][0]["emails"].clone();
+    assert_eq!(item[0], json!({ "email": "ann.lee@annco.com", "status": "valid" }));
+    assert!(item.as_array().unwrap().iter().any(|i| i["email"] == "ann@blocked.com" && i["skipped"] == "suppressed"));
+    assert!(!calls.lock().unwrap().iter().any(|c| c == "ann@blocked.com"));
+}
+
+#[test]
+fn which_addresses_a_run_checks() {
+    let p = |v: Value| v.as_object().unwrap().clone();
+    let ann = p(json!({ "email": "a@x.com", "other_emails": ["b@y.com", "A@X.com"], "emails": [{ "email": "c@z.com" }], "email_status": "unverified" }));
+    assert_eq!(person_emails(&ann), vec!["a@x.com", "b@y.com", "c@z.com"]);
+    let none = EmailSkips::default();
+    assert_eq!(emails_to_check(&ann, &none, false), vec!["a@x.com", "b@y.com", "c@z.com"]);
+    let skips = EmailSkips { suppressed: ["z.com".to_string()].into(), recent: ["b@y.com".to_string()].into(), ..Default::default() };
+    assert_eq!(emails_to_check(&ann, &skips, false), vec!["a@x.com"]);
+    // "Check again" pays for recent ones too, never for suppressed or erased ones.
+    assert_eq!(emails_to_check(&ann, &skips, true), vec!["a@x.com", "b@y.com"]);
+    let erased = EmailSkips { erased: ["a@x.com".to_string()].into(), ..Default::default() };
+    assert_eq!(emails_to_check(&ann, &erased, true), vec!["b@y.com", "c@z.com"]);
+    // The best address checked before (its email_status from Reacher) isn't checked again.
+    let checked = p(json!({ "email": "a@x.com", "email_status": "valid", "prov": { "email_status": "reacher|1|1|0.98|" }, "other_emails": ["b@y.com"] }));
+    assert!(best_email_checked(&checked));
+    assert_eq!(emails_to_check(&checked, &none, false), vec!["b@y.com"]);
+    assert_eq!(emails_line(3, 1), " · 3 emails to check (1 checked recently)");
+    assert_eq!(emails_line(1, 0), " · 1 email to check");
+    assert_eq!(emails_line(0, 0), "");
 }

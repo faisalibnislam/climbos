@@ -22,7 +22,7 @@ use serde_json::{json, Map, Value};
 
 use climbos_directory::local::merged::person_key_of;
 
-use super::enrich::{directory_findings, enrich_deps, name_of, to_db_status, EnrichDeps, MxCache};
+use super::enrich::{directory_findings, email_blocks, enrich_deps, name_of, person_emails, to_db_status, verdict_change, verdict_confidence, verdicts_at, EnrichDeps, MxCache};
 use super::linkedin_review::{linked_in_states, parse_timestamp_ms, search_reusable, LinkedInSearch, LINKEDIN_SAVE_MIN, LINKEDIN_SEARCH_FIELD};
 use super::merged::{ChangeInput, DirectoryModel};
 use super::pg::{Pg, Row};
@@ -130,6 +130,33 @@ pub fn build_estimate(targets: usize, to_run: usize, fresh: usize, searches: i64
         .collect();
     let refusal = (!over.is_empty()).then(|| format!("This would need {}. Untick \"Include paid lookups\", choose fewer, or ask an Owner or Admin to raise the cap in Admin › Data sources.", over.join(", and ")));
     json!({ "targets": targets, "toRun": to_run, "fresh": fresh, "rows": rows, "notSetUp": not_set_up, "fits": refusal.is_none(), "refusal": refusal })
+}
+
+/// " · 3 emails to check (1 checked recently)" for the estimate's sentence; empty when no address is involved.
+pub fn emails_line(to_check: usize, fresh: usize) -> String {
+    if to_check == 0 && fresh == 0 {
+        return String::new();
+    }
+    let n = |k: usize| format!("{} {}", en_gb(k as f64), if k == 1 { "email" } else { "emails" });
+    match (to_check, fresh) {
+        (0, f) => format!(" · {} checked recently", n(f)),
+        (c, 0) => format!(" · {} to check", n(c)),
+        (c, f) => format!(" · {} to check ({} checked recently)", n(c), en_gb(f as f64)),
+    }
+}
+
+/// The verify outcome's words: one address as before ("Email checked: valid"), several with each result.
+fn verify_text(results: &[&Value]) -> String {
+    let word = |st: &str| if st == "unverified" { "can't verify".to_string() } else { st.to_string() };
+    if let [one] = results {
+        let st = one["status"].as_str().unwrap_or("");
+        return if st == "unverified" { "Email checked: can't verify (catch-all, or the server won't say)".to_string() } else { format!("Email checked: {st}") };
+    }
+    format!(
+        "{} emails checked: {}",
+        results.len(),
+        results.iter().map(|r| format!("{} {}", r["email"].as_str().unwrap_or(""), word(r["status"].as_str().unwrap_or("")))).collect::<Vec<_>>().join(", ")
+    )
 }
 
 /// The most paid calls a run may make: what it estimated (manual-run.ts CallAllowance).
@@ -353,7 +380,7 @@ fn read_people(model: &DirectoryModel, ids: &[i64]) -> Result<Vec<Row>, String> 
     for part in ids.chunks(1000) {
         out.extend(c.rows(
             &format!(
-                "select id, email, linkedin_url, full_name, first_name, last_name, company_name, company_domain, phone, title
+                "select id, email, other_emails, emails, email_status, linkedin_url, full_name, first_name, last_name, company_name, company_domain, phone, title
            from {} where id in ({}) order by id",
                 model.store.visible_sql(),
                 part.iter().map(i64::to_string).collect::<Vec<_>>().join(", ")
@@ -460,6 +487,19 @@ pub fn run_enrich_now(model: &DirectoryModel, deps: &EnrichNowDeps, payload: &Va
             .into_iter()
             .filter_map(|r| Some((opt_str(r.get("k"))?, opt_str(r.get("at"))?)))
             .collect();
+        // Every other address too (owner, 2026-12-03): when each was last checked, and the suppressed or erased ones,
+        // which are never checked.
+        let verdict_at = verdicts_at(model, &people, None)?;
+        let blocks = email_blocks(model, &people)?;
+        // An address's last check: its own verdict, and for the best one also the email_status finding.
+        let last_check = |key: &str, best: Option<&str>, e: &str| -> Option<String> {
+            let own = verdict_at.get(e).cloned();
+            let best_at = if best == Some(e) { checked.get(key).cloned() } else { None };
+            match (own, best_at) {
+                (Some(a), Some(b)) => Some(if parse_timestamp_ms(&a) >= parse_timestamp_ms(&b) { a } else { b }),
+                (a, b) => a.or(b),
+            }
+        };
         // Earlier LinkedIn searches (paid, any Mac) and the decisions on possible matches.
         let li = linked_in_states(pg, &keys)?;
         let svc = deps.enrich.search_now();
@@ -468,6 +508,7 @@ pub fn run_enrich_now(model: &DirectoryModel, deps: &EnrichNowDeps, payload: &Va
         let mut searches = 0i64;
         let mut fresh = 0usize;
         let mut to_run = 0usize;
+        let (mut emails_to_check, mut emails_fresh, mut emails_blocked) = (0usize, 0usize, 0usize);
         let mut preview: Vec<String> = vec![];
         for x in &people {
             to_run += 1;
@@ -479,6 +520,16 @@ pub fn run_enrich_now(model: &DirectoryModel, deps: &EnrichNowDeps, payload: &Va
                     preview.push(outcome("verify", "fresh", None, age_days(at, t))["text"].as_str().unwrap_or("").to_string());
                 }
             }
+            let best = opt_str(x.get("email")).map(|e| e.to_lowercase());
+            for e in person_emails(x) {
+                if blocks.skips(&e) {
+                    emails_blocked += 1;
+                } else if is_fresh("verify", last_check(&key, best.as_deref(), &e).as_deref(), t, force) {
+                    emails_fresh += 1;
+                } else {
+                    emails_to_check += 1;
+                }
+            }
             let (first, _, _) = name_of(x);
             let has_li = opt_str(x.get("linkedin_url")).is_some_and(|l| !l.is_empty());
             let has_co = opt_str(x.get("company_name")).is_some_and(|v| !v.is_empty()) || opt_str(x.get("company_domain")).is_some_and(|v| !v.is_empty());
@@ -487,13 +538,16 @@ pub fn run_enrich_now(model: &DirectoryModel, deps: &EnrichNowDeps, payload: &Va
             }
         }
         let remaining = if can_search { Some(searches_left(pg, &ws)?) } else { None };
-        let estimate = build_estimate(people.len(), to_run, fresh, searches, remaining);
+        let mut estimate = build_estimate(people.len(), to_run, fresh, searches, remaining);
+        // Every address counts: the mailbox checks this run makes (Reacher, one per address), those checked recently,
+        // and those never checked (suppressed or erased).
+        estimate["emails"] = json!({ "toCheck": emails_to_check, "fresh": emails_fresh, "skipped": emails_blocked });
         if p.get("dry_run") == Some(&json!(true)) {
             let n = people.len();
             return finish(
                 "done",
                 json!({ "dry_run": true, "kind": "enrich", "estimate": estimate, "include_paid_allowed": may_pay, "preview": preview,
-                    "message": format!("{} Directory {} to update for the whole team.", en_gb(n as f64), if n == 1 { "record" } else { "records" }) }),
+                    "message": format!("{} Directory {} to update for the whole team{}.", en_gb(n as f64), if n == 1 { "record" } else { "records" }, emails_line(emails_to_check, emails_fresh)) }),
                 None,
             );
         }
@@ -588,41 +642,52 @@ pub fn run_enrich_now(model: &DirectoryModel, deps: &EnrichNowDeps, payload: &Va
                 } else {
                     outcome("directory_keys", "updated", Some(&format!("From other records: {}", mine.iter().map(|f| f.field.replace('_', " ")).collect::<Vec<_>>().join(", "))), None)
                 });
-                // 2. The email, checked again unless it was checked within the window.
-                let at = checked.get(&key).map(String::as_str);
+                // 2. Every address, checked again unless it was checked within the window (suppressed and erased ones never).
                 let email = opt_str(person.get("email"));
+                let best = email.as_deref().map(str::to_lowercase);
                 let mut status: Option<String> = None;
-                match &email {
-                    None => out.push(outcome("verify", "not_applicable", Some("No email on file"), None)),
-                    Some(_) if is_fresh("verify", at, now(), force) => out.push(outcome("verify", "fresh", None, age_days(at, now()))),
-                    Some(email) => {
-                        to("Checking emails", &joined(format!("{} of {} people", items.len(), total), slow_text(&slow)), None);
-                        save(false);
-                        let s0 = now();
-                        let ch = check(email, &mx_cache);
-                        slow[1].1 += now() - s0;
-                        let ch = ch?;
-                        let mut st = to_db_status(&ch.status);
-                        let mut source = "email_check";
-                        let mut verified = false;
-                        if let Some(reacher) = reacher.as_ref().filter(|_| ch.status == "valid" || ch.status == "unknown") {
-                            let host = ch.mx_hosts.first().cloned().unwrap_or_else(|| email.split('@').nth(1).unwrap_or("").to_string()).to_lowercase();
-                            let s0 = now();
-                            let r = queue.run(&host, || reacher(email));
-                            slow[1].1 += now() - s0;
-                            // On an error the free checks stand.
-                            if let Ok(v) = r {
-                                st = to_db_status(&v.status);
-                                source = "reacher";
-                                verified = st == "valid";
-                            }
+                let all = person_emails(person);
+                let mut results: Vec<Value> = vec![];
+                let mut fresh_at: Option<String> = None;
+                if all.is_empty() {
+                    out.push(outcome("verify", "not_applicable", Some("No email on file"), None));
+                }
+                for address in &all {
+                    if blocks.skips(address) {
+                        results.push(json!({ "email": address, "status": null, "skipped": "suppressed" }));
+                        continue;
+                    }
+                    let at = last_check(&key, best.as_deref(), address);
+                    if is_fresh("verify", at.as_deref(), now(), force) {
+                        results.push(json!({ "email": address, "status": null, "skipped": "fresh" }));
+                        if fresh_at.as_deref().is_none_or(|f| at.as_deref().is_some_and(|a| parse_timestamp_ms(a) < parse_timestamp_ms(f))) {
+                            fresh_at = at;
                         }
-                        let confidence = match st.as_str() {
-                            "valid" if verified => 0.98,
-                            "valid" => 0.7,
-                            "invalid" => 0.95,
-                            _ => 0.5,
-                        };
+                        continue;
+                    }
+                    to("Checking emails", &joined(format!("{} of {} people", items.len(), total), slow_text(&slow)), None);
+                    save(false);
+                    let s0 = now();
+                    let ch = check(address, &mx_cache);
+                    slow[1].1 += now() - s0;
+                    let ch = ch?;
+                    let mut st = to_db_status(&ch.status);
+                    let mut source = "email_check";
+                    let mut verified = false;
+                    if let Some(reacher) = reacher.as_ref().filter(|_| ch.status == "valid" || ch.status == "unknown") {
+                        let host = ch.mx_hosts.first().cloned().unwrap_or_else(|| address.split('@').nth(1).unwrap_or("").to_string()).to_lowercase();
+                        let s0 = now();
+                        let r = queue.run(&host, || reacher(address));
+                        slow[1].1 += now() - s0;
+                        // On an error the free checks stand.
+                        if let Ok(v) = r {
+                            st = to_db_status(&v.status);
+                            source = "reacher";
+                            verified = st == "valid";
+                        }
+                    }
+                    let confidence = verdict_confidence(&st, verified);
+                    if best.as_deref() == Some(address.as_str()) {
                         changes.push(ChangeInput {
                             kind: "finding".into(),
                             field: Some("email_status".into()),
@@ -631,17 +696,23 @@ pub fn run_enrich_now(model: &DirectoryModel, deps: &EnrichNowDeps, payload: &Va
                             verified,
                             confidence: Some(confidence),
                             // result: what the check said, so "unknown" (catch-all, or the server won't say) is told apart from never checked.
-                            detail: Some(json!({ "result": if st == "unverified" { "unknown" } else { st.as_str() }, "reason": climbos_directory::clean::js::slice16(&ch.reason, 120), "mx": ch.mx, "disposable": ch.disposable, "role": ch.role })),
+                            detail: Some(json!({ "email": address, "result": if st == "unverified" { "unknown" } else { st.as_str() }, "reason": climbos_directory::clean::js::slice16(&ch.reason, 120), "mx": ch.mx, "disposable": ch.disposable, "role": ch.role })),
                             ..change(&key, id)
                         });
-                        out.push(outcome(
-                            "verify",
-                            "updated",
-                            Some(&if st == "unverified" { "Email checked: can't verify (catch-all, or the server won't say)".to_string() } else { format!("Email checked: {st}") }),
-                            None,
-                        ));
-                        status = Some(st);
+                        status = Some(st.clone());
                     }
+                    changes.push(ChangeInput { made_by: requested_by.clone(), workspace_id: Some(ws.clone()), ..verdict_change(&key, Some(id), address, &st, source, verified, confidence) });
+                    results.push(json!({ "email": address, "status": st }));
+                }
+                let checked_now: Vec<&Value> = results.iter().filter(|r| !r["status"].is_null()).collect();
+                if checked_now.is_empty() {
+                    if fresh_at.is_some() || results.iter().any(|r| r["skipped"] == json!("fresh")) {
+                        out.push(outcome("verify", "fresh", None, age_days(fresh_at.as_deref(), now())));
+                    } else if !all.is_empty() {
+                        out.push(outcome("verify", "not_applicable", Some("Email not checked: on the suppression list"), None));
+                    }
+                } else {
+                    out.push(outcome("verify", "updated", Some(&verify_text(&checked_now)), None));
                 }
                 // 3. LinkedIn by web search: paid, only with the tick and within the estimate. A search made within
                 //    the last 30 days (on any Mac) is reused instead: it was kept even when nothing was saved.
@@ -730,7 +801,8 @@ pub fn run_enrich_now(model: &DirectoryModel, deps: &EnrichNowDeps, payload: &Va
                 }
                 let label = [opt_str(person.get("full_name")), opt_str(person.get("company_name"))].into_iter().flatten().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(", ");
                 let label = if !label.is_empty() { label } else { email.clone().filter(|e| !e.is_empty()).unwrap_or_else(|| format!("Person {id}")) };
-                items.push(json!({ "ref": format!("directory:{id}"), "label": label, "outcomes": out, "paid": used }));
+                // Each address's result (owner rule: nothing hidden), the best one first.
+                items.push(json!({ "ref": format!("directory:{id}"), "label": label, "outcomes": out, "paid": used, "emails": results }));
             }
             // 4. Change rows (synced to the team), folded into this Mac's merged records.
             if !changes.is_empty() {

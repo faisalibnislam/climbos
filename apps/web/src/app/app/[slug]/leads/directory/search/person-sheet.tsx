@@ -149,7 +149,7 @@ export function PersonSheet({
                         value: (
                           <span className="flex min-w-0 flex-col gap-1">
                             {p.other_emails.map((e) => (
-                              <span key={e}>
+                              <span key={e} data-other-email={e} className="flex min-w-0 items-center gap-1.5">
                                 {copy(
                                   e,
                                   "email",
@@ -157,6 +157,7 @@ export function PersonSheet({
                                     {e}
                                   </a>,
                                 )}
+                                <EmailStatusTag status={p.other_email_statuses?.[e] ?? null} />
                               </span>
                             ))}
                           </span>

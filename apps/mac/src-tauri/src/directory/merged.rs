@@ -34,7 +34,7 @@ use climbos_directory::local::limits::parse_bytes;
 use climbos_directory::local::matching::{clamp_assist_score, company_pairs, ASSIST_PAUSED, match_hooks, person_pairs, AssistPair, AUTO_MERGE, MAX_REVIEW, NEAR_MATCH_MAX_SCOPE, REVIEW};
 use climbos_directory::local::merged as files;
 use climbos_directory::local::merged::{change_candidates, merged_people_sql, source_candidates, PERSON_KEY_SQL};
-use climbos_directory::local::model::{merge_group_sql, model_sql, prov_type, rank_macros, record_candidates, token, Trust, COMPANY_FIELDS, MERGE_FIELDS};
+use climbos_directory::local::model::{merge_group_sql, model_sql, prov_type, rank_macros, record_candidates, token, Trust, COMPANY_FIELDS, EMAIL_VERDICT_FIELD, MERGE_FIELDS};
 use climbos_directory::local::schema::{ensure_stub, spec_of, typed_empty};
 use climbos_directory::local::searchtable::{search_rows_sql, SearchTable, SEARCH_COLUMNS};
 use climbos_directory::local::sql::{first_num, lit, lit_path, partitioned_copy, run_with_progress, PartitionedCopy, QueryProgress};
@@ -790,7 +790,7 @@ impl DirectoryModel {
         let hinted: Vec<String> = person.iter().filter(|p| !resolved.contains_key(&p.record_key)).filter_map(|p| p.person_id.as_ref().map(|x| format!("i:{x}"))).collect();
         let by_hint = if hinted.is_empty() { HashMap::new() } else { self.resolve_people(c, &hinted)? };
         let id_of = |p: &Pending| resolved.get(&p.record_key).copied().or_else(|| p.person_id.as_ref().and_then(|x| by_hint.get(&format!("i:{x}")).copied()));
-        let is_field = |p: &Pending| p.field.as_deref().is_some_and(|f| MERGE_FIELDS.contains(&f));
+        let is_field = |p: &Pending| p.field.as_deref().is_some_and(|f| MERGE_FIELDS.contains(&f) || f == EMAIL_VERDICT_FIELD);
 
         // Merges: connected records become one, keeping the smallest id.
         let mut g = Groups::default();
@@ -1694,7 +1694,7 @@ impl DirectoryModel {
         let r = self.pg.query(
             "select id, record_type, record_key, person_id::text as person_id, kind, field, value, source, confidence, verified, (extract(epoch from made_at) * 1000)::bigint::text as at
        from public.directory_changes where record_type = 'person' and kind in ('edit', 'finding') and field = any($1::text[])",
-            &[json!(MERGE_FIELDS.to_vec())],
+            &[json!(MERGE_FIELDS.iter().copied().chain([EMAIL_VERDICT_FIELD]).collect::<Vec<_>>())],
         )?;
         let rows: Vec<Pending> = r.iter().map(pending_of).collect();
         let resolved = self.resolve_people(c, &dedup(rows.iter().map(|p| p.record_key.clone())))?;

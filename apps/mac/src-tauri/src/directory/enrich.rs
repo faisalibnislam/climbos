@@ -31,6 +31,7 @@ use serde_json::{json, Map, Value};
 
 use climbos_directory::local::keys::keys_sql;
 use climbos_directory::local::merged::person_key_of;
+use climbos_directory::local::model::{email_verdict_value, EMAIL_VERDICT_FIELD};
 use climbos_directory::local::DuckConn;
 
 use super::merged::{ChangeInput, DirectoryModel, RebuildOptions};
@@ -1073,9 +1074,157 @@ impl RunState {
 
 /// A checked person's outcome in a batch.
 struct Checked {
-    status: String,
+    /// Each checked address's status (valid, risky, invalid or unverified), for the run's counts.
+    statuses: Vec<String>,
+    /// The person was looked at this run (some address checked).
+    checked: bool,
+    /// The best address was checked: its verdict row repeats its email_status finding (not counted twice).
+    best_dup: bool,
     linkedin: bool,
     out: Vec<ChangeInput>,
+}
+
+// ------------------------------------------------------------------------------------------------ every email
+
+/// A mailbox verdict newer than this counts as recent: the address isn't paid for again (unless "check again").
+pub const VERDICT_FRESH_DAYS: i64 = 90;
+
+/// What an address is skipped for this run: suppressed (an address or its domain on the platform's list), erased and
+/// waiting to be rewritten out, or checked within VERDICT_FRESH_DAYS.
+#[derive(Default, Debug, Clone)]
+pub struct EmailSkips {
+    pub suppressed: HashSet<String>,
+    pub erased: HashSet<String>,
+    pub recent: HashSet<String>,
+}
+
+impl EmailSkips {
+    pub fn skips(&self, email: &str) -> bool {
+        let domain = email.rsplit_once('@').map(|(_, d)| d).unwrap_or("");
+        self.erased.contains(email) || self.suppressed.contains(email) || (!domain.is_empty() && self.suppressed.contains(domain)) || self.recent.contains(email)
+    }
+}
+
+/// Every address a person has, the best one first, lower-cased and once each.
+pub fn person_emails(person: &Row) -> Vec<String> {
+    let mut seen: HashSet<String> = HashSet::new();
+    let mut out = vec![];
+    let others = person.get("other_emails").and_then(Value::as_array).cloned().unwrap_or_default();
+    let listed = person.get("emails").and_then(Value::as_array).cloned().unwrap_or_default();
+    let all = std::iter::once(person.get("email").cloned().unwrap_or(Value::Null))
+        .chain(others)
+        .chain(listed.iter().map(|e| e.get("email").cloned().unwrap_or(Value::Null)));
+    for v in all {
+        let Some(e) = v.as_str().map(|e| climbos_directory::clean::js::trim(e).to_lowercase()).filter(|e| e.contains('@')) else { continue };
+        if seen.insert(e.clone()) {
+            out.push(e);
+        }
+    }
+    out
+}
+
+/// Whether the person's best address was already checked (free or Reacher), as the batch's selection reads it.
+pub fn best_email_checked(person: &Row) -> bool {
+    let tok = person
+        .get("prov")
+        .and_then(|p| p.get("email_status"))
+        .and_then(Value::as_str)
+        .map(str::to_string)
+        .or_else(|| if opt_str(person.get("email_status")).is_some_and(|s| s != "unverified") { opt_str(person.get("src_tok")) } else { None });
+    tok.is_some_and(|t| matches!(t.split('|').next().unwrap_or(""), "email_check" | "reacher"))
+}
+
+/// The addresses to check: the best one unless it was checked already (or `recheck`), then every other one not checked
+/// recently; never a suppressed or erased one.
+pub fn emails_to_check(person: &Row, skips: &EmailSkips, recheck: bool) -> Vec<String> {
+    let best = opt_str(person.get("email")).map(|e| e.trim().to_lowercase());
+    let best_done = !recheck && (best_email_checked(person) || best.as_ref().is_some_and(|b| skips.recent.contains(b)));
+    person_emails(person)
+        .into_iter()
+        .filter(|e| {
+            let suppressed_or_erased = EmailSkips { recent: HashSet::new(), ..skips.clone() }.skips(e);
+            if suppressed_or_erased {
+                return false;
+            }
+            if best.as_deref() == Some(e.as_str()) {
+                !best_done
+            } else {
+                recheck || !skips.recent.contains(e)
+            }
+        })
+        .collect()
+}
+
+/// The skips for these people: the platform's suppression list, erasures waiting, and addresses with a mailbox verdict
+/// within VERDICT_FRESH_DAYS (email_verdict change rows; any source).
+pub fn email_skips(model: &DirectoryModel, people: &[Row]) -> Result<EmailSkips, String> {
+    let mut skips = email_blocks(model, people)?;
+    skips.recent = verdicts_at(model, people, Some(VERDICT_FRESH_DAYS))?.into_keys().collect();
+    Ok(skips)
+}
+
+/// Only the suppressed and erased addresses among these people's (no `recent`).
+pub fn email_blocks(model: &DirectoryModel, people: &[Row]) -> Result<EmailSkips, String> {
+    let emails: Vec<String> = people.iter().flat_map(person_emails).collect();
+    let mut skips = EmailSkips { erased: model.store.pending_erase_emails().into_iter().map(|e| e.to_lowercase()).collect(), ..Default::default() };
+    if emails.is_empty() {
+        return Ok(skips);
+    }
+    let domains: Vec<String> = emails.iter().filter_map(|e| e.rsplit_once('@').map(|(_, d)| d.to_string())).collect::<HashSet<_>>().into_iter().collect();
+    let values: Vec<String> = emails.iter().cloned().chain(domains).collect();
+    skips.suppressed = model.pg.query("select value from public.outreach_platform_suppressions where value = any($1::text[])", &[json!(values)])?.iter().filter_map(|r| opt_str(r.get("value"))).collect();
+    Ok(skips)
+}
+
+/// When each of these people's addresses last got a mailbox verdict (email_verdict change rows, any source, any Mac),
+/// within `days` when given: address -> newest made_at.
+pub fn verdicts_at(model: &DirectoryModel, people: &[Row], days: Option<i64>) -> Result<HashMap<String, String>, String> {
+    let emails: Vec<String> = people.iter().flat_map(person_emails).collect();
+    if emails.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let ids: Vec<String> = people.iter().filter_map(|p| p.get("id").and_then(Value::as_i64)).map(|i| i.to_string()).collect();
+    let keys: Vec<String> = people.iter().filter_map(person_key_of).collect();
+    let within = days.map(|d| format!("and made_at > now() - interval '{d} days'")).unwrap_or_default();
+    Ok(model
+        .pg
+        .query(
+            &format!(
+                "select lower(split_part(value, '|', 1)) as email, max(made_at)::text as at from public.directory_changes
+          where (person_id::text = any($1::text[]) or record_key = any($2::text[])) and kind = 'finding' and field = '{EMAIL_VERDICT_FIELD}'
+            {within} and lower(split_part(value, '|', 1)) = any($3::text[]) group by 1"
+            ),
+            &[json!(ids), json!(keys), json!(emails)],
+        )?
+        .iter()
+        .filter_map(|r| Some((opt_str(r.get("email"))?, opt_str(r.get("at"))?)))
+        .collect())
+}
+
+/// One address's verdict as a change row (email_verdict; the merged record sets that address's status from the newest).
+pub fn verdict_change(key: &str, id: Option<i64>, email: &str, status: &str, source: &str, verified: bool, confidence: f64) -> ChangeInput {
+    ChangeInput {
+        record_key: key.to_string(),
+        person_id: id,
+        kind: "finding".into(),
+        field: Some(EMAIL_VERDICT_FIELD.into()),
+        value: Some(email_verdict_value(email, status)),
+        source: source.into(),
+        verified,
+        confidence: Some(confidence),
+        detail: Some(json!({ "email": email })),
+        ..Default::default()
+    }
+}
+
+/// A status's confidence (as the best address's email_status finding has always had).
+pub fn verdict_confidence(status: &str, verified: bool) -> f64 {
+    match status {
+        "valid" if verified => 0.98,
+        "valid" => 0.7,
+        "invalid" => 0.95,
+        _ => 0.5,
+    }
 }
 
 /// What every person's check in a batch shares.
@@ -1090,6 +1239,8 @@ struct BatchCtx<'a> {
     max_people: u64,
     t0: Instant,
     checking: &'a str,
+    skips: &'a EmailSkips,
+    recheck: bool,
 }
 
 /// The directory_enrich job (enrich.ts makeLocalDirectoryEnrich). Ok when the job is done, stopped or failed for
@@ -1124,7 +1275,7 @@ pub fn run_enrich(model: &DirectoryModel, deps: &EnrichDeps, payload: &Value, ct
     let pr = job.get("progress").cloned().filter(Value::is_object).unwrap_or(json!({}));
     let history: Vec<Value> = pr.get("history").and_then(Value::as_array).map(|h| h[h.len().saturating_sub(8)..].to_vec()).unwrap_or_default();
     let mut p = Map::new();
-    for k in ["processed", "valid", "risky", "invalid", "unverified", "linkedin_found", "searches_used", "found_in_directory", "findings", "last_id"] {
+    for k in ["processed", "emails_checked", "valid", "risky", "invalid", "unverified", "linkedin_found", "searches_used", "found_in_directory", "findings", "last_id"] {
         p.insert(k.into(), json!(n0(pr.get(k))));
     }
     p.insert("finished".into(), json!(false));
@@ -1195,7 +1346,9 @@ pub fn run_enrich(model: &DirectoryModel, deps: &EnrichDeps, payload: &Value, ct
                {}
              order by id limit {limit}",
                             ds.as_ref().map(|d| format!("and list_contains(dataset_ids, '{d}')")).unwrap_or_default(),
-                            if recheck { "" } else { "and coalesce(split_part(coalesce(prov.email_status, case when email_status <> 'unverified' then src_tok end), '|', 1), '') not in ('email_check', 'reacher')" }
+                            // Also people with more addresses (owner, 2026-12-03: every email is checked); addresses checked
+                            // within VERDICT_FRESH_DAYS are skipped person by person (emails_to_check).
+                            if recheck { "" } else { "and (coalesce(split_part(coalesce(prov.email_status, case when email_status <> 'unverified' then src_tok end), '|', 1), '') not in ('email_check', 'reacher') or other_emails is not null or len(emails) > 1)" }
                         ),
                         &[],
                     )?;
@@ -1245,14 +1398,16 @@ pub fn run_enrich(model: &DirectoryModel, deps: &EnrichDeps, payload: &Value, ct
                 }
             }
 
-            // ------------------------------------------------ 2 and 3. free checks, then paid ones
-            let checking = format!("Checking {} email addresses", en_gb(people.len() as f64));
+            // ------------------------------------------------ 2 and 3. free checks, then paid ones, for every address
+            let skips = email_skips(model, &people)?;
+            let addresses: usize = people.iter().map(|p| emails_to_check(p, &skips, recheck).len()).sum();
+            let checking = format!("Checking {} email addresses", en_gb(addresses as f64));
             lock().stage(1, &checking, max_people, t0);
             if mx_cache.len() > 50_000 {
                 mx_cache.clear();
             }
             lock().in_batch = 0;
-            let bc = BatchCtx { check: &check, mx_cache: &mx_cache, reacher: reacher.as_ref(), queue: &queue, search: search.as_ref(), budget, st: &st, max_people, t0, checking: &checking };
+            let bc = BatchCtx { check: &check, mx_cache: &mx_cache, reacher: reacher.as_ref(), queue: &queue, search: search.as_ref(), budget, st: &st, max_people, t0, checking: &checking, skips: &skips, recheck };
             let results: Vec<Mutex<Option<Result<Checked, String>>>> = people.iter().map(|_| Mutex::new(None)).collect();
             let next = AtomicUsize::new(0);
             std::thread::scope(|s| {
@@ -1274,6 +1429,7 @@ pub fn run_enrich(model: &DirectoryModel, deps: &EnrichDeps, payload: &Value, ct
             let n = findings.len() + checked.iter().map(|r| r.out.len()).sum::<usize>();
             lock().stage(3, &format!("Saving {} findings", en_gb(n as f64)), max_people, t0);
             let t = Instant::now();
+            let dups = checked.iter().filter(|r| r.best_dup).count();
             let mut all = findings;
             for r in &mut checked {
                 all.append(&mut r.out);
@@ -1283,14 +1439,18 @@ pub fn run_enrich(model: &DirectoryModel, deps: &EnrichDeps, payload: &Value, ct
                 let mut s = lock();
                 s.time("saving", t.elapsed().as_millis() as u64);
                 saved?;
-                s.add("findings", all.len() as u64);
+                s.add("findings", (all.len() - dups) as u64);
                 for r in &checked {
-                    s.add(&r.status, 1);
+                    for st in &r.statuses {
+                        s.add(st, 1);
+                    }
+                    s.add("emails_checked", r.statuses.len() as u64);
                     if r.linkedin {
                         s.add("linkedin_found", 1);
                     }
                 }
-                s.add("processed", people.len() as u64);
+                // People whose every address was checked recently are passed over, not counted.
+                s.add("processed", checked.iter().filter(|r| r.checked).count() as u64);
                 s.in_batch = 0;
                 let last = people.last().and_then(|p| p.get("id")).and_then(Value::as_i64).unwrap_or(0);
                 s.p.insert("last_id".into(), json!(last));
@@ -1365,14 +1525,11 @@ pub fn run_enrich(model: &DirectoryModel, deps: &EnrichDeps, payload: &Value, ct
     }
 }
 
-/// One person's free checks, then the paid ones (enrich.ts, inside mapLimit).
-fn check_one(person: &Row, b: &BatchCtx) -> Result<Checked, String> {
+/// One address: the free checks, then Reacher when they leave it open. (status, source, verified, reason details).
+fn check_address(email: &str, b: &BatchCtx) -> Result<(String, &'static str, bool, Value), String> {
     let lock = || b.st.lock().unwrap_or_else(|e| e.into_inner());
-    let email = opt_str(person.get("email")).unwrap_or_default();
-    let key = person_key_of(person).unwrap_or_default();
-    let id = person.get("id").and_then(Value::as_i64);
     let t = Instant::now();
-    let ch = (b.check)(&email, b.mx_cache);
+    let ch = (b.check)(email, b.mx_cache);
     lock().time("mx", t.elapsed().as_millis() as u64);
     let ch = ch?;
     {
@@ -1390,7 +1547,7 @@ fn check_one(person: &Row, b: &BatchCtx) -> Result<Checked, String> {
         // One check at a time per mail server, with a gap (the first MX host, else the domain).
         let host = ch.mx_hosts.first().cloned().unwrap_or_else(|| email.split('@').nth(1).unwrap_or("").to_string()).to_lowercase();
         let t = Instant::now();
-        let r = b.queue.run(&host, || reacher(&email));
+        let r = b.queue.run(&host, || reacher(email));
         lock().time("reacher", t.elapsed().as_millis() as u64);
         // On an error the free checks stand.
         if let Ok(v) = r {
@@ -1399,29 +1556,51 @@ fn check_one(person: &Row, b: &BatchCtx) -> Result<Checked, String> {
             verified = status == "valid";
         }
     }
-    let confidence = match status.as_str() {
-        "valid" if verified => 0.98,
-        "valid" => 0.7,
-        "invalid" => 0.95,
-        _ => 0.5,
-    };
-    let mut out = vec![ChangeInput {
-        record_key: key.clone(),
-        person_id: id,
-        kind: "finding".into(),
-        field: Some("email_status".into()),
-        value: Some(status.clone()),
-        source: source.into(),
-        verified,
-        confidence: Some(confidence),
-        detail: Some(json!({ "reason": climbos_directory::clean::js::slice16(&ch.reason, 120), "mx": ch.mx, "disposable": ch.disposable, "role": ch.role })),
-        ..Default::default()
-    }];
+    Ok((status, source, verified, json!({ "reason": climbos_directory::clean::js::slice16(&ch.reason, 120), "mx": ch.mx, "disposable": ch.disposable, "role": ch.role })))
+}
+
+/// One person's free checks, then the paid ones (enrich.ts, inside mapLimit), for every address they have (owner,
+/// 2026-12-03): each gets an email_verdict change row; the best one also its email_status finding, as before. The
+/// merged record then ranks a verified address first.
+fn check_one(person: &Row, b: &BatchCtx) -> Result<Checked, String> {
+    let lock = || b.st.lock().unwrap_or_else(|e| e.into_inner());
+    let email = opt_str(person.get("email")).map(|e| e.trim().to_lowercase()).unwrap_or_default();
+    let key = person_key_of(person).unwrap_or_default();
+    let id = person.get("id").and_then(Value::as_i64);
+    let todo = emails_to_check(person, b.skips, b.recheck);
+    let mut out: Vec<ChangeInput> = vec![];
+    let mut statuses: Vec<String> = vec![];
+    // The best address's status (this run's, else as stored), for the LinkedIn search below.
+    let mut status = opt_str(person.get("email_status")).unwrap_or_else(|| "unverified".into());
+    let best_checked = todo.first().is_some_and(|e| *e == email);
+    for address in &todo {
+        let (st, source, verified, detail) = check_address(address, b)?;
+        let confidence = verdict_confidence(&st, verified);
+        if *address == email {
+            status = st.clone();
+            let mut detail = detail;
+            detail["email"] = json!(address);
+            out.push(ChangeInput {
+                record_key: key.clone(),
+                person_id: id,
+                kind: "finding".into(),
+                field: Some("email_status".into()),
+                value: Some(st.clone()),
+                source: source.into(),
+                verified,
+                confidence: Some(confidence),
+                detail: Some(detail),
+                ..Default::default()
+            });
+        }
+        out.push(verdict_change(&key, id, address, &st, source, verified, confidence));
+        statuses.push(st);
+    }
     let mut linkedin = false;
     let has_li = opt_str(person.get("linkedin_url")).is_some_and(|l| !l.is_empty());
     let company = opt_str(person.get("company_name")).filter(|x| !x.is_empty());
     let domain = opt_str(person.get("company_domain")).filter(|x| !x.is_empty());
-    if let Some(search) = b.search {
+    if let Some(search) = b.search.filter(|_| best_checked) {
         if !has_li && status != "invalid" && (company.is_some() || domain.is_some()) {
             let (first, last, full) = name_of(person);
             let go = first.as_ref().is_some_and(|f| !f.is_empty()) && !full.is_empty() && {
@@ -1454,7 +1633,7 @@ fn check_one(person: &Row, b: &BatchCtx) -> Result<Checked, String> {
             }
         }
     }
-    Ok(Checked { status, linkedin, out })
+    Ok(Checked { checked: !todo.is_empty(), best_dup: best_checked, statuses, linkedin, out })
 }
 
 /// The directory_rebuild job: the merged records rebuilt from source and change rows (after the owner changes the
