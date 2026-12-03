@@ -82,7 +82,7 @@ describe("ask climbOS", () => {
     await expect(save(owner, [ws, brief, "Question here", null, "[]", JSON.stringify([rec()]), null, "[]"])).rejects.toThrow(/finished climbOS run/);
     const foreign = await run(otherWs, stranger);
     await expect(save(owner, [ws, foreign, "Question here", null, "[]", JSON.stringify([rec()]), null, "[]"])).rejects.toThrow(/finished climbOS run/);
-    await expect(save(stranger, [ws, await run(ws, stranger), "Question here", null, "[]", JSON.stringify([rec()]), null, "[]"])).rejects.toThrow(/owners and editors/);
+    await expect(save(stranger, [ws, await run(ws, stranger), "Question here", null, "[]", JSON.stringify([rec()]), null, "[]"])).rejects.toThrow(/people on the team/);
   });
 
   it("lets Members ask too, and keeps people off the team out", async () => {

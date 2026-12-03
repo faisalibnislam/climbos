@@ -14,7 +14,7 @@ export type DeliverabilityResult = { ok?: string; error?: string; requestId?: st
 export async function runDomainChecks(slug: string): Promise<DeliverabilityResult> {
   const ws = await workspaceBySlug(slug);
   if (!ws) return { error: "Workspace not found." };
-  if (ws.role === "viewer") return { error: "Viewers can't run checks. Ask an owner or editor." };
+  if (ws.role === "viewer") return { error: "Only people on the team can run checks." };
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("run_outreach_domain_check", { ws: ws.id });
   if (error) return { error: userMessage(error, "Couldn't start the checks") };
@@ -26,7 +26,7 @@ export async function runPlacementTest(slug: string, mailbox: string): Promise<D
   if (!UUID.test(mailbox)) return { error: "Mailbox not found." };
   const ws = await workspaceBySlug(slug);
   if (!ws) return { error: "Workspace not found." };
-  if (ws.role === "viewer") return { error: "Viewers can't run tests. Ask an owner or editor." };
+  if (ws.role === "viewer") return { error: "Only people on the team can run tests." };
   const supabase = await createClient();
   const { error } = await supabase.rpc("start_outreach_placement_test", { mailbox });
   if (error) return { error: userMessage(error, "Couldn't start the test") };

@@ -179,7 +179,7 @@ export function Conversation({
         ))}
       </ol>
 
-      <Composer slug={slug} thread={t} canSend={canSend} disabled={!canEdit || optedOut || mailbox?.status === "error"} reason={!canEdit ? "Viewers can't reply. Ask an owner or editor." : optedOut ? "This person asked not to be emailed." : mailbox?.status === "error" ? `Sign in to ${mailbox.address} again to reply from it.` : null} />
+      <Composer slug={slug} thread={t} canSend={canSend} disabled={!canEdit || optedOut || mailbox?.status === "error"} reason={!canEdit ? "Only people on the team can reply." : optedOut ? "This person asked not to be emailed." : mailbox?.status === "error" ? `Sign in to ${mailbox.address} again to reply from it.` : null} />
     </div>
   );
 }

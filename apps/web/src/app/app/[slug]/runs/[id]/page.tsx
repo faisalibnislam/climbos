@@ -143,7 +143,7 @@ async function RunContent({ params }: { params: Promise<{ slug: string; id: stri
             {run.status === "needs_input" && run.state?.waiting ? (
               <section className={`${card} flex flex-col gap-3 border-amber p-4`}>
                 <h2 className="text-section-title">climbOS needs your answer to carry on</h2>
-                {canEdit ? <AnswerForm slug={slug} runId={run.id} spec={run.state.waiting} stages={stageTexts} title={run.title} /> : <p className="text-ui text-fg-2">An owner or editor can answer this.</p>}
+                {canEdit ? <AnswerForm slug={slug} runId={run.id} spec={run.state.waiting} stages={stageTexts} title={run.title} /> : <p className="text-ui text-fg-2">Only people on the team can answer this.</p>}
               </section>
             ) : null}
             {run.status === "failed" ? (
@@ -291,7 +291,7 @@ async function Draft({ slug, run, rec, recipe, ws, canEdit }: { slug: string; ru
             </div>
           ) : null}
           {short ? <p className="text-meta text-red">Not enough credits for this plan. Make it smaller, or ask the climbOS team for more.</p> : null}
-          {canEdit ? <StartForm slug={slug} runId={run.id} disabled={missing.length > 0 || short} label="Start" stages={estimate.steps.map((s) => s.text)} title={run.title} /> : <p className="text-meta text-fg-2">An owner or editor can start this.</p>}
+          {canEdit ? <StartForm slug={slug} runId={run.id} disabled={missing.length > 0 || short} label="Start" stages={estimate.steps.map((s) => s.text)} title={run.title} /> : <p className="text-meta text-fg-2">Only people on the team can start this.</p>}
           {canEdit ? (
             <form action={cancelRun}>
               <input type="hidden" name="slug" value={slug} />

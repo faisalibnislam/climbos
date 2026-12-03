@@ -170,7 +170,7 @@ pub fn call(s: &FakeServices, area: &str, verb: &str, args: Vec<Value>, _progres
             let (minor, currency) = (a0.as_f64().unwrap_or(0.0), args.get(1).cloned().unwrap_or(Value::Null));
             let owner = w.get("isOwner") == &json!(true);
             if !owner && (!previous.is_object() || currency != previous["currency"] || minor > sc::n(&previous, "minor")) {
-                return Err("Only the workspace owner can set or raise the monthly ad cap.".into());
+                return Err("Only an Owner or Admin can set or raise the monthly ad cap.".into());
             }
             *w.get_mut("adCap") = json!({ "minor": a0, "currency": currency });
             Ok(json!({ "previous": previous }))

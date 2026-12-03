@@ -190,7 +190,7 @@ export function ConnectionInput({ spec, connected, links, canConnect }: { spec: 
           )}
         </div>
       ) : (
-        <p className="text-ui text-amber">Ask the workspace owner to connect it. This run waits for it.</p>
+        <p className="text-ui text-amber">Ask an Owner or Admin to connect it. This run waits for it.</p>
       )}
     </Field>
   );

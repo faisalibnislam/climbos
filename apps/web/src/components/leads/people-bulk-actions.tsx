@@ -6,7 +6,7 @@
 // bar's Add to list.
 
 import { Popover } from "@base-ui/react/popover";
-import { useId, useState, useTransition } from "react";
+import { useEffect, useId, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { addSelectedToList } from "@/app/leads-enrich-actions";
 import { addPeople, createCampaignDraft } from "@/app/outreach-campaign-actions";
@@ -14,13 +14,22 @@ import { Button, inputClass, toast } from "@/components/ui";
 import { buttonClass, layerClass, popupClass } from "@/components/ui/styles";
 import { IconChevronDown } from "@/components/icons";
 import { SelectionRunBar } from "@/components/manual-run/selection";
+import { ProgressBar } from "@/components/progress";
 
 const n = (x: number) => x.toLocaleString("en-GB");
 const people = (k: number) => `${n(k)} ${k === 1 ? "person" : "people"}`;
 
-type Result = { ok?: string; error?: string } | undefined;
+export type PickResult = { ok?: string; error?: string } | undefined;
+type Result = PickResult;
 
-function PickerPopover({
+/** What a picker's action is doing right now, shown with a bar once it takes longer than 0.5 s. */
+export type SetStage = (stage: string) => void;
+
+/**
+ * A popover with a list of items to pick and a field for a new one. Used by People's bulk bar, the person page and
+ * Find's person sheet. While the pick runs, a bar with what is happening shows after 0.5 s.
+ */
+export function PickerPopover({
   label,
   title,
   hint,
@@ -28,6 +37,7 @@ function PickerPopover({
   newLabel,
   placeholder,
   onPick,
+  disabled = false,
 }: {
   label: string;
   title: string;
@@ -35,18 +45,31 @@ function PickerPopover({
   items: { id: string; name: string }[];
   newLabel: string;
   placeholder: string;
-  /** A picked item (its id) or a new one (its name). */
-  onPick: (pick: { id: string } | { name: string }) => Promise<Result>;
+  /** A picked item (its id) or a new one (its name). `stage` says what is happening (shown after 0.5 s). */
+  onPick: (pick: { id: string } | { name: string }, stage: SetStage) => Promise<Result>;
+  disabled?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
+  const [stage, setStage] = useState<string | null>(null);
+  const [slow, setSlow] = useState(false);
   const fieldId = useId();
+  // The owner's rule: any wait over 0.5 s shows a bar and what is happening.
+  useEffect(() => {
+    if (!pending) return;
+    const t = setTimeout(() => setSlow(true), 500);
+    return () => {
+      clearTimeout(t);
+      setSlow(false);
+    };
+  }, [pending]);
   const run = (pick: { id: string } | { name: string }) =>
     start(async () => {
       setError(null);
-      const r = await onPick(pick);
+      setStage(null);
+      const r = await onPick(pick, setStage);
       if (r?.error) return setError(r.error);
       setOpen(false);
       setName("");
@@ -55,7 +78,7 @@ function PickerPopover({
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
       {/* data-bulk-action: the selection's right-click menu opens this same picker (manual-run/selection.tsx). */}
-      <Popover.Trigger data-bulk-action={label} className={buttonClass("secondary", "sm")} disabled={pending}>
+      <Popover.Trigger data-bulk-action={label} className={buttonClass("secondary", "sm")} disabled={pending || disabled}>
         {label} <IconChevronDown className="size-4 text-fg-3" />
       </Popover.Trigger>
       <Popover.Portal>
@@ -89,6 +112,12 @@ function PickerPopover({
                 </Button>
               </span>
             </form>
+            {pending && slow ? (
+              <div className="flex flex-col gap-1.5" aria-live="polite">
+                <ProgressBar label={stage ?? "Working"} />
+                <p className="text-meta text-fg-2">{stage ?? "Working…"}</p>
+              </div>
+            ) : null}
             {error ? (
               <p role="alert" className="text-meta font-normal text-red">
                 {error}
@@ -112,7 +141,8 @@ export function PeopleAddToList({ slug, contactIds, lists }: { slug: string; con
       items={lists.map((l) => ({ id: l, name: l }))}
       newLabel="New list"
       placeholder="Leeds dentists"
-      onPick={async (pick) => {
+      onPick={async (pick, stage) => {
+        stage(`Adding their companies to "${"id" in pick ? pick.id : pick.name}"`);
         const fd = new FormData();
         fd.set("slug", slug);
         fd.set("contact_ids", contactIds.join(","));
@@ -136,13 +166,15 @@ export function PeopleAddToCampaign({ slug, contactIds, campaigns }: { slug: str
       items={campaigns}
       newLabel="New campaign"
       placeholder="Leeds accountants"
-      onPick={async (pick) => {
+      onPick={async (pick, stage) => {
         let id = "id" in pick ? pick.id : null;
         if (!id) {
+          stage("Starting the campaign");
           const made = await createCampaignDraft(slug, "name" in pick ? pick.name : "");
           if ("error" in made) return { error: made.error };
           id = made.id;
         }
+        stage(`Adding ${people(contactIds.length)} to the campaign and checking their emails`);
         const fd = new FormData();
         fd.set("slug", slug);
         fd.set("batch_id", id);

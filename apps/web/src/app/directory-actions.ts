@@ -22,7 +22,7 @@ const READABLE = new Set(["42501", "P0001", "P0002", "22023"]);
 export async function addFromDirectory(slug: string, ids: number[]): Promise<AddResult> {
   const ws = await workspaceBySlug(String(slug ?? ""));
   if (!ws) return { error: "Workspace not found." };
-  if (ws.role === "viewer") return { error: "Viewers can't add leads. Ask an owner or editor." };
+  if (ws.role === "viewer") return { error: "Only people on the team can add leads." };
   const people = [...new Set((Array.isArray(ids) ? ids : []).map(Number).filter((n) => Number.isSafeInteger(n) && n > 0))];
   if (!people.length) return { error: "Choose who to add." };
   if (people.length > 100) return { error: "Add at most 100 people at a time." };

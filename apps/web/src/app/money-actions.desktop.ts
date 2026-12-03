@@ -15,7 +15,7 @@ const text = (fd: FormData, k: string, max = 400) => String(fd.get(k) ?? "").tri
 
 export async function syncCommerce(_: SyncState, fd: FormData): Promise<SyncState> {
   const ws = await workspaceBySlug(text(fd, "slug"));
-  if (!ws || ws.role === "viewer") return { error: "Only owners and editors can sync." };
+  if (!ws || ws.role === "viewer") return { error: "Only people on the team can sync." };
   const supabase = await createClient();
   const { data: conn } = await supabase.from("connections").select("id, provider, status").eq("id", text(fd, "id")).eq("workspace_id", ws.id).maybeSingle();
   if (!conn || !isCommerceProvider(conn.provider)) return { error: "Connection not found." };

@@ -1,8 +1,9 @@
 "use client";
 
 // The side sheet for one person: their details (the full email, phone and
-// LinkedIn link) and their company's, with "Add to my leads" and a shortcut
-// to everyone else at the company. Every value has a copy button beside it.
+// LinkedIn link) and their company's, with "Add to my leads", Add to list and
+// Add to campaign, and a shortcut to everyone else at the company. Every value
+// has a copy button beside it.
 
 import { formatJobStart, roleSinceText, tenureText } from "@climbos/leads/directory-fields";
 import type { ReactNode } from "react";
@@ -34,6 +35,7 @@ export function PersonSheet({
   onAdd,
   onCompanySearch,
   extraActions,
+  addTo,
   onLinkedIn,
   decidingLinkedIn = null,
 }: {
@@ -46,6 +48,8 @@ export function PersonSheet({
   onCompanySearch: (domainOrName: { domain?: string; name?: string }) => void;
   /** More buttons for the footer (Enrich). */
   extraActions?: React.ReactNode;
+  /** Add to list and Add to campaign (person-add-to.tsx), for people who can edit. */
+  addTo?: React.ReactNode;
   /** Accept or Reject a Possible LinkedIn (people who can edit). */
   onLinkedIn?: (decision: "accept" | "reject") => void;
   /** The decision being saved. */
@@ -90,6 +94,7 @@ export function PersonSheet({
                 Add to my leads
               </Button>
             ) : null}
+            {addTo}
             {extraActions}
           </>
         ) : null

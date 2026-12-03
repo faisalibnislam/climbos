@@ -82,7 +82,7 @@ async function AiContent({ params }: { params: Promise<{ id: string }> }) {
             </Field>
           </SetupForm>
         ) : (
-          <p className="text-meta text-fg-2">Only platform owners can save a key.</p>
+          <p className="text-meta text-fg-2">Only an Owner or Admin can save a key.</p>
         )}
       </Card>
     </div>

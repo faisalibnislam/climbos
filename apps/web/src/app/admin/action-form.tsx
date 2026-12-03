@@ -49,6 +49,7 @@ export function ActionForm({
   confirm,
   inline = false,
   className = "",
+  submitLabel,
 }: {
   action: (state: FormState, fd: FormData) => Promise<FormState>;
   children?: ReactNode;
@@ -60,6 +61,8 @@ export function ActionForm({
   confirm?: string | ConfirmOptions;
   inline?: boolean;
   className?: string;
+  /** A fuller name for the submit button when several forms on a page share its text ("Save key"). */
+  submitLabel?: string;
 }) {
   const onSubmit = useFormConfirm(confirm, variant, submit);
   // Keeps what was typed when the action fails (see components/action-form).
@@ -71,7 +74,7 @@ export function ActionForm({
     >
       {children}
       {inline ? null : <ErrorText>{state?.error}</ErrorText>}
-      <SubmitButton variant={variant} size={size} pendingLabel={pendingLabel} className={inline ? "" : "self-start"}>
+      <SubmitButton variant={variant} size={size} pendingLabel={pendingLabel} aria-label={submitLabel} className={inline ? "" : "self-start"}>
         {submit}
       </SubmitButton>
       {inline && state?.error ? <span role="alert" className="basis-full text-right text-meta text-red">{state.error}</span> : null}

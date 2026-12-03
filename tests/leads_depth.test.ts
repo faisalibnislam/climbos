@@ -108,7 +108,7 @@ describe("lead settings", () => {
     );
     await expect(
       as(db, { userId: editor }, (tx) => tx.query("update public.lead_settings set allow_paid_lookups = true where workspace_id = $1", [ws])),
-    ).rejects.toThrow(/Only owners/);
+    ).rejects.toThrow(/Only an Owner or Admin/);
     await as(db, { userId: owner }, (tx) =>
       tx.query("update public.lead_settings set allow_paid_lookups = true, monthly_paid_cap_credits = 50 where workspace_id = $1", [ws]),
     );
@@ -170,7 +170,7 @@ describe("enrichment jobs", () => {
       expect((await enqueue(editor, kind, payload)).id).toMatch(/^[0-9a-f-]{36}$/);
     }
     await expect(enqueue(editor, "drop_tables", {})).rejects.toThrow(/Unknown kind/);
-    await expect(enqueue(outsider, "enrich_company", { company_id: company })).rejects.toThrow(/Only owners and editors/);
+    await expect(enqueue(outsider, "enrich_company", { company_id: company })).rejects.toThrow(/Only people on the team/);
   });
 
   it("limits bulk enrichment to 150 companies", async () => {

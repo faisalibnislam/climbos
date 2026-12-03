@@ -64,7 +64,7 @@ export const capAdSpendWhileTesting = defineRecipe<CapParams>({
         key: "cap",
         kind: "budget",
         label: "Monthly ad cap",
-        help: `${seen.join(" ")} Only the workspace owner can set or raise it.`,
+        help: `${seen.join(" ")} Only an Owner or Admin can set or raise it.`,
         currency: p.currency,
         min: 1,
         max: 20_000_000,

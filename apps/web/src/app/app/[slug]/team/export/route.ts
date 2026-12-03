@@ -7,7 +7,7 @@ import { workspaceBySlug } from "@/lib/workspaces";
 export async function GET(_: NextRequest, { params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const ws = await workspaceBySlug(slug);
-  if (!ws || ws.role !== "owner") return NextResponse.json({ error: "Only workspace owners can export." }, { status: 403 });
+  if (!ws || ws.role !== "owner") return NextResponse.json({ error: "Only an Owner or Admin can export." }, { status: 403 });
   const body = await buildWorkspaceExport(await createClient(), ws);
   return new NextResponse(body as unknown as BodyInit, {
     headers: {

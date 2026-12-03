@@ -122,7 +122,7 @@ async function ApiContent({ params }: { params: Promise<{ id: string }> }) {
               </Field>
             </SetupForm>
           ) : (
-            <p className="text-meta text-fg-2">Only platform owners can create keys.</p>
+            <p className="text-meta text-fg-2">Only an Owner or Admin can create keys.</p>
           )}
         </Card>
       </section>
@@ -220,7 +220,7 @@ async function ApiContent({ params }: { params: Promise<{ id: string }> }) {
               </fieldset>
             </SetupForm>
           ) : (
-            <p className="text-meta text-fg-2">Only platform owners can add endpoints.</p>
+            <p className="text-meta text-fg-2">Only an Owner or Admin can add endpoints.</p>
           )}
         </Card>
       </section>

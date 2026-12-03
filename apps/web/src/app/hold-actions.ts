@@ -15,7 +15,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // launch builds a new one; the database refuses it once the campaign has run.
 export async function clearLaunchHold(_: FormState, fd: FormData): Promise<FormState> {
   const ws = await workspaceBySlug(String(fd.get("slug") ?? ""));
-  if (!ws || ws.role !== "owner") return { error: "Only the workspace owner can do this." };
+  if (!ws || ws.role !== "owner") return { error: "Only an Owner or Admin can do this." };
   const id = String(fd.get("id") ?? "");
   if (!UUID.test(id)) return { error: "Campaign not found." };
   const forget = fd.get("forget") === "yes";
@@ -30,7 +30,7 @@ export async function clearLaunchHold(_: FormState, fd: FormData): Promise<FormS
 // says what happened; resolve_outreach_send checks they can edit the workspace.
 export async function resolveOutreachSend(_: FormState, fd: FormData): Promise<FormState> {
   const ws = await workspaceBySlug(String(fd.get("slug") ?? ""));
-  if (!ws || ws.role === "viewer") return { error: "Only owners and editors can do this." };
+  if (!ws || ws.role === "viewer") return { error: "Only people on the team can do this." };
   const id = String(fd.get("item_id") ?? "");
   if (!UUID.test(id)) return { error: "We couldn't find that email." };
   const answer = String(fd.get("was_sent") ?? "");

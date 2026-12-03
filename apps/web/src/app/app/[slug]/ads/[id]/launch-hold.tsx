@@ -45,7 +45,7 @@ export function LaunchHoldCard({ slug, id, isOwner, canStartFresh }: { slug: str
           <FormMessage state={state} />
         </div>
       ) : (
-        <p className="text-fg-2">Ask the workspace owner to check the ad account and start the launch again.</p>
+        <p className="text-fg-2">Ask an Owner or Admin to check the ad account and start the launch again.</p>
       )}
     </Card>
   );

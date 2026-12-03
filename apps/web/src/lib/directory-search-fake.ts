@@ -283,9 +283,11 @@ export function createFakeDirectoryClient(opts: { people?: FakePerson[]; delayMs
       fake.calls.push({ method: "addToLeads", args: [ws, ids] });
       await wait(fake.delayMs);
       const picked = fake.people.filter((p) => ids.slice(0, ADD_BATCH).includes(p.id));
-      const already = picked.filter((p) => p.in_workspace).length;
+      const was = new Set(picked.filter((p) => p.in_workspace).map((p) => p.id));
+      const already = was.size;
       for (const p of picked) p.in_workspace = true;
-      const result = { added: picked.length - already, already, skipped: 0, limited: 0, people: picked.map((p) => ({ person_id: p.id, contact_id: `contact-${p.id}`, added: true })) };
+      // As directory_add_to_leads: someone already a lead comes back with that lead, not added (and not counted) again.
+      const result = { added: picked.length - already, already, skipped: 0, limited: 0, people: picked.map((p) => ({ person_id: p.id, contact_id: `contact-${p.id}`, added: !was.has(p.id) })) };
       return { message: describeAddResult(result), added: picked.map((p) => p.id), result };
     },
     async addToList(ws, ids, list) {

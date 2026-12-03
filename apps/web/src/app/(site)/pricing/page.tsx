@@ -52,7 +52,7 @@ const FAQ: { q: string; a: string }[] = [
   { q: "How do I get started?", a: "Request a demo. climbOS is invite-only for now: we show you around on your own website, then set up your workspace with you." },
   { q: "Can I change or cancel my plan?", a: "Yes. Tell us and we change it. If you cancel, you keep your plan until the end of the period you paid for." },
   { q: "Is there a free plan?", a: "Yes. The Free plan includes every tool that doesn't need paid data." },
-  { q: "Does anything go live without me?", a: "No. Emails, posts, pages and ad changes wait in Approvals until an owner or editor says yes." },
+  { q: "Does anything go live without me?", a: "No. Emails, posts, pages and ad changes wait in Approvals until an Owner or Admin says yes." },
 ];
 
 export default function Pricing() {

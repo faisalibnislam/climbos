@@ -212,7 +212,7 @@ async function AskContent({ params, searchParams }: { params: Promise<{ slug: st
               </section>
             ) : !canEdit ? (
               <Section card>
-                <EmptyState icon={<IconSpark />} title="No questions yet" body="Owners and editors can ask climbOS what to do next. Their questions and answers show here." />
+                <EmptyState icon={<IconSpark />} title="No questions yet" body="Anyone on the team can ask climbOS what to do next. Their questions and answers show here." />
               </Section>
             ) : null}
           </div>

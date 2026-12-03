@@ -213,7 +213,7 @@ describe("ads launch claim", () => {
     const id = await approvedCampaign();
     await run(svc, "select public.ads_record_ids($1, 'c-old', '{\"partial\": {\"campaignId\": \"c-old\"}}')", [id]);
     await run(svc, "select public.ads_hold_launch($1, null, 'Check it.')", [id]);
-    await expect(run({ userId: editor }, "select public.clear_ad_launch_hold($1, true)", [id])).rejects.toThrow(/Only owners/);
+    await expect(run({ userId: editor }, "select public.clear_ad_launch_hold($1, true)", [id])).rejects.toThrow(/Only an Owner or Admin/);
     await run({ userId: owner }, "select public.clear_ad_launch_hold($1, true)", [id]);
     expect(await row(id)).toMatchObject({ launch_hold: null, platform_campaign_id: null, platform_ids: {} });
     const fake = fakePlatform();

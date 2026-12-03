@@ -26,7 +26,7 @@ type Ws = NonNullable<Awaited<ReturnType<typeof workspaceBySlug>>>;
 async function editor(slug: string): Promise<{ error: string } | { ws: Ws }> {
   const ws = await workspaceBySlug(slug);
   if (!ws) return { error: "Workspace not found." };
-  if (ws.role === "viewer") return { error: "Viewers can't change outreach. Ask an owner or editor." };
+  if (ws.role === "viewer") return { error: "Only people on the team can change outreach." };
   return { ws };
 }
 
@@ -153,7 +153,7 @@ export async function requestCampaignApproval(_: FormState, fd: FormData): Promi
     return { error: message };
   }
   refresh();
-  return { ok: "Sent to Approvals. Nothing is emailed until the workspace owner approves it.", link: `/app/${r.ws.slug}/approvals` };
+  return { ok: "Sent to Approvals. Nothing is emailed until an Owner or Admin approves it.", link: `/app/${r.ws.slug}/approvals` };
 }
 
 export async function setCampaignPaused(slug: string, id: string, paused: boolean): Promise<ActionResult> {
@@ -232,7 +232,7 @@ export async function writeFirstLines(_: JobFormState, fd: FormData): Promise<Jo
 export async function setWorkspaceOutreachPaused(slug: string, paused: boolean): Promise<ActionResult> {
   const ws = await workspaceBySlug(slug);
   if (!ws) return { error: "Workspace not found." };
-  if (ws.role !== "owner") return { error: "Only the workspace owner can pause all outreach." };
+  if (ws.role !== "owner") return { error: "Only an Owner or Admin can pause all outreach." };
   const supabase = await createClient();
   const updated = await supabase.from("outreach_settings").update({ paused }).eq("workspace_id", ws.id).select("workspace_id");
   const { error } = updated.error || updated.data?.length ? updated : await supabase.from("outreach_settings").insert({ workspace_id: ws.id, paused });

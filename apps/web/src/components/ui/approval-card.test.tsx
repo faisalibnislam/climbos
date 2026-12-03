@@ -67,10 +67,10 @@ describe("approval card", () => {
     expect(fd.get("id")).toBe("a1");
     expect(fd.get("decision")).toBe("approve");
 
-    await act(async () => result.resolve({ error: "Only owners and editors can approve." }));
+    await act(async () => result.resolve({ error: "Only an Owner or Admin can approve." }));
     expect(screen.queryByRole("status")).toBeNull();
     expect(screen.getByRole("button", { name: "Approve and turn on" })).toBeTruthy();
-    expect(screen.getByRole("alert").textContent).toBe("Only owners and editors can approve.");
+    expect(screen.getByRole("alert").textContent).toBe("Only an Owner or Admin can approve.");
   });
 
   it("rejects with an optional reason from the popover", async () => {

@@ -80,7 +80,7 @@ describe("ad connections", () => {
     await expect(run({ userId: editor }, "update public.ad_accounts set connection_id = null where id = $1", [account])).rejects.toThrow(/Pause or end live ad campaigns/);
     // Reconnecting (a new connection of the same provider) is fine.
     // Ad account sign-ins are owner-only (migration 20261129320000).
-    await expect(run({ userId: editor }, "select public.save_connection($1, 'meta_ads', 'user-new', 'Sam', '{}', 'v1.a.b.c', '{}')", [ws])).rejects.toThrow(/owners/);
+    await expect(run({ userId: editor }, "select public.save_connection($1, 'meta_ads', 'user-new', 'Sam', '{}', 'v1.a.b.c', '{}')", [ws])).rejects.toThrow(/Owner or Admin/);
     const other = (await one<{ id: string }>({ userId: owner }, "select public.save_connection($1, 'meta_ads', 'user-new', 'Sam', '{}', 'v1.a.b.c', '{}') as id", [ws])).id;
     await run({ userId: editor }, "update public.ad_accounts set connection_id = $2 where id = $1", [account, other]);
     await run({ userId: editor }, "update public.ad_accounts set connection_id = $2 where id = $1", [account, conn]);

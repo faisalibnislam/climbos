@@ -15,7 +15,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export async function refreshProfile(_: JobFormState, fd: FormData): Promise<JobFormState> {
   const ws = await workspaceBySlug(String(fd.get("slug") ?? ""));
   if (!ws) return { error: "Workspace not found." };
-  if (ws.role === "viewer") return { error: "Viewers can't start this." };
+  if (ws.role === "viewer") return { error: "Only people on the team can start this." };
   const company = String(fd.get("company_id") ?? "");
   if (!UUID.test(company)) return { error: "Pick a company." };
   const { data, error } = await (await createClient()).rpc("enqueue_job", { ws: ws.id, kind: "company_profile", payload: { company_id: company, force: true } });

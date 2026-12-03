@@ -208,8 +208,8 @@ export async function LegacyBatch({ slug, id }: { slug: string; id: string }) {
               ) : null}
               <p className="text-xs text-fg-2">
                 {batch.status === "pending"
-                  ? "Waiting for the workspace owner in Approvals. Changing anything here cancels the request."
-                  : "The workspace owner approves the exact people and emails. After that nothing here can change."}
+                  ? "Waiting for an Owner or Admin in Approvals. Changing anything here cancels the request."
+                  : "An Owner or Admin approves the exact people and emails. After that nothing here can change."}
               </p>
               <RequestApprovalButton slug={slug} batchId={batch.id} again={batch.status === "pending"} />
             </Card>

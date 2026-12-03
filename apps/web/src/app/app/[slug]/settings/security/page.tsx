@@ -39,7 +39,7 @@ async function Content() {
             <span className="text-xs text-fg-2">Signs in with</span>
             <span className="text-ui font-medium">{method}</span>
           </div>
-          <p className="text-xs text-fg-2 sm:col-span-2">To use a different email, sign in with that Google account and ask an owner to invite it.</p>
+          <p className="text-xs text-fg-2 sm:col-span-2">To use a different email, sign in with that Google account and ask an Owner or Admin to add it.</p>
         </Card>
         <Card className="p-5">
           <SignOutEverywhere />

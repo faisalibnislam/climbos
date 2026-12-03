@@ -17,7 +17,7 @@ type Result = { ok: true; message?: string; id?: string } | { ok?: false; error:
 async function editor(slug: string) {
   const ws = await workspaceBySlug(slug);
   if (!ws) return { ws: null, error: "Workspace not found." };
-  if (ws.role === "viewer") return { ws: null, error: "Viewers can't change conversations. Ask an owner or editor." };
+  if (ws.role === "viewer") return { ws: null, error: "Only people on the team can change conversations." };
   return { ws, error: null };
 }
 

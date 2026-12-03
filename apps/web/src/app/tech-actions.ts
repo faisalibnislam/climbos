@@ -27,7 +27,7 @@ export async function techNames(slug: string): Promise<{ names: TechName[] } | {
 export async function checkInfra(_: JobFormState, fd: FormData): Promise<JobFormState> {
   const ws = await workspaceBySlug(String(fd.get("slug") ?? ""));
   if (!ws) return { error: "Workspace not found." };
-  if (ws.role === "viewer") return { error: "Viewers can't start checks." };
+  if (ws.role === "viewer") return { error: "Only people on the team can start checks." };
   const company = String(fd.get("company_id") ?? "");
   if (!UUID.test(company)) return { error: "Pick a company to check." };
   const { data, error } = await (await createClient()).rpc("enqueue_job", { ws: ws.id, kind: "infra_check", payload: { company_id: company } });

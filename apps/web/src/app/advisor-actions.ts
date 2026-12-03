@@ -115,7 +115,7 @@ async function runAndSave(opts: {
 /** A new question. */
 export async function askAction(_: FormState, fd: FormData): Promise<FormState> {
   const ws = await editable(fd);
-  if (!ws) return { error: "Only owners and editors can ask climbOS." };
+  if (!ws) return { error: "Only people on the team can ask climbOS." };
   const question = text(fd, "question", MAX_QUESTION_CHARS);
   if (question.length < 10) return { error: "Describe the problem in a sentence or two, for example: bookings are down this month." };
   const supabase = await createClient();
@@ -125,7 +125,7 @@ export async function askAction(_: FormState, fd: FormData): Promise<FormState> 
 /** Answers to climbOS's follow-up questions: a refined answer to the same question. */
 export async function refineAction(_: FormState, fd: FormData): Promise<FormState> {
   const ws = await editable(fd);
-  if (!ws) return { error: "Only owners and editors can ask climbOS." };
+  if (!ws) return { error: "Only people on the team can ask climbOS." };
   const supabase = await createClient();
   const { data: parent } = await supabase
     .from("advisor_questions")
@@ -146,7 +146,7 @@ export async function refineAction(_: FormState, fd: FormData): Promise<FormStat
 /** Done, Not for us, Add to my plan and Undo on a recommendation. Shown at once on the page (useOptimistic), rolled back on an error. */
 export async function setAdviceStatus(_: FormState, fd: FormData): Promise<FormState> {
   const ws = await editable(fd);
-  if (!ws) return { error: "Only owners and editors can change recommendations." };
+  if (!ws) return { error: "Only people on the team can change recommendations." };
   const status = text(fd, "status", 20);
   if (!["new", "planned", "done", "dismissed"].includes(status)) return { error: "That isn't a recommendation status." };
   const supabase = await createClient();
@@ -167,7 +167,7 @@ export async function askAdvisor(slug: string, question: string): Promise<FormSt
   const fd = new FormData();
   fd.set("slug", slug);
   const ws = await editable(fd);
-  if (!ws) return { error: "Only owners and editors can ask climbOS." };
+  if (!ws) return { error: "Only people on the team can ask climbOS." };
   const q = question.trim().slice(0, MAX_QUESTION_CHARS);
   if (q.length < 10) return { error: "Describe the problem in a sentence or two, for example: bookings are down this month." };
   const supabase = await createClient();

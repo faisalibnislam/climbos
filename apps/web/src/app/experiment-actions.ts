@@ -62,7 +62,7 @@ function planFrom(fd: FormData, kind: string, variations: number): Plan | null {
 
 export async function createExperiment(_: FormState, fd: FormData): Promise<FormState> {
   const ws = await editable(fd);
-  if (!ws) return { error: "Only owners and editors can create experiments." };
+  if (!ws) return { error: "Only people on the team can create experiments." };
   const name = s(fd, "name", 200);
   const hypothesis = s(fd, "hypothesis", 2000);
   const metric = s(fd, "metric_name", 120);
@@ -143,7 +143,7 @@ type ResultInsert = { workspace_id: string; experiment_id: string; day: string; 
 
 export async function recordResults(_: FormState, fd: FormData): Promise<FormState> {
   const found = await experimentFor(fd);
-  if (!found) return { error: "Only owners and editors can record results." };
+  if (!found) return { error: "Only people on the team can record results." };
   const { ws, supabase, e } = found;
   if (e.status === "draft") return { error: "Start the experiment first." };
   const day = s(fd, "day", 10);
@@ -181,7 +181,7 @@ export async function recordResults(_: FormState, fd: FormData): Promise<FormSta
 
 export async function importResultsCsv(_: FormState, fd: FormData): Promise<FormState> {
   const found = await experimentFor(fd);
-  if (!found) return { error: "Only owners and editors can record results." };
+  if (!found) return { error: "Only people on the team can record results." };
   const { ws, supabase, e } = found;
   if (e.status === "draft") return { error: "Start the experiment first." };
   const { rows, errors } = parseResultsCsv(String(fd.get("csv") ?? "").slice(0, 500_000), e.variations);
@@ -210,7 +210,7 @@ export async function importResultsCsv(_: FormState, fd: FormData): Promise<Form
 
 export async function stopExperiment(_: FormState, fd: FormData): Promise<FormState> {
   const ws = await editable(fd);
-  if (!ws) return { error: "Only owners and editors can stop experiments." };
+  if (!ws) return { error: "Only people on the team can stop experiments." };
   const decision = s(fd, "decision", 20);
   if (!DECISIONS.includes(decision)) return { error: "Choose a decision." };
   const reasoning = s(fd, "reasoning", 4000);

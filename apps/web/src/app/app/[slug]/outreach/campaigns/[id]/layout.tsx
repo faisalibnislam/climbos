@@ -56,7 +56,7 @@ async function Content({ params, children }: Props) {
             {running ? "This campaign was approved, so its emails, people and settings stay as you approved them. You can pause or cancel it." : "This campaign has ended. Start a new one to email more people."}
           </p>
         ) : null}
-        {c.status === "pending" ? <p className="text-xs text-fg-2">Waiting for the workspace owner in Approvals. Changing anything here cancels the request.</p> : null}
+        {c.status === "pending" ? <p className="text-xs text-fg-2">Waiting for an Owner or Admin in Approvals. Changing anything here cancels the request.</p> : null}
         <CampaignTabs slug={slug} id={c.id} />
       </div>
       {children}

@@ -64,7 +64,7 @@ function dbError(message: string | undefined, fallback: string): string {
 
 export async function addAdAccount(_: FormState, fd: FormData): Promise<FormState> {
   const ws = await editable(fd);
-  if (!ws) return { error: "Only owners and editors can add ad accounts." };
+  if (!ws) return { error: "Only people on the team can add ad accounts." };
   const platform = s(fd, "platform", 10);
   if (platform !== "meta" && platform !== "google") return { error: "Pick Meta or Google." };
   const external = s(fd, "external_account_id", 40).replace(/^act_/, "").replace(/-/g, "");
@@ -99,7 +99,7 @@ export async function addAdAccount(_: FormState, fd: FormData): Promise<FormStat
 
 export async function setSpendCap(_: FormState, fd: FormData): Promise<FormState> {
   const ws = await editable(fd);
-  if (!ws) return { error: "Only owners and editors can change the ad cap." };
+  if (!ws) return { error: "Only people on the team can change the ad cap." };
   const currency = s(fd, "currency", 3).toUpperCase();
   if (!isAdCurrency(currency)) return { error: "Pick a currency." };
   const minor = parseMoney(s(fd, "monthly_cap", 20), currency);
@@ -162,7 +162,7 @@ async function discoverAdAccounts(
 /** Adds one of a connection's ad accounts to the workspace (or links an account already added by id). */
 export async function addConnectedAdAccount(_: FormState, fd: FormData): Promise<FormState> {
   const ws = await editable(fd);
-  if (!ws) return { error: "Only owners and editors can add ad accounts." };
+  if (!ws) return { error: "Only people on the team can add ad accounts." };
   const found = await adConnection(ws.id, s(fd, "connection_id", 60));
   if (!found) return { error: "That connection is gone. Connect again." };
   const { supabase, conn } = found;
@@ -237,7 +237,7 @@ export async function addConnectedAdAccount(_: FormState, fd: FormData): Promise
 /** Asks the platform again which ad accounts (and Pages, pixels) the connection can use. */
 export async function refreshAdConnection(_: FormState, fd: FormData): Promise<FormState> {
   const ws = await editable(fd);
-  if (!ws) return { error: "Only owners and editors can refresh connections." };
+  if (!ws) return { error: "Only people on the team can refresh connections." };
   const found = await adConnection(ws.id, s(fd, "id", 60));
   if (!found) return { error: "Connection not found." };
   const { supabase, conn } = found;
@@ -260,7 +260,7 @@ export async function refreshAdConnection(_: FormState, fd: FormData): Promise<F
  */
 export async function disconnectAdConnection(_: FormState, fd: FormData): Promise<FormState> {
   const ws = await editable(fd);
-  if (!ws) return { error: "Only owners and editors can disconnect." };
+  if (!ws) return { error: "Only people on the team can disconnect." };
   const found = await adConnection(ws.id, s(fd, "id", 60));
   if (!found) return { error: "Connection not found." };
   const { supabase, conn } = found;
@@ -333,7 +333,7 @@ async function loadContext(wsId: string, accountId: string) {
 /** Saves the builder's draft. With intent "request" it also asks the owner to approve the launch. */
 export async function saveCampaign(_: FormState, fd: FormData): Promise<FormState> {
   const ws = await editable(fd);
-  if (!ws) return { error: "Only owners and editors can build campaigns." };
+  if (!ws) return { error: "Only people on the team can build campaigns." };
   const input = parseCampaignInput(String(fd.get("payload") ?? ""));
   if ("error" in input) return input;
   if (!UUID.test(input.adAccountId)) return { error: "Pick an ad account." };
@@ -410,7 +410,7 @@ export async function pauseCampaign(fd: FormData): Promise<void> {
 export async function resumeCampaign(_: FormState, fd: FormData): Promise<FormState> {
   const ws = await editable(fd);
   const id = s(fd, "id", 60);
-  if (!ws || !UUID.test(id)) return { error: "Only owners and editors can resume campaigns." };
+  if (!ws || !UUID.test(id)) return { error: "Only people on the team can resume campaigns." };
   const supabase = await createClient();
   const { error } = await supabase.rpc("request_ad_resume", { campaign: id });
   if (error) return { error: dbError(error.message, "We couldn't resume it.") };
@@ -421,7 +421,7 @@ export async function resumeCampaign(_: FormState, fd: FormData): Promise<FormSt
 export async function changeBudget(_: FormState, fd: FormData): Promise<FormState> {
   const ws = await editable(fd);
   const id = s(fd, "id", 60);
-  if (!ws || !UUID.test(id)) return { error: "Only owners and editors can change budgets." };
+  if (!ws || !UUID.test(id)) return { error: "Only people on the team can change budgets." };
   const currency = s(fd, "currency", 3);
   const daily = parseMoney(s(fd, "daily", 20), currency);
   const cap = parseMoney(s(fd, "cap", 20), currency);

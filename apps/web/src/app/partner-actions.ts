@@ -17,7 +17,7 @@ async function editable(fd: FormData) {
 
 export async function addPartner(_: FormState, fd: FormData): Promise<FormState> {
   const ws = await editable(fd);
-  if (!ws) return { error: "Only owners and editors can add partners." };
+  if (!ws) return { error: "Only people on the team can add partners." };
   const name = s(fd, "name", 200);
   if (!name) return { error: "Enter a name." };
   const handle = s(fd, "handle", 120);
@@ -44,7 +44,7 @@ export async function addPartner(_: FormState, fd: FormData): Promise<FormState>
 /** Moves a partner to another stage, straight from the row (it saves on change). */
 export async function setPartnerStage(_: FormState, fd: FormData): Promise<FormState> {
   const ws = await editable(fd);
-  if (!ws) return { error: "Only owners and editors can change a partner's stage." };
+  if (!ws) return { error: "Only people on the team can change a partner's stage." };
   const stage = s(fd, "stage", 20);
   if (!["prospect", "contacted", "negotiating", "active", "paused", "ended"].includes(stage)) return { error: "Pick a stage." };
   const supabase = await createClient();
@@ -61,7 +61,7 @@ export async function setPartnerStage(_: FormState, fd: FormData): Promise<FormS
 
 export async function createLink(_: FormState, fd: FormData): Promise<FormState> {
   const ws = await editable(fd);
-  if (!ws) return { error: "Only owners and editors can create links." };
+  if (!ws) return { error: "Only people on the team can create links." };
   let destination = s(fd, "destination", 500);
   if (destination && !/^https?:\/\//.test(destination)) destination = `https://${destination}`;
   try {
@@ -88,7 +88,7 @@ export async function createLink(_: FormState, fd: FormData): Promise<FormState>
 
 export async function recordCommission(_: FormState, fd: FormData): Promise<FormState> {
   const ws = await editable(fd);
-  if (!ws) return { error: "Only owners and editors can record commissions." };
+  if (!ws) return { error: "Only people on the team can record commissions." };
   const kind = s(fd, "kind", 20);
   if (!["sale", "lead", "fee", "payout", "adjustment"].includes(kind)) return { error: "Choose a type." };
   const amount = cents(s(fd, "amount", 20));

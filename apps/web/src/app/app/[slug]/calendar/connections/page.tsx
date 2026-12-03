@@ -40,7 +40,7 @@ const SECTIONS: { network: Network; flow: OAuthNetwork | "bluesky"; note: string
 const ERRORS: Record<string, string> = {
   expired: "The sign-in took too long or was opened twice. Try again.",
   cancelled: "Connecting was cancelled.",
-  permission: "Only owners and editors can connect accounts.",
+  permission: "Only people on the team can connect accounts.",
   "not-configured": "That network isn't available right now. Try again later.",
   "bluesky-handle": "We couldn't find that Bluesky account. Check the handle, or leave it empty to sign in on bsky.social.",
   "no-accounts": "That login didn't give access to any account climbOS can post to.",

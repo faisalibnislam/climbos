@@ -31,7 +31,7 @@ beforeAll(async () => {
 describe("WooCommerce approval requests", () => {
   it("lets people on the team start one and only the service role complete it, once", async () => {
     const token = hash("token-1");
-    await expect(rows({ userId: stranger }, "select public.begin_commerce_link($1, 'woocommerce', 'https://shop.example.com', $2)", [ws, token])).rejects.toThrow(/owners and editors/);
+    await expect(rows({ userId: stranger }, "select public.begin_commerce_link($1, 'woocommerce', 'https://shop.example.com', $2)", [ws, token])).rejects.toThrow(/people on the team/);
     await one({ userId: viewer }, "select public.begin_commerce_link($1, 'woocommerce', 'https://member.example.com', $2)", [ws, hash("token-member")]);
     await one({ userId: owner }, "select public.begin_commerce_link($1, 'woocommerce', 'https://shop.example.com', $2)", [ws, token]);
     await expect(rows({ userId: owner }, "select public.begin_commerce_link($1, 'woocommerce', 'http://shop.example.com', $2)", [ws, hash("x")])).rejects.toThrow();

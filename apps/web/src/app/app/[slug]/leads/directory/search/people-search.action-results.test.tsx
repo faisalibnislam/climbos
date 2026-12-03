@@ -20,6 +20,9 @@ vi.mock("@/app/manual-run-actions", () => ({
   },
   cancelManualRun: async () => ({}),
 }));
+// The person sheet's Add to list and Add to campaign use People's server actions (person-add-to.test.tsx covers them).
+vi.mock("@/app/leads-enrich-actions", () => ({ addSelectedToList: async () => ({ error: "not in tests" }) }));
+vi.mock("@/app/outreach-campaign-actions", () => ({ addPeople: async () => ({ error: "not in tests" }), createCampaignDraft: async () => ({ error: "not in tests" }) }));
 vi.mock("next/navigation", async (orig) => ({ ...(await orig<object>()), useRouter: () => ({ refresh: () => {}, push: () => {} }), useParams: () => ({ slug: "acme" }) }));
 vi.mock("@/lib/use-job-request", () => ({
   useJobRequest: (id: string | null) => (id ? ((jobs.byId.get(id) as JobProgress) ?? { state: "waiting", status: "queued", retrying: false, progress: null }) : { state: "idle" }),

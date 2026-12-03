@@ -6,7 +6,7 @@ import { isPaidPlan, packById } from "@/lib/plans";
 import { createClient, currentUser } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 
-// Billing actions on /app/[slug]/billing. Only workspace owners can act; the
+// Billing actions on /app/[slug]/billing. Only an Owner or Admin can act; the
 // browser sends a plan or pack id, never a price or Polar product id.
 
 export type BillingState = { error?: string } | undefined;
@@ -18,7 +18,7 @@ function appUrl(): string {
 async function ownerWorkspace(fd: FormData) {
   const ws = await workspaceBySlug(String(fd.get("slug") ?? ""));
   if (!ws) return { error: "Workspace not found." } as const;
-  if (ws.role !== "owner") return { error: "Only workspace owners can change billing." } as const;
+  if (ws.role !== "owner") return { error: "Only an Owner or Admin can change billing." } as const;
   if (!polarConfigured()) return { error: "Upgrades and top-ups are coming soon." } as const;
   return { ws } as const;
 }

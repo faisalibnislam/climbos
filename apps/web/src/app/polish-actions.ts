@@ -32,7 +32,7 @@ export type LivoformImportState = (NonNullable<FormState> & { requestId?: string
  */
 export async function importLivoform(_: LivoformImportState, fd: FormData): Promise<LivoformImportState> {
   const ws = await editable(fd);
-  if (!ws) return { error: "Only owners and editors can import responses." };
+  if (!ws) return { error: "Only people on the team can import responses." };
   if (!livoformConfigured()) return { error: "Importing from Livoform is coming soon." };
   const supabase = await createClient();
   const { data: conn } = await supabase
@@ -106,7 +106,7 @@ export async function importLivoform(_: LivoformImportState, fd: FormData): Prom
 
 export async function disconnectLivoform(_: FormState, fd: FormData): Promise<FormState> {
   const ws = await editable(fd);
-  if (!ws) return { error: "Only owners and editors can disconnect Livoform." };
+  if (!ws) return { error: "Only people on the team can disconnect Livoform." };
   const supabase = await createClient();
   const { error } = await supabase.from("connections").delete().eq("workspace_id", ws.id).eq("provider", "livoform");
   if (error) return { error: "We couldn't disconnect Livoform. Try again." };

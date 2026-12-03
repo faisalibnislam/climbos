@@ -25,8 +25,23 @@ pub struct TeamApiDeps<'a> {
     pub on_own_role: &'a (dyn Fn(String) + Send + Sync),
 }
 
+/// Shown when climbOS's cloud (the sign-in service) can't be reached.
+pub const CLOUD_UNREACHABLE: &str = "Can't reach climbOS's cloud right now, so this can't be done. Check the internet connection and try again.";
+/// Shown only when the service answers and this Mac has no Google session.
+pub const SIGN_IN_FIRST: &str = "Sign in with Google first.";
+
+/// No session saved on this Mac. That's a real "signed out" only when the service can be reached; otherwise the
+/// person may well be signed in and the cloud is simply out of reach, so say that.
+async fn no_session(service: &AuthService) -> Answer {
+    if service.reachable().await {
+        message(401, SIGN_IN_FIRST)
+    } else {
+        message(503, CLOUD_UNREACHABLE)
+    }
+}
+
 pub async fn team_api(method: &str, path: &str, body: &Value, d: TeamApiDeps<'_>) -> Answer {
-    let Some(me) = d.identity.clone() else { return message(401, "Sign in with Google first.") };
+    let Some(me) = d.identity.clone() else { return no_session(d.service).await };
     let email = body.get("email").and_then(Value::as_str).map(|e| e.trim().to_lowercase()).unwrap_or_default();
     let role = body.get("role").and_then(Value::as_str).filter(|r| *r == "admin" || *r == "member");
     let r: Result<Answer, AccountError> = async {
@@ -69,8 +84,43 @@ pub async fn team_api(method: &str, path: &str, body: &Value, d: TeamApiDeps<'_>
             (d.on_signed_out)();
             message(401, SIGNED_OUT_NOTICE)
         }
-        Err(AccountError::Offline(_)) => message(503, "Settings › Team needs an internet connection. Check yours and try again."),
+        Err(AccountError::Offline(_)) => message(503, CLOUD_UNREACHABLE),
         Err(AccountError::Service { status, message: m }) => message(if status >= 500 { 502 } else { 400 }, &m),
         Err(e) => message(500, &e.message()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn no_session_says_the_cloud_is_out_of_reach_when_it_is() {
+        tauri::async_runtime::block_on(async {
+            // A closed port: nothing answers.
+            let (status, body) = no_session(&AuthService::new("http://127.0.0.1:9")).await;
+            assert_eq!(status, 503);
+            assert_eq!(body["message"], CLOUD_UNREACHABLE);
+            assert!(!CLOUD_UNREACHABLE.contains("Sign in"));
+        });
+    }
+
+    #[test]
+    fn no_session_asks_to_sign_in_only_when_the_service_answers() {
+        tauri::async_runtime::block_on(async {
+            let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            let url = format!("http://{}", listener.local_addr().unwrap());
+            let server = std::thread::spawn(move || {
+                use std::io::{Read, Write};
+                let (mut sock, _) = listener.accept().unwrap();
+                let mut buf = [0u8; 1024];
+                let _ = sock.read(&mut buf);
+                let _ = sock.write_all(b"HTTP/1.1 404 Not Found\r\ncontent-length: 0\r\nconnection: close\r\n\r\n");
+            });
+            let (status, body) = no_session(&AuthService::new(&url)).await;
+            assert_eq!(status, 401);
+            assert_eq!(body["message"], SIGN_IN_FIRST);
+            let _ = server.join();
+        });
     }
 }

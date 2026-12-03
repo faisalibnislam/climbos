@@ -52,14 +52,14 @@ describe("Run now", () => {
     actions.runSourceNow.mockResolvedValueOnce({ run: run({ status: "queued", stage: null, detail: null, percent: null, started_at: null }) });
     actions.sourceRuns.mockResolvedValueOnce([run()]).mockResolvedValue([run({ status: "done", stage: "Matching TED notices to your offers", detail: "12 notices read", percent: 100, finished_at: new Date().toISOString() })]);
     page([]);
-    const [ted] = screen.getAllByRole("button", { name: "Run now" });
+    const [ted] = screen.getAllByRole("button", { name: /^Run now/ });
     fireEvent.click(ted!);
     await waitFor(() => expect(actions.runSourceNow).toHaveBeenCalledWith("ted"));
     // Queued: the bar and why it waits.
     expect(await screen.findByRole("progressbar", { name: "Running TED tenders" })).toBeTruthy();
     expect(await screen.findByText(/Waiting for the tender queue/, undefined, { timeout: 4_000 })).toBeTruthy();
     // The other tender source shares the task: it can't start and says why.
-    expect(screen.getAllByRole("button", { name: "Run now" })[1]!.hasAttribute("disabled")).toBe(true);
+    expect(screen.getAllByRole("button", { name: /^Run now/ })[1]!.hasAttribute("disabled")).toBe(true);
     expect(screen.getByText(/TED tenders is running/)).toBeTruthy();
     // The poller brings the stage and the slow part.
     await waitFor(() => expect(screen.getAllByText(/Reading TED/).length).toBe(2), { timeout: 4_000 });
@@ -72,11 +72,11 @@ describe("Run now", () => {
   it("refuses with the database's reason, or the page's", async () => {
     actions.runSourceNow.mockResolvedValueOnce({ error: "A run is already going (waiting to start). Try again when it finishes." });
     page([]);
-    fireEvent.click(screen.getAllByRole("button", { name: "Run now" })[0]!);
+    fireEvent.click(screen.getAllByRole("button", { name: /^Run now/ })[0]!);
     expect(await screen.findByRole("alert")).toHaveProperty("textContent", "A run is already going (waiting to start). Try again when it finishes.");
     cleanup();
     page([], { blocked: "Switched off. Turn it on to run it." });
-    expect(screen.getAllByRole("button", { name: "Run now" })[0]!.hasAttribute("disabled")).toBe(true);
+    expect(screen.getAllByRole("button", { name: /^Run now/ })[0]!.hasAttribute("disabled")).toBe(true);
     expect(screen.getByText("Switched off. Turn it on to run it.")).toBeTruthy();
     cleanup();
     page([], { canChange: false });

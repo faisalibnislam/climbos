@@ -31,7 +31,7 @@ async function editable(fd: FormData) {
 /** "Explain this plan": friendlier wording for the plan's intro and each item's why. */
 export async function explainPlanAction(_: FormState, fd: FormData): Promise<FormState> {
   const ws = await editable(fd);
-  if (!ws) return { error: "Only owners and editors can use AI." };
+  if (!ws) return { error: "Only people on the team can use AI." };
   const supabase = await createClient();
   const auditId = text(fd, "audit", 60);
   const [{ data: audit }, { data: profile }] = await Promise.all([
@@ -52,7 +52,7 @@ export async function explainPlanAction(_: FormState, fd: FormData): Promise<For
 /** "How do I do this?" for one plan item. */
 export async function howToAction(_: FormState, fd: FormData): Promise<FormState> {
   const ws = await editable(fd);
-  if (!ws) return { error: "Only owners and editors can use AI." };
+  if (!ws) return { error: "Only people on the team can use AI." };
   const supabase = await createClient();
   const [{ data: row }, { data: profile }] = await Promise.all([
     supabase.from("plan_items").select(ITEM_COLUMNS).eq("workspace_id", ws.id).eq("id", text(fd, "item", 60)).maybeSingle(),
@@ -68,7 +68,7 @@ export async function howToAction(_: FormState, fd: FormData): Promise<FormState
 /** "Summarise themes" on Customer insights: the same rows, analysis and target as the server action. */
 export async function summariseThemesAction(_: FormState, fd: FormData): Promise<FormState> {
   const ws = await editable(fd);
-  if (!ws) return { error: "Only owners and editors can use AI." };
+  if (!ws) return { error: "Only people on the team can use AI." };
   const supabase = await createClient();
   const now = new Date();
   const from = `${new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 11, 1)).toISOString().slice(0, 10)}T00:00:00Z`;
@@ -108,7 +108,7 @@ export async function summariseThemesAction(_: FormState, fd: FormData): Promise
 /** The strategist's weekly brief: the facts and actions are worked out here; the engine's model writes cited points. */
 export async function strategistBriefAction(_: FormState, fd: FormData): Promise<FormState> {
   const ws = await editable(fd);
-  if (!ws) return { error: "Only owners and editors can use AI." };
+  if (!ws) return { error: "Only people on the team can use AI." };
   const supabase = await createClient();
   const [input, { data: profile }] = await Promise.all([
     loadBriefInput(supabase, ws.id),

@@ -45,7 +45,7 @@ function reanalyseLater(supabase: Supabase, workspaceId: string): void {
 /** Adds one piece of feedback typed in by hand. */
 export async function addFeedback(_: FormState, fd: FormData): Promise<FormState> {
   const ws = await editable(fd);
-  if (!ws) return { error: "Only owners and editors can add feedback." };
+  if (!ws) return { error: "Only people on the team can add feedback." };
   const body = String(fd.get("text") ?? "").trim();
   if (!body) return { error: "Write or paste what the customer said." };
   if (body.length > MAX_TEXT) return { error: "That's longer than 10,000 characters. Split it into separate pieces." };
@@ -79,7 +79,7 @@ const hashId = (parts: (string | null)[]) => `csv:${sha256Hex(parts.map((p) => p
 /** Imports feedback pasted from a spreadsheet or uploaded as a CSV file. Importing the same rows again skips them. */
 export async function importFeedback(_: FormState, fd: FormData): Promise<FormState> {
   const ws = await editable(fd);
-  if (!ws) return { error: "Only owners and editors can import feedback." };
+  if (!ws) return { error: "Only people on the team can import feedback." };
   const fallback = text(fd, "source");
   if (!isFeedbackSource(fallback)) return { error: "Choose where the feedback came from." };
 
@@ -171,7 +171,7 @@ export type SegmentsState = (NonNullable<FormState> & { requestId?: string }) | 
  */
 export async function buildSegments(_: SegmentsState, fd: FormData): Promise<SegmentsState> {
   const ws = await editable(fd);
-  if (!ws) return { error: "Only owners and editors can build segments." };
+  if (!ws) return { error: "Only people on the team can build segments." };
   const supabase = await createClient();
   const { data: conn } = await supabase
     .from("connections")

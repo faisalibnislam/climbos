@@ -228,7 +228,7 @@ describe("the pool and lending", () => {
     await poolMailbox("box2@send.example.com", { smtp: "smtp.office365.com" });
     expect((await one<{ provider: string }>(svc, "select provider from public.outreach_pool_mailboxes where address = 'box2@send.example.com'")).provider).toBe("outlook");
     expect((await one<{ o: unknown }>({ userId: editor }, "select public.outreach_managed_options($1) as o", [ws])).o).toEqual({ enabled: true, free: 2, free_per_day: 30, in_use: 0, can_use: false });
-    await expect(run({ userId: editor }, "select public.use_managed_mailboxes($1, 1)", [ws])).rejects.toThrow(/Only the workspace owner/);
+    await expect(run({ userId: editor }, "select public.use_managed_mailboxes($1, 1)", [ws])).rejects.toThrow(/Only an Owner or Admin/);
     await expect(run({ userId: owner }, "select public.use_managed_mailboxes($1, 0)", [ws])).rejects.toThrow(/1 to 20/);
     expect((await one<{ n: number }>({ userId: owner }, "select public.use_managed_mailboxes($1, 1) as n", [ws])).n).toBe(1);
     // The more warmed-up one first (stage 3 beats stage 2).

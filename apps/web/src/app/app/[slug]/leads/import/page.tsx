@@ -41,7 +41,7 @@ async function Content({ params }: { params: Promise<{ slug: string }> }) {
   return (
     <PageBody width="form">
       <Section title="Import a CSV" description="Companies or people, up to about 5,000 rows. Rows already in your leads are skipped.">
-        {ws.role === "viewer" ? <Banner>Viewers can&apos;t import. Ask an owner or editor.</Banner> : <ImportForm slug={slug} />}
+        {ws.role === "viewer" ? <Banner>Only people on the team can import.</Banner> : <ImportForm slug={slug} />}
       </Section>
       <ColumnGuide />
       {past.length ? (

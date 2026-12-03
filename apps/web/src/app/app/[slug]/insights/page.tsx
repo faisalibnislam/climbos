@@ -116,7 +116,7 @@ async function FeedbackView({ slug, workspaceId, canEdit, livoform }: { slug: st
           <EmptyState
             icon={<IconChat />}
             title="No feedback yet"
-            body={canEdit ? "Add a review or import a file above. climbOS then finds the themes and how people feel about each." : "Once an owner or editor adds feedback, the themes and how customers feel about each show here."}
+            body={canEdit ? "Add a review or import a file above. climbOS then finds the themes and how people feel about each." : "Once someone on the team adds feedback, the themes and how customers feel about each show here."}
           />
         </Card>
       </>
@@ -372,7 +372,7 @@ async function CustomersView({ slug, workspaceId, canEdit }: { slug: string; wor
                     : "Reads the last 12 months of orders. The orders themselves aren't kept."}
                 </p>
               </div>
-              {canEdit ? <BuildSegmentsForm slug={slug} id={c.id} rebuild={!!snap} /> : <p className="text-meta text-fg-2">Owners and editors can build groups.</p>}
+              {canEdit ? <BuildSegmentsForm slug={slug} id={c.id} rebuild={!!snap} /> : <p className="text-meta text-fg-2">Only people on the team can build groups.</p>}
             </Card>
             {snap ? <Snapshot s={snap.data} /> : null}
           </section>

@@ -126,7 +126,7 @@ export function LeadSettingsForm({
             onCheckedChange={(on) => set("allowPaid", on, true)}
             disabled={!isOwner}
             label="Allow paid lookups"
-            description={`Tried only when the free sources find no checked email, within your monthly cap.${isOwner ? "" : " Only owners can change this."}`}
+            description={`Tried only when the free sources find no checked email, within your monthly cap.${isOwner ? "" : " Only an Owner or Admin can change this."}`}
           />
           <Switch
             checked={v.enrichPhone}

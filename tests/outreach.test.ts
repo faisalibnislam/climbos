@@ -167,7 +167,7 @@ describe("building a batch", () => {
   it("keeps batches and people to members, and their status to functions", async () => {
     await person("ann@smile.co.uk");
     // No viewers any more (team roles): someone off the team can't build one; every Member can.
-    await expect(one({ userId: stranger }, "select public.create_outreach_batch($1, 'x', $2)", [ws, list])).rejects.toThrow(/Only owners and editors|not found/i);
+    await expect(one({ userId: stranger }, "select public.create_outreach_batch($1, 'x', $2)", [ws, list])).rejects.toThrow(/Only people on the team|not found/i);
     const id = await draftBatch();
     expect(await run({ userId: viewer }, "select id from public.outreach_items where batch_id = $1", [id])).toHaveLength(1);
     expect(await run({ userId: stranger }, "select id from public.outreach_batches")).toHaveLength(0);
@@ -237,7 +237,7 @@ describe("approval", () => {
     await run({ userId: owner }, "insert into public.outreach_settings (workspace_id, daily_limit) values ($1, 2)", [ws]);
     await setFooter("Ann at Acme", "1 High Street, Leeds LS1 1AA");
     await enableManaged();
-    await expect(run({ userId: editor }, "select public.save_outreach_mailbox($1, 'gmail', 'ed@acme.co.uk', '{}', 'sealed')", [ws])).rejects.toThrow(/Only the workspace owner can connect/);
+    await expect(run({ userId: editor }, "select public.save_outreach_mailbox($1, 'gmail', 'ed@acme.co.uk', '{}', 'sealed')", [ws])).rejects.toThrow(/Only an Owner or Admin can connect/);
     await expect(run({ userId: owner }, "select public.save_outreach_mailbox($1, 'yahoo', 'ann@acme.co.uk', '{}', 'sealed')", [ws])).rejects.toThrow(/Unknown mailbox provider/);
 
     const id = await draftBatch();
@@ -260,7 +260,7 @@ describe("approval", () => {
     // Switching to Outlook replaces Gmail; disconnecting goes back to managed sending.
     await run({ userId: owner }, "select public.save_outreach_mailbox($1, 'outlook', 'ann@acme.co.uk', '{}', 'sealed')", [ws]);
     expect(await run(svc, "select provider from public.connections where workspace_id = $1", [ws])).toEqual([{ provider: "outlook" }]);
-    await expect(run({ userId: editor }, "select public.disconnect_outreach_mailbox($1)", [ws])).rejects.toThrow(/Only the workspace owner/);
+    await expect(run({ userId: editor }, "select public.disconnect_outreach_mailbox($1)", [ws])).rejects.toThrow(/Only an Owner or Admin/);
     await run({ userId: owner }, "select public.disconnect_outreach_mailbox($1)", [ws]);
     expect(await one({ userId: owner }, "select public.outreach_sending($1) as s", [ws])).toMatchObject({ s: { mode: "managed", provider: null } });
     await expect(one({ userId: stranger }, "select public.outreach_sending($1)", [ws])).rejects.toThrow(/Workspace not found/);
@@ -763,7 +763,7 @@ describe("outreach safety", () => {
     expect(mb.sent.length).toBeGreaterThan(0);
 
     // Only editors and owners settle it; "not sent" lets it go again, with the same Message-ID for that step.
-    await expect(run({ userId: stranger }, "select public.resolve_outreach_send($1, false)", [stuck.id])).rejects.toThrow(/Only owners and editors|not found/i);
+    await expect(run({ userId: stranger }, "select public.resolve_outreach_send($1, false)", [stuck.id])).rejects.toThrow(/Only people on the team|not found/i);
     await run({ userId: editor }, "select public.resolve_outreach_send($1, false)", [stuck.id]);
     await own(mb);
     const again = mb.sent.find((s) => s.mail.to === stuck.email)!;

@@ -6,6 +6,7 @@
 // work) and wait 300ms after the last change before searching.
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useAssistantSelection } from "@/lib/assistant/use-selection";
 import { announceDataChanged, useDataChanged, type DataChange } from "@/lib/data-changed";
 import { ManualRunButtons } from "@/components/manual-run/manual-run-buttons";
@@ -44,6 +45,7 @@ import { FilterPanel } from "./filter-panel";
 import { LiveJob, type JobEnd, type JobViewProps } from "./job-view";
 import { CountBadge, Sheet, ValueChip, WaitProgress } from "./parts";
 import { PersonSheet } from "./person-sheet";
+import { PersonAddTo, addDirectoryPersonTo, type LeadTargetActions } from "./person-add-to";
 import { ResultsSkeleton, ResultsTable } from "./results-table";
 import { SavedSearches } from "./saved-searches";
 import { FindSmartBar } from "./smart-bar";
@@ -65,6 +67,10 @@ export type PeopleSearchProps = {
   client: DirectoryClient;
   /** Hand-picked lists people's companies can go into. */
   lists: LeadList[];
+  /** Campaigns that can still take people (the person sheet's Add to campaign). */
+  campaigns?: { id: string; name: string }[];
+  /** The person sheet's list and campaign actions (tests pass fakes). */
+  leadActions?: LeadTargetActions;
   /** People the workspace can still add this month (null: no limit). */
   remaining: number | null;
   /** The URL's query string (no "?"), and how to change it. */
@@ -102,8 +108,9 @@ function searchStages(f: DirectorySearchFilters): string[] {
   ];
 }
 
-export function PeopleSearch({ ws, slug, canEdit, canPay = false, client, lists, remaining, query, onQueryChange, JobView = LiveJob, pageSize = 25, debounceMs = 300, smart = rulesOnly }: PeopleSearchProps) {
+export function PeopleSearch({ ws, slug, canEdit, canPay = false, client, lists, campaigns = [], leadActions, remaining, query, onQueryChange, JobView = LiveJob, pageSize = 25, debounceMs = 300, smart = rulesOnly }: PeopleSearchProps) {
   const confirm = useConfirm();
+  const router = useRouter();
 
   // ---- Filters: edited here, then written to the URL after a pause ----
   // The URL in its canonical form, so equivalent URLs don't search twice or add history.
@@ -640,7 +647,7 @@ export function PeopleSearch({ ws, slug, canEdit, canPay = false, client, lists,
           ) : null}
           {!canEdit ? (
             <p className="text-meta text-fg-2">
-              Viewers can search. Ask an owner or editor to add people to your leads. <Link href={listsHref} className="text-sage hover:underline">See your lists</Link>
+              Only people on the team can add people to your leads. <Link href={listsHref} className="text-sage hover:underline">See your lists</Link>
             </p>
           ) : null}
         </section>
@@ -657,6 +664,25 @@ export function PeopleSearch({ ws, slug, canEdit, canPay = false, client, lists,
         onAdd={() => sheet && void addPeople([sheet])}
         onLinkedIn={canEdit ? (d) => void decideLinkedIn(d) : undefined}
         decidingLinkedIn={decidingLinkedIn}
+        addTo={
+          sheet && canEdit ? (
+            <PersonAddTo
+              name={sheet.full_name ?? "this person"}
+              lists={lists}
+              campaigns={campaigns}
+              disabled={!!adding}
+              onAdd={async (target, stage) => {
+                const who = sheet;
+                const r = await addDirectoryPersonTo({ client, ws, slug, actions: leadActions }, { id: who.id, inLeads: inLeads(who) }, target, stage, () => setAdded((s) => new Set([...s, who.id])));
+                // Everywhere at once: Find's rows and sheet read this person again, and the pages' loaders (People,
+                // Lists, the campaign) refresh.
+                announceDataChanged({ source: "directory-add", directoryPersonIds: [who.id] });
+                router.refresh();
+                return r;
+              }}
+            />
+          ) : null
+        }
         extraActions={sheet && canEdit ? <ManualRunButtons slug={slug} kinds={["enrich"]} target={{ person_ids: [sheet.id] }} what={sheet.full_name ?? "this person"} count={1} canPay={canPay} /> : null}
         onCompanySearch={({ domain, name }) => {
           setSheet(null);

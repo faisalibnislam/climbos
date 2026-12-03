@@ -9,7 +9,7 @@ import type { FormState } from "./actions";
 export async function addDealNote(_: FormState, fd: FormData): Promise<FormState> {
   const ws = await workspaceBySlug(String(fd.get("slug") ?? ""));
   if (!ws) return { error: "Workspace not found." };
-  if (ws.role === "viewer") return { error: "Viewers can't add notes. Ask an owner or editor." };
+  if (ws.role === "viewer") return { error: "Only people on the team can add notes." };
   const note = String(fd.get("note") ?? "").trim();
   if (!note) return { error: "Write a note first." };
   if (note.length > 2000) return { error: "Keep notes under 2,000 characters." };

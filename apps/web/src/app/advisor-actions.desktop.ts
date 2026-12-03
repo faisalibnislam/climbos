@@ -90,7 +90,7 @@ async function runAndSave(opts: { supabase: Supabase; workspaceId: string; slug:
 /** A new question. */
 export async function askAction(_: FormState, fd: FormData): Promise<FormState> {
   const ws = await editable(fd);
-  if (!ws) return { error: "Only owners and editors can ask climbOS." };
+  if (!ws) return { error: "Only people on the team can ask climbOS." };
   const question = text(fd, "question", MAX_QUESTION_CHARS);
   if (question.length < 10) return { error: "Describe the problem in a sentence or two, for example: bookings are down this month." };
   const supabase = await createClient();
@@ -100,7 +100,7 @@ export async function askAction(_: FormState, fd: FormData): Promise<FormState> 
 /** Answers to climbOS's follow-up questions: a refined answer to the same question. */
 export async function refineAction(_: FormState, fd: FormData): Promise<FormState> {
   const ws = await editable(fd);
-  if (!ws) return { error: "Only owners and editors can ask climbOS." };
+  if (!ws) return { error: "Only people on the team can ask climbOS." };
   const supabase = await createClient();
   const { data: parent } = await supabase
     .from("advisor_questions")
@@ -123,7 +123,7 @@ export async function askAdvisor(slug: string, question: string): Promise<FormSt
   const fd = new FormData();
   fd.set("slug", slug);
   const ws = await editable(fd);
-  if (!ws) return { error: "Only owners and editors can ask climbOS." };
+  if (!ws) return { error: "Only people on the team can ask climbOS." };
   const q = question.trim().slice(0, MAX_QUESTION_CHARS);
   if (q.length < 10) return { error: "Describe the problem in a sentence or two, for example: bookings are down this month." };
   const supabase = await createClient();

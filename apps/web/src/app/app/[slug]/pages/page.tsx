@@ -91,7 +91,7 @@ async function PagesContent({ params, searchParams }: Props) {
             </Section>
           ) : (
             <div className="rounded-card border border-line">
-              <EmptyState icon={<IconLayout />} title="No pages yet" body="When an owner or editor makes a page, it shows here with its views and responses." />
+              <EmptyState icon={<IconLayout />} title="No pages yet" body="When someone on the team makes a page, it shows here with its views and responses." />
             </div>
           )
         ) : (

@@ -20,7 +20,7 @@ const ERRORS: Record<string, string> = {
   "not-configured": "Connecting Google is coming soon.",
   expired: "That took too long. Connect again.",
   cancelled: "Connecting Google was cancelled.",
-  permission: "Only owners and editors can connect services.",
+  permission: "Only people on the team can connect services.",
   "no-refresh": "Google didn't give ongoing access. Connect again and tick every box.",
   google: "Connecting Google didn't work. Try again.",
 };

@@ -19,7 +19,7 @@ import type { FormState } from "./actions";
 /** Deletes a workspace and everything in it. Owners only; they type its name to confirm. */
 export async function deleteWorkspace(_: FormState, fd: FormData): Promise<FormState> {
   const ws = await workspaceBySlug(String(fd.get("slug") ?? ""));
-  if (!ws || ws.role !== "owner") return { error: "Only workspace owners can delete it." };
+  if (!ws || ws.role !== "owner") return { error: "Only an Owner or Admin can delete it." };
   const supabase = await createClient();
   const { error } = await supabase.rpc("delete_workspace", { ws: ws.id, confirm_name: String(fd.get("confirm") ?? "") });
   if (error) {

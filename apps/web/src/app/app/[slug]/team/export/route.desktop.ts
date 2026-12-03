@@ -11,7 +11,7 @@ export type ExportProgress = { done: number; total: number; table: string } | { 
 /** Same checks as the web route (owners only), then the ZIP is downloaded; progress per table, null when done. */
 export async function exportWorkspace(slug: string, onProgress: (p: ExportProgress) => void): Promise<void> {
   const ws = await workspaceBySlug(slug);
-  if (!ws || ws.role !== "owner") return onProgress({ error: "Only workspace owners can export." });
+  if (!ws || ws.role !== "owner") return onProgress({ error: "Only an Owner or Admin can export." });
   const bytes = await buildWorkspaceExport(await createClient(), ws, (done, total, table) => onProgress({ done, total, table }));
   const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: "application/zip" }));
   const a = Object.assign(document.createElement("a"), { href: url, download: `climbos-${slug}-export.zip` });

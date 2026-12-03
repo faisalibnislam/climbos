@@ -136,7 +136,7 @@ async fn run(req: Request) -> Result<Reply, ApiError> {
     let Some(actor) = req.caller.sub().map(str::to_string) else { return Ok(refuse(401, "Please sign in again.")) };
     // May this person use AI here? Asked with their own session before the service role is used.
     if !can_edit(&req.ctx, &req.caller, &ws).await {
-        return Ok(refuse(403, "Only owners and editors can use AI."));
+        return Ok(refuse(403, "Only people on the team can use AI."));
     }
     let (make_model, budget) = deps(&req.ctx);
     let ports = WorkspacePorts::new(req.ctx.clone(), &ws, &actor, make_model);

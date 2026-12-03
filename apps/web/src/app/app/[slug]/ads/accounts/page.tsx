@@ -22,7 +22,7 @@ const ERRORS: Record<string, string> = {
   "google-no-refresh": "Google didn't give climbOS lasting access. Remove climbOS from your Google account's third-party access, then connect again.",
   "google-scope": "Google Ads access wasn't granted. Connect again and allow climbOS to manage your Google Ads campaigns.",
   "google-failed": "We couldn't finish connecting Google Ads. Please try again.",
-  permission: "Only owners and editors can connect ad accounts.",
+  permission: "Only people on the team can connect ad accounts.",
 };
 
 const CONNECTED: Record<string, string> = {

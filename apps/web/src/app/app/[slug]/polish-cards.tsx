@@ -9,7 +9,7 @@ const LIVOFORM_MESSAGES: Record<string, { tone: "good" | "bad"; text: string }> 
   "not-configured": { tone: "bad", text: "Connecting Livoform is coming soon." },
   expired: { tone: "bad", text: "That took too long. Try connecting again." },
   cancelled: { tone: "bad", text: "Connection cancelled." },
-  permission: { tone: "bad", text: "Only owners and editors can connect Livoform." },
+  permission: { tone: "bad", text: "Only people on the team can connect Livoform." },
   error: { tone: "bad", text: "Livoform didn't accept the connection. Try again." },
 };
 

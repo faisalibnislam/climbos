@@ -22,8 +22,8 @@ const str = (fd: FormData, k: string, max = 10_000) => String(fd.get(k) ?? "").s
 async function member(slug: string, need: "editor" | "owner") {
   const ws = await workspaceBySlug(slug);
   if (!ws) return { error: "Workspace not found." as const };
-  if (need === "owner" && ws.role !== "owner") return { error: "Only the workspace owner can change this." as const };
-  if (need === "editor" && ws.role === "viewer") return { error: "Viewers can't change outreach. Ask an owner or editor." as const };
+  if (need === "owner" && ws.role !== "owner") return { error: "Only an Owner or Admin can change this." as const };
+  if (need === "editor" && ws.role === "viewer") return { error: "Only people on the team can change outreach." as const };
   return { ws };
 }
 
@@ -155,7 +155,7 @@ export async function requestBatchApproval(_: FormState, fd: FormData): Promise<
     return { error: message };
   }
   refresh();
-  return { ok: "Sent to Approvals. Nothing is emailed until the workspace owner approves it.", link: `/app/${r.ws.slug}/approvals` };
+  return { ok: "Sent to Approvals. Nothing is emailed until an Owner or Admin approves it.", link: `/app/${r.ws.slug}/approvals` };
 }
 
 export async function cancelBatch(fd: FormData): Promise<void> {

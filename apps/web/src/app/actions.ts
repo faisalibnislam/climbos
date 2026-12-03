@@ -114,7 +114,7 @@ const SHOWN_ON_PAGES = new Set<BusinessField>(["business_name", "sender_name", "
 export async function saveBusinessField(slug: string, field: BusinessField, value: string | string[]): Promise<SaveResult> {
   const ws = await workspaceBySlug(String(slug).slice(0, 60));
   if (!ws) return { error: "Workspace not found." };
-  if (ws.role === "viewer") return { error: "Viewers can't change the business profile." };
+  if (ws.role === "viewer") return { error: "Only people on the team can change the business profile." };
   const str = (max: number) => (typeof value === "string" ? value.trim().slice(0, max) : "");
   const list = () =>
     str(600)
@@ -125,7 +125,7 @@ export async function saveBusinessField(slug: string, field: BusinessField, valu
   const supabase = await createClient();
 
   if (field === "business_name") {
-    if (ws.role !== "owner") return { error: "Only the workspace owner can change the name." };
+    if (ws.role !== "owner") return { error: "Only an Owner or Admin can change the name." };
     const name = str(80);
     if (!name) return { error: "Give your business a name." };
     const { error } = await supabase.from("workspaces").update({ name }).eq("id", ws.id);
@@ -208,7 +208,7 @@ export async function saveBusinessField(slug: string, field: BusinessField, valu
 export async function saveSenderDetails(_: FormState, fd: FormData): Promise<FormState> {
   const ws = await workspaceBySlug(text(fd, "slug", 60));
   if (!ws) return { error: "Workspace not found." };
-  if (ws.role === "viewer") return { error: "Ask an owner or editor to add these details." };
+  if (ws.role === "viewer") return { error: "Only people on the team can add these details." };
   const sender = senderFields(fd);
   if ("error" in sender) return sender;
   if (!sender.postal_address) return { error: "Add your postal address. Every marketing email has to show one." };

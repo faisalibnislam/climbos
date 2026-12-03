@@ -23,7 +23,7 @@ export type SyncState = (NonNullable<FormState> & { requestId?: string }) | unde
  */
 export async function syncCommerce(_: SyncState, fd: FormData): Promise<SyncState> {
   const ws = await workspaceBySlug(text(fd, "slug"));
-  if (!ws || ws.role === "viewer") return { error: "Only owners and editors can sync." };
+  if (!ws || ws.role === "viewer") return { error: "Only people on the team can sync." };
   const id = text(fd, "id");
   const supabase = await createClient();
   const { data: conn } = await supabase
@@ -63,7 +63,7 @@ export async function syncCommerce(_: SyncState, fd: FormData): Promise<SyncStat
 /** Removes a commerce connection and its sealed key. Numbers already synced stay. */
 export async function disconnectCommerce(_: FormState, fd: FormData): Promise<FormState> {
   const ws = await workspaceBySlug(text(fd, "slug"));
-  if (!ws || ws.role === "viewer") return { error: "Only owners and editors can disconnect services." };
+  if (!ws || ws.role === "viewer") return { error: "Only people on the team can disconnect services." };
   const supabase = await createClient();
   const { data: conn } = await supabase.from("connections").select("id, provider").eq("id", text(fd, "id")).eq("workspace_id", ws.id).maybeSingle();
   if (!conn || !isCommerceProvider(conn.provider)) return { error: "Connection not found." };

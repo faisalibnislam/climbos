@@ -13,7 +13,7 @@ import type { FormState } from "./actions";
 export async function saveIntentSettings(_: FormState, fd: FormData): Promise<FormState> {
   const ws = await workspaceBySlug(String(fd.get("slug") ?? ""));
   if (!ws) return { error: "Workspace not found." };
-  if (ws.role === "viewer") return { error: "Viewers can't change buying signal settings." };
+  if (ws.role === "viewer") return { error: "Only people on the team can change buying signal settings." };
   const supabase = await createClient();
   const { data: current } = await supabase.from("intent_settings").select("learned").eq("workspace_id", ws.id).maybeSingle();
   const learned = cleanWeights((current?.learned as { weights?: unknown } | null)?.weights);
@@ -41,7 +41,7 @@ export async function saveIntentSettings(_: FormState, fd: FormData): Promise<Fo
     keywords_in: keywords,
     ai_match_in: fd.get("ai_match") === "on",
   });
-  if (error) return { error: error.message.includes("Only owners") ? error.message : "We couldn't save the signal settings." };
+  if (error) return { error: /^Only /.test(error.message) ? error.message : "We couldn't save the signal settings." };
   refresh();
   return { ok: "Saved. Intent scores were updated." };
 }

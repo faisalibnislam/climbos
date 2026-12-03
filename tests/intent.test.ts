@@ -143,7 +143,7 @@ describe("settings", () => {
     )[0]!.s;
     expect(saved).toMatchObject({ weights: { news: 0.9 }, watch: { funding: false }, keywords: ["HR software", "payroll"] });
     expect((await svc<{ intent_score: number }>("select intent_score from public.companies where id = $1", [c]))[0]!.intent_score).toBe(90);
-    await expect(rows(outsider, "select public.save_intent_settings($1, '{}', '{}', '{}', true)", [ws])).rejects.toThrow(/Only owners and editors/);
+    await expect(rows(outsider, "select public.save_intent_settings($1, '{}', '{}', '{}', true)", [ws])).rejects.toThrow(/Only people on the team/);
     await expect(rows(owner, "select public.save_intent_settings($1, '{\"gossip\":1}', '{}', '{}', true)", [ws])).rejects.toThrow(/Unknown signal weight/);
     expect(await rows(viewer, "select keywords from public.intent_settings")).toEqual([{ keywords: ["HR software", "payroll"] }]);
     expect(await rows(outsider, "select * from public.intent_settings")).toEqual([]);

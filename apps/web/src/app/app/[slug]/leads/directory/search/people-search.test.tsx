@@ -11,6 +11,9 @@ import { PeopleSearch } from "./people-search";
 
 // Enrich (the manual run dialog) is a server action; these tests don't start runs.
 vi.mock("@/app/manual-run-actions", () => ({ startManualRun: async () => ({ error: "not in tests" }), cancelManualRun: async () => ({}) }));
+// The person sheet's Add to list and Add to campaign use People's server actions (person-add-to.test.tsx covers them).
+vi.mock("@/app/leads-enrich-actions", () => ({ addSelectedToList: async () => ({ error: "not in tests" }) }));
+vi.mock("@/app/outreach-campaign-actions", () => ({ addPeople: async () => ({ error: "not in tests" }), createCampaignDraft: async () => ({ error: "not in tests" }) }));
 vi.mock("next/navigation", async (orig) => ({ ...(await orig<object>()), useRouter: () => ({ refresh: () => {}, push: () => {} }) }));
 
 beforeAll(() => {
@@ -231,11 +234,11 @@ describe("Directory people search", () => {
     expect(within(sheet).getByText(p.company!.name!)).toBeTruthy();
   });
 
-  it("lets viewers search but not select or add", async () => {
+  it("lets people without edit rights search but not select or add", async () => {
     setup({ canEdit: false });
     await waitFor(() => expect(rows()).toHaveLength(25));
     expect(screen.queryByRole("checkbox", { name: "Select everyone shown" })).toBeNull();
-    expect(screen.getByText(/Viewers can search/)).toBeTruthy();
+    expect(screen.getByText(/Only people on the team can add people to your leads/)).toBeTruthy();
   });
 });
 

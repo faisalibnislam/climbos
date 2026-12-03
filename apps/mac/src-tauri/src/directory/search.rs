@@ -528,7 +528,7 @@ fn add_matching(dir: &Arc<LocalDirectory>, a: &Value, caller: &Caller) -> RpcRes
     let ws = uuid_arg(a.get("ws")).ok_or_else(|| RpcError::forbidden("Workspace not found."))?;
     require_member(&dir.pg, caller, a.get("ws"))?;
     if !can_edit(&dir.pg, caller, &ws)? {
-        return Err(RpcError::forbidden("Viewers can't add leads. Ask an owner or editor."));
+        return Err(RpcError::forbidden("Only people on the team can add leads."));
     }
     let max = num(a.get("max")).unwrap_or(0.0).floor();
     if !(1.0..=50_000.0).contains(&max) {

@@ -12,7 +12,7 @@ const iso = (d: Date) => d.toISOString().slice(0, 10);
 
 export async function chooseSources(_: FormState, fd: FormData): Promise<FormState> {
   const ws = await workspaceBySlug(String(fd.get("slug") ?? ""));
-  if (!ws || ws.role === "viewer") return { error: "Only owners and editors can change connections." };
+  if (!ws || ws.role === "viewer") return { error: "Only people on the team can change connections." };
   const id = String(fd.get("id") ?? "");
   const supabase = await createClient();
   // Settings come from the stored row, never from the browser: the site and property
@@ -48,7 +48,7 @@ export async function chooseSources(_: FormState, fd: FormData): Promise<FormSta
  */
 export async function disconnectGoogle(_: FormState, fd: FormData): Promise<FormState> {
   const ws = await workspaceBySlug(String(fd.get("slug") ?? ""));
-  if (!ws || ws.role === "viewer") return { error: "Only owners and editors can disconnect Google." };
+  if (!ws || ws.role === "viewer") return { error: "Only people on the team can disconnect Google." };
   const id = String(fd.get("id") ?? "");
   const supabase = await createClient();
   const { data: conn } = await supabase.from("connections").select("id").eq("id", id).eq("workspace_id", ws.id).eq("provider", "google").maybeSingle();
@@ -84,7 +84,7 @@ export async function disconnectGoogle(_: FormState, fd: FormData): Promise<Form
 /** Pulls the last 90 days from Search Console and GA4 into daily facts. */
 export async function syncGoogle(_: FormState, fd: FormData): Promise<FormState> {
   const ws = await workspaceBySlug(String(fd.get("slug") ?? ""));
-  if (!ws || ws.role === "viewer") return { error: "Only owners and editors can sync." };
+  if (!ws || ws.role === "viewer") return { error: "Only people on the team can sync." };
   const id = String(fd.get("id") ?? "");
   const supabase = await createClient();
   const { data: conn } = await supabase.from("connections").select("id, settings").eq("id", id).eq("workspace_id", ws.id).eq("provider", "google").maybeSingle();

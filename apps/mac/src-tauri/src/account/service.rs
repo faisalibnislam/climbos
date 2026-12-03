@@ -95,6 +95,12 @@ impl AuthService {
         }
     }
 
+    /// Whether the service answers at all (any HTTP answer counts). 5 s, like the launch check. Used to tell "nobody is
+    /// signed in" apart from "the service can't be reached" when this Mac has no session.
+    pub async fn reachable(&self) -> bool {
+        self.http.get(format!("{}/", self.base_url)).timeout(Duration::from_secs(5)).send().await.is_ok()
+    }
+
     /// Whether the session is still good (POST /session/check). 5 s: launch mustn't wait long when offline.
     pub async fn check(&self, token: &str) -> Result<Checked, AccountError> {
         let (status, b) = self.call("POST", "/session/check", Some(token), None, Duration::from_secs(5)).await?;

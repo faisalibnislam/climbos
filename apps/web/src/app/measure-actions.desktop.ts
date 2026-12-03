@@ -17,7 +17,7 @@ export const DESKTOP_AS_IS = ["chooseSources"] as const;
 
 export async function disconnectGoogle(_: FormState, fd: FormData): Promise<FormState> {
   const ws = await workspaceBySlug(String(fd.get("slug") ?? ""));
-  if (!ws || ws.role === "viewer") return { error: "Only owners and editors can disconnect Google." };
+  if (!ws || ws.role === "viewer") return { error: "Only people on the team can disconnect Google." };
   const id = String(fd.get("id") ?? "");
   const supabase = await createClient();
   const { data: conn } = await supabase.from("connections").select("id").eq("id", id).eq("workspace_id", ws.id).eq("provider", "google").maybeSingle();
@@ -38,6 +38,6 @@ export async function disconnectGoogle(_: FormState, fd: FormData): Promise<Form
 
 export async function syncGoogle(_: FormState, fd: FormData): Promise<FormState> {
   const ws = await workspaceBySlug(String(fd.get("slug") ?? ""));
-  if (!ws || ws.role === "viewer") return { error: "Only owners and editors can sync." };
+  if (!ws || ws.role === "viewer") return { error: "Only people on the team can sync." };
   return { error: "Syncing Google from the Mac app comes with Google sign-in in the app. Your numbers so far stay here." };
 }
