@@ -33,7 +33,7 @@ pub mod rerank;
 mod topic_parity;
 // --- end native-topics
 pub mod watch_http;
-// --- native-intel-D: watch_signals' rules and writes (not registered yet).
+// --- native-intel-D: watch_signals' rules and writes.
 pub mod ats_boards;
 pub mod tools;
 pub mod watch;
@@ -42,6 +42,41 @@ pub mod watch_task;
 mod watch_signals_parity;
 // --- end native-intel-D
 pub mod words;
+// --- native-intel2: intent_watch's last detectors and watch_signals' reading side (one owner per file).
+pub mod compliance; // intel2-G
+pub mod extract; // intel2-A
+pub mod free_sources; // dispatcher; saves: intel2-C
+pub mod hiring; // intel2-E
+pub mod html; // intel2-A
+pub mod intent_news; // intel2-B
+pub mod job_needs; // intel2-E
+pub mod site_pages; // intel2-F
+pub mod snapshot; // intel2-H
+pub mod src_crtsh; // intel2-C
+pub mod src_dns; // intel2-C
+pub mod src_feeds; // intel2-F
+pub mod src_github; // intel2-G
+pub mod src_gov; // intel2-C
+pub mod src_hn; // intel2-C
+pub mod src_wayback; // intel2-F
+pub mod tech_detect; // intel2-D
+#[cfg(test)]
+mod parity_intel2_a;
+#[cfg(test)]
+mod parity_intel2_b;
+#[cfg(test)]
+mod parity_intel2_c;
+#[cfg(test)]
+mod parity_intel2_d;
+#[cfg(test)]
+mod parity_intel2_e;
+#[cfg(test)]
+mod parity_intel2_f;
+#[cfg(test)]
+mod parity_intel2_g;
+#[cfg(test)]
+mod parity_intel2_h;
+// --- end native-intel2
 // --- native-intel-A: the news, job board, tender and mention watches.
 pub mod boards;
 pub mod feeds;

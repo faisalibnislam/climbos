@@ -158,11 +158,15 @@ fn same(a: &Value, b: &Value) -> bool {
     }
 }
 
+/// The registers' and filings' functions in intent-watch.json.
+const NAMES: &[&str] = &["filerKey", "usStateOf", "parseSecSearch", "pickFiler", "money", "secSearchUrl", "parseFormDXml", "detectSecSignals", "detectDirectorChanges", "detectNpiExpansion", "readRegister", "registerChanges", "officerHash", "parseSecConcept", "readSecFinancials", "ixNumber", "parseIxbrlAccounts", "parseAccountsFilings", "readChFinancials", "financialSignals", "applies", "backoffWeeks", "mayBeUsCompany", "validSecUserAgent", "npiKindFor", "tidyName"];
+
 #[test]
 fn intent_watch_detectors_match_the_typescript() {
     let f = fixture();
     let mut failures = Vec::new();
-    for (name, cases) in f.as_object().unwrap() {
+    // The file also holds native-intel2's detectors (parity_intel2_*.rs check those).
+    for (name, cases) in f.as_object().unwrap().iter().filter(|(n, _)| NAMES.contains(&n.as_str())) {
         for c in cases.as_array().unwrap() {
             let got = run(name, &c["in"]);
             if !same(&got, &c["out"]) {

@@ -21,6 +21,7 @@ pub mod crypto;
 pub mod alert_digest;
 pub mod db;
 pub mod http;
+pub mod pages;
 
 pub mod housekeeping;
 pub mod journeys;
@@ -185,6 +186,8 @@ pub struct TaskCtx {
     pub job: JobInfo,
     pub env: Arc<Env>,
     pub http: Arc<dyn Http>,
+    /// The app's page reader for pages scripts build (pages.rs); None reads plain pages only.
+    pub pages: Option<Arc<dyn pages::PageReader>>,
 }
 
 impl TaskCtx {
@@ -267,6 +270,13 @@ pub const TASKS: &[(&str, TaskFn)] = &[
     // relevance, scores and opportunities, only the stages the change affects.
     ("profile_rerank", intel::rerank::profile_rerank),
     // --- end native-topics
+    // --- native-intel2
+    // The daily site and job-board watch (apps/worker/src/tasks/watch-signals.ts): page changes, hiring, tools,
+    // infrastructure and job posts' needs for the companies people work on.
+    ("watch_signals", intel::snapshot::watch_signals),
+    // Buying signals from public registers, the news and the free public sources (apps/worker/src/tasks/intent-watch.ts).
+    ("intent_watch", intel::intent_watch::intent_watch),
+    // --- end native-intel2
     // The outreach engine's sends (apps/worker/src/outreach/engine.ts sendNext; native-outreach): one email at most per
     // run, only for campaigns whose approval still matches.
     ("outreach_send", outreach::send::outreach_send),
@@ -338,7 +348,7 @@ pub fn register(_r: &mut crate::api::Router) {
 /// HTTP client.
 pub fn ctx_for(job: crate::api::jobs::Job) -> TaskCtx {
     let info = JobInfo { id: job.id.to_string(), kind: job.kind.clone(), queue: job.queue.clone(), key: job.key.clone(), attempts: job.attempts, max_attempts: job.max_attempts };
-    TaskCtx { db: Db::new(job.db.clone()), log: TaskLog::stderr(&job.kind), cancel: Cancel(job.abort.clone()), job: info, env: env(), http: http::app_client() }
+    TaskCtx { db: Db::new(job.db.clone()), log: TaskLog::stderr(&job.kind), cancel: Cancel(job.abort.clone()), job: info, env: env(), http: http::app_client(), pages: pages::page_reader() }
 }
 
 /// The crontab lines of the kinds in [`TASKS`], exactly as apps/worker/src/crontab.ts writes them. Both runners queue
@@ -372,6 +382,10 @@ pub const CRONTAB: &[&str] = &[
     // --- native-topics
     "47 * * * * topic_refresh ?max=1&queue=topics&jobKey=cron_topic_refresh&jobKeyMode=preserve_run_at",
     // --- end native-topics
+    // --- native-intel2
+    "29 4 * * * watch_signals ?max=1&queue=signals&jobKey=cron_watch_signals&jobKeyMode=preserve_run_at",
+    "29 5 * * * intent_watch ?max=1&queue=signals&jobKey=cron_intent_watch&jobKeyMode=preserve_run_at",
+    // --- end native-intel2
     "* * * * * outreach_tick ?max=1&queue=outreach_tick&jobKey=cron_outreach_tick&jobKeyMode=preserve_run_at",
     "37 5 * * * outreach_domains_daily ?max=1&queue=outreach_checks&jobKey=cron_outreach_domains_daily&jobKeyMode=preserve_run_at",
     // --- native-outreach2

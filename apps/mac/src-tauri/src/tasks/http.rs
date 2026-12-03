@@ -2,7 +2,8 @@
 //! - a plain request is the window's `fetch` (the shell's HTTP client: redirects followed, the system's proxy rules);
 //! - a pinned request is `@climbos/platform/pinned-fetch` (net.rs `fetch_pinned`): it connects only to the address
 //!   the caller checked, never follows a redirect and reads at most `max_bytes` of the answer;
-//! - `lookup` is Node's `dns.lookup(host, { all: true, verbatim: true })` (getaddrinfo, as net.rs answers it).
+//! - `lookup` is Node's `dns.lookup(host, { all: true, verbatim: true })` (getaddrinfo, as net.rs answers it);
+//! - `dns_records` is Node's `dns.promises.resolveTxt` / `resolveMx` / … (net.rs `resolve`, hickory over resolv.conf).
 //!
 //! Behind a trait so tests answer with a local fake: no test sends anything anywhere.
 
@@ -71,6 +72,17 @@ pub trait Http: Send + Sync {
     fn send(&self, req: HttpRequest) -> HttpFuture<'_, HttpResponse>;
     /// Every address for a host name, in the system's order.
     fn lookup(&self, host: String) -> HttpFuture<'_, Vec<IpAddr>>;
+    /// DNS records of one type ("MX", "TXT", "CNAME", "A", "AAAA") as net.rs answers them: TXT as arrays of strings
+    /// (one per record, its chunks), MX as `{exchange, priority}`, the rest as strings. The error's message is
+    /// Node's (`queryTXT ENOTFOUND example.com`, `queryMX ENODATA …`), so callers can read its code.
+    fn dns_records(&self, kind: String, name: String) -> HttpFuture<'_, Vec<serde_json::Value>> {
+        Box::pin(async move { Err(HttpError { kind: HttpErrorKind::Failed, message: format!("query{kind} ESERVFAIL {name}") }) })
+    }
+}
+
+/// Node's error code in a DNS error's message (`queryTXT ENOTFOUND example.com` → `ENOTFOUND`).
+pub fn dns_code(e: &HttpError) -> &str {
+    e.message.split_whitespace().nth(1).filter(|c| c.starts_with('E')).unwrap_or("ESERVFAIL")
 }
 
 /// The app's client.
@@ -121,6 +133,20 @@ impl Http for AppHttp {
             Ok(seen)
         })
     }
+
+    fn dns_records(&self, kind: String, name: String) -> HttpFuture<'_, Vec<serde_json::Value>> {
+        Box::pin(async move {
+            match crate::net::resolve(&kind, &name, 5_000, 2).await {
+                Ok(serde_json::Value::Array(records)) => Ok(records),
+                Ok(_) => Ok(Vec::new()),
+                Err(raw) => {
+                    // net.rs errors are JSON `{code, message}`; the message is Node's.
+                    let message = serde_json::from_str::<serde_json::Value>(&raw).ok().and_then(|v| v["message"].as_str().map(str::to_string)).unwrap_or(raw);
+                    Err(HttpError { kind: if message.contains("ETIMEOUT") { HttpErrorKind::Timeout } else { HttpErrorKind::Failed }, message })
+                }
+            }
+        })
+    }
 }
 
 /// Through net.rs `fetch_pinned` (the window's pinned transport), its framed answer unpacked.
@@ -167,16 +193,20 @@ pub mod fake {
 
     type Answer = Box<dyn Fn(&HttpRequest) -> Result<HttpResponse, HttpError> + Send + Sync>;
 
-    /// Records every request and answers with `answer`; names resolve from `dns`.
+    /// Records every request and answers with `answer`; names resolve from `dns`, records (`dns_records`) from `records`.
     pub struct FakeHttp {
         pub sent: Mutex<Vec<HttpRequest>>,
         pub dns: Mutex<Vec<(String, Vec<IpAddr>)>>,
+        /// (type, name, records); a name not listed answers `query<TYPE> ENOTFOUND <name>`.
+        pub records: Mutex<Vec<(String, String, Vec<serde_json::Value>)>>,
+        /// Every (type, name) asked, in order.
+        pub resolved: Mutex<Vec<(String, String)>>,
         answer: Answer,
     }
 
     impl FakeHttp {
         pub fn new(answer: impl Fn(&HttpRequest) -> Result<HttpResponse, HttpError> + Send + Sync + 'static) -> Arc<Self> {
-            Arc::new(FakeHttp { sent: Mutex::new(Vec::new()), dns: Mutex::new(Vec::new()), answer: Box::new(answer) })
+            Arc::new(FakeHttp { sent: Mutex::new(Vec::new()), dns: Mutex::new(Vec::new()), records: Mutex::new(Vec::new()), resolved: Mutex::new(Vec::new()), answer: Box::new(answer) })
         }
         pub fn status(code: u16) -> Arc<Self> {
             Self::new(move |_| Ok(HttpResponse { status: code, headers: vec![], body: br#"{"id":"fake-id"}"#.to_vec() }))
@@ -186,6 +216,10 @@ pub mod fake {
         }
         pub fn requests(&self) -> Vec<HttpRequest> {
             self.sent.lock().unwrap().clone()
+        }
+        /// DNS records for `dns_records` (an empty list answers ENODATA).
+        pub fn set_records(&self, kind: &str, name: &str, records: Vec<serde_json::Value>) {
+            self.records.lock().unwrap().push((kind.into(), name.into(), records));
         }
     }
 
@@ -198,6 +232,17 @@ pub mod fake {
         fn lookup(&self, host: String) -> HttpFuture<'_, Vec<IpAddr>> {
             let found = self.dns.lock().unwrap().iter().find(|(h, _)| *h == host).map(|(_, ips)| ips.clone());
             Box::pin(async move { found.ok_or(HttpError { kind: HttpErrorKind::Failed, message: format!("getaddrinfo ENOTFOUND {host}") }) })
+        }
+        fn dns_records(&self, kind: String, name: String) -> HttpFuture<'_, Vec<serde_json::Value>> {
+            self.resolved.lock().unwrap().push((kind.clone(), name.clone()));
+            let found = self.records.lock().unwrap().iter().find(|(k, n, _)| *k == kind && *n == name).map(|(_, _, r)| r.clone());
+            Box::pin(async move {
+                match found {
+                    Some(r) if !r.is_empty() => Ok(r),
+                    Some(_) => Err(HttpError { kind: HttpErrorKind::Failed, message: format!("query{kind} ENODATA {name}") }),
+                    None => Err(HttpError { kind: HttpErrorKind::Failed, message: format!("query{kind} ENOTFOUND {name}") }),
+                }
+            })
         }
     }
 }

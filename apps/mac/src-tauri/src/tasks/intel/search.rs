@@ -279,16 +279,22 @@ async fn brave(http: &dyn Http, key: &str, kind: Kind, query: &str, now: f64) ->
 const DATAFORSEO_API: &str = "https://api.dataforseo.com/v3";
 
 async fn dfs_call(http: &dyn Http, login: &(String, String), path: &str, body: String) -> Result<Value, String> {
+    dfs_request(http, login, path, Some(body), 45_000).await
+}
+
+/// dfsCall: a POST with a body, else a GET; DataForSEO's refusals and status codes as messages.
+async fn dfs_request(http: &dyn Http, login: &(String, String), path: &str, body: Option<String>, timeout_ms: u64) -> Result<Value, String> {
     use base64::Engine;
     let auth = format!("Basic {}", base64::engine::general_purpose::STANDARD.encode(format!("{}:{}", login.0, login.1)));
+    let post = body.is_some();
     let o = SafeOpts {
-        method: "POST",
+        method: if post { "POST" } else { "GET" },
         headers: vec![("authorization".into(), auth)],
-        body: Some(body),
-        content_type: Some("application/json".into()),
+        body,
+        content_type: post.then(|| "application/json".into()),
         accept: Some("application/json".into()),
         trusted: true,
-        timeout_ms: 45_000,
+        timeout_ms,
         max_bytes: 4_000_000,
         ..Default::default()
     };
@@ -362,6 +368,11 @@ pub fn parse_dataforseo(kind: Kind, task: &Value) -> Vec<Value> {
 }
 
 async fn dataforseo(http: &dyn Http, login: &(String, String), kind: Kind, query: &str) -> Result<Vec<Value>, String> {
+    Ok(dataforseo_live(http, login, kind, query).await?.0)
+}
+
+/// One live DataForSEO search and what DataForSEO says it cost (its `cost`, else the live price).
+async fn dataforseo_live(http: &dyn Http, login: &(String, String), kind: Kind, query: &str) -> Result<(Vec<Value>, f64), String> {
     let path = match kind {
         Kind::Web => "/serp/google/organic/live/regular",
         Kind::News => "/serp/google/news/live/advanced",
@@ -373,7 +384,7 @@ async fn dataforseo(http: &dyn Http, login: &(String, String), kind: Kind, query
         let m = squashed(&task["status_message"]);
         return Err(format!("DataForSEO: {}.", if m.is_empty() { format!("task status {}", super::text_of(&task["status_code"]).unwrap_or_else(|| "undefined".into())) } else { m }));
     }
-    Ok(parse_dataforseo(kind, &task))
+    Ok((parse_dataforseo(kind, &task), json["cost"].as_f64().filter(|c| c.is_finite() && *c >= 0.0).unwrap_or(DATAFORSEO_LIVE_USD)))
 }
 
 async fn dataforseo_get(http: &dyn Http, login: &(String, String), kind: Kind, id: &str) -> Result<Option<Vec<Value>>, String> {
@@ -415,6 +426,104 @@ pub fn urlencoding(s: &str) -> String {
     }
     out
 }
+
+// --- intel2-B: the pieces intent_news.rs builds the news search with the team budget from (additive).
+/// DataForSEO's prices per SERP (web-search.ts): live, and the Standard queue.
+pub const DATAFORSEO_LIVE_USD: f64 = 0.002;
+pub const DATAFORSEO_QUEUED_USD: f64 = 0.0006;
+
+/// One live search through one provider ("serper", "brave" or "dataforseo"): raw results as JSON, and the cost
+/// DataForSEO reported (0 for the others, which aren't in the team's ledger).
+pub async fn provider_live(http: &dyn Http, keys: &SearchKeys, provider: &str, kind: Kind, query: &str, now: f64) -> Result<(Vec<Value>, f64), String> {
+    match provider {
+        "serper" => Ok((serper(http, trim(keys.serper.as_deref().unwrap_or("")), kind, query, now).await?, 0.0)),
+        "brave" => Ok((brave(http, trim(keys.brave.as_deref().unwrap_or("")), kind, query, now).await?, 0.0)),
+        _ => dataforseo_live(http, keys.dataforseo.as_ref().unwrap_or(&(String::new(), String::new())), kind, query).await,
+    }
+}
+
+/// dataForSeoPost: queues up to 100 searches in DataForSEO's Standard queue. Each created query's task id (in the
+/// order first created), and the cost DataForSEO reported (else the queue's price for each created task).
+pub async fn dataforseo_post(http: &dyn Http, login: &(String, String), kind: Kind, queries: &[String]) -> Result<(Vec<(String, String)>, f64), String> {
+    let mut out: Vec<(String, String)> = Vec::new();
+    if queries.is_empty() {
+        return Ok((out, 0.0));
+    }
+    let path = match kind {
+        Kind::Web => "/serp/google/organic/task_post",
+        Kind::News => "/serp/google/news/task_post",
+    };
+    let tasks: Vec<String> = queries
+        .iter()
+        .take(100)
+        .enumerate()
+        .map(|(i, q)| ordered_json(&[("keyword", json!(super::cut(q, 700))), ("location_code", json!(2840)), ("language_code", json!("en")), ("depth", json!(10)), ("tag", json!(i.to_string()))]))
+        .collect();
+    let json = dfs_request(http, login, path, Some(format!("[{}]", tasks.join(","))), 30_000).await?;
+    for (i, t) in json["tasks"].as_array().cloned().unwrap_or_default().iter().enumerate() {
+        let idx = t["data"]["tag"].as_str().filter(|g| !g.is_empty() && g.bytes().all(|b| b.is_ascii_digit())).and_then(|g| g.parse::<usize>().ok()).unwrap_or(i);
+        let (Some(id), Some(q)) = (t["id"].as_str(), queries.get(idx)) else { continue };
+        if crate::tasks::js::number(t.get("status_code")) != 20100.0 {
+            continue;
+        }
+        match out.iter_mut().find(|(k, _)| k == q) {
+            Some(e) => e.1 = id.to_string(),
+            None => out.push((q.clone(), id.to_string())),
+        }
+    }
+    let cost = json["cost"].as_f64().filter(|c| c.is_finite() && *c >= 0.0).unwrap_or(DATAFORSEO_QUEUED_USD * out.len() as f64);
+    Ok((out, cost))
+}
+
+/// dataForSeoGet: a queued task's results, or None while it's still waiting (reading a finished task is free).
+pub async fn dataforseo_task(http: &dyn Http, login: &(String, String), kind: Kind, id: &str) -> Result<Option<Vec<Value>>, String> {
+    let path = match kind {
+        Kind::Web => format!("/serp/google/organic/task_get/regular/{}", urlencoding(id)),
+        Kind::News => format!("/serp/google/news/task_get/advanced/{}", urlencoding(id)),
+    };
+    let json = dfs_request(http, login, &path, None, 30_000).await?;
+    let Some(task) = json["tasks"].as_array().and_then(|t| t.first().cloned()) else { return Ok(None) };
+    let code = crate::tasks::js::number(task.get("status_code"));
+    if code == 40601.0 || code == 40602.0 {
+        return Ok(None);
+    }
+    if code != 20000.0 {
+        let m = squashed(&task["status_message"]);
+        return Err(format!("DataForSEO: {}.", if m.is_empty() { format!("task status {}", super::jn(code)) } else { m }));
+    }
+    Ok(Some(parse_dataforseo(kind, &task)))
+}
+
+impl WebSearch<'_> {
+    /// The providers with keys, in the order they're tried.
+    pub fn provider_ids(&self) -> Vec<&'static str> {
+        self.providers()
+    }
+
+    /// The shared cache's row for a key (`provider`, `kind`, `query`, `value`), while it's fresh.
+    pub async fn cached(&self, key: &str) -> Option<Value> {
+        self.cache_get(key).await
+    }
+
+    /// Saves an answer (`{results}`) or a queued task (`{pending}`) in the shared cache.
+    pub async fn remember(&self, key: &str, kind: Kind, query: &str, provider: &str, value: Value, ttl_secs: f64) {
+        self.cache_set(key, kind, query, provider, value, ttl_secs).await
+    }
+
+    /// Paid searches the workspace may still run (the meter's `left`).
+    pub async fn searches_left_for(&self, purpose: &str) -> Result<f64, DbError> {
+        self.left(purpose).await
+    }
+
+    /// The meter's `record`: one paid search as a web_search_usage row.
+    pub async fn record_use(&self, purpose: &str, provider: &str, kind: Kind, mode: &str) -> Result<(), DbError> {
+        self.db
+            .service_rows("insert into public.web_search_usage (workspace_id, purpose, provider, kind, mode) values ($1, $2, $3, $4, $5)", &[json!(self.workspace), json!(purpose), json!(provider), json!(kind.as_str()), json!(mode)])
+            .await
+            .map(|_| ())
+    }
+}
+// --- end intel2-B
 
 // ---------------------------------------------------------------- the service
 

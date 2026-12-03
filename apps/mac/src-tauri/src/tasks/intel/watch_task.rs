@@ -2,14 +2,16 @@
 //! recordTechFact, tech-gaps.ts recordTechGaps): one company's page snapshots, hiring, tools and signals in one
 //! transaction.
 //!
-//! Not registered yet: the reading side (the site snapshot, the job boards, tool detection, the infrastructure
-//! checks and the job posts' needs) is still TypeScript, so watch_signals stays a window kind.
+//! The job posts' needs (job_needs.rs writeJobNeeds) and the infrastructure reading (infra.rs recordInfra) are
+//! written here too; the reading side and the task loop are in snapshot.rs.
 
 use std::collections::{HashMap, HashSet};
 
 use serde_json::{json, Value};
 
 use super::engine::load_targets;
+use super::infra::{record_infra, InfraTarget, Reading};
+use super::job_needs::{job_posts, rule_job_needs, write_job_needs, JobNeeds, NeedsTarget};
 use super::signals::{insert_signals, mark_checked, IntentContext, SignalDraft};
 use super::tools::{closed_gaps, diff_tools, stack_tech, tech_gap_signals, tool_signals, version_signals, DetectedTool, Outdated, StoredTool, RULESET_VERSION, VERSION_SURE};
 use super::watch::{hiring_signal, match_jobs, new_city_signals, page_change_signal, problem_match_signals, HiringSummary, Job, PageSnapshot};
@@ -43,15 +45,18 @@ pub struct SiteSnapshot {
     pub pages: Vec<PageSnapshot>,
 }
 
-/// What else the watch read for a company (watch-signals.ts WatchExtra, without the infrastructure reading and the
-/// job posts' needs, which aren't ported yet).
+/// What else the watch read for a company (watch-signals.ts WatchExtra).
 #[derive(Default)]
 pub struct WatchExtra<'a> {
     /// The board's roles, when read (matched against the workspace's offer, never stored).
     pub jobs: Option<Vec<Job>>,
     /// The home page's tools; None when the home page wasn't read.
     pub tools: Option<Vec<DetectedTool>>,
+    /// The infrastructure reading, when the home page answered.
+    pub infra: Option<Reading>,
     pub intent: Option<&'a IntentContext>,
+    /// Each post's needs, read before the transaction (prepare_job_needs); without them the rules run here.
+    pub needs: Option<Vec<JobNeeds>>,
 }
 
 /// The hiring read: Some(None) is "read, no board", None is "not read this time" (keep last week's summary).
@@ -95,7 +100,22 @@ pub async fn record_watch(q: &Tx, t: &WatchTarget, snap: Option<&SiteSnapshot>, 
         let url = snap.map(|s| s.url.as_str()).unwrap_or(&t.website);
         signals.extend(record_tools(q, t, tools, Some(url)).await?);
     }
-    let mut added = insert_signals(q, &t.workspace_id, Some(&t.company_id), None, &signals, off).await?;
+    // feat/ai-profiles hook: job posts into needs (public facts and hiring-need signals).
+    let ruled;
+    let needs: &[JobNeeds] = match (&extra.needs, hiring, extra.jobs.as_ref().filter(|j| !j.is_empty())) {
+        (Some(n), _, _) => n,
+        (None, Some(Some(h)), Some(jobs)) => {
+            ruled = rule_job_needs(&job_posts(jobs, &h.provider, &h.board_url), None);
+            &ruled
+        }
+        _ => &[],
+    };
+    let mut added = if needs.is_empty() { Vec::new() } else { write_job_needs(q, &NeedsTarget::of(t), needs, off, None).await? };
+    if let Some(reading) = &extra.infra {
+        let it = InfraTarget { workspace_id: &t.workspace_id, company_id: &t.company_id, domain: t.domain.as_deref(), website: &t.website };
+        signals.extend(record_infra(q, &it, reading.clone()).await?);
+    }
+    added.extend(insert_signals(q, &t.workspace_id, Some(&t.company_id), None, &signals, off).await?);
     if extra.tools.is_some() {
         added.extend(record_tech_gaps(q, &t.workspace_id, &t.company_id, off).await?);
     }
@@ -392,7 +412,7 @@ mod tests {
             let run = || async {
                 let mut q = kit.db().as_service().await.unwrap();
                 let intent = load_intent_context(&q, &ws).await.unwrap();
-                let extra = WatchExtra { jobs: Some(jobs.clone()), tools: Some(tools.clone()), intent: Some(&intent) };
+                let extra = WatchExtra { jobs: Some(jobs.clone()), tools: Some(tools.clone()), intent: Some(&intent), needs: Some(vec![]), ..Default::default() };
                 let added = record_watch(&q, &target, Some(&snap), &Some(Some(hiring.clone())), &extra).await.unwrap();
                 q.commit().await.unwrap();
                 added
