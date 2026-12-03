@@ -141,6 +141,7 @@ export { ConfirmDialog } from "./ui/confirm-dialog";
 export { toast, ToastProvider } from "./ui/toast";
 export { Tooltip, TooltipProvider } from "./ui/tooltip";
 export { Disclosure } from "./ui/disclosure";
+export { StickyBar } from "./ui/sticky-bar";
 export { Tabs } from "./ui/tabs";
 export { LinkTabs } from "./ui/link-tabs";
 export { Segmented, SegmentedLinks, type SegmentedOption } from "./ui/segmented";

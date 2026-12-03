@@ -15,15 +15,22 @@
 :root[data-desktop="mac"] .ui-mac-only { display: block; }
 .ui-titlebar-strip { height: 8px; }
 
+/* Where sticky bars stick (components/ui/sticky-bar.tsx): the page's top on the website, below the strip that
+   drags the window in the app, so no part of a bar sits under it. */
+:root { --sticky-top: 0px; }
+:root[data-desktop="mac"] { --sticky-top: 8px; }
+
 /* No title bar: the window buttons sit over the sidebar's top left, so the sidebar starts below them, and a collapsed
    sidebar (too narrow for them) moves the page panel down instead. In full screen the system shows them on its own bar. */
 @media (min-width: 768px) {
   :root:is([data-desktop="mac"], [data-titlebar="overlay"]) [data-app-sidebar] { padding-top: 44px; }
   :root:is([data-desktop="mac"], [data-titlebar="overlay"]) body:has([data-app-sidebar][data-compact]) [data-app-main] { padding-top: 40px; }
   :root[data-desktop="mac"] body:has([data-app-sidebar][data-compact]) .ui-titlebar-strip { height: 44px; }
+  :root[data-desktop="mac"]:has([data-app-sidebar][data-compact]) { --sticky-top: 44px; }
   :root[data-desktop="mac"][data-fullscreen] [data-app-sidebar] { padding-top: 16px; }
   :root[data-desktop="mac"][data-fullscreen] body:has([data-app-sidebar][data-compact]) [data-app-main] { padding-top: 0; }
   :root[data-desktop="mac"][data-fullscreen] body:has([data-app-sidebar][data-compact]) .ui-titlebar-strip { height: 8px; }
+  :root[data-desktop="mac"][data-fullscreen]:has([data-app-sidebar][data-compact]) { --sticky-top: 8px; }
 }
 
 /* Selected text: a translucent fill of the brand's lime, grey while the window isn't in front (as macOS does). */

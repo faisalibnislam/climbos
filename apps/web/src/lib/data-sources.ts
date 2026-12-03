@@ -261,6 +261,16 @@ export const DATA_SOURCES: DataSource[] = [
   { id: "hacker_news", name: "Hacker News", group: "free", supplies: "Show HN, Launch HN and hiring posts by a company.", switchKey: "source_hacker_news", cost: "Free.", rateLimit: "Algolia's public API.", terms: "Public posts." },
   { id: "phones", name: "Phone number checks", group: "free", supplies: "Checks and formats every phone found (libphonenumber, on this computer).", switchKey: "source_phone_numbers", cost: "Free.", rateLimit: "None (local).", terms: "Open source (Apache 2.0)." },
   { id: "crux", name: "Chrome UX Report", group: "free", supplies: "Real visitors' Core Web Vitals in the growth plan.", switchKey: "source_chrome_ux_report", key: { provider: "crux", required: true, hint: "A Google API key with the Chrome UX Report API." }, cost: "Free with a Google key.", rateLimit: "150 queries a minute.", terms: "Google API terms." },
+  {
+    id: "common_crawl_ranks",
+    name: "Link ranks (Common Crawl)",
+    group: "free",
+    supplies: "Each site's rank in Common Crawl's web graph, in the growth plan and on company pages.",
+    switchKey: "source_common_crawl_ranks",
+    cost: "Free. Each Mac downloads 2.5 GB and keeps about 1.2 GB, a few times a year when a new file comes out.",
+    rateLimit: "Downloads only while the Mac is idle, plugged in and on Wi-Fi or Ethernet; pauses when it's used and resumes where it stopped.",
+    terms: "Common Crawl terms of use; the web graph is free to use with attribution.",
+  },
   { id: "common_crawl", name: "Common Crawl", group: "free", supplies: "An archived copy of a company's site when it's down or blocks our reader.", switchKey: "source_common_crawl", cost: "Free.", rateLimit: "Polite, page by page.", terms: "Common Crawl terms of use." },
 ];
 

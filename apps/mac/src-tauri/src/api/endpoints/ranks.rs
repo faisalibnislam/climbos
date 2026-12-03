@@ -1,9 +1,11 @@
-//! Admin › Settings › Free data sources: Common Crawl's link rank file on this Mac (engine-api.ts `rank-file` and
-//! @climbos/seo cc-ranks.ts `RankStore`), in Rust:
+//! Admin › Data sources › Link ranks (Common Crawl): the rank file on this Mac (engine-api.ts `rank-file` and
+//! @climbos/seo cc-ranks.ts `RankStore`), in Rust. Since 1.5.01 it comes on its own (ranks_auto.rs): each Mac
+//! downloads its own copy while it's idle, plugged in and on Wi-Fi or Ethernet, pauses and resumes with a range, and
+//! swaps in a new release once it's built and checked. The team syncs only the switch and each Mac's status.
 //!
-//!   GET  /__climbos/admin/rank-file          → { available, status }   (Owners and Admins see the real status)
-//!   POST /__climbos/admin/rank-file/download → { ok: "Downloading" }   (switch on, download and index in the background)
-//!   POST /__climbos/admin/rank-file/remove   → { ok: "Removed" }
+//!   GET  /__climbos/admin/rank-file          → { available, switchOn, status, team }   (Owners and Admins)
+//!   POST /__climbos/admin/rank-file/download → { ok: "On" }    (the switch on; each Mac downloads when idle)
+//!   POST /__climbos/admin/rank-file/remove   → { ok: "Off" }   (the switch off; each Mac removes its copy)
 //!
 //! The index is the TypeScript's, byte for byte, in `<data>/commoncrawl/<release>-<level>/` (ranks.bin, ranks.idx,
 //! meta.json) with `current-<level>.json`, `status-<level>.json`, `release-check.json` and the `build-<level>.lock`
@@ -75,8 +77,9 @@ pub fn rank_file_url(release: &str, level: &str) -> String {
 
 /// Turns a gzipped rank file into the index in `out_dir` (cc-ranks.ts buildRankIndex): 256 partition files by the
 /// top byte, then each sorted into ranks.bin with the 65,537 bucket offsets in ranks.idx. `progress(lines, read,
-/// total, partition)`; partition is None while reading.
-pub fn build_index(gz: &Path, out_dir: &Path, release: &str, level: &str, mut progress: impl FnMut(u64, u64, u64, Option<usize>)) -> Result<(u64, u64), String> {
+/// total, partition)`; partition is None while reading. It returns false to stop: then Ok(None), and the folder is
+/// left half built for the caller to delete.
+pub fn build_index(gz: &Path, out_dir: &Path, release: &str, level: &str, mut progress: impl FnMut(u64, u64, u64, Option<usize>) -> bool) -> Result<Option<(u64, u64)>, String> {
     let e = |x: std::io::Error| x.to_string();
     fs::create_dir_all(out_dir).map_err(e)?;
     let tmp = out_dir.join("tmp");
@@ -127,7 +130,9 @@ pub fn build_index(gz: &Path, out_dir: &Path, release: &str, level: &str, mut pr
         count += 1;
         if lines - last > 2_000_000 {
             last = lines;
-            progress(lines, read.load(std::sync::atomic::Ordering::Relaxed), total, None);
+            if !progress(lines, read.load(std::sync::atomic::Ordering::Relaxed), total, None) {
+                return Ok(None);
+            }
         }
     }
     for p in parts.iter_mut() {
@@ -140,7 +145,9 @@ pub fn build_index(gz: &Path, out_dir: &Path, release: &str, level: &str, mut pr
     let mut out = std::io::BufWriter::new(fs::File::create(&bin_tmp).map_err(e)?);
     let mut written: u64 = 0;
     for p in 0..PARTITIONS {
-        progress(lines, total, total, Some(p));
+        if !progress(lines, total, total, Some(p)) {
+            return Ok(None);
+        }
         let path = tmp.join(format!("p{p}"));
         let data = fs::read(&path).map_err(e)?;
         let n = data.len() / TEMP_RECORD;
@@ -172,7 +179,7 @@ pub fn build_index(gz: &Path, out_dir: &Path, release: &str, level: &str, mut pr
     let index_bytes = written * RECORD as u64 + idx.len() as u64;
     let meta = json!({ "version": INDEX_VERSION, "release": release, "level": level, "count": written, "sourceBytes": total, "indexBytes": index_bytes, "builtAt": now_iso() });
     fs::write(out_dir.join("meta.json"), serde_json::to_string_pretty(&meta).unwrap_or_default()).map_err(e)?;
-    Ok((written, index_bytes))
+    Ok(Some((written, index_bytes)))
 }
 
 /// A name's rank in an index folder (the reverse form, "com.acme"), as RankIndex.rankOfReversed reads it (tests and
@@ -267,25 +274,161 @@ fn read_json(path: &Path) -> Option<Value> {
     serde_json::from_str(&fs::read_to_string(path).ok()?).ok()
 }
 
+// ------------------------------------------------------------------------------------------------ Common Crawl
+
+/// The answer to a HEAD request for a rank file.
+#[derive(Debug, Clone, Default)]
+pub struct HeadInfo {
+    pub status: u16,
+    pub length: Option<u64>,
+    pub etag: Option<String>,
+}
+
+/// A (ranged) GET: its status, the body's length as sent, and the body to stream.
+pub struct RangeBody {
+    pub status: u16,
+    pub length: Option<u64>,
+    pub body: Box<dyn Read + Send>,
+}
+
+/// Common Crawl's side, behind a trait so tests answer from memory (`tests::FakeHttp`): no test downloads anything.
+pub trait RankHttp: Send + Sync {
+    /// The web graph page (the release listing).
+    fn get_text(&self, url: &str) -> Result<(u16, String), String>;
+    fn head(&self, url: &str) -> Result<HeadInfo, String>;
+    /// The file from byte `offset` on (`Range: bytes=offset-`, with `If-Range` when a tag is known).
+    fn get_from(&self, url: &str, offset: u64, if_range: Option<&str>) -> Result<RangeBody, String>;
+}
+
+/// The real requests (blocking reqwest; run off the async runtime).
+pub struct WebHttp;
+
+fn header_u64(h: &reqwest::header::HeaderMap, name: &str) -> Option<u64> {
+    h.get(name)?.to_str().ok()?.trim().parse().ok()
+}
+
+impl RankHttp for WebHttp {
+    fn get_text(&self, url: &str) -> Result<(u16, String), String> {
+        let c = reqwest::blocking::Client::builder().timeout(Duration::from_secs(15)).build().map_err(|e| e.to_string())?;
+        let r = c.get(url).header("user-agent", USER_AGENT).send().map_err(|e| e.to_string())?;
+        let status = r.status().as_u16();
+        Ok((status, r.text().unwrap_or_default()))
+    }
+
+    fn head(&self, url: &str) -> Result<HeadInfo, String> {
+        let c = reqwest::blocking::Client::builder().timeout(Duration::from_secs(15)).build().map_err(|e| e.to_string())?;
+        let r = c.head(url).header("user-agent", USER_AGENT).send().map_err(|e| e.to_string())?;
+        let etag = r.headers().get("etag").and_then(|v| v.to_str().ok()).map(str::to_string);
+        Ok(HeadInfo { status: r.status().as_u16(), length: header_u64(r.headers(), "content-length"), etag })
+    }
+
+    fn get_from(&self, url: &str, offset: u64, if_range: Option<&str>) -> Result<RangeBody, String> {
+        // Blocking reqwest applies the timeout to each read, so 60 s without a byte ends the request and the
+        // download resumes from where it got to instead of hanging.
+        let c = reqwest::blocking::Client::builder().connect_timeout(Duration::from_secs(30)).timeout(Duration::from_secs(60)).build().map_err(|e| e.to_string())?;
+        let mut req = c.get(url).header("user-agent", USER_AGENT);
+        if offset > 0 {
+            req = req.header("range", format!("bytes={offset}-"));
+            if let Some(tag) = if_range {
+                req = req.header("if-range", tag);
+            }
+        }
+        let r = req.send().map_err(|e| e.to_string())?;
+        Ok(RangeBody { status: r.status().as_u16(), length: header_u64(r.headers(), "content-length"), body: Box::new(r) })
+    }
+}
+
 // ------------------------------------------------------------------------------------------------ the store
+
+/// Where a run stopped.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Outcome {
+    /// A new index was built, checked and swapped in.
+    Ready,
+    /// Nothing to do: the newest release is here (or was checked this week).
+    UpToDate,
+    /// Another run (this process or another) is on it.
+    Busy,
+    /// Stopped part-way (in use, on battery, a metered network, switched off); the next run resumes.
+    Paused(String),
+    /// Didn't start (the same reasons, or too little disk space).
+    Waiting(String),
+}
+
+/// What a run may do.
+pub struct RunOpts<'a> {
+    /// A reason to stop now, or None to carry on (asked after every read while downloading, and often while indexing).
+    pub gate: &'a dyn Fn() -> Option<String>,
+    /// Free bytes on the disk holding `dir` (None: unknown, the guard lets it go).
+    pub free_bytes: &'a dyn Fn(&Path) -> Option<u64>,
+    /// What must stay free besides: the Directory's 10 GB floor.
+    pub floor: u64,
+    /// Look for a new release even when one was looked for this week.
+    pub force_check: bool,
+}
+
+/// The release being fetched (`pending-<level>.json`), so a paused download resumes without asking again.
+#[derive(Debug, Clone)]
+struct Target {
+    release: String,
+    url: String,
+    length: Option<u64>,
+    etag: Option<String>,
+    started_at: String,
+}
+
+/// Space the index needs while it's built, for a rank file of `gz` bytes: the 256 partition files (12 bytes a name)
+/// and the sorted index (8 bytes a name) next to each other at the peak; 2.5 GB down made 1.2 GB of index.
+pub fn unpack_need(gz: u64) -> u64 {
+    gz / 4 * 5
+}
+
+fn gb(b: u64) -> String {
+    format!("{:.1} GB", b as f64 / 1e9)
+}
+
+fn gb2(b: u64) -> String {
+    format!("{:.2}", b as f64 / 1e9)
+}
+
+/// "1.20 of 2.50 GB, 8.4 MB/s, about 3 min left", and why it's slow when it is.
+pub fn download_detail(got: u64, total: Option<u64>, rate: Option<f64>) -> String {
+    let mut s = match total {
+        Some(t) => format!("Downloading Common Crawl's rank file: {} of {} GB", gb2(got), gb2(t)),
+        None => format!("Downloading Common Crawl's rank file: {} GB", gb2(got)),
+    };
+    if let Some(r) = rate.filter(|r| *r > 0.0) {
+        s.push_str(&format!(", {:.1} MB/s", r / 1e6));
+        if let Some(t) = total {
+            let left = (t.saturating_sub(got) as f64 / r).round() as u64;
+            s.push_str(&if left < 90 { format!(", about {left} s left") } else { format!(", about {} min left", (left + 30) / 60) });
+        }
+        if r < 1e6 {
+            s.push_str(". Slow: Common Crawl is sending under 1 MB/s");
+        }
+    }
+    s
+}
 
 /// The rank file on this Mac (RankStore), at the domain level.
 pub struct RankStore {
     pub dir: PathBuf,
     pub level: &'static str,
-    /// Where the release page and files are (tests point them at a local server).
+    /// Where the release page and files are (tests point them elsewhere).
     pub page_url: String,
     pub data_url: Option<String>,
     /// Waits between retries (tests make them short).
     pub retry_base: Duration,
+    pub http: std::sync::Arc<dyn RankHttp>,
 }
 
-static PREPARING: Mutex<bool> = Mutex::new(false);
+/// Folders a run is working in (this process); another process is kept out by the lock file.
+static PREPARING: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
 
 impl RankStore {
     pub fn for_data(data_dir: &Path) -> RankStore {
         let dir = std::env::var("COMMONCRAWL_DIR").ok().filter(|d| !d.trim().is_empty()).map(PathBuf::from).unwrap_or_else(|| data_dir.join("commoncrawl"));
-        RankStore { dir, level: "domain", page_url: WEBGRAPH_PAGE.into(), data_url: None, retry_base: Duration::from_secs(2) }
+        RankStore { dir, level: "domain", page_url: WEBGRAPH_PAGE.into(), data_url: None, retry_base: Duration::from_secs(2), http: std::sync::Arc::new(WebHttp) }
     }
 
     fn file(&self, name: &str) -> PathBuf {
@@ -324,14 +467,28 @@ impl RankStore {
         Some(Value::Null)
     }
 
-    /// The Admin control's status (RankStore.status).
+    /// The index in use, for the status: release, names, size on disk, when it was built.
+    fn current_summary(&self) -> Option<Value> {
+        let m = self.current_meta()?;
+        Some(json!({ "release": m["release"], "count": m["count"], "indexBytes": m["indexBytes"], "builtAt": m["builtAt"] }))
+    }
+
+    /// The Data sources card's status. While a new release downloads, the one in use is under `current`.
     pub fn status(&self) -> Value {
         let live = read_json(&self.file("status-{level}.json"));
-        let state = |v: &Option<Value>| v.as_ref().and_then(|v| v.get("state")).and_then(Value::as_str).map(str::to_string);
-        if let (Some(s), Some(v)) = (state(&live), &live) {
-            let fresh = v.get("updatedAt").and_then(Value::as_str).and_then(|t| chrono::DateTime::parse_from_rfc3339(t).ok()).is_some_and(|t| now_ms() - t.timestamp_millis() < STALE.as_millis() as i64);
-            if (s == "downloading" || s == "building") && fresh {
+        let state = live.as_ref().and_then(|v| v.get("state")).and_then(Value::as_str).map(str::to_string);
+        let current = self.current_summary();
+        if let (Some(s), Some(v)) = (state.as_deref(), &live) {
+            if s == "off" {
                 return v.clone();
+            }
+            let fresh = v.get("updatedAt").and_then(Value::as_str).and_then(|t| chrono::DateTime::parse_from_rfc3339(t).ok()).is_some_and(|t| now_ms() - t.timestamp_millis() < STALE.as_millis() as i64);
+            if matches!(s, "downloading" | "building" | "checking" | "paused" | "waiting") && fresh {
+                let mut out = v.clone();
+                if let Some(c) = &current {
+                    out["current"] = c.clone();
+                }
+                return out;
             }
         }
         if let Some(meta) = self.current_meta() {
@@ -341,16 +498,25 @@ impl RankStore {
                     out["tookSeconds"] = v["tookSeconds"].clone();
                 }
             }
+            if let Some(at) = read_json(&self.dir.join("release-check.json")).and_then(|c| c["at"].as_i64()).and_then(chrono::DateTime::from_timestamp_millis) {
+                out["checkedAt"] = json!(at.to_rfc3339_opts(chrono::SecondsFormat::Millis, true));
+            }
             return out;
         }
-        if state(&live).as_deref() == Some("failed") {
+        if state.as_deref() == Some("failed") {
             return live.unwrap_or(Value::Null);
         }
         json!({ "state": "missing" })
     }
 
     fn write_status(&self, v: Value) {
+        let _ = fs::create_dir_all(&self.dir);
         let _ = fs::write(self.file("status-{level}.json"), v.to_string());
+    }
+
+    /// The switch is off: the status says so (the files are gone, `remove`).
+    pub fn write_off(&self) {
+        self.write_status(json!({ "state": "off", "updatedAt": now_iso() }));
     }
 
     fn lock_path(&self) -> PathBuf {
@@ -381,7 +547,7 @@ impl RankStore {
 
     /// Deletes the index and any partial download; refused while a download or indexing is under way.
     pub fn remove(&self) -> Result<(), String> {
-        if *PREPARING.lock().unwrap_or_else(|e| e.into_inner()) || self.lock_busy() {
+        if PREPARING.lock().unwrap_or_else(|e| e.into_inner()).contains(&self.dir) || self.lock_busy() {
             return Err("The rank file is being prepared; remove it once that's done.".into());
         }
         let Ok(rd) = fs::read_dir(&self.dir) else { return Ok(()) };
@@ -396,143 +562,333 @@ impl RankStore {
     }
 
     fn find_release(&self) -> String {
-        let got = reqwest::blocking::Client::builder().timeout(Duration::from_secs(15)).build().ok().and_then(|c| c.get(&self.page_url).header("user-agent", USER_AGENT).send().ok()).filter(|r| r.status().is_success()).and_then(|r| r.text().ok());
+        let got = self.http.get_text(&self.page_url).ok().filter(|(s, _)| (200..300).contains(s)).map(|(_, t)| t);
         got.and_then(|html| newest_release(&html)).unwrap_or_else(|| DEFAULT_RELEASE.into())
     }
 
-    /// Downloads the newest release's rank file and indexes it (blocking; run it off the async runtime). Returns at
-    /// once when another process is on it, or when this release is already here (checked at most weekly).
+    fn url_for(&self, release: &str) -> String {
+        match &self.data_url {
+            Some(base) => format!("{base}/{release}/{l}/{release}-{l}-ranks.txt.gz", l = self.level),
+            None => rank_file_url(release, self.level),
+        }
+    }
+
+    fn pending(&self) -> Option<Target> {
+        let p = read_json(&self.file("pending-{level}.json"))?;
+        Some(Target {
+            release: p.get("release")?.as_str()?.to_string(),
+            url: p.get("url")?.as_str()?.to_string(),
+            length: p.get("length").and_then(Value::as_u64),
+            etag: p.get("etag").and_then(Value::as_str).map(str::to_string),
+            started_at: p.get("startedAt").and_then(Value::as_str).map(str::to_string).unwrap_or_else(now_iso),
+        })
+    }
+
+    fn write_pending(&self, t: &Target) {
+        let _ = fs::write(self.file("pending-{level}.json"), json!({ "release": t.release, "url": t.url, "length": t.length, "etag": t.etag, "startedAt": t.started_at }).to_string());
+    }
+
+    fn clear_download(&self, t: &Target) {
+        let gz = self.gz_path(&t.release);
+        let _ = fs::remove_file(PathBuf::from(format!("{}.part", gz.display())));
+        let _ = fs::remove_file(&gz);
+        let _ = fs::remove_file(self.file("pending-{level}.json"));
+    }
+
+    fn gz_path(&self, release: &str) -> PathBuf {
+        self.dir.join(format!("{release}-{}-ranks.txt.gz", self.level))
+    }
+
+    /// Downloads the newest release now, whatever the Mac is doing (the old manual download; tests).
     pub fn download(&self) -> Result<(), String> {
+        let gate = || None;
+        let free = |_: &Path| None;
+        self.run(&RunOpts { gate: &gate, free_bytes: &free, floor: 0, force_check: false }).map(|_| ())
+    }
+
+    /// One go at keeping the rank file current (blocking; run it off the async runtime): looks for a new release at
+    /// most weekly, downloads it (resuming a partial download), builds and checks the index, then swaps it in for
+    /// the old one in one rename and deletes the old one. Stops the moment `gate` gives a reason.
+    pub fn run(&self, o: &RunOpts) -> Result<Outcome, String> {
         {
             let mut busy = PREPARING.lock().unwrap_or_else(|e| e.into_inner());
-            if *busy {
-                return Ok(());
+            if busy.contains(&self.dir) {
+                return Ok(Outcome::Busy);
             }
-            *busy = true;
+            busy.push(self.dir.clone());
         }
-        let out = self.prepare();
-        *PREPARING.lock().unwrap_or_else(|e| e.into_inner()) = false;
+        let out = self.run_inner(o);
+        PREPARING.lock().unwrap_or_else(|e| e.into_inner()).retain(|d| d != &self.dir);
         out
     }
 
-    fn prepare(&self) -> Result<(), String> {
+    fn run_inner(&self, o: &RunOpts) -> Result<Outcome, String> {
         fs::create_dir_all(&self.dir).map_err(|e| e.to_string())?;
         let current = self.current_meta();
-        let checked = read_json(&self.dir.join("release-check.json"));
-        if let (Some(_), Some(c)) = (&current, &checked) {
-            if now_ms() - c.get("at").and_then(Value::as_i64).unwrap_or(0) < RELEASE_CHECK.as_millis() as i64 {
-                return Ok(());
+        let target = match self.pending() {
+            Some(t) => t,
+            None => {
+                let checked = read_json(&self.dir.join("release-check.json"));
+                let checked_lately = checked.as_ref().is_some_and(|c| now_ms() - c.get("at").and_then(Value::as_i64).unwrap_or(0) < RELEASE_CHECK.as_millis() as i64);
+                if current.is_some() && checked_lately && !o.force_check {
+                    return Ok(Outcome::UpToDate);
+                }
+                if let Some(why) = (o.gate)() {
+                    if current.is_none() {
+                        self.write_status(json!({ "state": "waiting", "reason": why, "detail": why, "updatedAt": now_iso() }));
+                    }
+                    return Ok(Outcome::Waiting(why));
+                }
+                let before = read_json(&self.file("status-{level}.json"));
+                self.write_status(json!({ "state": "checking", "percent": null, "detail": "Checking Common Crawl for a new rank file", "updatedAt": now_iso(), "startedAt": now_iso() }));
+                let release = self.find_release();
+                let _ = fs::write(self.dir.join("release-check.json"), json!({ "at": now_ms(), "release": release }).to_string());
+                if current.as_ref().and_then(|m| m["release"].as_str()) == Some(release.as_str()) {
+                    match before {
+                        Some(b) => self.write_status(b),
+                        None => {
+                            let _ = fs::remove_file(self.file("status-{level}.json"));
+                        }
+                    }
+                    return Ok(Outcome::UpToDate);
+                }
+                let url = self.url_for(&release);
+                // Common Crawl's "slow down" answers come to HEAD requests too: waited out like the download's.
+                let mut head = self.http.head(&url).map_err(|e| format!("Couldn't reach Common Crawl: {e}"))?;
+                for attempt in 0..5u32 {
+                    if !(head.status == 429 || head.status >= 500) {
+                        break;
+                    }
+                    if let Some(why) = self.wait_or_stop((self.retry_base * 2u32.pow(attempt)).min(Duration::from_secs(60)), o) {
+                        return Ok(Outcome::Waiting(why));
+                    }
+                    head = self.http.head(&url).map_err(|e| format!("Couldn't reach Common Crawl: {e}"))?;
+                }
+                if head.status == 404 {
+                    return Err(format!("Common Crawl lists {release}, but its rank file isn't there yet; climbOS looks again next week."));
+                }
+                if !(200..300).contains(&head.status) {
+                    return Err(format!("Common Crawl answered {} for the rank file.", head.status));
+                }
+                let t = Target { release, url, length: head.length, etag: head.etag, started_at: now_iso() };
+                self.write_pending(&t);
+                t
             }
-        }
-        let release = self.find_release();
-        let _ = fs::write(self.dir.join("release-check.json"), json!({ "at": now_ms(), "release": release }).to_string());
-        if current.as_ref().and_then(|m| m["release"].as_str()) == Some(release.as_str()) {
-            return Ok(());
-        }
+        };
         if !self.take_lock() {
-            return Ok(());
+            return Ok(Outcome::Busy);
         }
         let started = Instant::now();
-        let started_at = now_iso();
-        let out = self.fetch_and_build(&release, &started_at, current.as_ref());
+        let out = self.fetch_and_build(&target, o, current.as_ref());
         match &out {
-            Ok(()) => {
+            Ok(Outcome::Ready) => {
                 if let Some(m) = self.current_meta() {
-                    self.write_status(json!({ "state": "ready", "release": release, "level": self.level, "count": m["count"], "indexBytes": m["indexBytes"], "builtAt": m["builtAt"], "tookSeconds": started.elapsed().as_secs() }));
+                    self.write_status(json!({ "state": "ready", "release": target.release, "level": self.level, "count": m["count"], "indexBytes": m["indexBytes"], "builtAt": m["builtAt"], "tookSeconds": started.elapsed().as_secs() }));
                 }
             }
-            Err(e) => self.write_status(json!({ "state": "failed", "release": release, "error": e.chars().take(200).collect::<String>(), "updatedAt": now_iso() })),
+            Ok(_) => {}
+            Err(e) => self.write_status(json!({ "state": "failed", "release": target.release, "error": e.chars().take(200).collect::<String>(), "updatedAt": now_iso() })),
         }
         let _ = fs::remove_file(self.lock_path());
         out
     }
 
-    fn fetch_and_build(&self, release: &str, started_at: &str, old: Option<&Value>) -> Result<(), String> {
-        let gz = self.dir.join(format!("{release}-{}-ranks.txt.gz", self.level));
+    fn paused(&self, t: &Target, percent: Option<i64>, detail: String, why: &str) -> Outcome {
+        self.write_status(json!({ "state": "paused", "release": t.release, "percent": percent, "detail": detail, "reason": why, "updatedAt": now_iso(), "startedAt": t.started_at }));
+        Outcome::Paused(why.to_string())
+    }
+
+    /// The disk guard: the rest of the download, unpacking and the Directory's floor must fit.
+    fn disk_short(&self, o: &RunOpts, download_left: u64, gz_total: u64) -> Option<String> {
+        let free = (o.free_bytes)(&self.dir)?;
+        let unpack = unpack_need(gz_total);
+        let need = download_left + unpack + o.floor;
+        (free < need).then(|| {
+            let parts = if download_left > 0 { format!("{} to download, {} to unpack", gb(download_left), gb(unpack)) } else { format!("{} to unpack", gb(unpack)) };
+            format!("Waits for disk space: needs {} free ({parts}, and the Directory's {} reserve); {} free", gb(need), gb(o.floor), gb(free))
+        })
+    }
+
+    fn fetch_and_build(&self, t: &Target, o: &RunOpts, old: Option<&Value>) -> Result<Outcome, String> {
+        let gz = self.gz_path(&t.release);
         if !gz.is_file() {
-            let url = match &self.data_url {
-                Some(base) => format!("{base}/{release}/{l}/{release}-{l}-ranks.txt.gz", l = self.level),
-                None => rank_file_url(release, self.level),
-            };
-            self.fetch_file(&url, &gz, release, started_at)?;
+            if let Some(stop) = self.fetch_file(t, &gz, o)? {
+                return Ok(stop);
+            }
         }
-        let out_name = format!("{release}-{}", self.level);
-        self.write_status(json!({ "state": "building", "release": release, "percent": 0, "detail": "Indexing the rank file", "updatedAt": now_iso(), "startedAt": started_at }));
+        let gz_len = fs::metadata(&gz).map(|m| m.len()).unwrap_or(0);
+        if let Some(why) = (o.gate)() {
+            return Ok(self.paused(t, Some(100), format!("Downloaded; indexing waits: {why}"), &why));
+        }
+        if let Some(why) = self.disk_short(o, 0, gz_len) {
+            self.write_status(json!({ "state": "waiting", "reason": why, "detail": why, "release": t.release, "updatedAt": now_iso() }));
+            return Ok(Outcome::Waiting(why));
+        }
+        let out_name = format!("{}-{}", t.release, self.level);
+        let new_dir = self.dir.join(&out_name);
+        self.write_status(json!({ "state": "building", "release": t.release, "percent": 0, "detail": "Indexing the rank file", "updatedAt": now_iso(), "startedAt": t.started_at }));
         let mut last = Instant::now();
-        build_index(&gz, &self.dir.join(&out_name), release, self.level, |lines, read, total, partition| {
+        let mut stopped: Option<String> = None;
+        let mut pct = 0i64;
+        let built = build_index(&gz, &new_dir, &t.release, self.level, |lines, read, total, partition| {
+            if let Some(why) = (o.gate)() {
+                stopped = Some(why);
+                return false;
+            }
             if last.elapsed() < Duration::from_secs(2) {
-                return;
+                return true;
             }
             last = Instant::now();
             self.touch_lock();
             let (percent, detail) = match partition {
                 None => (if total > 0 { read as f64 / total as f64 * 80.0 } else { 40.0 }, format!("Indexing the rank file: {:.0} million names read", lines as f64 / 1e6)),
-                Some(p) => (80.0 + p as f64 / PARTITIONS as f64 * 20.0, "Sorting the index".to_string()),
+                Some(p) => (80.0 + p as f64 / PARTITIONS as f64 * 20.0, "Sorting the index (the slowest step; it reads and writes about 2 GB)".to_string()),
             };
-            self.write_status(json!({ "state": "building", "release": release, "percent": percent.round() as i64, "detail": detail, "updatedAt": now_iso(), "startedAt": started_at }));
-        })?;
-        fs::write(self.file("current-{level}.json"), json!({ "dir": out_name }).to_string()).map_err(|e| e.to_string())?;
-        // The download isn't needed once indexed; an older release's index goes too.
+            pct = percent.round() as i64;
+            self.write_status(json!({ "state": "building", "release": t.release, "percent": pct, "detail": detail, "updatedAt": now_iso(), "startedAt": t.started_at }));
+            true
+        });
+        let built = match built {
+            Ok(b) => b,
+            Err(e) => {
+                // A broken download can't be indexed: it starts again from nothing next time.
+                let _ = fs::remove_dir_all(&new_dir);
+                self.clear_download(t);
+                return Err(e);
+            }
+        };
+        if built.is_none() {
+            let _ = fs::remove_dir_all(&new_dir);
+            let why = stopped.unwrap_or_else(|| "Stopped".into());
+            return Ok(self.paused(t, Some(pct), format!("Indexing paused (starts over when it resumes): {why}"), &why));
+        }
+        if let Err(e) = verify_index(&new_dir, &t.release) {
+            let _ = fs::remove_dir_all(&new_dir);
+            self.clear_download(t);
+            return Err(e);
+        }
+        // The swap: one rename of the pointer, so lookups see the old index or the new one, never half of either.
+        let pointer = self.file("current-{level}.json");
+        let tmp = self.file("current-{level}.json.tmp");
+        fs::write(&tmp, json!({ "dir": out_name }).to_string()).map_err(|e| e.to_string())?;
+        fs::rename(&tmp, &pointer).map_err(|e| e.to_string())?;
+        // The download isn't needed once indexed; the older release's index goes too.
         let _ = fs::remove_file(&gz);
-        if let Some(old_release) = old.and_then(|m| m["release"].as_str()).filter(|r| *r != release) {
+        let _ = fs::remove_file(self.file("pending-{level}.json"));
+        if let Some(old_release) = old.and_then(|m| m["release"].as_str()).filter(|r| *r != t.release) {
             let _ = fs::remove_dir_all(self.dir.join(format!("{old_release}-{}", self.level)));
         }
-        Ok(())
+        Ok(Outcome::Ready)
     }
 
-    /// Downloads to `<file>.part`, resuming where it stopped; Common Crawl's "slow down" answers are waited out.
-    fn fetch_file(&self, url: &str, file: &Path, release: &str, started_at: &str) -> Result<(), String> {
+    /// Sleeps `d` in quarter seconds, or stops early with the gate's reason.
+    fn wait_or_stop(&self, d: Duration, o: &RunOpts) -> Option<String> {
+        let until = Instant::now() + d;
+        loop {
+            if let Some(why) = (o.gate)() {
+                return Some(why);
+            }
+            let now = Instant::now();
+            if now >= until {
+                return None;
+            }
+            std::thread::sleep((until - now).min(Duration::from_millis(250)));
+        }
+    }
+
+    /// Downloads to `<file>.part`, resuming where it stopped (Range, with If-Range on the file's tag); Common Crawl's
+    /// "slow down" answers are waited out. Some(outcome) when it stopped short (paused, or too little disk space).
+    fn fetch_file(&self, t: &Target, file: &Path, o: &RunOpts) -> Result<Option<Outcome>, String> {
         let part = PathBuf::from(format!("{}.part", file.display()));
-        let client = reqwest::blocking::Client::builder().timeout(None).build().map_err(|e| e.to_string())?;
-        let mut total: u64 = 0;
-        let wait = |attempt: u32| std::thread::sleep((self.retry_base * 2u32.pow(attempt)).min(Duration::from_secs(60)));
-        for attempt in 0..12 {
+        let mut total = t.length;
+        let have0 = fs::metadata(&part).map(|m| m.len()).unwrap_or(0);
+        let size = total.unwrap_or(0);
+        let percent_of = |got: u64, total: Option<u64>| total.filter(|t| *t > 0).map(|t| (got as f64 / t as f64 * 100.0).floor() as i64);
+        if let Some(why) = self.disk_short(o, size.saturating_sub(have0), size) {
+            self.write_status(json!({ "state": "waiting", "reason": why, "detail": why, "release": t.release, "percent": percent_of(have0, total), "updatedAt": now_iso() }));
+            return Ok(Some(Outcome::Waiting(why)));
+        }
+        let mut attempt: u32 = 0;
+        while attempt < 12 {
             let have = fs::metadata(&part).map(|m| m.len()).unwrap_or(0);
-            if total > 0 && have >= total {
+            if let Some(why) = (o.gate)() {
+                return Ok(Some(self.paused(t, percent_of(have, total), format!("Paused at {} of {} GB: {why}", gb2(have), total.map(gb2).unwrap_or_else(|| "?".into())), &why)));
+            }
+            if total.is_some_and(|n| n > 0 && have >= n) {
                 break;
             }
-            let mut req = client.get(url).header("user-agent", USER_AGENT);
-            if have > 0 {
-                req = req.header("range", format!("bytes={have}-"));
-            }
-            let Ok(mut res) = req.send() else {
-                wait(attempt);
-                continue;
+            self.write_status(json!({ "state": "downloading", "release": t.release, "percent": percent_of(have, total), "detail": if have > 0 { format!("Resuming at {} GB", gb2(have)) } else { "Connecting to Common Crawl".to_string() }, "updatedAt": now_iso(), "startedAt": t.started_at }));
+            let backoff = (self.retry_base * 2u32.pow(attempt)).min(Duration::from_secs(60));
+            let retry = |detail: &str, at: u64, total: Option<u64>| {
+                self.write_status(json!({ "state": "downloading", "release": t.release, "percent": percent_of(at, total), "detail": format!("{detail}; trying again in {} s", backoff.as_secs().max(1)), "updatedAt": now_iso(), "startedAt": t.started_at }));
             };
-            let status = res.status().as_u16();
-            if status == 503 || status == 429 || status >= 500 {
-                wait(attempt);
+            let res = match self.http.get_from(&t.url, have, t.etag.as_deref()) {
+                Ok(r) => r,
+                Err(_) => {
+                    retry("Couldn't reach Common Crawl", have, total);
+                    attempt += 1;
+                    if let Some(why) = self.wait_or_stop(backoff, o) {
+                        return Ok(Some(self.paused(t, percent_of(have, total), format!("Paused at {} GB: {why}", gb2(have)), &why)));
+                    }
+                    continue;
+                }
+            };
+            if res.status == 503 || res.status == 429 || res.status >= 500 {
+                retry("Common Crawl asked to slow down", have, total);
+                attempt += 1;
+                if let Some(why) = self.wait_or_stop(backoff, o) {
+                    return Ok(Some(self.paused(t, percent_of(have, total), format!("Paused at {} GB: {why}", gb2(have)), &why)));
+                }
                 continue;
             }
-            if status == 416 {
-                break;
+            if res.status == 416 {
+                if total.is_some_and(|n| have >= n) {
+                    break;
+                }
+                // The range was past the end of a different file: start again.
+                let _ = fs::remove_file(&part);
+                attempt += 1;
+                continue;
             }
-            if status != 200 && status != 206 {
-                return Err(format!("Common Crawl answered {status} for the rank file."));
+            if res.status != 200 && res.status != 206 {
+                return Err(format!("Common Crawl answered {} for the rank file.", res.status));
             }
-            let resumed = status == 206;
-            let length = res.content_length().unwrap_or(0);
-            total = if resumed { have + length } else { length };
+            // 206 continues the partial file; a 200 is the whole file (the server ignored the range, or the file
+            // changed and If-Range sent all of it), so the partial file starts over.
+            let resumed = res.status == 206 && have > 0;
+            let length = res.length;
+            total = match (resumed, length) {
+                (true, Some(l)) => Some(have + l),
+                (false, Some(l)) => Some(l),
+                _ => total,
+            };
             let mut out = fs::OpenOptions::new().create(true).write(true).append(resumed).truncate(!resumed).open(&part).map_err(|e| e.to_string())?;
-            let mut got = if resumed { have } else { 0 };
-            let mut buf = vec![0u8; 1 << 20];
+            let seg_start = if resumed { have } else { 0 };
+            let mut got = seg_start;
+            let mut buf = vec![0u8; 256 * 1024];
+            let began = Instant::now();
             let mut last = Instant::now();
+            let mut body = res.body;
             let mut broke = false;
             loop {
-                match res.read(&mut buf) {
+                match body.read(&mut buf) {
                     Ok(0) => break,
                     Ok(n) => {
                         if out.write_all(&buf[..n]).is_err() {
-                            broke = true;
-                            break;
+                            return Err("Couldn't write the rank file to disk.".into());
                         }
                         got += n as u64;
-                        if last.elapsed() > Duration::from_secs(2) {
+                        // Asked after every read (it's a few memory reads), so using the Mac stops it at once.
+                        if let Some(why) = (o.gate)() {
+                            let _ = out.flush();
+                            return Ok(Some(self.paused(t, percent_of(got, total), format!("Paused at {} of {} GB: {why}", gb2(got), total.map(gb2).unwrap_or_else(|| "?".into())), &why)));
+                        }
+                        if last.elapsed() >= Duration::from_secs(2) {
                             last = Instant::now();
                             self.touch_lock();
-                            let percent = if total > 0 { (got as f64 / total as f64 * 100.0).round() as i64 } else { 0 };
-                            let gb = |b: u64| b as f64 / (1u64 << 30) as f64;
-                            self.write_status(json!({ "state": "downloading", "release": release, "percent": percent, "detail": format!("Downloading Common Crawl's rank file: {:.2} of {:.1} GB", gb(got), gb(total)), "updatedAt": now_iso(), "startedAt": started_at }));
+                            let secs = began.elapsed().as_secs_f64();
+                            let rate = (secs >= 3.0).then(|| (got - seg_start) as f64 / secs);
+                            self.write_status(json!({ "state": "downloading", "release": t.release, "percent": percent_of(got, total), "detail": download_detail(got, total, rate), "bytes": got, "total": total, "updatedAt": now_iso(), "startedAt": t.started_at }));
                         }
                     }
                     Err(_) => {
@@ -541,20 +897,60 @@ impl RankStore {
                     }
                 }
             }
+            let _ = out.flush();
+            drop(out);
             if broke {
-                wait(attempt);
+                if got > have {
+                    attempt = 0; // progress was made: a dropped connection isn't a failed attempt
+                }
+                retry("The connection dropped", got, total);
+                attempt += 1;
+                if let Some(why) = self.wait_or_stop(backoff, o) {
+                    return Ok(Some(self.paused(t, percent_of(got, total), format!("Paused at {} GB: {why}", gb2(got)), &why)));
+                }
                 continue;
             }
-            if total == 0 || fs::metadata(&part).map(|m| m.len()).unwrap_or(0) >= total {
+            if total.is_none() || fs::metadata(&part).map(|m| m.len()).unwrap_or(0) >= total.unwrap_or(0) {
                 break;
             }
+            if got > have {
+                attempt = 0;
+            }
+            attempt += 1;
         }
         let size = fs::metadata(&part).map(|m| m.len()).ok();
-        if size.is_none() || (total > 0 && size.unwrap_or(0) < total) {
-            return Err("The rank file download didn't finish.".into());
+        match (size, total) {
+            (None, _) => return Err("The rank file download didn't finish.".into()),
+            (Some(s), Some(t)) if s != t => return Err(format!("The rank file download didn't finish ({} of {} GB).", gb2(s), gb2(t))),
+            _ => {}
         }
-        fs::rename(&part, file).map_err(|e| e.to_string())
+        fs::rename(&part, file).map_err(|e| e.to_string())?;
+        Ok(None)
     }
+}
+
+/// Checks a freshly built index before it's swapped in: its meta, the bucket table's size and last offset, and the
+/// sorted file's size all agree, and it has names in it.
+pub fn verify_index(dir: &Path, release: &str) -> Result<(), String> {
+    let bad = |why: &str| Err(format!("The new rank index failed its check ({why}); it will be downloaded again."));
+    let Some(meta) = read_json(&dir.join("meta.json")) else { return bad("no meta") };
+    let count = meta.get("count").and_then(Value::as_u64).unwrap_or(0);
+    if meta.get("version").and_then(Value::as_u64) != Some(INDEX_VERSION) || meta.get("release").and_then(Value::as_str) != Some(release) {
+        return bad("meta");
+    }
+    if count == 0 {
+        return bad("no names");
+    }
+    let idx = fs::read(dir.join("ranks.idx")).map_err(|e| e.to_string())?;
+    if idx.len() != (BUCKETS + 1) * 4 {
+        return bad("bucket table");
+    }
+    let last = u32::from_le_bytes(idx[BUCKETS * 4..].try_into().unwrap_or([0; 4])) as u64;
+    let bin = fs::metadata(dir.join("ranks.bin")).map(|m| m.len()).unwrap_or(0);
+    if last != count || bin != count * RECORD as u64 {
+        return bad("sizes");
+    }
+    Ok(())
 }
 
 // ------------------------------------------------------------------------------------------------ the endpoint
@@ -567,33 +963,62 @@ async fn set_switch(ctx: &Ctx, caller: &Caller, on: bool) -> Result<(), ApiError
     ctx.query_as(caller, "select public.admin_set_setting($1, to_jsonb($2::boolean))", &[json!(RANKS_SETTING), json!(on)]).await.map(|_| ())
 }
 
+/// The switch as the team set it: on unless set false (1.5.01: the rank file comes on its own).
+async fn switch_on(ctx: &Ctx) -> bool {
+    ctx.query("select value from public.platform_settings where key = $1", &[json!(RANKS_SETTING)]).await.ok().and_then(|r| r.first().and_then(|r| r.get("value")).cloned()) != Some(json!(false))
+}
+
+/// Every team Mac's own copy, from the capability reports they sync (compute_api.rs adds `ranks`).
+async fn team_copies(ctx: &Ctx) -> Value {
+    let me = crate::runtime::get().and_then(|r| r.team()).map(|t| t.device_id);
+    let rows = ctx
+        .query("select d.device_id, d.name, c.report->'ranks' as ranks, c.updated_at::text as at from climbos_team.devices d left join climbos_team.device_capabilities c using (device_id) order by d.added_at", &[])
+        .await
+        .unwrap_or_default();
+    Value::Array(
+        rows.iter()
+            .map(|r| json!({ "deviceId": r["device_id"], "name": r["name"], "thisMac": me.as_deref().is_some_and(|m| r["device_id"] == json!(m)), "state": r["ranks"]["state"], "release": r["ranks"]["release"], "reportedAt": r["at"] }))
+            .collect(),
+    )
+}
+
 async fn rank_file(req: Request) -> Result<Reply, ApiError> {
     req.caller.signed_in()?;
     let (ctx, caller) = (&req.ctx, &req.caller);
     let admin = is_team_admin(ctx, caller).await;
     let store = RankStore::for_data(&ctx.data_dir);
     if req.method == "GET" {
-        let body = if admin { json!({ "available": true, "status": store.status() }) } else { json!({ "available": false, "status": { "state": "missing" } }) };
-        return Ok(Reply::ok(body));
+        if !admin {
+            return Ok(Reply::ok(json!({ "available": false, "status": { "state": "missing" } })));
+        }
+        let on = switch_on(ctx).await;
+        let mut status = store.status();
+        let off = status["state"] == "off";
+        // The switch changed since the loop last looked: it looks now.
+        if on == off {
+            crate::ranks_auto::nudge();
+        }
+        if on && off {
+            status = json!({ "state": "waiting", "reason": "starting", "detail": "Starting: downloads when this Mac is idle, plugged in and on Wi-Fi or Ethernet" });
+        } else if !on && !off {
+            status = json!({ "state": "off" });
+        }
+        return Ok(Reply::ok(json!({ "available": true, "switchOn": on, "status": status, "team": team_copies(ctx).await })));
     }
     if !admin {
-        return Ok(Reply::message(403, "Only an Owner or Admin can change the rank file."));
+        return Ok(Reply::message(403, "Only an Owner or Admin can change link ranks."));
     }
     match req.path.as_str() {
+        // Turns it on (each Mac downloads on its own idle time) or off (each Mac removes its copy).
         "/__climbos/admin/rank-file/download" => {
             set_switch(ctx, caller, true).await?;
-            // Progress and failures go to the status file the control reads.
-            std::thread::spawn(move || {
-                if let Err(e) = store.download() {
-                    eprintln!("[ranks] {e}");
-                }
-            });
-            Ok(Reply::ok(json!({ "ok": "Downloading" })))
+            crate::ranks_auto::nudge();
+            Ok(Reply::ok(json!({ "ok": "On" })))
         }
         "/__climbos/admin/rank-file/remove" => {
-            store.remove().map_err(|e| ApiError::message(503, e))?;
             set_switch(ctx, caller, false).await?;
-            Ok(Reply::ok(json!({ "ok": "Removed" })))
+            crate::ranks_auto::nudge();
+            Ok(Reply::ok(json!({ "ok": "Off" })))
         }
         _ => Ok(Reply::message(404, "Not found.")),
     }
@@ -611,9 +1036,122 @@ pub fn test_store(dir: &Path, names: &[&str]) -> RankStore {
         writeln!(enc, "{}\t1\t{}\t1\t{n}", i + 1, i + 1).unwrap();
     }
     enc.finish().unwrap();
-    build_index(&gz, &dir.join(format!("{release}-domain")), release, "domain", |_, _, _, _| {}).unwrap();
+    build_index(&gz, &dir.join(format!("{release}-domain")), release, "domain", |_, _, _, _| true).unwrap();
     fs::write(dir.join("current-domain.json"), json!({ "dir": format!("{release}-domain") }).to_string()).unwrap();
-    RankStore { dir: dir.to_path_buf(), level: "domain", page_url: WEBGRAPH_PAGE.into(), data_url: None, retry_base: Duration::from_millis(1) }
+    RankStore { dir: dir.to_path_buf(), level: "domain", page_url: WEBGRAPH_PAGE.into(), data_url: None, retry_base: Duration::from_millis(1), http: std::sync::Arc::new(WebHttp) }
+}
+
+/// Common Crawl from memory for tests: the release page and rank files, with ranges, dropped connections and
+/// "slow down" answers on request, and a log of every request. Nothing leaves the machine.
+#[cfg(test)]
+pub mod fake {
+    use super::*;
+    use std::collections::HashMap;
+    use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+    use std::sync::Arc;
+
+    #[derive(Default)]
+    pub struct FakeHttp {
+        pub page: Mutex<String>,
+        /// url -> (bytes, etag)
+        pub files: Mutex<HashMap<String, (Vec<u8>, String)>>,
+        /// The next N file requests answer 503.
+        pub slow_downs: AtomicUsize,
+        /// The next body ends with an error after this many bytes (a dropped connection), once.
+        pub drop_after: Mutex<Option<u64>>,
+        /// Answer ranges (false: always the whole file, as a server without range support does).
+        pub no_ranges: std::sync::atomic::AtomicBool,
+        /// Body bytes served so far, across requests.
+        pub served: Arc<AtomicU64>,
+        /// "GET page", "HEAD <url>", "GET <url> @<offset>".
+        pub log: Mutex<Vec<String>>,
+    }
+
+    impl FakeHttp {
+        pub fn new() -> Arc<FakeHttp> {
+            Arc::new(FakeHttp::default())
+        }
+        pub fn publish(&self, release: &str, url: &str, body: Vec<u8>) {
+            *self.page.lock().unwrap() = format!("<a href='x'>{release}</a>");
+            self.files.lock().unwrap().insert(url.to_string(), (body, format!("\"{release}\"")));
+        }
+        pub fn log(&self) -> Vec<String> {
+            self.log.lock().unwrap().clone()
+        }
+    }
+
+    struct Body {
+        data: Vec<u8>,
+        at: usize,
+        fail_at: Option<usize>,
+        served: Arc<AtomicU64>,
+    }
+
+    impl Read for Body {
+        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+            if self.fail_at.is_some_and(|f| self.at >= f) {
+                return Err(std::io::Error::new(std::io::ErrorKind::ConnectionReset, "reset"));
+            }
+            let end = self.data.len().min(self.at + buf.len().min(4096)).min(self.fail_at.unwrap_or(usize::MAX));
+            let n = end - self.at;
+            buf[..n].copy_from_slice(&self.data[self.at..end]);
+            self.at = end;
+            self.served.fetch_add(n as u64, Ordering::SeqCst);
+            Ok(n)
+        }
+    }
+
+    impl RankHttp for FakeHttp {
+        fn get_text(&self, url: &str) -> Result<(u16, String), String> {
+            self.log.lock().unwrap().push(format!("GET page {url}"));
+            Ok((200, self.page.lock().unwrap().clone()))
+        }
+        fn head(&self, url: &str) -> Result<HeadInfo, String> {
+            self.log.lock().unwrap().push(format!("HEAD {url}"));
+            Ok(match self.files.lock().unwrap().get(url) {
+                Some((b, tag)) => HeadInfo { status: 200, length: Some(b.len() as u64), etag: Some(tag.clone()) },
+                None => HeadInfo { status: 404, length: None, etag: None },
+            })
+        }
+        fn get_from(&self, url: &str, offset: u64, if_range: Option<&str>) -> Result<RangeBody, String> {
+            self.log.lock().unwrap().push(format!("GET {url} @{offset}"));
+            if self.slow_downs.load(Ordering::SeqCst) > 0 {
+                self.slow_downs.fetch_sub(1, Ordering::SeqCst);
+                return Ok(RangeBody { status: 503, length: Some(0), body: Box::new(std::io::empty()) });
+            }
+            let Some((bytes, tag)) = self.files.lock().unwrap().get(url).cloned() else {
+                return Ok(RangeBody { status: 404, length: Some(0), body: Box::new(std::io::empty()) });
+            };
+            let ranged = offset > 0 && !self.no_ranges.load(Ordering::SeqCst) && if_range.is_none_or(|t| t == tag);
+            let (status, data) = if ranged { (206, bytes[offset as usize..].to_vec()) } else { (200, bytes) };
+            let fail_at = self.drop_after.lock().unwrap().take().map(|n| n as usize);
+            Ok(RangeBody { status, length: Some(data.len() as u64), body: Box::new(Body { data, at: 0, fail_at, served: self.served.clone() }) })
+        }
+    }
+
+    /// A gzipped rank file naming `names` (reverse form) 1, 2, 3…, padded with `filler` more names.
+    pub fn rank_file(names: &[&str], filler: usize) -> Vec<u8> {
+        let mut e = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::none());
+        e.write_all(b"#harmonicc_pos\t#harmonicc_val\t#pr_pos\t#pr_val\t#host_rev\n").unwrap();
+        for (i, n) in names.iter().enumerate() {
+            writeln!(e, "{}\t1\t{}\t1\t{n}", i + 1, i + 1).unwrap();
+        }
+        for i in 0..filler {
+            writeln!(e, "{}\t1\t{}\t1\tcom.filler{i}", names.len() + i + 1, names.len() + i + 1).unwrap();
+        }
+        e.finish().unwrap()
+    }
+
+    /// A store in a fresh folder that asks `http` for everything.
+    pub fn store(name: &str, http: Arc<FakeHttp>) -> RankStore {
+        let dir = std::env::temp_dir().join(format!("climbos-ranks-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        RankStore { dir, level: "domain", page_url: "https://cc.test/web-graphs".into(), data_url: Some("https://cc.test/data".into()), retry_base: Duration::from_millis(1), http }
+    }
+
+    pub fn url(release: &str) -> String {
+        format!("https://cc.test/data/{release}/domain/{release}-domain-ranks.txt.gz")
+    }
 }
 
 #[cfg(test)]
@@ -649,7 +1187,7 @@ mod tests {
         let lines: Vec<String> = (1..=5000).map(|i| format!("{i}\t1.0\t{i}\t0.1\tcom.site{i}")).collect();
         let gz = dir.join("r.gz");
         gz_file(&gz, &lines);
-        let (count, bytes) = build_index(&gz, &dir.join("idx"), "cc-main-test", "domain", |_, _, _, _| {}).unwrap();
+        let (count, bytes) = build_index(&gz, &dir.join("idx"), "cc-main-test", "domain", |_, _, _, _| true).unwrap().unwrap();
         assert_eq!(count, 5000);
         assert_eq!(bytes, 5000 * 8 + (BUCKETS as u64 + 1) * 4);
         assert_eq!(rank_of_reversed(&dir.join("idx"), "com.site1"), Some(1));
@@ -693,7 +1231,7 @@ mod tests {
                 let _ = s.write_all(&reply);
             }
         });
-        let store = RankStore { dir: dir.join("cc"), level: "domain", page_url: format!("http://127.0.0.1:{port}/page"), data_url: Some(format!("http://127.0.0.1:{port}/data")), retry_base: Duration::from_millis(10) };
+        let store = RankStore { dir: dir.join("cc"), level: "domain", page_url: format!("http://127.0.0.1:{port}/page"), data_url: Some(format!("http://127.0.0.1:{port}/data")), retry_base: Duration::from_millis(10), http: std::sync::Arc::new(WebHttp) };
         assert_eq!(store.status(), json!({ "state": "missing" }));
         store.download().unwrap();
         let st = store.status();
@@ -720,5 +1258,163 @@ mod tests {
         assert_eq!(store.status(), json!({ "state": "missing" }));
         assert_eq!(store.lookup("x7.com"), None);
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    // ---------------------------------------------------------------- 1.5.01: automatic, resumable, kept current
+
+    use super::fake::{rank_file, store as fake_store, url, FakeHttp};
+    use std::sync::atomic::Ordering;
+
+    fn opts<'a>(gate: &'a dyn Fn() -> Option<String>, free: &'a dyn Fn(&Path) -> Option<u64>) -> RunOpts<'a> {
+        RunOpts { gate, free_bytes: free, floor: 10_000_000_000, force_check: false }
+    }
+    const PLENTY: Option<u64> = Some(1_000_000_000_000);
+
+    #[test]
+    fn a_dropped_connection_resumes_with_a_range() {
+        let http = FakeHttp::new();
+        let body = rank_file(&["com.acme"], 20_000);
+        http.publish("cc-main-2026-jan-feb-mar", &url("cc-main-2026-jan-feb-mar"), body.clone());
+        *http.drop_after.lock().unwrap() = Some(body.len() as u64 / 3);
+        http.slow_downs.store(1, Ordering::SeqCst);
+        let s = fake_store("resume", http.clone());
+        let (go, free) = (|| None, |_: &Path| PLENTY);
+        assert_eq!(s.run(&opts(&go, &free)).unwrap(), Outcome::Ready);
+        let gets: Vec<String> = http.log().into_iter().filter(|l| l.starts_with("GET https")).collect();
+        let third = body.len() / 3;
+        // A "slow down", then the whole file from 0 dropping a third of the way, then the rest from there.
+        assert_eq!(gets, vec![format!("GET {} @0", url("cc-main-2026-jan-feb-mar")), format!("GET {} @0", url("cc-main-2026-jan-feb-mar")), format!("GET {} @{third}", url("cc-main-2026-jan-feb-mar"))]);
+        assert_eq!(http.served.load(Ordering::SeqCst), body.len() as u64, "no byte is downloaded twice");
+        assert_eq!(s.lookup("acme.com").unwrap()["rank"], json!(1));
+        assert!(!s.file("pending-{level}.json").exists() && !s.gz_path("cc-main-2026-jan-feb-mar").exists());
+        let _ = fs::remove_dir_all(&s.dir);
+    }
+
+    #[test]
+    fn using_the_mac_pauses_and_idle_resumes_where_it_stopped() {
+        let http = FakeHttp::new();
+        let body = rank_file(&["com.acme"], 20_000);
+        let r = "cc-main-2026-jan-feb-mar";
+        http.publish(r, &url(r), body.clone());
+        let s = fake_store("pause", http.clone());
+        let served = http.served.clone();
+        let half = body.len() as u64 / 2;
+        // Someone touches the keyboard halfway through.
+        let in_use = move || (served.load(Ordering::SeqCst) >= half).then(|| "Waits until the Mac is idle".to_string());
+        let free = |_: &Path| PLENTY;
+        let got = s.run(&opts(&in_use, &free)).unwrap();
+        assert_eq!(got, Outcome::Paused("Waits until the Mac is idle".into()));
+        let part = PathBuf::from(format!("{}.part", s.gz_path(r).display()));
+        let kept = fs::metadata(&part).unwrap().len();
+        assert!(kept >= half && kept < body.len() as u64, "the partial download is kept ({kept} of {})", body.len());
+        let st = s.status();
+        assert_eq!((st["state"].clone(), st["reason"].clone()), (json!("paused"), json!("Waits until the Mac is idle")));
+        assert!(st["detail"].as_str().unwrap().starts_with("Paused at"), "{st}");
+        assert!(st["percent"].as_i64().unwrap() >= 50);
+        // Idle again: it carries on from the partial file, without asking Common Crawl for the release again.
+        let go = || None;
+        assert_eq!(s.run(&opts(&go, &free)).unwrap(), Outcome::Ready);
+        let log = http.log();
+        assert_eq!(log.iter().filter(|l| l.starts_with("GET page")).count(), 1);
+        assert_eq!(log.last().unwrap(), &format!("GET {} @{kept}", url(r)));
+        assert_eq!(s.status()["state"], json!("ready"));
+        let _ = fs::remove_dir_all(&s.dir);
+    }
+
+    #[test]
+    fn a_new_release_downloads_beside_the_old_one_and_swaps_in() {
+        let http = FakeHttp::new();
+        let (a, b) = ("cc-main-2026-jan-feb-mar", "cc-main-2026-sep-oct-nov");
+        http.publish(a, &url(a), rank_file(&["com.acme", "com.beta"], 100));
+        let s = fake_store("swap", http.clone());
+        let (go, free) = (|| None, |_: &Path| PLENTY);
+        assert_eq!(s.run(&opts(&go, &free)).unwrap(), Outcome::Ready);
+        assert_eq!(s.lookup("beta.com").unwrap()["rank"], json!(2));
+        // Checked this week: no request at all.
+        let before = http.log().len();
+        assert_eq!(s.run(&opts(&go, &free)).unwrap(), Outcome::UpToDate);
+        assert_eq!(http.log().len(), before);
+        // Common Crawl publishes a new file; the weekly check finds it.
+        http.publish(b, &url(b), rank_file(&["com.beta", "com.acme"], 20_000));
+        let served = http.served.clone();
+        let start = served.load(Ordering::SeqCst);
+        let stop_soon = move || (served.load(Ordering::SeqCst) > start + 50_000).then(|| "Waits for power (pauses on battery)".to_string());
+        let o = RunOpts { gate: &stop_soon, free_bytes: &free, floor: 0, force_check: true };
+        assert!(matches!(s.run(&o).unwrap(), Outcome::Paused(_)));
+        // While the new one is half there, the old index still answers, and the status shows both.
+        assert_eq!(s.lookup("beta.com").unwrap()["release"], json!(a));
+        let st = s.status();
+        assert_eq!((st["state"].clone(), st["release"].clone(), st["current"]["release"].clone()), (json!("paused"), json!(b), json!(a)));
+        assert_eq!(s.run(&opts(&go, &free)).unwrap(), Outcome::Ready);
+        assert_eq!(s.lookup("beta.com").unwrap(), json!({ "source": "Common Crawl", "release": b, "level": "domain", "name": "beta.com", "rank": 1, "of": 20_002, "topPercent": 0.005 }));
+        assert!(!s.dir.join(format!("{a}-domain")).exists(), "the old index is deleted after the swap");
+        assert!(!s.file("current-{level}.json.tmp").exists());
+        assert!(!s.gz_path(b).exists() && !s.file("pending-{level}.json").exists());
+        assert_eq!(s.status()["release"], json!(b));
+        let _ = fs::remove_dir_all(&s.dir);
+    }
+
+    #[test]
+    fn a_broken_file_never_replaces_the_index_in_use() {
+        let http = FakeHttp::new();
+        let (a, b) = ("cc-main-2026-jan-feb-mar", "cc-main-2026-sep-oct-nov");
+        http.publish(a, &url(a), rank_file(&["com.acme"], 10));
+        let s = fake_store("broken", http.clone());
+        let (go, free) = (|| None, |_: &Path| PLENTY);
+        s.run(&opts(&go, &free)).unwrap();
+        let mut junk = rank_file(&["com.acme"], 1000);
+        junk.truncate(junk.len() / 2);
+        http.publish(b, &url(b), junk);
+        let o = RunOpts { gate: &go, free_bytes: &free, floor: 0, force_check: true };
+        assert!(s.run(&o).is_err());
+        assert_eq!(s.lookup("acme.com").unwrap()["release"], json!(a));
+        assert_eq!(s.status()["state"], json!("ready"), "the index in use still shows");
+        assert!(!s.file("pending-{level}.json").exists() && !s.gz_path(b).exists(), "a broken download starts again from nothing");
+        assert!(verify_index(&s.dir.join(format!("{a}-domain")), a).is_ok());
+        assert!(verify_index(&s.dir.join(format!("{a}-domain")), b).is_err());
+        let _ = fs::remove_dir_all(&s.dir);
+    }
+
+    #[test]
+    fn too_little_disk_space_waits_and_says_why() {
+        let http = FakeHttp::new();
+        let r = "cc-main-2026-jan-feb-mar";
+        let body = rank_file(&["com.acme"], 100);
+        http.publish(r, &url(r), body.clone());
+        let s = fake_store("disk", http.clone());
+        let go = || None;
+        let tight = |_: &Path| Some(9_000_000_000u64);
+        let got = s.run(&opts(&go, &tight)).unwrap();
+        let Outcome::Waiting(why) = got else { panic!("{got:?}") };
+        assert!(why.starts_with("Waits for disk space: needs 10.0 GB free") && why.contains("the Directory's 10.0 GB reserve") && why.ends_with("9.0 GB free"), "{why}");
+        assert!(http.log().iter().all(|l| !l.starts_with("GET https")), "nothing downloads");
+        let st = s.status();
+        assert_eq!((st["state"].clone(), st["reason"].clone()), (json!("waiting"), json!(why)));
+        // Space freed: it goes.
+        let free = |_: &Path| PLENTY;
+        assert_eq!(s.run(&opts(&go, &free)).unwrap(), Outcome::Ready);
+        assert_eq!(unpack_need(2_500_000_000), 3_125_000_000);
+        let _ = fs::remove_dir_all(&s.dir);
+    }
+
+    #[test]
+    fn waiting_before_anything_is_here_says_why() {
+        let http = FakeHttp::new();
+        http.publish("cc-main-2026-jan-feb-mar", &url("cc-main-2026-jan-feb-mar"), rank_file(&["com.acme"], 10));
+        let s = fake_store("wait", http.clone());
+        let metered = || Some("Waits for Wi-Fi or Ethernet (this network is metered or a hotspot)".to_string());
+        let free = |_: &Path| PLENTY;
+        assert!(matches!(s.run(&opts(&metered, &free)).unwrap(), Outcome::Waiting(_)));
+        assert!(http.log().is_empty(), "not even the release check on a metered network");
+        assert_eq!(s.status()["state"], json!("waiting"));
+        let _ = fs::remove_dir_all(&s.dir);
+    }
+
+    #[test]
+    fn download_details_say_what_is_slow() {
+        assert_eq!(download_detail(1_200_000_000, Some(2_500_000_000), Some(8_400_000.0)), "Downloading Common Crawl's rank file: 1.20 of 2.50 GB, 8.4 MB/s, about 3 min left");
+        assert_eq!(download_detail(2_400_000_000, Some(2_500_000_000), Some(5_000_000.0)), "Downloading Common Crawl's rank file: 2.40 of 2.50 GB, 5.0 MB/s, about 20 s left");
+        assert!(download_detail(0, Some(2_500_000_000), Some(400_000.0)).ends_with("Slow: Common Crawl is sending under 1 MB/s"));
+        assert_eq!(download_detail(5_000_000, None, None), "Downloading Common Crawl's rank file: 0.01 GB");
     }
 }

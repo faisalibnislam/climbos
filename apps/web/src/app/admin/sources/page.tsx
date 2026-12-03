@@ -11,6 +11,9 @@ import { BooleanSetting, NumberSetting } from "../settings/setting-fields";
 import { MentionCapInput } from "./mention-cap";
 import { RunNow, SourceRunsProvider } from "./run-now";
 import { SourcesFilter } from "./sources-filter";
+import { RankFileStatus } from "./rank-file-status";
+import { rankFileState } from "../rank-file-actions";
+import type { RankFileState } from "@/lib/rank-file";
 
 export const metadata: Metadata = { title: "Data sources" };
 
@@ -92,7 +95,7 @@ function KeySlot({ source, secret, canChange }: { source: DataSource; secret: Ad
   );
 }
 
-function SourceRow({ s, data, settings, keys, canChange }: { s: DataSource; data: DataSourcesData; settings: Map<string, unknown>; keys: Map<string, AdminSecret>; canChange: boolean }) {
+function SourceRow({ s, data, settings, keys, canChange, rankFile }: { s: DataSource; data: DataSourcesData; settings: Map<string, unknown>; keys: Map<string, AdminSecret>; canChange: boolean; rankFile: RankFileState }) {
   const switchOn = s.switchKey ? settings.get(s.switchKey) !== false : true;
   const secret = s.key ? keys.get(s.key.provider) : undefined;
   const state = sourceState(s, { switchOn, hasKey: Boolean(secret), status: data.status });
@@ -111,6 +114,8 @@ function SourceRow({ s, data, settings, keys, canChange }: { s: DataSource; data
         </div>
         {s.switchKey ? <BooleanSetting settingKey={s.switchKey} value={switchOn} label={`${s.name} on`} disabled={!canChange} /> : null}
       </div>
+      {/* Link ranks: this Mac's copy and every team Mac's, downloaded on idle time (no button; the switch is all). */}
+      {s.id === "common_crawl_ranks" ? <RankFileStatus initial={rankFile} /> : null}
       <KeySlot source={s} secret={secret} canChange={canChange} />
       {RUN_TASK[s.id] ? (
         <RunNow sourceId={s.id} name={s.name} canChange={canChange} blocked={runBlocked(s, { switchOn, hasKey: Boolean(secret), running: null })} />
@@ -134,7 +139,7 @@ function SourceRow({ s, data, settings, keys, canChange }: { s: DataSource; data
 
 async function Sources() {
   // A failure (including a Member, refused by admin_data_sources) throws to admin/error.tsx.
-  const [data, settingsRows, secrets, canChange, runs] = await Promise.all([getDataSources(), getSettings(), listSecrets(), isOwner(), getSourceRuns()]);
+  const [data, settingsRows, secrets, canChange, runs, rankFile] = await Promise.all([getDataSources(), getSettings(), listSecrets(), isOwner(), getSourceRuns(), rankFileState()]);
   const settings = new Map(settingsRows.map((s) => [s.key, s.value]));
   const keys = keysByProvider(secrets);
   const groups: SourceGroup[] = ["paid", "intel", "free"];
@@ -143,18 +148,18 @@ async function Sources() {
     <SourceRunsProvider initial={runs}>
       <SourcesFilter nav={[...groups.map((g) => ({ id: `sources-${g}`, label: GROUP_TITLE[g] })), { id: "sources-caps", label: "Monthly caps" }, { id: "sources-mentions", label: "Daily search caps" }]}>
         {groups.map((g) => (
-          <div key={g} id={`sources-${g}`} data-filter-section className="scroll-mt-28">
+          <div key={g} id={`sources-${g}`} data-filter-section className="scroll-mt-[calc(var(--sticky-top)+7.5rem)]">
             <Section title={GROUP_TITLE[g]} card flush>
               <ul className="flex flex-col divide-y divide-line">
                 {DATA_SOURCES.filter((s) => s.group === g).map((s) => (
-                  <SourceRow key={s.id} s={s} data={data} settings={settings} keys={keys} canChange={canChange} />
+                  <SourceRow key={s.id} s={s} data={data} settings={settings} keys={keys} canChange={canChange} rankFile={rankFile} />
                 ))}
               </ul>
             </Section>
           </div>
         ))}
 
-        <div id="sources-caps" data-filter-section className="scroll-mt-28">
+        <div id="sources-caps" data-filter-section className="scroll-mt-[calc(var(--sticky-top)+7.5rem)]">
         <Section title="Monthly caps" description="Paid lookups and cloud AI stop for the month once a cap is reached." card flush>
           <ul className="flex flex-col divide-y divide-line">
             <li className="flex flex-wrap items-center justify-between gap-3 px-4 py-4" data-filter-text="DataForSEO monthly cap dollars spend budget paid">
@@ -186,7 +191,7 @@ async function Sources() {
         </Section>
         </div>
 
-        <div id="sources-mentions" data-filter-section className="scroll-mt-28">
+        <div id="sources-mentions" data-filter-section className="scroll-mt-[calc(var(--sticky-top)+7.5rem)]">
         <Section title="Reddit and LinkedIn searches a day" description="Each workspace's daily cap for mention searches, inside its monthly search cap." card flush>
           <ul className="flex flex-col divide-y divide-line">
             {data.mention_caps.map((w) => (

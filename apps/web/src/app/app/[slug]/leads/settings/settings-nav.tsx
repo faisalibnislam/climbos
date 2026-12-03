@@ -6,7 +6,7 @@
 // Searching matches a section's own words (titles, labels, help) and its keywords.
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { inputClass } from "@/components/ui";
+import { StickyBar, inputClass } from "@/components/ui";
 import { IconSearch } from "@/components/icons";
 
 export type SettingsNavItem = { id: string; label: string };
@@ -88,7 +88,7 @@ export function LeadsSettingsNav({ nav, children }: { nav: SettingsNavItem[]; ch
 
   return (
     <div ref={root} className="flex flex-col gap-section">
-      <div ref={bar} className="sticky top-0 z-10 -mx-1 flex flex-col gap-2 border-b border-line bg-surface px-1 pb-2 pt-2">
+      <StickyBar ref={bar}>
         <div className="flex items-center gap-2">
           <span className="relative flex max-w-md flex-1 items-center">
             <IconSearch aria-hidden className="pointer-events-none absolute left-3 size-4 text-fg-3" />
@@ -128,7 +128,7 @@ export function LeadsSettingsNav({ nav, children }: { nav: SettingsNavItem[]; ch
             );
           })}
         </nav>
-      </div>
+      </StickyBar>
       {searching && matching === 0 ? (
         <p className="text-meta text-fg-2">
           No settings match “{query.trim()}”.{" "}

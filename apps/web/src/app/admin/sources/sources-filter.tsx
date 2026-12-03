@@ -6,7 +6,7 @@
 // hides what's already on the page.
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { inputClass } from "@/components/ui";
+import { StickyBar, inputClass } from "@/components/ui";
 
 export type SourcesNavItem = { id: string; label: string };
 
@@ -55,7 +55,7 @@ export function SourcesFilter({ nav, children }: { nav: SourcesNavItem[]; childr
         const first = sections.find((s) => seen.get(s.id) && s.style.display !== "none");
         if (first) setActive(first.id);
       },
-      { rootMargin: "-96px 0px -55% 0px" },
+      { rootMargin: "-160px 0px -55% 0px" },
     );
     sections.forEach((s) => observer.observe(s));
     return () => observer.disconnect();
@@ -84,7 +84,7 @@ export function SourcesFilter({ nav, children }: { nav: SourcesNavItem[]; childr
 
   return (
     <div ref={root} className="flex flex-col gap-section">
-      <div className="sticky top-0 z-10 -mx-1 flex flex-col gap-2 bg-bg px-1 pb-2 pt-1">
+      <StickyBar>
         <div className="flex items-center gap-2">
           <input
             ref={input}
@@ -122,7 +122,7 @@ export function SourcesFilter({ nav, children }: { nav: SourcesNavItem[]; childr
             );
           })}
         </nav>
-      </div>
+      </StickyBar>
       {searching && total === 0 ? (
         <p className="text-meta text-fg-2">
           No sources match “{query.trim()}”.{" "}

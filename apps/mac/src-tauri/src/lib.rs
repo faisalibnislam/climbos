@@ -59,6 +59,7 @@ pub mod compute_api;
 mod error_tracking;
 pub mod native_models;
 pub mod query;
+pub mod ranks_auto;
 pub mod search;
 // --- end native-models slice ---
 
@@ -346,6 +347,8 @@ pub fn run() {
                 Some(data) => postgres::install(app.handle(), data.clone(), move |app: &AppHandle| {
                     runtime::install(app, data.clone());
                     api::jobs::start_app_runner();
+                    // Common Crawl's link ranks: this Mac's own copy, fetched on its idle time (ranks_auto.rs).
+                    ranks_auto::start(data.clone());
                     native_models::start(app, data);
                 }),
                 None => eprintln!("climbOS has no data folder."),
