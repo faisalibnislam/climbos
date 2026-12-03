@@ -340,7 +340,7 @@ pub async fn call(s: &DbServices, area: &str, verb: &str, args: Vec<Value>, prog
             Ok(Value::Null)
         }
         ("outreach", "requestApproval") => {
-            let r = s.user_rows("select public.request_outreach_approval($1) as id", &[a0.clone()]).await?;
+            let r = s.user_rows("select public.request_outreach_approval($1) as id", std::slice::from_ref(&a0)).await?;
             Ok(json!({ "approvalId": r.first().map(|x| x["id"].clone()).unwrap_or(Value::Null) }))
         }
         ("outreach", "companyFacts") => company_facts(s, &ids(&a0)).await,

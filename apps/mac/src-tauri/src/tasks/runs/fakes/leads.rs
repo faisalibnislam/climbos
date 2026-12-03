@@ -348,7 +348,9 @@ fn answer(w: &mut FakeWorld, area: &str, verb: &str, args: &[Value], events: &mu
         }
         ("partners", "createReferralLink") => {
             let id = w.id();
-            let code = format!("{}-{}", sc::s(&a0, "prefix"), &id[id.len() - 4..]);
+            // The scenarios' code: the prefix and the link's number (runs-parity/leads.ts patches testing.ts's fake the
+            // same way, as its own takes the end of an id from a counter shared by every test).
+            let code = format!("{}-{:04}", sc::s(&a0, "prefix"), w.list("links").len() + 1);
             let url = format!("https://climbos.app/l/{code}");
             w.list_mut("links").push(json!({ "id": id, "partnerId": a0["partnerId"], "code": code, "url": url }));
             json!({ "id": id, "code": code, "url": url })

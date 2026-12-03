@@ -171,9 +171,12 @@ pub async fn draft_email(input: &Value, model: Arc<dyn Model>) -> Outcome {
         Ok(g) => g,
         Err(e) => return Outcome::Failed { reason: format!("call failed: {e}"), usage: TokenUsage::default(), failure: Failure::ProviderError },
     };
-    let parsed = g.object.as_ref().filter(|o| o["subject"].is_string() && o["body"].is_string());
-    let Some(parsed) = parsed else {
-        return Outcome::Failed { reason: "answer didn't match".into(), usage: g.usage, failure: Failure::Rejected };
+    // The AI SDK's Output.object throws (a provider error) when the answer isn't the schema's object.
+    let Some(object) = g.object.as_ref() else {
+        return Outcome::Failed { reason: "call failed: No object generated: could not parse the response.".into(), usage: TokenUsage::default(), failure: Failure::ProviderError };
+    };
+    let Some(parsed) = Some(object).filter(|o| o["subject"].is_string() && o["body"].is_string()) else {
+        return Outcome::Failed { reason: "call failed: No object generated: response did not match schema.".into(), usage: TokenUsage::default(), failure: Failure::ProviderError };
     };
     match check_draft(parsed, input) {
         Ok(draft) => Outcome::Ok { output: draft, usage: g.usage },

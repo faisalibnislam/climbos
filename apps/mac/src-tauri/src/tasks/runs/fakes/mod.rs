@@ -36,7 +36,7 @@ pub fn run_info() -> RunInfo {
 }
 
 /// The fixed clock of the scenarios (2026-11-30T12:00:00Z, testing.ts's "now").
-pub const NOW_MS: f64 = 1_764_504_000_000.0;
+pub const NOW_MS: f64 = 1_796_040_000_000.0;
 
 pub struct FakeWorld {
     /// Each area's state by fakeWorld's field names.

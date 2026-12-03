@@ -11,7 +11,7 @@ import { fakeWorld, RUN } from "../../../../../packages/runs/src/testing";
 import type { PlanFacts, RunServices } from "../../../../../packages/runs/src/types";
 import { plural, joined, quoted } from "../../../../../packages/runs/src/actions/define";
 import { cleanText } from "../../../../../packages/runs/src/schemas";
-import { seedLeads, snapshotLeads } from "./leads";
+import { patchLeads, seedLeads, snapshotLeads } from "./leads";
 import { seedJourneys, snapshotJourneys } from "./journeys";
 import { seedPages, snapshotPages } from "./pages";
 import { seedSite, snapshotSite } from "./site";
@@ -72,7 +72,7 @@ export function numberIds(v: unknown): unknown {
 }
 
 /** Services that record each call as [method, args] (functions left out). */
-function recording(services: RunServices, calls: unknown[]): RunServices {
+export function recording(services: RunServices, calls: unknown[]): RunServices {
   const out: Record<string, unknown> = {};
   for (const [area, value] of Object.entries(services)) {
     if (typeof value === "function") {
@@ -82,7 +82,7 @@ function recording(services: RunServices, calls: unknown[]): RunServices {
       };
     } else if (value && typeof value === "object") {
       const group: Record<string, unknown> = {};
-      for (const [name, fn] of Object.entries(value as Record<string, unknown>)) {
+      for (const [name, fn] of Object.entries(value as unknown as Record<string, unknown>)) {
         group[name] =
           typeof fn === "function"
             ? (...args: unknown[]) => {
@@ -101,9 +101,21 @@ function recording(services: RunServices, calls: unknown[]): RunServices {
 export function world(seed: Seed): Fake {
   const s = { ...seed };
   const f = fakeWorld({ ...seedLeads(s), ...seedJourneys(s), ...seedContent(s) });
+  patchLeads(f);
   seedPages(f, s);
   seedSite(f, s);
   return f;
+}
+
+/** Each area's view of the world after a run. */
+export function snapshotWorld(f: Fake): Record<string, unknown> {
+  const w: Record<string, unknown> = {};
+  snapshotLeads(f, w);
+  snapshotJourneys(f, w);
+  snapshotPages(f, w);
+  snapshotSite(f, w);
+  snapshotContent(f, w);
+  return w;
 }
 
 export type ScenarioInput = { playbook: string; params: unknown; seed?: Seed; stored?: unknown; run?: { scheduled?: boolean; recommendationId?: string } };
@@ -118,12 +130,7 @@ export async function scenario(i: ScenarioInput) {
   const run = { ...RUN, ...(i.run?.scheduled !== undefined ? { scheduled: i.run.scheduled } : {}), ...(i.run?.recommendationId ? { recommendationId: i.run.recommendationId } : {}) };
   try {
     const r = await executeRun(recipe, i.params, run, i.stored ?? null, { services, store: f.store, now: () => new Date(NOW) });
-    const w: Record<string, unknown> = {};
-    snapshotLeads(f, w);
-    snapshotJourneys(f, w);
-    snapshotPages(f, w);
-    snapshotSite(f, w);
-    snapshotContent(f, w);
+    const w = snapshotWorld(f);
     return numberIds({
       status: r.status,
       error: r.status === "failed" ? r.error : null,
