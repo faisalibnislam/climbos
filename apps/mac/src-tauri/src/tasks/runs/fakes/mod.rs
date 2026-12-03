@@ -171,15 +171,16 @@ pub fn number_ids(v: &Value) -> Value {
     walk(v, &mut HashMap::new())
 }
 
-/// JSON as the comparisons see it: nulls left out of objects (JSON.stringify drops undefined, Rust writes null) and
-/// whole numbers as integers.
+/// JSON as the comparisons see it: nulls left out of objects (JSON.stringify drops undefined, Rust writes null),
+/// whole numbers as integers and other numbers to 12 significant digits.
 pub fn canonical(v: &Value) -> Value {
     match v {
         Value::Object(o) => Value::Object(o.iter().filter(|(_, x)| !x.is_null()).map(|(k, x)| (k.clone(), canonical(x))).collect()),
         Value::Array(a) => Value::Array(a.iter().map(canonical).collect()),
         Value::Number(n) => match n.as_f64() {
             Some(f) if f.fract() == 0.0 && f.abs() < 9.0e15 => json!(f as i64),
-            Some(f) => json!(f),
+            // serde_json reads a fixture's floats to within an ulp or two (no float_roundtrip), so compare 12 digits.
+            Some(f) => json!(format!("{f:.12e}").parse::<f64>().unwrap_or(f)),
             None => v.clone(),
         },
         other => other.clone(),

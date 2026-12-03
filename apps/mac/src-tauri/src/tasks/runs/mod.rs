@@ -28,9 +28,11 @@ mod pages_parity;
 #[cfg(test)]
 mod parity_tests;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 #[cfg(test)]
 mod journeys_tests;
+#[cfg(test)]
+mod site_parity_tests;
 
 use std::sync::Arc;
 
