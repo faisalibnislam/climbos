@@ -187,27 +187,33 @@ pub async fn playbook_run_with(ctx: &TaskCtx, payload: &Value, services_for: Opt
             cancel: ctx.cancel.clone(),
         };
         let params = row.get("params").cloned().unwrap_or(Value::Null);
-        match execute_run(recipe, &params, &info, stored.as_ref(), &deps).await {
-            Ok(ExecuteResult::Stopped(_)) => {
-                let mut q = ctx.db.as_service().await?;
-                q.query("update public.playbook_runs set status = 'queued', updated_at = now() where id = $1 and status = 'running'", &[json!(id)]).await?;
-                q.query("select public.enqueue_playbook_job($1)", &[json!(id)]).await?;
-                q.commit().await?;
-                Ok(json!({ "run_id": id, "status": "queued" }))
+        // Everything from here is the TypeScript's try: anything that fails (the database, a recipe that doesn't fit)
+        // fails the run, its credits come back, and the request fails for good.
+        let outcome: Result<Value, String> = async {
+            match execute_run(recipe, &params, &info, stored.as_ref(), &deps).await? {
+                ExecuteResult::Stopped(_) => {
+                    let mut q = ctx.db.as_service().await.map_err(|e| e.message)?;
+                    q.query("update public.playbook_runs set status = 'queued', updated_at = now() where id = $1 and status = 'running'", &[json!(id)]).await.map_err(|e| e.message)?;
+                    q.query("select public.enqueue_playbook_job($1)", &[json!(id)]).await.map_err(|e| e.message)?;
+                    q.commit().await.map_err(|e| e.message)?;
+                    Ok(json!({ "run_id": id, "status": "queued" }))
+                }
+                result => {
+                    let status = result.status();
+                    let error = match &result {
+                        ExecuteResult::Failed(_, e) => Some(e.clone()),
+                        _ => None,
+                    };
+                    finish(&ctx.db, &id, status, Some(result.state().to_json()), error.as_deref()).await.map_err(|e| e.message)?;
+                    ctx.log.info("playbook run step finished", Some(json!({ "run_id": id, "status": status, "playbook": key })));
+                    Ok(json!({ "run_id": id, "status": status }))
+                }
             }
-            Ok(result) => {
-                let status = result.status();
-                let error = match &result {
-                    ExecuteResult::Failed(_, e) => Some(e.clone()),
-                    _ => None,
-                };
-                finish(&ctx.db, &id, status, Some(result.state().to_json()), error.as_deref()).await?;
-                ctx.log.info("playbook run step finished", Some(json!({ "run_id": id, "status": status, "playbook": key })));
-                Ok(json!({ "run_id": id, "status": status }))
-            }
+        }
+        .await;
+        match outcome {
+            Ok(v) => Ok(v),
             Err(message) => {
-                // Anything the engine didn't catch (the database, a recipe that doesn't fit): the run fails, its
-                // credits come back.
                 let _ = finish(&ctx.db, &id, "failed", None, Some(&schemas::slice(&message, 500))).await;
                 Err(ReqError::permanent(message))
             }

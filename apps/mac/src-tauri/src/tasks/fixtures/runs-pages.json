@@ -1515,7 +1515,8 @@
     "credits": 0,
     "aiCredits": 0,
     "seconds": 2,
-    "text": "Keep the new drafts unpublished, to publish yourself"
+    "text": "Keep the new drafts unpublished, to publish yourself",
+    "approval": false
    }
   },
   {
@@ -8036,6 +8037,25 @@
     "status": "done",
     "waiting": null,
     "world": {
+     "adAlerts": {
+      "email": false,
+      "push": true
+     },
+     "adCap": null,
+     "batches": [],
+     "companies": [],
+     "contacts": [],
+     "copies": [],
+     "deals": [],
+     "drafts": [],
+     "enriched": [],
+     "experiments": [],
+     "journeyDrafts": [],
+     "journeys": [],
+     "links": [],
+     "lists": [],
+     "pages": [],
+     "partners": [],
      "pm": {
       "approvals": [
        {
@@ -8326,6 +8346,15 @@
         "views30": 20
        }
       ]
+     },
+     "posts": [],
+     "site": {
+      "audits": 0,
+      "landing": [],
+      "log": [],
+      "publishRequests": [],
+      "searchQueries": [],
+      "titleInputs": 0
      }
     }
    }
@@ -8834,6 +8863,25 @@
     "status": "done",
     "waiting": null,
     "world": {
+     "adAlerts": {
+      "email": false,
+      "push": true
+     },
+     "adCap": null,
+     "batches": [],
+     "companies": [],
+     "contacts": [],
+     "copies": [],
+     "deals": [],
+     "drafts": [],
+     "enriched": [],
+     "experiments": [],
+     "journeyDrafts": [],
+     "journeys": [],
+     "links": [],
+     "lists": [],
+     "pages": [],
+     "partners": [],
      "pm": {
       "approvals": [
        {
@@ -9116,6 +9164,15 @@
         "views30": 20
        }
       ]
+     },
+     "posts": [],
+     "site": {
+      "audits": 0,
+      "landing": [],
+      "log": [],
+      "publishRequests": [],
+      "searchQueries": [],
+      "titleInputs": 0
      }
     }
    }
@@ -9606,6 +9663,25 @@
     "status": "done",
     "waiting": null,
     "world": {
+     "adAlerts": {
+      "email": false,
+      "push": true
+     },
+     "adCap": null,
+     "batches": [],
+     "companies": [],
+     "contacts": [],
+     "copies": [],
+     "deals": [],
+     "drafts": [],
+     "enriched": [],
+     "experiments": [],
+     "journeyDrafts": [],
+     "journeys": [],
+     "links": [],
+     "lists": [],
+     "pages": [],
+     "partners": [],
      "pm": {
       "approvals": [],
       "drafts": [
@@ -9843,6 +9919,15 @@
         "views30": 20
        }
       ]
+     },
+     "posts": [],
+     "site": {
+      "audits": 0,
+      "landing": [],
+      "log": [],
+      "publishRequests": [],
+      "searchQueries": [],
+      "titleInputs": 0
      }
     }
    }
@@ -10479,6 +10564,25 @@
     "status": "done",
     "waiting": null,
     "world": {
+     "adAlerts": {
+      "email": false,
+      "push": true
+     },
+     "adCap": null,
+     "batches": [],
+     "companies": [],
+     "contacts": [],
+     "copies": [],
+     "deals": [],
+     "drafts": [],
+     "enriched": [],
+     "experiments": [],
+     "journeyDrafts": [],
+     "journeys": [],
+     "links": [],
+     "lists": [],
+     "pages": [],
+     "partners": [],
      "pm": {
       "approvals": [
        {
@@ -10765,6 +10869,15 @@
         "views30": 20
        }
       ]
+     },
+     "posts": [],
+     "site": {
+      "audits": 0,
+      "landing": [],
+      "log": [],
+      "publishRequests": [],
+      "searchQueries": [],
+      "titleInputs": 0
      }
     }
    }
@@ -11362,6 +11475,25 @@
     "status": "done",
     "waiting": null,
     "world": {
+     "adAlerts": {
+      "email": false,
+      "push": true
+     },
+     "adCap": null,
+     "batches": [],
+     "companies": [],
+     "contacts": [],
+     "copies": [],
+     "deals": [],
+     "drafts": [],
+     "enriched": [],
+     "experiments": [],
+     "journeyDrafts": [],
+     "journeys": [],
+     "links": [],
+     "lists": [],
+     "pages": [],
+     "partners": [],
      "pm": {
       "approvals": [
        {
@@ -11606,6 +11738,15 @@
         "views30": 20
        }
       ]
+     },
+     "posts": [],
+     "site": {
+      "audits": 0,
+      "landing": [],
+      "log": [],
+      "publishRequests": [],
+      "searchQueries": [],
+      "titleInputs": 0
      }
     }
    }
@@ -12201,6 +12342,25 @@
     "status": "done",
     "waiting": null,
     "world": {
+     "adAlerts": {
+      "email": false,
+      "push": true
+     },
+     "adCap": null,
+     "batches": [],
+     "companies": [],
+     "contacts": [],
+     "copies": [],
+     "deals": [],
+     "drafts": [],
+     "enriched": [],
+     "experiments": [],
+     "journeyDrafts": [],
+     "journeys": [],
+     "links": [],
+     "lists": [],
+     "pages": [],
+     "partners": [],
      "pm": {
       "approvals": [
        {
@@ -12445,6 +12605,15 @@
         "views30": 20
        }
       ]
+     },
+     "posts": [],
+     "site": {
+      "audits": 0,
+      "landing": [],
+      "log": [],
+      "publishRequests": [],
+      "searchQueries": [],
+      "titleInputs": 0
      }
     }
    }
@@ -13082,6 +13251,25 @@
     "status": "done",
     "waiting": null,
     "world": {
+     "adAlerts": {
+      "email": false,
+      "push": true
+     },
+     "adCap": null,
+     "batches": [],
+     "companies": [],
+     "contacts": [],
+     "copies": [],
+     "deals": [],
+     "drafts": [],
+     "enriched": [],
+     "experiments": [],
+     "journeyDrafts": [],
+     "journeys": [],
+     "links": [],
+     "lists": [],
+     "pages": [],
+     "partners": [],
      "pm": {
       "approvals": [
        {
@@ -13337,6 +13525,15 @@
         "views30": 20
        }
       ]
+     },
+     "posts": [],
+     "site": {
+      "audits": 0,
+      "landing": [],
+      "log": [],
+      "publishRequests": [],
+      "searchQueries": [],
+      "titleInputs": 0
      }
     }
    }
@@ -13640,6 +13837,25 @@
     "status": "done",
     "waiting": null,
     "world": {
+     "adAlerts": {
+      "email": false,
+      "push": true
+     },
+     "adCap": null,
+     "batches": [],
+     "companies": [],
+     "contacts": [],
+     "copies": [],
+     "deals": [],
+     "drafts": [],
+     "enriched": [],
+     "experiments": [],
+     "journeyDrafts": [],
+     "journeys": [],
+     "links": [],
+     "lists": [],
+     "pages": [],
+     "partners": [],
      "pm": {
       "approvals": [],
       "drafts": [],
@@ -13782,6 +13998,15 @@
         "views30": 20
        }
       ]
+     },
+     "posts": [],
+     "site": {
+      "audits": 0,
+      "landing": [],
+      "log": [],
+      "publishRequests": [],
+      "searchQueries": [],
+      "titleInputs": 0
      }
     }
    }
@@ -14225,11 +14450,39 @@
     "status": "done",
     "waiting": null,
     "world": {
+     "adAlerts": {
+      "email": false,
+      "push": true
+     },
+     "adCap": null,
+     "batches": [],
+     "companies": [],
+     "contacts": [],
+     "copies": [],
+     "deals": [],
+     "drafts": [],
+     "enriched": [],
+     "experiments": [],
+     "journeyDrafts": [],
+     "journeys": [],
+     "links": [],
+     "lists": [],
+     "pages": [],
+     "partners": [],
      "pm": {
       "approvals": [],
       "drafts": [],
       "inspected": [],
       "landing": []
+     },
+     "posts": [],
+     "site": {
+      "audits": 0,
+      "landing": [],
+      "log": [],
+      "publishRequests": [],
+      "searchQueries": [],
+      "titleInputs": 0
      }
     }
    }
@@ -14655,11 +14908,39 @@
      "value": 45
     },
     "world": {
+     "adAlerts": {
+      "email": false,
+      "push": true
+     },
+     "adCap": null,
+     "batches": [],
+     "companies": [],
+     "contacts": [],
+     "copies": [],
+     "deals": [],
+     "drafts": [],
+     "enriched": [],
+     "experiments": [],
+     "journeyDrafts": [],
+     "journeys": [],
+     "links": [],
+     "lists": [],
+     "pages": [],
+     "partners": [],
      "pm": {
       "approvals": [],
       "drafts": [],
       "inspected": [],
       "landing": []
+     },
+     "posts": [],
+     "site": {
+      "audits": 0,
+      "landing": [],
+      "log": [],
+      "publishRequests": [],
+      "searchQueries": [],
+      "titleInputs": 0
      }
     }
    }
@@ -15199,11 +15480,39 @@
     "status": "done",
     "waiting": null,
     "world": {
+     "adAlerts": {
+      "email": false,
+      "push": true
+     },
+     "adCap": null,
+     "batches": [],
+     "companies": [],
+     "contacts": [],
+     "copies": [],
+     "deals": [],
+     "drafts": [],
+     "enriched": [],
+     "experiments": [],
+     "journeyDrafts": [],
+     "journeys": [],
+     "links": [],
+     "lists": [],
+     "pages": [],
+     "partners": [],
      "pm": {
       "approvals": [],
       "drafts": [],
       "inspected": [],
       "landing": []
+     },
+     "posts": [],
+     "site": {
+      "audits": 0,
+      "landing": [],
+      "log": [],
+      "publishRequests": [],
+      "searchQueries": [],
+      "titleInputs": 0
      }
     }
    }
@@ -15364,11 +15673,39 @@
     "status": "done",
     "waiting": null,
     "world": {
+     "adAlerts": {
+      "email": false,
+      "push": true
+     },
+     "adCap": null,
+     "batches": [],
+     "companies": [],
+     "contacts": [],
+     "copies": [],
+     "deals": [],
+     "drafts": [],
+     "enriched": [],
+     "experiments": [],
+     "journeyDrafts": [],
+     "journeys": [],
+     "links": [],
+     "lists": [],
+     "pages": [],
+     "partners": [],
      "pm": {
       "approvals": [],
       "drafts": [],
       "inspected": [],
       "landing": []
+     },
+     "posts": [],
+     "site": {
+      "audits": 0,
+      "landing": [],
+      "log": [],
+      "publishRequests": [],
+      "searchQueries": [],
+      "titleInputs": 0
      }
     }
    }
@@ -15803,11 +16140,39 @@
     "status": "done",
     "waiting": null,
     "world": {
+     "adAlerts": {
+      "email": false,
+      "push": true
+     },
+     "adCap": null,
+     "batches": [],
+     "companies": [],
+     "contacts": [],
+     "copies": [],
+     "deals": [],
+     "drafts": [],
+     "enriched": [],
+     "experiments": [],
+     "journeyDrafts": [],
+     "journeys": [],
+     "links": [],
+     "lists": [],
+     "pages": [],
+     "partners": [],
      "pm": {
       "approvals": [],
       "drafts": [],
       "inspected": [],
       "landing": []
+     },
+     "posts": [],
+     "site": {
+      "audits": 0,
+      "landing": [],
+      "log": [],
+      "publishRequests": [],
+      "searchQueries": [],
+      "titleInputs": 0
      }
     }
    }
@@ -15995,11 +16360,39 @@
     "status": "done",
     "waiting": null,
     "world": {
+     "adAlerts": {
+      "email": false,
+      "push": true
+     },
+     "adCap": null,
+     "batches": [],
+     "companies": [],
+     "contacts": [],
+     "copies": [],
+     "deals": [],
+     "drafts": [],
+     "enriched": [],
+     "experiments": [],
+     "journeyDrafts": [],
+     "journeys": [],
+     "links": [],
+     "lists": [],
+     "pages": [],
+     "partners": [],
      "pm": {
       "approvals": [],
       "drafts": [],
       "inspected": [],
       "landing": []
+     },
+     "posts": [],
+     "site": {
+      "audits": 0,
+      "landing": [],
+      "log": [],
+      "publishRequests": [],
+      "searchQueries": [],
+      "titleInputs": 0
      }
     }
    }
@@ -16047,11 +16440,39 @@
     "status": "failed",
     "waiting": null,
     "world": {
+     "adAlerts": {
+      "email": false,
+      "push": true
+     },
+     "adCap": null,
+     "batches": [],
+     "companies": [],
+     "contacts": [],
+     "copies": [],
+     "deals": [],
+     "drafts": [],
+     "enriched": [],
+     "experiments": [],
+     "journeyDrafts": [],
+     "journeys": [],
+     "links": [],
+     "lists": [],
+     "pages": [],
+     "partners": [],
      "pm": {
       "approvals": [],
       "drafts": [],
       "inspected": [],
       "landing": []
+     },
+     "posts": [],
+     "site": {
+      "audits": 0,
+      "landing": [],
+      "log": [],
+      "publishRequests": [],
+      "searchQueries": [],
+      "titleInputs": 0
      }
     }
    }
@@ -16486,11 +16907,39 @@
     "status": "done",
     "waiting": null,
     "world": {
+     "adAlerts": {
+      "email": false,
+      "push": true
+     },
+     "adCap": null,
+     "batches": [],
+     "companies": [],
+     "contacts": [],
+     "copies": [],
+     "deals": [],
+     "drafts": [],
+     "enriched": [],
+     "experiments": [],
+     "journeyDrafts": [],
+     "journeys": [],
+     "links": [],
+     "lists": [],
+     "pages": [],
+     "partners": [],
      "pm": {
       "approvals": [],
       "drafts": [],
       "inspected": [],
       "landing": []
+     },
+     "posts": [],
+     "site": {
+      "audits": 0,
+      "landing": [],
+      "log": [],
+      "publishRequests": [],
+      "searchQueries": [],
+      "titleInputs": 0
      }
     }
    }
@@ -16894,11 +17343,39 @@
      "value": "coaster|mug"
     },
     "world": {
+     "adAlerts": {
+      "email": false,
+      "push": true
+     },
+     "adCap": null,
+     "batches": [],
+     "companies": [],
+     "contacts": [],
+     "copies": [],
+     "deals": [],
+     "drafts": [],
+     "enriched": [],
+     "experiments": [],
+     "journeyDrafts": [],
+     "journeys": [],
+     "links": [],
+     "lists": [],
+     "pages": [],
+     "partners": [],
      "pm": {
       "approvals": [],
       "drafts": [],
       "inspected": [],
       "landing": []
+     },
+     "posts": [],
+     "site": {
+      "audits": 0,
+      "landing": [],
+      "log": [],
+      "publishRequests": [],
+      "searchQueries": [],
+      "titleInputs": 0
      }
     }
    }
@@ -17406,11 +17883,39 @@
     "status": "done",
     "waiting": null,
     "world": {
+     "adAlerts": {
+      "email": false,
+      "push": true
+     },
+     "adCap": null,
+     "batches": [],
+     "companies": [],
+     "contacts": [],
+     "copies": [],
+     "deals": [],
+     "drafts": [],
+     "enriched": [],
+     "experiments": [],
+     "journeyDrafts": [],
+     "journeys": [],
+     "links": [],
+     "lists": [],
+     "pages": [],
+     "partners": [],
      "pm": {
       "approvals": [],
       "drafts": [],
       "inspected": [],
       "landing": []
+     },
+     "posts": [],
+     "site": {
+      "audits": 0,
+      "landing": [],
+      "log": [],
+      "publishRequests": [],
+      "searchQueries": [],
+      "titleInputs": 0
      }
     }
    }
@@ -17619,11 +18124,39 @@
     "status": "done",
     "waiting": null,
     "world": {
+     "adAlerts": {
+      "email": false,
+      "push": true
+     },
+     "adCap": null,
+     "batches": [],
+     "companies": [],
+     "contacts": [],
+     "copies": [],
+     "deals": [],
+     "drafts": [],
+     "enriched": [],
+     "experiments": [],
+     "journeyDrafts": [],
+     "journeys": [],
+     "links": [],
+     "lists": [],
+     "pages": [],
+     "partners": [],
      "pm": {
       "approvals": [],
       "drafts": [],
       "inspected": [],
       "landing": []
+     },
+     "posts": [],
+     "site": {
+      "audits": 0,
+      "landing": [],
+      "log": [],
+      "publishRequests": [],
+      "searchQueries": [],
+      "titleInputs": 0
      }
     }
    }
@@ -18059,11 +18592,39 @@
     "status": "done",
     "waiting": null,
     "world": {
+     "adAlerts": {
+      "email": false,
+      "push": true
+     },
+     "adCap": null,
+     "batches": [],
+     "companies": [],
+     "contacts": [],
+     "copies": [],
+     "deals": [],
+     "drafts": [],
+     "enriched": [],
+     "experiments": [],
+     "journeyDrafts": [],
+     "journeys": [],
+     "links": [],
+     "lists": [],
+     "pages": [],
+     "partners": [],
      "pm": {
       "approvals": [],
       "drafts": [],
       "inspected": [],
       "landing": []
+     },
+     "posts": [],
+     "site": {
+      "audits": 0,
+      "landing": [],
+      "log": [],
+      "publishRequests": [],
+      "searchQueries": [],
+      "titleInputs": 0
      }
     }
    }
@@ -18229,11 +18790,39 @@
     "status": "done",
     "waiting": null,
     "world": {
+     "adAlerts": {
+      "email": false,
+      "push": true
+     },
+     "adCap": null,
+     "batches": [],
+     "companies": [],
+     "contacts": [],
+     "copies": [],
+     "deals": [],
+     "drafts": [],
+     "enriched": [],
+     "experiments": [],
+     "journeyDrafts": [],
+     "journeys": [],
+     "links": [],
+     "lists": [],
+     "pages": [],
+     "partners": [],
      "pm": {
       "approvals": [],
       "drafts": [],
       "inspected": [],
       "landing": []
+     },
+     "posts": [],
+     "site": {
+      "audits": 0,
+      "landing": [],
+      "log": [],
+      "publishRequests": [],
+      "searchQueries": [],
+      "titleInputs": 0
      }
     }
    }
@@ -18573,11 +19162,39 @@
     "status": "done",
     "waiting": null,
     "world": {
+     "adAlerts": {
+      "email": false,
+      "push": true
+     },
+     "adCap": null,
+     "batches": [],
+     "companies": [],
+     "contacts": [],
+     "copies": [],
+     "deals": [],
+     "drafts": [],
+     "enriched": [],
+     "experiments": [],
+     "journeyDrafts": [],
+     "journeys": [],
+     "links": [],
+     "lists": [],
+     "pages": [],
+     "partners": [],
      "pm": {
       "approvals": [],
       "drafts": [],
       "inspected": [],
       "landing": []
+     },
+     "posts": [],
+     "site": {
+      "audits": 0,
+      "landing": [],
+      "log": [],
+      "publishRequests": [],
+      "searchQueries": [],
+      "titleInputs": 0
      }
     }
    }

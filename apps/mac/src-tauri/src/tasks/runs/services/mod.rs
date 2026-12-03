@@ -149,7 +149,10 @@ pub mod testing {
     use crate::api::BoxFuture;
     use crate::tasks::runs::ai::RunAi;
 
-    pub struct FakeAi(pub Box<dyn Fn(&str, &Value) -> Value + Send + Sync>);
+    /// Answers a writer's call: (kind, input) -> outcome.
+    pub type Answer = Box<dyn Fn(&str, &Value) -> Value + Send + Sync>;
+
+    pub struct FakeAi(pub Answer);
 
     impl RunAi for FakeAi {
         fn write(&self, kind: &str, input: Value) -> BoxFuture<Value> {

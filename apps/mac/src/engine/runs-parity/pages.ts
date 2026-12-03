@@ -68,12 +68,7 @@ const orError = (fn: () => unknown) => {
 
 export const FUNCTIONS: Record<string, (input: never) => unknown> = {
   steps: (i: { playbook: string; params: unknown }) => RUNS_FUNCTIONS.steps!(i as never),
-  // Rust writes approval only when it's true (what playbook_runs.estimate stores).
-  estimate: (i: { action: string; params: unknown }) => {
-    const e = RUNS_FUNCTIONS.estimate!(i as never) as Record<string, unknown>;
-    if (e && e.approval === false) delete e.approval;
-    return e;
-  },
+  estimate: (i: { action: string; params: unknown }) => RUNS_FUNCTIONS.estimate!(i as never),
   scenario: async (i: ScenarioInput) => maskBlockIds(await scenario(i)),
   recipeParams: (i: { playbook: string; params: unknown }) => orError(() => parseParams(recipeFor(i.playbook)!, i.params)),
   actionParams: (i: { action: string; params: unknown }) => {

@@ -1932,6 +1932,106 @@
     "status": "done",
     "waiting": null,
     "world": {
+     "adAlerts": {
+      "email": false,
+      "push": true
+     },
+     "adCap": null,
+     "batches": [],
+     "companies": [],
+     "contacts": [
+      {
+       "addedDaysAgo": 2,
+       "companyId": null,
+       "consent": "customer",
+       "email": "ann@home.example",
+       "firstName": "ann",
+       "id": "#3",
+       "kind": "consumer",
+       "role": null
+      },
+      {
+       "addedDaysAgo": 2,
+       "companyId": null,
+       "consent": "opted_in",
+       "email": "bo@home.example",
+       "firstName": "bo",
+       "id": "#4",
+       "kind": "consumer",
+       "marketingChannels": [
+        "email"
+       ],
+       "role": null
+      },
+      {
+       "addedDaysAgo": 2,
+       "companyId": null,
+       "email": "no@home.example",
+       "firstName": "no",
+       "id": "#5",
+       "kind": "consumer",
+       "role": null
+      },
+      {
+       "addedDaysAgo": 2,
+       "companyId": null,
+       "consent": "customer",
+       "email": "won@home.example",
+       "firstName": "won",
+       "id": "#6",
+       "kind": "consumer",
+       "role": null
+      },
+      {
+       "addedDaysAgo": 2,
+       "companyId": null,
+       "consent": "customer",
+       "email": "gone@home.example",
+       "firstName": "gone",
+       "id": "#7",
+       "kind": "consumer",
+       "role": null,
+       "unsubscribed": true
+      },
+      {
+       "addedDaysAgo": 2,
+       "companyId": null,
+       "consent": "customer",
+       "email": "sup@home.example",
+       "firstName": "sup",
+       "id": "#8",
+       "kind": "consumer",
+       "role": null
+      },
+      {
+       "addedDaysAgo": 40,
+       "companyId": null,
+       "consent": "customer",
+       "email": "old@home.example",
+       "firstName": "old",
+       "id": "#9",
+       "kind": "consumer",
+       "role": null
+      }
+     ],
+     "copies": [],
+     "deals": [
+      {
+       "closeOn": null,
+       "companyId": null,
+       "companyName": null,
+       "contactId": "#6",
+       "contactName": null,
+       "email": null,
+       "id": "#10",
+       "idleDays": 3,
+       "stage": "won",
+       "title": "Visit"
+      }
+     ],
+     "drafts": [],
+     "enriched": [],
+     "experiments": [],
      "journeyDrafts": [
       {
        "facts": {},
@@ -2011,7 +2111,7 @@
          "startsOn": null
         },
         {
-         "contactId": "#4",
+         "contactId": "#6",
          "runId": "00000000-0000-4000-8000-00000000ffff",
          "startsOn": null
         }
@@ -2040,7 +2140,26 @@
        ],
        "stopWhenBooked": false
       }
-     ]
+     ],
+     "links": [],
+     "lists": [],
+     "pages": [],
+     "partners": [],
+     "pm": {
+      "approvals": [],
+      "drafts": [],
+      "inspected": [],
+      "landing": []
+     },
+     "posts": [],
+     "site": {
+      "audits": 0,
+      "landing": [],
+      "log": [],
+      "publishRequests": [],
+      "searchQueries": [],
+      "titleInputs": 0
+     }
     }
    }
   },
@@ -2115,8 +2234,51 @@
      "required": true
     },
     "world": {
+     "adAlerts": {
+      "email": false,
+      "push": true
+     },
+     "adCap": null,
+     "batches": [],
+     "companies": [],
+     "contacts": [
+      {
+       "addedDaysAgo": 2,
+       "companyId": null,
+       "consent": "customer",
+       "email": "ann@home.example",
+       "firstName": "ann",
+       "id": "#1",
+       "kind": "consumer",
+       "role": null
+      }
+     ],
+     "copies": [],
+     "deals": [],
+     "drafts": [],
+     "enriched": [],
+     "experiments": [],
      "journeyDrafts": [],
-     "journeys": []
+     "journeys": [],
+     "links": [],
+     "lists": [],
+     "pages": [],
+     "partners": [],
+     "pm": {
+      "approvals": [],
+      "drafts": [],
+      "inspected": [],
+      "landing": []
+     },
+     "posts": [],
+     "site": {
+      "audits": 0,
+      "landing": [],
+      "log": [],
+      "publishRequests": [],
+      "searchQueries": [],
+      "titleInputs": 0
+     }
     }
    }
   },
@@ -2362,6 +2524,30 @@
     "status": "done",
     "waiting": null,
     "world": {
+     "adAlerts": {
+      "email": false,
+      "push": true
+     },
+     "adCap": null,
+     "batches": [],
+     "companies": [],
+     "contacts": [
+      {
+       "addedDaysAgo": 2,
+       "companyId": null,
+       "consent": "customer",
+       "email": "ann@home.example",
+       "firstName": "ann",
+       "id": "#3",
+       "kind": "consumer",
+       "role": null
+      }
+     ],
+     "copies": [],
+     "deals": [],
+     "drafts": [],
+     "enriched": [],
+     "experiments": [],
      "journeyDrafts": [
       {
        "facts": {},
@@ -2465,7 +2651,26 @@
        ],
        "stopWhenBooked": false
       }
-     ]
+     ],
+     "links": [],
+     "lists": [],
+     "pages": [],
+     "partners": [],
+     "pm": {
+      "approvals": [],
+      "drafts": [],
+      "inspected": [],
+      "landing": []
+     },
+     "posts": [],
+     "site": {
+      "audits": 0,
+      "landing": [],
+      "log": [],
+      "publishRequests": [],
+      "searchQueries": [],
+      "titleInputs": 0
+     }
     }
    }
   },
@@ -2535,8 +2740,51 @@
     "status": "failed",
     "waiting": null,
     "world": {
+     "adAlerts": {
+      "email": false,
+      "push": true
+     },
+     "adCap": null,
+     "batches": [],
+     "companies": [],
+     "contacts": [
+      {
+       "addedDaysAgo": 2,
+       "companyId": null,
+       "consent": "customer",
+       "email": "ann@home.example",
+       "firstName": "ann",
+       "id": "#1",
+       "kind": "consumer",
+       "role": null
+      }
+     ],
+     "copies": [],
+     "deals": [],
+     "drafts": [],
+     "enriched": [],
+     "experiments": [],
      "journeyDrafts": [],
-     "journeys": []
+     "journeys": [],
+     "links": [],
+     "lists": [],
+     "pages": [],
+     "partners": [],
+     "pm": {
+      "approvals": [],
+      "drafts": [],
+      "inspected": [],
+      "landing": []
+     },
+     "posts": [],
+     "site": {
+      "audits": 0,
+      "landing": [],
+      "log": [],
+      "publishRequests": [],
+      "searchQueries": [],
+      "titleInputs": 0
+     }
     }
    }
   },
@@ -2775,6 +3023,30 @@
     "status": "done",
     "waiting": null,
     "world": {
+     "adAlerts": {
+      "email": false,
+      "push": true
+     },
+     "adCap": null,
+     "batches": [],
+     "companies": [],
+     "contacts": [
+      {
+       "addedDaysAgo": 2,
+       "companyId": null,
+       "consent": "customer",
+       "email": "ann@home.example",
+       "firstName": "ann",
+       "id": "#3",
+       "kind": "consumer",
+       "role": null
+      }
+     ],
+     "copies": [],
+     "deals": [],
+     "drafts": [],
+     "enriched": [],
+     "experiments": [],
      "journeyDrafts": [
       {
        "facts": {},
@@ -2878,7 +3150,26 @@
        ],
        "stopWhenBooked": false
       }
-     ]
+     ],
+     "links": [],
+     "lists": [],
+     "pages": [],
+     "partners": [],
+     "pm": {
+      "approvals": [],
+      "drafts": [],
+      "inspected": [],
+      "landing": []
+     },
+     "posts": [],
+     "site": {
+      "audits": 0,
+      "landing": [],
+      "log": [],
+      "publishRequests": [],
+      "searchQueries": [],
+      "titleInputs": 0
+     }
     }
    }
   },
@@ -3065,6 +3356,30 @@
     "status": "done",
     "waiting": null,
     "world": {
+     "adAlerts": {
+      "email": false,
+      "push": true
+     },
+     "adCap": null,
+     "batches": [],
+     "companies": [],
+     "contacts": [
+      {
+       "addedDaysAgo": 2,
+       "companyId": null,
+       "consent": "customer",
+       "email": "ann@home.example",
+       "firstName": "ann",
+       "id": "#3",
+       "kind": "consumer",
+       "role": null
+      }
+     ],
+     "copies": [],
+     "deals": [],
+     "drafts": [],
+     "enriched": [],
+     "experiments": [],
      "journeyDrafts": [
       {
        "facts": {},
@@ -3126,7 +3441,26 @@
        ],
        "stopWhenBooked": false
       }
-     ]
+     ],
+     "links": [],
+     "lists": [],
+     "pages": [],
+     "partners": [],
+     "pm": {
+      "approvals": [],
+      "drafts": [],
+      "inspected": [],
+      "landing": []
+     },
+     "posts": [],
+     "site": {
+      "audits": 0,
+      "landing": [],
+      "log": [],
+      "publishRequests": [],
+      "searchQueries": [],
+      "titleInputs": 0
+     }
     }
    }
   },
@@ -3268,18 +3602,55 @@
     "status": "done",
     "waiting": null,
     "world": {
+     "adAlerts": {
+      "email": false,
+      "push": true
+     },
+     "adCap": null,
+     "batches": [],
+     "companies": [],
+     "contacts": [
+      {
+       "addedDaysAgo": 2,
+       "companyId": null,
+       "consent": "customer",
+       "email": "ann@home.example",
+       "firstName": "ann",
+       "id": "#2",
+       "kind": "consumer",
+       "role": null
+      },
+      {
+       "addedDaysAgo": 2,
+       "companyId": null,
+       "consent": "opted_in",
+       "email": "bo@home.example",
+       "firstName": "bo",
+       "id": "#3",
+       "kind": "consumer",
+       "marketingChannels": [
+        "email"
+       ],
+       "role": null
+      }
+     ],
+     "copies": [],
+     "deals": [],
+     "drafts": [],
+     "enriched": [],
+     "experiments": [],
      "journeyDrafts": [],
      "journeys": [
       {
-       "approvalId": "#2",
+       "approvalId": "#4",
        "id": "#1",
        "kind": "welcome",
        "linkUrl": "https://shop.example/",
        "name": "Welcome new customers",
        "people": [
         {
-         "contactId": "#3",
-         "runId": "#4",
+         "contactId": "#2",
+         "runId": "#5",
          "startsOn": null
         }
        ],
@@ -3288,7 +3659,26 @@
        "steps": [],
        "stopWhenBooked": false
       }
-     ]
+     ],
+     "links": [],
+     "lists": [],
+     "pages": [],
+     "partners": [],
+     "pm": {
+      "approvals": [],
+      "drafts": [],
+      "inspected": [],
+      "landing": []
+     },
+     "posts": [],
+     "site": {
+      "audits": 0,
+      "landing": [],
+      "log": [],
+      "publishRequests": [],
+      "searchQueries": [],
+      "titleInputs": 0
+     }
     }
    }
   },
@@ -3417,6 +3807,30 @@
     "status": "done",
     "waiting": null,
     "world": {
+     "adAlerts": {
+      "email": false,
+      "push": true
+     },
+     "adCap": null,
+     "batches": [],
+     "companies": [],
+     "contacts": [
+      {
+       "addedDaysAgo": 2,
+       "companyId": null,
+       "consent": "customer",
+       "email": "ann@home.example",
+       "firstName": "ann",
+       "id": "#2",
+       "kind": "consumer",
+       "role": null
+      }
+     ],
+     "copies": [],
+     "deals": [],
+     "drafts": [],
+     "enriched": [],
+     "experiments": [],
      "journeyDrafts": [],
      "journeys": [
       {
@@ -3437,7 +3851,26 @@
        "steps": [],
        "stopWhenBooked": false
       }
-     ]
+     ],
+     "links": [],
+     "lists": [],
+     "pages": [],
+     "partners": [],
+     "pm": {
+      "approvals": [],
+      "drafts": [],
+      "inspected": [],
+      "landing": []
+     },
+     "posts": [],
+     "site": {
+      "audits": 0,
+      "landing": [],
+      "log": [],
+      "publishRequests": [],
+      "searchQueries": [],
+      "titleInputs": 0
+     }
     }
    }
   },
@@ -3492,8 +3925,51 @@
     "status": "failed",
     "waiting": null,
     "world": {
+     "adAlerts": {
+      "email": false,
+      "push": true
+     },
+     "adCap": null,
+     "batches": [],
+     "companies": [],
+     "contacts": [
+      {
+       "addedDaysAgo": 2,
+       "companyId": null,
+       "consent": "customer",
+       "email": "ann@home.example",
+       "firstName": "ann",
+       "id": "#1",
+       "kind": "consumer",
+       "role": null
+      }
+     ],
+     "copies": [],
+     "deals": [],
+     "drafts": [],
+     "enriched": [],
+     "experiments": [],
      "journeyDrafts": [],
-     "journeys": []
+     "journeys": [],
+     "links": [],
+     "lists": [],
+     "pages": [],
+     "partners": [],
+     "pm": {
+      "approvals": [],
+      "drafts": [],
+      "inspected": [],
+      "landing": []
+     },
+     "posts": [],
+     "site": {
+      "audits": 0,
+      "landing": [],
+      "log": [],
+      "publishRequests": [],
+      "searchQueries": [],
+      "titleInputs": 0
+     }
     }
    }
   },
@@ -3786,6 +4262,50 @@
     "status": "done",
     "waiting": null,
     "world": {
+     "adAlerts": {
+      "email": false,
+      "push": true
+     },
+     "adCap": null,
+     "batches": [],
+     "companies": [],
+     "contacts": [
+      {
+       "companyId": null,
+       "consent": "customer",
+       "email": "old@home.example",
+       "firstName": "old",
+       "id": "#3",
+       "kind": "consumer",
+       "role": null,
+       "source": "csv"
+      },
+      {
+       "companyId": null,
+       "consent": "customer",
+       "email": "recent@home.example",
+       "firstName": "recent",
+       "id": "#4",
+       "kind": "consumer",
+       "role": null,
+       "source": "csv"
+      },
+      {
+       "companyId": null,
+       "consent": "customer",
+       "email": "nodate@home.example",
+       "firstName": "nodate",
+       "id": "#5",
+       "kind": "consumer",
+       "role": null,
+       "source": "csv"
+      }
+     ],
+     "copies": [],
+     "deals": [],
+     "drafts": [],
+     "enriched": [],
+     "experiments": [],
      "journeyDrafts": [
       {
        "facts": {
@@ -3871,7 +4391,26 @@
        ],
        "stopWhenBooked": false
       }
-     ]
+     ],
+     "links": [],
+     "lists": [],
+     "pages": [],
+     "partners": [],
+     "pm": {
+      "approvals": [],
+      "drafts": [],
+      "inspected": [],
+      "landing": []
+     },
+     "posts": [],
+     "site": {
+      "audits": 0,
+      "landing": [],
+      "log": [],
+      "publishRequests": [],
+      "searchQueries": [],
+      "titleInputs": 0
+     }
     }
    }
   },
@@ -4105,6 +4644,39 @@
     "status": "done",
     "waiting": null,
     "world": {
+     "adAlerts": {
+      "email": false,
+      "push": true
+     },
+     "adCap": null,
+     "batches": [],
+     "companies": [],
+     "contacts": [
+      {
+       "addedDaysAgo": 2,
+       "companyId": null,
+       "consent": "customer",
+       "email": "lapsed@home.example",
+       "firstName": "lapsed",
+       "id": "#3",
+       "kind": "consumer",
+       "role": null
+      },
+      {
+       "addedDaysAgo": 2,
+       "companyId": null,
+       "email": "lap2@home.example",
+       "firstName": "lap2",
+       "id": "#4",
+       "kind": "consumer",
+       "role": null
+      }
+     ],
+     "copies": [],
+     "deals": [],
+     "drafts": [],
+     "enriched": [],
+     "experiments": [],
      "journeyDrafts": [
       {
        "facts": {},
@@ -4181,7 +4753,26 @@
        ],
        "stopWhenBooked": false
       }
-     ]
+     ],
+     "links": [],
+     "lists": [],
+     "pages": [],
+     "partners": [],
+     "pm": {
+      "approvals": [],
+      "drafts": [],
+      "inspected": [],
+      "landing": []
+     },
+     "posts": [],
+     "site": {
+      "audits": 0,
+      "landing": [],
+      "log": [],
+      "publishRequests": [],
+      "searchQueries": [],
+      "titleInputs": 0
+     }
     }
    }
   },
@@ -4401,6 +4992,40 @@
     "status": "done",
     "waiting": null,
     "world": {
+     "adAlerts": {
+      "email": false,
+      "push": true
+     },
+     "adCap": null,
+     "batches": [],
+     "companies": [],
+     "contacts": [
+      {
+       "addedDaysAgo": 2,
+       "companyId": null,
+       "consent": "customer",
+       "email": "ann@home.example",
+       "firstName": "ann",
+       "id": "#3",
+       "kind": "consumer",
+       "role": null
+      },
+      {
+       "addedDaysAgo": 2,
+       "companyId": null,
+       "consent": "customer",
+       "email": "cross@home.example",
+       "firstName": "cross",
+       "id": "#4",
+       "kind": "consumer",
+       "role": null
+      }
+     ],
+     "copies": [],
+     "deals": [],
+     "drafts": [],
+     "enriched": [],
+     "experiments": [],
      "journeyDrafts": [
       {
        "facts": {},
@@ -4477,7 +5102,26 @@
        ],
        "stopWhenBooked": false
       }
-     ]
+     ],
+     "links": [],
+     "lists": [],
+     "pages": [],
+     "partners": [],
+     "pm": {
+      "approvals": [],
+      "drafts": [],
+      "inspected": [],
+      "landing": []
+     },
+     "posts": [],
+     "site": {
+      "audits": 0,
+      "landing": [],
+      "log": [],
+      "publishRequests": [],
+      "searchQueries": [],
+      "titleInputs": 0
+     }
     }
    }
   },
@@ -4545,8 +5189,61 @@
     "status": "failed",
     "waiting": null,
     "world": {
+     "adAlerts": {
+      "email": false,
+      "push": true
+     },
+     "adCap": null,
+     "batches": [],
+     "companies": [],
+     "contacts": [
+      {
+       "addedDaysAgo": 2,
+       "companyId": null,
+       "consent": "customer",
+       "email": "ann@home.example",
+       "firstName": "ann",
+       "id": "#1",
+       "kind": "consumer",
+       "role": null
+      },
+      {
+       "addedDaysAgo": 2,
+       "companyId": null,
+       "consent": "customer",
+       "email": "cross@home.example",
+       "firstName": "cross",
+       "id": "#2",
+       "kind": "consumer",
+       "role": null
+      }
+     ],
+     "copies": [],
+     "deals": [],
+     "drafts": [],
+     "enriched": [],
+     "experiments": [],
      "journeyDrafts": [],
-     "journeys": []
+     "journeys": [],
+     "links": [],
+     "lists": [],
+     "pages": [],
+     "partners": [],
+     "pm": {
+      "approvals": [],
+      "drafts": [],
+      "inspected": [],
+      "landing": []
+     },
+     "posts": [],
+     "site": {
+      "audits": 0,
+      "landing": [],
+      "log": [],
+      "publishRequests": [],
+      "searchQueries": [],
+      "titleInputs": 0
+     }
     }
    }
   },
@@ -4818,6 +5515,90 @@
     "status": "done",
     "waiting": null,
     "world": {
+     "adAlerts": {
+      "email": false,
+      "push": true
+     },
+     "adCap": null,
+     "batches": [],
+     "companies": [],
+     "contacts": [
+      {
+       "addedDaysAgo": 2,
+       "companyId": null,
+       "consent": "opted_in",
+       "email": "form@home.example",
+       "firstName": "form",
+       "id": "#3",
+       "kind": "consumer",
+       "marketingChannels": [
+        "email"
+       ],
+       "role": null,
+       "source": "livoform"
+      },
+      {
+       "addedDaysAgo": 2,
+       "companyId": null,
+       "consent": "opted_in",
+       "email": "lead@home.example",
+       "firstName": "lead",
+       "id": "#4",
+       "kind": "consumer",
+       "role": null
+      },
+      {
+       "addedDaysAgo": 2,
+       "companyId": null,
+       "consent": "opted_in",
+       "email": "booked@home.example",
+       "firstName": "booked",
+       "id": "#5",
+       "kind": "consumer",
+       "role": null,
+       "source": "landing_page"
+      },
+      {
+       "addedDaysAgo": 2,
+       "companyId": null,
+       "email": "nope@home.example",
+       "firstName": "nope",
+       "id": "#6",
+       "kind": "consumer",
+       "role": null,
+       "source": "livoform"
+      }
+     ],
+     "copies": [],
+     "deals": [
+      {
+       "closeOn": null,
+       "companyId": null,
+       "companyName": null,
+       "contactId": "#4",
+       "contactName": null,
+       "email": null,
+       "id": "#7",
+       "idleDays": 3,
+       "stage": "qualified",
+       "title": "Visit"
+      },
+      {
+       "closeOn": null,
+       "companyId": null,
+       "companyName": null,
+       "contactId": "#5",
+       "contactName": null,
+       "email": null,
+       "id": "#8",
+       "idleDays": 3,
+       "stage": "booked",
+       "title": "Visit"
+      }
+     ],
+     "drafts": [],
+     "enriched": [],
+     "experiments": [],
      "journeyDrafts": [
       {
        "facts": {
@@ -4903,7 +5684,26 @@
        ],
        "stopWhenBooked": true
       }
-     ]
+     ],
+     "links": [],
+     "lists": [],
+     "pages": [],
+     "partners": [],
+     "pm": {
+      "approvals": [],
+      "drafts": [],
+      "inspected": [],
+      "landing": []
+     },
+     "posts": [],
+     "site": {
+      "audits": 0,
+      "landing": [],
+      "log": [],
+      "publishRequests": [],
+      "searchQueries": [],
+      "titleInputs": 0
+     }
     }
    }
   },
@@ -5196,6 +5996,50 @@
     "status": "done",
     "waiting": null,
     "world": {
+     "adAlerts": {
+      "email": false,
+      "push": true
+     },
+     "adCap": null,
+     "batches": [],
+     "companies": [],
+     "contacts": [
+      {
+       "companyId": null,
+       "consent": "customer",
+       "email": "due@home.example",
+       "firstName": "due",
+       "id": "#3",
+       "kind": "consumer",
+       "role": null,
+       "source": "csv"
+      },
+      {
+       "companyId": null,
+       "consent": "customer",
+       "email": "later@home.example",
+       "firstName": "later",
+       "id": "#4",
+       "kind": "consumer",
+       "role": null,
+       "source": "csv"
+      },
+      {
+       "companyId": null,
+       "consent": "customer",
+       "email": "x@home.example",
+       "firstName": "x",
+       "id": "#5",
+       "kind": "consumer",
+       "role": null,
+       "source": "csv"
+      }
+     ],
+     "copies": [],
+     "deals": [],
+     "drafts": [],
+     "enriched": [],
+     "experiments": [],
      "journeyDrafts": [
       {
        "facts": {
@@ -5281,7 +6125,26 @@
        ],
        "stopWhenBooked": true
       }
-     ]
+     ],
+     "links": [],
+     "lists": [],
+     "pages": [],
+     "partners": [],
+     "pm": {
+      "approvals": [],
+      "drafts": [],
+      "inspected": [],
+      "landing": []
+     },
+     "posts": [],
+     "site": {
+      "audits": 0,
+      "landing": [],
+      "log": [],
+      "publishRequests": [],
+      "searchQueries": [],
+      "titleInputs": 0
+     }
     }
    }
   },
@@ -5528,6 +6391,30 @@
      "value": "stop"
     },
     "world": {
+     "adAlerts": {
+      "email": false,
+      "push": true
+     },
+     "adCap": null,
+     "batches": [],
+     "companies": [],
+     "contacts": [
+      {
+       "companyId": null,
+       "consent": "customer",
+       "email": "a@home.example",
+       "firstName": "a",
+       "id": "#2",
+       "kind": "consumer",
+       "role": null,
+       "source": "csv"
+      }
+     ],
+     "copies": [],
+     "deals": [],
+     "drafts": [],
+     "enriched": [],
+     "experiments": [],
      "journeyDrafts": [
       {
        "facts": {
@@ -5602,7 +6489,26 @@
        ],
        "stopWhenBooked": true
       }
-     ]
+     ],
+     "links": [],
+     "lists": [],
+     "pages": [],
+     "partners": [],
+     "pm": {
+      "approvals": [],
+      "drafts": [],
+      "inspected": [],
+      "landing": []
+     },
+     "posts": [],
+     "site": {
+      "audits": 0,
+      "landing": [],
+      "log": [],
+      "publishRequests": [],
+      "searchQueries": [],
+      "titleInputs": 0
+     }
     }
    }
   },
@@ -5822,6 +6728,30 @@
     "status": "failed",
     "waiting": null,
     "world": {
+     "adAlerts": {
+      "email": false,
+      "push": true
+     },
+     "adCap": null,
+     "batches": [],
+     "companies": [],
+     "contacts": [
+      {
+       "companyId": null,
+       "consent": "customer",
+       "email": "a@home.example",
+       "firstName": "a",
+       "id": "#2",
+       "kind": "consumer",
+       "role": null,
+       "source": "csv"
+      }
+     ],
+     "copies": [],
+     "deals": [],
+     "drafts": [],
+     "enriched": [],
+     "experiments": [],
      "journeyDrafts": [
       {
        "facts": {
@@ -5896,7 +6826,26 @@
        ],
        "stopWhenBooked": true
       }
-     ]
+     ],
+     "links": [],
+     "lists": [],
+     "pages": [],
+     "partners": [],
+     "pm": {
+      "approvals": [],
+      "drafts": [],
+      "inspected": [],
+      "landing": []
+     },
+     "posts": [],
+     "site": {
+      "audits": 0,
+      "landing": [],
+      "log": [],
+      "publishRequests": [],
+      "searchQueries": [],
+      "titleInputs": 0
+     }
     }
    }
   },
@@ -6158,6 +7107,30 @@
     "status": "done",
     "waiting": null,
     "world": {
+     "adAlerts": {
+      "email": false,
+      "push": true
+     },
+     "adCap": null,
+     "batches": [],
+     "companies": [],
+     "contacts": [
+      {
+       "companyId": null,
+       "consent": "customer",
+       "email": "a@home.example",
+       "firstName": "a",
+       "id": "#3",
+       "kind": "consumer",
+       "role": null,
+       "source": "csv"
+      }
+     ],
+     "copies": [],
+     "deals": [],
+     "drafts": [],
+     "enriched": [],
+     "experiments": [],
      "journeyDrafts": [
       {
        "facts": {
@@ -6238,7 +7211,26 @@
        ],
        "stopWhenBooked": true
       }
-     ]
+     ],
+     "links": [],
+     "lists": [],
+     "pages": [],
+     "partners": [],
+     "pm": {
+      "approvals": [],
+      "drafts": [],
+      "inspected": [],
+      "landing": []
+     },
+     "posts": [],
+     "site": {
+      "audits": 0,
+      "landing": [],
+      "log": [],
+      "publishRequests": [],
+      "searchQueries": [],
+      "titleInputs": 0
+     }
     }
    }
   },
@@ -6543,6 +7535,40 @@
     "status": "done",
     "waiting": null,
     "world": {
+     "adAlerts": {
+      "email": false,
+      "push": true
+     },
+     "adCap": null,
+     "batches": [],
+     "companies": [],
+     "contacts": [
+      {
+       "companyId": null,
+       "consent": "customer",
+       "email": "t1@app.example",
+       "firstName": "t1",
+       "id": "#3",
+       "kind": "consumer",
+       "role": null,
+       "source": "csv"
+      },
+      {
+       "companyId": null,
+       "consent": "customer",
+       "email": "t2@app.example",
+       "firstName": "t2",
+       "id": "#4",
+       "kind": "consumer",
+       "role": null,
+       "source": "csv"
+      }
+     ],
+     "copies": [],
+     "deals": [],
+     "drafts": [],
+     "enriched": [],
+     "experiments": [],
      "journeyDrafts": [
       {
        "facts": {
@@ -6657,7 +7683,26 @@
        ],
        "stopWhenBooked": false
       }
-     ]
+     ],
+     "links": [],
+     "lists": [],
+     "pages": [],
+     "partners": [],
+     "pm": {
+      "approvals": [],
+      "drafts": [],
+      "inspected": [],
+      "landing": []
+     },
+     "posts": [],
+     "site": {
+      "audits": 0,
+      "landing": [],
+      "log": [],
+      "publishRequests": [],
+      "searchQueries": [],
+      "titleInputs": 0
+     }
     }
    }
   },
@@ -6776,8 +7821,61 @@
     "status": "failed",
     "waiting": null,
     "world": {
+     "adAlerts": {
+      "email": false,
+      "push": true
+     },
+     "adCap": null,
+     "batches": [],
+     "companies": [],
+     "contacts": [
+      {
+       "companyId": null,
+       "consent": "customer",
+       "email": "t1@app.example",
+       "firstName": "t1",
+       "id": "#2",
+       "kind": "consumer",
+       "role": null,
+       "source": "csv"
+      },
+      {
+       "companyId": null,
+       "consent": "customer",
+       "email": "t2@app.example",
+       "firstName": "t2",
+       "id": "#3",
+       "kind": "consumer",
+       "role": null,
+       "source": "csv"
+      }
+     ],
+     "copies": [],
+     "deals": [],
+     "drafts": [],
+     "enriched": [],
+     "experiments": [],
      "journeyDrafts": [],
-     "journeys": []
+     "journeys": [],
+     "links": [],
+     "lists": [],
+     "pages": [],
+     "partners": [],
+     "pm": {
+      "approvals": [],
+      "drafts": [],
+      "inspected": [],
+      "landing": []
+     },
+     "posts": [],
+     "site": {
+      "audits": 0,
+      "landing": [],
+      "log": [],
+      "publishRequests": [],
+      "searchQueries": [],
+      "titleInputs": 0
+     }
     }
    }
   },
@@ -7028,6 +8126,19 @@
     "status": "done",
     "waiting": null,
     "world": {
+     "adAlerts": {
+      "email": false,
+      "push": true
+     },
+     "adCap": null,
+     "batches": [],
+     "companies": [],
+     "contacts": [],
+     "copies": [],
+     "deals": [],
+     "drafts": [],
+     "enriched": [],
+     "experiments": [],
      "journeyDrafts": [
       {
        "facts": {
@@ -7131,7 +8242,26 @@
        ],
        "stopWhenBooked": false
       }
-     ]
+     ],
+     "links": [],
+     "lists": [],
+     "pages": [],
+     "partners": [],
+     "pm": {
+      "approvals": [],
+      "drafts": [],
+      "inspected": [],
+      "landing": []
+     },
+     "posts": [],
+     "site": {
+      "audits": 0,
+      "landing": [],
+      "log": [],
+      "publishRequests": [],
+      "searchQueries": [],
+      "titleInputs": 0
+     }
     }
    }
   },
@@ -7201,8 +8331,40 @@
     "status": "failed",
     "waiting": null,
     "world": {
+     "adAlerts": {
+      "email": false,
+      "push": true
+     },
+     "adCap": null,
+     "batches": [],
+     "companies": [],
+     "contacts": [],
+     "copies": [],
+     "deals": [],
+     "drafts": [],
+     "enriched": [],
+     "experiments": [],
      "journeyDrafts": [],
-     "journeys": []
+     "journeys": [],
+     "links": [],
+     "lists": [],
+     "pages": [],
+     "partners": [],
+     "pm": {
+      "approvals": [],
+      "drafts": [],
+      "inspected": [],
+      "landing": []
+     },
+     "posts": [],
+     "site": {
+      "audits": 0,
+      "landing": [],
+      "log": [],
+      "publishRequests": [],
+      "searchQueries": [],
+      "titleInputs": 0
+     }
     }
    }
   }

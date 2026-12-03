@@ -105,8 +105,11 @@ pub struct Job {
     pub call: Call,
 }
 
+/// How a writer's output becomes its outcome (DraftOutcome, TitleOutcome, CopyOutcome).
+type ToOutcome = fn(Value) -> Value;
+
 /// The writer's request: which job, and how its output becomes the outcome.
-fn job_for(kind: &str, input: &Value) -> Option<(Job, fn(Value) -> Value)> {
+fn job_for(kind: &str, input: &Value) -> Option<(Job, ToOutcome)> {
     let cut = |s: String| -> Option<String> {
         let t: String = s.chars().take(200).collect();
         (!t.is_empty()).then_some(t)
