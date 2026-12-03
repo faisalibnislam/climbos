@@ -311,7 +311,7 @@ fn adds_matching_people_and_adds_to_leads() {
     // Nobody can add leads while the workspace is suspended (can_edit_workspace is false).
     e.pg("update public.workspaces set suspended_at = now() where id = $1", &[json!(e.ws)]);
     let (st, body) = e.rpc("climbos_directory_add_matching", json!({ "ws": e.ws, "max": 5 }), &caller(OWNER));
-    assert_eq!((st, body["message"].clone()), (403, json!("Viewers can't add leads. Ask an owner or editor.")));
+    assert_eq!((st, body["message"].clone()), (403, json!("Only people on the team can add leads.")));
 }
 
 #[test]

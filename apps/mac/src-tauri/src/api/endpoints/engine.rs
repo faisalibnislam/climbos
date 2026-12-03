@@ -120,7 +120,7 @@ async fn forget_google(req: &Request, b: &Value) -> Result<Reply, ApiError> {
     }
     let can = req.ctx.query_as(&req.caller, "select public.can_edit_workspace($1) as ok", &[json!(ws)]).await?;
     if can.first().and_then(|r| r.get("ok")) != Some(&Value::Bool(true)) {
-        return Ok(Reply::message(403, "Only owners and editors can disconnect Google."));
+        return Ok(Reply::message(403, "Only people on the team can disconnect Google."));
     }
     let rows = req.ctx.query_as(&Caller::service(), "with d as (delete from public.daily_facts where workspace_id = $1 and source = 'google' returning 1) select count(*)::int as n from d", &[json!(ws)]).await?;
     Ok(Reply::ok(json!({ "deleted": rows.first().and_then(|r| r.get("n")).cloned().unwrap_or(json!(0)) })))

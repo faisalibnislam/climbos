@@ -170,7 +170,7 @@ describe("enrichment jobs", () => {
       expect((await enqueue(editor, kind, payload)).id).toMatch(/^[0-9a-f-]{36}$/);
     }
     await expect(enqueue(editor, "drop_tables", {})).rejects.toThrow(/Unknown kind/);
-    await expect(enqueue(outsider, "enrich_company", { company_id: company })).rejects.toThrow(/Only owners and editors/);
+    await expect(enqueue(outsider, "enrich_company", { company_id: company })).rejects.toThrow(/Only people on the team/);
   });
 
   it("limits bulk enrichment to 150 companies", async () => {

@@ -530,7 +530,7 @@ export function searchOverrides(ctx: SearchContext): { rpc: Map<string, RpcOverr
     const ws = a.ws;
     if (typeof ws !== "string" || !UUID.test(ws)) throw new RestError(403, "42501", "Workspace not found.");
     await ctx.requireMember(caller, ws);
-    if (!(await ctx.canEdit(caller, ws))) throw new RestError(403, "42501", "Viewers can't add leads. Ask an owner or editor.");
+    if (!(await ctx.canEdit(caller, ws))) throw new RestError(403, "42501", "Only people on the team can add leads.");
     const max = Math.floor(num(a.max) ?? 0);
     if (max < 1 || max > 50_000) throw new RestError(400, "22023", "Add between 1 and 50,000 people at a time.");
     const listId = a.list_id === undefined || a.list_id === null || a.list_id === "" ? null : String(a.list_id);

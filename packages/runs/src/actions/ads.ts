@@ -46,7 +46,7 @@ export function suggestCap(last30Minor: number, existing: number | null): number
 
 export const setCap = defineAction({
   key: "ads.set_cap",
-  title: "Set the workspace's monthly ad spend cap (owners set or raise it; editors may only lower it)",
+  title: "Set the workspace's monthly ad spend cap (an Owner or Admin sets or raises it; Members may only lower it)",
   params: z.object({ cap: budgetMinor(), currency: oneOf(AD_CURRENCIES, "USD") }),
   estimate: (p) => ({
     credits: 0,

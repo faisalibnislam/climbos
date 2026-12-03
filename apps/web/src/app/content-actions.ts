@@ -44,7 +44,7 @@ function instant(raw: string): string | null | "bad" {
 
 export async function createContent(_: FormState, fd: FormData): Promise<FormState> {
   const ws = await editable(fd);
-  if (!ws) return { error: "Only owners and editors can add content." };
+  if (!ws) return { error: "Only people on the team can add content." };
   const title = s(fd, "title", 200);
   if (!title) return { error: "Give it a title." };
   const kind = s(fd, "kind", 20) || "social";
@@ -173,7 +173,7 @@ async function save(fd: FormData, wsId: string): Promise<Saved | { error: string
 /** Save, or save and ask for approval to schedule (intent=request). */
 export async function saveContent(_: FormState, fd: FormData): Promise<FormState> {
   const ws = await editable(fd);
-  if (!ws) return { error: "Only owners and editors can change content." };
+  if (!ws) return { error: "Only people on the team can change content." };
   const saved = await save(fd, ws.id);
   if ("error" in saved) return saved;
   if (s(fd, "intent", 20) !== "request") {

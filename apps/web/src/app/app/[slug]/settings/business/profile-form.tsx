@@ -108,7 +108,7 @@ export function ProfileForm({
           })}
         </div>
       </Card>
-      {readOnly ? <p className="text-ui text-fg-2">You have view access. Ask an owner or editor to make changes.</p> : null}
+      {readOnly ? <p className="text-ui text-fg-2">Only people on the team can make changes.</p> : null}
     </div>
   );
 }
@@ -121,7 +121,7 @@ function ReadOnlyName({ name }: { name: string }) {
         Business name
       </label>
       <input id={id} defaultValue={name} readOnly aria-readonly="true" className={`${inputClass} bg-surface-2 text-fg-2`} />
-      <span className="text-xs text-fg-2">Only the workspace owner can change the name.</span>
+      <span className="text-xs text-fg-2">Only an Owner or Admin can change the name.</span>
     </div>
   );
 }

@@ -108,7 +108,7 @@ describe("row-level security and who may do what", () => {
     const id = await create(editor, null);
     await expect(q({ userId: stranger }, "select public.start_playbook_run($1)", [id])).rejects.toThrow(/Run not found/);
     await expect(q({ userId: stranger }, "select public.undo_playbook_run($1)", [id])).rejects.toThrow(/Run not found/);
-    await expect(q({ userId: stranger }, "select public.create_playbook_run($1, null, 'x', 'Something', '{}', '[]', '{}')", [ws])).rejects.toThrow(/Only owners and editors/);
+    await expect(q({ userId: stranger }, "select public.create_playbook_run($1, null, 'x', 'Something', '{}', '[]', '{}')", [ws])).rejects.toThrow(/Only people on the team/);
   });
 
   it("the worker's functions are for the service role only", async () => {

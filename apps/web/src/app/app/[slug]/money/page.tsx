@@ -37,7 +37,7 @@ type Props = { params: Promise<{ slug: string }>; searchParams: Promise<{ period
 const CONNECT_ERRORS: Record<string, string> = {
   expired: "The approval took too long or was opened twice. Try again.",
   cancelled: "Connecting was cancelled.",
-  permission: "Only owners and editors can connect sources.",
+  permission: "Only people on the team can connect sources.",
   unavailable: "That connection isn't available right now. Try again later.",
   "shopify-address": "Use your store's myshopify.com address, like yourstore.myshopify.com.",
   "woo-address": "Enter your store's address, like yourstore.com. It must open over https.",
@@ -146,7 +146,7 @@ async function MoneyContent({ params, searchParams }: Props) {
             {canEdit ? (
               <ConnectSources slug={slug} available={available} />
             ) : (
-              <p className="text-ui text-fg-2">{commerce.length ? "Owners and editors can connect or sync sources." : "Nothing is connected yet. Ask an owner or editor to connect your store."}</p>
+              <p className="text-ui text-fg-2">{commerce.length ? "Anyone on the team can connect or sync sources." : "Nothing is connected yet. Ask someone on the team to connect your store."}</p>
             )}
           </div>
         </div>

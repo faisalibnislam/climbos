@@ -71,7 +71,7 @@ describe("job requests", () => {
 
   it("lets people on the team enqueue, and nobody else", async () => {
     // Team roles: there are no viewers; someone off the team can't.
-    await expect(enqueue(s.db, s.outsider, s.ws, "lead_search", { category: "dentist", place: "Leeds" })).rejects.toThrow(/Only owners and editors/);
+    await expect(enqueue(s.db, s.outsider, s.ws, "lead_search", { category: "dentist", place: "Leeds" })).rejects.toThrow(/Only people on the team/);
     await expect(
       as(s.db, { role: "anon" }, (tx) => tx.query("select public.enqueue_job($1, 'lead_search', '{}')", [s.ws])),
     ).rejects.toThrow(/permission denied/);

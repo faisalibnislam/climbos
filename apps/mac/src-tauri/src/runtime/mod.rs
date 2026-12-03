@@ -448,7 +448,7 @@ impl Runtime {
                 }
                 ("POST", "/__climbos/devices/cloud-setup") => {
                     if !self.is_owner(caller).await {
-                        return Ok(message(403, "Only owners and admins can set up cloud sending."));
+                        return Ok(message(403, "Only an Owner or Admin can set up cloud sending."));
                     }
                     let Some(team) = self.team() else { return Ok(message(409, "This Mac isn't in a team yet.")) };
                     let mut v = serde_json::to_value(&team).unwrap_or_default();
@@ -458,7 +458,7 @@ impl Runtime {
                 }
                 ("POST", "/__climbos/devices/sender") => {
                     if !self.is_owner(caller).await {
-                        return Ok(message(403, "Only owners and admins can choose the sending Mac."));
+                        return Ok(message(403, "Only an Owner or Admin can choose the sending Mac."));
                     }
                     let id = body.get("deviceId").and_then(Value::as_str).unwrap_or("").to_string();
                     let r = store::query(&c, "update climbos_team.devices set is_sender = (device_id = $1) where exists (select 1 from climbos_team.devices where device_id = $1) returning device_id", &[p(id)]).await?;

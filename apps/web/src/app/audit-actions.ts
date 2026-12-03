@@ -25,7 +25,7 @@ export type AuditState = (NonNullable<FormState> & { requestId?: string }) | und
 export async function runAudit(_: AuditState, fd: FormData): Promise<AuditState> {
   const ws = await workspaceBySlug(String(fd.get("slug") ?? ""));
   if (!ws) return { error: "Workspace not found." };
-  if (ws.role === "viewer") return { error: "Viewers can't run audits. Ask an owner or editor." };
+  if (ws.role === "viewer") return { error: "Only people on the team can run audits." };
 
   const url = normaliseSiteUrl(String(fd.get("url") ?? ""));
   if (!url) return { error: "Enter a public website address, like acme.com." };

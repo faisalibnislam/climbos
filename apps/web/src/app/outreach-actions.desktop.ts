@@ -32,7 +32,7 @@ const str = (fd: FormData, k: string, max = 10_000) => String(fd.get(k) ?? "").s
 export async function requestBatchApproval(_: FormState, fd: FormData): Promise<FormState> {
   const ws = await workspaceBySlug(str(fd, "slug", 100));
   if (!ws) return { error: "Workspace not found." };
-  if (ws.role === "viewer") return { error: "Viewers can't change outreach. Ask an owner or editor." };
+  if (ws.role === "viewer") return { error: "Only people on the team can change outreach." };
   const id = str(fd, "batch_id", 40);
   if (!UUID.test(id)) return { error: "Batch not found." };
   const supabase = await createClient();
@@ -62,5 +62,5 @@ export async function requestBatchApproval(_: FormState, fd: FormData): Promise<
     return { error: message };
   }
   refresh();
-  return { ok: "Sent to Approvals. Nothing is emailed until the workspace owner approves it.", link: `/app/${ws.slug}/approvals` };
+  return { ok: "Sent to Approvals. Nothing is emailed until an Owner or Admin approves it.", link: `/app/${ws.slug}/approvals` };
 }

@@ -62,7 +62,7 @@ export function OutreachSettingsForm({ slug, values, isOwner }: { slug: string; 
           <Status state={state} />
         </div>
       ) : (
-        <p className="text-xs text-fg-2">Only the workspace owner can change these.</p>
+        <p className="text-xs text-fg-2">Only an Owner or Admin can change these.</p>
       )}
     </form>
   );

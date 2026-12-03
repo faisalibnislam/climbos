@@ -69,7 +69,7 @@ const RESULT: Record<string, { tone: "good" | "bad"; text: string }> = {
   "connected-gmail": { tone: "good", text: "Gmail connected. It joins the mailboxes your campaigns can send from." },
   "connected-outlook": { tone: "good", text: "Outlook connected. It joins the mailboxes your campaigns can send from." },
   cancelled: { tone: "bad", text: "You didn't finish signing in, so nothing was connected." },
-  permission: { tone: "bad", text: "Only the workspace owner can connect mailboxes. Ask them to do it from this page." },
+  permission: { tone: "bad", text: "Only an Owner or Admin can connect mailboxes. Ask them to do it from this page." },
   "no-refresh": { tone: "bad", text: "The mailbox didn't let climbOS stay signed in. Try connecting it again." },
   "no-address": { tone: "bad", text: "We couldn't tell which address you signed in with. Try again with the mailbox you send from." },
   expired: { tone: "bad", text: "That sign-in took too long. Try connecting again." },
@@ -174,7 +174,7 @@ export function MailboxesView({
                 options.gmail || options.outlook
                   ? canConnect
                     ? "Sign in with Google or Microsoft in one click. Campaigns go out from your own address, a few at a time, and replies come back to you."
-                    : "Only the workspace owner can connect mailboxes. Ask them to open this page."
+                    : "Only an Owner or Admin can connect mailboxes. Ask them to open this page."
                   : "Connecting mailboxes isn't available yet. We're finishing this on our side."
               }
               action={canConnect ? connectLinks("primary") : undefined}
@@ -208,7 +208,7 @@ export function MailboxesView({
                 {managed?.enabled && managed.free > 0 ? <ManagedButton slug={slug} free={managed.free} variant="secondary" /> : null}
               </div>
             ) : (
-              <p className="text-xs text-fg-2">Only the workspace owner can connect mailboxes.</p>
+              <p className="text-xs text-fg-2">Only an Owner or Admin can connect mailboxes.</p>
             )}
           </div>
           <MailboxTable mailboxes={mailboxes} slug={slug} role={role} onOpen={setOpen} />
@@ -235,7 +235,7 @@ export function MailboxesView({
 function managedBody(m: ManagedOptions, canUse: boolean) {
   const base = "Mailboxes climbOS sets up and warms up on its own sending domains. They send only campaigns you approve, with your name and footer, and replies come to the Unibox.";
   if (m.free === 0) return `${base} None is free right now: an Admin adds more in Admin › Managed sending.`;
-  if (!canUse) return `${base} Only the workspace owner can add them.`;
+  if (!canUse) return `${base} Only an Owner or Admin can add them.`;
   return `${base} ${m.free === 1 ? "1 is" : `${m.free} are`} free, about ${m.free_per_day.toLocaleString("en-GB")} emails a day.`;
 }
 

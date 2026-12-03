@@ -76,7 +76,7 @@ async function KeysContent() {
             </ActionForm>
           ) : null
         }
-        empty={<EmptyState icon={<IconKey />} title="No keys yet" body={owner ? "Add the first provider key with the form." : "A platform owner adds keys here."} />}
+        empty={<EmptyState icon={<IconKey />} title="No keys yet" body={owner ? "Add the first provider key with the form." : "An Owner or Admin adds keys here."} />}
       />
 
       {owner ? (
@@ -97,7 +97,7 @@ async function KeysContent() {
           </ActionForm>
         </Section>
       ) : (
-        <p className="text-ui text-fg-2">Only platform owners can add, replace or turn off keys.</p>
+        <p className="text-ui text-fg-2">Only an Owner or Admin can add, replace or turn off keys.</p>
       )}
     </div>
   );

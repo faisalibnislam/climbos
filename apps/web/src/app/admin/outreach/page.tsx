@@ -180,7 +180,7 @@ function PoolRow({ m, owner, dnsFailing }: { m: PoolMailbox; owner: boolean; dns
             {m.workspace.has_postal_address ? "" : " (no postal address yet: sending waits for it)"}
           </>
         ) : m.status === "active" && m.has_password ? (
-          "Free: any workspace owner can add it."
+          "Free: an Owner or Admin can add it."
         ) : (
           "Not in use."
         )}

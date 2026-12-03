@@ -228,7 +228,7 @@ describe("stops", () => {
     const [a, b] = await items(id);
     // No viewers any more: someone off the team can't stop it.
     const outsider = await createUser(db, "outsider@example.com");
-    await expect(run({ userId: outsider }, "select public.stop_outreach_item($1)", [a!.id])).rejects.toThrow(/Only owners and editors|not found/i);
+    await expect(run({ userId: outsider }, "select public.stop_outreach_item($1)", [a!.id])).rejects.toThrow(/Only people on the team|not found/i);
     await run({ userId: editor }, "select public.stop_outreach_item($1)", [a!.id]);
     expect(await item(a!.id)).toMatchObject({ status: "stopped", outcome: "stopped_manually", next_send_at: null });
     // Stopping again changes nothing; the others carry on.

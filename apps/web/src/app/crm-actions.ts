@@ -16,7 +16,7 @@ import type { FormState } from "./actions";
 async function editable(fd: FormData) {
   const ws = await workspaceBySlug(String(fd.get("slug") ?? ""));
   if (!ws) return { error: "Workspace not found." as const };
-  if (ws.role === "viewer") return { error: "Viewers can't change leads. Ask an owner or editor." as const };
+  if (ws.role === "viewer") return { error: "Only people on the team can change leads." as const };
   return { ws };
 }
 

@@ -209,11 +209,11 @@ describe("createDirectoryClient", () => {
   it("turns database errors into plain words", async () => {
     const { supabase } = fakeSupabase({
       "rpc:climbos_directory_search": { error: { code: "XX000", message: "relation does not exist" } },
-      "rpc:climbos_directory_add_matching": { error: { code: "42501", message: "Viewers can't add leads." } },
+      "rpc:climbos_directory_add_matching": { error: { code: "42501", message: "Only people on the team can add leads." } },
     });
     const c = createDirectoryClient(supabase);
     await expect(c.search(searchBody("ws", {}))).rejects.toThrow("The Directory search didn't work. Try again.");
-    await expect(c.addMatching(addMatchingBody("ws", {}, 10))).rejects.toThrow("Viewers can't add leads.");
+    await expect(c.addMatching(addMatchingBody("ws", {}, 10))).rejects.toThrow("Only people on the team can add leads.");
   });
 
   it("adds selected people to the leads, then their companies to the list by name", async () => {

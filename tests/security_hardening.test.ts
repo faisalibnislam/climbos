@@ -59,7 +59,7 @@ describe("connections (M1)", () => {
     await expect(run({ userId: editor }, "update public.connections set settings = '{}' where id = $1", [g])).rejects.toThrow(/permission denied/);
     await expect(run({ userId: editor }, "select public.set_connection_settings($1, $2)", [g, JSON.stringify({ searchConsoleSite: "sc-domain:evil.test" })])).rejects.toThrow(/from the list/);
     await expect(run({ userId: editor }, "select public.set_connection_settings($1, $2)", [g, JSON.stringify({ analyticsProperty: "999" })])).rejects.toThrow(/from the list/);
-    await expect(run({ userId: outsider }, "select public.set_connection_settings($1, '{}')", [g])).rejects.toThrow(/owners and editors|not found/);
+    await expect(run({ userId: outsider }, "select public.set_connection_settings($1, '{}')", [g])).rejects.toThrow(/people on the team|not found/);
     await run({ userId: editor }, "select public.set_connection_settings($1, $2)", [
       g,
       JSON.stringify({ searchConsoleSite: "sc-domain:acme.test", analyticsProperty: "123", searchConsoleSites: ["sc-domain:evil.test"], shop: "x" }),
@@ -303,7 +303,7 @@ describe("erasure and retention", () => {
     const page = (await one<{ id: string }>(svc, "insert into public.landing_pages (workspace_id, slug, title) values ($1, 'e', 'E') returning id", [ws])).id;
     await run(svc, "insert into public.page_submissions (page_id, workspace_id, fields, contact_id) values ($1, $2, '{\"email\": \"gdpr@z.test\"}', $3)", [page, ws, c]);
     await run(svc, "insert into public.message_receipts (workspace_id, contact_id, channel, to_address, idempotency_key) values ($1, $2, 'email', 'gdpr@z.test', repeat('a', 64))", [ws, c]);
-    await expect(run({ userId: outsider }, "select public.erase_contact($1)", [c])).rejects.toThrow(/owners and editors|not found/);
+    await expect(run({ userId: outsider }, "select public.erase_contact($1)", [c])).rejects.toThrow(/people on the team|not found/);
     await run({ userId: editor }, "select public.erase_contact($1)", [c]);
     expect(await run(svc, "select 1 from public.contacts where id = $1", [c])).toHaveLength(0);
     expect(await run(svc, "select fields from public.page_submissions where workspace_id = $1", [ws])).toEqual([{ fields: { erased: true } }]);

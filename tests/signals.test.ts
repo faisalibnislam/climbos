@@ -69,14 +69,14 @@ describe("company_signals", () => {
     expect((await add(editor, company, [{ kind: "hiring", title: "Hiring: 3 open roles", detail: { open_roles: 3 } }, { kind: "registry", title: "New director", detail: "not an object" }]))[0]!.n).toBe(2);
     const added = await svc<{ kind: string; detail: unknown }>("select kind, detail from public.company_signals where company_id = $1 and kind <> 'website_change' order by kind", [company]);
     expect(added).toEqual([{ kind: "hiring", detail: { open_roles: 3 } }, { kind: "registry", detail: {} }]);
-    await expect(add(rival, company, [{ kind: "hiring", title: "x" }])).rejects.toThrow(/Only owners and editors/);
+    await expect(add(rival, company, [{ kind: "hiring", title: "x" }])).rejects.toThrow(/Only people on the team/);
     await expect(add(editor, company, [{ kind: "website_change", title: "x" }])).rejects.toThrow(/Only hiring and registry/);
     await expect(add(editor, company, Array.from({ length: 6 }, () => ({ kind: "hiring", title: "x" })))).rejects.toThrow(/At most 5/);
-    await expect(rows(rival, "select public.record_company_signals($1, '{}'::jsonb)", [company])).rejects.toThrow(/Only owners and editors/);
+    await expect(rows(rival, "select public.record_company_signals($1, '{}'::jsonb)", [company])).rejects.toThrow(/Only people on the team/);
   });
 
   it("mark_company_signals_seen: the team marks a company's signals seen for everyone", async () => {
-    await expect(rows(rival, "select public.mark_company_signals_seen($1)", [company])).rejects.toThrow(/Only owners and editors/);
+    await expect(rows(rival, "select public.mark_company_signals_seen($1)", [company])).rejects.toThrow(/Only people on the team/);
     const [{ n }] = (await rows<{ n: number }>(editor, "select public.mark_company_signals_seen($1) as n", [company])) as [{ n: number }];
     expect(n).toBe(3);
     expect(await rows(viewer, "select 1 from public.company_signals where company_id = $1 and seen_at is null", [company])).toEqual([]);

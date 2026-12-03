@@ -98,7 +98,7 @@ async function Content({ params }: { params: Promise<{ slug: string }> }) {
                 }}
               />
             ) : (
-              <Banner>Viewers can see scoring but not change it.</Banner>
+              <Banner>Only people on the team can change lead scoring.</Banner>
             )}
             <Section title="How the score adds up" card className="self-start">
               <ul className="flex flex-col gap-1.5">

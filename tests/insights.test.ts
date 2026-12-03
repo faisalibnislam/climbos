@@ -92,7 +92,7 @@ describe("feedback", () => {
     const audit = await q<{ details: { rows: number } }>(owner, "select details from public.audit_log where workspace_id = $1 and action = 'feedback.imported' order by created_at", [ws]);
     expect(audit.map((a) => a.details.rows)).toEqual([3, 1]);
 
-    await expect(q(outsider, "select public.import_feedback($1, $2)", [ws, rows])).rejects.toThrow(/Only owners and editors/);
+    await expect(q(outsider, "select public.import_feedback($1, $2)", [ws, rows])).rejects.toThrow(/Only people on the team/);
     await expect(q(owner, "select public.import_feedback($1, $2)", [ws, JSON.stringify([{ text: "x", contact_id: rivalContact }])])).rejects.toThrow(/another workspace/);
     await expect(q(owner, "select public.import_feedback($1, $2)", [ws, JSON.stringify(Array.from({ length: 2001 }, () => ({ text: "x" })))])).rejects.toThrow(/2,000/);
     await expect(as(db, { role: "anon" }, (tx) => tx.query("select public.import_feedback($1, $2)", [ws, rows]))).rejects.toThrow(/permission denied/);
@@ -108,7 +108,7 @@ describe("feedback", () => {
     expect((await q<{ n: number }>(owner, "select public.set_feedback_analysis($1, $2) as n", [ws, rows]))[0]!.n).toBe(1);
     expect((await q<{ n: number }>(owner, "select public.set_feedback_analysis($1, $2) as n", [ws, rows]))[0]!.n).toBe(0);
     expect((await q<{ themes: string[] }>(rival, "select themes from public.feedback where id = $1", [r!.id]))[0]!.themes).toEqual([]);
-    await expect(q(outsider, "select public.set_feedback_analysis($1, $2)", [ws, rows])).rejects.toThrow(/Only owners and editors/);
+    await expect(q(outsider, "select public.set_feedback_analysis($1, $2)", [ws, rows])).rejects.toThrow(/Only people on the team/);
   });
 
   it("audits deletes", async () => {

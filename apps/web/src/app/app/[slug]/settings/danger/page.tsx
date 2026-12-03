@@ -30,7 +30,7 @@ async function Content({ params }: { params: Promise<{ slug: string }> }) {
           <WorkspaceDangerZone slug={slug} name={ws.name} />
         ) : (
           <Card className="max-w-2xl p-5">
-            <p className="text-ui text-fg-2">Only owners can export or delete this workspace.</p>
+            <p className="text-ui text-fg-2">Only an Owner or Admin can export or delete this workspace.</p>
             <p className="mt-1 text-xs text-fg-2">
               To delete your own account, go to{" "}
               <Link href={settingsHref(slug, "security")} className="text-sage underline">

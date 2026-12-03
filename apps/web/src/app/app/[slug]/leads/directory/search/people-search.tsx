@@ -640,7 +640,7 @@ export function PeopleSearch({ ws, slug, canEdit, canPay = false, client, lists,
           ) : null}
           {!canEdit ? (
             <p className="text-meta text-fg-2">
-              Viewers can search. Ask an owner or editor to add people to your leads. <Link href={listsHref} className="text-sage hover:underline">See your lists</Link>
+              Only people on the team can add people to your leads. <Link href={listsHref} className="text-sage hover:underline">See your lists</Link>
             </p>
           ) : null}
         </section>

@@ -71,7 +71,7 @@ async function loadRun(supabase: Supabase, workspaceId: string, id: string) {
 /** "Make it happen" on a recommendation: plans a run (or reopens the open one) and opens the run screen. */
 export async function makeItHappen(_: FormState, fd: FormData): Promise<FormState> {
   const ws = await editor(fd);
-  if (!ws) return { error: "Only owners and editors can do this." };
+  if (!ws) return { error: "Only people on the team can do this." };
   const supabase = await createClient();
   const recId = str(fd, "rec", 60);
   const { data: rec } = UUID.test(recId) ? await supabase.from("advisor_recommendations").select(REC_COLUMNS).eq("workspace_id", ws.id).eq("id", recId).maybeSingle() : { data: null };
@@ -109,7 +109,7 @@ export async function makeItHappen(_: FormState, fd: FormData): Promise<FormStat
 /** The owner changed the plan's inputs: merge, clamp, re-read the workspace, estimate again. */
 export async function saveRunInputs(_: RunFormState, fd: FormData): Promise<RunFormState> {
   const ws = await editor(fd);
-  if (!ws) return { error: "Only owners and editors can change this." };
+  if (!ws) return { error: "Only people on the team can change this." };
   const supabase = await createClient();
   const loaded = await loadRun(supabase, ws.id, str(fd, "run", 60));
   if (!loaded) return { error: "Run not found." };
@@ -140,7 +140,7 @@ const RELATIONSHIP_COLUMN = /\b(status|type|relationship|segment|stage|tag|tags|
 /** A contacts CSV for a run: held as an import batch until the run imports it, like the Leads import. */
 export async function uploadRunFile(_: RunFormState, fd: FormData): Promise<RunFormState> {
   const ws = await editor(fd);
-  if (!ws) return { error: "Only owners and editors can import contacts." };
+  if (!ws) return { error: "Only people on the team can import contacts." };
   const supabase = await createClient();
   const loaded = await loadRun(supabase, ws.id, str(fd, "run", 60));
   if (!loaded || loaded.run.status !== "draft") return { error: "This run can't take a file now." };
@@ -209,7 +209,7 @@ export async function uploadRunFile(_: RunFormState, fd: FormData): Promise<RunF
 
 export async function startRun(_: RunFormState, fd: FormData): Promise<RunFormState> {
   const ws = await editor(fd);
-  if (!ws) return { error: "Only owners and editors can start this." };
+  if (!ws) return { error: "Only people on the team can start this." };
   const supabase = await createClient();
   const loaded = await loadRun(supabase, ws.id, str(fd, "run", 60));
   if (!loaded) return { error: "Run not found." };
@@ -237,7 +237,7 @@ export async function startRun(_: RunFormState, fd: FormData): Promise<RunFormSt
 /** The owner's answer to the question a run paused on. */
 export async function answerRun(_: RunFormState, fd: FormData): Promise<RunFormState> {
   const ws = await editor(fd);
-  if (!ws) return { error: "Only owners and editors can answer this." };
+  if (!ws) return { error: "Only people on the team can answer this." };
   const supabase = await createClient();
   const loaded = await loadRun(supabase, ws.id, str(fd, "run", 60));
   const spec = loaded?.run.state?.waiting;
@@ -262,7 +262,7 @@ export async function cancelRun(fd: FormData): Promise<void> {
 
 export async function undoRun(_: RunFormState, fd: FormData): Promise<RunFormState> {
   const ws = await editor(fd);
-  if (!ws) return { error: "Only owners and editors can undo a run." };
+  if (!ws) return { error: "Only people on the team can undo a run." };
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("undo_playbook_run", { run: str(fd, "run", 60) });
   if (error) return { error: userMessage(error, "We couldn't undo this run.") };
@@ -277,7 +277,7 @@ export async function undoRun(_: RunFormState, fd: FormData): Promise<RunFormSta
 
 export async function repeatWeekly(_: RunFormState, fd: FormData): Promise<RunFormState> {
   const ws = await editor(fd);
-  if (!ws) return { error: "Only owners and editors can set this up." };
+  if (!ws) return { error: "Only people on the team can set this up." };
   const supabase = await createClient();
   const loaded = await loadRun(supabase, ws.id, str(fd, "run", 60));
   if (!loaded) return { error: "Run not found." };

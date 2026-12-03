@@ -231,11 +231,11 @@ describe("Directory people search", () => {
     expect(within(sheet).getByText(p.company!.name!)).toBeTruthy();
   });
 
-  it("lets viewers search but not select or add", async () => {
+  it("lets people without edit rights search but not select or add", async () => {
     setup({ canEdit: false });
     await waitFor(() => expect(rows()).toHaveLength(25));
     expect(screen.queryByRole("checkbox", { name: "Select everyone shown" })).toBeNull();
-    expect(screen.getByText(/Viewers can search/)).toBeTruthy();
+    expect(screen.getByText(/Only people on the team can add people to your leads/)).toBeTruthy();
   });
 });
 

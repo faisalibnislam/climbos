@@ -42,7 +42,7 @@ export async function refreshSiteMetrics(slug: string, opts: { force?: boolean }
 
 export async function addCompetitor(_: FormState, fd: FormData): Promise<FormState> {
   const ws = await workspaceBySlug(String(fd.get("slug") ?? ""));
-  if (!ws || ws.role === "viewer") return { error: "Only owners and editors can change competitors." };
+  if (!ws || ws.role === "viewer") return { error: "Only people on the team can change competitors." };
   const domain = siteDomain(String(fd.get("site") ?? ""));
   if (!domain) return { error: "Enter a website, like rival.com." };
   const supabase = await createClient();
@@ -54,7 +54,7 @@ export async function addCompetitor(_: FormState, fd: FormData): Promise<FormSta
 
 export async function removeCompetitor(_: FormState, fd: FormData): Promise<FormState> {
   const ws = await workspaceBySlug(String(fd.get("slug") ?? ""));
-  if (!ws || ws.role === "viewer") return { error: "Only owners and editors can change competitors." };
+  if (!ws || ws.role === "viewer") return { error: "Only people on the team can change competitors." };
   const domain = siteDomain(String(fd.get("domain") ?? ""));
   if (!domain) return { error: "Not found." };
   const supabase = await createClient();

@@ -287,7 +287,7 @@ describe("adding to leads", () => {
 
   it("is refused for people off the team, and for more than 100 people", async () => {
     const id = await personId("kim@kite.com");
-    await expect(q({ userId: outsider }, "select public.directory_add_to_leads($1, array[$2]::bigint[])", [ws, id])).rejects.toThrow(/Viewers can't add/);
+    await expect(q({ userId: outsider }, "select public.directory_add_to_leads($1, array[$2]::bigint[])", [ws, id])).rejects.toThrow(/Only people on the team can add/);
     await expect(q({ userId: owner }, "select public.directory_add_to_leads($1, (select array_agg(g)::bigint[] from generate_series(1, 101) g))", [ws])).rejects.toThrow(/at most 100/);
     expect(await q(svc, "select 1 from public.contacts where email = 'kim@kite.com'")).toEqual([]);
   });

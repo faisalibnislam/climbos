@@ -35,7 +35,7 @@ describe("workspace_rate_hit", () => {
   it("is for people on the team only", async () => {
     // Team roles: the old viewer is a Member, who may; someone off the team may not.
     expect(await hit(viewer, 5)).toBe(true);
-    await expect(hit(outsider, 5)).rejects.toThrow(/owners and editors/);
+    await expect(hit(outsider, 5)).rejects.toThrow(/people on the team/);
     await expect(as(db, { role: "anon" }, (tx) => tx.query("select public.workspace_rate_hit($1, 'x', 5)", [ws]))).rejects.toThrow();
   });
 

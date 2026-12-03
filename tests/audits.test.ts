@@ -54,7 +54,7 @@ async function start(userId: string, url = "https://acme.example") {
 
 describe("site audits", () => {
   it("lets people on the team start one, with a real web address", async () => {
-    await expect(start(outsider)).rejects.toThrow(/Only owners and editors/);
+    await expect(start(outsider)).rejects.toThrow(/Only people on the team/);
     const byMember = await start(viewer);
     await as(db, { userId: owner }, (tx) => tx.query("select public.fail_site_audit($1, 'stopped by the test')", [byMember]));
     await expect(start(owner, "javascript:alert(1)")).rejects.toThrow(/does not look right/);

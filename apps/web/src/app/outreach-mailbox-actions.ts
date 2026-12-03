@@ -18,8 +18,8 @@ type Result = { ok: true; message?: string } | { ok?: false; error: string };
 async function member(slug: string, need: "editor" | "owner") {
   const ws = await workspaceBySlug(slug);
   if (!ws) return { ws: null, error: "Workspace not found." };
-  if (need === "owner" && ws.role !== "owner") return { ws: null, error: "Only the workspace owner can do this." };
-  if (need === "editor" && ws.role === "viewer") return { ws: null, error: "Viewers can't change mailboxes. Ask an owner or editor." };
+  if (need === "owner" && ws.role !== "owner") return { ws: null, error: "Only an Owner or Admin can do this." };
+  if (need === "editor" && ws.role === "viewer") return { ws: null, error: "Only people on the team can change mailboxes." };
   return { ws, error: null };
 }
 

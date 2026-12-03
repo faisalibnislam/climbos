@@ -211,12 +211,12 @@ describe("mailboxes", () => {
     expect(await run({ userId: stranger }, "select * from public.outreach_mailboxes")).toEqual([]);
     await expect(run({ userId: viewer }, "update public.outreach_mailboxes set daily_limit = 1")).rejects.toThrow(/permission denied/);
     // No viewers any more: someone off the team can't change it.
-    await expect(run({ userId: stranger }, "select public.update_outreach_mailbox($1, '{\"daily_limit\": 20}')", [a])).rejects.toThrow(/Only owners and editors|not found/i);
+    await expect(run({ userId: stranger }, "select public.update_outreach_mailbox($1, '{\"daily_limit\": 20}')", [a])).rejects.toThrow(/Only people on the team|not found/i);
     await expect(run({ userId: editor }, "select public.update_outreach_mailbox($1, '{\"daily_limit\": 51}')", [a])).rejects.toThrow(/1 to 50 cold emails/);
     await run({ userId: editor }, "select public.update_outreach_mailbox($1, $2::jsonb)", [a, JSON.stringify({ daily_limit: 45, tags: ["warm", "uk"], sender_name: "Ann Smith", signature: "Ann Smith\nAcme", status: "paused" })]);
     expect(await one({ userId: viewer }, "select daily_limit, tags, sender_name, status, status_reason from public.outreach_mailboxes where id = $1", [a])).toEqual({ daily_limit: 45, tags: ["uk", "warm"], sender_name: "Ann Smith", status: "paused", status_reason: "Paused by you." });
     await expect(run({ userId: editor }, "select public.update_outreach_mailbox($1, '{\"time_zone\": \"Mars/Base\"}')", [a])).rejects.toThrow(/time zone/);
-    await expect(run({ userId: editor }, "select public.remove_outreach_mailbox($1)", [b])).rejects.toThrow(/Only the workspace owner/);
+    await expect(run({ userId: editor }, "select public.remove_outreach_mailbox($1)", [b])).rejects.toThrow(/Only an Owner or Admin/);
     await run({ userId: owner }, "select public.remove_outreach_mailbox($1)", [b]);
     expect((await run(svc, "select * from public.connections where external_id = 'ann@acme-mail.co.uk'")).length).toBe(0);
   });
@@ -252,7 +252,7 @@ describe("campaigns and approval", () => {
     const c2 = await campaign("Second");
     expect(await one<{ r: { added: number } }>({ userId: editor }, "select public.add_outreach_people($1, $2::jsonb, false) as r", [c2, JSON.stringify({ company_ids: [company] })])).toMatchObject({ r: { added: 0 } });
     await expect(run({ userId: editor }, "update public.outreach_batches set settings = '{\"daily_limit\": 0}' where id = $1", [c1])).rejects.toThrow(/daily limit/);
-    await expect(run({ userId: stranger }, "select public.add_outreach_people($1, '{}'::jsonb)", [c1])).rejects.toThrow(/Only owners and editors|not found/i);
+    await expect(run({ userId: stranger }, "select public.add_outreach_people($1, '{}'::jsonb)", [c1])).rejects.toThrow(/Only people on the team|not found/i);
 
     await run({ userId: editor }, "select public.update_outreach_mailbox($1, $2::jsonb)", [a, JSON.stringify({ signature: "Ann Smith\nAcme" })]);
     const appr = (await one<{ id: string }>({ userId: editor }, "select public.request_outreach_approval($1) as id", [c1])).id;
@@ -583,7 +583,7 @@ describe("warm-up", () => {
     // The workspace's creator is the team's Owner here; a Member has no Admin area.
     await expect(run({ userId: editor }, "select public.admin_set_outreach_warmup(true)")).rejects.toThrow(/Only an Owner or Admin/);
     await run({ userId: staff }, "select public.admin_set_outreach_warmup(true)");
-    await expect(run({ userId: editor }, "select public.set_outreach_warmup($1, true, $2)", [a, "x".repeat(60)])).rejects.toThrow(/Only the workspace owner/);
+    await expect(run({ userId: editor }, "select public.set_outreach_warmup($1, true, $2)", [a, "x".repeat(60)])).rejects.toThrow(/Only an Owner or Admin/);
     await expect(run({ userId: owner }, "select public.set_outreach_warmup($1, true, 'ok')", [a])).rejects.toThrow(/agree to how warm-up works/);
     await run({ userId: owner }, "select public.set_outreach_warmup($1, true, $2)", [a, "I agree that climbOS sends and receives short warm-up emails from this mailbox."]);
     expect(await one(svc, "select warmup_enabled, warmup_opted_in_by = $2 as me, warmup_consent is not null as kept from public.outreach_mailboxes where id = $1", [a, owner])).toEqual({ warmup_enabled: true, me: true, kept: true });

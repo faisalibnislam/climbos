@@ -23,7 +23,7 @@ function readGroup(fd: FormData): { kind: Kind; keep: string; ids: string[] } | 
 async function editable(slug: string) {
   const ws = await workspaceBySlug(slug);
   if (!ws) return { error: "Workspace not found." as const };
-  if (ws.role === "viewer") return { error: "Viewers can't change leads. Ask an owner or editor." as const };
+  if (ws.role === "viewer") return { error: "Only people on the team can change leads." as const };
   return { ws };
 }
 

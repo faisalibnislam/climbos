@@ -82,7 +82,7 @@ export function DirectoryAccess({ owner, enabled: enabled0, cap: cap0 }: { owner
               {invalid}
             </span>
           ) : (
-            <span className="text-xs text-fg-2">{owner ? "Leave empty for no limit (the default)." : "Platform owners change these."}</span>
+            <span className="text-xs text-fg-2">{owner ? "Leave empty for no limit (the default)." : "Only an Owner or Admin can change these."}</span>
           )}
         </div>
       </div>

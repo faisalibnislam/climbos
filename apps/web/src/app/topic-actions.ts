@@ -16,7 +16,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 async function editable(slug: string): Promise<{ ws: { id: string } } | { error: string }> {
   const ws = await workspaceBySlug(slug);
   if (!ws) return { error: "Workspace not found." };
-  if (ws.role === "viewer") return { error: "Viewers can't change this." };
+  if (ws.role === "viewer") return { error: "Only people on the team can change this." };
   return { ws };
 }
 

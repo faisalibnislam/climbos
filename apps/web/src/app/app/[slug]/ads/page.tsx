@@ -221,7 +221,7 @@ function SetupChecklist({ capSet, connected, href, canEdit }: { capSet: boolean;
           </li>
         ))}
       </ol>
-      {!canEdit ? <p className="px-4 pb-3 text-meta text-fg-2">An owner or editor can do these.</p> : null}
+      {!canEdit ? <p className="px-4 pb-3 text-meta text-fg-2">Only people on the team can do these.</p> : null}
     </Section>
   );
 }

@@ -28,7 +28,7 @@ describe("createCampaignDraft", () => {
   it("changes nothing on screen when it wasn't made", async () => {
     rpc.mockResolvedValue({ data: null, error: { message: "nope" } });
     expect(await createCampaignDraft("acme", "x")).toHaveProperty("error");
-    expect(await createCampaignDraft("viewer-ws", "x")).toEqual({ error: "Viewers can't change outreach. Ask an owner or editor." });
+    expect(await createCampaignDraft("viewer-ws", "x")).toEqual({ error: "Only people on the team can change outreach." });
     expect(refresh).not.toHaveBeenCalled();
   });
 });

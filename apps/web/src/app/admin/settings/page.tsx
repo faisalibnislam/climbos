@@ -149,7 +149,7 @@ async function SettingsContent() {
   return (
     <div className="grid items-start gap-section p-gutter lg:grid-cols-[minmax(0,1fr)_320px]">
       <div className="flex min-w-0 flex-col gap-section">
-        {owner ? null : <p className="text-ui text-fg-2">Only platform owners can change settings.</p>}
+        {owner ? null : <p className="text-ui text-fg-2">Only an Owner or Admin can change settings.</p>}
         {sourcesAfter < 0 ? sources : null}
         {groups.map((g, i) => (
           <Fragment key={g.id}>

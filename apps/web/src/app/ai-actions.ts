@@ -37,7 +37,7 @@ export type BriefOutput = { brief: Brief; points: BriefPoint[] };
 /** "Explain this plan": friendlier wording for the plan's intro and each item's why. */
 export async function explainPlanAction(_: FormState, fd: FormData): Promise<FormState> {
   const ws = await editable(fd);
-  if (!ws) return { error: "Only owners and editors can use AI." };
+  if (!ws) return { error: "Only people on the team can use AI." };
   const supabase = await createClient();
   const auditId = text(fd, "audit", 60);
   const [{ data: audit }, { data: profile }] = await Promise.all([
@@ -81,7 +81,7 @@ export async function explainPlanAction(_: FormState, fd: FormData): Promise<For
 /** "How do I do this?" for one plan item. */
 export async function howToAction(_: FormState, fd: FormData): Promise<FormState> {
   const ws = await editable(fd);
-  if (!ws) return { error: "Only owners and editors can use AI." };
+  if (!ws) return { error: "Only people on the team can use AI." };
   const supabase = await createClient();
   const [{ data: row }, { data: profile }] = await Promise.all([
     supabase.from("plan_items").select(ITEM_COLUMNS).eq("workspace_id", ws.id).eq("id", text(fd, "item", 60)).maybeSingle(),
@@ -130,7 +130,7 @@ async function feedbackRows(supabase: Awaited<ReturnType<typeof createClient>>, 
 /** "Summarise themes" on Customer insights. */
 export async function summariseThemesAction(_: FormState, fd: FormData): Promise<FormState> {
   const ws = await editable(fd);
-  if (!ws) return { error: "Only owners and editors can use AI." };
+  if (!ws) return { error: "Only people on the team can use AI." };
   const supabase = await createClient();
   const now = new Date();
   const { rows, from } = await feedbackRows(supabase, ws.id, now);
@@ -166,7 +166,7 @@ export async function summariseThemesAction(_: FormState, fd: FormData): Promise
 /** The strategist's weekly brief: code computes the facts and actions; the model writes cited points. */
 export async function strategistBriefAction(_: FormState, fd: FormData): Promise<FormState> {
   const ws = await editable(fd);
-  if (!ws) return { error: "Only owners and editors can use AI." };
+  if (!ws) return { error: "Only people on the team can use AI." };
   const supabase = await createClient();
   const [input, { data: profile }] = await Promise.all([
     loadBriefInput(supabase, ws.id),

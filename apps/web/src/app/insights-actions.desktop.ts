@@ -16,7 +16,7 @@ const text = (fd: FormData, k: string, max = 400) => String(fd.get(k) ?? "").tri
 
 export async function buildSegments(_: SegmentsState, fd: FormData): Promise<SegmentsState> {
   const ws = await workspaceBySlug(text(fd, "slug"));
-  if (!ws || ws.role === "viewer") return { error: "Only owners and editors can build segments." };
+  if (!ws || ws.role === "viewer") return { error: "Only people on the team can build segments." };
   const supabase = await createClient();
   const { data: conn } = await supabase.from("connections").select("id, provider").eq("id", text(fd, "id", 60)).eq("workspace_id", ws.id).maybeSingle();
   if (!conn || !isCommerceProvider(conn.provider)) return { error: "Store connection not found." };

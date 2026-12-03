@@ -137,7 +137,7 @@ async function Content({ params, searchParams }: { params: Promise<{ slug: strin
           <DirectoryResults slug={slug} people={result.hits} canAdd={canAdd} />
         )}
       </div>
-      {!canAdd ? <p className="text-meta text-fg-2">Viewers can search. Ask an owner or editor to add people to your leads.</p> : null}
+      {!canAdd ? <p className="text-meta text-fg-2">Only people on the team can add people to your leads.</p> : null}
 
       {firstHref || nextHref ? (
         <div className="flex justify-center gap-2">

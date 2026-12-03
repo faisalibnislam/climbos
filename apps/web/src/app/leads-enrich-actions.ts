@@ -26,7 +26,7 @@ const WORKER_IMPORT_ROWS = 1000;
 async function editable(slug: string) {
   const ws = await workspaceBySlug(slug);
   if (!ws) return { error: "Workspace not found." as const };
-  if (ws.role === "viewer") return { error: "Viewers can't change leads. Ask an owner or editor." as const };
+  if (ws.role === "viewer") return { error: "Only people on the team can change leads." as const };
   return { ws };
 }
 
@@ -211,7 +211,7 @@ export async function saveLeadSettings(_: FormState, fd: FormData): Promise<Form
   }
   const supabase = await createClient();
   const { error } = await supabase.from("lead_settings").upsert(row, { onConflict: "workspace_id" });
-  if (error) return { error: error.message.includes("Only owners") ? "Only owners can change paid lookups." : "We couldn't save the settings." };
+  if (error) return { error: /^Only /.test(error.message) ? "Only an Owner or Admin can change paid lookups." : "We couldn't save the settings." };
   // Autosave passes rescore=0: the page offers one "Re-score" once the targets are right, not one per keystroke.
   if (fd.get("rescore") === "0") return { ok: "Saved" };
   const queued = await rescoreWorkspace(supabase, r.ws.id);

@@ -31,7 +31,7 @@ export const MAILBOX_INPUT: InputSpec = {
   key: "mailbox",
   kind: "connection",
   label: "Send from your own Gmail or Outlook",
-  help: "Emails go out from your mailbox, only after you approve them. The workspace owner connects it in one click.",
+  help: "Emails go out from your mailbox, only after you approve them. An Owner or Admin connects it in one click.",
   providers: ["gmail", "outlook"],
   required: true,
 };

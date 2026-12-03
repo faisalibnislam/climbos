@@ -471,7 +471,7 @@ export function fakeWorld(seed: Partial<FakeWorld> = {}) {
       overview: adsOverview,
       setCap: async (minor, currency) => {
         const previous = w.adCap;
-        if (!w.isOwner && (!previous || currency !== previous.currency || minor > previous.minor)) throw new Error("Only the workspace owner can set or raise the monthly ad cap.");
+        if (!w.isOwner && (!previous || currency !== previous.currency || minor > previous.minor)) throw new Error("Only an Owner or Admin can set or raise the monthly ad cap.");
         w.adCap = { minor, currency };
         return { previous };
       },

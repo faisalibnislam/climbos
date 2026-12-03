@@ -312,7 +312,7 @@ function WarmupSection({ slug, role, m, stats }: { slug: string; role: "owner" |
               Switch on warm-up
             </Button>
           ) : (
-            <p className="text-xs text-fg-2">Only the workspace owner can switch warm-up on.</p>
+            <p className="text-xs text-fg-2">Only an Owner or Admin can switch warm-up on.</p>
           )}
           <ConfirmDialog
             open={asking}

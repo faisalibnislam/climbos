@@ -164,7 +164,7 @@ export async function runAi<T>(opts: {
   const actor = auth?.user?.id;
   if (!actor) return { ok: false, error: "Please sign in again." };
   const { data: canEdit } = await supabase.rpc("can_edit_workspace", { ws: workspaceId });
-  if (canEdit !== true) return { ok: false, error: "Only owners and editors can use AI." };
+  if (canEdit !== true) return { ok: false, error: "Only people on the team can use AI." };
   const admin = createAdminClient();
   if (!admin) return { ok: false, error: AI_UNAVAILABLE_MESSAGE };
 

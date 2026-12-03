@@ -49,7 +49,7 @@ function dbError(message: string | undefined, fallback: string): string {
 
 export async function createPage(_: FormState, fd: FormData): Promise<FormState> {
   const ws = await editable(s(fd, "slug", 60));
-  if (!ws) return { error: "Only owners and editors can create pages." };
+  if (!ws) return { error: "Only people on the team can create pages." };
   const key = s(fd, "template", 30) as TemplateKey;
   const template = PAGE_TEMPLATES.find((t) => t.key === key);
   if (!template) return { error: "Pick a starting point." };
@@ -81,7 +81,7 @@ export async function createPage(_: FormState, fd: FormData): Promise<FormState>
 /** Saves the Puck document. Called from the editor with the whole document. */
 export async function savePageData(slug: string, id: string, data: unknown): Promise<{ error?: string; savedAt?: string }> {
   const ws = await editable(String(slug));
-  if (!ws) return { error: "Only owners and editors can change pages." };
+  if (!ws) return { error: "Only people on the team can change pages." };
   if (!UUID.test(String(id))) return { error: "Page not found." };
   if (!isPageData(data)) return { error: "That page couldn't be read. Reload and try again." };
   const json = JSON.stringify(data);
@@ -100,7 +100,7 @@ export async function savePageData(slug: string, id: string, data: unknown): Pro
 
 export async function savePageSettings(_: FormState, fd: FormData): Promise<FormState> {
   const ws = await editable(s(fd, "slug", 60));
-  if (!ws) return { error: "Only owners and editors can change pages." };
+  if (!ws) return { error: "Only people on the team can change pages." };
   const id = s(fd, "id", 60);
   if (!UUID.test(id)) return { error: "Page not found." };
   const title = s(fd, "title", 120);
@@ -130,7 +130,7 @@ export async function savePageSettings(_: FormState, fd: FormData): Promise<Form
 
 export async function requestPublish(_: FormState, fd: FormData): Promise<FormState> {
   const ws = await editable(s(fd, "slug", 60));
-  if (!ws) return { error: "Only owners and editors can ask to publish." };
+  if (!ws) return { error: "Only people on the team can ask to publish." };
   const id = s(fd, "id", 60);
   if (!UUID.test(id)) return { error: "Page not found." };
   const supabase = await createClient();
@@ -142,7 +142,7 @@ export async function requestPublish(_: FormState, fd: FormData): Promise<FormSt
 
 export async function unpublishPage(_: FormState, fd: FormData): Promise<FormState> {
   const ws = await editable(s(fd, "slug", 60));
-  if (!ws) return { error: "Only owners and editors can take pages down." };
+  if (!ws) return { error: "Only people on the team can take pages down." };
   const id = s(fd, "id", 60);
   if (!UUID.test(id)) return { error: "Page not found." };
   const supabase = await createClient();

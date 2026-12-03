@@ -4721,7 +4721,7 @@
       ]
      ]
     ],
-    "error": "Only the workspace owner can set or raise the monthly ad cap.",
+    "error": "Only an Owner or Admin can set or raise the monthly ad cap.",
     "items": [],
     "log": [],
     "state": {
@@ -4731,7 +4731,7 @@
      "outputs": {},
      "steps": [
       {
-       "error": "Only the workspace owner can set or raise the monthly ad cap.",
+       "error": "Only an Owner or Admin can set or raise the monthly ad cap.",
        "finishedAt": "2026-11-30T12:00:00.000Z",
        "id": "cap",
        "startedAt": "2026-11-30T12:00:00.000Z",

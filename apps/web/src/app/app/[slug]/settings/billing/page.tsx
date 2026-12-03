@@ -165,7 +165,7 @@ async function BillingContent({ params, searchParams }: Props) {
         ) : null}
         {!isOwner && configured ? (
           <p className="text-ui text-fg-2">
-            Only workspace owners can change the plan or buy credits.
+            Only an Owner or Admin can change the plan or buy credits.
           </p>
         ) : null}
 

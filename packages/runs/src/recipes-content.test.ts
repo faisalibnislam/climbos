@@ -229,7 +229,7 @@ describe("cap-ad-spend-while-testing", () => {
     const plan = await planRun(recipe, ctxOf(w.data));
     expect(plan.params).toMatchObject({ cap: null, currency: "GBP", monthSpent: 12_040, last30: 41_000, existing: 80_000 });
     expect(plan.missing).toEqual(["cap"]);
-    expect(plan.inputs[0]!.help).toBe("Bright Smile Ads: £120.40 spent this month, £410.00 in the last 30 days. Your cap now: £800.00 a month. A testing cap of about £450.00 a month would be a safe start. Only the workspace owner can set or raise it.");
+    expect(plan.inputs[0]!.help).toBe("Bright Smile Ads: £120.40 spent this month, £410.00 in the last 30 days. Your cap now: £800.00 a month. A testing cap of about £450.00 a month would be a safe start. Only an Owner or Admin can set or raise it.");
     expect(plan.estimate.credits).toBe(0);
     const none = await planRun(recipe, ctxOf(fakeWorld().data));
     expect(none.missing).toEqual(["cap", "adAccount"]);
@@ -253,7 +253,7 @@ describe("cap-ad-spend-while-testing", () => {
   it("an editor can't raise the cap: the run says so plainly", async () => {
     const w = fakeWorld({ adAccounts: [account], adCap: { minor: 10_000, currency: "GBP" }, isOwner: false });
     const r = await executeRun(recipe, recipe.params.parse({ cap: 45_000, currency: "GBP" }), RUN, null, deps(w));
-    expect(r).toMatchObject({ status: "failed", error: "Only the workspace owner can set or raise the monthly ad cap." });
+    expect(r).toMatchObject({ status: "failed", error: "Only an Owner or Admin can set or raise the monthly ad cap." });
     expect(missingInputs(recipe.inputs(recipe.params.parse({}), planFacts(), []), recipe.params.parse({}) as Record<string, unknown>, planFacts()).map((s) => s.key)).toEqual(["cap", "adAccount"]);
   });
 });

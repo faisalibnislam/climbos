@@ -45,7 +45,7 @@ async function defaultQuietHours(): Promise<{ start: number; end: number }> {
 
 export async function createJourney(_: FormState, fd: FormData): Promise<FormState> {
   const ws = await editable(fd);
-  if (!ws) return { error: "Only owners and editors can create journeys." };
+  if (!ws) return { error: "Only people on the team can create journeys." };
   const kind = s(fd, "kind", 30) as JourneyKind;
   if (!TEMPLATE_CHOICES.some((t) => t.kind === kind)) return { error: "Pick a starting point." };
   const template = JOURNEY_TEMPLATES[kind]({ name: ws.name });
@@ -90,7 +90,7 @@ export async function createJourney(_: FormState, fd: FormData): Promise<FormSta
 
 export async function saveJourneySettings(_: FormState, fd: FormData): Promise<FormState> {
   const ws = await editable(fd);
-  if (!ws) return { error: "Only owners and editors can change journeys." };
+  if (!ws) return { error: "Only people on the team can change journeys." };
   const j = await journeyIn(ws.id, s(fd, "id", 60));
   if (!j) return { error: "Journey not found." };
   if (j.status === "active") return { error: "Pause the journey before changing it." };
@@ -144,7 +144,7 @@ export async function saveJourneySettings(_: FormState, fd: FormData): Promise<F
 
 export async function saveStep(_: FormState, fd: FormData): Promise<FormState> {
   const ws = await editable(fd);
-  if (!ws) return { error: "Only owners and editors can change journeys." };
+  if (!ws) return { error: "Only people on the team can change journeys." };
   const id = s(fd, "step_id", 60);
   if (!UUID.test(id)) return { error: "Step not found." };
   const amount = Number(s(fd, "wait", 6));
@@ -203,7 +203,7 @@ export async function deleteStep(fd: FormData): Promise<void> {
 
 export async function enrollContacts(_: FormState, fd: FormData): Promise<FormState> {
   const ws = await editable(fd);
-  if (!ws) return { error: "Only owners and editors can add people to journeys." };
+  if (!ws) return { error: "Only people on the team can add people to journeys." };
   const j = await journeyIn(ws.id, s(fd, "id", 60));
   if (!j) return { error: "Journey not found." };
   if (j.channel !== "email") return { error: "Only email journeys can take people from this list." };
@@ -234,7 +234,7 @@ export async function stopEnrollment(fd: FormData): Promise<void> {
 
 export async function requestActivation(_: FormState, fd: FormData): Promise<FormState> {
   const ws = await editable(fd);
-  if (!ws) return { error: "Only owners and editors can turn journeys on." };
+  if (!ws) return { error: "Only people on the team can turn journeys on." };
   const j = await journeyIn(ws.id, s(fd, "id", 60));
   if (!j) return { error: "Journey not found." };
   const supabase = await createClient();

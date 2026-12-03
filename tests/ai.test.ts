@@ -57,7 +57,7 @@ describe("charge_credits", () => {
     // Same reference again: no second charge.
     expect(Number((await q<{ b: string }>(editor, "select public.charge_credits($1, 4, 'Test', 'ref-1') as b", [ws]))[0]!.b)).toBe(6);
     await expect(q(owner, "select public.charge_credits($1, 7, 'Test', 'ref-2')", [ws])).rejects.toThrow(/Not enough credits: this needs 7, and 6 are left/);
-    await expect(q(viewer, "select public.charge_credits($1, 1, 'Test', 'ref-3')", [ws])).rejects.toThrow(/Only owners and editors/);
+    await expect(q(viewer, "select public.charge_credits($1, 1, 'Test', 'ref-3')", [ws])).rejects.toThrow(/Only people on the team/);
     await expect(q(owner, "select public.charge_credits($1, 0, 'Test', 'ref-3')", [ws])).rejects.toThrow(/between 1 and 100000/);
     await expect(q(owner, "select public.charge_credits($1, 1, '', 'ref-3')", [ws])).rejects.toThrow(/reason/);
     await expect(q(owner, "select public.charge_credits($1, 1, 'Test', ' ')", [ws])).rejects.toThrow(/reference/);

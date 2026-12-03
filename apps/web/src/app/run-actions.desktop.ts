@@ -43,7 +43,7 @@ function engineFiller(workspaceId: string, key: string) {
 /** "Make it happen" on a recommendation: plans a run (or reopens the open one) and opens the run screen. */
 export async function makeItHappen(_: FormState, fd: FormData): Promise<FormState> {
   const ws = await editor(fd);
-  if (!ws) return { error: "Only owners and editors can do this." };
+  if (!ws) return { error: "Only people on the team can do this." };
   const supabase = await createClient();
   const recId = str(fd, "rec", 60);
   const { data: rec } = UUID.test(recId) ? await supabase.from("advisor_recommendations").select(REC_COLUMNS).eq("workspace_id", ws.id).eq("id", recId).maybeSingle() : { data: null };

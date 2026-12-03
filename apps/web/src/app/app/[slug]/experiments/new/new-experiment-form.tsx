@@ -238,7 +238,7 @@ export function NewExperimentForm({ slug, planItems }: { slug: string; planItems
           </Field>
           <ErrorText>{state?.error}</ErrorText>
           <SubmitButton>Save as draft</SubmitButton>
-          <p className="text-meta text-fg-2">Starting it needs an approval from an owner or editor.</p>
+          <p className="text-meta text-fg-2">Starting it needs an approval from an Owner or Admin.</p>
         </Card>
       </div>
     </form>
