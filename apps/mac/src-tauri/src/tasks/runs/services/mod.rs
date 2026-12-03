@@ -136,3 +136,39 @@ impl Services for DbServices {
         Box::pin(self.clone().dispatch(method.to_string(), args, progress))
     }
 }
+
+/// Test help for each area's database tests: services on a temporary cluster as `user` in `ws` for run `run_id`, with
+/// the writers `ai` (FakeAi below answers from a closure) and no Directory unless `data_dir` is given.
+#[cfg(test)]
+pub mod testing {
+    use std::sync::Arc;
+
+    use serde_json::Value;
+
+    use super::{DbDeps, DbServices, RunIdentity};
+    use crate::api::BoxFuture;
+    use crate::tasks::runs::ai::RunAi;
+
+    pub struct FakeAi(pub Box<dyn Fn(&str, &Value) -> Value + Send + Sync>);
+
+    impl RunAi for FakeAi {
+        fn write(&self, kind: &str, input: Value) -> BoxFuture<Value> {
+            let v = (self.0)(kind, &input);
+            Box::pin(async move { v })
+        }
+    }
+
+    pub fn services(ctx: &crate::tasks::TaskCtx, ws: &str, user: &str, run_id: &str, ai: Arc<dyn RunAi>, data_dir: Option<std::path::PathBuf>) -> DbServices {
+        DbServices(Arc::new(DbDeps {
+            db: ctx.db.clone(),
+            http: ctx.http.clone(),
+            env: ctx.env.clone(),
+            log: ctx.log.clone(),
+            run: RunIdentity { workspace_id: ws.into(), user_id: user.into(), run_id: run_id.into(), request_id: None },
+            ai,
+            app_url: "https://climbos.app".into(),
+            data_dir,
+            enrich_gap_ms: 0,
+        }))
+    }
+}
