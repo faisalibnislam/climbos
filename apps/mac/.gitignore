@@ -7,5 +7,4 @@ migrations/
 src-tauri/binaries/
 release/
 .bench/
-src/window/.bench-node.mjs
 src-tauri/postgres/

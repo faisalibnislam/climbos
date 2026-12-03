@@ -2,33 +2,31 @@
 
 The local Mac app that replaces the web app (docs/Plan.md section 10). Internal use only.
 
-- **Shell:** Tauri 2 (`src-tauri/`). Starts the engine, passes messages between the UI and the engine over the engine's stdin and stdout (no local port), and on quit stops the engine's whole process group.
-- **Engine:** one Node process (`src/engine/`, bundled with esbuild to `dist-engine/main.mjs`). Owns the SQLite workspace database (`node:sqlite`), the sync state behind the sync indicator, and helper processes (each in its own process group; leftovers from a crash are stopped on next launch).
-- **UI:** React + Vite + Tailwind (`src/ui/`), using the web app's design tokens for now.
+One Rust process (Tauri 2, `src-tauri/`), the bundled PostgreSQL 19 it starts, and the web interface in its window (docs/native-rust-plan.md, 1.5.00). No Node and no background window.
 
-Data lives in `~/Library/Application Support/app.climbos.climbOS/` (override with `CLIMBOS_DATA_DIR`, which the shell passes on to the engine).
+- **App:** `src-tauri/`. Starts PostgreSQL (`postgres.rs`; a 1.2.x Mac's PGlite folder is moved once at first launch, `postgres_move.rs`, keeping the original in `pg-backups/`), then team sync and sign-in (`runtime/`), the job runner and every job kind (`api/jobs.rs`, `tasks/`), the Directory (`directory/`), the models manager and the rest. The interface is served on the app's own `climbos://` scheme (`app_scheme.rs`): files from the desktop bundle, `/rest`, `/auth` and `/storage` from the Rust gateway (`gateway/`), `/__climbos/…` and the RPC overrides from the Rust API (`api/`). Native code does only menus, window buttons, drag, the menu bar icon, panels and OS services (`desktop/`).
+- **Interface:** the web app's desktop bundle (`apps/web/src/desktop`, built into `dist-web/` by `scripts/build-web.mjs`).
+- **Launch screen:** React + Vite + Tailwind (`src/ui/`), on tauri://.
+
+Data lives in `~/Library/Application Support/app.climbos.climbOS/` (override with `CLIMBOS_DATA_DIR`).
 
 ```bash
-pnpm --filter @climbos/mac dev        # run the app (rebuilds the engine, serves the UI on 1420)
+pnpm --filter @climbos/mac web:build  # the desktop bundle and migrations (dist-web/, migrations/)
+pnpm --filter @climbos/mac dev        # run the app (serves the launch screen on 1420)
 pnpm --filter @climbos/mac build      # local build signed with Apple Development (src-tauri/target/release/bundle)
 pnpm --filter @climbos/mac build:install  # the same, copied to ~/Applications/climbOS Dev.app
 pnpm --filter @climbos/mac release    # signed release, dry run (see Releasing)
-npx vitest run apps/mac               # engine, UI and release-tooling tests
+npx vitest run apps/mac               # launch screen, parity and release-tooling tests
+(cd apps/mac/src-tauri && cargo test --lib)   # the app's own tests (a temporary PostgreSQL 19 cluster)
 ```
 
-Not done yet: the sync service on Cloudflare, and every ported area.
-
-## Bundled Node
-
-The app ships its own Node (the one the build runs with, Node 24, arm64) as a Tauri sidecar: `scripts/prepare-node.mjs` copies `process.execPath` to `src-tauri/binaries/node-aarch64-apple-darwin` (gitignored), and Tauri puts it at `Contents/MacOS/node`. The dev and build scripts run it, and `build.rs` runs it if the file is missing. The shell starts the engine with that Node, then `CLIMBOS_NODE`, then Homebrew's or the one on PATH. The engine starts the web app's server with the same Node (`process.execPath`).
-
-Hardened-runtime entitlements are in `src-tauri/entitlements/`: none for the app, and for Node `allow-jit` and `allow-unsigned-executable-memory` (V8) plus `disable-library-validation` (native addons such as DuckDB's `duckdb.node`; release.mjs signs those with our Developer ID too).
+Hardened-runtime entitlements are in `src-tauri/entitlements/climbOS.entitlements`: only the microphone (voice input). PostgreSQL's programs are signed with the hardened runtime and no entitlements.
 
 ## Signing local builds
 
 Every build is signed by team 7K32QQ2FX8, never ad hoc, so macOS keeps the app's privacy permissions (local network, files) and the Keychain keeps trusting it for stored secrets (directory connection passwords) from one rebuild to the next. Releases use "Developer ID Application: Abu Mohammad Faisal (7K32QQ2FX8)" (`scripts/release.mjs`, needed for teammates' Macs and notarization); every other build uses "Apple Development: Abu Mohammad Faisal (BM8PK4JCA2)" (`scripts/build-local.mjs`, what `pnpm build` runs).
 
-- Both sign the same way (`scripts/signing.mjs`): inside out, every Mach-O file in Resources (DuckDB's and PGlite's native modules, dylibs), the Node sidecar with `node.entitlements`, Sparkle's XPC services, Autoupdate, Updater.app and framework, then the app with `climbOS.entitlements`, all with the hardened runtime. Local builds skip the secure timestamp (it needs the network). `build-local.mjs` then checks `codesign --verify --deep --strict` and that the app and its Node are signed by the identity (`Authority=Apple Development: …`, `TeamIdentifier=7K32QQ2FX8`).
+- Both sign the same way (`scripts/signing.mjs`): inside out, every Mach-O file in Resources (PostgreSQL's programs and libraries), Sparkle's XPC services, Autoupdate, Updater.app and framework, then the app with `climbOS.entitlements`, all with the hardened runtime. Local builds skip the secure timestamp (it needs the network). `build-local.mjs` then checks `codesign --verify --deep --strict` and that the app and its PostgreSQL server are signed by the identity, and that no Node sidecar is in the bundle (`Authority=Apple Development: …`, `TeamIdentifier=7K32QQ2FX8`).
 - The identity is looked up by kind in `security find-identity -v -p codesigning`, and its team is read from the certificate (OU), so only team 7K32QQ2FX8's identities are ever used. Without one the build stops and says how to make it. `CLIMBOS_SIGN_IDENTITY` picks another of the team's identities (exact name or SHA-1), or `-` signs ad hoc (macOS then asks for permissions again after each build).
 - Options: `--debug` (a debug build), `--skip-web` (reuse `dist-web/` and `migrations/`), `--install` (copy to `~/Applications/climbOS Dev.app`; it refuses while that copy is running).
 - Permissions and Keychain access follow the signing identity, so the Apple Development build and an installed Developer ID release are different apps to macOS: each asks once.
@@ -56,6 +54,6 @@ node apps/mac/scripts/release.mjs --release [--notes FILE]         # everything 
 node apps/mac/scripts/release.mjs --publish                        # a real release: upload the DMG, then the appcast
 ```
 
-It bundles Node, builds the engine, web app and UI, runs `tauri build` (arm64, unsigned), signs inside out with "Developer ID Application: Abu Mohammad Faisal (7K32QQ2FX8)" (every Mach-O file in Resources, the Node sidecar, Sparkle's XPC services, Autoupdate, Updater.app and framework, then the app), checks the result (including the feed URL and the silent-update keys), makes the DMG with macloving-release's DMG Designer when it's installed locally (or hdiutil), signs it, notarizes and staples it, and signs it for Sparkle (`sign_update --account climbos`). The build number is the live appcast's latest `sparkle:version` + 1 (`--build N` to override). It writes `appcast.xml` (this release plus the live feed's last items, newest 10) and, with `--publish` only, uploads `climbOS-<version>-<build>.dmg` and then the appcast to R2 with wrangler. Everything goes to `apps/mac/release/<version>-<build>/` (gitignored) with a `release.json` log.
+It builds PostgreSQL (cached), the interface and the launch screen, runs `tauri build` (arm64, unsigned), signs inside out with "Developer ID Application: Abu Mohammad Faisal (7K32QQ2FX8)" (every Mach-O file in Resources, Sparkle's XPC services, Autoupdate, Updater.app and framework, then the app), checks the result (including the feed URL and the silent-update keys), makes the DMG with macloving-release's DMG Designer when it's installed locally (or hdiutil), signs it, notarizes and staples it, and signs it for Sparkle (`sign_update --account climbos`). The build number is the live appcast's latest `sparkle:version` + 1 (`--build N` to override). It writes `appcast.xml` (this release plus the live feed's last items, newest 10) and, with `--publish` only, uploads `climbOS-<version>-<build>.dmg` and then the appcast to R2 with wrangler. Everything goes to `apps/mac/release/<version>-<build>/` (gitignored) with a `release.json` log.
 
 Before the first real release the owner sets up the Sparkle key, wrangler, the `climbos-updates` bucket and the `updates.climbos.app` custom domain: [updates/README.md](updates/README.md#one-time-setup-owner).

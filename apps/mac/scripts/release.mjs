@@ -18,16 +18,16 @@
 //   --notes FILE     release notes (plain text, "- " lines become a list). Default: the mac-v tag's message, else
 //                    the commit subjects since the previous mac-v tag.
 //   --skip-web       reuse dist-web/ and migrations/ (the web build takes a few minutes)
-//   --launch-check   open the signed app once on a scratch data folder (updates off) and check the engine runs
-//                    on the bundled Node
+//   --launch-check   open the signed app once on a scratch data folder (updates off) and check it opens on its
+//                    own PostgreSQL with no Node and no local web server
 //   --skip-perf      skip the performance check (dry runs only). By default the signed app is opened on a scratch
 //                    data folder and its launch time and memory are checked against apps/mac/perf-budgets.json
 //                    (scripts/perf-check.mjs); a build over budget isn't fit to release
 //   --out DIR        where the app, DMG and appcast go (default apps/mac/release/<version>-<build>, gitignored)
 //
-// Steps: Node 24 sidecar → engine + web + UI → `tauri build` (arm64, release, unsigned) → sign inside out: native
-// addons and other Mach-O files in Resources, the Node sidecar (node.entitlements), Sparkle's XPC services,
-// Autoupdate, Updater.app and framework, then the app (climbOS.entitlements) → checks → DMG (climbOS's own design,
+// Steps: PostgreSQL → interface + launch screen → `tauri build` (arm64, release, unsigned) → sign inside out:
+// PostgreSQL's programs and other Mach-O files in Resources, Sparkle's XPC services, Autoupdate, Updater.app and
+// framework, then the app (climbOS.entitlements) → checks → DMG (climbOS's own design,
 // apps/mac/dmg, with the vendored dmgbuild; else a plain hdiutil one) → sign the DMG → notarize + staple → Sparkle EdDSA
 // signature (sign_update --account climbos) → appcast (the live feed's items + this one, newest 10) → the stapled
 // app as climbOS-<version>-<build>-aarch64.app.tar.gz, signed with the Keychain's Tauri updater key
@@ -39,7 +39,6 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { prepareNode, NODE_MAJOR } from "./prepare-node.mjs";
 import { PG_VERSION, SHIPPED_BINS, buildPostgres, copyRuntime, postgresMachOs } from "./build-postgres.mjs";
 import { PRODUCTION_AUTH_URL, authUrl } from "./auth-config.mjs";
 import { rustErrorTrackingEnv } from "./error-tracking-config.mjs";
@@ -137,27 +136,18 @@ export function verifyApp(app, { version, build, notarized = false }) {
     return d.includes(`Authority=${IDENTITY_NAME}`) && d.includes(`TeamIdentifier=${TEAM}`) && /flags=0x10000\(runtime\)/.test(d) && /Timestamp=/.test(d);
   };
   if (!signedBy(app)) problems.push("climbOS.app isn't signed with the team's Developer ID, hardened runtime and a timestamp");
-  const node = join(app, "Contents", "MacOS", "node");
-  if (!existsSync(node)) problems.push("no Node sidecar at Contents/MacOS/node");
-  else {
-    if (!signedBy(node)) problems.push("Contents/MacOS/node isn't signed with the team's Developer ID and hardened runtime");
-    const ent = read("codesign", ["-d", "--entitlements", "-", "--xml", node]).out;
-    for (const want of ["com.apple.security.cs.allow-jit", "com.apple.security.cs.allow-unsigned-executable-memory"]) if (!ent.includes(want)) problems.push(`node lacks ${want}`);
-    const v = read(node, ["--version"]).stdout.trim();
-    if (!v.startsWith(`v${NODE_MAJOR}.`)) problems.push(`bundled Node is ${v || "not runnable"}, not Node ${NODE_MAJOR}`);
-    else notes.push(`bundled Node ${v}, ${read("lipo", ["-archs", node]).stdout.trim()}`);
-  }
+  // 1.5.00: one Rust process; no Node sidecar, no engine scripts, no background window page.
+  for (const gone of [join("MacOS", "node"), join("Resources", "dist-engine"), join("Resources", "background.html")]) if (existsSync(join(app, "Contents", gone))) problems.push(`Contents/${gone} is in the bundle (climbOS runs without Node since 1.5.00)`);
   problems.push(...postgresProblems(app, signedBy, notes));
   const appEnt = read("codesign", ["-d", "--entitlements", "-", "--xml", app]).out;
-  for (const banned of ["get-task-allow", "com.apple.security.app-sandbox", "com.apple.security.cs.allow-jit"]) if (appEnt.includes(banned)) problems.push(`the app's entitlements have ${banned}`);
+  for (const banned of ["get-task-allow", "com.apple.security.app-sandbox", "com.apple.security.cs.allow-jit", "com.apple.security.cs.allow-unsigned-executable-memory", "com.apple.security.cs.disable-library-validation"]) if (appEnt.includes(banned)) problems.push(`the app's entitlements have ${banned}`);
   // The assistant's voice input needs the microphone under the hardened runtime, and macOS asks with this text.
   if (!appEnt.includes("com.apple.security.device.audio-input")) problems.push("the app's entitlements lack com.apple.security.device.audio-input (voice input)");
   if (!plist(info, "NSMicrophoneUsageDescription")) problems.push("Info.plist has no NSMicrophoneUsageDescription (voice input)");
   const unsigned = machOFiles(join(app, "Contents", "Resources")).filter((f) => !read("codesign", ["-dv", "--verbose=2", f]).out.includes(`TeamIdentifier=${TEAM}`));
   if (unsigned.length) problems.push(`native files not signed by the team:\n    ${unsigned.join("\n    ")}`);
-  // DuckDB is in the shell binary (src-tauri/directory, stage 2): a leftover node-api copy would be a second DuckDB.
-  if (existsSync(join(app, "Contents", "Resources", "dist-engine", "node_modules", "@duckdb"))) problems.push("@duckdb/node-api is in the bundle (DuckDB runs in the shell now)");
-  else notes.push("DuckDB built into the shell (no node-api copy)");
+  if (!existsSync(join(app, "Contents", "Resources", "dist-web", "apps", "web", "desktop", "index.html"))) problems.push("no interface bundle at Resources/dist-web/apps/web/desktop");
+  if (!existsSync(join(app, "Contents", "Resources", "migrations"))) problems.push("no migrations at Resources/migrations");
   const fw = join(app, "Contents", "Frameworks", "Sparkle.framework");
   if (!existsSync(fw)) problems.push("no Sparkle.framework");
   else {
@@ -217,52 +207,55 @@ export function postgresProblems(app, signedBy, notes = []) {
 const executableOf = (pid) => /^n(.*)$/m.exec(read("lsof", ["-a", "-p", String(pid), "-d", "txt", "-Fn"]).stdout)?.[1] ?? "";
 const alive = (pid) => spawnSync("kill", ["-0", String(pid)]).status === 0;
 
+/** Every process in `root`'s tree: [{ pid, command }]. */
+function processTree(root) {
+  const all = read("ps", ["-axo", "pid=,ppid=,command="]).stdout.split("\n").map((l) => /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(l)).filter(Boolean).map((m) => ({ pid: Number(m[1]), ppid: Number(m[2]), command: m[3] }));
+  const mine = new Set([root]);
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const p of all) if (!mine.has(p.pid) && mine.has(p.ppid)) (mine.add(p.pid), (grew = true));
+  }
+  return all.filter((p) => mine.has(p.pid));
+}
+
 /** Opens the signed app on a scratch data folder with updates off, signed in as a scratch person (no Google, the relay
- * and the local network off); checks the shell stays up, the background window opens the database, the engine runs on
- * the bundled Node, and the window shows the desktop bundle on the shell's climbos:// scheme with no local web server
- * (the engine listens on no TCP port) and no interface process (stage 5). */
+ * and the local network off); checks it stays up, its bundled PostgreSQL starts on the folder, the window shows the
+ * desktop bundle on the app's climbos:// scheme, no Node process is started, and nothing listens on a TCP port (no
+ * local web server; 1.5.00). */
 export async function launchCheck(app, out) {
   const data = mkdtempSync(join(out, "launch-check-"));
   const exe = join(app, "Contents", "MacOS", plist(join(app, "Contents", "Info.plist"), "CFBundleExecutable"));
-  const node = join(app, "Contents", "MacOS", "node");
-  const env = { ...process.env, CLIMBOS_DATA_DIR: data, CLIMBOS_UPDATES: "off", CLIMBOS_NODE: "/nonexistent", CLIMBOS_PERF_TRACE: "1", CLIMBOS_DEV_USER: "Launch Check <launch-check@climbos.test>", CLIMBOS_DEV_TEAM: "start", CLIMBOS_LAN: "off", CLIMBOS_RELAY_URL: "http://127.0.0.1:9" };
-  const child = spawn(exe, [], { env, stdio: ["ignore", "ignore", "pipe"] });
+  const env = { ...process.env, CLIMBOS_DATA_DIR: data, CLIMBOS_UPDATES: "off", CLIMBOS_PERF_TRACE: "1", CLIMBOS_DEV_USER: "Launch Check <launch-check@climbos.test>", CLIMBOS_DEV_TEAM: "start", CLIMBOS_LAN: "off", CLIMBOS_RELAY_URL: "http://127.0.0.1:9" };
+  const child = spawn(exe, [], { env, stdio: ["ignore", "ignore", "pipe"], detached: true });
   let log = "";
   child.stderr.on("data", (d) => (log += d));
-  const result = { alive: false, engine: false, web: false, postgres: false, localServer: false, listening: [], interfaceProcesses: 0, log: "" };
-  const helpers = () => {
-    try {
-      return JSON.parse(readFileSync(join(data, "helpers.json"), "utf8"));
-    } catch {
-      return [];
-    }
-  };
-  let engine = null;
+  const result = { alive: false, web: false, postgres: false, nodeProcesses: [], localServer: false, listening: [], log: "" };
   const deadline = Date.now() + 90_000;
   while (Date.now() < deadline && child.exitCode === null) {
     await new Promise((r) => setTimeout(r, 1000));
-    engine ??= read("pgrep", ["-f", join(app, "Contents", "Resources", "dist-engine")]).stdout.trim().split("\n")[0] || null;
-    result.engine = Boolean(engine) && executableOf(engine) === node;
-    // The bundle in the window, from the shell's scheme (the shell logs each page the main window loads).
-    result.web = /\[perf\] page_loaded \d+ climbos:\/\/localhost\/app/.test(log) && /interface on climbos:\/\/localhost, no local server/.test(log);
-    // The bundled PostgreSQL started on the scratch folder and the window uses it (postgres.rs, window/db.ts).
+    // The bundle in the window, from the app's scheme (the app logs each page the main window loads).
+    result.web = /\[perf\] page_loaded \d+ climbos:\/\/localhost\/app/.test(log);
+    // The bundled PostgreSQL started on the scratch folder (postgres.rs).
     result.postgres = /\[postgres\] ready in \d+ ms/.test(log) && existsSync(join(data, "postgres", "PG_VERSION"));
-    if (result.engine && result.web) {
-      // Still up a few seconds later, with no interface server beside the engine and no port open by it?
+    if (result.web && result.postgres) {
+      // Still up a few seconds later, with no Node beside it and no port open?
       await new Promise((r) => setTimeout(r, 5000));
-      result.interfaceProcesses = helpers().filter((pid) => alive(pid)).length;
+      result.nodeProcesses = processTree(child.pid).filter((p) => /(^|\/)node(\s|$)|dist-engine/.test(p.command)).map((p) => p.command);
       result.localServer = /local server at http/.test(log);
-      result.listening = read("lsof", ["-a", "-p", engine, "-iTCP", "-sTCP:LISTEN", "-P", "-n", "-Fn"]).stdout.split("\n").filter((l) => l.startsWith("n")).map((l) => l.slice(1));
+      result.listening = read("lsof", ["-a", "-p", String(child.pid), "-iTCP", "-sTCP:LISTEN", "-P", "-n", "-Fn"]).stdout.split("\n").filter((l) => l.startsWith("n")).map((l) => l.slice(1));
       break;
     }
   }
   result.alive = child.exitCode === null;
-  // Quit like the app does: the shell, then the engine's process group, then anything still listed.
+  // Quit like the app does (SIGTERM: the clean path, PostgreSQL stops with it), then anything left in its group.
   child.kill("SIGTERM");
-  if (engine) spawnSync("kill", ["-TERM", `-${engine}`]);
-  await new Promise((r) => setTimeout(r, 3000));
-  for (const pid of [engine, ...helpers()].filter(Boolean)) if (alive(pid) && executableOf(pid) === node) spawnSync("kill", ["-KILL", `-${pid}`]);
-  if (child.exitCode === null) child.kill("SIGKILL");
+  await new Promise((r) => setTimeout(r, 6000));
+  try {
+    process.kill(-child.pid, "SIGKILL");
+  } catch {
+    // Gone already.
+  }
   result.log = log.split("\n").filter((l) => !l.startsWith("[jobs]")).slice(-15).join("\n");
   rmSync(data, { recursive: true, force: true });
   return result;
@@ -473,11 +466,7 @@ async function main() {
   step(`PostgreSQL ${PG_VERSION} (built once per version, then from the cache)`);
   copyRuntime(buildPostgres().prefix);
 
-  step(`Bundling Node ${NODE_MAJOR} (arm64)`);
-  const n = prepareNode({ release: true });
-  console.log(`${n.copied ? "Copied" : "Already in place"}: ${n.source} → ${n.dest}`);
-
-  step("Building the engine, the web app and the UI");
+  step("Building the interface and the launch screen");
   // Error reports from this build say "production" and this version (scripts/error-tracking-config.mjs).
   process.env.CLIMBOS_SENTRY_ENVIRONMENT = "production";
   process.env.CLIMBOS_VERSION = version;
@@ -485,7 +474,6 @@ async function main() {
   // until then release builds use the committed dev URL (or CLIMBOS_AUTH_URL from the environment).
   if (PRODUCTION_AUTH_URL && !process.env.CLIMBOS_AUTH_URL) process.env.CLIMBOS_AUTH_URL = PRODUCTION_AUTH_URL;
   console.log(`Sign-in service: ${authUrl()}`);
-  run("node", ["scripts/build-engine.mjs"], { cwd: MAC });
   if (opts.skipWeb && existsSync(join(MAC, "dist-web")) && existsSync(join(MAC, "migrations"))) console.log("Reusing dist-web/ and migrations/ (--skip-web)");
   else run("node", ["scripts/build-web.mjs"], { cwd: MAC });
   run("npx", ["vite", "build"], { cwd: MAC });
@@ -515,18 +503,17 @@ async function main() {
   if (opts.launchCheck) {
     const r = await launchCheck(app, out);
     if (!r.alive) problems.push(`the app quit during the launch check:\n${r.log}`);
-    if (!r.engine) problems.push("the engine didn't start on the bundled Node");
     if (!r.postgres) problems.push(`the bundled PostgreSQL didn't start:\n${r.log}`);
     if (!r.web) problems.push(`the window didn't show the desktop bundle from climbos://:\n${r.log}`);
-    if (r.interfaceProcesses) problems.push(`${r.interfaceProcesses} interface process(es) beside the engine (the shell serves the bundle)`);
-    if (r.localServer || r.listening.length) problems.push(`the engine started a local web server (${r.listening.join(", ") || "logged"}); window mode has none`);
-    if (r.alive && r.engine && r.web && r.postgres && !r.interfaceProcesses && !r.localServer && !r.listening.length) console.log("  ok  opens; PostgreSQL starts from the bundle, the window owns the database, the engine runs on Contents/MacOS/node, the shell shows the desktop bundle on climbos:// and no local web server runs (scratch data, updates off)");
+    if (r.nodeProcesses.length) problems.push(`Node process(es) started: ${r.nodeProcesses.join("; ")} (there is no Node since 1.5.00)`);
+    if (r.localServer || r.listening.length) problems.push(`a local web server started (${r.listening.join(", ") || "logged"}); the app has none`);
+    if (r.alive && r.web && r.postgres && !r.nodeProcesses.length && !r.localServer && !r.listening.length) console.log("  ok  opens; PostgreSQL starts from the bundle, the window shows the desktop bundle on climbos://, no Node process and no local web server (scratch data, updates off)");
   }
   if (opts.perfCheck) {
     // Launch time and memory against the budgets: idle, then after a round of the main pages. No soak here; run
     // scripts/perf-check.mjs --app <app> for the 10-minute leak check.
     step("Checking launch time and memory (perf-budgets.json)");
-    const result = await perfCheck({ app, idle: 30, soak: 0, pages: 1, companies: 2000, heap: false, keep: false });
+    const result = await perfCheck({ app, idle: 30, soak: 0, pages: 1, companies: 2000, keep: false });
     const over = overBudget(result, JSON.parse(readFileSync(BUDGETS_FILE, "utf8")));
     console.log(`  launch: first window ${result.launch.firstWindow} ms, ready ${result.launch.ready} ms; memory idle ${result.idle.total} MB, after pages ${result.pages.total} MB`);
     if (over.length) problems.push(`over the performance budget (${BUDGETS_FILE}):\n    ${over.join("\n    ")}`);
