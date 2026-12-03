@@ -5,7 +5,7 @@
 
 import type { Estimate, ManualKind, TargetResult, PaidCalls, RunTotals } from "@climbos/leads/manual-run";
 
-export { MANUAL_RUN_FOREGROUND_MAX, MANUAL_RUN_MAX, PAID_PROVIDERS, lastRunLine } from "@climbos/leads/manual-run";
+export { MANUAL_RUN_FOREGROUND_MAX, MANUAL_RUN_MAX, PAID_PROVIDERS, costLine, costNeedsReview, lastRunLine } from "@climbos/leads/manual-run";
 export type { Estimate, EstimateRow, ManualKind, OutcomeStatus, PartOutcome, TargetResult } from "@climbos/leads/manual-run";
 
 /** What a run is on: ticked companies or people, every company the Companies filters match, a saved list, or Directory people in Find. */

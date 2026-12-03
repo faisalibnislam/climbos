@@ -219,6 +219,34 @@ export function refusalText(rows: readonly EstimateRow[]): string | null {
   return `This would need ${parts.join(", and ")}. Untick "Include paid lookups", choose fewer, or ask an Owner or Admin to raise the cap in Admin › Data sources.`;
 }
 
+/** A paid row speaks up only when it is both this large in absolute terms (credits or searches)… */
+export const REVIEW_MIN_AMOUNT = 50;
+/** …and this share of what the provider has left this month. */
+export const REVIEW_SHARE = 0.25;
+/** With no monthly cap known, the absolute size alone decides, at this. */
+export const REVIEW_NO_CAP_AMOUNT = 200;
+
+/**
+ * Whether a run's paid lookups need a person to look at the cost before it starts (docs/ux-audit-1.5.md section 4,
+ * idea 4): only when a provider's amount is both large and a real share of what's left. Small runs stay quiet: one
+ * line, no table, no extra tick. A run that doesn't fit is refused anyway (refusalText).
+ */
+export function costNeedsReview(rows: readonly EstimateRow[]): boolean {
+  return rows.some((r) => {
+    if (r.amount < REVIEW_MIN_AMOUNT) return false;
+    if (r.remaining === null) return r.amount >= REVIEW_NO_CAP_AMOUNT;
+    return r.remaining <= 0 || r.amount / r.remaining >= REVIEW_SHARE;
+  });
+}
+
+/** The quiet line for a small paid run: "Up to 2 Hunter credits and 8 web searches." */
+export function costLine(rows: readonly EstimateRow[]): string {
+  if (!rows.length) return "Nothing here needs a paid lookup.";
+  const parts = rows.map((r) => (r.provider === "web_search" ? `${num(r.amount)} web ${r.amount === 1 ? "search" : "searches"}` : `${num(r.amount)} ${r.label} ${r.amount === 1 ? r.unit.replace(/s$/, "") : r.unit}`));
+  const list = parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
+  return `Up to ${list}, well within what's left this month.`;
+}
+
 export function buildEstimate(input: { targets: number; toRun: number; fresh: number; calls: PaidCalls; budgets: readonly ProviderBudget[] }): Estimate {
   const { rows, notSetUp } = estimateRows(input.calls, input.budgets);
   const refusal = refusalText(rows);

@@ -91,6 +91,11 @@ describe("ManualRunDialog", () => {
     expect(await screen.findByText("Email verified 4 days ago, skipped")).toBeTruthy();
     expect(screen.queryByRole("table")).toBeNull();
     await user.click(screen.getByRole("checkbox", { name: /Include paid lookups/ }));
+    // A small run stays quiet: one line, the table behind Details, no extra tick.
+    expect(screen.getByText("Up to 2 Hunter credits and 8 web searches, well within what's left this month.")).toBeTruthy();
+    expect(screen.queryByRole("table")).toBeNull();
+    expect(screen.queryByRole("checkbox", { name: /I've checked the cost/ })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Details" }));
     const table = screen.getByRole("table");
     expect(table.textContent).toContain("Hunter");
     expect(table.textContent).toContain("2 credits");
@@ -106,6 +111,21 @@ describe("ManualRunDialog", () => {
     await user.click(await screen.findByRole("checkbox", { name: /Include paid lookups/ }));
     expect(screen.getByRole("alert").textContent).toMatch(/0 left this month/);
     expect((screen.getByRole("button", { name: "Enrich 1" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("a large run that uses a real share of the budget shows the table and needs a look at the cost first", async () => {
+    const user = userEvent.setup();
+    jobs.byId.set(
+      "est-1",
+      estimate({ targets: 120, toRun: 120, rows: [{ provider: "hunter", label: "Hunter", unit: "credits", calls: 120, amount: 120, remaining: 300, cap: 500, source: "team", fits: true }] }),
+    );
+    open({ target: { query: "q=dentist" }, what: "all 120 matching", count: 120 });
+    await user.click(await screen.findByRole("checkbox", { name: /Include paid lookups/ }));
+    expect(screen.getByRole("table").textContent).toContain("120 credits");
+    const go = screen.getByRole("button", { name: "Enrich 120" }) as HTMLButtonElement;
+    expect(go.disabled).toBe(true);
+    await user.click(screen.getByRole("checkbox", { name: /I've checked the cost/ }));
+    expect(go.disabled).toBe(false);
   });
 
   it("only an Owner or Admin can tick paid lookups", async () => {
