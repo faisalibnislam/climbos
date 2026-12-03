@@ -101,30 +101,71 @@ export function readTree(rootPid, webkitPids) {
   }
   for (const pid of webkitPids) if (all.has(pid)) mine.add(pid);
   const pids = [...mine].filter((pid) => all.has(pid));
-  const fp = footprints(pids);
+  const byPart = Object.groupBy(pids, (pid) => classify(all.get(pid).command));
   const parts = {};
+  const summed = {};
+  const shared = {};
   const rss = {};
   const detail = [];
-  for (const pid of pids) {
-    const part = classify(all.get(pid).command);
-    // Physical footprint (what Activity Monitor calls Memory: dirty and compressed pages, no shared libraries); RSS
-    // when footprint can't read the process.
-    parts[part] = (parts[part] ?? 0) + (fp.get(pid) ?? all.get(pid).rssKb * 1024);
-    rss[part] = (rss[part] ?? 0) + all.get(pid).rssKb * 1024;
-    detail.push({ pid, part, mb: Math.round((fp.get(pid) ?? all.get(pid).rssKb * 1024) / 1048576) });
+  for (const [part, ps] of Object.entries(byPart)) {
+    // Physical footprint (what Activity Monitor calls Memory: dirty and compressed pages, no shared libraries), read
+    // for the part's processes together so memory they share is counted once (see footprintGroup); RSS for a process
+    // footprint can't read.
+    const g = footprintGroup(ps);
+    const unread = ps.filter((pid) => !g.each.has(pid)).reduce((a, pid) => a + all.get(pid).rssKb * 1024, 0);
+    const privateSum = [...g.each.values()].reduce((a, e) => a + e.private, 0);
+    parts[part] = (g.total ?? 0) + unread;
+    summed[part] = [...g.each.values()].reduce((a, e) => a + e.footprint, 0) + unread;
+    shared[part] = Math.max(0, (g.total ?? 0) - privateSum);
+    rss[part] = ps.reduce((a, pid) => a + all.get(pid).rssKb * 1024, 0);
+    for (const pid of ps) {
+      const e = g.each.get(pid);
+      detail.push({ pid, part, mb: Math.round((e?.footprint ?? all.get(pid).rssKb * 1024) / 1048576), privateMb: e ? Math.round(e.private / 1048576) : null });
+    }
   }
   const mb = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, Math.round(v / 1048576)]));
   const p = mb(parts);
-  return { parts: p, total: Object.values(p).reduce((a, b) => a + b, 0), rss: mb(rss), processes: detail };
+  return { parts: p, total: Object.values(p).reduce((a, b) => a + b, 0), summed: mb(summed), shared: mb(shared), rss: mb(rss), processes: detail };
 }
 
-/** pid → physical footprint in bytes (macOS footprint(1)). */
-export function footprints(pids) {
-  const out = new Map();
-  if (!pids.length) return out;
-  const r = spawnSync("footprint", ["--noCategories", "-f", "bytes", ...pids.map(String)], { encoding: "utf8", maxBuffer: 16 * 1024 * 1024 });
-  for (const m of (r.stdout ?? "").matchAll(/\[(\d+)\][^\n]*\n[\s\S]*?phys_footprint: (\d+) B/g)) out.set(Number(m[1]), Number(m[2]));
-  return out;
+/**
+ * Physical footprint of a group of processes, with memory they share counted once (macOS footprint(1) de-duplicates
+ * multiply-mapped objects when given several processes and prints a "Summary Footprint").
+ *
+ * Why it matters: PostgreSQL's shared memory (shared_buffers, about 76 MB here) is one mapping every backend inherits
+ * from the server, and each process's own phys_footprint includes every page of it that process has touched. Adding
+ * up per-process footprints counted those pages once per backend (up to ~10 times), which made "postgres" look like
+ * it grew by hundreds of MB as backends read more of the same buffers.
+ *
+ * Returns `total` (bytes, shared counted once; null when footprint read none of them) and `each`: pid →
+ * { footprint: the process's own phys_footprint, private: its dirty memory nobody else in the group maps }.
+ */
+export function footprintGroup(pids) {
+  if (!pids.length) return { total: 0, each: new Map() };
+  const r = spawnSync("footprint", ["-f", "bytes", ...pids.map(String)], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+  return parseFootprint(r.stdout ?? "");
+}
+
+/** footprint(1) output (`-f bytes`, with categories) → { total, each } as footprintGroup returns. */
+export function parseFootprint(text) {
+  const each = new Map();
+  // Each process's block starts with "name [pid]: 64-bit    Footprint: N B"; the summary block with "Summary Footprint".
+  const blocks = text.split(/^={10,}\s*$/m);
+  for (let i = 0; i < blocks.length; i++) {
+    const head = /\[(\d+)\]: [^\n]*Footprint: (\d+) B/.exec(blocks[i]);
+    if (!head) continue;
+    const body = blocks[i + 1] ?? "";
+    const pid = Number(head[1]);
+    const phys = /phys_footprint: (\d+) B/.exec(body);
+    // The first TOTAL row is the process's private memory; "Shared with …" tables follow it.
+    const own = body.split(/^Shared with /m)[0];
+    const totalRow = /^\s*(\d+) B\s+\d+ B\s+\d+ B\s+\d+\s+TOTAL\s*$/m.exec(own);
+    const footprint = Number(phys?.[1] ?? head[2]);
+    each.set(pid, { footprint, private: totalRow ? Number(totalRow[1]) : footprint });
+  }
+  const summary = /Summary Footprint: (\d+) B/.exec(text);
+  const total = summary ? Number(summary[1]) : each.size ? [...each.values()].reduce((a, e) => a + e.footprint, 0) : null;
+  return { total, each };
 }
 
 const webkitNow = () => new Set([...processes()].filter(([, p]) => WEBKIT.test(p.command)).map(([pid]) => pid));
@@ -157,8 +198,9 @@ async function settle(rootPid, webkitPids, n = 5, gap = 1000) {
   }
   const median = (xs) => xs.sort((a, b) => a - b)[Math.floor(xs.length / 2)];
   const keys = [...new Set(rs.flatMap((r) => Object.keys(r.parts)))];
-  const parts = Object.fromEntries(keys.map((k) => [k, median(rs.map((r) => r.parts[k] ?? 0))]));
-  return { parts, total: Object.values(parts).reduce((a, b) => a + b, 0), processes: rs.at(-1).processes };
+  const of = (field) => Object.fromEntries(keys.map((k) => [k, median(rs.map((r) => r[field]?.[k] ?? 0))]));
+  const parts = of("parts");
+  return { parts, total: Object.values(parts).reduce((a, b) => a + b, 0), summed: of("summed"), shared: of("shared"), processes: rs.at(-1).processes };
 }
 
 export async function waitFor(what, test, timeoutMs, log) {
@@ -271,9 +313,15 @@ function table(result) {
   lines.push("");
   lines.push(["Memory (MB)".padEnd(12), ...present.map((c) => c.padStart(11)), "total".padStart(8)].join(""));
   for (const [name, r] of rows) lines.push([name.padEnd(12), ...present.map((c) => String(r.parts[c] ?? "–").padStart(11)), String(r.total).padStart(8)].join(""));
-  const counts = (r) => Object.entries(Object.groupBy(r?.processes ?? [], (p) => p.part)).filter(([, ps]) => ps.length > 1).map(([k, ps]) => `${k} ${ps.length} processes (${ps.map((p) => p.mb).join(" + ")} MB)`);
-  if (counts(result.idle).length) lines.push(`(idle: ${counts(result.idle).join("; ")})`);
+  // Several processes of one part: each one's private memory, plus what they share counted once (footprintGroup).
+  const counts = (r) =>
+    Object.entries(Object.groupBy(r?.processes ?? [], (p) => p.part))
+      .filter(([, ps]) => ps.length > 1)
+      .map(([k, ps]) => `${k} ${ps.length} processes: private ${ps.map((p) => p.privateMb ?? p.mb).join(" + ")} MB, shared once ${r.shared?.[k] ?? "–"} MB (each process's own footprint added up: ${r.summed?.[k] ?? "–"} MB)`);
+  for (const [name, r] of rows) if (counts(r).length) lines.push(`(${name}: ${counts(r).join("; ")})`);
   if (result.soak?.growth) lines.push(["growth".padEnd(12), ...present.map((c) => String(result.soak.growth[c] ?? "–").padStart(11)), String(result.soak.growth.total).padStart(8)].join(""));
+  const pg = result.soak;
+  if (pg?.start?.summed?.postgres !== undefined) lines.push(`(soak postgres: shared memory once ${pg.start.shared.postgres} → ${pg.end.shared.postgres} MB; each process's own footprint added up ${pg.start.summed.postgres} → ${pg.end.summed.postgres} MB, the pre-1.5.00 reading)`);
   if (result.slowPages?.length) lines.push("", `slowest pages: ${result.slowPages.map((p) => `${p.path} ${p.ms} ms`).join(", ")}`);
   return lines.join("\n");
 }
@@ -326,7 +374,16 @@ async function soak(opts, rootPid, webkitPids, step, probe = async () => {}) {
   const first = window(minute, 2 * minute).length ? window(minute, 2 * minute) : samples.slice(0, 4);
   const last = samples.filter((x) => x.at >= samples.at(-1).at - minute);
   const keys = [...new Set(samples.flatMap((x) => Object.keys(x.parts)))];
-  const summary = (rs) => ({ parts: Object.fromEntries(keys.map((k) => [k, median(rs, k)])), total: median(rs, "total") });
+  const medianOf = (rs, field, k) => {
+    const xs = rs.map((r) => r[field]?.[k] ?? 0).sort((a, b) => a - b);
+    return xs[Math.floor(xs.length / 2)] ?? 0;
+  };
+  const summary = (rs) => ({
+    parts: Object.fromEntries(keys.map((k) => [k, median(rs, k)])),
+    total: median(rs, "total"),
+    summed: Object.fromEntries(keys.map((k) => [k, medianOf(rs, "summed", k)])),
+    shared: Object.fromEntries(keys.map((k) => [k, medianOf(rs, "shared", k)])),
+  });
   const start = summary(first);
   const finish = summary(last);
   const growth = Object.fromEntries([...keys, "total"].map((k) => [k, (k === "total" ? finish.total - start.total : finish.parts[k] - start.parts[k])]));

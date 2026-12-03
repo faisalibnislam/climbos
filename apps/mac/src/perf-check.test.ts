@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { BUDGETS_FILE, classify, mainPages, overBudget, parseArgs, socketDir, webkitPidsIn } from "../scripts/perf-check.mjs";
+import { BUDGETS_FILE, classify, mainPages, overBudget, parseArgs, parseFootprint, socketDir, webkitPidsIn } from "../scripts/perf-check.mjs";
 
 describe("perf check", () => {
   it("tells climbOS's processes apart", () => {
@@ -32,6 +32,53 @@ describe("perf check", () => {
     ].join("\n");
     expect([...webkitPidsIn(out)].sort()).toEqual([33582, 33584, 33743]);
     expect(webkitPidsIn("nothing here").size).toBe(0);
+  });
+
+  it("counts memory several processes share once (PostgreSQL's shared buffers)", () => {
+    // footprint -f bytes <server> <backend>, trimmed: each process's private table, then what it shares, then the summary.
+    const bar = "=".repeat(70);
+    const out = [
+      bar,
+      "postgres [100]: 64-bit    Footprint: 12000000 B (16384 bytes per page)",
+      bar,
+      "",
+      "      Dirty         Clean   Reclaimable    Regions    Category",
+      "   2000000 B           0 B           0 B          4    Malloc Small",
+      "        ---           ---           ---        ---    ---",
+      "   2000000 B           0 B           0 B         81    TOTAL",
+      "",
+      "Shared with postgres [101]:",
+      "  10000000 B           0 B           0 B          4    Untagged",
+      "  10000000 B           0 B           0 B          4    TOTAL",
+      "",
+      "Auxiliary data:",
+      "    phys_footprint: 12000000 B",
+      "",
+      bar,
+      "postgres [101]: 64-bit    Footprint: 40000000 B (16384 bytes per page)",
+      bar,
+      "",
+      "  30000000 B           0 B           0 B          9    Malloc Small",
+      "  30000000 B       65536 B           0 B         86    TOTAL",
+      "",
+      "Shared with postgres [100]:",
+      "  10000000 B           0 B           0 B          4    TOTAL",
+      "",
+      "Auxiliary data:",
+      "    phys_footprint: 40000000 B",
+      "",
+      bar,
+      "Summary Footprint: 42000000 B",
+      bar,
+    ].join("\n");
+    const { total, each } = parseFootprint(out);
+    expect(total).toBe(42_000_000);
+    expect(each.get(100)).toEqual({ footprint: 12_000_000, private: 2_000_000 });
+    expect(each.get(101)).toEqual({ footprint: 40_000_000, private: 30_000_000 });
+    // One process: no summary, its own footprint.
+    const one = parseFootprint(out.split("\n").slice(0, 17).join("\n"));
+    expect(one.total).toBe(12_000_000);
+    expect(parseFootprint("").total).toBeNull();
   });
 
   it("visits every area's first page", () => {
