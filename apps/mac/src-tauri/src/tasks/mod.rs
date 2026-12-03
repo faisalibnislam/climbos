@@ -63,6 +63,9 @@ pub mod social;
 pub mod leads;
 pub mod enrich_sources;
 pub mod profiles;
+// --- native-enrich-core
+pub mod enrich;
+// --- end native-enrich-core
 // --- end native-enrich
 
 #[cfg(test)]
@@ -312,6 +315,10 @@ pub const TASKS: &[(&str, TaskFn)] = &[
     // --- native-misc2 social
     // Scheduled social posts (apps/worker/src/tasks/publish-posts.ts with @climbos/social; Bluesky's OAuth session in Rust).
     ("publish_due_posts", social::publish_due_posts),
+    // --- native-enrich-core
+    ("enrich_company", enrich::enrich_company),
+    ("bulk_enrich", enrich::bulk_enrich),
+    // --- end native-enrich-core
     // --- end native-misc2 social
 ];
 
