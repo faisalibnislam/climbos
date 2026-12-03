@@ -144,6 +144,8 @@ export type Facets = Partial<Record<FacetName, FacetBucket[]>>;
 export type SearchResponse = {
   total: number;
   totalIsEstimate: boolean;
+  /** Of the total, how many are already leads in this workspace (the rest are new). Null on later pages or when unknown. */
+  held?: number | null;
   people: DirectoryPerson[];
   facets: Facets;
   nextCursor: string | null;
@@ -703,6 +705,20 @@ export function formatTotal(total: number, estimate: boolean): string {
   return estimate ? `About ${formatCompact(total)} ${noun}` : `${formatNumber(total)} ${noun}`;
 }
 
+/**
+ * How many of the matches are new to the workspace and how many it already has as leads, so nobody pays twice:
+ * "1,166 new · 34 already in your leads", "All 12 are new", "All already in your leads". Null when unknown.
+ */
+export function formatNewHeld(total: number, held: number | null | undefined, estimate: boolean): string | null {
+  if (typeof held !== "number" || !(total > 0)) return null;
+  const h = Math.max(0, Math.min(held, total));
+  const fresh = total - h;
+  const n = (v: number) => (estimate ? formatCompact(v) : formatNumber(v));
+  if (h === 0) return estimate ? "None in your leads yet" : total === 1 ? "New to your leads" : `All ${formatNumber(total)} are new`;
+  if (fresh === 0 && !estimate) return "All already in your leads";
+  return `${estimate ? "About " : ""}${n(fresh)} new · ${n(h)} already in your leads`;
+}
+
 export function formatRevenue(v: number | null | undefined): string | null {
   if (v === null || v === undefined) return null;
   return `$${v < 1000 ? whole.format(v) : compact.format(v)}`;
@@ -820,6 +836,7 @@ export function createDirectoryClient(supabase: SupabaseClient): DirectoryClient
       return {
         total: Number(r.total ?? 0),
         totalIsEstimate: Boolean(r.totalIsEstimate),
+        held: typeof r.held === "number" ? r.held : null,
         people: Array.isArray(r.people) ? r.people : [],
         facets: (r.facets ?? {}) as Facets,
         nextCursor: r.nextCursor ?? null,

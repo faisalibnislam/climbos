@@ -286,6 +286,16 @@ fn adds_matching_people_and_adds_to_leads() {
     // Search now says they're in the workspace, with the contact and the LinkedIn link.
     let amy = search(&e, json!({ "keywords": "amy" }))["people"][0].clone();
     assert_eq!(amy["in_workspace"], json!(true));
+    // The first page counts how many of all the matches are already leads (the rest are new), so nobody pays twice.
+    let us = search(&e, json!({ "person": { "countries": ["US"] } }));
+    assert_eq!(us["held"], json!(6), "{us}");
+    let everyone = search(&e, json!({}));
+    assert_eq!(everyone["held"], json!(6), "{everyone}");
+    assert!(everyone["total"].as_i64().unwrap() > 6);
+    // Later pages don't count again.
+    let next = search(&e, json!({ "person": { "countries": ["US"] }, "limit": 2 }));
+    let later = search(&e, json!({ "person": { "countries": ["US"] }, "limit": 2, "cursor": next["nextCursor"] }));
+    assert_eq!(later["held"], Value::Null, "{later}");
     assert!(amy["contact_id"].as_str().is_some_and(is_uuid));
     assert_eq!(amy["linkedin_url"], json!("https://www.linkedin.com/in/amy-ash"));
     // The contacts are linked to the merged record's key.
@@ -442,4 +452,11 @@ fn time_in_role_and_distance() {
     e.ok("directory_add_to_leads", json!({ "ws": e.ws, "people": [ann] }));
     let c = e.pg_one("select job_start_date::text as d, geo_lat::float8 as lat, geo_lng::float8 as lng from public.contacts where workspace_id = $1 and email = 'ann@acme.io'", &[json!(e.ws)]);
     assert_eq!((c["d"].clone(), c["lat"].as_f64(), c["lng"].as_f64()), (json!(ago(40)), Some(30.27), Some(-97.74)));
+}
+
+#[test]
+fn held_condition_lists_ids_and_emails() {
+    assert_eq!(held_sql(&HeldKeys { ids: vec![], emails: vec![] }), None);
+    assert_eq!(held_sql(&HeldKeys { ids: vec![3, 9], emails: vec![] }).unwrap(), "id in (3, 9)");
+    assert_eq!(held_sql(&HeldKeys { ids: vec![3], emails: vec!["o'neil@x.io".into()] }).unwrap(), "id in (3) or lower(email) in ('o''neil@x.io')");
 }

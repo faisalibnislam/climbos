@@ -69,6 +69,15 @@ describe("Directory people search", () => {
     expect(row.textContent).toContain(`Vice president${vp}`);
   });
 
+  it("says how many matches are new and how many are already leads", async () => {
+    const people = samplePeople(60, 5);
+    for (const p of people.slice(0, 4)) p.in_workspace = true;
+    const held = people.filter((p) => p.in_workspace).length;
+    setup({ fake: createFakeDirectoryClient({ people }) });
+    await waitFor(() => expect(heading().textContent).toContain("60 people"));
+    await waitFor(() => expect(screen.getByText(new RegExp(`${60 - held} new · ${held} already in your leads`))).toBeTruthy());
+  });
+
   it("filters by a facet after the debounce and writes it to the URL", async () => {
     const user = userEvent.setup();
     const { urls, searches } = setup();

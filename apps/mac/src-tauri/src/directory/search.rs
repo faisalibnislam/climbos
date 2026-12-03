@@ -320,11 +320,22 @@ pub fn search(dir: &Arc<LocalDirectory>, a: &Value, caller: &Caller) -> RpcResul
     let sampled = model.search.ready() && model.search.sample_sql().is_some() && sm.rows > SAMPLE_FACETS_ABOVE;
     let scale = if sampled { sm.rows as f64 / (sm.sample_rows.max(1) as f64) } else { 1.0 };
 
-    // The page, the total and each facet run side by side, each on its own connection.
-    let (res, total, facet_rows) = std::thread::scope(|sc| {
+    // What the workspace already holds, for the first page's "new / already in your leads" counts (never paying twice).
+    let held_keys = if a.get("cursor").is_none_or(Value::is_null) { held_keys(&dir.pg, &ws)? } else { None };
+
+    // The page, the total, the held count and each facet run side by side, each on its own connection.
+    let (res, total, held, facet_rows) = std::thread::scope(|sc| {
         let total = sc.spawn(|| -> Result<Value, RpcError> {
             let base = search_base(dir, &f.words, f.needs_company, false, show_flagged);
             let sql = format!("select count(*) as n from {base} where true {}", f.conds.iter().map(|x| format!(" and ({})", x.sql)).collect::<String>());
+            let r = with_conn(dir, &f.word_queries, |c| c.rows(&sql, &[]))?;
+            Ok(r.first().and_then(|r| r.get("n").cloned()).unwrap_or(json!(0)))
+        });
+        let held = sc.spawn(|| -> Result<Value, RpcError> {
+            let Some(keys) = &held_keys else { return Ok(Value::Null) };
+            let Some(held_where) = held_sql(keys) else { return Ok(json!(0)) };
+            let base = search_base(dir, &f.words, f.needs_company, false, show_flagged);
+            let sql = format!("select count(*) as n from {base} where true {} and ({held_where})", f.conds.iter().map(|x| format!(" and ({})", x.sql)).collect::<String>());
             let r = with_conn(dir, &f.word_queries, |c| c.rows(&sql, &[]))?;
             Ok(r.first().and_then(|r| r.get("n").cloned()).unwrap_or(json!(0)))
         });
@@ -374,8 +385,10 @@ pub fn search(dir: &Arc<LocalDirectory>, a: &Value, caller: &Caller) -> RpcResul
             .collect();
         let res = page(dir, &ws, a, lim, cursor, &field, &dir_);
         let total = total.join().unwrap_or_else(|_| Err(RpcError::from("The total count stopped unexpectedly.".to_string())));
+        // The held count is extra: if it fails, the search still answers, without it.
+        let held = held.join().ok().and_then(Result::ok).unwrap_or(Value::Null);
         let facet_rows: Vec<Result<Value, RpcError>> = facet_jobs.into_iter().map(|j| j.join().unwrap_or_else(|_| Err(RpcError::from("A facet count stopped unexpectedly.".to_string())))).collect();
-        (res, total, facet_rows)
+        (res, total, held, facet_rows)
     });
     let (people, next) = res?;
     let total = total?;
@@ -513,6 +526,9 @@ pub fn search(dir: &Arc<LocalDirectory>, a: &Value, caller: &Caller) -> RpcResul
         "total": total,
         // Suppressed people are dropped page by page, so the count can be a little high when suppression lists exist.
         "totalIsEstimate": has_suppressions(dir, &ws)?,
+        // Of the total, how many the workspace already has as leads (by Directory id or email): the rest are new.
+        // Null on later pages, or when the workspace holds more than HELD_MAX leads (too many to count quickly).
+        "held": held,
         "people": list,
         "facets": facet_map,
         // Facet counts from the sample on very large directories (rounded estimates).
@@ -520,6 +536,47 @@ pub fn search(dir: &Arc<LocalDirectory>, a: &Value, caller: &Caller) -> RpcResul
         "nextCursor": next.as_ref().map(encode_cursor),
         "tookMs": t0.elapsed().as_millis() as u64,
     }))
+}
+
+// ------------------------------------------------------------------------------------------------ held (already leads)
+
+/// Above this many leads in a workspace the search doesn't count which matches are held (the list goes into the query).
+pub const HELD_MAX: usize = 20_000;
+
+/// The workspace's leads as Directory ids and lower-case emails, or None when there are more than [`HELD_MAX`].
+pub struct HeldKeys {
+    pub ids: Vec<i64>,
+    pub emails: Vec<String>,
+}
+
+pub fn held_keys(pg: &super::pg::Pg, ws: &str) -> Result<Option<HeldKeys>, RpcError> {
+    let rows = pg.query(
+        "select case when c.source ->> 'kind' = 'directory' then c.source ->> 'person_id' end as pid, lower(c.email) as e
+         from public.contacts c where c.workspace_id = $1 and (c.email is not null or c.source ->> 'kind' = 'directory') limit $2",
+        &[json!(ws), json!(HELD_MAX + 1)],
+    )?;
+    if rows.len() > HELD_MAX {
+        return Ok(None);
+    }
+    let mut ids: Vec<i64> = rows.iter().filter_map(|r| opt_str(r.get("pid")).and_then(|p| p.parse::<i64>().ok())).filter(|n| *n > 0).collect();
+    let mut emails: Vec<String> = rows.iter().filter_map(|r| opt_str(r.get("e"))).filter(|e| e.contains('@')).collect();
+    ids.sort_unstable();
+    ids.dedup();
+    emails.sort();
+    emails.dedup();
+    Ok(Some(HeldKeys { ids, emails }))
+}
+
+/// The condition "this Directory person is already a lead" for the search table, or None when nothing is held.
+pub fn held_sql(k: &HeldKeys) -> Option<String> {
+    let mut parts = vec![];
+    if !k.ids.is_empty() {
+        parts.push(format!("id in ({})", k.ids.iter().map(i64::to_string).collect::<Vec<_>>().join(", ")));
+    }
+    if !k.emails.is_empty() {
+        parts.push(format!("lower(email) in ({})", k.emails.iter().map(|e| lit(e)).collect::<Vec<_>>().join(", ")));
+    }
+    (!parts.is_empty()).then(|| parts.join(" or "))
 }
 
 // ------------------------------------------------------------------------------------------------ add matching
