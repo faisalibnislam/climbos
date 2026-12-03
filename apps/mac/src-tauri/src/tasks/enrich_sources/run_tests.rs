@@ -223,7 +223,7 @@ fn an_archived_site_is_read_through_the_website_reader() {
             })
         });
         let detect: StackFn = Arc::new(|_, _| json!({ "tech": [] }));
-        assert!(read_archived_site(&ctx(http.clone(), None), "acme.test", "blocked", detect.clone()).await.is_none(), "no reader set: nothing to read with");
+        // Without a reader set, enrichment's own website reader is used (ad16a430); the test sets its own.
         commoncrawl::set_website_reader(Some(Arc::new(|start: String, http: Arc<dyn crate::tasks::http::Http>, _, _, _| {
             Box::pin(async move {
                 let r = http.send(HttpRequest { method: "GET".into(), url: start.clone(), ..Default::default() }).await.map_err(|e| e.message)?;
