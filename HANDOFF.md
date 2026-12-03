@@ -968,6 +968,8 @@ Still to build:
 
 ## Change log
 
+- 2026-12-03 (native/1.5): perf-check's soak moves between pages in the interface by default (--reload keeps the old full-load tour). In-app soak 10 on the native-mem build: total -122 MB, WebContent -114, PostgreSQL shared-once flat (108 → 102); the old tour's WebContent growth was WebKit's page cache from a full reload every 3 s.
+
 - 2026-12-03 (native-mem, from native/1.5 at 86843362): soak memory. perf-check counted PostgreSQL's ~76 MB shared-buffer segment once per backend (summed phys_footprint); it now reads each part's processes with one footprint(1) call (shared counted once, private per process shown, old summed reading alongside). Pooled connections retire after 5 min (`db::POOL_MAX_AGE`, pre_recycle hook + idle reaper) so backends' retained malloc/caches are released; `jit = off`. Soak 10, release build: postgres growth 79 -> -25 MB (honest accounting). WebKit WebContent still grows during the full-page-load tour (WebKit Malloc 148 -> 368 MB over 10 min); `perf-check --spa` added to tour inside the interface instead, result pending. cargo test db::/postgres::/api::jobs, clippy --lib, vitest perf-check, mac typecheck green.
 
 - 2026-12-03 (native-rollback, from native/1.5 at 8b1da12c): the Owner's "Put everything back to this backup" in Admin › Data › Backups (`data/rollback.rs`, `backups/rollback.tsx`): safety pg_dump, what stays set aside, one-transaction reload through psql, migrations up to now, the job queue cleared and sending campaigns paused, changed rows stamped for team sync, failure puts the safety dump back; `sync::hold`, `max_locks_per_transaction = 1024`; 4 TempCluster tests and 2 vitest cases

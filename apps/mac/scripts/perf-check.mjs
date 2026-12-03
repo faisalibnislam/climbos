@@ -16,9 +16,10 @@
 //   --json FILE     also write the readings as JSON
 //   --log FILE      append the app's log to FILE
 //   --no-budget     print the table only, never fail
-//   --spa           the soak moves between pages inside the interface (its router, as clicking a link does) instead
-//                   of loading each page afresh; a full load every 3 s mostly measures WebKit's page and resource
-//                   caches, the in-app tour measures what the interface itself keeps
+//   --reload        the soak loads each page afresh every 3 s instead of moving between pages inside the interface
+//                   (its router, as clicking a link does; the default since 1.5.00). A full load every 3 s mostly
+//                   measures WebKit's page and resource caches; the in-app tour measures what the interface keeps.
+//   --spa           accepted for older scripts; the in-app tour is the default
 //
 // It never touches /Applications/climbOS.app or the owner's data folder: everything runs on a new folder under the
 // system's temporary folder (CLIMBOS_DATA_DIR), with Google sign-in skipped (CLIMBOS_DEV_USER), the local network off
@@ -60,7 +61,8 @@ export function parseArgs(argv) {
     json: val("--json", null),
     budget: !argv.includes("--no-budget"),
     log: argv.includes("--log") ? resolve(val("--log")) : null,
-    spa: argv.includes("--spa"),
+    // In-app navigation by default (1.5.00): full reloads every 3 s mostly measure WebKit's page cache; --reload keeps that tour.
+    spa: !argv.includes("--reload"),
   };
 }
 
