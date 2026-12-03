@@ -160,7 +160,7 @@ pub fn site_contacts(pages: &[Value]) -> SiteContacts {
             }
         }
         let mut out: Vec<Found> = m.into_iter().map(|(_, f)| f).collect();
-        out.sort_by(|a, b| b.pages.len().cmp(&a.pages.len()));
+        out.sort_by_key(|a| std::cmp::Reverse(a.pages.len()));
         out
     };
     let contact_page = ok

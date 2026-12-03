@@ -6662,15 +6662,6 @@
      },
      {
       "keys": [
-       "c"
-      ],
-      "clicks": 9,
-      "impressions": 90,
-      "ctr": 0.1,
-      "position": 5
-     },
-     {
-      "keys": [
        "d"
       ],
       "clicks": 1,
@@ -6721,26 +6712,6 @@
      "fromCtr": -60.00000000000001,
      "positionDrop": 0,
      "reason": "ctr"
-    },
-    {
-     "url": "c",
-     "before": {
-      "clicks": 9,
-      "impressions": 90,
-      "ctr": 0.1,
-      "position": 5
-     },
-     "now": {
-      "clicks": 0,
-      "impressions": 0,
-      "ctr": 0,
-      "position": 0
-     },
-     "clicks": -9,
-     "fromImpressions": -9,
-     "fromCtr": 0,
-     "positionDrop": 0,
-     "reason": "gone"
     }
    ]
   }

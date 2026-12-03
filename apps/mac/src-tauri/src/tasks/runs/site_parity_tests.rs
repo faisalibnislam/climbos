@@ -97,3 +97,26 @@ fn runs_site_parity() {
         })
     });
 }
+
+/// A site playbook through the job on a temporary cluster: state, items and briefs stored, the run done.
+#[test]
+fn a_site_playbook_runs_through_the_job() {
+    use crate::tasks::http::fake::FakeHttp;
+    use crate::tasks::testkit::{workspace, Kit};
+    let Some(kit) = Kit::start() else { return };
+    tauri::async_runtime::block_on(async {
+        let (ws, user) = workspace(&kit, "runs-site-job").await;
+        // The job runs on the real clock: an audit from today is reused.
+        let (svc, fake) = super::tests::fake_services(json!({ "site": { "audits": [{ "sample": { "finishedAt": crate::tasks::js::now_iso() } }] } }));
+        let (ctx, _) = kit.ctx("playbook_run", FakeHttp::status(404), &[]);
+        let (run, _, payload) = super::tests::queue_run(&kit, &ws, &user, "fix-slowest-mobile-page", json!({ "candidates": 2 })).await;
+        super::playbook_run_with(&ctx, &payload, Some(svc)).await.unwrap();
+        let r = super::tests::run_row(&kit, &run).await;
+        assert_eq!(r["status"], "done");
+        assert_eq!(r["state"]["steps"][1]["summary"], "Measured 2 pages; the slowest on phones is /services/teeth-whitening: 38 of 100, main content after 7.2 s.");
+        assert_eq!(r["state"]["briefs"][0]["title"], "Speed up /services/teeth-whitening on phones");
+        let items = kit.owner("select kind, label from public.playbook_run_items where run_id = $1::uuid", &[json!(run)]).await;
+        assert_eq!(items, vec![json!({ "kind": "fix_brief", "label": "Speed up /services/teeth-whitening on phones" })]);
+        assert_eq!(fake.world().get("site")["log"], json!(["speed:https://brightsmile.example/", "speed:https://brightsmile.example/services/teeth-whitening"]));
+    });
+}

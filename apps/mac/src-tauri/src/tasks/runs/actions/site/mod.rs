@@ -19,7 +19,6 @@ use self::landing::{landing_links, replace_links};
 use self::links::{by_page, escape_html, link_changes, short_url, status_text, suggest_replacement};
 use self::speed::{bytes, seconds, speed_brief};
 use self::titles::{counted, template_titles, TITLE_MAX};
-use crate::api::BoxFuture;
 use crate::tasks::runs::schemas::{arr, b, count, flag, line, n, num, obj, opt, parse_object, phrases, plural, s, slice, strings, url};
 use crate::tasks::runs::types::{ActionCtx, ActionDef, ActionResult, Estimate, NewItem, StepError, StepResult};
 
@@ -54,10 +53,6 @@ pub fn day_text(iso: &str) -> String {
 /// hostOf(): the host without "www.", or "your website".
 pub fn host_of(u: Option<&str>) -> String {
     u.filter(|x| !x.is_empty()).and_then(|x| url::Url::parse(x).ok()).and_then(|x| x.host_str().map(|h| h.strip_prefix("www.").unwrap_or(h).to_string())).unwrap_or_else(|| "your website".into())
-}
-
-fn ready(r: StepResult) -> BoxFuture<StepResult> {
-    Box::pin(async move { r })
 }
 
 fn field<'a>(o: &'a Map<String, Value>, k: &str) -> Option<&'a Value> {
@@ -644,8 +639,8 @@ async fn speed_run(p: Value, ctx: ActionCtx) -> StepResult {
     let previous = before.map(|bf| json!({ "url": bf["report"]["url"], "performance": bf["report"]["performance"], "lcpMs": bf["report"]["lcpMs"] }));
     let urls: Vec<String> = if let Some(u) = opt(&p, "pageUrl").filter(|x| !x.is_empty()) {
         vec![u.to_string()]
-    } else if b(&p, "repeat") && previous.is_some() {
-        vec![s(previous.as_ref().unwrap(), "url").to_string()]
+    } else if let Some(pv) = previous.as_ref().filter(|_| b(&p, "repeat")) {
+        vec![s(pv, "url").to_string()]
     } else {
         speed_candidates(arr(&a, "pages"), s(&a, "url"), n(&p, "candidates") as usize)
     };
@@ -878,8 +873,3 @@ pub static ACTIONS: &[ActionDef] = &[
     ActionDef { key: "site.write_titles", parse: parse_write, estimate: estimate_write, run: |p, c| Box::pin(write_run(p, c)) },
     ActionDef { key: "site.landing_titles", parse: parse_landing_titles, estimate: estimate_landing_titles, run: |p, c| Box::pin(landing_titles_run(p, c)) },
 ];
-
-#[allow(dead_code)]
-fn _ready(r: StepResult) -> BoxFuture<StepResult> {
-    ready(r)
-}

@@ -7,7 +7,7 @@ use regex::Regex;
 use serde_json::{json, Value};
 
 use super::links::{escape_html, short_url};
-use crate::tasks::runs::schemas::{arr, n, opt, s};
+use crate::tasks::runs::schemas::{arr, opt, s};
 use crate::tasks::social::text::to_fixed;
 
 fn num_opt(v: &Value, k: &str) -> Option<f64> {
@@ -216,9 +216,4 @@ pub fn speed_brief(r: &Value, previous: Option<&Value>) -> Value {
         "summary": format!("On phones, {page} scores {} of 100 and its main content appears after {} (Google's target is 2.5 s).{then} The changes below are in order of how much time they save.", perf(r, "no score"), seconds(num_opt(r, "lcpMs"))),
         "items": speed_items(r),
     })
-}
-
-#[allow(dead_code)]
-fn _unused(v: &Value) -> f64 {
-    n(v, "x")
 }

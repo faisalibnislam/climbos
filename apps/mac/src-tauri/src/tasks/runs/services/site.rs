@@ -289,7 +289,8 @@ pub fn parse_page_speed_report(body: &Value, page: &str) -> Value {
     let audits = &body["lighthouseResult"]["audits"];
     // (category, id, savingsMs, savingsBytes, items[(url, total, wastedBytes, wastedMs)])
     type Item = (String, Option<f64>, Option<f64>, Option<f64>);
-    let mut by_cat: Vec<(String, String, Option<f64>, Option<f64>, Vec<Item>)> = vec![];
+    type Finding = (String, String, Option<f64>, Option<f64>, Vec<Item>);
+    let mut by_cat: Vec<Finding> = vec![];
     for (id, category) in SPEED_AUDITS {
         let a = &audits[*id];
         if !a.is_object() {
@@ -512,7 +513,7 @@ async fn update_landing_page(sv: &DbServices, id: &Value, change: &Value, expect
 }
 
 async fn request_publish(sv: &DbServices, page: &Value) -> Result<Value, String> {
-    let rows = sv.user_rows("select public.request_page_publish($1) as id", &[page.clone()]).await?;
+    let rows = sv.user_rows("select public.request_page_publish($1) as id", std::slice::from_ref(page)).await?;
     let approval = rows.first().map(|r| r["id"].clone()).unwrap_or(Value::Null);
     sv.service_rows("update public.playbook_page_backups set approval_id = $3 where run_id = $1 and page_id = $2", &[json!(sv.run.run_id), page.clone(), approval.clone()]).await?;
     Ok(json!({ "approvalId": approval }))
@@ -664,5 +665,172 @@ pub async fn call(sv: &DbServices, area: &str, verb: &str, args: Vec<Value>, pro
         ("site", "requestPublish") => request_publish(sv, &a(0)).await,
         ("site", "lastRun") => last_run(sv, &a(0)).await,
         _ => Err(super::unknown(area, verb)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use serde_json::{json, Value};
+
+    use super::super::testing::{services, FakeAi};
+    use super::call;
+    use crate::tasks::http::fake::FakeHttp;
+    use crate::tasks::http::{HttpError, HttpErrorKind, HttpResponse};
+    use crate::tasks::runs::tests::queue_run;
+    use crate::tasks::testkit::{workspace, Kit};
+
+    fn ok(body: Value) -> Result<HttpResponse, HttpError> {
+        Ok(HttpResponse { status: 200, headers: vec![], body: body.to_string().into_bytes() })
+    }
+
+    #[test]
+    fn site_services_read_and_change_the_workspace_as_the_typescript_does() {
+        let Some(kit) = Kit::start() else { return };
+        tauri::async_runtime::block_on(async {
+            let (ws, user) = workspace(&kit, "runs-site").await;
+            kit.owner("insert into public.team_members (user_id, role) values ($1::uuid, 'owner') on conflict do nothing", &[json!(user)]).await;
+            kit.owner("insert into public.workspace_members (workspace_id, user_id, role) values ($1::uuid, $2::uuid, 'owner') on conflict do nothing", &[json!(ws), json!(user)]).await;
+            let (run, _, _) = queue_run(&kit, &ws, &user, "rewrite-titles-for-searchers", json!({})).await;
+            let http = FakeHttp::new(|req| {
+                if req.url.starts_with("https://www.googleapis.com/pagespeedonline") {
+                    return ok(json!({ "lighthouseResult": { "categories": { "performance": { "score": 0.42 } }, "audits": {
+                        "largest-contentful-paint": { "numericValue": 7200.4 },
+                        "render-blocking-resources": { "score": 0.3, "details": { "overallSavingsMs": 700, "items": [{ "url": "https://site.example/a.css", "totalBytes": 9000, "wastedMs": 650 }] } },
+                        "server-response-time": { "score": 0.2, "numericValue": 801.4, "details": { "items": [] } } } } }));
+                }
+                if req.url == "https://site.example/gone" {
+                    return Ok(HttpResponse { status: 301, headers: vec![("Location".into(), "/moved".into())], body: vec![] });
+                }
+                if req.url == "https://site.example/moved" {
+                    return Ok(HttpResponse { status: if req.method == "HEAD" { 405 } else { 404 }, headers: vec![], body: vec![] });
+                }
+                if req.url == "https://site.example/down" {
+                    return Err(HttpError { kind: HttpErrorKind::Failed, message: "refused".into() });
+                }
+                Ok(HttpResponse { status: 200, headers: vec![], body: vec![] })
+            });
+            http.resolve("site.example", &["93.184.216.34"]);
+            let (ctx, _) = kit.ctx("playbook_run", http.clone(), &[("PAGESPEED_API_KEY", "k")]);
+            let sv = services(&ctx, &ws, &user, &run, Arc::new(FakeAi(Box::new(|_, _| json!({ "ok": false, "reason": "off" })))), None);
+
+            // Business details: the workspace's name until there's a profile; no audit yet.
+            let b = call(&sv, "site", "business", vec![], None).await.unwrap();
+            assert_eq!(b["name"], "runs-site");
+            assert_eq!(b["locations"], json!([]));
+            assert_eq!(call(&sv, "site", "latestAudit", vec![], None).await.unwrap(), Value::Null);
+            // No website: a fresh audit can't start.
+            assert_eq!(call(&sv, "site", "runAudit", vec![], None).await.unwrap_err(), "Add your website in Business profile first, then run this again.");
+
+            kit.owner(
+                "insert into public.site_audits (workspace_id, url, status, pages, issues, pagespeed, stats, finished_at)
+                 values ($1::uuid, 'https://site.example', 'done', $2::jsonb, $3::jsonb, '{\"performance\": 52}', '{\"stoppedBecause\": \"done\"}', '2026-11-28T10:00:00Z')",
+                &[
+                    json!(ws),
+                    json!(json!([{ "url": "https://site.example/", "status": "200", "title": "Home", "h1": ["Hi", 3], "wordCount": 12, "inSitemap": true, "contact": { "phones": ["1"], "emails": "x" } }, { "url": "https://site.example/x", "status": 404 }]).to_string()),
+                    json!(json!([{ "code": "broken-internal-link", "pages": ["https://site.example/"], "count": "1", "links": [{ "from": "https://site.example/", "to": "https://site.example/x", "text": 5, "status": 404 }] }]).to_string()),
+                ],
+            )
+            .await;
+            let a = call(&sv, "site", "latestAudit", vec![], None).await.unwrap();
+            assert_eq!(a["finishedAt"], "2026-11-28T10:00:00.000Z");
+            assert_eq!(a["pages"][0], json!({ "url": "https://site.example/", "status": 200, "finalUrl": "https://site.example/", "title": "Home", "metaDescription": null, "h1": ["Hi"], "wordCount": 12, "noindex": false, "responseMs": 0, "inSitemap": true, "contact": { "phones": ["1"], "emails": [], "addresses": [], "names": [], "schemaTypes": [] } }));
+            assert_eq!(a["issues"][0]["links"][0]["text"], Value::Null);
+            assert_eq!(a["mobile"], json!({ "performance": 52, "lcpMs": null }));
+            assert_eq!(a["stoppedBecause"], "done");
+
+            // PageSpeed with its findings, the key on the request.
+            let r = call(&sv, "site", "pageSpeed", vec![json!("https://site.example/")], None).await.unwrap();
+            assert_eq!(r["performance"], 42);
+            assert_eq!(r["serverMs"], 801);
+            assert_eq!(r["findings"][0]["category"], "server");
+            assert_eq!(r["findings"][1]["items"][0]["url"], "https://site.example/a.css");
+            assert!(http.requests().iter().any(|q| q.url.contains("category=performance") && q.url.contains("key=k")));
+            assert_eq!(call(&sv, "site", "pageSpeed", vec![json!("http://127.0.0.1/")], None).await.unwrap_err(), "PageSpeed needs a public http(s) page address.");
+
+            // Link checks: redirects followed by hand, HEAD then GET, private and failing addresses are 0.
+            let links = call(&sv, "site", "checkLinks", vec![json!(["https://site.example/gone", "https://site.example/ok", "http://10.0.0.1/x", "https://site.example/down", "https://site.example/ok"])], None).await.unwrap();
+            assert_eq!(links, json!({ "https://site.example/gone": 404, "https://site.example/ok": 200, "http://10.0.0.1/x": 0, "https://site.example/down": 0 }));
+
+            // Landing pages: drafts change only while unchanged since read, with a backup for undo; publishing asks for approval.
+            let page = kit
+                .owner(
+                    "insert into public.landing_pages (workspace_id, slug, title, data) values ($1::uuid, 'spring', 'Spring', '{\"root\":{\"props\":{}},\"content\":[{\"type\":\"Hero\",\"props\":{\"heading\":\"Hi\"}}]}') returning id::text",
+                    &[json!(ws)],
+                )
+                .await[0]["id"]
+                .clone();
+            let pages = call(&sv, "site", "landingPages", vec![], None).await.unwrap();
+            assert_eq!(pages[0]["publicUrl"], "https://climbos.app/p/runs-site/spring");
+            assert_eq!(pages[0]["status"], "draft");
+            let stamp = pages[0]["updatedAt"].clone();
+            let changed = call(&sv, "site", "updateLandingPage", vec![page.clone(), json!({ "seoTitle": "x".repeat(80) }), stamp.clone()], None).await.unwrap();
+            assert!(changed["updatedAt"].as_str().unwrap().ends_with('Z'));
+            assert_eq!(call(&sv, "site", "updateLandingPage", vec![page.clone(), json!({ "seoTitle": "y" }), stamp], None).await.unwrap_err(), "A landing page changed while the run was working. Run this again.");
+            let row = kit.owner("select p.seo_title, b.seo_title as before, b.after_hash is not null as hashed from public.landing_pages p join public.playbook_page_backups b on b.page_id = p.id where p.id = $1::uuid", std::slice::from_ref(&page)).await;
+            assert_eq!(row[0]["seo_title"].as_str().unwrap().len(), 70);
+            assert_eq!(row[0]["before"], Value::Null);
+            assert_eq!(row[0]["hashed"], true);
+            let asked = call(&sv, "site", "requestPublish", vec![page.clone()], None).await.unwrap();
+            let approval = kit.owner("select a.kind, b.approval_id::text = $2 as linked from public.approvals a, public.playbook_page_backups b where a.id = $2::uuid and b.page_id = $1::uuid", &[page, asked["approvalId"].clone()]).await;
+            assert_eq!(approval[0]["linked"], true);
+
+            // The last finished run of a playbook (not this one).
+            assert_eq!(call(&sv, "site", "lastRun", vec![json!("rewrite-titles-for-searchers")], None).await.unwrap(), Value::Null);
+            let (other, _, _) = queue_run(&kit, &ws, &user, "rewrite-titles-for-searchers", json!({})).await;
+            kit.owner("update public.playbook_runs set status = 'done', finished_at = '2026-11-20T10:00:00Z', state = '{\"outputs\": {\"write\": {\"n\": 1}}}' where id = $1::uuid", &[json!(other)]).await;
+            let last = call(&sv, "site", "lastRun", vec![json!("rewrite-titles-for-searchers")], None).await.unwrap();
+            assert_eq!(last, json!({ "runId": other, "finishedAt": "2026-11-20T10:00:00.000Z", "outputs": { "write": { "n": 1 } } }));
+
+            // Search Console: says why it can't be read.
+            assert_eq!(call(&sv, "searchConsole", "status", vec![], None).await.unwrap()["reason"], "Connect Google Search Console first: it's the only place Google shares search clicks per page.");
+        });
+    }
+
+    #[test]
+    fn search_console_pages_through_rows_with_one_token_per_run() {
+        let Some(kit) = Kit::start() else { return };
+        tauri::async_runtime::block_on(async {
+            let (ws, user) = workspace(&kit, "runs-sc").await;
+            kit.owner("insert into public.team_members (user_id, role) values ($1::uuid, 'owner') on conflict do nothing", &[json!(user)]).await;
+            kit.owner("insert into public.workspace_members (workspace_id, user_id, role) values ($1::uuid, $2::uuid, 'owner') on conflict do nothing", &[json!(ws), json!(user)]).await;
+            let (run, _, _) = queue_run(&kit, &ws, &user, "find-pages-losing-search-clicks", json!({})).await;
+            let key_b64 = base64::Engine::encode(&base64::engine::general_purpose::STANDARD, [7u8; 32]);
+            let sealed = crate::api::secrets::seal("refresh-1", &[7u8; 32], None).unwrap();
+            kit.owner(
+                "insert into public.connections (workspace_id, provider, status, settings, secret_ciphertext) values ($1::uuid, 'google', 'connected', '{\"searchConsoleSites\": [\"sc-domain:site.example\"]}', $2)",
+                &[json!(ws), json!(sealed)],
+            )
+            .await;
+            let http = FakeHttp::new(|req| {
+                if req.url == "https://oauth2.googleapis.com/token" {
+                    return ok(json!({ "access_token": "tok", "expires_in": 3600 }));
+                }
+                let body: Value = serde_json::from_slice(&req.body).unwrap();
+                let (start, limit) = (body["startRow"].as_u64().unwrap(), body["rowLimit"].as_u64().unwrap());
+                // A full first page, then a short one.
+                let n = if start == 0 { limit } else { 3 };
+                ok(json!({ "rows": (0..n).map(|i| json!({ "keys": [format!("q{}", start + i)], "clicks": 1, "impressions": 2 })).collect::<Vec<_>>() }))
+            });
+            let env = [("CONNECTIONS_KEY", key_b64.as_str()), ("GOOGLE_CLIENT_ID", "id"), ("GOOGLE_CLIENT_SECRET", "secret")];
+            let (ctx, _) = kit.ctx("playbook_run", http.clone(), &env);
+            let sv = services(&ctx, &ws, &user, &run, Arc::new(FakeAi(Box::new(|_, _| json!({})))), None);
+            assert_eq!(call(&sv, "searchConsole", "status", vec![], None).await.unwrap(), json!({ "ok": true, "site": "sc-domain:site.example" }));
+            let rows = call(&sv, "searchConsole", "query", vec![json!({ "start": "2026-10-31", "end": "2026-11-27", "dimensions": ["query"], "page": "https://site.example/", "max": 30000 })], None).await.unwrap();
+            assert_eq!(rows.as_array().unwrap().len(), 25_003);
+            assert_eq!(rows[0], json!({ "keys": ["q0"], "clicks": 1, "impressions": 2, "ctr": 0, "position": 0 }));
+            let sent = http.requests();
+            assert_eq!(sent.iter().filter(|r| r.url.contains("oauth2")).count(), 1);
+            let token_body = String::from_utf8(sent[0].body.clone()).unwrap();
+            assert!(token_body.contains("refresh_token=refresh-1") && token_body.contains("client_id=id"));
+            let q: Value = serde_json::from_slice(&sent[1].body).unwrap();
+            assert_eq!(sent[1].url, "https://www.googleapis.com/webmasters/v3/sites/sc-domain%3Asite.example/searchAnalytics/query");
+            assert_eq!(q["rowLimit"], 25_000);
+            let q2: Value = serde_json::from_slice(&sent[2].body).unwrap();
+            assert_eq!((q2["startRow"].clone(), q2["rowLimit"].clone()), (json!(25_000), json!(5_000)));
+            assert_eq!(q["dimensionFilterGroups"][0]["filters"][0]["expression"], "https://site.example/");
+            assert!(sent[1].headers.iter().any(|(k, v)| k == "authorization" && v == "Bearer tok"));
+        });
     }
 }
