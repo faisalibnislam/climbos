@@ -89,10 +89,10 @@ async fn ads_overview(s: &DbServices) -> Result<Value, String> {
          coalesce((select sum(s.spend_minor) from public.ad_account_daily_spend s where s.ad_account_id = a.id and s.date >= date_trunc('month', now())::date), 0) as month,
          coalesce((select sum(s.spend_minor) from public.ad_account_daily_spend s where s.ad_account_id = a.id and s.date >= current_date - 30), 0) as last30
        from public.ad_accounts a where a.workspace_id = $1 and a.status = 'active' order by a.created_at",
-            &[ws.clone()],
+            std::slice::from_ref(&ws),
         )
         .await?;
-    let cap = s.service_rows("select monthly_cap_minor, currency, spend_unknown_reason from public.ad_spend_caps where workspace_id = $1", &[ws.clone()]).await?.into_iter().next();
+    let cap = s.service_rows("select monthly_cap_minor, currency, spend_unknown_reason from public.ad_spend_caps where workspace_id = $1", std::slice::from_ref(&ws)).await?.into_iter().next();
     let live = s.service_rows("select currency, count(*)::integer as n, sum(daily_budget_minor) as daily from public.ad_campaign_drafts where workspace_id = $1 and status = 'live' group by currency", &[ws]).await?;
     let mut daily = serde_json::Map::new();
     for l in &live {
@@ -212,7 +212,7 @@ pub async fn call(s: &DbServices, area: &str, verb: &str, args: Vec<Value>, _pro
         ("ads", "overview") => ads_overview(s).await,
         ("ads", "setCap") => {
             let mut tx = s.user_tx().await?;
-            let prev = tx.row("select monthly_cap_minor as minor, currency from public.ad_spend_caps where workspace_id = $1", &[ws.clone()]).await.map_err(|e| e.message)?;
+            let prev = tx.row("select monthly_cap_minor as minor, currency from public.ad_spend_caps where workspace_id = $1", std::slice::from_ref(&ws)).await.map_err(|e| e.message)?;
             tx.query("select public.set_ad_spend_cap($1, $2, $3)", &[ws, a0, a1]).await.map_err(|e| e.message)?;
             tx.commit().await.map_err(|e| e.message)?;
             Ok(json!({ "previous": prev.map(|p| json!({ "minor": sc::num(js::number(p.get("minor"))), "currency": p["currency"] })).unwrap_or(Value::Null) }))
@@ -449,7 +449,7 @@ pub mod analysis {
             .map(|(key, d, tf_sum)| {
                 let idf = ((1.0 + n) / (1.0 + d as f64)).ln() + 1.0;
                 let mut forms = surfaces.iter().find(|(x, _)| *x == key).map(|(_, f)| f.clone()).unwrap_or_default();
-                forms.sort_by(|a, b| b.1.cmp(&a.1));
+                forms.sort_by_key(|f| std::cmp::Reverse(f.1));
                 let label = forms.first().map(|f| f.0.clone()).unwrap_or_else(|| key.clone());
                 let weight = 1.0 + 0.25 * (key.split(' ').count() as f64 - 1.0);
                 Scored { score: round(tf_sum as f64 * idf * weight, 4), key, df: d, label }
@@ -557,5 +557,100 @@ pub mod analysis {
             .collect();
         let items = docs.iter().map(|d| Item { id: d.id.clone(), sentiment: d.sentiment, themes: themes.iter().filter(|t| d.has(&t.key)).take(5).map(|t| t.key.clone()).collect() }).collect();
         Analysis { negative: docs.iter().filter(|d| d.label == "negative").count(), themes, items }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use serde_json::{json, Value};
+
+    use super::super::testing::{services, FakeAi};
+    use super::call;
+    use crate::tasks::http::fake::FakeHttp;
+    use crate::tasks::testkit::{workspace, Kit};
+
+    #[test]
+    fn content_insights_ads_and_experiments_on_the_database() {
+        let Some(kit) = Kit::start() else { return };
+        tauri::async_runtime::block_on(async {
+            let (ws, user) = workspace(&kit, "runs-content").await;
+            kit.owner("insert into public.team_members (user_id, role) values ($1::uuid, 'owner') on conflict do nothing", &[json!(user)]).await;
+            kit.owner("insert into public.workspace_members (workspace_id, user_id, role) values ($1::uuid, $2::uuid, 'owner') on conflict do nothing", &[json!(ws), json!(user)]).await;
+            let (ctx, _) = kit.ctx("playbook_run", FakeHttp::status(404), &[]);
+            let s = services(&ctx, &ws, &user, "00000000-0000-4000-8000-000000000001", Arc::new(FakeAi(Box::new(|_, _| json!({ "ok": false, "reason": "no AI" })))), None);
+            let c = |area: &'static str, verb: &'static str, args: Vec<Value>| {
+                let s = s.clone();
+                async move { call(&s, area, verb, args, None).await }
+            };
+            for (provider, status) in [("social_linkedin", "connected"), ("social_x", "revoked"), ("social_facebook", "error"), ("gmail", "connected")] {
+                kit.owner("insert into public.connections (workspace_id, provider, status, external_id) values ($1::uuid, $2, $3::public.connection_status, $2)", &[json!(ws), json!(provider), json!(status)]).await;
+            }
+            kit.owner("insert into public.user_settings (user_id, time_zone) values ($1::uuid, 'America/Chicago') on conflict (user_id) do update set time_zone = excluded.time_zone", &[json!(user)]).await;
+            for (text, rating, days) in [("The waiting room was full and the waiting went on for an hour.", 2, 3), ("Long waiting again, nobody told us anything. Do you open on Saturdays?", 1, 5), ("Lovely staff and quick appointment.", 5, 400)] {
+                kit.owner("insert into public.feedback (workspace_id, source, author, rating, text, created_at) values ($1::uuid, 'review', 'Ann Lee', $2, $3, now() - make_interval(days => $4))", &[json!(ws), json!(rating), json!(text), json!(days)]).await;
+            }
+
+            // Content: connected accounts, the zone, a draft and its approval; nothing is posted.
+            let channels = c("content", "channels", vec![]).await.unwrap();
+            let mut got: Vec<(String, String)> = channels.as_array().unwrap().iter().map(|x| (x["network"].as_str().unwrap().into(), x["status"].as_str().unwrap().into())).collect();
+            got.sort();
+            assert_eq!(got, vec![("facebook".to_string(), "error".to_string()), ("linkedin".into(), "connected".into())]);
+            assert_eq!(c("content", "timeZone", vec![]).await.unwrap(), json!("America/Chicago"));
+            let at = crate::tasks::js::iso(chrono::Utc::now().timestamp_millis() as f64 + 3.0 * 86_400_000.0);
+            let made = c("content", "create", vec![json!({ "title": "About whitening", "body": "Plain answer.", "kind": "social", "channels": ["linkedin"], "channelText": {}, "scheduledAt": at })]).await.unwrap();
+            let post = made["id"].as_str().unwrap().to_string();
+            let from = crate::tasks::js::now_iso();
+            let to = crate::tasks::js::iso(chrono::Utc::now().timestamp_millis() as f64 + 30.0 * 86_400_000.0);
+            assert_eq!(c("content", "taken", vec![json!(from), json!(to)]).await.unwrap().as_array().unwrap().len(), 1);
+            let approval = c("content", "requestPublish", vec![json!(post)]).await.unwrap();
+            assert!(approval["approvalId"].is_string());
+            let row = kit.owner("select status::text as status, published_at from public.content_items where id = $1::uuid", &[json!(post)]).await.remove(0);
+            assert_ne!(row["status"], "published");
+
+            // Insights: the year's feedback, stats, and the analysis stored the way Customer insights does.
+            let neg = c("insights", "feedback", vec![json!({ "kind": "negative", "limit": 10, "days": 365 })]).await.unwrap();
+            assert_eq!(neg.as_array().unwrap().len(), 2);
+            assert_eq!(neg[0]["rating"], json!(2));
+            let stats = c("insights", "stats", vec![]).await.unwrap();
+            assert_eq!((stats["total"].clone(), stats["reviews"].clone(), stats["negative"].clone()), (json!(3), json!(3), json!(2)));
+            let a = c("insights", "analyse", vec![json!(90)]).await.unwrap();
+            assert_eq!(a["analysed"], json!(2));
+            assert_eq!(a["themes"][0]["key"], "waiting");
+            assert_eq!(a["questions"], json!(["Do you open on Saturdays?"]));
+            let themed = kit.owner("select count(*)::integer as n from public.feedback where workspace_id = $1::uuid and 'waiting' = any(themes)", &[json!(ws)]).await;
+            assert_eq!(themed[0]["n"], json!(2));
+
+            // Ads: the owner sets the cap (no spend anywhere), then the alerts.
+            let o = c("ads", "overview", vec![]).await.unwrap();
+            assert_eq!(o["cap"], Value::Null);
+            assert_eq!(c("ads", "setCap", vec![json!(45000), json!("GBP")]).await.unwrap(), json!({ "previous": null }));
+            assert_eq!(c("ads", "setCap", vec![json!(30000), json!("GBP")]).await.unwrap(), json!({ "previous": { "minor": 45000, "currency": "GBP" } }));
+            assert_eq!(c("ads", "overview", vec![]).await.unwrap()["cap"], json!({ "minor": 30000, "currency": "GBP" }));
+            c("ads", "setAlerts", vec![json!({ "email": true, "push": true })]).await.unwrap();
+            assert_eq!(c("ads", "alerts", vec![]).await.unwrap(), json!({ "email": true, "push": true }));
+
+            // Experiments: pages (a taken slug gets a number), the offer read back, approvals asked.
+            assert_eq!(c("experiments", "pagePrefix", vec![]).await.unwrap(), json!("/p/runs-content"));
+            let data = json!({ "root": { "props": {} }, "content": [{ "type": "Hero", "props": { "subheadline": "Book a visit", "primaryLabel": "Get a quote" } }] });
+            let p1 = c("experiments", "createPage", vec![json!({ "slug": "home", "title": "Home", "data": data, "themeColor": "#1f5f8b", "seoTitle": "Home", "seoDescription": null })]).await.unwrap();
+            let p2 = c("experiments", "createPage", vec![json!({ "slug": "home", "title": "Home (offer test)", "data": data, "themeColor": "bad", "seoTitle": null, "seoDescription": null })]).await.unwrap();
+            assert_eq!((p1["slug"].clone(), p2["slug"].clone()), (json!("home"), json!("home-2")));
+            let page = c("experiments", "page", vec![p1["id"].clone()]).await.unwrap();
+            assert_eq!(page["offer"], json!("Book a visit · Get a quote"));
+            assert_eq!(c("experiments", "pages", vec![]).await.unwrap().as_array().unwrap().len(), 2);
+            assert!(c("experiments", "requestPagePublish", vec![p2["id"].clone()]).await.unwrap()["approvalId"].is_string());
+            let e = c(
+                "experiments",
+                "createExperiment",
+                vec![json!({ "name": "Offer test: Free", "hypothesis": "Leading with free gets more enquiries.", "metricName": "enquiries", "unitName": "visitors", "variations": [{ "key": "control", "name": "Current", "weight": 0.5 }, { "key": "offer", "name": "Offer", "weight": 0.5 }], "baselineValue": null, "mde": null, "dailyUnits": null, "plannedUnitsPerVariation": null, "plannedDays": null, "decisionRule": "Run for at least 14 days." })],
+            )
+            .await
+            .unwrap();
+            assert!(c("experiments", "requestStart", vec![e["id"].clone()]).await.unwrap()["approvalId"].is_string());
+            let live = kit.owner("select count(*)::integer as n from public.landing_pages where workspace_id = $1::uuid and status = 'published'", &[json!(ws)]).await;
+            assert_eq!(live[0]["n"], json!(0));
+        });
     }
 }

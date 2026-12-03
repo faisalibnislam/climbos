@@ -376,7 +376,7 @@ fn plan_run(p: Value, ctx: ActionCtx) -> BoxFuture<StepResult> {
             return Err("Add at least one theme to write about.".into());
         }
         let (tz, slots) = slots_for(&ctx, &p, n, weeks).await?;
-        let blog_every = if blogs > 0 { (n / blogs).max(1) } else { 0 };
+        let blog_every = n.checked_div(blogs).map(|x| x.max(1)).unwrap_or(0);
         let mut made_blogs = 0;
         let mut items: Vec<Value> = slots
             .iter()

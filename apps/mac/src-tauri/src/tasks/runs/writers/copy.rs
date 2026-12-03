@@ -72,7 +72,7 @@ pub fn prompt(input: &Value) -> String {
     let words = if quote.is_object() { pretty(&[("text", quote["text"].clone()), ("stars", quote["rating"].clone())], 2) } else { "null".into() };
     let data = format!(
         "{{\n  \"business\": {},\n  \"topic\": {},\n  \"customer_words\": {},\n  \"link\": {}\n}}",
-        &business[..business.len()].trim_start(),
+        business.trim_start(),
         json!(sc::s(input, "topic")),
         words.trim_start(),
         input.get("link").cloned().unwrap_or(Value::Null)

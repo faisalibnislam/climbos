@@ -82,7 +82,7 @@ function recording(services: RunServices, calls: unknown[]): RunServices {
       };
     } else if (value && typeof value === "object") {
       const group: Record<string, unknown> = {};
-      for (const [name, fn] of Object.entries(value as Record<string, unknown>)) {
+      for (const [name, fn] of Object.entries(value as unknown as Record<string, unknown>)) {
         group[name] =
           typeof fn === "function"
             ? (...args: unknown[]) => {
