@@ -196,6 +196,14 @@ import { contactHref, contactIsEmpty, emptyContact, phoneDigits, phonesInText, r
 import { joinedText, pageText } from "../../../../packages/leads/src/models/text";
 // --- native-enrich-sources imports
 import { checkPhone, checkPhones, describePhoneCheck, phoneRegion } from "../../../../packages/leads/src/phones";
+import { DNS_RULES, detectDnsTools, dnsHosts, dnsToolSignals, describeDnsTools, spfDomains } from "../../../../packages/leads/src/dns-tools";
+import { parseCrtSh, subdomainMeaning, crtShSignals, crtShState, describeCrtSh } from "../../../../packages/leads/src/crtsh";
+import { waybackDate, cdxUrl, parseCdx, summariseCaptures, waybackSignals, describeHistories, waybackState, contentText, withoutSiteWide } from "../../../../packages/leads/src/wayback";
+import { govNameKeys, sameCompanyName as govSameCompanyName, govCountry, govNames, parseUsRecipients, pickUsRecipient, parseUsAwards, usAwardsQuery, parseContractsFinder, formatAmount, govSignals, govState, describeGov } from "../../../../packages/leads/src/gov-awards";
+import { githubCandidates, parseAccount, parseRepos, contributorCount, accountIsCompany, topLanguages, summariseRepos, githubSignals, githubState, describeGitHub } from "../../../../packages/leads/src/github-org";
+import { parseDomainStories, launchName, parseNamedLaunches, parseHiringThreads, parseHiringPosts, hackerNewsSignals, hackerNewsState, describeHackerNews } from "../../../../packages/leads/src/hackernews";
+import { feedLinksFromHtml, feedSignals, feedState, describeFeeds } from "../../../../packages/leads/src/feeds";
+import { applies as sourceApplies, siteInfoFromFacts } from "../../../../packages/leads/src/company-sources";
 // --- end native-enrich-sources imports
 // --- end native-enrich imports
 vi.mock("@climbos/platform/mail", async () => await import("../../../../packages/platform/src/mail"));
@@ -896,6 +904,71 @@ const FUNCTIONS: Record<string, Record<string, (input: never) => unknown>> = {
       return { check, text: describePhoneCheck(check) };
     },
     phoneRegion: (i: { country: string | null; domain: string | null }) => phoneRegion(i.country, i.domain) ?? null,
+  },
+  "enrich-sources.json": {
+    dnsRules: () => DNS_RULES,
+    detectDnsTools: (i: { txt: string[]; mx: string[] }) => detectDnsTools(i),
+    spfDomains: (t: string[]) => spfDomains(t),
+    dnsHosts: (i: { domain: string; txt: string[]; mx: string[] }) => dnsHosts(i.domain, i),
+    dnsToolSignals: (i: { prev: string[] | null; tools: never[]; records: number; at: string; domain: string }) => dnsToolSignals(i.prev, { tools: i.tools, records: i.records }, { at: i.at, domain: i.domain }),
+    describeDnsTools: (t: never[]) => describeDnsTools(t),
+    parseCrtSh: (i: { body: string; domain: string }) => {
+      try {
+        return parseCrtSh(i.body, i.domain);
+      } catch (e) {
+        return { error: (e as Error).message };
+      }
+    },
+    subdomainMeaning: (i: { name: string; domain: string }) => subdomainMeaning(i.name, i.domain),
+    crtShSignals: (i: { names: never[]; prev: never; domain: string; now: number }) => crtShSignals(i.names, i.prev, { domain: i.domain, now: i.now }),
+    crtShState: (i: { names: never[]; prev: never; at: string }) => crtShState(i.names, i.prev, i.at),
+    describeCrtSh: (i: { names: never[]; fresh: number }) => describeCrtSh(i.names, i.fresh),
+    waybackDate: (s: string) => waybackDate(s),
+    cdxUrl: (i: { url: string; now: number }) => cdxUrl(i.url, i.now),
+    parseCdx: (b: string) => parseCdx(b),
+    summariseCaptures: (i: { kind: never; url: string; caps: never[] }) => summariseCaptures(i.kind, i.url, i.caps),
+    waybackSignals: (i: { histories: never[]; now: number; team: never }) => waybackSignals(i.histories, { now: i.now, team: i.team }),
+    describeHistories: (h: never[]) => describeHistories(h),
+    waybackState: (i: { histories: never[]; team: never; at: string }) => waybackState(i.histories, i.team, i.at),
+    contentText: (h: string) => contentText(h),
+    withoutSiteWide: (i: { page: never; home: never }) => withoutSiteWide(i.page, i.home),
+    govNameKeys: (s: string) => govNameKeys(s),
+    sameCompanyName: (i: { names: string[]; candidate: string }) => govSameCompanyName(i.names, i.candidate),
+    govCountry: (s: string | null) => govCountry(s),
+    govNames: (c: never) => govNames(c),
+    parseUsRecipients: (b: unknown) => parseUsRecipients(b),
+    pickUsRecipient: (i: { recipients: never[]; c: never }) => pickUsRecipient(i.recipients, i.c),
+    parseUsAwards: (i: { body: unknown; uei: string; type: never; match: never }) => parseUsAwards(i.body, i.uei, i.type, i.match),
+    usAwardsQuery: (i: { uei: string; type: never; now: number }) => usAwardsQuery(i.uei, i.type, i.now),
+    parseContractsFinder: (i: { body: unknown; c: never }) => parseContractsFinder(i.body, i.c),
+    formatAmount: (i: { amount: number | null; currency: never }) => formatAmount(i.amount, i.currency),
+    govSignals: (i: { awards: never[]; prev: never; now: number }) => govSignals(i.awards, i.prev, { now: i.now }),
+    govState: (i: { awards: never[]; prev: never; us: never; at: string }) => govState(i.awards, i.prev, i.us, i.at),
+    describeGov: (i: { awards: never[]; checked: string[]; us: never }) => describeGov(i.awards, i.checked, i.us),
+    githubCandidates: (l: string[]) => githubCandidates(l),
+    parseAccount: (b: unknown) => parseAccount(b),
+    parseRepos: (b: unknown) => parseRepos(b),
+    contributorCount: (a: never) => contributorCount(a),
+    accountIsCompany: (i: { account: never; candidate: never; company: never }) => accountIsCompany(i.account, i.candidate, i.company),
+    topLanguages: (r: never[]) => topLanguages(r),
+    summariseRepos: (i: { account: never; repos: never[]; now: number }) => summariseRepos(i.account, i.repos, i.now),
+    githubSignals: (i: { r: never; prev: never; now: number }) => githubSignals(i.r, i.prev, { now: i.now }),
+    githubState: (i: { r: never; prev: never; at: string }) => githubState(i.r, i.prev, i.at),
+    describeGitHub: (i: { r: never; linked: boolean }) => describeGitHub(i.r, i.linked),
+    parseDomainStories: (i: { body: never; domain: string }) => parseDomainStories(i.body, i.domain),
+    launchName: (t: string) => launchName(t),
+    parseNamedLaunches: (i: { body: never; names: string[] }) => parseNamedLaunches(i.body, i.names),
+    parseHiringThreads: (b: never) => parseHiringThreads(b),
+    parseHiringPosts: (i: { body: never; thread: never; company: never }) => parseHiringPosts(i.body, i.thread, i.company),
+    hackerNewsSignals: (i: { r: never; prev: never; now: number }) => hackerNewsSignals(i.r, i.prev, { now: i.now }),
+    hackerNewsState: (i: { r: never; prev: never; at: string }) => hackerNewsState(i.r, i.prev, i.at),
+    describeHackerNews: (r: never) => describeHackerNews(r),
+    feedLinksFromHtml: (i: { html: string; url: string }) => feedLinksFromHtml(i.html, i.url),
+    feedSignals: (i: { feeds: never[]; prev: never; now: number }) => feedSignals(i.feeds, i.prev, { now: i.now }),
+    feedState: (i: { feeds: never[]; at: string }) => feedState(i.feeds, i.at),
+    describeFeeds: (f: never[]) => describeFeeds(f),
+    siteInfoFromFacts: (i: { facts: never; domain: string; company: never }) => siteInfoFromFacts(i.facts, i.domain, i.company ?? undefined),
+    applies: (i: { id: never; site: never }) => sourceApplies(i.id, i.site),
   },
   // --- end native-enrich-sources
   // --- end native-enrich

@@ -34,6 +34,8 @@ pub mod gov;
 pub mod hackernews;
 pub mod phones;
 pub mod wayback;
+#[cfg(test)]
+mod parity_tests;
 
 pub type BoxFut<T> = Pin<Box<dyn Future<Output = T> + Send>>;
 
