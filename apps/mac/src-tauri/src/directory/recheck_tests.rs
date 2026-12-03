@@ -172,6 +172,7 @@ fn the_pair_assist_step_stays_in_the_review_band() {
                 score: Some(0.99),
                 reason: Some(("Same team page".into(), format!("Both {} pages list the same role", p.person_a.get("full_name").and_then(Value::as_str).unwrap_or("?")))),
                 not_sure: false,
+                ..Default::default()
             })
             .collect())
     })));

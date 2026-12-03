@@ -426,7 +426,7 @@ pub fn record_candidates(relation: &str, g_expr: Option<&str>) -> String {
 /// again, so it allows every row a past launch could have written.
 pub const DIRECTORY_JOB_KINDS_SQL: &str = r#"
 alter table public.directory_jobs drop constraint if exists directory_jobs_kind_check;
-alter table public.directory_jobs add constraint directory_jobs_kind_check check (kind in ('directory_import', 'directory_enrich', 'directory_delete', 'directory_rebuild', 'directory_company_import', 'directory_bulk_decide', 'directory_ai_clean', 'directory_unmerge', 'directory_promote_extras', 'directory_match_recheck') or kind ~ '^data_[a-z_]{1,40}$');
+alter table public.directory_jobs add constraint directory_jobs_kind_check check (kind in ('directory_import', 'directory_enrich', 'directory_delete', 'directory_rebuild', 'directory_company_import', 'directory_bulk_decide', 'directory_ai_clean', 'directory_unmerge', 'directory_promote_extras', 'directory_match_recheck', 'directory_dup_ai') or kind ~ '^data_[a-z_]{1,40}$');
 "#;
 
 /// The Postgres tables of the model (change rows, trust, review list, local bookkeeping), as model.ts MODEL_SQL.
@@ -514,6 +514,8 @@ create table if not exists climbos_local.directory_match_assist (
   assisted_at timestamptz not null default now(),
   primary key (record_type, a_key, b_key)
 );
+-- Local AI's verdict (same / different / not_sure), shown on the duplicate card with the explanation.
+alter table climbos_local.directory_match_assist add column if not exists verdict text;
 
 -- Automatic merges (95% and up) that the duplicate rules of 2026-12-03 wouldn't make: Admin › Directory › Duplicates,
 -- "Merges to check". Staff keep each one or undo it (through the merge undo); nothing is undone on its own.

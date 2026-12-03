@@ -144,9 +144,18 @@ pub struct AssistAnswer {
     pub reason: Option<(String, String)>,
     /// The step couldn't tell: shown on the pair.
     pub not_sure: bool,
+    /// Local AI's verdict on the pair (same / different / not sure), shown on the duplicate card.
+    pub verdict: Option<super::dup_ai::Verdict>,
+    /// One line on why, shown with the verdict (when `reason` gives none).
+    pub explanation: Option<String>,
 }
 
-/// The pair-assist step: answers for a batch of review-band pairs, one per pair in order.
+/// What the pair-assist step answers when the Mac stopped being idle and plugged in part way: the step stops there,
+/// like a stop, and the pairs it didn't reach are looked at later.
+pub const ASSIST_PAUSED: &str = "Local AI paused: the Mac is in use or not plugged in";
+
+/// The pair-assist step: answers for a batch of review-band pairs, one per pair in order. Fewer answers than pairs
+/// mean it paused after those: the rest aren't recorded and are looked at later.
 pub type PairAssist = Arc<dyn Fn(&[AssistPair]) -> Result<Vec<AssistAnswer>, String> + Send + Sync>;
 /// How alike two job titles are (0 to 1), or None when it can't tell.
 pub type TitleSimilarity = Arc<dyn Fn(&str, &str) -> Option<f32> + Send + Sync>;
@@ -247,7 +256,7 @@ fn s_of(r: &Map<String, Value>, k: &str) -> Option<String> {
 }
 
 /// A person's company key for matching: the company domain unless it's a mailbox provider's, else the name key.
-const PERSON_CK: &str = "coalesce(case when not mail_host_domain(company_domain) then lower(company_domain) end, co_key(company_name))";
+pub const PERSON_CK: &str = "coalesce(case when not mail_host_domain(company_domain) then lower(company_domain) end, co_key(company_name))";
 /// A person's name key.
 const PERSON_NK: &str = "name_key(coalesce(full_name, concat_ws(' ', first_name, last_name)))";
 

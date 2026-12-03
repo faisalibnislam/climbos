@@ -59,6 +59,7 @@ pub mod jobs;
 pub mod lanes;
 pub mod promote;
 pub mod recheck;
+pub mod dup_ai;
 #[cfg(test)]
 mod import_tests;
 

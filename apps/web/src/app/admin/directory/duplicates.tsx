@@ -42,8 +42,8 @@ import {
 export const PAGE = 50;
 
 type Side = Record<string, string | number | null> | null;
-/** What the local-AI pair-assist step said about a pair: a reason with a line of explanation, or that it isn't sure. */
-type Assist = { reason: string | null; explanation: string | null; not_sure: boolean } | null;
+/** What local AI said about a pair: its verdict (same / different / not sure) with a one-line reason. */
+type Assist = { reason: string | null; explanation: string | null; not_sure: boolean; verdict?: "same" | "different" | "not_sure" | null } | null;
 export type Candidate = { id: string; record_type: "person" | "company"; score: number; pct: number; reasons: string[]; a: Side; b: Side; assist?: Assist };
 type List = { total: number; matching: number; pcts: { pct: number; n: number }[]; reasons: { reason: string; n: number }[]; candidates: Candidate[] };
 export type Preview = { count: number; people: number; companies: number; records: number; groups: number; inline: boolean; examples: Candidate[] };
@@ -64,11 +64,14 @@ export const line = (r: Side, type: Candidate["record_type"]) => {
   return parts.filter((x) => x !== null && x !== undefined && x !== "").join(" · ");
 };
 
-/** The pair-assist step's word on a pair, in one line (or nothing). */
+const VERDICT = { same: "the same person", different: "different people", not_sure: "not sure" } as const;
+
+/** Local AI's word on a pair, in one line (or nothing): its verdict and reason. */
 export const assistLine = (a: Assist | undefined) => {
   if (!a) return null;
-  if (a.not_sure) return "Local AI isn't sure about this pair";
   const text = a.explanation ?? a.reason;
+  const verdict = a.verdict ? VERDICT[a.verdict] : a.not_sure ? VERDICT.not_sure : null;
+  if (verdict) return `Local AI: ${verdict}${text ? ` · ${text}` : ""}`;
   return text ? `Local AI: ${text}` : null;
 };
 

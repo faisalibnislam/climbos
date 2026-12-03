@@ -84,7 +84,7 @@ pub fn with_sides(dir: &LocalDirectory, list: &[Row]) -> Result<Vec<Value>, RpcE
     } else {
         dir.pg
             .query(
-                "select x.record_type, x.a_key, x.b_key, x.reason, x.explanation, x.not_sure from climbos_local.directory_match_assist x
+                "select x.record_type, x.a_key, x.b_key, x.reason, x.explanation, x.not_sure, x.verdict from climbos_local.directory_match_assist x
                  join jsonb_to_recordset($1::jsonb) as p(t text, a text, b text) on x.record_type = p.t and x.a_key = p.a and x.b_key = p.b",
                 &[json!(Value::Array(pairs).to_string())],
             )?
@@ -106,7 +106,7 @@ pub fn with_sides(dir: &LocalDirectory, list: &[Row]) -> Result<Vec<Value>, RpcE
             let k = (opt_str(r.get("record_type")).unwrap_or_default(), opt_str(r.get("a_key")).unwrap_or_default(), opt_str(r.get("b_key")).unwrap_or_default());
             o.insert(
                 "assist".into(),
-                assist.get(&k).map(|x| json!({ "reason": x.get("reason"), "explanation": x.get("explanation"), "not_sure": x.get("not_sure") == Some(&json!(true)) })).unwrap_or(Value::Null),
+                assist.get(&k).map(|x| json!({ "reason": x.get("reason"), "explanation": x.get("explanation"), "not_sure": x.get("not_sure") == Some(&json!(true)), "verdict": x.get("verdict") })).unwrap_or(Value::Null),
             );
             Value::Object(o)
         })
