@@ -18,7 +18,7 @@ describe("Mac Admin nav", () => {
       "Team and access": ["Team", "Workspaces", "Audit log"],
       Data: ["Directory", "Data", "Data sources", "Websites"],
       Sending: ["Outreach engine", "Managed sending"],
-      "AI and Macs": ["Local AI models", "Devices", "API keys"],
+      "AI and Macs": ["Assistant", "Local AI models", "Devices", "API keys"],
       System: ["Settings", "Platform status"],
     });
   });
@@ -36,7 +36,7 @@ describe("Mac Admin nav", () => {
   it("renders each section with its heading and marks the page you're on", () => {
     render(<AdminNav groups={MAC_ADMIN_NAV} />);
     const macs = screen.getByRole("group", { name: "AI and Macs" });
-    expect(within(macs).getAllByRole("link").map((a) => a.textContent?.trim())).toEqual(["Local AI models", "Devices", "API keys"]);
+    expect(within(macs).getAllByRole("link").map((a) => a.textContent?.trim())).toEqual(["Assistant", "Local AI models", "Devices", "API keys"]);
     expect(within(macs).getByRole("link", { name: "Devices" }).getAttribute("aria-current")).toBe("page");
     expect(screen.getAllByRole("group")).toHaveLength(5);
     expect(screen.getByRole("link", { name: "Back to climbOS" })).toBeTruthy();
