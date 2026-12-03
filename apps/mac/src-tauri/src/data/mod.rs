@@ -19,6 +19,7 @@
 
 pub mod backup_files;
 pub mod backups;
+pub mod dir_host;
 pub mod duck;
 pub mod exports;
 pub mod fingerprint;
@@ -38,6 +39,8 @@ pub mod store_host;
 pub mod trash;
 pub mod util;
 
+#[cfg(test)]
+mod dir_tests;
 #[cfg(test)]
 mod tests;
 

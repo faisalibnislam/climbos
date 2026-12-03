@@ -19,7 +19,8 @@ impl Duck {
         Duck { conn: Some(conn) }
     }
 
-    async fn with<T: Send + 'static>(&mut self, f: impl FnOnce(&Conn) -> Result<T, String> + Send + 'static) -> Result<T, Fail> {
+    /// Runs `f` with the connection on a blocking thread.
+    pub async fn with<T: Send + 'static>(&mut self, f: impl FnOnce(&Conn) -> Result<T, String> + Send + 'static) -> Result<T, Fail> {
         let conn = self.conn.take().ok_or_else(|| Fail::Other("The DuckDB connection was lost.".into()))?;
         let (conn, r) = tokio::task::spawn_blocking(move || {
             let r = f(&conn);
