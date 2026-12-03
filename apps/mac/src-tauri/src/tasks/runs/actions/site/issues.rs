@@ -26,7 +26,7 @@ pub fn page_name(page: Option<&Value>, url: &str) -> String {
         return title;
     }
     let path = url::Url::parse(url).map(|u| u.path().to_string()).unwrap_or_else(|_| url.to_string());
-    let last = path.split('/').filter(|x| !x.is_empty()).next_back().unwrap_or("").to_string();
+    let last = path.split('/').rfind(|x| !x.is_empty()).unwrap_or("").to_string();
     // Drop a file extension (".html"), then dashes and underscores become spaces.
     let stem = match last.rfind('.') {
         Some(i) if i + 1 < last.len() && last[i + 1..].chars().all(|c| c.is_ascii_alphanumeric()) => last[..i].to_string(),
