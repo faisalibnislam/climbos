@@ -14,7 +14,7 @@ export const TEAM = "7K32QQ2FX8";
 export const DEVELOPER_ID = "Developer ID Application";
 export const APPLE_DEVELOPMENT = "Apple Development";
 const TAURI = resolve(dirname(fileURLToPath(import.meta.url)), "..", "src-tauri");
-export const ENTITLEMENTS = { app: join(TAURI, "entitlements", "climbOS.entitlements"), node: join(TAURI, "entitlements", "node.entitlements") };
+export const ENTITLEMENTS = { app: join(TAURI, "entitlements", "climbOS.entitlements") };
 
 const read = (cmd, args, o = {}) => {
   const r = spawnSync(cmd, args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024, ...o });
@@ -90,8 +90,8 @@ export function machOFiles(dir) {
 
 /**
  * Signs the app inside out with the hardened runtime: every Mach-O file in Resources (PostgreSQL's programs and
- * libraries in Resources/postgres, other native modules, dylibs, executables), the Node sidecar (node.entitlements), Sparkle's XPC services, Autoupdate,
- * Updater.app and framework, then the app (climbOS.entitlements). `timestamp` adds Apple's secure timestamp
+ * libraries in Resources/postgres, other dylibs and executables), Sparkle's XPC services, Autoupdate, Updater.app and
+ * framework, then the app (climbOS.entitlements). Since 1.5.00 there is no Node sidecar. `timestamp` adds Apple's secure timestamp
  * (needed for notarization; local builds skip it, it needs the network).
  */
 export function signApp(app, id, { timestamp = true } = {}) {
@@ -104,10 +104,8 @@ export function signApp(app, id, { timestamp = true } = {}) {
   const postgres = native.filter((f) => f.startsWith(join(resources, "postgres") + "/"));
   if (!postgres.length) throw new Error(`No PostgreSQL in ${resources}/postgres (node scripts/build-postgres.mjs before tauri build)`);
   // PostgreSQL needs no entitlements: no JIT, and the modules it loads (pg_trgm, plpgsql) carry the same signature.
-  console.log(`Signing ${native.length} native files in Resources (${postgres.length} of them PostgreSQL's; addons, dylibs, executables)`);
+  console.log(`Signing ${native.length} native files in Resources (${postgres.length} of them PostgreSQL's; dylibs, executables)`);
   for (const f of native) sign(f);
-  console.log("Signing the Node sidecar (node.entitlements)");
-  sign(join(app, "Contents", "MacOS", "node"), "--entitlements", ENTITLEMENTS.node);
   // Sparkle's documented order for Developer ID (sparkle-project.org/documentation/sandboxing#code-signing).
   const fw = join(app, "Contents", "Frameworks", "Sparkle.framework");
   const b = join(fw, "Versions", "B");

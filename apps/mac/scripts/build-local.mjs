@@ -10,8 +10,6 @@
 //   --debug          a debug build (tauri build --debug); updates stay off unless CLIMBOS_UPDATES=on
 //   --skip-web       reuse dist-web/ and migrations/ (the web build takes a few minutes)
 //   --install        copy the signed app to ~/Applications/climbOS Dev.app (not while that copy is running)
-//   --ui=<vite|next|hybrid>  the interface (default vite, or CLIMBOS_UI): vite = the desktop bundle served by the
-//                    engine, next = the Next.js server of 1.0/1.1, hybrid = both (docs/stage4-conversion.md)
 // Environment:
 //   CLIMBOS_SIGN_IDENTITY   another identity of team 7K32QQ2FX8 (exact name or SHA-1), or "-" to sign ad hoc
 import { execFileSync, spawnSync } from "node:child_process";
@@ -20,7 +18,6 @@ import { rustErrorTrackingEnv } from "./error-tracking-config.mjs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { prepareNode } from "./prepare-node.mjs";
 import { buildPostgres, copyRuntime } from "./build-postgres.mjs";
 import { APPLE_DEVELOPMENT, TEAM, findIdentity, signApp, signatureOf, verifyStrict } from "./signing.mjs";
 
@@ -29,19 +26,20 @@ const TAURI = join(MAC, "src-tauri");
 export const INSTALLED = join(homedir(), "Applications", "climbOS Dev.app");
 // Dev builds are their own app: identifier app.climbos.climbOS.dev, so their own data folder
 // (~/Library/Application Support/app.climbos.climbOS.dev) and no updates. They never open the installed app's data
-// (two engines on one database corrupted it on 2026-12-01; datalock.rs also refuses that now).
+// (two copies on one database corrupted it on 2026-12-01; datalock.rs also refuses that now).
 export const DEV_IDENTIFIER = "app.climbos.climbOS.dev";
 export const DEV_NAME = "climbOS Dev";
 
 const step = (s) => console.log(`\n\x1b[1m▸ ${s}\x1b[0m`);
 const run = (cmd, args, o = {}) => execFileSync(cmd, args, { stdio: "inherit", maxBuffer: 256 * 1024 * 1024, ...o });
 
-/** Checks a signed app: strict verification, and the app and its Node signed by `identity` with the hardened runtime. */
+/** Checks a signed app: strict verification, and the app and its PostgreSQL server signed by `identity` with the hardened runtime. */
 export function checkSigned(app, identity) {
   const problems = [];
   const strict = verifyStrict(app);
   if (strict) problems.push(`codesign --verify --deep --strict: ${strict}`);
-  for (const path of [app, join(app, "Contents", "MacOS", "node")]) {
+  if (existsSync(join(app, "Contents", "MacOS", "node"))) problems.push("the app still carries a Node sidecar (Contents/MacOS/node)");
+  for (const path of [app, join(app, "Contents", "Resources", "postgres", "bin", "postgres")]) {
     const sig = signatureOf(path);
     if (!sig.runtime) problems.push(`${path} lacks the hardened runtime`);
     if (identity.adhoc) {
@@ -63,14 +61,9 @@ async function main() {
   step("PostgreSQL (built once per version, then from the cache)");
   copyRuntime(buildPostgres().prefix);
 
-  step("Bundling Node, building the engine, the web app and the UI");
-  prepareNode();
-  run("node", ["scripts/build-engine.mjs"], { cwd: MAC });
+  step("Building the interface and the launch screen");
   if (argv.includes("--skip-web") && existsSync(join(MAC, "dist-web")) && existsSync(join(MAC, "migrations"))) console.log("Reusing dist-web/ and migrations/ (--skip-web)");
-  else {
-    const ui = argv.find((a) => a.startsWith("--ui="))?.slice("--ui=".length);
-    run("node", ["scripts/build-web.mjs"], { cwd: MAC, env: { ...process.env, ...(ui ? { CLIMBOS_UI: ui } : {}) } });
-  }
+  else run("node", ["scripts/build-web.mjs"], { cwd: MAC });
   run("npx", ["vite", "build"], { cwd: MAC });
 
   step(`tauri build (${profile}, unsigned; signed below)`);

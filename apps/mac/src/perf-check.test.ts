@@ -1,12 +1,14 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { BUDGETS_FILE, classify, mainPages, overBudget, parseArgs, webkitPidsIn } from "../scripts/perf-check.mjs";
+import { BUDGETS_FILE, classify, mainPages, overBudget, parseArgs, socketDir, webkitPidsIn } from "../scripts/perf-check.mjs";
 
 describe("perf check", () => {
   it("tells climbOS's processes apart", () => {
     expect(classify("/Applications/climbOS.app/Contents/MacOS/climbos-mac")).toBe("shell");
+    // A Node engine (1.0-1.2) would count as "engine", whose budget is 0 since 1.5.00.
     expect(classify("/x/climbOS.app/Contents/MacOS/node --max-semi-space-size=4 /x/Resources/dist-engine/main.mjs")).toBe("engine");
+    expect(classify("/x/climbOS.app/Contents/MacOS/node")).toBe("engine");
     expect(classify("next-server (v16.4.6) ")).toBe("interface");
     expect(classify("/x/node /x/dist-engine/duck-child.mjs")).toBe("duckdb");
     expect(classify("/x/src-tauri/target/release/climbos-dirhost")).toBe("duckdb");
@@ -41,7 +43,7 @@ describe("perf check", () => {
 
   it("reads its options", () => {
     expect(parseArgs([])).toMatchObject({ app: null, idle: 30, soak: 10, pages: 2, budget: true, keep: false });
-    expect(parseArgs(["--soak", "0", "--heap", "--no-budget"])).toMatchObject({ soak: 0, heap: true, keep: true, budget: false });
+    expect(parseArgs(["--soak", "0", "--keep", "--no-budget"])).toMatchObject({ soak: 0, keep: true, budget: false });
   });
 
   it("names every reading over its budget", () => {
@@ -50,14 +52,22 @@ describe("perf check", () => {
     expect(overBudget(ok, budgets)).toEqual([]);
     const bad = { ...ok, launch: { firstWindow: 1500, ready: 4000 }, idle: { total: 520, parts: { engine: 320 } }, soak: { growth: { total: 90 } } };
     expect(overBudget(bad, budgets)).toEqual(["launch firstWindow (ms): 1500 > 1000", "idle total (MB): 520 > 500", "idle engine (MB): 320 > 300", "soak growth total (MB): 90 > 60"]);
-    // The engine-alone run is judged by its own budgets only.
-    expect(overBudget({ ...bad, mode: "engine" }, budgets)).toEqual([]);
+    // Only the app's budgets apply.
+    expect(overBudget({ ...bad, mode: "other" }, budgets)).toEqual([]);
   });
 
-  it("has budgets for the app and the engine alone", () => {
+  it("has the app's budgets: one Rust process, PostgreSQL, the window, and no Node engine or interface process", () => {
     const budgets = JSON.parse(readFileSync(BUDGETS_FILE, "utf8"));
     expect(BUDGETS_FILE).toBe(join(__dirname, "..", "perf-budgets.json"));
-    for (const mode of ["app", "engine"]) expect(budgets[mode].idleMB.total).toBeGreaterThan(0);
+    expect(Object.keys(budgets).filter((k) => k !== "about")).toEqual(["app"]);
+    expect(budgets.app.idleMB.total).toBeLessThanOrEqual(500);
+    expect(budgets.app.idleMB.engine).toBe(0);
+    expect(budgets.app.idleMB.interface).toBe(0);
     expect(budgets.app.launchMs.firstWindow).toBeGreaterThan(0);
+  });
+
+  it("finds the app's PostgreSQL socket as postgres.rs places it", () => {
+    expect(socketDir("/tmp/x")).toBe("/tmp/x/postgres/socket");
+    expect(socketDir(`/tmp/${"a".repeat(120)}`)).toMatch(/^\/tmp\/climbos-\d+-[0-9a-f]{10}$/);
   });
 });

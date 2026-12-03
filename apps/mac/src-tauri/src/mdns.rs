@@ -25,7 +25,6 @@ use std::sync::Mutex;
 
 use mdns_sd::{ServiceDaemon, ServiceEvent, ServiceInfo};
 use serde_json::{json, Value};
-use tauri::AppHandle;
 
 #[derive(Default)]
 struct State {
@@ -114,12 +113,6 @@ pub fn stop_announce() -> Result<Value, String> {
         }
         Ok(Value::Null)
     })
-}
-
-/// Starts browsing; events go to the engine through `emit` until `stop_browse` or `reset`.
-pub fn browse(app: &AppHandle, params: &Value, emit: fn(&AppHandle, Value)) -> Result<Value, String> {
-    let app = app.clone();
-    browse_with(params, std::sync::Arc::new(move |v| emit(&app, v)))
 }
 
 /// Starts browsing with events to a Rust function (the Rust LAN sync, src/sync/lan.rs).

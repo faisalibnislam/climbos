@@ -1,11 +1,9 @@
 //! The launch screen in Rust (apps/mac/src/ui): its requests `launch`, `launch.url`, `auth.google`, `auth.cancel` and
-//! `status`, and its `launch` events on the "engine" channel, answered here once the runtime runs (rust mode) instead
-//! of by the Node engine (window-main.ts). lib.rs's `engine_send` asks [`handles`] first; the Node engine still answers
-//! everything else while it exists, and the launch screen's events from it are dropped ([`owns_launch`]).
+//! `status` (lib.rs `engine_send`), and its `launch` events on the "engine" channel (the names of 1.2's Node engine,
+//! so the launch screen is unchanged). Before the database is ready postgres.rs sends its own steps.
 //!
 //! "Ready" reaches the launch screen only when the interface can open: the person is signed in (the runtime's own
-//! ready), the background window has started its gateway and jobs (while there is one), and the interface's bundle is
-//! being served on climbos:// (the Node engine's `app_ui`, or [`configure_bundle`] when there is no engine).
+//! ready) and the interface's bundle is being served on climbos:// ([`configure_bundle`]).
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
@@ -14,7 +12,7 @@ use std::time::Duration;
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter, Manager};
 
-use super::{get, mode};
+use super::get;
 use crate::account::LaunchProgress;
 
 const METHODS: [&str; 5] = ["launch", "launch.url", "auth.google", "auth.cancel", "status"];
@@ -22,31 +20,20 @@ const METHODS: [&str; 5] = ["launch", "launch.url", "auth.google", "auth.cancel"
 /// The interface's origin when it's served on the shell's scheme (static-ui.ts APP_SCHEME_ORIGIN).
 pub const APP_SCHEME_ORIGIN: &str = "climbos://localhost";
 
-static WINDOW_STARTED: AtomicBool = AtomicBool::new(false);
 /// What the launch screen was last told (a held "ready" isn't in it yet).
 static TOLD: Mutex<Option<LaunchProgress>> = Mutex::new(None);
 static HOLDING: AtomicBool = AtomicBool::new(false);
+/// The database's last launch step before the runtime runs (postgres.rs), for a launch screen that asks late.
+static EARLY: Mutex<Option<Value>> = Mutex::new(None);
+
+/// postgres.rs's launch line (`{event: "launch", step, detail, done?, total?}`), remembered for `launch`.
+pub fn early_step(line: &Value) {
+    *EARLY.lock().unwrap_or_else(|e| e.into_inner()) = Some(line.clone());
+}
 static STARTED_AT: Mutex<Option<u64>> = Mutex::new(None);
 
-/// The launch screen's events come from here, not from the Node engine (from the moment the runtime starts).
-pub fn owns_launch() -> bool {
-    mode() == "rust" && super::starting()
-}
-
-/// Whether this request of the launch screen's is answered here (once the runtime has started).
-pub fn handles(method: &str) -> bool {
-    owns_launch() && get().is_some() && METHODS.contains(&method) && !(method == "launch.url" && !crate::app_scheme::ui_configured())
-}
-
-/// The background window has started its gateway and jobs (rt_call "window_started").
-pub fn window_started(app: &AppHandle) {
-    WINDOW_STARTED.store(true, Ordering::SeqCst);
-    release(app);
-}
-
 fn gate_open() -> bool {
-    let window_ok = crate::background::mode() != "window" || WINDOW_STARTED.load(Ordering::SeqCst);
-    window_ok && crate::app_scheme::ui_configured()
+    crate::app_scheme::ui_configured()
 }
 
 /// One line on the "engine" channel, as the Node engine printed them.
@@ -124,7 +111,20 @@ fn dir_size(dir: &std::path::Path) -> u64 {
 pub async fn answer(app: &AppHandle, method: &str, params: &Value) -> Result<Value, String> {
     let Some(rt) = get() else {
         return match method {
-            "launch" => Ok(serde_json::to_value(current()).unwrap_or_default()),
+            "launch" => {
+                let mut p = EARLY.lock().unwrap_or_else(|e| e.into_inner()).clone().map(|mut v| {
+                    if let Some(o) = v.as_object_mut() {
+                        o.remove("event");
+                    }
+                    v
+                });
+                let mut p = p.take().unwrap_or_else(|| serde_json::to_value(current()).unwrap_or_default());
+                // The database couldn't start (or move): the launch screen shows why, even if it missed the event.
+                if let crate::postgres::Status::Failed(why) = crate::postgres::status() {
+                    p["error"] = json!(format!("The database couldn't start: {why}"));
+                }
+                Ok(p)
+            }
             _ => Err("climbOS isn't ready yet.".into()),
         };
     };
@@ -165,28 +165,23 @@ pub async fn answer(app: &AppHandle, method: &str, params: &Value) -> Result<Val
     }
 }
 
-/// A line the launch page sent with `engine_send` (`{id, method, params}`): answered here if it's ours. False: pass it
-/// to the Node engine.
-pub fn try_answer_line(app: &AppHandle, line: &str) -> bool {
-    let Ok(v) = serde_json::from_str::<Value>(line) else { return false };
+/// A line the launch page sent with `engine_send` (`{id, method, params}`), answered on the "engine" channel as
+/// `{id, result}` or `{id, error}`. Before the runtime has started, `launch` answers with the current step (postgres.rs
+/// sends its own meanwhile) and the rest say climbOS isn't ready yet.
+pub fn answer_line(app: &AppHandle, line: &str) {
+    let Ok(v) = serde_json::from_str::<Value>(line) else { return };
     let method = v.get("method").and_then(Value::as_str).unwrap_or("").to_string();
-    // Before the database is ready there's no runtime yet, and maybe no Node engine to ask: still starting (postgres.rs
-    // sends its own steps meanwhile).
-    let early = method == "launch" && get().is_none() && !crate::engine_running(app) && super::wanted();
-    if !handles(&method) && !early {
-        return false;
-    }
     let id = v.get("id").cloned().unwrap_or(Value::Null);
     let params = v.get("params").cloned().unwrap_or(Value::Null);
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
-        let out = match answer(&app, &method, &params).await {
+        let out = if METHODS.contains(&method.as_str()) { answer(&app, &method, &params).await } else { Err(format!("climbOS doesn't answer {method:?}.")) };
+        let out = match out {
             Ok(result) => json!({ "id": id, "result": result }),
             Err(error) => json!({ "id": id, "error": error }),
         };
         emit_line(&app, &out);
     });
-    true
 }
 
 /// The runtime couldn't start: the launch screen shows why, with Retry.
@@ -198,8 +193,8 @@ pub fn note_started() {
     *STARTED_AT.lock().unwrap_or_else(|e| e.into_inner()) = Some(crate::sync::controller::now_ms());
 }
 
-/// The interface's bundle on climbos:// when no Node engine is there to say where it is: `<resources>/dist-web/apps/
-/// web/desktop` (static-ui.ts bundleRoot), its Content Security Policy from api::csp, and the RPCs the Rust API answers.
+/// The interface's bundle on climbos:// (app_scheme.rs found it at launch, or `<resources>/dist-web/apps/web/desktop`)
+/// and its Content Security Policy from api::csp.
 pub fn configure_bundle(app: &AppHandle) -> bool {
     if crate::app_scheme::ui_configured() {
         return true;
@@ -208,6 +203,5 @@ pub fn configure_bundle(app: &AppHandle) -> bool {
     let root = res.join("dist-web").join("apps").join("web").join("desktop");
     let Ok(html) = std::fs::read_to_string(root.join("index.html")) else { return false };
     let csp = crate::api::csp::content_security_policy(&html, crate::api::csp::dsn());
-    let rpc = crate::api::router().map(|r| r.rpc_names()).unwrap_or_default();
-    crate::app_scheme::configure(&json!({ "event": "app_ui", "root": root, "csp": csp, "rpc": rpc }).to_string())
+    crate::app_scheme::configure(&json!({ "event": "app_ui", "root": root, "csp": csp }).to_string())
 }

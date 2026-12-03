@@ -3,7 +3,7 @@
 <!--
   The climbOS app (Tauri shell): hardened runtime with one exception, the microphone for the assistant's voice input
   (audio-input; the window reads it, the shell transcribes it on this Mac, docs/assistant.md). WebKit runs its JavaScript in Apple's own
-  processes, Sparkle.framework is signed by our team, and the engine is a separate process (node.entitlements).
+  processes, Sparkle.framework is signed by our team, and PostgreSQL's programs are signed separately (release.mjs).
   Developer ID only, no App Sandbox (docs/Plan.md 10.4a).
 -->
 <plist version="1.0">

@@ -29,7 +29,6 @@ use lettre::transport::smtp::extension::ClientId;
 use rustls::pki_types::ServerName;
 use serde::Deserialize;
 use serde_json::{json, Value};
-use tauri::Webview;
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::net::TcpStream;
 
@@ -135,12 +134,6 @@ pub(crate) fn smtp_run(r: SmtpRequest) -> Result<Value, String> {
             Err(e)
         }
     }
-}
-
-#[tauri::command]
-pub async fn mail_smtp(webview: Webview, request: SmtpRequest) -> Result<Value, String> {
-    crate::background::guard(&webview)?;
-    tokio::task::spawn_blocking(move || smtp_run(request)).await.map_err(|e| fail("ECONNECTION", e, json!({ "beforeSend": false })))?
 }
 
 // ---------------------------------------------------------------- IMAP
@@ -416,12 +409,6 @@ pub(crate) async fn imap_op(r: ImapRequest) -> Result<Value, String> {
         }
     };
     tokio::time::timeout(TIMEOUT, work).await.map_err(|_| imap_err("ETIMEDOUT", "The mail server didn't answer"))?
-}
-
-#[tauri::command]
-pub async fn mail_imap(webview: Webview, request: ImapRequest) -> Result<Value, String> {
-    crate::background::guard(&webview)?;
-    imap_op(request).await
 }
 
 #[cfg(test)]

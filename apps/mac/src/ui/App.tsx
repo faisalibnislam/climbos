@@ -10,10 +10,10 @@ import { SignIn } from "./SignIn";
 // web app; signing out brings the window back here.
 
 const LAUNCH_SCREEN_AFTER_MS = 400;
-const ENGINE_STOPPED = "climbOS's engine stopped. Your work is saved on this computer.";
+const ENGINE_STOPPED = "climbOS couldn't finish starting. Your work is saved on this computer.";
 
 export function App() {
-  const [progress, setProgress] = useState<LaunchProgress>({ step: "starting", detail: "Starting the engine" });
+  const [progress, setProgress] = useState<LaunchProgress>({ step: "starting", detail: "Starting climbOS" });
   const [error, setError] = useState<string | null>(null);
   const [showLaunch, setShowLaunch] = useState(false);
   const opening = useRef(false);
@@ -65,7 +65,7 @@ export function App() {
   const retry = () => {
     setError(null);
     opening.current = false;
-    setProgress({ step: "starting", detail: "Restarting the engine" });
+    setProgress({ step: "starting", detail: "Trying again" });
     void restartEngine();
   };
 

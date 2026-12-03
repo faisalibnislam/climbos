@@ -12,7 +12,8 @@
 //!    row counts are written to `<data>/postgres-move.json`.
 //! 5. The server stops, and the copy becomes `<data>/postgres`.
 //!
-//! If any step fails, the original goes back to `<data>/pg` and climbOS keeps running on PGlite, saying why.
+//! If any step fails, the original goes back to `<data>/pg` untouched, the launch screen says why, and the move runs
+//! again at the next launch.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -131,7 +132,7 @@ pub async fn run(data: &Path, bin: &Path, socket: &Path, mut progress: impl FnMu
             Ok(())
         }
         Err(why) => {
-            // Put the original back where PGlite opens it.
+            // Put the original back where it was, for the next try.
             let _ = fs::remove_dir_all(data.join("postgres.moving"));
             if !data.join("pg").exists() {
                 let _ = fs::rename(&backup, data.join("pg"));
@@ -139,7 +140,7 @@ pub async fn run(data: &Path, bin: &Path, socket: &Path, mut progress: impl FnMu
             state.failed = Some(why.clone());
             state.backup = None;
             write_state(data, &state);
-            Err(format!("Couldn't move your database to the new engine, so climbOS keeps using the current one: {why}"))
+            Err(format!("Couldn't move your database to the new engine. Your data is unchanged; quit climbOS and open it again to retry: {why}"))
         }
     }
 }
@@ -276,7 +277,9 @@ mod tests {
         assert!(!data.join("pg").exists());
         let state = read_state(&data).unwrap();
         assert!(state.moved_at.is_some());
-        assert!(state.tables.get("public.directory_clean_values").copied().unwrap_or(0) > 0);
+        // The fixture's biggest table (directory_clean_values in the owner's copy, companies in a synthetic one).
+        let (big, rows) = state.tables.iter().filter(|(t, _)| t.starts_with("public.")).max_by_key(|(_, n)| **n).map(|(t, n)| (t.clone(), *n)).unwrap();
+        assert!(rows > 0);
         assert!(PathBuf::from(state.backup.unwrap()).join("PG_VERSION").is_file());
         // The moved database opens like any other: the app's role works and nothing is left to migrate.
         let cluster = postgres::cluster_dir(&data);
@@ -288,8 +291,9 @@ mod tests {
             postgres::prepare(&socket, &migrations, |_, _, _| pending += 1).await.unwrap();
             assert_eq!(pending, 0);
             let app = connect(&socket, postgres::APP_ROLE, postgres::DATABASE).await.unwrap();
-            let n: i64 = app.query_one("select count(*) from public.directory_clean_values", &[]).await.unwrap().get(0);
-            assert_eq!(Some(&n), state.tables.get("public.directory_clean_values"));
+            let owner_c = connect(&socket, OWNER, postgres::DATABASE).await.unwrap();
+            let n: i64 = owner_c.query_one(&format!("select count(*) from {big}"), &[]).await.unwrap().get(0);
+            assert_eq!(n, rows);
             let owner: String = app.query_one("select pg_get_userbyid(proowner)::text from pg_proc where proname = 'create_workspace' limit 1", &[]).await.unwrap().get(0);
             assert_eq!(owner, OWNER);
         });

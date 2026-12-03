@@ -2,8 +2,9 @@
 // Opens every page of the desktop bundle in a built app, one after another, on a scratch data folder with a seeded
 // workspace, and lists each page's load time and what the window reported (errors, pages missing from the bundle).
 // The window's console reaches the app's log through /__climbos/client-log (apps/web/src/desktop/runtime/report.ts);
-// the shell's scripted tour (src-tauri/src/perf.rs, CLIMBOS_PERF_NAV) does the navigating. In window mode the pages
-// come from the shell's climbos:// scheme (no local web server, stage 5); with CLIMBOS_RUNTIME=node from 127.0.0.1.
+// the app's scripted tour (src-tauri/src/perf.rs, CLIMBOS_PERF_NAV) does the navigating. The pages come from the app's
+// climbos:// scheme (no local web server, no Node: 1.5.00). The workspace is seeded straight into the app's PostgreSQL
+// as the signed-in person (perf-check.mjs personSession).
 //
 // Then sign-in and sign-out: the app opens again on the same folder as a returning person (a stored Google identity,
 // the sign-in service unreachable, so the launch check carries on offline, no dev user), shows the interface, and
@@ -18,8 +19,9 @@
 import { spawn } from "node:child_process";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { createInterface } from "node:readline";
-import { DEV_USER, ENGINE_NODE_FLAGS, isInterface, rest, scratchEnv, scratchFolder, seedWorkspace, signIn, startEngine, stopGroup, waitFor } from "./perf-check.mjs";
+import { DEV_USER, isInterface, personSession, scratchEnv, scratchFolder, seedWorkspace, waitFor } from "./perf-check.mjs";
 
 const PLACEHOLDER_ID = "00000000-0000-4000-8000-000000000000";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -121,37 +123,28 @@ async function main() {
   const companies = Number(val("--companies", 2000));
   const pause = Number(val("--pause", 3000));
   const data = scratchFolder();
-  const mac = resolve(new URL("..", import.meta.url).pathname);
-  console.log(`Scratch data folder: ${data}`);
-  const opts = { engine: join(mac, "dist-engine", "main.mjs"), nodeFlags: ENGINE_NODE_FLAGS };
-
-  // A workspace with data, made by the engine on its own (the 1.1 engine; the app then opens it in the window).
-  const seed = startEngine(data, scratchEnv(data, { CLIMBOS_PERF_TRACE: "0" }), opts);
-  let ids;
-  try {
-    const baseUrl = await waitFor("the engine's local server", () => /local server at (http:\/\/127\.0\.0\.1:\d+)/.exec(seed.log())?.[1], 120_000, seed.log);
-    await waitFor("ready", () => seed.events.some((x) => x.event === "ready"), 180_000, seed.log);
-    const s = await signIn(baseUrl, await seed.call("launch.url", { next: "/app" }));
-    const { wsId, slug } = await seedWorkspace(s, companies, 2);
-    const company = (await rest(s, "GET", `/rest/v1/companies?select=id&workspace_id=eq.${wsId}&limit=1`))[0]?.id;
-    const contact = (await rest(s, "GET", `/rest/v1/contacts?select=id&workspace_id=eq.${wsId}&limit=1`))[0]?.id;
-    ids = { slug, workspace: wsId, company, contact };
-  } finally {
-    await seed.call("shutdown").catch(() => {});
-    await sleep(3000);
-    stopGroup(seed.child.pid);
-  }
-
   const patterns = JSON.parse(readFileSync(join(app, "Contents", "Resources", "dist-web", "apps", "web", "desktop", "routes.json"), "utf8")).patterns;
-  const pages = pagesFrom(patterns, ids);
   const tour = join(data, "click-tour.txt");
   writeFileSync(tour, "");
   const lines = [];
   const child = launchApp(app, scratchEnv(data, { CLIMBOS_PERF_TRACE: "1", CLIMBOS_PERF_NAV: tour }), lines);
   const results = [];
   let interfaceUrl = null;
+  let ids;
+  let pages = [];
   try {
     interfaceUrl = (await waitFor("the interface in the window", () => readLog(lines).loads.find((l) => isInterface(l.url)), 180_000, () => lines.slice(-30).join("\n"))).url;
+    // A workspace with data, as the dev user the app signed in.
+    const s = await personSession(data, /<([^>]+)>/.exec(DEV_USER)[1]);
+    try {
+      const { wsId, slug } = await seedWorkspace(s, companies, 2);
+      const company = (await s.q("select id::text from public.companies where workspace_id = $1 limit 1", [wsId]))[0]?.id;
+      const contact = (await s.q("select id::text from public.contacts where workspace_id = $1 limit 1", [wsId]))[0]?.id;
+      ids = { slug, workspace: wsId, company, contact };
+    } finally {
+      await s.close();
+    }
+    pages = pagesFrom(patterns, ids);
     const before = readLog(lines).loads.length;
     writeFileSync(tour, `${pause}\n${pages.join("\n")}\n`);
     await waitFor("one round of every page", () => readLog(lines).loads.length >= before + pages.length, pages.length * (pause + 30_000), () => lines.slice(-30).join("\n"));
@@ -167,7 +160,7 @@ async function main() {
     await quit(child);
   }
   const bad = results.filter((r) => r.errors.length || r.warnings.length || r.loadedAtMs === null);
-  // Whether the engine started a local web server (it shouldn't in window mode with the bundle).
+  // Whether anything started a local web server (nothing should).
   const localServer = lines.some((l) => /local server at http/.test(l));
   const signing = argv.includes("--no-signout") ? null : await signInAndOut(app, data, tour);
   for (const r of results) console.log(`${r.errors.length || r.warnings.length ? "✗" : "✓"} ${r.page}${r.loadedAtMs === null ? " (no page load seen)" : ""}`);
@@ -181,7 +174,7 @@ async function main() {
   process.exit(bad.length || (signing && !(signing.signedIn && signing.errorsReachLog && signing.signedOut)) ? 1 : 0);
 }
 
-if (process.argv[1] === new URL(import.meta.url).pathname) main().catch((e) => {
+if (process.argv[1] === fileURLToPath(import.meta.url)) main().catch((e) => {
   console.error(e);
   process.exit(1);
 });

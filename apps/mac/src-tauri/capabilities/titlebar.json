@@ -1,8 +1,18 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "titlebar",
-  "description": "Moving the window by its top strip (macOS has no title bar; the strip is marked data-tauri-drag-region): in the sign-in screen and the interface on climbos:// (local pages), and, with CLIMBOS_RUNTIME=node (the 1.1 engine kept as a fallback), in the interface served by the engine on 127.0.0.1",
-  "windows": ["main"],
-  "remote": { "urls": ["http://127.0.0.1:*"] },
-  "permissions": ["core:window:allow-start-dragging", "core:window:allow-toggle-maximize", "core:window:allow-internal-toggle-maximize"]
+  "description": "Moving the window by its top strip (macOS has no title bar; the strip is marked data-tauri-drag-region): in the sign-in screen and the interface on climbos:// (local pages), and in development the launch screen on the Vite dev server (127.0.0.1:1420).",
+  "windows": [
+    "main"
+  ],
+  "remote": {
+    "urls": [
+      "http://127.0.0.1:1420"
+    ]
+  },
+  "permissions": [
+    "core:window:allow-start-dragging",
+    "core:window:allow-toggle-maximize",
+    "core:window:allow-internal-toggle-maximize"
+  ]
 }

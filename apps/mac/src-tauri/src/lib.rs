@@ -1,43 +1,26 @@
-//! climbOS for Mac: the Tauri shell.
+//! climbOS for Mac: one Rust process, native PostgreSQL and the web interface (docs/native-rust-plan.md, 1.5.00).
 //!
-//! It starts the engine (one Node process that owns the database, sync, jobs
-//! and helper processes), passes messages between the UI and the engine over
-//! the engine's stdin and stdout (no local port is opened), and stops the
-//! engine's whole process group when the app quits (docs/Plan.md 10.4a).
-//!
-//! The engine can also ask the shell for things only the app can do, on the
-//! same lines (`{"event":"shell",…}`, answered with `shell.result`): read a
-//! JavaScript-built page in a hidden window (page_reader.rs) and find
-//! teammates on the local network (mdns.rs), and run the local AI models for
-//! enrichment (models/, stage 2b). Tauri's official plugins (HTTP,
-//! fs, opener, notification, single instance, autostart; the updater is added
-//! but off) are registered for the window's later use
-//! (docs/mac-architecture-plan.md stage 1).
-//!
-//! In window mode the main window shows the desktop bundle on the shell's own
-//! `climbos://` protocol (app_scheme.rs, stage 5): its data calls go to the
-//! background window, its engine calls to the engine as `app.request` lines
-//! (`engine_call`), and no local web server runs.
+//! The app starts PostgreSQL (postgres.rs; the one-time move from PGlite's folder is postgres_move.rs), then the
+//! runtime (runtime/: team sync, sign-in, the launch steps), the job runner (api/jobs.rs, tasks/), the models manager
+//! (native_models.rs) and the rest. The main window shows the launch screen (apps/mac/src/ui, on tauri://) until
+//! someone is signed in, then the interface on the app's own `climbos://` scheme (app_scheme.rs): its files from the
+//! bundle, `/rest`, `/auth` and `/storage` from the Rust gateway (gateway/), and every `/__climbos/…` endpoint and RPC
+//! override from the Rust API (api/). The web interface draws the whole window; native code does menus, window
+//! buttons, drag, the menu bar icon, panels and OS services (desktop/). No Node process and no background window.
 
-use std::io::{BufRead, BufReader, Write};
-#[cfg(unix)]
-use std::os::unix::process::CommandExt;
-use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStdin, Command, Stdio};
-use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{mpsc, Mutex, OnceLock};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::OnceLock;
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
-use tauri::{AppHandle, Emitter, Manager, RunEvent, Url};
+use tauri::{AppHandle, Manager, RunEvent, Url};
 
 mod alerts;
 // climbOS's API in Rust: the climbos:// endpoints, caller auth, the job runner (api/, native-api).
 pub mod api;
 mod app_feel;
 mod app_scheme;
-mod background;
 mod compute;
 mod datalock;
 // Admin › Data in Rust (src/data/, native-data branch).
@@ -63,9 +46,8 @@ mod net_tls;
 pub mod models;
 mod page_reader;
 mod perf;
-mod pgfs;
 mod updates;
-// The background window's job kinds in Rust (native/1.5 Phase 3b-2, native-jobs): tasks/, registered with the job runner.
+// The job kinds in Rust (native/1.5 Phase 3b-2, native-jobs): tasks/, registered with the job runner.
 pub mod tasks;
 // Team sync, sign-in and the runtime's lifecycle in Rust (docs/native-rust-plan.md Phase 3b-1, branch native-sync).
 pub mod sync;
@@ -80,22 +62,14 @@ pub mod query;
 pub mod search;
 // --- end native-models slice ---
 
-struct Running {
-    child: Child,
-    stdin: ChildStdin,
-}
-
-/// The window's own page (the launch and sign-in screens), recorded at start:
-/// the window later shows the interface (climbos://localhost in window mode,
-/// the engine's local server on 127.0.0.1 with CLIMBOS_RUNTIME=node) and comes
-/// back here when the engine says `show_launch` (signed out).
+/// The window's own page (the launch and sign-in screens), recorded at start: the window later shows the interface
+/// (climbos://localhost) and comes back here when the runtime says `show_launch` (signed out).
 static LAUNCH_URL: OnceLock<Url> = OnceLock::new();
 
-/// Nobody is signed in since the last `show_launch`, until the engine says
-/// `ready` (signed in again; the launch page then opens the web app itself).
-/// While it holds, no page of the web app may stay in the window: a page load
-/// the web app started itself (the Sign out form's redirect, a refresh) can
-/// overtake the shell's navigation back, so every finished load is checked.
+/// Nobody is signed in since the last `show_launch`, until the runtime says `ready` (signed in again; the launch page
+/// then opens the interface itself). While it holds, no page of the interface may stay in the window: a page load the
+/// interface started itself (the Sign out form's redirect, a refresh) can overtake the shell's navigation back, so
+/// every finished load is checked.
 static SIGNED_OUT: AtomicBool = AtomicBool::new(false);
 
 /// Where the window's own page lives: the address the webview reports at start
@@ -125,10 +99,9 @@ fn go_to_launch_page(webview: &tauri::Webview) {
     }
 }
 
-/// Engine events the shell acts on itself: `show_launch` brings the window
-/// back to its own page, `focus` brings it to the front (after a sign-in in
-/// the browser), `ready` means someone is signed in again.
-fn window_event(app: &AppHandle, line: &str) {
+/// The runtime's window events: `show_launch` brings the window back to its own page, `focus` brings it to the front
+/// (after a sign-in in the browser), `ready` means someone is signed in again.
+pub(crate) fn window_event(app: &AppHandle, line: &str) {
     let Ok(v) = serde_json::from_str::<serde_json::Value>(line) else { return };
     match v.get("event").and_then(|e| e.as_str()) {
         Some("show_launch") => {
@@ -148,187 +121,21 @@ fn window_event(app: &AppHandle, line: &str) {
     }
 }
 
-#[derive(Default)]
-struct Engine {
-    running: Mutex<Option<Running>>,
-}
-
-/// Node to run the engine with: the app's own (the `node` sidecar beside the
-/// app binary, Contents/MacOS/node, from scripts/prepare-node.mjs), then
-/// `CLIMBOS_NODE`, then a Homebrew Node or the one on PATH (development).
-fn node_path() -> PathBuf {
-    let sidecar = std::env::current_exe()
-        .ok()
-        .and_then(|exe| exe.parent().map(|dir| dir.join(if cfg!(windows) { "node.exe" } else { "node" })));
-    if let Some(p) = sidecar.filter(|p| p.is_file()) {
-        return p;
-    }
-    if let Ok(p) = std::env::var("CLIMBOS_NODE") {
-        return p.into();
-    }
-    #[cfg(unix)]
-    for p in ["/opt/homebrew/bin/node", "/usr/local/bin/node"] {
-        if Path::new(p).exists() {
-            return p.into();
-        }
-    }
-    "node".into()
-}
-
-/// The engine inside the app's resources; development runs without bundled
-/// resources fall back to the source tree.
-fn engine_script(app: &AppHandle) -> PathBuf {
-    // CLIMBOS_RUNTIME=window: the engine is a client of the background window's database (background.rs).
-    let entry = if background::mode() == "window" { "dist-engine/window-main.mjs" } else { "dist-engine/main.mjs" };
-    let bundled = app
-        .path()
-        .resource_dir()
-        .map(|d| d.join(entry))
-        .ok()
-        .filter(|p| p.exists());
-    bundled.unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..").join(entry))
-}
-
-/// Node settings for the engine. A young generation of 4 MB per half instead of V8's default (up to 16-32 MB):
-/// the engine's heap was mostly empty young space, so this keeps about 55 MB less at idle for slightly more
-/// frequent, very short collections (scripts/perf-check.mjs passes the same). Since stage 5 the engine is a task host
-/// (the busy kinds run in the background window), so V8 also favours size over speed (--optimize-for-size).
-const ENGINE_NODE_FLAGS: &[&str] = &["--max-semi-space-size=4", "--optimize-for-size"];
-
-fn start_engine(app: &AppHandle) -> Result<(), String> {
-    let state = app.state::<Engine>();
-    let mut guard = state.running.lock().unwrap();
-    if guard.is_some() {
-        return Ok(());
-    }
-
-    // CLIMBOS_DATA_DIR, when set, wins (release launch checks run on a scratch folder).
-    let data_dir = match std::env::var_os("CLIMBOS_DATA_DIR") {
-        Some(dir) if !dir.is_empty() => PathBuf::from(dir),
-        _ => app
-            .path()
-            .app_data_dir()
-            .map_err(|e| format!("No data folder: {e}"))?,
-    };
-    let mut cmd = Command::new(node_path());
-    cmd.args(ENGINE_NODE_FLAGS)
-        .arg(engine_script(app))
-        .env("CLIMBOS_VERSION", app.package_info().version.to_string())
-        // macOS: ~/Library/Application Support/app.climbos.climbOS; Windows: %APPDATA%\app.climbos.climbOS.
-        .env("CLIMBOS_DATA_DIR", data_dir)
-        // Tells the engine it can ask this shell for native dialogs (pick_file below).
-        .env("CLIMBOS_SHELL", "tauri")
-        // Native PostgreSQL's socket, when it's the database (postgres.rs); the engine connects to it with `pg`.
-        .envs(postgres::engine_env())
-        .envs(native_models::engine_env())
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::inherit());
-    // Its own process group, so quitting can stop it and anything it started.
-    #[cfg(unix)]
-    cmd.process_group(0);
-    let mut child = cmd
-        .spawn()
-        .map_err(|e| format!("Couldn't start the climbOS engine: {e}"))?;
-    let stdin = child.stdin.take().ok_or("The engine has no input")?;
-    let stdout = child.stdout.take().ok_or("The engine has no output")?;
-    let pid = child.id();
-
-    let handle = app.clone();
-    thread::spawn(move || {
-        for line in BufReader::new(stdout).lines() {
-            match line {
-                Ok(l) => {
-                    // Answers to the shell's own requests (app_scheme.rs), never shown to the launch page.
-                    if l.starts_with("{\"id\":\"app-") {
-                        engine_answer(&l);
-                        continue;
-                    }
-                    if l.contains("\"event\":\"app_ui\"") && app_scheme::configure(&l) {
-                        continue;
-                    }
-                    if l.contains("\"event\":\"shell\"") {
-                        if let Some(request) = shell_request(&l) {
-                            handle_shell_request(handle.clone(), request);
-                            continue;
-                        }
-                    }
-                    if l.contains("\"pick_file\"") {
-                        if let Some(request) = pick_file_request(&l) {
-                            pick_file(handle.clone(), request);
-                            continue;
-                        }
-                    }
-                    // The launch screen's steps come from the Rust runtime when it runs (runtime/launch.rs).
-                    if (l.contains("\"event\":\"launch\"") || l.contains("\"event\":\"ready\"")) && runtime::launch::owns_launch() {
-                        continue;
-                    }
-                    if l.contains("\"show_launch\"") || l.contains("\"focus\"") || l.contains("\"ready\"") {
-                        window_event(&handle, &l);
-                    }
-                    let _ = handle.emit("engine", l);
-                }
-                Err(_) => break,
-            }
-        }
-        // Output closed: the engine has stopped (or is stopping). Calls waiting on it fail now.
-        engine_calls(|m| m.clear());
-        let state = handle.state::<Engine>();
-        let mut guard = state.running.lock().unwrap();
-        let code = match guard.as_mut() {
-            Some(r) if r.child.id() == pid => {
-                let code = r.child.wait().ok().and_then(|s| s.code());
-                *guard = None;
-                code
-            }
-            _ => None,
-        };
-        drop(guard);
-        let _ = handle.emit("engine-exit", code);
-    });
-
-    *guard = Some(Running { child, stdin });
-    Ok(())
-}
-
-#[cfg(unix)]
-fn stop_group(pid: u32, force: bool) {
-    // SAFETY: kill(2) with a negative pid signals a process group; errors
-    // (the group is already gone) are ignored.
-    unsafe {
-        libc::kill(-(pid as i32), if force { libc::SIGKILL } else { libc::SIGTERM });
-    }
-}
-
-/// Windows (later): taskkill /T stops the engine and every process it started.
-#[cfg(windows)]
-fn stop_group(pid: u32, force: bool) {
-    let mut cmd = Command::new("taskkill");
-    cmd.args(["/PID", &pid.to_string(), "/T"]);
-    if force {
-        cmd.arg("/F");
-    }
-    let _ = cmd.stdout(Stdio::null()).stderr(Stdio::null()).status();
-}
-
-/// Asks the engine to stop (it saves its work and stops its helpers), then
-/// makes sure its process group is gone.
 /// Set once quitting has started (the second exit request, ours, goes through).
-static QUITTING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static QUITTING: AtomicBool = AtomicBool::new(false);
 
-/// Quits after the engine has stopped and the background window has closed the database (a checkpoint and Postgres's
-/// shutdown), so the next launch replays nothing and keeps the table statistics the vacuum relies on. Off the main
-/// thread: the window's answer arrives there. `code` RESTART_EXIT_CODE restarts instead (an update).
+/// Quits after the job runner, team sync and PostgreSQL have stopped (a fast shutdown, so the next launch replays
+/// nothing). Off the main thread. `code` RESTART_EXIT_CODE restarts instead (an update).
 fn quit_cleanly(app: &AppHandle, code: Option<i32>) {
-    if QUITTING.swap(true, std::sync::atomic::Ordering::SeqCst) {
+    if QUITTING.swap(true, Ordering::SeqCst) {
         return;
     }
     let app = app.clone();
     thread::spawn(move || {
-        stop_engine(&app);
-        let t0 = Instant::now();
-        let closed = background::close_database(&app, Duration::from_secs(10));
-        eprintln!("[quit] database {} in {} ms", if closed { "closed" } else { "not closed (timed out)" }, t0.elapsed().as_millis());
+        // Whatever this Mac announced on the network goes, and so does the Directory's DuckDB (and its memory).
+        mdns::reset();
+        climbos_directory::duck::host().exit_all();
+        api::jobs::stop_app_runner(Duration::from_secs(5));
         // Team sync's loops and LAN server (runtime/), before the database goes.
         runtime::shutdown();
         // Native PostgreSQL: a fast shutdown once nothing uses it (postgres.rs).
@@ -366,140 +173,7 @@ fn install_quit_item(app: &AppHandle) -> tauri::Result<()> {
 
 const QUIT_ID: &str = "climbos-quit";
 
-fn stop_engine(app: &AppHandle) {
-    let running = app.state::<Engine>().running.lock().unwrap().take();
-    let Some(Running { mut child, mut stdin }) = running else {
-        return;
-    };
-    // Whatever it announced on the network goes with it, and so does its Directory database (and its memory).
-    mdns::reset();
-    climbos_directory::duck::host().exit_all();
-    let pid = child.id();
-    let _ = writeln!(stdin, "{{\"id\":0,\"method\":\"shutdown\"}}");
-    let _ = stdin.flush();
-    drop(stdin);
-
-    let wait_until = |child: &mut Child, limit: Duration| {
-        let deadline = Instant::now() + limit;
-        while Instant::now() < deadline {
-            if let Ok(Some(_)) = child.try_wait() {
-                return true;
-            }
-            thread::sleep(Duration::from_millis(25));
-        }
-        false
-    };
-    if !wait_until(&mut child, Duration::from_secs(4)) {
-        stop_group(pid, false);
-        if !wait_until(&mut child, Duration::from_secs(1)) {
-            stop_group(pid, true);
-            let _ = child.wait();
-        }
-    }
-    // Anything left in the engine's group.
-    stop_group(pid, true);
-}
-
-/// What the engine asked the Open panel for: the request id, the title, file extensions, and whether it wants a folder.
-type PickRequest = (String, String, Vec<String>, bool);
-
-/// The engine asks for a native Open panel with `{"event":"pick_file","requestId":…,"title":…,"extensions":[…]}`, or
-/// for a folder with `"folder":true` (the working space for big imports).
-fn pick_file_request(line: &str) -> Option<PickRequest> {
-    let v: serde_json::Value = serde_json::from_str(line).ok()?;
-    if v.get("event")?.as_str()? != "pick_file" {
-        return None;
-    }
-    let id = v.get("requestId")?.as_str()?.to_string();
-    let folder = v.get("folder").and_then(|f| f.as_bool()).unwrap_or(false);
-    let title = v.get("title").and_then(|t| t.as_str()).unwrap_or(if folder { "Choose a folder" } else { "Choose a file" }).to_string();
-    let exts = v
-        .get("extensions")
-        .and_then(|e| e.as_array())
-        .map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect())
-        .unwrap_or_default();
-    Some((id, title, exts, folder))
-}
-
-/// Shows the system's Open panel (macOS now, Windows later) and sends the chosen path back to the engine.
-fn pick_file(app: AppHandle, (id, title, exts, folder): PickRequest) {
-    use tauri_plugin_dialog::DialogExt;
-    thread::spawn(move || {
-        let mut dialog = app.dialog().file().set_title(&title);
-        if !exts.is_empty() {
-            let refs: Vec<&str> = exts.iter().map(String::as_str).collect();
-            dialog = dialog.add_filter("Contact data", &refs);
-        }
-        let picked = if folder { dialog.blocking_pick_folder() } else { dialog.blocking_pick_file() };
-        let path = picked.and_then(|p| p.into_path().ok()).map(|p| p.display().to_string());
-        let reply = serde_json::json!({ "id": 0, "method": "pick_file.result", "params": { "requestId": id, "path": path } });
-        let state = app.state::<Engine>();
-        let mut guard = state.running.lock().unwrap();
-        if let Some(running) = guard.as_mut() {
-            let _ = writeln!(running.stdin, "{reply}");
-            let _ = running.stdin.flush();
-        }
-    });
-}
-
-/// Writes one message to the engine's input, if it's running. U+2028 and U+2029 go escaped: Node's readline ends a
-/// line at them too (Directory rows can hold them).
-fn send_to_engine(app: &AppHandle, message: &serde_json::Value) {
-    let line = message.to_string().replace('\u{2028}', "\\u2028").replace('\u{2029}', "\\u2029");
-    let state = app.state::<Engine>();
-    let mut guard = state.running.lock().unwrap();
-    if let Some(running) = guard.as_mut() {
-        let _ = writeln!(running.stdin, "{line}");
-        let _ = running.stdin.flush();
-    }
-}
-
-static ENGINE_CALLS: Mutex<Option<HashMap<String, mpsc::Sender<serde_json::Value>>>> = Mutex::new(None);
-static ENGINE_CALL_ID: AtomicU64 = AtomicU64::new(1);
-
-fn engine_calls<T>(f: impl FnOnce(&mut HashMap<String, mpsc::Sender<serde_json::Value>>) -> T) -> T {
-    let mut g = ENGINE_CALLS.lock().unwrap_or_else(|e| e.into_inner());
-    f(g.get_or_insert_with(HashMap::new))
-}
-
-/// The engine's answer to one of the shell's own requests: `{"id":"app-…","result":…}` or `{"id":…,"error":…}`.
-fn engine_answer(line: &str) {
-    let Ok(v) = serde_json::from_str::<serde_json::Value>(line) else { return };
-    let Some(id) = v.get("id").and_then(|i| i.as_str()) else { return };
-    if let Some(tx) = engine_calls(|m| m.remove(id)) {
-        let _ = tx.send(v);
-    }
-}
-
-/// Asks the engine `method` with `params` on its stdin and waits for its answer (blocking; not on the main thread).
-/// The id is a string starting "app-", so the launch page's numbered requests never collide with it.
-pub fn engine_call(app: &AppHandle, method: &str, params: serde_json::Value, wait: Duration) -> Result<serde_json::Value, String> {
-    let id = format!("app-{}", ENGINE_CALL_ID.fetch_add(1, Ordering::Relaxed));
-    let (tx, rx) = mpsc::channel();
-    engine_calls(|m| m.insert(id.clone(), tx));
-    let line = serde_json::json!({ "id": id, "method": method, "params": params }).to_string().replace('\u{2028}', "\\u2028").replace('\u{2029}', "\\u2029");
-    let sent = {
-        let state = app.state::<Engine>();
-        let mut guard = state.running.lock().unwrap();
-        guard.as_mut().is_some_and(|r| writeln!(r.stdin, "{line}").and_then(|_| r.stdin.flush()).is_ok())
-    };
-    if !sent {
-        engine_calls(|m| m.remove(&id));
-        return Err("The climbOS engine isn't running.".into());
-    }
-    let answer = rx.recv_timeout(wait);
-    engine_calls(|m| m.remove(&id));
-    let v = answer.map_err(|e| match e {
-        mpsc::RecvTimeoutError::Timeout => "The climbOS engine didn't answer in time.".to_string(),
-        mpsc::RecvTimeoutError::Disconnected => "The climbOS engine stopped.".to_string(),
-    })?;
-    match v.get("error").and_then(|e| e.as_str()) {
-        Some(e) => Err(e.to_string()),
-        None => Ok(v.get("result").cloned().unwrap_or(serde_json::Value::Null)),
-    }
-}
-
-/// The launch page (the app's own tauri:// page, or the dev server's): only it may talk to the engine directly. The
+/// The launch page (the app's own tauri:// page, or the dev server's): only it may send launch-screen requests. The
 /// interface on climbos:// is an app page too (Tauri treats every registered scheme as local), so this is checked here.
 fn launch_page(webview: &tauri::Webview) -> bool {
     webview.label() == "main"
@@ -507,72 +181,6 @@ fn launch_page(webview: &tauri::Webview) -> bool {
             .url()
             .map(|u| u.scheme() == "tauri" || u.host_str() == Some("tauri.localhost") || (u.scheme() == "http" && u.host_str() == Some("127.0.0.1") && u.port() == Some(1420)))
             .unwrap_or(false)
-}
-
-/// A streamed event for the engine (mDNS found/lost), as the `shell.event` method.
-fn shell_event(app: &AppHandle, params: serde_json::Value) {
-    send_to_engine(app, &serde_json::json!({ "id": 0, "method": "shell.event", "params": params }));
-}
-
-/// A request from the engine: `{"event":"shell","requestId":…,"command":…,"params":{…}}` (src/engine/shell.ts).
-fn shell_request(line: &str) -> Option<(String, String, serde_json::Value)> {
-    let v: serde_json::Value = serde_json::from_str(line).ok()?;
-    if v.get("event")?.as_str()? != "shell" {
-        return None;
-    }
-    let id = v.get("requestId")?.as_str()?.to_string();
-    let command = v.get("command")?.as_str()?.to_string();
-    Some((id, command, v.get("params").cloned().unwrap_or(serde_json::Value::Null)))
-}
-
-/// Runs the engine's request on its own thread (a page render takes seconds) and sends back `shell.result`.
-fn handle_shell_request(app: AppHandle, (id, command, params): (String, String, serde_json::Value)) {
-    // Requests for the background window's database, sign-in and sync (stage 3); it answers with bridge_reply.
-    if command.starts_with("window.") {
-        background::forward_from_engine(&app, id, command, params);
-        return;
-    }
-    thread::spawn(move || {
-        let outcome = match command.as_str() {
-            "mdns.announce" => mdns::announce(&params),
-            "mdns.stop_announce" => mdns::stop_announce(),
-            "mdns.browse" => mdns::browse(&app, &params, shell_event),
-            "mdns.stop_browse" => mdns::stop_browse(&params),
-            c => {
-                let to = app.clone();
-                shell_command(&app, c, &params, std::sync::Arc::new(move |event| shell_event(&to, event)))
-            }
-        };
-        let params = match outcome {
-            Ok(result) => serde_json::json!({ "requestId": id, "result": result }),
-            Err(error) => serde_json::json!({ "requestId": id, "error": error }),
-        };
-        send_to_engine(&app, &serde_json::json!({ "id": 0, "method": "shell.result", "params": params }));
-    });
-}
-
-/// The shell's services, the same for the engine (`{"event":"shell"}` lines) and the background window (`bg_shell`,
-/// stage 5): the page reader, alerts, the local models, local compute and the Directory's DuckDB. `emit` sends streamed
-/// events (download and import progress) to whichever asked. Blocking: call it off the main thread.
-pub(crate) fn shell_command(app: &AppHandle, command: &str, params: &serde_json::Value, emit: climbos_directory::Emit) -> Result<serde_json::Value, String> {
-    match command {
-        "render_page" => page_reader::render(app, params),
-        // A macOS notification for an alert (alerts.rs, src/engine/alert-notifier.ts).
-        "notify" => alerts::notify(app, params),
-        // Rows arrived from elsewhere (Directory auto-apply, src/engine/directory/merged.ts): the Rust sync center.
-        "sync.note_arrived" => {
-            sync::note_arrived(params.get("count").and_then(serde_json::Value::as_u64).unwrap_or(0) as usize);
-            Ok(serde_json::Value::Null)
-        }
-        c if c.starts_with("models.") => models::handle(c, params, &|event| emit(event)),
-        // Common Crawl's rank file, read in place by the window's enrichment (src/window/shims/cc-ranks.ts).
-        "ranks.read" => background::ranks_read(params),
-        // Local compute (compute.rs): capability, idle detection and the may-work-now rule.
-        c if compute::handles(c) => compute::handle(c, params),
-        // The Directory (stage 2): DuckDB, import readers, clean-up rules and the search index (directory/).
-        c if climbos_directory::handles(c) => climbos_directory::handle(c, params, &emit),
-        other => Err(format!("The app doesn't know {other:?}.")),
-    }
 }
 
 /// Brings the climbOS window forward (a second launch, see single-instance below).
@@ -584,36 +192,38 @@ fn show_main_window(app: &AppHandle) {
     }
 }
 
+/// The launch screen's requests (`{id, method, params}` lines: launch, launch.url, auth.google, auth.cancel, status),
+/// answered by the runtime (runtime/launch.rs) on the "engine" channel. The names stay those of 1.2's Node engine, so
+/// the launch screen is unchanged.
 #[tauri::command]
 fn engine_send(app: AppHandle, webview: tauri::Webview, line: String) -> Result<(), String> {
     if !launch_page(&webview) {
         return Err("Not allowed here.".into());
     }
-    // The launch screen's own requests: answered by the Rust runtime when it runs (runtime/launch.rs).
-    if runtime::launch::try_answer_line(&app, &line) {
-        return Ok(());
-    }
-    let state = app.state::<Engine>();
-    let mut guard = state.running.lock().unwrap();
-    let running = guard.as_mut().ok_or("The engine isn't running")?;
-    writeln!(running.stdin, "{line}").map_err(|e| e.to_string())?;
-    running.stdin.flush().map_err(|e| e.to_string())
+    runtime::launch::answer_line(&app, &line);
+    Ok(())
 }
 
+/// The launch screen's Retry: starts the runtime again if it couldn't start (its launch steps follow on "engine").
 #[tauri::command]
 fn engine_restart(app: AppHandle, webview: tauri::Webview) -> Result<(), String> {
     if !launch_page(&webview) {
         return Err("Not allowed here.".into());
     }
-    // The Rust runtime couldn't start: try it again (its launch steps follow on the "engine" channel).
-    let _ = runtime::retry(&app);
-    stop_engine(&app);
-    start_engine(&app)
+    if runtime::retry(&app) {
+        Ok(())
+    } else {
+        Err(postgres::not_ready_message())
+    }
 }
 
-/// Whether the Node engine is running (the Rust runtime serves the interface's bundle itself when it isn't).
-pub(crate) fn engine_running(app: &AppHandle) -> bool {
-    app.state::<Engine>().running.lock().map(|g| g.is_some()).unwrap_or(false)
+/// The data folder: CLIMBOS_DATA_DIR when set (release launch checks run on a scratch folder), else the app's
+/// (macOS: ~/Library/Application Support/app.climbos.climbOS; Windows: %APPDATA%\app.climbos.climbOS).
+fn data_dir(app: &AppHandle) -> Option<PathBuf> {
+    match std::env::var_os("CLIMBOS_DATA_DIR") {
+        Some(dir) if !dir.is_empty() => Some(PathBuf::from(dir)),
+        _ => app.path().app_data_dir().ok(),
+    }
 }
 
 pub fn run() {
@@ -622,7 +232,7 @@ pub fn run() {
     error_tracking::start();
     let mut builder = tauri::Builder::default();
     // One running copy per data folder: launching climbOS again brings the open window forward instead of starting
-    // a second engine on the same database. Registered first, as the plugin requires. A scratch data folder
+    // a second copy on the same database. Registered first, as the plugin requires. A scratch data folder
     // (CLIMBOS_DATA_DIR, release launch checks and development) runs as its own copy beside the installed app.
     if std::env::var_os("CLIMBOS_DATA_DIR").is_none_or(|d| d.is_empty()) {
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main_window(app)));
@@ -638,14 +248,11 @@ pub fn run() {
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, None))
         // Updates (updates.rs, stage 5): driven from Rust only; no window has an updater permission.
         .plugin(tauri_plugin_updater::Builder::new().build())
-        // PGlite's files on demand for the background window (pgfs.rs, stage 5).
-        .register_asynchronous_uri_scheme_protocol(pgfs::SCHEME, pgfs::protocol)
-        // The interface without a local web server: the desktop bundle and its data calls (app_scheme.rs, stage 5).
+        // The interface without a local web server: the desktop bundle and its calls (app_scheme.rs).
         .register_asynchronous_uri_scheme_protocol(app_scheme::SCHEME, app_scheme::protocol)
-        .manage(Engine::default())
         // desktop: marks the interface before its first paint and lists what the app offers (desktop/bridge.rs).
         .plugin(desktop::plugin(env!("CARGO_PKG_VERSION")))
-        // Signed out: whatever page the web app loads next, the window goes back to the sign-in screen.
+        // Signed out: whatever page the interface loads next, the window goes back to the sign-in screen.
         .on_page_load(|webview, payload| {
             if payload.event() == tauri::webview::PageLoadEvent::Finished && webview.label() == "main" {
                 perf::page_loaded(webview, payload.url());
@@ -664,55 +271,6 @@ pub fn run() {
             engine_restart,
             // desktop: the interface's one bridge to the app (desktop/bridge.rs).
             desktop::desktop_call,
-            // The background window's commands (background.rs, stage 3); each checks it's called from that window.
-            background::bg_config,
-            background::bg_log,
-            background::pgfs_load,
-            background::pgfs_apply,
-            background::pgfs_backup,
-            background::data_file_read,
-            background::data_file_write,
-            background::data_file_remove,
-            background::storage_put,
-            background::storage_get,
-            background::storage_list,
-            background::storage_remove,
-            background::migrations,
-            background::http_reply,
-            background::loopback_start,
-            background::loopback_stop,
-            background::lan_listen,
-            background::lan_stop,
-            background::bg_mdns,
-            background::bridge_reply,
-            background::bridge_event,
-            background::bg_window_event,
-            background::data_request,
-            background::data_reply,
-            background::data_check_report,
-            // DNS and pinned HTTP for the window's worker tasks (net.rs, stage 5).
-            net::net_dns,
-            net::net_fetch_pinned,
-            net_tls::net_tls_peer,
-            mail::mail_smtp,
-            mail::mail_imap,
-            // The page reader, the local models and DuckDB for the window's tasks (background.rs bg_shell, stage 5).
-            background::bg_shell,
-            background::bg_db_closed,
-            // The database service for the background window (db/, native PostgreSQL).
-            db::db_status,
-            db::db_query_as,
-            db::db_exec,
-            db::db_tx_begin,
-            db::db_tx_query,
-            db::db_tx_exec,
-            db::db_tx_commit,
-            db::db_tx_rollback,
-            db::db_listen,
-            // The worker environment the window hands over to the Rust job kinds (tasks/, native-jobs).
-            tasks::tasks_set_env,
-            // Team sync, sign-in and the launch steps in Rust (runtime/, native-sync): the background window's line in.
-            runtime::commands::rt_call,
         ])
         .setup(|app| {
             // The window's first page; if the webview can't say yet, the dev server's or the bundled page's address.
@@ -720,13 +278,9 @@ pub fn run() {
             let _ = LAUNCH_URL.set(launch_url(reported, app.config().build.dev_url.clone(), tauri::is_dev()));
             // The release web view: not inspectable, no pinch-zoom, no back-swipe (climbOS Dev stays inspectable).
             app_feel::install(app.handle());
-            // The hidden background window (stage 3), when CLIMBOS_RUNTIME=window or a PGlite benchmark asks for it.
-            let data = match std::env::var_os("CLIMBOS_DATA_DIR") {
-                Some(dir) if !dir.is_empty() => Some(PathBuf::from(dir)),
-                _ => app.path().app_data_dir().ok(),
-            };
+            let data = data_dir(app.handle());
             // One climbOS per data folder (datalock.rs): before anything opens the database. A second copy says
-            // which app has the folder open and quits without starting an engine.
+            // which app has the folder open and quits.
             if let Some(data) = &data {
                 match datalock::hold(data) {
                     Ok(()) => {}
@@ -761,23 +315,16 @@ pub fn run() {
             }
             // The Rust tasks' page reader for pages scripts build (tasks/pages.rs, through page_reader.rs).
             tasks::pages::set_page_reader(std::sync::Arc::new(tasks::pages::AppPageReader::new(app.handle().clone())));
-            // The desktop bundle's place, so climbos:// serves it without waiting for the engine (app_scheme.rs).
+            // The desktop bundle's place, so climbos:// serves it (app_scheme.rs).
             app_scheme::install(app.handle());
-            if let Some(data) = data.clone() {
-                if let Err(e) = background::install(app.handle(), data) {
-                    eprintln!("{e}");
-                }
-            }
             // Clicking an alert's notification opens its page.
             alerts::install(app.handle());
-            // Local compute: the idle monitor's start/stop events go to the engine as shell events (compute.rs).
-            let handle = app.handle().clone();
-            compute::set_emitter(std::sync::Arc::new(move |event| {
-                // Someone touched the Mac: a boosted heavy job drops back to everyday limits at once (native_models.rs).
+            // Local compute: someone touched the Mac, so a boosted heavy job drops back to everyday limits at once
+            // (native_models.rs).
+            compute::set_emitter(std::sync::Arc::new(|event| {
                 if event.get("kind").and_then(serde_json::Value::as_str) == Some("stop") {
                     native_models::input();
                 }
-                shell_event(&handle, event)
             }));
             // desktop: the menu bar from data, the window chrome, the menu bar icon and Quick Add. Before updates::install,
             // which finds its two items in this menu.
@@ -793,53 +340,31 @@ pub fn run() {
             let handle = app.handle().clone();
             postgres::on_terminate(move || quit_cleanly(&handle, None));
             perf::mark("setup");
-            // Native PostgreSQL starts first (postgres.rs); the engine starts once it's ready (or climbOS stays on
-            // PGlite), so it gets the socket's address.
-            let start = |app: &AppHandle| {
-                // The Rust job runner, on native PostgreSQL only (api/jobs.rs); nothing to do without Rust kinds.
-                api::jobs::start_app_runner();
-                // On native PostgreSQL the models manager, smart search and alerts run here (native_models.rs), and
-                // the engine is told to leave them alone.
-                let data = match std::env::var_os("CLIMBOS_DATA_DIR") {
-                    Some(dir) if !dir.is_empty() => Some(PathBuf::from(dir)),
-                    _ => app.path().app_data_dir().ok(),
-                };
-                if let Some(data) = data {
-                    native_models::start(app, data);
-                }
-                if let Err(e) = start_engine(app) {
-                    eprintln!("{e}");
-                }
-            };
+            // Native PostgreSQL first (postgres.rs; the launch screen shows its steps), then, once it's ready, team sync
+            // and sign-in, the job runner, and the models manager, smart search and alerts.
             match data {
-                Some(data) => {
-                    // Team sync and sign-in in Rust (runtime/, native-sync) once native PostgreSQL is ready.
-                    let runtime_data = data.clone();
-                    let start = move |app: &AppHandle| {
-                        runtime::install(app, runtime_data);
-                        start(app);
-                    };
-                    postgres::install(app.handle(), data, start)
-                }
-                None => start(app.handle()),
+                Some(data) => postgres::install(app.handle(), data.clone(), move |app: &AppHandle| {
+                    runtime::install(app, data.clone());
+                    api::jobs::start_app_runner();
+                    native_models::start(app, data);
+                }),
+                None => eprintln!("climbOS has no data folder."),
             }
             Ok(())
         })
         .build(tauri::generate_context!())
         .expect("climbOS couldn't start")
         .run(|app, event| {
-            // Quitting: hold the exit while the engine stops and the window closes the database cleanly (otherwise
-            // every launch replays the log since the last checkpoint and loses the table statistics), then exit
-            // (or restart, for an update) for real. Off the main thread: the window's answer arrives there.
+            // Quitting: hold the exit while the job runner, sync and PostgreSQL stop, then exit (or restart, for an
+            // update) for real. Off the main thread.
             if let RunEvent::ExitRequested { code, api, .. } = &event {
-                if !QUITTING.load(std::sync::atomic::Ordering::SeqCst) {
+                if !QUITTING.load(Ordering::SeqCst) {
                     api.prevent_exit();
                     quit_cleanly(app, *code);
                 }
                 return;
             }
             if let RunEvent::Exit = event {
-                stop_engine(app);
                 runtime::shutdown();
                 api::jobs::stop_app_runner(Duration::from_secs(5));
                 postgres::shutdown(Duration::from_secs(10));
@@ -861,15 +386,6 @@ mod tests {
 
     fn url(s: &str) -> Url {
         Url::parse(s).unwrap()
-    }
-
-    #[test]
-    fn pick_requests_ask_for_a_file_or_a_folder() {
-        let file = pick_file_request(r#"{"event":"pick_file","requestId":"a1","title":"Choose","extensions":["csv"]}"#).unwrap();
-        assert_eq!(file, ("a1".to_string(), "Choose".to_string(), vec!["csv".to_string()], false));
-        let folder = pick_file_request(r#"{"event":"pick_file","requestId":"b2","folder":true}"#).unwrap();
-        assert_eq!(folder, ("b2".to_string(), "Choose a folder".to_string(), vec![], true));
-        assert!(pick_file_request(r#"{"event":"ready"}"#).is_none());
     }
 
     #[test]

@@ -1,10 +1,9 @@
-// The release tooling (scripts/prepare-node.mjs, check-sparkle-key.mjs, signing.mjs, appcast.mjs, release.mjs) and how the Tauri
-// config wires the bundled Node, Sparkle and the entitlements.
+// The release tooling (scripts/check-sparkle-key.mjs, signing.mjs, appcast.mjs, release.mjs) and how the Tauri config
+// wires PostgreSQL, Sparkle and the entitlements (no Node since 1.5.00).
 import { mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { releaseProblems, targetTriple } from "../scripts/prepare-node.mjs";
 import { PLACEHOLDER, compare, isEdKey } from "../scripts/check-sparkle-key.mjs";
 import { parseArgs, secretFiles } from "../scripts/release.mjs";
 import { APPLE_DEVELOPMENT, DEVELOPER_ID, TEAM, chooseIdentity, isMachO, machOFiles } from "../scripts/signing.mjs";
@@ -34,26 +33,6 @@ const scratch = () => {
 afterEach(() => {
   for (const d of dirs) rmSync(d, { recursive: true, force: true });
   dirs = [];
-});
-
-describe("prepare-node", () => {
-  it("names the sidecar after the Rust target triple", () => {
-    const saved = process.env.TAURI_ENV_TARGET_TRIPLE;
-    delete process.env.TAURI_ENV_TARGET_TRIPLE;
-    try {
-      expect(targetTriple("darwin", "arm64")).toBe("aarch64-apple-darwin");
-      expect(targetTriple("darwin", "x64")).toBe("x86_64-apple-darwin");
-      expect(targetTriple("win32", "x64")).toBe("x86_64-pc-windows-msvc");
-    } finally {
-      if (saved !== undefined) process.env.TAURI_ENV_TARGET_TRIPLE = saved;
-    }
-  });
-
-  it("ships only Node 24 on Apple silicon", () => {
-    expect(releaseProblems("24.22.2", "arm64", "darwin")).toEqual([]);
-    expect(releaseProblems("22.20.0", "arm64", "darwin")).toHaveLength(1);
-    expect(releaseProblems("24.1.0", "x64", "darwin")).toHaveLength(1);
-  });
 });
 
 describe("check-sparkle-key", () => {
@@ -235,14 +214,16 @@ describe("Tauri config", () => {
   const conf = JSON.parse(readFileSync(join(mac, "src-tauri", "tauri.conf.json"), "utf8"));
   const plist = readFileSync(join(mac, "src-tauri", "Info.plist"), "utf8");
 
-  it("bundles Node as a sidecar, Sparkle as a framework, with hardened-runtime entitlements", () => {
+  it("bundles PostgreSQL and the interface, Sparkle as a framework, with hardened-runtime entitlements and no Node", () => {
     expect(conf.identifier).toBe("app.climbos.climbOS");
-    expect(conf.bundle.externalBin).toEqual(["binaries/node"]);
+    expect(conf.bundle.externalBin).toBeUndefined();
+    expect(Object.keys(conf.bundle.resources)).toEqual(["../dist-web/", "../migrations/", "postgres/"]);
     expect(conf.bundle.macOS).toMatchObject({ minimumSystemVersion: "26.0", hardenedRuntime: true, frameworks: ["../vendor/Sparkle/Sparkle.framework"] });
     expect(existsSync(join(mac, "vendor", "Sparkle", "Sparkle.framework", "Versions", "B", "Sparkle"))).toBe(true);
     expect(existsSync(join(mac, "src-tauri", conf.bundle.macOS.entitlements))).toBe(true);
-    const node = readFileSync(join(mac, "src-tauri", "entitlements", "node.entitlements"), "utf8");
-    for (const e of ["allow-jit", "allow-unsigned-executable-memory", "disable-library-validation"]) expect(node).toContain(`com.apple.security.cs.${e}`);
+    expect(existsSync(join(mac, "src-tauri", "entitlements", "node.entitlements"))).toBe(false);
+    const app = readFileSync(join(mac, "src-tauri", conf.bundle.macOS.entitlements), "utf8");
+    for (const e of ["allow-jit", "allow-unsigned-executable-memory", "disable-library-validation"]) expect(app).not.toContain(`com.apple.security.cs.${e}`);
   });
 
   it("points Sparkle at climbOS's own feed and updates silently", () => {
