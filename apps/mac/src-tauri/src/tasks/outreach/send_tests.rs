@@ -8,7 +8,8 @@ use std::sync::Arc;
 use serde_json::{json, Value};
 
 use super::mail::clear_token_cache;
-use super::send::{send_next, site_click_id, Deps, Outcome, PublicLinks};
+use super::send::{send_next, send_test, site_click_id, Deps, Outcome, PublicLinks};
+use crate::tasks::request::ReqError;
 use crate::tasks::crypto::b64;
 use crate::tasks::http::fake::FakeHttp;
 use crate::tasks::http::{HttpRequest, HttpResponse};
@@ -386,5 +387,48 @@ fn site_click_ids_match_the_typescript_and_the_database() {
         assert_eq!(id, "3c160f0fabdd9ed12910c961");
         let db = kit.owner("select public.site_click_id('<climbos.item-1.0@acme.test>') as id", &[]).await;
         assert_eq!(db[0]["id"], json!(id));
+    });
+}
+
+#[test]
+fn a_test_goes_only_to_the_person_who_asked_with_the_real_footer_and_isnt_counted() {
+    let Some(kit) = Kit::start() else { return };
+    tauri::async_runtime::block_on(async {
+        clear_token_cache();
+        let s = seed(&kit, "tester", None, every_day()).await;
+        let uid = kit.owner("select id::text from auth.users where email = 'tester@example.test'", &[]).await[0]["id"].as_str().unwrap().to_string();
+        let http = gmail(200);
+        let ctx = ctx_for(&kit, http.clone());
+
+        // Nobody asked, or no unsubscribe links yet: nothing is sent.
+        assert_eq!(send_test(&ctx, Some(links()), &s.ws, &s.batch, None, NOW).await, Err(ReqError::permanent("A test goes to the person who asks for it, and nobody asked.")));
+        assert!(!send_test(&ctx, None, &s.ws, &s.batch, Some(&uid), NOW).await.unwrap_err().permanent);
+        // Another workspace's campaign isn't found.
+        let other = kit.owner("select gen_random_uuid()::text as id", &[]).await[0]["id"].as_str().unwrap().to_string();
+        assert_eq!(send_test(&ctx, Some(links()), &other, &s.batch, Some(&uid), NOW).await, Err(ReqError::permanent("Campaign not found.")));
+        assert!(sends(&http).is_empty());
+
+        let r = send_test(&ctx, Some(links()), &s.ws, &s.batch, Some(&uid), NOW).await.unwrap();
+        assert_eq!(r["sent_to"], json!("tester@example.test"));
+        assert_eq!(r["message"], json!("Sent to tester@example.test from ada@acme.test, written for bob@example.test."));
+        let mime = sent_mime(&http);
+        assert!(mime.starts_with("From: Ada <ada@acme.test>\r\nTo: tester@example.test\r\nSubject: [Test] Quick question for Example\r\n"), "{mime}");
+        // The real footer, with an unsubscribe link that can't unsubscribe Bob.
+        assert!(mime.contains("Hi Bob,\r\n\r\nSee https://acme.test/page.\r\n\r\n--\r\nAda\r\n1 Main St, Springfield"), "{mime}");
+        assert!(mime.contains("tag123/u/test"), "{mime}"); // quoted-printable may wrap the line
+        assert!(!mime.contains("bob@example.test"), "{mime}");
+        // Not an outreach message: Bob is still queued and nothing counts in results.
+        let n = kit.owner("select count(*)::int as n from public.outreach_messages", &[]).await;
+        assert_eq!(n[0]["n"], json!(0));
+        let it = kit.owner("select status, steps_sent from public.outreach_items where id = $1::uuid", &[json!(s.item)]).await;
+        assert_eq!(it[0], json!({ "status": "queued", "steps_sent": 0 }));
+
+        // A paused mailbox doesn't send tests either.
+        replica(&kit, &format!("update public.outreach_mailboxes set status = 'paused' where id = '{}'", s.mailbox)).await;
+        assert_eq!(
+            send_test(&ctx, Some(links()), &s.ws, &s.batch, Some(&uid), NOW).await,
+            Err(ReqError::permanent("Connect a mailbox to send from first (Outreach › Mailboxes), or resume a paused one."))
+        );
+        assert_eq!(sends(&http).len(), 1);
     });
 }

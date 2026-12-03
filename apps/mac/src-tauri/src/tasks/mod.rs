@@ -316,6 +316,8 @@ pub const TASKS: &[(&str, TaskFn)] = &[
     ("outreach_seeds", outreach::deliver::outreach_seeds),
     ("outreach_dmarc", outreach::deliver::outreach_dmarc),
     ("outreach_placement_test", outreach::deliver::outreach_placement_test),
+    // A campaign's test send to yourself (competitor idea 6).
+    ("outreach_test_send", outreach::send::outreach_test_send),
     ("outreach_personalise", outreach::deliver::outreach_personalise),
     // Mailbox health, automatic pauses, A/B winners and the pool's warm-up stages (engine.ts, managed.ts).
     ("outreach_health", outreach::health::outreach_health),

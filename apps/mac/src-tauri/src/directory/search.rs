@@ -1125,7 +1125,7 @@ pub fn add_to_leads(dir: &LocalDirectory, a: &Value, caller: &Caller) -> RpcResu
 
 /// Every job_requests kind the migrations allow (a fresh database's job_requests_kind_check). search_sql() puts them
 /// all back (tests/job-kinds.test.ts keeps this list in step with the migrations).
-pub const MIGRATION_JOB_KINDS: [&str; 22] = [
+pub const MIGRATION_JOB_KINDS: [&str; 23] = [
     "bulk_enrich",
     "commerce_sync",
     "enrich_company",
@@ -1149,6 +1149,8 @@ pub const MIGRATION_JOB_KINDS: [&str; 22] = [
     "intent_check_now",
     // feat/ai-profiles (20261216100000_ai_profiles.sql).
     "company_profile",
+    // competitor-ideas (20261225200200_campaign_test_send.sql).
+    "outreach_test_send",
 ];
 
 /// The Directory's own job_requests kinds (Mac only): adding matching people to leads, and Enrich on Directory people.

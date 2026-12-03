@@ -167,6 +167,20 @@ export async function setCampaignPaused(slug: string, id: string, paused: boolea
   return { ok: true };
 }
 
+/**
+ * A test of the first email, written for the campaign's first person, to the signed-in person's own address
+ * (request_outreach_test_send); the engine sends it with the usual rules. Returns the job request to follow.
+ */
+export async function sendCampaignTest(slug: string, id: string): Promise<{ request: string } | { error: string }> {
+  const r = await editor(slug);
+  if ("error" in r) return { error: r.error };
+  if (!UUID.test(id)) return { error: "Campaign not found." };
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("request_outreach_test_send", { b: id });
+  if (error || typeof data !== "string") return { error: userMessage(error, "We couldn't send the test.") };
+  return { request: data };
+}
+
 export async function cancelCampaign(slug: string, id: string): Promise<ActionResult> {
   const r = await editor(slug);
   if ("error" in r) return { error: r.error };

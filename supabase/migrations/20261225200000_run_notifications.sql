@@ -7,6 +7,7 @@
 -- - enrich_now, intent_check_now and directory_enrich_now say "Enrichment finished: 12 companies" (or "stopped" when
 --   cancelled), the run's own sentence as the body (updated, fresh, failed, and the paid lookups used), and link to
 --   the page the run started from (Companies, People, Opportunities, a list, or Find).
+-- - outreach_test_send (20261225200200) says whether the test reached you, linking to the campaign.
 -- Everything else is unchanged from 20261130160000_funding_search.sql.
 
 create or replace function public.notify_job_request_finished()
@@ -54,6 +55,12 @@ begin
       when new.payload ? 'list_id' then 'leads/lists'
       else 'leads/companies'
     end;
+    body := nullif(btrim(new.result ->> 'message'), '');
+  elsif new.kind = 'outreach_test_send' then
+    -- A campaign's test send to yourself (20261225200200_campaign_test_send.sql).
+    title := case when ok then 'Test email sent to you' else 'Test email not sent' end;
+    page := case when (new.payload ->> 'batch_id') ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      then 'outreach/campaigns/' || (new.payload ->> 'batch_id') else 'outreach/campaigns' end;
     body := nullif(btrim(new.result ->> 'message'), '');
   elsif new.kind = 'enrich_company' then
     if (new.payload ->> 'company_id') ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then
