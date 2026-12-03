@@ -66,11 +66,16 @@ function busyControls(): string[] {
   return out;
 }
 
-/** Whether the page already shows its own progress bar or skeleton bar (then this card stays away). */
+/** Whether the page already shows its own progress bar in view (then this card stays away). A bar that's scrolled away,
+ *  folded or hidden doesn't tell anyone anything, so it doesn't count. */
 function pageShowsBar(): boolean {
   for (const el of document.querySelectorAll<HTMLElement>("[role='progressbar']")) {
-    if (el.closest("[data-activity]")) continue;
-    if (el.getClientRects().length > 0) return true;
+    if (el.closest("[data-activity], [hidden], [aria-hidden='true'], [inert]")) continue;
+    const r = el.getBoundingClientRect();
+    if (r.width < 1 || r.height < 1 || r.bottom < 0 || r.top > window.innerHeight) continue;
+    const s = getComputedStyle(el);
+    if (s.visibility === "hidden" || s.display === "none" || Number(s.opacity) === 0) continue;
+    return true;
   }
   return false;
 }
