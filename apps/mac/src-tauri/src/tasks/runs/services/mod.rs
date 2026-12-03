@@ -120,7 +120,7 @@ impl DbServices {
             ("drafts", "draft") => Ok(self.ai.write("draft", first()).await),
             ("drafts", "journeyEmail") => Ok(self.ai.write("journeyEmail", first()).await),
             ("copy", "write") => Ok(self.ai.write("copy", first()).await),
-            ("site", "titles") => Ok(self.ai.write("titles", first()).await),
+            ("site", "writeTitles") => Ok(self.ai.write("titles", first()).await),
             ("leads" | "pipeline" | "outreach" | "partners", _) => leads::call(&self, area, verb, args, progress).await,
             ("journeys", _) => journeys::call(&self, area, verb, args, progress).await,
             ("pages" | "commerce", _) => pages::call(&self, area, verb, args, progress).await,

@@ -24,6 +24,8 @@ pub mod writers;
 #[cfg(test)]
 mod parity_tests;
 #[cfg(test)]
+mod site_parity_tests;
+#[cfg(test)]
 mod tests;
 
 use std::sync::Arc;
