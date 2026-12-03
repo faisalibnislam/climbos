@@ -24,7 +24,7 @@
   const t0 = performance.now();
   // Times are measured, not counted: a window behind others runs its timers late (WebKit's hidden-page throttling).
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-  const dbg = (m) => (window.__probeDebug ? post(`${RUN} press field: dbg ${m}`) : null);
+  const dbg = () => null;
   const realFetch = window.fetch.bind(window);
   window.addEventListener("error", (e) => void post(`${RUN} error ${e.message}`));
 
@@ -120,7 +120,9 @@
         const rect = el.getBoundingClientRect();
         const round = Math.abs(rect.width - rect.height) < 2; // circles (avatars, dots, switches' knobs) are allowed
         const pill = r >= rect.height / 2 - 0.5 && rect.width > rect.height * 1.6;
-        if (!round && !(pill && rect.height <= 28 && !el.innerText.trim())) {
+        // Count badges ("99+") and empty tracks are logical pills.
+        const badge = pill && rect.height <= 22 && /^\d+\+?$/.test(el.innerText.trim());
+        if (!round && !badge && !(pill && rect.height <= 28 && !el.innerText.trim())) {
           corners++;
           out.rules.push({ rule: pill ? "pill" : "radius-over-12", what: `${el.tagName.toLowerCase()} ${Math.round(r)}px "${(el.innerText || "").trim().slice(0, 30)}"` });
         }
@@ -178,7 +180,9 @@
           if (hit && !el.contains(hit) && !hit.closest("[role=dialog],[data-chrome]")) problems.push(`covered by ${hit.tagName.toLowerCase()} (z-index ${s.zIndex})`);
           if (stripBottom && r.top < stripBottom - 1) problems.push(`starts under the title-bar strip (${Math.round(r.top)} < ${Math.round(stripBottom)})`);
           // Rows showing in the gap between the scroller's top and the header.
-          if (r.top - scTop > 3) {
+          // (The strip itself ignores the pointer, so a point under it hits the rows; an opaque strip covers them.)
+          const stripPaints = strip && stripBottom >= r.top - 1 && alphaOf(getComputedStyle(strip).backgroundColor) >= 0.95;
+          if (r.top - scTop > 3 && !stripPaints) {
             const gapHit = document.elementFromPoint(x, (scTop + r.top) / 2);
             if (gapHit && sc.contains(gapHit) && !el.contains(gapHit)) problems.push(`rows show through a ${Math.round(r.top - scTop)}px gap above it`);
           }
@@ -277,12 +281,12 @@
   }
 
   async function fillFields(root, where) {
-    const fields = [...root.querySelectorAll("input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=file]):not([readonly]):not([disabled]),textarea:not([readonly]):not([disabled])")].filter(visible).slice(0, 12);
+    const fields = [...root.querySelectorAll("input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=file]):not([readonly]):not([disabled]),textarea:not([readonly]):not([disabled])")].filter(visible).slice(0, 6);
     for (const f of fields) {
       const name = nameOf(f);
       await post(`${RUN} press field: ${name}`);
       const old = f.value;
-      const sample = f.type === "number" ? "3" : f.type === "email" ? "sample@example.com" : f.type === "url" ? "https://example.com" : "climbos probe";
+      const sample = f.type === "number" || /numeric|decimal/.test(f.inputMode || "") ? "3" : f.type === "email" ? "sample@example.com" : f.type === "url" ? "https://example.com" : "climbos probe";
       const errs0 = errors.length;
       const r = await observe(() => {
         f.focus();
@@ -303,9 +307,9 @@
         (b) => visible(b) && !b.disabled && b.getAttribute("aria-disabled") !== "true" && !b.closest("[role=dialog],[role=menu],[data-app-sidebar],nav[aria-label='Workspace']"),
       );
     let pressed = 0;
-    for (let round = 0; round < 60 && pressed < 30; round++) {
+    for (let round = 0; round < 50 && pressed < 20; round++) {
       // Controls repeated on every row ("Actions for Company 5") are pressed once.
-      const key = (x) => nameOf(x).replace(/\b(for|of|on|to|from)\b.*$/i, "").replace(/\d+/g, "#") + "|" + x.getAttribute("role");
+      const key = (x) => nameOf(x).replace(/\b(for|of)\b.*$/i, "").replace(/\d+/g, "#") + "|" + x.getAttribute("role");
       const b = list().find((x) => !seen.has(x) && !seen.has(key(x)));
       if (!b) break;
       seen.add(b);

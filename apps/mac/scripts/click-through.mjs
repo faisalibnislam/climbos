@@ -12,7 +12,7 @@
 // back to the sign-in screen (tauri://localhost). --no-signout skips it.
 //
 //   node apps/mac/scripts/click-through.mjs --app <climbOS.app> [--companies 2000] [--pause 3000] [--keep] [--json FILE] [--no-signout]
-//                                           [--act] [--only REGEX] [--ui DIR]
+//                                           [--act] [--only REGEX] [--ui DIR] [--shard I/N]
 //
 // --act: after the page loads, visit every page again and run click-probe.js in it: rule checks (native controls,
 // title= tooltips, unnamed buttons, unlabelled fields, corners over 12px), sticky headers scrolled in light and dark
@@ -147,14 +147,17 @@ export async function probeLine(source = readFileSync(PROBE, "utf8")) {
  * The probe's result for `page` from its "[window] ux" lines: its records ("base", one "click" per press, "end"),
  * or, when `force` (the window reloaded or it went quiet), whatever arrived, with the press that was last announced.
  */
-export function probeResult(probes, page, force = false) {
-  const mine = probes.filter((p) => p.path === page);
+export function probeResult(probes, page, force = false, from = 0) {
+  // A page that redirects reports from where it landed: after the probe was started, any path counts.
+  const mine = from ? probes.slice(from) : probes.filter((p) => p.path === page);
   const run = mine.at(-1)?.run;
   if (!run) return null;
   const ofRun = mine.filter((p) => p.run === run);
   const done = ofRun.some((p) => p.done);
   if (!done && !force) return null;
   const out = { page, clicks: [], rules: [], sticky: [], fields: [], errors: [], skipped: [] };
+  const landed = ofRun.find((p) => p.path)?.path;
+  if (landed && landed !== page) out.landedOn = landed;
   const recs = new Map();
   for (const p of ofRun) if (p.rec) recs.set(p.rec, [...(recs.get(p.rec) ?? []), p]);
   for (const [, parts] of [...recs].sort((a, b) => a[0] - b[0])) {
@@ -197,6 +200,7 @@ async function actOnPages(lines, tour, pages) {
     await waitFor(`${page} to load`, () => readLog(lines).loads.slice(loadsBefore).some((l) => new URL(l.url).pathname === page), 60_000).catch(() => null);
     await sleep(1000);
     const evals = count("[perf] eval");
+    const from = readLog(lines).probes.length;
     writeFileSync(tour, `3000\n${line}\n`);
     try {
       await waitFor(`the probe on ${page}`, () => count("[perf] eval") > evals, 60_000);
@@ -211,13 +215,13 @@ async function actOnPages(lines, tour, pages) {
     while (!r && Date.now() - start < 300_000) {
       await sleep(500);
       const { probes, loads } = readLog(lines);
-      const mine = probes.filter((p) => p.path === page).length;
+      const mine = probes.length - from;
       if (mine !== seen) [seen, lastLine] = [mine, Date.now()];
-      r = probeResult(probes, page);
+      r = from < probes.length ? probeResult(probes, page, false, from) : null;
       // A press that reloads the window (a new page load) or a probe that has gone quiet for 90 s ends the page.
       if (!r && (loads.length > loads0 || Date.now() - lastLine > 90_000)) {
         await sleep(1500);
-        r = probeResult(readLog(lines).probes, page, true);
+        r = probeResult(readLog(lines).probes, page, true, from) ?? { page, broken: "the probe never reported" };
       }
     }
     if (!r && process.env.CLICK_DEBUG) process.stderr.write(lines.filter((l) => /^\[(perf|window)\]/.test(l)).slice(-15).map((l) => l.slice(0, 300)).join("\n") + "\n");
@@ -295,6 +299,9 @@ async function main() {
       await s.close();
     }
     pages = pagesFrom(patterns, ids).filter((p) => !only || only.test(p));
+    // --shard i/n: every n-th page from the i-th, so n copies of the check can share the pages.
+    const shard = val("--shard", null)?.split("/").map(Number);
+    if (shard) pages = pages.filter((_, k) => k % shard[1] === shard[0]);
     const before = readLog(lines).loads.length;
     writeFileSync(tour, `${pause}\n${pages.join("\n")}\n`);
     await waitFor("one round of every page", () => readLog(lines).loads.length >= before + pages.length, pages.length * (pause + 30_000), () => lines.slice(-30).join("\n"));
