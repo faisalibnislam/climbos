@@ -63,7 +63,9 @@ away because the page shows a memory meter drawn as a progress bar. The card now
 (9af0233d) and checks every 0.1 s. Driven by hand in a front window, Check now shows "Check now…" with a bar from
 about 0.6 s until the page's own "Asking Hugging Face for new versions and models" bar takes over. The probe's
 targeted re-run (`v4-after.json`) still counted the first 0.1 to 0.2 s after the 0.5 s mark as unbarred; the probe now
-allows 0.3 s for the bar to draw.
+allows 0.3 s for the bar to draw. The last targeted run on the final bundle (`v5-after.json`: Local AI, Audit log,
+Privacy, Admin settings, Leads › Settings, Unibox, Campaigns, New experiment, Duplicates, a person page; 55 presses,
+33 fields) came back with no findings and exit code 0.
 
 Early runs (three windows side by side) showed many more "stopped" pages and layers "still open after Escape": all
 of them came from windows behind others, where WebKit holds timers and exit animations. Re-run in a front window,
