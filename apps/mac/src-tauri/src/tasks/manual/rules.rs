@@ -119,6 +119,28 @@ pub fn paid_off_text(key: &str) -> String {
     format!("{} ({}) is paid, not included", def.label, provider_list(def.paid))
 }
 
+// ---------------------------------------------------------------- waiting for the budget
+
+/// Why a paid run should wait before its next records (docs/ux-audit-1.5.md section 4, idea 10): a provider it still
+/// means to call (`wanted`, its estimate not used up yet) has nothing left this month, because the team spent it
+/// elsewhere after the run started. None: carry on. The run resumes by itself where it stopped once there is budget
+/// again (an Owner or Admin raises the cap, or a new month); it never spends past what its estimate allowed.
+pub fn budget_wait_reason(budgets: &[ProviderBudget], wanted: &[String]) -> Option<String> {
+    let out: Vec<&ProviderBudget> = wanted
+        .iter()
+        .filter_map(|p| budgets.iter().find(|b| &b.provider == p))
+        .filter(|b| b.remaining.is_some_and(|r| r < b.per_call.max(1.0)))
+        .collect();
+    let first = out.first()?;
+    if first.source == "workspace" {
+        return Some("This workspace's web searches for this month are used up. An Owner or Admin can raise the cap in Admin › Data sources.".into());
+    }
+    let names: Vec<&str> = out.iter().filter(|b| b.source != "workspace").map(|b| provider_label(&b.provider)).collect();
+    let list = if names.len() <= 1 { names.first().copied().unwrap_or("").to_string() } else { format!("{} and {}", names[..names.len() - 1].join(", "), names[names.len() - 1]) };
+    let whose = if first.source == "team" { "The team's" } else { "This Mac's" };
+    Some(format!("{whose} {list} budget for this month is used up. An Owner or Admin can raise it in Admin › Data sources."))
+}
+
 // ---------------------------------------------------------------- paid calls
 
 /// Paid calls by provider, in the order first added (JavaScript object order).
@@ -448,6 +470,16 @@ pub enum Targets {
 }
 
 impl Targets {
+    /// The workspace page a run on these targets started from (for notifications).
+    pub fn page(&self) -> &'static str {
+        match self {
+            Targets::Contacts(_) => "leads/contacts",
+            Targets::List(_) => "leads/lists",
+            Targets::Opportunities(_) => "leads/opportunities",
+            Targets::Companies(_) | Targets::Filter(_) => "leads/companies",
+        }
+    }
+
     pub fn to_json(&self) -> Value {
         match self {
             Targets::Companies(v) => json!({ "company_ids": v }),

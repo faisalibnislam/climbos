@@ -281,3 +281,51 @@ fn intent_check_now_runs_the_intent_watch_with_its_pacing_and_crtsh_back_off() {
         assert_eq!(check("crtsh").await.unwrap()["state"]["failures"], json!(2));
     });
 }
+
+#[test]
+fn a_run_waits_only_for_a_provider_it_still_needs_that_has_run_out() {
+    use super::rules::{budget_wait_reason, ProviderBudget};
+    let b = |p: &str, left: Option<f64>, source: &'static str| ProviderBudget { provider: p.into(), remaining: left, cap: Some(50.0), source, per_call: 1.0 };
+    let budgets = [b("hunter", Some(0.0), "team"), b("tomba", Some(12.0), "team"), b("web_search", Some(0.0), "workspace")];
+    assert_eq!(budget_wait_reason(&budgets, &["tomba".into()]), None);
+    assert_eq!(
+        budget_wait_reason(&budgets, &["hunter".into(), "tomba".into()]).as_deref(),
+        Some("The team's Hunter budget for this month is used up. An Owner or Admin can raise it in Admin › Data sources.")
+    );
+    assert_eq!(budget_wait_reason(&budgets, &["web_search".into()]).as_deref(), Some("This workspace's web searches for this month are used up. An Owner or Admin can raise the cap in Admin › Data sources."));
+    // No cap known, or nothing the run still needs: carry on.
+    assert_eq!(budget_wait_reason(&[b("hunter", None, "team")], &["hunter".into()]), None);
+    assert_eq!(budget_wait_reason(&budgets, &[]), None);
+}
+
+#[test]
+fn a_paid_run_waits_while_its_budget_is_used_up_and_carries_on_when_it_comes_back() {
+    let Some(kit) = Kit::start() else { return };
+    tauri::async_runtime::block_on(async {
+        let (ws, user) = workspace(&kit, "manual-wait").await;
+        // Only an Owner or Admin runs paid lookups: make this person the team's Owner.
+        kit.owner_script(&format!("set session_replication_role = replica; insert into public.team_members (user_id, role) values ('{user}', 'owner') on conflict do nothing; reset session_replication_role;")).await;
+        let role = kit.owner("select public.team_role_of($1::uuid) as role", &[json!(user)]).await;
+        assert_eq!(role[0]["role"], "owner");
+        let a = company(&kit, &ws, "Acme Widgets Ltd", "acme.co.uk").await;
+        let http = site();
+        let (ctx, _log) = kit.ctx("enrich_now", http.clone(), &[("SERPER_API_KEY", "test-key")]);
+        // The estimate fits (300 searches a month); then someone else uses them up, and later the cap is raised.
+        let asked = Arc::new(AtomicUsize::new(0));
+        let mut d = deps(&ctx);
+        let n = asked.clone();
+        d.budgets = Some(Arc::new(move |_| {
+            let left = if n.fetch_add(1, Ordering::SeqCst) < 2 { 0.0 } else { 100.0 };
+            Box::pin(async move { vec![super::rules::ProviderBudget { provider: "web_search".into(), remaining: Some(left), cap: Some(300.0), source: "workspace", per_call: 1.0 }] })
+        }));
+        d.budget_poll_ms = 1_000;
+        let (id, payload) = queue(&kit, &ws, &user, "enrich_now", json!({ "company_ids": [a], "include_paid": true })).await;
+        run_manual(&ctx, &d, "enrich", &payload).await.unwrap();
+        let st = state(&kit, &id).await;
+        assert_eq!(st["status"], "done", "{st}");
+        // It looked three times: out, still out, back. Then it ran the company.
+        assert_eq!(asked.load(Ordering::SeqCst), 3);
+        assert_eq!(st["result"]["paused_ms"], json!(2_000), "{st}");
+        assert_eq!(st["result"]["items"].as_array().unwrap().len(), 1);
+    });
+}

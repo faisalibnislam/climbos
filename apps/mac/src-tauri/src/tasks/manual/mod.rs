@@ -72,6 +72,9 @@ pub fn app_watch_one(deps: &ManualDeps) -> WatchOneFn {
     })
 }
 
+/// What each paid provider has left this month (tests set a fake; None: [`load_budgets`]).
+pub type BudgetsFn = Arc<dyn Fn(TaskCtx) -> Fut<Vec<ProviderBudget>> + Send + Sync>;
+
 /// Why this computer shouldn't work now (run-gate.ts), or None.
 pub type GateFn = Arc<dyn Fn(TaskCtx) -> Fut<Option<String>> + Send + Sync>;
 
@@ -88,6 +91,10 @@ pub struct ManualDeps {
     pub save_every_ms: f64,
     pub sleep: Sleep,
     pub gate: Option<GateFn>,
+    /// None: the real budgets ([`load_budgets`]).
+    pub budgets: Option<BudgetsFn>,
+    /// How often a run waiting for its budget looks again.
+    pub budget_poll_ms: u64,
     /// None: the real site watch ([`app_watch_one`]).
     pub watch_one: Option<WatchOneFn>,
     pub infra: crate::tasks::intel::infra::InfraDeps,
@@ -107,6 +114,8 @@ impl ManualDeps {
             save_every_ms: 15_000.0,
             sleep: real_sleep(),
             gate: None,
+            budgets: None,
+            budget_poll_ms: 60_000,
             watch_one: None,
             infra: Default::default(),
             detector_gaps: None,
@@ -612,6 +621,56 @@ async fn manual(ctx: &TaskCtx, deps: &ManualDeps, kind: &'static str, request: R
         }
         if cancelled {
             break;
+        }
+        // A paid provider ran out mid-run (the team spent it elsewhere): wait, then carry on from here once the budget
+        // is back. Owners and Admins are told once. The estimate still caps what this run spends.
+        if run.paid {
+            let mut told = false;
+            loop {
+                let wanted: Vec<String> = {
+                    let a = run.allowance.lock().unwrap_or_else(|e| e.into_inner());
+                    limits.0.iter().filter(|(p, _)| a.remaining(p) > 0).map(|(p, _)| p.clone()).collect()
+                };
+                if wanted.is_empty() {
+                    break;
+                }
+                let budgets = match &deps.budgets {
+                    Some(f) => f(ctx.clone()).await,
+                    None => match ctx.db.as_service().await {
+                        Ok(mut q) => {
+                            let b = load_budgets(&deps.cfg.relay, &q, &ws, &run.setup).await.unwrap_or_default();
+                            let _ = q.commit().await;
+                            b
+                        }
+                        Err(_) => vec![],
+                    },
+                };
+                let Some(why) = rules::budget_wait_reason(&budgets, &wanted) else { break };
+                progress.report("Paused", Some(&format!("{why} The run carries on by itself when there's budget again.")), Some(items.len() as f64 / total * 100.0));
+                if !told {
+                    told = true;
+                    let _ = ctx
+                        .db
+                        .service_rows(
+                            "select public.notify($1, 'run.waiting_budget', $2, $3, public.workspace_path($1, $4), 'owners')",
+                            &[json!(ws), json!(format!("{} is waiting for budget", if kind == "enrich" { "An enrichment run" } else { "A buying-intent check" })), json!(why), json!(read.targets.page())],
+                        )
+                        .await;
+                }
+                (deps.sleep)(deps.budget_poll_ms).await;
+                paused_ms += deps.budget_poll_ms;
+                if ctx.stopping() {
+                    return Err(ReqError::retry("Paused while climbOS closes; it carries on at the next launch."));
+                }
+                last_cancel_check = f64::NEG_INFINITY;
+                if cancel_requested(ctx, deps, &request, &mut last_cancel_check).await {
+                    cancelled = true;
+                    break;
+                }
+            }
+            if cancelled {
+                break;
+            }
         }
         let detail = [format!("{} of {} done", rules::num(items.len() as f64), rules::num(total)), run.slow_text()].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" · ");
         progress.report(stage, Some(&detail), Some(5.0 + (items.len() as f64 / total) * 85.0));
