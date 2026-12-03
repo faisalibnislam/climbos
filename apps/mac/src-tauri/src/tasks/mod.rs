@@ -323,6 +323,9 @@ pub const TASKS: &[(&str, TaskFn)] = &[
     ("enrich_company", enrich::enrich_company),
     ("bulk_enrich", enrich::bulk_enrich),
     // --- end native-enrich-core
+    // --- native-enrich-leadsearch
+    ("lead_search", enrich_sources::lead_search::lead_search),
+    // --- end native-enrich-leadsearch
     // --- end native-misc2 social
 ];
 
