@@ -1192,9 +1192,10 @@ async fn enrich_one(ctx: &TaskCtx, cfg: &EnrichCfg, ws: &str, company_id: &str, 
 
 // ---------------------------------------------------------------- Common Crawl rank (site-metrics.ts)
 
-/// site-metrics.ts loadSiteMetricFlags' ranks switch: off unless set true (the Admin download turns it on).
+/// site-metrics.ts loadSiteMetricFlags' ranks switch: on unless set false (1.5.01: each Mac fetches the rank file on its
+/// own idle time, ranks_auto.rs; a lookup without the file on this Mac finds nothing).
 async fn ranks_on(q: &Tx) -> Result<bool, DbError> {
-    Ok(q.row("select value from public.platform_settings where key = 'source_common_crawl_ranks'", &[]).await?.is_some_and(|r| r["value"] == json!(true)))
+    Ok(q.row("select value from public.platform_settings where key = 'source_common_crawl_ranks'", &[]).await?.is_none_or(|r| r["value"] != json!(false)))
 }
 
 /// site-metrics.ts saveCompanyRank: a company's Common Crawl rank after enrichment, from the index on this Mac, kept
