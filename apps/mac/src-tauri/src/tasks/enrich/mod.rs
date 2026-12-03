@@ -36,7 +36,9 @@ mod parity;
 #[cfg(test)]
 mod tests;
 
-pub use task::{bulk_enrich, enrich_company, enrich_one_company, hunter_steps, load_paid_budget, EnrichOneOpts, EnrichOneResult, PaidBudget};
+pub use task::{
+    bulk_enrich, enrich_company, enrich_one_company, hunter_steps, load_paid_budget, search_service, set_enrich_hooks, AdjustFn, EnrichCfg, EnrichHooks, EnrichOneOpts, EnrichOneResult, PaidBudget, RunOptions, SearchService,
+};
 
 pub type Fut<T> = Pin<Box<dyn Future<Output = T> + Send>>;
 
