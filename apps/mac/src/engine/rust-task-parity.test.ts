@@ -1359,6 +1359,13 @@ const FUNCTIONS: Record<string, Record<string, (input: never) => unknown>> = {
       return { check, text: describePhoneCheck(check) };
     },
     phoneRegion: (i: { country: string | null; domain: string | null }) => phoneRegion(i.country, i.domain) ?? null,
+    // The Directory's phoneDisplay (engine/directory/search.ts before the Node engine went, ecf9f4dc^), checked against
+    // directory::search_filters::phone_display. Numbers with an extension are left out: the TypeScript showed it twice.
+    phoneDisplay: (i: { phone: string | null; country: string | null }) => {
+      if (!i.phone) return null;
+      const v = checkPhone(i.phone, i.country && /^[A-Z]{2}$/.test(i.country) ? i.country : null);
+      return v.valid ? v.display + (v.ext ? ` ext. ${v.ext}` : "") : i.phone;
+    },
   },
   "enrich-sources.json": {
     dnsRules: () => DNS_RULES,

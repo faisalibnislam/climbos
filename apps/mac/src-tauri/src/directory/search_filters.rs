@@ -588,30 +588,19 @@ pub fn cursor_value_sql(v: &Value) -> String {
 
 // ------------------------------------------------------------------------------------------------ phone numbers
 
-const NANP: [&str; 25] = ["US", "CA", "AG", "AI", "AS", "BB", "BM", "BS", "DM", "DO", "GD", "GU", "JM", "KN", "KY", "LC", "MP", "MS", "PR", "SX", "TC", "TT", "VC", "VG", "VI"];
-
-/// phoneDisplay(): a stored number for people to read ("+1 512 555 0001"), as stored when it can't be read.
-///
-/// The TypeScript used libphonenumber-js for every country; climbOS for Mac has no such library in Rust, so numbers
-/// in the North American plan (+1) are grouped here and every other number is shown as stored (E.164 already).
+/// phoneDisplay(): a stored number for people to read ("+1 512 555 0001", "+44 20 7946 0958"), as stored when it
+/// can't be read. libphonenumber-js's formatInternational on its "max" metadata, as the TypeScript Directory did, through
+/// the Rust port in tasks/enrich_sources/phones.rs (checkPhone with the person's country, when it is a 2-letter code).
 pub fn phone_display(phone: Option<&str>, country: Option<&str>) -> Value {
     let Some(phone) = phone.filter(|p| !p.is_empty()) else { return Value::Null };
     let region = country.filter(|c| c.len() == 2 && c.chars().all(|x| x.is_ascii_uppercase()));
-    let text = trim(phone.strip_prefix("tel:").or_else(|| phone.strip_prefix("TEL:")).unwrap_or(phone));
-    let digits: String = text.chars().filter(char::is_ascii_digit).collect();
-    let national = if text.starts_with('+') {
-        digits.strip_prefix('1').filter(|d| d.len() == 10).map(str::to_string)
-    } else if region.is_some_and(|r| NANP.contains(&r)) {
-        match digits.len() {
-            10 => Some(digits.clone()),
-            11 if digits.starts_with('1') => Some(digits[1..].to_string()),
-            _ => None,
+    let v = crate::tasks::enrich_sources::phones::check_phone(phone, region);
+    match (v.get("valid").and_then(Value::as_bool), v.get("display").and_then(Value::as_str)) {
+        (Some(true), Some(display)) => {
+            // The TypeScript added " ext. <n>" after formatInternational, which already ends with it; shown once here.
+            let ext = v.get("ext").and_then(Value::as_str).map(|e| format!(" ext. {e}")).unwrap_or_default();
+            if ext.is_empty() || display.ends_with(&ext) { json!(display) } else { json!(format!("{display}{ext}")) }
         }
-    } else {
-        None
-    };
-    match national {
-        Some(n) if matches!(n.as_bytes()[0], b'2'..=b'9') && matches!(n.as_bytes()[3], b'2'..=b'9') => json!(format!("+1 {} {} {}", &n[..3], &n[3..6], &n[6..])),
         _ => json!(phone),
     }
 }
@@ -648,9 +637,28 @@ mod tests {
         assert_eq!(name_variants("zzqx"), vec!["zzqx".to_string()]);
         assert_eq!(normalise_name_part("José-María"), "josemaria");
         assert_eq!(phone_display(Some("+15125550001"), Some("US")), json!("+1 512 555 0001"));
-        assert_eq!(phone_display(Some("+442079460958"), Some("GB")), json!("+442079460958"));
+        assert_eq!(phone_display(Some("+442079460958"), Some("GB")), json!("+44 20 7946 0958"));
+        assert_eq!(phone_display(Some("not a number"), Some("GB")), json!("not a number"));
         assert_eq!(phone_display(None, None), Value::Null);
         assert_eq!(keywords(Some(&json!("O'Neill  x-ray, CHIEF"))), vec!["o", "neill", "x", "ray", "chief"]);
+    }
+
+    #[test]
+    fn phone_display_matches_typescript() {
+        // tasks/fixtures/phones.json "phoneDisplay": the TypeScript Directory's answers (rust-task-parity.test.ts).
+        let f: Value = serde_json::from_str(include_str!("../tasks/fixtures/phones.json")).unwrap();
+        let cases = f["phoneDisplay"].as_array().unwrap();
+        assert!(cases.len() > 60);
+        let bad: Vec<String> = cases
+            .iter()
+            .filter_map(|c| {
+                let got = phone_display(c["in"]["phone"].as_str(), c["in"]["country"].as_str());
+                (got != c["out"]).then(|| format!("phoneDisplay({}) = {got}, want {}", c["in"], c["out"]))
+            })
+            .collect();
+        assert!(bad.is_empty(), "{} differ:\n{}", bad.len(), bad.join("\n"));
+        // An extension shows once (the TypeScript repeated it after formatInternational's own).
+        assert_eq!(phone_display(Some("+1 512 555 0123 ext. 45"), None), json!("+1 512 555 0123 ext. 45"));
     }
 
     #[test]

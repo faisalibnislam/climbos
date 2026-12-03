@@ -46,6 +46,22 @@ use super::types::{en_gb, iso_now, short, size, JobCtx, Task};
 /// A file this big keeps no separate copy of its original rows (the owner, 2026-12-02): more than 10M rows, or more
 /// than 5 GB. The dataset says "Source rows not kept (very large file)"; rebuilds use its people's merged records
 /// instead, and merges of its people can't be undone from the merge log.
+/// The import bench's merge step on its own (import_tests.rs bench_merge): where to keep a copy of the buckets of
+/// people found more than once, the merge statement (@FILES@, @OUT@) and DuckDB's definitions.
+#[cfg(test)]
+pub(crate) static KEEP_MERGE_INPUT: Mutex<Option<PathBuf>> = Mutex::new(None);
+
+#[cfg(test)]
+fn keep_merge_input(dups: &Path, sql: &str, defs: &[String]) {
+    let Some(to) = KEEP_MERGE_INPUT.lock().unwrap().clone() else { return };
+    let _ = std::fs::remove_dir_all(&to);
+    std::fs::create_dir_all(&to).unwrap();
+    let ok = std::process::Command::new("cp").arg("-c").arg("-R").arg(dups).arg(to.join("dups")).status().map(|s| s.success()).unwrap_or(false);
+    assert!(ok, "copying the buckets failed");
+    std::fs::write(to.join("merge.sql"), sql).unwrap();
+    std::fs::write(to.join("defs.json"), serde_json::to_string(defs).unwrap()).unwrap();
+}
+
 pub const HUGE_IMPORT_ROWS: u64 = 10_000_000;
 pub const HUGE_IMPORT_BYTES: f64 = 5e9;
 
@@ -1447,6 +1463,8 @@ fn body(
                     log_step(clock, &format!("sorting people found more than once into {buckets} batches"), Some(dup_rows as u64));
                     let mut dirs = climbos_directory::local::store::list_dir(&dups);
                     dirs.sort();
+                    #[cfg(test)]
+                    keep_merge_input(&dups, &plan.merge_bucket("@FILES@", "@OUT@"), &duck.definitions());
                     let t2 = Instant::now();
                     for (i, dname) in dirs.iter().enumerate() {
                         let files = dups.join(dname).join("*.parquet");
