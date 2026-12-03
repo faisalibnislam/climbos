@@ -143,65 +143,6 @@ fn journey_mut<'a>(w: &'a mut FakeWorld, id: &str) -> Result<&'a mut Value, Stri
     w.list_mut("journeys").iter_mut().find(|j| sc::s(j, "id") == id).ok_or_else(|| "Journey not found.".to_string())
 }
 
-/// drafts.journeyEmail: the writer's fake (the template with one line added; `drafting` fail or credits).
-pub fn journey_email(w: &mut FakeWorld, input: Value) -> Value {
-    w.list_mut("journeyDrafts").push(input.clone());
-    match w.get("drafting").as_str().unwrap_or("ok") {
-        "credits" => json!({ "ok": false, "reason": "Not enough credits reserved.", "credits": true }),
-        "fail" => json!({ "ok": false, "reason": "writes a link" }),
-        _ => {
-            let t = &input["template"];
-            json!({ "ok": true, "draft": { "subject": sc::slice(sc::s(t, "subject"), 90), "body": sc::s(t, "body").replacen("Hi {{firstName}},", "Hi {{firstName}},\n\nA note from all of us.", 1), "ai": true } })
-        }
-    }
-}
-
-/// leads.importBatch's fake (testing.ts), here so the journeys scenarios with a file run on their own; the leads
-/// fakes keep the same one.
-pub fn import_batch(w: &mut FakeWorld, batch: &str) -> Result<Value, String> {
-    let pos = w.list("imports").iter().position(|b| sc::s(b, "id") == batch).ok_or("This import has already run or was removed.")?;
-    let b = w.list_mut("imports").remove(pos);
-    let mut company_ids = vec![];
-    let mut by_name: Vec<(String, String)> = vec![];
-    for c in sc::arr(&b, "companies") {
-        let id = w.id();
-        let domain = c.get("domain").cloned().unwrap_or(Value::Null);
-        let website = domain.as_str().map(|d| json!(format!("https://{d}"))).unwrap_or(Value::Null);
-        w.list_mut("companies").push(json!({ "id": id, "name": c["name"], "domain": domain, "website": website, "category": null, "city": null, "fitScore": null, "enriched": false }));
-        company_ids.push(id.clone());
-        by_name.push((sc::s(c, "name").to_string(), id));
-    }
-    let mut contacts = vec![];
-    for p in sc::arr(&b, "contacts") {
-        let id = w.id();
-        let email = sc::s(p, "email").to_string();
-        let company_id = sc::opt(p, "company").and_then(|n| by_name.iter().rev().find(|(x, _)| x == n).map(|(_, id)| json!(id))).unwrap_or(Value::Null);
-        let mut c = json!({ "id": id, "email": email, "firstName": email.split('@').next().unwrap_or_default(), "role": null, "companyId": company_id });
-        for k in ["consent", "kind"] {
-            if let Some(v) = sc::opt(p, k).filter(|v| !v.is_empty()) {
-                c[k] = json!(v);
-            }
-        }
-        c["source"] = json!("csv");
-        w.list_mut("contacts").push(c);
-        contacts.push(json!({ "id": id, "email": email, "companyId": company_id }));
-    }
-    let import_id = w.id();
-    Ok(json!({ "importId": import_id, "added": contacts.len(), "skipped": 0, "companyIds": company_ids, "contacts": contacts }))
-}
-
-/// Calls this area answers that other areas' fakes will also answer once merged (drafts.journeyEmail,
-/// leads.importBatch, sender): Some when it's one of them.
-pub fn shared(s: &FakeServices, method: &str, args: &[Value]) -> Option<Result<Value, String>> {
-    let mut w = s.world();
-    match method {
-        "drafts.journeyEmail" => Some(Ok(journey_email(&mut w, args.first().cloned().unwrap_or(Value::Null)))),
-        "leads.importBatch" => Some(import_batch(&mut w, args.first().and_then(Value::as_str).unwrap_or_default())),
-        "sender" => Some(Ok(json!({ "business": "Bright Smile Agency", "offerings": "patient booking websites", "customers": "dental clinics", "website": "https://brightsmile.example" }))),
-        _ => None,
-    }
-}
-
 pub fn call(s: &FakeServices, area: &str, verb: &str, args: Vec<Value>, _progress: Option<OnProgress>) -> Result<Value, String> {
     let arg = |i: usize| args.get(i).cloned().unwrap_or(Value::Null);
     let mut w = s.world();

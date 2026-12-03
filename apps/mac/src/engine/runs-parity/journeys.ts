@@ -5,12 +5,7 @@ import { audienceCountOf, audienceJson, emailText } from "../../../../../package
 import type { JourneyDraftInput } from "../../../../../packages/runs/src/types";
 import { RUNS_FUNCTIONS, scenario, type Fake, type Seed, type ScenarioInput } from "./index";
 
-const byId = (xs: unknown) => new Map((Array.isArray(xs) ? xs : []).map((x: { id: string }) => [x.id, x]));
-
-/**
- * The fake world's journeys fields from the JSON seed. contacts, deals, imports and drafting are leads fields
- * (seedLeads converts them too); they are converted here as well so the journeys scenarios run on their own.
- */
+/** The fake world's journeys fields from the JSON seed (contacts, deals, imports and drafting are seedLeads's). */
 export function seedJourneys(s: Seed): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   if (s.journeys)
@@ -21,10 +16,7 @@ export function seedJourneys(s: Seed): Record<string, unknown> {
       ]),
     );
   for (const k of ["suppressions", "complaints", "lapsed"]) if (s[k]) out[k] = new Set(s[k] as string[]);
-  for (const k of ["storeAt", "postalAddress", "drafting"]) if (k in s) out[k] = s[k];
-  if (s.contacts) out.contacts = byId(s.contacts);
-  if (s.deals) out.deals = byId(s.deals);
-  if (s.imports) out.imports = new Map((s.imports as { id: string; companies: unknown[]; contacts: unknown[] }[]).map(({ id, ...b }) => [id, b]));
+  for (const k of ["storeAt", "postalAddress"]) if (k in s) out[k] = s[k];
   return out;
 }
 
