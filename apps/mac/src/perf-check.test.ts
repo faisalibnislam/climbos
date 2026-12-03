@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { BUDGETS_FILE, classify, mainPages, overBudget, parseArgs, parseFootprint, socketDir, webkitPidsIn } from "../scripts/perf-check.mjs";
+import { BUDGETS_FILE, classify, inAppVisit, mainPages, overBudget, parseArgs, parseFootprint, socketDir, webkitPidsIn } from "../scripts/perf-check.mjs";
 
 describe("perf check", () => {
   it("tells climbOS's processes apart", () => {
@@ -86,6 +86,15 @@ describe("perf check", () => {
     expect(pages.at(-1)).toBe("/app/acme");
     expect(pages).toContain("/app/acme/leads/companies");
     expect(pages).toContain("/admin");
+  });
+
+  it("can tour inside the interface instead of loading each page", () => {
+    expect(parseArgs(["--spa"]).spa).toBe(true);
+    expect(parseArgs([]).spa).toBe(false);
+    const line = inAppVisit("/app/acme/leads");
+    expect(line.startsWith("!js ")).toBe(true);
+    expect(line).toContain('a.href = "/app/acme/leads"');
+    expect(line).not.toContain("\n");
   });
 
   it("reads its options", () => {

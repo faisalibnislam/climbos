@@ -16,6 +16,9 @@
 //   --json FILE     also write the readings as JSON
 //   --log FILE      append the app's log to FILE
 //   --no-budget     print the table only, never fail
+//   --spa           the soak moves between pages inside the interface (its router, as clicking a link does) instead
+//                   of loading each page afresh; a full load every 3 s mostly measures WebKit's page and resource
+//                   caches, the in-app tour measures what the interface itself keeps
 //
 // It never touches /Applications/climbOS.app or the owner's data folder: everything runs on a new folder under the
 // system's temporary folder (CLIMBOS_DATA_DIR), with Google sign-in skipped (CLIMBOS_DEV_USER), the local network off
@@ -57,6 +60,7 @@ export function parseArgs(argv) {
     json: val("--json", null),
     budget: !argv.includes("--no-budget"),
     log: argv.includes("--log") ? resolve(val("--log")) : null,
+    spa: argv.includes("--spa"),
   };
 }
 
@@ -319,6 +323,7 @@ function table(result) {
       .filter(([, ps]) => ps.length > 1)
       .map(([k, ps]) => `${k} ${ps.length} processes: private ${ps.map((p) => p.privateMb ?? p.mb).join(" + ")} MB, shared once ${r.shared?.[k] ?? "–"} MB (each process's own footprint added up: ${r.summed?.[k] ?? "–"} MB)`);
   for (const [name, r] of rows) if (counts(r).length) lines.push(`(${name}: ${counts(r).join("; ")})`);
+  if (result.soakNavigation) lines.push(`(soak: ${result.soakNavigation})`);
   if (result.soak?.growth) lines.push(["growth".padEnd(12), ...present.map((c) => String(result.soak.growth[c] ?? "–").padStart(11)), String(result.soak.growth.total).padStart(8)].join(""));
   const pg = result.soak;
   if (pg?.start?.summed?.postgres !== undefined) lines.push(`(soak postgres: shared memory once ${pg.start.shared.postgres} → ${pg.end.shared.postgres} MB; each process's own footprint added up ${pg.start.summed.postgres} → ${pg.end.summed.postgres} MB, the pre-1.5.00 reading)`);
@@ -390,6 +395,11 @@ async function soak(opts, rootPid, webkitPids, step, probe = async () => {}) {
   return { minutes: opts.soak, samples: samples.map((x) => ({ s: Math.round((x.at - t0) / 1000), total: x.total, ...x.parts })), start, end: finish, growth };
 }
 
+/** A tour line that opens `path` inside the interface: a same-origin link click, which the window's router follows (desktop/shell/root.tsx). */
+export function inAppVisit(path) {
+  return `!js (() => { const a = document.createElement("a"); a.href = ${JSON.stringify(path)}; document.body.appendChild(a); a.click(); a.remove(); })()`;
+}
+
 /** The interface rather than the launch page: the bundle on the app's climbos:// scheme. */
 export const isInterface = (url) => url.startsWith("climbos://");
 
@@ -454,7 +464,8 @@ async function runApp(opts, data) {
     await sleep(5000);
     result.pages = await settle(child.pid, webkitPids);
     if (opts.soak > 0) {
-      writeFileSync(tour, `3000\n${pages.join("\n")}\n`);
+      writeFileSync(tour, `3000\n${(opts.spa ? pages.map(inAppVisit) : pages).join("\n")}\n`);
+      result.soakNavigation = opts.spa ? "in-app" : "full page loads";
       result.soak = await soak(opts, child.pid, webkitPids, async (round) => {
         await backgroundWork(s, wsId, round).catch((err) => console.error(`  background work: ${err.message}`));
       });
