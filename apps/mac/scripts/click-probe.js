@@ -80,7 +80,8 @@
   const openLayers = () => [...document.querySelectorAll("[role=dialog],[role=alertdialog],[role=menu],[role=listbox],[data-popup-open]:not(button)")].filter(visible);
   // Layers that were already open before a press (a filter rail's listbox, a sheet) aren't the press's to close.
   let baseLayers = new Set();
-  const newLayers = () => openLayers().filter((l) => !baseLayers.has(l));
+  // Toasts (in their region) go on their own; they aren't layers a press must close.
+  const newLayers = () => openLayers().filter((l) => !baseLayers.has(l) && !l.closest("[role=region]"));
 
   async function settle(max = 15000) {
     const start = performance.now();
@@ -167,7 +168,8 @@
     sc.scrollTop = Math.min(sc.scrollHeight - sc.clientHeight, before + 600);
     await sleep(250);
     const strip = document.querySelector(".ui-titlebar-strip");
-    const stripBottom = strip && visible(strip) ? strip.getBoundingClientRect().bottom : 0;
+    // (aria-hidden on purpose, so not visible() — only whether it has a box.)
+    const stripBottom = strip && strip.getClientRects().length ? strip.getBoundingClientRect().bottom : 0;
     const scTop = isDoc ? 0 : sc.getBoundingClientRect().top;
     for (const theme of ["light", "dark"]) {
       document.documentElement.dataset.theme = theme;
@@ -353,7 +355,10 @@
       if (newLayers().length) entry.closesWithEscape = await closeLayers();
       dbg("closed " + entry.closesWithEscape);
       if (r.result === "navigated") {
-        history.back();
+        // Back to the page inside the window: push its address and let the router follow (history.back() could leave
+        // the document when the press replaced the entry, which reloads the window).
+        history.pushState(history.state, "", PAGE);
+        window.dispatchEvent(new PopStateEvent("popstate", { state: history.state }));
         await sleep(400);
         await settle(8000);
         if (location.pathname !== PAGE) {
