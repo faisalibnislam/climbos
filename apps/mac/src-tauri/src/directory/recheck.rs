@@ -368,7 +368,9 @@ pub fn run_recheck(pg: &Pg, model: &DirectoryModel, say: OnProgress, stop: &dyn 
     if has_people && !recheck_merges(pg, model, &mut s, say, stop)? {
         return Ok((s.r, false));
     }
-    if has_people && match_hooks().pair_assist.is_some() {
+    // The app's local-AI provider runs the pair check as its own phase while the Mac is idle (dup_ai.rs); a hook set
+    // without it (tests) runs here.
+    if has_people && match_hooks().pair_assist.is_some() && super::dup_ai::assist_inline() {
         let on = |done: usize, total: usize| say("Checking pairs with local AI", &format!("{} of {} pairs looked at", short(done as u64), short(total as u64)), 95.0 + if total == 0 { 0.0 } else { done as f64 / total as f64 * 5.0 });
         let stop_sync = || stop();
         s.r.assisted = model.assist_open_pairs(&on, Some(&stop_sync))? as u64;

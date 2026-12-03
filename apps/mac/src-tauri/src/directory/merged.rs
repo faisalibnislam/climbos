@@ -31,7 +31,7 @@ use serde_json::{json, Map, Value};
 use climbos_directory::local::companies::{CompanyStore, COMPANY_KEY_SQL};
 use climbos_directory::local::keys::{keys_sql, KeyIndexes, KEY_MACROS};
 use climbos_directory::local::limits::parse_bytes;
-use climbos_directory::local::matching::{clamp_assist_score, company_pairs, match_hooks, person_pairs, AssistPair, AUTO_MERGE, MAX_REVIEW, NEAR_MATCH_MAX_SCOPE, REVIEW};
+use climbos_directory::local::matching::{clamp_assist_score, company_pairs, ASSIST_PAUSED, match_hooks, person_pairs, AssistPair, AUTO_MERGE, MAX_REVIEW, NEAR_MATCH_MAX_SCOPE, REVIEW};
 use climbos_directory::local::merged as files;
 use climbos_directory::local::merged::{change_candidates, merged_people_sql, source_candidates, PERSON_KEY_SQL};
 use climbos_directory::local::model::{merge_group_sql, model_sql, prov_type, rank_macros, record_candidates, token, Trust, COMPANY_FIELDS, MERGE_FIELDS};
@@ -1251,7 +1251,7 @@ impl DirectoryModel {
         review.truncate(MAX_REVIEW);
         // The pair-assist step (local AI), when there is one: before the pairs are stored. Pairs it doesn't reach (the
         // job stopped) are stored as the rules scored them and looked at later (assist_open_pairs).
-        if match_hooks().pair_assist.is_some() {
+        if match_hooks().pair_assist.is_some() && super::dup_ai::assist_inline() {
             let on = |done: usize, total: usize| on_progress(&format!("Checking possible duplicates with local AI ({} of {})", en_gb(done as f64), en_gb(total as f64)), 72.0);
             let stop = || should_stop.is_some_and(|f| f());
             if let Err(e) = self.assist_pairs(&mut review, &on, Some(&stop)) {
@@ -1306,10 +1306,17 @@ impl DirectoryModel {
                     }
                 })
                 .collect();
-            let answers = assist(&items)?;
+            // A step paused part way (the Mac is no longer idle and plugged in) stops here, like a stop: the pairs it
+            // didn't reach are looked at later.
+            let answers = match assist(&items) {
+                Err(e) if e == ASSIST_PAUSED => break,
+                other => other?,
+            };
             let mut notes: Vec<Value> = vec![];
-            for (n, i) in chunk.iter().enumerate() {
-                let ans = answers.get(n).cloned().unwrap_or_default();
+            // Fewer answers than pairs: the step paused after those; the rest aren't recorded and are looked at later.
+            let short = answers.len() < chunk.len();
+            for (n, i) in chunk.iter().enumerate().take(answers.len()) {
+                let ans = answers[n].clone();
                 let p = &mut pairs[*i];
                 let before = p.score;
                 if let Some(sc) = ans.score {
@@ -1317,24 +1324,28 @@ impl DirectoryModel {
                 }
                 let (reason, explanation) = match ans.reason {
                     Some((r, e)) => (Some(r), Some(e)),
-                    None => (None, None),
+                    None => (None, ans.explanation.clone()),
                 };
+                let verdict = ans.verdict.map(|v| v.as_str());
                 if let Some(r) = &reason {
                     if !p.reasons.contains(r) {
                         p.reasons.push(r.clone());
                     }
                 }
-                notes.push(json!({ "a": p.a, "b": p.b, "sb": before, "sa": p.score, "r": reason, "e": explanation, "ns": ans.not_sure }));
+                notes.push(json!({ "a": p.a, "b": p.b, "sb": before, "sa": p.score, "r": reason, "e": explanation, "ns": ans.not_sure, "v": verdict }));
             }
             self.pg.query(
-                "insert into climbos_local.directory_match_assist (record_type, a_key, b_key, score_before, score_after, reason, explanation, not_sure)
-                 select 'person', x.a, x.b, x.sb, x.sa, left(x.r, 200), left(x.e, 300), coalesce(x.ns, false)
-                 from jsonb_to_recordset($1::jsonb) as x(a text, b text, sb real, sa real, r text, e text, ns boolean)
+                "insert into climbos_local.directory_match_assist (record_type, a_key, b_key, score_before, score_after, reason, explanation, not_sure, verdict)
+                 select 'person', x.a, x.b, x.sb, x.sa, left(x.r, 200), left(x.e, 300), coalesce(x.ns, false), x.v
+                 from jsonb_to_recordset($1::jsonb) as x(a text, b text, sb real, sa real, r text, e text, ns boolean, v text)
                  on conflict (record_type, a_key, b_key) do update set score_before = excluded.score_before, score_after = excluded.score_after,
-                   reason = excluded.reason, explanation = excluded.explanation, not_sure = excluded.not_sure, assisted_at = now()",
+                   reason = excluded.reason, explanation = excluded.explanation, not_sure = excluded.not_sure, verdict = excluded.verdict, assisted_at = now()",
                 &[Value::String(Value::Array(notes).to_string())],
             )?;
-            done += chunk.len();
+            done += answers.len().min(chunk.len());
+            if short {
+                break;
+            }
         }
         on_progress(done, band.len());
         Ok(done)

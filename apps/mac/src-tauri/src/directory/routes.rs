@@ -10,4 +10,6 @@ pub fn register(r: &mut crate::api::Router) {
     super::rpc::register(r);
     // --- the AI clean-up (job, RPCs, schema, search overlay)
     super::ai_clean::register(r);
+    // --- local AI for duplicate matching (switch, quality gate, the directory_dup_ai job)
+    super::dup_ai::register(r);
 }

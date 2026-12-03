@@ -188,6 +188,8 @@ impl LocalDirectory {
     pub fn connect_app_hooks(self: &Arc<Self>) {
         *self.model.on_arrived.lock().unwrap() = Some(Arc::new(|n| crate::sync::note_arrived(n as usize)));
         self.provide_titles();
+        // Local AI for duplicates: e5, GLiNER and Qwen on pairs the rules leave in question, while the Mac is idle.
+        super::dup_ai::install(self);
         if self.store.manifest().people.is_some() {
             let (pg, root, log) = (self.pg.clone(), self.root.clone(), self.log.clone());
             std::thread::spawn(move || {
