@@ -198,8 +198,9 @@ fn managed_sending_pushes_approved_people_and_reads_results() {
         assert_eq!(b[0]["status"], json!("sending"));
         let pool = kit.owner("select bridge_version, credentials_version, health->>'connected' as connected from public.outreach_pool_mailboxes", &[]).await;
         assert_eq!(pool[0]["bridge_version"], pool[0]["credentials_version"]);
-        let act = kit.owner("select kind from public.activities where workspace_id = $1::uuid", &[json!(ws)]).await;
-        assert_eq!(act, vec![json!({ "kind": "outreach.emailed" })]);
+        // The first send also moves the person from New to Contacted (lead status, set by climbOS).
+        let act = kit.owner("select kind from public.activities where workspace_id = $1::uuid order by kind", &[json!(ws)]).await;
+        assert_eq!(act, vec![json!({ "kind": "outreach.emailed" }), json!({ "kind": "status.changed" })]);
         assert!(lines.iter().any(|l| l.starts_with("info openoutreach_sync: managed outreach")), "{lines:?}");
 
         // The approval stops matching (the steps changed under it): the person is stopped at the bridge.
