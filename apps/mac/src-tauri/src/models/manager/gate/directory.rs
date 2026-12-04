@@ -8,7 +8,8 @@
 //!   CLIMBOS_GATE_GGUFS="qwen3.5-2b=/path/model.gguf,qwen3.5-4b=/path/model.gguf" \
 //!   CLIMBOS_BENCH_MODELS=/path/with/e5-small cargo test --lib --release directory_gate -- --ignored --nocapture
 //!
-//! Results on this Mac (M5 Pro, 48 GB, CPU only for e5), 2026-12-04, are in SUGGEST_RESULTS and FIT_RESULTS.
+//! Results on this Mac (M5 Pro, 48 GB, Metal), 2026-12-04: see DIRECTORY_SUGGEST_MODELS. The e5 fit cases weren't run
+//! here (no real e5-small file outside the app's data folder), so FIT_FLOOR and FIT_FULL are still to be checked.
 
 use std::collections::HashSet;
 use std::sync::OnceLock;
@@ -56,8 +57,13 @@ pub fn fit_cases() -> &'static [FitCase] {
     &file().fit
 }
 
-/// The language models that passed the suggested searches' gate on this Mac, smallest first (SUGGEST_RESULTS). The
-/// app uses the first one installed; none installed: the window's rules.
+/// The language models that passed the suggested searches' gate on this Mac, smallest first. The app uses the first
+/// one installed; none installed: the window's rules. 2026-12-04, 8 cases each, all usable:
+///
+/// - qwen3.5-2b: 8/8 passed, scores 0.75-1.00 (mean 0.90), median 3.9 s, slowest 8.9 s (logistics-routing, cold load).
+/// - qwen3.5-4b: 8/8 passed, scores 0.75-1.00 (mean 0.91), median 5.6 s, slowest 7.3 s.
+///
+/// qwen3-1.7b and qwen3-4b (the tiers' defaults) weren't in the model cache, so they aren't listed.
 pub const DIRECTORY_SUGGEST_MODELS: [&str; 2] = ["qwen3.5-2b", "qwen3.5-4b"];
 
 /// The whole answer's budget (the RPC waits up to 15 s, the window shows a progress bar meanwhile and keeps the answer).
@@ -124,7 +130,7 @@ pub fn score_answer(case: &SuggestCase, answer: &Value) -> (Vec<PickedSearch>, S
 // ------------------------------------------------------------------------------------------------------------ fit
 
 /// e5's cosine floor and ceiling for the fit order's meaning part (directory-fit.ts MEANING_FLOOR and MEANING_FULL):
-/// below the floor a title counts nothing, at the ceiling fully. Set on fit_cases() with e5-small (FIT_RESULTS).
+/// below the floor a title counts nothing, at the ceiling fully. To be checked on fit_cases() with a real e5-small.
 pub const FIT_FLOOR: f64 = 0.86;
 pub const FIT_FULL: f64 = 0.93;
 
@@ -211,6 +217,7 @@ mod tests {
     #[ignore = "gate: needs real model files in CLIMBOS_GATE_GGUFS and CLIMBOS_BENCH_MODELS"]
     fn directory_gate() {
         use std::time::Instant;
+        crate::models::set_require_pins(false);
         if let Some(root) = std::env::var_os("CLIMBOS_BENCH_MODELS").map(std::path::PathBuf::from) {
             let (onnx, tok) = crate::models::accel_bench::model_files(&root, "e5-small");
             let embed = |texts: Vec<String>| -> Vec<Vec<f32>> {
@@ -266,6 +273,9 @@ mod tests {
                 let ms = t.elapsed().as_secs_f64() * 1000.0;
                 if i > 0 {
                     times.push(ms); // the first call loads the model
+                }
+                if let Err(e) = &out {
+                    eprintln!("{name} {}: the model call failed: {e}", c.id);
                 }
                 let answer = out.as_ref().map(|o| o["json"].clone()).unwrap_or(Value::Null);
                 let (picked, s) = score_answer(c, &answer);

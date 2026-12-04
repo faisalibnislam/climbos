@@ -66,6 +66,12 @@ climbOS is an open-source growth and marketing stack for small businesses, run a
 
 ## Current state
 
+**Directory AI (branch `dir-ai`, 2026-12-04, not merged):** three pieces on the Directory page, all from the business profile and local-first.
+- **Suggested searches:** 2-4 cards above the results when no filter is set, each with a one-line "From your profile: ..." reason; one click puts the filters in the URL. Facts come from `packages/leads/src/business-profile/directory-ai.ts` (`directoryProfileAi`); Rust `climbos_directory_suggest` (`src/search/directory_ai.rs`, `rpc.rs`) asks the smallest installed model in `gate::directory::DIRECTORY_SUGGEST_MODELS` (qwen3.5-2b, then qwen3.5-4b) with a schema of fact ids, then re-checks every answer. No model, a bad answer or a timeout: the window's rules (`rulesSuggestions`). Model answers are cached per profile version (Rust and localStorage). Empty profile: a one-line nudge.
+- **Best fit order:** default sort "Best fit for your buyers" (switch back to "Best match (plain order)", remembered per workspace). Rule signals (role, seniority, department, industry, size, place, exclusions) plus e5 meaning for titles (`climbos_directory_fit_meaning`), scored per page so rows never jump (`directory-fit.ts`, `search/fit-order.ts`). Each row shows a short reason. Reachability is a tie-breaker: checked email +0.04, phone or unchecked email +0.015, neither -0.04 with "No email or phone yet"; it can't beat a clearly better fit. No company = no company signals, no extra penalty.
+- **Can reach filter:** Has email / Has phone / Has LinkedIn (AND) in the filter panel (`filter-panel.tsx`, section `reach` in `lib/directory-search.ts`), URL `has_email/has_phone/has_linkedin`, chips, saved searches; the Rust search already had the columns. Smart bar: the existing "with email/phone/LinkedIn" phrases.
+- **Gate:** `models/manager/gate/directory.rs` + `directory_cases.json` (8 suggestion cases, 7 fit cases). qwen3.5-2b and qwen3.5-4b both passed 8/8 (median 3.9 s and 5.6 s). e5 fit floors (0.86/0.93) are not yet checked against a real e5-small.
+
 **After 1.5.07 (2026-12-04, not released):** the owner asked to make the Directory the first choice on Leads › Find. The tiles live in `leads/source-tiles.tsx` (Directory first, then Map listings, Raised money, Import a CSV) and show on Find and on the Directory page. Plain `/leads` redirects to `/leads/directory` when the Directory is on; Map listings is `?find=map`, and `?find=funding` and a notification's `?request=` stay on Find.
 
 **1.5.07 (2026-12-04, released, build 17):** the owner asked for "all 4" speed-ups, "full speed for jobs I start".
@@ -876,6 +882,8 @@ Accounts: Supabase organisation climbOS (Free plan). Google Cloud project `climb
 
 ## Next steps
 
+- **Directory AI (`dir-ai`):** run `directory_gate` with a real e5-small (`CLIMBOS_BENCH_MODELS`) to check FIT_FLOOR/FIT_FULL and time an e5 page; gate qwen3-1.7b/qwen3-4b once they're in the model cache; try it on the owner's Directory.
+
 - **After 1.5.07** (released 2026-12-04): time the next big import's "write a version" step on the owner's Mac against 11m25s for 137.4M people, and watch free disk while it runs (intermediates about 1.6x their zstd size).
 
 - **Release the pending-findings overlay** (1.5.06) when the owner says so.
@@ -1059,6 +1067,8 @@ Still to build:
 - Check every `// verify:` mark (Polar, Meta/Google Ads, social networks, Livoform) against live docs before turning each on.
 
 ## Change log
+
+- 2026-12-04: Directory AI on `dir-ai`: suggested searches from the business profile (local Qwen, rules fallback), Best fit order with reachability, Can reach filter, directory quality gate (qwen3.5-2b and 4b pass).
 
 - 2026-12-04: Directory first on Leads › Find (`source-tiles.tsx`, redirect in `leads/page.tsx`, tiles on the Directory page).
 
