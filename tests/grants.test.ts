@@ -65,7 +65,7 @@ const AUTHENTICATED = [
   // the atomic company delete and the cheap duplicates check (20261201020000).
   "add_companies_to_list", "company_ids_matching", "company_search", "contact_filter_counts", "contact_search", "delete_company", "has_duplicates",
   "lead_list_counts", "pipeline_board", "pipeline_totals",
-  // Remove from Companies or a list, Restore and Undo; add_companies' restore of a removed business (20261226100000).
+  // Remove from Companies or a list, Restore and Undo; add_companies' restore of a removed business (20261226501000).
   "remove_companies", "restore_companies", "remove_from_list", "undo_company_removal", "companies_restore_listed",
   // Understand pages: experiment totals in SQL (20261201011000).
   "experiment_totals", "experiment_unit_totals",
@@ -102,6 +102,11 @@ const AUTHENTICATED = [
   "tech_names",
   // Undo for merges (20261220120000_merge_undo.sql).
   "undo_merge",
+  // Unibox basics (20261226501000): attachments, search, bulk actions, new emails, forwards, a person's emails.
+  "add_outreach_attachment", "bulk_label_outreach_threads", "bulk_update_outreach_threads", "contact_email_history", "discard_outreach_new_draft",
+  "forward_outreach_message", "outreach_attachment_file", "outreach_thread_search", "remove_outreach_attachment", "save_outreach_new_draft", "send_outreach_email",
+  // Campaign basics (20261226501100): duplicate, delete a draft, archive.
+  "delete_outreach_campaign_draft", "duplicate_outreach_campaign", "set_outreach_campaign_archived",
   // People basics: edit a person, Never contact, Add person's duplicate check (20261226200000_person_basics.sql).
   "find_people", "person_contact_state", "set_person_never_contact", "update_person",
   // People lists and the tables' column choice (20261226400000_lists_and_tables.sql).

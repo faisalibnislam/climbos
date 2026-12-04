@@ -23,7 +23,11 @@ type Item = {
   steps_sent: number;
   mailbox_id: string | null;
   send_token: string | null;
+  held_reason: "company_removed" | null;
 };
+
+/** Why a person is skipped for now (20261226501300_campaign_skip_removed.sql); they carry on when it clears. */
+const HELD_LABEL: Record<NonNullable<Item["held_reason"]>, string> = { company_removed: "Company removed" };
 
 type Props = { params: Promise<{ slug: string; id: string }>; searchParams: Promise<{ companies?: string; people?: string; list?: string }> };
 
@@ -38,7 +42,7 @@ export default async function People({ params, searchParams }: Props) {
   const results = await Promise.all([
     supabase
       .from("outreach_items")
-      .select("id, contact_id, email, vars, status, outcome, steps_sent, mailbox_id, send_token", { count: "exact" })
+      .select("id, contact_id, email, vars, status, outcome, steps_sent, mailbox_id, send_token, held_reason", { count: "exact" })
       .eq("batch_id", id)
       .eq("workspace_id", ws.id)
       .order("created_at")
@@ -55,6 +59,7 @@ export default async function People({ params, searchParams }: Props) {
   const ids = (v?: string) => (v ?? "").split(",").filter((x) => UUID.test(x)).slice(0, 1000);
   const preset = { companies: ids(sp.companies), people: ids(sp.people) };
   const withoutLine = items.filter((i) => !i.vars?.first_line).length;
+  const heldCount = items.filter((i) => i.held_reason).length;
 
   return (
     <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-4 p-4 sm:p-6">
@@ -62,16 +67,23 @@ export default async function People({ params, searchParams }: Props) {
         <Card className="flex flex-col gap-3 p-4">
           <div className="flex flex-col gap-1">
             <h3 className="text-body font-semibold">Add people</h3>
-            <p className="text-xs text-fg-2">Only business contacts with a work email are added. Anyone on your do-not-contact list, or in another campaign in the last 90 days, is left out.</p>
+            <p className="text-xs text-fg-2">Only business contacts with a work email are added. Anyone on your do-not-contact list, at a removed company, or in another campaign in the last 90 days, is left out.</p>
           </div>
           <AddPeopleForm slug={slug} batchId={id} lists={(lists ?? []) as { id: string; name: string }[]} preset={preset} defaultList={UUID.test(sp.list ?? "") ? sp.list : undefined} />
         </Card>
       ) : null}
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h3 className="text-body font-semibold">
-          {count ?? items.length} {(count ?? items.length) === 1 ? "person" : "people"}
-        </h3>
+        <div className="flex flex-col gap-0.5">
+          <h3 className="text-body font-semibold">
+            {count ?? items.length} {(count ?? items.length) === 1 ? "person" : "people"}
+          </h3>
+          {heldCount ? (
+            <p className="text-xs text-fg-2">
+              {heldCount} skipped while their company is removed. Restore the company and they carry on.
+            </p>
+          ) : null}
+        </div>
         {canEdit && c.status === "draft" && items.length && withoutLine ? <FirstLinesButton slug={slug} batchId={id} missing={withoutLine} /> : null}
       </div>
 
@@ -108,7 +120,11 @@ export default async function People({ params, searchParams }: Props) {
                       {i.vars?.title ? <p className="text-xs text-fg-2">{i.vars.title}</p> : null}
                     </td>
                     <td className="px-4 py-2">
-                      <Pill tone={ITEM_STATUS_TONE[i.status] ?? "neutral"}>{ITEM_STATUS_LABEL[i.status] ?? i.status}</Pill>
+                      {i.held_reason ? (
+                        <Pill tone="neutral">{HELD_LABEL[i.held_reason]}</Pill>
+                      ) : (
+                        <Pill tone={ITEM_STATUS_TONE[i.status] ?? "neutral"}>{ITEM_STATUS_LABEL[i.status] ?? i.status}</Pill>
+                      )}
                       {i.send_token && i.outcome === "check_sent_folder" ? (
                         <SendCheck slug={slug} itemId={i.id} canEdit={ws.role !== "viewer"} />
                       ) : (
@@ -141,7 +157,11 @@ export default async function People({ params, searchParams }: Props) {
                     ) : null}
                   </div>
                   <div className="flex shrink-0 flex-col items-end gap-1">
-                    <Pill tone={ITEM_STATUS_TONE[i.status] ?? "neutral"}>{ITEM_STATUS_LABEL[i.status] ?? i.status}</Pill>
+                    {i.held_reason ? (
+                      <Pill tone="neutral">{HELD_LABEL[i.held_reason]}</Pill>
+                    ) : (
+                      <Pill tone={ITEM_STATUS_TONE[i.status] ?? "neutral"}>{ITEM_STATUS_LABEL[i.status] ?? i.status}</Pill>
+                    )}
                     {canEdit ? <RemovePersonButton slug={slug} itemId={i.id} /> : null}
                   </div>
                 </li>

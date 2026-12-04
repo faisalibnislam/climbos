@@ -19,4 +19,7 @@ export const DESKTOP_AS_IS = [
   "removePerson",
   "writeFirstLines",
   "setWorkspaceOutreachPaused",
+  "duplicateCampaign",
+  "archiveCampaign",
+  "deleteCampaignDraft",
 ] as const;

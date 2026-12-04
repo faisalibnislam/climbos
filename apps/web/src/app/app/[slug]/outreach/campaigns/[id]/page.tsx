@@ -23,6 +23,9 @@ type Analytics = {
     meetings: number;
     bounced: number;
     unsubscribed: number;
+    /** Skipped people, including those held while their company is removed (company_removed). */
+    skipped?: number;
+    company_removed?: number;
     opportunities: number;
     opened: number | null;
     clicked: number | null;
@@ -103,6 +106,11 @@ export default async function Overview({ params }: { params: Promise<{ slug: str
           </div>
         ))}
       </div>
+      {t.skipped ? (
+        <p className="-mt-3 text-xs text-fg-2">
+          {fmt(t.skipped)} skipped{t.company_removed ? `, ${fmt(t.company_removed)} because their company is removed. Restore it and they carry on.` : "."}
+        </p>
+      ) : null}
 
       <Card className="flex flex-col gap-3 p-4">
         <div className="flex flex-wrap items-baseline justify-between gap-2">

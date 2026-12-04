@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ComponentType, type SVGProps } from "react";
-import { IconBuilding, IconCalendar, IconChat, IconDeal, IconFlask, IconGrid, IconLayout, IconMail, IconPlus, IconSearch, IconSettings2, IconShield, IconSpark, IconTarget, IconUser, IconUsers } from "@/components/icons";
+import { IconBuilding, IconCalendar, IconChat, IconDeal, IconFlask, IconGrid, IconInbox, IconLayout, IconMail, IconMegaphone, IconPlus, IconSearch, IconSettings2, IconShield, IconSpark, IconTarget, IconUser, IconUsers } from "@/components/icons";
 import { SETTINGS_GROUPS, settingsHref } from "@/lib/settings-routes";
 import { applyToDirectory, chipText, FIELD_LABEL, GROUP_OF, looksLikeLeadSearch, parseCached, rankPalette, type PaletteItem } from "@climbos/leads/search";
 import { filtersToQuery, normaliseFilters } from "@/lib/directory-search";
@@ -35,6 +35,9 @@ const KIND: Record<string, { label: string; icon: Icon; href: (h: Hit) => string
   list: { label: "List", icon: IconUsers, href: (h) => `/leads/companies?list=${h.id}` },
   topic: { label: "Topic", icon: IconSpark, href: (h) => `/leads/signals?topic=${h.id}` },
   directory: { label: "Directory", icon: IconUser, href: (h) => `/leads/directory?q=${encodeURIComponent(h.title.slice(0, 100))}` },
+  campaign: { label: "Campaign", icon: IconMegaphone, href: (h) => `/outreach/campaigns/${h.id}` },
+  thread: { label: "Conversation", icon: IconChat, href: (h) => `/outreach/unibox?thread=${h.id}` },
+  mailbox: { label: "Mailbox", icon: IconInbox, href: (h) => `/outreach/mailboxes?open=${h.id}` },
 };
 
 /** A workspace's logo (or initial) in the 16px icon slot. */
