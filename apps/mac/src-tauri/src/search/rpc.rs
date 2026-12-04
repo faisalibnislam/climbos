@@ -51,17 +51,22 @@ pub struct SearchDeps {
     /// e5 for one query, interactive.
     pub embed: Option<Embed>,
     pub generate: Option<Generate>,
+    /// The Directory's suggested searches (directory_ai.rs): the smallest installed language model that passed their
+    /// gate (models/manager/gate/directory.rs), with its name for the answer; None: the window's rules.
+    pub suggest: Option<(String, Generate)>,
     /// None: the router's climbos_directory_search when one is registered.
     pub directory_search: Option<DirectorySearch>,
     /// How long a search waits for meaning and for Qwen before answering without them.
     pub meaning_ms: u64,
     pub model_ms: u64,
+    /// How long the suggested searches wait for the model (it may have to load first).
+    pub suggest_ms: u64,
     pub log: Option<super::values::Log>,
 }
 
 impl Default for SearchDeps {
     fn default() -> Self {
-        SearchDeps { values: None, embed: None, generate: None, directory_search: None, meaning_ms: 1_500, model_ms: 2_500, log: None }
+        SearchDeps { values: None, embed: None, generate: None, suggest: None, directory_search: None, meaning_ms: 1_500, model_ms: 2_500, suggest_ms: 15_000, log: None }
     }
 }
 
@@ -85,6 +90,10 @@ pub struct Search {
     vocabs: Mutex<HashMap<String, Arc<Vocab>>>,
     page_vectors: Mutex<HashMap<String, Vec<i8>>>,
     companies: Mutex<Option<Arc<Companies>>>,
+    /// The Directory's suggested searches by workspace and profile version (directory_ai.rs).
+    suggested: Mutex<HashMap<String, Value>>,
+    /// e5 vectors of the profile's anchors and the shown pages' values, for the fit order.
+    fit_vectors: super::directory_ai::VectorCache,
 }
 
 impl Default for Search {
@@ -95,7 +104,7 @@ impl Default for Search {
 
 impl Search {
     pub fn new(deps: SearchDeps) -> Search {
-        Search { deps: RwLock::new(deps), parsed: Arc::new(Mutex::new(ParseCache::new(500))), vocabs: Mutex::new(HashMap::new()), page_vectors: Mutex::new(HashMap::new()), companies: Mutex::new(None) }
+        Search { deps: RwLock::new(deps), parsed: Arc::new(Mutex::new(ParseCache::new(500))), vocabs: Mutex::new(HashMap::new()), page_vectors: Mutex::new(HashMap::new()), companies: Mutex::new(None), suggested: Mutex::new(HashMap::new()), fit_vectors: super::directory_ai::VectorCache::new(20_000) }
     }
 
     pub fn configure(&self, deps: SearchDeps) {
@@ -222,6 +231,57 @@ impl Search {
             });
         }
         Ok(out)
+    }
+
+    /// climbos_directory_suggest: the local model's searches from the profile's facts, or `source: "none"` (no model
+    /// that passed the gate, too slow, or an answer that didn't pass the checks), and the window uses its rules.
+    pub async fn directory_suggest(&self, db: &dyn Db, args: &Map<String, Value>, caller: &Caller) -> Result<Value, ApiError> {
+        use super::directory_ai::{clean_facts, read_suggestions, strs, suggest_ask, suggest_key, MIN_SEARCHES};
+        let deps = self.deps();
+        let ws = js::string(args.get("ws"));
+        check_member(db, caller, &ws).await?;
+        let version = js::cut16(&js::string(args.get("version")), 40).to_string();
+        let facts = clean_facts(args.get("facts"));
+        let key = suggest_key(&ws, &version, &facts);
+        if let Some(hit) = self.suggested.lock().ok().and_then(|m| m.get(&key).cloned()) {
+            return Ok(hit);
+        }
+        let none = |why: &str| json!({ "searches": [], "source": "none", "model": Value::Null, "why": why, "ms": 0 });
+        let Some((name, generate)) = deps.suggest.clone() else { return Ok(none("no local model passed the gate")) };
+        let ctx = args.get("context").cloned().unwrap_or(Value::Null);
+        let Some(ask) = suggest_ask(&facts, &js::string(ctx.get("oneLiner")), &strs(ctx.get("pains"), 5)) else { return Ok(none("nothing to search by")) };
+        let t0 = Instant::now();
+        // The model is local and may be loading first: allow it longer than smart search's questions.
+        let answer = tokio::time::timeout(Duration::from_millis(deps.suggest_ms), generate(ask)).await.ok().flatten();
+        let ms = t0.elapsed().as_millis() as u64;
+        let picked = answer.as_ref().map(|a| read_suggestions(&facts, a)).unwrap_or_default();
+        let out = if picked.len() >= MIN_SEARCHES {
+            json!({ "searches": picked, "source": "model", "model": name, "ms": ms })
+        } else {
+            self.log(&format!("directory suggestions: {name} gave {} usable searches in {ms} ms; the rules answer", picked.len()));
+            json!({ "searches": [], "source": "none", "model": name, "why": "the model's answer didn't pass the checks", "ms": ms })
+        };
+        // A model that didn't answer (busy, loading, out of memory) is asked again next time.
+        if let (Some(_), Ok(mut m)) = (&answer, self.suggested.lock()) {
+            if m.len() > 200 {
+                m.clear();
+            }
+            m.insert(key, out.clone());
+        }
+        Ok(out)
+    }
+
+    /// climbos_directory_fit_meaning: for each shown title or industry, the nearest buyer role or industry by e5.
+    pub async fn directory_fit_meaning(&self, db: &dyn Db, args: &Map<String, Value>, caller: &Caller) -> Result<Value, ApiError> {
+        let deps = self.deps();
+        let ws = js::string(args.get("ws"));
+        check_member(db, caller, &ws).await?;
+        let sets = super::directory_ai::fit_sets(args);
+        let Some(embed) = deps.embed.clone() else { return Ok(json!({ "sets": Value::Null, "ms": 0, "why": "e5 isn't installed" })) };
+        match super::directory_ai::fit_meaning(&self.fit_vectors, &embed, &sets).await {
+            Some(v) => Ok(v),
+            None => Ok(json!({ "sets": Value::Null, "ms": 0, "why": "e5 didn't answer" })),
+        }
     }
 
     /// One query's e5 vector (int8), or None without the model.

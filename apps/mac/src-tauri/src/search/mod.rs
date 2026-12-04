@@ -5,11 +5,13 @@
 //! apps/mac/src/engine/topics-rpc.ts), so the interface calls them unchanged.
 //!
 //! Wiring (the app's, once the Node engine stops answering these):
-//!   - `search::register(r)` in api::register_all: climbos_smart_parse, climbos_smart_palette, climbos_similar_companies.
+//!   - `search::register(r)` in api::register_all: climbos_smart_parse, climbos_smart_palette, climbos_similar_companies,
+//!     climbos_directory_suggest and climbos_directory_fit_meaning (directory_ai.rs).
 //!   - `search::configure(SearchDeps { values, embed, generate, .. })` when the models are known (rules only before).
 //!   - `search::start_indexer(..)` to fill the value stores in the background.
 
 pub mod cache;
+pub mod directory_ai;
 pub mod directory_titles;
 pub mod js;
 pub mod lexicon;
@@ -70,6 +72,8 @@ pub fn configure(deps: SearchDeps) {
 pub fn register(r: &mut Router) {
     r.rpc("climbos_smart_parse", |call| async move { search().parse(&CtxDb(call.ctx.clone()), &call.args, &call.caller).await.map(Some) });
     r.rpc("climbos_smart_palette", |call| async move { search().palette(&CtxDb(call.ctx.clone()), &call.args, &call.caller).await.map(Some) });
+    r.rpc("climbos_directory_suggest", |call| async move { search().directory_suggest(&CtxDb(call.ctx.clone()), &call.args, &call.caller).await.map(Some) });
+    r.rpc("climbos_directory_fit_meaning", |call| async move { search().directory_fit_meaning(&CtxDb(call.ctx.clone()), &call.args, &call.caller).await.map(Some) });
     r.rpc("climbos_similar_companies", |call| async move { topics::similar_companies(&CtxDb(call.ctx.clone()), &call.args, &call.caller).await.map(Some) });
 }
 

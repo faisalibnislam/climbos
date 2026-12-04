@@ -10,3 +10,5 @@ export * from "./suggest";
 export * from "./rerank";
 export * from "./search-chips";
 export * from "./plan";
+export * from "./directory-ai";
+export * from "./directory-fit";

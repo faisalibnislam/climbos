@@ -12,6 +12,7 @@
 //! between cases the run waits while the Mac isn't idle and plugged in (`GateRunInput::ready`), with the bar saying why.
 
 pub mod calls;
+pub mod directory;
 pub mod score;
 
 use std::collections::BTreeMap;

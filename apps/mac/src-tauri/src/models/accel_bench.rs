@@ -28,6 +28,11 @@ fn find(dir: &Path, name: &str) -> Option<PathBuf> {
     None
 }
 
+/// A model's `model.onnx` and `tokenizer.json` under `root/id` (also the Directory's gate, gate/directory.rs).
+pub(crate) fn model_files(root: &Path, id: &str) -> (PathBuf, PathBuf) {
+    model(root, id)
+}
+
 fn model(root: &Path, id: &str) -> (PathBuf, PathBuf) {
     let dir = root.join(id);
     (find(&dir, "model.onnx").expect("model.onnx"), find(&dir, "tokenizer.json").expect("tokenizer.json"))
