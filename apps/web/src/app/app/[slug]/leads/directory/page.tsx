@@ -10,6 +10,7 @@ import { workspaceBySlug } from "@/lib/workspaces";
 import { PageSkeleton } from "../../page-header";
 import { DirectoryResults } from "./directory-results";
 import { LocalDirectory } from "./search/local-directory";
+import { SourceTiles } from "../source-tiles";
 
 export const metadata: Metadata = { title: "Directory" };
 
@@ -68,6 +69,7 @@ async function Content({ params, searchParams }: { params: Promise<{ slug: strin
 
   return (
     <PageBody>
+      <SourceTiles slug={slug} current="directory" directory b2b={false} />
       <Section
         title="climbOS Directory"
         description={`Business people from public sources, with full email and phone when you add them${left === null ? "." : `: ${left.toLocaleString("en-GB")} more this month.`}`}

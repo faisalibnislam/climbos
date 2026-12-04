@@ -12,11 +12,12 @@ import type { FormState } from "@/app/actions";
 import { useActionForm } from "@/components/action-form";
 import { SubmitButton } from "@/components/submit-button";
 import { Banner, Button, Checkbox, EmptyState, ErrorText, Field, Pill, Section, Tooltip, buttonClass, inputClass } from "@/components/ui";
-import { IconCheck, IconCoins, IconGlobe, IconInbox, IconSearch, IconTarget, IconUsers } from "@/components/icons";
+import { IconCheck, IconGlobe, IconSearch, IconTarget } from "@/components/icons";
 import { useJobRequest, type JobProgress } from "@/lib/use-job-request";
 import { JobProgressPanel, PendingProgress } from "@/components/progress";
 import { JOB_STAGES } from "@/lib/job-stages";
 import { FundingSearch } from "./funding-search";
+import { SourceTiles } from "./source-tiles";
 
 /** A map tag such as "dental_clinic" as words: "Dental clinic". */
 const categoryLabel = (c: string | null | undefined) => (c ? (c.charAt(0).toUpperCase() + c.slice(1)).replace(/_/g, " ") : null);
@@ -53,42 +54,6 @@ function shown(state: FoundState, job: JobProgress): FoundState {
 
 /** Business models that mostly sell to other businesses online, not to people nearby. */
 const ONLINE_B2B = new Set(["saas", "b2b", "agency"]);
-
-/**
- * The ways to find leads, as choice tiles: two searches here (kept in the
- * address, ?find=funding, so a notification can link to either), the
- * climbOS Directory and a CSV import.
- */
-function SourceTiles({ slug, funding, directory, b2b }: { slug: string; funding: boolean; directory: boolean; b2b: boolean }) {
-  const base = `/app/${slug}/leads`;
-  const tiles = [
-    { href: base, on: !funding, icon: <IconSearch />, title: "Map listings", body: b2b ? "Businesses on public maps, by industry and city." : "Businesses on public maps, by kind and place." },
-    { href: `${base}?find=funding`, on: funding, icon: <IconCoins />, title: "Raised money", body: "US companies that just filed a Form D." },
-    ...(directory ? [{ href: `${base}/directory`, on: false, icon: <IconUsers />, title: "Directory", body: "Business people from public sources." }] : []),
-    { href: `${base}/import`, on: false, icon: <IconInbox />, title: "Import a CSV", body: "A spreadsheet of companies or people." },
-  ];
-  return (
-    <nav aria-label="Ways to find leads" className={`grid gap-3 sm:grid-cols-2 ${tiles.length === 4 ? "lg:grid-cols-4" : "lg:grid-cols-3"}`}>
-      {tiles.map((t) => (
-        <Link
-          key={t.title}
-          href={t.href}
-          replace={t.href.startsWith(`${base}?`) || t.href === base}
-          scroll={false}
-          aria-current={t.on ? "page" : undefined}
-          className={`relative flex min-w-0 flex-col gap-1 rounded-card border p-3 active:scale-[0.97] transition-[scale,border-color] duration-(--dur-press) ${t.on ? "border-leaf bg-lime-soft" : "border-line bg-surface [@media(hover:hover)]:hover:border-line-3 [@media(hover:hover)]:hover:shadow-sm"}`}
-        >
-          <span className="flex items-center gap-2 text-ui font-medium">
-            <span className="text-fg-2 [&_svg]:size-4">{t.icon}</span>
-            {t.title}
-            {t.on ? <IconCheck className="ml-auto size-4 text-sage" /> : null}
-          </span>
-          <span className="text-meta text-fg-2">{t.body}</span>
-        </Link>
-      ))}
-    </nav>
-  );
-}
 
 /** "From your profile": the business profile's industries and places as one-click choices (Who buys, Settings › Business profile). */
 function ProfileChips({ label, items, onPick }: { label: string; items: string[]; onPick: (v: string) => void }) {
@@ -146,7 +111,7 @@ export function FindForm({ model, fundingReady = false, directory = false, targe
   if (funding) {
     return (
       <>
-        <SourceTiles slug={slug} funding directory={directory} b2b={b2b} />
+        <SourceTiles slug={slug} current="funding" directory={directory} b2b={b2b} />
         <FundingSearch key={request ?? "new"} slug={slug} ready={fundingReady} linked={request} />
       </>
     );
@@ -154,7 +119,7 @@ export function FindForm({ model, fundingReady = false, directory = false, targe
 
   return (
     <>
-      <SourceTiles slug={slug} funding={false} directory={directory} b2b={b2b} />
+      <SourceTiles slug={slug} current="map" directory={directory} b2b={b2b} />
       <Section title="Search public map listings" description="Free listings from OpenStreetMap, Overture Maps and public registers. climbOS keeps business details only.">
         <form {...form} className="grid gap-3 sm:grid-cols-[minmax(160px,1fr)_minmax(160px,1fr)_auto] sm:items-end">
           <input type="hidden" name="slug" value={slug} />
