@@ -91,7 +91,7 @@ describe("Find after an action", () => {
     expect(within(after).queryByText("No LinkedIn")).toBeNull();
     expect(within(after).getAllByText("Can't verify · checked 2 Dec").length).toBeGreaterThan(0);
     // The total and every filter count are read again too.
-    expect(fake.calls.filter((c) => c.method === "search").at(-1)?.args[0]).toMatchObject({ facets: expect.arrayContaining(["email_status"]) });
+    expect(fake.calls.filter((c) => c.method === "searchCounts").at(-1)?.args[0]).toMatchObject({ facets: expect.arrayContaining(["seniority"]) });
     // The row in the table too.
     const row = screen.getAllByRole("row", { hidden: true }).find((r) => r.textContent?.includes("Mark Harripersad"))!;
     expect(within(row).getByText("Can't verify · checked 2 Dec")).toBeTruthy();

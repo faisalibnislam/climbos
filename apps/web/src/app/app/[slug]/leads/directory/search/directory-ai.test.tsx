@@ -54,7 +54,7 @@ function setup({ profileAi = profile, ai = noDirectoryAi, query = "" }: { profil
     );
   }
   render(<Harness />);
-  const searches = () => fake.calls.filter((c) => c.method === "search").map((c) => c.args[0] as SearchRequest);
+  const searches = () => fake.calls.filter((c) => c.method === "searchPage").map((c) => c.args[0] as SearchRequest).filter((r) => !r.cursor);
   return { fake, urls, searches };
 }
 

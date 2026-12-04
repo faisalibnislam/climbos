@@ -63,6 +63,27 @@ export function WaitProgress({
   );
 }
 
+/**
+ * The counts filling in after the people are shown: one line in the results header (so nothing below moves), the
+ * text at once and the bar once it's been half a second.
+ */
+export function CountsProgress({ pending, what }: { pending: boolean; what: string }) {
+  const late = useDelayed(pending);
+  if (!pending) return null;
+  return (
+    <span className="inline-flex min-w-0 items-center gap-2" data-testid="counts-progress">
+      {late ? (
+        <span className="w-14 shrink-0">
+          <ProgressBar label={what} />
+        </span>
+      ) : null}
+      <span aria-live="polite" className="truncate">
+        {what}
+      </span>
+    </span>
+  );
+}
+
 /** A count badge (pills are fine for counts). */
 export function CountBadge({ children, label }: { children: ReactNode; label?: string }) {
   return (

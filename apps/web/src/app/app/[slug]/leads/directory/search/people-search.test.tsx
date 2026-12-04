@@ -50,7 +50,7 @@ function setup({ query = "", canEdit = true, fake = createFakeDirectoryClient({ 
     );
   }
   render(<Harness />);
-  const searches = () => fake.calls.filter((c) => c.method === "search").map((c) => c.args[0] as SearchRequest);
+  const searches = () => fake.calls.filter((c) => c.method === "searchPage").map((c) => c.args[0] as SearchRequest).filter((r) => !r.cursor);
   return { fake, urls, searches, go: (q: string) => act(() => controls.go?.(q)) };
 }
 
@@ -211,8 +211,12 @@ describe("Directory people search", () => {
     const bar = await screen.findByRole("progressbar", { name: "Searching the Directory" }, { timeout: 1_000 });
     expect(bar).toBeTruthy();
     expect(screen.getByText(/Matching people to your filters|Counting the results/)).toBeTruthy();
-    await waitFor(() => expect(screen.queryByRole("progressbar")).toBeNull(), { timeout: 2_000 });
-    expect(heading().textContent).toContain("30 people");
+    // The people first, then the counts fill in (with their own bar once they take over 0.5 s).
+    await waitFor(() => expect(rows().length).toBeGreaterThan(0), { timeout: 2_000 });
+    expect(heading().textContent).toBe("Counting people");
+    expect(await screen.findByRole("progressbar", { name: "Counting everyone who matches" }, { timeout: 1_000 })).toBeTruthy();
+    await waitFor(() => expect(heading().textContent).toContain("30 people"), { timeout: 2_000 });
+    expect(screen.queryByRole("progressbar")).toBeNull();
   });
 
   it("suggests what to remove when nothing matches", async () => {

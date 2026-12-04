@@ -50,6 +50,11 @@ fn api_caller(c: &Caller) -> crate::api::Caller {
 static ONE: Mutex<()> = Mutex::new(());
 
 pub fn env(name: &str) -> Option<(Env, std::sync::MutexGuard<'static, ()>)> {
+    env_with(name, |_| {})
+}
+
+/// env() with the Directory's open options adjusted (the search bench: real DuckDB limits instead of 1 GB and 2 threads).
+pub fn env_with(name: &str, adjust: impl FnOnce(&mut OpenOptions)) -> Option<(Env, std::sync::MutexGuard<'static, ()>)> {
     let guard = ONE.lock().unwrap_or_else(|e| e.into_inner());
     let db = TestDb::start()?;
     let scratch = Scratch::new(name);
@@ -71,6 +76,7 @@ pub fn env(name: &str) -> Option<(Env, std::sync::MutexGuard<'static, ()>)> {
     o.threads = Some(2);
     o.boost = Boost::Off;
     o.log = quiet_log();
+    adjust(&mut o);
     o.secrets = Some(Arc::new(MemorySecrets { all: Mutex::new(Default::default()) }));
     let dir = LocalDirectory::open(o).unwrap();
     super::rpc::use_directory(&scratch.0, Some(dir.clone()));

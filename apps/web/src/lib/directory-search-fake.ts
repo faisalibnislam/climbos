@@ -19,6 +19,8 @@ import {
   type Facets,
   type IncludeExclude,
   type NumberRange,
+  type CountsResponse,
+  type PageResponse,
   type SavedSearch,
   type SearchRequest,
   type SearchResponse,
@@ -228,6 +230,8 @@ export type FakeDirectory = DirectoryClient & {
   calls: FakeCall[];
   /** Makes the next search wait this long (ms), or fail with this message. */
   delayMs: number;
+  /** Extra wait for the counts part only (ms), to see the page arrive first. */
+  countsDelayMs: number;
   failNext: string | null;
 };
 
@@ -235,7 +239,9 @@ export type FakeDirectory = DirectoryClient & {
  * A fake DirectoryClient. `delayMs` delays every call (to see loading states),
  * `estimateAbove` reports totals above it as estimates.
  */
-export function createFakeDirectoryClient(opts: { people?: FakePerson[]; delayMs?: number; estimateAbove?: number; saved?: SavedSearch[] } = {}): FakeDirectory {
+export function createFakeDirectoryClient(
+  opts: { people?: FakePerson[]; delayMs?: number; countsDelayMs?: number; estimateAbove?: number; sampledAbove?: number; saved?: SavedSearch[] } = {},
+): FakeDirectory {
   let jobs = 0;
   let savedIds = 0;
   const wait = (ms: number, signal?: AbortSignal) =>
@@ -249,36 +255,57 @@ export function createFakeDirectoryClient(opts: { people?: FakePerson[]; delayMs
         })
       : Promise.resolve();
 
+  const answer = async (req: SearchRequest, signal?: AbortSignal): Promise<SearchResponse> => {
+    await wait(fake.delayMs, signal);
+    if (fake.failNext) {
+      const m = fake.failNext;
+      fake.failNext = null;
+      throw new Error(m);
+    }
+    const f = normaliseFilters(req);
+    const all = sortPeople(fake.people.filter((p) => (!req.ids || req.ids.includes(p.id)) && matches(p, f)), f);
+    const offset = Number(req.cursor ?? 0) || 0;
+    const limit = req.limit ?? 25;
+    const page = all.slice(offset, offset + limit);
+    const facets: Facets = {};
+    for (const name of req.facets ?? []) facets[name] = countFacet(fake.people, f, name);
+    // Above sampledAbove the total is "estimated" (rounded to hundreds), unless asked to count exactly.
+    const sampled = opts.sampledAbove !== undefined && all.length > opts.sampledAbove && !req.exact;
+    return {
+      total: sampled ? Math.round(all.length / 100) * 100 : all.length,
+      totalIsEstimate: (opts.estimateAbove !== undefined && all.length > opts.estimateAbove) || sampled,
+      totalSampled: sampled,
+      held: offset === 0 ? all.filter((p) => p.in_workspace).length : null,
+      people: page.map(({ _company: _c, ...p }) => (void _c, p)),
+      facets,
+      nextCursor: offset + limit < all.length ? String(offset + limit) : null,
+      tookMs: 12,
+    };
+  };
+
   const fake: FakeDirectory = {
     people: opts.people ?? samplePeople(),
     saved: opts.saved ?? [],
     calls: [],
     delayMs: opts.delayMs ?? 0,
+    countsDelayMs: opts.countsDelayMs ?? 0,
     failNext: null,
     async search(req: SearchRequest, signal?: AbortSignal): Promise<SearchResponse> {
       fake.calls.push({ method: "search", args: [req] });
-      await wait(fake.delayMs, signal);
-      if (fake.failNext) {
-        const m = fake.failNext;
-        fake.failNext = null;
-        throw new Error(m);
-      }
-      const f = normaliseFilters(req);
-      const all = sortPeople(fake.people.filter((p) => (!req.ids || req.ids.includes(p.id)) && matches(p, f)), f);
-      const offset = Number(req.cursor ?? 0) || 0;
-      const limit = req.limit ?? 25;
-      const page = all.slice(offset, offset + limit);
-      const facets: Facets = {};
-      for (const name of req.facets ?? []) facets[name] = countFacet(fake.people, f, name);
-      return {
-        total: all.length,
-        totalIsEstimate: opts.estimateAbove !== undefined && all.length > opts.estimateAbove,
-        held: offset === 0 ? all.filter((p) => p.in_workspace).length : null,
-        people: page.map(({ _company: _c, ...p }) => (void _c, p)),
-        facets,
-        nextCursor: offset + limit < all.length ? String(offset + limit) : null,
-        tookMs: 12,
-      };
+      return answer(req, signal);
+    },
+    async searchPage(req: SearchRequest, signal?: AbortSignal): Promise<PageResponse> {
+      fake.calls.push({ method: "searchPage", args: [req] });
+      const r = await answer(req, signal);
+      return { people: r.people, nextCursor: r.nextCursor, tookMs: r.tookMs };
+    },
+    async searchCounts(req: SearchRequest, signal?: AbortSignal): Promise<CountsResponse> {
+      fake.calls.push({ method: "searchCounts", args: [req] });
+      await wait(fake.countsDelayMs, signal);
+      const { people: _p, nextCursor: _n, ...counts } = await answer(req, signal);
+      void _p;
+      void _n;
+      return counts;
     },
     async addToLeads(ws, ids) {
       fake.calls.push({ method: "addToLeads", args: [ws, ids] });

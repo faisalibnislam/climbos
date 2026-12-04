@@ -78,6 +78,12 @@ export type DirectorySearchFilters = {
 
 export type SearchRequest = DirectorySearchFilters & {
   ws: string;
+  /** Just the page of people, or just the counts (total, held, facets); both when absent. */
+  parts?: "page" | "counts";
+  /** Count the total exactly even where it would be estimated from the 1% sample. */
+  exact?: boolean;
+  /** The search screen's id: a newer request of the same part stops an older one still running. */
+  session?: string;
   /** Just these people (reloading records an action changed), up to 100. */
   ids?: number[];
   facets?: FacetName[];
@@ -144,6 +150,10 @@ export type Facets = Partial<Record<FacetName, FacetBucket[]>>;
 export type SearchResponse = {
   total: number;
   totalIsEstimate: boolean;
+  /** The total is estimated from the 1% sample (small Macs, slow counts): "Exact count" counts it exactly. */
+  totalSampled?: boolean;
+  /** Facet counts from the 1% sample (rounded estimates). */
+  facetsAreEstimates?: boolean;
   /** Of the total, how many are already leads in this workspace (the rest are new). Null on later pages or when unknown. */
   held?: number | null;
   people: DirectoryPerson[];
@@ -151,6 +161,34 @@ export type SearchResponse = {
   nextCursor: string | null;
   tookMs: number;
 };
+
+/** The page part of a search: the people, shown as soon as they're ready. */
+export type PageResponse = Pick<SearchResponse, "people" | "nextCursor" | "tookMs">;
+/** The counts part: filled in after the page. */
+export type CountsResponse = Omit<SearchResponse, "people" | "nextCursor">;
+
+/** The counts each filter section shows (sections without counts ask for none). */
+export const SECTION_FACETS: Partial<Record<SectionId, FacetName[]>> = {
+  seniority: ["seniority"],
+  department: ["department"],
+  role_time: ["time_in_role"],
+  location: ["country", "state"],
+  industry: ["industry"],
+  employees: ["employees_band"],
+  revenue: ["revenue_band"],
+  technologies: ["technologies"],
+  contact: ["email_class", "email_status"],
+};
+
+/** The sections open when the search screen opens (more open when they have filters). */
+export const DEFAULT_OPEN_SECTIONS: readonly SectionId[] = ["titles", "seniority"];
+
+/** The facets the open sections show, in FACETS order. */
+export function facetsForSections(open: Iterable<SectionId>): FacetName[] {
+  const want = new Set<FacetName>();
+  for (const s of open) for (const f of SECTION_FACETS[s] ?? []) want.add(f);
+  return FACETS.filter((f) => want.has(f));
+}
 
 export type AddMatchingRequest = Omit<DirectorySearchFilters, "sort"> & { ws: string; max: number; list_id?: string };
 
@@ -798,6 +836,10 @@ export type AddToListResult = AddSelectedResult & { listAdded: number };
 
 export interface DirectoryClient {
   search(req: SearchRequest, signal?: AbortSignal): Promise<SearchResponse>;
+  /** Just the page of people (no counts): what the screen shows first. */
+  searchPage(req: SearchRequest, signal?: AbortSignal): Promise<PageResponse>;
+  /** Just the counts: the total, how many are already leads, and the facets asked for. */
+  searchCounts(req: SearchRequest, signal?: AbortSignal): Promise<CountsResponse>;
   /** Up to ADD_BATCH people through the existing directory_add_to_leads. */
   addToLeads(ws: string, ids: number[]): Promise<AddSelectedResult>;
   /** Adds them to the leads, then their companies to a hand-picked list. */
@@ -829,22 +871,33 @@ export const cleanName = (s: string) => s.trim().replace(/\s+/g, " ").slice(0, 8
 
 /** The real client: the app's Supabase client against the Mac app's local server. */
 export function createDirectoryClient(supabase: SupabaseClient): DirectoryClient {
+  const call = async (req: SearchRequest, signal?: AbortSignal) => {
+    let c = supabase.rpc("climbos_directory_search", req);
+    if (signal) c = c.abortSignal(signal);
+    const { data, error } = await c;
+    if (error) fail(error, "The Directory search didn't work. Try again.");
+    return (data ?? {}) as Partial<SearchResponse>;
+  };
+  const pageOf = (r: Partial<SearchResponse>): PageResponse => ({ people: Array.isArray(r.people) ? r.people : [], nextCursor: r.nextCursor ?? null, tookMs: Number(r.tookMs ?? 0) });
+  const countsOf = (r: Partial<SearchResponse>): CountsResponse => ({
+    total: Number(r.total ?? 0),
+    totalIsEstimate: Boolean(r.totalIsEstimate),
+    totalSampled: Boolean(r.totalSampled),
+    facetsAreEstimates: Boolean(r.facetsAreEstimates),
+    held: typeof r.held === "number" ? r.held : null,
+    facets: (r.facets ?? {}) as Facets,
+    tookMs: Number(r.tookMs ?? 0),
+  });
   const client: DirectoryClient = {
     async search(req, signal) {
-      let call = supabase.rpc("climbos_directory_search", req);
-      if (signal) call = call.abortSignal(signal);
-      const { data, error } = await call;
-      if (error) fail(error, "The Directory search didn't work. Try again.");
-      const r = (data ?? {}) as Partial<SearchResponse>;
-      return {
-        total: Number(r.total ?? 0),
-        totalIsEstimate: Boolean(r.totalIsEstimate),
-        held: typeof r.held === "number" ? r.held : null,
-        people: Array.isArray(r.people) ? r.people : [],
-        facets: (r.facets ?? {}) as Facets,
-        nextCursor: r.nextCursor ?? null,
-        tookMs: Number(r.tookMs ?? 0),
-      };
+      const r = await call(req, signal);
+      return { ...countsOf(r), ...pageOf(r) };
+    },
+    async searchPage(req, signal) {
+      return pageOf(await call({ ...req, parts: "page" }, signal));
+    },
+    async searchCounts(req, signal) {
+      return countsOf(await call({ ...req, parts: "counts" }, signal));
     },
     async addToLeads(ws, ids) {
       const { data, error } = await supabase.rpc("directory_add_to_leads", { ws, people: ids.slice(0, ADD_BATCH) });

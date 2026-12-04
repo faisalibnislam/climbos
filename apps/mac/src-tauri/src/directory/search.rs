@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{json, Map, Value};
 
-use climbos_directory::boost::total_memory;
+use climbos_directory::boost::Machine;
 use climbos_directory::duck::host;
 use climbos_directory::engine::{Cell, Param};
 use climbos_directory::local::fields::today_days;
@@ -33,8 +33,11 @@ use super::rpc::{
     EmailOf, Ticker,
 };
 use super::search_filters::{
-    compile_filters, cursor_value_sql, decode_cursor, encode_cursor, num, num_json, phone_display, sort_of, strs, time_in_role_counts_sql, Cursor, WordQuery, TIME_IN_ROLE_PRESETS,
+    compile_filters, cursor_value_sql, decode_cursor, encode_cursor, num, num_json, phone_display, sort_of, strs, Compiled, Cursor, WordQuery,
 };
+use super::search_cache;
+use super::search_counts;
+use super::search_gate::{concurrency_for, gate, is_small, supersede, Cancel, Priority, CANCELLED};
 use super::types::{en_gb, iso_now, Caller, JobCtx, RpcError, RpcResult};
 use super::LocalDirectory;
 use crate::api::Router;
@@ -45,22 +48,25 @@ pub const SAMPLE_FACETS_ABOVE: i64 = 5_000_000;
 
 pub const FACETS: [&str; 11] = ["seniority", "department", "industry", "country", "state", "employees_band", "revenue_band", "email_status", "technologies", "email_class", "time_in_role"];
 
-fn facet_expr(f: &str) -> &'static str {
-    match f {
-        "seniority" => "seniority",
-        "department" => "department",
-        "industry" => "industry",
-        "country" => "country",
-        "state" => "state",
-        "employees_band" => "employees_band(employees_n)",
-        "revenue_band" => "revenue_band(revenue_n)",
-        "email_status" => "email_status",
-        "technologies" => "unnest(technologies)",
-        _ => "email_class",
-    }
+// ------------------------------------------------------------------------------------------------ the machine
+
+static MACHINE_OVERRIDE: Mutex<Option<Machine>> = Mutex::new(None);
+
+/// The Mac searches are sized for (cores and memory): this one, or the bench's stand-in for a smaller Mac.
+pub fn search_machine() -> Machine {
+    static THIS: OnceLock<Machine> = OnceLock::new();
+    MACHINE_OVERRIDE.lock().unwrap_or_else(|e| e.into_inner()).unwrap_or_else(|| *THIS.get_or_init(Machine::this))
 }
 
-const COMPANY_FACETS: [&str; 3] = ["industry", "employees_band", "revenue_band"];
+/// Forgets every remembered search answer (the bench times searches from scratch).
+pub fn clear_search_cache() {
+    search_cache::clear();
+}
+
+/// Sizes searches as if on this machine (None: the real one). For the bench and tests.
+pub fn set_search_machine(m: Option<Machine>) {
+    *MACHINE_OVERRIDE.lock().unwrap_or_else(|e| e.into_inner()) = m;
+}
 
 // ------------------------------------------------------------------------------------------------ the AI clean-up
 
@@ -85,7 +91,7 @@ pub fn set_overlay(hook: Option<OverlayHook>) {
     *OVERLAY.lock().unwrap_or_else(|e| e.into_inner()) = hook;
 }
 
-fn overlay(model: &DirectoryModel) -> SearchOverlay {
+pub(super) fn overlay(model: &DirectoryModel) -> SearchOverlay {
     let hook = OVERLAY.lock().unwrap_or_else(|e| e.into_inner()).clone();
     hook.map(|h| h(model)).unwrap_or_default()
 }
@@ -156,7 +162,7 @@ pub fn with_conn<T>(dir: &LocalDirectory, words: &[WordQuery], f: impl Fn(&DuckC
     let model = &dir.model;
     let rows = model.search.manifest().rows;
     let people = if rows > 0 { rows } else { dir.store.manifest().totals.people };
-    dir.duck.set_everyday_limit(&everyday_limit_for(people.max(0) as u64, dir.duck.memory_limit(), total_memory()));
+    dir.duck.set_everyday_limit(&everyday_limit_for(people.max(0) as u64, dir.duck.memory_limit(), search_machine().memory));
     let once = || -> Result<T, String> {
         let c = model.connect()?;
         if let Some(path) = model.search.ready().then(|| model.search.text_path()).flatten() {
@@ -172,15 +178,46 @@ pub fn with_conn<T>(dir: &LocalDirectory, words: &[WordQuery], f: impl Fn(&DuckC
     }
 }
 
-fn text_ready(dir: &LocalDirectory) -> bool {
+/// with_conn() for interactive searches: waits its turn at the search gate (pages first; how many at once follows the
+/// Mac's size), and its query stops when `cancel` (or any of `also`) is cancelled.
+pub fn with_conn_in<T>(dir: &LocalDirectory, words: &[WordQuery], prio: Priority, cancel: Option<&Arc<Cancel>>, also: &[&Arc<Cancel>], f: impl Fn(&DuckConn) -> Result<T, String>) -> Result<T, String> {
+    let _permit = gate().enter(concurrency_for(search_machine()), prio, cancel.map(|c| &**c)).ok_or_else(|| CANCELLED.to_string())?;
+    with_conn(dir, words, |c| {
+        // Dropped before the connection: nothing interrupts a closed connection.
+        let _watch: Vec<_> = cancel.into_iter().chain(also.iter().copied()).map(|x| x.watch(c.handle())).collect();
+        if cancel.into_iter().chain(also.iter().copied()).any(|x| x.cancelled()) {
+            return Err(CANCELLED.to_string());
+        }
+        f(c)
+    })
+}
+
+pub(super) fn text_ready(dir: &LocalDirectory) -> bool {
     dir.model.search.ready() && dir.model.search.text_path().is_some()
 }
 
 /// One page of matching people (suppressed ones dropped), from a cursor; and where the next page starts.
 pub fn page(dir: &LocalDirectory, ws: &str, b: &Value, lim: usize, cursor: Option<Cursor>, sort_field: &str, dir_: &str) -> Result<(Vec<Row>, Option<Cursor>), RpcError> {
     let f = compile_filters(b, text_ready(dir), today_days());
-    let sort = sort_of(sort_field).unwrap_or_else(|| sort_of("relevance").unwrap());
     let show_flagged = b.get("person").and_then(|p| p.get("showFlagged")) == Some(&json!(true));
+    page_in(dir, ws, &f, show_flagged, lim, cursor, sort_field, dir_, Priority::Page, None)
+}
+
+/// page() for interactive searches: through the search gate, stopped when a newer search replaces it.
+#[allow(clippy::too_many_arguments)]
+fn page_in(
+    dir: &LocalDirectory,
+    ws: &str,
+    f: &Compiled,
+    show_flagged: bool,
+    lim: usize,
+    cursor: Option<Cursor>,
+    sort_field: &str,
+    dir_: &str,
+    prio: Priority,
+    cancel: Option<&Arc<Cancel>>,
+) -> Result<(Vec<Row>, Option<Cursor>), RpcError> {
+    let sort = sort_of(sort_field).unwrap_or_else(|| sort_of("relevance").unwrap());
     let base = search_base(dir, &f.words, f.needs_company || sort.company, false, show_flagged);
     let wh: String = f.conds.iter().map(|x| format!(" and ({})", x.sql)).collect();
     let mut out: Vec<Row> = vec![];
@@ -204,7 +241,7 @@ pub fn page(dir: &LocalDirectory, ws: &str, b: &Value, lim: usize, cursor: Optio
              order by {} {dir_}, id limit {batch}",
             sort.expr, sort.expr
         );
-        let got = with_conn(dir, &f.word_queries, |c| c.rows(&sql, &[]))?;
+        let got = with_conn_in(dir, &f.word_queries, prio, cancel, &[], |c| c.rows(&sql, &[]))?;
         if got.is_empty() {
             break;
         }
@@ -226,15 +263,6 @@ pub fn page(dir: &LocalDirectory, ws: &str, b: &Value, lim: usize, cursor: Optio
     }
     let next = if out.len() == lim { after } else { None };
     Ok((out, next))
-}
-
-fn has_suppressions(dir: &LocalDirectory, ws: &str) -> Result<bool, RpcError> {
-    let v = dir.pg.value(
-        "select exists (select 1 from public.outreach_platform_suppressions) or exists (select 1 from public.suppressions where workspace_id = $1) as v",
-        &[json!(ws)],
-        "v",
-    )?;
-    Ok(v == json!(true))
 }
 
 /// pagePhones(): the phone numbers of these people (one small query per page: the search table holds only has_phone).
@@ -293,110 +321,161 @@ pub fn page_others(c: &DuckConn, dir: &LocalDirectory, ids: &[i64]) -> Result<Ot
         .collect())
 }
 
-fn s(r: &Row, k: &str) -> Value {
+pub(super) fn s(r: &Row, k: &str) -> Value {
     r.get(k).cloned().unwrap_or(Value::Null)
 }
 
 // ------------------------------------------------------------------------------------------------ climbos_directory_search
 
+/// Pages and counts worked out (not served from the cache), for the tests.
+#[cfg(test)]
+pub static PAGE_RUNS: AtomicU64 = AtomicU64::new(0);
+#[cfg(test)]
+pub static COUNT_RUNS: AtomicU64 = AtomicU64::new(0);
+
+/// What a search asks for, read once from the request.
+struct Ask {
+    lim: usize,
+    field: String,
+    dir_: String,
+    cursor: Option<Cursor>,
+    first_page: bool,
+    facets: Vec<String>,
+    f: Compiled,
+    show_flagged: bool,
+    today: i64,
+    exact: bool,
+    /// The request's filters and sort, normalised (for the cache).
+    filters: String,
+}
+
+impl Ask {
+    fn of(dir: &LocalDirectory, a: &Value) -> Ask {
+        let lim = num(a.get("limit")).unwrap_or(25.0).floor().clamp(1.0, 100.0) as usize;
+        let sort = a.get("sort");
+        let field = sort.and_then(|x| x.get("field")).and_then(Value::as_str).filter(|f| sort_of(f).is_some()).unwrap_or("relevance").to_string();
+        let dir_ = match sort.and_then(|x| x.get("dir")).and_then(Value::as_str) {
+            Some(d @ ("asc" | "desc")) => d.to_string(),
+            _ => sort_of(&field).unwrap().dir.to_string(),
+        };
+        let cursor = decode_cursor(a.get("cursor")).filter(|c| c.s == field && c.d == dir_);
+        let mut facets: Vec<String> = strs(a.get("facets"), 50).into_iter().filter(|f| FACETS.contains(&f.as_str())).collect();
+        facets.sort();
+        facets.dedup();
+        let today = today_days();
+        let mut filters = a.as_object().cloned().unwrap_or_default();
+        for k in ["ws", "cursor", "limit", "facets", "parts", "session", "exact", "sort"] {
+            filters.remove(k);
+        }
+        Ask {
+            lim,
+            first_page: a.get("cursor").is_none_or(Value::is_null),
+            f: compile_filters(a, text_ready(dir), today),
+            show_flagged: a.get("person").and_then(|p| p.get("showFlagged")) == Some(&json!(true)),
+            exact: a.get("exact") == Some(&json!(true)),
+            filters: format!("{}|{today}", search_cache::canonical(&Value::Object(filters))),
+            field,
+            dir_,
+            cursor,
+            facets,
+            today,
+        }
+    }
+}
+
+/// What changes a search's answer besides the request: the Directory's files and the suppression lists.
+struct Versions {
+    directory: String,
+    suppressions: String,
+    has_suppressions: bool,
+}
+
+/// The Directory's version: its people and search files, erasures waiting, and the AI clean-up's overlay.
+pub fn directory_version(dir: &LocalDirectory) -> String {
+    let sm = dir.model.search.manifest();
+    let m = dir.store.manifest();
+    let ov = overlay(&dir.model);
+    format!(
+        "{}:{}:{}:{}:{}:{}|{}:{}:{}:{}:{}:{}|{:?}:{:?}:{:?}",
+        sm.version,
+        sm.text.is_some(),
+        sm.delta_seq,
+        sm.delta.len(),
+        sm.rows,
+        sm.updated_at,
+        m.version,
+        m.delta_seq,
+        m.delta.len(),
+        m.pending_erase.len(),
+        m.pending_erase_ids.len(),
+        m.updated_at,
+        ov.flags,
+        ov.company,
+        ov.industry
+    )
+}
+
+fn versions(dir: &LocalDirectory, ws: &str) -> Result<Versions, RpcError> {
+    let r = dir.pg.query(
+        "select (select count(*) from public.outreach_platform_suppressions)::text || ':' || coalesce((select max(created_at) from public.outreach_platform_suppressions)::text, '')
+              || ':' || (select count(*) from public.suppressions where workspace_id = $1)::text || ':' || coalesce((select max(created_at) from public.suppressions where workspace_id = $1)::text, '') as v,
+                exists (select 1 from public.outreach_platform_suppressions) or exists (select 1 from public.suppressions where workspace_id = $1) as has",
+        &[json!(ws)],
+    )?;
+    let r = r.into_iter().next().unwrap_or_default();
+    Ok(Versions { directory: directory_version(dir), suppressions: opt_str(r.get("v")).unwrap_or_default(), has_suppressions: r.get("has") == Some(&json!(true)) })
+}
+
 pub fn search(dir: &Arc<LocalDirectory>, a: &Value, caller: &Caller) -> RpcResult {
     let t0 = Instant::now();
     let ws = require_member(&dir.pg, caller, a.get("ws"))?;
-    let lim = num(a.get("limit")).unwrap_or(25.0).floor().clamp(1.0, 100.0) as usize;
-    let sort = a.get("sort");
-    let field = sort.and_then(|x| x.get("field")).and_then(Value::as_str).filter(|f| sort_of(f).is_some()).unwrap_or("relevance").to_string();
-    let dir_ = match sort.and_then(|x| x.get("dir")).and_then(Value::as_str) {
-        Some(d @ ("asc" | "desc")) => d.to_string(),
-        _ => sort_of(&field).unwrap().dir.to_string(),
+    // "page": just the people (shown first); "counts": the total, held count and facets (filled in after); both
+    // when absent (older callers).
+    let part = match a.get("parts").and_then(Value::as_str) {
+        Some("page") => "page",
+        Some("counts") => "counts",
+        _ => "all",
     };
-    let cursor = decode_cursor(a.get("cursor")).filter(|c| c.s == field && c.d == dir_);
-    let facets: Vec<String> = strs(a.get("facets"), 50).into_iter().filter(|f| FACETS.contains(&f.as_str())).collect();
-    let today = today_days();
-    let f = compile_filters(a, text_ready(dir), today);
-    let show_flagged = a.get("person").and_then(|p| p.get("showFlagged")) == Some(&json!(true));
-    let model = &dir.model;
-    // On a very large directory facet counts come from the 1% sample, scaled up and marked as estimates.
-    let sm = model.search.manifest();
-    let sampled = model.search.ready() && model.search.sample_sql().is_some() && sm.rows > SAMPLE_FACETS_ABOVE;
-    let scale = if sampled { sm.rows as f64 / (sm.sample_rows.max(1) as f64) } else { 1.0 };
-
-    // What the workspace already holds, for the first page's "new / already in your leads" counts (never paying twice).
-    let held_keys = if a.get("cursor").is_none_or(Value::is_null) { held_keys(&dir.pg, &ws)? } else { None };
-
-    // The page, the total, the held count and each facet run side by side, each on its own connection.
-    let (res, total, held, facet_rows) = std::thread::scope(|sc| {
-        let total = sc.spawn(|| -> Result<Value, RpcError> {
-            let base = search_base(dir, &f.words, f.needs_company, false, show_flagged);
-            let sql = format!("select count(*) as n from {base} where true {}", f.conds.iter().map(|x| format!(" and ({})", x.sql)).collect::<String>());
-            let r = with_conn(dir, &f.word_queries, |c| c.rows(&sql, &[]))?;
-            Ok(r.first().and_then(|r| r.get("n").cloned()).unwrap_or(json!(0)))
-        });
-        let held = sc.spawn(|| -> Result<Value, RpcError> {
-            let Some(keys) = &held_keys else { return Ok(Value::Null) };
-            let Some(held_where) = held_sql(keys) else { return Ok(json!(0)) };
-            let base = search_base(dir, &f.words, f.needs_company, false, show_flagged);
-            let sql = format!("select count(*) as n from {base} where true {} and ({held_where})", f.conds.iter().map(|x| format!(" and ({})", x.sql)).collect::<String>());
-            let r = with_conn(dir, &f.word_queries, |c| c.rows(&sql, &[]))?;
-            Ok(r.first().and_then(|r| r.get("n").cloned()).unwrap_or(json!(0)))
-        });
-        let facet_jobs: Vec<_> = facets
-            .iter()
-            .map(|fname| {
-                let (f, fname) = (&f, fname.clone());
-                sc.spawn(move || -> Result<Value, RpcError> {
-                    let others: Vec<_> = f.conds.iter().filter(|x| x.group != fname).collect();
-                    let wh: String = others.iter().map(|x| format!(" and ({})", x.sql)).collect();
-                    let fb = search_base(dir, &f.words, others.iter().any(|x| x.company) || COMPANY_FACETS.contains(&fname.as_str()), sampled, show_flagged);
-                    if fname == "time_in_role" {
-                        let sql = format!("select {} from {fb} where true{wh}", time_in_role_counts_sql(today));
-                        let r = with_conn(dir, &f.word_queries, |c| c.rows(&sql, &[]))?;
-                        let r = r.into_iter().next().unwrap_or_default();
-                        let list: Vec<Value> = TIME_IN_ROLE_PRESETS
-                            .iter()
-                            .map(|p| {
-                                let n = r.get(*p).and_then(Value::as_f64).unwrap_or(0.0);
-                                (p, if sampled { (n * scale + 0.5).floor() } else { n })
-                            })
-                            .filter(|(_, n)| *n > 0.0)
-                            .map(|(p, n)| json!({ "value": p, "count": num_json(n) }))
-                            .collect();
-                        return Ok(Value::Array(list));
-                    }
-                    let sql = format!(
-                        "select value, count(*) as count from (select {} as value from {fb} where true{wh})
-           where value is not null and value <> '' group by value order by count desc, value limit 30",
-                        facet_expr(&fname)
-                    );
-                    let got = with_conn(dir, &f.word_queries, |c| c.rows(&sql, &[]))?;
-                    Ok(Value::Array(
-                        got.into_iter()
-                            .map(|g| {
-                                if sampled {
-                                    let n = g.get("count").and_then(Value::as_f64).unwrap_or(0.0);
-                                    json!({ "value": g.get("value"), "count": num_json(((n * scale) + 0.5).floor().max(1.0)) })
-                                } else {
-                                    json!({ "value": g.get("value"), "count": g.get("count") })
-                                }
-                            })
-                            .collect(),
-                    ))
-                })
-            })
-            .collect();
-        let res = page(dir, &ws, a, lim, cursor, &field, &dir_);
-        let total = total.join().unwrap_or_else(|_| Err(RpcError::from("The total count stopped unexpectedly.".to_string())));
-        // The held count is extra: if it fails, the search still answers, without it.
-        let held = held.join().ok().and_then(Result::ok).unwrap_or(Value::Null);
-        let facet_rows: Vec<Result<Value, RpcError>> = facet_jobs.into_iter().map(|j| j.join().unwrap_or_else(|_| Err(RpcError::from("A facet count stopped unexpectedly.".to_string())))).collect();
-        (res, total, held, facet_rows)
+    // A newer request of the same screen and part stops this one's queries (the filters changed meanwhile).
+    let cancel = a.get("session").and_then(Value::as_str).filter(|s| !s.is_empty() && s.len() <= 100).map(|s| supersede(&format!("{ws}\u{1}{s}"), part));
+    let ask = Ask::of(dir, a);
+    let v = versions(dir, &ws)?;
+    let (page_out, counts_out) = std::thread::scope(|sc| {
+        let counts = (part != "page").then(|| sc.spawn(|| counts_part(dir, &ws, &ask, &v, cancel.as_ref())));
+        let page_out = (part != "counts").then(|| page_part(dir, &ws, &ask, &v, cancel.as_ref()));
+        let counts_out = counts.map(|j| j.join().unwrap_or_else(|_| Err(RpcError::from("The counts stopped unexpectedly.".to_string()))));
+        (page_out, counts_out)
     });
-    let (people, next) = res?;
-    let total = total?;
-    let mut facet_map = Map::new();
-    for (name, r) in facets.iter().zip(facet_rows) {
-        facet_map.insert(name.clone(), r?);
+    let cancelled = |e: RpcError| if cancel.as_ref().is_some_and(|c| c.cancelled()) { RpcError::new(409, "57014", CANCELLED) } else { e };
+    let mut out = Map::new();
+    if let Some(p) = page_out {
+        out.extend(p.map_err(cancelled)?);
     }
+    if let Some(c) = counts_out {
+        out.extend(c.map_err(cancelled)?);
+    }
+    out.insert("tookMs".into(), json!(t0.elapsed().as_millis() as u64));
+    Ok(Value::Object(out))
+}
 
+/// The page: the people (suppressed ones dropped), each with what the workspace has and their company.
+fn page_part(dir: &Arc<LocalDirectory>, ws: &str, ask: &Ask, v: &Versions, cancel: Option<&Arc<Cancel>>) -> Result<Map<String, Value>, RpcError> {
+    let model = &dir.model;
+    let cur = ask.cursor.as_ref().map(encode_cursor).unwrap_or_default();
+    let key = search_cache::key(&["page", ws, &ask.filters, &ask.field, &ask.dir_, &cur, &ask.lim.to_string(), &v.directory, &v.suppressions]);
+    let (people, next) = match search_cache::get(key) {
+        Some(hit) => {
+            let rows: Vec<Row> = hit["rows"].as_array().map(|a| a.iter().filter_map(|r| r.as_object().cloned()).collect()).unwrap_or_default();
+            (rows, decode_cursor(hit.get("next")))
+        }
+        None => {
+            #[cfg(test)]
+            PAGE_RUNS.fetch_add(1, Ordering::SeqCst);
+            let (rows, next) = page_in(dir, ws, &ask.f, ask.show_flagged, ask.lim, ask.cursor.clone(), &ask.field, &ask.dir_, Priority::Page, cancel)?;
+            search_cache::put(key, json!({ "rows": rows, "next": next.as_ref().map(encode_cursor) }));
+            (rows, next)
+        }
+    };
     // What the workspace already has, and the people's companies.
     let ids: Vec<i64> = people.iter().filter_map(|p| p.get("id").and_then(Value::as_i64)).collect();
     let emails: Vec<String> = people.iter().filter_map(|p| opt_str(p.get("email"))).collect();
@@ -527,20 +606,182 @@ pub fn search(dir: &Arc<LocalDirectory>, a: &Value, caller: &Caller) -> RpcResul
         })
         .collect();
 
+    let mut out = Map::new();
+    out.insert("people".into(), Value::Array(list));
+    out.insert("nextCursor".into(), json!(next.as_ref().map(encode_cursor)));
+    Ok(out)
+}
+
+/// The counts: the total (exact, or estimated from the 1% sample on a small Mac or when counting is slow), how many
+/// are already leads, and each facet asked for, in as few scans as possible.
+fn counts_part(dir: &Arc<LocalDirectory>, ws: &str, ask: &Ask, v: &Versions, cancel: Option<&Arc<Cancel>>) -> Result<Map<String, Value>, RpcError> {
+    // What the workspace already holds, for the first page's "new / already in your leads" counts (never paying twice).
+    let held_keys = if ask.first_page { held_keys(&dir.pg, ws)? } else { None };
+    let held_version = held_keys.as_ref().map(|k| format!("{:x}", search_cache::key(&[&format!("{:?}", k.ids), &k.emails.join(",")]))).unwrap_or_else(|| "-".into());
+    let small = is_small(search_machine());
+    let key = search_cache::key(&["counts", ws, &ask.filters, &ask.facets.join(","), &ask.exact.to_string(), &small.to_string(), &v.directory, &held_version]);
+    let counted = match search_cache::get(key) {
+        Some(hit) => hit,
+        None => {
+            #[cfg(test)]
+            COUNT_RUNS.fetch_add(1, Ordering::SeqCst);
+            let c = count_all(dir, ask, held_keys.as_ref(), small, cancel)?;
+            search_cache::put(key, c.clone());
+            c
+        }
+    };
+    let mut out = counted.as_object().cloned().unwrap_or_default();
+    let sampled = out.get("totalSampled") == Some(&json!(true));
+    // Suppressed people are dropped page by page, so the count can be a little high when suppression lists exist;
+    // a total from the sample is an estimate too.
+    out.insert("totalIsEstimate".into(), json!(v.has_suppressions || sampled));
+    Ok(out)
+}
+
+/// How a search's total is counted.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TotalPlan {
+    /// In the facets' scan of every row (exact).
+    pub fold_full: bool,
+    /// The sample's count (the estimate, or the fallback of a slow exact count).
+    pub sample_total: bool,
+    /// An exact count of its own (the facets read the sample).
+    pub exact_alone: bool,
+    /// Give up on the exact count after this long (big Macs; the estimate shows, with "Exact count").
+    pub deadline: Option<Duration>,
+}
+
+/// The total: from the 1% sample on a small Mac (labelled an estimate); exactly on a big one, unless that takes
+/// longer than SLOW_COUNT; always exactly when asked (`exact`) or when there's no sample (small directories).
+pub fn total_plan(sample_ok: bool, sampled_facets: bool, small: bool, exact: bool) -> TotalPlan {
+    let estimate = sample_ok && !exact && small;
+    let deadline = (sample_ok && !exact && !small && sampled_facets).then_some(SLOW_COUNT);
+    TotalPlan { fold_full: !sampled_facets && !estimate, sample_total: estimate || deadline.is_some(), exact_alone: sampled_facets && !estimate, deadline }
+}
+
+/// Above this long, an exact total on a big Mac gives way to the sample's estimate (with "Exact count" to wait for it).
+pub const SLOW_COUNT: Duration = Duration::from_millis(2_000);
+
+fn count_all(dir: &Arc<LocalDirectory>, ask: &Ask, held: Option<&HeldKeys>, small: bool, cancel: Option<&Arc<Cancel>>) -> Result<Value, RpcError> {
+    let model = &dir.model;
+    let f = &ask.f;
+    let sm = model.search.manifest();
+    let sample_ok = model.search.ready() && model.search.sample_sql().is_some() && sm.sample_rows > 0;
+    let scale = if sample_ok { sm.rows as f64 / (sm.sample_rows.max(1) as f64) } else { 1.0 };
+    // On a very large directory facet counts come from the 1% sample, scaled up and marked as estimates.
+    let sampled_facets = sample_ok && sm.rows > SAMPLE_FACETS_ABOVE;
+    let plan = total_plan(sample_ok, sampled_facets, small, ask.exact);
+    let deadline = plan.deadline;
+    let mut scans: Vec<(search_counts::Batch, bool)> = search_counts::batches(&f.conds, &ask.facets, false).into_iter().map(|b| (b, sampled_facets)).collect();
+    let all: Vec<usize> = (0..f.conds.len()).collect();
+    let mut add_total = |sample: bool| {
+        if let Some(s) = scans.iter_mut().find(|(b, s)| b.keep == all && *s == sample) {
+            s.0.total = true;
+        } else {
+            scans.push((search_counts::Batch { keep: all.clone(), facets: vec![], total: true }, sample));
+        }
+    };
+    if plan.fold_full {
+        add_total(false);
+    }
+    if plan.sample_total {
+        add_total(true);
+    }
+    let exact_alone = plan.exact_alone;
+    let base_of = |company: bool, sample: bool| search_base(dir, &f.words, company, sample, ask.show_flagged);
+    let (scanned, exact, held_n) = std::thread::scope(|sc| {
+        let jobs: Vec<_> = scans
+            .iter()
+            .map(|(b, sample)| {
+                let (b, sample) = (b.clone(), *sample);
+                sc.spawn(move || -> Result<(search_counts::Scanned, bool), RpcError> {
+                    let sql = search_counts::scan_sql(&base_of(b.needs_company(&f.conds), sample), &b.where_sql(&f.conds), &b.facets, b.total, ask.today);
+                    let rows = with_conn_in(dir, &f.word_queries, Priority::Counts, cancel, &[], |c| c.rows(&sql, &[]))?;
+                    Ok((search_counts::read_scan(&rows, &b.facets, sample.then_some(scale)), sample))
+                })
+            })
+            .collect();
+        let exact = exact_alone.then(|| {
+            sc.spawn(move || -> Result<Option<f64>, RpcError> {
+                let sql = format!("select count(*) as n from {} where true{}", base_of(f.needs_company, false), f.conds.iter().map(|x| format!(" and ({})", x.sql)).collect::<String>());
+                count_within(dir, &f.word_queries, &sql, cancel, deadline)
+            })
+        });
+        let held_n = held.map(|k| sc.spawn(move || held_count(dir, k, f, ask.show_flagged, cancel)));
+        let scanned: Vec<Result<(search_counts::Scanned, bool), RpcError>> = jobs.into_iter().map(|j| j.join().unwrap_or_else(|_| Err(RpcError::from("A count stopped unexpectedly.".to_string())))).collect();
+        let exact = exact.map(|j| j.join().unwrap_or_else(|_| Err(RpcError::from("The total count stopped unexpectedly.".to_string()))));
+        // The held count is extra: if it fails, the search still answers, without it.
+        let held_n = held_n.map(|j| j.join().ok().and_then(Result::ok).unwrap_or(Value::Null));
+        (scanned, exact, held_n)
+    });
+    let mut facets = Map::new();
+    let (mut full_total, mut sample_total) = (None, None);
+    for r in scanned {
+        let (s, sample) = r?;
+        facets.extend(s.facets);
+        if let Some(n) = s.total {
+            if sample {
+                sample_total = Some(n);
+            } else {
+                full_total = Some(n);
+            }
+        }
+    }
+    if let Some(e) = exact {
+        if let Some(n) = e? {
+            full_total = Some(n);
+        }
+    }
+    let (total, total_sampled) = match (full_total, sample_total.and_then(|n| search_counts::estimate(n, scale))) {
+        (Some(n), _) => (n, false),
+        (None, Some(est)) => (est, true),
+        // Too few in the sample to estimate (or the estimate wasn't asked for): count exactly.
+        (None, None) => {
+            let sql = format!("select count(*) as n from {} where true{}", base_of(f.needs_company, false), f.conds.iter().map(|x| format!(" and ({})", x.sql)).collect::<String>());
+            (count_within(dir, &f.word_queries, &sql, cancel, None)?.unwrap_or(0.0), false)
+        }
+    };
+    let mut ordered = Map::new();
+    for name in &ask.facets {
+        if let Some(v) = facets.remove(name) {
+            ordered.insert(name.clone(), v);
+        }
+    }
     Ok(json!({
-        "total": total,
-        // Suppressed people are dropped page by page, so the count can be a little high when suppression lists exist.
-        "totalIsEstimate": has_suppressions(dir, &ws)?,
+        "total": num_json(total),
+        // The total came from the 1% sample (rounded): "Exact count" asks again with exact.
+        "totalSampled": total_sampled,
         // Of the total, how many the workspace already has as leads (by Directory id or email): the rest are new.
         // Null on later pages, or when the workspace holds more than HELD_MAX leads (too many to count quickly).
-        "held": held,
-        "people": list,
-        "facets": facet_map,
+        "held": held_n.unwrap_or(Value::Null),
+        "facets": ordered,
         // Facet counts from the sample on very large directories (rounded estimates).
-        "facetsAreEstimates": sampled,
-        "nextCursor": next.as_ref().map(encode_cursor),
-        "tookMs": t0.elapsed().as_millis() as u64,
+        "facetsAreEstimates": sampled_facets && !ask.facets.is_empty(),
     }))
+}
+
+/// A count, or None when it took longer than `deadline` (stopped then).
+fn count_within(dir: &LocalDirectory, words: &[WordQuery], sql: &str, cancel: Option<&Arc<Cancel>>, deadline: Option<Duration>) -> Result<Option<f64>, RpcError> {
+    let Some(d) = deadline else {
+        let r = with_conn_in(dir, words, Priority::Counts, cancel, &[], |c| c.rows(sql, &[]))?;
+        return Ok(Some(r.first().and_then(|r| r.get("n")).and_then(Value::as_f64).unwrap_or(0.0)));
+    };
+    let mine = Cancel::new();
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::scope(|sc| {
+        let m = mine.clone();
+        sc.spawn(move || {
+            let r = with_conn_in(dir, words, Priority::Counts, cancel, &[&m], |c| c.rows(sql, &[]));
+            let _ = tx.send(r);
+        });
+        match rx.recv_timeout(d) {
+            Ok(r) => Ok(Some(r?.first().and_then(|r| r.get("n")).and_then(Value::as_f64).unwrap_or(0.0))),
+            Err(_) => {
+                mine.cancel();
+                Ok(None)
+            }
+        }
+    })
 }
 
 // ------------------------------------------------------------------------------------------------ held (already leads)
@@ -582,6 +823,52 @@ pub fn held_sql(k: &HeldKeys) -> Option<String> {
         parts.push(format!("lower(email) in ({})", k.emails.iter().map(|e| lit(e)).collect::<Vec<_>>().join(", ")));
     }
     (!parts.is_empty()).then(|| parts.join(" or "))
+}
+
+/// How many of the search's matches the workspace already holds. The held people's search rows are copied once into a
+/// small file (per set of leads and Directory version), so each search counts them there instead of scanning every row.
+fn held_count(dir: &LocalDirectory, k: &HeldKeys, f: &Compiled, show_flagged: bool, cancel: Option<&Arc<Cancel>>) -> Result<Value, RpcError> {
+    let Some(held_where) = held_sql(k) else { return Ok(json!(0)) };
+    let wh: String = f.conds.iter().map(|x| format!(" and ({})", x.sql)).collect();
+    let snap = held_snapshot(dir, k, &held_where, show_flagged, cancel);
+    let sql = match &snap {
+        Ok(file) => format!("select count(*) as n from read_parquet({}) where true{wh}", climbos_directory::local::sql::lit_path(file)),
+        // No file (a full disk, say): the scan it saves.
+        Err(_) => format!("select count(*) as n from {} where true{wh} and ({held_where})", search_base(dir, &f.words, f.needs_company, false, show_flagged)),
+    };
+    let r = with_conn_in(dir, &f.word_queries, Priority::Counts, cancel, &[], |c| c.rows(&sql, &[]))?;
+    Ok(r.first().and_then(|r| r.get("n").cloned()).unwrap_or(json!(0)))
+}
+
+/// The file of the held people's search rows (made when missing), named after the leads and the Directory's version.
+fn held_snapshot(dir: &LocalDirectory, k: &HeldKeys, held_where: &str, show_flagged: bool, cancel: Option<&Arc<Cancel>>) -> Result<std::path::PathBuf, String> {
+    let folder = dir.root.join("tmp").join("search-held");
+    let name = format!("{:016x}.parquet", search_cache::key(&[&format!("{:?}", k.ids), &k.emails.join(","), &directory_version(dir), &show_flagged.to_string()]));
+    let file = folder.join(&name);
+    if file.exists() {
+        return Ok(file);
+    }
+    std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+    let tmp = folder.join(format!("{name}.{}.tmp", std::process::id()));
+    let sql = format!(
+        "copy (select * from {} where {held_where}) to {} (format parquet)",
+        search_base(dir, &[], true, false, show_flagged),
+        climbos_directory::local::sql::lit_path(&tmp)
+    );
+    if let Err(e) = with_conn_in(dir, &[], Priority::Counts, cancel, &[], |c| c.run(&sql)).and_then(|_| std::fs::rename(&tmp, &file).map_err(|e| e.to_string())) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(e);
+    }
+    // Keep the newest few (other workspaces, the version before).
+    if let Ok(rd) = std::fs::read_dir(&folder) {
+        let mut files: Vec<(std::time::SystemTime, std::path::PathBuf)> =
+            rd.filter_map(Result::ok).filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path()))).filter(|(_, p)| p.extension().is_some_and(|x| x == "parquet")).collect();
+        files.sort_by_key(|f| std::cmp::Reverse(f.0));
+        for (_, p) in files.into_iter().skip(8) {
+            let _ = std::fs::remove_file(p);
+        }
+    }
+    Ok(file)
 }
 
 // ------------------------------------------------------------------------------------------------ add matching
