@@ -154,6 +154,13 @@ fn searches_filters_facets_sorts_and_pages() {
     assert_eq!(s(json!({ "person": { "states": ["US:CO"] } })), v(&["Dee Dale", "Eve Elm"]));
     assert_eq!(s(json!({ "person": { "cities": ["AU:NSW:Sydney", "Denver"] } })), v(&["Dee Dale", "Eve Elm", "Hal Hazel", "Ivy Ivy"]));
     assert_eq!(s(json!({ "person": { "hasPhone": true } })), v(&["Amy Ash"]));
+    // Can reach: each way ticked must be there (all of them, not any).
+    assert_eq!(s(json!({ "person": { "hasLinkedin": true } })), v(&["Amy Ash"]));
+    assert_eq!(s(json!({ "person": { "hasEmail": true, "hasPhone": true, "hasLinkedin": true } })), v(&["Amy Ash"]));
+    assert_eq!(s(json!({ "person": { "hasPhone": true, "hasLinkedin": false } })), Vec::<String>::new());
+    let everyone = s(json!({}));
+    assert_eq!(s(json!({ "person": { "hasEmail": true } })), everyone);
+    assert_eq!(s(json!({ "person": { "hasLinkedin": false } })), everyone.iter().filter(|n| *n != "Amy Ash").cloned().collect::<Vec<_>>());
     assert_eq!(s(json!({ "person": { "hasWorkEmail": false } })), v(&["Gus Gum"]));
     assert_eq!(s(json!({ "person": { "personalEmailOnly": true } })), v(&["Gus Gum"]));
     assert_eq!(s(json!({ "company": { "industries": { "include": ["financial services"] } } })), v(&["Hal Hazel", "Ivy Ivy"]));
