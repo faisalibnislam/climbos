@@ -460,3 +460,46 @@ fn held_condition_lists_ids_and_emails() {
     assert_eq!(held_sql(&HeldKeys { ids: vec![3, 9], emails: vec![] }).unwrap(), "id in (3, 9)");
     assert_eq!(held_sql(&HeldKeys { ids: vec![3], emails: vec!["o'neil@x.io".into()] }).unwrap(), "id in (3) or lower(email) in ('o''neil@x.io')");
 }
+
+#[test]
+fn findings_saved_during_an_import_show_on_the_page_at_once() {
+    let Some((e, _g)) = setup("pending") else { return };
+    let amy_id = e.id_of("amy@alpha.io");
+    let link = "https://www.linkedin.com/in/amy-ash";
+    // An import holds the directory: Enrich saves its finding and can't fold it in.
+    let store = e.dir.store.clone();
+    let (held_tx, held_rx) = std::sync::mpsc::channel();
+    let (go_tx, go_rx) = std::sync::mpsc::channel::<()>();
+    let t = std::thread::spawn(move || {
+        store.with_lock(|| {
+            held_tx.send(()).unwrap();
+            go_rx.recv().unwrap();
+        })
+    });
+    held_rx.recv().unwrap();
+    e.dir
+        .model
+        .add_changes(&[super::super::merged::ChangeInput {
+            record_key: "e:amy@alpha.io".into(),
+            person_id: Some(amy_id),
+            kind: "finding".into(),
+            field: Some("linkedin_url".into()),
+            value: Some(link.into()),
+            source: "web".into(),
+            confidence: Some(0.9),
+            ..Default::default()
+        }])
+        .unwrap();
+    assert!(e.dir.model.apply_pending_now(None).unwrap().is_none(), "the fold waits for the import");
+    // The page and the person show it anyway.
+    let r = search(&e, json!({ "ids": [amy_id], "limit": 1 }));
+    assert_eq!(r["people"][0]["linkedin_url"], json!(link));
+    assert_eq!(r["people"][0]["has_linkedin"], json!(true));
+    assert_eq!(e.dir.model.person(amy_id).unwrap().unwrap()["linkedin_url"], json!(link));
+    go_tx.send(()).unwrap();
+    t.join().unwrap();
+    // After the import the fold applies it for good.
+    e.dir.model.apply_pending(None, None, None).unwrap();
+    let r = search(&e, json!({ "ids": [amy_id], "limit": 1 }));
+    assert_eq!(r["people"][0]["linkedin_url"], json!(link));
+}

@@ -2204,6 +2204,16 @@ impl DirectoryModel {
            where record_type = 'person' and (record_key = any($1::text[]) or person_id = $2) order by made_at desc limit 200",
             &[json!(keys), json!(id)],
         )?;
+        // Changes saved but not folded in yet (an import holds the directory, apply_pending_now): shown at once, as the
+        // run said (owner rule: results show everywhere at once). A person's edit wins; a finding fills an empty field.
+        let pending = self.pg.query(
+            "select c.kind, c.field, c.value from public.directory_changes c
+           where c.record_type = 'person' and (c.record_key = any($1::text[]) or c.person_id = $2) and c.kind in ('edit', 'finding') and c.field is not null
+             and not exists (select 1 from climbos_local.directory_applied a where a.change_id = c.id)
+           order by c.made_at",
+            &[json!(keys), json!(id)],
+        )?;
+        overlay_pending(&mut p, &pending);
         let datasets: HashMap<String, String> = self
             .pg
             .query("select id::text, name from public.directory_datasets", &[])?
@@ -2247,6 +2257,36 @@ impl DirectoryModel {
         Ok(Some(p))
     }
 
+    /// overlay_pending() on a page of people (by person id): change rows saved but not folded in yet.
+    pub fn overlay_pending_rows(&self, people: &mut [Row]) -> Result<(), String> {
+        let ids: Vec<i64> = people.iter().filter_map(|p| i(p, "id")).collect();
+        if ids.is_empty() {
+            return Ok(());
+        }
+        let rows = self.pg.query(
+            "select c.person_id::bigint as person_id, c.kind, c.field, c.value from public.directory_changes c
+           where c.record_type = 'person' and c.person_id = any($1::bigint[]) and c.kind in ('edit', 'finding') and c.field is not null
+             and not exists (select 1 from climbos_local.directory_applied a where a.change_id = c.id)
+           order by c.made_at",
+            &[json!(ids)],
+        )?;
+        if rows.is_empty() {
+            return Ok(());
+        }
+        let mut by_id: HashMap<i64, Vec<Row>> = HashMap::new();
+        for r in rows {
+            if let Some(id) = i(&r, "person_id") {
+                by_id.entry(id).or_default().push(r);
+            }
+        }
+        for p in people.iter_mut() {
+            if let Some(pend) = i(p, "id").and_then(|id| by_id.get(&id)) {
+                overlay_pending(p, pend);
+            }
+        }
+        Ok(())
+    }
+
     /// The DuckDB-side people relation everyone may see (the store's visible_sql()).
     pub fn people_sql(&self) -> String {
         self.store.visible_sql()
@@ -2256,6 +2296,43 @@ impl DirectoryModel {
     pub fn prov_type() -> &'static str {
         prov_type()
     }
+}
+
+/// Text fields a pending change may show before it's folded in.
+const OVERLAY_FIELDS: [&str; 15] =
+    ["email", "full_name", "first_name", "last_name", "title", "company_name", "company_domain", "website", "phone", "linkedin_url", "city", "state", "country", "seniority", "department"];
+
+/// Puts pending change rows (oldest first) on a person as it's shown, and lists them in `pending_fields`.
+fn overlay_pending(p: &mut Row, pending: &[Row]) {
+    let mut fields: Vec<String> = vec![];
+    for r in pending {
+        let (Some(f), Some(v)) = (s(r, "field"), s(r, "value")) else { continue };
+        if f == EMAIL_VERDICT_FIELD {
+            let email = s(p, "email").unwrap_or_default().to_lowercase();
+            if let Some((e, status)) = v.split_once('|') {
+                if !email.is_empty() && e == email {
+                    p.insert("email_status".into(), json!(status));
+                    fields.push("email_status".into());
+                }
+            }
+            continue;
+        }
+        if !OVERLAY_FIELDS.contains(&f.as_str()) || v.trim().is_empty() {
+            continue;
+        }
+        let empty = match p.get(&f) {
+            None | Some(Value::Null) => true,
+            Some(Value::String(x)) => x.trim().is_empty(),
+            _ => false,
+        };
+        if s(r, "kind").as_deref() == Some("edit") || empty {
+            p.insert(f.clone(), json!(v));
+            fields.push(f);
+        }
+    }
+    fields.sort();
+    fields.dedup();
+    p.insert("pending_fields".into(), json!(fields));
 }
 
 fn pct(q: QueryProgress) -> String {
@@ -2304,4 +2381,33 @@ fn add_changes_with(query: QueryFn, changes: &[ChangeInput]) -> Result<Vec<Strin
         ids.extend(r.iter().filter_map(|x| s(x, "id")));
     }
     Ok(ids)
+}
+
+#[cfg(test)]
+mod overlay_tests {
+    use super::*;
+
+    fn row(v: Value) -> Row {
+        v.as_object().unwrap().clone()
+    }
+
+    #[test]
+    fn pending_findings_show_on_the_person_before_they_are_folded_in() {
+        let mut p = row(json!({ "email": "Michael.Jones@boeing.com", "email_status": "unverified", "linkedin_url": null, "title": "Manager", "phone": "" }));
+        let pending = vec![
+            row(json!({ "kind": "finding", "field": "linkedin_url", "value": "https://www.linkedin.com/in/mj" })),
+            row(json!({ "kind": "finding", "field": EMAIL_VERDICT_FIELD, "value": "michael.jones@boeing.com|catch_all" })),
+            // A finding doesn't replace what's there; a person's edit does.
+            row(json!({ "kind": "finding", "field": "title", "value": "Engineer" })),
+            row(json!({ "kind": "edit", "field": "phone", "value": "+1 206 555 0100" })),
+            row(json!({ "kind": "finding", "field": "job_start_date", "value": "2020-01-01" })),
+        ];
+        overlay_pending(&mut p, &pending);
+        assert_eq!(p["linkedin_url"], json!("https://www.linkedin.com/in/mj"));
+        assert_eq!(p["email_status"], json!("catch_all"));
+        assert_eq!(p["title"], json!("Manager"));
+        assert_eq!(p["phone"], json!("+1 206 555 0100"));
+        assert!(p.get("job_start_date").is_none());
+        assert_eq!(p["pending_fields"], json!(["email_status", "linkedin_url", "phone"]));
+    }
 }

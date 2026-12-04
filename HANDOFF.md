@@ -2,6 +2,7 @@
 
 Read this first if you are picking the project up. Keep it current: after every change, update "Current state", "Next steps" and "Change log", and commit it.
 
+Last updated: 2026-12-04 (after 1.5.05, not released: findings saved during an import show on the person and in Find at once)
 Last updated: 2026-12-04 (after 1.5.04, not released: Enrich and other one-person changes no longer wait for a running Directory import; embeddings in batches of 1,024; open-file limit raised to 10,240)
 Last updated: 2026-12-04 (two fixes on native/1.5, not released: the Directory's split by country 16 countries at a time, and the compute monitor no longer waiting on itself)
 Last updated: 2026-12-03 (the December audit leftovers on `dec-leftovers`, UX audit 1.5 finding 18: Filters popover under its button, chips for merge fields and word choices in the sequence editor, proper-case addresses in Find, the campaign name as the page title)
@@ -62,6 +63,8 @@ climbOS is an open-source growth and marketing stack for small businesses, run a
 - Never commit secrets, customer data or private notes. The repository holds Font Awesome Pro icon paths (`apps/web/src/components/icons.tsx`), licensed to the owner: never publish them; if the repository goes public again, take the icons out first.
 
 ## Current state
+
+**After 1.5.05 (2026-12-04, not released):** in 1.5.05 an Enrich during an import said "LinkedIn saved", but the person still showed No LinkedIn until the import ended, against the owner's rule that results show everywhere at once. `overlay_pending` (merged.rs) puts change rows that aren't folded in yet onto the person as shown: a person's edit wins, a finding fills an empty text field, an `email_verdict` sets `email_status` for the same address; the overlaid fields are listed in `pending_fields`. Used by `person()` and, through `overlay_pending_rows`, by every search page (the Find sheet reads from search). Tests: `overlay_tests`, `findings_saved_during_an_import_show_on_the_page_at_once`.
 
 **After 1.5.04 (2026-12-04, not released):** three fixes on `native/1.5`.
 - **Enrich waited for an import:** a one-person Enrich stayed at "Saving findings" while the Apollo import held the store lock, and after 30 minutes the dialog said "The background worker may be offline". `MergedModel::apply_pending_now` (with `DirectoryStore::try_with_lock`) folds change rows in only if the lock is free; otherwise the automatic fold applies them once the import ends. Used by enrich_now (result `saved_note`, shown in the run summary), bulk enrich, LinkedIn review, merge decisions and admin edits. `use-job-request.ts` no longer gives up on a running job; only a job still not started after 5 minutes is reported, in plain words. Test: `try_with_lock_does_not_wait_for_an_import`.
@@ -862,7 +865,7 @@ Accounts: Supabase organisation climbOS (Free plan). Google Cloud project `climb
 
 ## Next steps
 
-- **Release these three fixes** (1.5.05) when the owner says so.
+- **Release the pending-findings overlay** (1.5.06) when the owner says so.
 
 - **Release these two fixes** (1.5.04). Then on the owner's Mac: quit and reopen climbOS (the running 1.5.03 is deadlocked), and Retry the Apollo US 2018 import. The failed attempt left `directory/people/v18.countries` (1.4 GB), which the next write removes.
 
@@ -1044,6 +1047,7 @@ Still to build:
 
 ## Change log
 
+- 2026-12-04: findings saved while an import holds the directory show on the person and in search at once (`overlay_pending`, `overlay_pending_rows`).
 - 2026-12-04: one-person Directory changes don't wait for an import (`apply_pending_now`, `try_with_lock`); job dialogs follow running jobs to the end; embeddings in batches of 1,024; open-file soft limit 10,240.
 - 2026-12-04: `write_version` splits by country 16 at a time through `partitioned_copy` (the 137M-person import's 70 GB spill); compute monitor emits without its lock (deadlock: Enrich stuck at Saving findings, boost, ranks-auto and dup-ai blocked).
 - 2026-12-03: merged dec-leftovers and competitor-ideas into native/1.5 (not released). Migrations 20261225200000 run_notifications, 20261225200100 person_label_wins, 20261225200200 campaign_test_send.

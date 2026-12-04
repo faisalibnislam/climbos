@@ -465,6 +465,11 @@ pub fn search(dir: &Arc<LocalDirectory>, a: &Value, caller: &Caller) -> RpcResul
         with_conn(dir, &[], |c| c.rows(&sql, &[]))?
     };
     let companies: HashMap<String, Row> = company_rows.into_iter().map(|co| (js_str(co.get("key")), co)).collect();
+    // Findings saved while an import held the directory show on the page at once (merged.rs overlay_pending).
+    let mut people = people;
+    if !ids.is_empty() {
+        model.overlay_pending_rows(&mut people)?;
+    }
 
     let list: Vec<Value> = people
         .iter()
