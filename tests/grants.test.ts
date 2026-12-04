@@ -104,6 +104,8 @@ const AUTHENTICATED = [
   "undo_merge",
   // People basics: edit a person, Never contact, Add person's duplicate check (20261226200000_person_basics.sql).
   "find_people", "person_contact_state", "set_person_never_contact", "update_person",
+  // People lists and the tables' column choice (20261226400000_lists_and_tables.sql).
+  "add_people_to_list", "lead_list_people_counts", "remove_people_from_list", "set_my_table_columns", "undo_people_list_removal",
 ];
 
 const ANON = ["follow_link", "get_published_page", "get_published_page_footer", "record_page_view", "request_demo"];
