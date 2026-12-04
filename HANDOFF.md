@@ -2,6 +2,7 @@
 
 Read this first if you are picking the project up. Keep it current: after every change, update "Current state", "Next steps" and "Change log", and commit it.
 
+Last updated: 2026-12-04 (after 1.5.06, not released: full speed for jobs the owner starts, boost memory 20 GB, faster Directory write step, Core ML tried and kept off)
 Last updated: 2026-12-04 (after 1.5.05, not released: findings saved during an import show on the person and in Find at once)
 Last updated: 2026-12-04 (after 1.5.04, not released: Enrich and other one-person changes no longer wait for a running Directory import; embeddings in batches of 1,024; open-file limit raised to 10,240)
 Last updated: 2026-12-04 (two fixes on native/1.5, not released: the Directory's split by country 16 countries at a time, and the compute monitor no longer waiting on itself)
@@ -63,6 +64,12 @@ climbOS is an open-source growth and marketing stack for small businesses, run a
 - Never commit secrets, customer data or private notes. The repository holds Font Awesome Pro icon paths (`apps/web/src/components/icons.tsx`), licensed to the owner: never publish them; if the repository goes public again, take the icons out first.
 
 ## Current state
+
+**After 1.5.06 (2026-12-04, not released):** the owner asked for "all 4" speed-ups, "full speed for jobs I start".
+- **Full speed for started jobs:** the job runner (api/jobs.rs) takes `boost::governor().started()` for every `activity::PERSON_STARTED_KINDS` job. While it runs, heavy work gets `limits_for_started`: every core but four for DuckDB (14 on the owner's 18-core Mac), boost memory, 8 model threads, even while the Mac is in use or on battery. Low Power Mode, heat (serious/critical) and Macs under 16 GB keep everyday limits; an idle plugged-in Mac still gets the 16-thread boost. Background work keeps the old idle rule. Tests: `jobs_the_person_started_run_at_full_speed_while_the_mac_is_in_use`, `a_started_job_holds_full_speed_until_it_ends`.
+- **Boost memory:** 5/12 of memory, at most 24 GB (20 GB on 48 GB, was 12 GB).
+- **Faster write step** (merged `speed-write`): parallel country splits and leaf sorts (`sql::in_parallel`, up to 4 connections), lz4_raw intermediates. Bench 57 s -> 30 s. Not yet timed on the real 137M import.
+- **Core ML** (merged `speed-coreml`): available but off (`CLIMBOS_MODELS_COREML=1`); 22x slower for e5, no GLiNER entities, vectors miss the 0.999 bar.
 
 **After 1.5.05 (2026-12-04, not released):** in 1.5.05 an Enrich during an import said "LinkedIn saved", but the person still showed No LinkedIn until the import ended, against the owner's rule that results show everywhere at once. `overlay_pending` (merged.rs) puts change rows that aren't folded in yet onto the person as shown: a person's edit wins, a finding fills an empty text field, an `email_verdict` sets `email_status` for the same address; the overlaid fields are listed in `pending_fields`. Used by `person()` and, through `overlay_pending_rows`, by every search page (the Find sheet reads from search). Tests: `overlay_tests`, `findings_saved_during_an_import_show_on_the_page_at_once`.
 
@@ -866,7 +873,7 @@ Accounts: Supabase organisation climbOS (Free plan). Google Cloud project `climb
 
 ## Next steps
 
-- **`speed-write`:** review and merge (parallel `write_version`, lz4_raw intermediates). Then time the next big import's "write a version" step on the owner's Mac against 11m25s for 137.4M people, and watch free disk while it runs (intermediates about 1.6x their zstd size).
+- **Release 1.5.07** (full speed, boost memory, faster write step) when the owner says so. Then time the next big import's "write a version" step on the owner's Mac against 11m25s for 137.4M people, and watch free disk while it runs (intermediates about 1.6x their zstd size).
 
 - **Release the pending-findings overlay** (1.5.06) when the owner says so.
 
@@ -1050,6 +1057,7 @@ Still to build:
 
 ## Change log
 
+- 2026-12-04: jobs the person starts run at full speed (`BoostGovernor::started`, `limits_for_started`, `profile_for_job`), even while the Mac is in use; boost memory 5/12 of RAM, at most 24 GB. `speed-coreml` and `speed-write` merged.
 - 2026-12-04 (speed-coreml): Core ML tried for e5 and GLiNER and kept off. `ort` `coreml` feature on macOS (same prebuilt +coreml ONNX Runtime, no download); `models::open_session` tries Core ML (MLProgram, compute units All, compiled cache in a `coreml` folder beside model.onnx) then falls back to the CPU, logged once. Default CPU: on the M5 Pro Core ML was 20x slower on e5 (28 s vs 1.3 s per 1,000 texts), cosine to CPU vectors 0.9966 avg / 0.9918 min, and GLiNER found no entities (1,185 on the CPU) at 28x the time. `CLIMBOS_MODELS_COREML=1` opts in, `CLIMBOS_MODELS_CPU=1` forces CPU. Benchmark: `src/models/accel_bench.rs` (ignored; `CLIMBOS_BENCH_MODELS`).
 - 2026-12-04: `write_version` splits countries into blocks, sorts leaves and splits country groups 4 at a time on their own connections, with lz4_raw intermediates (6M-person bench 57 s → 30 s).
 - 2026-12-04: findings saved while an import holds the directory show on the person and in search at once (`overlay_pending`, `overlay_pending_rows`).
