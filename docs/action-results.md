@@ -91,3 +91,11 @@ Every action that changes data, checked in the Mac window. "OK" means it already
 
 - The Directory enrich job's batching, memory and resume (`fix/directory-enrich-memory`), Admin › Directory's design (`feat/directory-admin-ui`), right-click menus and the copy and open-link component (`feat/app-feel`), and Admin › Local AI models (`fix/model-downloads`). This work touched only how results are applied, stored and shown, and the single-person path.
 - The web (Next.js) build gets the same fixes where the code is shared. Sync, the window's settle wait and the sync icon are Mac only.
+
+## People basics (2026-12-04)
+
+- **Edit a person** (`savePersonField`): the field's "Saved" shows after the database stored it; `refresh()` updates the person page, People and the company's People tab at once. A refused value shows the database's reason ("Ben Ode already has that email.").
+- **Notes** (`addNote`, `editNote`, `deleteNote`): the list on the person page and the company History tab refresh at once; editing or deleting someone else's note says why it can't.
+- **Never contact** (`setNeverContact`): the card shows the stored state returned by `set_person_never_contact()`, not a guess.
+- **Add person** (`createPerson`): opens the new person's page; a duplicate is offered instead of being added twice.
+

@@ -7,7 +7,9 @@ import { Pill, Section } from "@/components/ui";
 import { formatDateTime } from "@/lib/format";
 import { NOT_AVAILABLE, OPPORTUNITY_STATUS_LABEL, SIGNAL_STATUS_LABEL } from "@/lib/intel";
 import { mustRows } from "@/lib/must";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, currentUser } from "@/lib/supabase/server";
+import { workspaceBySlug } from "@/lib/workspaces";
+import { NoteRow } from "@/components/leads/notes-panel";
 import { personName, type Person } from "@/lib/user-settings";
 import { CompanyNoteForm } from "./company-forms";
 import { TRIGGER_LABEL, sourceLabel, tabHref, type TabProps } from "./company-shared";
@@ -62,8 +64,8 @@ function oppChangeText(h: OppChange, names: Map<string, string>): string {
 
 export async function HistoryTab({ slug, workspaceId, c, canEdit, base }: TabProps) {
   const supabase = await createClient();
-  const [timelineRes, runsRes, peopleRes, signalHistRes, oppsRes, membersRes] = await Promise.all([
-    supabase.from("activities").select("id, title, kind, created_at").eq("company_id", c.id).eq("workspace_id", workspaceId).order("created_at", { ascending: false }).limit(30),
+  const [timelineRes, runsRes, peopleRes, signalHistRes, oppsRes, membersRes, ws, me] = await Promise.all([
+    supabase.from("activities").select("id, title, kind, created_at, actor_id, edited_at").eq("company_id", c.id).eq("workspace_id", workspaceId).order("created_at", { ascending: false }).limit(30),
     // The 10 newest runs, each with its own steps embedded.
     supabase
       .from("enrichment_runs")
@@ -78,6 +80,9 @@ export async function HistoryTab({ slug, workspaceId, c, canEdit, base }: TabPro
     supabase.from("company_signal_history").select("id, signal_id, field, old_value, new_value, note, changed_by, changed_at").eq("company_id", c.id).eq("workspace_id", workspaceId).neq("field", "recorded").neq("field", "relevance").order("changed_at", { ascending: false }).limit(50),
     supabase.from("opportunities").select("id, problem").eq("company_id", c.id).eq("workspace_id", workspaceId).limit(200),
     supabase.rpc("workspace_member_profiles", { ws: workspaceId }),
+    // Notes can be changed or deleted by their author, or by an Owner or Admin (row-level security checks it too).
+    workspaceBySlug(slug),
+    currentUser(),
   ]);
   const timeline = mustRows(timelineRes, "the company's activity");
   const runs = mustRows(runsRes, "the enrichment history") as unknown as RunRow[];
@@ -104,13 +109,29 @@ export async function HistoryTab({ slug, workspaceId, c, canEdit, base }: TabPro
       <Section title="Notes and activity" card flush>
         {canEdit ? <CompanyNoteForm slug={slug} companyId={c.id} /> : null}
         <ul>
-          {timeline.map((a) => (
+          {timeline.map((a) =>
+            a.kind === "note" ? (
+              <NoteRow
+                key={a.id}
+                slug={slug}
+                note={{
+                  id: a.id as number,
+                  text: a.title as string,
+                  who: (a.actor_id as string | null) ?? null,
+                  whoName: a.actor_id ? (team.get(a.actor_id as string) ?? "Someone on the team") : "climbOS",
+                  at: a.created_at as string,
+                  editedAt: (a.edited_at as string | null) ?? null,
+                  canChange: canEdit && (ws?.role === "owner" || (!!me && a.actor_id === me.id)),
+                }}
+              />
+            ) : (
             <li key={a.id} className="flex items-center gap-3 border-t border-line px-4 py-2.5 text-ui">
               <span className={`size-1.5 shrink-0 rounded-full ${a.kind === "note" ? "bg-sage" : "bg-leaf"}`} />
               <span className="min-w-0 flex-1 whitespace-pre-wrap break-words">{a.title}</span>
               <span className="shrink-0 text-meta text-fg-2">{when(a.created_at)}</span>
             </li>
-          ))}
+            ),
+          )}
           {!timeline.length ? <li className="border-t border-line px-4 py-3 text-ui text-fg-2">Nothing yet. Notes and deal changes show here.</li> : null}
         </ul>
       </Section>

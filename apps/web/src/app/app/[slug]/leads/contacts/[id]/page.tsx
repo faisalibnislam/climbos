@@ -9,7 +9,12 @@ import { ManualRunButtons } from "@/components/manual-run/manual-run-buttons";
 import { PeopleAddToCampaign, PeopleAddToList } from "@/components/leads/people-bulk-actions";
 import { lastRunLine } from "@/lib/manual-run";
 import { must, mustRows } from "@/lib/must";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, currentUser } from "@/lib/supabase/server";
+import { PersonEditButton } from "@/components/leads/person-edit-dialog";
+import { NeverContact } from "@/components/leads/never-contact";
+import { loadPersonHistory } from "@/lib/person-history";
+import { PERSON_EDIT_COLUMNS, fieldSourceLine, toEditablePerson, type ContactState, type FieldSource } from "@/lib/person-fields";
+import { personName, type Person } from "@/lib/user-settings";
 import { workspaceBySlug } from "@/lib/workspaces";
 import { CONSENT_LABEL, emailBadge } from "../../companies/score-tone";
 import { PageSkeleton } from "../../../page-header";
@@ -17,6 +22,8 @@ import { EVIDENCE_COLUMNS, EvidencePanel, type EvidenceSignal } from "../../inte
 import { IntentBadge } from "../../intent/intent-badge";
 import { WebsiteVisits } from "../../intent/website-activity";
 import { ErasePersonButton } from "./erase-button";
+import { PersonTimeline } from "./person-timeline";
+import { PersonRelated, loadPersonRelated } from "./person-related";
 
 export const metadata: Metadata = { title: "Person" };
 
@@ -34,10 +41,10 @@ async function PersonContent({ params }: { params: Promise<{ slug: string; id: s
   const ws = await workspaceBySlug(slug);
   if (!ws) notFound();
   const supabase = await createClient();
-  const [personRes, signalsRes, listsRes, campaignsRes] = await Promise.all([
+  const [personRes, signalsRes, listsRes, campaignsRes, history, stateRes, related, membersRes, me] = await Promise.all([
     supabase
       .from("contacts")
-      .select("id, full_name, role, email, email_status, email_check, phone, linkedin_url, enrichment, consent, consent_source, company_id, intent_score, intent_reasons, enriched_at, job_start_date, companies(name, intent_checked_at)")
+      .select(`${PERSON_EDIT_COLUMNS}, email_status, email_check, consent, consent_source, intent_score, intent_reasons, enriched_at, job_start_date, unsubscribed_at, companies(name, intent_checked_at)`)
       .eq("workspace_id", ws.id)
       .eq("id", id)
       .maybeSingle(),
@@ -45,6 +52,12 @@ async function PersonContent({ params }: { params: Promise<{ slug: string; id: s
     // Add to list and Add to campaign (owner decision 8): hand-picked lists and campaigns that can still take people, as on People.
     supabase.from("lead_lists").select("name").eq("workspace_id", ws.id).eq("kind", "static").order("created_at", { ascending: false }).limit(50),
     supabase.from("outreach_batches").select("id, name").eq("workspace_id", ws.id).in("status", ["draft", "pending"]).order("created_at", { ascending: false }).limit(50),
+    // History and notes, what stops climbOS emailing them, and the records they're part of.
+    loadPersonHistory(supabase, ws.id, id),
+    supabase.rpc("person_contact_state", { person: id }),
+    loadPersonRelated(supabase, ws.id, id),
+    supabase.rpc("workspace_member_profiles", { ws: ws.id }),
+    currentUser(),
   ]);
   const staticLists = ((listsRes.data ?? []) as { name: string }[]).map((l) => l.name);
   const draftCampaigns = (campaignsRes.data ?? []) as { id: string; name: string }[];
@@ -52,10 +65,15 @@ async function PersonContent({ params }: { params: Promise<{ slug: string; id: s
   if (!p) notFound();
   const signals = mustRows(signalsRes, "the person's signals") as EvidenceSignal[];
   const company = p.companies as unknown as { name: string; intent_checked_at: string | null } | null;
+  const editable = toEditablePerson(p as unknown as Record<string, unknown>);
+  const source = (f: string) => fieldSourceLine((p.enrichment as Record<string, FieldSource> | null)?.[f]);
+  const contactState = stateRes.error ? null : (stateRes.data as ContactState);
+  const names = Object.fromEntries(((membersRes.data ?? []) as (Person & { id: string })[]).map((m) => [m.id, personName(m)]));
   const badge = p.email ? emailBadge(p.email_status, p.email_check) : null;
   const name = p.full_name || p.email || "Unnamed";
-  // erase_contact allows owners and editors (can_edit_workspace); viewers see no erase action.
+  // erase_contact and update_person allow everyone on the team (can_edit_workspace); viewers see no actions.
   const canErase = ws.role === "owner" || ws.role === "editor";
+  const canEdit = canErase;
   const likely = (p.enrichment as { linkedin_url?: { source?: string } } | null)?.linkedin_url?.source === "web_search";
   const base = `/app/${slug}/leads`;
 
@@ -87,12 +105,16 @@ async function PersonContent({ params }: { params: Promise<{ slug: string; id: s
                     </>
                   ) : undefined,
                   after: (
-                    <PressMenuItem press='[data-record-action="erase-person"]' tone="danger">
-                      Erase person…
-                    </PressMenuItem>
+                    <>
+                      <PressMenuItem press='[data-record-action="edit-person"]'>Edit…</PressMenuItem>
+                      <PressMenuItem press='[data-record-action="erase-person"]' tone="danger">
+                        Erase person…
+                      </PressMenuItem>
+                    </>
                   ),
                 }}
               />
+              <PersonEditButton slug={slug} person={editable} />
               <PeopleAddToList slug={slug} contactIds={[p.id]} lists={staticLists} />
               <PeopleAddToCampaign slug={slug} contactIds={[p.id]} campaigns={draftCampaigns} />
               <ErasePersonButton slug={slug} id={p.id} name={name} />
@@ -103,11 +125,15 @@ async function PersonContent({ params }: { params: Promise<{ slug: string; id: s
       <PageBody>
         <div className="grid gap-section lg:grid-cols-[minmax(0,1fr)_320px]">
           <div className="flex min-w-0 flex-col gap-section">
+            <Section title="History and notes" card flush>
+              <PersonTimeline slug={slug} contactId={p.id} entries={history} names={names} me={me?.id ?? null} isAdmin={ws.role === "owner"} canEdit={canEdit} />
+            </Section>
             <EvidencePanel slug={slug} title="Engagement" score={p.intent_score} reasons={p.intent_reasons} signals={signals} canEdit={false} />
             <Suspense fallback={null}>
               <WebsiteVisits workspaceId={ws.id} contactId={p.id} />
             </Suspense>
           </div>
+          <div className="flex min-w-0 flex-col gap-section">
           <Section title="Details" card>
             <DetailsList
               items={[
@@ -134,10 +160,15 @@ async function PersonContent({ params }: { params: Promise<{ slug: string; id: s
                           </span>
                         </Tooltip>
                       ) : null}
+                      {source("email") ? <span className="w-full text-meta text-fg-2">{source("email")}</span> : null}
                     </span>
                   ) : null,
                 },
-                { label: "Phone", value: p.phone ? <PhoneValue phone={p.phone} check={(p.enrichment as Record<string, PhoneCheck> | null)?.phone ?? null} /> : null },
+                ...(editable.other_emails.length
+                  ? [{ label: "Other emails", value: <ValueList values={editable.other_emails} what="email" /> }]
+                  : []),
+                { label: "Phone", value: p.phone ? <PhoneValue phone={p.phone} check={(p.enrichment as Record<string, PhoneCheck> | null)?.phone ?? null} source={source("phone")} /> : null },
+                ...(editable.other_phones.length ? [{ label: "Other phones", value: <ValueList values={editable.other_phones} what="phone" /> }] : []),
                 {
                   label: "LinkedIn",
                   value: p.linkedin_url ? (
@@ -147,10 +178,12 @@ async function PersonContent({ params }: { params: Promise<{ slug: string; id: s
                           {p.linkedin_url.replace(/^https?:\/\/(www\.)?/, "")}
                         </a>
                       </CopyValue>
-                      {likely ? <span className="text-meta text-fg-2">Likely profile, found by web search. Check it&apos;s them.</span> : null}
+                      {likely ? <span className="text-meta text-fg-2">Likely profile, found by web search. Check it&apos;s them.</span> : source("linkedin_url") ? <span className="text-meta text-fg-2">{source("linkedin_url")}</span> : null}
                     </span>
                   ) : null,
                 },
+                { label: "Location", value: editable.location },
+                ...(editable.notes ? [{ label: "Notes", value: <span className="whitespace-pre-wrap break-words">{editable.notes}</span> }] : []),
                 {
                   label: "Permission to email",
                   value: (
@@ -163,6 +196,15 @@ async function PersonContent({ params }: { params: Promise<{ slug: string; id: s
               ]}
             />
           </Section>
+          {contactState ? (
+            <Section title="Do not contact" card>
+              <NeverContact key={JSON.stringify(contactState)} slug={slug} id={p.id} initial={contactState} canEdit={canEdit} />
+            </Section>
+          ) : null}
+          <Section title="Related" card>
+            <PersonRelated slug={slug} companyId={p.company_id} companyName={company?.name ?? null} related={related} />
+          </Section>
+          </div>
         </div>
       </PageBody>
     </>
@@ -173,14 +215,27 @@ type PhoneCheck = { display?: string; phone_type?: string | null; valid?: boolea
 const PHONE_TYPE: Record<string, string> = { mobile: "Mobile", fixed_line: "Landline", fixed_line_or_mobile: "Landline or mobile", toll_free: "Toll-free", voip: "Internet phone" };
 
 /** The phone as checked (display form and line type), or marked when it failed the check. */
-function PhoneValue({ phone, check }: { phone: string; check: PhoneCheck | null }) {
-  const note = check?.valid === false ? "Didn't pass the phone check" : check?.phone_type ? (PHONE_TYPE[check.phone_type] ?? null) : null;
+function PhoneValue({ phone, check, source }: { phone: string; check: PhoneCheck | null; source?: string | null }) {
+  const note = check?.valid === false ? "Didn't pass the phone check" : check?.phone_type ? (PHONE_TYPE[check.phone_type] ?? null) : (source ?? null);
   return (
     <span className="flex flex-col">
       <CopyValue value={check?.display ?? phone} label="phone">
         <span className="min-w-0 tnum">{check?.display ?? phone}</span>
       </CopyValue>
       {note ? <span className="text-meta text-fg-2">{note}</span> : null}
+    </span>
+  );
+}
+
+/** Other emails or phones, each in full with its own Copy button. */
+function ValueList({ values, what }: { values: string[]; what: string }) {
+  return (
+    <span className="flex min-w-0 flex-col">
+      {values.map((v) => (
+        <CopyValue key={v} value={v} label={what}>
+          <span className={`min-w-0 [overflow-wrap:anywhere] ${what === "phone" ? "tnum" : ""}`}>{v}</span>
+        </CopyValue>
+      ))}
     </span>
   );
 }

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { SelectRow } from "@/components/manual-run/selection";
 import { PeopleSelectionBar } from "@/components/leads/people-bulk-actions";
 import { PersonRowMenu } from "@/components/leads/person-row-menu";
+import { AddPersonButton } from "@/components/leads/add-person-dialog";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { Banner, DataTable, DataTableToolbar, EmptyState, FilterTag, PageBody, Pill, Tooltip, buttonClass, type Column } from "@/components/ui";
@@ -192,6 +193,7 @@ async function ContactsContent({ params, searchParams }: { params: Promise<{ slu
       <div className="flex flex-col gap-3">
         <DataTableToolbar
           search={<SmartUrlSearch ws={ws.id} page="people" placeholder="Try “CTOs with verified emails”" label="Search people in plain language, or by name, email, job title or company" />}
+          actions={canEdit ? <AddPersonButton slug={slug} /> : undefined}
           sort={
             <LinkMenu
               label={sort === "intent" ? "Highest intent" : "Newest"}
@@ -243,11 +245,15 @@ async function ContactsContent({ params, searchParams }: { params: Promise<{ slu
               <EmptyState
                 icon={<IconUsers />}
                 title="No people yet"
-                body="People appear when climbOS finds them on a company's website, or when someone fills in one of your forms."
+                body="People appear when climbOS finds them on a company's website, when someone fills in one of your forms, or when you add them."
                 action={
-                  <Link href={`/app/${slug}/leads/companies`} className={buttonClass("primary", "lg")}>
-                    Go to your companies
-                  </Link>
+                  canEdit ? (
+                    <AddPersonButton slug={slug} />
+                  ) : (
+                    <Link href={`/app/${slug}/leads/companies`} className={buttonClass("primary", "lg")}>
+                      Go to your companies
+                    </Link>
+                  )
                 }
               />
             )
