@@ -228,6 +228,8 @@ pub const TASKS: &[(&str, TaskFn)] = &[
     ("intent_engagement", housekeeping::intent_engagement),
     // Website events past their retention (apps/mac/src/engine/site/index.ts).
     ("site_prune", housekeeping::site_prune),
+    // Task reminders (supabase/migrations/20261226500300_tasks_and_logged_calls.sql): due tasks to the bell.
+    ("task_reminders", housekeeping::task_reminders),
     // Sends: journeys (@climbos/journeys with @climbos/messaging), webhooks (@climbos/webhooks), notification emails.
     ("journey_tick", journeys::journey_tick),
     // --- native-intel-B
@@ -404,6 +406,7 @@ pub const CRONTAB: &[&str] = &[
     // --- end native-intel-B
     "* * * * * deliver_webhooks ?max=1&queue=webhooks&jobKey=cron_deliver_webhooks&jobKeyMode=preserve_run_at",
     "* * * * * deliver_notification_emails ?max=1&queue=notifications&jobKey=cron_deliver_notification_emails&jobKeyMode=preserve_run_at",
+    "* * * * * task_reminders ?max=1&queue=notifications&jobKey=cron_task_reminders&jobKeyMode=preserve_run_at",
     "5 * * * * alert_digest ?max=1&queue=notifications&jobKey=cron_alert_digest&jobKeyMode=preserve_run_at",
     "17 3 * * * worker_cleanup ?max=1&queue=maintenance&jobKey=cron_worker_cleanup&jobKeyMode=preserve_run_at",
     "*/5 * * * * expire_stuck_ai_runs ?max=1&queue=maintenance&jobKey=cron_expire_stuck_ai_runs&jobKeyMode=preserve_run_at",

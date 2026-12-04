@@ -159,6 +159,62 @@ pub async fn notify_new_alerts(d: &Deps) -> Result<usize, DbError> {
     Ok(shown)
 }
 
+/// Where task reminders were shown up to on this Mac (climbos_local.settings), as for alerts.
+pub const TASK_CURSOR_KEY: &str = "task_reminders_notified_through";
+
+/// The signed-in person's task reminders that reached this Mac's bell (the task_reminders job writes them on the Mac
+/// holding the sending lease; sync brings them here), still unread.
+const TASK_REMINDERS_SQL: &str = "select n.title, n.body, n.link, n.created_at::text as created_at
+       from public.notifications n
+       where n.user_id = $1::uuid and n.kind = 'task.due' and n.read_at is null
+         and n.created_at > $2::timestamptz and n.created_at <= $3::timestamptz
+       order by n.created_at
+       limit 50";
+
+/// Task reminders as macOS notifications: one each, or one summary that opens My tasks when more than `group_over`.
+pub fn task_notifications_for(found: &[crate::query::Row], group_over: usize) -> Vec<MacNotification> {
+    let one = |r: &crate::query::Row| MacNotification {
+        title: cut(r.get("title").and_then(Value::as_str).unwrap_or("Task due"), 200),
+        body: cut(r.get("body").and_then(Value::as_str).unwrap_or("A task is due"), 200),
+        link: r.get("link").and_then(Value::as_str).unwrap_or("/app").to_string(),
+    };
+    if found.len() <= group_over {
+        return found.iter().map(one).collect();
+    }
+    let names: Vec<String> = found.iter().take(2).map(|r| r.get("title").and_then(Value::as_str).unwrap_or("").trim_start_matches("Task due: ").to_string()).collect();
+    let first = one(&found[0]).link;
+    // "/app/acme/tasks?task=…" → "/app/acme/tasks".
+    let link = first.split_once('?').map(|(p, _)| p.to_string()).unwrap_or(first);
+    vec![MacNotification { title: format!("{} tasks due", found.len()), body: cut(&format!("{} and {} more", names.join("; "), found.len() - names.len()), 200), link }]
+}
+
+/// One pass for task reminders: shows those that arrived since the last pass. Returns how many were shown.
+pub async fn notify_task_reminders(d: &Deps) -> Result<usize, DbError> {
+    let Some(notify) = d.notify.as_ref() else { return Ok(0) };
+    let Some(uid) = (d.user_id)().await else { return Ok(0) };
+    let db = d.db.as_ref();
+    let now = text(rows(db, "select now()::text as now", vec![]).await?.first().unwrap_or(&Default::default()), "now").unwrap_or_default();
+    let saved = first(&rows(db, "select value from climbos_local.settings where key = $1", vec![json!(TASK_CURSOR_KEY)]).await?, "value");
+    let save = |at: String| async move { rows(db, "insert into climbos_local.settings (key, value) values ($1, $2) on conflict (key) do update set value = excluded.value", vec![json!(TASK_CURSOR_KEY), json!(at)]).await };
+    let saved = match saved {
+        Value::String(s) if !s.is_empty() => s,
+        _ => {
+            save(now).await?;
+            return Ok(0);
+        }
+    };
+    let found = rows(db, TASK_REMINDERS_SQL, vec![json!(uid), json!(saved), json!(now)]).await?;
+    save(now).await?;
+    let mut shown = 0;
+    for n in task_notifications_for(&found, 3) {
+        match notify(&json!({ "title": n.title, "body": n.body, "link": n.link })) {
+            Ok(_) => shown += 1,
+            Err(e) => (d.log)(&format!("notification not shown: {e}")),
+        }
+    }
+    Ok(shown)
+}
+
 /// Checks once a minute until the returned flag is set (native_models.rs, on native PostgreSQL; on PGlite the
 /// engine's alert-notifier.ts shows them instead, so each alert is shown once).
 pub fn start(d: Deps, every: Duration) -> Arc<AtomicBool> {
@@ -173,6 +229,9 @@ pub fn start(d: Deps, every: Duration) -> Arc<AtomicBool> {
             }
             if let Err(e) = notify_new_alerts(&d).await {
                 (d.log)(&format!("alert check failed: {}", e.message));
+            }
+            if let Err(e) = notify_task_reminders(&d).await {
+                (d.log)(&format!("task reminder check failed: {}", e.message));
             }
         }
     });
@@ -277,6 +336,52 @@ mod tests {
         assert_eq!(block_on(notify_new_alerts(&deps(&world(rows(), true), shown.clone(), None, true))).unwrap(), 0);
         assert_eq!(block_on(notify_new_alerts(&deps(&world(rows(), true), shown.clone(), Some("user-1"), false))).unwrap(), 0);
         assert!(shown.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn task_reminders_show_once_each_from_now_and_many_become_one() {
+        let settings = Arc::new(Mutex::new(HashMap::new()));
+        let clock = Arc::new(Mutex::new("2026-12-01T09:00:00Z".to_string()));
+        let (st, c) = (settings.clone(), clock.clone());
+        let reminders = [("Task due: Call Ana", "2026-12-01T08:00:00Z"), ("Task due: Send the deck", "2026-12-01T09:00:30Z")];
+        let db = Fake::new(move |sql, params, _| {
+            if sql.starts_with("select now()") {
+                return Ok(vec![json!({ "now": *c.lock().unwrap() })]);
+            }
+            if sql.contains("from climbos_local.settings") {
+                let k = params[0].as_str().unwrap();
+                return Ok(st.lock().unwrap().get(k).map(|v| vec![json!({ "value": v })]).unwrap_or_default());
+            }
+            if sql.contains("insert into climbos_local.settings") {
+                st.lock().unwrap().insert(params[0].as_str().unwrap().into(), params[1].as_str().unwrap().into());
+                return Ok(vec![]);
+            }
+            if sql.contains("kind = 'task.due'") {
+                assert_eq!(params[0], json!("user-1"));
+                let (from, to) = (params[1].as_str().unwrap(), params[2].as_str().unwrap());
+                return Ok(reminders.iter().filter(|(_, at)| *at > from && *at <= to).map(|(t, at)| json!({ "title": t, "body": "Ana Lee, Acme", "link": "/app/acme/tasks?task=1", "created_at": at })).collect());
+            }
+            Err(format!("unexpected query: {sql}"))
+        });
+        let w = World { settings: settings.clone(), clock: clock.clone(), db };
+        let shown = Arc::new(Mutex::new(vec![]));
+        let d = deps(&w, shown.clone(), Some("user-1"), true);
+        // The first pass starts from now: what was there before is in the bell.
+        assert_eq!(block_on(notify_task_reminders(&d)).unwrap(), 0);
+        assert_eq!(settings.lock().unwrap()[TASK_CURSOR_KEY], "2026-12-01T09:00:00Z");
+        *clock.lock().unwrap() = "2026-12-01T09:01:00Z".into();
+        assert_eq!(block_on(notify_task_reminders(&d)).unwrap(), 1);
+        assert_eq!(*shown.lock().unwrap(), vec![json!({ "title": "Task due: Send the deck", "body": "Ana Lee, Acme", "link": "/app/acme/tasks?task=1" })]);
+        *clock.lock().unwrap() = "2026-12-01T09:02:00Z".into();
+        assert_eq!(block_on(notify_task_reminders(&d)).unwrap(), 0);
+        // Nobody signed in: nothing.
+        assert_eq!(block_on(notify_task_reminders(&deps(&w, shown.clone(), None, true))).unwrap(), 0);
+
+        let many: Vec<crate::query::Row> = (1..=5).map(|i| json!({ "title": format!("Task due: T{i}"), "link": "/app/acme/tasks?task=x" }).as_object().unwrap().clone()).collect();
+        assert_eq!(
+            task_notifications_for(&many, 3),
+            vec![MacNotification { title: "5 tasks due".into(), body: "T1; T2 and 3 more".into(), link: "/app/acme/tasks".into() }]
+        );
     }
 
     #[test]

@@ -211,7 +211,7 @@ const LABELS: [(&str, &str, &str); 22] = [
     ("public.activities", "note", "notes"),
     ("public.deals", "deal change", "deal changes"),
     ("public.opportunities", "opportunity change", "opportunity changes"),
-    ("public.opportunity_tasks", "task", "tasks"),
+    ("public.tasks", "task", "tasks"),
     ("public.lead_lists", "list change", "list changes"),
     ("public.lead_list_members", "list entry", "list entries"),
     ("public.company_signals", "signal", "signals"),

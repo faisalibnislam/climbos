@@ -165,7 +165,7 @@ describe("opportunities", () => {
     const o = await one<{ id: string }>("select id from public.opportunities where company_id = $1", [mfg]);
     const before = await one<{ n: number }>("select (select count(*) from public.outreach_messages)::int + (select count(*) from public.approvals)::int as n");
     const [{ id }] = await as(db, { userId: member }, async (tx) => (await tx.query<{ id: string }>("select public.create_opportunity_task($1, 'Call about the ERP') as id", [o.id])).rows);
-    const task = await one<{ status: string; contact_id: string; assignee: string }>("select * from public.opportunity_tasks where id = $1", [id]);
+    const task = await one<{ status: string; contact_id: string; assignee: string }>("select * from public.tasks where id = $1", [id]);
     expect(task).toMatchObject({ status: "open", contact_id: opsDirector, assignee: member });
     const after = await one<{ n: number }>("select (select count(*) from public.outreach_messages)::int + (select count(*) from public.approvals)::int as n");
     expect(after.n).toBe(before.n);

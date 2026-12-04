@@ -55,7 +55,7 @@ beforeAll(async () => {
       [wsA, ids.company, `${MARK} needs bookkeeping`, ids.signal],
     )
   )[0]!.id;
-  ids.task = (await svc<{ id: string }>("insert into public.opportunity_tasks (workspace_id, opportunity_id, company_id, title) values ($1, $2, $3, $4) returning id", [wsA, ids.opportunity, ids.company, `${MARK} task`]))[0]!.id;
+  ids.task = (await svc<{ id: string }>("insert into public.tasks (workspace_id, opportunity_id, company_id, title) values ($1, $2, $3, $4) returning id", [wsA, ids.opportunity, ids.company, `${MARK} task`]))[0]!.id;
   await svc("insert into public.company_scores (workspace_id, company_id, intent, opportunity, explanation) values ($1, $2, 60, 70, '{}') on conflict do nothing", [wsA, ids.company]).catch(() => undefined);
   ids.offer = (await svc<{ id: string }>("insert into public.workspace_offers (workspace_id, name) values ($1, $2) returning id", [wsA, `${MARK} offer`]))[0]!.id;
   ids.topic = (await asUser<{ id: string }>(owner, "select public.save_intent_topic($1, null, null, 'problem', $2, null, array['bookkeeping']) as id", [wsA, `${MARK} topic`]))[0]!.id;
@@ -79,7 +79,7 @@ beforeAll(async () => {
 describe("someone signed in but not on the team", () => {
   it("reads none of the engine's rows", async () => {
     for (const table of [
-      "company_signals", "company_signal_history", "company_scores", "company_score_history", "opportunities", "opportunity_history", "opportunity_tasks",
+      "company_signals", "company_signal_history", "company_scores", "company_score_history", "opportunities", "opportunity_history", "tasks",
       "workspace_offers", "tender_matches", "tenders", "market_mentions", "intel_alerts", "alert_digests", "workspace_sites", "site_visitors",
       "site_page_views", "site_actions", "site_daily_stats", "intel_source_status", "intel_provider_spend", "company_financials", "company_digital_estimates",
     ]) {

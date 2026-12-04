@@ -32,7 +32,7 @@ export default function OpportunityPage({ params }: { params: Promise<{ slug: st
 type Signal = { id: string; kind: string; category: string; title: string; reason: string | null; verification: string; source_url: string | null; event_at: string | null; detected_at: string; status: string };
 type Member = { id: string; full_name: string | null; email: string | null };
 type History = { id: number; action: string; old_value: string | null; new_value: string | null; actor: string | null; at: string };
-type Task = { id: string; title: string; status: string; contact_id: string | null; assignee: string | null; created_at: string };
+type Task = { id: string; title: string; status: string; contact_id: string | null; assignee: string | null; created_at: string; due_at: string | null };
 
 function Statement({ label, text, children }: { label: Label; text: string; children?: ReactNode }) {
   return (
@@ -62,7 +62,7 @@ async function OpportunityContent({ params }: { params: Promise<{ slug: string; 
     supabase.from("company_signals").select("id, kind, category, title, reason, verification, source_url, event_at, detected_at, status").eq("workspace_id", ws.id).in("id", evidenceIds.length ? evidenceIds : [id]),
     topicIds.length ? supabase.from("intent_topics").select("id, name").in("id", topicIds) : Promise.resolve({ data: [], error: null }),
     supabase.from("contacts").select("id, full_name, role, email").eq("company_id", o.company_id).eq("workspace_id", ws.id).order("created_at"),
-    supabase.from("opportunity_tasks").select("id, title, status, contact_id, assignee, created_at").eq("opportunity_id", id).order("created_at", { ascending: false }).limit(20),
+    supabase.from("tasks").select("id, title, status, contact_id, assignee, created_at, due_at").eq("opportunity_id", id).order("created_at", { ascending: false }).limit(20),
     supabase.from("opportunity_history").select("id, action, old_value, new_value, actor, at").eq("opportunity_id", id).order("at", { ascending: false }).limit(50),
     supabase.rpc("workspace_member_profiles", { ws: ws.id }),
   ]);
@@ -300,7 +300,7 @@ async function OpportunityContent({ params }: { params: Promise<{ slug: string; 
                       <li key={t.id} className="flex flex-col gap-0.5">
                         <TaskDone slug={slug} taskId={t.id} done={t.status !== "open"} label={t.title} />
                         <span className="pl-6 text-meta text-fg-2">
-                          {[t.contact_id ? `Contact ${personName.get(t.contact_id) ?? "someone"}` : null, t.assignee ? `for ${memberName.get(t.assignee) ?? "someone"}` : null, formatDate(t.created_at)].filter(Boolean).join(" · ")}
+                          {[t.contact_id ? `Contact ${personName.get(t.contact_id) ?? "someone"}` : null, t.assignee ? `for ${memberName.get(t.assignee) ?? "someone"}` : null, t.due_at ? `due ${formatDateTime(t.due_at)}` : formatDate(t.created_at)].filter(Boolean).join(" · ")}
                         </span>
                       </li>
                     ))}

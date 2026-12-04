@@ -170,6 +170,7 @@ export default function CommandPaletteDialog({
       { id: "a-audit", group: "Actions", label: "Run audit", hint: "Check your site and refresh the plan", href: `${base}/plan`, icon: IconSpark, keywords: "seo site crawl" },
       ...(canEdit
         ? [
+            { id: "a-task", group: "Actions", label: "New task", hint: "A to-do with a reminder when it's due", href: `${base}/tasks?new=1`, icon: IconPlus, keywords: "todo to-do reminder follow-up call back" },
             { id: "a-journey", group: "Actions", label: "New journey", hint: "Welcome, win-back or review request", href: `${base}/journeys#new-journey`, icon: IconPlus, keywords: "email" },
             { id: "a-page", group: "Actions", label: "New landing page", href: `${base}/pages`, icon: IconPlus, keywords: "form" },
             { id: "a-post", group: "Actions", label: "Plan a post", href: `${base}/calendar`, icon: IconPlus, keywords: "content social" },
