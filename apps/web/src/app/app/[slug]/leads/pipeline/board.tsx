@@ -3,10 +3,13 @@
 import Link from "next/link";
 import { useOptimistic, useState, useTransition, type DragEvent } from "react";
 import { moveDealStage } from "@/app/crm-actions";
-import { Select, buttonClass } from "@/components/ui";
+import { DropdownMenu, Select, buttonClass } from "@/components/ui";
+import { MoreGlyph } from "../toolbar";
+import { MarkDialog, MarkMenuItems, OwnerCell, useMarksCtx } from "@/components/leads/lead-marks";
+import { ownerName } from "@/lib/lead-marks";
 import { STAGES, money, stageLabel } from "./stages";
 
-export type BoardDeal = { id: string; title: string; stage: string; value_cents: number; currency: string; company: string | null; next_step: string | null; created_at: string };
+export type BoardDeal = { id: string; title: string; stage: string; value_cents: number; currency: string; company: string | null; next_step: string | null; created_at: string; assignee?: string | null };
 export type StageTotal = { stage: string; currency: string; deals: number; value_cents: number };
 
 /** "3 days", "5 months": how long ago the deal was added. */
@@ -46,6 +49,9 @@ export function Board({
   const [over, setOver] = useState<string | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
   const [message, setMessage] = useState("");
+  // Owner… from a card's ⋯ menu (and its right-click menu in the Mac app).
+  const marks = useMarksCtx();
+  const [owning, setOwning] = useState<BoardDeal | null>(null);
 
   const moveTo = (id: string, stage: string) => {
     const deal = shown.find((d) => d.id === id);
@@ -148,13 +154,33 @@ export function Board({
                     <Link href={`/app/${slug}/leads/pipeline/${d.id}`} className="min-w-0 text-ui font-medium hover:underline [overflow-wrap:anywhere]">
                       {d.title}
                     </Link>
-                    <span className="tnum shrink-0 text-ui">{d.value_cents ? money(d.value_cents, d.currency) : ""}</span>
+                    <span className="flex shrink-0 items-center gap-1">
+                      <span className="tnum text-ui">{d.value_cents ? money(d.value_cents, d.currency) : ""}</span>
+                      {canEdit && marks ? (
+                        <DropdownMenu
+                          align="end"
+                          contextMenu="row"
+                          trigger={
+                            <button type="button" aria-label={`Actions for ${d.title}`} className={buttonClass("ghost", "sm", "-my-1 w-7 px-0 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 md:data-[popup-open]:opacity-100")}>
+                              <MoreGlyph />
+                            </button>
+                          }
+                        >
+                          <MarkMenuItems kind="deal" onPick={() => setOwning(d)} />
+                        </DropdownMenu>
+                      ) : null}
+                    </span>
                   </div>
                   <div className="flex items-center justify-between gap-2 text-meta text-fg-2">
                     <span className="truncate">{d.company ?? "No company"}</span>
                     <span className="tnum shrink-0">{age(d.created_at)}</span>
                   </div>
                   {d.next_step ? <p className="truncate text-meta text-fg-2">Next: {d.next_step}</p> : null}
+                  {marks && d.assignee ? (
+                    <p className="flex min-w-0 items-center gap-1 text-meta text-fg-2">
+                      Owner: <OwnerCell name={ownerName(marks, d.assignee)} />
+                    </p>
+                  ) : null}
                   {canEdit ? (
                     <div className="flex items-center gap-1.5 text-meta text-fg-2 md:opacity-0 md:transition-opacity md:group-hover:opacity-100 md:group-focus-within:opacity-100 md:has-[[data-popup-open]]:opacity-100">
                       <span>Move to</span>
@@ -186,6 +212,9 @@ export function Board({
           );
         })}
       </div>
+      {owning ? (
+        <MarkDialog mode="owner" target={{ kind: "deal", ids: [owning.id] }} name={owning.title} current={{ owner: owning.assignee ?? null }} open onOpenChange={(o) => !o && setOwning(null)} />
+      ) : null}
     </>
   );
 }

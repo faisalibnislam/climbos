@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { RecordMarks } from "@/components/leads/lead-marks";
+import { loadMarks, marksOfRecord } from "@/lib/lead-marks-data";
 import { ShareButton } from "@/components/desktop/share";
 import { Suspense, type ReactNode } from "react";
 import { notFound } from "next/navigation";
@@ -73,7 +75,7 @@ async function CompanyContent({ params, searchParams }: { params: Params; search
   const group = groupOf(tab);
   const pageParam = Number(Array.isArray(sp.page) ? sp.page[0] : sp.page);
   const page = Number.isFinite(pageParam) && pageParam >= 1 ? Math.min(Math.floor(pageParam), 200) - 1 : 0;
-  const [companyRes, peopleRes, scoresRes, currency, membersRes, me] = await Promise.all([
+  const [companyRes, peopleRes, scoresRes, currency, membersRes, me, marks, mine] = await Promise.all([
     supabase.from("companies").select(COMPANY_COLUMNS).eq("id", id).eq("workspace_id", ws.id).maybeSingle(),
     // The header's actions need only names (the Contacts tab reads the rest).
     canEdit ? supabase.from("contacts").select("id, full_name, email").eq("company_id", id).eq("workspace_id", ws.id).order("created_at") : Promise.resolve({ data: [], error: null }),
@@ -83,6 +85,9 @@ async function CompanyContent({ params, searchParams }: { params: Params; search
     // Log a call or meeting, New task: who a follow-up or task can be for.
     canEdit ? supabase.rpc("workspace_member_profiles", { ws: ws.id }) : Promise.resolve({ data: [], error: null }),
     canEdit ? currentUser() : Promise.resolve(null),
+    // Owner, lead status and tags under the title.
+    loadMarks(supabase, ws.id),
+    marksOfRecord(supabase, "company", id),
   ]);
   const c = must(companyRes, "the company") as CompanyRow | null;
   if (!c) notFound();
@@ -194,6 +199,7 @@ async function CompanyContent({ params, searchParams }: { params: Params; search
         tabs={<LinkTabs aria-label="Company" items={COMPANY_GROUPS.map((g) => ({ href: tabHref(base, c.id, g.tabs[0]!), label: g.label, active: g.key === group.key }))} />}
       />
       <PageBody>
+        <RecordMarks ctx={{ slug, ...marks }} kind="company" id={c.id} name={c.name} owner={mine.owner} status={mine.status} auto={mine.auto} tagIds={mine.tagIds} canEdit={canEdit} />
         {c.removed_at ? <RemovedBanner slug={slug} id={c.id} canEdit={canEdit} /> : null}
         {canEdit && !c.website && !c.domain ? <Banner tone="info">Add their website under Edit details in the ⋯ menu, so climbOS can find people and emails.</Banner> : null}
         {group.tabs.length > 1 ? (

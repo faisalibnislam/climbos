@@ -25,6 +25,15 @@ const actions = vi.hoisted(() => ({
 }));
 vi.mock("next/navigation", () => ({ usePathname: () => "/app/acme/outreach/unibox", useRouter: () => router, useSearchParams: () => new URLSearchParams() }));
 vi.mock("@/app/outreach-inbox-actions", () => actions);
+const marks = vi.hoisted(() => ({
+  setOwner: vi.fn(async () => ({ ok: "Owner: Grace", total: 1 })),
+  setLeadStatus: vi.fn(),
+  tagRecords: vi.fn(),
+  createTag: vi.fn(),
+  updateTag: vi.fn(),
+  deleteTag: vi.fn(),
+}));
+vi.mock("@/app/lead-marks-actions", () => marks);
 vi.mock("@/app/task-actions", () => ({ createTask: vi.fn(), deleteTask: vi.fn(), setTaskDone: vi.fn(), updateTask: vi.fn() }));
 
 import { ConfirmProvider } from "@/components/ui/confirm";
@@ -75,7 +84,7 @@ const view = (over: Partial<Parameters<typeof Unibox>[0]> = {}) =>
       messages={[]}
       draftFiles={[]}
       currencySymbol="£"
-      members={[{ id: "u1", name: "Ada" }]}
+      members={[{ id: "u1", name: "Ada" }, { id: "u2", name: "Grace" }]}
       me="u1"
       error={null}
       {...over}
@@ -86,6 +95,7 @@ const view = (over: Partial<Parameters<typeof Unibox>[0]> = {}) =>
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   for (const f of Object.values(actions)) f.mockClear();
+  marks.setOwner.mockClear();
   router.replace.mockClear();
 });
 afterEach(() => {
@@ -139,5 +149,30 @@ describe("Unibox", () => {
     await act(async () => void fireEvent.click(await screen.findByRole("menuitem", { name: "New task" })));
     expect(await screen.findByText("For Ann Buyer at Buyer Ltd.")).toBeTruthy();
     expect((screen.getByDisplayValue("Reply to Ann Buyer") as HTMLInputElement).value).toBe("Reply to Ann Buyer");
+  });
+
+  it("has an Assigned to me view", () => {
+    view({ counts: { ...counts, mine: 4 } });
+    const link = screen.getAllByRole("link", { name: /Assigned to me/ })[0]!;
+    expect(link.getAttribute("href")).toBe("/app/acme/outreach/unibox?label=mine");
+    expect(link.textContent).toContain("4");
+    cleanup();
+    view({ filters: { ...filters, label: "mine" }, threads: [] });
+    expect(screen.getByText("Nothing assigned to you")).toBeTruthy();
+  });
+
+  it("assigns the open conversation to a teammate", async () => {
+    view({ selected: thread("a") });
+    await act(async () => void fireEvent.click(screen.getByRole("button", { name: /Assigned to: no one/ })));
+    await act(async () => void fireEvent.click(await screen.findByRole("button", { name: "Grace" })));
+    expect(marks.setOwner).toHaveBeenCalledWith("acme", { kind: "thread", ids: ["a"] }, "u2", "Grace");
+  });
+
+  it("assigns the picked conversations together", async () => {
+    view();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select all" }));
+    await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Assign" })));
+    await act(async () => void fireEvent.click(await screen.findByRole("button", { name: "Me (Ada)" })));
+    expect(marks.setOwner).toHaveBeenCalledWith("acme", { kind: "thread", ids: ["a", "b"] }, "u1", "you");
   });
 });

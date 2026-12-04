@@ -42,6 +42,10 @@ import { LinkMenu } from "../toolbar";
 import { SmartUrlSearch } from "../smart-url-search";
 import { roleSinceText, type TimeInRolePreset } from "@climbos/leads/directory-fields";
 import { PeopleFilters } from "./people-filters";
+import { FiltersPopover } from "../toolbar";
+import { MarksProvider, OwnerCell, OwnerFilterField, StatusFilterField, StatusPill, TagPills, TagsFilterField } from "@/components/leads/lead-marks";
+import { loadMarks, tagsOf } from "@/lib/lead-marks-data";
+import { ownerName, ownerText, readOwner, readStatuses, readTags, statusText, tagsText, type Tag } from "@/lib/lead-marks";
 
 export const metadata: Metadata = { title: "People" };
 
@@ -76,6 +80,10 @@ type PersonRow = {
   created_at: string;
   job_start_date?: string | null;
   last_contacted_at?: string | null;
+  /** Owner, lead status and tags (lib/lead-marks.ts), added after the search. */
+  assignee?: string | null;
+  lead_status?: string;
+  tags?: Tag[];
   k1: number;
   total: number;
 };
@@ -112,13 +120,15 @@ async function ContactsContent({ params, searchParams }: { params: Promise<{ slu
   // Smart search's chips (role, roles, seniority, has_email; migration 20261217100000), Last contacted, and a list of people (?list=).
   const people = peopleFilter(sp);
   // The Time in role counts follow the other filters (migration 20261221100000).
-  const [res, countsRes, listsRes, settingsRes] = await Promise.all([
+  const [res, countsRes, listsRes, settingsRes, marks] = await Promise.all([
     supabase.rpc("contact_search", { ws: ws.id, q: q || null, sort, after: null, lim: PAGE_SIZE, f: people.f, off: (page - 1) * PAGE_SIZE, dir }),
     supabase.rpc("contact_filter_counts", { ws: ws.id, q: q || null, f: people.f }),
     // Lists of people: the list switcher, and Add to list's choices.
     supabase.from("lead_lists").select("id, name").eq("workspace_id", ws.id).eq("entity", "people").order("name").limit(200),
     // The columns this person hid (user_settings.table_columns).
     supabase.from("user_settings").select("table_columns").maybeSingle(),
+    // The team and the workspace's tags (owner, status and tag controls).
+    loadMarks(supabase, ws.id),
   ]);
   const peopleLists = (listsRes.data ?? []) as { id: string; name: string }[];
   const activeList = peopleLists.find((l) => l.id === listParam) ?? null;
@@ -126,13 +136,42 @@ async function ContactsContent({ params, searchParams }: { params: Promise<{ slu
   const roleCounts = ((countsRes.data as { time_in_role?: Partial<Record<TimeInRolePreset, number>> } | null)?.time_in_role ?? null);
   const found = (must(res, "people", []) as PersonRow[]).map((r) => ({ ...r, total: Number(r.total) }));
   // Phone and LinkedIn for this page's people (contact_search doesn't return them): nothing about a person is hidden.
-  const extra = found.length ? await supabase.from("contacts").select("id, phone, linkedin_url").in("id", found.map((r) => r.id)) : null;
-  const more = new Map(((extra?.data ?? []) as { id: string; phone: string | null; linkedin_url: string | null }[]).map((x) => [x.id, x]));
+  // And each one's owner, lead status and tags.
+  const [extra, tagMap] = await Promise.all([
+    found.length ? supabase.from("contacts").select("id, phone, linkedin_url, assignee, lead_status").in("id", found.map((r) => r.id)) : null,
+    tagsOf(supabase, "person", found.map((r) => r.id)),
+  ]);
+  const more = new Map(((extra?.data ?? []) as { id: string; phone: string | null; linkedin_url: string | null; assignee: string | null; lead_status: string }[]).map((x) => [x.id, x]));
+  const tagById = new Map(marks.tags.map((t) => [t.id, t]));
   // For the selection bar: campaigns that can still take people.
   const campaignsRes = ws.role !== "viewer" ? await supabase.from("outreach_batches").select("id, name").eq("workspace_id", ws.id).in("status", ["draft", "pending"]).order("created_at", { ascending: false }).limit(50) : null;
   const listNames = peopleLists.map((l) => l.name);
   const draftCampaigns = (campaignsRes?.data ?? []) as { id: string; name: string }[];
-  const rows = found.map((r) => ({ ...r, phone: more.get(r.id)?.phone ?? null, linkedin_url: more.get(r.id)?.linkedin_url ?? null }));
+  const rows = found.map((r) => ({
+    ...r,
+    phone: more.get(r.id)?.phone ?? null,
+    linkedin_url: more.get(r.id)?.linkedin_url ?? null,
+    assignee: more.get(r.id)?.assignee ?? null,
+    lead_status: more.get(r.id)?.lead_status ?? "new",
+    tags: (tagMap.get(r.id) ?? []).map((id) => tagById.get(id)).filter((t): t is Tag => !!t),
+  }));
+  const marksCtx = { slug, ...marks };
+  const memberNames = new Map(marks.members.map((m) => [m.id, m.name]));
+  const tagNames = new Map(marks.tags.map((t) => [t.id, t.name]));
+  const ownerF = readOwner(sp);
+  const statusF = readStatuses(sp);
+  const tagsF = readTags(sp);
+  const MARK_KEYS = ["owner", "status", "tags", "tag_mode"];
+  // The Filters popover keeps every other param (search, sort, list, chips) and replaces these.
+  const keepForMarks: [string, string][] = Object.entries(sp).flatMap(([k, v]) =>
+    MARK_KEYS.includes(k) || k === "page" || k === "after" || k === "erased" ? [] : (Array.isArray(v) ? v : [v]).filter((x): x is string => typeof x === "string").map((x) => [k, x] as [string, string]),
+  );
+  const markChips: { key: string; text: string; clear: Record<string, string | null> }[] = [
+    ...(ownerF ? [{ key: "owner", text: ownerText(ownerF, memberNames), clear: { owner: null } }] : []),
+    ...(statusF.length ? [{ key: "status", text: statusText(statusF.join(",")), clear: { status: null } }] : []),
+    ...(tagsF.ids.length ? [{ key: "tags", text: tagsText(tagsF.ids, tagsF.all, tagNames), clear: { tags: null, tag_mode: null } }] : []),
+  ];
+  const filtered = !!(q || people.tags.length || markChips.length);
   const total = rows[0]?.total ?? 0;
   const base = `/app/${slug}/leads/contacts`;
   // Every change but paging goes back to page 1 (and drops the old keyset cursor and the erased note).
@@ -234,6 +273,9 @@ async function ContactsContent({ params, searchParams }: { params: Promise<{ slu
         return <Pill tone={tone}>{label}</Pill>;
       },
     },
+    { key: "owner", header: "Owner", width: "w-32", priority: 2, cell: (p) => <OwnerCell name={ownerName(marks, p.assignee ?? null)} /> },
+    { key: "status", header: "Lead status", width: "w-32", priority: 2, cell: (p) => <StatusPill status={p.lead_status ?? "new"} /> },
+    { key: "tags", header: "Tags", priority: 3, cell: (p) => <TagPills list={p.tags ?? []} /> },
   ];
   // The sorted column's header says so (aria-sort); "new" sorts by no column.
   const sortedKey: Record<string, PeopleSort> = { name: "name", company: "company", intent: "intent", contacted: "contacted" };
@@ -261,6 +303,7 @@ async function ContactsContent({ params, searchParams }: { params: Promise<{ slu
 
   return (
     <PageBody>
+      <MarksProvider value={marksCtx}>
       <AssistantRows type="contact" visible={rows.map((r) => r.id)} />
       <Suspense fallback={null}>
         <DuplicatesBanner slug={slug} workspaceId={ws.id} kind="people" />
@@ -280,8 +323,13 @@ async function ContactsContent({ params, searchParams }: { params: Promise<{ slu
           sort={<LinkMenu label={sortLabel(sort, dir)} align="end" items={sortItems} />}
         >
           <PeopleFilters counts={roleCounts} />
+          <FiltersPopover count={markChips.length} keep={keepForMarks}>
+            <OwnerFilterField ctx={marks} value={ownerF} />
+            <StatusFilterField value={statusF[0] ?? null} />
+            <TagsFilterField tags={marks.tags} value={tagsF.ids} all={tagsF.all} />
+          </FiltersPopover>
           <LinkMenu label={contacted && (CONTACTED as readonly string[]).includes(contacted) ? `Last contacted: ${CONTACTED_LABEL[contacted as keyof typeof CONTACTED_LABEL].toLowerCase()}` : "Last contacted"} variant="ghost" items={contactedItems} />
-          {q || people.tags.length ? (
+          {filtered ? (
             <>
               {q ? (
                 <FilterTag clearHref={at({ q: null })} label={`Remove search: ${q}`}>
@@ -293,6 +341,11 @@ async function ContactsContent({ params, searchParams }: { params: Promise<{ slu
                   {t.label}
                 </FilterTag>
               ))}
+              {markChips.map((t) => (
+                <FilterTag key={t.key} clearHref={at(t.clear)} label={`Remove filter: ${t.text}`}>
+                  {t.text}
+                </FilterTag>
+              ))}
             </>
           ) : null}
         </DataTableToolbar>
@@ -301,7 +354,17 @@ async function ContactsContent({ params, searchParams }: { params: Promise<{ slu
           columns={columns}
           rows={rows}
           rowKey={(p) => p.id}
-          rowMenu={(p) => <PersonRowMenu slug={slug} person={p} canEdit={canEdit} canPay={ws.role === "owner"} lists={listNames} list={activeList} />}
+          rowMenu={(p) => (
+            <PersonRowMenu
+              slug={slug}
+              person={p}
+              canEdit={canEdit}
+              canPay={ws.role === "owner"}
+              lists={listNames}
+              list={activeList}
+              marks={{ owner: p.assignee ?? null, status: p.lead_status ?? "new", tags: (p.tags ?? []).map((t) => t.id) }}
+            />
+          )}
           count={total ? `${n(total)} ${total === 1 ? "person" : "people"}${activeList ? ` in ${activeList.name}` : ""}` : undefined}
           empty={
             page > 1 ? (
@@ -328,7 +391,7 @@ async function ContactsContent({ params, searchParams }: { params: Promise<{ slu
                   </Link>
                 }
               />
-            ) : activeList && !q && !people.tags.length ? (
+            ) : activeList && !filtered ? (
               <EmptyState
                 kind="no-results"
                 icon={<IconUsers />}
@@ -340,7 +403,7 @@ async function ContactsContent({ params, searchParams }: { params: Promise<{ slu
                   </Link>
                 }
               />
-            ) : q || people.tags.length ? (
+            ) : filtered ? (
               <EmptyState
                 kind="no-results"
                 icon={<IconUsers />}
@@ -374,6 +437,7 @@ async function ContactsContent({ params, searchParams }: { params: Promise<{ slu
       </div>
       {canEdit ? <PeopleSelectionBar slug={slug} canPay={ws.role === "owner"} total={total} lists={listNames} campaigns={draftCampaigns} list={activeList} /> : null}
       <ScrollToHash />
+      </MarksProvider>
     </PageBody>
   );
 }

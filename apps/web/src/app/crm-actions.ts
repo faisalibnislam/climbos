@@ -74,6 +74,8 @@ export async function addPerson(_: FormState, fd: FormData): Promise<FormState> 
     linkedin_url: linkedin,
     email_status: email ? "unverified" : null,
     created_by: user?.id,
+    // Added by hand: the person who added them owns them.
+    assignee: user?.id ?? null,
   });
   if (error) return { error: error.code === "23505" ? "Someone with that email is already in your leads." : "We couldn't add the person." };
   refresh();
@@ -137,6 +139,7 @@ export async function createDeal(_: FormState, fd: FormData): Promise<FormState>
     company_id: text(fd, "company_id", 40),
     contact_id: text(fd, "contact_id", 40),
     created_by: user?.id,
+    assignee: user?.id ?? null,
   });
   if (error) return { error: "We couldn't add the deal." };
   refresh();

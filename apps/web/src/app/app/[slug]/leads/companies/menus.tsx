@@ -19,6 +19,7 @@ import { ManualRunDialog } from "@/components/manual-run/manual-run-dialog";
 import { MoreGlyph } from "../toolbar";
 import { useRemoveAction, type CompaniesView } from "./remove-actions";
 import { useDeleteCompanies } from "./delete-companies";
+import { MarkDialog, MarkMenuItems, type MarkMode } from "@/components/leads/lead-marks";
 
 // Forms are 560px wide (DESIGN.md Dialogs); confirmations stay at 440px.
 const formPopupClass = dialogPopupClass.replace("max-w-[440px]", "max-w-[560px]");
@@ -136,6 +137,7 @@ export function CompanyRowMenu({
   phone,
   website,
   view = { kind: "all" },
+  marks,
 }: {
   slug: string;
   id: string;
@@ -147,9 +149,12 @@ export function CompanyRowMenu({
   phone?: string | null;
   website?: string | null;
   view?: CompaniesView;
+  /** Owner, lead status and tags now (the Owner…, Lead status… and Tags… items; needs a MarksProvider). */
+  marks?: { owner: string | null; status: string; tags: string[] };
 }) {
   const router = useRouter();
   const [open, setOpen] = useState<ManualKind | null>(null);
+  const [mark, setMark] = useState<MarkMode | null>(null);
   const remove = useRemoveAction(slug, view);
   const del = useDeleteCompanies(slug);
   return (
@@ -177,6 +182,12 @@ export function CompanyRowMenu({
               {enriched ? "Re-enrich" : "Enrich"}
             </MenuItem>
             <MenuItem icon={<IconIntent />} onClick={() => setOpen("intent")}>Check buying intent</MenuItem>
+            {marks ? (
+              <>
+                <MenuSeparator />
+                <MarkMenuItems kind="company" onPick={setMark} />
+              </>
+            ) : null}
             <MenuSeparator />
             <MenuItem onClick={() => remove.run({ ids: [id] })} disabled={remove.pending}>
               {remove.label}
@@ -189,6 +200,7 @@ export function CompanyRowMenu({
         ) : null}
       </DropdownMenu>
       {open ? <ManualRunDialog open onOpenChange={(o) => !o && setOpen(null)} slug={slug} kind={open} target={{ company_ids: [id] }} what={name} count={1} canPay={canPay} /> : null}
+      {mark && marks ? <MarkDialog mode={mark} target={{ kind: "company", ids: [id] }} name={name} current={marks} open onOpenChange={(o) => !o && setMark(null)} /> : null}
     </>
   );
 }

@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { RecordMarks } from "@/components/leads/lead-marks";
+import { loadMarks, marksOfRecord } from "@/lib/lead-marks-data";
 import { roleSinceText } from "@climbos/leads/directory-fields";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -44,7 +46,7 @@ async function PersonContent({ params }: { params: Promise<{ slug: string; id: s
   if (!ws) notFound();
   const supabase = await createClient();
   const tasksP = personTasks(supabase, ws.id, id);
-  const [personRes, signalsRes, listsRes, campaignsRes, history, stateRes, related, membersRes, me, tasks] = await Promise.all([
+  const [personRes, signalsRes, listsRes, campaignsRes, history, stateRes, related, membersRes, me, tasks, marks, mine] = await Promise.all([
     supabase
       .from("contacts")
       .select(`${PERSON_EDIT_COLUMNS}, email_status, email_check, consent, consent_source, intent_score, intent_reasons, enriched_at, job_start_date, unsubscribed_at, companies(name, intent_checked_at)`)
@@ -62,6 +64,9 @@ async function PersonContent({ params }: { params: Promise<{ slug: string; id: s
     supabase.rpc("workspace_member_profiles", { ws: ws.id }),
     currentUser(),
     tasksP,
+    // Owner, lead status and tags under the name.
+    loadMarks(supabase, ws.id),
+    marksOfRecord(supabase, "person", id),
   ]);
   const staticLists = ((listsRes.data ?? []) as { name: string }[]).map((l) => l.name);
   const draftCampaigns = (campaignsRes.data ?? []) as { id: string; name: string }[];
@@ -134,6 +139,7 @@ async function PersonContent({ params }: { params: Promise<{ slug: string; id: s
         }
       />
       <PageBody>
+        <RecordMarks ctx={{ slug, ...marks }} kind="person" id={p.id} name={name} owner={mine.owner} status={mine.status} auto={mine.auto} tagIds={mine.tagIds} canEdit={canEdit} />
         <div className="grid gap-section lg:grid-cols-[minmax(0,1fr)_320px]">
           <div className="flex min-w-0 flex-col gap-section">
             <Section

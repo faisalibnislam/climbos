@@ -16,7 +16,8 @@ export type TrashKind =
   | "feedback"
   | "offer"
   | "task"
-  | "interaction";
+  | "interaction"
+  | "tag";
 
 const NOUNS: Record<TrashKind, [string, string]> = {
   company: ["company", "companies"],
@@ -35,6 +36,7 @@ const NOUNS: Record<TrashKind, [string, string]> = {
   offer: ["offer", "offers"],
   task: ["task", "tasks"],
   interaction: ["call or meeting", "calls and meetings"],
+  tag: ["tag", "tags"],
 };
 
 /** "1 company", "240 companies". */

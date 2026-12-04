@@ -225,6 +225,8 @@ export async function createPerson(_: AddPersonState, fd: FormData): Promise<Add
       enrichment: Object.fromEntries(Object.entries(filled).filter(([, x]) => x).map(([k]) => [k, manual])),
       source: { kind: "manual" },
       created_by: user?.id,
+      // Added by hand: the person who added them owns them (imports and automation leave it empty).
+      assignee: user?.id ?? null,
     })
     .select("id")
     .single();

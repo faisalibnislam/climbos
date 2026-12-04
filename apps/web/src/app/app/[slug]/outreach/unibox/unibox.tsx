@@ -1,5 +1,6 @@
 "use client";
 
+import { MarksBulkMenu, type MarksCtx } from "@/components/leads/lead-marks";
 import { BUILT_IN_LABELS } from "@climbos/outreach";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -35,6 +36,8 @@ export type Thread = {
   draft_body: string | null;
   draft_source: "ai" | "person" | null;
   contact_id: string | null;
+  /** Who on the team it's assigned to. */
+  assignee?: string | null;
   contact: { id: string; full_name: string | null; company: { id: string; name: string | null } | null } | null;
 };
 export type Attachment = { id: string; file_name: string; mime: string; bytes: number };
@@ -55,7 +58,7 @@ export type Message = {
   received_at: string | null;
   attachments?: Attachment[];
 };
-export type Counts = { all: number; unread: number; snoozed: number; drafts: number; sent: number; labels: Record<string, number>; campaigns: Record<string, number>; mailboxes: Record<string, number> };
+export type Counts = { mine?: number; all: number; unread: number; snoozed: number; drafts: number; sent: number; labels: Record<string, number>; campaigns: Record<string, number>; mailboxes: Record<string, number> };
 export type LabelOption = { key: string; name: string; tone: Tone; custom?: boolean };
 
 const BUILT_IN: LabelOption[] = BUILT_IN_LABELS.map((l) => ({ key: l.key, name: l.name, tone: l.tone }));
@@ -200,6 +203,7 @@ export function Unibox({
       options={[
         { value: "all", label: `All (${counts.all})` },
         { value: "unread", label: `Unread (${counts.unread})` },
+        { value: "mine", label: `Assigned to me (${counts.mine ?? 0})` },
         ...labels.map((l) => ({ value: l.key, label: `${l.name} (${counts.labels[l.key] ?? 0})` })),
         { value: "snoozed", label: `Snoozed (${counts.snoozed})` },
         { value: "drafts", label: `Drafts (${counts.drafts ?? 0})` },
@@ -239,6 +243,7 @@ export function Unibox({
               setPicked={setPicked}
               labels={labels}
               archivedView={filters.label === "archived"}
+              marks={{ slug, me, members, tags: [] }}
             />
           ) : null}
         </div>
@@ -248,7 +253,7 @@ export function Unibox({
             <span className="grid size-10 place-items-center rounded-control bg-surface-2 text-fg-3">
               <IconInbox width={20} height={20} />
             </span>
-            <p className="text-title font-semibold">{filters.q ? "No matches" : view === "drafts" ? "No drafts" : view === "sent" ? "Nothing sent yet" : filtered ? "Nothing here" : "No replies yet"}</p>
+            <p className="text-title font-semibold">{filters.q ? "No matches" : view === "drafts" ? "No drafts" : view === "sent" ? "Nothing sent yet" : filters.label === "mine" ? "Nothing assigned to you" : filtered ? "Nothing here" : "No replies yet"}</p>
             <p className="max-w-[48ch] text-ui text-fg-2">
               {filters.q
                 ? `No sender, subject or message mentions "${filters.q}".`
@@ -256,8 +261,10 @@ export function Unibox({
                   ? "New emails you start and replies you haven't sent show here."
                   : view === "sent"
                     ? "New emails and forwards sent from climbOS show here until someone replies."
-                    : filtered
-                      ? "No conversations match this filter."
+                    : filters.label === "mine"
+                      ? "Conversations someone assigns to you show here."
+                      : filtered
+                        ? "No conversations match this filter."
                       : "Replies to your campaigns from every mailbox show here, sorted and labelled by climbOS."}
             </p>
             {/* Never a dead end: clear the filter, or go to where replies come from. */}
@@ -398,6 +405,7 @@ function Rail({
       <div className="flex flex-col gap-0.5">
         <RailLink href={href({ label: null, thread: null })} active={!filters.label} label="All" count={counts.all} />
         <RailLink href={href({ label: "unread", thread: null })} active={filters.label === "unread"} label="Unread" count={counts.unread} />
+        <RailLink href={href({ label: "mine", thread: null })} active={filters.label === "mine"} label="Assigned to me" count={counts.mine} />
       </div>
       <div className="flex flex-col gap-0.5">
         <p className="px-2 pb-1 text-caption font-medium text-fg-3">Labels</p>
@@ -524,6 +532,7 @@ function BulkBar({
   setPicked,
   labels,
   archivedView,
+  marks,
 }: {
   slug: string;
   all: string[];
@@ -531,6 +540,8 @@ function BulkBar({
   setPicked: (s: Set<string>) => void;
   labels: LabelOption[];
   archivedView: boolean;
+  /** The team, for Assign. */
+  marks: MarksCtx;
 }) {
   const [pending, start] = useTransition();
   const n = picked.length;
@@ -583,6 +594,8 @@ function BulkBar({
             <MenuSeparator />
             <MenuItem onClick={() => run(() => bulkLabelThreads(slug, ids, null), `Cleared the label on ${count}`)}>Clear the label</MenuItem>
           </DropdownMenu>
+          {/* Assign the picked conversations to someone on the team (they're told in their bell). */}
+          <MarksBulkMenu ctx={marks} kind="thread" ids={ids} count={n} />
         </div>
       ) : null}
     </div>

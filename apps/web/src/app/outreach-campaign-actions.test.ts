@@ -48,7 +48,14 @@ describe("addPeople", () => {
     rpc.mockResolvedValue({ data: { added: 0, skipped: 2, company_removed: 2 }, error: null });
     expect((await addPeople(undefined, form()))?.error).toMatch(/2 are at a removed company\.$/);
     rpc.mockResolvedValue({ data: { added: 3, skipped: 1, company_removed: 1 }, error: null });
-    expect((await addPeople(undefined, form()))?.ok).toBe("Added 3 people; 1 left out (no usable work email, do-not-contact, removed company, or in another campaign lately).");
+    expect((await addPeople(undefined, form()))?.ok).toBe("Added 3 people; 1 left out (no usable work email, do-not-contact, removed company, Not a fit, or in another campaign lately).");
+  });
+
+  it("says when people were left out because they're marked Not a fit", async () => {
+    rpc.mockResolvedValue({ data: { added: 0, skipped: 3, not_a_fit: 2 }, error: null });
+    expect((await addPeople(undefined, form()))?.error).toMatch(/2 are marked Not a fit\.$/);
+    rpc.mockResolvedValue({ data: { added: 1, skipped: 1, not_a_fit: 1 }, error: null });
+    expect((await addPeople(undefined, form()))?.ok).toMatch(/ 1 marked Not a fit\.$/);
   });
 });
 

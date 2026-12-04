@@ -206,24 +206,29 @@ export async function addPeople(_: FormState, fd: FormData): Promise<FormState> 
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("add_outreach_people", { b: id, source_in: source, verified_only: fd.get("verified_only") === "on" });
   if (error) return { error: userMessage(error, "We couldn't add those people.") };
-  const res = (data ?? {}) as { added?: number; skipped?: number; company_removed?: number };
+  const res = (data ?? {}) as { added?: number; skipped?: number; company_removed?: number; not_a_fit?: number };
   refresh();
   return addPeopleResult(res);
 }
 
 /** What adding people says: how many were added, and why the rest were left out. */
-function addPeopleResult(res: { added?: number; skipped?: number; company_removed?: number }): FormState {
+function addPeopleResult(res: { added?: number; skipped?: number; company_removed?: number; not_a_fit?: number }): FormState {
   const added = res.added ?? 0;
   const skipped = res.skipped ?? 0;
   const removed = Math.min(res.company_removed ?? 0, skipped);
-  const removedNote = removed ? ` ${removed} ${removed === 1 ? "is" : "are"} at a removed company.` : "";
+  // People (or their company) marked Not a fit are never enrolled.
+  const unfit = Math.min(res.not_a_fit ?? 0, skipped);
+  const removedNote =
+    (removed ? ` ${removed} ${removed === 1 ? "is" : "are"} at a removed company.` : "") + (unfit ? ` ${unfit} ${unfit === 1 ? "is" : "are"} marked Not a fit.` : "");
   if (!added)
     return {
       error: skipped
         ? `No one new could be added. ${skipped} ${skipped === 1 ? "person was" : "people were"} left out: they need a work email that isn't on your do-not-contact list, and can't be in another campaign from the last 90 days.${removedNote}`
         : "No one on that list has a work email yet.",
     };
-  return { ok: `Added ${added} ${added === 1 ? "person" : "people"}${skipped ? `; ${skipped} left out (no usable work email, do-not-contact, removed company, or in another campaign lately)` : ""}.` };
+  return {
+    ok: `Added ${added} ${added === 1 ? "person" : "people"}${skipped ? `; ${skipped} left out (no usable work email, do-not-contact, removed company, Not a fit, or in another campaign lately)` : ""}.${unfit ? ` ${unfit} marked Not a fit.` : ""}`,
+  };
 }
 
 /** Copies a campaign's sequence and settings into a new draft called "… copy" (no people, nothing sent). */

@@ -87,6 +87,9 @@ export const TABLE_COLUMNS: Record<TableName, { key: string; label: string }[]> 
     { key: "contact", label: "Contact" },
     { key: "people", label: "People" },
     { key: "contacted", label: "Last contacted" },
+    { key: "owner", label: "Owner" },
+    { key: "status", label: "Lead status" },
+    { key: "tags", label: "Tags" },
     { key: "tools", label: "Tools" },
   ],
   people: [
@@ -95,6 +98,9 @@ export const TABLE_COLUMNS: Record<TableName, { key: string; label: string }[]> 
     { key: "email", label: "Email and phone" },
     { key: "contacted", label: "Last contacted" },
     { key: "consent", label: "Permission" },
+    { key: "owner", label: "Owner" },
+    { key: "status", label: "Lead status" },
+    { key: "tags", label: "Tags" },
   ],
 };
 

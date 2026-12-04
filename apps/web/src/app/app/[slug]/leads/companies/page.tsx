@@ -52,6 +52,9 @@ import { TechFilterFields } from "./tech-filters";
 import { TECH_GAP_LABEL, isTechGap } from "@climbos/leads/intel";
 import { techList } from "@/lib/leads-filters";
 import { CopyValue, EmailText } from "@/components/ui/copy-value";
+import { MarksProvider, OwnerCell, OwnerFilterField, StatusFilterField, StatusPill, TagPills, TagsFilterField } from "@/components/leads/lead-marks";
+import { loadMarks, tagsOf } from "@/lib/lead-marks-data";
+import { ownerName, ownerText, readOwner, readStatuses, readTags, statusText, tagsText, type Tag } from "@/lib/lead-marks";
 
 export const metadata: Metadata = { title: "Companies" };
 export const maxDuration = 120;
@@ -89,6 +92,11 @@ type CompanyRow = {
   people: number;
   created_at: string;
   last_contacted_at?: string | null;
+  /** Owner, lead status and tags (lib/lead-marks.ts), added after the search. */
+  assignee?: string | null;
+  lead_status?: string;
+  lead_status_manual?: boolean;
+  tags?: Tag[];
   k1: number;
   k2: number;
   total: number;
@@ -113,8 +121,12 @@ function sortLabel(sort: CompanySort, dir: SortDir): string {
   }
 }
 
+/** Names the owner and tag chips need. */
+type ChipNames = { topics?: ReadonlyMap<string, string>; members?: ReadonlyMap<string, string>; tags?: ReadonlyMap<string, string>; tagsAll?: boolean };
+
 /** The words on an active filter's tag. */
-function tagText(k: CompanyFilterKey, v: string, topics: ReadonlyMap<string, string> = new Map()): string {
+function tagText(k: CompanyFilterKey, v: string, names: ChipNames = {}): string {
+  const topics = names.topics ?? new Map<string, string>();
   switch (k) {
     case "q":
       return `"${v}"`;
@@ -149,6 +161,14 @@ function tagText(k: CompanyFilterKey, v: string, topics: ReadonlyMap<string, str
       return v === "eol" ? "A version past its end of life" : "An outdated version";
     case "contacted":
       return `Last contacted: ${isContacted(v) ? CONTACTED_LABEL[v].toLowerCase() : v}`;
+    case "owner":
+      return ownerText(v, names.members ?? new Map());
+    case "status":
+      return statusText(v);
+    case "tags":
+      return tagsText(v.split(","), !!names.tagsAll, names.tags ?? new Map());
+    case "tag_mode":
+      return "All tags";
   }
 }
 
@@ -174,12 +194,14 @@ async function CompaniesContent({ params, searchParams }: { params: Params; sear
   // the address itself (company_search, migration 20261201020000), so nothing waits for the lists.
   // Lists of companies only (lists of people open on People). Paged by offset (?page=), any sort either way
   // (company_search, migration 20261226400000).
-  const [listsRes, pageRes, topicsRes, settingsRes] = await Promise.all([
+  const [listsRes, pageRes, topicsRes, settingsRes, marks] = await Promise.all([
     supabase.from("lead_lists").select("id, name, kind, filters").eq("workspace_id", ws.id).eq("entity", "companies").order("name"),
     supabase.rpc("company_search", { ws: ws.id, f: sqlFilter(sp), sort, after: null, lim: byTopic ? 1 : PAGE_SIZE, off: byTopic ? 0 : (page - 1) * PAGE_SIZE, dir }),
     supabase.from("topic_clusters").select("id, label, size").eq("workspace_id", ws.id).order("size", { ascending: false }).limit(200),
     // The columns this person hid (user_settings.table_columns).
     supabase.from("user_settings").select("table_columns").maybeSingle(),
+    // The team and the workspace's tags (owner, status and tag controls).
+    loadMarks(supabase, ws.id),
   ]);
   const hidden = hiddenColumns((settingsRes.data as { table_columns?: unknown } | null)?.table_columns, "companies");
   const topicOptions = ((topicsRes.data ?? []) as { id: string; label: string; size: number }[]).filter((t) => t.size > 0);
@@ -188,15 +210,34 @@ async function CompaniesContent({ params, searchParams }: { params: Params; sear
   const rows0 = (must(pageRes, "companies", []) as CompanyRow[]).map((r) => ({ ...r, total: Number(r.total), people: Number(r.people) }));
   // The intent band and the evidence behind it, for this page's companies only (company_scores, step 1).
   // And why each is suggested: the business profile parts it matches (lib/why-suggested.ts).
-  const [bandsRes, whys] = await Promise.all([
-    rows0.length ? supabase.from("company_scores").select("company_id, band, intent, why:explanation->intent->positives").in("company_id", rows0.map((r) => r.id)) : Promise.resolve({ data: [] }),
-    whyForCompanies(supabase, ws.id, rows0.map((r) => r.id)),
+  // And each one's owner, lead status and tags.
+  const pageIds = rows0.map((r) => r.id);
+  const [bandsRes, whys, marksRes, tagMap] = await Promise.all([
+    rows0.length ? supabase.from("company_scores").select("company_id, band, intent, why:explanation->intent->positives").in("company_id", pageIds) : Promise.resolve({ data: [] }),
+    whyForCompanies(supabase, ws.id, pageIds),
+    rows0.length ? supabase.from("companies").select("id, assignee, lead_status, lead_status_manual").in("id", pageIds) : Promise.resolve({ data: [] }),
+    tagsOf(supabase, "company", pageIds),
   ]);
   const bands = new Map(((bandsRes.data ?? []) as { company_id: string; band: string | null; intent: number | null; why: unknown }[]).map((b) => [b.company_id, b]));
+  const marksOf = new Map(((marksRes.data ?? []) as { id: string; assignee: string | null; lead_status: string; lead_status_manual: boolean }[]).map((m) => [m.id, m]));
+  const tagById = new Map(marks.tags.map((t) => [t.id, t]));
   const rows = rows0.map((r) => {
     const b = bands.get(r.id);
-    return { ...r, intent_band: b?.band ?? null, intent_value: b?.intent ?? null, intent_why: Array.isArray(b?.why) ? (b.why as unknown[]).filter((x): x is string => typeof x === "string") : [] };
+    const m = marksOf.get(r.id);
+    return {
+      ...r,
+      intent_band: b?.band ?? null,
+      intent_value: b?.intent ?? null,
+      intent_why: Array.isArray(b?.why) ? (b.why as unknown[]).filter((x): x is string => typeof x === "string") : [],
+      assignee: m?.assignee ?? null,
+      lead_status: m?.lead_status ?? "new",
+      lead_status_manual: !!m?.lead_status_manual,
+      tags: (tagMap.get(r.id) ?? []).map((id) => tagById.get(id)).filter((t): t is Tag => !!t),
+    };
   });
+  const memberNames = new Map(marks.members.map((m) => [m.id, m.name]));
+  const tagNames = new Map(marks.tags.map((t) => [t.id, t.name]));
+  const marksCtx = { slug, ...marks };
   const activeList = lists.find((l) => l.id === listParam) ?? null;
   // Removed from Companies (?list=removed): hidden everywhere else, kept here to restore.
   const removedView = !activeList && listParam === REMOVED_VIEW;
@@ -227,7 +268,7 @@ async function CompaniesContent({ params, searchParams }: { params: Params; sear
     ["dir", param(sp, "dir")],
     ["list", listParam],
   ];
-  const filterCount = COMPANY_FILTER_KEYS.filter((k) => k !== "q" && own[k]).length;
+  const filterCount = COMPANY_FILTER_KEYS.filter((k) => k !== "q" && k !== "tag_mode" && own[k]).length;
   const viewItems = [
     { href: withParams(base, sp, { view: null, after: null }), label: "List", active: !byTopic },
     { href: withParams(base, {}, { view: "topics" }), label: "Group by topic", active: byTopic },
@@ -312,6 +353,9 @@ async function CompaniesContent({ params, searchParams }: { params: Params; sear
       priority: 2,
       cell: (c) => <LastContacted at={c.last_contacted_at} />,
     },
+    { key: "owner", header: "Owner", width: "w-32", priority: 2, cell: (c) => <OwnerCell name={ownerName(marks, c.assignee)} /> },
+    { key: "status", header: "Lead status", width: "w-32", priority: 2, cell: (c) => <StatusPill status={c.lead_status} /> },
+    { key: "tags", header: "Tags", priority: 3, cell: (c) => <TagPills list={c.tags ?? []} /> },
     {
       key: "tools",
       header: "Tools",
@@ -354,12 +398,14 @@ async function CompaniesContent({ params, searchParams }: { params: Params; sear
     { label: "Scoring and buying signals", href: `/app/${slug}/leads/settings` },
   ];
 
-  const tags = COMPANY_FILTER_KEYS.filter((k) => filters[k]).map((k) => {
+  const chipNames: ChipNames = { topics: topicNames, members: memberNames, tags: tagNames, tagsAll: filters.tag_mode === "all" };
+  const tags = COMPANY_FILTER_KEYS.filter((k) => filters[k] && k !== "tag_mode").map((k) => {
     // A filter that comes from the saved list (not the address) clears by leaving the list.
     const fromList = !own[k];
+    const text = tagText(k, filters[k]!, chipNames);
     return (
-      <FilterTag key={k} clearHref={fromList ? at({ list: null }) : at({ [k]: null })} label={`Remove filter: ${tagText(k, filters[k]!, topicNames)}`}>
-        {tagText(k, filters[k]!, topicNames)}
+      <FilterTag key={k} clearHref={fromList ? at({ list: null }) : at(k === "tags" ? { tags: null, tag_mode: null } : { [k]: null })} label={`Remove filter: ${text}`}>
+        {text}
       </FilterTag>
     );
   });
@@ -379,6 +425,7 @@ async function CompaniesContent({ params, searchParams }: { params: Params; sear
 
   return (
     <PageBody>
+      <MarksProvider value={marksCtx}>
       <Suspense fallback={null}>
         <DuplicatesBanner slug={slug} workspaceId={ws.id} kind="companies" />
       </Suspense>
@@ -449,6 +496,9 @@ async function CompaniesContent({ params, searchParams }: { params: Params; sear
                 <Field label="Last contacted">
                   <Select name="contacted" defaultValue={own.contacted ?? ""} options={[{ value: "", label: "Any time" }, ...CONTACTED.map((c) => ({ value: c, label: CONTACTED_LABEL[c] }))]} />
                 </Field>
+                <OwnerFilterField ctx={marks} value={readOwner(sp)} />
+                <StatusFilterField value={readStatuses(sp)[0] ?? null} />
+                <TagsFilterField tags={marks.tags} value={readTags(sp).ids} all={readTags(sp).all} />
                 <TechFilterFields slug={slug} initial={{ tech_any: own.tech_any, tech_all: own.tech_all, tech_none: own.tech_none, tech_missing: own.tech_missing, tech_outdated: own.tech_outdated }} />
               </FiltersPopover>
             </>
@@ -484,7 +534,21 @@ async function CompaniesContent({ params, searchParams }: { params: Params; sear
           rowKey={(c) => c.id}
           count={total ? `${n(total)} ${removedView ? "removed" : total === 1 ? "company" : "companies"}${activeList ? ` in ${activeList.name}` : ""}` : undefined}
           selection={canEdit ? { header: <SelectAll />, cell: (c) => <RowCheck id={c.id} label={c.name} /> } : undefined}
-          actions={(c) => <CompanyRowMenu slug={slug} id={c.id} name={c.name} enriched={!!c.enriched_at} canEdit={canEdit} canPay={ws.role === "owner"} email={c.email} phone={c.phone} website={c.website ?? c.domain} view={view} />}
+          actions={(c) => (
+            <CompanyRowMenu
+              slug={slug}
+              id={c.id}
+              name={c.name}
+              enriched={!!c.enriched_at}
+              canEdit={canEdit}
+              canPay={ws.role === "owner"}
+              email={c.email}
+              phone={c.phone}
+              website={c.website ?? c.domain}
+              view={view}
+              marks={{ owner: c.assignee ?? null, status: c.lead_status ?? "new", tags: (c.tags ?? []).map((t) => t.id) }}
+            />
+          )}
           empty={
             page > 1 ? (
               <EmptyState
@@ -543,6 +607,7 @@ async function CompaniesContent({ params, searchParams }: { params: Params; sear
       {canEdit && rows.length ? (
         <BulkBar slug={slug} canPay={ws.role === "owner"} total={total} query={query} lists={lists.filter((l) => l.kind === "static").map((l) => l.name)} view={view} />
       ) : null}
+      </MarksProvider>
     </PageBody>
   );
 }

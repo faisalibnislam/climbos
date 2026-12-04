@@ -3,6 +3,7 @@
 // Leads › People's selection bar: Enrich and Check buying intent (SelectionRunBar), then Add to list, Add to
 // campaign, on a list of people Remove from list with Undo, then Export and Delete (to the Trash with Undo).
 
+import { MarksBulkMenu } from "./lead-marks";
 import { useSearchParams } from "next/navigation";
 import { SelectionRunBar } from "@/components/manual-run/selection";
 import { PeopleBulkDelete, PeopleBulkExport } from "./people-export-delete";
@@ -30,7 +31,7 @@ export function PeopleSelectionBar({
   return (
     <SelectionRunBar
       scope="people"
-      menuActions={list ? ["Add to list", "Add to campaign", "Remove from list", "Export", "Delete"] : ["Add to list", "Add to campaign", "Export", "Delete"]}
+      menuActions={list ? ["Add to list", "Add to campaign", "Set", "Remove from list", "Export", "Delete"] : ["Add to list", "Add to campaign", "Set", "Export", "Delete"]}
       slug={slug}
       canPay={canPay}
       noun={["person", "people"]}
@@ -42,6 +43,8 @@ export function PeopleSelectionBar({
         <>
           <PeopleAddToList slug={slug} contactIds={ids} lists={lists} />
           <PeopleAddToCampaign slug={slug} contactIds={ids} campaigns={campaigns} />
+          {/* Owner, Lead status and Tags: the ticked people, or everyone the search, filters and list match. */}
+          <MarksBulkMenu kind="person" ids={ids} query={sel.all ? sp.toString() : null} count={sel.all ? total : ids.length} />
           {list ? <PeopleRemoveFromList slug={slug} listId={list.id} contactIds={ids} /> : null}
           <PeopleBulkExport slug={slug} ids={ids} all={sel.all} />
           <PeopleBulkDelete slug={slug} ids={ids} all={sel.all} total={total} />
