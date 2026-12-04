@@ -9,6 +9,7 @@ import { refresh } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 import { userMessage } from "@/lib/db-errors";
+import { trashOne } from "@/lib/trash";
 import type { InteractionKind, TaskLinks } from "@/lib/tasks";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -93,14 +94,15 @@ export async function setTaskDone(slug: string, taskId: string, done: boolean): 
   return { ok: true };
 }
 
-export async function deleteTask(slug: string, taskId: string): Promise<TaskResult> {
+/** Moves the task to the Trash (whoever made it, whoever it's for, or an Owner or Admin); `undo` restores it. */
+export async function deleteTask(slug: string, taskId: string): Promise<TaskResult & { undo?: string }> {
   const r = await team(slug);
   if ("error" in r) return { error: r.error ?? "Workspace not found." };
   if (!id(taskId)) return { error: "Task not found." };
-  const { error } = await (await createClient()).rpc("delete_task", { task: taskId });
-  if (error) return { error: userMessage(error, "Couldn't delete the task. Try again.") };
+  const undo = await trashOne(await createClient(), r.ws.id, "task", taskId);
+  if (!undo) return { error: "Only whoever made it, whoever it's for, or an Owner or Admin can delete a task." };
   refresh();
-  return { ok: true };
+  return { ok: true, undo };
 }
 
 // ---------------------------------------------------------------------------
@@ -170,12 +172,13 @@ export async function updateInteraction(slug: string, activityId: number, patch:
   return { ok: true };
 }
 
-export async function deleteInteraction(slug: string, activityId: number): Promise<TaskResult> {
+/** Moves a logged call or meeting to the Trash (Last contacted is worked out again); `undo` restores it. */
+export async function deleteInteraction(slug: string, activityId: number): Promise<TaskResult & { undo?: string }> {
   const r = await team(slug);
   if ("error" in r) return { error: r.error ?? "Workspace not found." };
   if (!Number.isSafeInteger(activityId) || activityId <= 0) return { error: "Not found." };
-  const { error } = await (await createClient()).rpc("delete_interaction", { activity: activityId });
-  if (error) return { error: userMessage(error, "Couldn't delete it. Try again.") };
+  const undo = await trashOne(await createClient(), r.ws.id, "interaction", activityId);
+  if (!undo) return { error: "Only whoever logged it or an Owner or Admin can delete it." };
   refresh();
-  return { ok: true };
+  return { ok: true, undo };
 }

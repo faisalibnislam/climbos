@@ -8,6 +8,7 @@ import { MacTitlebarStrip, ScrollFade, SearchButton, SidebarFrame } from "./[slu
 import { ShellSkeleton } from "./[slug]/sidebar";
 import { AssistantLauncher } from "@/components/assistant/launcher";
 import { PendingActivity } from "@/components/pending-activity";
+import { TrashedToast } from "@/components/trash/trash-toast";
 
 /*
   The workspace app shell: grey sidebar, and the page in a white panel inset
@@ -51,6 +52,10 @@ async function Shell({ children, sidebar }: { children: ReactNode; sidebar: Reac
       <AssistantLauncher />
       {/* A bar and words for any wait over 0.5 s that the page doesn't already show (components/pending-activity.tsx). */}
       <PendingActivity />
+      {/* After a delete that moved to another page: "Moved to the Trash" with Undo (?trashed=, lib/trash.ts). */}
+      <Suspense fallback={null}>
+        <TrashedToast />
+      </Suspense>
     </div>
   );
 }

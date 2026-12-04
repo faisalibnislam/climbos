@@ -15,6 +15,7 @@ import { createClient } from "@/lib/supabase/server";
 import type { JobFormState } from "@/lib/use-job-form";
 import { workspaceBySlug } from "@/lib/workspaces";
 import type { FormState } from "./actions";
+import { trashOne } from "@/lib/trash";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const isUuid = (v: unknown): v is string => typeof v === "string" && UUID.test(v);
@@ -178,14 +179,15 @@ export async function addOffer(slug: string): Promise<{ id: string } | { error: 
   return { id: data.id as string };
 }
 
-export async function deleteOffer(slug: string, id: string): Promise<SaveResult> {
+export async function deleteOffer(slug: string, id: string): Promise<SaveResult & { undo?: string }> {
   const r = await workspace(slug);
   if (!r.ws) return { error: r.error };
   if (!isUuid(id)) return { error: "Offer not found." };
-  const { error } = await (await createClient()).from("workspace_offers").delete().eq("id", id).eq("workspace_id", r.ws.id);
-  if (error) return { error: "We couldn't remove the offer." };
+  // To the Trash for 30 days (migration 20261226510000); `undo` is for the toast's Undo.
+  const item = await trashOne(await createClient(), r.ws.id, "offer", id);
+  if (!item) return { error: "We couldn't remove the offer." };
   refresh();
-  return { ok: true };
+  return { ok: true, undo: item };
 }
 
 /** Adds offers from the business profile's "What you sell" and the intent keywords, skipping names already there. */

@@ -5,6 +5,7 @@ import { SelectRow } from "@/components/manual-run/selection";
 import { PeopleSelectionBar } from "@/components/leads/people-selection-bar";
 import { PersonRowMenu } from "@/components/leads/person-row-menu";
 import { AddPersonButton } from "@/components/leads/add-person-dialog";
+import { PeopleMoreMenu } from "@/components/leads/people-export-delete";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { Banner, DataTable, DataTableToolbar, EmptyState, FilterTag, PageBody, Pill, Tooltip, buttonClass, type Column } from "@/components/ui";
@@ -273,6 +274,7 @@ async function ContactsContent({ params, searchParams }: { params: Promise<{ slu
             <>
               <ColumnChooser table="people" hidden={hidden} />
               {canEdit ? <AddPersonButton slug={slug} /> : null}
+              <PeopleMoreMenu slug={slug} />
             </>
           }
           sort={<LinkMenu label={sortLabel(sort, dir)} align="end" items={sortItems} />}

@@ -1,6 +1,7 @@
 "use server";
 
 import { refresh } from "next/cache";
+import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { openConnector, pullRecentOrders, segmentsErrorMessage } from "@climbos/commerce/sync";
 import { analyseOne, buildSnapshot, parseDate, parseFeedbackCsv, parseRating, segmentsDoneMessage } from "@climbos/insights";
@@ -15,6 +16,7 @@ import { sha256Hex } from "@/lib/sha256";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 import type { FormState } from "./actions";
+import { trashOne, withTrashed } from "@/lib/trash";
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 
@@ -154,10 +156,12 @@ export async function deleteFeedback(fd: FormData): Promise<void> {
   const ws = await editable(fd);
   if (!ws) return;
   const supabase = await createClient();
-  const { error } = await supabase.from("feedback").delete().eq("id", text(fd, "id", 60)).eq("workspace_id", ws.id);
-  if (error) console.error("[insights] delete failed", error.message);
-  else reanalyseLater(supabase, ws.id);
-  refresh();
+  const id = text(fd, "id", 60);
+  // To the Trash for 30 days (migration 20261226510000); the page shows Undo.
+  const item = /^[0-9a-f-]{36}$/i.test(id) ? await trashOne(supabase, ws.id, "feedback", id) : null;
+  if (!item) return refresh();
+  reanalyseLater(supabase, ws.id);
+  redirect(withTrashed(`/app/${ws.slug}/insights`, item));
 }
 
 /** With the worker on, segments are built there and the page follows the job request. */

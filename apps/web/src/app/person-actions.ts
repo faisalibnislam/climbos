@@ -82,7 +82,7 @@ export async function personForEdit(slug: string, id: string): Promise<EditableP
 // ---------------------------------------------------------------------------
 // Notes (activities of kind 'note'), on a person or a company.
 
-export type NoteResult = { ok: true } | { error: string };
+export type NoteResult = { ok: true; undo?: string } | { error: string };
 
 export async function addNote(slug: string, on: { contactId?: string; companyId?: string }, text: string): Promise<NoteResult> {
   const r = await editable(slug);
@@ -133,11 +133,14 @@ export async function deleteNote(slug: string, id: number): Promise<NoteResult> 
   const r = await editable(slug);
   if ("error" in r) return { error: r.error ?? "Workspace not found." };
   const supabase = await createClient();
-  const { data, error } = await supabase.from("activities").delete().eq("workspace_id", r.ws.id).eq("id", id).eq("kind", "note").select("id");
+  if (!Number.isSafeInteger(Number(id))) return { error: "Note not found." };
+  // To the Trash for 30 days (migration 20261226510000): its author, or an Owner or Admin. `undo` is for the toast.
+  const { data, error } = await supabase.rpc("trash_put", { ws: r.ws.id, kind: "note", ids: [String(id)] });
   if (error) return { error: "Couldn't delete the note. Try again." };
-  if (!data?.length) return { error: "Only the person who wrote a note, or an Owner or Admin, can delete it." };
+  const item = ((data ?? []) as { item: string | null }[])[0]?.item;
+  if (!item) return { error: "Only the person who wrote a note, or an Owner or Admin, can delete it." };
   refresh();
-  return { ok: true };
+  return { ok: true, undo: item };
 }
 
 // ---------------------------------------------------------------------------

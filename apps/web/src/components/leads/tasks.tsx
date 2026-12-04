@@ -12,8 +12,9 @@ import { Dialog } from "@base-ui/react/dialog";
 import Link from "next/link";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { createTask, deleteTask, setTaskDone, updateTask } from "@/app/task-actions";
-import { Button, Checkbox, DateTimePicker, DropdownMenu, Field, MenuItem, MenuSeparator, Select, buttonClass, inputClass, textareaClass, toast, useConfirm } from "@/components/ui";
+import { Button, Checkbox, DateTimePicker, DropdownMenu, Field, MenuItem, MenuSeparator, Select, buttonClass, inputClass, textareaClass, toast } from "@/components/ui";
 import { dialogBackdropClass, dialogPopupClass } from "@/components/ui/confirm-dialog";
+import { showTrashResult } from "@/components/trash/trash-toast";
 import { IconEllipsis, IconPlus } from "@/components/icons";
 import { formatDateTime } from "@/lib/format";
 import { fromLocalInput, localInput, snoozeChoices, taskAbout, taskGroup, type Member, type TaskLinks, type TaskRow } from "@/lib/tasks";
@@ -244,7 +245,6 @@ export function TaskItem({
   const [done, setDone] = useState(task.status === "done");
   useEffect(() => setDone(task.status === "done"), [task.status]);
   const [pending, start] = useTransition();
-  const confirm = useConfirm();
   const group = taskGroup({ status: done ? "done" : "open", due_at: task.due_at }, now);
   const name = (id: string | null) => (id ? (members.find((m) => m.id === id)?.name ?? "Someone on the team") : null);
   const base = `/app/${slug}/leads`;
@@ -273,15 +273,13 @@ export function TaskItem({
       if ("error" in r) toast(r.error, { tone: "error" });
       else toast(`Snoozed: ${label.toLowerCase()}`, { tone: "success" });
     });
-  const remove = async () => {
-    const yes = await confirm({ title: "Delete this task?", body: "It's removed for everyone on the team. This can't be undone.", confirmLabel: "Delete task", destructive: true });
-    if (!yes) return;
+  // To the Trash with Undo, so no confirm first.
+  const remove = () =>
     start(async () => {
       const r = await deleteTask(slug, task.id).catch(() => ({ error: "Couldn't delete the task. Try again." }));
       if ("error" in r) toast(r.error, { tone: "error" });
-      else toast("Task deleted", { tone: "success" });
+      else showTrashResult(slug, { ok: "Task moved to the Trash.", undo: r.undo });
     });
-  };
   const assignee = name(task.assignee);
   return (
     <li className="flex items-start gap-3 border-t border-line px-4 py-2.5 text-ui" data-task={task.id}>
@@ -331,7 +329,7 @@ export function TaskItem({
             <>
               <MenuSeparator />
               <MenuItem tone="danger" onClick={() => void remove()}>
-                Delete…
+                Delete
               </MenuItem>
             </>
           ) : null}

@@ -12,10 +12,10 @@ const actions = vi.hoisted(() => ({
   createTask: vi.fn(async (..._a: unknown[]) => ({ ok: true, id: "t-new" }) as { ok: true; id?: string } | { error: string }),
   updateTask: vi.fn(async (..._a: unknown[]) => ({ ok: true }) as { ok: true } | { error: string }),
   setTaskDone: vi.fn(async (..._a: unknown[]) => ({ ok: true }) as { ok: true } | { error: string }),
-  deleteTask: vi.fn(async (..._a: unknown[]) => ({ ok: true }) as { ok: true } | { error: string }),
+  deleteTask: vi.fn(async (..._a: unknown[]) => ({ ok: true, undo: "t-1" }) as { ok: true; undo?: string } | { error: string }),
   logInteraction: vi.fn(async (..._a: unknown[]) => ({ ok: true, id: "5", taskId: "t9" }) as { ok: true } | { error: string }),
   updateInteraction: vi.fn(async (..._a: unknown[]) => ({ ok: true }) as { ok: true } | { error: string }),
-  deleteInteraction: vi.fn(async (..._a: unknown[]) => ({ ok: true }) as { ok: true } | { error: string }),
+  deleteInteraction: vi.fn(async (..._a: unknown[]) => ({ ok: true, undo: "t-2" }) as { ok: true; undo?: string } | { error: string }),
 }));
 vi.mock("@/app/task-actions", () => actions);
 const toast = vi.hoisted(() => vi.fn());
@@ -131,10 +131,10 @@ describe("a task", () => {
     expect([due.getHours(), due.getMinutes()]).toEqual([9, 0]);
 
     await user.click(screen.getByRole("button", { name: 'More for "Call Ana back"' }));
-    await user.click(await screen.findByRole("menuitem", { name: "Delete…" }));
-    const confirm = await screen.findByRole("alertdialog");
-    await user.click(within(confirm).getByRole("button", { name: "Delete task" }));
+    // To the Trash with Undo: no confirm.
+    await user.click(await screen.findByRole("menuitem", { name: "Delete" }));
     await waitFor(() => expect(actions.deleteTask).toHaveBeenCalledWith("acme", task().id));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
   });
 
   it("offers Delete only to its author, its assignee or an Owner or Admin", async () => {
@@ -196,8 +196,8 @@ describe("Log call", () => {
     );
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "Delete" }));
-    await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Delete" }));
     await waitFor(() => expect(actions.deleteInteraction).toHaveBeenCalledWith("acme", 5));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
   });
 });
 

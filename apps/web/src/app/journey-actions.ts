@@ -11,6 +11,7 @@ import { workspaceBySlug } from "@/lib/workspaces";
 import { audienceJson } from "@climbos/runs";
 import { needsLink, TEMPLATE_CHOICES, type JourneyKind } from "@/lib/journeys";
 import type { FormState } from "./actions";
+import { trashOne, withTrashed } from "@/lib/trash";
 
 const s = (fd: FormData, k: string, max = 300) => String(fd.get(k) ?? "").trim().slice(0, max);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -197,8 +198,11 @@ export async function deleteStep(fd: FormData): Promise<void> {
   const id = s(fd, "step_id", 60);
   if (!UUID.test(id)) return;
   const supabase = await createClient();
-  await supabase.from("journey_steps").delete().eq("id", id).eq("workspace_id", ws.id);
-  refresh();
+  // To the Trash for 30 days (migration 20261226510000); the journey page shows Undo.
+  const { data: step } = await supabase.from("journey_steps").select("journey_id").eq("id", id).eq("workspace_id", ws.id).maybeSingle();
+  const item = await trashOne(supabase, ws.id, "journey_step", id);
+  if (!item || !step) return refresh();
+  redirect(withTrashed(`/app/${ws.slug}/journeys/${(step as { journey_id: string }).journey_id}`, item));
 }
 
 export async function enrollContacts(_: FormState, fd: FormData): Promise<FormState> {
@@ -262,6 +266,7 @@ export async function deleteJourney(fd: FormData): Promise<void> {
   const j = await journeyIn(ws.id, s(fd, "id", 60));
   if (!j || j.status === "active") return;
   const supabase = await createClient();
-  await supabase.from("journeys").delete().eq("id", j.id);
-  redirect(`/app/${ws.slug}/journeys`);
+  // To the Trash for 30 days with its steps and enrolments (migration 20261226510000).
+  const item = await trashOne(supabase, ws.id, "journey", j.id);
+  redirect(withTrashed(`/app/${ws.slug}/journeys`, item));
 }

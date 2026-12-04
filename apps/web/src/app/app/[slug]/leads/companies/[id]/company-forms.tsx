@@ -155,20 +155,19 @@ export function DeleteCompanyForm({ slug, c, people }: { slug: string; c: Compan
     <form {...form} className="flex flex-col gap-3">
       <input type="hidden" name="slug" value={slug} />
       <input type="hidden" name="id" value={c.id} />
-      <p className="text-meta text-fg-2">Removes the company, its notes and enrichment history. Deals stay, without the company. This can&apos;t be undone.</p>
+      <p className="text-meta text-fg-2">Moves the company, its notes and enrichment history to the Trash for 30 days, where it can be restored. Deals stay, without the company.</p>
       {people ? (
         <fieldset className="flex flex-col gap-1.5 text-ui">
           <legend className="mb-1 text-meta font-medium text-fg-2">The {people} {people === 1 ? "person" : "people"} at this company</legend>
-          <RadioGroup name="people" defaultValue="delete" className="gap-1.5">
-            <Radio value="delete" label="Delete them too" />
+          <RadioGroup name="people" defaultValue="keep" className="gap-1.5">
             <Radio value="keep" label="Keep them, without a company" />
+            <Radio value="erase" label="Erase them for good (can't be undone)" />
           </RadioGroup>
         </fieldset>
       ) : null}
       {c.domain ? (
         <Checkbox
           name="suppress"
-          defaultChecked
           label={`Never contact ${c.domain} again`}
           description="Adds it to your do-not-contact list, so searches and imports skip it."
         />

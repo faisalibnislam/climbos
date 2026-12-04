@@ -6,6 +6,7 @@ import { deleteList } from "@/app/leads-enrich-actions";
 import { emailList } from "@/app/list-actions";
 import { DropdownMenu, MenuItem, MenuSeparator, buttonClass, toast, useConfirm } from "@/components/ui";
 import { WaitBar } from "@/components/leads/wait-bar";
+import { showTrashResult } from "@/components/trash/trash-toast";
 import { MoreGlyph } from "../toolbar";
 import { RENAME_LIST_EVENT } from "./list-name";
 
@@ -16,14 +17,14 @@ export function ListRowMenu({ slug, id, name, canEdit, people = false }: { slug:
   const [emailing, startEmail] = useTransition();
   const [stage, setStage] = useState("");
   const remove = async () => {
-    const ok = await ask({ title: `Delete the list "${name}"?`, body: `The list goes. Its ${people ? "people" : "companies"} stay in your leads.`, confirmLabel: "Delete list", destructive: true });
+    const ok = await ask({ title: `Delete the list "${name}"?`, body: `It goes to the Trash for 30 days. Its ${people ? "people" : "companies"} stay in your leads.`, confirmLabel: "Delete list", destructive: true });
     if (!ok) return;
     const fd = new FormData();
     fd.set("slug", slug);
     fd.set("id", id);
     startTransition(async () => {
       const r = await deleteList(undefined, fd);
-      toast(r?.error ?? r?.ok ?? "List deleted", { tone: r?.error ? "error" : "success" });
+      showTrashResult(slug, r ?? {}, () => router.refresh());
     });
   };
   // "Email this list": a new campaign draft with this list already picked on its People step.

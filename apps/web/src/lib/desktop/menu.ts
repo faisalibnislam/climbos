@@ -22,6 +22,7 @@ export const GO_PATHS = {
   "go.tasks": "/tasks",
   "go.approvals": "/approvals",
   "go.notifications": "/notifications",
+  "go.trash": "/trash",
 } as const;
 
 export type GoCommand = keyof typeof GO_PATHS;

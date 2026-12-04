@@ -67,6 +67,9 @@ const AUTHENTICATED = [
   "lead_list_counts", "pipeline_board", "pipeline_totals",
   // Remove from Companies or a list, Restore and Undo; add_companies' restore of a removed business (20261226501000).
   "remove_companies", "restore_companies", "remove_from_list", "undo_company_removal", "companies_restore_listed",
+  // Trash and Undo for deletes; exports that follow the page's filters (20261226510000, 20261226510100).
+  "trash_put", "trash_companies", "trash_people", "contact_ids_matching", "trash_list", "trash_restore", "trash_delete_forever",
+  "companies_export", "people_export",
   // Understand pages: experiment totals in SQL (20261201011000).
   "experiment_totals", "experiment_unit_totals",
   // Outreach engine (20261130260000 onwards).

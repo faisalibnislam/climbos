@@ -8,10 +8,11 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { useState, useTransition } from "react";
 import { deleteInteraction, logInteraction, updateInteraction } from "@/app/task-actions";
-import { Button, Checkbox, DateTimePicker, DropdownMenu, Field, MenuItem, MenuSeparator, NumberInput, Select, buttonClass, inputClass, textareaClass, toast, useConfirm } from "@/components/ui";
+import { Button, Checkbox, DateTimePicker, DropdownMenu, Field, MenuItem, MenuSeparator, NumberInput, Select, buttonClass, inputClass, textareaClass, toast } from "@/components/ui";
 import { IconChevronDown } from "@/components/icons";
 import { TaskDialog } from "./tasks";
 import { dialogBackdropClass, dialogPopupClass } from "@/components/ui/confirm-dialog";
+import { showTrashResult } from "@/components/trash/trash-toast";
 import { formatDateTime } from "@/lib/format";
 import { OUTCOMES, durationText, fromLocalInput, localInput, outcomeLabel, type Interaction, type InteractionKind, type Member, type TaskLinks } from "@/lib/tasks";
 
@@ -283,16 +284,13 @@ export function InteractionLine({
 }) {
   const [editing, setEditing] = useState(false);
   const [pending, start] = useTransition();
-  const confirm = useConfirm();
-  const remove = async () => {
-    const yes = await confirm({ title: `Delete this ${KIND_WORD[item.kind]}?`, body: "It's removed for everyone on the team, and Last contacted is worked out again. This can't be undone.", confirmLabel: "Delete", destructive: true });
-    if (!yes) return;
+  // To the Trash with Undo (Last contacted is worked out again both ways), so no confirm first.
+  const remove = () =>
     start(async () => {
       const r = await deleteInteraction(slug, item.id).catch(() => ({ error: "Couldn't delete it. Try again." }));
       if ("error" in r) toast(r.error, { tone: "error" });
-      else toast(`${item.kind === "call" ? "Call" : "Meeting"} deleted`, { tone: "success" });
+      else showTrashResult(slug, { ok: `${item.kind === "call" ? "Call" : "Meeting"} moved to the Trash.`, undo: r.undo });
     });
-  };
   const who = item.attendees.map((id) => names[id] ?? people.find((p) => p.id === id)?.name).filter(Boolean) as string[];
   return (
     <>

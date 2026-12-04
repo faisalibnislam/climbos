@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useParams, usePathname } from "next/navigation";
-import { IconAsk, IconBell, IconCalendar, IconChart, IconChat, IconChevronRight, IconCircleCheck, IconCoins, IconFlask, IconHome, IconInbox, IconLayout, IconMail, IconMegaphone, IconSend, IconSpark, IconTarget, IconTrend, IconUsers } from "@/components/icons";
+import { IconAsk, IconBell, IconBoxArchive, IconCalendar, IconChart, IconChat, IconChevronRight, IconCircleCheck, IconCoins, IconFlask, IconHome, IconInbox, IconLayout, IconMail, IconMegaphone, IconSend, IconSpark, IconTarget, IconTrend, IconUsers } from "@/components/icons";
 import { FOLDABLE_GROUPS } from "@/lib/sidebar-state";
 import { useSidebar } from "./sidebar-frame";
 import { SideTip } from "./sidebar-tooltip";
@@ -54,6 +54,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { href: "/tasks", label: "My tasks", icon: IconCircleCheck, keywords: "tasks to-do todo reminders follow-ups due overdue" },
       { href: "/approvals", label: "Approvals", icon: IconInbox, keywords: "inbox pending" },
       { href: "/notifications", label: "Notifications", icon: IconBell, keywords: "alerts" },
+      { href: "/trash", label: "Trash", icon: IconBoxArchive, keywords: "deleted restore undo bin recycle" },
     ],
   },
 ];

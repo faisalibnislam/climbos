@@ -108,16 +108,18 @@ export async function addSelectedToList(_: BulkState, fd: FormData): Promise<Bul
   return { ok: `Added ${added.toLocaleString("en-GB")} to "${name}"${already ? `. ${already.toLocaleString("en-GB")} ${already === 1 ? "was" : "were"} in it already` : ""}.` };
 }
 
-/** Deletes a list. Its companies stay. */
-export async function deleteList(_: FormState, fd: FormData): Promise<FormState> {
+/** Moves a list to the Trash (30 days, with Undo). Its companies stay. */
+export async function deleteList(_: FormState, fd: FormData): Promise<FormState & { undo?: string }> {
   const r = await editable(String(fd.get("slug") ?? ""));
   if ("error" in r) return { error: r.error };
   const id = String(fd.get("id") ?? "");
   if (!UUID.test(id)) return { error: "List not found." };
-  const { error } = await (await createClient()).from("lead_lists").delete().eq("id", id).eq("workspace_id", r.ws.id);
+  // To the Trash for 30 days with its memberships (migration 20261226510000); `undo` is for the toast's Undo.
+  const { data, error } = await (await createClient()).rpc("trash_put", { ws: r.ws.id, kind: "list", ids: [id] });
   if (error) return { error: "We couldn't delete the list. Try again." };
   refresh();
-  return { ok: "List deleted. Its companies stay." };
+  const undo = ((data ?? []) as { item: string | null }[])[0]?.item ?? undefined;
+  return { ok: "List moved to the Trash. Its companies stay.", undo };
 }
 
 /** Puts one company in a hand-picked list, or takes it out (the company page's list chips). */

@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { deleteSubmission } from "@/app/page-actions";
 import { DataTable, EmptyState, PageBody, Pill, type Column } from "@/components/ui";
 import { SubmitButton } from "@/components/submit-button";
+import { ExportCsvButton } from "@/components/export-csv-button";
 import { IconInbox, IconX } from "@/components/icons";
 import { formatDateTime } from "@/lib/format";
 import { myTimeZone } from "@/lib/me";
@@ -96,6 +97,7 @@ async function SubmissionsContent({ params }: { params: Params }) {
         ]}
         title="Form responses"
         description="Each response is also a contact, with the consent wording they saw."
+        actions={rows.length ? <ExportCsvButton kind="form_responses" slug={slug} id={id} what="responses" /> : undefined}
       />
       <PageBody>
         <DataTable

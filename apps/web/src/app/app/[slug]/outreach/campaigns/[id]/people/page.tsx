@@ -9,6 +9,7 @@ import { createClient } from "@/lib/supabase/server";
 import { SendCheck } from "../../_legacy/send-check";
 import { editable, loadCampaign, UUID } from "../../campaign-data";
 import { ITEM_STATUS_TONE } from "../../status";
+import { ExportCsvButton } from "@/components/export-csv-button";
 import { AddPeopleForm, FirstLinesButton, RemovePersonButton } from "./people-forms";
 
 export const metadata: Metadata = { title: "People" };
@@ -84,7 +85,10 @@ export default async function People({ params, searchParams }: Props) {
             </p>
           ) : null}
         </div>
-        {canEdit && c.status === "draft" && items.length && withoutLine ? <FirstLinesButton slug={slug} batchId={id} missing={withoutLine} /> : null}
+        <span className="flex items-center gap-2">
+          {canEdit && c.status === "draft" && items.length && withoutLine ? <FirstLinesButton slug={slug} batchId={id} missing={withoutLine} /> : null}
+          {items.length ? <ExportCsvButton kind="campaign_people" slug={slug} id={id} what="people" /> : null}
+        </span>
       </div>
 
       <Card className="overflow-hidden">

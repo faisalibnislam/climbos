@@ -13,7 +13,8 @@ import { FormMessage, useActionForm } from "@/components/action-form";
 import { AutoText } from "@/components/autosave";
 import { PendingProgress } from "@/components/progress";
 import { SubmitButton } from "@/components/submit-button";
-import { Button, Card, toast, useConfirm } from "@/components/ui";
+import { Button, Card, toast } from "@/components/ui";
+import { showTrashResult } from "@/components/trash/trash-toast";
 import { KIND_LABEL, SIGNAL_KINDS } from "@/lib/intent";
 
 export type OfferValues = { id: string; name: string; problems: string[]; industries: string[]; signals: string[]; buyer_titles: string[]; price_band?: string | null };
@@ -22,17 +23,16 @@ const SIGNAL_HINT = `Kinds (${SIGNAL_KINDS.map((k) => `${k} = ${KIND_LABEL[k].to
 
 function OfferCard({ slug, offer, readOnly }: { slug: string; offer: OfferValues; readOnly: boolean }) {
   const router = useRouter();
-  const confirm = useConfirm();
   const [removing, start] = useTransition();
   const save = (field: keyof OfferFields) => (value: string) => saveOfferField(slug, offer.id, field, value);
-  const remove = async () => {
-    if (!(await confirm({ title: `Remove ${offer.name}?`, body: "Opportunities already matched to it keep their evidence but lose the offer.", confirmLabel: "Remove", destructive: true }))) return;
+  // No confirm: it goes to the Trash (its matched opportunities get it back on Undo), and the toast has Undo.
+  const remove = () =>
     start(async () => {
       const r = await deleteOffer(slug, offer.id);
-      if (r.ok) router.refresh();
-      else toast(r.error, { tone: "error" });
+      if (!r.ok) return toast(r.error, { tone: "error" });
+      router.refresh();
+      showTrashResult(slug, { ok: `Moved "${offer.name}" to the Trash.`, undo: r.undo }, () => router.refresh());
     });
-  };
   return (
     <Card className="grid gap-4 p-5 sm:grid-cols-2">
       <div className="sm:col-span-2">

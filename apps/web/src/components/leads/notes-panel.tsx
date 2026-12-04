@@ -6,7 +6,9 @@
 
 import { useState, useTransition } from "react";
 import { addNote, deleteNote, editNote } from "@/app/person-actions";
-import { Button, buttonClass, textareaClass, toast, useConfirm } from "@/components/ui";
+import { useRouter } from "next/navigation";
+import { Button, buttonClass, textareaClass, toast } from "@/components/ui";
+import { showTrashResult } from "@/components/trash/trash-toast";
 import { formatDateTime } from "@/lib/format";
 
 export type NoteItem = { id: number; text: string; who: string | null; whoName: string; at: string; editedAt: string | null; canChange: boolean };
@@ -94,7 +96,7 @@ export function NoteRow({ slug, note }: { slug: string; note: NoteItem }) {
   const [text, setText] = useState(note.text);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
-  const confirm = useConfirm();
+  const router = useRouter();
   const save = () =>
     start(async () => {
       const r = await editNote(slug, note.id, text).catch(() => ({ error: "Couldn't save the note. Try again." }));
@@ -102,15 +104,13 @@ export function NoteRow({ slug, note }: { slug: string; note: NoteItem }) {
       setError(null);
       setEditing(false);
     });
-  const remove = async () => {
-    const yes = await confirm({ title: "Delete this note?", body: "It's removed for everyone on the team. This can't be undone.", confirmLabel: "Delete note", destructive: true });
-    if (!yes) return;
+  // No confirm: it goes to the Trash, and the toast has Undo.
+  const remove = () =>
     start(async () => {
       const r = await deleteNote(slug, note.id).catch(() => ({ error: "Couldn't delete the note. Try again." }));
       if ("error" in r) toast(r.error, { tone: "error" });
-      else toast("Note deleted", { tone: "success" });
+      else showTrashResult(slug, { ok: "Note moved to the Trash.", undo: r.undo }, () => router.refresh());
     });
-  };
   return (
     <li className="flex flex-col gap-1.5 border-t border-line px-4 py-2.5 text-ui">
       {editing ? (

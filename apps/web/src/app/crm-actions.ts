@@ -4,6 +4,7 @@ import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient, currentUser } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
+import { withTrashed } from "@/lib/trash";
 import { isMissingColumn } from "@/lib/business-profile";
 import { userMessage } from "@/lib/db-errors";
 import { workspaceCurrency } from "./app/[slug]/leads/currency";
@@ -97,7 +98,8 @@ export async function addCompanyNote(_: FormState, fd: FormData): Promise<FormSt
 }
 
 /**
- * Deletes a company. Its people go too unless the owner keeps them, and its
+ * Moves a company to the Trash (30 days, with Undo). Its people stay, without a
+ * company, unless erasing them is picked (immediate and permanent), and its
  * domain can go on the do-not-contact list so it never comes back through a
  * search or import. Deals stay, without the company.
  */
@@ -107,12 +109,13 @@ export async function deleteCompany(_: FormState, fd: FormData): Promise<FormSta
   const id = String(fd.get("id") ?? "");
   if (!/^[0-9a-f-]{36}$/i.test(id)) return { error: "Company not found." };
   const supabase = await createClient();
-  // One transaction (delete_company, migration 20261201020000): the domain onto the do-not-contact
-  // list, each person erased with erase_contact (which also scrubs their form answers, message
-  // addresses and email events, keeping suppressed addresses as hashes), then the company.
-  const { error } = await supabase.rpc("delete_company", { company: id, erase_people: fd.get("people") !== "keep", suppress: fd.get("suppress") === "on" });
+  // One transaction (trash_companies, migration 20261226510000): the domain onto the do-not-contact list when
+  // asked, the people erased with erase_contact only when asked (privacy erasure: immediate, never in the Trash),
+  // then the company and what hangs off it to the Trash for 30 days. People kept stay, without a company.
+  const { data, error } = await supabase.rpc("trash_companies", { ws: r.ws.id, ids: [id], f: null, erase_people: fd.get("people") === "erase", suppress: fd.get("suppress") === "on" });
   if (error) return { error: error.code === "P0002" ? "Company not found." : "We couldn't delete the company. Nothing was changed. Try again." };
-  redirect(`/app/${r.ws.slug}/leads/companies`);
+  const item = ((data ?? []) as { item: string | null }[])[0]?.item;
+  redirect(withTrashed(`/app/${r.ws.slug}/leads/companies`, item));
 }
 
 /** Adds a deal in the workspace's currency, optionally linked to a company and a person. */
@@ -168,9 +171,13 @@ export async function deleteDeal(_: FormState, fd: FormData): Promise<FormState>
   const r = await editable(fd);
   if ("error" in r) return { error: r.error };
   const supabase = await createClient();
-  const { error } = await supabase.from("deals").delete().eq("workspace_id", r.ws.id).eq("id", String(fd.get("id") ?? ""));
+  const id = String(fd.get("id") ?? "");
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return { error: "Deal not found." };
+  // To the Trash for 30 days, with its activity (migration 20261226510000); the pipeline shows Undo.
+  const { data, error } = await supabase.rpc("trash_put", { ws: r.ws.id, kind: "deal", ids: [id] });
   if (error) return { error: "We couldn't delete the deal." };
-  redirect(`/app/${r.ws.slug}/leads/pipeline`);
+  const item = ((data ?? []) as { item: string | null }[])[0]?.item;
+  redirect(withTrashed(`/app/${r.ws.slug}/leads/pipeline`, item));
 }
 
 /** Moves a deal to a stage (drag and drop, or the keyboard buttons). */
