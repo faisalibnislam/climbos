@@ -72,6 +72,7 @@ climbOS is an open-source growth and marketing stack for small businesses, run a
 - **"Too many open files" (ranks):** macOS starts an app at 256 open files; the keyword index keeps about 130 open and DuckDB a file per Parquet file. `fd_limit::raise()` at the start of `run()` sets the soft limit to 10,240 (or the hard limit).
 
 **After 1.5.03 (2026-12-04, not released):** two fixes on `native/1.5`.
+- **Directory write, several at a time:** `write_version`'s per-country block splits, its per-leaf sorts and the inner level of `partitioned_copy`'s country split now run up to 4 at a time (half the DuckDB threads, 1 to 4) on connections of their own (`sql::in_parallel`), biggest first; the sorts running at once stay within an eighth of the heavy cap in file bytes. Intermediate files (`.countries`, `.cgroups`, `.split-N`, unsorted leaves) are lz4_raw instead of zstd; `people.parquet` stays zstd. Bench `write_version_bench` (ignored; 6M people, 200 countries, 8 threads, 6 GB, noisy Mac, medians of 3): ids over 35 blocks (7,000 leaves) 57 s → 30 s; over 4 blocks (600 leaves) 28 s → 16.5 s. Intermediates about 1.6x the zstd size (peak 330 → 550 MB for 260 MB of output), no spill. Not yet measured on the 137M-person Directory (was 11m25s). Test: `a_version_keeps_every_person_in_sorted_country_blocks`.
 - **Directory write, split by country:** `DirectoryStore::write_version` wrote every country (about 250) in one COPY, while its flush budget assumed 32 partitions. The 137.4M-person Apollo US 2018 import spilled 70 GB and stopped. The countries are now numbered in a temp table and written through `partitioned_copy`, at most 16 per statement, then renamed back to `part=<country>`. Measured with 200 countries at a 2 GB cap: 3M people, peak spill 17.6 GB → 0.28 GB (133 s → 105 s); 6M people, 29.9 GB → 0.31 GB (885 s → 189 s). Test: `a_version_with_many_countries_is_split_sixteen_at_a_time`.
 - **Deadlock, stuck at "Saving findings":** the compute monitor emitted its start/stop events while holding its state lock. A stop calls `native_models::input()` → the boost governor's `check()` (holding `serial`) → `read` → `compute.status` → the same lock, so the thread waited on itself. From then on, every boost hold (`Duck::heavy`, so Enrich's `apply_pending`), ranks-auto, dup-ai and the jobs asking the compute status waited forever. Seen in 1.5.03 by sampling the app. The monitor now releases its lock before emitting. Test: `a_listener_may_read_the_status_while_told`, which hangs without the fix.
 
@@ -865,6 +866,8 @@ Accounts: Supabase organisation climbOS (Free plan). Google Cloud project `climb
 
 ## Next steps
 
+- **`speed-write`:** review and merge (parallel `write_version`, lz4_raw intermediates). Then time the next big import's "write a version" step on the owner's Mac against 11m25s for 137.4M people, and watch free disk while it runs (intermediates about 1.6x their zstd size).
+
 - **Release the pending-findings overlay** (1.5.06) when the owner says so.
 
 - **Release these two fixes** (1.5.04). Then on the owner's Mac: quit and reopen climbOS (the running 1.5.03 is deadlocked), and Retry the Apollo US 2018 import. The failed attempt left `directory/people/v18.countries` (1.4 GB), which the next write removes.
@@ -1048,6 +1051,7 @@ Still to build:
 ## Change log
 
 - 2026-12-04 (speed-coreml): Core ML tried for e5 and GLiNER and kept off. `ort` `coreml` feature on macOS (same prebuilt +coreml ONNX Runtime, no download); `models::open_session` tries Core ML (MLProgram, compute units All, compiled cache in a `coreml` folder beside model.onnx) then falls back to the CPU, logged once. Default CPU: on the M5 Pro Core ML was 20x slower on e5 (28 s vs 1.3 s per 1,000 texts), cosine to CPU vectors 0.9966 avg / 0.9918 min, and GLiNER found no entities (1,185 on the CPU) at 28x the time. `CLIMBOS_MODELS_COREML=1` opts in, `CLIMBOS_MODELS_CPU=1` forces CPU. Benchmark: `src/models/accel_bench.rs` (ignored; `CLIMBOS_BENCH_MODELS`).
+- 2026-12-04: `write_version` splits countries into blocks, sorts leaves and splits country groups 4 at a time on their own connections, with lz4_raw intermediates (6M-person bench 57 s → 30 s).
 - 2026-12-04: findings saved while an import holds the directory show on the person and in search at once (`overlay_pending`, `overlay_pending_rows`).
 - 2026-12-04: one-person Directory changes don't wait for an import (`apply_pending_now`, `try_with_lock`); job dialogs follow running jobs to the end; embeddings in batches of 1,024; open-file soft limit 10,240.
 - 2026-12-04: `write_version` splits by country 16 at a time through `partitioned_copy` (the 137M-person import's 70 GB spill); compute monitor emits without its lock (deadlock: Enrich stuck at Saving findings, boost, ranks-auto and dup-ai blocked).
