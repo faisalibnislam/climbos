@@ -183,6 +183,38 @@ fn sends_a_first_email_once_through_gmail() {
     });
 }
 
+/// Campaigns skip removed companies (20261226101300_campaign_skip_removed.sql): a held person gets no email, first
+/// or follow-up, and carries on once the hold is cleared.
+#[test]
+fn a_held_person_gets_no_email() {
+    let Some(kit) = Kit::start() else { return };
+    tauri::async_runtime::block_on(async {
+        clear_token_cache();
+        let s = seed(&kit, "held", None, every_day()).await;
+        replica(&kit, &format!("update public.outreach_items set held_reason = 'company_removed' where id = '{}'", s.item)).await;
+        let http = gmail(200);
+        let ctx = ctx_for(&kit, http.clone());
+        assert_eq!(run(&ctx, &s.mailbox, NOW, Some(links())).await, Outcome::Idle("nothing due".into()));
+        assert!(sends(&http).is_empty());
+
+        // The company is back: the first email goes.
+        replica(&kit, &format!("update public.outreach_items set held_reason = null where id = '{}'; update public.outreach_mailboxes set next_send_at = null where id = '{}'", s.item, s.mailbox)).await;
+        let out = run(&ctx, &s.mailbox, NOW, Some(links())).await;
+        assert!(matches!(out, Outcome::Sent { what: "first", .. }), "{out:?}");
+
+        // Removed again mid-sequence: the follow-up waits.
+        replica(&kit, &format!(
+            "update public.outreach_items set held_reason = 'company_removed', next_send_at = to_timestamp({}) where id = '{}'; update public.outreach_mailboxes set next_send_at = null where id = '{}'",
+            NOW / 1000 + 6 * 86_400, s.item, s.mailbox
+        ))
+        .await;
+        // The next Tuesday, inside the mailbox's hours.
+        assert_eq!(run(&ctx, &s.mailbox, NOW + 7 * 86_400_000, Some(links())).await, Outcome::Idle("nothing due".into()));
+        assert_eq!(sends(&http).len(), 1);
+
+    });
+}
+
 #[test]
 fn never_sends_without_a_matching_approval_and_keeps_unknown_sends() {
     let Some(kit) = Kit::start() else { return };

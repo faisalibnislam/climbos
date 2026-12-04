@@ -463,7 +463,7 @@ async fn send_follow_up(run: &mut Run<'_, '_>, sc: &SendCtx) -> Result<Option<Ou
              join public.outreach_batches b on b.id = i.batch_id
              left join public.contacts c on c.id = i.contact_id
              where b.engine = 'v2' and b.status in ('approved', 'sending') and b.paused_at is null and $1 = any (b.mailbox_ids)
-               and i.status = 'emailed' and (i.mailbox_id = $1 or i.mailbox_id is null) and i.next_send_at <= $2 and i.send_token is null
+               and i.status = 'emailed' and (i.mailbox_id = $1 or i.mailbox_id is null) and i.next_send_at <= $2 and i.send_token is null and i.held_reason is null
              order by i.next_send_at limit 20"
         ),
         &[json!(run.m.r.id), json!(iso_from_unix_ms(sc.now))],
@@ -508,7 +508,7 @@ async fn send_subsequence(run: &mut Run<'_, '_>, sc: &SendCtx) -> Result<Option<
              join public.outreach_batches b on b.id = i.batch_id
              left join public.contacts c on c.id = i.contact_id
              where b.engine = 'v2' and b.status in ('approved', 'sending', 'done') and b.paused_at is null
-               and i.mailbox_id = $1 and i.sub_next_at <= $2 and i.send_token is null and i.sub_label is not null
+               and i.mailbox_id = $1 and i.sub_next_at <= $2 and i.send_token is null and i.sub_label is not null and i.held_reason is null
              order by i.sub_next_at limit 10"
         ),
         &[json!(run.m.r.id), json!(iso_from_unix_ms(sc.now))],
@@ -551,7 +551,7 @@ async fn send_first(run: &mut Run<'_, '_>, sc: &SendCtx) -> Result<Option<Outcom
                {} as last_sent_ms
              from public.outreach_batches b
              where b.engine = 'v2' and b.status in ('approved', 'sending') and b.paused_at is null and $1 = any (b.mailbox_ids)
-               and exists (select 1 from public.outreach_items i where i.batch_id = b.id and i.status = 'queued' and i.send_token is null and (i.send_after is null or i.send_after <= $2))
+               and exists (select 1 from public.outreach_items i where i.batch_id = b.id and i.status = 'queued' and i.send_token is null and i.held_reason is null and (i.send_after is null or i.send_after <= $2))
              order by b.approved_at limit 50",
             ms_sql("b.approved_at"),
             ms_sql("(select max(x.created_at) from public.outreach_messages x where x.batch_id = b.id and x.mailbox_id = $1 and x.kind = 'campaign' and x.step = 0)")
@@ -590,7 +590,7 @@ async fn send_first(run: &mut Run<'_, '_>, sc: &SendCtx) -> Result<Option<Outcom
             ctx,
             &format!(
                 "select {ITEM_COLUMNS} from public.outreach_items i left join public.contacts c on c.id = i.contact_id
-                 where i.batch_id = $1 and i.status = 'queued' and i.send_token is null and (i.send_after is null or i.send_after <= $2)
+                 where i.batch_id = $1 and i.status = 'queued' and i.send_token is null and i.held_reason is null and (i.send_after is null or i.send_after <= $2)
                  order by i.created_at, i.id limit 25"
             ),
             &[json!(c.id), now_iso.clone()],
@@ -787,7 +787,7 @@ async fn send_step(run: &mut Run<'_, '_>, sc: &SendCtx, c: &Campaign, it: &Item,
         let held = tx
             .query(
                 "update public.outreach_items i set send_token = $2, send_started_at = now(), send_step = $3, updated_at = now()
-                 where i.id = (select o.id from public.outreach_items o where o.id = $1 and o.send_token is null
+                 where i.id = (select o.id from public.outreach_items o where o.id = $1 and o.send_token is null and o.held_reason is null
                                and (($4 = 'campaign' and o.steps_sent = $3 and o.status = $5) or ($4 = 'subsequence' and o.sub_sent = $3))
                                for update skip locked)
                  returning i.id",

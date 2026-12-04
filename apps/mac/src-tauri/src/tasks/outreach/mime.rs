@@ -300,10 +300,11 @@ fn attachment_headers(a: &Attachment) -> Vec<String> {
         .bytes()
         .map(|b| if b.is_ascii_alphanumeric() || b"-._~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") })
         .collect();
-    let ascii: String = name.chars().map(|c| if is_ascii_printable(&c.to_string()) && c != '"' && c != '\\' { c } else { '_' }).collect();
+    // The encoded-word form (what Gmail and Outlook send) for readers that skip RFC 2231, which most decode.
+    let words = encoded_words(&name).replace("\r\n ", "");
     vec![
-        format!("Content-Type: {mime}; name=\"{}\"", encoded_words(&name).replace("\r\n ", "")),
-        format!("Content-Disposition: attachment; filename=\"{ascii}\"; filename*=UTF-8''{pct}"),
+        format!("Content-Type: {mime}; name=\"{words}\""),
+        format!("Content-Disposition: attachment; filename=\"{words}\"; filename*=UTF-8''{pct}"),
         "Content-Transfer-Encoding: base64".into(),
     ]
 }
@@ -352,6 +353,7 @@ mod tests {
             unsubscribe_url: v["unsubscribeUrl"].as_str().map(String::from),
             headers: v["headers"].as_array().map(|a| a.iter().map(|p| (p[0].as_str().unwrap().to_string(), p[1].as_str().unwrap().to_string())).collect()).unwrap_or_default(),
             date_ms: v["dateMs"].as_i64().unwrap(),
+            attachments: Vec::new(),
         }
     }
 
