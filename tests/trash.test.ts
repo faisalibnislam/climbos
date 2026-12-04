@@ -1,4 +1,4 @@
-// Trash and Undo for deletes (supabase/migrations/20261226500400_trash.sql): a delete takes the rows away for real
+// Trash and Undo for deletes (supabase/migrations/20261226510000_trash.sql): a delete takes the rows away for real
 // (so they're gone from every view, count, search and export) and keeps a copy in the Trash for 30 days; restore
 // puts back the rows, everything that cascaded from them and the links that were cleared. Privacy erasure and
 // suppression stay immediate.

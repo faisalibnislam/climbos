@@ -126,7 +126,7 @@ export async function deleteList(_: FormState, fd: FormData): Promise<FormState 
   if ("error" in r) return { error: r.error };
   const id = String(fd.get("id") ?? "");
   if (!UUID.test(id)) return { error: "List not found." };
-  // To the Trash for 30 days with its memberships (migration 20261226500400); `undo` is for the toast's Undo.
+  // To the Trash for 30 days with its memberships (migration 20261226510000); `undo` is for the toast's Undo.
   const { data, error } = await (await createClient()).rpc("trash_put", { ws: r.ws.id, kind: "list", ids: [id] });
   if (error) return { error: "We couldn't delete the list. Try again." };
   refresh();

@@ -205,7 +205,8 @@ mod tests {
                 f(ctx, Value::Null).await.unwrap_or_else(|e| panic!("{kind}: {e}"));
                 assert!(lines(&log).is_empty(), "{kind}: {:?}", lines(&log));
             }
-            // task_reminders: a task that has come due reminds its assignee once, in the bell.
+            // task_reminders: a task that has come due reminds its assignee (on the team) once, in the bell.
+            kit.owner("insert into public.team_members (user_id, role) values ($1::uuid, 'owner') on conflict do nothing", &[json!(_uid)]).await;
             kit.owner(
                 "insert into public.tasks (workspace_id, title, due_at, assignee, created_by) values ($1::uuid, 'Call Ana back', now() - interval '1 minute', $2::uuid, $2::uuid), ($1::uuid, 'Later', now() + interval '1 day', $2::uuid, $2::uuid)",
                 &[json!(ws), json!(_uid)],
@@ -219,7 +220,7 @@ mod tests {
             }
             let sent = kit.owner("select kind, title, user_id::text as u from public.notifications where kind = 'task.due'", &[]).await;
             assert_eq!(sent, vec![json!({ "kind": "task.due", "title": "Task due: Call Ana back", "u": _uid })]);
-            kit.owner_script("delete from public.notifications; delete from public.tasks;").await;
+            kit.owner_script("delete from public.notifications; delete from public.tasks; delete from public.team_members;").await;
 
             let (ctx, log) = kit.ctx("site_prune", http.clone(), &[]);
             site_prune(ctx, Value::Null).await.unwrap();

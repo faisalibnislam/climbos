@@ -22,7 +22,7 @@ use serde_json::{json, Value};
 
 use super::content::{self, first_block, open_pixel, pick_campaign, pick_lead, pick_variant, render_email, resolve_settings, rewrite_links, text_to_html, Footer, Lead, RenderInput, Rendered, Settings, Turn};
 use super::mail::{open_client, send_guarded, Client, MailError, MailboxRef};
-use super::mime::{build_mime, new_message_id, Outgoing, NOT_AN_ADDRESS};
+use super::mime::{build_mime, new_message_id, Attachment, Outgoing, NOT_AN_ADDRESS};
 use super::time::{in_window, is_zone, jitter_open, next_open_all, next_send_after, next_window_open, start_of_local_day, SendWindow};
 use crate::db::values::iso_from_unix_ms;
 use crate::tasks::db::{num, text, Tx};
@@ -463,7 +463,7 @@ async fn send_follow_up(run: &mut Run<'_, '_>, sc: &SendCtx) -> Result<Option<Ou
              join public.outreach_batches b on b.id = i.batch_id
              left join public.contacts c on c.id = i.contact_id
              where b.engine = 'v2' and b.status in ('approved', 'sending') and b.paused_at is null and $1 = any (b.mailbox_ids)
-               and i.status = 'emailed' and (i.mailbox_id = $1 or i.mailbox_id is null) and i.next_send_at <= $2 and i.send_token is null
+               and i.status = 'emailed' and (i.mailbox_id = $1 or i.mailbox_id is null) and i.next_send_at <= $2 and i.send_token is null and i.held_reason is null
              order by i.next_send_at limit 20"
         ),
         &[json!(run.m.r.id), json!(iso_from_unix_ms(sc.now))],
@@ -508,7 +508,7 @@ async fn send_subsequence(run: &mut Run<'_, '_>, sc: &SendCtx) -> Result<Option<
              join public.outreach_batches b on b.id = i.batch_id
              left join public.contacts c on c.id = i.contact_id
              where b.engine = 'v2' and b.status in ('approved', 'sending', 'done') and b.paused_at is null
-               and i.mailbox_id = $1 and i.sub_next_at <= $2 and i.send_token is null and i.sub_label is not null
+               and i.mailbox_id = $1 and i.sub_next_at <= $2 and i.send_token is null and i.sub_label is not null and i.held_reason is null
              order by i.sub_next_at limit 10"
         ),
         &[json!(run.m.r.id), json!(iso_from_unix_ms(sc.now))],
@@ -551,7 +551,7 @@ async fn send_first(run: &mut Run<'_, '_>, sc: &SendCtx) -> Result<Option<Outcom
                {} as last_sent_ms
              from public.outreach_batches b
              where b.engine = 'v2' and b.status in ('approved', 'sending') and b.paused_at is null and $1 = any (b.mailbox_ids)
-               and exists (select 1 from public.outreach_items i where i.batch_id = b.id and i.status = 'queued' and i.send_token is null and (i.send_after is null or i.send_after <= $2))
+               and exists (select 1 from public.outreach_items i where i.batch_id = b.id and i.status = 'queued' and i.send_token is null and i.held_reason is null and (i.send_after is null or i.send_after <= $2))
              order by b.approved_at limit 50",
             ms_sql("b.approved_at"),
             ms_sql("(select max(x.created_at) from public.outreach_messages x where x.batch_id = b.id and x.mailbox_id = $1 and x.kind = 'campaign' and x.step = 0)")
@@ -590,7 +590,7 @@ async fn send_first(run: &mut Run<'_, '_>, sc: &SendCtx) -> Result<Option<Outcom
             ctx,
             &format!(
                 "select {ITEM_COLUMNS} from public.outreach_items i left join public.contacts c on c.id = i.contact_id
-                 where i.batch_id = $1 and i.status = 'queued' and i.send_token is null and (i.send_after is null or i.send_after <= $2)
+                 where i.batch_id = $1 and i.status = 'queued' and i.send_token is null and i.held_reason is null and (i.send_after is null or i.send_after <= $2)
                  order by i.created_at, i.id limit 25"
             ),
             &[json!(c.id), now_iso.clone()],
@@ -787,7 +787,7 @@ async fn send_step(run: &mut Run<'_, '_>, sc: &SendCtx, c: &Campaign, it: &Item,
         let held = tx
             .query(
                 "update public.outreach_items i set send_token = $2, send_started_at = now(), send_step = $3, updated_at = now()
-                 where i.id = (select o.id from public.outreach_items o where o.id = $1 and o.send_token is null
+                 where i.id = (select o.id from public.outreach_items o where o.id = $1 and o.send_token is null and o.held_reason is null
                                and (($4 = 'campaign' and o.steps_sent = $3 and o.status = $5) or ($4 = 'subsequence' and o.sub_sent = $3))
                                for update skip locked)
                  returning i.id",
@@ -859,6 +859,7 @@ async fn send_step(run: &mut Run<'_, '_>, sc: &SendCtx, c: &Campaign, it: &Item,
             unsubscribe_url: Some(unsubscribe_url.clone()),
             headers: Vec::new(),
             date_ms: crate::tasks::outreach::now_ms(),
+            attachments: Vec::new(),
         })
         .map_err(|_| MailError::Rejected(NOT_AN_ADDRESS.into()))?;
         let thread = if threaded { it.thread_ref.clone() } else { None };
@@ -988,6 +989,17 @@ async fn send_queued_reply(run: &mut Run<'_, '_>) -> Result<Option<Outcome>, Mai
     let t = |k: &str| text(&r, k).unwrap_or_default();
     let refs: Vec<String> = r["references_ids"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default();
     let from_name = text(&r, "from_name").or_else(|| m.sender_name.clone()).unwrap_or_else(|| m.r.address.clone());
+    // Files from the Unibox composer (new emails, replies and forwards).
+    let files = service(ctx, "select file_name, mime, encode(data, 'base64') as data from public.outreach_attachments where message_id = $1 and data is not null order by created_at, id", &[json!(t("id"))]).await?;
+    let attachments: Vec<Attachment> = files
+        .iter()
+        .filter_map(|f| {
+            use base64::Engine;
+            let clean: String = text(f, "data")?.chars().filter(|c| !c.is_ascii_whitespace()).collect();
+            let data = base64::engine::general_purpose::STANDARD.decode(clean).ok()?;
+            Some(Attachment { name: text(f, "file_name").unwrap_or_default(), mime: text(f, "mime").unwrap_or_default(), data })
+        })
+        .collect();
     let out = async {
         let raw = build_mime(&Outgoing {
             from_name,
@@ -1002,6 +1014,7 @@ async fn send_queued_reply(run: &mut Run<'_, '_>) -> Result<Option<Outcome>, Mai
             unsubscribe_url: None,
             headers: Vec::new(),
             date_ms: crate::tasks::outreach::now_ms(),
+            attachments,
         })
         .map_err(MailError::Db)?;
         run.send_raw(raw.as_bytes(), text(&r, "provider_thread_id").as_deref(), &t("rfc_message_id")).await
@@ -1166,6 +1179,7 @@ pub async fn send_test(ctx: &TaskCtx, links: Option<PublicLinks>, ws: &str, batc
         text: body,
         message_id: rfc.clone(),
         date_ms: now,
+        attachments: Vec::new(),
         ..Default::default()
     };
     let raw = build_mime(&out).map_err(ReqError::permanent)?;

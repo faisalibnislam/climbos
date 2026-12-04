@@ -157,7 +157,7 @@ export async function deleteFeedback(fd: FormData): Promise<void> {
   if (!ws) return;
   const supabase = await createClient();
   const id = text(fd, "id", 60);
-  // To the Trash for 30 days (migration 20261226500400); the page shows Undo.
+  // To the Trash for 30 days (migration 20261226510000); the page shows Undo.
   const item = /^[0-9a-f-]{36}$/i.test(id) ? await trashOne(supabase, ws.id, "feedback", id) : null;
   if (!item) return refresh();
   reanalyseLater(supabase, ws.id);

@@ -134,7 +134,7 @@ export async function deleteNote(slug: string, id: number): Promise<NoteResult> 
   if ("error" in r) return { error: r.error ?? "Workspace not found." };
   const supabase = await createClient();
   if (!Number.isSafeInteger(Number(id))) return { error: "Note not found." };
-  // To the Trash for 30 days (migration 20261226500400): its author, or an Owner or Admin. `undo` is for the toast.
+  // To the Trash for 30 days (migration 20261226510000): its author, or an Owner or Admin. `undo` is for the toast.
   const { data, error } = await supabase.rpc("trash_put", { ws: r.ws.id, kind: "note", ids: [String(id)] });
   if (error) return { error: "Couldn't delete the note. Try again." };
   const item = ((data ?? []) as { item: string | null }[])[0]?.item;

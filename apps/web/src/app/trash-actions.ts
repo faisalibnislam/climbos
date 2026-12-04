@@ -1,6 +1,6 @@
 "use server";
 
-// The Trash (supabase/migrations/20261226500400_trash.sql): deletes go there for 30 days. Each delete returns the
+// The Trash (supabase/migrations/20261226510000_trash.sql): deletes go there for 30 days. Each delete returns the
 // Trash item as `undo` for the result toast's Undo; Settings › Trash (the Workspace section's Trash page) restores
 // or deletes forever. Privacy erasure (erase_contact) and the do-not-contact list never go through here.
 

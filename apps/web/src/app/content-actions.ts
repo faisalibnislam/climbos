@@ -213,7 +213,7 @@ export async function deleteContent(fd: FormData): Promise<void> {
   const id = s(fd, "id", 60);
   if (!UUID.test(id)) return;
   const supabase = await createClient();
-  // To the Trash for 30 days (migration 20261226500400); a pending approval for it expires now.
+  // To the Trash for 30 days (migration 20261226510000); a pending approval for it expires now.
   const item = await trashOne(supabase, ws.id, "content", id);
   redirect(withTrashed(`/app/${ws.slug}/calendar`, item));
 }

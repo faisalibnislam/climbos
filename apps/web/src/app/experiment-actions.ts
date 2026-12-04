@@ -137,7 +137,7 @@ export async function deleteDraftExperiment(fd: FormData): Promise<void> {
   if (!ws) return;
   const supabase = await createClient();
   const id = s(fd, "id", 60);
-  // Drafts only, to the Trash for 30 days (migration 20261226500400).
+  // Drafts only, to the Trash for 30 days (migration 20261226510000).
   const item = /^[0-9a-f-]{36}$/i.test(id) ? await trashOne(supabase, ws.id, "experiment", id) : null;
   redirect(withTrashed(`/app/${ws.slug}/experiments`, item));
 }

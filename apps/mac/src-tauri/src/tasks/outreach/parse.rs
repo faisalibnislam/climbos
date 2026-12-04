@@ -32,6 +32,66 @@ pub struct Inbound {
     pub returned_message_id: Option<String>,
     /// (Feedback-Type, the recipient) of a spam complaint.
     pub feedback: Option<(String, Option<String>)>,
+    /// The files on the message, for the Unibox (not part of the window's shape: to_json leaves them out).
+    pub attachments: Vec<MailFile>,
+}
+
+/// One file on a received message. `data` is None when it was too large to keep ([`FILE_MAX`], [`FILES_MAX_TOTAL`]).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct MailFile {
+    pub name: String,
+    pub mime: String,
+    pub size: usize,
+    pub data: Option<Vec<u8>>,
+}
+
+/// The largest file kept (outreach_attachments allows 10 MB).
+pub const FILE_MAX: usize = 10_000_000;
+/// The most kept for one message; files past it keep their name and size only.
+pub const FILES_MAX_TOTAL: usize = 25_000_000;
+/// Files listed for one message.
+pub const FILES_MAX_COUNT: usize = 20;
+
+/// A file name without folders or control characters, at most 200 characters (outreach_file_name in SQL).
+pub fn clean_file_name(name: &str) -> String {
+    let base = name.rsplit(['/', '\\']).next().unwrap_or("");
+    let s: String = base.chars().filter(|c| !c.is_control() && *c != '"').collect();
+    s.trim().chars().take(200).collect()
+}
+
+/// The message's files: its attachments, not its text, HTML, delivery reports, or inline images without a name.
+fn files_of(m: &mail_parser::Message<'_>) -> Vec<MailFile> {
+    let mut out = Vec::new();
+    let mut kept = 0usize;
+    for p in m.attachments() {
+        if out.len() >= FILES_MAX_COUNT {
+            break;
+        }
+        let t = part_type(p);
+        if t.starts_with("message/delivery-status") || t.starts_with("message/global-delivery") || t == "message/feedback-report" || t.ends_with("rfc822-headers") {
+            continue;
+        }
+        let named = p.attachment_name().map(clean_file_name).filter(|n| !n.is_empty());
+        let name = match (named, &p.body) {
+            (Some(n), _) => n,
+            (None, PartType::Message(_)) => "message.eml".to_string(),
+            // An inline picture with no name (a signature logo): not a file anyone sent.
+            (None, _) if p.content_id().is_some() => continue,
+            (None, _) => "attachment".to_string(),
+        };
+        let bytes: Vec<u8> = match &p.body {
+            PartType::Message(inner) => inner.raw_message().to_vec(),
+            _ => p.contents().to_vec(),
+        };
+        let size = bytes.len();
+        let keep = size > 0 && size <= FILE_MAX && kept + size <= FILES_MAX_TOTAL;
+        if keep {
+            kept += size;
+        }
+        let mime = if t.contains('/') && t.len() <= 200 { t } else { "application/octet-stream".to_string() };
+        out.push(MailFile { name, mime, size, data: keep.then_some(bytes) });
+    }
+    out
 }
 
 impl Inbound {
@@ -242,12 +302,23 @@ pub fn parse_mime(raw: &[u8]) -> Inbound {
         delivery_status: None,
         returned_message_id: returned,
         feedback,
+        attachments: files_of(&m),
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn keeps_named_files_and_skips_unnamed_inline_pictures() {
+        let raw = "From: Ann <ann@smile.test>\r\nTo: ada@acme.test\r\nSubject: Re: Pricing\r\nMessage-ID: <r1@smile.test>\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=\"b1\"\r\n\r\n--b1\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nQuote attached.\r\n--b1\r\nContent-Type: application/pdf; name=\"../quote.pdf\"\r\nContent-Disposition: attachment; filename=\"../quote.pdf\"\r\nContent-Transfer-Encoding: base64\r\n\r\nJVBERi0=\r\n--b1\r\nContent-Type: image/png\r\nContent-ID: <logo@smile>\r\nContent-Disposition: inline\r\nContent-Transfer-Encoding: base64\r\n\r\niVBORw==\r\n--b1--\r\n";
+        let m = parse_mime(raw.as_bytes());
+        assert_eq!(m.text.trim(), "Quote attached.");
+        assert_eq!(m.attachments, vec![MailFile { name: "quote.pdf".into(), mime: "application/pdf".into(), size: 5, data: Some(b"%PDF-".to_vec()) }]);
+        assert!(m.to_json().get("attachments").is_none());
+        assert_eq!(clean_file_name("C:\\docs\\a\"b\u{7}.txt"), "ab.txt");
+    }
 
     #[test]
     fn parity_fixture() {

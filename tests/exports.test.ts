@@ -1,4 +1,4 @@
-// Exports follow the page (supabase/migrations/20261226500500_exports.sql): the Leads CSV reads exactly the ticked
+// Exports follow the page (supabase/migrations/20261226510100_exports.sql): the Leads CSV reads exactly the ticked
 // companies or people, or what the page's filters, list or search show; the do-not-contact list stays out; only
 // members of the workspace can read. Also: the workspace ZIP's new tables are readable by the team.
 import { beforeAll, describe, expect, it } from "vitest";

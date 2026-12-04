@@ -1,4 +1,4 @@
-// What the Trash holds (supabase/migrations/20261226500400_trash.sql) and how it's named. Client-safe.
+// What the Trash holds (supabase/migrations/20261226510000_trash.sql) and how it's named. Client-safe.
 
 export type TrashKind =
   | "company"

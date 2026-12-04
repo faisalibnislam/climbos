@@ -206,17 +206,60 @@ export async function addPeople(_: FormState, fd: FormData): Promise<FormState> 
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("add_outreach_people", { b: id, source_in: source, verified_only: fd.get("verified_only") === "on" });
   if (error) return { error: userMessage(error, "We couldn't add those people.") };
-  const res = (data ?? {}) as { added?: number; skipped?: number };
+  const res = (data ?? {}) as { added?: number; skipped?: number; company_removed?: number };
   refresh();
+  return addPeopleResult(res);
+}
+
+/** What adding people says: how many were added, and why the rest were left out. */
+function addPeopleResult(res: { added?: number; skipped?: number; company_removed?: number }): FormState {
   const added = res.added ?? 0;
   const skipped = res.skipped ?? 0;
+  const removed = Math.min(res.company_removed ?? 0, skipped);
+  const removedNote = removed ? ` ${removed} ${removed === 1 ? "is" : "are"} at a removed company.` : "";
   if (!added)
     return {
       error: skipped
-        ? `No one new could be added. ${skipped} ${skipped === 1 ? "person was" : "people were"} left out: they need a work email that isn't on your do-not-contact list, and can't be in another campaign from the last 90 days.`
+        ? `No one new could be added. ${skipped} ${skipped === 1 ? "person was" : "people were"} left out: they need a work email that isn't on your do-not-contact list, and can't be in another campaign from the last 90 days.${removedNote}`
         : "No one on that list has a work email yet.",
     };
-  return { ok: `Added ${added} ${added === 1 ? "person" : "people"}${skipped ? `; ${skipped} left out (no usable work email, do-not-contact, or in another campaign lately)` : ""}.` };
+  return { ok: `Added ${added} ${added === 1 ? "person" : "people"}${skipped ? `; ${skipped} left out (no usable work email, do-not-contact, removed company, or in another campaign lately)` : ""}.` };
+}
+
+/** Copies a campaign's sequence and settings into a new draft called "… copy" (no people, nothing sent). */
+export async function duplicateCampaign(slug: string, id: string): Promise<{ id: string } | { error: string }> {
+  const r = await editor(slug);
+  if ("error" in r) return { error: r.error };
+  if (!UUID.test(id)) return { error: "Campaign not found." };
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("duplicate_outreach_campaign", { b: id });
+  if (error || typeof data !== "string") return { error: userMessage(error, "We couldn't copy this campaign.") };
+  refresh();
+  return { id: data };
+}
+
+/** Archives or brings back a campaign. Archiving a live campaign pauses it; `paused` says so, for Undo. */
+export async function archiveCampaign(slug: string, id: string, archived: boolean): Promise<{ ok: true; paused: boolean } | { error: string }> {
+  const r = await editor(slug);
+  if ("error" in r) return { error: r.error };
+  if (!UUID.test(id)) return { error: "Campaign not found." };
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("set_outreach_campaign_archived", { b: id, archived });
+  if (error) return { error: userMessage(error, archived ? "We couldn't archive this campaign." : "We couldn't bring this campaign back.") };
+  refresh();
+  return { ok: true, paused: Boolean((data as { paused?: boolean } | null)?.paused) };
+}
+
+/** Deletes a draft that never sent. Anything else is archived instead. */
+export async function deleteCampaignDraft(slug: string, id: string): Promise<ActionResult> {
+  const r = await editor(slug);
+  if ("error" in r) return { error: r.error };
+  if (!UUID.test(id)) return { error: "Campaign not found." };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("delete_outreach_campaign_draft", { b: id });
+  if (error) return { error: userMessage(error, "We couldn't delete this draft.") };
+  refresh();
+  return { ok: true };
 }
 
 export async function removePerson(slug: string, itemId: string): Promise<ActionResult> {

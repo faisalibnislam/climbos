@@ -618,6 +618,7 @@ async fn deliver(ctx: &TaskCtx, from: Party, to: To, subject: &str, body: &str, 
             in_reply_to: parent.as_ref().map(|p| p.rfc.clone()),
             references: parent.as_ref().map(|p| vec![p.rfc.clone()]).unwrap_or_default(),
             date_ms: super::now_ms(),
+            attachments: Vec::new(),
             ..Default::default()
         };
         let raw = build_mime(&out).map_err(MailError::Db)?;

@@ -415,6 +415,16 @@ pub async fn handle_inbound(ctx: &TaskCtx, d: &mut Deps<'_>, m: &Mailbox, r: &Me
         q.commit().await?;
         return Ok(Kind::Skipped);
     }
+    // The reply's files, for the Unibox (too large ones keep their name and size).
+    if let Some(message_id) = text(&ins[0], "id") {
+        for f in &mail.attachments {
+            q.query(
+                "insert into public.outreach_attachments (workspace_id, message_id, thread_id, file_name, mime, bytes, data) values ($1, $2, $3, $4, $5, $6, decode($7, 'base64'))",
+                &[json!(ws), json!(message_id), json!(found.thread_id), json!(f.name), json!(f.mime), json!(f.size as i64), json!(f.data.as_deref().map(crate::tasks::crypto::b64))],
+            )
+            .await?;
+        }
+    }
     q.query(
         "update public.outreach_threads set last_inbound_at = $2, last_message_at = greatest(coalesce(last_message_at, $2), $2), message_count = message_count + 1,
            unread = true, archived_at = null, snippet = $3, provider_thread_id = coalesce(provider_thread_id, $4), counterpart_name = coalesce(counterpart_name, $5), updated_at = now()

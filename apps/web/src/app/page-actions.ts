@@ -159,7 +159,7 @@ export async function deletePage(fd: FormData): Promise<void> {
   const id = s(fd, "id", 60);
   if (!ws || !UUID.test(id)) return;
   const supabase = await createClient();
-  // To the Trash for 30 days with its responses and views (migration 20261226500400); the live page goes offline now.
+  // To the Trash for 30 days with its responses and views (migration 20261226510000); the live page goes offline now.
   const item = await trashOne(supabase, ws.id, "page", id);
   expireLandingPages(ws.slug);
   redirect(withTrashed(`/app/${ws.slug}/pages`, item));
@@ -171,7 +171,7 @@ export async function deleteSubmission(fd: FormData): Promise<void> {
   if (!ws || !UUID.test(id)) return;
   const supabase = await createClient();
   const { data: sub } = await supabase.from("page_submissions").select("page_id").eq("id", id).eq("workspace_id", ws.id).maybeSingle();
-  // To the Trash for 30 days (migration 20261226500400); the responses page shows Undo.
+  // To the Trash for 30 days (migration 20261226510000); the responses page shows Undo.
   const item = await trashOne(supabase, ws.id, "form_response", id);
   if (!item || !sub) return refresh();
   redirect(withTrashed(`/app/${ws.slug}/pages/${(sub as { page_id: string }).page_id}/submissions`, item));
