@@ -2,6 +2,7 @@
 
 Read this first if you are picking the project up. Keep it current: after every change, update "Current state", "Next steps" and "Change log", and commit it.
 
+Last updated: 2026-12-04 (after 1.5.07, not released: the Directory is the first way to find leads; Find opens it)
 Last updated: 2026-12-04 (1.5.07 released: full speed for jobs the owner starts, boost memory 20 GB, faster Directory write step, Core ML tried and kept off)
 Last updated: 2026-12-04 (after 1.5.05, not released: findings saved during an import show on the person and in Find at once)
 Last updated: 2026-12-04 (after 1.5.04, not released: Enrich and other one-person changes no longer wait for a running Directory import; embeddings in batches of 1,024; open-file limit raised to 10,240)
@@ -64,6 +65,8 @@ climbOS is an open-source growth and marketing stack for small businesses, run a
 - Never commit secrets, customer data or private notes. The repository holds Font Awesome Pro icon paths (`apps/web/src/components/icons.tsx`), licensed to the owner: never publish them; if the repository goes public again, take the icons out first.
 
 ## Current state
+
+**After 1.5.07 (2026-12-04, not released):** the owner asked to make the Directory the first choice on Leads › Find. The tiles live in `leads/source-tiles.tsx` (Directory first, then Map listings, Raised money, Import a CSV) and show on Find and on the Directory page. Plain `/leads` redirects to `/leads/directory` when the Directory is on; Map listings is `?find=map`, and `?find=funding` and a notification's `?request=` stay on Find.
 
 **1.5.07 (2026-12-04, released, build 17):** the owner asked for "all 4" speed-ups, "full speed for jobs I start".
 - **Full speed for started jobs:** the job runner (api/jobs.rs) takes `boost::governor().started()` for every `activity::PERSON_STARTED_KINDS` job. While it runs, heavy work gets `limits_for_started`: every core but four for DuckDB (14 on the owner's 18-core Mac), boost memory, 8 model threads, even while the Mac is in use or on battery. Low Power Mode, heat (serious/critical) and Macs under 16 GB keep everyday limits; an idle plugged-in Mac still gets the 16-thread boost. Background work keeps the old idle rule. Tests: `jobs_the_person_started_run_at_full_speed_while_the_mac_is_in_use`, `a_started_job_holds_full_speed_until_it_ends`.
@@ -1056,6 +1059,8 @@ Still to build:
 - Check every `// verify:` mark (Polar, Meta/Google Ads, social networks, Livoform) against live docs before turning each on.
 
 ## Change log
+
+- 2026-12-04: Directory first on Leads › Find (`source-tiles.tsx`, redirect in `leads/page.tsx`, tiles on the Directory page).
 
 - 2026-12-04: released climbOS 1.5.07 (build 17): full speed for jobs the owner starts, boost memory 20 GB on 48 GB, parallel Directory write step; Core ML stays off. Signed, notarized, stapled, appcast published; main and mac-v1.5.07 pushed.
 
