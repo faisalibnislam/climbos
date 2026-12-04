@@ -1434,7 +1434,7 @@ pub fn run_enrich(model: &DirectoryModel, deps: &EnrichDeps, payload: &Value, ct
             for r in &mut checked {
                 all.append(&mut r.out);
             }
-            let saved = model.add_changes(&all).and_then(|_| model.apply_pending(None, None, None).map(|_| ()));
+            let saved = model.add_changes(&all).and_then(|_| model.apply_pending_now(None).map(|_| ()));
             let p = {
                 let mut s = lock();
                 s.time("saving", t.elapsed().as_millis() as u64);

@@ -567,6 +567,8 @@ pub fn run_enrich_now(model: &DirectoryModel, deps: &EnrichNowDeps, payload: &Va
         let mut bought: Vec<String> = vec![];
         let mut cancelled = false;
         let mut slow: [(&str, f64); 4] = [("directory", 0.0), ("mail", 0.0), ("search", 0.0), ("saving", 0.0)];
+        // The findings were saved while an import held the directory: they show once it ends.
+        let mut waited = false;
         let slow_text = |slow: &[(&str, f64); 4]| {
             let total: f64 = slow.iter().map(|s| s.1).sum();
             let worst = slow.iter().fold(("", 0.0), |w, s| if w.0.is_empty() || s.1 > w.1 { *s } else { w });
@@ -809,7 +811,7 @@ pub fn run_enrich_now(model: &DirectoryModel, deps: &EnrichNowDeps, payload: &Va
                 to("Saving findings", &format!("{} {}", changes.len(), if changes.len() == 1 { "finding" } else { "findings" }), None);
                 save(false);
                 let s0 = now();
-                let r = model.add_changes(&changes).and_then(|_| model.apply_pending(None, None, None).map(|_| ()));
+                let r = model.add_changes(&changes).and_then(|_| model.apply_pending_now(None)).map(|r| if r.is_none() { waited = true; });
                 slow[3].1 += now() - s0;
                 r?;
             }
@@ -836,6 +838,9 @@ pub fn run_enrich_now(model: &DirectoryModel, deps: &EnrichNowDeps, payload: &Va
         }
         if cancelled {
             result["cancelled"] = json!(true);
+        }
+        if waited {
+            result["saved_note"] = json!("Saved. A Directory import is running, so the Directory shows these findings once it finishes.");
         }
         finish("done", result, None)
     };

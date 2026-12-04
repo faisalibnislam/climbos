@@ -248,6 +248,31 @@ fn with_slot<T, R>(slot: &Mutex<Option<Slot<T>>>, want: Want, load: impl FnOnce(
     r
 }
 
+/// Texts per models.embed call from embed_all (one call takes at most 4,096).
+pub const EMBED_BATCH: usize = 1024;
+
+/// Embeds any number of texts with the model at `onnx` and `tokenizer`, in calls of at most EMBED_BATCH, vectors in
+/// order. The Directory's AI clean-up and duplicate check sent every name at once and failed above 4,096.
+pub fn embed_all(onnx: Value, tokenizer: Value, texts: &[String]) -> Result<Vec<Vec<f32>>, String> {
+    embed_batched(texts, EMBED_BATCH, |chunk| {
+        let out = handle("models.embed", &json!({ "onnx": onnx, "tokenizer": tokenizer, "texts": chunk }), &|_| {})?;
+        serde_json::from_value(out.get("vectors").cloned().unwrap_or(Value::Null)).map_err(|e| e.to_string())
+    })
+}
+
+/// `texts` in chunks of `batch` through `call`, results joined in order (a chunk must give one vector per text).
+pub fn embed_batched(texts: &[String], batch: usize, mut call: impl FnMut(&[String]) -> Result<Vec<Vec<f32>>, String>) -> Result<Vec<Vec<f32>>, String> {
+    let mut all = Vec::with_capacity(texts.len());
+    for chunk in texts.chunks(batch.max(1)) {
+        let v = call(chunk)?;
+        if v.len() != chunk.len() {
+            return Err(format!("The embedding model gave {} vectors for {} texts.", v.len(), chunk.len()));
+        }
+        all.extend(v);
+    }
+    Ok(all)
+}
+
 fn embed(params: &Value) -> Result<Value, String> {
     let onnx = model_path(params, "onnx")?;
     let tok = model_path(params, "tokenizer")?;
@@ -547,6 +572,23 @@ pub fn handle(command: &str, params: &Value, emit: &dyn Fn(Value)) -> Result<Val
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn many_texts_are_embedded_in_batches_in_order() {
+        let texts: Vec<String> = (0..5000).map(|i| i.to_string()).collect();
+        let mut calls = vec![];
+        let out = embed_batched(&texts, EMBED_BATCH, |chunk| {
+            calls.push(chunk.len());
+            Ok(chunk.iter().map(|t| vec![t.parse::<f32>().unwrap()]).collect())
+        })
+        .unwrap();
+        assert_eq!(calls, vec![1024, 1024, 1024, 1024, 904]);
+        assert!(calls.iter().all(|n| *n <= 4096));
+        assert_eq!(out.len(), 5000);
+        assert_eq!((out[0][0], out[4999][0]), (0.0, 4999.0));
+        // A model that drops texts is an error, not a silent shift.
+        assert!(embed_batched(&texts, 1000, |chunk| Ok(vec![vec![0.0]; chunk.len() - 1])).is_err());
+    }
 
     #[test]
     fn model_threads_follow_the_engine_and_go_back_to_everyday() {

@@ -280,7 +280,7 @@ fn decide(dir: &Arc<LocalDirectory>, a: &Value, caller: &Caller) -> RpcResult {
         ..Default::default()
     }])?;
     if decision == Decision::Merge {
-        m.apply_pending(None, None, None)?;
+        m.apply_pending_now(None)?;
     }
     Ok(json!({ "decided": decision.as_str(), "entry": if decision == Decision::Merge { json!(change.first()) } else { Value::Null } }))
 }

@@ -606,6 +606,22 @@ impl DirectoryModel {
         Ok(total)
     }
 
+    /// apply_pending() without waiting: when an import or another change to the directory's files is running, stops
+    /// and returns None, and the automatic fold (start_auto_apply) folds the rest in once it ends. A one-person Enrich
+    /// waited behind a 137M-person import for the whole import.
+    pub fn apply_pending_now(&self, on_progress: Option<&dyn Fn(&str)>) -> Result<Option<ApplyResult>, String> {
+        let mut total = ApplyResult::default();
+        for _ in 0..1000 {
+            let Some(r) = self.store.try_with_lock(|| self.store.duck.heavy(|| self.apply_batch(20_000, on_progress))) else { return Ok(None) };
+            let r = r?;
+            total.add(&r);
+            if r.applied == 0 {
+                break;
+            }
+        }
+        Ok(Some(total))
+    }
+
     /// Checks for change rows (from this Mac or teammates) every `ms` and folds them in, on a thread of its own.
     pub fn start_auto_apply(self: &Arc<Self>, ms: u64) {
         let mut timer = self.timer.lock().unwrap();

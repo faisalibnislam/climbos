@@ -276,7 +276,7 @@ pub fn linked_in_decide(
     }
     model.add_changes(&changes)?;
     if decision == "accepted" {
-        model.apply_pending(None, None, None)?;
+        model.apply_pending_now(None)?;
     }
     Ok(json!({ "linkedin_url": if decision == "accepted" { Value::String(url) } else { Value::Null } }))
 }

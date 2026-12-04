@@ -32,6 +32,8 @@ export type RunResult = {
   paid_used: PaidCalls;
   include_paid: boolean;
   paid_note?: string;
+  /** The findings were saved while a Directory import ran: they show once it ends. */
+  saved_note?: string;
   cancelled?: boolean;
   items: TargetResult[];
   items_left_out?: number;

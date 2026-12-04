@@ -21,6 +21,7 @@ mod alerts;
 pub mod api;
 // Keeps macOS from napping the app while work the person started runs (NSProcessInfo activity).
 pub mod activity;
+pub mod fd_limit;
 mod app_feel;
 mod app_scheme;
 mod compute;
@@ -231,6 +232,8 @@ fn data_dir(app: &AppHandle) -> Option<PathBuf> {
 
 pub fn run() {
     perf::started();
+    // More than macOS's 256 open files (fd_limit.rs).
+    fd_limit::raise();
     // Panics and reported problems go to error tracking (only in builds with a DSN baked in).
     error_tracking::start();
     let mut builder = tauri::Builder::default();

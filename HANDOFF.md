@@ -2,6 +2,7 @@
 
 Read this first if you are picking the project up. Keep it current: after every change, update "Current state", "Next steps" and "Change log", and commit it.
 
+Last updated: 2026-12-04 (after 1.5.04, not released: Enrich and other one-person changes no longer wait for a running Directory import; embeddings in batches of 1,024; open-file limit raised to 10,240)
 Last updated: 2026-12-04 (two fixes on native/1.5, not released: the Directory's split by country 16 countries at a time, and the compute monitor no longer waiting on itself)
 Last updated: 2026-12-03 (the December audit leftovers on `dec-leftovers`, UX audit 1.5 finding 18: Filters popover under its button, chips for merge fields and word choices in the sequence editor, proper-case addresses in Find, the campaign name as the page title)
 Last updated: 2026-12-03 (the 12 ideas from the Apollo, Instantly and Clay study on `competitor-ideas`: run notifications, new vs held counts on Find, re-run what didn't finish, quiet cost preview, a campaign pre-launch checklist with a test send to yourself, bounce-spike pauses, person labels win, typed counts, budget pauses that resume, a getting-started checklist)
@@ -61,6 +62,11 @@ climbOS is an open-source growth and marketing stack for small businesses, run a
 - Never commit secrets, customer data or private notes. The repository holds Font Awesome Pro icon paths (`apps/web/src/components/icons.tsx`), licensed to the owner: never publish them; if the repository goes public again, take the icons out first.
 
 ## Current state
+
+**After 1.5.04 (2026-12-04, not released):** three fixes on `native/1.5`.
+- **Enrich waited for an import:** a one-person Enrich stayed at "Saving findings" while the Apollo import held the store lock, and after 30 minutes the dialog said "The background worker may be offline". `MergedModel::apply_pending_now` (with `DirectoryStore::try_with_lock`) folds change rows in only if the lock is free; otherwise the automatic fold applies them once the import ends. Used by enrich_now (result `saved_note`, shown in the run summary), bulk enrich, LinkedIn review, merge decisions and admin edits. `use-job-request.ts` no longer gives up on a running job; only a job still not started after 5 minutes is reported, in plain words. Test: `try_with_lock_does_not_wait_for_an_import`.
+- **AI clean-up "At most 4,096 texts at a time.":** `models::embed_all` sends texts in calls of 1,024 (`EMBED_BATCH`) and checks one vector per text; the AI clean-up, duplicate AI and Directory wiring adapters use it. Test: `many_texts_are_embedded_in_batches_in_order`.
+- **"Too many open files" (ranks):** macOS starts an app at 256 open files; the keyword index keeps about 130 open and DuckDB a file per Parquet file. `fd_limit::raise()` at the start of `run()` sets the soft limit to 10,240 (or the hard limit).
 
 **After 1.5.03 (2026-12-04, not released):** two fixes on `native/1.5`.
 - **Directory write, split by country:** `DirectoryStore::write_version` wrote every country (about 250) in one COPY, while its flush budget assumed 32 partitions. The 137.4M-person Apollo US 2018 import spilled 70 GB and stopped. The countries are now numbered in a temp table and written through `partitioned_copy`, at most 16 per statement, then renamed back to `part=<country>`. Measured with 200 countries at a 2 GB cap: 3M people, peak spill 17.6 GB → 0.28 GB (133 s → 105 s); 6M people, 29.9 GB → 0.31 GB (885 s → 189 s). Test: `a_version_with_many_countries_is_split_sixteen_at_a_time`.
@@ -856,6 +862,8 @@ Accounts: Supabase organisation climbOS (Free plan). Google Cloud project `climb
 
 ## Next steps
 
+- **Release these three fixes** (1.5.05) when the owner says so.
+
 - **Release these two fixes** (1.5.04). Then on the owner's Mac: quit and reopen climbOS (the running 1.5.03 is deadlocked), and Retry the Apollo US 2018 import. The failed attempt left `directory/people/v18.countries` (1.4 GB), which the next write removes.
 
 - **`dec-leftovers`:** review and merge into `native/1.5`. On climbOS Dev: Companies › Filters on a short window (under the button, scrolls inside); a campaign's Sequence (type, Personalise at the caret, click a chip and change its fallback, Backspace over a chip, paste `{{company}}`, Cmd+Z); a Find map search with capital addresses; a campaign page (one H1, breadcrumb, tabs).
@@ -1036,6 +1044,7 @@ Still to build:
 
 ## Change log
 
+- 2026-12-04: one-person Directory changes don't wait for an import (`apply_pending_now`, `try_with_lock`); job dialogs follow running jobs to the end; embeddings in batches of 1,024; open-file soft limit 10,240.
 - 2026-12-04: `write_version` splits by country 16 at a time through `partitioned_copy` (the 137M-person import's 70 GB spill); compute monitor emits without its lock (deadlock: Enrich stuck at Saving findings, boost, ranks-auto and dup-ai blocked).
 - 2026-12-03: merged dec-leftovers and competitor-ideas into native/1.5 (not released). Migrations 20261225200000 run_notifications, 20261225200100 person_label_wins, 20261225200200 campaign_test_send.
 - 2026-12-03 (dec-leftovers, from 1.5.02 at 47bbf49b): December audit #34, #35, #36, #38 (UX audit 1.5 finding 18). `triggerCollision` on every trigger popover; `TokenField` chips for merge fields and word choices in the sequence editor (stored text unchanged) and a sample person in the preview; `displayAddress` proper case in Find and the company profile; the campaign name as the page's H1 under "Outreach / Campaigns". Tests: popover-anchor, merge-tokens, token-field, address-case, outreach/header.

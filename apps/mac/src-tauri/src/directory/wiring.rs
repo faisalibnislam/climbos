@@ -101,8 +101,7 @@ impl CleanModels for AppCleanModels {
 
     fn embed(&self, texts: &[String]) -> Result<Vec<Vec<f32>>, String> {
         let (onnx, tok) = self.embed.as_ref().ok_or("e5 isn't installed on this Mac.")?;
-        let out = crate::models::handle("models.embed", &json!({ "onnx": onnx, "tokenizer": tok, "texts": texts }), &|_| {})?;
-        serde_json::from_value(out.get("vectors").cloned().unwrap_or(Value::Null)).map_err(|e| e.to_string())
+        crate::models::embed_all(json!(onnx), json!(tok), texts)
     }
 
     fn extract_entities(&self, text: &str, labels: &[&str], threshold: f64) -> Result<Vec<Entity>, String> {

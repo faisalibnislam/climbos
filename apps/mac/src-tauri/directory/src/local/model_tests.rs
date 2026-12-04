@@ -564,3 +564,29 @@ fn a_version_with_many_countries_is_split_sixteen_at_a_time() {
     // Nothing left behind but the version.
     assert!(super::store::list_dir(&dir.path().join("directory").join("people")).iter().all(|f| !f.contains('.')));
 }
+
+#[test]
+fn try_with_lock_does_not_wait_for_an_import() {
+    let (dir, duck) = test_duck("trylock");
+    let store = DirectoryStore::open(&dir.path().join("directory"), duck).unwrap();
+    assert_eq!(store.try_with_lock(|| 1), Some(1));
+    let (held_tx, held_rx) = std::sync::mpsc::channel();
+    let (go_tx, go_rx) = std::sync::mpsc::channel::<()>();
+    let s2 = store.clone();
+    let t = std::thread::spawn(move || {
+        s2.with_lock(|| {
+            held_tx.send(()).unwrap();
+            go_rx.recv().unwrap();
+        })
+    });
+    held_rx.recv().unwrap();
+    // An import holds the directory: no wait, nothing run.
+    let start = std::time::Instant::now();
+    assert_eq!(store.try_with_lock(|| 2), None);
+    assert!(start.elapsed() < std::time::Duration::from_millis(200));
+    assert!(store.locked());
+    go_tx.send(()).unwrap();
+    t.join().unwrap();
+    assert_eq!(store.try_with_lock(|| 3), Some(3));
+    assert!(!store.locked());
+}

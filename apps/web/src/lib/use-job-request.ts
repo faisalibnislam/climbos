@@ -9,10 +9,8 @@ export type JobProgress =
   | { state: "done"; result: unknown }
   | { state: "failed"; error: string };
 
-/** A job the worker hasn't started after this long means the worker is down. */
+/** A job climbOS hasn't started after this long is reported (it's probably not running). */
 const GIVE_UP_MS = 5 * 60_000;
-/** A job the worker is running may take this long (bulk enrichment has a 20-minute budget). */
-const RUNNING_MAX_MS = 30 * 60_000;
 
 /**
  * Follows a job request until it finishes. Listens for changes over Supabase
@@ -20,8 +18,9 @@ const RUNNING_MAX_MS = 30 * 60_000;
  * change made before the subscription started). Without Realtime it polls the
  * row every few seconds, pausing while the tab is hidden. The row's select
  * policy limits it to workspace members. Gives up when the worker hasn't
- * started the job after five minutes (it's probably down) or a running job
- * passes 30 minutes. Supabase's browser
+ * started the job after five minutes. A running job is followed until it ends,
+ * however long (its own progress says what it's doing; Cancel run stops it): a
+ * run waiting for a Directory import was called "offline". Supabase's browser
  * client is loaded only when there is a job to follow.
  */
 export function useJobRequest(id: string | null | undefined): JobProgress {
@@ -36,7 +35,7 @@ export function useJobRequest(id: string | null | undefined): JobProgress {
     let removeChannel: (() => void) | undefined;
     const startedAt = Date.now();
     let running = false;
-    const overdue = () => Date.now() - startedAt > (running ? RUNNING_MAX_MS : GIVE_UP_MS);
+    const overdue = () => !running && Date.now() - startedAt > GIVE_UP_MS;
 
     function stop() {
       stopped = true;
@@ -59,7 +58,7 @@ export function useJobRequest(id: string | null | undefined): JobProgress {
     };
     const timedOut = () => {
       if (stopped) return;
-      setProgress({ id, value: { state: "failed", error: "This is taking too long. The background worker may be offline; try again later." } });
+      setProgress({ id, value: { state: "failed", error: "climbOS hasn't started this after 5 minutes. Try again later." } });
       stop();
     };
 

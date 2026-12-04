@@ -264,6 +264,24 @@ impl DirectoryStore {
         f()
     }
 
+    /// with_lock() if no other change to the directory's files is running now; None (and `f` not run) if one is.
+    pub fn try_with_lock<T>(&self, f: impl FnOnce() -> T) -> Option<T> {
+        let _g: MutexGuard<()> = match self.lock.try_lock() {
+            Ok(g) => g,
+            Err(std::sync::TryLockError::Poisoned(e)) => e.into_inner(),
+            Err(std::sync::TryLockError::WouldBlock) => return None,
+        };
+        self.busy.store(true, std::sync::atomic::Ordering::SeqCst);
+        struct Clear<'a>(&'a std::sync::atomic::AtomicBool);
+        impl Drop for Clear<'_> {
+            fn drop(&mut self) {
+                self.0.store(false, std::sync::atomic::Ordering::SeqCst);
+            }
+        }
+        let _c = Clear(&self.busy);
+        Some(f())
+    }
+
     /// Waits for erasures running in the background (tests, shutdown).
     pub fn settled(&self) {
         let jobs: Vec<_> = std::mem::take(&mut *self.background.lock().unwrap());

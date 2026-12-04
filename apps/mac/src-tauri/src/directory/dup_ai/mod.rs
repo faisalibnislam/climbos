@@ -411,8 +411,7 @@ impl DupModels for AppModels {
 
     fn embed(&self, texts: &[String]) -> Result<Vec<Vec<f32>>, String> {
         let f = Self::files("e5-small", &["model.onnx", "tokenizer.json"])?;
-        let out = crate::models::handle("models.embed", &json!({ "onnx": f[0], "tokenizer": f[1], "texts": texts }), &|_| {})?;
-        serde_json::from_value(out.get("vectors").cloned().unwrap_or(Value::Null)).map_err(|e| e.to_string())
+        crate::models::embed_all(json!(f[0]), json!(f[1]), texts)
     }
 
     fn people(&self, text: &str) -> Result<Vec<Entity>, String> {

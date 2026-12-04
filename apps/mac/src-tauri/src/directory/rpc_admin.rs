@@ -293,7 +293,7 @@ fn edit(d: &Arc<LocalDirectory>, a: &Value, caller: &Caller) -> RpcResult {
         .into_iter()
         .next();
     if !note {
-        m.apply_pending(None, None, None)?;
+        m.apply_pending_now(None)?;
     }
     Ok(json!({ "change_id": change, "person": m.person(id)? }))
 }

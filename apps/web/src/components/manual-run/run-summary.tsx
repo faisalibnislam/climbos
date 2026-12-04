@@ -31,6 +31,7 @@ export function RunSummary({ result, onRunLeftOver }: { result: RunResult; onRun
         {result.message}
       </p>
       {result.paid_note ? <p className="text-meta text-amber">{result.paid_note}</p> : null}
+      {result.saved_note ? <p className="text-meta text-fg-2">{result.saved_note}</p> : null}
       {items.length ? (
         <ul className="flex max-h-80 flex-col gap-3 overflow-y-auto rounded-card border border-line p-3" aria-label="Each record">
           {shown.map((i) => (
