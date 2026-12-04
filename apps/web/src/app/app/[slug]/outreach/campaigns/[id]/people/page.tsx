@@ -26,10 +26,10 @@ type Item = {
   held_reason: "company_removed" | null;
 };
 
-/** Why a person is skipped for now (20261226101300_campaign_skip_removed.sql); they carry on when it clears. */
+/** Why a person is skipped for now (20261226401300_campaign_skip_removed.sql); they carry on when it clears. */
 const HELD_LABEL: Record<NonNullable<Item["held_reason"]>, string> = { company_removed: "Company removed" };
 
-type Props = { params: Promise<{ slug: string; id: string }>; searchParams: Promise<{ companies?: string; people?: string }> };
+type Props = { params: Promise<{ slug: string; id: string }>; searchParams: Promise<{ companies?: string; people?: string; list?: string }> };
 
 export default async function People({ params, searchParams }: Props) {
   const { slug, id } = await params;
@@ -69,7 +69,7 @@ export default async function People({ params, searchParams }: Props) {
             <h3 className="text-body font-semibold">Add people</h3>
             <p className="text-xs text-fg-2">Only business contacts with a work email are added. Anyone on your do-not-contact list, at a removed company, or in another campaign in the last 90 days, is left out.</p>
           </div>
-          <AddPeopleForm slug={slug} batchId={id} lists={(lists ?? []) as { id: string; name: string }[]} preset={preset} />
+          <AddPeopleForm slug={slug} batchId={id} lists={(lists ?? []) as { id: string; name: string }[]} preset={preset} defaultList={UUID.test(sp.list ?? "") ? sp.list : undefined} />
         </Card>
       ) : null}
 

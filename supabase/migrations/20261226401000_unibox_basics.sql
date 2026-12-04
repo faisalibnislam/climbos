@@ -42,7 +42,7 @@ $$;
 alter table public.outreach_threads add column started_here boolean not null default false;
 create index outreach_threads_started_idx on public.outreach_threads (workspace_id, last_message_at desc) where started_here;
 create index outreach_threads_draft_idx on public.outreach_threads (workspace_id, draft_at desc) where draft_body is not null;
-create index outreach_messages_contact_idx on public.outreach_messages (contact_id, created_at desc) where contact_id is not null;
+create index if not exists outreach_messages_contact_idx on public.outreach_messages (contact_id, created_at desc) where contact_id is not null;
 
 -- ---------------------------------------------------------------------------
 -- Attachments

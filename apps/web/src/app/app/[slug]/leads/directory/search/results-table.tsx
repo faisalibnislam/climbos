@@ -68,6 +68,7 @@ export function ResultsTable({
   onOpen,
   inLeads,
   busy,
+  reasonOf,
 }: {
   people: DirectoryPerson[];
   canSelect: boolean;
@@ -79,6 +80,8 @@ export function ResultsTable({
   onOpen: (p: DirectoryPerson) => void;
   inLeads: (p: DirectoryPerson) => boolean;
   busy?: boolean;
+  /** Why the person fits the business profile (the Best fit order), one short line under their title. */
+  reasonOf?: (p: DirectoryPerson) => string | undefined;
 }) {
   const openRow = (e: MouseEvent, p: DirectoryPerson) => {
     // Clicks on the checkbox or a link keep their own meaning.
@@ -133,6 +136,11 @@ export function ResultsTable({
                 {sub ? <p className="truncate text-meta text-fg-2">{sub}</p> : null}
                 {/* Quiet, and nothing at all when unknown. */}
                 {roleSinceText(p.job_start_date) ? <p className="tnum truncate text-meta text-fg-2">{roleSinceText(p.job_start_date)}</p> : null}
+                {reasonOf?.(p) ? (
+                  <p className="truncate text-meta text-sage" data-testid="fit-reason">
+                    {reasonOf(p)}
+                  </p>
+                ) : null}
               </td>
               <td className="hidden min-w-0 px-3 py-2.5 md:table-cell">
                 {co ? (

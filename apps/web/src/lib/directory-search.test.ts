@@ -22,6 +22,7 @@ import {
   searchBody,
   sectionCounts,
   sectionsToTry,
+  SECTION_LABEL,
   type DirectorySearchFilters,
 } from "./directory-search";
 import { createFakeDirectoryClient, samplePeople } from "./directory-search-fake";
@@ -127,7 +128,7 @@ describe("request bodies", () => {
 describe("sections", () => {
   it("counts the values in each section", () => {
     const c = sectionCounts(full);
-    expect(c).toMatchObject({ titles: 3, seniority: 2, department: 1, location: 5, company: 4, industry: 2, employees: 1, revenue: 1, technologies: 2, founded: 1, contact: 6 });
+    expect(c).toMatchObject({ titles: 3, seniority: 2, department: 1, location: 5, company: 4, industry: 2, employees: 1, revenue: 1, technologies: 2, founded: 1, reach: 3, contact: 3 });
     expect(activeFilterCount(full)).toBe(28 + 1);
     expect(activeFilterCount({})).toBe(0);
   });
@@ -141,8 +142,20 @@ describe("sections", () => {
     expect(clearAll(full)).toEqual({ sort: full.sort });
   });
 
+  it("keeps Can reach (email, phone, LinkedIn: all of them) as its own section, in the URL and saved searches", () => {
+    const f: DirectorySearchFilters = { person: { hasEmail: true, hasPhone: true, hasLinkedin: true, emailStatus: ["valid"] } };
+    expect(sectionCounts(f).reach).toBe(3);
+    expect(sectionCounts(f).contact).toBe(1);
+    const q = filtersToQuery(f);
+    expect(new URLSearchParams(q).get("has_phone")).toBe("1");
+    expect(filtersFromQuery(q)).toEqual(normaliseFilters(f));
+    expect(clearSection(f, "reach")).toEqual({ person: { emailStatus: ["valid"] } });
+    expect(clearSection(f, "contact")).toEqual({ person: { hasEmail: true, hasPhone: true, hasLinkedin: true } });
+    expect(SECTION_LABEL.reach).toBe("Can reach");
+  });
+
   it("suggests the narrowest sections to remove first", () => {
-    expect(sectionsToTry(full)).toEqual(["contact", "technologies", "founded"]);
+    expect(sectionsToTry(full)).toEqual(["reach", "contact", "technologies"]);
     expect(sectionsToTry({ person: { seniority: ["vp"], countries: ["US"] } })).toEqual(["seniority", "location"]);
   });
 });

@@ -13,6 +13,7 @@ import type { JobFormState } from "@/lib/use-job-form";
 import { userMessage } from "@/lib/db-errors";
 import { IMPORT_ATTESTATION, type LeadImportResult } from "@/lib/lead-import";
 import { readCompanyFilters, sqlFilter } from "@/lib/leads-filters";
+import { addContactsToList } from "@/lib/people-lists";
 import { activePlatformProviders } from "@/lib/platform-cache";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -99,18 +100,17 @@ export async function addSelectedToList(_: BulkState, fd: FormData): Promise<Bul
   const name = String(fd.get("list_name") ?? "").trim().slice(0, 80);
   if (!name) return { error: "Name the list to add them to." };
   const supabase = await createClient();
-  const t = await bulkTargets(fd);
-  // Leads › People: lists hold companies, so ticked people put their companies on the list.
+  // Leads › People, a person's page and Find: the people themselves go on a list of people (lib/people-lists.ts).
   const people = String(fd.get("contact_ids") ?? "").split(",").filter((x) => UUID.test(x)).slice(0, 1000);
   if (people.length) {
-    const { data: rows } = await supabase.from("contacts").select("company_id").eq("workspace_id", r.ws.id).in("id", people);
-    t.ids = [...new Set(((rows ?? []) as { company_id: string | null }[]).map((x) => x.company_id).filter((x): x is string => !!x))];
-    t.filter = null;
-    if (!t.ids.length) return { error: "None of those people has a company yet, so there's nothing to add to a list." };
+    const res = await addContactsToList(supabase, r.ws.id, people, name);
+    if (res.ok) refresh();
+    return res;
   }
+  const t = await bulkTargets(fd);
   if (t.ids && !t.ids.length) return { error: "Tick the companies to add first." };
   const { data, error } = await supabase.rpc("add_companies_to_list", { ws: r.ws.id, list_name: name, ids: t.ids, f: t.filter });
-  if (error) return { error: error.code === "23505" ? "That name belongs to a saved filter. Pick another name." : "We couldn't add them to the list. Try again." };
+  if (error) return { error: error.code === "23505" ? (/people/.test(error.message ?? "") ? "That name belongs to a list of people. Pick another name." : "That name belongs to a saved filter. Pick another name.") : "We couldn't add them to the list. Try again." };
   const row = ((data ?? []) as { added: number; total: number }[])[0];
   const added = Number(row?.added ?? 0);
   const total = Number(row?.total ?? 0);

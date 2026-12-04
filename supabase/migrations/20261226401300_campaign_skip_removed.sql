@@ -8,6 +8,8 @@
 --    company (the campaign's company, or the person's company now).
 -- 3. add_outreach_people (patched as it stands) never enrolls people whose company is removed; they count as
 --    skipped, and the result says how many with 'company_removed' (left out when none).
+--    People without a company (people lists, picked people) are enrolled too: the function joined companies, so
+--    they were dropped; it now left-joins them (company filters and company lists still need a company).
 -- 4. outreach_campaign_analytics counts held people as skipped ('skipped') and says how many ('company_removed').
 
 alter table public.outreach_items add column held_reason text check (held_reason is null or held_reason in ('company_removed'));
@@ -41,7 +43,7 @@ update public.outreach_items i set held_reason = 'company_removed'
 where i.status in ('queued', 'emailed') and i.held_reason is null
   and exists (select 1 from public.companies x where x.id = i.company_id and x.removed_at is not null);
 
--- Enrolment leaves removed companies out (patched as add_outreach_people stands now: 20261201050000).
+-- Enrolment leaves removed companies out (patched as add_outreach_people stands now: 20261201050000, then 20261226400000's people lists).
 do $$
 declare
   def text;
@@ -56,6 +58,9 @@ begin
       (E'  want integer;\n', E'  want integer;\n  removed_n integer;\n'),
       ('select count(*) into want', 'select count(*), count(*) filter (where co.removed_at is not null) into want, removed_n'),
       (E'      and c.kind = ''business''\n', E'      and c.kind = ''business''\n      and co.removed_at is null\n'),
+      -- People without a company (on a people list, or picked by hand) are enrolled too.
+      ('join public.companies co on co.id = c.company_id and co.workspace_id = ob.workspace_id',
+       'left join public.companies co on co.id = c.company_id and co.workspace_id = ob.workspace_id'),
       ('return jsonb_build_object(''added'', n, ''skipped'', greatest(want - n, 0));',
        'return jsonb_build_object(''added'', n, ''skipped'', greatest(want - n, 0))
     || case when removed_n > 0 then jsonb_build_object(''company_removed'', removed_n) else ''{}''::jsonb end;')

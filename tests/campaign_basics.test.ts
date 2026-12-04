@@ -1,5 +1,5 @@
-// Campaign basics (supabase/migrations/20261226101100_campaign_basics.sql) and ⌘K over campaigns, conversations and
-// mailboxes (20261226101200_search_outreach.sql).
+// Campaign basics (supabase/migrations/20261226401100_campaign_basics.sql) and ⌘K over campaigns, conversations and
+// mailboxes (20261226401200_search_outreach.sql).
 import { beforeAll, describe, expect, it } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
 import { as, createUser, freshDatabase, joinTeam } from "./db";

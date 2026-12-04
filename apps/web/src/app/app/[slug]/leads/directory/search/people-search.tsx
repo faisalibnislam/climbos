@@ -51,6 +51,10 @@ import { ResultsSkeleton, ResultsTable } from "./results-table";
 import { SavedSearches } from "./saved-searches";
 import { FindSmartBar } from "./smart-bar";
 import { rulesOnly, type SmartClient } from "@/lib/smart-search";
+import { fitIsEmpty, type DirectoryProfileAi } from "@climbos/leads/business-profile";
+import { noDirectoryAi, type DirectoryAiClient } from "@/lib/directory-ai";
+import { useFitOrder } from "./fit-order";
+import { SuggestedSearches } from "./suggested-searches";
 
 /** A Find search's filters as climbos_directory_enrich_now takes them (as add-matching does, without its own fields). */
 function directoryFilters(ws: string, searched: Parameters<typeof addMatchingBody>[1]): Record<string, unknown> {
@@ -82,6 +86,10 @@ export type PeopleSearchProps = {
   debounceMs?: number;
   /** Smart search's engine (the Mac app); the rules alone without it. */
   smart?: SmartClient;
+  /** The business profile's facts, suggested searches and fit profile (null: the profile says nothing to search by). */
+  profileAi?: DirectoryProfileAi | null;
+  /** The local AI for suggestions and the fit order's meaning (the Mac app); the rules alone without it. */
+  ai?: DirectoryAiClient;
 };
 
 type Loaded = { key: string; data: SearchResponse | null; people: DirectoryPerson[]; nextCursor: string | null; error: string | null };
@@ -98,6 +106,8 @@ const SORTS: (Sort & { label: string })[] = [
   { field: "updated", dir: "desc", label: "Recently updated" },
 ];
 
+const fitKey = (ws: string) => `climbos:directory-fit-order:${ws}`;
+
 const message = (e: unknown) => (e instanceof Error && e.message ? e.message : "Something went wrong. Try again.");
 const lower = (s: string) => s[0].toLowerCase() + s.slice(1);
 
@@ -109,7 +119,7 @@ function searchStages(f: DirectorySearchFilters): string[] {
   ];
 }
 
-export function PeopleSearch({ ws, slug, canEdit, canPay = false, client, lists, campaigns = [], leadActions, remaining, query, onQueryChange, JobView = LiveJob, pageSize = 25, debounceMs = 300, smart = rulesOnly }: PeopleSearchProps) {
+export function PeopleSearch({ ws, slug, canEdit, canPay = false, client, lists, campaigns = [], leadActions, remaining, query, onQueryChange, JobView = LiveJob, pageSize = 25, debounceMs = 300, smart = rulesOnly, profileAi = null, ai = noDirectoryAi }: PeopleSearchProps) {
   const confirm = useConfirm();
   const router = useRouter();
 
@@ -184,6 +194,29 @@ export function PeopleSearch({ ws, slug, canEdit, canPay = false, client, lists,
   const searched = useMemo(() => filtersFromQuery(current), [current]);
   const data = loaded?.data ?? null;
   const people = loaded?.people ?? [];
+
+  // ---- Best fit: the shown pages ordered by fit to the business profile (fit-order.ts), saved per workspace ----
+  const canFit = !!profileAi && !fitIsEmpty(profileAi.fit);
+  const [fitPref, setFitPref] = useState(true);
+  useEffect(() => {
+    try {
+      const v = window.localStorage.getItem(fitKey(ws));
+      if (v !== null) queueMicrotask(() => setFitPref(v === "1"));
+    } catch {
+      // Storage off: the default stands.
+    }
+  }, [ws]);
+  const saveFitPref = (on: boolean) => {
+    setFitPref(on);
+    try {
+      window.localStorage.setItem(fitKey(ws), on ? "1" : "0");
+    } catch {
+      // Storage off: this visit only.
+    }
+  };
+  const plainSort = (searched.sort ?? DEFAULT_SORT).field === DEFAULT_SORT.field;
+  const fitOrder = useFitOrder({ ws, ai, fit: profileAi?.fit ?? null, people, pageSize, on: canFit && fitPref && plainSort });
+  const shown = fitOrder.order;
 
   const filtered = activeFilterCount(searched) > 0;
   const noneFound = !!data && !loading && people.length === 0;
@@ -400,7 +433,7 @@ export function PeopleSearch({ ws, slug, canEdit, canPay = false, client, lists,
   const counts = sectionCounts(filters);
   const active = activeFilterCount(filters);
   const sort = filters.sort ?? DEFAULT_SORT;
-  const sortLabel = SORTS.find((s) => s.field === sort.field && s.dir === sort.dir)?.label ?? "Best match";
+  const sortLabel = fitOrder.active ? "Best fit" : (SORTS.find((s) => s.field === sort.field && s.dir === sort.dir)?.label ?? "Best match");
   const facets = data?.facets ?? {};
   const busyAdding = !!adding || starting;
   const listsHref = `/app/${slug}/leads/lists`;
@@ -440,6 +473,9 @@ export function PeopleSearch({ ws, slug, canEdit, canPay = false, client, lists,
         <SavedSearches ws={ws} client={client} canEdit={canEdit} filters={filters} onOpenSearch={(s) => commit({ ...s.filters })} />
       </FindSmartBar>
 
+      {/* Ready searches from who the team sells to, when nothing is searched yet */}
+      {!active ? <SuggestedSearches ws={ws} slug={slug} profile={profileAi} ai={ai} onApply={(s) => commit({ ...filtersFromQuery(s.query), ...(filters.sort ? { sort: filters.sort } : {}) })} /> : null}
+
       {/* Active filters as removable tags when the panel is folded away */}
       {active ? (
         <div className="flex flex-wrap gap-1.5 lg:hidden" aria-label="Active filters">
@@ -472,6 +508,7 @@ export function PeopleSearch({ ws, slug, canEdit, canPay = false, client, lists,
                 {[
                   data && !loading ? formatNewHeld(data.total, data.held, data.totalIsEstimate) : null,
                   data && !loading ? `Found in ${(data.tookMs / 1000).toFixed(2)} s` : null,
+                  fitOrder.active && fitOrder.ms !== null && !loading ? `sorted by fit in ${(fitOrder.ms / 1000).toFixed(2)} s` : null,
                   remaining !== null ? `You can add ${formatNumber(remaining)} more this month` : null,
                 ]
                   .filter(Boolean)
@@ -486,9 +523,26 @@ export function PeopleSearch({ ws, slug, canEdit, canPay = false, client, lists,
                 </button>
               }
             >
+              {canFit ? (
+                <MenuItem
+                  onClick={() => {
+                    saveFitPref(true);
+                    commit({ ...filters, sort: undefined });
+                  }}
+                >
+                  Best fit for your buyers
+                </MenuItem>
+              ) : null}
               {SORTS.map((s) => (
-                <MenuItem key={`${s.field}.${s.dir}`} onClick={() => commit({ ...filters, sort: { field: s.field, dir: s.dir } })}>
-                  {s.label}
+                <MenuItem
+                  key={`${s.field}.${s.dir}`}
+                  onClick={() => {
+                    // "Best match" is the plain order: the search's own, without fit.
+                    if (canFit) saveFitPref(false);
+                    commit({ ...filters, sort: { field: s.field, dir: s.dir } });
+                  }}
+                >
+                  {s.field === "relevance" && canFit ? "Best match (plain order)" : s.label}
                 </MenuItem>
               ))}
             </DropdownMenu>
@@ -544,7 +598,7 @@ export function PeopleSearch({ ws, slug, canEdit, canPay = false, client, lists,
                   {loaded.error}
                 </Banner>
               </div>
-            ) : !loaded || (loading && people.length === 0) || (noneFound && filtered && hasPeople === null) ? (
+            ) : !loaded || (loading && people.length === 0) || (noneFound && filtered && hasPeople === null) || (shown.length === 0 && people.length > 0) ? (
               <ResultsSkeleton />
             ) : people.length === 0 && !loading ? (
               <EmptyState
@@ -574,7 +628,8 @@ export function PeopleSearch({ ws, slug, canEdit, canPay = false, client, lists,
               />
             ) : (
               <ResultsTable
-                people={people}
+                people={shown}
+                reasonOf={fitOrder.active ? (p) => fitOrder.fits.get(p.id)?.why || undefined : undefined}
                 canSelect={canEdit}
                 isSelected={(id) => allMatching || picked.has(id)}
                 onToggle={toggle}
@@ -592,11 +647,11 @@ export function PeopleSearch({ ws, slug, canEdit, canPay = false, client, lists,
             <div className="flex flex-col items-center gap-2">
               <WaitProgress className="w-full max-w-sm" pending={loadingMore} title="Loading more people" stages={[`Loading the next ${pageSize} people`]} expectedMs={1_500} />
               {more?.error && more.key === loaded.key ? <p role="alert" className="text-meta text-red">{more.error}</p> : null}
-              <Button type="button" variant="secondary" size="sm" pending={loadingMore} onClick={() => void loadMore()}>
+              <Button type="button" variant="secondary" size="sm" pending={loadingMore || (fitOrder.waiting && shown.length > 0)} onClick={() => void loadMore()}>
                 {more?.error ? "Try again" : "Load more"}
               </Button>
               <p className="text-meta text-fg-2">
-                Showing {formatNumber(people.length)} of {data ? lower(formatTotal(data.total, data.totalIsEstimate)) : "them"}
+                Showing {formatNumber(shown.length)} of {data ? lower(formatTotal(data.total, data.totalIsEstimate)) : "them"}
               </p>
             </div>
           ) : null}

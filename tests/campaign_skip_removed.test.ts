@@ -1,4 +1,4 @@
-// Campaigns skip removed companies (supabase/migrations/20261226101300_campaign_skip_removed.sql): people at a removed
+// Campaigns skip removed companies (supabase/migrations/20261226401300_campaign_skip_removed.sql): people at a removed
 // company are never enrolled, people already in a campaign are held (no more emails, counted as skipped, not an
 // error), and restoring the company lets them carry on. The Mac engine's half is in
 // apps/mac/src-tauri/src/tasks/outreach/send_tests.rs (a_held_person_gets_no_email).
@@ -59,6 +59,28 @@ describe("enrolling people", () => {
     const second = await newCampaign("After the restore");
     await svc("delete from public.outreach_items where batch_id = $1", [first]);
     expect(await enroll(second)).toEqual({ added: 2, skipped: 0 });
+  });
+});
+
+describe("people without a company", () => {
+  it("are enrolled from a people list, and never held for a removed company", async () => {
+    const solo = (await svc<{ id: string }>("insert into public.contacts (workspace_id, full_name, first_name, email, email_status, kind) values ($1, 'Sam Solo', 'Sam', 'sam@solo.co.uk', 'valid', 'business') returning id", [ws]))[0]!.id;
+    const ann = (await svc<{ id: string }>("select id from public.contacts where email = 'ann@smile.co.uk'"))[0]!.id;
+    const people = (await svc<{ id: string }>("insert into public.lead_lists (workspace_id, name, kind, entity) values ($1, 'Picked people', 'static', 'people') returning id", [ws]))[0]!.id;
+    await svc("insert into public.lead_list_people (list_id, contact_id, workspace_id) values ($1, $2, $3), ($1, $4, $3)", [people, solo, ws, ann]);
+    const b = await campaign("People list");
+    const r = (await one<{ r: Record<string, number> }>(member, "select public.add_outreach_people($1, $2::jsonb) as r", [b, JSON.stringify({ list_id: people })])).r;
+    expect(r).toEqual({ added: 2, skipped: 0 });
+    expect(await svc("select email, company_id from public.outreach_items where batch_id = $1 order by email", [b])).toEqual([
+      { email: "ann@smile.co.uk", company_id: smile },
+      { email: "sam@solo.co.uk", company_id: null },
+    ]);
+    // Picked by hand too.
+    const c = await campaign("Picked");
+    expect((await one<{ r: Record<string, number> }>(member, "select public.add_outreach_people($1, $2::jsonb) as r", [c, JSON.stringify({ contact_ids: [solo] })])).r).toEqual({ added: 1, skipped: 0 });
+    await remove([smile]);
+    expect((await held(c))["sam@solo.co.uk"]).toBeNull();
+    await restore([smile]);
   });
 });
 

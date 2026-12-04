@@ -1,4 +1,4 @@
-// Unibox basics (supabase/migrations/20261226101000_unibox_basics.sql): search, bulk actions, new emails and drafts,
+// Unibox basics (supabase/migrations/20261226401000_unibox_basics.sql): search, bulk actions, new emails and drafts,
 // forwards, attachments, the Owner/Admin send rule, and conversations recorded against the person.
 import { beforeAll, describe, expect, it } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";

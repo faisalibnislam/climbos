@@ -10,6 +10,11 @@ import type { ProfileTargets } from "./targets";
 
 const read = (text: string, field: Field): Chip | null => parseQuery(text, { page: "find" }).chips.find((c) => c.field === field) ?? null;
 
+/** An industry as written in the profile → the Directory's industry values, as smart search reads it (else its standard name or itself). */
+export function directoryIndustryValues(raw: string, std: string | null = null): string[] {
+  return read(raw, "industry")?.values ?? [std ?? raw];
+}
+
 /** A country as written in the profile ("Canada", "UK", "Deutschland") → its ISO code ("CA", "GB", "DE"); null when it isn't one. */
 export function countryCode(name: string): string | null {
   const s = name.trim().replace(/\s*-?\s*wide$/i, "");
