@@ -136,6 +136,9 @@ objc2-web-kit = { version = "0.3", features = ["block2", "WKContentRuleList", "W
 # Readers, sources and databases (src/directory/secrets.rs): database passwords in the login Keychain, instead of
 # /usr/bin/security (the version already in the build). MIT/Apache-2.0.
 security-framework = "=3.7.0"
+# Core ML for the e5 embedder and GLiNER (src/models/mod.rs `open_session`). Only exposes ort::ep::CoreML: the prebuilt
+# ONNX Runtime for aarch64-apple-darwin is the "+coreml" build either way (no other macOS arm64 build exists).
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["coreml"] }
 
 # The models over stdin/stdout without the app, for the quality gate (packages/leads/quality/evaluate.ts).
 # Never part of the app: built only with --features models-cli.

@@ -16,7 +16,7 @@ use regex::Regex;
 use serde::Serialize;
 use tokenizers::Tokenizer;
 
-use super::{ort_env, session_builder};
+use super::{open_session, Accel};
 
 /// Words per model run (the model was trained on 384-word texts; labels and sub-tokens need room too).
 const WINDOW_WORDS: usize = 192;
@@ -41,6 +41,9 @@ struct Word {
 
 pub struct Gliner {
     session: Session,
+    /// Where the session runs (Core ML falls back to the CPU when it can't load); read by the Core ML benchmark.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub accel: Accel,
     tokenizer: Tokenizer,
     words: Regex,
     cls: i64,
@@ -49,14 +52,12 @@ pub struct Gliner {
 }
 
 impl Gliner {
-    pub fn load(onnx: &Path, tokenizer: &Path, threads: usize) -> Result<Self, String> {
-        let session = session_builder(ort_env()?, threads)?
-            .commit_from_file(onnx)
-            .map_err(|e| format!("Couldn't open the entity model: {e}"))?;
+    pub fn load(onnx: &Path, tokenizer: &Path, threads: usize, accel: Accel) -> Result<Self, String> {
+        let (session, accel) = open_session(onnx, threads, accel).map_err(|e| format!("Couldn't open the entity model: {e}"))?;
         let tokenizer = Tokenizer::from_file(tokenizer).map_err(|e| format!("Couldn't read the entity model's vocabulary: {e}"))?;
         let cls = tokenizer.token_to_id("[CLS]").unwrap_or(1) as i64;
         let sep = tokenizer.token_to_id("[SEP]").unwrap_or(2) as i64;
-        Ok(Self { session, tokenizer, words: Regex::new(r"\w+(?:[-_]\w+)*|\S").expect("word pattern"), cls, sep, max_width: 12 })
+        Ok(Self { session, accel, tokenizer, words: Regex::new(r"\w+(?:[-_]\w+)*|\S").expect("word pattern"), cls, sep, max_width: 12 })
     }
 
     pub fn extract(&mut self, text: &str, labels: &[String], threshold: f32) -> Result<Vec<Entity>, String> {

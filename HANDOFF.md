@@ -1047,6 +1047,7 @@ Still to build:
 
 ## Change log
 
+- 2026-12-04 (speed-coreml): Core ML tried for e5 and GLiNER and kept off. `ort` `coreml` feature on macOS (same prebuilt +coreml ONNX Runtime, no download); `models::open_session` tries Core ML (MLProgram, compute units All, compiled cache in a `coreml` folder beside model.onnx) then falls back to the CPU, logged once. Default CPU: on the M5 Pro Core ML was 20x slower on e5 (28 s vs 1.3 s per 1,000 texts), cosine to CPU vectors 0.9966 avg / 0.9918 min, and GLiNER found no entities (1,185 on the CPU) at 28x the time. `CLIMBOS_MODELS_COREML=1` opts in, `CLIMBOS_MODELS_CPU=1` forces CPU. Benchmark: `src/models/accel_bench.rs` (ignored; `CLIMBOS_BENCH_MODELS`).
 - 2026-12-04: findings saved while an import holds the directory show on the person and in search at once (`overlay_pending`, `overlay_pending_rows`).
 - 2026-12-04: one-person Directory changes don't wait for an import (`apply_pending_now`, `try_with_lock`); job dialogs follow running jobs to the end; embeddings in batches of 1,024; open-file soft limit 10,240.
 - 2026-12-04: `write_version` splits by country 16 at a time through `partitioned_copy` (the 137M-person import's 70 GB spill); compute monitor emits without its lock (deadlock: Enrich stuck at Saving findings, boost, ranks-auto and dup-ai blocked).
