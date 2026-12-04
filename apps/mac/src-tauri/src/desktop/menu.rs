@@ -94,7 +94,7 @@ fn sys(id: &'static str, title: &'static str, system: System) -> Node {
 }
 
 /// The Go menu's pages, in the sidebar's order: (command, title, path under /app/<workspace>, shortcut).
-pub const GO_PAGES: [(&str, &str, &str, Option<&str>); 17] = [
+pub const GO_PAGES: [(&str, &str, &str, Option<&str>); 18] = [
     ("go.overview", "Overview", "", Some("CmdOrCtrl+1")),
     ("go.ask", "Ask climbOS", "/ask", None),
     ("go.plan", "Growth Plan", "/plan", None),
@@ -112,6 +112,7 @@ pub const GO_PAGES: [(&str, &str, &str, Option<&str>); 17] = [
     ("go.experiments", "Experiments", "/experiments", None),
     ("go.approvals", "Approvals", "/approvals", Some("CmdOrCtrl+4")),
     ("go.notifications", "Notifications", "/notifications", Some("CmdOrCtrl+5")),
+    ("go.trash", "Trash", "/trash", None),
 ];
 
 /// Every menu of the menu bar. `dev`: climbOS Dev's Debug menu.

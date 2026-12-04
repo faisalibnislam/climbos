@@ -84,7 +84,7 @@ export function DeleteDealButton({ slug, id, title }: { slug: string; id: string
   const confirm = useMemo(
     () => ({
       title: `Delete the deal "${title}"?`,
-      body: "Its notes go too. The company and people stay. This can't be undone.",
+      body: "It goes to the Trash for 30 days with its notes. The company and people stay.",
       confirmLabel: "Delete deal",
       destructive: true,
     }),

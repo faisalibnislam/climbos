@@ -12,6 +12,7 @@ import { workspaceBySlug } from "@/lib/workspaces";
 import { KINDS, cleanChannels, goesOut, textFor, type ContentKind, type ContentStatus } from "@/lib/content";
 import { isStorageRef, parseMedia, storagePath, toRow, toSocialMedia } from "@/lib/content-media";
 import type { FormState } from "./actions";
+import { trashOne, withTrashed } from "@/lib/trash";
 
 const s = (fd: FormData, k: string, max = 300) => String(fd.get(k) ?? "").trim().slice(0, max);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -212,6 +213,7 @@ export async function deleteContent(fd: FormData): Promise<void> {
   const id = s(fd, "id", 60);
   if (!UUID.test(id)) return;
   const supabase = await createClient();
-  await supabase.from("content_items").delete().eq("id", id).eq("workspace_id", ws.id);
-  redirect(`/app/${ws.slug}/calendar`);
+  // To the Trash for 30 days (migration 20261226300000); a pending approval for it expires now.
+  const item = await trashOne(supabase, ws.id, "content", id);
+  redirect(withTrashed(`/app/${ws.slug}/calendar`, item));
 }

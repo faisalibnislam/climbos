@@ -14,7 +14,7 @@ const actions = vi.hoisted(() => ({
   personForEdit: vi.fn(),
   addNote: vi.fn(async (..._a: unknown[]) => ({ ok: true })),
   editNote: vi.fn(async (..._a: unknown[]) => ({ ok: true })),
-  deleteNote: vi.fn(async (..._a: unknown[]) => ({ ok: true })),
+  deleteNote: vi.fn(async (..._a: unknown[]): Promise<{ ok: boolean; undo?: string }> => ({ ok: true })),
   setNeverContact: vi.fn(),
   createPerson: vi.fn(),
 }));
@@ -172,8 +172,9 @@ describe("NoteRow", () => {
     await waitFor(() => expect(actions.editNote).toHaveBeenCalledWith("acme", 5, "Call back Tuesday"));
   });
 
-  it("asks in a climbOS dialog before deleting", async () => {
+  it("moves the note to the Trash without asking, and says so with Undo", async () => {
     const confirmSpy = vi.spyOn(window, "confirm");
+    actions.deleteNote.mockResolvedValueOnce({ ok: true, undo: "00000000-0000-4000-8000-000000000001" });
     const user = userEvent.setup();
     render(
       <UIProvider>
@@ -183,8 +184,9 @@ describe("NoteRow", () => {
       </UIProvider>,
     );
     await user.click(screen.getByRole("button", { name: "Delete" }));
-    await user.click(await screen.findByRole("button", { name: "Delete note" }));
     await waitFor(() => expect(actions.deleteNote).toHaveBeenCalledWith("acme", 5));
+    expect(await screen.findByText("Note moved to the Trash.")).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Undo" })).toBeTruthy();
     expect(confirmSpy).not.toHaveBeenCalled();
   });
 

@@ -125,7 +125,7 @@ const TAKE_OFFLINE: ConfirmOptions = {
 
 const DELETE_PAGE: ConfirmOptions = {
   title: "Delete this page and its form responses?",
-  body: "This can't be undone.",
+  body: "The page goes offline now. It stays in the Trash for 30 days, where it can be restored.",
   confirmLabel: "Delete page",
   destructive: true,
 };

@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { createClient, currentUser } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 import type { FormState } from "./actions";
+import { trashOne, withTrashed } from "@/lib/trash";
 
 const s = (fd: FormData, k: string, max = 300) => String(fd.get(k) ?? "").trim().slice(0, max);
 const num = (fd: FormData, k: string) => {
@@ -135,8 +136,10 @@ export async function deleteDraftExperiment(fd: FormData): Promise<void> {
   const ws = await editable(fd);
   if (!ws) return;
   const supabase = await createClient();
-  await supabase.from("experiments").delete().eq("id", s(fd, "id", 60)).eq("workspace_id", ws.id).eq("status", "draft");
-  redirect(`/app/${ws.slug}/experiments`);
+  const id = s(fd, "id", 60);
+  // Drafts only, to the Trash for 30 days (migration 20261226300000).
+  const item = /^[0-9a-f-]{36}$/i.test(id) ? await trashOne(supabase, ws.id, "experiment", id) : null;
+  redirect(withTrashed(`/app/${ws.slug}/experiments`, item));
 }
 
 type ResultInsert = { workspace_id: string; experiment_id: string; day: string; variation_key: string; units: number; conversions: number; sum: number; sum_squares: number; source: string; created_by?: string };

@@ -35,6 +35,7 @@ import { createClient, currentUser } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 import { checkCampaign, parseCampaignInput, type AccountOption } from "@/lib/ads";
 import type { FormState } from "./actions";
+import { trashOne, withTrashed } from "@/lib/trash";
 
 const s = (fd: FormData, k: string, max = 300) => String(fd.get(k) ?? "").trim().slice(0, max);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -438,6 +439,7 @@ export async function deleteCampaign(fd: FormData): Promise<void> {
   const id = s(fd, "id", 60);
   if (!ws || !UUID.test(id)) return;
   const supabase = await createClient();
-  const { error } = await supabase.from("ad_campaign_drafts").delete().eq("id", id).eq("workspace_id", ws.id);
-  if (!error) redirect(`/app/${ws.slug}/ads`);
+  // Campaigns that never launched, to the Trash for 30 days (migration 20261226300000).
+  const item = await trashOne(supabase, ws.id, "ad_draft", id);
+  if (item) redirect(withTrashed(`/app/${ws.slug}/ads`, item));
 }
