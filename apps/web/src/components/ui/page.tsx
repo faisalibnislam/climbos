@@ -260,7 +260,7 @@ const BANNER: Record<BannerTone, string> = {
   good: "bg-lime-soft text-sage border-transparent",
   warn: "bg-amber-soft text-amber border-transparent",
   bad: "bg-red-soft text-red border-transparent",
-  info: "bg-blue-soft text-blue border-transparent",
+  info: "bg-surface-2 text-fg border-line",
 };
 
 /** A note about the page or object, inside the content column, with an optional action on the right. */

@@ -166,7 +166,7 @@ export function ImportForm({ slug }: { slug: string }) {
                 </RadioGroup>
                 <p className="text-meta text-fg-2">Anyone with a personal email address (like Gmail or Outlook) is saved as a consumer.</p>
               </fieldset>
-              <p className={`rounded-chip px-3 py-2 text-meta ${consentMapped ? "bg-blue-soft text-blue" : "bg-amber-soft text-amber"}`}>
+              <p className={`rounded-chip px-3 py-2 text-meta ${consentMapped ? "bg-hover text-fg-2" : "bg-amber-soft text-amber"}`}>
                 {consentMapped
                   ? "Consent is taken from your Consent column only where it clearly says opted in, legitimate interest or customer, and only if you tick the box below. Anything else is recorded as no consent."
                   : "No consent column: everyone imported is recorded with no consent. They can't join email journeys until they opt in."}

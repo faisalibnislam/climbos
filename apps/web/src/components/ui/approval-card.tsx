@@ -360,7 +360,7 @@ export function ApprovalCard({
     <article aria-labelledby={headId} data-status={status.status} className={`flex min-w-0 flex-col rounded-card border border-line bg-surface ${className}`}>
       <header className={`flex flex-col gap-1.5 px-4 pt-4 ${isPending ? "pb-3" : "pb-4"}`}>
         <div className="flex flex-wrap items-center gap-2">
-          <span className={`${TAG} bg-blue-soft text-blue`}>{data.typeLabel}</span>
+          <span className={`${TAG} bg-hover text-fg-2`}>{data.typeLabel}</span>
           {decided ? (
             <span className={`${TAG} ${decided.tone}`} role="status">
               {status.status === "approved" ? <IconCheck className="size-3.5" /> : null}

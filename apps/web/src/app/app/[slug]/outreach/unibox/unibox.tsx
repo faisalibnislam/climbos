@@ -265,7 +265,7 @@ function RailLink({ href, active, label, count, dot }: { href: string; active: b
   );
 }
 
-const DOT: Record<Tone, string> = { good: "bg-leaf", info: "bg-blue", neutral: "bg-fg-3", warn: "bg-amber", bad: "bg-red" };
+const DOT: Record<Tone, string> = { good: "bg-leaf", info: "bg-fg-3", neutral: "bg-fg-3", warn: "bg-amber", bad: "bg-red" };
 
 function Rail({
   counts,

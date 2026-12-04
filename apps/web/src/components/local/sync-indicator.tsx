@@ -17,7 +17,7 @@ export type SyncInfo = {
   cloud?: CloudStatus;
 };
 
-export const DOT: Record<SyncTone, string> = { good: "bg-leaf", busy: "bg-blue", warn: "bg-amber", bad: "bg-red", quiet: "bg-fg-3" };
+export const DOT: Record<SyncTone, string> = { good: "bg-leaf", busy: "bg-fg-2", warn: "bg-amber", bad: "bg-red", quiet: "bg-fg-3" };
 
 /** The cloud relay in words, for the sync details and Admin › Devices. */
 export function describeCloud(cloud: CloudStatus | undefined, now: number): { text: string; detail: string; tone: SyncTone } {

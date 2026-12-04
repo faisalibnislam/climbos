@@ -150,7 +150,7 @@ export function SyncCenter() {
 
 // ---------------------------------------------------------------- the icon
 
-const TONE: Record<IconView["tone"], string> = { good: "text-leaf", busy: "text-blue", warn: "text-fg-2", bad: "text-red", quiet: "text-fg-3" };
+const TONE: Record<IconView["tone"], string> = { good: "text-leaf", busy: "text-fg-2", warn: "text-fg-2", bad: "text-red", quiet: "text-fg-3" };
 
 export function SyncGlyph({ view, size = 16 }: { view: IconView; size?: number }) {
   return (

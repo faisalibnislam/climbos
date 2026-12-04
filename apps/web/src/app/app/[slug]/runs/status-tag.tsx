@@ -6,7 +6,7 @@ const TONES: Record<Tone, string> = {
   good: "bg-lime-soft text-sage",
   warn: "bg-amber-soft text-amber",
   bad: "bg-red-soft text-red",
-  info: "bg-blue-soft text-blue",
+  info: "bg-hover text-fg-2",
 };
 
 /** A small status label on the radius scale (6 px), not a pill. */
