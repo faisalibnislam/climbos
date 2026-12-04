@@ -32,7 +32,7 @@ import OldIntent from "./intent/page";
 import OldTenders from "./tenders/page";
 import { COMPANY_GROUPS, groupOf, readTab, tabHref } from "./companies/[id]/company-shared";
 import { LeadsSettingsNav, sectionMatches } from "./settings/settings-nav";
-import { PeopleSelectionBar } from "@/components/leads/people-bulk-actions";
+import { PeopleSelectionBar } from "@/components/leads/people-selection-bar";
 import { SelectRow } from "@/components/manual-run/selection";
 import { UIProvider } from "@/components/ui";
 
@@ -129,11 +129,11 @@ describe("People: Add to list and Add to campaign", () => {
     await userEvent.click(screen.getByRole("checkbox", { name: "Select Leo Evans" }));
   };
 
-  it("adds the ticked people's companies to a list", async () => {
+  it("adds the ticked people themselves to a list", async () => {
     await setup();
     expect(screen.getByRole("button", { name: /Enrich/ })).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: /Add to list/ }));
-    expect(await screen.findByText("Lists hold companies, so their companies go on the list.")).toBeTruthy();
+    expect(await screen.findByText("People go on the list themselves, with or without a company.")).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: "Leeds dentists" }));
     await waitFor(() => expect(actions.addSelectedToList).toHaveBeenCalled());
     const fd = (actions.addSelectedToList.mock.calls[0] as unknown[])[1] as unknown as FormData;

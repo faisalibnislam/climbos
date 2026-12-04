@@ -1,5 +1,6 @@
-// The person page's Related card: their company, the lists that company is on (lists hold companies), the
-// campaigns they're in with where they got to, their deals and the opportunities they're the decision-maker for.
+// The person page's Related card: their company, the lists they're on (lists of people) and the lists their company
+// is on, the campaigns they're in with where they got to, their deals and the opportunities they're the
+// decision-maker for.
 
 import Link from "next/link";
 import type { createClient } from "@/lib/supabase/server";
@@ -8,7 +9,8 @@ import { mustRows } from "@/lib/must";
 type Db = Awaited<ReturnType<typeof createClient>>;
 
 export type PersonRelatedData = {
-  lists: { id: string; name: string }[];
+  /** Lists of people they're on (`own`), then lists of companies their company is on. */
+  lists: { id: string; name: string; own?: boolean }[];
   campaigns: { id: string; name: string; status: string }[];
   deals: { id: string; title: string; stage: string }[];
   opportunities: { id: string; problem: string; status: string }[];
@@ -17,7 +19,8 @@ export type PersonRelatedData = {
 export async function loadPersonRelated(db: Db, workspaceId: string, contactId: string): Promise<PersonRelatedData> {
   const person = await db.from("contacts").select("company_id").eq("workspace_id", workspaceId).eq("id", contactId).maybeSingle();
   const companyId = (person.data?.company_id as string | null) ?? null;
-  const [lists, items, deals, opps] = await Promise.all([
+  const [own, lists, items, deals, opps] = await Promise.all([
+    db.from("lead_list_people").select("lead_lists(id, name)").eq("workspace_id", workspaceId).eq("contact_id", contactId).limit(30),
     companyId ? db.from("lead_list_members").select("lead_lists(id, name)").eq("workspace_id", workspaceId).eq("company_id", companyId).limit(30) : Promise.resolve({ data: [], error: null }),
     db.from("outreach_items").select("status, outreach_batches(id, name)").eq("workspace_id", workspaceId).eq("contact_id", contactId).order("created_at", { ascending: false }).limit(30),
     db.from("deals").select("id, title, stage").eq("workspace_id", workspaceId).eq("contact_id", contactId).order("created_at", { ascending: false }).limit(30),
@@ -26,7 +29,10 @@ export async function loadPersonRelated(db: Db, workspaceId: string, contactId: 
   type ListRow = { lead_lists: { id: string; name: string } | null };
   type ItemRow = { status: string; outreach_batches: { id: string; name: string } | null };
   return {
-    lists: mustRows(lists as { data: ListRow[] | null; error: null }, "the person's lists").flatMap((r) => (r.lead_lists ? [r.lead_lists] : [])),
+    lists: [
+      ...mustRows(own as unknown as { data: ListRow[] | null; error: null }, "the person's lists").flatMap((r) => (r.lead_lists ? [{ ...r.lead_lists, own: true }] : [])),
+      ...mustRows(lists as { data: ListRow[] | null; error: null }, "their company's lists").flatMap((r) => (r.lead_lists ? [r.lead_lists] : [])),
+    ],
     campaigns: mustRows(items as unknown as { data: ItemRow[] | null; error: null }, "the person's campaigns").flatMap((r) => (r.outreach_batches ? [{ ...r.outreach_batches, status: r.status }] : [])),
     deals: mustRows(deals, "the person's deals") as PersonRelatedData["deals"],
     opportunities: mustRows(opps, "the person's opportunities") as PersonRelatedData["opportunities"],
@@ -74,10 +80,14 @@ export function PersonRelated({ slug, companyId, companyName, related }: { slug:
       <Group title="Company" empty="No company. Edit the person to pick one.">
         {companyId && companyName ? [<Row key="c" href={`${base}/leads/companies/${companyId}`} label={companyName} />] : []}
       </Group>
-      <Group title="Lists" empty={companyId ? "Their company isn't on a list." : "Lists hold companies."}>
-        {related.lists.map((l) => (
-          <Row key={l.id} href={`${base}/leads/companies?list=${l.id}`} label={l.name} note="Via their company" />
-        ))}
+      <Group title="Lists" empty="Not on a list yet.">
+        {related.lists.map((l) =>
+          l.own ? (
+            <Row key={l.id} href={`${base}/leads/contacts?list=${l.id}`} label={l.name} />
+          ) : (
+            <Row key={l.id} href={`${base}/leads/companies?list=${l.id}`} label={l.name} note="Via their company" />
+          ),
+        )}
       </Group>
       <Group title="Campaigns" empty="Not in a campaign.">
         {related.campaigns.map((c) => (
