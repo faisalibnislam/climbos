@@ -566,6 +566,63 @@ fn a_version_with_many_countries_is_split_sixteen_at_a_time() {
 }
 
 #[test]
+fn a_version_keeps_every_person_in_sorted_country_blocks() {
+    // Countries and leaves are written several at a time: the result is the same people, in part=<country>/block=<n>/
+    // people.parquet, each file sorted by id, with nothing left behind.
+    let (dir, duck) = test_duck_capped("blocks", "2GB");
+    let store = DirectoryStore::open(&dir.path().join("directory"), duck.clone()).unwrap();
+    let c = duck.connect().unwrap();
+    // Ids over 20 blocks (more than one statement may write), in a shuffled order, 30 countries plus none.
+    people_table(
+        &c,
+        "src",
+        "select (i * 40009)::bigint as id, 'p' || i || '@x.com' as email, 'Name ' || i as full_name,
+           case when i % 31 = 30 then null else chr((65 + (i % 31) // 26)::int) || chr((65 + (i % 31) % 26)::int) end as country
+         from range(1, 2001) t(i) order by hash(i)",
+    );
+    store.save_manifest(|m| m.next_id = 2001 * 40009).unwrap();
+    let v = store.next_version_dir();
+    let mut files_done = vec![];
+    store.write_version(&c, "src", &v, &mut |s| c.run(s), &mut |i, total| files_done.push((i, total))).unwrap();
+    let out = dir.path().join("directory").join(&v);
+    let mut leaves = 0;
+    for part in super::store::list_dir(&out) {
+        let country = part.strip_prefix("part=").unwrap_or_else(|| panic!("{part}"));
+        for block in super::store::list_dir(&out.join(&part)) {
+            let b: i64 = block.strip_prefix("block=").unwrap_or_else(|| panic!("{block}")).parse().unwrap();
+            let leaf = out.join(&part).join(&block);
+            assert_eq!(super::store::list_dir(&leaf), vec!["people.parquet".to_string()]);
+            let file = lit_path(&leaf.join("people.parquet"));
+            let wrong = n(
+                &c,
+                &format!(
+                    "select count(*) as n from read_parquet({file}) where coalesce(country, 'none') <> {} or id // {} <> {b}",
+                    lit(country),
+                    super::store::BLOCK_IDS
+                ),
+            );
+            assert_eq!(wrong, 0, "{part}/{block}");
+            let unsorted = n(
+                &c,
+                &format!("select count(*) as n from (select id, lag(id) over (order by file_row_number) as before from read_parquet({file}, file_row_number = true)) where id <= before"),
+            );
+            assert_eq!(unsorted, 0, "{part}/{block} isn't sorted by id");
+            leaves += 1;
+        }
+    }
+    assert!(leaves > 31 * 2, "{leaves}");
+    assert_eq!(files_done.len(), leaves);
+    assert_eq!(files_done.last(), Some(&(leaves, leaves)));
+    let all = format!("read_parquet({})", lit(&out.join("**").join("*.parquet").to_string_lossy()));
+    let cols = "id, email, full_name, country";
+    assert_eq!(n(&c, &format!("select count(*) as n from {all}")), 2000);
+    assert_eq!(n(&c, &format!("select count(*) as n from (select {cols} from {all} except select {cols} from src)")), 0);
+    assert_eq!(n(&c, &format!("select count(*) as n from (select {cols} from src except select {cols} from {all})")), 0);
+    let left: Vec<String> = super::store::list_dir(&dir.path().join("directory").join("people")).into_iter().filter(|f| f.contains('.')).collect();
+    assert!(left.is_empty(), "{left:?}");
+}
+
+#[test]
 fn try_with_lock_does_not_wait_for_an_import() {
     let (dir, duck) = test_duck("trylock");
     let store = DirectoryStore::open(&dir.path().join("directory"), duck).unwrap();
@@ -589,4 +646,74 @@ fn try_with_lock_does_not_wait_for_an_import() {
     t.join().unwrap();
     assert_eq!(store.try_with_lock(|| 3), Some(3));
     assert!(!store.locked());
+}
+
+/// Times write_version on about 6M synthetic people in ~200 countries, ids spread over 0..138M (35 blocks, like the
+/// 137M-person Directory), at 8 threads and 6 GB. Run with
+/// `cargo test --lib --release --offline write_version_bench -- --ignored --nocapture`.
+#[test]
+#[ignore]
+fn write_version_bench() {
+    use super::duckdb::{Boost, Duck, DuckOptions};
+    use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+    let rows: i64 = std::env::var("BENCH_ROWS").ok().and_then(|s| s.parse().ok()).unwrap_or(6_000_000);
+    let span: i64 = std::env::var("BENCH_SPAN").ok().and_then(|s| s.parse().ok()).unwrap_or(138_000_000);
+    let spread: i64 = (span / rows).max(1);
+    let dir = TempDir::new("wvbench");
+    let spill = dir.path().join("duck-tmp");
+    let duck = Duck::open(DuckOptions { temp_dir: spill.clone(), memory_limit: Some("6GB".into()), threads: Some(8), boost: Boost::Off, ..Default::default() }).unwrap();
+    let root = dir.path().join("directory");
+    let store = DirectoryStore::open(&root, duck.clone()).unwrap();
+    let c = duck.connect().unwrap();
+    let src = dir.path().join("src.parquet");
+    // Zipf-like countries: a few big ones, a long tail. Rows in a random id order.
+    people_table(
+        &c,
+        "gen",
+        &format!(
+            "select i * {spread} + (hash(i) % {spread})::bigint as id,
+               'first' || i || '.last' || (i % 977) || '@company' || (i % 50000) || '.com' as email,
+               'First' || (i % 5003) || ' Last' || (i % 7919) as full_name,
+               ['Chief Executive Officer', 'Software Engineer', 'Head of Marketing', 'Sales Director', 'Account Manager', 'VP Operations'][(i % 6 + 1)::int] as title,
+               'Company ' || (i % 50000) || ' Holdings' as company_name,
+               'https://www.linkedin.com/in/first-last-' || substr(md5(i::varchar), 1, 10) as linkedin_url,
+               'City ' || (i % 3001) as city,
+               chr((65 + k // 26)::int) || chr((65 + k % 26)::int) as country
+             from (select i, floor(200 * pow(random(), 3))::int as k from range(0, {rows}) t(i))"
+        ),
+    );
+    c.run(&format!("copy (select * from gen order by hash(id)) to {} (format parquet, compression zstd)", lit_path(&src))).unwrap();
+    c.run("drop table gen").unwrap();
+    c.run(&format!("create view benchsrc as select * from read_parquet({})", lit_path(&src))).unwrap();
+    store.save_manifest(|m| m.next_id = rows * spread + 1).unwrap();
+    // As the import and the delete job run it.
+    c.run("set preserve_insertion_order = false").unwrap();
+    let stop = AtomicBool::new(false);
+    let (peak_spill, peak_root) = (AtomicU64::new(0), AtomicU64::new(0));
+    let v = store.next_version_dir();
+    let started = std::time::Instant::now();
+    std::thread::scope(|s| {
+        s.spawn(|| {
+            while !stop.load(Ordering::SeqCst) {
+                peak_spill.fetch_max(super::limits::disk_used(&spill), Ordering::SeqCst);
+                peak_root.fetch_max(super::limits::disk_used(&root), Ordering::SeqCst);
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+        });
+        // As an import runs it: a heavy job, with the 6 GB cap.
+        duck.heavy(|| store.write_version(&c, "benchsrc", &v, &mut |s| c.run(s), &mut |_, _| {})).unwrap();
+        stop.store(true, Ordering::SeqCst);
+    });
+    let took = started.elapsed();
+    let out = root.join(&v);
+    let leaves: usize = super::store::list_dir(&out).iter().map(|p| super::store::list_dir(&out.join(p)).len()).sum();
+    eprintln!(
+        "BENCH rows={rows} total={:.1}s leaves={leaves} out={:.0} MB peak_root={:.0} MB peak_spill={:.0} MB src={:.0} MB",
+        took.as_secs_f64(),
+        super::limits::disk_used(&out) as f64 / 1e6,
+        peak_root.load(Ordering::SeqCst) as f64 / 1e6,
+        peak_spill.load(Ordering::SeqCst) as f64 / 1e6,
+        std::fs::metadata(&src).map(|m| m.len()).unwrap_or(0) as f64 / 1e6
+    );
+    assert_eq!(n(&c, &format!("select count(*) as n from read_parquet({})", lit(&out.join("**").join("*.parquet").to_string_lossy()))), rows);
 }

@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use serde_json::{Map, Value};
 
-use super::duckdb::DuckConn;
+use super::duckdb::{Duck, DuckConn};
 
 /// A SQL string literal.
 pub fn lit(s: &str) -> String {
@@ -60,11 +60,15 @@ pub struct PartitionedCopy<'a> {
     pub rows: Option<u64>,
     /// The first value of `col` (inner levels of the split).
     pub base: i64,
+    /// Split the groups this many at a time, each on a connection of its own (each holds one partition budget).
+    pub parallel: Option<(&'a Duck, usize)>,
+    /// The COPY options of the groups' own files (read once, then removed).
+    pub group_options: String,
 }
 
 impl<'a> PartitionedCopy<'a> {
     pub fn new(select: impl Into<String>, col: impl Into<String>, n: u64, out: &'a Path, tmp: impl Into<std::path::PathBuf>, options: impl Into<String>) -> Self {
-        PartitionedCopy { select: select.into(), col: col.into(), n, out, tmp: tmp.into(), options: options.into(), threads: 8, row_bytes: 350, rows: None, base: 0 }
+        PartitionedCopy { select: select.into(), col: col.into(), n, out, tmp: tmp.into(), options: options.into(), threads: 8, row_bytes: 350, rows: None, base: 0, parallel: None, group_options: "format parquet, compression zstd, row_group_size 100000".into() }
     }
 }
 
@@ -87,18 +91,19 @@ pub fn partitioned_copy(
     let _ = std::fs::remove_dir_all(&o.tmp);
     c.run(&partition_budget_sql(MAX_PARTITIONS_PER_WRITE, o.threads, o.row_bytes, o.rows))?;
     run(&format!(
-        "copy (select *, (({}) - {}) // {per} as pgroup from ({})) to {} (format parquet, compression zstd, row_group_size 100000, partition_by (pgroup))",
+        "copy (select *, (({}) - {}) // {per} as pgroup from ({})) to {} ({}, partition_by (pgroup))",
         o.col,
         o.base,
         o.select,
-        lit_path(&o.tmp)
+        lit_path(&o.tmp),
+        o.group_options
     ))?;
     let mut groups: Vec<String> = std::fs::read_dir(&o.tmp)
         .map(|rd| rd.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).filter(|d| d.starts_with("pgroup=")).collect())
         .unwrap_or_default();
     groups.sort();
     let total = groups.len();
-    for (i, gname) in groups.iter().enumerate() {
+    let split = |c: &DuckConn, gname: &str| -> Result<(), String> {
         let g: i64 = gname["pgroup=".len()..].parse().unwrap_or(0);
         let files = lit(&format!("{}/{gname}/*.parquet", o.tmp.to_string_lossy()));
         let cnt = c.rows(&format!("select coalesce(sum(num_rows), 0)::bigint as n from parquet_file_metadata({files})"), &[])?;
@@ -114,13 +119,102 @@ pub fn partitioned_copy(
             row_bytes: o.row_bytes,
             rows: n,
             base: o.base + g * per as i64,
+            parallel: None,
+            group_options: o.group_options.clone(),
         };
         partitioned_copy(c, &inner, &mut |s| c.run(s), &mut |_, _| {})?;
         let _ = std::fs::remove_dir_all(o.tmp.join(gname));
-        on_pass(i + 1, total);
+        Ok(())
+    };
+    match o.parallel {
+        Some((duck, workers)) if workers > 1 => {
+            let mut done = 0;
+            in_parallel(duck, workers, total, None, &|w, i| split(w, &groups[i]), &mut |_| {
+                done += 1;
+                on_pass(done, total);
+            })?;
+        }
+        _ => {
+            for (i, gname) in groups.iter().enumerate() {
+                split(c, gname)?;
+                on_pass(i + 1, total);
+            }
+        }
     }
     let _ = std::fs::remove_dir_all(&o.tmp);
     Ok(())
+}
+
+/// Runs `job(conn, i)` for i in 0..n on up to `workers` connections of their own, calling `done(i)` (on this thread) as
+/// each finishes. With `weights` (each job's size, and a budget), a job waits until the running ones leave room for it
+/// (one runs alone when it is bigger than the budget). Stops handing out work at the first error, and returns it once
+/// the running jobs are done.
+pub fn in_parallel(
+    duck: &Duck,
+    workers: usize,
+    n: usize,
+    weights: Option<(&[u64], u64)>,
+    job: &(dyn Fn(&DuckConn, usize) -> Result<(), String> + Sync),
+    done: &mut dyn FnMut(usize),
+) -> Result<(), String> {
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    let next = AtomicUsize::new(0);
+    let failed = AtomicBool::new(false);
+    let running = (std::sync::Mutex::new(0u64), std::sync::Condvar::new());
+    let (tx, rx) = std::sync::mpsc::channel::<Result<usize, String>>();
+    std::thread::scope(|s| {
+        for _ in 0..workers.clamp(1, n.max(1)) {
+            let tx = tx.clone();
+            let (next, failed, running) = (&next, &failed, &running);
+            s.spawn(move || {
+                // As the callers run write_version: the splits have no order of their own, and each sort says its own.
+                let conn = match duck.connect().and_then(|c| c.run("set preserve_insertion_order = false").map(|_| c)) {
+                    Ok(c) => c,
+                    Err(e) => {
+                        failed.store(true, Ordering::SeqCst);
+                        let _ = tx.send(Err(e));
+                        return;
+                    }
+                };
+                while !failed.load(Ordering::SeqCst) {
+                    let i = next.fetch_add(1, Ordering::SeqCst);
+                    if i >= n {
+                        break;
+                    }
+                    let w = weights.map_or(0, |(ws, _)| ws[i]);
+                    if let Some((_, budget)) = weights {
+                        let mut held = running.0.lock().unwrap();
+                        while *held > 0 && *held + w > budget && !failed.load(Ordering::SeqCst) {
+                            held = running.1.wait(held).unwrap();
+                        }
+                        if failed.load(Ordering::SeqCst) {
+                            break;
+                        }
+                        *held += w;
+                    }
+                    let r = job(&conn, i).map(|_| i);
+                    if weights.is_some() {
+                        *running.0.lock().unwrap() -= w;
+                        running.1.notify_all();
+                    }
+                    if r.is_err() {
+                        failed.store(true, Ordering::SeqCst);
+                        running.1.notify_all();
+                    }
+                    let _ = tx.send(r);
+                }
+            });
+        }
+        drop(tx);
+        let mut first_err = None;
+        for r in rx {
+            match r {
+                Ok(i) => done(i),
+                Err(e) => first_err = first_err.or(Some(e)),
+            }
+        }
+        first_err.map_or(Ok(()), Err)
+    })
 }
 
 /// DuckDB's estimate for a running statement.

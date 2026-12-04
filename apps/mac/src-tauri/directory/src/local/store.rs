@@ -15,10 +15,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use super::duckdb::{Duck, DuckConn};
-use super::limits::dir_bytes;
+use super::limits::{dir_bytes, parse_bytes};
 use super::model::{prov_type, EMAILS_TYPE};
 use super::schema::with_stub;
-use super::sql::{first_num, latest_per_key, lit, lit_path, partitioned_copy, PartitionedCopy};
+use super::sql::{first_num, in_parallel, latest_per_key, lit, lit_path, partitioned_copy, PartitionedCopy};
 use crate::engine::Param;
 
 /// The people columns and their DuckDB types, in file order.
@@ -198,6 +198,16 @@ pub struct DirectoryStore {
 }
 
 const SUBDIRS: [&str; 5] = ["people", "imports", "rejects", "tmp", "delta"];
+
+/// The options of write_version's intermediate files (the country and block splits, read once and sorted into
+/// people.parquet). lz4_raw: 6M people wrote 25-30% faster than with zstd, for files about 1.5 times the size.
+const SPLIT_OPTIONS: &str = "format parquet, compression lz4_raw, row_group_size 50000";
+
+/// How many of write_version's per-country splits and per-leaf sorts run at once: half the threads, 1 to 4. Each holds
+/// at most one leaf (4M people) or one partition budget (about 512 MB) in memory.
+fn write_workers(threads: u64) -> usize {
+    (threads as usize / 2).clamp(1, 4)
+}
 
 fn rename(a: &Path, b: &Path) -> Result<(), String> {
     std::fs::rename(a, b).map_err(|e| format!("{}: {e}", a.display()))
@@ -489,6 +499,8 @@ impl DirectoryStore {
     ) -> Result<(), String> {
         let full = self.root.join(dir);
         let _ = std::fs::remove_dir_all(&full);
+        #[cfg(test)]
+        let t0 = std::time::Instant::now();
         // Split by country, then into blocks of 4M ids, so erasing one person rewrites one file. No ORDER BY here: a
         // sorted, partitioned write holds every partition's rows in memory at once. In two passes, so a write never has
         // more than a few dozen partitions open: by country first, then each country by block.
@@ -496,6 +508,7 @@ impl DirectoryStore {
         let by_country = PathBuf::from(format!("{}.countries", full.to_string_lossy()));
         let _ = std::fs::remove_dir_all(&by_country);
         let threads = self.duck.threads();
+        let workers = write_workers(threads);
         // The countries in this write, numbered, so at most 16 are written by one statement (partitioned_copy). All of
         // them at once (about 250) held 250 partitions' rows per thread: a 137M-person import spilled 70 GB and stopped.
         let countries = c.rows(&format!("select coalesce(country, 'none') as vp_part, count(*)::bigint as n from {relation} group by 1 order by 1"), &[])?;
@@ -512,10 +525,12 @@ impl DirectoryStore {
             names.len().max(1) as u64,
             &by_country,
             format!("{}.cgroups", full.to_string_lossy()),
-            "format parquet, compression zstd, row_group_size 50000",
+            SPLIT_OPTIONS,
         );
         pc.rows = Some(rows);
         pc.threads = threads;
+        pc.group_options = SPLIT_OPTIONS.into();
+        pc.parallel = Some((&self.duck, workers));
         partitioned_copy(c, &pc, &mut *run, &mut |_, _| {})?;
         c.run("drop table if exists version_parts")?;
         // Folders back to part=<country>, as the readers expect.
@@ -525,55 +540,77 @@ impl DirectoryStore {
                 rename(&from, &by_country.join(format!("part={name}")))?;
             }
         }
+        #[cfg(test)]
+        eprintln!("write_version: countries {:.1}s", t0.elapsed().as_secs_f64());
         let next_id = self.manifest.lock().unwrap().next_id;
         let blocks = (next_id as f64 / BLOCK_IDS as f64).ceil() as u64 + 1;
-        let mut parts: Vec<String> = list_dir(&by_country);
-        parts.sort();
-        for part in parts {
+        // Countries and then leaves are written several at a time on their own connections: most are small, and one at
+        // a time left most of DuckDB's threads idle (7000 leaves of 6M people took 26 s one by one). Biggest first, so a
+        // big one doesn't finish last alone.
+        let mut parts: Vec<(String, u64)> = countries
+            .iter()
+            .filter_map(|r| Some((r.get("vp_part")?.as_str()?.to_string(), first_num(std::slice::from_ref(r), "n") as u64)))
+            .filter(|(p, _)| by_country.join(format!("part={p}")).exists())
+            .collect();
+        parts.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+        let split_tmp = |i: usize| PathBuf::from(format!("{}.split-{i}", full.to_string_lossy()));
+        in_parallel(&self.duck, workers, parts.len(), None, &|w, i| {
+            let part = format!("part={}", parts[i].0);
             let files = lit(&by_country.join(&part).join("*.parquet").to_string_lossy());
-            let n = first_num(&c.rows(&format!("select coalesce(sum(num_rows), 0)::bigint as n from parquet_file_metadata({files})"), &[])?, "n");
             let out = full.join(&part);
             let mut pc = PartitionedCopy::new(
                 format!("select *, id // {BLOCK_IDS} as block from read_parquet({files}, hive_partitioning = false)"),
                 "block",
                 blocks,
                 &out,
-                format!("{}.split", full.to_string_lossy()),
-                "format parquet, compression zstd, row_group_size 50000",
+                split_tmp(i),
+                SPLIT_OPTIONS,
             );
-            pc.rows = Some(n as u64);
+            pc.rows = Some(parts[i].1);
             pc.threads = threads;
-            partitioned_copy(c, &pc, &mut |s| c.run(s), &mut |_, _| {})?;
+            pc.group_options = SPLIT_OPTIONS.into();
+            partitioned_copy(w, &pc, &mut |s| w.run(s), &mut |_, _| {})?;
             let _ = std::fs::remove_dir_all(by_country.join(&part));
-        }
+            Ok(())
+        }, &mut |_| {})?;
         let _ = std::fs::remove_dir_all(&by_country);
+        #[cfg(test)]
+        eprintln!("write_version: blocks {:.1}s", t0.elapsed().as_secs_f64());
         // Then each block is sorted by id on its own (at most 4M rows), which lets a search skip whole row groups.
         let mut leaves = vec![];
-        let mut parts = list_dir(&full);
-        parts.sort();
-        for part in parts {
-            let mut blocks = list_dir(&full.join(&part));
-            blocks.sort();
-            for b in blocks {
-                leaves.push(full.join(&part).join(b));
+        for part in list_dir(&full) {
+            for b in list_dir(&full.join(&part)) {
+                let leaf = full.join(&part).join(b);
+                let files: Vec<PathBuf> = list_dir(&leaf).into_iter().filter(|f| f.ends_with(".parquet")).map(|f| leaf.join(f)).collect();
+                let bytes: u64 = files.iter().map(|f| file_len(f) as u64).sum();
+                leaves.push((leaf, files, bytes));
             }
         }
+        leaves.sort_by(|a, b| b.2.cmp(&a.2).then_with(|| a.0.cmp(&b.0)));
         let total = leaves.len();
-        for (i, leaf) in leaves.iter().enumerate() {
-            let mut files: Vec<String> = list_dir(leaf).into_iter().filter(|f| f.ends_with(".parquet")).collect();
-            files.sort();
+        let mut done = 0;
+        // Each sort holds its leaf in memory: the leaves sorted at once stay within about an eighth of the cap in file
+        // bytes (Parquet takes several times its size once read).
+        let weights: Vec<u64> = leaves.iter().map(|l| l.2).collect();
+        let budget = (parse_bytes(&self.duck.heavy_limit_now()) / 8.0) as u64;
+        in_parallel(&self.duck, workers, total, Some((&weights, budget)), &|w, i| {
+            let (leaf, files, _) = &leaves[i];
             let sorted = leaf.join("sorted.tmp");
-            c.run(&format!(
+            w.run(&format!(
                 "copy (select * from read_parquet([{}], hive_partitioning = false) order by id) to {} (format parquet, compression zstd, row_group_size 100000)",
-                files.iter().map(|f| lit_path(&leaf.join(f))).collect::<Vec<_>>().join(", "),
+                files.iter().map(|f| lit_path(f)).collect::<Vec<_>>().join(", "),
                 lit_path(&sorted)
             ))?;
-            for f in &files {
-                let _ = std::fs::remove_file(leaf.join(f));
+            for f in files {
+                let _ = std::fs::remove_file(f);
             }
-            rename(&sorted, &leaf.join("people.parquet"))?;
-            on_file(i + 1, total);
-        }
+            rename(&sorted, &leaf.join("people.parquet"))
+        }, &mut |_| {
+            done += 1;
+            on_file(done, total);
+        })?;
+        #[cfg(test)]
+        eprintln!("write_version: sorted {total} leaves {:.1}s", t0.elapsed().as_secs_f64());
         Ok(())
     }
 
