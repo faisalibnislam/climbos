@@ -22,7 +22,7 @@ vi.mock("@/app/leads-enrich-actions", () => ({ addSelectedToList: vi.fn(async ()
 vi.mock("@/app/outreach-campaign-actions", () => ({ addPeople: vi.fn(), createCampaignDraft: vi.fn() }));
 vi.mock("@/app/manual-run-actions", () => ({ startManualRun: vi.fn(async () => ({ requestId: "r" })), cancelManualRun: vi.fn() }));
 vi.mock("@/lib/use-job-request", () => ({ useJobRequest: () => ({ state: "idle" }) }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn() }), useParams: () => ({ slug: "acme" }), usePathname: () => "/app/acme/leads/contacts" }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn() }), useParams: () => ({ slug: "acme" }), usePathname: () => "/app/acme/leads/contacts", useSearchParams: () => new URLSearchParams() }));
 
 import { PeopleSelectionBar } from "./people-selection-bar";
 import { ColumnChooser } from "./column-chooser";
