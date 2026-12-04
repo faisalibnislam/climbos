@@ -22,7 +22,7 @@ use serde_json::{json, Value};
 
 use super::content::{self, first_block, open_pixel, pick_campaign, pick_lead, pick_variant, render_email, resolve_settings, rewrite_links, text_to_html, Footer, Lead, RenderInput, Rendered, Settings, Turn};
 use super::mail::{open_client, send_guarded, Client, MailError, MailboxRef};
-use super::mime::{build_mime, new_message_id, Outgoing, NOT_AN_ADDRESS};
+use super::mime::{build_mime, new_message_id, Attachment, Outgoing, NOT_AN_ADDRESS};
 use super::time::{in_window, is_zone, jitter_open, next_open_all, next_send_after, next_window_open, start_of_local_day, SendWindow};
 use crate::db::values::iso_from_unix_ms;
 use crate::tasks::db::{num, text, Tx};
@@ -859,6 +859,7 @@ async fn send_step(run: &mut Run<'_, '_>, sc: &SendCtx, c: &Campaign, it: &Item,
             unsubscribe_url: Some(unsubscribe_url.clone()),
             headers: Vec::new(),
             date_ms: crate::tasks::outreach::now_ms(),
+            attachments: Vec::new(),
         })
         .map_err(|_| MailError::Rejected(NOT_AN_ADDRESS.into()))?;
         let thread = if threaded { it.thread_ref.clone() } else { None };
@@ -988,6 +989,17 @@ async fn send_queued_reply(run: &mut Run<'_, '_>) -> Result<Option<Outcome>, Mai
     let t = |k: &str| text(&r, k).unwrap_or_default();
     let refs: Vec<String> = r["references_ids"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default();
     let from_name = text(&r, "from_name").or_else(|| m.sender_name.clone()).unwrap_or_else(|| m.r.address.clone());
+    // Files from the Unibox composer (new emails, replies and forwards).
+    let files = service(ctx, "select file_name, mime, encode(data, 'base64') as data from public.outreach_attachments where message_id = $1 and data is not null order by created_at, id", &[json!(t("id"))]).await?;
+    let attachments: Vec<Attachment> = files
+        .iter()
+        .filter_map(|f| {
+            use base64::Engine;
+            let clean: String = text(f, "data")?.chars().filter(|c| !c.is_ascii_whitespace()).collect();
+            let data = base64::engine::general_purpose::STANDARD.decode(clean).ok()?;
+            Some(Attachment { name: text(f, "file_name").unwrap_or_default(), mime: text(f, "mime").unwrap_or_default(), data })
+        })
+        .collect();
     let out = async {
         let raw = build_mime(&Outgoing {
             from_name,
@@ -1002,6 +1014,7 @@ async fn send_queued_reply(run: &mut Run<'_, '_>) -> Result<Option<Outcome>, Mai
             unsubscribe_url: None,
             headers: Vec::new(),
             date_ms: crate::tasks::outreach::now_ms(),
+            attachments,
         })
         .map_err(MailError::Db)?;
         run.send_raw(raw.as_bytes(), text(&r, "provider_thread_id").as_deref(), &t("rfc_message_id")).await
@@ -1166,6 +1179,7 @@ pub async fn send_test(ctx: &TaskCtx, links: Option<PublicLinks>, ws: &str, batc
         text: body,
         message_id: rfc.clone(),
         date_ms: now,
+        attachments: Vec::new(),
         ..Default::default()
     };
     let raw = build_mime(&out).map_err(ReqError::permanent)?;

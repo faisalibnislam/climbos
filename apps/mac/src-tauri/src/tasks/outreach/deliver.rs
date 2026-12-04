@@ -316,6 +316,7 @@ pub async fn send_placement_test(ctx: &TaskCtx, test_id: &str) -> Result<u32, Ta
             text: sample.as_ref().and_then(|x| text(x, "body_text")).unwrap_or_else(|| "Hi,\n\nI wanted to ask you a quick question about your week. Do you have a minute on Thursday?\n\nThanks".into()),
             message_id: rfc.clone(),
             date_ms: super::now_ms(),
+            attachments: Vec::new(),
             ..Default::default()
         };
         let ok = match build_mime(&out) {

@@ -29,6 +29,16 @@ pub struct Outgoing {
     pub headers: Vec<(String, String)>,
     /// Unix milliseconds for the Date header.
     pub date_ms: i64,
+    /// Files (Unibox new emails, replies and forwards). None: the message is exactly as before (parity).
+    pub attachments: Vec<Attachment>,
+}
+
+/// One file on an outgoing email.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Attachment {
+    pub name: String,
+    pub mime: String,
+    pub data: Vec<u8>,
 }
 
 /// The message the provider refuses before anything is sent (mime.ts throws it; the engine skips the person).
@@ -91,6 +101,7 @@ pub fn build_mime_with(m: &Outgoing, boundary: &str) -> Result<String, String> {
         date_ms: m.date_ms,
         headers: &headers,
         boundary,
+        attachments: &m.attachments,
     }))
 }
 
@@ -115,6 +126,7 @@ pub struct Compose<'a> {
     pub date_ms: i64,
     pub headers: &'a [(String, String)],
     pub boundary: &'a str,
+    pub attachments: &'a [Attachment],
 }
 
 fn is_ascii_printable(s: &str) -> bool {
@@ -221,11 +233,11 @@ pub fn compose_mail(m: &Compose<'_>) -> String {
     head.push("MIME-Version: 1.0".into());
     let text_type = "Content-Type: text/plain; charset=utf-8";
     let qp = "Content-Transfer-Encoding: quoted-printable";
-    let body: Vec<String> = match m.html {
+    let (content, body): (Vec<String>, Vec<String>) = match m.html {
         Some(html) => {
             let b = m.boundary;
-            head.push(format!("Content-Type: multipart/alternative; boundary=\"{b}\""));
-            vec![
+            let content = vec![format!("Content-Type: multipart/alternative; boundary=\"{b}\"")];
+            let body = vec![
                 String::new(),
                 format!("--{b}"),
                 text_type.into(),
@@ -239,16 +251,61 @@ pub fn compose_mail(m: &Compose<'_>) -> String {
                 quoted_printable(html),
                 format!("--{b}--"),
                 String::new(),
-            ]
+            ];
+            (content, body)
         }
-        None => {
-            head.push(text_type.into());
-            head.push(qp.into());
-            vec![String::new(), quoted_printable(m.text)]
-        }
+        None => (vec![text_type.into(), qp.into()], vec![String::new(), quoted_printable(m.text)]),
     };
+    if m.attachments.is_empty() {
+        head.extend(content);
+        head.extend(body);
+        return head.join("\r\n");
+    }
+    // With files: multipart/mixed around the text (or the text and HTML), then each file in base64. The outer
+    // boundary is never a prefix of the inner one.
+    let mixed = m.boundary.replacen("----climbos-", "----climbos-mix-", 1);
+    let mixed = if mixed == m.boundary { format!("mix-{}", m.boundary) } else { mixed };
+    head.push(format!("Content-Type: multipart/mixed; boundary=\"{mixed}\""));
+    head.push(String::new());
+    head.push(format!("--{mixed}"));
+    head.extend(content);
     head.extend(body);
+    for a in m.attachments {
+        head.push(format!("--{mixed}"));
+        head.extend(attachment_headers(a));
+        head.push(String::new());
+        let encoded = crate::tasks::crypto::b64(&a.data);
+        let lines: Vec<&str> = encoded.as_bytes().chunks(76).map(|c| std::str::from_utf8(c).unwrap_or("")).collect();
+        head.push(lines.join("\r\n"));
+    }
+    head.push(format!("--{mixed}--"));
+    head.push(String::new());
     head.join("\r\n")
+}
+
+/// A file part's headers: its type and name, quoted when plain ASCII, else an encoded word and RFC 2231's filename*.
+fn attachment_headers(a: &Attachment) -> Vec<String> {
+    let mime: String = a.mime.chars().filter(|c| c.is_ascii_alphanumeric() || "/.+-".contains(*c)).collect();
+    let mime = if mime.contains('/') { mime } else { "application/octet-stream".into() };
+    let name = js::one_line(&a.name);
+    let name = if name.trim().is_empty() { "attachment".to_string() } else { name };
+    if is_ascii_printable(&name) && !name.contains(['"', '\\']) {
+        return vec![
+            format!("Content-Type: {mime}; name=\"{name}\""),
+            format!("Content-Disposition: attachment; filename=\"{name}\""),
+            "Content-Transfer-Encoding: base64".into(),
+        ];
+    }
+    let pct: String = name
+        .bytes()
+        .map(|b| if b.is_ascii_alphanumeric() || b"-._~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") })
+        .collect();
+    let ascii: String = name.chars().map(|c| if is_ascii_printable(&c.to_string()) && c != '"' && c != '\\' { c } else { '_' }).collect();
+    vec![
+        format!("Content-Type: {mime}; name=\"{}\"", encoded_words(&name).replace("\r\n ", "")),
+        format!("Content-Disposition: attachment; filename=\"{ascii}\"; filename*=UTF-8''{pct}"),
+        "Content-Transfer-Encoding: base64".into(),
+    ]
 }
 
 /// imap.ts `envelopeRecipients`: the first header block's To and Cc addresses, lower case, once each.
@@ -317,6 +374,27 @@ mod tests {
         for c in f["envelopeRecipients"].as_array().unwrap() {
             assert_eq!(serde_json::json!(envelope_recipients(c["in"].as_str().unwrap().as_bytes())), c["out"], "envelopeRecipients {}", c["in"]);
         }
+    }
+
+    #[test]
+    fn files_go_in_multipart_mixed_and_nothing_changes_without_them() {
+        let base = Outgoing { from_name: "Ada".into(), from_address: "ada@acme.test".into(), to: "ann@smile.test".into(), subject: "Plan".into(), text: "See attached".into(), message_id: "<m@acme.test>".into(), date_ms: 0, ..Default::default() };
+        let plain = build_mime_with(&base, BOUNDARY).unwrap();
+        assert!(plain.ends_with("Content-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\nSee attached"));
+        let with = Outgoing { attachments: vec![Attachment { name: "plan.txt".into(), mime: "text/plain".into(), data: b"hello".to_vec() }, Attachment { name: "devis é.pdf".into(), mime: "application/pdf".into(), data: vec![0u8; 100] }], ..base };
+        let raw = build_mime_with(&with, BOUNDARY).unwrap();
+        let mixed = "----climbos-mix-000000000000000000000000";
+        assert!(raw.contains(&format!("MIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=\"{mixed}\"\r\n\r\n--{mixed}\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\nSee attached\r\n--{mixed}\r\n")));
+        assert!(raw.contains("Content-Type: text/plain; name=\"plan.txt\"\r\nContent-Disposition: attachment; filename=\"plan.txt\"\r\nContent-Transfer-Encoding: base64\r\n\r\naGVsbG8=\r\n"));
+        assert!(raw.contains("filename*=UTF-8''devis%20%C3%A9.pdf"));
+        assert!(raw.ends_with(&format!("--{mixed}--\r\n")));
+        // Long files wrap at 76 characters.
+        assert!(raw.lines().all(|l| l.len() <= 998));
+        assert!(raw.contains(&format!("{}\r\n{}==\r\n", "A".repeat(76), "A".repeat(58))));
+        // A real reader sees the text and both files.
+        let parsed = super::super::parse::parse_mime(raw.as_bytes());
+        assert_eq!(parsed.text.trim(), "See attached");
+        assert_eq!(parsed.attachments.iter().map(|a| (a.name.as_str(), a.size)).collect::<Vec<_>>(), vec![("plan.txt", 5), ("devis é.pdf", 100)]);
     }
 
     #[test]
