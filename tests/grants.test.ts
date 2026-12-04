@@ -100,6 +100,11 @@ const AUTHENTICATED = [
   "tech_names",
   // Undo for merges (20261220120000_merge_undo.sql).
   "undo_merge",
+  // Unibox basics (20261226100000): attachments, search, bulk actions, new emails, forwards, a person's emails.
+  "add_outreach_attachment", "bulk_label_outreach_threads", "bulk_update_outreach_threads", "contact_email_history", "discard_outreach_new_draft",
+  "forward_outreach_message", "outreach_attachment_file", "outreach_thread_search", "remove_outreach_attachment", "save_outreach_new_draft", "send_outreach_email",
+  // Campaign basics (20261226100100): duplicate, delete a draft, archive.
+  "delete_outreach_campaign_draft", "duplicate_outreach_campaign", "set_outreach_campaign_archived",
 ];
 
 const ANON = ["follow_link", "get_published_page", "get_published_page_footer", "record_page_view", "request_demo"];
