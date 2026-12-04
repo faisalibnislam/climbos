@@ -1080,7 +1080,7 @@ Still to build:
 
 ## Change log
 
-- 2026-12-04 (search-speed): Directory search page first then counts, facets only for open sections in one scan, sample estimates on small Macs with Exact count, search cache, next-page prefetch, search gate; bench `search_bench.rs`.
+- 2026-12-04 (search-speed): Directory search page first then counts, facets only for open sections in one scan, sample estimates on small Macs with Exact count, search cache, next-page prefetch, search gate; bench `search_bench.rs`. Measured (this Mac, load 25-40, median of 3, ms before → after first page / after counts of open groups): 4.94M people, normal: no filter 254 → 168/179, title words 566 → 294/370, can reach 436 → 135/177; slow (4 threads, 8 GB Mac): no filter 347 → 259/270, title words 598 → 415/513, can reach 438 → 187/261. At 6.58M people (facets already from the sample before) gains are small and some first pages are 15-35 ms slower (noise level under load).
 - 2026-12-04 (co-remove): Remove from list, Remove from Companies, Removed view with Restore, Undo toasts; `companies.removed_at` (20261226100000) hidden from views, counts, search and suggestions; re-adding by a person restores.
 - 2026-12-04 (basics-people): edit a person (autosave, manual edits win over enrichment), person history, notes, related records, Never contact, Add person with duplicate check; migration `20261226200000_person_basics.sql`.
 - 2026-12-04: Directory AI on `dir-ai`: suggested searches from the business profile (local Qwen, rules fallback), Best fit order with reachability, Can reach filter, directory quality gate (qwen3.5-2b and 4b pass).
