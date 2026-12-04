@@ -8,23 +8,26 @@ use ort::session::Session;
 use ort::value::Tensor;
 use tokenizers::{Tokenizer, TruncationDirection, TruncationParams, TruncationStrategy};
 
-use super::{ort_env, session_builder};
+use super::{open_session, Accel};
 
 /// Texts per ONNX run: big enough to amortise the call, small enough to keep padding waste and memory down.
 const BATCH: usize = 16;
 
 pub struct Embedder {
     session: Session,
+    /// Texts per ONNX run (BATCH; the Core ML benchmark tries others).
+    pub batch: usize,
+    /// Where the session runs (Core ML falls back to the CPU when it can't load); read by the Core ML benchmark.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub accel: Accel,
     tokenizer: Tokenizer,
     wants_token_types: bool,
     pub dims: usize,
 }
 
 impl Embedder {
-    pub fn load(onnx: &Path, tokenizer: &Path, max_tokens: usize, threads: usize) -> Result<Self, String> {
-        let session = session_builder(ort_env()?, threads)?
-            .commit_from_file(onnx)
-            .map_err(|e| format!("Couldn't open the embedding model: {e}"))?;
+    pub fn load(onnx: &Path, tokenizer: &Path, max_tokens: usize, threads: usize, accel: Accel) -> Result<Self, String> {
+        let (session, accel) = open_session(onnx, threads, accel).map_err(|e| format!("Couldn't open the embedding model: {e}"))?;
         let mut tokenizer = Tokenizer::from_file(tokenizer).map_err(|e| format!("Couldn't read the embedding model's vocabulary: {e}"))?;
         tokenizer
             .with_truncation(Some(TruncationParams {
@@ -36,13 +39,13 @@ impl Embedder {
             .map_err(|e| e.to_string())?;
         tokenizer.with_padding(None);
         let wants_token_types = session.inputs().iter().any(|i| i.name() == "token_type_ids");
-        Ok(Self { session, tokenizer, wants_token_types, dims: 384 })
+        Ok(Self { session, batch: BATCH, accel, tokenizer, wants_token_types, dims: 384 })
     }
 
     /// One unit vector per text, in order.
     pub fn embed(&mut self, texts: &[String]) -> Result<Vec<Vec<f32>>, String> {
         let mut out = Vec::with_capacity(texts.len());
-        for chunk in texts.chunks(BATCH) {
+        for chunk in texts.chunks(self.batch.max(1)) {
             let encodings = chunk
                 .iter()
                 .map(|t| self.tokenizer.encode(t.as_str(), true).map_err(|e| e.to_string()))

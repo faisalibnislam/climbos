@@ -27,6 +27,8 @@ pub mod catalog;
 pub mod download;
 // native-models slice: the manager moved from the engine.
 pub mod manager;
+#[cfg(test)]
+mod accel_bench;
 mod embed;
 mod gliner;
 pub mod knn;
@@ -81,19 +83,90 @@ fn set_intra_threads(params: &Value) -> Value {
 }
 
 fn session_builder(env: &ort::environment::Environment, threads: usize) -> Result<ort::session::builder::SessionBuilder, String> {
+    session_builder_with(env, threads, Accel::Cpu, None)
+}
+
+/// Where a session runs. `CoreMl` lets Core ML take the parts of the graph it supports (Neural Engine, GPU or CPU,
+/// Core ML decides) and leaves the rest on ONNX Runtime's CPU provider.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Accel {
+    Cpu,
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    CoreMl,
+}
+
+fn session_builder_with(env: &ort::environment::Environment, threads: usize, accel: Accel, cache: Option<&Path>) -> Result<ort::session::builder::SessionBuilder, String> {
     // No arena and no memory pattern: inputs differ in length every call, so ONNX Runtime's arena only kept
     // its largest-ever buffers. Measured with the models CLI (64 page texts, then GLiNER on a team page): e5 655 →
     // 561 MB, e5 + GLiNER 1,268 → 1,030 MB, no slower.
-    ort::session::Session::builder(env)
+    let builder = ort::session::Session::builder(env)
         .map_err(|e| e.to_string())?
         .with_intra_threads(threads.max(1))
         .map_err(|e| e.to_string())?
         .with_inter_threads(1)
         .map_err(|e| e.to_string())?
         .with_memory_pattern(false)
-        .map_err(|e| e.to_string())?
-        .with_execution_providers([ort::ep::CPU::default().with_arena_allocator(false).build()])
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    let cpu = ort::ep::CPU::default().with_arena_allocator(false).build();
+    match accel {
+        Accel::Cpu => builder.with_execution_providers([cpu]).map_err(|e| e.to_string()),
+        #[cfg(target_os = "macos")]
+        Accel::CoreMl => {
+            use ort::ep::coreml::{ComputeUnits, ModelFormat};
+            let mut coreml = ort::ep::CoreML::default().with_model_format(ModelFormat::MLProgram).with_compute_units(ComputeUnits::All);
+            if let Some(dir) = cache {
+                coreml = coreml.with_model_cache_dir(dir.display());
+            }
+            // error_on_failure: a Core ML that can't be registered is an error here (open_session then loads on the
+            // CPU and says so), not a silent CPU session that claims to be Core ML.
+            builder.with_execution_providers([coreml.build().error_on_failure(), cpu]).map_err(|e| e.to_string())
+        }
+        #[cfg(not(target_os = "macos"))]
+        Accel::CoreMl => {
+            let _ = cache;
+            builder.with_execution_providers([cpu]).map_err(|e| e.to_string())
+        }
+    }
+}
+
+/// Whether the embedder and GLiNER try Core ML first. Off by default: measured on an M5 Pro on 2026-12-04
+/// (`accel_bench.rs`, 4 threads), Core ML was far slower and answered differently. e5-small (int8): CPU 1.3 s per
+/// 1,000 texts, Core ML 28 s (8 s at 128 texts per run; it re-specialises for every new input shape and the int8
+/// operators stay on the CPU, so the graph is cut into many pieces), cosine to the CPU vectors 0.9966 on average, 0.9918
+/// at worst. GLiNER: 200 page texts in 5 s on the CPU, 140 s on Core ML, and Core ML found no entities at all (1,185 on
+/// the CPU). `CLIMBOS_MODELS_COREML=1` turns it on to try again (another model or ONNX Runtime version);
+/// `CLIMBOS_MODELS_CPU=1` always forces the CPU.
+fn preferred_accel() -> Accel {
+    let forced_cpu = std::env::var("CLIMBOS_MODELS_CPU").is_ok_and(|v| !v.is_empty() && v != "0");
+    let wants_coreml = std::env::var("CLIMBOS_MODELS_COREML").is_ok_and(|v| !v.is_empty() && v != "0");
+    if cfg!(target_os = "macos") && !forced_cpu && (COREML_DEFAULT || wants_coreml) {
+        Accel::CoreMl
+    } else {
+        Accel::Cpu
+    }
+}
+
+const COREML_DEFAULT: bool = false;
+
+static COREML_FAILED: Once = Once::new();
+
+/// Opens the ONNX model at `onnx` on `accel`, falling back to the CPU (logged once) if Core ML can't take it. Core ML
+/// compiles the model on first load and keeps the result in a `coreml` folder beside the model file, so it goes when
+/// the model's folder is removed. Returns where the session actually runs.
+pub(crate) fn open_session(onnx: &Path, threads: usize, accel: Accel) -> Result<(ort::session::Session, Accel), String> {
+    let env = ort_env()?;
+    if accel == Accel::CoreMl {
+        let cache = onnx.parent().map(|d| d.join("coreml"));
+        if let Some(c) = &cache {
+            let _ = std::fs::create_dir_all(c);
+        }
+        match session_builder_with(env, threads, Accel::CoreMl, cache.as_deref()).and_then(|mut b| b.commit_from_file(onnx).map_err(|e| e.to_string())) {
+            Ok(s) => return Ok((s, Accel::CoreMl)),
+            Err(e) => COREML_FAILED.call_once(|| eprintln!("models: Core ML couldn't load {}, using the CPU: {e}", onnx.display())),
+        }
+    }
+    let s = session_builder(env, threads)?.commit_from_file(onnx).map_err(|e| e.to_string())?;
+    Ok((s, Accel::Cpu))
 }
 
 struct Slot<T> {
@@ -283,8 +356,9 @@ fn embed(params: &Value) -> Result<Value, String> {
     let max_tokens = params.get("maxTokens").and_then(Value::as_u64).unwrap_or(256) as usize;
     let started = Instant::now();
     let threads = intra_threads();
-    let want = Want { key: format!("{}|{}|{max_tokens}|t{threads}", onnx.display(), tok.display()), label: "embedding model", need: memory_needed("onnx", &[&onnx, &tok]) };
-    let (vectors, dims) = with_slot(&EMBEDDER, want, || embed::Embedder::load(&onnx, &tok, max_tokens, threads), |m| Ok((m.embed(&texts)?, m.dims)))?;
+    let accel = preferred_accel();
+    let want = Want { key: format!("{}|{}|{max_tokens}|t{threads}|{accel:?}", onnx.display(), tok.display()), label: "embedding model", need: memory_needed("onnx", &[&onnx, &tok]) };
+    let (vectors, dims) = with_slot(&EMBEDDER, want, || embed::Embedder::load(&onnx, &tok, max_tokens, threads, accel), |m| Ok((m.embed(&texts)?, m.dims)))?;
     Ok(json!({ "vectors": vectors, "dims": dims, "ms": started.elapsed().as_millis() as u64 }))
 }
 
@@ -302,8 +376,9 @@ fn extract_entities(params: &Value) -> Result<Value, String> {
     let threshold = params.get("threshold").and_then(Value::as_f64).unwrap_or(0.5) as f32;
     let started = Instant::now();
     let threads = intra_threads();
-    let want = Want { key: format!("{}|{}|t{threads}", onnx.display(), tok.display()), label: "people model (GLiNER)", need: memory_needed("onnx", &[&onnx, &tok]) };
-    let entities = with_slot(&GLINER, want, || gliner::Gliner::load(&onnx, &tok, threads), |m| m.extract(text, &labels, threshold))?;
+    let accel = preferred_accel();
+    let want = Want { key: format!("{}|{}|t{threads}|{accel:?}", onnx.display(), tok.display()), label: "people model (GLiNER)", need: memory_needed("onnx", &[&onnx, &tok]) };
+    let entities = with_slot(&GLINER, want, || gliner::Gliner::load(&onnx, &tok, threads, accel), |m| m.extract(text, &labels, threshold))?;
     Ok(json!({ "entities": entities, "ms": started.elapsed().as_millis() as u64 }))
 }
 
