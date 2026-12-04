@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, currentUser } from "@/lib/supabase/server";
+import { personName, type Person } from "@/lib/user-settings";
 import { workspaceBySlug } from "@/lib/workspaces";
 import { currencySymbol, workspaceCurrency } from "../../leads/currency";
 import { PageSkeleton } from "../../page-header";
@@ -73,7 +74,7 @@ async function Content({ params, searchParams }: Props) {
   if (matching) list = list.in("id", matching.length ? matching : ["00000000-0000-0000-0000-000000000000"]);
   list = list.order(sortBy, { ascending: false, nullsFirst: false }).limit(150);
 
-  const [threads, counts, labels, campaigns, mailboxes, selected, messages, drafts, currency] = await Promise.all([
+  const [threads, counts, labels, campaigns, mailboxes, selected, messages, drafts, currency, membersRes, me] = await Promise.all([
     list,
     supabase.rpc("outreach_unibox_counts", { ws: ws.id }),
     supabase.from("outreach_labels").select("key, name, tone").eq("workspace_id", ws.id).order("name"),
@@ -94,6 +95,9 @@ async function Content({ params, searchParams }: Props) {
       ? supabase.from("outreach_attachments").select("id, file_name, mime, bytes").eq("workspace_id", ws.id).eq("thread_id", selectedId).is("message_id", null).order("created_at")
       : Promise.resolve({ data: [] }),
     workspaceCurrency(supabase, ws.id),
+    // For "New task" on a conversation.
+    supabase.rpc("workspace_member_profiles", { ws: ws.id }),
+    currentUser(),
   ]);
   // A failed read goes to the error page, never to an empty state.
   for (const r of [threads, counts, labels, campaigns, mailboxes, selected, messages, drafts]) if (r && typeof r === "object" && "error" in r && (r as { error: unknown }).error) throw new Error("Couldn't load this page. Try again.");
@@ -114,6 +118,8 @@ async function Content({ params, searchParams }: Props) {
       messages={(messages.data ?? []) as Message[]}
       draftFiles={(drafts.data ?? []) as Attachment[]}
       currencySymbol={currencySymbol(currency)}
+      members={((membersRes.data ?? []) as (Person & { id: string })[]).map((m) => ({ id: m.id, name: personName(m) }))}
+      me={me?.id ?? null}
       error={null}
     />
   );

@@ -183,7 +183,7 @@ fn sends_a_first_email_once_through_gmail() {
     });
 }
 
-/// Campaigns skip removed companies (20261226401300_campaign_skip_removed.sql): a held person gets no email, first
+/// Campaigns skip removed companies (20261226501300_campaign_skip_removed.sql): a held person gets no email, first
 /// or follow-up, and carries on once the hold is cleared.
 #[test]
 fn a_held_person_gets_no_email() {

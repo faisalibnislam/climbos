@@ -26,7 +26,7 @@ type Item = {
   held_reason: "company_removed" | null;
 };
 
-/** Why a person is skipped for now (20261226401300_campaign_skip_removed.sql); they carry on when it clears. */
+/** Why a person is skipped for now (20261226501300_campaign_skip_removed.sql); they carry on when it clears. */
 const HELD_LABEL: Record<NonNullable<Item["held_reason"]>, string> = { company_removed: "Company removed" };
 
 type Props = { params: Promise<{ slug: string; id: string }>; searchParams: Promise<{ companies?: string; people?: string; list?: string }> };

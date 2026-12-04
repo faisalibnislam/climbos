@@ -7,6 +7,7 @@ import { saveDraft, sendReply, setThreadLabel, updateThread } from "@/app/outrea
 import { SaveStatus, useAutosave } from "@/components/autosave";
 import { IconChevronDown, IconChevronLeft, IconSpark } from "@/components/icons";
 import { Button, DateTimePicker, DropdownMenu, MenuItem, MenuSeparator, Pill, Tooltip, textareaClass, toast } from "@/components/ui";
+import { TaskDialog } from "@/components/leads/tasks";
 import { CreateDealSheet, FileChip, FilePicker, ForwardSheet } from "./compose";
 import { when, type Attachment, type LabelOption, type Message, type Thread } from "./unibox";
 
@@ -44,6 +45,8 @@ export function Conversation({
   draftFiles,
   currencySymbol,
   openThread,
+  members,
+  me,
 }: {
   slug: string;
   canEdit: boolean;
@@ -57,9 +60,12 @@ export function Conversation({
   draftFiles: Attachment[];
   currencySymbol: string;
   openThread: (id: string) => void;
+  members: { id: string; name: string }[];
+  me: string | null;
 }) {
   const router = useRouter();
   const [dealOpen, setDealOpen] = useState(false);
+  const [taskOpen, setTaskOpen] = useState(false);
   const [forwarding, setForwarding] = useState<Message | null>(null);
   const person = t.contact?.full_name ?? t.counterpart_name ?? null;
   const company = t.contact?.company ?? null;
@@ -172,6 +178,8 @@ export function Conversation({
               <MenuItem onClick={() => setPicking("remind_at")}>Remind me at…</MenuItem>
               {t.remind_at ? <MenuItem onClick={() => act({ remind_at: null }, "Reminder cleared")}>Clear the reminder</MenuItem> : null}
               <MenuSeparator />
+              <MenuItem onClick={() => setTaskOpen(true)}>New task</MenuItem>
+              <MenuSeparator />
               <MenuItem onClick={() => act({ unread: true }, "Marked unread")}>Mark unread</MenuItem>
               {t.archived_at ? (
                 <MenuItem onClick={() => act({ archived: false }, "Moved back to the Unibox")}>Unarchive</MenuItem>
@@ -224,6 +232,20 @@ export function Conversation({
           company={t.contact ? (company?.name ?? null) : null}
           open={dealOpen}
           onOpenChange={setDealOpen}
+        />
+      ) : null}
+      {canEdit ? (
+        <TaskDialog
+          slug={slug}
+          open={taskOpen}
+          onOpenChange={setTaskOpen}
+          members={members}
+          me={me}
+          links={{ contactId: t.contact?.id ?? null, companyId: company?.id ?? null }}
+          linkLabel={t.contact ? [person, company?.name].filter(Boolean).join(" at ") || null : null}
+          source="unibox"
+          details={{ thread_id: t.id }}
+          defaults={{ title: `Reply to ${person ?? name}` }}
         />
       ) : null}
       {forwarding ? (

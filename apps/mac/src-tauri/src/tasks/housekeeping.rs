@@ -144,6 +144,18 @@ pub fn intent_engagement(ctx: TaskCtx, _payload: Value) -> TaskFuture {
     })
 }
 
+/// Task reminders, every minute (supabase/migrations/20261226500300_tasks_and_logged_calls.sql): each open task that
+/// has come due gets one notification in its assignee's bell; alert_notifier.rs shows it on their Mac too.
+pub fn task_reminders(ctx: TaskCtx, _payload: Value) -> TaskFuture {
+    Box::pin(async move {
+        let n = count(ctx.db.service_row("select public.send_task_reminders(200) as n", &[]).await?.as_ref(), "n");
+        if n > 0 {
+            ctx.log.info("task reminders sent", Some(json!({ "count": n })));
+        }
+        Ok(())
+    })
+}
+
 /// Website events, daily: raw rows past each site's retention (apps/mac/src/engine/site/index.ts `site_prune`).
 pub fn site_prune(ctx: TaskCtx, _payload: Value) -> TaskFuture {
     Box::pin(async move {
@@ -187,11 +199,28 @@ mod tests {
                 ("expire_stuck_ai_runs", expire_stuck_ai_runs),
                 ("playbook_schedules", playbook_schedules),
                 ("intent_engagement", intent_engagement),
+                ("task_reminders", task_reminders),
             ] {
                 let (ctx, log) = kit.ctx(kind, http.clone(), &[]);
                 f(ctx, Value::Null).await.unwrap_or_else(|e| panic!("{kind}: {e}"));
                 assert!(lines(&log).is_empty(), "{kind}: {:?}", lines(&log));
             }
+            // task_reminders: a task that has come due reminds its assignee once, in the bell.
+            kit.owner(
+                "insert into public.tasks (workspace_id, title, due_at, assignee, created_by) values ($1::uuid, 'Call Ana back', now() - interval '1 minute', $2::uuid, $2::uuid), ($1::uuid, 'Later', now() + interval '1 day', $2::uuid, $2::uuid)",
+                &[json!(ws), json!(_uid)],
+            )
+            .await;
+            for round in 0..2 {
+                let (ctx, log) = kit.ctx("task_reminders", http.clone(), &[]);
+                task_reminders(ctx, Value::Null).await.unwrap();
+                let want: Vec<String> = if round == 0 { vec![r#"info task_reminders: task reminders sent {"count":1}"#.into()] } else { vec![] };
+                assert_eq!(lines(&log), want);
+            }
+            let sent = kit.owner("select kind, title, user_id::text as u from public.notifications where kind = 'task.due'", &[]).await;
+            assert_eq!(sent, vec![json!({ "kind": "task.due", "title": "Task due: Call Ana back", "u": _uid })]);
+            kit.owner_script("delete from public.notifications; delete from public.tasks;").await;
+
             let (ctx, log) = kit.ctx("site_prune", http.clone(), &[]);
             site_prune(ctx, Value::Null).await.unwrap();
             assert!(lines(&log)[0].starts_with("info site_prune: website events: pruned {"), "{:?}", lines(&log));

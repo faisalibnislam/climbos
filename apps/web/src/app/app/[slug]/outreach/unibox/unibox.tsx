@@ -86,6 +86,8 @@ export function Unibox({
   messages,
   draftFiles,
   currencySymbol,
+  members,
+  me,
   error,
 }: {
   slug: string;
@@ -103,6 +105,9 @@ export function Unibox({
   /** Files already on the open conversation's draft. */
   draftFiles: Attachment[];
   currencySymbol: string;
+  /** The team, for "New task" on a conversation. */
+  members: { id: string; name: string }[];
+  me: string | null;
   error: string | null;
 }) {
   const router = useRouter();
@@ -325,6 +330,8 @@ export function Unibox({
             backHref={href({ thread: null })}
             draftFiles={draftFiles}
             currencySymbol={currencySymbol}
+            members={members}
+            me={me}
             openThread={(id) => router.push(href({ thread: id, label: null, q: null }), { scroll: false })}
           />
         ) : (

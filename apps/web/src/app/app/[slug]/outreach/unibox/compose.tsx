@@ -2,7 +2,7 @@
 
 // The Unibox's writing tools: files (attach, view, save), a new email from a connected mailbox (Members save drafts,
 // Owners and Admins send), forwarding one message, and a deal from a conversation. Every send goes through the
-// database's Owner/Admin rule (20261226401000_unibox_basics.sql); nothing here sends by itself.
+// database's Owner/Admin rule (20261226501000_unibox_basics.sql); nothing here sends by itself.
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";

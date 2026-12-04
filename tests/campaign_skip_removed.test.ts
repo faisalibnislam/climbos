@@ -1,4 +1,4 @@
-// Campaigns skip removed companies (supabase/migrations/20261226401300_campaign_skip_removed.sql): people at a removed
+// Campaigns skip removed companies (supabase/migrations/20261226501300_campaign_skip_removed.sql): people at a removed
 // company are never enrolled, people already in a campaign are held (no more emails, counted as skipped, not an
 // error), and restoring the company lets them carry on. The Mac engine's half is in
 // apps/mac/src-tauri/src/tasks/outreach/send_tests.rs (a_held_person_gets_no_email).

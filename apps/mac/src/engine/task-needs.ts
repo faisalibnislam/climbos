@@ -53,6 +53,7 @@ export const TASK_NEEDS: Record<string, Entry> = {
   intent_engagement: { network: false, expectedMs: 2_000, ...W },
   intel_alerts: { network: false, expectedMs: 1_000, ...W },
   playbook_schedules: { network: false, expectedMs: 500, ...W },
+  task_reminders: { network: false, expectedMs: 200, single: true, ...W },
   leads_import: { network: false, expectedMs: 5_000, ...W },
   // Outside requests through the shell (HTTP plugin, DNS and pinned fetch in Rust).
   funding_search: { network: true, expectedMs: 60_000, ...W },

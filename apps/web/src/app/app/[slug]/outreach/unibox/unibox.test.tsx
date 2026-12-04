@@ -25,6 +25,7 @@ const actions = vi.hoisted(() => ({
 }));
 vi.mock("next/navigation", () => ({ usePathname: () => "/app/acme/outreach/unibox", useRouter: () => router, useSearchParams: () => new URLSearchParams() }));
 vi.mock("@/app/outreach-inbox-actions", () => actions);
+vi.mock("@/app/task-actions", () => ({ createTask: vi.fn(), deleteTask: vi.fn(), setTaskDone: vi.fn(), updateTask: vi.fn() }));
 
 import { ConfirmProvider } from "@/components/ui/confirm";
 import { Unibox, type Counts, type Message, type Thread } from "./unibox";
@@ -74,6 +75,8 @@ const view = (over: Partial<Parameters<typeof Unibox>[0]> = {}) =>
       messages={[]}
       draftFiles={[]}
       currencySymbol="£"
+      members={[{ id: "u1", name: "Ada" }]}
+      me="u1"
       error={null}
       {...over}
       />
@@ -127,5 +130,14 @@ describe("Unibox", () => {
     expect(screen.getByRole("button", { name: "Create deal" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Forward" })).toBeTruthy();
     expect(screen.getByText("brief.pdf")).toBeTruthy();
+  });
+
+  it("turns a conversation into a task for its person", async () => {
+    const t = thread("a", { contact_id: "c1", contact: { id: "c1", full_name: "Ann Buyer", company: { id: "co1", name: "Buyer Ltd" } } });
+    view({ selected: t });
+    await act(async () => void fireEvent.click(screen.getByRole("button", { name: "More" })));
+    await act(async () => void fireEvent.click(await screen.findByRole("menuitem", { name: "New task" })));
+    expect(await screen.findByText("For Ann Buyer at Buyer Ltd.")).toBeTruthy();
+    expect((screen.getByDisplayValue("Reply to Ann Buyer") as HTMLInputElement).value).toBe("Reply to Ann Buyer");
   });
 });
