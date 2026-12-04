@@ -23,6 +23,7 @@ import { IntentTab, OpportunitiesTab, OverviewTab, SignalsTab, type ScoresRow } 
 import { HistoryTab } from "./tab-history";
 import { InfrastructureTab } from "./tab-infra";
 import { CompanyTopicSection } from "./company-topic";
+import { RemovedBanner } from "./company-removal";
 
 export const metadata: Metadata = { title: "Company" };
 export const maxDuration = 60;
@@ -177,7 +178,7 @@ async function CompanyContent({ params, searchParams }: { params: Params; search
                 {/* Enrich / Re-enrich and Check buying intent: free sources first, paid lookups as a choice (Owner or Admin). */}
                 <ManualRunButtons slug={slug} target={{ company_ids: [c.id] }} what={c.name} count={1} canPay={ws.role === "owner"} enrichedAt={c.enriched_at} />
                 {/* Create deal, then the ⋯ menu last. */}
-                <CompanyActions slug={slug} company={values} people={personOptions} symbol={currencySymbol(currency)} />
+                <CompanyActions slug={slug} company={values} people={personOptions} symbol={currencySymbol(currency)} removed={!!c.removed_at} />
               </>
             ) : null}
           </>
@@ -185,6 +186,7 @@ async function CompanyContent({ params, searchParams }: { params: Params; search
         tabs={<LinkTabs aria-label="Company" items={COMPANY_GROUPS.map((g) => ({ href: tabHref(base, c.id, g.tabs[0]!), label: g.label, active: g.key === group.key }))} />}
       />
       <PageBody>
+        {c.removed_at ? <RemovedBanner slug={slug} id={c.id} canEdit={canEdit} /> : null}
         {canEdit && !c.website && !c.domain ? <Banner tone="info">Add their website under Edit details in the ⋯ menu, so climbOS can find people and emails.</Banner> : null}
         {group.tabs.length > 1 ? (
           <div className="max-w-full overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">

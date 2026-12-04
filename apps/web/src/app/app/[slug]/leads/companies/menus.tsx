@@ -17,6 +17,7 @@ import { IconChevronDown, IconIntent, IconPlus, IconSpark } from "@/components/i
 import type { ManualKind } from "@/lib/manual-run";
 import { ManualRunDialog } from "@/components/manual-run/manual-run-dialog";
 import { MoreGlyph } from "../toolbar";
+import { useRemoveAction, type CompaniesView } from "./remove-actions";
 
 // Forms are 560px wide (DESIGN.md Dialogs); confirmations stay at 440px.
 const formPopupClass = dialogPopupClass.replace("max-w-[440px]", "max-w-[560px]");
@@ -119,7 +120,10 @@ export function SaveListDialog({ slug, query }: { slug: string; query: string })
   );
 }
 
-/** The "⋯" menu on a company row: open it, enrich it, or check its buying intent (the same dialog as the bulk bar). */
+/**
+ * The "⋯" menu on a company row: open it, enrich it, check its buying intent (the same dialog as the bulk bar),
+ * and the view's removal: Remove from list, Remove from Companies, or Restore.
+ */
 export function CompanyRowMenu({
   slug,
   id,
@@ -130,6 +134,7 @@ export function CompanyRowMenu({
   email,
   phone,
   website,
+  view = { kind: "all" },
 }: {
   slug: string;
   id: string;
@@ -140,9 +145,11 @@ export function CompanyRowMenu({
   email?: string | null;
   phone?: string | null;
   website?: string | null;
+  view?: CompaniesView;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState<ManualKind | null>(null);
+  const remove = useRemoveAction(slug, view);
   return (
     <>
       {/* Also the row's right-click menu in the Mac app. */}
@@ -168,6 +175,10 @@ export function CompanyRowMenu({
               {enriched ? "Re-enrich" : "Enrich"}
             </MenuItem>
             <MenuItem icon={<IconIntent />} onClick={() => setOpen("intent")}>Check buying intent</MenuItem>
+            <MenuSeparator />
+            <MenuItem onClick={() => remove.run({ ids: [id] })} disabled={remove.pending}>
+              {remove.label}
+            </MenuItem>
           </>
         ) : null}
       </DropdownMenu>

@@ -42,7 +42,7 @@ async function PipelineContent({ params, searchParams }: { params: Promise<{ slu
     supabase.rpc("pipeline_board", { ws: ws.id, per_stage: PER_STAGE, closed_days: CLOSED_DAYS, expand }),
     supabase.rpc("pipeline_totals", { ws: ws.id, closed_days: CLOSED_DAYS }),
     // Only editors add deals, so only they need the company picker.
-    canEdit ? supabase.from("companies").select("id, name").eq("workspace_id", ws.id).order("name").limit(500) : Promise.resolve({ data: [], error: null }),
+    canEdit ? supabase.from("companies").select("id, name").eq("workspace_id", ws.id).is("removed_at", null).order("name").limit(500) : Promise.resolve({ data: [], error: null }),
     workspaceCurrency(supabase, ws.id),
   ]);
   const cards = must(cardsRes, "deals", []) as (BoardDeal & { company_name: string | null })[];

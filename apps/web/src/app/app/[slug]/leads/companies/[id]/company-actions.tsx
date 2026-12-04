@@ -14,6 +14,7 @@ import { MoreGlyph } from "../../toolbar";
 import { AddPersonForm, CompanyDealForm, DeleteCompanyForm, EditCompanyForm, type CompanyValues } from "./company-forms";
 import { IconChevronDown, IconPlus, IconX } from "@/components/icons";
 import { Tooltip } from "@/components/ui/tooltip";
+import { useRemoveAction } from "../remove-actions";
 
 const formPopupClass = dialogPopupClass.replace("max-w-[440px]", "max-w-[560px]");
 
@@ -39,13 +40,17 @@ export function CompanyActions({
   company,
   people,
   symbol,
+  removed = false,
 }: {
   slug: string;
   company: CompanyValues;
   people: { id: string; name: string }[];
   symbol: string;
+  /** Removed from Companies: the menu offers Restore instead of Remove. */
+  removed?: boolean;
 }) {
   const [open, setOpen] = useState<Open>(null);
+  const removal = useRemoveAction(slug, removed ? { kind: "removed" } : { kind: "all" });
   const close = (o: boolean) => {
     if (!o) setOpen(null);
   };
@@ -72,6 +77,9 @@ export function CompanyActions({
         <CopyMenuItem label="website" value={company.website} />
         <OpenMenuItem value={company.website} />
         <MenuSeparator />
+        <MenuItem onClick={() => removal.run({ ids: [company.id] })} disabled={removal.pending}>
+          {removed ? "Restore to Companies" : "Remove from Companies"}
+        </MenuItem>
         {people.length ? (
           <MenuItem tone="danger" onClick={() => setOpen("erase")}>
             Erase a person

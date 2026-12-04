@@ -10,6 +10,7 @@ import { KIND_LABEL, SIGNAL_KINDS, TIER_LABEL, isSignalKind } from "@/lib/intent
 import {
   COMPANY_FILTER_KEYS,
   PAGE_SIZE,
+  REMOVED_VIEW,
   decodeCursor,
   encodeCursor,
   param,
@@ -33,6 +34,7 @@ import { FiltersPopover, LinkMenu, MoreGlyph } from "../toolbar";
 import { SmartUrlSearch } from "../smart-url-search";
 import { BulkBar, RowCheck, SelectAll } from "./bulk-bar";
 import { AddCompaniesMenu, CompanyRowMenu, SaveListDialog } from "./menus";
+import type { CompaniesView } from "./remove-actions";
 import { scoreTone } from "./score-tone";
 import { WhyLine } from "@/components/why-line";
 import { whyForCompanies } from "@/lib/why-suggested";
@@ -161,13 +163,21 @@ async function CompaniesContent({ params, searchParams }: { params: Params; sear
     return { ...r, intent_band: b?.band ?? null, intent_value: b?.intent ?? null, intent_why: Array.isArray(b?.why) ? (b.why as unknown[]).filter((x): x is string => typeof x === "string") : [] };
   });
   const activeList = lists.find((l) => l.id === listParam) ?? null;
+  // Removed from Companies (?list=removed): hidden everywhere else, kept here to restore.
+  const removedView = !activeList && listParam === REMOVED_VIEW;
+  const view: CompaniesView = removedView
+    ? { kind: "removed" }
+    : activeList
+      ? { kind: activeList.kind === "static" ? "list" : "filter", id: activeList.id, name: activeList.name }
+      : { kind: "all" };
+  const viewName = removedView ? "Removed" : (activeList?.name ?? "All companies");
   const filters = readCompanyFilters(sp, activeList);
   const own = readCompanyFilters(sp);
   const total = rows[0]?.total ?? 0;
   const canEdit = ws.role !== "viewer";
   const base = `/app/${slug}/leads/companies`;
   const query = new URLSearchParams(pairsOf(sp)).toString();
-  const filtered = Object.keys(filters).length > 0 || !!activeList;
+  const filtered = Object.keys(filters).length > 0 || !!activeList || removedView;
   const nextHref = rows.length === PAGE_SIZE && total > PAGE_SIZE ? withParams(base, sp, { after: encodeCursor(rows.at(-1)!) }) : null;
 
   // The params the search and the filters popover keep when they change.
@@ -270,8 +280,10 @@ async function CompaniesContent({ params, searchParams }: { params: Params; sear
   ];
 
   const listItems = [
-    { label: "All companies", href: withParams(base, sp, { list: null }), active: !activeList },
+    { label: "All companies", href: withParams(base, sp, { list: null }), active: !activeList && !removedView },
     ...lists.map((l) => ({ label: l.name, hint: l.kind === "filter" ? "Updates itself" : "Picked", href: withParams(base, sp, { list: l.id }), active: activeList?.id === l.id })),
+    { label: "", separator: true },
+    { label: "Removed", hint: "To restore", href: withParams(base, sp, { list: REMOVED_VIEW }), active: removedView },
   ];
   const sortItems = (Object.keys(SORT_LABEL) as CompanySort[]).map((s) => ({ label: SORT_LABEL[s], href: withParams(base, sp, { sort: s === "score" ? null : s }), active: s === sort }));
   const moreItems = [
@@ -316,7 +328,7 @@ async function CompaniesContent({ params, searchParams }: { params: Params; sear
           search={<SmartUrlSearch ws={ws.id} page="companies" vocab={{ topics: topicOptions.map((t) => ({ id: t.id, name: t.label })) }} placeholder="Try “logistics companies in London using HubSpot”" label="Search companies in plain language, or by name or website" />}
           filters={
             <>
-              <LinkMenu label={activeList?.name ?? "All companies"} items={listItems} />
+              <LinkMenu label={viewName} items={listItems} />
               <FiltersPopover count={filterCount} keep={keepForFilters}>
                 <Field label="Intent">
                   <Select
@@ -393,21 +405,22 @@ async function CompaniesContent({ params, searchParams }: { params: Params; sear
             <>
               {tags}
               {canEdit && Object.keys(own).length ? <SaveListDialog slug={slug} query={query} /> : null}
-              <Link href={activeList ? withParams(base, {}, { list: activeList.id }) : base} replace scroll={false} className={buttonClass("ghost", "sm")}>
+              <Link href={activeList || removedView ? withParams(base, {}, { list: listParam }) : base} replace scroll={false} className={buttonClass("ghost", "sm")}>
                 Clear all
               </Link>
             </>
           ) : null}
         </DataTableToolbar>
 
+        {removedView ? <p className="text-meta text-fg-2">Hidden from Companies, lists and search. Their people and data stay.</p> : null}
         <DataTable
-          caption={activeList ? `Companies in ${activeList.name}` : "Companies"}
+          caption={removedView ? "Removed companies" : activeList ? `Companies in ${activeList.name}` : "Companies"}
           columns={columns}
           rows={rows}
           rowKey={(c) => c.id}
-          count={total ? `${n(total)} ${total === 1 ? "company" : "companies"}${activeList ? ` in ${activeList.name}` : ""}` : undefined}
+          count={total ? `${n(total)} ${removedView ? "removed" : total === 1 ? "company" : "companies"}${activeList ? ` in ${activeList.name}` : ""}` : undefined}
           selection={canEdit ? { header: <SelectAll />, cell: (c) => <RowCheck id={c.id} label={c.name} /> } : undefined}
-          actions={(c) => <CompanyRowMenu slug={slug} id={c.id} name={c.name} enriched={!!c.enriched_at} canEdit={canEdit} canPay={ws.role === "owner"} email={c.email} phone={c.phone} website={c.website ?? c.domain} />}
+          actions={(c) => <CompanyRowMenu slug={slug} id={c.id} name={c.name} enriched={!!c.enriched_at} canEdit={canEdit} canPay={ws.role === "owner"} email={c.email} phone={c.phone} website={c.website ?? c.domain} view={view} />}
           empty={
             after ? (
               <EmptyState
@@ -418,6 +431,18 @@ async function CompaniesContent({ params, searchParams }: { params: Params; sear
                 action={
                   <Link href={withParams(base, sp, {})} className={buttonClass("secondary")}>
                     Back to the first page
+                  </Link>
+                }
+              />
+            ) : removedView && !Object.keys(own).length ? (
+              <EmptyState
+                kind="no-results"
+                icon={<IconTarget />}
+                title="Nothing removed"
+                body="Companies you remove show here, ready to restore."
+                action={
+                  <Link href={base} className={buttonClass("secondary")}>
+                    See all companies
                   </Link>
                 }
               />
@@ -467,7 +492,7 @@ async function CompaniesContent({ params, searchParams }: { params: Params; sear
         />
       </div>
       {canEdit && rows.length ? (
-        <BulkBar slug={slug} canPay={ws.role === "owner"} total={total} query={query} lists={lists.filter((l) => l.kind === "static").map((l) => l.name)} />
+        <BulkBar slug={slug} canPay={ws.role === "owner"} total={total} query={query} lists={lists.filter((l) => l.kind === "static").map((l) => l.name)} view={view} />
       ) : null}
     </PageBody>
   );
