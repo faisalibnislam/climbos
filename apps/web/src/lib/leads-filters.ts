@@ -107,6 +107,9 @@ export function readCompanySort(sp: SearchParams | URLSearchParams): CompanySort
  * applies a saved list itself (a hand-picked list's members, or a saved
  * filter's own filters under these), so the page needn't read the list first.
  */
+/** `?list=removed`: the companies removed from Companies, to see and restore (20261226100000_company_remove.sql). */
+export const REMOVED_VIEW = "removed";
+
 export function sqlFilter(sp: SearchParams | URLSearchParams): Record<string, unknown> {
   const filters = readCompanyFilters(sp);
   const f: Record<string, unknown> = {};
@@ -121,6 +124,8 @@ export function sqlFilter(sp: SearchParams | URLSearchParams): Record<string, un
     f.saved_list = list;
     f.intent_ranges = intentRanges();
   }
+  // The "Removed" view: only companies removed from Companies (every other view leaves them out).
+  if (list === REMOVED_VIEW) f.removed = "only";
   return f;
 }
 

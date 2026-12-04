@@ -85,7 +85,7 @@ export async function loadPlanFacts(supabase: Supabase, ws: { id: string; name: 
     aiAccess(supabase, ws.id),
     rec?.question_id ? supabase.from("advisor_questions").select("question").eq("id", rec.question_id).maybeSingle() : Promise.resolve({ data: null }),
     supabase.from("site_audits").select("id, url, finished_at, stats, issues, pagespeed").eq("workspace_id", ws.id).eq("status", "done").order("started_at", { ascending: false }).limit(1).maybeSingle(),
-    supabase.from("companies").select("id", { count: "exact", head: true }).eq("workspace_id", ws.id),
+    supabase.from("companies").select("id", { count: "exact", head: true }).eq("workspace_id", ws.id).is("removed_at", null),
     supabase.from("contacts").select("id", { count: "exact", head: true }).eq("workspace_id", ws.id).not("email", "is", null),
     supabase.from("deals").select("id", { count: "exact", head: true }).eq("workspace_id", ws.id).in("stage", ["lead", "qualified", "booked"]),
   ]);
@@ -191,6 +191,7 @@ export function planData(supabase: Supabase, workspaceId: string, now = Date.now
         .from("companies")
         .select("id, name, website, fit_score, enriched_at, intent_score, intent_reasons")
         .eq("workspace_id", workspaceId)
+        .is("removed_at", null)
         .order("intent_priority", { ascending: false })
         .order("fit_score", { ascending: false, nullsFirst: false })
         .limit(limit);

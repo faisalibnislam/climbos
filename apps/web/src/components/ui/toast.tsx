@@ -3,7 +3,9 @@
 import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 
 export type ToastTone = "neutral" | "success" | "error";
-export type ToastInput = { title: ReactNode; description?: ReactNode; type: ToastTone; timeout: number };
+/** A button in the toast, such as Undo. Pressing it closes the toast. */
+export type ToastAction = { label: string; onClick: () => void };
+export type ToastInput = { title: ReactNode; description?: ReactNode; type: ToastTone; timeout: number; action?: ToastAction };
 
 // toast() works from any client code. The stack itself (toast-host.tsx, Base UI
 // Toast) loads the first time a toast is shown, so pages don't ship it up front.
@@ -21,8 +23,15 @@ export function attachToastHost(add: (t: ToastInput) => void) {
 }
 
 /** Shows a small message in the corner. Replaces `alert()`. */
-export function toast(title: ReactNode, options: { description?: ReactNode; tone?: ToastTone; timeout?: number } = {}) {
-  const t: ToastInput = { title, description: options.description, type: options.tone ?? "neutral", timeout: options.timeout ?? (options.tone === "error" ? 8000 : 5000) };
+export function toast(title: ReactNode, options: { description?: ReactNode; tone?: ToastTone; timeout?: number; action?: ToastAction } = {}) {
+  // With an action (Undo) it stays a little longer, so there's time to press it.
+  const t: ToastInput = {
+    title,
+    description: options.description,
+    type: options.tone ?? "neutral",
+    timeout: options.timeout ?? (options.tone === "error" || options.action ? 8000 : 5000),
+    action: options.action,
+  };
   if (deliver) deliver(t);
   else {
     waiting.push(t);
