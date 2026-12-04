@@ -145,6 +145,8 @@ export async function addCompany(_: FormState, fd: FormData): Promise<FormState>
       website,
       domain: domainOf(website),
       created_by: user?.id,
+      // Added by hand: the person who added it owns it (imports and automation leave it empty).
+      assignee: user?.id ?? null,
     })
     .select("id")
     .single();
@@ -170,7 +172,7 @@ export async function addDeal(_: FormState, fd: FormData): Promise<FormState> {
   if (!title) return { error: "Give the deal a name." };
   const user = await currentUser();
   const supabase = await createClient();
-  const { error } = await supabase.from("deals").insert({ workspace_id: r.ws.id, title, value_cents: value, company_id: companyId, created_by: user?.id });
+  const { error } = await supabase.from("deals").insert({ workspace_id: r.ws.id, title, value_cents: value, company_id: companyId, created_by: user?.id, assignee: user?.id ?? null });
   if (error) return { error: "We couldn't add the deal." };
   refresh();
   return { ok: "Added" };

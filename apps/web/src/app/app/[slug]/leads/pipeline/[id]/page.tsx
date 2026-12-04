@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { RecordMarks } from "@/components/leads/lead-marks";
 import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
@@ -114,6 +115,7 @@ async function DealContent({ params }: { params: Promise<{ slug: string; id: str
         }
       />
       <PageBody>
+        <RecordMarks ctx={{ slug, me: meId, members, tags: [] }} kind="deal" id={d.id} name={d.title} owner={(d.assignee as string | null | undefined) ?? null} canEdit={canEdit} />
         <div className="grid gap-section lg:grid-cols-[minmax(0,1fr)_320px]">
           <div className="flex min-w-0 flex-col gap-section">
             {canEdit ? (

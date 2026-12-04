@@ -2,7 +2,7 @@
 
 // Leads › People: a person row's right-click menu in the Mac app (the row has no "⋯"; its actions are its links,
 // copy buttons and the selection bar's runs): Open, Open company, Copy email / phone / LinkedIn, and when the person
-// may edit, Edit (the same dialog as the person page), Enrich, Check buying intent, Add to list… and, on a list of
+// may edit, Edit (the same dialog as the person page), Enrich, Check buying intent, Owner…, Lead status…, Tags…, Add to list… and, on a list of
 // people, Remove from list (with Undo) for this one person.
 
 import { useRouter } from "next/navigation";
@@ -15,6 +15,7 @@ import { PeopleAddToListDialog } from "./people-bulk-actions";
 import { useRemoveFromPeopleList } from "./people-list-remove";
 import { WaitBar } from "./wait-bar";
 import type { ManualKind } from "@/lib/manual-run";
+import { MarkDialog, MarkMenuItems, type MarkMode } from "./lead-marks";
 
 export function PersonRowMenu({
   slug,
@@ -23,6 +24,7 @@ export function PersonRowMenu({
   canPay,
   lists = [],
   list = null,
+  marks,
 }: {
   slug: string;
   person: { id: string; full_name: string | null; email: string | null; phone?: string | null; linkedin_url?: string | null; company_id: string | null; company_name: string | null };
@@ -32,11 +34,14 @@ export function PersonRowMenu({
   lists?: string[];
   /** The list of people on screen, for Remove from list. */
   list?: { id: string; name: string } | null;
+  /** Owner, lead status and tags now (Owner…, Lead status…, Tags…; needs a MarksProvider). */
+  marks?: { owner: string | null; status: string; tags: string[] };
 }) {
   const router = useRouter();
   const [open, setOpen] = useState<ManualKind | null>(null);
   const [editing, setEditing] = useState(false);
   const [listing, setListing] = useState(false);
+  const [mark, setMark] = useState<MarkMode | null>(null);
   const remove = useRemoveFromPeopleList(slug, list?.id ?? "");
   const name = person.full_name || person.email || "this person";
   const contact = person.email || person.phone || person.linkedin_url;
@@ -59,6 +64,8 @@ export function PersonRowMenu({
             </MenuItem>
             <MenuItem icon={<IconIntent />} onClick={() => setOpen("intent")}>Check buying intent</MenuItem>
             <MenuSeparator />
+            {marks ? <MarkMenuItems kind="person" onPick={setMark} /> : null}
+            <MenuSeparator />
             <MenuItem onClick={() => setListing(true)}>Add to list…</MenuItem>
             {list ? (
               <MenuItem onClick={() => remove.run([person.id])} disabled={remove.pending}>
@@ -68,6 +75,7 @@ export function PersonRowMenu({
           </>
         ) : null}
       </ContextOnlyMenu>
+      {mark && marks ? <MarkDialog mode={mark} target={{ kind: "person", ids: [person.id] }} name={name} current={marks} open onOpenChange={(o) => !o && setMark(null)} /> : null}
       {listing ? <PeopleAddToListDialog slug={slug} contactIds={[person.id]} lists={lists} open onOpenChange={(o) => !o && setListing(false)} /> : null}
       <WaitBar pending={remove.pending} label={`Taking ${name} out of the list`} />
       {editing ? <PersonEditLoader slug={slug} id={person.id} open onOpenChange={(o) => !o && setEditing(false)} /> : null}

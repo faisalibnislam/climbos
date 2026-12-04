@@ -1,5 +1,6 @@
 "use client";
 
+import { MarksBulkMenu } from "@/components/leads/lead-marks";
 import { Popover } from "@base-ui/react/popover";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { addSelectedToList, type BulkState } from "@/app/leads-enrich-actions";
@@ -261,6 +262,8 @@ export function BulkBar({
                     </Popover.Positioner>
                   </Popover.Portal>
                 </Popover.Root>
+                {/* Owner, Lead status and Tags (ticked rows, or all matching). */}
+                <MarksBulkMenu kind="company" ids={[...picked]} query={all ? query : null} count={count} />
                 <Button type="button" size="sm" variant="secondary" onClick={runRemove} pending={remove.pending} disabled={remove.pending}>
                   {remove.label}
                 </Button>

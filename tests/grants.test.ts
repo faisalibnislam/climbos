@@ -116,6 +116,8 @@ const AUTHENTICATED = [
   "add_people_to_list", "lead_list_people_counts", "remove_people_from_list", "set_my_table_columns", "undo_people_list_removal",
   // Tasks, and logged calls and meetings (20261226500300_tasks_and_logged_calls.sql).
   "create_task", "update_task", "set_task_done", "delete_task", "log_interaction", "update_interaction", "delete_interaction",
+  // Owners, tags and lead status (20261226600000_owners_tags_status.sql); the helpers are read by the lists' filters.
+  "create_tag", "update_tag", "set_lead_status", "set_record_owner", "tag_records", "lead_marks_match", "lead_status_label", "member_name", "uuid_list",
 ];
 
 const ANON = ["follow_link", "get_published_page", "get_published_page_footer", "record_page_view", "request_demo"];

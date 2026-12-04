@@ -13,6 +13,10 @@ import { currencySymbol, workspaceCurrency } from "../currency";
 import { AddDealDialog } from "./add-deal-form";
 import { Board, type BoardDeal, type StageTotal } from "./board";
 import { STAGES } from "./stages";
+import { LinkMenu } from "../toolbar";
+import { MarksProvider } from "@/components/leads/lead-marks";
+import { loadMarks } from "@/lib/lead-marks-data";
+import { ownerText, readOwner } from "@/lib/lead-marks";
 
 export const metadata: Metadata = { title: "Pipeline" };
 
@@ -38,12 +42,15 @@ async function PipelineContent({ params, searchParams }: { params: Promise<{ slu
   const expand = STAGES.some((s) => s.key === param(sp, "stage")) ? param(sp, "stage") : null;
   // The board's cards and its exact counts and values in one round, summed in the database so a
   // column stays right past 1,000 deals (pipeline_board and pipeline_totals, migration 20261201020000).
-  const [cardsRes, totalsRes, companiesRes, currency] = await Promise.all([
-    supabase.rpc("pipeline_board", { ws: ws.id, per_stage: PER_STAGE, closed_days: CLOSED_DAYS, expand }),
-    supabase.rpc("pipeline_totals", { ws: ws.id, closed_days: CLOSED_DAYS }),
+  // ?owner=: me, none or a teammate (migration 20261226600000).
+  const owner = readOwner(sp);
+  const [cardsRes, totalsRes, companiesRes, currency, marks] = await Promise.all([
+    supabase.rpc("pipeline_board", { ws: ws.id, per_stage: PER_STAGE, closed_days: CLOSED_DAYS, expand, owner_f: owner }),
+    supabase.rpc("pipeline_totals", { ws: ws.id, closed_days: CLOSED_DAYS, owner_f: owner }),
     // Only editors add deals, so only they need the company picker.
     canEdit ? supabase.from("companies").select("id, name").eq("workspace_id", ws.id).is("removed_at", null).order("name").limit(500) : Promise.resolve({ data: [], error: null }),
     workspaceCurrency(supabase, ws.id),
+    loadMarks(supabase, ws.id),
   ]);
   const cards = must(cardsRes, "deals", []) as (BoardDeal & { company_name: string | null })[];
   const totals = (must(totalsRes, "deal totals", []) as { stage: string; currency: string; deals: number; value_cents: number }[]).map(
@@ -59,16 +66,32 @@ async function PipelineContent({ params, searchParams }: { params: Promise<{ slu
     company: d.company_name ?? null,
     next_step: d.next_step ?? null,
     created_at: d.created_at,
+    assignee: d.assignee ?? null,
   }));
-  const base = `/app/${slug}/leads/pipeline`;
+  const pipelineBase = `/app/${slug}/leads/pipeline`;
+  // "Show all" and "Show fewer" keep the owner filter.
+  const base = owner ? `${pipelineBase}?owner=${encodeURIComponent(owner)}` : pipelineBase;
+  const ownerHref = (v: string | null) => (v ? `${pipelineBase}?owner=${encodeURIComponent(v)}` : pipelineBase);
+  const memberNames = new Map(marks.members.map((m) => [m.id, m.name]));
+  const ownerItems = [
+    { label: "Anyone", href: ownerHref(null), active: !owner },
+    { label: "Me", href: ownerHref("me"), active: owner === "me" },
+    { label: "No owner", href: ownerHref("none"), active: owner === "none" },
+    ...marks.members.filter((m) => m.id !== marks.me).map((m) => ({ label: m.name, href: ownerHref(m.id), active: owner === m.id })),
+  ];
+  const ownerMenu = <LinkMenu label={owner ? ownerText(owner, memberNames) : "Owner: anyone"} items={ownerItems} />;
   const symbol = currencySymbol(currency);
 
   return (
     <PageBody>
-      {board.length || totals.length ? (
+      <MarksProvider value={{ slug, ...marks }}>
+      {board.length || totals.length || owner ? (
         <>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-meta text-fg-2">Won and lost deals show for {CLOSED_DAYS} days after they close.</p>
+            <div className="flex min-w-0 items-center gap-3">
+              {ownerMenu}
+              <p className="truncate text-meta text-fg-2">Won and lost deals show for {CLOSED_DAYS} days after they close.</p>
+            </div>
             {canEdit ? <AddDealDialog slug={slug} companies={companies} symbol={symbol} /> : null}
           </div>
           <Board
@@ -90,6 +113,7 @@ async function PipelineContent({ params, searchParams }: { params: Promise<{ slu
           />
         </div>
       )}
+      </MarksProvider>
     </PageBody>
   );
 }

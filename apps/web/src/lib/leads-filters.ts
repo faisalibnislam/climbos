@@ -6,8 +6,9 @@
 import { nearFromParam, nearLabel, timeInRoleFromParam, timeInRoleLabel } from "@climbos/leads/directory-fields";
 import { isTechGap } from "@climbos/leads/intel";
 import { INTENT_FILTERS, intentRange, isIntentFilter, isSignalKind } from "@/lib/intent";
+import { isLeadStatus, marksFilter } from "@/lib/lead-marks";
 
-export const COMPANY_FILTER_KEYS = ["q", "category", "city", "min_score", "has_email", "enriched", "intent", "signal", "topic", "tech_any", "tech_all", "tech_none", "tech_missing", "tech_outdated", "contacted"] as const;
+export const COMPANY_FILTER_KEYS = ["q", "category", "city", "min_score", "has_email", "enriched", "intent", "signal", "topic", "tech_any", "tech_all", "tech_none", "tech_missing", "tech_outdated", "contacted", "owner", "status", "tags", "tag_mode"] as const;
 export type CompanyFilterKey = (typeof COMPANY_FILTER_KEYS)[number];
 export type CompanyFilters = Partial<Record<CompanyFilterKey, string>>;
 
@@ -62,7 +63,7 @@ export const isUuid = (v: unknown): v is string => typeof v === "string" && UUID
 export const TECH_LIST_KEYS = ["tech_any", "tech_all", "tech_none", "tech_missing"] as const;
 const TECH_LIST_MAX = 1_000;
 /** How long a filter value may be: the technology lists are longer. */
-const maxLength = (k: CompanyFilterKey) => ((TECH_LIST_KEYS as readonly string[]).includes(k) ? TECH_LIST_MAX : 100);
+const maxLength = (k: CompanyFilterKey) => ((TECH_LIST_KEYS as readonly string[]).includes(k) || k === "tags" ? TECH_LIST_MAX : 100);
 
 /** A comma-separated list, trimmed, without repeats (case-insensitive), at most 20. */
 export function techList(v: string | undefined | null): string[] {
@@ -104,6 +105,15 @@ function valid(k: CompanyFilterKey, v: string): boolean {
     case "topic":
       // A topic group's id, or "none" for companies in no group (stage 2c item 12).
       return v === "none" || UUID.test(v);
+    // Owner, lead status and tags (lib/lead-marks.ts).
+    case "owner":
+      return v === "me" || v === "none" || UUID.test(v);
+    case "status":
+      return v.split(",").every(isLeadStatus);
+    case "tags":
+      return v.split(",").every((x) => UUID.test(x));
+    case "tag_mode":
+      return v === "all";
     default:
       return v.length > 0;
   }
@@ -255,6 +265,10 @@ export const FILTER_LABEL: Record<CompanyFilterKey, string> = {
   tech_missing: "Missing on their site",
   tech_outdated: "Versions",
   contacted: "Last contacted",
+  owner: "Owner",
+  status: "Lead status",
+  tags: "Tags",
+  tag_mode: "Tags",
 };
 
 /** Leads › People's smart-search filters in the address (role, roles, seniority, has_email), as contact_search's `f`. */
@@ -306,5 +320,7 @@ export function peopleFilter(sp: SearchParams | URLSearchParams): { f: Record<st
   // A people list in the address (?list=): the list switcher shows it, so it isn't a tag.
   const listId = param(sp, "list");
   if (isUuid(listId)) f.saved_list = listId;
+  // Owner, lead status and tags (lib/lead-marks.ts): the page words their chips (it knows the names).
+  Object.assign(f, marksFilter(sp));
   return { f, tags };
 }

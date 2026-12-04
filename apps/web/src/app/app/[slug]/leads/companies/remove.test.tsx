@@ -19,12 +19,15 @@ vi.mock("@/app/manual-run-actions", () => ({ startManualRun: vi.fn(async () => (
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }), useParams: () => ({ slug: "fixture" }), usePathname: () => "/app/fixture/leads/companies" }));
 vi.mock("@/lib/use-job-request", () => ({ useJobRequest: () => ({ state: "waiting", status: "queued", retrying: false, progress: null }) }));
 vi.mock("@/app/leads-actions", () => ({ addCompany: vi.fn() }));
+const marks = vi.hoisted(() => ({ setOwner: vi.fn(), setLeadStatus: vi.fn(async () => ({ ok: "Lead status: Customer", total: 1 })), tagRecords: vi.fn(), createTag: vi.fn(), updateTag: vi.fn(), deleteTag: vi.fn() }));
+vi.mock("@/app/lead-marks-actions", () => marks);
 vi.mock("@/app/leads-enrich-actions", () => ({ saveFilterList: vi.fn(), addSelectedToList: vi.fn(async () => ({ ok: "Added" })) }));
 
 import { CompanyRowMenu } from "./menus";
 import { BulkBar, RowCheck, SelectAll } from "./bulk-bar";
 import { removeLabel } from "./remove-actions";
 import { UIProvider } from "@/components/ui";
+import { MarksProvider } from "@/components/leads/lead-marks";
 
 afterEach(cleanup);
 beforeEach(() => {
@@ -107,5 +110,20 @@ describe("row menu", () => {
     await userEvent.click(screen.getByRole("button", { name: "Actions for Fixture Dental" }));
     await screen.findByRole("menuitem", { name: "Open" });
     expect(screen.queryByRole("menuitem", { name: /Remove/ })).toBeNull();
+  });
+
+  it("sets the owner, lead status and tags from the row", async () => {
+    render(
+      <MarksProvider value={{ slug: "fixture", me: "u1", members: [{ id: "u1", name: "Ada" }], tags: [] }}>
+        <CompanyRowMenu slug="fixture" id="c-9" name="Fixture Dental" enriched={false} canEdit view={{ kind: "all" }} marks={{ owner: null, status: "new", tags: [] }} />
+      </MarksProvider>,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Actions for Fixture Dental" }));
+    expect(await screen.findByRole("menuitem", { name: "Owner…" })).toBeTruthy();
+    expect(screen.getByRole("menuitem", { name: "Tags…" })).toBeTruthy();
+    await userEvent.click(screen.getByRole("menuitem", { name: "Lead status…" }));
+    expect(await screen.findByText("Lead status of Fixture Dental")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Customer" }));
+    await waitFor(() => expect(marks.setLeadStatus).toHaveBeenCalledWith("fixture", { kind: "company", ids: ["c-9"] }, "customer"));
   });
 });

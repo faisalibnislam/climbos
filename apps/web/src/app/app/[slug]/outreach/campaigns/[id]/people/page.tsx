@@ -24,11 +24,11 @@ type Item = {
   steps_sent: number;
   mailbox_id: string | null;
   send_token: string | null;
-  held_reason: "company_removed" | null;
+  held_reason: "company_removed" | "not_a_fit" | null;
 };
 
 /** Why a person is skipped for now (20261226501300_campaign_skip_removed.sql); they carry on when it clears. */
-const HELD_LABEL: Record<NonNullable<Item["held_reason"]>, string> = { company_removed: "Company removed" };
+const HELD_LABEL: Record<NonNullable<Item["held_reason"]>, string> = { company_removed: "Company removed", not_a_fit: "Not a fit" };
 
 type Props = { params: Promise<{ slug: string; id: string }>; searchParams: Promise<{ companies?: string; people?: string; list?: string }> };
 

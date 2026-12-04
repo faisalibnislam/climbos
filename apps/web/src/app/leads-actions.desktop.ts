@@ -116,7 +116,7 @@ export async function addCompany(_: FormState, fd: FormData): Promise<FormState>
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("companies")
-    .insert({ workspace_id: r.ws.id, name, website, domain: domainOf(website), created_by: user?.id })
+    .insert({ workspace_id: r.ws.id, name, website, domain: domainOf(website), created_by: user?.id, assignee: user?.id ?? null })
     .select("id")
     .single();
   if (error?.code === "23505") {
@@ -140,7 +140,7 @@ export async function addDeal(_: FormState, fd: FormData): Promise<FormState> {
   const companyId = String(fd.get("company_id") ?? "") || null;
   if (!title) return { error: "Give the deal a name." };
   const user = await currentUser();
-  const { error } = await (await createClient()).from("deals").insert({ workspace_id: r.ws.id, title, value_cents: value, company_id: companyId, created_by: user?.id });
+  const { error } = await (await createClient()).from("deals").insert({ workspace_id: r.ws.id, title, value_cents: value, company_id: companyId, created_by: user?.id, assignee: user?.id ?? null });
   if (error) return { error: "We couldn't add the deal." };
   refresh();
   return { ok: "Added" };

@@ -10,12 +10,12 @@ import { Unibox, type Attachment, type Counts, type Message, type Thread } from 
 
 export const metadata: Metadata = { title: "Unibox · Outreach" };
 
-type Search = { label?: string; campaign?: string; mailbox?: string; thread?: string; q?: string };
+type Search = { label?: string; view?: string; campaign?: string; mailbox?: string; thread?: string; q?: string };
 type Props = { params: Promise<{ slug: string }>; searchParams: Promise<Search> };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const THREAD_COLUMNS: string =
-  "id, subject, counterpart, counterpart_name, snippet, label, label_source, unread, last_inbound_at, last_message_at, draft_at, started_here, batch_id, mailbox_id, snoozed_until, remind_at, archived_at, draft_body, draft_source, contact_id, contact:contacts(id, full_name, company:companies(id, name))";
+  "id, subject, counterpart, counterpart_name, snippet, label, label_source, unread, last_inbound_at, last_message_at, draft_at, started_here, batch_id, mailbox_id, snoozed_until, remind_at, archived_at, draft_body, draft_source, contact_id, assignee, contact:contacts(id, full_name, company:companies(id, name))";
 
 export default function UniboxPage(props: Props) {
   return (
@@ -31,7 +31,9 @@ async function Content({ params, searchParams }: Props) {
   if (!ws) notFound();
   const supabase = await createClient();
   const now = new Date().toISOString();
-  const label = typeof sp.label === "string" && /^[a-z0-9_]{1,40}$/.test(sp.label) ? sp.label : null;
+  // "Assigned to me" is ?label=mine (the bell's links say ?view=mine).
+  const label = sp.view === "mine" ? "mine" : typeof sp.label === "string" && /^[a-z0-9_]{1,40}$/.test(sp.label) ? sp.label : null;
+  const user = await currentUser();
   const campaign = sp.campaign && UUID.test(sp.campaign) ? sp.campaign : null;
   const mailbox = sp.mailbox && UUID.test(sp.mailbox) ? sp.mailbox : null;
   const selectedId = sp.thread && UUID.test(sp.thread) ? sp.thread : null;
@@ -67,6 +69,7 @@ async function Content({ params, searchParams }: Props) {
     if (!q) list = list.not("last_inbound_at", "is", null);
     list = list.is("archived_at", null).or(`snoozed_until.is.null,snoozed_until.lte.${now}`);
     if (label === "unread") list = list.eq("unread", true);
+    else if (label === "mine") list = list.eq("assignee", user?.id ?? "00000000-0000-0000-0000-000000000000");
     else if (label) list = list.eq("label", label);
   }
   if (campaign) list = list.eq("batch_id", campaign);
@@ -74,7 +77,7 @@ async function Content({ params, searchParams }: Props) {
   if (matching) list = list.in("id", matching.length ? matching : ["00000000-0000-0000-0000-000000000000"]);
   list = list.order(sortBy, { ascending: false, nullsFirst: false }).limit(150);
 
-  const [threads, counts, labels, campaigns, mailboxes, selected, messages, drafts, currency, membersRes, me] = await Promise.all([
+  const [threads, counts, labels, campaigns, mailboxes, selected, messages, drafts, currency, membersRes, mineRes] = await Promise.all([
     list,
     supabase.rpc("outreach_unibox_counts", { ws: ws.id }),
     supabase.from("outreach_labels").select("key, name, tone").eq("workspace_id", ws.id).order("name"),
@@ -97,8 +100,12 @@ async function Content({ params, searchParams }: Props) {
     workspaceCurrency(supabase, ws.id),
     // For "New task" on a conversation.
     supabase.rpc("workspace_member_profiles", { ws: ws.id }),
-    currentUser(),
+    // "Assigned to me": open conversations with replies that are mine.
+    user
+      ? supabase.from("outreach_threads").select("id", { count: "exact", head: true }).eq("workspace_id", ws.id).eq("assignee", user.id).not("last_inbound_at", "is", null).is("archived_at", null)
+      : Promise.resolve({ count: 0 }),
   ]);
+  const me = user;
   // A failed read goes to the error page, never to an empty state.
   for (const r of [threads, counts, labels, campaigns, mailboxes, selected, messages, drafts]) if (r && typeof r === "object" && "error" in r && (r as { error: unknown }).error) throw new Error("Couldn't load this page. Try again.");
 
@@ -109,7 +116,7 @@ async function Content({ params, searchParams }: Props) {
       // Replies leave climbOS: the Owner and Admins send them; Members write drafts.
       canSend={ws.role === "owner"}
       threads={((threads as { data: unknown }).data ?? []) as Thread[]}
-      counts={(counts.data ?? { all: 0, unread: 0, snoozed: 0, drafts: 0, sent: 0, labels: {}, campaigns: {}, mailboxes: {} }) as Counts}
+      counts={{ ...((counts.data ?? { all: 0, unread: 0, snoozed: 0, drafts: 0, sent: 0, labels: {}, campaigns: {}, mailboxes: {} }) as Counts), mine: Number((mineRes as { count?: number | null }).count ?? 0) }}
       customLabels={(labels.data ?? []) as { key: string; name: string; tone: "good" | "info" | "neutral" | "warn" | "bad" }[]}
       campaigns={(campaigns.data ?? []) as { id: string; name: string }[]}
       mailboxes={(mailboxes.data ?? []) as { id: string; address: string; provider: string; status: string; capabilities: string[] }[]}

@@ -26,6 +26,8 @@ type Analytics = {
     /** Skipped people, including those held while their company is removed (company_removed). */
     skipped?: number;
     company_removed?: number;
+    /** Held because they or their company are marked Not a fit. */
+    not_a_fit?: number;
     opportunities: number;
     opened: number | null;
     clicked: number | null;
@@ -108,7 +110,9 @@ export default async function Overview({ params }: { params: Promise<{ slug: str
       </div>
       {t.skipped ? (
         <p className="-mt-3 text-xs text-fg-2">
-          {fmt(t.skipped)} skipped{t.company_removed ? `, ${fmt(t.company_removed)} because their company is removed. Restore it and they carry on.` : "."}
+          {fmt(t.skipped)} skipped
+          {t.company_removed ? `, ${fmt(t.company_removed)} because their company is removed. Restore it and they carry on` : ""}
+          {t.not_a_fit ? `${t.company_removed ? ";" : ","} ${fmt(t.not_a_fit)} marked Not a fit. Change their lead status and they carry on` : ""}.
         </p>
       ) : null}
 

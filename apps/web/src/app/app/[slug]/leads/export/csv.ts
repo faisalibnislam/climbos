@@ -10,6 +10,7 @@ import { toCsv } from "@climbos/leads/csv";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { peopleFilter, sqlFilter } from "@/lib/leads-filters";
 import { selectAll } from "@/lib/supabase/paginate";
+import { LEAD_STATUS_LABEL, isLeadStatus, memberName } from "@/lib/lead-marks";
 
 // The API returns at most 1,000 rows a request, so rows are read page by page up to these caps.
 const MAX_ROWS = 50_000;
@@ -69,33 +70,48 @@ export async function buildLeadsCsv(supabase: SupabaseClient, ws: { id: string }
       (!!email && (blocked.has(email.toLowerCase()) || blocked.has(email.toLowerCase().split("@")[1] ?? ""))) || (!!domain && blocked.has(domain));
   };
   const ids = cleanIds(scope.ids);
+  // Owner, lead status and tags as words: the team's names and the workspace's tags.
+  const namesP = Promise.all([
+    supabase.rpc("workspace_member_profiles", { ws: ws.id }),
+    supabase.from("tags").select("id, name").eq("workspace_id", ws.id).limit(500),
+  ]).then(([m, t]) => ({
+    members: new Map(((m.data ?? []) as { id: string; full_name: string | null; email: string | null }[]).map((x) => [x.id, memberName(x)])),
+    tags: new Map(((t.data ?? []) as { id: string; name: string }[]).map((x) => [x.id, x.name])),
+  }));
+  type Marks = { assignee: string | null; lead_status: string | null; tag_links: { tag_id: string }[] | null };
+  const marksCells = (r: Marks, names: Awaited<typeof namesP>) => [
+    r.assignee ? (names.members.get(r.assignee) ?? "Someone who left") : null,
+    isLeadStatus(r.lead_status) ? LEAD_STATUS_LABEL[r.lead_status] : null,
+    (r.tag_links ?? []).map((l) => names.tags.get(l.tag_id)).filter(Boolean).sort().join("; ") || null,
+  ];
 
   let csv: string;
   if (kind === "companies") {
-    type Company = { id: string; name: string; website: string | null; domain: string | null; email: string | null; phone: string | null; address: string | null; city: string | null; postcode: string | null; country: string | null; category: string | null; fit_score: number | null; enriched_at: string | null; created_at: string };
+    type Company = Marks & { id: string; name: string; website: string | null; domain: string | null; email: string | null; phone: string | null; address: string | null; city: string | null; postcode: string | null; country: string | null; category: string | null; fit_score: number | null; enriched_at: string | null; created_at: string };
     const f = scope.filters !== undefined ? sqlFilter(new URLSearchParams(scope.filters.slice(0, 6000))) : {};
-    const [sup, data] = await Promise.all([
+    const [sup, data, names] = await Promise.all([
       suppressions,
       readRows<Company>(
         (part) =>
           supabase
             .rpc("companies_export", { ws: ws.id, f: part ? null : f, ids: part })
-            .select("id, name, website, domain, email, phone, address, city, postcode, country, category, fit_score, enriched_at, created_at") as unknown as Ordered<Company>,
+            .select("id, name, website, domain, email, phone, address, city, postcode, country, category, fit_score, enriched_at, created_at, assignee, lead_status, tag_links:company_tags(tag_id)") as unknown as Ordered<Company>,
         ids,
         "fit_score",
         progress,
       ),
+      namesP,
     ]);
     const isBlocked = blockedBy(sup);
     const rows = data.filter((c) => !isBlocked(c.email, c.domain));
     csv = toCsv(
-      ["name", "website", "domain", "email", "phone", "address", "city", "postcode", "country", "category", "score", "enriched_at", "created_at"],
-      rows.map((c) => [c.name, c.website, c.domain, c.email, c.phone, c.address, c.city, c.postcode, c.country, c.category, c.fit_score, c.enriched_at, c.created_at]),
+      ["name", "website", "domain", "email", "phone", "address", "city", "postcode", "country", "category", "score", "owner", "lead_status", "tags", "enriched_at", "created_at"],
+      rows.map((c) => [c.name, c.website, c.domain, c.email, c.phone, c.address, c.city, c.postcode, c.country, c.category, c.fit_score, ...marksCells(c, names), c.enriched_at, c.created_at]),
     );
   } else {
     // people_export() applies the do-not-contact list in the database; the domain check covers companies too.
     // The company's name and domain come embedded with each person, so there are no follow-up reads.
-    type Person = {
+    type Person = Marks & {
       id: string;
       full_name: string | null;
       email: string | null;
@@ -110,7 +126,7 @@ export async function buildLeadsCsv(supabase: SupabaseClient, ws: { id: string }
       created_at: string;
       companies: { name: string; domain: string | null } | null;
     };
-    const COLUMNS = "id, full_name, email, email_status, phone, role, seniority, linkedin_url, consent, consent_source, company_id, created_at";
+    const COLUMNS = "id, full_name, email, email_status, phone, role, seniority, linkedin_url, consent, consent_source, company_id, created_at, assignee, lead_status, tag_links:contact_tags(tag_id)";
     // The People search: its people are worked out once (every page of contact_search), then read by id.
     let personIds = ids;
     if (!personIds && scope.filters !== undefined) {
@@ -121,7 +137,7 @@ export async function buildLeadsCsv(supabase: SupabaseClient, ws: { id: string }
     }
     const companyIds = cleanIds(scope.companyIds);
     const companyF = scope.companyFilters !== undefined ? sqlFilter(new URLSearchParams(scope.companyFilters.slice(0, 6000))) : null;
-    const [sup, people] = await Promise.all([
+    const [sup, people, names] = await Promise.all([
       suppressions,
       readRows<Person>(
         (part) =>
@@ -133,12 +149,13 @@ export async function buildLeadsCsv(supabase: SupabaseClient, ws: { id: string }
         "created_at",
         progress,
       ),
+      namesP,
     ]);
     const isBlocked = blockedBy(sup);
     const rows = people.filter((p) => !isBlocked(p.email, p.companies?.domain ?? null));
     csv = toCsv(
-      ["full_name", "email", "email_status", "phone", "role", "seniority", "linkedin_url", "company", "consent", "consent_source", "created_at"],
-      rows.map((p) => [p.full_name, p.email, p.email_status, p.phone, p.role, p.seniority, p.linkedin_url, p.companies?.name ?? null, p.consent, p.consent_source, p.created_at]),
+      ["full_name", "email", "email_status", "phone", "role", "seniority", "linkedin_url", "company", "owner", "lead_status", "tags", "consent", "consent_source", "created_at"],
+      rows.map((p) => [p.full_name, p.email, p.email_status, p.phone, p.role, p.seniority, p.linkedin_url, p.companies?.name ?? null, ...marksCells(p, names), p.consent, p.consent_source, p.created_at]),
     );
   }
   return csv;

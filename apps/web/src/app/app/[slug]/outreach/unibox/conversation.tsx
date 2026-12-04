@@ -1,5 +1,6 @@
 "use client";
 
+import { RecordMarks } from "@/components/leads/lead-marks";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useId, useState, useTransition } from "react";
@@ -121,6 +122,8 @@ export function Conversation({
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
+          {/* Assign it to someone on the team (they're told in their bell). */}
+          <RecordMarks ctx={{ slug, me, members, tags: [] }} kind="thread" id={t.id} name={`the conversation with ${name}`} owner={t.assignee ?? null} canEdit={canEdit} />
           <DropdownMenu
             align="end"
             trigger={

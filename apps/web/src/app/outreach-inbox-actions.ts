@@ -263,7 +263,7 @@ export async function createDealFromThread(slug: string, thread: string, title: 
   const user = await currentUser();
   const { data, error } = await supabase
     .from("deals")
-    .insert({ workspace_id: r.ws.id, title: name, value_cents: cents, currency, contact_id: row.contact_id, company_id: row.contact?.company_id ?? null, source: "outreach", created_by: user?.id ?? null })
+    .insert({ workspace_id: r.ws.id, title: name, value_cents: cents, currency, contact_id: row.contact_id, company_id: row.contact?.company_id ?? null, source: "outreach", created_by: user?.id ?? null, assignee: user?.id ?? null })
     .select("id")
     .single();
   if (error || !data) return { error: userMessage(error, "We couldn't add the deal.") };

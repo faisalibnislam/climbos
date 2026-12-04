@@ -16,6 +16,7 @@ vi.mock("@/app/manual-run-actions", () => manual);
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }), useParams: () => ({ slug: "fixture" }), usePathname: () => "/app/fixture/leads/companies" }));
 vi.mock("@/lib/use-job-request", () => ({ useJobRequest: () => ({ state: "waiting", status: "queued", retrying: false, progress: null }) }));
 vi.mock("@/app/leads-actions", () => ({ addCompany: vi.fn() }));
+vi.mock("@/app/lead-marks-actions", () => ({ setOwner: vi.fn(), setLeadStatus: vi.fn(), tagRecords: vi.fn(), createTag: vi.fn(), updateTag: vi.fn(), deleteTag: vi.fn() }));
 vi.mock("@/app/company-remove-actions", () => ({ removeFromCompanies: vi.fn(), removeFromList: vi.fn(), restoreToCompanies: vi.fn(), undoRemoval: vi.fn() }));
 vi.mock("@/app/leads-enrich-actions", () => ({ saveFilterList: vi.fn(), addSelectedToList: vi.fn(async () => ({ ok: "Added" })) }));
 vi.mock("@/app/outreach-campaign-actions", () => ({ requestCampaignApproval: vi.fn(async () => undefined), setCampaignPaused: vi.fn(), cancelCampaign: vi.fn() }));
