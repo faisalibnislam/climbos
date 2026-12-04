@@ -7,7 +7,7 @@
 
 import { Popover } from "@base-ui/react/popover";
 import { useEffect, useId, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { addSelectedToList } from "@/app/leads-enrich-actions";
 import { addPeople, createCampaignDraft } from "@/app/outreach-campaign-actions";
 import { Button, inputClass, toast } from "@/components/ui";
@@ -15,6 +15,7 @@ import { buttonClass, layerClass, triggerCollision, popupClass } from "@/compone
 import { IconChevronDown } from "@/components/icons";
 import { SelectionRunBar } from "@/components/manual-run/selection";
 import { ProgressBar } from "@/components/progress";
+import { PeopleBulkDelete, PeopleBulkExport } from "./people-export-delete";
 
 const n = (x: number) => x.toLocaleString("en-GB");
 const people = (k: number) => `${n(k)} ${k === 1 ? "person" : "people"}`;
@@ -187,21 +188,26 @@ export function PeopleAddToCampaign({ slug, contactIds, campaigns }: { slug: str
   );
 }
 
-/** Leads › People's selection bar: Enrich, Check buying intent, Add to list, Add to campaign and Clear. */
+/** Leads › People's selection bar: Enrich, Check buying intent, Add to list, Add to campaign, Export, Delete and Clear. */
 export function PeopleSelectionBar({ slug, canPay, total, lists, campaigns }: { slug: string; canPay: boolean; total: number; lists: string[]; campaigns: { id: string; name: string }[] }) {
+  const sp = useSearchParams();
   return (
     <SelectionRunBar
       scope="people"
-      menuActions={["Add to list", "Add to campaign"]}
+      menuActions={["Add to list", "Add to campaign", "Export", "Delete"]}
       slug={slug}
       canPay={canPay}
       noun={["person", "people"]}
       of="contact"
       total={total}
-      extra={(ids) => (
+      // "Select all N matching" for Export and Delete (they work out the search and filters themselves).
+      matching={sp.toString()}
+      extra={(ids, sel) => (
         <>
           <PeopleAddToList slug={slug} contactIds={ids} lists={lists} />
           <PeopleAddToCampaign slug={slug} contactIds={ids} campaigns={campaigns} />
+          <PeopleBulkExport slug={slug} ids={ids} all={sel.all} />
+          <PeopleBulkDelete slug={slug} ids={ids} all={sel.all} total={total} />
         </>
       )}
     />

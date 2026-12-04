@@ -5,7 +5,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { addSelectedToList, type BulkState } from "@/app/leads-enrich-actions";
 import { useActionForm, FormMessage } from "@/components/action-form";
 import { SubmitButton } from "@/components/submit-button";
-import { Button, Checkbox, MenuItem, inputClass } from "@/components/ui";
+import { Button, Checkbox, MenuItem, inputClass, useConfirm } from "@/components/ui";
 import { buttonClass, layerClass, triggerCollision, popupClass } from "@/components/ui/styles";
 import { IconChevronDown } from "@/components/icons";
 import { ManualRunButtons } from "@/components/manual-run/manual-run-buttons";
@@ -13,6 +13,8 @@ import { publishAssistantSelection } from "@/lib/assistant/page-context";
 import { ProgressBar } from "@/components/progress";
 import { useSlow } from "@/lib/use-slow";
 import { removeStage, useRemoveAction, type CompaniesView } from "./remove-actions";
+import { useDeleteCompanies } from "./delete-companies";
+import { exportLeads } from "../export/download";
 
 export const BULK_FORM = "bulk-companies";
 
@@ -153,6 +155,8 @@ export function BulkBar({
   });
   const remove = useRemoveAction(slug, view);
   const removeSlow = useSlow(remove.pending);
+  const del = useDeleteCompanies(slug, useConfirm());
+  const delSlow = useSlow(del.pending);
   useSelection();
   // New filters or another page: start the selection again.
   useEffect(() => clear(), [query]);
@@ -160,9 +164,12 @@ export function BulkBar({
   const count = all ? total : picked.size;
   const pageAll = !all && rows.size > 0 && picked.size === rows.size;
   const fresh = !!state && state !== dismissed;
-  const showing = count > 0 || pending || fresh || remove.pending;
+  const showing = count > 0 || pending || fresh || remove.pending || del.pending;
   // Ticked rows, or every company the filters match; the selection clears once they've gone.
   const runRemove = () => remove.run(all ? { query } : { ids: [...picked] }, (r) => !r.error && clear());
+  // Delete (to the Trash, with Undo) and Export: the ticked companies, or every company the filters match.
+  const runDelete = () => del.run(all ? { query, total } : { ids: [...picked] }, (r) => !r.error && clear());
+  const runExport = () => exportLeads(slug, "companies", all ? { filters: query } : { ids: [...picked] });
   if (!showing) return <form id={BULK_FORM} {...form} hidden />;
 
   return (
@@ -214,6 +221,8 @@ export function BulkBar({
                       <>
                         <MenuItem onClick={() => setTimeout(() => setListOpen(true), 0)}>Add to list…</MenuItem>
                         <MenuItem onClick={runRemove} disabled={remove.pending}>{remove.label}</MenuItem>
+                        <MenuItem onClick={runExport}>Export</MenuItem>
+                        <MenuItem tone="danger" onClick={runDelete} disabled={del.pending}>Delete</MenuItem>
                         <MenuItem onClick={clear}>Clear selection</MenuItem>
                       </>
                     ),
@@ -255,6 +264,12 @@ export function BulkBar({
                 <Button type="button" size="sm" variant="secondary" onClick={runRemove} pending={remove.pending} disabled={remove.pending}>
                   {remove.label}
                 </Button>
+                <Button type="button" size="sm" variant="secondary" onClick={runExport}>
+                  Export
+                </Button>
+                <Button type="button" size="sm" variant="secondary" onClick={runDelete} pending={del.pending} disabled={del.pending}>
+                  Delete
+                </Button>
                 <Button type="button" size="sm" variant="ghost" onClick={clear}>
                   Clear
                 </Button>
@@ -266,6 +281,12 @@ export function BulkBar({
             )}
           </div>
         </div>
+        {del.pending && delSlow ? (
+          <div className="flex flex-col gap-1.5" aria-live="polite">
+            <ProgressBar label="Moving them to the Trash" />
+            <p className="text-meta text-fg-2">Moving them to the Trash, their people stay…</p>
+          </div>
+        ) : null}
         {remove.pending && removeSlow ? (
           <div className="flex flex-col gap-1.5" aria-live="polite">
             <ProgressBar label={removeStage(remove.kind)} />

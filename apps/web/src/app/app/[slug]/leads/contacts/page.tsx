@@ -5,6 +5,7 @@ import { SelectRow } from "@/components/manual-run/selection";
 import { PeopleSelectionBar } from "@/components/leads/people-bulk-actions";
 import { PersonRowMenu } from "@/components/leads/person-row-menu";
 import { AddPersonButton } from "@/components/leads/add-person-dialog";
+import { PeopleMoreMenu } from "@/components/leads/people-export-delete";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { Banner, DataTable, DataTableToolbar, EmptyState, FilterTag, PageBody, Pill, Tooltip, buttonClass, type Column } from "@/components/ui";
@@ -193,7 +194,12 @@ async function ContactsContent({ params, searchParams }: { params: Promise<{ slu
       <div className="flex flex-col gap-3">
         <DataTableToolbar
           search={<SmartUrlSearch ws={ws.id} page="people" placeholder="Try “CTOs with verified emails”" label="Search people in plain language, or by name, email, job title or company" />}
-          actions={canEdit ? <AddPersonButton slug={slug} /> : undefined}
+          actions={
+            <>
+              {canEdit ? <AddPersonButton slug={slug} /> : null}
+              <PeopleMoreMenu slug={slug} />
+            </>
+          }
           sort={
             <LinkMenu
               label={sort === "intent" ? "Highest intent" : "Newest"}

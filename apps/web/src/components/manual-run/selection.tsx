@@ -68,7 +68,7 @@ export function SelectRow({ scope, id, value, label }: { scope: string; id: stri
 const n = (x: number) => x.toLocaleString("en-GB");
 
 /** Unticks every row in a scope (the bulk menu's "Clear selection"). */
-function clearPicked(scope: string) {
+export function clearPicked(scope: string) {
   const s = storeOf(scope);
   s.picked.clear();
   s.all = false;
@@ -88,6 +88,7 @@ export function SelectionRunBar({
   kinds = ["enrich", "intent"],
   extra,
   menuActions = [],
+  matching,
 }: {
   scope: string;
   slug: string;
@@ -98,10 +99,16 @@ export function SelectionRunBar({
   /** The run for "all matching" (the page's filters); without it only ticked rows run. */
   allTarget?: ManualTarget;
   kinds?: readonly ManualKind[];
-  /** More actions for the ticked rows (People: Add to list, Add to campaign); with "all matching", the rows on this page. */
-  extra?: (values: string[]) => ReactNode;
+  /**
+   * More actions for the ticked rows (People: Add to list, Add to campaign, Export, Delete); with "all matching",
+   * `values` are the rows on this page and `sel.all` says every matching row is meant (`sel.query`: the page's
+   * search params, for actions that work them out themselves).
+   */
+  extra?: (values: string[], sel: { all: boolean; query?: string }) => ReactNode;
   /** Buttons in `extra` (marked data-bulk-action with these labels) the right-click menu offers too: "Add to list". */
   menuActions?: string[];
+  /** The page's search params: offers "Select all N matching" for `extra`'s actions even without `allTarget`. */
+  matching?: string;
 }) {
   const s = useStore(scope);
   const bar = useRef<HTMLDivElement>(null);
@@ -109,15 +116,18 @@ export function SelectionRunBar({
   const count = s.all ? total : values.length;
   if (!count) return null;
   const pageAll = !s.all && s.rows.size > 0 && s.picked.size === s.rows.size;
-  const target: ManualTarget = s.all && allTarget ? allTarget : of === "company" ? { company_ids: values.slice(0, 150) } : { contact_ids: values.slice(0, 150) };
-  const what = s.all ? `all ${n(total)} matching` : `${n(count)} ${count === 1 ? noun[0] : noun[1]}`;
+  // "All matching" without a run for it (People): the runs take this page's rows, and say so.
+  const pageRows = [...new Set(s.rows.values())];
+  const runValues = s.all && !allTarget ? pageRows : values;
+  const target: ManualTarget = s.all && allTarget ? allTarget : of === "company" ? { company_ids: runValues.slice(0, 150) } : { contact_ids: runValues.slice(0, 150) };
+  const what = s.all ? (allTarget ? `all ${n(total)} matching` : `the ${n(Math.min(pageRows.length, 150))} on this page`) : `${n(count)} ${count === 1 ? noun[0] : noun[1]}`;
   return (
     <div className="pointer-events-none sticky bottom-3 z-20 flex justify-center">
       <div ref={bar} role="region" aria-label="Selected" className="pointer-events-auto flex w-full max-w-3xl flex-wrap items-center gap-x-3 gap-y-2 rounded-card border border-line bg-surface p-3 shadow-md">
         <p className="tnum text-ui font-medium" aria-live="polite">
           {s.all ? `All ${n(total)} matching selected` : `${n(count)} selected`}
         </p>
-        {pageAll && allTarget && total > s.rows.size ? (
+        {pageAll && (allTarget || matching !== undefined) && total > s.rows.size ? (
           <button
             type="button"
             className="text-ui text-sage underline-offset-2 hover:underline"
@@ -136,7 +146,7 @@ export function SelectionRunBar({
             slug={slug}
             target={target}
             what={what}
-            count={s.all ? total : Math.min(values.length, 150)}
+            count={s.all ? (allTarget ? total : Math.min(pageRows.length, 150)) : Math.min(values.length, 150)}
             canPay={canPay}
             kinds={kinds}
             contextMenu={{
@@ -158,7 +168,7 @@ export function SelectionRunBar({
               ),
             }}
           />
-          {extra ? extra(s.all ? [...new Set(s.rows.values())] : values) : null}
+          {extra ? extra(s.all ? pageRows : values, { all: s.all, query: matching }) : null}
           <Button
             type="button"
             size="sm"

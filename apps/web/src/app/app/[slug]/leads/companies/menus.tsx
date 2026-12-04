@@ -18,6 +18,7 @@ import type { ManualKind } from "@/lib/manual-run";
 import { ManualRunDialog } from "@/components/manual-run/manual-run-dialog";
 import { MoreGlyph } from "../toolbar";
 import { useRemoveAction, type CompaniesView } from "./remove-actions";
+import { useDeleteCompanies } from "./delete-companies";
 
 // Forms are 560px wide (DESIGN.md Dialogs); confirmations stay at 440px.
 const formPopupClass = dialogPopupClass.replace("max-w-[440px]", "max-w-[560px]");
@@ -122,7 +123,7 @@ export function SaveListDialog({ slug, query }: { slug: string; query: string })
 
 /**
  * The "⋯" menu on a company row: open it, enrich it, check its buying intent (the same dialog as the bulk bar),
- * and the view's removal: Remove from list, Remove from Companies, or Restore.
+ * the view's removal (Remove from list, Remove from Companies, or Restore) and Delete (to the Trash).
  */
 export function CompanyRowMenu({
   slug,
@@ -150,6 +151,7 @@ export function CompanyRowMenu({
   const router = useRouter();
   const [open, setOpen] = useState<ManualKind | null>(null);
   const remove = useRemoveAction(slug, view);
+  const del = useDeleteCompanies(slug);
   return (
     <>
       {/* Also the row's right-click menu in the Mac app. */}
@@ -178,6 +180,10 @@ export function CompanyRowMenu({
             <MenuSeparator />
             <MenuItem onClick={() => remove.run({ ids: [id] })} disabled={remove.pending}>
               {remove.label}
+            </MenuItem>
+            {/* To the Trash with Undo; the company's people stay. */}
+            <MenuItem tone="danger" onClick={() => del.run({ ids: [id] })} disabled={del.pending}>
+              Delete
             </MenuItem>
           </>
         ) : null}

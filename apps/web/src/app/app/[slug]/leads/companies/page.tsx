@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { ShareLeadsButton } from "../export/share-list";
+import { exportHref } from "../export/csv";
 import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
@@ -287,8 +288,9 @@ async function CompaniesContent({ params, searchParams }: { params: Params; sear
   ];
   const sortItems = (Object.keys(SORT_LABEL) as CompanySort[]).map((s) => ({ label: SORT_LABEL[s], href: withParams(base, sp, { sort: s === "score" ? null : s }), active: s === sort }));
   const moreItems = [
-    { label: "Export companies", href: `/app/${slug}/leads/export?kind=companies`, download: true },
-    { label: "Export people", href: `/app/${slug}/leads/export?kind=people`, download: true },
+    // The view as shown: its list, saved filter or Removed view, and its filters (leads/export/csv.ts).
+    { label: "Export these companies", href: exportHref(slug, "companies", { filters: query }), download: true },
+    { label: "Export their people", href: exportHref(slug, "people", { companyFilters: query }), download: true },
     { label: "", separator: true },
     { label: "Find duplicates", href: `/app/${slug}/leads/duplicates` },
     { label: "Scoring and buying signals", href: `/app/${slug}/leads/settings` },
@@ -396,7 +398,7 @@ async function CompaniesContent({ params, searchParams }: { params: Params; sear
               {/* On the first run the empty state carries the one primary button. */}
               {canEdit ? <AddCompaniesMenu slug={slug} primary={rows.length > 0 || filtered || !!after} /> : null}
               {/* climbOS for Mac: the list through the Mac's Share menu (File › Share… presses it). */}
-              <ShareLeadsButton slug={slug} />
+              <ShareLeadsButton slug={slug} filters={query} />
               <LinkMenu label="" ariaLabel="More company actions" icon={<MoreGlyph />} items={moreItems} align="end" />
             </>
           }

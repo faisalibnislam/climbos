@@ -5,13 +5,13 @@
 
 import { ShareButton } from "@/components/desktop/share";
 
-export function ShareLeadsButton({ slug, kind = "companies" }: { slug: string; kind?: "companies" | "people" }) {
+export function ShareLeadsButton({ slug, kind = "companies", filters }: { slug: string; kind?: "companies" | "people"; filters?: string }) {
   const date = new Date().toISOString().slice(0, 10);
   return (
     <ShareButton
       file={{
         name: `${slug}-${kind}-${date}.csv`,
-        build: async () => (await (await import("./route.desktop")).buildExport({ slug, kind })).csv,
+        build: async () => (await (await import("./route.desktop")).buildExport({ slug, kind, scope: filters === undefined ? undefined : { filters } })).csv,
       }}
     />
   );
