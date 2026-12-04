@@ -26,7 +26,7 @@ type Item = {
   send_token: string | null;
 };
 
-type Props = { params: Promise<{ slug: string; id: string }>; searchParams: Promise<{ companies?: string; people?: string }> };
+type Props = { params: Promise<{ slug: string; id: string }>; searchParams: Promise<{ companies?: string; people?: string; list?: string }> };
 
 export default async function People({ params, searchParams }: Props) {
   const { slug, id } = await params;
@@ -65,7 +65,7 @@ export default async function People({ params, searchParams }: Props) {
             <h3 className="text-body font-semibold">Add people</h3>
             <p className="text-xs text-fg-2">Only business contacts with a work email are added. Anyone on your do-not-contact list, or in another campaign in the last 90 days, is left out.</p>
           </div>
-          <AddPeopleForm slug={slug} batchId={id} lists={(lists ?? []) as { id: string; name: string }[]} preset={preset} />
+          <AddPeopleForm slug={slug} batchId={id} lists={(lists ?? []) as { id: string; name: string }[]} preset={preset} defaultList={UUID.test(sp.list ?? "") ? sp.list : undefined} />
         </Card>
       ) : null}
 

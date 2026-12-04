@@ -123,7 +123,14 @@ fn start_search(service: Arc<Service>, data: PathBuf, launched_at: i64) {
     let tier = service.tier();
     let gguf = service.for_tier_entries(&tier).into_iter().find(|m| m.kind == "llm").and_then(|m| files(&m, "model.gguf"));
     let values = embed.clone().map(|e| Arc::new(ValueVectors::new(data.clone(), e)).nearest_fn());
-    configure(SearchDeps { values, embed: embed.clone(), generate: gguf.map(qwen_generate), directory_search: None, meaning_ms: 1_500, model_ms: 2_500, log: Some(log("search")) });
+    // The Directory's suggested searches: the smallest installed model this Mac's tier may load that passed their gate
+    // (models/manager/gate/directory.rs); none: the window's rules, never the cloud.
+    let suggest = service
+        .llms_within(&tier)
+        .into_iter()
+        .filter(|m| crate::models::manager::gate::directory::DIRECTORY_SUGGEST_MODELS.contains(&m.name.as_str()) && service.installed(m))
+        .find_map(|m| files(&m, "model.gguf").map(|p| (m.name.clone(), qwen_generate(p))));
+    configure(SearchDeps { values, embed: embed.clone(), generate: gguf.map(qwen_generate), suggest, directory_search: None, meaning_ms: 1_500, model_ms: 2_500, suggest_ms: 15_000, log: Some(log("search")) });
     let Some(embed) = embed else { return };
     let svc = Arc::clone(&service);
     let can_run: crate::search::values::CanRun = Arc::new(move || {

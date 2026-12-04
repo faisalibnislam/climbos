@@ -183,7 +183,7 @@ export async function deleteOffer(slug: string, id: string): Promise<SaveResult 
   const r = await workspace(slug);
   if (!r.ws) return { error: r.error };
   if (!isUuid(id)) return { error: "Offer not found." };
-  // To the Trash for 30 days (migration 20261226300000); `undo` is for the toast's Undo.
+  // To the Trash for 30 days (migration 20261226400100); `undo` is for the toast's Undo.
   const item = await trashOne(await createClient(), r.ws.id, "offer", id);
   if (!item) return { error: "We couldn't remove the offer." };
   refresh();

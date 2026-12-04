@@ -8,7 +8,7 @@ import { toCsv, zip } from "@/lib/zip";
 
 export const EXPORT_TABLES = [
   "companies", "contacts", "contact_consents", "deals", "activities", "suppressions",
-  "lead_lists", "lead_list_members", "lead_imports", "opportunities", "company_signals", "outreach_threads", "outreach_messages", "journeys", "journey_steps", "journey_enrollments", "message_receipts",
+  "lead_lists", "lead_list_members", "lead_list_people", "lead_imports", "opportunities", "company_signals", "outreach_threads", "outreach_messages", "journeys", "journey_steps", "journey_enrollments", "message_receipts",
   "landing_pages", "page_submissions", "outreach_batches", "outreach_items", "content_items",
   "campaigns", "partners", "deliverables", "commissions", "experiments", "experiment_results",
   "feedback", "daily_facts", "ad_accounts", "ad_campaign_drafts", "approvals", "audit_log",

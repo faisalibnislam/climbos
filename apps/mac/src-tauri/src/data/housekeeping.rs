@@ -46,7 +46,7 @@ pub async fn run_housekeeping(env: &DataEnv, now: i64) -> Result<Vec<String>, Fa
     send_licence_reminders(pg, &iso(now)[..10]).await?;
     // Merges can be undone for 30 days (the merge log): after that the log entry stays and what undo needed goes.
     let _ = pg.exec("select public.purge_merge_snapshots()", vec![]).await;
-    // The Trash keeps deleted things for 30 days (migration 20261226300000_trash.sql): then they go for good.
+    // The Trash keeps deleted things for 30 days (migration 20261226400100_trash.sql): then they go for good.
     let _ = pg.exec("select public.purge_trash()", vec![]).await;
     // A Directory bulk merge's item list reopens its "already one record" pairs when it's undone: kept for as long.
     let _ = pg

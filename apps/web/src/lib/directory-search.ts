@@ -574,7 +574,7 @@ export function addMatchingBody(ws: string, filters: DirectorySearchFilters, max
 // Sections (the filter panel's groups)
 // ---------------------------------------------------------------------------
 
-export const SECTIONS = ["titles", "seniority", "department", "role_time", "location", "distance", "company", "industry", "employees", "revenue", "technologies", "founded", "contact"] as const;
+export const SECTIONS = ["titles", "seniority", "department", "role_time", "location", "distance", "company", "industry", "employees", "revenue", "technologies", "founded", "reach", "contact"] as const;
 export type SectionId = (typeof SECTIONS)[number];
 
 export const SECTION_LABEL: Record<SectionId, string> = {
@@ -590,6 +590,7 @@ export const SECTION_LABEL: Record<SectionId, string> = {
   revenue: "Revenue",
   technologies: "Technologies",
   founded: "Founded",
+  reach: "Can reach",
   contact: "Contact details",
 };
 
@@ -613,7 +614,8 @@ export function sectionCounts(f: DirectorySearchFilters): Record<SectionId, numb
     revenue: c.revenue ? 1 : 0,
     technologies: n(c.technologies),
     founded: c.founded ? 1 : 0,
-    contact: n(p.emailStatus) + [p.hasEmail, p.hasPhone, p.hasLinkedin, p.hasWorkEmail, p.personalEmailOnly, p.showFlagged].filter((b) => b !== undefined).length,
+    reach: [p.hasEmail, p.hasPhone, p.hasLinkedin].filter((b) => b !== undefined).length,
+    contact: n(p.emailStatus) + [p.hasWorkEmail, p.personalEmailOnly, p.showFlagged].filter((b) => b !== undefined).length,
   };
 }
 
@@ -639,7 +641,8 @@ export function clearSection(f: DirectorySearchFilters, section: SectionId): Dir
     case "revenue": delete company.revenue; break;
     case "technologies": delete company.technologies; break;
     case "founded": delete company.founded; break;
-    case "contact": delete person.emailStatus; delete person.hasEmail; delete person.hasPhone; delete person.hasLinkedin; delete person.hasWorkEmail; delete person.personalEmailOnly; delete person.showFlagged; break;
+    case "reach": delete person.hasEmail; delete person.hasPhone; delete person.hasLinkedin; break;
+    case "contact": delete person.emailStatus; delete person.hasWorkEmail; delete person.personalEmailOnly; delete person.showFlagged; break;
   }
   return normaliseFilters({ ...f, person, company });
 }
@@ -652,7 +655,7 @@ const withoutSmart = ({ smart: _smart, ...f }: DirectorySearchFilters): Director
 
 // Most likely to be narrowing a search too far first: exclusions and
 // contact requirements, then the small facets, then the broad ones.
-const SUGGEST_ORDER: SectionId[] = ["contact", "role_time", "distance", "technologies", "founded", "revenue", "employees", "titles", "company", "industry", "department", "seniority", "location"];
+const SUGGEST_ORDER: SectionId[] = ["reach", "contact", "role_time", "distance", "technologies", "founded", "revenue", "employees", "titles", "company", "industry", "department", "seniority", "location"];
 
 /** For "No one matches. Try removing …": the sections worth removing first. */
 export function sectionsToTry(f: DirectorySearchFilters, max = 3): SectionId[] {

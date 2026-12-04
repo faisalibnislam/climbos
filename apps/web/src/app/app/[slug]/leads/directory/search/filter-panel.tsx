@@ -293,11 +293,18 @@ export function FilterPanel({ filters, onChange, facets, inSheet = false }: Prop
         <RangeInputs noun="Founded" value={c.founded} onChange={(founded) => setCompany({ founded })} minPlaceholder="From year" maxPlaceholder="To year" />
       </Section>
 
+      {/* Ways to reach them: each one ticked must be there (all of them, not any). */}
+      <Section id="reach" count={counts.reach} onClear={() => clear("reach")}>
+        <div className="flex flex-col" role="group" aria-label="Can reach by">
+          <CheckRow label="Has email" checked={p.hasEmail === true} onChange={(on) => setPerson({ hasEmail: on || undefined })} />
+          <CheckRow label="Has phone" checked={p.hasPhone === true} onChange={(on) => setPerson({ hasPhone: on || undefined })} />
+          <CheckRow label="Has LinkedIn" checked={p.hasLinkedin === true} onChange={(on) => setPerson({ hasLinkedin: on || undefined })} />
+        </div>
+        {[p.hasEmail, p.hasPhone, p.hasLinkedin].filter(Boolean).length > 1 ? <p className="text-meta text-fg-2">Only people with all of these.</p> : null}
+      </Section>
+
       <Section id="contact" count={counts.contact} onClear={() => clear("contact")}>
         <div className="flex flex-col">
-          <CheckRow label="Has an email" checked={p.hasEmail === true} onChange={(on) => setPerson({ hasEmail: on || undefined })} />
-          <CheckRow label="Has a phone number" checked={p.hasPhone === true} onChange={(on) => setPerson({ hasPhone: on || undefined })} />
-          <CheckRow label="Has LinkedIn" checked={p.hasLinkedin === true} onChange={(on) => setPerson({ hasLinkedin: on || undefined })} />
           <CheckRow
             label="Has work email"
             count={classCount("work")}

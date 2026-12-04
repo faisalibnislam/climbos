@@ -49,8 +49,8 @@ async function PersonContent({ params }: { params: Promise<{ slug: string; id: s
       .eq("id", id)
       .maybeSingle(),
     supabase.from("company_signals").select(EVIDENCE_COLUMNS).eq("workspace_id", ws.id).eq("contact_id", id).order("detected_at", { ascending: false }).limit(30),
-    // Add to list and Add to campaign (owner decision 8): hand-picked lists and campaigns that can still take people, as on People.
-    supabase.from("lead_lists").select("name").eq("workspace_id", ws.id).eq("kind", "static").order("created_at", { ascending: false }).limit(50),
+    // Add to list and Add to campaign (owner decision 8): lists of people and campaigns that can still take people, as on People.
+    supabase.from("lead_lists").select("name").eq("workspace_id", ws.id).eq("entity", "people").order("name").limit(200),
     supabase.from("outreach_batches").select("id, name").eq("workspace_id", ws.id).in("status", ["draft", "pending"]).order("created_at", { ascending: false }).limit(50),
     // History and notes, what stops climbOS emailing them, and the records they're part of.
     loadPersonHistory(supabase, ws.id, id),

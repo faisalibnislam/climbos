@@ -10,6 +10,7 @@ import { guessMapping, mapCompanies, mapPeople, parseCsv, type ColumnMapping, ty
 import { userMessage } from "@/lib/db-errors";
 import { IMPORT_ATTESTATION, type LeadImportResult } from "@/lib/lead-import";
 import { readCompanyFilters, sqlFilter } from "@/lib/leads-filters";
+import { addContactsToList } from "@/lib/people-lists";
 import { createClient, currentUser } from "@/lib/supabase/server";
 import type { JobFormState } from "@/lib/use-job-form";
 import { workspaceBySlug } from "@/lib/workspaces";
@@ -87,18 +88,17 @@ export async function addSelectedToList(_: BulkState, fd: FormData): Promise<Bul
   const name = String(fd.get("list_name") ?? "").trim().slice(0, 80);
   if (!name) return { error: "Name the list to add them to." };
   const supabase = await createClient();
-  const t = bulkTargets(fd);
-  // Leads › People: lists hold companies, so ticked people put their companies on the list.
+  // Leads › People, a person's page and Find: the people themselves go on a list of people (lib/people-lists.ts).
   const people = String(fd.get("contact_ids") ?? "").split(",").filter((x) => UUID.test(x)).slice(0, 1000);
   if (people.length) {
-    const { data: rows } = await supabase.from("contacts").select("company_id").eq("workspace_id", r.ws.id).in("id", people);
-    t.ids = [...new Set(((rows ?? []) as { company_id: string | null }[]).map((x) => x.company_id).filter((x): x is string => !!x))];
-    t.filter = null;
-    if (!t.ids.length) return { error: "None of those people has a company yet, so there's nothing to add to a list." };
+    const res = await addContactsToList(supabase, r.ws.id, people, name);
+    if (res.ok) refresh();
+    return res;
   }
+  const t = bulkTargets(fd);
   if (t.ids && !t.ids.length) return { error: "Tick the companies to add first." };
   const { data, error } = await supabase.rpc("add_companies_to_list", { ws: r.ws.id, list_name: name, ids: t.ids, f: t.filter });
-  if (error) return { error: error.code === "23505" ? "That name belongs to a saved filter. Pick another name." : "We couldn't add them to the list. Try again." };
+  if (error) return { error: error.code === "23505" ? (/people/.test(error.message ?? "") ? "That name belongs to a list of people. Pick another name." : "That name belongs to a saved filter. Pick another name.") : "We couldn't add them to the list. Try again." };
   const row = ((data ?? []) as { added: number; total: number }[])[0];
   const added = Number(row?.added ?? 0);
   const total = Number(row?.total ?? 0);
@@ -114,7 +114,7 @@ export async function deleteList(_: FormState, fd: FormData): Promise<FormState 
   if ("error" in r) return { error: r.error };
   const id = String(fd.get("id") ?? "");
   if (!UUID.test(id)) return { error: "List not found." };
-  // To the Trash for 30 days with its memberships (migration 20261226300000); `undo` is for the toast's Undo.
+  // To the Trash for 30 days with its memberships (migration 20261226400100); `undo` is for the toast's Undo.
   const { data, error } = await (await createClient()).rpc("trash_put", { ws: r.ws.id, kind: "list", ids: [id] });
   if (error) return { error: "We couldn't delete the list. Try again." };
   refresh();

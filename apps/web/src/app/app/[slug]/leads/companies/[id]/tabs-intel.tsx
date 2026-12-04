@@ -102,7 +102,7 @@ export async function OverviewTab({ slug, workspaceId, c, canEdit, base, scores 
   const [oppsRes, signalsRes, listsRes, memberRes, whys] = await Promise.all([
     supabase.from("opportunities").select("id, problem, score, status, last_updated_at, generated_by").eq("company_id", c.id).eq("workspace_id", workspaceId).in("status", [...OPEN_STATUSES]).order("score", { ascending: false, nullsFirst: false }).limit(3),
     supabase.from("company_signals").select(SIGNAL_COLUMNS).eq("company_id", c.id).eq("workspace_id", workspaceId).eq("status", "active").order("detected_at", { ascending: false }).limit(3),
-    supabase.from("lead_lists").select("id, name").eq("workspace_id", workspaceId).eq("kind", "static").order("name"),
+    supabase.from("lead_lists").select("id, name").eq("workspace_id", workspaceId).eq("kind", "static").eq("entity", "companies").order("name"),
     supabase.from("lead_list_members").select("list_id").eq("workspace_id", workspaceId).eq("company_id", c.id),
     whyForCompanies(supabase, workspaceId, [c.id]),
   ]);

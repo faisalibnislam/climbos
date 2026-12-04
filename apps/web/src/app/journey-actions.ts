@@ -198,7 +198,7 @@ export async function deleteStep(fd: FormData): Promise<void> {
   const id = s(fd, "step_id", 60);
   if (!UUID.test(id)) return;
   const supabase = await createClient();
-  // To the Trash for 30 days (migration 20261226300000); the journey page shows Undo.
+  // To the Trash for 30 days (migration 20261226400100); the journey page shows Undo.
   const { data: step } = await supabase.from("journey_steps").select("journey_id").eq("id", id).eq("workspace_id", ws.id).maybeSingle();
   const item = await trashOne(supabase, ws.id, "journey_step", id);
   if (!item || !step) return refresh();
@@ -266,7 +266,7 @@ export async function deleteJourney(fd: FormData): Promise<void> {
   const j = await journeyIn(ws.id, s(fd, "id", 60));
   if (!j || j.status === "active") return;
   const supabase = await createClient();
-  // To the Trash for 30 days with its steps and enrolments (migration 20261226300000).
+  // To the Trash for 30 days with its steps and enrolments (migration 20261226400100).
   const item = await trashOne(supabase, ws.id, "journey", j.id);
   redirect(withTrashed(`/app/${ws.slug}/journeys`, item));
 }

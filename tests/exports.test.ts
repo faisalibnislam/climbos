@@ -1,4 +1,4 @@
-// Exports follow the page (supabase/migrations/20261226300100_exports.sql): the Leads CSV reads exactly the ticked
+// Exports follow the page (supabase/migrations/20261226400200_exports.sql): the Leads CSV reads exactly the ticked
 // companies or people, or what the page's filters, list or search show; the do-not-contact list stays out; only
 // members of the workspace can read. Also: the workspace ZIP's new tables are readable by the team.
 import { beforeAll, describe, expect, it } from "vitest";
@@ -78,7 +78,7 @@ describe("people_export", () => {
 
 describe("the workspace ZIP's new tables", () => {
   it("list members, opportunities, signals and outreach threads and messages are readable by the team", async () => {
-    for (const t of ["lead_list_members", "opportunities", "company_signals", "outreach_threads", "outreach_messages"]) {
+    for (const t of ["lead_list_members", "lead_list_people", "opportunities", "company_signals", "outreach_threads", "outreach_messages"]) {
       await expect(q(me(), `select count(*) from public.${t} where workspace_id = $1`, [ws])).resolves.toBeDefined();
     }
     expect(await q(me(), "select 1 from public.lead_list_members where workspace_id = $1", [ws])).toHaveLength(2);

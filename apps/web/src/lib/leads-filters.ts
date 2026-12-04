@@ -7,14 +7,42 @@ import { nearFromParam, nearLabel, timeInRoleFromParam, timeInRoleLabel } from "
 import { isTechGap } from "@climbos/leads/intel";
 import { INTENT_FILTERS, intentRange, isIntentFilter, isSignalKind } from "@/lib/intent";
 
-export const COMPANY_FILTER_KEYS = ["q", "category", "city", "min_score", "has_email", "enriched", "intent", "signal", "topic", "tech_any", "tech_all", "tech_none", "tech_missing", "tech_outdated"] as const;
+export const COMPANY_FILTER_KEYS = ["q", "category", "city", "min_score", "has_email", "enriched", "intent", "signal", "topic", "tech_any", "tech_all", "tech_none", "tech_missing", "tech_outdated", "contacted"] as const;
 export type CompanyFilterKey = (typeof COMPANY_FILTER_KEYS)[number];
 export type CompanyFilters = Partial<Record<CompanyFilterKey, string>>;
 
-export const COMPANY_SORTS = ["score", "intent", "priority", "new"] as const;
+export const COMPANY_SORTS = ["score", "intent", "priority", "new", "name", "contacted"] as const;
 export type CompanySort = (typeof COMPANY_SORTS)[number];
-export const PEOPLE_SORTS = ["new", "intent"] as const;
+export const PEOPLE_SORTS = ["new", "intent", "name", "company", "contacted"] as const;
 export type PeopleSort = (typeof PEOPLE_SORTS)[number];
+
+/** Sort direction. Names and companies read A to Z by default; scores, dates and intent highest or newest first. */
+export type SortDir = "asc" | "desc";
+export const defaultDir = (sort: string): SortDir => (sort === "name" || sort === "company" ? "asc" : "desc");
+
+/** `?dir=` when it differs from the sort's default (the address keeps only what changes the view). */
+export function readSortDir(sp: SearchParams | URLSearchParams, sort: string): SortDir {
+  const d = param(sp, "dir");
+  return d === "asc" || d === "desc" ? d : defaultDir(sort);
+}
+
+/** The address changes for sorting by `sort` in `dir` (defaults stay out of the address). */
+export function sortChanges(sort: string, dir: SortDir, fallback: string): Record<string, string | null> {
+  return { sort: sort === fallback ? null : sort, dir: dir === defaultDir(sort) ? null : dir, page: null, after: null };
+}
+
+/** Last contacted: the filter's choices (contacted_matches() in 20261226400000_lists_and_tables.sql). */
+export const CONTACTED = ["7d", "30d", "90d", "over30d", "over90d", "never"] as const;
+export type Contacted = (typeof CONTACTED)[number];
+export const CONTACTED_LABEL: Record<Contacted, string> = {
+  "7d": "In the last 7 days",
+  "30d": "In the last 30 days",
+  "90d": "In the last 90 days",
+  over30d: "Not in the last 30 days",
+  over90d: "Not in the last 90 days",
+  never: "Never",
+};
+export const isContacted = (v: unknown): v is Contacted => typeof v === "string" && (CONTACTED as readonly string[]).includes(v);
 
 /** Rows per page on Companies and People. */
 export const PAGE_SIZE = 100;
@@ -61,6 +89,8 @@ function valid(k: CompanyFilterKey, v: string): boolean {
       return techList(v).length > 0 && techList(v).every(isTechGap);
     case "tech_outdated":
       return v === "any" || v === "eol";
+    case "contacted":
+      return isContacted(v);
     case "min_score":
       return /^\d{1,3}$/.test(v) && Number(v) <= 100;
     case "has_email":
@@ -99,6 +129,33 @@ export function readCompanyFilters(sp: SearchParams | URLSearchParams, list: Sav
 export function readCompanySort(sp: SearchParams | URLSearchParams): CompanySort {
   const s = param(sp, "sort");
   return (COMPANY_SORTS as readonly string[]).includes(s) ? (s as CompanySort) : "score";
+}
+
+export function readPeopleSort(sp: SearchParams | URLSearchParams): PeopleSort {
+  const s = param(sp, "sort");
+  return (PEOPLE_SORTS as readonly string[]).includes(s) ? (s as PeopleSort) : "new";
+}
+
+/** The furthest page (the database pages up to an offset of 10,000,000). */
+const MAX_PAGE = 100_000;
+
+/** `?page=` (from 1). */
+export function pageOf(sp: SearchParams | URLSearchParams): number {
+  const n = Number(param(sp, "page", 7));
+  return Number.isInteger(n) && n >= 1 ? Math.min(n, MAX_PAGE) : 1;
+}
+
+/** First, Previous and Next for a page of `total` rows, and "Page 2 of 14" (null when everything fits on one page). */
+export function pageLinks(base: string, sp: SearchParams, page: number, total: number, size = PAGE_SIZE): { first: string | null; prev: string | null; next: string | null; label: string } | null {
+  const pages = Math.max(1, Math.ceil(total / size));
+  if (pages <= 1 && page <= 1) return null;
+  const at = (p: number) => withParams(base, sp, { after: null, page: p <= 1 ? null : String(p) });
+  return {
+    first: page > 2 ? at(1) : null,
+    prev: page > 1 ? at(page - 1) : null,
+    next: page < pages && page < MAX_PAGE ? at(page + 1) : null,
+    label: `Page ${page.toLocaleString("en-GB")} of ${pages.toLocaleString("en-GB")}`,
+  };
 }
 
 /**
@@ -197,6 +254,7 @@ export const FILTER_LABEL: Record<CompanyFilterKey, string> = {
   tech_none: "Doesn't use",
   tech_missing: "Missing on their site",
   tech_outdated: "Versions",
+  contacted: "Last contacted",
 };
 
 /** Leads › People's smart-search filters in the address (role, roles, seniority, has_email), as contact_search's `f`. */
@@ -240,5 +298,13 @@ export function peopleFilter(sp: SearchParams | URLSearchParams): { f: Record<st
     f.near = { lat: near.lat, lng: near.lng, km: near.km };
     tags.push({ key: "near", label: nearLabel(near) });
   }
+  const contacted = param(sp, "contacted");
+  if (isContacted(contacted)) {
+    f.contacted = contacted;
+    tags.push({ key: "contacted", label: `Last contacted: ${CONTACTED_LABEL[contacted].toLowerCase()}` });
+  }
+  // A people list in the address (?list=): the list switcher shows it, so it isn't a tag.
+  const listId = param(sp, "list");
+  if (isUuid(listId)) f.saved_list = listId;
   return { f, tags };
 }

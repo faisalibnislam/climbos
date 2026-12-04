@@ -309,3 +309,61 @@ fn the_rpcs_answer_through_the_router_against_postgres() {
     });
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[test]
+fn directory_suggest_uses_the_gated_model_checks_its_answer_and_keeps_it_per_profile_version() {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let c2 = calls.clone();
+    let s = Search::new(SearchDeps {
+        suggest: Some((
+            "qwen3.5-2b".into(),
+            Arc::new(move |ask: llm::ModelAsk| {
+                c2.fetch_add(1, Ordering::Relaxed);
+                assert!(ask.prompt.contains("- role:0: Fleet Manager (buyer role)"));
+                Box::pin(async {
+                    Some(json!({ "searches": [
+                        { "facts": ["role:0", "industry:0"], "title": "Fleet Managers in logistics" },
+                        { "facts": ["role:1", "country:0"], "title": "Dispatchers at unicorns" },
+                        { "facts": ["country:0"], "title": "Canada" },
+                    ] }))
+                })
+            }),
+        )),
+        ..Default::default()
+    });
+    let db = FakeDb::new(true);
+    let facts = json!([{ "id": "role:0", "kind": "role", "label": "Fleet Manager" }, { "id": "role:1", "kind": "role", "label": "Dispatcher" }, { "id": "industry:0", "kind": "industry", "label": "Logistics" }, { "id": "country:0", "kind": "country", "label": "Canada" }]);
+    block(async {
+        let r = s.directory_suggest(&db, &args(json!({ "ws": WS, "version": "v1", "facts": facts, "context": { "oneLiner": "Routing software" } })), &caller()).await.unwrap();
+        assert_eq!(r["source"], json!("model"));
+        assert_eq!(r["model"], json!("qwen3.5-2b"));
+        assert_eq!(r["searches"], json!([{ "facts": ["role:0", "industry:0"], "title": "Fleet Managers in logistics" }, { "facts": ["role:1", "country:0"], "title": null }]));
+        // Kept for this profile version; a new version asks again.
+        let again = s.directory_suggest(&db, &args(json!({ "ws": WS, "version": "v1", "facts": facts })), &caller()).await.unwrap();
+        assert_eq!(again, r);
+        assert_eq!(calls.load(Ordering::Relaxed), 1);
+        let _ = s.directory_suggest(&db, &args(json!({ "ws": WS, "version": "v2", "facts": facts })), &caller()).await.unwrap();
+        assert_eq!(calls.load(Ordering::Relaxed), 2);
+        // No model that passed the gate: the window's rules (never the cloud).
+        let none = Search::default().directory_suggest(&db, &args(json!({ "ws": WS, "version": "v1", "facts": facts })), &caller()).await.unwrap();
+        assert_eq!((none["source"].clone(), none["searches"].clone()), (json!("none"), json!([])));
+        let e = Search::default().directory_suggest(&FakeDb::new(false), &args(json!({ "ws": WS, "facts": facts })), &caller()).await.unwrap_err();
+        assert_eq!(e.status, 404);
+    });
+}
+
+#[test]
+fn directory_fit_meaning_names_the_nearest_buyer_role_for_each_title() {
+    let s = Search::new(SearchDeps { embed: Some(fake_embed()), ..Default::default() });
+    let db = FakeDb::new(true);
+    block(async {
+        let r = s.directory_fit_meaning(&db, &args(json!({ "ws": WS, "sets": [{ "anchors": ["Head of IT", "Plumber"], "texts": ["IT Director", "Plumber", "Chef"] }] })), &caller()).await.unwrap();
+        let best = r["sets"][0]["best"].as_array().unwrap();
+        assert_eq!(best[0]["i"], json!(0));
+        assert_eq!(best[1], json!({ "i": 1, "score": 1.0 }));
+        assert!(r["ms"].is_u64());
+        let off = Search::default().directory_fit_meaning(&db, &args(json!({ "ws": WS, "sets": [] })), &caller()).await.unwrap();
+        assert_eq!(off["sets"], Value::Null);
+        assert!(Search::default().directory_fit_meaning(&FakeDb::new(false), &args(json!({ "ws": WS })), &caller()).await.is_err());
+    });
+}

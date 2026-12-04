@@ -1,4 +1,4 @@
-// Trash and Undo for deletes (supabase/migrations/20261226300000_trash.sql): a delete takes the rows away for real
+// Trash and Undo for deletes (supabase/migrations/20261226400100_trash.sql): a delete takes the rows away for real
 // (so they're gone from every view, count, search and export) and keeps a copy in the Trash for 30 days; restore
 // puts back the rows, everything that cascaded from them and the links that were cleared. Privacy erasure and
 // suppression stay immediate.
@@ -175,6 +175,29 @@ describe("people", () => {
     const ids = (await one<{ ids: string[] }>(me(), "select public.contact_ids_matching($1, 'bulk') as ids", [ws])).ids;
     expect(ids).toHaveLength(1200);
     expect(new Set(ids).size).toBe(1200);
+  });
+});
+
+describe("people lists", () => {
+  it("a person on a people list comes back on it; a people list comes back with its people", async () => {
+    const people = (await q<{ id: string }>(svc, "select id from public.contacts where workspace_id = $1 order by full_name limit 2", [ws])).map((r) => r.id);
+    const list = (await one<{ list_id: string }>(me(), "select * from public.add_people_to_list($1, 'Founders', $2::uuid[])", [ws, people])).list_id;
+    await q(svc, "delete from public.lead_list_people_removals where workspace_id = $1", [ws]);
+    const members = () => count("select 1 from public.lead_list_people where list_id = $1", [list]);
+    expect(await members()).toBe(2);
+
+    const p = await one<Put>(me(), "select * from public.trash_people($1, $2::uuid[])", [ws, [people[0]]]);
+    expect(await members()).toBe(1);
+    await q(me(), "select * from public.trash_restore($1, $2)", [ws, p.item]);
+    expect(await members()).toBe(2);
+
+    const l = await one<Put>(me(), "select * from public.trash_put($1, 'list', $2::text[])", [ws, [list]]);
+    expect(await members()).toBe(0);
+    // Its people stay in the leads.
+    expect(await count("select 1 from public.contacts where id = any ($1::uuid[])", [people])).toBe(2);
+    await q(me(), "select * from public.trash_restore($1, $2)", [ws, l.item]);
+    expect(await members()).toBe(2);
+    expect((await one<{ entity: string }>(svc, "select entity from public.lead_lists where id = $1", [list])).entity).toBe("people");
   });
 });
 
