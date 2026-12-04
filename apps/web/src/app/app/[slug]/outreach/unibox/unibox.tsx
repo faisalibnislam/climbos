@@ -3,11 +3,12 @@
 import { BUILT_IN_LABELS } from "@climbos/outreach";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { setThreadLabel, updateThread } from "@/app/outreach-inbox-actions";
-import { IconInbox } from "@/components/icons";
-import { Pill, Select, toast } from "@/components/ui";
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { bulkLabelThreads, bulkUpdateThreads, setThreadLabel, updateThread } from "@/app/outreach-inbox-actions";
+import { IconInbox, IconPlus, IconSearch } from "@/components/icons";
+import { Button, Checkbox, DropdownMenu, MenuItem, MenuSeparator, Pill, Select, inputClass, toast } from "@/components/ui";
 import { buttonClass } from "@/components/ui/styles";
+import { ComposeForm, ComposeSheet, type SendMailbox } from "./compose";
 import { Conversation } from "./conversation";
 import { LabelsSheet, ShortcutsSheet } from "./sheets";
 
@@ -22,6 +23,10 @@ export type Thread = {
   label_source: "ai" | "rule" | "person" | null;
   unread: boolean;
   last_inbound_at: string | null;
+  last_message_at: string | null;
+  draft_at: string | null;
+  /** A new email or a forward written in climbOS (not a reply to a campaign). */
+  started_here: boolean;
   batch_id: string | null;
   mailbox_id: string;
   snoozed_until: string | null;
@@ -29,12 +34,14 @@ export type Thread = {
   archived_at: string | null;
   draft_body: string | null;
   draft_source: "ai" | "person" | null;
-  contact: { company: { name: string | null } | null } | null;
+  contact_id: string | null;
+  contact: { id: string; full_name: string | null; company: { id: string; name: string | null } | null } | null;
 };
+export type Attachment = { id: string; file_name: string; mime: string; bytes: number };
 export type Message = {
   id: string;
   direction: "in" | "out";
-  kind: "campaign" | "subsequence" | "reply" | "placement" | "auto_reply" | "bounce";
+  kind: "campaign" | "subsequence" | "reply" | "placement" | "auto_reply" | "bounce" | "new" | "forward";
   status: "queued" | "sending" | "sent" | "unknown" | "failed" | "received";
   from_address: string | null;
   from_name: string | null;
@@ -46,8 +53,9 @@ export type Message = {
   created_at: string;
   sent_at: string | null;
   received_at: string | null;
+  attachments?: Attachment[];
 };
-export type Counts = { all: number; unread: number; snoozed: number; labels: Record<string, number>; campaigns: Record<string, number>; mailboxes: Record<string, number> };
+export type Counts = { all: number; unread: number; snoozed: number; drafts: number; sent: number; labels: Record<string, number>; campaigns: Record<string, number>; mailboxes: Record<string, number> };
 export type LabelOption = { key: string; name: string; tone: Tone; custom?: boolean };
 
 const BUILT_IN: LabelOption[] = BUILT_IN_LABELS.map((l) => ({ key: l.key, name: l.name, tone: l.tone }));
@@ -76,6 +84,8 @@ export function Unibox({
   filters,
   selected,
   messages,
+  draftFiles,
+  currencySymbol,
   error,
 }: {
   slug: string;
@@ -86,10 +96,13 @@ export function Unibox({
   counts: Counts;
   customLabels: { key: string; name: string; tone: Tone }[];
   campaigns: { id: string; name: string }[];
-  mailboxes: { id: string; address: string; provider: string; status: string }[];
-  filters: { label: string | null; campaign: string | null; mailbox: string | null };
+  mailboxes: (SendMailbox & { provider: string })[];
+  filters: Filters;
   selected: Thread | null;
   messages: Message[];
+  /** Files already on the open conversation's draft. */
+  draftFiles: Attachment[];
+  currencySymbol: string;
   error: string | null;
 }) {
   const router = useRouter();
@@ -98,11 +111,15 @@ export function Unibox({
   const marked = useRef<Set<string>>(new Set());
   const [shortcuts, setShortcuts] = useState(false);
   const [labelsOpen, setLabelsOpen] = useState(false);
+  const [composing, setComposing] = useState(false);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  // A selection only covers conversations still on screen.
+  const pickedHere = useMemo(() => threads.filter((t) => picked.has(t.id)).map((t) => t.id), [threads, picked]);
   const labels = useMemo<LabelOption[]>(() => [...BUILT_IN, ...customLabels.map((c) => ({ ...c, custom: true }))], [customLabels]);
   const campaignName = useMemo(() => new Map(campaigns.map((c) => [c.id, c.name])), [campaigns]);
 
   const href = useCallback(
-    (next: Partial<{ label: string | null; campaign: string | null; mailbox: string | null; thread: string | null }>) => {
+    (next: Partial<Filters & { thread: string | null }>) => {
       const p = new URLSearchParams();
       const v = { ...filters, thread: selected?.id ?? null, ...next };
       for (const [k, x] of Object.entries(v)) if (x) p.set(k, x);
@@ -153,6 +170,8 @@ export function Unibox({
     return () => window.removeEventListener("keydown", onKey);
   }, [threads, selected, canEdit, slug, router, href]);
 
+  const filtered = Boolean(filters.label || filters.campaign || filters.mailbox || filters.q);
+  const view = filters.label === "drafts" ? "drafts" : filters.label === "sent" ? "sent" : null;
   const rail = (
     <Rail
       counts={counts}
@@ -178,6 +197,8 @@ export function Unibox({
         { value: "unread", label: `Unread (${counts.unread})` },
         ...labels.map((l) => ({ value: l.key, label: `${l.name} (${counts.labels[l.key] ?? 0})` })),
         { value: "snoozed", label: `Snoozed (${counts.snoozed})` },
+        { value: "drafts", label: `Drafts (${counts.drafts ?? 0})` },
+        { value: "sent", label: `Sent (${counts.sent ?? 0})` },
         { value: "archived", label: "Archived" },
       ]}
     />
@@ -188,12 +209,32 @@ export function Unibox({
       <aside className="hidden min-h-0 overflow-y-auto border-r border-line xl:block">{rail}</aside>
 
       <section aria-label="Conversations" className={`min-h-0 flex-col border-r border-line lg:flex ${selected ? "hidden" : "flex"}`}>
-        <div className="flex flex-col gap-2 border-b border-line p-3 xl:hidden">
-          {railSelect}
-          {filters.campaign || filters.mailbox ? (
-            <Link href={href({ campaign: null, mailbox: null, thread: null })} className="text-xs text-sage underline underline-offset-2">
-              Show every campaign and mailbox
-            </Link>
+        <div className="flex flex-col gap-2 border-b border-line p-3">
+          <div className="flex items-center gap-2">
+            <ThreadSearch initial={filters.q ?? ""} go={(q) => router.replace(href({ q: q || null, thread: null }), { scroll: false })} />
+            {canEdit ? (
+              <Button size="sm" onClick={() => setComposing(true)} aria-label="New email">
+                <IconPlus className="size-3.5" /> New email
+              </Button>
+            ) : null}
+          </div>
+          <div className="flex flex-col gap-2 xl:hidden">
+            {railSelect}
+            {filters.campaign || filters.mailbox ? (
+              <Link href={href({ campaign: null, mailbox: null, thread: null })} className="text-xs text-sage underline underline-offset-2">
+                Show every campaign and mailbox
+              </Link>
+            ) : null}
+          </div>
+          {canEdit && threads.length ? (
+            <BulkBar
+              slug={slug}
+              all={threads.map((t) => t.id)}
+              picked={pickedHere}
+              setPicked={setPicked}
+              labels={labels}
+              archivedView={filters.label === "archived"}
+            />
           ) : null}
         </div>
         {error ? <p className="m-3 rounded-card bg-red-soft px-3 py-2 text-ui text-red">{error}</p> : null}
@@ -202,13 +243,21 @@ export function Unibox({
             <span className="grid size-10 place-items-center rounded-control bg-surface-2 text-fg-3">
               <IconInbox width={20} height={20} />
             </span>
-            <p className="text-title font-semibold">{filters.label || filters.campaign || filters.mailbox ? "Nothing here" : "No replies yet"}</p>
+            <p className="text-title font-semibold">{filters.q ? "No matches" : view === "drafts" ? "No drafts" : view === "sent" ? "Nothing sent yet" : filtered ? "Nothing here" : "No replies yet"}</p>
             <p className="max-w-[48ch] text-ui text-fg-2">
-              {filters.label || filters.campaign || filters.mailbox ? "No conversations match this filter." : "Replies to your campaigns from every mailbox show here, sorted and labelled by climbOS."}
+              {filters.q
+                ? `No sender, subject or message mentions "${filters.q}".`
+                : view === "drafts"
+                  ? "New emails you start and replies you haven't sent show here."
+                  : view === "sent"
+                    ? "New emails and forwards sent from climbOS show here until someone replies."
+                    : filtered
+                      ? "No conversations match this filter."
+                      : "Replies to your campaigns from every mailbox show here, sorted and labelled by climbOS."}
             </p>
             {/* Never a dead end: clear the filter, or go to where replies come from. */}
-            {filters.label || filters.campaign || filters.mailbox ? (
-              <Link href={href({ label: null, campaign: null, mailbox: null, thread: null })} className={buttonClass("secondary", "sm")}>
+            {filtered ? (
+              <Link href={href({ label: null, campaign: null, mailbox: null, q: null, thread: null })} className={buttonClass("secondary", "sm")}>
                 Clear filters
               </Link>
             ) : (
@@ -220,14 +269,49 @@ export function Unibox({
         ) : (
           <ul className="min-h-0 flex-1 divide-y divide-line overflow-y-auto">
             {threads.map((t) => (
-              <ThreadRow key={t.id} t={t} active={t.id === selected?.id} unread={t.unread && t.id !== selected?.id} label={labels.find((l) => l.key === t.label) ?? null} campaign={t.batch_id ? (campaignName.get(t.batch_id) ?? null) : null} href={href({ thread: t.id })} />
+              <ThreadRow
+                key={t.id}
+                t={t}
+                active={t.id === selected?.id}
+                unread={t.unread && t.id !== selected?.id}
+                label={labels.find((l) => l.key === t.label) ?? null}
+                campaign={t.batch_id ? (campaignName.get(t.batch_id) ?? null) : null}
+                href={href({ thread: t.id })}
+                picked={canEdit ? picked.has(t.id) : null}
+                onPick={(on) =>
+                  setPicked((prev) => {
+                    const next = new Set(prev);
+                    if (on) next.add(t.id);
+                    else next.delete(t.id);
+                    return next;
+                  })
+                }
+              />
             ))}
           </ul>
         )}
       </section>
 
       <section aria-label="Conversation" className={`min-h-0 flex-col lg:flex ${selected ? "flex" : "hidden"}`}>
-        {selected ? (
+        {selected && selected.started_here && !messages.length && selected.draft_body !== null ? (
+          // A new email not sent yet: carry on writing it.
+          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-4 sm:p-5">
+            <div className="mb-3 flex items-center gap-2">
+              <Link href={href({ thread: null })} scroll={false} className="text-xs text-fg-2 hover:underline lg:hidden">
+                Back
+              </Link>
+              <h2 className="text-title font-semibold">Draft</h2>
+            </div>
+            <ComposeForm
+              key={selected.id}
+              slug={slug}
+              mailboxes={mailboxes}
+              canSend={canSend}
+              draft={{ thread: selected.id, mailbox: selected.mailbox_id, to: selected.counterpart ?? "", subject: selected.subject ?? "", body: selected.draft_body ?? "", files: draftFiles }}
+              onDone={(id) => router.push(href({ thread: id }), { scroll: false })}
+            />
+          </div>
+        ) : selected ? (
           <Conversation
             key={selected.id}
             slug={slug}
@@ -239,6 +323,9 @@ export function Unibox({
             campaign={selected.batch_id ? (campaignName.get(selected.batch_id) ?? null) : null}
             mailbox={mailboxes.find((m) => m.id === selected.mailbox_id) ?? null}
             backHref={href({ thread: null })}
+            draftFiles={draftFiles}
+            currencySymbol={currencySymbol}
+            openThread={(id) => router.push(href({ thread: id, label: null, q: null }), { scroll: false })}
           />
         ) : (
           <div className="hidden flex-1 items-center justify-center p-6 text-ui text-fg-2 lg:flex">Pick a conversation to read it. Press ? for keyboard shortcuts.</div>
@@ -247,6 +334,16 @@ export function Unibox({
 
       <ShortcutsSheet open={shortcuts} onOpenChange={setShortcuts} labels={BUILT_IN} />
       {canEdit ? <LabelsSheet slug={slug} open={labelsOpen} onOpenChange={setLabelsOpen} labels={customLabels} /> : null}
+      {canEdit ? (
+        <ComposeSheet
+          slug={slug}
+          mailboxes={mailboxes}
+          canSend={canSend}
+          open={composing}
+          onOpenChange={setComposing}
+          openThread={(id) => router.push(href({ thread: id, label: canSend ? null : "drafts", q: null }), { scroll: false })}
+        />
+      ) : null}
     </div>
   );
 }
@@ -282,8 +379,8 @@ function Rail({
   labels: LabelOption[];
   campaigns: { id: string; name: string }[];
   mailboxes: { id: string; address: string }[];
-  filters: { label: string | null; campaign: string | null; mailbox: string | null };
-  href: (n: Partial<{ label: string | null; campaign: string | null; mailbox: string | null; thread: string | null }>) => string;
+  filters: Filters;
+  href: (n: Partial<Filters & { thread: string | null }>) => string;
   onManage: () => void;
   onShortcuts: () => void;
   canEdit: boolean;
@@ -308,6 +405,8 @@ function Rail({
       </div>
       <div className="flex flex-col gap-0.5">
         <RailLink href={href({ label: "snoozed", thread: null })} active={filters.label === "snoozed"} label="Snoozed" count={counts.snoozed} />
+        <RailLink href={href({ label: "drafts", thread: null })} active={filters.label === "drafts"} label="Drafts" count={counts.drafts} />
+        <RailLink href={href({ label: "sent", thread: null })} active={filters.label === "sent"} label="Sent" count={counts.sent} />
         <RailLink href={href({ label: "archived", thread: null })} active={filters.label === "archived"} label="Archived" />
       </div>
       {withReplies.length ? (
@@ -333,27 +432,152 @@ function Rail({
   );
 }
 
-function ThreadRow({ t, active, unread, label, campaign, href }: { t: Thread; active: boolean; unread: boolean; label: LabelOption | null; campaign: string | null; href: string }) {
-  const name = t.counterpart_name || t.counterpart || "Unknown sender";
+function ThreadRow({
+  t,
+  active,
+  unread,
+  label,
+  campaign,
+  href,
+  picked,
+  onPick,
+}: {
+  t: Thread;
+  active: boolean;
+  unread: boolean;
+  label: LabelOption | null;
+  campaign: string | null;
+  href: string;
+  /** Null when this person can't change conversations (no checkbox). */
+  picked: boolean | null;
+  onPick: (on: boolean) => void;
+}) {
+  const name = t.counterpart_name || t.counterpart || (t.started_here ? "No recipient yet" : "Unknown sender");
   const company = t.contact?.company?.name ?? null;
+  const draftOnly = t.started_here && !t.last_message_at;
   return (
-    <li>
-      <Link href={href} scroll={false} aria-current={active ? "true" : undefined} className={`flex flex-col gap-1 px-4 py-3 ${active ? "bg-hover" : "hover:bg-hover"}`}>
+    <li className={`flex items-start ${active ? "bg-hover" : "hover:bg-hover"}`}>
+      {picked !== null ? (
+        <div className="py-3 pl-3">
+          <Checkbox checked={picked} onCheckedChange={onPick} aria-label={`Select the conversation with ${name}`} />
+        </div>
+      ) : null}
+      <Link href={href} scroll={false} aria-current={active ? "true" : undefined} className={`flex min-w-0 flex-1 flex-col gap-1 py-3 pr-4 ${picked !== null ? "pl-2" : "pl-4"}`}>
         <div className="flex items-center gap-2">
           {unread ? <span className="size-2 shrink-0 rounded-full bg-leaf" aria-label="Unread" /> : null}
           <span className={`min-w-0 flex-1 truncate text-ui ${unread ? "font-semibold text-fg" : "font-medium text-fg"}`}>
             {name}
             {company ? <span className="font-normal text-fg-2">, {company}</span> : null}
           </span>
-          <span className="shrink-0 text-xs text-fg-2" suppressHydrationWarning>{when(t.last_inbound_at)}</span>
+          <span className="shrink-0 text-xs text-fg-2" suppressHydrationWarning>{when(t.last_inbound_at ?? t.last_message_at ?? t.draft_at)}</span>
         </div>
         <p className="truncate text-xs text-fg-2">{t.snippet || t.subject || "–"}</p>
         <div className="flex min-w-0 items-center gap-2">
+          {draftOnly ? <Pill>Draft</Pill> : t.draft_body ? <span className="text-xs text-amber">Draft reply</span> : null}
           {label ? <Pill tone={label.tone}>{label.name}</Pill> : null}
           {t.snoozed_until && new Date(t.snoozed_until) > new Date() ? <Pill>Snoozed</Pill> : null}
           {campaign ? <span className="min-w-0 truncate text-xs text-fg-2">{campaign}</span> : null}
         </div>
       </Link>
     </li>
+  );
+}
+
+type Filters = { label: string | null; campaign: string | null; mailbox: string | null; q: string | null };
+
+/** Search by sender, subject or message text: updates ?q= a moment after typing stops. */
+function ThreadSearch({ initial, go }: { initial: string; go: (q: string) => void }) {
+  const [q, setQ] = useState(initial);
+  const first = useRef(true);
+  const goRef = useRef(go);
+  useEffect(() => {
+    goRef.current = go;
+  });
+  useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    const t = setTimeout(() => goRef.current(q.trim().slice(0, 100)), 300);
+    return () => clearTimeout(t);
+  }, [q]);
+  return (
+    <label className="relative flex min-w-0 flex-1 items-center">
+      <IconSearch width={14} height={14} className="pointer-events-none absolute left-2.5 text-fg-3" aria-hidden />
+      <input type="search" value={q} onChange={(e) => setQ(e.target.value)} maxLength={100} placeholder="Search sender, subject or text" aria-label="Search conversations" className={`${inputClass} w-full pl-8`} />
+    </label>
+  );
+}
+
+/** Select all, then mark read or unread, archive (with Undo) or label the picked conversations. */
+function BulkBar({
+  slug,
+  all,
+  picked,
+  setPicked,
+  labels,
+  archivedView,
+}: {
+  slug: string;
+  all: string[];
+  picked: string[];
+  setPicked: (s: Set<string>) => void;
+  labels: LabelOption[];
+  archivedView: boolean;
+}) {
+  const [pending, start] = useTransition();
+  const n = picked.length;
+  const every = n > 0 && n === all.length;
+  const run = (what: () => Promise<{ ok?: boolean; error?: string } | { ok: true }>, done: string, undo?: () => Promise<unknown>) =>
+    start(async () => {
+      const r = (await what()) as { error?: string };
+      if (r.error) return void toast(r.error, { tone: "error" });
+      setPicked(new Set());
+      toast(done, { tone: "success", ...(undo ? { action: { label: "Undo", onClick: () => void undo() } } : {}) });
+    });
+  const ids = picked;
+  const count = `${n} ${n === 1 ? "conversation" : "conversations"}`;
+  return (
+    <div className="flex min-h-8 flex-wrap items-center gap-2">
+      <Checkbox
+        checked={every}
+        indeterminate={n > 0 && !every}
+        onCheckedChange={(on) => setPicked(new Set(on ? all : []))}
+        label={n ? `${n} selected` : "Select all"}
+      />
+      {n ? (
+        <div className="ml-auto flex flex-wrap items-center gap-1">
+          <Button size="sm" variant="ghost" disabled={pending} onClick={() => run(() => bulkUpdateThreads(slug, ids, { unread: false }), `Marked ${count} read`)}>
+            Mark read
+          </Button>
+          <Button size="sm" variant="ghost" disabled={pending} onClick={() => run(() => bulkUpdateThreads(slug, ids, { unread: true }), `Marked ${count} unread`)}>
+            Mark unread
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={pending}
+            onClick={() =>
+              run(
+                () => bulkUpdateThreads(slug, ids, { archived: !archivedView }),
+                archivedView ? `Moved ${count} back to the Unibox` : `Archived ${count}`,
+                () => bulkUpdateThreads(slug, ids, { archived: archivedView }),
+              )
+            }
+          >
+            {archivedView ? "Unarchive" : "Archive"}
+          </Button>
+          <DropdownMenu align="end" trigger={<Button size="sm" variant="ghost" disabled={pending}>Label</Button>}>
+            {labels.map((l) => (
+              <MenuItem key={l.key} onClick={() => run(() => bulkLabelThreads(slug, ids, l.key), `Labelled ${count} ${l.name}`)}>
+                {l.name}
+              </MenuItem>
+            ))}
+            <MenuSeparator />
+            <MenuItem onClick={() => run(() => bulkLabelThreads(slug, ids, null), `Cleared the label on ${count}`)}>Clear the label</MenuItem>
+          </DropdownMenu>
+        </div>
+      ) : null}
+    </div>
   );
 }

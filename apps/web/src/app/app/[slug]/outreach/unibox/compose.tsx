@@ -2,7 +2,7 @@
 
 // The Unibox's writing tools: files (attach, view, save), a new email from a connected mailbox (Members save drafts,
 // Owners and Admins send), forwarding one message, and a deal from a conversation. Every send goes through the
-// database's Owner/Admin rule (20261226100000_unibox_basics.sql); nothing here sends by itself.
+// database's Owner/Admin rule (20261226101000_unibox_basics.sql); nothing here sends by itself.
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -21,7 +21,8 @@ import { SaveStatus, useAutosave } from "@/components/autosave";
 import { IconFile, IconX } from "@/components/icons";
 import { ProgressBar } from "@/components/progress";
 import { Button, Checkbox, Field, Select, Tooltip, inputClass, textareaClass, toast, useConfirm } from "@/components/ui";
-import { formatBytes } from "@/components/ui/file-drop";
+import { FileDrop, formatBytes } from "@/components/ui/file-drop";
+import { useSlow } from "@/lib/use-slow";
 import { Sheet } from "../mailboxes/sheet";
 import type { Attachment } from "./unibox";
 
@@ -33,16 +34,7 @@ export const FILES_MAX = 10;
 
 /** True once `on` has stayed true for `ms` (a wait worth a progress bar). */
 export function useAfter(on: boolean, ms = 500): boolean {
-  const [late, setLate] = useState(false);
-  useEffect(() => {
-    if (!on) {
-      setLate(false);
-      return;
-    }
-    const t = setTimeout(() => setLate(true), ms);
-    return () => clearTimeout(t);
-  }, [on, ms]);
-  return on && late;
+  return useSlow(on, ms) && on;
 }
 
 /** A file's bytes as base64 (no data: prefix). */
@@ -91,7 +83,8 @@ export function FilePicker({
   onFiles: (next: Attachment[] | ((prev: Attachment[]) => Attachment[])) => void;
   disabled?: boolean;
 }) {
-  const input = useRef<HTMLInputElement>(null);
+  // A fresh drop zone after each pick, so it never shows files that are already attached.
+  const [round, setRound] = useState(0);
   const [busy, setBusy] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const slow = useAfter(busy !== null);
@@ -151,24 +144,21 @@ export function FilePicker({
       {slow && busy ? <ProgressBar label={busy} /> : null}
       {busy && slow ? <p className="text-xs text-fg-2">{busy}. Large files take a few seconds.</p> : null}
       {problem ? <p className="text-xs text-red">{problem}</p> : null}
-      <input
-        ref={input}
+      <FileDrop
+        key={round}
         id={id}
-        type="file"
+        compact
         multiple
-        className="sr-only"
-        tabIndex={-1}
-        onChange={(e) => {
-          const list = Array.from(e.target.files ?? []);
-          e.target.value = "";
-          if (list.length) void add(list);
+        label="Drop files here, or"
+        buttonLabel="Attach files"
+        hint={files.length ? undefined : "Up to 10 files, 10 MB each."}
+        disabled={disabled || busy !== null || files.length >= FILES_MAX}
+        onFiles={(list) => {
+          if (!list.length) return;
+          setRound((r) => r + 1);
+          void add(list);
         }}
       />
-      <div>
-        <Button type="button" variant="ghost" size="sm" disabled={disabled || busy !== null || files.length >= FILES_MAX} onClick={() => input.current?.click()}>
-          <IconFile className="size-3.5" /> Attach files
-        </Button>
-      </div>
     </div>
   );
 }
@@ -298,6 +288,8 @@ export function ComposeForm({
   const [body, setBody] = useState(draft?.body ?? "");
   const [files, setFiles] = useState<Attachment[]>(draft?.files ?? []);
   const thread = useRef<string | null>(draft?.thread ?? null);
+  // The same id for rendering (the ref is for the save callbacks, which can run before a re-render).
+  const [threadId, setThreadId] = useState<string | null>(draft?.thread ?? null);
   // One key per email: a double click (or a retry after a timeout) sends one email.
   const [key] = useState(() => crypto.randomUUID());
   const [pending, start] = useTransition();
@@ -309,6 +301,7 @@ export function ComposeForm({
     const r = await saveNewDraft(slug, { thread: thread.current, ...v });
     if ("error" in r) return { error: r.error };
     thread.current = r.id ?? thread.current;
+    setThreadId(thread.current);
     return { ok: true as const };
   };
   const auto = useAutosave<{ mailbox: string; to: string; subject: string; body: string }>({ initial: value(), delay: 1000, save });
@@ -368,7 +361,7 @@ export function ComposeForm({
       <Field label="Email">
         <textarea id={ids.body} value={body} onChange={(e) => change({ body: e.target.value })} rows={10} maxLength={10_000} className={`${textareaClass} resize-y`} />
       </Field>
-      <FilePicker slug={slug} thread={thread.current} ensureThread={ensureThread} files={files} onFiles={setFiles} />
+      <FilePicker slug={slug} thread={threadId} ensureThread={ensureThread} files={files} onFiles={setFiles} />
       {sending ? <ProgressBar label="Sending" /> : null}
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
         <div className="flex items-center gap-2">

@@ -7,7 +7,8 @@ import { saveDraft, sendReply, setThreadLabel, updateThread } from "@/app/outrea
 import { SaveStatus, useAutosave } from "@/components/autosave";
 import { IconChevronDown, IconChevronLeft, IconSpark } from "@/components/icons";
 import { Button, DateTimePicker, DropdownMenu, MenuItem, MenuSeparator, Pill, Tooltip, textareaClass, toast } from "@/components/ui";
-import { when, type LabelOption, type Message, type Thread } from "./unibox";
+import { CreateDealSheet, FileChip, FilePicker, ForwardSheet } from "./compose";
+import { when, type Attachment, type LabelOption, type Message, type Thread } from "./unibox";
 
 const at9 = (d: Date) => {
   const x = new Date(d);
@@ -40,6 +41,9 @@ export function Conversation({
   campaign,
   mailbox,
   backHref,
+  draftFiles,
+  currencySymbol,
+  openThread,
 }: {
   slug: string;
   canEdit: boolean;
@@ -50,8 +54,15 @@ export function Conversation({
   campaign: string | null;
   mailbox: { id: string; address: string; status: string } | null;
   backHref: string;
+  draftFiles: Attachment[];
+  currencySymbol: string;
+  openThread: (id: string) => void;
 }) {
   const router = useRouter();
+  const [dealOpen, setDealOpen] = useState(false);
+  const [forwarding, setForwarding] = useState<Message | null>(null);
+  const person = t.contact?.full_name ?? t.counterpart_name ?? null;
+  const company = t.contact?.company ?? null;
   const [pending, start] = useTransition();
   const [picking, setPicking] = useState<null | "snoozed_until" | "remind_at">(null);
   const [pickValue, setPickValue] = useState(() => localInput(presets()[1]!.at));
@@ -79,12 +90,27 @@ export function Conversation({
             </Link>
           </Tooltip>
           <div className="min-w-0">
-            <h2 className="truncate text-title font-semibold">{name}</h2>
+            <h2 className="truncate text-title font-semibold">
+              {t.contact ? (
+                <Link href={`/app/${slug}/leads/contacts/${t.contact.id}`} className="hover:underline">
+                  {name}
+                </Link>
+              ) : (
+                name
+              )}
+            </h2>
             <p className="truncate text-xs text-fg-2">
               {t.counterpart}
-              {t.contact?.company?.name ? `, ${t.contact.company.name}` : ""}
+              {company?.name ? (
+                <>
+                  {", "}
+                  <Link href={`/app/${slug}/leads/companies/${company.id}`} className="hover:text-fg hover:underline">
+                    {company.name}
+                  </Link>
+                </>
+              ) : null}
               {campaign ? `. ${campaign}` : ""}
-              {mailbox ? `. To ${mailbox.address}` : ""}
+              {mailbox ? `. ${t.started_here ? "From" : "To"} ${mailbox.address}` : ""}
             </p>
           </div>
         </div>
@@ -123,6 +149,11 @@ export function Conversation({
             <Tooltip content="Set by your team. climbOS never changes it, except when they ask to be removed.">
               <span className="text-xs text-fg-2">Set by your team</span>
             </Tooltip>
+          ) : null}
+          {canEdit ? (
+            <Button variant="secondary" size="sm" onClick={() => setDealOpen(true)}>
+              Create deal
+            </Button>
           ) : null}
           {canEdit ? (
             <DropdownMenu align="end" trigger={<Button variant="ghost" size="sm" disabled={pending}>More</Button>}>
@@ -179,11 +210,33 @@ export function Conversation({
 
       <ol className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-4 sm:px-5" aria-label="Messages">
         {messages.map((m) => (
-          <MessageCard key={m.id} m={m} />
+          <MessageCard key={m.id} m={m} slug={slug} canForward={canSend} canEdit={canEdit} onForward={() => setForwarding(m)} />
         ))}
       </ol>
 
-      <Composer slug={slug} thread={t} canSend={canSend} disabled={!canEdit || optedOut || mailbox?.status === "error"} reason={!canEdit ? "Only people on the team can reply." : optedOut ? "This person asked not to be emailed." : mailbox?.status === "error" ? `Sign in to ${mailbox.address} again to reply from it.` : null} />
+      {canEdit ? (
+        <CreateDealSheet
+          slug={slug}
+          thread={t.id}
+          defaultTitle={company?.name ?? person ?? t.subject ?? "New deal"}
+          symbol={currencySymbol}
+          person={t.contact ? person : null}
+          company={t.contact ? (company?.name ?? null) : null}
+          open={dealOpen}
+          onOpenChange={setDealOpen}
+        />
+      ) : null}
+      {forwarding ? (
+        <ForwardSheet
+          slug={slug}
+          message={{ id: forwarding.id, subject: forwarding.subject ?? t.subject, from: forwarding.from_name ?? forwarding.from_address ?? name, files: forwarding.attachments ?? [] }}
+          open
+          onOpenChange={(o) => !o && setForwarding(null)}
+          openThread={openThread}
+        />
+      ) : null}
+
+      <Composer slug={slug} thread={t} canSend={canSend} draftFiles={draftFiles} disabled={!canEdit || optedOut || mailbox?.status === "error"} reason={!canEdit ? "Only people on the team can reply." : optedOut ? "This person asked not to be emailed." : mailbox?.status === "error" ? `Sign in to ${mailbox.address} again to reply from it.` : null} />
     </div>
   );
 }
@@ -196,7 +249,7 @@ function stateLine(m: Message): string | null {
   return null;
 }
 
-function MessageCard({ m }: { m: Message }) {
+function MessageCard({ m, slug, canForward, canEdit, onForward }: { m: Message; slug: string; canForward: boolean; canEdit: boolean; onForward: () => void }) {
   const ours = m.direction === "out";
   const time = m.received_at ?? m.sent_at ?? m.created_at;
   const line = stateLine(m);
@@ -209,18 +262,45 @@ function MessageCard({ m }: { m: Message }) {
         {m.kind === "bounce" ? <Pill tone="bad">Bounced</Pill> : null}
         {m.kind === "auto_reply" ? <Pill>Automatic reply</Pill> : null}
         {m.kind === "campaign" || m.kind === "subsequence" ? <span>Campaign email</span> : null}
+        {m.kind === "forward" ? <span>Forwarded</span> : null}
+        {ours && m.to_address ? <span>To {m.to_address}</span> : null}
         <span className="ml-auto" suppressHydrationWarning>{when(time)}</span>
+        {canEdit && (m.status === "received" || m.status === "sent") ? (
+          canForward ? (
+            <button type="button" onClick={onForward} className="rounded-tiny px-1 text-xs text-fg-2 hover:bg-hover hover:text-fg">
+              Forward
+            </button>
+          ) : (
+            <Tooltip content="An Owner or Admin forwards emails.">
+              <span>
+                <button type="button" disabled className="rounded-tiny px-1 text-xs text-fg-3">
+                  Forward
+                </button>
+              </span>
+            </Tooltip>
+          )
+        ) : null}
       </div>
       {m.subject && m.kind !== "reply" ? <p className="text-ui font-medium text-fg">{m.subject}</p> : null}
       <p className="whitespace-pre-wrap text-ui leading-relaxed text-fg [overflow-wrap:anywhere]">{body || "–"}</p>
+      {m.attachments?.length ? (
+        <ul className="flex flex-wrap gap-1.5" aria-label="Files">
+          {m.attachments.map((f) => (
+            <li key={f.id}>
+              <FileChip slug={slug} file={f} />
+            </li>
+          ))}
+        </ul>
+      ) : null}
       {line ? <p className={`text-xs ${m.status === "queued" || m.status === "sending" ? "text-fg-2" : "text-red"}`}>{line}</p> : null}
     </li>
   );
 }
 
-function Composer({ slug, thread: t, canSend, disabled, reason }: { slug: string; thread: Thread; canSend: boolean; disabled: boolean; reason: string | null }) {
+function Composer({ slug, thread: t, canSend, draftFiles, disabled, reason }: { slug: string; thread: Thread; canSend: boolean; draftFiles: Attachment[]; disabled: boolean; reason: string | null }) {
   const id = useId();
   const [body, setBody] = useState(t.draft_body ?? "");
+  const [files, setFiles] = useState<Attachment[]>(draftFiles);
   const [ai, setAi] = useState(t.draft_source === "ai");
   // One key per draft: a double click (or a retry after a timeout) sends one email.
   const [key, setKey] = useState(() => crypto.randomUUID());
@@ -236,11 +316,12 @@ function Composer({ slug, thread: t, canSend, disabled, reason }: { slug: string
         e.preventDefault();
         if (!body.trim() || !canSend) return;
         start(async () => {
-          const r = await sendReply(slug, t.id, body, key);
+          const r = await sendReply(slug, t.id, body, key, files.map((f) => f.id));
           if ("error" in r) toast(r.error, { tone: "error" });
           else {
             toast("Reply sent. It goes out from the same mailbox in a minute.", { tone: "success" });
             setBody("");
+            setFiles([]);
             setAi(false);
             setKey(crypto.randomUUID());
           }
@@ -272,6 +353,7 @@ function Composer({ slug, thread: t, canSend, disabled, reason }: { slug: string
         placeholder={`Reply to ${t.counterpart_name ?? t.counterpart ?? "them"}`}
         className={`${textareaClass} resize-none`}
       />
+      <FilePicker slug={slug} thread={t.id} files={files} onFiles={setFiles} disabled={pending} />
       <div className="flex items-center justify-between gap-2">
         {canSend ? (
           <>

@@ -1,0 +1,131 @@
+// @vitest-environment jsdom
+// Unibox basics (docs/audit-basics-2026-12.md item 10): search, select and bulk actions, New email, Drafts and Sent,
+// and a conversation linked to its person and company with Create deal and Forward.
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }));
+const actions = vi.hoisted(() => ({
+  bulkUpdateThreads: vi.fn(async () => ({ ok: true })),
+  bulkLabelThreads: vi.fn(async () => ({ ok: true })),
+  setThreadLabel: vi.fn(async () => ({ ok: true })),
+  updateThread: vi.fn(async () => ({ ok: true })),
+  saveDraft: vi.fn(async () => ({ ok: true })),
+  sendReply: vi.fn(async () => ({ ok: true })),
+  saveLabel: vi.fn(),
+  deleteLabel: vi.fn(),
+  addAttachment: vi.fn(),
+  removeAttachment: vi.fn(),
+  attachmentFile: vi.fn(),
+  saveNewDraft: vi.fn(async () => ({ ok: true, id: "t-new" })),
+  discardNewDraft: vi.fn(),
+  sendNewEmail: vi.fn(),
+  forwardMessage: vi.fn(),
+  createDealFromThread: vi.fn(),
+}));
+vi.mock("next/navigation", () => ({ usePathname: () => "/app/acme/outreach/unibox", useRouter: () => router, useSearchParams: () => new URLSearchParams() }));
+vi.mock("@/app/outreach-inbox-actions", () => actions);
+
+import { ConfirmProvider } from "@/components/ui/confirm";
+import { Unibox, type Counts, type Message, type Thread } from "./unibox";
+
+const thread = (id: string, extra: Partial<Thread> = {}): Thread => ({
+  id,
+  subject: "Quote",
+  counterpart: `${id}@buyer.test`,
+  counterpart_name: `Person ${id}`,
+  snippet: "Sounds good",
+  label: null,
+  label_source: null,
+  unread: true,
+  last_inbound_at: "2026-12-01T10:00:00Z",
+  last_message_at: "2026-12-01T10:00:00Z",
+  draft_at: null,
+  started_here: false,
+  batch_id: null,
+  mailbox_id: "m1",
+  snoozed_until: null,
+  remind_at: null,
+  archived_at: null,
+  draft_body: null,
+  draft_source: null,
+  contact_id: null,
+  contact: null,
+  ...extra,
+});
+const counts: Counts = { all: 2, unread: 2, snoozed: 0, drafts: 1, sent: 3, labels: {}, campaigns: {}, mailboxes: {} };
+const mailboxes = [{ id: "m1", address: "ada@acme.test", provider: "gmail", status: "active", capabilities: ["send", "read"] }];
+const filters = { label: null, campaign: null, mailbox: null, q: null };
+
+const view = (over: Partial<Parameters<typeof Unibox>[0]> = {}) =>
+  render(
+    <ConfirmProvider>
+      <Unibox
+      slug="acme"
+      canEdit
+      canSend
+      threads={[thread("a"), thread("b")]}
+      counts={counts}
+      customLabels={[]}
+      campaigns={[]}
+      mailboxes={mailboxes}
+      filters={filters}
+      selected={null}
+      messages={[]}
+      draftFiles={[]}
+      currencySymbol="£"
+      error={null}
+      {...over}
+      />
+    </ConfirmProvider>,
+  );
+
+beforeEach(() => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  for (const f of Object.values(actions)) f.mockClear();
+  router.replace.mockClear();
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+describe("Unibox", () => {
+  it("searches a moment after typing stops", async () => {
+    view();
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search conversations" }), { target: { value: "invoice" } });
+    expect(router.replace).not.toHaveBeenCalled();
+    await act(async () => void vi.advanceTimersByTime(350));
+    expect(router.replace).toHaveBeenCalledWith("/app/acme/outreach/unibox?q=invoice", { scroll: false });
+  });
+
+  it("selects every conversation and archives them together", async () => {
+    view();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select all" }));
+    expect(screen.getByText("2 selected")).toBeTruthy();
+    await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Archive" })));
+    expect(actions.bulkUpdateThreads).toHaveBeenCalledWith("acme", ["a", "b"], { archived: true });
+  });
+
+  it("lists Drafts and Sent, and offers New email to the team only", () => {
+    view();
+    expect(screen.getAllByRole("link", { name: /Drafts/ }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("link", { name: /Sent/ }).length).toBeGreaterThan(0);
+    expect(screen.getByRole("button", { name: "New email" })).toBeTruthy();
+    cleanup();
+    view({ canEdit: false, canSend: false });
+    expect(screen.queryByRole("button", { name: "New email" })).toBeNull();
+    expect(screen.queryByRole("checkbox", { name: "Select all" })).toBeNull();
+  });
+
+  it("links a conversation to its person and company, with Create deal and Forward", () => {
+    const t = thread("a", { contact_id: "c1", contact: { id: "c1", full_name: "Ann Buyer", company: { id: "co1", name: "Buyer Ltd" } } });
+    const m: Message = { id: "msg", direction: "in", kind: "reply", status: "received", from_address: "a@buyer.test", from_name: "Ann", to_address: null, subject: "Quote", body_text: "Yes please", snippet: null, error: null, created_at: "2026-12-01T10:00:00Z", sent_at: null, received_at: "2026-12-01T10:00:00Z", attachments: [{ id: "f1", file_name: "brief.pdf", mime: "application/pdf", bytes: 2048 }] };
+    view({ selected: t, messages: [m] });
+    expect(screen.getByRole("link", { name: "Person a" }).getAttribute("href")).toBe("/app/acme/leads/contacts/c1");
+    expect(screen.getByRole("link", { name: "Buyer Ltd" }).getAttribute("href")).toBe("/app/acme/leads/companies/co1");
+    expect(screen.getByRole("button", { name: "Create deal" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Forward" })).toBeTruthy();
+    expect(screen.getByText("brief.pdf")).toBeTruthy();
+  });
+});

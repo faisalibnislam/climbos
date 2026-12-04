@@ -1,13 +1,14 @@
 // ⌘K: one box over everything (docs/intelligence-reference.md "Search"):
 // companies, people (workspace leads and the Directory by name), signals,
-// opportunities, tenders, lists, deals and the rest, pages and settings.
+// opportunities, tenders, lists, deals, campaigns, conversations, mailboxes and
+// the rest, pages and settings.
 // Keyword hits arrive first; meaning hits join a few hundred milliseconds
 // later. Ranked together by reciprocal rank fusion with a boost for names
 // that start with what was typed, then grouped, groups ordered by their best.
 
 export type PaletteSource = "keyword" | "meaning" | "static";
 export type PaletteItem = {
-  /** "company", "contact", "directory", "signal", "opportunity", "tender", "list", "deal", …, "page", "setting", "action", "workspace". */
+  /** "company", "contact", "directory", "signal", "opportunity", "tender", "list", "deal", "campaign", "thread", "mailbox", …, "page", "setting", "action", "workspace". */
   kind: string;
   id: string;
   title: string;
@@ -31,6 +32,9 @@ export const GROUP_OF: Record<string, string> = {
   list: "Lists",
   topic: "Topics",
   deal: "Deals",
+  campaign: "Campaigns",
+  thread: "Conversations",
+  mailbox: "Mailboxes",
   partner: "Partners",
   journey: "Journeys",
   content: "Content",

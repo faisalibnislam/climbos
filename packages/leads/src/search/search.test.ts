@@ -324,4 +324,17 @@ describe("caching and ⌘K", () => {
     // Nothing typed: actions first.
     expect(rankPalette("", { keyword: [], meaning: [], local: [{ kind: "page", id: "p", title: "Find", source: "static" }, { kind: "action", id: "a", title: "Run audit", source: "static" }] })[0]!.label).toBe("Actions");
   });
+
+  it("groups campaigns, conversations and mailboxes under their own headings", () => {
+    const groups = rankPalette("spring", {
+      keyword: [
+        { kind: "campaign", id: "c", title: "Spring dentists", subtitle: "Sending", source: "keyword", rank: 0 },
+        { kind: "thread", id: "t", title: "Bob Buyer", subtitle: "Spring offer", source: "keyword", rank: 1 },
+        { kind: "mailbox", id: "m", title: "spring@acme.test", source: "keyword", rank: 2 },
+      ],
+      meaning: [],
+      local: [],
+    });
+    expect(groups.map((g) => g.label).sort()).toEqual(["Campaigns", "Conversations", "Mailboxes"]);
+  });
 });
