@@ -876,6 +876,9 @@ Accounts: Supabase organisation climbOS (Free plan). Google Cloud project `climb
 
 ## Next steps
 
+- **In flight (2026-12-04):** branches `dir-ai` (local-AI Directory lead finding: suggested searches, fit order with reachable first, Can reach filter, gate), `co-remove` (remove companies from Companies/lists, Restore, Undo), `basics-outreach` (audit items 10–12), `basics-people` (audit items 1, 2, 14). Merge each into native/1.5 after review and full checks.
+- **Queued, owner-approved:** the rest of `docs/audit-basics-2026-12.md` in waves. Wave 2: undo/trash for deletes (4), bulk delete/export on Companies/People and export following filters (3, 7), people lists (5), table basics (13). Wave 3: owners (8), tags and lead status (9), tasks and reminders (6), call/meeting logging (15). Then Directory search speed on slower Macs: page first then counts, facet counts only for open groups and in one scan, sample-based estimated totals on small Macs, cached searches and next-page prefetch, concurrency fitted to the Mac; measure at 4 threads / 8 GB before and after.
+
 - **After 1.5.07** (released 2026-12-04): time the next big import's "write a version" step on the owner's Mac against 11m25s for 137.4M people, and watch free disk while it runs (intermediates about 1.6x their zstd size).
 
 - **Release the pending-findings overlay** (1.5.06) when the owner says so.
