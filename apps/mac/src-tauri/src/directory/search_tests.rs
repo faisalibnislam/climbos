@@ -510,3 +510,158 @@ fn findings_saved_during_an_import_show_on_the_page_at_once() {
     let r = search(&e, json!({ "ids": [amy_id], "limit": 1 }));
     assert_eq!(r["people"][0]["linkedin_url"], json!(link));
 }
+
+// ------------------------------------------------------------------------------------------------ speed (page first)
+
+/// One facet's counts the way search() counted them before (one query per facet): the reference for the one scan.
+fn facet_one_query(e: &Env, body: &Value, fname: &str) -> Value {
+    let today = today_days();
+    let f = compile_filters(body, text_ready(&e.dir), today);
+    let others: Vec<_> = f.conds.iter().filter(|x| x.group != fname).collect();
+    let wh: String = others.iter().map(|x| format!(" and ({})", x.sql)).collect();
+    let fb = search_base(&e.dir, &f.words, others.iter().any(|x| x.company) || search_counts::COMPANY_FACETS.contains(&fname), false, false);
+    if fname == "time_in_role" {
+        let sql = format!("select {} from {fb} where true{wh}", super::super::search_filters::time_in_role_counts_sql(today));
+        let r = with_conn(&e.dir, &f.word_queries, |c| c.rows(&sql, &[])).unwrap().into_iter().next().unwrap_or_default();
+        return Value::Array(
+            super::super::search_filters::TIME_IN_ROLE_PRESETS
+                .iter()
+                .map(|p| (p, r.get(*p).and_then(Value::as_f64).unwrap_or(0.0)))
+                .filter(|(_, n)| *n > 0.0)
+                .map(|(p, n)| json!({ "value": p, "count": num_json(n) }))
+                .collect(),
+        );
+    }
+    let expr = if fname == "technologies" { "unnest(technologies)".to_string() } else { search_counts::facet_expr(fname).to_string() };
+    let sql = format!(
+        "select value, count(*) as count from (select {expr} as value from {fb} where true{wh}) where value is not null and value <> '' group by value order by count desc, value limit 30"
+    );
+    let got = with_conn(&e.dir, &f.word_queries, |c| c.rows(&sql, &[])).unwrap();
+    Value::Array(got.into_iter().map(|g| json!({ "value": g.get("value"), "count": g.get("count") })).collect())
+}
+
+#[test]
+fn facets_in_one_scan_match_one_query_per_facet() {
+    let Some((e, _g)) = setup("one-scan") else { return };
+    let today = today_days();
+    let ago = |n: i64| super::super::search_filters::iso_day(today - n);
+    e.import(
+        "Starts",
+        &[
+            person("sal@alpha.io", json!({ "full_name": "Sal Start", "title": "Sales Manager", "company_name": "Alpha", "company_domain": "alpha.io", "country": "US", "job_start_date": ago(30) })),
+            person("tim@beta.co", json!({ "full_name": "Tim Tenure", "title": "Head of Sales", "company_name": "Beta", "company_domain": "beta.co", "country": "US", "job_start_date": "2016" })),
+        ],
+    );
+    let all: Vec<String> = FACETS.iter().map(|f| f.to_string()).collect();
+    let bodies = [
+        json!({}),
+        json!({ "person": { "countries": ["US"], "department": ["marketing"] } }),
+        json!({ "person": { "seniority": ["c_suite", "vp", "head"] }, "company": { "industries": { "include": ["retail", "software"] } } }),
+        json!({ "keywords": "alpha" }),
+        json!({ "company": { "technologies": ["react"], "employees": { "min": 11, "max": 500 } } }),
+        json!({ "person": { "timeInRole": { "preset": "12m" }, "emailStatus": ["unverified"], "hasWorkEmail": true } }),
+        json!({ "person": { "titles": { "include": ["sales"] }, "states": ["US:TX"] } }),
+    ];
+    for b in bodies {
+        let mut req = b.clone();
+        req["facets"] = json!(all);
+        req["parts"] = json!("counts");
+        let r = search(&e, req);
+        for fname in &all {
+            assert_eq!(r["facets"][fname], facet_one_query(&e, &b, fname), "{fname} for {b}");
+        }
+        // The total from the same scan equals a count of the page's rows.
+        let mut whole = b.clone();
+        whole["limit"] = json!(100);
+        whole["parts"] = json!("page");
+        let page = search(&e, whole);
+        let (total, _) = scanned(&e, &b);
+        assert_eq!(r["total"], json!(total), "total for {b}");
+        assert!(page["people"].as_array().unwrap().len() as i64 <= total);
+    }
+}
+
+#[test]
+fn counts_plans_estimate_on_small_macs_and_exact_on_big_ones() {
+    // A small Mac with a sample: the sample's estimate, labelled; asked for exact: exact.
+    let small = total_plan(true, true, true, false);
+    assert_eq!(small, TotalPlan { fold_full: false, sample_total: true, exact_alone: false, deadline: None });
+    assert_eq!(total_plan(true, true, true, true), TotalPlan { fold_full: false, sample_total: false, exact_alone: true, deadline: None });
+    // A big Mac: exact, giving way to the estimate only when the count is slow.
+    assert_eq!(total_plan(true, true, false, false), TotalPlan { fold_full: false, sample_total: true, exact_alone: true, deadline: Some(SLOW_COUNT) });
+    // Facets over every row (no more than SAMPLE_FACETS_ABOVE people): the exact total comes with them...
+    assert_eq!(total_plan(true, false, false, false), TotalPlan { fold_full: true, sample_total: false, exact_alone: false, deadline: None });
+    // ...except on a small Mac, which estimates.
+    assert_eq!(total_plan(true, false, true, false), TotalPlan { fold_full: false, sample_total: true, exact_alone: false, deadline: None });
+    // No sample (a small directory): always exact.
+    for small in [true, false] {
+        assert_eq!(total_plan(false, false, small, false), TotalPlan { fold_full: true, sample_total: false, exact_alone: false, deadline: None });
+    }
+    // Estimates need enough of the sample.
+    assert_eq!(search_counts::estimate(12.0, 100.0), None);
+    assert_eq!(search_counts::estimate(1_000.0, 100.0), Some(100_000.0));
+}
+
+#[test]
+fn the_page_comes_alone_and_the_counts_after() {
+    let Some((e, _g)) = setup("parts") else { return };
+    // Even sized as a small Mac, a directory without a sample counts exactly (never an unlabelled estimate).
+    set_search_machine(Some(climbos_directory::boost::Machine { cores: 4, memory: 8 * 1024 * 1024 * 1024 }));
+    let body = json!({ "person": { "countries": ["US"] }, "facets": ["seniority", "country"], "limit": 3 });
+    let mut b = body.clone();
+    b["parts"] = json!("page");
+    let page = search(&e, b);
+    assert_eq!(page["people"].as_array().unwrap().len(), 3);
+    assert!(page["nextCursor"].is_string());
+    for k in ["total", "facets", "held"] {
+        assert!(page.get(k).is_none(), "the page has no {k}");
+    }
+    let mut c = body.clone();
+    c["parts"] = json!("counts");
+    let counts = search(&e, c);
+    assert!(counts.get("people").is_none() && counts.get("nextCursor").is_none());
+    assert_eq!(counts["totalSampled"], json!(false));
+    // Both, as older callers ask: the same answer as the two parts.
+    let both = search(&e, body);
+    set_search_machine(None);
+    assert_eq!(both["people"], page["people"]);
+    assert_eq!(both["nextCursor"], page["nextCursor"]);
+    for k in ["total", "totalIsEstimate", "totalSampled", "held", "facets", "facetsAreEstimates"] {
+        assert_eq!(both[k], counts[k], "{k}");
+    }
+    assert_eq!(counts["total"], json!(scanned(&e, &json!({ "person": { "countries": ["US"] } })).0));
+    assert_eq!(counts["held"], json!(0));
+}
+
+#[test]
+fn answers_come_from_the_cache_until_something_changes() {
+    let Some((e, _g)) = setup("cache") else { return };
+    let runs = || (PAGE_RUNS.load(Ordering::SeqCst), COUNT_RUNS.load(Ordering::SeqCst));
+    let ask = |parts: &str| search(&e, json!({ "person": { "countries": ["US"] }, "facets": ["seniority"], "limit": 100, "parts": parts }));
+    let (p0, c0) = runs();
+    let first = ask("page");
+    let counted = ask("counts");
+    assert_eq!(runs(), (p0 + 1, c0 + 1));
+    // The same search again (filters in another order count as the same): served from the cache.
+    assert_eq!(search(&e, json!({ "limit": 100, "facets": ["seniority"], "parts": "page", "person": { "countries": ["US"] } }))["people"], first["people"]);
+    assert_eq!(ask("counts")["total"], counted["total"]);
+    assert_eq!(runs(), (p0 + 1, c0 + 1));
+    // A workspace suppression: the page is read again, without that person.
+    e.pg("insert into public.suppressions (workspace_id, value) values ($1, 'amy@alpha.io')", &[json!(e.ws)]);
+    let after = ask("page");
+    assert_eq!(runs().0, p0 + 2);
+    assert!(!names(&after).contains(&"Amy Ash".to_string()) && names(&first).contains(&"Amy Ash".to_string()));
+    // A new lead: the held count is counted again.
+    e.ok("directory_add_to_leads", json!({ "ws": e.ws, "people": [find(&first, "Ben Birch")["id"].clone()] }));
+    let held = ask("counts");
+    assert_eq!(runs().1, c0 + 2);
+    assert_eq!(held["held"], json!(1));
+    assert_eq!(counted["held"], json!(0));
+    // An import changes the Directory: both are worked out again and the new person shows.
+    e.import("More", &[p("zed@zeta.com", "Zed Zinc", "Founder", "Zeta", Some("zeta.com"), "Austin", Some("TX"), "US", json!({}))]);
+    let fresh = ask("page");
+    let recount = ask("counts");
+    assert_eq!(runs(), (p0 + 3, c0 + 3));
+    assert!(names(&fresh).contains(&"Zed Zinc".to_string()));
+    assert_eq!(recount["total"].as_i64().unwrap(), counted["total"].as_i64().unwrap() + 1);
+}

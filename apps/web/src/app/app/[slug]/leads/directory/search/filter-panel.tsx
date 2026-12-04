@@ -51,6 +51,9 @@ type Props = {
   facets: Facets;
   /** In the narrow-screen sheet, which has its own "Filters" title. */
   inSheet?: boolean;
+  /** Which sections are open (the search counts only theirs), and opening or closing one. Uncontrolled without. */
+  open?: ReadonlySet<SectionId>;
+  onOpenChange?: (section: SectionId, open: boolean) => void;
 };
 
 const countsOf = (buckets: FacetBucket[] | undefined) => new Map((buckets ?? []).map((b) => [b.value, b.count]));
@@ -158,14 +161,17 @@ function BandPicker({ noun, bands, facet, value, onChange }: { noun: string; ban
   );
 }
 
-function Section({ id, count, onClear, defaultOpen, children }: { id: SectionId; count: number; onClear: () => void; defaultOpen?: boolean; children: ReactNode }) {
-  const [open, setOpen] = useState(!!defaultOpen || count > 0);
-  // A section that gains filters from elsewhere (a saved search, back, a link) opens to show them.
+function Section({ id, count, onClear, defaultOpen, open: shown, onOpenChange, children }: { id: SectionId; count: number; onClear: () => void; defaultOpen?: boolean; open?: boolean; onOpenChange?: (open: boolean) => void; children: ReactNode }) {
+  const [own, setOwn] = useState(!!defaultOpen || count > 0);
+  // A section that gains filters from elsewhere (a saved search, back, a link) opens to show them (the search screen
+  // does this itself when it controls the sections).
   const [prev, setPrev] = useState(count);
   if (count !== prev) {
     setPrev(count);
-    if (count > 0 && prev === 0) setOpen(true);
+    if (count > 0 && prev === 0 && shown === undefined) setOwn(true);
   }
+  const open = shown ?? own;
+  const setOpen = (o: boolean) => (onOpenChange ? onOpenChange(o) : setOwn(o));
   return (
     <div className="border-b border-line py-1 last:border-0">
       <Disclosure
@@ -195,7 +201,7 @@ function Section({ id, count, onClear, defaultOpen, children }: { id: SectionId;
 
 const Label = ({ children }: { children: ReactNode }) => <p className="text-meta font-medium text-fg-2">{children}</p>;
 
-export function FilterPanel({ filters, onChange, facets, inSheet = false }: Props) {
+export function FilterPanel({ filters, onChange, facets, inSheet = false, open, onOpenChange }: Props) {
   const counts = sectionCounts(filters);
   const total = Object.values(counts).reduce((a, b) => a + b, 0);
   const p = filters.person ?? {};
@@ -217,19 +223,19 @@ export function FilterPanel({ filters, onChange, facets, inSheet = false }: Prop
         ) : null}
       </div>
 
-      <Section id="titles" count={counts.titles} onClear={() => clear("titles")} defaultOpen>
+      <Section id="titles" open={open?.has("titles")} onOpenChange={onOpenChange && ((o) => onOpenChange("titles", o))} count={counts.titles} onClear={() => clear("titles")} defaultOpen>
         <IncludeExcludeInput noun="Job titles" value={p.titles} onChange={(titles) => setPerson({ titles })} suggestions={COMMON_TITLES.map((t) => ({ value: t, label: t }))} />
       </Section>
 
-      <Section id="seniority" count={counts.seniority} onClear={() => clear("seniority")} defaultOpen>
+      <Section id="seniority" open={open?.has("seniority")} onOpenChange={onOpenChange && ((o) => onOpenChange("seniority", o))} count={counts.seniority} onClear={() => clear("seniority")} defaultOpen>
         <CheckList options={withFacet(SENIORITIES, facet("seniority"), seniorityLabel)} values={p.seniority} onChange={(seniority) => setPerson({ seniority })} />
       </Section>
 
-      <Section id="department" count={counts.department} onClear={() => clear("department")}>
+      <Section id="department" open={open?.has("department")} onOpenChange={onOpenChange && ((o) => onOpenChange("department", o))} count={counts.department} onClear={() => clear("department")}>
         <CheckList options={withFacet(DEPARTMENTS, facet("department"), departmentLabel)} values={p.department} onChange={(department) => setPerson({ department })} />
       </Section>
 
-      <Section id="role_time" count={counts.role_time} onClear={() => clear("role_time")}>
+      <Section id="role_time" open={open?.has("role_time")} onOpenChange={onOpenChange && ((o) => onOpenChange("role_time", o))} count={counts.role_time} onClear={() => clear("role_time")}>
         <TimeInRolePicker
           value={p.timeInRole}
           onChange={(timeInRole) => setPerson({ timeInRole })}
@@ -237,7 +243,7 @@ export function FilterPanel({ filters, onChange, facets, inSheet = false }: Prop
         />
       </Section>
 
-      <Section id="location" count={counts.location} onClear={() => clear("location")}>
+      <Section id="location" open={open?.has("location")} onOpenChange={onOpenChange && ((o) => onOpenChange("location", o))} count={counts.location} onClear={() => clear("location")}>
         <Label>Country</Label>
         <TermInput
           label="Countries"
@@ -254,18 +260,18 @@ export function FilterPanel({ filters, onChange, facets, inSheet = false }: Prop
         <TermInput label="Cities" placeholder="Any city" values={p.cities ?? []} onChange={(cities) => setPerson({ cities })} />
       </Section>
 
-      <Section id="distance" count={counts.distance} onClear={() => clear("distance")}>
+      <Section id="distance" open={open?.has("distance")} onOpenChange={onOpenChange && ((o) => onOpenChange("distance", o))} count={counts.distance} onClear={() => clear("distance")}>
         <DistancePicker value={p.near} onChange={(near) => setPerson({ near })} />
       </Section>
 
-      <Section id="company" count={counts.company} onClear={() => clear("company")}>
+      <Section id="company" open={open?.has("company")} onOpenChange={onOpenChange && ((o) => onOpenChange("company", o))} count={counts.company} onClear={() => clear("company")}>
         <Label>Company name</Label>
         <IncludeExcludeInput noun="Company names" value={c.names} onChange={(names) => setCompany({ names })} />
         <Label>Website</Label>
         <IncludeExcludeInput noun="Company websites" value={c.domains} onChange={(domains) => setCompany({ domains })} />
       </Section>
 
-      <Section id="industry" count={counts.industry} onClear={() => clear("industry")}>
+      <Section id="industry" open={open?.has("industry")} onOpenChange={onOpenChange && ((o) => onOpenChange("industry", o))} count={counts.industry} onClear={() => clear("industry")}>
         {(facet("industry")?.length ?? 0) > 0 && !(c.industries?.include?.length || c.industries?.exclude?.length) ? (
           <CheckList
             limit={5}
@@ -277,24 +283,24 @@ export function FilterPanel({ filters, onChange, facets, inSheet = false }: Prop
         <IncludeExcludeInput noun="Industries" value={c.industries} onChange={(industries) => setCompany({ industries })} suggestions={suggestionsFrom(facet("industry"), humanise)} labelOf={humanise} />
       </Section>
 
-      <Section id="employees" count={counts.employees} onClear={() => clear("employees")}>
+      <Section id="employees" open={open?.has("employees")} onOpenChange={onOpenChange && ((o) => onOpenChange("employees", o))} count={counts.employees} onClear={() => clear("employees")}>
         <BandPicker noun="Employees" bands={EMPLOYEE_BANDS} facet={facet("employees_band")} value={c.employees} onChange={(employees) => setCompany({ employees })} />
       </Section>
 
-      <Section id="revenue" count={counts.revenue} onClear={() => clear("revenue")}>
+      <Section id="revenue" open={open?.has("revenue")} onOpenChange={onOpenChange && ((o) => onOpenChange("revenue", o))} count={counts.revenue} onClear={() => clear("revenue")}>
         <BandPicker noun="Revenue in dollars" bands={REVENUE_BANDS} facet={facet("revenue_band")} value={c.revenue} onChange={(revenue) => setCompany({ revenue })} />
       </Section>
 
-      <Section id="technologies" count={counts.technologies} onClear={() => clear("technologies")}>
+      <Section id="technologies" open={open?.has("technologies")} onOpenChange={onOpenChange && ((o) => onOpenChange("technologies", o))} count={counts.technologies} onClear={() => clear("technologies")}>
         <TermInput label="Technologies" placeholder="Uses any of" values={c.technologies ?? []} onChange={(technologies) => setCompany({ technologies })} suggestions={suggestionsFrom(facet("technologies"))} />
       </Section>
 
-      <Section id="founded" count={counts.founded} onClear={() => clear("founded")}>
+      <Section id="founded" open={open?.has("founded")} onOpenChange={onOpenChange && ((o) => onOpenChange("founded", o))} count={counts.founded} onClear={() => clear("founded")}>
         <RangeInputs noun="Founded" value={c.founded} onChange={(founded) => setCompany({ founded })} minPlaceholder="From year" maxPlaceholder="To year" />
       </Section>
 
       {/* Ways to reach them: each one ticked must be there (all of them, not any). */}
-      <Section id="reach" count={counts.reach} onClear={() => clear("reach")}>
+      <Section id="reach" open={open?.has("reach")} onOpenChange={onOpenChange && ((o) => onOpenChange("reach", o))} count={counts.reach} onClear={() => clear("reach")}>
         <div className="flex flex-col" role="group" aria-label="Can reach by">
           <CheckRow label="Has email" checked={p.hasEmail === true} onChange={(on) => setPerson({ hasEmail: on || undefined })} />
           <CheckRow label="Has phone" checked={p.hasPhone === true} onChange={(on) => setPerson({ hasPhone: on || undefined })} />
@@ -303,7 +309,7 @@ export function FilterPanel({ filters, onChange, facets, inSheet = false }: Prop
         {[p.hasEmail, p.hasPhone, p.hasLinkedin].filter(Boolean).length > 1 ? <p className="text-meta text-fg-2">Only people with all of these.</p> : null}
       </Section>
 
-      <Section id="contact" count={counts.contact} onClear={() => clear("contact")}>
+      <Section id="contact" open={open?.has("contact")} onOpenChange={onOpenChange && ((o) => onOpenChange("contact", o))} count={counts.contact} onClear={() => clear("contact")}>
         <div className="flex flex-col">
           <CheckRow
             label="Has work email"

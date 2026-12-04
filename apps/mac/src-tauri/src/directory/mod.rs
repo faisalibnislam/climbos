@@ -44,6 +44,13 @@ pub mod rpc_merge;
 #[cfg(test)]
 pub mod rpc_testkit;
 pub mod search;
+#[cfg(test)]
+mod search_legacy;
+#[cfg(test)]
+mod search_bench;
+pub mod search_cache;
+pub mod search_counts;
+pub mod search_gate;
 pub mod search_filters;
 pub mod unmerge;
 

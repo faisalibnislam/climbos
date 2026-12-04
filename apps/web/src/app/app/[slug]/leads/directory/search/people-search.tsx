@@ -10,13 +10,14 @@ import { useRouter } from "next/navigation";
 import { useAssistantSelection } from "@/lib/assistant/use-selection";
 import { announceDataChanged, useDataChanged, type DataChange } from "@/lib/data-changed";
 import { ManualRunButtons } from "@/components/manual-run/manual-run-buttons";
-import { useCallback, useEffect, useMemo, useState, type ComponentType } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import { Banner, Button, DropdownMenu, EmptyState, MenuItem, MenuLink, MenuSeparator, toast, useConfirm } from "@/components/ui";
 import { buttonClass } from "@/components/ui/styles";
 import { IconChevronDown, IconSearch } from "@/components/icons";
 import {
   ADD_BATCH,
   ADD_MATCHING_LIMIT,
+  DEFAULT_OPEN_SECTIONS,
   DEFAULT_SORT,
   SECTIONS,
   SECTION_LABEL,
@@ -25,6 +26,7 @@ import {
   clearAll,
   clearSection,
   describeAddResult,
+  facetsForSections,
   filtersFromQuery,
   filtersToQuery,
   formatCompact,
@@ -35,16 +37,20 @@ import {
   searchBody,
   sectionCounts,
   sectionsToTry,
+  type CountsResponse,
   type DirectoryClient,
   type DirectoryPerson,
   type DirectorySearchFilters,
+  type FacetName,
   type LeadList,
+  type PageResponse,
   type SearchResponse,
+  type SectionId,
   type Sort,
 } from "@/lib/directory-search";
 import { FilterPanel } from "./filter-panel";
 import { LiveJob, type JobEnd, type JobViewProps } from "./job-view";
-import { CountBadge, Sheet, ValueChip, WaitProgress } from "./parts";
+import { CountBadge, CountsProgress, Sheet, ValueChip, WaitProgress } from "./parts";
 import { PersonSheet } from "./person-sheet";
 import { PersonAddTo, addDirectoryPersonTo, type LeadTargetActions } from "./person-add-to";
 import { ResultsSkeleton, ResultsTable } from "./results-table";
@@ -92,7 +98,9 @@ export type PeopleSearchProps = {
   ai?: DirectoryAiClient;
 };
 
-type Loaded = { key: string; data: SearchResponse | null; people: DirectoryPerson[]; nextCursor: string | null; error: string | null };
+type Loaded = { key: string; people: DirectoryPerson[]; nextCursor: string | null; tookMs: number; error: string | null };
+/** The counts of one search: what came back, which facets it has, and whether more (or the exact total) are on the way. */
+type Counted = { key: string; data: CountsResponse | null; facets: FacetName[]; pending: boolean; error: string | null; exactWanted: boolean };
 
 const SORTS: (Sort & { label: string })[] = [
   { field: "relevance", dir: "desc", label: "Best match" },
@@ -114,8 +122,7 @@ const lower = (s: string) => s[0].toLowerCase() + s.slice(1);
 function searchStages(f: DirectorySearchFilters): string[] {
   return [
     f.keywords ? `Matching "${f.keywords}" against names, titles and companies` : "Matching people to your filters",
-    "Counting the results for each filter, the slow part on big searches",
-    "Loading the first page",
+    "Loading the first page (the counts follow)",
   ];
 }
 
@@ -167,34 +174,93 @@ export function PeopleSearch({ ws, slug, canEdit, canPay = false, client, lists,
     if (q !== (pushed.at(-1) ?? current)) push(q);
   };
 
-  // ---- Search: runs for each URL ----
+  // ---- Search: runs for each URL. The page first, then the counts (total, leads held, the open sections' facets) ----
   const [nonce, setNonce] = useState(0);
   const key = `${nonce}|${current}`;
+  // This screen's id: the Mac app stops an older request of ours still running when a newer one starts.
+  const [session] = useState(() => `find-${Math.random().toString(36).slice(2, 10)}`);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   // Whether the Directory has anyone at all: known from any unfiltered
   // search, otherwise asked once a filtered search finds nobody, so an empty
   // Directory says so instead of suggesting filters to remove.
   const [hasPeople, setHasPeople] = useState<boolean | null>(null);
+  // The next page, fetched once the counts are in, so "Load more" is instant.
+  const prefetch = useRef<{ key: string; cursor: string; page: Promise<PageResponse> } | null>(null);
   useEffect(() => {
     const k = `${nonce}|${current}`;
     const ctrl = new AbortController();
     const f = filtersFromQuery(current);
-    client.search(searchBody(ws, f, { limit: pageSize }), ctrl.signal).then(
-      (data) => {
-        setLoaded({ key: k, data, people: data.people, nextCursor: data.nextCursor, error: null });
-        if (!activeFilterCount(f)) setHasPeople(data.total > 0);
+    client.searchPage({ ...searchBody(ws, f, { limit: pageSize, facets: [] }), session }, ctrl.signal).then(
+      (page) => {
+        setLoaded({ key: k, people: page.people, nextCursor: page.nextCursor, tookMs: page.tookMs, error: null });
+        if (!activeFilterCount(f)) setHasPeople(page.people.length > 0 || !!page.nextCursor);
       },
       (e) => {
-        if (!ctrl.signal.aborted) setLoaded({ key: k, data: null, people: [], nextCursor: null, error: message(e) });
+        if (!ctrl.signal.aborted) setLoaded({ key: k, people: [], nextCursor: null, tookMs: 0, error: message(e) });
       },
     );
     return () => ctrl.abort();
-  }, [client, ws, pageSize, current, nonce]);
+  }, [client, ws, pageSize, current, nonce, session]);
   const loading = loaded?.key !== key;
   const searched = useMemo(() => filtersFromQuery(current), [current]);
-  const data = loaded?.data ?? null;
   const people = loaded?.people ?? [];
 
+  // Counts only for the filter sections that are open; opening one fetches its counts then.
+  const [openSections, setOpenSections] = useState<Set<SectionId>>(() => new Set([...DEFAULT_OPEN_SECTIONS, ...SECTIONS.filter((s) => sectionCounts(filters)[s] > 0)]));
+  const filterCounts = sectionCounts(filters);
+  const [prevCounts, setPrevCounts] = useState(filterCounts);
+  if (SECTIONS.some((s) => filterCounts[s] !== prevCounts[s])) {
+    // A section that gains filters from elsewhere (a saved search, back, a link) opens to show them.
+    setPrevCounts(filterCounts);
+    const gained = SECTIONS.filter((s) => filterCounts[s] > 0 && prevCounts[s] === 0 && !openSections.has(s));
+    if (gained.length) setOpenSections(new Set([...openSections, ...gained]));
+  }
+  const setSectionOpen = useCallback((s: SectionId, open: boolean) => setOpenSections((cur) => (cur.has(s) === open ? cur : new Set(open ? [...cur, s] : [...cur].filter((x) => x !== s)))), []);
+  const wanted = useMemo(() => facetsForSections(openSections), [openSections]);
+
+  const [counted, setCounted] = useState<Counted | null>(null);
+  const [countsTry, setCountsTry] = useState(0);
+  const pageReady = !loading && !loaded?.error;
+  // The facets still missing for this search ("" when none): asked for together, the total with them.
+  const haveFacets = counted?.key === key ? counted.facets : [];
+  const missing = wanted.filter((f) => !haveFacets.includes(f));
+  const countsKey = pageReady && (counted?.key !== key || missing.length > 0 || counted.exactWanted) ? `${key}#${missing.join(",")}#${counted?.key === key && counted.exactWanted ? "exact" : ""}#${countsTry}` : "";
+  useEffect(() => {
+    if (!countsKey) return;
+    const [k, list, exact] = countsKey.split("#");
+    const facets = (list ? list.split(",") : []) as FacetName[];
+    const ctrl = new AbortController();
+    const f = filtersFromQuery(current);
+    setCounted((c) => (c && c.key === k ? { ...c, pending: true, error: null } : { key: k, data: null, facets: [], pending: true, error: null, exactWanted: false }));
+    client.searchCounts({ ...searchBody(ws, f, { limit: pageSize, facets }), session, ...(exact ? { exact: true } : {}) }, ctrl.signal).then(
+      (r) =>
+        setCounted((c) => {
+          const same = c && c.key === k && c.data;
+          const data: CountsResponse = same ? { ...r, facets: { ...c.data!.facets, ...r.facets } } : r;
+          return { key: k, data, facets: [...new Set([...(same ? c.facets : []), ...facets])], pending: false, error: null, exactWanted: false };
+        }),
+      (e) => {
+        if (!ctrl.signal.aborted) setCounted((c) => (c && c.key === k ? { ...c, pending: false, error: message(e), exactWanted: false } : c));
+      },
+    );
+    return () => ctrl.abort();
+  }, [countsKey, client, ws, pageSize, current, session]);
+  const counts = counted?.key === key ? counted : null;
+  const countsPending = !loading && !loaded?.error && (!counts?.data || counts.pending);
+  // The search as before: the page with its counts (null until the counts are in).
+  const data: SearchResponse | null = counts?.data && !loading ? { ...counts.data, people, nextCursor: loaded?.nextCursor ?? null, tookMs: loaded?.tookMs ?? 0 } : null;
+  const exactCount = () => setCounted((c) => (c && c.key === key ? { ...c, exactWanted: true } : c));
+
+  // Once the counts are in: the next page, ready for "Load more".
+  const nextCursor = loaded?.nextCursor ?? null;
+  const countsDone = !!counts?.data && !counts.pending;
+  useEffect(() => {
+    if (!countsDone || !nextCursor || loaded?.key !== key) return;
+    if (prefetch.current?.key === key && prefetch.current.cursor === nextCursor) return;
+    const page = client.searchPage({ ...searchBody(ws, searched, { cursor: nextCursor, limit: pageSize, facets: [] }) });
+    page.catch(() => undefined);
+    prefetch.current = { key, cursor: nextCursor, page };
+  }, [countsDone, nextCursor, key, loaded?.key, client, ws, searched, pageSize]);
   // ---- Best fit: the shown pages ordered by fit to the business profile (fit-order.ts), saved per workspace ----
   const canFit = !!profileAi && !fitIsEmpty(profileAi.fit);
   const [fitPref, setFitPref] = useState(true);
@@ -219,13 +285,13 @@ export function PeopleSearch({ ws, slug, canEdit, canPay = false, client, lists,
   const shown = fitOrder.order;
 
   const filtered = activeFilterCount(searched) > 0;
-  const noneFound = !!data && !loading && people.length === 0;
+  const noneFound = !!loaded && !loaded.error && !loading && people.length === 0;
   const checkEmpty = noneFound && filtered && hasPeople !== true;
   useEffect(() => {
     if (!checkEmpty) return;
     const ctrl = new AbortController();
-    client.search(searchBody(ws, {}, { limit: 1, facets: [] }), ctrl.signal).then(
-      (r) => setHasPeople(r.total > 0 || r.people.length > 0),
+    client.searchPage(searchBody(ws, {}, { limit: 1, facets: [] }), ctrl.signal).then(
+      (r) => setHasPeople(r.people.length > 0),
       () => {
         if (!ctrl.signal.aborted) setHasPeople(true);
       },
@@ -241,7 +307,13 @@ export function PeopleSearch({ ws, slug, canEdit, canPay = false, client, lists,
     const k = loaded.key;
     setMore({ key: k, error: null });
     try {
-      const page = await client.search(searchBody(ws, searched, { cursor: loaded.nextCursor, limit: pageSize, facets: [] }));
+      const ready = prefetch.current?.key === k && prefetch.current.cursor === loaded.nextCursor ? prefetch.current.page : null;
+      const page = await (ready ?? client.searchPage(searchBody(ws, searched, { cursor: loaded.nextCursor, limit: pageSize, facets: [] }))).catch((e) => {
+        // A failed prefetch is asked again, once.
+        if (ready) return client.searchPage(searchBody(ws, searched, { cursor: loaded.nextCursor, limit: pageSize, facets: [] }));
+        throw e;
+      });
+      prefetch.current = null;
       setLoaded((l) => {
         if (!l || l.key !== k) return l;
         const have = new Set(l.people.map((p) => p.id));
@@ -265,24 +337,32 @@ export function PeopleSearch({ ws, slug, canEdit, canPay = false, client, lists,
   const reloadShown = useCallback(
     async (change: DataChange) => {
       const l = loaded;
-      if (!l?.data) return;
+      if (!l || l.error) return;
       const f = filtersFromQuery(current);
       try {
         const limit = Math.min(Math.max(l.people.length, pageSize), 100);
-        // With the facets: the total and every filter's count follow the change too.
-        const fresh = await client.search(searchBody(ws, f, { limit }));
-        setLoaded((cur) => (cur && cur.key === l.key ? { ...cur, data: fresh, people: fresh.people, nextCursor: fresh.nextCursor } : cur));
+        const fresh = await client.searchPage(searchBody(ws, f, { limit, facets: [] }));
+        setLoaded((cur) => (cur && cur.key === l.key ? { ...cur, people: fresh.people, nextCursor: fresh.nextCursor } : cur));
+        prefetch.current = null;
+        // Then the total and the open sections' counts follow the change too.
+        const have = counted?.key === l.key ? counted.facets : [];
+        if (have.length || counted?.key === l.key) {
+          void client.searchCounts(searchBody(ws, f, { limit, facets: have })).then(
+            (r) => setCounted((c) => (c && c.key === l.key ? { ...c, data: r, pending: false, error: null } : c)),
+            () => undefined,
+          );
+        }
         // The open person may no longer match the search (say "No LinkedIn" after one was saved): read them by id.
         const open = sheetPick?.id;
         if (open && !fresh.people.some((x) => x.id === open) && (!change.directoryPersonIds || change.directoryPersonIds.includes(open))) {
-          const one = await client.search({ ws, ids: [open], limit: 1, facets: [], cursor: null, sort: DEFAULT_SORT });
+          const one = await client.searchPage({ ws, ids: [open], limit: 1, facets: [], cursor: null, sort: DEFAULT_SORT });
           if (one.people[0]) setSheetFresh(one.people[0]);
         }
       } catch {
         // What's on screen stays; the next change or search reads again.
       }
     },
-    [loaded, current, pageSize, client, ws, sheetPick],
+    [loaded, counted, current, pageSize, client, ws, sheetPick],
   );
   useDataChanged((change) => void reloadShown(change));
 
@@ -430,11 +510,11 @@ export function PeopleSearch({ ws, slug, canEdit, canPay = false, client, lists,
   // ---- Sheets ----
   const [filtersOpen, setFiltersOpen] = useState(false);
 
-  const counts = sectionCounts(filters);
   const active = activeFilterCount(filters);
   const sort = filters.sort ?? DEFAULT_SORT;
   const sortLabel = fitOrder.active ? "Best fit" : (SORTS.find((s) => s.field === sort.field && s.dir === sort.dir)?.label ?? "Best match");
-  const facets = data?.facets ?? {};
+  // The facets as last counted for this search (the previous search's while the new page loads: no flicker).
+  const facets = counted?.data?.facets ?? {};
   const busyAdding = !!adding || starting;
   const listsHref = `/app/${slug}/leads/lists`;
 
@@ -461,7 +541,7 @@ export function PeopleSearch({ ws, slug, canEdit, canPay = false, client, lists,
     </DropdownMenu>
   );
 
-  const panel = <FilterPanel filters={filters} onChange={edit} facets={facets} />;
+  const panel = <FilterPanel filters={filters} onChange={edit} facets={facets} open={openSections} onOpenChange={setSectionOpen} />;
 
   return (
     <div className="flex min-w-0 flex-col gap-4 p-gutter">
@@ -484,9 +564,9 @@ export function PeopleSearch({ ws, slug, canEdit, canPay = false, client, lists,
               &ldquo;{filters.keywords}&rdquo;
             </ValueChip>
           ) : null}
-          {SECTIONS.filter((s) => counts[s]).map((s) => (
+          {SECTIONS.filter((s) => filterCounts[s]).map((s) => (
             <ValueChip key={s} removeLabel={`Clear ${SECTION_LABEL[s].toLowerCase()}`} onRemove={() => commit(clearSection(filters, s))}>
-              {SECTION_LABEL[s]} ({counts[s]})
+              {SECTION_LABEL[s]} ({filterCounts[s]})
             </ValueChip>
           ))}
         </div>
@@ -502,17 +582,38 @@ export function PeopleSearch({ ws, slug, canEdit, canPay = false, client, lists,
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
             <div className="flex min-w-0 flex-col">
               <h2 aria-live="polite" className="text-section-title">
-                {data ? formatTotal(data.total, data.totalIsEstimate) : loading ? "Searching the Directory" : "No results"}
+                {data ? formatTotal(data.total, data.totalIsEstimate) : loading ? "Searching the Directory" : countsPending ? "Counting people" : "No results"}
               </h2>
-              <p className="truncate text-meta text-fg-2">
-                {[
-                  data && !loading ? formatNewHeld(data.total, data.held, data.totalIsEstimate) : null,
-                  data && !loading ? `Found in ${(data.tookMs / 1000).toFixed(2)} s` : null,
-                  fitOrder.active && fitOrder.ms !== null && !loading ? `sorted by fit in ${(fitOrder.ms / 1000).toFixed(2)} s` : null,
-                  remaining !== null ? `You can add ${formatNumber(remaining)} more this month` : null,
-                ]
-                  .filter(Boolean)
-                  .join(" · ") || "Business people from public sources"}
+              <p className="flex min-w-0 items-center gap-1 text-meta text-fg-2">
+                {countsPending && !data ? (
+                  <CountsProgress pending what="Counting everyone who matches" />
+                ) : (
+                  <span className="truncate">
+                    {[
+                      data?.totalSampled ? "Estimated from a 1% sample" : null,
+                      data && !loading ? formatNewHeld(data.total, data.held, data.totalIsEstimate) : null,
+                      !loading && loaded && !loaded.error ? `Found in ${(loaded.tookMs / 1000).toFixed(2)} s` : null,
+                      fitOrder.active && fitOrder.ms !== null && !loading ? `sorted by fit in ${(fitOrder.ms / 1000).toFixed(2)} s` : null,
+                      remaining !== null ? `You can add ${formatNumber(remaining)} more this month` : null,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ") || "Business people from public sources"}
+                  </span>
+                )}
+                {data?.totalSampled && !counts?.pending ? (
+                  <button type="button" onClick={exactCount} className="shrink-0 rounded-chip px-1 font-medium text-sage hover:underline">
+                    Exact count
+                  </button>
+                ) : null}
+                {data && counts?.pending ? <CountsProgress pending what={counts.exactWanted ? "Counting exactly" : "Counting"} /> : null}
+                {counts?.error && !counts.pending ? (
+                  <span role="alert" className="shrink-0 text-red">
+                    Counts didn&rsquo;t load.{" "}
+                    <button type="button" className="font-medium hover:underline" onClick={() => setCountsTry((n) => n + 1)}>
+                      Try again
+                    </button>
+                  </span>
+                ) : null}
               </p>
             </div>
             <DropdownMenu
@@ -548,7 +649,7 @@ export function PeopleSearch({ ws, slug, canEdit, canPay = false, client, lists,
             </DropdownMenu>
           </div>
 
-          <WaitProgress pending={loading} title="Searching the Directory" stages={searchStages(searched)} expectedMs={2_500} />
+          <WaitProgress pending={loading} title="Searching the Directory" stages={searchStages(searched)} expectedMs={1_500} />
 
           {job ? (
             <div className="flex flex-col gap-2">
@@ -764,7 +865,7 @@ export function PeopleSearch({ ws, slug, canEdit, canPay = false, client, lists,
           </Button>
         }
       >
-        <FilterPanel filters={filters} onChange={edit} facets={facets} inSheet />
+        <FilterPanel filters={filters} onChange={edit} facets={facets} open={openSections} onOpenChange={setSectionOpen} inSheet />
       </Sheet>
     </div>
   );
