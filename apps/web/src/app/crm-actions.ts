@@ -109,7 +109,7 @@ export async function deleteCompany(_: FormState, fd: FormData): Promise<FormSta
   const id = String(fd.get("id") ?? "");
   if (!/^[0-9a-f-]{36}$/i.test(id)) return { error: "Company not found." };
   const supabase = await createClient();
-  // One transaction (trash_companies, migration 20261226400100): the domain onto the do-not-contact list when
+  // One transaction (trash_companies, migration 20261226500400): the domain onto the do-not-contact list when
   // asked, the people erased with erase_contact only when asked (privacy erasure: immediate, never in the Trash),
   // then the company and what hangs off it to the Trash for 30 days. People kept stay, without a company.
   const { data, error } = await supabase.rpc("trash_companies", { ws: r.ws.id, ids: [id], f: null, erase_people: fd.get("people") === "erase", suppress: fd.get("suppress") === "on" });
@@ -173,7 +173,7 @@ export async function deleteDeal(_: FormState, fd: FormData): Promise<FormState>
   const supabase = await createClient();
   const id = String(fd.get("id") ?? "");
   if (!/^[0-9a-f-]{36}$/i.test(id)) return { error: "Deal not found." };
-  // To the Trash for 30 days, with its activity (migration 20261226400100); the pipeline shows Undo.
+  // To the Trash for 30 days, with its activity (migration 20261226500400); the pipeline shows Undo.
   const { data, error } = await supabase.rpc("trash_put", { ws: r.ws.id, kind: "deal", ids: [id] });
   if (error) return { error: "We couldn't delete the deal." };
   const item = ((data ?? []) as { item: string | null }[])[0]?.item;

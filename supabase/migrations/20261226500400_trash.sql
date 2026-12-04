@@ -32,7 +32,7 @@
 create table public.trash_items (
   id uuid primary key default gen_random_uuid(),
   workspace_id uuid not null references public.workspaces (id) on delete cascade,
-  kind text not null check (kind in ('company', 'person', 'deal', 'list', 'journey', 'journey_step', 'page', 'form_response', 'content', 'note', 'ad_draft', 'experiment', 'feedback', 'offer')),
+  kind text not null check (kind in ('company', 'person', 'deal', 'list', 'journey', 'journey_step', 'page', 'form_response', 'content', 'note', 'ad_draft', 'experiment', 'feedback', 'offer', 'task', 'interaction')),
   -- What the Trash shows: the item's name, or "240 companies".
   label text not null,
   item_ids text[] not null,
@@ -293,6 +293,8 @@ as $$
     when 'experiment' then 'public.experiments'::regclass
     when 'feedback' then 'public.feedback'::regclass
     when 'offer' then 'public.workspace_offers'::regclass
+    when 'task' then 'public.tasks'::regclass
+    when 'interaction' then 'public.activities'::regclass
   end
 $$;
 
@@ -315,6 +317,8 @@ as $$
     when 'experiment' then case when n = 1 then 'experiment' else 'experiments' end
     when 'feedback' then 'feedback'
     when 'offer' then case when n = 1 then 'offer' else 'offers' end
+    when 'task' then case when n = 1 then 'task' else 'tasks' end
+    when 'interaction' then case when n = 1 then 'call or meeting' else 'calls and meetings' end
     else 'items'
   end
 $$;
@@ -333,6 +337,34 @@ as $$
       else coalesce(nullif(btrim(r ->> 'name'), ''), r ->> 'title')
     end), ''),
     public.trash_noun(kind, 1)), 120)
+$$;
+
+-- Works "Last contacted" out again for everyone a set of copied rows touches: the people and companies of the
+-- calls, meetings and other contact activities in it, and the companies of the people in it
+-- (refresh_last_contacted, 20261226500300). Run after the rows go and after they come back.
+create function public.trash_refresh_contacted(ws uuid, rows jsonb)
+returns void
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  v_people uuid[];
+  v_firms uuid[];
+begin
+  select coalesce(array_agg(distinct x) filter (where x is not null), '{}') into v_people from (
+    select (e -> 'r' ->> 'contact_id')::uuid as x from jsonb_array_elements(coalesce(rows, '[]')) e
+    where e ->> 't' in ('activities', 'public.activities') and public.activity_counts_as_contact(e -> 'r' ->> 'kind')
+    union all
+    select a::uuid from jsonb_array_elements(coalesce(rows, '[]')) e, jsonb_array_elements_text(coalesce(e -> 'r' -> 'details' -> 'attendees', '[]')) a
+    where e ->> 't' in ('activities', 'public.activities') and public.activity_counts_as_contact(e -> 'r' ->> 'kind') and jsonb_typeof(e -> 'r' -> 'details' -> 'attendees') = 'array'
+  ) p;
+  select coalesce(array_agg(distinct x) filter (where x is not null), '{}') into v_firms from (
+    select (e -> 'r' ->> 'company_id')::uuid as x from jsonb_array_elements(coalesce(rows, '[]')) e
+    where (e ->> 't' in ('activities', 'public.activities') and public.activity_counts_as_contact(e -> 'r' ->> 'kind')) or e ->> 't' in ('contacts', 'public.contacts')
+  ) f;
+  if cardinality(v_people) > 0 or cardinality(v_firms) > 0 then
+    perform public.refresh_last_contacted(ws, v_people, v_firms);
+  end if;
+end;
 $$;
 
 -- Moves items of one kind to the Trash, in the caller's name, with the rules each table's delete policy has:
@@ -360,6 +392,8 @@ begin
     when 'journey' then ' and t.status <> ''active'''
     when 'experiment' then ' and t.status = ''draft'''
     when 'ad_draft' then ' and t.status not in (''approved'', ''live'', ''paused'')'
+    when 'task' then format(' and (t.created_by = %1$L::uuid or t.assignee = %1$L::uuid or public.is_workspace_owner(t.workspace_id))', (select auth.uid()))
+    when 'interaction' then format(' and t.kind in (''call'', ''meeting'') and (t.actor_id = %L::uuid or public.is_workspace_owner(t.workspace_id))', (select auth.uid()))
     else ''
   end;
   execute format('select coalesce(array_agg(t.id::text), ''{}'') from %s t where t.workspace_id = $1 and t.id::text = any ($2)%s', tbl, extra)
@@ -375,6 +409,8 @@ begin
     v_label := public.trash_noun(p_kind, cardinality(v_ids));
   end if;
   execute format('delete from %s t where t.workspace_id = $1 and t.id::text = any ($2)', tbl) using ws, v_ids;
+  -- Calls and meetings that went (on their own or with a person) move "Last contacted" back.
+  perform public.trash_refresh_contacted(ws, cap -> 'rows');
   insert into public.trash_items (workspace_id, kind, label, item_ids, item_count, snapshot, links, detail, deleted_by)
   values (ws, p_kind, coalesce(v_label, public.trash_noun(p_kind, cardinality(v_ids))), v_ids, cardinality(v_ids), cap -> 'rows', cap -> 'links', coalesce(detail, '{}'), (select auth.uid()))
   returning id into v_item;
@@ -573,6 +609,7 @@ begin
     raise exception 'Only an Owner or Admin can restore what someone else deleted.' using errcode = '42501';
   end if;
   select * into r from public.trash_restore_rows(t.snapshot, t.links);
+  perform public.trash_refresh_contacted(ws, t.snapshot);
   delete from public.trash_items x where x.id = t.id;
   perform public.write_audit(ws, 'trash.restored', t.kind, t.id::text, jsonb_build_object('restored', r.restored, 'skipped', r.skipped));
   return query select r.restored, r.skipped, t.kind, t.label;
@@ -667,6 +704,7 @@ revoke all on function
   public.trash_capture(regclass, text[]),
   public.trash_pv_key(public.site_page_views),
   public.trash_restore_rows(jsonb, jsonb),
+  public.trash_refresh_contacted(uuid, jsonb),
   public.trash_table(text),
   public.trash_noun(text, integer),
   public.trash_row_label(text, jsonb),
@@ -691,3 +729,44 @@ grant execute on function
   public.trash_delete_forever(uuid, uuid[])
   to authenticated, service_role;
 grant execute on function public.purge_trash() to service_role;
+
+-- Tasks and logged calls and meetings (20261226500300): their deletes go to the Trash too, with the same rules
+-- (a task by whoever made it, whoever it's for, or an Owner or Admin; a call or meeting by whoever logged it or
+-- an Owner or Admin). The app calls trash_put for the Undo; these keep the old names working.
+create or replace function public.delete_task(task uuid)
+returns void
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  t public.tasks;
+  me uuid := (select auth.uid());
+begin
+  select * into t from public.tasks x where x.id = task;
+  if t.id is null or not public.can_edit_workspace(t.workspace_id) then
+    raise exception 'Task not found.' using errcode = '42501';
+  end if;
+  if not (t.created_by = me or t.assignee = me or public.is_workspace_owner(t.workspace_id)) then
+    raise exception 'Only whoever made it, whoever it''s for, or an Owner or Admin can delete a task.' using errcode = '42501';
+  end if;
+  perform public.trash_put_internal(t.workspace_id, 'task', array[t.id::text]);
+end;
+$$;
+
+create or replace function public.delete_interaction(activity bigint)
+returns void
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  a public.activities;
+begin
+  select * into a from public.activities x where x.id = activity;
+  if a.id is null or a.kind not in ('call', 'meeting') or not public.can_edit_workspace(a.workspace_id) then
+    raise exception 'Not found.' using errcode = '42501';
+  end if;
+  if not (a.actor_id = (select auth.uid()) or public.is_workspace_owner(a.workspace_id)) then
+    raise exception 'Only whoever logged it or an Owner or Admin can delete it.' using errcode = '42501';
+  end if;
+  -- trash_put_internal works Last contacted out again.
+  perform public.trash_put_internal(a.workspace_id, 'interaction', array[a.id::text]);
+end;
+$$;

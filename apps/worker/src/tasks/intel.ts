@@ -338,7 +338,7 @@ export async function generateOpportunities(deps: IntelDeps, ws: string, company
       `delete from public.opportunities o using public.companies c
        where c.id = o.company_id and o.workspace_id = $1 and o.company_id = any($2::uuid[]) and c.profile_excluded is not null
          and o.status = 'new' and o.assignee is null and coalesce(o.notes, '') = ''
-         and not exists (select 1 from public.opportunity_tasks t where t.opportunity_id = o.id)`,
+         and not exists (select 1 from public.tasks t where t.opportunity_id = o.id)`,
       [ws, companyIds],
     ),
   );
@@ -376,7 +376,7 @@ export async function generateOpportunities(deps: IntelDeps, ws: string, company
       await deps.db.asService((q) =>
         q.query(
           `delete from public.opportunities o where o.workspace_id = $1 and o.company_id = any($2::uuid[]) and o.status = 'new' and o.assignee is null and coalesce(o.notes, '') = ''
-             and not exists (select 1 from public.opportunity_tasks t where t.opportunity_id = o.id)`,
+             and not exists (select 1 from public.tasks t where t.opportunity_id = o.id)`,
           [ws, outside],
         ),
       );

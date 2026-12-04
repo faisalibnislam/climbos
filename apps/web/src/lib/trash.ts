@@ -1,4 +1,4 @@
-// What the Trash holds (supabase/migrations/20261226400100_trash.sql) and how it's named. Client-safe.
+// What the Trash holds (supabase/migrations/20261226500400_trash.sql) and how it's named. Client-safe.
 
 export type TrashKind =
   | "company"
@@ -14,7 +14,9 @@ export type TrashKind =
   | "ad_draft"
   | "experiment"
   | "feedback"
-  | "offer";
+  | "offer"
+  | "task"
+  | "interaction";
 
 const NOUNS: Record<TrashKind, [string, string]> = {
   company: ["company", "companies"],
@@ -31,6 +33,8 @@ const NOUNS: Record<TrashKind, [string, string]> = {
   experiment: ["experiment", "experiments"],
   feedback: ["feedback", "feedback"],
   offer: ["offer", "offers"],
+  task: ["task", "tasks"],
+  interaction: ["call or meeting", "calls and meetings"],
 };
 
 /** "1 company", "240 companies". */

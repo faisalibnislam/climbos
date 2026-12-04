@@ -439,7 +439,7 @@ export async function deleteCampaign(fd: FormData): Promise<void> {
   const id = s(fd, "id", 60);
   if (!ws || !UUID.test(id)) return;
   const supabase = await createClient();
-  // Campaigns that never launched, to the Trash for 30 days (migration 20261226400100).
+  // Campaigns that never launched, to the Trash for 30 days (migration 20261226500400).
   const item = await trashOne(supabase, ws.id, "ad_draft", id);
   if (item) redirect(withTrashed(`/app/${ws.slug}/ads`, item));
 }

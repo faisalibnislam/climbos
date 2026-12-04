@@ -4,7 +4,11 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { DetailsList, PageBody, PageHeader, Pill, Section } from "@/components/ui";
 import { must, mustRows } from "@/lib/must";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, currentUser } from "@/lib/supabase/server";
+import { InteractionLine, RecordLogMenu } from "@/components/leads/log-interaction";
+import { TaskItem, TasksCard } from "@/components/leads/tasks";
+import { TASK_COLUMNS, toInteraction, type TaskRow } from "@/lib/tasks";
+import { personName, type Person } from "@/lib/user-settings";
 import { workspaceBySlug } from "@/lib/workspaces";
 import { PageSkeleton } from "../../../page-header";
 import { money, stageLabel } from "../stages";
@@ -36,7 +40,7 @@ async function DealContent({ params }: { params: Promise<{ slug: string; id: str
   const supabase = await createClient();
   const canEdit = ws.role !== "viewer";
   const none = Promise.resolve({ data: [], error: null });
-  const [dealRes, timelineRes, companiesRes, peopleRes] = await Promise.all([
+  const [dealRes, timelineRes, companiesRes, peopleRes, tasksRes, membersRes, me] = await Promise.all([
     supabase
       .from("deals")
       // "*" picks up the close date and next step once those columns exist.
@@ -44,11 +48,19 @@ async function DealContent({ params }: { params: Promise<{ slug: string; id: str
       .eq("workspace_id", ws.id)
       .eq("id", id)
       .maybeSingle(),
-    supabase.from("activities").select("id, kind, title, created_at").eq("workspace_id", ws.id).eq("deal_id", id).order("created_at", { ascending: false }).limit(50),
+    supabase.from("activities").select("id, kind, title, details, actor_id, created_at, edited_at").eq("workspace_id", ws.id).eq("deal_id", id).order("created_at", { ascending: false }).limit(50),
     // The edit form's pickers: viewers can't edit, so they don't download them (A4).
     canEdit ? supabase.from("companies").select("id, name").eq("workspace_id", ws.id).is("removed_at", null).order("name").limit(500) : none,
     canEdit ? supabase.from("contacts").select("id, full_name, email, company_id").eq("workspace_id", ws.id).order("full_name").limit(1000) : none,
+    supabase.from("tasks").select(TASK_COLUMNS).eq("workspace_id", ws.id).eq("deal_id", id).order("created_at", { ascending: false }).limit(50),
+    supabase.rpc("workspace_member_profiles", { ws: ws.id }),
+    currentUser(),
   ]);
+  const tasks = mustRows(tasksRes as unknown as { data: TaskRow[] | null; error: null }, "the deal's tasks") as TaskRow[];
+  const team = new Map(((membersRes.data ?? []) as (Person & { id: string })[]).map((m) => [m.id, personName(m)]));
+  const members = [...team].map(([mid, name]) => ({ id: mid, name }));
+  const isAdmin = ws.role === "owner";
+  const meId = me?.id ?? null;
   const d = must(dealRes, "the deal");
   if (!d) notFound();
   const timeline = mustRows(timelineRes, "the deal's activity");
@@ -72,6 +84,16 @@ async function DealContent({ params }: { params: Promise<{ slug: string; id: str
   const people = (peopleRes.data ?? []) as { id: string; full_name: string | null; email: string | null; company_id: string | null }[];
   if (contact && !people.some((p) => p.id === contact.id)) people.unshift(contact);
   const personOptions = people.map((p) => ({ id: p.id, name: p.full_name || p.email || "Unnamed", company_id: p.company_id }));
+  // Who could have been on a call or at a meeting: the deal's person and the people at its company.
+  const attendeeOptions = personOptions.filter((p) => p.id === contact?.id || (!!company && p.company_id === company.id)).map((p) => ({ id: p.id, name: p.name }));
+  const attendeeNames = Object.fromEntries(attendeeOptions.map((p) => [p.id, p.name]));
+  const taskIds = new Set(tasks.map((t) => t.id));
+  const merged = [
+    ...timeline
+      .filter((a) => !(a.kind === "task" && taskIds.has(((a.details ?? {}) as { task_id?: string }).task_id ?? "")))
+      .map((a) => ({ key: `a${a.id}`, at: a.created_at as string, a, t: null as TaskRow | null })),
+    ...tasks.map((t) => ({ key: `t${t.id}`, at: t.status === "done" && t.done_at ? t.done_at : t.created_at, a: null, t })),
+  ].sort((x, y) => y.at.localeCompare(x.at));
 
   return (
     <>
@@ -82,7 +104,14 @@ async function DealContent({ params }: { params: Promise<{ slug: string; id: str
         ]}
         title={d.title}
         tags={<Pill tone={stageTone(d.stage)}>{stageLabel(d.stage)}</Pill>}
-        actions={canEdit ? <DeleteDealButton slug={slug} id={d.id} title={d.title} /> : null}
+        actions={
+          canEdit ? (
+            <>
+              <RecordLogMenu slug={slug} people={attendeeOptions} preselect={contact ? [contact.id] : []} where={{ dealId: d.id }} members={members} me={meId} taskLinks={{ dealId: d.id }} linkLabel={d.title} />
+              <DeleteDealButton slug={slug} id={d.id} title={d.title} />
+            </>
+          ) : null
+        }
       />
       <PageBody>
         <div className="grid gap-section lg:grid-cols-[minmax(0,1fr)_320px]">
@@ -95,19 +124,42 @@ async function DealContent({ params }: { params: Promise<{ slug: string; id: str
             <Section title="Activity" card flush>
               {canEdit ? <DealNoteForm slug={slug} id={d.id} /> : null}
               <ul>
-                {timeline.map((a) => (
-                  <li key={a.id} className="flex items-start gap-3 border-t border-line px-4 py-2.5 text-ui">
-                    <span className={`mt-1.5 size-1.5 shrink-0 rounded-full ${a.kind === "note" ? "bg-sage" : "bg-leaf"}`} />
-                    <span className="min-w-0 flex-1 whitespace-pre-wrap break-words">{a.kind === "deal.stage" ? `Moved to ${stageLabel(String(a.title).replace(/^Moved to /, ""))}` : a.title}</span>
-                    <span className="shrink-0 text-meta text-fg-2">{when(a.created_at)}</span>
-                  </li>
-                ))}
-                {!timeline.length ? <li className="border-t border-line px-4 py-6 text-center text-ui text-fg-2">Nothing yet. Stage moves and notes show here.</li> : null}
+                {merged.map(({ key, a, t }) => {
+                  if (t) return <TaskItem key={key} slug={slug} task={t} members={members} me={meId} isAdmin={isAdmin} canEdit={canEdit} showLinks={false} />;
+                  if (!a) return null;
+                  const logged = toInteraction(a as Parameters<typeof toInteraction>[0]);
+                  if (logged)
+                    return (
+                      <li key={key} className="flex flex-col gap-0.5 border-t border-line px-4 py-2.5 text-ui">
+                        <InteractionLine
+                          slug={slug}
+                          item={logged}
+                          whoName={logged.who ? (team.get(logged.who) ?? "Someone on the team") : "climbOS"}
+                          names={attendeeNames}
+                          canChange={canEdit && (isAdmin || (!!meId && logged.who === meId))}
+                          people={attendeeOptions}
+                          members={members}
+                          me={meId}
+                        />
+                      </li>
+                    );
+                  return (
+                    <li key={key} className="flex items-start gap-3 border-t border-line px-4 py-2.5 text-ui">
+                      <span className={`mt-1.5 size-1.5 shrink-0 rounded-full ${a.kind === "note" ? "bg-sage" : "bg-leaf"}`} />
+                      <span className="min-w-0 flex-1 whitespace-pre-wrap break-words">{a.kind === "deal.stage" ? `Moved to ${stageLabel(String(a.title).replace(/^Moved to /, ""))}` : a.title}</span>
+                      <span className="shrink-0 text-meta text-fg-2">{when(a.created_at)}</span>
+                    </li>
+                  );
+                })}
+                {!merged.length ? <li className="border-t border-line px-4 py-6 text-center text-ui text-fg-2">Nothing yet. Stage moves, calls, meetings, notes and tasks show here.</li> : null}
               </ul>
             </Section>
           </div>
 
           <div className="flex min-w-0 flex-col gap-section">
+            <Section title="Tasks" card flush>
+              <TasksCard slug={slug} tasks={tasks} members={members} me={meId} isAdmin={isAdmin} canEdit={canEdit} links={{ dealId: d.id }} linkLabel={d.title} />
+            </Section>
             <Section title="Details" card>
               <DetailsList
                 items={[

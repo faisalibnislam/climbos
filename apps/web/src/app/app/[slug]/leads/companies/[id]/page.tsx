@@ -6,7 +6,9 @@ import { Banner, PageBody, PageHeader, Pill, SegmentedLinks } from "@/components
 import { ManualRunButtons } from "@/components/manual-run/manual-run-buttons";
 import { lastRunLine } from "@/lib/manual-run";
 import { LinkTabs } from "@/components/ui/link-tabs";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, currentUser } from "@/lib/supabase/server";
+import { RecordLogMenu } from "@/components/leads/log-interaction";
+import { personName, type Person } from "@/lib/user-settings";
 import { workspaceBySlug } from "@/lib/workspaces";
 import { must, mustRows } from "@/lib/must";
 import { PageSkeleton } from "../../../page-header";
@@ -71,13 +73,16 @@ async function CompanyContent({ params, searchParams }: { params: Params; search
   const group = groupOf(tab);
   const pageParam = Number(Array.isArray(sp.page) ? sp.page[0] : sp.page);
   const page = Number.isFinite(pageParam) && pageParam >= 1 ? Math.min(Math.floor(pageParam), 200) - 1 : 0;
-  const [companyRes, peopleRes, scoresRes, currency] = await Promise.all([
+  const [companyRes, peopleRes, scoresRes, currency, membersRes, me] = await Promise.all([
     supabase.from("companies").select(COMPANY_COLUMNS).eq("id", id).eq("workspace_id", ws.id).maybeSingle(),
     // The header's actions need only names (the Contacts tab reads the rest).
     canEdit ? supabase.from("contacts").select("id, full_name, email").eq("company_id", id).eq("workspace_id", ws.id).order("created_at") : Promise.resolve({ data: [], error: null }),
     supabase.from("company_scores").select("fit, intent, signal, timing, opportunity, band, trend, confidence, topic_ids, explanation, computed_at").eq("company_id", id).eq("workspace_id", ws.id).maybeSingle(),
     // Only the deal form uses the currency, and only editors see it.
     canEdit ? workspaceCurrency(supabase, ws.id) : Promise.resolve("GBP"),
+    // Log a call or meeting, New task: who a follow-up or task can be for.
+    canEdit ? supabase.rpc("workspace_member_profiles", { ws: ws.id }) : Promise.resolve({ data: [], error: null }),
+    canEdit ? currentUser() : Promise.resolve(null),
   ]);
   const c = must(companyRes, "the company") as CompanyRow | null;
   if (!c) notFound();
@@ -98,6 +103,7 @@ async function CompanyContent({ params, searchParams }: { params: Params; search
     domain: c.domain,
   };
   const personOptions = people.map((p) => ({ id: p.id, name: p.full_name || p.email || "Unnamed" }));
+  const members = ((membersRes.data ?? []) as (Person & { id: string })[]).map((m) => ({ id: m.id, name: personName(m) }));
   const base = `/app/${slug}/leads`;
   const props: TabProps = { slug, workspaceId: ws.id, c, canEdit, base };
 
@@ -177,6 +183,8 @@ async function CompanyContent({ params, searchParams }: { params: Params; search
               <>
                 {/* Enrich / Re-enrich and Check buying intent: free sources first, paid lookups as a choice (Owner or Admin). */}
                 <ManualRunButtons slug={slug} target={{ company_ids: [c.id] }} what={c.name} count={1} canPay={ws.role === "owner"} enrichedAt={c.enriched_at} />
+                {/* Log a call or meeting, or add a task (docs/audit-basics-2026-12.md items 6 and 15). */}
+                <RecordLogMenu slug={slug} people={personOptions} where={{ companyId: c.id }} members={members} me={me?.id ?? null} taskLinks={{ companyId: c.id }} linkLabel={c.name} />
                 {/* Create deal, then the ⋯ menu last. */}
                 <CompanyActions slug={slug} company={values} people={personOptions} symbol={currencySymbol(currency)} removed={!!c.removed_at} />
               </>

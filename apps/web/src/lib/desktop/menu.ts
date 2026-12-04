@@ -19,6 +19,7 @@ export const GO_PATHS = {
   "go.forecast": "/forecast",
   "go.insights": "/insights",
   "go.experiments": "/experiments",
+  "go.tasks": "/tasks",
   "go.approvals": "/approvals",
   "go.notifications": "/notifications",
   "go.trash": "/trash",

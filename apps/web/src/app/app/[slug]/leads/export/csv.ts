@@ -2,7 +2,7 @@
 // (route.ts) and the desktop app, which builds the file in the window
 // (route.desktop.ts). It follows the page: the ticked rows, or what the page's
 // filters, list or search show (companies_export / people_export, migration
-// 20261226400200). Anything on the do-not-contact list (by address or whole
+// 20261226500500). Anything on the do-not-contact list (by address or whole
 // domain) is left out, and every person's consent and its source are included
 // so the file can't be mistaken for an opt-in list.
 

@@ -414,7 +414,7 @@ fn is_uuid(s: &str) -> bool {
 }
 
 const UNTOUCHED: &str = "o.status = 'new' and o.assignee is null and coalesce(o.notes, '') = ''
-         and not exists (select 1 from public.opportunity_tasks t where t.opportunity_id = o.id)";
+         and not exists (select 1 from public.tasks t where t.opportunity_id = o.id)";
 
 /// Candidates for the companies given (only those with an opportunity score): (created, updated, local).
 pub async fn generate_opportunities(ctx: &TaskCtx, ws: &str, company_ids: &[String], now: f64) -> Result<(u64, u64, u64), TaskError> {

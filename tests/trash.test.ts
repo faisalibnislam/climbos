@@ -1,4 +1,4 @@
-// Trash and Undo for deletes (supabase/migrations/20261226400100_trash.sql): a delete takes the rows away for real
+// Trash and Undo for deletes (supabase/migrations/20261226500400_trash.sql): a delete takes the rows away for real
 // (so they're gone from every view, count, search and export) and keeps a copy in the Trash for 30 days; restore
 // puts back the rows, everything that cascaded from them and the links that were cleared. Privacy erasure and
 // suppression stay immediate.
@@ -198,6 +198,65 @@ describe("people lists", () => {
     await q(me(), "select * from public.trash_restore($1, $2)", [ws, l.item]);
     expect(await members()).toBe(2);
     expect((await one<{ entity: string }>(svc, "select entity from public.lead_lists where id = $1", [list])).entity).toBe("people");
+  });
+});
+
+describe("tasks and logged calls", () => {
+  const task = async (who: Who, title: string, o: { contact?: string; company?: string; deal?: string } = {}) =>
+    (await one<{ id: string }>(who, "select public.create_task($1, $2, null, null, null, $3, $4, $5) as id", [ws, title, o.contact ?? null, o.company ?? null, o.deal ?? null])).id;
+  const call = async (who: Who, at: string, people: string[], company: string | null = null) =>
+    (await one<{ r: { id: number } }>(who, "select public.log_interaction($1, 'call', $2, null, 'connected', null, $3, $4, null, null) as r", [ws, at, people, company])).r.id;
+  const lastAt = async (table: "contacts" | "companies", id: string) => (await one<{ at: string | null }>(svc, `select last_contacted_at as at from public.${table} where id = $1`, [id])).at;
+  const ago = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString();
+
+  it("a task goes to the Trash by its author or an Owner/Admin and comes back", async () => {
+    const id = await task(me(member), "Ring back");
+    expect((await one<Put>(me(other), "select * from public.trash_put($1, 'task', $2::text[])", [ws, [id]])).trashed).toBe(0);
+    const t = await one<Put>(me(member), "select * from public.trash_put($1, 'task', $2::text[])", [ws, [id]]);
+    expect(t.label).toBe("Ring back");
+    expect(await count("select 1 from public.tasks where id = $1", [id])).toBe(0);
+    await q(me(member), "select * from public.trash_restore($1, $2)", [ws, t.item]);
+    expect(await count("select 1 from public.tasks where id = $1", [id])).toBe(1);
+    // delete_task (the old name) goes to the Trash too.
+    await q(me(), "select public.delete_task($1)", [id]);
+    expect(await count("select 1 from public.trash_items where workspace_id = $1 and kind = 'task'", [ws])).toBe(1);
+  });
+
+  it("a person's, company's or deal's tasks go with it and come back with it", async () => {
+    const co = await idOf("Co 2");
+    const person = (await one<{ id: string }>(svc, "select id from public.contacts where company_id = $1", [co])).id;
+    const deal = (await one<{ id: string }>(svc, "insert into public.deals (workspace_id, title) values ($1, 'Deal T') returning id", [ws])).id;
+    const ids = [await task(me(), "About the person", { contact: person }), await task(me(), "About the company", { company: co }), await task(me(), "About the deal", { deal })];
+    const tasks = () => count("select 1 from public.tasks where id = any ($1::uuid[])", [ids]);
+    const p = await one<Put>(me(), "select * from public.trash_people($1, $2::uuid[])", [ws, [person]]);
+    const c = await one<Put>(me(), "select * from public.trash_companies($1, $2::uuid[])", [ws, [co]]);
+    const d = await one<Put>(me(), "select * from public.trash_put($1, 'deal', $2::text[])", [ws, [deal]]);
+    expect(await tasks()).toBe(0);
+    for (const item of [d.item, c.item, p.item]) await q(me(), "select * from public.trash_restore($1, $2)", [ws, item]);
+    expect(await tasks()).toBe(3);
+  });
+
+  it("a logged call moves Last contacted back when trashed and forward again when restored", async () => {
+    const co = await idOf("Co 3");
+    const person = (await one<{ id: string }>(svc, "select id from public.contacts where company_id = $1", [co])).id;
+    const early = ago(48);
+    const late = ago(1);
+    await call(me(member), early, [person], co);
+    const id = await call(me(member), late, [person], co);
+    expect(new Date((await lastAt("contacts", person))!).toISOString()).toBe(late);
+    // Only its author or an Owner/Admin; notes aren't calls.
+    expect((await one<Put>(me(other), "select * from public.trash_put($1, 'interaction', $2::text[])", [ws, [String(id)]])).trashed).toBe(0);
+    const t = await one<Put>(me(member), "select * from public.trash_put($1, 'interaction', $2::text[])", [ws, [String(id)]]);
+    expect(t.trashed).toBe(1);
+    expect(new Date((await lastAt("contacts", person))!).toISOString()).toBe(early);
+    expect(new Date((await lastAt("companies", co))!).toISOString()).toBe(early);
+    await q(me(member), "select * from public.trash_restore($1, $2)", [ws, t.item]);
+    expect(new Date((await lastAt("contacts", person))!).toISOString()).toBe(late);
+    expect(new Date((await lastAt("companies", co))!).toISOString()).toBe(late);
+    // delete_interaction goes to the Trash too.
+    await q(me(member), "select public.delete_interaction($1)", [id]);
+    expect(new Date((await lastAt("contacts", person))!).toISOString()).toBe(early);
+    expect(await count("select 1 from public.trash_items where workspace_id = $1 and kind = 'interaction'", [ws])).toBe(1);
   });
 });
 

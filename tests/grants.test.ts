@@ -67,7 +67,7 @@ const AUTHENTICATED = [
   "lead_list_counts", "pipeline_board", "pipeline_totals",
   // Remove from Companies or a list, Restore and Undo; add_companies' restore of a removed business (20261226100000).
   "remove_companies", "restore_companies", "remove_from_list", "undo_company_removal", "companies_restore_listed",
-  // Trash and Undo for deletes; exports that follow the page's filters (20261226400100, 20261226400200).
+  // Trash and Undo for deletes; exports that follow the page's filters (20261226500400, 20261226500500).
   "trash_put", "trash_companies", "trash_people", "contact_ids_matching", "trash_list", "trash_restore", "trash_delete_forever",
   "companies_export", "people_export",
   // Understand pages: experiment totals in SQL (20261201011000).
@@ -109,6 +109,8 @@ const AUTHENTICATED = [
   "find_people", "person_contact_state", "set_person_never_contact", "update_person",
   // People lists and the tables' column choice (20261226400000_lists_and_tables.sql).
   "add_people_to_list", "lead_list_people_counts", "remove_people_from_list", "set_my_table_columns", "undo_people_list_removal",
+  // Tasks, and logged calls and meetings (20261226500300_tasks_and_logged_calls.sql).
+  "create_task", "update_task", "set_task_done", "delete_task", "log_interaction", "update_interaction", "delete_interaction",
 ];
 
 const ANON = ["follow_link", "get_published_page", "get_published_page_footer", "record_page_view", "request_demo"];
