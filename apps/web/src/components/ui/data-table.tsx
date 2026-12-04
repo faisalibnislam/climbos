@@ -22,6 +22,8 @@ export type Column<Row> = {
   align?: "left" | "right";
   /** Tailwind width, e.g. "w-32". */
   width?: string;
+  /** The column the rows are sorted by, and which way (aria-sort on its header). */
+  sorted?: "ascending" | "descending";
 };
 
 const HIDE: Record<1 | 2 | 3, string> = { 1: "", 2: "hidden md:table-cell", 3: "hidden xl:table-cell" };
@@ -111,6 +113,7 @@ export function DataTable<Row>({
                 <th
                   key={c.key}
                   scope="col"
+                  aria-sort={c.sorted}
                   className={`px-4 py-2 text-meta font-medium text-fg-2 ${c.align === "right" ? "text-right" : "text-left"} ${HIDE[c.priority ?? 1]} ${c.width ?? ""}`}
                 >
                   {c.header}

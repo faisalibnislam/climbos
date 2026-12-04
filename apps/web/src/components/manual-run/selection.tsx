@@ -68,7 +68,7 @@ export function SelectRow({ scope, id, value, label }: { scope: string; id: stri
 const n = (x: number) => x.toLocaleString("en-GB");
 
 /** Unticks every row in a scope (the bulk menu's "Clear selection"). */
-function clearPicked(scope: string) {
+export function clearPicked(scope: string) {
   const s = storeOf(scope);
   s.picked.clear();
   s.all = false;

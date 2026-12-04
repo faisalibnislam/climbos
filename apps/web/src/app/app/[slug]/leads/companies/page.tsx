@@ -9,21 +9,29 @@ import { IconTarget } from "@/components/icons";
 import { KIND_LABEL, SIGNAL_KINDS, TIER_LABEL, isSignalKind } from "@/lib/intent";
 import {
   COMPANY_FILTER_KEYS,
+  CONTACTED,
+  CONTACTED_LABEL,
   PAGE_SIZE,
   REMOVED_VIEW,
-  decodeCursor,
-  encodeCursor,
+  defaultDir,
+  isContacted,
+  pageLinks,
+  pageOf,
   param,
   readCompanyFilters,
   readCompanySort,
-  sqlCursor,
+  readSortDir,
+  sortChanges,
   sqlFilter,
   withParams,
   type CompanyFilterKey,
   type CompanySort,
   type SavedList,
   type SearchParams,
+  type SortDir,
 } from "@/lib/leads-filters";
+import { ColumnChooser } from "@/components/leads/column-chooser";
+import { LastContacted, Pager, SortHeader, hiddenColumns } from "@/components/leads/table-basics";
 import { must, mustRows } from "@/lib/must";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
@@ -79,12 +87,30 @@ type CompanyRow = {
   hiring: { open_roles?: number; more?: boolean } | null;
   people: number;
   created_at: string;
+  last_contacted_at?: string | null;
   k1: number;
   k2: number;
   total: number;
 };
 
-const SORT_LABEL: Record<CompanySort, string> = { score: "Best score", intent: "Highest intent", priority: "Best fit and intent", new: "Newest" };
+/** The sort menu's words for each sort and direction. */
+function sortLabel(sort: CompanySort, dir: SortDir): string {
+  const down = dir === defaultDir(sort);
+  switch (sort) {
+    case "score":
+      return down ? "Best score" : "Lowest score";
+    case "intent":
+      return down ? "Highest intent" : "Lowest intent";
+    case "priority":
+      return down ? "Best fit and intent" : "Least fit and intent";
+    case "new":
+      return down ? "Newest" : "Oldest";
+    case "name":
+      return down ? "Name, A to Z" : "Name, Z to A";
+    case "contacted":
+      return down ? "Last contacted" : "Longest since contact";
+  }
+}
 
 /** The words on an active filter's tag. */
 function tagText(k: CompanyFilterKey, v: string, topics: ReadonlyMap<string, string> = new Map()): string {
@@ -120,6 +146,8 @@ function tagText(k: CompanyFilterKey, v: string, topics: ReadonlyMap<string, str
         .join(", ");
     case "tech_outdated":
       return v === "eol" ? "A version past its end of life" : "An outdated version";
+    case "contacted":
+      return `Last contacted: ${isContacted(v) ? CONTACTED_LABEL[v].toLowerCase() : v}`;
   }
 }
 
@@ -135,18 +163,24 @@ async function CompaniesContent({ params, searchParams }: { params: Params; sear
   if (!ws) notFound();
   const supabase = await createClient();
   const sort = readCompanySort(sp);
+  const dir = readSortDir(sp, sort);
+  const page = pageOf(sp);
   const listParam = param(sp, "list");
-  const after = decodeCursor(param(sp, "after", 200));
   // Group by topic (stage 2c item 12): the groups instead of the list.
   const byTopic = param(sp, "view") === "topics";
 
   // One round: the lists and the page of companies together. The database applies a list in
   // the address itself (company_search, migration 20261201020000), so nothing waits for the lists.
-  const [listsRes, pageRes, topicsRes] = await Promise.all([
-    supabase.from("lead_lists").select("id, name, kind, filters").eq("workspace_id", ws.id).order("name"),
-    supabase.rpc("company_search", { ws: ws.id, f: sqlFilter(sp), sort, after: sqlCursor(after), lim: byTopic ? 1 : PAGE_SIZE }),
+  // Lists of companies only (lists of people open on People). Paged by offset (?page=), any sort either way
+  // (company_search, migration 20261226400000).
+  const [listsRes, pageRes, topicsRes, settingsRes] = await Promise.all([
+    supabase.from("lead_lists").select("id, name, kind, filters").eq("workspace_id", ws.id).eq("entity", "companies").order("name"),
+    supabase.rpc("company_search", { ws: ws.id, f: sqlFilter(sp), sort, after: null, lim: byTopic ? 1 : PAGE_SIZE, off: byTopic ? 0 : (page - 1) * PAGE_SIZE, dir }),
     supabase.from("topic_clusters").select("id, label, size").eq("workspace_id", ws.id).order("size", { ascending: false }).limit(200),
+    // The columns this person hid (user_settings.table_columns).
+    supabase.from("user_settings").select("table_columns").maybeSingle(),
   ]);
+  const hidden = hiddenColumns((settingsRes.data as { table_columns?: unknown } | null)?.table_columns, "companies");
   const topicOptions = ((topicsRes.data ?? []) as { id: string; label: string; size: number }[]).filter((t) => t.size > 0);
   const topicNames = new Map(topicOptions.map((t) => [t.id, t.label]));
   const lists = mustRows(listsRes, "lists") as SavedList[];
@@ -178,12 +212,18 @@ async function CompaniesContent({ params, searchParams }: { params: Params; sear
   const base = `/app/${slug}/leads/companies`;
   const query = new URLSearchParams(pairsOf(sp)).toString();
   const filtered = Object.keys(filters).length > 0 || !!activeList || removedView;
-  const nextHref = rows.length === PAGE_SIZE && total > PAGE_SIZE ? withParams(base, sp, { after: encodeCursor(rows.at(-1)!) }) : null;
+  const pager = pageLinks(base, sp, page, total);
+  // Every change but paging goes back to page 1 (and drops the old keyset cursor).
+  const at = (changes: Record<string, string | null>) => withParams(base, sp, { page: null, after: null, ...changes });
+  const sortHead = (key: CompanySort, label: string) => (
+    <SortHeader label={label} active={sort === key} dir={dir} href={at(sortChanges(key, sort === key ? (dir === "asc" ? "desc" : "asc") : defaultDir(key), "score"))} />
+  );
 
   // The params the search and the filters popover keep when they change.
   const keepForFilters: [string, string][] = [
     ["q", own.q ?? ""],
     ["sort", param(sp, "sort")],
+    ["dir", param(sp, "dir")],
     ["list", listParam],
   ];
   const filterCount = COMPANY_FILTER_KEYS.filter((k) => k !== "q" && own[k]).length;
@@ -192,10 +232,10 @@ async function CompaniesContent({ params, searchParams }: { params: Params; sear
     { href: withParams(base, {}, { view: "topics" }), label: "Group by topic", active: byTopic },
   ];
 
-  const columns: Column<CompanyRow>[] = [
+  const allColumns: Column<CompanyRow>[] = [
     {
       key: "company",
-      header: "Company",
+      header: sortHead("name", "Company"),
       cell: (c) => {
         const sub = [c.category, c.city].filter(Boolean).join(", ");
         return (
@@ -220,7 +260,7 @@ async function CompaniesContent({ params, searchParams }: { params: Params; sear
     },
     {
       key: "score",
-      header: "Score",
+      header: sortHead("score", "Score"),
       width: "w-24",
       cell: (c) =>
         c.fit_score === null ? null : (
@@ -229,7 +269,7 @@ async function CompaniesContent({ params, searchParams }: { params: Params; sear
           </Pill>
         ),
     },
-    { key: "intent", header: "Intent", width: "w-28", cell: (c) => <IntentBandBadge band={c.intent_band} score={c.intent_value} reasons={c.intent_why} fallback={{ score: c.intent_score, reasons: c.intent_reasons }} /> },
+    { key: "intent", header: sortHead("intent", "Intent"), width: "w-28", cell: (c) => <IntentBandBadge band={c.intent_band} score={c.intent_value} reasons={c.intent_why} fallback={{ score: c.intent_score, reasons: c.intent_reasons }} /> },
     {
       key: "contact",
       header: "Contact",
@@ -265,6 +305,13 @@ async function CompaniesContent({ params, searchParams }: { params: Params; sear
       cell: (c) => (c.people ? n(c.people) : c.enriched_at ? "0" : <span className="text-meta text-fg-2">Not yet</span>),
     },
     {
+      key: "contacted",
+      header: sortHead("contacted", "Last contacted"),
+      width: "w-36",
+      priority: 2,
+      cell: (c) => <LastContacted at={c.last_contacted_at} />,
+    },
+    {
       key: "tools",
       header: "Tools",
       priority: 3,
@@ -279,13 +326,24 @@ async function CompaniesContent({ params, searchParams }: { params: Params; sear
     },
   ];
 
+  // The sorted column's header says so (aria-sort).
+  const sortedKey: Record<string, CompanySort> = { company: "name", score: "score", intent: "intent", contacted: "contacted" };
+  const columns = allColumns
+    .filter((c) => c.key === "company" || !hidden.includes(c.key))
+    .map((c) => (sortedKey[c.key] === sort ? { ...c, sorted: dir === "asc" ? ("ascending" as const) : ("descending" as const) } : c));
   const listItems = [
-    { label: "All companies", href: withParams(base, sp, { list: null }), active: !activeList && !removedView },
-    ...lists.map((l) => ({ label: l.name, hint: l.kind === "filter" ? "Updates itself" : "Picked", href: withParams(base, sp, { list: l.id }), active: activeList?.id === l.id })),
+    { label: "All companies", href: at({ list: null }), active: !activeList && !removedView },
+    ...lists.map((l) => ({ label: l.name, hint: l.kind === "filter" ? "Updates itself" : "Picked", href: at({ list: l.id }), active: activeList?.id === l.id })),
     { label: "", separator: true },
-    { label: "Removed", hint: "To restore", href: withParams(base, sp, { list: REMOVED_VIEW }), active: removedView },
+    { label: "Removed", hint: "To restore", href: at({ list: REMOVED_VIEW }), active: removedView },
   ];
-  const sortItems = (Object.keys(SORT_LABEL) as CompanySort[]).map((s) => ({ label: SORT_LABEL[s], href: withParams(base, sp, { sort: s === "score" ? null : s }), active: s === sort }));
+  const sortItems = (["score", "intent", "priority", "new", "name", "contacted"] as const).flatMap((s) => {
+    const other: SortDir = defaultDir(s) === "asc" ? "desc" : "asc";
+    return [
+      { label: sortLabel(s, defaultDir(s)), href: at(sortChanges(s, defaultDir(s), "score")), active: sort === s && dir === defaultDir(s) },
+      ...(s === "contacted" ? [{ label: sortLabel(s, other), href: at(sortChanges(s, other, "score")), active: sort === s && dir === other }] : []),
+    ];
+  });
   const moreItems = [
     { label: "Export companies", href: `/app/${slug}/leads/export?kind=companies`, download: true },
     { label: "Export people", href: `/app/${slug}/leads/export?kind=people`, download: true },
@@ -298,7 +356,7 @@ async function CompaniesContent({ params, searchParams }: { params: Params; sear
     // A filter that comes from the saved list (not the address) clears by leaving the list.
     const fromList = !own[k];
     return (
-      <FilterTag key={k} clearHref={fromList ? withParams(base, sp, { list: null }) : withParams(base, sp, { [k]: null })} label={`Remove filter: ${tagText(k, filters[k]!, topicNames)}`}>
+      <FilterTag key={k} clearHref={fromList ? at({ list: null }) : at({ [k]: null })} label={`Remove filter: ${tagText(k, filters[k]!, topicNames)}`}>
         {tagText(k, filters[k]!, topicNames)}
       </FilterTag>
     );
@@ -386,15 +444,19 @@ async function CompaniesContent({ params, searchParams }: { params: Params; sear
                     ]}
                   />
                 </Field>
+                <Field label="Last contacted">
+                  <Select name="contacted" defaultValue={own.contacted ?? ""} options={[{ value: "", label: "Any time" }, ...CONTACTED.map((c) => ({ value: c, label: CONTACTED_LABEL[c] }))]} />
+                </Field>
                 <TechFilterFields slug={slug} initial={{ tech_any: own.tech_any, tech_all: own.tech_all, tech_none: own.tech_none, tech_missing: own.tech_missing, tech_outdated: own.tech_outdated }} />
               </FiltersPopover>
             </>
           }
-          sort={<LinkMenu label={SORT_LABEL[sort]} items={sortItems} align="end" />}
+          sort={<LinkMenu label={sortLabel(sort, dir)} items={sortItems} align="end" />}
           actions={
             <>
+              <ColumnChooser table="companies" hidden={hidden} />
               {/* On the first run the empty state carries the one primary button. */}
-              {canEdit ? <AddCompaniesMenu slug={slug} primary={rows.length > 0 || filtered || !!after} /> : null}
+              {canEdit ? <AddCompaniesMenu slug={slug} primary={rows.length > 0 || filtered || page > 1} /> : null}
               {/* climbOS for Mac: the list through the Mac's Share menu (File › Share… presses it). */}
               <ShareLeadsButton slug={slug} />
               <LinkMenu label="" ariaLabel="More company actions" icon={<MoreGlyph />} items={moreItems} align="end" />
@@ -422,14 +484,14 @@ async function CompaniesContent({ params, searchParams }: { params: Params; sear
           selection={canEdit ? { header: <SelectAll />, cell: (c) => <RowCheck id={c.id} label={c.name} /> } : undefined}
           actions={(c) => <CompanyRowMenu slug={slug} id={c.id} name={c.name} enriched={!!c.enriched_at} canEdit={canEdit} canPay={ws.role === "owner"} email={c.email} phone={c.phone} website={c.website ?? c.domain} view={view} />}
           empty={
-            after ? (
+            page > 1 ? (
               <EmptyState
                 kind="no-results"
                 icon={<IconTarget />}
                 title="That's everyone"
                 body="There are no more companies after this page."
                 action={
-                  <Link href={withParams(base, sp, {})} className={buttonClass("secondary")}>
+                  <Link href={at({})} className={buttonClass("secondary")}>
                     Back to the first page
                   </Link>
                 }
@@ -473,22 +535,7 @@ async function CompaniesContent({ params, searchParams }: { params: Params; sear
               />
             )
           }
-          footer={
-            after || nextHref ? (
-              <>
-                {after ? (
-                  <Link href={withParams(base, sp, {})} className={buttonClass("secondary", "sm")}>
-                    First page
-                  </Link>
-                ) : null}
-                {nextHref ? (
-                  <Link href={nextHref} className={buttonClass("secondary", "sm")}>
-                    Next page
-                  </Link>
-                ) : null}
-              </>
-            ) : null
-          }
+          footer={rows.length ? <Pager links={pager} /> : null}
         />
       </div>
       {canEdit && rows.length ? (
