@@ -277,7 +277,7 @@ export function SidebarFrame({
           // Following a link closes the sheet.
           if (mobile && (e.target as Element).closest("a")) setOpen(false);
         }}
-        className={`fixed inset-y-0 left-0 z-50 grid w-72 max-w-[85vw] gap-x-0.5 gap-y-4 overflow-y-auto bg-shell py-4 shadow-lg transition-transform ease-drawer md:sticky md:top-0 md:z-auto md:h-dvh md:max-w-none md:translate-x-0 md:overflow-visible md:shadow-none md:transition-none ${
+        className={`fixed inset-y-0 left-0 z-50 grid w-72 max-w-[85vw] gap-x-0.5 gap-y-4 overflow-y-auto bg-shell py-4 shadow-lg transition-transform ease-drawer md:sticky md:top-0 md:z-40 md:h-dvh md:max-w-none md:translate-x-0 md:overflow-visible md:shadow-none md:transition-none ${
           open ? "translate-x-0 duration-(--dur-sheet)" : "-translate-x-full duration-(--dur-sheet-out)"
         } ${compact ? `${COMPACT_GRID} px-3 md:w-14 md:px-2` : `${FULL_GRID} px-3 md:w-56 xl:w-60`}`}
       >
