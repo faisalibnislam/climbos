@@ -23,7 +23,24 @@ let shared: ReturnType<typeof Toast.createToastManager> | null = null;
 function useManagerOnce() {
   shared ??= Toast.createToastManager();
   const manager = shared;
-  useEffect(() => attachToastHost((t: ToastInput) => manager.add(t)), [manager]);
+  useEffect(
+    () =>
+      attachToastHost(({ action, ...t }: ToastInput) => {
+        const id: string = manager.add({
+          ...t,
+          actionProps: action
+            ? {
+                children: action.label,
+                onClick: () => {
+                  manager.close(id);
+                  action.onClick();
+                },
+              }
+            : undefined,
+        });
+      }),
+    [manager],
+  );
   return manager;
 }
 
@@ -40,6 +57,9 @@ function ToastList() {
         <Toast.Title className="text-ui font-medium leading-snug" />
         <Toast.Description className="text-xs leading-snug text-fg-2 empty:hidden" />
       </div>
+      {t.actionProps ? (
+        <Toast.Action className="-my-0.5 h-6 shrink-0 rounded-chip px-2 text-ui font-medium text-sage hover:bg-hover" />
+      ) : null}
       <Toast.Close aria-label="Dismiss" className="absolute right-1.5 top-1.5 grid size-6 place-items-center rounded-chip text-fg-3 hover:bg-hover hover:text-fg">
         <IconX className="size-3.5" />
       </Toast.Close>

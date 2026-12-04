@@ -66,6 +66,8 @@ climbOS is an open-source growth and marketing stack for small businesses, run a
 
 ## Current state
 
+**`co-remove` (2026-12-04, not merged):** the owner asked for "a way to remove companies from the list (no delete, just remove from the list)". Leads › Companies now has, in the bulk bar, its right-click menu and the row "⋯" menu, the view's removal: **Remove from list** on a hand-picked list (membership only), **Remove from Companies** on All companies and saved filters, and **Restore** in the new **Removed** view (list switcher, `?list=removed`). The company page shows a Removed note with Restore and has Remove/Restore in its ⋯ menu. Works with Select all N matching; no confirm; the result toast has Undo (`toast(…, { action })`, Base UI `Toast.Action`). Migration `20261226100000_company_remove.sql`: `companies.removed_at/removed_by` (guarded: only the functions write them), `company_removals` batches for Undo (kept 7 days), `remove_companies`, `restore_companies`, `remove_from_list`, `undo_company_removal`; `companies_matching()` leaves removed companies out (so the page, list views, `lead_list_counts`, all-matching runs), and `search_workspace`, `signal_search`, `intent_search`, `opportunity_search`, `intel_overview` skip them; the pipeline company pickers, quick add, Similar companies, the plan facts count and prospects, and the engine's meaning search too. **Adding it again restores it** when a person does it: a company with the same domain (map/Find, import, Add company via `restoreRemovedByDomain`), a map business without a website (name + listing or address, `companies_restore_listed` from `add_companies`), and a person added at the company (import, Directory). Background work (no signed-in person) and plan runs (their "existing" check counts removed companies) never restore and never duplicate. Actions in `company-remove-actions.ts` (desktop: as is). Tests: `tests/company_remove.test.ts`, `company-remove-actions.test.ts`, `leads/companies/remove.test.tsx`.
+
 **After 1.5.07 (2026-12-04, not released):** the owner asked to make the Directory the first choice on Leads › Find. The tiles live in `leads/source-tiles.tsx` (Directory first, then Map listings, Raised money, Import a CSV) and show on Find and on the Directory page. Plain `/leads` redirects to `/leads/directory` when the Directory is on; Map listings is `?find=map`, and `?find=funding` and a notification's `?request=` stay on Find.
 
 **1.5.07 (2026-12-04, released, build 17):** the owner asked for "all 4" speed-ups, "full speed for jobs I start".
@@ -878,6 +880,7 @@ Accounts: Supabase organisation climbOS (Free plan). Google Cloud project `climb
 
 - **In flight (2026-12-04):** branches `dir-ai` (local-AI Directory lead finding: suggested searches, fit order with reachable first, Can reach filter, gate), `co-remove` (remove companies from Companies/lists, Restore, Undo), `basics-outreach` (audit items 10–12), `basics-people` (audit items 1, 2, 14). Merge each into native/1.5 after review and full checks.
 - **Queued, owner-approved:** the rest of `docs/audit-basics-2026-12.md` in waves. Wave 2: undo/trash for deletes (4), bulk delete/export on Companies/People and export following filters (3, 7), people lists (5), table basics (13). Wave 3: owners (8), tags and lead status (9), tasks and reminders (6), call/meeting logging (15). Then Directory search speed on slower Macs: page first then counts, facet counts only for open groups and in one scan, sample-based estimated totals on small Macs, cached searches and next-page prefetch, concurrency fitted to the Mac; measure at 4 threads / 8 GB before and after.
+- **`co-remove`:** review and merge into `native/1.5`. On climbOS Dev: tick companies on a hand-picked list and Remove from list (toast, Undo); Remove from Companies on All companies with Select all N matching (counts and list sizes drop at once, Undo); the Removed view and Restore; add a removed company again from Find and from Add company. Open question for the owner: outreach audiences still include removed companies that are in a campaign's list (not changed).
 
 - **After 1.5.07** (released 2026-12-04): time the next big import's "write a version" step on the owner's Mac against 11m25s for 137.4M people, and watch free disk while it runs (intermediates about 1.6x their zstd size).
 
@@ -1062,6 +1065,8 @@ Still to build:
 - Check every `// verify:` mark (Polar, Meta/Google Ads, social networks, Livoform) against live docs before turning each on.
 
 ## Change log
+
+- 2026-12-04 (co-remove): Remove from list, Remove from Companies, Removed view with Restore, Undo toasts; `companies.removed_at` (20261226100000) hidden from views, counts, search and suggestions; re-adding by a person restores.
 
 - 2026-12-04: Directory first on Leads › Find (`source-tiles.tsx`, redirect in `leads/page.tsx`, tiles on the Directory page).
 

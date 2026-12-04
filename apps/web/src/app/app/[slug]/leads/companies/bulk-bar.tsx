@@ -10,6 +10,9 @@ import { buttonClass, layerClass, triggerCollision, popupClass } from "@/compone
 import { IconChevronDown } from "@/components/icons";
 import { ManualRunButtons } from "@/components/manual-run/manual-run-buttons";
 import { publishAssistantSelection } from "@/lib/assistant/page-context";
+import { ProgressBar } from "@/components/progress";
+import { useSlow } from "@/lib/use-slow";
+import { removeStage, useRemoveAction, type CompaniesView } from "./remove-actions";
 
 export const BULK_FORM = "bulk-companies";
 
@@ -122,6 +125,7 @@ export function BulkBar({
   total,
   query,
   lists,
+  view = { kind: "all" },
   canPay = false,
 }: {
   slug: string;
@@ -133,6 +137,8 @@ export function BulkBar({
   query: string;
   /** Hand-picked lists to add to. */
   lists: string[];
+  /** The view on screen: its removal is "Remove from list", "Remove from Companies" or "Restore". */
+  view?: CompaniesView;
 }) {
   const [listOpen, setListOpen] = useState(false);
   // The result last closed with "Close", so the bar can go once you've read it.
@@ -145,6 +151,8 @@ export function BulkBar({
       if (!s?.error) setListOpen(false);
     },
   });
+  const remove = useRemoveAction(slug, view);
+  const removeSlow = useSlow(remove.pending);
   useSelection();
   // New filters or another page: start the selection again.
   useEffect(() => clear(), [query]);
@@ -152,7 +160,9 @@ export function BulkBar({
   const count = all ? total : picked.size;
   const pageAll = !all && rows.size > 0 && picked.size === rows.size;
   const fresh = !!state && state !== dismissed;
-  const showing = count > 0 || pending || fresh;
+  const showing = count > 0 || pending || fresh || remove.pending;
+  // Ticked rows, or every company the filters match; the selection clears once they've gone.
+  const runRemove = () => remove.run(all ? { query } : { ids: [...picked] }, (r) => !r.error && clear());
   if (!showing) return <form id={BULK_FORM} {...form} hidden />;
 
   return (
@@ -203,6 +213,7 @@ export function BulkBar({
                     after: (
                       <>
                         <MenuItem onClick={() => setTimeout(() => setListOpen(true), 0)}>Add to list…</MenuItem>
+                        <MenuItem onClick={runRemove} disabled={remove.pending}>{remove.label}</MenuItem>
                         <MenuItem onClick={clear}>Clear selection</MenuItem>
                       </>
                     ),
@@ -241,6 +252,9 @@ export function BulkBar({
                     </Popover.Positioner>
                   </Popover.Portal>
                 </Popover.Root>
+                <Button type="button" size="sm" variant="secondary" onClick={runRemove} pending={remove.pending} disabled={remove.pending}>
+                  {remove.label}
+                </Button>
                 <Button type="button" size="sm" variant="ghost" onClick={clear}>
                   Clear
                 </Button>
@@ -252,6 +266,12 @@ export function BulkBar({
             )}
           </div>
         </div>
+        {remove.pending && removeSlow ? (
+          <div className="flex flex-col gap-1.5" aria-live="polite">
+            <ProgressBar label={removeStage(remove.kind)} />
+            <p className="text-meta text-fg-2">{removeStage(remove.kind)}…</p>
+          </div>
+        ) : null}
         {state && !state.error ? <FormMessage state={state} /> : null}
       </form>
     </div>

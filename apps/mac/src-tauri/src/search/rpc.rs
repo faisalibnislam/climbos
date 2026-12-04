@@ -332,7 +332,7 @@ impl Search {
             return Ok(vec![]);
         }
         let ids: Vec<&str> = top.iter().map(|(i, _)| c.ids[*i].as_str()).collect();
-        let names = db.query(sr, claims, "select id, name, domain from public.companies where workspace_id = $1 and id = any($2::uuid[])", vec![json!(ws), json!(ids)]).await?;
+        let names = db.query(sr, claims, "select id, name, domain from public.companies where workspace_id = $1 and id = any($2::uuid[]) and removed_at is null", vec![json!(ws), json!(ids)]).await?;
         let by_id: HashMap<String, &Value> = names.iter().map(|n| (js::string(Some(&n["id"])), n)).collect();
         Ok(top
             .iter()

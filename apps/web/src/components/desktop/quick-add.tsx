@@ -45,7 +45,7 @@ async function searchLeads(slug: string, q: string): Promise<Found[]> {
   if (!ws) return [];
   const like = `%${term}%`;
   const [companies, people] = await Promise.all([
-    db.from("companies").select("id, name, domain").eq("workspace_id", ws.id).or(`name.ilike.${like},domain.ilike.${like}`).order("name").limit(6),
+    db.from("companies").select("id, name, domain").eq("workspace_id", ws.id).is("removed_at", null).or(`name.ilike.${like},domain.ilike.${like}`).order("name").limit(6),
     db.from("contacts").select("id, full_name, email, role, company_id").eq("workspace_id", ws.id).or(`full_name.ilike.${like},email.ilike.${like}`).limit(6),
   ]);
   const out: Found[] = [];

@@ -46,7 +46,7 @@ async function DealContent({ params }: { params: Promise<{ slug: string; id: str
       .maybeSingle(),
     supabase.from("activities").select("id, kind, title, created_at").eq("workspace_id", ws.id).eq("deal_id", id).order("created_at", { ascending: false }).limit(50),
     // The edit form's pickers: viewers can't edit, so they don't download them (A4).
-    canEdit ? supabase.from("companies").select("id, name").eq("workspace_id", ws.id).order("name").limit(500) : none,
+    canEdit ? supabase.from("companies").select("id, name").eq("workspace_id", ws.id).is("removed_at", null).order("name").limit(500) : none,
     canEdit ? supabase.from("contacts").select("id, full_name, email, company_id").eq("workspace_id", ws.id).order("full_name").limit(1000) : none,
   ]);
   const d = must(dealRes, "the deal");

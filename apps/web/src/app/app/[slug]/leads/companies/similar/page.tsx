@@ -80,7 +80,7 @@ async function Content({ params, searchParams }: { params: Params; searchParams:
   const res = await supabase.rpc("climbos_similar_companies", { ws: ws.id, seeds, lim: LIMIT });
   const hits = (res.error ? [] : ((res.data ?? []) as { id: string; score: number; seed: string }[])) ?? [];
   const details = hits.length
-    ? (((await supabase.from("companies").select("id, name, category, city, fit_score").eq("workspace_id", ws.id).in("id", hits.map((h) => h.id))).data ?? []) as Omit<Row, "score" | "seed">[])
+    ? (((await supabase.from("companies").select("id, name, category, city, fit_score").eq("workspace_id", ws.id).is("removed_at", null).in("id", hits.map((h) => h.id))).data ?? []) as Omit<Row, "score" | "seed">[])
     : [];
   const byId = new Map(details.map((d) => [d.id, d]));
   const rows: Row[] = hits.flatMap((h) => {

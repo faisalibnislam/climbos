@@ -65,6 +65,8 @@ const AUTHENTICATED = [
   // the atomic company delete and the cheap duplicates check (20261201020000).
   "add_companies_to_list", "company_ids_matching", "company_search", "contact_filter_counts", "contact_search", "delete_company", "has_duplicates",
   "lead_list_counts", "pipeline_board", "pipeline_totals",
+  // Remove from Companies or a list, Restore and Undo; add_companies' restore of a removed business (20261226100000).
+  "remove_companies", "restore_companies", "remove_from_list", "undo_company_removal", "companies_restore_listed",
   // Understand pages: experiment totals in SQL (20261201011000).
   "experiment_totals", "experiment_unit_totals",
   // Outreach engine (20261130260000 onwards).

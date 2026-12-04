@@ -9,6 +9,7 @@ import { workspaceRateHit } from "@/lib/rate-limit";
 import { createClient, currentUser } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 import type { FormState } from "./actions";
+import { restoreRemovedByDomain } from "@/lib/company-readd";
 
 /** Inline search: the results. Worker search: the job request to follow (its result has the same companies). */
 export type FoundState =
@@ -147,6 +148,14 @@ export async function addCompany(_: FormState, fd: FormData): Promise<FormState>
     })
     .select("id")
     .single();
+  if (error?.code === "23505") {
+    // The same website was removed from Companies: adding it again brings it back.
+    const back = await restoreRemovedByDomain(supabase, r.ws.id, domainOf(website));
+    if (back) {
+      refresh();
+      return { ok: `Restored ${back.name} to Companies`, link: `/app/${r.ws.slug}/leads/companies/${back.id}` };
+    }
+  }
   if (error) return { error: error.code === "23505" ? "That company is already in your leads." : "We couldn't add the company." };
   refresh();
   return { ok: `Added ${name}`, link: `/app/${r.ws.slug}/leads/companies/${data.id}` };
