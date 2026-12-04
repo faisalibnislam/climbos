@@ -707,7 +707,7 @@ mod tests {
         .unwrap();
         assert_eq!(d.applied(), ("256MB".into(), 2));
         d.heavy(|| {
-            assert_eq!(d.applied(), ("12GB".into(), 16));
+            assert_eq!(d.applied(), ("20GB".into(), 16));
             let limit = d.limit_threads(4);
             assert_eq!(d.applied().1, 4);
             drop(limit);

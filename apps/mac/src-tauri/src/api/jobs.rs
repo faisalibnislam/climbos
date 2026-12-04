@@ -515,6 +515,8 @@ impl Runner {
             let t0 = Instant::now();
             // Work the person started keeps macOS from napping the app until it ends (crate::activity).
             let awake = crate::activity::Activity::for_job(&kind);
+            // And runs at full speed while it lasts, even while the Mac is in use (boost::BoostGovernor::started).
+            let full = crate::activity::keeps_awake(&kind).then(|| climbos_directory::boost::governor().started());
             let out = match task {
                 // Its own task, so a panic is a failed run rather than a stuck one.
                 Some(f) => match tauri::async_runtime::spawn(f(job)).await {
@@ -523,6 +525,7 @@ impl Runner {
                 },
                 None => Err(format!("No task named {kind}")),
             };
+            drop(full);
             drop(awake);
             // Let go after a cancel: the job was handed back; a late finish mustn't touch it.
             if !detached.load(Ordering::SeqCst) {

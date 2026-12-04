@@ -5,10 +5,13 @@
 //! apply now.
 //!
 //! - `decide_boost` / `limits_for` / `profile_for`: plain functions (cores, memory, power, idle time -> limits).
+//! - Jobs the person started (owner, 2026-12-04) run at full speed even while the Mac is in use or on battery:
+//!   `started()` (taken by the job runner, api/jobs.rs) gives `limits_for_started` (every core but four, boost memory)
+//!   unless Low Power Mode is on or the Mac is hot; an idle, plugged-in Mac still gets the full boost.
 //! - `BoostGovernor`: holds the current profile while heavy jobs run. The Directory's DuckDB holds it during heavy jobs
 //!   (local::duckdb); it reads the Mac's state again every 15 s (every 5 s while boosted), and at once when told someone
 //!   touched the Mac (`input()`, which the shell's idle monitor in compute.rs calls).
-//! - `StepTime`: "merge 12.3M rows in 4m12s (boost: 16 threads, 12 GB)" lines for climbOS's log.
+//! - `StepTime`: "merge 12.3M rows in 4m12s (boost: 16 threads, 20 GB)" lines for climbOS's log.
 //!
 //! Boost never changes how work is split into batches: batch sizes and partition budgets are still worked out from the
 //! everyday caps, so dropping back in the middle of a step is always safe. It adds threads, and memory room before
@@ -154,12 +157,48 @@ pub fn limits_for(m: Machine, boost: bool) -> Limits {
         profile: Profile::Boost,
         // A couple of cores stay free for the interface; at most 16 (each thread keeps Parquet buffers outside the cap).
         duck_threads: everyday.duck_threads.max(cores.saturating_sub(2).clamp(1, 16)),
-        // A quarter of memory, at most 16 GB, never below the everyday cap.
-        duck_memory: everyday.duck_memory.max((m.memory / GB / 4).min(16) * GB),
+        // Five twelfths of memory (20 GB on a 48 GB Mac), at most 24 GB, never below the everyday cap.
+        duck_memory: everyday.duck_memory.max((m.memory / GB * 5 / 12).min(24) * GB),
         model_threads: everyday.model_threads.max((cores / 2).clamp(1, 8)),
         index_threads: everyday.index_threads.max((cores / 2).clamp(1, 8)),
         index_memory: 512 * MB,
     }
+}
+
+/// Limits for a job the person started (activity::PERSON_STARTED_KINDS) while they may be using the Mac: boost
+/// memory and model threads, and every core but four for DuckDB (14 on an 18-core Mac), so the interface stays smooth.
+pub fn limits_for_started(m: Machine) -> Limits {
+    let (e, b) = (limits_for(m, false), limits_for(m, true));
+    Limits { duck_threads: e.duck_threads.max(m.cores.max(1).saturating_sub(4).clamp(1, 16)), ..b }
+}
+
+/// Whether a job the person started may run at full speed now (the owner's decision, 2026-12-04: even while the Mac is
+/// in use or on battery). Only Low Power Mode, heat or a small Mac keep it on everyday limits.
+pub fn decide_started(m: Machine, c: Option<Conditions>) -> (bool, String) {
+    let no = |why: &str| (false, why.to_string());
+    if m.memory < BOOST_MIN_MEMORY {
+        return no("this Mac has less than 16 GB of memory");
+    }
+    if let Some(c) = c {
+        if c.low_power {
+            return no("Low Power Mode is on");
+        }
+        if matches!(c.thermal, Thermal::Serious | Thermal::Critical) {
+            return no("the Mac is running hot");
+        }
+    }
+    (true, "you started this job, so it runs at full speed".to_string())
+}
+
+/// The limits for a heavy job now: an idle, plugged-in Mac boosts fully; otherwise a job the person started still runs
+/// at full speed (`limits_for_started`); anything else stays everyday.
+pub fn profile_for_job(m: Machine, c: Option<Conditions>, idle_ms: u64, started: bool) -> (Limits, String) {
+    let (boost, why) = decide_boost(m, c, idle_ms);
+    if boost || !started {
+        return (limits_for(m, boost), why);
+    }
+    let (go, why) = decide_started(m, c);
+    (if go { limits_for_started(m) } else { limits_for(m, false) }, why)
 }
 
 /// Whether to boost now, and why (or why not) in plain words. Anything that can't be read counts as "don't".
@@ -210,7 +249,7 @@ pub fn bytes_text(b: u64) -> String {
     }
 }
 
-/// "DuckDB 16 threads, 12 GB; AI models 8 threads; keyword index 8 threads, 512 MB".
+/// "DuckDB 16 threads, 20 GB; AI models 8 threads; keyword index 8 threads, 512 MB".
 pub fn limits_text(l: &Limits) -> String {
     format!(
         "DuckDB {} threads, {}; AI models {} threads; keyword index {} threads, {}",
@@ -331,6 +370,8 @@ struct State {
     limits: Limits,
     wiring: Option<BoostWiring>,
     holds: u64,
+    /// Holds taken for jobs the person started (`started()`); also counted in `holds`.
+    started: u64,
     listeners: HashMap<u64, Listener>,
     /// When each profile started (the last few hundred changes), for "boost for 3m of it" in the step log.
     history: Vec<(u64, Limits)>,
@@ -377,6 +418,7 @@ impl BoostGovernor {
                 limits,
                 wiring: None,
                 holds: 0,
+                started: 0,
                 listeners: HashMap::new(),
                 history: vec![(now, limits)],
                 last_why: String::new(),
@@ -439,21 +481,21 @@ impl BoostGovernor {
     /// Reads the Mac's state now and switches when the decision changed.
     pub fn check(&self) -> Limits {
         let _turn = self.0.serial.lock().unwrap_or_else(|e| e.into_inner());
-        let (holds, wiring) = {
+        let (holds, started, wiring) = {
             let s = self.0.state.lock().unwrap();
-            (s.holds, s.wiring.clone())
+            (s.holds, s.started > 0, s.wiring.clone())
         };
-        let Some(w) = wiring.filter(|_| holds > 0) else {
+        if holds == 0 || (wiring.is_none() && !started) {
             let why = if holds == 0 { "no heavy job is running" } else { "the Mac's state can't be read here" };
             self.set(self.everyday(), why);
             return self.current();
-        };
-        let c = (w.read)();
+        }
+        let c = wiring.and_then(|w| (w.read)());
         // Released while reading: stays everyday.
         if self.0.state.lock().unwrap().holds == 0 {
             return self.current();
         }
-        let (limits, why) = profile_for(self.0.machine, c, self.0.o.idle_ms.unwrap_or(BOOST_IDLE_MS));
+        let (limits, why) = profile_for_job(self.0.machine, c, self.0.o.idle_ms.unwrap_or(BOOST_IDLE_MS), started);
         self.set(limits, &why);
         self.current()
     }
@@ -476,11 +518,20 @@ impl BoostGovernor {
         total
     }
 
-    /// "boost: 16 threads, 12 GB", "everyday: 8 threads, 6 GB", or "boost for 3m10s of it: ...; else ..." since `since`.
+    /// "boost: 16 threads, 20 GB", "everyday: 8 threads, 6 GB", or "boost for 3m10s of it: ...; else ..." since `since`.
     pub fn describe(&self, since: u64, until: u64) -> String {
-        let b = limits_for(self.0.machine, true);
         let e = limits_for(self.0.machine, false);
         let boosted = self.boosted_ms(since, until);
+        // The boost limits last used in the span (an idle boost, or a started job's full speed).
+        let b = {
+            let s = self.0.state.lock().unwrap();
+            let h = &s.history;
+            (0..h.len())
+                .rev()
+                .find(|&i| h[i].1.profile == Profile::Boost && h[i].0 < until && h.get(i + 1).map(|n| n.0).unwrap_or(until) > since)
+                .map(|i| h[i].1)
+                .unwrap_or_else(|| limits_for(self.0.machine, true))
+        };
         let span = until.saturating_sub(since);
         let of = |l: &Limits| format!("{} threads, {}", l.duck_threads, bytes_text(l.duck_memory));
         if boosted == 0 {
@@ -573,32 +624,7 @@ impl BoostSource for BoostGovernor {
     }
 
     fn hold(&self) -> Hold {
-        let first = {
-            let mut s = self.0.state.lock().unwrap();
-            s.holds += 1;
-            s.wake += 1;
-            s.holds == 1
-        };
-        self.0.cv.notify_all();
-        if first {
-            self.check();
-            self.start_timer();
-        }
-        let g = self.clone();
-        Hold::new(move || {
-            let last = {
-                let mut s = g.0.state.lock().unwrap();
-                s.holds -= 1;
-                s.wake += 1;
-                s.holds == 0
-            };
-            g.0.cv.notify_all();
-            if last {
-                // No heavy job left: back to everyday at once.
-                let _turn = g.0.serial.lock().unwrap_or_else(|e| e.into_inner());
-                g.set(g.everyday(), "no heavy job is running");
-            }
-        })
+        self.take(false)
     }
 
     fn on_change(&self, f: Listener) -> Subscription {
@@ -614,6 +640,47 @@ impl BoostSource for BoostGovernor {
 impl BoostGovernor {
     pub fn current(&self) -> Limits {
         BoostSource::current(self)
+    }
+
+    /// Held for as long as a job the person started runs (api/jobs.rs, activity::PERSON_STARTED_KINDS): its work runs at
+    /// full speed (`limits_for_started`) even while the Mac is in use. Also counts as a hold.
+    pub fn started(&self) -> Hold {
+        self.take(true)
+    }
+
+    fn take(&self, started: bool) -> Hold {
+        let (first, recheck) = {
+            let mut s = self.0.state.lock().unwrap();
+            s.holds += 1;
+            s.started += started as u64;
+            s.wake += 1;
+            (s.holds == 1, started && s.started == 1)
+        };
+        self.0.cv.notify_all();
+        if first || recheck {
+            self.check();
+        }
+        if first {
+            self.start_timer();
+        }
+        let g = self.clone();
+        Hold::new(move || {
+            let (last, recheck) = {
+                let mut s = g.0.state.lock().unwrap();
+                s.holds -= 1;
+                s.started -= started as u64;
+                s.wake += 1;
+                (s.holds == 0, started && s.started == 0 && s.holds > 0)
+            };
+            g.0.cv.notify_all();
+            if last {
+                // No heavy job left: back to everyday at once.
+                let _turn = g.0.serial.lock().unwrap_or_else(|e| e.into_inner());
+                g.set(g.everyday(), "no heavy job is running");
+            } else if recheck {
+                g.check();
+            }
+        })
     }
 }
 
@@ -634,7 +701,7 @@ pub fn index_resources(g: &dyn BoostSource) -> (Option<u64>, Option<u64>) {
     }
 }
 
-/// A timer for one step of a job: `done("merge", Some(rows))` gives "merge 12.3M rows in 4m12s (boost: 16 threads, 12 GB)".
+/// A timer for one step of a job: `done("merge", Some(rows))` gives "merge 12.3M rows in 4m12s (boost: 16 threads, 20 GB)".
 pub struct StepTime {
     governor: BoostGovernor,
     now: Clock,
@@ -681,7 +748,7 @@ mod tests {
         let (p, why) = profile_for(OWNERS, Some(IDLE), BOOST_IDLE_MS);
         assert_eq!(p.profile, Profile::Boost);
         assert_eq!(why, "plugged in and nobody has used the Mac for 10 min");
-        assert_eq!((p.duck_threads, p.duck_memory, p.model_threads, p.index_threads, p.index_memory), (16, 12 * GB, 8, 8, 512 * MB));
+        assert_eq!((p.duck_threads, p.duck_memory, p.model_threads, p.index_threads, p.index_memory), (16, 20 * GB, 8, 8, 512 * MB));
         assert_eq!(
             limits_for(OWNERS, false),
             Limits { profile: Profile::Everyday, duck_threads: 8, duck_memory: 6 * GB, model_threads: 4, index_threads: 4, index_memory: 256 * MB }
@@ -721,16 +788,16 @@ mod tests {
         let m = Machine { cores: 10, memory: 16 * GB };
         let (e, b) = (limits_for(m, false), limits_for(m, true));
         assert_eq!((e.duck_threads, e.duck_memory, e.model_threads), (8, 2 * GB, 4));
-        assert_eq!((b.duck_threads, b.duck_memory, b.model_threads, b.index_threads), (8, 4 * GB, 5, 5));
+        assert_eq!((b.duck_threads, b.duck_memory, b.model_threads, b.index_threads), (8, 6 * GB, 5, 5));
         let big = Machine { cores: 32, memory: 128 * GB };
         let b = limits_for(big, true);
-        assert_eq!((b.duck_threads, b.duck_memory, b.model_threads, b.index_threads), (16, 16 * GB, 8, 8));
+        assert_eq!((b.duck_threads, b.duck_memory, b.model_threads, b.index_threads), (16, 24 * GB, 8, 8));
         let e = limits_for(big, false);
         assert_eq!((e.duck_threads, e.duck_memory), (8, 8 * GB));
         for m in [Machine { cores: 1, memory: 16 * GB }, Machine { cores: 4, memory: 64 * GB }, Machine { cores: 64, memory: 512 * GB }] {
             let (e, b) = (limits_for(m, false), limits_for(m, true));
             assert!(b.duck_threads >= e.duck_threads && b.duck_memory >= e.duck_memory && b.model_threads >= e.model_threads);
-            assert!(e.duck_threads >= 1 && b.duck_threads <= 16 && b.duck_memory <= 16 * GB && b.model_threads <= 8);
+            assert!(e.duck_threads >= 1 && b.duck_threads <= 16 && b.duck_memory <= 24 * GB && b.model_threads <= 8);
         }
     }
 
@@ -785,7 +852,7 @@ mod tests {
         assert_eq!(t.g.current().profile, Profile::Boost);
         assert_eq!(
             t.lines.lock().unwrap().last().unwrap(),
-            "[boost] Boost on (plugged in and nobody has used the Mac for 10 min): DuckDB 16 threads, 12 GB; AI models 8 threads; keyword index 8 threads, 512 MB"
+            "[boost] Boost on (plugged in and nobody has used the Mac for 10 min): DuckDB 16 threads, 20 GB; AI models 8 threads; keyword index 8 threads, 512 MB"
         );
         assert_eq!(*t.shell.lock().unwrap(), vec![8]);
         assert_eq!(index_resources(&t.g), (Some(8), Some(512 * MB)));
@@ -854,14 +921,71 @@ mod tests {
         t.now.fetch_add(3 * 60_000 + 12_000, Ordering::SeqCst);
         assert_eq!(
             step.done("merging people found more than once", Some(12_300_000)),
-            "merging people found more than once 12.3M rows in 4m12s (boost for 3m12s of it: 16 threads, 12 GB; else 8 threads, 6 GB)"
+            "merging people found more than once 12.3M rows in 4m12s (boost for 3m12s of it: 16 threads, 20 GB; else 8 threads, 6 GB)"
         );
         t.now.fetch_add(30_000, Ordering::SeqCst);
-        assert_eq!(step.done("writing the directory", None), "writing the directory in 30s (boost: 16 threads, 12 GB)");
+        assert_eq!(step.done("writing the directory", None), "writing the directory in 30s (boost: 16 threads, 20 GB)");
         drop(hold);
         t.g.check();
         t.now.fetch_add(1_500, Ordering::SeqCst);
         assert_eq!(step.done("finding people", Some(900)), "finding people 900 rows in 1.5s (everyday: 8 threads, 6 GB)");
+    }
+
+    #[test]
+    fn jobs_the_person_started_run_at_full_speed_while_the_mac_is_in_use() {
+        let busy = Conditions { hid_idle_ms: Some(2_000), power: Power::Battery, ..IDLE };
+        let (p, why) = profile_for_job(OWNERS, Some(busy), BOOST_IDLE_MS, true);
+        assert_eq!(why, "you started this job, so it runs at full speed");
+        assert_eq!((p.profile, p.duck_threads, p.duck_memory, p.model_threads, p.index_threads), (Profile::Boost, 14, 20 * GB, 8, 8));
+        // Idle and plugged in: the full boost (16 threads).
+        assert_eq!(profile_for_job(OWNERS, Some(IDLE), BOOST_IDLE_MS, true).0.duck_threads, 16);
+        // Unreadable state still runs at full speed; Low Power Mode, heat and small Macs don't.
+        assert_eq!(profile_for_job(OWNERS, None, BOOST_IDLE_MS, true).0.duck_threads, 14);
+        for (c, m, why) in [
+            (Conditions { low_power: true, ..busy }, OWNERS, "Low Power Mode is on"),
+            (Conditions { thermal: Thermal::Serious, ..busy }, OWNERS, "the Mac is running hot"),
+            (busy, Machine { cores: 8, memory: 8 * GB }, "this Mac has less than 16 GB of memory"),
+        ] {
+            let (p, w) = profile_for_job(m, Some(c), BOOST_IDLE_MS, true);
+            assert_eq!((p.profile, w.as_str()), (Profile::Everyday, why));
+        }
+        // Not started by the person: the old rule.
+        assert_eq!(profile_for_job(OWNERS, Some(busy), BOOST_IDLE_MS, false).0.profile, Profile::Everyday);
+        for m in [Machine { cores: 1, memory: 16 * GB }, Machine { cores: 4, memory: 16 * GB }, Machine { cores: 64, memory: 512 * GB }] {
+            let (e, f) = (limits_for(m, false), limits_for_started(m));
+            assert!(f.duck_threads >= e.duck_threads && f.duck_threads <= 16 && f.duck_memory >= e.duck_memory);
+        }
+    }
+
+    #[test]
+    fn a_started_job_holds_full_speed_until_it_ends() {
+        let t = setup(Some(Conditions { hid_idle_ms: Some(1_000), ..IDLE }), 600_000, 600_000);
+        let heavy = t.g.hold();
+        assert_eq!(t.g.current().profile, Profile::Everyday);
+        let mut started = t.g.started();
+        assert_eq!((t.g.current().profile, t.g.current().duck_threads), (Profile::Boost, 14));
+        assert_eq!(
+            t.lines.lock().unwrap().last().unwrap(),
+            "[boost] Boost on (you started this job, so it runs at full speed): DuckDB 14 threads, 20 GB; AI models 8 threads; keyword index 8 threads, 512 MB"
+        );
+        // Touching the Mac keeps it.
+        t.g.input();
+        assert_eq!(t.g.current().duck_threads, 14);
+        // The started job ends; the other heavy job falls back to the idle rule.
+        started.release();
+        assert_eq!(t.g.current().profile, Profile::Everyday);
+        drop(heavy);
+        // A started job alone is a hold too.
+        let s2 = t.g.started();
+        assert_eq!(t.g.current().duck_threads, 14);
+        drop(s2);
+        assert_eq!((t.g.current().profile, t.g.why().as_str()), (Profile::Everyday, "no heavy job is running"));
+        // Without wiring (the Mac's state unknown) it still runs at full speed.
+        let bare = BoostGovernor::new(GovernorOptions { machine: Some(OWNERS), log: Some(Arc::new(|_: &str| {})), ..Default::default() });
+        let h = bare.started();
+        assert_eq!(bare.current().duck_threads, 14);
+        drop(h);
+        assert_eq!(bare.current().profile, Profile::Everyday);
     }
 
     #[test]
