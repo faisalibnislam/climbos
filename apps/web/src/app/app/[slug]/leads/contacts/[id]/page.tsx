@@ -12,7 +12,9 @@ import { must, mustRows } from "@/lib/must";
 import { createClient, currentUser } from "@/lib/supabase/server";
 import { PersonEditButton } from "@/components/leads/person-edit-dialog";
 import { NeverContact } from "@/components/leads/never-contact";
-import { loadPersonHistory } from "@/lib/person-history";
+import { loadPersonHistory, personTasks } from "@/lib/person-history";
+import { LogInteractionButtons } from "@/components/leads/log-interaction";
+import { TasksCard } from "@/components/leads/tasks";
 import { PERSON_EDIT_COLUMNS, fieldSourceLine, toEditablePerson, type ContactState, type FieldSource } from "@/lib/person-fields";
 import { personName, type Person } from "@/lib/user-settings";
 import { workspaceBySlug } from "@/lib/workspaces";
@@ -41,7 +43,8 @@ async function PersonContent({ params }: { params: Promise<{ slug: string; id: s
   const ws = await workspaceBySlug(slug);
   if (!ws) notFound();
   const supabase = await createClient();
-  const [personRes, signalsRes, listsRes, campaignsRes, history, stateRes, related, membersRes, me] = await Promise.all([
+  const tasksP = personTasks(supabase, ws.id, id);
+  const [personRes, signalsRes, listsRes, campaignsRes, history, stateRes, related, membersRes, me, tasks] = await Promise.all([
     supabase
       .from("contacts")
       .select(`${PERSON_EDIT_COLUMNS}, email_status, email_check, consent, consent_source, intent_score, intent_reasons, enriched_at, job_start_date, unsubscribed_at, companies(name, intent_checked_at)`)
@@ -53,11 +56,12 @@ async function PersonContent({ params }: { params: Promise<{ slug: string; id: s
     supabase.from("lead_lists").select("name").eq("workspace_id", ws.id).eq("entity", "people").order("name").limit(200),
     supabase.from("outreach_batches").select("id, name").eq("workspace_id", ws.id).in("status", ["draft", "pending"]).order("created_at", { ascending: false }).limit(50),
     // History and notes, what stops climbOS emailing them, and the records they're part of.
-    loadPersonHistory(supabase, ws.id, id),
+    loadPersonHistory(supabase, ws.id, id, tasksP),
     supabase.rpc("person_contact_state", { person: id }),
     loadPersonRelated(supabase, ws.id, id),
     supabase.rpc("workspace_member_profiles", { ws: ws.id }),
     currentUser(),
+    tasksP,
   ]);
   const staticLists = ((listsRes.data ?? []) as { name: string }[]).map((l) => l.name);
   const draftCampaigns = (campaignsRes.data ?? []) as { id: string; name: string }[];
@@ -68,9 +72,16 @@ async function PersonContent({ params }: { params: Promise<{ slug: string; id: s
   const editable = toEditablePerson(p as unknown as Record<string, unknown>);
   const source = (f: string) => fieldSourceLine((p.enrichment as Record<string, FieldSource> | null)?.[f]);
   const contactState = stateRes.error ? null : (stateRes.data as ContactState);
-  const names = Object.fromEntries(((membersRes.data ?? []) as (Person & { id: string })[]).map((m) => [m.id, personName(m)]));
+  const memberRows = (membersRes.data ?? []) as (Person & { id: string })[];
+  const names = Object.fromEntries(memberRows.map((m) => [m.id, personName(m)]));
+  const members = memberRows.map((m) => ({ id: m.id, name: personName(m) }));
+  // Who could have been on a call or at a meeting: the person and their colleagues.
+  const colleagues = p?.company_id
+    ? (((await supabase.from("contacts").select("id, full_name, email").eq("workspace_id", ws.id).eq("company_id", p.company_id).order("full_name").limit(200)).data ?? []) as { id: string; full_name: string | null; email: string | null }[])
+    : [];
   const badge = p.email ? emailBadge(p.email_status, p.email_check) : null;
   const name = p.full_name || p.email || "Unnamed";
+  const people = [{ id: p.id, name }, ...colleagues.filter((c) => c.id !== p.id).map((c) => ({ id: c.id, name: c.full_name?.trim() || c.email || "Unnamed" }))];
   // erase_contact and update_person allow everyone on the team (can_edit_workspace); viewers see no actions.
   const canErase = ws.role === "owner" || ws.role === "editor";
   const canEdit = canErase;
@@ -125,8 +136,13 @@ async function PersonContent({ params }: { params: Promise<{ slug: string; id: s
       <PageBody>
         <div className="grid gap-section lg:grid-cols-[minmax(0,1fr)_320px]">
           <div className="flex min-w-0 flex-col gap-section">
-            <Section title="History and notes" card flush>
-              <PersonTimeline slug={slug} contactId={p.id} entries={history} names={names} me={me?.id ?? null} isAdmin={ws.role === "owner"} canEdit={canEdit} />
+            <Section
+              title="History and notes"
+              card
+              flush
+              actions={canEdit ? <LogInteractionButtons slug={slug} people={people} preselect={[p.id]} where={{ companyId: p.company_id }} members={members} me={me?.id ?? null} /> : null}
+            >
+              <PersonTimeline slug={slug} contactId={p.id} entries={history} names={names} me={me?.id ?? null} isAdmin={ws.role === "owner"} canEdit={canEdit} people={people} members={members} />
             </Section>
             <EvidencePanel slug={slug} title="Engagement" score={p.intent_score} reasons={p.intent_reasons} signals={signals} canEdit={false} />
             <Suspense fallback={null}>
@@ -195,6 +211,9 @@ async function PersonContent({ params }: { params: Promise<{ slug: string; id: s
                 },
               ]}
             />
+          </Section>
+          <Section title="Tasks" card flush>
+            <TasksCard slug={slug} tasks={tasks} members={members} me={me?.id ?? null} isAdmin={ws.role === "owner"} canEdit={canEdit} links={{ contactId: p.id }} linkLabel={name} />
           </Section>
           {contactState ? (
             <Section title="Do not contact" card>

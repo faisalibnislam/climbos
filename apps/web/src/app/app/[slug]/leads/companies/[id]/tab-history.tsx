@@ -1,6 +1,6 @@
-// The company page's History tab: notes and activity, enrichment runs, and
-// the evidence's own history (signal status changes and opportunity changes,
-// with who made them).
+// The company page's History tab: tasks, notes and activity (with logged calls
+// and meetings, and tasks), enrichment runs, and the evidence's own history
+// (signal status changes and opportunity changes, with who made them).
 
 import Link from "next/link";
 import { Pill, Section } from "@/components/ui";
@@ -12,6 +12,9 @@ import { workspaceBySlug } from "@/lib/workspaces";
 import { NoteRow } from "@/components/leads/notes-panel";
 import { personName, type Person } from "@/lib/user-settings";
 import { CompanyNoteForm } from "./company-forms";
+import { InteractionLine, LogInteractionButtons } from "@/components/leads/log-interaction";
+import { TaskItem, TasksCard } from "@/components/leads/tasks";
+import { TASK_COLUMNS, toInteraction, type TaskRow } from "@/lib/tasks";
 import { TRIGGER_LABEL, sourceLabel, tabHref, type TabProps } from "./company-shared";
 import { BILLING_HIDDEN } from "@/lib/billing-hidden";
 
@@ -64,8 +67,8 @@ function oppChangeText(h: OppChange, names: Map<string, string>): string {
 
 export async function HistoryTab({ slug, workspaceId, c, canEdit, base }: TabProps) {
   const supabase = await createClient();
-  const [timelineRes, runsRes, peopleRes, signalHistRes, oppsRes, membersRes, ws, me] = await Promise.all([
-    supabase.from("activities").select("id, title, kind, created_at, actor_id, edited_at").eq("company_id", c.id).eq("workspace_id", workspaceId).order("created_at", { ascending: false }).limit(30),
+  const [timelineRes, runsRes, peopleRes, signalHistRes, oppsRes, membersRes, ws, me, tasksRes] = await Promise.all([
+    supabase.from("activities").select("id, title, kind, details, created_at, actor_id, edited_at").eq("company_id", c.id).eq("workspace_id", workspaceId).order("created_at", { ascending: false }).limit(30),
     // The 10 newest runs, each with its own steps embedded.
     supabase
       .from("enrichment_runs")
@@ -83,7 +86,9 @@ export async function HistoryTab({ slug, workspaceId, c, canEdit, base }: TabPro
     // Notes can be changed or deleted by their author, or by an Owner or Admin (row-level security checks it too).
     workspaceBySlug(slug),
     currentUser(),
+    supabase.from("tasks").select(TASK_COLUMNS).eq("company_id", c.id).eq("workspace_id", workspaceId).order("created_at", { ascending: false }).limit(50),
   ]);
+  const tasks = mustRows(tasksRes as unknown as { data: TaskRow[] | null; error: null }, "the company's tasks") as TaskRow[];
   const timeline = mustRows(timelineRes, "the company's activity");
   const runs = mustRows(runsRes, "the enrichment history") as unknown as RunRow[];
   const names = new Map(mustRows(peopleRes, "the company's people").map((p) => [p.id as string, p.full_name as string | null]));
@@ -96,6 +101,19 @@ export async function HistoryTab({ slug, workspaceId, c, canEdit, base }: TabPro
       ) as unknown as OppChange[]).map((h) => ({ ...h, problem: problems.get(h.opportunity_id) }))
     : [];
   const team = new Map(((membersRes.data ?? []) as (Person & { id: string })[]).map((m) => [m.id, personName(m)]));
+  const members = [...team].map(([id, name]) => ({ id, name }));
+  const people = mustRows(peopleRes, "the company's people").map((p) => ({ id: p.id as string, name: (p.full_name as string | null)?.trim() || "Unnamed" }));
+  const personNames = Object.fromEntries(people.map((p) => [p.id, p.name]));
+  const isAdmin = ws?.role === "owner";
+  const taskIds = new Set(tasks.map((t) => t.id));
+  // Activities and tasks together, newest first (a task where it was made, or where it was done); the older
+  // "Outreach task: …" lines give way to the task itself.
+  const merged = [
+    ...timeline
+      .filter((a) => !(a.kind === "task" && taskIds.has(((a.details ?? {}) as { task_id?: string }).task_id ?? "")))
+      .map((a) => ({ key: `a${a.id}`, at: a.created_at as string, a, t: null as TaskRow | null })),
+    ...tasks.map((t) => ({ key: `t${t.id}`, at: t.status === "done" && t.done_at ? t.done_at : t.created_at, a: null, t })),
+  ].sort((x, y) => y.at.localeCompare(x.at));
   const evidence = [
     ...signalHistory.flatMap((h) => {
       const text = signalChangeText(h);
@@ -106,11 +124,38 @@ export async function HistoryTab({ slug, workspaceId, c, canEdit, base }: TabPro
 
   return (
     <div className="flex min-w-0 flex-col gap-section">
-      <Section title="Notes and activity" card flush>
+      <Section title="Tasks" card flush>
+        <TasksCard slug={slug} tasks={tasks} members={members} me={me?.id ?? null} isAdmin={isAdmin} canEdit={canEdit} links={{ companyId: c.id }} linkLabel={c.name} />
+      </Section>
+
+      <Section
+        title="Notes and activity"
+        card
+        flush
+        actions={canEdit ? <LogInteractionButtons slug={slug} people={people} where={{ companyId: c.id }} members={members} me={me?.id ?? null} /> : null}
+      >
         {canEdit ? <CompanyNoteForm slug={slug} companyId={c.id} /> : null}
         <ul>
-          {timeline.map((a) =>
-            a.kind === "note" ? (
+          {merged.map(({ key, a, t }) => {
+            if (t) return <TaskItem key={key} slug={slug} task={t} members={members} me={me?.id ?? null} isAdmin={isAdmin} canEdit={canEdit} showLinks={false} />;
+            if (!a) return null;
+            const logged = toInteraction(a as Parameters<typeof toInteraction>[0]);
+            if (logged)
+              return (
+                <li key={key} className="flex flex-col gap-0.5 border-t border-line px-4 py-2.5 text-ui">
+                  <InteractionLine
+                    slug={slug}
+                    item={logged}
+                    whoName={logged.who ? (team.get(logged.who) ?? "Someone on the team") : "climbOS"}
+                    names={personNames}
+                    canChange={canEdit && (isAdmin || (!!me && logged.who === me.id))}
+                    people={people}
+                    members={members}
+                    me={me?.id ?? null}
+                  />
+                </li>
+              );
+            return a.kind === "note" ? (
               <NoteRow
                 key={a.id}
                 slug={slug}
@@ -130,9 +175,9 @@ export async function HistoryTab({ slug, workspaceId, c, canEdit, base }: TabPro
               <span className="min-w-0 flex-1 whitespace-pre-wrap break-words">{a.title}</span>
               <span className="shrink-0 text-meta text-fg-2">{when(a.created_at)}</span>
             </li>
-            ),
-          )}
-          {!timeline.length ? <li className="border-t border-line px-4 py-3 text-ui text-fg-2">Nothing yet. Notes and deal changes show here.</li> : null}
+            );
+          })}
+          {!merged.length ? <li className="border-t border-line px-4 py-3 text-ui text-fg-2">Nothing yet. Calls, meetings, notes, tasks and deal changes show here.</li> : null}
         </ul>
       </Section>
 
