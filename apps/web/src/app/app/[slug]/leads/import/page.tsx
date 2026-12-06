@@ -13,7 +13,8 @@ import { formatDateTime } from "@/lib/format";
 
 export const metadata: Metadata = { title: "Import leads" };
 // One import_leads call adds the whole file (5,000 rows at most), and with the
-// worker on, big files run there instead.
+// worker on, big files run there instead. The Mac app has no size cap: big files
+// run on the engine in parts of 5,000 rows (gap G15).
 export const maxDuration = 60;
 
 export default function ImportLeads({ params }: { params: Promise<{ slug: string }> }) {
@@ -43,7 +44,7 @@ async function Content({ params }: { params: Promise<{ slug: string }> }) {
 
   return (
     <PageBody width="form">
-      <Section title="Import a CSV" description="Companies or people, up to about 5,000 rows. Rows already in your leads are skipped.">
+      <Section title="Import a CSV" description={`Companies or people, ${process.env.NEXT_PUBLIC_CLIMBOS_DESKTOP === "1" ? "any size" : "up to about 5,000 rows"}. Rows already in your leads are skipped.`}>
         {ws.role === "viewer" ? <Banner>Only people on the team can import.</Banner> : <ImportForm slug={slug} me={marks?.me ?? null} members={marks?.members ?? []} />}
       </Section>
       <ColumnGuide />

@@ -10,7 +10,8 @@ import { IMPORT_ATTESTATION } from "@/lib/lead-import";
 import type { Member } from "@/lib/lead-marks";
 import { ImportJob } from "./import-job";
 
-const MAX_CHARS = 950_000;
+/** The website's server takes files under 900 KB; the Mac app has no cap (gap G15: big files import in parts). */
+const MAX_CHARS = process.env.NEXT_PUBLIC_CLIMBOS_DESKTOP === "1" ? Number.POSITIVE_INFINITY : 950_000;
 
 const FIELD_LABEL: Record<string, string> = {
   name: "Company name",
