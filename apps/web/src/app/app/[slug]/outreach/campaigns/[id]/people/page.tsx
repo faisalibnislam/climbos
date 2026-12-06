@@ -10,6 +10,7 @@ import { SendCheck } from "../../_legacy/send-check";
 import { editable, isRunning, loadCampaign, UUID } from "../../campaign-data";
 import { ITEM_STATUS_TONE } from "../../status";
 import { ExportCsvButton } from "@/components/export-csv-button";
+import { formatDate } from "@/lib/format";
 import { AddPeopleForm, FirstLinesButton, RemovePersonButton } from "./people-forms";
 
 export const metadata: Metadata = { title: "People" };
@@ -27,6 +28,8 @@ type Item = {
   held_reason: "company_removed" | "not_a_fit" | null;
   /** Added to a running campaign: waits for an Owner or Admin's approval (gap G7). */
   pending_approval: boolean;
+  /** The return date an out-of-office reply gave; the next email waits until the day after (gap G22). */
+  away_until: string | null;
 };
 
 /** Why a person is skipped for now (20261226501300_campaign_skip_removed.sql); they carry on when it clears. */
@@ -45,7 +48,7 @@ export default async function People({ params, searchParams }: Props) {
   const results = await Promise.all([
     supabase
       .from("outreach_items")
-      .select("id, contact_id, email, vars, status, outcome, steps_sent, mailbox_id, send_token, held_reason, pending_approval", { count: "exact" })
+      .select("id, contact_id, email, vars, status, outcome, steps_sent, mailbox_id, send_token, held_reason, pending_approval, away_until", { count: "exact" })
       .eq("batch_id", id)
       .eq("workspace_id", ws.id)
       .order("created_at")
@@ -142,6 +145,9 @@ export default async function People({ params, searchParams }: Props) {
                       ) : (
                         <p className="text-xs text-fg-2">{i.steps_sent ? `${i.steps_sent} sent` : outcomeLabel(i.outcome) ?? ""}</p>
                       )}
+                      {i.away_until && (i.status === "queued" || i.status === "emailed") ? (
+                        <p className="text-xs text-fg-2">Away until {formatDate(i.away_until, { timeZone: "UTC" })}</p>
+                      ) : null}
                     </td>
                     <td className="hidden px-4 py-2 text-xs text-fg-2 lg:table-cell">{i.mailbox_id ? (mailbox.get(i.mailbox_id) ?? "–") : "–"}</td>
                     {canEdit ? <td className="px-4 py-2 text-right">{removable(i) ? <RemovePersonButton slug={slug} itemId={i.id} /> : null}</td> : null}

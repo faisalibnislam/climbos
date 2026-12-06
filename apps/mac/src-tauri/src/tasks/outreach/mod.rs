@@ -7,6 +7,7 @@ pub mod content;
 pub mod js;
 pub mod mail;
 pub mod mime;
+pub mod ooo;
 pub mod parse;
 pub mod replies;
 pub mod read;

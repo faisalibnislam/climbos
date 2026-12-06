@@ -447,7 +447,18 @@ pub async fn handle_inbound(ctx: &TaskCtx, d: &mut Deps<'_>, m: &Mailbox, r: &Me
     // What the reply means for the sequence.
     if let Some(item) = &found.item_id {
         let mut q = ctx.db.as_service().await?;
-        if auto.auto {
+        if auto.auto && auto.out_of_office && !auto.bulk && v2 {
+            // Away: the next email waits until the day after they're back (or a week), never stops them (G22).
+            let (resume, back) = super::ooo::resume_at(&format!("{}\n{}", mail.subject, mail.text), mail.date_ms.unwrap_or(d.now));
+            q.query(
+                "update public.outreach_items set next_send_at = greatest(coalesce(next_send_at, $2::timestamptz), $2::timestamptz),
+                   sub_next_at = case when sub_next_at is not null then greatest(sub_next_at, $2::timestamptz) end,
+                   away_until = $3::date, updated_at = now()
+                 where id = $1 and status in ('queued', 'emailed')",
+                &[json!(item), json!(iso_from_unix_ms(resume)), json!(back.map(|b| b.to_string()))],
+            )
+            .await?;
+        } else if auto.auto {
             if stop_on_auto_reply && !auto.bulk {
                 mark_item(&q, &ws, item, "stopped", Some("auto_reply"), None).await?;
             }
