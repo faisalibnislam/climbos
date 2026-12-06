@@ -12,7 +12,10 @@ import { useVisiblePoll } from "@/lib/visible-poll";
 // month. The engine answers /__climbos/devices/compute (apps/mac/src/engine/compute/api.ts).
 
 type Controls = { paused: boolean; cpuShare: number; hoursPerDay: number; bandwidthMbPerDay: number; own: Partial<Record<string, unknown>>; teamPaused: boolean; updatedBy: string | null; updatedAt: string | null };
-type Capability = { tier: "8gb" | "16gb" | "24gb"; memoryGb: number; cores: number; models: string[]; diskFreeGb: number | null; port25: { ok: boolean; at: number } | null };
+type Capability = { tier: "8gb" | "16gb" | "24gb"; memoryGb: number; cores: number; models: string[]; diskFreeGb: number | null; port25: { ok: boolean; at: number } | null; background?: { mode?: string } };
+
+// Each Mac's own Background work setting (Settings › This Mac on that Mac), as it reports it.
+const BACKGROUND_MODE: Record<string, string> = { paused: "Background work paused", keep_fast: "Keeps the Mac fast", balanced: "Background work balanced", high: "Background work at high priority" };
 type Live = { mayWork: boolean; reasons: string[]; reasonText: string[]; calmSecs: number; monitor: { cpuShare: number; avgSampleUs: number; intervalMs: number } };
 type Budget = { provider: string; unit: string; cap: number; spent: number; held: number; remaining: number };
 type View = {
@@ -44,6 +47,8 @@ function capabilityLine(c: Capability | null): string {
   const parts = [`${c.memoryGb} GB memory`, `${c.cores} cores`, c.models.length ? `${c.models.length} local AI model${c.models.length === 1 ? "" : "s"}` : "No local AI models"];
   if (c.port25) parts.push(c.port25.ok ? "Can check email addresses itself" : "Port 25 blocked on its network");
   if (c.diskFreeGb !== null) parts.push(`${c.diskFreeGb}+ GB free`);
+  const mode = c.background?.mode ? BACKGROUND_MODE[c.background.mode] : undefined;
+  if (mode) parts.push(mode);
   return parts.join(" · ");
 }
 

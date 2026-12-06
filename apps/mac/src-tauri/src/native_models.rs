@@ -16,7 +16,7 @@ use tauri::AppHandle;
 use crate::api::{ApiError, Reply, Router};
 use crate::models::manager::{
     api::{answer, Who},
-    background_gate::{background_model_wait, Reading},
+    background_gate::background_wait,
     core::{Deps, Manager, Notify},
     downloads::{Downloads, RealFetch},
     iso,
@@ -115,6 +115,9 @@ fn start_compute(manager: &Arc<Manager>, db: crate::query::Db, data: PathBuf) {
     let _ = COMPUTE.set(compute);
 }
 
+/// Paces smart search's value indexer (start_search).
+static INDEX_PACER: crate::bgwork::Pacer = crate::bgwork::Pacer::new();
+
 fn start_search(service: Arc<Service>, data: PathBuf, launched_at: i64) {
     use crate::search::{configure, e5_embed, may_index, qwen_generate, start_indexer, values::ValueVectors, SearchDeps};
     let e5 = service.entry("e5-small");
@@ -136,13 +139,17 @@ fn start_search(service: Arc<Service>, data: PathBuf, launched_at: i64) {
     let can_run: crate::search::values::CanRun = Arc::new(move || {
         let svc = Arc::clone(&svc);
         Box::pin(async move {
-            let reading = svc.machine.reading();
-            let status = svc.read_status(30_000);
-            let r = status.map(|s| Reading { hid_idle_ms: reading.as_ref().and_then(|r| r.get("hidIdleMs")).and_then(Value::as_u64), on_battery: Some(s.on_battery) });
-            let gate = background_model_wait(launched_at, iso::now_ms(), r);
+            // This Mac's Background work setting (bgwork.rs): slowly while the Mac is in use, with an extra rest on top
+            // of the indexer's own half duty; stopped only when it says stop.
+            let (decision, pace) = crate::bgwork::now();
+            let gate = background_wait(launched_at, iso::now_ms(), Some(&decision), crate::bgwork::Speed::Slow);
             let on = svc.switches().await.get("search").copied().unwrap_or(false);
             let e5 = svc.entry("e5-small").is_some_and(|m| svc.installed(&m));
-            may_index(gate.as_deref(), svc.paused_because().as_deref(), on, e5)
+            let go = may_index(gate.as_deref(), svc.memory_paused().as_deref(), on, e5);
+            if go {
+                tokio::time::sleep(INDEX_PACER.rest_for(&pace)).await;
+            }
+            go
         })
     });
     let small = crate::api::ctx().map(crate::search::small_from_db);

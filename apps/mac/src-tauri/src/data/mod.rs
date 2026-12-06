@@ -160,16 +160,10 @@ pub async fn install_data_sql(pg: &Pg) -> Result<(), Fail> {
     Ok(())
 }
 
-/// Background work's rule for the weekly test restore: the Mac untouched for 3 minutes and on mains power, from the
-/// shell's idle monitor. Without a reading it can't tell, and lets the work run (idleAndPluggedIn).
-pub fn idle_and_plugged_in(power: Option<&str>, hid_idle_ms: Option<f64>) -> Option<String> {
-    if power == Some("battery") {
-        return Some("The Mac is on battery.".into());
-    }
-    if matches!(hid_idle_ms, Some(ms) if ms < 180_000.0) {
-        return Some("Someone is using the Mac.".into());
-    }
-    None
+/// Background work's rule for the weekly test restore (bgwork.rs, this Mac's Background work setting): it waits only
+/// when background work is stopped (paused, too hot, battery under 10%), and otherwise goes at the setting's pace.
+pub fn background_wait(decision: &crate::bgwork::Decision) -> Option<String> {
+    (decision.speed == crate::bgwork::Speed::Stopped).then(|| format!("{}.", decision.why))
 }
 
 /// What openLocalData returned: the RPC names this answers, the job tasks by kind, and the crontab.

@@ -130,23 +130,17 @@ impl CleanModels for AppCleanModels {
     }
 }
 
-/// Why the clean-up waits before its next model batch (window-main.ts aiCleanPausedBecause): the models' own rules,
-/// then input in the last 5 s.
+/// Why the clean-up waits before its next model batch: the Mac short of memory (or the models outside the app). Using
+/// the Mac no longer stops it (owner, 2026-12-06): the Background work setting sets its pace instead (`pace`).
 fn clean_paused_because() -> Option<String> {
-    if let Some(why) = crate::native_models::manager().and_then(|m| m.d.service.paused_because()) {
-        return Some(why);
-    }
-    use crate::compute::Source;
-    match crate::compute::System.read().hid_idle_ms {
-        Some(idle) if idle < 5000 => Some("You're using the Mac: model work waits until it's quiet for a few seconds.".into()),
-        _ => None,
-    }
+    crate::native_models::manager().and_then(|m| m.d.service.memory_paused())
 }
 
 fn ai_clean_deps(data_dir: PathBuf) -> AiCleanDeps {
     AiCleanDeps {
         models: Some(Arc::new(app_clean_models)),
         throttle: Some(Arc::new(clean_paused_because)),
+        pace: Some(Arc::new(crate::bgwork::for_job)),
         share_title_vectors: Some(Arc::new(move |titles: &[String], vectors: &[Vec<f32>]| {
             let vv = crate::search::values::ValueVectors::new(data_dir.clone(), Arc::new(|_| Box::pin(async { None })));
             let _ = block_on(vv.add_embedded("title", titles, vectors));

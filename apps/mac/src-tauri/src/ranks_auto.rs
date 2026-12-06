@@ -1,10 +1,10 @@
 //! Common Crawl's link ranks on their own (climbOS for Mac 1.5.01, owner's decisions 2026-12-03).
 //!
-//! Every team Mac keeps its own copy of the rank file (api/endpoints/ranks.rs `RankStore`) and fetches it on its own
-//! idle time: plugged in, idle, cool, outside Low Power Mode, and on a network macOS doesn't call expensive or
-//! constrained (NWPathMonitor, read by compute.rs: an iPhone hotspot or a cellular link counts as metered). Using the
-//! Mac, unplugging it or moving to a metered network pauses the download; it resumes where it stopped (an HTTP
-//! range). A new release, which Common Crawl publishes a few times a year, is looked for weekly with one small
+//! Every team Mac keeps its own copy of the rank file (api/endpoints/ranks.rs `RankStore`) and fetches it on a network
+//! macOS doesn't call expensive or constrained (NWPathMonitor, read by compute.rs: an iPhone hotspot or a cellular
+//! link counts as metered), at this Mac's Background work pace (bgwork.rs, since 2026-12-06: slowly while the Mac is
+//! in use, at full speed when it's idle and plugged in). Moving to a metered network, or Background work stopping
+//! (paused, too hot, battery under 10%), pauses the download; it resumes where it stopped (an HTTP range). A new release, which Common Crawl publishes a few times a year, is looked for weekly with one small
 //! request, downloaded by the same rules beside the old index, checked, swapped in with one rename, and the old one
 //! deleted. Nothing starts while the disk can't hold the download, the unpacking and the Directory's 10 GB floor.
 //!
@@ -38,6 +38,20 @@ pub trait Env: Send + Sync {
     fn free_bytes(&self, dir: &Path) -> Option<u64>;
     /// What must stay free: the Directory's floor (10 GB).
     fn floor(&self) -> u64;
+    /// Called each time the work may go on (after every read): rests as this Mac's Background work pace says.
+    fn pace(&self) {}
+}
+
+/// compute.rs's reasons with this Mac's Background work setting applied (bgwork.rs, owner 2026-12-06): the network
+/// rules stay as they were (a metered network or a hotspot waits, whatever the mode) and so does Admin › Devices'
+/// pause; using the Mac, battery and heat are the setting's to judge, and only stop the download when it says stop.
+pub fn with_mode(reasons: Vec<String>, decision: &crate::bgwork::Decision) -> Vec<String> {
+    const NETWORK: [&str; 5] = ["metered", "constrained", "offline", "network_unknown", "paused"];
+    let mut out: Vec<String> = reasons.into_iter().filter(|r| NETWORK.contains(&r.as_str())).collect();
+    if decision.speed == crate::bgwork::Speed::Stopped && decision.code != "device_paused" {
+        out.push(format!("bg:{}", decision.why));
+    }
+    out
 }
 
 /// Why the Mac may not fetch now, in words (None: it may). compute.rs's reasons, most useful first.
@@ -64,6 +78,9 @@ pub fn why_not(reasons: &[String]) -> Option<String> {
     if has("hot") || has("thermal_unknown") {
         out.push("Waits for the Mac to cool down");
     }
+    // Background work's own reason ("Paused by you"), from with_mode.
+    let mode_why: Vec<&str> = reasons.iter().filter_map(|r| r.strip_prefix("bg:")).collect();
+    out.extend(mode_why);
     if out.is_empty() && !reasons.is_empty() {
         out.push("Waits until the Mac can do background work");
     }
@@ -101,7 +118,11 @@ pub fn tick(store: &RankStore, env: &dyn Env, force_check: bool) -> Tick {
         if CANCEL.load(Ordering::SeqCst) || env.switch_on() == Some(false) {
             return Some("Turned off".to_string());
         }
-        why_not(&env.blockers())
+        let why = why_not(&env.blockers());
+        if why.is_none() {
+            env.pace();
+        }
+        why
     };
     let free = |p: &Path| env.free_bytes(p);
     match store.run(&RunOpts { gate: &gate, free_bytes: &free, floor: env.floor(), force_check }) {
@@ -152,6 +173,7 @@ fn sleep_until(t: Instant) {
 /// disk, and the Directory's floor.
 struct AppEnv {
     switch: Mutex<(Option<bool>, Option<Instant>)>,
+    pacer: crate::bgwork::Pacer,
 }
 
 impl Env for AppEnv {
@@ -171,10 +193,18 @@ impl Env for AppEnv {
     }
 
     fn blockers(&self) -> Vec<String> {
-        match crate::compute::handle("compute.status", &json!({})) {
+        let reasons = match crate::compute::handle("compute.status", &json!({})) {
             Ok(s) => s.get("reasons").and_then(Value::as_array).map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect()).unwrap_or_default(),
-            Err(_) => vec!["idle_unknown".into()],
-        }
+            Err(_) => vec!["network_unknown".into()],
+        };
+        with_mode(reasons, &crate::bgwork::now().0)
+    }
+
+    fn pace(&self) {
+        // This loop has its own thread: its QoS follows the pace (background while slowed).
+        let (_, pace) = crate::bgwork::now();
+        crate::bgwork::set_thread_qos(&pace);
+        self.pacer.rest(&pace, &|| CANCEL.load(Ordering::SeqCst));
     }
 
     fn free_bytes(&self, dir: &Path) -> Option<u64> {
@@ -191,7 +221,7 @@ impl Env for AppEnv {
 pub fn start(data_dir: PathBuf) {
     let spawned = std::thread::Builder::new().name("ranks-auto".into()).spawn(move || {
         let store = RankStore::for_data(&data_dir);
-        let env = AppEnv { switch: Mutex::new((None, None)) };
+        let env = AppEnv { switch: Mutex::new((None, None)), pacer: crate::bgwork::Pacer::new() };
         let mut failures: u32 = 0;
         let mut next = Instant::now() + FIRST;
         loop {
@@ -262,6 +292,25 @@ mod tests {
         assert_eq!(r(&["metered"]).as_deref(), Some("Waits for Wi-Fi or Ethernet (this network is metered or a hotspot)"));
         assert_eq!(r(&["offline", "metered"]).as_deref(), Some("Waits for a network connection"));
         assert_eq!(r(&["something_new"]).as_deref(), Some("Waits until the Mac can do background work"));
+    }
+
+    #[test]
+    fn the_background_work_setting_replaces_the_idle_rule_but_not_the_network_rules() {
+        use crate::bgwork::{Decision, Speed};
+        let r = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let slow = Decision { speed: Speed::Slow, code: "in_use", why: "Slowed: you're using the Mac".into() };
+        // In use, on battery, hot: slowed, not stopped, so it goes on.
+        assert_eq!(why_not(&with_mode(r(&["in_use", "settling", "on_battery", "hot", "low_power"]), &slow)), None);
+        // A metered network or a hotspot still waits, whatever the mode.
+        let full = Decision { speed: Speed::Full, code: "high", why: "Full speed: high priority".into() };
+        assert_eq!(why_not(&with_mode(r(&["in_use", "metered"]), &full)).as_deref(), Some("Waits for Wi-Fi or Ethernet (this network is metered or a hotspot)"));
+        assert_eq!(why_not(&with_mode(r(&["offline"]), &full)).as_deref(), Some("Waits for a network connection"));
+        // Stopped by the setting: its reason.
+        let paused = Decision { speed: Speed::Stopped, code: "paused", why: "Paused by you".into() };
+        assert_eq!(why_not(&with_mode(r(&[]), &paused)).as_deref(), Some("Paused by you"));
+        // Admin › Devices' pause says so once.
+        let device = Decision { speed: Speed::Stopped, code: "device_paused", why: "Paused in Admin › Devices".into() };
+        assert_eq!(why_not(&with_mode(r(&["paused", "in_use"]), &device)).as_deref(), Some("Background work is paused for this Mac (Admin › Devices)"));
     }
 
     #[test]

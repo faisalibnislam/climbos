@@ -31,6 +31,9 @@ mod tests;
 pub type ModelsFn = Arc<dyn Fn() -> Option<Arc<dyn CleanModels>> + Send + Sync>;
 /// Why model work should wait right now (in use, battery, memory), or None.
 pub type ThrottleFn = Arc<dyn Fn() -> Option<String> + Send + Sync>;
+/// The Background work pace for a run (bgwork.rs): `true` when the person started it (full speed), `false` for the
+/// run queued after an import (this Mac's Background work setting).
+pub type PaceFn = Arc<dyn Fn(bool) -> (crate::bgwork::Decision, crate::bgwork::Pace) + Send + Sync>;
 /// Hands on the e5 title vectors a run works out (titles without "query: "), for smart search's title store.
 pub type ShareFn = Arc<dyn Fn(&[String], &[Vec<f32>]) + Send + Sync>;
 
@@ -39,6 +42,8 @@ pub type ShareFn = Arc<dyn Fn(&[String], &[Vec<f32>]) + Send + Sync>;
 pub struct AiCleanDeps {
     pub models: Option<ModelsFn>,
     pub throttle: Option<ThrottleFn>,
+    /// How fast the model phases go (None: full speed, never slowed).
+    pub pace: Option<PaceFn>,
     pub share_title_vectors: Option<ShareFn>,
     /// Which local models this Mac has (for the page's note), when known.
     pub models_installed: Option<Arc<dyn Fn() -> Option<Has> + Send + Sync>>,
@@ -63,6 +68,7 @@ impl Default for AiCleanDeps {
         AiCleanDeps {
             models: None,
             throttle: None,
+            pace: None,
             share_title_vectors: None,
             models_installed: None,
             progress_every_ms: 2000,

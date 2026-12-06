@@ -24,6 +24,7 @@ pub mod activity;
 pub mod fd_limit;
 mod app_feel;
 mod app_scheme;
+pub mod bgwork;
 mod compute;
 mod datalock;
 // Admin › Data in Rust (src/data/, native-data branch).
@@ -310,6 +311,8 @@ pub fn run() {
             }
             if let Some(data) = &data {
                 logfile::install(data, &app.package_info().version.to_string());
+                // This Mac's Background work setting (Settings › This Mac), before any background loop starts.
+                bgwork::install(data);
             }
             // The Rust gateway's data folder (keys, sign-in key, storage); native-gateway.
             if let Some(data) = data.clone() {

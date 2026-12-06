@@ -1,6 +1,6 @@
 //! Local AI for duplicates with fake models (no network, no model files): the quality gate picks the smallest Qwen
-//! that passes, the hooks follow the switch and the gate, the pair check runs as its own job while the Mac is idle and
-//! plugged in, stays within the review band, shows its verdict on the duplicate card, and pauses when the Mac is used.
+//! that passes, the hooks follow the switch and the gate, the pair check runs as its own job while background work runs,
+//! stays within the review band, shows its verdict on the duplicate card, and pauses when background work stops.
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -103,15 +103,15 @@ fn run_job(e: &Env, id: &str) -> (String, String) {
 // ------------------------------------------------------------------------------------------------ without a database
 
 #[test]
-fn model_work_waits_for_an_idle_plugged_in_mac() {
-    let r = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
-    assert!(idle_and_plugged(&r(&[]), None).is_ok());
-    // Network and team-compute reasons don't matter to local AI.
-    assert!(idle_and_plugged(&r(&["metered", "offline", "paused"]), None).is_ok());
-    assert_eq!(idle_and_plugged(&r(&["in_use"]), None).unwrap_err(), "Waits until the Mac has been idle for a few minutes");
-    assert_eq!(idle_and_plugged(&r(&["settling", "on_battery"]), None).unwrap_err(), "Waits for the Mac to be plugged in");
-    assert!(idle_and_plugged(&r(&["hot"]), None).is_err() && idle_and_plugged(&r(&["low_power"]), None).is_err());
-    assert_eq!(idle_and_plugged(&r(&[]), Some("The Mac is short of memory: model work waits.".into())).unwrap_err(), "The Mac is short of memory: model work waits.");
+fn model_work_runs_unless_background_work_is_stopped() {
+    use crate::bgwork::{Decision, Speed};
+    let d = |speed: Speed, why: &str| Decision { speed, code: "x", why: why.into() };
+    // Slowed while the Mac is in use: it still runs (owner, 2026-12-06), at the slow pace.
+    assert!(background_ready(&d(Speed::Slow, "Slowed: you're using the Mac"), None).is_ok());
+    assert!(background_ready(&d(Speed::Moderate, "Half speed"), None).is_ok());
+    assert!(background_ready(&d(Speed::Full, "Full speed: idle and plugged in"), None).is_ok());
+    assert_eq!(background_ready(&d(Speed::Stopped, "Paused by you"), None).unwrap_err(), "Paused by you");
+    assert_eq!(background_ready(&d(Speed::Full, "x"), Some("The Mac is short of memory: model work waits.".into())).unwrap_err(), "The Mac is short of memory: model work waits.");
 }
 
 #[test]

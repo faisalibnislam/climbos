@@ -111,13 +111,16 @@ async fn hold_background(on: bool) {
     }
 }
 
-/// Why background work should wait (the Mac on battery or in use), from the shell's idle monitor.
+/// Why the weekly test restore should wait (this Mac's Background work setting, bgwork.rs). While it may go on it
+/// rests as the pace says: asked every 5 s during the restore, so a slowed restore works about a quarter of the time.
 fn idle_reason() -> Option<String> {
-    let s = crate::compute::handle("compute.status", &json!({})).ok()?;
-    let r = s.get("reading").unwrap_or(&s);
-    let power = r.get("power").and_then(Value::as_str);
-    let idle = r.get("hidIdleMs").or(r.get("hid_idle_ms")).and_then(Value::as_f64);
-    super::idle_and_plugged_in(power, idle)
+    static PACER: crate::bgwork::Pacer = crate::bgwork::Pacer::new();
+    let (decision, pace) = crate::bgwork::now();
+    let why = super::background_wait(&decision);
+    if why.is_none() {
+        PACER.rest(&pace, &|| false);
+    }
+    why
 }
 
 async fn answer(name: &str, c: RpcCall) -> Result<Option<Value>, ApiError> {

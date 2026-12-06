@@ -279,3 +279,24 @@ fn ads_connections_discover_their_accounts() {
         assert_eq!(tokens["access_token"], "mt");
     });
 }
+
+#[test]
+fn background_work_answers_this_macs_setting_and_refuses_an_unknown_mode() {
+    let dir = scratch("bgwork");
+    let c = ctx_with(&dir, None);
+    let r = router();
+    block(async {
+        let out = call(&r, &c, "GET", "/__climbos/background-work", Value::Null, Caller::anon()).await;
+        assert_eq!(out.status, 401);
+        let out = call(&r, &c, "GET", "/__climbos/background-work", Value::Null, person()).await;
+        let v = out.body_json();
+        assert_eq!((out.status, v["available"].clone()), (200, json!(true)), "{v}");
+        assert!(["paused", "keep_fast", "balanced", "high"].contains(&v["mode"].as_str().unwrap()), "{v}");
+        assert!(v["decision"]["why"].is_string() && v["jobs"].is_array(), "{v}");
+        // (Saving a mode changes this Mac's setting for every test in the process, so only a refusal is tried here.)
+        let out = call(&r, &c, "POST", "/__climbos/background-work", json!({ "mode": "turbo" }), person()).await;
+        assert_eq!((out.status, out.body_json()), (400, json!({ "message": "Choose Paused, Keep my Mac fast, Balanced or High priority." })));
+        let out = call(&r, &c, "DELETE", "/__climbos/background-work", Value::Null, person()).await;
+        assert_eq!(out.status, 405);
+    });
+}
