@@ -77,7 +77,7 @@ pub fn people_column_list() -> &'static str {
 /// People per file block (see write_version).
 pub const BLOCK_IDS: i64 = 4_000_000;
 /// People delta files folded into one when there are this many (compact_deltas).
-pub const DELTA_COMPACT_AT: usize = 24;
+pub const DELTA_COMPACT_AT: usize = 4;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Totals {
@@ -338,10 +338,12 @@ impl DirectoryStore {
             return None;
         }
         let list: Vec<String> = files.iter().map(|f| self.root.join(f).to_string_lossy().into_owned()).collect();
-        Some(latest_per_key(
-            &format!("read_parquet({}, union_by_name = true, hive_partitioning = false)", with_stub(&self.root, "people-delta", &list)),
-            "id",
-        ))
+        let read = format!("read_parquet({}, union_by_name = true, hive_partitioning = false)", with_stub(&self.root, "people-delta", &list));
+        // A delta file holds one row per id (write_delta(), compact_deltas()): with one file there's nothing to pick.
+        if list.len() == 1 {
+            return Some(format!("(select * from {read})"));
+        }
+        Some(latest_per_key(&read, "id"))
     }
 
     /// A FROM-able relation with the current people: the version, overlaid with its deltas.

@@ -299,6 +299,18 @@ fn search_table_builds_refreshes_and_erases() {
     assert_eq!(ids, vec![1, 2]);
     assert_eq!(st.manifest().delta.len(), 1);
 
+    // More change batches: at SEARCH_DELTA_COMPACT_AT files they're folded into one, newest row per id, same rows.
+    let titles = ["Head of Sales", "VP Marketing", "Founder", "Chief Executive Officer"];
+    for (i, t) in titles.iter().enumerate() {
+        c.run(&format!("update sp set title = '{t}' where id = {}", 1 + i % 2)).unwrap();
+        st.refresh(&c, &format!("(select {}::bigint as id)", 1 + i % 2), "sp", None).unwrap();
+    }
+    assert!(st.manifest().delta.len() < super::searchtable::SEARCH_DELTA_COMPACT_AT, "{:?}", st.manifest().delta);
+    let rows = c.rows(&format!("select id, title from {} order by id", st.sql()), &[]).unwrap();
+    assert_eq!(rows.iter().map(|r| (r["id"].as_i64().unwrap(), r["title"].as_str().unwrap().to_string())).collect::<Vec<_>>(), vec![(1, "Founder".to_string()), (2, "Chief Executive Officer".to_string())]);
+    let files = std::fs::read_dir(dir.path().join("search").join("delta")).unwrap().count();
+    assert_eq!(files, st.manifest().delta.len(), "old delta files removed");
+
     // Erasure rewrites the version's files and the deltas.
     st.erase(&c, &[1, 2]).unwrap();
     let all = lit_path(&dir.path().join("search").join("**").join("*.parquet"));
