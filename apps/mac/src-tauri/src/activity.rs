@@ -46,6 +46,7 @@ pub const PERSON_STARTED_KINDS: &[&str] = &[
     "data_backup_restore",
     "data_backup_test",
     "data_export",
+    "data_dir_export",
     "data_compact",
     "data_clear_temp",
     "data_licence_remove",

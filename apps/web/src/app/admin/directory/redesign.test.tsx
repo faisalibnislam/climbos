@@ -120,7 +120,7 @@ const job = (over: Partial<AdminDirectoryJob> = {}): AdminDirectoryJob => ({
 
 describe("tabs and the address", () => {
   it("reads the tab from ?tab=, keeps Mac-only tabs off the web, and links each tab", () => {
-    expect(directoryTabs(true).map((t) => t.label)).toEqual(["Overview", "Import", "Clean-up", "Duplicates", "Settings"]);
+    expect(directoryTabs(true).map((t) => t.label)).toEqual(["Overview", "Import", "Clean-up", "Duplicates", "Export", "Settings"]);
     expect(directoryTabs(false).map((t) => t.key)).toEqual(["overview", "import", "settings"]);
     expect(directoryTab("duplicates", true)).toBe("duplicates");
     expect(directoryTab(["settings"], true)).toBe("settings");

@@ -19,7 +19,7 @@ use crate::db::{DbError, Role};
 pub type BoxFut<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
 /// The 13 kinds (DataJobKind), with the bar's title for each.
-pub const DATA_JOB_KINDS: [(&str, &str); 13] = [
+pub const DATA_JOB_KINDS: [(&str, &str); 14] = [
     ("data_reimport", "Re-importing"),
     ("data_reclean", "Re-cleaning"),
     ("data_trash", "Moving to the trash"),
@@ -29,6 +29,7 @@ pub const DATA_JOB_KINDS: [(&str, &str); 13] = [
     ("data_backup_restore", "Restoring a backup"),
     ("data_backup_test", "Testing a backup"),
     ("data_export", "Exporting people"),
+    ("data_dir_export", "Exporting the Directory"),
     ("data_compact", "Compacting Parquet files"),
     ("data_clear_temp", "Clearing temporary files"),
     ("data_licence_remove", "Removing data whose licence ended"),

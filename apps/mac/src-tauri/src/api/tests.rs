@@ -274,7 +274,7 @@ fn every_endpoint_the_typescript_engine_answered_is_answered_in_rust() {
         "climbos_data_audit", "climbos_data_backup_now", "climbos_data_backup_preview", "climbos_data_backup_restore", "climbos_data_backup_settings",
         "climbos_data_backup_test", "climbos_data_backups", "climbos_data_clear_temp", "climbos_data_compact", "climbos_data_connection_test",
         "climbos_data_connections", "climbos_data_dataset_update", "climbos_data_delete_preview", "climbos_data_empty_trash", "climbos_data_erase",
-        "climbos_data_erasures", "climbos_data_export", "climbos_data_imports", "climbos_data_jobs", "climbos_data_licence_save", "climbos_data_licences",
+        "climbos_data_erasures", "climbos_data_export", "climbos_data_dir_export", "climbos_data_dir_export_options", "climbos_data_dir_export_estimate", "climbos_data_dir_export_reveal", "climbos_data_imports", "climbos_data_jobs", "climbos_data_licence_save", "climbos_data_licences",
         "climbos_data_overview", "climbos_data_reclean", "climbos_data_regions", "climbos_data_reimport", "climbos_data_restore", "climbos_data_retention",
         "climbos_data_retention_run", "climbos_data_retention_save", "climbos_data_role", "climbos_data_save_file", "climbos_data_stop_job",
         "climbos_data_storage", "climbos_data_suppression_add", "climbos_data_suppression_export", "climbos_data_suppression_import",

@@ -46,6 +46,7 @@ pub fn light_rules() -> Vec<(&'static str, String)> {
             format!("when the dataset is ready, has at most {} people and no other job for it is queued or running", en_gb(LIGHT_DELETE_MAX_PEOPLE as f64)),
         ),
         ("data_export", format!("when it can hold at most {} people (one small dataset, or a small Directory)", en_gb(LIGHT_EXPORT_MAX_PEOPLE as f64))),
+        ("data_dir_export", format!("when the whole Directory has at most {} people", en_gb(LIGHT_EXPORT_MAX_PEOPLE as f64))),
     ]
 }
 
@@ -89,7 +90,7 @@ begin
     end if;
     return '{LIGHT_QUEUE}';
   end if;
-  if r.kind = 'data_export' then
+  if r.kind in ('data_export', 'data_dir_export') then
     ds := r.payload -> 'filters' ->> 'dataset_id';
     if ds ~ '^[0-9a-fA-F]{{8}}-[0-9a-fA-F]{{4}}-[0-9a-fA-F]{{4}}-[0-9a-fA-F]{{4}}-[0-9a-fA-F]{{12}}$' then
       select coalesce(sum(x.rows_imported::bigint + x.rows_merged::bigint), 0) into people from public.directory_datasets x where x.id = ds::uuid;

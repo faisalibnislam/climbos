@@ -12,6 +12,7 @@
 //!   pgdump.rs       the database's pg_dump in each backup, pg_restore
 //!   rollback.rs     the Owner's "put everything back to this backup": the whole database from a backup's pg_dump
 //!   exports.rs      filtered exports
+//!   dir_export.rs   Admin › Directory › Export: chosen datasets as one CSV, Excel, SQL, Parquet or JSON Lines file
 //!   privacy.rs      erasure across layers, licences, retention
 //!   storage.rs      disk per layer, compaction, temporary files
 //!   housekeeping.rs the hourly scheduled work (sending Mac only)
@@ -20,6 +21,7 @@
 
 pub mod backup_files;
 pub mod backups;
+pub mod dir_export;
 pub mod dir_host;
 pub mod duck;
 pub mod exports;
@@ -41,6 +43,8 @@ pub mod store_host;
 pub mod trash;
 pub mod util;
 
+#[cfg(test)]
+mod dir_export_tests;
 #[cfg(test)]
 mod dir_tests;
 #[cfg(test)]
@@ -202,6 +206,7 @@ pub fn tasks(env: Arc<DataEnv>) -> HashMap<&'static str, TaskFn> {
     t.insert("data_backup_restore", heavy(env.clone(), backups::restore_task(env.clone())));
     t.insert("data_backup_test", heavy(env.clone(), backups::test_task(env.clone())));
     t.insert("data_export", exports::export_task(env.clone()));
+    t.insert(dir_export::KIND, dir_export::export_task(env.clone()));
     t.insert("data_compact", heavy(env.clone(), storage::compact_task(env.clone())));
     t.insert("data_clear_temp", storage::clear_temp_task(env.clone()));
     t.insert("data_licence_remove", privacy::licence_remove_task(env.clone()));

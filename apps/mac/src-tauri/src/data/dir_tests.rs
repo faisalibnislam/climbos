@@ -199,3 +199,23 @@ fn every_call_and_job_kind_is_registered_on_the_router_and_runner() {
     }
     assert!(crate::api::jobs::registry().crontab.iter().any(|l| l == HOUSEKEEPING_CRON));
 }
+
+#[test]
+fn directory_export_on_the_rust_directory() {
+    let Some((d, _g)) = open() else { return };
+    let a = d.import("Apollo US 2018", &d.csv("x-a", &(0..12).map(|i| format!("p{i}@data.io,P {i},Engineer")).collect::<Vec<_>>()));
+    let b = d.import("Trello customers", &d.csv("x-b", &(0..4).map(|i| format!("p{i}@data.io,Q {i},")).chain(std::iter::once("q9@data.io,Q 9,Sales".to_string())).collect::<Vec<_>>()));
+    d.rpc("climbos_data_erase", json!({ "email": "p1@data.io" }));
+    d.e.dir.store.settled();
+    let o = d.rpc("climbos_data_dir_export_options", json!({}));
+    let rows: Vec<(String, u64)> = o["datasets"].as_array().unwrap().iter().map(|x| (x["name"].as_str().unwrap().to_string(), x["rows"].as_u64().unwrap())).collect();
+    assert!(rows.iter().any(|(n, _)| n == "Apollo US 2018") && rows.iter().any(|(n, _)| n == "Trello customers"), "{rows:?}");
+    let path = d.e.scratch.0.join("dir export.csv");
+    let j = d.run_rpc("climbos_data_dir_export", json!({ "parts": ["people", a, b], "format": "csv", "path": path }));
+    let res = &j["result"]["result"];
+    let parts: Vec<(String, i64)> = res["parts"].as_array().unwrap().iter().map(|p| (p["name"].as_str().unwrap().to_string(), p["rows"].as_i64().unwrap())).collect();
+    // 13 people (p0..p11, q9) less the erased one; each dataset's own rows less theirs.
+    assert_eq!(parts, vec![("All people (merged)".into(), 12), ("Apollo US 2018".into(), 11), ("Trello customers".into(), 4)], "{res}");
+    let text = fs::read_to_string(&path).unwrap();
+    assert!(text.starts_with("dataset,id,email,") && !text.contains("p1@data.io"), "{}", &text[..200.min(text.len())]);
+}

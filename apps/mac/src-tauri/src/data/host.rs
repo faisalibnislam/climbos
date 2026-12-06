@@ -201,6 +201,15 @@ pub trait DirectoryHost: Send + Sync {
     fn with_stub(&self, kind: &str, files: &[PathBuf]) -> String;
     /// The merged fields an import keeps (model.ts MERGE_FIELDS).
     fn merge_fields(&self) -> Vec<String>;
+
+    // ------------------------------------------------------------ merged companies (companies.rs)
+    /// The current merged companies and how many there are, or None before the first company build (Admin ›
+    /// Directory › Export).
+    fn companies(&self) -> Option<(String, i64)> {
+        let store = climbos_directory::local::companies::CompanyStore::new(&self.root().join("companies"));
+        let m = store.manifest();
+        m.base.is_some().then(|| (store.sql(), m.companies))
+    }
 }
 
 pub type Host = Arc<dyn DirectoryHost>;
