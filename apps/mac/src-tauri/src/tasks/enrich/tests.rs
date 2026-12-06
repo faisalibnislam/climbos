@@ -126,7 +126,7 @@ fn the_email_pattern_also_uses_the_directorys_known_addresses() {
                     .iter()
                     .map(|n| {
                         let (f, l) = n.split_once(' ').unwrap();
-                        (n.to_string(), format!("{}{}@beta.co.uk", &f[..1].to_lowercase(), l.to_lowercase()))
+                        (n.to_string(), format!("{}{}@beta.co.uk", f[..1].to_lowercase(), l.to_lowercase()))
                     })
                     .collect()
             })
