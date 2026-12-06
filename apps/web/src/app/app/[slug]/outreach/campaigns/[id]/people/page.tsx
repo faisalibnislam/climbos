@@ -7,7 +7,7 @@ import { Card, EmptyState, Pill } from "@/components/ui";
 import { IconUsers } from "@/components/icons";
 import { createClient } from "@/lib/supabase/server";
 import { SendCheck } from "../../_legacy/send-check";
-import { editable, loadCampaign, UUID } from "../../campaign-data";
+import { editable, isRunning, loadCampaign, UUID } from "../../campaign-data";
 import { ITEM_STATUS_TONE } from "../../status";
 import { ExportCsvButton } from "@/components/export-csv-button";
 import { AddPeopleForm, FirstLinesButton, RemovePersonButton } from "./people-forms";
@@ -25,6 +25,8 @@ type Item = {
   mailbox_id: string | null;
   send_token: string | null;
   held_reason: "company_removed" | "not_a_fit" | null;
+  /** Added to a running campaign: waits for an Owner or Admin's approval (gap G7). */
+  pending_approval: boolean;
 };
 
 /** Why a person is skipped for now (20261226501300_campaign_skip_removed.sql); they carry on when it clears. */
@@ -43,7 +45,7 @@ export default async function People({ params, searchParams }: Props) {
   const results = await Promise.all([
     supabase
       .from("outreach_items")
-      .select("id, contact_id, email, vars, status, outcome, steps_sent, mailbox_id, send_token, held_reason", { count: "exact" })
+      .select("id, contact_id, email, vars, status, outcome, steps_sent, mailbox_id, send_token, held_reason, pending_approval", { count: "exact" })
       .eq("batch_id", id)
       .eq("workspace_id", ws.id)
       .order("created_at")
@@ -61,6 +63,9 @@ export default async function People({ params, searchParams }: Props) {
   const preset = { companies: ids(sp.companies), people: ids(sp.people) };
   const withoutLine = items.filter((i) => !i.vars?.first_line).length;
   const heldCount = items.filter((i) => i.held_reason).length;
+  const running = isRunning(c.status);
+  // In a running campaign only people still waiting for approval can be taken out.
+  const removable = (i: Item) => canEdit && (!running || i.pending_approval);
 
   return (
     <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-4 p-4 sm:p-6">
@@ -69,6 +74,7 @@ export default async function People({ params, searchParams }: Props) {
           <div className="flex flex-col gap-1">
             <h3 className="text-body font-semibold">Add people</h3>
             <p className="text-xs text-fg-2">Only business contacts with a work email are added. Anyone on your do-not-contact list, at a removed company, or in another campaign in the last 90 days, is left out.</p>
+            {running ? <p className="text-xs text-fg-2">This campaign is running: people you add get emails once an Owner or Admin approves them.</p> : null}
           </div>
           <AddPeopleForm slug={slug} batchId={id} lists={(lists ?? []) as { id: string; name: string }[]} preset={preset} defaultList={UUID.test(sp.list ?? "") ? sp.list : undefined} />
         </Card>
@@ -124,7 +130,9 @@ export default async function People({ params, searchParams }: Props) {
                       {i.vars?.title ? <p className="text-xs text-fg-2">{i.vars.title}</p> : null}
                     </td>
                     <td className="px-4 py-2">
-                      {i.held_reason ? (
+                      {i.pending_approval ? (
+                        <Pill tone="warn">Waiting for approval</Pill>
+                      ) : i.held_reason ? (
                         <Pill tone="neutral">{HELD_LABEL[i.held_reason]}</Pill>
                       ) : (
                         <Pill tone={ITEM_STATUS_TONE[i.status] ?? "neutral"}>{ITEM_STATUS_LABEL[i.status] ?? i.status}</Pill>
@@ -136,11 +144,7 @@ export default async function People({ params, searchParams }: Props) {
                       )}
                     </td>
                     <td className="hidden px-4 py-2 text-xs text-fg-2 lg:table-cell">{i.mailbox_id ? (mailbox.get(i.mailbox_id) ?? "–") : "–"}</td>
-                    {canEdit ? (
-                      <td className="px-4 py-2 text-right">
-                        <RemovePersonButton slug={slug} itemId={i.id} />
-                      </td>
-                    ) : null}
+                    {canEdit ? <td className="px-4 py-2 text-right">{removable(i) ? <RemovePersonButton slug={slug} itemId={i.id} /> : null}</td> : null}
                   </tr>
                 ))}
               </tbody>
@@ -161,12 +165,14 @@ export default async function People({ params, searchParams }: Props) {
                     ) : null}
                   </div>
                   <div className="flex shrink-0 flex-col items-end gap-1">
-                    {i.held_reason ? (
+                    {i.pending_approval ? (
+                      <Pill tone="warn">Waiting for approval</Pill>
+                    ) : i.held_reason ? (
                       <Pill tone="neutral">{HELD_LABEL[i.held_reason]}</Pill>
                     ) : (
                       <Pill tone={ITEM_STATUS_TONE[i.status] ?? "neutral"}>{ITEM_STATUS_LABEL[i.status] ?? i.status}</Pill>
                     )}
-                    {canEdit ? <RemovePersonButton slug={slug} itemId={i.id} /> : null}
+                    {removable(i) ? <RemovePersonButton slug={slug} itemId={i.id} /> : null}
                   </div>
                 </li>
               ))}

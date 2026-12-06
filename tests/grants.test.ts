@@ -120,6 +120,8 @@ const AUTHENTICATED = [
   "create_task", "update_task", "set_task_done", "delete_task", "log_interaction", "update_interaction", "delete_interaction",
   // Owners, tags and lead status (20261226600000_owners_tags_status.sql); the helpers are read by the lists' filters.
   "create_tag", "update_tag", "set_lead_status", "set_record_owner", "tag_records", "lead_marks_match", "lead_status_label", "member_name", "uuid_list",
+  // Outreach and pipeline gaps (docs/gaps-2026-12.md): changes to a running campaign (20261227200000).
+  "save_outreach_revision", "request_outreach_revision", "discard_outreach_revision",
 ];
 
 const ANON = ["follow_link", "get_published_page", "get_published_page_footer", "record_page_view", "request_demo"];

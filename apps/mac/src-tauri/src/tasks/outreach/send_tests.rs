@@ -215,6 +215,36 @@ fn a_held_person_gets_no_email() {
     });
 }
 
+/// An approved campaign takes new people (20261227200000_campaign_changes.sql, gap G7): someone waiting for approval
+/// gets no email, while the approved people go on (the approval still matches: waiting people aren't in its hash).
+#[test]
+fn a_person_waiting_for_approval_gets_no_email() {
+    let Some(kit) = Kit::start() else { return };
+    tauri::async_runtime::block_on(async {
+        clear_token_cache();
+        let s = seed(&kit, "waiting", None, every_day()).await;
+        let (contact, item) = (id(), id());
+        kit.owner_script(&format!(
+            "insert into public.contacts (id, workspace_id, email, email_status) values ('{contact}', '{}', 'cy@example.test', 'valid');
+             insert into public.outreach_items (id, workspace_id, batch_id, contact_id, email, status, vars, created_at)
+               values ('{item}', '{}', '{}', '{contact}', 'cy@example.test', 'queued', '{{}}', now() - interval '1 day');",
+            s.ws, s.ws, s.batch
+        ))
+        .await;
+        let w = kit.owner("select pending_approval from public.outreach_items where id = $1::uuid", &[json!(item)]).await;
+        assert_eq!(w[0]["pending_approval"], json!(true), "added after approval, so it waits");
+        let http = gmail(200);
+        let ctx = ctx_for(&kit, http.clone());
+        let out = run(&ctx, &s.mailbox, NOW, Some(links())).await;
+        assert!(matches!(out, Outcome::Sent { what: "first", .. }), "{out:?}");
+        let sent = kit.owner("select email from public.outreach_items where batch_id = $1::uuid and (send_token is not null or status = 'emailed')", &[json!(s.batch)]).await;
+        assert_eq!(sent, vec![json!({ "email": "bob@example.test" })]);
+        replica(&kit, &format!("update public.outreach_mailboxes set next_send_at = null where id = '{}'", s.mailbox)).await;
+        assert_eq!(run(&ctx, &s.mailbox, NOW + 3_600_000, Some(links())).await, Outcome::Idle("nothing due".into()));
+        assert_eq!(sends(&http).len(), 1);
+    });
+}
+
 #[test]
 fn never_sends_without_a_matching_approval_and_keeps_unknown_sends() {
     let Some(kit) = Kit::start() else { return };

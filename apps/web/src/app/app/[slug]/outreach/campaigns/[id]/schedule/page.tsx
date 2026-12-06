@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { timeZoneOptions } from "@/lib/business-profile";
 import { senderDefaults } from "@/lib/sender-defaults";
 import { createClient } from "@/lib/supabase/server";
-import { editable, loadCampaign } from "../../campaign-data";
+import { editable, isRunning, loadCampaign, withChanges } from "../../campaign-data";
 import { ScheduleForm } from "./schedule-form";
 
 export const metadata: Metadata = { title: "Schedule" };
@@ -12,7 +12,8 @@ export default async function Schedule({ params }: { params: Promise<{ slug: str
   const { slug, id } = await params;
   const loaded = await loadCampaign(slug, id);
   if (!loaded) notFound();
-  const { ws, campaign: c } = loaded;
+  const { ws } = loaded;
+  const c = withChanges(loaded.campaign);
   if (c.engine === "legacy") return null;
   const supabase = await createClient();
   const results = await Promise.all([
@@ -34,6 +35,7 @@ export default async function Schedule({ params }: { params: Promise<{ slug: str
         zones={zones}
         businessZone={sender.time_zone}
         readOnly={!editable(c.status, ws.role)}
+        mailboxesLocked={isRunning(c.status)}
       />
     </div>
   );

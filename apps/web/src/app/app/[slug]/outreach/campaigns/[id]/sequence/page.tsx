@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import type { OutreachVars, PersonalMessage } from "@climbos/leads/outreach";
 import { senderDefaults } from "@/lib/sender-defaults";
 import { createClient } from "@/lib/supabase/server";
-import { editable, loadCampaign } from "../../campaign-data";
+import { editable, loadCampaign, withChanges } from "../../campaign-data";
 import { SequenceEditor, type PreviewPerson, type VariantResults } from "./sequence-editor";
 
 export const metadata: Metadata = { title: "Sequence" };
@@ -12,7 +12,8 @@ export default async function Sequence({ params }: { params: Promise<{ slug: str
   const { slug, id } = await params;
   const loaded = await loadCampaign(slug, id);
   if (!loaded) notFound();
-  const { ws, campaign: c } = loaded;
+  const { ws } = loaded;
+  const c = withChanges(loaded.campaign);
   if (c.engine === "legacy") return null;
   const supabase = await createClient();
   const sending = c.status === "approved" || c.status === "sending" || c.status === "done";

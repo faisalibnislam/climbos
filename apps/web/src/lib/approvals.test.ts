@@ -61,6 +61,27 @@ describe("approval cards", () => {
     expect(d.preview.emails[1]!.subject.find((p) => p.kind === "field")).toMatchObject({ value: "Jo" });
   });
 
+  it("says what changed in a running campaign, with the new emails only when they changed (G7)", () => {
+    const steps = [{ subject: "Hello {{first_name}}", body: "Hi {{first_name}}" }];
+    const copy = describeApproval(
+      row("outreach.email", { batch_id: "b1", revision: true, people: 0, changes: ["the emails", "the name (now Dentists 2)"], steps, steps_changed: true }, { title: "Change outreach: Dentists 2" }),
+      { slug: "acme", tz: "UTC", outreach: [] },
+    );
+    expect(copy.headline).toBe("Change Dentists 2: the emails and the name (now Dentists 2)");
+    expect(copy.reach).toBe("No new people");
+    expect(copy.note).toContain("approved version keeps sending");
+    expect(copy.preview?.type).toBe("email");
+    const people = describeApproval(row("outreach.email", { batch_id: "b1", revision: true, people: 3, changes: ["3 new people"], steps, steps_changed: false }, { title: "Change outreach: Dentists" }), {
+      slug: "acme",
+      tz: "UTC",
+      outreach: [{ id: "i1", batch_id: "b1", email: "jo@smile.example", vars: { first_name: "Jo" }, message: null, send_after: null, pending_approval: true }],
+    });
+    expect(people.headline).toBe("Change Dentists: 3 new people");
+    expect(people.reach).toBe("3 new people");
+    const settingsOnly = describeApproval(row("outreach.email", { batch_id: "b1", revision: true, people: 0, changes: ["the settings"], steps, steps_changed: false }, { title: "Change outreach: D" }), { slug: "acme", tz: "UTC", outreach: [] });
+    expect(settingsOnly.preview).toBeNull();
+  });
+
   it("states the spend of an ad launch and links each approval to its source", () => {
     const a = row("ads.launch", { campaign_id: "c1", currency: "GBP", daily_budget_minor: 4000, lifetime_cap_minor: 40000 });
     expect(costOf({ ...a, estimated_cost_cents: 40000 })).toBe("Up to £40.00 a day, £400.00 in total");

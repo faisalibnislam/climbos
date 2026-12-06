@@ -4,8 +4,9 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useActionState, useState, useTransition } from "react";
 import type { FormState } from "@/app/actions";
-import { cancelCampaign, requestCampaignApproval, setCampaignPaused } from "@/app/outreach-campaign-actions";
+import { cancelCampaign, discardCampaignChanges, requestCampaignApproval, requestCampaignChanges, setCampaignPaused } from "@/app/outreach-campaign-actions";
 import { Button, toast, useConfirm } from "@/components/ui";
+import { Banner } from "@/components/ui/page";
 import { LinkTabs } from "@/components/ui/link-tabs";
 
 const TABS = [
@@ -105,5 +106,67 @@ export function CampaignActions({ slug, id, status, paused, hasSteps }: { slug: 
         </p>
       ) : null}
     </div>
+  );
+}
+
+/** A running campaign's pending changes and new people (gap G7): ask an Owner or Admin to approve them, or discard them. */
+export function CampaignChanges({ slug, id, changed, asked, canEdit }: { slug: string; id: string; changed: string[]; asked: boolean; canEdit: boolean }) {
+  const [busy, start] = useTransition();
+  const [doing, setDoing] = useState<"ask" | "discard" | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const confirm = useConfirm();
+  const what = changed.length > 1 ? `${changed.slice(0, -1).join(", ")} and ${changed[changed.length - 1]}` : changed[0];
+  const ask = () =>
+    start(async () => {
+      setDoing("ask");
+      setError(null);
+      const r = await requestCampaignChanges(slug, id);
+      if (!r.ok) setError(r.error);
+      else toast("Asked for approval", { tone: "success", description: "An Owner or Admin approves it in Approvals." });
+    });
+  const discard = async () => {
+    const ok = await confirm({
+      title: "Discard these changes?",
+      body: `This drops ${what}. The approved version keeps sending.`,
+      confirmLabel: "Discard changes",
+      cancelLabel: "Keep them",
+      destructive: true,
+    });
+    if (!ok) return;
+    start(async () => {
+      setDoing("discard");
+      setError(null);
+      const r = await discardCampaignChanges(slug, id);
+      if (!r.ok) setError(r.error);
+      else toast("Discarded the changes", { tone: "success" });
+    });
+  };
+  return (
+    <Banner
+      tone="warn"
+      action={
+        canEdit ? (
+          <span className="flex items-center gap-2">
+            <Button type="button" variant="secondary" size="sm" onClick={() => void discard()} disabled={busy} pending={busy && doing === "discard"}>
+              Discard
+            </Button>
+            {!asked ? (
+              <Button type="button" size="sm" onClick={ask} disabled={busy} pending={busy && doing === "ask"}>
+                Ask for approval
+              </Button>
+            ) : null}
+          </span>
+        ) : undefined
+      }
+    >
+      <p>
+        {asked ? `Waiting for an Owner or Admin to approve ${what}.` : `Not live yet: ${what}.`} The approved version keeps sending.
+      </p>
+      {error ? (
+        <p role="alert" className="text-xs text-red">
+          {error}
+        </p>
+      ) : null}
+    </Banner>
   );
 }

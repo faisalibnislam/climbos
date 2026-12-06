@@ -4,9 +4,10 @@ import { Pill } from "@/components/ui";
 import { PageHeader } from "@/components/ui/page";
 import { PageSkeleton } from "../../../page-header";
 import { LegacyBatch } from "../_legacy/legacy-batch";
-import { editable, loadCampaign } from "../campaign-data";
+import { createClient } from "@/lib/supabase/server";
+import { editable, isRunning, loadCampaign } from "../campaign-data";
 import { campaignStatus } from "../status";
-import { CampaignActions, CampaignTabs } from "./campaign-header";
+import { CampaignActions, CampaignChanges, CampaignTabs } from "./campaign-header";
 
 type Props = { params: Promise<{ slug: string; id: string }>; children: React.ReactNode };
 
@@ -27,7 +28,21 @@ async function Content({ params, children }: Props) {
   if (c.engine === "legacy") return <LegacyBatch slug={slug} id={id} />;
   const s = campaignStatus(c.status, c.paused_at);
   const canEdit = editable(c.status, ws.role);
-  const running = c.status === "approved" || c.status === "sending";
+  const running = isRunning(c.status);
+  // A running campaign's changes and new people wait for an Owner or Admin (gap G7).
+  let waiting = 0;
+  if (running) {
+    const supabase = await createClient();
+    const { count, error } = await supabase.from("outreach_items").select("id", { count: "exact", head: true }).eq("batch_id", c.id).eq("pending_approval", true);
+    if (error) throw new Error("Couldn't load this campaign. Try again.");
+    waiting = count ?? 0;
+  }
+  const changed = [
+    c.revision?.steps ? "the emails" : null,
+    c.revision?.settings ? "the settings" : null,
+    c.revision?.name ? "the name" : null,
+    waiting ? `${waiting} new ${waiting === 1 ? "person" : "people"}` : null,
+  ].filter((x): x is string => !!x);
 
   const notes = [
     c.last_error && running ? (
@@ -35,10 +50,13 @@ async function Content({ params, children }: Props) {
         {c.last_error}
       </p>
     ) : null,
-    !canEdit && ws.role !== "viewer" && c.status !== "draft" && c.status !== "pending" ? (
-      <p key="locked" className="text-meta text-fg-2">
-        {running ? "This campaign was approved, so its emails, people and settings stay as you approved them. You can pause or cancel it." : "This campaign has ended. Start a new one to email more people."}
-      </p>
+    running && changed.length ? (
+      <CampaignChanges key="changes" slug={slug} id={c.id} changed={changed} asked={Boolean(c.revision_approval_id)} canEdit={canEdit} />
+    ) : running && canEdit ? (
+      <p key="running" className="text-meta text-fg-2">Running. Edits and new people wait for an Owner or Admin to approve them; the approved version keeps sending.</p>
+    ) : null,
+    !canEdit && ws.role !== "viewer" && c.status !== "draft" && c.status !== "pending" && !running ? (
+      <p key="locked" className="text-meta text-fg-2">This campaign has ended. Start a new one to email more people.</p>
     ) : null,
     c.status === "pending" ? (
       <p key="pending" className="text-meta text-fg-2">

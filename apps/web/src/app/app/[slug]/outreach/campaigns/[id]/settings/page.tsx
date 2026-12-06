@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { editable, loadCampaign } from "../../campaign-data";
+import { editable, loadCampaign, withChanges } from "../../campaign-data";
 import { SettingsForm } from "./settings-form";
 
 export const metadata: Metadata = { title: "Campaign settings" };
@@ -10,7 +10,8 @@ export default async function CampaignSettingsPage({ params }: { params: Promise
   const { slug, id } = await params;
   const loaded = await loadCampaign(slug, id);
   if (!loaded) notFound();
-  const { ws, campaign: c } = loaded;
+  const { ws } = loaded;
+  const c = withChanges(loaded.campaign);
   if (c.engine === "legacy") return null;
   const supabase = await createClient();
   const { data: custom, error } = await supabase.from("outreach_labels").select("key, name").eq("workspace_id", ws.id).order("name");

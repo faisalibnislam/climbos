@@ -131,7 +131,7 @@ type JourneyBits = {
   people: number;
   sample: { full_name: string | null; email: string | null } | null;
 };
-type OutreachItem = { id: string; batch_id: string; email: string; vars: OutreachVars; message: PersonalMessage | null; send_after: string | null };
+type OutreachItem = { id: string; batch_id: string; email: string; vars: OutreachVars; message: PersonalMessage | null; send_after: string | null; pending_approval?: boolean };
 
 /** The headline, reach and preview of one waiting approval, from its payload and what was loaded for it. */
 export function describe(
@@ -190,6 +190,23 @@ export function describe(
         ];
       });
       const boxes = (Array.isArray(p.mailboxes) ? p.mailboxes : []).filter((b): b is string => typeof b === "string");
+      // Changes to a running campaign (gap G7): what changed, and the new emails only when they changed.
+      if (p.revision === true) {
+        const changes = (Array.isArray(p.changes) ? p.changes : []).filter((c): c is string => typeof c === "string");
+        return {
+          headline: `Change ${name}: ${list(changes) || "no changes"}`,
+          reach: people ? `${plural(people, "new person", "new people")}` : "No new people",
+          note: "The approved version keeps sending until you approve. People already emailed get the new follow-ups.",
+          preview: emails.length && (p.steps_changed === true || people > 0)
+            ? {
+                type: "email",
+                sample: first ? { name: vars.full_name?.trim() || first.email, detail: vars.company ?? (vars.full_name ? first.email : null), real: true } : null,
+                emails,
+                more: own.length > emails.length ? own.length - emails.length : undefined,
+              }
+            : null,
+        };
+      }
       const from = boxes.length === 1 ? ` Sends from ${boxes[0]}.` : boxes.length > 1 ? ` Sends from ${boxes.length} mailboxes in turn: ${list(boxes)}.` : "";
       return {
         headline: `Send ${plural(steps.length || 1, "email")} to ${plural(people, "person", "people")}: ${name}`,
@@ -316,7 +333,7 @@ export async function loadApprovalCards(
       ? supabase.from("journeys").select("id, name, link_url, from_name, journey_steps(position, subject, body, wait_hours)").eq("workspace_id", ws.id).in("id", journeyIds)
       : none,
     batchIds.length
-      ? supabase.from("outreach_items").select("id, batch_id, email, vars, message, send_after").eq("workspace_id", ws.id).in("batch_id", batchIds).order("created_at").limit(600)
+      ? supabase.from("outreach_items").select("id, batch_id, email, vars, message, send_after, pending_approval").eq("workspace_id", ws.id).in("batch_id", batchIds).order("created_at").limit(600)
       : none,
     pageIds.length ? supabase.from("landing_pages").select("id, title, slug").eq("workspace_id", ws.id).in("id", pageIds) : none,
     // Who each journey reaches (its active people) and one of them for the preview, in one query each.
@@ -364,11 +381,13 @@ export async function loadApprovalCards(
     if (a.status !== "pending") return { ...base, headline: a.title, reach: null, preview: null, note: null };
     const p = a.payload ?? {};
     const batch = str(p.batch_id);
+    // A request for changes covers only the people waiting; a first request covers everyone.
+    const batchItems = batch ? (itemsBy.get(batch) ?? []).filter((i) => (p.revision === true ? i.pending_approval === true : !i.pending_approval)) : undefined;
     const d = describe(a, {
       slug: ws.slug,
       tz: view.tz,
       journey: journeyBy.get(str(p.journey_id) ?? ""),
-      outreach: batch ? itemsBy.get(batch) : undefined,
+      outreach: batchItems,
       page: pageBy.get(str(p.page_id) ?? ""),
     });
     if (a.kind === "outreach.email" && batch) {
@@ -376,7 +395,7 @@ export async function loadApprovalCards(
       const footer = { senderName: str(p.sender_name) ?? "", postalAddress: str(p.postal_address) ?? "" };
       outreach.set(
         a.id,
-        (itemsBy.get(batch) ?? []).map((i) => {
+        (batchItems ?? []).map((i) => {
           const own = !!i.message;
           const mail = composeEmails(itemSteps(steps, i.message), i.vars ?? {}, footer);
           const subject = "missing" in mail ? (i.message?.subject ?? steps[0]?.subject ?? "") : mail.subject;
