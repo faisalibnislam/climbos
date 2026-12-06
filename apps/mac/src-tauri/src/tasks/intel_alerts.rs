@@ -132,7 +132,7 @@ pub fn category_of(kind: &str) -> &'static str {
     match kind {
         "funding" => "funding",
         "budget" | "tender" => "procurement",
-        "leadership" | "new_in_role" => "leadership",
+        "leadership" | "new_in_role" | "job_change" => "leadership",
         "hiring" => "hiring",
         "expansion" => "growth",
         "launch" => "product",
@@ -166,6 +166,7 @@ fn default_strength(kind: &str) -> Option<f64> {
         "financials" => 0.5,
         "compliance" => 0.35,
         "new_in_role" => 0.75,
+        "job_change" => 0.8,
         _ => return None,
     })
 }

@@ -858,6 +858,7 @@ fn trigger_label(kind: &str) -> &'static str {
         "compliance" => "Compliance or certification",
         "competitor" => "Uses or mentions a competitor",
         "new_in_role" => "Someone new in a buying role",
+        "job_change" => "A lead changed jobs",
         _ => "undefined",
     }
 }
