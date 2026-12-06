@@ -1130,7 +1130,38 @@ impl DirectoryModel {
         // Buckets are sized by every row the build reads: the people and the company-only datasets.
         let rows = self.store.manifest().totals.people as f64 + self.company_source_rows();
         self.companies.build(c, &self.store.visible_sql(), "m_cchg", "m_calias", rows, self.company_batch_rows())?;
+        self.log_company_fill(c);
         Ok(())
+    }
+
+    /// The share of companies (with people) that have each fact, in the log after a full build, so coverage can be
+    /// measured (docs/gaps-2026-12.md G3). One pass over the companies' few columns; a failure only skips the line.
+    pub fn company_fill(&self, c: &DuckConn) -> Result<Value, String> {
+        let r = c.rows(
+            &format!(
+                "select count(*) as companies, count(name) as name, count(industry) as industry, count(employees_num(employees)) as employees,
+                   count(revenue) as revenue, count(founded) as founded, count(linkedin_url) as linkedin_url,
+                   count(*) filter (where employees_num(employees) is null and visible_people > 0) as size_from_people
+                 from {} where people > 0",
+                self.companies.sql()
+            ),
+            &[],
+        )?;
+        let row = r.into_iter().next().unwrap_or_default();
+        let n = row.get("companies").and_then(Value::as_f64).unwrap_or(0.0);
+        let mut out = serde_json::Map::new();
+        out.insert("companies".into(), json!(n));
+        for f in ["name", "industry", "employees", "revenue", "founded", "linkedin_url", "size_from_people"] {
+            let k = row.get(f).and_then(Value::as_f64).unwrap_or(0.0);
+            out.insert(format!("{f}_pct"), json!(if n > 0.0 { (k * 1000.0 / n).round() / 10.0 } else { 0.0 }));
+        }
+        Ok(Value::Object(out))
+    }
+
+    fn log_company_fill(&self, c: &DuckConn) {
+        if let Ok(v) = self.company_fill(c) {
+            self.info("directory: company fill rates", v);
+        }
     }
 
     // ------------------------------------------------------------------ after an import

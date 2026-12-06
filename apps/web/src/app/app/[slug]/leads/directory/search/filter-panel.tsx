@@ -285,6 +285,10 @@ export function FilterPanel({ filters, onChange, facets, inSheet = false, open, 
 
       <Section id="employees" open={open?.has("employees")} onOpenChange={onOpenChange && ((o) => onOpenChange("employees", o))} count={counts.employees} onClear={() => clear("employees")}>
         <BandPicker noun="Employees" bands={EMPLOYEE_BANDS} facet={facet("employees_band")} value={c.employees} onChange={(employees) => setCompany({ employees })} />
+        {/* Most companies have no stated size: the people the Directory has there is a lower bound, filtered on its own. */}
+        <Label>People seen at the company</Label>
+        <p className="text-meta text-fg-2">How many people the Directory has there. The company may have more.</p>
+        <BandPicker noun="People seen" bands={EMPLOYEE_BANDS} facet={undefined} value={c.peopleSeen} onChange={(peopleSeen) => setCompany({ peopleSeen })} />
       </Section>
 
       <Section id="revenue" open={open?.has("revenue")} onOpenChange={onOpenChange && ((o) => onOpenChange("revenue", o))} count={counts.revenue} onClear={() => clear("revenue")}>

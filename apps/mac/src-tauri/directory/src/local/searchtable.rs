@@ -93,7 +93,7 @@ fn words(col: &str) -> String {
     format!("' ' || trim(regexp_replace(lower(strip_accents(coalesce({col}, ''))), '[^a-z0-9]+', ' ', 'g')) || ' '")
 }
 
-pub const SEARCH_COLUMNS: [&str; 31] = [
+pub const SEARCH_COLUMNS: [&str; 32] = [
     "id",
     "full_name",
     "title",
@@ -126,6 +126,9 @@ pub const SEARCH_COLUMNS: [&str; 31] = [
     "job_start_d",
     "geo_lat",
     "geo_lng",
+    // How many visible people the Directory has at the person's company (its domain): a lower bound on its size,
+    // shown and filtered as "people seen", never as employees.
+    "company_people",
 ];
 
 fn cols() -> String {
@@ -149,17 +152,26 @@ pub fn search_rows_sql(people: &str, companies: Option<&str>, clean: Option<&Ove
             format!("p.{col}")
         }
     };
-    let company = if cn.is_some() { "coalesce(oc.name, p.company_name)" } else { "p.company_name" };
+    // The person's own company name, unless it's missing or only the domain: then the merged company's name (found on
+    // its website, given by a company dataset or an edit), so found names reach the Company filter and keywords.
+    let own = if companies.is_some() {
+        "case when p.company_name is null or weak_co_name(p.company_name, p.company_domain) then coalesce(co.co_name, p.company_name) else p.company_name end"
+    } else {
+        "p.company_name"
+    };
+    let company = if cn.is_some() { format!("coalesce(oc.name, {own})") } else { own.to_string() };
+    let company = company.as_str();
     let seniority = if t.is_some() { "ot.seniority, seniority_of(p.title)" } else { "seniority_of(p.title)" };
     let department = if t.is_some() { "ot.department, department_of(p.title)" } else { "department_of(p.title)" };
     let co_facts = if companies.is_some() {
-        "co.industry, co.employees_n, co.revenue_n, co.founded_y"
+        "co.industry, co.employees_n, co.revenue_n, co.founded_y, co.co_people as company_people"
     } else {
-        "null::varchar as industry, null::bigint as employees_n, null::bigint as revenue_n, null::integer as founded_y"
+        "null::varchar as industry, null::bigint as employees_n, null::bigint as revenue_n, null::integer as founded_y, null::bigint as company_people"
     };
     let co_join = match companies {
         Some(companies) => format!(
-            "left join (select c.key, {} as industry, employees_num(c.employees) as employees_n, revenue_num(c.revenue) as revenue_n, founded_year(c.founded) as founded_y
+            "left join (select c.key, {} as industry, employees_num(c.employees) as employees_n, revenue_num(c.revenue) as revenue_n, founded_year(c.founded) as founded_y,
+      c.name as co_name, c.visible_people as co_people
     from {companies} c {}) co on co.key = 'd:' || p.company_domain",
             if ind.is_some() { "coalesce(oi.industry, industry_std(c.industry))" } else { "industry_std(c.industry)" },
             ind.map(|i| format!("left join {i} oi on oi.key = aic_key(c.industry)")).unwrap_or_default()

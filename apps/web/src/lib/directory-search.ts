@@ -53,6 +53,8 @@ export type CompanyFilters = {
   domains?: IncludeExclude;
   industries?: IncludeExclude;
   employees?: NumberRange;
+  /** People the Directory has at the company: a lower bound on its size, for companies nothing sized. */
+  peopleSeen?: NumberRange;
   revenue?: NumberRange;
   technologies?: string[];
   founded?: NumberRange;
@@ -98,6 +100,11 @@ export type DirectoryCompany = {
   domain: string | null;
   industry: string | null;
   employees: number | null;
+  /** People the Directory has at the company (a lower bound on its size; never shown as employees). */
+  people_seen?: number | null;
+  /** Where the industry and the size came from: "site" (the company's website), else a dataset or an edit. */
+  industry_source?: string | null;
+  employees_source?: string | null;
   revenue: number | null;
   city: string | null;
   country: string | null;
@@ -468,6 +475,7 @@ export function normaliseFilters(raw: unknown): DirectorySearchFilters {
     domains: cleanIncEx(c.domains),
     industries: cleanIncEx(c.industries),
     employees: cleanRange(c.employees),
+    peopleSeen: cleanRange(c.peopleSeen),
     revenue: cleanRange(c.revenue),
     technologies: cleanList(c.technologies),
     founded: cleanRange(c.founded),
@@ -530,6 +538,7 @@ const BOOL_KEYS = [
 
 const RANGE_KEYS = [
   { param: "employees", key: "employees" },
+  { param: "people_seen", key: "peopleSeen" },
   { param: "revenue", key: "revenue" },
   { param: "founded", key: "founded" },
 ] as const;
@@ -666,7 +675,7 @@ export function sectionCounts(f: DirectorySearchFilters): Record<SectionId, numb
     distance: p.near ? 1 : 0,
     company: ie(c.names) + ie(c.domains),
     industry: ie(c.industries),
-    employees: c.employees ? 1 : 0,
+    employees: (c.employees ? 1 : 0) + (c.peopleSeen ? 1 : 0),
     revenue: c.revenue ? 1 : 0,
     technologies: n(c.technologies),
     founded: c.founded ? 1 : 0,
@@ -693,7 +702,7 @@ export function clearSection(f: DirectorySearchFilters, section: SectionId): Dir
     case "location": delete person.countries; delete person.states; delete person.cities; break;
     case "company": delete company.names; delete company.domains; break;
     case "industry": delete company.industries; break;
-    case "employees": delete company.employees; break;
+    case "employees": delete company.employees; delete company.peopleSeen; break;
     case "revenue": delete company.revenue; break;
     case "technologies": delete company.technologies; break;
     case "founded": delete company.founded; break;
@@ -786,6 +795,18 @@ export function formatRevenue(v: number | null | undefined): string | null {
 export function formatEmployees(v: number | null | undefined): string | null {
   if (v === null || v === undefined) return null;
   return `${formatCompact(v)} ${v === 1 ? "employee" : "employees"}`;
+}
+
+/**
+ * A company's size as shown: its employees when a file or its website gave
+ * them, else the people the Directory has there, labelled as such ("at least
+ * 34 people seen") so it never reads as a headcount.
+ */
+export function formatCompanySize(co: { employees: number | null; people_seen?: number | null }): string | null {
+  if (co.employees !== null && co.employees !== undefined) return formatEmployees(co.employees);
+  const n = co.people_seen ?? 0;
+  if (n <= 0) return null;
+  return `At least ${formatCompact(n)} ${n === 1 ? "person" : "people"} seen`;
 }
 
 export function placeOf(p: { city?: string | null; state?: string | null; country?: string | null }): string {

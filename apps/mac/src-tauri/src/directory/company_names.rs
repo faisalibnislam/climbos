@@ -226,6 +226,14 @@ fn text_of(v: Option<&Value>) -> Option<String> {
     match v? {
         Value::String(s) => Some(collapse(s)).filter(|s| !s.is_empty()),
         Value::Number(n) => Some(n.to_string()),
+        // A QuantitativeValue with only a range (numberOfEmployees: { minValue: 11, maxValue: 50 }) reads "11-50".
+        Value::Object(o) if o.get("name").or_else(|| o.get("value")).or_else(|| o.get("@value")).is_none() && (o.contains_key("minValue") || o.contains_key("maxValue")) => {
+            match (text_of(o.get("minValue")), text_of(o.get("maxValue"))) {
+                (Some(a), Some(b)) => Some(format!("{a}-{b}")),
+                (Some(a), None) => Some(format!("{a}+")),
+                (None, b) => b,
+            }
+        }
         Value::Object(o) => text_of(o.get("name").or_else(|| o.get("value")).or_else(|| o.get("@value"))),
         Value::Array(a) => a.iter().find_map(|x| text_of(Some(x))),
         _ => None,

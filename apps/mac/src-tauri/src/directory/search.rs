@@ -711,7 +711,8 @@ fn page_part(dir: &Arc<LocalDirectory>, ws: &str, ask: &Ask, v: &Versions, cance
         let sql = format!(
             "select c.key, {} as name, c.domain, c.prov.name as name_tok,
                  {} as industry,
-                 employees_num(c.employees) as employees, revenue_num(c.revenue) as revenue, c.city, c.country
+                 employees_num(c.employees) as employees, revenue_num(c.revenue) as revenue, c.city, c.country,
+                 c.visible_people as people_seen, c.prov.industry as industry_tok, c.prov.employees as employees_tok
                from {} c
                {}
                {}
@@ -784,6 +785,11 @@ fn page_part(dir: &Arc<LocalDirectory>, ws: &str, ask: &Ask, v: &Versions, cance
                     "domain": cof("domain").unwrap_or_else(|| s(p, "company_domain")),
                     "industry": cof("industry"),
                     "employees": cof("employees"),
+                    // People the Directory has at the company (a lower bound on its size, shown as "people seen"), and
+                    // where the industry and size came from ("site": the company's website; else a dataset or an edit).
+                    "people_seen": cof("people_seen"),
+                    "industry_source": co.and_then(|c| opt_str(c.get("industry_tok"))).and_then(|t| climbos_directory::local::model::parse_token(Some(&t))).map(|t| t.source),
+                    "employees_source": co.and_then(|c| opt_str(c.get("employees_tok"))).and_then(|t| climbos_directory::local::model::parse_token(Some(&t))).map(|t| t.source),
                     "revenue": cof("revenue"),
                     "city": cof("city"),
                     "country": cof("country"),

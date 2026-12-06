@@ -522,7 +522,9 @@ pub fn compile_filters(b: &Value, text: bool, today: i64) -> Compiled {
         add("other", near_sql(&n, "geo_lat", "geo_lng"), false);
     }
 
-    incl(&mut add, "company_name", c.get("names"), "other", false, false);
+    // The search rows' company name falls back to the merged company's (found on its website): read with the companies
+    // when the rows are worked out on the fly (no search table yet).
+    incl(&mut add, "company_name", c.get("names"), "other", true, false);
     let domains = |k: &str| -> Vec<String> { strs(c.get("domains").and_then(|d| d.get(k)), 50).iter().map(|d| domain_of(d)).collect() };
     let (di, de) = (domains("include"), domains("exclude"));
     if !di.is_empty() {
@@ -551,6 +553,9 @@ pub fn compile_filters(b: &Value, text: bool, today: i64) -> Compiled {
     bands(&mut add, "employees_band(employees_n)", strs(c.get("employees").and_then(|e| e.get("bands")), 50), employee_bands(), "employees_band");
     bands(&mut add, "revenue_band(revenue_n)", strs(c.get("revenue").and_then(|e| e.get("bands")), 50), revenue_bands(), "revenue_band");
     range(&mut add, "founded_y", c.get("founded"), "other");
+    // People the Directory has at the company: a lower bound on its size, for companies no file or website sized.
+    range(&mut add, "company_people", c.get("peopleSeen"), "other");
+    bands(&mut add, "employees_band(company_people)", strs(c.get("peopleSeen").and_then(|e| e.get("bands")), 50), employee_bands(), "other");
     let tech: Vec<String> = strs(c.get("technologies"), 50).iter().map(|t| lower(t)).collect();
     if !tech.is_empty() {
         add("technologies", format!("list_has_any(technologies, {})", list(&tech)), false);
