@@ -621,7 +621,7 @@ async fn send_first(run: &mut Run<'_, '_>, sc: &SendCtx) -> Result<Option<Outcom
                 mark(ctx, &c.workspace_id, &it.id, "skipped", &stop).await?;
                 continue;
             }
-            if !address_ok(ctx, &c, it, s.allow_risky).await? {
+            if !address_ok(ctx, &c, it, s.allow_risky, s.allow_catch_all).await? {
                 continue;
             }
             if let Some(o) = send_step(run, sc, &c, it, 0, false, None).await? {
@@ -653,10 +653,11 @@ async fn host_of(mx: &(dyn Fn(String) -> std::pin::Pin<Box<dyn std::future::Futu
     host
 }
 
-/// Addresses are checked before the first email: valid always, risky only when the campaign allows it, invalid never.
-async fn address_ok(ctx: &TaskCtx, c: &Campaign, it: &Item, allow_risky: bool) -> Result<bool, TaskError> {
+/// Addresses are checked before the first email: valid always, risky and catch-all only when the campaign allows each,
+/// invalid never.
+async fn address_ok(ctx: &TaskCtx, c: &Campaign, it: &Item, allow_risky: bool, allow_catch_all: bool) -> Result<bool, TaskError> {
     let mut status = it.email_status.clone().unwrap_or_else(|| "unverified".into());
-    if !matches!(status.as_str(), "valid" | "risky" | "invalid") {
+    if !matches!(status.as_str(), "valid" | "risky" | "catch_all" | "invalid") {
         let Some(v) = super::verify::verify(ctx, &it.email).await else { return Ok(false) };
         status = v;
         let mut tx = ctx.db.as_service().await?;
@@ -668,12 +669,13 @@ async fn address_ok(ctx: &TaskCtx, c: &Campaign, it: &Item, allow_risky: bool) -
         tx.query("update public.outreach_items set verified_at = now() where id = $1", &[json!(it.id)]).await?;
         tx.commit().await?;
     }
-    if status == "valid" || (status == "risky" && allow_risky) {
+    if status == "valid" || (status == "risky" && allow_risky) || (status == "catch_all" && allow_catch_all) {
         return Ok(true);
     }
     let why = match status.as_str() {
         "invalid" => "address_invalid",
         "risky" => "address_risky",
+        "catch_all" => "address_catch_all",
         _ => "not_verified",
     };
     mark(ctx, &c.workspace_id, &it.id, "skipped", why).await?;

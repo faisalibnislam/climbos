@@ -37,7 +37,7 @@ export function CompanyMark({ company, size = 24 }: { company: DirectoryCompany 
 
 export function EmailStatusTag({ status, checkedAt }: { status: string | null; checkedAt?: string | null }) {
   if (!status) return null;
-  const tone = status === "valid" ? "good" : status === "risky" ? "warn" : status === "invalid" ? "bad" : "neutral";
+  const tone = status === "valid" ? "good" : status === "risky" || status === "catch_all" ? "warn" : status === "invalid" ? "bad" : "neutral";
   return <Pill tone={tone}>{emailStatusText(status, checkedAt)}</Pill>;
 }
 

@@ -495,7 +495,7 @@ pub fn compile_filters(b: &Value, text: bool, today: i64) -> Compiled {
     };
     place(&mut add, &strs(p.get("states"), 50), "state", true);
     place(&mut add, &strs(p.get("cities"), 50), "other", false);
-    let statuses: Vec<String> = strs(p.get("emailStatus"), 50).into_iter().filter(|x| ["unverified", "valid", "risky"].contains(&x.as_str())).collect();
+    let statuses: Vec<String> = strs(p.get("emailStatus"), 50).into_iter().filter(|x| ["unverified", "valid", "risky", "catch_all"].contains(&x.as_str())).collect();
     in_list(&mut add, "email_status", &statuses, "email_status");
     if let Some(Value::Bool(v)) = p.get("hasEmail") {
         add("other", if *v { "email is not null" } else { "email is null" }.into(), false);

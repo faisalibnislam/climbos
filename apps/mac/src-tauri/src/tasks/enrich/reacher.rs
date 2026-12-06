@@ -48,6 +48,18 @@ fn err(m: impl Into<String>, retryable: bool) -> ReacherError {
     ReacherError { message: m.into(), retryable }
 }
 
+/// Reacher's answer in climbOS's email status words: valid, catch_all (risky because the server accepts every
+/// address), risky, invalid or unknown. Catch-alls are kept apart so a campaign can choose them (gap G18).
+pub fn reacher_status(j: &Value) -> &'static str {
+    match j["is_reachable"].as_str().unwrap_or("unknown") {
+        "safe" => "valid",
+        "risky" if j["smtp"]["is_catch_all"].as_bool() == Some(true) => "catch_all",
+        "risky" => "risky",
+        "invalid" => "invalid",
+        _ => "unknown",
+    }
+}
+
 pub async fn reacher_verify(http: &dyn Http, email: &str, cfg: &ReacherConfig, timeout_ms: u64) -> Result<ReacherVerdict, ReacherError> {
     let base = cfg.base_url.trim_end_matches('/').to_string();
     if !js::test(ejs!(r"^https?://"), &base) {
@@ -167,4 +179,20 @@ pub fn reacher_client(http: Arc<dyn Http>, cfg: ReacherConfig, on_waking: Option
             }
         })
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn catch_all_is_its_own_status() {
+        let a = |reachable: &str, catch_all: Option<bool>| reacher_status(&json!({ "is_reachable": reachable, "smtp": { "is_catch_all": catch_all } }));
+        assert_eq!(a("safe", Some(false)), "valid");
+        assert_eq!(a("risky", Some(true)), "catch_all");
+        assert_eq!(a("risky", Some(false)), "risky");
+        assert_eq!(a("risky", None), "risky");
+        assert_eq!(a("invalid", None), "invalid");
+        assert_eq!(a("whatever", None), "unknown");
+    }
 }

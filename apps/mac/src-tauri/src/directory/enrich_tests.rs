@@ -462,7 +462,7 @@ fn enrich_now_updates_the_directory_record_for_the_team() {
 
     // An email no server will confirm is stored as checked with its date (can't verify), not "not checked".
     let x = r.go(json!({ "person_ids": [eve] }), OWNER);
-    assert!(texts(&x, eve).contains(&"Email checked: can't verify (catch-all, or the server won't say)".to_string()));
+    assert!(texts(&x, eve).contains(&"Email checked: can't verify (the server won't say)".to_string()));
     assert_eq!(e.q(&format!("select email_status from $people where id = {eve}"))[0]["email_status"], "unverified");
     let checked = |k: &str| e.pg("select 1 from public.directory_changes where record_key = $1 and field = 'email_status' and source in ('email_check', 'reacher')", &[json!(k)]).len();
     assert_eq!(checked("e:eve@delta.io"), 1);

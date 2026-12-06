@@ -478,7 +478,7 @@ pub fn score_lead(c: &ScoreInput, profile: &ScoreProfile) -> LeadScore {
     let has_email = c.email.as_deref().is_some_and(|e| !e.is_empty());
     if s == Some("valid") {
         add("email", W_EMAIL, W_EMAIL, "Has a verified email.".into(), false);
-    } else if s == Some("risky") || s == Some("unverified") || (has_email && s != Some("invalid")) {
+    } else if s == Some("risky") || s == Some("catch_all") || s == Some("unverified") || (has_email && s != Some("invalid")) {
         add("email", W_EMAIL, W_EMAIL * 0.47, "Has an email, not verified yet.".into(), false);
     } else {
         add("email", W_EMAIL, 0.0, if s == Some("invalid") { "Emails found didn't check out.".into() } else { "No email.".into() }, s != Some("invalid"));
@@ -655,7 +655,7 @@ pub fn excluded_by(c: &Facts, ex: &Exclusions) -> Option<ExcludedBy> {
 fn email_rank(s: &str) -> Option<u8> {
     Some(match s {
         "valid" => 3,
-        "risky" => 2,
+        "risky" | "catch_all" => 2,
         "unverified" => 1,
         "invalid" => 0,
         _ => return None,

@@ -19,7 +19,7 @@ export type DirectoryHit = {
   has_email: boolean;
   has_phone: boolean;
   has_linkedin: boolean;
-  email_status: "unverified" | "valid" | "risky" | "invalid";
+  email_status: "unverified" | "valid" | "risky" | "catch_all" | "invalid";
   /** Set when the workspace already has this person as a contact. */
   contact_id: string | null;
 };

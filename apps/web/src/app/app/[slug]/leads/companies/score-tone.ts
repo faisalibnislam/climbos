@@ -3,11 +3,12 @@ export function scoreTone(score: number | null): "good" | "warn" | "neutral" {
   return score >= 70 ? "good" : score >= 45 ? "warn" : "neutral";
 }
 
-export type EmailStatus = "valid" | "risky" | "invalid" | "unverified" | null;
+export type EmailStatus = "valid" | "risky" | "catch_all" | "invalid" | "unverified" | null;
 
 export const EMAIL_BADGE: Record<string, { label: string; tone: "good" | "warn" | "bad" | "neutral" }> = {
   valid: { label: "Verified", tone: "good" },
   risky: { label: "Risky", tone: "warn" },
+  catch_all: { label: "Catch-all", tone: "warn" },
   invalid: { label: "Invalid", tone: "bad" },
   unverified: { label: "Not verified", tone: "neutral" },
 };

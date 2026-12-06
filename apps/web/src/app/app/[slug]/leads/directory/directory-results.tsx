@@ -114,7 +114,7 @@ export function DirectoryResults({ slug, people, canAdd, showCompany = true }: {
               <div className="flex flex-col items-end gap-0.5">
                 <span className="text-ui">{p.email_masked ?? "No email"}</span>
                 <span className="flex gap-1">
-                  {p.email_status === "valid" ? <Pill tone="good">Email checked</Pill> : p.email_status === "risky" ? <Pill tone="warn">Email risky</Pill> : null}
+                  {p.email_status === "valid" ? <Pill tone="good">Email checked</Pill> : p.email_status === "risky" ? <Pill tone="warn">Email risky</Pill> : p.email_status === "catch_all" ? <Pill tone="warn">Email catch-all</Pill> : null}
                   {p.has_phone ? <Pill>Phone available</Pill> : null}
                   {p.has_linkedin ? <Pill tone="info">LinkedIn</Pill> : null}
                 </span>

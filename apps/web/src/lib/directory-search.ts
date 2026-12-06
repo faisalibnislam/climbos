@@ -272,6 +272,7 @@ export const DEPARTMENTS: Option[] = [
 export const EMAIL_STATUSES: Option[] = [
   { value: "valid", label: "Checked" },
   { value: "risky", label: "Risky" },
+  { value: "catch_all", label: "Catch-all" },
   { value: "unverified", label: "Not checked" },
   { value: "invalid", label: "Won't deliver" },
 ];

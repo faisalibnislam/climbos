@@ -234,6 +234,10 @@ describe("campaign settings", () => {
     expect(r).toMatchObject({ stopOnReply: true, stopCompanyOnReply: true, providerMatching: true, trackOpens: false, trackClicks: false, textOnly: true, allowRisky: false });
     expect(r.window).toMatchObject({ days: [1, 2, 3, 4, 5], startMinute: 540, endMinute: 1020, timeZone: "Europe/London", recipientTime: true });
     expect(resolveSettings({ track_opens: true }, null)).toMatchObject({ trackOpens: true, textOnly: false });
+    // Catch-all addresses follow "risky" until the campaign sets them apart (G18).
+    expect(resolveSettings({ allow_risky: true }, null)).toMatchObject({ allowRisky: true, allowCatchAll: true });
+    expect(resolveSettings({ allow_risky: true, allow_catch_all: false }, null)).toMatchObject({ allowRisky: true, allowCatchAll: false });
+    expect(resolveSettings({ allow_catch_all: true }, null)).toMatchObject({ allowRisky: false, allowCatchAll: true });
     expect(resolveSettings({ track_opens: true, text_only: true }, null).trackOpens).toBe(false);
     expect(settingsProblem({ daily_limit: 0 })).toMatch(/daily limit/);
     expect(settingsProblem({ schedule: { start_minute: 600, end_minute: 500 } })).toMatch(/end after/);

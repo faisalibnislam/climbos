@@ -152,10 +152,18 @@ pub fn emails_line(to_check: usize, fresh: usize) -> String {
 
 /// The verify outcome's words: one address as before ("Email checked: valid"), several with each result.
 fn verify_text(results: &[&Value]) -> String {
-    let word = |st: &str| if st == "unverified" { "can't verify".to_string() } else { st.to_string() };
+    let word = |st: &str| match st {
+        "unverified" => "can't verify".to_string(),
+        "catch_all" => "catch-all".to_string(),
+        _ => st.to_string(),
+    };
     if let [one] = results {
         let st = one["status"].as_str().unwrap_or("");
-        return if st == "unverified" { "Email checked: can't verify (catch-all, or the server won't say)".to_string() } else { format!("Email checked: {st}") };
+        return match st {
+            "unverified" => "Email checked: can't verify (the server won't say)".to_string(),
+            "catch_all" => "Email checked: catch-all (the server accepts every address, so it can't confirm this one)".to_string(),
+            _ => format!("Email checked: {st}"),
+        };
     }
     format!(
         "{} emails checked: {}",

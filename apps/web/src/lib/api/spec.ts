@@ -83,7 +83,7 @@ export const Contact = z
     consent: z.enum(CONSENT_BASES).meta({ description: "Legal basis for contacting this person." }),
     consent_source: z.string().nullable().meta({ description: "Where the consent came from (form, checkout, event...)." }),
     consent_at: timestamp.nullable(),
-    email_status: z.enum(["unverified", "valid", "risky", "invalid"]).nullable(),
+    email_status: z.enum(["unverified", "valid", "risky", "catch_all", "invalid"]).nullable(),
     lead_score: z.number().int().nullable(),
     suppressed: z.boolean().meta({ description: "True when the email or its domain is on the workspace's do-not-contact list." }),
     created_at: timestamp,
