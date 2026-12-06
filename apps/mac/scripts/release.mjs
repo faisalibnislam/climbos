@@ -406,7 +406,15 @@ export function prepareRelease(opts) {
   const current = readVersion();
   const version = opts.bump === "current" ? current : bumpVersion(current, opts.bump, { majorApproved: opts.majorApproved });
   const tag = `mac-v${version}`;
-  if (git("tag", "-l", tag).stdout.trim()) throw new Error(`${tag} already exists.`);
+  if (git("tag", "-l", tag).stdout.trim()) {
+    // A release that stopped after tagging (launch check, notarization) leaves its tag here. Retrying with
+    // --bump current may reuse it while it is still on HEAD and was never pushed; anything else stops.
+    const onHead = git("rev-list", "-n", "1", tag).stdout.trim() === git("rev-parse", "HEAD").stdout.trim();
+    const pushed = git("ls-remote", "--tags", "origin", `refs/tags/${tag}`).stdout.trim();
+    if (opts.bump !== "current" || !onHead || pushed) throw new Error(`${tag} already exists.`);
+    run("git", ["tag", "-d", tag]);
+    console.log(`Re-tagging ${tag}: left by an earlier attempt that stopped, never pushed.`);
+  }
   if (version !== current) {
     const files = writeVersion(version).map((f) => join(MAC, f));
     run("git", ["add", ...files]);
