@@ -25,7 +25,7 @@ async function Content({ params }: { params: Promise<{ slug: string }> }) {
   const [settings, types] = await Promise.all([mySettings(), workspaceAlertTypes(slug)]);
   return (
     <>
-      <SettingsHeader title="Notifications" subtitle="Choose what reaches you by email or browser push. The bell always shows everything." />
+      <SettingsHeader title="Notifications" subtitle="Choose what reaches you by email or as a Mac notification. The bell shows everything." />
       <div className="flex max-w-2xl flex-col gap-4 p-6 pt-4">
         <Card className="flex flex-col gap-2 p-5">
           <p className="text-ui font-medium">Notifications on this Mac</p>
@@ -33,7 +33,7 @@ async function Content({ params }: { params: Promise<{ slug: string }> }) {
         </Card>
         <AlertPrefsCard initial={settings.alert_prefs} desktop={true} />
         <AlertTypesCard types={types} initial={settings.alert_types_off} channelsOn={{ in_app: settings.alert_prefs.in_app, mac: settings.alert_prefs.mac, digest: settings.alert_prefs.digest }} desktop={true} />
-        <NotificationPrefsTable initial={settings.notification_prefs} />
+        <NotificationPrefsTable initial={settings.notification_prefs} push={false} />
       </div>
     </>
   );

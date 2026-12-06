@@ -55,7 +55,8 @@ pub fn start_error_message(hint: Option<&str>, message: &str) -> String {
     match hint {
         Some("daily_cap") => "Today's AI limit for this workspace is used up. It resets at midnight UTC.".into(),
         Some("failed_cap") => "Too many AI runs failed in this workspace today, so AI is paused until midnight UTC.".into(),
-        Some("insufficient_credits") => message.into(),
+        // A Make it happen run's own AI allowance (start_playbook_ai_run): the team app has no credits to mention.
+        Some("insufficient_credits") => "This run has used all the AI it was given. Start it again to keep going.".into(),
         Some("no_own_key") => "This workspace has no AI key of its own. An Owner or Admin adds one in Admin › API keys.".into(),
         _ if message.starts_with("Only people on the team") || message.starts_with("Unknown AI feature") => message.into(),
         _ => "We couldn't start that. Please try again.".into(),
@@ -390,7 +391,8 @@ mod tests {
         assert_eq!(failure_message(false), "The AI answer didn't pass our checks, so nothing changed. Please try again.");
         assert!(!failure_message(true).contains("credit"));
         assert_eq!(start_error_message(Some("daily_cap"), ""), "Today's AI limit for this workspace is used up. It resets at midnight UTC.");
-        assert_eq!(start_error_message(Some("insufficient_credits"), "Not enough credits."), "Not enough credits.");
+        assert_eq!(start_error_message(Some("insufficient_credits"), "The credits reserved for this run are used up."), "This run has used all the AI it was given. Start it again to keep going.");
+        assert!(!start_error_message(Some("insufficient_credits"), "Not enough credits.").contains("credit"));
         assert!(provider_failed("call failed: timeout"));
         assert!(!provider_failed("no rewrites passed"));
     }
