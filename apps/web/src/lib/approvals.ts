@@ -2,7 +2,7 @@
 // reaches, what it costs, and a real preview with the merge fields filled in
 // for one real recipient. Used by Approvals, the run screen and the Overview,
 // so every place shows the same card (components/ui/approval-card.tsx).
-import { composeEmails, itemSteps, replySubject, waitLabel as outreachWait, type OutreachStep, type OutreachVars, type PersonalMessage } from "@climbos/leads/outreach";
+import { TASK_STEP_LABEL, composeEmails, isTaskStep, itemSteps, replySubject, waitLabel as outreachWait, type OutreachStep, type OutreachVars, type PersonalMessage } from "@climbos/leads/outreach";
 import { formatMoney } from "@climbos/ads";
 import type { ApprovalCardData, ApprovalPreview, ApprovalStatus } from "@/components/ui/approval-card";
 import { formatDate, formatDateTime } from "@/lib/format";
@@ -179,13 +179,14 @@ export function describe(
       const vars = first?.vars ?? {};
       const own = itemSteps(steps, first?.message);
       const s0 = own[0];
-      const stepLabel = (i: number, s: OutreachStep) => (i === 0 ? "First email" : `Follow-up ${i}, ${outreachWait(s)} later if there's no reply`);
+      const stepLabel = (i: number, s: OutreachStep) =>
+        i === 0 ? "First email" : isTaskStep(s) ? `Task for the person's owner: ${TASK_STEP_LABEL[s.task ?? "other"]}, ${outreachWait(s)} later if there's no reply` : `Follow-up ${i}, ${outreachWait(s)} later if there's no reply`;
       const subjectOf = (i: number, subject: string | null | undefined) => (i === 0 ? (subject ?? "") : subject?.trim() ? subject : replySubject(s0?.subject ?? ""));
       // Campaigns (the outreach engine) test other versions of a step; each version is shown after its step.
       const emails = own.slice(0, 3).flatMap((s, i) => {
         const variants = (s as OutreachStep & { variants?: { key: string; subject?: string | null; body: string }[] }).variants ?? [];
         return [
-          { label: variants.length ? `${stepLabel(i, s)}, version A` : stepLabel(i, s), subject: mergeParts(subjectOf(i, s.subject), vars), body: mergeParts(s.body ?? "", vars) },
+          { label: variants.length ? `${stepLabel(i, s)}, version A` : stepLabel(i, s), subject: isTaskStep(s) ? [] : mergeParts(subjectOf(i, s.subject), vars), body: mergeParts(s.body ?? "", vars) },
           ...variants.map((v) => ({ label: `${stepLabel(i, s)}, version ${v.key}`, subject: mergeParts(subjectOf(i, v.subject?.trim() ? v.subject : s.subject), vars), body: mergeParts(v.body ?? "", vars) })),
         ];
       });
@@ -209,7 +210,7 @@ export function describe(
       }
       const from = boxes.length === 1 ? ` Sends from ${boxes[0]}.` : boxes.length > 1 ? ` Sends from ${boxes.length} mailboxes in turn: ${list(boxes)}.` : "";
       return {
-        headline: `Send ${plural(steps.length || 1, "email")} to ${plural(people, "person", "people")}: ${name}`,
+        headline: `Send ${plural(steps.filter((s) => !isTaskStep(s)).length || 1, "email")}${steps.some(isTaskStep) ? ` and ${plural(steps.filter(isTaskStep).length, "task")}` : ""} to ${plural(people, "person", "people")}: ${name}`,
         reach: `${plural(people, "business contact")}${num(p.daily_limit) ? `, at most ${num(p.daily_limit)} new a day` : ""}`,
         note: `Follow-ups stop as soon as someone replies, bounces or opts out.${from}`,
         preview: emails.length

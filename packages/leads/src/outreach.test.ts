@@ -42,6 +42,19 @@ describe("templates", () => {
     expect(stepsProblem([{ subject: "Hi", body: "x" }, { subject: "{{nickname}}", body: "y", delay_days: 2 }])).toMatch(/Unknown variable/);
   });
 
+  it("takes task steps after the first email, without needing the person's details (G24)", () => {
+    const first = { subject: "Hi", body: "x" };
+    const call = { type: "task" as const, task: "call" as const, body: "Ask about {{first_name}}'s week.", delay_days: 2 };
+    expect(stepsProblem([first, call])).toBeNull();
+    expect(stepsProblem([{ ...call, subject: "Hi" }])).toMatch(/always an email/);
+    expect(stepsProblem([first, { ...call, task: "fax" as never }])).toMatch(/Choose what the task is/);
+    expect(stepsProblem([first, { ...call, body: " " }])).toMatch(/what to do/);
+    expect(stepsProblem([first, { ...call, delay_days: 0 }])).toMatch(/1 to 30/);
+    expect(stepsProblem([first, { ...call, type: "sms" as never }])).toMatch(/not valid/);
+    // The task's text isn't an email: a missing first name doesn't block the emails.
+    expect("missing" in composeEmails([first, call, { body: "Following up", delay_days: 3 }], {}, footer)).toBe(false);
+  });
+
   it("composes every email with the sender and postal address", () => {
     const steps = [{ subject: "For {{company}}", body: "Hi {{first_name|there}}" }, { body: "Following up", delay_days: 3 }];
     expect(composeEmails(steps, { company: "Smile" }, footer)).toEqual({

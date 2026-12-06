@@ -474,7 +474,7 @@ async fn send_follow_up(run: &mut Run<'_, '_>, sc: &SendCtx) -> Result<Option<Ou
              join public.outreach_batches b on b.id = i.batch_id
              left join public.contacts c on c.id = i.contact_id
              where b.engine = 'v2' and b.status in ('approved', 'sending') and b.paused_at is null and $1 = any (b.mailbox_ids)
-               and i.status = 'emailed' and (i.mailbox_id = $1 or i.mailbox_id is null) and i.next_send_at <= $2 and i.send_token is null and i.held_reason is null
+               and i.status = 'emailed' and (i.mailbox_id = $1 or i.mailbox_id is null) and i.next_send_at <= $2 and i.send_token is null and i.held_reason is null and i.task_id is null
              order by i.next_send_at limit 20"
         ),
         &[json!(run.m.r.id), json!(iso_from_unix_ms(sc.now))],
@@ -491,17 +491,23 @@ async fn send_follow_up(run: &mut Run<'_, '_>, sc: &SendCtx) -> Result<Option<Ou
             mark(ctx, &c.workspace_id, &it.id, "stopped", &stop).await?;
             continue;
         }
+        if !run.approval_matches(&c.id).await? {
+            service(ctx, "update public.outreach_batches set last_error = $2 where id = $1", &[json!(c.id), json!(HOLD_MESSAGE)]).await?;
+            continue;
+        }
+        let step = it.steps_sent as usize;
+        // A task step (G24): a task for the person's owner, and they wait until it's done. Not an email, so no
+        // sending window.
+        if c.steps[step]["type"].as_str() == Some("task") {
+            service(ctx, "select public.outreach_task_step($1::uuid, $2)", &[json!(it.id), json!(step as i64)]).await?;
+            continue;
+        }
         let win = recipient_window(&c.settings(sc.sender.time_zone.as_deref()), &it);
         if !in_window(sc.now, &win) {
             let next = next_open_all(sc.now, std::slice::from_ref(&win)).unwrap_or(sc.now + DAY_MS);
             service(ctx, "update public.outreach_items set next_send_at = $2 where id = $1 and send_token is null", &[json!(it.id), json!(iso_from_unix_ms(next))]).await?;
             continue;
         }
-        if !run.approval_matches(&c.id).await? {
-            service(ctx, "update public.outreach_batches set last_error = $2 where id = $1", &[json!(c.id), json!(HOLD_MESSAGE)]).await?;
-            continue;
-        }
-        let step = it.steps_sent as usize;
         if let Some(o) = send_step(run, sc, &c, &it, step, false, None).await? {
             return Ok(Some(o));
         }

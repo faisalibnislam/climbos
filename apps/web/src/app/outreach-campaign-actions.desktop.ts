@@ -22,4 +22,6 @@ export const DESKTOP_AS_IS = [
   "duplicateCampaign",
   "archiveCampaign",
   "deleteCampaignDraft",
+  "requestCampaignChanges",
+  "discardCampaignChanges",
 ] as const;

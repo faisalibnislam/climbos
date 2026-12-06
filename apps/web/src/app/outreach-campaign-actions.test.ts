@@ -7,7 +7,12 @@ const refresh = vi.hoisted(() => vi.fn());
 const rpc = vi.hoisted(() => vi.fn());
 vi.mock("next/cache", () => ({ refresh, revalidatePath: vi.fn() }));
 vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
-vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({ rpc }) }));
+// A draft campaign (a running one would send added people for approval, G7).
+const from = () => {
+  const q = { select: () => q, eq: () => q, maybeSingle: async () => ({ data: { status: "draft", settings: {}, revision: null }, error: null }) };
+  return q;
+};
+vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({ rpc, from }) }));
 vi.mock("@/lib/workspaces", () => ({ workspaceBySlug: async (slug: string) => ({ id: "ws-1", slug, role: slug === "viewer-ws" ? "viewer" : "editor" }) }));
 
 import { addPeople, archiveCampaign, createCampaignDraft, deleteCampaignDraft, duplicateCampaign } from "./outreach-campaign-actions";
