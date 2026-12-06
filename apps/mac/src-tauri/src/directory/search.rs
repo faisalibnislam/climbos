@@ -601,8 +601,11 @@ fn search_kind(a: &Value, ask: &Ask) -> String {
     }
 }
 
+/// A part's answer (the page or the counts).
+type PartOut = Result<Map<String, Value>, RpcError>;
+
 /// One line per search in climbos.log (stderr): its kind, sort, and where the time went.
-fn log_search(a: &Value, ask: &Ask, part: &str, t: &PageTiming, page: Option<&Result<Map<String, Value>, RpcError>>, counts: Option<(&Result<Map<String, Value>, RpcError>, u64)>, t0: Instant) {
+fn log_search(a: &Value, ask: &Ask, part: &str, t: &PageTiming, page: Option<&PartOut>, counts: Option<(&PartOut, u64)>, t0: Instant) {
     let mut line = format!("[search] {} | sort {} {} | {part}", search_kind(a, ask), ask.field, ask.dir_);
     if !ask.first_page {
         line.push_str(" (next page)");
@@ -897,15 +900,38 @@ fn count_all(dir: &Arc<LocalDirectory>, ask: &Ask, held: Option<&HeldKeys>, smal
                 })
             })
             .collect();
+        // The exact total on its own connection; it can be stopped (`mine`) once the deadline passes, but only when the
+        // sample can stand in for it. Before, it was stopped at the deadline anyway and, with too few sample hits to
+        // estimate from, counted again from scratch (5.1 s for a one-match name on the owner's Directory).
         let exact = exact_alone.then(|| {
-            sc.spawn(move || -> Result<Option<f64>, RpcError> {
+            let mine = Cancel::new();
+            let m = mine.clone();
+            let (tx, rx) = std::sync::mpsc::channel();
+            let started = Instant::now();
+            sc.spawn(move || {
                 let sql = format!("select count(*) as n from {}", base_of(f.needs_company, false, all_wh));
-                count_within(dir, &f.word_queries, &sql, cancel, deadline)
-            })
+                let r = with_conn_in(dir, &f.word_queries, Priority::Counts, cancel, &[&m], |c| c.rows(&sql, &[]));
+                let _ = tx.send(r);
+            });
+            (mine, rx, started)
         });
         let held_n = held.map(|k| sc.spawn(move || held_count(dir, k, f, ask.show_flagged, cancel)));
         let scanned: Vec<Result<(search_counts::Scanned, bool), RpcError>> = jobs.into_iter().map(|j| j.join().unwrap_or_else(|_| Err(RpcError::from("A count stopped unexpectedly.".to_string())))).collect();
-        let exact = exact.map(|j| j.join().unwrap_or_else(|_| Err(RpcError::from("The total count stopped unexpectedly.".to_string()))));
+        let estimable = scanned.iter().any(|r| r.as_ref().is_ok_and(|(s, sample)| *sample && s.total.and_then(|n| search_counts::estimate(n, scale)).is_some()));
+        let exact = exact.map(|(mine, rx, started)| -> Result<Option<f64>, RpcError> {
+            let got = match deadline {
+                Some(d) if estimable => match rx.recv_timeout(d.saturating_sub(started.elapsed())) {
+                    Ok(r) => r,
+                    Err(_) => {
+                        mine.cancel();
+                        return Ok(None);
+                    }
+                },
+                // No estimate to show instead: the running count is the answer, however long it takes.
+                _ => rx.recv().unwrap_or_else(|_| Err("The total count stopped unexpectedly.".to_string())),
+            };
+            Ok(Some(got?.first().and_then(|r| r.get("n")).and_then(Value::as_f64).unwrap_or(0.0)))
+        });
         // The held count is extra: if it fails, the search still answers, without it.
         let held_n = held_n.map(|j| j.join().ok().and_then(Result::ok).unwrap_or(Value::Null));
         (scanned, exact, held_n)
@@ -934,7 +960,7 @@ fn count_all(dir: &Arc<LocalDirectory>, ask: &Ask, held: Option<&HeldKeys>, smal
         // Too few in the sample to estimate (or the estimate wasn't asked for): count exactly.
         (None, None) => {
             let sql = format!("select count(*) as n from {}", base_of(f.needs_company, false, all_wh));
-            (count_within(dir, &f.word_queries, &sql, cancel, None)?.unwrap_or(0.0), false)
+            (count_exact(dir, &f.word_queries, &sql, cancel)?, false)
         }
     };
     let mut ordered = Map::new();
@@ -956,28 +982,10 @@ fn count_all(dir: &Arc<LocalDirectory>, ask: &Ask, held: Option<&HeldKeys>, smal
     }))
 }
 
-/// A count, or None when it took longer than `deadline` (stopped then).
-fn count_within(dir: &LocalDirectory, words: &[WordQuery], sql: &str, cancel: Option<&Arc<Cancel>>, deadline: Option<Duration>) -> Result<Option<f64>, RpcError> {
-    let Some(d) = deadline else {
-        let r = with_conn_in(dir, words, Priority::Counts, cancel, &[], |c| c.rows(sql, &[]))?;
-        return Ok(Some(r.first().and_then(|r| r.get("n")).and_then(Value::as_f64).unwrap_or(0.0)));
-    };
-    let mine = Cancel::new();
-    let (tx, rx) = std::sync::mpsc::channel();
-    std::thread::scope(|sc| {
-        let m = mine.clone();
-        sc.spawn(move || {
-            let r = with_conn_in(dir, words, Priority::Counts, cancel, &[&m], |c| c.rows(sql, &[]));
-            let _ = tx.send(r);
-        });
-        match rx.recv_timeout(d) {
-            Ok(r) => Ok(Some(r?.first().and_then(|r| r.get("n")).and_then(Value::as_f64).unwrap_or(0.0))),
-            Err(_) => {
-                mine.cancel();
-                Ok(None)
-            }
-        }
-    })
+/// An exact count (the total when the sample has too few hits to estimate from and no exact count ran).
+fn count_exact(dir: &LocalDirectory, words: &[WordQuery], sql: &str, cancel: Option<&Arc<Cancel>>) -> Result<f64, RpcError> {
+    let r = with_conn_in(dir, words, Priority::Counts, cancel, &[], |c| c.rows(sql, &[]))?;
+    Ok(r.first().and_then(|r| r.get("n")).and_then(Value::as_f64).unwrap_or(0.0))
 }
 
 // ------------------------------------------------------------------------------------------------ held (already leads)
