@@ -597,7 +597,7 @@ const explainRecord = defineTool({
   kind: "read",
   async run(i, ctx) {
     const [company, scores, signals, opps, people] = await Promise.all([
-      ctx.supabase.from("companies").select("id, name, domain, category, city, employees").eq("workspace_id", ctx.workspaceId).eq("id", i.company_id).maybeSingle(),
+      ctx.supabase.from("companies").select("id, name, domain, category, city, facts").eq("workspace_id", ctx.workspaceId).eq("id", i.company_id).maybeSingle(),
       ctx.supabase.from("company_scores").select("fit, intent, signal, timing, opportunity, band, trend, confidence, explanation, computed_at").eq("company_id", i.company_id).maybeSingle(),
       ctx.supabase.from("company_signals").select("kind, category, title, reason, strength, event_at, detected_at, source").eq("workspace_id", ctx.workspaceId).eq("company_id", i.company_id).order("detected_at", { ascending: false }).limit(10),
       ctx.supabase.from("opportunities").select("problem, details, status, score, created_at").eq("workspace_id", ctx.workspaceId).eq("company_id", i.company_id).order("created_at", { ascending: false }).limit(5),
@@ -608,11 +608,14 @@ const explainRecord = defineTool({
       .map((p) => ({ id: p.id, name: p.full_name, title: p.role, in_role: roleSinceText(p.job_start_date), new_in_role: isNewInRole(p.job_start_date) }))
       .filter((p) => p.in_role);
     const fresh = inRole.filter((p) => p.new_in_role);
-    const name = String((company.data as { name?: string }).name ?? "the company");
+    // Head count lives in companies.facts (there is no employees column).
+    const { facts, ...base } = company.data as { name?: string; facts?: { employees?: unknown } | null } & Record<string, unknown>;
+    const companyData = { ...base, employees: facts?.employees ?? null };
+    const name = String(base.name ?? "the company");
     return {
       ok: true,
       summary: `Read ${name}'s scores and signals.${fresh.length ? ` New in role: ${fresh.map((p) => `${p.name ?? "someone"}${p.title ? ` (${p.title})` : ""}, ${p.in_role!.replace(/^In role since /, "since ")}`).join("; ")}.` : ""}`,
-      data: { company: company.data, scores: scores.data, signals: signals.data ?? [], opportunities: opps.data ?? [], people_in_role: inRole },
+      data: { company: companyData, scores: scores.data, signals: signals.data ?? [], opportunities: opps.data ?? [], people_in_role: inRole },
     };
   },
 });
