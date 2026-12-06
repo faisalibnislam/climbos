@@ -78,6 +78,8 @@ export type DirectorySearchFilters = {
   sort?: Sort;
   /** The plain-language search and the chips it applied (packages/leads/src/search), saved with the filters. */
   smart?: SmartRecord;
+  /** Only the people new since a saved search's alert last ran on this Mac: ids [from, to). Never saved. */
+  newIds?: [number, number];
 };
 
 export type SearchRequest = DirectorySearchFilters & {
@@ -239,12 +241,17 @@ export type SavedSearch = {
   workspace_id: string;
   name: string;
   filters: DirectorySearchFilters;
+  /** Run again after each Directory import or rebuild; whoever turned it on is told about new matching people. */
+  alert?: boolean;
   created_by: string | null;
   created_at: string;
   updated_at: string;
 };
 
 export type LeadList = { id: string; name: string };
+
+/** A saved search's last alert on this Mac: how many new people matched, and their id range for Open. */
+export type SavedAlert = { new_count: number; new_from: number | null; new_to: number | null; last_run_at: string | null };
 
 /** The existing directory_add_to_leads result. */
 export type AddToLeadsResult = {
@@ -509,13 +516,22 @@ export function normaliseFilters(raw: unknown): DirectorySearchFilters {
     if (s.field !== DEFAULT_SORT.field || s.dir !== DEFAULT_SORT.dir) sort = s;
   }
   const smart = cleanSmart(raw.smart);
+  const newIds = cleanNewIds(raw.newIds);
   return {
     ...(keywords ? { keywords } : {}),
     ...(person ? { person } : {}),
     ...(company ? { company } : {}),
     ...(sort ? { sort } : {}),
     ...(smart ? { smart } : {}),
+    ...(newIds ? { newIds } : {}),
   };
+}
+
+/** [from, to) of whole ids with from < to, else undefined. */
+function cleanNewIds(v: unknown): [number, number] | undefined {
+  if (!Array.isArray(v) || v.length !== 2) return undefined;
+  const [a, b] = v;
+  return Number.isSafeInteger(a) && Number.isSafeInteger(b) && a >= 0 && b > a ? [a, b] : undefined;
 }
 
 // ---------------------------------------------------------------------------
@@ -523,7 +539,7 @@ export function normaliseFilters(raw: unknown): DirectorySearchFilters {
 // ---------------------------------------------------------------------------
 
 type ListKey = { param: string; get: (f: DirectorySearchFilters) => string[] | undefined; set: (raw: RawFilters, v: string[]) => void };
-type RawFilters = { keywords?: string; person: Record<string, unknown>; company: Record<string, unknown>; sort?: unknown; smart?: unknown };
+type RawFilters = { keywords?: string; person: Record<string, unknown>; company: Record<string, unknown>; sort?: unknown; smart?: unknown; newIds?: unknown };
 
 const incEx = (group: "person" | "company", key: string, side: "include" | "exclude") => (raw: RawFilters, v: string[]) => {
   const g = raw[group];
@@ -608,6 +624,8 @@ export function filtersFromQuery(query: string | URLSearchParams): DirectorySear
     }
     raw.smart = { text: sq, chips };
   }
+  const newRange = /^(\d{1,15})-(\d{1,15})$/.exec(sp.get("new") ?? "");
+  if (newRange) raw.newIds = [Number(newRange[1]), Number(newRange[2])];
   const sort = sp.get("sort");
   if (sort) {
     const [field, dir] = sort.split(".");
@@ -638,6 +656,7 @@ export function filtersToQuery(filters: DirectorySearchFilters): string {
     if (f.smart.chips.length) sp.set("sc", JSON.stringify(f.smart.chips));
   }
   if (f.sort) sp.set("sort", `${f.sort.field}.${f.sort.dir}`);
+  if (f.newIds) sp.set("new", `${f.newIds[0]}-${f.newIds[1]}`);
   return sp.toString();
 }
 
@@ -916,13 +935,17 @@ export interface DirectoryClient {
   createSaved(ws: string, name: string, filters: DirectorySearchFilters): Promise<SavedSearch>;
   renameSaved(id: string, name: string): Promise<SavedSearch>;
   deleteSaved(id: string): Promise<void>;
+  /** Turns a saved search's alert on or off (owners and editors). */
+  setSavedAlert?(id: string, on: boolean): Promise<SavedSearch>;
+  /** What each saved search's alert last found on this Mac (the Mac app). */
+  savedAlerts?(ws: string): Promise<Record<string, SavedAlert>>;
   /** Accept (saved to the record) or Reject a Possible LinkedIn. */
   decideLinkedIn(ws: string, id: number, url: string, decision: "accept" | "reject"): Promise<{ linkedin_url: string | null }>;
   /** Reads the company's home page for its name (quiet: reuse a recent read). Editors only. */
   findCompanyName?(ws: string, domain: string, quiet?: boolean): Promise<CompanyNameResult>;
 }
 
-const SAVED_COLUMNS = "id, workspace_id, name, filters, created_by, created_at, updated_at";
+const SAVED_COLUMNS = "id, workspace_id, name, filters, alert, created_by, created_at, updated_at";
 
 const asSaved = (row: unknown): SavedSearch => {
   const r = row as SavedSearch;
@@ -937,6 +960,13 @@ function toAddResult(data: unknown): AddSelectedResult {
 }
 
 export const cleanName = (s: string) => s.trim().replace(/\s+/g, " ").slice(0, 80);
+
+/** The filters a saved search keeps: never the "new since the alert" range, which is this Mac's own. */
+export function savable(filters: DirectorySearchFilters): DirectorySearchFilters {
+  const { newIds: _n, ...rest } = normaliseFilters(filters);
+  void _n;
+  return rest;
+}
 
 /** The real client: the app's Supabase client against the Mac app's local server. */
 export function createDirectoryClient(supabase: SupabaseClient): DirectoryClient {
@@ -1011,7 +1041,7 @@ export function createDirectoryClient(supabase: SupabaseClient): DirectoryClient
     async createSaved(ws, name, filters) {
       const { data, error } = await supabase
         .from("directory_saved_searches")
-        .insert({ workspace_id: ws, name: cleanName(name), filters: normaliseFilters(filters) })
+        .insert({ workspace_id: ws, name: cleanName(name), filters: savable(filters) })
         .select(SAVED_COLUMNS)
         .single();
       if (error) fail(error, "We couldn't save the search. Try again.");
@@ -1030,6 +1060,16 @@ export function createDirectoryClient(supabase: SupabaseClient): DirectoryClient
     async deleteSaved(id) {
       const { error } = await supabase.from("directory_saved_searches").delete().eq("id", id);
       if (error) fail(error, "We couldn't delete the search. Try again.");
+    },
+    async setSavedAlert(id, on) {
+      const { data, error } = await supabase.from("directory_saved_searches").update({ alert: on }).eq("id", id).select(SAVED_COLUMNS).single();
+      if (error) fail(error, on ? "We couldn't turn the alert on. Try again." : "We couldn't turn the alert off. Try again.");
+      return asSaved(data);
+    },
+    async savedAlerts(ws) {
+      const { data, error } = await supabase.rpc("climbos_directory_saved_alerts", { ws });
+      if (error) fail(error, "We couldn't load the alerts.");
+      return (data ?? {}) as Record<string, SavedAlert>;
     },
   };
   return client;

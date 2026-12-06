@@ -381,6 +381,14 @@ fn domain_of(d: &str) -> String {
 /// compileFilters(): the filters as SQL conditions, each tagged with the facet it narrows. With `text` (the search
 /// table has its keyword index), keywords become one condition on `kw_hits`, the temp table match_words() fills on
 /// the query's connection, instead of a scan of every person's words.
+/// A search body's `newIds` ([from, to): people new since a saved search's alert last ran), when both are ids.
+pub fn new_ids(b: &Value) -> Option<(i64, i64)> {
+    let a = b.get("newIds")?.as_array()?;
+    let from = a.first()?.as_i64().filter(|n| *n >= 0)?;
+    let to = a.get(1)?.as_i64().filter(|n| *n > from)?;
+    Some((from, to))
+}
+
 /// The "Data newer than" day of a search body (person.dataNewerThan, "YYYY-MM-DD"), when it's a real day.
 pub fn data_newer_than(b: &Value) -> Option<String> {
     iso_day_text(b.get("person").and_then(|p| p.get("dataNewerThan")))
@@ -398,6 +406,10 @@ pub fn compile_filters(b: &Value, text: bool, today: i64) -> Compiled {
             .take(100)
             .collect();
         add("other", if ids.is_empty() { "false".into() } else { format!("id in ({})", ids.iter().map(i64::to_string).collect::<Vec<_>>().join(", ")) }, false);
+    }
+    // Only the people new since a saved search's alert last ran on this Mac (G9): ids from `from` up to `to`.
+    if let Some((from, to)) = new_ids(b) {
+        add("other", format!("id >= {from} and id < {to}"), false);
     }
     // A pasted email address or LinkedIn profile link is a key the Directory has: an exact lookup, not keywords.
     let key = exact_key(&js_str(b.get("keywords")));

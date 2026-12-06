@@ -166,6 +166,21 @@ export function PeopleSearch({ ws, slug, canEdit, canPay = false, client, lists,
   }, [draft, latest, push, debounceMs]);
 
   const edit = (next: DirectorySearchFilters) => setFilters(normaliseFilters(next));
+  // An alert's link (?saved=<id>&new=<from>-<to>): open that saved search's filters with the range, once.
+  const savedId = useMemo(() => new URLSearchParams(query).get("saved"), [query]);
+  const [openedSaved, setOpenedSaved] = useState<string | null>(null);
+  useEffect(() => {
+    if (!savedId || openedSaved === savedId) return;
+    setOpenedSaved(savedId);
+    const range = filtersFromQuery(query).newIds;
+    client.listSaved(ws).then(
+      (rows) => {
+        const s = rows.find((r) => r.id === savedId);
+        if (s) commitRef.current({ ...s.filters, ...(range ? { newIds: range } : {}) });
+      },
+      () => {},
+    );
+  }, [savedId, openedSaved, query, client, ws]);
   /** Changes that don't need the pause (saved search, sort, a removed tag). */
   const commit = (next: DirectorySearchFilters) => {
     const f = normaliseFilters(next);
@@ -173,6 +188,10 @@ export function PeopleSearch({ ws, slug, canEdit, canPay = false, client, lists,
     setFilters(f);
     if (q !== (pushed.at(-1) ?? current)) push(q);
   };
+  const commitRef = useRef(commit);
+  useEffect(() => {
+    commitRef.current = commit;
+  });
 
   // ---- Search: runs for each URL. The page first, then the counts (total, leads held, the open sections' facets) ----
   const [nonce, setNonce] = useState(0);
@@ -573,6 +592,16 @@ export function PeopleSearch({ ws, slug, canEdit, canPay = false, client, lists,
         </Button>
         <SavedSearches ws={ws} client={client} canEdit={canEdit} filters={filters} onOpenSearch={(s) => commit({ ...s.filters })} />
       </FindSmartBar>
+
+      {/* A saved search's alert: only the people new since it last ran (G9) */}
+      {filters.newIds ? (
+        <div role="status" className="flex flex-wrap items-center gap-2 rounded-chip bg-sage-soft px-3 py-2 text-meta">
+          <span className="min-w-0 flex-1">Only the people new since the alert ran.</span>
+          <Button type="button" size="sm" variant="secondary" onClick={() => commit({ ...filters, newIds: undefined })}>
+            Show everyone
+          </Button>
+        </div>
+      ) : null}
 
       {/* Ready searches from who the team sells to, when nothing is searched yet */}
       {!active ? <SuggestedSearches ws={ws} slug={slug} profile={profileAi} ai={ai} onApply={(s) => commit({ ...filtersFromQuery(s.query), ...(filters.sort ? { sort: filters.sort } : {}) })} /> : null}

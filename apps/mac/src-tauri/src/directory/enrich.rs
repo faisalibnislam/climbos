@@ -1663,6 +1663,8 @@ pub fn run_rebuild(model: &DirectoryModel, payload: &Value, ctx: &JobCtx, every_
     ticker.finish();
     match r {
         Ok(r) => {
+            // Saved searches with an alert see anyone the rebuild added (saved_alerts.rs).
+            super::saved_alerts::after_update_app();
             let mut done = p.get();
             done["stage"] = json!("Done");
             done["percent"] = json!(100);

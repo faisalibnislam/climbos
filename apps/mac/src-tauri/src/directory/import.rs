@@ -723,7 +723,11 @@ impl ImportDeps {
         d.working_space = Some(dir.working_space.clone());
         let pg = dir.pg.clone();
         // Every finished import queues the AI clean-up of its dataset (it runs after, in the background, with its own bar).
-        d.on_done = Some(Arc::new(move |ds: &str, _job: &str| queue_ai_clean(&pg, Some(ds), "run", None, true).map(|_| ()).map_err(|e| e.message)));
+        // and saved searches with an alert are run against the people it added (saved_alerts.rs).
+        d.on_done = Some(Arc::new(move |ds: &str, _job: &str| {
+            super::saved_alerts::after_update_app();
+            queue_ai_clean(&pg, Some(ds), "run", None, true).map(|_| ()).map_err(|e| e.message)
+        }));
         d
     }
 }

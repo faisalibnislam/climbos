@@ -2,12 +2,14 @@
 
 // Saved searches: save the current filters under a name, then open, rename or
 // delete them. Every member can open them; owners and editors change them.
+// A search with its alert on is run again after each Directory import or
+// rebuild; "N new" opens just the people it found.
 
 import { Popover } from "@base-ui/react/popover";
 import { useState, type FormEvent } from "react";
 import { Button, DropdownMenu, MenuItem, toast, useConfirm } from "@/components/ui";
 import { buttonClass, inputClass, layerClass, triggerCollision, popupClass } from "@/components/ui/styles";
-import { activeFilterCount, cleanName, type DirectoryClient, type DirectorySearchFilters, type SavedSearch } from "@/lib/directory-search";
+import { activeFilterCount, cleanName, formatNumber, type DirectoryClient, type DirectorySearchFilters, type SavedAlert, type SavedSearch } from "@/lib/directory-search";
 import { WaitProgress } from "./parts";
 import { IconChevronDown, IconEllipsis } from "@/components/icons";
 
@@ -29,7 +31,8 @@ export function SavedSearches({
   const confirm = useConfirm();
   const [open, setOpen] = useState(false);
   const [rows, setRows] = useState<SavedSearch[] | null>(null);
-  const [busy, setBusy] = useState<null | "load" | "save" | "rename" | "delete">(null);
+  const [busy, setBusy] = useState<null | "load" | "save" | "rename" | "delete" | "alert">(null);
+  const [alerts, setAlerts] = useState<Record<string, SavedAlert>>({});
   const [error, setError] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [editing, setEditing] = useState<{ id: string; name: string } | null>(null);
@@ -48,7 +51,17 @@ export function SavedSearches({
 
   const load = () =>
     run("load", async () => {
-      setRows(await client.listSaved(ws));
+      const [list, found] = await Promise.all([client.listSaved(ws), client.savedAlerts ? client.savedAlerts(ws).catch(() => ({})) : Promise.resolve({})]);
+      setRows(list);
+      setAlerts(found);
+    });
+
+  const setAlert = (s: SavedSearch, on: boolean) =>
+    run("alert", async () => {
+      if (!client.setSavedAlert) return;
+      const row = await client.setSavedAlert(s.id, on);
+      setRows((r) => (r ?? []).map((x) => (x.id === row.id ? row : x)));
+      toast(on ? `You'll hear when new people match "${row.name}"` : `Alerts off for "${row.name}"`, { tone: "success" });
     });
 
   const save = (e: FormEvent) => {
@@ -89,6 +102,7 @@ export function SavedSearches({
     save: "Saving this search",
     rename: "Renaming the search",
     delete: "Deleting the search",
+    alert: "Saving the alert",
   };
   const nothingToSave = activeFilterCount(filters) === 0;
 
@@ -157,7 +171,25 @@ export function SavedSearches({
                         className="min-h-8 min-w-0 flex-1 truncate rounded-chip px-2 text-left text-ui outline-none focus-visible:ring-2 focus-visible:ring-sage"
                       >
                         {s.name}
+                        {s.alert ? <span className="ml-1.5 text-meta text-fg-2">· Alert on</span> : null}
                       </button>
+                      {(() => {
+                        const a = alerts[s.id];
+                        if (!s.alert || !a || a.new_count <= 0 || a.new_from === null || a.new_to === null) return null;
+                        const range: [number, number] = [a.new_from, a.new_to];
+                        return (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onOpenSearch({ ...s, filters: { ...s.filters, newIds: range } });
+                              setOpen(false);
+                            }}
+                            className="shrink-0 rounded-chip px-2 py-1 text-meta font-medium text-sage hover:bg-press"
+                          >
+                            {a.new_count > 1000 ? "1,000+" : formatNumber(a.new_count)} new
+                          </button>
+                        );
+                      })()}
                       {canEdit ? (
                         <DropdownMenu
                           align="end"
@@ -168,6 +200,9 @@ export function SavedSearches({
                           }
                         >
                           <MenuItem onClick={() => setEditing({ id: s.id, name: s.name })}>Rename</MenuItem>
+                          {client.setSavedAlert ? (
+                            <MenuItem onClick={() => void setAlert(s, !s.alert)}>{s.alert ? "Stop alerts" : "Alert me about new people"}</MenuItem>
+                          ) : null}
                           <MenuItem tone="danger" onClick={() => void remove(s)}>
                             Delete
                           </MenuItem>
