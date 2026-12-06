@@ -7,6 +7,7 @@ import { useActionForm, FormMessage } from "@/components/action-form";
 import { SubmitButton } from "@/components/submit-button";
 import { Checkbox, Disclosure, FileDrop, Radio, RadioGroup, Segmented, Select } from "@/components/ui";
 import { IMPORT_ATTESTATION } from "@/lib/lead-import";
+import type { Member } from "@/lib/lead-marks";
 import { ImportJob } from "./import-job";
 
 const MAX_CHARS = 950_000;
@@ -34,7 +35,17 @@ const FIELD_LABEL: Record<string, string> = {
   consent_source: "Where they gave consent",
 };
 
-export function ImportForm({ slug }: { slug: string }) {
+/** Owner choices: "No owner" (the default), me, then each teammate. */
+export function ownerOptions(me: string | null, members: Member[]): { value: string; label: string }[] {
+  const mine = members.find((m) => m.id === me);
+  return [
+    { value: "", label: "No owner" },
+    ...(mine ? [{ value: mine.id, label: `Me (${mine.name})` }] : []),
+    ...members.filter((m) => m.id !== me).map((m) => ({ value: m.id, label: m.name })),
+  ];
+}
+
+export function ImportForm({ slug, me = null, members = [] }: { slug: string; me?: string | null; members?: Member[] }) {
   const { state, form } = useActionForm<ImportState>(importCsv);
   const [kind, setKind] = useState<ImportKind>("companies");
   const [file, setFile] = useState<{ name: string; text: string; rows: string[][] } | null>(null);
@@ -42,6 +53,7 @@ export function ImportForm({ slug }: { slug: string }) {
   const [error, setError] = useState<string | null>(null);
   const [contactKind, setContactKind] = useState<"business" | "consumer">("business");
   const [attested, setAttested] = useState(false);
+  const [owner, setOwner] = useState("");
   // Bumped to remount the file drop, so it forgets the file once it's imported.
   const [dropKey, setDropKey] = useState(0);
   // After a successful import, clear the file and its column table so they can't be imported twice by accident.
@@ -186,6 +198,13 @@ export function ImportForm({ slug }: { slug: string }) {
               ) : null}
             </>
           ) : null}
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="import-owner" className="text-meta font-medium text-fg-2">
+              Owner
+            </label>
+            <Select id="import-owner" name="owner" value={owner} onValueChange={setOwner} options={ownerOptions(me, members)} className="max-w-72" />
+            <p className="text-meta text-fg-2">{kind === "people" ? "Set on the people and companies this adds." : "Set on the companies this adds."} Ones already in your leads keep theirs.</p>
+          </div>
           <div className="flex items-center gap-3">
             <SubmitButton pendingLabel="Importing…">{`Import ${kind}`}</SubmitButton>
             <span className="text-meta text-fg-2">{file.name}</span>

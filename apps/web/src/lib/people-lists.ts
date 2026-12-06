@@ -4,6 +4,7 @@
 // with or without a company. Picking an older list of companies (Find's person sheet still offers them) puts
 // their companies on it, as before.
 
+import { peopleFilter } from "@/lib/leads-filters";
 import type { createClient } from "@/lib/supabase/server";
 
 type Db = Awaited<ReturnType<typeof createClient>>;
@@ -32,6 +33,25 @@ export async function addContactsToList(db: Db, workspaceId: string, people: str
   const added = Number(row?.added ?? 0);
   const total = Number(row?.total ?? 0);
   if (!total) return { error: "None of those people are in this workspace any more." };
+  const already = total - added;
+  return { ok: `Added ${n(added)} to "${name}"${already ? `. ${n(already)} ${already === 1 ? "was" : "were"} in it already` : ""}.` };
+}
+
+/**
+ * "Select all N matching" on Leads › People: everyone the page's search, filters and list match (its search params,
+ * `query`) goes on the list, worked out on the server (add_matching_people_to_list, up to 20,000).
+ */
+export async function addMatchingPeopleToList(db: Db, workspaceId: string, query: string, name: string): Promise<{ ok?: string; error?: string }> {
+  const sp = new URLSearchParams(String(query ?? "").slice(0, 6000));
+  const { data, error } = await db.rpc("add_matching_people_to_list", { ws: workspaceId, list_name: name, q: sp.get("q")?.slice(0, 200) || null, f: peopleFilter(sp).f });
+  if (error) {
+    if (error.code === "23505") return { error: "That name belongs to a list of companies. Pick another name." };
+    if (error.code === "22023" && /matches/.test(error.message ?? "")) return { error: "Nobody matches these filters any more." };
+    return { error: "We couldn't add them to the list. Try again." };
+  }
+  const row = ((data ?? []) as { added: number | string; total: number | string }[])[0];
+  const added = Number(row?.added ?? 0);
+  const total = Number(row?.total ?? 0);
   const already = total - added;
   return { ok: `Added ${n(added)} to "${name}"${already ? `. ${n(already)} ${already === 1 ? "was" : "were"} in it already` : ""}.` };
 }

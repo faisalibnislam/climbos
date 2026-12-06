@@ -93,35 +93,45 @@ fn sys(id: &'static str, title: &'static str, system: System) -> Node {
     Node::Item(Item { id, title, key: None, action: Action::System(system), check: false, needs_interface: false })
 }
 
-/// The Go menu's pages, in the sidebar's order: (command, title, path under /app/<workspace>, shortcut).
+/// The Go menu's pages, in the sidebar's order (apps/web/src/app/app/[slug]/nav-links.tsx, mirrored by GO_PATHS in
+/// apps/web/src/lib/desktop/menu.ts): (command, title, path under /app/<workspace>, shortcut). ⌘1–⌘9 go to the
+/// most-used pages, numbered in sidebar order; Overview, Leads and Outreach keep ⌘1–⌘3.
 pub const GO_PAGES: [(&str, &str, &str, Option<&str>); 19] = [
     ("go.overview", "Overview", "", Some("CmdOrCtrl+1")),
     ("go.ask", "Ask climbOS", "/ask", None),
-    ("go.plan", "Growth Plan", "/plan", None),
+    // Grow
     ("go.leads", "Leads", "/leads", Some("CmdOrCtrl+2")),
     ("go.outreach", "Outreach", "/outreach", Some("CmdOrCtrl+3")),
+    ("go.plan", "Growth Plan", "/plan", Some("CmdOrCtrl+4")),
     ("go.partners", "Partners", "/partners", None),
     ("go.ads", "Ads", "/ads", None),
+    // Engage
     ("go.journeys", "Journeys", "/journeys", None),
-    ("go.content", "Content", "/calendar", None),
+    ("go.content", "Content", "/calendar", Some("CmdOrCtrl+5")),
     ("go.pages", "Landing Pages", "/pages", None),
-    ("go.measure", "Measure", "/measure", None),
+    // Understand
+    ("go.measure", "Measure", "/measure", Some("CmdOrCtrl+6")),
     ("go.money", "Money", "/money", None),
     ("go.forecast", "Forecast", "/forecast", None),
     ("go.insights", "Customer Insights", "/insights", None),
     ("go.experiments", "Experiments", "/experiments", None),
-    ("go.tasks", "My Tasks", "/tasks", None),
-    ("go.approvals", "Approvals", "/approvals", Some("CmdOrCtrl+4")),
-    ("go.notifications", "Notifications", "/notifications", Some("CmdOrCtrl+5")),
+    // Workspace
+    ("go.tasks", "My Tasks", "/tasks", Some("CmdOrCtrl+7")),
+    ("go.approvals", "Approvals", "/approvals", Some("CmdOrCtrl+8")),
+    ("go.notifications", "Notifications", "/notifications", Some("CmdOrCtrl+9")),
     ("go.trash", "Trash", "/trash", None),
 ];
+
+/// The first page of each sidebar group after the first (Grow, Engage, Understand, Workspace): a separator goes
+/// before each. Same as GO_GROUP_STARTS in apps/web/src/lib/desktop/menu.ts.
+pub const GO_GROUP_STARTS: [&str; 4] = ["go.leads", "go.journeys", "go.measure", "go.tasks"];
 
 /// Every menu of the menu bar. `dev`: climbOS Dev's Debug menu.
 pub fn menus(dev: bool) -> Vec<MenuSpec> {
     let mut go_nodes = vec![page("go.back", "Back", Some("CmdOrCtrl+[")), page("go.forward", "Forward", Some("CmdOrCtrl+]")), Node::Separator];
-    for (i, (id, title, _, key)) in GO_PAGES.iter().enumerate() {
+    for (id, title, _, key) in GO_PAGES.iter() {
         // Groups as the sidebar has them: Overview and Ask, Grow, Engage, Understand, Workspace.
-        if [2, 7, 10, 15].contains(&i) {
+        if GO_GROUP_STARTS.contains(id) {
             go_nodes.push(Node::Separator);
         }
         go_nodes.push(go(id, title, *key));
@@ -471,10 +481,39 @@ mod tests {
         for id in page_commands(true) {
             assert!(page.contains(&format!("\"{id}\"")), "the page doesn't handle {id}");
         }
-        // And the Go pages match the sidebar's paths.
+        // And the Go pages match the sidebar's paths, in the same order, with the same groups.
+        let mut last = 0;
         for (id, _, path, _) in GO_PAGES {
-            assert!(page.contains(&format!("\"{id}\": \"{path}\"")), "{id} → {path}");
+            let at = page.find(&format!("\"{id}\": \"{path}\"")).unwrap_or_else(|| panic!("{id} → {path}"));
+            assert!(at > last, "{id} is out of the sidebar's order");
+            last = at;
         }
+        let starts = page.split("GO_GROUP_STARTS = [").nth(1).and_then(|x| x.split(']').next()).unwrap_or_default();
+        let named: Vec<&str> = starts.split('"').skip(1).step_by(2).collect();
+        assert_eq!(named, GO_GROUP_STARTS);
+    }
+
+    #[test]
+    fn the_go_menu_is_grouped_like_the_sidebar_with_cmd_1_to_9_in_its_order() {
+        let go = menus(false).into_iter().find(|m| m.id == "go").unwrap();
+        // Back, Forward, then the pages: a separator before each group.
+        let mut groups: Vec<Vec<&str>> = vec![vec![]];
+        for n in go.nodes.iter().skip(3) {
+            match n {
+                Node::Separator => groups.push(vec![]),
+                Node::Item(i) => groups.last_mut().unwrap().push(i.title),
+                Node::Submenu { .. } => panic!("no submenus in Go"),
+            }
+        }
+        assert_eq!(groups.iter().map(Vec::len).collect::<Vec<_>>(), [2, 5, 3, 5, 4]);
+        assert_eq!(groups[1][0], "Leads");
+        assert_eq!(groups[4], ["My Tasks", "Approvals", "Notifications", "Trash"]);
+        // ⌘1–⌘9, each once, rising down the menu.
+        let keys: Vec<&str> = GO_PAGES.iter().filter_map(|p| p.3).collect();
+        assert_eq!(keys, (1..=9).map(|d| format!("CmdOrCtrl+{d}")).collect::<Vec<_>>());
+        assert_eq!(find("go.overview").unwrap().key, Some("CmdOrCtrl+1"));
+        assert_eq!(find("go.leads").unwrap().key, Some("CmdOrCtrl+2"));
+        assert_eq!(find("go.outreach").unwrap().key, Some("CmdOrCtrl+3"));
     }
 
     #[test]

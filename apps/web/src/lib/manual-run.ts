@@ -16,6 +16,8 @@ export type ManualTarget =
   | { list_id: string }
   /** The Opportunities page's search params: the companies behind every matching opportunity. */
   | { opportunity_query: string }
+  /** Leads › People's search params ("Select all N matching"): everyone the search, filters and list match. */
+  | { people_query: string }
   | { person_ids: number[] }
   | { directory_filters: Record<string, unknown> };
 

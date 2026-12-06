@@ -69,6 +69,7 @@ const FIXTURES: Record<string, unknown> = {
     role: "owner",
     layers: [{ key: "directory", label: "Directory (people Parquet)", bytes: 4e8, path: "/x" }, { key: "backups", label: "Backups", bytes: 1e6, path: "/y", note: "Only what isn't shared" }],
     directory: { version: 4, people: 1200, bytes: 4e8, files: 9, updated_at: now },
+    attachments: { bytes: 2.5e8, files: 42, warn: false },
     devices: [{ name: "Studio", this_device: true, full_copy: true, version: 4, people: 1200, bytes: 4e8, updated_at: now }],
   },
 };
@@ -197,5 +198,24 @@ describe("Admin › Data panels", () => {
     await waitFor(() => expect(screen.getByText("Studio")).toBeTruthy());
     expect(screen.getByText("Compact files")).toBeTruthy();
     expect(screen.getByText("Full copy")).toBeTruthy();
+    // Email files: their size and count, no warning under 1 GB.
+    expect(screen.getByText("Email files")).toBeTruthy();
+    expect(screen.getByText("250.0 MB")).toBeTruthy();
+    expect(screen.getByText("42")).toBeTruthy();
+    expect(screen.queryByText(/Team sync and backups get slower/)).toBeNull();
+  });
+
+  it("Storage: a soft warning once email files pass 1 GB", async () => {
+    const storage = FIXTURES.climbos_data_storage as { attachments: { bytes: number; files: number; warn: boolean } };
+    storage.attachments = { bytes: 1.2e9, files: 900, warn: true };
+    try {
+      const { StoragePanel } = await import("./storage/storage-panel");
+      show(<StoragePanel />);
+      await waitFor(() => expect(screen.getByText(/Email files take 1\.2 GB, over 1 GB/)).toBeTruthy());
+      expect(screen.getByText(/Nothing is deleted automatically/)).toBeTruthy();
+      expect(screen.getByText(/Over 1 GB\./)).toBeTruthy();
+    } finally {
+      storage.attachments = { bytes: 2.5e8, files: 42, warn: false };
+    }
   });
 });

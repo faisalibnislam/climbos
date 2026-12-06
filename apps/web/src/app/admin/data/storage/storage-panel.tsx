@@ -1,16 +1,19 @@
 "use client";
 
-import { Button, DetailsList, PageBody, Pill, Section } from "@/components/ui";
+import { Banner, Button, DetailsList, PageBody, Pill, Section } from "@/components/ui";
 import { bytes, Loading, LoadError, num, RunningJobs, useData, useDataJobs, useStart, when, type DataRole } from "../data-ui";
 
 // Admin › Data › Storage: disk used per layer on this Mac, which Macs keep a
 // full offline copy (this Mac only until the engine learns its teammates'),
-// compaction and clearing temporary files.
+// compaction and clearing temporary files. Email files (Unibox attachments, kept in the database and sent through
+// team sync) show on their own, with a soft warning above 1 GB; nothing is deleted automatically.
 
 type Storage = {
   role: DataRole;
   layers: { key: string; label: string; bytes: number; path: string; note?: string }[];
   directory: { version: number; people: number; bytes: number; files: number; updated_at: string };
+  /** Files on Unibox emails stored in the database, every workspace on this Mac (part of the database line). */
+  attachments?: { bytes: number; files: number; warn: boolean };
   devices: { name: string; this_device: boolean; full_copy: boolean; version: number; people: number; bytes: number; updated_at: string }[];
 };
 
@@ -24,6 +27,12 @@ export function StoragePanel() {
   return (
     <PageBody width="dashboard">
       <RunningJobs jobs={jobs} kick={kick} filter={(j) => ["data_compact", "data_clear_temp"].includes(j.kind)} />
+
+      {data.attachments?.warn ? (
+        <Banner tone="warn">
+          Email files take {bytes(data.attachments.bytes)}, over 1 GB. Team sync and backups get slower. Nothing is deleted automatically.
+        </Banner>
+      ) : null}
 
       <Section title="Disk by layer" description={`${bytes(total)} on this Mac in all.`} card flush>
         <ul className="divide-y divide-line">
@@ -64,6 +73,15 @@ export function StoragePanel() {
             </Button>
           </div>
           <p className="text-meta text-fg-2">Compacting rewrites the directory into fresh, sorted files. Clearing removes finished jobs&apos; work folders and leftovers.</p>
+        </Section>
+        <Section title="Email files" description="Files on Unibox emails, kept in the database and shared through team sync." card>
+          <DetailsList
+            items={[
+              { label: "Files", value: num(data.attachments?.files ?? 0) },
+              { label: "Size", value: bytes(data.attachments?.bytes ?? 0) },
+            ]}
+          />
+          <p className={`text-meta ${data.attachments?.warn ? "text-amber" : "text-fg-2"}`}>{data.attachments?.warn ? "Over 1 GB." : "Fine up to 1 GB."} Part of the database line above.</p>
         </Section>
         <Section title="Offline copies" description="Teammates' Macs show here once they report their copy." card flush>
           <ul className="divide-y divide-line">

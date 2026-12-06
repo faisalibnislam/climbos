@@ -13,7 +13,7 @@ import type { JobFormState } from "@/lib/use-job-form";
 import { userMessage } from "@/lib/db-errors";
 import { IMPORT_ATTESTATION, type LeadImportResult } from "@/lib/lead-import";
 import { readCompanyFilters, sqlFilter } from "@/lib/leads-filters";
-import { addContactsToList } from "@/lib/people-lists";
+import { addContactsToList, addMatchingPeopleToList } from "@/lib/people-lists";
 import { activePlatformProviders } from "@/lib/platform-cache";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -101,6 +101,13 @@ export async function addSelectedToList(_: BulkState, fd: FormData): Promise<Bul
   if (!name) return { error: "Name the list to add them to." };
   const supabase = await createClient();
   // Leads › People, a person's page and Find: the people themselves go on a list of people (lib/people-lists.ts).
+  // People's "Select all N matching": the page's search params; the server works out who matches.
+  const peopleQuery = fd.get("people_query");
+  if (typeof peopleQuery === "string") {
+    const res = await addMatchingPeopleToList(supabase, r.ws.id, peopleQuery, name);
+    if (res.ok) refresh();
+    return res;
+  }
   const people = String(fd.get("contact_ids") ?? "").split(",").filter((x) => UUID.test(x)).slice(0, 1000);
   if (people.length) {
     const res = await addContactsToList(supabase, r.ws.id, people, name);
@@ -257,6 +264,9 @@ export async function importCsv(_: ImportState, fd: FormData): Promise<ImportSta
   }
   const contactKind = String(fd.get("contact_kind") ?? "business") === "consumer" ? "consumer" : "business";
   const attested = ["on", "true", "1"].includes(String(fd.get("attested") ?? ""));
+  // Owner of what the import adds (optional; the database checks they're on the team).
+  const ownerIn = String(fd.get("owner") ?? "");
+  const owner = UUID.test(ownerIn) ? ownerIn : null;
   // The wording stored is the server's own copy of what the page shows, never text from the browser.
   const attestationText = attested ? IMPORT_ATTESTATION : null;
 
@@ -300,13 +310,14 @@ export async function importCsv(_: ImportState, fd: FormData): Promise<ImportSta
     rows_total: rows.length - 1,
     pre_skipped: pre.slice(0, 200),
     attestation_text: attestationText,
+    owner,
   };
 
   // Big files go to the worker when it runs, so the page isn't held open.
   if (workerEnabled() && payload.length > WORKER_IMPORT_ROWS) {
     const { data: batch, error } = await supabase
       .from("lead_import_batches")
-      .insert({ workspace_id: r.ws.id, kind, contact_kind: contactKind, attested, attestation_text: attestationText, filename, mapping, data: payload, pre_skipped: pre.slice(0, 200), rows_total: rows.length - 1 })
+      .insert({ workspace_id: r.ws.id, kind, contact_kind: contactKind, attested, attestation_text: attestationText, filename, mapping, data: payload, pre_skipped: pre.slice(0, 200), rows_total: rows.length - 1, owner })
       .select("id")
       .single();
     if (error || !batch) return { error: userMessage(error, "We couldn't start the import.") };
@@ -318,7 +329,7 @@ export async function importCsv(_: ImportState, fd: FormData): Promise<ImportSta
     return { ok: `Importing ${payload.length.toLocaleString("en-GB")} rows in the background.`, requestId: String(requestId), skipped: pre.slice(0, 50) };
   }
 
-  const { data, error } = await supabase.rpc("import_leads", args);
+  const { data, error } = await supabase.rpc("import_leads_with_owner", args);
   if (error || !data) return { error: userMessage(error, "We couldn't import the file. Please try again.") };
   const result = data as LeadImportResult;
   const skipped = [...pre, ...result.skipped];

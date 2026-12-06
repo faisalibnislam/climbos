@@ -6,7 +6,7 @@
 // Directory people in Find). start_manual_run checks who may run and who may
 // include paid lookups; the worker checks again.
 
-import { sqlFilter } from "@/lib/leads-filters";
+import { peopleFilter, sqlFilter } from "@/lib/leads-filters";
 import { oppSqlFilter, readOppFilters } from "@/app/app/[slug]/leads/opportunities/filters";
 import { userMessage } from "@/lib/db-errors";
 import { createClient } from "@/lib/supabase/server";
@@ -37,6 +37,11 @@ export async function startManualRun(input: { slug: string; kind: ManualKind; ta
         ? { contact_ids: ids(t.contact_ids) }
         : "list_id" in t && UUID.test(t.list_id)
           ? { list_id: t.list_id }
+          : "people_query" in t
+            ? (() => {
+                const sp = new URLSearchParams(String(t.people_query ?? "").slice(0, 6000));
+                return { people_filter: { q: sp.get("q")?.slice(0, 200) || null, f: peopleFilter(sp).f } };
+              })()
           : "opportunity_query" in t
             ? { opportunity_filter: oppSqlFilter(readOppFilters(new URLSearchParams(String(t.opportunity_query ?? "").slice(0, 6000)))) }
             : "query" in t

@@ -16,7 +16,7 @@ use super::permissions::{data_role, require_data_manager};
 use super::pg::{i, s, so, Row};
 use super::privacy::{erase_layers, erasure_counts, licences, log_erasure, mask_email, retention_settings, sha};
 use super::runs::{dataset_source_files, sync_runs};
-use super::storage::{compact_blocked, layers, parquet_files};
+use super::storage::{attachments_use, compact_blocked, layers, parquet_files};
 use super::trash::{delete_impact, list_trash, load_suppressions, read_trash, TRASH_DAYS};
 use super::util::{is_uuid, lit, now_iso, uuid};
 use super::DataEnv;
@@ -739,6 +739,8 @@ pub async fn call(env: &DataEnv, name: &str, args: Value, caller: &Caller) -> Re
             Ok(json!({
                 "role": role.name(),
                 "layers": layers(dir, &env.data_dir, env.pg_dir.as_deref()),
+                // Unibox files, inside the database line: shown on their own with a soft warning above 1 GB.
+                "attachments": attachments_use(pg).await?,
                 "directory": { "version": m.version, "people": m.total("people"), "bytes": m.bytes, "files": files, "updated_at": m.updated_at },
                 // The engine doesn't learn other Macs' copies yet (Plan 10.17's "Keep everything on this Mac"): this Mac only.
                 "devices": [{ "name": (env.device_name)(), "this_device": true, "full_copy": m.people.is_some(), "version": m.version, "people": m.total("people"), "bytes": m.bytes, "updated_at": m.updated_at }],
