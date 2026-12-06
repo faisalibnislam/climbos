@@ -328,9 +328,7 @@ impl SearchTable {
             x.delta_seq = seq + 1;
             x.bytes = (x.bytes - old_bytes).max(0) + size;
         })?;
-        for f in old {
-            let _ = std::fs::remove_file(f);
-        }
+        super::store::retire_files(&self.root, old);
         Ok(())
     }
 
@@ -527,6 +525,8 @@ impl SearchTable {
 
     /// Erasure: rewrites the files (version, sample, deltas) that hold these people.
     pub fn erase(&self, c: &DuckConn, ids: &[i64]) -> Result<(), String> {
+        // Retired delta files may still hold the person: they go now, not after the grace period.
+        super::store::drop_retired(&self.root);
         let m = self.manifest();
         let Some(base) = m.base.clone() else { return Ok(()) };
         if ids.is_empty() {

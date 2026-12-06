@@ -308,8 +308,11 @@ fn search_table_builds_refreshes_and_erases() {
     assert!(st.manifest().delta.len() < super::searchtable::SEARCH_DELTA_COMPACT_AT, "{:?}", st.manifest().delta);
     let rows = c.rows(&format!("select id, title from {} order by id", st.sql()), &[]).unwrap();
     assert_eq!(rows.iter().map(|r| (r["id"].as_i64().unwrap(), r["title"].as_str().unwrap().to_string())).collect::<Vec<_>>(), vec![(1, "Founder".to_string()), (2, "Chief Executive Officer".to_string())]);
-    let files = std::fs::read_dir(dir.path().join("search").join("delta")).unwrap().count();
-    assert_eq!(files, st.manifest().delta.len(), "old delta files removed");
+    // The folded files leave the delta folder at once (into delta/retired/, deleted after a grace period, because a
+    // search that listed them just before may still open them).
+    let files = std::fs::read_dir(dir.path().join("search").join("delta")).unwrap().flatten().filter(|e| e.path().is_file()).count();
+    assert_eq!(files, st.manifest().delta.len(), "old delta files moved out");
+    assert!(dir.path().join("search").join("delta").join("retired").read_dir().unwrap().count() >= 2);
 
     // Erasure rewrites the version's files and the deltas.
     st.erase(&c, &[1, 2]).unwrap();

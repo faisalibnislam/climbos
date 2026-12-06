@@ -520,9 +520,7 @@ impl DirectoryStore {
             m.delta_seq = seq + 1;
             m.bytes = (m.bytes - old_bytes).max(0) + size;
         })?;
-        for r in old {
-            let _ = std::fs::remove_file(self.root.join(r));
-        }
+        retire_files(&self.root, old.iter().map(|r| self.root.join(r)).collect());
         Ok(())
     }
 
@@ -715,6 +713,8 @@ impl DirectoryStore {
     /// ids, from the files. Searches leave them out at once; the files are rewritten now, or after a running import
     /// finishes. Returns how many were found.
     pub fn erase(self: &Arc<Self>, email: &str, ids: &[i64]) -> Result<u64, String> {
+        // Retired delta files may still hold the person: they go now, not after the grace period.
+        drop_retired(&self.root);
         let found = {
             let c = self.duck.connect()?;
             let id_list = if ids.is_empty() {
@@ -894,4 +894,63 @@ impl DirectoryStore {
 /// Names in a folder (empty when it's missing).
 pub fn list_dir(dir: &Path) -> Vec<String> {
     std::fs::read_dir(dir).map(|rd| rd.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect()).unwrap_or_default()
+}
+
+/// How long a delta file folded into a compacted one stays on disk: a search that listed it just before the fold may
+/// still open it (its SQL names the files), so it isn't deleted at once.
+pub const RETIRED_GRACE_SECS: u64 = 600;
+
+/// Moves files a compaction replaced into `<root>/delta/retired/` (named `<unix secs>-<name>`), then deletes retired
+/// files older than RETIRED_GRACE_SECS. Best effort: a file that can't be moved is left where it is.
+pub fn retire_files(root: &Path, files: Vec<PathBuf>) {
+    let dir = root.join("delta").join("retired");
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    if !files.is_empty() && std::fs::create_dir_all(&dir).is_ok() {
+        for f in files {
+            if let Some(name) = f.file_name().and_then(|n| n.to_str()) {
+                let _ = std::fs::rename(&f, dir.join(format!("{now}-{name}")));
+            }
+        }
+    }
+    purge_retired(&dir, now);
+}
+
+/// Deletes every retired delta file at once (erasure: a person must leave every file now).
+pub fn drop_retired(root: &Path) {
+    let _ = std::fs::remove_dir_all(root.join("delta").join("retired"));
+}
+
+fn purge_retired(dir: &Path, now: u64) {
+    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    for e in entries.flatten() {
+        let name = e.file_name();
+        let at = name.to_str().and_then(|n| n.split_once('-')).and_then(|(t, _)| t.parse::<u64>().ok());
+        if at.is_some_and(|t| now.saturating_sub(t) >= RETIRED_GRACE_SECS) {
+            let _ = std::fs::remove_file(e.path());
+        }
+    }
+}
+
+#[cfg(test)]
+mod retire_tests {
+    use super::*;
+
+    #[test]
+    fn retired_files_wait_out_the_grace_period() {
+        let root = std::env::temp_dir().join(format!("climbos-retire-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("delta")).unwrap();
+        let f = root.join("delta").join("d000001.parquet");
+        std::fs::write(&f, b"x").unwrap();
+        retire_files(&root, vec![f.clone()]);
+        assert!(!f.exists());
+        let dir = root.join("delta").join("retired");
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1, "kept for running searches");
+        std::fs::write(dir.join("1-old.parquet"), b"x").unwrap();
+        purge_retired(&dir, RETIRED_GRACE_SECS + 1);
+        let left: Vec<_> = std::fs::read_dir(&dir).unwrap().flatten().map(|e| e.file_name().into_string().unwrap()).collect();
+        assert_eq!(left.len(), 1, "{left:?}");
+        assert!(!left[0].starts_with("1-"), "{left:?}");
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }
