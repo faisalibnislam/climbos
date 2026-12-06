@@ -8,6 +8,7 @@ import { Button, Card, DropdownMenu, MenuItem, NumberInput, Pill, Select, Switch
 import { SaveStatus, useAutosave } from "@/components/autosave";
 import { VARIABLE_LABEL } from "./merge-tokens";
 import { TokenField, type TokenFieldHandle } from "./token-field";
+import { TemplateMenu, type OutreachTemplate } from "@/components/outreach/template-menu";
 
 export type PreviewPerson = { id: string; label: string; vars: OutreachVars; message: PersonalMessage | null };
 export type VariantResults = Record<number, { key: string; sent: number; replies: number; positive: number }[]>;
@@ -97,6 +98,20 @@ export function SequenceEditor({
     if (readOnly) return;
     const key = lastField.current?.startsWith(`${n}-`) ? lastField.current : `${n}-body`;
     fields.current.get(key)?.insert(tag);
+  };
+  // A template (G25): an email replaces this version's subject (when it has one) and message; a snippet goes where
+  // the person was typing.
+  const applyTemplate = (n: number, k: VariantKey, t: OutreachTemplate) => {
+    if (readOnly) return;
+    if (t.kind === "snippet") return insert(n, t.body);
+    const subject = t.subject?.trim() ? t.subject : null;
+    update(
+      steps.map((s, i) => {
+        if (i !== n) return s;
+        if (k === "A") return { ...s, body: t.body, ...(subject ? { subject } : {}) };
+        return { ...s, variants: (s.variants ?? []).map((v) => (v.key === k ? { ...v, body: t.body, ...(subject ? { subject } : {}) } : v)) };
+      }),
+    );
   };
   const bind = (key: string) => (h: TokenFieldHandle | null) => {
     if (h) fields.current.set(key, h);
@@ -191,6 +206,14 @@ export function SequenceEditor({
                     Step {n + 1}: Email{n === 0 ? ", day 0" : ""}
                   </h3>
                   <div className="flex items-center gap-2">
+                    {!readOnly ? (
+                      <TemplateMenu
+                        slug={slug}
+                        canEdit
+                        current={() => ({ subject: textOf(n, k, "subject") || null, body: textOf(n, k, "body") })}
+                        onInsert={(t) => applyTemplate(n, k, t)}
+                      />
+                    ) : null}
                     {!readOnly ? (
                       <DropdownMenu
                         align="end"

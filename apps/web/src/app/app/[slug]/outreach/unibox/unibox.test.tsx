@@ -35,6 +35,12 @@ const marks = vi.hoisted(() => ({
 }));
 vi.mock("@/app/lead-marks-actions", () => marks);
 vi.mock("@/app/task-actions", () => ({ createTask: vi.fn(), deleteTask: vi.fn(), setTaskDone: vi.fn(), updateTask: vi.fn() }));
+const templates = vi.hoisted(() => ({
+  listTemplates: vi.fn(async () => ({ templates: [{ id: "t1", name: "Thanks", kind: "snippet", subject: null, body: "Thanks {{first_name|there}}, speak soon." }] })),
+  saveTemplate: vi.fn(),
+  deleteTemplate: vi.fn(),
+}));
+vi.mock("@/app/outreach-template-actions", () => templates);
 
 import { ConfirmProvider } from "@/components/ui/confirm";
 import { Unibox, type Counts, type Message, type Thread } from "./unibox";

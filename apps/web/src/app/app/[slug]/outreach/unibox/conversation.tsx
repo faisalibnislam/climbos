@@ -3,13 +3,14 @@
 import { RecordMarks } from "@/components/leads/lead-marks";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useId, useState, useTransition } from "react";
+import { useId, useRef, useState, useTransition } from "react";
 import { saveDraft, sendReply, setThreadLabel, updateThread } from "@/app/outreach-inbox-actions";
 import { setLeadStatus } from "@/app/lead-marks-actions";
 import { SaveStatus, useAutosave } from "@/components/autosave";
 import { IconChevronDown, IconChevronLeft, IconSpark } from "@/components/icons";
 import { Button, DateTimePicker, DropdownMenu, MenuItem, MenuSeparator, Pill, Tooltip, textareaClass, toast } from "@/components/ui";
 import { TaskDialog } from "@/components/leads/tasks";
+import { TemplateMenu, fillMergeFields, insertAtCaret } from "@/components/outreach/template-menu";
 import { CreateDealSheet, FileChip, FilePicker, ForwardSheet } from "./compose";
 import { when, type Attachment, type LabelOption, type Message, type Thread } from "./unibox";
 
@@ -327,6 +328,7 @@ function MessageCard({ m, slug, canForward, canEdit, onForward }: { m: Message; 
 function Composer({ slug, thread: t, canSend, draftFiles, disabled, reason }: { slug: string; thread: Thread; canSend: boolean; draftFiles: Attachment[]; disabled: boolean; reason: string | null }) {
   const id = useId();
   const [body, setBody] = useState(t.draft_body ?? "");
+  const box = useRef<HTMLTextAreaElement>(null);
   const [files, setFiles] = useState<Attachment[]>(draftFiles);
   const [ai, setAi] = useState(t.draft_source === "ai");
   // One key per draft: a double click (or a retry after a timeout) sends one email.
@@ -365,9 +367,27 @@ function Composer({ slug, thread: t, canSend, draftFiles, disabled, reason }: { 
             "Your reply"
           )}
         </label>
-        <SaveStatus state={auto.state} onRetry={() => void auto.retry()} />
+        <span className="flex items-center gap-1">
+          {!disabled ? (
+            <TemplateMenu
+              slug={slug}
+              canEdit
+              withSubject={false}
+              current={() => ({ subject: null, body })}
+              onInsert={(tpl) => {
+                const name = t.contact?.full_name ?? t.counterpart_name ?? "";
+                const text = fillMergeFields(tpl.body, { first_name: name.split(/\s+/)[0], full_name: name, company: t.contact?.company?.name });
+                const next = insertAtCaret(box.current, body, text);
+                setBody(next);
+                auto.change(next);
+              }}
+            />
+          ) : null}
+          <SaveStatus state={auto.state} onRetry={() => void auto.retry()} />
+        </span>
       </div>
       <textarea
+        ref={box}
         id={id}
         value={body}
         rows={4}
