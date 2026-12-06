@@ -11,7 +11,7 @@
 use std::collections::HashMap;
 
 use serde::Serialize;
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 
 use climbos_directory::local::model::parse_token;
 use climbos_directory::local::store::DirectoryStore;
@@ -155,9 +155,8 @@ pub struct PageExtras {
 /// For one page of search results (person ids): when each email was last checked (the email_status provenance, when
 /// it came from a check), and a Possible LinkedIn waiting for review. One small query each, like pagePhones().
 pub fn page_extras(c: &DuckConn, store: &DirectoryStore, pg: &Pg, ids: &[i64]) -> Result<HashMap<i64, PageExtras>, String> {
-    let mut out = HashMap::new();
     if ids.is_empty() {
-        return Ok(out);
+        return Ok(HashMap::new());
     }
     let prov = c.rows(
         &format!(
@@ -167,8 +166,14 @@ pub fn page_extras(c: &DuckConn, store: &DirectoryStore, pg: &Pg, ids: &[i64]) -
         ),
         &[],
     )?;
+    extras_of(pg, &prov)
+}
+
+/// page_extras() from rows already looked up (id, tok, email, linkedin_url: search.rs page_people()).
+pub fn extras_of(pg: &Pg, prov: &[Map<String, Value>]) -> Result<HashMap<i64, PageExtras>, String> {
+    let mut out = HashMap::new();
     let mut key_of: HashMap<i64, String> = HashMap::new();
-    for p in &prov {
+    for p in prov {
         let Some(id) = p.get("id").and_then(Value::as_i64) else { continue };
         let email = p.get("email").and_then(Value::as_str).filter(|x| !x.is_empty());
         let li = p.get("linkedin_url").and_then(Value::as_str).filter(|x| !x.is_empty());
@@ -180,7 +185,7 @@ pub fn page_extras(c: &DuckConn, store: &DirectoryStore, pg: &Pg, ids: &[i64]) -
     keys.sort();
     keys.dedup();
     let states = linked_in_states(pg, &keys)?;
-    for p in &prov {
+    for p in prov {
         let Some(id) = p.get("id").and_then(Value::as_i64) else { continue };
         let t = parse_token(p.get("tok").and_then(Value::as_str));
         let checked = t.filter(|t| t.source == "email_check" || t.source == "reacher");

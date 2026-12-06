@@ -24,7 +24,7 @@ use climbos_directory::local::searchtable::search_rows_sql;
 use climbos_directory::local::sql::lit;
 use climbos_directory::local::DuckConn;
 
-use super::linkedin_review::page_extras;
+use super::linkedin_review::extras_of;
 use super::links::stamp_keys;
 use super::merged::DirectoryModel;
 use super::pg::Row;
@@ -290,16 +290,57 @@ fn page_in(
     Ok((out, next))
 }
 
+/// What a page needs from the people files (phone, other emails and phones, the email status's provenance, the
+/// LinkedIn link) for each id.
+pub const PAGE_PEOPLE_COLUMNS: &str = "id, phone, other_emails, other_phones, emails, coalesce(prov.email_status, src_tok) as tok, email, linkedin_url";
+
+/// The page's people lookup in one query (it was three, phones, other addresses and extras, each opening every people
+/// file: 4.5-10 s per page on the owner's 7,185 files). It reads only the files that can hold them: each person's
+/// country and id block folder (the search row's country), then, for anyone not found there (a country the AI
+/// clean-up changed), that block in every country; every file only when the version isn't laid out in blocks.
+pub fn page_people(c: &DuckConn, dir: &LocalDirectory, people: &[(i64, Option<String>)]) -> Result<Vec<Row>, String> {
+    if people.is_empty() {
+        return Ok(vec![]);
+    }
+    let ids: Vec<i64> = people.iter().map(|p| p.0).collect();
+    let store = &dir.store;
+    let Some(files) = store.files_for(people) else {
+        return c.rows(&format!("select {PAGE_PEOPLE_COLUMNS} from {} where id in ({})", store.visible_sql(), ids.iter().map(i64::to_string).collect::<Vec<_>>().join(", ")), &[]);
+    };
+    let mut rows = c.rows(&format!("select {PAGE_PEOPLE_COLUMNS} from {}", store.visible_in_sql(&files, &ids)), &[])?;
+    let found: HashSet<i64> = rows.iter().filter_map(|r| r.get("id").and_then(Value::as_i64)).collect();
+    let missing: Vec<(i64, Option<String>)> = ids.iter().filter(|i| !found.contains(i)).map(|i| (*i, None)).collect();
+    if !missing.is_empty() {
+        let read: HashSet<&std::path::PathBuf> = files.iter().collect();
+        let more: Vec<std::path::PathBuf> = store.files_for(&missing).unwrap_or_default().into_iter().filter(|f| !read.contains(f)).collect();
+        if !more.is_empty() {
+            let ids: Vec<i64> = missing.iter().map(|m| m.0).collect();
+            rows.extend(c.rows(&format!("select {PAGE_PEOPLE_COLUMNS} from {}", store.visible_in_sql(&more, &ids)), &[])?);
+        }
+    }
+    Ok(rows)
+}
+
+/// The page people's rows by id (page_people() or a lookup with PAGE_PEOPLE_COLUMNS).
+fn lookup_rows(c: &DuckConn, dir: &LocalDirectory, ids: &[i64], extra: &str) -> Result<Vec<Row>, String> {
+    c.rows(
+        &format!("select {PAGE_PEOPLE_COLUMNS} from {} where id in ({}){extra}", dir.store.visible_sql(), ids.iter().map(i64::to_string).collect::<Vec<_>>().join(", ")),
+        &[],
+    )
+}
+
 /// pagePhones(): the phone numbers of these people (one small query per page: the search table holds only has_phone).
 pub fn page_phones(c: &DuckConn, dir: &LocalDirectory, ids: &[i64]) -> Result<HashMap<i64, String>, String> {
     if ids.is_empty() {
         return Ok(HashMap::new());
     }
-    let got = c.rows(
-        &format!("select id, phone from {} where id in ({}) and phone is not null", dir.store.visible_sql(), ids.iter().map(i64::to_string).collect::<Vec<_>>().join(", ")),
-        &[],
-    )?;
-    Ok(got.into_iter().filter_map(|r| Some((r.get("id")?.as_i64()?, opt_str(r.get("phone"))?))).collect())
+    Ok(phones_of(&lookup_rows(c, dir, ids, " and phone is not null")?, ids))
+}
+
+/// The phones in looked-up rows, of the people in `with_phone`.
+pub fn phones_of(rows: &[Row], with_phone: &[i64]) -> HashMap<i64, String> {
+    let want: HashSet<i64> = with_phone.iter().copied().collect();
+    rows.iter().filter_map(|r| Some((r.get("id")?.as_i64()?, opt_str(r.get("phone"))?))).filter(|(id, _)| want.contains(id)).collect()
 }
 
 /// Every other email and phone of these people (owner, 2026-12-03: a merge keeps them all; the best is `email` and
@@ -318,17 +359,14 @@ pub fn page_others(c: &DuckConn, dir: &LocalDirectory, ids: &[i64]) -> Result<Ot
     if ids.is_empty() {
         return Ok(HashMap::new());
     }
-    let got = c.rows(
-        &format!(
-            "select id, other_emails, other_phones, emails from {} where id in ({}) and (other_emails is not null or other_phones is not null)",
-            dir.store.visible_sql(),
-            ids.iter().map(i64::to_string).collect::<Vec<_>>().join(", ")
-        ),
-        &[],
-    )?;
+    Ok(others_of(&lookup_rows(c, dir, ids, "")?))
+}
+
+/// The other emails and phones in looked-up rows.
+pub fn others_of(rows: &[Row]) -> Others {
     let list = |v: Option<&Value>| -> Vec<String> { v.and_then(Value::as_array).map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect()).unwrap_or_default() };
-    Ok(got
-        .into_iter()
+    rows.iter()
+        .filter(|r| r.get("other_emails").is_some_and(|v| !v.is_null()) || r.get("other_phones").is_some_and(|v| !v.is_null()))
         .filter_map(|r| {
             let emails = list(r.get("other_emails"));
             let statuses = r
@@ -343,7 +381,7 @@ pub fn page_others(c: &DuckConn, dir: &LocalDirectory, ids: &[i64]) -> Result<Ot
                 .unwrap_or_default();
             Some((r.get("id")?.as_i64()?, PersonOthers { emails, phones: list(r.get("other_phones")), statuses }))
         })
-        .collect())
+        .collect()
 }
 
 pub(super) fn s(r: &Row, k: &str) -> Value {
@@ -465,12 +503,21 @@ pub fn search(dir: &Arc<LocalDirectory>, a: &Value, caller: &Caller) -> RpcResul
     let cancel = a.get("session").and_then(Value::as_str).filter(|s| !s.is_empty() && s.len() <= 100).map(|s| supersede(&format!("{ws}\u{1}{s}"), part));
     let ask = Ask::of(dir, a);
     let v = versions(dir, &ws)?;
+    let mut timing = PageTiming::default();
     let (page_out, counts_out) = std::thread::scope(|sc| {
-        let counts = (part != "page").then(|| sc.spawn(|| counts_part(dir, &ws, &ask, &v, cancel.as_ref())));
-        let page_out = (part != "counts").then(|| page_part(dir, &ws, &ask, &v, cancel.as_ref()));
-        let counts_out = counts.map(|j| j.join().unwrap_or_else(|_| Err(RpcError::from("The counts stopped unexpectedly.".to_string()))));
+        let counts = (part != "page").then(|| {
+            sc.spawn(|| {
+                let t = Instant::now();
+                let r = counts_part(dir, &ws, &ask, &v, cancel.as_ref());
+                (r, t.elapsed().as_millis() as u64)
+            })
+        });
+        let page_out = (part != "counts").then(|| page_part(dir, &ws, &ask, &v, cancel.as_ref(), &mut timing));
+        let counts_out = counts.map(|j| j.join().unwrap_or_else(|_| (Err(RpcError::from("The counts stopped unexpectedly.".to_string())), 0)));
         (page_out, counts_out)
     });
+    log_search(a, &ask, part, &timing, page_out.as_ref(), counts_out.as_ref().map(|c| (&c.0, c.1)), t0);
+    let counts_out = counts_out.map(|c| c.0);
     let cancelled = |e: RpcError| if cancel.as_ref().is_some_and(|c| c.cancelled()) { RpcError::new(409, "57014", CANCELLED) } else { e };
     let mut out = Map::new();
     if let Some(p) = page_out {
@@ -483,8 +530,78 @@ pub fn search(dir: &Arc<LocalDirectory>, a: &Value, caller: &Caller) -> RpcResul
     Ok(Value::Object(out))
 }
 
+/// Where a page's time went, for the log line.
+#[derive(Default)]
+struct PageTiming {
+    /// The page query (ids, then their columns), or None when the page came from the cache.
+    query_ms: Option<u64>,
+    /// The people lookup (phones, other addresses, extras).
+    people_ms: u64,
+}
+
+/// What kind of search this was, without what was searched for (no personal data in the log): "no filter",
+/// "keywords (2 words)", "filters: countries, seniority", "ids (3)".
+fn search_kind(a: &Value, ask: &Ask) -> String {
+    let mut parts = vec![];
+    if !ask.f.words.is_empty() {
+        parts.push(format!("keywords ({} word{})", ask.f.words.len(), if ask.f.words.len() == 1 { "" } else { "s" }));
+    }
+    if let Some(ids) = a.get("ids").and_then(Value::as_array) {
+        parts.push(format!("ids ({})", ids.len()));
+    }
+    let set = |v: &Value| match v {
+        Value::Null => false,
+        Value::Array(x) => !x.is_empty(),
+        Value::Object(o) => o.values().any(|x| !x.is_null() && x != &json!([]) && x != &json!("")),
+        Value::String(t) => !t.is_empty(),
+        _ => true,
+    };
+    let mut filters: Vec<String> = vec![];
+    for side in ["person", "company"] {
+        if let Some(o) = a.get(side).and_then(Value::as_object) {
+            filters.extend(o.iter().filter(|(k, v)| k.as_str() != "showFlagged" && set(v)).map(|(k, _)| k.clone()));
+        }
+    }
+    if !filters.is_empty() {
+        parts.push(format!("filters: {}", filters.join(", ")));
+    }
+    if parts.is_empty() {
+        "no filter".into()
+    } else {
+        parts.join("; ")
+    }
+}
+
+/// One line per search in climbos.log (stderr): its kind, sort, and where the time went.
+fn log_search(a: &Value, ask: &Ask, part: &str, t: &PageTiming, page: Option<&Result<Map<String, Value>, RpcError>>, counts: Option<(&Result<Map<String, Value>, RpcError>, u64)>, t0: Instant) {
+    let mut line = format!("[search] {} | sort {} {} | {part}", search_kind(a, ask), ask.field, ask.dir_);
+    if !ask.first_page {
+        line.push_str(" (next page)");
+    }
+    if let Some(p) = page {
+        match p {
+            Ok(p) => line.push_str(&format!(
+                " | page: query {}, people {} ms, {} rows",
+                t.query_ms.map(|q| format!("{q} ms")).unwrap_or_else(|| "cached".into()),
+                t.people_ms,
+                p.get("people").and_then(Value::as_array).map_or(0, Vec::len)
+            )),
+            // The code only: a message can quote the SQL, and with it what was searched for.
+            Err(e) => line.push_str(&format!(" | page failed ({})", e.code)),
+        }
+    }
+    if let Some((c, ms)) = counts {
+        match c {
+            Ok(c) => line.push_str(&format!(" | counts {ms} ms{}", if c.get("totalSampled") == Some(&json!(true)) { " (estimate)" } else { "" })),
+            Err(e) => line.push_str(&format!(" | counts failed after {ms} ms ({})", e.code)),
+        }
+    }
+    line.push_str(&format!(" | {} ms in all", t0.elapsed().as_millis()));
+    eprintln!("{line}");
+}
+
 /// The page: the people (suppressed ones dropped), each with what the workspace has and their company.
-fn page_part(dir: &Arc<LocalDirectory>, ws: &str, ask: &Ask, v: &Versions, cancel: Option<&Arc<Cancel>>) -> Result<Map<String, Value>, RpcError> {
+fn page_part(dir: &Arc<LocalDirectory>, ws: &str, ask: &Ask, v: &Versions, cancel: Option<&Arc<Cancel>>, timing: &mut PageTiming) -> Result<Map<String, Value>, RpcError> {
     let model = &dir.model;
     let cur = ask.cursor.as_ref().map(encode_cursor).unwrap_or_default();
     let key = search_cache::key(&["page", ws, &ask.filters, &ask.field, &ask.dir_, &cur, &ask.lim.to_string(), &v.directory, &v.suppressions]);
@@ -496,7 +613,9 @@ fn page_part(dir: &Arc<LocalDirectory>, ws: &str, ask: &Ask, v: &Versions, cance
         None => {
             #[cfg(test)]
             PAGE_RUNS.fetch_add(1, Ordering::SeqCst);
+            let t = Instant::now();
             let (rows, next) = page_in(dir, ws, &ask.f, ask.show_flagged, ask.lim, ask.cursor.clone(), &ask.field, &ask.dir_, Priority::Page, cancel)?;
+            timing.query_ms = Some(t.elapsed().as_millis() as u64);
             search_cache::put(key, json!({ "rows": rows, "next": next.as_ref().map(encode_cursor) }));
             (rows, next)
         }
@@ -543,10 +662,15 @@ fn page_part(dir: &Arc<LocalDirectory>, ws: &str, ask: &Ask, v: &Versions, cance
         }
     }
     let ov = overlay(model);
-    let phones = if with_phone.is_empty() { HashMap::new() } else { with_conn(dir, &[], |c| page_phones(c, dir, &with_phone))? };
-    let others = if people.is_empty() { HashMap::new() } else { with_conn(dir, &[], |c| page_others(c, dir, &ids))? };
-    // When each email was last checked, and a Possible LinkedIn waiting for review (linkedin_review.rs).
-    let extras = if people.is_empty() { HashMap::new() } else { with_conn(dir, &[], |c| page_extras(c, &dir.store, &dir.pg, &ids))? };
+    // Phones, other addresses, and when each email was last checked with a Possible LinkedIn waiting for review
+    // (linkedin_review.rs): one lookup in the people files.
+    let t_people = Instant::now();
+    let wanted: Vec<(i64, Option<String>)> = people.iter().filter_map(|p| Some((p.get("id")?.as_i64()?, opt_str(p.get("country")).or_else(|| Some("none".into()))))).collect();
+    let looked = if people.is_empty() { vec![] } else { with_conn(dir, &[], |c| page_people(c, dir, &wanted))? };
+    let phones = phones_of(&looked, &with_phone);
+    let others = others_of(&looked);
+    let extras = if looked.is_empty() { HashMap::new() } else { extras_of(&dir.pg, &looked)? };
+    timing.people_ms = t_people.elapsed().as_millis() as u64;
     let company_rows = if domains.is_empty() {
         vec![]
     } else {

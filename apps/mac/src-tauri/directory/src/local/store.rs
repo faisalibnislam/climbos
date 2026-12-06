@@ -363,11 +363,15 @@ impl DirectoryStore {
 
     /// The people searches may see: the current people without erased ones still waiting to be removed from the files.
     pub fn visible_sql(&self) -> String {
+        self.visible_of(self.people_sql())
+    }
+
+    /// `people` without the erased people still waiting to be removed from the files.
+    fn visible_of(&self, people: String) -> String {
         let (erased, ids) = {
             let m = self.manifest.lock().unwrap();
             (m.pending_erase.clone(), m.pending_erase_ids.clone())
         };
-        let people = self.people_sql();
         let mut conds = vec![];
         if !erased.is_empty() {
             let list = erased.iter().map(|e| lit(e)).collect::<Vec<_>>().join(", ");
@@ -382,6 +386,63 @@ impl DirectoryStore {
         } else {
             format!("(select * from {people} p where {})", conds.join(" and "))
         }
+    }
+
+    /// The current version's files that can hold these people, without listing every file: write_version() puts a
+    /// person in part=<country>/block=<id // BLOCK_IDS>/. With the country (`Some`), that one folder; without it
+    /// (`None`), that block's folder in every country. None when the version isn't laid out in blocks (or there is
+    /// none): then only visible_sql() can find them. A page's lookup read all 7,185 files of the owner's Directory
+    /// three times, 1.5-3.5 s each (docs/directory-speed-2026-12.md).
+    pub fn files_for(&self, people: &[(i64, Option<String>)]) -> Option<Vec<PathBuf>> {
+        let dir = self.root.join(self.people_dir()?);
+        let parts: Vec<String> = list_dir(&dir).into_iter().filter(|p| p.starts_with("part=")).collect();
+        // Blocks under the first country folder with anything in it, or this isn't the block layout.
+        let first = parts.iter().map(|p| list_dir(&dir.join(p))).find(|l| !l.is_empty())?;
+        if !first.iter().all(|b| b.starts_with("block=")) {
+            return None;
+        }
+        let mut leaves: Vec<PathBuf> = vec![];
+        for (id, country) in people {
+            let block = format!("block={}", id.div_euclid(BLOCK_IDS));
+            match country {
+                Some(c) => leaves.push(dir.join(format!("part={c}")).join(&block)),
+                None => leaves.extend(parts.iter().map(|p| dir.join(p).join(&block))),
+            }
+        }
+        leaves.sort();
+        leaves.dedup();
+        let mut files = vec![];
+        for leaf in leaves {
+            let mut names: Vec<String> = list_dir(&leaf).into_iter().filter(|f| f.ends_with(".parquet")).collect();
+            names.sort();
+            files.extend(names.into_iter().map(|f| leaf.join(f)));
+        }
+        Some(files)
+    }
+
+    /// visible_sql() for people with these ids, reading only `files` of the version (files_for()) and the deltas.
+    pub fn visible_in_sql(&self, files: &[PathBuf], ids: &[i64]) -> String {
+        let list = if ids.is_empty() { "null".to_string() } else { ids.iter().map(i64::to_string).collect::<Vec<_>>().join(", ") };
+        let base = if files.is_empty() {
+            self.base_sql(None)
+        } else {
+            let files: Vec<String> = files.iter().map(|f| f.to_string_lossy().into_owned()).collect();
+            format!(
+                "(select {} from read_parquet({}, hive_partitioning = false, union_by_name = true) where id in ({list}))",
+                people_column_list(),
+                with_stub(&self.root, "people", &files)
+            )
+        };
+        let people = match self.delta_sql() {
+            None => base,
+            Some(delta) => {
+                let cols = people_column_list();
+                format!(
+                    "(select {cols} from {base} b anti join {delta} x on x.id = b.id\n      union all by name select {cols} from {delta} d where not d.deleted and d.id in ({list}))"
+                )
+            }
+        };
+        self.visible_of(people)
     }
 
     /// Adds a delta file with these records (people columns plus `deleted`), so searches see them at once without
