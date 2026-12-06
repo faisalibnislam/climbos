@@ -50,10 +50,12 @@ const NOT_YET: [&str; 6] = ["shopify", "stripe", "woocommerce", "livoform", "blu
 const WEEK_MS: i64 = 7 * 86_400_000;
 
 /// Settings the web app's "is this connection set up?" checks read.
-pub const CLIENT_NAMES: [&str; 23] = [
+pub const CLIENT_NAMES: [&str; 25] = [
     "CONNECTIONS_KEY", "APP_URL", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GOOGLE_ADS_DEVELOPER_TOKEN", "MICROSOFT_CLIENT_ID", "MICROSOFT_CLIENT_SECRET",
     "META_APP_ID", "META_APP_SECRET", "META_ADS_LOGIN_CONFIG_ID", "THREADS_APP_ID", "THREADS_APP_SECRET", "LINKEDIN_CLIENT_ID", "LINKEDIN_CLIENT_SECRET",
     "X_CLIENT_ID", "X_CLIENT_SECRET", "SHOPIFY_API_KEY", "SHOPIFY_API_SECRET", "STRIPE_CLIENT_ID", "STRIPE_SECRET_KEY", "LIVOFORM_CLIENT_ID", "LIVOFORM_URL", "BLUESKY_OAUTH_PRIVATE_KEY",
+    // Journeys send (tasks/journeys.rs sender()) once both are set.
+    "RESEND_API_KEY", "JOURNEYS_FROM_EMAIL",
 ];
 
 #[derive(Clone, Copy, PartialEq)]

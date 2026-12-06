@@ -221,6 +221,24 @@ describe("the sync popup", () => {
     await waitFor(() => expect(toastFn).toHaveBeenCalledWith("Saved", { tone: "success" }));
   });
 
+  it("shows edits two people made to one field at once, and puts the overwritten value back", async () => {
+    const user = userEvent.setup();
+    answers["/__climbos/sync/conflicts"] = {
+      items: [{ id: "7", type: "public.contacts", field: "Job title", label: "Ana Ruiz", kept: "Head of Sales", lost: "VP Sales", keptBy: "Ben's iMac", lostBy: "Ana's MacBook", side: "theirs", at: Date.now() - 60_000, canRestore: true }],
+      next: null,
+    };
+    answers["/__climbos/sync/conflict"] = { ok: true };
+    render(<SyncPanel status={statusFixture({ conflicts: { total: 1, byType: [{ type: "public.contacts", label: "contact change", count: 1 }] } })} reload={reload} />);
+    expect(screen.getByText("Edits overwritten")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: /1 contact change/ }));
+    expect(await screen.findByText("Ana Ruiz · Job title")).toBeTruthy();
+    expect(screen.getByText("Head of Sales")).toBeTruthy();
+    expect(screen.getByText("VP Sales")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Use overwritten" }));
+    await waitFor(() => expect(calls).toContainEqual({ path: "/__climbos/sync/conflict", body: { id: "7", use: "lost" } }));
+    await waitFor(() => expect(toastFn).toHaveBeenCalledWith("Put back. Your teammates get it at the next sync.", { tone: "success" }));
+  });
+
   it("copies diagnostics", async () => {
     const user = userEvent.setup();
     const writeText = vi.fn(async () => undefined);

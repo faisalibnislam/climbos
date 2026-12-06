@@ -67,7 +67,7 @@ export default {
       const body = req.method === "POST" ? (await req.text()).slice(0, 4096) : "";
       return env.TEAMS.get(env.TEAMS.idFromName(unsub[1]!)).unsubscribe(req.method, unsub[2]!, body);
     }
-    const m = /^\/v1\/teams\/([a-f0-9]{12,64})\/(push|pull|status|lease|unsubs|unsubs_ack|budget_reserve|budget_settle|budget_release|budget_caps|budget_status)$/.exec(url.pathname);
+    const m = /^\/v1\/teams\/([a-f0-9]{12,64})\/(push|pull|prune|status|lease|unsubs|unsubs_ack|budget_reserve|budget_settle|budget_release|budget_caps|budget_status)$/.exec(url.pathname);
     if (!m || req.method !== "POST") return json(404, { error: "Not found" });
     const token = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
     if (token.length < 32) return json(401, { error: "Missing team token" });
@@ -76,7 +76,7 @@ export default {
   },
 } satisfies ExportedHandler<Env>;
 
-type TeamAction = "push" | "pull" | "status" | "lease" | "unsubs" | "unsubs_ack" | BudgetAction;
+type TeamAction = "push" | "pull" | "prune" | "status" | "lease" | "unsubs" | "unsubs_ack" | BudgetAction;
 
 export class TeamLog extends DurableObject<Env> {
   private ready = false;
@@ -159,6 +159,17 @@ export class TeamLog extends DurableObject<Env> {
       const args: string[] = [...known.flat(), ...known.map(([o]) => o)];
       const rows = sql.exec<Sealed>(`select origin, hlc, blob from changes where ${where} order by hlc limit ?`, ...args, n + 1).toArray();
       return json(200, { changes: rows.slice(0, n), more: rows.length > n });
+    }
+
+    if (action === "prune") {
+      // Changes the Macs replaced with newer ones (or dropped for an erasure): the Macs say which, since only they
+      // can read the bodies. Each Mac asks only once the replacing change is here.
+      const changes = (input as { changes?: { origin: string; hlc: string }[] }).changes;
+      if (!Array.isArray(changes) || !changes.length || changes.length > MAX_BATCH) return json(400, { error: `Send 1 to ${MAX_BATCH} changes` });
+      if (!changes.every((c) => c && ID.test(c.origin) && HLC.test(c.hlc))) return json(400, { error: "Bad change" });
+      let removed = 0;
+      for (const c of changes) removed += sql.exec("delete from changes where origin = ? and hlc = ?", c.origin, c.hlc).rowsWritten;
+      return json(200, { removed });
     }
 
     if (action === "lease") {

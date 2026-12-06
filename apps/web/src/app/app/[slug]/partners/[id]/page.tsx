@@ -13,10 +13,16 @@ import { COMMISSION_LABEL, KIND_LABEL, STAGE_LABEL, label } from "../labels";
 
 export const metadata: Metadata = { title: "Partner" };
 
-export default function PartnerPage({ params }: { params: Promise<{ slug: string; id: string }> }) {
+type Props = {
+  params: Promise<{ slug: string; id: string }>;
+  /** False in the Mac app: its address is this Mac's, so a link built from it opens nowhere for anyone else. */
+  publicLinks?: boolean;
+};
+
+export default function PartnerPage({ params, publicLinks = true }: Props) {
   return (
     <Suspense fallback={<PageSkeleton tiles={4} />}>
-      <PartnerContent params={params} />
+      <PartnerContent params={params} publicLinks={publicLinks} />
     </Suspense>
   );
 }
@@ -29,7 +35,7 @@ const SHOWN = 200;
 
 type Totals = { partner_id: string; clicks: number; earned_cents: number; paid_cents: number; balance_cents: number };
 
-async function PartnerContent({ params }: { params: Promise<{ slug: string; id: string }> }) {
+async function PartnerContent({ params, publicLinks }: Required<Props>) {
   const { slug, id } = await params;
   const ws = await workspaceBySlug(slug);
   if (!ws || !UUID.test(id)) notFound();
@@ -65,14 +71,21 @@ async function PartnerContent({ params }: { params: Promise<{ slug: string; id: 
           <Stat label="You owe" value={money(Number(t?.balance_cents ?? 0))} />
         </StatGrid>
         <div className="grid items-start gap-section lg:grid-cols-2">
-          <Section card flush title="Tracked links" description="Each link counts its clicks.">
+          <Section
+            card
+            flush
+            title="Tracked links"
+            description={publicLinks ? "Each link counts its clicks." : "Links can't be shared yet: climbOS needs a public address to count their clicks."}
+          >
             <ul className="flex flex-col border-t border-line">
               {links.map((l) => (
                 <li key={l.id} className="flex items-center gap-3 border-b border-line px-4 py-3 last:border-0">
                   <div className="flex min-w-0 flex-1 flex-col">
-                    <p className="truncate font-mono text-code">
-                      {origin}/l/{l.code}
-                    </p>
+                    {publicLinks ? (
+                      <p className="truncate font-mono text-code">
+                        {origin}/l/{l.code}
+                      </p>
+                    ) : null}
                     <p className="truncate text-meta text-fg-2">
                       Opens {l.destination.replace(/^https?:\/\//, "")}
                       {l.discount_code ? `, code ${l.discount_code}` : ""}

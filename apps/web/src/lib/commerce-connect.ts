@@ -44,6 +44,9 @@ export type CommerceAvailability = { shopify: boolean; woocommerce: boolean; str
 
 /** Presence only (presenceEnv: the server's environment, or the names the desktop engine reports), for the Connect buttons. */
 export const commerceAvailability = (): CommerceAvailability => {
+  // The Mac app's engine doesn't run store connections yet (api/endpoints/connections.rs NOT_YET), so it offers none
+  // rather than buttons that fail; pages show the "coming soon" note instead.
+  if (process.env.NEXT_PUBLIC_CLIMBOS_DESKTOP === "1") return { shopify: false, woocommerce: false, stripe: false };
   const set = presenceEnv();
   const has = (...names: string[]) => names.every((n) => Boolean(set[n]?.trim()));
   return { shopify: has("SHOPIFY_API_KEY", "SHOPIFY_API_SECRET", "CONNECTIONS_KEY"), woocommerce: wooAvailable(), stripe: has("STRIPE_CLIENT_ID", "STRIPE_SECRET_KEY", "CONNECTIONS_KEY") };

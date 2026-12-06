@@ -128,6 +128,18 @@ pub(crate) fn window_event(app: &AppHandle, line: &str) {
 
 /// Set once quitting has started (the second exit request, ours, goes through).
 static QUITTING: AtomicBool = AtomicBool::new(false);
+/// Set once the app's exit event runs (quit_cleanly's watchdog stands down).
+static EXITING: AtomicBool = AtomicBool::new(false);
+
+/// Runs one step of the exit and logs it when it takes over a second (a slow quit says where it was slow).
+fn exit_step(name: &str, f: impl FnOnce()) {
+    let t0 = std::time::Instant::now();
+    f();
+    let ms = t0.elapsed().as_millis();
+    if ms > 1000 {
+        eprintln!("[quit] {name} took {ms} ms");
+    }
+}
 
 /// Quits after the job runner, team sync and PostgreSQL have stopped (a fast shutdown, so the next launch replays
 /// nothing). Off the main thread. `code` RESTART_EXIT_CODE restarts instead (an update).
@@ -137,14 +149,30 @@ fn quit_cleanly(app: &AppHandle, code: Option<i32>) {
     }
     let app = app.clone();
     thread::spawn(move || {
+        let t0 = std::time::Instant::now();
+        // Background loops that read the database stop first, so none of them retries against a stopped database
+        // (G47: the Directory's fold thread and the alert checks logged thousands of failures per quit).
+        alert_notifier::stop_all();
         // Whatever this Mac announced on the network goes, and so does the Directory's DuckDB (and its memory).
         mdns::reset();
         climbos_directory::duck::host().exit_all();
+        directory::local::LocalDirectory::stop_app_background();
         api::jobs::stop_app_runner(Duration::from_secs(5));
         // Team sync's loops and LAN server (runtime/), before the database goes.
         runtime::shutdown();
         // Native PostgreSQL: a fast shutdown once nothing uses it (postgres.rs).
         postgres::shutdown(Duration::from_secs(10));
+        eprintln!("[quit] background work and the database stopped in {} ms", t0.elapsed().as_millis());
+        // The exit itself must follow: if the app's exit event hasn't started 20 s from now, exit without it (the
+        // database is already stopped, so nothing is lost).
+        let watchdog_code = code.unwrap_or(0);
+        thread::spawn(move || {
+            thread::sleep(Duration::from_secs(20));
+            if !EXITING.load(Ordering::SeqCst) {
+                eprintln!("[quit] the app didn't exit 20 s after the database stopped: exiting now");
+                std::process::exit(if watchdog_code == tauri::RESTART_EXIT_CODE { 0 } else { watchdog_code });
+            }
+        });
         if code == Some(tauri::RESTART_EXIT_CODE) {
             app.restart();
         } else {
@@ -376,17 +404,23 @@ pub fn run() {
                 return;
             }
             if let RunEvent::Exit = event {
-                runtime::shutdown();
-                api::jobs::stop_app_runner(Duration::from_secs(5));
-                postgres::shutdown(Duration::from_secs(10));
-                compute::shutdown();
-                models::unload_all();
+                EXITING.store(true, Ordering::SeqCst);
+                exit_step("stopping the Directory's background work", directory::local::LocalDirectory::stop_app_background);
+                exit_step("stopping alert checks", alert_notifier::stop_all);
+                exit_step("stopping team sync", runtime::shutdown);
+                exit_step("stopping the job runner", || api::jobs::stop_app_runner(Duration::from_secs(5)));
+                exit_step("stopping the database", || {
+                    postgres::shutdown(Duration::from_secs(10));
+                });
+                exit_step("stopping shared work", compute::shutdown);
+                exit_step("unloading models", models::unload_all);
                 // Reports still queued go out before the app exits (at most 2 s).
-                error_tracking::flush(Duration::from_secs(2));
+                exit_step("sending error reports", || error_tracking::flush(Duration::from_secs(2)));
                 // A downloaded update the person chose to take "Later" goes in now, after everything has stopped.
                 if let Err(e) = updates::install_ready(app) {
                     eprintln!("Updates: couldn't install the downloaded update: {e}");
                 }
+                eprintln!("[quit] done");
             }
         });
 }

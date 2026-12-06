@@ -25,6 +25,7 @@ import {
   pollMs,
   type IconView,
   type SyncCenterStatus,
+  type SyncConflict,
   type SyncItem,
   type Transfer,
   type TypeCount,
@@ -183,7 +184,7 @@ function SyncIcon({ glyph, ...p }: { glyph: IconView["glyph"] } & IconProps) {
 
 // ---------------------------------------------------------------- the popup
 
-type View = { kind: "main" } | { kind: "items"; list: "send" | "failed"; type: TypeCount };
+type View = { kind: "main" } | { kind: "items"; list: "send" | "failed"; type: TypeCount } | { kind: "conflicts"; type: TypeCount };
 
 export function SyncPanel({ status: s, reload }: { status: SyncCenterStatus; reload: () => Promise<void> | void }) {
   const [view, setView] = useState<View>({ kind: "main" });
@@ -203,6 +204,7 @@ export function SyncPanel({ status: s, reload }: { status: SyncCenterStatus; rel
   };
 
   if (view.kind === "items") return <ItemList list={view.list} type={view.type} back={() => setView({ kind: "main" })} reload={reload} />;
+  if (view.kind === "conflicts") return <ConflictList type={view.type} back={() => setView({ kind: "main" })} reload={reload} />;
 
   const h = headline(s, now);
   const copy = async () => {
@@ -282,6 +284,12 @@ export function SyncPanel({ status: s, reload }: { status: SyncCenterStatus; rel
                   Retry all
                 </Button>
               </div>
+            </>
+          ) : null}
+          {s.conflicts && s.conflicts.total > 0 ? (
+            <>
+              <CountRows title="Edits overwritten" byType={s.conflicts.byType} open={(t) => setView({ kind: "conflicts", type: t })} />
+              <p className="px-3 pb-1 text-meta text-fg-2">Two people changed the same field at once. Open one to choose which value stays.</p>
             </>
           ) : null}
           <Row
@@ -576,6 +584,118 @@ function ItemList({ list, type, back, reload }: { list: "send" | "failed"; type:
         {next ? (
           <div className="px-3 py-2">
             <Button size="sm" variant="ghost" onClick={() => void page(next)}>
+              Show more
+            </Button>
+          </div>
+        ) : null}
+      </div>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- edits overwritten (two people, one field, at once)
+
+function ConflictList({ type, back, reload }: { type: TypeCount; back: () => void; reload: () => Promise<void> | void }) {
+  const [items, setItems] = useState<SyncConflict[]>([]);
+  const [next, setNext] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [now, setNow] = useState(0);
+  const slow = useSlowFlag(loading || busy !== null);
+
+  const fetchPage = useCallback((cursor: string | null) => call<{ items: SyncConflict[]; next: string | null }>("/__climbos/sync/conflicts", { type: type.type, cursor }), [type.type]);
+  const show = useCallback((r: Answer<{ items: SyncConflict[]; next: string | null }>, more: boolean) => {
+    setLoading(false);
+    setNow(Date.now());
+    if (!r.ok) return setError(r.message);
+    setError(null);
+    setItems((xs) => (more ? [...xs, ...r.body.items] : r.body.items));
+    setNext(r.body.next);
+  }, []);
+  useEffect(() => {
+    let live = true;
+    void fetchPage(null).then((r) => live && show(r, false));
+    return () => {
+      live = false;
+    };
+  }, [fetchPage, show]);
+
+  const settle = async (body: { id?: string; use: "lost" | "kept"; all?: boolean }, what: string, done: string) => {
+    setBusy(what);
+    const r = await call<{ ok: boolean }>("/__climbos/sync/conflict", body);
+    setBusy(null);
+    if (!r.ok) toast(r.message, { tone: "error" });
+    else {
+      toast(done, { tone: "success" });
+      if (body.use === "lost") requestRefresh({ source: "sync" });
+    }
+    setLoading(true);
+    show(await fetchPage(null), false);
+    await reload();
+  };
+
+  return (
+    <>
+      <div className="flex items-center gap-2 border-b border-line px-2 py-2">
+        <Tooltip content="Back to sync status">
+          <button type="button" onClick={back} aria-label="Back to sync status" className="grid size-7 place-items-center rounded-chip text-fg-2 hover:bg-hover hover:text-fg">
+            <IconChevronLeft className="size-3.5" />
+          </button>
+        </Tooltip>
+        <p className="min-w-0 flex-1 truncate text-section-title text-fg">
+          {type.count.toLocaleString("en-US")} {type.label} overwritten
+        </p>
+        <Button size="sm" variant="secondary" onClick={() => void settle({ use: "kept", all: true }, "Keeping every value as it is", "Kept as they are")}>
+          Keep all
+        </Button>
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto py-1">
+        {(loading || busy) && slow ? (
+          <div className="px-3 py-2">
+            <ProgressBar label={busy ?? "Loading the edits"} />
+            <p className="mt-1 text-meta text-fg-2">{busy ?? "Loading the edits on this Mac"}…</p>
+          </div>
+        ) : null}
+        {error ? <p className="px-3 py-2 text-meta text-red">{error}</p> : null}
+        <ul>
+          {items.map((it) => (
+            <li key={it.id} className="px-3 py-2">
+              <p className="truncate text-ui text-fg">
+                {it.label ?? "A record in a workspace you're not in"} · {it.field}
+              </p>
+              <p className="truncate text-meta text-fg-2">
+                Now: <span className="text-fg">{it.kept ?? "hidden"}</span> (from {it.keptBy})
+              </p>
+              <p className="truncate text-meta text-fg-2">
+                Overwritten: <span className="text-fg">{it.lost ?? "hidden"}</span> (from {it.lostBy}, {ago(now - it.at)})
+              </p>
+              <div className="mt-1 flex gap-2">
+                {it.canRestore ? (
+                  <Button size="sm" variant="secondary" onClick={() => void settle({ id: it.id, use: "lost" }, "Putting the overwritten value back", "Put back. Your teammates get it at the next sync.")}>
+                    Use overwritten
+                  </Button>
+                ) : null}
+                <Button size="sm" variant="ghost" onClick={() => void settle({ id: it.id, use: "kept" }, "Keeping the value there now", "Kept")}>
+                  Keep current
+                </Button>
+              </div>
+            </li>
+          ))}
+        </ul>
+        {!loading && !items.length && !error ? <p className="px-3 py-2 text-meta text-fg-2">Nothing left to look at.</p> : null}
+        {next ? (
+          <div className="px-3 py-2">
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() =>
+                void (async () => {
+                  setLoading(true);
+                  show(await fetchPage(next), true);
+                })()
+              }
+            >
               Show more
             </Button>
           </div>

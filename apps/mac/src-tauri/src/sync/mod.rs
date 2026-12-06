@@ -24,6 +24,9 @@ pub(crate) mod testing;
 #[cfg(test)]
 mod compat;
 
+#[cfg(test)]
+mod merge_tests;
+
 /// Rows from elsewhere were written into this Mac's data (a teammate's changes, or Directory change rows folded in by
 /// auto-apply): the sync center's `receive.lastAppliedAt` moves, and the window's sync icon reloads open views. The
 /// hook for the Directory's Rust port; the TypeScript reaches it through `sync.note_arrived` (shell) and `rt_call`.

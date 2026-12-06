@@ -190,6 +190,8 @@ pub struct SyncCenterStatus {
     pub send: Counts,
     pub receive: Receive,
     pub failed: Counts,
+    /// Edits that lost to a teammate's edit of the same field made at the same time, not yet looked at (G44).
+    pub conflicts: Counts,
     pub relay: RelayStatus,
     pub network: Network,
     pub macs: Vec<MacStatus>,

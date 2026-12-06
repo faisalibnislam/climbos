@@ -34,7 +34,11 @@ export async function SiteVitals({ slug, workspaceId, siteUrl, canEdit }: { slug
   });
   const ownCrux = rows[0]!.crux;
   return (
-    <Section card title="Real visitors and links" description="How fast your site was for real Chrome visitors in the last 28 days, and how well linked it is.">
+    <Section
+      card
+      title={avail.crux ? "Real visitors and links" : "Links"}
+      description={avail.crux ? "How fast your site was for real Chrome visitors in the last 28 days, and how well linked it is." : "How well linked your site is next to your competitors."}
+    >
       <SiteVitalsCard
         slug={slug}
         rows={rows}

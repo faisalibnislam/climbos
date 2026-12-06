@@ -21,6 +21,10 @@ export type GoogleSource = {
   properties: { id: string; name: string }[];
 };
 
+// The Mac app can't sync Google yet (tasks/requested.rs google_sync needs Google sign-in in the app), so it offers no
+// Sync button there and says why on the row.
+const CAN_SYNC = process.env.NEXT_PUBLIC_CLIMBOS_DESKTOP !== "1";
+
 const siteName = (s: string) => s.replace("sc-domain:", "").replace(/^https?:\/\//, "").replace(/\/$/, "");
 
 /**
@@ -93,17 +97,20 @@ export function GoogleSourceRow({ slug, source, canEdit, reconnectHref }: { slug
           <p className="text-meta text-fg-2 [overflow-wrap:anywhere]">
             {what ? `Reads ${what}. ` : "Choose your website to start. "}
             {source.syncedAt ? `Synced ${source.syncedAt}.` : "Not synced yet."}
+            {CAN_SYNC ? null : " Syncing needs Google sign-in in the Mac app, which isn't here yet."}
           </p>
         </div>
         {canEdit ? (
           <div className="flex items-center gap-1">
-            <form {...sync.form}>
-              <input type="hidden" name="slug" value={slug} />
-              <input type="hidden" name="id" value={source.id} />
-              <SubmitButton variant={source.syncedAt ? "ghost" : "primary"} size="sm" pendingLabel="Syncing…" disabled={unchosen && !choice.site && !choice.property}>
-                {source.syncedAt ? "Sync now" : "Sync last 90 days"}
-              </SubmitButton>
-            </form>
+            {CAN_SYNC ? (
+              <form {...sync.form}>
+                <input type="hidden" name="slug" value={slug} />
+                <input type="hidden" name="id" value={source.id} />
+                <SubmitButton variant={source.syncedAt ? "ghost" : "primary"} size="sm" pendingLabel="Syncing…" disabled={unchosen && !choice.site && !choice.property}>
+                  {source.syncedAt ? "Sync now" : "Sync last 90 days"}
+                </SubmitButton>
+              </form>
+            ) : null}
             <DropdownMenu
               align="end"
               trigger={

@@ -853,6 +853,26 @@ pub async fn start(db: Arc<Service>, cfg: Config) -> Result<Arc<Runtime>, String
     rt.spawn_every(Duration::from_secs(60), |r| Box::pin(async move { if let Some(c) = r.center.get() { c.tick().await } }));
     rt.spawn_every(Duration::from_secs(20), |r| Box::pin(async move { r.lease_tick().await; }));
     rt.lease_tick().await;
+    // The change log (store::prune): erased records each minute, the whole log every ten minutes, never while the
+    // database is being put back from a backup.
+    {
+        let ticks = Arc::new(std::sync::atomic::AtomicU64::new(0));
+        rt.spawn_every(Duration::from_secs(60), move |r| {
+            let ticks = ticks.clone();
+            Box::pin(async move {
+                let Some(_gate) = crate::sync::round_gate() else { return };
+                let n = ticks.fetch_add(1, Ordering::SeqCst);
+                let Ok(c) = r.db.client().await else { return };
+                let t0 = std::time::Instant::now();
+                let res = if n.is_multiple_of(10) { store::prune(&c).await } else { store::scrub_only(&c).await };
+                match res {
+                    Ok(p) if p.dropped + p.scrubbed > 0 => log("sync", &format!("change log pruned: {} replaced changes dropped, {} erased records scrubbed ({} ms)", p.dropped, p.scrubbed, t0.elapsed().as_millis())),
+                    Ok(_) => {}
+                    Err(e) => log("sync", &format!("change log prune failed: {}", e.message)),
+                }
+            })
+        });
+    }
 
     if rt.user().is_some() && (account.is_none() || account.as_ref().is_some_and(|a| a.identity().is_some())) {
         rt.set_launch(LaunchProgress::step("ready"));

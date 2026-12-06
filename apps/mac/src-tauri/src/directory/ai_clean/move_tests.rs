@@ -187,6 +187,8 @@ fn moving_the_clean_ups_values_out_of_postgres() {
             "cleaned_by": "rule", "confidence": 0.95, "model": "rules@1", "pipeline": "r1|e5:-|gl:-|qw:-", "stage": 3, "status": "auto", "reason": "", "rows_seen": 3,
             "first_dataset": null, "run_id": null, "batch": 1, "decided_by": null, "decided_at": null, "updated_at": crate::directory::types::iso_now(),
         })),
+        cols: None,
+        prev: None,
     };
     tauri::async_runtime::block_on(apply_changes(&client, &[change])).unwrap();
     assert_eq!(machine_in_pg(&e), 1);

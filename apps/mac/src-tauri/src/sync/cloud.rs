@@ -40,6 +40,11 @@ struct Body {
     pk: Value,
     op: String,
     row: Option<Value>,
+    /// 1.5.10 and later (store::Change): left out when empty, so the body is byte for byte what earlier versions seal.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    cols: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    prev: Option<String>,
 }
 
 /// A round moving changes right now (the sync center's transfers).
@@ -96,11 +101,13 @@ pub struct CloudRelay {
     relay_url: UrlFn,
     http: reqwest::Client,
     facts: Mutex<RelayFacts>,
+    /// A relay without `prune` (deployed before 1.5.10) answers 404: asked again after this (ms).
+    prune_off_until: std::sync::atomic::AtomicU64,
 }
 
 impl CloudRelay {
     pub fn new(db: Arc<Service>, team: TeamFn, relay_url: UrlFn) -> Arc<CloudRelay> {
-        Arc::new(CloudRelay { db, team, relay_url, http: http_client(), facts: Mutex::new(RelayFacts::default()) })
+        Arc::new(CloudRelay { db, team, relay_url, http: http_client(), facts: Mutex::new(RelayFacts::default()), prune_off_until: Default::default() })
     }
 
     pub async fn install(&self) -> Result<(), String> {
@@ -164,6 +171,36 @@ impl CloudRelay {
         Ok(())
     }
 
+    /// Drops from the relay's copy the changes pruned here (store::prune) whose replacements it already has. A relay
+    /// deployed before 1.5.10 has no `prune` (404): the queue is kept and asked again in six hours. Never fails a round.
+    async fn send_prunes(&self, team: &Team, c: &tokio_postgres::Client) {
+        use std::sync::atomic::Ordering;
+        if self.prune_off_until.load(Ordering::Relaxed) > now_ms() {
+            return;
+        }
+        for _ in 0..20 {
+            let Ok(keys) = store::relay_prunable(c, 1000).await else { return };
+            if keys.is_empty() {
+                return;
+            }
+            let body = json!({ "changes": keys.iter().map(|(o, h)| json!({ "origin": o, "hlc": h })).collect::<Vec<_>>() });
+            match self.call(team, "prune", &body).await {
+                Ok(_) => {
+                    if store::relay_pruned(c, &keys).await.is_err() {
+                        return;
+                    }
+                }
+                Err(_) => {
+                    if self.facts().last_status == Some(404) {
+                        self.prune_off_until.store(now_ms() + 6 * 3_600_000, Ordering::Relaxed);
+                    }
+                    self.with(|f| f.last_status = None);
+                    return;
+                }
+            }
+        }
+    }
+
     /// One round: push, then pull. Returns (pushed, applied here). Fails if the relay can't be reached.
     pub async fn round(&self) -> Result<(usize, usize), String> {
         let Some(team) = (self.team)() else { return Ok((0, 0)) };
@@ -200,8 +237,8 @@ impl CloudRelay {
             // Up to 500 changes and about PUSH_BATCH_BYTES of row data per push (always at least one change).
             let batch = store::query(
                 &c,
-                "select seq::text, hlc, origin, tbl, pk, op, row from (
-                   select c.seq, c.hlc, c.origin, c.tbl, c.pk, c.op, c.row,
+                "select seq::text, hlc, origin, tbl, pk, op, row, cols, prev from (
+                   select c.seq, c.hlc, c.origin, c.tbl, c.pk, c.op, c.row, c.cols, c.prev,
                           sum(octet_length(c.row::text)) over (order by c.seq) as run, row_number() over (order by c.seq) as rn
                      from (select * from climbos_sync.changes where seq > (select cloud_seq from climbos_sync.state where id = 1) order by seq limit 500) c
                  ) t where rn = 1 or run <= $1 order by seq",
@@ -224,7 +261,14 @@ impl CloudRelay {
                         *t.by_type.entry(tbl.clone()).or_insert(0) += 1;
                     }
                 });
-                let body = Body { tbl, pk: r.get("pk").cloned().unwrap_or(Value::Null), op: store::text(r, "op").unwrap_or_default(), row: r.get("row").cloned().filter(|v| !v.is_null()) };
+                let body = Body {
+                    tbl,
+                    pk: r.get("pk").cloned().unwrap_or(Value::Null),
+                    op: store::text(r, "op").unwrap_or_default(),
+                    row: r.get("row").cloned().filter(|v| !v.is_null()),
+                    cols: r.get("cols").and_then(Value::as_array).map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect()),
+                    prev: store::text(r, "prev"),
+                };
                 sealed.push(Sealed { origin: store::text(r, "origin").unwrap_or_default(), hlc: store::text(r, "hlc").unwrap_or_default(), blob: crypto::seal(&key, &body)? });
             }
             let out = self.call(team, "push", &json!({ "changes": sealed })).await?;
@@ -241,6 +285,7 @@ impl CloudRelay {
             });
         }
         self.with(|f| f.transfer = None);
+        self.send_prunes(team, &c).await;
         let mut applied = 0usize;
         for _ in 0..1000 {
             let vector = store::my_vector(&c).await.map_err(|e| e.message)?;
@@ -250,7 +295,7 @@ impl CloudRelay {
             let mut opened = Vec::with_capacity(changes.len());
             for s in &changes {
                 let b: Body = crypto::open(&key, &s.blob)?;
-                opened.push(Change { hlc: s.hlc.clone(), origin: s.origin.clone(), tbl: b.tbl, pk: b.pk, op: b.op, row: b.row });
+                opened.push(Change { hlc: s.hlc.clone(), origin: s.origin.clone(), tbl: b.tbl, pk: b.pk, op: b.op, row: b.row, cols: b.cols, prev: b.prev });
             }
             if !opened.is_empty() {
                 self.with(|f| {
@@ -333,6 +378,8 @@ pub(crate) mod fake {
         pub fail_with: Option<u16>,
         /// The team budget's ledger (budget_* actions, api/budget.rs).
         pub budget: crate::api::budget::fake::Ledger,
+        /// A relay deployed before `prune` existed.
+        pub no_prune: bool,
     }
 
     pub struct FakeRelay {
@@ -454,6 +501,22 @@ pub(crate) mod fake {
                     st.meta.insert("preferred_waiting".into(), now.to_string());
                 }
                 (200, json!({ "granted": false, "holder": holder, "until": until }))
+            }
+            "prune" if st.no_prune => (404, json!({ "error": "Not found" })),
+            "prune" => {
+                let keys = input["changes"].as_array().cloned().unwrap_or_default();
+                if keys.is_empty() || keys.len() > 1000 {
+                    return (400, json!({ "error": "Send 1 to 1000 changes" }));
+                }
+                let before = st.changes.len();
+                for k in &keys {
+                    let (o, h) = (k["origin"].as_str().unwrap_or(""), k["hlc"].as_str().unwrap_or(""));
+                    if !valid_id(o) || !valid_hlc(h) {
+                        return (400, json!({ "error": "Bad change" }));
+                    }
+                    st.changes.retain(|x| !(x.origin == o && x.hlc == h));
+                }
+                (200, json!({ "removed": before - st.changes.len() }))
             }
             a if a.starts_with("budget_") => st.budget.answer(a, &input),
             _ => (200, json!({ "changes": st.changes.len(), "vector": vector(st) })),

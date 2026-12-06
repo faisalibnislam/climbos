@@ -56,6 +56,8 @@ const SHIMS: Record<string, string> = {
   "@/lib/supabase/client": join(desktop, "data/browser-shim.ts"),
   // AI status and runs come from the engine (POST /__climbos/ai/status, /ai/run), so AI buttons show with platform keys only.
   "@/lib/ai": join(src, "lib/ai.desktop.ts"),
+  // Site vitals: link ranks from the engine's rank file (POST /__climbos/site-metrics/*), no service role or Node.
+  "@/lib/site-metrics": join(src, "lib/site-metrics.desktop.ts"),
   // Async server components render in the window (src/desktop/runtime/async-server.ts).
   "react/jsx-runtime": join(desktop, "runtime/jsx-runtime.ts"),
   "react/jsx-dev-runtime": join(desktop, "runtime/jsx-dev-runtime.ts"),

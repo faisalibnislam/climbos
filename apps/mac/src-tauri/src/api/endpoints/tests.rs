@@ -300,3 +300,41 @@ fn background_work_answers_this_macs_setting_and_refuses_an_unknown_mode() {
         assert_eq!(out.status, 405);
     });
 }
+
+#[test]
+fn site_vitals_read_link_ranks_from_the_rank_file_on_this_mac() {
+    let Some(cluster) = TempCluster::start() else { return };
+    let dir = scratch("site-metrics");
+    block(async {
+        let c = ctx_with(&dir, Some(cluster.service().await));
+        team(&c).await;
+        let ws = c.query("insert into public.workspaces (name, slug) values ('Acme', 'acme') returning id::text as id", &[]).await.unwrap()[0]["id"].as_str().unwrap().to_string();
+        c.query("insert into public.business_profiles (workspace_id, website_url) values ($1::uuid, 'https://www.acme.com/')", &[json!(ws)]).await.unwrap();
+        c.query("insert into public.seo_competitors (workspace_id, domain) values ($1::uuid, 'rival.com'), ($1::uuid, 'unknown.org')", &[json!(ws)]).await.unwrap();
+        let r = router();
+        // No rank file here yet: nothing to read, and the card knows it.
+        let out = call(&r, &c, "POST", "/__climbos/site-metrics/available", json!({}), person()).await;
+        assert_eq!(out.body_json(), json!({ "rank": false }));
+        let out = call(&r, &c, "POST", "/__climbos/site-metrics/refresh", json!({ "slug": "acme" }), person()).await;
+        assert_eq!(out.body_json(), json!({ "read": 0 }));
+        super::ranks::test_store(&dir.join("commoncrawl"), &["com.acme", "com.rival"]);
+        // The file alone isn't enough: Admin's switch (off as the migration seeds it) must be on too.
+        let out = call(&r, &c, "POST", "/__climbos/site-metrics/available", json!({}), person()).await;
+        assert_eq!(out.body_json(), json!({ "rank": false }));
+        c.query("update public.platform_settings set value = 'true'::jsonb where key = 'source_common_crawl_ranks'", &[]).await.unwrap();
+        let out = call(&r, &c, "POST", "/__climbos/site-metrics/available", json!({}), person()).await;
+        assert_eq!(out.body_json(), json!({ "rank": true }));
+        // A workspace this person can't see.
+        let out = call(&r, &c, "POST", "/__climbos/site-metrics/refresh", json!({ "slug": "nope" }), person()).await;
+        assert_eq!(out.body_json(), json!({ "error": "Workspace not found.", "read": 0 }));
+        let out = call(&r, &c, "POST", "/__climbos/site-metrics/refresh", json!({ "slug": "acme" }), person()).await;
+        assert_eq!(out.body_json(), json!({ "read": 3 }), "own site and both competitors (one isn't in the graph)");
+        let rows = c.query("select domain, data->'rank'->>'rank' as rank from public.site_metrics where source = 'commoncrawl' order by domain", &[]).await.unwrap();
+        assert_eq!(rows, vec![json!({ "domain": "acme.com", "rank": "1" }), json!({ "domain": "rival.com", "rank": "2" }), json!({ "domain": "unknown.org", "rank": null })]);
+        // Read today already: skipped unless forced.
+        let out = call(&r, &c, "POST", "/__climbos/site-metrics/refresh", json!({ "slug": "acme" }), person()).await;
+        assert_eq!(out.body_json(), json!({ "read": 0 }));
+        let out = call(&r, &c, "POST", "/__climbos/site-metrics/refresh", json!({ "slug": "acme", "force": true }), person()).await;
+        assert_eq!(out.body_json(), json!({ "read": 3 }));
+    });
+}

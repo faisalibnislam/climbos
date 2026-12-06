@@ -7,6 +7,7 @@ pub mod background;
 pub mod connections;
 pub mod engine;
 pub mod ranks;
+pub mod site_metrics;
 pub mod sites;
 
 use std::time::Duration;
@@ -22,6 +23,7 @@ pub fn register(r: &mut Router) {
     background::register(r);
     connections::register(r);
     ranks::register(r);
+    site_metrics::register(r);
     sites::register(r);
 }
 

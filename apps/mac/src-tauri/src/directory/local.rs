@@ -98,6 +98,9 @@ pub struct LocalDirectory {
     pub log: ModelLog,
 }
 
+/// The app's Directory once opened (LocalDirectory::get).
+static APP_DIR: Mutex<Option<Arc<LocalDirectory>>> = Mutex::new(None);
+
 impl LocalDirectory {
     pub fn open(o: OpenOptions) -> Result<Arc<LocalDirectory>, String> {
         o.pg.exec_schema(&local_directory_sql())?;
@@ -155,10 +158,18 @@ impl LocalDirectory {
         self.duck.close();
     }
 
+    /// Quitting: stops the app's Directory's background folding (its thread retried every 2 s once PostgreSQL had
+    /// stopped, about 9,500 log lines a quit) before the database goes. Nothing when it was never opened.
+    pub fn stop_app_background() {
+        let d = APP_DIR.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        if let Some(d) = d {
+            d.model.stop();
+        }
+    }
+
     /// The app's Directory, opened on first use (Postgres must be running).
     pub fn get(data_dir: &Path) -> Result<Arc<LocalDirectory>, String> {
-        static ONE: Mutex<Option<Arc<LocalDirectory>>> = Mutex::new(None);
-        let mut one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+        let mut one = APP_DIR.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(d) = one.as_ref() {
             return Ok(d.clone());
         }
