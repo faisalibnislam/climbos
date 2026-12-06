@@ -587,6 +587,11 @@ pub fn handle(command: &str, params: &Value) -> Result<Value, String> {
     }
 }
 
+/// The monitor's status now (starts the monitor on first use), for bgwork.rs.
+pub fn status() -> Status {
+    shared().monitor.status()
+}
+
 /// Stops the monitor thread (the app is quitting); nothing when it never started.
 pub fn shutdown() {
     if let Some(s) = SHARED.get() {

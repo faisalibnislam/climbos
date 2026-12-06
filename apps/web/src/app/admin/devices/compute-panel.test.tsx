@@ -19,7 +19,7 @@ const VIEW = (canManage: boolean) => ({
   canManage,
   team: controls(),
   devices: [
-    { deviceId: "aaaaaaaa00000001", name: "Studio Mac", controls: controls(), capability: { tier: "24gb", memoryGb: 48, cores: 14, models: ["e5", "gliner"], diskFreeGb: 120, port25: { ok: false, at: 1 } }, reportedAt: null },
+    { deviceId: "aaaaaaaa00000001", name: "Studio Mac", controls: controls(), capability: { tier: "24gb", memoryGb: 48, cores: 14, models: ["e5", "gliner"], diskFreeGb: 120, port25: { ok: false, at: 1 }, background: { mode: "keep_fast" } }, reportedAt: null },
     { deviceId: "bbbbbbbb00000002", name: "Laptop", controls: controls({ paused: true, own: { paused: true } }), capability: null, reportedAt: null },
   ],
   live: { mayWork: false, reasons: ["in_use", "on_battery"], reasonText: ["In use", "On battery"], calmSecs: 3, monitor: { cpuShare: 0.00004, avgSampleUs: 60, intervalMs: 2000 } },
@@ -47,7 +47,7 @@ describe("Background work", () => {
     engine(false);
     render(<ComputePanel />);
     expect(await screen.findByText(/This Mac · Not working now: In use · On battery/)).toBeTruthy();
-    expect(screen.getByText(/48 GB memory · 14 cores · 2 local AI models · Port 25 blocked on its network · 120\+ GB free/)).toBeTruthy();
+    expect(screen.getByText(/48 GB memory · 14 cores · 2 local AI models · Port 25 blocked on its network · 120\+ GB free · Keeps the Mac fast/)).toBeTruthy();
     expect(screen.getByText(/Paused · Hasn't reported what it can do yet/)).toBeTruthy();
     expect(screen.getByText("13 credits of 50 credits")).toBeTruthy();
     // A member: their own Mac's switch works, a teammate's doesn't, and no team defaults.

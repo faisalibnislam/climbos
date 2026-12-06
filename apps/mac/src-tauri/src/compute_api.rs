@@ -303,6 +303,8 @@ impl LocalCompute {
         let mut report = report_of(&cap, &(self.models)());
         // This Mac's copy of Common Crawl's link ranks (the team sees each Mac's; the file itself never syncs).
         report["ranks"] = crate::ranks_auto::team_summary(&self.data_dir);
+        // This Mac's Background work setting (Settings › This Mac; the setting itself stays on this Mac).
+        report["background"] = crate::bgwork::team_summary();
         let key = report.to_string();
         if *self.published.lock().unwrap() != key {
             // Written only when it changed, so the team's sync carries it rarely.
@@ -535,7 +537,7 @@ mod tests {
             assert_eq!(calls[0], ("compute.configure".to_string(), json!({ "paused": false, "idleSecs": 180 })));
             assert_eq!(calls[1], ("compute.capability".to_string(), json!({ "dataDir": "/tmp/data", "testPort25": true })));
             let row = rows(db.as_ref(), "select report from climbos_team.device_capabilities where device_id = $1", vec![json!(MAC_A)]).await.unwrap();
-            assert_eq!(row[0]["report"], json!({ "tier": "16gb", "memoryGb": 16, "cores": 10, "models": ["e5-small"], "diskFreeGb": 125, "port25": { "ok": true, "at": 1 }, "ranks": { "state": "missing", "release": null } }));
+            assert_eq!(row[0]["report"], json!({ "tier": "16gb", "memoryGb": 16, "cores": 10, "models": ["e5-small"], "diskFreeGb": 125, "port25": { "ok": true, "at": 1 }, "ranks": { "state": "missing", "release": null }, "background": { "mode": "keep_fast" } }));
             // Written again only when the report changes (the row's version moves only then).
             let version = || async { rows(db.as_ref(), "select xmin::text as v from climbos_team.device_capabilities where device_id = $1", vec![json!(MAC_A)]).await.unwrap()[0]["v"].clone() };
             let first = version().await;

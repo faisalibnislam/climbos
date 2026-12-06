@@ -13,8 +13,11 @@
 //!
 //! Searches work at once and improve after each apply. Each value's row is its own checkpoint (its stage), so a stopped
 //! or interrupted run carries on where it was, and a later import reuses every value already worked out. The only
-//! Postgres reads are people's decisions, and it writes none of the machine's results there. Model work waits while the
-//! Mac is in use, on battery below 20% and under memory pressure (the throttle), one value's model calls at a time.
+//! Postgres reads are people's decisions, and it writes none of the machine's results there. Model work waits under
+//! memory pressure (the throttle), one value's model calls at a time, and goes at this Mac's Background work pace
+//! (bgwork.rs, the `pace` dep): a run queued after an import goes slowly while the Mac is in use (small batches, two
+//! model threads, background QoS, a rest after each batch) and at full speed when it's idle and plugged in; it stops
+//! only when paused. A run the person started goes at full speed.
 //!
 //! mode "apply" (after a review decision, an undo or a switch change) only does the apply step.
 
@@ -311,6 +314,11 @@ fn nv(r: &Map<String, Value>, k: &str) -> f64 {
 
 const STOPPED: &str = "stopped";
 
+/// A note bgwork.rs's decision wrote (not one about a slow model).
+fn is_pace_note(s: &str) -> bool {
+    s.starts_with("Slowed") || s.starts_with("Half speed")
+}
+
 struct Run<'a> {
     dir: &'a Arc<LocalDirectory>,
     deps: &'a AiCleanDeps,
@@ -329,9 +337,26 @@ struct Run<'a> {
     flush_rules: usize,
     flush_models: usize,
     chunk: usize,
+    /// The person started this run (requested_by set): full speed.
+    person: bool,
+    /// The pace the last gate() found.
+    pace: Mutex<crate::bgwork::Pace>,
 }
 
 impl Run<'_> {
+    fn pace(&self) -> crate::bgwork::Pace {
+        *self.pace.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Runs one piece of model work at the current pace, then rests as the pace says (a stop ends the rest).
+    fn paced<R>(&self, f: impl FnOnce() -> R) -> R {
+        let pace = self.pace();
+        let t = Instant::now();
+        let out = crate::bgwork::scoped(&pace, f);
+        crate::bgwork::sleep_unless(crate::bgwork::rest_time(t.elapsed(), pace.rest), &|| self.stop());
+        out
+    }
+
     fn stop(&self) -> bool {
         self.saver.stopped.load(Ordering::SeqCst) || self.ctx.aborted()
     }
@@ -381,18 +406,33 @@ impl Run<'_> {
         }
     }
 
-    /// Waits while the Mac is busy or short of power or memory, showing why.
+    /// Waits while model work may not run (memory, or Background work paused), showing why; otherwise takes the pace
+    /// for the next batch and shows when it's slowed.
     fn gate(&self) {
-        let Some(t) = &self.deps.throttle else { return };
         loop {
             if self.stop() {
                 return;
             }
-            let why = t();
+            let why = self.deps.throttle.as_ref().and_then(|t| t());
+            let (dec, pace) = match &self.deps.pace {
+                Some(f) => {
+                    let (d, p) = f(self.person);
+                    (Some(d), p)
+                }
+                None => (None, crate::bgwork::Pace::full()),
+            };
+            let why = why.or_else(|| dec.as_ref().filter(|d| d.speed == crate::bgwork::Speed::Stopped).map(|d| d.why.clone()));
             let mut p = self.p.lock().unwrap_or_else(|e| e.into_inner());
             match why {
                 None => {
                     p.paused = None;
+                    // "Slowed: you're using the Mac" under the bar while it isn't at full speed.
+                    if let Some(d) = dec.filter(|d| d.speed != crate::bgwork::Speed::Full) {
+                        p.slow = Some(d.why);
+                    } else if p.slow.as_deref().is_some_and(is_pace_note) {
+                        p.slow = None;
+                    }
+                    *self.pace.lock().unwrap_or_else(|e| e.into_inner()) = pace;
                     return;
                 }
                 Some(w) => p.paused = Some(w),
@@ -918,7 +958,9 @@ impl Run<'_> {
                 if self.stop() {
                     return Ok(());
                 }
-                let batch = self.deps.batch_for.as_ref().and_then(|b| b(f)).or(self.deps.model_batch).unwrap_or(if f == Field::Place { 16 } else { 256 }).max(1);
+                let usual = self.deps.batch_for.as_ref().and_then(|b| b(f)).or(self.deps.model_batch).unwrap_or(if f == Field::Place { 16 } else { 256 }).max(1);
+                // Smaller batches while slowed, so each burst of work is short.
+                let batch = self.pace().batch(usual);
                 let got: Vec<CacheRow> = {
                     let c = self.connect()?;
                     c.rows(&format!("select * exclude (rn, seq) from read_parquet({}) where rn > {off} and rn <= {} order by rn", lit_path(&file), off + batch as i64), &[])?
@@ -947,7 +989,7 @@ impl Run<'_> {
                     })
                     .collect();
                 let t = Instant::now();
-                let m = model_phase(f, &items, if f == Field::Title { title_models.as_ref() } else { models.as_ref() }, &partial, cache, Some(batch))?;
+                let m = self.paced(|| model_phase(f, &items, if f == Field::Title { title_models.as_ref() } else { models.as_ref() }, &partial, cache, Some(batch)))?;
                 let settled: HashMap<&str, &Verdict> = m.verdicts.iter().map(|v| (v.key.as_str(), v)).collect();
                 let mut out: Vec<CacheRow> = vec![];
                 let mut settled_rows: Vec<CacheRow> = vec![];
@@ -974,9 +1016,16 @@ impl Run<'_> {
                 done += got.len() as i64;
                 let ms = t_start.elapsed().as_millis().max(1) as f64;
                 let rate = done as f64 / ms;
-                let took = t.elapsed().as_millis() as f64;
-                self.p.lock().unwrap_or_else(|e| e.into_inner()).slow =
-                    (took > 5000.0 * (batch as f64 / 16.0)).then(|| format!("{what} is slow right now ({} ms a value)", (took / got.len() as f64).round() as i64));
+                // The batch's own time, without the rest that followed it while slowed.
+                let took = t.elapsed().as_millis() as f64 / (1.0 + self.pace().rest);
+                let mine = (took > 5000.0 * (batch as f64 / 16.0)).then(|| format!("{what} is slow right now ({} ms a value)", (took / got.len() as f64).round() as i64));
+                {
+                    let mut p = self.p.lock().unwrap_or_else(|e| e.into_inner());
+                    // The pace's own note ("Slowed: you're using the Mac") stays unless the model itself is slow.
+                    if mine.is_some() || !p.slow.as_deref().is_some_and(is_pace_note) {
+                        p.slow = mine;
+                    }
+                }
                 let eta = if rate > 0.0 { format!(" · {}", left((total - done) as f64 / rate)) } else { String::new() };
                 self.stage(AI_CLEAN_STAGES[2], &format!("{} of {} values · {what}{eta}", short(done as f64), short(total as f64)), 35.0 + (done as f64 / total as f64) * 40.0);
             }
@@ -1005,7 +1054,7 @@ impl Run<'_> {
                         return Ok(());
                     }
                     let it = Self::item_of(r);
-                    let q = qwen_phase(f, std::slice::from_ref(&it), models.as_ref(), 1, cache)?;
+                    let q = self.paced(|| qwen_phase(f, std::slice::from_ref(&it), models.as_ref(), 1, cache))?;
                     let out = match q.verdicts.first() {
                         Some(v) => {
                             let row = self.to_row(v, &it.value, it.rows, 3, 3, serde_json::from_str(&r.context).unwrap_or(json!({})));
@@ -1097,7 +1146,7 @@ impl Run<'_> {
                     return Ok(());
                 }
                 self.gate();
-                let score = climbos_directory::aiclean::models::reads_as_person(m.as_ref(), &sv(&x, "value_key").unwrap_or_default())?;
+                let score = self.paced(|| climbos_directory::aiclean::models::reads_as_person(m.as_ref(), &sv(&x, "value_key").unwrap_or_default()))?;
                 pg.query(
                     "update climbos_local.directory_clean_junk set person_score = $3::real, cleaned_by = case when $3::real >= 0.5 then 'gliner' else cleaned_by end, status = case when $3::real >= 0.5 and status in ('auto', 'review') then 'none' else status end, updated_at = now() where reason = $1 and value_key = $2",
                     &[json!(sv(&x, "reason")), json!(sv(&x, "value_key")), json!(score)],
@@ -1174,7 +1223,7 @@ pub fn run(dir: &Arc<LocalDirectory>, payload: &Value, ctx: &JobCtx, deps: &AiCl
     let row = pg
         .query(
             "update public.directory_jobs set status = 'running', attempts = attempts + 1, started_at = coalesce(started_at, now()), updated_at = now()
-          where id = $1 and kind = 'directory_ai_clean' and status in ('queued', 'running') returning id::text as id, dataset_id::text as dataset_id, payload, progress",
+          where id = $1 and kind = 'directory_ai_clean' and status in ('queued', 'running') returning id::text as id, dataset_id::text as dataset_id, payload, progress, requested_by::text as requested_by",
             &[json!(id)],
         )
         .map_err(|e| e.message)?;
@@ -1228,6 +1277,8 @@ pub fn run(dir: &Arc<LocalDirectory>, payload: &Value, ctx: &JobCtx, deps: &AiCl
         flush_rules: deps.flush_rules.unwrap_or(50_000),
         flush_models: deps.flush_models.unwrap_or(5_000),
         chunk: deps.chunk.unwrap_or(1_000).max(1),
+        person: job.get("requested_by").is_some_and(|v| !v.is_null()),
+        pace: Mutex::new(crate::bgwork::Pace::full()),
     };
     // The progress writer, every progressEveryMs (only when it changed, and at least every 30 s).
     let ticking = Arc::new(AtomicBool::new(true));

@@ -113,7 +113,8 @@ impl Llm {
         }
         // The context (and its KV cache) only as long as this call needs, not the limit asked for.
         let n_ctx = fitted_ctx(tokens.len(), max_tokens, n_ctx);
-        let threads = std::thread::available_parallelism().map(|n| n.get().min(8) as i32).unwrap_or(4);
+        // Background work while the Mac is in use holds it to fewer threads (bgwork::scoped).
+        let threads = super::capped(std::thread::available_parallelism().map(|n| n.get().min(8)).unwrap_or(4)) as i32;
         let ctx_params = LlamaContextParams::default()
             .with_n_ctx(NonZeroU32::new(n_ctx))
             .with_n_batch(n_ctx)

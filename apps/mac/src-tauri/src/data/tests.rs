@@ -482,9 +482,12 @@ fn backups_go_where_there_is_room_and_housekeeping_queues_the_hourly_work() {
         let q = housekeeping::run_housekeeping(&t.env, now).await.unwrap();
         let waiting = t.env.pg.rows("select kind, status from public.directory_jobs where status in ('queued', 'running')", vec![]).await.unwrap();
         assert!(q.contains(&"data_backup_test".to_string()), "{q:?} due={} waiting={waiting:?}", backups::test_restore_due(&t.data, &t.store.root, now));
-        assert_eq!(idle_and_plugged_in(Some("battery"), None).as_deref(), Some("The Mac is on battery."));
-        assert_eq!(idle_and_plugged_in(Some("ac"), Some(5_000.0)).as_deref(), Some("Someone is using the Mac."));
-        assert_eq!(idle_and_plugged_in(Some("ac"), Some(500_000.0)), None);
+        use crate::bgwork::{Decision, Speed};
+        let dec = |speed: Speed, why: &str| Decision { speed, code: "x", why: why.into() };
+        assert_eq!(background_wait(&dec(Speed::Stopped, "Paused by you")).as_deref(), Some("Paused by you."));
+        // Slowed while the Mac is in use: it runs, at the slow pace.
+        assert_eq!(background_wait(&dec(Speed::Slow, "Slowed: you're using the Mac")), None);
+        assert_eq!(background_wait(&dec(Speed::Full, "Full speed: idle and plugged in")), None);
     });
 }
 

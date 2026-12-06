@@ -5,9 +5,13 @@
 // Relative, not "@/": next.config.ts imports this file, and its compiled config resolves "@/" from the wrong folder.
 import { BILLING_HIDDEN } from "./billing-hidden";
 
-export type SettingsTab = "profile" | "notifications" | "security" | "business" | "team" | "billing" | "connections" | "danger";
+export type SettingsTab = "profile" | "notifications" | "security" | "business" | "team" | "billing" | "connections" | "danger" | "mac";
 
-// The Mac app has no billing (no plans, checkout, invoices or prices): its tab is left out there.
+// Settings that belong to this Mac only (stored in its data folder, never synced): the desktop bundle only.
+const IN_MAC_APP = process.env.NEXT_PUBLIC_CLIMBOS_DESKTOP === "1";
+
+// The Mac app has no billing (no plans, checkout, invoices or prices): its tab is left out there. Its "This Mac"
+// group (Background work) is the Mac app's only.
 export const SETTINGS_GROUPS: { label: string; tabs: { id: SettingsTab; label: string; keywords: string }[] }[] = [
   {
     label: "Account",
@@ -27,6 +31,9 @@ export const SETTINGS_GROUPS: { label: string; tabs: { id: SettingsTab; label: s
       { id: "danger", label: "Danger zone", keywords: "delete workspace export data" },
     ],
   },
+  ...(IN_MAC_APP
+    ? [{ label: "This Mac", tabs: [{ id: "mac" as const, label: "Background work", keywords: "background work pause speed performance priority ai clean-up cpu battery" }] }]
+    : []),
 ];
 
 export const SETTINGS_TABS = SETTINGS_GROUPS.flatMap((g) => g.tabs);

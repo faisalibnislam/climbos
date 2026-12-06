@@ -9,7 +9,7 @@
 //! packages/plan/quality/gate-export.test.ts, and the tests here must match parity.json.
 //!
 //! Smoothness: every call waits its turn in the router's queue as background work (a person waiting goes first), and
-//! between cases the run waits while the Mac isn't idle and plugged in (`GateRunInput::ready`), with the bar saying why.
+//! between cases the run waits while background work is stopped (`GateRunInput::ready`), with the bar saying why.
 
 pub mod calls;
 pub mod directory;
@@ -351,15 +351,20 @@ pub async fn run_gate(input: &GateRunInput, d: &RunDeps) -> Result<BTreeMap<Stri
 pub struct AppGate;
 
 impl AppGate {
-    fn deps(gguf: std::path::PathBuf) -> RunDeps {
+    /// `background`: a candidate's own check, each example at the Background work pace (bgwork.rs: fewer threads and
+    /// background QoS while slowed, then a rest); one someone asked for runs at full speed.
+    fn deps(gguf: std::path::PathBuf, background: bool) -> RunDeps {
+        static PACER: crate::bgwork::Pacer = crate::bgwork::Pacer::new();
         let queue = crate::api::ai::local_models::app_queue();
         let generate: Generate = Arc::new(move |mut params: Value| {
             params["gguf"] = json!(gguf.display().to_string());
             params["ctx"] = json!(16_384);
             let queue = Arc::clone(&queue);
             Box::pin(async move {
+                let pace = if background { crate::bgwork::now().1 } else { crate::bgwork::Pace::full() };
+                tokio::time::sleep(PACER.rest_for(&pace)).await;
                 queue.enter(false).await;
-                let out = tauri::async_runtime::spawn_blocking(move || crate::models::handle("models.generate", &params, &|_| {})).await;
+                let out = tauri::async_runtime::spawn_blocking(move || crate::bgwork::scoped(&pace, || crate::models::handle("models.generate", &params, &|_| {}))).await;
                 queue.leave();
                 out.map_err(|_| "the local model stopped unexpectedly".to_string())?
             })
@@ -382,7 +387,7 @@ impl GateRunner for AppGate {
 
     fn run(&self, input: GateRunInput) -> BoxFut<'_, Result<BTreeMap<String, ModelResult>, GateError>> {
         Box::pin(async move {
-            let d = Self::deps(input.gguf.clone());
+            let d = Self::deps(input.gguf.clone(), input.background);
             run_gate(&input, &d).await
         })
     }

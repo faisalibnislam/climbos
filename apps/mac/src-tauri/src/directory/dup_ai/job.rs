@@ -1,8 +1,9 @@
 //! The directory_dup_ai job: local AI for duplicates as its own resumable phase. Queued by the scheduler (mod.rs
-//! install) only while the Mac is idle and plugged in, the switch is on and there is work: a part whose quality check
+//! install) only while background work isn't stopped (bgwork.rs; slow while the Mac is in use), the switch is on and there is work: a part whose quality check
 //! is missing or out of date, or possible duplicates in the 70–94% band the pair check hasn't looked at. It runs the
 //! stale checks, then the pair check (merged.rs assist_open_pairs, which records each pair it looked at), and stops as
-//! soon as someone uses the Mac, it's unplugged, or another Directory job waits; the next run carries on.
+//! as soon as background work stops (paused, too hot, battery under 10%) or another Directory job waits; the next run
+//! carries on.
 
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -43,7 +44,7 @@ pub fn due(p: &Provider) -> bool {
     match_hooks().pair_assist.is_some() && waiting_pairs(&p.pg) > 0
 }
 
-/// Queues the job when the switch is on, the Mac is idle and plugged in, no Directory job is queued or running, and
+/// Queues the job when the switch is on, background work isn't stopped (bgwork.rs), no Directory job is queued or running, and
 /// there is work. Returns the new job's id.
 pub fn queue_if_due(p: &Provider) -> Result<Option<String>, String> {
     if !p.switched_on() || (p.ready)().is_err() {
@@ -54,7 +55,7 @@ pub fn queue_if_due(p: &Provider) -> Result<Option<String>, String> {
     }
     let id = p.pg.value(
         "insert into public.directory_jobs (kind, payload, progress) values ($1, '{}'::jsonb, $2::jsonb) returning id::text as id",
-        &[json!(KIND), json!(json!({ "stage": "Waiting to start", "detail": "Checking possible duplicates with local AI while the Mac is idle", "percent": 0 }).to_string())],
+        &[json!(KIND), json!(json!({ "stage": "Waiting to start", "detail": "Checking possible duplicates with local AI in the background", "percent": 0 }).to_string())],
         "id",
     )?;
     let id = id.as_str().unwrap_or_default().to_string();
@@ -89,7 +90,7 @@ pub fn summary(r: &DupAiResult) -> String {
         s = c.to_uppercase() + &s[1..];
     }
     match &r.paused {
-        Some(why) => format!("{s}. Paused: {why}; it carries on when the Mac is idle and plugged in."),
+        Some(why) => format!("{s}. Paused: {why}; it carries on later."),
         None => format!("{s}."),
     }
 }

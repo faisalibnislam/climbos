@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { legacySettingsRedirects, legacySettingsTarget, SETTINGS_TABS, settingsHref } from "./settings-routes";
 
 describe("settings routes", () => {
@@ -30,5 +30,20 @@ describe("settings routes", () => {
     ]);
     const tabs = new Set(SETTINGS_TABS.map((t) => settingsHref(":slug", t.id)));
     for (const r of rules) expect(tabs.has(r.destination)).toBe(true);
+  });
+});
+
+describe("the This Mac group", () => {
+  const groups = async (desktop: string) => {
+    vi.resetModules();
+    vi.stubEnv("NEXT_PUBLIC_CLIMBOS_DESKTOP", desktop);
+    const r = await import("./settings-routes");
+    vi.unstubAllEnvs();
+    return r.SETTINGS_GROUPS.map((g) => `${g.label}: ${g.tabs.map((t) => t.label).join(", ")}`);
+  };
+
+  it("is in the Mac app only, with Background work", async () => {
+    expect((await groups("1")).at(-1)).toBe("This Mac: Background work");
+    expect((await groups("")).some((g) => g.startsWith("This Mac"))).toBe(false);
   });
 });

@@ -10,7 +10,8 @@
 //!
 //! AI never merges on its own: automatic merges stay rules-only at 95%+ (the pair check is clamped below). The light
 //! checks (e5 titles, GLiNER names) run anytime, also while the Mac is in use (owner, 2026-12-03). The Qwen pair check
-//! runs only while the Mac is idle and plugged in (compute.rs's monitor; else the rules decide alone and the pair check
+//! runs at this Mac's Background work pace (bgwork.rs: slowly while the Mac is in use, at full speed when it's idle and
+//! plugged in, not at all when paused; else the rules decide alone and the pair check
 //! waits), with a bar saying what is happening and what is slow. Each model part must pass its quality gate on
 //! labelled cases (climbos_directory::local::dup_ai) before its hook is set; the pair check uses the smallest Qwen that
 //! passes. One switch in Admin › Local AI models turns it all on or off (platform setting `directory_duplicate_ai`).
@@ -95,7 +96,7 @@ pub trait DupModels: Send + Sync {
     fn generate_json(&self, llm: &str, prompt: &str, schema: &Value, system: &str, max_tokens: usize) -> Result<Option<Value>, String>;
 }
 
-/// Ok when model work may run now (the Mac idle and plugged in), else why not, in words.
+/// Ok when model work may run now (Background work isn't stopped), else why not, in words.
 pub type Ready = Arc<dyn Fn() -> Result<(), String> + Send + Sync>;
 
 /// The people relation and the AI clean-up's company overlay (key, name) of the Directory, when it has one.
@@ -172,8 +173,8 @@ impl Provider {
         v
     }
 
-    /// The pair check with one language model: an answer per pair in order. When the Mac stops being idle and plugged
-    /// in part way it answers the pairs done so far (the rest are asked later), or ASSIST_PAUSED when none were.
+    /// The pair check with one language model: an answer per pair in order. When background work stops (paused, too
+    /// hot, battery under 10%) part way it answers the pairs done so far (the rest are asked later), or ASSIST_PAUSED when none were.
     pub fn check_pairs(&self, llm: &str, pairs: &[AssistPair]) -> Result<Vec<AssistAnswer>, String> {
         let t0 = Instant::now();
         let mut out = Vec::with_capacity(pairs.len());
@@ -328,23 +329,15 @@ pub fn refresh_hooks(p: &Arc<Provider>) {
 
 // ------------------------------------------------------------------------------------------------ the app's wiring
 
-/// The Mac's idle and power monitor (compute.rs), in the owner's words: model work only while idle and plugged in.
-pub fn idle_and_plugged(reasons: &[String], models_paused: Option<String>) -> Result<(), String> {
-    let has = |r: &str| reasons.iter().any(|x| x == r);
-    if has("on_battery") || has("power_unknown") {
-        return Err("Waits for the Mac to be plugged in".into());
-    }
-    if has("in_use") || has("settling") || has("idle_unknown") {
-        return Err("Waits until the Mac has been idle for a few minutes".into());
-    }
-    if has("low_power") {
-        return Err("Waits while Low Power Mode is on".into());
-    }
-    if has("hot") {
-        return Err("Waits for the Mac to cool down".into());
-    }
-    if let Some(why) = models_paused {
+/// When the pair check and its quality checks may run (owner, 2026-12-06: background work never fully stops while the
+/// Mac is in use): unless this Mac's Background work setting stops it (paused, critically hot, battery under 10%) or
+/// the Mac is short of memory. How fast it goes is the setting's pace (AppModels::generate_json).
+pub fn background_ready(decision: &crate::bgwork::Decision, memory_paused: Option<String>) -> Result<(), String> {
+    if let Some(why) = memory_paused {
         return Err(why);
+    }
+    if decision.speed == crate::bgwork::Speed::Stopped {
+        return Err(decision.why.clone());
     }
     Ok(())
 }
@@ -374,11 +367,13 @@ fn app_light_ready() -> Result<(), String> {
 }
 
 fn app_ready() -> Result<(), String> {
-    let status = crate::compute::handle("compute.status", &json!({})).map_err(|_| "Waits for the idle monitor".to_string())?;
-    let reasons: Vec<String> = status.get("reasons").and_then(Value::as_array).map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect()).unwrap_or_default();
-    let paused = crate::native_models::manager().and_then(|m| m.d.service.paused_because());
-    idle_and_plugged(&reasons, paused)
+    let (decision, _) = crate::bgwork::now();
+    background_ready(&decision, crate::native_models::manager().and_then(|m| m.d.service.memory_paused()))
 }
+
+/// Paces the pair check and its quality checks: each answer runs at the Background work pace (fewer threads and
+/// background QoS while slowed) and is followed by its rest.
+static PAIR_PACER: crate::bgwork::Pacer = crate::bgwork::Pacer::new();
 
 /// The models manager's installed files (native-models).
 struct AppModels;
@@ -436,7 +431,10 @@ impl DupModels for AppModels {
 
     fn generate_json(&self, llm: &str, prompt: &str, schema: &Value, system: &str, max_tokens: usize) -> Result<Option<Value>, String> {
         let f = Self::files(llm, &["model.gguf"])?;
-        let out = crate::models::handle("models.generate_json", &json!({ "gguf": f[0], "prompt": prompt, "schema": schema, "system": system, "maxTokens": max_tokens }), &|_| {});
+        // Only the directory_dup_ai job asks the language model (pairs and quality checks): background work.
+        let (_, pace) = crate::bgwork::now();
+        PAIR_PACER.rest(&pace, &|| false);
+        let out = crate::bgwork::scoped(&pace, || crate::models::handle("models.generate_json", &json!({ "gguf": f[0], "prompt": prompt, "schema": schema, "system": system, "maxTokens": max_tokens }), &|_| {}));
         if let Some(m) = crate::native_models::manager() {
             match &out {
                 Ok(_) => m.note_used(llm),

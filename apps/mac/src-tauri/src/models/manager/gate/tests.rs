@@ -137,7 +137,7 @@ fn input(features: Option<Vec<String>>, ready: Arc<dyn Fn() -> Option<String> + 
     let steps: Steps = Arc::default();
     let s2 = Arc::clone(&steps);
     let progress: super::super::core::GateProgress = Arc::new(move |d, t, w, slow| s2.lock().unwrap().push((d, t, w.to_string(), slow.map(str::to_string))));
-    let i = GateRunInput { name: "fake".into(), tier: "16gb".into(), bytes: 2_500_000_000, params: 4e9, active_params: 4e9, gguf: PathBuf::from("/nonexistent/model.gguf"), features, progress, stopped, ready };
+    let i = GateRunInput { name: "fake".into(), tier: "16gb".into(), bytes: 2_500_000_000, params: 4e9, active_params: 4e9, gguf: PathBuf::from("/nonexistent/model.gguf"), features, progress, stopped, ready, background: false };
     (i, steps)
 }
 

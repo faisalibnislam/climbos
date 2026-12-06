@@ -503,6 +503,18 @@ impl Runner {
         Ok(())
     }
 
+    /// Whether a job of a full-speed kind (activity::PERSON_STARTED_KINDS) holds full speed. A Directory AI clean-up
+    /// queued after an import (nobody asked for it) goes at this Mac's Background work pace instead (bgwork.rs),
+    /// unless the setting is High priority.
+    async fn full_speed(&self, kind: &str, payload: &Value) -> bool {
+        if kind != "directory_ai_clean" || crate::bgwork::mode() == crate::bgwork::Mode::High {
+            return true;
+        }
+        let Some(id) = payload.get("directory_job_id").and_then(Value::as_str) else { return true };
+        let Ok(c) = self.db.client().await else { return true };
+        c.query_opt("select requested_by is not null from public.directory_jobs where id = $1::text::uuid", &[&id]).await.ok().flatten().map(|r| r.get::<_, bool>(0)).unwrap_or(true)
+    }
+
     fn run(self: &Arc<Self>, job: Job) {
         let (done_tx, done_rx) = watch::channel(false);
         let detached = Arc::new(AtomicBool::new(false));
@@ -511,12 +523,20 @@ impl Runner {
         self.state().running.insert(id, Running { kind: kind.clone(), queue: job.queue.clone(), abort: abort.clone(), done: done_rx, detached: detached.clone() });
         let me = self.clone();
         let task = self.registry.tasks.get(&kind).cloned();
+        let payload = job.payload.clone();
         tauri::async_runtime::spawn(async move {
             let t0 = Instant::now();
             // Work the person started keeps macOS from napping the app until it ends (crate::activity).
             let awake = crate::activity::Activity::for_job(&kind);
             // And runs at full speed while it lasts, even while the Mac is in use (boost::BoostGovernor::started).
-            let full = crate::activity::keeps_awake(&kind).then(|| climbos_directory::boost::governor().started());
+            // A background AI clean-up holds the governor plainly instead: boost when the Mac is idle and plugged in,
+            // everyday limits otherwise (its model work is paced by bgwork.rs).
+            let full = if crate::activity::keeps_awake(&kind) {
+                let g = climbos_directory::boost::governor();
+                Some(if me.full_speed(&kind, &payload).await { g.started() } else { climbos_directory::boost::BoostSource::hold(g) })
+            } else {
+                None
+            };
             let out = match task {
                 // Its own task, so a panic is a failed run rather than a stuck one.
                 Some(f) => match tauri::async_runtime::spawn(f(job)).await {

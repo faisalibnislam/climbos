@@ -23,7 +23,7 @@ use serde_json::{json, Value};
 use crate::models::catalog::{catalog, is_sha256, model_file_url, short_version, tier_rank, tier_words, version_key, GateResults, ModelEntry, ModelResult};
 use crate::query::{first, rows, BoxFut, Db};
 
-use super::background_gate::{background_model_wait, Reading, BACKGROUND_AFTER_LAUNCH_MS};
+use super::background_gate::{background_wait, BACKGROUND_AFTER_LAUNCH_MS};
 use super::decide::{auto_rollback_due, check_override, gb, merge_gate, pick_for, plan_switch, retention_over};
 use super::downloads::{stop_reason, DownloadError, DownloadFile, Priority};
 use super::families::memory_for;
@@ -128,8 +128,11 @@ pub struct GateRunInput {
     pub features: Option<Vec<String>>,
     pub progress: GateProgress,
     pub stopped: Arc<dyn Fn() -> bool + Send + Sync>,
-    /// Why the run has to wait before its next example (the Mac in use or on battery), or None when it may go on.
+    /// Why the run has to wait before its next example (background work stopped, or on battery for one asked for), or
+    /// None when it may go on.
     pub ready: Arc<dyn Fn() -> Option<String> + Send + Sync>,
+    /// A candidate's own check (not "Re-run quality gate"): its examples go at the Background work pace (bgwork.rs).
+    pub background: bool,
 }
 
 pub enum GateError {
@@ -535,9 +538,10 @@ impl Manager {
             return Some("Waits for power (downloads pause on battery)".into());
         }
         let reading = self.d.service.machine.reading();
-        // Background work only: never in the first minutes after launch, only idle and plugged in.
-        let r = s.as_ref().map(|s| Reading { hid_idle_ms: reading.as_ref().and_then(|r| r.get("hidIdleMs")).and_then(Value::as_u64), on_battery: Some(s.on_battery) });
-        if let Some(g) = background_model_wait(self.d.launched_at, self.now(), r) {
+        // Background work only: never in the first minutes after launch, then at this Mac's Background work setting. A
+        // download can't be slowed, so it needs more than "slow" (it waits while the Mac is in use under "Keep my Mac
+        // fast").
+        if let Some(g) = background_wait(self.d.launched_at, self.now(), Some(&crate::bgwork::now().0), crate::bgwork::Speed::Moderate) {
             return Some(g);
         }
         if policy.pause_on_metered {
@@ -954,22 +958,24 @@ impl Manager {
         let stopped: Arc<dyn Fn() -> bool + Send + Sync> = Arc::new(move || me.upgrade().is_none_or(|m| m.stopping.load(Ordering::Relaxed)));
         let me = self.me.clone();
         let ready: Arc<dyn Fn() -> Option<String> + Send + Sync> = Arc::new(move || me.upgrade().and_then(|m| m.gate_wait(background)));
-        GateRunInput { name: name.into(), tier: tier.into(), bytes, params, active_params, gguf, features, progress, stopped, ready }
+        GateRunInput { name: name.into(), tier: tier.into(), bytes, params, active_params, gguf, features, progress, stopped, ready, background }
     }
 
-    /// Why a quality check waits before its next example now, or None: the Mac's own pause, then (background) idle
-    /// and plugged in as for every background model job, or (asked for) plugged in.
+    /// Why a quality check waits before its next example now, or None: (asked for) the models' own rules and power;
+    /// (a candidate's own check) memory, then this Mac's Background work setting.
     pub fn gate_wait(&self, background: bool) -> Option<String> {
-        if let Some(p) = self.d.service.paused_because() {
-            return Some(p);
-        }
-        let s = self.d.service.read_status(5_000);
         if !background {
+            if let Some(p) = self.d.service.paused_because() {
+                return Some(p);
+            }
+            let s = self.d.service.read_status(5_000);
             return s.is_some_and(|s| s.on_battery).then(|| "Waits for power (quality checks pause on battery)".to_string());
         }
-        let reading = self.d.service.machine.reading();
-        let r = s.as_ref().map(|s| Reading { hid_idle_ms: reading.as_ref().and_then(|r| r.get("hidIdleMs")).and_then(Value::as_u64), on_battery: Some(s.on_battery) });
-        background_model_wait(self.d.launched_at, self.now(), r)
+        // A candidate's check: at this Mac's Background work pace (slowly while the Mac is in use; AppGate paces it).
+        if let Some(why) = self.d.service.memory_paused() {
+            return Some(why);
+        }
+        background_wait(self.d.launched_at, self.now(), Some(&crate::bgwork::now().0), crate::bgwork::Speed::Slow)
     }
 
     /// Whether this Mac already runs a model of this family (its downloaded models' names start with the family's).

@@ -69,10 +69,40 @@ pub(crate) fn everyday_threads() -> usize {
 static INTRA_THREADS: AtomicUsize = AtomicUsize::new(0);
 
 fn intra_threads() -> usize {
-    match INTRA_THREADS.load(Ordering::Relaxed) {
+    capped(match INTRA_THREADS.load(Ordering::Relaxed) {
         0 => everyday_threads(),
         n => n,
+    })
+}
+
+thread_local! {
+    /// At most this many model threads for calls made on this thread (bgwork::scoped: background work while the Mac
+    /// is in use); 0 means no cap.
+    static THREAD_CAP: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// Runs `f` with this thread's model calls held to at most `cap` threads (ONNX intra-op and llama.cpp), then puts
+/// the previous cap back. None: no cap.
+pub fn with_thread_cap<R>(cap: Option<usize>, f: impl FnOnce() -> R) -> R {
+    let before = THREAD_CAP.with(|c| c.replace(cap.unwrap_or(0)));
+    struct Back(usize);
+    impl Drop for Back {
+        fn drop(&mut self) {
+            THREAD_CAP.with(|c| c.set(self.0));
+        }
     }
+    let _back = Back(before);
+    f()
+}
+
+/// This thread's cap, if any.
+pub fn thread_cap() -> Option<usize> {
+    THREAD_CAP.with(|c| Some(c.get()).filter(|n| *n > 0))
+}
+
+/// `n` held to this thread's cap.
+pub(crate) fn capped(n: usize) -> usize {
+    thread_cap().map_or(n, |c| n.min(c)).max(1)
 }
 
 fn set_intra_threads(params: &Value) -> Value {

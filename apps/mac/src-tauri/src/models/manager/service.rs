@@ -320,6 +320,13 @@ impl Service {
     }
 
     /// Why model work is paused right now, or None.
+    /// Why model work must wait whatever the Background work setting says: outside the app, or short of memory.
+    /// (Battery is the Background work setting's to judge for background work: bgwork.rs.)
+    pub fn memory_paused(&self) -> Option<String> {
+        let Some(s) = self.read_status(30_000) else { return Some("The models run in the climbOS app only.".into()) };
+        (s.memory_pressure != "normal").then(|| "The Mac is short of memory: model work waits.".to_string())
+    }
+
     pub fn paused_because(&self) -> Option<String> {
         let Some(s) = self.read_status(30_000) else { return Some("The models run in the climbOS app only.".into()) };
         if s.on_battery {

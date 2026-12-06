@@ -3,6 +3,7 @@
 
 pub mod admin;
 pub mod ads;
+pub mod background;
 pub mod connections;
 pub mod engine;
 pub mod ranks;
@@ -18,6 +19,7 @@ use super::{ApiError, Caller, Ctx, Router};
 pub fn register(r: &mut Router) {
     engine::register(r);
     admin::register(r);
+    background::register(r);
     connections::register(r);
     ranks::register(r);
     sites::register(r);
