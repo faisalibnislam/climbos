@@ -19,6 +19,10 @@ import { SetupForm } from "../../../setup-form";
 
 export const metadata: Metadata = { title: "API keys & webhooks" };
 
+// The Mac app's engine has no REST API or MCP server yet (G37), so keys made there would open nothing: it lists and
+// revokes existing keys but makes no new ones.
+const KEYS_WORK = process.env.NEXT_PUBLIC_CLIMBOS_DESKTOP !== "1";
+
 const deliveryTone = { succeeded: "good", failed: "bad", pending: "warn", sending: "info" } as const;
 const isPast = (iso: string | null) => iso !== null && Date.parse(iso) < Date.now();
 
@@ -44,7 +48,9 @@ async function ApiContent({ params }: { params: Promise<{ id: string }> }) {
           <div>
             <h2 className="text-section-title">API keys</h2>
             <p className="text-meta text-fg-2">
-              For the REST API (/api/v1) and the MCP server (/api/mcp). Each key acts on this workspace only and may make {RATE_LIMIT_PER_MINUTE} requests a minute.
+              {KEYS_WORK
+                ? `For the REST API (/api/v1) and the MCP server (/api/mcp). Each key acts on this workspace only and may make ${RATE_LIMIT_PER_MINUTE} requests a minute.`
+                : "New keys need a REST API or MCP server in the Mac app, which isn't here yet. Existing keys can still be revoked."}
             </p>
           </div>
           <Card className="overflow-hidden">
@@ -85,46 +91,48 @@ async function ApiContent({ params }: { params: Promise<{ id: string }> }) {
             )}
           </Card>
         </div>
-        <Card className="flex flex-col gap-3 p-4">
-          <div>
-            <h2 className="text-section-title">Create an API key</h2>
-            <p className="text-meta text-fg-2">The key is shown once. Pass it to the customer through a secure channel.</p>
-          </div>
-          {owner ? (
-            <SetupForm action={createWorkspaceApiKey} submit="Create key" pending="Creating…">
-              <input type="hidden" name="ws" value={id} />
-              <Field label="Name">
-                <input name="name" required maxLength={80} placeholder="Zapier, Claude, CRM sync" className={inputClass} />
-              </Field>
-              <fieldset className="flex flex-col gap-1.5">
-                <legend className="mb-1.5 text-ui font-medium">Permissions</legend>
-                {API_SCOPES.map((s) => (
-                  <label key={s} className="flex items-start gap-2 rounded-control px-1 py-0.5 text-ui hover:bg-hover">
-                    <Checkbox name="scopes" value={s} defaultChecked={s === "read"} className="mt-0.5" />
-                    <span>
-                      <span className="font-mono text-meta">{s}</span>
-                      <span className="block text-meta text-fg-2">{SCOPE_LABELS[s]}</span>
-                    </span>
-                  </label>
-                ))}
-              </fieldset>
-              <Field label="Expires">
-                <Select
-                  name="expires"
-                  defaultValue=""
-                  options={[
-                    { value: "", label: "Never" },
-                    { value: "30", label: "In 30 days" },
-                    { value: "90", label: "In 90 days" },
-                    { value: "365", label: "In a year" },
-                  ]}
-                />
-              </Field>
-            </SetupForm>
-          ) : (
-            <p className="text-meta text-fg-2">Only an Owner or Admin can create keys.</p>
-          )}
-        </Card>
+        {KEYS_WORK ? (
+          <Card className="flex flex-col gap-3 p-4">
+            <div>
+              <h2 className="text-section-title">Create an API key</h2>
+              <p className="text-meta text-fg-2">The key is shown once. Pass it to the customer through a secure channel.</p>
+            </div>
+            {owner ? (
+              <SetupForm action={createWorkspaceApiKey} submit="Create key" pending="Creating…">
+                <input type="hidden" name="ws" value={id} />
+                <Field label="Name">
+                  <input name="name" required maxLength={80} placeholder="Zapier, Claude, CRM sync" className={inputClass} />
+                </Field>
+                <fieldset className="flex flex-col gap-1.5">
+                  <legend className="mb-1.5 text-ui font-medium">Permissions</legend>
+                  {API_SCOPES.map((s) => (
+                    <label key={s} className="flex items-start gap-2 rounded-control px-1 py-0.5 text-ui hover:bg-hover">
+                      <Checkbox name="scopes" value={s} defaultChecked={s === "read"} className="mt-0.5" />
+                      <span>
+                        <span className="font-mono text-meta">{s}</span>
+                        <span className="block text-meta text-fg-2">{SCOPE_LABELS[s]}</span>
+                      </span>
+                    </label>
+                  ))}
+                </fieldset>
+                <Field label="Expires">
+                  <Select
+                    name="expires"
+                    defaultValue=""
+                    options={[
+                      { value: "", label: "Never" },
+                      { value: "30", label: "In 30 days" },
+                      { value: "90", label: "In 90 days" },
+                      { value: "365", label: "In a year" },
+                    ]}
+                  />
+                </Field>
+              </SetupForm>
+            ) : (
+              <p className="text-meta text-fg-2">Only an Owner or Admin can create keys.</p>
+            )}
+          </Card>
+        ) : null}
       </section>
 
       <section className="grid items-start gap-section lg:grid-cols-[minmax(0,1fr)_320px]">
