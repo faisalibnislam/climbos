@@ -176,3 +176,22 @@ describe("Unibox", () => {
     expect(marks.setOwner).toHaveBeenCalledWith("acme", { kind: "thread", ids: ["a", "b"] }, "u1", "you");
   });
 });
+
+describe("what a reply label did (G23)", () => {
+  it("offers Mark Not a fit after Not interested, and says a task was made for Wrong person and Not now", async () => {
+    const { LabelNote } = await import("./conversation");
+    marks.setLeadStatus.mockResolvedValue({ ok: "Not a fit", total: 1 } as never);
+    render(<LabelNote slug="acme" label="not_interested" contactId="c-1" canEdit />);
+    expect(screen.getByText(/climbOS stopped their emails/)).toBeTruthy();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Mark Not a fit" })));
+    expect(marks.setLeadStatus).toHaveBeenCalledWith("acme", { kind: "person", ids: ["c-1"] }, "not_a_fit");
+    expect(screen.queryByRole("button", { name: "Mark Not a fit" })).toBeNull();
+    cleanup();
+    render(<LabelNote slug="acme" label="wrong_person" contactId="c-1" canEdit />);
+    expect(screen.getByText(/task to ask who to talk to instead/)).toBeTruthy();
+    expect(screen.queryByRole("button")).toBeNull();
+    cleanup();
+    const { container } = render(<LabelNote slug="acme" label="interested" contactId="c-1" canEdit />);
+    expect(container.textContent).toBe("");
+  });
+});
