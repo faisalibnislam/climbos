@@ -211,9 +211,9 @@ where
     let mut tries = 0u64;
     loop {
         match step().await {
-            Err(e) if lock_conflict(&e) && tries < 6 => {
+            Err(e) if lock_conflict(&e) && tries < 40 => {
                 tries += 1;
-                tokio::time::sleep(std::time::Duration::from_millis(150 * tries)).await;
+                tokio::time::sleep(std::time::Duration::from_millis((150 * tries).min(1000))).await;
             }
             other => return other,
         }
@@ -221,8 +221,9 @@ where
 }
 
 /// Creates or upgrades the climbos_sync schema, unless this build's version is already installed. Running the DDL
-/// takes exclusive locks on the change-log tables, so it does it only when needed, takes them all first (a writer
-/// then waits behind it instead of deadlocking with it), and gives up a wait after 10 s so the caller can retry.
+/// takes exclusive locks on the change-log tables, so it does it only when needed and takes them all first. It gives
+/// up any wait after 500 ms, shorter than Postgres's 1 s deadlock_timeout, so when it and a job's transaction wait on
+/// each other it's always the set-up that backs off and retries, never the job that's cancelled.
 async fn install_schema(c: &Client) -> Result<(), DbError> {
     let hash = schema_hash();
     let have = query_one(c, "select to_regclass('climbos_sync.meta') is not null as ok", &[]).await?;
@@ -233,7 +234,7 @@ async fn install_schema(c: &Client) -> Result<(), DbError> {
         }
     }
     in_tx(c, async {
-        c.batch_execute("set local lock_timeout = '10s'").await?;
+        c.batch_execute("set local lock_timeout = '500ms'").await?;
         let existing = query(c, "select quote_ident(schemaname) || '.' || quote_ident(tablename) as t from pg_tables where schemaname = 'climbos_sync' order by tablename", &[]).await?;
         let names: Vec<String> = existing.iter().filter_map(|r| text(r, "t")).collect();
         if !names.is_empty() {
