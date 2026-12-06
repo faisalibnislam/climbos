@@ -211,6 +211,10 @@ fn searches_filters_facets_sorts_and_pages() {
     // A first name finds its nicknames and the names it's short for, as whole words.
     assert_eq!(s(json!({ "keywords": "benjamin" })), v(&["Ben Birch"]));
     assert_eq!(s(json!({ "keywords": "ben" })), v(&["Ben Birch"]));
+    // A pasted email address or LinkedIn link finds that person exactly (gap G14).
+    assert_eq!(s(json!({ "keywords": "Ben@Alpha.io" })), v(&["Ben Birch"]));
+    assert_eq!(s(json!({ "keywords": "https://uk.linkedin.com/in/Amy-Ash/?trk=feed" })), v(&["Amy Ash"]));
+    assert_eq!(s(json!({ "keywords": "nobody@alpha.io" })), v(&[]));
     // Keywords rank name matches first.
     assert_eq!(s(json!({ "keywords": "alpha", "sort": { "field": "relevance" } })), v(&["Amy Ash", "Ben Birch", "Cal Cedar"]));
 

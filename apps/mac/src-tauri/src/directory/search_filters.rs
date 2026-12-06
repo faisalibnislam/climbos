@@ -332,6 +332,44 @@ pub fn keywords(v: Option<&Value>) -> Vec<String> {
     re.split(&t).filter(|w| !w.is_empty()).take(8).map(str::to_string).collect()
 }
 
+/// The keywords as one exact key: an email address ("email", "jane@acme.com") or a LinkedIn profile link
+/// ("linkedin_url", "https://www.linkedin.com/in/jane-doe", as the Directory stores it). None for anything else.
+pub fn exact_key(raw: &str) -> Option<(&'static str, String)> {
+    static EMAIL: OnceLock<regex::Regex> = OnceLock::new();
+    static LI: OnceLock<regex::Regex> = OnceLock::new();
+    let t = lower(trim(&slice16(raw, 300))).trim_start_matches("mailto:").to_string();
+    if t.contains(char::is_whitespace) {
+        return None;
+    }
+    if EMAIL.get_or_init(|| regex::Regex::new(r"^[^@\s]+@[a-z0-9-]+(\.[a-z0-9-]+)+$").unwrap()).is_match(&t) {
+        return Some(("lower(email)", t));
+    }
+    let li = LI.get_or_init(|| regex::Regex::new(r"^(?:https?://)?(?:[a-z]+\.)?linkedin\.com/in/([^/?#]+)").unwrap());
+    let slug = li.captures(&t).and_then(|c| c.get(1)).map(|m| m.as_str().to_string())?;
+    let slug = percent_decode(&slug);
+    (slug.chars().count() >= 2).then(|| ("linkedin_url", format!("https://www.linkedin.com/in/{slug}")))
+}
+
+/// %xx escapes decoded (a LinkedIn slug with accents comes pasted as "jos%C3%A9"); the text as is when not UTF-8.
+fn percent_decode(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'%' && i + 2 < b.len() {
+            let hex = |c: u8| (c as char).to_digit(16);
+            if let (Some(h), Some(l)) = (hex(b[i + 1]), hex(b[i + 2])) {
+                out.push((h * 16 + l) as u8);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(b[i]);
+        i += 1;
+    }
+    String::from_utf8(out).unwrap_or_else(|_| s.to_string())
+}
+
 fn domain_of(d: &str) -> String {
     static RE: OnceLock<(regex::Regex, regex::Regex)> = OnceLock::new();
     let (a, b) = RE.get_or_init(|| (regex::Regex::new(r"^(https?://)?(www\.)?").unwrap(), regex::Regex::new(r"/.*$").unwrap()));
@@ -356,7 +394,12 @@ pub fn compile_filters(b: &Value, text: bool, today: i64) -> Compiled {
             .collect();
         add("other", if ids.is_empty() { "false".into() } else { format!("id in ({})", ids.iter().map(i64::to_string).collect::<Vec<_>>().join(", ")) }, false);
     }
-    let words = keywords(b.get("keywords"));
+    // A pasted email address or LinkedIn profile link is a key the Directory has: an exact lookup, not keywords.
+    let key = exact_key(&js_str(b.get("keywords")));
+    if let Some((col, v)) = &key {
+        add("other", format!("{col} = {}", lit(v)), false);
+    }
+    let words = if key.is_some() { vec![] } else { keywords(b.get("keywords")) };
     let mut word_queries = vec![];
     static LETTERS: OnceLock<regex::Regex> = OnceLock::new();
     let letters = LETTERS.get_or_init(|| regex::Regex::new(r"^\p{L}{2,}$").unwrap());
@@ -672,5 +715,19 @@ mod tests {
         assert!(f.conds.iter().any(|c| c.sql.contains("contains(kn, ' benjamin ')")));
         assert!(f.conds.iter().any(|c| c.sql.contains("'vice president'")));
         assert!(f.conds.iter().any(|c| c.group == "country" && c.sql == "part in ('US') and country in ('US')"));
+    }
+
+    #[test]
+    fn a_pasted_email_or_linkedin_link_is_an_exact_lookup() {
+        assert_eq!(exact_key(" Jane.Doe@Acme.com "), Some(("lower(email)", "jane.doe@acme.com".into())));
+        assert_eq!(exact_key("mailto:jane@acme.co.uk"), Some(("lower(email)", "jane@acme.co.uk".into())));
+        assert_eq!(exact_key("https://uk.linkedin.com/in/Jane-Doe-12ab/?trk=x"), Some(("linkedin_url", "https://www.linkedin.com/in/jane-doe-12ab".into())));
+        assert_eq!(exact_key("linkedin.com/in/jos%C3%A9-ruiz"), Some(("linkedin_url", "https://www.linkedin.com/in/josé-ruiz".into())));
+        assert_eq!(exact_key("jane doe"), None);
+        assert_eq!(exact_key("linkedin.com/company/acme"), None);
+        assert_eq!(exact_key("jane@"), None);
+        let f = compile_filters(&json!({ "keywords": "jane@acme.com" }), true, 20_000);
+        assert!(f.words.is_empty() && f.word_queries.is_empty());
+        assert_eq!(f.conds.iter().map(|c| c.sql.as_str()).collect::<Vec<_>>(), vec!["lower(email) = 'jane@acme.com'"]);
     }
 }
