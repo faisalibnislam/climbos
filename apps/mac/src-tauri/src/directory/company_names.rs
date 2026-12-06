@@ -932,6 +932,10 @@ pub fn background_pass(model: &DirectoryModel, deps: &NameDeps, gate: Arc<dyn Fn
 /// The background gate: compute.status's answer (the idle rule: idle, plugged in, cool, not paused). The modes
 /// behind it belong to the compute monitor; this only asks it.
 pub fn app_gate() -> Option<String> {
+    // Settings › This Mac › Background work: Paused stops the pass even when the Mac is idle.
+    if crate::bgwork::mode() == crate::bgwork::Mode::Paused {
+        return Some("Paused by you".into());
+    }
     match crate::compute::handle("compute.status", &json!({})) {
         Ok(s) if s.get("may_work") == Some(&json!(true)) => None,
         Ok(_) => Some("Waits until the Mac may do background work".into()),
