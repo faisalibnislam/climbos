@@ -1027,6 +1027,10 @@
   [
    "new_in_role",
    "New in role"
+  ],
+  [
+   "job_change",
+   "Job change"
   ]
  ]
 }
