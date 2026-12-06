@@ -81,6 +81,87 @@ hot files; a truly cold disk read would need `purge`, which would also hit the r
 DuckDB costs nothing extra because DuckDB doesn't keep Parquet metadata between queries by default: every query reads
 the footers again, so every search is "cold" for metadata.
 
+## After the dir-speed changes (branch dir-speed, 2026-12-06)
+
+What changed, in the order built (recommendations 1, 2, 3, 4, 6 and 8 below; 5 and 7 skipped on purpose):
+
+1. **Conditions below the delta union.** `search_base_where()` puts the filter conditions, keyword ids, pending erases
+   and flags inside both branches (base files and live delta rows); the delta is still anti-joined unfiltered, so a row
+   that a delta moved out of the filter stays hidden. Score is computed on what's left. The counts' one-scan statement
+   uses the same base. `search_equiv_tests.rs` checks old SQL against new (rows, order, facet counts) on a Directory
+   with a changed title in a search delta, a person hidden by an invalid email and an AI clean-up flag.
+2. **A log line per search** in climbos.log: `[search] <kind> | sort | part | page: query X ms, people Y ms, N rows |
+   counts Z ms (estimate) | T ms in all`. Kind is "no filter", "keywords" and/or the filter names; never the text typed
+   or any person's data. Errors log the error code only.
+3. **One people lookup per page.** Phones, other emails/phones and the LinkedIn review extras come from one query
+   (`page_people`) that reads only the people files holding the page's ids: the people version is laid out as
+   `part=<country>/block=<id/4M>`, so the page's (id, country) pairs name the exact leaf files (5-21 of 7,185 on the
+   real Directory). Ids not found there (moved country) get a second pass over that block in every country; a version
+   not in block layout falls back to the old full read. `parquet_metadata_cache` is on for the Directory's DuckDB.
+   No schema change and no side file: the targeted read already brings the lookup to 20-100 ms, so neither was worth
+   a rebuild.
+4. **Late columns.** The page first picks id, country folder and sort value (`limit 75`), then reads the shown columns
+   for those ids only (`id in (...) and part in (...)`, same delta/flags rules) and puts them back in the picked order.
+5. **Cheaper deltas.** Search deltas are folded into one file once there are 4 (`SEARCH_DELTA_COMPACT_AT`, at the end
+   of the next refresh), people deltas at 4 instead of 24, and a single delta file skips the newest-per-id group step.
+   Flags stay an `id not in` list, now applied inside the branches.
+6. **count_all() keeps its exact count.** The exact count runs on its own thread; the 2 s wait applies only when the
+   sample can give an estimate. When it can't (fewer than 400 sample hits), the running count is awaited instead of
+   being cancelled at 2 s and started again.
+
+**No rebuild needed.** Nothing in the search table or people files changed shape. Existing Directories compact their
+search deltas at the next change batch (an enrichment save, an edit, an import), in the background like today. The
+people block layout is what every version since the block import already has.
+
+### Real Directory, read-only (114.6M search rows, 137.4M people, 8 threads, 6 GB, load average 13-20)
+
+`directory/tests/real_search_bench.rs` with `AFTER=1`: the new SQL mirrored on the owner's files (in-memory DuckDB,
+read_parquet, read-only Tantivy, no writes in the app's folder). Warm = median of 3; page = keyword match + ids + columns +
+people lookup. "Same ids" compares the page with the old SQL's page: true in every case. "Compacted" folds the current
+search and people deltas into one file each (copies under the bench's OUT folder), which is what the app will have after
+its next refresh.
+
+| case | before: warm page | after: warm page (ids / columns / people) | after, deltas compacted | page CPU s before / after / compacted | people files read | exact count before / after |
+|---|---|---|---|---|---|---|
+| no filter (opening screen) | 20,988 | 926 (728 / 162 / 36) | 745 | 43.4 / 6.1 / 4.8 | 5 | 2,062 / 668 |
+| box: marketing | 25,323 | 2,142 (1,597 / 465 / 81) | 1,966 | 63.5 / 15.0 / 13.6 | 20 | 2,372 / 754 |
+| box: sales director | 22,540 | 2,859 (1,555 / 1,207 / 97) | 2,661 | 67.8 / 20.7 / 19.2 | 21 | 2,192 / 751 |
+| job title filter: marketing | 15,740 | 1,196 (958 / 199 / 39) | 1,035 | 33.9 / 8.1 / 6.9 | 7 | 2,170 / 954 |
+| country US | 9,686 | 492 (306 / 152 / 34) | 458 | 21.7 / 3.1 / 2.7 | 1 | 714 / 291 |
+| seniority director | 12,053 | 579 (363 / 175 / 41) | 432 | 28.5 / 3.3 / 2.1 | 5 | 753 / 359 |
+| can reach (email + phone + LinkedIn) | 6,762 | 1,247 (1,027 / 182 / 38) | 1,060 | 27.7 / 8.5 / 7.0 | 2 | 1,080 / 1,023 |
+| US + director + title marketing | 5,861 | 776 (530 / 196 / 50) | 608 | 21.4 / 5.3 / 4.0 | 1 | 585 / 580 |
+| company name: consulting | 4,991 | 578 (285 / 233 / 60) | 430 | 14.9 / 3.3 / 2.0 | 6 | 345 / 288 |
+| industry: software | 394 | 276 | 212 | 1.9 / 1.4 / 0.9 | 0 | 325 / 284 |
+| box: first name "john" | 9,956 | 2,307 (1,645 / 574 / 87) | 2,099 | 52.7 / 16.0 / 14.5 | 10 | 1,073 / 793 |
+| box: last name "smith" | 10,319 | 2,585 (1,657 / 835 / 93) | 2,356 | 54.1 / 18.8 / 17.0 | 13 | 1,122 / 815 |
+| US, sorted by name | 6,431 | 737 (519 / 181 / 37) | 703 | 24.3 / 5.1 / 4.9 | 1 | 377 / 293 |
+| box: full name, 1 match | 9,419 | 580 (354 / 190 / 36) | 268 | 51.2 / 3.1 / 0.9 | 1 | 934 / 294 |
+
+The "before" column is the 8-thread run above (load average 16-25), so wall times are only roughly comparable; CPU
+seconds are the steadier measure (3-17x less per page). Not in either column: the Postgres parts of a search and the
+page's companies lookup. The broad keyword searches ("sales director", "smith") are now the slowest: most of their time
+is the keyword hits' id list (200k-2M ids) and the columns read for rows spread over many row groups.
+
+### Synthetic bench (search_bench.rs, 8M rows imported, 6.6M in the search table, 17 search deltas, flags)
+
+Small data, so fixed costs of 100-150 ms dominate the wall times; CPU s is page + open-groups counts. Each step was
+built on top of the last; steps 4-5 weren't benched alone here (the real run above splits ids/columns instead).
+
+| search | before (first page ms / CPU s) | after step 1 | after steps 1-3 | after all |
+|---|---|---|---|---|
+| no filter | 236 / 1.5 | 199 / 1.4 | 177 / 1.4 | 159 / 0.7 |
+| narrow keyword (20 people) | 285 / 1.6 | 56 / 0.3 | 41 / 0.2 | 107 / 0.3 |
+| one country | 147 / 0.9 | 151 / 0.9 | 110 / 0.8 | 134 / 0.4 |
+| title words | 333 / 2.3 | 393 / 2.1 | 268 / 1.8 | 278 / 1.2 |
+| seniority + department | 181 / 1.3 | 204 / 1.3 | 147 / 1.2 | 136 / 0.6 |
+| company size + industry | 152 / 1.0 | 155 / 1.0 | 140 / 0.9 | 108 / 0.4 |
+| can reach | 146 / 1.2 | 149 / 1.2 | 134 / 1.1 | 180 / 0.9 |
+| deep page (10th, by name) | 161 / 9.4 | 155 / 9.7 | 149 / 8.6 | 134 / 4.4 |
+
+The narrow keyword's 41 to 107 ms in the last column is the late-columns second query's fixed cost on a 20-row page
+(CPU unchanged); on the real Directory the same shape (full name, 1 match) went 9.4 s to 0.3-0.6 s.
+
 ## Layout
 
 | set | files | row groups | rows | compressed (uncompressed) | rows per row group (min / median / max) |
