@@ -1,6 +1,6 @@
 [package]
 name = "climbos-mac"
-version = "1.5.9"
+version = "1.5.10"
 description = "climbOS for Mac"
 license = "AGPL-3.0-or-later"
 edition = "2021"
