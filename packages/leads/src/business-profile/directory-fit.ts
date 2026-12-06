@@ -83,7 +83,7 @@ export type PersonFit = {
 };
 
 /** e5 cosines (e5-small, gate/directory.rs FIT_FLOOR and FIT_FULL): below the floor a meaning counts nothing. */
-export const MEANING_FLOOR = 0.86;
+export const MEANING_FLOOR = 0.87;
 export const MEANING_FULL = 0.93;
 /** A meaning match counts a little less than an exact one. */
 const MEANING_WEIGHT = 0.85;

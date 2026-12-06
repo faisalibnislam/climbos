@@ -8,8 +8,9 @@
 //!   CLIMBOS_GATE_GGUFS="qwen3.5-2b=/path/model.gguf,qwen3.5-4b=/path/model.gguf" \
 //!   CLIMBOS_BENCH_MODELS=/path/with/e5-small cargo test --lib --release directory_gate -- --ignored --nocapture
 //!
-//! Results on this Mac (M5 Pro, 48 GB, Metal), 2026-12-04: see DIRECTORY_SUGGEST_MODELS. The e5 fit cases weren't run
-//! here (no real e5-small file outside the app's data folder), so FIT_FLOOR and FIT_FULL are still to be checked.
+//! Results on this Mac (M5 Pro, 48 GB, Metal), 2026-12-04: see DIRECTORY_SUGGEST_MODELS. e5 fit cases, 2026-12-06, real
+//! multilingual-e5-small @614241f: titles auc 0.920, precision 0.96, recall 0.84; industries auc 0.952, precision 1.00,
+//! recall 0.86, at FIT_FLOOR 0.87 (0.86 let wrong titles through: precision 0.82). A page of 40 values: 81 ms cold.
 
 use std::collections::HashSet;
 use std::sync::OnceLock;
@@ -131,7 +132,7 @@ pub fn score_answer(case: &SuggestCase, answer: &Value) -> (Vec<PickedSearch>, S
 
 /// e5's cosine floor and ceiling for the fit order's meaning part (directory-fit.ts MEANING_FLOOR and MEANING_FULL):
 /// below the floor a title counts nothing, at the ceiling fully. To be checked on fit_cases() with a real e5-small.
-pub const FIT_FLOOR: f64 = 0.86;
+pub const FIT_FLOOR: f64 = 0.87;
 pub const FIT_FULL: f64 = 0.93;
 
 /// How well the cosines separate the right values from the wrong ones (the area under the ROC curve, 0.5 is chance),
