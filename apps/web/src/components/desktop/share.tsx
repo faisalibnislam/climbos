@@ -11,6 +11,7 @@
 import { useRef, useState, type DragEvent } from "react";
 import { Button } from "@/components/ui";
 import { toast } from "@/components/ui/toast";
+import { Tooltip } from "@/components/ui/tooltip";
 import { desktopBridge, type DesktopBridge } from "@/lib/desktop/bridge";
 
 type Rect = [number, number, number, number];
@@ -79,17 +80,19 @@ export function FileChip({ name, build, bridge = desktopBridge() }: { name: stri
   };
   return (
     <div className="mt-2 flex items-center gap-2">
-      <div
-        ref={ref}
-        draggable="true"
-        onDragStart={onDragStart}
-        title="Drag to Finder, Mail or the desktop"
-        className="flex min-w-0 items-center gap-2 rounded-control border border-line-2 bg-surface px-2 py-1 text-meta text-fg shadow-xs"
-        data-file-chip=""
-      >
-        <span aria-hidden className="rounded-tiny bg-sage-soft px-1 text-caption text-sage">CSV</span>
-        <span className="truncate">{name}</span>
-      </div>
+      <Tooltip content="Drag to Finder, Mail or the desktop">
+        <div
+          ref={ref}
+          draggable="true"
+          onDragStart={onDragStart}
+          aria-label={`${name}: drag to Finder, Mail or the desktop`}
+          className="flex min-w-0 items-center gap-2 rounded-control border border-line-2 bg-surface px-2 py-1 text-meta text-fg shadow-xs"
+          data-file-chip=""
+        >
+          <span aria-hidden className="rounded-tiny bg-sage-soft px-1 text-caption text-sage">CSV</span>
+          <span className="truncate">{name}</span>
+        </div>
+      </Tooltip>
       {bridge.has("share") ? (
         <button type="button" className="shrink-0 text-meta text-sage underline underline-offset-2" onClick={() => void share({ file: { name, build } }, ref.current, bridge)}>
           Share…

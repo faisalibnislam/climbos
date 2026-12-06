@@ -9,6 +9,7 @@ import { formatJobStart, roleSinceText, tenureText } from "@climbos/leads/direct
 import type { ReactNode } from "react";
 import { Button, DetailsList, Pill, buttonClass } from "@/components/ui";
 import { CopyValue } from "@/components/ui/copy-value";
+import { Tooltip } from "@/components/ui/tooltip";
 import {
   contactOf,
   countryLabel,
@@ -258,9 +259,11 @@ export function PersonSheet({
                     </CopyValue>
                   )}
                   {!domainOnly && co.name_source === "domain_guess" ? (
-                    <span className="shrink-0 text-meta font-normal text-fg-2" title="Guessed from the domain: the website didn't name the company">
-                      guess
-                    </span>
+                    <Tooltip content="Guessed from the domain: the website didn't name the company" className="inline-flex shrink-0">
+                      <span tabIndex={0} className="text-meta font-normal text-fg-2">
+                        guess
+                      </span>
+                    </Tooltip>
                   ) : null}
                 </h3>
               </div>
