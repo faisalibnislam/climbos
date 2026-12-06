@@ -969,7 +969,7 @@ dependencies = [
 
 [[package]]
 name = "climbos-mac"
-version = "1.5.10"
+version = "1.5.11"
 dependencies = [
  "async-imap",
  "base64 0.22.1",
