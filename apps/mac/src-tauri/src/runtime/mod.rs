@@ -864,7 +864,7 @@ pub async fn start(db: Arc<Service>, cfg: Config) -> Result<Arc<Runtime>, String
                 let n = ticks.fetch_add(1, Ordering::SeqCst);
                 let Ok(c) = r.db.client().await else { return };
                 let t0 = std::time::Instant::now();
-                let res = if n % 10 == 0 { store::prune(&c).await } else { store::scrub_only(&c).await };
+                let res = if n.is_multiple_of(10) { store::prune(&c).await } else { store::scrub_only(&c).await };
                 match res {
                     Ok(p) if p.dropped + p.scrubbed > 0 => log("sync", &format!("change log pruned: {} replaced changes dropped, {} erased records scrubbed ({} ms)", p.dropped, p.scrubbed, t0.elapsed().as_millis())),
                     Ok(_) => {}

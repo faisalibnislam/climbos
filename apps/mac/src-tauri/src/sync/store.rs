@@ -407,6 +407,7 @@ async fn local_row(c: &Client, t: &TableInfo, pk: &Value) -> Result<Option<Map<S
     Ok(query_one(c, &format!("select to_jsonb(d) as row from {target} d where {}", key_where(t, &target, "d")), &[p(pk.to_string())]).await?.and_then(|r| r.get("row").and_then(Value::as_object).cloned()))
 }
 
+#[allow(clippy::too_many_arguments)] // one row of climbos_sync.conflicts, column by column
 async fn note_conflict(c: &Client, ch: &Change, col: &str, kept: Option<&Value>, lost: Option<&Value>, kept_hlc: &str, lost_hlc: &str, side: &str) -> Result<(), DbError> {
     execute(
         c,
