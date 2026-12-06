@@ -11,8 +11,11 @@ export function workerEnabled(env: Record<string, string | undefined> = process.
 /**
  * Whether "Recently raised money" can run: the worker reads the SEC filings,
  * and the SEC needs SEC_USER_AGENT (a name and a contact email) here and on the worker.
+ * The Mac app always can: its engine runs the job and reads the contact from
+ * SEC_USER_AGENT or Admin › Data sources, and says so itself when neither is set.
  */
 export function fundingSearchReady(env: Record<string, string | undefined> = process.env): boolean {
+  if (env.NEXT_PUBLIC_CLIMBOS_DESKTOP === "1" || process.env.NEXT_PUBLIC_CLIMBOS_DESKTOP === "1") return true;
   return workerEnabled(env) && validSecUserAgent(env.SEC_USER_AGENT?.trim());
 }
 
