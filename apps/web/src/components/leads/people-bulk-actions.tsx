@@ -145,19 +145,25 @@ export function PickerDialog({ open, onOpenChange, ...props }: PickerProps & { o
   );
 }
 
-/** Add to list's picker for people: their lists of people (new or existing); the people themselves go on it. */
-function addToListProps(slug: string, contactIds: string[], lists: string[], refresh: () => void): PickerProps {
+/**
+ * Add to list's picker for people: their lists of people (new or existing); the people themselves go on it. With
+ * `query` (People's "Select all N matching": the page's search params) everyone matching goes on, worked out on the
+ * server; `count` is how many that is.
+ */
+function addToListProps(slug: string, contactIds: string[], lists: string[], refresh: () => void, query?: string | null, count?: number): PickerProps {
+  const k = query != null ? (count ?? contactIds.length) : contactIds.length;
   return {
-    title: `Add ${people(contactIds.length)} to a list`,
+    title: `Add ${people(k)} to a list`,
     hint: "People go on the list themselves, with or without a company.",
     items: lists.map((l) => ({ id: l, name: l })),
     newLabel: "New list",
     placeholder: "Founders to call",
     onPick: async (pick, stage) => {
-      stage(`Adding ${people(contactIds.length)} to "${"id" in pick ? pick.id : pick.name}"`);
+      stage(`Adding ${people(k)} to "${"id" in pick ? pick.id : pick.name}"`);
       const fd = new FormData();
       fd.set("slug", slug);
-      fd.set("contact_ids", contactIds.join(","));
+      if (query != null) fd.set("people_query", query);
+      else fd.set("contact_ids", contactIds.join(","));
       fd.set("list_name", "id" in pick ? pick.id : pick.name);
       const r = await addSelectedToList(undefined, fd);
       if (!r?.error) refresh();
@@ -166,10 +172,10 @@ function addToListProps(slug: string, contactIds: string[], lists: string[], ref
   };
 }
 
-/** Add to list: the ticked people go on a hand-picked list of people (new or existing). */
-export function PeopleAddToList({ slug, contactIds, lists }: { slug: string; contactIds: string[]; lists: string[] }) {
+/** Add to list: the ticked people (or, with `query`, everyone matching) go on a hand-picked list of people. */
+export function PeopleAddToList({ slug, contactIds, lists, query = null, count }: { slug: string; contactIds: string[]; lists: string[]; query?: string | null; count?: number }) {
   const router = useRouter();
-  return <PickerPopover label="Add to list" {...addToListProps(slug, contactIds, lists, () => router.refresh())} />;
+  return <PickerPopover label="Add to list" {...addToListProps(slug, contactIds, lists, () => router.refresh(), query, count)} />;
 }
 
 /** "Add to list…" from a menu: the same picker in a dialog. */

@@ -70,6 +70,8 @@ const AUTHENTICATED = [
   // Trash and Undo for deletes; exports that follow the page's filters (20261226510000, 20261226510100).
   "trash_put", "trash_companies", "trash_people", "contact_ids_matching", "trash_list", "trash_restore", "trash_delete_forever",
   "companies_export", "people_export",
+  // People's "Select all N matching" for lists (20261226700000); an owner for imports (20261226700100).
+  "add_matching_people_to_list", "remove_matching_people_from_list", "import_leads_with_owner",
   // Understand pages: experiment totals in SQL (20261201011000).
   "experiment_totals", "experiment_unit_totals",
   // Outreach engine (20261130260000 onwards).

@@ -6,6 +6,7 @@
 
 import { refresh } from "next/cache";
 import { userMessage } from "@/lib/db-errors";
+import { peopleFilter } from "@/lib/leads-filters";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 
@@ -34,6 +35,29 @@ export async function removePeopleFromList(slug: string, listId: string, ids: st
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("remove_people_from_list", { ws: r.ws.id, list: listId, ids: picked });
   if (error) return { error: error.code === "P0002" ? "List not found." : "We couldn't take them out of the list. Try again." };
+  const row = ((data ?? []) as { removed: number | string; batch: string | null; list_name: string | null }[])[0];
+  const count = Number(row?.removed ?? 0);
+  refresh();
+  if (!count) return { ok: "Those weren't in the list.", count };
+  return { ok: `Took ${peopleText(count)} out of ${row?.list_name ? `"${row.list_name}"` : "the list"}.`, undo: row?.batch ?? undefined, count };
+}
+
+/**
+ * Remove from list with "Select all N matching": everyone on the list the page's search and filters match (its
+ * search params, `query`), worked out on the server (up to 20,000), as one batch for Undo.
+ */
+export async function removeMatchingPeopleFromList(slug: string, listId: string, query: string): Promise<ListResult> {
+  const r = await editable(slug);
+  if ("error" in r) return { error: r.error ?? "Workspace not found." };
+  if (!UUID.test(String(listId))) return { error: "List not found." };
+  const sp = new URLSearchParams(String(query ?? "").slice(0, 6000));
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("remove_matching_people_from_list", { ws: r.ws.id, list: listId, q: sp.get("q")?.slice(0, 200) || null, f: peopleFilter(sp).f });
+  if (error) {
+    if (error.code === "P0002") return { error: "List not found." };
+    if (error.code === "22023") return { error: "Nobody on the list matches these filters any more." };
+    return { error: "We couldn't take them out of the list. Try again." };
+  }
   const row = ((data ?? []) as { removed: number | string; batch: string | null; list_name: string | null }[])[0];
   const count = Number(row?.removed ?? 0);
   refresh();

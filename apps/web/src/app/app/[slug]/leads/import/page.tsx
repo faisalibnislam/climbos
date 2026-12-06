@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { Banner, PageBody, Section } from "@/components/ui";
 import { mustRows } from "@/lib/must";
 import { createClient } from "@/lib/supabase/server";
+import { loadMarks } from "@/lib/lead-marks-data";
 import { workspaceBySlug } from "@/lib/workspaces";
 import { PageSkeleton } from "../../page-header";
 import { ImportForm } from "./import-form";
@@ -37,11 +38,13 @@ async function Content({ params }: { params: Promise<{ slug: string }> }) {
     .order("created_at", { ascending: false })
     .limit(10);
   const past = mustRows(pastRes, "earlier imports");
+  // Who can own what the import adds: me and each teammate (lead-marks-data).
+  const marks = ws.role === "viewer" ? null : await loadMarks(supabase, ws.id);
 
   return (
     <PageBody width="form">
       <Section title="Import a CSV" description="Companies or people, up to about 5,000 rows. Rows already in your leads are skipped.">
-        {ws.role === "viewer" ? <Banner>Only people on the team can import.</Banner> : <ImportForm slug={slug} />}
+        {ws.role === "viewer" ? <Banner>Only people on the team can import.</Banner> : <ImportForm slug={slug} me={marks?.me ?? null} members={marks?.members ?? []} />}
       </Section>
       <ColumnGuide />
       {past.length ? (
