@@ -381,6 +381,11 @@ fn domain_of(d: &str) -> String {
 /// compileFilters(): the filters as SQL conditions, each tagged with the facet it narrows. With `text` (the search
 /// table has its keyword index), keywords become one condition on `kw_hits`, the temp table match_words() fills on
 /// the query's connection, instead of a scan of every person's words.
+/// The "Data newer than" day of a search body (person.dataNewerThan, "YYYY-MM-DD"), when it's a real day.
+pub fn data_newer_than(b: &Value) -> Option<String> {
+    iso_day_text(b.get("person").and_then(|p| p.get("dataNewerThan")))
+}
+
 pub fn compile_filters(b: &Value, text: bool, today: i64) -> Compiled {
     let mut conds: Vec<Cond> = vec![];
     let mut add = |group: &'static str, sql: String, company: bool| conds.push(Cond { group, sql, company });
@@ -513,6 +518,11 @@ pub fn compile_filters(b: &Value, text: bool, today: i64) -> Compiled {
     }
     if p.get("personalEmailOnly") == Some(&json!(true)) {
         add("email_class", "email_class in ('personal', 'sole_trader') and not has_work_email".into(), false);
+    }
+    // Data newer than a day (G19): people seen in a dataset at least that recent (search.rs with_data_age() lists them).
+    if data_newer_than(b).is_some() {
+        let ids = strs(b.get("_fresh_datasets"), 100_000);
+        add("other", if ids.is_empty() { "false".into() } else { format!("list_has_any(dataset_ids, {})", list(&ids)) }, false);
     }
     if let Some(t) = clean_time_in_role(p.get("timeInRole")) {
         add("time_in_role", time_in_role_sql(&t, today), false);

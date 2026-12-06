@@ -13,6 +13,7 @@ import { Tooltip } from "@/components/ui/tooltip";
 import {
   contactOf,
   countryLabel,
+  dataAgeText,
   departmentLabel,
   formatCompanySize,
   formatEmployees,
@@ -239,6 +240,7 @@ export function PersonSheet({
                       : "No LinkedIn",
                 },
                 { label: "Sources", value: `Seen in ${formatNumber(p.sources)} ${p.sources === 1 ? "source" : "sources"}` },
+                { label: "Data age", value: dataAgeText(p.data_age) },
                 { label: "Updated", value: p.updated_at ? date.format(new Date(p.updated_at)) : null },
               ]}
             />

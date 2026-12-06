@@ -46,6 +46,8 @@ export type PersonFilters = {
   timeInRole?: TimeInRole;
   /** Within a distance of a place (km; `unit` is how it was asked for). */
   near?: Near;
+  /** Only people seen in a dataset whose data is from this day ("YYYY-MM-DD") or later (its "Data as of", else its import day). */
+  dataNewerThan?: string;
 };
 
 export type CompanyFilters = {
@@ -93,6 +95,20 @@ export type SearchRequest = DirectorySearchFilters & {
   /** At most 100. */
   limit?: number;
 };
+
+/** How old a person's data is: the newest dataset they're in, by its "Data as of" date (`set`) or else its import day. */
+export type DataAge = { day: string; dataset: string; set: boolean };
+
+/** "Data from Mar 2018 (Apollo US)", or "Imported 4 Dec 2026 (Apollo US), date of the data not set". */
+export function dataAgeText(a: DataAge | null | undefined): string | null {
+  if (!a) return null;
+  const d = new Date(`${a.day}T00:00:00Z`);
+  if (Number.isNaN(d.getTime())) return null;
+  const from = a.dataset ? ` (${a.dataset})` : "";
+  return a.set
+    ? `Data from ${d.toLocaleDateString("en-GB", { month: "short", year: "numeric", timeZone: "UTC" })}${from}`
+    : `Imported ${d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })}${from}, date of the data not set`;
+}
 
 export type DirectoryCompany = {
   id: string | number;
@@ -157,6 +173,8 @@ export type DirectoryPerson = {
   company: DirectoryCompany | null;
   sources: number;
   updated_at: string | null;
+  /** How old the data is (the Mac app). */
+  data_age?: DataAge | null;
   /** When they started in this role, with its precision ("2017-06-01", "2017-06", "2017"); null when unknown. */
   job_start_date?: string | null;
   in_workspace: boolean;
@@ -411,6 +429,9 @@ function cleanRange(v: unknown): NumberRange | undefined {
 }
 
 const cleanBool = (v: unknown): boolean | undefined => (typeof v === "boolean" ? v : undefined);
+/** A real "YYYY-MM-DD" day, else undefined. */
+const cleanDay = (v: unknown): string | undefined =>
+  typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`)) && new Date(`${v}T00:00:00Z`).toISOString().startsWith(v) ? v : undefined;
 
 /** Up to 100 exact titles (a "Title like" chip), trimmed, without repeats. */
 function cleanTitleValues(v: unknown): string[] | undefined {
@@ -469,6 +490,7 @@ export function normaliseFilters(raw: unknown): DirectorySearchFilters {
     showFlagged: cleanBool(p.showFlagged),
     timeInRole: cleanTimeInRole(p.timeInRole) ?? undefined,
     near: cleanNear(p.near) ?? undefined,
+    dataNewerThan: cleanDay(p.dataNewerThan),
   });
   const company = prune<CompanyFilters>({
     names: cleanIncEx(c.names),
@@ -574,6 +596,8 @@ export function filtersFromQuery(query: string | URLSearchParams): DirectorySear
   if (tir) raw.person.timeInRole = tir;
   const near = nearFromParam(sp.get("near"));
   if (near) raw.person.near = near;
+  const fresh = sp.get("fresh");
+  if (fresh) raw.person.dataNewerThan = fresh;
   const sq = sp.get("sq");
   if (sq !== null && (sq || sp.get("sc"))) {
     let chips: unknown = [];
@@ -608,6 +632,7 @@ export function filtersToQuery(filters: DirectorySearchFilters): string {
   }
   if (f.person?.timeInRole) sp.set("tir", timeInRoleToParam(f.person.timeInRole));
   if (f.person?.near) sp.set("near", nearToParam(f.person.near));
+  if (f.person?.dataNewerThan) sp.set("fresh", f.person.dataNewerThan);
   if (f.smart) {
     sp.set("sq", f.smart.text);
     if (f.smart.chips.length) sp.set("sc", JSON.stringify(f.smart.chips));
@@ -639,7 +664,7 @@ export function addMatchingBody(ws: string, filters: DirectorySearchFilters, max
 // Sections (the filter panel's groups)
 // ---------------------------------------------------------------------------
 
-export const SECTIONS = ["titles", "seniority", "department", "role_time", "location", "distance", "company", "industry", "employees", "revenue", "technologies", "founded", "reach", "contact"] as const;
+export const SECTIONS = ["titles", "seniority", "department", "role_time", "location", "distance", "company", "industry", "employees", "revenue", "technologies", "founded", "reach", "contact", "data_age"] as const;
 export type SectionId = (typeof SECTIONS)[number];
 
 export const SECTION_LABEL: Record<SectionId, string> = {
@@ -657,6 +682,7 @@ export const SECTION_LABEL: Record<SectionId, string> = {
   founded: "Founded",
   reach: "Can reach",
   contact: "Contact details",
+  data_age: "Data age",
 };
 
 const n = (a?: unknown[]) => a?.length ?? 0;
@@ -681,6 +707,7 @@ export function sectionCounts(f: DirectorySearchFilters): Record<SectionId, numb
     founded: c.founded ? 1 : 0,
     reach: [p.hasEmail, p.hasPhone, p.hasLinkedin].filter((b) => b !== undefined).length,
     contact: n(p.emailStatus) + [p.hasWorkEmail, p.personalEmailOnly, p.showFlagged].filter((b) => b !== undefined).length,
+    data_age: p.dataNewerThan ? 1 : 0,
   };
 }
 
@@ -708,6 +735,7 @@ export function clearSection(f: DirectorySearchFilters, section: SectionId): Dir
     case "founded": delete company.founded; break;
     case "reach": delete person.hasEmail; delete person.hasPhone; delete person.hasLinkedin; break;
     case "contact": delete person.emailStatus; delete person.hasWorkEmail; delete person.personalEmailOnly; delete person.showFlagged; break;
+    case "data_age": delete person.dataNewerThan; break;
   }
   return normaliseFilters({ ...f, person, company });
 }
@@ -720,7 +748,7 @@ const withoutSmart = ({ smart: _smart, ...f }: DirectorySearchFilters): Director
 
 // Most likely to be narrowing a search too far first: exclusions and
 // contact requirements, then the small facets, then the broad ones.
-const SUGGEST_ORDER: SectionId[] = ["reach", "contact", "role_time", "distance", "technologies", "founded", "revenue", "employees", "titles", "company", "industry", "department", "seniority", "location"];
+const SUGGEST_ORDER: SectionId[] = ["data_age", "reach", "contact", "role_time", "distance", "technologies", "founded", "revenue", "employees", "titles", "company", "industry", "department", "seniority", "location"];
 
 /** For "No one matches. Try removing …": the sections worth removing first. */
 export function sectionsToTry(f: DirectorySearchFilters, max = 3): SectionId[] {

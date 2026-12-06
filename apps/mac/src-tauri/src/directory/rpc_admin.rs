@@ -41,6 +41,7 @@ pub fn register(r: &mut Router) {
     route(r, "climbos_directory_save_trust", save_trust);
     route(r, "climbos_directory_rebuild", rebuild);
     route(r, "climbos_directory_rename_dataset", rename_dataset);
+    route(r, "climbos_directory_dataset_as_of", dataset_as_of);
     route(r, "climbos_directory_disk", disk_rpc);
     route(r, "climbos_directory_remove_rejects", remove_rejects);
     route(r, "climbos_directory_reveal_rejects", reveal_rejects);
@@ -76,11 +77,19 @@ fn overview(d: &Arc<LocalDirectory>, _a: &Value, caller: &Caller) -> RpcResult {
     };
     // Datasets imported without their source rows (a very large file) say so on their row.
     let not_kept: HashSet<String> = d.model.not_kept_datasets().into_iter().collect();
+    // Each dataset's "Data as of" date (G19), beside what the database function lists.
+    let as_of: HashMap<String, Value> = d
+        .pg
+        .query("select id::text as id, data_as_of::text as d from public.directory_datasets", &[])?
+        .into_iter()
+        .map(|r| (js_str(r.get("id")), r.get("d").cloned().unwrap_or(Value::Null)))
+        .collect();
     if let Some(o) = base.as_object_mut() {
         if let Some(Value::Array(list)) = o.get_mut("datasets") {
             for ds in list.iter_mut() {
                 if let Some(x) = ds.as_object_mut() {
                     let id = js_str(x.get("id"));
+                    x.insert("data_as_of".into(), as_of.get(&id).cloned().unwrap_or(Value::Null));
                     x.insert("source_rows_kept".into(), json!(!not_kept.contains(&id)));
                 }
             }
@@ -462,6 +471,50 @@ fn rename_dataset(d: &Arc<LocalDirectory>, a: &Value, caller: &Caller) -> RpcRes
         tx.audit("admin.directory_dataset_renamed", "directory_dataset", Some(id), &json!({ "from": from, "to": name, "by": me }))?;
         Ok(json!({ "id": id, "name": name, "changed": true }))
     })
+}
+
+/// A dataset's "Data as of" date (when its data was collected; docs/gaps-2026-12.md G19): "YYYY-MM-DD", or null to
+/// clear it (the dataset then counts as of its import day). Admins only, audited; searches see it at once.
+fn dataset_as_of(d: &Arc<LocalDirectory>, a: &Value, caller: &Caller) -> RpcResult {
+    require_admin(&d.pg, caller, false)?;
+    let id = uuid_arg(a.get("dataset_id"));
+    let as_of = match a.get("as_of") {
+        None | Some(Value::Null) => None,
+        Some(v) => {
+            let t = js_str(Some(v));
+            let t = t.trim();
+            if t.is_empty() {
+                None
+            } else {
+                let day = chrono::NaiveDate::parse_from_str(t, "%Y-%m-%d").map_err(|_| bad("Give the date as a day, month and year."))?;
+                if day > chrono::Utc::now().date_naive() {
+                    return Err(bad("The data can't be from the future."));
+                }
+                if day < chrono::NaiveDate::from_ymd_opt(1970, 1, 1).unwrap() {
+                    return Err(bad("Give a date from 1970 on."));
+                }
+                Some(day.format("%Y-%m-%d").to_string())
+            }
+        }
+    };
+    let out = as_checker(&d.pg, caller, |tx| {
+        let me = tx.require_admin(false)?;
+        let ds = match &id {
+            Some(id) => tx.query("select data_as_of::text as d from public.directory_datasets where id = $1 for update", &[json!(id)])?.into_iter().next(),
+            None => None,
+        };
+        let (Some(id), Some(ds)) = (&id, ds) else { return Err(not_found("Dataset not found.")) };
+        let from = opt_str(ds.get("d"));
+        if from == as_of {
+            return Ok(json!({ "id": id, "as_of": as_of, "changed": false }));
+        }
+        tx.execute("update public.directory_datasets set data_as_of = $2::date, updated_at = now() where id = $1", &[json!(id), json!(as_of)])?;
+        tx.audit("admin.directory_dataset_as_of", "directory_dataset", Some(id), &json!({ "from": from, "to": as_of, "by": me }))?;
+        Ok(json!({ "id": id, "as_of": as_of, "changed": true }))
+    })?;
+    // "Data newer than" reads the dates when a search runs: answers kept from before are stale.
+    super::search::clear_search_cache();
+    Ok(out)
 }
 
 // ------------------------------------------------------------------------------------------------ disk space

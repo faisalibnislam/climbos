@@ -93,7 +93,7 @@ fn words(col: &str) -> String {
     format!("' ' || trim(regexp_replace(lower(strip_accents(coalesce({col}, ''))), '[^a-z0-9]+', ' ', 'g')) || ' '")
 }
 
-pub const SEARCH_COLUMNS: [&str; 32] = [
+pub const SEARCH_COLUMNS: [&str; 33] = [
     "id",
     "full_name",
     "title",
@@ -129,6 +129,9 @@ pub const SEARCH_COLUMNS: [&str; 32] = [
     // How many visible people the Directory has at the person's company (its domain): a lower bound on its size,
     // shown and filtered as "people seen", never as employees.
     "company_people",
+    // The datasets the person was seen in: "Data newer than" keeps people with a dataset at least that recent (each
+    // dataset's "Data as of" date is read when the search runs, so changing one needs no rebuild).
+    "dataset_ids",
 ];
 
 fn cols() -> String {
@@ -197,7 +200,7 @@ pub fn search_rows_sql(people: &str, companies: Option<&str>, clean: Option<&Ove
         "(
   select p.id, p.full_name, p.title, {company} as company_name, p.company_domain, {} as city, {} as state, {} as country,
     p.email, p.email_domain, p.email_status,
-    p.phone is not null as has_phone, p.linkedin_url, len(p.dataset_ids) as sources, p.updated_at,
+    p.phone is not null as has_phone, p.linkedin_url, len(p.dataset_ids) as sources, p.dataset_ids, p.updated_at,
     -- A seniority or department column of the file wins; then the AI clean-up's reading of the title, then the title rules.
     coalesce(p.seniority, {seniority}) as seniority, coalesce(p.department, {department}) as department,
     coalesce(email_class(p.email, p.company_domain, p.company_name), case when p.other_emails is not null then 'role' end) as email_class,
