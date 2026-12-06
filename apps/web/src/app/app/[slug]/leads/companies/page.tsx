@@ -51,6 +51,9 @@ import { TopicGroups } from "./topic-groups";
 import { TechFilterFields } from "./tech-filters";
 import { TECH_GAP_LABEL, isTechGap } from "@climbos/leads/intel";
 import { techList } from "@/lib/leads-filters";
+import { leadFactText } from "@/lib/lead-facts-filter";
+import { EMPLOYEE_BANDS } from "@/lib/directory-search";
+import { LeadFactFields } from "@/components/leads/lead-fact-fields";
 import { CopyValue, EmailText } from "@/components/ui/copy-value";
 import { MarksProvider, OwnerCell, OwnerFilterField, StatusFilterField, StatusPill, TagPills, TagsFilterField } from "@/components/leads/lead-marks";
 import { loadMarks, tagsOf } from "@/lib/lead-marks-data";
@@ -96,6 +99,9 @@ type CompanyRow = {
   assignee?: string | null;
   lead_status?: string;
   lead_status_manual?: boolean;
+  /** The company's industry and size from its facts (gap G5), added after the search. */
+  industry?: string | null;
+  employees?: string | null;
   tags?: Tag[];
   k1: number;
   k2: number;
@@ -169,10 +175,32 @@ function tagText(k: CompanyFilterKey, v: string, names: ChipNames = {}): string 
       return tagsText(v.split(","), !!names.tagsAll, names.tags ?? new Map());
     case "tag_mode":
       return "All tags";
+    case "country":
+    case "industry":
+    case "size":
+    case "revenue":
+    case "email_status":
+      return leadFactText(k, v);
   }
 }
 
 const n = (x: number) => x.toLocaleString("en-GB");
+
+/** A fact's value ({ industry: { value: "Software" } }), or null. */
+function factValue(facts: unknown, k: string): string | null {
+  const f = facts && typeof facts === "object" ? (facts as Record<string, unknown>)[k] : null;
+  const v = f && typeof f === "object" ? (f as Record<string, unknown>).value : null;
+  return typeof v === "string" && v.trim() ? v.trim() : null;
+}
+
+/** "120" from a head count, else the band ("51-200"), else null. */
+function employeesText(facts: unknown): string | null {
+  const f = facts && typeof facts === "object" ? (facts as Record<string, unknown>).employees : null;
+  const count = f && typeof f === "object" ? Number((f as Record<string, unknown>).count) : NaN;
+  if (Number.isFinite(count) && count > 0) return n(count);
+  const band = factValue(facts, "employees");
+  return band ? (EMPLOYEE_BANDS.find((b) => b.value === band)?.label ?? band) : null;
+}
 
 /** The address's params as pairs, without the page cursor. */
 const pairsOf = (sp: SearchParams, drop: string[] = []) =>
@@ -215,11 +243,11 @@ async function CompaniesContent({ params, searchParams }: { params: Params; sear
   const [bandsRes, whys, marksRes, tagMap] = await Promise.all([
     rows0.length ? supabase.from("company_scores").select("company_id, band, intent, why:explanation->intent->positives").in("company_id", pageIds) : Promise.resolve({ data: [] }),
     whyForCompanies(supabase, ws.id, pageIds),
-    rows0.length ? supabase.from("companies").select("id, assignee, lead_status, lead_status_manual").in("id", pageIds) : Promise.resolve({ data: [] }),
+    rows0.length ? supabase.from("companies").select("id, assignee, lead_status, lead_status_manual, facts").in("id", pageIds) : Promise.resolve({ data: [] }),
     tagsOf(supabase, "company", pageIds),
   ]);
   const bands = new Map(((bandsRes.data ?? []) as { company_id: string; band: string | null; intent: number | null; why: unknown }[]).map((b) => [b.company_id, b]));
-  const marksOf = new Map(((marksRes.data ?? []) as { id: string; assignee: string | null; lead_status: string; lead_status_manual: boolean }[]).map((m) => [m.id, m]));
+  const marksOf = new Map(((marksRes.data ?? []) as { id: string; assignee: string | null; lead_status: string; lead_status_manual: boolean; facts: unknown }[]).map((m) => [m.id, m]));
   const tagById = new Map(marks.tags.map((t) => [t.id, t]));
   const rows = rows0.map((r) => {
     const b = bands.get(r.id);
@@ -232,6 +260,8 @@ async function CompaniesContent({ params, searchParams }: { params: Params; sear
       assignee: m?.assignee ?? null,
       lead_status: m?.lead_status ?? "new",
       lead_status_manual: !!m?.lead_status_manual,
+      industry: factValue(m?.facts, "industry") ?? r.category,
+      employees: employeesText(m?.facts),
       tags: (tagMap.get(r.id) ?? []).map((id) => tagById.get(id)).filter((t): t is Tag => !!t),
     };
   });
@@ -346,6 +376,8 @@ async function CompaniesContent({ params, searchParams }: { params: Params; sear
       priority: 2,
       cell: (c) => (c.people ? n(c.people) : c.enriched_at ? "0" : <span className="text-meta text-fg-2">Not yet</span>),
     },
+    { key: "industry", header: "Industry", width: "w-40", priority: 3, cell: (c) => c.industry ?? <span className="text-meta text-fg-2">Not known</span> },
+    { key: "employees", header: "Employees", width: "w-28", priority: 3, cell: (c) => c.employees ?? <span className="text-meta text-fg-2">Not known</span> },
     {
       key: "contacted",
       header: sortHead("contacted", "Last contacted"),
@@ -468,6 +500,7 @@ async function CompaniesContent({ params, searchParams }: { params: Params; sear
                 <Field label="City">
                   <input name="city" defaultValue={own.city ?? ""} placeholder="Leeds" maxLength={100} className={inputClass} />
                 </Field>
+                <LeadFactFields values={own} />
                 <Field label="Score at least">
                   <NumberInput name="min_score" min={0} max={100} defaultValue={own.min_score ?? ""} placeholder="Any" />
                 </Field>

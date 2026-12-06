@@ -637,8 +637,12 @@ pub fn funding_search(ctx: TaskCtx, payload: Value) -> TaskFuture {
 pub async fn run_funding_search(ctx: &TaskCtx, payload: &Value, gap_ms: f64) -> crate::tasks::TaskResult {
     run_request(ctx, "funding_search", payload, |request, progress| async move {
         let (query, min_amount) = read_funding_query(&request.payload)?;
-        // Never ask the SEC without a contact address: say who has to set it up.
-        let ua = ctx.env.get("SEC_USER_AGENT");
+        // Never ask the SEC without a contact address: say who has to set it up. The address comes from
+        // SEC_USER_AGENT, else Admin › Data sources (the Mac app has no server environment).
+        let ua = match ctx.db.as_service().await {
+            Ok(q) => super::intent_watch::load_sec_user_agent(&q, &ctx.env).await.ok().flatten(),
+            Err(_) => ctx.env.get("SEC_USER_AGENT"),
+        };
         if !valid_sec_user_agent(ua.as_deref()) {
             return Err(ReqError::permanent(FORM_D_NOT_SET_UP));
         }
@@ -802,6 +806,18 @@ pub(crate) mod tests {
             let (ctx, _) = kit.ctx("funding_search", refused, &ua);
             run_funding_search(&ctx, &payload, 0.0).await.unwrap();
             assert!(state(&kit, &id).await["error"].as_str().unwrap().starts_with("SEC EDGAR refused the request (403)."));
+
+            // The Mac app has no SEC_USER_AGENT: the contact set in Admin › Data sources is used instead.
+            use base64::Engine;
+            let key = base64::engine::general_purpose::STANDARD.encode([7u8; 32]);
+            let sealed = crate::api::secrets::seal("climbOS admin@climbos.app", &crate::api::secrets::parse_key(&key).unwrap(), None).unwrap();
+            kit.owner("insert into public.platform_secrets (provider, label, ciphertext, last4, active) values ('sec_user_agent', 'Main', $1, '.app', true)", &[json!(sealed)]).await;
+            let refused = FakeHttp::status(403);
+            let (id, payload) = queue(&kit, &ws, &user, "funding_search", json!({ "state": "CA", "industry": "any", "days": 90 })).await;
+            let (ctx, _) = kit.ctx("funding_search", refused.clone(), &[("CONNECTIONS_KEY", key.as_str())]);
+            run_funding_search(&ctx, &payload, 0.0).await.unwrap();
+            assert!(!refused.requests().is_empty());
+            assert_ne!(state(&kit, &id).await["error"], FORM_D_NOT_SET_UP);
         });
     }
 

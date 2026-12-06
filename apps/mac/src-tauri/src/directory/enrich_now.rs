@@ -22,6 +22,10 @@ use serde_json::{json, Map, Value};
 
 use climbos_directory::local::merged::person_key_of;
 
+use climbos_directory::local::matching::is_mail_host;
+
+use crate::tasks::enrich::emails::{build_email, infer_email_pattern, InferredPattern};
+
 use super::company_names::{find_names, name_deps_if_set, weak_domains, FindOpts, NameDeps};
 use super::enrich::{directory_findings, email_blocks, enrich_deps, name_of, person_emails, to_db_status, verdict_change, verdict_confidence, verdicts_at, EnrichDeps, MxCache};
 use super::linkedin_review::{linked_in_states, parse_timestamp_ms, search_reusable, LinkedInSearch, LINKEDIN_SAVE_MIN, LINKEDIN_SEARCH_FIELD};
@@ -51,12 +55,20 @@ struct Part {
     max_age_days: f64,
 }
 
-const PARTS: [Part; 4] = [
+const PARTS: [Part; 5] = [
     Part { key: "verify", label: "Verify emails", done: "Email verified", max_age_days: 30.0 },
+    Part { key: "find_email", label: "Find the email", done: "Email found", max_age_days: 0.0 },
     Part { key: "directory_keys", label: "Match other Directory records", done: "Other records matched", max_age_days: 0.0 },
     Part { key: "linkedin", label: "Find the LinkedIn profile", done: "LinkedIn searched", max_age_days: 30.0 },
     Part { key: "company", label: "Find the company name", done: "Company name found", max_age_days: 30.0 },
 ];
+
+/// The least confidence a company's email pattern needs before a guess is made from it (gap G1).
+const GUESS_MIN: f64 = 0.5;
+/// A guess the mail server can't confirm (catch-all) is saved only when the pattern is at least this sure.
+const GUESS_SAVE_UNCONFIRMED: f64 = 0.7;
+/// Known addresses read per company domain for its pattern.
+const PATTERN_SAMPLE: usize = 200;
 
 /// Most company websites one manual run reads for names (the background pass does the rest).
 const COMPANY_NAMES_MAX: usize = 25;
@@ -152,10 +164,18 @@ pub fn emails_line(to_check: usize, fresh: usize) -> String {
 
 /// The verify outcome's words: one address as before ("Email checked: valid"), several with each result.
 fn verify_text(results: &[&Value]) -> String {
-    let word = |st: &str| if st == "unverified" { "can't verify".to_string() } else { st.to_string() };
+    let word = |st: &str| match st {
+        "unverified" => "can't verify".to_string(),
+        "catch_all" => "catch-all".to_string(),
+        _ => st.to_string(),
+    };
     if let [one] = results {
         let st = one["status"].as_str().unwrap_or("");
-        return if st == "unverified" { "Email checked: can't verify (catch-all, or the server won't say)".to_string() } else { format!("Email checked: {st}") };
+        return match st {
+            "unverified" => "Email checked: can't verify (the server won't say)".to_string(),
+            "catch_all" => "Email checked: catch-all (the server accepts every address, so it can't confirm this one)".to_string(),
+            _ => format!("Email checked: {st}"),
+        };
     }
     format!(
         "{} emails checked: {}",
@@ -592,6 +612,8 @@ pub fn run_enrich_now(model: &DirectoryModel, deps: &EnrichNowDeps, payload: &Va
         };
         let joined = |a: String, b: &str| if b.is_empty() { a } else { format!("{a} · {b}") };
         let total = people.len();
+        // Each company domain's email pattern, worked out once per run from the Directory's known addresses (G1).
+        let mut patterns: HashMap<String, Option<InferredPattern>> = HashMap::new();
 
         let mut i = 0;
         while i < total {
@@ -722,6 +744,88 @@ pub fn run_enrich_now(model: &DirectoryModel, deps: &EnrichNowDeps, payload: &Va
                     }
                 } else {
                     out.push(outcome("verify", "updated", Some(&verify_text(&checked_now)), None));
+                }
+                // 2b. No email: a guess from the company's email pattern, worked out from the addresses the Directory
+                //     already knows at that domain, then checked like any other address (free: no paid finder) (G1).
+                if all.is_empty() {
+                    let (first, last, _) = name_of(person);
+                    let domain = opt_str(person.get("company_domain")).map(|d| d.trim().trim_start_matches("www.").to_lowercase()).filter(|d| d.contains('.') && !is_mail_host(d));
+                    match (first.filter(|f| !f.is_empty()), domain) {
+                        (Some(first), Some(domain)) => {
+                            to("Finding emails", &joined(format!("{} of {} people", items.len(), total), slow_text(&slow)), None);
+                            save(false);
+                            let s0 = now();
+                            let pattern = match patterns.get(&domain) {
+                                Some(p) => p.clone(),
+                                None => {
+                                    let known = model.domain_emails(&domain, PATTERN_SAMPLE)?;
+                                    let p = infer_email_pattern(&known, &domain, &[]).filter(|p| p.confidence >= GUESS_MIN);
+                                    patterns.insert(domain.clone(), p.clone());
+                                    p
+                                }
+                            };
+                            slow[0].1 += now() - s0;
+                            let guess = pattern.as_ref().and_then(|p| build_email(&p.pattern, &first, last.as_deref(), &domain));
+                            match (pattern, guess) {
+                                (Some(p), Some(guess)) if !blocks.skips(&guess) => {
+                                    let s0 = now();
+                                    let ch = check(&guess, &mx_cache);
+                                    slow[1].1 += now() - s0;
+                                    let ch = ch?;
+                                    let mut st = to_db_status(&ch.status);
+                                    let mut source = "email_check";
+                                    let mut verified = false;
+                                    let mut asked_reacher = false;
+                                    if let Some(reacher) = reacher.as_ref().filter(|_| ch.status == "valid" || ch.status == "unknown") {
+                                        let host = ch.mx_hosts.first().cloned().unwrap_or_else(|| domain.clone()).to_lowercase();
+                                        let s0 = now();
+                                        let r = queue.run(&host, || reacher(&guess));
+                                        slow[1].1 += now() - s0;
+                                        if let Ok(v) = r {
+                                            st = to_db_status(&v.status);
+                                            source = "reacher";
+                                            verified = st == "valid";
+                                            asked_reacher = true;
+                                        }
+                                    }
+                                    let shape = format!("{}@{domain}", p.pattern);
+                                    let keep = verified || (asked_reacher && st == "catch_all" && p.confidence >= GUESS_SAVE_UNCONFIRMED);
+                                    if keep {
+                                        let confidence = (p.confidence * if verified { 1.0 } else { 0.7 }).min(0.95);
+                                        let detail = json!({ "pattern": p.pattern, "pattern_confidence": p.confidence, "examples": p.examples.iter().take(3).collect::<Vec<_>>(), "from": "directory_pattern" });
+                                        changes.push(ChangeInput { kind: "finding".into(), field: Some("email".into()), value: Some(guess.clone()), source: "pattern".into(), verified, confidence: Some(confidence), detail: Some(detail), ..change(&key, id) });
+                                        changes.push(ChangeInput {
+                                            kind: "finding".into(),
+                                            field: Some("email_status".into()),
+                                            value: Some(st.clone()),
+                                            source: source.into(),
+                                            verified,
+                                            confidence: Some(verdict_confidence(&st, verified)),
+                                            detail: Some(json!({ "email": guess, "result": st, "reason": climbos_directory::clean::js::slice16(&ch.reason, 120), "mx": ch.mx })),
+                                            ..change(&key, id)
+                                        });
+                                        changes.push(ChangeInput { made_by: requested_by.clone(), workspace_id: Some(ws.clone()), ..verdict_change(&key, Some(id), &guess, &st, source, verified, verdict_confidence(&st, verified)) });
+                                        person.insert("email".into(), json!(guess));
+                                        status = Some(st.clone());
+                                        let how = if verified { "the mailbox exists".to_string() } else { "catch-all: the server accepts every address, so it can't confirm this one".to_string() };
+                                        out.push(outcome("find_email", "updated", Some(&format!("Email found: {guess} (from the company's pattern, {shape}; {how})")), None));
+                                        results.push(json!({ "email": guess, "status": st, "found": true }));
+                                    } else {
+                                        let why = match st.as_str() {
+                                            "invalid" => format!("{guess} doesn't exist"),
+                                            _ if reacher.is_none() => format!("possible email {guess} ({shape}) not saved: Reacher isn't set up to confirm it"),
+                                            "catch_all" => format!("possible email {guess} not saved: the server accepts every address and the pattern isn't sure enough"),
+                                            _ => format!("possible email {guess} ({shape}) not saved: the mail server couldn't confirm it"),
+                                        };
+                                        out.push(outcome("find_email", "unchanged", Some(&format!("No email found: {why}")), None));
+                                    }
+                                }
+                                (Some(_), Some(guess)) => out.push(outcome("find_email", "unchanged", Some(&format!("No email found: {guess} is on the suppression list")), None)),
+                                _ => out.push(outcome("find_email", "unchanged", Some(&format!("No email found: the Directory doesn't know enough addresses at {domain} to tell its pattern")), None)),
+                            }
+                        }
+                        _ => out.push(outcome("find_email", "not_applicable", Some("No email found: no company domain to guess one from"), None)),
+                    }
                 }
                 // 3. LinkedIn by web search: paid, only with the tick and within the estimate. A search made within
                 //    the last 30 days (on any Mac) is reused instead: it was kept even when nothing was saved.

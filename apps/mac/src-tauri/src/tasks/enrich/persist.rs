@@ -74,7 +74,7 @@ fn key_of(name: &str) -> String {
 fn status_rank(s: &str) -> i32 {
     match s {
         "valid" => 3,
-        "risky" => 2,
+        "risky" | "catch_all" => 2,
         "unverified" => 1,
         _ => 0,
     }
@@ -337,7 +337,7 @@ pub fn plan_enrichment_write(company: &Value, outcome: &CompanyEnrichment, exist
         let email_check = e.map(|e| json!({ "source": e.source, "confidence": jn(e.confidence), "pattern": e.pattern, "checks": e.checks.clone().unwrap_or(Value::Null), "catch_all": e.catch_all.flatten(), "at": at }));
         let mut write = json!({
             "key": key, "full_name": p.name, "first_name": p.first_name, "last_name": p.last_name, "role": p.role, "seniority": p.seniority,
-            "linkedin_url": p.linkedin, "email": e.map(|e| e.address.clone()), "email_status": e.map(|e| e.status.clone()), "email_check": email_check,
+            "linkedin_url": p.linkedin, "email": e.map(|e| e.address.clone()), "email_status": e.map(|e| if e.status == "risky" && e.catch_all == Some(Some(true)) { "catch_all".to_string() } else { e.status.clone() }), "email_check": email_check,
             "email_checked_at": e.map(|_| at), "phone": p.phone, "enrichment": Value::Object(enr.clone()),
             "source": { "kind": if p.source.as_deref() == Some("companies_house") { "companies_house" } else { "website" }, "url": p.found_on },
         });

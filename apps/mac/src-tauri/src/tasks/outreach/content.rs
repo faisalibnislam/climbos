@@ -44,6 +44,8 @@ pub struct Settings {
     pub track_opens: bool,
     pub track_clicks: bool,
     pub allow_risky: bool,
+    /// Send to catch-all addresses (the server accepts every address). Not set: as risky ones, as before G18.
+    pub allow_catch_all: bool,
     pub subsequences: Vec<Subsequence>,
 }
 
@@ -102,6 +104,7 @@ pub fn resolve_settings(s: &Value, fallback_tz: Option<&str>, is_zone: impl Fn(&
         track_opens: !text_only && flag(&s["track_opens"], false),
         track_clicks: flag(&s["track_clicks"], false),
         allow_risky: flag(&s["allow_risky"], false),
+        allow_catch_all: flag(&s["allow_catch_all"], flag(&s["allow_risky"], false)),
         subsequences,
     }
 }

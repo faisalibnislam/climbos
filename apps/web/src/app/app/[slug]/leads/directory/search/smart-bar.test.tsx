@@ -7,7 +7,7 @@ import { parseQuery, type ParseResult } from "@climbos/leads/search";
 import { UIProvider } from "@/components/ui/provider";
 import { filtersFromQuery, filtersToQuery, normaliseFilters, type DirectorySearchFilters } from "@/lib/directory-search";
 import type { SmartClient } from "@/lib/smart-search";
-import { FindSmartBar } from "./smart-bar";
+import { FindSmartBar, isExactKey } from "./smart-bar";
 
 beforeAll(() => {
   globalThis.ResizeObserver ??= class {
@@ -56,6 +56,21 @@ function Harness({ start = {}, smart = engine, log }: { start?: DirectorySearchF
 const current = () => new URLSearchParams(screen.getByTestId("filters").textContent ?? "");
 
 describe("Find's plain-language search", () => {
+  it("keeps a pasted email or LinkedIn link whole, for the exact lookup", async () => {
+    const user = userEvent.setup();
+    render(<Harness log={[]} />);
+    const box = screen.getByRole("textbox", { name: /Search people in plain language/ });
+    await user.click(box);
+    await user.paste("Jane.Doe@acme.com");
+    expect(current().get("q")).toBe("Jane.Doe@acme.com");
+    expect(current().get("sq")).toBeNull();
+    await user.clear(box);
+    await user.paste("https://www.linkedin.com/in/jane-doe/");
+    expect(current().get("q")).toBe("https://www.linkedin.com/in/jane-doe/");
+    expect(isExactKey("VPs of sales in Germany")).toBe(false);
+    expect(isExactKey("linkedin.com/company/acme")).toBe(false);
+  });
+
   it("applies the rules' chips as you type, and keeps the rest as keywords", async () => {
     const user = userEvent.setup();
     render(<Harness log={[]} />);

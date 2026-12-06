@@ -8,7 +8,7 @@ import { refresh } from "next/cache";
 import { engineApi } from "@/desktop/data/engine";
 import { guessMapping, mapCompanies, mapPeople, parseCsv, type ColumnMapping, type ImportKind } from "@climbos/leads/csv";
 import { userMessage } from "@/lib/db-errors";
-import { IMPORT_ATTESTATION, type LeadImportResult } from "@/lib/lead-import";
+import { IMPORT_ATTESTATION, importParts, type LeadImportResult } from "@/lib/lead-import";
 import { readCompanyFilters, sqlFilter } from "@/lib/leads-filters";
 import { addContactsToList, addMatchingPeopleToList } from "@/lib/people-lists";
 import { createClient, currentUser } from "@/lib/supabase/server";
@@ -19,9 +19,13 @@ import type { BulkState, ImportState } from "./leads-enrich-actions";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** The worker's bulk_enrich takes this many per job (apps/worker/src/tasks/bulk-enrich.ts). */
-/** The import form checks this first (the server's action body limit). */
-const MAX_CSV_CHARS = 950_000;
-const MAX_IMPORT_ROWS = 5000;
+/**
+ * No size cap in the Mac app (gap G15): the file never leaves this Mac. Big files go to the engine
+ * in parts of PART_ROWS (import_leads() takes at most 5,000 rows at a time), as one leads_import job.
+ */
+const PART_ROWS = 5000;
+/** Most rows one file can hold: far beyond any bought list, it only stops a runaway file. */
+const MAX_IMPORT_ROWS = 2_000_000;
 /** Files with more rows than this import in the background (leads_import). */
 const WORKER_IMPORT_ROWS = 1000;
 /** Most companies one "select all matching" action takes. */
@@ -225,7 +229,6 @@ export async function importCsv(_: ImportState, fd: FormData): Promise<ImportSta
   if (kind !== "companies" && kind !== "people") return { error: "Choose companies or people." };
   const text = String(fd.get("csv") ?? "");
   if (!text.trim()) return { error: "Choose a CSV file first." };
-  if (text.length > MAX_CSV_CHARS) return { error: "That file is too big. Split it into files under 900 KB." };
   const filename = String(fd.get("filename") ?? "").slice(0, 200) || null;
   const rows = parseCsv(text, MAX_IMPORT_ROWS);
   if (rows.length < 2) return { error: "The file needs a header row and at least one row." };
@@ -272,17 +275,43 @@ export async function importCsv(_: ImportState, fd: FormData): Promise<ImportSta
   }
   const supabase = await createClient();
 
-  // Big files go to the worker (leads_import), so the window isn't held on one long call.
+  // Big files go to the engine (leads_import), so the window isn't held on one long call: in parts of
+  // PART_ROWS, each its own batch, run by one job that shows the parts as it goes (gap G15).
   if (payload.length > WORKER_IMPORT_ROWS) {
-    const { data: batch, error } = await supabase
-      .from("lead_import_batches")
-      .insert({ workspace_id: r.ws.id, kind, contact_kind: contactKind, attested, attestation_text: attestationText, filename, mapping, data: payload, pre_skipped: pre.slice(0, 200), rows_total: rows.length - 1, owner })
-      .select("id")
-      .single();
-    if (error || !batch) return { error: userMessage(error, "We couldn't start the import.") };
-    const { data: requestId, error: jobError } = await supabase.rpc("enqueue_job", { ws: r.ws.id, kind: "leads_import", payload: { batch_id: batch.id } });
+    const parts = importParts(payload, PART_ROWS);
+    const ids: string[] = [];
+    const removeParts = async () => {
+      if (ids.length) await supabase.from("lead_import_batches").delete().in("id", ids);
+    };
+    for (const [i, part] of parts.entries()) {
+      const { data: batch, error } = await supabase
+        .from("lead_import_batches")
+        .insert({
+          workspace_id: r.ws.id,
+          kind,
+          contact_kind: contactKind,
+          attested,
+          attestation_text: attestationText,
+          filename,
+          mapping,
+          data: part,
+          // The rows skipped before the import, and the file's row count, are recorded once (with the first part).
+          pre_skipped: i === 0 ? pre.slice(0, 200) : [],
+          rows_total: i === 0 ? rows.length - 1 - (payload.length - part.length) : part.length,
+          owner,
+        })
+        .select("id")
+        .single();
+      if (error || !batch) {
+        await removeParts();
+        return { error: userMessage(error, "We couldn't start the import.") };
+      }
+      ids.push(String(batch.id));
+    }
+    const job = parts.length === 1 ? { batch_id: ids[0] } : { batch_ids: ids };
+    const { data: requestId, error: jobError } = await supabase.rpc("enqueue_job", { ws: r.ws.id, kind: "leads_import", payload: job });
     if (jobError || !requestId) {
-      await supabase.from("lead_import_batches").delete().eq("id", batch.id);
+      await removeParts();
       return { error: userMessage(jobError, "We couldn't start the import.") };
     }
     return { ok: `Importing ${payload.length.toLocaleString("en-GB")} rows in the background.`, requestId: String(requestId), skipped: pre.slice(0, 50) };

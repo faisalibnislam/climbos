@@ -7,8 +7,9 @@ import { nearFromParam, nearLabel, timeInRoleFromParam, timeInRoleLabel } from "
 import { isTechGap } from "@climbos/leads/intel";
 import { INTENT_FILTERS, intentRange, isIntentFilter, isSignalKind } from "@/lib/intent";
 import { isLeadStatus, marksFilter } from "@/lib/lead-marks";
+import { LEAD_FACT_KEYS, LEAD_FACT_LABEL, leadFactsFilter, tidyLeadFact, validLeadFact, type LeadFactKey } from "@/lib/lead-facts-filter";
 
-export const COMPANY_FILTER_KEYS = ["q", "category", "city", "min_score", "has_email", "enriched", "intent", "signal", "topic", "tech_any", "tech_all", "tech_none", "tech_missing", "tech_outdated", "contacted", "owner", "status", "tags", "tag_mode"] as const;
+export const COMPANY_FILTER_KEYS = ["q", "category", "city", "min_score", "has_email", "enriched", "intent", "signal", "topic", "tech_any", "tech_all", "tech_none", "tech_missing", "tech_outdated", "contacted", "owner", "status", "tags", "tag_mode", ...LEAD_FACT_KEYS] as const;
 export type CompanyFilterKey = (typeof COMPANY_FILTER_KEYS)[number];
 export type CompanyFilters = Partial<Record<CompanyFilterKey, string>>;
 
@@ -114,10 +115,19 @@ function valid(k: CompanyFilterKey, v: string): boolean {
       return v.split(",").every((x) => UUID.test(x));
     case "tag_mode":
       return v === "all";
+    // Country, industry, size, revenue and email status (gap G5, lib/lead-facts-filter.ts).
+    case "country":
+    case "industry":
+    case "size":
+    case "revenue":
+    case "email_status":
+      return validLeadFact(k, v);
     default:
       return v.length > 0;
   }
 }
+
+const isLeadFactKey = (k: string): k is LeadFactKey => (LEAD_FACT_KEYS as readonly string[]).includes(k);
 
 export type SavedList = { id: string; name: string; kind: string; filters: unknown };
 
@@ -131,7 +141,7 @@ export function readCompanyFilters(sp: SearchParams | URLSearchParams, list: Sav
   for (const k of COMPANY_FILTER_KEYS) {
     const v = param(sp, k, maxLength(k)) || (typeof saved[k] === "string" ? String(saved[k]).trim().slice(0, maxLength(k)) : "");
     // Lists are stored tidied (trimmed, no repeats), so a saved search and the address agree.
-    if (v && valid(k, v)) out[k] = (TECH_LIST_KEYS as readonly string[]).includes(k) ? techList(v).join(",") : v;
+    if (v && valid(k, v)) out[k] = (TECH_LIST_KEYS as readonly string[]).includes(k) ? techList(v).join(",") : isLeadFactKey(k) ? tidyLeadFact(k, v) : v;
   }
   return out;
 }
@@ -269,6 +279,7 @@ export const FILTER_LABEL: Record<CompanyFilterKey, string> = {
   status: "Lead status",
   tags: "Tags",
   tag_mode: "Tags",
+  ...LEAD_FACT_LABEL,
 };
 
 /** Leads › People's smart-search filters in the address (role, roles, seniority, has_email), as contact_search's `f`. */
@@ -320,6 +331,10 @@ export function peopleFilter(sp: SearchParams | URLSearchParams): { f: Record<st
   // A people list in the address (?list=): the list switcher shows it, so it isn't a tag.
   const listId = param(sp, "list");
   if (isUuid(listId)) f.saved_list = listId;
+  // Country, industry, size, revenue and email status (gap G5).
+  const facts = leadFactsFilter(sp);
+  Object.assign(f, facts.f);
+  tags.push(...facts.chips);
   // Owner, lead status and tags (lib/lead-marks.ts): the page words their chips (it knows the names).
   Object.assign(f, marksFilter(sp));
   return { f, tags };

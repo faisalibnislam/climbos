@@ -20,6 +20,12 @@ type Answers = { chips: Chip[]; words: string[]; ids: string[]; gone: string[] }
 const NONE: Answers = { chips: [], words: [], ids: [], gone: [] };
 const keyOf = (c: Chip) => JSON.stringify(storeChip(c));
 
+/** A pasted email address or LinkedIn profile link: the engine looks that person up exactly, so it's kept whole. */
+export function isExactKey(t: string): boolean {
+  const s = t.trim();
+  return /^(mailto:)?[^@\s]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(s) || /^(https?:\/\/)?([a-z]+\.)?linkedin\.com\/in\/[^\s/?#]{2,}\S*$/i.test(s);
+}
+
 export function FindSmartBar({
   ws,
   filters,
@@ -67,7 +73,7 @@ export function FindSmartBar({
   const applied = useRef<ParseResult | null>(null);
   const live = useRef(false);
   useEffect(() => {
-    if (!live.current || result.text !== text || applied.current === result) return;
+    if (!live.current || result.text !== text || applied.current === result || isExactKey(text)) return;
     applied.current = result;
     const next = build(result, answers);
     if (JSON.stringify(next) !== JSON.stringify(normaliseFilters(filters))) onFilters(next);
@@ -78,6 +84,12 @@ export function FindSmartBar({
     live.current = true;
     setText(t);
     setAnswers(NONE);
+    if (isExactKey(t)) {
+      const next = normaliseFilters({ ...filters, smart: undefined, keywords: t.trim() });
+      setProduced(next.keywords ?? "");
+      onFilters(next);
+      return;
+    }
     const r = parseCached(t, { page: "find" });
     applied.current = r;
     onFilters(build(r, NONE));
@@ -129,7 +141,7 @@ export function FindSmartBar({
       value={text}
       onChange={change}
       onSubmit={() => onCommit(normaliseFilters(filters))}
-      label="Search people in plain language, or by name, job title or company"
+      label="Search people in plain language, or by name, job title, company, email or LinkedIn link"
       placeholder="Try “VPs of sales at logistics companies in Germany”"
       chips={shown}
       keywords={filters.keywords ?? ""}

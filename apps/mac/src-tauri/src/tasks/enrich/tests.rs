@@ -112,6 +112,38 @@ fn a_company_is_enriched_from_its_website() {
 }
 
 #[test]
+fn the_email_pattern_also_uses_the_directorys_known_addresses() {
+    let Some(kit) = Kit::start() else { return };
+    tauri::async_runtime::block_on(async {
+        let (ws, user) = workspace(&kit, "enrich-pattern").await;
+        let co = company(&kit, &ws, "Beta Ltd", Some("https://beta.co.uk")).await;
+        // The website names one address (jane.doe@, first.last); the Directory knows four people at the domain as flast.
+        let mut c = cfg();
+        c.hooks.directory_emails = Some(Arc::new(|domain: String| {
+            Box::pin(async move {
+                assert_eq!(domain, "beta.co.uk");
+                ["Ann Lee", "Tom Ray", "Sam Fox", "Kim Poe"]
+                    .iter()
+                    .map(|n| {
+                        let (f, l) = n.split_once(' ').unwrap();
+                        (n.to_string(), format!("{}{}@beta.co.uk", f[..1].to_lowercase(), l.to_lowercase()))
+                    })
+                    .collect()
+            })
+        }));
+        let (ctx, _log) = kit.ctx("enrich_company", site(), &[("REACHER_URL", "https://reacher.test")]);
+        let (id, payload) = queue(&kit, &ws, &user, "enrich_company", json!({ "company_id": co })).await;
+        enrich_company_with(&ctx, &c, &payload).await.unwrap();
+        assert_eq!(state(&kit, &id).await["status"], "done");
+        let p = kit.owner("select email_pattern->>'pattern' as pattern from public.companies where id = $1::uuid", &[json!(co)]).await;
+        assert_eq!(p[0]["pattern"], "flast");
+    });
+    let mut pairs = vec![("Jane Doe".to_string(), "jane.doe@beta.co.uk".to_string())];
+    let added = super::people::add_known_pairs(&mut pairs, vec![("Jane D".into(), "Jane.Doe@beta.co.uk".into()), (" ".into(), "x@beta.co.uk".into()), ("Ann Lee".into(), "alee@beta.co.uk".into())]);
+    assert_eq!((added, pairs.len()), (1, 2));
+}
+
+#[test]
 fn paid_lookups_are_refused_without_budget() {
     let Some(kit) = Kit::start() else { return };
     tauri::async_runtime::block_on(async {

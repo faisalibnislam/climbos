@@ -43,6 +43,8 @@ import { SmartUrlSearch } from "../smart-url-search";
 import { roleSinceText, type TimeInRolePreset } from "@climbos/leads/directory-fields";
 import { PeopleFilters } from "./people-filters";
 import { FiltersPopover } from "../toolbar";
+import { LEAD_FACT_KEYS, leadFactsFilter } from "@/lib/lead-facts-filter";
+import { LeadFactFields } from "@/components/leads/lead-fact-fields";
 import { MarksProvider, OwnerCell, OwnerFilterField, StatusFilterField, StatusPill, TagPills, TagsFilterField } from "@/components/leads/lead-marks";
 import { loadMarks, tagsOf } from "@/lib/lead-marks-data";
 import { ownerName, ownerText, readOwner, readStatuses, readTags, statusText, tagsText, type Tag } from "@/lib/lead-marks";
@@ -161,7 +163,9 @@ async function ContactsContent({ params, searchParams }: { params: Promise<{ slu
   const ownerF = readOwner(sp);
   const statusF = readStatuses(sp);
   const tagsF = readTags(sp);
-  const MARK_KEYS = ["owner", "status", "tags", "tag_mode"];
+  // Owner, lead status and tags, plus country, industry, size, revenue and email status (gap G5).
+  const MARK_KEYS: string[] = ["owner", "status", "tags", "tag_mode", ...LEAD_FACT_KEYS];
+  const facts = leadFactsFilter(sp);
   // The Filters popover keeps every other param (search, sort, list, chips) and replaces these.
   const keepForMarks: [string, string][] = Object.entries(sp).flatMap(([k, v]) =>
     MARK_KEYS.includes(k) || k === "page" || k === "after" || k === "erased" ? [] : (Array.isArray(v) ? v : [v]).filter((x): x is string => typeof x === "string").map((x) => [k, x] as [string, string]),
@@ -323,7 +327,8 @@ async function ContactsContent({ params, searchParams }: { params: Promise<{ slu
           sort={<LinkMenu label={sortLabel(sort, dir)} align="end" items={sortItems} />}
         >
           <PeopleFilters counts={roleCounts} />
-          <FiltersPopover count={markChips.length} keep={keepForMarks}>
+          <FiltersPopover count={markChips.length + facts.chips.length} keep={keepForMarks}>
+            <LeadFactFields values={facts.f} />
             <OwnerFilterField ctx={marks} value={ownerF} />
             <StatusFilterField value={statusF[0] ?? null} />
             <TagsFilterField tags={marks.tags} value={tagsF.ids} all={tagsF.all} />

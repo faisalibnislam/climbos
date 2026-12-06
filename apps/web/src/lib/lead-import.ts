@@ -15,3 +15,10 @@ export type LeadImportResult = {
   free_mail_consumers: number;
   skipped: { line: number; reason: string }[];
 };
+
+/** A file's rows in parts of at most `size` (import_leads() takes 5,000 at a time; gap G15). */
+export function importParts<T>(rows: T[], size: number): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < rows.length; i += Math.max(1, size)) out.push(rows.slice(i, i + Math.max(1, size)));
+  return out;
+}

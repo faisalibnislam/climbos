@@ -95,13 +95,7 @@ async fn reacher_verify(ctx: &TaskCtx, email: &str, c: &ReacherConfig, timeout_m
         return Err(ReacherError { retryable: false });
     }
     let j = res.json().ok_or(ReacherError { retryable: false })?;
-    Ok(match j["is_reachable"].as_str().unwrap_or("unknown") {
-        "safe" => "valid",
-        "risky" => "risky",
-        "invalid" => "invalid",
-        _ => "unknown",
-    }
-    .to_string())
+    Ok(crate::tasks::enrich::reacher::reacher_status(&j).to_string())
 }
 
 /// Whether the last check found the server awake (`reacherClient`'s `warm`).

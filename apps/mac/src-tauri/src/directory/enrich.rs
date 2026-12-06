@@ -43,7 +43,8 @@ use crate::api::Router;
 
 // ------------------------------------------------------------------------------------------------ free email checks
 
-/// A free check's answer (verify.ts EmailCheck); status is "valid", "risky", "invalid" or "unknown".
+/// A free check's answer (verify.ts EmailCheck); status is "valid", "risky", "invalid" or "unknown" (Reacher can also
+/// say "catch_all").
 #[derive(Clone, Debug, PartialEq)]
 pub struct EmailCheck {
     pub email: String,
@@ -329,12 +330,8 @@ pub fn reacher_verify(email: &str, cfg: &ReacherConfig) -> Result<ReacherVerdict
         _ => {}
     }
     let j: Value = res.text().ok().and_then(|t| serde_json::from_str(&t).ok()).ok_or("Reacher's answer wasn't JSON.")?;
-    let status = match j.get("is_reachable").and_then(Value::as_str).unwrap_or("unknown") {
-        "safe" => "valid",
-        "risky" => "risky",
-        "invalid" => "invalid",
-        _ => "unknown",
-    };
+    // A catch-all server accepts every address, so the mailbox can't be confirmed: kept apart from other risky ones (G18).
+    let status = crate::tasks::enrich::reacher::reacher_status(&j);
     Ok(ReacherVerdict { email: j.get("input").and_then(Value::as_str).map(str::to_string).unwrap_or_else(|| email.trim().to_string()), status: status.into() })
 }
 

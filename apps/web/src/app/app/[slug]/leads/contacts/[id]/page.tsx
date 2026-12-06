@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { departmentLabel } from "@/lib/directory-search";
 import { RecordMarks } from "@/components/leads/lead-marks";
 import { loadMarks, marksOfRecord } from "@/lib/lead-marks-data";
 import { roleSinceText } from "@climbos/leads/directory-fields";
@@ -49,7 +50,7 @@ async function PersonContent({ params }: { params: Promise<{ slug: string; id: s
   const [personRes, signalsRes, listsRes, campaignsRes, history, stateRes, related, membersRes, me, tasks, marks, mine] = await Promise.all([
     supabase
       .from("contacts")
-      .select(`${PERSON_EDIT_COLUMNS}, email_status, email_check, consent, consent_source, intent_score, intent_reasons, enriched_at, job_start_date, unsubscribed_at, companies(name, intent_checked_at)`)
+      .select(`${PERSON_EDIT_COLUMNS}, email_status, email_check, consent, consent_source, intent_score, intent_reasons, enriched_at, job_start_date, unsubscribed_at, department, companies(name, intent_checked_at)`)
       .eq("workspace_id", ws.id)
       .eq("id", id)
       .maybeSingle(),
@@ -103,7 +104,7 @@ async function PersonContent({ params }: { params: Promise<{ slug: string; id: s
         title={name}
         record
         tags={p.intent_score !== null ? <IntentBadge score={p.intent_score} reasons={p.intent_reasons} /> : null}
-        description={[p.role, roleSinceText(p.job_start_date as string | null), lastRunLine(p.enriched_at, company?.intent_checked_at)].filter(Boolean).join(" · ")}
+        description={[p.role, p.department ? departmentLabel(p.department as string) : null, roleSinceText(p.job_start_date as string | null), lastRunLine(p.enriched_at, company?.intent_checked_at)].filter(Boolean).join(" · ")}
         actions={
           canErase ? (
             <>

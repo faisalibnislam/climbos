@@ -22,6 +22,7 @@ use climbos_directory::local::limits::everyday_limit_for;
 use climbos_directory::local::merged::person_key_of;
 use climbos_directory::local::searchtable::search_rows_sql;
 use climbos_directory::local::sql::lit;
+use climbos_directory::local::taxonomy::{employee_bands, revenue_bands};
 use climbos_directory::local::DuckConn;
 
 use super::linkedin_review::extras_of;
@@ -1534,8 +1535,10 @@ pub fn copy_people_to_table(dir: &LocalDirectory, ids: &[i64]) -> Result<(), Rpc
         ),
         &ids.iter().map(|x| Param::Int(*x)).collect::<Vec<_>>(),
     )?;
+    let facts = directory_facts(dir, ids)?;
     dir.pg.transaction(|tx| {
         for p in &people {
+            let (person_facts, company_facts) = p.get("id").and_then(Value::as_i64).and_then(|id| facts.get(&id).cloned()).unwrap_or_else(|| (json!({}), json!({})));
             if !s(p, "email").is_null() {
                 tx.query("delete from public.directory_people where email = $1 and id <> $2", &[s(p, "email"), s(p, "id")])?;
             }
@@ -1547,15 +1550,17 @@ pub fn copy_people_to_table(dir: &LocalDirectory, ids: &[i64]) -> Result<(), Rpc
             };
             tx.query(
                 "insert into public.directory_people (id, email, email_domain, full_name, first_name, last_name, title, company_name, company_domain,
-               website, phone, linkedin_url, city, state, country, region_blocked, email_status, extra, dataset_ids, job_start_date, geo_lat, geo_lng)
+               website, phone, linkedin_url, city, state, country, region_blocked, email_status, extra, dataset_ids, job_start_date, geo_lat, geo_lng,
+               person_facts, company_facts)
              overriding system value
-             values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18::jsonb, $19::uuid[], $20, $21, $22)
+             values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18::jsonb, $19::uuid[], $20, $21, $22, $23::jsonb, $24::jsonb)
              on conflict (id) do update set email = excluded.email, email_domain = excluded.email_domain, full_name = excluded.full_name,
                first_name = excluded.first_name, last_name = excluded.last_name, title = excluded.title, company_name = excluded.company_name,
                company_domain = excluded.company_domain, website = excluded.website, phone = excluded.phone, linkedin_url = excluded.linkedin_url,
                city = excluded.city, state = excluded.state, country = excluded.country, region_blocked = excluded.region_blocked,
                email_status = excluded.email_status, extra = excluded.extra, dataset_ids = excluded.dataset_ids, job_start_date = excluded.job_start_date,
-               geo_lat = excluded.geo_lat, geo_lng = excluded.geo_lng, updated_at = now()",
+               geo_lat = excluded.geo_lat, geo_lng = excluded.geo_lng, person_facts = excluded.person_facts, company_facts = excluded.company_facts,
+               updated_at = now()",
                 &[
                     s(p, "id"),
                     s(p, "email"),
@@ -1579,12 +1584,105 @@ pub fn copy_people_to_table(dir: &LocalDirectory, ids: &[i64]) -> Result<(), Rpc
                     s(p, "job_start_date"),
                     s(p, "geo_lat"),
                     s(p, "geo_lng"),
+                    json!(person_facts.to_string()),
+                    json!(company_facts.to_string()),
                 ],
             )?;
         }
         Ok::<(), super::pg::PgError>(())
     })?;
     Ok(())
+}
+
+/// What Find shows about each person and their company, as "Add to my leads" keeps it (gap G4): the person's seniority
+/// and department, and the company's industry, size, revenue, founded year and LinkedIn page in companies.facts' shape
+/// (each with source "directory" and today's date).
+fn directory_facts(dir: &LocalDirectory, ids: &[i64]) -> Result<HashMap<i64, (Value, Value)>, RpcError> {
+    let base = search_base(dir, &[], true, false, true);
+    let company_li = if dir.model.companies.manifest().base.is_some() {
+        format!("(select c.linkedin_url from {} c where c.domain = s.company_domain and c.linkedin_url is not null limit 1)", dir.model.companies.sql())
+    } else {
+        "null".into()
+    };
+    let rows = duck_rows(
+        dir,
+        &format!(
+            "select s.id, s.seniority, s.department, s.industry, s.employees_n, s.revenue_n, s.founded_y, {company_li} as company_linkedin
+             from {base} s where s.id in ({})",
+            ids.iter().map(|_| "?").collect::<Vec<_>>().join(", ")
+        ),
+        &ids.iter().map(|x| Param::Int(*x)).collect::<Vec<_>>(),
+    )?;
+    let at = iso_now();
+    Ok(rows.iter().filter_map(|r| Some((r.get("id")?.as_i64()?, facts_of(r, &at)))).collect())
+}
+
+/// One search row's facts (directory_facts()), as (person_facts, company_facts).
+pub fn facts_of(r: &Row, at: &str) -> (Value, Value) {
+    let text = |k: &str| opt_str(r.get(k)).map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
+    let num = |k: &str| r.get(k).and_then(|v| v.as_f64().or_else(|| v.as_str().and_then(|t| t.parse().ok()))).filter(|n| n.is_finite() && *n > 0.0);
+    let mut person = Map::new();
+    for k in ["seniority", "department"] {
+        if let Some(v) = text(k) {
+            person.insert(k.into(), json!(v));
+        }
+    }
+    let mut co = Map::new();
+    let fact = |value: Value| json!({ "value": value, "source": "directory", "at": at });
+    if let Some(v) = text("industry") {
+        co.insert("industry".into(), fact(json!(v)));
+    }
+    if let Some(n) = num("employees_n") {
+        let (band, min, max) = band_of(n, &employee_bands());
+        let mut f = fact(json!(band.clone().unwrap_or_else(|| (n.round() as i64).to_string())));
+        f["count"] = json!(n.round() as i64);
+        f["min"] = json!(min.unwrap_or(n).round() as i64);
+        f["max"] = max.map(|m| json!(m.round() as i64)).unwrap_or(Value::Null);
+        co.insert("employees".into(), f);
+    }
+    if let Some(n) = num("revenue_n") {
+        let (band, _, _) = band_of(n, &revenue_bands());
+        let mut f = fact(json!(band.unwrap_or_else(|| (n.round() as i64).to_string())));
+        f["amount"] = json!(n.round() as i64);
+        co.insert("revenue".into(), f);
+    }
+    if let Some(y) = num("founded_y").filter(|y| (1000.0..=3000.0).contains(y)) {
+        let mut f = fact(json!((y as i64).to_string()));
+        f["year"] = json!(y as i64);
+        co.insert("founded".into(), f);
+    }
+    if let Some(v) = text("company_linkedin") {
+        co.insert("linkedin".into(), fact(json!(v)));
+    }
+    (Value::Object(person), Value::Object(co))
+}
+
+/// The band ("51-200", "1M-10M", "10001+") a number falls in, with its bounds.
+pub fn band_of(n: f64, bands: &[String]) -> (Option<String>, Option<f64>, Option<f64>) {
+    let amount = |t: &str| {
+        let t = t.trim().to_uppercase();
+        let (digits, mult) = match t.chars().last() {
+            Some('K') => (&t[..t.len() - 1], 1e3),
+            Some('M') => (&t[..t.len() - 1], 1e6),
+            Some('B') => (&t[..t.len() - 1], 1e9),
+            _ => (&t[..], 1.0),
+        };
+        digits.replace(',', "").parse::<f64>().ok().map(|x| x * mult)
+    };
+    for b in bands {
+        let (lo, hi) = match b.strip_suffix('+') {
+            Some(lo) => (amount(lo), None),
+            None => match b.split_once('-') {
+                Some((lo, hi)) => (amount(lo), amount(hi)),
+                None => continue,
+            },
+        };
+        let Some(lo) = lo else { continue };
+        if n >= lo && hi.is_none_or(|h| n <= h) {
+            return (Some(b.clone()), Some(lo), hi);
+        }
+    }
+    (None, None, None)
 }
 
 /// directory_add_to_leads: the chosen people (up to 100) copied into public.directory_people, then the database

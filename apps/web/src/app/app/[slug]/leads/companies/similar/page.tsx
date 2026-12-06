@@ -2,20 +2,22 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
-import { Banner, DataTable, EmptyState, PageBody, Pill, Section, buttonClass, type Column } from "@/components/ui";
+import { Banner, DataTable, EmptyState, PageBody, Pill, Section, Tooltip, buttonClass, type Column } from "@/components/ui";
 import { SegmentedLinks } from "@/components/ui/segmented";
 import { IconTarget } from "@/components/icons";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 import { PageSkeleton } from "../../../page-header";
 import { scoreTone } from "../score-tone";
+import { directoryLookalike, type LookalikeSeed } from "@/lib/directory-lookalike";
 
 // Leads › Companies › Similar companies (docs/mac-architecture-plan.md stage 2c
 // item 12): "Find more like this" from a company (?to=<id>, or several ids
 // separated by commas) and look-alikes of the example customers
 // (?from=customers: the companies chosen as examples and those with won deals).
 // Ranked by an exact scan of the workspace's e5 vectors in the engine
-// (climbos_similar_companies), best first.
+// (climbos_similar_companies), best first. "Find similar in the Directory" turns
+// the seeds' industry, size and country into Find filters (gap G16).
 
 export const metadata: Metadata = { title: "Similar companies" };
 
@@ -55,7 +57,15 @@ async function Content({ params, searchParams }: { params: Params; searchParams:
     { href: `${base}/similar?from=customers`, label: "Like your customers", active: fromCustomers },
   ];
 
-  const seedRows = seeds.length ? (((await supabase.from("companies").select("id, name").eq("workspace_id", ws.id).in("id", seeds.slice(0, 200))).data ?? []) as { id: string; name: string }[]) : [];
+  const seedRows = seeds.length ? (((await supabase.from("companies").select("id, name, domain, country, facts").eq("workspace_id", ws.id).in("id", seeds.slice(0, 200))).data ?? []) as ({ id: string; name: string } & LookalikeSeed)[]) : [];
+  const inDirectory = directoryLookalike(seedRows);
+  const directoryLink = inDirectory ? (
+    <Tooltip content={`Searches the climbOS Directory by your ${fromCustomers ? "customers'" : seedRows.length === 1 ? "company's" : "companies'"} ${inDirectory.uses.join(", ")}, leaving ${seedRows.length === 1 ? "it" : "them"} out.`}>
+      <Link href={`/app/${slug}/leads/directory?${inDirectory.query}`} className={buttonClass("secondary", "sm")}>
+        Find similar in the Directory
+      </Link>
+    </Tooltip>
+  ) : null;
   const seedName = new Map(seedRows.map((s) => [s.id, s.name]));
   const title = fromCustomers ? "Look-alikes of your customers" : seedRows.length === 1 ? `Companies like ${seedRows[0]!.name}` : `Companies like these ${seedRows.length}`;
 
@@ -122,7 +132,7 @@ async function Content({ params, searchParams }: { params: Params; searchParams:
   return (
     <PageBody>
       <SegmentedLinks aria-label="Similar to" items={views} size="sm" className="self-start" />
-      <Section title={title} description="Ranked by how closely their websites describe the same work, by the local model on this Mac.">
+      <Section title={title} description="Ranked by how closely their websites describe the same work, by the local model on this Mac." actions={directoryLink}>
         {res.error ? (
           <Banner tone="info">Similar companies are worked out in the climbOS app on a Mac.</Banner>
         ) : (

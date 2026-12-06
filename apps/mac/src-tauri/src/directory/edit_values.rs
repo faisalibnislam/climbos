@@ -223,7 +223,7 @@ pub fn clean_value(field: &str, raw: &str, country: Option<&str>) -> Option<Stri
         "website" => normalise_website(t),
         "company_domain" => domain_from(t),
         "country" => climbos_directory::clean::places::country_code(Some(t)),
-        "email_status" => ["unverified", "valid", "risky", "invalid"].contains(&t).then(|| t.to_string()),
+        "email_status" => ["unverified", "valid", "risky", "catch_all", "invalid"].contains(&t).then(|| t.to_string()),
         "job_start_date" => match parse_job_start(Some(t), today_days()) {
             Some(JobStart::Ok { value, .. }) => Some(value),
             _ => None,

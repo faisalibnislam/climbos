@@ -20,6 +20,8 @@ export type CampaignSettings = {
   track_clicks?: boolean;
   /** Send to addresses the check called risky (catch-all and the like). Invalid ones never. */
   allow_risky?: boolean;
+  /** Send to catch-all addresses (the server accepts every address). Not set: as allow_risky. */
+  allow_catch_all?: boolean;
   auto_winner?: { enabled?: boolean; metric?: "replies" | "positive"; min_sample?: number };
   subsequences?: Subsequence[];
   ai_first_line?: boolean;
@@ -36,6 +38,7 @@ export type ResolvedSettings = {
   trackOpens: boolean;
   trackClicks: boolean;
   allowRisky: boolean;
+  allowCatchAll: boolean;
   autoWinner: { enabled: boolean; metric: "replies" | "positive"; minSample: number };
   subsequences: Subsequence[];
 };
@@ -63,12 +66,13 @@ export function resolveSettings(s: CampaignSettings | null | undefined, fallback
     trackOpens: !textOnly && (v.track_opens ?? false),
     trackClicks: v.track_clicks ?? false,
     allowRisky: v.allow_risky ?? false,
+    allowCatchAll: v.allow_catch_all ?? v.allow_risky ?? false,
     autoWinner: { enabled: v.auto_winner?.enabled ?? true, metric: v.auto_winner?.metric ?? "replies", minSample: v.auto_winner?.min_sample ?? 100 },
     subsequences: v.subsequences ?? [],
   };
 }
 
-const BOOLEANS = ["stop_on_reply", "stop_on_auto_reply", "stop_company_on_reply", "provider_matching", "text_only", "track_opens", "track_clicks", "allow_risky", "ai_first_line"] as const;
+const BOOLEANS = ["stop_on_reply", "stop_on_auto_reply", "stop_company_on_reply", "provider_matching", "text_only", "track_opens", "track_clicks", "allow_risky", "allow_catch_all", "ai_first_line"] as const;
 const KEYS = new Set<string>(["schedule", "daily_limit", "auto_winner", "subsequences", ...BOOLEANS]);
 
 /** What's wrong with the settings, or null. */

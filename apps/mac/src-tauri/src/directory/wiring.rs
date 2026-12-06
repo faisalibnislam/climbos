@@ -45,6 +45,14 @@ pub fn connect(dir: &Arc<LocalDirectory>) {
                 .await;
             })
         }));
+        let known = Arc::downgrade(dir);
+        h.directory_emails = Some(Arc::new(move |domain: String| {
+            let known = known.clone();
+            Box::pin(async move {
+                let Some(d) = known.upgrade() else { return vec![] };
+                tokio::task::spawn_blocking(move || d.model.domain_emails(&domain, 200).unwrap_or_default()).await.unwrap_or_default()
+            })
+        }));
         h.directory_domain = Some(Arc::new(move |name: String| {
             let me = me.clone();
             Box::pin(async move {

@@ -2202,6 +2202,26 @@ impl DirectoryModel {
         Ok(r.first().and_then(|x| s(x, "d")))
     }
 
+    /// Name and email pairs the Directory knows at a mail domain (at most `max`, never an address marked invalid), so
+    /// enrichment can work out the company's email pattern from them (gaps G1, G2).
+    pub fn domain_emails(&self, domain: &str, max: usize) -> Result<Vec<(String, String)>, String> {
+        let d = domain.trim().trim_start_matches("www.").to_lowercase();
+        if d.is_empty() || !d.contains('.') || d.contains(char::is_whitespace) || self.store.manifest().totals.people <= 0 {
+            return Ok(vec![]);
+        }
+        let c = self.connect()?;
+        let r = c.rows(
+            &format!(
+                "select n, e from (select coalesce(nullif(trim(full_name), ''), nullif(trim(concat_ws(' ', first_name, last_name)), '')) as n, lower(trim(email)) as e
+                   from {} where email is not null and ends_with(lower(trim(email)), ?) and coalesce(email_status, '') <> 'invalid')
+                 where n is not null group by n, e order by e limit {max}",
+                self.store.visible_sql()
+            ),
+            &[climbos_directory::engine::Param::Text(format!("@{d}"))],
+        )?;
+        Ok(r.iter().filter_map(|x| Some((s(x, "n")?, s(x, "e")?))).collect())
+    }
+
     /// One merged person with where each field came from and the change history of the record (plus `key`, the
     /// record's stable key). None when there is no such person.
     pub fn person(&self, id: i64) -> Result<Option<Row>, String> {

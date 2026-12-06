@@ -39,7 +39,7 @@ pub fn clean_filters(input: &Value) -> Map<String, Value> {
         }
     }
     if let Some(a) = f.get("email_status").and_then(Value::as_array) {
-        let st: Vec<&str> = a.iter().filter_map(Value::as_str).filter(|s| ["valid", "unverified", "risky"].contains(s)).collect();
+        let st: Vec<&str> = a.iter().filter_map(Value::as_str).filter(|s| ["valid", "unverified", "risky", "catch_all"].contains(s)).collect();
         out.insert("email_status".into(), json!(st));
     }
     out
