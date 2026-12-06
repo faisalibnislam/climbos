@@ -138,6 +138,7 @@ struct CountsCache {
     send: Vec<TypeCount>,
     failed: Vec<TypeCount>,
     failed_since: Option<u64>,
+    conflicts: Vec<TypeCount>,
 }
 
 #[derive(Default)]
@@ -312,14 +313,25 @@ impl SyncCenter {
         let k = store::query_one(
             &c,
             "select (select max(seq) from climbos_sync.changes)::text as seq, (select max(hlc) from climbos_sync.acks) as ack,
-                    (select count(*)::int from climbos_sync.failed) as failed, (select max(at) from climbos_sync.failed)::text as fat",
+                    (select count(*)::int from climbos_sync.failed) as failed, (select max(at) from climbos_sync.failed)::text as fat,
+                    (select count(*)::int from climbos_sync.conflicts where resolved_at is null) as conflicts, (select max(coalesce(resolved_at, at)) from climbos_sync.conflicts)::text as cat",
             &[],
         )
         .await?
         .unwrap_or_default();
         let ack = store::text(&k, "ack");
         let failed_n = store::int(&k, "failed");
-        let key = format!("{}|{}|{}|{}|{}", me.unwrap_or("null"), store::text(&k, "seq").unwrap_or_default(), ack.clone().unwrap_or_default(), failed_n, store::text(&k, "fat").unwrap_or_default());
+        let conflicts_n = store::int(&k, "conflicts");
+        let key = format!(
+            "{}|{}|{}|{}|{}|{}|{}",
+            me.unwrap_or("null"),
+            store::text(&k, "seq").unwrap_or_default(),
+            ack.clone().unwrap_or_default(),
+            failed_n,
+            store::text(&k, "fat").unwrap_or_default(),
+            conflicts_n,
+            store::text(&k, "cat").unwrap_or_default()
+        );
         if let Some(hit) = self.st(|s| s.counts.clone().filter(|c| c.key == key)) {
             return Ok(hit);
         }
@@ -336,8 +348,14 @@ impl SyncCenter {
         } else {
             Vec::new()
         };
+        let conflict_rows = if conflicts_n > 0 {
+            store::query(&c, "select tbl, count(*)::int as n from climbos_sync.conflicts where resolved_at is null group by tbl", &[]).await?
+        } else {
+            Vec::new()
+        };
         let cache = CountsCache {
             key,
+            conflicts: counts_by_type(&conflict_rows.iter().map(|r| (store::text(r, "tbl").unwrap_or_default(), store::int(r, "n"))).collect::<Vec<_>>()),
             send: counts_by_type(&send),
             failed: counts_by_type(&failed_rows.iter().map(|r| (store::text(r, "tbl").unwrap_or_default(), store::int(r, "n"))).collect::<Vec<_>>()),
             failed_since: failed_rows.iter().filter_map(|r| ms(r, "since")).min(),
@@ -504,6 +522,7 @@ impl SyncCenter {
                 last_applied_at: last_arrival(),
             },
             failed: Counts { total: failed_total, by_type: counts.failed.clone() },
+            conflicts: Counts { total: counts.conflicts.iter().map(|t| t.count).sum(), by_type: counts.conflicts.clone() },
             relay: RelayStatus {
                 reachable: cloud.as_ref().and_then(|c| if c.last_error.is_some() { Some(false) } else { c.last_ok.map(|_| true) }),
                 last_ok: relay_last_ok,
@@ -663,6 +682,111 @@ impl SyncCenter {
             .collect();
         let next = if rows.len() > ITEMS_PAGE { page.last().and_then(|r| store::text(r, "hlc")) } else { None };
         Ok(json!({ "items": items, "next": next }))
+    }
+
+    /// One page of edits that lost to a teammate's edit of the same field made at the same time (G44), for one type.
+    pub async fn conflicts(&self, caller: &Caller, ty: &str, cursor: Option<&str>) -> Result<Value, DbError> {
+        let me = (self.d.device_id)();
+        let flags = self.flags().await?;
+        let c = self.d.db.client().await?;
+        let names: HashMap<String, String> = store::query(&c, "select device_id, name from climbos_team.devices", &[]).await?.iter().map(|r| (store::text(r, "device_id").unwrap_or_default(), store::text(r, "name").unwrap_or_default())).collect();
+        let mine: Option<HashSet<String>> = if flags.members {
+            Some(store::query(&c, "select workspace_id::text as id from public.workspace_members where user_id::text = $1", &[p(caller.sub().unwrap_or(""))]).await?.iter().filter_map(|r| store::text(r, "id")).collect())
+        } else {
+            None
+        };
+        let rows = store::query(
+            &c,
+            &format!(
+                "select k.id::text, k.col, k.kept, k.lost, k.kept_hlc, k.lost_hlc, k.side, (extract(epoch from k.at) * 1000)::bigint::text as at,
+                        left(coalesce(x.row->>'name', x.row->>'title', x.row->>'subject', x.row->>'full_name', x.row->>'domain', x.row->>'email', x.row->>'label'), 200) as label,
+                        x.row->>'workspace_id' as ws
+                   from climbos_sync.conflicts k
+                   left join lateral (select c.row from climbos_sync.changes c where c.tbl = k.tbl and c.pk = k.pk and c.row is not null order by c.hlc desc limit 1) x on true
+                  where k.resolved_at is null and k.tbl = $1 and ($2::bigint is null or k.id < $2::bigint)
+                  order by k.id desc limit {}",
+                ITEMS_PAGE + 1
+            ),
+            &[p(ty), cursor.map(str::to_string)],
+        )
+        .await?;
+        let page: Vec<&Row> = rows.iter().take(ITEMS_PAGE).collect();
+        let mac = |hlc: &str| {
+            let o = store::origin_of(hlc);
+            if Some(o) == me.as_deref() {
+                self.d.device_name.clone()
+            } else {
+                names.get(o).cloned().unwrap_or_else(|| "A Mac no longer in the team".into())
+            }
+        };
+        let items: Vec<Value> = page
+            .iter()
+            .map(|r| {
+                let hidden = matches!((&mine, store::text(r, "ws")), (Some(m), Some(w)) if !m.contains(&w));
+                let side = store::text(r, "side").unwrap_or_default();
+                let (kept_hlc, lost_hlc) = (store::text(r, "kept_hlc").unwrap_or_default(), store::text(r, "lost_hlc").unwrap_or_default());
+                json!({
+                    "id": store::text(r, "id"),
+                    "type": ty,
+                    "field": field_label(&store::text(r, "col").unwrap_or_default()),
+                    "label": if hidden { Value::Null } else { store::text(r, "label").map(Value::String).unwrap_or(Value::Null) },
+                    "kept": if hidden { Value::Null } else { json!(value_preview(r.get("kept"))) },
+                    "lost": if hidden { Value::Null } else { json!(value_preview(r.get("lost"))) },
+                    "keptBy": mac(&kept_hlc),
+                    "lostBy": mac(&lost_hlc),
+                    "side": side,
+                    "at": ms(r, "at").unwrap_or(0),
+                    "canRestore": !hidden,
+                })
+            })
+            .collect();
+        let next = if rows.len() > ITEMS_PAGE { page.last().and_then(|r| store::text(r, "id")) } else { None };
+        Ok(json!({ "items": items, "next": next }))
+    }
+
+    /// Settles a conflict: `restore` puts the value that lost back (an ordinary edit here, so it syncs and wins
+    /// everywhere); `keep` keeps what the record has now. `all` with `keep` settles every open conflict.
+    pub async fn resolve_conflict(&self, caller: &Caller, id: Option<&str>, restore: bool) -> Result<Answer, DbError> {
+        let c = self.d.db.client().await?;
+        let Some(id) = id else {
+            if restore {
+                return Ok(message(400, "Say which edit to put back."));
+            }
+            let n = store::execute(&c, "update climbos_sync.conflicts set resolved_at = now() where resolved_at is null", &[]).await?;
+            self.st(|s| s.counts = None);
+            return Ok((200, json!({ "ok": true, "settled": n })));
+        };
+        let Some(k) = store::query_one(
+            &c,
+            "select k.tbl, k.pk, k.col, k.lost,
+                    (select x.row->>'workspace_id' from climbos_sync.changes x where x.tbl = k.tbl and x.pk = k.pk and x.row is not null order by x.hlc desc limit 1) as ws
+               from climbos_sync.conflicts k where k.id = $1::bigint and k.resolved_at is null",
+            &[p(id)],
+        )
+        .await?
+        else {
+            return Ok(message(404, "That edit was already settled."));
+        };
+        if restore {
+            let flags = self.flags().await?;
+            if let (true, Some(ws)) = (flags.members, store::text(&k, "ws")) {
+                let member = store::query_one(&c, "select 1 as x from public.workspace_members where user_id::text = $1 and workspace_id::text = $2", &[p(caller.sub().unwrap_or("")), p(ws)]).await?.is_some();
+                if !member {
+                    return Ok(message(403, "This record is in a workspace you're not in."));
+                }
+            }
+            let tbl = store::text(&k, "tbl").unwrap_or_default();
+            let found = store::set_field(&c, &tbl, k.get("pk").unwrap_or(&Value::Null), &store::text(&k, "col").unwrap_or_default(), k.get("lost").unwrap_or(&Value::Null)).await?;
+            if !found {
+                store::execute(&c, "update climbos_sync.conflicts set resolved_at = now() where id = $1::bigint", &[p(id)]).await?;
+                self.st(|s| s.counts = None);
+                return Ok(message(409, "That record is gone, so there's nothing to put back."));
+            }
+            (self.d.retry_now)();
+        }
+        store::execute(&c, "update climbos_sync.conflicts set resolved_at = now() where id = $1::bigint", &[p(id)]).await?;
+        self.st(|s| s.counts = None);
+        Ok((200, json!({ "ok": true })))
     }
 
     /// Retry for changes that couldn't be saved here: one (origin and HLC) or all of them. Then syncs.
@@ -879,7 +1003,32 @@ pub async fn is_team_admin(db: &Service, caller: &Caller) -> Result<bool, DbErro
 
 // ---------------------------------------------------------------- the endpoints
 
-const PATHS: [&str; 8] = ["/__climbos/sync/status", "/__climbos/sync/items", "/__climbos/sync/now", "/__climbos/sync/retry-failed", "/__climbos/sync/pause", "/__climbos/sync/resume", "/__climbos/sync/diagnostics", "/__climbos/sync/shared-work/pause"];
+const PATHS: [&str; 10] = ["/__climbos/sync/status", "/__climbos/sync/items", "/__climbos/sync/conflicts", "/__climbos/sync/conflict", "/__climbos/sync/now", "/__climbos/sync/retry-failed", "/__climbos/sync/pause", "/__climbos/sync/resume", "/__climbos/sync/diagnostics", "/__climbos/sync/shared-work/pause"];
+
+/// A column name for people: "job_title" → "Job title".
+fn field_label(col: &str) -> String {
+    let s = col.replace('_', " ");
+    let mut cs = s.chars();
+    match cs.next() {
+        Some(f) => f.to_uppercase().collect::<String>() + cs.as_str(),
+        None => String::new(),
+    }
+}
+
+/// A stored value as a short line: "empty" for nothing, text as it is, anything else as compact JSON.
+fn value_preview(v: Option<&Value>) -> String {
+    let s = match v {
+        None | Some(Value::Null) => return "empty".into(),
+        Some(Value::String(s)) if s.is_empty() => return "empty".into(),
+        Some(Value::String(s)) => s.clone(),
+        Some(other) => other.to_string(),
+    };
+    if s.chars().count() > 140 {
+        format!("{}…", s.chars().take(139).collect::<String>())
+    } else {
+        s
+    }
+}
 
 pub fn handles(path: &str) -> bool {
     PATHS.contains(&path)
@@ -914,6 +1063,18 @@ pub async fn api(center: Option<&SyncCenter>, method: &str, path: &str, body: &V
                 _ => message(400, "Say which list and which type."),
             }
         }
+        "/__climbos/sync/conflicts" => match str_of("type") {
+            Some(ty) => db(center.conflicts(caller, &ty, str_of("cursor").as_deref()).await.map(|v| (200, v))),
+            None => message(400, "Say which type."),
+        },
+        "/__climbos/sync/conflict" => match body.get("use").and_then(Value::as_str) {
+            Some(u @ ("lost" | "kept")) if body.get("all").and_then(Value::as_bool) == Some(true) && u == "kept" => db(center.resolve_conflict(caller, None, false).await),
+            Some(u @ ("lost" | "kept")) => match str_of("id") {
+                Some(id) => db(center.resolve_conflict(caller, Some(&id), u == "lost").await),
+                None => message(400, "Say which edit."),
+            },
+            _ => message(400, "Say which value to use: the one that lost, or the one there now."),
+        },
         "/__climbos/sync/now" => {
             if center.paused() {
                 message(409, "Sync is paused on this Mac. Resume it first.")

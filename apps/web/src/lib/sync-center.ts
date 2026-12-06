@@ -54,6 +54,8 @@ export type SyncCenterStatus = {
   /** lastAppliedAt: when rows from another Mac (or Directory changes) last arrived here; the window reloads its views when it moves. */
   receive: { inProgress: number; byType: TypeCount[]; lastCheckedAt: number | null; lastAppliedAt?: number | null };
   failed: { total: number; byType: TypeCount[] };
+  /** Edits that lost to a teammate's edit of the same field made at the same time (1.5.10; optional for older engines). */
+  conflicts?: { total: number; byType: TypeCount[] };
   relay: { reachable: boolean | null; lastOk: number | null; latencyMs: number | null; error: string | null; host: string };
   network: { on: boolean; nearby: number };
   macs: MacStatus[];
@@ -64,6 +66,21 @@ export type SyncCenterStatus = {
   backup: BackupStatus | null;
   sharedWork: SharedWorkStatus | null;
   can: { seeDiagnostics: boolean; pauseOthers: boolean; pauseSharedWork: boolean };
+};
+/** One edit that lost to a teammate's edit of the same field made at the same time. `side` "theirs": a teammate's
+ *  edit replaced one made here; "mine": this Mac's value stayed and the teammate's didn't apply. */
+export type SyncConflict = {
+  id: string;
+  type: string;
+  field: string;
+  label: string | null;
+  kept: string | null;
+  lost: string | null;
+  keptBy: string;
+  lostBy: string;
+  side: "theirs" | "mine";
+  at: number;
+  canRestore: boolean;
 };
 export type SyncItem = {
   origin: string;

@@ -12,6 +12,7 @@ export function statusFixture(over: Partial<SyncCenterStatus> = {}): SyncCenterS
     send: { total: 0, byType: [] },
     receive: { inProgress: 0, byType: [], lastCheckedAt: at },
     failed: { total: 0, byType: [] },
+    conflicts: { total: 0, byType: [] },
     relay: { reachable: true, lastOk: at, latencyMs: 90, error: null, host: "sync.climbos.app" },
     network: { on: true, nearby: 0 },
     macs: [{ deviceId: "mac-a", name: "Ana's MacBook", thisMac: true, isSender: true, nearby: false, lastContactAt: at, via: "this_mac", version: "1.1.03", paused: null }],
