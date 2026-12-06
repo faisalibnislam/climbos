@@ -74,7 +74,7 @@ describe("CRM", () => {
       const a = await tx.query<{ title: string }>("select title from public.activities where deal_id = $1", [dealId]);
       return { closed: d.rows[0].closed_at !== null, titles: a.rows.map((r) => r.title) };
     });
-    expect(out).toEqual({ closed: true, titles: ["Moved to won"] });
+    expect(out).toEqual({ closed: true, titles: ["Moved to Won"] });
   });
 
   it("checks the do-not-contact list by email and by domain", async () => {

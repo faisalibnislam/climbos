@@ -27,6 +27,13 @@ export const WEBHOOK_EVENTS = [
   "outreach.lead_interested",
   "outreach.bounced",
   "outreach.unsubscribed",
+  "outreach.person_added",
+  "outreach.reply_labelled",
+  "outreach.meeting_booked",
+  "outreach.campaign_started",
+  "outreach.campaign_finished",
+  "task.completed",
+  "lead.status_changed",
 ] as const;
 export type WebhookEvent = (typeof WEBHOOK_EVENTS)[number];
 export const WEBHOOK_EVENT_LABELS: Record<WebhookEvent, string> = {
@@ -37,9 +44,21 @@ export const WEBHOOK_EVENT_LABELS: Record<WebhookEvent, string> = {
   "outreach.lead_interested": "A reply was marked Interested",
   "outreach.bounced": "An outreach email bounced",
   "outreach.unsubscribed": "Someone unsubscribed from outreach",
+  "outreach.person_added": "Someone was added to a campaign",
+  "outreach.reply_labelled": "A reply got a label",
+  "outreach.meeting_booked": "A reply was marked Meeting booked",
+  "outreach.campaign_started": "A campaign was approved and started",
+  "outreach.campaign_finished": "Everyone in a campaign is done",
+  "task.completed": "A task was marked done",
+  "lead.status_changed": "A lead status changed",
 };
 
+/** The stages every pipeline starts with. Teams can rename them and add their own (G13), so a stage is any stage key. */
 export const DEAL_STAGES = ["lead", "qualified", "booked", "won", "lost"] as const;
+const DealStage = z
+  .string()
+  .regex(/^[a-z][a-z0-9_]{0,39}$/)
+  .meta({ description: `A stage key: ${DEAL_STAGES.join(", ")}, or one the team added in Pipeline › Edit stages. Won and lost close the deal.`, example: "qualified" });
 export const CONSENT_BASES = ["opted_in", "legitimate_interest", "customer", "none"] as const;
 
 export const RATE_LIMIT_PER_MINUTE = 120;
@@ -116,7 +135,7 @@ export const Deal = z
   .object({
     id,
     title: z.string(),
-    stage: z.enum(DEAL_STAGES),
+    stage: DealStage,
     value_cents: z.number().int().meta({ description: "Value in the currency's minor unit (pence, cents)." }),
     currency: z.string().meta({ description: "ISO 4217 code." }),
     contact_id: id.nullable(),
@@ -246,7 +265,7 @@ export const CompanyCreate = z
 export const DealCreate = z
   .object({
     title: z.string().trim().min(1).max(200),
-    stage: z.enum(DEAL_STAGES).optional(),
+    stage: DealStage.optional(),
     value_cents: z.number().int().min(0).max(1e13).optional(),
     currency: z.string().regex(/^[A-Z]{3}$/).optional().meta({ description: "ISO 4217 code. Defaults to GBP." }),
     contact_id: z.uuid().optional(),
@@ -255,7 +274,7 @@ export const DealCreate = z
   })
   .meta({ id: "DealCreate" });
 
-export const DealStageMove = z.object({ stage: z.enum(DEAL_STAGES) }).meta({ id: "DealStageMove" });
+export const DealStageMove = z.object({ stage: DealStage }).meta({ id: "DealStageMove" });
 
 export const LeadSearchCreate = z
   .object({
@@ -294,7 +313,7 @@ export const CompanyListQuery = ListQuery.extend({
   domain: z.string().trim().toLowerCase().max(253).optional(),
 });
 export const DealListQuery = ListQuery.extend({
-  stage: z.enum(DEAL_STAGES).optional(),
+  stage: DealStage.optional(),
   contact_id: z.uuid().optional(),
   company_id: z.uuid().optional(),
 });
@@ -486,7 +505,7 @@ export function buildOpenApi(serverUrl: string): Json {
       "contact.created": webhookPayload("contact.created", Contact.omit({ suppressed: true, consent_at: true, email_status: true, lead_score: true, updated_at: true }).extend({ source: z.string().nullable() })),
       "deal.stage_changed": webhookPayload(
         "deal.stage_changed",
-        z.object({ id, title: z.string(), from: z.enum(DEAL_STAGES), to: z.enum(DEAL_STAGES), value_cents: z.number().int(), currency: z.string(), contact_id: id.nullable(), company_id: id.nullable(), closed_at: timestamp.nullable(), changed_at: timestamp }),
+        z.object({ id, title: z.string(), from: DealStage, to: DealStage, value_cents: z.number().int(), currency: z.string(), contact_id: id.nullable(), company_id: id.nullable(), closed_at: timestamp.nullable(), changed_at: timestamp }),
       ),
       // Outreach (supabase/migrations/20261130270000_outreach_sending.sql). Business contact details only.
       "outreach.email_sent": webhookPayload(
@@ -503,6 +522,26 @@ export function buildOpenApi(serverUrl: string): Json {
       ),
       "outreach.bounced": webhookPayload("outreach.bounced", z.object({ campaign_id: id, contact_id: id, email: z.string(), outcome: z.string().nullable() })),
       "outreach.unsubscribed": webhookPayload("outreach.unsubscribed", z.object({ campaign_id: id, contact_id: id, email: z.string() })),
+      // More events (supabase/migrations/20261227200400_more_webhooks.sql).
+      "outreach.person_added": webhookPayload("outreach.person_added", z.object({ campaign_id: id, contact_id: id, email: z.string(), waiting_for_approval: z.boolean() })),
+      "outreach.reply_labelled": webhookPayload(
+        "outreach.reply_labelled",
+        z.object({ thread_id: id, campaign_id: id.nullable(), contact_id: id.nullable(), email: z.string().nullable(), label: z.string(), previous_label: z.string().nullable(), labelled_by: z.enum(["person", "climbos"]) }),
+      ),
+      "outreach.meeting_booked": webhookPayload(
+        "outreach.meeting_booked",
+        z.object({ thread_id: id, campaign_id: id.nullable(), contact_id: id.nullable(), email: z.string().nullable(), labelled_by: z.enum(["person", "climbos"]) }),
+      ),
+      "outreach.campaign_started": webhookPayload("outreach.campaign_started", z.object({ campaign_id: id, name: z.string(), people: z.number().int(), approved_at: timestamp })),
+      "outreach.campaign_finished": webhookPayload("outreach.campaign_finished", z.object({ campaign_id: id, name: z.string(), people: z.number().int(), replied: z.number().int() })),
+      "task.completed": webhookPayload(
+        "task.completed",
+        z.object({ task_id: id, title: z.string(), contact_id: id.nullable(), company_id: id.nullable(), deal_id: id.nullable(), assignee: id.nullable(), done_by: id.nullable(), done_at: timestamp, source: z.string() }),
+      ),
+      "lead.status_changed": webhookPayload(
+        "lead.status_changed",
+        z.object({ kind: z.enum(["person", "company"]), contact_id: id.optional(), company_id: id.optional(), status: z.string().nullable(), previous_status: z.string().nullable() }),
+      ),
     },
     components: {
       securitySchemes: { apiKey: { type: "http", scheme: "bearer", bearerFormat: "cos_<64 hex characters>", description: "A workspace API key, issued by climbOS support." } },

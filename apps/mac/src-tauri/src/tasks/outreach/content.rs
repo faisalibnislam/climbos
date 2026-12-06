@@ -320,6 +320,10 @@ pub fn render_email(r: &RenderInput<'_>) -> Rendered {
                     return PlainStep { subject: Some(subject.to_string()), body: body.to_string() };
                 }
             }
+            // A task step (G24) isn't sent: its instructions don't need the person's details.
+            if s["type"].as_str() == Some("task") {
+                return PlainStep { subject: None, body: String::new() };
+            }
             let key = if i == r.step { r.variant } else { "A" };
             let v = if key == "A" { None } else { s["variants"].as_array().and_then(|a| a.iter().find(|x| x["key"].as_str() == Some(key))) };
             let step_subject = s["subject"].as_str();

@@ -1,13 +1,14 @@
 "use client";
 
 import { useId, useMemo, useRef, useState } from "react";
-import { MAX_STEPS, OUTREACH_VARIABLES, stepsProblem, waitLabel, type OutreachFooter, type OutreachVars, type PersonalMessage } from "@climbos/leads/outreach";
+import { MAX_STEPS, MAX_TASK, OUTREACH_VARIABLES, TASK_STEP_KINDS, TASK_STEP_LABEL, isTaskStep, stepsProblem, waitLabel, type OutreachFooter, type TaskStepKind, type OutreachVars, type PersonalMessage } from "@climbos/leads/outreach";
 import { preSendChecks, renderEmail, spintaxProblem, variantsOf, VARIANT_KEYS, type CampaignStep, type Variant, type VariantKey } from "@climbos/outreach";
 import { saveSteps } from "@/app/outreach-campaign-actions";
-import { Button, Card, DropdownMenu, MenuItem, NumberInput, Pill, Select, Switch, segmentItemClass, segmentListClass, segmentActiveClass } from "@/components/ui";
+import { Button, Card, DropdownMenu, MenuItem, NumberInput, Pill, Select, Switch, textareaClass, segmentItemClass, segmentListClass, segmentActiveClass } from "@/components/ui";
 import { SaveStatus, useAutosave } from "@/components/autosave";
 import { VARIABLE_LABEL } from "./merge-tokens";
 import { TokenField, type TokenFieldHandle } from "./token-field";
+import { TemplateMenu, type OutreachTemplate } from "@/components/outreach/template-menu";
 
 export type PreviewPerson = { id: string; label: string; vars: OutreachVars; message: PersonalMessage | null };
 export type VariantResults = Record<number, { key: string; sent: number; replies: number; positive: number }[]>;
@@ -64,7 +65,7 @@ export function SequenceEditor({
   const auto = useAutosave<CampaignStep[]>({
     initial: initial.length ? initial : STARTER,
     delay: 1200,
-    validate: (v) => stepsProblem(v) ?? v.flatMap((s) => [s.subject ?? "", s.body, ...(s.variants ?? []).flatMap((x) => [x.subject ?? "", x.body])]).map(spintaxProblem).find(Boolean) ?? null,
+    validate: (v) => stepsProblem(v) ?? v.filter((s) => !isTaskStep(s)).flatMap((s) => [s.subject ?? "", s.body, ...(s.variants ?? []).flatMap((x) => [x.subject ?? "", x.body])]).map(spintaxProblem).find(Boolean) ?? null,
     save: async (v) => {
       const r = await saveSteps(slug, id, v);
       return r.ok ? { ok: true } : { error: r.error };
@@ -97,6 +98,20 @@ export function SequenceEditor({
     if (readOnly) return;
     const key = lastField.current?.startsWith(`${n}-`) ? lastField.current : `${n}-body`;
     fields.current.get(key)?.insert(tag);
+  };
+  // A template (G25): an email replaces this version's subject (when it has one) and message; a snippet goes where
+  // the person was typing.
+  const applyTemplate = (n: number, k: VariantKey, t: OutreachTemplate) => {
+    if (readOnly) return;
+    if (t.kind === "snippet") return insert(n, t.body);
+    const subject = t.subject?.trim() ? t.subject : null;
+    update(
+      steps.map((s, i) => {
+        if (i !== n) return s;
+        if (k === "A") return { ...s, body: t.body, ...(subject ? { subject } : {}) };
+        return { ...s, variants: (s.variants ?? []).map((v) => (v.key === k ? { ...v, body: t.body, ...(subject ? { subject } : {}) } : v)) };
+      }),
+    );
   };
   const bind = (key: string) => (h: TokenFieldHandle | null) => {
     if (h) fields.current.set(key, h);
@@ -158,9 +173,8 @@ export function SequenceEditor({
           const checks = r && !("missing" in r) ? preSendChecks({ subject: r.subject, body: r.body, first: n === 0, postalAddress: previewFooter.postalAddress, unsubscribeUrl }).filter((c) => c.level === "warn") : [];
           const res = results[n] ?? [];
           const best = res.length > 1 ? res.reduce((x, y) => (y.sent && y.replies / y.sent > (x.sent ? x.replies / x.sent : 0) ? y : x)) : null;
-          return (
-            <div key={n} className="flex flex-col">
-              {n > 0 ? (
+          const wait =
+            n > 0 ? (
                 <div className="flex items-center gap-3 py-2 pl-6">
                   <span aria-hidden className="h-8 w-px bg-line-3" />
                   <div className="flex flex-wrap items-center gap-2 text-ui text-fg-2">
@@ -184,13 +198,31 @@ export function SequenceEditor({
                     <span className="text-xs">({waitLabel(s)}, if they haven&apos;t replied)</span>
                   </div>
                 </div>
-              ) : null}
+            ) : null;
+          if (isTaskStep(s))
+            return (
+              <div key={n} className="flex flex-col">
+                {wait}
+                <TaskStepCard n={n} step={s} readOnly={readOnly} onChange={(next) => update(steps.map((x, i) => (i === n ? next : x)))} onRemove={() => update(steps.filter((_, i) => i !== n))} onBlur={() => void auto.flush()} />
+              </div>
+            );
+          return (
+            <div key={n} className="flex flex-col">
+              {wait}
               <Card className="flex flex-col gap-3 p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h3 className="text-body font-semibold">
                     Step {n + 1}: Email{n === 0 ? ", day 0" : ""}
                   </h3>
                   <div className="flex items-center gap-2">
+                    {!readOnly ? (
+                      <TemplateMenu
+                        slug={slug}
+                        canEdit
+                        current={() => ({ subject: textOf(n, k, "subject") || null, body: textOf(n, k, "body") })}
+                        onInsert={(t) => applyTemplate(n, k, t)}
+                      />
+                    ) : null}
                     {!readOnly ? (
                       <DropdownMenu
                         align="end"
@@ -335,9 +367,14 @@ export function SequenceEditor({
         })}
         {!readOnly && steps.length < MAX_STEPS ? (
           <div className="pl-6 pt-3">
-            <Button type="button" variant="secondary" onClick={() => update([...steps, { body: "Hi {{first_name|there}}, just checking this reached you.", delay_days: 3 }])}>
-              Add a follow-up
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" variant="secondary" onClick={() => update([...steps, { body: "Hi {{first_name|there}}, just checking this reached you.", delay_days: 3 }])}>
+                Add a follow-up email
+              </Button>
+              <Button type="button" variant="ghost" onClick={() => update([...steps, { type: "task", task: "linkedin_visit", body: "Look at their profile and connect if it fits.", delay_days: 2 }])}>
+                Add a task
+              </Button>
+            </div>
           </div>
         ) : null}
       </div>
@@ -356,7 +393,13 @@ export function SequenceEditor({
                 {n > 0 ? `, ${waitLabel(steps[n] ?? {})} later` : ""}
                 {variantsOf(steps[n]!).length > 1 ? `, version ${variantOf(n)}` : ""}
               </p>
-              {"missing" in r ? (
+              {isTaskStep(steps[n]) ? (
+                <div className="rounded-chip bg-surface-2 p-3">
+                  <p className="text-ui font-medium">Task: {TASK_STEP_LABEL[steps[n]!.task ?? "other"]}</p>
+                  <p className="mt-1 whitespace-pre-wrap text-ui text-fg">{steps[n]!.body}</p>
+                  <p className="mt-1 text-xs text-fg-2">Shows in My tasks for the person&apos;s owner. The next step waits until it&apos;s done.</p>
+                </div>
+              ) : "missing" in r ? (
                 <p className="text-xs text-red">
                   {person ? `${person.label} has no ${r.missing.map((m) => VARIABLE_LABEL[m]?.toLowerCase() ?? m).join(", ")}.` : `No ${r.missing.map((m) => VARIABLE_LABEL[m]?.toLowerCase() ?? m).join(", ")} to fill in.`} Click that field in the email to add a fallback, like “there”.
                 </p>
@@ -372,5 +415,47 @@ export function SequenceEditor({
         </Card>
       </aside>
     </div>
+  );
+}
+
+/**
+ * A task step (G24): someone on the team does it by hand, climbOS never does. When it's due, the person's owner gets
+ * a task in My tasks; marking it done moves the person on to the next step.
+ */
+function TaskStepCard({ n, step, readOnly, onChange, onRemove, onBlur }: { n: number; step: CampaignStep; readOnly: boolean; onChange: (s: CampaignStep) => void; onRemove: () => void; onBlur: () => void }) {
+  const uid = useId();
+  return (
+    <Card className="flex flex-col gap-3 p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-body font-semibold">Step {n + 1}: Task</h3>
+        {!readOnly ? (
+          <Button type="button" variant="ghost" size="sm" onClick={onRemove}>
+            Remove step
+          </Button>
+        ) : null}
+      </div>
+      <Select
+        aria-label={`What step ${n + 1} is`}
+        value={step.task ?? "other"}
+        disabled={readOnly}
+        onValueChange={(v) => onChange({ ...step, task: v as TaskStepKind })}
+        options={TASK_STEP_KINDS.map((k) => ({ value: k, label: TASK_STEP_LABEL[k] }))}
+      />
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor={`${uid}-what`} className="text-ui font-medium">
+          What to do
+        </label>
+        <textarea
+          id={`${uid}-what`}
+          className={textareaClass}
+          value={step.body}
+          disabled={readOnly}
+          maxLength={MAX_TASK}
+          onChange={(e) => onChange({ ...step, body: e.target.value })}
+          onBlur={onBlur}
+        />
+        <span className="text-xs text-fg-2">A task for the person&apos;s owner when it&apos;s due. climbOS doesn&apos;t visit, message or call anyone itself.</span>
+      </div>
+    </Card>
   );
 }

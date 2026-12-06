@@ -103,6 +103,10 @@ fn messages() -> Vec<(&'static str, String)> {
 }
 
 fn gmail(history_status: u16) -> Arc<FakeHttp> {
+    gmail_of(history_status, messages)
+}
+
+fn gmail_of(history_status: u16, messages: fn() -> Vec<(&'static str, String)>) -> Arc<FakeHttp> {
     FakeHttp::new(move |r: &HttpRequest| {
         let ok = |body: Value| Ok(HttpResponse { status: 200, headers: vec![("content-type".into(), "application/json".into())], body: body.to_string().into_bytes() });
         if r.url == "https://oauth2.googleapis.com/token" {
@@ -185,6 +189,42 @@ fn sync_files_replies_bounces_and_warmup_mail_and_skips_the_rest() {
         let again = run(&ctx, &s.mailbox, None).await;
         assert_eq!((again.replies, again.bounces), (0, 0));
         assert_eq!(kit.owner("select count(*)::int as n from public.outreach_messages where workspace_id = $1 and direction = 'in'", &[json!(s.ws)]).await[0]["n"], 2);
+    });
+}
+
+fn away_message() -> Vec<(&'static str, String)> {
+    vec![(
+        "m-reply",
+        "From: Bob <bob@example.test>\r\nTo: ada@acme.test\r\nSubject: Automatic reply: Quick question\r\nMessage-ID: <away-1@example.test>\r\nIn-Reply-To: <out-bob@acme.test>\r\nAuto-Submitted: auto-replied\r\nDate: Tue, 01 Dec 2026 14:00:00 +0000\r\nContent-Type: text/plain\r\n\r\nThanks for your email. I'm out of the office and back on Monday 14 December.\r\n".into(),
+    )]
+}
+
+/// Out-of-office replies pause until the person is back (G22): the next email waits until the day after the return
+/// date, and "stop on automatic replies" doesn't stop them for good.
+#[test]
+fn an_away_reply_pauses_the_sequence_until_the_person_is_back() {
+    let Some(kit) = Kit::start() else { return };
+    tauri::async_runtime::block_on(async {
+        clear_token_cache();
+        let s = seed(&kit).await;
+        kit.owner_script(&format!(
+            "set session_replication_role = replica; update public.outreach_batches set settings = '{{\"stop_on_auto_reply\": true}}'::jsonb where workspace_id = '{}'; reset session_replication_role;",
+            s.ws
+        ))
+        .await;
+        kit.owner("update public.outreach_items set next_send_at = '2026-12-03T09:00:00Z' where id = $1", &[json!(s.item)]).await;
+        let http = gmail_of(200, away_message);
+        let key = crate::tasks::crypto::b64(&KEY);
+        let (ctx, _) = kit.ctx("outreach_sync", http.clone(), &[("CONNECTIONS_KEY", &key), ("GOOGLE_CLIENT_ID", "id"), ("GOOGLE_CLIENT_SECRET", "secret")]);
+        run(&ctx, &s.mailbox, None).await;
+        let item = kit
+            .owner("select status, next_send_at = '2026-12-15T00:00:00Z' as resumes, away_until::text from public.outreach_items where id = $1", &[json!(s.item)])
+            .await;
+        assert_eq!(item[0]["status"], "emailed", "paused, not stopped");
+        assert_eq!(item[0]["resumes"], true);
+        assert_eq!(item[0]["away_until"], "2026-12-14");
+        let thread = kit.owner("select label from public.outreach_threads where id = $1", &[json!(s.thread)]).await;
+        assert_eq!(thread[0]["label"], "out_of_office");
     });
 }
 

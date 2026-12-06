@@ -152,7 +152,7 @@ pub(crate) async fn tick(ctx: &TaskCtx, now: i64, limit: usize) -> Result<Value,
                        select 1 from public.outreach_batches b
                        where b.engine = 'v2' and b.status in ('approved', 'sending') and b.paused_at is null and m.id = any (b.mailbox_ids)
                          and exists (select 1 from public.outreach_items i where i.batch_id = b.id and i.send_token is null and (
-                           (i.status = 'queued' and (i.send_after is null or i.send_after <= $1))
+                           (i.status = 'queued' and not i.pending_approval and (i.send_after is null or i.send_after <= $1))
                            or (i.status = 'emailed' and (i.mailbox_id = m.id or i.mailbox_id is null) and i.next_send_at <= $1)
                            or (i.sub_next_at <= $1 and i.mailbox_id = m.id))))))
              order by coalesce(m.next_send_at, m.created_at)

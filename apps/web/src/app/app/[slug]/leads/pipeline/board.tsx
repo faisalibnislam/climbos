@@ -7,7 +7,8 @@ import { DropdownMenu, Select, buttonClass } from "@/components/ui";
 import { MoreGlyph } from "../toolbar";
 import { MarkDialog, MarkMenuItems, OwnerCell, useMarksCtx } from "@/components/leads/lead-marks";
 import { ownerName } from "@/lib/lead-marks";
-import { STAGES, money, stageLabel } from "./stages";
+import { money, stageName, type PipelineStage } from "./stages";
+import { LostReasonDialog, type LostAnswer } from "./lost-reason";
 
 export type BoardDeal = { id: string; title: string; stage: string; value_cents: number; currency: string; company: string | null; next_step: string | null; created_at: string; assignee?: string | null };
 export type StageTotal = { stage: string; currency: string; deals: number; value_cents: number };
@@ -35,8 +36,11 @@ export function Board({
   canEdit,
   expanded,
   base,
+  stages,
 }: {
   slug: string;
+  /** The workspace's stages in board order (G13). */
+  stages: PipelineStage[];
   deals: BoardDeal[];
   totals: StageTotal[];
   canEdit: boolean;
@@ -53,14 +57,19 @@ export function Board({
   const marks = useMarksCtx();
   const [owning, setOwning] = useState<BoardDeal | null>(null);
 
+  // Moving to Lost asks why first (G13).
+  const [losing, setLosing] = useState<BoardDeal | null>(null);
+  const save = (deal: BoardDeal, stage: string, lost?: LostAnswer) =>
+    start(async () => {
+      move({ id: deal.id, stage });
+      const r = await moveDealStage(slug, deal.id, stage, lost);
+      setMessage(r.error ?? `Moved ${deal.title} to ${stageName(stages, stage)}.`);
+    });
   const moveTo = (id: string, stage: string) => {
     const deal = shown.find((d) => d.id === id);
     if (!deal || deal.stage === stage) return;
-    start(async () => {
-      move({ id, stage });
-      const r = await moveDealStage(slug, id, stage);
-      setMessage(r.error ?? `Moved ${deal.title} to ${stageLabel(stage)}.`);
-    });
+    if (stage === "lost") return setLosing(deal);
+    save(deal, stage);
   };
 
   const onDrop = (e: DragEvent, stage: string) => {
@@ -102,14 +111,14 @@ export function Board({
         {message}
       </p>
       <div className="scroll-fade-x -mx-gutter flex flex-col gap-3 px-gutter pb-2 [--fade-right:24px] md:flex-row md:overflow-x-auto md:[scrollbar-width:thin]">
-        {STAGES.map((s) => {
+        {stages.map((s) => {
           const col = shown.filter((d) => d.stage === s.key);
           const { count, value } = columnTotals(s.key);
           const hidden = Math.max(0, count - col.length);
           return (
             <section
               key={s.key}
-              aria-label={`${s.label}, ${count} ${count === 1 ? "deal" : "deals"}`}
+              aria-label={`${s.name}, ${count} ${count === 1 ? "deal" : "deals"}`}
               onDragOver={
                 canEdit
                   ? (e) => {
@@ -131,7 +140,7 @@ export function Board({
             >
               <header className="flex items-baseline justify-between gap-2 px-1.5 py-1">
                 <h2 className="text-ui font-medium">
-                  {s.label} <span className="tnum text-meta font-normal text-fg-2">{count.toLocaleString("en-GB")}</span>
+                  {s.name} <span className="tnum text-meta font-normal text-fg-2">{count.toLocaleString("en-GB")}</span>
                 </h2>
                 <span className="tnum truncate text-meta text-fg-2">{value}</span>
               </header>
@@ -189,7 +198,7 @@ export function Board({
                         value={d.stage}
                         aria-label={`Move ${d.title} to a stage`}
                         onValueChange={(v) => moveTo(d.id, v)}
-                        options={STAGES.map((o) => ({ value: o.key, label: o.label }))}
+                        options={stages.map((o) => ({ value: o.key, label: o.name }))}
                         className="min-w-0 flex-1"
                       />
                     </div>
@@ -212,6 +221,15 @@ export function Board({
           );
         })}
       </div>
+      <LostReasonDialog
+        open={!!losing}
+        title={losing?.title ?? "the deal"}
+        onCancel={() => setLosing(null)}
+        onAnswer={(a) => {
+          if (losing) save(losing, "lost", a);
+          setLosing(null);
+        }}
+      />
       {owning ? (
         <MarkDialog mode="owner" target={{ kind: "deal", ids: [owning.id] }} name={owning.title} current={{ owner: owning.assignee ?? null }} open onOpenChange={(o) => !o && setOwning(null)} />
       ) : null}

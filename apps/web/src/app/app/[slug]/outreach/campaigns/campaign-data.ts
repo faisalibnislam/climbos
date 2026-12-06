@@ -19,6 +19,9 @@ export type CampaignRow = {
   variant_state: Record<string, { winner?: string | null } | undefined>;
   approval_id: string | null;
   approved_at: string | null;
+  /** A running campaign's changes waiting for an Owner or Admin (gap G7); the approved version keeps sending. */
+  revision: { name?: string; steps?: CampaignStep[]; settings?: CampaignSettings } | null;
+  revision_approval_id: string | null;
   created_at: string;
 };
 
@@ -30,7 +33,7 @@ export const loadCampaign = cache(async (slug: string, id: string) => {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("outreach_batches")
-    .select("id, name, status, engine, steps, settings, mailbox_ids, paused_at, last_error, variant_state, approval_id, approved_at, created_at")
+    .select("id, name, status, engine, steps, settings, mailbox_ids, paused_at, last_error, variant_state, approval_id, approved_at, revision, revision_approval_id, created_at")
     .eq("id", id)
     .eq("workspace_id", ws.id)
     .maybeSingle();
@@ -40,5 +43,18 @@ export const loadCampaign = cache(async (slug: string, id: string) => {
   return { ws, campaign: { ...c, steps: Array.isArray(c.steps) ? c.steps : [], settings: c.settings ?? {}, variant_state: c.variant_state ?? {} } };
 });
 
-/** True when the campaign can still be edited (by owners and editors). */
-export const editable = (status: CampaignRow["status"], role: string) => role !== "viewer" && (status === "draft" || status === "pending");
+/** True while the campaign is approved and sending (paused or not). */
+export const isRunning = (status: CampaignRow["status"]) => status === "approved" || status === "sending";
+
+/**
+ * True when the campaign can be changed (by owners and editors): a draft directly, a running campaign as changes
+ * that wait for an Owner or Admin's approval while the approved version keeps sending.
+ */
+export const editable = (status: CampaignRow["status"], role: string) => role !== "viewer" && (status === "draft" || status === "pending" || isRunning(status));
+
+/** What the editors show: the campaign with its pending changes on top. */
+export function withChanges<T extends Pick<CampaignRow, "name" | "steps" | "settings" | "revision">>(c: T): T {
+  const r = c.revision;
+  if (!r) return c;
+  return { ...c, name: r.name ?? c.name, steps: Array.isArray(r.steps) ? r.steps : c.steps, settings: r.settings ?? c.settings };
+}

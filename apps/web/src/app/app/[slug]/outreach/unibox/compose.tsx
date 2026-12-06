@@ -23,6 +23,7 @@ import { ProgressBar } from "@/components/progress";
 import { Button, Checkbox, Field, Select, Tooltip, inputClass, textareaClass, toast, useConfirm } from "@/components/ui";
 import { FileDrop, formatBytes } from "@/components/ui/file-drop";
 import { useSlow } from "@/lib/use-slow";
+import { TemplateMenu, fillMergeFields, insertAtCaret } from "@/components/outreach/template-menu";
 import { Sheet } from "../mailboxes/sheet";
 import type { Attachment } from "./unibox";
 
@@ -286,6 +287,7 @@ export function ComposeForm({
   const [to, setTo] = useState(draft?.to ?? defaultTo);
   const [subject, setSubject] = useState(draft?.subject ?? "");
   const [body, setBody] = useState(draft?.body ?? "");
+  const bodyBox = useRef<HTMLTextAreaElement>(null);
   const [files, setFiles] = useState<Attachment[]>(draft?.files ?? []);
   const thread = useRef<string | null>(draft?.thread ?? null);
   // The same id for rendering (the ref is for the save callbacks, which can run before a re-render).
@@ -358,8 +360,20 @@ export function ComposeForm({
       <Field label="Subject">
         <input id={ids.subject} value={subject} onChange={(e) => change({ subject: e.target.value })} maxLength={400} className={inputClass} />
       </Field>
+      <div className="-mb-2 flex justify-end">
+        <TemplateMenu
+          slug={slug}
+          canEdit
+          current={() => ({ subject: subject || null, body })}
+          onInsert={(tpl) => {
+            const text = fillMergeFields(tpl.body, {});
+            if (tpl.kind === "email") change({ body: text, ...(tpl.subject?.trim() ? { subject: fillMergeFields(tpl.subject, {}) } : {}) });
+            else change({ body: insertAtCaret(bodyBox.current, body, text) });
+          }}
+        />
+      </div>
       <Field label="Email">
-        <textarea id={ids.body} value={body} onChange={(e) => change({ body: e.target.value })} rows={10} maxLength={10_000} className={`${textareaClass} resize-y`} />
+        <textarea ref={bodyBox} id={ids.body} value={body} onChange={(e) => change({ body: e.target.value })} rows={10} maxLength={10_000} className={`${textareaClass} resize-y`} />
       </Field>
       <FilePicker slug={slug} thread={threadId} ensureThread={ensureThread} files={files} onFiles={setFiles} />
       {sending ? <ProgressBar label="Sending" /> : null}

@@ -35,6 +35,12 @@ const marks = vi.hoisted(() => ({
 }));
 vi.mock("@/app/lead-marks-actions", () => marks);
 vi.mock("@/app/task-actions", () => ({ createTask: vi.fn(), deleteTask: vi.fn(), setTaskDone: vi.fn(), updateTask: vi.fn() }));
+const templates = vi.hoisted(() => ({
+  listTemplates: vi.fn(async () => ({ templates: [{ id: "t1", name: "Thanks", kind: "snippet", subject: null, body: "Thanks {{first_name|there}}, speak soon." }] })),
+  saveTemplate: vi.fn(),
+  deleteTemplate: vi.fn(),
+}));
+vi.mock("@/app/outreach-template-actions", () => templates);
 
 import { ConfirmProvider } from "@/components/ui/confirm";
 import { Unibox, type Counts, type Message, type Thread } from "./unibox";
@@ -174,5 +180,24 @@ describe("Unibox", () => {
     await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Assign" })));
     await act(async () => void fireEvent.click(await screen.findByRole("button", { name: "Me (Ada)" })));
     expect(marks.setOwner).toHaveBeenCalledWith("acme", { kind: "thread", ids: ["a", "b"] }, "u1", "you");
+  });
+});
+
+describe("what a reply label did (G23)", () => {
+  it("offers Mark Not a fit after Not interested, and says a task was made for Wrong person and Not now", async () => {
+    const { LabelNote } = await import("./conversation");
+    marks.setLeadStatus.mockResolvedValue({ ok: "Not a fit", total: 1 } as never);
+    render(<LabelNote slug="acme" label="not_interested" contactId="c-1" canEdit />);
+    expect(screen.getByText(/climbOS stopped their emails/)).toBeTruthy();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Mark Not a fit" })));
+    expect(marks.setLeadStatus).toHaveBeenCalledWith("acme", { kind: "person", ids: ["c-1"] }, "not_a_fit");
+    expect(screen.queryByRole("button", { name: "Mark Not a fit" })).toBeNull();
+    cleanup();
+    render(<LabelNote slug="acme" label="wrong_person" contactId="c-1" canEdit />);
+    expect(screen.getByText(/task to ask who to talk to instead/)).toBeTruthy();
+    expect(screen.queryByRole("button")).toBeNull();
+    cleanup();
+    const { container } = render(<LabelNote slug="acme" label="interested" contactId="c-1" canEdit />);
+    expect(container.textContent).toBe("");
   });
 });

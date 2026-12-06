@@ -63,18 +63,20 @@ const check = <T>(res: { data: T[] | null; error: DbError }, what: string): T[] 
 };
 
 /** The replies hook (see the top of this file): a person's replies, newest first. */
-export async function personReplies(db: Db, workspaceId: string, contactId: string, limit = 50): Promise<PersonReply[]> {
+export async function personReplies(db: Db, workspaceId: string, contactId: string | string[], limit = 50): Promise<PersonReply[]> {
+  const ids = typeof contactId === "string" ? [contactId] : contactId;
+  if (!ids.length) return [];
   const [msgs, items] = await Promise.all([
     db
       .from("outreach_messages")
       .select("id, kind, subject, snippet, body_text, from_address, thread_id, item_id, batch_id, created_at")
       .eq("workspace_id", workspaceId)
-      .eq("contact_id", contactId)
+      .in("contact_id", ids)
       .eq("direction", "in")
       .in("kind", ["reply", "auto_reply"])
       .order("created_at", { ascending: false })
       .limit(limit),
-    db.from("outreach_items").select("id, batch_id, replied_at, reply_excerpt").eq("workspace_id", workspaceId).eq("contact_id", contactId).not("replied_at", "is", null).limit(limit),
+    db.from("outreach_items").select("id, batch_id, replied_at, reply_excerpt").eq("workspace_id", workspaceId).in("contact_id", ids).not("replied_at", "is", null).limit(limit),
   ]);
   type Msg = { id: string; kind: string; subject: string | null; snippet: string | null; body_text: string | null; from_address: string | null; thread_id: string | null; item_id: string | null; batch_id: string | null; created_at: string };
   type Item = { id: string; batch_id: string; replied_at: string; reply_excerpt: string | null };
@@ -89,15 +91,17 @@ export async function personReplies(db: Db, workspaceId: string, contactId: stri
   return [...fromMessages, ...fromItems].sort((a, b) => b.at.localeCompare(a.at)).slice(0, limit);
 }
 
-/** Emails climbOS sent (or tried to send) to the person, newest first. */
-export async function personSentEmails(db: Db, workspaceId: string, contactId: string, limit = 50): Promise<SentEmail[]> {
+/** Emails climbOS sent (or tried to send) to the person (or people), newest first. */
+export async function personSentEmails(db: Db, workspaceId: string, contactId: string | string[], limit = 50): Promise<SentEmail[]> {
+  const ids = typeof contactId === "string" ? [contactId] : contactId;
+  if (!ids.length) return [];
   type Msg = { id: string; kind: string; step: number | null; status: SentEmail["status"]; subject: string | null; to_address: string | null; opened_at: string | null; clicked_at: string | null; bounce: unknown; thread_id: string | null; item_id: string | null; batch_id: string | null; created_at: string };
   const rows = check<Msg>(
     await db
       .from("outreach_messages")
       .select("id, kind, step, status, subject, to_address, opened_at, clicked_at, bounce, thread_id, item_id, batch_id, created_at")
       .eq("workspace_id", workspaceId)
-      .eq("contact_id", contactId)
+      .in("contact_id", ids)
       .eq("direction", "out")
       .neq("kind", "placement")
       .order("created_at", { ascending: false })
@@ -107,7 +111,7 @@ export async function personSentEmails(db: Db, workspaceId: string, contactId: s
   return rows.map((m) => ({ id: m.id, at: m.created_at, subject: m.subject, status: m.status, kind: m.kind, step: m.step, to: m.to_address, openedAt: m.opened_at, clickedAt: m.clicked_at, bounced: !!m.bounce, threadId: m.thread_id, itemId: m.item_id, batchId: m.batch_id }));
 }
 
-const ACTIVITY_COLUMNS = "id, kind, title, details, actor_id, created_at, edited_at";
+export const ACTIVITY_COLUMNS = "id, kind, title, details, actor_id, created_at, edited_at";
 
 /** The person's tasks (open and done), newest first. */
 export async function personTasks(db: Db, workspaceId: string, contactId: string): Promise<TaskRow[]> {
@@ -140,8 +144,8 @@ export async function loadPersonHistory(db: Db, workspaceId: string, contactId: 
 
 // Activity kinds another source already shows (with more detail): a campaign send is its outreach message, a reply
 // is its inbound message. Kept when that message isn't there (older engine, or erased messages).
-const SENT_KINDS = new Set(["outreach.emailed"]);
-const REPLY_KINDS = new Set(["outreach.replied"]);
+export const SENT_KINDS = new Set(["outreach.emailed"]);
+export const REPLY_KINDS = new Set(["outreach.replied"]);
 
 /** Merges a person's history, newest first, without the same event twice. */
 export function buildPersonTimeline(p: { activities: ActivityRow[]; enrichment: EnrichmentRow[]; consents: ConsentRow[]; sent: SentEmail[]; replies: PersonReply[]; tasks?: TaskRow[] }): TimelineEntry[] {

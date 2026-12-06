@@ -17,7 +17,22 @@ export type OutreachVars = Partial<Record<OutreachVariable, string>>;
  * "Re: <first subject>" in the same thread; one with a different subject
  * starts a new thread from the same mailbox.
  */
-export type OutreachStep = { subject?: string; body: string; delay_days?: number; business_days?: boolean };
+export type OutreachStep = { subject?: string; body: string; delay_days?: number; business_days?: boolean; type?: "email" | "task"; task?: TaskStepKind };
+
+/**
+ * A follow-up can be a task instead of an email (G24): someone on the team does it by hand, then marks the task done
+ * and the person moves on. climbOS never does these itself. The step's body says what to do.
+ */
+export const TASK_STEP_KINDS = ["linkedin_visit", "linkedin_message", "call", "other"] as const;
+export type TaskStepKind = (typeof TASK_STEP_KINDS)[number];
+export const TASK_STEP_LABEL: Record<TaskStepKind, string> = {
+  linkedin_visit: "Visit their LinkedIn profile",
+  linkedin_message: "Message them on LinkedIn",
+  call: "Call them",
+  other: "Other task",
+};
+export const MAX_TASK = 1000;
+export const isTaskStep = (s: { type?: string } | null | undefined) => s?.type === "task";
 
 export type OutreachFooter = { senderName: string; postalAddress: string };
 
@@ -59,6 +74,16 @@ export function stepsProblem(steps: unknown): string | null {
   for (const [i, raw] of steps.entries()) {
     const s = (raw ?? {}) as Partial<OutreachStep>;
     const body = typeof s.body === "string" ? s.body : "";
+    if (s.type !== undefined && s.type !== null && s.type !== "email" && s.type !== "task") return "A step is not valid.";
+    if (s.type === "task") {
+      if (i === 0) return "The first step is always an email.";
+      if (!(TASK_STEP_KINDS as readonly string[]).includes(s.task ?? "")) return "Choose what the task is: LinkedIn visit, LinkedIn message, call or other.";
+      if (!body.trim()) return "Say what to do in each task.";
+      if (body.length > MAX_TASK) return "Keep each task under 1,000 characters.";
+      if (((s as { variants?: unknown[] }).variants ?? []).length) return "A task has no versions.";
+      if (!Number.isInteger(s.delay_days) || s.delay_days! < 1 || s.delay_days! > 30) return "Follow-ups wait 1 to 30 days.";
+      continue;
+    }
     if (!body.trim()) return "Every email needs a message.";
     if (body.length > MAX_BODY) return "Keep each email under 5,000 characters.";
     if (s.subject !== undefined && s.subject !== null && typeof s.subject !== "string") return "A subject is not valid.";
@@ -143,10 +168,11 @@ export function composeEmails(
   // written by create_outreach_batch, migration 20261129320000).
   const notice = (vars as Record<string, unknown>).notice;
   const told = typeof notice === "string" && notice.trim() ? `\n\n${notice.trim().slice(0, 600)}` : "";
-  const bodies = steps.map((s, i) => `${take(s.body).trim()}\n\n--\n${sign}${i === 0 ? told : ""}${optOut}`);
+  // A task step (G24) isn't sent, so its instructions don't need the person's details.
+  const bodies = steps.map((s, i) => `${take(isTaskStep(s) ? "" : s.body).trim()}\n\n--\n${sign}${i === 0 ? told : ""}${optOut}`);
   const subjects = steps.map((s, i) => {
     if (i === 0) return subject;
-    const own = take(s.subject ?? "").replace(/\s+/g, " ").trim();
+    const own = take(isTaskStep(s) ? "" : (s.subject ?? "")).replace(/\s+/g, " ").trim();
     return own || replySubject(subject);
   });
   const threaded = subjects.map((s, i) => i === 0 || baseSubject(s) === baseSubject(subject));

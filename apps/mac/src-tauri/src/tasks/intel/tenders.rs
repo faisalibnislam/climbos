@@ -671,7 +671,7 @@ async fn load_workspaces(q: &Tx) -> Result<Vec<Workspace>, DbError> {
                 "select c.id, c.name, c.facts -> 'legal_name' ->> 'value' as legal
          from public.companies c
          where c.workspace_id = $1 and (
-           exists (select 1 from public.deals d where d.company_id = c.id and d.workspace_id = c.workspace_id and d.stage in ('lead', 'qualified', 'booked'))
+           exists (select 1 from public.deals d where d.company_id = c.id and d.workspace_id = c.workspace_id and d.stage not in ('won', 'lost'))
            or exists (select 1 from public.lead_list_members m where m.company_id = c.id and m.workspace_id = c.workspace_id)
            or c.intent_score >= 30)
          limit 5000",

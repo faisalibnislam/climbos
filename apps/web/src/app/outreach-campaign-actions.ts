@@ -30,6 +30,52 @@ async function editor(slug: string): Promise<{ error: string } | { ws: Ws }> {
   return { ws };
 }
 
+type Supa = Awaited<ReturnType<typeof createClient>>;
+type Live = { status: string; settings: Record<string, unknown>; revision: { settings?: Record<string, unknown> } | null };
+
+/** The campaign's status and settings (with any pending changes), to tell a draft from a running campaign. */
+async function campaignState(supabase: Supa, ws: string, id: string): Promise<Live | null> {
+  const { data } = await supabase.from("outreach_batches").select("status, settings, revision").eq("id", id).eq("workspace_id", ws).maybeSingle();
+  return (data as Live | null) ?? null;
+}
+
+const running = (c: Live | null) => c?.status === "approved" || c?.status === "sending";
+
+/**
+ * A change to a running campaign: saved as part of its pending changes, which go live only once an Owner or Admin
+ * approves them (save_outreach_revision). The approved version keeps sending meanwhile.
+ */
+async function saveRevision(supabase: Supa, id: string, changes: Record<string, unknown>, fallback: string): Promise<ActionResult> {
+  const { error } = await supabase.rpc("save_outreach_revision", { b: id, changes });
+  if (error) return { error: userMessage(error, fallback) };
+  refresh();
+  return { ok: true };
+}
+
+/** Asks an Owner or Admin to approve a running campaign's pending changes and new people. */
+export async function requestCampaignChanges(slug: string, id: string): Promise<ActionResult> {
+  const r = await editor(slug);
+  if ("error" in r) return { error: r.error };
+  if (!UUID.test(id)) return { error: "Campaign not found." };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("request_outreach_revision", { b: id });
+  if (error) return { error: userMessage(error, "We couldn't ask for approval.") };
+  refresh();
+  return { ok: true };
+}
+
+/** Drops a running campaign's pending changes and the people waiting to be approved. */
+export async function discardCampaignChanges(slug: string, id: string): Promise<ActionResult> {
+  const r = await editor(slug);
+  if ("error" in r) return { error: r.error };
+  if (!UUID.test(id)) return { error: "Campaign not found." };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("discard_outreach_revision", { b: id });
+  if (error) return { error: userMessage(error, "We couldn't discard the changes.") };
+  refresh();
+  return { ok: true };
+}
+
 /** Starts an empty campaign and opens it. */
 export async function createCampaign(_: FormState, fd: FormData): Promise<FormState> {
   const slug = str(fd, "slug", 100);
@@ -65,6 +111,7 @@ export async function renameCampaign(slug: string, id: string, name: string): Pr
   const clean = name.replace(/\s+/g, " ").trim();
   if (!clean || clean.length > 120) return { error: "Give the campaign a name (under 120 characters)." };
   const supabase = await createClient();
+  if (running(await campaignState(supabase, r.ws.id, id))) return saveRevision(supabase, id, { name: clean }, "We couldn't rename the campaign.");
   const { data, error } = await supabase.from("outreach_batches").update({ name: clean }).eq("id", id).eq("workspace_id", r.ws.id).select("id");
   if (error) return { error: userMessage(error, "We couldn't rename the campaign.") };
   if (!data?.length) return { error: "This campaign was approved, so its name can't change." };
@@ -85,6 +132,7 @@ export async function saveSteps(slug: string, id: string, steps: CampaignStep[])
     }
   }
   const supabase = await createClient();
+  if (running(await campaignState(supabase, r.ws.id, id))) return saveRevision(supabase, id, { steps }, "We couldn't save the emails.");
   const { data, error } = await supabase.from("outreach_batches").update({ steps }).eq("id", id).eq("workspace_id", r.ws.id).select("id");
   if (error) return { error: userMessage(error, "We couldn't save the emails.") };
   if (!data?.length) return { error: "This campaign was approved, so its emails can't change." };
@@ -98,12 +146,14 @@ export async function saveSettings(slug: string, id: string, patch: { [K in keyo
   if ("error" in r) return { error: r.error };
   if (!UUID.test(id)) return { error: "Campaign not found." };
   const supabase = await createClient();
-  const { data: row } = await supabase.from("outreach_batches").select("settings").eq("id", id).eq("workspace_id", r.ws.id).maybeSingle();
+  const row = await campaignState(supabase, r.ws.id, id);
   if (!row) return { error: "Campaign not found." };
-  const next: Record<string, unknown> = { ...((row.settings ?? {}) as Record<string, unknown>), ...patch };
+  const live = running(row);
+  const next: Record<string, unknown> = { ...((live ? (row.revision?.settings ?? row.settings) : row.settings) ?? {}), ...patch };
   for (const [k, v] of Object.entries(next)) if (v === undefined || v === null) delete next[k];
   const problem = settingsProblem(next);
   if (problem) return { error: problem };
+  if (live) return saveRevision(supabase, id, { settings: next }, "We couldn't save the settings.");
   const { data, error } = await supabase.from("outreach_batches").update({ settings: next }).eq("id", id).eq("workspace_id", r.ws.id).select("id");
   if (error) return { error: userMessage(error, "We couldn't save the settings.") };
   if (!data?.length) return { error: "This campaign was approved, so its settings can't change." };
@@ -204,11 +254,14 @@ export async function addPeople(_: FormState, fd: FormData): Promise<FormState> 
   const source = UUID.test(list) ? { list_id: list } : companies.length ? { company_ids: companies } : people.length ? { contact_ids: people } : null;
   if (!source) return { error: "Pick a lead list." };
   const supabase = await createClient();
+  const live = running(await campaignState(supabase, r.ws.id, id));
   const { data, error } = await supabase.rpc("add_outreach_people", { b: id, source_in: source, verified_only: fd.get("verified_only") === "on" });
   if (error) return { error: userMessage(error, "We couldn't add those people.") };
   const res = (data ?? {}) as { added?: number; skipped?: number; company_removed?: number; not_a_fit?: number };
   refresh();
-  return addPeopleResult(res);
+  const out = addPeopleResult(res);
+  // In a running campaign they wait for an Owner or Admin to approve them.
+  return live && out?.ok ? { ok: `${out.ok} They get emails once an Owner or Admin approves them.` } : out;
 }
 
 /** What adding people says: how many were added, and why the rest were left out. */

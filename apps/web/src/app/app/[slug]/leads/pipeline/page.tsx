@@ -12,7 +12,9 @@ import { PageSkeleton } from "../../page-header";
 import { currencySymbol, workspaceCurrency } from "../currency";
 import { AddDealDialog } from "./add-deal-form";
 import { Board, type BoardDeal, type StageTotal } from "./board";
-import { STAGES } from "./stages";
+import { loadStages } from "./stages-data";
+import { StagesEditor } from "./stages-editor";
+import { buttonClass } from "@/components/ui";
 import { LinkMenu } from "../toolbar";
 import { MarksProvider } from "@/components/leads/lead-marks";
 import { loadMarks } from "@/lib/lead-marks-data";
@@ -39,7 +41,8 @@ async function PipelineContent({ params, searchParams }: { params: Promise<{ slu
   if (!ws) notFound();
   const supabase = await createClient();
   const canEdit = ws.role !== "viewer";
-  const expand = STAGES.some((s) => s.key === param(sp, "stage")) ? param(sp, "stage") : null;
+  const stages = await loadStages(supabase, ws.id);
+  const expand = stages.some((s) => s.key === param(sp, "stage")) ? param(sp, "stage") : null;
   // The board's cards and its exact counts and values in one round, summed in the database so a
   // column stays right past 1,000 deals (pipeline_board and pipeline_totals, migration 20261201020000).
   // ?owner=: me, none or a teammate (migration 20261226600000).
@@ -81,6 +84,8 @@ async function PipelineContent({ params, searchParams }: { params: Promise<{ slu
   ];
   const ownerMenu = <LinkMenu label={owner ? ownerText(owner, memberNames) : "Owner: anyone"} items={ownerItems} />;
   const symbol = currencySymbol(currency);
+  const counts: Record<string, number> = {};
+  for (const t of totals) counts[t.stage] = (counts[t.stage] ?? 0) + t.deals;
 
   return (
     <PageBody>
@@ -92,7 +97,13 @@ async function PipelineContent({ params, searchParams }: { params: Promise<{ slu
               {ownerMenu}
               <p className="truncate text-meta text-fg-2">Won and lost deals show for {CLOSED_DAYS} days after they close.</p>
             </div>
-            {canEdit ? <AddDealDialog slug={slug} companies={companies} symbol={symbol} /> : null}
+            <div className="flex items-center gap-2">
+              <Link href={`${pipelineBase}/reports`} className={buttonClass("ghost", "sm")}>
+                Reports
+              </Link>
+              {ws.role === "owner" ? <StagesEditor slug={slug} stages={stages} counts={counts} /> : null}
+              {canEdit ? <AddDealDialog slug={slug} companies={companies} symbol={symbol} /> : null}
+            </div>
           </div>
           <Board
             slug={slug}
@@ -101,6 +112,7 @@ async function PipelineContent({ params, searchParams }: { params: Promise<{ slu
             canEdit={canEdit}
             expanded={expand}
             base={base}
+            stages={stages}
           />
         </>
       ) : (

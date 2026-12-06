@@ -215,6 +215,123 @@ fn a_held_person_gets_no_email() {
     });
 }
 
+/// An approved campaign takes new people (20261227200000_campaign_changes.sql, gap G7): someone waiting for approval
+/// gets no email, while the approved people go on (the approval still matches: waiting people aren't in its hash).
+#[test]
+fn a_person_waiting_for_approval_gets_no_email() {
+    let Some(kit) = Kit::start() else { return };
+    tauri::async_runtime::block_on(async {
+        clear_token_cache();
+        let s = seed(&kit, "waiting", None, every_day()).await;
+        let (contact, item) = (id(), id());
+        kit.owner_script(&format!(
+            "insert into public.contacts (id, workspace_id, email, email_status) values ('{contact}', '{}', 'cy@example.test', 'valid');
+             insert into public.outreach_items (id, workspace_id, batch_id, contact_id, email, status, vars, created_at)
+               values ('{item}', '{}', '{}', '{contact}', 'cy@example.test', 'queued', '{{}}', now() - interval '1 day');",
+            s.ws, s.ws, s.batch
+        ))
+        .await;
+        let w = kit.owner("select pending_approval from public.outreach_items where id = $1::uuid", &[json!(item)]).await;
+        assert_eq!(w[0]["pending_approval"], json!(true), "added after approval, so it waits");
+        let http = gmail(200);
+        let ctx = ctx_for(&kit, http.clone());
+        let out = run(&ctx, &s.mailbox, NOW, Some(links())).await;
+        assert!(matches!(out, Outcome::Sent { what: "first", .. }), "{out:?}");
+        let sent = kit.owner("select email from public.outreach_items where batch_id = $1::uuid and (send_token is not null or status = 'emailed')", &[json!(s.batch)]).await;
+        assert_eq!(sent, vec![json!({ "email": "bob@example.test" })]);
+        replica(&kit, &format!("update public.outreach_mailboxes set next_send_at = null where id = '{}'", s.mailbox)).await;
+        assert_eq!(run(&ctx, &s.mailbox, NOW + 3_600_000, Some(links())).await, Outcome::Idle("nothing due".into()));
+        assert_eq!(sends(&http).len(), 1);
+    });
+}
+
+/// Task steps (20261227200500_task_steps.sql, gap G24): when a "call them" step is due, the person's owner gets a task
+/// and no email goes; once the task is done, the next email follows after its wait.
+#[test]
+fn a_task_step_makes_a_task_and_waits_for_it() {
+    let Some(kit) = Kit::start() else { return };
+    tauri::async_runtime::block_on(async {
+        clear_token_cache();
+        let s = seed(&kit, "tasks", None, every_day()).await;
+        let steps = json!([
+            { "subject": "Quick question for {{company}}", "body": "Hi {{first_name}}." },
+            { "type": "task", "task": "call", "body": "Ask about {{company}}'s busy season.", "delay_days": 1, "business_days": false },
+            { "body": "Following up.", "delay_days": 2, "business_days": false }
+        ])
+        .to_string();
+        let quoted = steps.replace('\'', "''");
+        replica(&kit, &format!(
+            "update public.outreach_batches set steps = '{quoted}'::jsonb where id = '{b}';
+             update public.outreach_batches set approved_hash = public.outreach_batch_hash(id) where id = '{b}';
+             update public.approvals set payload_hash = (select approved_hash from public.outreach_batches where id = '{b}') where id = (select approval_id from public.outreach_batches where id = '{b}')",
+            b = s.batch
+        ))
+        .await;
+        let problem = kit.owner("select public.outreach_steps_problem($1::jsonb) as p", &[json!(serde_json::from_str::<Value>(&steps).unwrap())]).await;
+        assert_eq!(problem[0]["p"], Value::Null);
+        let http = gmail(200);
+        let ctx = ctx_for(&kit, http.clone());
+        let out = run(&ctx, &s.mailbox, NOW, Some(links())).await;
+        assert!(matches!(out, Outcome::Sent { what: "first", .. }), "{out:?}");
+
+        // The call is due: a task, no email.
+        let free = |at: i64| format!("update public.outreach_items set next_send_at = to_timestamp({}) where id = '{}'; update public.outreach_mailboxes set next_send_at = null where id = '{}'", at / 1000, s.item, s.mailbox);
+        replica(&kit, &free(NOW + 86_400_000)).await;
+        assert_eq!(run(&ctx, &s.mailbox, NOW + 86_400_000 + 60_000, Some(links())).await, Outcome::Idle("nothing due".into()));
+        assert_eq!(sends(&http).len(), 1);
+        let t = kit.owner("select id::text, title, source, status, due_at is not null as due, details ->> 'step' as step, position('busy season' in notes) > 0 as says from public.tasks where workspace_id = $1::uuid", &[json!(s.ws)]).await;
+        assert_eq!(t.len(), 1, "{t:?}");
+        assert_eq!(t[0]["title"], "Call bob@example.test");
+        assert_eq!((t[0]["source"].clone(), t[0]["status"].clone(), t[0]["due"].clone(), t[0]["step"].clone(), t[0]["says"].clone()), (json!("outreach"), json!("open"), json!(true), json!("1"), json!(true)));
+        let it = kit.owner("select steps_sent, task_id::text as task, next_send_at from public.outreach_items where id = $1::uuid", &[json!(s.item)]).await;
+        assert_eq!(it[0], json!({ "steps_sent": 1, "task": t[0]["id"], "next_send_at": null }));
+        // Ticking again makes no second task.
+        replica(&kit, &format!("update public.outreach_mailboxes set next_send_at = null where id = '{}'", s.mailbox)).await;
+        run(&ctx, &s.mailbox, NOW + 86_400_000 + 120_000, Some(links())).await;
+        assert_eq!(kit.owner("select count(*)::int as n from public.tasks where workspace_id = $1::uuid", &[json!(s.ws)]).await[0]["n"], 1);
+
+        // Done: the next email two days later.
+        kit.owner("update public.tasks set status = 'done', done_at = now() where id = $1::uuid", &[t[0]["id"].clone()]).await;
+        let it = kit.owner("select steps_sent, task_id, next_send_at is not null as next from public.outreach_items where id = $1::uuid", &[json!(s.item)]).await;
+        assert_eq!(it[0], json!({ "steps_sent": 2, "task_id": null, "next": true }));
+        // The fake Gmail answers every send with the same id.
+        replica(&kit, &format!("{}; update public.outreach_messages set provider_message_id = 'g-0' where item_id = '{}'", free(NOW + 3 * 86_400_000), s.item)).await;
+        let out = run(&ctx, &s.mailbox, NOW + 3 * 86_400_000 + 60_000, Some(links())).await;
+        assert!(matches!(out, Outcome::Sent { .. }), "{out:?}");
+        assert!(sent_mime(&http).contains("Following up."));
+    });
+}
+
+/// The campaign's daily limit, now counted for every campaign in one query (G29): once a campaign has sent its first
+/// emails for the day, the next person waits for tomorrow.
+#[test]
+fn a_campaigns_daily_limit_holds_the_next_first_email() {
+    let Some(kit) = Kit::start() else { return };
+    tauri::async_runtime::block_on(async {
+        clear_token_cache();
+        let mut settings = every_day();
+        settings["daily_limit"] = json!(1);
+        let s = seed(&kit, "limit", None, settings).await;
+        let (contact, item) = (id(), id());
+        replica(&kit, &format!(
+            "insert into public.contacts (id, workspace_id, email, email_status) values ('{contact}', '{ws}', 'cy@other-co.test', 'valid');
+             insert into public.outreach_items (id, workspace_id, batch_id, contact_id, email, status, vars) values ('{item}', '{ws}', '{b}', '{contact}', 'cy@other-co.test', 'queued', '{{\"first_name\": \"Cy\", \"company\": \"Other\"}}');
+             update public.outreach_batches set approved_hash = public.outreach_batch_hash(id) where id = '{b}';
+             update public.approvals set payload_hash = (select approved_hash from public.outreach_batches where id = '{b}') where id = (select approval_id from public.outreach_batches where id = '{b}');",
+            ws = s.ws, b = s.batch
+        ))
+        .await;
+        let http = gmail(200);
+        let ctx = ctx_for(&kit, http.clone());
+        let out = run(&ctx, &s.mailbox, NOW, Some(links())).await;
+        assert!(matches!(out, Outcome::Sent { what: "first", .. }), "{out:?}");
+        replica(&kit, &format!("update public.outreach_mailboxes set next_send_at = null where id = '{}'", s.mailbox)).await;
+        let out = run(&ctx, &s.mailbox, NOW + 3_600_000, Some(links())).await;
+        assert!(!matches!(out, Outcome::Sent { .. }), "{out:?}");
+        assert_eq!(sends(&http).len(), 1);
+    });
+}
+
 #[test]
 fn never_sends_without_a_matching_approval_and_keeps_unknown_sends() {
     let Some(kit) = Kit::start() else { return };

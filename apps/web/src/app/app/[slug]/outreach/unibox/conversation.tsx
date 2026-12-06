@@ -3,12 +3,14 @@
 import { RecordMarks } from "@/components/leads/lead-marks";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useId, useState, useTransition } from "react";
+import { useId, useRef, useState, useTransition } from "react";
 import { saveDraft, sendReply, setThreadLabel, updateThread } from "@/app/outreach-inbox-actions";
+import { setLeadStatus } from "@/app/lead-marks-actions";
 import { SaveStatus, useAutosave } from "@/components/autosave";
 import { IconChevronDown, IconChevronLeft, IconSpark } from "@/components/icons";
 import { Button, DateTimePicker, DropdownMenu, MenuItem, MenuSeparator, Pill, Tooltip, textareaClass, toast } from "@/components/ui";
 import { TaskDialog } from "@/components/leads/tasks";
+import { TemplateMenu, fillMergeFields, insertAtCaret } from "@/components/outreach/template-menu";
 import { CreateDealSheet, FileChip, FilePicker, ForwardSheet } from "./compose";
 import { when, type Attachment, type LabelOption, type Message, type Thread } from "./unibox";
 
@@ -217,6 +219,7 @@ export function Conversation({
       </header>
 
       {optedOut ? <p className="mx-4 mt-3 rounded-card bg-surface-2 px-3 py-2 text-ui text-fg-2 sm:mx-5">They asked to stop. climbOS stopped all email to them and won&apos;t contact them again.</p> : null}
+      <LabelNote slug={slug} label={t.label} contactId={t.contact?.id ?? null} canEdit={canEdit} />
       {t.remind_at ? <p className="mx-4 mt-3 text-xs text-fg-2 sm:mx-5">Reminder set for {when(t.remind_at)}.</p> : null}
 
       <ol className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-4 sm:px-5" aria-label="Messages">
@@ -325,6 +328,7 @@ function MessageCard({ m, slug, canForward, canEdit, onForward }: { m: Message; 
 function Composer({ slug, thread: t, canSend, draftFiles, disabled, reason }: { slug: string; thread: Thread; canSend: boolean; draftFiles: Attachment[]; disabled: boolean; reason: string | null }) {
   const id = useId();
   const [body, setBody] = useState(t.draft_body ?? "");
+  const box = useRef<HTMLTextAreaElement>(null);
   const [files, setFiles] = useState<Attachment[]>(draftFiles);
   const [ai, setAi] = useState(t.draft_source === "ai");
   // One key per draft: a double click (or a retry after a timeout) sends one email.
@@ -363,9 +367,27 @@ function Composer({ slug, thread: t, canSend, draftFiles, disabled, reason }: { 
             "Your reply"
           )}
         </label>
-        <SaveStatus state={auto.state} onRetry={() => void auto.retry()} />
+        <span className="flex items-center gap-1">
+          {!disabled ? (
+            <TemplateMenu
+              slug={slug}
+              canEdit
+              withSubject={false}
+              current={() => ({ subject: null, body })}
+              onInsert={(tpl) => {
+                const name = t.contact?.full_name ?? t.counterpart_name ?? "";
+                const text = fillMergeFields(tpl.body, { first_name: name.split(/\s+/)[0], full_name: name, company: t.contact?.company?.name });
+                const next = insertAtCaret(box.current, body, text);
+                setBody(next);
+                auto.change(next);
+              }}
+            />
+          ) : null}
+          <SaveStatus state={auto.state} onRetry={() => void auto.retry()} />
+        </span>
       </div>
       <textarea
+        ref={box}
         id={id}
         value={body}
         rows={4}
@@ -392,5 +414,42 @@ function Composer({ slug, thread: t, canSend, draftFiles, disabled, reason }: { 
         )}
       </div>
     </form>
+  );
+}
+
+/**
+ * What climbOS did for a reply label (gap G23): Not interested stopped the emails and offers Not a fit (not set by
+ * itself, as the label may be the AI's); Wrong person and Not now made a task in My tasks.
+ */
+export function LabelNote({ slug, label, contactId, canEdit }: { slug: string; label: string | null; contactId: string | null; canEdit: boolean }) {
+  const [pending, start] = useTransition();
+  const [marked, setMarked] = useState(false);
+  const note =
+    label === "not_interested"
+      ? "Not interested: climbOS stopped their emails from this campaign."
+      : label === "wrong_person"
+        ? "Wrong person: climbOS stopped their emails and added a task to ask who to talk to instead."
+        : label === "not_now"
+          ? "Not now: climbOS stopped their emails and added a task to follow up in 60 days."
+          : null;
+  if (!note) return null;
+  const markNotAFit = () =>
+    start(async () => {
+      const r = await setLeadStatus(slug, { kind: "person", ids: [contactId!] }, "not_a_fit");
+      if ("error" in r && r.error) toast(r.error, { tone: "error" });
+      else {
+        setMarked(true);
+        toast("Marked Not a fit", { tone: "success" });
+      }
+    });
+  return (
+    <div className="mx-4 mt-3 flex flex-wrap items-center justify-between gap-2 rounded-card bg-surface-2 px-3 py-2 text-ui text-fg-2 sm:mx-5">
+      <p>{note}</p>
+      {label === "not_interested" && contactId && canEdit && !marked ? (
+        <Button size="sm" variant="secondary" onClick={markNotAFit} pending={pending} disabled={pending}>
+          Mark Not a fit
+        </Button>
+      ) : null}
+    </div>
   );
 }

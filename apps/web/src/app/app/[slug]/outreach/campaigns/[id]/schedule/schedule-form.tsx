@@ -35,6 +35,7 @@ export function ScheduleForm({
   zones,
   businessZone,
   readOnly,
+  mailboxesLocked = false,
 }: {
   slug: string;
   id: string;
@@ -44,6 +45,8 @@ export function ScheduleForm({
   zones: ComboboxOption[];
   businessZone: string | null;
   readOnly: boolean;
+  /** A running campaign keeps the mailboxes it was approved with. */
+  mailboxesLocked?: boolean;
 }) {
   const initial: Schedule = { days: [1, 2, 3, 4, 5], start_minute: 540, end_minute: 1020, time_zone: businessZone, recipient_time: true, ...(settings.schedule ?? {}) };
   const [sched, setSched] = useState<Schedule>(initial);
@@ -165,7 +168,7 @@ export function ScheduleForm({
           <>
             <Switch
               checked={all}
-              disabled={readOnly}
+              disabled={readOnly || mailboxesLocked}
               onCheckedChange={(v) => {
                 const next = v ? null : mailboxes.map((m) => m.id);
                 setPicked(next);
@@ -181,13 +184,14 @@ export function ScheduleForm({
                     label={m.address}
                     description={`${m.provider === "gmail" ? "Gmail" : "Outlook"}, up to ${m.daily_limit} a day${m.status !== "active" ? ` (${m.status === "paused" ? "paused" : m.status === "warming" ? "warming up" : "needs you to sign in again"})` : ""}`}
                     checked={all || picked!.includes(m.id)}
-                    disabled={readOnly || all}
+                    disabled={readOnly || mailboxesLocked || all}
                     onCheckedChange={(on) => toggleBox(m.id, on)}
                   />
                 </li>
               ))}
             </ul>
             <p className="tnum text-xs text-fg-2">Together up to about {perDay.toLocaleString("en-GB")} emails a day.</p>
+            {mailboxesLocked ? <p className="text-xs text-fg-2">The mailboxes stay as approved while the campaign runs.</p> : null}
             {boxAuto.state.status === "invalid" ? <p role="alert" className="text-xs text-red">{boxAuto.state.message}</p> : null}
           </>
         )}

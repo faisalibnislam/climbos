@@ -337,9 +337,20 @@ struct Run<'a, 'd> {
     d: &'a mut Deps<'d>,
     m: Mailbox,
     client: Option<Client>,
+    /// `outreach_approval_matches` per campaign, worked out once per run (it hashes the whole campaign; G29).
+    approved: std::collections::HashMap<String, bool>,
 }
 
 impl Run<'_, '_> {
+    async fn approval_matches(&mut self, batch: &str) -> Result<bool, TaskError> {
+        if let Some(ok) = self.approved.get(batch) {
+            return Ok(*ok);
+        }
+        let ok = approval_matches(self.ctx, batch).await?;
+        self.approved.insert(batch.to_string(), ok);
+        Ok(ok)
+    }
+
     async fn client(&mut self) -> Result<Client, MailError> {
         if let Some(c) = &self.client {
             return Ok(c.clone());
@@ -362,7 +373,7 @@ pub async fn send_next(ctx: &TaskCtx, d: &mut Deps<'_>, mailbox_id: &str) -> Res
     if m.status == "error" || (m.r.connection_id.is_none() && m.r.pool_mailbox_id.is_none()) {
         return Ok(Outcome::Idle("mailbox not usable".into()));
     }
-    let mut run = Run { ctx, d, m, client: None };
+    let mut run = Run { ctx, d, m, client: None, approved: std::collections::HashMap::new() };
     match send_inner(&mut run, now).await {
         Ok(o) => Ok(o),
         Err(MailError::Reconnect(_)) => Ok(Outcome::Reconnect),
@@ -463,7 +474,7 @@ async fn send_follow_up(run: &mut Run<'_, '_>, sc: &SendCtx) -> Result<Option<Ou
              join public.outreach_batches b on b.id = i.batch_id
              left join public.contacts c on c.id = i.contact_id
              where b.engine = 'v2' and b.status in ('approved', 'sending') and b.paused_at is null and $1 = any (b.mailbox_ids)
-               and i.status = 'emailed' and (i.mailbox_id = $1 or i.mailbox_id is null) and i.next_send_at <= $2 and i.send_token is null and i.held_reason is null
+               and i.status = 'emailed' and (i.mailbox_id = $1 or i.mailbox_id is null) and i.next_send_at <= $2 and i.send_token is null and i.held_reason is null and i.task_id is null
              order by i.next_send_at limit 20"
         ),
         &[json!(run.m.r.id), json!(iso_from_unix_ms(sc.now))],
@@ -480,17 +491,23 @@ async fn send_follow_up(run: &mut Run<'_, '_>, sc: &SendCtx) -> Result<Option<Ou
             mark(ctx, &c.workspace_id, &it.id, "stopped", &stop).await?;
             continue;
         }
+        if !run.approval_matches(&c.id).await? {
+            service(ctx, "update public.outreach_batches set last_error = $2 where id = $1", &[json!(c.id), json!(HOLD_MESSAGE)]).await?;
+            continue;
+        }
+        let step = it.steps_sent as usize;
+        // A task step (G24): a task for the person's owner, and they wait until it's done. Not an email, so no
+        // sending window.
+        if c.steps[step]["type"].as_str() == Some("task") {
+            service(ctx, "select public.outreach_task_step($1::uuid, $2)", &[json!(it.id), json!(step as i64)]).await?;
+            continue;
+        }
         let win = recipient_window(&c.settings(sc.sender.time_zone.as_deref()), &it);
         if !in_window(sc.now, &win) {
             let next = next_open_all(sc.now, std::slice::from_ref(&win)).unwrap_or(sc.now + DAY_MS);
             service(ctx, "update public.outreach_items set next_send_at = $2 where id = $1 and send_token is null", &[json!(it.id), json!(iso_from_unix_ms(next))]).await?;
             continue;
         }
-        if !approval_matches(ctx, &c.id).await? {
-            service(ctx, "update public.outreach_batches set last_error = $2 where id = $1", &[json!(c.id), json!(HOLD_MESSAGE)]).await?;
-            continue;
-        }
-        let step = it.steps_sent as usize;
         if let Some(o) = send_step(run, sc, &c, &it, step, false, None).await? {
             return Ok(Some(o));
         }
@@ -521,7 +538,7 @@ async fn send_subsequence(run: &mut Run<'_, '_>, sc: &SendCtx) -> Result<Option<
         let sub = subs.iter().find(|s| Some(&s.label) == it.sub_label.as_ref());
         let step = sub.and_then(|s| s.steps.get(it.sub_sent as usize));
         let stop = stop_reason(ctx, &it.id).await?;
-        let usable = sub.is_some() && step.is_some() && stop.is_none() && approval_matches(ctx, &c.id).await?;
+        let usable = sub.is_some() && step.is_some() && stop.is_none() && run.approval_matches(&c.id).await?;
         if !usable {
             service(ctx, "update public.outreach_items set sub_next_at = null where id = $1", &[json!(it.id)]).await?;
             continue;
@@ -551,7 +568,7 @@ async fn send_first(run: &mut Run<'_, '_>, sc: &SendCtx) -> Result<Option<Outcom
                {} as last_sent_ms
              from public.outreach_batches b
              where b.engine = 'v2' and b.status in ('approved', 'sending') and b.paused_at is null and $1 = any (b.mailbox_ids)
-               and exists (select 1 from public.outreach_items i where i.batch_id = b.id and i.status = 'queued' and i.send_token is null and i.held_reason is null and (i.send_after is null or i.send_after <= $2))
+               and exists (select 1 from public.outreach_items i where i.batch_id = b.id and i.status = 'queued' and i.send_token is null and i.held_reason is null and not i.pending_approval and (i.send_after is null or i.send_after <= $2))
              order by b.approved_at limit 50",
             ms_sql("b.approved_at"),
             ms_sql("(select max(x.created_at) from public.outreach_messages x where x.batch_id = b.id and x.mailbox_id = $1 and x.kind = 'campaign' and x.step = 0)")
@@ -559,19 +576,38 @@ async fn send_first(run: &mut Run<'_, '_>, sc: &SendCtx) -> Result<Option<Outcom
         &[json!(mid), now_iso.clone()],
     )
     .await?;
+    // First emails sent today by each campaign with a daily limit, in one query (each campaign's own day; G29).
+    let limited: Vec<(String, f64, i64)> = campaigns
+        .iter()
+        .filter_map(|row| {
+            let c = Campaign::from(&row["c"]);
+            let s = c.settings(sc.sender.time_zone.as_deref());
+            s.daily_limit.map(|limit| (c.id.clone(), limit, start_of_local_day(sc.now, s.window.time_zone.as_deref())))
+        })
+        .collect();
+    let mut sent_today = std::collections::HashMap::new();
+    if !limited.is_empty() {
+        let ids: Vec<&str> = limited.iter().map(|(id, _, _)| id.as_str()).collect();
+        let sinces: Vec<String> = limited.iter().map(|(_, _, since)| iso_from_unix_ms(*since)).collect();
+        let rows = service(
+            ctx,
+            "select c.id::text as id, (select count(*) from public.outreach_messages m
+                 where m.batch_id = c.id and m.kind = 'campaign' and m.step = 0 and m.status <> 'failed' and m.created_at >= c.since) as n
+             from unnest($1::uuid[], $2::timestamptz[]) as c(id, since)",
+            &[json!(ids), json!(sinces)],
+        )
+        .await?;
+        for r in &rows {
+            sent_today.insert(text(r, "id").unwrap_or_default(), num(r, "n"));
+        }
+    }
     let mut turns = Vec::new();
     for row in &campaigns {
         let c = Campaign::from(&row["c"]);
-        let s = c.settings(sc.sender.time_zone.as_deref());
-        let mut remaining = f64::INFINITY;
-        if let Some(limit) = s.daily_limit {
-            let since = start_of_local_day(sc.now, s.window.time_zone.as_deref());
-            let n = ctx
-                .db
-                .service_row("select count(*) as n from public.outreach_messages where batch_id = $1 and kind = 'campaign' and step = 0 and status <> 'failed' and created_at >= $2", &[json!(c.id), json!(iso_from_unix_ms(since))])
-                .await?;
-            remaining = limit - n.map(|r| num(&r, "n")).unwrap_or(0.0);
-        }
+        let remaining = match limited.iter().find(|(id, _, _)| *id == c.id) {
+            Some((_, limit, _)) => limit - sent_today.get(&c.id).copied().unwrap_or(0.0),
+            None => f64::INFINITY,
+        };
         turns.push(Turn { id: c.id, last_sent_at: ms_of(row, "last_sent_ms").map(|x| x as f64), remaining_today: remaining, approved_at: ms_of(row, "approved_ms").unwrap_or(0) as f64 });
     }
     let mut tried: Vec<String> = Vec::new();
@@ -581,7 +617,7 @@ async fn send_first(run: &mut Run<'_, '_>, sc: &SendCtx) -> Result<Option<Outcom
         tried.push(turn.id.clone());
         let row = campaigns.iter().find(|r| r["c"]["id"].as_str() == Some(turn.id.as_str())).expect("picked from these");
         let c = Campaign::from(&row["c"]);
-        if !approval_matches(ctx, &c.id).await? {
+        if !run.approval_matches(&c.id).await? {
             service(ctx, "update public.outreach_batches set last_error = $2 where id = $1", &[json!(c.id), json!(HOLD_MESSAGE)]).await?;
             continue;
         }
@@ -590,7 +626,7 @@ async fn send_first(run: &mut Run<'_, '_>, sc: &SendCtx) -> Result<Option<Outcom
             ctx,
             &format!(
                 "select {ITEM_COLUMNS} from public.outreach_items i left join public.contacts c on c.id = i.contact_id
-                 where i.batch_id = $1 and i.status = 'queued' and i.send_token is null and i.held_reason is null and (i.send_after is null or i.send_after <= $2)
+                 where i.batch_id = $1 and i.status = 'queued' and i.send_token is null and i.held_reason is null and not i.pending_approval and (i.send_after is null or i.send_after <= $2)
                  order by i.created_at, i.id limit 25"
             ),
             &[json!(c.id), now_iso.clone()],
@@ -789,7 +825,7 @@ async fn send_step(run: &mut Run<'_, '_>, sc: &SendCtx, c: &Campaign, it: &Item,
         let held = tx
             .query(
                 "update public.outreach_items i set send_token = $2, send_started_at = now(), send_step = $3, updated_at = now()
-                 where i.id = (select o.id from public.outreach_items o where o.id = $1 and o.send_token is null and o.held_reason is null
+                 where i.id = (select o.id from public.outreach_items o where o.id = $1 and o.send_token is null and o.held_reason is null and not o.pending_approval
                                and (($4 = 'campaign' and o.steps_sent = $3 and o.status = $5) or ($4 = 'subsequence' and o.sub_sent = $3))
                                for update skip locked)
                  returning i.id",

@@ -101,6 +101,7 @@ export type Rendered = { subject: string; body: string; threaded: boolean } | { 
 export function renderEmail(r: RenderInput): Rendered {
   const resolved: OutreachStep[] = r.steps.map((s, i) => {
     if (i === 0 && r.message && r.message.subject?.trim() && r.message.body?.trim()) return { ...s, subject: r.message.subject, body: r.message.body };
+    if (s.type === "task") return { body: "", type: "task", task: s.task, delay_days: s.delay_days, business_days: s.business_days };
     const key = i === r.step ? r.variant : "A";
     const v = key === "A" ? null : (s.variants ?? []).find((x) => x.key === key);
     const subject = v ? (v.subject?.trim() ? v.subject : s.subject) : s.subject;
