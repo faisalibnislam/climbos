@@ -59,6 +59,9 @@ pub struct OverlaySql {
 /// Where the search table gets the clean-up's overlay when it builds rows (the AI clean-up layer sets it).
 pub type Overlay = Arc<dyn Fn() -> Option<OverlaySql> + Send + Sync>;
 
+/// Search delta files folded into one when there are this many (compact_deltas()).
+pub const SEARCH_DELTA_COMPACT_AT: usize = 4;
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct SearchManifest {
     pub version: i64,
@@ -295,27 +298,65 @@ impl SearchTable {
             return None;
         }
         let files: Vec<String> = m.delta.iter().map(|f| self.root.join(f).to_string_lossy().into_owned()).collect();
-        Some(latest_per_key(
-            &format!("read_parquet({}, union_by_name = true, hive_partitioning = false)", with_stub(&self.root, "search-delta", &files)),
-            "id",
-        ))
+        let read = format!("read_parquet({}, union_by_name = true, hive_partitioning = false)", with_stub(&self.root, "search-delta", &files));
+        // Every delta file holds one row per id (refresh(), compact_deltas()): with one file there's nothing to pick.
+        if files.len() == 1 {
+            return Some(format!("(select * from {read})"));
+        }
+        Some(latest_per_key(&read, "id"))
+    }
+
+    /// Folds the delta files into one (the newest row per id, `deleted` kept) once there are SEARCH_DELTA_COMPACT_AT,
+    /// so searches read one file and skip the newest-per-id step (the owner's 17 files cost every query the grouping
+    /// and the anti-join over 5.7M rows, docs/directory-speed-2026-12.md). The keyword index already holds them.
+    pub fn compact_deltas(&self, c: &DuckConn) -> Result<(), String> {
+        let m = self.manifest();
+        if m.delta.len() < 2 {
+            return Ok(());
+        }
+        let Some(sql) = self.delta_sql(&m) else { return Ok(()) };
+        let seq = m.delta_seq;
+        let rel = format!("delta/c{seq:06}.parquet");
+        let file = self.root.join(&rel);
+        c.run(&format!("copy (select * from {sql}) to {} (format parquet, compression zstd, row_group_size 100000)", lit_path(&tmp_of(&file))))?;
+        std::fs::rename(tmp_of(&file), &file).map_err(|e| e.to_string())?;
+        let old: Vec<PathBuf> = m.delta.iter().map(|d| self.root.join(d)).collect();
+        let old_bytes: i64 = old.iter().map(|f| std::fs::metadata(f).map(|x| x.len() as i64).unwrap_or(0)).sum();
+        let size = std::fs::metadata(&file).map(|x| x.len() as i64).unwrap_or(0);
+        self.save(|x| {
+            x.delta = vec![rel.clone()];
+            x.delta_seq = seq + 1;
+            x.bytes = (x.bytes - old_bytes).max(0) + size;
+        })?;
+        super::store::retire_files(&self.root, old);
+        Ok(())
     }
 
     /// The current search rows (version overlaid with deltas), with `part` (country or 'none') for folder pruning.
     /// Call when ready().
     pub fn sql(&self) -> String {
+        self.sql_where("")
+    }
+
+    /// sql() keeping only the rows matching `wh` (a condition on the search columns and `part`; empty: all rows). The
+    /// condition goes into both the version's and the deltas' side, before the anti-join and the union: DuckDB doesn't
+    /// push a condition through them, so on top it read every row and column of the version (an 11 s page for one
+    /// match on 114M rows, docs/directory-speed-2026-12.md). The same rows either way: a version row survives only when
+    /// no delta row has its id, whatever the delta row holds, so the deltas are anti-joined unfiltered.
+    pub fn sql_where(&self, wh: &str) -> String {
         let m = self.manifest();
         let cols = cols();
+        let wh = wh.trim();
+        let filter = if wh.is_empty() { String::new() } else { format!(" where {wh}") };
         let rows = self.root.join(m.base.clone().unwrap_or_default()).join("rows").join("**").join("*.parquet");
         let base = format!(
-            "(select {cols}, part from read_parquet({}, hive_partitioning = true, union_by_name = true))",
+            "(select {cols}, part from read_parquet({}, hive_partitioning = true, union_by_name = true){filter})",
             with_stub(&self.root, "search", &[rows.to_string_lossy().into_owned()])
         );
         let Some(delta) = self.delta_sql(&m) else { return base };
-        format!(
-            "(select * from {base} b anti join {delta} x on x.id = b.id
-      union all by name select {cols}, coalesce(country, 'none') as part from {delta} d where not d.deleted)"
-        )
+        let live = format!("(select {cols}, coalesce(country, 'none') as part from {delta} d where not d.deleted)");
+        let live = if wh.is_empty() { live } else { format!("(select * from {live}{filter})") };
+        format!("(select * from {base} b anti join {delta} x on x.id = b.id\n      union all by name select * from {live})")
     }
 
     /// The keyword index folder, when this version has one.
@@ -476,11 +517,16 @@ impl SearchTable {
         })?;
         // The keyword index follows: these people's words replaced, hidden ones removed.
         self.index_delta(c, &file)?;
+        if self.manifest().delta.len() >= SEARCH_DELTA_COMPACT_AT {
+            self.compact_deltas(c)?;
+        }
         Ok(n)
     }
 
     /// Erasure: rewrites the files (version, sample, deltas) that hold these people.
     pub fn erase(&self, c: &DuckConn, ids: &[i64]) -> Result<(), String> {
+        // Retired delta files may still hold the person: they go now, not after the grace period.
+        super::store::drop_retired(&self.root);
         let m = self.manifest();
         let Some(base) = m.base.clone() else { return Ok(()) };
         if ids.is_empty() {

@@ -24,7 +24,7 @@ use climbos_directory::local::searchtable::search_rows_sql;
 use climbos_directory::local::sql::lit;
 use climbos_directory::local::DuckConn;
 
-use super::linkedin_review::page_extras;
+use super::linkedin_review::extras_of;
 use super::links::stamp_keys;
 use super::merged::DirectoryModel;
 use super::pg::Row;
@@ -91,6 +91,12 @@ pub fn set_overlay(hook: Option<OverlayHook>) {
     *OVERLAY.lock().unwrap_or_else(|e| e.into_inner()) = hook;
 }
 
+/// The hook set now (tests put their own in for a while).
+#[cfg(test)]
+pub fn overlay_hook() -> Option<OverlayHook> {
+    OVERLAY.lock().unwrap_or_else(|e| e.into_inner()).clone()
+}
+
 pub(super) fn overlay(model: &DirectoryModel) -> SearchOverlay {
     let hook = OVERLAY.lock().unwrap_or_else(|e| e.into_inner()).clone();
     hook.map(|h| h(model)).unwrap_or_default()
@@ -102,6 +108,18 @@ pub(super) fn overlay(model: &DirectoryModel) -> SearchOverlay {
 /// worked out from the people (and companies, when a filter, sort or facet needs them), plus `score` for the
 /// keywords: a name match counts 3, title 2, company 1.
 pub fn search_base(dir: &LocalDirectory, words: &[String], company: bool, sample: bool, show_flagged: bool) -> String {
+    search_base_where(dir, words, company, sample, show_flagged, "")
+}
+
+/// The search's conditions as one, for search_base_where(): " and (a) and (b)" as `where true{…}` takes them.
+pub fn conds_sql<'a>(conds: impl IntoIterator<Item = &'a str>) -> String {
+    conds.into_iter().map(|c| format!(" and ({c})")).collect()
+}
+
+/// search_base() keeping only the rows matching `wh` (" and (a) and (b)", as conds_sql() makes it; empty: all). The
+/// conditions, the erasures waiting and the AI clean-up's flags are applied on each side of the search table's delta
+/// union, before `score` is worked out, so a narrow search reads only its rows (searchtable.rs sql_where()).
+pub fn search_base_where(dir: &LocalDirectory, words: &[String], company: bool, sample: bool, show_flagged: bool, wh: &str) -> String {
     let model = &dir.model;
     let score = if words.is_empty() {
         "0".to_string()
@@ -116,11 +134,6 @@ pub fn search_base(dir: &LocalDirectory, words: &[String], company: bool, sample
             .join(" + ")
     };
     let ready = model.search.ready();
-    let table = if ready { if sample { model.search.sample_sql() } else { None }.or_else(|| Some(model.search.sql())) } else { None };
-    let rel = table.unwrap_or_else(|| {
-        let companies = company.then(|| model.companies.sql());
-        format!("(select *, coalesce(country, 'none') as part from {})", search_rows_sql(&dir.store.visible_sql(), companies.as_deref(), None))
-    });
     let m = dir.store.manifest();
     // People erased but not yet removed from the files stay out.
     // Rows the AI clean-up flagged as junk or a team inbox stay out unless someone asks to see them.
@@ -135,7 +148,19 @@ pub fn search_base(dir: &LocalDirectory, words: &[String], company: bool, sample
     if let Some(f) = flags {
         hide.push(format!("id not in (select id from {f})"));
     }
-    format!("(select *, {score} as score from {rel} {})", if hide.is_empty() { String::new() } else { format!("where {}", hide.join(" and ")) })
+    let wh = format!("{}{wh}", conds_sql(hide.iter().map(String::as_str)));
+    let all = wh.strip_prefix(" and ").unwrap_or(&wh).to_string();
+    let rel = match (ready, sample.then(|| model.search.sample_sql()).flatten()) {
+        (true, Some(s)) if all.is_empty() => s,
+        (true, Some(s)) => format!("(select * from {s} where {all})"),
+        (true, None) => model.search.sql_where(&all),
+        (false, _) => {
+            let companies = company.then(|| model.companies.sql());
+            let rows = format!("(select *, coalesce(country, 'none') as part from {})", search_rows_sql(&dir.store.visible_sql(), companies.as_deref(), None));
+            if all.is_empty() { rows } else { format!("(select * from {rows} where {all})") }
+        }
+    };
+    format!("(select *, {score} as score from {rel})")
 }
 
 /// matchWords(): fills temp table kw_hits on this connection with the people the keyword index matches.
@@ -203,6 +228,10 @@ pub fn page(dir: &LocalDirectory, ws: &str, b: &Value, lim: usize, cursor: Optio
     page_in(dir, ws, &f, show_flagged, lim, cursor, sort_field, dir_, Priority::Page, None)
 }
 
+/// The columns a page shows from the search rows.
+const PAGE_COLUMNS: &str = "id, full_name, title, seniority, department, linkedin_url, city, state, country, email, email_domain, email_status, email_class, has_phone,
+               company_name, company_domain, sources, updated_at, job_start_date";
+
 /// page() for interactive searches: through the search gate, stopped when a newer search replaces it.
 #[allow(clippy::too_many_arguments)]
 fn page_in(
@@ -218,8 +247,9 @@ fn page_in(
     cancel: Option<&Arc<Cancel>>,
 ) -> Result<(Vec<Row>, Option<Cursor>), RpcError> {
     let sort = sort_of(sort_field).unwrap_or_else(|| sort_of("relevance").unwrap());
-    let base = search_base(dir, &f.words, f.needs_company || sort.company, false, show_flagged);
-    let wh: String = f.conds.iter().map(|x| format!(" and ({})", x.sql)).collect();
+    let company = f.needs_company || sort.company;
+    let wh = conds_sql(f.conds.iter().map(|x| x.sql.as_str()));
+    let base = search_base_where(dir, &f.words, company, false, show_flagged, &wh);
     let mut out: Vec<Row> = vec![];
     let mut after = cursor;
     let batch = lim + 50;
@@ -234,15 +264,39 @@ fn page_in(
                 format!("and ({} {} {v} or ({} = {v} and id > {}))", sort.expr, if dir_ == "asc" { ">" } else { "<" }, sort.expr, num_json(a.id))
             })
             .unwrap_or_default();
-        let sql = format!(
-            "select id, full_name, title, seniority, department, linkedin_url, city, state, country, email, email_domain, email_status, email_class, has_phone,
-               company_name, company_domain, sources, updated_at, job_start_date, {} as _s
-             from {base} where true {wh} {cur}
-             order by {} {dir_}, id limit {batch}",
-            sort.expr, sort.expr
-        );
-        let got = with_conn_in(dir, &f.word_queries, prio, cancel, &[], |c| c.rows(&sql, &[]))?;
-        if got.is_empty() {
+        // The page's ids first, reading only id, the sort's columns and the conditions' (late columns): carrying every
+        // shown column through the sort of all matching rows cost 9.9 s of the owner's opening screen (2.8 s this way).
+        let ids_sql = format!("select id, part, {} as _s from {base} where true {cur} order by {} {dir_}, id limit {batch}", sort.expr, sort.expr);
+        let got = with_conn_in(dir, &f.word_queries, prio, cancel, &[], |c| {
+            let picked = c.rows(&ids_sql, &[])?;
+            if picked.is_empty() {
+                return Ok((0, vec![]));
+            }
+            // Then those rows' columns, by id (and country folder): the row groups holding them, not every row.
+            let ids: Vec<i64> = picked.iter().filter_map(|r| r.get("id").and_then(Value::as_i64)).collect();
+            let mut parts: Vec<String> = picked.iter().filter_map(|r| opt_str(r.get("part"))).collect();
+            parts.sort();
+            parts.dedup();
+            let fetch_wh = format!(
+                " and (id in ({})) and (part in ({}))",
+                ids.iter().map(i64::to_string).collect::<Vec<_>>().join(", "),
+                parts.iter().map(|p| lit(p)).collect::<Vec<_>>().join(", ")
+            );
+            let rows = c.rows(&format!("select {PAGE_COLUMNS} from {}", search_base_where(dir, &[], company, false, show_flagged, &fetch_wh)), &[])?;
+            let mut by_id: HashMap<i64, Row> = rows.into_iter().filter_map(|r| Some((r.get("id")?.as_i64()?, r))).collect();
+            // In the order picked, each with its sort value (a row gone meanwhile is skipped).
+            let n = picked.len();
+            Ok((n, picked
+                .into_iter()
+                .filter_map(|p| {
+                    let mut r = by_id.remove(&p.get("id")?.as_i64()?)?;
+                    r.insert("_s".into(), p.get("_s").cloned().unwrap_or(Value::Null));
+                    Some(r)
+                })
+                .collect::<Vec<Row>>()))
+        })?;
+        let (picked, got) = got;
+        if picked == 0 {
             break;
         }
         let sup = suppressed(&dir.pg, ws, &got.iter().map(EmailOf::of).collect::<Vec<_>>())?;
@@ -256,7 +310,7 @@ fn page_in(
                 break;
             }
         }
-        if got.len() < batch && out.len() < lim {
+        if picked < batch && out.len() < lim {
             after = None;
             break;
         }
@@ -265,16 +319,57 @@ fn page_in(
     Ok((out, next))
 }
 
+/// What a page needs from the people files (phone, other emails and phones, the email status's provenance, the
+/// LinkedIn link) for each id.
+pub const PAGE_PEOPLE_COLUMNS: &str = "id, phone, other_emails, other_phones, emails, coalesce(prov.email_status, src_tok) as tok, email, linkedin_url";
+
+/// The page's people lookup in one query (it was three, phones, other addresses and extras, each opening every people
+/// file: 4.5-10 s per page on the owner's 7,185 files). It reads only the files that can hold them: each person's
+/// country and id block folder (the search row's country), then, for anyone not found there (a country the AI
+/// clean-up changed), that block in every country; every file only when the version isn't laid out in blocks.
+pub fn page_people(c: &DuckConn, dir: &LocalDirectory, people: &[(i64, Option<String>)]) -> Result<Vec<Row>, String> {
+    if people.is_empty() {
+        return Ok(vec![]);
+    }
+    let ids: Vec<i64> = people.iter().map(|p| p.0).collect();
+    let store = &dir.store;
+    let Some(files) = store.files_for(people) else {
+        return c.rows(&format!("select {PAGE_PEOPLE_COLUMNS} from {} where id in ({})", store.visible_sql(), ids.iter().map(i64::to_string).collect::<Vec<_>>().join(", ")), &[]);
+    };
+    let mut rows = c.rows(&format!("select {PAGE_PEOPLE_COLUMNS} from {}", store.visible_in_sql(&files, &ids)), &[])?;
+    let found: HashSet<i64> = rows.iter().filter_map(|r| r.get("id").and_then(Value::as_i64)).collect();
+    let missing: Vec<(i64, Option<String>)> = ids.iter().filter(|i| !found.contains(i)).map(|i| (*i, None)).collect();
+    if !missing.is_empty() {
+        let read: HashSet<&std::path::PathBuf> = files.iter().collect();
+        let more: Vec<std::path::PathBuf> = store.files_for(&missing).unwrap_or_default().into_iter().filter(|f| !read.contains(f)).collect();
+        if !more.is_empty() {
+            let ids: Vec<i64> = missing.iter().map(|m| m.0).collect();
+            rows.extend(c.rows(&format!("select {PAGE_PEOPLE_COLUMNS} from {}", store.visible_in_sql(&more, &ids)), &[])?);
+        }
+    }
+    Ok(rows)
+}
+
+/// The page people's rows by id (page_people() or a lookup with PAGE_PEOPLE_COLUMNS).
+fn lookup_rows(c: &DuckConn, dir: &LocalDirectory, ids: &[i64], extra: &str) -> Result<Vec<Row>, String> {
+    c.rows(
+        &format!("select {PAGE_PEOPLE_COLUMNS} from {} where id in ({}){extra}", dir.store.visible_sql(), ids.iter().map(i64::to_string).collect::<Vec<_>>().join(", ")),
+        &[],
+    )
+}
+
 /// pagePhones(): the phone numbers of these people (one small query per page: the search table holds only has_phone).
 pub fn page_phones(c: &DuckConn, dir: &LocalDirectory, ids: &[i64]) -> Result<HashMap<i64, String>, String> {
     if ids.is_empty() {
         return Ok(HashMap::new());
     }
-    let got = c.rows(
-        &format!("select id, phone from {} where id in ({}) and phone is not null", dir.store.visible_sql(), ids.iter().map(i64::to_string).collect::<Vec<_>>().join(", ")),
-        &[],
-    )?;
-    Ok(got.into_iter().filter_map(|r| Some((r.get("id")?.as_i64()?, opt_str(r.get("phone"))?))).collect())
+    Ok(phones_of(&lookup_rows(c, dir, ids, " and phone is not null")?, ids))
+}
+
+/// The phones in looked-up rows, of the people in `with_phone`.
+pub fn phones_of(rows: &[Row], with_phone: &[i64]) -> HashMap<i64, String> {
+    let want: HashSet<i64> = with_phone.iter().copied().collect();
+    rows.iter().filter_map(|r| Some((r.get("id")?.as_i64()?, opt_str(r.get("phone"))?))).filter(|(id, _)| want.contains(id)).collect()
 }
 
 /// Every other email and phone of these people (owner, 2026-12-03: a merge keeps them all; the best is `email` and
@@ -293,17 +388,14 @@ pub fn page_others(c: &DuckConn, dir: &LocalDirectory, ids: &[i64]) -> Result<Ot
     if ids.is_empty() {
         return Ok(HashMap::new());
     }
-    let got = c.rows(
-        &format!(
-            "select id, other_emails, other_phones, emails from {} where id in ({}) and (other_emails is not null or other_phones is not null)",
-            dir.store.visible_sql(),
-            ids.iter().map(i64::to_string).collect::<Vec<_>>().join(", ")
-        ),
-        &[],
-    )?;
+    Ok(others_of(&lookup_rows(c, dir, ids, "")?))
+}
+
+/// The other emails and phones in looked-up rows.
+pub fn others_of(rows: &[Row]) -> Others {
     let list = |v: Option<&Value>| -> Vec<String> { v.and_then(Value::as_array).map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect()).unwrap_or_default() };
-    Ok(got
-        .into_iter()
+    rows.iter()
+        .filter(|r| r.get("other_emails").is_some_and(|v| !v.is_null()) || r.get("other_phones").is_some_and(|v| !v.is_null()))
         .filter_map(|r| {
             let emails = list(r.get("other_emails"));
             let statuses = r
@@ -318,7 +410,7 @@ pub fn page_others(c: &DuckConn, dir: &LocalDirectory, ids: &[i64]) -> Result<Ot
                 .unwrap_or_default();
             Some((r.get("id")?.as_i64()?, PersonOthers { emails, phones: list(r.get("other_phones")), statuses }))
         })
-        .collect())
+        .collect()
 }
 
 pub(super) fn s(r: &Row, k: &str) -> Value {
@@ -440,12 +532,21 @@ pub fn search(dir: &Arc<LocalDirectory>, a: &Value, caller: &Caller) -> RpcResul
     let cancel = a.get("session").and_then(Value::as_str).filter(|s| !s.is_empty() && s.len() <= 100).map(|s| supersede(&format!("{ws}\u{1}{s}"), part));
     let ask = Ask::of(dir, a);
     let v = versions(dir, &ws)?;
+    let mut timing = PageTiming::default();
     let (page_out, counts_out) = std::thread::scope(|sc| {
-        let counts = (part != "page").then(|| sc.spawn(|| counts_part(dir, &ws, &ask, &v, cancel.as_ref())));
-        let page_out = (part != "counts").then(|| page_part(dir, &ws, &ask, &v, cancel.as_ref()));
-        let counts_out = counts.map(|j| j.join().unwrap_or_else(|_| Err(RpcError::from("The counts stopped unexpectedly.".to_string()))));
+        let counts = (part != "page").then(|| {
+            sc.spawn(|| {
+                let t = Instant::now();
+                let r = counts_part(dir, &ws, &ask, &v, cancel.as_ref());
+                (r, t.elapsed().as_millis() as u64)
+            })
+        });
+        let page_out = (part != "counts").then(|| page_part(dir, &ws, &ask, &v, cancel.as_ref(), &mut timing));
+        let counts_out = counts.map(|j| j.join().unwrap_or_else(|_| (Err(RpcError::from("The counts stopped unexpectedly.".to_string())), 0)));
         (page_out, counts_out)
     });
+    log_search(a, &ask, part, &timing, page_out.as_ref(), counts_out.as_ref().map(|c| (&c.0, c.1)), t0);
+    let counts_out = counts_out.map(|c| c.0);
     let cancelled = |e: RpcError| if cancel.as_ref().is_some_and(|c| c.cancelled()) { RpcError::new(409, "57014", CANCELLED) } else { e };
     let mut out = Map::new();
     if let Some(p) = page_out {
@@ -458,8 +559,81 @@ pub fn search(dir: &Arc<LocalDirectory>, a: &Value, caller: &Caller) -> RpcResul
     Ok(Value::Object(out))
 }
 
+/// Where a page's time went, for the log line.
+#[derive(Default)]
+struct PageTiming {
+    /// The page query (ids, then their columns), or None when the page came from the cache.
+    query_ms: Option<u64>,
+    /// The people lookup (phones, other addresses, extras).
+    people_ms: u64,
+}
+
+/// What kind of search this was, without what was searched for (no personal data in the log): "no filter",
+/// "keywords (2 words)", "filters: countries, seniority", "ids (3)".
+fn search_kind(a: &Value, ask: &Ask) -> String {
+    let mut parts = vec![];
+    if !ask.f.words.is_empty() {
+        parts.push(format!("keywords ({} word{})", ask.f.words.len(), if ask.f.words.len() == 1 { "" } else { "s" }));
+    }
+    if let Some(ids) = a.get("ids").and_then(Value::as_array) {
+        parts.push(format!("ids ({})", ids.len()));
+    }
+    let set = |v: &Value| match v {
+        Value::Null => false,
+        Value::Array(x) => !x.is_empty(),
+        Value::Object(o) => o.values().any(|x| !x.is_null() && x != &json!([]) && x != &json!("")),
+        Value::String(t) => !t.is_empty(),
+        _ => true,
+    };
+    let mut filters: Vec<String> = vec![];
+    for side in ["person", "company"] {
+        if let Some(o) = a.get(side).and_then(Value::as_object) {
+            filters.extend(o.iter().filter(|(k, v)| k.as_str() != "showFlagged" && set(v)).map(|(k, _)| k.clone()));
+        }
+    }
+    if !filters.is_empty() {
+        parts.push(format!("filters: {}", filters.join(", ")));
+    }
+    if parts.is_empty() {
+        "no filter".into()
+    } else {
+        parts.join("; ")
+    }
+}
+
+/// A part's answer (the page or the counts).
+type PartOut = Result<Map<String, Value>, RpcError>;
+
+/// One line per search in climbos.log (stderr): its kind, sort, and where the time went.
+fn log_search(a: &Value, ask: &Ask, part: &str, t: &PageTiming, page: Option<&PartOut>, counts: Option<(&PartOut, u64)>, t0: Instant) {
+    let mut line = format!("[search] {} | sort {} {} | {part}", search_kind(a, ask), ask.field, ask.dir_);
+    if !ask.first_page {
+        line.push_str(" (next page)");
+    }
+    if let Some(p) = page {
+        match p {
+            Ok(p) => line.push_str(&format!(
+                " | page: query {}, people {} ms, {} rows",
+                t.query_ms.map(|q| format!("{q} ms")).unwrap_or_else(|| "cached".into()),
+                t.people_ms,
+                p.get("people").and_then(Value::as_array).map_or(0, Vec::len)
+            )),
+            // The code only: a message can quote the SQL, and with it what was searched for.
+            Err(e) => line.push_str(&format!(" | page failed ({})", e.code)),
+        }
+    }
+    if let Some((c, ms)) = counts {
+        match c {
+            Ok(c) => line.push_str(&format!(" | counts {ms} ms{}", if c.get("totalSampled") == Some(&json!(true)) { " (estimate)" } else { "" })),
+            Err(e) => line.push_str(&format!(" | counts failed after {ms} ms ({})", e.code)),
+        }
+    }
+    line.push_str(&format!(" | {} ms in all", t0.elapsed().as_millis()));
+    eprintln!("{line}");
+}
+
 /// The page: the people (suppressed ones dropped), each with what the workspace has and their company.
-fn page_part(dir: &Arc<LocalDirectory>, ws: &str, ask: &Ask, v: &Versions, cancel: Option<&Arc<Cancel>>) -> Result<Map<String, Value>, RpcError> {
+fn page_part(dir: &Arc<LocalDirectory>, ws: &str, ask: &Ask, v: &Versions, cancel: Option<&Arc<Cancel>>, timing: &mut PageTiming) -> Result<Map<String, Value>, RpcError> {
     let model = &dir.model;
     let cur = ask.cursor.as_ref().map(encode_cursor).unwrap_or_default();
     let key = search_cache::key(&["page", ws, &ask.filters, &ask.field, &ask.dir_, &cur, &ask.lim.to_string(), &v.directory, &v.suppressions]);
@@ -471,7 +645,9 @@ fn page_part(dir: &Arc<LocalDirectory>, ws: &str, ask: &Ask, v: &Versions, cance
         None => {
             #[cfg(test)]
             PAGE_RUNS.fetch_add(1, Ordering::SeqCst);
+            let t = Instant::now();
             let (rows, next) = page_in(dir, ws, &ask.f, ask.show_flagged, ask.lim, ask.cursor.clone(), &ask.field, &ask.dir_, Priority::Page, cancel)?;
+            timing.query_ms = Some(t.elapsed().as_millis() as u64);
             search_cache::put(key, json!({ "rows": rows, "next": next.as_ref().map(encode_cursor) }));
             (rows, next)
         }
@@ -518,10 +694,15 @@ fn page_part(dir: &Arc<LocalDirectory>, ws: &str, ask: &Ask, v: &Versions, cance
         }
     }
     let ov = overlay(model);
-    let phones = if with_phone.is_empty() { HashMap::new() } else { with_conn(dir, &[], |c| page_phones(c, dir, &with_phone))? };
-    let others = if people.is_empty() { HashMap::new() } else { with_conn(dir, &[], |c| page_others(c, dir, &ids))? };
-    // When each email was last checked, and a Possible LinkedIn waiting for review (linkedin_review.rs).
-    let extras = if people.is_empty() { HashMap::new() } else { with_conn(dir, &[], |c| page_extras(c, &dir.store, &dir.pg, &ids))? };
+    // Phones, other addresses, and when each email was last checked with a Possible LinkedIn waiting for review
+    // (linkedin_review.rs): one lookup in the people files.
+    let t_people = Instant::now();
+    let wanted: Vec<(i64, Option<String>)> = people.iter().filter_map(|p| Some((p.get("id")?.as_i64()?, opt_str(p.get("country")).or_else(|| Some("none".into()))))).collect();
+    let looked = if people.is_empty() { vec![] } else { with_conn(dir, &[], |c| page_people(c, dir, &wanted))? };
+    let phones = phones_of(&looked, &with_phone);
+    let others = others_of(&looked);
+    let extras = if looked.is_empty() { HashMap::new() } else { extras_of(&dir.pg, &looked)? };
+    timing.people_ms = t_people.elapsed().as_millis() as u64;
     let company_rows = if domains.is_empty() {
         vec![]
     } else {
@@ -705,28 +886,52 @@ fn count_all(dir: &Arc<LocalDirectory>, ask: &Ask, held: Option<&HeldKeys>, smal
         add_total(true);
     }
     let exact_alone = plan.exact_alone;
-    let base_of = |company: bool, sample: bool| search_base(dir, &f.words, company, sample, ask.show_flagged);
+    let base_of = |company: bool, sample: bool, wh: &str| search_base_where(dir, &f.words, company, sample, ask.show_flagged, wh);
+    let all_wh = &conds_sql(f.conds.iter().map(|x| x.sql.as_str()));
     let (scanned, exact, held_n) = std::thread::scope(|sc| {
         let jobs: Vec<_> = scans
             .iter()
             .map(|(b, sample)| {
                 let (b, sample) = (b.clone(), *sample);
                 sc.spawn(move || -> Result<(search_counts::Scanned, bool), RpcError> {
-                    let sql = search_counts::scan_sql(&base_of(b.needs_company(&f.conds), sample), &b.where_sql(&f.conds), &b.facets, b.total, ask.today);
+                    let sql = search_counts::scan_sql(&base_of(b.needs_company(&f.conds), sample, &b.where_sql(&f.conds)), "", &b.facets, b.total, ask.today);
                     let rows = with_conn_in(dir, &f.word_queries, Priority::Counts, cancel, &[], |c| c.rows(&sql, &[]))?;
                     Ok((search_counts::read_scan(&rows, &b.facets, sample.then_some(scale)), sample))
                 })
             })
             .collect();
+        // The exact total on its own connection; it can be stopped (`mine`) once the deadline passes, but only when the
+        // sample can stand in for it. Before, it was stopped at the deadline anyway and, with too few sample hits to
+        // estimate from, counted again from scratch (5.1 s for a one-match name on the owner's Directory).
         let exact = exact_alone.then(|| {
-            sc.spawn(move || -> Result<Option<f64>, RpcError> {
-                let sql = format!("select count(*) as n from {} where true{}", base_of(f.needs_company, false), f.conds.iter().map(|x| format!(" and ({})", x.sql)).collect::<String>());
-                count_within(dir, &f.word_queries, &sql, cancel, deadline)
-            })
+            let mine = Cancel::new();
+            let m = mine.clone();
+            let (tx, rx) = std::sync::mpsc::channel();
+            let started = Instant::now();
+            sc.spawn(move || {
+                let sql = format!("select count(*) as n from {}", base_of(f.needs_company, false, all_wh));
+                let r = with_conn_in(dir, &f.word_queries, Priority::Counts, cancel, &[&m], |c| c.rows(&sql, &[]));
+                let _ = tx.send(r);
+            });
+            (mine, rx, started)
         });
         let held_n = held.map(|k| sc.spawn(move || held_count(dir, k, f, ask.show_flagged, cancel)));
         let scanned: Vec<Result<(search_counts::Scanned, bool), RpcError>> = jobs.into_iter().map(|j| j.join().unwrap_or_else(|_| Err(RpcError::from("A count stopped unexpectedly.".to_string())))).collect();
-        let exact = exact.map(|j| j.join().unwrap_or_else(|_| Err(RpcError::from("The total count stopped unexpectedly.".to_string()))));
+        let estimable = scanned.iter().any(|r| r.as_ref().is_ok_and(|(s, sample)| *sample && s.total.and_then(|n| search_counts::estimate(n, scale)).is_some()));
+        let exact = exact.map(|(mine, rx, started)| -> Result<Option<f64>, RpcError> {
+            let got = match deadline {
+                Some(d) if estimable => match rx.recv_timeout(d.saturating_sub(started.elapsed())) {
+                    Ok(r) => r,
+                    Err(_) => {
+                        mine.cancel();
+                        return Ok(None);
+                    }
+                },
+                // No estimate to show instead: the running count is the answer, however long it takes.
+                _ => rx.recv().unwrap_or_else(|_| Err("The total count stopped unexpectedly.".to_string())),
+            };
+            Ok(Some(got?.first().and_then(|r| r.get("n")).and_then(Value::as_f64).unwrap_or(0.0)))
+        });
         // The held count is extra: if it fails, the search still answers, without it.
         let held_n = held_n.map(|j| j.join().ok().and_then(Result::ok).unwrap_or(Value::Null));
         (scanned, exact, held_n)
@@ -754,8 +959,8 @@ fn count_all(dir: &Arc<LocalDirectory>, ask: &Ask, held: Option<&HeldKeys>, smal
         (None, Some(est)) => (est, true),
         // Too few in the sample to estimate (or the estimate wasn't asked for): count exactly.
         (None, None) => {
-            let sql = format!("select count(*) as n from {} where true{}", base_of(f.needs_company, false), f.conds.iter().map(|x| format!(" and ({})", x.sql)).collect::<String>());
-            (count_within(dir, &f.word_queries, &sql, cancel, None)?.unwrap_or(0.0), false)
+            let sql = format!("select count(*) as n from {}", base_of(f.needs_company, false, all_wh));
+            (count_exact(dir, &f.word_queries, &sql, cancel)?, false)
         }
     };
     let mut ordered = Map::new();
@@ -777,28 +982,10 @@ fn count_all(dir: &Arc<LocalDirectory>, ask: &Ask, held: Option<&HeldKeys>, smal
     }))
 }
 
-/// A count, or None when it took longer than `deadline` (stopped then).
-fn count_within(dir: &LocalDirectory, words: &[WordQuery], sql: &str, cancel: Option<&Arc<Cancel>>, deadline: Option<Duration>) -> Result<Option<f64>, RpcError> {
-    let Some(d) = deadline else {
-        let r = with_conn_in(dir, words, Priority::Counts, cancel, &[], |c| c.rows(sql, &[]))?;
-        return Ok(Some(r.first().and_then(|r| r.get("n")).and_then(Value::as_f64).unwrap_or(0.0)));
-    };
-    let mine = Cancel::new();
-    let (tx, rx) = std::sync::mpsc::channel();
-    std::thread::scope(|sc| {
-        let m = mine.clone();
-        sc.spawn(move || {
-            let r = with_conn_in(dir, words, Priority::Counts, cancel, &[&m], |c| c.rows(sql, &[]));
-            let _ = tx.send(r);
-        });
-        match rx.recv_timeout(d) {
-            Ok(r) => Ok(Some(r?.first().and_then(|r| r.get("n")).and_then(Value::as_f64).unwrap_or(0.0))),
-            Err(_) => {
-                mine.cancel();
-                Ok(None)
-            }
-        }
-    })
+/// An exact count (the total when the sample has too few hits to estimate from and no exact count ran).
+fn count_exact(dir: &LocalDirectory, words: &[WordQuery], sql: &str, cancel: Option<&Arc<Cancel>>) -> Result<f64, RpcError> {
+    let r = with_conn_in(dir, words, Priority::Counts, cancel, &[], |c| c.rows(sql, &[]))?;
+    Ok(r.first().and_then(|r| r.get("n")).and_then(Value::as_f64).unwrap_or(0.0))
 }
 
 // ------------------------------------------------------------------------------------------------ held (already leads)
@@ -851,7 +1038,7 @@ fn held_count(dir: &LocalDirectory, k: &HeldKeys, f: &Compiled, show_flagged: bo
     let sql = match &snap {
         Ok(file) => format!("select count(*) as n from read_parquet({}) where true{wh}", climbos_directory::local::sql::lit_path(file)),
         // No file (a full disk, say): the scan it saves.
-        Err(_) => format!("select count(*) as n from {} where true{wh} and ({held_where})", search_base(dir, &f.words, f.needs_company, false, show_flagged)),
+        Err(_) => format!("select count(*) as n from {}", search_base_where(dir, &f.words, f.needs_company, false, show_flagged, &format!("{wh} and ({held_where})"))),
     };
     let r = with_conn_in(dir, &f.word_queries, Priority::Counts, cancel, &[], |c| c.rows(&sql, &[]))?;
     Ok(r.first().and_then(|r| r.get("n").cloned()).unwrap_or(json!(0)))
@@ -868,8 +1055,8 @@ fn held_snapshot(dir: &LocalDirectory, k: &HeldKeys, held_where: &str, show_flag
     std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
     let tmp = folder.join(format!("{name}.{}.tmp", std::process::id()));
     let sql = format!(
-        "copy (select * from {} where {held_where}) to {} (format parquet)",
-        search_base(dir, &[], true, false, show_flagged),
+        "copy (select * from {}) to {} (format parquet)",
+        search_base_where(dir, &[], true, false, show_flagged, &format!(" and ({held_where})")),
         climbos_directory::local::sql::lit_path(&tmp)
     );
     if let Err(e) = with_conn_in(dir, &[], Priority::Counts, cancel, &[], |c| c.run(&sql)).and_then(|_| std::fs::rename(&tmp, &file).map_err(|e| e.to_string())) {
@@ -1509,3 +1696,7 @@ pub fn register(r: &mut Router) {
 #[cfg(test)]
 #[path = "search_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "search_equiv_tests.rs"]
+mod equiv_tests;

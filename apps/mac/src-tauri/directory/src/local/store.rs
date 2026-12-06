@@ -77,7 +77,7 @@ pub fn people_column_list() -> &'static str {
 /// People per file block (see write_version).
 pub const BLOCK_IDS: i64 = 4_000_000;
 /// People delta files folded into one when there are this many (compact_deltas).
-pub const DELTA_COMPACT_AT: usize = 24;
+pub const DELTA_COMPACT_AT: usize = 4;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Totals {
@@ -338,10 +338,12 @@ impl DirectoryStore {
             return None;
         }
         let list: Vec<String> = files.iter().map(|f| self.root.join(f).to_string_lossy().into_owned()).collect();
-        Some(latest_per_key(
-            &format!("read_parquet({}, union_by_name = true, hive_partitioning = false)", with_stub(&self.root, "people-delta", &list)),
-            "id",
-        ))
+        let read = format!("read_parquet({}, union_by_name = true, hive_partitioning = false)", with_stub(&self.root, "people-delta", &list));
+        // A delta file holds one row per id (write_delta(), compact_deltas()): with one file there's nothing to pick.
+        if list.len() == 1 {
+            return Some(format!("(select * from {read})"));
+        }
+        Some(latest_per_key(&read, "id"))
     }
 
     /// A FROM-able relation with the current people: the version, overlaid with its deltas.
@@ -363,11 +365,15 @@ impl DirectoryStore {
 
     /// The people searches may see: the current people without erased ones still waiting to be removed from the files.
     pub fn visible_sql(&self) -> String {
+        self.visible_of(self.people_sql())
+    }
+
+    /// `people` without the erased people still waiting to be removed from the files.
+    fn visible_of(&self, people: String) -> String {
         let (erased, ids) = {
             let m = self.manifest.lock().unwrap();
             (m.pending_erase.clone(), m.pending_erase_ids.clone())
         };
-        let people = self.people_sql();
         let mut conds = vec![];
         if !erased.is_empty() {
             let list = erased.iter().map(|e| lit(e)).collect::<Vec<_>>().join(", ");
@@ -382,6 +388,63 @@ impl DirectoryStore {
         } else {
             format!("(select * from {people} p where {})", conds.join(" and "))
         }
+    }
+
+    /// The current version's files that can hold these people, without listing every file: write_version() puts a
+    /// person in part=<country>/block=<id // BLOCK_IDS>/. With the country (`Some`), that one folder; without it
+    /// (`None`), that block's folder in every country. None when the version isn't laid out in blocks (or there is
+    /// none): then only visible_sql() can find them. A page's lookup read all 7,185 files of the owner's Directory
+    /// three times, 1.5-3.5 s each (docs/directory-speed-2026-12.md).
+    pub fn files_for(&self, people: &[(i64, Option<String>)]) -> Option<Vec<PathBuf>> {
+        let dir = self.root.join(self.people_dir()?);
+        let parts: Vec<String> = list_dir(&dir).into_iter().filter(|p| p.starts_with("part=")).collect();
+        // Blocks under the first country folder with anything in it, or this isn't the block layout.
+        let first = parts.iter().map(|p| list_dir(&dir.join(p))).find(|l| !l.is_empty())?;
+        if !first.iter().all(|b| b.starts_with("block=")) {
+            return None;
+        }
+        let mut leaves: Vec<PathBuf> = vec![];
+        for (id, country) in people {
+            let block = format!("block={}", id.div_euclid(BLOCK_IDS));
+            match country {
+                Some(c) => leaves.push(dir.join(format!("part={c}")).join(&block)),
+                None => leaves.extend(parts.iter().map(|p| dir.join(p).join(&block))),
+            }
+        }
+        leaves.sort();
+        leaves.dedup();
+        let mut files = vec![];
+        for leaf in leaves {
+            let mut names: Vec<String> = list_dir(&leaf).into_iter().filter(|f| f.ends_with(".parquet")).collect();
+            names.sort();
+            files.extend(names.into_iter().map(|f| leaf.join(f)));
+        }
+        Some(files)
+    }
+
+    /// visible_sql() for people with these ids, reading only `files` of the version (files_for()) and the deltas.
+    pub fn visible_in_sql(&self, files: &[PathBuf], ids: &[i64]) -> String {
+        let list = if ids.is_empty() { "null".to_string() } else { ids.iter().map(i64::to_string).collect::<Vec<_>>().join(", ") };
+        let base = if files.is_empty() {
+            self.base_sql(None)
+        } else {
+            let files: Vec<String> = files.iter().map(|f| f.to_string_lossy().into_owned()).collect();
+            format!(
+                "(select {} from read_parquet({}, hive_partitioning = false, union_by_name = true) where id in ({list}))",
+                people_column_list(),
+                with_stub(&self.root, "people", &files)
+            )
+        };
+        let people = match self.delta_sql() {
+            None => base,
+            Some(delta) => {
+                let cols = people_column_list();
+                format!(
+                    "(select {cols} from {base} b anti join {delta} x on x.id = b.id\n      union all by name select {cols} from {delta} d where not d.deleted and d.id in ({list}))"
+                )
+            }
+        };
+        self.visible_of(people)
     }
 
     /// Adds a delta file with these records (people columns plus `deleted`), so searches see them at once without
@@ -457,9 +520,7 @@ impl DirectoryStore {
             m.delta_seq = seq + 1;
             m.bytes = (m.bytes - old_bytes).max(0) + size;
         })?;
-        for r in old {
-            let _ = std::fs::remove_file(self.root.join(r));
-        }
+        retire_files(&self.root, old.iter().map(|r| self.root.join(r)).collect());
         Ok(())
     }
 
@@ -652,6 +713,8 @@ impl DirectoryStore {
     /// ids, from the files. Searches leave them out at once; the files are rewritten now, or after a running import
     /// finishes. Returns how many were found.
     pub fn erase(self: &Arc<Self>, email: &str, ids: &[i64]) -> Result<u64, String> {
+        // Retired delta files may still hold the person: they go now, not after the grace period.
+        drop_retired(&self.root);
         let found = {
             let c = self.duck.connect()?;
             let id_list = if ids.is_empty() {
@@ -831,4 +894,63 @@ impl DirectoryStore {
 /// Names in a folder (empty when it's missing).
 pub fn list_dir(dir: &Path) -> Vec<String> {
     std::fs::read_dir(dir).map(|rd| rd.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect()).unwrap_or_default()
+}
+
+/// How long a delta file folded into a compacted one stays on disk: a search that listed it just before the fold may
+/// still open it (its SQL names the files), so it isn't deleted at once.
+pub const RETIRED_GRACE_SECS: u64 = 600;
+
+/// Moves files a compaction replaced into `<root>/delta/retired/` (named `<unix secs>-<name>`), then deletes retired
+/// files older than RETIRED_GRACE_SECS. Best effort: a file that can't be moved is left where it is.
+pub fn retire_files(root: &Path, files: Vec<PathBuf>) {
+    let dir = root.join("delta").join("retired");
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    if !files.is_empty() && std::fs::create_dir_all(&dir).is_ok() {
+        for f in files {
+            if let Some(name) = f.file_name().and_then(|n| n.to_str()) {
+                let _ = std::fs::rename(&f, dir.join(format!("{now}-{name}")));
+            }
+        }
+    }
+    purge_retired(&dir, now);
+}
+
+/// Deletes every retired delta file at once (erasure: a person must leave every file now).
+pub fn drop_retired(root: &Path) {
+    let _ = std::fs::remove_dir_all(root.join("delta").join("retired"));
+}
+
+fn purge_retired(dir: &Path, now: u64) {
+    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    for e in entries.flatten() {
+        let name = e.file_name();
+        let at = name.to_str().and_then(|n| n.split_once('-')).and_then(|(t, _)| t.parse::<u64>().ok());
+        if at.is_some_and(|t| now.saturating_sub(t) >= RETIRED_GRACE_SECS) {
+            let _ = std::fs::remove_file(e.path());
+        }
+    }
+}
+
+#[cfg(test)]
+mod retire_tests {
+    use super::*;
+
+    #[test]
+    fn retired_files_wait_out_the_grace_period() {
+        let root = std::env::temp_dir().join(format!("climbos-retire-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("delta")).unwrap();
+        let f = root.join("delta").join("d000001.parquet");
+        std::fs::write(&f, b"x").unwrap();
+        retire_files(&root, vec![f.clone()]);
+        assert!(!f.exists());
+        let dir = root.join("delta").join("retired");
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1, "kept for running searches");
+        std::fs::write(dir.join("1-old.parquet"), b"x").unwrap();
+        purge_retired(&dir, RETIRED_GRACE_SECS + 1);
+        let left: Vec<_> = std::fs::read_dir(&dir).unwrap().flatten().map(|e| e.file_name().into_string().unwrap()).collect();
+        assert_eq!(left.len(), 1, "{left:?}");
+        assert!(!left[0].starts_with("1-"), "{left:?}");
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }

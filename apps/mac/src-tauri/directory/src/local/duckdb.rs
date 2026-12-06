@@ -238,6 +238,11 @@ impl Duck {
         host().open(&self.0.id, config)?;
         let db = host().db(&self.0.id)?;
         let c = db.connect()?;
+        // Parquet footers kept between queries: every search read all the search files' footers again, and every page's
+        // people lookup the people files' (1.2-3.4 s for the owner's 7,185). The cache checks each file's inode, size
+        // and modification (a rewritten file is read afresh) and is evicted within the memory cap. Set once the parquet
+        // extension is loaded (it can't be set in the opening config).
+        c.run("load parquet; set global parquet_metadata_cache = true")?;
         for (_, sql) in self.0.defs.lock().unwrap().iter() {
             c.run(sql)?;
         }
