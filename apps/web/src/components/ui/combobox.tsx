@@ -25,12 +25,32 @@ export function normalizeSearch(s: string) {
     .trim();
 }
 
+// Each option's searchable text, normalised once (not on every key for every row of a long list like time zones).
+const hayOf = new WeakMap<ComboboxOption, string>();
+function hay(o: ComboboxOption): string {
+  let h = hayOf.get(o);
+  if (h === undefined) {
+    h = normalizeSearch(`${o.label} ${o.value} ${o.hint ?? ""} ${o.keywords ?? ""}`);
+    hayOf.set(o, h);
+  }
+  return h;
+}
+// The last query's words: the list asks once per row with the same query.
+let lastQuery: { raw: string; words: string[] } = { raw: "", words: [] };
+function wordsOf(query: string): string[] {
+  if (lastQuery.raw !== query) {
+    const q = normalizeSearch(query);
+    lastQuery = { raw: query, words: q ? q.split(" ") : [] };
+  }
+  return lastQuery.words;
+}
+
 /** True when every word of the query appears in the option's label, value, hint or keywords. */
 export function matchesOption(o: ComboboxOption, query: string) {
-  const q = normalizeSearch(query);
-  if (!q) return true;
-  const hay = normalizeSearch(`${o.label} ${o.value} ${o.hint ?? ""} ${o.keywords ?? ""}`);
-  return q.split(" ").every((word) => hay.includes(word));
+  const words = wordsOf(query);
+  if (!words.length) return true;
+  const h = hay(o);
+  return words.every((word) => h.includes(word));
 }
 
 export type ComboboxProps = {

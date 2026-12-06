@@ -9,7 +9,8 @@ type Zone = { value: string; label: string; region: string; offset?: string };
  * The time zone field: a searchable Combobox ("London", "Europe", "GMT+1").
  * With no saved value it starts on the browser's own zone, set after
  * hydration so server and client render the same. Posts the IANA name.
- * `onValueChange` runs when someone picks a zone (not for the browser's own, filled in on load).
+ * `onValueChange` runs when someone picks a zone (not for the browser's own, filled in on load, and not when the
+ * box is emptied to search again).
  */
 export function TimeZoneCombobox({
   name,
@@ -45,6 +46,9 @@ export function TimeZoneCombobox({
       options={items}
       value={value}
       onValueChange={(v) => {
+        // Emptying the box to type another place isn't a choice: the zone stays until one is picked (an autosaving
+        // field would otherwise save "no zone" on the first key).
+        if (!v && value) return;
         setValue(v);
         onValueChange?.(v);
       }}

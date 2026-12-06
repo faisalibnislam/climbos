@@ -77,7 +77,12 @@
   const busyNow = () => [...document.querySelectorAll("[role=progressbar],[aria-busy=true],[data-pending],.animate-pulse")].filter(visible);
   const barNow = () => [...document.querySelectorAll("[role=progressbar]")].filter(visible).length > 0;
   const spinnerNow = () => [...document.querySelectorAll("[aria-busy=true],[data-pending],.animate-spin")].filter(visible).length > 0;
-  const openLayers = () => [...document.querySelectorAll("[role=dialog],[role=alertdialog],[role=menu],[role=listbox],[data-popup-open]:not(button)")].filter(visible);
+  // A layer that is closing (Base UI marks it data-ending-style / data-closed while its exit animation runs) is closed:
+  // behind other windows WebKit holds animations, so it can stay on screen long after Escape.
+  const openLayers = () =>
+    [...document.querySelectorAll("[role=dialog],[role=alertdialog],[role=menu],[role=listbox],[data-popup-open]:not(button)")].filter(
+      (l) => visible(l) && !l.closest("[data-ending-style],[data-closed]"),
+    );
   // Layers that were already open before a press (a filter rail's listbox, a sheet) aren't the press's to close.
   let baseLayers = new Set();
   // Toasts (in their region) go on their own; they aren't layers a press must close.
@@ -225,11 +230,15 @@
     let spinSeen = false;
     let unbarred = 0;
     const slow = new Set();
+    // Only requests the press started are its wait: one still running from before (an earlier press's save or
+    // reload, a background refresh) isn't this control's.
+    const ours = () => [...inflight].filter(([id]) => id > reqBefore).map(([, r]) => r);
     while (performance.now() - start < 10000) {
       await sleep(100);
       const now = performance.now();
-      const oldest = [...inflight.values()].reduce((m, r) => Math.max(m, now - r.at), 0);
-      for (const r of inflight.values()) if (now - r.at > 500) slow.add(r.url.replace(location.origin, "").replace(/\?.*/, "").slice(0, 80));
+      const mine = ours();
+      const oldest = mine.reduce((m, r) => Math.max(m, now - r.at), 0);
+      for (const r of mine) if (now - r.at > 500) slow.add(r.url.replace(location.origin, "").replace(/\?.*/, "").slice(0, 80));
       longest = Math.max(longest, oldest);
       const bar = barNow();
       const spin = spinnerNow();
@@ -237,7 +246,7 @@
       spinSeen ||= spin;
       // The bar must be up by 0.5 s; 0.3 s more is allowed for it to draw (the probe samples every 0.1 s).
       if (oldest > 800 && !bar) unbarred = Math.max(unbarred, oldest);
-      if (now - start > 1200 && inflight.size === 0) break;
+      if (now - start > 1200 && mine.length === 0) break;
     }
     mo.disconnect();
     dbg("observed " + (performance.now() - start));

@@ -32,7 +32,7 @@ describe("LaunchChecklist", () => {
     render(<LaunchChecklist slug="acme" id="c1" items={items} people={0} canEdit testWaiting={null} />);
     const list = screen.getByRole("region", { name: "Before you launch" });
     expect(within(list).getByText("1 of 4 ready")).toBeTruthy();
-    expect(within(list).getByRole("progressbar", { name: "Before you launch" }).getAttribute("aria-valuenow")).toBe("1");
+    expect(within(list).getByRole("meter", { name: "Before you launch" }).getAttribute("aria-valuenow")).toBe("1");
     expect(within(list).getByRole("link", { name: "Add people" }).getAttribute("href")).toBe("/app/acme/outreach/campaigns/c1/people");
     expect(within(list).getByRole("button", { name: "Send a test to me" })).toBeTruthy();
   });

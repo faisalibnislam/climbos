@@ -8,6 +8,7 @@
 
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { IconCheck } from "@/components/icons";
+import { ProgressBar } from "@/components/progress";
 import { createAutosaver, type Autosaver, type AutosaveState, type SaveResult } from "@/lib/autosave";
 import { inputClass, textareaClass } from "@/components/ui";
 
@@ -94,10 +95,28 @@ export function useAutosave<V>({
   return { state, change: saver.change, commit: saver.commit, flush: saver.flush, retry: saver.retry };
 }
 
+/** How long a save runs before the small bar shows beside "Saving…" (every wait over 0.5 s shows a bar). */
+export const SAVE_BAR_AFTER = 400;
+
+/** The bar beside "Saving…", once a save has taken a moment (mounted for each save, so the clock starts with it). */
+function SavingBar() {
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setShown(true), SAVE_BAR_AFTER);
+    return () => clearTimeout(t);
+  }, []);
+  return shown ? (
+    <span className="inline-flex w-10">
+      <ProgressBar label="Saving your change" />
+    </span>
+  ) : null;
+}
+
 /** "Saving…", "Saved", or "Couldn't save · Retry". Invalid values are explained next to the field instead. */
 export function SaveStatus({ state, onRetry }: { state: AutosaveState; onRetry: () => void }) {
   return (
-    <span aria-live="polite" className="inline-flex min-h-4 items-center gap-1 text-xs">
+    <span aria-live="polite" className="inline-flex min-h-4 items-center gap-1.5 text-xs">
+      {state.status === "saving" ? <SavingBar /> : null}
       {state.status === "pending" || state.status === "saving" ? <span className="text-fg-2">Saving…</span> : null}
       {state.status === "saved" ? (
         <span className="inline-flex items-center gap-1 text-sage">

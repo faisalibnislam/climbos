@@ -18,7 +18,7 @@ export function LaunchChecklist({ slug, id, items, people, canEdit, testWaiting 
       <p className="text-ui text-fg-2">
         {people ? `${people.toLocaleString("en-GB")} ${people === 1 ? "person is" : "people are"} in this campaign. Results show here once the first emails go out.` : "Results show here once the first emails go out."}
       </p>
-      <div className="h-1.5 overflow-hidden rounded-full bg-hover" role="progressbar" aria-label="Before you launch" aria-valuemin={0} aria-valuemax={items.length} aria-valuenow={done}>
+      <div className="h-1.5 overflow-hidden rounded-full bg-hover" role="meter" aria-label="Before you launch" aria-valuemin={0} aria-valuemax={items.length} aria-valuenow={done}>
         <div className="h-full rounded-full bg-leaf" style={{ width: `${(done / Math.max(1, items.length)) * 100}%` }} />
       </div>
       <ol className="flex flex-col">
