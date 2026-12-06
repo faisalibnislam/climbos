@@ -20,35 +20,68 @@ import { MoreGlyph } from "../toolbar";
 import { useRemoveAction, type CompaniesView } from "./remove-actions";
 import { useDeleteCompanies } from "./delete-companies";
 import { MarkDialog, MarkMenuItems, type MarkMode } from "@/components/leads/lead-marks";
+import { PendingProgress } from "@/components/progress";
+import { CLIMBOS_LOCAL } from "@/lib/supabase/env";
+import { useWebsiteName } from "./website-name";
 
 // Forms are 560px wide (DESIGN.md Dialogs); confirmations stay at 440px.
 const formPopupClass = dialogPopupClass.replace("max-w-[440px]", "max-w-[560px]");
 
-function AddCompanyDialog({ slug, open, onOpenChange }: { slug: string; open: boolean; onOpenChange: (o: boolean) => void }) {
+function AddCompanyDialog({ slug, wsId, open, onOpenChange }: { slug: string; wsId?: string; open: boolean; onOpenChange: (o: boolean) => void }) {
   const router = useRouter();
+  const [website, setWebsite] = useState("");
+  const [name, setName] = useState("");
+  const read = useWebsiteName(wsId);
   const { state, form } = useActionForm<FormState>(addCompany, {
     onResult: (s) => {
       if (s?.error) return;
       onOpenChange(false);
+      setWebsite("");
+      setName("");
+      read.reset();
       toast(s?.ok ?? "Added", { tone: "success" });
       if (s?.link) router.push(s.link);
     },
   });
+  // Paste a company's website: on the Mac, climbOS reads the site for the company's name (no paid lookup).
+  const lookUp = async (url: string) => {
+    const found = await read.run(url);
+    if (found && !name.trim()) setName(found);
+  };
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
         <Dialog.Backdrop className={dialogBackdropClass} />
         <Dialog.Popup className={formPopupClass}>
           <Dialog.Title className="text-title">Add a company</Dialog.Title>
-          <Dialog.Description className="mt-1 text-body text-fg-2">With their website, climbOS can find people and emails next.</Dialog.Description>
+          <Dialog.Description className="mt-1 text-body text-fg-2">
+            {read.on ? "Paste their website and climbOS reads the company name from it." : "With their website, climbOS can find people and emails next."}
+          </Dialog.Description>
           <form {...form} className="mt-4 grid gap-4 sm:grid-cols-2">
             <input type="hidden" name="slug" value={slug} />
-            <Field label="Company name">
-              <input name="name" required maxLength={200} placeholder="Smile Dental" className={inputClass} />
-            </Field>
             <Field label="Website (optional)">
-              <input name="website" maxLength={300} placeholder="smiledental.co.uk" className={inputClass} />
+              <input
+                name="website"
+                maxLength={300}
+                placeholder="smiledental.co.uk"
+                className={inputClass}
+                value={website}
+                onChange={(e) => setWebsite(e.target.value)}
+                onBlur={() => void lookUp(website)}
+                onPaste={(e) => {
+                  const pasted = e.clipboardData.getData("text").trim();
+                  if (pasted) void lookUp(pasted);
+                }}
+              />
             </Field>
+            <Field label="Company name">
+              <input name="name" required maxLength={200} placeholder="Smile Dental" className={inputClass} value={name} onChange={(e) => setName(e.target.value)} />
+            </Field>
+            {read.status ? (
+              <div className="sm:col-span-2" aria-live="polite">
+                {read.status.busy ? <PendingProgress pending stages={[`Reading ${read.status.domain}`, "Looking for the company name"]} expectedMs={6_000} /> : <p className="text-meta text-fg-2">{read.status.text}</p>}
+              </div>
+            ) : null}
             <FormMessage state={state?.error ? state : null} className="sm:col-span-2" />
             <div className="flex flex-wrap justify-end gap-2 sm:col-span-2">
               <Dialog.Close className={buttonClass("secondary")}>Cancel</Dialog.Close>
@@ -62,7 +95,7 @@ function AddCompanyDialog({ slug, open, onOpenChange }: { slug: string; open: bo
 }
 
 /** "Add companies": type one in (a dialog), import a CSV, or find businesses. */
-export function AddCompaniesMenu({ slug, primary = true }: { slug: string; primary?: boolean }) {
+export function AddCompaniesMenu({ slug, wsId, primary = true }: { slug: string; wsId?: string; primary?: boolean }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   return (
@@ -75,11 +108,11 @@ export function AddCompaniesMenu({ slug, primary = true }: { slug: string; prima
           </button>
         }
       >
-        <MenuItem onClick={() => setOpen(true)}>Type one in</MenuItem>
+        <MenuItem onClick={() => setOpen(true)}>{wsId && CLIMBOS_LOCAL ? "From a website or by name" : "Type one in"}</MenuItem>
         <MenuItem onClick={() => router.push(`/app/${slug}/leads/import`)}>Import a CSV</MenuItem>
         <MenuItem onClick={() => router.push(`/app/${slug}/leads`)}>Find businesses</MenuItem>
       </DropdownMenu>
-      <AddCompanyDialog slug={slug} open={open} onOpenChange={setOpen} />
+      <AddCompanyDialog slug={slug} wsId={wsId} open={open} onOpenChange={setOpen} />
     </>
   );
 }
