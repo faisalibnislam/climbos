@@ -20,6 +20,7 @@ import { HotThisWeek } from "./leads/intent/hot-this-week";
 import { IntelSummary } from "./intel-summary";
 import { BILLING_HIDDEN } from "@/lib/billing-hidden";
 import { leadsFirst } from "@/lib/overview-order";
+import { BusinessNumbers } from "./business-numbers";
 
 // The weekly brief's AI action and the first website check run from this page.
 export const maxDuration = 60;
@@ -123,6 +124,9 @@ async function OverviewContent({ params }: { params: Promise<{ slug: string }> }
       />
       <PageBody width="dashboard">
         {canEdit ? <GettingStarted steps={steps} /> : null}
+        <Suspense fallback={null}>
+          <BusinessNumbers slug={slug} workspaceId={ws.id} />
+        </Suspense>
         {leadsOn ? (
           <section aria-label="Leads to act on" className="grid items-start gap-section lg:grid-cols-2">
             <Suspense fallback={<Skeleton className="h-48 rounded-card" />}>

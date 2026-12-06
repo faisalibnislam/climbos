@@ -14,7 +14,7 @@ import {
   departmentLabel,
   emailClassLabel,
   emailStatusText,
-  formatEmployees,
+  formatCompanySize,
   humanise,
   placeOf,
   seniorityLabel,
@@ -158,7 +158,7 @@ export function ResultsTable({
                           </CopyValue>
                         )}
                       </p>
-                      <CompanyLine domain={sameAsDomain(co.name, co.domain) ? null : co.domain} rest={[co.industry ? humanise(co.industry) : null, formatEmployees(co.employees)].filter((x): x is string => !!x).join(" · ")} />
+                      <CompanyLine domain={sameAsDomain(co.name, co.domain) ? null : co.domain} rest={[co.industry ? humanise(co.industry) : null, formatCompanySize(co)].filter((x): x is string => !!x).join(" · ")} />
                     </div>
                   </div>
                 ) : (

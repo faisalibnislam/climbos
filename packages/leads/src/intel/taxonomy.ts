@@ -67,6 +67,7 @@ const KIND_CATEGORY: Record<string, SignalCategory> = {
   compliance: "compliance",
   competitor: "competition",
   new_in_role: "leadership",
+  job_change: "leadership",
 };
 
 /** A kind's category; kinds this list doesn't know yet are "other". */

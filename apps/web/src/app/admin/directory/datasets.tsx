@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import type { AdminDataset, AdminDirectoryJob } from "@/lib/directory";
 import { deleteDataset } from "@/app/admin-directory-actions";
@@ -9,6 +9,7 @@ import { Button, ButtonLink, Checkbox, DropdownMenu, EmptyState, MenuItem, MenuS
 import { Disclosure } from "@/components/ui/disclosure";
 import { IconDatabase, IconEllipsis } from "@/components/icons";
 import { day, when } from "../format";
+import { DatasetAsOf, asOfLabel } from "./dataset-as-of";
 import { DatasetName } from "./dataset-name";
 import { bytesLabel, datasetDiskLines, DatasetSize, useDirectoryDisk } from "./disk";
 import { EnrichDialog } from "./enrich-dialog";
@@ -294,14 +295,16 @@ export function DatasetRow({
     }
   };
 
-  const details = [
+  const details: ({ label: string; value: ReactNode } | null)[] = [
     d.source ? { label: "Source", value: d.source } : null,
     d.licence ? { label: "Licence or terms", value: d.licence } : null,
     cleanup ? { label: "Clean-up", value: cleanup } : null,
     !d.keep_blocked ? { label: "Region-blocked people", value: "Counted, not stored" } : null,
     d.imported_at ? { label: "Imported", value: when(d.imported_at) } : null,
+    d.status === "ready" ? { label: "Data as of", value: <DatasetAsOf id={d.id} value={d.data_as_of} editable={local} /> } : null,
     ...datasetDiskLines(size),
-  ].filter((x): x is { label: string; value: string } => x !== null);
+  ];
+  const shown = details.filter((x): x is { label: string; value: ReactNode } => x !== null);
 
   return (
     // A right-click on the row opens its ⋯ menu (app-feel's row menus).
@@ -325,6 +328,7 @@ export function DatasetRow({
           </p>
           <p className="truncate text-meta tnum text-fg-2">
             from {d.filename ?? "CSV"} · {mb(d.file_bytes)} · added {day(d.created_at)}
+            {d.data_as_of ? ` · data from ${asOfLabel(d.data_as_of)}` : ""}
             {d.created_by_email ? ` by ${d.created_by_email}` : ""}
             <DatasetSize id={d.id} />
           </p>
@@ -349,10 +353,10 @@ export function DatasetRow({
           {note}
         </p>
       ) : null}
-      {details.length ? (
+      {shown.length ? (
         <Disclosure summary={<span>Details</span>} summaryClassName="w-fit text-meta font-medium text-fg-2 hover:text-fg" panelClassName="mt-1 rounded-chip bg-surface-2 px-3 py-2">
           <dl className="grid gap-x-4 gap-y-1 text-meta sm:grid-cols-[140px_minmax(0,1fr)]">
-            {details.map((x) => (
+            {shown.map((x) => (
               <div key={x.label} className="contents">
                 <dt className="text-fg-2">{x.label}</dt>
                 <dd className="whitespace-pre-line text-fg [overflow-wrap:anywhere]">{x.value}</dd>

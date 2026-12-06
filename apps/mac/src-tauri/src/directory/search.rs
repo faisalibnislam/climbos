@@ -224,6 +224,7 @@ pub(super) fn text_ready(dir: &LocalDirectory) -> bool {
 
 /// One page of matching people (suppressed ones dropped), from a cursor; and where the next page starts.
 pub fn page(dir: &LocalDirectory, ws: &str, b: &Value, lim: usize, cursor: Option<Cursor>, sort_field: &str, dir_: &str) -> Result<(Vec<Row>, Option<Cursor>), RpcError> {
+    let b = &with_data_age(dir, b);
     let f = compile_filters(b, text_ready(dir), today_days());
     let show_flagged = b.get("person").and_then(|p| p.get("showFlagged")) == Some(&json!(true));
     page_in(dir, ws, &f, show_flagged, lim, cursor, sort_field, dir_, Priority::Page, None)
@@ -322,7 +323,7 @@ fn page_in(
 
 /// What a page needs from the people files (phone, other emails and phones, the email status's provenance, the
 /// LinkedIn link) for each id.
-pub const PAGE_PEOPLE_COLUMNS: &str = "id, phone, other_emails, other_phones, emails, coalesce(prov.email_status, src_tok) as tok, email, linkedin_url";
+pub const PAGE_PEOPLE_COLUMNS: &str = "id, phone, other_emails, other_phones, emails, coalesce(prov.email_status, src_tok) as tok, email, linkedin_url, dataset_ids";
 
 /// The page's people lookup in one query (it was three, phones, other addresses and extras, each opening every people
 /// file: 4.5-10 s per page on the owner's 7,185 files). It reads only the files that can hold them: each person's
@@ -392,6 +393,43 @@ pub fn page_others(c: &DuckConn, dir: &LocalDirectory, ids: &[i64]) -> Result<Ot
     Ok(others_of(&lookup_rows(c, dir, ids, "")?))
 }
 
+/// How old a person's data is (G19): the newest of their datasets by its "Data as of" date (else its import day), with
+/// the dataset's name and whether the date was set by staff. Keyed by person id.
+pub fn data_ages(pg: &super::pg::Pg, rows: &[Row]) -> Result<HashMap<i64, Value>, RpcError> {
+    let per: Vec<(i64, Vec<String>)> = rows
+        .iter()
+        .filter_map(|r| {
+            let id = r.get("id")?.as_i64()?;
+            let ds: Vec<String> = r.get("dataset_ids")?.as_array()?.iter().filter_map(|x| x.as_str().map(str::to_string)).collect();
+            (!ds.is_empty()).then_some((id, ds))
+        })
+        .collect();
+    let all: Vec<String> = per.iter().flat_map(|(_, d)| d.iter().cloned()).collect::<HashSet<_>>().into_iter().collect();
+    if all.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let sets = pg.query(
+        "select id::text as id, name, data_as_of::text as as_of, coalesce(imported_at, created_at)::date::text as imported from public.directory_datasets where id::text = any($1::text[])",
+        &[json!(all)],
+    )?;
+    // (effective day, name, set by staff)
+    let by_id: HashMap<String, (String, String, bool)> = sets
+        .into_iter()
+        .filter_map(|r| {
+            let as_of = opt_str(r.get("as_of"));
+            let day = as_of.clone().or_else(|| opt_str(r.get("imported")))?;
+            Some((opt_str(r.get("id"))?, (day, opt_str(r.get("name")).unwrap_or_default(), as_of.is_some())))
+        })
+        .collect();
+    Ok(per
+        .into_iter()
+        .filter_map(|(id, ds)| {
+            let best = ds.iter().filter_map(|d| by_id.get(d)).max_by(|a, b| a.0.cmp(&b.0).then(a.2.cmp(&b.2)))?;
+            Some((id, json!({ "day": best.0, "dataset": best.1, "set": best.2 })))
+        })
+        .collect())
+}
+
 /// The other emails and phones in looked-up rows.
 pub fn others_of(rows: &[Row]) -> Others {
     let list = |v: Option<&Value>| -> Vec<String> { v.and_then(Value::as_array).map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect()).unwrap_or_default() };
@@ -444,6 +482,7 @@ struct Ask {
 
 impl Ask {
     fn of(dir: &LocalDirectory, a: &Value) -> Ask {
+        let a = &with_data_age(dir, a);
         let lim = num(a.get("limit")).unwrap_or(25.0).floor().clamp(1.0, 100.0) as usize;
         let sort = a.get("sort");
         let field = sort.and_then(|x| x.get("field")).and_then(Value::as_str).filter(|f| sort_of(f).is_some()).unwrap_or("relevance").to_string();
@@ -474,6 +513,23 @@ impl Ask {
             today,
         }
     }
+}
+
+/// "Data newer than" (G19): the datasets whose data is at least that recent (their "Data as of" date, else their
+/// import day), as `_fresh_datasets` for compile_filters(). The request is returned as it was without the filter. A
+/// failed read leaves the list out, so the filter matches nobody rather than everybody.
+pub fn with_data_age(dir: &LocalDirectory, a: &Value) -> Value {
+    let mut out = a.clone();
+    let Some(day) = super::search_filters::data_newer_than(a) else { return out };
+    out.as_object_mut().map(|o| o.remove("_fresh_datasets"));
+    let ids = dir.pg.query(
+        "select id::text as id from public.directory_datasets where coalesce(data_as_of, imported_at::date, created_at::date) >= $1::date order by id",
+        &[json!(day)],
+    );
+    if let (Ok(rows), Some(o)) = (ids, out.as_object_mut()) {
+        o.insert("_fresh_datasets".into(), Value::Array(rows.into_iter().filter_map(|r| r.get("id").cloned()).collect()));
+    }
+    out
 }
 
 /// What changes a search's answer besides the request: the Directory's files and the suppression lists.
@@ -703,6 +759,7 @@ fn page_part(dir: &Arc<LocalDirectory>, ws: &str, ask: &Ask, v: &Versions, cance
     let phones = phones_of(&looked, &with_phone);
     let others = others_of(&looked);
     let extras = if looked.is_empty() { HashMap::new() } else { extras_of(&dir.pg, &looked)? };
+    let ages = data_ages(&dir.pg, &looked)?;
     timing.people_ms = t_people.elapsed().as_millis() as u64;
     let company_rows = if domains.is_empty() {
         vec![]
@@ -711,7 +768,8 @@ fn page_part(dir: &Arc<LocalDirectory>, ws: &str, ask: &Ask, v: &Versions, cance
         let sql = format!(
             "select c.key, {} as name, c.domain, c.prov.name as name_tok,
                  {} as industry,
-                 employees_num(c.employees) as employees, revenue_num(c.revenue) as revenue, c.city, c.country
+                 employees_num(c.employees) as employees, revenue_num(c.revenue) as revenue, c.city, c.country,
+                 c.visible_people as people_seen, c.prov.industry as industry_tok, c.prov.employees as employees_tok
                from {} c
                {}
                {}
@@ -784,6 +842,11 @@ fn page_part(dir: &Arc<LocalDirectory>, ws: &str, ask: &Ask, v: &Versions, cance
                     "domain": cof("domain").unwrap_or_else(|| s(p, "company_domain")),
                     "industry": cof("industry"),
                     "employees": cof("employees"),
+                    // People the Directory has at the company (a lower bound on its size, shown as "people seen"), and
+                    // where the industry and size came from ("site": the company's website; else a dataset or an edit).
+                    "people_seen": cof("people_seen"),
+                    "industry_source": co.and_then(|c| opt_str(c.get("industry_tok"))).and_then(|t| climbos_directory::local::model::parse_token(Some(&t))).map(|t| t.source),
+                    "employees_source": co.and_then(|c| opt_str(c.get("employees_tok"))).and_then(|t| climbos_directory::local::model::parse_token(Some(&t))).map(|t| t.source),
                     "revenue": cof("revenue"),
                     "city": cof("city"),
                     "country": cof("country"),
@@ -796,6 +859,8 @@ fn page_part(dir: &Arc<LocalDirectory>, ws: &str, ask: &Ask, v: &Versions, cance
                 },
                 "sources": p.get("sources").filter(|v| !v.is_null()).cloned().unwrap_or(json!(0)),
                 "updated_at": s(p, "updated_at"),
+                // How old the data is: { day, dataset, set } (set: the dataset's "Data as of" date; else its import day).
+                "data_age": ages.get(&id).cloned().unwrap_or(Value::Null),
                 "job_start_date": s(p, "job_start_date"),
                 "in_workspace": in_ws.contains_key(&id),
                 "contact_id": in_ws.get(&id),

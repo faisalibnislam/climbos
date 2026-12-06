@@ -361,3 +361,49 @@ fn disk_rejects_working_space_choosers_pdl_and_databases() {
     assert_eq!(e.ok("climbos_directory_db_forget", json!({ "connection_id": "gone" })), json!({ "ok": true }));
     assert_eq!(e.rpc("climbos_directory_db_connections", json!({}), &caller(STRANGER)).0, 403);
 }
+
+#[test]
+fn data_as_of_dates_age_people_and_filter_find() {
+    let Some((e, _g)) = env("data-age") else { return };
+    let old = e.import("Apollo 2018", &[person("ann@old.io", json!({ "full_name": "Ann Old", "country": "US" })), person("cy@both.io", json!({ "full_name": "Cy Both", "country": "US" }))]);
+    let new = e.import("Fresh list", &[person("bo@new.io", json!({ "full_name": "Bo New", "country": "US" })), person("cy@both.io", json!({ "full_name": "Cy Both", "country": "US" }))]);
+    // Staff only, a real day, never in the future; cleared with null.
+    assert!(e.rpc("climbos_directory_dataset_as_of", json!({ "dataset_id": old, "as_of": "2018-03-01" }), &caller(EDITOR)).0 >= 400);
+    assert_eq!(fails(&e, "climbos_directory_dataset_as_of", json!({ "dataset_id": old, "as_of": "2999-01-01" })).1, "The data can't be from the future.");
+    assert_eq!(fails(&e, "climbos_directory_dataset_as_of", json!({ "dataset_id": old, "as_of": "March 2018" })).1, "Give the date as a day, month and year.");
+    assert_eq!(fails(&e, "climbos_directory_dataset_as_of", json!({ "dataset_id": "00000000-0000-4000-8000-000000000000", "as_of": "2018-03-01" })).0, 404);
+    let r = e.ok("climbos_directory_dataset_as_of", json!({ "dataset_id": old, "as_of": "2018-03-01" }));
+    assert_eq!((r["as_of"].clone(), r["changed"].clone()), (json!("2018-03-01"), json!(true)));
+    assert_eq!(e.ok("climbos_directory_dataset_as_of", json!({ "dataset_id": old, "as_of": "2018-03-01" }))["changed"], json!(false));
+    assert_eq!(e.pg("select 1 from public.audit_log where action = 'admin.directory_dataset_as_of'", &[]).len(), 1);
+    // The overview lists it beside the dataset.
+    let o = e.ok("admin_directory_overview", json!({}));
+    let ds = o["datasets"].as_array().unwrap().iter().find(|d| d["id"] == json!(old)).unwrap();
+    assert_eq!(ds["data_as_of"], json!("2018-03-01"));
+    let names = |b: Value| -> Vec<String> {
+        let mut b = b;
+        b["ws"] = json!(e.ws);
+        b["parts"] = json!("page");
+        let r = e.ok("climbos_directory_search", b);
+        let mut n: Vec<String> = r["people"].as_array().unwrap().iter().map(|p| p["full_name"].as_str().unwrap().to_string()).collect();
+        n.sort();
+        n
+    };
+    // Data newer than 2020: people only in the 2018 dataset drop out; someone in both stays (the fresh list counts as its import day).
+    assert_eq!(names(json!({ "person": { "dataNewerThan": "2020-01-01" } })), vec!["Bo New", "Cy Both"]);
+    assert_eq!(names(json!({ "person": { "dataNewerThan": "2017-01-01" } })), vec!["Ann Old", "Bo New", "Cy Both"]);
+    // A smuggled list is replaced by the real one.
+    assert_eq!(names(json!({ "person": { "dataNewerThan": "2020-01-01" }, "_fresh_datasets": [old] })), vec!["Bo New", "Cy Both"]);
+    // The person sheet says how old each person's data is: the newest dataset they're in.
+    let ann = e.id_of("ann@old.io");
+    let cy = e.id_of("cy@both.io");
+    let r = e.ok("climbos_directory_search", json!({ "ws": e.ws, "ids": [ann, cy], "limit": 2, "parts": "page" }));
+    let age = |id: i64| r["people"].as_array().unwrap().iter().find(|p| p["id"] == json!(id)).unwrap()["data_age"].clone();
+    assert_eq!(age(ann), json!({ "day": "2018-03-01", "dataset": "Apollo 2018", "set": true }));
+    assert_eq!(age(cy)["dataset"], json!("Fresh list"));
+    assert_eq!(age(cy)["set"], json!(false));
+    // Changing a date applies to the next search at once (no rebuild): the 2018 set moved to 2021.
+    e.ok("climbos_directory_dataset_as_of", json!({ "dataset_id": old, "as_of": "2021-06-01" }));
+    assert_eq!(names(json!({ "person": { "dataNewerThan": "2020-01-01" } })), vec!["Ann Old", "Bo New", "Cy Both"]);
+    let _ = new;
+}

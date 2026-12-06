@@ -46,6 +46,8 @@ export type PersonFilters = {
   timeInRole?: TimeInRole;
   /** Within a distance of a place (km; `unit` is how it was asked for). */
   near?: Near;
+  /** Only people seen in a dataset whose data is from this day ("YYYY-MM-DD") or later (its "Data as of", else its import day). */
+  dataNewerThan?: string;
 };
 
 export type CompanyFilters = {
@@ -53,6 +55,8 @@ export type CompanyFilters = {
   domains?: IncludeExclude;
   industries?: IncludeExclude;
   employees?: NumberRange;
+  /** People the Directory has at the company: a lower bound on its size, for companies nothing sized. */
+  peopleSeen?: NumberRange;
   revenue?: NumberRange;
   technologies?: string[];
   founded?: NumberRange;
@@ -74,6 +78,8 @@ export type DirectorySearchFilters = {
   sort?: Sort;
   /** The plain-language search and the chips it applied (packages/leads/src/search), saved with the filters. */
   smart?: SmartRecord;
+  /** Only the people new since a saved search's alert last ran on this Mac: ids [from, to). Never saved. */
+  newIds?: [number, number];
 };
 
 export type SearchRequest = DirectorySearchFilters & {
@@ -92,12 +98,31 @@ export type SearchRequest = DirectorySearchFilters & {
   limit?: number;
 };
 
+/** How old a person's data is: the newest dataset they're in, by its "Data as of" date (`set`) or else its import day. */
+export type DataAge = { day: string; dataset: string; set: boolean };
+
+/** "Data from Mar 2018 (Apollo US)", or "Imported 4 Dec 2026 (Apollo US), date of the data not set". */
+export function dataAgeText(a: DataAge | null | undefined): string | null {
+  if (!a) return null;
+  const d = new Date(`${a.day}T00:00:00Z`);
+  if (Number.isNaN(d.getTime())) return null;
+  const from = a.dataset ? ` (${a.dataset})` : "";
+  return a.set
+    ? `Data from ${d.toLocaleDateString("en-GB", { month: "short", year: "numeric", timeZone: "UTC" })}${from}`
+    : `Imported ${d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })}${from}, date of the data not set`;
+}
+
 export type DirectoryCompany = {
   id: string | number;
   name: string | null;
   domain: string | null;
   industry: string | null;
   employees: number | null;
+  /** People the Directory has at the company (a lower bound on its size; never shown as employees). */
+  people_seen?: number | null;
+  /** Where the industry and the size came from: "site" (the company's website), else a dataset or an edit. */
+  industry_source?: string | null;
+  employees_source?: string | null;
   revenue: number | null;
   city: string | null;
   country: string | null;
@@ -150,6 +175,8 @@ export type DirectoryPerson = {
   company: DirectoryCompany | null;
   sources: number;
   updated_at: string | null;
+  /** How old the data is (the Mac app). */
+  data_age?: DataAge | null;
   /** When they started in this role, with its precision ("2017-06-01", "2017-06", "2017"); null when unknown. */
   job_start_date?: string | null;
   in_workspace: boolean;
@@ -214,12 +241,17 @@ export type SavedSearch = {
   workspace_id: string;
   name: string;
   filters: DirectorySearchFilters;
+  /** Run again after each Directory import or rebuild; whoever turned it on is told about new matching people. */
+  alert?: boolean;
   created_by: string | null;
   created_at: string;
   updated_at: string;
 };
 
 export type LeadList = { id: string; name: string };
+
+/** A saved search's last alert on this Mac: how many new people matched, and their id range for Open. */
+export type SavedAlert = { new_count: number; new_from: number | null; new_to: number | null; last_run_at: string | null };
 
 /** The existing directory_add_to_leads result. */
 export type AddToLeadsResult = {
@@ -404,6 +436,9 @@ function cleanRange(v: unknown): NumberRange | undefined {
 }
 
 const cleanBool = (v: unknown): boolean | undefined => (typeof v === "boolean" ? v : undefined);
+/** A real "YYYY-MM-DD" day, else undefined. */
+const cleanDay = (v: unknown): string | undefined =>
+  typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`)) && new Date(`${v}T00:00:00Z`).toISOString().startsWith(v) ? v : undefined;
 
 /** Up to 100 exact titles (a "Title like" chip), trimmed, without repeats. */
 function cleanTitleValues(v: unknown): string[] | undefined {
@@ -462,12 +497,14 @@ export function normaliseFilters(raw: unknown): DirectorySearchFilters {
     showFlagged: cleanBool(p.showFlagged),
     timeInRole: cleanTimeInRole(p.timeInRole) ?? undefined,
     near: cleanNear(p.near) ?? undefined,
+    dataNewerThan: cleanDay(p.dataNewerThan),
   });
   const company = prune<CompanyFilters>({
     names: cleanIncEx(c.names),
     domains: cleanIncEx(c.domains),
     industries: cleanIncEx(c.industries),
     employees: cleanRange(c.employees),
+    peopleSeen: cleanRange(c.peopleSeen),
     revenue: cleanRange(c.revenue),
     technologies: cleanList(c.technologies),
     founded: cleanRange(c.founded),
@@ -479,13 +516,22 @@ export function normaliseFilters(raw: unknown): DirectorySearchFilters {
     if (s.field !== DEFAULT_SORT.field || s.dir !== DEFAULT_SORT.dir) sort = s;
   }
   const smart = cleanSmart(raw.smart);
+  const newIds = cleanNewIds(raw.newIds);
   return {
     ...(keywords ? { keywords } : {}),
     ...(person ? { person } : {}),
     ...(company ? { company } : {}),
     ...(sort ? { sort } : {}),
     ...(smart ? { smart } : {}),
+    ...(newIds ? { newIds } : {}),
   };
+}
+
+/** [from, to) of whole ids with from < to, else undefined. */
+function cleanNewIds(v: unknown): [number, number] | undefined {
+  if (!Array.isArray(v) || v.length !== 2) return undefined;
+  const [a, b] = v;
+  return Number.isSafeInteger(a) && Number.isSafeInteger(b) && a >= 0 && b > a ? [a, b] : undefined;
 }
 
 // ---------------------------------------------------------------------------
@@ -493,7 +539,7 @@ export function normaliseFilters(raw: unknown): DirectorySearchFilters {
 // ---------------------------------------------------------------------------
 
 type ListKey = { param: string; get: (f: DirectorySearchFilters) => string[] | undefined; set: (raw: RawFilters, v: string[]) => void };
-type RawFilters = { keywords?: string; person: Record<string, unknown>; company: Record<string, unknown>; sort?: unknown; smart?: unknown };
+type RawFilters = { keywords?: string; person: Record<string, unknown>; company: Record<string, unknown>; sort?: unknown; smart?: unknown; newIds?: unknown };
 
 const incEx = (group: "person" | "company", key: string, side: "include" | "exclude") => (raw: RawFilters, v: string[]) => {
   const g = raw[group];
@@ -530,6 +576,7 @@ const BOOL_KEYS = [
 
 const RANGE_KEYS = [
   { param: "employees", key: "employees" },
+  { param: "people_seen", key: "peopleSeen" },
   { param: "revenue", key: "revenue" },
   { param: "founded", key: "founded" },
 ] as const;
@@ -565,6 +612,8 @@ export function filtersFromQuery(query: string | URLSearchParams): DirectorySear
   if (tir) raw.person.timeInRole = tir;
   const near = nearFromParam(sp.get("near"));
   if (near) raw.person.near = near;
+  const fresh = sp.get("fresh");
+  if (fresh) raw.person.dataNewerThan = fresh;
   const sq = sp.get("sq");
   if (sq !== null && (sq || sp.get("sc"))) {
     let chips: unknown = [];
@@ -575,6 +624,8 @@ export function filtersFromQuery(query: string | URLSearchParams): DirectorySear
     }
     raw.smart = { text: sq, chips };
   }
+  const newRange = /^(\d{1,15})-(\d{1,15})$/.exec(sp.get("new") ?? "");
+  if (newRange) raw.newIds = [Number(newRange[1]), Number(newRange[2])];
   const sort = sp.get("sort");
   if (sort) {
     const [field, dir] = sort.split(".");
@@ -599,11 +650,13 @@ export function filtersToQuery(filters: DirectorySearchFilters): string {
   }
   if (f.person?.timeInRole) sp.set("tir", timeInRoleToParam(f.person.timeInRole));
   if (f.person?.near) sp.set("near", nearToParam(f.person.near));
+  if (f.person?.dataNewerThan) sp.set("fresh", f.person.dataNewerThan);
   if (f.smart) {
     sp.set("sq", f.smart.text);
     if (f.smart.chips.length) sp.set("sc", JSON.stringify(f.smart.chips));
   }
   if (f.sort) sp.set("sort", `${f.sort.field}.${f.sort.dir}`);
+  if (f.newIds) sp.set("new", `${f.newIds[0]}-${f.newIds[1]}`);
   return sp.toString();
 }
 
@@ -630,7 +683,7 @@ export function addMatchingBody(ws: string, filters: DirectorySearchFilters, max
 // Sections (the filter panel's groups)
 // ---------------------------------------------------------------------------
 
-export const SECTIONS = ["titles", "seniority", "department", "role_time", "location", "distance", "company", "industry", "employees", "revenue", "technologies", "founded", "reach", "contact"] as const;
+export const SECTIONS = ["titles", "seniority", "department", "role_time", "location", "distance", "company", "industry", "employees", "revenue", "technologies", "founded", "reach", "contact", "data_age"] as const;
 export type SectionId = (typeof SECTIONS)[number];
 
 export const SECTION_LABEL: Record<SectionId, string> = {
@@ -648,6 +701,7 @@ export const SECTION_LABEL: Record<SectionId, string> = {
   founded: "Founded",
   reach: "Can reach",
   contact: "Contact details",
+  data_age: "Data age",
 };
 
 const n = (a?: unknown[]) => a?.length ?? 0;
@@ -666,12 +720,13 @@ export function sectionCounts(f: DirectorySearchFilters): Record<SectionId, numb
     distance: p.near ? 1 : 0,
     company: ie(c.names) + ie(c.domains),
     industry: ie(c.industries),
-    employees: c.employees ? 1 : 0,
+    employees: (c.employees ? 1 : 0) + (c.peopleSeen ? 1 : 0),
     revenue: c.revenue ? 1 : 0,
     technologies: n(c.technologies),
     founded: c.founded ? 1 : 0,
     reach: [p.hasEmail, p.hasPhone, p.hasLinkedin].filter((b) => b !== undefined).length,
     contact: n(p.emailStatus) + [p.hasWorkEmail, p.personalEmailOnly, p.showFlagged].filter((b) => b !== undefined).length,
+    data_age: p.dataNewerThan ? 1 : 0,
   };
 }
 
@@ -693,12 +748,13 @@ export function clearSection(f: DirectorySearchFilters, section: SectionId): Dir
     case "location": delete person.countries; delete person.states; delete person.cities; break;
     case "company": delete company.names; delete company.domains; break;
     case "industry": delete company.industries; break;
-    case "employees": delete company.employees; break;
+    case "employees": delete company.employees; delete company.peopleSeen; break;
     case "revenue": delete company.revenue; break;
     case "technologies": delete company.technologies; break;
     case "founded": delete company.founded; break;
     case "reach": delete person.hasEmail; delete person.hasPhone; delete person.hasLinkedin; break;
     case "contact": delete person.emailStatus; delete person.hasWorkEmail; delete person.personalEmailOnly; delete person.showFlagged; break;
+    case "data_age": delete person.dataNewerThan; break;
   }
   return normaliseFilters({ ...f, person, company });
 }
@@ -711,7 +767,7 @@ const withoutSmart = ({ smart: _smart, ...f }: DirectorySearchFilters): Director
 
 // Most likely to be narrowing a search too far first: exclusions and
 // contact requirements, then the small facets, then the broad ones.
-const SUGGEST_ORDER: SectionId[] = ["reach", "contact", "role_time", "distance", "technologies", "founded", "revenue", "employees", "titles", "company", "industry", "department", "seniority", "location"];
+const SUGGEST_ORDER: SectionId[] = ["data_age", "reach", "contact", "role_time", "distance", "technologies", "founded", "revenue", "employees", "titles", "company", "industry", "department", "seniority", "location"];
 
 /** For "No one matches. Try removing …": the sections worth removing first. */
 export function sectionsToTry(f: DirectorySearchFilters, max = 3): SectionId[] {
@@ -786,6 +842,18 @@ export function formatRevenue(v: number | null | undefined): string | null {
 export function formatEmployees(v: number | null | undefined): string | null {
   if (v === null || v === undefined) return null;
   return `${formatCompact(v)} ${v === 1 ? "employee" : "employees"}`;
+}
+
+/**
+ * A company's size as shown: its employees when a file or its website gave
+ * them, else the people the Directory has there, labelled as such ("at least
+ * 34 people seen") so it never reads as a headcount.
+ */
+export function formatCompanySize(co: { employees: number | null; people_seen?: number | null }): string | null {
+  if (co.employees !== null && co.employees !== undefined) return formatEmployees(co.employees);
+  const n = co.people_seen ?? 0;
+  if (n <= 0) return null;
+  return `At least ${formatCompact(n)} ${n === 1 ? "person" : "people"} seen`;
 }
 
 export function placeOf(p: { city?: string | null; state?: string | null; country?: string | null }): string {
@@ -867,13 +935,17 @@ export interface DirectoryClient {
   createSaved(ws: string, name: string, filters: DirectorySearchFilters): Promise<SavedSearch>;
   renameSaved(id: string, name: string): Promise<SavedSearch>;
   deleteSaved(id: string): Promise<void>;
+  /** Turns a saved search's alert on or off (owners and editors). */
+  setSavedAlert?(id: string, on: boolean): Promise<SavedSearch>;
+  /** What each saved search's alert last found on this Mac (the Mac app). */
+  savedAlerts?(ws: string): Promise<Record<string, SavedAlert>>;
   /** Accept (saved to the record) or Reject a Possible LinkedIn. */
   decideLinkedIn(ws: string, id: number, url: string, decision: "accept" | "reject"): Promise<{ linkedin_url: string | null }>;
   /** Reads the company's home page for its name (quiet: reuse a recent read). Editors only. */
   findCompanyName?(ws: string, domain: string, quiet?: boolean): Promise<CompanyNameResult>;
 }
 
-const SAVED_COLUMNS = "id, workspace_id, name, filters, created_by, created_at, updated_at";
+const SAVED_COLUMNS = "id, workspace_id, name, filters, alert, created_by, created_at, updated_at";
 
 const asSaved = (row: unknown): SavedSearch => {
   const r = row as SavedSearch;
@@ -888,6 +960,13 @@ function toAddResult(data: unknown): AddSelectedResult {
 }
 
 export const cleanName = (s: string) => s.trim().replace(/\s+/g, " ").slice(0, 80);
+
+/** The filters a saved search keeps: never the "new since the alert" range, which is this Mac's own. */
+export function savable(filters: DirectorySearchFilters): DirectorySearchFilters {
+  const { newIds: _n, ...rest } = normaliseFilters(filters);
+  void _n;
+  return rest;
+}
 
 /** The real client: the app's Supabase client against the Mac app's local server. */
 export function createDirectoryClient(supabase: SupabaseClient): DirectoryClient {
@@ -962,7 +1041,7 @@ export function createDirectoryClient(supabase: SupabaseClient): DirectoryClient
     async createSaved(ws, name, filters) {
       const { data, error } = await supabase
         .from("directory_saved_searches")
-        .insert({ workspace_id: ws, name: cleanName(name), filters: normaliseFilters(filters) })
+        .insert({ workspace_id: ws, name: cleanName(name), filters: savable(filters) })
         .select(SAVED_COLUMNS)
         .single();
       if (error) fail(error, "We couldn't save the search. Try again.");
@@ -981,6 +1060,16 @@ export function createDirectoryClient(supabase: SupabaseClient): DirectoryClient
     async deleteSaved(id) {
       const { error } = await supabase.from("directory_saved_searches").delete().eq("id", id);
       if (error) fail(error, "We couldn't delete the search. Try again.");
+    },
+    async setSavedAlert(id, on) {
+      const { data, error } = await supabase.from("directory_saved_searches").update({ alert: on }).eq("id", id).select(SAVED_COLUMNS).single();
+      if (error) fail(error, on ? "We couldn't turn the alert on. Try again." : "We couldn't turn the alert off. Try again.");
+      return asSaved(data);
+    },
+    async savedAlerts(ws) {
+      const { data, error } = await supabase.rpc("climbos_directory_saved_alerts", { ws });
+      if (error) fail(error, "We couldn't load the alerts.");
+      return (data ?? {}) as Record<string, SavedAlert>;
     },
   };
   return client;

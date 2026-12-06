@@ -381,6 +381,19 @@ fn domain_of(d: &str) -> String {
 /// compileFilters(): the filters as SQL conditions, each tagged with the facet it narrows. With `text` (the search
 /// table has its keyword index), keywords become one condition on `kw_hits`, the temp table match_words() fills on
 /// the query's connection, instead of a scan of every person's words.
+/// A search body's `newIds` ([from, to): people new since a saved search's alert last ran), when both are ids.
+pub fn new_ids(b: &Value) -> Option<(i64, i64)> {
+    let a = b.get("newIds")?.as_array()?;
+    let from = a.first()?.as_i64().filter(|n| *n >= 0)?;
+    let to = a.get(1)?.as_i64().filter(|n| *n > from)?;
+    Some((from, to))
+}
+
+/// The "Data newer than" day of a search body (person.dataNewerThan, "YYYY-MM-DD"), when it's a real day.
+pub fn data_newer_than(b: &Value) -> Option<String> {
+    iso_day_text(b.get("person").and_then(|p| p.get("dataNewerThan")))
+}
+
 pub fn compile_filters(b: &Value, text: bool, today: i64) -> Compiled {
     let mut conds: Vec<Cond> = vec![];
     let mut add = |group: &'static str, sql: String, company: bool| conds.push(Cond { group, sql, company });
@@ -393,6 +406,10 @@ pub fn compile_filters(b: &Value, text: bool, today: i64) -> Compiled {
             .take(100)
             .collect();
         add("other", if ids.is_empty() { "false".into() } else { format!("id in ({})", ids.iter().map(i64::to_string).collect::<Vec<_>>().join(", ")) }, false);
+    }
+    // Only the people new since a saved search's alert last ran on this Mac (G9): ids from `from` up to `to`.
+    if let Some((from, to)) = new_ids(b) {
+        add("other", format!("id >= {from} and id < {to}"), false);
     }
     // A pasted email address or LinkedIn profile link is a key the Directory has: an exact lookup, not keywords.
     let key = exact_key(&js_str(b.get("keywords")));
@@ -514,6 +531,11 @@ pub fn compile_filters(b: &Value, text: bool, today: i64) -> Compiled {
     if p.get("personalEmailOnly") == Some(&json!(true)) {
         add("email_class", "email_class in ('personal', 'sole_trader') and not has_work_email".into(), false);
     }
+    // Data newer than a day (G19): people seen in a dataset at least that recent (search.rs with_data_age() lists them).
+    if data_newer_than(b).is_some() {
+        let ids = strs(b.get("_fresh_datasets"), 100_000);
+        add("other", if ids.is_empty() { "false".into() } else { format!("list_has_any(dataset_ids, {})", list(&ids)) }, false);
+    }
     if let Some(t) = clean_time_in_role(p.get("timeInRole")) {
         add("time_in_role", time_in_role_sql(&t, today), false);
     }
@@ -522,7 +544,9 @@ pub fn compile_filters(b: &Value, text: bool, today: i64) -> Compiled {
         add("other", near_sql(&n, "geo_lat", "geo_lng"), false);
     }
 
-    incl(&mut add, "company_name", c.get("names"), "other", false, false);
+    // The search rows' company name falls back to the merged company's (found on its website): read with the companies
+    // when the rows are worked out on the fly (no search table yet).
+    incl(&mut add, "company_name", c.get("names"), "other", true, false);
     let domains = |k: &str| -> Vec<String> { strs(c.get("domains").and_then(|d| d.get(k)), 50).iter().map(|d| domain_of(d)).collect() };
     let (di, de) = (domains("include"), domains("exclude"));
     if !di.is_empty() {
@@ -551,6 +575,9 @@ pub fn compile_filters(b: &Value, text: bool, today: i64) -> Compiled {
     bands(&mut add, "employees_band(employees_n)", strs(c.get("employees").and_then(|e| e.get("bands")), 50), employee_bands(), "employees_band");
     bands(&mut add, "revenue_band(revenue_n)", strs(c.get("revenue").and_then(|e| e.get("bands")), 50), revenue_bands(), "revenue_band");
     range(&mut add, "founded_y", c.get("founded"), "other");
+    // People the Directory has at the company: a lower bound on its size, for companies no file or website sized.
+    range(&mut add, "company_people", c.get("peopleSeen"), "other");
+    bands(&mut add, "employees_band(company_people)", strs(c.get("peopleSeen").and_then(|e| e.get("bands")), 50), employee_bands(), "other");
     let tech: Vec<String> = strs(c.get("technologies"), 50).iter().map(|t| lower(t)).collect();
     if !tech.is_empty() {
         add("technologies", format!("list_has_any(technologies, {})", list(&tech)), false);

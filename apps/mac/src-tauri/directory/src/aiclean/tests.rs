@@ -408,3 +408,23 @@ fn the_value_cache_writes_only_changes_and_merges_rows() {
     duck.close();
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn twin_title_spellings_share_one_e5_call() {
+    use super::models::{title_model_key, TitleE5};
+    assert_eq!(title_model_key(" Sr. Manager,  Marketing "), "sr manager marketing");
+    assert_eq!(title_model_key("sr manager - marketing"), "sr manager marketing");
+    let m = Fake::default();
+    let mut t = TitleE5::default();
+    let first = t.guess(&m, &["Sr. Manager, Marketing".into(), "sr manager - marketing".into(), "Software Engineer".into()]).unwrap();
+    let after_first = m.embeds.load(Ordering::SeqCst);
+    assert_eq!(first[0], first[1]);
+    // The labelled set once, then two titles (the twin reuses the first).
+    let labels = after_first - 2;
+    assert_eq!(t.reused, 1);
+    // A later batch: the known spellings come from the memo, only the new one goes to e5.
+    let second = t.guess(&m, &["SR MANAGER / MARKETING".into(), "Nurse".into()]).unwrap();
+    assert_eq!(m.embeds.load(Ordering::SeqCst), labels + 3);
+    assert_eq!(second[0], first[0]);
+    assert_eq!(t.reused, 2);
+}

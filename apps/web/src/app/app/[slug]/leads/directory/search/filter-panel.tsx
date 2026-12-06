@@ -5,6 +5,7 @@
 
 import { useState, type ReactNode } from "react";
 import { Checkbox, Disclosure, NumberInput } from "@/components/ui";
+import { DatePicker } from "@/components/ui/date-picker";
 import { CLIMBOS_LOCAL } from "@/lib/supabase/env";
 import {
   COMMON_TITLES,
@@ -201,6 +202,15 @@ function Section({ id, count, onClear, defaultOpen, open: shown, onOpenChange, c
 
 const Label = ({ children }: { children: ReactNode }) => <p className="text-meta font-medium text-fg-2">{children}</p>;
 
+const DATA_AGE_PRESETS = [1, 2, 5] as const;
+
+/** The day `years` ago today (UTC), as the filter stores it. */
+function yearsAgo(years: number): string {
+  const d = new Date();
+  d.setUTCFullYear(d.getUTCFullYear() - years);
+  return d.toISOString().slice(0, 10);
+}
+
 export function FilterPanel({ filters, onChange, facets, inSheet = false, open, onOpenChange }: Props) {
   const counts = sectionCounts(filters);
   const total = Object.values(counts).reduce((a, b) => a + b, 0);
@@ -285,6 +295,10 @@ export function FilterPanel({ filters, onChange, facets, inSheet = false, open, 
 
       <Section id="employees" open={open?.has("employees")} onOpenChange={onOpenChange && ((o) => onOpenChange("employees", o))} count={counts.employees} onClear={() => clear("employees")}>
         <BandPicker noun="Employees" bands={EMPLOYEE_BANDS} facet={facet("employees_band")} value={c.employees} onChange={(employees) => setCompany({ employees })} />
+        {/* Most companies have no stated size: the people the Directory has there is a lower bound, filtered on its own. */}
+        <Label>People seen at the company</Label>
+        <p className="text-meta text-fg-2">How many people the Directory has there. The company may have more.</p>
+        <BandPicker noun="People seen" bands={EMPLOYEE_BANDS} facet={undefined} value={c.peopleSeen} onChange={(peopleSeen) => setCompany({ peopleSeen })} />
       </Section>
 
       <Section id="revenue" open={open?.has("revenue")} onOpenChange={onOpenChange && ((o) => onOpenChange("revenue", o))} count={counts.revenue} onClear={() => clear("revenue")}>
@@ -330,6 +344,22 @@ export function FilterPanel({ filters, onChange, facets, inSheet = false, open, 
         <Label>Email status</Label>
         <CheckList options={withFacet(EMAIL_STATUSES, facet("email_status"), emailStatusLabel)} values={p.emailStatus} onChange={(emailStatus) => setPerson({ emailStatus })} />
       </Section>
+
+      {/* How old the data is: a dataset's "Data as of" date (Admin › Directory), else its import day. Mac app only. */}
+      {CLIMBOS_LOCAL ? (
+        <Section id="data_age" open={open?.has("data_age")} onOpenChange={onOpenChange && ((o) => onOpenChange("data_age", o))} count={counts.data_age} onClear={() => clear("data_age")}>
+          <Label>Data newer than</Label>
+          <div className="flex flex-col" role="group" aria-label="Data newer than">
+            {DATA_AGE_PRESETS.map((y) => {
+              const day = yearsAgo(y);
+              return <CheckRow key={y} label={`${y} ${y === 1 ? "year" : "years"}`} checked={p.dataNewerThan === day} onChange={(on) => setPerson({ dataNewerThan: on ? day : undefined })} />;
+            })}
+          </div>
+          <p className="text-meta text-fg-2">Or from a day</p>
+          <DatePicker aria-label="Data newer than" size="sm" value={p.dataNewerThan ?? ""} max={new Date().toISOString().slice(0, 10)} placeholder="Any age" onValueChange={(v) => setPerson({ dataNewerThan: v || undefined })} />
+          <p className="text-meta text-fg-2">Uses each dataset&apos;s date of the data, or its import day.</p>
+        </Section>
+      ) : null}
     </div>
   );
 }

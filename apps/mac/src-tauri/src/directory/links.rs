@@ -125,6 +125,60 @@ fn capped(col: &str, field: &str) -> String {
     }
 }
 
+/// Job changes (docs/gaps-2026-12.md G8), run by propagate() before it copies the new values: a linked lead whose stored
+/// title (still the Directory's) or company differs from the Directory's gets one job_change signal per change ("Now CMO
+/// at Globex (was VP Marketing at Acme)"), and a company change marks the lead's old work email unverified (source
+/// job_change, so propagate() leaves it alone and outreach checks it again before the next send). Titles compare
+/// without case or extra spaces; companies by domain without "www.", only when both sides have one. Returns the new
+/// signals (workspace, contact, name, title). No paid calls.
+const JOB_CHANGES_SQL: &str = r"
+with r as (
+  select * from jsonb_to_recordset($1::jsonb) as r(id text, title text, company_name text, company_domain text)
+), ch as (
+  select c.id, c.workspace_id, c.company_id, c.full_name, c.email,
+         nullif(btrim(c.role), '') as old_title, nullif(btrim(r.title), '') as new_title,
+         co.name as old_company, nullif(btrim(r.company_name), '') as new_company,
+         regexp_replace(lower(btrim(co.domain)), '^www\.', '') as old_domain,
+         regexp_replace(lower(nullif(btrim(r.company_domain), '')), '^www\.', '') as new_domain,
+         (coalesce(c.enrichment -> 'role' ->> 'source', 'directory') = 'directory'
+           and nullif(btrim(c.role), '') is not null and nullif(btrim(r.title), '') is not null
+           and lower(regexp_replace(btrim(c.role), '\s+', ' ', 'g')) <> lower(regexp_replace(btrim(r.title), '\s+', ' ', 'g'))) as title_changed
+    from r
+    join public.contacts c on c.source ->> 'kind' = 'directory' and c.source ->> 'person_id' = r.id
+    left join public.companies co on co.id = c.company_id
+), d as (
+  select ch.*, (old_domain <> '' and new_domain <> '' and old_domain <> new_domain) as company_changed from ch
+), stale as (
+  update public.contacts c
+     set email_status = 'unverified',
+         enrichment = coalesce(c.enrichment, '{}') || jsonb_build_object('email_status', jsonb_build_object('source', 'job_change', 'at', $2::text, 'was', c.email_status)),
+         updated_at = now()
+    from d
+   where d.company_changed and c.id = d.id and c.email is not null
+     and regexp_replace(lower(split_part(c.email, '@', 2)), '^www\.', '') = d.old_domain
+     and c.email_status is distinct from 'unverified'
+  returning c.id
+), sig as (
+  select d.*,
+         case when company_changed then
+           'Now ' || coalesce(new_title || ' at ', 'at ') || coalesce(new_company, new_domain)
+             || ' (was ' || coalesce(old_title || ' at ', 'at ') || coalesce(old_company, old_domain) || ')'
+         else 'New title: ' || new_title || ' (was ' || old_title || ')' end as text
+    from d where company_changed or title_changed
+)
+insert into public.company_signals (workspace_id, company_id, contact_id, kind, title, reason, detail, strength, event_at, source, dedupe_key)
+select workspace_id, company_id, id, 'job_change', left(text, 300), left(text, 200),
+       jsonb_strip_nulls(jsonb_build_object('from_title', left(old_title, 120), 'to_title', left(new_title, 120),
+         'from_company', case when company_changed then coalesce(old_company, old_domain) end, 'from_domain', case when company_changed then old_domain end,
+         'to_company', case when company_changed then coalesce(new_company, new_domain) end, 'to_domain', case when company_changed then new_domain end,
+         'email_marked_unverified', case when id in (select id from stale) then true end)),
+       0.8, $2::timestamptz, 'directory',
+       -- One signal per new company (whatever the title says there), or per new title at the same company.
+       left(case when company_changed then 'job:co:' || id::text || ':' || new_domain else 'job:title:' || id::text || ':' || lower(regexp_replace(new_title, '\s+', ' ', 'g')) end, 300)
+  from sig
+on conflict do nothing
+returning workspace_id::text as ws, contact_id::text as contact, title";
+
 /// Copies merged values into linked contacts whose fields still come from the directory. `people` are rows with
 /// MERGED_PERSON_FIELDS; `at` the time to stamp (now when None). Returns contacts updated.
 pub fn propagate(pg: &Pg, people: &[Row], at: Option<&str>) -> PgResult<u64> {
@@ -160,6 +214,7 @@ pub fn propagate(pg: &Pg, people: &[Row], at: Option<&str>) -> PgResult<u64> {
     pg.transaction(|tx| {
         tx.query("select set_config('climbos.directory_propagating', '1', true)", &[])?;
         let mut n = 0;
+        let mut found = vec![];
         for part in people.chunks(2000) {
             let rows: Vec<Value> = part
                 .iter()
@@ -174,13 +229,43 @@ pub fn propagate(pg: &Pg, people: &[Row], at: Option<&str>) -> PgResult<u64> {
                         };
                         o.insert(f.to_string(), v);
                     }
+                    for f in ["company_name", "company_domain"] {
+                        o.insert(f.to_string(), p.get(f).cloned().unwrap_or(Value::Null));
+                    }
                     Value::Object(o)
                 })
                 .collect();
-            n += tx.execute(&sql, &[Value::String(Value::Array(rows).to_string()), json!(at)])?;
+            let rows = Value::String(Value::Array(rows).to_string());
+            found.extend(tx.query(JOB_CHANGES_SQL, &[rows.clone(), json!(at)])?);
+            n += tx.execute(&sql, &[rows, json!(at)])?;
         }
+        notify_job_changes(tx, &found)?;
         Ok(n)
     })
+}
+
+/// One bell notification per workspace for the job changes propagate() found: the lead's own page for one, the
+/// Signals page's job changes for more.
+fn notify_job_changes(tx: &super::pg::Tx, found: &[Row]) -> PgResult<()> {
+    let mut by_ws: std::collections::BTreeMap<String, Vec<&Row>> = Default::default();
+    for r in found {
+        if let Some(ws) = r.get("ws").and_then(Value::as_str) {
+            by_ws.entry(ws.to_string()).or_default().push(r);
+        }
+    }
+    for (ws, rows) in by_ws {
+        let (title, body, page) = if let [one] = rows.as_slice() {
+            let contact = one.get("contact").and_then(Value::as_str).unwrap_or_default();
+            ("A lead changed jobs".to_string(), one.get("title").and_then(Value::as_str).unwrap_or_default().to_string(), format!("leads/contacts/{contact}"))
+        } else {
+            (format!("{} leads changed jobs", rows.len()), "From the latest Directory update.".to_string(), "leads/signals?kind=job_change".to_string())
+        };
+        tx.query(
+            "select public.notify($1::uuid, 'job_change', $2, $3, public.workspace_path($1::uuid, $4), 'editors')",
+            &[json!(ws), json!(title), json!(body), json!(page)],
+        )?;
+    }
+    Ok(())
 }
 
 /// Points links from people merged away to the record they were merged into: (from, to, the record's key).
@@ -229,6 +314,10 @@ pub fn stamp_keys(pg: &Pg, ws: &str, people: &[(i64, String)]) -> PgResult<()> {
         Ok(())
     })
 }
+
+#[cfg(test)]
+#[path = "job_changes_tests.rs"]
+mod job_changes_tests;
 
 #[cfg(test)]
 mod tests {

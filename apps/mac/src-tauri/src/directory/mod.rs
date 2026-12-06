@@ -29,6 +29,7 @@ pub mod sources;
 pub mod bulk;
 // Company names from the company's own website (owner's report 2026-12-06): Enrich, Find company name, add to leads, background.
 pub mod company_names;
+pub mod saved_alerts;
 pub mod disk;
 pub mod edit_values;
 pub mod enrich;

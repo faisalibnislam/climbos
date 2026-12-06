@@ -60,6 +60,7 @@ export const TRIGGER_LABEL: Record<SignalKind, string> = {
   compliance: "Compliance or certification",
   competitor: "Uses or mentions a competitor",
   new_in_role: "Someone new in a buying role",
+  job_change: "A lead changed jobs",
 };
 
 export type Icp = {

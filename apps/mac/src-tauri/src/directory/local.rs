@@ -167,6 +167,11 @@ impl LocalDirectory {
         }
     }
 
+    /// The app's Directory when it's already open (never opens it).
+    pub fn opened() -> Option<Arc<LocalDirectory>> {
+        APP_DIR.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
     /// The app's Directory, opened on first use (Postgres must be running).
     pub fn get(data_dir: &Path) -> Result<Arc<LocalDirectory>, String> {
         let mut one = APP_DIR.lock().unwrap_or_else(|e| e.into_inner());

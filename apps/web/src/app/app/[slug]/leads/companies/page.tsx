@@ -541,7 +541,7 @@ async function CompaniesContent({ params, searchParams }: { params: Params; sear
             <>
               <ColumnChooser table="companies" hidden={hidden} />
               {/* On the first run the empty state carries the one primary button. */}
-              {canEdit ? <AddCompaniesMenu slug={slug} primary={rows.length > 0 || filtered || page > 1} /> : null}
+              {canEdit ? <AddCompaniesMenu slug={slug} wsId={ws.id} primary={rows.length > 0 || filtered || page > 1} /> : null}
               {/* climbOS for Mac: the list through the Mac's Share menu (File › Share… presses it). */}
               <ShareLeadsButton slug={slug} filters={query} />
               <LinkMenu label="" ariaLabel="More company actions" icon={<MoreGlyph />} items={moreItems} align="end" />

@@ -9,6 +9,8 @@
 //!
 //! The models themselves are the app's ([`CleanModels`]): the app's models module, called directly.
 
+use std::collections::{HashMap, HashSet};
+
 use serde_json::{json, Value};
 
 use super::labelled::{dot, industry_descriptions, labelled_titles, nearest, IndustryText, TitleLabel};
@@ -67,15 +69,38 @@ pub struct TitleGuess {
 }
 
 /// Titles by the nearest labelled title (the labelled set's vectors are worked out once per instance).
+///
+/// Titles that differ only in punctuation and spacing ("Sr. Manager, Marketing", "sr manager - marketing") share one
+/// e5 call (docs/gaps-2026-12.md G20): the first one asked stands for the rest, in the same batch and across batches
+/// through a memo of at most TITLE_MEMO answers (cleared when full; the run goes most-used first, so the common
+/// spellings are met early).
 pub struct TitleE5 {
     labels: Vec<TitleLabel>,
     vectors: Option<Vec<Vec<f32>>>,
+    memo: HashMap<String, TitleGuess>,
+    /// Titles answered from a twin instead of e5 (for the run's log).
+    pub reused: usize,
 }
+
+/// The most title answers kept for reuse (about 15 MB).
+pub const TITLE_MEMO: usize = 100_000;
 
 impl Default for TitleE5 {
     fn default() -> Self {
-        TitleE5 { labels: labelled_titles(), vectors: None }
+        TitleE5 { labels: labelled_titles(), vectors: None, memo: HashMap::new(), reused: 0 }
     }
+}
+
+/// The key two titles share when e5 would read them alike: lower case, letters and digits only, single spaces.
+pub fn title_model_key(t: &str) -> String {
+    let mut out = String::with_capacity(t.len());
+    for w in t.to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()) {
+        if !out.is_empty() {
+            out.push(' ');
+        }
+        out.push_str(w);
+    }
+    out
 }
 
 impl TitleE5 {
@@ -86,25 +111,42 @@ impl TitleE5 {
         if self.vectors.is_none() {
             self.vectors = Some(models.embed(&self.labels.iter().map(|l| format!("query: {}", l.title)).collect::<Vec<_>>())?);
         }
+        let keys: Vec<String> = titles.iter().map(|t| title_model_key(t)).collect();
+        // Each key not known yet is asked once, with the first title that has it.
+        let mut ask: Vec<usize> = vec![];
+        let mut seen: HashSet<&str> = HashSet::new();
+        for (i, k) in keys.iter().enumerate() {
+            if !self.memo.contains_key(k) && seen.insert(k.as_str()) {
+                ask.push(i);
+            }
+        }
+        self.reused += titles.len() - ask.len();
+        let asked = models.embed(&ask.iter().map(|&i| format!("query: {}", titles[i])).collect::<Vec<_>>())?;
         let vectors = self.vectors.as_ref().unwrap();
-        let asked = models.embed(&titles.iter().map(|t| format!("query: {t}")).collect::<Vec<_>>())?;
-        Ok(asked
-            .iter()
-            .map(|v| {
-                let top = nearest(v, vectors, 8);
-                let best = top[0];
-                let label = &self.labels[best.index];
-                // How far ahead of the nearest title of another department.
-                let other = top.iter().find(|t| self.labels[t.index].department != label.department);
-                TitleGuess {
-                    department: label.department,
-                    seniority: label.seniority,
-                    score: round3(best.score),
-                    margin: round3(best.score - other.map_or(0.0, |o| o.score)),
-                    nearest: label.title.clone(),
-                }
-            })
-            .collect())
+        let mut fresh: HashMap<&str, TitleGuess> = HashMap::with_capacity(ask.len());
+        for (&i, v) in ask.iter().zip(&asked) {
+            let top = nearest(v, vectors, 8);
+            let best = top[0];
+            let label = &self.labels[best.index];
+            // How far ahead of the nearest title of another department.
+            let other = top.iter().find(|t| self.labels[t.index].department != label.department);
+            let g = TitleGuess {
+                department: label.department,
+                seniority: label.seniority,
+                score: round3(best.score),
+                margin: round3(best.score - other.map_or(0.0, |o| o.score)),
+                nearest: label.title.clone(),
+            };
+            fresh.insert(keys[i].as_str(), g);
+        }
+        let out: Vec<TitleGuess> = keys.iter().map(|k| fresh.get(k.as_str()).or_else(|| self.memo.get(k)).cloned().expect("every key was asked or known")).collect();
+        if self.memo.len() + fresh.len() > TITLE_MEMO {
+            self.memo.clear();
+        }
+        for (k, g) in fresh {
+            self.memo.insert(k.to_string(), g);
+        }
+        Ok(out)
     }
 }
 

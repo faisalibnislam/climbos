@@ -107,6 +107,8 @@ export type AdminDataset = {
   error: string | null;
   created_at: string;
   imported_at: string | null;
+  /** When the dataset's data was collected ("YYYY-MM-DD"; the Mac app), null when not set. */
+  data_as_of?: string | null;
   created_by_email: string | null;
   /** The Mac app: false when an import of a very large file didn't keep its source rows (fix/import-disk-space). */
   source_rows_kept?: boolean | null;

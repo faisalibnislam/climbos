@@ -364,3 +364,51 @@ fn add_to_leads_names_the_new_company() {
     assert_eq!(*asked.lock().unwrap(), vec![D.to_string()]);
     set_name_deps(None);
 }
+
+#[test]
+fn found_names_and_facts_reach_the_search_filters() {
+    let Some((e, _g)) = env("company-names-search") else { return };
+    e.import(
+        "Fixture set",
+        &[
+            person("ann@upmerch.com", json!({ "full_name": "Ann Upton", "country": "US" })),
+            person("cy@upmerch.com", json!({ "full_name": "Cy Upton", "country": "US" })),
+            person("bo@gmail.com", json!({ "full_name": "Bo Free" })),
+        ],
+    );
+    let names = |b: Value| -> Vec<String> {
+        let mut b = b;
+        b["ws"] = json!(e.ws);
+        b["parts"] = json!("page");
+        let r = e.ok("climbos_directory_search", b);
+        let mut n: Vec<String> = r["people"].as_array().unwrap().iter().map(|p| p["full_name"].as_str().unwrap().to_string()).collect();
+        n.sort();
+        n
+    };
+    // Before: the Company filter can't find a company known only by its email domain.
+    assert!(names(json!({ "company": { "names": { "include": ["UpMerch"] } } })).is_empty());
+    let page = r#"<html><head><meta property="og:site_name" content="UpMerch">
+      <script type="application/ld+json">{"@type":"Organization","name":"UpMerch","industry":"Software","numberOfEmployees":{"@type":"QuantitativeValue","minValue":11,"maxValue":50}}</script></head></html>"#;
+    let deps = fake_deps(&[(D, page)], Arc::new(Mutex::new(vec![])));
+    find_names(&e.dir.model, &deps, &[D.to_string()], &opts()).unwrap();
+    // The change batch folded the found name, industry and size into both people's search rows.
+    assert_eq!(names(json!({ "company": { "names": { "include": ["UpMerch"] } } })), vec!["Ann Upton", "Cy Upton"]);
+    assert_eq!(names(json!({ "keywords": "upmerch" })), vec!["Ann Upton", "Cy Upton"]);
+    assert_eq!(names(json!({ "company": { "industries": { "include": ["software"] } } })), vec!["Ann Upton", "Cy Upton"]);
+    assert_eq!(names(json!({ "company": { "employees": { "min": 11, "max": 50 } } })), vec!["Ann Upton", "Cy Upton"]);
+    // People seen: two at upmerch.com, a lower bound filtered on its own.
+    assert_eq!(names(json!({ "company": { "peopleSeen": { "min": 2 } } })), vec!["Ann Upton", "Cy Upton"]);
+    assert!(names(json!({ "company": { "peopleSeen": { "min": 3 } } })).is_empty());
+    let ann = e.id_of("ann@upmerch.com");
+    let r = e.ok("climbos_directory_search", json!({ "ws": e.ws, "ids": [ann], "limit": 1, "parts": "page" }));
+    let c = &r["people"][0]["company"];
+    assert_eq!(c["people_seen"], json!(2), "{c}");
+    assert_eq!((c["industry_source"].clone(), c["employees_source"].clone()), (json!("site"), json!("site")), "{c}");
+    assert_eq!(c["employees"], json!(23), "{c}");
+    // The fill rates the rebuild logs.
+    let conn = e.dir.model.connect().unwrap();
+    let fill = e.dir.model.company_fill(&conn).unwrap();
+    assert_eq!(fill["companies"], json!(1.0), "{fill}");
+    assert_eq!(fill["name_pct"], json!(100.0), "{fill}");
+    assert_eq!(fill["size_from_people_pct"], json!(0.0), "{fill}");
+}

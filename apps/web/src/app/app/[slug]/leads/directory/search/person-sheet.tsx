@@ -13,7 +13,9 @@ import { Tooltip } from "@/components/ui/tooltip";
 import {
   contactOf,
   countryLabel,
+  dataAgeText,
   departmentLabel,
+  formatCompanySize,
   formatEmployees,
   formatNumber,
   formatRevenue,
@@ -238,6 +240,7 @@ export function PersonSheet({
                       : "No LinkedIn",
                 },
                 { label: "Sources", value: `Seen in ${formatNumber(p.sources)} ${p.sources === 1 ? "source" : "sources"}` },
+                { label: "Data age", value: dataAgeText(p.data_age) },
                 { label: "Updated", value: p.updated_at ? date.format(new Date(p.updated_at)) : null },
               ]}
             />
@@ -298,8 +301,19 @@ export function PersonSheet({
                       co.domain,
                     ),
                   },
-                  { label: "Industry", value: co.industry ? copy(humanise(co.industry), "industry") : null },
-                  { label: "Employees", value: copy(formatEmployees(co.employees), "employees") },
+                  { label: "Industry", value: co.industry ? copy(humanise(co.industry), "industry", <span className="min-w-0">{humanise(co.industry)}{co.industry_source === "site" ? <span className="text-fg-2"> · from its website</span> : null}</span>) : null },
+                  {
+                    label: "Employees",
+                    value: copy(
+                      formatCompanySize(co),
+                      "employees",
+                      co.employees === null || co.employees === undefined ? (
+                        <span className="min-w-0 text-fg-2">{formatCompanySize(co)}</span>
+                      ) : (
+                        <span className="min-w-0">{formatEmployees(co.employees)}{co.employees_source === "site" ? <span className="text-fg-2"> · from its website</span> : null}</span>
+                      ),
+                    ),
+                  },
                   { label: "Revenue", value: co.revenue !== null && co.revenue !== undefined ? copy(`${formatRevenue(co.revenue)} a year`, "revenue") : null },
                   { label: "Location", value: copy([co.city, co.country ? countryLabel(co.country) : null].filter(Boolean).join(", "), "company location") },
                 ]}

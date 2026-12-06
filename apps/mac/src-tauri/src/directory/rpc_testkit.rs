@@ -231,12 +231,12 @@ fn the_test_kit_imports_people_and_answers_rpcs() {
     let mut want: Vec<&str> = vec![
         "admin_directory_delete_dataset", "admin_directory_erase", "admin_directory_overview", "admin_directory_stop_job", "climbos_directory_add_matching",
         "climbos_directory_ai_clean_decide", "climbos_directory_ai_clean_review", "climbos_directory_ai_clean_start", "climbos_directory_ai_clean_status",
-        "climbos_directory_ai_clean_switch", "climbos_directory_ai_clean_undo", "climbos_directory_bulk_decide", "climbos_directory_candidates", "climbos_directory_company", "climbos_directory_company_name", "climbos_directory_db_connect", "climbos_directory_db_connections",
+        "climbos_directory_ai_clean_switch", "climbos_directory_ai_clean_undo", "climbos_directory_bulk_decide", "climbos_directory_candidates", "climbos_directory_company", "climbos_directory_company_name", "climbos_directory_dataset_as_of", "climbos_directory_db_connect", "climbos_directory_db_connections",
         "climbos_directory_db_forget", "climbos_directory_decide", "climbos_directory_delete_datasets", "climbos_directory_disk", "climbos_directory_edit",
         "climbos_directory_dup_ai", "climbos_directory_dup_ai_set", "climbos_directory_enrich_now", "climbos_directory_import_local", "climbos_directory_jobs", "climbos_directory_linkedin_decide", "climbos_directory_lookup",
         "climbos_directory_merge_check_decide", "climbos_directory_merge_checks", "climbos_directory_merge_log", "climbos_directory_pdl_check", "climbos_directory_pdl_import", "climbos_directory_person", "climbos_directory_pick_file",
         "climbos_directory_preview", "climbos_directory_rebuild", "climbos_directory_remove_failed_imports", "climbos_directory_remove_rejects", "climbos_directory_rename_dataset",
-        "climbos_directory_retry_job", "climbos_directory_reveal_rejects", "climbos_directory_save_trust", "climbos_directory_search", "climbos_directory_set_working_space",
+        "climbos_directory_retry_job", "climbos_directory_reveal_rejects", "climbos_directory_save_trust", "climbos_directory_saved_alerts", "climbos_directory_search", "climbos_directory_set_working_space",
         "climbos_directory_suggest", "climbos_directory_trust", "climbos_directory_unmerge", "climbos_directory_working_space", "directory_add_to_leads",
         "directory_company_matches", "directory_search",
     ];

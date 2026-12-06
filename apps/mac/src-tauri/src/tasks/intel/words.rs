@@ -157,7 +157,7 @@ pub fn phrase_matches(phrase: &str, text: &str) -> bool {
 
 // ---------------------------------------------------------------- kinds and weights (intent/kinds.ts, learn.ts)
 
-pub const SIGNAL_KINDS: [&str; 18] = [
+pub const SIGNAL_KINDS: [&str; 19] = [
     "funding",
     "leadership",
     "expansion",
@@ -176,6 +176,7 @@ pub const SIGNAL_KINDS: [&str; 18] = [
     "compliance",
     "competitor",
     "new_in_role",
+    "job_change",
 ];
 
 pub fn is_signal_kind(k: &str) -> bool {
@@ -199,6 +200,7 @@ pub fn default_strength(kind: &str) -> Option<f64> {
         "financials" => 0.5,
         "compliance" => 0.35,
         "new_in_role" => 0.75,
+        "job_change" => 0.8,
         _ => return None,
     })
 }
@@ -354,7 +356,7 @@ pub fn kind_decay(kind: &str) -> Option<[f64; 6]> {
         "competitor" => [100.0, 95.0, 90.0, 85.0, 70.0, 50.0],
         "tender" => [100.0, 100.0, 95.0, 85.0, 50.0, 10.0],
         "mention" => [100.0, 80.0, 50.0, 30.0, 10.0, 5.0],
-        "new_in_role" => [100.0, 100.0, 85.0, 60.0, 10.0, 0.0],
+        "new_in_role" | "job_change" => [100.0, 100.0, 85.0, 60.0, 10.0, 0.0],
         _ => return None,
     })
 }
