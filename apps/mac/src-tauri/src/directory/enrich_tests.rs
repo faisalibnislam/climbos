@@ -624,3 +624,50 @@ fn enrich_finds_the_company_name_from_its_website() {
     assert!(!texts(&x, ann).iter().any(|t| t.contains("Company name")), "{x}");
     assert_eq!(asked.lock().unwrap().len(), 1);
 }
+
+#[test]
+fn enrich_finds_a_missing_email_from_the_companys_pattern() {
+    let Some((e, _g)) = env("enrich-find-email") else { return };
+    allow_enrich_now_kind(&e);
+    let no_email = |name: &str, domain: &str, li: &str| {
+        let mut p = person("", json!({ "full_name": name, "company_name": "Acme", "company_domain": domain, "country": "US", "linkedin_url": li }));
+        p["email"] = Value::Null;
+        p
+    };
+    e.import(
+        "Pattern set",
+        &[
+            person("ann.lee@acme.io", json!({ "full_name": "Ann Lee", "company_name": "Acme", "company_domain": "acme.io", "country": "US" })),
+            person("tom.ray@acme.io", json!({ "full_name": "Tom Ray", "company_name": "Acme", "company_domain": "acme.io", "country": "US" })),
+            person("sam.fox@acme.io", json!({ "full_name": "Sam Fox", "company_name": "Acme", "company_domain": "acme.io", "country": "US" })),
+            no_email("Jane Doe", "acme.io", "https://www.linkedin.com/in/jane-doe-acme"),
+            no_email("Bob Gone", "acme.io", "https://www.linkedin.com/in/bob-gone-acme"),
+            no_email("Zed Zu", "lonely.io", "https://www.linkedin.com/in/zed-zu-lonely"),
+        ],
+    );
+    assert_eq!(e.dir.model.domain_emails("acme.io", 10).unwrap().len(), 3);
+    let calls = Arc::new(Mutex::new(Vec::<String>::new()));
+    let c2 = calls.clone();
+    let reacher: Reacher = Arc::new(move |email: &str| {
+        c2.lock().unwrap().push(email.to_string());
+        Ok(ReacherVerdict { email: email.to_string(), status: if email == "jane.doe@acme.io" { "valid" } else { "invalid" }.into() })
+    });
+    let deps = EnrichDeps { check_email: Some(Arc::new(|email: &str, _: &MxCache| Ok(EmailCheck::simple(email, "unknown")))), reacher: Some(reacher), domain_gap_ms: Some(0), ..Default::default() };
+    let r = Run { e: &e, deps: EnrichNowDeps::new(deps) };
+    let id = |n: &str| e.q(&format!("select id from $people where full_name = '{n}'"))[0]["id"].as_i64().unwrap();
+    let (jane, bob, zed) = (id("Jane Doe"), id("Bob Gone"), id("Zed Zu"));
+    let x = r.go(json!({ "person_ids": [jane, bob, zed] }), OWNER);
+    assert_eq!(x["status"], "done", "{x}");
+    assert!(texts(&x, jane).contains(&"Email found: jane.doe@acme.io (from the company's pattern, first.last@acme.io; the mailbox exists)".to_string()), "{x}");
+    assert!(texts(&x, bob).contains(&"No email found: bob.gone@acme.io doesn't exist".to_string()), "{x}");
+    assert!(texts(&x, zed).contains(&"No email found: the Directory doesn't know enough addresses at lonely.io to tell its pattern".to_string()), "{x}");
+    // Saved to the Directory record for the whole team, checked; the address that doesn't exist is never saved.
+    let j = e.q(&format!("select email, email_status from $people where id = {jane}"));
+    assert_eq!((j[0]["email"].clone(), j[0]["email_status"].clone()), (json!("jane.doe@acme.io"), json!("valid")));
+    assert!(e.q(&format!("select email from $people where id = {bob}"))[0]["email"].is_null());
+    let mut called = calls.lock().unwrap().clone();
+    called.sort();
+    assert_eq!(called, vec!["bob.gone@acme.io", "jane.doe@acme.io"]);
+    let src = e.pg("select source, detail->>'pattern' as pattern from public.directory_changes where field = 'email' and value = 'jane.doe@acme.io'", &[]);
+    assert_eq!(src, vec![json!({ "source": "pattern", "pattern": "first.last" }).as_object().unwrap().clone()]);
+}
