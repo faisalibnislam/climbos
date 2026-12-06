@@ -21,8 +21,9 @@ import {
   seniorityLabel,
   type DirectoryPerson,
 } from "@/lib/directory-search";
+import { PendingProgress } from "@/components/progress";
 import { Sheet } from "./parts";
-import { CompanyMark, EmailClassTag, EmailStatusTag } from "./results-table";
+import { CompanyMark, EmailClassTag, EmailStatusTag, sameAsDomain } from "./results-table";
 
 const date = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" });
 
@@ -38,6 +39,8 @@ export function PersonSheet({
   addTo,
   onLinkedIn,
   decidingLinkedIn = null,
+  onFindCompanyName,
+  findingCompanyName = false,
 }: {
   person: DirectoryPerson | null;
   onOpenChange: (open: boolean) => void;
@@ -54,9 +57,16 @@ export function PersonSheet({
   onLinkedIn?: (decision: "accept" | "reject") => void;
   /** The decision being saved. */
   decidingLinkedIn?: "accept" | "reject" | null;
+  /** Reads the company's website for its name (people who can edit; companies known only by their domain). */
+  onFindCompanyName?: () => void;
+  /** The company's website is being read. */
+  findingCompanyName?: boolean;
 }) {
   const p = person;
   const co = p?.company ?? null;
+  // Known only by its domain: the domain is shown as a domain, not as if it were the name.
+  const domainOnly = !!co && sameAsDomain(co.name, co.domain);
+  const shownName = co ? (domainOnly ? co.domain : co.name) : null;
   const c = p ? contactOf(p) : null;
   // A value with its copy button; empty values show the list's dash.
   // `open`: a web page the ↗ beside Copy opens in the browser (a website, LinkedIn).
@@ -75,7 +85,7 @@ export function PersonSheet({
       title={p?.full_name ?? "Name unknown"}
       description={
         <>
-          {[p?.job_title, co?.name ? `at ${co.name}` : null].filter(Boolean).join(" ") || "Role unknown"}
+          {[p?.job_title, shownName ? `at ${shownName}` : null].filter(Boolean).join(" ") || "Role unknown"}
           {roleSinceText(p?.job_start_date) ? <span className="tnum block text-meta text-fg-2">{roleSinceText(p?.job_start_date)}</span> : null}
         </>
       }
@@ -237,12 +247,41 @@ export function PersonSheet({
             <section className="flex flex-col gap-2">
               <div className="flex items-center gap-2">
                 <CompanyMark company={co} size={28} />
-                <h3 className="flex min-w-0 flex-1 text-section-title">
-                  <CopyValue value={co.name} label="company name">
-                    <span className="min-w-0 truncate">{co.name ?? co.domain ?? "Company"}</span>
-                  </CopyValue>
+                <h3 className="flex min-w-0 flex-1 items-baseline gap-1.5 text-section-title">
+                  {domainOnly && co.domain ? (
+                    <CopyValue value={co.domain} label="domain" open={co.domain}>
+                      <span className="min-w-0 truncate font-normal text-fg-2">{co.domain}</span>
+                    </CopyValue>
+                  ) : (
+                    <CopyValue value={co.name} label="company name">
+                      <span className="min-w-0 truncate">{co.name ?? "Company"}</span>
+                    </CopyValue>
+                  )}
+                  {!domainOnly && co.name_source === "domain_guess" ? (
+                    <span className="shrink-0 text-meta font-normal text-fg-2" title="Guessed from the domain: the website didn't name the company">
+                      guess
+                    </span>
+                  ) : null}
                 </h3>
               </div>
+              {domainOnly && co.domain ? (
+                findingCompanyName ? (
+                  <PendingProgress
+                    pending
+                    title="Finding the company name"
+                    expectedMs={6_000}
+                    stages={[`Checking ${co.domain}'s robots.txt`, `Reading ${co.domain}'s home page`, "Picking the name from the page", "Saving it for the whole team"]}
+                  />
+                ) : co.name_checked ? (
+                  <p className="text-meta text-fg-2">{checkedText(co.domain, co.name_checked)}</p>
+                ) : onFindCompanyName ? (
+                  <Button type="button" variant="secondary" size="sm" className="w-fit" onClick={onFindCompanyName}>
+                    Find company name
+                  </Button>
+                ) : (
+                  <p className="text-meta text-fg-2">Company name not known yet.</p>
+                )
+              ) : null}
               <DetailsList
                 items={[
                   {
@@ -264,7 +303,7 @@ export function PersonSheet({
               />
               {co.domain || co.name ? (
                 <Button type="button" variant="secondary" size="sm" className="w-fit" onClick={() => onCompanySearch(co.domain ? { domain: co.domain } : { name: co.name ?? "" })}>
-                  Find everyone at {co.name ?? co.domain}
+                  Find everyone at {shownName}
                 </Button>
               ) : null}
             </section>
@@ -273,4 +312,19 @@ export function PersonSheet({
       ) : null}
     </Sheet>
   );
+}
+
+/** What the last read of a company's website for its name came to, in a line. */
+function checkedText(domain: string, c: { outcome: string; at: string | null }): string {
+  const when = c.at ? ` (${date.format(new Date(c.at))})` : "";
+  switch (c.outcome) {
+    case "unreachable":
+      return `${domain}'s website didn't answer${when}. climbOS tries again in a week.`;
+    case "robots":
+      return `${domain}'s website asks bots not to read it.`;
+    case "blocked":
+      return `${domain} can't be read.`;
+    default:
+      return `${domain}'s website doesn't give a company name${when}.`;
+  }
 }

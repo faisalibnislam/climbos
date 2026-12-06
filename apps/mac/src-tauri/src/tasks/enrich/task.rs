@@ -65,7 +65,13 @@ pub struct EnrichHooks {
     pub refine_facts: Option<RefineFn>,
     pub directory_domain: Option<DirectoryDomainFn>,
     pub rank_store: Option<Arc<crate::api::endpoints::ranks::RankStore>>,
+    /// A company still named by its domain gets its name from its own website (the Directory's company_names.rs,
+    /// which also updates the workspace company). None: no name lookup.
+    pub company_name: Option<CompanyNameFn>,
 }
+
+/// Looks up a company's name from its website by domain; done when the name is saved (or nothing was found).
+pub type CompanyNameFn = Arc<dyn Fn(String) -> crate::tasks::enrich_sources::BoxFut<()> + Send + Sync>;
 
 static HOOKS: Mutex<Option<EnrichHooks>> = Mutex::new(None);
 
@@ -1185,6 +1191,14 @@ async fn enrich_one(ctx: &TaskCtx, cfg: &EnrichCfg, ws: &str, company_id: &str, 
         let site = company["domain"].as_str().or_else(|| company["website"].as_str()).map(str::to_string);
         if save_company_rank(&q, ws, site.as_deref(), cfg.hooks.rank_store.clone(), (cfg.now)()).await.is_some() {
             let _ = q.commit().await;
+        }
+    }
+    // Still named by its domain (added from the Directory with no company name): its website's name (free, cached).
+    if let (Some(f), Some(d)) = (cfg.hooks.company_name.clone(), company["domain"].as_str().filter(|d| !d.is_empty()).map(str::to_string)) {
+        let name = company["name"].as_str();
+        if name.is_none_or(|n| n.trim().is_empty()) || climbos_directory::local::model::weak_company_name(name, Some(&d)) {
+            progress("Finding the company name", Some(&d), Some(98.0));
+            f(d).await;
         }
     }
     Ok(EnrichOneResult { company_id: company_id.into(), run_id, ok: true, error: None, summary: Some(plan.summary.clone()), cost_credits: plan.cost_credits })

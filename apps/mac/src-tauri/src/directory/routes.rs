@@ -12,4 +12,6 @@ pub fn register(r: &mut crate::api::Router) {
     super::ai_clean::register(r);
     // --- local AI for duplicate matching (switch, quality gate, the directory_dup_ai job)
     super::dup_ai::register(r);
+    // --- company names from the company's website (climbos_directory_company_name, the cache table)
+    super::company_names::register(r);
 }

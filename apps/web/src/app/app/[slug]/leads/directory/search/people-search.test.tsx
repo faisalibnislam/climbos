@@ -399,5 +399,8 @@ describe("Find's company cell", () => {
     expect(sameAsDomain("https://www.Bombardier.com/", "bombardier.com")).toBe(true);
     expect(sameAsDomain("Bombardier", "bombardier.com")).toBe(false);
     expect(sameAsDomain("Bombardier", null)).toBe(false);
+    // The domain's first label in lowercase is no name either; in the brand's casing it is.
+    expect(sameAsDomain("bombardier", "bombardier.com")).toBe(true);
+    expect(sameAsDomain("BOMBARDIER", "bombardier.com")).toBe(false);
   });
 });

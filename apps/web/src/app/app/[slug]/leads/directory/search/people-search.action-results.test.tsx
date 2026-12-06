@@ -112,6 +112,24 @@ describe("Find after an action", () => {
     expect(fake.calls.find((c) => c.method === "decideLinkedIn")?.args).toEqual(["ws-1", dee.id, "https://www.linkedin.com/in/dee-gamma", "accept"]);
   });
 
+  it("Find company name: the website's name shows on the sheet and on every row at that company", async () => {
+    const user = userEvent.setup();
+    const fake = createFakeDirectoryClient({ people: samplePeople(8, 3) });
+    const [ann, bo] = [fake.people[0]!, fake.people[1]!];
+    const co = { id: "d:upmerch.com", name: "upmerch.com", domain: "upmerch.com", industry: null, employees: null, revenue: null, city: null, country: null };
+    Object.assign(ann, { full_name: "Ann Upton", company: { ...co } });
+    Object.assign(bo, { full_name: "Bo Upton", company: { ...co } });
+    fake.companyNames["upmerch.com"] = "UpMerch";
+    setup(fake);
+    await user.click((await screen.findAllByRole("button", { name: "Ann Upton" }))[0]!);
+    const sheet = await screen.findByRole("dialog", { name: "Ann Upton" });
+    await user.click(within(sheet).getByRole("button", { name: "Find company name" }));
+    await waitFor(() => expect(within(sheet).getByRole("button", { name: "Find everyone at UpMerch" })).toBeTruthy());
+    expect(fake.calls.find((c) => c.method === "findCompanyName")?.args).toEqual(["ws-1", "upmerch.com", false]);
+    const row = screen.getAllByRole("row", { hidden: true }).find((r) => r.textContent?.includes("Bo Upton"))!;
+    await waitFor(() => expect(within(row).getByText("UpMerch")).toBeTruthy());
+  });
+
   it("a person the search no longer matches is read again by id, so the open sheet still updates", async () => {
     const user = userEvent.setup();
     const fake = createFakeDirectoryClient({ people: samplePeople(8, 3) });

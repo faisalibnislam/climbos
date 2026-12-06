@@ -527,7 +527,7 @@ fn page_part(dir: &Arc<LocalDirectory>, ws: &str, ask: &Ask, v: &Versions, cance
     } else {
         // The AI clean-up's company name (a domain's names grouped under one, without its legal ending) and industry.
         let sql = format!(
-            "select c.key, {} as name, c.domain,
+            "select c.key, {} as name, c.domain, c.prov.name as name_tok,
                  {} as industry,
                  employees_num(c.employees) as employees, revenue_num(c.revenue) as revenue, c.city, c.country
                from {} c
@@ -544,6 +544,18 @@ fn page_part(dir: &Arc<LocalDirectory>, ws: &str, ask: &Ask, v: &Versions, cance
         with_conn(dir, &[], |c| c.rows(&sql, &[]))?
     };
     let companies: HashMap<String, Row> = company_rows.into_iter().map(|co| (js_str(co.get("key")), co)).collect();
+    // Companies still known only by their domain: whether this Mac has read their website for a name yet.
+    let unnamed: Vec<String> = people
+        .iter()
+        .filter_map(|p| opt_str(p.get("company_domain")))
+        .filter(|d| {
+            let co = companies.get(&format!("d:{d}"));
+            co.and_then(|c| opt_str(c.get("name"))).is_none_or(|n| climbos_directory::local::model::weak_company_name(Some(&n), Some(d)))
+        })
+        .collect::<HashSet<_>>()
+        .into_iter()
+        .collect();
+    let name_checks = super::company_names::checked(model, &unnamed).unwrap_or_default();
     // Findings saved while an import held the directory show on the page at once (merged.rs overlay_pending).
     let mut people = people;
     if !ids.is_empty() {
@@ -594,6 +606,11 @@ fn page_part(dir: &Arc<LocalDirectory>, ws: &str, ask: &Ask, v: &Versions, cance
                     "city": cof("city"),
                     "country": cof("country"),
                     "logo_url": null,
+                    // Where the name came from: "site" (the company's website), "domain_guess" (a low-confidence guess,
+                    // shown as one), or another source; and for a company known only by its domain, when its website was
+                    // last read for a name on this Mac (null: never).
+                    "name_source": co.and_then(|c| opt_str(c.get("name_tok"))).and_then(|t| climbos_directory::local::model::parse_token(Some(&t))).map(|t| t.source),
+                    "name_checked": domain.as_ref().and_then(|d| name_checks.get(d)).map(|c| json!({ "outcome": c.outcome, "at": chrono::DateTime::from_timestamp_millis(c.at_ms).map(|t| t.to_rfc3339()) })),
                 },
                 "sources": p.get("sources").filter(|v| !v.is_null()).cloned().unwrap_or(json!(0)),
                 "updated_at": s(p, "updated_at"),
@@ -1404,11 +1421,14 @@ pub fn add_to_leads(dir: &LocalDirectory, a: &Value, caller: &Caller) -> RpcResu
     if copy {
         let people = duck_rows(
             dir,
-            &format!("select id, email, linkedin_url from {} where id in ({})", dir.store.visible_sql(), ids.iter().map(|_| "?").collect::<Vec<_>>().join(", ")),
+            &format!("select id, email, linkedin_url, company_name, company_domain from {} where id in ({})", dir.store.visible_sql(), ids.iter().map(|_| "?").collect::<Vec<_>>().join(", ")),
             &ids.iter().map(|x| Param::Int(*x)).collect::<Vec<_>>(),
         )?;
         let keys: Vec<(i64, String)> = people.iter().filter_map(|p| Some((p.get("id")?.as_i64()?, person_key_of(p)?))).collect();
         stamp_keys(&dir.pg, ws_ok.as_deref().unwrap_or_default(), &keys)?;
+        // Their companies whose name is still the domain get one from the website, in the background (company_names.rs).
+        let companies: Vec<(Option<String>, Option<String>)> = people.iter().map(|p| (opt_str(p.get("company_name")), opt_str(p.get("company_domain")))).collect();
+        super::company_names::after_add(dir.model.clone(), dir.log.clone(), companies, caller.sub().map(str::to_string), ws_ok.clone());
     }
     Ok(out)
 }

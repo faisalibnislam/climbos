@@ -102,6 +102,23 @@ export type DirectoryCompany = {
   city: string | null;
   country: string | null;
   logo_url?: string | null;
+  /** Where the name came from: "site" (the company's website), "domain_guess" (a low-confidence guess), or another source. */
+  name_source?: string | null;
+  /** For a company known only by its domain: when its website was last read for a name on this Mac (null: never). */
+  name_checked?: { outcome: string; at: string | null } | null;
+};
+
+/** What "Find company name" came to (climbos_directory_company_name). */
+export type CompanyNameResult = {
+  domain: string;
+  /** "found", "guess", "nothing", "unreachable", "robots", "blocked", "fresh", "has_name" or "mail_host". */
+  outcome: string;
+  name: string | null;
+  confidence: number | null;
+  guess: boolean;
+  /** Workspace companies whose name changed. */
+  workspace: number;
+  message: string;
 };
 
 export type DirectoryPerson = {
@@ -851,6 +868,8 @@ export interface DirectoryClient {
   deleteSaved(id: string): Promise<void>;
   /** Accept (saved to the record) or Reject a Possible LinkedIn. */
   decideLinkedIn(ws: string, id: number, url: string, decision: "accept" | "reject"): Promise<{ linkedin_url: string | null }>;
+  /** Reads the company's home page for its name (quiet: reuse a recent read). Editors only. */
+  findCompanyName?(ws: string, domain: string, quiet?: boolean): Promise<CompanyNameResult>;
 }
 
 const SAVED_COLUMNS = "id, workspace_id, name, filters, created_by, created_at, updated_at";
@@ -921,6 +940,11 @@ export function createDirectoryClient(supabase: SupabaseClient): DirectoryClient
       const { data, error } = await supabase.rpc("climbos_directory_linkedin_decide", { ws, id, url, decision });
       if (error) fail(error, "We couldn't save that. Try again.");
       return { linkedin_url: ((data ?? {}) as { linkedin_url?: string | null }).linkedin_url ?? null };
+    },
+    async findCompanyName(ws, domain, quiet = false) {
+      const { data, error } = await supabase.rpc("climbos_directory_company_name", { ws, domain, quiet });
+      if (error) fail(error, "We couldn't read the company's website. Try again.");
+      return data as CompanyNameResult;
     },
     async addMatching(req) {
       const { data, error } = await supabase.rpc("climbos_directory_add_matching", req);

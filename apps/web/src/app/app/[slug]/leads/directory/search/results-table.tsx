@@ -154,6 +154,7 @@ export function ResultsTable({
                         ) : (
                           <CopyValue value={co.name} label="company name">
                             <span className="min-w-0 truncate">{co.name ?? "Unknown company"}</span>
+                            {co.name_source === "domain_guess" ? <span className="ml-1 shrink-0 font-normal text-fg-2">(guess)</span> : null}
                           </CopyValue>
                         )}
                       </p>
@@ -184,11 +185,18 @@ export function ResultsTable({
   );
 }
 
-/** Whether a company's name says nothing more than its domain (no name, or the domain itself). */
+/**
+ * Whether a company's name says nothing more than its domain: no name, the domain itself, or the domain's first
+ * label in lowercase ("upmerch" for upmerch.com), as weak_company_name() in the Directory.
+ */
 export function sameAsDomain(name: string | null | undefined, domain: string | null | undefined): boolean {
   if (!domain) return false;
-  const n = (name ?? "").trim().toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/$/, "");
-  return !n || n === domain.trim().toLowerCase().replace(/^www\./, "");
+  const raw = (name ?? "").trim();
+  const n = raw.toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/$/, "");
+  const d = domain.trim().toLowerCase().replace(/^www\./, "");
+  if (!n || n === d) return true;
+  const letters = (s: string) => s.replace(/[^a-z0-9]/g, "");
+  return raw === raw.toLowerCase() && letters(raw) === letters(d.split(".")[0] ?? "");
 }
 
 /** The domain (copyable, with ↗ to open the site) on its own line, then "Software · 120 employees". */

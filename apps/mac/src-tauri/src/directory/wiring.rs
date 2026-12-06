@@ -27,8 +27,24 @@ pub fn connect(dir: &Arc<LocalDirectory>) {
     ai_clean::set_deps(ai_clean_deps(data_dir));
     enrich::set_enrich_deps(Some(Arc::new(|d: &LocalDirectory| enrich_deps(&d.pg, &enrich::data_dir_of(d)))));
     enrich_now::set_run_gate(Some(run_gate(dir.pg.clone())));
+    // Company names: the app's HTTP client and local model, and the background pass behind compute.status.
+    super::company_names::set_name_deps(Some(Arc::new(super::company_names::app_deps)));
+    super::company_names::install(dir);
     let me = Arc::downgrade(dir);
+    let names = Arc::downgrade(dir);
     crate::tasks::enrich::update_enrich_hooks(move |h| {
+        // Workspace company enrichment: a company still named by its domain gets its website's name (company_names.rs).
+        h.company_name = Some(Arc::new(move |domain: String| {
+            let names = names.clone();
+            Box::pin(async move {
+                let Some(d) = names.upgrade() else { return };
+                let _ = tokio::task::spawn_blocking(move || {
+                    let o = super::company_names::FindOpts::default();
+                    super::company_names::find_names(&d.model, &super::company_names::name_deps(), &[domain], &o)
+                })
+                .await;
+            })
+        }));
         h.directory_domain = Some(Arc::new(move |name: String| {
             let me = me.clone();
             Box::pin(async move {

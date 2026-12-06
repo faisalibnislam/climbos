@@ -105,6 +105,7 @@ export const TRUST_SOURCES: Record<string, { label: string; description: string 
   site: { label: "Company websites", description: "Details read from the company's own website" },
   web_search: { label: "Web search", description: "LinkedIn profiles and details found with a web search" },
   from_email: { label: "Company domain from an email address", description: "The company's domain taken from a work email" },
+  domain_guess: { label: "Name guessed from the domain", description: "A company name guessed from its domain when its website names nothing" },
 };
 
 const sourceText = (s: TrustSource) =>
