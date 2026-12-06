@@ -35,7 +35,7 @@ declare
   v_company_facts jsonb;
 begin
   if not public.can_edit_workspace(ws) then
-    raise exception 'Viewers can''t add leads. Ask an owner or editor.' using errcode = '42501';
+    raise exception 'Only people on the team can add leads.' using errcode = '42501';
   end if;
   if not public.directory_enabled() then
     raise exception 'The climbOS Directory is turned off.' using errcode = 'P0001';
