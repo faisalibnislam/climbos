@@ -27,6 +27,8 @@ pub mod sources;
 // Search, RPCs, enrichment, bulk and undo (search.ts, rpc.ts, enrich.ts, enrich-now.ts, bulk.ts, unmerge.ts, disk.ts,
 // remove-empty.ts, import-space.ts): the Directory's RPC overrides and the jobs they queue.
 pub mod bulk;
+// Company names from the company's own website (owner's report 2026-12-06): Enrich, Find company name, add to leads, background.
+pub mod company_names;
 pub mod disk;
 pub mod edit_values;
 pub mod enrich;

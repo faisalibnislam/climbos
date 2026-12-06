@@ -233,6 +233,8 @@ export type FakeDirectory = DirectoryClient & {
   /** Extra wait for the counts part only (ms), to see the page arrive first. */
   countsDelayMs: number;
   failNext: string | null;
+  /** What each domain's website names (findCompanyName); a domain not listed has no name on its site. */
+  companyNames: Record<string, string>;
 };
 
 /**
@@ -290,6 +292,7 @@ export function createFakeDirectoryClient(
     delayMs: opts.delayMs ?? 0,
     countsDelayMs: opts.countsDelayMs ?? 0,
     failNext: null,
+    companyNames: {},
     async search(req: SearchRequest, signal?: AbortSignal): Promise<SearchResponse> {
       fake.calls.push({ method: "search", args: [req] });
       return answer(req, signal);
@@ -367,6 +370,24 @@ export function createFakeDirectoryClient(
       p.linkedin_candidate = null;
       if (decision === "accept") p.linkedin_url = url;
       return { linkedin_url: decision === "accept" ? url : null };
+    },
+    async findCompanyName(ws, domain, quiet = false) {
+      fake.calls.push({ method: "findCompanyName", args: [ws, domain, quiet] });
+      await wait(fake.delayMs);
+      const name = fake.companyNames[domain] ?? null;
+      for (const p of fake.people) {
+        if (p.company?.domain !== domain) continue;
+        p.company = { ...p.company, ...(name ? { name, name_source: "site" } : {}), name_checked: { outcome: name ? "found" : "nothing", at: new Date().toISOString() } };
+      }
+      return {
+        domain,
+        outcome: name ? "found" : "nothing",
+        name,
+        confidence: name ? 0.9 : null,
+        guess: false,
+        workspace: 0,
+        message: name ? `Company name found: ${name}` : `${domain}'s website doesn't give a company name`,
+      };
     },
   };
   return fake;

@@ -590,3 +590,37 @@ fn which_addresses_a_run_checks() {
     assert_eq!(emails_line(1, 0), " · 1 email to check");
     assert_eq!(emails_line(0, 0), "");
 }
+
+#[test]
+fn enrich_finds_the_company_name_from_its_website() {
+    use crate::directory::company_names::{Fetched, NameDeps};
+    let Some((e, _g)) = env("enrich-now-company") else { return };
+    allow_enrich_now_kind(&e);
+    // The owner's report: the company is known only by the domain of a work email.
+    e.import("Fixture set", &[person("ann@upmerch.com", json!({ "full_name": "Ann Upton", "country": "US" }))]);
+    let ann = e.id_of("ann@upmerch.com");
+    let asked = Arc::new(Mutex::new(Vec::<String>::new()));
+    let a2 = asked.clone();
+    let enrich = EnrichDeps { check_email: Some(Arc::new(|email: &str, _: &MxCache| Ok(EmailCheck::simple(email, "valid")))), ..Default::default() };
+    let mut deps = EnrichNowDeps::new(enrich);
+    deps.names = Some(NameDeps {
+        fetch: Arc::new(move |d: &str| {
+            a2.lock().unwrap().push(d.to_string());
+            Fetched::Page(r#"<title>UpMerch | Custom merch</title><meta property="og:site_name" content="UpMerch">"#.into())
+        }),
+        caser: None,
+        now: Arc::new(|| chrono::Utc::now().timestamp_millis()),
+        gap: std::time::Duration::ZERO,
+    });
+    let r = Run { e: &e, deps };
+    let x = r.go(json!({ "person_ids": [ann] }), OWNER);
+    assert_eq!(x["status"], "done", "{x}");
+    assert_eq!(texts(&x, ann).last().map(String::as_str), Some("Company name found: UpMerch"));
+    assert_eq!(*asked.lock().unwrap(), vec!["upmerch.com".to_string()]);
+    let co = e.q(&format!("select name from {} where key = 'd:upmerch.com'", e.dir.model.companies.sql()));
+    assert_eq!(co[0]["name"], "UpMerch");
+    // Again: the company has its name now, so nothing more is read or said about it.
+    let x = r.go(json!({ "person_ids": [ann], "force": true }), OWNER);
+    assert!(!texts(&x, ann).iter().any(|t| t.contains("Company name")), "{x}");
+    assert_eq!(asked.lock().unwrap().len(), 1);
+}

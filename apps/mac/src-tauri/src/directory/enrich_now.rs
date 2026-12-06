@@ -22,6 +22,7 @@ use serde_json::{json, Map, Value};
 
 use climbos_directory::local::merged::person_key_of;
 
+use super::company_names::{find_names, name_deps_if_set, weak_domains, FindOpts, NameDeps};
 use super::enrich::{directory_findings, email_blocks, enrich_deps, name_of, person_emails, to_db_status, verdict_change, verdict_confidence, verdicts_at, EnrichDeps, MxCache};
 use super::linkedin_review::{linked_in_states, parse_timestamp_ms, search_reusable, LinkedInSearch, LINKEDIN_SAVE_MIN, LINKEDIN_SEARCH_FIELD};
 use super::merged::{ChangeInput, DirectoryModel};
@@ -50,11 +51,15 @@ struct Part {
     max_age_days: f64,
 }
 
-const PARTS: [Part; 3] = [
+const PARTS: [Part; 4] = [
     Part { key: "verify", label: "Verify emails", done: "Email verified", max_age_days: 30.0 },
     Part { key: "directory_keys", label: "Match other Directory records", done: "Other records matched", max_age_days: 0.0 },
     Part { key: "linkedin", label: "Find the LinkedIn profile", done: "LinkedIn searched", max_age_days: 30.0 },
+    Part { key: "company", label: "Find the company name", done: "Company name found", max_age_days: 30.0 },
 ];
+
+/// Most company websites one manual run reads for names (the background pass does the rest).
+const COMPANY_NAMES_MAX: usize = 25;
 
 fn part(key: &str) -> &'static Part {
     PARTS.iter().find(|p| p.key == key).unwrap_or(&PARTS[0])
@@ -296,11 +301,13 @@ pub struct EnrichNowDeps {
     pub matching_ids: Option<MatchingIds>,
     pub now: Arc<dyn Fn() -> f64 + Send + Sync>,
     pub progress_every_ms: u64,
+    /// Company names from the company's website (company_names.rs); None skips the step (no deps set: tests).
+    pub names: Option<NameDeps>,
 }
 
 impl EnrichNowDeps {
     pub fn new(enrich: EnrichDeps) -> EnrichNowDeps {
-        EnrichNowDeps { enrich, matching_ids: None, now: Arc::new(|| chrono::Utc::now().timestamp_millis() as f64), progress_every_ms: 500 }
+        EnrichNowDeps { enrich, matching_ids: None, now: Arc::new(|| chrono::Utc::now().timestamp_millis() as f64), progress_every_ms: 500, names: name_deps_if_set() }
     }
 }
 
@@ -816,6 +823,31 @@ pub fn run_enrich_now(model: &DirectoryModel, deps: &EnrichNowDeps, payload: &Va
                 r?;
             }
             i = end;
+        }
+        // 5. Company names (free, local): each company whose name is still its domain gets one look at its home page
+        //    (cached per domain), and the name shows on every person at that company and in workspace companies.
+        if let (false, Some(names)) = (cancelled, deps.names.as_ref()) {
+            let pairs: Vec<(Option<String>, Option<String>)> = people.iter().map(|x| (opt_str(x.get("company_name")), opt_str(x.get("company_domain")))).collect();
+            let doms = weak_domains(model, &pairs)?;
+            if !doms.is_empty() {
+                let take: Vec<String> = doms.iter().take(COMPANY_NAMES_MAX).cloned().collect();
+                to("Finding company names", &format!("Reading {} company {}", take.len(), if take.len() == 1 { "website" } else { "websites" }), Some(92.0));
+                save(true);
+                let found = find_names(model, names, &take, &FindOpts { made_by: requested_by.clone(), workspace_id: Some(ws.clone()), ..Default::default() })?;
+                let by: HashMap<String, &super::company_names::DomainResult> = found.iter().map(|r| (r.domain.clone(), r)).collect();
+                for (item, x) in items.iter_mut().zip(people.iter()) {
+                    let Some(r) = opt_str(x.get("company_domain")).and_then(|d| super::company_names::clean_domain(&d)).and_then(|d| by.get(&d).copied()) else { continue };
+                    let o = match r.outcome.as_str() {
+                        "found" | "guess" => outcome("company", "updated", Some(&r.sentence()), None),
+                        "has_name" | "mail_host" => continue,
+                        "fresh" if r.name.is_some() => continue,
+                        _ => outcome("company", "unchanged", Some(&r.sentence()), None),
+                    };
+                    if let Some(list) = item["outcomes"].as_array_mut() {
+                        list.push(o);
+                    }
+                }
+            }
         }
         let totals = totals_of(&items);
         let used = allowance.used();

@@ -82,7 +82,7 @@ pub fn company_prov_type() -> &'static str {
 }
 
 /// Sources and their default trust (0-999), in this order; the owner can change any of them, and any dataset.
-pub const DEFAULT_TRUST: [(&str, i64); 11] = [
+pub const DEFAULT_TRUST: [(&str, i64); 12] = [
     // A company domain worked out from a business email address ("email:<source>"), below any real domain.
     ("from_email", 20),
     // A city, region or country filled from coordinates ("geo:<source>"), below the file's own columns.
@@ -96,6 +96,9 @@ pub const DEFAULT_TRUST: [(&str, i64); 11] = [
     ("dataset", 50),
     ("site", 45),
     ("web_search", 40),
+    // A company name guessed from its domain ("upmerch.com" -> "UpMerch") when its website names nothing: below
+    // everything else, marked as a guess wherever it shows.
+    ("domain_guess", 15),
 ];
 pub const OTHER_TRUST: i64 = 30;
 
@@ -165,6 +168,31 @@ pub fn trust_of(source: &str, trust: &Trust) -> f64 {
         return pick("dataset");
     }
     default_trust(source).unwrap_or(OTHER_TRUST) as f64
+}
+
+/// weak_co_name() in Rust: a company name that says nothing more than its domain (the domain itself, another lowercase
+/// domain, or the domain's first label in lowercase). Never true without both.
+pub fn weak_company_name(name: Option<&str>, domain: Option<&str>) -> bool {
+    use std::sync::OnceLock;
+    static PREFIX: OnceLock<regex::Regex> = OnceLock::new();
+    static DOMAINISH: OnceLock<regex::Regex> = OnceLock::new();
+    let (Some(n), Some(d)) = (name, domain) else { return false };
+    let n = n.trim();
+    if n.is_empty() || d.trim().is_empty() {
+        return false;
+    }
+    let d = d.trim().to_lowercase();
+    let d = d.strip_prefix("www.").unwrap_or(&d).to_string();
+    let prefix = PREFIX.get_or_init(|| regex::Regex::new(r"^(https?://)?(www\.)?|/+$").unwrap());
+    if prefix.replace_all(&n.to_lowercase(), "") == d {
+        return true;
+    }
+    if n != n.to_lowercase() {
+        return false;
+    }
+    let domainish = DOMAINISH.get_or_init(|| regex::Regex::new(r"^(https?://)?(www\.)?[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}/?$").unwrap());
+    let alnum = |s: &str| s.chars().filter(|c| c.is_ascii_lowercase() || c.is_ascii_digit()).collect::<String>();
+    domainish.is_match(n) || alnum(n) == alnum(d.split('.').next().unwrap_or(""))
 }
 
 fn round(v: f64) -> i64 {
@@ -265,6 +293,13 @@ create or replace macro eff_tok(t, s, v) as coalesce(t, case when v is not null 
 create or replace macro legacy_tok(ds, created) as 'ds:' || coalesce(ds[1], 'legacy') || '|' || coalesce(epoch_ms(created), 0) || '|0|1|';
 -- Name and company keys for matching (lower-case letters only, words in order).
 create or replace macro name_key(n) as nullif(array_to_string(list_filter(list_transform(string_split(name_clean(coalesce(n, '')), ' '), w -> name_part(w)), w -> w <> ''), ' '), '');
+-- A company name that says nothing more than its domain: the domain itself (any case, with or without the scheme or
+-- "www."), another lowercase domain, or the domain's first label in lowercase ("upmerch" for upmerch.com). A website
+-- finding or an edit replaces it; companies.rs keeps it out of the merged company (company_names.rs in the app).
+create or replace macro weak_co_name(n, d) as n is not null and d is not null and (
+  regexp_replace(lower(trim(n)), '^(https?://)?(www\.)?|/+$', '', 'g') = regexp_replace(lower(d), '^www\.', '')
+  or (trim(n) = lower(trim(n)) and (regexp_full_match(trim(n), '(https?://)?(www\.)?[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}/?')
+    or regexp_replace(trim(n), '[^a-z0-9]', '', 'g') = regexp_replace(split_part(regexp_replace(lower(d), '^www\.', ''), '.', 1), '[^a-z0-9]', '', 'g'))));
 create or replace macro co_key(n) as nullif(array_to_string(list_filter(list_transform(string_split(regexp_replace(lower(strip_accents(coalesce(n, ''))), '[^a-z0-9]+', ' ', 'g'), ' '), w -> w),
   w -> w <> '' and not list_contains(['the', 'inc', 'incorporated', 'llc', 'ltd', 'limited', 'corp', 'corporation', 'co', 'company', 'plc', 'gmbh', 'pty', 'lp', 'llp', 'pc', 'sa', 'ag', 'bv', 'group', 'holdings'], w)), ' '), '');
 create or replace macro postcode_of(x) as case when x is null or x = '{}' then null else upper(regexp_replace(list_filter(list_transform(json_keys(x),

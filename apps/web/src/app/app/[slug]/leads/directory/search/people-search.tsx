@@ -53,7 +53,7 @@ import { LiveJob, type JobEnd, type JobViewProps } from "./job-view";
 import { CountBadge, CountsProgress, Sheet, ValueChip, WaitProgress } from "./parts";
 import { PersonSheet } from "./person-sheet";
 import { PersonAddTo, addDirectoryPersonTo, type LeadTargetActions } from "./person-add-to";
-import { ResultsSkeleton, ResultsTable } from "./results-table";
+import { ResultsSkeleton, ResultsTable, sameAsDomain } from "./results-table";
 import { SavedSearches } from "./saved-searches";
 import { FindSmartBar } from "./smart-bar";
 import { rulesOnly, type SmartClient } from "@/lib/smart-search";
@@ -378,6 +378,27 @@ export function PeopleSearch({ ws, slug, canEdit, canPay = false, client, lists,
       toast(message(e), { tone: "error" });
     } finally {
       setDecidingLinkedIn(null);
+    }
+  };
+
+  // ---- Company names: read the company's website when it's known only by its domain ----
+  const [findingName, setFindingName] = useState<string | null>(null);
+  const findCompanyName = async (p: DirectoryPerson, quiet = false) => {
+    const domain = p.company?.domain;
+    if (!domain || !client.findCompanyName || !canEdit) return;
+    if (!quiet) setFindingName(domain);
+    try {
+      const r = await client.findCompanyName(ws, domain, quiet);
+      if (!quiet) toast(r.message, { tone: r.outcome === "found" ? "success" : "neutral" });
+      // Everywhere at once: every row at this company, the open sheet and the leads pages read again.
+      if (r.outcome === "found" || r.outcome === "guess" || !quiet) {
+        announceDataChanged({ source: "directory-edit", directoryPersonIds: people.filter((x) => x.company?.domain === domain).map((x) => x.id).concat(p.id) });
+        if (r.workspace > 0) router.refresh();
+      }
+    } catch (e) {
+      if (!quiet) toast(message(e), { tone: "error" });
+    } finally {
+      if (!quiet) setFindingName(null);
     }
   };
 
@@ -825,6 +846,8 @@ export function PeopleSearch({ ws, slug, canEdit, canPay = false, client, lists,
         onAdd={() => sheet && void addPeople([sheet])}
         onLinkedIn={canEdit ? (d) => void decideLinkedIn(d) : undefined}
         decidingLinkedIn={decidingLinkedIn}
+        onFindCompanyName={sheet && canEdit && client.findCompanyName ? () => void findCompanyName(sheet) : undefined}
+        findingCompanyName={!!sheet?.company?.domain && findingName === sheet.company.domain}
         addTo={
           sheet && canEdit ? (
             <PersonAddTo
@@ -846,6 +869,8 @@ export function PeopleSearch({ ws, slug, canEdit, canPay = false, client, lists,
         }
         extraActions={sheet && canEdit ? <ManualRunButtons slug={slug} kinds={["enrich"]} target={{ person_ids: [sheet.id] }} what={sheet.full_name ?? "this person"} count={1} canPay={canPay} /> : null}
         onCompanySearch={({ domain, name }) => {
+          // A company known only by its domain gets its name looked up on the way (reusing a recent read).
+          if (sheet && domain && sameAsDomain(sheet.company?.name, domain) && !sheet.company?.name_checked) void findCompanyName(sheet, true);
           setSheet(null);
           const c = filters.company ?? {};
           commit({ ...filters, company: domain ? { ...c, domains: { include: [domain] } } : { ...c, names: { include: [name ?? ""] } } });

@@ -119,7 +119,8 @@ impl CompanyStore {
         let from_people = format!(
             "
       select coalesce(a.root, k0) as key, k0, 'row' as src, id as sk, region_blocked,
-        company_name as name, company_domain as domain, website, null::varchar as phone, city, state, country,
+        -- A name that is only the domain (upmerch.com, upmerch) is not a name: the website or an edit fills it.
+        case when weak_co_name(company_name, company_domain) then null else company_name end as name, company_domain as domain, website, null::varchar as phone, city, state, country,
         extra_of(extra, '(company[ _-]?)?(industry|sector)') as industry,
         extra_of(extra, '(employees|employee[ _-]?count|company[ _-]?size|headcount|staff)') as employees,
         extra_of(extra, '((annual|company)[ _-]?)?revenue') as revenue,
