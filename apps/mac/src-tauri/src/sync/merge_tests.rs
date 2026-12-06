@@ -312,3 +312,40 @@ fn an_erasure_leaves_no_old_version_in_the_change_log_or_on_the_relay() {
         assert!(count(a, "select count(*)::int as n from climbos_sync.pruned").await > 0);
     });
 }
+
+/// 1.5.10 ran the whole sync DDL on every launch while the job runner was already writing, and the two deadlocked
+/// ("Couldn't set up team sync: deadlock detected"). Setting up again now skips the DDL when it's current, and an
+/// upgrade waits for writers (or retries) instead of failing.
+#[test]
+fn setting_up_sync_while_jobs_write_does_not_deadlock() {
+    let Some(m) = Macs::start_with(1, TABLE) else { return };
+    tauri::async_runtime::block_on(async {
+        let c = m.services[0].client().await.unwrap();
+        store::install(&c, IDS[0]).await.unwrap();
+        let hash = store::query_one(&c, "select schema_hash from climbos_sync.meta where id = 1", &[]).await.unwrap().unwrap();
+        assert_eq!(store::text(&hash, "schema_hash").as_deref(), Some(store::schema_hash().as_str()));
+
+        // A job's open transaction that has written (so it holds the capture trigger's locks).
+        let w = m.services[0].client().await.unwrap();
+        w.batch_execute("begin; insert into public.merge_items (id, name) values (1, 'Ada')").await.unwrap();
+        // Current schema: setting up doesn't wait for it at all.
+        let quick = tokio::time::timeout(std::time::Duration::from_secs(5), store::install(&c, IDS[0])).await;
+        assert!(matches!(quick, Ok(Ok(()))), "set-up with a current schema waited on a writer: {quick:?}");
+
+        // An upgrade (older schema recorded) while writers keep going: it finishes once they let go.
+        c.batch_execute("update climbos_sync.meta set schema_hash = 'older'").await.unwrap();
+        let writer = tokio::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_millis(400)).await;
+            w.batch_execute("insert into public.merge_items (id, name) values (2, 'Grace'); commit").await.unwrap();
+            for i in 3..40 {
+                w.batch_execute(&format!("insert into public.merge_items (id, name) values ({i}, 'n{i}')")).await.unwrap();
+            }
+        });
+        store::install(&c, IDS[0]).await.unwrap();
+        writer.await.unwrap();
+        let n = store::query_one(&c, "select count(*)::int as n from public.merge_items", &[]).await.unwrap().unwrap();
+        assert_eq!(store::int(&n, "n"), 39);
+        let hash = store::query_one(&c, "select schema_hash from climbos_sync.meta where id = 1", &[]).await.unwrap().unwrap();
+        assert_eq!(store::text(&hash, "schema_hash").as_deref(), Some(store::schema_hash().as_str()));
+    });
+}

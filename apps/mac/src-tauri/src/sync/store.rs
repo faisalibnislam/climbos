@@ -179,11 +179,78 @@ fn split_name(name: &str) -> (&str, &str) {
 /// Sets up capture on this computer: the state row, a trigger on every synced table, and (once) a baseline change for
 /// every row that already exists, so a new teammate receives data from before sync was switched on.
 pub async fn install(c: &Client, device_id: &str) -> Result<(), DbError> {
-    c.batch_execute(SYNC_SCHEMA).await?;
-    c.batch_execute(SYNC_MERGE).await?;
+    // Launch runs this while the job runner is already writing (and so firing the capture trigger). Each step retries
+    // on a deadlock or a lock wait that ran out, which Postgres resolves by cancelling one side.
+    retry_locks(|| install_schema(c)).await?;
     execute(c, "insert into climbos_sync.state (id, device_id) values (1, $1) on conflict (id) do nothing", &[p(device_id)]).await?;
     let tables = synced_tables(c).await?;
-    for t in &tables {
+    retry_locks(|| capture_triggers(c, &tables)).await?;
+    retry_locks(|| baseline(c, device_id, &tables)).await
+}
+
+/// The text of the sync schema this build installs; stored after installing so later launches skip the DDL.
+pub fn schema_hash() -> String {
+    use sha2::{Digest, Sha256};
+    let mut h = Sha256::new();
+    h.update(SYNC_SCHEMA.as_bytes());
+    h.update([0u8]);
+    h.update(SYNC_MERGE.as_bytes());
+    h.finalize().iter().map(|b| format!("{b:02x}")).collect()
+}
+
+fn lock_conflict(e: &DbError) -> bool {
+    // 40P01 deadlock_detected, 55P03 lock_not_available (lock_timeout).
+    matches!(e.code.as_deref(), Some("40P01") | Some("55P03"))
+}
+
+async fn retry_locks<F, Fut>(mut step: F) -> Result<(), DbError>
+where
+    F: FnMut() -> Fut,
+    Fut: std::future::Future<Output = Result<(), DbError>>,
+{
+    let mut tries = 0u64;
+    loop {
+        match step().await {
+            Err(e) if lock_conflict(&e) && tries < 6 => {
+                tries += 1;
+                tokio::time::sleep(std::time::Duration::from_millis(150 * tries)).await;
+            }
+            other => return other,
+        }
+    }
+}
+
+/// Creates or upgrades the climbos_sync schema, unless this build's version is already installed. Running the DDL
+/// takes exclusive locks on the change-log tables, so it does it only when needed, takes them all first (a writer
+/// then waits behind it instead of deadlocking with it), and gives up a wait after 10 s so the caller can retry.
+async fn install_schema(c: &Client) -> Result<(), DbError> {
+    let hash = schema_hash();
+    let have = query_one(c, "select to_regclass('climbos_sync.meta') is not null as ok", &[]).await?;
+    if have.and_then(|r| r.get("ok").and_then(Value::as_bool)) == Some(true) {
+        let row = query_one(c, "select schema_hash from climbos_sync.meta where id = 1", &[]).await?;
+        if row.as_ref().and_then(|r| text(r, "schema_hash")).as_deref() == Some(hash.as_str()) {
+            return Ok(());
+        }
+    }
+    in_tx(c, async {
+        c.batch_execute("set local lock_timeout = '10s'").await?;
+        let existing = query(c, "select quote_ident(schemaname) || '.' || quote_ident(tablename) as t from pg_tables where schemaname = 'climbos_sync' order by tablename", &[]).await?;
+        let names: Vec<String> = existing.iter().filter_map(|r| text(r, "t")).collect();
+        if !names.is_empty() {
+            c.batch_execute(&format!("lock table {} in access exclusive mode", names.join(", "))).await?;
+        }
+        c.batch_execute(SYNC_SCHEMA).await?;
+        c.batch_execute(SYNC_MERGE).await?;
+        c.batch_execute("create table if not exists climbos_sync.meta (id int primary key check (id = 1), schema_hash text not null)").await?;
+        execute(c, "insert into climbos_sync.meta (id, schema_hash) values (1, $1) on conflict (id) do update set schema_hash = excluded.schema_hash", &[p(&hash)]).await?;
+        Ok(())
+    })
+    .await
+}
+
+/// A capture trigger on every synced table that doesn't have one yet (migrations add tables between launches).
+async fn capture_triggers(c: &Client, tables: &[TableInfo]) -> Result<(), DbError> {
+    for t in tables {
         let (schema, name) = split_name(&t.name);
         let exists = query(
             c,
@@ -201,10 +268,15 @@ pub async fn install(c: &Client, device_id: &str) -> Result<(), DbError> {
             .await?;
         }
     }
+    Ok(())
+}
+
+/// Once per computer: a change for every row that already exists, so a new teammate receives data from before sync.
+async fn baseline(c: &Client, device_id: &str, tables: &[TableInfo]) -> Result<(), DbError> {
     let done = query_one(c, "select baseline_done from climbos_sync.state where id = 1", &[]).await?;
     if done.and_then(|r| r.get("baseline_done").and_then(Value::as_bool)) != Some(true) {
         in_tx(c, async {
-            for t in &tables {
+            for t in tables {
                 let key_expr = format!("jsonb_build_object({})", t.pk.iter().map(|k| format!("{}, r.{}", quote_lit(k), quote_ident(k))).collect::<Vec<_>>().join(", "));
                 let (schema, name) = split_name(&t.name);
                 execute(
