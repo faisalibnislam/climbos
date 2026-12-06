@@ -633,33 +633,45 @@ impl DirectoryModel {
         let flag = stop.clone();
         let h = std::thread::Builder::new()
             .name("climbos-dir-changes".into())
-            .spawn(move || loop {
-                std::thread::park_timeout(Duration::from_millis(ms.max(1)));
-                if flag.load(Ordering::SeqCst) {
-                    return;
-                }
-                let Some(m) = weak.upgrade() else { return };
-                if m.store.locked() || m.applying.swap(true, Ordering::SeqCst) {
-                    continue;
-                }
-                let r = m.pending_count().and_then(|n| if n > 0 { m.apply_pending(None, None, None).map(Some) } else { Ok(None) });
-                match r {
-                    // Teammates' changes (or this Mac's own, from a trigger) are folded in: the window reloads its views.
-                    Ok(Some(r)) => {
-                        if let Some(f) = m.on_arrived.lock().unwrap().clone() {
-                            f(r.applied);
+            .spawn(move || {
+                let mut failing = Backoff::default();
+                loop {
+                    std::thread::park_timeout(Duration::from_millis(failing.wait_ms(ms.max(1))));
+                    // Quitting: the database is about to stop (or has), so there's nothing to fold and no one to tell.
+                    if flag.load(Ordering::SeqCst) || crate::postgres::stopping() {
+                        return;
+                    }
+                    let Some(m) = weak.upgrade() else { return };
+                    if m.store.locked() || m.applying.swap(true, Ordering::SeqCst) {
+                        continue;
+                    }
+                    let r = m.pending_count().and_then(|n| if n > 0 { m.apply_pending(None, None, None).map(Some) } else { Ok(None) });
+                    match r {
+                        // Teammates' changes (or this Mac's own, from a trigger) are folded in: the window reloads its views.
+                        Ok(Some(r)) => {
+                            failing.ok();
+                            if let Some(f) = m.on_arrived.lock().unwrap().clone() {
+                                f(r.applied);
+                            }
+                        }
+                        Ok(None) => failing.ok(),
+                        Err(e) => {
+                            if !crate::postgres::stopping() {
+                                if let Some(n) = failing.failed() {
+                                    m.warn("directory changes not applied", json!({ "error": e, "times": n }));
+                                }
+                            }
                         }
                     }
-                    Ok(None) => {}
-                    Err(e) => m.warn("directory changes not applied", json!({ "error": e })),
+                    m.applying.store(false, Ordering::SeqCst);
                 }
-                m.applying.store(false, Ordering::SeqCst);
             })
             .expect("thread");
         *timer = Some((stop, h));
     }
 
     /// Stops the automatic fold and waits for a running one.
+    /// (A fold waiting on a database that has gone wakes at once: see [`Backoff`].)
     pub fn stop(&self) {
         let t = self.timer.lock().unwrap().take();
         if let Some((stop, h)) = t {
@@ -2409,5 +2421,56 @@ mod overlay_tests {
         assert_eq!(p["phone"], json!("+1 206 555 0100"));
         assert!(p.get("job_start_date").is_none());
         assert_eq!(p["pending_fields"], json!(["email_status", "linkedin_url", "phone"]));
+    }
+}
+
+/// Retries after failures with a growing wait (2 s, 4 s … up to a minute) and logs a failure streak only at its 1st,
+/// 10th, 100th… failure, so a database that went away (quitting, a crash) doesn't bury the log.
+#[derive(Debug, Default)]
+pub struct Backoff {
+    fails: u32,
+}
+
+impl Backoff {
+    /// The wait before the next try.
+    pub fn wait_ms(&self, every: u64) -> u64 {
+        if self.fails == 0 {
+            return every;
+        }
+        every.saturating_mul(1u64 << self.fails.min(16)).min(60_000).max(every)
+    }
+
+    pub fn ok(&mut self) {
+        self.fails = 0;
+    }
+
+    /// Notes a failure; Some(streak length) when this one should be logged.
+    pub fn failed(&mut self) -> Option<u32> {
+        self.fails = self.fails.saturating_add(1);
+        let n = self.fails;
+        let mut p = 1u32;
+        while p < n {
+            p = p.saturating_mul(10);
+        }
+        (p == n).then_some(n)
+    }
+}
+
+#[cfg(test)]
+mod backoff_tests {
+    use super::Backoff;
+
+    #[test]
+    fn failures_wait_longer_and_are_logged_rarely() {
+        let mut b = Backoff::default();
+        assert_eq!(b.wait_ms(2000), 2000);
+        let logged: Vec<u32> = (0..1000).filter_map(|_| b.failed()).collect();
+        assert_eq!(logged, [1, 10, 100, 1000]);
+        assert_eq!(b.wait_ms(2000), 60_000);
+        b.ok();
+        assert_eq!(b.wait_ms(2000), 2000);
+        let mut b = Backoff::default();
+        b.failed();
+        assert_eq!(b.wait_ms(2000), 4000);
     }
 }

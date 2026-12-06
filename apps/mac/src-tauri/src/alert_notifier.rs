@@ -215,6 +215,15 @@ pub async fn notify_task_reminders(d: &Deps) -> Result<usize, DbError> {
     Ok(shown)
 }
 
+static STOP: std::sync::Mutex<Option<Arc<AtomicBool>>> = std::sync::Mutex::new(None);
+
+/// Quitting: the checks stop before the database does.
+pub fn stop_all() {
+    if let Some(f) = STOP.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+        f.store(true, Ordering::Relaxed);
+    }
+}
+
 /// Checks once a minute until the returned flag is set (native_models.rs, on native PostgreSQL; on PGlite the
 /// engine's alert-notifier.ts shows them instead, so each alert is shown once).
 pub fn start(d: Deps, every: Duration) -> Arc<AtomicBool> {
@@ -222,19 +231,32 @@ pub fn start(d: Deps, every: Duration) -> Arc<AtomicBool> {
     let flag = stop.clone();
     tauri::async_runtime::spawn(async move {
         let mut tick = tokio::time::interval(every);
+        let (mut alerts, mut tasks) = (crate::directory::merged::Backoff::default(), crate::directory::merged::Backoff::default());
         loop {
             tick.tick().await;
-            if flag.load(Ordering::Relaxed) {
+            // Quitting: the database is stopping, so a check can only fail.
+            if flag.load(Ordering::Relaxed) || crate::postgres::stopping() {
                 return;
             }
-            if let Err(e) = notify_new_alerts(&d).await {
-                (d.log)(&format!("alert check failed: {}", e.message));
+            match notify_new_alerts(&d).await {
+                Ok(_) => alerts.ok(),
+                Err(e) => {
+                    if let Some(n) = alerts.failed() {
+                        (d.log)(&format!("alert check failed{}: {}", if n > 1 { format!(" ({n} times in a row)") } else { String::new() }, e.message));
+                    }
+                }
             }
-            if let Err(e) = notify_task_reminders(&d).await {
-                (d.log)(&format!("task reminder check failed: {}", e.message));
+            match notify_task_reminders(&d).await {
+                Ok(_) => tasks.ok(),
+                Err(e) => {
+                    if let Some(n) = tasks.failed() {
+                        (d.log)(&format!("task reminder check failed{}: {}", if n > 1 { format!(" ({n} times in a row)") } else { String::new() }, e.message));
+                    }
+                }
             }
         }
     });
+    *STOP.lock().unwrap_or_else(|e| e.into_inner()) = Some(stop.clone());
     stop
 }
 
