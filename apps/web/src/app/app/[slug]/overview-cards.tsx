@@ -124,7 +124,7 @@ export function GettingStarted({ steps }: { steps: GettingStartedStep[] }) {
           {done} of {steps.length} done
         </span>
       </div>
-      <div className="h-1.5 overflow-hidden rounded-full bg-hover" role="progressbar" aria-label="Getting started" aria-valuemin={0} aria-valuemax={steps.length} aria-valuenow={done}>
+      <div className="h-1.5 overflow-hidden rounded-full bg-hover" role="meter" aria-label="Getting started" aria-valuemin={0} aria-valuemax={steps.length} aria-valuenow={done}>
         <div className="h-full rounded-full bg-leaf" style={{ width: `${(done / steps.length) * 100}%` }} />
       </div>
       <ol className="flex flex-col">

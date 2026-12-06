@@ -64,7 +64,7 @@ describe("Getting started", () => {
     const steps = gettingStarted("acme", { profile: b2b, siteChecked: false, leads: 3, mailboxes: 0, campaignsSent: 0 });
     render(<GettingStarted steps={steps} />);
     expect(screen.getByText("2 of 5 done")).toBeTruthy();
-    expect(screen.getByRole("progressbar", { name: "Getting started" }).getAttribute("aria-valuenow")).toBe("2");
+    expect(screen.getByRole("meter", { name: "Getting started" }).getAttribute("aria-valuenow")).toBe("2");
     const connect = screen.getByRole("link", { name: "Connect a mailbox" });
     expect(connect.getAttribute("href")).toBe("/app/acme/outreach/mailboxes");
     expect(connect.className).toContain("text-sage");

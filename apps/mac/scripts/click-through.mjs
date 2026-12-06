@@ -149,7 +149,7 @@ export async function probeLine(source = readFileSync(PROBE, "utf8")) {
  * The probe's result for `page` from its "[window] ux" lines: its records ("base", one "click" per press, "end"),
  * or, when `force` (the window reloaded or it went quiet), whatever arrived, with the press that was last announced.
  */
-export function probeResult(probes, page, force = false, from = 0) {
+export function probeResult(probes, page, force = false, from = 0, reloaded = true) {
   // A page that redirects reports from where it landed: after the probe was started, any path counts.
   const mine = from ? probes.slice(from) : probes.filter((p) => p.path === page);
   const run = mine.at(-1)?.run;
@@ -177,8 +177,9 @@ export function probeResult(probes, page, force = false, from = 0) {
   if (!done) {
     const last = ofRun.filter((p) => p.press).at(-1)?.press;
     const pressedRecorded = !last || last.startsWith("field: ") || out.clicks.some((c) => c.name === last);
-    out.broken = last && !pressedRecorded ? `the window reloaded or stopped after pressing "${last}"` : "the probe stopped before it finished";
-    if (last && !pressedRecorded) out.clicks.push({ name: last, result: "reloaded", reloaded: true });
+    // A new page load is a reload; a probe that only went quiet (a hidden window's timers barely run) is not.
+    out.broken = last && !pressedRecorded ? `the window ${reloaded ? "reloaded" : "went quiet"} after pressing "${last}"` : "the probe stopped before it finished";
+    if (last && !pressedRecorded) out.clicks.push(reloaded ? { name: last, result: "reloaded", reloaded: true } : { name: last, result: "stopped" });
   }
   return out;
 }
@@ -233,8 +234,9 @@ async function actOnPages(lines, tour, pages, shots = null, pid = null) {
       r = from < probes.length ? probeResult(probes, page, false, from) : null;
       // A press that reloads the window (a new page load) or a probe that has gone quiet for 90 s ends the page.
       if (!r && (loads.length > loads0 || Date.now() - lastLine > 90_000)) {
+        const reloaded = loads.length > loads0;
         await sleep(1500);
-        r = probeResult(readLog(lines).probes, page, true, from) ?? { page, broken: "the probe never reported" };
+        r = probeResult(readLog(lines).probes, page, true, from, reloaded) ?? { page, broken: reloaded ? "the window reloaded before the probe reported" : "the probe never reported" };
       }
     }
     if (!r && process.env.CLICK_DEBUG) process.stderr.write(lines.filter((l) => /^\[(perf|window)\]/.test(l)).slice(-15).map((l) => l.slice(0, 300)).join("\n") + "\n");
@@ -265,6 +267,7 @@ export function summariseActs(acts) {
     for (const c of a.clicks ?? []) {
       if (c.result === "nothing") add("button did nothing", a.page, c.name);
       if (c.reloaded) add("press reloaded the window", a.page, c.name);
+      if (c.result === "stopped") add("probe went quiet after a press (window hidden or asleep; recheck)", a.page, c.name);
       if (c.progress === "no-progress") add("wait without progress", a.page, `${c.name} (${c.waitMs} ms)`);
       if (c.progress === "spinner-only") add("wait with only a spinner", a.page, `${c.name} (${c.waitMs} ms)`);
       // Behind other windows WebKit holds exit animations, so a closed layer can look open: listed apart.
