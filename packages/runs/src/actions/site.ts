@@ -54,9 +54,9 @@ export const audit = defineAction({
   key: "site.audit",
   title: "Use the latest website audit, or run a fresh one and wait for it",
   params: z.object({ maxAgeDays: count(0, 90, 7), fresh: flag(false) }),
-  estimate: (p, { facts }) => {
+  estimate: (p, { facts, now }) => {
     const a = facts.audit;
-    const reuse = !p.fresh && a && ageDays(a.finishedAt, new Date()) <= p.maxAgeDays;
+    const reuse = !p.fresh && a && ageDays(a.finishedAt, now ?? new Date()) <= p.maxAgeDays;
     if (reuse) return { credits: 0, aiCredits: 0, seconds: 1, text: `Use your website audit from ${dayText(a.finishedAt)} (${auditLine(facts)})` };
     return { credits: 0, aiCredits: 0, seconds: 120, text: `Run a fresh website audit of ${hostOf(facts.profile.website ?? a?.url)} (about 2 minutes)` };
   },

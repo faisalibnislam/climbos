@@ -55,8 +55,8 @@ export function stepsOf<P>(recipe: Recipe<P>, params: P): { spec: StepSpec; para
   });
 }
 
-export function estimateRun<P>(recipe: Recipe<P>, params: P, facts: PlanFacts): PlanEstimate {
-  const steps = stepsOf(recipe, params).map(({ spec, params: p }) => ({ id: spec.id, action: spec.action, ...actionFor(spec.action).estimate(p, { facts }) }));
+export function estimateRun<P>(recipe: Recipe<P>, params: P, facts: PlanFacts, now?: Date): PlanEstimate {
+  const steps = stepsOf(recipe, params).map(({ spec, params: p }) => ({ id: spec.id, action: spec.action, ...actionFor(spec.action).estimate(p, { facts, now }) }));
   const credits = steps.reduce((n, s) => n + s.credits, 0);
   const aiCredits = steps.reduce((n, s) => n + s.aiCredits, 0);
   return {

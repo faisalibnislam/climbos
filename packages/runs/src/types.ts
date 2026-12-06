@@ -277,7 +277,8 @@ export type Estimate = {
   counts?: Record<string, number>;
 };
 
-export type EstimateContext = { facts: PlanFacts };
+/** now: the plan's clock (age checks such as "audit under 7 days old"); the real clock when left out. */
+export type EstimateContext = { facts: PlanFacts; now?: Date };
 
 /** Kinds of things a run makes, recorded as they are made so the run can be undone. */
 export type ItemKind =

@@ -26,7 +26,7 @@ function finish<P>(recipe: Recipe<P>, params: P, guessed: string[], ctx: PlanCon
     guessed,
     inputs,
     missing: missingInputs(inputs, params as Record<string, unknown>, ctx.facts).map((s) => s.key),
-    estimate: estimateRun(recipe, params, ctx.facts),
+    estimate: estimateRun(recipe, params, ctx.facts, ctx.now),
     usedAi,
   };
 }
