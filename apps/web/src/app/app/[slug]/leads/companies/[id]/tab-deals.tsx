@@ -7,7 +7,8 @@ import { IconDeal } from "@/components/icons";
 import { formatDate } from "@/lib/format";
 import { mustRows } from "@/lib/must";
 import { createClient } from "@/lib/supabase/server";
-import { money, stageLabel } from "../../pipeline/stages";
+import { money, stageName } from "../../pipeline/stages";
+import { loadStages } from "../../pipeline/stages-data";
 import type { TabProps } from "./company-shared";
 
 type Deal = { id: string; title: string; stage: string; value_cents: number; currency: string; updated_at: string };
@@ -20,6 +21,7 @@ export async function DealsTab({ workspaceId, c, base }: TabProps) {
     await supabase.from("deals").select("id, title, stage, value_cents, currency, updated_at").eq("workspace_id", workspaceId).eq("company_id", c.id).order("updated_at", { ascending: false }).limit(200),
     "the company's deals",
   ) as Deal[];
+  const stages = await loadStages(supabase, workspaceId);
   const columns: Column<Deal>[] = [
     {
       key: "title",
@@ -30,7 +32,7 @@ export async function DealsTab({ workspaceId, c, base }: TabProps) {
         </Link>
       ),
     },
-    { key: "stage", header: "Stage", width: "w-40", cell: (d) => <Pill tone={TONE[d.stage] ?? "neutral"}>{stageLabel(d.stage)}</Pill> },
+    { key: "stage", header: "Stage", width: "w-40", cell: (d) => <Pill tone={TONE[d.stage] ?? "neutral"}>{stageName(stages, d.stage)}</Pill> },
     { key: "value", header: "Value", align: "right", width: "w-32", cell: (d) => (Number(d.value_cents) ? <span className="tnum">{money(Number(d.value_cents), d.currency)}</span> : null) },
     { key: "updated", header: "Updated", width: "w-32", priority: 2, cell: (d) => <span className="tnum text-fg-2">{formatDate(d.updated_at)}</span> },
   ];

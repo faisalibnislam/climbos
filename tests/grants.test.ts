@@ -122,6 +122,7 @@ const AUTHENTICATED = [
   "create_tag", "update_tag", "set_lead_status", "set_record_owner", "tag_records", "lead_marks_match", "lead_status_label", "member_name", "uuid_list",
   // Outreach and pipeline gaps (docs/gaps-2026-12.md): changes to a running campaign (20261227200000).
   "save_outreach_revision", "request_outreach_revision", "discard_outreach_revision",
+  "save_pipeline_stages", "delete_pipeline_stage", "pipeline_report", "pipeline_stage_outcome",
 ];
 
 const ANON = ["follow_link", "get_published_page", "get_published_page_footer", "record_page_view", "request_demo"];

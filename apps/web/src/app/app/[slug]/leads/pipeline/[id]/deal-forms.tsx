@@ -6,7 +6,8 @@ import type { FormState } from "@/app/actions";
 import { useActionForm } from "@/components/action-form";
 import { SubmitButton } from "@/components/submit-button";
 import { Combobox, DatePicker, ErrorText, Field, buttonClass, inputClass } from "@/components/ui";
-import { STAGES } from "../stages";
+import { DEFAULT_STAGES, type PipelineStage } from "../stages";
+import { LostReasonDialog, type LostAnswer } from "../lost-reason";
 
 export type DealValues = {
   id: string;
@@ -105,21 +106,26 @@ export function DeleteDealButton({ slug, id, title }: { slug: string; id: string
  * The deal's stage as a row of choices. A pick shows at once (optimistic) and
  * saves behind it; if saving fails, the old stage comes back with the reason.
  */
-export function StagePicker({ slug, id, stage }: { slug: string; id: string; stage: string }) {
+export function StagePicker({ slug, id, stage, title = "this deal", stages = DEFAULT_STAGES }: { slug: string; id: string; stage: string; title?: string; stages?: PipelineStage[] }) {
   const [shown, setShown] = useOptimistic(stage);
   const [error, setError] = useState<string | null>(null);
-  const pick = (next: string) => {
-    if (next === shown) return;
+  // Moving to Lost asks why first (G13).
+  const [losing, setLosing] = useState(false);
+  const save = (next: string, lost?: LostAnswer) =>
     startTransition(async () => {
       setShown(next);
-      const r = await moveDealStage(slug, id, next);
+      const r = await moveDealStage(slug, id, next, lost);
       setError(r.error ?? null);
     });
+  const pick = (next: string) => {
+    if (next === shown) return;
+    if (next === "lost") return setLosing(true);
+    save(next);
   };
   return (
     <div className="flex flex-col gap-1.5">
       <div role="radiogroup" aria-label="Deal stage" className="flex flex-wrap gap-1.5">
-        {STAGES.map((s) => {
+        {stages.map((s) => {
           const on = s.key === shown;
           return (
             <button
@@ -130,12 +136,21 @@ export function StagePicker({ slug, id, stage }: { slug: string; id: string; sta
               onClick={() => pick(s.key)}
               className={on ? buttonClass("ghost", "md", "border border-leaf bg-lime-soft text-fg hover:bg-lime-soft") : buttonClass("secondary")}
             >
-              {s.label}
+              {s.name}
             </button>
           );
         })}
       </div>
       {error ? <ErrorText>{error}</ErrorText> : null}
+      <LostReasonDialog
+        open={losing}
+        title={title}
+        onCancel={() => setLosing(false)}
+        onAnswer={(a) => {
+          setLosing(false);
+          save("lost", a);
+        }}
+      />
     </div>
   );
 }

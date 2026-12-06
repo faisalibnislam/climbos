@@ -400,7 +400,7 @@ async fn estimate_targets(ctx: &TaskCtx) -> Result<Vec<(String, String, String)>
          where coalesce(c.domain, c.website) is not null
            and not exists (select 1 from public.company_digital_estimates e where e.company_id = c.id and e.observed_at > now() - make_interval(days => $3))
            and public.monitor_allows(c.workspace_id, c.id, (
-             exists (select 1 from public.deals d where d.company_id = c.id and d.workspace_id = c.workspace_id and d.stage in ('lead', 'qualified', 'booked'))
+             exists (select 1 from public.deals d where d.company_id = c.id and d.workspace_id = c.workspace_id and d.stage not in ('won', 'lost'))
              or exists (select 1 from public.lead_list_members m where m.company_id = c.id and m.workspace_id = c.workspace_id)
              or c.intent_score >= 30))
        )

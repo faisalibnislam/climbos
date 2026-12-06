@@ -435,7 +435,7 @@ pub fn intent_streak_start(history: &[(String, Option<f64>)], today: &str, curre
 
 /// The tracked-company test the scheduled checks use, for alerts too.
 const MONITORED: &str = "public.monitor_allows($1, c.id, (
-  exists (select 1 from public.deals d where d.company_id = c.id and d.workspace_id = c.workspace_id and d.stage in ('lead', 'qualified', 'booked'))
+  exists (select 1 from public.deals d where d.company_id = c.id and d.workspace_id = c.workspace_id and d.stage not in ('won', 'lost'))
   or exists (select 1 from public.lead_list_members m where m.company_id = c.id and m.workspace_id = c.workspace_id)
   or c.intent_score >= 30
   or coalesce(cs.opportunity, 0) >= 40))";

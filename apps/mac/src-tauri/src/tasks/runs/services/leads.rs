@@ -300,7 +300,7 @@ pub async fn call(s: &DbServices, area: &str, verb: &str, args: Vec<Value>, prog
                 q.commit().await.map_err(|e| e.message)?;
                 return Ok(Value::Null);
             };
-            q.query("update public.deals set stage = $3::public.deal_stage where id = $1 and workspace_id = $2", &[a0.clone(), json!(ws), arg(&args, 1)]).await.map_err(|e| e.message)?;
+            q.query("update public.deals set stage = $3::text where id = $1 and workspace_id = $2", &[a0.clone(), json!(ws), arg(&args, 1)]).await.map_err(|e| e.message)?;
             q.commit().await.map_err(|e| e.message)?;
             Ok(json!({ "previous": prev["stage"] }))
         }

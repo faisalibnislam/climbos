@@ -183,18 +183,54 @@ export async function deleteDeal(_: FormState, fd: FormData): Promise<FormState>
   redirect(withTrashed(`/app/${r.ws.slug}/leads/pipeline`, item));
 }
 
-/** Moves a deal to a stage (drag and drop, or the keyboard buttons). */
-export async function moveDealStage(slug: string, id: string, stage: string): Promise<{ error?: string }> {
-  if (!["lead", "qualified", "booked", "won", "lost"].includes(stage)) return { error: "Unknown stage." };
+const LOST_KEYS = ["price", "timing", "competitor", "no_budget", "no_response", "not_a_fit", "other"];
+
+/**
+ * Moves a deal to a stage (drag and drop, or the keyboard buttons). The stages are the workspace's own (G13); moving
+ * to Lost takes the reason the team gave, if any.
+ */
+export async function moveDealStage(slug: string, id: string, stage: string, lost?: { reason: string | null; note: string | null }): Promise<{ error?: string }> {
+  if (!/^[a-z][a-z0-9_]{0,39}$/.test(stage)) return { error: "Unknown stage." };
+  if (lost?.reason && !LOST_KEYS.includes(lost.reason)) return { error: "Choose a reason from the list." };
   const fd = new FormData();
   fd.set("slug", slug);
   const r = await editable(fd);
   if ("error" in r) return { error: r.error };
   const supabase = await createClient();
-  const { error } = await supabase.from("deals").update({ stage }).eq("workspace_id", r.ws.id).eq("id", id);
-  if (error) return { error: "We couldn't move the deal." };
+  const patch: Record<string, unknown> = { stage };
+  if (stage === "lost" && lost) Object.assign(patch, { lost_reason: lost.reason, lost_note: lost.note?.trim().slice(0, 500) || null });
+  const { error } = await supabase.from("deals").update(patch).eq("workspace_id", r.ws.id).eq("id", id);
+  if (error) return { error: error.code === "23503" ? "That stage doesn't exist any more. Reload the page." : "We couldn't move the deal." };
   refresh();
   return {};
+}
+
+export type StageInput = { key: string | null; name: string; probability: number };
+
+/** Saves the pipeline's stages in board order (Owner and Admin, G13). */
+export async function savePipelineStages(slug: string, stages: StageInput[]): Promise<{ ok: true; stages: { key: string; name: string; probability: number }[] } | { error: string }> {
+  const fd = new FormData();
+  fd.set("slug", slug);
+  const r = await editable(fd);
+  if ("error" in r) return { error: r.error ?? "Workspace not found." };
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("save_pipeline_stages", { ws: r.ws.id, stages });
+  if (error) return { error: userMessage(error, "We couldn't save the stages.") };
+  refresh();
+  return { ok: true, stages: ((data ?? []) as { key: string; name: string; probability: number }[]).map((s) => ({ key: s.key, name: s.name, probability: s.probability })) };
+}
+
+/** Deletes an open stage, moving its deals to `moveTo` (Owner and Admin, G13). */
+export async function deletePipelineStage(slug: string, key: string, moveTo: string): Promise<{ moved: number } | { error: string }> {
+  const fd = new FormData();
+  fd.set("slug", slug);
+  const r = await editable(fd);
+  if ("error" in r) return { error: r.error ?? "Workspace not found." };
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("delete_pipeline_stage", { ws: r.ws.id, stage_key: key, move_to: moveTo });
+  if (error) return { error: userMessage(error, "We couldn't delete the stage.") };
+  refresh();
+  return { moved: Number(data ?? 0) };
 }
 
 /**

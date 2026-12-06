@@ -53,7 +53,12 @@ export const WEBHOOK_EVENT_LABELS: Record<WebhookEvent, string> = {
   "lead.status_changed": "A lead status changed",
 };
 
+/** The stages every pipeline starts with. Teams can rename them and add their own (G13), so a stage is any stage key. */
 export const DEAL_STAGES = ["lead", "qualified", "booked", "won", "lost"] as const;
+const DealStage = z
+  .string()
+  .regex(/^[a-z][a-z0-9_]{0,39}$/)
+  .meta({ description: `A stage key: ${DEAL_STAGES.join(", ")}, or one the team added in Pipeline › Edit stages. Won and lost close the deal.`, example: "qualified" });
 export const CONSENT_BASES = ["opted_in", "legitimate_interest", "customer", "none"] as const;
 
 export const RATE_LIMIT_PER_MINUTE = 120;
@@ -130,7 +135,7 @@ export const Deal = z
   .object({
     id,
     title: z.string(),
-    stage: z.enum(DEAL_STAGES),
+    stage: DealStage,
     value_cents: z.number().int().meta({ description: "Value in the currency's minor unit (pence, cents)." }),
     currency: z.string().meta({ description: "ISO 4217 code." }),
     contact_id: id.nullable(),
@@ -260,7 +265,7 @@ export const CompanyCreate = z
 export const DealCreate = z
   .object({
     title: z.string().trim().min(1).max(200),
-    stage: z.enum(DEAL_STAGES).optional(),
+    stage: DealStage.optional(),
     value_cents: z.number().int().min(0).max(1e13).optional(),
     currency: z.string().regex(/^[A-Z]{3}$/).optional().meta({ description: "ISO 4217 code. Defaults to GBP." }),
     contact_id: z.uuid().optional(),
@@ -269,7 +274,7 @@ export const DealCreate = z
   })
   .meta({ id: "DealCreate" });
 
-export const DealStageMove = z.object({ stage: z.enum(DEAL_STAGES) }).meta({ id: "DealStageMove" });
+export const DealStageMove = z.object({ stage: DealStage }).meta({ id: "DealStageMove" });
 
 export const LeadSearchCreate = z
   .object({
@@ -308,7 +313,7 @@ export const CompanyListQuery = ListQuery.extend({
   domain: z.string().trim().toLowerCase().max(253).optional(),
 });
 export const DealListQuery = ListQuery.extend({
-  stage: z.enum(DEAL_STAGES).optional(),
+  stage: DealStage.optional(),
   contact_id: z.uuid().optional(),
   company_id: z.uuid().optional(),
 });
@@ -500,7 +505,7 @@ export function buildOpenApi(serverUrl: string): Json {
       "contact.created": webhookPayload("contact.created", Contact.omit({ suppressed: true, consent_at: true, email_status: true, lead_score: true, updated_at: true }).extend({ source: z.string().nullable() })),
       "deal.stage_changed": webhookPayload(
         "deal.stage_changed",
-        z.object({ id, title: z.string(), from: z.enum(DEAL_STAGES), to: z.enum(DEAL_STAGES), value_cents: z.number().int(), currency: z.string(), contact_id: id.nullable(), company_id: id.nullable(), closed_at: timestamp.nullable(), changed_at: timestamp }),
+        z.object({ id, title: z.string(), from: DealStage, to: DealStage, value_cents: z.number().int(), currency: z.string(), contact_id: id.nullable(), company_id: id.nullable(), closed_at: timestamp.nullable(), changed_at: timestamp }),
       ),
       // Outreach (supabase/migrations/20261130270000_outreach_sending.sql). Business contact details only.
       "outreach.email_sent": webhookPayload(

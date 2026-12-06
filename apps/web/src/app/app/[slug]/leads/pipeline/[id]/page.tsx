@@ -12,7 +12,8 @@ import { TASK_COLUMNS, toInteraction, type TaskRow } from "@/lib/tasks";
 import { personName, type Person } from "@/lib/user-settings";
 import { workspaceBySlug } from "@/lib/workspaces";
 import { PageSkeleton } from "../../../page-header";
-import { money, stageLabel } from "../stages";
+import { lostReasonLabel, money, stageName } from "../stages";
+import { loadStages } from "../stages-data";
 import { DealNoteForm } from "./note-form";
 import { DeleteDealButton, EditDealForm, StagePicker, type DealValues } from "./deal-forms";
 import { currencySymbol } from "../../currency";
@@ -60,6 +61,8 @@ async function DealContent({ params }: { params: Promise<{ slug: string; id: str
     supabase.rpc("workspace_member_profiles", { ws: ws.id }),
     currentUser(),
   ]);
+  const stages = await loadStages(supabase, ws.id);
+  const stageLabel = (key: string) => stageName(stages, key);
   const tasks = mustRows(tasksRes as unknown as { data: TaskRow[] | null; error: null }, "the deal's tasks") as TaskRow[];
   const team = new Map(((membersRes.data ?? []) as (Person & { id: string })[]).map((m) => [m.id, personName(m)]));
   const members = [...team].map(([mid, name]) => ({ id: mid, name }));
@@ -127,7 +130,7 @@ async function DealContent({ params }: { params: Promise<{ slug: string; id: str
           <div className="flex min-w-0 flex-col gap-section">
             {canEdit ? (
               <Section title="Stage">
-                <StagePicker slug={slug} id={d.id} stage={d.stage} />
+                <StagePicker slug={slug} id={d.id} stage={d.stage} title={d.title} stages={stages} />
               </Section>
             ) : null}
             <Section title="Activity" card flush>
@@ -197,6 +200,10 @@ async function DealContent({ params }: { params: Promise<{ slug: string; id: str
                   },
                   ...(values.expected_close_on ? [{ label: "Expected to close", value: day(values.expected_close_on) }] : []),
                   ...(values.next_step ? [{ label: "Next step", value: values.next_step }] : []),
+                  ...(d.stage !== "won" && d.stage !== "lost"
+                    ? [{ label: "Chance of winning", value: <span className="tnum">{(d.probability as number | null) ?? stages.find((s) => s.key === d.stage)?.probability ?? 0}%</span> }]
+                    : []),
+                  ...(d.stage === "lost" ? [{ label: "Lost because", value: [lostReasonLabel(d.lost_reason as string | null), d.lost_note as string | null].filter(Boolean).join(": ") }] : []),
                   ...(d.source ? [{ label: "Source", value: d.source as string }] : []),
                   { label: "Created", value: day(d.created_at) },
                   ...(d.closed_at ? [{ label: d.stage === "won" ? "Won on" : "Closed on", value: day(d.closed_at) }] : []),
