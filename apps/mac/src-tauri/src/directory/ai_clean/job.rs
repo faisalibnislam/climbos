@@ -940,7 +940,9 @@ impl Run<'_> {
         }
         let total = lists.iter().map(|(_, n)| n).sum::<i64>().max(1);
         let mut done: i64 = 0;
-        let t_start = Instant::now();
+        // Time spent on batches only: pauses (the Mac in use, on battery) and the rests between slowed batches don't
+        // count, so the time left doesn't grow while the work waits (docs/gaps-2026-12.md G20).
+        let mut work_ms: f64 = 0.0;
         for (f, n) in lists {
             let file = self.file(&format!("models-{f}.parquet"));
             let what = match f {
@@ -1014,10 +1016,10 @@ impl Run<'_> {
                 self.tally(f, &settled_rows, "models");
                 self.put(out, None, self.flush_models)?;
                 done += got.len() as i64;
-                let ms = t_start.elapsed().as_millis().max(1) as f64;
-                let rate = done as f64 / ms;
                 // The batch's own time, without the rest that followed it while slowed.
                 let took = t.elapsed().as_millis() as f64 / (1.0 + self.pace().rest);
+                work_ms += took;
+                let rate = done as f64 / work_ms.max(1.0);
                 let mine = (took > 5000.0 * (batch as f64 / 16.0)).then(|| format!("{what} is slow right now ({} ms a value)", (took / got.len() as f64).round() as i64));
                 {
                     let mut p = self.p.lock().unwrap_or_else(|e| e.into_inner());
@@ -1028,6 +1030,11 @@ impl Run<'_> {
                 }
                 let eta = if rate > 0.0 { format!(" · {}", left((total - done) as f64 / rate)) } else { String::new() };
                 self.stage(AI_CLEAN_STAGES[2], &format!("{} of {} values · {what}{eta}", short(done as f64), short(total as f64)), 35.0 + (done as f64 / total as f64) * 40.0);
+            }
+        }
+        if let Some(t) = &cache.titles {
+            if t.reused > 0 {
+                self.info("directory ai clean-up titles answered from a twin spelling", json!({ "reused": t.reused }));
             }
         }
         self.flush_cache(None)
