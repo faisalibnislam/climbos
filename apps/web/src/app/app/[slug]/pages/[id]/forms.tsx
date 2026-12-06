@@ -50,13 +50,15 @@ export function SettingsForm({ slug, id, values, readOnly }: { slug: string; id:
   return (
     <fieldset disabled={readOnly} className="grid gap-4 sm:grid-cols-2" onBlur={() => void auto.flush()}>
       <div className="flex items-center justify-between gap-2 sm:col-span-2">
-        <p className="text-meta text-fg-2">Changes save as you go and reach the live page with the next approved publish.</p>
+        <p className="text-meta text-fg-2">
+          {process.env.NEXT_PUBLIC_CLIMBOS_DESKTOP === "1" ? "Changes save as you go." : "Changes save as you go and reach the live page with the next approved publish."}
+        </p>
         <SaveStatus state={auto.state} onRetry={() => void auto.retry()} />
       </div>
       <Field label="Page name">
         <input value={v.title} onChange={(e) => type({ title: e.target.value })} required maxLength={120} className={inputClass} />
       </Field>
-      <Field label="Address" hint={`climbos.app/p/${slug}/${address || "…"}. Saves when you leave the field.`}>
+      <Field label="Address" hint={`${process.env.NEXT_PUBLIC_CLIMBOS_DESKTOP === "1" ? "Used once pages can go live" : `climbos.app/p/${slug}/${address || "…"}`}. Saves when you leave the field.`}>
         <input
           value={address}
           onChange={(e) => setAddress(e.target.value.toLowerCase())}

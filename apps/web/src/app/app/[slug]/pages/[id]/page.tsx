@@ -14,6 +14,10 @@ import { PageHeader, PageSkeleton } from "../../page-header";
 import { pageState, thirtyDaysAgo, type PageRow } from "../status";
 import { DeleteForm, PublishForm, SettingsForm, UnpublishForm } from "./forms";
 
+// Pages can't go live from the Mac app yet: nothing serves /p/ to visitors (no public hosting; G34). There the page
+// is a preview, with no publish request or "View live".
+const PREVIEW_ONLY = process.env.NEXT_PUBLIC_CLIMBOS_DESKTOP === "1";
+
 export const metadata: Metadata = { title: "Landing page" };
 
 type Params = Promise<{ slug: string; id: string }>;
@@ -68,10 +72,10 @@ async function DetailContent({ params }: { params: Params }) {
             {pill.label}
           </Pill>
         ))}
-        description={st.live ? `Live at ${path}` : `Goes live at ${path} once you approve it`}
+        description={PREVIEW_ONLY ? "Preview only: pages can't go live from the Mac app yet." : st.live ? `Live at ${path}` : `Goes live at ${path} once you approve it`}
         actions={
           <>
-            {st.live ? (
+            {st.live && !PREVIEW_ONLY ? (
               <a href={path} target="_blank" rel="noreferrer" className={buttonClass("secondary")}>
                 <IconArrowUpRight /> View live<span className="sr-only"> (opens in a new tab)</span>
               </a>
@@ -87,17 +91,19 @@ async function DetailContent({ params }: { params: Params }) {
           <div className="flex min-w-0 flex-col gap-section">
             <Section title="Publishing" card actions={st.live && canEdit ? <UnpublishForm slug={slug} id={id} /> : null}>
               <p className="max-w-prose text-body text-fg-2">
-                {st.waiting
-                  ? `Waiting in Approvals since ${when(approval?.created_at ?? null)}. Editing the page now cancels the request.`
-                  : st.live && !st.changed
-                    ? `Live since ${when(p.published_at)}. Edits stay in the draft until a new version is approved.`
-                    : st.live
-                      ? "You've changed the page since it went live. Visitors still see the approved version."
-                      : blocks === 0
-                        ? "The page is empty. Open the editor, add a few blocks, then ask to publish."
-                        : "Not live yet. Asking to publish sends this exact version to Approvals."}
+                {PREVIEW_ONLY
+                  ? "Publishing needs a public address for climbOS, which isn't set up yet. Build and preview the page now."
+                  : st.waiting
+                    ? `Waiting in Approvals since ${when(approval?.created_at ?? null)}. Editing the page now cancels the request.`
+                    : st.live && !st.changed
+                      ? `Live since ${when(p.published_at)}. Edits stay in the draft until a new version is approved.`
+                      : st.live
+                        ? "You've changed the page since it went live. Visitors still see the approved version."
+                        : blocks === 0
+                          ? "The page is empty. Open the editor, add a few blocks, then ask to publish."
+                          : "Not live yet. Asking to publish sends this exact version to Approvals."}
               </p>
-              {canEdit && !st.waiting && (!st.live || st.changed) && blocks > 0 ? (
+              {canEdit && !PREVIEW_ONLY && !st.waiting && (!st.live || st.changed) && blocks > 0 ? (
                 <PublishForm slug={slug} id={id} label={st.live ? "Ask to publish changes" : "Ask to publish"} />
               ) : null}
               {st.waiting ? (
