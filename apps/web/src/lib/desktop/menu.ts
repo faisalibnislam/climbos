@@ -2,13 +2,13 @@
 // page tells the menu bar (Menu.setState). menu.rs's tests read this file: every command it sends must be named here,
 // and the Go pages must have the same paths.
 
-/** Go › page: the path under /app/<workspace>. */
+/** Go › page: the path under /app/<workspace>, in the sidebar's order (menu.rs's GO_PAGES has the same order). */
 export const GO_PATHS = {
   "go.overview": "",
   "go.ask": "/ask",
-  "go.plan": "/plan",
   "go.leads": "/leads",
   "go.outreach": "/outreach",
+  "go.plan": "/plan",
   "go.partners": "/partners",
   "go.ads": "/ads",
   "go.journeys": "/journeys",
@@ -26,6 +26,9 @@ export const GO_PATHS = {
 } as const;
 
 export type GoCommand = keyof typeof GO_PATHS;
+
+/** The first page of each sidebar group after the first (Grow, Engage, Understand, Workspace): the Go menu puts a separator before each. */
+export const GO_GROUP_STARTS = ["go.leads", "go.journeys", "go.measure", "go.tasks"] as const satisfies readonly GoCommand[];
 
 export const PAGE_COMMANDS = [
   "app.settings",

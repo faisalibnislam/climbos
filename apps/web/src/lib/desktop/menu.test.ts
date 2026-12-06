@@ -3,7 +3,7 @@
 // the page tells the menu bar it can do.
 import { afterEach, describe, expect, it } from "vitest";
 import { NAV_SECTIONS } from "@/app/app/[slug]/nav-links";
-import { GO_PATHS, isPageCommand, menuStateFor, pathFor, routeOf } from "./menu";
+import { GO_GROUP_STARTS, GO_PATHS, isPageCommand, menuStateFor, pathFor, routeOf } from "./menu";
 
 afterEach(() => {
   document.body.innerHTML = "";
@@ -13,6 +13,12 @@ describe("menu bar commands", () => {
   it("Go has every page of the sidebar, at the sidebar's paths", () => {
     const sidebar = NAV_SECTIONS.flatMap((s) => s.items.map((i) => i.href)).sort();
     expect(Object.values(GO_PATHS).sort()).toEqual(sidebar);
+  });
+
+  it("Go lists the pages in the sidebar's order and starts its groups where the sidebar does", () => {
+    expect(Object.values(GO_PATHS)).toEqual(NAV_SECTIONS.flatMap((s) => s.items.map((i) => i.href)));
+    const byPath = new Map<string, string>(Object.entries(GO_PATHS).map(([id, path]) => [path, id]));
+    expect([...GO_GROUP_STARTS]).toEqual(NAV_SECTIONS.slice(1).map((s) => byPath.get(s.items[0]!.href)));
   });
 
   it("lead to the workspace's pages", () => {
