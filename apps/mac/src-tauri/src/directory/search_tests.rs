@@ -312,6 +312,19 @@ fn adds_matching_people_and_adds_to_leads() {
     // The contacts are linked to the merged record's key.
     let src = e.pg_one("select source from public.contacts where workspace_id = $1 and email = 'amy@alpha.io'", &[json!(e.ws)])["source"].clone();
     assert_eq!(src["record_key"], json!("e:amy@alpha.io"));
+    // What Find showed is kept (G4): the person's seniority and department, the company's size, revenue and industry,
+    // each with the Directory as its source.
+    let amy_lead = e.pg_one(
+        "select c.seniority, c.department, c.enrichment->'seniority'->>'source' as sen_src, co.facts->'employees'->>'value' as employees,
+           (co.facts->'employees'->>'count')::int as count, co.facts->'revenue'->>'value' as revenue, co.facts->'industry'->>'value' as industry,
+           co.facts->'industry'->>'source' as industry_src
+         from public.contacts c join public.companies co on co.id = c.company_id where c.workspace_id = $1 and c.email = 'amy@alpha.io'",
+        &[json!(e.ws)],
+    );
+    assert_eq!(amy_lead["seniority"], json!("owner"), "{amy_lead:?}");
+    assert_eq!(amy_lead["department"], json!("executive"), "{amy_lead:?}");
+    assert_eq!((amy_lead["sen_src"].clone(), amy_lead["employees"].clone(), amy_lead["count"].clone()), (json!("directory"), json!("51-200"), json!(101)), "{amy_lead:?}");
+    assert_eq!((amy_lead["revenue"].clone(), amy_lead["industry"].clone(), amy_lead["industry_src"].clone()), (json!("10M-50M"), json!("Software Development"), json!("directory")), "{amy_lead:?}");
 
     // directory_add_to_leads: an editor adds; the database function's counts come back; again is "already".
     let fay = e.id_of("fay@gamma.ca");
@@ -321,6 +334,8 @@ fn adds_matching_people_and_adds_to_leads() {
     assert_eq!(r.1["added"].as_i64().unwrap() + r.1["skipped"].as_i64().unwrap(), 2, "{}", r.1);
     let again = e.rpc("directory_add_to_leads", json!({ "ws": e.ws, "people": [fay] }), &caller(EDITOR)).1;
     assert_eq!(again["added"], json!(0));
+    let fay_co = e.pg_one("select co.facts->'employees'->>'value' as employees from public.contacts c join public.companies co on co.id = c.company_id where c.workspace_id = $1 and c.email = 'fay@gamma.ca'", &[json!(e.ws)]);
+    assert_eq!(fay_co["employees"], json!("1-10"));
     // Someone outside the team is refused by the database function itself.
     let (st, _) = e.rpc("directory_add_to_leads", json!({ "ws": e.ws, "people": [gus] }), &caller(STRANGER));
     assert_ne!(st, 200);
@@ -668,4 +683,20 @@ fn answers_come_from_the_cache_until_something_changes() {
     assert_eq!(runs(), (p0 + 3, c0 + 3));
     assert!(names(&fresh).contains(&"Zed Zinc".to_string()));
     assert_eq!(recount["total"].as_i64().unwrap(), counted["total"].as_i64().unwrap() + 1);
+}
+
+#[test]
+fn bands_and_facts_for_add_to_leads() {
+    let emp: Vec<String> = ["1-10", "11-50", "51-200", "10001+"].iter().map(|x| x.to_string()).collect();
+    assert_eq!(band_of(200.0, &emp), (Some("51-200".into()), Some(51.0), Some(200.0)));
+    assert_eq!(band_of(20000.0, &emp), (Some("10001+".into()), Some(10001.0), None));
+    let rev: Vec<String> = ["0-1M", "1M-10M", "1B+"].iter().map(|x| x.to_string()).collect();
+    assert_eq!(band_of(2_500_000.0, &rev).0, Some("1M-10M".into()));
+    let row = json!({ "seniority": "vp", "department": "", "industry": "Retail", "employees_n": 12, "revenue_n": null, "founded_y": 1999, "company_linkedin": "https://www.linkedin.com/company/acme" });
+    let (p, c) = facts_of(row.as_object().unwrap(), "2026-12-06T00:00:00Z");
+    assert_eq!(p, json!({ "seniority": "vp" }));
+    assert_eq!(c["employees"]["value"], json!("11-50"));
+    assert_eq!(c["founded"], json!({ "value": "1999", "year": 1999, "source": "directory", "at": "2026-12-06T00:00:00Z" }));
+    assert_eq!(c["linkedin"]["value"], json!("https://www.linkedin.com/company/acme"));
+    assert!(c.get("revenue").is_none());
 }

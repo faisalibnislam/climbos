@@ -3,7 +3,7 @@
 
 import type { Director } from "./companies-house";
 
-export type FactSource = "wikidata" | "companies_house" | "sec_edgar" | "gleif" | NationalRegister | "pdl";
+export type FactSource = "wikidata" | "companies_house" | "sec_edgar" | "gleif" | NationalRegister | "pdl" | "directory";
 
 /** The national registers added in 1.1.02: Norway (Brønnøysund), France (Recherche d'entreprises), Finland (PRH), Australia (ABN Lookup). */
 export type NationalRegister = "brreg" | "recherche_entreprises" | "prh" | "abr";
@@ -16,6 +16,10 @@ export type CompanyFacts = {
   employees?: FactField & { count: number; min: number; max: number | null; as_of?: string | null };
   founded?: FactField & { year: number };
   industry?: FactField;
+  /** A revenue band like "1M-10M" (US dollars a year), with the amount it came from (the Directory's import). */
+  revenue?: FactField & { amount?: number };
+  /** The company's LinkedIn page (the Directory's import). */
+  linkedin?: FactField;
   hq?: FactField;
   registered_office?: FactField;
   country?: FactField;
@@ -65,8 +69,8 @@ export function employeeRange(count: number): { label: string; min: number; max:
 // renewed (yearly, and not at all once it lapses). Wikidata, edited by
 // anyone, last.
 // The national registers are where those companies file, like Companies House. People Data
-// Labs (provider-reported, 1.1.02) comes last: it only fills what no register or Wikidata gave.
-export const FACT_PRIORITY: Record<FactSource, number> = { companies_house: 4, brreg: 4, recherche_entreprises: 4, prh: 4, abr: 4, sec_edgar: 3, gleif: 2, wikidata: 1, pdl: 0 };
+// Labs (provider-reported, 1.1.02) and the climbOS Directory (copied on Add to my leads) come last: they only fill what no register or Wikidata gave.
+export const FACT_PRIORITY: Record<FactSource, number> = { companies_house: 4, brreg: 4, recherche_entreprises: 4, prh: 4, abr: 4, sec_edgar: 3, gleif: 2, wikidata: 1, pdl: 0, directory: 0 };
 
 /**
  * Merges facts: for each field the higher-priority source wins, a newer

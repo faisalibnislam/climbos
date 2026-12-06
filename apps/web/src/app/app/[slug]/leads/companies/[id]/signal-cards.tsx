@@ -16,6 +16,7 @@ const SOURCE: Record<string, string> = {
   prh: "PRH (CC BY 4.0)",
   abr: "ABN Lookup (CC BY 3.0 AU)",
   pdl: "People Data Labs (provider-reported)",
+  directory: "the climbOS Directory",
 };
 
 /** "Tesco Personal Finance Group Limited, part of Tesco PLC", or just the one parent GLEIF names. */
@@ -34,6 +35,8 @@ export function FactsCard({ facts }: { facts: CompanyFacts }) {
     ["Legal form", facts.legal_form, facts.legal_form?.value ?? null],
     ["Part of", facts.direct_parent ?? facts.ultimate_parent, partOf(facts)],
     ["Industry", facts.industry, facts.industry?.value ?? null],
+    ["Revenue", facts.revenue, facts.revenue?.value ?? null],
+    ["LinkedIn", facts.linkedin, facts.linkedin?.value ?? null],
     ["Headquarters", facts.hq, facts.hq?.value ?? null],
     ["Registered office", facts.registered_office, facts.registered_office?.value ?? null],
     ["Prospecting", facts.register_opt_out, facts.register_opt_out?.value ?? null],
@@ -57,7 +60,7 @@ export function FactsCard({ facts }: { facts: CompanyFacts }) {
   const shown = rows.filter(([, , v]) => v);
   if (!shown.length && !links.length) return null;
   return (
-    <Section title="Company facts" description="From open registers: Wikidata, Companies House, SEC EDGAR, GLEIF and national registers." card>
+    <Section title="Company facts" description="From open registers and the climbOS Directory, each with its source." card>
       <DetailsList
         items={[
           ...shown.map(([label, field, value]) => ({
