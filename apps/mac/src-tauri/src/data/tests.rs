@@ -343,6 +343,18 @@ fn trash_licences_suppressions_exports_and_storage() {
         assert_eq!(db["bytes"], 3);
         assert_eq!(st["directory"]["people"], 35);
         assert_eq!(st["devices"][0]["name"], "Studio Mac");
+        // Email files kept in the database: none yet, then their stored size (a file too large to keep counts nothing).
+        assert_eq!(st["attachments"], super::storage::attachments_json(0, 0));
+        owner_exec(
+            &t.socket,
+            "insert into public.outreach_attachments (workspace_id, file_name, mime, bytes, data) values
+               ('20000000-0000-4000-8000-000000000001', 'a.pdf', 'application/pdf', 5, '\\x0102030405'),
+               ('20000000-0000-4000-8000-000000000001', 'b.txt', 'text/plain', 3, '\\x414243'),
+               ('20000000-0000-4000-8000-000000000001', 'big.zip', 'application/zip', 50000000, null)",
+        )
+        .await;
+        let st = t.rpc("climbos_data_storage", json!({})).await;
+        assert_eq!((st["attachments"]["bytes"].as_i64(), st["attachments"]["files"].as_i64(), st["attachments"]["warn"].as_bool()), (Some(8), Some(2), Some(false)));
         // Compaction refuses while a dataset deletion waits.
         assert_eq!(status(&t.call("climbos_data_compact", json!({}), &t.owner).await.unwrap_err()), 400);
         owner_exec(&t.socket, "delete from public.directory_jobs where kind = 'directory_delete'").await;

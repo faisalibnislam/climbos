@@ -10,7 +10,7 @@ use super::backup_files::backup_use;
 use super::exports::exports_root;
 use super::host::{DirectoryHost, JobInfo};
 use super::jobs::{audit, make_data_task, Ctx, Fail, TaskFn};
-use super::pg::{s, so, Pg};
+use super::pg::{i, s, so, Pg};
 use super::trash::trash_root;
 use super::util::{dir_bytes, rm_rf, short, size};
 use super::DataEnv;
@@ -52,6 +52,24 @@ pub fn layers(dir: &dyn DirectoryHost, data_dir: &Path, pg_dir: Option<&Path>) -
         layer("exports", "Exports", dir_bytes(&exports_root(data_dir)), &exports_root(data_dir)),
         layer("database", "Database (PostgreSQL)", pg_dir.map(dir_bytes).unwrap_or(0), pg_dir.unwrap_or(Path::new(""))),
     ]
+}
+
+/// Above this, Admin › Data › Storage warns that email files are getting large (they go through team sync and
+/// backups). A soft warning only: nothing is deleted.
+pub const ATTACHMENTS_WARN_BYTES: i64 = 1_000_000_000;
+
+/// Files kept on Unibox emails (outreach_attachments.data, in the database): their stored size and how many, in
+/// every workspace on this Mac. octet_length reads each value's size from its header; the partial index
+/// outreach_attachments_stored_idx keeps it to the rows that hold a file.
+pub async fn attachments_use(pg: &Pg) -> Result<Value, Fail> {
+    let r = pg.one("select coalesce(sum(octet_length(data)), 0)::bigint as bytes, count(*)::bigint as files from public.outreach_attachments where data is not null", vec![]).await?;
+    let (bytes, files) = r.map(|r| (i(&r, "bytes"), i(&r, "files"))).unwrap_or((0, 0));
+    Ok(attachments_json(bytes, files))
+}
+
+/// What the Storage page gets: the total, how many files, and whether to warn (above 1 GB).
+pub fn attachments_json(bytes: i64, files: i64) -> Value {
+    json!({ "bytes": bytes, "files": files, "warn": bytes > ATTACHMENTS_WARN_BYTES, "warn_bytes": ATTACHMENTS_WARN_BYTES })
 }
 
 pub fn parquet_files(dir: &Path) -> usize {
@@ -208,4 +226,16 @@ pub fn clear_temp_task(env: Arc<DataEnv>) -> TaskFn {
         }),
         None,
     )
+}
+
+#[cfg(test)]
+mod attachment_tests {
+    use super::*;
+
+    #[test]
+    fn email_files_warn_only_above_1_gb() {
+        assert_eq!(attachments_json(ATTACHMENTS_WARN_BYTES, 10)["warn"], json!(false));
+        let over = attachments_json(ATTACHMENTS_WARN_BYTES + 1, 11);
+        assert_eq!((over["warn"].clone(), over["bytes"].clone(), over["files"].clone()), (json!(true), json!(1_000_000_001i64), json!(11)));
+    }
 }
