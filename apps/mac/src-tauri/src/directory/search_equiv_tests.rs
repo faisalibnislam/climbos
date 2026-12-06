@@ -146,3 +146,41 @@ fn conditions_below_the_delta_union_give_the_same_rows() {
         }
     }
 }
+
+#[test]
+fn late_columns_give_the_same_pages() {
+    let Some((e, _g, _restore)) = setup("equiv-late") else { return };
+    for b in bodies() {
+        for (field, dir_) in [("relevance", "desc"), ("name", "asc"), ("updated", "desc"), ("name", "desc")] {
+            // The old way: every column through one sorted query.
+            let (old, _) = both(&e, &b, field);
+            let mut old: Vec<i64> = old.iter().map(|r| r["id"].as_i64().unwrap()).collect();
+            if dir_ != sort_of(field).unwrap().dir {
+                let f = compile_filters(&b, text_ready(&e.dir), today_days());
+                let show = b.get("person").and_then(|p| p.get("showFlagged")) == Some(&json!(true));
+                let sort = sort_of(field).unwrap();
+                let sql = format!("select id, {} as _s from {} where true{} order by _s {dir_}, id", sort.expr, search_base(&e.dir, &f.words, f.needs_company, false, show), conds_sql(f.conds.iter().map(|x| x.sql.as_str())));
+                old = with_conn(&e.dir, &f.word_queries, |c| c.rows(&sql, &[])).unwrap().iter().map(|r| r["id"].as_i64().unwrap()).collect();
+            }
+            // The new way, three at a time through the cursor, with every shown column filled in.
+            let mut new: Vec<i64> = vec![];
+            let mut cursor = None;
+            loop {
+                let (rows, next) = page(&e.dir, &e.ws, &b, 3, cursor, field, dir_).unwrap();
+                for r in &rows {
+                    assert!(r.get("full_name").is_some_and(|v| !v.is_null()) && r.contains_key("email") && r.contains_key("company_domain"), "{b} {r:?}");
+                }
+                new.extend(rows.iter().map(|r| r["id"].as_i64().unwrap()));
+                if next.is_none() {
+                    break;
+                }
+                cursor = next;
+            }
+            assert_eq!(new, old, "{b} {field} {dir_}");
+        }
+    }
+    // The changed title shows on the page, from the delta.
+    let cal = e.id_of("cal@co2.com");
+    let (rows, _) = page(&e.dir, &e.ws, &json!({ "ids": [cal] }), 1, None, "relevance", "desc").unwrap();
+    assert_eq!(rows[0]["title"], json!("Marketing Manager"));
+}

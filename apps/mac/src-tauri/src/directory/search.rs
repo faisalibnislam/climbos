@@ -228,6 +228,10 @@ pub fn page(dir: &LocalDirectory, ws: &str, b: &Value, lim: usize, cursor: Optio
     page_in(dir, ws, &f, show_flagged, lim, cursor, sort_field, dir_, Priority::Page, None)
 }
 
+/// The columns a page shows from the search rows.
+const PAGE_COLUMNS: &str = "id, full_name, title, seniority, department, linkedin_url, city, state, country, email, email_domain, email_status, email_class, has_phone,
+               company_name, company_domain, sources, updated_at, job_start_date";
+
 /// page() for interactive searches: through the search gate, stopped when a newer search replaces it.
 #[allow(clippy::too_many_arguments)]
 fn page_in(
@@ -243,8 +247,9 @@ fn page_in(
     cancel: Option<&Arc<Cancel>>,
 ) -> Result<(Vec<Row>, Option<Cursor>), RpcError> {
     let sort = sort_of(sort_field).unwrap_or_else(|| sort_of("relevance").unwrap());
+    let company = f.needs_company || sort.company;
     let wh = conds_sql(f.conds.iter().map(|x| x.sql.as_str()));
-    let base = search_base_where(dir, &f.words, f.needs_company || sort.company, false, show_flagged, &wh);
+    let base = search_base_where(dir, &f.words, company, false, show_flagged, &wh);
     let mut out: Vec<Row> = vec![];
     let mut after = cursor;
     let batch = lim + 50;
@@ -259,15 +264,39 @@ fn page_in(
                 format!("and ({} {} {v} or ({} = {v} and id > {}))", sort.expr, if dir_ == "asc" { ">" } else { "<" }, sort.expr, num_json(a.id))
             })
             .unwrap_or_default();
-        let sql = format!(
-            "select id, full_name, title, seniority, department, linkedin_url, city, state, country, email, email_domain, email_status, email_class, has_phone,
-               company_name, company_domain, sources, updated_at, job_start_date, {} as _s
-             from {base} where true {cur}
-             order by {} {dir_}, id limit {batch}",
-            sort.expr, sort.expr
-        );
-        let got = with_conn_in(dir, &f.word_queries, prio, cancel, &[], |c| c.rows(&sql, &[]))?;
-        if got.is_empty() {
+        // The page's ids first, reading only id, the sort's columns and the conditions' (late columns): carrying every
+        // shown column through the sort of all matching rows cost 9.9 s of the owner's opening screen (2.8 s this way).
+        let ids_sql = format!("select id, part, {} as _s from {base} where true {cur} order by {} {dir_}, id limit {batch}", sort.expr, sort.expr);
+        let got = with_conn_in(dir, &f.word_queries, prio, cancel, &[], |c| {
+            let picked = c.rows(&ids_sql, &[])?;
+            if picked.is_empty() {
+                return Ok((0, vec![]));
+            }
+            // Then those rows' columns, by id (and country folder): the row groups holding them, not every row.
+            let ids: Vec<i64> = picked.iter().filter_map(|r| r.get("id").and_then(Value::as_i64)).collect();
+            let mut parts: Vec<String> = picked.iter().filter_map(|r| opt_str(r.get("part"))).collect();
+            parts.sort();
+            parts.dedup();
+            let fetch_wh = format!(
+                " and (id in ({})) and (part in ({}))",
+                ids.iter().map(i64::to_string).collect::<Vec<_>>().join(", "),
+                parts.iter().map(|p| lit(p)).collect::<Vec<_>>().join(", ")
+            );
+            let rows = c.rows(&format!("select {PAGE_COLUMNS} from {}", search_base_where(dir, &[], company, false, show_flagged, &fetch_wh)), &[])?;
+            let mut by_id: HashMap<i64, Row> = rows.into_iter().filter_map(|r| Some((r.get("id")?.as_i64()?, r))).collect();
+            // In the order picked, each with its sort value (a row gone meanwhile is skipped).
+            let n = picked.len();
+            Ok((n, picked
+                .into_iter()
+                .filter_map(|p| {
+                    let mut r = by_id.remove(&p.get("id")?.as_i64()?)?;
+                    r.insert("_s".into(), p.get("_s").cloned().unwrap_or(Value::Null));
+                    Some(r)
+                })
+                .collect::<Vec<Row>>()))
+        })?;
+        let (picked, got) = got;
+        if picked == 0 {
             break;
         }
         let sup = suppressed(&dir.pg, ws, &got.iter().map(EmailOf::of).collect::<Vec<_>>())?;
@@ -281,7 +310,7 @@ fn page_in(
                 break;
             }
         }
-        if got.len() < batch && out.len() < lim {
+        if picked < batch && out.len() < lim {
             after = None;
             break;
         }
