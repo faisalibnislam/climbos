@@ -124,9 +124,19 @@ pub type FindCompanyPageFn = Arc<dyn Fn(Option<String>, Option<String>) -> Fut<R
 pub type ValueFn = Arc<dyn Fn(Value) -> Fut<Result<Value, String>> + Send + Sync>;
 pub type HiringFn = Arc<dyn Fn(Value) -> Fut<Result<Option<Value>, String>> + Send + Sync>;
 pub type SourcesFn = Arc<dyn Fn(SiteInfo) -> Fut<Value> + Send + Sync>;
+/// Name and email pairs already known at a mail domain (the Directory's), most first.
+pub type KnownEmailsFn = Arc<dyn Fn(String) -> Fut<Vec<(String, String)>> + Send + Sync>;
 pub type ArchiveFn = Arc<dyn Fn(String, String) -> Fut<Result<Option<Value>, String>> + Send + Sync>;
 /// The local models (stage 2b): (facts, company) -> facts with people and model facts added, and their steps.
 pub type RefineFn = Arc<dyn Fn(Value, Value) -> Fut<Result<(Value, Vec<StepLog>), String>> + Send + Sync>;
+
+/// Adds the known pairs whose address isn't there yet; how many were added.
+pub fn add_known_pairs(pairs: &mut Vec<(String, String)>, known: Vec<(String, String)>) -> usize {
+    let mut seen: HashSet<String> = pairs.iter().map(|(_, e)| e.to_lowercase()).collect();
+    let before = pairs.len();
+    pairs.extend(known.into_iter().filter(|(n, e)| !n.trim().is_empty() && seen.insert(e.to_lowercase())));
+    pairs.len() - before
+}
 
 /// people.ts EnrichCompanyDeps.
 #[derive(Clone)]
@@ -157,6 +167,8 @@ pub struct PeopleDeps {
     pub check_phones: bool,
     pub sources: Option<SourcesFn>,
     pub archive: Option<ArchiveFn>,
+    /// The Directory's name and email pairs at the company's domain, added to the website's for the pattern.
+    pub known_emails: Option<KnownEmailsFn>,
     pub now: NowFn,
 }
 
@@ -189,6 +201,7 @@ impl PeopleDeps {
             check_phones: true,
             sources: None,
             archive: None,
+            known_emails: None,
             now: super::real_now(),
         }
     }
@@ -423,7 +436,7 @@ pub async fn enrich_company_people(company: &CompanyIn, deps: &PeopleDeps) -> Co
     let by_name = match_email_to_person(&people_names, &personal);
     let by_name_get = |n: &str| by_name.iter().find(|(x, _)| x == n).map(|(_, e)| e.clone());
     let site_people: Vec<Value> = facts["people"].as_array().cloned().unwrap_or_default();
-    let pairs: Vec<(String, String)> = site_people
+    let mut pairs: Vec<(String, String)> = site_people
         .iter()
         .filter_map(|p| {
             let n = p["name"].as_str().unwrap_or("").to_string();
@@ -431,12 +444,18 @@ pub async fn enrich_company_people(company: &CompanyIn, deps: &PeopleDeps) -> Co
             e.map(|e| (n, e))
         })
         .collect();
+    // The Directory often knows many more people at this domain than the website names (free, local).
+    let from_directory = match deps.known_emails.as_ref().filter(|_| !domain.is_empty()) {
+        Some(f) => add_known_pairs(&mut pairs, f(domain.clone()).await),
+        None => 0,
+    };
     let pattern = infer_email_pattern(&pairs, &domain, &personal);
+    let known = if from_directory > 0 { format!(" ({from_directory} known in the Directory)") } else { String::new() };
     log.push(
         StepLog::new("pattern", pattern.is_some(), if pattern.is_some() { &["email_pattern"] } else { &[] }, pattern.as_ref().map(|p| p.confidence), 0.0, 0.0)
             .note(match &pattern {
-                Some(p) => format!("Addresses look like {}@{domain}.", p.pattern),
-                None => "Not enough named emails to tell the pattern.".into(),
+                Some(p) => format!("Addresses look like {}@{domain}{known}.", p.pattern),
+                None => format!("Not enough named emails to tell the pattern{known}."),
             }),
     );
 

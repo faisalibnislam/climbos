@@ -68,6 +68,9 @@ pub struct EnrichHooks {
     /// A company still named by its domain gets its name from its own website (the Directory's company_names.rs,
     /// which also updates the workspace company). None: no name lookup.
     pub company_name: Option<CompanyNameFn>,
+    /// Name and email pairs the Directory knows at a mail domain, for the company's email pattern (gap G2). None: the
+    /// pattern comes from the website alone.
+    pub directory_emails: Option<super::people::KnownEmailsFn>,
 }
 
 /// Looks up a company's name from its website by domain; done when the name is saved (or nothing was found).
@@ -873,6 +876,7 @@ fn people_deps(ctx: &TaskCtx, cfg: &EnrichCfg, o: &RunOptions, ws: &str) -> Peop
     d.crawl_opts.now = cfg.now.clone();
     d.now = cfg.now.clone();
     d.refine_facts = cfg.hooks.refine_facts.clone();
+    d.known_emails = cfg.hooks.directory_emails.clone();
     if let Some(r) = &o.reacher {
         let p = o.on_progress.clone();
         let waking: Arc<dyn Fn() + Send + Sync> = Arc::new(move || {
