@@ -17,6 +17,7 @@ import { ImportDatasetButton } from "./import-dialog";
 import { JobRow } from "./job-row";
 import { OldAnchorRedirect } from "./old-anchor-redirect";
 import { PdlDataset } from "./pdl-dataset";
+import { DirectoryExport } from "./export";
 import { DirectoryAccess, EraseCard, TrustSettings } from "./settings";
 import { directoryTab, directoryTabHref, directoryTabs, type DirectoryTab } from "./tabs";
 import { WorkingSpace } from "./working-space";
@@ -30,13 +31,14 @@ const LOADING: Record<DirectoryTab, { tiles: number; rows: number }> = {
   import: { tiles: 0, rows: 4 },
   cleanup: { tiles: 0, rows: 6 },
   duplicates: { tiles: 0, rows: 8 },
+  export: { tiles: 0, rows: 6 },
   settings: { tiles: 0, rows: 6 },
 };
 
 /**
  * Admin › Directory (platform Owners and Admins), in five tabs (owner's decision 2026-12-02): Overview (counts,
- * datasets, Recent jobs), Import, Clean-up, Duplicates (with the merge log) and Settings. The tab is in the
- * address; only the open tab's data loads. Clean-up and Duplicates are the Mac app's.
+ * datasets, Recent jobs), Import, Clean-up, Duplicates (with the merge log), Export and Settings. The tab is in
+ * the address; only the open tab's data loads. Clean-up, Duplicates and Export are the Mac app's.
  */
 export default function AdminDirectory({ searchParams }: { searchParams: Search }) {
   return (
@@ -68,6 +70,11 @@ async function DirectoryPage({ searchParams }: { searchParams: Search }) {
         {tab === "duplicates" ? (
           <PageBody width="dashboard">
             <PossibleDuplicates />
+          </PageBody>
+        ) : null}
+        {tab === "export" ? (
+          <PageBody width="dashboard">
+            <DirectoryExport />
           </PageBody>
         ) : null}
         {tab === "settings" ? <SettingsTab /> : null}

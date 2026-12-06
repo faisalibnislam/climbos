@@ -21,7 +21,7 @@ use super::{install_data_sql, tasks, DataEnv, HOUSEKEEPING_CRON};
 use crate::api::{ApiError, Ctx, RpcCall, Router};
 
 /// The kinds the Rust job runner runs for Admin › Data.
-pub const KINDS: [&str; 14] = [
+pub const KINDS: [&str; 15] = [
     "data_reimport",
     "data_reclean",
     "data_trash",
@@ -31,6 +31,7 @@ pub const KINDS: [&str; 14] = [
     "data_backup_restore",
     "data_backup_test",
     "data_export",
+    "data_dir_export",
     "data_compact",
     "data_clear_temp",
     "data_licence_remove",

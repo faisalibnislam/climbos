@@ -34,8 +34,8 @@ impl Caller {
     }
 }
 
-/// Every RPC this answers (38 climbos_data_* plus climbos_data_erase and the admin_directory_erase override).
-pub const NAMES: [&str; 40] = [
+/// Every RPC this answers (42 climbos_data_* plus climbos_data_erase and the admin_directory_erase override).
+pub const NAMES: [&str; 44] = [
     "climbos_data_role",
     "climbos_data_overview",
     "climbos_data_jobs",
@@ -71,6 +71,10 @@ pub const NAMES: [&str; 40] = [
     "climbos_data_backup_preview",
     "climbos_data_backup_restore",
     "climbos_data_export",
+    "climbos_data_dir_export_options",
+    "climbos_data_dir_export_estimate",
+    "climbos_data_dir_export",
+    "climbos_data_dir_export_reveal",
     "climbos_data_storage",
     "climbos_data_compact",
     "climbos_data_clear_temp",
@@ -784,6 +788,7 @@ pub async fn call(env: &DataEnv, name: &str, args: Value, caller: &Caller) -> Re
             .await?;
             Ok(job_id(r))
         }
+        n if super::dir_export::RPC_NAMES.contains(&n) => super::dir_export::call(env, n, &a, caller).await,
         "admin_directory_erase" => erase(env, &a, caller, None, None, None).await,
         "climbos_data_erase" => {
             let at = str_arg(&a, "requested_at", 100);

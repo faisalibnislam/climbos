@@ -115,6 +115,9 @@ mysql_async = { version = "=0.37.1", default-features = false, features = ["mini
 # Import and the other jobs (src/directory/company_import.rs): People Data Labs' zip and gzip archives unpacked in
 # Rust instead of macOS ditto and Node's zlib (the version calamine already brings).
 zip = { version = "=9.9.0", default-features = false, features = ["deflate"] }
+# Admin › Directory › Export (src/data/dir_export.rs): Excel workbooks streamed in constant memory. The version the
+# directory crate's test writer already uses (in Cargo.lock), nothing new downloaded.
+rust_xlsxwriter = { version = "=0.103.0", default-features = false, features = ["constant_memory"] }
 # --- native-models slice (models manager, search, alerts, error tracking; docs/native-rust-plan.md section 3) ---
 # Error tracking (src/error_tracking.rs): the Sentry client (MIT), errors only. No built-in transport: reports go out
 # through the reqwest 0.12 already in the tree (sentry's own transport would add reqwest 0.13 and native-tls).
