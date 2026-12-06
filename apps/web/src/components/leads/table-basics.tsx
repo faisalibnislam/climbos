@@ -86,6 +86,8 @@ export const TABLE_COLUMNS: Record<TableName, { key: string; label: string }[]> 
     { key: "intent", label: "Intent" },
     { key: "contact", label: "Contact" },
     { key: "people", label: "People" },
+    { key: "industry", label: "Industry" },
+    { key: "employees", label: "Employees" },
     { key: "contacted", label: "Last contacted" },
     { key: "owner", label: "Owner" },
     { key: "status", label: "Lead status" },
