@@ -10,6 +10,10 @@ import { Segmented } from "@/components/ui/segmented";
 import { MoreGlyph } from "../../leads/toolbar";
 import type { TeamRole } from "./roles";
 
+// Handing ownership over needs the auth service in the Mac app, which doesn't do it yet (team-actions.desktop.ts,
+// G38), so the Mac app doesn't offer it.
+const CAN_HAND_OVER = process.env.NEXT_PUBLIC_CLIMBOS_DESKTOP !== "1";
+
 /** Adds someone by email (Owners and Admins). */
 export function AddPersonForm() {
   const { state, form } = useActionForm<FormState>(addTeamMember);
@@ -104,7 +108,7 @@ export function TeamRowMenu({ row, me, myRole }: { row: Row; me: string; myRole:
       ) : (
         <MenuItem onClick={() => go(setTeamRole, { user, role: "member" })}>Make Member</MenuItem>
       )}
-      {myRole === "owner" ? <MenuItem onClick={() => void handOver()}>Make Owner…</MenuItem> : null}
+      {myRole === "owner" && CAN_HAND_OVER ? <MenuItem onClick={() => void handOver()}>Make Owner…</MenuItem> : null}
       <MenuSeparator />
       <MenuItem tone="danger" onClick={() => void remove()}>
         {isMe ? "Leave the team" : "Remove from team"}
