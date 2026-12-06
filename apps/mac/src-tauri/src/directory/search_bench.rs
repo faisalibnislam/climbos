@@ -1,8 +1,11 @@
 //! The Directory people search's timing on a synthetic Directory, at this Mac's limits and a slower Mac's:
-//!   ROWS=8000000 [BENCH_DIR=<scratch folder>] [REPS=3] [ONLY=normal|slow]
+//!   ROWS=8000000 [BENCH_DIR=<scratch folder>] [REPS=3] [ONLY=normal|slow] [PLAIN=1] [BEFORE=0]
 //!   cargo test --release --lib directory::search_bench::bench_search -- --ignored --nocapture
 //! It imports a generated CSV through the real import job (people, search table, 1% sample, keyword index), then runs
 //! a fixed set of searches the way the search screen does and prints the time to the first page and to the counts.
+//! Like the owner's Directory (docs/directory-speed-2026-12.md), it then adds search deltas (5% of rows in 17 files),
+//! people deltas (0.5% in 9 files) and AI clean-up flags (0.66% of ids); PLAIN=1 leaves them out. BEFORE=0 skips the
+//! pre-speed-work search (search_legacy.rs) each round.
 //! Never touches the app's data folder: everything lives in a temporary cluster and scratch folders.
 
 use std::path::{Path, PathBuf};
@@ -93,10 +96,43 @@ fn import(e: &Env, csv: &Path) {
     task(&json!({ "directory_job_id": job }), &ctx).unwrap();
 }
 
+/// Deltas and flags like the owner's Directory: search deltas for 5% of rows in 17 files, people deltas for 0.5% in 9
+/// files, and a flags file with 0.66% of ids put in as the AI clean-up's overlay.
+fn add_deltas_and_flags(e: &Env) {
+    let t = Instant::now();
+    let model = &e.dir.model;
+    let store = &e.dir.store;
+    let c = model.connect().unwrap();
+    store.with_lock(|| {
+        for g in 0..9 {
+            c.run(&format!("create or replace temp table bench_p as select *, false as deleted from {} where id % 200 = 0 and (id // 200) % 9 = {g}", store.people_sql())).unwrap();
+            store.write_delta(&c, "bench_p").unwrap();
+        }
+    });
+    for g in 0..17 {
+        c.run(&format!("create or replace temp table bench_ids as select id from {} where id % 20 = 0 and (id // 20) % 17 = {g}", store.people_sql())).unwrap();
+        model.search.refresh(&c, "bench_ids", &store.visible_sql(), Some(&model.companies.sql())).unwrap();
+    }
+    let flags = e.root().join("bench-flags.parquet");
+    c.run(&format!("copy (select id from {} where id % 151 = 7) to {} (format parquet)", store.people_sql(), climbos_directory::local::sql::lit_path(&flags))).unwrap();
+    drop(c);
+    // The bench's own flags for the rest of the run (the process ends with it; the AI clean-up's hook isn't put back).
+    let f = format!("(select * from read_parquet({}))", climbos_directory::local::sql::lit_path(&flags));
+    super::search::set_overlay(Some(Arc::new(move |_m: &super::merged::DirectoryModel| super::search::SearchOverlay { flags: Some(f.clone()), ..Default::default() })));
+    eprintln!(
+        "deltas and flags added in {:.1} s: {} search delta files, {} people delta files",
+        t.elapsed().as_secs_f64(),
+        model.search.manifest().delta.len(),
+        store.manifest().delta.len()
+    );
+}
+
 /// The fixed searches: (name, request body without ws).
 fn searches() -> Vec<(&'static str, Value)> {
     vec![
         ("no filter", json!({})),
+        // One company's 20 people (company numbers are words of the company name): a narrow keyword search.
+        ("narrow keyword (20 people)", json!({ "keywords": "399999" })),
         ("one country", json!({ "person": { "countries": ["US"] } })),
         ("title words", json!({ "keywords": "operations manager" })),
         ("seniority + department", json!({ "person": { "seniority": ["manager", "director", "head"], "department": ["sales", "marketing"] } })),
@@ -191,6 +227,18 @@ fn run_before(e: &Env, body: &Value) -> f64 {
     ms
 }
 
+/// CPU seconds this process has used (user + system): steady under load, unlike wall times.
+fn cpu() -> f64 {
+    // SAFETY: getrusage fills `u` for this process.
+    let u = unsafe {
+        let mut u: libc::rusage = std::mem::zeroed();
+        libc::getrusage(libc::RUSAGE_SELF, &mut u);
+        u
+    };
+    let t = |v: libc::timeval| v.tv_sec as f64 + v.tv_usec as f64 / 1e6;
+    t(u.ru_utime) + t(u.ru_stime)
+}
+
 fn median(mut v: Vec<f64>) -> f64 {
     v.sort_by(f64::total_cmp);
     v[v.len() / 2]
@@ -230,6 +278,10 @@ fn bench_search() {
         sm.sample_rows,
         e.dir.store.manifest().bytes as f64 / 1e9
     );
+    if std::env::var("PLAIN").ok().as_deref() != Some("1") {
+        add_deltas_and_flags(&e);
+    }
+    let with_before = std::env::var("BEFORE").ok().as_deref() != Some("0");
     let this = Machine::this();
     let settings: Vec<(&str, Option<Machine>, Option<u64>)> = vec![
         ("normal", None, None),
@@ -256,11 +308,13 @@ fn bench_search() {
         eprintln!("   no-filter total {} (from the sample: {})", probe["total"], probe["totalSampled"]);
         for (label, body) in searches() {
             let deep = body.get("deep").is_some();
-            let (mut before, mut first, mut open, mut all) = (vec![], vec![], vec![], vec![]);
+            let (mut before, mut first, mut open, mut all, mut cpu_s) = (vec![], vec![], vec![], vec![], vec![]);
             for _ in 0..reps {
-                before.push(run_before(&e, &body));
+                before.push(if with_before { run_before(&e, &body) } else { f64::NAN });
                 super::search::clear_search_cache();
+                let c0 = cpu();
                 let (a, b) = run_one(&e, &body, &facets_for(&body));
+                cpu_s.push(cpu() - c0);
                 first.push(a);
                 open.push(b);
                 if !deep {
@@ -268,14 +322,17 @@ fn bench_search() {
                     all.push(run_one(&e, &body, &ALL_FACETS).1);
                 }
             }
-            let row = (name, label, median(before), median(first), median(open), if deep { f64::NAN } else { median(all) });
-            eprintln!("{name:6} | {label:26} | before {:8.0} ms | after: first page {:7.0} ms, counts (open groups) {:7.0} ms, counts (all groups) {:7.0} ms", row.2, row.3, row.4, row.5);
+            let row = (name, label, median(before), median(first), median(open), if deep { f64::NAN } else { median(all) }, median(cpu_s));
+            eprintln!(
+                "{name:6} | {label:26} | before {:8.0} ms | after: first page {:7.0} ms, counts (open groups) {:7.0} ms, counts (all groups) {:7.0} ms | page + open counts {:.1} CPU s",
+                row.2, row.3, row.4, row.5, row.6
+            );
             table.push(row);
         }
     }
     set_search_machine(None);
-    eprintln!("\nsetting | search | before: everything ms | after: first page ms | after: counts, open groups ms | after: counts, all groups ms");
-    for (n, l, b, a, o, x) in table {
-        eprintln!("{n} | {l} | {b:.0} | {a:.0} | {o:.0} | {x:.0}");
+    eprintln!("\nsetting | search | before: everything ms | after: first page ms | after: counts, open groups ms | after: counts, all groups ms | page + open counts CPU s");
+    for (n, l, b, a, o, x, c) in table {
+        eprintln!("{n} | {l} | {b:.0} | {a:.0} | {o:.0} | {x:.0} | {c:.1}");
     }
 }

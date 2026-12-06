@@ -91,6 +91,12 @@ pub fn set_overlay(hook: Option<OverlayHook>) {
     *OVERLAY.lock().unwrap_or_else(|e| e.into_inner()) = hook;
 }
 
+/// The hook set now (tests put their own in for a while).
+#[cfg(test)]
+pub fn overlay_hook() -> Option<OverlayHook> {
+    OVERLAY.lock().unwrap_or_else(|e| e.into_inner()).clone()
+}
+
 pub(super) fn overlay(model: &DirectoryModel) -> SearchOverlay {
     let hook = OVERLAY.lock().unwrap_or_else(|e| e.into_inner()).clone();
     hook.map(|h| h(model)).unwrap_or_default()
@@ -102,6 +108,18 @@ pub(super) fn overlay(model: &DirectoryModel) -> SearchOverlay {
 /// worked out from the people (and companies, when a filter, sort or facet needs them), plus `score` for the
 /// keywords: a name match counts 3, title 2, company 1.
 pub fn search_base(dir: &LocalDirectory, words: &[String], company: bool, sample: bool, show_flagged: bool) -> String {
+    search_base_where(dir, words, company, sample, show_flagged, "")
+}
+
+/// The search's conditions as one, for search_base_where(): " and (a) and (b)" as `where true{…}` takes them.
+pub fn conds_sql<'a>(conds: impl IntoIterator<Item = &'a str>) -> String {
+    conds.into_iter().map(|c| format!(" and ({c})")).collect()
+}
+
+/// search_base() keeping only the rows matching `wh` (" and (a) and (b)", as conds_sql() makes it; empty: all). The
+/// conditions, the erasures waiting and the AI clean-up's flags are applied on each side of the search table's delta
+/// union, before `score` is worked out, so a narrow search reads only its rows (searchtable.rs sql_where()).
+pub fn search_base_where(dir: &LocalDirectory, words: &[String], company: bool, sample: bool, show_flagged: bool, wh: &str) -> String {
     let model = &dir.model;
     let score = if words.is_empty() {
         "0".to_string()
@@ -116,11 +134,6 @@ pub fn search_base(dir: &LocalDirectory, words: &[String], company: bool, sample
             .join(" + ")
     };
     let ready = model.search.ready();
-    let table = if ready { if sample { model.search.sample_sql() } else { None }.or_else(|| Some(model.search.sql())) } else { None };
-    let rel = table.unwrap_or_else(|| {
-        let companies = company.then(|| model.companies.sql());
-        format!("(select *, coalesce(country, 'none') as part from {})", search_rows_sql(&dir.store.visible_sql(), companies.as_deref(), None))
-    });
     let m = dir.store.manifest();
     // People erased but not yet removed from the files stay out.
     // Rows the AI clean-up flagged as junk or a team inbox stay out unless someone asks to see them.
@@ -135,7 +148,19 @@ pub fn search_base(dir: &LocalDirectory, words: &[String], company: bool, sample
     if let Some(f) = flags {
         hide.push(format!("id not in (select id from {f})"));
     }
-    format!("(select *, {score} as score from {rel} {})", if hide.is_empty() { String::new() } else { format!("where {}", hide.join(" and ")) })
+    let wh = format!("{}{wh}", conds_sql(hide.iter().map(String::as_str)));
+    let all = wh.strip_prefix(" and ").unwrap_or(&wh).to_string();
+    let rel = match (ready, sample.then(|| model.search.sample_sql()).flatten()) {
+        (true, Some(s)) if all.is_empty() => s,
+        (true, Some(s)) => format!("(select * from {s} where {all})"),
+        (true, None) => model.search.sql_where(&all),
+        (false, _) => {
+            let companies = company.then(|| model.companies.sql());
+            let rows = format!("(select *, coalesce(country, 'none') as part from {})", search_rows_sql(&dir.store.visible_sql(), companies.as_deref(), None));
+            if all.is_empty() { rows } else { format!("(select * from {rows} where {all})") }
+        }
+    };
+    format!("(select *, {score} as score from {rel})")
 }
 
 /// matchWords(): fills temp table kw_hits on this connection with the people the keyword index matches.
@@ -218,8 +243,8 @@ fn page_in(
     cancel: Option<&Arc<Cancel>>,
 ) -> Result<(Vec<Row>, Option<Cursor>), RpcError> {
     let sort = sort_of(sort_field).unwrap_or_else(|| sort_of("relevance").unwrap());
-    let base = search_base(dir, &f.words, f.needs_company || sort.company, false, show_flagged);
-    let wh: String = f.conds.iter().map(|x| format!(" and ({})", x.sql)).collect();
+    let wh = conds_sql(f.conds.iter().map(|x| x.sql.as_str()));
+    let base = search_base_where(dir, &f.words, f.needs_company || sort.company, false, show_flagged, &wh);
     let mut out: Vec<Row> = vec![];
     let mut after = cursor;
     let batch = lim + 50;
@@ -237,7 +262,7 @@ fn page_in(
         let sql = format!(
             "select id, full_name, title, seniority, department, linkedin_url, city, state, country, email, email_domain, email_status, email_class, has_phone,
                company_name, company_domain, sources, updated_at, job_start_date, {} as _s
-             from {base} where true {wh} {cur}
+             from {base} where true {cur}
              order by {} {dir_}, id limit {batch}",
             sort.expr, sort.expr
         );
@@ -705,14 +730,15 @@ fn count_all(dir: &Arc<LocalDirectory>, ask: &Ask, held: Option<&HeldKeys>, smal
         add_total(true);
     }
     let exact_alone = plan.exact_alone;
-    let base_of = |company: bool, sample: bool| search_base(dir, &f.words, company, sample, ask.show_flagged);
+    let base_of = |company: bool, sample: bool, wh: &str| search_base_where(dir, &f.words, company, sample, ask.show_flagged, wh);
+    let all_wh = &conds_sql(f.conds.iter().map(|x| x.sql.as_str()));
     let (scanned, exact, held_n) = std::thread::scope(|sc| {
         let jobs: Vec<_> = scans
             .iter()
             .map(|(b, sample)| {
                 let (b, sample) = (b.clone(), *sample);
                 sc.spawn(move || -> Result<(search_counts::Scanned, bool), RpcError> {
-                    let sql = search_counts::scan_sql(&base_of(b.needs_company(&f.conds), sample), &b.where_sql(&f.conds), &b.facets, b.total, ask.today);
+                    let sql = search_counts::scan_sql(&base_of(b.needs_company(&f.conds), sample, &b.where_sql(&f.conds)), "", &b.facets, b.total, ask.today);
                     let rows = with_conn_in(dir, &f.word_queries, Priority::Counts, cancel, &[], |c| c.rows(&sql, &[]))?;
                     Ok((search_counts::read_scan(&rows, &b.facets, sample.then_some(scale)), sample))
                 })
@@ -720,7 +746,7 @@ fn count_all(dir: &Arc<LocalDirectory>, ask: &Ask, held: Option<&HeldKeys>, smal
             .collect();
         let exact = exact_alone.then(|| {
             sc.spawn(move || -> Result<Option<f64>, RpcError> {
-                let sql = format!("select count(*) as n from {} where true{}", base_of(f.needs_company, false), f.conds.iter().map(|x| format!(" and ({})", x.sql)).collect::<String>());
+                let sql = format!("select count(*) as n from {}", base_of(f.needs_company, false, all_wh));
                 count_within(dir, &f.word_queries, &sql, cancel, deadline)
             })
         });
@@ -754,7 +780,7 @@ fn count_all(dir: &Arc<LocalDirectory>, ask: &Ask, held: Option<&HeldKeys>, smal
         (None, Some(est)) => (est, true),
         // Too few in the sample to estimate (or the estimate wasn't asked for): count exactly.
         (None, None) => {
-            let sql = format!("select count(*) as n from {} where true{}", base_of(f.needs_company, false), f.conds.iter().map(|x| format!(" and ({})", x.sql)).collect::<String>());
+            let sql = format!("select count(*) as n from {}", base_of(f.needs_company, false, all_wh));
             (count_within(dir, &f.word_queries, &sql, cancel, None)?.unwrap_or(0.0), false)
         }
     };
@@ -851,7 +877,7 @@ fn held_count(dir: &LocalDirectory, k: &HeldKeys, f: &Compiled, show_flagged: bo
     let sql = match &snap {
         Ok(file) => format!("select count(*) as n from read_parquet({}) where true{wh}", climbos_directory::local::sql::lit_path(file)),
         // No file (a full disk, say): the scan it saves.
-        Err(_) => format!("select count(*) as n from {} where true{wh} and ({held_where})", search_base(dir, &f.words, f.needs_company, false, show_flagged)),
+        Err(_) => format!("select count(*) as n from {}", search_base_where(dir, &f.words, f.needs_company, false, show_flagged, &format!("{wh} and ({held_where})"))),
     };
     let r = with_conn_in(dir, &f.word_queries, Priority::Counts, cancel, &[], |c| c.rows(&sql, &[]))?;
     Ok(r.first().and_then(|r| r.get("n").cloned()).unwrap_or(json!(0)))
@@ -868,8 +894,8 @@ fn held_snapshot(dir: &LocalDirectory, k: &HeldKeys, held_where: &str, show_flag
     std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
     let tmp = folder.join(format!("{name}.{}.tmp", std::process::id()));
     let sql = format!(
-        "copy (select * from {} where {held_where}) to {} (format parquet)",
-        search_base(dir, &[], true, false, show_flagged),
+        "copy (select * from {}) to {} (format parquet)",
+        search_base_where(dir, &[], true, false, show_flagged, &format!(" and ({held_where})")),
         climbos_directory::local::sql::lit_path(&tmp)
     );
     if let Err(e) = with_conn_in(dir, &[], Priority::Counts, cancel, &[], |c| c.run(&sql)).and_then(|_| std::fs::rename(&tmp, &file).map_err(|e| e.to_string())) {
@@ -1509,3 +1535,7 @@ pub fn register(r: &mut Router) {
 #[cfg(test)]
 #[path = "search_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "search_equiv_tests.rs"]
+mod equiv_tests;

@@ -304,18 +304,28 @@ impl SearchTable {
     /// The current search rows (version overlaid with deltas), with `part` (country or 'none') for folder pruning.
     /// Call when ready().
     pub fn sql(&self) -> String {
+        self.sql_where("")
+    }
+
+    /// sql() keeping only the rows matching `wh` (a condition on the search columns and `part`; empty: all rows). The
+    /// condition goes into both the version's and the deltas' side, before the anti-join and the union: DuckDB doesn't
+    /// push a condition through them, so on top it read every row and column of the version (an 11 s page for one
+    /// match on 114M rows, docs/directory-speed-2026-12.md). The same rows either way: a version row survives only when
+    /// no delta row has its id, whatever the delta row holds, so the deltas are anti-joined unfiltered.
+    pub fn sql_where(&self, wh: &str) -> String {
         let m = self.manifest();
         let cols = cols();
+        let wh = wh.trim();
+        let filter = if wh.is_empty() { String::new() } else { format!(" where {wh}") };
         let rows = self.root.join(m.base.clone().unwrap_or_default()).join("rows").join("**").join("*.parquet");
         let base = format!(
-            "(select {cols}, part from read_parquet({}, hive_partitioning = true, union_by_name = true))",
+            "(select {cols}, part from read_parquet({}, hive_partitioning = true, union_by_name = true){filter})",
             with_stub(&self.root, "search", &[rows.to_string_lossy().into_owned()])
         );
         let Some(delta) = self.delta_sql(&m) else { return base };
-        format!(
-            "(select * from {base} b anti join {delta} x on x.id = b.id
-      union all by name select {cols}, coalesce(country, 'none') as part from {delta} d where not d.deleted)"
-        )
+        let live = format!("(select {cols}, coalesce(country, 'none') as part from {delta} d where not d.deleted)");
+        let live = if wh.is_empty() { live } else { format!("(select * from {live}{filter})") };
+        format!("(select * from {base} b anti join {delta} x on x.id = b.id\n      union all by name select * from {live})")
     }
 
     /// The keyword index folder, when this version has one.
