@@ -337,9 +337,20 @@ struct Run<'a, 'd> {
     d: &'a mut Deps<'d>,
     m: Mailbox,
     client: Option<Client>,
+    /// `outreach_approval_matches` per campaign, worked out once per run (it hashes the whole campaign; G29).
+    approved: std::collections::HashMap<String, bool>,
 }
 
 impl Run<'_, '_> {
+    async fn approval_matches(&mut self, batch: &str) -> Result<bool, TaskError> {
+        if let Some(ok) = self.approved.get(batch) {
+            return Ok(*ok);
+        }
+        let ok = approval_matches(self.ctx, batch).await?;
+        self.approved.insert(batch.to_string(), ok);
+        Ok(ok)
+    }
+
     async fn client(&mut self) -> Result<Client, MailError> {
         if let Some(c) = &self.client {
             return Ok(c.clone());
@@ -362,7 +373,7 @@ pub async fn send_next(ctx: &TaskCtx, d: &mut Deps<'_>, mailbox_id: &str) -> Res
     if m.status == "error" || (m.r.connection_id.is_none() && m.r.pool_mailbox_id.is_none()) {
         return Ok(Outcome::Idle("mailbox not usable".into()));
     }
-    let mut run = Run { ctx, d, m, client: None };
+    let mut run = Run { ctx, d, m, client: None, approved: std::collections::HashMap::new() };
     match send_inner(&mut run, now).await {
         Ok(o) => Ok(o),
         Err(MailError::Reconnect(_)) => Ok(Outcome::Reconnect),
@@ -486,7 +497,7 @@ async fn send_follow_up(run: &mut Run<'_, '_>, sc: &SendCtx) -> Result<Option<Ou
             service(ctx, "update public.outreach_items set next_send_at = $2 where id = $1 and send_token is null", &[json!(it.id), json!(iso_from_unix_ms(next))]).await?;
             continue;
         }
-        if !approval_matches(ctx, &c.id).await? {
+        if !run.approval_matches(&c.id).await? {
             service(ctx, "update public.outreach_batches set last_error = $2 where id = $1", &[json!(c.id), json!(HOLD_MESSAGE)]).await?;
             continue;
         }
@@ -521,7 +532,7 @@ async fn send_subsequence(run: &mut Run<'_, '_>, sc: &SendCtx) -> Result<Option<
         let sub = subs.iter().find(|s| Some(&s.label) == it.sub_label.as_ref());
         let step = sub.and_then(|s| s.steps.get(it.sub_sent as usize));
         let stop = stop_reason(ctx, &it.id).await?;
-        let usable = sub.is_some() && step.is_some() && stop.is_none() && approval_matches(ctx, &c.id).await?;
+        let usable = sub.is_some() && step.is_some() && stop.is_none() && run.approval_matches(&c.id).await?;
         if !usable {
             service(ctx, "update public.outreach_items set sub_next_at = null where id = $1", &[json!(it.id)]).await?;
             continue;
@@ -559,19 +570,38 @@ async fn send_first(run: &mut Run<'_, '_>, sc: &SendCtx) -> Result<Option<Outcom
         &[json!(mid), now_iso.clone()],
     )
     .await?;
+    // First emails sent today by each campaign with a daily limit, in one query (each campaign's own day; G29).
+    let limited: Vec<(String, f64, i64)> = campaigns
+        .iter()
+        .filter_map(|row| {
+            let c = Campaign::from(&row["c"]);
+            let s = c.settings(sc.sender.time_zone.as_deref());
+            s.daily_limit.map(|limit| (c.id.clone(), limit, start_of_local_day(sc.now, s.window.time_zone.as_deref())))
+        })
+        .collect();
+    let mut sent_today = std::collections::HashMap::new();
+    if !limited.is_empty() {
+        let ids: Vec<&str> = limited.iter().map(|(id, _, _)| id.as_str()).collect();
+        let sinces: Vec<String> = limited.iter().map(|(_, _, since)| iso_from_unix_ms(*since)).collect();
+        let rows = service(
+            ctx,
+            "select c.id::text as id, (select count(*) from public.outreach_messages m
+                 where m.batch_id = c.id and m.kind = 'campaign' and m.step = 0 and m.status <> 'failed' and m.created_at >= c.since) as n
+             from unnest($1::uuid[], $2::timestamptz[]) as c(id, since)",
+            &[json!(ids), json!(sinces)],
+        )
+        .await?;
+        for r in &rows {
+            sent_today.insert(text(r, "id").unwrap_or_default(), num(r, "n"));
+        }
+    }
     let mut turns = Vec::new();
     for row in &campaigns {
         let c = Campaign::from(&row["c"]);
-        let s = c.settings(sc.sender.time_zone.as_deref());
-        let mut remaining = f64::INFINITY;
-        if let Some(limit) = s.daily_limit {
-            let since = start_of_local_day(sc.now, s.window.time_zone.as_deref());
-            let n = ctx
-                .db
-                .service_row("select count(*) as n from public.outreach_messages where batch_id = $1 and kind = 'campaign' and step = 0 and status <> 'failed' and created_at >= $2", &[json!(c.id), json!(iso_from_unix_ms(since))])
-                .await?;
-            remaining = limit - n.map(|r| num(&r, "n")).unwrap_or(0.0);
-        }
+        let remaining = match limited.iter().find(|(id, _, _)| *id == c.id) {
+            Some((_, limit, _)) => limit - sent_today.get(&c.id).copied().unwrap_or(0.0),
+            None => f64::INFINITY,
+        };
         turns.push(Turn { id: c.id, last_sent_at: ms_of(row, "last_sent_ms").map(|x| x as f64), remaining_today: remaining, approved_at: ms_of(row, "approved_ms").unwrap_or(0) as f64 });
     }
     let mut tried: Vec<String> = Vec::new();
@@ -581,7 +611,7 @@ async fn send_first(run: &mut Run<'_, '_>, sc: &SendCtx) -> Result<Option<Outcom
         tried.push(turn.id.clone());
         let row = campaigns.iter().find(|r| r["c"]["id"].as_str() == Some(turn.id.as_str())).expect("picked from these");
         let c = Campaign::from(&row["c"]);
-        if !approval_matches(ctx, &c.id).await? {
+        if !run.approval_matches(&c.id).await? {
             service(ctx, "update public.outreach_batches set last_error = $2 where id = $1", &[json!(c.id), json!(HOLD_MESSAGE)]).await?;
             continue;
         }

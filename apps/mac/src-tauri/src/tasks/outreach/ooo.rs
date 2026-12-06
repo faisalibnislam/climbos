@@ -78,9 +78,7 @@ fn dates_after(rest: &str, today: NaiveDate) -> Vec<NaiveDate> {
     let (a, b): (u32, u32) = (c[1].parse().unwrap_or(0), c[2].parse().unwrap_or(0));
     let y: Option<i32> = c.get(3).and_then(|y| y.as_str().parse().ok());
     let mut out: Vec<NaiveDate> = one(year_for(y, b, a, today));
-    if a <= 12 && b <= 12 && a != b {
-        out.extend(year_for(y, a, b, today));
-    } else if out.is_empty() {
+    if (a <= 12 && b <= 12 && a != b) || out.is_empty() {
         out.extend(year_for(y, a, b, today));
     }
     out

@@ -245,6 +245,36 @@ fn a_person_waiting_for_approval_gets_no_email() {
     });
 }
 
+/// The campaign's daily limit, now counted for every campaign in one query (G29): once a campaign has sent its first
+/// emails for the day, the next person waits for tomorrow.
+#[test]
+fn a_campaigns_daily_limit_holds_the_next_first_email() {
+    let Some(kit) = Kit::start() else { return };
+    tauri::async_runtime::block_on(async {
+        clear_token_cache();
+        let mut settings = every_day();
+        settings["daily_limit"] = json!(1);
+        let s = seed(&kit, "limit", None, settings).await;
+        let (contact, item) = (id(), id());
+        replica(&kit, &format!(
+            "insert into public.contacts (id, workspace_id, email, email_status) values ('{contact}', '{ws}', 'cy@other-co.test', 'valid');
+             insert into public.outreach_items (id, workspace_id, batch_id, contact_id, email, status, vars) values ('{item}', '{ws}', '{b}', '{contact}', 'cy@other-co.test', 'queued', '{{\"first_name\": \"Cy\", \"company\": \"Other\"}}');
+             update public.outreach_batches set approved_hash = public.outreach_batch_hash(id) where id = '{b}';
+             update public.approvals set payload_hash = (select approved_hash from public.outreach_batches where id = '{b}') where id = (select approval_id from public.outreach_batches where id = '{b}');",
+            ws = s.ws, b = s.batch
+        ))
+        .await;
+        let http = gmail(200);
+        let ctx = ctx_for(&kit, http.clone());
+        let out = run(&ctx, &s.mailbox, NOW, Some(links())).await;
+        assert!(matches!(out, Outcome::Sent { what: "first", .. }), "{out:?}");
+        replica(&kit, &format!("update public.outreach_mailboxes set next_send_at = null where id = '{}'", s.mailbox)).await;
+        let out = run(&ctx, &s.mailbox, NOW + 3_600_000, Some(links())).await;
+        assert!(!matches!(out, Outcome::Sent { .. }), "{out:?}");
+        assert_eq!(sends(&http).len(), 1);
+    });
+}
+
 #[test]
 fn never_sends_without_a_matching_approval_and_keeps_unknown_sends() {
     let Some(kit) = Kit::start() else { return };
