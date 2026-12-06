@@ -1,7 +1,7 @@
 //! Read-only timing of Directory people search on a real Directory folder (the owner's 137M people, 2026-12-06).
 //!
 //!   REAL_DIR="<data>/directory" OUT=<scratch folder outside REAL_DIR> [THREADS=4] [MEM=6GB] [REPS=3] [PAUSE_MS=1500]
-//!   [ONLY=name,name] [LAYOUT=1] [EXPLAIN=1]
+//!   [ONLY=name,name] [LAYOUT=1] [EXPLAIN=1] [AFTER=1 [COMPACT=1]]
 //!   cargo test --release -p climbos-directory --test real_search_bench -- --ignored --nocapture
 //!
 //! It never writes to REAL_DIR: DuckDB runs in memory (spill folder under OUT) and only reads the Parquet files with
@@ -792,6 +792,195 @@ fn whatifs(env: &Env, t: &Text, r: &Real, name_words: &Option<Vec<String>>) {
     env.say(&format!("people lookup (25 ids): {a:.0} ms, again {b:.0} ms; with parquet_metadata_cache warm {d:.0} ms; all three lookups as one query (cache on) {e:.0} ms"));
 }
 
+// ------------------------------------------------------------------------------------------------ after (dir-speed)
+
+/// The app's SQL after the dir-speed work (search.rs search_base_where()/page_in()/page_people(), searchtable.rs
+/// sql_where(), store.rs files_for()/visible_in_sql(), parquet_metadata_cache on). `compact`: the deltas folded into
+/// one file each (written under OUT, as compact_deltas() would at the next change batch; REAL_DIR untouched).
+struct After {
+    search_delta: Option<String>,
+    people_delta: Option<String>,
+}
+
+impl After {
+    fn new(env: &Env, c: &Connection, r: &Real, compact: bool) -> After {
+        let read = |root: &Path, key: &Value, stub_name: &str| -> Option<String> {
+            let files: Vec<String> = strs(key).iter().map(|f| s(&root.join(f))).collect();
+            if files.is_empty() {
+                return None;
+            }
+            let mut all = files.clone();
+            all.extend(stub(root, stub_name));
+            let rel = format!("read_parquet({}, union_by_name = true, hive_partitioning = false)", list(&all));
+            Some(if files.len() == 1 { format!("(select * from {rel})") } else { latest_per_key(&rel, "id") })
+        };
+        let mut sd = read(&r.sroot(), &r.search["delta"], "search-delta");
+        let mut pd = read(&r.root, &r.people["delta"], "people-delta");
+        if compact {
+            for (name, d) in [("search-delta", &mut sd), ("people-delta", &mut pd)] {
+                if let Some(sql) = d.clone() {
+                    let out = env.out.join(format!("{name}-compact.parquet"));
+                    let t0 = Instant::now();
+                    c.execute_batch(&format!("copy (select * from {sql}) to {} (format parquet, compression zstd, row_group_size 100000)", lit(&s(&out)))).unwrap();
+                    env.say(&format!("   compacted {name} into one file under OUT in {:.0} ms", ms(t0)));
+                    *d = Some(format!("(select * from read_parquet({}))", lit(&s(&out))));
+                }
+            }
+        }
+        After { search_delta: sd, people_delta: pd }
+    }
+
+    /// search_base_where(): conditions, flags (and erasures, none here) inside both sides of the delta union.
+    fn base(&self, r: &Real, words: &[String], conds: &[String]) -> String {
+        let cols = SEARCH_COLUMNS.join(", ");
+        let mut all: Vec<String> = vec![];
+        if let Some(f) = &r.flags {
+            all.push(format!("id not in (select id from (select * from read_parquet({})))", lit(&s(f))));
+        }
+        all.extend(conds.iter().map(|c| format!("({c})")));
+        let filter = if all.is_empty() { String::new() } else { format!(" where {}", all.join(" and ")) };
+        let mut files = vec![r.rows_glob()];
+        files.extend(stub(&r.sroot(), "search"));
+        let base = format!("(select {cols}, part from read_parquet({}, hive_partitioning = true, union_by_name = true){filter})", list(&files));
+        let rel = match &self.search_delta {
+            None => base,
+            Some(delta) => format!(
+                "(select * from {base} b anti join {delta} x on x.id = b.id
+      union all by name select * from (select {cols}, coalesce(country, 'none') as part from {delta} d where not d.deleted){filter})"
+            ),
+        };
+        let score = if words.is_empty() {
+            "0".to_string()
+        } else {
+            words.iter().map(|w| {
+                let l = lit(&format!(" {w}"));
+                format!("(case when contains(kn, {l}) then 3 else 0 end + case when contains(kt, {l}) then 2 else 0 end + case when contains(kc, {l}) then 1 else 0 end)")
+            }).collect::<Vec<_>>().join(" + ")
+        };
+        format!("(select *, {score} as score from {rel})")
+    }
+
+    /// store.rs files_for(): part=<country>/block=<id // 4M> folders (Some), or that block in every country (None).
+    fn files_for(r: &Real, people: &[(i64, Option<String>)]) -> Vec<String> {
+        let dir = r.root.join(r.people["people"].as_str().unwrap());
+        let ls = |d: &Path| -> Vec<String> { std::fs::read_dir(d).map(|x| x.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect()).unwrap_or_default() };
+        let parts: Vec<String> = ls(&dir).into_iter().filter(|p| p.starts_with("part=")).collect();
+        let mut leaves: Vec<PathBuf> = vec![];
+        for (id, country) in people {
+            let block = format!("block={}", id.div_euclid(4_000_000));
+            match country {
+                Some(c) => leaves.push(dir.join(format!("part={c}")).join(&block)),
+                None => leaves.extend(parts.iter().map(|p| dir.join(p).join(&block))),
+            }
+        }
+        leaves.sort();
+        leaves.dedup();
+        leaves.iter().flat_map(|l| ls(l).into_iter().filter(|f| f.ends_with(".parquet")).map(move |f| s(&l.join(f)))).collect()
+    }
+
+    /// store.rs visible_in_sql() with search.rs PAGE_PEOPLE_COLUMNS.
+    fn people_sql(&self, r: &Real, files: &[String], ids: &[i64]) -> String {
+        let cols = people_column_list();
+        let l = ids.iter().map(i64::to_string).collect::<Vec<_>>().join(", ");
+        let mut all = files.to_vec();
+        all.extend(stub(&r.root, "people"));
+        let base = format!("(select {cols} from read_parquet({}, hive_partitioning = false, union_by_name = true) where id in ({l}))", list(&all));
+        let rel = match &self.people_delta {
+            None => base,
+            Some(d) => format!("(select {cols} from {base} b anti join {d} x on x.id = b.id union all by name select {cols} from {d} d where not d.deleted and d.id in ({l}))"),
+        };
+        format!("select id, phone, other_emails, other_phones, emails, coalesce(prov.email_status, src_tok) as tok, email, linkedin_url from {rel}")
+    }
+}
+
+/// Rows of (id, part or country, _s) as (i64, String).
+fn id_part(c: &Connection, sql: &str) -> Vec<(i64, Option<String>)> {
+    let mut st = c.prepare(sql).unwrap_or_else(|e| panic!("{e}"));
+    let mut rows = st.query([]).unwrap();
+    let mut out = vec![];
+    while let Some(r) = rows.next().unwrap() {
+        out.push((r.get::<_, i64>(0).unwrap(), r.get::<_, Option<String>>(1).unwrap()));
+    }
+    out
+}
+
+fn after_bench(env: &Env, t: &Text, r: &Real, name_words: &Option<Vec<String>>, only: &Option<Vec<String>>, reps: usize) {
+    let compact = std::env::var("COMPACT").is_ok();
+    let c0 = env.db();
+    let a = After::new(env, &c0, r, compact);
+    drop(c0);
+    env.say(&format!("== after (dir-speed SQL, metadata cache on{}): case | page ms (ids / columns / people) | people files read | CPU s | same ids as before | exact count ms", if compact { ", deltas compacted" } else { "" }));
+    for k in cases(name_words.clone()) {
+        if only.as_ref().is_some_and(|o| !o.iter().any(|x| k.name.contains(x.as_str()))) {
+            continue;
+        }
+        let c = env.db();
+        c.execute_batch("set parquet_metadata_cache = true").unwrap();
+        let conds: Vec<String> = k.conds.iter().map(|x| x.sql.clone()).collect();
+        let (_, before_ids, _) = { kw(&c, t, &k.words); run(&c, &page_sql(r, &k)) };
+        env.pause();
+        let mut results = vec![];
+        for rep in 0..=reps {
+            let t0 = Instant::now();
+            let cpu0 = cpu();
+            kw(&c, t, &k.words);
+            let ids_sql = format!("select id, part, {} as _s from {} order by {} {}, id limit 75", k.sort, a.base(r, &k.words, &conds), k.sort, k.dir);
+            let picked = id_part(&c, &ids_sql);
+            let ids_ms = ms(t0);
+            let t1 = Instant::now();
+            let mut rows: Vec<(i64, Option<String>)> = vec![];
+            if !picked.is_empty() {
+                let mut parts: Vec<String> = picked.iter().filter_map(|p| p.1.clone()).collect();
+                parts.sort();
+                parts.dedup();
+                let fetch = vec![
+                    format!("id in ({})", picked.iter().map(|p| p.0.to_string()).collect::<Vec<_>>().join(", ")),
+                    format!("part in ({})", parts.iter().map(|p| lit(p)).collect::<Vec<_>>().join(", ")),
+                ];
+                rows = id_part(&c, &format!("select id, country, full_name, title, seniority, department, linkedin_url, city, state, email, email_domain, email_status, email_class, has_phone, company_name, company_domain, sources, updated_at, job_start_date from {}", a.base(r, &[], &fetch)));
+            }
+            let cols_ms = ms(t1);
+            // The page's first 25, in the order picked, with their country.
+            let by: HashMap<i64, Option<String>> = rows.into_iter().collect();
+            let page: Vec<(i64, Option<String>)> = picked.iter().take(25).filter_map(|p| by.get(&p.0).map(|c| (p.0, Some(c.clone().unwrap_or_else(|| "none".into()))))).collect();
+            let t2 = Instant::now();
+            let mut nfiles = 0;
+            if !page.is_empty() {
+                let ids: Vec<i64> = page.iter().map(|p| p.0).collect();
+                let files = After::files_for(r, &page);
+                nfiles = files.len();
+                let (_, found, _) = run(&c, &a.people_sql(r, &files, &ids));
+                let missing: Vec<(i64, Option<String>)> = ids.iter().filter(|i| !found.contains(i)).map(|i| (*i, None)).collect();
+                if !missing.is_empty() {
+                    let more: Vec<String> = After::files_for(r, &missing).into_iter().filter(|f| !files.contains(f)).collect();
+                    nfiles += more.len();
+                    if !more.is_empty() {
+                        run(&c, &a.people_sql(r, &more, &missing.iter().map(|m| m.0).collect::<Vec<_>>()));
+                    }
+                }
+            }
+            let people_ms = ms(t2);
+            let total = ms(t0);
+            let cpu_s = cpu() - cpu0;
+            let same = picked.iter().map(|p| p.0).collect::<Vec<_>>() == before_ids;
+            if rep > 0 || reps == 0 {
+                results.push((total, ids_ms, cols_ms, people_ms, nfiles, cpu_s, same));
+            } else {
+                env.say(&format!("   {} cold: page {total:.0} (ids {ids_ms:.0} / columns {cols_ms:.0} / people {people_ms:.0}) | {nfiles} files | {cpu_s:.1} CPU s", k.name));
+            }
+            env.pause();
+        }
+        results.sort_by(|x, y| x.0.total_cmp(&y.0));
+        let m = results[results.len() / 2];
+        let t3 = Instant::now();
+        kw(&c, t, &k.words);
+        let n = scalar(&c, &format!("select count(*) from {}", a.base(r, &k.words, &conds)));
+        let exact_ms = ms(t3);
+        env.say(&format!("{} | warm page {:.0} (ids {:.0} / columns {:.0} / people {:.0}) | {} files | {:.1} CPU s | same ids {} | exact count {exact_ms:.0} ms ({n})", k.name, m.0, m.1, m.2, m.3, m.4, m.5, m.6));
+        env.pause();
+    }
+}
+
 // ------------------------------------------------------------------------------------------------ layout
 
 fn layout(env: &Env, c: &Connection, r: &Real) {
@@ -957,6 +1146,10 @@ fn real_search_bench() {
     }
     drop(c);
     let all_words: Vec<String> = name_words.clone().unwrap_or_default();
+    if std::env::var("AFTER").is_ok() {
+        after_bench(&env, &text, &r, &name_words, &only, reps);
+        return;
+    }
     if std::env::var("WHATIF").is_ok() {
         whatifs(&env, &text, &r, &name_words);
         if std::env::var("ONLY").as_deref() == Ok("-") {
