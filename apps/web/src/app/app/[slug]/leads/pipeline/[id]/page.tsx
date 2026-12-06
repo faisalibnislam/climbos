@@ -17,6 +17,9 @@ import { DealNoteForm } from "./note-form";
 import { DeleteDealButton, EditDealForm, StagePicker, type DealValues } from "./deal-forms";
 import { currencySymbol } from "../../currency";
 import { formatDate, formatDateTime } from "@/lib/format";
+import { loadDealConversation } from "@/lib/deal-history";
+import type { ActivityRow } from "@/lib/person-history";
+import { EmailLine } from "../../contacts/[id]/person-timeline";
 
 export const metadata: Metadata = { title: "Deal" };
 
@@ -89,11 +92,15 @@ async function DealContent({ params }: { params: Promise<{ slug: string; id: str
   const attendeeOptions = personOptions.filter((p) => p.id === contact?.id || (!!company && p.company_id === company.id)).map((p) => ({ id: p.id, name: p.name }));
   const attendeeNames = Object.fromEntries(attendeeOptions.map((p) => [p.id, p.name]));
   const taskIds = new Set(tasks.map((t) => t.id));
-  const merged = [
-    ...timeline
+  // The emails, replies, calls and notes with the deal's person and the people at its company (G30).
+  const talk = await loadDealConversation(supabase, ws.id, { contactId: contact?.id ?? null, companyId: company?.id ?? null }, new Set(timeline.map((a) => a.id as number)));
+  type Entry = { key: string; at: string; a: ActivityRow | null; t: TaskRow | null; e: (typeof talk.emails)[number] | null };
+  const merged: Entry[] = [
+    ...[...timeline, ...talk.activities]
       .filter((a) => !(a.kind === "task" && taskIds.has(((a.details ?? {}) as { task_id?: string }).task_id ?? "")))
-      .map((a) => ({ key: `a${a.id}`, at: a.created_at as string, a, t: null as TaskRow | null })),
-    ...tasks.map((t) => ({ key: `t${t.id}`, at: t.status === "done" && t.done_at ? t.done_at : t.created_at, a: null, t })),
+      .map((a) => ({ key: `a${a.id}`, at: a.created_at as string, a, t: null, e: null })),
+    ...tasks.map((t) => ({ key: `t${t.id}`, at: t.status === "done" && t.done_at ? t.done_at : t.created_at, a: null, t, e: null })),
+    ...talk.emails.map((e) => ({ key: e.key, at: e.at, a: null, t: null, e })),
   ].sort((x, y) => y.at.localeCompare(x.at));
 
   return (
@@ -126,7 +133,13 @@ async function DealContent({ params }: { params: Promise<{ slug: string; id: str
             <Section title="Activity" card flush>
               {canEdit ? <DealNoteForm slug={slug} id={d.id} /> : null}
               <ul>
-                {merged.map(({ key, a, t }) => {
+                {merged.map(({ key, a, t, e }) => {
+                  if (e)
+                    return (
+                      <li key={key} className="flex flex-col gap-0.5 border-t border-line px-4 py-2.5 text-ui">
+                        <EmailLine entry={e} slug={slug} />
+                      </li>
+                    );
                   if (t) return <TaskItem key={key} slug={slug} task={t} members={members} me={meId} isAdmin={isAdmin} canEdit={canEdit} showLinks={false} />;
                   if (!a) return null;
                   const logged = toInteraction(a as Parameters<typeof toInteraction>[0]);
@@ -153,7 +166,7 @@ async function DealContent({ params }: { params: Promise<{ slug: string; id: str
                     </li>
                   );
                 })}
-                {!merged.length ? <li className="border-t border-line px-4 py-6 text-center text-ui text-fg-2">Nothing yet. Stage moves, calls, meetings, notes and tasks show here.</li> : null}
+                {!merged.length ? <li className="border-t border-line px-4 py-6 text-center text-ui text-fg-2">Nothing yet. Stage moves, emails, replies, calls, meetings, notes and tasks show here.</li> : null}
               </ul>
             </Section>
           </div>

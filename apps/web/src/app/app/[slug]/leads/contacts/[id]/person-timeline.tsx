@@ -111,7 +111,8 @@ function Meta({ children }: { children: React.ReactNode }) {
   return <span className="text-meta text-fg-2">{children}</span>;
 }
 
-function Line({ entry: e, slug, who }: { entry: Exclude<TimelineEntry, { type: "note" | "task" | "interaction" }>; slug: string; who: (id: string | null) => string }) {
+/** An email sent or a reply, linked to its Unibox thread. Also used on the deal timeline (G30). */
+export function EmailLine({ entry: e, slug }: { entry: Extract<TimelineEntry, { type: "sent" | "reply" }>; slug: string }) {
   const thread = (id: string | null) => (id ? `/app/${slug}/outreach/unibox?thread=${id}` : null);
   switch (e.type) {
     case "sent": {
@@ -150,6 +151,14 @@ function Line({ entry: e, slug, who }: { entry: Exclude<TimelineEntry, { type: "
         </>
       );
     }
+  }
+}
+
+function Line({ entry: e, slug, who }: { entry: Exclude<TimelineEntry, { type: "note" | "task" | "interaction" }>; slug: string; who: (id: string | null) => string }) {
+  switch (e.type) {
+    case "sent":
+    case "reply":
+      return <EmailLine entry={e} slug={slug} />;
     case "enrichment": {
       const l = e.row;
       return (
