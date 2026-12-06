@@ -2,6 +2,7 @@ import { Card, Pill, buttonClass } from "@/components/ui";
 import { IconArrowUpRight, IconCheck, IconGlobe } from "@/components/icons";
 import { livoformConfigured } from "@/lib/livoform";
 import { createClient } from "@/lib/supabase/server";
+import { CLIMBOS_LOCAL } from "@/lib/supabase/env";
 import { LivoformImport } from "./polish-forms";
 
 const LIVOFORM_MESSAGES: Record<string, { tone: "good" | "bad"; text: string }> = {
@@ -13,8 +14,10 @@ const LIVOFORM_MESSAGES: Record<string, { tone: "good" | "bad"; text: string }> 
   error: { tone: "bad", text: "Livoform didn't accept the connection. Try again." },
 };
 
-/** "Connect Livoform" on Customer insights and Landing pages. */
+/** "Connect Livoform" on Customer insights and Landing pages. Not in the Mac app: its engine doesn't connect Livoform
+ * yet (connections.rs NOT_YET), so the card would only promise something that can't happen (docs/gaps-2026-12.md G40). */
 export async function LivoformCard({ slug, workspaceId, canEdit, back, notice }: { slug: string; workspaceId: string; canEdit: boolean; back: "insights" | "pages"; notice?: string }) {
+  if (CLIMBOS_LOCAL) return null;
   const supabase = await createClient();
   const { data: conn } = await supabase
     .from("connections")
