@@ -111,23 +111,7 @@ pub fn route(path: &str) -> Route {
     Route::File
 }
 
-/// Percent-decoding of a path; None when it isn't UTF-8 or a `%` isn't followed by two hex digits.
-pub fn decode(s: &str) -> Option<String> {
-    let b = s.as_bytes();
-    let mut out = Vec::with_capacity(b.len());
-    let mut i = 0;
-    while i < b.len() {
-        if b[i] == b'%' {
-            let hex = std::str::from_utf8(b.get(i + 1..i + 3)?).ok()?;
-            out.push(u8::from_str_radix(hex, 16).ok()?);
-            i += 3;
-        } else {
-            out.push(b[i]);
-            i += 1;
-        }
-    }
-    String::from_utf8(out).ok()
-}
+pub use crate::api::percent_decode as decode;
 
 /// The bundle's file for a path, if there is one (never outside `root`, never a folder).
 pub fn file_for(root: &Path, path: &str) -> Option<PathBuf> {
@@ -296,7 +280,7 @@ fn to_rust(req: &Request<Vec<u8>>) -> Reply {
     let path = decode(req.uri().path()).unwrap_or_else(|| req.uri().path().to_string());
     let method = req.method().as_str().to_ascii_uppercase();
     let body = req.body().clone();
-    let out = tauri::async_runtime::block_on(async move {
+    let out = crate::rt::block_on(async move {
         let caller = match crate::api::auth::caller(&ctx, headers.get("authorization").map(String::as_str)).await {
             Ok(c) => c,
             Err(e) => return e.reply(),

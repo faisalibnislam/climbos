@@ -102,11 +102,15 @@ pub fn run_pending(data_dir: &Path) -> Option<Erased> {
     }
     let mut out = Erased::default();
     // The working space drive's backups (read where it is before the Directory folder goes).
-    let ws = crate::data::util::working_space(&data_dir.join("directory"));
-    if let Some(ws) = ws {
-        let b = Path::new(&ws).join(crate::data::backup_files::DRIVE_FOLDER);
-        if b.exists() {
-            remove(&b, &mut out);
+    // The headless engine has no Directory or working space.
+    #[cfg(feature = "app")]
+    {
+        let ws = crate::data::util::working_space(&data_dir.join("directory"));
+        if let Some(ws) = ws {
+            let b = Path::new(&ws).join(crate::data::backup_files::DRIVE_FOLDER);
+            if b.exists() {
+                remove(&b, &mut out);
+            }
         }
     }
     for d in ERASED_DIRS {

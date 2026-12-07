@@ -619,7 +619,7 @@ mod tests {
     #[test]
     fn pulls_folds_identifies_and_signals() {
         let Some(kit) = Kit::start() else { return };
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             let (ws, _) = workspace(&kit, "site").await;
             let site = kit
                 .owner(
@@ -695,7 +695,7 @@ mod tests {
     #[test]
     fn a_refused_site_key_is_noted_on_the_site() {
         let Some(kit) = Kit::start() else { return };
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             let (ws, _) = workspace(&kit, "site403").await;
             let site = kit.owner("insert into public.workspace_sites (workspace_id, name, domains) values ($1::uuid, 'Other', array['o.test']) returning id::text", &[json!(ws)]).await[0]["id"]
                 .as_str()

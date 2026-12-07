@@ -495,7 +495,7 @@ impl Lan {
 
     fn serve_one(&self, stream: TcpStream) {
         let Some((_method, path, body)) = read_request(&stream) else { return };
-        let (status, text) = tauri::async_runtime::block_on(self.handle(&path, &String::from_utf8_lossy(&body)));
+        let (status, text) = crate::rt::block_on(self.handle(&path, &String::from_utf8_lossy(&body)));
         write_response(stream, status, &text);
     }
 }
@@ -570,7 +570,7 @@ mod tests {
     #[test]
     fn two_macs_find_each_other_and_sync_both_ways() {
         let Some(m) = Macs::start_with(3, "create table public.notes (id int primary key, body text, tags text[], meta jsonb)") else { return };
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             let team = crypto::new_team("aaaa000000000001", "Y29ubmVjdGlvbnM=", "u", None);
             let net = MemoryNetwork::default();
             let mut lans = Vec::new();

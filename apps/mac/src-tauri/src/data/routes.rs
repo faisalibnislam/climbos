@@ -154,7 +154,7 @@ pub async fn run_with(env: &Arc<DataEnv>, kind: &str, payload: &Value, attempts:
     let flag = Arc::new(AtomicBool::new(abort.is_aborted()));
     let watch = {
         let (a, j) = (flag.clone(), abort.clone());
-        tauri::async_runtime::spawn(async move {
+        crate::rt::spawn(async move {
             j.aborted().await;
             a.store(true, Ordering::SeqCst);
         })

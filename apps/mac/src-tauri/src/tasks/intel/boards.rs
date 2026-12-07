@@ -971,7 +971,7 @@ mod tests {
     #[test]
     fn reads_remote_ok_once_and_usajobs_per_agency() {
         let Some(kit) = Kit::start() else { return };
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             let (ws, _) = workspace(&kit, "boards").await;
             let acme = kit.owner("insert into public.companies (workspace_id, name, domain, hiring) values ($1::uuid, 'Acme Robotics Inc', 'acmerobotics.com', '{\"titles\": [\"Account Executive\"]}') returning id::text", &[json!(ws)]).await[0]["id"].as_str().unwrap().to_string();
             let irs = kit.owner("insert into public.companies (workspace_id, name, domain) values ($1::uuid, 'Internal Revenue Service', 'irs.gov') returning id::text", &[json!(ws)]).await[0]["id"].as_str().unwrap().to_string();
@@ -1029,7 +1029,7 @@ mod tests {
     #[test]
     fn a_refused_usajobs_key_stops_the_run() {
         let Some(kit) = Kit::start() else { return };
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             let (ws, _) = workspace(&kit, "boards2").await;
             for (n, d) in [("Internal Revenue Service", "irs.gov"), ("Department of Veterans Affairs", "va.gov")] {
                 kit.owner("insert into public.companies (workspace_id, name, domain) values ($1::uuid, $2, $3)", &[json!(ws), json!(n), json!(d)]).await;

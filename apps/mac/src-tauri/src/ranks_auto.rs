@@ -185,7 +185,7 @@ impl Env for AppEnv {
         }
         SWITCH_STALE.store(false, Ordering::SeqCst);
         let read = crate::query::app_db().ok().and_then(|db| {
-            tauri::async_runtime::block_on(async move { crate::query::rows(db.as_ref(), "select value from public.platform_settings where key = $1", vec![json!(SWITCH)]).await.ok() })
+            crate::rt::block_on(async move { crate::query::rows(db.as_ref(), "select value from public.platform_settings where key = $1", vec![json!(SWITCH)]).await.ok() })
         });
         let on = read.map(|rows| crate::query::first(&rows, "value") != json!(false));
         *c = (on.or(c.0), Some(Instant::now()));

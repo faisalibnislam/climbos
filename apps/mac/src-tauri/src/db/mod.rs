@@ -31,7 +31,7 @@ use deadpool_postgres::{Manager, ManagerConfig, Object, Pool, RecyclingMethod};
 use futures_util::{pin_mut, TryStreamExt};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
-use tauri::AppHandle;
+use crate::AppHandle;
 use tokio::sync::{broadcast, Mutex};
 use tokio_postgres::types::ToSql;
 use tokio_postgres::{NoTls, SimpleQueryMessage, Statement};
@@ -658,7 +658,7 @@ impl Service {
     }
 
     fn start_idle_reaper(self: Arc<Self>) {
-        tauri::async_runtime::spawn(async move {
+        crate::rt::spawn(async move {
             loop {
                 tokio::time::sleep(Duration::from_secs(5)).await;
                 self.pool.retain(|_, m| !retire(m.age(), m.last_used()));
@@ -688,7 +688,7 @@ impl Service {
         let connect = move |svc: Arc<Service>, _app: Option<AppHandle>, target: Target| async move {
             let (client, mut conn) = target.config("climbos-listen").connect(NoTls).await?;
             let tx = svc.notify.clone();
-            let handle = tauri::async_runtime::spawn(async move {
+            let handle = crate::rt::spawn(async move {
                 let stream = futures_util::stream::poll_fn(move |cx| conn.poll_message(cx));
                 pin_mut!(stream);
                 while let Ok(Some(msg)) = stream.try_next().await {
@@ -704,7 +704,7 @@ impl Service {
             Ok::<_, DbError>(handle)
         };
         let first = connect(svc.clone(), app.clone(), target.clone()).await?;
-        tauri::async_runtime::spawn(async move {
+        crate::rt::spawn(async move {
             let mut handle = first;
             loop {
                 let _ = (&mut handle).await;
@@ -718,7 +718,7 @@ impl Service {
                         eprintln!("[db] notifications: couldn't reconnect: {e}");
                         tokio::time::sleep(Duration::from_secs(4)).await;
                         // Try again on the next turn with a finished handle.
-                        handle = tauri::async_runtime::spawn(async {});
+                        handle = crate::rt::spawn(async {});
                     }
                 }
             }

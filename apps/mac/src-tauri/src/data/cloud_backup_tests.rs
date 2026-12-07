@@ -146,7 +146,7 @@ fn the_newest_backup_goes_up_encrypted_once_a_day_and_the_owner_can_restore_it()
         Arc::new(e)
     };
     let a = env_with(ann.clone(), None);
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         let run = |env: Arc<super::DataEnv>, payload: serde_json::Value| async move {
             let id = super::jobs::queue_data_job(&env.pg, super::jobs::QueueOpts { kind: KIND, user_id: None, dataset_id: None, payload, detail: "Test".into(), audit: None }).await.unwrap().0;
             let task = upload_task(env.clone());

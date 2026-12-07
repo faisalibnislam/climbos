@@ -60,7 +60,7 @@ pub struct AccountCore {
     current: Mutex<Option<Identity>>,
     running: Mutex<Option<Arc<Notify>>>,
     signed_in: Notify,
-    checks: Mutex<Option<tauri::async_runtime::JoinHandle<()>>>,
+    checks: Mutex<Option<crate::rt::JoinHandle<()>>>,
 }
 
 impl AccountCore {
@@ -115,7 +115,7 @@ impl AccountCore {
     pub fn start_checks(self: &Arc<Self>, every: Duration) {
         self.stop_checks();
         let me = Arc::downgrade(self);
-        let h = tauri::async_runtime::spawn(async move {
+        let h = crate::rt::spawn(async move {
             loop {
                 tokio::time::sleep(every).await;
                 let Some(me) = me.upgrade() else { return };
@@ -233,7 +233,7 @@ impl AccountCore {
             *r = Some(cancel.clone());
         }
         let me = self.clone();
-        tauri::async_runtime::spawn(async move {
+        crate::rt::spawn(async move {
             me.run(cancel).await;
             *me.running.lock().unwrap_or_else(|e| e.into_inner()) = None;
         });
@@ -425,7 +425,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_member_joins_the_team_the_service_hands_out() {
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             let host = FakeHost::new(None, ok("member", Some("t1")));
             let a = AccountCore::new(service(), host.clone(), None);
             a.run(Arc::new(Notify::new())).await;
@@ -439,7 +439,7 @@ pub(crate) mod tests {
 
     #[test]
     fn the_owners_first_mac_starts_the_team_and_others_are_refused_without_one() {
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             let host = FakeHost::new(None, ok("owner", None));
             let a = AccountCore::new(service(), host.clone(), None);
             a.run(Arc::new(Notify::new())).await;
@@ -461,7 +461,7 @@ pub(crate) mod tests {
 
     #[test]
     fn not_invited_cancelled_and_offline_return_to_the_sign_in_screen() {
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             let host = FakeHost::new(None, Ok(Redeemed::NotInvited { email: "x@y.z".into() }));
             AccountCore::new(service(), host.clone(), None).run(Arc::new(Notify::new())).await;
             assert_eq!(host.last().not_invited.as_deref(), Some("x@y.z"));
@@ -476,7 +476,7 @@ pub(crate) mod tests {
 
     #[test]
     fn sign_out_forgets_the_identity_and_a_launch_check_offline_keeps_it() {
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             let id = Identity { email: "me@example.com".into(), name: None, role: "owner".into(), session: "s".into(), signed_in_at: "x".into() };
             let host = FakeHost::new(Some("t"), ok("owner", None));
             let a = AccountCore::new(service(), host.clone(), Some(id.clone()));

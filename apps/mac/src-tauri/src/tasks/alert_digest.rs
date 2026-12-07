@@ -194,7 +194,7 @@ mod tests {
     #[test]
     fn off_without_the_sender_and_quiet_with_nothing_due() {
         let Some(kit) = Kit::start() else { return };
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             let http = FakeHttp::status(200);
             let (ctx, log) = kit.ctx("alert_digest", http.clone(), &[]);
             alert_digest(ctx, Value::Null).await.unwrap();

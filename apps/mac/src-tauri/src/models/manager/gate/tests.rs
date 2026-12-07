@@ -37,7 +37,7 @@ fn clock() -> Arc<dyn Fn() -> f64 + Send + Sync> {
 }
 
 fn block<T>(f: impl std::future::Future<Output = T>) -> T {
-    tauri::async_runtime::block_on(f)
+    crate::rt::block_on(f)
 }
 
 #[test]

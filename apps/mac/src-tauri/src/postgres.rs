@@ -23,8 +23,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
+#[cfg(feature = "app")]
 use serde_json::json;
-use tauri::{AppHandle, Emitter, Manager};
+#[cfg(feature = "app")]
+use tauri::{Emitter, Manager};
+
+use crate::AppHandle;
 use tokio::sync::watch;
 use tokio_postgres::NoTls;
 
@@ -101,16 +105,30 @@ pub fn reset_stopping() {
 }
 
 /// The bundled programs: `CLIMBOS_PG_BIN`, the app's resources, or (development) src-tauri/postgres/bin.
+#[cfg(feature = "app")]
 pub fn bin_dir(app: &AppHandle) -> Option<PathBuf> {
+    find_bin(app.path().resource_dir().ok())
+}
+
+/// `CLIMBOS_PG_BIN`, else `<resources>/postgres/bin`, else (development) src-tauri/postgres/bin: the first that has
+/// `postgres` and `initdb`.
+pub fn find_bin(resources: Option<PathBuf>) -> Option<PathBuf> {
     let env = std::env::var_os("CLIMBOS_PG_BIN").filter(|v| !v.is_empty()).map(PathBuf::from);
-    let bundled = app.path().resource_dir().ok().map(|d| d.join("postgres").join("bin"));
+    let bundled = resources.map(|d| d.join("postgres").join("bin"));
     let dev = Some(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("postgres").join("bin"));
     [env, bundled, dev].into_iter().flatten().find(|d| d.join("postgres").is_file() && d.join("initdb").is_file())
 }
 
+#[cfg(feature = "app")]
 pub fn migrations_dir(app: &AppHandle) -> PathBuf {
-    let bundled = app.path().resource_dir().map(|d| d.join("migrations")).ok().filter(|p| p.is_dir());
-    bundled.unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../supabase/migrations"))
+    find_migrations(app.path().resource_dir().ok())
+}
+
+/// `CLIMBOS_MIGRATIONS_DIR`, else `<resources>/migrations`, else (development) the repository's supabase/migrations.
+pub fn find_migrations(resources: Option<PathBuf>) -> PathBuf {
+    let env = std::env::var_os("CLIMBOS_MIGRATIONS_DIR").filter(|v| !v.is_empty()).map(PathBuf::from).filter(|p| p.is_dir());
+    let bundled = resources.map(|d| d.join("migrations")).filter(|p| p.is_dir());
+    env.or(bundled).unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../supabase/migrations"))
 }
 
 /// The cluster folder in a data folder.
@@ -374,7 +392,7 @@ pub async fn start_server(data: &Path, bin: &Path, cluster: &Path, socket: &Path
     let t0 = Instant::now();
     loop {
         if let Ok((client, conn)) = owner.config("climbos-start").connect(NoTls).await {
-            tauri::async_runtime::spawn(conn);
+            crate::rt::spawn(conn);
             drop(client);
             return Ok(());
         }
@@ -395,7 +413,7 @@ pub async fn start_server(data: &Path, bin: &Path, cluster: &Path, socket: &Path
 pub async fn owner_client(socket: &Path, database: &str) -> Result<tokio_postgres::Client, String> {
     let t = Target { socket_dir: socket.to_path_buf(), port: PORT, database: database.into(), user: OWNER.into() };
     let (client, conn) = t.config("climbos-setup").connect(NoTls).await.map_err(|e| format!("Couldn't connect to the database: {e}"))?;
-    tauri::async_runtime::spawn(conn);
+    crate::rt::spawn(conn);
     Ok(client)
 }
 
@@ -446,7 +464,24 @@ pub async fn prepare(socket: &Path, migrations: &Path, mut on_step: impl FnMut(u
     Ok(())
 }
 
-fn launch(app: &AppHandle, step: &str, detail: &str, progress: Option<(u64, u64)>) {
+/// A launch step: (step, detail, progress).
+pub type LaunchFn = std::sync::Arc<dyn Fn(&str, &str, Option<(u64, u64)>) + Send + Sync>;
+
+/// Where the database's start-up gets its programs and migrations, and where it reports its steps: the app's launch
+/// screen ([`install`]), or the headless engine's log (engine.rs).
+pub struct Host {
+    /// The PostgreSQL programs (None: this copy has none).
+    pub bin: Option<PathBuf>,
+    pub migrations: PathBuf,
+    pub launch: LaunchFn,
+    /// The start failed: the message people see.
+    pub failed: std::sync::Arc<dyn Fn(&str) + Send + Sync>,
+    /// The app, for the database service's listener (None in the engine).
+    pub app: Option<AppHandle>,
+}
+
+#[cfg(feature = "app")]
+fn launch_step(app: &AppHandle, step: &str, detail: &str, progress: Option<(u64, u64)>) {
     let mut line = json!({ "event": "launch", "step": step, "detail": detail });
     if let Some((done, total)) = progress {
         line["done"] = json!(done);
@@ -458,44 +493,59 @@ fn launch(app: &AppHandle, step: &str, detail: &str, progress: Option<(u64, u64)
 
 /// Starts the database off the main thread (moving PGlite's data first, once), then runs `then` (lib.rs: the runtime,
 /// the job runner and the models manager) once it's ready. A failure shows on the launch screen.
+#[cfg(feature = "app")]
 pub fn install(app: &AppHandle, data: PathBuf, then: impl FnOnce(&AppHandle) + Send + 'static) {
+    let (a1, a2, a3) = (app.clone(), app.clone(), app.clone());
+    let host = Host {
+        bin: bin_dir(app),
+        migrations: migrations_dir(app),
+        launch: std::sync::Arc::new(move |step, detail, progress| launch_step(&a1, step, detail, progress)),
+        failed: std::sync::Arc::new(move |message| {
+            launch_step(&a2, "opening_workspace", message, None);
+            let _ = a2.emit("engine", json!({ "event": "error", "message": message }).to_string());
+        }),
+        app: Some(app.clone()),
+    };
+    start(data, host, move || then(&a3));
+}
+
+/// Starts the database on a thread of its own and runs `then` once it's ready (the app's [`install`]; the engine).
+pub fn start(data: PathBuf, host: Host, then: impl FnOnce() + Send + 'static) {
     let _ = TARGET.set(Target { socket_dir: socket_dir(&data), port: PORT, database: DATABASE.into(), user: APP_ROLE.into() });
-    let handle = app.clone();
     std::thread::spawn(move || {
-        let app = handle;
         let t0 = Instant::now();
-        let result = tauri::async_runtime::block_on(open(&app, &data));
+        let result = crate::rt::block_on(open(&host, &data));
         crate::perf::mark("database");
         match result {
             Ok(()) => {
                 eprintln!("[postgres] ready in {} ms", t0.elapsed().as_millis());
                 set_status(Status::Ready);
-                then(&app);
+                then();
             }
             Err(why) => {
                 eprintln!("[postgres] couldn't start: {why}");
-                launch(&app, "opening_workspace", &format!("The database couldn't start: {why}"), None);
-                let _ = app.emit("engine", json!({ "event": "error", "message": format!("The database couldn't start: {why}") }).to_string());
+                (host.failed)(&format!("The database couldn't start: {why}"));
                 set_status(Status::Failed(why));
             }
         }
     });
 }
 
-async fn open(app: &AppHandle, data: &Path) -> Result<(), String> {
+async fn open(host: &Host, data: &Path) -> Result<(), String> {
     let cluster = cluster_dir(data);
     let socket = socket_dir(data);
     let _ = TARGET.set(Target { socket_dir: socket.clone(), port: PORT, database: DATABASE.into(), user: APP_ROLE.into() });
     let has_native = cluster.join("PG_VERSION").is_file();
-    let Some(bin) = bin_dir(app) else {
+    let Some(bin) = host.bin.clone() else {
         return Err("This copy of climbOS doesn't include PostgreSQL.".into());
     };
+    let launch = |step: &str, detail: &str, progress: Option<(u64, u64)>| (host.launch)(step, detail, progress);
     set_status(Status::Starting("Opening your database".into()));
 
     // This Mac's person was removed from the team (a signed notice, sync/rotation.rs): erase the team's data before
     // the database opens, then start like a new install.
     let has_native = if crate::sync::wipe::pending(data) {
-        launch(app, "opening_workspace", "Erasing your former team's data on this Mac", None);
+        launch("opening_workspace", "Erasing your former team's data on this Mac", None);
         stop_leftover(&bin, &cluster, &socket);
         crate::sync::wipe::run_pending(data);
         cluster.join("PG_VERSION").is_file()
@@ -505,14 +555,14 @@ async fn open(app: &AppHandle, data: &Path) -> Result<(), String> {
 
     if !has_native {
         if crate::postgres_move::needed(data) {
-            let app2 = app.clone();
+            let on_launch = host.launch.clone();
             crate::postgres_move::run(data, &bin, &socket, move |detail, progress| {
                 set_status(Status::Starting(detail.to_string()));
-                launch(&app2, "opening_workspace", detail, progress);
+                on_launch("opening_workspace", detail, progress);
             })
             .await?;
         } else {
-            launch(app, "opening_workspace", "Creating your database", None);
+            launch("opening_workspace", "Creating your database", None);
             init_cluster(&bin, &cluster)?;
         }
     }
@@ -520,7 +570,7 @@ async fn open(app: &AppHandle, data: &Path) -> Result<(), String> {
     write_config(&cluster, &socket).map_err(|e| format!("Couldn't write the database settings: {e}"))?;
     let recovering = cluster_state(&bin, &cluster).is_some_and(|s| s.contains("production") || s.contains("recovery"));
     if recovering {
-        launch(app, "opening_workspace", "Opening your database after climbOS stopped unexpectedly", None);
+        launch("opening_workspace", "Opening your database after climbOS stopped unexpectedly", None);
     }
     let mut told = false;
     start_server(data, &bin, &cluster, &socket, OWNER, |waited| {
@@ -528,20 +578,19 @@ async fn open(app: &AppHandle, data: &Path) -> Result<(), String> {
             told = true;
             let detail = if recovering { "Recovering changes from your last session" } else { "Opening your database" };
             set_status(Status::Starting(detail.into()));
-            launch(app, "opening_workspace", detail, None);
+            launch("opening_workspace", detail, None);
         }
     })
     .await?;
 
-    let migrations = migrations_dir(app);
-    prepare(&socket, &migrations, |done, total, name| {
+    prepare(&socket, &host.migrations, |done, total, name| {
         let detail = if name.is_empty() { "Database up to date".to_string() } else { format!("Updating your database · {}", name.trim_end_matches(".sql")) };
-        launch(app, "updating_database", &detail, Some((done as u64, total as u64)));
+        launch("updating_database", &detail, Some((done as u64, total as u64)));
     })
     .await?;
 
     let target = Target { socket_dir: socket, port: PORT, database: DATABASE.into(), user: APP_ROLE.into() };
-    db::open(Some(app.clone()), target, POOL_MAX).await.map_err(|e| e.message)?;
+    db::open(host.app.clone(), target, POOL_MAX).await.map_err(|e| e.message)?;
     Ok(())
 }
 
@@ -668,7 +717,7 @@ mod tests {
         init_cluster(&bin, &cluster).unwrap();
         write_config(&cluster, &socket).unwrap();
         let migrations = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../supabase/migrations");
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             start_server(&data, &bin, &cluster, &socket, OWNER, |_| {}).await.unwrap();
             let mut steps = 0;
             prepare(&socket, &migrations, |_, _, _| steps += 1).await.unwrap();
@@ -745,7 +794,7 @@ mod restart_tests {
         let bin = bin().unwrap();
         let (cluster, socket) = (cluster_dir(&data), socket_dir(&data));
         write_config(&cluster, &socket).unwrap();
-        tauri::async_runtime::block_on(start_server(&data, &bin, &cluster, &socket, OWNER, |_| {})).unwrap();
+        crate::rt::block_on(start_server(&data, &bin, &cluster, &socket, OWNER, |_| {})).unwrap();
         on_terminate(|| {
             shutdown(Duration::from_secs(10));
             std::process::exit(0);
@@ -785,7 +834,7 @@ mod restart_tests {
 
     fn start_and_check(data: &Path, bin: &Path, cluster: &Path, socket: &Path) {
         write_config(cluster, socket).unwrap();
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             start_server(data, bin, cluster, socket, OWNER, |_| {}).await.expect("the next start recovers");
             let c = owner_client(socket, "postgres").await.unwrap();
             assert_eq!(c.query_one("select 1", &[]).await.unwrap().get::<_, i32>(0), 1);

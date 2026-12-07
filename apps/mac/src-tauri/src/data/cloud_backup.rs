@@ -796,7 +796,7 @@ pub async fn call(env: &Arc<DataEnv>, name: &str, args: Value, caller: &Caller) 
             }
             set_fetch(env, json!({ "state": "running", "name": copy, "stage": "Starting", "detail": "Starting the download", "percent": 0 }));
             let e = env.clone();
-            tauri::async_runtime::spawn(async move {
+            crate::rt::spawn(async move {
                 let r = fetch(e.clone(), copy.clone(), size).await;
                 match r {
                     Ok(meta) => {

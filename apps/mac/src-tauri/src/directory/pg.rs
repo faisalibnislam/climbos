@@ -56,7 +56,7 @@ pub struct Pg {
 }
 
 fn block<F: std::future::Future>(f: F) -> F::Output {
-    tauri::async_runtime::block_on(f)
+    crate::rt::block_on(f)
 }
 
 /// wire.ts tags to plain values: {"$date": iso} -> iso, {"$bigint": "n"} -> n (a number when it fits), {"$bytes": b} -> b.

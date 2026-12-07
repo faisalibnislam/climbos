@@ -96,7 +96,7 @@ mod tests {
     #[test]
     fn google_sync_fails_with_the_reason_and_leads_import_checks_its_batch() {
         let Some(kit) = Kit::start() else { return };
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             let (ws, user) = workspace(&kit, "requests").await;
             let (ctx, log) = kit.ctx("google_sync", FakeHttp::status(500), &[]);
             let (id, payload) = queue(&kit, &ws, &user, "google_sync", json!({})).await;

@@ -743,7 +743,7 @@ mod tests {
     fn two_macs_sync_through_the_relay_and_share_one_lease() {
         let Some(m) = Macs::start_with(2, "create table public.sync_companies (id int primary key, name text not null, notes text)") else { return };
         let relay = FakeRelay::start();
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             let team = crypto::new_team("aaaa000000000001", "c", "u", None);
             let mut clouds = Vec::new();
             for (i, id) in ["aaaa000000000001", "bbbb000000000002"].iter().enumerate() {
@@ -792,7 +792,7 @@ mod tests {
     #[test]
     fn a_relay_out_of_reach_is_said_plainly() {
         let Some(m) = Macs::start(1) else { return };
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             let c = m.services[0].client().await.unwrap();
             store::install(&c, "aaaa000000000001").await.unwrap();
             let team = crypto::new_team("aaaa000000000001", "c", "u", None);
@@ -808,7 +808,7 @@ mod tests {
     #[test]
     fn pairing_offers_are_taken_once() {
         let relay = FakeRelay::start();
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             let mut shared = Map::new();
             shared.insert("teamId".into(), json!("t"));
             offer_pairing(&relay.url, "ab12-cd34", now_ms() + 60_000, &shared).await.unwrap();

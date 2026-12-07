@@ -403,7 +403,7 @@ impl Runner {
         self.state().started_at = Instant::now();
         let me = self.clone();
         let mut notes = self.db.subscribe();
-        tauri::async_runtime::spawn(async move {
+        crate::rt::spawn(async move {
             while let Ok((channel, _)) = notes.recv().await {
                 if me.stopped.load(Ordering::SeqCst) {
                     break;
@@ -414,10 +414,10 @@ impl Runner {
             }
         });
         let me = self.clone();
-        tauri::async_runtime::spawn(async move { me.run_loop().await });
+        crate::rt::spawn(async move { me.run_loop().await });
         if !self.cron.is_empty() {
             let me = self.clone();
-            tauri::async_runtime::spawn(async move { me.cron_loop().await });
+            crate::rt::spawn(async move { me.cron_loop().await });
         }
         Ok(())
     }
@@ -441,6 +441,11 @@ impl Runner {
     pub fn resume(&self) {
         self.paused.store(false, Ordering::SeqCst);
         self.wake.notify_one();
+    }
+
+    /// Whether pause() holds it (the cloud engine pauses it while another device holds the sending lease).
+    pub fn is_paused(&self) -> bool {
+        self.paused.load(Ordering::SeqCst)
     }
 
     fn may_start(&self) -> bool {
@@ -506,6 +511,7 @@ impl Runner {
     /// Whether a job of a full-speed kind (activity::PERSON_STARTED_KINDS) holds full speed. A Directory AI clean-up
     /// queued after an import (nobody asked for it) goes at this Mac's Background work pace instead (bgwork.rs),
     /// unless the setting is High priority.
+    #[cfg(feature = "app")]
     async fn full_speed(&self, kind: &str, payload: &Value) -> bool {
         if kind != "directory_ai_clean" || crate::bgwork::mode() == crate::bgwork::Mode::High {
             return true;
@@ -523,14 +529,16 @@ impl Runner {
         self.state().running.insert(id, Running { kind: kind.clone(), queue: job.queue.clone(), abort: abort.clone(), done: done_rx, detached: detached.clone() });
         let me = self.clone();
         let task = self.registry.tasks.get(&kind).cloned();
+        #[cfg(feature = "app")]
         let payload = job.payload.clone();
-        tauri::async_runtime::spawn(async move {
+        crate::rt::spawn(async move {
             let t0 = Instant::now();
             // Work the person started keeps macOS from napping the app until it ends (crate::activity).
             let awake = crate::activity::Activity::for_job(&kind);
             // And runs at full speed while it lasts, even while the Mac is in use (boost::BoostGovernor::started).
             // A background AI clean-up holds the governor plainly instead: boost when the Mac is idle and plugged in,
             // everyday limits otherwise (its model work is paced by bgwork.rs).
+            #[cfg(feature = "app")]
             let full = if crate::activity::keeps_awake(&kind) {
                 let g = climbos_directory::boost::governor();
                 Some(if me.full_speed(&kind, &payload).await { g.started() } else { climbos_directory::boost::BoostSource::hold(g) })
@@ -539,13 +547,15 @@ impl Runner {
             };
             let out = match task {
                 // Its own task, so a panic is a failed run rather than a stuck one.
-                Some(f) => match tauri::async_runtime::spawn(f(job)).await {
+                Some(f) => match crate::rt::spawn(f(job)).await {
                     Ok(r) => r,
                     Err(_) => Err("The task stopped unexpectedly.".to_string()),
                 },
                 None => Err(format!("No task named {kind}")),
             };
+            #[cfg(feature = "app")]
             drop(full);
+
             drop(awake);
             // Let go after a cancel: the job was handed back; a late finish mustn't touch it.
             if !detached.load(Ordering::SeqCst) {
@@ -688,6 +698,7 @@ pub fn start_app_runner() {
         on_gave_up: Arc::new(|kind, attempts, error| {
             log(&format!("job gave up {{\"task\":\"{kind}\",\"attempts\":{attempts},\"error\":{}}}", json!(error)));
             // Jobs that used up their attempts go to error tracking, as the engine's did (native-models slice).
+            #[cfg(feature = "app")]
             crate::error_tracking::report_problem(error, &[("task", kind.to_string()), ("attempts", attempts.to_string())]);
         }),
         ..RunnerOptions::default()
@@ -696,7 +707,7 @@ pub fn start_app_runner() {
     if APP_RUNNER.set(runner.clone()).is_err() {
         return;
     }
-    tauri::async_runtime::spawn(async move {
+    crate::rt::spawn(async move {
         match runner.start().await {
             Ok(()) => log(&format!("started with {} kinds", runner.registry.tasks.len())),
             Err(e) => log(&format!("couldn't start: {e}")),
@@ -711,7 +722,7 @@ pub fn app_runner() -> Option<Arc<Runner>> {
 /// Quitting: stop the app's runner, waiting up to `grace` for runs to stop.
 pub fn stop_app_runner(grace: Duration) {
     if let Some(r) = APP_RUNNER.get() {
-        tauri::async_runtime::block_on(r.stop(grace));
+        crate::rt::block_on(r.stop(grace));
     }
 }
 

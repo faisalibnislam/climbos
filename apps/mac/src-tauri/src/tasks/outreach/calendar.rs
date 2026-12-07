@@ -281,7 +281,7 @@ mod tests {
     #[test]
     fn reads_pages_and_marks_meeting_booked_once() {
         let Some(kit) = Kit::start() else { return };
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             let (ws, _) = workspace(&kit, "calendar").await;
             let ada = kit.owner("insert into public.contacts (workspace_id, full_name, email, kind) values ($1::uuid, 'Ada', 'ada@example.com', 'business') returning id::text", &[json!(ws)]).await[0]["id"].as_str().unwrap().to_string();
             let bea = kit.owner("insert into public.contacts (workspace_id, full_name, email, other_emails, kind) values ($1::uuid, 'Bea', 'bea@work.test', array['bea@home.test'], 'business') returning id::text", &[json!(ws)]).await[0]["id"].as_str().unwrap().to_string();

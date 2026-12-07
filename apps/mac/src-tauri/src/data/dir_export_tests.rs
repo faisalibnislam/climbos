@@ -122,7 +122,7 @@ fn directory_export_every_format_privacy_limits_and_jobs() {
     write_sources(&t, DS_A, &a);
     write_sources(&t, DS_B, &(0..5).map(|i| (100 + i, format!("b{i}@data.io"), String::new(), "US")).collect::<Vec<_>>());
     write_companies(&t);
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         // a4 suppressed, the spam.example domain too, and a5 erased (still waiting to leave the files).
         t.rpc("climbos_data_suppression_add", json!({ "value": "a4@data.io" })).await;
         t.rpc("climbos_data_suppression_add", json!({ "value": "spam.example" })).await;

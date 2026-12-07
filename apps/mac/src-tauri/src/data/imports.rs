@@ -671,7 +671,7 @@ async fn apply_dataset(env: &DataEnv, ctx: &Arc<Ctx>, d: &mut Duck, ds: &Dataset
         let child = cp.get("child_job").and_then(Value::as_str).unwrap_or("").to_string();
         let mirror = {
             let (pg, ctx, child) = (pg.clone(), ctx.clone(), child.clone());
-            tauri::async_runtime::spawn(async move {
+            crate::rt::spawn(async move {
                 loop {
                     tokio::time::sleep(ctx.every).await;
                     if let Ok(Some(r)) = pg.one("select progress from public.directory_jobs where id = $1", vec![json!(child)]).await {

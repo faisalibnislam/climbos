@@ -188,7 +188,7 @@ mod tests {
     #[test]
     fn pulls_records_and_acknowledges_clicks() {
         let Some(kit) = Kit::start() else { return };
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             let (ws, _) = workspace(&kit, "clicks").await;
             let contact = kit.owner("insert into public.contacts (workspace_id, full_name, email, kind) values ($1::uuid, 'Ada', 'ada@example.com', 'business') returning id::text", &[json!(ws)]).await[0]["id"].as_str().unwrap().to_string();
             let mb = kit.owner("insert into public.outreach_mailboxes (workspace_id, provider, address, status, capabilities) values ($1::uuid, 'gmail', 'me@acme.test', 'active', array['send']) returning id::text", &[json!(ws)]).await[0]["id"].as_str().unwrap().to_string();
@@ -248,7 +248,7 @@ mod tests {
     #[test]
     fn an_older_relay_leaves_links_untracked() {
         let Some(kit) = Kit::start() else { return };
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             let secret = "o".repeat(40);
             let http = FakeHttp::new(|_| Ok(HttpResponse { status: 404, headers: vec![], body: b"{\"error\":\"Not found\"}".to_vec() }));
             let team = RelayTeam { team_id: "team-2".into(), team_key: "a2V5LWtleS1rZXkta2V5LWtleS1rZXkta2V5LWtleS0=".into(), unsubscribe_secret: secret.clone(), relay_url: "https://relay.example.test".into() };

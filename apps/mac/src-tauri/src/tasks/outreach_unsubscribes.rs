@@ -227,7 +227,7 @@ mod tests {
     #[test]
     fn applies_signed_unsubscribes_and_acknowledges() {
         let Some(kit) = Kit::start() else { return };
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             let (ws, _) = workspace(&kit, "unsubs").await;
             let contact = kit.owner("insert into public.contacts (workspace_id, full_name, email, consent, kind) values ($1::uuid, 'Ada', 'ada@example.com', 'opted_in', 'consumer') returning id::text", &[json!(ws)]).await[0]["id"].as_str().unwrap().to_string();
             let secret = "s".repeat(40);

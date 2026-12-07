@@ -42,7 +42,7 @@ fn items_are_checked_against_the_tables_rules() {
 #[test]
 fn pulls_stores_tells_owners_and_admins_and_records_decisions() {
     let Some(kit) = Kit::start() else { return };
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         let (ws, owner) = workspace(&kit, "intake").await;
         let admin = kit.owner("insert into auth.users (id, email) values (gen_random_uuid(), 'admin@example.test') returning id::text", &[]).await[0]["id"].as_str().unwrap().to_string();
         let member = kit.owner("insert into auth.users (id, email) values (gen_random_uuid(), 'member@example.test') returning id::text", &[]).await[0]["id"].as_str().unwrap().to_string();
@@ -133,7 +133,7 @@ fn pulls_stores_tells_owners_and_admins_and_records_decisions() {
 #[test]
 fn another_teams_relay_and_an_unknown_team_store_nothing() {
     let Some(kit) = Kit::start() else { return };
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         let other = FakeHttp::new(|_| Ok(HttpResponse { status: 403, headers: vec![], body: br#"{"error":"Demo requests go to another team.","intake":false,"configured":false}"#.to_vec() }));
         let t = team();
         assert_eq!(pull(&*other, &kit.db(), &t, 10).await.unwrap(), PullOutcome::OtherTeam { tag: crate::sync::crypto::team_tag("team-1"), configured: false });

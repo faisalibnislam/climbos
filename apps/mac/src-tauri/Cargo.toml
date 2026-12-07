@@ -15,36 +15,36 @@ name = "climbos_mac_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
-tauri-build = { version = "2", features = [] }
+tauri-build = { version = "2", features = [], optional = true }
 
 [dependencies]
 # tray-icon: the menu bar icon (src/desktop/tray.rs); the crate is already in Cargo.lock.
-tauri = { version = "~2.12", features = ["tray-icon"] }
+tauri = { version = "~2.12", features = ["tray-icon"], optional = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 url = "2"
-tauri-plugin-dialog = "=2.8.4"
+tauri-plugin-dialog = { version = "=2.8.4", optional = true }
 # Tauri's official plugins (docs/mac-architecture-plan.md stage 1), pinned to the last releases that work with Tauri 2.12.
-tauri-plugin-autostart = "=2.7.0"
-tauri-plugin-fs = "=2.7.1"
-tauri-plugin-http = "=2.9.0"
-tauri-plugin-notification = "=2.8.1"
-tauri-plugin-opener = "=2.7.3"
-tauri-plugin-single-instance = "=2.5.5"
+tauri-plugin-autostart = { version = "=2.7.0", optional = true }
+tauri-plugin-fs = { version = "=2.7.1", optional = true }
+tauri-plugin-http = { version = "=2.9.0", optional = true }
+tauri-plugin-notification = { version = "=2.8.1", optional = true }
+tauri-plugin-opener = { version = "=2.7.3", optional = true }
+tauri-plugin-single-instance = { version = "=2.5.5", optional = true }
 # Updates (src/updates.rs): Sparkle on the Mac; Tauri's updater as the fallback (and for Windows later).
-tauri-plugin-updater = "=2.14.1"
+tauri-plugin-updater = { version = "=2.14.1", optional = true }
 # Finding teammates on the local network (src/mdns.rs), replacing the engine's bonjour-service.
 mdns-sd = "=0.22.0"
 # Local AI models for enrichment (src/models/, docs/mac-architecture-plan.md stage 2b): ONNX Runtime for the e5
 # embeddings and GLiNER, Hugging Face tokenizers for their vocabularies, model downloads with SHA-256 checks.
-ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "download-binaries", "tls-rustls", "copy-dylibs"] }
-tokenizers = { version = "=0.23.2", default-features = false, features = ["fancy-regex"] }
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "download-binaries", "tls-rustls", "copy-dylibs"], optional = true }
+tokenizers = { version = "=0.23.2", default-features = false, features = ["fancy-regex"], optional = true }
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls"] }
 sha2 = "0.10"
 # Int8 vectors to and from the engine for topic clusters (src/models/knn.rs).
 base64 = "0.22"
 # Value-vector stores for smart search (src/models/values.rs), mapped rather than read; already in the tree through Tantivy.
-memmap2 = "0.9"
+memmap2 = { version = "0.9", optional = true }
 regex = "1"
 # The updater's launch and daily checks (src/updates.rs); already in the tree through Tauri.
 tokio = { version = "1", features = ["time", "net", "sync", "rt", "macros"] }
@@ -110,21 +110,21 @@ unicode-segmentation = "1"
 # already in Cargo.lock (html5ever's), nothing new downloaded.
 markup5ever = "=0.40.0"
 # The Directory: DuckDB, imports, clean-up rules and the Tantivy index (directory/, stage 2).
-climbos-directory = { path = "directory" }
+climbos-directory = { path = "directory", optional = true }
 # Readers, sources and databases (src/directory/databases.rs): live MySQL/MariaDB imports, read only, over the
 # rustls and ring above (Postgres goes through tokio-postgres). MIT/Apache-2.0.
-mysql_async = { version = "=0.37.1", default-features = false, features = ["minimal-rust", "rustls-tls", "ring", "tls12"] }
+mysql_async = { version = "=0.37.1", default-features = false, features = ["minimal-rust", "rustls-tls", "ring", "tls12"], optional = true }
 # Import and the other jobs (src/directory/company_import.rs): People Data Labs' zip and gzip archives unpacked in
 # Rust instead of macOS ditto and Node's zlib (the version calamine already brings).
-zip = { version = "=9.9.0", default-features = false, features = ["deflate"] }
+zip = { version = "=9.9.0", default-features = false, features = ["deflate"], optional = true }
 # Admin › Directory › Export (src/data/dir_export.rs): Excel workbooks streamed in constant memory. The version the
 # directory crate's test writer already uses (in Cargo.lock), nothing new downloaded.
-rust_xlsxwriter = { version = "=0.103.0", default-features = false, features = ["constant_memory"] }
+rust_xlsxwriter = { version = "=0.103.0", default-features = false, features = ["constant_memory"], optional = true }
 # --- native-models slice (models manager, search, alerts, error tracking; docs/native-rust-plan.md section 3) ---
 # Error tracking (src/error_tracking.rs): the Sentry client (MIT), errors only. No built-in transport: reports go out
 # through the reqwest 0.12 already in the tree (sentry's own transport would add reqwest 0.13 and native-tls).
 # 0.49.6: 2026-11-16, at least two weeks old.
-sentry = { version = "=0.49.6", default-features = false, features = ["backtrace", "contexts", "panic"] }
+sentry = { version = "=0.49.6", default-features = false, features = ["backtrace", "contexts", "panic"], optional = true }
 # --- end native-models slice ---
 
 [target.'cfg(unix)'.dependencies]
@@ -133,24 +133,47 @@ libc = "0.2"
 # The page reader's request blocking on macOS (src/page_reader.rs, WKContentRuleList); the same crates wry already uses.
 [target.'cfg(target_os = "macos")'.dependencies]
 # llama.cpp with Metal for Qwen3 (src/models/llm.rs), JSON-schema grammars from llama.cpp's common library.
-llama-cpp-2 = { version = "=0.1.161", default-features = false, features = ["metal", "common"] }
-block2 = "0.6"
-objc2 = "0.6"
-objc2-foundation = { version = "0.3", features = ["NSString", "NSError", "NSUserDefaults"] }
-objc2-web-kit = { version = "0.3", features = ["block2", "WKContentRuleList", "WKContentRuleListStore", "WKPreferences", "WKUserContentController", "WKWebView", "WKWebViewConfiguration"] }
+llama-cpp-2 = { version = "=0.1.161", default-features = false, features = ["metal", "common"], optional = true }
+block2 = { version = "0.6", optional = true }
+objc2 = { version = "0.6", optional = true }
+objc2-foundation = { version = "0.3", features = ["NSString", "NSError", "NSUserDefaults"], optional = true }
+objc2-web-kit = { version = "0.3", features = ["block2", "WKContentRuleList", "WKContentRuleListStore", "WKPreferences", "WKUserContentController", "WKWebView", "WKWebViewConfiguration"], optional = true }
 # Readers, sources and databases (src/directory/secrets.rs): database passwords in the login Keychain, instead of
 # /usr/bin/security (the version already in the build). MIT/Apache-2.0.
 security-framework = "=3.7.0"
 # Core ML for the e5 embedder and GLiNER (src/models/mod.rs `open_session`). Only exposes ort::ep::CoreML: the prebuilt
 # ONNX Runtime for aarch64-apple-darwin is the "+coreml" build either way (no other macOS arm64 build exists).
-ort = { version = "=2.0.0-rc.15", default-features = false, features = ["coreml"] }
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["coreml"], optional = true }
 
 # The models over stdin/stdout without the app, for the quality gate (packages/leads/quality/evaluate.ts).
 # Never part of the app: built only with --features models-cli.
 [features]
+# The Mac app (the default): Tauri, the window and everything only it uses (the Directory, local AI models, the page
+# reader, updates). Without it the crate builds the headless cloud engine's parts only (`engine`).
+default = ["app"]
+app = [
+  "dep:tauri", "dep:tauri-build", "dep:tauri-plugin-dialog", "dep:tauri-plugin-autostart", "dep:tauri-plugin-fs",
+  "dep:tauri-plugin-http", "dep:tauri-plugin-notification", "dep:tauri-plugin-opener", "dep:tauri-plugin-single-instance",
+  "dep:tauri-plugin-updater", "dep:ort", "dep:tokenizers", "dep:memmap2", "dep:climbos-directory", "dep:mysql_async",
+  "dep:zip", "dep:rust_xlsxwriter", "dep:sentry", "dep:llama-cpp-2", "dep:block2", "dep:objc2", "dep:objc2-foundation",
+  "dep:objc2-web-kit",
+]
+# The headless cloud engine (src/bin/climbos-engine.rs, docs/cloud-engine.md): PostgreSQL, team sync, the sending
+# lease and the cloud kinds of the job runner, with no Tauri. Built with `--no-default-features --features engine`.
+engine = ["tokio/rt-multi-thread", "tokio/signal"]
 models-cli = []
 # The Rust gateway over stdin/stdout for the parity tests (src/bin/climbos-gateway.rs); never part of the app.
 gateway-cli = []
+
+[[bin]]
+name = "climbos-mac"
+path = "src/main.rs"
+required-features = ["app"]
+
+[[bin]]
+name = "climbos-engine"
+path = "src/bin/climbos-engine.rs"
+required-features = ["engine"]
 
 [[bin]]
 name = "climbos-models"

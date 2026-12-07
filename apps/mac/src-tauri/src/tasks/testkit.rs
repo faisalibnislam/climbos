@@ -33,7 +33,7 @@ impl Kit {
     /// None without a Postgres build (the test then skips, as the db tests do).
     pub fn start() -> Option<Kit> {
         let cluster = TempCluster::start()?;
-        let (app, owner) = tauri::async_runtime::block_on(async {
+        let (app, owner) = crate::rt::block_on(async {
             let app = cluster.service().await;
             let owner = crate::db::open_standalone(None, cluster.owner_target(), 2).await.expect("owner service");
             owner.exec(&jobs_schema(), None).await.expect("jobs schema");

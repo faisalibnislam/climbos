@@ -263,7 +263,7 @@ pub async fn call(env: &Arc<DataEnv>, name: &str, args: Value, caller: &Caller) 
             }
             let (me, r) = begin(env, caller, &Source::from_args(&a)?).await?;
             let e = env.clone();
-            tauri::async_runtime::spawn(async move {
+            crate::rt::spawn(async move {
                 let _ = execute(&e, &me, &r).await;
             });
             Ok(json!({ "started": true, "status": status(env) }))

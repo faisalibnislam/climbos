@@ -104,7 +104,7 @@ fn find_hiring_jobs_matches_the_typescript() {
         let boards: Vec<AtsBoard> = i["boards"].as_array().unwrap().iter().map(board).collect();
         let cache = RobotsCache::default();
         let o = HiringOpts { timeout_ms: None, now_ms: super::date_parse(i["now"].as_str().unwrap()), robots: &cache };
-        let r = tauri::async_runtime::block_on(find_hiring_jobs_with(&*http, &boards, &o));
+        let r = crate::rt::block_on(find_hiring_jobs_with(&*http, &boards, &o));
         let requests: Vec<Value> = http.requests().iter().map(|q| json!({ "method": q.method, "url": q.url })).collect();
         let got = match r {
             Ok(Some((summary, jobs))) => json!({ "out": { "summary": summary.to_json(), "jobs": jobs_json(&jobs) }, "requests": requests }),
@@ -180,7 +180,7 @@ fn polite_map_matches_the_typescript() {
             Box::pin(async {})
         });
         let stop_after = i["stopAfter"].as_u64().map(|n| n as usize);
-        let results = tauri::async_runtime::block_on(polite_map(
+        let results = crate::rt::block_on(polite_map(
             &items,
             |it: &(usize, String, bool)| {
                 started.fetch_add(1, Ordering::SeqCst);

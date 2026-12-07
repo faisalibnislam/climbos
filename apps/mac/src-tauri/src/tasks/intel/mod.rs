@@ -104,7 +104,7 @@ use std::cmp::Ordering;
 use std::sync::OnceLock;
 
 use regex::Regex;
-use serde_json::{json, Value};
+use serde_json::Value;
 
 /// JavaScript's whitespace (`\s`: WhiteSpace and LineTerminator), as a regex class body.
 pub const JS_WS: &str = r"\t\n\x0B\x0C\r \x{A0}\x{1680}\x{2000}-\x{200A}\x{2028}\x{2029}\x{202F}\x{205F}\x{3000}\x{FEFF}";
@@ -182,36 +182,8 @@ pub fn squash(s: &str) -> String {
 }
 
 /// `Math.round`: halves go up.
-pub fn round(x: f64) -> f64 {
-    if !x.is_finite() {
-        return x;
-    }
-    let f = x.floor();
-    if x - f >= 0.5 {
-        f + 1.0
-    } else {
-        f
-    }
-}
-
-pub fn round3(x: f64) -> f64 {
-    round(x * 1000.0) / 1000.0
-}
-
-pub fn round2(x: f64) -> f64 {
-    round(x * 100.0) / 100.0
-}
-
-/// A number as JSON.stringify writes it: whole numbers without a fraction, -0 as 0, NaN and infinities as null.
-pub fn jn(x: f64) -> Value {
-    if !x.is_finite() {
-        return Value::Null;
-    }
-    if x.fract() == 0.0 && x.abs() < 9_007_199_254_740_992.0 {
-        return json!(x as i64);
-    }
-    json!(x)
-}
+// Rounding and JSON numbers live in crate::jsnum (shared with the headless engine, which has no intel module).
+pub use crate::jsnum::{jn, round, round2, round3};
 
 pub fn jn_opt(x: Option<f64>) -> Value {
     x.map(jn).unwrap_or(Value::Null)
@@ -334,6 +306,7 @@ pub fn strings(v: &Value) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     #[test]
     fn javascript_numbers_and_dates() {

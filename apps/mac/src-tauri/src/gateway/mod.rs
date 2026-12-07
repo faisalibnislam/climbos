@@ -881,7 +881,7 @@ pub fn try_data_call(from: &str, meta: &str, body: &[u8]) -> Option<Vec<u8>> {
     let headers: Vec<(String, String)> = m.get("headers").and_then(|h| h.as_object()).map(|h| h.iter().filter_map(|(k, v)| v.as_str().map(|v| (k.to_ascii_lowercase(), v.to_string()))).collect()).unwrap_or_default();
     let service = m.get("service").and_then(|v| v.as_bool()) == Some(true) && from == "main";
     let body = body.to_vec();
-    tauri::async_runtime::block_on(async move {
+    crate::rt::block_on(async move {
         let g = instance().await?;
         // A page may ask for the service role only from the main window; everything else is the person signed in.
         let authorization = headers.iter().find(|(k, _)| k == "authorization").map(|(_, v)| v.clone());

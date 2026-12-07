@@ -96,7 +96,7 @@ pub fn start(app: &AppHandle, data: PathBuf) {
     });
     let _ = MANAGER.set(Arc::clone(&manager));
     let m = Arc::clone(&manager);
-    tauri::async_runtime::spawn(async move {
+    crate::rt::spawn(async move {
         m.load().await;
         m.start();
     });
@@ -219,7 +219,7 @@ pub fn note(params: &Value) -> Value {
         None => m.note_used(name),
     }
     if !SAVE_SOON.swap(true, std::sync::atomic::Ordering::SeqCst) {
-        tauri::async_runtime::spawn(async move {
+        crate::rt::spawn(async move {
             tokio::time::sleep(std::time::Duration::from_secs(60)).await;
             SAVE_SOON.store(false, std::sync::atomic::Ordering::SeqCst);
             m.save_if_dirty().await;

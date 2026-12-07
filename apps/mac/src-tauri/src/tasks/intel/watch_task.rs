@@ -358,7 +358,7 @@ mod tests {
     #[test]
     fn records_one_companys_watch_once() {
         let Some(kit) = Kit::start() else { return };
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             let (ws, _user) = workspace(&kit, "watch").await;
             kit.owner("insert into public.workspace_offers (workspace_id, name, problems, signals) values ($1::uuid, 'Website care', '{site maintenance}', '{GA4 setup}')", &[json!(ws)]).await;
             kit.owner("insert into public.intent_settings (workspace_id, keywords) values ($1::uuid, '{payroll}') on conflict (workspace_id) do update set keywords = excluded.keywords", &[json!(ws)]).await;
