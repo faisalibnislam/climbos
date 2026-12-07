@@ -1019,7 +1019,7 @@ Accounts: Supabase organisation climbOS (Free plan). Google Cloud project `climb
 
 ## Next steps
 
-- **Landing page (`claude/landing-revamp-8bab10`):** owner review of the desktop and mobile screenshots, then merge to `main` at a release (a push to main deploys climbos.app). After `native/1.5` reaches main the form posts to the relay; deploy the relay's demo-requests route first. Retake the Find screenshot once the Directory sample import works (below).
+- **Landing page (`claude/landing-revamp-8bab10`):** the owner approved it (2026-12-07); merge to `main` at the next release (a push to main deploys climbos.app). After `native/1.5` reaches main the form posts to the relay; deploy the relay's demo-requests route first. Retake the Find screenshot once the Directory sample import works (below).
 - **Directory import of a small sample file writes 0 people (seen 2026-12-07, debug build of main):** `CLIMBOS_DIRECTORY_CHECK` with a 420-row CSV (first/last name, job title, company, domain, email on `example.com` subdomains or `.example`) logs "reading and cleaning 420 rows", then "looking up new rows' keys 0 rows" and fails with `No files found ... directory/people/v1/**/*.parquet` on a fresh Directory. Either reserved test domains are dropped (then the error should say so) or a first import into an empty Directory breaks.
 - **Companies table:** at a 1280-point window the Contact column wraps a long domain one letter per line (`fennickandrowearchitects.example`). Break long values on word or allow overflow ellipsis.
 
@@ -1232,6 +1232,7 @@ Still to build:
 
 ## Change log
 
+- 2026-12-07 (claude/landing-revamp-8bab10): owner approved the landing page for the next release.
 - 2026-12-07 (claude/landing-revamp-8bab10): climbos.app landing page revamp: Request a demo is the only call to action, pricing and source links removed (`/pricing` → `/demo`), new copy and layout, real Mac app screenshots on a fictional sample workspace, progress bar on the demo form; demo form posting unchanged.
 - 2026-12-07: released 1.5.11 (build 21), a hotfix for 1.5.10 failing to start with "Couldn't set up team sync: deadlock detected" (the sync DDL ran on every launch while jobs wrote; now skipped when current via `climbos_sync.meta`, locks taken first with a 500 ms lock_timeout and retried). Signed, notarized, stapled; published to the appcast and tauri/latest.json. Rule from today: at most 3 agents at once (1 beside a release), `CARGO_BUILD_JOBS=4`; 12 parallel agents froze the Mac twice.
 - 2026-12-07: owner answered every open product decision (G1, G6, G10, G11, G17, G19, G26, G27, G32, G33, G34, G37, G38, G43, G46, CASA, visitor reveal); recorded in `docs/gaps-2026-12.md`.
