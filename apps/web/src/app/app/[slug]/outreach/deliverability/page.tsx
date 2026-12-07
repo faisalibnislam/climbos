@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import Link from "next/link";
 import { notFound } from "next/navigation";
-import { suggestedRecords, type DomainCheck } from "@climbos/outreach";
+import { blocklistExplanation, blocklistsFor, mailboxHealth, suggestedRecords, warmupStage, type BlocklistResult, type DomainCheck, type MailboxHealth } from "@climbos/outreach";
 import { Disclosure } from "@/components/ui/disclosure";
 import { Banner, EmptyState, PageBody, PageSkeleton, Section, Stat, StatGrid } from "@/components/ui/page";
-import { ButtonLink } from "@/components/ui";
+import { ButtonLink, Pill } from "@/components/ui";
 import { IconMail } from "@/components/icons";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
@@ -25,8 +26,23 @@ export default function Deliverability(props: Props) {
 // Where a tracking CNAME points: the relay (apps/relay, sync.climbos.app).
 const TRACKING_TARGET = "sync.climbos.app";
 
-type Domain = { domain: string; providers: string[]; checks: DomainCheck[]; blocklists: { id: string; name: string; target: string; result: "listed" | "clear" | "refused"; removal_url: string | null }[]; checked_at: string | null; tracking_host: string | null };
-type Mailbox = { id: string; address: string; provider: string; status: string; health_score: number | null; health: { band?: string; sent_7d?: number; bounces_7d?: number; complaints_7d?: number } };
+type Domain = { domain: string; providers: string[]; checks: DomainCheck[]; blocklists: BlocklistResult[]; checked_at: string | null; tracking_host: string | null };
+type Mailbox = {
+  id: string;
+  address: string;
+  provider: string;
+  status: string;
+  health_score: number | null;
+  health: { band?: string; sent_7d?: number; bounces_7d?: number; complaints_7d?: number };
+  daily_limit: number;
+  capabilities: string[];
+  warmup_enabled: boolean;
+  warmup_started_at: string | null;
+  warmup_slow: boolean;
+  warmup_target: number;
+};
+type WarmupNumbers = { available: boolean; can_modify?: boolean; partners?: number; sent_today?: number; inbox_14d: number; spam_14d: number };
+type Setup = { mailboxes: number; domains_checked: number; placement_providers: string[]; dmarc_seed: boolean; blocklists: string[]; warmup_on: boolean; warmup_mailboxes: number; warmup_domains: number };
 type Test = { id: string; mailbox_id: string; status: string; summary: { inbox?: number; promotions?: number; spam?: number; missing?: number; by_provider?: Record<string, { inbox: number; promotions: number; spam: number; missing: number }> }; created_at: string };
 type Dmarc = { domain: string; messages: number; aligned: number; failed: number; quarantined: number; rejected: number };
 type Overview = { daily: { day: string; sent: number; replies: number; bounces: number }[] };
@@ -46,12 +62,22 @@ async function Content({ params }: Props) {
   const since = daysAgo(30);
   const [domains, mailboxes, tests, dmarc, overview] = await Promise.all([
     supabase.from("outreach_domains").select("domain, providers, checks, blocklists, checked_at, tracking_host").eq("workspace_id", ws.id).order("domain"),
-    supabase.from("outreach_mailboxes").select("id, address, provider, status, health_score, health").eq("workspace_id", ws.id).order("address"),
+    supabase
+      .from("outreach_mailboxes")
+      .select("id, address, provider, status, health_score, health, daily_limit, capabilities, warmup_enabled, warmup_started_at, warmup_slow, warmup_target")
+      .eq("workspace_id", ws.id)
+      .order("address"),
     supabase.from("outreach_placement_tests").select("id, mailbox_id, status, summary, created_at").eq("workspace_id", ws.id).order("created_at", { ascending: false }).limit(20),
     supabase.from("outreach_dmarc_reports").select("domain, messages, aligned, failed, quarantined, rejected").eq("workspace_id", ws.id).gte("end_at", since),
     supabase.rpc("outreach_overview", { ws: ws.id }),
   ]);
   for (const r of [domains, mailboxes, tests, dmarc, overview]) if (r.error) throw new Error(r.error.message);
+  const [setupRes, ...warmupRes] = await Promise.all([
+    supabase.rpc("outreach_deliverability_setup", { ws: ws.id }),
+    ...((mailboxes.data ?? []) as Mailbox[]).map((m) => supabase.rpc("outreach_warmup_stats", { mailbox: m.id })),
+  ]);
+  if (setupRes.error) throw new Error(setupRes.error.message);
+  const setup = setupRes.data as Setup;
   const ds = (domains.data ?? []) as Domain[];
   const ms = (mailboxes.data ?? []) as Mailbox[];
   const ts = (tests.data ?? []) as Test[];
@@ -80,6 +106,31 @@ async function Content({ params }: Props) {
   const landed = done.reduce((s, t) => s + (t.summary.inbox ?? 0) + (t.summary.promotions ?? 0), 0);
   const copies = done.reduce((s, t) => s + (t.summary.inbox ?? 0) + (t.summary.promotions ?? 0) + (t.summary.spam ?? 0) + (t.summary.missing ?? 0), 0);
   const mailboxOf = new Map(ms.map((m) => [m.id, m.address]));
+  const now = new Date();
+  const domainOf = new Map(ds.map((d) => [d.domain, d]));
+  const rows = ms.map((m, i) => {
+    const w = (warmupRes[i]?.data ?? null) as WarmupNumbers | null;
+    const stage = warmupStage(
+      {
+        available: w?.available === true,
+        enabled: m.warmup_enabled,
+        canModify: w?.can_modify ?? m.capabilities.includes("modify"),
+        needsSignIn: m.status === "error",
+        partners: w?.partners ?? 0,
+        startedAt: m.warmup_started_at ? new Date(m.warmup_started_at) : null,
+        slow: m.warmup_slow,
+        target: m.warmup_target,
+        delivered14d: (w?.inbox_14d ?? 0) + (w?.spam_14d ?? 0),
+        spam14d: w?.spam_14d ?? 0,
+      },
+      now,
+    );
+    const d = domainOf.get(m.address.split("@")[1] ?? "");
+    const checked = d?.checked_at ? d : null;
+    const health = mailboxHealth({ address: m.address, needsSignIn: m.status === "error", warmup: stage, checks: checked?.checks ?? null, blocklists: checked ? blocklistsFor(m.address, checked.blocklists) : null });
+    return { m, stage, health, warmupToday: w?.sent_today ?? 0 };
+  });
+  const missing = setupSteps(setup, slug);
 
   return (
     <PageBody width="dashboard" className="flex flex-col gap-section">
@@ -89,6 +140,71 @@ async function Content({ params }: Props) {
         <Stat label="Spam complaints, 7 days" value={complaints.toLocaleString("en-GB")} delta={complaints ? { label: "Look into it", tone: "bad" } : undefined} />
         <Stat label="Replies, 7 days" value={replies.toLocaleString("en-GB")} sparkline={<Bars values={daily.map((d) => d.replies)} />} />
       </StatGrid>
+
+      {missing.length ? (
+        <Section title="Finish setting up" description="What deliverability results still need before they can show.">
+          <ul className="divide-y divide-line rounded-card border border-line bg-surface">
+            {missing.map((step) => (
+              <li key={step.key} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+                <p className="min-w-0 flex-1 text-ui">
+                  <span className="font-medium">{step.title}</span> <span className="text-fg-2">{step.body}</span>
+                </p>
+                {step.href && canEdit ? (
+                  <ButtonLink href={step.href} variant="secondary" size="sm">
+                    {step.action}
+                  </ButtonLink>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </Section>
+      ) : null}
+
+      <Section title="Mailbox health" description="Warm-up, daily limits, blocklists and domain checks for each mailbox, with what to do next.">
+        <div className="overflow-x-auto rounded-card border border-line">
+          <table className="w-full text-ui">
+            <thead className="bg-surface-2 text-meta text-fg-2">
+              <tr>
+                <th scope="col" className="px-4 py-2 text-left font-medium">Mailbox</th>
+                <th scope="col" className="px-4 py-2 text-left font-medium">Warm-up</th>
+                <th scope="col" className="hidden px-4 py-2 text-right font-medium md:table-cell">Daily limit</th>
+                <th scope="col" className="px-4 py-2 text-left font-medium">Blocklists</th>
+                <th scope="col" className="hidden px-4 py-2 text-left font-medium lg:table-cell">SPF, DKIM, DMARC</th>
+                <th scope="col" className="px-4 py-2 text-left font-medium">Next step</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line">
+              {rows.map(({ m, stage, health, warmupToday }) => (
+                <tr key={m.id} className="align-top">
+                  <td className="px-4 py-3 font-medium [overflow-wrap:anywhere]">{m.address}</td>
+                  <td className="px-4 py-3">
+                    <div className="flex flex-col items-start gap-1">
+                      <Pill tone={stage.tone}>{stage.label}</Pill>
+                      {stage.stage === "warming" || stage.stage === "ready" || stage.stage === "needs_attention" ? (
+                        <span className="text-meta text-fg-2">
+                          {stage.stage === "ready" ? "Warmed up" : `Day ${stage.day} of ${stage.of}`}, {warmupToday} of about {stage.planToday} today
+                        </span>
+                      ) : null}
+                    </div>
+                  </td>
+                  <td className="tnum hidden px-4 py-3 text-right md:table-cell">
+                    {m.daily_limit} <span className="text-fg-2">cold a day</span>
+                  </td>
+                  <td className="px-4 py-3">
+                    <BlocklistCell b={health.blocklist} />
+                  </td>
+                  <td className="hidden px-4 py-3 lg:table-cell">
+                    <AuthCell auth={health.auth} />
+                  </td>
+                  <td className="px-4 py-3 text-fg-2">
+                    {health.next.kind === "none" ? <span>{health.next.text}</span> : <NextStep slug={slug} mailbox={m.id} next={health.next} />}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Section>
 
       <Section
         title="Domain checks"
@@ -125,7 +241,7 @@ async function Content({ params }: Props) {
                         .filter((b) => b.result === "listed")
                         .map((b) => (
                           <p key={`${b.id}-${b.target}`}>
-                            <span className="font-medium">On {b.name}</span> <span className="text-fg-2">({b.target}).</span>{" "}
+                            <span className="text-fg-2">{blocklistExplanation(b)}</span>{" "}
                             {b.removal_url ? (
                               <a className="text-sage underline-offset-2 hover:underline" href={b.removal_url} target="_blank" rel="noreferrer">
                                 What to do
@@ -135,7 +251,12 @@ async function Content({ params }: Props) {
                         ))
                     ) : (
                       <p>
-                        <span className="font-medium">Blocklists:</span> <span className="text-fg-2">{d.blocklists.length ? "not on any blocklists we check." : "nothing to report."}</span>
+                        <span className="font-medium">Blocklists:</span> <span className="text-fg-2">
+                          {d.blocklists.length
+                            ? `not on ${[...new Set(d.blocklists.filter((b) => b.result === "clear").map((b) => b.name))].join(", ") || "any list that answered"}.`
+                            : "no free blocklist is switched on."}
+                          {d.blocklists.some((b) => b.result === "refused") ? ` ${[...new Set(d.blocklists.filter((b) => b.result === "refused").map((b) => b.name))].join(", ")} didn't answer, which often happens through public DNS servers.` : ""}
+                        </span>
                       </p>
                     )}
                   </div>
@@ -225,7 +346,7 @@ async function Content({ params }: Props) {
         {done.length ? <p className="text-meta text-fg-2">Most recent: {mailboxOf.get(done[0]!.mailbox_id) ?? "a mailbox"}, {dateTime(done[0]!.created_at)}.</p> : null}
       </Section>
 
-      <Section title="Mailboxes" description="Each mailbox's health over the last 7 days.">
+      <Section title="Sending, last 7 days" description="Each mailbox's health score, sends, bounces and complaints.">
         <div className="overflow-hidden rounded-card border border-line">
           <table className="w-full text-ui">
             <thead className="bg-surface-2 text-meta text-fg-2">
@@ -290,5 +411,76 @@ function Bars({ values }: { values: number[] }) {
         <rect key={i} x={i * 4} y={32 - (v / max) * 30} width={3} height={(v / max) * 30} className="fill-leaf" />
       ))}
     </svg>
+  );
+}
+
+/** What the Deliverability page still needs, named exactly (G27). */
+function setupSteps(s: Setup, slug: string): { key: string; title: string; body: string; href: string | null; action: string }[] {
+  const steps: { key: string; title: string; body: string; href: string | null; action: string }[] = [];
+  const admin = "/admin/outreach-engine";
+  if (!s.domains_checked) steps.push({ key: "domains", title: "Domain checks haven't run.", body: "Run them below to see SPF, DKIM, DMARC and blocklists.", href: null, action: "" });
+  if (!s.blocklists.length) steps.push({ key: "blocklists", title: "No blocklist is switched on.", body: "Switch on the free lists in Admin › Outreach engine.", href: admin, action: "Open Outreach engine" });
+  if (!s.warmup_on) steps.push({ key: "warmup", title: "Warm-up is switched off.", body: "Switch it on in Admin › Outreach engine, then per mailbox.", href: admin, action: "Open Outreach engine" });
+  else if (s.warmup_domains < 2)
+    steps.push({
+      key: "warmup-partners",
+      title: s.warmup_mailboxes ? "Warm-up has no partner yet." : "No mailbox is warming up.",
+      body: "Warm-up writes only between your own mailboxes, so switch it on for mailboxes on at least two domains.",
+      href: `/app/${slug}/outreach/mailboxes`,
+      action: "Open Mailboxes",
+    });
+  const missingProviders = ["gmail", "outlook", "yahoo"].filter((p) => !s.placement_providers.includes(p));
+  if (missingProviders.length)
+    steps.push({
+      key: "placement",
+      title: s.placement_providers.length ? `Placement tests skip ${missingProviders.map((p) => PROVIDER[p]).join(" and ")}.` : "Placement tests need seed mailboxes.",
+      body: `Add a ${missingProviders.map((p) => PROVIDER[p]).join(", ")} seed for placement tests in Admin › Outreach engine.`,
+      href: admin,
+      action: "Add seeds",
+    });
+  if (!s.dmarc_seed) steps.push({ key: "dmarc", title: "No mailbox receives DMARC reports.", body: "Add a seed with DMARC reports on, then point your DMARC record's rua= at it.", href: admin, action: "Add a seed" });
+  return steps;
+}
+
+const AUTH_NAME = { spf: "SPF", dkim: "DKIM", dmarc: "DMARC" } as const;
+const AUTH_DOT = { pass: "bg-leaf", warn: "bg-amber", fail: "bg-red", not_checked: "border border-line-3" } as const;
+const AUTH_WORD = { pass: "passes", warn: "couldn't be checked", fail: "fails", not_checked: "not checked" } as const;
+
+function AuthCell({ auth }: { auth: MailboxHealth["auth"] }) {
+  return (
+    <ul className="flex flex-wrap gap-x-3 gap-y-1">
+      {auth.map((a) => (
+        <li key={a.key} className="inline-flex items-center gap-1.5 text-meta">
+          <span aria-hidden className={`size-2 rounded-full ${AUTH_DOT[a.status]}`} />
+          {AUTH_NAME[a.key]}
+          <span className="sr-only"> {AUTH_WORD[a.status]}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function BlocklistCell({ b }: { b: MailboxHealth["blocklist"] }) {
+  if (b.status === "not_checked") return <span className="text-fg-2">Not checked</span>;
+  if (b.status === "clear") return <Pill tone="good">Clear</Pill>;
+  return (
+    <div className="flex flex-col items-start gap-1">
+      <Pill tone="bad">Listed</Pill>
+      <span className="text-meta text-fg-2">{[...new Set(b.listedOn.map((x) => x.name))].join(", ")}</span>
+    </div>
+  );
+}
+
+function NextStep({ slug, mailbox, next }: { slug: string; mailbox: string; next: MailboxHealth["next"] }) {
+  const href = next.kind === "sign_in" || next.kind === "warmup" ? `/app/${slug}/outreach/mailboxes?mailbox=${mailbox}` : null;
+  return (
+    <span>
+      {next.text}{" "}
+      {href ? (
+        <Link className="text-sage underline-offset-2 hover:underline" href={href}>
+          Open mailbox
+        </Link>
+      ) : null}
+    </span>
   );
 }

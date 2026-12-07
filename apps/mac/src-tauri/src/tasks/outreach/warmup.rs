@@ -448,6 +448,19 @@ struct To {
     workspace_id: Option<String>,
 }
 
+/// Whether a warm-up recipient is one of the team's own mailboxes or an active warm-up seed, by id and address.
+pub(crate) async fn own_recipient(ctx: &TaskCtx, mailbox_id: Option<&str>, seed_id: Option<&str>, address: &str) -> Result<bool, TaskError> {
+    let row = ctx
+        .db
+        .service_row(
+            "select exists (select 1 from public.outreach_mailboxes m where m.id = $1::uuid and lower(m.address) = lower($3))
+                 or exists (select 1 from public.outreach_seed_mailboxes s where s.id = $2::uuid and s.status = 'active' and 'warmup' = any (s.purposes) and lower(s.address) = lower($3)) as ok",
+            &[json!(mailbox_id), json!(seed_id), json!(address)],
+        )
+        .await?;
+    Ok(row.is_some_and(|r| r["ok"] == json!(true)))
+}
+
 struct Parent {
     id: String,
     conversation: String,
@@ -624,6 +637,11 @@ async fn send_reply(ctx: &TaskCtx, parent_id: &str, now: i64) -> Result<SendOutc
 }
 
 async fn deliver(ctx: &TaskCtx, from: Party, to: To, subject: &str, body: &str, parent: Option<Parent>, now: i64) -> Result<SendOutcome, TaskError> {
+    // Warm-up never writes to anyone outside the team (G26): the address must be one of the team's own mailboxes or a
+    // warm-up seed from Admin › Outreach engine, checked against the database right before sending.
+    if !own_recipient(ctx, to.mailbox_id.as_deref(), to.seed_id.as_deref(), &to.address).await? {
+        return idle("not one of the team's mailboxes");
+    }
     let from_address = from.address().to_string();
     let from_name = from.name();
     let rfc = new_message_id(&from_address, None);

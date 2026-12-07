@@ -56,6 +56,12 @@ export type WarmupStats = {
   replies_14d: number;
   received_14d: number;
   daily: { day: string; sent: number; inbox: number; spam: number }[];
+  /** Since 20261228900000 (own-mailbox warm-up). */
+  can_modify?: boolean;
+  partners?: number;
+  daily_max?: number;
+  pair_daily_cap?: number;
+  sent_today?: number;
 };
 
 const PROVIDER = { gmail: "Gmail", outlook: "Outlook" } as const;

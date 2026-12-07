@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   addDays,
+  blocklistsFor,
+  mailboxHealth,
+  warmupStage,
+  type DomainCheck,
+  type BlocklistResult,
   autoPauseReason,
   blocklistQuery,
   blocklistsProblem,
@@ -422,6 +427,48 @@ describe("health", () => {
     expect(autoPauseReason({ sent7d: 60, hardBounces7d: 4, complaints7d: 0 })).toMatch(/^4 of the last 60 emails bounced \(7%\)/);
     expect(autoPauseReason({ sent7d: 30, hardBounces7d: 4, complaints7d: 0 })).toBeNull();
     expect(autoPauseReason({ sent7d: 10, hardBounces7d: 0, complaints7d: 3 })).toMatch(/marked these emails as unwanted/);
+  });
+});
+
+describe("per-mailbox deliverability", () => {
+  const now = new Date("2026-12-10T12:00:00Z");
+  const started = new Date("2026-12-06T09:00:00Z"); // day 5 (index 4)
+  const base = { available: true, enabled: true, canModify: true, needsSignIn: false, partners: 3, startedAt: started, slow: false, target: 30, delivered14d: 20, spam14d: 1 };
+  it("names the warm-up stage, today's plan and the next step", () => {
+    expect(warmupStage({ ...base, available: false }, now)).toMatchObject({ stage: "unavailable", planToday: 0 });
+    expect(warmupStage({ ...base, enabled: false }, now)).toMatchObject({ stage: "off", day: 0, planToday: 0 });
+    expect(warmupStage({ ...base, canModify: false }, now).stage).toBe("sign_in");
+    expect(warmupStage({ ...base, partners: 0 }, now)).toMatchObject({ stage: "no_partner", planToday: 0 });
+    expect(warmupStage({ ...base, partners: 0 }, now).next).toMatch(/your team's own mailboxes/);
+    // Day 5: 2 + 4 × 2 = 10, within 3 partners × 4.
+    expect(warmupStage(base, now)).toMatchObject({ stage: "warming", day: 5, of: 21, planToday: 10, next: null });
+    // One partner caps it at 4 a day.
+    expect(warmupStage({ ...base, partners: 1 }, now).planToday).toBe(4);
+    expect(warmupStage({ ...base, spam14d: 6 }, now)).toMatchObject({ stage: "needs_attention" });
+    expect(warmupStage({ ...base, startedAt: new Date("2026-11-01T00:00:00Z") }, now)).toMatchObject({ stage: "ready", planToday: 12 });
+  });
+  it("picks the most important next step for a mailbox", () => {
+    const pass = (key: DomainCheck["key"]): DomainCheck => ({ key, name: key, status: "pass", detail: "", fix: null });
+    const checks = [pass("spf"), pass("dkim"), pass("dmarc"), pass("mx")];
+    const warmup = warmupStage(base, now);
+    const listedServer: BlocklistResult = { id: "nordspam_bl", name: "NordSpam", kind: "ip", target: "203.0.113.9", mailbox: "bo@acme.test", result: "listed", removal_url: null };
+    const clearDomain: BlocklistResult = { id: "nordspam_dbl", name: "NordSpam DBL", kind: "domain", target: "acme.test", mailbox: null, result: "clear", removal_url: null };
+    expect(blocklistsFor("ada@acme.test", [listedServer, clearDomain])).toEqual([clearDomain]);
+    expect(blocklistsFor("bo@acme.test", [listedServer, clearDomain])).toEqual([listedServer, clearDomain]);
+    expect(mailboxHealth({ address: "ada@acme.test", needsSignIn: false, warmup, checks, blocklists: [clearDomain] })).toEqual({
+      blocklist: { status: "clear", listedOn: [] },
+      auth: [{ key: "spf", status: "pass" }, { key: "dkim", status: "pass" }, { key: "dmarc", status: "pass" }],
+      next: { kind: "none", text: "Nothing to do." },
+    });
+    expect(mailboxHealth({ address: "bo@acme.test", needsSignIn: false, warmup, checks, blocklists: [listedServer] }).next.kind).toBe("blocklist");
+    expect(mailboxHealth({ address: "bo@acme.test", needsSignIn: true, warmup, checks, blocklists: [listedServer] }).next.kind).toBe("sign_in");
+    const dmarcFail = [pass("spf"), pass("dkim"), { ...pass("dmarc"), status: "fail" as const }];
+    expect(mailboxHealth({ address: "ada@acme.test", needsSignIn: false, warmup, checks: dmarcFail, blocklists: [] }).next).toEqual({ kind: "dns", text: expect.stringMatching(/^Fix DMARC for acme\.test/) });
+    const unchecked = mailboxHealth({ address: "ada@acme.test", needsSignIn: false, warmup, checks: null, blocklists: null });
+    expect(unchecked.next.kind).toBe("check");
+    expect(unchecked.blocklist.status).toBe("not_checked");
+    expect(unchecked.auth.every((a) => a.status === "not_checked")).toBe(true);
+    expect(mailboxHealth({ address: "ada@acme.test", needsSignIn: false, warmup: warmupStage({ ...base, partners: 0 }, now), checks, blocklists: [] }).next.kind).toBe("warmup");
   });
 });
 

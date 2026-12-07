@@ -405,6 +405,12 @@ fn warmup_mail_stays_out_of_campaign_stats_and_the_unibox_and_a_small_network_is
         assert!(o["daily"].as_array().unwrap().iter().all(|d| d["sent"] == json!(0)), "{o}");
         assert_eq!(kit.owner("select count(*)::int as n from public.outreach_warmup_sends where sender_id = $1", &[json!(a)]).await[0]["n"], 1);
 
+        // Warm-up only ever writes to the team's own mailboxes: an outside address is refused even with a team id.
+        let b_address = kit.owner("select address from public.outreach_mailboxes where id = $1", &[json!(b)]).await[0]["address"].as_str().unwrap().to_string();
+        assert!(super::warmup::own_recipient(&ctx, Some(&b), None, &b_address).await.unwrap());
+        assert!(!super::warmup::own_recipient(&ctx, Some(&b), None, "someone@outside.test").await.unwrap());
+        assert!(!super::warmup::own_recipient(&ctx, None, None, &b_address).await.unwrap());
+
         // One partner each (different domains): a mailbox sends it at most PAIR_DAILY_CAP a day.
         assert_eq!(kit.owner("select public.outreach_warmup_partners($1::uuid) as n", &[json!(a)]).await[0]["n"], 1);
         kit.owner_script(&format!(
