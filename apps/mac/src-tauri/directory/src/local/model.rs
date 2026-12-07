@@ -173,8 +173,9 @@ pub fn trust_of(source: &str, trust: &Trust) -> f64 {
 // ---------------------------------------------------------------------------------------------------- trust by age
 //
 // The owner's rule (G19, 2026-12-07): a dataset's trust halves every 3 years of its age. Age is the years between the
-// dataset's "Data as of" day (else its import day) and a reference day fixed when the Directory was last rebuilt, so
-// merged records don't change from one day to the next; the next rebuild moves the reference day to that day.
+// dataset's own "Data as of" day (when its data was collected or published, not when it was imported) and a reference
+// day fixed when the Directory was last rebuilt, so merged records don't change from one day to the next; the next
+// rebuild moves the reference day to that day. A dataset without a day keeps its trust (Admin flags "Date unknown").
 
 /// Years for a dataset's trust to halve.
 pub const TRUST_HALF_LIFE_YEARS: f64 = 3.0;
@@ -217,8 +218,7 @@ pub fn aged_trust(base: f64, day: Option<&str>, today: &str) -> f64 {
     }
 }
 
-/// The trust the merge ranks with: the owner's ranking plus, for each dataset (id, its "Data as of" day else its import
-/// day), its own trust (its number, else the datasets' default) after its age on `today`. A dataset without a day keeps
+/// The trust the merge ranks with: the owner's ranking plus, for each dataset (id, its "Data as of" day), its own trust (its number, else the datasets' default) after its age on `today`. A dataset without a day keeps
 /// its trust.
 pub fn effective_trust(base: &Trust, datasets: &[(String, Option<String>)], today: &str) -> Trust {
     let mut out = base.clone();

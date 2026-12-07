@@ -148,18 +148,18 @@ pub struct RebuildResult {
     pub remerged: i64,
 }
 
-/// A dataset's days for trust by age.
+/// A dataset's own day for trust by age: its "Data as of" day (when its data was collected or published), never its
+/// import day. Without one its trust doesn't age, and Admin › Directory says "Date unknown".
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DatasetDay {
     pub id: String,
     pub as_of: Option<String>,
-    pub imported: Option<String>,
 }
 
 impl DatasetDay {
-    /// The day its trust is aged from: its "Data as of" day, else its import day.
+    /// The day its trust is aged from, if it has one.
     pub fn day(&self) -> Option<&str> {
-        self.as_of.as_deref().or(self.imported.as_deref())
+        self.as_of.as_deref()
     }
 }
 
@@ -354,8 +354,7 @@ pub struct DirectoryModel {
     pub source_root: PathBuf,
     /// The owner's trust ranking (source -> trust), as last read.
     trust: Mutex<Trust>,
-    /// Each dataset's id, its "Data as of" day (if set) and its import day, as last read: its trust is aged from the
-    /// first of the two (G19).
+    /// Each dataset's id and its "Data as of" day (if set), as last read: its trust is aged from that day (G19).
     dataset_days: Mutex<Vec<DatasetDay>>,
     /// The day datasets are aged to while a rebuild that re-ranks everyone runs (else the rebuild state's).
     age_day_now: Mutex<Option<String>>,
@@ -462,15 +461,15 @@ impl DirectoryModel {
     }
 
     /// The owner's trust ranking from Postgres and each dataset's day, baked into the ranking macros: a dataset's trust
-    /// halves every 3 years between its "Data as of" day (else its import day) and the age day (age_day()).
+    /// halves every 3 years between its "Data as of" day and the age day (age_day()); a dataset without one keeps its trust.
     pub fn load_trust(&self) -> Result<Trust, String> {
         let rows = self.pg.query("select source, trust from public.directory_source_trust", &[])?;
         let trust: Trust = rows.iter().map(|r| (s(r, "source").unwrap_or_default(), f(r, "trust"))).collect();
         let days: Vec<DatasetDay> = self
             .pg
-            .query("select id::text as id, data_as_of::text as as_of, coalesce(imported_at, created_at)::date::text as imported from public.directory_datasets order by id", &[])?
+            .query("select id::text as id, data_as_of::text as as_of from public.directory_datasets order by id", &[])?
             .iter()
-            .map(|r| DatasetDay { id: s(r, "id").unwrap_or_default(), as_of: s(r, "as_of"), imported: s(r, "imported") })
+            .map(|r| DatasetDay { id: s(r, "id").unwrap_or_default(), as_of: s(r, "as_of") })
             .collect();
         *self.trust.lock().unwrap() = trust.clone();
         let aged = effective_trust(&trust, &days.iter().map(|d| (d.id.clone(), d.day().map(str::to_string))).collect::<Vec<_>>(), &self.age_day());
@@ -2025,15 +2024,19 @@ impl DirectoryModel {
         }
     }
 
-    /// The trust ranking as a stable string (what the stored records were merged with): the owner's numbers, the rule
-    /// that trust halves with age, and every "Data as of" day set (import days never change, so they aren't in it).
+    /// The trust ranking as a stable string (what the stored records were merged with): the owner's numbers and, once a
+    /// dataset has a "Data as of" day, the rule that trust halves with age and every day set.
     pub fn trust_key(&self) -> String {
         let mut key = self.trust();
-        key.push((files::AGE_RULE_KEY.to_string(), TRUST_HALF_LIFE_YEARS));
-        for d in self.dataset_days() {
-            if let Some(n) = d.as_of.as_deref().and_then(|a| a.get(..10)).and_then(|a| a.replace('-', "").parse::<f64>().ok()) {
-                key.push((format!("{}ds:{}", files::AS_OF_KEY, d.id), n));
-            }
+        let dated: Vec<(String, f64)> = self
+            .dataset_days()
+            .iter()
+            .filter_map(|d| Some((format!("{}ds:{}", files::AS_OF_KEY, d.id), d.as_of.as_deref()?.get(..10)?.replace('-', "").parse::<f64>().ok()?)))
+            .collect();
+        // Without any dated dataset nothing ages, so the key (and a Directory merged before trust by age) stays as it was.
+        if !dated.is_empty() {
+            key.push((files::AGE_RULE_KEY.to_string(), TRUST_HALF_LIFE_YEARS));
+            key.extend(dated);
         }
         files::trust_key(&key)
     }

@@ -12,7 +12,7 @@ use serde_json::{json, Map, Value};
 
 use climbos_directory::engine::Param;
 use climbos_directory::local::keys::{normalise_key_sql, INDEXES};
-use climbos_directory::local::model::{age_years, aged_trust, COMPANY_FIELDS, DEFAULT_TRUST, MERGE_FIELDS, TRUST_HALF_LIFE_YEARS};
+use climbos_directory::local::model::{age_factor, age_years, aged_trust, COMPANY_FIELDS, DEFAULT_TRUST, MERGE_FIELDS, TRUST_HALF_LIFE_YEARS};
 use climbos_directory::local::sql::lit;
 
 use super::disk::{dataset_weights, measure_backups, measure_disk, JobInfo, MeasureOptions};
@@ -351,8 +351,8 @@ fn trust(d: &Arc<LocalDirectory>, _a: &Value, caller: &Caller) -> RpcResult {
     let datasets = d.pg.query("select id::text, name from public.directory_datasets where status = 'ready' order by created_at", &[])?;
     let rebuild_job = d.pg.value("select id::text from public.directory_jobs where kind = 'directory_rebuild' and status in ('queued', 'running') order by created_at desc limit 1", &[], "id")?;
     let mut sources: Vec<Value> = DEFAULT_TRUST.iter().map(|(s, t)| json!({ "source": s, "label": s, "trust": saved.get(*s).map(|v| jnum(*v)).unwrap_or(json!(t)) })).collect();
-    // Each dataset's trust after its age (G19): halved for every 3 years between its "Data as of" day (else its import
-    // day) and the day the Directory was last rebuilt.
+    // Each dataset's trust after its age (G19): halved for every 3 years between its "Data as of" day and the day the
+    // Directory was last rebuilt. Without a day it keeps its trust, and the page says "Date unknown".
     let age_day = m.age_day();
     let days: HashMap<String, DatasetDay> = m.dataset_days().into_iter().map(|d| (d.id.clone(), d)).collect();
     for ds in &datasets {
@@ -365,8 +365,10 @@ fn trust(d: &Arc<LocalDirectory>, _a: &Value, caller: &Caller) -> RpcResult {
         sources.push(json!({
             "source": key, "label": ds.get("name"), "trust": jnum(base),
             "effective": jnum(aged_trust(base, day.as_deref(), &age_day)),
-            "day": day, "day_set": d.is_some_and(|d| d.as_of.is_some()),
+            "date_known": day.is_some(), "day": day,
             "age_years": age.map(|a| (a * 10.0).round() / 10.0),
+            // What its trust is multiplied by (1 without a day), so the page can show a just-typed number's effect.
+            "age_factor": age.map(age_factor).unwrap_or(1.0),
         }));
     }
     Ok(json!({
@@ -489,7 +491,7 @@ fn rename_dataset(d: &Arc<LocalDirectory>, a: &Value, caller: &Caller) -> RpcRes
 }
 
 /// A dataset's "Data as of" date (when its data was collected; docs/gaps-2026-12.md G19): "YYYY-MM-DD", or null to
-/// clear it (the dataset then counts as of its import day). Admins only, audited; searches see it at once.
+/// clear it (Find then counts the dataset as of its import day; its trust no longer ages). Admins only, audited; searches see it at once.
 fn dataset_as_of(d: &Arc<LocalDirectory>, a: &Value, caller: &Caller) -> RpcResult {
     require_admin(&d.pg, caller, false)?;
     let id = uuid_arg(a.get("dataset_id"));

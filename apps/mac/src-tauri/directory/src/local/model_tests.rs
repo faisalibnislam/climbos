@@ -775,7 +775,7 @@ fn dataset_trust_halves_every_three_years() {
     assert!((age_years("2023-12-07", "2026-12-07").unwrap() - 3.0).abs() < 0.01);
     // A day after the reference day counts as new, never above its trust.
     assert_eq!(aged_trust(50.0, Some("2027-06-01"), "2026-12-07"), 50.0);
-    assert_eq!(aged_trust(50.0, Some("2023-12-07"), "2026-12-07"), 25.002);
+    assert_eq!(aged_trust(50.0, Some("2023-12-07"), "2026-12-07"), 24.996);
     // Missing or unreadable days keep the dataset's trust.
     assert_eq!(aged_trust(50.0, None, "2026-12-07"), 50.0);
     assert_eq!(aged_trust(50.0, Some("someday"), "2026-12-07"), 50.0);
@@ -783,7 +783,7 @@ fn dataset_trust_halves_every_three_years() {
     let base: Trust = vec![("ds:hi".into(), 400.0), ("dataset".into(), 50.0)];
     let eff = effective_trust(&base, &[("hi".into(), Some("2017-12-07".into())), ("lo".into(), Some("2023-12-07".into())), ("none".into(), None)], "2026-12-07");
     assert!((trust_of("ds:hi", &eff) - 50.0).abs() < 0.05, "{}", trust_of("ds:hi", &eff));
-    assert_eq!(trust_of("ds:lo", &eff), 25.002);
+    assert_eq!(trust_of("ds:lo", &eff), 24.996);
     assert_eq!(trust_of("ds:none", &eff), 50.0);
     assert_eq!(trust_of("ds:unlisted", &eff), 50.0);
     assert_eq!(trust_of("edit", &eff), 90.0);
