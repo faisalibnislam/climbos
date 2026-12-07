@@ -113,7 +113,7 @@ impl Drop for Tx {
         // An error part-way (the `?` above): roll back, as the TypeScript transaction does when its function throws.
         let svc = self.svc.clone();
         let id = std::mem::take(&mut self.id);
-        tauri::async_runtime::spawn(async move {
+        crate::rt::spawn(async move {
             let _ = svc.rollback(&id).await;
         });
     }

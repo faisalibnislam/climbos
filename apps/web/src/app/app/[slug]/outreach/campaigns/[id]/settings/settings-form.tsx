@@ -6,15 +6,13 @@ import { saveSettings } from "@/app/outreach-campaign-actions";
 import { Button, Card, NumberInput, Select, Switch, textareaClass } from "@/components/ui";
 import { SaveStatus, useAutosave } from "@/components/autosave";
 
-type Flag = "stop_on_reply" | "stop_on_auto_reply" | "stop_company_on_reply" | "provider_matching" | "text_only" | "track_opens" | "track_clicks" | "allow_risky" | "allow_catch_all";
+type Flag = "stop_on_reply" | "stop_on_auto_reply" | "stop_company_on_reply" | "provider_matching" | "track_clicks" | "allow_risky" | "allow_catch_all";
 
 const DEFAULTS: Record<Flag, boolean> = {
   stop_on_reply: true,
   stop_on_auto_reply: false,
   stop_company_on_reply: true,
   provider_matching: true,
-  text_only: true,
-  track_opens: false,
   track_clicks: false,
   allow_risky: false,
   allow_catch_all: false,
@@ -25,9 +23,7 @@ const FLAGS: { key: Flag; label: string; description: string }[] = [
   { key: "stop_on_auto_reply", label: "Stop on automatic replies too", description: "Out-of-office replies usually don't count. Switch this on to stop for them as well." },
   { key: "stop_company_on_reply", label: "Stop the whole company when one person replies", description: "Nobody else at the same company gets more emails from your campaigns." },
   { key: "provider_matching", label: "Match providers", description: "Gmail mailboxes write to people on Google first, Outlook mailboxes to people on Microsoft. It helps emails land in the inbox." },
-  { key: "text_only", label: "Plain text only", description: "Emails look like ones you typed yourself. Open tracking needs this off." },
-  { key: "track_opens", label: "Track opens", description: "Adds a tiny image to each email, which needs it sent as HTML. It can lower inbox placement, so it's off by default." },
-  { key: "track_clicks", label: "Track link clicks", description: "Links go through a short redirect so climbOS can count clicks." },
+  { key: "track_clicks", label: "Track link clicks", description: "Links go through a short climbOS redirect, so you see who clicked. Emails stay plain text." },
   { key: "allow_risky", label: "Send to risky addresses", description: "Addresses the check couldn't confirm, like throwaway or shared team inboxes. Invalid addresses are never emailed." },
   { key: "allow_catch_all", label: "Send to catch-all addresses", description: "The company's mail server accepts every address, so the person's mailbox can't be confirmed." },
 ];

@@ -606,7 +606,7 @@ mod tests {
 
     #[test]
     fn the_linked_account_is_read_and_its_new_repositories_are_signals() {
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             let http = FakeHttp::new(|r: &HttpRequest| {
                 let (status, headers, body) = answer(r);
                 Ok(HttpResponse { status, headers, body: body.into_bytes() })
@@ -651,7 +651,7 @@ mod tests {
 
     #[test]
     fn no_account_of_theirs_and_the_hourly_limit() {
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             let pace = Pacer::instant();
             // Only someone else's repository is linked: looked up, not theirs.
             let http = FakeHttp::new(|r: &HttpRequest| {

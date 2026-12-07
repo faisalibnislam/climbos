@@ -54,7 +54,7 @@ async fn placement_seed(kit: &Kit) -> (String, String, String) {
 #[test]
 fn a_placement_test_sends_to_every_seed_then_records_where_each_landed() {
     let Some(kit) = Kit::start() else { return };
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         clear_token_cache();
         let (_, _, test) = placement_seed(&kit).await;
         let searches = Arc::new(AtomicUsize::new(0));
@@ -107,7 +107,7 @@ fn a_placement_test_sends_to_every_seed_then_records_where_each_landed() {
 #[test]
 fn dmarc_reports_are_read_from_the_seed_and_filed_under_the_sending_workspace() {
     let Some(kit) = Kit::start() else { return };
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         clear_token_cache();
         let (ws, _) = workspace(&kit, "dmarc").await;
         let refresh = crate::api::secrets::seal("refresh-1", &KEY, None).unwrap();
@@ -179,7 +179,7 @@ impl OutreachAi for Lines {
 #[test]
 fn first_lines_are_written_only_for_a_draft_campaign() {
     let Some(kit) = Kit::start() else { return };
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         let (ws, uid) = workspace(&kit, "personalise").await;
         let (batch, a, b, c, ca, cb, cc) = (id(), id(), id(), id(), id(), id(), id());
         kit.owner_script(&format!(

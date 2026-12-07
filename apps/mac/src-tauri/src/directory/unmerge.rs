@@ -141,7 +141,7 @@ pub fn names_of(model: &DirectoryModel, keys: &[(String, String)]) -> Result<Has
 fn auth_users(pg: &Pg, sql: &str, params: &[Value]) -> Result<Vec<Row>, String> {
     if let Some(owner) = &pg.owner {
         let req = crate::db::QueryRequest { sql: sql.into(), params: params.to_vec(), ..Default::default() };
-        let r = tauri::async_runtime::block_on(owner.query(&req)).map_err(|e| e.message)?;
+        let r = crate::rt::block_on(owner.query(&req)).map_err(|e| e.message)?;
         return Ok(r.rows.into_iter().filter_map(|v| super::pg::plain(v).as_object().cloned()).collect());
     }
     Ok(pg.query(sql, params)?)

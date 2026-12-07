@@ -90,7 +90,7 @@ impl SyncController {
             return;
         }
         let me = self.clone();
-        tauri::async_runtime::spawn(async move { me.run().await });
+        crate::rt::spawn(async move { me.run().await });
     }
 
     /// "Retry now": skips the wait.
@@ -134,7 +134,7 @@ impl SyncController {
                 if !self.stopped.load(Ordering::SeqCst) {
                     let generation = self.timer.load(Ordering::SeqCst);
                     let me = self.clone();
-                    tauri::async_runtime::spawn(async move {
+                    crate::rt::spawn(async move {
                         tokio::time::sleep(Duration::from_millis(wait)).await;
                         if me.timer.load(Ordering::SeqCst) == generation {
                             me.run().await;
@@ -173,7 +173,7 @@ mod tests {
 
     #[test]
     fn a_round_sets_the_state() {
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             let ok = Arc::new(AtomicBool::new(false));
             let o = ok.clone();
             let round: RoundFn = Arc::new(move || {

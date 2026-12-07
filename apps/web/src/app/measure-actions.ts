@@ -10,6 +10,9 @@ import type { FormState } from "./actions";
 
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 
+/** A sync's answer: inline on the web, or a job request to follow in the Mac app (useJobForm). */
+export type GoogleSyncState = { ok?: string; error?: string; requestId?: string } | undefined;
+
 export async function chooseSources(_: FormState, fd: FormData): Promise<FormState> {
   const ws = await workspaceBySlug(String(fd.get("slug") ?? ""));
   if (!ws || ws.role === "viewer") return { error: "Only people on the team can change connections." };
@@ -82,7 +85,7 @@ export async function disconnectGoogle(_: FormState, fd: FormData): Promise<Form
 }
 
 /** Pulls the last 90 days from Search Console and GA4 into daily facts. */
-export async function syncGoogle(_: FormState, fd: FormData): Promise<FormState> {
+export async function syncGoogle(_: GoogleSyncState, fd: FormData): Promise<GoogleSyncState> {
   const ws = await workspaceBySlug(String(fd.get("slug") ?? ""));
   if (!ws || ws.role === "viewer") return { error: "Only people on the team can sync." };
   const id = String(fd.get("id") ?? "");

@@ -15,7 +15,7 @@ import { PageSkeleton } from "../../../page-header";
 import { lostReasonLabel, money, stageName } from "../stages";
 import { loadStages } from "../stages-data";
 import { DealNoteForm } from "./note-form";
-import { DeleteDealButton, EditDealForm, StagePicker, type DealValues } from "./deal-forms";
+import { DealProbability, DeleteDealButton, EditDealForm, StagePicker, type DealValues } from "./deal-forms";
 import { currencySymbol } from "../../currency";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { loadDealConversation } from "@/lib/deal-history";
@@ -131,6 +131,15 @@ async function DealContent({ params }: { params: Promise<{ slug: string; id: str
             {canEdit ? (
               <Section title="Stage">
                 <StagePicker slug={slug} id={d.id} stage={d.stage} title={d.title} stages={stages} />
+                {d.stage !== "won" && d.stage !== "lost" && Object.hasOwn(d, "probability") ? (
+                  <DealProbability
+                    slug={slug}
+                    id={d.id}
+                    probability={(d.probability as number | null | undefined) ?? null}
+                    stageName={stageLabel(d.stage)}
+                    stageProbability={stages.find((s) => s.key === d.stage)?.probability ?? 0}
+                  />
+                ) : null}
               </Section>
             ) : null}
             <Section title="Activity" card flush>

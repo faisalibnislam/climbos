@@ -12,10 +12,10 @@ import { dataRpc, when } from "../data-ui";
 // backup, with a confirmation that says what goes back and what stays, the word RESTORE typed to confirm, and the
 // rollback's own progress (it runs outside the job queue, which it clears).
 
-export type RollbackTarget = { backup_id: string } | { safety_id: string };
+export type RollbackTarget = { backup_id: string } | { safety_id: string } | { cloud_id: string };
 export type SafetyBackup = { id: string; created_at: string; bytes: number; before?: { created_at: string } };
 
-type Preview = { backup: { id: string; kind: "backup" | "safety"; created_at: string; bytes: number }; other_macs: number };
+type Preview = { backup: { id: string; kind: "backup" | "safety" | "cloud"; created_at: string; bytes: number }; other_macs: number };
 type Status = {
   running: boolean;
   ok: boolean | null;

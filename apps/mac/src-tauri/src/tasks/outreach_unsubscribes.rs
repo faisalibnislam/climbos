@@ -17,7 +17,7 @@ use super::{TaskCtx, TaskError, TaskFuture};
 
 // ---------------------------------------------------------------- tokens
 
-fn unb64(s: &str) -> Option<String> {
+pub(crate) fn unb64(s: &str) -> Option<String> {
     if s.is_empty() || !s.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-') {
         return None;
     }
@@ -122,7 +122,7 @@ pub struct RelayTeam {
 }
 
 /// POST /v1/teams/<tag>/<action> with the team's token (outreach-links.ts HttpUnsubscribeRelay).
-async fn relay_call(ctx: &TaskCtx, team: &RelayTeam, action: &str, body: Value) -> Result<Value, TaskError> {
+pub(crate) async fn relay_call(ctx: &TaskCtx, team: &RelayTeam, action: &str, body: Value) -> Result<Value, TaskError> {
     let token = crate::sync::crypto::relay_token(&team.team_id, &team.team_key).map_err(TaskError)?;
     let url = format!("{}/v1/teams/{}/{action}", team.relay_url.strip_suffix('/').unwrap_or(&team.relay_url), crate::sync::crypto::team_tag(&team.team_id));
     let req = HttpRequest {
@@ -135,7 +135,7 @@ async fn relay_call(ctx: &TaskCtx, team: &RelayTeam, action: &str, body: Value) 
     };
     let res = ctx.http.send(req).await.map_err(|e| TaskError(e.message))?;
     // A team that hasn't synced to this relay yet has nothing queued.
-    if res.status == 404 && action == "unsubs" {
+    if res.status == 404 && (action == "unsubs" || action == "clicks") {
         return Ok(json!({ "items": [], "more": false }));
     }
     if !res.ok() {
@@ -227,7 +227,7 @@ mod tests {
     #[test]
     fn applies_signed_unsubscribes_and_acknowledges() {
         let Some(kit) = Kit::start() else { return };
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             let (ws, _) = workspace(&kit, "unsubs").await;
             let contact = kit.owner("insert into public.contacts (workspace_id, full_name, email, consent, kind) values ($1::uuid, 'Ada', 'ada@example.com', 'opted_in', 'consumer') returning id::text", &[json!(ws)]).await[0]["id"].as_str().unwrap().to_string();
             let secret = "s".repeat(40);

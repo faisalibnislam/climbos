@@ -478,7 +478,7 @@ mod tests {
     #[test]
     fn pages_and_store_through_the_database() {
         let Some(kit) = Kit::start() else { return };
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             let (ws, user) = workspace(&kit, "runs-pages").await;
             kit.owner("insert into public.team_members (user_id, role) values ($1::uuid, 'owner') on conflict do nothing", &[json!(user)]).await;
             let http = FakeHttp::new(|_| Ok(HttpResponse { status: 200, headers: vec![("content-type".into(), "text/html".into())], body: b"<title>Hi</title><a class=btn href=/b>Book now</a>".to_vec() }));

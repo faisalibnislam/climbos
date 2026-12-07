@@ -96,7 +96,7 @@ async fn company(kit: &Kit, ws: &str, name: &str, website: Option<&str>) -> Stri
 fn reads_a_site_builds_the_profile_and_queues_stale_ones() {
     let Some(kit) = Kit::start() else { return };
     set_sleep(Some(no_sleep()));
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         let (ws, user) = workspace(&kit, "profiles").await;
         let acme = company(&kit, &ws, "Acme Logistics", Some("https://acme.example/")).await;
         let qwen = Arc::new(FakeQwen { prompts: Mutex::new(vec![]) });
@@ -241,7 +241,7 @@ impl SuggestModels for FakeGliner {
 fn suggests_profile_fields_with_their_sources() {
     let Some(kit) = Kit::start() else { return };
     set_sleep(Some(no_sleep()));
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         let (ws, user) = workspace(&kit, "suggest").await;
         kit.owner(
             "insert into public.business_profiles (workspace_id, website_url, profile) values ($1::uuid, 'https://acme.example/', $2::jsonb)",

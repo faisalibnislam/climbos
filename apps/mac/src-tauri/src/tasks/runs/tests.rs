@@ -39,7 +39,7 @@ pub fn fake_services(seed: Value) -> (ServicesFor, FakeServices) {
 #[test]
 fn runs_that_cant_run_fail_or_are_skipped() {
     let Some(kit) = Kit::start() else { return };
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         let (ws, user) = workspace(&kit, "runs-skip").await;
         let (ctx, lines) = kit.ctx("playbook_run", FakeHttp::status(404), &[]);
         let (svc, _) = fake_services(json!({}));

@@ -13,7 +13,7 @@ use super::AccountError;
 pub const DEFAULT_AUTH_URL: &str = "https://polite-cobra-661.convex.site";
 
 /// The team's join bundle, as the Owner's Mac uploads it (POST /team).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TeamBundle {
     pub team_id: String,
@@ -22,8 +22,20 @@ pub struct TeamBundle {
     pub unsubscribe_secret: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub relay_url: Option<String>,
+    /// The key's number and the earlier keys (sync/rotation.rs): a Mac that missed a change of key while it was away
+    /// gets the new one at its next sign-in. A sign-in service from before 1.5.11 drops both (then 0 and none).
+    #[serde(default, skip_serializing_if = "crate::account::service::zero")]
+    pub key_epoch: u32,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub previous_keys: Vec<String>,
 }
 
+pub(crate) fn zero(n: &u32) -> bool {
+    *n == 0
+}
+
+/// Built once per sign-in, so the larger Ok (it carries the team bundle) isn't boxed.
+#[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone, PartialEq)]
 pub enum Redeemed {
     Ok { session: String, email: String, name: Option<String>, role: String, team: Option<TeamBundle> },
@@ -134,6 +146,11 @@ impl AuthService {
 
     pub async fn remove(&self, token: &str, email: &str) -> Result<(), AccountError> {
         Self::ensure_ok(self.call("POST", "/people/remove", Some(token), Some(json!({ "email": email })), Duration::from_secs(15)).await?).map(|_| ())
+    }
+
+    /// The Owner hands the team to someone already on it (POST /people/transfer); the Owner becomes an Admin.
+    pub async fn transfer_owner(&self, token: &str, email: &str) -> Result<(), AccountError> {
+        Self::ensure_ok(self.call("POST", "/people/transfer", Some(token), Some(json!({ "email": email })), Duration::from_secs(15)).await?).map(|_| ())
     }
 
     /// The Owner's Mac stores the team's join bundle (POST /team).

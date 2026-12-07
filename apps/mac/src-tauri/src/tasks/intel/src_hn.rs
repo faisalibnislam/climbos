@@ -365,7 +365,7 @@ mod tests {
 
     #[test]
     fn launches_hiring_and_popular_stories_are_signals_once() {
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             let http = FakeHttp::new(|r| Ok(HttpResponse { status: 200, headers: vec![], body: answer(r).to_string().into_bytes() }));
             let pace = Pacer::instant();
             let d = SourceDeps { http: &*http, db: None, sleep: Arc::new(|_| Box::pin(async {})), now: Arc::new(|| NOW), pace: &pace };
@@ -385,7 +385,7 @@ mod tests {
 
     #[test]
     fn a_refusal_is_an_error() {
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             let http = FakeHttp::status(429);
             let pace = Pacer::instant();
             let d = SourceDeps { http: &*http, db: None, sleep: Arc::new(|_| Box::pin(async {})), now: Arc::new(|| NOW), pace: &pace };

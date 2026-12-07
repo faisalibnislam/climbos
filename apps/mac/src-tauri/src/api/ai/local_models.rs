@@ -173,7 +173,7 @@ impl Model for LocalModel {
             if let Some(s) = &schema {
                 params["schema"] = s.clone();
             }
-            let out = tauri::async_runtime::spawn_blocking(move || crate::models::handle("models.generate", &params, &|_| {})).await;
+            let out = crate::rt::spawn_blocking(move || crate::models::handle("models.generate", &params, &|_| {})).await;
             service.track_end(&name);
             queue.leave();
             let r = out.map_err(|_| CallError::new(None, "the local model stopped unexpectedly"))?.map_err(|e| CallError::new(None, e))?;
@@ -210,14 +210,14 @@ mod tests {
 
     #[test]
     fn the_queue_lets_people_go_first() {
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             let q = Arc::new(LlmQueue::default());
             q.enter(false).await;
             let order = Arc::new(Mutex::new(Vec::new()));
             let mut handles = Vec::new();
             for (who, interactive) in [("background", false), ("person", true)] {
                 let (q, order) = (q.clone(), order.clone());
-                handles.push(tauri::async_runtime::spawn(async move {
+                handles.push(crate::rt::spawn(async move {
                     q.enter(interactive).await;
                     order.lock().unwrap().push(who);
                     q.leave();

@@ -391,7 +391,7 @@ mod tests {
     #[test]
     fn delivers_claimed_webhooks_and_records_each_attempt() {
         let Some(kit) = Kit::start() else { return };
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             let (ws, _) = workspace(&kit, "hooks").await;
             let secret = "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSwMfKQ9r8GKYo=";
             let kit = &kit;

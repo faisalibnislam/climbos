@@ -156,7 +156,7 @@ mod tests {
     #[test]
     fn the_google_person_takes_over_the_local_person_and_roles_follow_the_service() {
         let Some(m) = Macs::start(1) else { return };
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             let c = m.services[0].client().await.unwrap();
             // A Mac set up before Google sign-in: one local person, the Owner.
             let old = ensure_user(&c, "me@old.local", "Me").await.unwrap();

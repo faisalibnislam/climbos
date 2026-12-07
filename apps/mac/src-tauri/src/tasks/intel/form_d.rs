@@ -761,7 +761,7 @@ pub(crate) mod tests {
         let Some(kit) = Kit::start() else { return };
         let f = fixture();
         let answers = f["findRecentlyFunded"][0]["in"]["answers"].clone();
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             let (ws, user) = workspace(&kit, "funding").await;
             let ua = [("SEC_USER_AGENT", "climbOS admin@climbos.app")];
             // Without a contact address nothing is asked.

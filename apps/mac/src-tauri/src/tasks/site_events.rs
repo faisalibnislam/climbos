@@ -20,25 +20,42 @@ pub struct SiteTeam {
     pub team_id: String,
     pub team_key: String,
     pub relay_url: String,
+    /// The team's earlier keys (sync/rotation.rs): a site registered before the key changed still has the old token
+    /// and is moved to the new one on first use.
+    pub previous_keys: Vec<String>,
 }
 
 const SITE_COLUMNS: &str = "id, workspace_id, name, site_key, domains, consent_mode, strict, page_rules, add_contacts, form_contacts_daily_max, form_contacts_day::text as form_contacts_day, form_contacts_added, form_contacts_held, banner_text, policy_url, pulled_upto, relay_synced_at, updated_at, removed_at";
 
 // ---------------------------------------------------------------- the relay (relay.ts HttpSiteRelay)
 
-async fn relay_call(ctx: &TaskCtx, team: Option<&SiteTeam>, site_key: &str, action: &str, body: Value) -> Result<Value, TaskError> {
-    let Some(team) = team else { return Err("This Mac isn't in a team yet.".into()) };
-    let token = crate::sync::crypto::relay_token(&team.team_id, &team.team_key).map_err(TaskError)?;
+fn site_request(team: &SiteTeam, key: &str, site_key: &str, action: &str, body: &Value) -> Result<HttpRequest, TaskError> {
+    let token = crate::sync::crypto::relay_token(&team.team_id, key).map_err(TaskError)?;
     let base = team.relay_url.strip_suffix('/').unwrap_or(&team.relay_url);
-    let req = HttpRequest {
+    Ok(HttpRequest {
         method: "POST".into(),
         url: format!("{base}/v1/sites/{site_key}/{action}"),
         headers: vec![("authorization".into(), format!("Bearer {token}")), ("content-type".into(), "application/json".into())],
         body: body.to_string().into_bytes(),
         timeout_ms: 20_000,
         ..Default::default()
-    };
-    let res = ctx.http.send(req).await.map_err(|e| TaskError(e.message))?;
+    })
+}
+
+async fn relay_call(ctx: &TaskCtx, team: Option<&SiteTeam>, site_key: &str, action: &str, body: Value) -> Result<Value, TaskError> {
+    let Some(team) = team else { return Err("This Mac isn't in a team yet.".into()) };
+    let mut res = ctx.http.send(site_request(team, &team.team_key, site_key, action, &body)?).await.map_err(|e| TaskError(e.message))?;
+    // Registered before the team's key changed: the old token hands the site to the new one, then the call again.
+    if res.status == 403 && !team.previous_keys.is_empty() {
+        let new_hash = crate::sync::rotation::token_hash(&team.team_id, &team.team_key).map_err(TaskError)?;
+        for old in &team.previous_keys {
+            let r = ctx.http.send(site_request(team, old, site_key, "rekey", &json!({ "tokenHash": new_hash }))?).await.map_err(|e| TaskError(e.message))?;
+            if r.ok() {
+                res = ctx.http.send(site_request(team, &team.team_key, site_key, action, &body)?).await.map_err(|e| TaskError(e.message))?;
+                break;
+            }
+        }
+    }
     if action == "remove" && res.status == 404 {
         return Ok(json!({}));
     }
@@ -582,7 +599,7 @@ async fn note(ctx: &TaskCtx, site_id: &str, error: Option<&str>) -> Result<(), T
 
 pub fn site_events_pull(ctx: TaskCtx, _payload: Value) -> TaskFuture {
     Box::pin(async move {
-        let team = crate::runtime::get().and_then(|rt| rt.team().map(|t| SiteTeam { team_id: t.team_id, team_key: t.team_key, relay_url: rt.relay_url() }));
+        let team = crate::runtime::get().and_then(|rt| rt.team().map(|t| SiteTeam { team_id: t.team_id, team_key: t.team_key, relay_url: rt.relay_url(), previous_keys: t.previous_keys }));
         run_site_pull(&ctx, team.as_ref(), None, 500, 20).await.map(|_| ())
     })
 }
@@ -602,7 +619,7 @@ mod tests {
     #[test]
     fn pulls_folds_identifies_and_signals() {
         let Some(kit) = Kit::start() else { return };
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             let (ws, _) = workspace(&kit, "site").await;
             let site = kit
                 .owner(
@@ -639,7 +656,7 @@ mod tests {
                 }
                 ok(json!({}))
             });
-            let team = SiteTeam { team_id: "team-1".into(), team_key: "a2V5LWtleS1rZXkta2V5LWtleS1rZXkta2V5LWtleS0=".into(), relay_url: "https://relay.example.test/".into() };
+            let team = SiteTeam { team_id: "team-1".into(), team_key: "a2V5LWtleS1rZXkta2V5LWtleS1rZXkta2V5LWtleS0=".into(), relay_url: "https://relay.example.test/".into(), previous_keys: vec![] };
             let (ctx, log) = kit.ctx("site_events_pull", http.clone(), &[]);
             let s = run_site_pull(&ctx, Some(&team), None, 500, 20).await.unwrap();
             assert_eq!((s.sites, s.registered, s.events, s.contacts_added, s.identified), (1, 1, 4, 1, 1), "{s:?}");
@@ -678,14 +695,14 @@ mod tests {
     #[test]
     fn a_refused_site_key_is_noted_on_the_site() {
         let Some(kit) = Kit::start() else { return };
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             let (ws, _) = workspace(&kit, "site403").await;
             let site = kit.owner("insert into public.workspace_sites (workspace_id, name, domains) values ($1::uuid, 'Other', array['o.test']) returning id::text", &[json!(ws)]).await[0]["id"]
                 .as_str()
                 .unwrap()
                 .to_string();
             let http = FakeHttp::status(403);
-            let team = SiteTeam { team_id: "t".into(), team_key: "a2V5LWtleS1rZXkta2V5LWtleS1rZXkta2V5LWtleS0=".into(), relay_url: "https://relay.example.test".into() };
+            let team = SiteTeam { team_id: "t".into(), team_key: "a2V5LWtleS1rZXkta2V5LWtleS1rZXkta2V5LWtleS0=".into(), relay_url: "https://relay.example.test".into(), previous_keys: vec![] };
             let (ctx, _) = kit.ctx("site_events_pull", http, &[]);
             let s = run_site_pull(&ctx, Some(&team), None, 500, 20).await.unwrap();
             assert_eq!(s.errors, vec!["Other: Another team registered this site key.".to_string()]);

@@ -173,7 +173,7 @@ mod tests {
     #[test]
     fn emails_claimed_notifications_through_resend_once() {
         let Some(kit) = Kit::start() else { return };
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             let (ws, uid) = workspace(&kit, "notes").await;
             let http = FakeHttp::status(200);
             // Off without the three settings: nothing claimed, nothing sent.

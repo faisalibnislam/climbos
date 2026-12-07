@@ -54,7 +54,7 @@ import {
   type VariantKey,
   type VariantState,
 } from "@climbos/outreach";
-import { openPixel, rewriteLinks, textToHtml } from "@climbos/outreach/tracking";
+import { rewriteLinks } from "@climbos/outreach/tracking";
 import { unsubscribeToken } from "@climbos/journeys";
 import type { OutreachVars, PersonalMessage } from "@climbos/leads/outreach";
 import { randomUUID } from "@climbos/platform/crypto";
@@ -650,7 +650,7 @@ async function sendStep(ctx: SendContext, c: CampaignRow, it: ItemRow, step: num
   const rfc = newMessageId(m.address, kind === "campaign" ? `climbos.${it.id}.${step}` : `climbos.${it.id}.s${step}`);
   const idem = kind === "campaign" ? `${it.id}:${step}` : `${it.id}:sub:${it.sub_label}:${step}`;
   const tracking = trackingOf(d);
-  let html: string | null = null;
+  const html: string | null = null;
   if (tracking && s.trackClicks) {
     // Tracked links to the team's own websites carry a click id, so the site script can tie the visit to this person once they consent (docs/site-intent.md).
     const siteDomains = (
@@ -658,7 +658,6 @@ async function sendStep(ctx: SendContext, c: CampaignRow, it: ItemRow, step: num
     ).rows.map((r) => r.d);
     text = rewriteLinks(text, { secret: tracking.secret, messageId: rfc, base: tracking.base, keep: (u) => u === unsubscribeUrl, siteDomains });
   }
-  if (tracking && s.trackOpens) html = `${textToHtml(text)}${openPixel({ secret: tracking.secret, messageId: rfc, base: tracking.base })}`;
 
   // Claim: the item (send_token) and the message row (unique idempotency key), together.
   const token = randomUUID();

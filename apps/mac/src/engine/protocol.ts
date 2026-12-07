@@ -23,7 +23,8 @@ export type LaunchStep = "starting" | "opening_workspace" | "updating_database" 
  * is the Google email that has no invite. `error` is set once start-up has
  * stopped (the `launch` request's answer; the `error` event says it too).
  */
-export type LaunchProgress = { step: LaunchStep; detail?: string; done?: number; total?: number; /** "bytes": done and total are bytes, shown in MB. */ unit?: "bytes"; notice?: string; notInvited?: string; error?: string };
+export type LaunchProgress = { step: LaunchStep; detail?: string; done?: number; total?: number; /** "bytes": done and total are bytes, shown in MB. */ unit?: "bytes"; notice?: string; notInvited?: string; error?: string; /** This Mac's person was removed from their team and the team's data erased (sync/wipe.rs). */ removed?: RemovedNotice };
+export type RemovedNotice = { title: string; detail: string; erased: boolean; by: string };
 
 export type LocalUser = { id: string; email: string; name: string };
 

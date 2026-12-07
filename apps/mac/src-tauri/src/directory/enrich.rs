@@ -126,7 +126,7 @@ pub fn system_mx(domain: &str) -> Mx {
             Err(_) => Mx::Failed,
         }
     };
-    tauri::async_runtime::block_on(run)
+    crate::rt::block_on(run)
 }
 
 fn lookup_mx(domain: &str, resolver: &MxResolver, cache: &MxCache) -> Mx {

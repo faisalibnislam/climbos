@@ -64,7 +64,7 @@ fn opt(v: &Value) -> Option<&str> {
 }
 
 fn run(name: &str, i: &Value) -> Value {
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         match name {
             "filerKey" => json!(filer_key(i.as_str().unwrap())),
             "usStateOf" => json!(us_state_of(&RegisterCompany::from_json(i))),

@@ -81,7 +81,7 @@ fn statuses(item: &Value) -> Vec<(String, String)> {
 #[test]
 fn enrich_now_reads_two_websites_on_free_sources() {
     let Some(kit) = Kit::start() else { return };
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         let (ws, user) = workspace(&kit, "manual-enrich").await;
         let a = company(&kit, &ws, "Acme Widgets Ltd", "acme.co.uk").await;
         let b = company(&kit, &ws, "Beta Gears Ltd", "beta.co.uk").await;
@@ -124,7 +124,7 @@ fn enrich_now_reads_two_websites_on_free_sources() {
 #[test]
 fn paid_lookups_are_refused_over_the_budget_and_left_out_without_the_tick() {
     let Some(kit) = Kit::start() else { return };
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         let (ws, user) = workspace(&kit, "manual-paid").await;
         let a = company(&kit, &ws, "Acme Widgets Ltd", "acme.co.uk").await;
         kit.owner("insert into public.platform_settings (key, value) values ('web_search_monthly_cap', '0'::jsonb) on conflict (key) do update set value = excluded.value", &[]).await;
@@ -158,7 +158,7 @@ fn paid_lookups_are_refused_over_the_budget_and_left_out_without_the_tick() {
 #[test]
 fn a_cancelled_run_stops_between_chunks_and_keeps_what_it_did() {
     let Some(kit) = Kit::start() else { return };
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         let (ws, user) = workspace(&kit, "manual-cancel").await;
         let a = company(&kit, &ws, "Acme Widgets Ltd", "acme.co.uk").await;
         let b = company(&kit, &ws, "Beta Gears Ltd", "beta.co.uk").await;
@@ -190,7 +190,7 @@ fn a_cancelled_run_stops_between_chunks_and_keeps_what_it_did() {
 #[test]
 fn intent_check_now_watches_rescores_and_records_new_evidence() {
     let Some(kit) = Kit::start() else { return };
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         let (ws, user) = workspace(&kit, "manual-intent").await;
         let a = company(&kit, &ws, "Acme Widgets Ltd", "acme.co.uk").await;
         let (ctx, _log) = kit.ctx("intent_check_now", site(), &[]);
@@ -226,7 +226,7 @@ fn intent_check_now_watches_rescores_and_records_new_evidence() {
 #[test]
 fn intent_check_now_runs_the_intent_watch_with_its_pacing_and_crtsh_back_off() {
     let Some(kit) = Kit::start() else { return };
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         let (ws, user) = workspace(&kit, "manual-intent-watch").await;
         let a = company(&kit, &ws, "Acme Widgets Ltd", "acme.co.uk").await;
         // crt.sh is busy for this company; everything else answers from the fake site (or 404).
@@ -301,7 +301,7 @@ fn a_run_waits_only_for_a_provider_it_still_needs_that_has_run_out() {
 #[test]
 fn a_paid_run_waits_while_its_budget_is_used_up_and_carries_on_when_it_comes_back() {
     let Some(kit) = Kit::start() else { return };
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         let (ws, user) = workspace(&kit, "manual-wait").await;
         // Only an Owner or Admin runs paid lookups: make this person the team's Owner.
         kit.owner_script(&format!("set session_replication_role = replica; insert into public.team_members (user_id, role) values ('{user}', 'owner') on conflict do nothing; reset session_replication_role;")).await;

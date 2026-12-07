@@ -55,7 +55,7 @@ fn rsetup(migrations: Option<&[(&str, &str)]>) -> Option<R> {
         Box::pin(async {})
     }));
     let env = Arc::new(e);
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         let c = crate::postgres::owner_client(&t.socket, crate::postgres::DATABASE).await.unwrap();
         crate::sync::store::install(&c, "mac-a").await.unwrap();
         owner_exec(&t.socket, "insert into climbos_team.devices (device_id, name, is_sender) values ('mac-a', 'Studio Mac', true), ('mac-b', 'Laptop', false)").await;
@@ -81,7 +81,7 @@ impl R {
 fn only_the_owner_puts_everything_back_and_a_safety_backup_undoes_it() {
     let Some(r) = rsetup(None) else { return };
     let t = &r.t;
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         let owner = t.owner.clone();
         owner_exec(
             &t.socket,
@@ -179,7 +179,7 @@ fn only_the_owner_puts_everything_back_and_a_safety_backup_undoes_it() {
 fn an_erased_person_stays_erased() {
     let Some(r) = rsetup(None) else { return };
     let t = &r.t;
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         owner_exec(&t.socket, "insert into public.directory_people (email, email_domain, dataset_ids) values ('a5@data.io', 'data.io', array['00000000-0000-4000-8000-00000000000a']::uuid[])").await;
         let id = r.backup().await;
         // Erased after the backup: the database copy goes, the address is suppressed and the erasure logged.
@@ -205,7 +205,7 @@ fn an_older_backup_is_brought_up_to_date() {
     let probe = ("29991230000000_rollback_probe.sql", "create table public.rollback_probe (id int primary key); insert into public.rollback_probe values (1);");
     let Some(r) = rsetup(Some(&[probe])) else { return };
     let t = &r.t;
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         // The backup is from before the update; the database now has it (and a row the update didn't make).
         let id = r.backup().await;
         let dir = r.env.migrations_dir.clone().unwrap();
@@ -224,7 +224,7 @@ fn a_failure_puts_the_safety_backup_back() {
     let broken = ("29991231000000_broken.sql", "select 1 / 0;");
     let Some(r) = rsetup(Some(&[broken])) else { return };
     let t = &r.t;
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         let id = r.backup().await;
         let owner = t.owner.clone();
         owner_exec(&t.socket, &format!("insert into public.workspaces (id, name, slug, created_by) values ('{W_NEW}', 'New', 'new', '{owner}')")).await;

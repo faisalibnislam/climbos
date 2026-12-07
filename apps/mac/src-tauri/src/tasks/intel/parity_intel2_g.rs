@@ -115,7 +115,7 @@ fn read_github_on_recorded_answers_matches_the_typescript() {
         let pace = Pacer::instant();
         let d = SourceDeps { http: &*http, db: None, sleep: no_sleep(), now: Arc::new(move || now), pace: &pace };
         let company = GitHubCompany { domain: i["company"]["domain"].as_str().unwrap().into(), name: i["company"]["name"].as_str().map(str::to_string) };
-        let got = tauri::async_runtime::block_on(read_github(&strings(&i["links"]), &company, &d));
+        let got = crate::rt::block_on(read_github(&strings(&i["links"]), &company, &d));
         let requests: Vec<String> = http.requests().iter().map(|r| r.url.clone()).collect();
         let got = match got {
             Ok(r) => json!({ "out": r.map(|r| r.to_json()), "requests": requests }),
@@ -162,7 +162,7 @@ fn read_compliance_on_a_recorded_site_matches_the_typescript() {
             s.lock().unwrap().push(ms);
             Box::pin(async {})
         });
-        let got = tauri::async_runtime::block_on(read_compliance(&*http, i["website"].as_str().unwrap(), &competitors(&i["competitors"]), &sleep));
+        let got = crate::rt::block_on(read_compliance(&*http, i["website"].as_str().unwrap(), &competitors(&i["competitors"]), &sleep));
         let requests: Vec<String> = http.requests().iter().map(|r| r.url.clone()).collect();
         let sleeps = sleeps.lock().unwrap().clone();
         let got = match got {

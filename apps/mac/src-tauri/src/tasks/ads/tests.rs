@@ -124,7 +124,7 @@ fn rules_match_the_typescript() {
 #[test]
 fn dry_run_calls_match_the_typescript() {
     let f = fixture();
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         for c in cases(&f, "dryRunCalls") {
             let i = &c["in"];
             let account = Account::from(&i["account"]);
@@ -245,7 +245,7 @@ fn form_of(body: &[u8]) -> Vec<(String, String)> {
 #[test]
 fn launch_dry_runs_without_credentials_and_goes_live_with_them() {
     let Some(kit) = Kit::start() else { return };
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         // No connection: a dry run records the calls and leaves the campaign approved.
         let s = seed(&kit, "ads-dry", false, true).await;
         let (ctx, log) = kit.ctx("ads_launch", FakeHttp::status(500), &[]);
@@ -298,7 +298,7 @@ fn launch_dry_runs_without_credentials_and_goes_live_with_them() {
 #[test]
 fn launch_holds_a_half_made_campaign_and_skips_without_approval() {
     let Some(kit) = Kit::start() else { return };
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         // The ad set fails after the campaign was made: ids recorded, the campaign paused there, held for a person.
         let s = seed(&kit, "ads-half", true, true).await;
         let http = meta_fake(Some("/adsets"));
@@ -328,7 +328,7 @@ fn launch_holds_a_half_made_campaign_and_skips_without_approval() {
 #[test]
 fn sync_records_spend_and_facts_and_guard_pauses() {
     let Some(kit) = Kit::start() else { return };
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         let s = seed(&kit, "ads-sync", true, true).await;
         let http = meta_fake(None);
         let (ctx, _) = kit.ctx("ads_launch", http.clone(), &[("CONNECTIONS_KEY", KEY)]);

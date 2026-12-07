@@ -41,8 +41,14 @@ const GOOGLE_TOKEN: &str = "https://oauth2.googleapis.com/token";
 const MS_AUTH: &str = "https://login.microsoftonline.com/common/oauth2/v2.0/authorize";
 const MS_TOKEN: &str = "https://login.microsoftonline.com/common/oauth2/v2.0/token";
 const GOOGLE_SCOPES: [&str; 4] = ["https://www.googleapis.com/auth/webmasters.readonly", "https://www.googleapis.com/auth/analytics.readonly", "openid", "email"];
-const GMAIL_SCOPES: [&str; 3] = ["openid", "email", "https://www.googleapis.com/auth/gmail.modify"];
-const OUTLOOK_SCOPES: [&str; 5] = ["openid", "email", "offline_access", "https://graph.microsoft.com/Mail.ReadWrite", "https://graph.microsoft.com/Mail.Send"];
+/// A team's mailbox: mail, plus read-only calendar so climbOS can mark "Meeting booked" when a lead is on an event
+/// (gap G11; adds calendar.readonly to the Google verification). Calendar is optional: someone who unticks it still
+/// connects, and the mailbox offers "Allow calendar" later.
+const GMAIL_SCOPES: [&str; 4] = ["openid", "email", "https://www.googleapis.com/auth/gmail.modify", "https://www.googleapis.com/auth/calendar.readonly"];
+const OUTLOOK_SCOPES: [&str; 6] = ["openid", "email", "offline_access", "https://graph.microsoft.com/Mail.ReadWrite", "https://graph.microsoft.com/Mail.Send", "https://graph.microsoft.com/Calendars.Read"];
+/// Staff's seed mailboxes (placement tests): mail only.
+const SEED_GMAIL_SCOPES: [&str; 3] = ["openid", "email", "https://www.googleapis.com/auth/gmail.modify"];
+const SEED_OUTLOOK_SCOPES: [&str; 5] = ["openid", "email", "offline_access", "https://graph.microsoft.com/Mail.ReadWrite", "https://graph.microsoft.com/Mail.Send"];
 const WAIT: Duration = Duration::from_secs(5 * 60);
 
 /// Connections the web app has that the Mac app doesn't run yet.
@@ -93,8 +99,8 @@ fn provider(id: &str) -> Option<Provider> {
         "google" => Provider { kind: Kind::Google, label: "Google", who: Who::Editor, microsoft: false, scopes: &GOOGLE_SCOPES, required: &[] },
         "gmail" => Provider { kind: Kind::Gmail, label: "Gmail", who: Who::Owner, microsoft: false, scopes: &GMAIL_SCOPES, required: &["https://www.googleapis.com/auth/gmail.modify"] },
         "outlook" => Provider { kind: Kind::Outlook, label: "Outlook", who: Who::Owner, microsoft: true, scopes: &OUTLOOK_SCOPES, required: &["mail.readwrite", "mail.send"] },
-        "seed-gmail" => Provider { kind: Kind::SeedGmail, label: "Gmail", who: Who::Staff, microsoft: false, scopes: &GMAIL_SCOPES, required: &["https://www.googleapis.com/auth/gmail.modify"] },
-        "seed-outlook" => Provider { kind: Kind::SeedOutlook, label: "Outlook", who: Who::Staff, microsoft: true, scopes: &OUTLOOK_SCOPES, required: &["mail.readwrite", "mail.send"] },
+        "seed-gmail" => Provider { kind: Kind::SeedGmail, label: "Gmail", who: Who::Staff, microsoft: false, scopes: &SEED_GMAIL_SCOPES, required: &["https://www.googleapis.com/auth/gmail.modify"] },
+        "seed-outlook" => Provider { kind: Kind::SeedOutlook, label: "Outlook", who: Who::Staff, microsoft: true, scopes: &SEED_OUTLOOK_SCOPES, required: &["mail.readwrite", "mail.send"] },
         _ => return None,
     })
 }
@@ -196,7 +202,7 @@ fn finish(id: &str, status: &'static str, message: Option<String>) {
     });
     if ended {
         let id = id.to_string();
-        tauri::async_runtime::spawn(async move {
+        crate::rt::spawn(async move {
             tokio::time::sleep(Duration::from_secs(600)).await;
             with_flows(|m| m.remove(&id));
         });
@@ -305,7 +311,7 @@ async fn start(req: Request, b: Value, me: String) -> Result<Reply, ApiError> {
     let to_open = authorize_url(&ctx, &p, &client, &redirect, &state, &challenge);
     let fid = flow_id.clone();
     let ws_id = ws.map(|w| w.id);
-    tauri::async_runtime::spawn(async move {
+    crate::rt::spawn(async move {
         let serve = async {
             loop {
                 let Ok((mut sock, _)) = listener.accept().await else { continue };
@@ -504,9 +510,15 @@ mod tests {
         let c = Client { id: "cid".into(), secret: "s".into() };
         let ctx = Ctx::new(std::env::temp_dir(), None, None);
         let g = authorize_url(&ctx, &provider("gmail").unwrap(), &c, "http://127.0.0.1:5/callback", "st", "ch");
-        assert!(g.starts_with("https://accounts.google.com/o/oauth2/v2/auth?client_id=cid&redirect_uri=http%3A%2F%2F127.0.0.1%3A5%2Fcallback&response_type=code&scope=openid+email+https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fgmail.modify&state=st&code_challenge=ch&code_challenge_method=S256&access_type=offline&prompt=consent"));
+        assert!(g.starts_with("https://accounts.google.com/o/oauth2/v2/auth?client_id=cid&redirect_uri=http%3A%2F%2F127.0.0.1%3A5%2Fcallback&response_type=code&scope=openid+email+https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fgmail.modify+https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fcalendar.readonly&state=st&code_challenge=ch&code_challenge_method=S256&access_type=offline&prompt=consent"));
         let m = authorize_url(&ctx, &provider("outlook").unwrap(), &c, "r", "st", "ch");
         assert!(m.contains("response_mode=query&prompt=select_account"));
+        assert!(m.contains("Calendars.Read"), "Outlook asks for read-only calendar");
+        let seed = authorize_url(&ctx, &provider("seed-gmail").unwrap(), &c, "r", "st", "ch");
+        assert!(!seed.contains("calendar"), "seed mailboxes stay mail-only");
+        // Calendar isn't required: a sign-in that leaves it unticked still connects.
+        assert!(!provider("gmail").unwrap().required.iter().any(|s| s.contains("calendar")));
+        assert!(!provider("outlook").unwrap().required.iter().any(|s| s.contains("calendars")));
         let token = format!("x.{}.y", URL_SAFE_NO_PAD.encode(r#"{"email":" Person@Example.com "}"#));
         assert_eq!(address_from_id_token(Some(&token)), Some("person@example.com".into()));
         assert_eq!(address_from_id_token(Some("x.e30.y")), None);

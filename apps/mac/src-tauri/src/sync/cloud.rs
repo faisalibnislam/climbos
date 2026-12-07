@@ -103,11 +103,13 @@ pub struct CloudRelay {
     facts: Mutex<RelayFacts>,
     /// A relay without `prune` (deployed before 1.5.10) answers 404: asked again after this (ms).
     prune_off_until: std::sync::atomic::AtomicU64,
+    /// The relay answered this Mac's token with a change-of-key record (410, sync/rotation.rs): for the runtime.
+    rotation: Mutex<Option<String>>,
 }
 
 impl CloudRelay {
     pub fn new(db: Arc<Service>, team: TeamFn, relay_url: UrlFn) -> Arc<CloudRelay> {
-        Arc::new(CloudRelay { db, team, relay_url, http: http_client(), facts: Mutex::new(RelayFacts::default()), prune_off_until: Default::default() })
+        Arc::new(CloudRelay { db, team, relay_url, http: http_client(), facts: Mutex::new(RelayFacts::default()), prune_off_until: Default::default(), rotation: Mutex::new(None) })
     }
 
     pub async fn install(&self) -> Result<(), String> {
@@ -145,10 +147,38 @@ impl CloudRelay {
         let status = res.status().as_u16();
         if !res.status().is_success() {
             self.with(|f| f.last_status = Some(status));
+            // The team's key changed (someone was removed): the relay hands back the signed record and nothing else.
+            if status == 410 {
+                let text = res.text().await.unwrap_or_default();
+                if let Some(r) = serde_json::from_str::<Value>(&text).ok().and_then(|v| v.get("rotated").and_then(Value::as_str).map(str::to_string)) {
+                    *self.rotation.lock().unwrap_or_else(|e| e.into_inner()) = Some(r);
+                }
+                return Err("The team's key changed".into());
+            }
             return Err(format!("climbOS cloud answered {status}"));
         }
         let text = res.text().await.map_err(fetch_error)?;
         serde_json::from_str(&text).map_err(|e| format!("climbOS cloud sent something unexpected: {e}"))
+    }
+
+    /// A change-of-key record the relay answered with since the last time this was asked.
+    pub fn take_rotation(&self) -> Option<String> {
+        self.rotation.lock().unwrap_or_else(|e| e.into_inner()).take()
+    }
+
+    /// One cheap team call (status), only to learn whether the team's key changed: used while nobody is signed in on
+    /// this Mac, so a removed Mac still hears about its removal.
+    pub async fn probe(&self) -> Option<String> {
+        let team = (self.team)()?;
+        let _ = self.call(&team, "status", &json!({})).await;
+        self.take_rotation()
+    }
+
+    /// Swaps the team's relay token for the new key's (sync/rotation.rs), leaving the signed record for Macs that still
+    /// use the old one. Called with the old key's team. Err keeps the relay's status in facts (410: someone else
+    /// changed the key first; their record is in take_rotation).
+    pub async fn rotate(&self, team: &Team, new_token_hash: &str, record: &str, epoch: u32) -> Result<(), String> {
+        self.call(team, "rotate", &json!({ "tokenHash": new_token_hash, "record": record, "epoch": epoch })).await.map(|_| ())
     }
 
     /// Asks the relay for the sending lease (see apps/relay). Returns whether this device holds it now.
@@ -226,6 +256,8 @@ impl CloudRelay {
 
     async fn round_inner(&self, team: &Team) -> Result<(usize, usize), String> {
         let key = crypto::sync_key(&team.team_id, &team.team_key)?;
+        // Changes sealed before the team's key last changed are still on the relay: opened with the earlier keys.
+        let keys = crypto::sync_keys(team)?;
         // After a failed round, a cheap check first: reading and sealing a batch that can't be sent filled memory
         // while the relay was out of reach.
         if self.facts().last_error.is_some() {
@@ -294,7 +326,7 @@ impl CloudRelay {
             let more = out.get("more").and_then(Value::as_bool).unwrap_or(false);
             let mut opened = Vec::with_capacity(changes.len());
             for s in &changes {
-                let b: Body = crypto::open(&key, &s.blob)?;
+                let (b, _): (Body, usize) = crypto::open_any(&keys, &s.blob)?;
                 opened.push(Change { hlc: s.hlc.clone(), origin: s.origin.clone(), tbl: b.tbl, pk: b.pk, op: b.op, row: b.row, cols: b.cols, prev: b.prev });
             }
             if !opened.is_empty() {
@@ -380,7 +412,16 @@ pub(crate) mod fake {
         pub budget: crate::api::budget::fake::Ledger,
         /// A relay deployed before `prune` existed.
         pub no_prune: bool,
+        /// Old token hash → the change-of-key record that retired it (`rotate`).
+        pub retired: std::collections::HashMap<String, String>,
+        /// Cloud copies of backups (R2 in the real relay): name → (bytes, metadata).
+        pub copies: std::collections::BTreeMap<String, (Vec<u8>, Value)>,
+        /// Multipart uploads in progress: id → (name, metadata, parts).
+        pub uploads: std::collections::HashMap<String, Upload>,
     }
+
+    /// A multipart upload in progress: name, metadata, parts.
+    pub type Upload = (String, Value, std::collections::BTreeMap<u32, Vec<u8>>);
 
     pub struct FakeRelay {
         pub url: String,
@@ -438,11 +479,45 @@ pub(crate) mod fake {
         match &st.token_hash {
             None if parts[3] != "push" => return (404, json!({ "error": "No such team yet" })),
             None => st.token_hash = Some(hash),
-            Some(h) if *h != hash => return (403, json!({ "error": "Wrong team token" })),
+            Some(h) if *h != hash => {
+                return match st.retired.get(&hash) {
+                    Some(r) => (410, json!({ "error": "The team's key changed", "rotated": r })),
+                    None => (403, json!({ "error": "Wrong team token" })),
+                };
+            }
             _ => {}
         }
         let input: Value = serde_json::from_str(body).unwrap_or(json!({}));
         match parts[3] {
+            "rotate" => {
+                let (new, record) = (input["tokenHash"].as_str().unwrap_or(""), input["record"].as_str().unwrap_or(""));
+                if new.len() != 64 || record.is_empty() || Some(new) == st.token_hash.as_deref() {
+                    return (400, json!({ "error": "Bad rotation" }));
+                }
+                let old = st.token_hash.replace(new.to_string()).unwrap_or_default();
+                st.retired.insert(old, record.to_string());
+                (200, json!({ "ok": true }))
+            }
+            "backup_claim" => {
+                let (device, day) = (input["device"].as_str().unwrap_or(""), input["day"].as_str().unwrap_or(""));
+                let key = format!("backup_claim:{day}");
+                let now = now_ms();
+                let cur = st.meta.get(&key).cloned().unwrap_or_default();
+                let mut f = cur.split('|');
+                let (holder, until, done) = (f.next().unwrap_or("").to_string(), f.next().and_then(|x| x.parse::<u64>().ok()).unwrap_or(0), f.next() == Some("done"));
+                if holder.is_empty() || holder == device || (!done && until < now) {
+                    if !(holder == device && done) {
+                        st.meta.insert(key, format!("{device}|{}|", now + input["ttlMs"].as_u64().unwrap_or(7_200_000)));
+                    }
+                    return (200, json!({ "granted": !(holder == device && done), "holder": device, "done": holder == device && done }));
+                }
+                (200, json!({ "granted": false, "holder": holder, "done": done }))
+            }
+            "backup_done" => {
+                let (device, day) = (input["device"].as_str().unwrap_or(""), input["day"].as_str().unwrap_or(""));
+                st.meta.insert(format!("backup_claim:{day}"), format!("{device}|0|done"));
+                (200, json!({ "ok": true }))
+            }
             "push" => {
                 let changes: Vec<Sealed> = serde_json::from_value(input["changes"].clone()).unwrap_or_default();
                 if changes.is_empty() || changes.len() > 1000 {
@@ -535,12 +610,91 @@ pub(crate) mod fake {
                     let s = s.clone();
                     std::thread::spawn(move || {
                         let Some((method, path, body, auth)) = read_with_auth(&stream) else { return };
+                        if path.contains("/backups/") {
+                            let (status, ctype, out) = answer_backup(&mut s.lock().unwrap(), &path, auth.as_deref(), &body);
+                            write_bytes(stream, status, ctype, &out);
+                            return;
+                        }
                         let (status, v) = answer(&mut s.lock().unwrap(), &method, &path, auth.as_deref(), &String::from_utf8_lossy(&body));
                         write_response_typed(stream, status, "application/json", &v.to_string());
                     });
                 }
             });
             FakeRelay { url, store }
+        }
+    }
+
+    fn write_bytes(mut stream: std::net::TcpStream, status: u16, ctype: &str, body: &[u8]) {
+        use std::io::Write;
+        let head = format!("HTTP/1.1 {status} X\r\ncontent-type: {ctype}\r\ncontent-length: {}\r\nconnection: close\r\n\r\n", body.len());
+        let _ = stream.write_all(head.as_bytes());
+        let _ = stream.write_all(body);
+        let _ = stream.flush();
+    }
+
+    fn query(path: &str, key: &str) -> Option<String> {
+        path.split_once('?')?.1.split('&').find_map(|kv| kv.split_once('=').filter(|(k, _)| *k == key).map(|(_, v)| v.to_string()))
+    }
+
+    /// apps/relay/src/backups.ts's routes over the team token: start, part, complete, abort, list, get, delete.
+    pub fn answer_backup(st: &mut Store, path: &str, auth: Option<&str>, body: &[u8]) -> (u16, &'static str, Vec<u8>) {
+        st.calls.push(path.to_string());
+        let j = |status: u16, v: Value| (status, "application/json", v.to_string().into_bytes());
+        if let Some(s) = st.fail_with {
+            return j(s, json!({ "error": "down" }));
+        }
+        let token = auth.unwrap_or("").trim_start_matches("Bearer ").to_string();
+        let hash = crypto::hex(&crypto::sha256(token.as_bytes()));
+        if st.token_hash.as_deref() != Some(hash.as_str()) {
+            return match st.retired.get(&hash) {
+                Some(r) => j(410, json!({ "rotated": r })),
+                None => j(403, json!({ "error": "Wrong team token" })),
+            };
+        }
+        let op = path.split('?').next().unwrap_or("").rsplit('/').next().unwrap_or("");
+        let input: Value = serde_json::from_slice(body).unwrap_or(json!({}));
+        let name_ok = |n: &str| n.len() == 15 && n.ends_with(".cbak");
+        match op {
+            "start" => {
+                let name = input["name"].as_str().unwrap_or("").to_string();
+                if !name_ok(&name) {
+                    return j(400, json!({ "error": "Bad name" }));
+                }
+                let id = crypto::hex(&crypto::random_bytes(8));
+                st.uploads.insert(id.clone(), (name, input["meta"].clone(), Default::default()));
+                j(200, json!({ "uploadId": id }))
+            }
+            "part" => {
+                let (Some(id), Some(n)) = (query(path, "upload"), query(path, "n").and_then(|n| n.parse::<u32>().ok())) else { return j(400, json!({ "error": "Bad part" })) };
+                let Some(u) = st.uploads.get_mut(&id) else { return j(404, json!({ "error": "No such upload" })) };
+                u.2.insert(n, body.to_vec());
+                j(200, json!({ "partNumber": n, "etag": format!("e{n}") }))
+            }
+            "complete" => {
+                let id = input["uploadId"].as_str().unwrap_or("");
+                let Some((name, meta, parts)) = st.uploads.remove(id) else { return j(404, json!({ "error": "No such upload" })) };
+                let all: Vec<u8> = parts.into_values().flatten().collect();
+                let size = all.len();
+                st.copies.insert(name, (all, meta));
+                j(200, json!({ "ok": true, "size": size }))
+            }
+            "abort" => {
+                st.uploads.remove(input["uploadId"].as_str().unwrap_or(""));
+                j(200, json!({ "ok": true }))
+            }
+            "list" => j(200, json!({ "copies": st.copies.iter().map(|(n, (b, m))| json!({ "name": n, "size": b.len(), "uploaded": now_ms(), "meta": m })).collect::<Vec<_>>() })),
+            "get" => match query(path, "name").and_then(|n| st.copies.get(&n)) {
+                Some((b, _)) => (200, "application/octet-stream", b.clone()),
+                None => j(404, json!({ "error": "No such copy" })),
+            },
+            "delete" => {
+                let names: Vec<String> = serde_json::from_value(input["names"].clone()).unwrap_or_default();
+                for n in &names {
+                    st.copies.remove(n);
+                }
+                j(200, json!({ "deleted": names.len() }))
+            }
+            _ => j(404, json!({ "error": "Not found" })),
         }
     }
 
@@ -589,7 +743,7 @@ mod tests {
     fn two_macs_sync_through_the_relay_and_share_one_lease() {
         let Some(m) = Macs::start_with(2, "create table public.sync_companies (id int primary key, name text not null, notes text)") else { return };
         let relay = FakeRelay::start();
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             let team = crypto::new_team("aaaa000000000001", "c", "u", None);
             let mut clouds = Vec::new();
             for (i, id) in ["aaaa000000000001", "bbbb000000000002"].iter().enumerate() {
@@ -638,7 +792,7 @@ mod tests {
     #[test]
     fn a_relay_out_of_reach_is_said_plainly() {
         let Some(m) = Macs::start(1) else { return };
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             let c = m.services[0].client().await.unwrap();
             store::install(&c, "aaaa000000000001").await.unwrap();
             let team = crypto::new_team("aaaa000000000001", "c", "u", None);
@@ -654,7 +808,7 @@ mod tests {
     #[test]
     fn pairing_offers_are_taken_once() {
         let relay = FakeRelay::start();
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             let mut shared = Map::new();
             shared.insert("teamId".into(), json!("t"));
             offer_pairing(&relay.url, "ab12-cd34", now_ms() + 60_000, &shared).await.unwrap();

@@ -183,7 +183,7 @@ fn pg_err(e: tokio_postgres::Error) -> String {
 async fn connect(socket: &Path, user: &str, database: &str) -> Result<tokio_postgres::Client, String> {
     let t = crate::db::Target { socket_dir: socket.to_path_buf(), port: postgres::PORT, database: database.into(), user: user.into() };
     let (client, conn) = t.config("climbos-move").connect(tokio_postgres::NoTls).await.map_err(|e| format!("Couldn't connect to the moved database: {e}"))?;
-    tauri::async_runtime::spawn(conn);
+    crate::rt::spawn(conn);
     Ok(client)
 }
 
@@ -269,7 +269,7 @@ mod tests {
         assert!(needed(&data));
         let socket = postgres::socket_dir(&data);
         let mut steps = 0;
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             run(&data, &bin, &socket, |_, _| steps += 1).await.unwrap();
         });
         assert!(steps > 2);
@@ -285,7 +285,7 @@ mod tests {
         let cluster = postgres::cluster_dir(&data);
         postgres::write_config(&cluster, &socket).unwrap();
         let migrations = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../supabase/migrations");
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             postgres::start_server(&data, &bin, &cluster, &socket, OWNER, |_| {}).await.unwrap();
             let mut pending = 0;
             postgres::prepare(&socket, &migrations, |_, _, _| pending += 1).await.unwrap();

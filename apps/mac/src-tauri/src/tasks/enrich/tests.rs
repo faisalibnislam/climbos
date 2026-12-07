@@ -75,7 +75,7 @@ async fn company(kit: &Kit, ws: &str, name: &str, website: Option<&str>) -> Stri
 #[test]
 fn a_company_is_enriched_from_its_website() {
     let Some(kit) = Kit::start() else { return };
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         let (ws, user) = workspace(&kit, "enrich").await;
         let co = company(&kit, &ws, "Acme Widgets Ltd", Some("https://acme.co.uk")).await;
         let http = site();
@@ -114,7 +114,7 @@ fn a_company_is_enriched_from_its_website() {
 #[test]
 fn the_email_pattern_also_uses_the_directorys_known_addresses() {
     let Some(kit) = Kit::start() else { return };
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         let (ws, user) = workspace(&kit, "enrich-pattern").await;
         let co = company(&kit, &ws, "Beta Ltd", Some("https://beta.co.uk")).await;
         // The website names one address (jane.doe@, first.last); the Directory knows four people at the domain as flast.
@@ -146,7 +146,7 @@ fn the_email_pattern_also_uses_the_directorys_known_addresses() {
 #[test]
 fn paid_lookups_are_refused_without_budget() {
     let Some(kit) = Kit::start() else { return };
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         let (ws, user) = workspace(&kit, "nopaid").await;
         kit.owner("insert into public.lead_settings (workspace_id, allow_paid_lookups, monthly_paid_cap_credits) values ($1::uuid, true, 0) on conflict (workspace_id) do update set allow_paid_lookups = true, monthly_paid_cap_credits = 0", &[json!(ws)]).await;
         let co = company(&kit, &ws, "Acme", Some("https://acme.co.uk")).await;
@@ -169,7 +169,7 @@ fn paid_lookups_are_refused_without_budget() {
 #[test]
 fn bulk_enriches_several_companies() {
     let Some(kit) = Kit::start() else { return };
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         let (ws, user) = workspace(&kit, "bulk").await;
         let a = company(&kit, &ws, "Acme", Some("https://acme.co.uk")).await;
         let b = company(&kit, &ws, "Beta", Some("https://beta.co.uk")).await;
@@ -195,7 +195,7 @@ fn bulk_enriches_several_companies() {
 #[test]
 fn a_company_without_a_website_is_enriched_from_what_is_known() {
     let Some(kit) = Kit::start() else { return };
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         let (ws, user) = workspace(&kit, "nosite").await;
         let co = company(&kit, &ws, "Nowhere Ltd", None).await;
         let (ctx, _) = kit.ctx("enrich_company", FakeHttp::status(404), &[]);
@@ -219,7 +219,7 @@ fn a_company_without_a_website_is_enriched_from_what_is_known() {
 #[test]
 fn the_local_models_refine_the_facts_and_the_common_crawl_rank_is_kept() {
     let Some(kit) = Kit::start() else { return };
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         let (ws, user) = workspace(&kit, "enrich-refine").await;
         let co = company(&kit, &ws, "Acme Widgets Ltd", Some("https://acme.co.uk")).await;
         kit.owner("insert into public.platform_settings (key, value) values ('source_common_crawl_ranks', 'true'::jsonb) on conflict (key) do update set value = excluded.value", &[]).await;

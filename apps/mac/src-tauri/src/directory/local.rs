@@ -179,7 +179,7 @@ impl LocalDirectory {
             return Ok(d.clone());
         }
         let svc = crate::db::service().map_err(|e| e.message)?;
-        let owner = tauri::async_runtime::block_on(crate::db::open_standalone(
+        let owner = crate::rt::block_on(crate::db::open_standalone(
             None,
             crate::db::Target {
                 socket_dir: crate::postgres::socket_dir(data_dir),

@@ -46,7 +46,7 @@ fn fake_world(elements: Value) -> std::sync::Arc<FakeHttp> {
 fn a_search_is_answered_by_the_map_and_registers_then_from_the_cache() {
     let Some(kit) = Kit::start() else { return };
     super::common::set_no_wait(true);
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         let (ws, user) = workspace(&kit, "leadsearch").await;
         let elements = json!([
             { "type": "node", "id": 1, "lat": 30.27, "lon": -97.74, "tags": { "name": "Smile Dental", "amenity": "dentist", "phone": "+1 512 555 0100", "website": "https://smiledental.test" } },

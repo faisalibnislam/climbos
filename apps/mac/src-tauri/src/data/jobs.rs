@@ -19,7 +19,7 @@ use crate::db::{DbError, Role};
 pub type BoxFut<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
 /// The 13 kinds (DataJobKind), with the bar's title for each.
-pub const DATA_JOB_KINDS: [(&str, &str); 14] = [
+pub const DATA_JOB_KINDS: [(&str, &str); 15] = [
     ("data_reimport", "Re-importing"),
     ("data_reclean", "Re-cleaning"),
     ("data_trash", "Moving to the trash"),
@@ -34,6 +34,7 @@ pub const DATA_JOB_KINDS: [(&str, &str); 14] = [
     ("data_clear_temp", "Clearing temporary files"),
     ("data_licence_remove", "Removing data whose licence ended"),
     ("data_retention", "Applying retention rules"),
+    ("data_cloud_backup", "Uploading the cloud copy of the newest backup"),
 ];
 
 pub fn data_job_title(kind: &str) -> Option<&'static str> {
@@ -323,7 +324,7 @@ async fn run_data_job(pg: Pg, every_ms: u64, kind: &'static str, run: RunFn, on_
     let ticker = {
         let ctx = ctx.clone();
         let done = done.clone();
-        tauri::async_runtime::spawn(async move {
+        crate::rt::spawn(async move {
             loop {
                 tokio::time::sleep(ctx.every).await;
                 if done.load(Ordering::SeqCst) {
