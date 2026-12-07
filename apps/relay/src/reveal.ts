@@ -13,9 +13,19 @@
 //   leaves the Durable Object, so the hashes can't be matched against a list of ranges elsewhere.
 //
 // Only for visitors who accepted tracking (the script sends a visitor id only after consent), only
-// for sites whose workspace turned reveal on (the Mac's registration says so), only when the relay
-// has a provider key (a Worker secret, never in the script or on the Mac), and at most
-// `revealDailyMax` paid lookups a site a day.
+// for sites whose workspace turned reveal on (the Mac's registration says so), and only when the
+// relay has a provider key (a Worker secret, never in the script or on the Mac).
+//
+// Free first (owner, 2026-12-07; G1 "paid finders on demand only, one team monthly cap"):
+// 1. Cloudflare's own AS organisation (free, on every request) drops plain ISPs, carriers, hosts and
+//    VPNs before any lookup.
+// 2. Up to `revealDailyMax` lookups a site a day (default 500) are the provider's free allowance
+//    (ipapi.is: 1,000 a day free with a key).
+// 3. Past that, a lookup is paid and happens only when an Owner or Admin turned on "Pay for more
+//    lookups" for the site (the registration's `revealPaid`). Each paid lookup first reserves its
+//    price (REVEAL_PAID_USD) from the team's monthly cap in the team's budget ledger (budget.ts,
+//    provider `ip_reveal`, the same ledger the Macs' paid finders use) and settles or releases it
+//    after. No reservation, no lookup.
 //
 // Not companies, so never kept: ISPs and mobile carriers (home and phone connections), VPNs, proxies,
 // Tor, hosting and cloud providers, crawlers and private addresses. Checked three times: Cloudflare's
@@ -120,6 +130,17 @@ export class ProviderError extends Error {
 }
 
 export const PROVIDERS = { ipapi_is: ipapiIs, ipregistry } as const;
+
+/**
+ * What one paid lookup costs, in dollars, for the team ledger: REVEAL_PAID_USD when set, else the
+ * provider's list price (ipapi.is one-time credits, 30,000 per dollar; Ipregistry packs, 100,000
+ * for $50). Prices read on 2026-12-07.
+ */
+export function paidLookupUsd(env: { REVEAL_PAID_USD?: string }, providerId: string | null): number {
+  const set = Number(env.REVEAL_PAID_USD);
+  if (env.REVEAL_PAID_USD && Number.isFinite(set) && set > 0 && set <= 1) return set;
+  return providerId === "ipregistry" ? 0.0005 : 0.0001;
+}
 export type ProviderId = keyof typeof PROVIDERS;
 
 /** The provider the Worker's secrets name (REVEAL_PROVIDER, default ipapi_is; REVEAL_API_KEY), or null without a key. */
@@ -143,8 +164,10 @@ function v4Parts(ip: string): number[] | null {
 }
 
 /** Private, shared, loopback, link-local, multicast and documentation ranges: never looked up. */
-function v4Private([a, b]: number[]): boolean {
-  return a === 0 || a === 10 || a === 127 || a >= 224 || (a === 100 && b! >= 64 && b! <= 127) || (a === 169 && b === 254) || (a === 172 && b! >= 16 && b! <= 31) || (a === 192 && b === 168) || (a === 192 && b === 0) || (a === 198 && (b === 18 || b === 19));
+function v4Private(parts: number[]): boolean {
+  const a = parts[0] ?? 0;
+  const b = parts[1] ?? 0;
+  return a === 0 || a === 10 || a === 127 || a >= 224 || (a === 100 && b >= 64 && b <= 127) || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 192 && b === 0) || (a === 198 && (b === 18 || b === 19));
 }
 
 /** The eight 16-bit groups of an IPv6 address, or null. */
@@ -274,6 +297,17 @@ export const REVEAL = {
 } as const;
 
 export type RevealOutcome = "cached" | "looked_up" | "skipped" | "capped" | "error" | "off";
+
+/**
+ * A paid lookup's hold on the team's monthly cap: `reserve` asks the team ledger for one lookup's
+ * price (false: the cap is spent, or the team doesn't recognise the site's token), then `settle`
+ * after an answer or `release` after a failure.
+ */
+export interface PaidLookups {
+  reserve(): Promise<{ granted: boolean; token: string | null }>;
+  settle(token: string): Promise<void>;
+  release(token: string): Promise<void>;
+}
 export type RevealResult = { company: RevealCompany | null; outcome: RevealOutcome };
 
 const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
@@ -342,23 +376,35 @@ export class RevealCache {
   }
 
   /** Today's counts (UTC): paid lookups, cache hits, companies found, skipped. */
-  counts(): { day: string; lookups: number; cached: number; matched: number; skipped: number; capped: number; errors: number; ranges: number } {
+  counts(): { day: string; lookups: number; paid: number; cached: number; matched: number; skipped: number; capped: number; errors: number; ranges: number } {
     this.init();
     const day = this.today();
     const same = this.meta("reveal_day") === day;
     const n = (k: string) => (same ? Number(this.meta(`reveal_${k}`) ?? 0) : 0);
     const ranges = Number(this.sql.exec<{ n: number }>("select count(*) as n from reveal_cache").toArray()[0]?.n ?? 0);
-    return { day, lookups: n("lookups"), cached: n("cached"), matched: n("matched"), skipped: n("skipped"), capped: n("capped"), errors: n("errors"), ranges };
+    return { day, lookups: n("lookups"), paid: n("paid"), cached: n("cached"), matched: n("matched"), skipped: n("skipped"), capped: n("capped"), errors: n("errors"), ranges };
   }
 
-  bump(key: "lookups" | "cached" | "matched" | "skipped" | "capped" | "errors") {
+  bump(key: "lookups" | "paid" | "cached" | "matched" | "skipped" | "capped" | "errors") {
     this.init();
     const day = this.today();
     if (this.meta("reveal_day") !== day) {
-      this.sql.exec("delete from meta where key like 'reveal\\_%' escape '\\' and key not in ('reveal_salt', 'reveal_day')");
+      this.sql.exec("delete from meta where key like 'reveal\\_%' escape '\\' and key not in ('reveal_salt', 'reveal_day', 'reveal_ledger')");
       this.set("reveal_day", day);
     }
     this.sql.exec("insert into meta (key, value) values (?, '1') on conflict (key) do update set value = cast(cast(value as integer) + 1 as text)", `reveal_${key}`);
+  }
+
+  /** The team ledger's last answer for paid lookups (this month's spend and cap, in dollars), for the status. */
+  ledger(): { spent: number; cap: number; month: string } | null {
+    this.init();
+    const raw = this.meta("reveal_ledger");
+    return raw ? (JSON.parse(raw) as { spent: number; cap: number; month: string }) : null;
+  }
+
+  setLedger(v: { spent: number; cap: number; month: string }) {
+    this.init();
+    this.set("reveal_ledger", JSON.stringify(v));
   }
 
   /** Expired entries go; past the size limit the oldest go too. */
@@ -385,7 +431,10 @@ export async function revealCompany(opts: {
   asOrganization: string | null;
   cache: RevealCache;
   provider: RevealProvider | null;
+  /** Free lookups a day for the site. */
   dailyMax: number;
+  /** Paid lookups past the free ones, or null when the site's Owner or Admin hasn't turned them on. */
+  paid?: PaidLookups | null;
   fetcher: Fetcher;
 }): Promise<RevealResult> {
   const { cache, provider } = opts;
@@ -405,11 +454,17 @@ export async function revealCompany(opts: {
     cache.bump("skipped");
     return { company: null, outcome: "skipped" };
   }
+  // Free first: today's free lookups, then a paid one only with a hold on the team's monthly cap.
+  let hold: string | null = null;
   if (cache.counts().lookups >= opts.dailyMax) {
-    cache.bump("capped");
-    return { company: null, outcome: "capped" };
-  }
-  cache.bump("lookups");
+    const granted = opts.paid ? await opts.paid.reserve().catch(() => ({ granted: false, token: null })) : { granted: false, token: null };
+    if (!granted.granted || !granted.token) {
+      cache.bump("capped");
+      return { company: null, outcome: "capped" };
+    }
+    hold = granted.token;
+    cache.bump("paid");
+  } else cache.bump("lookups");
   let answer: ProviderAnswer;
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), REVEAL.timeoutMs);
@@ -419,10 +474,12 @@ export async function revealCompany(opts: {
     // Not retried for an hour, so a provider outage or a spent quota doesn't turn every event into a lookup.
     cache.put(hash, null, REVEAL.errorTtlMs);
     cache.bump("errors");
+    if (hold) await opts.paid!.release(hold).catch(() => undefined);
     return { company: null, outcome: "error" };
   } finally {
     clearTimeout(timer);
   }
+  if (hold) await opts.paid!.settle(hold).catch(() => undefined);
   const c = classify(answer);
   if ("skip" in c) {
     cache.put(hash, null, REVEAL.noneTtlMs);
@@ -432,4 +489,33 @@ export async function revealCompany(opts: {
   cache.put(hash, c.company, REVEAL.companyTtlMs);
   cache.bump("matched");
   return { company: c.company, outcome: "looked_up" };
+}
+
+// ---------------------------------------------------------------- the team ledger (paid lookups)
+
+/** The ledger provider paid lookups are held under (budget.ts; the Macs read the same name). */
+export const REVEAL_LEDGER = "ip_reveal";
+
+type Ledger = { manage(action: "budget_reserve" | "budget_settle" | "budget_release", input: unknown): Response };
+export type LedgerAnswer = { granted: boolean; token: string | null; spent: number | null; cap: number | null; month: string | null };
+
+/**
+ * One step of a paid lookup's hold, run in the team's object after it checked the site's token:
+ * reserve one lookup's price with the team's cap (the newest cap wins, as for the Macs' holds), or
+ * settle or release a hold. Never more than one lookup's price at a time.
+ */
+export async function ledgerStep(b: Ledger, op: "reserve" | "settle" | "release", a: { token?: string; amountUsd?: number; capUsd?: number; setAt?: number }): Promise<LedgerAnswer> {
+  const read = async (r: Response) => (r.ok ? ((await r.json()) as Record<string, unknown>) : {});
+  if (op === "reserve") {
+    const b2 = new Uint8Array(16);
+    crypto.getRandomValues(b2);
+    const token = hex(b2.buffer);
+    const out = await read(b.manage("budget_reserve", { provider: REVEAL_LEDGER, token, device: "00000000", amount: a.amountUsd, cap: { cap: a.capUsd, unit: "usd", setAt: a.setAt } }));
+    const num = (v: unknown) => (typeof v === "number" ? v : null);
+    return { granted: out.granted === true, token: out.granted === true ? token : null, spent: num(out.spent), cap: num(out.cap), month: typeof out.month === "string" ? out.month : null };
+  }
+  const token = String(a.token ?? "");
+  const out = await read(op === "settle" ? b.manage("budget_settle", { token, actual: a.amountUsd }) : b.manage("budget_release", { token }));
+  const num = (v: unknown) => (typeof v === "number" ? v : null);
+  return { granted: out.ok === true, token, spent: num(out.spent), cap: num(out.cap), month: typeof out.month === "string" ? out.month : null };
 }

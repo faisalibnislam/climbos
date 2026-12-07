@@ -4,7 +4,8 @@
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
 import { SiteQueueCore, parseRegistration, type SqlLike } from "./site";
-import { RevealCache, classify, ipRange, ipapiIs, ipregistry, looksLikeNetwork, providerFromEnv, revealCompany, skipBeforeLookup, type Fetcher, type ProviderAnswer, type RevealProvider } from "./reveal";
+import { REVEAL_LEDGER, RevealCache, classify, ipRange, ipapiIs, ipregistry, ledgerStep, looksLikeNetwork, paidLookupUsd, providerFromEnv, revealCompany, skipBeforeLookup, type Fetcher, type PaidLookups, type ProviderAnswer, type RevealProvider } from "./reveal";
+import { BudgetCore } from "./budget";
 
 function sqlite(): { sql: SqlLike; db: DatabaseSync } {
   const db = new DatabaseSync(":memory:");
@@ -237,5 +238,92 @@ describe("on the site queue", () => {
     expect(off.reveal).toMatchObject({ on: true, ready: false });
     const on = (await q.manage("status", TOKEN, "{}", "ipapi_is").json()) as { reveal: { on: boolean; ready: boolean; provider: string; dailyMax: number } };
     expect(on.reveal).toMatchObject({ on: true, ready: true, provider: "ipapi_is", dailyMax: 50 });
+  });
+});
+
+describe("paid lookups (free first, then the team's monthly cap)", () => {
+  /** The team ledger on node:sqlite, as the team's object runs it. */
+  function ledger() {
+    const { sql } = sqlite();
+    const b = new BudgetCore(sql, () => Date.parse("2026-12-07T10:00:00Z"));
+    const paid = (capUsd: number, amountUsd = 0.25): PaidLookups & { holds: string[] } => {
+      const holds: string[] = [];
+      return {
+        holds,
+        reserve: async () => {
+          const a = await ledgerStep(b, "reserve", { amountUsd, capUsd, setAt: 1 });
+          if (a.token) holds.push(a.token);
+          return a;
+        },
+        settle: async (token) => void (await ledgerStep(b, "settle", { token, amountUsd })),
+        release: async (token) => void (await ledgerStep(b, "release", { token })),
+      };
+    };
+    const spent = async () => (((await b.manage("budget_status", {}).json()) as { providers: { provider: string; spent: number }[] }).providers.find((x) => x.provider === REVEAL_LEDGER)?.spent ?? 0);
+    return { b, paid, spent };
+  }
+
+  it("uses the free lookups first, and pays past them only when paid lookups are on", async () => {
+    const { sql } = sqlite();
+    const cache = new RevealCache(sql, () => Date.parse("2026-12-07T10:00:00Z"));
+    const { p, seen } = fakeProvider();
+    const l = ledger();
+    const paid = l.paid(0.5);
+    const go = (ip: string, withPaid: PaidLookups | null) => revealCompany({ ip, asOrganization: null, cache, provider: p, dailyMax: 1, paid: withPaid, fetcher: noFetch });
+    expect((await go("81.2.1.1", paid)).outcome).toBe("looked_up");
+    expect(await l.spent()).toBe(0); // the free one
+    expect((await go("81.2.2.1", null)).outcome).toBe("capped"); // paid off: no lookup
+    expect((await go("81.2.3.1", paid)).outcome).toBe("looked_up");
+    expect((await go("81.2.4.1", paid)).outcome).toBe("looked_up");
+    expect(await l.spent()).toBe(0.5);
+    // The cap is spent: no reservation, no lookup.
+    expect((await go("81.2.5.1", paid)).outcome).toBe("capped");
+    expect(seen).toHaveLength(3);
+    expect(cache.counts()).toMatchObject({ lookups: 1, paid: 2, capped: 2 });
+  });
+
+  it("a failed paid lookup gives its hold back", async () => {
+    const { sql } = sqlite();
+    const cache = new RevealCache(sql);
+    const l = ledger();
+    const broken: RevealProvider = { id: "x", lookup: () => Promise.reject(new Error("500")) };
+    expect((await revealCompany({ ip: "81.2.69.1", asOrganization: null, cache, provider: broken, dailyMax: 0, paid: l.paid(1), fetcher: noFetch })).outcome).toBe("error");
+    expect(await l.spent()).toBe(0);
+  });
+
+  it("the cap comes with each hold, the newest wins, and a hold is one lookup's price", async () => {
+    const l = ledger();
+    expect((await ledgerStep(l.b, "reserve", { amountUsd: 0.0001, capUsd: 0, setAt: 5 })).granted).toBe(false);
+    const a = await ledgerStep(l.b, "reserve", { amountUsd: 0.0001, capUsd: 2, setAt: 6 });
+    expect(a).toMatchObject({ granted: true, cap: 2 });
+    expect(a.token).toMatch(/^[a-f0-9]{32}$/);
+    await ledgerStep(l.b, "settle", { token: a.token!, amountUsd: 0.0001 });
+    expect(await l.spent()).toBeCloseTo(0.0001, 6);
+    // An older cap doesn't replace a newer one.
+    expect((await ledgerStep(l.b, "reserve", { amountUsd: 0.0001, capUsd: 0, setAt: 1 })).granted).toBe(true);
+  });
+
+  it("registration carries the paying team and its cap only with reveal on", () => {
+    const paid = { team: "a1b2c3d4e5f6", capUsd: 5, setAt: 10 };
+    expect(parseRegistration(JSON.stringify({ domains: ["a.com"], consent: "banner", reveal: true, revealPaid: paid }))?.revealPaid).toEqual(paid);
+    expect(parseRegistration(JSON.stringify({ domains: ["a.com"], consent: "banner", revealPaid: paid }))?.revealPaid).toBeUndefined();
+    expect(parseRegistration(JSON.stringify({ domains: ["a.com"], consent: "banner", reveal: true, revealPaid: { ...paid, team: "../x" } }))?.revealPaid).toBeUndefined();
+  });
+
+  it("prices: the provider's list price unless the Worker sets one", () => {
+    expect(paidLookupUsd({}, "ipapi_is")).toBe(0.0001);
+    expect(paidLookupUsd({}, "ipregistry")).toBe(0.0005);
+    expect(paidLookupUsd({ REVEAL_PAID_USD: "0.002" }, "ipapi_is")).toBe(0.002);
+    expect(paidLookupUsd({ REVEAL_PAID_USD: "50" }, "ipapi_is")).toBe(0.0001);
+  });
+
+  it("status shows paid lookups and the team's spend from the last hold", async () => {
+    const { sql } = sqlite();
+    const q = new SiteQueueCore(sql, () => Date.parse("2026-12-07T10:00:00Z"));
+    q.manage("register", TOKEN, JSON.stringify({ domains: ["example.com"], consent: "banner", reveal: true, revealPaid: { team: "a1b2c3d4e5f6", capUsd: 5, setAt: 1 } }));
+    q.reveal.setLedger({ spent: 1.25, cap: 5, month: "2026-12" });
+    const st = (await q.manage("status", TOKEN, "{}", "ipapi_is").json()) as { reveal: { paid: boolean; ledger: unknown } };
+    expect(st.reveal).toMatchObject({ paid: true, ledger: { spent: 1.25, cap: 5, month: "2026-12" } });
+    expect(q.ownerHash()).toBe(TOKEN);
   });
 });

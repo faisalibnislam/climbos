@@ -26,8 +26,14 @@ export type SiteConfig = {
   policyUrl?: string | null;
   /** Visitor reveal (reveal.ts): the workspace's Owner or an Admin turned it on. Off unless the Mac says so. */
   reveal?: boolean;
-  /** At most this many paid lookups a day for the site. */
+  /** At most this many free lookups a day for the site (the provider's free allowance). */
   revealDailyMax?: number;
+  /**
+   * Paid lookups past the free ones (an Owner or Admin turned them on): the team whose budget
+   * ledger pays (its relay tag) and the team's monthly cap in dollars with the settings' time.
+   * The team's object checks that the site's token is the team's before it reserves anything.
+   */
+  revealPaid?: { team: string; capUsd: number; setAt: number };
 };
 
 export const LIMITS = {
@@ -209,7 +215,14 @@ export function parseRegistration(body: string): SiteConfig | null {
   const reveal = r.reveal === true;
   const max = Math.round(Number(r.revealDailyMax));
   const revealDailyMax = Number.isFinite(max) && max >= 1 ? Math.min(max, 10_000) : REVEAL.defaultDailyMax;
-  return { domains, consent: r.consent, strict: r.strict !== false, bannerText, policyUrl, ...(reveal ? { reveal, revealDailyMax } : {}) };
+  const p = (r.revealPaid ?? null) as { team?: unknown; capUsd?: unknown; setAt?: unknown } | null;
+  const cap = Number(p?.capUsd);
+  const setAt = Number(p?.setAt);
+  const revealPaid =
+    reveal && p && typeof p.team === "string" && /^[a-f0-9]{12,64}$/.test(p.team) && Number.isFinite(cap) && cap >= 0 && cap <= 10_000 && Number.isFinite(setAt) && setAt >= 0
+      ? { team: p.team, capUsd: cap, setAt: Math.floor(setAt) }
+      : null;
+  return { domains, consent: r.consent, strict: r.strict !== false, bannerText, policyUrl, ...(reveal ? { reveal, revealDailyMax } : {}), ...(revealPaid ? { revealPaid } : {}) };
 }
 
 /** The script for a site, with its settings and the address events go to. */
@@ -270,6 +283,12 @@ export class SiteQueueCore {
     this.init();
     const raw = this.meta().config;
     return raw ? (JSON.parse(raw) as SiteConfig) : null;
+  }
+
+  /** The hash of the team token that owns the site (for the team ledger's check on paid lookups), or null. */
+  ownerHash(): string | null {
+    this.init();
+    return this.meta().token ?? null;
   }
 
   /** Whether `tokenHash` may manage this site (records it on the first registration). */
@@ -417,7 +436,15 @@ export class SiteQueueCore {
       reveal: (() => {
         const cfg = m.config ? (JSON.parse(m.config) as SiteConfig) : null;
         const c = this.reveal.counts();
-        return { on: Boolean(cfg?.reveal), provider: revealProvider, ready: Boolean(cfg?.reveal && revealProvider), dailyMax: cfg?.revealDailyMax ?? REVEAL.defaultDailyMax, today: c };
+        return {
+          on: Boolean(cfg?.reveal),
+          provider: revealProvider,
+          ready: Boolean(cfg?.reveal && revealProvider),
+          dailyMax: cfg?.revealDailyMax ?? REVEAL.defaultDailyMax,
+          paid: Boolean(cfg?.revealPaid),
+          ledger: cfg?.revealPaid ? this.reveal.ledger() : null,
+          today: c,
+        };
       })(),
     });
   }
