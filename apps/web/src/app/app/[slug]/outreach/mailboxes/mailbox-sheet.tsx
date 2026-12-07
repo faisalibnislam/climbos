@@ -128,6 +128,16 @@ export function MailboxSheet({
               ) : null}
             </div>
           ) : null}
+          {m.status !== "error" && !managed && !m.capabilities.includes("calendar") ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-card bg-surface-2 px-3 py-2.5 text-ui text-fg-2">
+              <span>{role === "owner" ? "Allow calendar so booked meetings mark leads Meeting booked." : "An Owner or Admin can allow calendar so booked meetings show here."}</span>
+              {role === "owner" ? (
+                <ButtonLink href={`/api/connections/mailbox/${m.provider}/start?ws=${encodeURIComponent(slug)}`} variant="secondary" size="sm">
+                  Allow calendar
+                </ButtonLink>
+              ) : null}
+            </div>
+          ) : null}
           <HealthBreakdown m={m} />
         </section>
 

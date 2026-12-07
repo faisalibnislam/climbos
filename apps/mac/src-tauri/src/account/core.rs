@@ -47,6 +47,11 @@ pub trait AccountHost: Send + Sync {
     /// One Google sign-in, start to finish (signin.rs with the browser; tests answer at once).
     fn sign_in(&self, service: Arc<AuthService>, on_progress: Arc<dyn Fn(&str) + Send + Sync>, cancel: Arc<Notify>) -> BoxFut<'_, Result<Redeemed, AccountError>>;
     fn log(&self, line: &str);
+    /// The service's bundle is this Mac's team with a newer key (sync/rotation.rs: the key changed while this Mac
+    /// couldn't receive it): take the new key.
+    fn adopt_key(&self, _bundle: TeamBundle) -> BoxFut<'_, ()> {
+        Box::pin(async {})
+    }
 }
 
 pub struct AccountCore {
@@ -55,7 +60,7 @@ pub struct AccountCore {
     current: Mutex<Option<Identity>>,
     running: Mutex<Option<Arc<Notify>>>,
     signed_in: Notify,
-    checks: Mutex<Option<tauri::async_runtime::JoinHandle<()>>>,
+    checks: Mutex<Option<crate::rt::JoinHandle<()>>>,
 }
 
 impl AccountCore {
@@ -110,7 +115,7 @@ impl AccountCore {
     pub fn start_checks(self: &Arc<Self>, every: Duration) {
         self.stop_checks();
         let me = Arc::downgrade(self);
-        let h = tauri::async_runtime::spawn(async move {
+        let h = crate::rt::spawn(async move {
             loop {
                 tokio::time::sleep(every).await;
                 let Some(me) = me.upgrade() else { return };
@@ -137,6 +142,18 @@ impl AccountCore {
     }
 
     /// The service ended this session (401 anywhere): forget it and show the sign-in screen.
+    /// Ends this sign-in with `notice` on the sign-in screen (the team's key changed and this Mac had no copy: a new
+    /// sign-in brings the service's bundle with the new key).
+    pub fn sign_in_again(&self, notice: &str) {
+        if self.identity().is_none() {
+            return;
+        }
+        self.forget();
+        self.host.clear_person();
+        self.need_sign_in(Some(notice));
+        self.host.show_sign_in();
+    }
+
     pub fn signed_out_by_service(&self) {
         if self.identity().is_none() {
             return;
@@ -216,7 +233,7 @@ impl AccountCore {
             *r = Some(cancel.clone());
         }
         let me = self.clone();
-        tauri::async_runtime::spawn(async move {
+        crate::rt::spawn(async move {
             me.run(cancel).await;
             *me.running.lock().unwrap_or_else(|e| e.into_inner()) = None;
         });
@@ -272,6 +289,7 @@ impl AccountCore {
                 }
                 TeamPlan::Keep => {
                     if let Some(t) = &team {
+                        self.host.adopt_key(t.clone()).await;
                         self.host.set_uploaded_team(t.team_id.clone()).await;
                     }
                 }
@@ -340,7 +358,7 @@ pub(crate) mod tests {
             self.team.lock().unwrap().clone()
         }
         fn local_bundle(&self) -> Option<TeamBundle> {
-            self.local_team_id().map(|t| TeamBundle { team_id: t, team_key: "k".into(), connections_key: "c".into(), unsubscribe_secret: "u".into(), relay_url: None })
+            self.local_team_id().map(|t| TeamBundle { team_id: t, team_key: "k".into(), connections_key: "c".into(), unsubscribe_secret: "u".into(), relay_url: None, ..Default::default() })
         }
         fn set_launch(&self, p: LaunchProgress) {
             self.launches.lock().unwrap().push(p);
@@ -396,7 +414,7 @@ pub(crate) mod tests {
             email: "me@example.com".into(),
             name: Some("Me".into()),
             role: role.into(),
-            team: team.map(|t| TeamBundle { team_id: t.into(), team_key: "k".into(), connections_key: "c".into(), unsubscribe_secret: "u".into(), relay_url: None }),
+            team: team.map(|t| TeamBundle { team_id: t.into(), team_key: "k".into(), connections_key: "c".into(), unsubscribe_secret: "u".into(), relay_url: None, ..Default::default() }),
         })
     }
 
@@ -407,7 +425,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_member_joins_the_team_the_service_hands_out() {
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             let host = FakeHost::new(None, ok("member", Some("t1")));
             let a = AccountCore::new(service(), host.clone(), None);
             a.run(Arc::new(Notify::new())).await;
@@ -421,7 +439,7 @@ pub(crate) mod tests {
 
     #[test]
     fn the_owners_first_mac_starts_the_team_and_others_are_refused_without_one() {
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             let host = FakeHost::new(None, ok("owner", None));
             let a = AccountCore::new(service(), host.clone(), None);
             a.run(Arc::new(Notify::new())).await;
@@ -443,7 +461,7 @@ pub(crate) mod tests {
 
     #[test]
     fn not_invited_cancelled_and_offline_return_to_the_sign_in_screen() {
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             let host = FakeHost::new(None, Ok(Redeemed::NotInvited { email: "x@y.z".into() }));
             AccountCore::new(service(), host.clone(), None).run(Arc::new(Notify::new())).await;
             assert_eq!(host.last().not_invited.as_deref(), Some("x@y.z"));
@@ -458,7 +476,7 @@ pub(crate) mod tests {
 
     #[test]
     fn sign_out_forgets_the_identity_and_a_launch_check_offline_keeps_it() {
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             let id = Identity { email: "me@example.com".into(), name: None, role: "owner".into(), session: "s".into(), signed_in_at: "x".into() };
             let host = FakeHost::new(Some("t"), ok("owner", None));
             let a = AccountCore::new(service(), host.clone(), Some(id.clone()));

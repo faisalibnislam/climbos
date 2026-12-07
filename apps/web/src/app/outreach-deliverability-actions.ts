@@ -33,3 +33,14 @@ export async function runPlacementTest(slug: string, mailbox: string): Promise<D
   refresh();
   return { ok: "Test started. Results show here in about 30 minutes." };
 }
+
+/** Autosaved: the sending domain's own click-tracking subdomain (a CNAME to the relay). Empty clears it. */
+export async function saveTrackingHost(slug: string, domain: string, host: string): Promise<{ ok: true } | { error: string }> {
+  const ws = await workspaceBySlug(slug);
+  if (!ws) return { error: "Workspace not found." };
+  if (ws.role !== "owner") return { error: "Only the Owner or an Admin can change the tracking domain." };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("set_outreach_tracking_host", { ws: ws.id, domain_in: domain, host_in: host.trim() });
+  if (error) return { error: userMessage(error, "Couldn't save the tracking domain") };
+  return { ok: true };
+}

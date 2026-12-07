@@ -20,13 +20,14 @@
 
 use serde_json::{json, Value};
 
-use super::content::{self, first_block, open_pixel, pick_campaign, pick_lead, pick_variant, render_email, resolve_settings, rewrite_links, text_to_html, Footer, Lead, RenderInput, Rendered, Settings, Turn};
+use super::content::{self, first_block, pick_campaign, pick_lead, pick_variant, render_email, resolve_settings, rewrite_links, Footer, Lead, RenderInput, Rendered, Settings, Turn};
 use super::mail::{open_client, send_guarded, Client, MailError, MailboxRef};
 use super::mime::{build_mime, new_message_id, Attachment, Outgoing, NOT_AN_ADDRESS};
 use super::time::{in_window, is_zone, jitter_open, next_open_all, next_send_after, next_window_open, start_of_local_day, SendWindow};
 use crate::db::values::iso_from_unix_ms;
 use crate::tasks::db::{num, text, Tx};
 use crate::tasks::notification_emails::js_slice;
+use crate::tasks::outreach_clicks::{click_key, relay_ready};
 use crate::tasks::outreach_unsubscribes::mark_item;
 use crate::tasks::{TaskCtx, TaskError, TaskFuture};
 
@@ -57,8 +58,8 @@ pub enum Outcome {
     Reconnect,
 }
 
-/// Where unsubscribe links point and the key that signs them (deps.ts `PublicLinks`). `relay`: the team's relay
-/// answers unsubscribes only, so links are tracked only through a separate tracking host.
+/// Where unsubscribe links point and the key that signs them (deps.ts `PublicLinks`). `relay`: the team's relay, which
+/// also answers tracked links (`/t/c/<token>`, gap G10) once it has the team's click key.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PublicLinks {
     pub secret: String,
@@ -86,13 +87,41 @@ pub fn team_links() -> Option<PublicLinks> {
     Some(PublicLinks { secret: team.unsubscribe_secret.clone(), app_url: format!("{base}/o/{}", crate::sync::crypto::team_tag(&team.team_id)), relay: true })
 }
 
-/// deps.ts `trackingOf`: the signing secret and the tracking host, or None (links stay as written).
-fn tracking_of(ctx: &TaskCtx, links: &PublicLinks) -> Option<(String, String)> {
-    let base = ctx.env.get("OUTREACH_TRACKING_BASE");
-    if links.relay {
-        return base.map(|b| (links.secret.clone(), b));
+/// Where tracked links point and the key that signs them, or None (links stay as written, plain text either way).
+///
+/// Relay links (the Mac app): the team's relay (`<relay>/o/<team tag>/t/c/<token>`) by default, or the sending
+/// domain's own tracking CNAME once its DNS and https check passed (`outreach_domains.tracking_verified_at`), signed
+/// with the team's click key so the relay can check them. Only once this relay has that key (outreach_clicks.rs
+/// registers it), so an older relay without the route never gets links it can't answer. `OUTREACH_TRACKING_BASE`
+/// (an https origin) replaces the host. Without the relay (the web app's own routes): as before.
+async fn tracking_of(ctx: &TaskCtx, ws: &str, from: &str, links: &PublicLinks) -> Result<Option<(String, String)>, TaskError> {
+    let env_base = ctx.env.get("OUTREACH_TRACKING_BASE").map(|b| b.trim().trim_end_matches('/').to_string()).filter(|b| !b.is_empty());
+    if !links.relay {
+        return Ok(Some((links.secret.clone(), env_base.unwrap_or_else(|| links.app_url.clone()))));
     }
-    Some((links.secret.clone(), base.unwrap_or_else(|| links.app_url.clone())))
+    let key = click_key(&links.secret);
+    if !relay_ready(&key) {
+        return Ok(None);
+    }
+    let Ok(app) = url::Url::parse(&links.app_url) else { return Ok(None) };
+    let path = app.path().trim_end_matches('/').to_string();
+    if let Some(origin) = env_base.filter(|b| b.starts_with("https://")) {
+        return Ok(Some((key, format!("{origin}{path}"))));
+    }
+    let domain = super::js::second_part(from, '@').unwrap_or("").to_lowercase();
+    let host = service(
+        ctx,
+        "select tracking_host from public.outreach_domains where workspace_id = $1 and domain = $2 and tracking_host is not null and tracking_verified_at is not null",
+        &[json!(ws), json!(domain)],
+    )
+    .await?
+    .first()
+    .and_then(|r| text(r, "tracking_host"))
+    .filter(|h| super::check::is_domain(h));
+    Ok(Some((key, match host {
+        Some(h) => format!("https://{h}{path}"),
+        None => links.app_url.trim_end_matches('/').to_string(),
+    })))
 }
 
 /// MX hosts through the shell's resolver (deps.ts `mx`: failures are no records).
@@ -803,16 +832,13 @@ async fn send_step(run: &mut Run<'_, '_>, sc: &SendCtx, c: &Campaign, it: &Item,
     let references: Vec<String> = if threaded { main_ids } else { Vec::new() };
     let rfc = new_message_id(&m.r.address, Some(&if !follow_on { format!("climbos.{}.{step}", it.id) } else { format!("climbos.{}.s{step}", it.id) }));
     let idem = if !follow_on { format!("{}:{step}", it.id) } else { format!("{}:sub:{}:{step}", it.id, it.sub_label.as_deref().unwrap_or("null")) };
-    let mut html: Option<String> = None;
-    if let Some((secret, base)) = tracking_of(ctx, &sc.links) {
-        if s.track_clicks {
+    // Always plain text (no open pixel, gap G10); links go through the click redirect when the campaign asks.
+    if s.track_clicks {
+        if let Some((secret, base)) = tracking_of(ctx, ws, &m.r.address, &sc.links).await? {
             // Tracked links to the team's own websites carry a click id (docs/site-intent.md).
             let domains: Vec<String> = service(ctx, "select distinct unnest(domains) as d from public.workspace_sites where workspace_id = $1 and removed_at is null", &[json!(ws)]).await?.iter().filter_map(|r| text(r, "d")).collect();
             let click_id = if domains.is_empty() { String::new() } else { site_click_id(ctx, &rfc).await? };
             body = rewrite_links(&body, &secret, &rfc, &base, |u| u == unsubscribe_url, &domains, &click_id);
-        }
-        if s.track_opens {
-            html = Some(format!("{}{}", text_to_html(&body), open_pixel(&secret, &rfc, &base)));
         }
     }
 
@@ -890,7 +916,7 @@ async fn send_step(run: &mut Run<'_, '_>, sc: &SendCtx, c: &Campaign, it: &Item,
             to: it.email.clone(),
             subject: subject.clone(),
             text: body.clone(),
-            html: html.clone(),
+            html: None,
             message_id: rfc.clone(),
             in_reply_to: references.last().cloned(),
             references: references.clone(),

@@ -307,16 +307,16 @@ export function SyncPanel({ status: s, reload }: { status: SyncCenterStatus; rel
         </Section>
 
         {s.macs.length > 1 ? (
-          <Section title="Team Macs">
+          <Section title={s.macs.some((m) => m.kind === "cloud") ? "Team Macs and cloud" : "Team Macs"}>
             <ul>
               {s.macs.map((m) => (
                 <li key={m.deviceId} className="flex items-start gap-2 px-3 py-1.5">
                   <span aria-hidden className={`mt-1.5 size-2 shrink-0 rounded-full ${m.thisMac || m.nearby || (m.lastContactAt !== null && now - m.lastContactAt < 15 * 60_000) ? "bg-leaf" : m.paused ? "bg-fg-3" : "bg-amber"}`} />
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-ui text-fg">{m.name}</p>
-                    <p className="truncate text-meta text-fg-2">
+                    <p className="truncate text-meta text-fg-2" data-testid="mac-line">
                       {macLine(m, now)}
-                      {m.isSender ? " · sends scheduled work" : ""}
+                      {m.sending ? " · sending now" : m.kind === "cloud" ? " · sends only while no Mac does" : m.isSender ? " · sends scheduled work" : ""}
                     </p>
                     {m.report ? (
                       <p className="truncate text-meta text-fg-3" data-testid="mac-report">

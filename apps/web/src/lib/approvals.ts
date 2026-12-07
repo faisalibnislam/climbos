@@ -47,6 +47,9 @@ const TYPE_LABELS: Record<string, string> = {
   "ads.budget": "Ads",
   "outreach.email": "Outreach",
   "experiment.start": "Experiment",
+  // Asked for from Claude (Connect Claude, G37) or anywhere else that can't send or spend by itself.
+  "outreach.reply": "Reply",
+  "leads.paid_lookup": "Paid lookups",
 };
 
 const APPROVE_LABELS: Record<string, string> = {
@@ -57,6 +60,8 @@ const APPROVE_LABELS: Record<string, string> = {
   "ads.budget": "Approve the new budget",
   "outreach.email": "Approve and send",
   "experiment.start": "Approve and start",
+  "outreach.reply": "Approve and send",
+  "leads.paid_lookup": "Approve and run",
 };
 
 const CHANNEL_LABELS: Record<string, string> = { linkedin: "LinkedIn", bluesky: "Bluesky", x: "X", facebook: "Facebook", instagram: "Instagram", threads: "Threads", mastodon: "Mastodon", email: "Email" };
@@ -91,6 +96,8 @@ export function sourceOf(slug: string, a: Pick<ApprovalRow, "kind" | "payload">)
       return id("batch_id") ? { href: `${base}/outreach/campaigns/${id("batch_id")}`, label: "Open campaign", edit: null } : null;
     case "experiment.start":
       return id("experiment_id") ? { href: `${base}/experiments/${id("experiment_id")}`, label: "Open experiment", edit: `${base}/experiments/${id("experiment_id")}` } : null;
+    case "outreach.reply":
+      return id("thread_id") ? { href: `${base}/outreach/unibox?thread=${id("thread_id")}`, label: "Open conversation", edit: `${base}/outreach/unibox?thread=${id("thread_id")}` } : null;
     default:
       return null;
   }

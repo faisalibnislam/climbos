@@ -1,0 +1,27 @@
+# The climbOS cloud device on Fly.io (docs/cloud-engine.md). Deploy from the repo
+# root: fly deploy -c apps/relay/fly.toml
+# One small always-on machine with a 1 GB volume: it has no public port (it only
+# calls out to the relay, mail providers and ad/social APIs), so no [http_service].
+app = "climbos-engine"          # change to the name you created with `fly apps create`
+primary_region = "iad"          # pick the region nearest your team (fly platform regions)
+kill_signal = "SIGTERM"
+kill_timeout = 30               # time to finish the current send and stop PostgreSQL cleanly
+
+[build]
+  dockerfile = "Dockerfile"     # apps/relay/Dockerfile, built with the repo root as context
+
+[env]
+  CLIMBOS_DATA_DIR = "/data"
+  CLIMBOS_DEVICE_NAME = "climbOS cloud"
+  # Scheduled work (cron) runs on this clock: set it to your team's time zone.
+  TZ = "UTC"
+
+[mounts]
+  source = "climbos_data"
+  destination = "/data"
+  initial_size = "1gb"
+
+# Always on: one machine, never stopped for being idle.
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "1gb"

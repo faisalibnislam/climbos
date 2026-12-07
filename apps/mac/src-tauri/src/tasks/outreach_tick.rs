@@ -210,7 +210,7 @@ mod tests {
     #[test]
     fn queues_due_mailboxes_and_surfaces_unconfirmed_sends() {
         let Some(kit) = Kit::start() else { return };
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             let (ws, uid) = workspace(&kit, "outreach").await;
             let conn = kit
                 .owner("insert into public.connections (workspace_id, provider, status, connected_by) values ($1::uuid, 'google', 'connected', $2::uuid) returning id::text", &[json!(ws), json!(uid)])

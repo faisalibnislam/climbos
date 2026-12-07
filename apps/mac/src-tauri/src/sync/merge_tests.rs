@@ -100,7 +100,7 @@ async fn count(c: &Client, sql: &str) -> i64 {
 #[test]
 fn edits_of_different_fields_made_at_the_same_time_both_stay() {
     let Some(m) = Macs::start_with(2, TABLE) else { return };
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         let c = clients(&m, 2).await;
         let (a, b) = (&c[0], &c[1]);
         a.batch_execute("insert into public.merge_items (id, name, phone, note) values (1, 'Ada', '111', 'first')").await.unwrap();
@@ -143,7 +143,7 @@ fn edits_of_different_fields_made_at_the_same_time_both_stay() {
 #[test]
 fn the_same_field_edited_at_the_same_time_keeps_the_newer_and_shows_the_other() {
     let Some(m) = Macs::start_with(3, TABLE) else { return };
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         let c = clients(&m, 3).await;
         let (a, b, d) = (&c[0], &c[1], &c[2]);
         a.batch_execute("insert into public.merge_items (id, name, note) values (1, 'Ada', 'start')").await.unwrap();
@@ -185,7 +185,7 @@ fn the_same_field_edited_at_the_same_time_keeps_the_newer_and_shows_the_other() 
 #[test]
 fn a_mac_on_the_previous_version_ends_up_with_the_same_rows() {
     let Some(m) = Macs::start_with(3, TABLE) else { return };
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         let c = clients(&m, 3).await;
         // A and B on 1.5.10, O on 1.5.09.
         let (a, b, o) = (&c[0], &c[1], &c[2]);
@@ -226,7 +226,7 @@ fn a_mac_on_the_previous_version_ends_up_with_the_same_rows() {
 #[test]
 fn pruning_drops_replaced_changes_and_a_new_mac_still_gets_everything() {
     let Some(m) = Macs::start_with(3, TABLE) else { return };
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         let c = clients(&m, 3).await;
         let (a, b, late) = (&c[0], &c[1], &c[2]);
         a.batch_execute("insert into public.merge_items (id, name, phone, note) select g, 'n' || g, 'p' || g, 'x' from generate_series(1, 20) g").await.unwrap();
@@ -262,7 +262,7 @@ fn pruning_drops_replaced_changes_and_a_new_mac_still_gets_everything() {
 fn an_erasure_leaves_no_old_version_in_the_change_log_or_on_the_relay() {
     let Some(m) = Macs::start_with(2, TABLE) else { return };
     let relay = FakeRelay::start();
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         let c = clients(&m, 2).await;
         let (a, b) = (&c[0], &c[1]);
         let team = crypto::new_team(IDS[0], "c", "u", None);
@@ -319,7 +319,7 @@ fn an_erasure_leaves_no_old_version_in_the_change_log_or_on_the_relay() {
 #[test]
 fn setting_up_sync_while_jobs_write_does_not_deadlock() {
     let Some(m) = Macs::start_with(1, TABLE) else { return };
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         let c = m.services[0].client().await.unwrap();
         store::install(&c, IDS[0]).await.unwrap();
         let hash = store::query_one(&c, "select schema_hash from climbos_sync.meta where id = 1", &[]).await.unwrap().unwrap();

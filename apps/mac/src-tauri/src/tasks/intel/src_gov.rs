@@ -531,7 +531,7 @@ mod tests {
 
     #[test]
     fn a_us_company_wins_a_contract_once() {
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             let http = FakeHttp::new(|r| {
                 let (status, body) = answer(r);
                 Ok(HttpResponse { status, headers: vec![], body: body.to_string().into_bytes() })
@@ -559,7 +559,7 @@ mod tests {
 
     #[test]
     fn a_refusal_fails_the_check_and_other_countries_are_skipped() {
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             let http = FakeHttp::status(503);
             let pace = Pacer::instant();
             let d = deps(&http, &pace);
@@ -572,7 +572,7 @@ mod tests {
 
     #[test]
     fn a_uk_supplier_is_matched_by_name() {
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             let body = json!({ "noticeList": [{ "item": { "id": "abc-1", "awardedSupplier": "Other Ltd; Brit Widgets Limited", "awardedValue": 239487.4, "organisationName": "NHS &amp; Care", "awardedDate": "2026-11-02T00:00:00Z", "title": "Widgets" } }] });
             let http = FakeHttp::new(move |_| Ok(HttpResponse { status: 200, headers: vec![], body: body.to_string().into_bytes() }));
             let pace = Pacer::instant();

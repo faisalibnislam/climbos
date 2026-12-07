@@ -637,7 +637,7 @@ mod tests {
     #[test]
     fn checks_a_company_and_records_its_signals() {
         let Some(kit) = Kit::start() else { return };
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             let (ws, user) = workspace(&kit, "infra").await;
             let co = kit.owner("insert into public.companies (workspace_id, name, website, domain) values ($1::uuid, 'Acme', 'acme.example', 'acme.example') returning id::text", &[json!(ws)]).await[0]["id"].as_str().unwrap().to_string();
             kit.owner(

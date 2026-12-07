@@ -40,6 +40,16 @@ describe("registration", () => {
     expect(q.config()!.domains).toEqual(["example.com"]);
   });
 
+  it("moves to the team's new token when its key changes, only from the current one", async () => {
+    const { q } = queue();
+    q.manage("register", TOKEN, reg());
+    expect(q.manage("rekey", OTHER, JSON.stringify({ tokenHash: OTHER })).status).toBe(403);
+    expect(q.manage("rekey", TOKEN, JSON.stringify({ tokenHash: "nothex" })).status).toBe(400);
+    expect(q.manage("rekey", TOKEN, JSON.stringify({ tokenHash: OTHER })).status).toBe(200);
+    expect(q.manage("status", OTHER, "{}").status).toBe(200);
+    expect(q.manage("status", TOKEN, "{}").status).toBe(403);
+  });
+
   it("checks the settings", () => {
     expect(parseRegistration(reg({ domains: ["not a domain"] }))).toBeNull();
     expect(parseRegistration(reg({ domains: [] }))).toBeNull();

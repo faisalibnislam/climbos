@@ -66,7 +66,7 @@ pub trait Backend: Send + Sync {
 
 /// One begun activity (the system's activity object, or a fake's number).
 pub enum Token {
-    #[cfg(target_os = "macos")]
+    #[cfg(all(target_os = "macos", feature = "app"))]
     System(mac::SystemToken),
     #[allow(dead_code)]
     Fake(u64),
@@ -111,11 +111,11 @@ fn system() -> Arc<dyn Backend> {
     static SYSTEM: std::sync::OnceLock<Arc<dyn Backend>> = std::sync::OnceLock::new();
     SYSTEM
         .get_or_init(|| {
-            #[cfg(target_os = "macos")]
+            #[cfg(all(target_os = "macos", feature = "app"))]
             {
                 Arc::new(mac::ProcessInfo)
             }
-            #[cfg(not(target_os = "macos"))]
+            #[cfg(not(all(target_os = "macos", feature = "app")))]
             {
                 Arc::new(Nothing)
             }
@@ -123,10 +123,10 @@ fn system() -> Arc<dyn Backend> {
         .clone()
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(all(target_os = "macos", feature = "app")))]
 struct Nothing;
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(all(target_os = "macos", feature = "app")))]
 impl Backend for Nothing {
     fn begin(&self, _: &str) -> Option<Token> {
         None
@@ -134,7 +134,7 @@ impl Backend for Nothing {
     fn end(&self, _: Token) {}
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(all(target_os = "macos", feature = "app"))]
 mod mac {
     use objc2::rc::{autoreleasepool, Retained};
     use objc2::runtime::AnyObject;
@@ -259,7 +259,7 @@ mod tests {
         }
     }
 
-    #[cfg(target_os = "macos")]
+    #[cfg(all(target_os = "macos", feature = "app"))]
     #[test]
     fn options_never_keep_the_display_or_the_mac_awake() {
         let o = mac::USER_INITIATED_ALLOWING_IDLE_SYSTEM_SLEEP;
@@ -268,7 +268,7 @@ mod tests {
         assert_eq!(o & (1 << 20), 0, "idle system sleep");
     }
 
-    #[cfg(target_os = "macos")]
+    #[cfg(all(target_os = "macos", feature = "app"))]
     #[test]
     fn the_system_activity_begins_and_ends() {
         let a = Activity::begin("climbOS test");

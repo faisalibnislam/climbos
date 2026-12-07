@@ -399,6 +399,9 @@ export const DEFAULT_SORT: Sort = { field: "relevance", dir: "desc" };
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
+/** One value, cleaned the same way wherever it's stored (filters and saved chips), so a chip always finds its filter. */
+const cleanValue = (s: string): string => s.replace(/\s+/g, " ").trim().slice(0, MAX_VALUE_LENGTH).trim();
+
 /** Trimmed, de-duplicated (ignoring case), capped strings. */
 function cleanList(v: unknown): string[] | undefined {
   if (!Array.isArray(v)) return undefined;
@@ -406,7 +409,7 @@ function cleanList(v: unknown): string[] | undefined {
   const out: string[] = [];
   for (const raw of v) {
     if (typeof raw !== "string") continue;
-    const s = raw.trim().replace(/\s+/g, " ").slice(0, MAX_VALUE_LENGTH);
+    const s = cleanValue(raw);
     const key = s.toLowerCase();
     if (!s || seen.has(key)) continue;
     seen.add(key);
@@ -455,7 +458,7 @@ function cleanSmart(v: unknown): SmartRecord | undefined {
   const chips: StoredChip[] = [];
   for (const c of Array.isArray(v.chips) ? v.chips.slice(0, 20) : []) {
     if (!isObj(c) || !isField(c.f)) continue;
-    const strs = (x: unknown, n: number) => (Array.isArray(x) ? x.filter((s): s is string => typeof s === "string").map((s) => s.slice(0, MAX_VALUE_LENGTH)).slice(0, n) : []);
+    const strs = (x: unknown, n: number) => (Array.isArray(x) ? x.filter((s): s is string => typeof s === "string").map(cleanValue).filter(Boolean).slice(0, n) : []);
     const r = cleanRange(c.r);
     chips.push({ f: c.f, v: strs(c.v, MAX_VALUES), l: strs(c.l, 8), ...(r ? { r } : {}), ...(typeof c.s === "string" && c.s ? { s: c.s.slice(0, 80) } : {}), ...(c.src === "meaning" || c.src === "model" ? { src: c.src } : {}) });
   }

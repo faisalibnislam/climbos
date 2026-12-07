@@ -68,7 +68,7 @@ pub fn on_runtime_launch(app: &AppHandle, p: LaunchProgress) {
     }
     // Wait for the window and the interface (the engine's app_ui comes when it's ready).
     let app = app.clone();
-    tauri::async_runtime::spawn(async move {
+    crate::rt::spawn(async move {
         while HOLDING.load(Ordering::SeqCst) {
             if gate_open() {
                 release(&app);
@@ -153,7 +153,7 @@ pub async fn answer(app: &AppHandle, method: &str, params: &Value) -> Result<Val
                 "version": app.package_info().version.to_string(),
                 "dataDir": rt.cfg.data_dir.display().to_string(),
                 "databasePath": pg.display().to_string(),
-                "databaseBytes": tauri::async_runtime::spawn_blocking(move || dir_size(&pg)).await.unwrap_or(0),
+                "databaseBytes": crate::rt::spawn_blocking(move || dir_size(&pg)).await.unwrap_or(0),
                 "pendingChanges": rt.status()["pending"],
                 "startedAt": started.unwrap_or(0),
                 "helpers": [],
@@ -174,7 +174,7 @@ pub fn answer_line(app: &AppHandle, line: &str) {
     let id = v.get("id").cloned().unwrap_or(Value::Null);
     let params = v.get("params").cloned().unwrap_or(Value::Null);
     let app = app.clone();
-    tauri::async_runtime::spawn(async move {
+    crate::rt::spawn(async move {
         let out = if METHODS.contains(&method.as_str()) { answer(&app, &method, &params).await } else { Err(format!("climbOS doesn't answer {method:?}.")) };
         let out = match out {
             Ok(result) => json!({ "id": id, "result": result }),

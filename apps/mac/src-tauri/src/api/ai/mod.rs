@@ -10,6 +10,7 @@ pub mod cloud;
 pub mod data;
 pub mod endpoints;
 pub mod local;
+#[cfg(feature = "app")]
 pub mod local_models;
 pub mod models;
 pub mod ports;

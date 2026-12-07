@@ -200,7 +200,7 @@ fn wayback_rules_match_the_typescript() {
 #[test]
 fn readers_match_the_typescript_on_recorded_answers() {
     let f = fixture();
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         for c in cases(&f, "readWayback") {
             let i = &c["in"];
             let http = recorded(&i["answers"]);

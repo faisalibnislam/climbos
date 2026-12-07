@@ -142,7 +142,7 @@ async fn run(ctx: &TaskCtx, mailbox: &str, ai: Option<Arc<dyn OutreachAi>>) -> S
 #[test]
 fn sync_files_replies_bounces_and_warmup_mail_and_skips_the_rest() {
     let Some(kit) = Kit::start() else { return };
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         clear_token_cache();
         let s = seed(&kit).await;
         let http = gmail(200);
@@ -204,7 +204,7 @@ fn away_message() -> Vec<(&'static str, String)> {
 #[test]
 fn an_away_reply_pauses_the_sequence_until_the_person_is_back() {
     let Some(kit) = Kit::start() else { return };
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         clear_token_cache();
         let s = seed(&kit).await;
         kit.owner_script(&format!(
@@ -231,7 +231,7 @@ fn an_away_reply_pauses_the_sequence_until_the_person_is_back() {
 #[test]
 fn a_persons_label_stands_so_the_ai_isnt_asked_and_the_draft_follows_it() {
     let Some(kit) = Kit::start() else { return };
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         clear_token_cache();
         let s = seed(&kit).await;
         // Someone on the team labelled the conversation before the reply came in.
@@ -263,7 +263,7 @@ fn a_persons_label_stands_so_the_ai_isnt_asked_and_the_draft_follows_it() {
 #[test]
 fn a_failing_mailbox_is_noted_and_a_missing_sign_in_is_left_alone() {
     let Some(kit) = Kit::start() else { return };
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         clear_token_cache();
         let s = seed(&kit).await;
         let key = crate::tasks::crypto::b64(&KEY);
@@ -332,7 +332,7 @@ fn sent_raw(http: &FakeHttp) -> Vec<String> {
 #[test]
 fn warmup_sends_to_a_partner_engages_and_replies_in_the_thread() {
     let Some(kit) = Kit::start() else { return };
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         clear_token_cache();
         let (a, b) = warm_pair(&kit).await;
         let http = gmail_sender();

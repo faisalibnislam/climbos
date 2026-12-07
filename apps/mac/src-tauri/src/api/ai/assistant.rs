@@ -691,7 +691,7 @@ pub fn start_step(who: &str, ports: Arc<dyn Ports>, budget: super::CloudBudgetRe
         let (request, on_text, abort) = (request.clone(), on_text.clone(), call_abort.clone());
         Box::pin(async move { run_step(model, &request, Some(on_text), abort).await })
     });
-    tauri::async_runtime::spawn(async move {
+    crate::rt::spawn(async move {
         let mut messages = Messages::for_feature("assistant_chat");
         messages.off = ASSISTANT_OFF_MESSAGE.into();
         messages.no_cloud = Some(ASSISTANT_OFF_MESSAGE.into());

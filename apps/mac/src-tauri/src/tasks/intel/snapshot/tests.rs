@@ -67,7 +67,7 @@ const SHELL: &str = r#"<html><head><script src="/app.js"></script></head><body><
 
 #[test]
 fn snapshots_home_pricing_and_careers_politely_with_their_boards() {
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         let http = fixed(
             vec![
                 text("https://acme.test/robots.txt", "User-agent: *\nDisallow: /private\nCrawl-delay: 1.5"),
@@ -105,7 +105,7 @@ fn snapshots_home_pricing_and_careers_politely_with_their_boards() {
 
 #[test]
 fn robots_refusal_reads_nothing_and_an_internal_address_is_an_error() {
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         let http = fixed(vec![text("https://acme.test/robots.txt", "User-agent: *\nDisallow: /")], &["acme.test"]);
         let (r, _) = snap(&http, None, "https://acme.test").await;
         let r = r.unwrap();
@@ -121,7 +121,7 @@ fn robots_refusal_reads_nothing_and_an_internal_address_is_an_error() {
 
 #[test]
 fn a_redirect_to_another_site_is_not_snapshotted() {
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         let http = fixed(vec![redirect("https://acme.test/", "https://other.test/"), html("https://other.test/", "<html><body>Other</body></html>")], &["acme.test", "other.test"]);
         let (r, _) = snap(&http, None, "acme.test").await;
         let r = r.unwrap();
@@ -139,7 +139,7 @@ fn a_redirect_to_another_site_is_not_snapshotted() {
 
 #[test]
 fn client_rendered_pages_go_through_the_page_reader() {
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         let answers = vec![html("https://acme.test/", SHELL)];
         let rendered = r#"<html><body><h1>Acme builds payroll</h1><a href="/pricing">Pricing</a><a href="https://boards.greenhouse.io/acme">Jobs</a></body></html>"#;
         // Rendered: the browser's view is snapshotted, its links followed and its boards found.
@@ -176,7 +176,7 @@ fn client_rendered_pages_go_through_the_page_reader() {
 
 #[test]
 fn json_ld_job_postings_and_failing_pages() {
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         let posting = r#"<script type="application/ld+json">{"@context":"https://schema.org","@type":"JobPosting","title":"Baker","jobLocation":{"@type":"Place","address":{"addressLocality":"Leeds"}}}</script>"#;
         let http = fixed(
             vec![
@@ -236,7 +236,7 @@ const HOME_2: &str = r#"<html><head><script src="https://widget.intercom.io/widg
 #[test]
 fn watch_signals_reads_due_companies_and_records_what_changed() {
     let Some(kit) = Kit::start() else { return };
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         let (ws, _) = workspace(&kit, "watch-run").await;
         let acme = kit.owner("insert into public.companies (workspace_id, name, website, domain) values ($1::uuid, 'Acme', 'https://acme.test', 'acme.test') returning id::text", &[json!(ws)]).await[0]["id"].as_str().unwrap().to_string();
         let broken = kit.owner("insert into public.companies (workspace_id, name, website, domain) values ($1::uuid, 'Broken', 'https://broken.test', 'broken.test') returning id::text", &[json!(ws)]).await[0]["id"].as_str().unwrap().to_string();

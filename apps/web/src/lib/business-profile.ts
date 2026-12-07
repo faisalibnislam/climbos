@@ -11,6 +11,8 @@ export const PROFILE_COLUMNS = "website_url, business_model, offerings, customer
 export const SENDER_COLUMNS = "sender_name, postal_address, time_zone";
 // supabase/migrations/20261129340000_ux.sql
 export const BRAND_COLUMNS = "logo_path, brand_colors";
+// supabase/migrations/20261228100100_booking_link_and_calendar.sql: the link AI reply drafts offer Interested leads.
+export const BOOKING_COLUMNS = "booking_url";
 export const BRAND_BUCKET = "brand-assets";
 export const LOGO_TYPES = ["image/png", "image/jpeg", "image/webp"] as const;
 export const MAX_LOGO_BYTES = 2_000_000;
@@ -26,6 +28,7 @@ export type ProfileRow = {
   locations: string[] | null;
   channels: string[] | null;
   goal: string | null;
+  booking_url?: string | null;
 } & SenderDefaults &
   Branding;
 
@@ -38,7 +41,7 @@ export const isMissingColumn = (e: { code?: string } | null | undefined) => e?.c
 
 export async function loadProfile(supabase: SupabaseClient, workspaceId: string): Promise<ProfileRow | null> {
   // Newest columns first; each older database shape falls back a step.
-  const shapes = [`${PROFILE_COLUMNS}, ${SENDER_COLUMNS}, ${BRAND_COLUMNS}`, `${PROFILE_COLUMNS}, ${SENDER_COLUMNS}`, PROFILE_COLUMNS];
+  const shapes = [`${PROFILE_COLUMNS}, ${SENDER_COLUMNS}, ${BRAND_COLUMNS}, ${BOOKING_COLUMNS}`, `${PROFILE_COLUMNS}, ${SENDER_COLUMNS}, ${BRAND_COLUMNS}`, `${PROFILE_COLUMNS}, ${SENDER_COLUMNS}`, PROFILE_COLUMNS];
   for (const cols of shapes) {
     const res = await supabase.from("business_profiles").select(cols).eq("workspace_id", workspaceId).maybeSingle();
     if (isMissingColumn(res.error)) continue;

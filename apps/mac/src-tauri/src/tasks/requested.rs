@@ -1,15 +1,10 @@
-//! Small job-request kinds: `leads_import` (apps/worker/src/tasks/leads-import.ts) and `google_sync`
-//! (google-sync.ts, which doesn't run on the worker yet and says so).
+//! Small job-request kinds: `leads_import` (apps/worker/src/tasks/leads-import.ts). Google's sync is in
+//! google_sync/.
 
 use serde_json::{json, Value};
 
 use super::request::{is_uuid, run_request, ReqError};
 use super::{TaskCtx, TaskFuture};
-
-/// google_sync: the web app syncs Search Console and Analytics inline; a queued request fails with the reason.
-pub fn google_sync(ctx: TaskCtx, payload: Value) -> TaskFuture {
-    Box::pin(async move { run_request(&ctx, "google_sync", &payload, |_, _| async { Err(ReqError::permanent("Google sync doesn't run on the worker yet; the web app syncs inline.")) }).await })
-}
 
 /// leads_import: a CSV import handed over by the web app. Runs as the person who uploaded the file, so row-level
 /// security and import_leads()'s own checks apply; import_lead_batch() takes the batch out in the same transaction.
@@ -94,20 +89,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn google_sync_fails_with_the_reason_and_leads_import_checks_its_batch() {
+    fn leads_import_checks_its_batch() {
         let Some(kit) = Kit::start() else { return };
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             let (ws, user) = workspace(&kit, "requests").await;
-            let (ctx, log) = kit.ctx("google_sync", FakeHttp::status(500), &[]);
-            let (id, payload) = queue(&kit, &ws, &user, "google_sync", json!({})).await;
-            google_sync(ctx.clone(), payload).await.unwrap();
-            let s = state(&kit, &id).await;
-            assert_eq!((s["status"].as_str(), s["error"].as_str()), (Some("failed"), Some("Google sync doesn't run on the worker yet; the web app syncs inline.")));
-            assert!(log.lock().unwrap().last().unwrap().starts_with("warn google_sync: job request failed "));
-            // Run again: already finished, skipped.
-            let (_, payload2) = (id.clone(), json!({ "request_id": id, "workspace_id": ws }));
-            google_sync(ctx.clone(), payload2).await.unwrap();
-            assert!(log.lock().unwrap().last().unwrap().contains("missing or already finished"));
+            let (ctx, _log) = kit.ctx("leads_import", FakeHttp::status(500), &[]);
 
             let (id, payload) = queue(&kit, &ws, &user, "leads_import", json!({ "batch_id": "nope" })).await;
             leads_import(ctx.clone(), payload).await.unwrap();

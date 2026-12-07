@@ -28,32 +28,48 @@ pub mod journeys;
 pub mod messaging;
 pub mod notification_emails;
 pub mod outreach_tick;
+pub mod outreach_clicks;
 pub mod outreach_unsubscribes;
+// Demo requests from climbos.app through the team's relay (G38).
+pub mod demo_requests;
+// Landing pages on the web and partner links through the relay (G34, G35).
+pub mod pages_live;
 // The outreach engine's sending side (native-outreach).
 pub mod outreach;
 pub mod webhooks;
 
 // --- native-jobs2: the remaining window kinds (not outreach).
+#[cfg(feature = "app")]
 pub mod intel_alerts;
 pub mod js;
 pub mod request;
+#[cfg(feature = "app")]
 pub mod requested;
+// Search Console and GA4 (docs/gaps-2026-12.md G33).
+#[cfg(feature = "app")]
+pub mod google_sync;
+#[cfg(feature = "app")]
 pub mod site_events;
+#[cfg(feature = "app")]
 pub mod site_rules;
 // --- native-intel
+#[cfg(feature = "app")]
 pub mod intel;
 // --- end native-intel
 // --- end native-jobs2
 
 // --- native-misc: ads, topics and profiles, the rest of the window's kinds.
 pub mod ads;
+#[cfg(feature = "app")]
 pub mod openoutreach;
 pub mod commerce;
 // --- end native-misc
 
 // --- native-misc2: Livoform, the site audit, social posts and playbooks.
+#[cfg(feature = "app")]
 pub mod livoform;
 // --- native-misc2 site_audit
+#[cfg(feature = "app")]
 pub mod site_audit;
 // --- end native-misc2 site_audit
 // --- end native-misc2
@@ -61,16 +77,21 @@ pub mod site_audit;
 pub mod social;
 // --- end native-misc2 social
 // --- native-runs: "Make it happen" runs (@climbos/runs, apps/worker/src/tasks/playbook-run.ts).
+#[cfg(feature = "app")]
 pub mod runs;
 // --- end native-runs
 // --- native-enrich: enrichment, contact finding, email checks and company profiles.
+#[cfg(feature = "app")]
 pub mod leads;
+#[cfg(feature = "app")]
 pub mod enrich_sources;
+#[cfg(feature = "app")]
 pub mod profiles;
 // --- native-enrich-core
 pub mod enrich;
 // --- end native-enrich-core
 // --- native-enrich-manual
+#[cfg(feature = "app")]
 pub mod manual;
 // --- end native-enrich-manual
 // --- end native-enrich
@@ -235,23 +256,30 @@ pub const TASKS: &[(&str, TaskFn)] = &[
     // --- native-intel-B
     // "Check now" on a company's Infrastructure tab (apps/worker/src/tasks/infra-check.ts): robots.txt, the home page,
     // the TLS certificate and the http:// redirect, then the signals.
+    #[cfg(feature = "app")]
     ("infra_check", intel::infra::infra_check),
     // Recently funded US companies from SEC EDGAR Form D filings (apps/worker/src/tasks/funding-search.ts), cached 12 hours.
+    #[cfg(feature = "app")]
     ("funding_search", intel::form_d::funding_search),
     // DataForSEO's traffic, keyword and backlink estimates, weekly, paid from the team's budget
     // (apps/worker/src/tasks/digital-estimates.ts inside trackSourceRun).
+    #[cfg(feature = "app")]
     ("digital_estimates", intel::digital::digital_estimates),
     // --- end native-intel-B
     ("deliver_webhooks", webhooks::deliver_webhooks),
     // --- native-intel-A
     // The watches (apps/worker/src/tasks/*-watch.ts, each inside its source run record): free news (GDELT for
     // watched companies and monitored topics, the team's Google Alerts feeds).
+    #[cfg(feature = "app")]
     ("news_watch", intel::news::news_watch),
     // Public job boards (Remote OK, USAJOBS) as hiring signals, with the postings' needs.
+    #[cfg(feature = "app")]
     ("job_board_watch", intel::boards::job_board_watch),
     // Open tenders from SAM.gov (the admin's key), TED, Find a Tender and Contracts Finder, matched to every workspace.
+    #[cfg(feature = "app")]
     ("tender_watch", intel::tenders::tender_watch),
     // Reddit and LinkedIn mentions through web search, within each workspace's daily and monthly search caps.
+    #[cfg(feature = "app")]
     ("mention_watch", intel::mentions::mention_watch),
     // --- end native-intel-A
     ("deliver_notification_emails", notification_emails::deliver_notification_emails),
@@ -260,37 +288,58 @@ pub const TASKS: &[(&str, TaskFn)] = &[
     ("outreach_tick", outreach_tick::outreach_tick),
     // Unsubscribes from the team's relay (apps/mac/src/engine/outreach-links.ts), with native-sync's team.
     ("outreach_unsubscribes_pull", outreach_unsubscribes::outreach_unsubscribes_pull),
+    // Demo requests from climbos.app's landing page through the team's relay (G38): into Admin › Demo requests.
+    ("demo_requests_pull", demo_requests::demo_requests_pull),
+    // Clicks on tracked outreach links from the team's relay (gap G10), pulled the same way.
+    ("outreach_clicks_pull", outreach_clicks::outreach_clicks_pull),
+    // Published landing pages' form responses and views, and partner-link clicks, from the team's relay (G34, G35).
+    ("pages_forms_pull", pages_live::pages_forms_pull),
     // --- native-jobs2
     // First-party website intent from the team's relay (apps/worker/src/tasks/site-intent.ts), with native-sync's team.
+    #[cfg(feature = "app")]
     ("site_events_pull", site_events::site_events_pull),
-    // Job requests (apps/worker/src/tasks/context.ts runRequest): CSV imports, and Google sync's "not yet".
+    // Job requests (apps/worker/src/tasks/context.ts runRequest): CSV imports.
+    #[cfg(feature = "app")]
     ("leads_import", requested::leads_import),
-    ("google_sync", requested::google_sync),
+    // Google's Search Console and GA4: "Sync now" on Measure, and the daily pass (G33).
+    #[cfg(feature = "app")]
+    ("google_sync", google_sync::google_sync),
+    #[cfg(feature = "app")]
+    ("google_sync_daily", google_sync::google_sync_daily),
     // Alerts from new evidence, scores and tender matches (apps/worker/src/tasks/alerts.ts, @climbos/leads intel alerts).
+    #[cfg(feature = "app")]
     ("intel_alerts", intel_alerts::intel_alerts),
     // --- end native-jobs2
     // --- native-intel
     // The intelligence engine (apps/worker/src/tasks/intel.ts with @climbos/leads intel and the fit score): topics,
     // the four scores and opportunities, hourly; the daily intent pass with decay, learned weights and the capped AI
     // explanations; a person's re-score.
+    #[cfg(feature = "app")]
     ("intel_refresh", intel::engine::intel_refresh),
+    #[cfg(feature = "app")]
     ("intent_daily", intel::engine::intent_daily),
+    #[cfg(feature = "app")]
     ("rescore_companies", intel::engine::rescore_companies),
     // --- end native-intel
     // --- native-topics
     // Companies grouped by topic and look-alikes (apps/worker/src/tasks/topics.ts): hourly for new and changed
     // companies, and Regroup now.
+    #[cfg(feature = "app")]
     ("topic_refresh", intel::topic_task::topic_refresh),
+    #[cfg(feature = "app")]
     ("topic_rebuild", intel::topic_task::topic_rebuild),
     // The re-rank after a business profile change (apps/worker/src/tasks/business-profile-rerank.ts): fit, signal
     // relevance, scores and opportunities, only the stages the change affects.
+    #[cfg(feature = "app")]
     ("profile_rerank", intel::rerank::profile_rerank),
     // --- end native-topics
     // --- native-intel2
     // The daily site and job-board watch (apps/worker/src/tasks/watch-signals.ts): page changes, hiring, tools,
     // infrastructure and job posts' needs for the companies people work on.
+    #[cfg(feature = "app")]
     ("watch_signals", intel::snapshot::watch_signals),
     // Buying signals from public registers, the news and the free public sources (apps/worker/src/tasks/intent-watch.ts).
+    #[cfg(feature = "app")]
     ("intent_watch", intel::intent_watch::intent_watch),
     // --- end native-intel2
     // The outreach engine's sends (apps/worker/src/outreach/engine.ts sendNext; native-outreach): one email at most per
@@ -298,6 +347,8 @@ pub const TASKS: &[(&str, TaskFn)] = &[
     ("outreach_send", outreach::send::outreach_send),
     // Sending-domain DNS and blocklists, and climbOS's pool mailboxes' sign-ins (deliverability.ts, managed.ts).
     ("outreach_domains_daily", outreach::check::outreach_domains_daily),
+    // "Meeting booked" from the team's calendars (gap G11): mailboxes signed in with read-only calendar access.
+    ("outreach_calendar", outreach::calendar::outreach_calendar),
     ("outreach_managed_check", outreach::check::outreach_managed_check),
     ("outreach_domain_check", outreach::check::outreach_domain_check),
     // --- native-misc
@@ -306,8 +357,10 @@ pub const TASKS: &[(&str, TaskFn)] = &[
     ("ads_guard", ads::ads_guard),
     ("ads_sync", ads::ads_sync),
     // The old outreach batches: the OpenOutreach bridge and own Gmail/Outlook (apps/worker/src/tasks/openoutreach-sync.ts).
+    #[cfg(feature = "app")]
     ("openoutreach_sync", openoutreach::openoutreach_sync),
     // Store syncs and "Build segments" (apps/worker/src/tasks/commerce-sync.ts with @climbos/commerce, @climbos/insights).
+    #[cfg(feature = "app")]
     ("commerce_sync", commerce::commerce_sync),
     // --- end native-misc
     // --- native-outreach2: reading mail and warm-up (inbound.ts, warmup.ts).
@@ -326,9 +379,11 @@ pub const TASKS: &[(&str, TaskFn)] = &[
     // --- end native-outreach2
     // --- native-misc2
     // "Import new responses" (apps/worker/src/tasks/livoform-import.ts with @climbos/insights/livoform and its scoring).
+    #[cfg(feature = "app")]
     ("livoform_import", livoform::livoform_import),
     // --- native-misc2 site_audit
     // "Check my site" (apps/worker/src/tasks/site-audit.ts with @climbos/seo auditSite, pageSpeed and @climbos/plan).
+    #[cfg(feature = "app")]
     ("site_audit", site_audit::site_audit),
     // --- end native-misc2 site_audit
     // --- end native-misc2
@@ -336,24 +391,32 @@ pub const TASKS: &[(&str, TaskFn)] = &[
     // Scheduled social posts (apps/worker/src/tasks/publish-posts.ts with @climbos/social; Bluesky's OAuth session in Rust).
     ("publish_due_posts", social::publish_due_posts),
     // --- native-enrich-profiles
+    #[cfg(feature = "app")]
     ("company_profile", profiles::company_profile),
+    #[cfg(feature = "app")]
     ("profile_suggest", profiles::profile_suggest),
     // --- end native-enrich-profiles
     // --- native-enrich-core
+    #[cfg(feature = "app")]
     ("enrich_company", enrich::enrich_company),
+    #[cfg(feature = "app")]
     ("bulk_enrich", enrich::bulk_enrich),
     // --- end native-enrich-core
     // --- native-enrich-leadsearch
+    #[cfg(feature = "app")]
     ("lead_search", enrich_sources::lead_search::lead_search),
     // --- end native-enrich-leadsearch
     // --- native-enrich-manual
+    #[cfg(feature = "app")]
     ("enrich_now", manual::enrich_now),
+    #[cfg(feature = "app")]
     ("intent_check_now", manual::intent_check_now),
     // --- end native-enrich-manual
     // --- end native-misc2 social
     // --- native-runs
     // "Make it happen" runs (apps/worker/src/tasks/playbook-run.ts with @climbos/runs): every recipe and action, lead
     // search and enrichment through the Directory, AI from the run's reserved credits; sends only through Approvals.
+    #[cfg(feature = "app")]
     ("playbook_run", runs::playbook_run),
     // --- end native-runs
 ];
@@ -427,6 +490,7 @@ pub const CRONTAB: &[&str] = &[
     // --- end native-intel2
     "* * * * * outreach_tick ?max=1&queue=outreach_tick&jobKey=cron_outreach_tick&jobKeyMode=preserve_run_at",
     "37 5 * * * outreach_domains_daily ?max=1&queue=outreach_checks&jobKey=cron_outreach_domains_daily&jobKeyMode=preserve_run_at",
+    "*/15 * * * * outreach_calendar ?max=1&queue=outreach_checks&jobKey=cron_outreach_calendar&jobKeyMode=preserve_run_at",
     // --- native-outreach2
     "*/5 * * * * outreach_warmup_tick ?max=1&queue=outreach_tick&jobKey=cron_outreach_warmup_tick&jobKeyMode=preserve_run_at",
     "*/2 * * * * outreach_seeds ?max=1&queue=outreach_checks&jobKey=cron_outreach_seeds&jobKeyMode=preserve_run_at",
@@ -435,9 +499,16 @@ pub const CRONTAB: &[&str] = &[
     // --- end native-outreach2
     // apps/mac/src/engine/outreach-links.ts OUTREACH_LINKS_CRONTAB.
     "*/5 * * * * outreach_unsubscribes_pull ?max=1&queue=outreach_checks&jobKey=cron_outreach_unsubscribes_pull&jobKeyMode=preserve_run_at",
+    // Demo requests (G38), on the Mac holding the sending lease like the other relay queues.
+    "*/5 * * * * demo_requests_pull ?max=1&queue=maintenance&jobKey=cron_demo_requests_pull&jobKeyMode=preserve_run_at",
+    "*/5 * * * * outreach_clicks_pull ?max=1&queue=outreach_checks&jobKey=cron_outreach_clicks_pull&jobKeyMode=preserve_run_at",
+    // Rust only (tasks/pages_live.rs): published pages' form responses and partner-link clicks.
+    "*/2 * * * * pages_forms_pull ?max=1&queue=outreach_checks&jobKey=cron_pages_forms_pull&jobKeyMode=preserve_run_at",
     // apps/mac/src/engine/site/index.ts SITE_CRONTAB.
     "*/5 * * * * site_events_pull ?max=1&queue=intent&jobKey=cron_site_events_pull&jobKeyMode=preserve_run_at",
     "31 3 * * * site_prune ?max=1&queue=maintenance&jobKey=cron_site_prune&jobKeyMode=preserve_run_at",
+    // Google's Search Console and GA4, once a day (G33).
+    "17 6 * * * google_sync_daily ?max=1&queue=google&jobKey=cron_google_sync_daily&jobKeyMode=preserve_run_at",
     "*/15 * * * * playbook_schedules ?max=1&queue=maintenance&jobKey=cron_playbook_schedules&jobKeyMode=preserve_run_at",
     // --- native-misc
     "*/5 * * * * ads_launch ?max=1&queue=ads&jobKey=cron_ads_launch&jobKeyMode=preserve_run_at",

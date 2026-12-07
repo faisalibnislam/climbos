@@ -27,6 +27,12 @@ import { commerceAvailability } from "@/lib/commerce-connect";
 import { StoreComingSoon } from "@/components/store-coming-soon";
 import { formatDateTime } from "@/lib/format";
 import { needsText, plainNote } from "./plain-words";
+import { RevenueSection } from "./revenue-section";
+import type { RevenueReport } from "@/lib/revenue";
+
+// The owner connects no store (2026-12-07: Google only, the pipeline is the source of truth for revenue), so the Mac
+// app shows no store sections or store "coming soon" messages: Revenue from won deals, then the website's numbers.
+const IN_MAC_APP = process.env.NEXT_PUBLIC_CLIMBOS_DESKTOP === "1";
 
 export const metadata: Metadata = { title: "Money" };
 // A first sync of a large store pulls up to a year of orders.
@@ -76,16 +82,21 @@ async function MoneyContent({ params, searchParams }: Props) {
   const longSince = ltvWindow(previous.to).from;
 
   const supabase = await createClient();
-  const [connsRes, profileRes, rawFacts] = await Promise.all([
+  const [connsRes, profileRes, rawFacts, revenueRes] = await Promise.all([
     supabase.from("connections").select("id, provider, account_label, settings, status, last_synced_at, last_error").eq("workspace_id", ws.id).order("created_at"),
     supabase.from("business_profiles").select("business_model").eq("workspace_id", ws.id).maybeSingle(),
     loadFacts(supabase, ws.id, since, { until: to, long: { since: longSince, metrics: LTV_METRICS } }),
+    supabase.rpc("revenue_report", { ws: ws.id, months: 12 }),
   ]);
+  // Revenue from won deals (migration 20261228700100). A database without the function yet (the frozen web app's)
+  // leaves the section out; anything else is said.
+  const revenueMissing = revenueRes.error && (revenueRes.error.code === "PGRST202" || revenueRes.error.code === "42883");
+  const revenue = (revenueRes.error ? null : revenueRes.data) as RevenueReport | null;
   const conns = must(connsRes, "connections") ?? [];
   const profile = must(profileRes, "business profile");
   const commerce = conns.filter((c) => isCommerceProvider(c.provider));
   const available = commerceAvailability();
-  const storeReady = available.shopify || available.woocommerce || available.stripe;
+  const storeReady = !IN_MAC_APP && (available.shopify || available.woocommerce || available.stripe);
   const { facts, dropped } = preferCommerce(rawFacts);
   const hasCommerceFacts = rawFacts.some((f) => isCommerceProvider(f.source));
   const model = (profile?.business_model && MODELS.has(profile.business_model) ? profile.business_model : "other") as BusinessModel;
@@ -157,7 +168,7 @@ async function MoneyContent({ params, searchParams }: Props) {
     <>
       <PageHeader
         title="Money"
-        description="Sales, margins and products from your store."
+        description={IN_MAC_APP ? "Revenue from the deals you win, and your website's numbers." : "Sales, margins and products from your store."}
         actions={
           facts.length ? (
             <SegmentedLinks
@@ -170,9 +181,10 @@ async function MoneyContent({ params, searchParams }: Props) {
       <PageBody width="dashboard">
         {connectError ? <Banner tone="bad">{connectError}</Banner> : null}
         {justConnected ? <Banner tone="good">{justConnected} is connected. Sync it to read the last 12 months.</Banner> : null}
+        {revenue ? <RevenueSection slug={slug} report={revenue} /> : revenueRes.error && !revenueMissing ? <Banner tone="bad">We couldn&apos;t load revenue from your pipeline. Try again.</Banner> : null}
 
         {!storeReady && !commerce.length && !facts.length ? (
-          <StoreComingSoon />
+          IN_MAC_APP ? null : <StoreComingSoon />
         ) : !facts.length ? (
           <>
             {commerce.length ? (
@@ -184,7 +196,7 @@ async function MoneyContent({ params, searchParams }: Props) {
           </>
         ) : (
           <>
-            <Section title={`${labelFor(model, true)} numbers`} description={`Last ${periodName}, against the ${periodName} before.`}>
+            <Section title={IN_MAC_APP && !commerce.length ? "Website numbers" : `${labelFor(model, true)} numbers`} description={`Last ${periodName}, against the ${periodName} before.`}>
               <StatGrid count={headline.length}>
                 {headline.map((r) => (
                   <Stat
@@ -212,7 +224,7 @@ async function MoneyContent({ params, searchParams }: Props) {
                   ]}
                 />
               ) : null}
-              {missing.length ? (
+              {missing.length && (!IN_MAC_APP || commerce.length) ? (
                 <Banner tone="neutral">
                   {storeReady || commerce.length
                     ? `${missing.length} more number${missing.length === 1 ? "" : "s"}, such as ${missing.slice(0, 2).map((r) => r.def.label.toLowerCase()).join(" and ")}, show once climbOS has ${needsText(missingFacts).replace(/^Needs /, "")}.`
@@ -222,7 +234,7 @@ async function MoneyContent({ params, searchParams }: Props) {
             </Section>
 
             {/* Without a store nothing reports sales, so there's no chart to show yet. */}
-            {commerce.length || facts.some((f) => f.metric === "revenue" && f.value !== 0) ? (
+            {commerce.length || (!IN_MAC_APP && facts.some((f) => f.metric === "revenue" && f.value !== 0)) ? (
               <RevenueChart facts={facts} current={current} previous={previous} grain={GRAIN[period]} format={fmt} />
             ) : null}
 

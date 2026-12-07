@@ -8,6 +8,7 @@ import { bytes, dataRpc, Loading, LoadError, num, RunningJobs, useData, useDataJ
 import { IconDatabase } from "@/components/icons";
 import { Tooltip } from "@/components/ui/tooltip";
 import { useRollback, type SafetyBackup } from "./rollback";
+import { CloudCopies } from "./cloud-copies";
 
 // Admin › Data › Backups: backups of the whole Directory and its tables (nightly on the sending Mac and on demand,
 // keeping the last N) on the working space drive or this Mac, the weekly test restore's result, restoring the whole
@@ -104,14 +105,14 @@ export function BackupsPanel() {
 
   return (
     <PageBody width="dashboard">
-      <RunningJobs jobs={jobs} kick={kick} filter={(j) => ["data_backup", "data_backup_restore", "data_backup_test", "data_export"].includes(j.kind)} />
+      <RunningJobs jobs={jobs} kick={kick} filter={(j) => ["data_backup", "data_backup_restore", "data_backup_test", "data_export", "data_cloud_backup"].includes(j.kind)} />
 
       <Section
         title="Snapshots"
         description={
           data.location?.kind === "drive"
-            ? `On the working space drive (${data.location.root}), not in the cloud.`
-            : "In this Mac's data folder, not in the cloud. A working space on another drive (Admin › Directory › Settings) keeps them there."
+            ? `On the working space drive (${data.location.root}); the database also goes to Cloud copies below.`
+            : "In this Mac's data folder; the database also goes to Cloud copies below. A working space drive can hold them."
         }
         actions={
           <Button variant="primary" size="sm" pending={busy === "climbos_data_backup_now"} onClick={() => void start("climbos_data_backup_now")}>
@@ -167,6 +168,8 @@ export function BackupsPanel() {
           </div>
         ) : null}
       </Section>
+
+      <CloudCopies role={data.role} start={start} busy={busy} rollback={rollback} />
 
       <ExportForm data={data} start={start} busy={busy} />
     </PageBody>

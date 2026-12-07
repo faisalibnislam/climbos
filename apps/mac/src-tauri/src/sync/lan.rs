@@ -203,6 +203,10 @@ pub struct Lan {
     port: AtomicU16,
     stopped: AtomicBool,
     http: reqwest::Client,
+    /// Where this Mac keeps its change-of-key records (sync/rotation.rs), to answer a teammate still on an old key.
+    records_dir: RwLock<Option<std::path::PathBuf>>,
+    /// A change-of-key record a teammate answered with (410): for the runtime.
+    rotation: Mutex<Option<String>>,
 }
 
 impl Lan {
@@ -219,7 +223,28 @@ impl Lan {
             port: AtomicU16::new(0),
             stopped: AtomicBool::new(false),
             http: reqwest::Client::builder().no_proxy().build().expect("an HTTP client"),
+            records_dir: RwLock::new(None),
+            rotation: Mutex::new(None),
         })
+    }
+
+    pub fn set_records_dir(&self, dir: std::path::PathBuf) {
+        *self.records_dir.write().unwrap_or_else(|e| e.into_inner()) = Some(dir);
+    }
+
+    /// A change-of-key record a teammate answered with since the last time this was asked.
+    pub fn take_rotation(&self) -> Option<String> {
+        self.rotation.lock().unwrap_or_else(|e| e.into_inner()).take()
+    }
+
+    /// The answer to a teammate whose request opened only with an earlier key (index `i`): the record that retired that
+    /// key, and nothing else.
+    fn retired_answer(&self, team: &Team, i: usize) -> (u16, String) {
+        let dir = self.records_dir.read().unwrap_or_else(|e| e.into_inner()).clone();
+        match dir.and_then(|d| super::rotation::record_for_key(&d, team, i)) {
+            Some(r) => (410, json!({ "rotated": r }).to_string()),
+            None => (403, String::new()),
+        }
     }
 
     fn team(&self) -> Option<Team> {
@@ -344,8 +369,17 @@ impl Lan {
     /// Answers one request from a teammate (the server's whole job).
     pub async fn handle(&self, path: &str, body: &str) -> (u16, String) {
         let Some(team) = self.team() else { return (404, String::new()) };
-        if path != "/sync/pull" {
+        if path != "/sync/pull" && path != "/sync/hello" {
             return (404, String::new());
+        }
+        // Sealed with an earlier team key: a teammate who hasn't got the new key yet, or one who was removed. Either
+        // way only the signed record goes back (sync/rotation.rs), never data.
+        let Ok(keys) = crypto::sync_keys(&team) else { return (400, String::new()) };
+        match crypto::open_any::<Value>(&keys, body) {
+            Ok((_, i)) if i > 0 => return self.retired_answer(&team, i),
+            Ok(_) if path == "/sync/hello" => return (200, crypto::seal(&keys[0], &json!({ "ok": true })).unwrap_or_default()),
+            Ok(_) => {}
+            Err(_) => return (400, String::new()),
         }
         if (self.opts.paused)() {
             return (503, String::new());
@@ -353,6 +387,26 @@ impl Lan {
         match self.answer_pull(&team, body).await {
             Ok(sealed) => (200, sealed),
             Err(_) => (400, String::new()),
+        }
+    }
+
+    /// Asks each teammate on the network only whether the team's key changed (POST /sync/hello, no data): while
+    /// nobody is signed in on this Mac, so a removed Mac still hears about its removal. Macs before 1.5.11 answer 404.
+    pub async fn probe(&self) -> Option<String> {
+        let team = self.team()?;
+        let key = crypto::sync_key(&team.team_id, &team.team_key).ok()?;
+        for p in self.teammates() {
+            let body = crypto::seal(&key, &json!({ "from": team.device_id })).ok()?;
+            if let Ok((410, text)) = self.post(&p, "/sync/hello", body).await {
+                self.note_rotation(&text);
+            }
+        }
+        self.take_rotation()
+    }
+
+    fn note_rotation(&self, text: &str) {
+        if let Some(r) = serde_json::from_str::<Value>(text).ok().and_then(|v| v.get("rotated").and_then(Value::as_str).map(str::to_string)) {
+            *self.rotation.lock().unwrap_or_else(|e| e.into_inner()) = Some(r);
         }
     }
 
@@ -396,6 +450,9 @@ impl Lan {
                     };
                     let body = crypto::seal(&key, &PullRequest { from: team.device_id.clone(), vector })?;
                     let (status, text) = self.post(p, "/sync/pull", body).await?;
+                    if status == 410 {
+                        self.note_rotation(&text);
+                    }
                     if status != 200 {
                         break;
                     }
@@ -438,7 +495,7 @@ impl Lan {
 
     fn serve_one(&self, stream: TcpStream) {
         let Some((_method, path, body)) = read_request(&stream) else { return };
-        let (status, text) = tauri::async_runtime::block_on(self.handle(&path, &String::from_utf8_lossy(&body)));
+        let (status, text) = crate::rt::block_on(self.handle(&path, &String::from_utf8_lossy(&body)));
         write_response(stream, status, &text);
     }
 }
@@ -486,6 +543,7 @@ pub(crate) fn write_response_typed(mut stream: TcpStream, status: u16, content_t
         403 => "Forbidden",
         404 => "Not Found",
         409 => "Conflict",
+        410 => "Gone",
         502 => "Bad Gateway",
         503 => "Service Unavailable",
         _ => "Status",
@@ -512,7 +570,7 @@ mod tests {
     #[test]
     fn two_macs_find_each_other_and_sync_both_ways() {
         let Some(m) = Macs::start_with(3, "create table public.notes (id int primary key, body text, tags text[], meta jsonb)") else { return };
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             let team = crypto::new_team("aaaa000000000001", "Y29ubmVjdGlvbnM=", "u", None);
             let net = MemoryNetwork::default();
             let mut lans = Vec::new();

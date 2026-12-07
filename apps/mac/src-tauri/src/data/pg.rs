@@ -144,7 +144,7 @@ impl Drop for Tx {
         if self.open {
             let svc = self.svc.clone();
             let id = std::mem::take(&mut self.id);
-            tauri::async_runtime::spawn(async move {
+            crate::rt::spawn(async move {
                 let _ = svc.rollback(&id).await;
             });
         }

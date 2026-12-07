@@ -88,6 +88,12 @@ pub async fn run_housekeeping(env: &DataEnv, now: i64) -> Result<Vec<String>, Fa
         }
     }
 
+    // Today's cloud copy (cloud_backup.rs): after 3 am, when no copy went up in 20 hours. The job itself waits on
+    // battery and when Background work is stopped, and the relay lets only one of the team's Macs upload each day.
+    if super::cloud_backup::upload_due(env, now) && !recent(super::cloud_backup::KIND, 50 * 60_000).await? {
+        q(env, &mut queued, super::cloud_backup::KIND, "Today's encrypted cloud copy of the newest backup".into(), None, json!({ "key": "daily" })).await?;
+    }
+
     // The weekly test restore: background work, so only when nothing else waits on the Directory's queue (the owner's
     // own imports and the nightly backup go first) and the Mac is idle and plugged in. A run that paused because the
     // Mac was in use tries again the next hour; one that ran waits a day at least.

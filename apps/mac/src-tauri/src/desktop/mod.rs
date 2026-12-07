@@ -184,7 +184,7 @@ pub async fn desktop_call(app: AppHandle, webview: tauri::Webview, request: taur
     };
     let label = webview.label().to_string();
     // Off the async runtime's threads: some calls wait on the engine or the background window.
-    let out = tauri::async_runtime::spawn_blocking(move || route(&app, &label, call)).await.unwrap_or_else(|e| Err(BridgeError::io(e.to_string())));
+    let out = crate::rt::spawn_blocking(move || route(&app, &label, call)).await.unwrap_or_else(|e| Err(BridgeError::io(e.to_string())));
     Ok(bridge::envelope(out, &BODIES))
 }
 
