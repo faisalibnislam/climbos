@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { IconArrowRight } from "@/components/icons";
 import { DemoPanel } from "@/components/site/demo-panel";
 import { ProductDemo } from "@/components/site/demos";
 import { HeroFragments, HeroHeadline } from "@/components/site/hero-headline";
@@ -32,12 +31,6 @@ export default function Home() {
           <div className="flex flex-wrap items-center justify-center gap-2">
             <a href="#demo" className="inline-flex h-10 items-center rounded-control bg-lime px-4 text-ui font-medium text-lime-ink hover:bg-lime-hover active:scale-[0.97]">
               Request a demo
-            </a>
-            <a
-              href="#product"
-              className="inline-flex h-10 items-center gap-1.5 rounded-control bg-white/10 px-4 text-ui font-medium text-white hover:bg-white/15 active:scale-[0.97]"
-            >
-              See it work <IconArrowRight />
             </a>
           </div>
         </div>
