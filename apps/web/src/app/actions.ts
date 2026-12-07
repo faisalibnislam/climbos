@@ -100,6 +100,7 @@ export type BusinessField =
   | "sender_name"
   | "postal_address"
   | "time_zone"
+  | "booking_url"
   | "logo_path"
   | "brand_colors";
 
@@ -167,6 +168,18 @@ export async function saveBusinessField(slug: string, field: BusinessField, valu
       const postal = str(500);
       if (postal && postal.length < 5) return { error: "Enter the full postal address, as it should appear in email footers." };
       column = { postal_address: postal || null };
+      break;
+    }
+    case "booking_url": {
+      const link = str(500);
+      let ok = !link;
+      try {
+        ok = ok || (new URL(link).protocol === "https:" && new URL(link).hostname.includes("."));
+      } catch {
+        ok = false;
+      }
+      if (!ok) return { error: "Use the full https:// address of your booking page." };
+      column = { booking_url: link || null };
       break;
     }
     case "time_zone": {

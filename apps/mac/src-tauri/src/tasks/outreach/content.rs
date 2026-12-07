@@ -40,8 +40,9 @@ pub struct Settings {
     pub recipient_time: bool,
     pub daily_limit: Option<f64>,
     pub provider_matching: bool,
-    pub text_only: bool,
-    pub track_opens: bool,
+    /// Links go through the team's signed click redirect (gap G10). Emails are always plain text: open tracking
+    /// (which needed HTML and an image) was removed for good on 2026-12-07; old `track_opens`/`text_only` keys are
+    /// ignored.
     pub track_clicks: bool,
     pub allow_risky: bool,
     /// Send to catch-all addresses (the server accepts every address). Not set: as risky ones, as before G18.
@@ -73,14 +74,12 @@ fn int_or(v: &Value, fallback: i64) -> i64 {
     v.as_f64().map(|x| x as i64).unwrap_or(fallback)
 }
 
-/// `resolveSettings`: defaults are weekdays 9:00 to 17:00 in the recipient's time zone when known, open tracking off.
+/// `resolveSettings`: defaults are weekdays 9:00 to 17:00 in the recipient's time zone when known, click tracking off.
 /// `is_zone` says whether a zone name is known (time.rs).
 pub fn resolve_settings(s: &Value, fallback_tz: Option<&str>, is_zone: impl Fn(&str) -> bool) -> Settings {
     let sched = &s["schedule"];
     let days: Vec<i64> = sched["days"].as_array().filter(|a| !a.is_empty()).map(|a| a.iter().map(|d| d.as_f64().unwrap_or(0.0) as i64).collect()).unwrap_or_else(|| vec![1, 2, 3, 4, 5]);
     let tz = sched["time_zone"].as_str().filter(|z| !z.is_empty() && is_zone(z)).map(String::from).or_else(|| fallback_tz.map(String::from));
-    // Tracking needs HTML, so text-only wins when both are asked for.
-    let text_only = if s["text_only"].is_null() { !(truthy(&s["track_opens"]) || truthy(&s["track_clicks"])) } else { truthy(&s["text_only"]) };
     let subsequences = s["subsequences"]
         .as_array()
         .map(|a| {
@@ -100,8 +99,6 @@ pub fn resolve_settings(s: &Value, fallback_tz: Option<&str>, is_zone: impl Fn(&
         recipient_time: flag(&sched["recipient_time"], true),
         daily_limit: s["daily_limit"].as_f64(),
         provider_matching: flag(&s["provider_matching"], true),
-        text_only,
-        track_opens: !text_only && flag(&s["track_opens"], false),
         track_clicks: flag(&s["track_clicks"], false),
         allow_risky: flag(&s["allow_risky"], false),
         allow_catch_all: flag(&s["allow_catch_all"], flag(&s["allow_risky"], false)),
@@ -395,13 +392,14 @@ fn unfilled_tag(text: &str) -> bool {
     false
 }
 
-// ---------------------------------------------------------------- tracking (tracking.ts)
+// ---------------------------------------------------------------- click tracking (tracking.ts)
 
-fn tracking_sign(secret: &str, payload: &str) -> String {
+pub(crate) fn tracking_sign(secret: &str, payload: &str) -> String {
     b64url(&hmac_sha256(format!("{secret}:outreach-tracking").as_bytes(), payload.as_bytes()))[..22].to_string()
 }
 
-/// `trackingToken`: a signed token for one email ("o") or one link in it ("c").
+/// `trackingToken`: a signed token for one link in one email ("c"; "o" was the removed open pixel). The relay checks
+/// it with the team's click key (outreach_clicks.rs `click_key`), so `secret` is that key for relay links.
 pub fn tracking_token(secret: &str, message_id: &str, kind: &str, url: Option<&str>) -> String {
     let body = if kind == "c" { json!([message_id, kind, url.unwrap_or("")]) } else { json!([message_id, kind]) };
     let body = b64url(body.to_string().as_bytes());
@@ -465,22 +463,6 @@ pub fn rewrite_links(body: &str, secret: &str, message_id: &str, base: &str, kee
     }
     out.push_str(&body[last..]);
     out
-}
-
-/// `openPixel`: the 1x1 open pixel for an HTML email.
-pub fn open_pixel(secret: &str, message_id: &str, base: &str) -> String {
-    format!(r#"<img src="{}/t/o/{}" width="1" height="1" alt="" style="display:none">"#, base.trim_end_matches('/'), tracking_token(secret, message_id, "o", None))
-}
-
-/// `textToHtml`: plain text as simple HTML (for when open tracking needs an HTML part).
-pub fn text_to_html(text: &str) -> String {
-    static PARA: OnceLock<Regex> = OnceLock::new();
-    static LINK: OnceLock<Regex> = OnceLock::new();
-    let para = PARA.get_or_init(|| Regex::new(r"\n{2,}").unwrap());
-    let link = LINK.get_or_init(|| Regex::new(&format!(r"(https?://[^{s}<]+)", s = js::SPACE)).unwrap());
-    let esc = text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
-    let ps: String = para.split(&esc).map(|p| format!("<p>{}</p>", link.replace_all(&p.replace('\n', "<br>"), "<a href=\"$1\">$1</a>"))).collect();
-    format!("<div>{ps}</div>")
 }
 
 // ---------------------------------------------------------------- rotation and caps (rotation.ts, warmup.ts)
@@ -637,7 +619,7 @@ mod tests {
             let s = resolve_settings(&c["in"]["settings"], c["in"]["fallback"].as_str(), zone_known);
             let got = json!({
                 "window": { "days": s.window.days, "startMinute": s.window.start_minute, "endMinute": s.window.end_minute, "timeZone": s.window.time_zone, "recipientTime": s.recipient_time },
-                "dailyLimit": s.daily_limit.map(|x| if x.fract() == 0.0 { json!(x as i64) } else { json!(x) }), "providerMatching": s.provider_matching, "textOnly": s.text_only, "trackOpens": s.track_opens, "trackClicks": s.track_clicks, "allowRisky": s.allow_risky,
+                "dailyLimit": s.daily_limit.map(|x| if x.fract() == 0.0 { json!(x as i64) } else { json!(x) }), "providerMatching": s.provider_matching, "trackClicks": s.track_clicks, "allowRisky": s.allow_risky,
                 "subsequences": s.subsequences.iter().map(|x| json!({ "label": x.label, "steps": x.steps.len() })).collect::<Vec<_>>(),
             });
             assert_eq!(got, c["out"], "resolveSettings {}", c["in"]);
@@ -648,12 +630,6 @@ mod tests {
             let domains: Vec<String> = i["siteDomains"].as_array().unwrap().iter().map(|d| d.as_str().unwrap().to_string()).collect();
             let got = rewrite_links(i["body"].as_str().unwrap(), i["secret"].as_str().unwrap(), i["messageId"].as_str().unwrap(), i["base"].as_str().unwrap(), |u| u == keep, &domains, c["out"]["clickId"].as_str().unwrap());
             assert_eq!(json!(got), c["out"]["body"], "rewriteLinks {}", c["in"]);
-        }
-        for c in f["openPixel"].as_array().unwrap() {
-            assert_eq!(json!(open_pixel(c["in"][0].as_str().unwrap(), c["in"][1].as_str().unwrap(), c["in"][2].as_str().unwrap())), c["out"]);
-        }
-        for c in f["textToHtml"].as_array().unwrap() {
-            assert_eq!(json!(text_to_html(c["in"].as_str().unwrap())), c["out"], "textToHtml {}", c["in"]);
         }
         for c in f["hostFromMx"].as_array().unwrap() {
             let mx: Vec<String> = c["in"].as_array().unwrap().iter().map(|x| x.as_str().unwrap().to_string()).collect();

@@ -579,6 +579,8 @@ async fn draft_answer(ctx: &TaskCtx, ai: &dyn OutreachAi, m: &Mailbox, thread_id
     let history = q.query("select direction, body_text from public.outreach_messages where thread_id = $1 and kind in ('campaign', 'subsequence', 'reply') order by created_at", &[json!(thread_id)]).await?;
     let sender = q.row("select sender_name from public.outreach_sender($1)", &[json!(ws)]).await?;
     let business = q.row("select name from public.workspaces where id = $1", &[json!(ws)]).await?;
+    // The booking link for Interested replies (gap G11): the campaign maker's own, else the team's.
+    let booking = q.row("select public.outreach_booking_url($1::uuid, $2::uuid) as u", &[json!(ws), json!(actor)]).await?.and_then(|r| text(&r, "u")).filter(|u| u.starts_with("https://"));
     q.commit().await?;
     let business_name = business.as_ref().and_then(|b| text(b, "name"));
     let sender_name = m.sender_name.clone().or_else(|| sender.as_ref().and_then(|s| text(s, "sender_name"))).or_else(|| business_name.clone()).unwrap_or_default();
@@ -596,7 +598,7 @@ async fn draft_answer(ctx: &TaskCtx, ai: &dyn OutreachAi, m: &Mailbox, thread_id
         sender_name,
         business: business_name.unwrap_or_default(),
         recipient_name: name.map(String::from),
-        booking_url: None,
+        booking_url: booking,
     };
     let Ok(draft) = ai.draft(ws, actor, thread_id, &context).await else { return Ok(()) };
     let (_, _, max_words) = super::replies::draft_prompt(&context);

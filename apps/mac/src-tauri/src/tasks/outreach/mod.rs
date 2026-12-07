@@ -2,6 +2,7 @@
 //! (`outreach_sync`), warm-up and the deliverability checks, with the pieces they need from @climbos/outreach,
 //! @climbos/leads and @climbos/platform/mail.
 
+pub mod calendar;
 pub mod check;
 pub mod content;
 pub mod js;

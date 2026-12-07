@@ -28,6 +28,7 @@ pub mod journeys;
 pub mod messaging;
 pub mod notification_emails;
 pub mod outreach_tick;
+pub mod outreach_clicks;
 pub mod outreach_unsubscribes;
 // Demo requests from climbos.app through the team's relay (G38).
 pub mod demo_requests;
@@ -264,6 +265,8 @@ pub const TASKS: &[(&str, TaskFn)] = &[
     ("outreach_unsubscribes_pull", outreach_unsubscribes::outreach_unsubscribes_pull),
     // Demo requests from climbos.app's landing page through the team's relay (G38): into Admin › Demo requests.
     ("demo_requests_pull", demo_requests::demo_requests_pull),
+    // Clicks on tracked outreach links from the team's relay (gap G10), pulled the same way.
+    ("outreach_clicks_pull", outreach_clicks::outreach_clicks_pull),
     // --- native-jobs2
     // First-party website intent from the team's relay (apps/worker/src/tasks/site-intent.ts), with native-sync's team.
     ("site_events_pull", site_events::site_events_pull),
@@ -302,6 +305,8 @@ pub const TASKS: &[(&str, TaskFn)] = &[
     ("outreach_send", outreach::send::outreach_send),
     // Sending-domain DNS and blocklists, and climbOS's pool mailboxes' sign-ins (deliverability.ts, managed.ts).
     ("outreach_domains_daily", outreach::check::outreach_domains_daily),
+    // "Meeting booked" from the team's calendars (gap G11): mailboxes signed in with read-only calendar access.
+    ("outreach_calendar", outreach::calendar::outreach_calendar),
     ("outreach_managed_check", outreach::check::outreach_managed_check),
     ("outreach_domain_check", outreach::check::outreach_domain_check),
     // --- native-misc
@@ -431,6 +436,7 @@ pub const CRONTAB: &[&str] = &[
     // --- end native-intel2
     "* * * * * outreach_tick ?max=1&queue=outreach_tick&jobKey=cron_outreach_tick&jobKeyMode=preserve_run_at",
     "37 5 * * * outreach_domains_daily ?max=1&queue=outreach_checks&jobKey=cron_outreach_domains_daily&jobKeyMode=preserve_run_at",
+    "*/15 * * * * outreach_calendar ?max=1&queue=outreach_checks&jobKey=cron_outreach_calendar&jobKeyMode=preserve_run_at",
     // --- native-outreach2
     "*/5 * * * * outreach_warmup_tick ?max=1&queue=outreach_tick&jobKey=cron_outreach_warmup_tick&jobKeyMode=preserve_run_at",
     "*/2 * * * * outreach_seeds ?max=1&queue=outreach_checks&jobKey=cron_outreach_seeds&jobKeyMode=preserve_run_at",
@@ -441,6 +447,7 @@ pub const CRONTAB: &[&str] = &[
     "*/5 * * * * outreach_unsubscribes_pull ?max=1&queue=outreach_checks&jobKey=cron_outreach_unsubscribes_pull&jobKeyMode=preserve_run_at",
     // Demo requests (G38), on the Mac holding the sending lease like the other relay queues.
     "*/5 * * * * demo_requests_pull ?max=1&queue=maintenance&jobKey=cron_demo_requests_pull&jobKeyMode=preserve_run_at",
+    "*/5 * * * * outreach_clicks_pull ?max=1&queue=outreach_checks&jobKey=cron_outreach_clicks_pull&jobKeyMode=preserve_run_at",
     // apps/mac/src/engine/site/index.ts SITE_CRONTAB.
     "*/5 * * * * site_events_pull ?max=1&queue=intent&jobKey=cron_site_events_pull&jobKeyMode=preserve_run_at",
     "31 3 * * * site_prune ?max=1&queue=maintenance&jobKey=cron_site_prune&jobKeyMode=preserve_run_at",

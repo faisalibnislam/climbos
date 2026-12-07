@@ -166,7 +166,7 @@ import { buildMime, newMessageId, parseMime } from "../../../worker/src/outreach
 import { envelopeRecipients } from "../../../worker/src/outreach/imap";
 import { htmlToText, quotedPrintable } from "../../../../packages/platform/src/mail";
 import { blocklistQuery, blocks, checkDomain, hostFromMx, inWindow, isTimeZone, localParts, mailboxCap, nextOpenAll, nextSendAfter, nextWindowOpen, pickCampaign, pickLead, pickVariant, preSendChecks, readBlocklistAnswer, renderEmail, resolveSettings, spin, startOfLocalDay, warmupCeiling, warmupProgress, type BlocklistConfig, type CampaignSettings, type Resolver, type SendWindow } from "../../../../packages/outreach/src/index";
-import { openPixel, rewriteLinks, siteClickId, textToHtml, trackingToken } from "../../../../packages/outreach/src/tracking";
+import { rewriteLinks, siteClickId, trackingToken } from "../../../../packages/outreach/src/tracking";
 // Reading replies and bounces (outreach-sync.json).
 import { detectAutoReply, draftPrompt, draftProblem, labelPrompt, looksLikeBounce, parseLabel, replyText, ruleLabel, type AutoReply, type DraftContext } from "../../../../packages/outreach/src/replies";
 import { parseBounce } from "../../../../packages/outreach/src/dsn";
@@ -973,7 +973,7 @@ const FUNCTIONS: Record<string, Record<string, (input: never) => unknown>> = {
       const s = resolveSettings(i.settings, i.fallback);
       return {
         window: { days: s.window.days, startMinute: s.window.startMinute, endMinute: s.window.endMinute, timeZone: s.window.timeZone, recipientTime: s.window.recipientTime },
-        dailyLimit: s.dailyLimit, providerMatching: s.providerMatching, textOnly: s.textOnly, trackOpens: s.trackOpens, trackClicks: s.trackClicks, allowRisky: s.allowRisky,
+        dailyLimit: s.dailyLimit, providerMatching: s.providerMatching, trackClicks: s.trackClicks, allowRisky: s.allowRisky,
         subsequences: s.subsequences.map((x) => ({ label: x.label, steps: x.steps.length })),
       };
     },
@@ -982,8 +982,6 @@ const FUNCTIONS: Record<string, Record<string, (input: never) => unknown>> = {
       body: rewriteLinks(i.body, { secret: i.secret, messageId: i.messageId, base: i.base, keep: (u) => u === i.keep, siteDomains: i.siteDomains }),
       clickId: siteClickId(i.messageId),
     }),
-    openPixel: ([secret, messageId, base]: [string, string, string]) => openPixel({ secret, messageId, base }),
-    textToHtml: (t: string) => textToHtml(t),
     hostFromMx: (mx: string[]) => hostFromMx(mx),
     pickLead: (i: { cands: Parameters<typeof pickLead>[0]; provider: "gmail" | "outlook"; lastDomain: string | null; providerMatching: boolean }) =>
       pickLead(i.cands, { provider: i.provider, lastDomain: i.lastDomain }, i.providerMatching)?.id ?? null,

@@ -1,6 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { LIMITS, SITE_KEY, SiteQueueCore, corsHeaders, readBodyLimited, renderScript } from "./site";
 import { UnsubQueueCore } from "./unsubscribe";
+import { ClickQueueCore } from "./clicks";
 import { BudgetCore, type BudgetAction } from "./budget";
 import { DEMO_LIMITS, DemoQueueCore, allowedOrigins, demoCors } from "./demo";
 
@@ -91,7 +92,11 @@ export default {
       const body = req.method === "POST" ? (await req.text()).slice(0, 4096) : "";
       return env.TEAMS.get(env.TEAMS.idFromName(unsub[1]!)).unsubscribe(req.method, unsub[2]!, body);
     }
-    const m = /^\/v1\/teams\/([a-f0-9]{12,64})\/(push|pull|prune|status|lease|unsubs|unsubs_ack|demo_requests|demo_requests_ack|budget_reserve|budget_settle|budget_release|budget_caps|budget_status)$/.exec(url.pathname);
+    // Tracked links in the team's outreach email (clicks.ts): signed, checked here, queued for the sending Mac.
+    // The same path answers on a team's own tracking CNAME (track.example.com → this Worker).
+    const click = /^\/o\/([a-f0-9]{12,64})\/t\/c\/([A-Za-z0-9._-]{1,3100})$/.exec(url.pathname);
+    if (click) return env.TEAMS.get(env.TEAMS.idFromName(click[1]!)).click(req.method, click[2]!, req.headers.get("user-agent"));
+    const m = /^\/v1\/teams\/([a-f0-9]{12,64})\/(push|pull|prune|status|lease|unsubs|unsubs_ack|demo_requests|demo_requests_ack|click_key|clicks|clicks_ack|budget_reserve|budget_settle|budget_release|budget_caps|budget_status)$/.exec(url.pathname);
     if (!m || req.method !== "POST") return json(404, { error: "Not found" });
     const token = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
     if (token.length < 32) return json(401, { error: "Missing team token" });
@@ -104,7 +109,7 @@ export default {
   },
 } satisfies ExportedHandler<Env>;
 
-type TeamAction = "push" | "pull" | "prune" | "status" | "lease" | "unsubs" | "unsubs_ack" | "demo_requests" | "demo_requests_ack" | BudgetAction;
+type TeamAction = "push" | "pull" | "prune" | "status" | "lease" | "unsubs" | "unsubs_ack" | "demo_requests" | "demo_requests_ack" | "click_key" | "clicks" | "clicks_ack" | BudgetAction;
 
 export class TeamLog extends DurableObject<Env> {
   private ready = false;
@@ -123,6 +128,13 @@ export class TeamLog extends DurableObject<Env> {
     return this.d.submit(body, address);
   }
 
+  private clicks: ClickQueueCore | null = null;
+
+  private get c(): ClickQueueCore {
+    this.clicks ??= new ClickQueueCore(this.ctx.storage.sql as never);
+    return this.clicks;
+  }
+
   private get u(): UnsubQueueCore {
     this.unsubs ??= new UnsubQueueCore(this.ctx.storage.sql as never);
     return this.unsubs;
@@ -139,6 +151,14 @@ export class TeamLog extends DurableObject<Env> {
     this.init();
     const known = this.ctx.storage.sql.exec<{ value: string }>("select value from meta where key = 'token'").toArray().length > 0;
     return this.u.request(method, token, body, known);
+  }
+
+  /** A recipient's click on a tracked link: redirect (and queue) when signed with this team's click key. */
+  async click(method: string, token: string, userAgent: string | null): Promise<Response> {
+    this.init();
+    const known = this.ctx.storage.sql.exec<{ value: string }>("select value from meta where key = 'token'").toArray().length > 0;
+    if (!known) return this.c.request(method, "", userAgent);
+    return this.c.request(method, token, userAgent);
   }
 
   private init() {
@@ -171,6 +191,8 @@ export class TeamLog extends DurableObject<Env> {
 
     // The intake team's Mac pulls demo requests and acknowledges them once stored (demo.ts).
     if (action === "demo_requests" || action === "demo_requests_ack") return this.d.manage(action, input);
+    // Click tracking: a Mac registers the team's click key; the sending Mac pulls queued clicks and acknowledges them.
+    if (action === "click_key" || action === "clicks" || action === "clicks_ack") return this.c.manage(action, input);
 
     // Paid providers: reserve before a call, settle or release after (budget.ts). One request at a time here, so atomic.
     if (action.startsWith("budget_")) return this.b.manage(action as BudgetAction, input);

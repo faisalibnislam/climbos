@@ -1,7 +1,8 @@
 "use client";
 
 import { useId, useRef, useState } from "react";
-import { removeMyAvatar, restoreGooglePhoto, saveMyName, saveMyTheme, saveMyTimeZone, setMyAvatar } from "@/app/user-settings-actions";
+import { removeMyAvatar, restoreGooglePhoto, saveMyBookingLink, saveMyName, saveMyTheme, saveMyTimeZone, setMyAvatar } from "@/app/user-settings-actions";
+import { bookingError } from "../business/profile-form";
 import { AutoFieldFrame, AutoText, SaveStatus, useAutosave } from "@/components/autosave";
 import { Avatar } from "@/components/avatar";
 import { MacAppSettings } from "@/components/desktop/mac-settings";
@@ -18,7 +19,7 @@ export function applyTheme(theme: Theme) {
   else document.documentElement.dataset.theme = theme;
 }
 
-export function ProfileSettings({ me, theme, timeZone, timeZones }: { me: MyProfile; theme: Theme; timeZone: string; timeZones: TimeZoneOption[] }) {
+export function ProfileSettings({ me, theme, timeZone, timeZones, bookingLink = "" }: { me: MyProfile; theme: Theme; timeZone: string; timeZones: TimeZoneOption[]; bookingLink?: string }) {
   return (
     <div className="flex max-w-2xl flex-col gap-4">
       <Card className="flex flex-col gap-5 p-5">
@@ -31,6 +32,15 @@ export function ProfileSettings({ me, theme, timeZone, timeZones }: { me: MyProf
           autoComplete="name"
           hint="Shown to your teammates. Leave empty to use your Google name."
           validate={(v) => (v.trim().length > 80 ? "Keep your name under 80 characters." : null)}
+        />
+        <AutoText
+          label="Your booking link"
+          initial={bookingLink}
+          save={saveMyBookingLink}
+          maxLength={500}
+          placeholder="https://cal.com/you/intro"
+          hint="AI reply drafts offer it for your campaigns. Empty uses the team's link."
+          validate={bookingError}
         />
       </Card>
       <Card className="flex flex-col gap-5 p-5">
