@@ -48,13 +48,36 @@ fn write_port_file(data: &Path, port: u16) -> std::io::Result<()> {
     std::fs::rename(tmp, file)
 }
 
-/// Starts the server for the app (lib.rs, once the database is ready). Errors are logged; climbOS works without it.
+/// The data folder, recorded at start (the port file goes there).
+static DATA: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+/// Starts Connect Claude for the app (lib.rs, once the database is ready): listens only when this Mac has a live
+/// connection, so a Mac that never connected Claude opens no port. Making the first connection calls `listen`.
+/// Errors are logged; climbOS works without it.
 pub fn start(data: PathBuf) {
+    let _ = DATA.set(data);
+    let Some(engine) = Engine::app() else {
+        eprintln!("[mcp] not started: the API isn't installed");
+        return;
+    };
+    crate::rt::spawn(async move {
+        match tokens::any_live(&engine.ctx).await {
+            Ok(true) => listen(),
+            Ok(false) => {}
+            Err(e) => eprintln!("[mcp] couldn't read the connections: {e:?}"),
+        }
+    });
+}
+
+/// Listens on 127.0.0.1 (once; after `start` has recorded the data folder).
+pub fn listen() {
     static STARTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    let Some(data) = DATA.get().cloned() else { return };
     if STARTED.swap(true, Ordering::SeqCst) {
         return;
     }
     let Some(engine) = Engine::app() else {
+        STARTED.store(false, Ordering::SeqCst);
         eprintln!("[mcp] not started: the API isn't installed");
         return;
     };

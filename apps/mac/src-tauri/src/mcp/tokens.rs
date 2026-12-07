@@ -66,7 +66,16 @@ pub async fn create(ctx: &Ctx, workspace_id: &str, user_id: &str, name: &str) ->
         )
         .await?;
     let id = rows.first().and_then(|r| r.get("id")).and_then(Value::as_str).unwrap_or_default().to_string();
+    // The first connection on this Mac opens the local port (server.rs listens only when one exists).
+    super::server::listen();
     Ok((id, token))
+}
+
+/// Whether this Mac has any live connection.
+pub async fn any_live(ctx: &Ctx) -> Result<bool, ApiError> {
+    ensure(ctx).await?;
+    let rows = ctx.query("select exists (select 1 from climbos_local.mcp_tokens where revoked_at is null) as e", &[]).await?;
+    Ok(rows.first().and_then(|r| r.get("e")).and_then(Value::as_bool).unwrap_or(false))
 }
 
 /// The live token with this text, if any.
