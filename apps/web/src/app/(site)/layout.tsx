@@ -3,12 +3,11 @@ import { Logo } from "@/components/ui";
 import { HeaderAuth, MenuAuth, menuLinkClass, siteLinkClass } from "@/components/site/auth-cta";
 import { MobileMenu, MobileMenuButton } from "@/components/site/mobile-menu";
 
-const SOURCE = "https://github.com/faisalibnislam/climbos";
-
+// climbOS is an invite-only beta: the only call to action is Request a demo. No pricing, no sign-up.
 const nav = [
   { href: "/#how", label: "How it works" },
-  { href: "/pricing", label: "Pricing" },
-  { href: SOURCE, label: "Open source" },
+  { href: "/#mac", label: "On your Mac" },
+  { href: "/#features", label: "Features" },
 ];
 
 export default function SiteLayout({ children }: { children: React.ReactNode }) {
@@ -30,38 +29,36 @@ export default function SiteLayout({ children }: { children: React.ReactNode }) 
           </div>
         </div>
       </header>
-      {/* Plain links: each loads a page, which closes the sheet. How it works is on the home page itself. */}
+      {/* Plain links: each loads a page, which closes the sheet. */}
       <MobileMenu>
-        {nav
-          .filter((n) => n.href !== "/#how")
-          .map((n) => (
-            <a key={n.href} href={n.href} className={menuLinkClass}>
-              {n.label}
-            </a>
-          ))}
+        {nav.map((n) => (
+          <a key={n.href} href={n.href} className={menuLinkClass}>
+            {n.label}
+          </a>
+        ))}
         <a href="/demo" className={menuLinkClass}>
           Request a demo
         </a>
-        <div className="my-1 h-px bg-line" />
         <MenuAuth />
       </MobileMenu>
       <main className="flex-1">{children}</main>
-      <footer className="border-t border-line bg-shell">
-        <div className="mx-auto flex max-w-6xl flex-col gap-4 px-4 py-8 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-          <div className="flex flex-col gap-1">
-            <Logo size={16} />
-            <p className="text-meta text-fg-2">Open source under AGPL-3.0. Hosted at climbos.app.</p>
+      <footer className="bg-pine text-white dark:bg-shell">
+        <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-10 sm:flex-row sm:items-end sm:justify-between sm:px-6">
+          <div className="flex flex-col gap-3">
+            {/* The dark lockup: the mark keeps its colours, the wordmark turns near-white. */}
+            <Link href="/" aria-label="climbOS home" className="inline-flex w-fit rounded-chip transition-opacity duration-150 hover:opacity-80">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/brand/climbos-logo-dark.svg" alt="climbOS" width={103} height={18} />
+            </Link>
+            <p className="text-meta text-white/70">Sales and marketing for small teams, on the Mac. Invite-only beta.</p>
           </div>
           <nav aria-label="Footer" className="-mx-3 flex flex-wrap">
             {[
-              ["/#how", "How it works"],
-              ["/pricing", "Pricing"],
               ["/demo", "Request a demo"],
               ["/privacy", "Privacy"],
               ["/terms", "Terms"],
-              [SOURCE, "Source code"],
             ].map(([href, label]) => (
-              <Link key={href} href={href} className={siteLinkClass}>
+              <Link key={href} href={href} className="inline-flex h-9 items-center rounded-control px-3 text-ui text-white/75 hover:bg-white/10 hover:text-white">
                 {label}
               </Link>
             ))}

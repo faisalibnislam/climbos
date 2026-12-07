@@ -1,179 +1,171 @@
 import type { Metadata } from "next";
-import type { ReactNode } from "react";
-import { ButtonLink, Pill } from "@/components/ui";
-import { IconCheck } from "@/components/icons";
-import { ApprovalHero } from "@/components/site/approval-hero";
+import Image from "next/image";
 import { PrimaryCta } from "@/components/site/auth-cta";
+import { DemoPanel } from "@/components/site/demo-panel";
+import { SHOTS, type Shot } from "./shots";
 
 export const metadata: Metadata = {
-  title: { absolute: "climbOS: find leads, plan your growth, approve what goes live" },
+  title: { absolute: "climbOS: find the people who fit, approve every email before it goes" },
   description:
-    "climbOS audits your website, finds leads that fit, and plans the work that grows your business. You approve every email, post and page before it goes live.",
+    "climbOS is a sales and marketing app for small teams on the Mac. It finds leads, checks their emails, drafts outreach and holds every campaign for an owner's approval.",
 };
 
-// Only claims that work today. Things still being built are named as on the way.
-const STEPS: { title: string; body: string; crop: ReactNode }[] = [
+// Only what the Mac app does today. Screenshots are the app itself on a sample workspace (see shots.ts).
+const STEPS: { title: string; body: string; shot: Shot }[] = [
   {
-    title: "Add your website",
-    body: "climbOS checks it for speed, search basics and the pages that need work, and gives it a score.",
-    crop: <SiteCheckCrop />,
+    title: "Find the people who fit",
+    body: "Search the Directory, where every people and company list your team brings in is merged into one record per person, by title, seniority, industry, country and company size. Keep the ones who fit as leads.",
+    shot: SHOTS.find,
   },
   {
-    title: "Get a ranked plan",
-    body: "What to do next, ranked by likely impact, with the effort and the evidence behind each step.",
-    crop: <PlanCrop />,
+    title: "Fill in what's missing",
+    body: "Enrich works out a missing work email from the company's pattern and keeps it only when the mailbox exists. When someone changes job, their old email is marked unverified.",
+    shot: SHOTS.person,
   },
   {
-    title: "Approve, then measure",
-    body: "Nothing goes live without your yes. Connect search and analytics to see what changed afterwards.",
-    crop: <ApproveCrop />,
+    title: "Write it once, send it at the right time",
+    body: "Emails and follow-ups with merge fields and templates, sent from your own Gmail, Outlook or SMTP mailbox inside sending hours, in each person's own time zone.",
+    shot: SHOTS.schedule,
+  },
+  {
+    title: "An owner approves it",
+    body: "A campaign sends nothing until an Owner or Admin approves it. Edits to a running campaign wait for approval too, while the approved version keeps going.",
+    shot: SHOTS.approve,
+  },
+  {
+    title: "Follow up and close",
+    body: "Replies land in one inbox, sorted by label. Not interested stops the emails, an away reply moves the next one, and deals move through your own pipeline stages.",
+    shot: SHOTS.pipeline,
   },
 ];
 
-const JOBS: { title: string; items: string[] }[] = [
+const MAC: { title: string; body: string }[] = [
   {
-    title: "Find customers",
-    items: ["Find and enrich leads that fit", "A sales pipeline", "Outreach from your own mailbox", "Landing pages and forms", "Creators and affiliates"],
+    title: "Your data is on your Mac",
+    body: "climbOS keeps its database on the Mac, so search is quick and keeps working without the internet.",
   },
-  { title: "Keep them", items: ["Email journeys", "A social content calendar", "Customer feedback, sorted by theme"] },
-  { title: "See what works", items: ["Website audit and SEO", "Search and site analytics", "Experiments"] },
+  {
+    title: "Your team stays in step",
+    body: "Teammates' Macs share changes over the office network or the climbOS relay, sealed in transit. Two people can edit one lead and both edits stay.",
+  },
+  {
+    title: "Local AI does the tidying",
+    body: "Models on the Mac clean up job titles and names and spot duplicate people in the background, at the pace you choose.",
+  },
 ];
+
+const FEATURES: { title: string; body: string }[] = [
+  { title: "Signals", body: "Hiring, recent funding and job changes at the companies you target." },
+  { title: "Saved search alerts", body: "A note when new people match a search you saved." },
+  { title: "Pipeline", body: "Your own stages with win chances, lost reasons and a report." },
+  { title: "Landing pages", body: "Pages with lead forms, built in the same app." },
+  { title: "Ask climbOS", body: "An assistant that finds, explains and tidies records for you." },
+  { title: "Export", body: "The Directory as one CSV, Excel, SQL or Parquet file." },
+  { title: "Undo", body: "Merges can be undone for 30 days, in your leads and the Directory." },
+  { title: "Roles", body: "Owners, Admins and Members, with an audit log of who did what." },
+];
+
+// The screenshots are whole Mac windows with their own corners, so they get a shadow, not a frame.
+const windowShadow = "drop-shadow-[0_12px_32px_rgb(22_24_21/0.14)] drop-shadow-[0_1px_2px_rgb(22_24_21/0.10)]";
+
+function Screenshot({ shot, priority = false, sizes }: { shot: Shot; priority?: boolean; sizes: string }) {
+  return <Image src={shot.src} alt={shot.alt} width={shot.width} height={shot.height} priority={priority} sizes={sizes} className={`block h-auto w-full ${windowShadow}`} />;
+}
 
 export default function Home() {
   return (
     <div className="flex flex-col">
-      <section className="mx-auto grid w-full max-w-6xl items-center gap-12 px-4 pb-16 pt-12 sm:px-6 sm:pt-16 lg:grid-cols-[1.05fr_1fr] lg:gap-16 lg:pb-24 lg:pt-24">
-        <div className="flex min-w-0 flex-col gap-6">
-          <h1 className="max-w-[15ch] text-site-display [overflow-wrap:anywhere]">climbOS does the growth work. You approve what goes live.</h1>
-          <p className="max-w-[52ch] text-body text-fg-2 sm:text-title sm:font-normal sm:leading-relaxed">
-            It audits your website, finds leads that fit and drafts the emails, posts and pages. Nothing is sent, published or spent until you say yes.
-          </p>
-          <div className="flex flex-wrap items-center gap-2">
-            <PrimaryCta />
-            <ButtonLink href="/#how" variant="secondary" size="lg">
-              See how it works
-            </ButtonLink>
+      <section className="overflow-hidden bg-shell">
+        <div className="mx-auto flex max-w-6xl flex-col gap-12 px-4 pt-14 sm:px-6 sm:pt-20 lg:gap-16 lg:pt-24">
+          <div className="flex max-w-3xl flex-col gap-6">
+            <h1 className="text-site-display [text-wrap:balance]">Find the people who fit. Approve every email before it goes.</h1>
+            <p className="max-w-[60ch] text-body text-fg-2 sm:text-title sm:font-normal sm:leading-relaxed">
+              climbOS is a sales and marketing app for small teams on the Mac. It finds leads, checks their emails and drafts the outreach, then waits for an owner&apos;s yes.
+            </p>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+              <PrimaryCta href="/#demo" />
+              <p className="text-meta text-fg-2">Invite-only beta. We set it up with your team.</p>
+            </div>
           </div>
-          <p className="text-meta text-fg-2">Invite-only for now. We set up your workspace with you.</p>
+          {/* The app window sits on the band's lower edge and runs off to the right on wide screens. */}
+          <div className="-mb-[12%] sm:-mr-24 lg:-mr-48">
+            <Screenshot shot={SHOTS.hero} priority sizes="(min-width: 1280px) 1350px, 100vw" />
+          </div>
         </div>
-        <ApprovalHero />
       </section>
 
-      <section id="how" aria-labelledby="how-title" className="scroll-mt-14 border-y border-line bg-shell">
-        <div className="mx-auto flex max-w-6xl flex-col gap-10 px-4 py-16 sm:px-6 lg:py-20">
-          <h2 id="how-title" className="text-site-headline">
-            How it works
-          </h2>
-          <ol className="grid gap-10 md:grid-cols-3 md:grid-rows-[auto_1fr] md:gap-x-6 md:gap-y-4">
+      <section id="how" aria-labelledby="how-title" className="scroll-mt-14 border-t border-line bg-surface">
+        <div className="mx-auto flex max-w-6xl flex-col gap-14 px-4 py-16 sm:px-6 lg:gap-20 lg:py-24">
+          <div className="flex max-w-2xl flex-col gap-2">
+            <h2 id="how-title" className="text-site-headline">
+              From a search to a signed deal
+            </h2>
+            <p className="text-body text-fg-2">Five steps, one app, and a person in charge of what goes out.</p>
+          </div>
+          <ol className="flex flex-col gap-14 lg:gap-24">
             {STEPS.map((step, i) => (
-              // A subgrid, so the three crops line up and share one height.
-              <li key={step.title} className="flex flex-col gap-4 md:row-span-2 md:grid md:grid-rows-subgrid">
-                <div className="flex flex-col gap-2">
-                  <span className="figure text-title text-fg-2">{i + 1}</span>
-                  <h3 className="text-title">{step.title}</h3>
+              <li key={step.title} className="grid items-center gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] lg:gap-12">
+                <div className="flex max-w-md flex-col gap-2">
+                  <span className="figure text-title text-sage">{i + 1}</span>
+                  <h3 className="text-page-title">{step.title}</h3>
                   <p className="text-body text-fg-2">{step.body}</p>
                 </div>
-                <div aria-hidden="true" className="flex flex-col justify-center rounded-card border border-line bg-surface p-3 shadow-xs">
-                  {step.crop}
-                </div>
+                <Screenshot shot={step.shot} sizes="(min-width: 1024px) 740px, 100vw" />
               </li>
             ))}
           </ol>
         </div>
       </section>
 
-      <section aria-labelledby="today-title" className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-4 py-16 sm:px-6 lg:py-20">
-        <div className="flex flex-col gap-2">
-          <h2 id="today-title" className="text-site-headline">
-            What climbOS does today
-          </h2>
-          <p className="max-w-[60ch] text-body text-fg-2">For local and service businesses, agencies, software companies and online shops in the US, UK, Canada and Australia.</p>
-        </div>
-        <div className="grid gap-8 md:grid-cols-3 md:gap-6">
-          {JOBS.map((job) => (
-            <div key={job.title} className="flex flex-col gap-3">
-              <h3 className="border-b border-line pb-2 text-title">{job.title}</h3>
-              <ul className="flex flex-col gap-2">
-                {job.items.map((item) => (
-                  <li key={item} className="flex items-start gap-2 text-body">
-                    <IconCheck className="mt-1 shrink-0 text-sage" />
-                    {item}
-                  </li>
-                ))}
-              </ul>
+      <section id="mac" aria-labelledby="mac-title" className="scroll-mt-14 border-y border-line bg-shell">
+        <div className="mx-auto grid max-w-6xl items-center gap-10 px-4 py-16 sm:px-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] lg:gap-14 lg:py-24">
+          <div className="flex flex-col gap-8">
+            <div className="flex flex-col gap-2">
+              <h2 id="mac-title" className="text-site-headline">
+                A Mac app, not another browser tab
+              </h2>
+              <p className="text-body text-fg-2">Built for Macs with Apple silicon.</p>
             </div>
-          ))}
-        </div>
-        <p className="text-ui text-fg-2">On the way: store sales and profit, ads, and forecasts from your sales. They appear in your workspace when they&apos;re ready.</p>
-      </section>
-
-      <section aria-labelledby="demo-title" className="border-t border-line bg-shell">
-        <div className="mx-auto flex max-w-6xl flex-col items-start gap-5 px-4 py-16 sm:px-6 md:flex-row md:items-center md:justify-between">
-          <div className="flex flex-col gap-2">
-            <h2 id="demo-title" className="text-site-headline">
-              See it on your own business
-            </h2>
-            <p className="text-body text-fg-2">A short call: we run climbOS on your website and set up your first plan with you.</p>
+            <dl className="flex flex-col gap-6">
+              {MAC.map((m) => (
+                <div key={m.title} className="flex flex-col gap-1 border-l-2 border-leaf pl-4">
+                  <dt className="text-title">{m.title}</dt>
+                  <dd className="text-body text-fg-2">{m.body}</dd>
+                </div>
+              ))}
+            </dl>
           </div>
-          <PrimaryCta />
+          <Screenshot shot={SHOTS.mac} sizes="(min-width: 1024px) 660px, 100vw" />
         </div>
       </section>
-    </div>
-  );
-}
 
-/* Product crops for the three steps: small, static pieces of the real screens. */
-
-function SiteCheckCrop() {
-  return (
-    <div className="flex flex-col gap-3">
-      <div className="flex h-8 items-center rounded-control border border-line-2 px-3 text-ui text-fg">acmedental.co.uk</div>
-      <div className="flex flex-col gap-1.5">
-        <div className="flex items-baseline justify-between text-meta text-fg-2">
-          <span>Site score</span>
-          <span>
-            <span className="figure text-title text-fg">72</span> of 100
-          </span>
+      <section id="features" aria-labelledby="features-title" className="scroll-mt-14">
+        <div className="mx-auto flex max-w-6xl flex-col gap-10 px-4 py-16 sm:px-6 lg:py-24">
+          <h2 id="features-title" className="text-site-headline">
+            Also in climbOS
+          </h2>
+          <dl className="grid gap-x-10 gap-y-7 sm:grid-cols-2 lg:grid-cols-4">
+            {FEATURES.map((f) => (
+              <div key={f.title} className="flex flex-col gap-1 border-t border-line-2 pt-3">
+                <dt className="text-title">{f.title}</dt>
+                <dd className="text-body text-fg-2">{f.body}</dd>
+              </div>
+            ))}
+          </dl>
         </div>
-        <span className="block h-1.5 overflow-hidden rounded-full bg-hover">
-          <span className="block h-full w-[72%] rounded-full bg-leaf" />
-        </span>
-      </div>
-    </div>
-  );
-}
+      </section>
 
-function PlanCrop() {
-  const rows: { title: string; tag: string; tone: "good" | "neutral" | "info" }[] = [
-    { title: "Fix 14 pages missing descriptions", tag: "Quick win", tone: "good" },
-    { title: "Find 40 dental clinics in Leeds", tag: "40 credits", tone: "neutral" },
-    { title: "Welcome email for new enquiries", tag: "Needs approval", tone: "info" },
-  ];
-  return (
-    <ul className="flex flex-col divide-y divide-line">
-      {rows.map((r) => (
-        <li key={r.title} className="flex items-center justify-between gap-2 py-2 first:pt-0 last:pb-0">
-          <span className="min-w-0 truncate text-ui">{r.title}</span>
-          <Pill tone={r.tone}>{r.tag}</Pill>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-function ApproveCrop() {
-  return (
-    <div className="flex flex-col gap-3">
-      <div className="flex items-center justify-between gap-2">
-        <span className="min-w-0 truncate text-ui">Welcome email for new enquiries</span>
-        <Pill tone="good">Approved</Pill>
-      </div>
-      <div className="flex items-end justify-between gap-3 border-t border-line pt-3">
-        <span className="text-meta text-fg-2">Visits from search</span>
-        <svg width="96" height="28" viewBox="0 0 96 28" fill="none" className="text-leaf">
-          <path d="M1 24 13 21 25 22 37 17 49 18 61 12 73 13 85 7 95 4" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-      </div>
+      <section id="demo" aria-labelledby="demo-title" className="scroll-mt-14 border-t border-line bg-shell">
+        <div className="mx-auto grid max-w-6xl items-start gap-10 px-4 py-16 sm:px-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:gap-16 lg:py-24">
+          <div className="flex flex-col gap-3">
+            <h2 id="demo-title" className="text-site-headline">
+              See it with your own market
+            </h2>
+            <p className="max-w-[48ch] text-body text-fg-2">A short call: we search for your kind of customer with you and draft a first campaign together.</p>
+          </div>
+          <DemoPanel />
+        </div>
+      </section>
     </div>
   );
 }
