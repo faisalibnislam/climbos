@@ -253,6 +253,8 @@ async fn enrich_website(run: &Run<'_>, company_id: &str, paid: &Arc<Mutex<Calls>
         x
     });
     let mut opts = EnrichOneOpts::new("manual", false, PaidBudget { remaining: 0.0 });
+    // G1: the paid finders only when the person asked for paid lookups (an Owner or Admin).
+    opts.paid = run.paid.then(|| run.setup.gate.clone());
     opts.request_id = Some(run.request_id.clone());
     opts.requested_by = run.requested_by.clone();
     opts.web_searches = Some(web_searches);

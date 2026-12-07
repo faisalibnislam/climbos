@@ -1,3 +1,4 @@
+import { FindLinkedIn } from "./find-linkedin";
 import type { Metadata } from "next";
 import { departmentLabel } from "@/lib/directory-search";
 import { RecordMarks } from "@/components/leads/lead-marks";
@@ -203,6 +204,8 @@ async function PersonContent({ params }: { params: Promise<{ slug: string; id: s
                       </CopyValue>
                       {likely ? <span className="text-meta text-fg-2">Likely profile, found by web search. Check it&apos;s them.</span> : source("linkedin_url") ? <span className="text-meta text-fg-2">{source("linkedin_url")}</span> : null}
                     </span>
+                  ) : canEdit ? (
+                    <FindLinkedIn workspaceId={ws.id} contactId={p.id} />
                   ) : null,
                 },
                 { label: "Location", value: editable.location },

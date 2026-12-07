@@ -30,6 +30,7 @@
 pub mod ai;
 pub mod auth;
 pub mod budget;
+pub mod paid_finders;
 pub mod csp;
 pub mod endpoints;
 pub mod jobs;
@@ -499,6 +500,8 @@ fn register_all(r: &mut Router) {
     endpoints::register(r);
     startup::register(r);
     ai::endpoints::register(r);
+    // --- paid contact finders: the team's monthly cap and the log (G1)
+    paid_finders::register(r);
     // --- other slices below
     // --- the window's job kinds in Rust (native-jobs)
     crate::tasks::register(r);
@@ -517,6 +520,9 @@ fn register_all(r: &mut Router) {
     // --- Connect Claude (local-mcp): Settings and Admin › Connect Claude
     #[cfg(feature = "app")]
     crate::mcp::routes::register(r);
+    // --- LinkedIn link lookup (G17): leads, the Directory and web search results; never LinkedIn itself
+    #[cfg(feature = "app")]
+    crate::tasks::enrich::linkedin_lookup::register(r);
 }
 
 static ROUTER: OnceLock<Router> = OnceLock::new();

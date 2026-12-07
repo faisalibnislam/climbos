@@ -128,6 +128,8 @@ export const getSettings = () => call<PlatformSetting[]>("admin_get_settings");
 /** Admin › Data sources: run records, this month's searches and spend, each workspace's mention cap. */
 export const getDataSources = () => call<import("@/lib/data-sources").DataSourcesData>("admin_data_sources");
 /** The latest run of each source task this week (Data sources' Run now). */
+/** The team's paid finder limit, this month's spend and the latest paid calls (G1; Owner or Admin; Rust rpc). */
+export const getPaidFinders = () => call<import("@/app/admin/sources/paid-finders").PaidFindersData>("climbos_paid_finders").catch(() => null);
 export const getSourceRuns = () => call<import("@/lib/data-sources").SourceRun[]>("admin_source_runs");
 
 export const auditLog = (f: { action?: string; workspace?: string; user?: string; before?: number | null; limit: number }) =>

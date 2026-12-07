@@ -271,23 +271,26 @@ pub struct PaidSetup {
     pub firmographics: Option<PdlFactsFn>,
     pub search: bool,
     pub keys: SearchKeys,
+    /// Every paid finder call of the run goes through it (G1: the team's monthly cap, the log, no paying twice).
+    pub gate: crate::api::paid_finders::PaidFinders,
 }
 
-async fn load_setup(ctx: &TaskCtx, deps: &ManualDeps, q: &Tx, kind: &str) -> Result<PaidSetup, DbError> {
+async fn load_setup(ctx: &TaskCtx, deps: &ManualDeps, q: &Tx, kind: &str, call: crate::api::paid_finders::CallCtx) -> Result<PaidSetup, DbError> {
+    let gate = crate::api::paid_finders::PaidFinders::new(deps.cfg.relay.clone(), ctx.db.clone(), call);
     let mut finders: Vec<(String, FindFn)> = Vec::new();
     let hunter_key = if setting_on(q, "source_hunter").await? { platform_secret(q, "hunter", &ctx.env).await?.or_else(|| ctx.env.get("HUNTER_API_KEY")) } else { None };
     if let Some(key) = hunter_key {
         let cap = number_setting(q, "hunter_monthly_cap_credits", 50.0).await?;
-        let (find, _) = crate::tasks::enrich::hunter_steps(ctx.db.clone(), ctx.http.clone(), deps.cfg.relay.clone(), key, cap, deps.cfg.poll_ms, None);
+        let (find, _) = crate::tasks::enrich::hunter_steps(ctx.db.clone(), ctx.http.clone(), deps.cfg.relay.clone(), gate.clone(), key, cap, deps.cfg.poll_ms, None);
         finders.push(("hunter".into(), find));
     }
     let keys = crate::tasks::enrich::task::load_email_providers(q, &ctx.env).await?;
-    for st in crate::tasks::enrich::task::email_provider_steps(&ctx.db, &ctx.http, &keys, deps.cfg.poll_ms, deps.cfg.now.clone()) {
+    for st in crate::tasks::enrich::task::email_provider_steps(&ctx.db, &ctx.http, &keys, deps.cfg.poll_ms, deps.cfg.now.clone(), &gate) {
         finders.push((st.source.clone(), st.find.clone()));
     }
-    let firmographics = if kind == "enrich" { crate::tasks::enrich::task::pdl_facts(&ctx.db, &ctx.http, &keys) } else { None };
+    let firmographics = if kind == "enrich" { crate::tasks::enrich::task::pdl_facts(&ctx.db, &ctx.http, &keys, &gate) } else { None };
     let search_keys = load_search_keys(q, &ctx.env).await?;
-    Ok(PaidSetup { finders, firmographics, search: search_keys.any(), keys: search_keys })
+    Ok(PaidSetup { finders, firmographics, search: search_keys.any(), keys: search_keys, gate })
 }
 
 /// What each set-up provider has left this month: the team ledger in the relay when the Mac has one, else the local
@@ -527,7 +530,8 @@ async fn manual(ctx: &TaskCtx, deps: &ManualDeps, kind: &'static str, request: R
             Some(u) => q.row("select public.team_role_of($1) as role", &[json!(u)]).await.map_err(db)?.and_then(|r| s(&r, "role")),
             None => None,
         };
-        let setup = load_setup(ctx, deps, &q, kind).await.map_err(db)?;
+        let call = crate::api::paid_finders::CallCtx { workspace_id: Some(ws.clone()), requested_by: request.requested_by.clone(), request_id: Some(request.id.clone()) };
+        let setup = load_setup(ctx, deps, &q, kind, call).await.map_err(db)?;
         q.commit().await.map_err(db)?;
         (targets, matches!(role.as_deref(), Some("owner") | Some("admin")), setup)
     };

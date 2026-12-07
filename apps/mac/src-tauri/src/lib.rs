@@ -65,6 +65,8 @@ mod postgres_move;
 /// Share and drag-out. Its hooks below are marked "desktop".
 #[cfg(feature = "app")]
 mod desktop;
+// climbOS never loads LinkedIn pages (G17): the one check every web request asks.
+pub mod linkedin_guard;
 mod logfile;
 mod mdns;
 mod mail;
