@@ -299,6 +299,7 @@ export const AI_SPEND_CAPS: readonly { key: string; name: string; fallback: numb
 export const DATA_SOURCE_SETTINGS: readonly string[] = [
   ...DATA_SOURCES.flatMap((s) => (s.switchKey ? [s.switchKey] : [])),
   "dataforseo_monthly_cap_usd",
+  "ip_reveal_monthly_cap_usd",
   ...CREDIT_CAPS.map((c) => c.key),
   ...AI_SPEND_CAPS.map((c) => c.key),
 ];

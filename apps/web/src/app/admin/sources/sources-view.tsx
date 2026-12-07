@@ -146,6 +146,13 @@ export function SourcesView({ data, settingsRows, secrets, canChange, runs, rank
               </span>
               <NumberSetting settingKey="dataforseo_monthly_cap_usd" value={capOf("dataforseo_monthly_cap_usd", 10)} label="DataForSEO monthly cap in dollars" max={10_000} disabled={!canChange} />
             </li>
+            <li className="flex flex-wrap items-center justify-between gap-3 px-4 py-4" data-filter-text="Company lookups website visitors reveal monthly cap dollars spend budget paid">
+              <span className="flex min-w-0 flex-col gap-0.5">
+                <span className="text-ui font-medium">Company lookups for website visits, dollars a month</span>
+                <span className="text-meta text-fg-2">Only for sites with paid lookups on, after the free ones. Spend shows in Admin › Websites.</span>
+              </span>
+              <NumberSetting settingKey="ip_reveal_monthly_cap_usd" value={capOf("ip_reveal_monthly_cap_usd", 5)} label="Company lookups for website visits monthly cap in dollars" max={10_000} disabled={!canChange} />
+            </li>
             {CREDIT_CAPS.map((c) => (
               <li key={c.key} className="flex flex-wrap items-center justify-between gap-3 px-4 py-4" data-filter-text={`${c.name} monthly cap credits budget paid`}>
                 <span className="flex min-w-0 flex-col gap-0.5">

@@ -16,7 +16,7 @@ vi.mock("@/app/site-actions", () => actions);
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }) }));
 
 import { UIProvider } from "@/components/ui";
-import { AddSiteForm, SiteCard, ago, describeStatus, type SiteValues } from "./websites-ui";
+import { AddSiteForm, SiteCard, ago, describeReveal, describeStatus, type RevealStatus, type SiteValues } from "./websites-ui";
 
 beforeAll(() => {
   globalThis.ResizeObserver ??= class {
@@ -74,10 +74,46 @@ describe("AddSiteForm", () => {
       strict: "on",
       add_contacts: "on",
       form_cap: "50",
+      reveal_max: "500",
       retention: "90",
       rule_prefix_0: "/plans",
       rule_kind_0: "pricing",
     });
+    // Company reveal is off unless someone turns it on.
+    expect(fd.has("reveal")).toBe(false);
+    expect(fd.has("reveal_paid")).toBe(false);
+  });
+});
+
+describe("companies visiting the site", () => {
+  const r = (o: Partial<RevealStatus> = {}): RevealStatus => ({ on: true, ready: true, provider: "ipapi_is", dailyMax: 500, today: { lookups: 12, cached: 30, matched: 4, skipped: 8, capped: 0, errors: 0 }, ...o });
+  it("says nothing when it is off, and why nothing is looked up without the cloud's key", () => {
+    expect(describeReveal(undefined)).toBeNull();
+    expect(describeReveal(r({ on: false }))).toBeNull();
+    expect(describeReveal(r({ ready: false }))?.text).toMatch(/waiting for the climbOS cloud's lookup key/);
+  });
+  it("counts today's free and paid lookups and warns at 80% of the team's monthly cap", () => {
+    expect(describeReveal(r())).toEqual({ tone: "good", text: "4 companies found today, 12 of 500 free lookups used." });
+    const paid = describeReveal(r({ paid: true, ledger: { spent: 4.1, cap: 5, month: "2026-12" }, today: { lookups: 500, paid: 41, cached: 0, matched: 9, skipped: 0, capped: 0, errors: 0 } }));
+    expect(paid).toEqual({ tone: "warn", text: "9 companies found today, 500 of 500 free lookups used, 41 paid, $4.10 of $5.00 this month." });
+    expect(describeReveal(r({ today: { lookups: 500, cached: 0, matched: 1, skipped: 0, capped: 7, errors: 0 } }))?.tone).toBe("warn");
+  });
+  it("turning it on sends the free lookups a day and, only when chosen, paid lookups", async () => {
+    render(
+      <UIProvider>
+        <AddSiteForm workspaces={[{ value: "11111111-1111-1111-1111-111111111111", label: "Fixture" }]} />
+      </UIProvider>,
+    );
+    fireEvent.change(screen.getByPlaceholderText("Main website"), { target: { value: "Fixture site" } });
+    fireEvent.change(screen.getByPlaceholderText("example.com"), { target: { value: "fixture.test" } });
+    fireEvent.click(screen.getByRole("switch", { name: /Show companies that visit/ }));
+    expect(screen.getByLabelText("Free company lookups a day")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Add website" }));
+    await waitFor(() => expect(actions.saveSite).toHaveBeenCalledTimes(1));
+    const fd = actions.saveSite.mock.calls[0]![1];
+    expect(fd.get("reveal")).toBe("on");
+    expect(fd.get("reveal_max")).toBe("500");
+    expect(fd.has("reveal_paid")).toBe(false);
   });
 });
 

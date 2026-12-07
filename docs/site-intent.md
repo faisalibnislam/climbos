@@ -1,6 +1,8 @@
 # First-party website intent
 
-What visitors do on the team's own websites, with their consent, as buying intent (intelligence step 3, `docs/intelligence-plan.md`). The owner's rule: a visitor is tied to a person or company **only** when they identify themselves, by sending a form with their email or by arriving from a tracked climbOS email link. No reverse-IP lookup, no fingerprinting, no third-party cookies, no raw IP addresses.
+What visitors do on the team's own websites, with their consent, as buying intent (intelligence step 3, `docs/intelligence-plan.md`). The owner's rule: a visitor is tied to a **person** only when they identify themselves, by sending a form with their email or by arriving from a tracked climbOS email link. No fingerprinting, no third-party cookies, no stored IP addresses.
+
+The one exception, decided by the owner on 2026-12-07 (`docs/gaps-2026-12.md` answer 15): **companies visiting your site**, company level only, with consent, per site and off by default. See "Companies visiting your site" below.
 
 ## How it fits together
 
@@ -119,6 +121,26 @@ Limits: 16 KB and 20 events per request, 1,200 events a minute per site, 60 a mi
 - Admin › Websites polls the status every 3 s only while the window is visible (`useVisiblePoll`); looking at a new or changed site registers it straight away. "Check now" pulls at once on the sending Mac and only registers on the others (two Macs pulling one queue would race).
 - In the experimental window runtime (`CLIMBOS_RUNTIME=window`) the Node engine answers `/__climbos/sites/status` and `/check` itself (`apps/mac/src/engine/site/window-api.ts`): it holds the relay client and the website tasks, and reads the window's sending lease fresh for each call. Every other endpoint still goes to the background window.
 
+## Companies visiting your site
+
+Owner decision 2026-12-07: turn a website visit into the visiting **company**, never a person, and only with consent. Off by default per site; an Owner or Admin turns it on in Admin › Websites ("Show companies that visit", `set_site_reveal()`, audited as `site.reveal_changed`).
+
+**Where it happens: on the relay, while the request is in flight** (`apps/relay/src/reveal.ts`). Only the relay ever sees a visitor's address. For a collect request that carries a visitor id (the script sends one only after analytics consent; Do Not Track and Global Privacy Control switch the script off entirely, so nothing is sent), from the site's own origin, with reveal on:
+
+1. Cloudflare's own AS organisation for the request (free) is checked first: plain ISPs, mobile carriers, hosting and cloud providers and VPNs are dropped without any lookup.
+2. The address's range (/24 for IPv4, /48 for IPv6) is looked up under a salted SHA-256 in the site's cache (30 days for a company, 7 for "no company", 1 hour after a failure). The salt is random per site and deleted when reveal is turned off or the site is removed; the range itself is never stored.
+3. Otherwise one lookup with the provider (Worker secrets `REVEAL_PROVIDER`, `ipapi_is` by default or `ipregistry`, and `REVEAL_API_KEY`; without a key nothing is looked up and Admin › Websites says so). The provider gets the address and nothing else.
+4. The answer is filtered again: VPN, proxy, Tor, hosting, mobile, crawler and private flags, provider types `isp`/`hosting`, and a list of network-operator names and domains. Only a company with a real domain is kept.
+5. Only `{ d: domain, n: name, k: business | education | government | banking }` goes on that visitor's events. The address is dropped when the request ends: never written to storage, never logged (Worker invocation logs are off in `wrangler.jsonc`), never sent to the Mac.
+
+**Free first, paid only on demand within the team's cap (G1):** up to "Free lookups a day" per site (default 500; ipapi.is gives 1,000 a day free with a key) are free. Past that, a lookup happens only when an Owner or Admin turned on "Pay for more lookups" for the site. Each paid lookup first reserves its price (`REVEAL_PAID_USD`, default the provider's list price: $0.0001 for ipapi.is credits, $0.0005 for Ipregistry) from the team's monthly cap in the team budget ledger (`apps/relay/src/budget.ts`, provider `ip_reveal`, the same ledger the Macs' paid finders use), in the team's own Durable Object, which first checks that the site's token is the team's; it settles after an answer and releases after a failure. The cap is the platform setting `ip_reveal_monthly_cap_usd` (Admin › Data sources › Monthly caps, default $5), sent with the site's registration (with when it was set; the newest wins). No reservation, no lookup. Admin › Websites shows today's companies found, free and paid lookups used, lookups not made because a limit was reached, and the team's spend this month, in amber from 80% of the cap.
+
+**On the Mac** (`site_events.rs` `store_visiting_companies`, migration `20261229000000_site_visiting_companies.sql`): only while the site has reveal on, events with a company and a visitor id are folded into `site_companies` (one row per workspace and domain: name, kind, first and last visit, the lead company once added) and `site_company_pages` (page views and visible seconds per site, company, day and page). Neither table has a visitor id, a person or an address. Dropped again here: webmail and internet providers' domains (`is_mail_host_domain`: the Directory's duplicate rules, `packages/leads/src/clean/mail-hosts.ts`) and the site's own domains (the team's own visits). The summary is pruned with the site's retention (`prune_site_data()`), and companies with no visit left that nobody added go too.
+
+**In Leads › Intent:** "Companies visiting your website" (`site_visiting_companies()`, last 30 days, strongest first: demo, contact and pricing pages before blog posts), each with "Why suggested: 7 page views on 3 days: /pricing (pricing, 4 views), …", **Add company to leads** (`add_site_company_to_leads()`: the lead company with source `website_visit`, or the one already in Leads with that domain; never a mail or internet provider's domain) and Hide (`dismiss_site_company()`). Editors and Owners act; viewers read.
+
+Privacy policy line for sites with it on (Admin › Websites says so too): "With your consent, we match the network you visit from to the company that owns it (for example, your employer's office network). We keep only the company's name and which pages were visited, never your IP address."
+
 ## Privacy policy wording the team can paste
 
 > **Website analytics.** When you agree, our website remembers your visits with a random identifier stored in your browser (not a cookie shared with anyone else). We record which pages you view, for how long, buttons you click that we have marked, and, if you send us a form, the email address you give, so we can link your visits to you. If you arrived from an email we sent you, we link your visits to that email's recipient. We do not record your IP address, other form fields or details of your device, and we do not share this information with other companies. Our analytics service, climbOS, processes the visits for us; they are held for up to 30 days in transit and then on our own systems for [90] days, after which we keep only daily totals and a short note of your interest on your record (for example, "looked at our pricing on 3 March"). You can withdraw consent at any time [link or instructions], and we honour Do Not Track and Global Privacy Control signals. To have your visit history deleted, contact [email].
@@ -130,6 +152,7 @@ Fill in the brackets, and add your legal basis if your policy lists one per purp
 Not deployed yet. The owner deploys; it needs `wrangler login` with the Cloudflare account that serves `sync.climbos.app`.
 
 1. Check the bundle: `pnpm --filter @climbos/relay exec wrangler deploy --dry-run --outdir /tmp/climbos-relay` (bindings `TEAMS` and `SITES`).
+   For companies visiting your site: `wrangler secret put REVEAL_API_KEY` (an ipapi.is key; optional `REVEAL_PROVIDER=ipregistry` and `REVEAL_PAID_USD`). Without the key no company is looked up.
 2. Deploy: `pnpm --filter @climbos/relay deploy`. The `v2` migration in `wrangler.jsonc` creates the `SiteQueue` Durable Object class; the sync relay (`TeamLog`) is unchanged.
 3. Check: `curl https://sync.climbos.app/health` → `{"ok":true}`; `curl -i https://sync.climbos.app/site/cs_00000000000000000000000000000000.js` → 404 "this site isn't registered".
 4. In the Mac app: Admin › Websites › add a site. Its status turns to "Waiting for the first event" once registered. Paste the snippet, open the site, accept the banner: "We received an event … s ago".

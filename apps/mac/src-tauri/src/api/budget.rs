@@ -23,6 +23,8 @@ pub fn paid_provider(p: &str) -> Option<(&'static str, &'static str, &'static st
     match p {
         "hunter" => Some(("Hunter", "hunter_monthly_cap_credits", "credits", 50.0)),
         "dataforseo" => Some(("DataForSEO", "dataforseo_monthly_cap_usd", "usd", 10.0)),
+        // Website visitor reveal's paid lookups: the relay holds them on this cap itself (apps/relay/src/reveal.ts).
+        "ip_reveal" => Some(("Company lookups for website visits", "ip_reveal_monthly_cap_usd", "usd", 5.0)),
         _ => None,
     }
 }
