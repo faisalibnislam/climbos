@@ -514,6 +514,9 @@ fn register_all(r: &mut Router) {
     // --- native-models slice: /__climbos/models*, smart search and similar companies
     #[cfg(feature = "app")]
     crate::native_models::register(r);
+    // --- Connect Claude (local-mcp): Settings and Admin › Connect Claude
+    #[cfg(feature = "app")]
+    crate::mcp::routes::register(r);
 }
 
 static ROUTER: OnceLock<Router> = OnceLock::new();

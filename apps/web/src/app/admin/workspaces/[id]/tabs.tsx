@@ -5,7 +5,8 @@ import { LinkTabs } from "@/components/ui/link-tabs";
 
 const TABS = [
   { href: "", label: "Overview" },
-  { href: "/api", label: "API keys and webhooks" },
+  // The Mac app has no REST API: the page holds Connect Claude (the local MCP server) and webhooks there (G37).
+  { href: "/api", label: process.env.NEXT_PUBLIC_CLIMBOS_DESKTOP === "1" ? "Connect Claude and webhooks" : "API keys and webhooks" },
   { href: "/ai", label: "AI" },
   { href: "/email", label: "Sending domain" },
   { href: "/integrations", label: "Integrations" },

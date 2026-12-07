@@ -331,6 +331,8 @@ pub fn run() {
                     api::jobs::start_app_runner();
                     // Common Crawl's link ranks: this Mac's own copy, fetched on its idle time (ranks_auto.rs).
                     ranks_auto::start(data.clone());
+                    // Connect Claude: the local MCP server on 127.0.0.1 (mcp/server.rs).
+                    crate::mcp::server::start(data.clone());
                     native_models::start(app, data);
                 }),
                 None => eprintln!("climbOS has no data folder."),

@@ -100,5 +100,8 @@ pub mod query;
 pub mod ranks_auto;
 #[cfg(feature = "app")]
 pub mod search;
+// Connect Claude: the local MCP server and its `climbOS mcp` bridge (G37).
+#[cfg(feature = "app")]
+pub mod mcp;
 // --- end native-models slice ---
 
