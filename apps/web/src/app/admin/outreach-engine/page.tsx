@@ -61,7 +61,7 @@ async function Content() {
         <Stat label="Warm-up sent today" value={num(o.warmup_sent_today)} />
       </StatGrid>
       <p className="-mt-3 text-meta text-fg-2">
-        {num(o.mailboxes_error)} need a new sign-in and {num(o.mailboxes_auto_paused)} were paused automatically. Cold limit per mailbox: {o.mailbox_daily_max} a day. Warm-up mailboxes are opted in by their owners.
+        {num(o.mailboxes_error)} need a new sign-in and {num(o.mailboxes_auto_paused)} were paused automatically. Cold limit per mailbox: {o.mailbox_daily_max} a day. Warm-up is switched on per mailbox by an Owner or Admin.
       </p>
 
         <Section card>
@@ -69,8 +69,8 @@ async function Content() {
             Warm-up <Pill tone={o.warmup_enabled ? "good" : "neutral"}>{o.warmup_enabled ? "On" : "Off"}</Pill>
           </p>
           <p className="text-meta text-fg-2">
-            Off by default. While it&apos;s off no warm-up email goes out and owners can&apos;t opt in. When on, only mailboxes whose owner opted in take part, and only with each other and the
-            warm-up seeds below. Managed sending (climbOS's own mailboxes) is separate and is {o.managed_enabled ? "on" : "off"}.
+            Own-mailbox warm-up: your team&apos;s mailboxes that an Owner or Admin switched on warm each other up, plus any warm-up seeds below. Warm-up email never goes to anyone else, and there&apos;s no paid
+            pool. While it&apos;s off no warm-up email goes out. Managed sending (climbOS&apos;s own mailboxes) is separate and is {o.managed_enabled ? "on" : "off"}.
           </p>
           {owner ? (
             <ActionForm
@@ -79,7 +79,7 @@ async function Content() {
               variant="secondary"
               size="sm"
               inline
-              confirm={o.warmup_enabled ? undefined : "Switch warm-up on? Owners can then opt their mailboxes in, and opted-in mailboxes start sending warm-up email to each other."}
+              confirm={o.warmup_enabled ? undefined : "Switch warm-up on? Owners and Admins can then switch it on per mailbox, and those mailboxes start sending warm-up email to each other."}
             >
               <input type="hidden" name="enabled" value={o.warmup_enabled ? "" : "on"} />
             </ActionForm>
@@ -167,8 +167,8 @@ async function Content() {
         <Section card>
           <p className="text-section-title">Blocklists</p>
           <p className="text-meta text-fg-2">
-            Only switch a list on once its own terms allow a commercial service to query it. Spamhaus&apos;s public mirrors are for non-commercial use only, so Spamhaus is queried through its Data Query Service with the key in API
-            keys (Spamhaus Data Query Service). Google and Microsoft send from shared servers, so only domain lists are checked.
+            Free public lists only: switch a list on once its own terms allow a business to query it for free. Spamhaus isn&apos;t used (its public mirrors are non-commercial and its paid service was declined). Domain
+            lists check each sending domain; IP lists check a mailbox&apos;s own mail server where climbOS knows it, since Google and Microsoft send from shared servers.
           </p>
           <ActionForm action={saveBlocklists} submit="Save blocklists" size="sm" variant="secondary">
             <input type="hidden" name="current" value={JSON.stringify(o.blocklists)} />
