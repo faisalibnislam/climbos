@@ -52,7 +52,10 @@ export default function SiteLayout({ children }: { children: React.ReactNode }) 
       </div>
       <div className="theme-light flex flex-1 flex-col">
         <main className="flex-1">{children}</main>
-        <footer className="border-t border-line">
+      </div>
+      {/* The footer continues the demo section's fade into the hero's deep green, so it takes the dark theme. */}
+      <div className="theme-dark bg-lime-ink">
+        <footer>
           <div className={`${wrap} grid gap-10 py-14 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)] sm:py-16`}>
             <div className="flex flex-col items-start gap-4">
               <Logo />
@@ -65,7 +68,7 @@ export default function SiteLayout({ children }: { children: React.ReactNode }) 
               <nav key={col.title} aria-label={col.title} className="flex flex-col gap-1">
                 <p className="pb-2 text-meta text-fg-3">{col.title}</p>
                 {col.links.map(([href, label]) => (
-                  <Link key={href} href={href} className="-mx-2 inline-flex h-8 w-fit items-center rounded-control px-2 text-ui text-lime-ink hover:bg-hover">
+                  <Link key={href} href={href} className="-mx-2 inline-flex h-8 w-fit items-center rounded-control px-2 text-ui text-fg hover:bg-hover">
                     {label}
                   </Link>
                 ))}

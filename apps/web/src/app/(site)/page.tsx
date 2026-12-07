@@ -152,8 +152,12 @@ export default function Home() {
         </div>
       </section>
 
-      <section id="demo" aria-labelledby="demo-title" className="scroll-mt-6 bg-white">
-        <div className={`${wrap} grid items-start gap-10 py-20 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)] lg:gap-14 lg:py-28`}>
+      <section
+        id="demo"
+        aria-labelledby="demo-title"
+        className="scroll-mt-6 bg-[linear-gradient(180deg,#fff_0%,#fff_22%,var(--lime)_48%,var(--leaf)_62%,#5f7f3a_76%,var(--pine)_88%,var(--lime-ink)_100%)]"
+      >
+        <div className={`${wrap} grid items-start gap-10 pb-40 pt-20 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)] lg:gap-14 lg:pb-56 lg:pt-28`}>
           <div className="flex flex-col gap-4">
             <h2 id="demo-title" className="font-display text-site-display text-lime-ink">
               See it with your own customers

@@ -285,7 +285,7 @@ export function ProductDemo() {
     <article className="overflow-hidden rounded-panel bg-white text-fg shadow-[0_1px_2px_rgb(30_39_25/0.06),0_24px_64px_-28px_rgb(30_39_25/0.3)] ring-1 ring-line">
       <header className="flex flex-col gap-1 px-5 pb-4 pt-5 sm:px-8 sm:pt-6">
         <h3 className="font-display text-site-title">{meta.title}</h3>
-        <p className="min-h-[3lh] text-body text-fg-2 sm:min-h-[1lh] sm:text-site-lede">{meta.body}</p>
+        <p className="min-h-[3lh] text-body text-fg-2 sm:min-h-[1lh]">{meta.body}</p>
       </header>
       <Stage key={`${screen}-${run}`} screen={screen} auto={auto} onDone={next} go={go} touch={touch} />
     </article>

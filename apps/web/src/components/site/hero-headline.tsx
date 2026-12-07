@@ -8,7 +8,7 @@ import { typed, usePlayhead } from "./playhead";
   reduced motion everything is there at once and the edges stay still.
 */
 
-const LINES = ["Search 137 million people.", "Email them from your own inbox.", "Turn every reply into a deal."];
+const LINES = ["Search 137 million people.", "Cold outreach from your own inbox.", "Turn every reply into a deal."];
 const LAST = "Outbound, in one Mac app.";
 const CPS = 38;
 
