@@ -9,7 +9,8 @@ import { localRpc } from "./local-file";
 /**
  * A dataset's "Data as of" date: when its data was collected (an Apollo 2018 file imported today isn't fresh). Find's
  * person sheet shows it as "Data from Mar 2018", and the "Data newer than" filter reads it; without one the dataset
- * counts as of its import day. It saves itself when a day is picked or cleared.
+ * counts as of its import day. Its trust halves every 3 years of this date's age (Settings › Which source wins); without
+ * one its trust doesn't age. It saves itself when a day is picked or cleared.
  */
 export function DatasetAsOf({ id, value: saved0, editable }: { id: string; value: string | null | undefined; editable: boolean }) {
   const router = useRouter();
@@ -29,7 +30,7 @@ export function DatasetAsOf({ id, value: saved0, editable }: { id: string; value
       }
     },
   });
-  if (!editable) return <span>{saved0 ? asOfLabel(saved0) : "Not set (counts as its import day)"}</span>;
+  if (!editable) return <span>{saved0 ? asOfLabel(saved0) : "Not set (date unknown: Find uses its import day, trust doesn't age)"}</span>;
   return (
     <span className="flex min-w-0 flex-wrap items-center gap-2">
       <DatePicker
@@ -45,7 +46,7 @@ export function DatasetAsOf({ id, value: saved0, editable }: { id: string; value
           auto.change(v);
         }}
       />
-      {auto.state.status !== "idle" ? <SaveStatus state={auto.state} onRetry={() => void auto.retry()} /> : <span className="text-fg-2">{value ? null : "Counts as its import day"}</span>}
+      {auto.state.status !== "idle" ? <SaveStatus state={auto.state} onRetry={() => void auto.retry()} /> : <span className="text-fg-2">{value ? null : "Date unknown: trust doesn't age"}</span>}
     </span>
   );
 }

@@ -393,6 +393,38 @@ describe("Settings: which source wins", () => {
     expect(await screen.findByText("Rebuilding merged records")).toBeTruthy();
     expect(await screen.findByText(/120 of 400 changed people/)).toBeTruthy();
   });
+
+  it("shows each dataset's age and the trust it counts as, and flags datasets without a date", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const old = "ds:22222222-2222-4222-8222-222222222222";
+    const undated = "ds:33333333-3333-4333-8333-333333333333";
+    answers.climbos_directory_trust = () => ({
+      sources: [
+        { source: "edit", label: "edit", trust: 90 },
+        { source: old, label: "Apollo 2018", trust: 50, effective: 6.5, date_known: true, day: "2018-06-01", age_years: 8.5, age_factor: 0.13 },
+        { source: undated, label: "Old list", trust: 50, effective: 50, date_known: false, day: null, age_years: null, age_factor: 1 },
+      ],
+      pending: { trust_changed: true, as_of_changed: true, people_changed: false },
+      age_day: "2026-12-07",
+      half_life_years: 3,
+      rebuild_job: null,
+    });
+    answers.climbos_directory_save_trust = () => ({ job_id: null, saved: 1 });
+    withDialog(<TrustSettings owner />);
+    await screen.findByLabelText("Trust for Apollo 2018");
+    expect(screen.getByRole("columnheader", { name: "Data age" })).toBeTruthy();
+    expect(screen.getAllByText("8.5 years · Jun 2018").length).toBeGreaterThan(0);
+    expect(screen.getByTestId(`effective-${old}`).textContent).toBe("Counts as 6.5");
+    // No date: its trust doesn't age, and it says so.
+    expect(screen.getAllByText("Date unknown").length).toBeGreaterThan(0);
+    expect(screen.queryByTestId(`effective-${undated}`)).toBeNull();
+    expect(screen.getByText(/A dataset's trust halves every 3 years/)).toBeTruthy();
+    expect(screen.getByText(/Data ages changed since the records were merged/)).toBeTruthy();
+    // A new number shows its effect after age at once.
+    fireEvent.change(screen.getByLabelText("Trust for Apollo 2018"), { target: { value: "400" } });
+    await act(() => vi.advanceTimersByTimeAsync(900));
+    await waitFor(() => expect(screen.getByTestId(`effective-${old}`).textContent).toBe("Counts as 52"));
+  });
 });
 
 describe("Settings: Erase a person", () => {

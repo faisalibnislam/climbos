@@ -34,7 +34,9 @@ use climbos_directory::local::limits::parse_bytes;
 use climbos_directory::local::matching::{clamp_assist_score, company_pairs, ASSIST_PAUSED, match_hooks, person_pairs, AssistPair, AUTO_MERGE, MAX_REVIEW, NEAR_MATCH_MAX_SCOPE, REVIEW};
 use climbos_directory::local::merged as files;
 use climbos_directory::local::merged::{change_candidates, merged_people_sql, source_candidates, PERSON_KEY_SQL};
-use climbos_directory::local::model::{merge_group_sql, model_sql, prov_type, rank_macros, record_candidates, token, Trust, COMPANY_FIELDS, EMAIL_VERDICT_FIELD, MERGE_FIELDS};
+use climbos_directory::local::model::{
+    effective_trust, merge_group_sql, model_sql, prov_type, rank_macros, record_candidates, token, Trust, COMPANY_FIELDS, EMAIL_VERDICT_FIELD, MERGE_FIELDS, TRUST_HALF_LIFE_YEARS,
+};
 use climbos_directory::local::schema::{ensure_stub, spec_of, typed_empty};
 use climbos_directory::local::searchtable::{search_rows_sql, SearchTable, SEARCH_COLUMNS};
 use climbos_directory::local::sql::{first_num, lit, lit_path, partitioned_copy, run_with_progress, PartitionedCopy, QueryProgress};
@@ -146,11 +148,34 @@ pub struct RebuildResult {
     pub remerged: i64,
 }
 
+/// A dataset's own day for trust by age: its "Data as of" day (when its data was collected or published), never its
+/// import day. Without one its trust doesn't age, and Admin › Directory says "Date unknown".
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DatasetDay {
+    pub id: String,
+    pub as_of: Option<String>,
+}
+
+impl DatasetDay {
+    /// The day its trust is aged from, if it has one.
+    pub fn day(&self) -> Option<&str> {
+        self.as_of.as_deref()
+    }
+}
+
 /// Whether a rebuild has work to do (Admin › Directory › Settings says so beside Rebuild).
 #[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq)]
 pub struct RebuildPending {
+    /// The ranking changed: a trust number, or a dataset's "Data as of" day (trust halves every 3 years of age).
     pub trust_changed: bool,
+    /// Of that, a "Data as of" day changed (or the records were merged before trust by age).
+    pub as_of_changed: bool,
     pub people_changed: bool,
+}
+
+/// Today as "YYYY-MM-DD" (UTC, as the "Data as of" days are checked).
+pub fn today_day() -> String {
+    chrono::Utc::now().date_naive().format("%Y-%m-%d").to_string()
 }
 
 #[derive(Clone, Debug)]
@@ -329,6 +354,10 @@ pub struct DirectoryModel {
     pub source_root: PathBuf,
     /// The owner's trust ranking (source -> trust), as last read.
     trust: Mutex<Trust>,
+    /// Each dataset's id and its "Data as of" day (if set), as last read: its trust is aged from that day (G19).
+    dataset_days: Mutex<Vec<DatasetDay>>,
+    /// The day datasets are aged to while a rebuild that re-ranks everyone runs (else the rebuild state's).
+    age_day_now: Mutex<Option<String>>,
     /// Free and consumer mail domains (public.is_free_mail()), never a company's domain.
     free_mail: Mutex<Vec<String>>,
     macros: Mutex<String>,
@@ -372,6 +401,8 @@ impl DirectoryModel {
             pg,
             log,
             trust: Mutex::new(vec![]),
+            dataset_days: Mutex::new(vec![]),
+            age_day_now: Mutex::new(None),
             free_mail: Mutex::new(vec![]),
             macros: Mutex::new(String::new()),
             timer: Mutex::new(None),
@@ -410,17 +441,40 @@ impl DirectoryModel {
         self.free_mail.lock().unwrap().clone()
     }
 
+    /// The datasets' days as last read (load_trust).
+    pub fn dataset_days(&self) -> Vec<DatasetDay> {
+        self.dataset_days.lock().unwrap().clone()
+    }
+
+    /// The day datasets' ages are counted to: fixed when the Directory was last rebuilt (or first imported), so records
+    /// merged in between rank like the rest; today before that, and during a rebuild that re-ranks everyone.
+    pub fn age_day(&self) -> String {
+        if let Some(d) = self.age_day_now.lock().unwrap().clone() {
+            return d;
+        }
+        self.rebuild_state().age_day.unwrap_or_else(today_day)
+    }
+
     /// The trust ranking as last read.
     pub fn trust(&self) -> Trust {
         self.trust.lock().unwrap().clone()
     }
 
-    /// The owner's trust ranking from Postgres, baked into the ranking macros.
+    /// The owner's trust ranking from Postgres and each dataset's day, baked into the ranking macros: a dataset's trust
+    /// halves every 3 years between its "Data as of" day and the age day (age_day()); a dataset without one keeps its trust.
     pub fn load_trust(&self) -> Result<Trust, String> {
         let rows = self.pg.query("select source, trust from public.directory_source_trust", &[])?;
         let trust: Trust = rows.iter().map(|r| (s(r, "source").unwrap_or_default(), f(r, "trust"))).collect();
+        let days: Vec<DatasetDay> = self
+            .pg
+            .query("select id::text as id, data_as_of::text as as_of from public.directory_datasets order by id", &[])?
+            .iter()
+            .map(|r| DatasetDay { id: s(r, "id").unwrap_or_default(), as_of: s(r, "as_of") })
+            .collect();
         *self.trust.lock().unwrap() = trust.clone();
-        let sql = rank_macros(&trust, &self.free_mail()) + KEY_MACROS + taxonomy_macros();
+        let aged = effective_trust(&trust, &days.iter().map(|d| (d.id.clone(), d.day().map(str::to_string))).collect::<Vec<_>>(), &self.age_day());
+        *self.dataset_days.lock().unwrap() = days;
+        let sql = rank_macros(&aged, &self.free_mail()) + KEY_MACROS + taxonomy_macros();
         let mut macros = self.macros.lock().unwrap();
         if *macros != sql {
             // Replayed whenever DuckDB's process restarts (macros live in the instance).
@@ -1778,8 +1832,26 @@ impl DirectoryModel {
     /// Rebuilds every merged person from the source rows and change rows, in buckets so memory stays within the cap,
     /// then the indexes and companies, and refreshes linked contacts. For a change of trust ranking.
     pub fn rebuild(&self, opts: &RebuildOptions) -> Result<RebuildResult, String> {
+        let out = self.rebuild_aged(opts);
+        // The age day is the rebuild state's again (the new one when the rebuild finished), and the macros with it.
+        *self.age_day_now.lock().unwrap() = None;
+        self.load_trust()?;
+        out
+    }
+
+    /// Ages datasets to today while every person is ranked again (a full rebuild, or after the ranking or a "Data as
+    /// of" day changed); a rebuild of only the changed people keeps the last rebuild's day, so they rank like the rest.
+    fn age_to_today(&self) -> Result<(), String> {
+        *self.age_day_now.lock().unwrap() = Some(today_day());
+        self.load_trust().map(|_| ())
+    }
+
+    fn rebuild_aged(&self, opts: &RebuildOptions) -> Result<RebuildResult, String> {
         self.load_trust()?;
         let state = self.rebuild_state();
+        if opts.full || !state.trust.as_deref().is_some_and(|t| files::same_trust(t, &self.trust_key())) {
+            self.age_to_today()?;
+        }
         // Incremental when there was a rebuild (or a first import) to start from: only the people whose rows changed
         // since, plus, after a change of trust ranking, the people with more than one source or with changes (one
         // source row and nothing else can't be ranked differently).
@@ -1788,6 +1860,7 @@ impl DirectoryModel {
                 return Ok(r);
             }
         }
+        self.age_to_today()?;
         let people = self.full_rebuild(opts)?;
         Ok(RebuildResult { people, mode: "full".into(), remerged: people })
     }
@@ -1943,17 +2016,34 @@ impl DirectoryModel {
     /// first), or people changed since the last rebuild.
     pub fn rebuild_pending(&self) -> RebuildPending {
         let st = self.rebuild_state();
-        RebuildPending { trust_changed: st.trust.as_deref().is_some_and(|t| !files::same_trust(t, &self.trust_key())), people_changed: !st.dirty.is_empty() }
+        let key = self.trust_key();
+        RebuildPending {
+            trust_changed: st.trust.as_deref().is_some_and(|t| !files::same_trust(t, &key)),
+            as_of_changed: st.trust.as_deref().is_some_and(|t| !files::same_as_of(t, &key)),
+            people_changed: !st.dirty.is_empty(),
+        }
     }
 
-    /// The trust ranking as a stable string (what the stored records were merged with).
+    /// The trust ranking as a stable string (what the stored records were merged with): the owner's numbers and, once a
+    /// dataset has a "Data as of" day, the rule that trust halves with age and every day set.
     pub fn trust_key(&self) -> String {
-        files::trust_key(&self.trust())
+        let mut key = self.trust();
+        let dated: Vec<(String, f64)> = self
+            .dataset_days()
+            .iter()
+            .filter_map(|d| Some((format!("{}ds:{}", files::AS_OF_KEY, d.id), d.as_of.as_deref()?.get(..10)?.replace('-', "").parse::<f64>().ok()?)))
+            .collect();
+        // Without any dated dataset nothing ages, so the key (and a Directory merged before trust by age) stays as it was.
+        if !dated.is_empty() {
+            key.push((files::AGE_RULE_KEY.to_string(), TRUST_HALF_LIFE_YEARS));
+            key.extend(dated);
+        }
+        files::trust_key(&key)
     }
 
     /// After a full rebuild or a first import: everything is merged with today's ranking, nothing is dirty.
     fn reset_rebuild_state(&self) -> Result<(), String> {
-        files::reset_rebuild_state(&self.store.root, &self.trust_key())
+        files::reset_rebuild_state(&self.store.root, &self.trust_key(), Some(&self.age_day()))
     }
 
     /// Notes these people (a relation with column id) as changed since the last rebuild.
