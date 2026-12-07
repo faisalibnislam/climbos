@@ -136,6 +136,11 @@ impl AuthService {
         Self::ensure_ok(self.call("POST", "/people/remove", Some(token), Some(json!({ "email": email })), Duration::from_secs(15)).await?).map(|_| ())
     }
 
+    /// The Owner hands the team to someone already on it (POST /people/transfer); the Owner becomes an Admin.
+    pub async fn transfer_owner(&self, token: &str, email: &str) -> Result<(), AccountError> {
+        Self::ensure_ok(self.call("POST", "/people/transfer", Some(token), Some(json!({ "email": email })), Duration::from_secs(15)).await?).map(|_| ())
+    }
+
     /// The Owner's Mac stores the team's join bundle (POST /team).
     pub async fn put_team(&self, token: &str, bundle: &TeamBundle) -> Result<(), AccountError> {
         Self::ensure_ok(self.call("POST", "/team", Some(token), Some(serde_json::to_value(bundle).unwrap_or_default()), Duration::from_secs(15)).await?).map(|_| ())

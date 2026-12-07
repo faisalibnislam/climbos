@@ -2,6 +2,7 @@ import { DurableObject } from "cloudflare:workers";
 import { LIMITS, SITE_KEY, SiteQueueCore, corsHeaders, readBodyLimited, renderScript } from "./site";
 import { UnsubQueueCore } from "./unsubscribe";
 import { BudgetCore, type BudgetAction } from "./budget";
+import { DEMO_LIMITS, DemoQueueCore, allowedOrigins, demoCors } from "./demo";
 
 // climbOS sync relay. Each team has one Durable Object holding its change
 // log: Macs push changes they have and pull ones they don't, so teammates on
@@ -12,7 +13,14 @@ import { BudgetCore, type BudgetAction } from "./budget";
 // Auth: a bearer token derived from the team key on the Macs. The first push
 // for a team records the token's hash; afterwards only the same token works.
 
-type Env = { TEAMS: DurableObjectNamespace<TeamLog>; SITES: DurableObjectNamespace<SiteQueue> };
+type Env = {
+  TEAMS: DurableObjectNamespace<TeamLog>;
+  SITES: DurableObjectNamespace<SiteQueue>;
+  /** The relay tag (team_tag) of the team whose Macs get "Request a demo" (demo.ts). Unset: the form is closed. */
+  INTAKE_TEAM?: string;
+  /** More origins allowed to post the demo form, comma-separated (a preview, local development). */
+  DEMO_ORIGINS?: string;
+};
 
 type Sealed = { origin: string; hlc: string; blob: string };
 
@@ -61,27 +69,59 @@ export default {
       const stub = env.TEAMS.get(env.TEAMS.idFromName(`pair:${pair[1]}`));
       return stub.pairing(pair[2] as "offer" | "take", await req.text());
     }
+    // "Request a demo" from climbos.app (demo.ts): public, kept in the intake team's object for its Macs.
+    if (url.pathname === "/v1/demo-requests") {
+      const origin = req.headers.get("origin") ?? "";
+      const allowed = allowedOrigins(env.DEMO_ORIGINS).includes(origin);
+      const cors = allowed ? demoCors(origin) : {};
+      if (req.method === "OPTIONS") return new Response(null, { status: allowed ? 204 : 403, headers: cors });
+      if (req.method !== "POST") return json(405, { error: "POST only" });
+      // Browsers always send Origin with this cross-site post; anything else isn't the landing page's form.
+      if (!allowed) return json(403, { error: "Send the form from climbos.app." });
+      const intake = env.INTAKE_TEAM ?? "";
+      const withCors = (r: Response) => new Response(r.body, { status: r.status, headers: { ...Object.fromEntries(r.headers), ...cors } });
+      if (!ID.test(intake)) return withCors(json(503, { error: "We can't take requests right now. Please try again later." }));
+      const body = await readBodyLimited(req, DEMO_LIMITS.bodyBytes);
+      if (body === null) return withCors(json(413, { error: "That's a bit long. Please shorten it." }));
+      return withCors(await env.TEAMS.get(env.TEAMS.idFromName(intake)).demoRequest(body, req.headers.get("cf-connecting-ip")));
+    }
     // Unsubscribe links in the team's outreach email (unsubscribe.ts): public, queued for the sending Mac.
     const unsub = /^\/o\/([a-f0-9]{12,64})\/u\/([A-Za-z0-9._-]{1,600})$/.exec(url.pathname);
     if (unsub) {
       const body = req.method === "POST" ? (await req.text()).slice(0, 4096) : "";
       return env.TEAMS.get(env.TEAMS.idFromName(unsub[1]!)).unsubscribe(req.method, unsub[2]!, body);
     }
-    const m = /^\/v1\/teams\/([a-f0-9]{12,64})\/(push|pull|prune|status|lease|unsubs|unsubs_ack|budget_reserve|budget_settle|budget_release|budget_caps|budget_status)$/.exec(url.pathname);
+    const m = /^\/v1\/teams\/([a-f0-9]{12,64})\/(push|pull|prune|status|lease|unsubs|unsubs_ack|demo_requests|demo_requests_ack|budget_reserve|budget_settle|budget_release|budget_caps|budget_status)$/.exec(url.pathname);
     if (!m || req.method !== "POST") return json(404, { error: "Not found" });
     const token = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
     if (token.length < 32) return json(401, { error: "Missing team token" });
+    // Demo requests reach one team only (INTAKE_TEAM); any other team's Mac hears so, and whether intake is set up at all.
+    if ((m[2] === "demo_requests" || m[2] === "demo_requests_ack") && m[1] !== env.INTAKE_TEAM) {
+      return json(403, { error: "Demo requests go to another team.", intake: false, configured: ID.test(env.INTAKE_TEAM ?? "") });
+    }
     const stub = env.TEAMS.get(env.TEAMS.idFromName(m[1]!));
     return stub.handle(m[2] as TeamAction, await sha256(token), await req.text());
   },
 } satisfies ExportedHandler<Env>;
 
-type TeamAction = "push" | "pull" | "prune" | "status" | "lease" | "unsubs" | "unsubs_ack" | BudgetAction;
+type TeamAction = "push" | "pull" | "prune" | "status" | "lease" | "unsubs" | "unsubs_ack" | "demo_requests" | "demo_requests_ack" | BudgetAction;
 
 export class TeamLog extends DurableObject<Env> {
   private ready = false;
   private unsubs: UnsubQueueCore | null = null;
   private budgets: BudgetCore | null = null;
+  private demos: DemoQueueCore | null = null;
+
+  /** "Request a demo" (demo.ts), only in the intake team's object. */
+  private get d(): DemoQueueCore {
+    this.demos ??= new DemoQueueCore(this.ctx.storage.sql as never);
+    return this.demos;
+  }
+
+  /** A visitor's demo request from the landing page (the Worker checked the origin and the size). */
+  async demoRequest(body: string, address: string | null): Promise<Response> {
+    return this.d.submit(body, address);
+  }
 
   private get u(): UnsubQueueCore {
     this.unsubs ??= new UnsubQueueCore(this.ctx.storage.sql as never);
@@ -128,6 +168,9 @@ export class TeamLog extends DurableObject<Env> {
 
     // The sending Mac pulls queued unsubscribes and acknowledges them once applied.
     if (action === "unsubs" || action === "unsubs_ack") return this.u.manage(action, input);
+
+    // The intake team's Mac pulls demo requests and acknowledges them once stored (demo.ts).
+    if (action === "demo_requests" || action === "demo_requests_ack") return this.d.manage(action, input);
 
     // Paid providers: reserve before a call, settle or release after (budget.ts). One request at a time here, so atomic.
     if (action.startsWith("budget_")) return this.b.manage(action as BudgetAction, input);

@@ -51,7 +51,8 @@ export const createTicket = internalMutation({
 
 /**
  * The Mac collects its ticket with the PKCE verifier's hash. Then: the Owner
- * (OWNER_EMAIL) is added the first time they sign in; anyone else must be
+ * (OWNER_EMAIL) is added the first time they sign in, only while nobody holds the Owner role (after a hand-over the
+ * stored roles decide); anyone else must be
  * invited and not removed. Invited people become active. Returns a session.
  */
 export const redeem = internalMutation({
@@ -65,7 +66,7 @@ export const redeem = internalMutation({
     await ctx.db.patch(t._id, { used: true });
 
     let person = await personByEmail(ctx, t.email);
-    if (!person && t.email === ownerEmail()) {
+    if (!person && t.email === ownerEmail() && !(await ctx.db.query("people").collect()).some((x) => x.role === "owner" && x.status !== "removed")) {
       const id = await ctx.db.insert("people", { email: t.email, role: "owner", status: "invited", invitedAt: Date.now() });
       person = await ctx.db.get(id);
     }
@@ -182,6 +183,26 @@ export const remove = internalMutation({
     if (p.role === "owner") return { error: "The Owner can't be removed." };
     await ctx.db.patch(p._id, { status: "removed", removedAt: Date.now() });
     await revokeAll(ctx, a.email);
+    return { ok: true };
+  },
+});
+
+/**
+ * The Owner hands the team over to someone already on it (an active Admin or Member). The new Owner gets everything;
+ * the old Owner becomes an Admin. Checked against the stored roles, not the caller's word, so two hand-overs at once
+ * can't leave two Owners (Convex runs mutations one at a time per document set).
+ */
+export const transferOwner = internalMutation({
+  args: { actorEmail: v.string(), email: v.string() },
+  handler: async (ctx, a) => {
+    const me = await personByEmail(ctx, a.actorEmail);
+    if (!me || me.status !== "active" || me.role !== "owner") return { error: "Only the Owner can hand over ownership." };
+    if (a.email === a.actorEmail) return { error: "You're already the Owner." };
+    const p = await personByEmail(ctx, a.email);
+    if (!p || p.status === "removed") return { error: `${a.email} isn't on the team.` };
+    if (p.status !== "active") return { error: `${a.email} hasn't signed in yet. They can become Owner once they have.` };
+    await ctx.db.patch(p._id, { role: "owner" });
+    await ctx.db.patch(me._id, { role: "admin" });
     return { ok: true };
   },
 });
