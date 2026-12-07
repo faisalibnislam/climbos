@@ -6,6 +6,7 @@ import { BudgetCore, type BudgetAction } from "./budget";
 import { DEMO_LIMITS, DemoQueueCore, allowedOrigins, demoCors } from "./demo";
 import { TeamAuthCore } from "./team-auth";
 import { BackupClaimCore, BackupsCore, type BackupOp, type BucketLike } from "./backups";
+import { PAGE_LIMITS, PAGE_SLUG, PagesCore, WS_SLUG, linkTarget, pageNotFound, referrerHost, resolvePublic, serveFile } from "./pages";
 
 // climbOS sync relay. Each team has one Durable Object holding its change
 // log: Macs push changes they have and pull ones they don't, so teammates on
@@ -30,7 +31,17 @@ type Env = {
   DEMO_ORIGINS?: string;
   /** Cloud copies of backups (backups.ts). */
   BACKUPS?: R2Bucket;
+  // Published landing pages (pages.ts): one object per workspace address, files in R2.
+  PAGE_SITES: DurableObjectNamespace<PageSite>;
+  PAGES: R2Bucket;
+  /** The pages address (pages.climbos.app); unset: pages are only at /p/ on the relay's own address. */
+  PAGES_HOST?: string;
+  /** The relay's own origin, for /p/ addresses (default https://sync.climbos.app). */
+  RELAY_ORIGIN?: string;
 };
+
+/** A salt for the per-visitor rate limit on page forms: this isolate's only, so the hashes mean nothing elsewhere. */
+const VISITOR_SALT = crypto.randomUUID();
 
 type Sealed = { origin: string; hlc: string; blob: string };
 
@@ -46,9 +57,44 @@ async function sha256(text: string): Promise<string> {
   return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+/** Published pages for visitors (pages.ts): the page, its files, its form and its view count. Cached at the edge. */
+async function publicPage(req: Request, env: Env, ctx: ExecutionContext, ws: string, rest: string): Promise<Response> {
+  const action = /^([^/]+)\/(form|view)$/.exec(rest);
+  if (action) {
+    if (req.method !== "POST" || !PAGE_SLUG.test(action[1]!)) return json(405, { error: "POST only" });
+    // Same-site posts only (a browser always sends Origin with a POST).
+    const origin = req.headers.get("origin");
+    if (origin && origin !== new URL(req.url).origin) return json(403, { error: "Wrong origin" });
+    const stub = env.PAGE_SITES.get(env.PAGE_SITES.idFromName(`ws:${ws}`));
+    if (action[2] === "view") return stub.view(action[1]!);
+    const body = await readBodyLimited(req, PAGE_LIMITS.formBody);
+    if (body === null) return json(413, { error: "That's too long to send." });
+    // Only a salted hash of the address, held in memory for the rate limit (owner rule: no raw IPs).
+    const visitor = await sha256(`${VISITOR_SALT}:${req.headers.get("cf-connecting-ip") ?? ""}`);
+    return stub.form(action[1]!, body, visitor);
+  }
+  if (req.method !== "GET" && req.method !== "HEAD") return json(405, { error: "GET only" });
+  if (rest.endsWith("/")) {
+    const to = new URL(req.url);
+    to.pathname = to.pathname.replace(/\/+$/, "");
+    return Response.redirect(to.toString(), 301);
+  }
+  const cache = (caches as unknown as { default: Cache }).default;
+  const hit = req.method === "GET" ? await cache.match(req) : undefined;
+  if (hit) return hit;
+  const res = await serveFile(env.PAGES, ws, rest, req);
+  if (req.method === "GET" && res.status === 200) ctx.waitUntil(cache.put(req, res.clone()));
+  return res;
+}
+
 export default {
-  async fetch(req: Request, env: Env): Promise<Response> {
+  async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(req.url);
+    // The pages address serves pages only.
+    if (env.PAGES_HOST && url.hostname === env.PAGES_HOST) {
+      const target = await resolvePublic(url, env.PAGES, env.PAGES_HOST);
+      return target ? publicPage(req, env, ctx, target.ws, target.rest) : pageNotFound();
+    }
     if (url.pathname === "/health") return json(200, { ok: true });
     // First-party website events (site.ts, docs/site-intent.md): one Durable Object per site key.
     const script = /^\/site\/(cs_[a-f0-9]{32})\.js$/.exec(url.pathname);
@@ -72,6 +118,18 @@ export default {
       const token = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
       if (token.length < 32) return json(401, { error: "Missing team token" });
       return stub.manage(site[2] as "register" | "pull" | "ack" | "status" | "remove" | "rekey", await sha256(token), await req.text());
+    }
+    // Partner tracking links (G35): redirect, and queue the click (country and referring site only) for the team's Mac.
+    const link = /^\/l\/([A-Za-z0-9_-]{4,32})$/.exec(url.pathname);
+    if (link && (req.method === "GET" || req.method === "HEAD")) {
+      const target = await linkTarget(env.PAGES, link[1]!);
+      if (!target) return pageNotFound();
+      if (req.method === "GET") {
+        const country = typeof req.cf?.country === "string" ? req.cf.country : null;
+        const stub = env.PAGE_SITES.get(env.PAGE_SITES.idFromName(`ws:${target.ws}`));
+        ctx.waitUntil(stub.click(link[1]!, country, referrerHost(req.headers.get("referer"))).then(() => undefined));
+      }
+      return new Response(null, { status: 302, headers: { location: target.to, "cache-control": "no-store", "referrer-policy": "no-referrer-when-downgrade" } });
     }
     // Pairing across networks: an owner's Mac leaves a sealed offer under a hash of the code; the joining Mac takes it once.
     const pair = /^\/v1\/pair\/([a-f0-9]{64})\/(offer|take)$/.exec(url.pathname);
@@ -116,8 +174,23 @@ export default {
       if (denied) return denied;
       return new BackupsCore(env.BACKUPS as unknown as BucketLike, `teams/${bk[1]}/backups/`).handle(bk[2] as BackupOp, url.searchParams, () => req.arrayBuffer());
     }
+    // Published landing pages: the team's Mac publishes, takes down, pulls form posts and sets its own domain.
+    const pages = /^\/v1\/pages\/([^/]+)\/(publish|unpublish|pull|ack|domain|links|status)$/.exec(url.pathname);
+    if (pages) {
+      if (req.method !== "POST" || !WS_SLUG.test(pages[1]!)) return json(404, { error: "Not found" });
+      const token = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
+      if (token.length < 32) return json(401, { error: "Missing team token" });
+      const body = await readBodyLimited(req, 16 * 1024 * 1024);
+      if (body === null) return json(413, { error: "Too large" });
+      return env.PAGE_SITES.get(env.PAGE_SITES.idFromName(`ws:${pages[1]}`)).manage(pages[2]!, await sha256(token), body, pages[1]!);
+    }
     const m = /^\/v1\/teams\/([a-f0-9]{12,64})\/(push|pull|prune|status|lease|rotate|backup_claim|backup_done|unsubs|unsubs_ack|demo_requests|demo_requests_ack|click_key|clicks|clicks_ack|budget_reserve|budget_settle|budget_release|budget_caps|budget_status)$/.exec(url.pathname);
-    if (!m || req.method !== "POST") return json(404, { error: "Not found" });
+    if (!m || req.method !== "POST") {
+      // /p/<workspace>/<page> here, and a team's own domain (a CNAME to the pages address) anywhere else.
+      const target = await resolvePublic(url, env.PAGES, env.PAGES_HOST);
+      if (target) return publicPage(req, env, ctx, target.ws, target.rest);
+      return json(404, { error: "Not found" });
+    }
     const token = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
     if (token.length < 32) return json(401, { error: "Missing team token" });
     // Demo requests reach one team only (INTAKE_TEAM); any other team's Mac hears so, and whether intake is set up at all.
@@ -370,5 +443,46 @@ export class SiteQueue extends DurableObject<Env> {
   /** Daily: events older than 30 days go. */
   async alarm(): Promise<void> {
     if (this.q.expire() > 0) await this.ctx.storage.setAlarm(Date.now() + 86_400_000);
+  }
+}
+
+/** One workspace's published pages (pages.ts has the rules; this binds it to Durable Object storage and R2). */
+export class PageSite extends DurableObject<Env> {
+  private core: PagesCore | null = null;
+  private ws = "";
+
+  private c(ws: string): PagesCore {
+    if (!this.core || this.ws !== ws) {
+      this.ws = ws;
+      this.core = new PagesCore(this.ctx.storage.sql as never, this.env.PAGES as never, ws, { pagesHost: this.env.PAGES_HOST ?? null, relayOrigin: this.env.RELAY_ORIGIN ?? "https://sync.climbos.app" });
+    }
+    return this.core;
+  }
+
+  /** The workspace address this object is for (its name is `ws:<address>`, kept on first use). */
+  private async name(ws?: string): Promise<string> {
+    const stored = await this.ctx.storage.get<string>("ws");
+    if (stored) return stored;
+    if (ws) await this.ctx.storage.put("ws", ws);
+    return ws ?? "";
+  }
+
+  async manage(action: string, tokenHash: string, body: string, ws?: string): Promise<Response> {
+    return this.c(await this.name(ws)).manage(action, tokenHash, body);
+  }
+
+  async form(page: string, body: string, visitor: string): Promise<Response> {
+    const ws = await this.name();
+    return ws ? this.c(ws).form(page, body, visitor) : json(404, { error: "This page isn't taking responses right now." });
+  }
+
+  async click(code: string, country: string | null, referrer: string | null): Promise<Response> {
+    const ws = await this.name();
+    return ws ? this.c(ws).click(code, country, referrer) : new Response(null, { status: 204 });
+  }
+
+  async view(page: string): Promise<Response> {
+    const ws = await this.name();
+    return ws ? this.c(ws).view(page) : new Response(null, { status: 204 });
   }
 }

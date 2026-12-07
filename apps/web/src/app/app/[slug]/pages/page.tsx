@@ -11,12 +11,16 @@ import { PageHeader, PageSkeleton } from "../page-header";
 import { CreatePageForm } from "./create-page-form";
 import { pageState, thirtyDaysAgo, type PageSummary } from "./status";
 import { LivoformCard } from "../polish-cards";
+import { DomainCard } from "./domain-card";
+
+// The Mac app publishes to climbOS cloud (G34): "Live" means on the web, and the pages' address can be the team's own domain.
+const MAC_APP = process.env.NEXT_PUBLIC_CLIMBOS_DESKTOP === "1";
 
 export const metadata: Metadata = { title: "Landing pages" };
 
 type Props = { params: Promise<{ slug: string }>; searchParams: Promise<{ livoform?: string }> };
 
-type Row = PageSummary & { slug: string; title: string; theme_color: string; views: number; responses: number };
+type Row = PageSummary & { slug: string; title: string; theme_color: string; views: number; responses: number; on_web?: boolean };
 
 export default function LandingPages({ params, searchParams }: Props) {
   return (
@@ -35,7 +39,7 @@ async function PagesContent({ params, searchParams }: Props) {
   if (!ws) notFound();
   const supabase = await createClient();
   const since = thirtyDaysAgo();
-  const [pageRows, approvals] = await Promise.all([
+  const [pageRows, approvals, domainRows] = await Promise.all([
     // Views, responses and whether a live page has unpublished changes, without downloading the documents.
     supabase.rpc("landing_pages_overview", { ws: ws.id, since }).then((r) => mustRows(r, "your landing pages")),
     supabase
@@ -45,7 +49,9 @@ async function PagesContent({ params, searchParams }: Props) {
       .eq("kind", "page.publish")
       .eq("status", "pending")
       .then((r) => mustRows(r, "approvals")),
+    MAC_APP ? supabase.from("workspace_page_domains").select("host, verified_at, error").eq("workspace_id", ws.id).then((r) => mustRows(r, "your pages' domain")) : Promise.resolve([]),
   ]);
+  const domain = (domainRows[0] as { host: string; verified_at: string | null; error: string | null } | undefined) ?? null;
   const pending = new Set(approvals.map((a) => a.id));
   const pages = pageRows as Row[];
   const canEdit = ws.role !== "viewer";
@@ -59,7 +65,7 @@ async function PagesContent({ params, searchParams }: Props) {
           <Link href={`/app/${slug}/pages/${p.id}`} className="truncate font-medium text-fg hover:underline">
             {p.title}
           </Link>
-          <span className="truncate font-mono text-meta font-normal text-fg-2">/p/{slug}/{p.slug}</span>
+          <span className="truncate font-mono text-meta font-normal text-fg-2">{MAC_APP ? `/${p.slug}` : `/p/${slug}/${p.slug}`}</span>
         </span>
       ),
     },
@@ -68,7 +74,7 @@ async function PagesContent({ params, searchParams }: Props) {
       header: "Status",
       cell: (p) => (
         <span className="flex flex-wrap gap-1">
-          {pageState(p, pending).pills.map((pill) => (
+          {(MAC_APP ? webPills(p, pending) : pageState(p, pending).pills).map((pill) => (
             <Pill key={pill.label} tone={pill.tone}>
               {pill.label}
             </Pill>
@@ -104,8 +110,23 @@ async function PagesContent({ params, searchParams }: Props) {
             ) : null}
           </>
         )}
+        {MAC_APP && pages.length ? (
+          <Section title="Web address" card>
+            <DomainCard slug={slug} workspaceId={ws.id} canManage={ws.role === "owner"} domain={domain} />
+          </Section>
+        ) : null}
         <LivoformCard slug={slug} workspaceId={ws.id} canEdit={canEdit} back="pages" notice={livoform} />
       </PageBody>
     </>
   );
+}
+
+/** The Mac app's pills: Live only when the page is on the web. */
+function webPills(p: Row, pending: Set<string>) {
+  const st = pageState(p, pending);
+  return [
+    p.on_web ? { label: "Live", tone: "good" as const } : { label: "Draft", tone: "neutral" as const },
+    ...(p.on_web && st.changed ? [{ label: "Changes not published yet", tone: "warn" as const }] : []),
+    ...(st.waiting ? [{ label: "Waiting for approval", tone: "info" as const }] : []),
+  ];
 }

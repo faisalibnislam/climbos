@@ -32,6 +32,8 @@ pub mod outreach_clicks;
 pub mod outreach_unsubscribes;
 // Demo requests from climbos.app through the team's relay (G38).
 pub mod demo_requests;
+// Landing pages on the web and partner links through the relay (G34, G35).
+pub mod pages_live;
 // The outreach engine's sending side (native-outreach).
 pub mod outreach;
 pub mod webhooks;
@@ -290,6 +292,8 @@ pub const TASKS: &[(&str, TaskFn)] = &[
     ("demo_requests_pull", demo_requests::demo_requests_pull),
     // Clicks on tracked outreach links from the team's relay (gap G10), pulled the same way.
     ("outreach_clicks_pull", outreach_clicks::outreach_clicks_pull),
+    // Published landing pages' form responses and views, and partner-link clicks, from the team's relay (G34, G35).
+    ("pages_forms_pull", pages_live::pages_forms_pull),
     // --- native-jobs2
     // First-party website intent from the team's relay (apps/worker/src/tasks/site-intent.ts), with native-sync's team.
     #[cfg(feature = "app")]
@@ -498,6 +502,8 @@ pub const CRONTAB: &[&str] = &[
     // Demo requests (G38), on the Mac holding the sending lease like the other relay queues.
     "*/5 * * * * demo_requests_pull ?max=1&queue=maintenance&jobKey=cron_demo_requests_pull&jobKeyMode=preserve_run_at",
     "*/5 * * * * outreach_clicks_pull ?max=1&queue=outreach_checks&jobKey=cron_outreach_clicks_pull&jobKeyMode=preserve_run_at",
+    // Rust only (tasks/pages_live.rs): published pages' form responses and partner-link clicks.
+    "*/2 * * * * pages_forms_pull ?max=1&queue=outreach_checks&jobKey=cron_pages_forms_pull&jobKeyMode=preserve_run_at",
     // apps/mac/src/engine/site/index.ts SITE_CRONTAB.
     "*/5 * * * * site_events_pull ?max=1&queue=intent&jobKey=cron_site_events_pull&jobKeyMode=preserve_run_at",
     "31 3 * * * site_prune ?max=1&queue=maintenance&jobKey=cron_site_prune&jobKeyMode=preserve_run_at",

@@ -24,11 +24,12 @@ import {
   type TextProps,
   type Tone,
 } from "./blocks";
-import { LeadForm, type LeadFormProps } from "./lead-form";
+import { LeadForm, StaticLeadForm, type LeadFormProps } from "./lead-form";
 
 /** Passed as Puck `metadata`: the page theme and, on the live page, where the form posts. */
 /** business is the sender name (or workspace name) and address the postal address, as the form's consent wording uses them. */
-export type PageMetadata = { theme?: string; business?: string; address?: string; ws?: string; page?: string };
+/** publish: rendering the page's static HTML for the web (static-page.tsx), where forms post through the relay. */
+export type PageMetadata = { theme?: string; business?: string; address?: string; ws?: string; page?: string; publish?: boolean };
 
 type ColumnsProps = { layout: "1-1" | "1-2" | "2-1" | "1-1-1"; tone: Tone; one: Slot; two: Slot; three: Slot };
 type LivoformProps = { formId: string; title: string; height: number };
@@ -332,14 +333,17 @@ export const pageConfig: Config<{ components: Components; root: { title?: string
       },
       render: ({ puck, id, ...p }) => {
         const meta = (puck?.metadata ?? {}) as PageMetadata;
+        const consent = consentWording(p.consentText, meta.business || "us", meta.address);
+        const marketing = p.marketingText?.trim() ? consentWording(p.marketingText, meta.business || "us", meta.address) : undefined;
+        if (meta.publish) return <StaticLeadForm {...p} id={id} consent={consent} marketing={marketing} />;
         return (
           <LeadForm
             {...p}
             id={id}
             ws={meta.ws}
             page={meta.page}
-            consent={consentWording(p.consentText, meta.business || "us", meta.address)}
-            marketing={p.marketingText?.trim() ? consentWording(p.marketingText, meta.business || "us", meta.address) : undefined}
+            consent={consent}
+            marketing={marketing}
             preview={puck.isEditing || !meta.ws || !meta.page}
           />
         );

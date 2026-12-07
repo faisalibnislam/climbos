@@ -7,6 +7,7 @@ pub mod ads;
 pub mod background;
 pub mod connections;
 pub mod engine;
+pub mod pages;
 #[cfg(feature = "app")]
 pub mod ranks;
 #[cfg(feature = "app")]
@@ -23,6 +24,7 @@ use super::{ApiError, Caller, Ctx, Router};
 
 pub fn register(r: &mut Router) {
     engine::register(r);
+    pages::register(r);
     admin::register(r);
     #[cfg(feature = "app")]
     background::register(r);
