@@ -221,7 +221,7 @@ where
 }
 
 /// Creates or upgrades the climbos_sync schema, unless this build's version is already installed. Running the DDL
-/// takes exclusive locks on the change-log tables, so it does it only when needed and takes them all first. It gives
+/// takes exclusive locks on the change-log and team tables, so it does it only when needed and takes them all first. It gives
 /// up any wait after 500 ms, shorter than Postgres's 1 s deadlock_timeout, so when it and a job's transaction wait on
 /// each other it's always the set-up that backs off and retries, never the job that's cancelled.
 async fn install_schema(c: &Client) -> Result<(), DbError> {
@@ -235,7 +235,12 @@ async fn install_schema(c: &Client) -> Result<(), DbError> {
     }
     in_tx(c, async {
         c.batch_execute("set local lock_timeout = '500ms'").await?;
-        let existing = query(c, "select quote_ident(schemaname) || '.' || quote_ident(tablename) as t from pg_tables where schemaname = 'climbos_sync' order by tablename", &[]).await?;
+        // In a lock cycle Postgres cancels whichever side's deadlock check runs first: checking sooner here (it's a
+        // superuser setting; skipped if not allowed) makes the set-up the one cancelled and retried, never a job.
+        if c.batch_execute("set local deadlock_timeout = '50ms'").await.is_err() {
+            c.batch_execute("rollback; begin; set local lock_timeout = '500ms'").await?;
+        }
+        let existing = query(c, "select quote_ident(schemaname) || '.' || quote_ident(tablename) as t from pg_tables where schemaname in ('climbos_sync', 'climbos_team') order by schemaname, tablename", &[]).await?;
         let names: Vec<String> = existing.iter().filter_map(|r| text(r, "t")).collect();
         if !names.is_empty() {
             c.batch_execute(&format!("lock table {} in access exclusive mode", names.join(", "))).await?;
