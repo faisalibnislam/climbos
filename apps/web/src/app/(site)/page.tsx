@@ -206,7 +206,7 @@ export default function Home() {
         </div>
       </section>
 
-      <section id="demo" aria-labelledby="demo-title" className="scroll-mt-6 bg-[linear-gradient(180deg,#fff_0%,var(--lime-soft)_100%)]">
+      <section id="demo" aria-labelledby="demo-title" className="scroll-mt-6 bg-white">
         <div className={`${wrap} grid items-start gap-10 py-20 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)] lg:gap-14 lg:py-28`}>
           <div className="flex flex-col gap-4">
             <h2 id="demo-title" className="font-display text-site-display text-lime-ink">
