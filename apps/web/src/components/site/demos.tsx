@@ -326,7 +326,7 @@ export function ProductDemo() {
   const touch = useCallback(() => setAuto(false), []);
   return (
     <article className="overflow-hidden rounded-panel text-fg shadow-[0_1px_2px_rgb(30_39_25/0.06),0_24px_64px_-28px_rgb(30_39_25/0.3)] ring-1 ring-line">
-      <header className="flex flex-col gap-0.5 bg-white/75 px-5 py-3.5 backdrop-blur-md sm:px-8 sm:py-4">
+      <header className="flex flex-col items-center gap-0.5 bg-white/75 px-5 py-3.5 text-center backdrop-blur-md sm:px-8 sm:py-4">
         <h3 className="font-display text-site-title">{meta.title}</h3>
         <p className="min-h-[3lh] text-body text-fg-2 sm:min-h-[1lh]">{meta.body}</p>
       </header>
