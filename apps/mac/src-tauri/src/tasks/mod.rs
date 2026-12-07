@@ -43,6 +43,9 @@ pub mod js;
 pub mod request;
 #[cfg(feature = "app")]
 pub mod requested;
+// Search Console and GA4 (docs/gaps-2026-12.md G33).
+#[cfg(feature = "app")]
+pub mod google_sync;
 #[cfg(feature = "app")]
 pub mod site_events;
 #[cfg(feature = "app")]
@@ -291,11 +294,14 @@ pub const TASKS: &[(&str, TaskFn)] = &[
     // First-party website intent from the team's relay (apps/worker/src/tasks/site-intent.ts), with native-sync's team.
     #[cfg(feature = "app")]
     ("site_events_pull", site_events::site_events_pull),
-    // Job requests (apps/worker/src/tasks/context.ts runRequest): CSV imports, and Google sync's "not yet".
+    // Job requests (apps/worker/src/tasks/context.ts runRequest): CSV imports.
     #[cfg(feature = "app")]
     ("leads_import", requested::leads_import),
+    // Google's Search Console and GA4: "Sync now" on Measure, and the daily pass (G33).
     #[cfg(feature = "app")]
-    ("google_sync", requested::google_sync),
+    ("google_sync", google_sync::google_sync),
+    #[cfg(feature = "app")]
+    ("google_sync_daily", google_sync::google_sync_daily),
     // Alerts from new evidence, scores and tender matches (apps/worker/src/tasks/alerts.ts, @climbos/leads intel alerts).
     #[cfg(feature = "app")]
     ("intel_alerts", intel_alerts::intel_alerts),
@@ -495,6 +501,8 @@ pub const CRONTAB: &[&str] = &[
     // apps/mac/src/engine/site/index.ts SITE_CRONTAB.
     "*/5 * * * * site_events_pull ?max=1&queue=intent&jobKey=cron_site_events_pull&jobKeyMode=preserve_run_at",
     "31 3 * * * site_prune ?max=1&queue=maintenance&jobKey=cron_site_prune&jobKeyMode=preserve_run_at",
+    // Google's Search Console and GA4, once a day (G33).
+    "17 6 * * * google_sync_daily ?max=1&queue=google&jobKey=cron_google_sync_daily&jobKeyMode=preserve_run_at",
     "*/15 * * * * playbook_schedules ?max=1&queue=maintenance&jobKey=cron_playbook_schedules&jobKeyMode=preserve_run_at",
     // --- native-misc
     "*/5 * * * * ads_launch ?max=1&queue=ads&jobKey=cron_ads_launch&jobKeyMode=preserve_run_at",

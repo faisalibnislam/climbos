@@ -59,6 +59,8 @@ export const TASK_NEEDS: Record<string, Entry> = {
   funding_search: { network: true, expectedMs: 60_000, ...W },
   site_audit: { network: true, expectedMs: 45_000, ...W },
   google_sync: { network: true, expectedMs: 20_000, ...W },
+  // The daily Search Console and GA4 pass (src-tauri/src/tasks/google_sync), on the Mac holding the lease.
+  google_sync_daily: { network: true, expectedMs: 60_000, single: true, ...W },
   journey_tick: { network: true, expectedMs: 5_000, single: true, ...W },
   deliver_webhooks: { network: true, expectedMs: 5_000, single: true, ...W },
   deliver_notification_emails: { network: true, expectedMs: 5_000, single: true, ...W },

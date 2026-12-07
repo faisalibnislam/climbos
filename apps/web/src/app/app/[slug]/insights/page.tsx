@@ -25,6 +25,11 @@ import { StoreComingSoon } from "@/components/store-coming-soon";
 import { BuildSegmentsForm, FeedbackInput } from "./forms";
 import { LivoformCard } from "../polish-cards";
 import { RefreshSoon } from "./refresh-soon";
+import { GoogleBreakdowns, MeasureLink, type GoogleReport } from "../measure/breakdowns";
+
+// In the Mac app no store connects (owner, 2026-12-07: Google only), so "What they do" shows what visitors do on the
+// website, from Google's sync, instead of store-based customer groups.
+const IN_MAC_APP = process.env.NEXT_PUBLIC_CLIMBOS_DESKTOP === "1";
 
 export const metadata: Metadata = { title: "Customer insights" };
 // Building segments pulls up to a year of orders from the store.
@@ -339,6 +344,7 @@ async function CustomersView({ slug, workspaceId, canEdit }: { slug: string; wor
     supabase.from("customer_snapshots").select("connection_id, computed_at, data").eq("workspace_id", workspaceId),
   ]);
   const stores = (must(connsRes, "connections") ?? []).filter((c) => isCommerceProvider(c.provider));
+  if (!stores.length && IN_MAC_APP) return <WebsiteBehaviour slug={slug} workspaceId={workspaceId} />;
   if (!stores.length) {
     const avail = commerceAvailability();
     if (!avail.shopify && !avail.woocommerce && !avail.stripe) return <StoreComingSoon />;
@@ -536,5 +542,30 @@ function Cell({ rate, n }: { rate: number | undefined; n?: number }) {
         <span className="block">{percent(rate)}</span>
       </Tooltip>
     </td>
+  );
+}
+
+/** What visitors do on the website (Google's sync): where they come from, what they search for and visit. */
+async function WebsiteBehaviour({ slug, workspaceId }: { slug: string; workspaceId: string }) {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("google_report", { ws: workspaceId, days: 28 });
+  const report = (error ? null : data) as GoogleReport | null;
+  if (!report || (!report.search && !report.analytics)) {
+    return (
+      <Card>
+        <EmptyState
+          icon={<IconUsers />}
+          title="See what visitors do"
+          body="Connect Google on Measure to see where visitors come from, what they search for and which pages they visit."
+          action={<ButtonLink href={`/app/${slug}/measure`}>Open Measure <IconArrowRight /></ButtonLink>}
+        />
+      </Card>
+    );
+  }
+  return (
+    <>
+      <GoogleBreakdowns report={report} />
+      <MeasureLink slug={slug} />
+    </>
   );
 }
