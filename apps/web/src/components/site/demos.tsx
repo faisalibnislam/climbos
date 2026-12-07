@@ -265,7 +265,7 @@ function Stage({ screen, auto, onDone, go, touch }: { screen: Screen; auto: bool
   const props: SceneProps = { t, go, touch, restart };
   return (
     <div ref={ref}>
-      <div role="tablist" aria-label="climbOS screens" className="flex gap-1 overflow-x-auto border-b border-line px-3 sm:px-6">
+      <div role="tablist" aria-label="climbOS screens" className="flex gap-1 overflow-x-auto border-y border-line px-3 sm:px-6">
         {SCREENS.map((s) => {
           const on = s.id === screen;
           return (
