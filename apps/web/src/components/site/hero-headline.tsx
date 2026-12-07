@@ -3,18 +3,17 @@
 import { typed, usePlayhead } from "./playhead";
 
 /*
-  The home hero: the headline types itself line by line, the last line brightest, while fragments of the work climbOS
+  The home hero: the headline types itself line by line, while fragments of the work climbOS
   does type and fade at the edges. Each line's full text holds its space, so nothing moves while it types. With
   reduced motion everything is there at once and the edges stay still.
 */
 
-const LINES = ["Search 137 million people.", "Cold outreach from your own inbox.", "Turn every reply into a deal."];
-const LAST = "Outbound, in one Mac app.";
+const LINES = ["Search 137 million people.", "Cold outreach from your own inbox.", "AI-powered lead generation."];
 const CPS = 38;
 
 // When each line starts typing: one after another, with a short beat between.
 const STARTS = (() => {
-  const all = [...LINES, LAST];
+  const all = LINES;
   const out: number[] = [];
   let at = 300;
   for (const line of all) {
@@ -23,11 +22,11 @@ const STARTS = (() => {
   }
   return out;
 })();
-const DONE = STARTS[STARTS.length - 1] + (LAST.length * 1000) / CPS;
+const DONE = STARTS[STARTS.length - 1] + (LINES[LINES.length - 1].length * 1000) / CPS;
 
 export function HeroHeadline({ id }: { id: string }) {
   const { ref, t } = usePlayhead({ loop: DONE + 100, rest: DONE + 100, once: true });
-  const all = [...LINES, LAST];
+  const all = LINES;
   const current = all.findIndex((l, i) => typed(l, t, STARTS[i], CPS).length < l.length);
   return (
     <div ref={ref}>
@@ -35,7 +34,7 @@ export function HeroHeadline({ id }: { id: string }) {
         {all.map((line, i) => {
           const shown = typed(line, t, STARTS[i], CPS);
           return (
-            <span key={line} aria-hidden className={`relative block ${i === all.length - 1 ? "text-white" : "text-[#C1ED87]"}`}>
+            <span key={line} aria-hidden className="relative block text-[#C1ED87]">
               <span className="invisible">{line}</span>
               <span className="absolute inset-0">
                 {shown}

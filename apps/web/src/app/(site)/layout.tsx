@@ -20,10 +20,10 @@ const reckless = localFont({
 });
 
 // climbOS is an invite-only beta: the only call to action is Request a demo. No pricing, no sign-up, and the header
-// carries no page links (the owner's call): just the logo, sign-in and Request a demo.
+// carries no page links (the owner's call): just the big centred logo and sign-in; Request a demo sits in the hero.
 
 const footerColumns: { title: string; links: [string, string][] }[] = [
-  { title: "Product", links: [["/#product", "Product"], ["/#more", "Features"], ["/demo", "Request a demo"]] },
+  { title: "Product", links: [["/#product", "Product"], ["/demo", "Request a demo"]] },
   { title: "Company", links: [["/privacy", "Privacy"], ["/terms", "Terms"]] },
 ];
 
@@ -35,8 +35,9 @@ export default function SiteLayout({ children }: { children: React.ReactNode }) 
     // the dark theme (light text, the light logo); the page and footer take the light one.
     <div className={`${reckless.variable} flex min-h-full flex-1 flex-col bg-white text-lime-ink`}>
       <div className="theme-dark bg-lime-ink">
-        <header className={`${wrap} grid h-16 grid-cols-[1fr_auto] items-center gap-3`}>
-          <Logo />
+        <header className={`${wrap} grid grid-cols-[1fr_auto_1fr] items-center gap-3 pb-1 pt-9`}>
+          <span />
+          <Logo size={40} />
           <div className="flex min-w-0 items-center justify-end gap-1">
             <HeaderAuth />
             <MobileMenuButton />

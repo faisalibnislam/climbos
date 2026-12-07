@@ -16,6 +16,7 @@ import {
   IconFlask,
   IconHome,
   IconInbox,
+  IconIntent,
   IconLayout,
   IconLock,
   IconMail,
@@ -215,7 +216,7 @@ function PersonRow({ r, i, picked, dim, match, onPick }: { r: Row; i: number; pi
 
 // ─── The app window ───────────────────────────────────────────────────────────────────────────────────
 
-type Screen = "find" | "approve" | "unibox" | "pipeline" | "ask";
+type Screen = "find" | "companies" | "signals" | "approve" | "mailboxes" | "unibox" | "pipeline" | "tasks" | "ask";
 type SceneProps = { t: number; go: (s: Screen) => void; touch: () => void; restart: () => void };
 
 const SCREENS: { id: Screen; tab: string; title: string; body: string; loop: number; rest: number }[] = [
@@ -228,12 +229,36 @@ const SCREENS: { id: Screen; tab: string; title: string; body: string; loop: num
     rest: 8800,
   },
   {
+    id: "companies",
+    tab: "Companies",
+    title: "Know each company before you write",
+    body: "climbOS reads each company's website and keeps what matters: what they do, where they are, what just changed.",
+    loop: 8000,
+    rest: 6000,
+  },
+  {
+    id: "signals",
+    tab: "Signals",
+    title: "Reach out when something changes",
+    body: "New offices, hiring, new leaders and fresh funding, on the companies that fit you.",
+    loop: 8000,
+    rest: 6000,
+  },
+  {
     id: "approve",
     tab: "Write and approve",
     title: "Write it, then approve it",
     body: "Sequences send from your own Gmail, Outlook or SMTP mailbox, and only after an owner says yes.",
     loop: 9000,
     rest: 7000,
+  },
+  {
+    id: "mailboxes",
+    tab: "Mailboxes",
+    title: "Your own mailboxes, kept healthy",
+    body: "Gmail, Outlook or any SMTP mailbox, each inside its own sending hours, with health you can see.",
+    loop: 7000,
+    rest: 5000,
   },
   {
     id: "unibox",
@@ -252,6 +277,14 @@ const SCREENS: { id: Screen; tab: string; title: string; body: string; loop: num
     rest: 6000,
   },
   {
+    id: "tasks",
+    tab: "My tasks",
+    title: "Every follow-up on one list",
+    body: "Replies and deals turn into tasks with a due date, so nobody is forgotten.",
+    loop: 8000,
+    rest: 6000,
+  },
+  {
     id: "ask",
     tab: "Ask climbOS",
     title: "Ask climbOS",
@@ -261,8 +294,18 @@ const SCREENS: { id: Screen; tab: string; title: string; body: string; loop: num
   },
 ];
 
-const navOf: Record<Screen, string> = { find: "Leads", pipeline: "Leads", approve: "Outreach", unibox: "Outreach", ask: "Ask climbOS" };
-const navTarget: Record<string, Screen> = { "Ask climbOS": "ask", Leads: "find", Outreach: "approve", Approvals: "approve" };
+const navOf: Record<Screen, string> = {
+  find: "Leads",
+  companies: "Leads",
+  signals: "Leads",
+  pipeline: "Leads",
+  approve: "Outreach",
+  mailboxes: "Outreach",
+  unibox: "Outreach",
+  tasks: "My tasks",
+  ask: "Ask climbOS",
+};
+const navTarget: Record<string, Screen> = { "Ask climbOS": "ask", Leads: "find", Outreach: "approve", Approvals: "approve", "My tasks": "tasks" };
 
 /*
   The home page's product window: climbOS for Mac with made-up sample data. It opens on Leads and plays each screen in
@@ -282,8 +325,8 @@ export function ProductDemo() {
   const next = useCallback(() => setScreen((s) => SCREENS[(SCREENS.findIndex((x) => x.id === s) + 1) % SCREENS.length].id), []);
   const touch = useCallback(() => setAuto(false), []);
   return (
-    <article className="overflow-hidden rounded-panel bg-white text-fg shadow-[0_1px_2px_rgb(30_39_25/0.06),0_24px_64px_-28px_rgb(30_39_25/0.3)] ring-1 ring-line">
-      <header className="flex flex-col gap-1 px-5 pb-4 pt-5 sm:px-8 sm:pt-6">
+    <article className="overflow-hidden rounded-panel text-fg shadow-[0_1px_2px_rgb(30_39_25/0.06),0_24px_64px_-28px_rgb(30_39_25/0.3)] ring-1 ring-line">
+      <header className="flex flex-col gap-0.5 bg-white/75 px-5 py-3.5 backdrop-blur-md sm:px-8 sm:py-4">
         <h3 className="font-display text-site-title">{meta.title}</h3>
         <p className="min-h-[3lh] text-body text-fg-2 sm:min-h-[1lh]">{meta.body}</p>
       </header>
@@ -305,8 +348,8 @@ function Stage({ screen, auto, onDone, go, touch }: { screen: Screen; auto: bool
   const ending = auto && !reduced && t > meta.loop - 400;
   const props: SceneProps = { t, go, touch, restart };
   return (
-    <div ref={ref}>
-      <div role="tablist" aria-label="climbOS screens" className="flex gap-1 overflow-x-auto border-y border-line px-3 sm:px-6">
+    <div ref={ref} className="bg-white">
+      <div role="tablist" aria-label="climbOS screens" className="flex gap-1 overflow-x-auto bg-lime-ink px-3 sm:px-6">
         {SCREENS.map((s) => {
           const on = s.id === screen;
           return (
@@ -316,23 +359,27 @@ function Stage({ screen, auto, onDone, go, touch }: { screen: Screen; auto: bool
               role="tab"
               aria-selected={on}
               onClick={() => go(s.id)}
-              className={`relative h-11 shrink-0 rounded-t-control px-3 text-ui transition-colors ${on ? "font-medium text-fg" : "text-fg-2 hover:text-fg"}`}
+              className={`relative h-11 shrink-0 rounded-t-control px-3 text-ui transition-colors ${on ? "font-medium text-white" : "text-white/60 hover:text-white"}`}
             >
               {s.tab}
               {on && (
-                <span className="absolute inset-x-3 bottom-0 h-0.5 overflow-hidden rounded-full bg-line-2">
-                  <span className="block h-full bg-lime-ink" style={{ width: auto && !reduced ? `${Math.min(100, (t / meta.loop) * 100)}%` : "100%" }} />
+                <span className="absolute inset-x-3 bottom-0 h-0.5 overflow-hidden rounded-full bg-white/15">
+                  <span className="block h-full bg-lime" style={{ width: auto && !reduced ? `${Math.min(100, (t / meta.loop) * 100)}%` : "100%" }} />
                 </span>
               )}
             </button>
           );
         })}
       </div>
-      <div className="flex h-[50rem] bg-white text-left max-lg:h-[40rem] max-md:h-[36rem]">
+      <div className="flex h-[53rem] bg-white text-left max-lg:h-[40rem] max-md:h-[36rem]">
         <Sidebar active={navOf[screen]} go={go} />
         <div role="tabpanel" aria-label={meta.tab} className={`min-w-0 flex-1 overflow-hidden transition-opacity duration-300 ${ending ? "opacity-0" : "opacity-100"}`}>
           {screen === "find" && <FindScene {...props} />}
+          {screen === "companies" && <CompaniesScene {...props} />}
+          {screen === "signals" && <SignalsScene {...props} />}
           {screen === "approve" && <ApproveScene {...props} />}
+          {screen === "mailboxes" && <MailboxesScene {...props} />}
+          {screen === "tasks" && <TasksScene {...props} />}
           {screen === "unibox" && <UniboxScene {...props} />}
           {screen === "pipeline" && <PipelineScene {...props} />}
           {screen === "ask" && <AskScene {...props} />}
@@ -424,8 +471,8 @@ function PageHead({ title, sub, tabs, active, go }: { title: string; sub: string
 }
 
 const page = "flex h-full min-h-0 flex-col gap-4 px-5 pt-5 sm:px-6";
-const LEADS_TABS: [string, Screen?][] = [["Find", "find"], ["Companies"], ["People"], ["Lists"], ["Signals"], ["Pipeline", "pipeline"]];
-const OUTREACH_TABS: [string, Screen?][] = [["Campaigns", "approve"], ["Unibox", "unibox"], ["Mailboxes"], ["Deliverability"]];
+const LEADS_TABS: [string, Screen?][] = [["Find", "find"], ["Companies", "companies"], ["People"], ["Lists"], ["Signals", "signals"], ["Pipeline", "pipeline"]];
+const OUTREACH_TABS: [string, Screen?][] = [["Campaigns", "approve"], ["Unibox", "unibox"], ["Mailboxes", "mailboxes"], ["Deliverability"]];
 const btn = "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-control px-2.5 text-meta font-medium active:scale-[0.97]";
 
 // ─── Find ─────────────────────────────────────────────────────────────────────────────────────────────
@@ -964,6 +1011,318 @@ function AskScene({ t, go, touch, restart }: SceneProps) {
             <IconLock className="size-3" /> Emails and phone numbers are masked before anything goes to a cloud model.
           </p>
         )}
+      </div>
+    </div>
+  );
+}
+
+// ─── Companies ────────────────────────────────────────────────────────────────────────────────────────
+
+const COMPANIES: { name: string; site: string; city: string; staff: string; facts: string[]; signal: string }[] = [
+  {
+    name: "Harbor View Dental",
+    site: "harborviewdental.example",
+    city: "Houston, TX",
+    staff: "11 to 50 staff",
+    facts: ["Family and cosmetic dentistry", "Two offices, Houston and Pearland", "Books new patients online", "Open Saturdays"],
+    signal: "Opened a second office",
+  },
+  {
+    name: "Cedar Ridge Orthodontics",
+    site: "cedarridgeortho.example",
+    city: "Dallas, TX",
+    staff: "11 to 50 staff",
+    facts: ["Braces and clear aligners", "One office, mid-renovation", "Free first consultation", "Payment plans on the site"],
+    signal: "New practice manager",
+  },
+  {
+    name: "Lakeline Smiles",
+    site: "lakelinesmiles.example",
+    city: "Austin, TX",
+    staff: "11 to 50 staff",
+    facts: ["General and children's dentistry", "One office in north Austin", "Hiring a hygienist", "Reviews on the home page"],
+    signal: "Hiring a hygienist",
+  },
+  {
+    name: "Sunbelt Family Dental",
+    site: "sunbeltfamilydental.example",
+    city: "San Antonio, TX",
+    staff: "1 to 10 staff",
+    facts: ["Family dentistry since 2009", "One office", "Works with an agency already", "Spanish spoken"],
+    signal: "No recent signals",
+  },
+];
+
+function CompaniesScene({ t, go, touch }: SceneProps) {
+  const [chosen, setChosen] = useState<number | null>(null);
+  const open = chosen ?? 0;
+  const c = COMPANIES[open];
+  const read = (i: number) => chosen !== null || t >= 1400 + i * 650;
+  return (
+    <div className={page}>
+      <PageHead title="Leads" sub="Find businesses that fit, learn about them from their websites, and track every deal." tabs={LEADS_TABS} active="Companies" go={go} />
+      <div className="grid min-h-0 flex-1 overflow-hidden rounded-t-card border border-b-0 border-line-2 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+        <div className="flex min-w-0 flex-col border-line max-lg:border-b lg:border-r">
+          <div className={`${paneLabel} justify-between`}>
+            <span>4 companies</span>
+            <span>Dental practices in Texas</span>
+          </div>
+          <ul>
+            {COMPANIES.map((x, i) => (
+              <li key={x.name} className="border-b border-line">
+                <button
+                  type="button"
+                  onClick={() => {
+                    touch();
+                    setChosen(i);
+                  }}
+                  className={`flex w-full items-center gap-3 px-4 py-3 text-left ${open === i ? "bg-lime-soft/70" : "hover:bg-hover"}`}
+                >
+                  <span className="grid size-7 shrink-0 place-items-center rounded-control border border-line-2 bg-white text-caption text-fg-2">{x.name[0]}</span>
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="truncate text-ui font-medium">{x.name}</span>
+                    <span className="truncate text-meta text-fg-3">
+                      {x.city} · {x.staff}
+                    </span>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+        <div key={c.name} className="flex min-w-0 flex-col max-lg:hidden">
+          <div className={paneLabel}>{c.site}</div>
+          <div className="flex flex-col gap-5 p-5">
+            <div className="flex items-center gap-3">
+              <span className="grid size-10 place-items-center rounded-card border border-line-2 bg-white text-ui font-medium">{c.name[0]}</span>
+              <span className="flex flex-col">
+                <span className="text-title font-semibold">{c.name}</span>
+                <span className="text-meta text-fg-3">
+                  {c.city} · {c.staff}
+                </span>
+              </span>
+            </div>
+            <div className="flex flex-col gap-2">
+              <span className="flex items-center gap-2 text-meta text-fg-3">
+                From their website
+                {!read(c.facts.length - 1) && <span className="text-sage">Reading {c.site}…</span>}
+              </span>
+              <ul className="flex flex-col gap-1.5">
+                {c.facts.map((f, i) =>
+                  read(i) ? (
+                    <li key={f} className="enter-rise flex items-center gap-2 text-ui">
+                      <IconCheck className="size-3.5 text-sage" /> {f}
+                    </li>
+                  ) : null,
+                )}
+              </ul>
+            </div>
+            {read(c.facts.length - 1) && (
+              <div className="enter-rise flex flex-col gap-2 border-t border-line pt-4">
+                <span className="text-meta text-fg-3">Latest signal</span>
+                <span className="flex items-center gap-2 text-ui">
+                  <IconIntent className="size-4 text-sage" /> {c.signal}
+                </span>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── Signals ──────────────────────────────────────────────────────────────────────────────────────────
+
+const SIGNALS: { kind: string; tone: Tone; company: string; text: string; when: string }[] = [
+  { kind: "New office", tone: "green", company: "Harbor View Dental", text: "Opened a second office in Pearland.", when: "2 days ago" },
+  { kind: "Hiring", tone: "blue", company: "Lakeline Smiles", text: "Hiring a dental hygienist. More chairs to fill soon.", when: "4 days ago" },
+  { kind: "Raised money", tone: "amber", company: "Bayou City Smiles", text: "Filed a Form D for a $2.5M raise.", when: "5 days ago" },
+  { kind: "New leader", tone: "grey", company: "Cedar Ridge Orthodontics", text: "Named a new practice manager.", when: "1 week ago" },
+];
+
+function SignalsScene({ t, go, touch }: SceneProps) {
+  const [added, setAdded] = useState<Record<string, boolean>>({});
+  return (
+    <div className={page}>
+      <PageHead title="Leads" sub="Find businesses that fit, learn about them from their websites, and track every deal." tabs={LEADS_TABS} active="Signals" go={go} />
+      <div className="flex gap-1.5 text-meta">
+        {["Signals", "Mentions", "Tenders"].map((x, i) => (
+          <span key={x} className={`inline-flex h-7 items-center rounded-control px-2.5 ${i === 0 ? "bg-surface-2 font-medium text-fg" : "text-fg-2"}`}>
+            {x}
+          </span>
+        ))}
+        <span className="ml-auto inline-flex h-7 items-center text-fg-3">For dental practices in Texas</span>
+      </div>
+      <ul className="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden">
+        {SIGNALS.map((s, i) => {
+          const at = 400 + i * 700;
+          if (t < at && Object.keys(added).length === 0) return null;
+          const isAdded = added[s.company] || (Object.keys(added).length === 0 && i === 0 && t >= 4200);
+          return (
+            <li key={s.company} className="enter-rise flex items-start gap-3 rounded-card border border-line-2 p-4">
+              <span className="mt-0.5 text-sage [&>svg]:size-4">
+                <IconIntent />
+              </span>
+              <span className="flex min-w-0 flex-1 flex-col gap-1">
+                <span className="flex flex-wrap items-center gap-2">
+                  <span className="text-ui font-medium">{s.company}</span>
+                  <Tag tone={s.tone}>{s.kind}</Tag>
+                  <span className="text-meta text-fg-3">{s.when}</span>
+                </span>
+                <span className="text-ui text-fg-2">{s.text}</span>
+              </span>
+              {isAdded ? (
+                <span className={`enter-rise ${btn} text-sage`}>
+                  <IconCheck className="size-3.5" /> In your leads
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    touch();
+                    setAdded((a) => ({ ...a, [s.company]: true, ...(Object.keys(a).length === 0 && t >= 4200 ? { [SIGNALS[0].company]: true } : {}) }));
+                  }}
+                  className={`${btn} border border-line-2 bg-white font-normal hover:bg-hover`}
+                >
+                  Add to leads
+                </button>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
+// ─── Mailboxes ────────────────────────────────────────────────────────────────────────────────────────
+
+const MAILBOXES: { address: string; kind: string; health: number; today: string; sent: string; inbox: string; replies: string }[] = [
+  { address: "maya@brightline.example", kind: "Gmail", health: 96, today: "38", sent: "412", inbox: "97%", replies: "31" },
+  { address: "jon@brightline.example", kind: "Outlook", health: 92, today: "35", sent: "388", inbox: "95%", replies: "24" },
+  { address: "hello@brightline.example", kind: "SMTP", health: 88, today: "12", sent: "140", inbox: "93%", replies: "9" },
+];
+
+function MailboxesScene({ t, go, touch }: SceneProps) {
+  const [paused, setPaused] = useState<Record<string, boolean>>({});
+  const grow = Math.min(1, Math.max(0, (t - 400) / 1600));
+  const mcols = "grid grid-cols-[minmax(0,2.4fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,0.9fr)] items-center gap-3 max-md:grid-cols-[minmax(0,1fr)_auto]";
+  return (
+    <div className={page}>
+      <PageHead title="Outreach" sub="Campaigns from your own mailboxes, and every reply in one place." tabs={OUTREACH_TABS} active="Mailboxes" go={go} />
+      <div className="min-h-0 flex-1 overflow-hidden rounded-t-card border border-b-0 border-line-2">
+        <div className={`${mcols} border-b border-line bg-surface-2 px-4 py-2 text-meta text-fg-3`}>
+          <span>Mailbox</span>
+          <span>Status</span>
+          <span className="max-md:hidden">Health</span>
+          <span className="max-md:hidden">Today</span>
+          <span className="max-md:hidden">Sent (14 days)</span>
+          <span className="max-md:hidden">Landed in inbox</span>
+          <span className="max-md:hidden">Replies</span>
+        </div>
+        {MAILBOXES.map((m) => {
+          const off = paused[m.address];
+          return (
+            <div key={m.address} className={`${mcols} border-b border-line px-4 py-3.5`}>
+              <span className="flex min-w-0 items-center gap-3">
+                <span className="grid size-7 shrink-0 place-items-center rounded-control bg-surface-2 text-fg-2 [&>svg]:size-3.5">
+                  <IconMail />
+                </span>
+                <span className="flex min-w-0 flex-col">
+                  <span className="truncate text-ui">{m.address}</span>
+                  <span className="text-meta text-fg-3">{m.kind} · Sends Tue to Thu, 9 AM to 4 PM</span>
+                </span>
+              </span>
+              <span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    touch();
+                    setPaused((p) => ({ ...p, [m.address]: !p[m.address] }));
+                  }}
+                  aria-label={`${off ? "Resume" : "Pause"} ${m.address}`}
+                  className="rounded-chip"
+                >
+                  <Tag tone={off ? "grey" : "green"}>{off ? "Paused" : "Sending"}</Tag>
+                </button>
+              </span>
+              <span className="flex items-center gap-2 max-md:hidden">
+                <span className="h-1.5 w-12 overflow-hidden rounded-full bg-line-2">
+                  <span className="block h-full rounded-full bg-leaf" style={{ width: `${m.health * grow}%` }} />
+                </span>
+                <span className="figure text-meta">{Math.round(m.health * grow)}</span>
+              </span>
+              <span className="figure text-meta max-md:hidden">{off ? "0" : m.today}</span>
+              <span className="figure text-meta max-md:hidden">{m.sent}</span>
+              <span className="figure text-meta max-md:hidden">{m.inbox}</span>
+              <span className="figure text-meta max-md:hidden">{m.replies}</span>
+            </div>
+          );
+        })}
+        {t >= 2400 && (
+          <p className="enter-rise flex items-center gap-1.5 px-4 py-3 text-meta text-fg-3">
+            <IconShieldCheck className="size-3.5 text-sage" /> Nothing is holding these mailboxes back. Click a status to pause or resume a mailbox.
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ─── My tasks ─────────────────────────────────────────────────────────────────────────────────────────
+
+const TASKS: { group: string; title: string; who: string; due: string; from?: string; at?: number }[] = [
+  { group: "Today", title: "Send Dana times for Thursday", who: "Dana Ruiz · Harbor View Dental", due: "Today", from: "From an Interested reply", at: 900 },
+  { group: "Today", title: "Call Alicia about the Round Rock office", who: "Alicia Grant · Pecan Street Dental", due: "Today" },
+  { group: "Upcoming", title: "Check in with Priya after her time off", who: "Priya Nair · Lakeline Smiles", due: "Mon" },
+  { group: "Upcoming", title: "Try Marcus again", who: "Marcus Bell · Cedar Ridge Orthodontics", due: "In 60 days", from: "From a Not now reply" },
+];
+
+function TasksScene({ t, go, touch }: SceneProps) {
+  const [done, setDone] = useState<Record<string, boolean>>({});
+  const autoDone = (title: string) => title === TASKS[1].title && t >= 3400;
+  const isDone = (title: string) => done[title] ?? autoDone(title);
+  return (
+    <div className={page}>
+      <PageHead title="My tasks" sub="Follow-ups from your replies and deals, in the order they're due." go={go} />
+      <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-hidden">
+        {["Today", "Upcoming"].map((g) => (
+          <div key={g} className="flex flex-col gap-2">
+            <span className="text-meta text-fg-3">{g}</span>
+            <ul className="flex flex-col overflow-hidden rounded-card border border-line-2">
+              {TASKS.filter((x) => x.group === g).map((x) => {
+                if (x.at !== undefined && t < x.at && done[x.title] === undefined) return null;
+                const d = isDone(x.title);
+                return (
+                  <li key={x.title} className="enter-rise border-b border-line last:border-b-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        touch();
+                        setDone((m) => ({ ...m, [x.title]: !d }));
+                      }}
+                      aria-pressed={d}
+                      className="flex w-full items-start gap-3 px-4 py-3 text-left hover:bg-hover"
+                    >
+                      <span
+                        className={`mt-0.5 grid size-4 shrink-0 place-items-center rounded-full border transition-colors ${d ? "border-leaf bg-leaf text-white" : "border-line-3 bg-white"}`}
+                      >
+                        {d && <IconCheck className="size-2.5" />}
+                      </span>
+                      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                        <span className={`text-ui ${d ? "text-fg-3 line-through" : "font-medium"}`}>{x.title}</span>
+                        <span className="truncate text-meta text-fg-3">{x.who}</span>
+                        {x.from && <span className="text-meta text-sage">{x.from}</span>}
+                      </span>
+                      <span className="shrink-0 text-meta text-fg-2">{x.due}</span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ))}
       </div>
     </div>
   );
