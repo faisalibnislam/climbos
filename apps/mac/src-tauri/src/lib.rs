@@ -65,6 +65,8 @@ pub mod native_models;
 pub mod query;
 pub mod ranks_auto;
 pub mod search;
+// Connect Claude: the local MCP server and its `climbOS mcp` bridge (G37).
+pub mod mcp;
 // --- end native-models slice ---
 
 /// The window's own page (the launch and sign-in screens), recorded at start: the window later shows the interface
@@ -385,6 +387,8 @@ pub fn run() {
                     api::jobs::start_app_runner();
                     // Common Crawl's link ranks: this Mac's own copy, fetched on its idle time (ranks_auto.rs).
                     ranks_auto::start(data.clone());
+                    // Connect Claude: the local MCP server on 127.0.0.1 (mcp/server.rs).
+                    mcp::server::start(data.clone());
                     native_models::start(app, data);
                 }),
                 None => eprintln!("climbOS has no data folder."),

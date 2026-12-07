@@ -493,6 +493,8 @@ fn register_all(r: &mut Router) {
     crate::data::routes::register(r);
     // --- native-models slice: /__climbos/models*, smart search and similar companies
     crate::native_models::register(r);
+    // --- Connect Claude (local-mcp): Settings and Admin › Connect Claude
+    crate::mcp::routes::register(r);
 }
 
 static ROUTER: OnceLock<Router> = OnceLock::new();

@@ -5,7 +5,7 @@
 // Relative, not "@/": next.config.ts imports this file, and its compiled config resolves "@/" from the wrong folder.
 import { BILLING_HIDDEN } from "./billing-hidden";
 
-export type SettingsTab = "profile" | "notifications" | "security" | "business" | "team" | "billing" | "connections" | "danger" | "mac";
+export type SettingsTab = "profile" | "notifications" | "security" | "business" | "team" | "billing" | "connections" | "danger" | "mac" | "claude";
 
 // Settings that belong to this Mac only (stored in its data folder, never synced): the desktop bundle only.
 const IN_MAC_APP = process.env.NEXT_PUBLIC_CLIMBOS_DESKTOP === "1";
@@ -32,7 +32,15 @@ export const SETTINGS_GROUPS: { label: string; tabs: { id: SettingsTab; label: s
     ],
   },
   ...(IN_MAC_APP
-    ? [{ label: "This Mac", tabs: [{ id: "mac" as const, label: "Background work", keywords: "background work pause speed performance priority ai clean-up cpu battery" }] }]
+    ? [
+        {
+          label: "This Mac",
+          tabs: [
+            { id: "mac" as const, label: "Background work", keywords: "background work pause speed performance priority ai clean-up cpu battery" },
+            { id: "claude" as const, label: "Connect Claude", keywords: "claude mcp ai assistant desktop code connection token integration" },
+          ],
+        },
+      ]
     : []),
 ];
 
