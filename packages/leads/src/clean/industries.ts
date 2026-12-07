@@ -296,3 +296,9 @@ export function standardIndustry(raw: string | null | undefined): Industry | nul
   if (!name) return null;
   return INDUSTRIES.find((i) => i.name === name) ?? null;
 }
+
+/** Short enough to be an industry name ("Dental clinics"), not a description ("Small businesses, products like websites…"). */
+export function looksLikeIndustry(raw: string): boolean {
+  const s = raw.replace(/\s+/g, " ").trim();
+  return !!s && s.length <= 40 && !/[,;.…]/.test(s) && s.split(" ").length <= 4;
+}

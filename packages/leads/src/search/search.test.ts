@@ -255,6 +255,11 @@ describe("each page's filters", () => {
     expect(applyToDirectory(f2, { text: "", chips: [], keywords: "" })).toEqual(panel);
   });
 
+  it("Find: removing a chip clears its filter even when the stored value has different spacing", () => {
+    const f = { company: { industries: { include: ["Dental clinics"] } }, smart: { text: "", chips: [{ f: "industry" as const, v: ["Dental clinics "], l: ["Dental  clinics"] }] } };
+    expect(removeFromDirectory(f, f.smart.chips[0]!).company?.industries).toBeUndefined();
+  });
+
   it("Find: a title expansion is an exact list of titles, saved without repeating them", () => {
     const tl: Chip = { id: "x", field: "title_like", values: ["Head of IT", "CIO"], labels: ["Head of IT", "CIO"], summary: "IT leadership", span: [0, 10], confidence: 0.9, source: "meaning" };
     const f = applyToDirectory({}, { text: "people who run IT", chips: [tl], keywords: "" });
