@@ -266,6 +266,30 @@ pub fn read_blocklist_answer(addresses: Option<&[String]>) -> &'static str {
     }
 }
 
+// ---------------------------------------------------------------- tracking CNAME (gap G10)
+
+/// Where a team's tracking subdomain must point: `OUTREACH_TRACKING_CNAME`, else the team relay's host
+/// (sync.climbos.app), which answers tracked links.
+pub fn tracking_cname_target(ctx: &TaskCtx) -> Option<String> {
+    if let Some(t) = ctx.env.get("OUTREACH_TRACKING_CNAME").map(|t| t.trim().to_lowercase()).filter(|t| !t.is_empty()) {
+        return Some(t);
+    }
+    let relay = crate::runtime::get()?.relay_url();
+    url::Url::parse(&relay).ok().filter(|u| u.scheme() == "https").and_then(|u| u.host_str().map(str::to_lowercase))
+}
+
+/// Whether `https://<host>/health` is the relay answering (the relay's `{ "ok": true }`).
+async fn tracking_host_answers(ctx: &TaskCtx, host: &str) -> bool {
+    if !is_domain(host) {
+        return false;
+    }
+    let req = crate::tasks::http::HttpRequest { method: "GET".into(), url: format!("https://{host}/health"), timeout_ms: 10_000, ..Default::default() };
+    match ctx.http.send(req).await {
+        Ok(res) if res.ok() => res.json().is_some_and(|j| j["ok"] == json!(true)),
+        _ => false,
+    }
+}
+
 // ---------------------------------------------------------------- a workspace's domains
 
 /// `checkWorkspaceDomains`: every check for one workspace's sending domains; owners hear about new failures.
@@ -303,12 +327,28 @@ pub async fn check_workspace_domains(ctx: &TaskCtx, r: &dyn Resolver, ws: &str, 
         let providers: Vec<String> = dm["providers"].as_array().map(|a| a.iter().filter_map(|p| p.as_str().map(String::from)).collect()).unwrap_or_default();
         let ours: Vec<String> = providers.iter().filter(|p| *p == "gmail" || *p == "outlook").cloned().collect();
         let tracking_host = text(dm, "tracking_host");
-        let target = ctx.env.get("OUTREACH_TRACKING_CNAME");
+        let target = tracking_cname_target(ctx);
         let tracking = match (&tracking_host, &target) {
             (Some(h), Some(t)) if !h.is_empty() => Some((h.as_str(), t.as_str())),
             _ => None,
         };
-        let checks = check_domain(r, &domain, &ours, tracking).await;
+        let mut checks = check_domain(r, &domain, &ours, tracking).await;
+        // A CNAME alone isn't enough: links only work once the relay answers on that host over https (its
+        // certificate is set up on the relay's side). Until then the check warns and links use the relay itself.
+        if let Some(host) = tracking_host.as_deref().filter(|h| !h.is_empty()) {
+            if let Some(c) = checks.iter_mut().find(|c| c["key"] == json!("tracking") && c["status"] == json!("pass")) {
+                if !tracking_host_answers(ctx, host).await {
+                    *c = check(
+                        "tracking",
+                        "Tracking domain",
+                        "warn",
+                        &format!("{host} points to climbOS but doesn't answer over https yet."),
+                        Some("Links use climbOS's own address until it does. This usually takes up to a day after the record is added."),
+                        None,
+                    );
+                }
+            }
+        }
         let summary: Map<String, Value> = checks.iter().map(|c| (c["key"].as_str().unwrap_or("").to_string(), c["status"].clone())).collect();
         // Google and Microsoft send from shared servers, so only domain lists say anything about this sender.
         let mut blocklists = Vec::new();

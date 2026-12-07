@@ -1,6 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { LIMITS, SITE_KEY, SiteQueueCore, corsHeaders, readBodyLimited, renderScript } from "./site";
 import { UnsubQueueCore } from "./unsubscribe";
+import { ClickQueueCore } from "./clicks";
 import { BudgetCore, type BudgetAction } from "./budget";
 
 // climbOS sync relay. Each team has one Durable Object holding its change
@@ -67,7 +68,11 @@ export default {
       const body = req.method === "POST" ? (await req.text()).slice(0, 4096) : "";
       return env.TEAMS.get(env.TEAMS.idFromName(unsub[1]!)).unsubscribe(req.method, unsub[2]!, body);
     }
-    const m = /^\/v1\/teams\/([a-f0-9]{12,64})\/(push|pull|prune|status|lease|unsubs|unsubs_ack|budget_reserve|budget_settle|budget_release|budget_caps|budget_status)$/.exec(url.pathname);
+    // Tracked links in the team's outreach email (clicks.ts): signed, checked here, queued for the sending Mac.
+    // The same path answers on a team's own tracking CNAME (track.example.com → this Worker).
+    const click = /^\/o\/([a-f0-9]{12,64})\/t\/c\/([A-Za-z0-9._-]{1,3100})$/.exec(url.pathname);
+    if (click) return env.TEAMS.get(env.TEAMS.idFromName(click[1]!)).click(req.method, click[2]!, req.headers.get("user-agent"));
+    const m = /^\/v1\/teams\/([a-f0-9]{12,64})\/(push|pull|prune|status|lease|unsubs|unsubs_ack|click_key|clicks|clicks_ack|budget_reserve|budget_settle|budget_release|budget_caps|budget_status)$/.exec(url.pathname);
     if (!m || req.method !== "POST") return json(404, { error: "Not found" });
     const token = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
     if (token.length < 32) return json(401, { error: "Missing team token" });
@@ -76,12 +81,18 @@ export default {
   },
 } satisfies ExportedHandler<Env>;
 
-type TeamAction = "push" | "pull" | "prune" | "status" | "lease" | "unsubs" | "unsubs_ack" | BudgetAction;
+type TeamAction = "push" | "pull" | "prune" | "status" | "lease" | "unsubs" | "unsubs_ack" | "click_key" | "clicks" | "clicks_ack" | BudgetAction;
 
 export class TeamLog extends DurableObject<Env> {
   private ready = false;
   private unsubs: UnsubQueueCore | null = null;
   private budgets: BudgetCore | null = null;
+  private clicks: ClickQueueCore | null = null;
+
+  private get c(): ClickQueueCore {
+    this.clicks ??= new ClickQueueCore(this.ctx.storage.sql as never);
+    return this.clicks;
+  }
 
   private get u(): UnsubQueueCore {
     this.unsubs ??= new UnsubQueueCore(this.ctx.storage.sql as never);
@@ -99,6 +110,14 @@ export class TeamLog extends DurableObject<Env> {
     this.init();
     const known = this.ctx.storage.sql.exec<{ value: string }>("select value from meta where key = 'token'").toArray().length > 0;
     return this.u.request(method, token, body, known);
+  }
+
+  /** A recipient's click on a tracked link: redirect (and queue) when signed with this team's click key. */
+  async click(method: string, token: string, userAgent: string | null): Promise<Response> {
+    this.init();
+    const known = this.ctx.storage.sql.exec<{ value: string }>("select value from meta where key = 'token'").toArray().length > 0;
+    if (!known) return this.c.request(method, "", userAgent);
+    return this.c.request(method, token, userAgent);
   }
 
   private init() {
@@ -128,6 +147,9 @@ export class TeamLog extends DurableObject<Env> {
 
     // The sending Mac pulls queued unsubscribes and acknowledges them once applied.
     if (action === "unsubs" || action === "unsubs_ack") return this.u.manage(action, input);
+
+    // Click tracking: a Mac registers the team's click key; the sending Mac pulls queued clicks and acknowledges them.
+    if (action === "click_key" || action === "clicks" || action === "clicks_ack") return this.c.manage(action, input);
 
     // Paid providers: reserve before a call, settle or release after (budget.ts). One request at a time here, so atomic.
     if (action.startsWith("budget_")) return this.b.manage(action as BudgetAction, input);

@@ -76,6 +76,7 @@ async function SettingsContent({ params }: { params: Promise<{ slug: string }> }
             sender_name: data?.sender_name ?? "",
             postal_address: data?.postal_address ?? "",
             time_zone: data?.time_zone ?? "",
+            booking_url: data?.booking_url ?? "",
           }}
           defaultSenderName={ws.name}
         />

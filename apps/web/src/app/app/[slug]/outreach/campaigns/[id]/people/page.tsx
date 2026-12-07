@@ -55,10 +55,19 @@ export default async function People({ params, searchParams }: Props) {
       .limit(500),
     supabase.from("lead_lists").select("id, name").eq("workspace_id", ws.id).order("name").limit(200),
     supabase.from("outreach_mailboxes").select("id, address").eq("workspace_id", ws.id),
+    // Clicks on tracked links (gap G10), newest first: per person, how many and when last.
+    supabase.from("outreach_clicks").select("item_id, url, clicked_at").eq("batch_id", id).eq("workspace_id", ws.id).order("clicked_at", { ascending: false }).limit(2000),
   ]);
   // A failed read goes to the error page, never to an empty state.
   for (const r of results) if (r && typeof r === "object" && "error" in r && r.error) throw new Error("Couldn't load this page. Try again.");
-  const [{ data: rows, count }, { data: lists }, { data: boxes }] = results;
+  const [{ data: rows, count }, { data: lists }, { data: boxes }, { data: clickRows }] = results;
+  const clicks = new Map<string, { n: number; last: string; url: string }>();
+  for (const c of (clickRows ?? []) as { item_id: string | null; url: string; clicked_at: string }[]) {
+    if (!c.item_id) continue;
+    const had = clicks.get(c.item_id);
+    if (had) had.n += 1;
+    else clicks.set(c.item_id, { n: 1, last: c.clicked_at, url: c.url });
+  }
   const items = (rows ?? []) as Item[];
   const mailbox = new Map(((boxes ?? []) as { id: string; address: string }[]).map((b) => [b.id, b.address]));
   const canEdit = editable(c.status, ws.role);
@@ -148,6 +157,7 @@ export default async function People({ params, searchParams }: Props) {
                       {i.away_until && (i.status === "queued" || i.status === "emailed") ? (
                         <p className="text-xs text-fg-2">Away until {formatDate(i.away_until, { timeZone: "UTC" })}</p>
                       ) : null}
+                      <ClickLine c={clicks.get(i.id)} />
                     </td>
                     <td className="hidden px-4 py-2 text-xs text-fg-2 lg:table-cell">{i.mailbox_id ? (mailbox.get(i.mailbox_id) ?? "–") : "–"}</td>
                     {canEdit ? <td className="px-4 py-2 text-right">{removable(i) ? <RemovePersonButton slug={slug} itemId={i.id} /> : null}</td> : null}
@@ -188,5 +198,22 @@ export default async function People({ params, searchParams }: Props) {
       </Card>
       {(count ?? 0) > items.length ? <p className="text-xs text-fg-2">Showing the first {items.length}.</p> : null}
     </div>
+  );
+}
+
+/** "Clicked 3 times, last 5 Dec · acme.com/pricing": a person's clicks on this campaign's tracked links. */
+function ClickLine({ c }: { c: { n: number; last: string; url: string } | undefined }) {
+  if (!c) return null;
+  let where = c.url;
+  try {
+    const u = new URL(c.url);
+    where = `${u.hostname.replace(/^www\./, "")}${u.pathname === "/" ? "" : u.pathname}`;
+  } catch {
+    // Shown as stored.
+  }
+  return (
+    <p className="max-w-[40ch] truncate text-xs text-fg-2">
+      {c.n === 1 ? "Clicked a link" : `Clicked ${c.n} times`}, last {formatDate(c.last)} · {where}
+    </p>
   );
 }

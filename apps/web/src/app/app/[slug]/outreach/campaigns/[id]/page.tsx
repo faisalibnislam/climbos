@@ -12,7 +12,8 @@ import { LaunchChecklist } from "./launch-checklist";
 export const metadata: Metadata = { title: "Campaign" };
 
 type Analytics = {
-  tracking: { opens: boolean; clicks: boolean };
+  /** Opens are no longer tracked (gap G10): `opens` is always false. */
+  tracking: { clicks: boolean };
   totals: {
     people: number;
     sent: number;
@@ -29,10 +30,9 @@ type Analytics = {
     /** Held because they or their company are marked Not a fit. */
     not_a_fit?: number;
     opportunities: number;
-    opened: number | null;
     clicked: number | null;
   };
-  steps: { step: number; variant: string; sent: number; replies: number; positive: number; opened: number | null; clicked: number | null }[];
+  steps: { step: number; variant: string; sent: number; replies: number; positive: number; clicked: number | null }[];
   mailboxes: { mailbox_id: string; address: string; sent: number; replies: number; bounced: number }[];
   daily: { day: string; sent: number; replies: number }[];
   winner: Record<string, { winner?: string | null } | undefined> | null;
@@ -70,7 +70,6 @@ export default async function Overview({ params }: { params: Promise<{ slug: str
 
   const funnel: { label: string; value: number | null; of?: number }[] = [
     { label: "Sent", value: t.sent },
-    ...(a!.tracking.opens ? [{ label: "Opened", value: t.opened, of: t.sent }] : []),
     ...(a!.tracking.clicks ? [{ label: "Clicked", value: t.clicked, of: t.sent }] : []),
     { label: "Replied", value: t.replies, of: t.contacted },
     { label: "Interested", value: t.positive, of: t.replies },
@@ -134,7 +133,7 @@ export default async function Overview({ params }: { params: Promise<{ slug: str
       <Card className="overflow-hidden">
         <h3 className="px-4 pb-2 pt-4 text-body font-semibold">By step and version</h3>
         <ResultsTable
-          head={["Step", "Version", "Sent", "Replies", "Interested", ...(a!.tracking.opens ? ["Opened"] : []), ...(a!.tracking.clicks ? ["Clicked"] : [])]}
+          head={["Step", "Version", "Sent", "Replies", "Interested", ...(a!.tracking.clicks ? ["Clicked"] : [])]}
           rows={a!.steps.map((s) => [
             `Step ${s.step + 1}`,
             <span key="v" className="flex items-center gap-1.5">
@@ -144,7 +143,6 @@ export default async function Overview({ params }: { params: Promise<{ slug: str
             fmt(s.sent),
             `${fmt(s.replies)} (${pct(s.replies, s.sent)})`,
             fmt(s.positive),
-            ...(a!.tracking.opens ? [fmt(s.opened)] : []),
             ...(a!.tracking.clicks ? [fmt(s.clicked)] : []),
           ])}
         />
