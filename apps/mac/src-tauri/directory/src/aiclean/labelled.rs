@@ -264,8 +264,26 @@ pub struct Neighbour {
     pub score: f64,
 }
 
+/// The dot product in f64, as vectors.ts sums it. Each f32 product is exact in f64; eight running sums instead of
+/// one let the compiler use NEON's two-lane f64 multiply-adds (one long chain of dependent adds can't be vectorised
+/// without changing the result), which only reorders the additions: at most ~5e-16 from the one-sum order. About 2.8x
+/// faster on an M5 Pro for e5's 384 numbers (6M dot products: 0.95 s → 0.33 s; 3.5x on a busy Mac), and `nearest`
+/// runs it against every labelled title for each new title the AI clean-up sees.
 pub fn dot(a: &[f32], b: &[f32]) -> f64 {
-    a.iter().zip(b).map(|(x, y)| *x as f64 * *y as f64).sum()
+    let n = a.len().min(b.len());
+    let (a, b) = (&a[..n], &b[..n]);
+    let mut s = [0f64; 8];
+    let ((ca, ra), (cb, rb)) = (a.as_chunks::<8>(), b.as_chunks::<8>());
+    for (x, y) in ca.iter().zip(cb) {
+        for ((acc, &x), &y) in s.iter_mut().zip(x).zip(y) {
+            *acc += x as f64 * y as f64;
+        }
+    }
+    let mut total = ((s[0] + s[4]) + (s[1] + s[5])) + ((s[2] + s[6]) + (s[3] + s[7]));
+    for (x, y) in ra.iter().zip(rb) {
+        total += *x as f64 * *y as f64;
+    }
+    total
 }
 
 /// The k nearest rows of `matrix` to `v`, best first (vectors.ts nearest(): an earlier row wins a tie).
@@ -282,4 +300,35 @@ pub fn nearest(v: &[f32], matrix: &[Vec<f32>], k: usize) -> Vec<Neighbour> {
         }
     }
     top
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dot_matches_the_one_sum_order() {
+        let mut seed = 7u32;
+        let mut r = || {
+            seed ^= seed << 13;
+            seed ^= seed >> 17;
+            seed ^= seed << 5;
+            seed as f32 / u32::MAX as f32 - 0.5
+        };
+        for n in [0, 1, 7, 8, 9, 383, 384, 385] {
+            let a: Vec<f32> = (0..n).map(|_| r()).collect();
+            let b: Vec<f32> = (0..n).map(|_| r()).collect();
+            let plain: f64 = a.iter().zip(&b).map(|(x, y)| *x as f64 * *y as f64).sum();
+            assert!((dot(&a, &b) - plain).abs() < 1e-12, "n={n}");
+        }
+        // Different lengths: the shorter one counts, as zip did.
+        assert_eq!(dot(&[1.0, 2.0, 3.0], &[1.0, 1.0]), 3.0);
+    }
+
+    #[test]
+    fn nearest_keeps_the_earlier_row_on_a_tie() {
+        let m = vec![vec![1.0, 0.0], vec![1.0, 0.0], vec![0.0, 1.0]];
+        let top = nearest(&[1.0, 0.0], &m, 2);
+        assert_eq!(top.iter().map(|n| n.index).collect::<Vec<_>>(), vec![0, 1]);
+    }
 }

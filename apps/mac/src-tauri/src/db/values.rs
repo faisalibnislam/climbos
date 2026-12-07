@@ -162,7 +162,6 @@ fn date_value(ms: i64) -> Value {
 }
 
 /// The Mac's UTC offset, in seconds, for a wall-clock time (what `new Date("YYYY-MM-DD hh:mm:ss")` assumes).
-#[cfg(unix)]
 fn local_offset_secs(wall_unix_secs: i64) -> i64 {
     // SAFETY: localtime_r and mktime only read and fill the tm we own; TZ is the process's own.
     unsafe {
@@ -178,10 +177,6 @@ fn local_offset_secs(wall_unix_secs: i64) -> i64 {
         }
         (wall_unix_secs - local as i64) as i64
     }
-}
-#[cfg(not(unix))]
-fn local_offset_secs(_: i64) -> i64 {
-    0
 }
 
 fn numeric_text(b: &[u8]) -> Result<String, BoxError> {

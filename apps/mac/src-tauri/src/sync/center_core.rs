@@ -400,7 +400,6 @@ impl PauseChoice {
 }
 
 /// Tomorrow at 8 AM on this Mac's clock, in Unix ms.
-#[cfg(unix)]
 fn tomorrow_at_8(now: u64) -> u64 {
     let secs = (now / 1000) as libc::time_t;
     // SAFETY: localtime_r fills `tm` from `secs`; mktime reads it back, normalising the day past the month's end.
@@ -414,11 +413,6 @@ fn tomorrow_at_8(now: u64) -> u64 {
         tm.tm_isdst = -1;
         (libc::mktime(&mut tm) as u64) * 1000
     }
-}
-
-#[cfg(not(unix))]
-fn tomorrow_at_8(now: u64) -> u64 {
-    (now / 86_400_000 + 1) * 86_400_000 + 8 * 3_600_000
 }
 
 /// When a pause ends: in an hour, tomorrow at 8 AM (this Mac's time), or None (until someone resumes it).

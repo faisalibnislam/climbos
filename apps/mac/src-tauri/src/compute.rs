@@ -335,19 +335,12 @@ fn step(source: &dyn Source, st: &mut State, now: Instant) -> Option<(bool, Vec<
 }
 
 fn thread_cpu_ns() -> u64 {
-    #[cfg(unix)]
-    {
-        // SAFETY: clock_gettime fills the timespec it is given.
-        let mut ts: libc::timespec = unsafe { std::mem::zeroed() };
-        if unsafe { libc::clock_gettime(libc::CLOCK_THREAD_CPUTIME_ID, &mut ts) } == 0 {
-            return ts.tv_sec as u64 * 1_000_000_000 + ts.tv_nsec as u64;
-        }
-        0
+    // SAFETY: clock_gettime fills the timespec it is given.
+    let mut ts: libc::timespec = unsafe { std::mem::zeroed() };
+    if unsafe { libc::clock_gettime(libc::CLOCK_THREAD_CPUTIME_ID, &mut ts) } == 0 {
+        return ts.tv_sec as u64 * 1_000_000_000 + ts.tv_nsec as u64;
     }
-    #[cfg(not(unix))]
-    {
-        0
-    }
+    0
 }
 
 impl Monitor {
@@ -506,22 +499,14 @@ fn port25_cached(run: bool) -> Option<Port25> {
 
 /// Bytes free for this user on the volume holding `path`.
 pub fn free_disk(path: &std::path::Path) -> Option<u64> {
-    #[cfg(unix)]
-    {
-        use std::os::unix::ffi::OsStrExt;
-        let c = std::ffi::CString::new(path.as_os_str().as_bytes()).ok()?;
-        // SAFETY: statvfs fills the struct it is given; the path is NUL-terminated.
-        let mut s: libc::statvfs = unsafe { std::mem::zeroed() };
-        if unsafe { libc::statvfs(c.as_ptr(), &mut s) } != 0 {
-            return None;
-        }
-        Some(s.f_bavail as u64 * s.f_frsize as u64)
+    use std::os::unix::ffi::OsStrExt;
+    let c = std::ffi::CString::new(path.as_os_str().as_bytes()).ok()?;
+    // SAFETY: statvfs fills the struct it is given; the path is NUL-terminated.
+    let mut s: libc::statvfs = unsafe { std::mem::zeroed() };
+    if unsafe { libc::statvfs(c.as_ptr(), &mut s) } != 0 {
+        return None;
     }
-    #[cfg(not(unix))]
-    {
-        let _ = path;
-        None
-    }
+    Some(s.f_bavail as u64 * s.f_frsize as u64)
 }
 
 // ------------------------------------------------------------------------------------------------ commands

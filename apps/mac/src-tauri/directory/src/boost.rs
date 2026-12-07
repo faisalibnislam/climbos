@@ -64,17 +64,13 @@ pub fn total_memory() -> u64 {
         }
         0
     }
-    #[cfg(all(unix, not(target_os = "macos")))]
+    #[cfg(not(target_os = "macos"))]
     unsafe {
         let pages = libc::sysconf(libc::_SC_PHYS_PAGES);
         let size = libc::sysconf(libc::_SC_PAGESIZE);
         if pages > 0 && size > 0 {
             return pages as u64 * size as u64;
         }
-        0
-    }
-    #[cfg(not(unix))]
-    {
         0
     }
 }

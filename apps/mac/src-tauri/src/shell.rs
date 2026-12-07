@@ -23,14 +23,12 @@ static SIGNED_OUT: AtomicBool = AtomicBool::new(false);
 
 /// Where the window's own page lives: the address the webview reports at start
 /// when it is an app page, else the dev server (development), else the
-/// bundled page's address on this platform.
+/// bundled page (tauri://localhost).
 fn launch_url(reported: Option<Url>, dev_url: Option<Url>, is_dev: bool) -> Url {
     reported
         .filter(|u| matches!(u.scheme(), "tauri" | "http" | "https"))
         .or(if is_dev { dev_url } else { None })
-        .unwrap_or_else(|| {
-            Url::parse(if cfg!(windows) { "http://tauri.localhost" } else { "tauri://localhost" }).expect("a valid address")
-        })
+        .unwrap_or_else(|| Url::parse("tauri://localhost").expect("a valid address"))
 }
 
 /// Whether the window must be sent back to its own page: only while signed
@@ -197,7 +195,7 @@ fn engine_restart(app: AppHandle, webview: tauri::Webview) -> Result<(), String>
 }
 
 /// The data folder: CLIMBOS_DATA_DIR when set (release launch checks run on a scratch folder), else the app's
-/// (macOS: ~/Library/Application Support/app.climbos.climbOS; Windows: %APPDATA%\app.climbos.climbOS).
+/// (~/Library/Application Support/app.climbos.climbOS).
 fn data_dir(app: &AppHandle) -> Option<PathBuf> {
     match std::env::var_os("CLIMBOS_DATA_DIR") {
         Some(dir) if !dir.is_empty() => Some(PathBuf::from(dir)),
@@ -224,8 +222,7 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_http::init())
-        // Start at login: off until someone turns it on (nothing here enables it). macOS uses a LaunchAgent;
-        // Windows a Run registry entry (the launcher argument is ignored there).
+        // Start at login: off until someone turns it on (nothing here enables it), as a LaunchAgent.
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, None))
         // Updates (updates.rs, stage 5): driven from Rust only; no window has an updater permission.
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -383,7 +380,7 @@ mod tests {
 
     #[test]
     fn launch_page_is_the_reported_app_page_or_the_bundled_one() {
-        let bundled = if cfg!(windows) { "http://tauri.localhost/" } else { "tauri://localhost" };
+        let bundled = "tauri://localhost";
         assert_eq!(launch_url(Some(url("tauri://localhost")), None, false), url("tauri://localhost"));
         assert_eq!(launch_url(Some(url("about:blank")), None, false), url(bundled));
         assert_eq!(launch_url(None, Some(url("http://127.0.0.1:1420")), false), url(bundled));
