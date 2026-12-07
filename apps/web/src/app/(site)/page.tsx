@@ -51,7 +51,7 @@ export default function Home() {
         className="relative isolate bg-[linear-gradient(180deg,var(--lime-ink)_0%,var(--pine)_34%,#5f7f3a_54%,var(--leaf)_68%,var(--lime)_80%,#fff_96%)]"
       >
         <HeroFragments />
-        <div className={`${wrap} flex flex-col gap-8 pb-56 pt-6 sm:pt-10 lg:pb-72 lg:pt-12`}>
+        <div className={`${wrap} flex flex-col gap-8 pb-80 pt-6 sm:pt-10 lg:pb-[28rem] lg:pt-12`}>
           <HeroHeadline id="hero-title" />
           <div className="flex flex-wrap items-center gap-2">
             <a href="#demo" className="inline-flex h-10 items-center rounded-control bg-white px-4 text-ui font-medium text-lime-ink hover:bg-white/90 active:scale-[0.97]">
