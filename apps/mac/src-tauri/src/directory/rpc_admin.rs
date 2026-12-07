@@ -12,13 +12,13 @@ use serde_json::{json, Map, Value};
 
 use climbos_directory::engine::Param;
 use climbos_directory::local::keys::{normalise_key_sql, INDEXES};
-use climbos_directory::local::model::{COMPANY_FIELDS, DEFAULT_TRUST, MERGE_FIELDS};
+use climbos_directory::local::model::{age_years, aged_trust, COMPANY_FIELDS, DEFAULT_TRUST, MERGE_FIELDS, TRUST_HALF_LIFE_YEARS};
 use climbos_directory::local::sql::lit;
 
 use super::disk::{dataset_weights, measure_backups, measure_disk, JobInfo, MeasureOptions};
 use super::edit_values::clean_value;
 use super::linkedin_review::linked_in_decide;
-use super::merged::ChangeInput;
+use super::merged::{ChangeInput, DatasetDay};
 use super::remove_empty::{datasets_with_people, remove_empty_dataset, remove_failed_imports, Reason, RemoveDeps, RemoveOptions};
 use super::rpc::{as_caller, as_checker, can_edit, duck_rows, require_member, jnum, js_num, js_str, opt_str, require_admin, route, safe_int, str_arg, uuid_arg, CallerTx};
 use super::types::{Caller, RpcError, RpcResult};
@@ -351,17 +351,32 @@ fn trust(d: &Arc<LocalDirectory>, _a: &Value, caller: &Caller) -> RpcResult {
     let datasets = d.pg.query("select id::text, name from public.directory_datasets where status = 'ready' order by created_at", &[])?;
     let rebuild_job = d.pg.value("select id::text from public.directory_jobs where kind = 'directory_rebuild' and status in ('queued', 'running') order by created_at desc limit 1", &[], "id")?;
     let mut sources: Vec<Value> = DEFAULT_TRUST.iter().map(|(s, t)| json!({ "source": s, "label": s, "trust": saved.get(*s).map(|v| jnum(*v)).unwrap_or(json!(t)) })).collect();
+    // Each dataset's trust after its age (G19): halved for every 3 years between its "Data as of" day (else its import
+    // day) and the day the Directory was last rebuilt.
+    let age_day = m.age_day();
+    let days: HashMap<String, DatasetDay> = m.dataset_days().into_iter().map(|d| (d.id.clone(), d)).collect();
     for ds in &datasets {
         let id = js_str(ds.get("id"));
         let key = format!("ds:{id}");
-        let t = saved.get(&key).or(saved.get("dataset")).map(|v| jnum(*v)).unwrap_or(json!(default_trust("dataset").unwrap_or(50)));
-        sources.push(json!({ "source": key, "label": ds.get("name"), "trust": t }));
+        let base = saved.get(&key).or(saved.get("dataset")).copied().unwrap_or(default_trust("dataset").unwrap_or(50) as f64);
+        let d = days.get(&id);
+        let day = d.and_then(|d| d.day()).map(str::to_string);
+        let age = day.as_deref().and_then(|x| age_years(x, &age_day));
+        sources.push(json!({
+            "source": key, "label": ds.get("name"), "trust": jnum(base),
+            "effective": jnum(aged_trust(base, day.as_deref(), &age_day)),
+            "day": day, "day_set": d.is_some_and(|d| d.as_of.is_some()),
+            "age_years": age.map(|a| (a * 10.0).round() / 10.0),
+        }));
     }
     Ok(json!({
         "defaults": DEFAULT_TRUST.iter().map(|(s, t)| (s.to_string(), json!(t))).collect::<Map<_, _>>(),
         "saved": saved_json,
         // Admin › Directory › Settings: Rebuild is its own action, so it says when there's something to rebuild.
         "pending": m.rebuild_pending(),
+        // The day dataset ages are counted to, and the rule.
+        "age_day": age_day,
+        "half_life_years": TRUST_HALF_LIFE_YEARS,
         "rebuild_job": rebuild_job,
         "sources": sources,
     }))
@@ -514,6 +529,13 @@ fn dataset_as_of(d: &Arc<LocalDirectory>, a: &Value, caller: &Caller) -> RpcResu
     })?;
     // "Data newer than" reads the dates when a search runs: answers kept from before are stale.
     super::search::clear_search_cache();
+    // Trust halves with a dataset's age: new merges use the new day at once; everyone else at the next rebuild, which
+    // Admin › Directory now says is due.
+    let mut out = out;
+    if out["changed"] == json!(true) {
+        d.model.load_trust()?;
+        out["rebuild_due"] = json!(d.model.rebuild_pending().trust_changed);
+    }
     Ok(out)
 }
 

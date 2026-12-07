@@ -270,18 +270,21 @@ pub fn company_source_rows(companies_root: &Path) -> f64 {
 //
 // rebuild-state.json beside the directory: the trust ranking the stored records were last merged with, and files of
 // person ids whose rows changed since (rebuild-dirty/*.parquet: each import's new and touched people, each batch of
-// changes). An incremental rebuild re-merges just those people (only their blocks' rows), as deltas.
+// changes). An incremental rebuild re-merges just those people (only their blocks' rows), as deltas. Also the day
+// datasets' ages were counted from (age_day, "YYYY-MM-DD"): merges between rebuilds age datasets to that day too.
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct RebuildState {
     pub trust: Option<String>,
     pub dirty: Vec<String>,
     pub seq: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub age_day: Option<String>,
 }
 
 impl Default for RebuildState {
     fn default() -> Self {
-        RebuildState { trust: None, dirty: vec![], seq: 1 }
+        RebuildState { trust: None, dirty: vec![], seq: 1, age_day: None }
     }
 }
 
@@ -306,6 +309,7 @@ pub fn rebuild_state(root: &Path) -> RebuildState {
         },
         dirty: v.get("dirty").and_then(Value::as_array).map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect()).unwrap_or(d.dirty),
         seq: v.get("seq").and_then(Value::as_i64).unwrap_or(d.seq),
+        age_day: v.get("age_day").and_then(Value::as_str).map(str::to_string),
     }
 }
 
@@ -316,10 +320,11 @@ pub fn save_rebuild_state(root: &Path, st: &RebuildState) -> Result<(), String> 
     std::fs::rename(&tmp, &f).map_err(|e| e.to_string())
 }
 
-/// After a full rebuild or a first import: everything is merged with today's ranking (`trust_key`), nothing is dirty.
-pub fn reset_rebuild_state(root: &Path, trust_key: &str) -> Result<(), String> {
+/// After a full rebuild or a first import: everything is merged with today's ranking (`trust_key`), datasets aged to
+/// `age_day`, nothing is dirty.
+pub fn reset_rebuild_state(root: &Path, trust_key: &str, age_day: Option<&str>) -> Result<(), String> {
     let _ = std::fs::remove_dir_all(dirty_dir(root));
-    save_rebuild_state(root, &RebuildState { trust: Some(trust_key.to_string()), dirty: vec![], seq: 1 })
+    save_rebuild_state(root, &RebuildState { trust: Some(trust_key.to_string()), dirty: vec![], seq: 1, age_day: age_day.map(str::to_string) })
 }
 
 /// Notes these people (a relation with column id) as changed since the last rebuild.
@@ -335,7 +340,7 @@ pub fn mark_dirty(c: &DuckConn, root: &Path, ids: &str, trust_key: &str) -> Resu
     // A first rebuild state: the records as they are now were merged with today's ranking.
     let mut dirty = st.dirty;
     dirty.push(rel);
-    save_rebuild_state(root, &RebuildState { trust: Some(st.trust.unwrap_or_else(|| trust_key.to_string())), dirty, seq: st.seq + 1 })
+    save_rebuild_state(root, &RebuildState { trust: Some(st.trust.unwrap_or_else(|| trust_key.to_string())), dirty, seq: st.seq + 1, age_day: st.age_day })
 }
 
 /// The trust ranking as a stable string (what the stored records were merged with): JSON of [source, trust] pairs
@@ -356,13 +361,26 @@ pub fn trust_key(trust: &[(String, f64)]) -> String {
 /// Whether two trust keys say the same ranking, whatever order their sources were written in (the TypeScript sorted
 /// them with localeCompare, which orders punctuation differently).
 pub fn same_trust(a: &str, b: &str) -> bool {
-    let parse = |s: &str| -> Option<Vec<(String, String)>> {
-        let v: Value = serde_json::from_str(s).ok()?;
-        let mut out: Vec<(String, String)> =
-            v.as_array()?.iter().filter_map(|p| Some((p.get(0)?.as_str()?.to_string(), p.get(1).map(|x| x.to_string()).unwrap_or_default()))).collect();
-        out.sort();
-        Some(out)
-    };
-    a == b || matches!((parse(a), parse(b)), (Some(x), Some(y)) if x == y)
+    a == b || matches!((trust_pairs(a), trust_pairs(b)), (Some(x), Some(y)) if x == y)
+}
+
+/// A trust key's (source, value) pairs, sorted.
+fn trust_pairs(s: &str) -> Option<Vec<(String, String)>> {
+    let v: Value = serde_json::from_str(s).ok()?;
+    let mut out: Vec<(String, String)> =
+        v.as_array()?.iter().filter_map(|p| Some((p.get(0)?.as_str()?.to_string(), p.get(1).map(|x| x.to_string()).unwrap_or_default()))).collect();
+    out.sort();
+    Some(out)
+}
+
+/// Prefix of a trust key's entries for a dataset's "Data as of" day ("asof:ds:<id>", the day as YYYYMMDD).
+pub const AS_OF_KEY: &str = "asof:";
+/// The trust key entry that says records were merged with trust by age (its half-life in years).
+pub const AGE_RULE_KEY: &str = "age:half_life_years";
+
+/// Whether two trust keys have the same "Data as of" days (or one predates trust by age).
+pub fn same_as_of(a: &str, b: &str) -> bool {
+    let dates = |s: &str| trust_pairs(s).map(|p| p.into_iter().filter(|(k, _)| k.starts_with(AS_OF_KEY) || k == AGE_RULE_KEY).collect::<Vec<_>>());
+    a == b || matches!((dates(a), dates(b)), (Some(x), Some(y)) if x == y)
 }
 

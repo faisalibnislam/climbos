@@ -170,6 +170,66 @@ pub fn trust_of(source: &str, trust: &Trust) -> f64 {
     default_trust(source).unwrap_or(OTHER_TRUST) as f64
 }
 
+// ---------------------------------------------------------------------------------------------------- trust by age
+//
+// The owner's rule (G19, 2026-12-07): a dataset's trust halves every 3 years of its age. Age is the years between the
+// dataset's "Data as of" day (else its import day) and a reference day fixed when the Directory was last rebuilt, so
+// merged records don't change from one day to the next; the next rebuild moves the reference day to that day.
+
+/// Years for a dataset's trust to halve.
+pub const TRUST_HALF_LIFE_YEARS: f64 = 3.0;
+
+/// Days since 1970-01-01 of a "YYYY-MM-DD" day (anything after the day, like a time, is ignored); None when it isn't one.
+pub fn day_number(day: &str) -> Option<i64> {
+    let d = day.get(..10)?;
+    let b = d.as_bytes();
+    if b[4] != b'-' || b[7] != b'-' {
+        return None;
+    }
+    let (y, m, dd): (i64, i64, i64) = (d[..4].parse().ok()?, d[5..7].parse().ok()?, d[8..10].parse().ok()?);
+    if !(1..=12).contains(&m) || !(1..=31).contains(&dd) {
+        return None;
+    }
+    // days_from_civil (H. Hinnant), proleptic Gregorian.
+    let y = if m <= 2 { y - 1 } else { y };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let doy = (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5 + dd - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    Some(era * 146_097 + doe - 719_468)
+}
+
+/// A dataset's age in years on `today` (0 for a day after it).
+pub fn age_years(day: &str, today: &str) -> Option<f64> {
+    Some(((day_number(today)? - day_number(day)?).max(0)) as f64 / 365.2425)
+}
+
+/// What a dataset's trust is multiplied by at `age` years: 0.5^(age / 3).
+pub fn age_factor(age: f64) -> f64 {
+    0.5f64.powf(age.max(0.0) / TRUST_HALF_LIFE_YEARS)
+}
+
+/// A dataset's trust after its age: rounded to 3 decimals so the ranking (and its key) is the same on every Mac.
+pub fn aged_trust(base: f64, day: Option<&str>, today: &str) -> f64 {
+    match day.and_then(|d| age_years(d, today)) {
+        Some(age) => (base * age_factor(age) * 1000.0).round() / 1000.0,
+        None => base,
+    }
+}
+
+/// The trust the merge ranks with: the owner's ranking plus, for each dataset (id, its "Data as of" day else its import
+/// day), its own trust (its number, else the datasets' default) after its age on `today`. A dataset without a day keeps
+/// its trust.
+pub fn effective_trust(base: &Trust, datasets: &[(String, Option<String>)], today: &str) -> Trust {
+    let mut out = base.clone();
+    for (id, day) in datasets {
+        let key = dataset_source(id);
+        let t = trust_of(&key, base);
+        out.push((key, aged_trust(t, day.as_deref(), today)));
+    }
+    out
+}
+
 /// weak_co_name() in Rust: a company name that says nothing more than its domain (the domain itself, another lowercase
 /// domain, or the domain's first label in lowercase). Never true without both.
 pub fn weak_company_name(name: Option<&str>, domain: Option<&str>) -> bool {
@@ -195,8 +255,9 @@ pub fn weak_company_name(name: Option<&str>, domain: Option<&str>) -> bool {
     domainish.is_match(n) || alnum(n) == alnum(d.split('.').next().unwrap_or(""))
 }
 
-fn round(v: f64) -> i64 {
-    (v + 0.5).floor() as i64
+/// A trust as the ranking macros hold it: thousandths, so an aged trust (28.347) keeps its order.
+fn milli(v: f64) -> i64 {
+    (v * 1000.0 + 0.5).floor() as i64
 }
 
 /// The SQL macros that rank tokens, with the trust ranking baked in. Macros live in the DuckDB instance's catalog, so
@@ -214,7 +275,7 @@ pub fn rank_macros(trust: &Trust, free_mail: &[String]) -> String {
     let cases = all
         .iter()
         .filter(|(k, _)| k != "dataset" && k != "from_email" && k != "from_geo")
-        .map(|(k, v)| format!("when {} then {}", lit(k), round(*v)))
+        .map(|(k, v)| format!("when {} then {}", lit(k), milli(*v)))
         .collect::<Vec<_>>()
         .join(" ");
     let free = if free_mail.is_empty() { "''".to_string() } else { free_mail.iter().map(|d| lit(d)).collect::<Vec<_>>().join(", ") };
@@ -223,10 +284,10 @@ pub fn rank_macros(trust: &Trust, free_mail: &[String]) -> String {
         .replace("@NICK_VALUES@", NICK_VALUES_SQL)
         .replace("@NICK_KEYS@", NICK_KEYS_SQL)
         .replace("@CASES@", &cases)
-        .replace("@FROM_EMAIL@", &round(get("from_email").unwrap_or(20.0)).to_string())
-        .replace("@FROM_GEO@", &round(get("from_geo").unwrap_or(25.0)).to_string())
-        .replace("@DATASET@", &round(get("dataset").unwrap_or(50.0)).to_string())
-        .replace("@OTHER@", &OTHER_TRUST.to_string())
+        .replace("@FROM_EMAIL@", &milli(get("from_email").unwrap_or(20.0)).to_string())
+        .replace("@FROM_GEO@", &milli(get("from_geo").unwrap_or(25.0)).to_string())
+        .replace("@DATASET@", &milli(get("dataset").unwrap_or(50.0)).to_string())
+        .replace("@OTHER@", &milli(OTHER_TRUST as f64).to_string())
         .replace("@FREE@", &free)
         + &super::matching::match_macros()
 }
@@ -284,7 +345,9 @@ create or replace macro trust_of(s) as case s @CASES@ else (case when starts_wit
 create or replace macro free_mail_domain(d) as list_contains([@FREE@], d);
 -- A token's rank as one HUGEINT (verified, then trust, then time, then the earlier row): arg_max with a plain
 -- number keeps small fixed-size state per group, where a struct key costs a heap allocation per field and group.
-create or replace macro tok_rank(tok, o) as (((case when split_part(tok, '|', 3) = '1' then 1024 else 0 end + trust_of(split_part(tok, '|', 1)))::hugeint * 4398046511104::hugeint
+-- Trust is in thousandths (0-999,000; aged dataset trust keeps its decimals), so verified adds 1,024,000: at most
+-- 2^21 * 2^42 * 2^51 = 2^114, inside HUGEINT.
+create or replace macro tok_rank(tok, o) as (((case when split_part(tok, '|', 3) = '1' then 1024000 else 0 end + trust_of(split_part(tok, '|', 1)))::hugeint * 4398046511104::hugeint
   + least(greatest(coalesce(try_cast(split_part(tok, '|', 2) as bigint), 0), 0), 4398046511103)::hugeint) * 2251799813685248::hugeint
   + (2251799813685247 + greatest(o, -2251799813685247))::hugeint);
 -- A field's token from sparse provenance: its own, else the record's common one (src_tok) when it has a value.
@@ -638,9 +701,9 @@ mod tests {
         assert_eq!(trust_of("edit", &t), 90.0);
         assert_eq!(trust_of("nobody", &t), 30.0);
         let m = rank_macros(&t, &["gmail.com".into()]);
-        assert!(m.contains("when 'edit' then 90"));
-        assert!(m.contains("when 'ds:x' then 70"));
-        assert!(m.contains("starts_with(s, 'ds:') then 51"));
+        assert!(m.contains("when 'edit' then 90000"));
+        assert!(m.contains("when 'ds:x' then 70000"));
+        assert!(m.contains("starts_with(s, 'ds:') then 51000"));
         assert!(m.contains("list_contains(['gmail.com'], d)"));
         assert!(!m.contains('@') || !m.contains("@CASES@"));
     }

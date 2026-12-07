@@ -407,3 +407,46 @@ fn data_as_of_dates_age_people_and_filter_find() {
     assert_eq!(names(json!({ "person": { "dataNewerThan": "2020-01-01" } })), vec!["Ann Old", "Bo New", "Cy Both"]);
     let _ = new;
 }
+
+#[test]
+fn data_as_of_days_age_trust_at_the_next_rebuild() {
+    use super::super::merged::{today_day, RebuildOptions};
+    let Some((e, _g)) = env("trust-age") else { return };
+    // The 2024 list first, the 2018 file after: without ages the later import's title wins.
+    let new = e.import("Fresh 2024", &[person("cy@both.io", json!({ "full_name": "Cy Both", "title": "VP Sales", "country": "US" }))]);
+    let old = e.import("Apollo 2018", &[person("cy@both.io", json!({ "full_name": "Cy Both", "title": "Sales Manager", "country": "US" }))]);
+    let title = || e.q("select title from $people where email = 'cy@both.io'")[0]["title"].clone();
+    assert_eq!(title(), json!("Sales Manager"));
+    let quick = RebuildOptions { on_progress: &|_, _, _| {}, should_stop: None, every: None, full: false };
+    e.dir.model.rebuild(&quick).unwrap();
+    let t = e.ok("climbos_directory_trust", json!({}));
+    assert_eq!(t["pending"]["trust_changed"], json!(false));
+    assert_eq!(t["age_day"], json!(today_day()));
+    // Imported today and no "Data as of" day: the import day, so no decay yet.
+    let src = |t: &Value, id: &str| t["sources"].as_array().unwrap().iter().find(|s| s["source"] == json!(format!("ds:{id}"))).unwrap().clone();
+    assert_eq!((src(&t, &old)["trust"].clone(), src(&t, &old)["effective"].clone(), src(&t, &old)["day_set"].clone()), (json!(50), json!(50), json!(false)));
+    // Dating the files says a rebuild is due; nothing re-ranks until then.
+    assert_eq!(e.ok("climbos_directory_dataset_as_of", json!({ "dataset_id": new, "as_of": "2024-06-01" }))["rebuild_due"], json!(true));
+    e.ok("climbos_directory_dataset_as_of", json!({ "dataset_id": old, "as_of": "2018-06-01" }));
+    let t = e.ok("climbos_directory_trust", json!({}));
+    assert_eq!((t["pending"]["trust_changed"].clone(), t["pending"]["as_of_changed"].clone()), (json!(true), json!(true)));
+    let (o, n) = (src(&t, &old), src(&t, &new));
+    assert_eq!((o["trust"].clone(), o["day"].clone(), o["day_set"].clone()), (json!(50), json!("2018-06-01"), json!(true)));
+    assert!(o["effective"].as_f64().unwrap() < n["effective"].as_f64().unwrap() && n["effective"].as_f64().unwrap() < 50.0, "{o} {n}");
+    assert!(o["age_years"].as_f64().unwrap() > 8.0);
+    assert_eq!(title(), json!("Sales Manager"));
+    // The rebuild applies it: the 2024 title wins, and nothing is due any more.
+    e.dir.model.rebuild(&quick).unwrap();
+    assert_eq!(title(), json!("VP Sales"));
+    let t = e.ok("climbos_directory_trust", json!({}));
+    assert_eq!((t["pending"]["trust_changed"].clone(), t["pending"]["as_of_changed"].clone()), (json!(false), json!(false)));
+    // A much more trusted old file still wins after the next rebuild (400 in 2018 is about 55 now).
+    e.ok("climbos_directory_save_trust", json!({ "trust": { format!("ds:{old}"): 400 }, "rebuild": false }));
+    let t = e.ok("climbos_directory_trust", json!({}));
+    assert_eq!((t["pending"]["trust_changed"].clone(), t["pending"]["as_of_changed"].clone()), (json!(true), json!(false)));
+    e.dir.model.rebuild(&quick).unwrap();
+    assert_eq!(title(), json!("Sales Manager"));
+    // Clearing a day falls back to the import day (today): no decay, still a change to rebuild.
+    assert_eq!(e.ok("climbos_directory_dataset_as_of", json!({ "dataset_id": new, "as_of": null }))["rebuild_due"], json!(true));
+    assert_eq!(src(&e.ok("climbos_directory_trust", json!({})), &new)["effective"], json!(50));
+}

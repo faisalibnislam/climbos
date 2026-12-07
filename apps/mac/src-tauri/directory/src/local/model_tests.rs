@@ -376,8 +376,16 @@ fn source_rows_stand_ins_and_the_rebuild_state() {
     let st = rebuild_state(root);
     assert_eq!((st.trust.as_deref(), st.dirty.clone(), st.seq), (Some(key.as_str()), vec!["d000001.parquet".to_string()], 2));
     assert_eq!(n(&c, &format!("select count(*) as n from read_parquet({})", lit_path(&dirty_dir(root).join("d000001.parquet")))), 2);
-    reset_rebuild_state(root, "[]").unwrap();
-    assert_eq!(rebuild_state(root), RebuildState { trust: Some("[]".into()), dirty: vec![], seq: 1 });
+    reset_rebuild_state(root, "[]", Some("2026-12-07")).unwrap();
+    assert_eq!(rebuild_state(root), RebuildState { trust: Some("[]".into()), dirty: vec![], seq: 1, age_day: Some("2026-12-07".into()) });
+    // The day datasets are aged to stays through later dirty marks; trust keys tell a changed "Data as of" day apart.
+    mark_dirty(&c, root, "(select 1 as id)", "[]").unwrap();
+    assert_eq!(rebuild_state(root).age_day.as_deref(), Some("2026-12-07"));
+    let dated = r#"[["age:half_life_years",3],["asof:ds:x",20180301],["ds:x",95]]"#;
+    assert!(!same_as_of(r#"[["ds:x",95]]"#, dated));
+    assert!(same_as_of(r#"[["ds:x",90],["asof:ds:x",20180301],["age:half_life_years",3]]"#, dated));
+    assert!(!same_as_of(r#"[["age:half_life_years",3],["asof:ds:x",20210301],["ds:x",95]]"#, dated));
+    reset_rebuild_state(root, "[]", None).unwrap();
     assert!(!dirty_dir(root).exists());
 
     // Keys of a person.
@@ -731,4 +739,96 @@ fn write_version_bench() {
         std::fs::metadata(&src).map(|m| m.len()).unwrap_or(0) as f64 / 1e6
     );
     assert_eq!(n(&c, &format!("select count(*) as n from read_parquet({})", lit(&out.join("**").join("*.parquet").to_string_lossy()))), rows);
+}
+
+// ------------------------------------------------------------------------------------------------ trust by age (G19)
+
+/// Merges one person's titles, each a (dataset, imported-at ms, title) change row, under `trust` and these dataset days,
+/// with the real merge (merge_group_sql), and returns the title and the token it came from.
+fn merged_title(trust: &Trust, days: &[(&str, Option<&str>)], today: &str, rows: &[(&str, i64, &str)]) -> (String, String) {
+    use super::keys::KEY_MACROS;
+    use super::merged::change_candidates;
+    use super::model::{effective_trust, merge_group_sql};
+    use super::taxonomy::taxonomy_macros;
+    let (_d, duck) = test_duck("age");
+    let datasets: Vec<(String, Option<String>)> = days.iter().map(|(id, d)| (id.to_string(), d.map(str::to_string))).collect();
+    let free: Vec<String> = FREE_MAIL.iter().map(|s| s.to_string()).collect();
+    duck.define("model", &(rank_macros(&effective_trust(trust, &datasets, today), &free) + KEY_MACROS + taxonomy_macros())).unwrap();
+    let c = duck.connect().unwrap();
+    c.run("create temp table age_chg (g varchar, field varchar, value varchar, tok varchar)").unwrap();
+    for (ds, at, title) in rows {
+        c.run(&format!("insert into age_chg values ('i:1', 'title', {}, {})", lit(title), lit(&format!("ds:{ds}|{at}|0|1|")))).unwrap();
+    }
+    let r = c.rows(&format!("select title, prov.title as tok, src_tok from ({})", merge_group_sql(&change_candidates("age_chg"), &[])), &[]).unwrap();
+    let tok = r[0]["tok"].as_str().or(r[0]["src_tok"].as_str()).unwrap_or("").to_string();
+    (r[0]["title"].as_str().unwrap_or("").to_string(), tok)
+}
+
+#[test]
+fn dataset_trust_halves_every_three_years() {
+    use super::model::{age_factor, age_years, aged_trust, day_number, effective_trust, trust_of};
+    assert_eq!(day_number("1970-01-01"), Some(0));
+    assert_eq!(day_number("2000-03-01"), Some(11_017));
+    assert_eq!(day_number("2026-12-07 10:00:00"), day_number("2026-12-07"));
+    assert_eq!((day_number("2018"), day_number("2018-13-01"), day_number("March 2018")), (None, None, None));
+    assert!((age_factor(3.0) - 0.5).abs() < 1e-12 && (age_factor(6.0) - 0.25).abs() < 1e-12 && age_factor(0.0) == 1.0);
+    assert!((age_years("2023-12-07", "2026-12-07").unwrap() - 3.0).abs() < 0.01);
+    // A day after the reference day counts as new, never above its trust.
+    assert_eq!(aged_trust(50.0, Some("2027-06-01"), "2026-12-07"), 50.0);
+    assert_eq!(aged_trust(50.0, Some("2023-12-07"), "2026-12-07"), 25.002);
+    // Missing or unreadable days keep the dataset's trust.
+    assert_eq!(aged_trust(50.0, None, "2026-12-07"), 50.0);
+    assert_eq!(aged_trust(50.0, Some("someday"), "2026-12-07"), 50.0);
+    // Its own number, else the datasets' default, is what ages; other sources don't.
+    let base: Trust = vec![("ds:hi".into(), 400.0), ("dataset".into(), 50.0)];
+    let eff = effective_trust(&base, &[("hi".into(), Some("2017-12-07".into())), ("lo".into(), Some("2023-12-07".into())), ("none".into(), None)], "2026-12-07");
+    assert!((trust_of("ds:hi", &eff) - 50.0).abs() < 0.05, "{}", trust_of("ds:hi", &eff));
+    assert_eq!(trust_of("ds:lo", &eff), 25.002);
+    assert_eq!(trust_of("ds:none", &eff), 50.0);
+    assert_eq!(trust_of("ds:unlisted", &eff), 50.0);
+    assert_eq!(trust_of("edit", &eff), 90.0);
+}
+
+#[test]
+fn newer_data_wins_at_equal_trust_and_much_more_trusted_old_data_can_still_win() {
+    let today = "2026-12-07";
+    // The 2018 file was imported after the 2024 one, so without ages the later import's value wins the tie.
+    let rows = [("new", 1_764_460_800_000, "VP Sales"), ("old", 1_764_460_900_000, "Sales Manager")];
+    let none: Trust = vec![];
+    assert_eq!(merged_title(&none, &[], today, &rows).0, "Sales Manager");
+    // With its age the 2024 title beats the 2018 one at the same base trust (50 -> 28.3 against 50 -> 6.5).
+    let days = [("new", Some("2024-06-01")), ("old", Some("2018-06-01"))];
+    let (title, tok) = merged_title(&none, &days, today, &rows);
+    assert_eq!(title, "VP Sales");
+    assert!(tok.starts_with("ds:new|"), "{tok}");
+    // A much more trusted old source still wins: 400 in 2018 is about 55 now, above 28.3.
+    let high: Trust = vec![("ds:old".into(), 400.0)];
+    assert_eq!(merged_title(&high, &days, today, &rows).0, "Sales Manager");
+    // ...but not one only somewhat more trusted: 150 in 2018 is about 19.6.
+    let some: Trust = vec![("ds:old".into(), 150.0)];
+    assert_eq!(merged_title(&some, &days, today, &rows).0, "VP Sales");
+    // A dataset without a day keeps its trust: undated 50 beats a 2024 50 (28.3).
+    assert_eq!(merged_title(&none, &[("new", Some("2024-06-01")), ("old", None)], today, &rows).0, "Sales Manager");
+    // Ages are read on the reference day: on 2024-06-01 both files were as trusted as their day allows (0 and 6 years).
+    assert_eq!(merged_title(&none, &days, "2024-06-01", &rows).0, "VP Sales");
+}
+
+#[test]
+fn aged_trust_merges_the_same_way_every_time() {
+    use super::model::effective_trust;
+    let today = "2026-12-07";
+    let days = [("a", Some("2021-01-01")), ("b", Some("2021-01-01")), ("c", Some("2019-01-01"))];
+    let none: Trust = vec![];
+    // a and b are as old and as trusted, so the newer value (b) wins; c is the newest import but two years older data.
+    let rows = [("a", 1_764_460_800_000, "Alpha"), ("b", 1_764_460_800_001, "Beta"), ("c", 1_764_460_900_000, "Gamma")];
+    let mut reversed = rows;
+    reversed.reverse();
+    for r in [&rows, &reversed, &rows, &reversed] {
+        assert_eq!(merged_title(&none, &days, today, r).0, "Beta");
+    }
+    // The aged numbers are rounded to thousandths, so every Mac bakes the same ranking from the same days.
+    let ds: Vec<(String, Option<String>)> = days.iter().map(|(i, d)| (i.to_string(), d.map(str::to_string))).collect();
+    let once = effective_trust(&none, &ds, today);
+    assert_eq!(once, effective_trust(&none, &ds, today));
+    assert!(once.iter().all(|(_, v)| (v * 1000.0).fract() == 0.0), "{once:?}");
 }
