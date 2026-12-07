@@ -24,6 +24,8 @@ pub use crate::tasks::leads::{dom, extract};
 #[cfg(feature = "app")]
 pub mod emails;
 #[cfg(feature = "app")]
+pub mod linkedin_lookup;
+#[cfg(feature = "app")]
 pub mod people;
 #[cfg(feature = "app")]
 pub mod persist;

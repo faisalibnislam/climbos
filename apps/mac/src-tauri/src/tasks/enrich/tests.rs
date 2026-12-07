@@ -151,8 +151,8 @@ fn paid_lookups_are_refused_without_budget() {
         kit.owner("insert into public.lead_settings (workspace_id, allow_paid_lookups, monthly_paid_cap_credits) values ($1::uuid, true, 0) on conflict (workspace_id) do update set allow_paid_lookups = true, monthly_paid_cap_credits = 0", &[json!(ws)]).await;
         let co = company(&kit, &ws, "Acme", Some("https://acme.co.uk")).await;
         let http = site();
-        // BetterContact's and Hunter's keys are set: the cap leaves nothing to reserve, and the team budget (no team
-        // here) refuses Hunter, so neither is asked.
+        // BetterContact's and Hunter's keys are set, but this run wasn't started with paid lookups by an Owner or
+        // Admin (and the cap leaves nothing to reserve), so neither is asked.
         let (ctx, _) = kit.ctx("enrich_company", http.clone(), &[("BETTERCONTACT_API_KEY", "bc-test"), ("HUNTER_API_KEY", "h-test")]);
         let (id, payload) = queue(&kit, &ws, &user, "enrich_company", json!({ "company_id": co })).await;
         enrich_company_with(&ctx, &cfg(), &payload).await.unwrap();
@@ -162,7 +162,8 @@ fn paid_lookups_are_refused_without_budget() {
         let cost = kit.owner("select coalesce(sum(cost_credits), 0)::int as c from public.enrichment_log where company_id = $1::uuid", &[json!(co)]).await;
         assert_eq!(cost[0]["c"], 0);
         let hunter = kit.owner("select count(*)::int as n from public.enrichment_log where company_id = $1::uuid and source = 'hunter'", &[json!(co)]).await;
-        assert_eq!(hunter[0]["n"], 2, "Hunter was tried for both people and answered nothing");
+        // G1: a run nobody clicked with "Include paid lookups" never builds the paid steps, so Hunter isn't even tried.
+        assert_eq!(hunter[0]["n"], 0, "Hunter is never tried on a run nobody asked to pay for");
     });
 }
 
@@ -248,5 +249,50 @@ fn the_local_models_refine_the_facts_and_the_common_crawl_rank_is_kept() {
         let rank = kit.owner("select domain, source, data->'rank'->>'name' as name, (data->'rank'->>'rank')::int as rank, data->>'level' as level from public.site_metrics where workspace_id = $1::uuid", &[json!(ws)]).await;
         assert_eq!(rank, vec![json!({ "domain": "acme.co.uk", "source": "commoncrawl", "name": "acme.co.uk", "rank": 2, "level": "domain" })]);
         let _ = std::fs::remove_dir_all(&dir);
+    });
+}
+
+/// G1: paid finders run on demand only. With Hunter, Tomba, Snov.io and People Data Labs keys set, an automatic or
+/// import run, a run without "Include paid lookups", and a Member's run with it never call a paid finder; an Owner's
+/// click with it does go to the paid-finder gate (refused here: no team, so still nothing is called or charged).
+#[test]
+fn paid_finders_only_run_when_someone_asks_for_them() {
+    let Some(kit) = Kit::start() else { return };
+    crate::rt::block_on(async {
+        let (ws, user) = workspace(&kit, "enrich-paid").await;
+        kit.owner("insert into public.team_members (user_id, role) values ($1::uuid, 'owner') on conflict do nothing", &[json!(user)]).await;
+        let env = [("REACHER_URL", "https://reacher.test"), ("HUNTER_API_KEY", "hk"), ("TOMBA_KEY", "tk"), ("TOMBA_SECRET", "ts"), ("SNOV_CLIENT_ID", "si"), ("SNOV_CLIENT_SECRET", "ss"), ("PDL_API_KEY", "pk")];
+        for (i, payload) in [
+            json!({ "trigger": "auto", "include_paid": true }),
+            json!({ "trigger": "import", "include_paid": true }),
+            json!({ "trigger": "manual" }),
+            json!({ "trigger": "manual", "include_paid": true }),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let host = ["acme.co.uk", "beta.co.uk", "gamma.co.uk", "delta.co.uk"][i];
+            let co = company(&kit, &ws, &format!("Acme {i}"), Some(&format!("https://{host}"))).await;
+            let http = site();
+            http.resolve("delta.co.uk", &["93.184.216.34"]);
+            let (ctx, _log) = kit.ctx("enrich_company", http.clone(), &env);
+            let mut p = payload.clone();
+            p["company_id"] = json!(co);
+            let (id, queued) = queue(&kit, &ws, &user, "enrich_company", p).await;
+            enrich_company_with(&ctx, &cfg(), &queued).await.unwrap();
+            assert_eq!(state(&kit, &id).await["status"], "done");
+            let urls: Vec<String> = http.requests().iter().map(|r| r.url.clone()).collect();
+            let paid = ["hunter.io", "tomba.io", "snov.io", "peopledatalabs", "bettercontact"];
+            assert!(!urls.iter().any(|u| paid.iter().any(|x| u.contains(x))), "{payload}: {urls:?}");
+        }
+        assert!(kit.owner("select 1 from public.paid_finder_calls", &[]).await.is_empty(), "nothing paid, nothing logged as paid");
+        // The gate itself: only an Owner or Admin's click with paid lookups gets one.
+        let (ctx, _log) = kit.ctx("enrich_company", site(), &env);
+        let owner = super::task::on_demand_gate(&ctx, &cfg(), &ws, &json!({ "include_paid": true }), Some(&user), &uuid::Uuid::new_v4().to_string(), "manual").await;
+        assert!(owner.is_some());
+        let auto = super::task::on_demand_gate(&ctx, &cfg(), &ws, &json!({ "include_paid": true }), Some(&user), &uuid::Uuid::new_v4().to_string(), "auto").await;
+        assert!(auto.is_none());
+        let nobody = super::task::on_demand_gate(&ctx, &cfg(), &ws, &json!({ "include_paid": true }), None, &uuid::Uuid::new_v4().to_string(), "manual").await;
+        assert!(nobody.is_none());
     });
 }

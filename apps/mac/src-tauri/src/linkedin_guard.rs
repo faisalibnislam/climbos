@@ -33,6 +33,20 @@ pub fn refuses(url: &str) -> bool {
     is_linkedin_host(host)
 }
 
+/// Redirects followed up to `max` hops, never to LinkedIn: a company site or short link that forwards to LinkedIn
+/// stops there with [`REFUSED`] (reqwest's default would follow it).
+pub fn redirect_policy(max: usize) -> reqwest::redirect::Policy {
+    reqwest::redirect::Policy::custom(move |attempt| {
+        if refuses(attempt.url().as_str()) {
+            attempt.error(REFUSED)
+        } else if attempt.previous().len() >= max {
+            attempt.error("too many redirects")
+        } else {
+            attempt.follow()
+        }
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -55,6 +69,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "app")]
     #[test]
     fn the_page_reader_never_opens_linkedin() {
         let u = url::Url::parse("https://www.linkedin.com/in/jane-doe").unwrap();
@@ -67,13 +82,35 @@ mod tests {
         let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
         let http = crate::tasks::http::app_client();
         let r = rt.block_on(http.send(crate::tasks::http::HttpRequest { method: "GET".into(), url: "https://www.linkedin.com/in/jane-doe".into(), timeout_ms: 1, ..Default::default() }));
-        let e = r.err().expect("refused");
+        let e = r.expect_err("refused");
         assert_eq!(e.kind, crate::tasks::http::HttpErrorKind::Blocked);
         assert_eq!(e.message, REFUSED);
         // The pinned path too (the address is never contacted).
         let pr = crate::net::PinnedRequest::new("https://www.linkedin.com/in/x".into(), "93.184.216.34".into(), "GET".into(), vec![], 1000, 1000, true);
         let e = rt.block_on(crate::net::fetch_pinned(pr, vec![])).unwrap_err();
         assert!(e.contains("EBLOCKED"), "{e}");
+    }
+
+    #[test]
+    fn a_redirect_to_linkedin_is_not_followed() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        rt.block_on(async {
+            let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let port = l.local_addr().unwrap().port();
+            tokio::spawn(async move {
+                if let Ok((mut s, _)) = l.accept().await {
+                    let mut buf = [0u8; 2048];
+                    let _ = s.read(&mut buf).await;
+                    let _ = s.write_all(b"HTTP/1.1 302 Found\r\nLocation: https://www.linkedin.com/in/jane-doe\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").await;
+                }
+            });
+            let http = crate::tasks::http::app_client();
+            let r = http.send(crate::tasks::http::HttpRequest { method: "GET".into(), url: format!("http://127.0.0.1:{port}/team"), timeout_ms: 5000, ..Default::default() }).await;
+            let e = r.expect_err("the redirect is refused");
+            assert_eq!(e.kind, crate::tasks::http::HttpErrorKind::Blocked);
+            assert_eq!(e.message, REFUSED);
+        });
     }
 
     /// Source guard: no code outside this file builds a request to LinkedIn. A line that names a LinkedIn host and

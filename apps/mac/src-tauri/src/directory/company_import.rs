@@ -88,7 +88,7 @@ pub fn http_fetch() -> Fetch {
             return Err(crate::linkedin_guard::REFUSED.into());
         }
         let client = reqwest::blocking::Client::builder()
-            .redirect(reqwest::redirect::Policy::limited(10))
+            .redirect(crate::linkedin_guard::redirect_policy(10))
             .connect_timeout(Duration::from_secs(30))
             .timeout(None)
             .build()

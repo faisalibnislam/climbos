@@ -2253,6 +2253,25 @@ impl DirectoryModel {
         Ok(r.iter().filter_map(|x| Some((s(x, "n")?, s(x, "e")?))).collect())
     }
 
+    /// The person with this LinkedIn profile (`url`, as https://www.linkedin.com/in/<slug>), or with this email and a
+    /// LinkedIn profile on record (G17's link lookup: the Directory first, then web search results; never LinkedIn).
+    pub fn linkedin_person(&self, url: Option<&str>, email: Option<&str>) -> Result<Option<Row>, String> {
+        if self.store.manifest().totals.people <= 0 {
+            return Ok(None);
+        }
+        let (cond, value) = match (url, email) {
+            (Some(u), _) if !u.trim().is_empty() => ("linkedin_url = ?", u.trim().to_string()),
+            (_, Some(e)) if e.contains('@') => ("lower(trim(email)) = ? and nullif(trim(linkedin_url), '') is not null", e.trim().to_lowercase()),
+            _ => return Ok(None),
+        };
+        let c = self.connect()?;
+        let r = c.rows(
+            &format!("select id, full_name, first_name, last_name, title, company_name, company_domain, linkedin_url, email from {} where {cond} order by id limit 1", self.store.visible_sql()),
+            &[climbos_directory::engine::Param::Text(value)],
+        )?;
+        Ok(r.into_iter().next())
+    }
+
     /// One merged person with where each field came from and the change history of the record (plus `key`, the
     /// record's stable key). None when there is no such person.
     pub fn person(&self, id: i64) -> Result<Option<Row>, String> {

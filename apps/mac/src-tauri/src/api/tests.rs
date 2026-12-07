@@ -292,7 +292,7 @@ fn every_endpoint_the_typescript_engine_answered_is_answered_in_rust() {
         "climbos_directory_pick_file", "climbos_directory_preview", "climbos_directory_rebuild", "climbos_directory_remove_failed_imports",
         "climbos_directory_remove_rejects", "climbos_directory_rename_dataset", "climbos_directory_retry_job", "climbos_directory_reveal_rejects",
         "climbos_directory_save_trust", "climbos_directory_set_working_space", "climbos_directory_trust", "climbos_directory_unmerge",
-        "climbos_directory_working_space", "climbos_directory_search", "climbos_smart_palette", "climbos_smart_parse", "climbos_similar_companies",
+        "climbos_directory_working_space", "climbos_directory_search", "climbos_smart_palette", "climbos_smart_parse", "climbos_similar_companies", "climbos_paid_finders", "climbos_linkedin_lookup",
     ];
     let names = r.rpc_names();
     let missing_rpcs: Vec<&str> = rpcs.iter().copied().filter(|n| !names.iter().any(|x| x == n)).collect();
