@@ -1,11 +1,12 @@
 "use client";
 
 import { startTransition, useMemo, useOptimistic, useState } from "react";
-import { deleteDeal, moveDealStage, updateDeal } from "@/app/crm-actions";
+import { deleteDeal, moveDealStage, setDealProbability, updateDeal } from "@/app/crm-actions";
+import { SaveStatus, useAutosave } from "@/components/autosave";
 import type { FormState } from "@/app/actions";
 import { useActionForm } from "@/components/action-form";
 import { SubmitButton } from "@/components/submit-button";
-import { Combobox, DatePicker, ErrorText, Field, buttonClass, inputClass } from "@/components/ui";
+import { Combobox, DatePicker, ErrorText, Field, NumberInput, buttonClass, inputClass } from "@/components/ui";
 import { DEFAULT_STAGES, type PipelineStage } from "../stages";
 import { LostReasonDialog, type LostAnswer } from "../lost-reason";
 
@@ -151,6 +152,48 @@ export function StagePicker({ slug, id, stage, title = "this deal", stages = DEF
           save("lost", a);
         }}
       />
+    </div>
+  );
+}
+
+/**
+ * The deal's own chance of winning (deals.probability, G32), saved as you type. Blank uses its stage's chance; the
+ * weighted forecast in Pipeline › Reports, Money and Forecast reads this first.
+ */
+export function DealProbability({ slug, id, probability, stageName, stageProbability }: { slug: string; id: string; probability: number | null; stageName: string; stageProbability: number }) {
+  const [value, setValue] = useState<number | null>(probability);
+  const saver = useAutosave<number | null>({
+    initial: probability,
+    validate: (v) => (v !== null && (v < 0 || v > 100) ? "Enter a chance from 0 to 100%." : null),
+    save: async (v) => {
+      const r = await setDealProbability(slug, id, v);
+      return r.error ? { error: r.error } : { ok: true };
+    },
+    onExternalChange: setValue,
+  });
+  return (
+    <div className="flex flex-col gap-1.5">
+      <div className="flex items-center justify-between gap-2">
+        <label htmlFor={`p-${id}`} className="text-ui font-medium">Chance of winning</label>
+        <SaveStatus state={saver.state} onRetry={() => void saver.retry()} />
+      </div>
+      <div className="flex items-center gap-2">
+        <NumberInput
+          id={`p-${id}`}
+          value={value}
+          min={0}
+          max={100}
+          placeholder={String(stageProbability)}
+          className="w-24"
+          inputClassName="tnum"
+          onValueChange={(v) => {
+            setValue(v);
+            saver.change(v);
+          }}
+        />
+        <span className="text-ui text-fg-2">%</span>
+      </div>
+      <p className="text-meta text-fg-2">{value === null ? `Blank uses ${stageName}'s ${stageProbability}%.` : `Overrides ${stageName}'s ${stageProbability}%. Clear it to use the stage's.`}</p>
     </div>
   );
 }
