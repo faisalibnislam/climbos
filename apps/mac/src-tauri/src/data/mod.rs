@@ -21,6 +21,7 @@
 
 pub mod backup_files;
 pub mod backups;
+pub mod cloud_backup;
 pub mod dir_export;
 pub mod dir_host;
 pub mod duck;
@@ -43,6 +44,8 @@ pub mod store_host;
 pub mod trash;
 pub mod util;
 
+#[cfg(test)]
+mod cloud_backup_tests;
 #[cfg(test)]
 mod dir_export_tests;
 #[cfg(test)]
@@ -102,6 +105,10 @@ pub struct DataEnv {
     pub migrations_dir: Option<PathBuf>,
     /// The database rollback in progress or last finished (rollback.rs).
     pub(crate) rollback: rollback::State,
+    /// The team and its relay for cloud copies of backups (cloud_backup.rs; None: not in a team, most tests).
+    pub cloud: Option<cloud_backup::CloudDeps>,
+    /// The cloud copy being downloaded for a restore, or the last one (cloud_backup.rs).
+    pub(crate) cloud_fetch: std::sync::Mutex<serde_json::Value>,
 }
 
 impl DataEnv {
@@ -124,6 +131,8 @@ impl DataEnv {
             hold_background: None,
             migrations_dir: None,
             rollback: rollback::State::default(),
+            cloud: None,
+            cloud_fetch: std::sync::Mutex::new(serde_json::Value::Null),
         }
     }
 }
@@ -211,6 +220,7 @@ pub fn tasks(env: Arc<DataEnv>) -> HashMap<&'static str, TaskFn> {
     t.insert("data_clear_temp", storage::clear_temp_task(env.clone()));
     t.insert("data_licence_remove", privacy::licence_remove_task(env.clone()));
     t.insert("data_retention", privacy::retention_task(env.clone()));
+    t.insert(cloud_backup::KIND, cloud_backup::upload_task(env.clone()));
     let e = env.clone();
     t.insert(
         "data_housekeeping",

@@ -186,15 +186,21 @@ export const remove = internalMutation({
   },
 });
 
-/** The Owner's Mac stores the team's join bundle (sealed by the HTTP action). */
+/**
+ * The Owner's Mac stores the team's join bundle (sealed by the HTTP action). An Admin may replace it with a newer key
+ * of the same team (climbOS 1.5.11: the key changes when an Owner or Admin removes someone), never set a team up.
+ */
 export const putTeam = internalMutation({
-  args: { actorEmail: v.string(), actorRole: role, teamId: v.string(), bundle: v.string() },
+  args: { actorEmail: v.string(), actorRole: role, teamId: v.string(), bundle: v.string(), keyEpoch: v.optional(v.number()) },
   handler: async (ctx, a) => {
-    if (a.actorRole !== "owner") return { error: "Only the Owner sets up the team." };
     const existing = await ctx.db.query("team").first();
+    const adminRekey = a.actorRole === "admin" && existing?.teamId === a.teamId && (a.keyEpoch ?? 0) > (existing?.keyEpoch ?? 0);
+    if (a.actorRole !== "owner" && !adminRekey) return { error: "Only the Owner sets up the team." };
     if (existing && existing.teamId !== a.teamId) return { error: "A different team is already set up." };
-    if (existing) await ctx.db.patch(existing._id, { bundle: a.bundle, updatedAt: Date.now(), updatedBy: a.actorEmail });
-    else await ctx.db.insert("team", { teamId: a.teamId, bundle: a.bundle, updatedAt: Date.now(), updatedBy: a.actorEmail });
+    // Never back to an older key.
+    if (existing && (a.keyEpoch ?? 0) < (existing.keyEpoch ?? 0)) return { error: "The team already has a newer key." };
+    if (existing) await ctx.db.patch(existing._id, { bundle: a.bundle, keyEpoch: a.keyEpoch ?? 0, updatedAt: Date.now(), updatedBy: a.actorEmail });
+    else await ctx.db.insert("team", { teamId: a.teamId, bundle: a.bundle, keyEpoch: a.keyEpoch ?? 0, updatedAt: Date.now(), updatedBy: a.actorEmail });
     return { ok: true };
   },
 });
