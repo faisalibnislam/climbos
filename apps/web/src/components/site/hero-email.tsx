@@ -22,7 +22,7 @@ export function HeroEmail() {
   }
 
   return (
-    <form action="#demo" onSubmit={onSubmit} className="flex w-full max-w-md overflow-hidden rounded-control bg-surface shadow-[0_0_0_1px_var(--line-3)] focus-within:shadow-[0_0_0_1px_var(--lime)]">
+    <form action="#demo" onSubmit={onSubmit} className="flex w-full max-w-md overflow-hidden rounded-control bg-surface shadow-[0_0_0_1px_var(--line-3)] focus-within:shadow-[0_0_0_2px_var(--leaf)]">
       <label htmlFor="hero-email" className="sr-only">
         Work email
       </label>

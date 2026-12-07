@@ -1,6 +1,10 @@
 import type { ReactNode } from "react";
 import {
   IconAsk,
+  IconBell,
+  IconCircleCheck,
+  IconHome,
+  IconTarget,
   IconCalendar,
   IconCheck,
   IconCirclePause,
@@ -48,10 +52,22 @@ function Avatar({ name }: { name: string }) {
   return <span className="grid size-7 shrink-0 place-items-center rounded-full bg-sage-soft text-caption text-sage">{initials}</span>;
 }
 
+const TILE_TONES = ["bg-lime text-lime-ink", "bg-blue-soft text-blue", "bg-amber-soft text-amber", "bg-sage-soft text-sage", "bg-red-soft text-red"];
+
+/** A company's square: its initials on one of a few soft colours. */
+function CompanyTile({ name, i }: { name: string; i: number }) {
+  const initials = name
+    .split(" ")
+    .slice(0, 2)
+    .map((w) => w[0])
+    .join("");
+  return <span className={`grid size-7 shrink-0 place-items-center rounded-chip text-caption ${TILE_TONES[i % TILE_TONES.length]}`}>{initials}</span>;
+}
+
 /** The window the moment sits in: a light app panel with its title bar. */
 function Frame({ title, icon, meta, children, className = "" }: { title: string; icon: ReactNode; meta?: ReactNode; children: ReactNode; className?: string }) {
   return (
-    <div className={`overflow-hidden rounded-panel border border-line-2 bg-surface text-fg shadow-[0_24px_64px_-24px_rgb(0_0_0/0.6)] ${className}`}>
+    <div className={`overflow-hidden rounded-panel border border-line-2 bg-surface text-fg shadow-[0_1px_2px_rgb(30_39_25/0.08),0_24px_56px_-20px_rgb(30_39_25/0.32)] ${className}`}>
       <div className="flex h-10 items-center gap-2 border-b border-line bg-surface-2 px-3.5 text-ui font-medium">
         <span className="text-fg-3 [&>svg]:size-3.5">{icon}</span>
         <span className="min-w-0 truncate">{title}</span>
@@ -64,14 +80,146 @@ function Frame({ title, icon, meta, children, className = "" }: { title: string;
 
 const field = "rounded-tiny bg-lime-soft px-px text-sage";
 
-// ─── Hero: a campaign waits for an owner's yes, gets it, and is scheduled ───────────────────────────
+// ─── Hero: the whole app window. A campaign waits for an owner's yes, gets it, and is scheduled ─────
 
-export function ApprovalMoment() {
+// Only screens that work today (no Journeys, Ads or Landing pages).
+const SIDEBAR: [string, { label: string; icon: ReactNode; on?: boolean; badge?: boolean }[]][] = [
+  ["", [{ label: "Overview", icon: <IconHome /> }, { label: "Ask climbOS", icon: <IconAsk /> }]],
+  ["Grow", [{ label: "Leads", icon: <IconTarget /> }, { label: "Outreach", icon: <IconSend />, on: true }]],
+  ["Workspace", [{ label: "My tasks", icon: <IconCircleCheck /> }, { label: "Approvals", icon: <IconInbox />, badge: true }, { label: "Notifications", icon: <IconBell /> }]],
+];
+
+const CAMPAIGNS: { name: string; people: string; state: ReactNode; on?: boolean }[] = [
+  {
+    name: "Dental practices in Texas",
+    people: "248 people",
+    on: true,
+    state: (
+      <span className="m-stack">
+        <Tag tone="amber" className="m-out-4">Needs approval</Tag>
+        <Tag tone="green" className="m-in-5">Scheduled</Tag>
+      </span>
+    ),
+  },
+  {
+    name: "Med spas in Austin",
+    people: "112 people",
+    state: (
+      <span className="flex w-full items-center gap-2">
+        <span className="h-1 flex-1 overflow-hidden rounded-full bg-hover">
+          <span className="block h-full w-[62%] rounded-full bg-leaf" />
+        </span>
+        <span className="tnum text-caption text-fg-3">62%</span>
+      </span>
+    ),
+  },
+  { name: "Law firms, second touch", people: "86 people", state: <Tag tone="grey">Draft</Tag> },
+  { name: "Home services, Houston", people: "190 people", state: <Tag tone="blue">Replies in</Tag> },
+];
+
+function Dots() {
   return (
-    <MomentLoop label="climbOS for Mac: a campaign to 248 dental practices waits for approval, is approved and scheduled">
-      <Frame title="Dental practices in Texas" icon={<IconSend />} meta="Campaign">
+    <span aria-hidden className="flex gap-1.5">
+      <span className="size-2.5 rounded-full bg-[#ff5f57]" />
+      <span className="size-2.5 rounded-full bg-[#febc2e]" />
+      <span className="size-2.5 rounded-full bg-[#28c840]" />
+    </span>
+  );
+}
+
+export function AppWindowMoment() {
+  return (
+    <MomentLoop
+      className="relative"
+      label="climbOS for Mac, the Outreach screen: a campaign to 248 dental practices waits for approval, is approved and scheduled, and the first reply comes in"
+    >
+      {/* The signal that prompted the email, pinned above the card. */}
+      <div className="m-in-1 absolute -top-14 right-6 z-10 flex items-center gap-2 rounded-card border border-line-2 bg-surface px-3 py-2 text-meta shadow-md max-sm:hidden">
+        <Tag tone="green">Growth</Tag>
+        Harbor View Dental opened a second office
+      </div>
+      {/* The first reply, arriving after the send. */}
+      <div className="m-in-7 absolute -bottom-10 -left-6 z-10 flex w-80 items-start gap-3 rounded-card border border-line-2 bg-surface p-3 shadow-lg max-lg:-left-2 max-sm:hidden">
+        <Avatar name="Dana Ruiz" />
+        <span className="flex min-w-0 flex-col gap-1">
+          <span className="flex items-center gap-2 text-ui font-medium">
+            Dana Ruiz replied <Tag tone="green">Interested</Tag>
+          </span>
+          <span className="text-meta text-fg-2">Yes, send over some times for Thursday.</span>
+        </span>
+      </div>
+      <div className="flex overflow-hidden rounded-panel border border-line-2 bg-surface text-left text-fg shadow-[0_1px_2px_rgb(30_39_25/0.08),0_40px_80px_-24px_rgb(30_39_25/0.4)]">
+        {/* Sidebar */}
+        <aside className="flex w-52 shrink-0 flex-col gap-4 border-r border-line bg-sidebar px-2.5 pb-4 max-lg:hidden">
+          <div className="flex h-11 items-center px-1.5">
+            <Dots />
+          </div>
+          <div className="flex items-center gap-2 px-1.5">
+            <span className="grid size-6 place-items-center rounded-chip bg-lime text-caption text-lime-ink">BS</span>
+            <span className="truncate text-ui font-medium">Brightline Studio</span>
+          </div>
+          <div className="flex h-8 items-center gap-2 rounded-control border border-line-2 bg-surface px-2 text-meta text-fg-3">
+            <IconSearch className="size-3.5" /> Search
+            <kbd className="ml-auto font-sans text-caption">⌘K</kbd>
+          </div>
+          {SIDEBAR.map(([group, items]) => (
+            <div key={group || "top"} className="flex flex-col gap-0.5">
+              {group && <span className="px-2 pb-1 text-caption text-fg-3">{group}</span>}
+              {items.map((it) => (
+                <span
+                  key={it.label}
+                  className={`flex h-8 items-center gap-2 rounded-control px-2 text-ui [&>svg]:size-4 ${it.on ? "bg-surface font-medium text-fg shadow-xs" : "text-fg-2"}`}
+                >
+                  {it.icon}
+                  {it.label}
+                  {it.badge && (
+                    <span className="m-out-4 figure ml-auto grid size-4.5 place-items-center rounded-full bg-lime text-caption text-lime-ink">1</span>
+                  )}
+                </span>
+              ))}
+            </div>
+          ))}
+        </aside>
+
+        <div className="flex min-w-0 flex-1 flex-col">
+          {/* Toolbar: page title and the Outreach tabs */}
+          <div className="flex h-11 items-center gap-4 border-b border-line px-4">
+            <span className="lg:hidden">
+              <Dots />
+            </span>
+            <span className="text-ui font-semibold">Outreach</span>
+            <span className="flex items-center gap-1 text-meta max-sm:hidden">
+              {["Campaigns", "Unibox", "Mailboxes"].map((t, i) => (
+                <span key={t} className={`inline-flex h-7 items-center rounded-chip px-2.5 ${i === 0 ? "bg-hover font-medium text-fg" : "text-fg-2"}`}>
+                  {t}
+                </span>
+              ))}
+            </span>
+            <span className="ml-auto inline-flex h-7 items-center gap-1.5 rounded-control bg-lime px-2.5 text-meta font-medium text-lime-ink max-sm:hidden">
+              <IconCompose className="size-3.5" /> New campaign
+            </span>
+          </div>
+
+          <div className="flex min-w-0 flex-1">
+            {/* Campaign list */}
+            <ul className="flex w-60 shrink-0 flex-col gap-1 border-r border-line p-2 max-md:hidden">
+              {CAMPAIGNS.map((c) => (
+                <li key={c.name} className={`flex flex-col gap-1.5 rounded-control px-2.5 py-2.5 ${c.on ? "bg-lime-soft" : ""}`}>
+                  <span className="truncate text-ui font-medium">{c.name}</span>
+                  <span className="flex items-center justify-between gap-2">
+                    <span className="tnum shrink-0 text-meta text-fg-3">{c.people}</span>
+                    {c.state}
+                  </span>
+                </li>
+              ))}
+            </ul>
+
+            {/* The campaign being approved */}
+            <div className="flex min-w-0 flex-1 flex-col">
         <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3">
-          <div className="m-stack text-ui">
+          <div className="flex flex-col gap-1">
+<span className="text-body font-semibold">Dental practices in Texas</span>
+<div className="m-stack text-ui">
             <span className="m-out-4 flex items-center gap-1.5 text-amber">
               <IconClock className="size-3.5" /> Waiting for an owner&apos;s approval
             </span>
@@ -79,7 +227,8 @@ export function ApprovalMoment() {
               <IconCheck className="size-3.5" /> Approved by Maya Ortiz
             </span>
           </div>
-          <span className="tnum shrink-0 whitespace-nowrap text-meta text-fg-3">248 people, 3 steps</span>
+</div>
+<span className="tnum shrink-0 whitespace-nowrap text-meta text-fg-3 max-sm:hidden">248 people, 3 steps</span>
         </div>
 
         <div className="flex flex-col gap-3 px-4 py-4 text-body">
@@ -127,7 +276,10 @@ export function ApprovalMoment() {
             Scheduled. The first emails go out Tuesday at 9:00 AM from Maya&apos;s Gmail.
           </div>
         </div>
-      </Frame>
+            </div>
+          </div>
+        </div>
+      </div>
     </MomentLoop>
   );
 }
@@ -135,11 +287,11 @@ export function ApprovalMoment() {
 // ─── Find: a search fills with the people who fit best ──────────────────────────────────────────────
 
 const PEOPLE = [
-  ["Dana Ruiz", "Practice owner", "Harbor View Dental", 94],
-  ["Marcus Bell", "Marketing director", "Cedar Ridge Orthodontics", 91],
-  ["Priya Nair", "Operations lead", "Lakeline Smiles", 88],
-  ["Tom Becker", "Owner", "Sunbelt Family Dental", 84],
-  ["Alicia Grant", "Office manager", "Pecan Street Dental", 79],
+  ["Dana Ruiz", "Practice owner", "Harbor View Dental", "Houston", 94],
+  ["Marcus Bell", "Marketing director", "Cedar Ridge Orthodontics", "Dallas", 91],
+  ["Priya Nair", "Operations lead", "Lakeline Smiles", "Austin", 88],
+  ["Tom Becker", "Owner", "Sunbelt Family Dental", "San Antonio", 84],
+  ["Alicia Grant", "Office manager", "Pecan Street Dental", "Round Rock", 79],
 ] as const;
 
 export function FindMoment() {
@@ -153,20 +305,22 @@ export function FindMoment() {
             </span>
           ))}
         </div>
-        <div className="flex items-center justify-between px-4 pb-1 pt-3 text-meta text-fg-3">
-          <span>Person</span>
-          <span>Fit</span>
+        <div className="flex items-center gap-3 px-4 pb-1 pt-3 text-meta text-fg-3">
+          <span className="flex-1">Person</span>
+          <span className="w-24 max-md:hidden">City</span>
+          <span className="w-24 text-right max-sm:w-14">Fit</span>
         </div>
         <ul className="flex flex-col px-2 pb-2">
-          {PEOPLE.map(([name, role, company, fit], i) => (
-            <li key={name} className={`m-in-${i + 2} flex items-center gap-3 rounded-control px-2 py-2`}>
-              <Avatar name={name} />
+          {PEOPLE.map(([name, role, company, city, fit], i) => (
+            <li key={name} className={`m-in-${i + 2} flex items-center gap-3 rounded-control px-2 py-2 ${i === 0 ? "bg-lime-soft/60" : ""}`}>
+              <CompanyTile name={company} i={i} />
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="truncate text-ui font-medium">{name}</span>
                 <span className="truncate text-meta text-fg-2">
                   {role}, {company}
                 </span>
               </span>
+              <span className="w-24 truncate text-meta text-fg-2 max-md:hidden">{city}, TX</span>
               <span className="flex w-24 items-center gap-2 max-sm:w-14">
                 <span className="h-1 flex-1 overflow-hidden rounded-full bg-hover max-sm:hidden">
                   <span className="block h-full rounded-full bg-leaf" style={{ width: `${fit}%` }} />
@@ -176,6 +330,12 @@ export function FindMoment() {
             </li>
           ))}
         </ul>
+        <div className="m-in-8 flex items-center justify-between gap-3 border-t border-line bg-surface-2 px-4 py-2.5">
+          <span className="text-meta text-fg-2">5 selected</span>
+          <span className="inline-flex h-7 items-center gap-1.5 rounded-control bg-lime px-2.5 text-meta font-medium text-lime-ink">
+            <IconCheck className="size-3" /> Add to Texas dental list
+          </span>
+        </div>
       </Frame>
     </MomentLoop>
   );
@@ -215,6 +375,14 @@ export function VerifyMoment() {
             </li>
           ))}
         </ul>
+        <div className="m-in-7 flex flex-col gap-2 border-t border-line bg-surface-2 px-4 py-3">
+          <div className="flex h-1.5 overflow-hidden rounded-full">
+            <span className="bg-leaf" style={{ width: "86%" }} />
+            <span className="bg-amber/60" style={{ width: "10%" }} />
+            <span className="bg-red/60" style={{ width: "4%" }} />
+          </div>
+          <span className="tnum text-meta text-fg-2">241 valid, 7 catch-all, 3 removed</span>
+        </div>
       </Frame>
     </MomentLoop>
   );
@@ -235,13 +403,16 @@ export function SignalsMoment() {
       <Frame title="Signals" icon={<IconIntent />}>
         <ul className="flex flex-col px-2 py-2">
           {SIGNALS.map(([company, what, tone, kind, ago], i) => (
-            <li key={company} className={`m-in-${i * 2 + 1} flex flex-col gap-1 rounded-control px-2 py-2`}>
-              <span className="flex items-center gap-2">
+            <li key={company} className={`m-in-${i * 2 + 1} flex gap-3 rounded-control px-2 py-2`}>
+              <CompanyTile name={company} i={i} />
+              <span className="flex min-w-0 flex-1 flex-col gap-1">
+                <span className="flex items-center gap-2">
+                  <span className="min-w-0 truncate text-meta text-fg-2">{company}</span>
+                  <span className="tnum ml-auto text-meta text-fg-3">{ago}</span>
+                </span>
+                <span className="text-ui">{what}</span>
                 <Tag tone={tone}>{kind}</Tag>
-                <span className="min-w-0 truncate text-meta text-fg-2">{company}</span>
-                <span className="tnum ml-auto text-meta text-fg-3">{ago}</span>
               </span>
-              <span className="text-ui">{what}</span>
             </li>
           ))}
         </ul>
@@ -262,7 +433,12 @@ const STEPS: [string, ReactNode, string, ReactNode][] = [
 export function SequenceMoment() {
   return (
     <MomentLoop label="climbOS for Mac: a four-step sequence with emails, a call task and merge fields">
-      <Frame title="Sequence" icon={<IconCompose />} meta="2 variants">
+      <Frame title="Sequence" icon={<IconCompose />} meta="Texas dental">
+        <div className="flex items-center gap-1 border-b border-line px-4 py-2">
+          <span className="inline-flex h-6 items-center rounded-chip bg-lime px-2 text-meta font-medium text-lime-ink">Variant A</span>
+          <span className="inline-flex h-6 items-center rounded-chip px-2 text-meta text-fg-2">Variant B</span>
+          <span className="ml-auto text-meta text-fg-3">4 steps, 9 days</span>
+        </div>
         <ol className="flex flex-col px-4 py-3">
           {STEPS.map(([day, icon, kind, text], i) => (
             <li key={day} className={`m-in-${i * 2 + 1} relative flex gap-3 pb-3 last:pb-0`}>
@@ -326,6 +502,13 @@ export function UniboxMoment() {
   return (
     <MomentLoop label="The climbOS Unibox: replies labelled Interested, Not now, Out of office and Not interested">
       <Frame title="Unibox" icon={<IconInbox />} meta="All mailboxes">
+        <div className="flex items-center gap-1 overflow-hidden border-b border-line px-3 py-2">
+          {[["All", "24"], ["Interested", "6"], ["Not now", "4"], ["Out of office", "3"]].map(([l, n], i) => (
+            <span key={l} className={`inline-flex h-6 shrink-0 items-center gap-1.5 rounded-chip px-2 text-meta ${i === 0 ? "bg-lime font-medium text-lime-ink" : "text-fg-2"}`}>
+              {l} <span className="tnum opacity-70">{n}</span>
+            </span>
+          ))}
+        </div>
         <ul className="flex flex-col">
           {REPLIES.map(([name, text, tone, label, effect], i) => (
             <li key={name} className={`m-in-${i * 2 + 1} flex gap-3 border-b border-line px-4 py-3 last:border-0`}>
@@ -387,6 +570,21 @@ export function PipelineMoment() {
           <Deal name="Brazos Vet Group" value="$7,000" />
           <Deal name="Harbor View Dental" value="$6,500" className="m-move relative z-10 [--move:calc(100%+8px)]" />
           <span />
+        </div>
+        <div className="flex items-end gap-2 border-t border-line bg-surface-2 px-4 pb-3 pt-4">
+          {[["Jul", 38], ["Aug", 52], ["Sep", 46], ["Oct", 64], ["Nov", 74]].map(([m, h]) => (
+            <span key={m} className="flex flex-1 flex-col items-center gap-1.5">
+              <span className="w-full rounded-tiny bg-leaf/35" style={{ height: `${h}px` }} />
+              <span className="text-caption text-fg-3">{m}</span>
+            </span>
+          ))}
+          <span className="flex flex-1 flex-col items-center gap-1.5">
+            <span className="m-stack w-full items-end" style={{ height: "100px" }}>
+              <span className="m-out-5 w-full self-end rounded-tiny bg-leaf" style={{ height: "74px" }} />
+              <span className="m-in-5 w-full self-end rounded-tiny bg-leaf" style={{ height: "100px" }} />
+            </span>
+            <span className="text-caption font-medium text-fg">Dec</span>
+          </span>
         </div>
       </Frame>
     </MomentLoop>

@@ -36,9 +36,9 @@ const wrap = "mx-auto w-full max-w-[80rem] px-5 sm:px-8";
 
 export default function SiteLayout({ children }: { children: React.ReactNode }) {
   return (
-    // The public site is always dark (theme-dark), whatever the visitor's theme; lime is its one accent.
-    <div className={`${reckless.variable} theme-dark flex min-h-full flex-1 flex-col bg-shell text-fg`}>
-      <header className="sticky top-0 z-20 border-b border-line bg-shell/80 backdrop-blur-md">
+    // The public site is always light (theme-light), whatever the visitor's theme: white, with lime as its bold colour.
+    <div className={`${reckless.variable} theme-light flex min-h-full flex-1 flex-col bg-white text-lime-ink`}>
+      <header className="sticky top-0 z-20 border-b border-line bg-white/85 backdrop-blur-md">
         {/* Logo left, the page links centred, the one action right. */}
         <div className={`${wrap} grid h-14 grid-cols-[1fr_auto] items-center gap-3 md:grid-cols-[1fr_auto_1fr]`}>
           <Logo />
@@ -86,10 +86,10 @@ export default function SiteLayout({ children }: { children: React.ReactNode }) 
               </nav>
             ))}
           </div>
-          {/* The dark lockup across the full width: the mark keeps its colours, the wordmark turns near-white. */}
+          {/* The logo across the full width. */}
           <Link href="/" aria-label="climbOS home" className="block rounded-panel transition-opacity duration-150 hover:opacity-90">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/brand/climbos-logo-dark.svg" alt="" width={2939} height={512} className="block h-auto w-full opacity-90" />
+            <img src="/brand/climbos-logo.svg" alt="" width={2939} height={512} className="block h-auto w-full" />
           </Link>
         </div>
       </footer>
