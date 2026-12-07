@@ -394,7 +394,14 @@ impl Runtime {
                     let a = a2.clone();
                     tauri::async_runtime::spawn(async move { a.own_role_changed(&role).await });
                 };
-                return Some(team_api::team_api(method, path, body, team_api::TeamApiDeps { service: account.service(), identity: account.identity(), db: &self.db, on_signed_out: &on_signed_out, on_own_role: &on_own_role }).await);
+                return Some(team_api::team_api(method, path, body, team_api::TeamApiDeps {
+                    service: account.service(),
+                    identity: account.identity(),
+                    db: &self.db,
+                    relay: self.team().map(|t| crate::tasks::demo_requests::RelayTarget { team_id: t.team_id, team_key: t.team_key, relay_url: self.relay_url() }),
+                    on_signed_out: &on_signed_out,
+                    on_own_role: &on_own_role,
+                }).await);
             }
         }
         if method == "POST" && path == "/__climbos/session/signout" {

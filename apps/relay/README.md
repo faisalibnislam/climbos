@@ -14,3 +14,7 @@ pnpm --filter @climbos/relay deploy   # needs `wrangler login`; production URL h
 ```
 
 Cloud device, once Docker is available: build with `docker build -f apps/relay/Dockerfile -t climbos-cloud-device .` from the repo root, create its team bundle in Admin › Devices (Set up cloud sending), and store it as a secret for the container (`CLIMBOS_TEAM_JSON`). The owner enters secrets; nobody else.
+
+## Request a demo (G38)
+
+`POST /v1/demo-requests` takes climbos.app's demo form (src/demo.ts): CORS for climbos.app and `DEMO_ORIGINS` (comma-separated), a honeypot, a 3 s to 24 h time check, 5 an hour per address (hashed) and 60 an hour in all. Requests wait in the Durable Object of the team named by `INTAKE_TEAM` (its relay tag) until that team's Mac pulls (`/v1/teams/<tag>/demo_requests`) and acknowledges (`demo_requests_ack`) them. Without `INTAKE_TEAM` the form answers 503.

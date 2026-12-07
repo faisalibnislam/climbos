@@ -2,7 +2,7 @@
 
 Google sign-in and the team's invite list for the climbOS Mac app (owner decision 2026-12-01). Convex project `climbos-auth` in the faisal-islam team. Not Supabase.
 
-- **Who can sign in:** the Owner (`OWNER_EMAIL`, faisalibnislam@gmail.com) and anyone an Owner or Admin invited. Everyone else gets `not_invited`, and the Mac shows "You need an invite to sign in."
+- **Who can sign in:** the Owner and anyone an Owner or Admin invited. `OWNER_EMAIL` (faisalibnislam@gmail.com) only makes the first Owner, while nobody holds the role; after a hand-over the stored roles decide. Everyone else gets `not_invited`, and the Mac shows "You need an invite to sign in."
 - **Joining:** a signed-in, invited person's Mac receives the team's join bundle (team id, sync key, relay). The Owner's Mac uploads it (`POST /team`). It is stored sealed with `TEAM_BUNDLE_KEY` (AES-256-GCM). This means Convex can hand out the team key; that was the owner's choice for one-click joining.
 - **Removing someone** marks them removed and revokes every session they have, so their Macs stop at the next check.
 
@@ -22,6 +22,7 @@ Google sign-in and the team's invite list for the climbOS Mac app (owner decisio
 | `POST /people/invite` `{email, role}` | Owner, Admin | invite as `admin` or `member` |
 | `POST /people/role` `{email, role}` | Owner, Admin | change an Admin or Member's role |
 | `POST /people/remove` `{email}` | Owner, Admin | remove (never the Owner), sign out their Macs |
+| `POST /people/transfer` `{email}` | Owner | hand the team to an active Admin or Member; the old Owner becomes an Admin |
 | `POST /team` `{teamId, teamKey, connectionsKey, unsubscribeSecret, relayUrl}` | Owner | store the join bundle |
 
 ## Environment (Convex dashboard or `npx convex env set`)

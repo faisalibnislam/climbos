@@ -22,15 +22,16 @@ const STATUS: NavItem = { href: "/admin/status", label: "Platform status", icon:
 const ENGINE: NavItem = { href: "/admin/outreach-engine", label: "Outreach engine", icon: IconServer };
 const MANAGED: NavItem = { href: "/admin/outreach", label: "Managed sending", icon: IconSend };
 const SETTINGS: NavItem = { href: "/admin/settings", label: "Settings", icon: IconSettings };
+const DEMO_REQUESTS: NavItem = { href: "/admin/demo-requests", label: "Demo requests", icon: IconInbox };
 
 /**
- * The Mac app's Admin (docs/ux-audit.md, decision 5): five sections. The web-era SaaS pages (Demo requests,
- * Users) are not here; their addresses redirect (their page.desktop.tsx), and workspace plans and credits are
- * hidden on the workspace pages.
+ * The Mac app's Admin (docs/ux-audit.md, decision 5): five sections. The web-era Users page is not here (its address
+ * redirects to Team), and workspace plans and credits are hidden on the workspace pages. Demo requests came back in
+ * G38: climbos.app's form posts to the relay and the requests are handled here.
  */
 export const MAC_ADMIN_NAV: NavGroup[] = [
   { label: null, items: [OVERVIEW] },
-  { label: "Team and access", items: [TEAM, WORKSPACES, AUDIT] },
+  { label: "Team and access", items: [TEAM, DEMO_REQUESTS, WORKSPACES, AUDIT] },
   {
     label: "Data",
     items: [
@@ -64,7 +65,7 @@ export const WEB_ADMIN_NAV: NavGroup[] = [
     label: null,
     items: [
       OVERVIEW,
-      { href: "/admin/demo-requests", label: "Demo requests", icon: IconInbox },
+      DEMO_REQUESTS,
       { href: "/admin/users", label: "Users", icon: IconUsers },
       WORKSPACES,
       DIRECTORY,

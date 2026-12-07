@@ -197,6 +197,21 @@ const change = (fn: "invite" | "setRole" | "remove") =>
   });
 
 http.route({ path: "/people/invite", method: "POST", handler: change("invite") });
+
+/** POST /people/transfer {email}: the Owner hands the team over; they become an Admin. */
+http.route({
+  path: "/people/transfer",
+  method: "POST",
+  handler: httpAction(async (ctx, req) => {
+    const who = await actor(ctx, req);
+    if (!who) return json(401, { error: "Sign in first." });
+    const b = await body<{ email?: string }>(req);
+    const email = normEmail(b?.email ?? "");
+    if (!EMAIL.test(email)) return json(400, { error: "Enter an email address." });
+    const r = await ctx.runMutation(internal.people.transferOwner, { actorEmail: who.email, email });
+    return json("error" in r ? 400 : 200, r);
+  }),
+});
 http.route({ path: "/people/role", method: "POST", handler: change("setRole") });
 http.route({ path: "/people/remove", method: "POST", handler: change("remove") });
 

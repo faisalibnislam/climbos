@@ -29,6 +29,8 @@ pub mod messaging;
 pub mod notification_emails;
 pub mod outreach_tick;
 pub mod outreach_unsubscribes;
+// Demo requests from climbos.app through the team's relay (G38).
+pub mod demo_requests;
 // The outreach engine's sending side (native-outreach).
 pub mod outreach;
 pub mod webhooks;
@@ -260,6 +262,8 @@ pub const TASKS: &[(&str, TaskFn)] = &[
     ("outreach_tick", outreach_tick::outreach_tick),
     // Unsubscribes from the team's relay (apps/mac/src/engine/outreach-links.ts), with native-sync's team.
     ("outreach_unsubscribes_pull", outreach_unsubscribes::outreach_unsubscribes_pull),
+    // Demo requests from climbos.app's landing page through the team's relay (G38): into Admin › Demo requests.
+    ("demo_requests_pull", demo_requests::demo_requests_pull),
     // --- native-jobs2
     // First-party website intent from the team's relay (apps/worker/src/tasks/site-intent.ts), with native-sync's team.
     ("site_events_pull", site_events::site_events_pull),
@@ -435,6 +439,8 @@ pub const CRONTAB: &[&str] = &[
     // --- end native-outreach2
     // apps/mac/src/engine/outreach-links.ts OUTREACH_LINKS_CRONTAB.
     "*/5 * * * * outreach_unsubscribes_pull ?max=1&queue=outreach_checks&jobKey=cron_outreach_unsubscribes_pull&jobKeyMode=preserve_run_at",
+    // Demo requests (G38), on the Mac holding the sending lease like the other relay queues.
+    "*/5 * * * * demo_requests_pull ?max=1&queue=maintenance&jobKey=cron_demo_requests_pull&jobKeyMode=preserve_run_at",
     // apps/mac/src/engine/site/index.ts SITE_CRONTAB.
     "*/5 * * * * site_events_pull ?max=1&queue=intent&jobKey=cron_site_events_pull&jobKeyMode=preserve_run_at",
     "31 3 * * * site_prune ?max=1&queue=maintenance&jobKey=cron_site_prune&jobKeyMode=preserve_run_at",
