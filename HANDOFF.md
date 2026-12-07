@@ -2,7 +2,7 @@
 
 Read this first if you are picking the project up. Keep it current: after every change, update "Current state", "Next steps" and "Change log", and commit it.
 
-Last updated: 2026-12-07 (released 1.5.10, build 20)
+Last updated: 2026-12-07 (released 1.5.11, build 21)
 Last updated: 2026-12-06 (Admin › Directory › Export on `dir-export`: chosen datasets, merged people and companies as one CSV, Excel, SQL, Parquet or JSON Lines file; not merged or released)
 Last updated: 2026-12-06 (gap audit wave C on `gaps-reliability`: per-field sync merge with conflicts, pruned change log, clean quit, honest Mac-only dead ends; not merged or released)
 Last updated: 2026-12-06 (released 1.5.09, build 19)
@@ -1220,6 +1220,7 @@ Still to build:
 
 ## Change log
 
+- 2026-12-07: released 1.5.11 (build 21), a hotfix for 1.5.10 failing to start with "Couldn't set up team sync: deadlock detected" (the sync DDL ran on every launch while jobs wrote; now skipped when current via `climbos_sync.meta`, locks taken first with a 500 ms lock_timeout and retried). Signed, notarized, stapled; published to the appcast and tauri/latest.json. Rule from today: at most 3 agents at once (1 beside a release), `CARGO_BUILD_JOBS=4`; 12 parallel agents froze the Mac twice.
 - 2026-12-07: owner answered every open product decision (G1, G6, G10, G11, G17, G19, G26, G27, G32, G33, G34, G37, G38, G43, G46, CASA, visitor reveal); recorded in `docs/gaps-2026-12.md`.
 - 2026-12-07 (gaps-data): company names, people seen and website facts in Find's search rows and filters (G3); Data as of per dataset and a Data newer than filter (G19); saved search alerts after imports and rebuilds (G9); job change signals, old email re-checked and one notification per workspace (G8); one e5 call per title spelling and an honest time left (G20); Overview business numbers (G31); add a company from its website (G17); Livoform card hidden on the Mac (G40). Migrations `20261227400000`, `20261227400100`, `20261227400200`.
 - 2026-12-06 (dir-export): Admin › Directory › Export: datasets, all people (merged) and companies (merged) as one CSV, Excel, SQL (PostgreSQL COPY), Parquet or JSON Lines file, optional .zip, column chooser, Save panel, disk and Excel checks up front, a data job with bar, Stop and Reveal in Finder; hidden people never exported; audited.
