@@ -18,7 +18,9 @@
     { "tag": "v1", "new_sqlite_classes": ["TeamLog"] },
     { "tag": "v2", "new_sqlite_classes": ["SiteQueue"] }
   ],
-  "observability": { "enabled": true },
+  // Invocation logs would record request headers (cf-connecting-ip among them); visitor addresses
+  // are never logged (docs/site-intent.md), so only the Worker's own console lines are kept.
+  "observability": { "enabled": true, "logs": { "invocation_logs": false } },
   // The address the Mac app uses (apps/mac/src/engine/sync/cloud.ts DEFAULT_RELAY).
   "routes": [{ "pattern": "sync.climbos.app", "custom_domain": true }]
 }

@@ -2,6 +2,7 @@ import { DurableObject } from "cloudflare:workers";
 import { LIMITS, SITE_KEY, SiteQueueCore, corsHeaders, readBodyLimited, renderScript } from "./site";
 import { UnsubQueueCore } from "./unsubscribe";
 import { BudgetCore, type BudgetAction } from "./budget";
+import { providerFromEnv, revealCompany } from "./reveal";
 
 // climbOS sync relay. Each team has one Durable Object holding its change
 // log: Macs push changes they have and pull ones they don't, so teammates on
@@ -12,7 +13,13 @@ import { BudgetCore, type BudgetAction } from "./budget";
 // Auth: a bearer token derived from the team key on the Macs. The first push
 // for a team records the token's hash; afterwards only the same token works.
 
-type Env = { TEAMS: DurableObjectNamespace<TeamLog>; SITES: DurableObjectNamespace<SiteQueue> };
+type Env = {
+  TEAMS: DurableObjectNamespace<TeamLog>;
+  SITES: DurableObjectNamespace<SiteQueue>;
+  /** Visitor reveal (reveal.ts): "ipapi_is" (default) or "ipregistry", and the provider's key, as Worker secrets. */
+  REVEAL_PROVIDER?: string;
+  REVEAL_API_KEY?: string;
+};
 
 type Sealed = { origin: string; hlc: string; blob: string };
 
@@ -46,9 +53,12 @@ export default {
         // Read at most the limit; a longer body is refused without reading the rest.
         const body = await readBodyLimited(req, LIMITS.bodyBytes);
         if (body === null) return json(413, { error: "Too large" });
-        // Only the country, never the address (owner rule: no raw IPs).
+        // The country goes on events. The address is handed to the site's object only for visitor reveal
+        // (reveal.ts), which uses it for one cached lookup when the visitor consented and reveal is on,
+        // and never stores or logs it.
         const country = typeof req.cf?.country === "string" ? req.cf.country : null;
-        return stub.collect(origin, body, country);
+        const asOrg = typeof req.cf?.asOrganization === "string" ? req.cf.asOrganization : null;
+        return stub.collect(origin, body, country, req.headers.get("cf-connecting-ip"), asOrg);
       }
       if (req.method !== "POST") return json(404, { error: "Not found" });
       const token = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
@@ -248,14 +258,21 @@ export class SiteQueue extends DurableObject<Env> {
     });
   }
 
-  async collect(origin: string | null, body: string, country: string | null): Promise<Response> {
-    const res = this.q.collect(origin, body, country);
+  async collect(origin: string | null, body: string, country: string | null, ip: string | null = null, asOrg: string | null = null): Promise<Response> {
+    let company = null;
+    if (ip && this.q.wantsReveal(origin, body)) {
+      const cfg = this.q.config();
+      const r = await revealCompany({ ip, asOrganization: asOrg, cache: this.q.reveal, provider: providerFromEnv(this.env), dailyMax: cfg?.revealDailyMax ?? 500, fetcher: (u, i) => fetch(u, i) });
+      company = r.company;
+    }
+    // From here on the address isn't used.
+    const res = this.q.collect(origin, body, country, company);
     if (res.status === 204 && (await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(Date.now() + 86_400_000);
     return res;
   }
 
   async manage(action: "register" | "pull" | "ack" | "status" | "remove", tokenHash: string, body: string): Promise<Response> {
-    return this.q.manage(action, tokenHash, body);
+    return this.q.manage(action, tokenHash, body, providerFromEnv(this.env)?.id ?? null);
   }
 
   /** Daily: events older than 30 days go. */
