@@ -8,7 +8,7 @@ import { typed, usePlayhead } from "./playhead";
   reduced motion everything is there at once and the edges stay still.
 */
 
-const LINES = ["Search 137 million people.", "Cold outreach from your own inbox.", "AI-powered lead generation."];
+const LINES = ["Search 137 million people.", "AI-powered lead generation."];
 const CPS = 38;
 
 // When each line starts typing: one after another, with a short beat between.
