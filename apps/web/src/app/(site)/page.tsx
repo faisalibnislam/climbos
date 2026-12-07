@@ -25,6 +25,8 @@ const MORE: { icon: ReactNode; title: string; body: string }[] = [
 ];
 
 const wrap = "mx-auto w-full max-w-[64rem] px-5 sm:px-8";
+/** The examples are wider than the text, so the full Leads screen has room. */
+const wide = "mx-auto w-full max-w-[76rem] px-5 sm:px-8";
 
 export default function Home() {
   return (
@@ -35,7 +37,7 @@ export default function Home() {
         className="relative isolate bg-[linear-gradient(180deg,var(--lime-ink)_0%,var(--pine)_34%,#5f7f3a_54%,var(--leaf)_68%,var(--lime)_80%,#fff_96%)]"
       >
         <HeroFragments />
-        <div className={`${wrap} flex flex-col gap-8 pb-56 pt-20 sm:pt-28 lg:pb-72 lg:pt-32`}>
+        <div className={`${wrap} flex flex-col gap-8 pb-56 pt-6 sm:pt-10 lg:pb-72 lg:pt-12`}>
           <HeroHeadline id="hero-title" />
           <div className="flex flex-wrap items-center gap-2">
             <a href="#demo" className="inline-flex h-10 items-center rounded-control bg-white px-4 text-ui font-medium text-lime-ink hover:bg-white/90 active:scale-[0.97]">
@@ -53,7 +55,7 @@ export default function Home() {
 
       {/* The examples, one per major feature. The first rises into the hero. */}
       <section id="product" aria-label="What climbOS does" className="relative -mt-40 scroll-mt-6 lg:-mt-56">
-        <div className={`${wrap} flex flex-col gap-16 lg:gap-24`}>
+        <div className={`${wide} flex flex-col gap-16 lg:gap-24`}>
           <FindDemo />
           <ApproveDemo />
           <UniboxDemo />

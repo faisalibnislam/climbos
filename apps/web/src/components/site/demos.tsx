@@ -1,7 +1,29 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { IconCalendar, IconCheck, IconCirclePause, IconClock, IconLock, IconMail, IconSearch, IconShieldCheck, IconUser } from "@/components/icons";
+import {
+  IconAsk,
+  IconBell,
+  IconCalendar,
+  IconCheck,
+  IconChevronDown,
+  IconCircleCheck,
+  IconCirclePause,
+  IconClock,
+  IconCoins,
+  IconHome,
+  IconInbox,
+  IconLock,
+  IconMail,
+  IconSearch,
+  IconSend,
+  IconShieldCheck,
+  IconTarget,
+  IconUpload,
+  IconUser,
+  IconUsers,
+  IconX,
+} from "@/components/icons";
 import { typed, typedEnd, usePlayhead } from "./playhead";
 
 /*
@@ -97,96 +119,249 @@ function DemoCard({
 const pane = "flex min-w-0 flex-col";
 const paneLabel = "flex h-10 shrink-0 items-center gap-2 border-b border-line px-5 text-meta text-fg-3";
 
-// ─── Find ───────────────────────────────────────────────────────────────────────────────────────────
+// ─── Find: the whole Leads screen ───────────────────────────────────────────────────────────────────
 
-const QUERY = "Dental practice owners in Texas, 5 to 50 staff";
-const Q_START = 700;
-const Q_END = typedEnd(QUERY, Q_START, 30);
-const PEOPLE = [
-  ["Dana Ruiz", "Practice owner", "Harbor View Dental", "Houston", 94],
-  ["Marcus Bell", "Owner", "Cedar Ridge Orthodontics", "Dallas", 91],
-  ["Priya Nair", "Co-owner", "Lakeline Smiles", "Austin", 88],
-  ["Tom Becker", "Owner", "Sunbelt Family Dental", "San Antonio", 84],
-  ["Alicia Grant", "Practice owner", "Pecan Street Dental", "Round Rock", 79],
-] as const;
+const QUERY = "Dental practice owners in Texas";
+const Q_START = 900;
+const Q_END = typedEnd(QUERY, Q_START, 26);
+const SENT = Q_END + 350;
+const CHIPS = ["Industry: Dental practices", "Location: Texas", "Seniority: Owner"];
+
+// Only screens that work today (no Journeys, Ads, Landing pages or Map listings).
+const NAV: [string, { label: string; icon: ReactNode; on?: boolean }[]][] = [
+  ["", [{ label: "Overview", icon: <IconHome /> }, { label: "Ask climbOS", icon: <IconAsk /> }]],
+  ["Grow", [{ label: "Leads", icon: <IconTarget />, on: true }, { label: "Outreach", icon: <IconSend /> }]],
+  ["Workspace", [{ label: "My tasks", icon: <IconCircleCheck /> }, { label: "Approvals", icon: <IconInbox /> }, { label: "Notifications", icon: <IconBell /> }]],
+];
+
+const SOURCES: { label: string; body: string; icon: ReactNode; on?: boolean }[] = [
+  { label: "Directory", body: "Business people from public sources.", icon: <IconUsers />, on: true },
+  { label: "Raised money", body: "US companies that just filed a Form D.", icon: <IconCoins /> },
+  { label: "Import a CSV", body: "A spreadsheet of companies or people.", icon: <IconUpload /> },
+];
+
+const SENIORITY: [string, string, boolean][] = [
+  ["Owner", "1,284", true],
+  ["Manager", "2,106", false],
+  ["Director", "418", false],
+  ["C-suite", "236", false],
+  ["Senior", "1,930", false],
+];
+
+type Row = { name: string; title: string; level: string; company: string; seen: string; city: string; email: string; check: [Tone, string] };
+
+// What the Directory shows before the search: anyone, across the US.
+const BEFORE: Row[] = [
+  { name: "Jordan Hale", title: "Operations Manager", level: "Manager · Operations", company: "Northwind Freight", seen: "At least 310 people seen", city: "Denver, CO", email: "jordan.hale@northwind.example", check: ["grey", "Not checked"] },
+  { name: "Renee Ortiz", title: "Account Executive", level: "Entry level · Sales", company: "Bluefield Software", seen: "At least 85 people seen", city: "Portland, OR", email: "renee@bluefield.example", check: ["grey", "Not checked"] },
+  { name: "Sam Whitaker", title: "IT Director", level: "Director · Engineering", company: "Lakeside Health", seen: "At least 1,200 people seen", city: "Columbus, OH", email: "s.whitaker@lakeside.example", check: ["grey", "Not checked"] },
+  { name: "Mia Chen", title: "Marketing Lead", level: "Senior · Marketing", company: "Copper & Pine", seen: "At least 40 people seen", city: "Raleigh, NC", email: "mia@copperpine.example", check: ["grey", "Not checked"] },
+];
+
+const AFTER: Row[] = [
+  { name: "Dana Ruiz", title: "Practice Owner", level: "Owner · Dentistry", company: "Harbor View Dental", seen: "At least 24 people seen", city: "Houston, TX", email: "dana@harborviewdental.example", check: ["green", "Valid · checked 4 Dec"] },
+  { name: "Marcus Bell", title: "Owner and Orthodontist", level: "Owner · Dentistry", company: "Cedar Ridge Orthodontics", seen: "At least 18 people seen", city: "Dallas, TX", email: "marcus@cedarridgeortho.example", check: ["green", "Valid · checked 4 Dec"] },
+  { name: "Priya Nair", title: "Co-owner", level: "Owner · Operations", company: "Lakeline Smiles", seen: "At least 31 people seen", city: "Austin, TX", email: "priya@lakelinesmiles.example", check: ["amber", "Catch-all · checked 4 Dec"] },
+  { name: "Tom Becker", title: "Owner", level: "Owner · Dentistry", company: "Sunbelt Family Dental", seen: "At least 12 people seen", city: "San Antonio, TX", email: "tom@sunbeltfamilydental.example", check: ["grey", "Not checked"] },
+  { name: "Alicia Grant", title: "Practice Owner", level: "Owner · Dentistry", company: "Pecan Street Dental", seen: "At least 9 people seen", city: "Round Rock, TX", email: "alicia@pecanstreetdental.example", check: ["grey", "Not checked"] },
+];
+
+function Box({ on }: { on: boolean }) {
+  return (
+    <span className={`grid size-4 shrink-0 place-items-center rounded-tiny border transition-colors duration-150 ${on ? "border-lime-ink bg-lime-ink text-white" : "border-line-3 bg-white"}`}>
+      {on && <IconCheck className="size-2.5" />}
+    </span>
+  );
+}
+
+function PersonRow({ r, i, picked, dim }: { r: Row; i: number; picked: boolean; dim: boolean }) {
+  return (
+    <div className={`enter-rise grid grid-cols-[1.5rem_minmax(0,2.2fr)_minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1.6fr)] gap-3 border-b border-line px-3 py-3 max-md:grid-cols-[1.5rem_minmax(0,1fr)_minmax(0,1fr)] ${picked ? "bg-lime-soft/60" : ""} ${dim ? "opacity-40" : ""}`} style={{ animationDelay: `${i * 70}ms` }}>
+      <span className="pt-0.5"><Box on={picked} /></span>
+      <span className="flex min-w-0 flex-col gap-0.5">
+        <span className="truncate text-ui font-medium">{r.name}</span>
+        <span className="truncate text-meta text-fg-2">{r.title}</span>
+        <span className="truncate text-meta text-fg-3">{r.level}</span>
+        {!dim && <span className="truncate text-meta text-sage max-lg:hidden">Matches your buyers: Texas</span>}
+      </span>
+      <span className="flex min-w-0 gap-2 max-md:hidden">
+        <span className="grid size-5 shrink-0 place-items-center rounded-tiny border border-line-2 text-caption text-fg-2">{r.company[0]}</span>
+        <span className="flex min-w-0 flex-col gap-0.5">
+          <span className="truncate text-ui">{r.company}</span>
+          <span className="truncate text-meta text-fg-3">{r.seen}</span>
+        </span>
+      </span>
+      <span className="truncate text-meta text-fg-2 max-md:hidden">{r.city}</span>
+      <span className="flex min-w-0 flex-col items-start gap-1">
+        <span className="max-w-full truncate text-meta">{r.email}</span>
+        <span className="flex flex-wrap gap-1">
+          <span className="inline-flex h-5 items-center rounded-chip border border-line-2 px-1.5 text-caption text-fg-2">Work</span>
+          <span className={`inline-flex h-5 items-center whitespace-nowrap rounded-chip px-1.5 text-caption ${TONES[r.check[0]]}`}>{r.check[1]}</span>
+        </span>
+        <span className="text-meta text-fg-3 max-lg:hidden">
+          No phone <span className="text-sage">LinkedIn</span>
+        </span>
+      </span>
+    </div>
+  );
+}
 
 export function FindDemo() {
   return (
     <DemoCard
       title="Find the people who fit"
       body="Describe your customer in plain words. climbOS searches 137 million people and ranks the best fits first."
-      description="A search for dental practice owners in Texas is read as filters and returns 1,284 people, ranked by fit."
-      loop={12000}
-      rest={9500}
+      description="The Leads screen: a search for dental practice owners in Texas is read as filters and returns 1,284 people, ranked by fit, and three are picked."
+      loop={14000}
+      rest={11500}
     >
       {(t) => {
-        const sent = t >= Q_END + 350;
-        const results = t >= Q_END + 900;
+        const sent = t >= SENT;
+        const results = t >= SENT + 500;
+        const picked = (i: number) => t >= SENT + 3200 + i * 350;
+        const nPicked = [0, 1, 2].filter(picked).length;
         return (
-          <div className="grid lg:h-[30rem] lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
-            <div className={`${pane} border-line max-lg:border-b lg:border-r`}>
-              <div className={paneLabel}>
-                <IconSearch className="size-3.5" /> Find
+          <div className="flex h-[38rem] overflow-hidden bg-white text-left max-md:h-[34rem]">
+            {/* Sidebar */}
+            <aside className="flex w-52 shrink-0 flex-col gap-4 border-r border-line bg-sidebar px-2.5 py-4 max-lg:hidden">
+              <div className="flex items-center gap-2 px-1.5">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src="/brand/climbos-logo.svg" alt="" width={92} height={16} />
               </div>
-              <div className="flex flex-col gap-4 p-5">
-                <div className="flex flex-col gap-3 rounded-card border border-line-2 bg-white p-3.5 shadow-sm">
-                  <p className="min-h-12 text-body">
-                    {typed(QUERY, t, Q_START, 30) || <span className="text-fg-3">Describe who you&apos;re looking for…</span>}
-                    {!sent && t >= Q_START && <Caret />}
-                  </p>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="tnum text-meta text-fg-3">137.4M people in the Directory</span>
-                    <span
-                      className={`inline-flex h-7 items-center rounded-control px-2.5 text-meta font-medium transition-[background-color,scale] duration-150 ${
-                        t >= Q_END && !sent ? "scale-95 bg-lime-hover" : "bg-lime"
-                      } text-lime-ink`}
-                    >
-                      Search
+              <div className="flex items-center gap-2 px-1.5">
+                <span className="grid size-7 place-items-center rounded-chip bg-lime text-caption text-lime-ink">B</span>
+                <span className="flex min-w-0 flex-col">
+                  <span className="truncate text-ui font-medium">Brightline Studio</span>
+                  <span className="text-caption text-fg-3">Owner</span>
+                </span>
+              </div>
+              <div className="flex h-8 items-center gap-2 rounded-control border border-line-2 bg-white px-2 text-meta text-fg-3">
+                <IconSearch className="size-3.5" /> Search
+                <kbd className="ml-auto font-sans text-caption">⌘K</kbd>
+              </div>
+              {NAV.map(([group, items]) => (
+                <div key={group || "top"} className="flex flex-col gap-0.5">
+                  {group && <span className="px-2 pb-1 text-caption text-fg-3">{group}</span>}
+                  {items.map((it) => (
+                    <span key={it.label} className={`flex h-8 items-center gap-2 rounded-control px-2 text-ui [&>svg]:size-4 ${it.on ? "bg-white font-medium text-fg shadow-xs" : "text-fg-2"}`}>
+                      {it.icon}
+                      {it.label}
                     </span>
+                  ))}
+                </div>
+              ))}
+              <div className="mt-auto flex items-center gap-2 px-1.5">
+                <span className="grid size-7 place-items-center rounded-full bg-sage-soft text-caption text-sage">MO</span>
+                <span className="flex min-w-0 flex-col">
+                  <span className="truncate text-ui font-medium">Maya Ortiz</span>
+                  <span className="text-caption text-fg-3">Brightline Studio</span>
+                </span>
+              </div>
+            </aside>
+
+            {/* The Leads page */}
+            <div className="flex min-w-0 flex-1 flex-col gap-4 px-5 pt-5 sm:px-6">
+              <div className="flex flex-col gap-1">
+                <span className="text-title font-semibold">Leads</span>
+                <span className="text-meta text-fg-2">Find businesses that fit, learn about them from their websites, and track every deal.</span>
+              </div>
+              <div className="flex gap-4 border-b border-line text-ui">
+                {["Find", "Companies", "People", "Lists", "Signals", "Pipeline"].map((tab, i) => (
+                  <span key={tab} className={`-mb-px pb-2 ${i === 0 ? "border-b-2 border-lime-ink font-medium text-fg" : "text-fg-2"} ${i > 3 ? "max-sm:hidden" : ""}`}>
+                    {tab}
+                  </span>
+                ))}
+              </div>
+              <div className="grid grid-cols-3 gap-2 max-md:hidden">
+                {SOURCES.map((s) => (
+                  <span key={s.label} className={`flex flex-col gap-0.5 rounded-card border px-3 py-2.5 ${s.on ? "border-leaf bg-lime-soft" : "border-line-2"}`}>
+                    <span className="flex items-center gap-1.5 text-ui font-medium [&>svg]:size-3.5">
+                      {s.icon} {s.label}
+                      {s.on && <IconCheck className="ml-auto size-3.5 text-sage" />}
+                    </span>
+                    <span className="truncate text-meta text-fg-2">{s.body}</span>
+                  </span>
+                ))}
+              </div>
+              <div className="flex flex-col gap-2">
+                <div className="flex h-9 items-center gap-2 rounded-control border border-line-2 bg-white px-3 text-ui shadow-xs">
+                  <IconSearch className="size-3.5 shrink-0 text-fg-3" />
+                  <span className="min-w-0 truncate">
+                    {typed(QUERY, t, Q_START, 26) || <span className="text-fg-3">Try &ldquo;VPs of sales at logistics companies in Germany&rdquo;</span>}
+                    {!sent && t >= Q_START && <Caret />}
+                  </span>
+                </div>
+                <div className="flex min-h-7 flex-wrap items-center gap-1.5 text-meta">
+                  <span className="text-fg-3">Read as</span>
+                  {sent ? (
+                    CHIPS.map((c, i) =>
+                      t >= SENT + i * 150 ? (
+                        <span key={c} className="enter-rise inline-flex h-6 items-center gap-1 rounded-chip border border-line-2 bg-surface-2 px-2">
+                          {c} <IconX className="size-2.5 text-fg-3" />
+                        </span>
+                      ) : null,
+                    )
+                  ) : (
+                    <span className="text-fg-3">nothing yet</span>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex min-h-0 flex-1 gap-4">
+                {/* Filters */}
+                <div className="flex w-48 shrink-0 flex-col gap-3 max-lg:hidden">
+                  <span className="flex items-center justify-between text-ui font-medium">
+                    Filters <span className="text-meta font-normal text-fg-3">{sent ? "Clear all (3)" : ""}</span>
+                  </span>
+                  <span className="flex items-center gap-1.5 border-t border-line pt-3 text-ui">
+                    <IconChevronDown className="size-3 text-fg-3" /> Job titles
+                  </span>
+                  <span className="flex h-8 items-center rounded-control border border-line-2 px-2 text-meta text-fg-3">Is any of</span>
+                  <span className="flex items-center gap-1.5 border-t border-line pt-3 text-ui">
+                    <IconChevronDown className="size-3 text-fg-3" /> Seniority
+                  </span>
+                  {SENIORITY.map(([label, n, on]) => (
+                    <span key={label} className="flex items-center gap-2 text-meta">
+                      <Box on={on && sent} />
+                      {label}
+                      <span className="tnum ml-auto text-fg-3">{sent ? n : "—"}</span>
+                    </span>
+                  ))}
+                </div>
+
+                {/* Results */}
+                <div className="flex min-w-0 flex-1 flex-col gap-2">
+                  <div className="flex items-end justify-between gap-3">
+                    <span className="flex flex-col">
+                      <span className="figure text-ui">{results ? "1,284 people" : "137,364,912 people"}</span>
+                      <span className="text-meta text-fg-3 max-sm:hidden">
+                        {results ? "1,281 new · 3 already in your leads · sorted by fit" : "The whole Directory"}
+                      </span>
+                    </span>
+                    {nPicked > 0 ? (
+                      <span className="enter-rise inline-flex h-7 shrink-0 items-center gap-1.5 rounded-control bg-lime px-2.5 text-meta font-medium text-lime-ink">
+                        Add {nPicked} to a list
+                      </span>
+                    ) : (
+                      <span className="inline-flex h-7 shrink-0 items-center gap-1 rounded-control border border-line-2 px-2.5 text-meta">
+                        Sort: Best fit <IconChevronDown className="size-3" />
+                      </span>
+                    )}
+                  </div>
+                  <div className="min-h-0 flex-1 overflow-hidden rounded-t-card border border-b-0 border-line-2">
+                    <div className="grid grid-cols-[1.5rem_minmax(0,2.2fr)_minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1.6fr)] gap-3 border-b border-line bg-surface-2 px-3 py-2 text-meta text-fg-3 max-md:grid-cols-[1.5rem_minmax(0,1fr)_minmax(0,1fr)]">
+                      <Box on={false} />
+                      <span>Person</span>
+                      <span className="max-md:hidden">Company</span>
+                      <span className="max-md:hidden">Location</span>
+                      <span>Contact</span>
+                    </div>
+                    {results
+                      ? AFTER.map((r, i) => <PersonRow key={r.name} r={r} i={i} picked={picked(i)} dim={false} />)
+                      : BEFORE.map((r, i) => <PersonRow key={r.name} r={r} i={i} picked={false} dim={sent} />)}
                   </div>
                 </div>
-                {sent && (
-                  <div className="flex flex-col gap-2">
-                    <span className="enter-rise text-meta text-fg-3">Read as</span>
-                    <div className="flex flex-wrap gap-1.5">
-                      {["Industry: Dental practices", "Location: Texas", "Staff: 5 to 50", "Role: Owner"].map((c, i) =>
-                        t >= Q_END + 450 + i * 140 ? (
-                          <span key={c} className="enter-rise inline-flex h-7 items-center rounded-chip border border-line-2 bg-surface-2 px-2 text-meta">
-                            {c}
-                          </span>
-                        ) : null,
-                      )}
-                    </div>
-                  </div>
-                )}
               </div>
-            </div>
-            <div className={pane}>
-              <div className={`${paneLabel} justify-between`}>
-                <span>Results</span>
-                {results && <span className="enter-rise tnum text-fg-2">1,284 people, best fit first</span>}
-              </div>
-              {!results ? (
-                <div className="grid flex-1 place-items-center p-10 text-center text-meta text-fg-3 max-lg:min-h-48">The people who fit appear here.</div>
-              ) : (
-                <ul className="flex flex-col p-2">
-                  {PEOPLE.map(([name, role, company, city, fit], i) =>
-                    t >= Q_END + 1100 + i * 200 ? (
-                      <li key={name} className={`enter-rise flex items-center gap-3 rounded-control px-3 py-2.5 ${i === 0 ? "bg-lime-soft/70" : ""}`}>
-                        <Avatar name={name} />
-                        <span className="flex min-w-0 flex-1 flex-col">
-                          <span className="truncate text-ui font-medium">{name}</span>
-                          <span className="truncate text-meta text-fg-2">
-                            {role}, {company}
-                          </span>
-                        </span>
-                        <span className="w-24 truncate text-meta text-fg-2 max-sm:hidden">{city}, TX</span>
-                        <span className="figure w-8 text-right text-ui">{fit}</span>
-                      </li>
-                    ) : null,
-                  )}
-                </ul>
-              )}
             </div>
           </div>
         );

@@ -1,7 +1,7 @@
 import localFont from "next/font/local";
 import Link from "next/link";
 import { Logo } from "@/components/ui";
-import { HeaderAuth, MenuAuth, menuLinkClass, siteLinkClass } from "@/components/site/auth-cta";
+import { HeaderAuth, MenuAuth, menuLinkClass } from "@/components/site/auth-cta";
 import { MobileMenu, MobileMenuButton } from "@/components/site/mobile-menu";
 import "./site.css";
 
@@ -19,11 +19,8 @@ const reckless = localFont({
   ],
 });
 
-// climbOS is an invite-only beta: the only call to action is Request a demo. No pricing, no sign-up.
-const nav = [
-  { href: "/#product", label: "Product" },
-  { href: "/#more", label: "Features" },
-];
+// climbOS is an invite-only beta: the only call to action is Request a demo. No pricing, no sign-up, and the header
+// carries no page links (the owner's call): just the logo, sign-in and Request a demo.
 
 const footerColumns: { title: string; links: [string, string][] }[] = [
   { title: "Product", links: [["/#product", "Product"], ["/#more", "Features"], ["/demo", "Request a demo"]] },
@@ -41,24 +38,12 @@ export default function SiteLayout({ children }: { children: React.ReactNode }) 
         <header className={`${wrap} grid h-16 grid-cols-[1fr_auto] items-center gap-3`}>
           <Logo />
           <div className="flex min-w-0 items-center justify-end gap-1">
-            <nav aria-label="Site" className="flex items-center gap-1 max-md:hidden">
-              {nav.map((n) => (
-                <Link key={n.href} href={n.href} className={siteLinkClass}>
-                  {n.label}
-                </Link>
-              ))}
-            </nav>
             <HeaderAuth />
             <MobileMenuButton />
           </div>
         </header>
         {/* Plain links: each loads a page, which closes the sheet. */}
         <MobileMenu>
-          {nav.map((n) => (
-            <a key={n.href} href={n.href} className={menuLinkClass}>
-              {n.label}
-            </a>
-          ))}
           <a href="/demo" className={menuLinkClass}>
             Request a demo
           </a>
