@@ -13,5 +13,9 @@ export const SHOTS = {
   schedule: shot("schedule", "A campaign's sending hours: weekdays 9:00 to 17:00, in each person's own time zone"),
   approve: shot("approve", "A campaign's Before you launch checklist, ending in Send for approval"),
   pipeline: shot("pipeline", "The pipeline board with deals in Lead, Qualified, Booked or quoted and Won"),
+  inbox: shot("inbox", "Outreach › Unibox: replies labelled Interested, Meeting booked, Question, Not now and Wrong person, with one conversation open"),
+  signals: shot("signals", "Leads › Signals: replies, a meeting and a hiring signal per company, with category, confidence and strength"),
+  reports: shot("reports", "Pipeline reports: win rate, won, open pipeline and weighted forecast, then each stage's numbers"),
+  ask: shot("ask", "Ask climbOS: the assistant, which asks before it changes anything, with suggested questions"),
   mac: shot("mac", "Settings › Background work: Paused, Keep my Mac fast, Balanced or High priority"),
 } satisfies Record<string, Shot>;

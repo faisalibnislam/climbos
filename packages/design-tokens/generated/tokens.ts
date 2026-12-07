@@ -116,17 +116,35 @@ export const tokens = {
     "mono": "var(--font-mono-face), ui-monospace, \"SF Mono\", monospace"
   },
   "text": {
+    "site-hero": {
+      "size": "88px",
+      "line-height": "88px",
+      "font-weight": "400",
+      "letter-spacing": "-0.045em"
+    },
     "site-display": {
-      "size": "56px",
-      "line-height": "58px",
-      "font-weight": "600",
+      "size": "52px",
+      "line-height": "56px",
+      "font-weight": "400",
       "letter-spacing": "-0.035em"
     },
     "site-headline": {
-      "size": "32px",
-      "line-height": "37px",
-      "font-weight": "600",
+      "size": "34px",
+      "line-height": "40px",
+      "font-weight": "400",
       "letter-spacing": "-0.025em"
+    },
+    "site-title": {
+      "size": "22px",
+      "line-height": "28px",
+      "font-weight": "500",
+      "letter-spacing": "-0.015em"
+    },
+    "site-lede": {
+      "size": "18px",
+      "line-height": "28px",
+      "font-weight": "400",
+      "letter-spacing": "-0.005em"
     },
     "figure": {
       "size": "28px",

@@ -29,18 +29,36 @@ colors:
   blue: "#2f6670"
   blue-soft: "#e8f2f3"
 typography:
+  site-hero:
+    fontFamily: "Inter, system-ui, sans-serif"
+    fontSize: "88px"
+    fontWeight: 400
+    lineHeight: 1
+    letterSpacing: "-0.045em"
   site-display:
     fontFamily: "Inter, system-ui, sans-serif"
-    fontSize: "56px"
-    fontWeight: 600
-    lineHeight: 1.04
+    fontSize: "52px"
+    fontWeight: 400
+    lineHeight: 1.08
     letterSpacing: "-0.035em"
   site-headline:
     fontFamily: "Inter, system-ui, sans-serif"
-    fontSize: "32px"
-    fontWeight: 600
-    lineHeight: 1.15
+    fontSize: "34px"
+    fontWeight: 400
+    lineHeight: 1.18
     letterSpacing: "-0.025em"
+  site-title:
+    fontFamily: "Inter, system-ui, sans-serif"
+    fontSize: "22px"
+    fontWeight: 500
+    lineHeight: 1.27
+    letterSpacing: "-0.015em"
+  site-lede:
+    fontFamily: "Inter, system-ui, sans-serif"
+    fontSize: "18px"
+    fontWeight: 400
+    lineHeight: 1.56
+    letterSpacing: "-0.005em"
   figure:
     fontFamily: "Inter, system-ui, sans-serif"
     fontSize: "28px"
@@ -285,8 +303,11 @@ Series 1 uses `leaf` for the line and a `lime-soft` area. The comparison period 
 ### Hierarchy
 | Token | Size / line | Weight | Tracking | Use |
 |---|---|---|---|---|
-| `site-display` | 56/58 (36/40 under 640px) | 600 | -0.035em | Public home H1 only |
-| `site-headline` | 32/37 (26/31 under 640px) | 600 | -0.025em | Public section heads and pricing H1 |
+| `site-hero` | 88/88 (48/50 under 640px) | 400 | -0.045em | Public home H1 only |
+| `site-display` | 52/56 (34/38 under 640px) | 400 | -0.035em | Public section heads, the home statement, other public H1s |
+| `site-headline` | 34/40 (26/31 under 640px) | 400 | -0.025em | Public sub-heads and large figures |
+| `site-title` | 22/28 | 500 | -0.015em | Public step, feature and list titles |
+| `site-lede` | 18/28 | 400 | -0.005em | Public subtitles and paragraphs |
 | `figure` | 28/31 | 600 | -0.02em, tnum | Stat tile values, health score, run totals |
 | `page-title` | 22/28 | 600 | -0.02em | App and admin page titles (H1). Was 20px |
 | `title` | 16/22 | 600 | -0.01em | Dialog titles, detail-page subheads, empty-state titles |

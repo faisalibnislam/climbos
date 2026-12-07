@@ -5,25 +5,34 @@ import { MobileMenu, MobileMenuButton } from "@/components/site/mobile-menu";
 
 // climbOS is an invite-only beta: the only call to action is Request a demo. No pricing, no sign-up.
 const nav = [
-  { href: "/#how", label: "How it works" },
-  { href: "/#mac", label: "On your Mac" },
+  { href: "/#tour", label: "Product" },
   { href: "/#features", label: "Features" },
+  { href: "/#mac", label: "Why climbOS" },
+  { href: "/#faq", label: "FAQ" },
 ];
+
+const footerColumns: { title: string; links: [string, string][] }[] = [
+  { title: "Product", links: [["/#tour", "Product tour"], ["/#features", "Features"], ["/#mac", "Why climbOS"], ["/#faq", "FAQ"]] },
+  { title: "Company", links: [["/demo", "Request a demo"], ["/privacy", "Privacy"], ["/terms", "Terms"]] },
+];
+
+const wrap = "mx-auto w-full max-w-[80rem] px-5 sm:px-8";
 
 export default function SiteLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex min-h-full flex-1 flex-col bg-surface">
-      <header className="sticky top-0 z-20 border-b border-line bg-surface/90 backdrop-blur">
-        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
+    <div className="flex min-h-full flex-1 flex-col bg-shell">
+      <header className="sticky top-0 z-20 border-b border-line bg-shell/85 backdrop-blur">
+        {/* Logo left, the page links centred, the one action right. */}
+        <div className={`${wrap} grid h-14 grid-cols-[1fr_auto] items-center gap-3 md:grid-cols-[1fr_auto_1fr]`}>
           <Logo />
-          <div className="flex min-w-0 items-center gap-1">
-            <nav aria-label="Site" className="flex items-center gap-1 max-md:hidden">
-              {nav.map((n) => (
-                <Link key={n.href} href={n.href} className={siteLinkClass}>
-                  {n.label}
-                </Link>
-              ))}
-            </nav>
+          <nav aria-label="Site" className="flex items-center gap-1 max-md:hidden">
+            {nav.map((n) => (
+              <Link key={n.href} href={n.href} className={siteLinkClass}>
+                {n.label}
+              </Link>
+            ))}
+          </nav>
+          <div className="flex min-w-0 items-center justify-end gap-1">
             <HeaderAuth />
             <MobileMenuButton />
           </div>
@@ -43,26 +52,28 @@ export default function SiteLayout({ children }: { children: React.ReactNode }) 
       </MobileMenu>
       <main className="flex-1">{children}</main>
       <footer className="bg-pine text-white dark:bg-shell">
-        <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-10 sm:flex-row sm:items-end sm:justify-between sm:px-6">
-          <div className="flex flex-col gap-3">
-            {/* The dark lockup: the mark keeps its colours, the wordmark turns near-white. */}
-            <Link href="/" aria-label="climbOS home" className="inline-flex w-fit rounded-chip transition-opacity duration-150 hover:opacity-80">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/brand/climbos-logo-dark.svg" alt="climbOS" width={103} height={18} />
-            </Link>
-            <p className="text-meta text-white/70">Sales and marketing for small teams, on the Mac. Invite-only beta.</p>
-          </div>
-          <nav aria-label="Footer" className="-mx-3 flex flex-wrap">
-            {[
-              ["/demo", "Request a demo"],
-              ["/privacy", "Privacy"],
-              ["/terms", "Terms"],
-            ].map(([href, label]) => (
-              <Link key={href} href={href} className="inline-flex h-9 items-center rounded-control px-3 text-ui text-white/75 hover:bg-white/10 hover:text-white">
-                {label}
-              </Link>
+        <div className={`${wrap} flex flex-col gap-12 border-t border-white/15 pb-8 pt-14 sm:pt-16 dark:border-line-2`}>
+          <div className="grid gap-10 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)]">
+            <div className="flex flex-col gap-3">
+              <p className="text-site-title">Outbound sales for small teams, in one Mac app.</p>
+              <p className="max-w-[40ch] text-body text-white/70 dark:text-fg-2">An invite-only beta for Macs with Apple silicon.</p>
+            </div>
+            {footerColumns.map((col) => (
+              <nav key={col.title} aria-label={col.title} className="flex flex-col gap-1">
+                <p className="pb-2 text-meta text-white/55 dark:text-fg-3">{col.title}</p>
+                {col.links.map(([href, label]) => (
+                  <Link key={href} href={href} className="-mx-2 inline-flex h-8 w-fit items-center rounded-control px-2 text-ui text-white/80 hover:bg-white/10 hover:text-white dark:text-fg-2 dark:hover:text-fg">
+                    {label}
+                  </Link>
+                ))}
+              </nav>
             ))}
-          </nav>
+          </div>
+          {/* The dark lockup across the full width: the mark keeps its colours, the wordmark turns near-white. */}
+          <Link href="/" aria-label="climbOS home" className="block rounded-panel transition-opacity duration-150 hover:opacity-90">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/brand/climbos-logo-dark.svg" alt="" width={2939} height={512} className="block h-auto w-full" />
+          </Link>
         </div>
       </footer>
     </div>

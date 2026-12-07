@@ -11,10 +11,11 @@
 @import "./mac.css";
 
 /* The public site's display sizes step down on phones (DESIGN.md Typography:
-   site-display 36/40 and site-headline 26/31 under 640px). Unlayered, so it
-   wins over the utilities. */
+   site-hero 48/50, site-display 34/38 and site-headline 26/31 under 640px).
+   Unlayered, so it wins over the utilities. */
 @media (max-width: 639px) {
-  .text-site-display { font-size: 36px; line-height: 40px; }
+  .text-site-hero { font-size: 48px; line-height: 50px; }
+  .text-site-display { font-size: 34px; line-height: 38px; }
   .text-site-headline { font-size: 26px; line-height: 31px; }
 }
 
@@ -29,7 +30,10 @@ body {
   font-feature-settings: "cv11", "ss01";
 }
 
-h1, h2, h3 { text-wrap: balance; font-weight: 600; letter-spacing: -0.01em; }
+/* In the base layer so a utility's own weight and tracking (the public site's lighter type, font-medium) wins. */
+@layer base {
+  h1, h2, h3 { text-wrap: balance; font-weight: 600; letter-spacing: -0.01em; }
+}
 /* Numbers that line up: Inter semibold with tabular figures (never mono). */
 .figure { font-family: var(--font-sans); font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
 .tnum { font-variant-numeric: tabular-nums; }

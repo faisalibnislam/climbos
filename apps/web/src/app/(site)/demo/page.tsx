@@ -17,7 +17,7 @@ export default function Demo() {
   return (
     <div className="mx-auto grid w-full max-w-6xl items-start gap-10 px-4 py-14 sm:px-6 lg:grid-cols-[1fr_1.15fr] lg:gap-16 lg:py-20">
       <div className="flex flex-col gap-5">
-        <h1 className="text-site-headline">See climbOS with your own market</h1>
+        <h1 className="text-site-display text-pine">See climbOS with your own market</h1>
         <p className="max-w-[52ch] text-body text-fg-2">
           climbOS is an invite-only beta. Tell us about your team and we&apos;ll show you around in a short call, then set it up with you.
         </p>
