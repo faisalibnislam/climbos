@@ -393,7 +393,8 @@ pub const ESCALATION_PATTERNS: [&str; 15] = ["lawyer", "attorney", "legal action
 
 /// `s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase()`.
 fn fold(s: &str) -> String {
-    crate::search::lexicon::decompose(s, false).chars().filter(|c| !('\u{300}'..='\u{36f}').contains(c)).collect::<String>().to_lowercase()
+    use unicode_normalization::UnicodeNormalization;
+    s.nfd().filter(|c| !('\u{300}'..='\u{36f}').contains(c)).collect::<String>().to_lowercase()
 }
 
 /// `ruleLabel`'s answer: (label, why).

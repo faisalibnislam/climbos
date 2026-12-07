@@ -80,7 +80,7 @@ async fn draft_parity(i: &Value) -> Value {
 fn runs_leads_parity() {
     check_file("runs-leads.json", include_str!("../fixtures/runs-leads.json"), |name, i| {
         Some(match name {
-            "scenarioResume" => tauri::async_runtime::block_on(scenario_resume(i)),
+            "scenarioResume" => crate::rt::block_on(scenario_resume(i)),
             "companyKey" => json!(company_key(i)),
             "preScore" => {
                 let kinds: Vec<String> = super::schemas::strings(i.get("kinds"));
@@ -98,7 +98,7 @@ fn runs_leads_parity() {
                 Ok(d) => json!({ "ok": true, "draft": d }),
                 Err(r) => json!({ "ok": false, "reasons": r }),
             },
-            "draftEmail" => tauri::async_runtime::block_on(draft_parity(i)),
+            "draftEmail" => crate::rt::block_on(draft_parity(i)),
             "ageText" => json!(age_text(i["at"].as_str().unwrap_or_default(), ms(i["now"].as_str().unwrap_or_default()))),
             "leadSearchCacheKey" => json!(lead_search_cache_key(i["category"].as_str().unwrap_or_default(), i["place"].as_str().unwrap_or_default())),
             "perSearch" => super::schemas::num(per_search(i["total"].as_f64().unwrap_or(0.0), i["searches"].as_f64().unwrap_or(0.0))),
@@ -118,7 +118,7 @@ async fn call(s: &dyn Services, method: &str, args: Vec<Value>) -> Value {
 #[test]
 fn leads_services_use_the_windows_sql() {
     let Some(kit) = Kit::start() else { return };
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         let (ws, user) = workspace(&kit, "runs-leads").await;
         kit.owner("insert into public.team_members (user_id, role) select $1::uuid, 'owner' where not exists (select 1 from public.team_members)", &[json!(user)]).await;
         let (ctx, _lines) = kit.ctx("playbook_run", FakeHttp::status(404), &[]);
@@ -196,7 +196,7 @@ fn lead_search_and_enrichment_run_as_the_window() {
     use crate::tasks::http::{HttpError, HttpErrorKind, HttpRequest, HttpResponse};
     let Some(kit) = Kit::start() else { return };
     crate::tasks::enrich_sources::common::set_no_wait(true);
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         let (ws, user) = workspace(&kit, "runs-leads-find").await;
         kit.owner("insert into public.team_members (user_id, role) select $1::uuid, 'owner' where not exists (select 1 from public.team_members)", &[json!(user)]).await;
         let ok = |body: String, kind: &str| Ok::<_, HttpError>(HttpResponse { status: 200, headers: vec![("content-type".into(), kind.into())], body: body.into_bytes() });
@@ -249,7 +249,7 @@ fn lead_search_and_enrichment_run_as_the_window() {
 fn playbook_run_carries_a_leads_recipe_through_and_records_what_it_made() {
     use super::tests::{fake_services, queue_run, run_row};
     let Some(kit) = Kit::start() else { return };
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         let (ws, user) = workspace(&kit, "runs-leads-e2e").await;
         let (ctx, _lines) = kit.ctx("playbook_run", FakeHttp::status(404), &[]);
         let deal = "00000000-0000-4000-8000-000000000b01";

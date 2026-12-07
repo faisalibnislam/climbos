@@ -229,7 +229,7 @@ pub fn stop_all() {
 pub fn start(d: Deps, every: Duration) -> Arc<AtomicBool> {
     let stop = Arc::new(AtomicBool::new(false));
     let flag = stop.clone();
-    tauri::async_runtime::spawn(async move {
+    crate::rt::spawn(async move {
         let mut tick = tokio::time::interval(every);
         let (mut alerts, mut tasks) = (crate::directory::merged::Backoff::default(), crate::directory::merged::Backoff::default());
         loop {

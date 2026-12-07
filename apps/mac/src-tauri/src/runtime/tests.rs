@@ -34,6 +34,8 @@ fn config(dir: PathBuf, name: &str, person: &str, team: Option<&str>, net: &Memo
         emit: Arc::new(move |t: &str, v: Value| events.lock().unwrap().push((t.into(), v))),
         window_event: Arc::new(|_| {}),
         notify: None,
+        standby: false,
+        on_lease: None,
     }
 }
 
@@ -55,7 +57,7 @@ fn a_team_started_on_one_mac_is_joined_from_another_and_syncs_both_ways() {
     let Some(m) = Macs::start_with(2, "create table public.rt_notes (id int primary key, body text)") else { return };
     let relay = FakeRelay::start();
     let net = MemoryNetwork::default();
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         let (ea, eb) = (Arc::new(Mutex::new(vec![])), Arc::new(Mutex::new(vec![])));
         let a = start(m.services[0].clone(), config(scratch(), "Mac A", "Ann <ann@example.com>", Some("start"), &net, &relay.url, ea.clone())).await.unwrap();
         let b = start(m.services[1].clone(), config(scratch(), "Mac B", "Bob <bob@example.com>", None, &net, &relay.url, eb.clone())).await.unwrap();

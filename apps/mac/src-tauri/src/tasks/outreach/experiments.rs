@@ -594,7 +594,7 @@ pub struct Analysis {
 
 /// `x.toFixed(d)`.
 fn to_fixed(x: f64, d: usize) -> String {
-    crate::models::manager::decide::to_fixed(x, d)
+    crate::jsnum::to_fixed(x, d)
 }
 
 fn pct(x: f64, digits: usize) -> String {

@@ -464,7 +464,7 @@ mod tests {
     #[test]
     fn searches_topics_and_companies_once_within_the_caps() {
         let Some(kit) = Kit::start() else { return };
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             let (ws, _) = workspace(&kit, "mentions").await;
             kit.owner("insert into public.intent_settings (workspace_id, keywords) values ($1::uuid, '{payroll}')", &[json!(ws)]).await;
             kit.owner("insert into public.companies (workspace_id, name, intent_score) values ($1::uuid, 'Acme Robotics Inc', 40)", &[json!(ws)]).await;
@@ -504,7 +504,7 @@ mod tests {
     #[test]
     fn the_daily_cap_stops_a_company_before_it_is_checked() {
         let Some(kit) = Kit::start() else { return };
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             let (ws, _) = workspace(&kit, "mentions2").await;
             kit.owner("insert into public.intent_settings (workspace_id, keywords) values ($1::uuid, '{payroll}')", &[json!(ws)]).await;
             kit.owner("insert into public.lead_settings (workspace_id, mention_searches_daily_cap) values ($1::uuid, 3)", &[json!(ws)]).await;

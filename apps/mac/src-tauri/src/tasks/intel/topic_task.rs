@@ -866,7 +866,7 @@ mod tests {
     #[test]
     fn embeds_groups_names_and_scores_look_alikes() {
         let Some(kit) = Kit::start() else { return };
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             let (ws, user) = workspace(&kit, "topics").await;
             let mut dental = vec![];
             for (i, s) in ["Family dental clinic with implants", "Dental implants and orthodontics clinic", "Cosmetic dental clinic, implants and whitening", "Dental clinic for children and implants"].iter().enumerate() {

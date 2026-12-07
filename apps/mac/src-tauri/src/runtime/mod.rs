@@ -10,6 +10,7 @@
 //!
 //! Since 1.5.00 this is the only runtime (the background window and its TypeScript are gone).
 
+#[cfg(feature = "app")]
 pub mod launch;
 pub mod routes;
 
@@ -70,7 +71,21 @@ pub struct Config {
     pub window_event: Arc<dyn Fn(&str) + Send + Sync>,
     /// A macOS notification: (title, body, link).
     pub notify: Option<center::NotifyFn>,
+    /// The cloud device (the headless engine, engine.rs): no person signs in here, it is never the chosen sending Mac,
+    /// and it takes the sending lease only while no Mac holds it (the relay's standby rule), giving it back as soon as
+    /// the chosen Mac asks again.
+    pub standby: bool,
+    /// Heard when this device starts (true) or stops (false) holding the sending lease.
+    pub on_lease: Option<Arc<dyn Fn(bool) + Send + Sync>>,
 }
+
+/// How long a granted sending lease lasts at the relay unless renewed (renewed every [`LEASE_EVERY`]).
+pub const LEASE_TTL_MS: u64 = 60_000;
+/// How often the lease is asked for or renewed.
+pub const LEASE_EVERY: Duration = Duration::from_secs(20);
+/// The cloud device asks for the lease only with the team's latest changes: a sync round with the relay that worked
+/// within this long.
+pub const STANDBY_FRESH_MS: u64 = 90_000;
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -102,11 +117,13 @@ pub struct Runtime {
     is_sender: AtomicBool,
     holds_lease: AtomicBool,
     lease_holder: Mutex<Option<String>>,
+    /// When a sync round with the relay last worked (ms; 0: not yet).
+    last_round_ok: std::sync::atomic::AtomicU64,
     account: OnceLock<Option<Arc<AccountCore>>>,
     /// Set once the start-up has finished (the window waits for it).
     started: AtomicBool,
     stopped: AtomicBool,
-    tasks: Mutex<Vec<tauri::async_runtime::JoinHandle<()>>>,
+    tasks: Mutex<Vec<crate::rt::JoinHandle<()>>>,
 }
 
 fn log(area: &str, m: &str) {
@@ -180,8 +197,12 @@ impl Runtime {
         }
     }
 
-    /// Signed in (Google), or a development person with no sign-in.
+    /// Signed in (Google), or a development person with no sign-in. The cloud device has no person: it is in the team
+    /// through its device credentials alone.
     fn signed_in(&self) -> bool {
+        if self.cfg.standby {
+            return true;
+        }
         match self.account() {
             None => true,
             Some(a) => a.identity().is_some(),
@@ -208,6 +229,18 @@ impl Runtime {
 
     async fn add_device(&self, sender: bool) -> Result<(), String> {
         let c = self.db.client().await.map_err(|e| e.message)?;
+        if self.cfg.standby {
+            // The cloud device: kind 'cloud', never the chosen sending Mac (a row already there is corrected).
+            store::execute(
+                &c,
+                "insert into climbos_team.devices (device_id, name, is_sender, kind) values ($1, $2, false, 'cloud')
+                 on conflict (device_id) do update set kind = 'cloud', is_sender = false where climbos_team.devices.kind <> 'cloud' or climbos_team.devices.is_sender",
+                &[p(&self.device_id), p(&self.cfg.device_name)],
+            )
+            .await
+            .map_err(|e| e.message)?;
+            return Ok(());
+        }
         store::execute(&c, "insert into climbos_team.devices (device_id, name, is_sender) values ($1, $2, $3) on conflict (device_id) do nothing", &[p(&self.device_id), p(&self.cfg.device_name), p(sender.to_string())]).await.map_err(|e| e.message)?;
         Ok(())
     }
@@ -269,7 +302,7 @@ impl Runtime {
         let was = self.user();
         self.set_user(None);
         let me = self.clone();
-        tauri::async_runtime::spawn(async move {
+        crate::rt::spawn(async move {
             if let Some(u) = was {
                 if let Ok(c) = me.db.client().await {
                     let _ = person::revoke_sessions(&c, &u.id).await;
@@ -284,34 +317,84 @@ impl Runtime {
 
     // ------------------------------------------------------------ the sending lease
 
-    /// Asks the relay for the sending lease (only the chosen sending Mac asks). Returns whether this Mac holds it.
+    /// Asks the relay for the sending lease (only the chosen sending Mac asks, and the cloud device). Returns whether
+    /// this device holds it.
     pub async fn lease_tick(&self) -> bool {
         if self.team().is_none() || self.stopped.load(Ordering::SeqCst) {
-            return false;
+            return self.set_holds(false).await;
+        }
+        if self.cfg.standby {
+            return self.standby_lease_tick().await;
         }
         let sender = self.is_sender.load(Ordering::SeqCst);
         if !sender || !self.signed_in() {
-            self.holds_lease.store(false, Ordering::SeqCst);
-            crate::api::jobs::set_sending_here(false);
-            return false;
+            return self.set_holds(false).await;
         }
-        match self.cloud.lease(sender, 60_000).await {
+        let held = match self.cloud.lease(sender, LEASE_TTL_MS).await {
             Ok(l) => {
-                if l.granted != self.holds_lease.load(Ordering::SeqCst) {
-                    log("sync", &format!("sending lease {}", if l.granted { "held by this device".to_string() } else { format!("with {}", l.holder) }));
+                if l.granted != self.holds_lease.load(Ordering::SeqCst) && !l.granted {
+                    log("sync", &format!("sending lease with {}", l.holder));
                 }
-                self.holds_lease.store(l.granted, Ordering::SeqCst);
                 *self.lease_holder.lock().unwrap_or_else(|e| e.into_inner()) = Some(l.holder).filter(|h| !h.is_empty());
+                l.granted
             }
             Err(_) => {
                 // Can't reach the relay: the chosen sending Mac keeps sending on its own.
-                self.holds_lease.store(sender, Ordering::SeqCst);
                 *self.lease_holder.lock().unwrap_or_else(|e| e.into_inner()) = None;
+                sender
+            }
+        };
+        self.set_holds(held).await
+    }
+
+    /// The cloud device's turn: it asks as a standby (never preferred), only with the team's latest changes, and holds
+    /// nothing while the relay can't be reached (the chosen Mac may be sending on its own then). The relay refuses a
+    /// standby's renewal once the chosen Mac asks again, so the lease goes back within one [`LEASE_EVERY`].
+    async fn standby_lease_tick(&self) -> bool {
+        let synced = self.last_round_ok.load(Ordering::SeqCst);
+        if synced == 0 || now_ms().saturating_sub(synced) > STANDBY_FRESH_MS {
+            *self.lease_holder.lock().unwrap_or_else(|e| e.into_inner()) = None;
+            return self.set_holds(false).await;
+        }
+        let held = match self.cloud.lease(false, LEASE_TTL_MS).await {
+            Ok(l) => {
+                if !l.granted && self.holds_lease.load(Ordering::SeqCst) {
+                    log("sync", "sending lease given back: a Mac is sending again");
+                }
+                *self.lease_holder.lock().unwrap_or_else(|e| e.into_inner()) = Some(l.holder).filter(|h| !h.is_empty());
+                l.granted
+            }
+            Err(e) => {
+                log("sync", &format!("sending lease not asked for: {e}"));
+                *self.lease_holder.lock().unwrap_or_else(|e| e.into_inner()) = None;
+                false
+            }
+        };
+        self.set_holds(held).await
+    }
+
+    /// Records whether this device holds the lease: the job runner's cron (crate::api::jobs), the engine's hook, and on
+    /// a change this device's row (`sending_since`, synced, so every Mac's sync center can say who sends).
+    async fn set_holds(&self, held: bool) -> bool {
+        let was = self.holds_lease.swap(held, Ordering::SeqCst);
+        // The Rust job runner queues scheduled work only while this device holds the lease (crate::api::jobs).
+        crate::api::jobs::set_sending_here(held);
+        if was != held {
+            log("sync", if held { "sending lease held by this device" } else { "sending lease not held here" });
+            if let Some(f) = &self.cfg.on_lease {
+                f(held);
+            }
+            if let Ok(c) = self.db.client().await {
+                let sql = "update climbos_team.devices set sending_since = case when $2 then now() else null end, last_seen_at = now() where device_id = $1 and (sending_since is null) = $2";
+                if let Err(e) = store::execute(&c, sql, &[p(&self.device_id), p(held.to_string())]).await {
+                    log("sync", &format!("couldn't record the lease on this device's row: {}", e.message));
+                }
+            }
+            if !held {
+                // What was sent here reaches the relay before the Mac taking over starts.
+                self.retry_sync();
             }
         }
-        let held = self.holds_lease.load(Ordering::SeqCst);
-        // The Rust job runner queues scheduled work only while this Mac holds the lease (crate::api::jobs).
-        crate::api::jobs::set_sending_here(held);
         held
     }
 
@@ -392,14 +475,14 @@ impl Runtime {
                 let on_signed_out = move || a1.signed_out_by_service();
                 let on_own_role = move |role: String| {
                     let a = a2.clone();
-                    tauri::async_runtime::spawn(async move { a.own_role_changed(&role).await });
+                    crate::rt::spawn(async move { a.own_role_changed(&role).await });
                 };
                 return Some(team_api::team_api(method, path, body, team_api::TeamApiDeps { service: account.service(), identity: account.identity(), db: &self.db, on_signed_out: &on_signed_out, on_own_role: &on_own_role }).await);
             }
         }
         if method == "POST" && path == "/__climbos/session/signout" {
             let me = self.clone();
-            tauri::async_runtime::spawn(async move {
+            crate::rt::spawn(async move {
                 tokio::time::sleep(Duration::from_millis(50)).await;
                 me.sign_out().await;
             });
@@ -431,12 +514,19 @@ impl Runtime {
                     })))
                 }
                 ("GET", "/__climbos/devices") => {
-                    let rows = store::query(&c, "select d.device_id, d.name, d.is_sender, d.added_at::text, s.at::text as last_seen from climbos_team.devices d left join climbos_sync.seen s using (device_id) order by d.added_at", &[]).await?;
+                    let rows = store::query(&c, "select d.device_id, d.name, d.is_sender, d.added_at::text, coalesce(s.at, d.last_seen_at)::text as last_seen, d.kind, \
+                         (d.sending_since is not null and greatest(s.at, d.last_seen_at) > now() - interval '2 minutes') as sending_fresh \
+                         from climbos_team.devices d left join climbos_sync.seen s using (device_id) order by d.added_at", &[]).await?;
+                    let here = self.holds_lease();
                     let devices: Vec<Value> = rows
                         .into_iter()
                         .map(|mut d| {
                             let id = store::text(&d, "device_id").unwrap_or_default();
                             d.insert("online".into(), json!(id == me || online.contains(&id)));
+                            // Who holds the sending lease now: this device knows for itself; others by a fresh `sending_since`.
+                            let sending = if id == me { here } else { d.get("sending_fresh").and_then(Value::as_bool).unwrap_or(false) };
+                            d.remove("sending_fresh");
+                            d.insert("sending".into(), json!(sending));
                             Value::Object(d)
                         })
                         .collect();
@@ -461,6 +551,10 @@ impl Runtime {
                         return Ok(message(403, "Only an Owner or Admin can choose the sending Mac."));
                     }
                     let id = body.get("deviceId").and_then(Value::as_str).unwrap_or("").to_string();
+                    let kind = store::query(&c, "select kind from climbos_team.devices where device_id = $1", &[p(id.clone())]).await?;
+                    if kind.first().and_then(|r| store::text(r, "kind")).as_deref() == Some("cloud") {
+                        return Ok(message(409, "The cloud device can't be the sending Mac: it sends only while no Mac does."));
+                    }
                     let r = store::query(&c, "update climbos_team.devices set is_sender = (device_id = $1) where exists (select 1 from climbos_team.devices where device_id = $1) returning device_id", &[p(id)]).await?;
                     if r.is_empty() {
                         return Ok(message(404, "No such Mac."));
@@ -493,7 +587,7 @@ impl Runtime {
 
     fn spawn_every(self: &Arc<Self>, every: Duration, f: impl Fn(Arc<Runtime>) -> BoxFut<'static, ()> + Send + Sync + 'static) {
         let me = Arc::downgrade(self);
-        let h = tauri::async_runtime::spawn(async move {
+        let h = crate::rt::spawn(async move {
             loop {
                 tokio::time::sleep(every).await;
                 let Some(me) = me.upgrade() else { return };
@@ -685,6 +779,7 @@ pub async fn start(db: Arc<Service>, cfg: Config) -> Result<Arc<Runtime>, String
             is_sender: AtomicBool::new(false),
             holds_lease: AtomicBool::new(false),
             lease_holder: Mutex::new(None),
+            last_round_ok: std::sync::atomic::AtomicU64::new(0),
             account: OnceLock::new(),
             started: AtomicBool::new(false),
             stopped: AtomicBool::new(false),
@@ -700,7 +795,7 @@ pub async fn start(db: Arc<Service>, cfg: Config) -> Result<Arc<Runtime>, String
             log("sync", &format!("local network sync is off: {e}"));
         }
     }
-    if rt.team().is_none() && rt.cfg.dev_team.as_deref() == Some("start") {
+    if rt.team().is_none() && rt.cfg.dev_team.as_deref() == Some("start") && !rt.cfg.standby {
         let t = rt.new_team();
         rt.set_team(t);
         rt.add_device(true).await?;
@@ -724,7 +819,9 @@ pub async fn start(db: Arc<Service>, cfg: Config) -> Result<Arc<Runtime>, String
         let (name, rest) = s.split_once('<')?;
         Some((name.trim().to_string(), rest.trim_end_matches('>').trim().to_lowercase()))
     });
-    let account = if dev_user.is_none() {
+    // The cloud device has no person and no sign-in: it is in the team through its device credentials alone.
+    let dev_user = dev_user.filter(|_| !rt.cfg.standby);
+    let account = if dev_user.is_none() && !rt.cfg.standby {
         let url = rt.cfg.auth_url.clone().unwrap_or_else(|| DEFAULT_AUTH_URL.into());
         Some(AccountCore::new(Arc::new(AuthService::new(&url)), Arc::new(Host(Arc::downgrade(&rt))), parse_identity(rt.read("identity.json").as_deref())))
     } else {
@@ -750,6 +847,9 @@ pub async fn start(db: Arc<Service>, cfg: Config) -> Result<Arc<Runtime>, String
                         let nearby = rt.lan.teammates().len();
                         let pulled = rt.lan.pull_all(&|_, _, _| {}).await.map(|r| r.1).unwrap_or(0);
                         let relayed = rt.cloud.round().await;
+                        if relayed.is_ok() {
+                            rt.last_round_ok.store(now_ms(), Ordering::SeqCst);
+                        }
                         rt.refresh_sync_facts().await;
                         match relayed {
                             Err(e) if nearby == 0 => Err(e),
@@ -812,7 +912,7 @@ pub async fn start(db: Arc<Service>, cfg: Config) -> Result<Arc<Runtime>, String
             _ => {
                 account.need_sign_in(if checked == "signed_out" { Some(SIGNED_OUT_NOTICE) } else { None });
                 let (a, r) = (account.clone(), Arc::downgrade(&rt));
-                tauri::async_runtime::spawn(async move {
+                crate::rt::spawn(async move {
                     a.wait_for_sign_in().await;
                     if let Some(r) = r.upgrade() {
                         r.set_launch(LaunchProgress::step("ready"));
@@ -837,7 +937,7 @@ pub async fn start(db: Arc<Service>, cfg: Config) -> Result<Arc<Runtime>, String
     {
         let mut rx = db.subscribe();
         let w = Arc::downgrade(&rt);
-        let h = tauri::async_runtime::spawn(async move {
+        let h = crate::rt::spawn(async move {
             while let Ok((channel, _)) = rx.recv().await {
                 let Some(r) = w.upgrade() else { return };
                 if channel == "climbos_sync" && !r.stopped.load(Ordering::SeqCst) {
@@ -851,7 +951,7 @@ pub async fn start(db: Arc<Service>, cfg: Config) -> Result<Arc<Runtime>, String
         rt.tasks.lock().unwrap_or_else(|e| e.into_inner()).push(h);
     }
     rt.spawn_every(Duration::from_secs(60), |r| Box::pin(async move { if let Some(c) = r.center.get() { c.tick().await } }));
-    rt.spawn_every(Duration::from_secs(20), |r| Box::pin(async move { r.lease_tick().await; }));
+    rt.spawn_every(LEASE_EVERY, |r| Box::pin(async move { r.lease_tick().await; }));
     rt.lease_tick().await;
     // The change log (store::prune): erased records each minute, the whole log every ten minutes, never while the
     // database is being put back from a backup.
@@ -894,11 +994,30 @@ pub fn get() -> Option<Arc<Runtime>> {
     RUNTIME.get().cloned()
 }
 
+/// Starts the runtime of the headless cloud engine (engine.rs) and makes it the process's runtime, as [`install`]
+/// does for the app.
+pub async fn start_headless(db: Arc<Service>, cfg: Config) -> Result<Arc<Runtime>, String> {
+    if STARTING.swap(true, Ordering::SeqCst) {
+        return Err("The runtime is already starting.".into());
+    }
+    match start(db, cfg).await {
+        Ok(rt) => {
+            let _ = RUNTIME.set(rt.clone());
+            Ok(rt)
+        }
+        Err(e) => {
+            STARTING.store(false, Ordering::SeqCst);
+            Err(e)
+        }
+    }
+}
+
 /// Whether the runtime is starting or started.
 pub fn starting() -> bool {
     STARTING.load(Ordering::SeqCst)
 }
 
+#[cfg(feature = "app")]
 fn host_name() -> String {
     #[cfg(unix)]
     {
@@ -913,6 +1032,7 @@ fn host_name() -> String {
 }
 
 /// Starts the app's runtime once native PostgreSQL is ready (lib.rs calls this when the database is ready).
+#[cfg(feature = "app")]
 pub fn install(app: &tauri::AppHandle, data_dir: PathBuf) {
     let _ = DATA_DIR.set(data_dir.clone());
     if STARTING.swap(true, Ordering::SeqCst) {
@@ -951,6 +1071,8 @@ pub fn install(app: &tauri::AppHandle, data_dir: PathBuf) {
             let _ = topic;
         }),
         window_event: Arc::new(move |event: &str| crate::window_event(&a3, &json!({ "event": event }).to_string())),
+        standby: false,
+        on_lease: None,
         notify: Some(Arc::new(move |title: String, body: String, link: String| {
             let app = a4.clone();
             Box::pin(async move {
@@ -961,7 +1083,7 @@ pub fn install(app: &tauri::AppHandle, data_dir: PathBuf) {
         })),
     };
     let app = app.clone();
-    tauri::async_runtime::spawn(async move {
+    crate::rt::spawn(async move {
         match start(db, cfg).await {
             Ok(rt) => {
                 let launch_now = rt.launch();
@@ -984,9 +1106,11 @@ pub fn install(app: &tauri::AppHandle, data_dir: PathBuf) {
     });
 }
 
+#[cfg(feature = "app")]
 static DATA_DIR: OnceLock<PathBuf> = OnceLock::new();
 
 /// The launch screen's Retry: starts the runtime again if it couldn't start. True when it's (re)starting.
+#[cfg(feature = "app")]
 pub fn retry(app: &tauri::AppHandle) -> bool {
     if get().is_some() || starting() {
         return true;

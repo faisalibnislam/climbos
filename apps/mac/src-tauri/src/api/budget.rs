@@ -226,7 +226,7 @@ pub fn app_relay() -> Arc<RelayBudget> {
         .get_or_init(|| {
             let relay = Arc::new(RelayBudget::for_app());
             let r = relay.clone();
-            tauri::async_runtime::spawn(async move {
+            crate::rt::spawn(async move {
                 loop {
                     tokio::time::sleep(Duration::from_secs(60)).await;
                     r.retry_undelivered().await;
@@ -356,7 +356,7 @@ mod tests {
         relay.store.lock().unwrap().token_hash = Some(crypto::hex(&crypto::sha256(token.as_bytes())));
         let (t, u) = (team.clone(), relay.url.clone());
         let b = RelayBudget::new(Arc::new(move || Some(t.clone())), Arc::new(move || u.clone()));
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             // A cap of 50 Hunter credits: 30 held and settled at 20, then 35 more is too much.
             let r = b.reserve("hunter", 30.0, (50.0, "credits", 1)).await.unwrap();
             b.settle(&r, 20.0).await;

@@ -334,7 +334,7 @@ mod tests {
 
     #[test]
     fn tools_appear_and_leave_between_readings() {
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             let http = FakeHttp::status(200);
             http.set_records("TXT", "acme.example", vec![json!(["v=spf1 include:_spf.google.com ", "include:mail.acme.example ~all"]), json!(["google-site-verification=abc"])]);
             http.set_records("MX", "acme.example", vec![json!({ "exchange": "ALT1.ASPMX.L.GOOGLE.COM.", "priority": 5 }), json!({ "exchange": "aspmx.l.google.com", "priority": 1 })]);
@@ -363,7 +363,7 @@ mod tests {
 
     #[test]
     fn an_empty_answer_keeps_the_last_set_and_a_failure_is_an_error() {
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             let http = FakeHttp::status(200); // no records: ENOTFOUND, an empty answer
             let pace = Pacer::instant();
             let d = SourceDeps { http: &*http, db: None, sleep: Arc::new(|_| Box::pin(async {})), now: Arc::new(|| NOW), pace: &pace };
@@ -400,7 +400,7 @@ mod tests {
         use crate::tasks::testkit::{workspace, Kit};
 
         let Some(kit) = Kit::start() else { return };
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             let (ws, _) = workspace(&kit, "free-sources").await;
             let acme = kit
                 .owner("insert into public.companies (workspace_id, name, domain, country, intent_score, tech) values ($1::uuid, 'Acme Robotics', 'acme.example', 'US', 40, '[{\"name\": \"WordPress\", \"category\": \"CMS\"}]') returning id::text", &[json!(ws)])

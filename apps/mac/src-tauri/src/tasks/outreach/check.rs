@@ -563,7 +563,7 @@ pub(crate) mod tests {
             let r = FakeResolver(i["records"].clone());
             let providers: Vec<String> = i["providers"].as_array().unwrap().iter().map(|p| p.as_str().unwrap().to_string()).collect();
             let tracking = i["tracking"].as_object().map(|t| (t["host"].as_str().unwrap(), t["target"].as_str().unwrap()));
-            let got = tauri::async_runtime::block_on(check_domain(&r, i["domain"].as_str().unwrap(), &providers, tracking));
+            let got = crate::rt::block_on(check_domain(&r, i["domain"].as_str().unwrap(), &providers, tracking));
             assert_eq!(Value::Array(got), c["out"], "checkDomain {}", i);
         }
         for c in f["blocklistQuery"].as_array().unwrap() {
@@ -579,7 +579,7 @@ pub(crate) mod tests {
     #[test]
     fn checks_a_workspaces_domains_and_tells_owners_once() {
         let Some(kit) = Kit::start() else { return };
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             let (ws, _) = workspace(&kit, "domains").await;
             kit.owner("insert into public.outreach_mailboxes (workspace_id, provider, address, status) values ($1::uuid, 'gmail', 'ada@acme.test', 'paused')", &[json!(ws)]).await;
             kit.owner("insert into public.platform_settings (key, value) values ('outreach_dnsbl_lists', $1::jsonb) on conflict (key) do update set value = excluded.value", &[json!(json!([{ "id": "test_dbl", "name": "Test DBL", "kind": "domain", "zone": "dbl.example.test", "enabled": true, "terms_url": "https://x.test" }]).to_string())]).await;
@@ -602,7 +602,7 @@ pub(crate) mod tests {
     #[test]
     fn the_domain_check_request_reports_its_result() {
         let Some(kit) = Kit::start() else { return };
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             let (ws, uid) = workspace(&kit, "domain-request").await;
             // No sending mailboxes yet: nothing to check, and the request says so.
             let (id, payload) = crate::tasks::request::testing::queue(&kit, &ws, &uid, "outreach_domain_check", json!({})).await;
@@ -616,7 +616,7 @@ pub(crate) mod tests {
     #[test]
     fn the_pool_check_signs_in_without_sending() {
         let Some(kit) = Kit::start() else { return };
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             // No saved password, and one sealed on another key: both reported, nothing connected.
             let other = crate::api::secrets::seal("pw", &[9; 32], None).unwrap();
             kit.owner("insert into public.outreach_pool_mailboxes (provider, address, status, password_ciphertext) values ('gmail', 'a@pool.test', 'active', null), ('gmail', 'b@pool.test', 'active', $1)", &[json!(other)]).await;

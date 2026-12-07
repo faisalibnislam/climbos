@@ -586,7 +586,7 @@ mod tests {
         let Some(kit) = crate::tasks::testkit::Kit::start() else { return };
         let (kit_ctx, _) = kit.ctx("outreach_sync", crate::tasks::http::fake::FakeHttp::status(500), &[]);
         let ctx = &kit_ctx;
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             // First look: start from now.
             let first = client.changes(ctx, None, 0).await.unwrap();
             assert_eq!((first.refs.len(), first.reset), (0, false));

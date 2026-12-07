@@ -87,8 +87,13 @@ pub struct MacPause {
 pub struct MacStatus {
     pub device_id: String,
     pub name: String,
+    /// "mac", or "cloud" for the cloud sending device (the headless engine, G6).
+    pub kind: String,
     pub this_mac: bool,
     pub is_sender: bool,
+    /// Holds the team's sending lease now, as far as this Mac knows: its own lease, the relay's answer when this Mac
+    /// asks, else what the device last recorded on its row (only while it has been heard from recently).
+    pub sending: bool,
     /// Seen on this network right now.
     pub nearby: bool,
     pub last_contact_at: Option<u64>,

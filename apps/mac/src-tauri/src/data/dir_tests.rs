@@ -19,7 +19,7 @@ use crate::directory::types::JobCtx;
 
 #[allow(non_snake_case)]
 fn B<F: std::future::Future>(f: F) -> F::Output {
-    tauri::async_runtime::block_on(f)
+    crate::rt::block_on(f)
 }
 
 struct D {
@@ -92,7 +92,7 @@ fn open() -> Option<(D, std::sync::MutexGuard<'static, ()>)> {
     env.reveal = Arc::new(|_| {});
     env.pg_tools = Some(PgTools::new(e.db.cluster.bin.clone(), e.db.cluster.socket().to_path_buf()));
     let env = Arc::new(env);
-    tauri::async_runtime::block_on(install_data_sql(&env.pg)).unwrap();
+    crate::rt::block_on(install_data_sql(&env.pg)).unwrap();
     let dir_tasks = crate::directory::jobs::tasks(&e.dir, &e.scratch.0);
     let tasks = tasks(env.clone());
     Some((D { e, env, tasks, dir_tasks }, g))

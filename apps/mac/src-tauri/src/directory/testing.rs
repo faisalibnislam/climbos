@@ -17,7 +17,7 @@ pub struct TestDb {
 impl TestDb {
     pub fn start() -> Option<TestDb> {
         let cluster = TempCluster::start()?;
-        let (svc, owner) = tauri::async_runtime::block_on(async {
+        let (svc, owner) = crate::rt::block_on(async {
             let svc = cluster.service().await;
             let owner = crate::db::open_standalone(None, cluster.owner_target(), 2).await.expect("owner service");
             (svc, owner)

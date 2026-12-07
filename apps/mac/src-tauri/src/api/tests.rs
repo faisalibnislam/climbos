@@ -33,7 +33,7 @@ pub fn person() -> Caller {
 }
 
 pub fn block<F: Future>(f: F) -> F::Output {
-    tauri::async_runtime::block_on(f)
+    crate::rt::block_on(f)
 }
 
 #[test]

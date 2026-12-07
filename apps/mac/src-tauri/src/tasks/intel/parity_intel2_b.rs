@@ -82,7 +82,7 @@ impl HeadlineModel for Arc<Recorded> {
 }
 
 fn run(name: &str, i: &Value) -> Value {
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         match name {
             "serperNews" | "braveNews" => {
                 let http = fake(&json!([["", i["answer"]]]));

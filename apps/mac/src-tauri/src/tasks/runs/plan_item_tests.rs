@@ -54,7 +54,7 @@ async fn plan(kit: &Kit, ws: &str) -> (String, String) {
 #[test]
 fn a_plan_item_gets_a_recommendation_row_a_member_plans_and_starts_its_run_and_the_brief_is_written() {
     let Some(kit) = Kit::start() else { return };
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         let (ws, owner) = workspace(&kit, "plan-item-runs").await;
         kit.owner("insert into public.team_members (user_id, role) select $1::uuid, 'owner' where not exists (select 1 from public.team_members where role = 'owner')", &[json!(owner)]).await;
         let member = kit.owner("insert into auth.users (id, email) values (gen_random_uuid(), 'member@example.test') returning id::text", &[]).await[0]["id"].as_str().unwrap().to_string();

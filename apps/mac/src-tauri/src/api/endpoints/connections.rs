@@ -196,7 +196,7 @@ fn finish(id: &str, status: &'static str, message: Option<String>) {
     });
     if ended {
         let id = id.to_string();
-        tauri::async_runtime::spawn(async move {
+        crate::rt::spawn(async move {
             tokio::time::sleep(Duration::from_secs(600)).await;
             with_flows(|m| m.remove(&id));
         });
@@ -305,7 +305,7 @@ async fn start(req: Request, b: Value, me: String) -> Result<Reply, ApiError> {
     let to_open = authorize_url(&ctx, &p, &client, &redirect, &state, &challenge);
     let fid = flow_id.clone();
     let ws_id = ws.map(|w| w.id);
-    tauri::async_runtime::spawn(async move {
+    crate::rt::spawn(async move {
         let serve = async {
             loop {
                 let Ok((mut sock, _)) = listener.accept().await else { continue };

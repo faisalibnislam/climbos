@@ -26,7 +26,7 @@ fn board(provider: &str, token: &str) -> AtsBoard {
 fn read(http: &FakeHttp, b: &AtsBoard) -> Result<Option<BoardJobs>, String> {
     let cache = RobotsCache::default();
     let o = HiringOpts { timeout_ms: None, now_ms: Some(NOW), robots: &cache };
-    tauri::async_runtime::block_on(fetch_jobs(http, b, &o))
+    crate::rt::block_on(fetch_jobs(http, b, &o))
 }
 
 fn titles(r: &Option<BoardJobs>) -> Vec<String> {
@@ -237,7 +237,7 @@ fn robots_are_read_once_a_day_per_host() {
     let b = board("breezy", "acme");
     let run = |now: f64| {
         let o = HiringOpts { timeout_ms: Some(5_000), now_ms: Some(now), robots: &cache };
-        tauri::async_runtime::block_on(fetch_jobs(&*http, &b, &o)).unwrap()
+        crate::rt::block_on(fetch_jobs(&*http, &b, &o)).unwrap()
     };
     run(NOW);
     run(NOW + 3_600_000.0);
@@ -254,7 +254,7 @@ fn find_hiring_jobs_takes_the_first_board_that_answers() {
     let o = HiringOpts { timeout_ms: None, now_ms: Some(NOW), robots: &cache };
     let boards = vec![board("greenhouse", "gone"), board("lever", "acme"), board("ashby", "never")];
     let http = fake(&[("https://boards-api.greenhouse.io/v1/boards/gone/", 404, ""), ("https://api.lever.co/", 200, r#"[{"text":"Engineer","categories":{"team":"Engineering","location":"London"}},{"text":"Engineer","categories":{"location":"Paris"}}]"#)]);
-    let (summary, jobs) = tauri::async_runtime::block_on(find_hiring_jobs_with(&*http, &boards, &o)).unwrap().unwrap();
+    let (summary, jobs) = crate::rt::block_on(find_hiring_jobs_with(&*http, &boards, &o)).unwrap().unwrap();
     assert_eq!(jobs.len(), 2);
     assert_eq!(summary.provider, "lever");
     assert_eq!(summary.board_url, "https://jobs.lever.co/acme");
@@ -263,12 +263,12 @@ fn find_hiring_jobs_takes_the_first_board_that_answers() {
     assert_eq!(summary.titles, vec!["Engineer"]);
     // Only the first two boards are tried.
     let http = fake(&[]);
-    assert_eq!(tauri::async_runtime::block_on(find_hiring_jobs_with(&*http, &boards, &o)).unwrap(), None);
+    assert_eq!(crate::rt::block_on(find_hiring_jobs_with(&*http, &boards, &o)).unwrap(), None);
     assert!(http.requests().iter().all(|q| !q.url.contains("ashbyhq")));
     // A robots refusal falls through to the next board too.
     let boards = vec![board("breezy", "acme"), board("workable", "acme")];
     let http = fake(&[("https://acme.breezy.hr/robots.txt", 200, "User-agent: *\nDisallow: /"), ("https://apply.workable.com/", 200, r#"{"jobs":[{"title":"Chef"}]}"#)]);
-    let (summary, _) = tauri::async_runtime::block_on(find_hiring_jobs_with(&*http, &boards, &o)).unwrap().unwrap();
+    let (summary, _) = crate::rt::block_on(find_hiring_jobs_with(&*http, &boards, &o)).unwrap().unwrap();
     assert_eq!(summary.provider, "workable");
 }
 
@@ -278,9 +278,9 @@ fn a_failing_board_fails_the_read() {
     let o = HiringOpts { timeout_ms: None, now_ms: Some(NOW), robots: &cache };
     let boards = vec![board("greenhouse", "acme"), board("lever", "acme")];
     let http = fake(&[("https://boards-api.greenhouse.io/", 500, ""), ("https://api.lever.co/", 200, r#"[{"text":"Engineer"}]"#)]);
-    assert_eq!(tauri::async_runtime::block_on(find_hiring_jobs_with(&*http, &boards, &o)).unwrap_err(), "The Greenhouse job board answered 500.");
+    assert_eq!(crate::rt::block_on(find_hiring_jobs_with(&*http, &boards, &o)).unwrap_err(), "The Greenhouse job board answered 500.");
     let http = fake(&[("https://boards-api.greenhouse.io/", 200, "<html>")]);
-    assert_eq!(tauri::async_runtime::block_on(find_hiring_jobs_with(&*http, &boards, &o)).unwrap_err(), "The boards-api.greenhouse.io job board couldn't be read (too large or not JSON).");
+    assert_eq!(crate::rt::block_on(find_hiring_jobs_with(&*http, &boards, &o)).unwrap_err(), "The boards-api.greenhouse.io job board couldn't be read (too large or not JSON).");
     let http = fake(&[("https://boards-api.greenhouse.io/", 0, "")]);
-    assert_eq!(tauri::async_runtime::block_on(find_hiring_jobs_with(&*http, &boards, &o)).unwrap_err(), "connect ECONNREFUSED");
+    assert_eq!(crate::rt::block_on(find_hiring_jobs_with(&*http, &boards, &o)).unwrap_err(), "connect ECONNREFUSED");
 }

@@ -258,7 +258,7 @@ impl ValueIndexer {
             s.generation
         };
         let me = self.clone();
-        tauri::async_runtime::spawn(async move {
+        crate::rt::spawn(async move {
             tokio::time::sleep(delay).await;
             loop {
                 if me.st().stopped || me.st().generation != generation {

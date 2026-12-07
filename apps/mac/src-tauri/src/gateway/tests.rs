@@ -62,7 +62,7 @@ fn company_at(v: &Js) -> String {
 #[test]
 fn answers_postgrest_requests_against_the_migrations() {
     let Some(c) = TempCluster::start() else { return };
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         let t = setup(&c).await;
         let rep = [("prefer", "return=representation")];
 
@@ -163,7 +163,7 @@ fn answers_postgrest_requests_against_the_migrations() {
 #[test]
 fn signs_people_in_refreshes_and_signs_them_out() {
     let Some(c) = TempCluster::start() else { return };
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         let t = setup(&c).await;
         let (s, _, body) = t.call("GET", "/auth/v1/settings", None, &[], Some(Caller::anon())).await;
         assert_eq!((s, body.as_str()), (200, r#"{"external":{},"disable_signup":true,"mailer_autoconfirm":true}"#));
@@ -223,7 +223,7 @@ fn signs_people_in_refreshes_and_signs_them_out() {
 #[test]
 fn keeps_files_and_signed_links() {
     let Some(c) = TempCluster::start() else { return };
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         let t = setup(&c).await;
         let me = || Some(person(&t.user));
         let (s, _, body) = t.call("POST", "/storage/v1/object/exports/a/report.csv", Some("x,y\n1,2"), &[("content-type", "text/csv")], me()).await;

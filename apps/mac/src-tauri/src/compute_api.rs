@@ -325,7 +325,7 @@ impl LocalCompute {
     /// Controls every 30 s, the report at once and every 15 minutes.
     pub fn start(self: &Arc<Self>, log: Arc<dyn Fn(&str) + Send + Sync>) {
         let me = Arc::clone(self);
-        tauri::async_runtime::spawn(async move {
+        crate::rt::spawn(async move {
             if let Err(e) = me.apply_controls().await {
                 log(&format!("controls: {e}"));
             }

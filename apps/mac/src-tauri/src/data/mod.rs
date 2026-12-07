@@ -183,7 +183,7 @@ pub async fn open_local_data(env: Arc<DataEnv>, sync_every_ms: u64) -> Result<Lo
     install_data_sql(&env.pg).await?;
     if sync_every_ms > 0 {
         let e = env.clone();
-        tauri::async_runtime::spawn(async move {
+        crate::rt::spawn(async move {
             loop {
                 tokio::time::sleep(std::time::Duration::from_millis(sync_every_ms)).await;
                 let _ = runs::sync_runs(&e).await;

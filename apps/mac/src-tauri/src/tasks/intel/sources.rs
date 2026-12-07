@@ -572,7 +572,7 @@ mod tests {
 
     #[test]
     fn the_client_retries_then_reports_a_refusal() {
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             let calls = Arc::new(Mutex::new(0));
             let c2 = calls.clone();
             let http = FakeHttp::new(move |_| {
@@ -593,7 +593,7 @@ mod tests {
 
     #[test]
     fn an_untrusted_fetch_is_checked_and_pinned() {
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             let http = FakeHttp::new(|r| Ok(if r.url.ends_with("/a") { HttpResponse { status: 302, headers: vec![("Location".into(), "/b".into())], body: vec![] } } else { HttpResponse { status: 200, headers: vec![], body: b"ok".to_vec() } }));
             http.resolve("feeds.example.com", &["93.184.216.34"]);
             http.resolve("inside.example.com", &["10.0.0.1"]);

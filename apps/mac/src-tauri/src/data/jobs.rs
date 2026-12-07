@@ -323,7 +323,7 @@ async fn run_data_job(pg: Pg, every_ms: u64, kind: &'static str, run: RunFn, on_
     let ticker = {
         let ctx = ctx.clone();
         let done = done.clone();
-        tauri::async_runtime::spawn(async move {
+        crate::rt::spawn(async move {
             loop {
                 tokio::time::sleep(ctx.every).await;
                 if done.load(Ordering::SeqCst) {

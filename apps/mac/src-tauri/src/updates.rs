@@ -190,7 +190,7 @@ pub fn install(app: &AppHandle) -> tauri::Result<()> {
                 return;
             }
             let app = app.clone();
-            tauri::async_runtime::spawn(async move { check(&app, true).await });
+            crate::rt::spawn(async move { check(&app, true).await });
         }
         BETA_ID => {
             // The menu has already flipped the tick; save what it shows now.
@@ -205,7 +205,7 @@ pub fn install(app: &AppHandle) -> tauri::Result<()> {
 
     if running && updater == Which::Tauri {
         let app = app.clone();
-        tauri::async_runtime::spawn(async move {
+        crate::rt::spawn(async move {
             tokio::time::sleep(FIRST_CHECK).await;
             loop {
                 check(&app, false).await;

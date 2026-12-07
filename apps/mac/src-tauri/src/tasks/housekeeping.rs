@@ -178,7 +178,7 @@ mod tests {
     #[test]
     fn housekeeping_kinds_run_their_sql() {
         let Some(kit) = Kit::start() else { return };
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             let http = FakeHttp::status(200);
             let (ws, _uid) = workspace(&kit, "house").await;
 

@@ -364,7 +364,7 @@ impl AppGate {
                 let pace = if background { crate::bgwork::now().1 } else { crate::bgwork::Pace::full() };
                 tokio::time::sleep(PACER.rest_for(&pace)).await;
                 queue.enter(false).await;
-                let out = tauri::async_runtime::spawn_blocking(move || crate::bgwork::scoped(&pace, || crate::models::handle("models.generate", &params, &|_| {}))).await;
+                let out = crate::rt::spawn_blocking(move || crate::bgwork::scoped(&pace, || crate::models::handle("models.generate", &params, &|_| {}))).await;
                 queue.leave();
                 out.map_err(|_| "the local model stopped unexpectedly".to_string())?
             })

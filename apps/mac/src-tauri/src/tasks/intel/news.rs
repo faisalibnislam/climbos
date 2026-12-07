@@ -945,7 +945,7 @@ mod tests {
     #[test]
     fn reads_gdelt_topics_and_alert_feeds_once() {
         let Some(kit) = Kit::start() else { return };
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             let (ws, _) = workspace(&kit, "news").await;
             let acme = kit.owner("insert into public.companies (workspace_id, name, domain, city, intent_score) values ($1::uuid, 'Acme Robotics Inc', 'acmerobotics.com', 'Austin', 40) returning id::text", &[json!(ws)]).await[0]["id"].as_str().unwrap().to_string();
             kit.owner("insert into public.intent_settings (workspace_id, alert_feeds) values ($1::uuid, '{https://www.google.com/alerts/feeds/12345/67890}')", &[json!(ws)]).await;
@@ -1017,7 +1017,7 @@ mod tests {
     #[test]
     fn gdelt_refusing_twice_stops_the_run() {
         let Some(kit) = Kit::start() else { return };
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             let (ws, _) = workspace(&kit, "news2").await;
             for n in ["Alpha Widgets Ltd", "Beta Widgets Ltd"] {
                 kit.owner("insert into public.companies (workspace_id, name, intent_score) values ($1::uuid, $2, 40)", &[json!(ws), json!(n)]).await;

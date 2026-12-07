@@ -7,17 +7,22 @@ fn main() {
     bake_error_tracking(&manifest);
     // The error-tracking DSN the pages' Content Security Policy names (src/api/csp.rs).
     println!("cargo:rerun-if-env-changed=CLIMBOS_SENTRY_DSN");
-    if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
-        build_updates(&manifest);
-        build_capability(&manifest);
-        build_chrome(&manifest);
-        link_compiler_runtime();
+    // The headless cloud engine (`--no-default-features --features engine`) has no window, updates or Swift parts.
+    #[cfg(feature = "app")]
+    {
+        if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
+            build_updates(&manifest);
+            build_capability(&manifest);
+            build_chrome(&manifest);
+            link_compiler_runtime();
+        }
+        tauri_build::build()
     }
-    tauri_build::build()
 }
 
 /// ONNX Runtime's static library (ort, src/models/) checks the macOS version with `@available`, which needs
 /// clang's runtime (`___isPlatformVersionAtLeast`); the release link with LTO doesn't add it on its own.
+#[cfg(feature = "app")]
 fn link_compiler_runtime() {
     let Ok(out) = Command::new("clang").arg("--print-runtime-dir").output() else { return };
     let dir = String::from_utf8_lossy(&out.stdout).trim().to_string();
@@ -30,6 +35,7 @@ fn link_compiler_runtime() {
 /// Compiles native/Updates.swift (Sparkle) into a static library and links it with the
 /// vendored Sparkle.framework. tauri-build copies the framework (bundle.macOS.frameworks) next to the build and
 /// sets the @executable_path/../Frameworks rpath, for development runs and the app bundle alike.
+#[cfg(feature = "app")]
 fn build_updates(manifest: &Path) {
     let source = manifest.join("native/Updates.swift");
     let frameworks = manifest.join("../vendor/Sparkle");
@@ -79,6 +85,7 @@ fn build_updates(manifest: &Path) {
 
 /// Compiles native/Capability.swift (idle time, power, thermal state, Low Power Mode, lid, metered network; src/compute.rs)
 /// into its own static library. Only system frameworks: IOKit and Network, linked here.
+#[cfg(feature = "app")]
 fn build_capability(manifest: &Path) {
     let source = manifest.join("native/Capability.swift");
     println!("cargo:rerun-if-changed={}", source.display());
@@ -108,6 +115,7 @@ fn build_capability(manifest: &Path) {
 
 /// Compiles native/Chrome.swift (the window buttons, drag areas, Quick Add's shortcut and panel, Share, file drag-out
 /// and the menu bar icon's images; src/desktop/native.rs) into its own static library. Only system frameworks.
+#[cfg(feature = "app")]
 fn build_chrome(manifest: &Path) {
     let source = manifest.join("native/Chrome.swift");
     println!("cargo:rerun-if-changed={}", source.display());
@@ -137,6 +145,7 @@ fn build_chrome(manifest: &Path) {
     println!("cargo:rustc-link-lib=framework=UniformTypeIdentifiers");
 }
 
+#[cfg(feature = "app")]
 fn xcrun(args: &[&str]) -> String {
     let out = Command::new("xcrun").args(args).output().expect("Couldn't run xcrun");
     assert!(out.status.success(), "xcrun {args:?} failed");

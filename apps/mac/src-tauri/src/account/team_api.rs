@@ -96,7 +96,7 @@ mod tests {
 
     #[test]
     fn no_session_says_the_cloud_is_out_of_reach_when_it_is() {
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             // A closed port: nothing answers.
             let (status, body) = no_session(&AuthService::new("http://127.0.0.1:9")).await;
             assert_eq!(status, 503);
@@ -107,7 +107,7 @@ mod tests {
 
     #[test]
     fn no_session_asks_to_sign_in_only_when_the_service_answers() {
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
             let url = format!("http://{}", listener.local_addr().unwrap());
             let server = std::thread::spawn(move || {

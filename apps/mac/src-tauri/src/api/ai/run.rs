@@ -233,7 +233,7 @@ pub(super) async fn attempt(ports: &dyn Ports, o: &RunOpts, provider: &str, mode
     let run_id = ports.start(StartRun { feature: o.feature.clone(), target: o.target.clone(), provider: provider.into(), model: model_id.into(), own_key: own }).await?;
     let call = o.call.clone();
     // Its own task, so a panic in a feature's code is a failed attempt, not a lost run.
-    let mut outcome = match tauri::async_runtime::spawn(async move { call(model).await }).await {
+    let mut outcome = match crate::rt::spawn(async move { call(model).await }).await {
         Ok(out) => out,
         Err(_) => Outcome::Failed { reason: "call failed: the feature stopped unexpectedly".into(), usage: TokenUsage::default(), failure: Failure::ProviderError },
     };
