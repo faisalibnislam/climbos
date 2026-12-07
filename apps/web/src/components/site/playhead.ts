@@ -37,7 +37,7 @@ export function usePlayhead({ loop, rest, once = false }: { loop: number; rest: 
     return () => window.clearInterval(id);
   }, [reduced, playing, visible, loop, once]);
 
-  return { ref, t: reduced ? rest : t, playing: playing && !reduced, reduced, toggle: () => setPlaying((p) => !p) };
+  return { ref, t: reduced ? rest : t, playing: playing && !reduced, reduced, toggle: () => setPlaying((p) => !p), restart: () => setT(0) };
 }
 
 /** The part of `text` typed by time `t`, typing from `start` at `cps` characters a second. */
