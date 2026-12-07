@@ -91,6 +91,8 @@ export const TASK_NEEDS: Record<string, Entry> = {
   site_events_pull: { network: true, single: true, expectedMs: 5_000, ...W },
   site_prune: { network: false, expectedMs: 2_000, ...W },
   outreach_unsubscribes_pull: { network: true, single: true, expectedMs: 5_000, ...W },
+  // Published landing pages' form responses and partner-link clicks from the relay (G34, G35): Rust only (src-tauri/src/tasks/pages_live.rs).
+  pages_forms_pull: { network: true, single: true, expectedMs: 5_000, ...W },
   // Stage 5: each site's TLS certificate through the shell's Rust (net_tls.rs, @climbos/platform/tls).
   infra_check: { network: true, expectedMs: 120_000, ...W },
   // Manual Enrich and Check buying intent (main 1.1.03): the enrichment and intent steps above, one company at a time.
@@ -137,7 +139,7 @@ export const TASK_NEEDS: Record<string, Entry> = {
 export const WINDOW_RUNTIME_KINDS = ["site_events_pull", "site_prune", "outreach_unsubscribes_pull"];
 
 /** Window kinds only the Rust runner takes: the window's task list leaves them out. */
-export const RUST_ONLY_KINDS = ["publish_due_posts", "outreach_test_send"];
+export const RUST_ONLY_KINDS = ["publish_due_posts", "outreach_test_send", "pages_forms_pull"];
 
 /** The kinds this list says the window runs. */
 export const WINDOW_TASK_KINDS = Object.entries(TASK_NEEDS)
