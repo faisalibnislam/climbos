@@ -31,6 +31,9 @@ import {
   preSendChecks,
   rampToday,
   readBlocklistAnswer,
+  readListAnswer,
+  blocklistExplanation,
+  type BlocklistConfig,
   renderEmail,
   replyText,
   resolveSettings,
@@ -44,6 +47,12 @@ import {
   variantsOf,
   warmupEmail,
   warmupProgress,
+  rampSchedule,
+  rampBase,
+  cappedToday,
+  rampTopDay,
+  OWN_DAILY_MAX,
+  PAIR_DAILY_CAP,
   warmupReply,
   warmupSlots,
   warmupTextProblem,
@@ -361,15 +370,23 @@ describe("DNS checks", () => {
 
 describe("blocklists", () => {
   it("ships Spamhaus through its paid Data Query Service only, off by default", () => {
-    expect(DEFAULT_BLOCKLISTS.every((b) => !b.enabled && b.zone.startsWith("{key}."))).toBe(true);
+    // Free public lists only: no keyed zone, no Spamhaus.
+    expect(DEFAULT_BLOCKLISTS.every((b) => !b.zone.includes("{key}") && !b.zone.includes("spamhaus"))).toBe(true);
+    expect(DEFAULT_BLOCKLISTS.filter((b) => b.enabled).every((b) => b.terms_checked)).toBe(true);
     expect(blocklistsProblem(DEFAULT_BLOCKLISTS)).toBeNull();
     expect(blocklistsProblem([{ ...DEFAULT_BLOCKLISTS[0], terms_url: "" }])).toMatch(/terms/);
   });
 
   it("builds lookups and never reads a refused query as listed", () => {
-    expect(blocklistQuery("192.0.2.10", DEFAULT_BLOCKLISTS[0]!, "KEY")).toBe("10.2.0.192.KEY.zen.dq.spamhaus.net");
-    expect(blocklistQuery("192.0.2.10", DEFAULT_BLOCKLISTS[0]!, null)).toBeNull();
-    expect(blocklistQuery("acme.co.uk", DEFAULT_BLOCKLISTS[1]!, "KEY")).toBe("acme.co.uk.KEY.dbl.dq.spamhaus.net");
+    const keyed: BlocklistConfig = { id: "k", name: "Keyed", kind: "ip", zone: "{key}.zen.example.test", enabled: true, terms_url: "https://x.test" };
+    expect(blocklistQuery("192.0.2.10", keyed, "KEY")).toBe("10.2.0.192.KEY.zen.example.test");
+    expect(blocklistQuery("192.0.2.10", keyed, null)).toBeNull();
+    expect(blocklistQuery("192.0.2.10", DEFAULT_BLOCKLISTS[1]!, null)).toBe("10.2.0.192.bl.nordspam.com");
+    expect(blocklistQuery("Acme.co.uk.", DEFAULT_BLOCKLISTS[0]!, null)).toBe("acme.co.uk.dbl.nordspam.com");
+    expect(readListAnswer(["127.0.0.1"], { refused: ["127.0.0.1"] })).toBe("refused");
+    expect(readListAnswer(["127.0.0.2"], {})).toBe("listed");
+    expect(readListAnswer(null, {})).toBe("clear");
+    expect(blocklistExplanation({ id: "x", name: "SpamCop", kind: "ip", target: "203.0.113.4", mailbox: "a@b.test", result: "refused", removal_url: null })).toMatch(/public DNS/);
     expect(readBlocklistAnswer(["127.0.0.2"])).toBe("listed");
     expect(readBlocklistAnswer(["127.0.1.2"])).toBe("listed");
     expect(readBlocklistAnswer(["127.255.255.254"])).toBe("refused");
@@ -403,6 +420,23 @@ describe("health", () => {
     expect(autoPauseReason({ sent7d: 60, hardBounces7d: 4, complaints7d: 0 })).toMatch(/^4 of the last 60 emails bounced \(7%\)/);
     expect(autoPauseReason({ sent7d: 30, hardBounces7d: 4, complaints7d: 0 })).toBeNull();
     expect(autoPauseReason({ sent7d: 10, hardBounces7d: 0, complaints7d: 3 })).toMatch(/marked these emails as unwanted/);
+  });
+});
+
+describe("own-mailbox warm-up ramp", () => {
+  it("starts at 2 a day, adds 2 (1 when slow) and stops at the target and the limits", () => {
+    expect(rampSchedule(20, false, 12)).toEqual([2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 20, 20]);
+    expect(rampSchedule(5, true, 6)).toEqual([2, 3, 4, 5, 5, 5]);
+    expect(rampBase(100, 80, false)).toBe(OWN_DAILY_MAX);
+    expect(rampBase(-2, 40, false)).toBe(2);
+  });
+  it("caps a small network by its partners", () => {
+    expect(cappedToday(18, 1)).toBe(PAIR_DAILY_CAP);
+    expect(cappedToday(18, 0)).toBe(0);
+    expect(cappedToday(18, 20)).toBe(18);
+    expect(rampTopDay(20, false, 10)).toEqual({ top: 20, day: 10 });
+    expect(rampTopDay(40, false, 2)).toEqual({ top: 8, day: 4 });
+    expect(rampTopDay(40, true, 0)).toEqual({ top: 0, day: 1 });
   });
 });
 

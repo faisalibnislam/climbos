@@ -380,3 +380,42 @@ fn warmup_sends_to_a_partner_engages_and_replies_in_the_thread() {
         assert_eq!(super::warmup::send_warmup(&ctx, &mut d, None, Some(&first)).await.unwrap(), super::warmup::SendOutcome::Idle("already replied".into()));
     });
 }
+
+#[test]
+fn warmup_mail_stays_out_of_campaign_stats_and_the_unibox_and_a_small_network_is_capped() {
+    let Some(kit) = Kit::start() else { return };
+    tauri::async_runtime::block_on(async {
+        clear_token_cache();
+        let (a, b) = warm_pair(&kit).await;
+        let http = gmail_sender();
+        let key = crate::tasks::crypto::b64(&KEY);
+        let (ctx, _) = kit.ctx("outreach_warmup_send", http.clone(), &[("CONNECTIONS_KEY", &key), ("GOOGLE_CLIENT_ID", "id"), ("GOOGLE_CLIENT_SECRET", "secret")]);
+        let mut rand = || 0.5;
+        let mut d = Deps { now: NOW, rand: &mut rand, ai: None };
+        let out = super::warmup::send_warmup(&ctx, &mut d, Some(&a), None).await.unwrap();
+        assert!(matches!(out, super::warmup::SendOutcome::Sent(_)), "{out:?}");
+
+        // A warm-up email went out, but nothing counts it as outreach: no message, no thread, no campaign numbers.
+        let ws = kit.owner("select workspace_id::text as ws from public.outreach_mailboxes where id = $1", &[json!(a)]).await[0]["ws"].as_str().unwrap().to_string();
+        assert!(kit.owner("select 1 from public.outreach_messages where mailbox_id in ($1::uuid, $2::uuid)", &[json!(a), json!(b)]).await.is_empty());
+        assert!(kit.owner("select 1 from public.outreach_threads where mailbox_id in ($1::uuid, $2::uuid)", &[json!(a), json!(b)]).await.is_empty());
+        let o = kit.owner("select public.outreach_overview($1::uuid) as o", &[json!(ws)]).await[0]["o"].clone();
+        let mb = o["mailboxes"].as_array().unwrap().iter().find(|m| m["id"] == json!(a)).unwrap().clone();
+        assert_eq!((mb["sent_today"].clone(), mb["sent_7d"].clone()), (json!(0), json!(0)), "{o}");
+        assert!(o["daily"].as_array().unwrap().iter().all(|d| d["sent"] == json!(0)), "{o}");
+        assert_eq!(kit.owner("select count(*)::int as n from public.outreach_warmup_sends where sender_id = $1", &[json!(a)]).await[0]["n"], 1);
+
+        // One partner each (different domains): a mailbox sends it at most PAIR_DAILY_CAP a day.
+        assert_eq!(kit.owner("select public.outreach_warmup_partners($1::uuid) as n", &[json!(a)]).await[0]["n"], 1);
+        kit.owner_script(&format!(
+            "insert into public.outreach_warmup_sends (sender_id, recipient_id, rfc_message_id, subject, status, sent_at, created_at)
+             select '{a}', '{b}', '<cap-' || g || '@acme.test>', 'Hi', 'sent', to_timestamp({NOW} / 1000.0), to_timestamp({NOW} / 1000.0) from generate_series(1, 3) g;
+             update public.outreach_mailboxes set warmup_next_at = null;"
+        ))
+        .await;
+        let tick = super::warmup::run_warmup_tick(&ctx, NOW).await.unwrap();
+        assert!(tick.queued >= 1, "{tick:?}");
+        let jobs = kit.owner("select key from graphile_worker.local_jobs where task_identifier = 'outreach_warmup_send' and key in ($1, $2)", &[json!(format!("outreach_warmup:{a}")), json!(format!("outreach_warmup:{b}"))]).await;
+        assert_eq!(jobs, vec![json!({ "key": format!("outreach_warmup:{b}") })]);
+    });
+}

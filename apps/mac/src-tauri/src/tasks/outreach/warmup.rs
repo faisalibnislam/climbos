@@ -1,4 +1,10 @@
-//! Warm-up, behind the platform switch `outreach_warmup_enabled` (off by default): apps/worker/src/outreach/warmup.ts
+//! Own-mailbox warm-up (owner's decision 2026-12-07, docs/gaps-2026-12.md G26): the team's own mailboxes warm each
+//! other, plus any warm-up seed mailboxes added in Admin › Outreach engine. There is no paid pool. The platform switch
+//! `outreach_warmup_enabled` is on since 20261228900000; Owners and Admins switch each mailbox on. Limits: a mailbox
+//! sends at most [`OWN_DAILY_MAX`] warm-up emails a day, and the same two mailboxes exchange at most
+//! [`PAIR_DAILY_CAP`] first emails a day, so a small team's warm-up stays small ([`capped_today`]).
+//!
+//! Ported from apps/worker/src/outreach/warmup.ts
 //! with packages/outreach/src/warmup.ts (the ramp, pairing across the network, ordinary emails with no links, and what
 //! the receiving mailbox does with them) and hash.ts's seeded random numbers.
 //!
@@ -62,6 +68,41 @@ pub fn ramp_today(day: f64, target: f64, slow: bool, spam_recently: bool, seed: 
     let n = round(base * wobble * if spam_recently { 0.75 } else { 1.0 });
     let n = n.max(WARMUP_START.min(target));
     target.min(n)
+}
+
+/// Own-mailbox warm-up: the most warm-up emails one mailbox sends in a day, whatever its target.
+pub const OWN_DAILY_MAX: f64 = 40.0;
+/// Own-mailbox warm-up: the most first emails one mailbox sends to the same partner in a day.
+pub const PAIR_DAILY_CAP: f64 = 4.0;
+
+/// The ramp without the daily wobble: what a mailbox is planned to send on `day` (0 is the first day).
+pub fn ramp_base(day: f64, target: f64, slow: bool) -> f64 {
+    let step = if slow { 1.0 } else { 2.0 };
+    target.min(OWN_DAILY_MAX).min(WARMUP_START + day.max(0.0).floor() * step)
+}
+
+/// The planned ramp for the first `days` days, for the mailbox sheet's progress view.
+pub fn ramp_schedule(target: f64, slow: bool, days: usize) -> Vec<f64> {
+    (0..days).map(|d| ramp_base(d as f64, target, slow)).collect()
+}
+
+/// The most a mailbox can send in a day with `partners` other mailboxes to write to.
+pub fn network_cap(partners: usize) -> f64 {
+    partners as f64 * PAIR_DAILY_CAP
+}
+
+/// Today's number from the ramp, within the own-mailbox limits.
+pub fn capped_today(today: f64, partners: usize) -> f64 {
+    today.min(OWN_DAILY_MAX).min(network_cap(partners))
+}
+
+/// Partners already written to [`PAIR_DAILY_CAP`] times today (recipient ids of today's first emails).
+pub fn pairs_full_today<'a>(recipients_today: impl IntoIterator<Item = &'a str>) -> HashSet<String> {
+    let mut n: HashMap<&str, f64> = HashMap::new();
+    for r in recipients_today {
+        *n.entry(r).or_insert(0.0) += 1.0;
+    }
+    n.into_iter().filter(|(_, c)| *c >= PAIR_DAILY_CAP).map(|(r, _)| r.to_string()).collect()
 }
 
 /// warmup.ts `PoolMailbox`.
@@ -292,7 +333,8 @@ pub async fn run_warmup_tick(ctx: &TaskCtx, now: i64) -> Result<Tick, TaskError>
             &format!(
                 "select m.id::text, {} as started_ms, m.warmup_target, m.warmup_slow,
                    (select count(*) from public.outreach_warmup_sends w where w.sender_id = m.id and w.parent_id is null and w.created_at >= date_trunc('day', $1::timestamptz)) as sent_today,
-                   exists (select 1 from public.outreach_warmup_sends w where w.sender_id = m.id and w.placement = 'spam' and w.created_at > $1::timestamptz - interval '48 hours') as spam_recent
+                   exists (select 1 from public.outreach_warmup_sends w where w.sender_id = m.id and w.placement = 'spam' and w.created_at > $1::timestamptz - interval '48 hours') as spam_recent,
+                   public.outreach_warmup_partners(m.id) as partners
                  from public.outreach_mailboxes m
                  where m.warmup_enabled and m.status <> 'error' and (m.connection_id is not null or m.pool_mailbox_id is not null) and 'modify' = any (m.capabilities)
                    and (m.warmup_next_at is null or m.warmup_next_at <= $1)
@@ -309,6 +351,7 @@ pub async fn run_warmup_tick(ctx: &TaskCtx, now: i64) -> Result<Tick, TaskError>
         }
         let id = text(m, "id").unwrap_or_default();
         let target = today_target(&id, m["started_ms"].as_f64().map(|x| x as i64), num(m, "warmup_target"), m["warmup_slow"] == json!(true), now, m["spam_recent"] == json!(true));
+        let target = capped_today(target, num(m, "partners").max(0.0) as usize);
         if num(m, "sent_today") >= target {
             continue;
         }
@@ -440,7 +483,8 @@ pub async fn send_warmup(ctx: &TaskCtx, d: &mut Deps<'_>, mailbox_id: Option<&st
     let at = iso_from_unix_ms(now);
     let ms = "floor(extract(epoch from m.warmup_started_at) * 1000)::float8";
 
-    // The network: opted-in mailboxes of every workspace, and staff's warm-up seeds.
+    // The network: the team's opted-in mailboxes (every workspace on this install is the team's), and the warm-up seeds
+    // added in Admin › Outreach engine.
     let boxes = ctx
         .db
         .service_rows(
@@ -500,6 +544,7 @@ pub async fn send_warmup(ctx: &TaskCtx, d: &mut Deps<'_>, mailbox_id: Option<&st
         )
         .await?;
     let mut history = PairHistory::default();
+    let mut today = Vec::new();
     for r in &rows {
         let rid = text(r, "rid").unwrap_or_default();
         *history.domain_counts_7d.entry(text(r, "domain").unwrap_or_default()).or_insert(0.0) += 1.0;
@@ -507,13 +552,16 @@ pub async fn send_warmup(ctx: &TaskCtx, d: &mut Deps<'_>, mailbox_id: Option<&st
             history.recent_pairs.insert(format!("{}>{rid}", m.r.id));
         }
         if r["today"] == json!(true) {
-            history.used_today.insert(rid);
+            today.push(rid);
         }
     }
+    // A small network: the same partner can take a few a day, up to PAIR_DAILY_CAP.
+    history.used_today = pairs_full_today(today.iter().map(String::as_str));
     let me = PoolMailbox { id: m.r.id.clone(), workspace_id: Some(m.r.workspace_id.clone()), domain: domain(&m.r.address), provider: m.r.provider.clone(), received_today: 0.0, receive_cap: 0.0 };
     let partner = pick_partner(&me, &pool, &history, d.rand).cloned();
+    let partners = pool.iter().filter(|p| p.id != me.id && p.domain != me.domain).count();
     // The next one, spread over the rest of the day.
-    let left = (today_target(&m.r.id, m.warmup_started_ms, m.warmup_target, m.warmup_slow, now, false) - 1.0).max(1.0);
+    let left = (capped_today(today_target(&m.r.id, m.warmup_started_ms, m.warmup_target, m.warmup_slow, now, false), partners) - 1.0).max(1.0);
     let minutes_left = 30f64.max((WARMUP_END_MINUTE - local_parts(now, Some("UTC")).minute) as f64);
     let next = now as f64 + (minutes_left / left) * (0.55 + (d.rand)() * 0.9) * 60_000.0;
     ctx.db.service_rows("update public.outreach_mailboxes set warmup_next_at = $2 where id = $1", &[json!(m.r.id), json!(iso_from_unix_ms(next.trunc() as i64))]).await?;
@@ -826,6 +874,40 @@ mod tests {
             let got = pick_partner(&mb(&i["sender"]), &pool, &history, &mut rand).map(|p| p.id.clone());
             assert_eq!(json!(got), o, "pickPartner({i})");
         }
+    }
+
+    #[test]
+    fn the_ramp_starts_small_rises_and_stops_at_the_limits() {
+        // Two a day on day one, two more each day (one when slow), up to the target.
+        assert_eq!(ramp_schedule(20.0, false, 12), vec![2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0, 16.0, 18.0, 20.0, 20.0, 20.0]);
+        assert_eq!(ramp_schedule(5.0, true, 6), vec![2.0, 3.0, 4.0, 5.0, 5.0, 5.0]);
+        // Never above the own-mailbox maximum, even with a higher target saved before.
+        assert_eq!(ramp_base(100.0, 80.0, false), OWN_DAILY_MAX);
+        assert_eq!(ramp_base(-3.0, 40.0, false), 2.0);
+        // The wobbled daily number stays between the start and the target.
+        for day in 0..40 {
+            let n = ramp_today(day as f64, 30.0, false, false, &format!("mb:{day}"));
+            assert!((2.0..=30.0).contains(&n), "day {day}: {n}");
+            assert!(n <= (ramp_base(day as f64, 30.0, false) * 1.1).ceil(), "day {day}: {n}");
+        }
+        // A small network caps it: one partner takes PAIR_DAILY_CAP a day, none means nothing to send.
+        assert_eq!(capped_today(18.0, 1), PAIR_DAILY_CAP);
+        assert_eq!(capped_today(18.0, 0), 0.0);
+        assert_eq!(capped_today(18.0, 20), 18.0);
+        assert_eq!(capped_today(70.0, 50), OWN_DAILY_MAX);
+    }
+
+    #[test]
+    fn a_partner_takes_a_few_a_day_then_another_is_picked() {
+        let full = pairs_full_today(["b", "b", "b", "b", "c", "c"]);
+        assert_eq!(full, HashSet::from(["b".to_string()]));
+        let mb = |id: &str, domain: &str| PoolMailbox { id: id.into(), workspace_id: Some("w".into()), domain: domain.into(), provider: "gmail".into(), received_today: 0.0, receive_cap: 50.0 };
+        let me = mb("a", "acme.test");
+        let pool = vec![me.clone(), mb("b", "beta.test"), mb("c", "gamma.test"), mb("d", "acme.test")];
+        let history = PairHistory { used_today: full, ..Default::default() };
+        let mut r = || 0.0;
+        // b is full today and d shares the sender's domain: only c is left.
+        assert_eq!(pick_partner(&me, &pool, &history, &mut r).map(|p| p.id.as_str()), Some("c"));
     }
 
     #[test]

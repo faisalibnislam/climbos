@@ -266,6 +266,44 @@ pub fn read_blocklist_answer(addresses: Option<&[String]>) -> &'static str {
     }
 }
 
+/// One list's answer: its own "query refused" codes first (`refused` in the list's settings, e.g. URIBL's 127.0.0.1),
+/// then [`read_blocklist_answer`].
+pub fn read_list_answer(addresses: Option<&[String]>, list: &Value) -> &'static str {
+    let refused: Vec<&str> = list["refused"].as_array().map(|a| a.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
+    if addresses.is_some_and(|a| a.iter().any(|x| refused.contains(&x.as_str()))) {
+        return "refused";
+    }
+    read_blocklist_answer(addresses)
+}
+
+/// The public IPv4 addresses worth asking IP blocklists about (a mail server's A records): no private, loopback,
+/// link-local or shared ranges, each once.
+pub fn public_ipv4s(addresses: &[String]) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for a in addresses {
+        let Ok(ip) = a.trim().parse::<std::net::Ipv4Addr>() else { continue };
+        let o = ip.octets();
+        let shared = o[0] == 100 && (64..128).contains(&o[1]);
+        if ip.is_private() || ip.is_loopback() || ip.is_link_local() || ip.is_unspecified() || ip.is_broadcast() || ip.is_documentation() || shared || o[0] == 0 || o[0] >= 224 {
+            continue;
+        }
+        let s = ip.to_string();
+        if !out.contains(&s) {
+            out.push(s);
+        }
+    }
+    out
+}
+
+/// One blocklist result as the Deliverability page shows it.
+pub fn blocklist_result(list: &Value, target: &str, mailbox: Option<&str>, answer: Option<&[String]>) -> Value {
+    json!({
+        "id": list["id"], "name": list["name"], "kind": list["kind"], "target": target, "mailbox": mailbox,
+        "result": read_list_answer(answer, list),
+        "removal_url": list.get("removal_url").cloned().unwrap_or(Value::Null),
+    })
+}
+
 // ---------------------------------------------------------------- a workspace's domains
 
 /// `checkWorkspaceDomains`: every check for one workspace's sending domains; owners hear about new failures.
@@ -310,7 +348,8 @@ pub async fn check_workspace_domains(ctx: &TaskCtx, r: &dyn Resolver, ws: &str, 
         };
         let checks = check_domain(r, &domain, &ours, tracking).await;
         let summary: Map<String, Value> = checks.iter().map(|c| (c["key"].as_str().unwrap_or("").to_string(), c["status"].clone())).collect();
-        // Google and Microsoft send from shared servers, so only domain lists say anything about this sender.
+        // Domain lists for the sending domain (and its tracking host). Google and Microsoft send from shared servers,
+        // so IP lists are asked only about a mailbox's own mail server where climbOS knows it (an SMTP host).
         let mut blocklists = Vec::new();
         for l in lists.iter().filter(|l| l["kind"] == json!("domain")) {
             let mut targets = vec![domain.clone()];
@@ -320,7 +359,29 @@ pub async fn check_workspace_domains(ctx: &TaskCtx, r: &dyn Resolver, ws: &str, 
             for t in targets {
                 let Some(name) = blocklist_query(&t, l, dqs_key.as_deref()) else { continue };
                 let answer = r.a(&name).await.unwrap_or(None);
-                blocklists.push(json!({ "id": l["id"], "name": l["name"], "target": t, "result": read_blocklist_answer(answer.as_deref()), "removal_url": l.get("removal_url").cloned().unwrap_or(Value::Null) }));
+                blocklists.push(blocklist_result(l, &t, None, answer.as_deref()));
+            }
+        }
+        let ip_lists: Vec<&Value> = lists.iter().filter(|l| l["kind"] == json!("ip")).collect();
+        if !ip_lists.is_empty() {
+            let servers = ctx
+                .db
+                .service_rows(
+                    "select m.address, btrim(p.smtp_host) as host from public.outreach_mailboxes m join public.outreach_pool_mailboxes p on p.id = m.pool_mailbox_id
+                     where m.workspace_id = $1 and split_part(m.address, '@', 2) = $2 and nullif(btrim(p.smtp_host), '') is not null order by m.address",
+                    &[json!(ws), json!(domain)],
+                )
+                .await?;
+            for sv in &servers {
+                let (Some(address), Some(host)) = (text(sv, "address"), text(sv, "host")) else { continue };
+                let ips = public_ipv4s(&r.a(&host).await.unwrap_or(None).unwrap_or_default());
+                for ip in ips {
+                    for l in &ip_lists {
+                        let Some(name) = blocklist_query(&ip, l, dqs_key.as_deref()) else { continue };
+                        let answer = r.a(&name).await.unwrap_or(None);
+                        blocklists.push(blocklist_result(l, &ip, Some(&address), answer.as_deref()));
+                    }
+                }
             }
         }
         let listed = blocklists.iter().any(|b| b["result"] == json!("listed"));
@@ -596,6 +657,53 @@ pub(crate) mod tests {
             assert_eq!(h[0]["b"], json!("true"));
             // The same failures again: no new notice.
             assert_eq!(check_workspace_domains(&ctx, &r, &ws, 1_796_137_200_000).await.unwrap(), (1, 0));
+        });
+    }
+
+    #[test]
+    fn free_blocklist_queries_and_answers() {
+        let nordspam_bl = json!({ "id": "nordspam_bl", "name": "NordSpam", "kind": "ip", "zone": "bl.nordspam.com", "enabled": true });
+        let nordspam_dbl = json!({ "id": "nordspam_dbl", "name": "NordSpam DBL", "kind": "domain", "zone": "dbl.nordspam.com", "enabled": true });
+        let uribl = json!({ "id": "uribl", "name": "URIBL", "kind": "domain", "zone": "multi.uribl.com", "enabled": true, "refused": ["127.0.0.1"] });
+        // IPs are reversed under the zone; domains go first, lower case, without a trailing dot.
+        assert_eq!(blocklist_query("203.0.113.7", &nordspam_bl, None).as_deref(), Some("7.113.0.203.bl.nordspam.com"));
+        assert_eq!(blocklist_query("Acme.Test.", &nordspam_dbl, None).as_deref(), Some("acme.test.dbl.nordspam.com"));
+        assert_eq!(blocklist_query("2001:db8::1", &nordspam_bl, None), None);
+        assert_eq!(blocklist_query("not a domain", &nordspam_dbl, None), None);
+        // A keyed zone (Spamhaus DQS) is never asked without a key.
+        assert_eq!(blocklist_query("acme.test", &json!({ "kind": "domain", "zone": "{key}.dbl.dq.spamhaus.net" }), None), None);
+        // Answers: none is clear, 127.0.0.2 is listed, 127.255.255.x and a list's own refusal code are refused.
+        let a = |xs: &[&str]| xs.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+        assert_eq!(read_list_answer(None, &nordspam_bl), "clear");
+        assert_eq!(read_list_answer(Some(&a(&["127.0.0.2"])), &nordspam_bl), "listed");
+        assert_eq!(read_list_answer(Some(&a(&["127.255.255.254"])), &nordspam_bl), "refused");
+        assert_eq!(read_list_answer(Some(&a(&["127.0.0.1"])), &uribl), "refused");
+        assert_eq!(read_list_answer(Some(&a(&["127.0.0.1"])), &nordspam_dbl), "clear");
+        assert_eq!(read_list_answer(Some(&a(&["10.0.0.1"])), &nordspam_dbl), "clear");
+        // Only public IPv4 mail servers are worth asking about.
+        assert_eq!(public_ipv4s(&a(&["192.168.1.4", "10.1.1.1", "127.0.0.1", "100.64.0.1", "203.0.113.9", "198.51.100.3", "93.184.215.14", "93.184.215.14", "nope"])), a(&["93.184.215.14"]));
+        let res = blocklist_result(&nordspam_bl, "93.184.215.14", Some("ada@acme.test"), Some(&a(&["127.0.0.2"])));
+        assert_eq!(res, json!({ "id": "nordspam_bl", "name": "NordSpam", "kind": "ip", "target": "93.184.215.14", "mailbox": "ada@acme.test", "result": "listed", "removal_url": null }));
+    }
+
+    #[test]
+    fn a_mailboxs_own_mail_server_is_checked_on_ip_lists() {
+        let Some(kit) = Kit::start() else { return };
+        tauri::async_runtime::block_on(async {
+            let (ws, _) = workspace(&kit, "domains-ip").await;
+            let pool = uuid::Uuid::new_v4().to_string();
+            kit.owner("insert into public.outreach_pool_mailboxes (id, provider, address, status, smtp_host) values ($1::uuid, 'gmail', 'bo@ipco.test', 'active', 'mail.ipco.test')", &[json!(pool)]).await;
+            kit.owner("insert into public.outreach_mailboxes (workspace_id, provider, address, status, pool_mailbox_id) values ($1::uuid, 'gmail', 'bo@ipco.test', 'paused', $2::uuid)", &[json!(ws), json!(pool)]).await;
+            kit.owner("insert into public.platform_settings (key, value) values ('outreach_dnsbl_lists', $1::jsonb) on conflict (key) do update set value = excluded.value", &[json!(json!([{ "id": "test_bl", "name": "Test BL", "kind": "ip", "zone": "bl.example.test", "enabled": true, "terms_url": "https://x.test" }, { "id": "test_off", "name": "Off", "kind": "ip", "zone": "off.example.test", "enabled": false, "terms_url": "https://x.test" }]).to_string())]).await;
+            let r = FakeResolver(json!({
+                "a": { "mail.ipco.test": ["93.184.215.14", "10.0.0.5"], "14.215.184.93.bl.example.test": ["127.0.0.2"] },
+            }));
+            let (ctx, _) = kit.ctx("outreach_domains_daily", FakeHttp::status(200), &[]);
+            check_workspace_domains(&ctx, &r, &ws, 1_796_137_200_000).await.unwrap();
+            let d = kit.owner("select blocklists from public.outreach_domains where workspace_id = $1::uuid", &[json!(ws)]).await;
+            assert_eq!(d[0]["blocklists"], json!([{ "id": "test_bl", "name": "Test BL", "kind": "ip", "target": "93.184.215.14", "mailbox": "bo@ipco.test", "result": "listed", "removal_url": null }]));
+            let h = kit.owner("select health->>'blocklisted' as b from public.outreach_mailboxes where workspace_id = $1::uuid", &[json!(ws)]).await;
+            assert_eq!(h[0]["b"], json!("true"));
         });
     }
 
