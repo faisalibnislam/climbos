@@ -688,7 +688,7 @@ mod tests {
     #[test]
     fn site_services_read_and_change_the_workspace_as_the_typescript_does() {
         let Some(kit) = Kit::start() else { return };
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             let (ws, user) = workspace(&kit, "runs-site").await;
             kit.owner("insert into public.team_members (user_id, role) values ($1::uuid, 'owner') on conflict do nothing", &[json!(user)]).await;
             kit.owner("insert into public.workspace_members (workspace_id, user_id, role) values ($1::uuid, $2::uuid, 'owner') on conflict do nothing", &[json!(ws), json!(user)]).await;
@@ -791,7 +791,7 @@ mod tests {
     #[test]
     fn search_console_pages_through_rows_with_one_token_per_run() {
         let Some(kit) = Kit::start() else { return };
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             let (ws, user) = workspace(&kit, "runs-sc").await;
             kit.owner("insert into public.team_members (user_id, role) values ($1::uuid, 'owner') on conflict do nothing", &[json!(user)]).await;
             kit.owner("insert into public.workspace_members (workspace_id, user_id, role) values ($1::uuid, $2::uuid, 'owner') on conflict do nothing", &[json!(ws), json!(user)]).await;

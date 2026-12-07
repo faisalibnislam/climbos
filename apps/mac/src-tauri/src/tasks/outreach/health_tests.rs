@@ -14,7 +14,7 @@ fn id() -> String {
 #[test]
 fn health_pauses_a_bouncing_mailbox_picks_a_winner_and_moves_the_pool_on() {
     let Some(kit) = Kit::start() else { return };
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         let (ws, uid) = workspace(&kit, "health").await;
         let (mb, quiet, batch, pool, pool_mb) = (id(), id(), id(), id(), id());
         let steps = json!([{ "subject": "Hi", "body": "Hello", "variants": [{ "subject": "Hey", "body": "Hello there" }, { "subject": "Yo", "body": "Hi there" }] }]).to_string();
@@ -85,7 +85,7 @@ fn a_bounce_spike_today_pauses_a_mailbox_the_weekly_rule_would_miss() {
     assert!(spike_pause_reason(12.0, 4.0).unwrap().starts_with("4 of the 12 emails sent in the last day bounced (33%). Paused to protect your mailbox. To fix it:"));
 
     let Some(kit) = Kit::start() else { return };
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         let (ws, uid) = workspace(&kit, "spike").await;
         let (mb, old) = (id(), id());
         kit.owner_script(&format!(

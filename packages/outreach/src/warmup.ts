@@ -41,6 +41,33 @@ export function rampToday(r: RampInput): number {
   return Math.min(r.target, n);
 }
 
+/** Own-mailbox warm-up (owner's decision 2026-12-07): the most warm-up emails one mailbox sends a day. */
+export const OWN_DAILY_MAX = 40;
+/** Own-mailbox warm-up: the most first emails one mailbox sends the same partner a day. */
+export const PAIR_DAILY_CAP = 4;
+
+/** The ramp without the daily wobble: what's planned on `day` (0 is the first day). Same as warmup.rs `ramp_base`. */
+export function rampBase(day: number, target: number, slow: boolean): number {
+  return Math.min(target, OWN_DAILY_MAX, WARMUP_START + Math.floor(Math.max(0, day)) * (slow ? 1 : 2));
+}
+
+/** The planned ramp for the first `days` days. */
+export function rampSchedule(target: number, slow: boolean, days: number): number[] {
+  return Array.from({ length: Math.max(0, days) }, (_, d) => rampBase(d, target, slow));
+}
+
+/** Today's planned number within the own-mailbox limits: `partners` mailboxes take PAIR_DAILY_CAP each. */
+export function cappedToday(today: number, partners: number): number {
+  return Math.min(today, OWN_DAILY_MAX, Math.max(0, partners) * PAIR_DAILY_CAP);
+}
+
+/** The day the ramp first reaches its top (1-based), within the limits. */
+export function rampTopDay(target: number, slow: boolean, partners: number): { top: number; day: number } {
+  const top = cappedToday(Math.min(target, OWN_DAILY_MAX), partners);
+  if (top <= WARMUP_START) return { top, day: 1 };
+  return { top, day: Math.ceil((top - WARMUP_START) / (slow ? 1 : 2)) + 1 };
+}
+
 /** How far along a mailbox is: "Day 9 of 21", and when it's ready for campaigns. */
 export function warmupProgress(startedAt: Date | null, now: Date, slow: boolean): { day: number; of: number; ready: boolean; readyAt: Date | null } {
   const of = slow ? WARMUP_DAYS_SLOW : WARMUP_DAYS;

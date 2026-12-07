@@ -11,6 +11,7 @@ import { createClient } from "@/lib/supabase/server";
 import { must } from "@/lib/supabase/must";
 import { workspaceBySlug } from "@/lib/workspaces";
 import { GoogleSourceRow, type GoogleSource } from "./source-row";
+import { GoogleBreakdowns, type GoogleReport } from "./breakdowns";
 import { measureTiles, TILE_GROUPS, WINDOW_DAYS, type Tile } from "./tiles";
 
 export const metadata: Metadata = { title: "Measure" };
@@ -35,7 +36,13 @@ export default function Measure(props: Props) {
   );
 }
 
-type GoogleSettings = { searchConsoleSites?: string[]; analyticsProperties?: { id: string; name: string }[]; searchConsoleSite?: string | null; analyticsProperty?: string | null };
+type GoogleSettings = {
+  searchConsoleSites?: string[];
+  analyticsProperties?: { id: string; name: string }[];
+  searchConsoleSite?: string | null;
+  analyticsProperty?: string | null;
+  sync?: { partial?: boolean; error?: { kind?: string } | null };
+};
 
 async function MeasureContent({ params, searchParams }: Props) {
   const { slug } = await params;
@@ -46,10 +53,14 @@ async function MeasureContent({ params, searchParams }: Props) {
   // Two 28-day windows plus the two-day lag Google reports with. fact_totals returns
   // them as one value, so a busy workspace isn't cut at the API's 1,000 rows.
   const since = shiftDay(isoDay(new Date()), -(2 * WINDOW_DAYS + 7));
-  const [connsRes, facts] = await Promise.all([
-    supabase.from("connections").select("id, provider, account_label, settings, status, last_synced_at").eq("workspace_id", ws.id),
+  const [connsRes, facts, reportRes] = await Promise.all([
+    supabase.from("connections").select("id, provider, account_label, settings, status, last_synced_at, last_error").eq("workspace_id", ws.id),
     loadFacts(supabase, ws.id, since),
+    // The searches, pages and sources Google's sync pulls (migration 20261228700000). A database without the
+    // function yet shows the totals alone.
+    supabase.rpc("google_report", { ws: ws.id, days: WINDOW_DAYS }),
   ]);
+  const report = (reportRes.error ? null : reportRes.data) as GoogleReport | null;
   const conns = must(connsRes, "connections") ?? [];
   const google = conns.find((c) => c.provider === "google") ?? null;
   // Revenue in the store's currency when one is connected (its numbers win over Analytics).
@@ -71,6 +82,9 @@ async function MeasureContent({ params, searchParams }: Props) {
         property: settings.analyticsProperty ?? null,
         sites: settings.searchConsoleSites ?? [],
         properties: settings.analyticsProperties ?? [],
+        error: google.last_error ?? null,
+        needsReconnect: google.status === "revoked" || (google.status === "error" && ["reconnect", "scope"].includes(settings.sync?.error?.kind ?? "")),
+        partial: settings.sync?.partial === true,
       }
     : null;
   const row = source ? <GoogleSourceRow slug={slug} source={source} canEdit={canEdit} reconnectHref={startHref} /> : null;
@@ -113,6 +127,7 @@ async function MeasureContent({ params, searchParams }: Props) {
                 </Section>
               ) : null;
             })}
+            <GoogleBreakdowns report={report} />
             {row ? <Section title="Source">{row}</Section> : null}
           </>
         ) : source ? (
@@ -122,7 +137,7 @@ async function MeasureContent({ params, searchParams }: Props) {
               <EmptyState
                 icon={<IconGlobe />}
                 title="No numbers yet"
-                body={source.syncedAt ? "Google hasn't reported anything for the last 60 days." : "Choose your website above, then sync. climbOS reads the last 90 days."}
+                body={source.syncedAt ? "Google hasn't reported anything for the last 60 days." : process.env.NEXT_PUBLIC_CLIMBOS_DESKTOP === "1" ? "Choose your website above, then sync. climbOS reads the last 12 months, then keeps up once a day." : "Choose your website above, then sync. climbOS reads the last 90 days."}
               />
             </Card>
           </>

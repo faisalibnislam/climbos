@@ -59,11 +59,11 @@ pub fn tasks(dir: &LocalDirectory, data_dir: &Path) -> Vec<(String, Task)> {
 
 /// The runner's job as the Directory's tasks see it. The stop flag follows the runner's (the runner sets it when
 /// climbOS closes or the job is cancelled).
-pub fn job_ctx(job: &crate::api::jobs::Job) -> (JobCtx, tauri::async_runtime::JoinHandle<()>) {
+pub fn job_ctx(job: &crate::api::jobs::Job) -> (JobCtx, crate::rt::JoinHandle<()>) {
     let abort = Arc::new(AtomicBool::new(job.abort.is_aborted()));
     let watch = {
         let (a, j) = (abort.clone(), job.abort.clone());
-        tauri::async_runtime::spawn(async move {
+        crate::rt::spawn(async move {
             j.aborted().await;
             a.store(true, Ordering::SeqCst);
         })
@@ -80,7 +80,7 @@ pub fn register(_r: &mut crate::api::Router) {
         crate::api::jobs::register_task(kind, move |job: crate::api::jobs::Job| async move {
             let (ctx, watch) = job_ctx(&job);
             let payload = job.payload.clone();
-            let out = tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
+            let out = crate::rt::spawn_blocking(move || -> Result<(), String> {
                 let data_dir = crate::api::ctx().ok_or("climbOS isn't ready yet.")?.data_dir.clone();
                 let dir = LocalDirectory::get(&data_dir)?;
                 let task = tasks(&dir, &data_dir).into_iter().find(|(k, _)| k == kind).map(|(_, t)| t).ok_or_else(|| format!("No task named {kind}"))?;

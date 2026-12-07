@@ -12,7 +12,8 @@ import { ROLE_LABEL, type TeamRole } from "./roles";
 // service (Google sign-in, apps/auth) through the engine's /__climbos/team
 // API, which uses this computer's session. The service decides who may do
 // what; its messages are shown as they are. People join by being added here
-// and signing in with Google.
+// and signing in with Google. The Owner can hand the team to someone active on
+// it (Make Owner…); they become an Admin.
 
 type Person = { email: string; role: TeamRole; status: "invited" | "active"; name: string | null };
 type TeamView = { me: { email: string; role: TeamRole }; canManage: boolean; people: Person[] };
@@ -69,7 +70,7 @@ export function LocalTeam({ aside }: { aside: ReactNode }) {
           {team ? (
             <ul>
               {team.people.map((p) => (
-                <PersonRow key={p.email} person={p} me={team.me.email} canManage={team.canManage && !busy} change={change} />
+                <PersonRow key={p.email} person={p} me={team.me.email} myRole={team.me.role} canManage={team.canManage && !busy} change={change} />
               ))}
             </ul>
           ) : problem ? (
@@ -102,7 +103,7 @@ function initials(p: Person): string {
   return from.slice(0, 1).toUpperCase();
 }
 
-function PersonRow({ person: p, me, canManage, change }: { person: Person; me: string; canManage: boolean; change: (what: string, path: string, body: object) => Promise<boolean> }) {
+function PersonRow({ person: p, me, myRole, canManage, change }: { person: Person; me: string; myRole: TeamRole; canManage: boolean; change: (what: string, path: string, body: object) => Promise<boolean> }) {
   const ask = useConfirm();
   const isMe = p.email === me;
   const name = p.name || p.email;
@@ -120,6 +121,16 @@ function PersonRow({ person: p, me, canManage, change }: { person: Person; me: s
     );
     if (ok) await change(invited ? `Cancelling ${p.email}'s invite` : `Removing ${p.email}`, "/__climbos/team/remove", { email: p.email });
   };
+  const handOver = async () => {
+    const ok = await ask({
+      title: `Make ${name} the Owner?`,
+      body: "They get everything, including handing ownership on. You become an Admin, and only the new Owner can undo this.",
+      confirmLabel: "Hand over ownership",
+      destructive: true,
+    });
+    if (ok) await change(`Handing ownership to ${p.email}`, "/__climbos/team/transfer", { email: p.email });
+  };
+  const canHandOver = myRole === "owner" && !isMe && p.status === "active";
   return (
     <li className="flex items-center gap-3 border-b border-line px-4 py-3 last:border-0 hover:bg-hover">
       <span aria-hidden className={`grid size-7 shrink-0 place-items-center rounded-full text-xs ${p.status === "invited" ? "border border-dashed border-line-3 text-fg-2" : "bg-surface-2 text-fg"}`}>
@@ -141,6 +152,7 @@ function PersonRow({ person: p, me, canManage, change }: { person: Person; me: s
           ) : (
             <MenuItem onClick={() => void change(`Making ${p.email} a Member`, "/__climbos/team/role", { email: p.email, role: "member" })}>Make Member</MenuItem>
           )}
+          {canHandOver ? <MenuItem onClick={() => void handOver()}>Make Owner…</MenuItem> : null}
           <MenuSeparator />
           <MenuItem tone="danger" onClick={() => void remove()}>
             {p.status === "invited" ? "Cancel invite" : isMe ? "Leave the team" : "Remove from team"}

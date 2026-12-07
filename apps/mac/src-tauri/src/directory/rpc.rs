@@ -341,7 +341,7 @@ pub fn route(r: &mut Router, name: &str, h: impl Fn(&Arc<LocalDirectory>, &Value
             let caller = Caller::from(&call.caller);
             let args = Value::Object(call.args);
             let data_dir = call.ctx.data_dir.clone();
-            let out = tauri::async_runtime::spawn_blocking(move || {
+            let out = crate::rt::spawn_blocking(move || {
                 let dir = directory(&data_dir)?;
                 h(&dir, &args, &caller)
             })
@@ -380,14 +380,14 @@ pub async fn run_job(job: crate::api::jobs::Job, kind: String, recycle: bool, ta
     let ctx = JobCtx { attempts: job.attempts.max(0) as u32, max_attempts: job.max_attempts.max(0) as u32, queue_name: job.queue.clone(), abort: flag.clone() };
     let (done_tx, done_rx) = tokio::sync::oneshot::channel::<()>();
     let abort = job.abort.clone();
-    tauri::async_runtime::spawn(async move {
+    crate::rt::spawn(async move {
         tokio::select! {
             _ = abort.aborted() => flag.store(true, Ordering::SeqCst),
             _ = done_rx => {}
         }
     });
     let payload = job.payload.clone();
-    let out = tauri::async_runtime::spawn_blocking(move || {
+    let out = crate::rt::spawn_blocking(move || {
         let dir = directory(&data_dir).map_err(|e| e.message)?;
         if recycle {
             then_recycle(&dir, &kind, || task(&dir, &payload, &ctx))

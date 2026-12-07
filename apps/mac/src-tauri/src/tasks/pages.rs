@@ -37,12 +37,14 @@ pub fn page_reader() -> Option<Arc<dyn PageReader>> {
     READER.get().cloned()
 }
 
+#[cfg(feature = "app")]
 /// The app's hidden-window reader (page_reader.rs `render`, which blocks: run on a blocking thread).
 pub struct AppPageReader {
     app: tauri::AppHandle,
     slots: Arc<tokio::sync::Semaphore>,
 }
 
+#[cfg(feature = "app")]
 impl AppPageReader {
     pub const TIMEOUT_MS: u64 = 15_000;
 
@@ -51,13 +53,14 @@ impl AppPageReader {
     }
 }
 
+#[cfg(feature = "app")]
 impl PageReader for AppPageReader {
     fn render(&self, url: String) -> PageFuture<'_> {
         Box::pin(async move {
             let _slot = self.slots.clone().acquire_owned().await.ok()?;
             let app = self.app.clone();
             let params = serde_json::json!({ "url": url, "timeoutMs": Self::TIMEOUT_MS, "userAgent": super::intel::leads_http::BOT_USER_AGENT });
-            let out = tauri::async_runtime::spawn_blocking(move || crate::page_reader::render(&app, &params)).await.ok()?.ok()?;
+            let out = crate::rt::spawn_blocking(move || crate::page_reader::render(&app, &params)).await.ok()?.ok()?;
             let html = out.get("html").and_then(serde_json::Value::as_str).filter(|h| !h.is_empty())?.to_string();
             let end = out.get("url").and_then(serde_json::Value::as_str).filter(|u| !u.is_empty()).map(str::to_string).unwrap_or(url);
             Some(RenderedPage { html, url: end })

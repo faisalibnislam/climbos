@@ -374,20 +374,20 @@ impl Manager {
                 return;
             }
             let me = Arc::clone(&me);
-            tauri::async_runtime::spawn(async move {
+            crate::rt::spawn(async move {
                 tokio::time::sleep(RESUME_AFTER).await;
                 me.tick().await;
             });
         }));
         let wait = (self.d.launched_at + BACKGROUND_AFTER_LAUNCH_MS - self.now()).max(0) as u64;
         let me = Arc::clone(self);
-        tauri::async_runtime::spawn(async move {
+        crate::rt::spawn(async move {
             tokio::time::sleep(Duration::from_millis(wait)).await;
             me.adopt().await;
             me.tick().await;
         });
         let me = Arc::clone(self);
-        tauri::async_runtime::spawn(async move {
+        crate::rt::spawn(async move {
             let mut every = tokio::time::interval(TICK);
             loop {
                 every.tick().await;
@@ -1350,7 +1350,7 @@ impl Manager {
         self.st().failures.remove(&c.name);
         let me = Arc::clone(self);
         let key = key.to_string();
-        tauri::async_runtime::spawn(async move {
+        crate::rt::spawn(async move {
             me.stage(&key, Priority::Person).await;
             me.mark_dirty();
             if me.st().candidates.get(&key).is_some_and(|c| c.status == "checking") {

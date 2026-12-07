@@ -20,25 +20,42 @@ pub struct SiteTeam {
     pub team_id: String,
     pub team_key: String,
     pub relay_url: String,
+    /// The team's earlier keys (sync/rotation.rs): a site registered before the key changed still has the old token
+    /// and is moved to the new one on first use.
+    pub previous_keys: Vec<String>,
 }
 
-const SITE_COLUMNS: &str = "id, workspace_id, name, site_key, domains, consent_mode, strict, page_rules, add_contacts, form_contacts_daily_max, form_contacts_day::text as form_contacts_day, form_contacts_added, form_contacts_held, banner_text, policy_url, pulled_upto, relay_synced_at, updated_at, removed_at";
+const SITE_COLUMNS: &str = "id, workspace_id, name, site_key, domains, consent_mode, strict, page_rules, add_contacts, form_contacts_daily_max, form_contacts_day::text as form_contacts_day, form_contacts_added, form_contacts_held, banner_text, policy_url, pulled_upto, relay_synced_at, updated_at, removed_at, reveal_companies, reveal_daily_max, reveal_paid";
 
 // ---------------------------------------------------------------- the relay (relay.ts HttpSiteRelay)
 
-async fn relay_call(ctx: &TaskCtx, team: Option<&SiteTeam>, site_key: &str, action: &str, body: Value) -> Result<Value, TaskError> {
-    let Some(team) = team else { return Err("This Mac isn't in a team yet.".into()) };
-    let token = crate::sync::crypto::relay_token(&team.team_id, &team.team_key).map_err(TaskError)?;
+fn site_request(team: &SiteTeam, key: &str, site_key: &str, action: &str, body: &Value) -> Result<HttpRequest, TaskError> {
+    let token = crate::sync::crypto::relay_token(&team.team_id, key).map_err(TaskError)?;
     let base = team.relay_url.strip_suffix('/').unwrap_or(&team.relay_url);
-    let req = HttpRequest {
+    Ok(HttpRequest {
         method: "POST".into(),
         url: format!("{base}/v1/sites/{site_key}/{action}"),
         headers: vec![("authorization".into(), format!("Bearer {token}")), ("content-type".into(), "application/json".into())],
         body: body.to_string().into_bytes(),
         timeout_ms: 20_000,
         ..Default::default()
-    };
-    let res = ctx.http.send(req).await.map_err(|e| TaskError(e.message))?;
+    })
+}
+
+async fn relay_call(ctx: &TaskCtx, team: Option<&SiteTeam>, site_key: &str, action: &str, body: Value) -> Result<Value, TaskError> {
+    let Some(team) = team else { return Err("This Mac isn't in a team yet.".into()) };
+    let mut res = ctx.http.send(site_request(team, &team.team_key, site_key, action, &body)?).await.map_err(|e| TaskError(e.message))?;
+    // Registered before the team's key changed: the old token hands the site to the new one, then the call again.
+    if res.status == 403 && !team.previous_keys.is_empty() {
+        let new_hash = crate::sync::rotation::token_hash(&team.team_id, &team.team_key).map_err(TaskError)?;
+        for old in &team.previous_keys {
+            let r = ctx.http.send(site_request(team, old, site_key, "rekey", &json!({ "tokenHash": new_hash }))?).await.map_err(|e| TaskError(e.message))?;
+            if r.ok() {
+                res = ctx.http.send(site_request(team, &team.team_key, site_key, action, &body)?).await.map_err(|e| TaskError(e.message))?;
+                break;
+            }
+        }
+    }
     if action == "remove" && res.status == 404 {
         return Ok(json!({}));
     }
@@ -63,6 +80,8 @@ pub struct Ingest {
     pub contacts_added: i64,
     pub signals: i64,
     pub contacts_held: i64,
+    /// Visiting companies the batch touched (visitor reveal).
+    pub companies: i64,
 }
 
 struct FormDay {
@@ -257,10 +276,74 @@ pub async fn ingest(ctx: &TaskCtx, site_id: &str, raw: &[Value]) -> Result<Inges
         .await?;
     }
 
-    // 7. Signals for identified visitors' touched days, and all days of those just identified.
+    // 7. Companies visiting the site (visitor reveal, company level only): the company the relay put on a consenting
+    //    visitor's events, never the person. Only while the site has reveal on.
+    if site["reveal_companies"] == json!(true) {
+        let own: Vec<String> = site["domains"].as_array().map(|a| a.iter().filter_map(|d| d.as_str().map(str::to_string)).collect()).unwrap_or_default();
+        let with_company: Vec<(RelayEvent, rules::VisitCompany)> = raw
+            .iter()
+            .filter_map(|r| {
+                let e = rules::parse_relay_event(r).filter(|e| e.id > done && e.a.is_some())?;
+                Some((e, rules::visit_company(r, &own)?))
+            })
+            .collect();
+        result.companies = store_visiting_companies(&q, site_id, &ws, &with_company, &rules::clean_page_rules(&site["page_rules"])).await?;
+    }
+
+    // 8. Signals for identified visitors' touched days, and all days of those just identified.
     result.signals = refresh_site_signals(&q, &site, &touched).await?;
     q.commit().await?;
     Ok(result)
+}
+
+/// Upserts a batch's visiting companies (name, kind, first and last visit) and their visit summary (views and seconds per
+/// day and page). Returns how many companies the batch touched.
+async fn store_visiting_companies(q: &Tx, site_id: &str, ws: &str, events: &[(RelayEvent, rules::VisitCompany)], page_rules: &[rules::PageRule]) -> Result<i64, TaskError> {
+    if events.is_empty() {
+        return Ok(0);
+    }
+    let mut seen: HashMap<String, (rules::VisitCompany, f64, f64)> = HashMap::new();
+    for (e, c) in events {
+        let row = seen.entry(c.domain.clone()).or_insert_with(|| (c.clone(), e.at, e.at));
+        // The newest event's name and kind win.
+        if e.at >= row.2 {
+            row.0 = c.clone();
+        }
+        row.1 = row.1.min(e.at);
+        row.2 = row.2.max(e.at);
+    }
+    let companies: Vec<Value> = seen.values().map(|(c, first, last)| json!({ "domain": c.domain, "name": c.name, "kind": c.kind, "first_at": js::iso(*first), "last_at": js::iso(*last) })).collect();
+    q.query(
+        "insert into public.site_companies (workspace_id, domain, name, kind, first_seen_at, last_seen_at)
+         select $1, r.domain, r.name, r.kind, r.first_at, r.last_at
+         from jsonb_to_recordset($2::jsonb) as r(domain text, name text, kind text, first_at timestamptz, last_at timestamptz)
+         on conflict (workspace_id, domain) do update set
+           name = case when excluded.last_seen_at >= site_companies.last_seen_at then excluded.name else site_companies.name end,
+           kind = case when excluded.last_seen_at >= site_companies.last_seen_at then excluded.kind else site_companies.kind end,
+           first_seen_at = least(site_companies.first_seen_at, excluded.first_seen_at),
+           last_seen_at = greatest(site_companies.last_seen_at, excluded.last_seen_at),
+           updated_at = now()",
+        &[json!(ws), json!(Value::Array(companies).to_string())],
+    )
+    .await?;
+    let pages: Vec<Value> = rules::fold_company_pages(events, page_rules)
+        .into_iter()
+        .map(|p| json!({ "domain": p.domain, "day": p.day, "path": p.path, "page_kind": p.page_kind, "views": p.views, "seconds": p.seconds }))
+        .collect();
+    if !pages.is_empty() {
+        q.query(
+            "insert into public.site_company_pages (site_id, domain, day, path, workspace_id, page_kind, views, seconds)
+             select $1, r.domain, r.day, r.path, $2, r.page_kind, r.views, r.seconds
+             from jsonb_to_recordset($3::jsonb) as r(domain text, day date, path text, page_kind text, views integer, seconds integer)
+             on conflict (site_id, domain, day, path) do update set
+               views = site_company_pages.views + excluded.views,
+               seconds = site_company_pages.seconds + excluded.seconds,
+               page_kind = excluded.page_kind",
+            &[json!(site_id), json!(ws), json!(Value::Array(pages).to_string())],
+        )
+        .await?;
+    }
+    Ok(seen.len() as i64)
 }
 
 async fn was_erased(q: &Tx, ws: &str, email: &str) -> Result<bool, TaskError> {
@@ -494,6 +577,7 @@ pub struct Summary {
     pub contacts_added: i64,
     pub contacts_held: i64,
     pub signals: i64,
+    pub companies: i64,
     pub errors: Vec<String>,
 }
 
@@ -502,7 +586,9 @@ pub struct Summary {
 pub async fn run_site_pull(ctx: &TaskCtx, team: Option<&SiteTeam>, only: Option<&str>, batch: i64, max_batches: usize) -> Result<Summary, TaskError> {
     let mut sum = Summary::default();
     let sql = format!(
-        "select {SITE_COLUMNS}, (relay_synced_at is null or relay_synced_at < updated_at) as stale from public.workspace_sites {} order by created_at",
+        "select {SITE_COLUMNS}, (relay_synced_at is null or relay_synced_at < updated_at
+            or (reveal_paid and relay_synced_at < coalesce((select s.updated_at from public.platform_settings s where s.key = 'ip_reveal_monthly_cap_usd'), relay_synced_at))) as stale
+         from public.workspace_sites {} order by created_at",
         if only.is_some() { "where id = $1" } else { "" }
     );
     let params: Vec<Value> = only.map(|o| vec![json!(o)]).unwrap_or_default();
@@ -527,7 +613,7 @@ pub async fn run_site_pull(ctx: &TaskCtx, team: Option<&SiteTeam>, only: Option<
         sum.sites += 1;
         let r: Result<(), TaskError> = async {
             if site["stale"] == json!(true) {
-                let config = json!({ "domains": site["domains"], "consent": site["consent_mode"], "strict": site["strict"], "bannerText": site["banner_text"], "policyUrl": site["policy_url"] });
+                let config = registration(ctx, team, site).await?;
                 relay_call(ctx, team, &key, "register", config).await?;
                 ctx.db.service_rows("update public.workspace_sites set relay_synced_at = now(), relay_error = null where id = $1", &[json!(id)]).await?;
                 sum.registered += 1;
@@ -548,6 +634,7 @@ pub async fn run_site_pull(ctx: &TaskCtx, team: Option<&SiteTeam>, only: Option<
                     ctx.log.warn("website forms: daily limit reached, people not added", Some(json!({ "site": id, "held": r.contacts_held })));
                 }
                 sum.signals += r.signals;
+                sum.companies += r.companies;
                 if page.get("more").and_then(Value::as_bool) != Some(true) {
                     break;
                 }
@@ -569,10 +656,36 @@ pub async fn run_site_pull(ctx: &TaskCtx, team: Option<&SiteTeam>, only: Option<
     if sum.events > 0 || !sum.errors.is_empty() || sum.removed > 0 {
         ctx.log.info(
             "website events",
-            Some(json!({ "sites": sum.sites, "registered": sum.registered, "removed": sum.removed, "events": sum.events, "identified": sum.identified, "contactsAdded": sum.contacts_added, "contactsHeld": sum.contacts_held, "signals": sum.signals, "errors": sum.errors.len() })),
+            Some(json!({ "sites": sum.sites, "registered": sum.registered, "removed": sum.removed, "events": sum.events, "identified": sum.identified, "contactsAdded": sum.contacts_added, "contactsHeld": sum.contacts_held, "signals": sum.signals, "companies": sum.companies, "errors": sum.errors.len() })),
         );
     }
     Ok(sum)
+}
+
+/// The site's settings for the relay. Company reveal adds `reveal` and its free lookups a day; paid lookups add the
+/// paying team (its relay tag) and the team's monthly cap in dollars (platform setting ip_reveal_monthly_cap_usd, with
+/// when it was set, as for the Macs' own paid holds in api/budget.rs).
+async fn registration(ctx: &TaskCtx, team: Option<&SiteTeam>, site: &Value) -> Result<Value, TaskError> {
+    let mut config = json!({ "domains": site["domains"], "consent": site["consent_mode"], "strict": site["strict"], "bannerText": site["banner_text"], "policyUrl": site["policy_url"] });
+    if site["reveal_companies"] != json!(true) {
+        return Ok(config);
+    }
+    config["reveal"] = json!(true);
+    config["revealDailyMax"] = json!(int(site, "reveal_daily_max").clamp(1, 10_000));
+    if let (true, Some(team)) = (site["reveal_paid"] == json!(true), team) {
+        let cap = ctx
+            .db
+            .service_row(
+                "select coalesce((select (s.value #>> '{}')::numeric::float8 from public.platform_settings s where s.key = 'ip_reveal_monthly_cap_usd' and jsonb_typeof(s.value) = 'number'), 5)::float8 as cap,
+                        coalesce((select (extract(epoch from s.updated_at) * 1000)::bigint from public.platform_settings s where s.key = 'ip_reveal_monthly_cap_usd'), 0)::bigint as at",
+                &[],
+            )
+            .await?
+            .unwrap_or_default();
+        let cap_usd = js::number(cap.get("cap"));
+        config["revealPaid"] = json!({ "team": crate::sync::crypto::team_tag(&team.team_id), "capUsd": if cap_usd.is_finite() { cap_usd.clamp(0.0, 10_000.0) } else { 0.0 }, "setAt": js::number(cap.get("at")).max(0.0) as i64 });
+    }
+    Ok(config)
 }
 
 async fn note(ctx: &TaskCtx, site_id: &str, error: Option<&str>) -> Result<(), TaskError> {
@@ -582,7 +695,7 @@ async fn note(ctx: &TaskCtx, site_id: &str, error: Option<&str>) -> Result<(), T
 
 pub fn site_events_pull(ctx: TaskCtx, _payload: Value) -> TaskFuture {
     Box::pin(async move {
-        let team = crate::runtime::get().and_then(|rt| rt.team().map(|t| SiteTeam { team_id: t.team_id, team_key: t.team_key, relay_url: rt.relay_url() }));
+        let team = crate::runtime::get().and_then(|rt| rt.team().map(|t| SiteTeam { team_id: t.team_id, team_key: t.team_key, relay_url: rt.relay_url(), previous_keys: t.previous_keys }));
         run_site_pull(&ctx, team.as_ref(), None, 500, 20).await.map(|_| ())
     })
 }
@@ -602,7 +715,7 @@ mod tests {
     #[test]
     fn pulls_folds_identifies_and_signals() {
         let Some(kit) = Kit::start() else { return };
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             let (ws, _) = workspace(&kit, "site").await;
             let site = kit
                 .owner(
@@ -639,7 +752,7 @@ mod tests {
                 }
                 ok(json!({}))
             });
-            let team = SiteTeam { team_id: "team-1".into(), team_key: "a2V5LWtleS1rZXkta2V5LWtleS1rZXkta2V5LWtleS0=".into(), relay_url: "https://relay.example.test/".into() };
+            let team = SiteTeam { team_id: "team-1".into(), team_key: "a2V5LWtleS1rZXkta2V5LWtleS1rZXkta2V5LWtleS0=".into(), relay_url: "https://relay.example.test/".into(), previous_keys: vec![] };
             let (ctx, log) = kit.ctx("site_events_pull", http.clone(), &[]);
             let s = run_site_pull(&ctx, Some(&team), None, 500, 20).await.unwrap();
             assert_eq!((s.sites, s.registered, s.events, s.contacts_added, s.identified), (1, 1, 4, 1, 1), "{s:?}");
@@ -676,16 +789,115 @@ mod tests {
     }
 
     #[test]
+    fn companies_visiting_the_site_company_level_only() {
+        let Some(kit) = Kit::start() else { return };
+        crate::rt::block_on(async {
+            let (ws, uid) = workspace(&kit, "reveal").await;
+            let site = kit
+                .owner(
+                    "insert into public.workspace_sites (workspace_id, name, domains, reveal_companies, reveal_daily_max, reveal_paid) values ($1::uuid, 'Acme', array['acme.test'], true, 200, true) returning id::text",
+                    &[json!(ws)],
+                )
+                .await[0]["id"]
+                .as_str()
+                .unwrap()
+                .to_string();
+            kit.owner("insert into public.platform_settings (key, value) values ('ip_reveal_monthly_cap_usd', '7'::jsonb) on conflict (key) do update set value = excluded.value, updated_at = now()", &[]).await;
+            let day = js::now_iso()[..10].to_string();
+            let at = chrono::NaiveDate::parse_from_str(&day, "%Y-%m-%d").unwrap().and_hms_opt(9, 0, 0).unwrap().and_utc().timestamp_millis();
+            let (v1, v2) = ("abcdefghij0123456789", "zyxwvutsrq9876543210");
+            let globex = json!({ "d": "globex.com", "n": "Globex Corp", "k": "business" });
+            let events = json!([
+                { "id": 1, "at": at, "a": v1, "t": "pv", "p": "/pricing", "co": globex },
+                { "id": 2, "at": at + 1000, "a": v1, "t": "lv", "p": "/pricing", "ms": 30_000, "co": globex },
+                { "id": 3, "at": at + 2000, "a": v2, "t": "pv", "p": "/pricing", "co": globex },
+                { "id": 4, "at": at + 3000, "a": v2, "t": "pv", "p": "/blog/x", "co": globex },
+                // Webmail or an internet provider is never a company; the team's own visits don't count.
+                { "id": 5, "at": at, "a": v1, "t": "pv", "p": "/", "co": { "d": "comcast.net", "n": "Comcast", "k": "business" } },
+                { "id": 6, "at": at, "a": v1, "t": "pv", "p": "/", "co": { "d": "acme.test", "n": "Acme", "k": "business" } },
+                // Without consent there is no visitor id, and the company is ignored even if present.
+                { "id": 7, "at": at, "t": "pv", "p": "/", "co": globex }
+            ]);
+            let ev = events.clone();
+            let pulls = Arc::new(Mutex::new(0));
+            let p2 = pulls.clone();
+            let http = FakeHttp::new(move |r| {
+                if r.url.ends_with("/pull") {
+                    let mut n = p2.lock().unwrap();
+                    *n += 1;
+                    return ok(if *n == 1 { json!({ "events": ev, "more": false }) } else { json!({ "events": [], "more": false }) });
+                }
+                ok(json!({}))
+            });
+            let team = SiteTeam { team_id: "team-r".into(), team_key: "a2V5LWtleS1rZXkta2V5LWtleS1rZXkta2V5LWtleS0=".into(), relay_url: "https://relay.example.test".into(), previous_keys: vec![] };
+            let (ctx, _) = kit.ctx("site_events_pull", http.clone(), &[]);
+            let s = run_site_pull(&ctx, Some(&team), None, 500, 20).await.unwrap();
+            assert!(s.errors.is_empty(), "{s:?}");
+            assert_eq!(s.companies, 1);
+
+            // Registered with reveal on, its free lookups a day, and the paying team with the team's cap.
+            let reg: Value = serde_json::from_slice(&http.requests()[0].body).unwrap();
+            assert_eq!(reg["reveal"], json!(true));
+            assert_eq!(reg["revealDailyMax"], json!(200));
+            assert_eq!(reg["revealPaid"]["team"], json!(crate::sync::crypto::team_tag("team-r")));
+            assert_eq!(reg["revealPaid"]["capUsd"], json!(7.0));
+
+            let cos = kit.owner("select domain, name, kind, company_id from public.site_companies where workspace_id = $1::uuid", &[json!(ws)]).await;
+            assert_eq!(cos, vec![json!({ "domain": "globex.com", "name": "Globex Corp", "kind": "business", "company_id": null })]);
+            let pages = kit.owner("select path, page_kind, views, seconds from public.site_company_pages where site_id = $1::uuid order by path", &[json!(site)]).await;
+            assert_eq!(pages, vec![json!({ "path": "/blog/x", "page_kind": "other", "views": 1, "seconds": 0 }), json!({ "path": "/pricing", "page_kind": "pricing", "views": 2, "seconds": 30 })]);
+            // The summary holds no visitor and no person.
+            let cols = kit.owner("select array_agg(column_name::text order by column_name) as c from information_schema.columns where table_schema = 'public' and table_name in ('site_companies', 'site_company_pages')", &[]).await;
+            let cols = cols[0]["c"].to_string();
+            assert!(!cols.contains("visitor") && !cols.contains("contact") && !cols.contains("ip"), "{cols}");
+
+            // The list for Leads › Intent, and "Add company to leads".
+            kit.owner("insert into public.team_members (user_id, role) values ($1::uuid, 'owner') on conflict do nothing", &[json!(uid)]).await;
+            kit.owner("insert into public.workspace_members (workspace_id, user_id, role) values ($1::uuid, $2::uuid, 'owner') on conflict do nothing", &[json!(ws), json!(uid)]).await;
+            let mut q = ctx.db.as_user(&uid).await.unwrap();
+            let list = q.row("select public.site_visiting_companies($1::uuid, 30, 50) as r", &[json!(ws)]).await.unwrap().unwrap();
+            let c = &list["r"]["companies"][0];
+            assert_eq!((c["name"].clone(), c["views"].clone(), c["days"].clone()), (json!("Globex Corp"), json!(3), json!(1)));
+            assert_eq!(c["pages"][0]["path"], json!("/pricing"));
+            assert_eq!(list["r"]["on"], json!(true));
+            let added = q.row("select public.add_site_company_to_leads($1::uuid)::text as id", &[c["id"].clone()]).await.unwrap().unwrap();
+            q.commit().await.unwrap();
+            let lead = kit.owner("select name, domain, source->>'kind' as kind from public.companies where id = $1::uuid", &[added["id"].clone()]).await;
+            assert_eq!(lead, vec![json!({ "name": "Globex Corp", "domain": "globex.com", "kind": "website_visit" })]);
+            let linked = kit.owner("select company_id::text as id from public.site_companies where workspace_id = $1::uuid", &[json!(ws)]).await;
+            assert_eq!(linked[0]["id"], added["id"]);
+
+            // Reveal off: nothing is folded in, and the registration says nothing about it.
+            // An Owner turns it off (set_site_reveal, audited); a bad daily limit is refused.
+            let mut q = ctx.db.as_user(&uid).await.unwrap();
+            assert!(q.row("select public.set_site_reveal($1::uuid, true, 0, false)", &[json!(site)]).await.is_err());
+            q.commit().await.ok();
+            let mut q = ctx.db.as_user(&uid).await.unwrap();
+            q.row("select public.set_site_reveal($1::uuid, false, 300, true)", &[json!(site)]).await.unwrap();
+            q.commit().await.unwrap();
+            let st = kit.owner("select reveal_companies, reveal_daily_max, reveal_paid from public.workspace_sites where id = $1::uuid", &[json!(site)]).await;
+            assert_eq!(st[0], json!({ "reveal_companies": false, "reveal_daily_max": 300, "reveal_paid": false }));
+            let audit = kit.owner("select count(*)::int as n from public.audit_log where action = 'site.reveal_changed' and target_id = $1", &[json!(site)]).await;
+            assert_eq!(audit[0]["n"], json!(1));
+            let r = ingest(&ctx, &site, &[json!({ "id": 10, "at": at + 5000, "a": v1, "t": "pv", "p": "/pricing", "co": globex })]).await.unwrap();
+            assert_eq!(r.companies, 0);
+            let site_row = kit.owner(&format!("select {SITE_COLUMNS} from public.workspace_sites where id = $1::uuid"), &[json!(site)]).await;
+            let reg = registration(&ctx, Some(&team), &site_row[0]).await.unwrap();
+            assert!(reg.get("reveal").is_none() && reg.get("revealPaid").is_none(), "{reg}");
+        });
+    }
+
+    #[test]
     fn a_refused_site_key_is_noted_on_the_site() {
         let Some(kit) = Kit::start() else { return };
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             let (ws, _) = workspace(&kit, "site403").await;
             let site = kit.owner("insert into public.workspace_sites (workspace_id, name, domains) values ($1::uuid, 'Other', array['o.test']) returning id::text", &[json!(ws)]).await[0]["id"]
                 .as_str()
                 .unwrap()
                 .to_string();
             let http = FakeHttp::status(403);
-            let team = SiteTeam { team_id: "t".into(), team_key: "a2V5LWtleS1rZXkta2V5LWtleS1rZXkta2V5LWtleS0=".into(), relay_url: "https://relay.example.test".into() };
+            let team = SiteTeam { team_id: "t".into(), team_key: "a2V5LWtleS1rZXkta2V5LWtleS1rZXkta2V5LWtleS0=".into(), relay_url: "https://relay.example.test".into(), previous_keys: vec![] };
             let (ctx, _) = kit.ctx("site_events_pull", http, &[]);
             let s = run_site_pull(&ctx, Some(&team), None, 500, 20).await.unwrap();
             assert_eq!(s.errors, vec!["Other: Another team registered this site key.".to_string()]);

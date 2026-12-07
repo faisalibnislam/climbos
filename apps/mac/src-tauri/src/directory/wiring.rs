@@ -53,6 +53,14 @@ pub fn connect(dir: &Arc<LocalDirectory>) {
                 tokio::task::spawn_blocking(move || d.model.domain_emails(&domain, 200).unwrap_or_default()).await.unwrap_or_default()
             })
         }));
+        let li = Arc::downgrade(dir);
+        h.directory_linkedin = Some(Arc::new(move |url: Option<String>, email: Option<String>| {
+            let li = li.clone();
+            Box::pin(async move {
+                let d = li.upgrade()?;
+                tokio::task::spawn_blocking(move || d.model.linkedin_person(url.as_deref(), email.as_deref()).ok().flatten().map(Value::Object)).await.ok().flatten()
+            })
+        }));
         h.directory_domain = Some(Arc::new(move |name: String| {
             let me = me.clone();
             Box::pin(async move {
@@ -66,7 +74,7 @@ pub fn connect(dir: &Arc<LocalDirectory>) {
 // ------------------------------------------------------------------------------------------------ the AI clean-up
 
 fn block_on<F: std::future::Future>(f: F) -> F::Output {
-    tauri::async_runtime::block_on(f)
+    crate::rt::block_on(f)
 }
 
 /// `name@revision` (7 characters), as service.ts cleanModels' `ver`.

@@ -3,11 +3,16 @@
 
 pub mod admin;
 pub mod ads;
+#[cfg(feature = "app")]
 pub mod background;
 pub mod connections;
 pub mod engine;
+pub mod pages;
+#[cfg(feature = "app")]
 pub mod ranks;
+#[cfg(feature = "app")]
 pub mod site_metrics;
+#[cfg(feature = "app")]
 pub mod sites;
 
 use std::time::Duration;
@@ -19,11 +24,16 @@ use super::{ApiError, Caller, Ctx, Router};
 
 pub fn register(r: &mut Router) {
     engine::register(r);
+    pages::register(r);
     admin::register(r);
+    #[cfg(feature = "app")]
     background::register(r);
     connections::register(r);
+    #[cfg(feature = "app")]
     ranks::register(r);
+    #[cfg(feature = "app")]
     site_metrics::register(r);
+    #[cfg(feature = "app")]
     sites::register(r);
 }
 
@@ -79,6 +89,7 @@ pub fn env_set(ctx: &Ctx, name: &str) -> bool {
 /// Opens a web address in the person's browser (the opener plugin); tests record it instead.
 pub fn open_in_browser(ctx: &Ctx, url: &str) {
     ctx.opened(url);
+    #[cfg(feature = "app")]
     if let Some(app) = &ctx.app {
         use tauri_plugin_opener::OpenerExt;
         if let Err(e) = app.opener().open_url(url, None::<&str>) {
@@ -92,7 +103,7 @@ pub fn sign_out(ctx: &Ctx, _caller: &Caller) {
     if ctx.app.is_none() {
         return;
     }
-    tauri::async_runtime::spawn(async move {
+    crate::rt::spawn(async move {
         tokio::time::sleep(Duration::from_millis(50)).await;
         if let Some(rt) = crate::runtime::get() {
             rt.sign_out().await;

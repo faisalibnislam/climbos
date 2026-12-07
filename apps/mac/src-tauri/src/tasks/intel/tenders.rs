@@ -923,7 +923,7 @@ mod tests {
     #[test]
     fn reads_every_source_and_keeps_only_what_matches() {
         let Some(kit) = Kit::start() else { return };
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             let (ws, _) = workspace(&kit, "tenders").await;
             kit.owner("insert into public.intent_settings (workspace_id, keywords) values ($1::uuid, '{payroll}')", &[json!(ws)]).await;
             let leeds = kit.owner("insert into public.companies (workspace_id, name, intent_score) values ($1::uuid, 'Leeds City Council', 40) returning id::text", &[json!(ws)]).await[0]["id"].as_str().unwrap().to_string();
@@ -994,7 +994,7 @@ mod tests {
     #[test]
     fn nothing_to_match_is_said_and_a_failing_source_keeps_its_cursor() {
         let Some(kit) = Kit::start() else { return };
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             let (ctx, log) = kit.ctx("tender_watch", FakeHttp::status(500), &[]);
             track_source_run(&ctx.clone(), "tender_watch", &json!({}), |r| run_tender_watch(ctx.clone(), json!({}), r, TenderOpts { sleep: no_sleep(), ..Default::default() })).await.unwrap();
             assert_eq!(log.lock().unwrap().clone(), vec!["info tender_watch: tender watch: no workspace has offer terms or tracked companies".to_string()]);

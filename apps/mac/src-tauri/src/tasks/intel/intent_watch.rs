@@ -730,7 +730,7 @@ mod tests {
     #[test]
     fn the_ported_detectors_check_due_companies_once_and_record_what_they_found() {
         let Some(kit) = Kit::start() else { return };
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             let (ws, _) = workspace(&kit, "intent-watch").await;
             let add = |name: &str, extra: &str| format!("insert into public.companies (workspace_id, name, intent_score{extra}) values ($1::uuid, '{name}', 40");
             let acme = kit.owner(&format!("{}, 'acmerobotics.com', 'Austin', '500 Congress Ave, Austin, TX 78701', 'US') returning id::text", add("Acme Robotics, Inc.", ", domain, city, address, country")), &[json!(ws)]).await[0]["id"].as_str().unwrap().to_string();

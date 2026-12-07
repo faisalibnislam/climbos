@@ -13,6 +13,7 @@ import { formatDate } from "@/lib/format";
 import { must, mustRows } from "@/lib/must";
 import { createClient } from "@/lib/supabase/server";
 import { Tooltip } from "@/components/ui/tooltip";
+import { VisitingCompaniesList, type VisitingCompany } from "./visiting-companies";
 
 const n = (x: number) => x.toLocaleString("en-GB");
 const minutes = (s: number) => (s >= 90 ? `${Math.round(s / 60)} min` : `${s} s`);
@@ -87,6 +88,27 @@ export async function WebsiteIntentPanel({ slug, workspaceId }: { slug: string; 
         </ul>
       ) : (
         <p className="text-meta text-fg-2">No known visitors yet. People are named only once they send a form on your site or arrive from your outreach email.</p>
+      )}
+    </Section>
+  );
+}
+
+/**
+ * Leads › Intent: companies visiting the team's websites (visitor reveal, company level only, with consent), with
+ * why each is suggested and "Add company to leads". Nothing when no site has it on and nothing was found.
+ */
+export async function VisitingCompaniesPanel({ slug, workspaceId, canEdit }: { slug: string; workspaceId: string; canEdit: boolean }) {
+  const supabase = await createClient();
+  const res = await supabase.rpc("site_visiting_companies", { ws: workspaceId, days: 30, max_rows: 25 });
+  const v = must(res, "companies visiting your website", null) as { on: boolean; companies: VisitingCompany[]; total: number } | null;
+  if (!v || (!v.on && !v.companies.length)) return null;
+  const more = v.total > v.companies.length ? ` Showing the strongest ${v.companies.length}.` : "";
+  return (
+    <Section title="Companies visiting your website" description={`Last 30 days: ${n(v.total)} ${v.total === 1 ? "company" : "companies"}, from consenting visitors only.${more}`} card>
+      {v.companies.length ? (
+        <VisitingCompaniesList slug={slug} companies={v.companies} canEdit={canEdit} />
+      ) : (
+        <p className="text-meta text-fg-2">None yet. Companies show once a consenting visitor comes from a company network (not a home, mobile or VPN connection).</p>
       )}
     </Section>
   );

@@ -24,6 +24,8 @@ export default defineSchema({
   team: defineTable({
     teamId: v.string(),
     bundle: v.string(),
+    /** Which team key the bundle holds (0: the first; one more each time someone is removed). */
+    keyEpoch: v.optional(v.number()),
     updatedAt: v.number(),
     updatedBy: v.string(),
   }),

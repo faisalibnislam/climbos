@@ -715,3 +715,117 @@ mod tests {
         assert!(free_mail().contains("gmail.com") && disposable().len() > 20);
     }
 }
+
+// ---------------------------------------------------------------- companies visiting the site (visitor reveal)
+
+fn isp_mail() -> &'static HashSet<String> {
+    static S: OnceLock<HashSet<String>> = OnceLock::new();
+    S.get_or_init(|| ts_set(include_str!("../../../../../packages/leads/src/clean/mail-hosts.ts"), "export const ISP_MAIL_DOMAINS"))
+}
+
+/// Whether a domain is a mailbox or internet provider's (free webmail, an ISP's mail domain, a throwaway inbox): never
+/// a company (the Directory's duplicate rules, packages/leads/src/clean/mail-hosts.ts).
+pub fn is_mail_host_domain(domain: &str) -> bool {
+    let d = domain.trim().to_lowercase();
+    let d = d.strip_prefix("www.").unwrap_or(&d);
+    free_mail().contains(d) || isp_mail().contains(d) || disposable().contains(d)
+}
+
+/// The company the relay put on a consenting visitor's event (apps/relay/src/reveal.ts, `co`), checked again here.
+#[derive(Debug, Clone, PartialEq)]
+pub struct VisitCompany {
+    pub domain: String,
+    pub name: String,
+    pub kind: String,
+}
+
+/// The event's company, or None: no company, a malformed one, a webmail or internet provider, or the site's own
+/// company (its own domains, subdomains included: the team's own visits).
+pub fn visit_company(raw: &Value, own_domains: &[String]) -> Option<VisitCompany> {
+    static DOMAIN: OnceLock<Regex> = OnceLock::new();
+    let co = raw.get("co")?.as_object()?;
+    raw.get("a").and_then(Value::as_str)?;
+    let domain = co.get("d")?.as_str()?.trim().to_lowercase();
+    let domain = domain.strip_prefix("www.").unwrap_or(&domain).to_string();
+    if domain.len() > 253 || !re(&DOMAIN, r"^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$").is_match(&domain) {
+        return None;
+    }
+    let name: String = co.get("n")?.as_str()?.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(200).collect();
+    if name.is_empty() || is_mail_host_domain(&domain) {
+        return None;
+    }
+    let own = own_domains.iter().map(|d| d.trim().to_lowercase()).any(|d| !d.is_empty() && (domain == d || domain.ends_with(&format!(".{d}")) || d.ends_with(&format!(".{domain}"))));
+    if own {
+        return None;
+    }
+    let kind = co.get("k").and_then(Value::as_str).filter(|k| matches!(*k, "business" | "education" | "government" | "banking")).unwrap_or("business");
+    Some(VisitCompany { domain, name, kind: kind.into() })
+}
+
+/// One company's views and visible seconds on one page and day.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CompanyPage {
+    pub domain: String,
+    pub day: String,
+    pub path: String,
+    pub page_kind: String,
+    pub views: i64,
+    pub seconds: i64,
+}
+
+/// A batch's company visit summary: page views and time on page per company, day and page. Nothing about the visitor.
+pub fn fold_company_pages(events: &[(RelayEvent, VisitCompany)], rules: &[PageRule]) -> Vec<CompanyPage> {
+    let mut out: Vec<CompanyPage> = Vec::new();
+    let mut at: HashMap<String, usize> = HashMap::new();
+    for (e, c) in events {
+        if e.t != "pv" && e.t != "lv" {
+            continue;
+        }
+        let day = day_of(e.at);
+        let k = format!("{}|{day}|{}", c.domain, e.p);
+        let i = *at.entry(k).or_insert_with(|| {
+            out.push(CompanyPage { domain: c.domain.clone(), day: day.clone(), path: e.p.clone(), page_kind: page_kind_of(&e.p, rules), views: 0, seconds: 0 });
+            out.len() - 1
+        });
+        if e.t == "pv" {
+            out[i].views += 1;
+        } else {
+            out[i].seconds += (e.ms.unwrap_or(0.0) / 1000.0 + 0.5).floor() as i64;
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod visit_company_tests {
+    use super::*;
+
+    #[test]
+    fn keeps_companies_and_drops_providers_and_the_site_itself() {
+        let own = vec!["acme.test".to_string()];
+        let ev = |d: &str, n: &str, k: &str| json!({ "a": "abcdefghij0123456789", "co": { "d": d, "n": n, "k": k } });
+        assert_eq!(visit_company(&ev("Globex.com", "  Globex   Corp ", "business"), &own), Some(VisitCompany { domain: "globex.com".into(), name: "Globex Corp".into(), kind: "business".into() }));
+        assert_eq!(visit_company(&ev("ox.ac.uk", "University of Oxford", "education"), &own).unwrap().kind, "education");
+        assert_eq!(visit_company(&ev("x.com", "X", "weird"), &own).unwrap().kind, "business");
+        // Webmail and internet providers are never a company.
+        for d in ["gmail.com", "comcast.net", "btinternet.com", "mailinator.com"] {
+            assert_eq!(visit_company(&ev(d, "Provider", "business"), &own), None, "{d}");
+        }
+        // The team's own visits, malformed answers, no consent id, no company.
+        assert_eq!(visit_company(&ev("acme.test", "Acme", "business"), &own), None);
+        assert_eq!(visit_company(&ev("eu.acme.test", "Acme EU", "business"), &own), None);
+        assert_eq!(visit_company(&ev("not a domain", "X", "business"), &own), None);
+        assert_eq!(visit_company(&ev("globex.com", " ", "business"), &own), None);
+        assert_eq!(visit_company(&json!({ "co": { "d": "globex.com", "n": "Globex" } }), &own), None);
+        assert_eq!(visit_company(&json!({ "a": "abcdefghij0123456789" }), &own), None);
+    }
+
+    #[test]
+    fn folds_views_and_time_per_company_day_and_page() {
+        let c = VisitCompany { domain: "globex.com".into(), name: "Globex".into(), kind: "business".into() };
+        let at = 1_765_101_600_000.0; // 2025-12-07T10:00:00Z
+        let ev = |id: f64, t: &str, p: &str, ms: Option<f64>| (RelayEvent { id, at: at + id, country: None, a: Some("abcdefghij0123456789".into()), t: t.into(), p: p.into(), r: None, cid: None, em: None, l: None, ms }, c.clone());
+        let rows = fold_company_pages(&[ev(1.0, "pv", "/pricing", None), ev(2.0, "pv", "/pricing", None), ev(3.0, "lv", "/pricing", Some(41_600.0)), ev(4.0, "fm", "/demo", None)], &[]);
+        assert_eq!(rows, vec![CompanyPage { domain: "globex.com".into(), day: "2025-12-07".into(), path: "/pricing".into(), page_kind: "pricing".into(), views: 2, seconds: 42 }]);
+    }
+}

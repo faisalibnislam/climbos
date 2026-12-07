@@ -35,6 +35,10 @@ export type SiteValues = {
   policy_url: string | null;
   last_event_at: string | null;
   relay_error: string | null;
+  /** Companies visiting the site (20261229000000): on, free lookups a day, paid lookups past them. */
+  reveal_companies?: boolean;
+  reveal_daily_max?: number;
+  reveal_paid?: boolean;
 };
 
 type Editable = {
@@ -45,6 +49,9 @@ type Editable = {
   strict: boolean;
   add_contacts: boolean;
   form_cap: number;
+  reveal: boolean;
+  reveal_max: number;
+  reveal_paid: boolean;
   retention: number;
   banner_text: string;
   policy_url: string;
@@ -63,6 +70,9 @@ function toForm(v: Editable, site?: string): FormData {
   if (v.strict) fd.set("strict", "on");
   if (v.add_contacts) fd.set("add_contacts", "on");
   fd.set("form_cap", String(v.form_cap));
+  if (v.reveal) fd.set("reveal", "on");
+  fd.set("reveal_max", String(v.reveal_max));
+  if (v.reveal && v.reveal_paid) fd.set("reveal_paid", "on");
   fd.set("retention", String(v.retention));
   fd.set("banner_text", v.banner_text);
   fd.set("policy_url", v.policy_url);
@@ -78,6 +88,7 @@ function problemOf(v: Editable): string | null {
   if (!v.name.trim()) return "Give the website a name.";
   if (!v.domains.trim()) return "Add at least one domain, like example.com.";
   if (v.retention < 30 || v.retention > 365) return "Keep website visits for 30 to 365 days.";
+  if (!Number.isInteger(v.reveal_max) || v.reveal_max < 1 || v.reveal_max > 10_000) return "Up to 10,000 free lookups a day, at least 1.";
   // As the relay keeps it (apps/relay/src/site.ts): no spaces, quotes or angle brackets.
   if (v.policy_url.trim() && !/^https:\/\/[^\s"'<>]{1,490}$/.test(v.policy_url.trim())) return "The privacy policy link must start with https:// and can't contain spaces, quotes or angle brackets.";
   if (v.rules.some((r) => r.prefix.trim() && !/^\/?[A-Za-z0-9._~/%-]{0,199}$/.test(r.prefix.trim()))) return "Page rules are paths like /plans.";
@@ -132,6 +143,26 @@ function SiteFields({ v, set, workspaces }: { v: Editable; set: (next: Editable,
           <NumberInput min={1} max={1000} step={10} value={v.form_cap} aria-label="People added from forms a day" onValueChange={(n) => set({ ...v, form_cap: n ?? 50 })} />
         </Field>
       ) : null}
+      <Switch
+        checked={v.reveal}
+        onCheckedChange={(c) => set({ ...v, reveal: c, reveal_paid: c && v.reveal_paid }, true)}
+        label="Show companies that visit"
+        description="The company behind a consenting visitor's network, never the person. ISPs, mobile networks and VPNs are skipped."
+      />
+      {v.reveal ? (
+        <div className="flex flex-col gap-4 border-l-2 border-line pl-4">
+          <Field label="Free lookups a day" hint="1 to 10,000. Kept within the lookup service's free allowance; repeat visits from a network are free.">
+            <NumberInput min={1} max={10_000} step={50} value={v.reveal_max} aria-label="Free company lookups a day" onValueChange={(n) => set({ ...v, reveal_max: n ?? 500 })} />
+          </Field>
+          <Switch
+            checked={v.reveal_paid}
+            onCheckedChange={(c) => set({ ...v, reveal_paid: c }, true)}
+            label="Pay for more lookups"
+            description="Past the free ones, within the team's monthly cap in Admin › Data sources."
+          />
+          <p className="text-meta text-fg-2">Add a line to your privacy policy: with consent, the visitor's network is matched to a company; the address is never kept.</p>
+        </div>
+      ) : null}
       <Field label="Keep visits for" hint="Days, 30 to 365. Signals stay as evidence.">
         <NumberInput min={30} max={365} step={30} value={v.retention} aria-label="Days to keep website visits" onValueChange={(n) => set({ ...v, retention: n ?? 90 })} />
       </Field>
@@ -171,6 +202,9 @@ const editableOf = (s: SiteValues): Editable => ({
   strict: s.strict,
   add_contacts: s.add_contacts,
   form_cap: s.form_contacts_daily_max ?? 50,
+  reveal: s.reveal_companies ?? false,
+  reveal_max: s.reveal_daily_max ?? 500,
+  reveal_paid: s.reveal_paid ?? false,
   retention: s.retention_days,
   banner_text: s.banner_text ?? "",
   policy_url: s.policy_url ?? "",
@@ -218,7 +252,7 @@ const heldToday = (s: SiteValues) => (s.form_contacts_day === new Date().toISOSt
 
 export function AddSiteForm({ workspaces }: { workspaces: { value: string; label: string }[] }) {
   const router = useRouter();
-  const blank: Editable = { workspace: workspaces[0]?.value ?? "", name: "", domains: "", consent: "banner", strict: true, add_contacts: true, form_cap: 50, retention: 90, banner_text: "", policy_url: "", rules: [] };
+  const blank: Editable = { workspace: workspaces[0]?.value ?? "", name: "", domains: "", consent: "banner", strict: true, add_contacts: true, form_cap: 50, reveal: false, reveal_max: 500, reveal_paid: false, retention: 90, banner_text: "", policy_url: "", rules: [] };
   const [v, setV] = useState<Editable>(blank);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -244,8 +278,19 @@ export function AddSiteForm({ workspaces }: { workspaces: { value: string; label
   );
 }
 
+/** The relay's company lookups for a site (apps/relay/src/reveal.ts): today's counts and, with paid lookups, the team's spend. */
+export type RevealStatus = {
+  on: boolean;
+  ready: boolean;
+  provider: string | null;
+  dailyMax: number;
+  paid?: boolean;
+  ledger?: { spent: number; cap: number; month: string } | null;
+  today: { lookups: number; paid?: number; cached: number; matched: number; skipped: number; capped: number; errors: number };
+};
+
 type Status = {
-  relay: { registered: boolean; queued: number; lastEventAt: number | null; accepted: number; rejected: Record<string, number>; lastRejectedOrigin: string | null } | null;
+  relay: { registered: boolean; queued: number; lastEventAt: number | null; accepted: number; rejected: Record<string, number>; lastRejectedOrigin: string | null; reveal?: RevealStatus } | null;
   relayError?: string;
   base?: string;
   synced: string | null;
@@ -260,6 +305,22 @@ export function ago(ms: number, now = Date.now()): string {
   if (s < 3600) return `${Math.round(s / 60)} min ago`;
   if (s < 86_400) return `${Math.round(s / 3600)} h ago`;
   return `${Math.round(s / 86_400)} days ago`;
+}
+
+const usd = (x: number) => `$${x.toFixed(x < 10 ? 2 : 0)}`;
+
+/** The company lookups line under a site's status, or null when reveal is off. One line, no numbers made up. */
+export function describeReveal(r: RevealStatus | undefined): { tone: "good" | "warn"; text: string } | null {
+  if (!r?.on) return null;
+  if (!r.ready) return { tone: "warn", text: "Company lookups are waiting for the climbOS cloud's lookup key; nothing is looked up until it's set." };
+  const t = r.today;
+  const parts = [`${t.matched} ${t.matched === 1 ? "company" : "companies"} found today`, `${t.lookups} of ${r.dailyMax} free lookups used`];
+  if (r.paid) parts.push(`${t.paid ?? 0} paid`);
+  if (t.capped) parts.push(`${t.capped} not looked up (limit reached)`);
+  const ledger = r.paid && r.ledger ? r.ledger : null;
+  const nearCap = ledger && ledger.cap > 0 && ledger.spent >= ledger.cap * 0.8;
+  if (ledger) parts.push(`${usd(ledger.spent)} of ${usd(ledger.cap)} this month`);
+  return { tone: nearCap || t.capped ? "warn" : "good", text: `${parts.join(", ")}.` };
 }
 
 /** What the relay says about a site, in words: live, waiting, refused, or unreachable. */
@@ -310,6 +371,7 @@ function SiteStatus({ siteId, onBase }: { siteId: string; onBase: (base: string)
     }
   };
   const d = describeStatus(st);
+  const reveal = describeReveal(st?.relay?.reveal);
   return (
     <div className="flex items-start gap-3 rounded-card border border-line px-4 py-3">
       <span aria-hidden className={`mt-1.5 size-2 shrink-0 rounded-full ${DOT[d.tone]} ${d.tone === "busy" ? "animate-pulse" : ""}`} />
@@ -317,6 +379,7 @@ function SiteStatus({ siteId, onBase }: { siteId: string; onBase: (base: string)
         <p className="truncate text-ui font-medium text-fg">{d.text}</p>
         {d.detail ? <p className="text-meta text-fg-2">{d.detail}</p> : null}
         {note ? <p className="text-meta text-fg-2">{note}</p> : null}
+        {reveal ? <p className={`text-meta ${reveal.tone === "warn" ? "text-amber" : "text-fg-2"}`}>{reveal.text}</p> : null}
       </div>
       <Button size="sm" variant="secondary" pending={checking} onClick={() => void check()}>
         Check now

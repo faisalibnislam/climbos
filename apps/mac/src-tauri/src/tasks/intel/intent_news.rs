@@ -630,7 +630,7 @@ mod tests {
     #[test]
     fn news_is_searched_once_metered_and_paid_for_from_the_team_budget_else_gdelt() {
         let Some(kit) = Kit::start() else { return };
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             let (ws, _) = workspace(&kit, "news-search").await;
             let http = fake_http();
             let (ctx, log) = kit.ctx("intent_watch", http.clone(), &[]);
@@ -686,7 +686,7 @@ mod tests {
     #[test]
     fn the_week_is_queued_in_dataforseos_standard_queue_then_read_from_the_cache() {
         let Some(kit) = Kit::start() else { return };
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             let (ws, _) = workspace(&kit, "news-queue").await;
             let http = fake_http();
             let (ctx, log) = kit.ctx("intent_watch", http.clone(), &[]);
@@ -726,7 +726,7 @@ mod tests {
     #[test]
     fn the_watch_runs_the_news_detector_and_records_signals_and_checks() {
         let Some(kit) = Kit::start() else { return };
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             let (ws, _) = workspace(&kit, "news-watch-run").await;
             let co = kit.owner("insert into public.companies (workspace_id, name, city, address, country, intent_score) values ($1::uuid, 'Acme Robotics, Inc.', 'Austin', '500 Congress Ave, Austin, TX 78701', 'US', 40) returning id::text", &[json!(ws)]).await[0]["id"].as_str().unwrap().to_string();
             set_news_hooks("run", NewsHooks { relay: Some(no_team()), model: Some(Arc::new(FakeModel)), queue_wait_ms: 0.0, poll_ms: 0 });

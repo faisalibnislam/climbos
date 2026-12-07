@@ -4,7 +4,7 @@
 //!
 //! ```ignore
 //! let Some(c) = TempCluster::start() else { return }; // no Postgres build: skip
-//! tauri::async_runtime::block_on(async {
+//! crate::rt::block_on(async {
 //!     let svc = c.service().await;               // Arc<Service> as climbos_app
 //!     let client = svc.client().await.unwrap();   // deadpool Object → tokio_postgres::Client
 //!     client.batch_execute("begin").await.unwrap();
@@ -65,7 +65,7 @@ impl TempCluster {
             .success();
         assert!(ok, "the test cluster didn't start (see {}/postgres.log)", dir.display());
         let c = TempCluster { dir, bin, socket };
-        tauri::async_runtime::block_on(postgres::prepare(&c.socket, &migrations_dir(), |_, _, _| {})).expect("migrations");
+        crate::rt::block_on(postgres::prepare(&c.socket, &migrations_dir(), |_, _, _| {})).expect("migrations");
         Some(c)
     }
 
@@ -105,7 +105,7 @@ mod tests {
     #[test]
     fn a_temp_cluster_serves_requests_under_rls() {
         let Some(c) = TempCluster::start() else { return };
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             let svc = c.service().await;
             let client = svc.client().await.unwrap();
             client.batch_execute("begin").await.unwrap();

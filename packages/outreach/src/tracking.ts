@@ -1,4 +1,4 @@
-// Open and click tracking (off by default). Tokens are signed so a link can't
+// Click tracking (off by default; open tracking was removed for good, docs/gaps-2026-12.md G10). Tokens are signed so a link can't
 // be forged into an open redirect: the click endpoint only redirects to a URL
 // that was in the email when it was sent.
 
@@ -70,16 +70,3 @@ export function rewriteLinks(body: string, opts: { secret: string; messageId: st
   return body.replace(LINK, (url) => (opts.keep(url) ? url : `${base}/t/c/${trackingToken(opts.secret, opts.messageId, "c", tag(url))}`));
 }
 
-/** The 1x1 open pixel for an HTML email. */
-export function openPixel(opts: { secret: string; messageId: string; base: string }): string {
-  return `<img src="${opts.base.replace(/\/+$/, "")}/t/o/${trackingToken(opts.secret, opts.messageId, "o")}" width="1" height="1" alt="" style="display:none">`;
-}
-
-/** Plain text as simple HTML (for when open tracking needs an HTML part). */
-export function textToHtml(text: string): string {
-  const esc = text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-  return `<div>${esc
-    .split(/\n{2,}/)
-    .map((p) => `<p>${p.replace(/\n/g, "<br>").replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1">$1</a>')}</p>`)
-    .join("")}</div>`;
-}

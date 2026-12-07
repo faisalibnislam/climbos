@@ -21,6 +21,8 @@ vi.mock("@/lib/supabase/server", () => ({
 }));
 vi.mock("./forms", () => ({ CommissionForm: () => null, LinkForm: () => null }));
 vi.mock("next/headers", () => ({ headers: async () => new Headers({ host: "127.0.0.1:4123" }) }));
+const relayInfo = vi.hoisted(() => ({ value: { relayUrl: "https://sync.example.test", team: true } as Record<string, unknown> | null }));
+vi.mock("@/desktop/data/engine", () => ({ engineApi: async () => relayInfo.value }));
 
 /** The page's markup once its data has loaded (the async part under its Suspense). */
 async function render(Page: (p: { params: Promise<{ slug: string; id: string }> }) => ReactElement) {
@@ -38,7 +40,15 @@ describe("partner tracked links", () => {
     expect(html).toContain("/l/ada10");
   });
 
-  it("hides the Mac's own address in the Mac app and says why", async () => {
+  it("shows the relay's address in the Mac app, never the Mac's own", async () => {
+    relayInfo.value = { relayUrl: "https://sync.example.test", team: true };
+    const html = await render((await import("./page.desktop")).default);
+    expect(html).toContain("https://sync.example.test/l/ada10");
+    expect(html).not.toContain("127.0.0.1");
+  });
+
+  it("hides link addresses in the Mac app without climbOS cloud and says why", async () => {
+    relayInfo.value = { relayUrl: "", team: false };
     const html = await render((await import("./page.desktop")).default);
     expect(html).not.toContain("/l/ada10");
     expect(html).not.toContain("127.0.0.1");

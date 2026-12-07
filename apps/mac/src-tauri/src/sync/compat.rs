@@ -126,7 +126,7 @@ fn the_typescripts_keys_and_sealed_values_open_here() {
 fn the_typescripts_changes_apply_here_and_this_ports_changes_match_them() {
     let f = ts();
     let Some(m) = Macs::start_with(2, &f.ddl) else { return };
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         // Applied here (a 1.5 Mac), the TypeScript's changes give the same rows as on the Mac that made them.
         let a = m.services[0].client().await.unwrap();
         store::install(&a, "cccc000000000003").await.unwrap();
@@ -200,12 +200,12 @@ fn live_with_a_typescript_mac() {
     let ts_team = Team { device_id: "aaaa000000000001".into(), ..rust_team.clone() };
     let count = |c: &tokio_postgres::Client, b: &str| {
         let sql = format!("select count(*)::int as n from public.compat_links where b = '{b}'");
-        tauri::async_runtime::block_on(async { store::int(&store::query_one(c, &sql, &[]).await.unwrap().unwrap(), "n") })
+        crate::rt::block_on(async { store::int(&store::query_one(c, &sql, &[]).await.unwrap().unwrap(), "n") })
     };
 
     let svc = m.services[0].clone();
-    let c = tauri::async_runtime::block_on(svc.client()).unwrap();
-    tauri::async_runtime::block_on(async {
+    let c = crate::rt::block_on(svc.client()).unwrap();
+    crate::rt::block_on(async {
         store::install(&c, &rust_team.device_id).await.unwrap();
         store::reset_log(&c).await.unwrap();
         // R1: for the TypeScript Mac to pull over the network.
@@ -215,7 +215,7 @@ fn live_with_a_typescript_mac() {
     lan.start().unwrap();
     let (t, url) = (rust_team.clone(), relay.url.clone());
     let cloud = CloudRelay::new(svc.clone(), Arc::new(move || Some(t.clone())), Arc::new(move || url.clone()));
-    tauri::async_runtime::block_on(cloud.install()).unwrap();
+    crate::rt::block_on(cloud.install()).unwrap();
 
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
     let mut child = std::process::Command::new("pnpm")
@@ -238,7 +238,7 @@ fn live_with_a_typescript_mac() {
     }
     // The TypeScript Mac pulled R1 over the network (its test checks), and pushed T1 to the relay.
     let ts_port: u16 = std::fs::read_to_string(dir.join("ts-port")).unwrap().trim().parse().unwrap();
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         // T1 through the relay.
         let (_, applied) = cloud.round().await.unwrap();
         assert!(applied > 0);
@@ -247,13 +247,13 @@ fn live_with_a_typescript_mac() {
     assert_eq!(count(&c, "ts-lan"), 0, "T2 is only on the network");
     // T2 over the network.
     lan.add_peer(Peer { device_id: ts_team.device_id.clone(), host: "127.0.0.1".into(), port: ts_port, team: crypto::team_tag(&ts_team.team_id) });
-    let (peers, applied) = tauri::async_runtime::block_on(lan.pull_all(&|_, _, _| {})).unwrap();
+    let (peers, applied) = crate::rt::block_on(lan.pull_all(&|_, _, _| {})).unwrap();
     assert_eq!(peers, 1);
     assert!(applied > 0);
     assert_eq!(count(&c, "ts-lan"), 1, "T2 over the network");
     // The TypeScript Mac has R1: it confirmed it when it pulled (acks), so nothing of this Mac's waits to send there.
     // R2 through the relay.
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         c.batch_execute("insert into public.compat_links values (2, 'rust-relay', '{\"from\": \"rust\", \"list\": [1, 2.5, null], \"text\": \"Ünïcødé ✓\"}')").await.unwrap();
         cloud.round().await.unwrap();
     });

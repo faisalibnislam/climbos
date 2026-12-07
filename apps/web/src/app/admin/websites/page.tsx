@@ -35,7 +35,7 @@ async function Websites() {
   const [sitesRes, settingsRes] = await Promise.all([
     supabase
       .from("workspace_sites")
-      .select("id, workspace_id, name, domains, site_key, consent_mode, strict, page_rules, add_contacts, form_contacts_daily_max, form_contacts_day, form_contacts_held, retention_days, banner_text, policy_url, last_event_at, relay_error")
+      .select("id, workspace_id, name, domains, site_key, consent_mode, strict, page_rules, add_contacts, form_contacts_daily_max, form_contacts_day, form_contacts_held, retention_days, banner_text, policy_url, last_event_at, relay_error, reveal_companies, reveal_daily_max, reveal_paid")
       .in("workspace_id", ids.length ? ids : ["00000000-0000-0000-0000-000000000000"])
       .is("removed_at", null)
       .order("created_at"),

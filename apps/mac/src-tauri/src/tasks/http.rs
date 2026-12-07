@@ -88,7 +88,7 @@ pub fn dns_code(e: &HttpError) -> &str {
 /// The app's client.
 pub fn app_client() -> Arc<dyn Http> {
     static C: OnceLock<Arc<dyn Http>> = OnceLock::new();
-    C.get_or_init(|| Arc::new(AppHttp { plain: reqwest::Client::builder().build().unwrap_or_default() })).clone()
+    C.get_or_init(|| Arc::new(AppHttp { plain: reqwest::Client::builder().redirect(crate::linkedin_guard::redirect_policy(10)).build().unwrap_or_default() })).clone()
 }
 
 struct AppHttp {
@@ -96,12 +96,32 @@ struct AppHttp {
 }
 
 fn failed(e: reqwest::Error) -> HttpError {
+    // A redirect towards LinkedIn stopped by the guard's policy (G17).
+    // reqwest's error carries the URL it was redirected from, so the guard's refusal is read from the error chain.
+    let refused = {
+        let mut cur: Option<&dyn std::error::Error> = Some(&e);
+        let mut hit = false;
+        while let Some(x) = cur {
+            if x.to_string().contains(crate::linkedin_guard::REFUSED) {
+                hit = true;
+                break;
+            }
+            cur = x.source();
+        }
+        hit
+    };
+    if e.is_redirect() && refused {
+        return HttpError { kind: HttpErrorKind::Blocked, message: crate::linkedin_guard::REFUSED.into() };
+    }
     HttpError { kind: if e.is_timeout() { HttpErrorKind::Timeout } else { HttpErrorKind::Failed }, message: format!("fetch failed: {e}") }
 }
 
 impl Http for AppHttp {
     fn send(&self, req: HttpRequest) -> HttpFuture<'_, HttpResponse> {
         Box::pin(async move {
+            if crate::linkedin_guard::refuses(&req.url) {
+                return Err(HttpError { kind: HttpErrorKind::Blocked, message: crate::linkedin_guard::REFUSED.into() });
+            }
             if let Some(addr) = req.pinned {
                 return pinned(req, addr).await;
             }

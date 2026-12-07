@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { Card, PageSkeleton, Checkbox, Field, Pill, Select, inputClass } from "@/components/ui";
+import { Card, PageSkeleton, Checkbox, Field, Pill, inputClass } from "@/components/ui";
+import { ConnectClaudeAdmin } from "@/components/local/connect-claude";
 import { getWorkspaceSetup } from "@/lib/admin";
-import { API_SCOPES, RATE_LIMIT_PER_MINUTE, SCOPE_LABELS, WEBHOOK_EVENTS, WEBHOOK_EVENT_LABELS } from "@/lib/api/spec";
+import { WEBHOOK_EVENTS, WEBHOOK_EVENT_LABELS } from "@/lib/api/spec";
 import {
-  createWorkspaceApiKey,
   createWorkspaceWebhook,
   deleteWorkspaceWebhook,
   revealWorkspaceWebhookSecret,
@@ -17,11 +17,11 @@ import { isOwner } from "../../../gate";
 import { orNotFound, workspaceId } from "../../../shell";
 import { SetupForm } from "../../../setup-form";
 
-export const metadata: Metadata = { title: "API keys & webhooks" };
+// G37 (owner, 2026-12-07): no REST API, a local MCP server only. No new API keys anywhere; the website lists and
+// revokes existing keys, and the Mac app shows Connect Claude in their place.
+const IN_MAC_APP = process.env.NEXT_PUBLIC_CLIMBOS_DESKTOP === "1";
 
-// The Mac app's engine has no REST API or MCP server yet (G37), so keys made there would open nothing: it lists and
-// revokes existing keys but makes no new ones.
-const KEYS_WORK = process.env.NEXT_PUBLIC_CLIMBOS_DESKTOP !== "1";
+export const metadata: Metadata = { title: IN_MAC_APP ? "Connect Claude & webhooks" : "API keys & webhooks" };
 
 const deliveryTone = { succeeded: "good", failed: "bad", pending: "warn", sending: "info" } as const;
 const isPast = (iso: string | null) => iso !== null && Date.parse(iso) < Date.now();
@@ -43,97 +43,58 @@ async function ApiContent({ params }: { params: Promise<{ id: string }> }) {
 
   return (
     <div className="flex flex-col gap-8 p-gutter">
-      <section className="grid items-start gap-section lg:grid-cols-[minmax(0,1fr)_320px]">
-        <div className="flex min-w-0 flex-col gap-3">
-          <div>
-            <h2 className="text-section-title">API keys</h2>
-            <p className="text-meta text-fg-2">
-              {KEYS_WORK
-                ? `For the REST API (/api/v1) and the MCP server (/api/mcp). Each key acts on this workspace only and may make ${RATE_LIMIT_PER_MINUTE} requests a minute.`
-                : "New keys need a REST API or MCP server in the Mac app, which isn't here yet. Existing keys can still be revoked."}
-            </p>
-          </div>
-          <Card className="overflow-hidden">
-            {setup.api_keys.length === 0 ? (
-              <p className="px-4 py-6 text-center text-ui text-fg-2">No keys yet.</p>
-            ) : (
-              <ul>
-                {setup.api_keys.map((k) => {
-                  const expired = isPast(k.expires_at);
-                  const live = !k.revoked_at && !expired;
-                  return (
-                    <li key={k.id} className="flex flex-wrap items-center gap-3 border-b border-line px-4 py-3 last:border-0 hover:bg-hover">
-                      <div className="min-w-0 flex-1">
-                        <p className="flex items-center gap-2 truncate text-ui font-medium">
-                          {k.name} <span className="font-mono text-meta font-normal text-fg-2">{k.prefix}…</span>
-                        </p>
-                        <p className="text-meta text-fg-2">
-                          Created {day(k.created_at)}
-                          {k.created_by_email ? ` by ${k.created_by_email}` : ""}, last used {k.last_used_at ? day(k.last_used_at) : "never"}
-                          {k.expires_at ? `, expires ${day(k.expires_at)}` : ""}
-                        </p>
-                        <div className="mt-1 flex flex-wrap gap-1">
-                          {k.scopes.map((s) => (
-                            <Pill key={s}>{s}</Pill>
-                          ))}
-                        </div>
-                      </div>
-                      {k.revoked_at ? <Pill tone="bad">Revoked</Pill> : expired ? <Pill tone="warn">Expired</Pill> : <Pill tone="good">Active</Pill>}
-                      {live ? (
-                        <SetupForm action={revokeWorkspaceApiKey} inline size="sm" variant="danger" submit="Revoke" pending="Revoking…" confirm={`Revoke ${k.name}? Anything using it stops working at once.`}>
-                          <input type="hidden" name="id" value={k.id} />
-                        </SetupForm>
-                      ) : null}
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </Card>
-        </div>
-        {KEYS_WORK ? (
-          <Card className="flex flex-col gap-3 p-4">
+      {IN_MAC_APP ? (
+        // The Mac app has no REST API: Claude connects through the local MCP server instead (G37).
+        <section className="max-w-3xl">
+          <ConnectClaudeAdmin workspaceId={id} />
+        </section>
+      ) : (
+        <section className="flex min-w-0 flex-col gap-3">
             <div>
-              <h2 className="text-section-title">Create an API key</h2>
-              <p className="text-meta text-fg-2">The key is shown once. Pass it to the customer through a secure channel.</p>
+              <h2 className="text-section-title">API keys</h2>
+              <p className="text-meta text-fg-2">
+                New keys aren&apos;t made any more: Claude connects through the Mac app&apos;s Connect Claude. Existing keys can still be revoked.
+              </p>
             </div>
-            {owner ? (
-              <SetupForm action={createWorkspaceApiKey} submit="Create key" pending="Creating…">
-                <input type="hidden" name="ws" value={id} />
-                <Field label="Name">
-                  <input name="name" required maxLength={80} placeholder="Zapier, Claude, CRM sync" className={inputClass} />
-                </Field>
-                <fieldset className="flex flex-col gap-1.5">
-                  <legend className="mb-1.5 text-ui font-medium">Permissions</legend>
-                  {API_SCOPES.map((s) => (
-                    <label key={s} className="flex items-start gap-2 rounded-control px-1 py-0.5 text-ui hover:bg-hover">
-                      <Checkbox name="scopes" value={s} defaultChecked={s === "read"} className="mt-0.5" />
-                      <span>
-                        <span className="font-mono text-meta">{s}</span>
-                        <span className="block text-meta text-fg-2">{SCOPE_LABELS[s]}</span>
-                      </span>
-                    </label>
-                  ))}
-                </fieldset>
-                <Field label="Expires">
-                  <Select
-                    name="expires"
-                    defaultValue=""
-                    options={[
-                      { value: "", label: "Never" },
-                      { value: "30", label: "In 30 days" },
-                      { value: "90", label: "In 90 days" },
-                      { value: "365", label: "In a year" },
-                    ]}
-                  />
-                </Field>
-              </SetupForm>
-            ) : (
-              <p className="text-meta text-fg-2">Only an Owner or Admin can create keys.</p>
-            )}
-          </Card>
-        ) : null}
-      </section>
+            <Card className="overflow-hidden">
+              {setup.api_keys.length === 0 ? (
+                <p className="px-4 py-6 text-center text-ui text-fg-2">No keys yet.</p>
+              ) : (
+                <ul>
+                  {setup.api_keys.map((k) => {
+                    const expired = isPast(k.expires_at);
+                    const live = !k.revoked_at && !expired;
+                    return (
+                      <li key={k.id} className="flex flex-wrap items-center gap-3 border-b border-line px-4 py-3 last:border-0 hover:bg-hover">
+                        <div className="min-w-0 flex-1">
+                          <p className="flex items-center gap-2 truncate text-ui font-medium">
+                            {k.name} <span className="font-mono text-meta font-normal text-fg-2">{k.prefix}…</span>
+                          </p>
+                          <p className="text-meta text-fg-2">
+                            Created {day(k.created_at)}
+                            {k.created_by_email ? ` by ${k.created_by_email}` : ""}, last used {k.last_used_at ? day(k.last_used_at) : "never"}
+                            {k.expires_at ? `, expires ${day(k.expires_at)}` : ""}
+                          </p>
+                          <div className="mt-1 flex flex-wrap gap-1">
+                            {k.scopes.map((s) => (
+                              <Pill key={s}>{s}</Pill>
+                            ))}
+                          </div>
+                        </div>
+                        {k.revoked_at ? <Pill tone="bad">Revoked</Pill> : expired ? <Pill tone="warn">Expired</Pill> : <Pill tone="good">Active</Pill>}
+                        {live ? (
+                          <SetupForm action={revokeWorkspaceApiKey} inline size="sm" variant="danger" submit="Revoke" pending="Revoking…" confirm={`Revoke ${k.name}? Anything using it stops working at once.`}>
+                            <input type="hidden" name="id" value={k.id} />
+                          </SetupForm>
+                        ) : null}
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </Card>
+        </section>
+      )}
 
       <section className="grid items-start gap-section lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="flex min-w-0 flex-col gap-3">

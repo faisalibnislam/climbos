@@ -29,6 +29,8 @@ pub mod download;
 pub mod manager;
 #[cfg(test)]
 mod accel_bench;
+#[cfg(test)]
+mod pool_bench;
 mod embed;
 mod gliner;
 pub mod knn;
@@ -112,6 +114,78 @@ fn set_intra_threads(params: &Value) -> Value {
     json!({ "intra": intra_threads() })
 }
 
+/// The QoS of a session's ONNX Runtime pool threads: that of the thread loading it. Pool threads are made when the
+/// session is, and a new thread starts at the default QoS whatever its creator's, so without this a background job
+/// (bgwork::scoped: background or utility QoS) ran only its calling thread on the efficiency cores and the rest of its
+/// model threads at the default QoS, on the performance cores, beside the person's own work. The QoS is part of a
+/// loaded model's slot key, so a background call never borrows a foreground session or the other way round.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SessionQos {
+    /// Default, user-initiated or unspecified: ONNX Runtime's own threads.
+    Normal,
+    Utility,
+    Background,
+}
+
+impl SessionQos {
+    pub(crate) fn of(class: libc::qos_class_t) -> SessionQos {
+        match class {
+            libc::qos_class_t::QOS_CLASS_BACKGROUND => SessionQos::Background,
+            libc::qos_class_t::QOS_CLASS_UTILITY => SessionQos::Utility,
+            _ => SessionQos::Normal,
+        }
+    }
+
+    /// The calling thread's.
+    pub(crate) fn current() -> SessionQos {
+        let mut class = libc::qos_class_t::QOS_CLASS_UNSPECIFIED;
+        let mut prio: libc::c_int = 0;
+        // SAFETY: reads this thread's QoS into the two locals.
+        if unsafe { libc::pthread_get_qos_class_np(libc::pthread_self(), &mut class, &mut prio) } != 0 {
+            return SessionQos::Normal;
+        }
+        SessionQos::of(class)
+    }
+
+    fn class(self) -> Option<libc::qos_class_t> {
+        match self {
+            SessionQos::Normal => None,
+            SessionQos::Utility => Some(libc::qos_class_t::QOS_CLASS_UTILITY),
+            SessionQos::Background => Some(libc::qos_class_t::QOS_CLASS_BACKGROUND),
+        }
+    }
+}
+
+/// The QoS each pool thread found itself at (pool_bench.rs checks a background session's).
+#[cfg(test)]
+pub(crate) static POOL_QOS_SEEN: Mutex<Vec<SessionQos>> = Mutex::new(Vec::new());
+
+/// Makes a session's pool threads at a background or utility QoS (see SessionQos).
+struct QosThreads(libc::qos_class_t);
+
+impl ort::environment::ThreadManager for QosThreads {
+    type Thread = std::thread::JoinHandle<()>;
+
+    fn create(&self, work: impl FnOnce() + Send + 'static) -> ort::Result<Self::Thread> {
+        let class = self.0;
+        std::thread::Builder::new()
+            .name("onnx-pool".into())
+            .spawn(move || {
+                // SAFETY: changes only this new thread's QoS.
+                unsafe { libc::pthread_set_qos_class_self_np(class, 0) };
+                #[cfg(test)]
+                POOL_QOS_SEEN.lock().unwrap().push(SessionQos::current());
+                work();
+            })
+            .map_err(|e| ort::Error::new(e.to_string()))
+    }
+
+    fn join(thread: Self::Thread) -> ort::Result<()> {
+        let _ = thread.join();
+        Ok(())
+    }
+}
+
 fn session_builder(env: &ort::environment::Environment, threads: usize) -> Result<ort::session::builder::SessionBuilder, String> {
     session_builder_with(env, threads, Accel::Cpu, None)
 }
@@ -137,6 +211,12 @@ fn session_builder_with(env: &ort::environment::Environment, threads: usize, acc
         .map_err(|e| e.to_string())?
         .with_memory_pattern(false)
         .map_err(|e| e.to_string())?;
+    // A background session's pool threads run at its QoS (SessionQos). Turning their spinning off too saved no CPU
+    // in e5's pattern (pool_bench.rs), so it stays on.
+    let builder = match SessionQos::current().class() {
+        Some(class) => builder.with_thread_manager(QosThreads(class)).map_err(|e| e.to_string())?,
+        None => builder,
+    };
     let cpu = ort::ep::CPU::default().with_arena_allocator(false).build();
     match accel {
         Accel::Cpu => builder.with_execution_providers([cpu]).map_err(|e| e.to_string()),
@@ -387,7 +467,7 @@ fn embed(params: &Value) -> Result<Value, String> {
     let started = Instant::now();
     let threads = intra_threads();
     let accel = preferred_accel();
-    let want = Want { key: format!("{}|{}|{max_tokens}|t{threads}|{accel:?}", onnx.display(), tok.display()), label: "embedding model", need: memory_needed("onnx", &[&onnx, &tok]) };
+    let want = Want { key: format!("{}|{}|{max_tokens}|t{threads}|{accel:?}|{:?}", onnx.display(), tok.display(), SessionQos::current()), label: "embedding model", need: memory_needed("onnx", &[&onnx, &tok]) };
     let (vectors, dims) = with_slot(&EMBEDDER, want, || embed::Embedder::load(&onnx, &tok, max_tokens, threads, accel), |m| Ok((m.embed(&texts)?, m.dims)))?;
     Ok(json!({ "vectors": vectors, "dims": dims, "ms": started.elapsed().as_millis() as u64 }))
 }
@@ -407,7 +487,7 @@ fn extract_entities(params: &Value) -> Result<Value, String> {
     let started = Instant::now();
     let threads = intra_threads();
     let accel = preferred_accel();
-    let want = Want { key: format!("{}|{}|t{threads}|{accel:?}", onnx.display(), tok.display()), label: "people model (GLiNER)", need: memory_needed("onnx", &[&onnx, &tok]) };
+    let want = Want { key: format!("{}|{}|t{threads}|{accel:?}|{:?}", onnx.display(), tok.display(), SessionQos::current()), label: "people model (GLiNER)", need: memory_needed("onnx", &[&onnx, &tok]) };
     let entities = with_slot(&GLINER, want, || gliner::Gliner::load(&onnx, &tok, threads, accel), |m| m.extract(text, &labels, threshold))?;
     Ok(json!({ "entities": entities, "ms": started.elapsed().as_millis() as u64 }))
 }

@@ -63,6 +63,12 @@ export async function saveSite(_: FormState, fd: FormData): Promise<FormState> {
     const { error: capError } = await supabase.rpc("set_site_form_cap", { site: id, cap });
     if (capError) return { error: said(capError, "We couldn't save the daily limit. Try again.") };
   }
+  // Companies visiting the site (company level only, with consent): its own check (set_site_reveal), a no-op when unchanged.
+  if (fd.has("reveal_max") && UUID.test(id)) {
+    const max = Number(fd.get("reveal_max"));
+    const { error: revealError } = await supabase.rpc("set_site_reveal", { site: id, on_in: fd.get("reveal") === "on", daily_max: Number.isInteger(max) ? max : 500, paid_in: fd.get("reveal_paid") === "on" });
+    if (revealError) return { error: said(revealError, "We couldn't save the company setting. Try again.") };
+  }
   revalidatePath("/admin/websites");
   return { ok: site ? "Saved" : "Website added. Paste the snippet into your site.", link: String(data ?? "") };
 }
@@ -95,5 +101,23 @@ export async function saveSiteBands(fd: FormData): Promise<SaveResult> {
   const supabase = await createClient();
   const { error } = await supabase.rpc("save_site_bands", { ws, bands_in: bands });
   if (error) return { error: said(error, "Couldn't save") };
+  return { ok: true };
+}
+
+/** "Add company to leads" from the companies visiting your site (add_site_company_to_leads). Returns the lead company's id. */
+export async function addSiteCompanyToLeads(row: string): Promise<{ ok: true; companyId: string } | { error: string }> {
+  if (!UUID.test(row)) return { error: "Company not found." };
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("add_site_company_to_leads", { row_id: row });
+  if (error) return { error: /^(Only|That domain|Company not found)/.test(error.message ?? "") ? error.message : "We couldn't add the company. Try again." };
+  return { ok: true, companyId: String(data ?? "") };
+}
+
+/** Hides a visiting company from the list (dismiss_site_company). */
+export async function dismissSiteCompany(row: string): Promise<{ ok: true } | { error: string }> {
+  if (!UUID.test(row)) return { error: "Company not found." };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("dismiss_site_company", { row_id: row });
+  if (error) return { error: /^(Only|Company not found)/.test(error.message ?? "") ? error.message : "We couldn't hide the company. Try again." };
   return { ok: true };
 }

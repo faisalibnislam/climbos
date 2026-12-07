@@ -15,7 +15,7 @@ describe("Mac Admin nav", () => {
     expect(MAC_ADMIN_NAV[0]!.items.map((i) => i.label)).toEqual(["Overview"]);
     const by = Object.fromEntries(MAC_ADMIN_NAV.slice(1).map((g) => [g.label, g.items.map((i) => i.label)]));
     expect(by).toEqual({
-      "Team and access": ["Team", "Workspaces", "Audit log"],
+      "Team and access": ["Team", "Demo requests", "Workspaces", "Audit log"],
       Data: ["Directory", "Data", "Data sources", "Websites"],
       Sending: ["Outreach engine", "Managed sending"],
       "AI and Macs": ["Assistant", "Local AI models", "Devices", "API keys"],
@@ -23,10 +23,10 @@ describe("Mac Admin nav", () => {
     });
   });
 
-  it("leaves out the web-era SaaS pages, which the web console keeps", () => {
+  it("leaves out the web-era Users page, which the web console keeps, and has Demo requests (G38)", () => {
     const mac = MAC_ADMIN_NAV.flatMap((g) => g.items.map((i) => i.href));
     expect(mac).not.toContain("/admin/users");
-    expect(mac).not.toContain("/admin/demo-requests");
+    expect(mac).toContain("/admin/demo-requests");
     expect(new Set(mac).size).toBe(mac.length);
     const web = WEB_ADMIN_NAV.flatMap((g) => g.items.map((i) => i.href));
     expect(web).toContain("/admin/users");
@@ -44,12 +44,10 @@ describe("Mac Admin nav", () => {
 });
 
 describe("old links to the hidden pages (Mac)", () => {
-  it("Users goes to Team and Demo requests to Overview", async () => {
+  it("Users goes to Team", async () => {
     const nav = await import("next/navigation");
     const users = (await import("./users/page.desktop")).default;
-    const demo = (await import("./demo-requests/page.desktop")).default;
     users();
-    demo();
-    expect(vi.mocked(nav.redirect).mock.calls).toEqual([["/admin/admins"], ["/admin"]]);
+    expect(vi.mocked(nav.redirect).mock.calls).toEqual([["/admin/admins"]]);
   });
 });

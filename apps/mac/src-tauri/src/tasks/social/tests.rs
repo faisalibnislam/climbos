@@ -278,7 +278,7 @@ fn bluesky_secret(jwk: &Value, expires_at: &str) -> Value {
 #[test]
 fn publishes_to_bluesky_with_dpop_and_x_with_a_renewed_token() {
     let Some(kit) = Kit::start() else { return };
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         let (ws, _user) = workspace(&kit, "social-publish").await;
         let (client_pem, client_jwk) = new_key();
         let (_, dpop_jwk) = new_key();
@@ -323,7 +323,7 @@ fn publishes_to_bluesky_with_dpop_and_x_with_a_renewed_token() {
 #[test]
 fn a_revoked_session_and_a_refused_token_fail_and_mark_the_connections() {
     let Some(kit) = Kit::start() else { return };
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         let (ws, _user) = workspace(&kit, "social-fail").await;
         let (client_pem, client_jwk) = new_key();
         let (_, dpop_jwk) = new_key();
@@ -351,7 +351,7 @@ fn a_revoked_session_and_a_refused_token_fail_and_mark_the_connections() {
 #[test]
 fn without_connections_key_every_channel_is_a_dry_run() {
     let Some(kit) = Kit::start() else { return };
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         let (ws, _user) = workspace(&kit, "social-dry").await;
         let (client_pem, _) = new_key();
         let http = FakeHttp::new(|r| panic!("nothing may be sent: {}", r.url));

@@ -6,7 +6,8 @@
 //   scripts and cached/prerendered pages can't carry a per-request nonce.
 // - style-src keeps 'unsafe-inline' for the Puck editor and React style props,
 //   and allows rsms.me for the Inter font the Puck stylesheet imports.
-// - connect-src allows Supabase over https and wss (Realtime) and GlitchTip.
+// - connect-src allows Supabase over https and wss (Realtime), GlitchTip, and
+//   the relay that takes "Request a demo" (apps/relay/src/demo.ts, G38).
 // - frame-src allows the Livoform embed block; the Puck editor's preview is a
 //   srcdoc iframe, which needs no source.
 // - frame-ancestors is 'none' everywhere except the page editor, which may be
@@ -32,6 +33,8 @@ export function contentSecurityPolicy(env: Env, opts: { frameAncestors?: string 
   const connect = ["'self'"];
   if (supabase) connect.push(supabase, supabase.replace(/^http/, "ws"));
   if (glitchtip) connect.push(glitchtip);
+  // The landing page's demo form (app/(site)/demo/demo-form.tsx) posts to the relay; the Mac app has no such form.
+  if (env.NEXT_PUBLIC_CLIMBOS_LOCAL !== "1") connect.push(origin(env.NEXT_PUBLIC_DEMO_REQUEST_URL) ?? "https://sync.climbos.app");
   if (dev) connect.push("ws:", "wss:");
   if (preview) connect.push("https://vercel.live", "wss://ws-us3.pusher.com");
   const script = ["'self'", "'unsafe-inline'"];

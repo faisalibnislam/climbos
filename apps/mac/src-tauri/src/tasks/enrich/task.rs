@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex};
 
 use serde_json::{json, Map, Value};
 
-use super::bettercontact::{better_contact_batch, BcOptions, PaidCache};
+use super::bettercontact::{better_contact_batch, BcOptions, BcOutcome, BcRequest, BcResult, PaidCache};
 use super::people::{enrich_company_people, enrich_company_without_website, CompanyEnrichment, CompanyIn, PeopleDeps, RefineFn};
 use super::persist::{enrichment_sentence, merge_facts, plan_enrichment_write, EnrichmentWrite};
 use super::profile_search::{find_linkedin_company, find_linkedin_profile};
@@ -21,6 +21,7 @@ use super::verify::{system_mx, MxResolver};
 use super::waterfall::{FindFn, ProviderStep, VerifyFn};
 use super::{jn, Fut, NowFn, ProgressFn, StepLog};
 use crate::api::budget::RelayBudget;
+use crate::api::paid_finders::{self as paid, Answer, PaidFinders};
 use crate::db::DbError;
 use crate::tasks::db::{Db, Tx};
 use crate::tasks::enrich_sources::{self as src, DirectoryDomainFn, SourceCtx, StackFn, WebSearchFn};
@@ -71,7 +72,13 @@ pub struct EnrichHooks {
     /// Name and email pairs the Directory knows at a mail domain, for the company's email pattern (gap G2). None: the
     /// pattern comes from the website alone.
     pub directory_emails: Option<super::people::KnownEmailsFn>,
+    /// The Directory person with a LinkedIn profile URL, or with an email and a LinkedIn profile (G17). None: no
+    /// Directory open.
+    pub directory_linkedin: Option<DirectoryLinkedInFn>,
 }
+
+/// (LinkedIn URL, email) -> the Directory person as JSON (full_name, title, company_name, company_domain, linkedin_url).
+pub type DirectoryLinkedInFn = Arc<dyn Fn(Option<String>, Option<String>) -> crate::tasks::enrich_sources::BoxFut<Option<Value>> + Send + Sync>;
 
 /// Looks up a company's name from its website by domain; done when the name is saved (or nothing was found).
 pub type CompanyNameFn = Arc<dyn Fn(String) -> crate::tasks::enrich_sources::BoxFut<()> + Send + Sync>;
@@ -92,6 +99,11 @@ pub fn update_enrich_hooks(f: impl FnOnce(&mut EnrichHooks)) {
 
 fn hooks() -> EnrichHooks {
     HOOKS.lock().unwrap_or_else(|e| e.into_inner()).clone().unwrap_or_default()
+}
+
+/// The hooks the app set (the Directory's lookups among them).
+pub fn enrich_hooks() -> EnrichHooks {
+    hooks()
 }
 
 /// enrich-company.ts EnrichDeps without the database: what one run is set up with.
@@ -171,63 +183,137 @@ async fn release_paid(q: &Tx, id: Option<&str>) -> Result<(), DbError> {
 
 // ---------------------------------------------------------------- Hunter and the other finders
 
-/// hunterSteps: Hunter's finder and verifier for one run. Each checks the month's credits (hunter_monthly_cap_credits)
-/// and reserves from the team budget before its call, records what Hunter charged, and both stop for the run once
-/// Hunter refuses or the budget can't reserve (`on_refused` gets the reason). A failed call is no answer.
-pub fn hunter_steps(db: Db, http: Arc<dyn Http>, relay: Arc<RelayBudget>, key: String, cap: f64, poll_ms: u64, on_refused: Option<NoteFn>) -> (FindFn, VerifyFn) {
+/// A finding as the paid-finder log stores it (api/paid_finders.rs), so the same lookup is answered again without
+/// paying: `{ address, status, source, confidence, pattern?, checks?, catch_all? }`.
+pub fn finding_json(f: &super::EmailFinding) -> Value {
+    let mut v = json!({ "address": f.address, "status": f.status, "source": f.source, "confidence": jn(f.confidence) });
+    if let Some(p) = &f.pattern {
+        v["pattern"] = json!(p);
+    }
+    if let Some(c) = &f.checks {
+        v["checks"] = c.clone();
+    }
+    if let Some(c) = &f.catch_all {
+        v["catch_all"] = json!(c);
+    }
+    v
+}
+
+/// A stored finding back (None when it has no address and no checks).
+pub fn finding_of(v: &Value) -> Option<super::EmailFinding> {
+    let address = v["address"].as_str().unwrap_or("").to_string();
+    if address.is_empty() && v.get("checks").is_none_or(Value::is_null) {
+        return None;
+    }
+    Some(super::EmailFinding {
+        address,
+        status: v["status"].as_str().unwrap_or("unverified").to_string(),
+        source: v["source"].as_str().unwrap_or("").to_string(),
+        confidence: v["confidence"].as_f64().unwrap_or(0.5),
+        pattern: v["pattern"].as_str().map(str::to_string),
+        checks: v.get("checks").filter(|c| !c.is_null()).cloned(),
+        catch_all: v.get("catch_all").map(|c| c.as_bool()),
+    })
+}
+
+fn answer_of(f: &Option<super::EmailFinding>) -> Answer {
+    match f {
+        Some(f) => Answer::Found(finding_json(f)),
+        None => Answer::NotFound,
+    }
+}
+
+fn found(a: Option<Answer>) -> Option<super::EmailFinding> {
+    match a? {
+        Answer::Found(v) => finding_of(&v),
+        Answer::NotFound => None,
+    }
+}
+
+fn lookup_of(verify: &Option<String>, find: &Option<FinderInput>) -> Option<String> {
+    match (verify, find) {
+        (Some(e), _) => Some(paid::verify_key(e)),
+        (_, Some(i)) => Some(paid::email_key(&i.first, i.last.as_deref(), &i.domain)),
+        _ => None,
+    }
+}
+
+/// hunterSteps: Hunter's finder and verifier for one run. Each goes through the paid-finder gate (G1: a stored answer
+/// to the same lookup first, then the team's monthly cap, the call logged with its cost), checks the month's credits
+/// (hunter_monthly_cap_credits) and reserves from Hunter's own team budget before its call, records what Hunter
+/// charged, and both stop for the run once Hunter, the cap or the budget refuses (`on_refused` gets the reason).
+#[allow(clippy::too_many_arguments)]
+pub fn hunter_steps(db: Db, http: Arc<dyn Http>, relay: Arc<RelayBudget>, gate: PaidFinders, key: String, cap: f64, poll_ms: u64, on_refused: Option<NoteFn>) -> (FindFn, VerifyFn) {
     let refused = Arc::new(AtomicBool::new(false));
     let client = providers::client(providers::HUNTER, http);
     #[derive(Clone)]
     struct C {
         db: Db,
         relay: Arc<RelayBudget>,
+        gate: PaidFinders,
         key: String,
         cap: f64,
         refused: Arc<AtomicBool>,
         client: Arc<SourceClient>,
         on_refused: Option<NoteFn>,
     }
-    let c = C { db, relay, key, cap, refused, client, on_refused };
+    let c = C { db, relay, gate, key, cap, refused, client, on_refused };
+    fn stop(c: &C, why: &str) {
+        if !c.refused.swap(true, Ordering::SeqCst) {
+            if let Some(f) = &c.on_refused {
+                f(why);
+            }
+        }
+    }
     async fn call(c: &C, credits: f64, verify: Option<String>, find: Option<FinderInput>, poll_ms: u64) -> Option<super::EmailFinding> {
         if c.refused.load(Ordering::SeqCst) {
             return None;
         }
-        let spent = match c.db.as_service().await {
-            Ok(q) => provider_spend(&q, "hunter").await.map(|s| s.2).unwrap_or(0.0),
-            Err(_) => return None,
-        };
-        if !cap_fits(spent, c.cap, credits) {
-            return None;
+        let lookup = lookup_of(&verify, &find)?;
+        let answer = c
+            .gate
+            .call("hunter", &lookup, credits, || async {
+                let spent = match c.db.as_service().await {
+                    Ok(q) => provider_spend(&q, "hunter").await.map(|s| s.2).unwrap_or(0.0),
+                    Err(e) => return Err(e.message),
+                };
+                if !cap_fits(spent, c.cap, credits) {
+                    return Err("Hunter's monthly credits are used up.".to_string());
+                }
+                let run = || async {
+                    match (&verify, &find) {
+                        (Some(e), _) => providers::hunter_verify_email(e, &c.key, &c.client, poll_ms).await,
+                        (_, Some(i)) => providers::hunter_find_email(i, &c.key, &c.client).await,
+                        _ => Ok(providers::ProviderResult::default()),
+                    }
+                };
+                match paid_call_on(&c.relay, &c.db, "hunter", credits, run, |r: &providers::ProviderResult| r.credits).await {
+                    Err(refusal) => {
+                        stop(c, &refusal.0);
+                        Err(refusal.0)
+                    }
+                    Ok(Err(e)) => {
+                        if e.refused {
+                            c.refused.store(true, Ordering::SeqCst);
+                        }
+                        Err("Hunter failed.".to_string())
+                    }
+                    Ok(Ok(r)) => {
+                        if let Ok(mut q) = c.db.as_service().await {
+                            let _ = add_provider_spend(&q, "hunter", 1.0, 0.0, r.credits).await;
+                            let _ = q.commit().await;
+                        }
+                        Ok((answer_of(&r.finding), r.credits))
+                    }
+                }
+            })
+            .await;
+        if answer.is_none() {
+            if let Some(why) = c.gate.refusal() {
+                stop(c, &why);
+            }
         }
-        let run = || async {
-            match (&verify, &find) {
-                (Some(e), _) => providers::hunter_verify_email(e, &c.key, &c.client, poll_ms).await,
-                (_, Some(i)) => providers::hunter_find_email(i, &c.key, &c.client).await,
-                _ => Ok(providers::ProviderResult::default()),
-            }
-        };
-        match paid_call_on(&c.relay, &c.db, "hunter", credits, run, |r: &providers::ProviderResult| r.credits).await {
-            Err(refusal) => {
-                c.refused.store(true, Ordering::SeqCst);
-                if let Some(f) = &c.on_refused {
-                    f(&refusal.0);
-                }
-                None
-            }
-            Ok(Err(e)) => {
-                if e.refused {
-                    c.refused.store(true, Ordering::SeqCst);
-                }
-                None
-            }
-            Ok(Ok(r)) => {
-                if let Ok(mut q) = c.db.as_service().await {
-                    let _ = add_provider_spend(&q, "hunter", 1.0, 0.0, r.credits).await;
-                    let _ = q.commit().await;
-                }
-                r.finding
-            }
-        }
+        found(answer)
     }
     let c1 = c.clone();
     let find: FindFn = Arc::new(move |i: FinderInput| {
@@ -262,17 +348,19 @@ pub async fn load_email_providers(q: &Tx, env: &Env) -> Result<EmailProviderKeys
     Ok(EmailProviderKeys { tomba, snov, pdl, caps })
 }
 
-/// cappedProvider: checks the month's spend first, records the charge, stops after a refusal.
+/// cappedProvider: through the paid-finder gate (G1), checks the month's spend first, records the charge, stops
+/// after a refusal.
 #[derive(Clone)]
 struct Capped {
     db: Db,
     provider: &'static str,
     cap: f64,
     refused: Arc<AtomicBool>,
+    gate: PaidFinders,
 }
 
 impl Capped {
-    async fn call<F, Fu>(&self, credits: f64, run: F) -> Option<providers::ProviderResult>
+    async fn call<F, Fu>(&self, credits: f64, lookup: String, run: F) -> Option<super::EmailFinding>
     where
         F: FnOnce() -> Fu,
         Fu: std::future::Future<Output = Result<providers::ProviderResult, crate::tasks::intel::sources::SourceError>>,
@@ -280,32 +368,41 @@ impl Capped {
         if self.refused.load(Ordering::SeqCst) {
             return None;
         }
-        let spent = provider_spend(&self.db.as_service().await.ok()?, self.provider).await.ok()?.2;
-        if !cap_fits(spent, self.cap, credits) {
-            return None;
-        }
-        match run().await {
-            Ok(r) => {
-                if let Ok(mut q) = self.db.as_service().await {
-                    let _ = add_provider_spend(&q, self.provider, 1.0, 0.0, r.credits).await;
-                    let _ = q.commit().await;
+        let answer = self
+            .gate
+            .call(self.provider, &lookup, credits, || async {
+                let spent = provider_spend(&self.db.as_service().await.map_err(|e| e.message)?, self.provider).await.map_err(|e| e.message)?.2;
+                if !cap_fits(spent, self.cap, credits) {
+                    return Err("The monthly credits are used up.".to_string());
                 }
-                Some(r)
-            }
-            Err(e) => {
-                if e.refused {
-                    self.refused.store(true, Ordering::SeqCst);
+                match run().await {
+                    Ok(r) => {
+                        if let Ok(mut q) = self.db.as_service().await {
+                            let _ = add_provider_spend(&q, self.provider, 1.0, 0.0, r.credits).await;
+                            let _ = q.commit().await;
+                        }
+                        Ok((answer_of(&r.finding), r.credits))
+                    }
+                    Err(e) => {
+                        if e.refused {
+                            self.refused.store(true, Ordering::SeqCst);
+                        }
+                        Err("failed".to_string())
+                    }
                 }
-                None
-            }
+            })
+            .await;
+        if answer.is_none() && self.gate.refusal().is_some() {
+            self.refused.store(true, Ordering::SeqCst);
         }
+        found(answer)
     }
 }
 
 /// The waterfall steps after Hunter: Tomba, Snov.io, People Data Labs (those with a key).
-pub fn email_provider_steps(db: &Db, http: &Arc<dyn Http>, keys: &EmailProviderKeys, poll_ms: u64, now: NowFn) -> Vec<ProviderStep> {
+pub fn email_provider_steps(db: &Db, http: &Arc<dyn Http>, keys: &EmailProviderKeys, poll_ms: u64, now: NowFn, gate: &PaidFinders) -> Vec<ProviderStep> {
     let mut steps = Vec::new();
-    let capped = |provider: &'static str, cap: f64| Capped { db: db.clone(), provider, cap, refused: Arc::new(AtomicBool::new(false)) };
+    let capped = |provider: &'static str, cap: f64| Capped { db: db.clone(), provider, cap, refused: Arc::new(AtomicBool::new(false)), gate: gate.clone() };
     if let Some(key) = keys.tomba.clone() {
         let client = providers::client(providers::TOMBA, http.clone());
         let call = capped("tomba", keys.caps.0);
@@ -315,11 +412,11 @@ pub fn email_provider_steps(db: &Db, http: &Arc<dyn Http>, keys: &EmailProviderK
             name: "Tomba".into(),
             find: Arc::new(move |i: FinderInput| {
                 let (call, key, client) = (call.clone(), key.clone(), client.clone());
-                Box::pin(async move { call.call(1.0, || async { providers::tomba_find_email(&i, &key, &client).await }).await.and_then(|r| r.finding) })
+                Box::pin(async move { call.call(1.0, paid::email_key(&i.first, i.last.as_deref(), &i.domain), || async { providers::tomba_find_email(&i, &key, &client).await }).await })
             }),
             verify: Some(Arc::new(move |e: String| {
                 let (call, key, client) = (c2.clone(), k2.clone(), cl2.clone());
-                Box::pin(async move { call.call(1.0, || async { providers::tomba_verify_email(&e, &key, &client).await }).await.and_then(|r| r.finding) })
+                Box::pin(async move { call.call(1.0, paid::verify_key(&e), || async { providers::tomba_verify_email(&e, &key, &client).await }).await })
             })),
         });
     }
@@ -334,11 +431,11 @@ pub fn email_provider_steps(db: &Db, http: &Arc<dyn Http>, keys: &EmailProviderK
             name: "Snov.io".into(),
             find: Arc::new(move |i: FinderInput| {
                 let (call, token, client, now) = (call.clone(), token.clone(), client.clone(), n1.clone());
-                Box::pin(async move { call.call(1.0, || async { providers::snov_find_email(&i, &token, &client, poll_ms, now()).await }).await.and_then(|r| r.finding) })
+                Box::pin(async move { call.call(1.0, paid::email_key(&i.first, i.last.as_deref(), &i.domain), || async { providers::snov_find_email(&i, &token, &client, poll_ms, now()).await }).await })
             }),
             verify: Some(Arc::new(move |e: String| {
                 let (call, token, client, now) = (c2.clone(), t2.clone(), cl2.clone(), n2.clone());
-                Box::pin(async move { call.call(1.0, || async { providers::snov_verify_email(&e, &token, &client, poll_ms, now()).await }).await.and_then(|r| r.finding) })
+                Box::pin(async move { call.call(1.0, paid::verify_key(&e), || async { providers::snov_verify_email(&e, &token, &client, poll_ms, now()).await }).await })
             })),
         });
     }
@@ -350,7 +447,7 @@ pub fn email_provider_steps(db: &Db, http: &Arc<dyn Http>, keys: &EmailProviderK
             name: "People Data Labs".into(),
             find: Arc::new(move |i: FinderInput| {
                 let (call, key, client) = (call.clone(), key.clone(), client.clone());
-                Box::pin(async move { call.call(1.0, || async { providers::pdl_find_email(&i, &key, &client).await }).await.and_then(|r| r.finding) })
+                Box::pin(async move { call.call(1.0, paid::email_key(&i.first, i.last.as_deref(), &i.domain), || async { providers::pdl_find_email(&i, &key, &client).await }).await })
             }),
             verify: None,
         });
@@ -361,15 +458,16 @@ pub fn email_provider_steps(db: &Db, http: &Arc<dyn Http>, keys: &EmailProviderK
 /// People Data Labs' company facts within its cap: (website, at) -> CompanyFacts JSON.
 pub type PdlFactsFn = Arc<dyn Fn(String, String) -> Fut<Option<Value>> + Send + Sync>;
 
-pub fn pdl_facts(db: &Db, http: &Arc<dyn Http>, keys: &EmailProviderKeys) -> Option<PdlFactsFn> {
+pub fn pdl_facts(db: &Db, http: &Arc<dyn Http>, keys: &EmailProviderKeys, gate: &PaidFinders) -> Option<PdlFactsFn> {
     let key = keys.pdl.clone()?;
     let client = providers::client(providers::PDL, http.clone());
-    let call = Capped { db: db.clone(), provider: "pdl", cap: keys.caps.2, refused: Arc::new(AtomicBool::new(false)) };
+    let call = Capped { db: db.clone(), provider: "pdl", cap: keys.caps.2, refused: Arc::new(AtomicBool::new(false)), gate: gate.clone() };
     Some(Arc::new(move |website: String, at: String| {
         let (call, key, client) = (call.clone(), key.clone(), client.clone());
         Box::pin(async move {
+            let lookup = paid::facts_key(&website);
             let r = call
-                .call(1.0, || async {
+                .call(1.0, lookup, || async {
                     let f = providers::pdl_company_facts(&website, &key, &at, &client).await?;
                     Ok(match f {
                         Some((facts, credits)) => providers::ProviderResult { finding: Some(super::EmailFinding { checks: Some(facts), ..Default::default() }), credits },
@@ -377,7 +475,7 @@ pub fn pdl_facts(db: &Db, http: &Arc<dyn Http>, keys: &EmailProviderKeys) -> Opt
                     })
                 })
                 .await?;
-            r.finding.and_then(|f| f.checks)
+            r.checks
         })
     }))
 }
@@ -419,6 +517,8 @@ pub async fn search_service(db: &Db, http: &Arc<dyn Http>, env: &Env, ws: &str) 
 #[derive(Clone)]
 pub struct RunOptions {
     pub allow_paid: bool,
+    /// The paid-finder gate (G1); None: no paid finder runs (BetterContact, Hunter, Tomba, Snov.io, PDL).
+    pub paid: Option<PaidFinders>,
     pub budget_credits: f64,
     pub search_budget: f64,
     /// The service's searches for LinkedIn profiles and the company page.
@@ -465,11 +565,13 @@ pub struct EnrichOneOpts {
     pub adjust: Option<AdjustFn>,
     /// The web-search service to use instead of the workspace's own (a manual run's metered one).
     pub search: Option<SearchService>,
+    /// The paid-finder gate when someone asked for paid lookups by hand (G1: on demand only); None: no paid finder.
+    pub paid: Option<PaidFinders>,
 }
 
 impl EnrichOneOpts {
     pub fn new(trigger: &str, allow_paid: bool, budget: PaidBudget) -> EnrichOneOpts {
-        EnrichOneOpts { trigger: trigger.into(), request_id: None, requested_by: None, allow_paid, budget: Arc::new(Mutex::new(budget)), max_people: None, on_progress: None, web_searches: None, adjust: None, search: None }
+        EnrichOneOpts { trigger: trigger.into(), request_id: None, requested_by: None, allow_paid, budget: Arc::new(Mutex::new(budget)), max_people: None, on_progress: None, web_searches: None, adjust: None, search: None, paid: None }
     }
 }
 
@@ -869,6 +971,92 @@ fn stack_of(cfg: &EnrichCfg) -> StackFn {
     cfg.hooks.detect_stack.clone().unwrap_or_else(crate::tasks::leads::stack::stack_fn)
 }
 
+/// The paid-finder lookup key of one BetterContact request: the email lookup, or the phone one when it asks for a
+/// mobile number too (a stored email alone doesn't answer that).
+fn bc_lookup(r: &BcRequest) -> String {
+    let domain = r.input.company_domain.clone().unwrap_or_default();
+    let email = paid::email_key(&r.input.first_name, Some(&r.input.last_name), &domain);
+    if r.phone {
+        email.replacen("find_email:", "phone:", 1)
+    } else {
+        email
+    }
+}
+
+/// A BetterContact batch through the paid-finder gate (G1): requests with a stored answer to the same lookup are
+/// answered from it (nothing paid); the rest hold their estimate from the team's cap (refused: nothing is called),
+/// then each answer is logged with what it cost. `costs`: credits for an email and for a mobile number.
+pub async fn bc_gated<F, Fu>(gate: &PaidFinders, reqs: Vec<BcRequest>, costs: (f64, f64), run: F) -> Result<BcOutcome, String>
+where
+    F: FnOnce(Vec<BcRequest>) -> Fu,
+    Fu: std::future::Future<Output = Result<BcOutcome, String>>,
+{
+    let mut out = BcOutcome::default();
+    let mut ask: Vec<(BcRequest, String)> = Vec::new();
+    for r in reqs {
+        let lookup = bc_lookup(&r);
+        match gate.stored("bettercontact", &lookup).await {
+            Some(a) => {
+                gate.reused("bettercontact", &lookup, &a).await;
+                let res = match &a {
+                    Answer::Found(v) => BcResult {
+                        found: true,
+                        email: v["address"].as_str().filter(|e| !e.is_empty()).map(str::to_string),
+                        email_status: v["status"].as_str().map(str::to_string),
+                        raw_email_status: None,
+                        phone: v["phone"].as_str().map(str::to_string),
+                        provider: v["source"].as_str().map(str::to_string),
+                        credits_consumed: Some(0.0),
+                        cached: true,
+                    },
+                    Answer::NotFound => BcResult { cached: true, credits_consumed: Some(0.0), ..Default::default() },
+                };
+                out.results.insert(r.key.clone(), res);
+            }
+            None => ask.push((r, lookup)),
+        }
+    }
+    if ask.is_empty() {
+        return Ok(out);
+    }
+    let est: f64 = ask.iter().map(|(r, _)| (if r.email { costs.0 } else { 0.0 }) + if r.phone { costs.1 } else { 0.0 }).sum();
+    let hold = gate.reserve("bettercontact", est).await?;
+    let asked: Vec<BcRequest> = ask.iter().map(|(r, _)| r.clone()).collect();
+    let got = match run(asked).await {
+        Ok(o) => o,
+        Err(e) => {
+            gate.release_many(hold, "bettercontact", &ask.iter().map(|(_, k)| k.clone()).collect::<Vec<_>>()).await;
+            return Err(e);
+        }
+    };
+    let mut items: Vec<(String, f64, Option<Answer>)> = Vec::new();
+    for (r, lookup) in &ask {
+        let Some(res) = got.results.get(&r.key) else {
+            // Timed out or not answered: nothing charged, nothing stored (the next run reads BetterContact's answer).
+            items.push((lookup.clone(), 0.0, None));
+            continue;
+        };
+        let got_email = r.email && res.email.is_some() && res.email_status.as_deref().is_some_and(|s| s != "invalid");
+        let got_phone = r.phone && res.phone.is_some();
+        let credits = if res.cached { 0.0 } else { res.credits_consumed.unwrap_or((if got_email { costs.0 } else { 0.0 }) + if got_phone { costs.1 } else { 0.0 }) };
+        let answer = if got_email || got_phone {
+            let mut v = json!({ "address": res.email.clone().unwrap_or_default(), "status": res.email_status.clone().unwrap_or_else(|| "risky".into()), "source": "bettercontact", "confidence": if res.email_status.as_deref() == Some("valid") { 0.9 } else { 0.6 } });
+            if let Some(p) = &res.phone {
+                v["phone"] = json!(p);
+            }
+            Answer::Found(v)
+        } else {
+            Answer::NotFound
+        };
+        items.push((lookup.clone(), credits, Some(answer)));
+    }
+    gate.settle_many(hold, "bettercontact", &items).await;
+    out.results.extend(got.results);
+    out.timed_out = got.timed_out;
+    out.requests = got.requests;
+    Ok(out)
+}
+
 fn people_deps(ctx: &TaskCtx, cfg: &EnrichCfg, o: &RunOptions, ws: &str) -> PeopleDeps {
     let http = ctx.http.clone();
     let mut d = PeopleDeps::new(http.clone(), cfg.resolver.clone());
@@ -889,14 +1077,15 @@ fn people_deps(ctx: &TaskCtx, cfg: &EnrichCfg, o: &RunOptions, ws: &str) -> Peop
     d.hunter = o.hunter.clone();
     d.hunter_verify = o.hunter_verify.clone();
     d.providers = o.email_providers.clone();
-    if let Some(key) = o.better_contact_key.clone() {
+    if let (Some(key), Some(gate)) = (o.better_contact_key.clone(), o.paid.clone()) {
         let mut bo = BcOptions::new(&key, Some(Arc::new(DbPaidCache { db: ctx.db.clone(), ws: ws.to_string() })));
         bo.poll_ms = cfg.bc_poll_ms;
         bo.now = cfg.now.clone();
         let http = http.clone();
+        let costs = (cfg.paid_cost_credits, o.phone_cost);
         d.bc_batch = Some(Arc::new(move |reqs| {
-            let (http, bo) = (http.clone(), bo.clone());
-            Box::pin(async move { better_contact_batch(&*http, &reqs, &bo).await })
+            let (http, bo, gate) = (http.clone(), bo.clone(), gate.clone());
+            Box::pin(async move { bc_gated(&gate, reqs, costs, |asked| async move { better_contact_batch(&*http, &asked, &bo).await }).await })
         }));
     }
     d.enrich_phone = o.enrich_phone;
@@ -1044,7 +1233,8 @@ async fn enrich_one(ctx: &TaskCtx, cfg: &EnrichCfg, ws: &str, company_id: &str, 
         q.commit().await?;
         s
     };
-    let paid_on = opts.allow_paid && setup.bc_key.is_some() && no_website.is_none();
+    // G1: paid finders only on demand (opts.paid is set only for a run someone started with paid lookups).
+    let paid_on = opts.allow_paid && opts.paid.is_some() && setup.bc_key.is_some() && no_website.is_none();
     let per_person = cfg.paid_cost_credits + if setup.enrich_phone && setup.bc_key.is_some() { setup.phone_cost } else { 0.0 };
     let remaining = opts.budget.lock().unwrap_or_else(|e| e.into_inner()).remaining;
     let wanted = if paid_on { remaining.min(per_person * opts.max_people.unwrap_or(15) as f64) } else { 0.0 };
@@ -1077,21 +1267,22 @@ async fn enrich_one(ctx: &TaskCtx, cfg: &EnrichCfg, ws: &str, company_id: &str, 
     } else {
         0.0
     };
-    let (hunter, hunter_verify) = match &setup.hunter_key {
-        Some(key) => {
+    let (hunter, hunter_verify) = match (&setup.hunter_key, &opts.paid) {
+        (Some(key), Some(gate)) => {
             let p = opts.on_progress.clone();
             let refused: NoteFn = Arc::new(move |detail: &str| {
                 if let Some(p) = &p {
                     p("Finding each person's email", Some(detail), None);
                 }
             });
-            let (f, v) = hunter_steps(ctx.db.clone(), ctx.http.clone(), cfg.relay.clone(), key.clone(), setup.hunter_cap, cfg.poll_ms, Some(refused));
+            let (f, v) = hunter_steps(ctx.db.clone(), ctx.http.clone(), cfg.relay.clone(), gate.clone(), key.clone(), setup.hunter_cap, cfg.poll_ms, Some(refused));
             (Some(f), Some(v))
         }
-        None => (None, None),
+        _ => (None, None),
     };
     let base = RunOptions {
         allow_paid: paid_on && reserve > 0.0,
+        paid: opts.paid.clone(),
         budget_credits: reserve,
         search_budget,
         profile_search: service.as_ref().filter(|s| s.available && search_budget > 0.0).map(|s| (s.for_purpose)("profile")),
@@ -1102,8 +1293,8 @@ async fn enrich_one(ctx: &TaskCtx, cfg: &EnrichCfg, ws: &str, company_id: &str, 
         hunter,
         hunter_verify,
         sec_user_agent: setup.sec_user_agent.clone(),
-        email_providers: email_provider_steps(&ctx.db, &ctx.http, &setup.email_keys, cfg.poll_ms, cfg.now.clone()),
-        pdl_facts: pdl_facts(&ctx.db, &ctx.http, &setup.email_keys),
+        email_providers: opts.paid.as_ref().map(|g| email_provider_steps(&ctx.db, &ctx.http, &setup.email_keys, cfg.poll_ms, cfg.now.clone(), g)).unwrap_or_default(),
+        pdl_facts: opts.paid.as_ref().and_then(|g| pdl_facts(&ctx.db, &ctx.http, &setup.email_keys, g)),
         national_registers: setup.national_registers.clone(),
         enrich_phone: setup.enrich_phone,
         phone_cost: setup.phone_cost,
@@ -1254,7 +1445,22 @@ fn progress_of(p: &crate::tasks::request::Progress) -> ProgressFn {
     Arc::new(move |stage: &str, detail: Option<&str>, percent: Option<f64>| p.report(stage, detail, percent))
 }
 
-/// enrich_company: one company (payload { company_id, trigger? }).
+/// The paid-finder gate for a run someone started by hand with `include_paid` (G1: paid finders on demand only), when
+/// they are an Owner or Admin; None for every other run (automatic, import, no paid lookups asked for, a Member).
+pub async fn on_demand_gate(ctx: &TaskCtx, cfg: &EnrichCfg, ws: &str, payload: &Value, requested_by: Option<&str>, request_id: &str, trigger: &str) -> Option<PaidFinders> {
+    let include = payload["include_paid"] == json!(true);
+    if !include {
+        return None;
+    }
+    let role = match requested_by {
+        Some(u) => ctx.db.service_row("select public.team_role_of($1) as role", &[json!(u)]).await.ok().flatten().and_then(|r| r["role"].as_str().map(str::to_string)),
+        None => None,
+    };
+    paid::may_pay(trigger, include, role.as_deref(), false)
+        .then(|| PaidFinders::new(cfg.relay.clone(), ctx.db.clone(), paid::CallCtx { workspace_id: Some(ws.to_string()), requested_by: requested_by.map(str::to_string), request_id: Some(request_id.to_string()) }))
+}
+
+/// enrich_company: one company (payload { company_id, trigger?, include_paid? }).
 pub fn enrich_company(ctx: TaskCtx, payload: Value) -> TaskFuture {
     Box::pin(async move {
         let cfg = EnrichCfg::app(&ctx.env);
@@ -1277,6 +1483,7 @@ pub async fn enrich_company_with(ctx: &TaskCtx, cfg: &EnrichCfg, payload: &Value
             b
         };
         let mut o = EnrichOneOpts::new(&trigger, allow, budget);
+        o.paid = on_demand_gate(ctx, cfg, &request.workspace_id, &request.payload, request.requested_by.as_deref(), &request.id, &trigger).await;
         o.request_id = Some(request.id.clone());
         o.requested_by = request.requested_by.clone();
         o.on_progress = Some(progress_of(&progress));
@@ -1361,6 +1568,7 @@ pub async fn bulk_enrich_with(ctx: &TaskCtx, cfg: &EnrichCfg, payload: &Value, b
             r
         };
         let budget = Arc::new(Mutex::new(budget));
+        let gate = on_demand_gate(ctx, cfg, &ws, p, request.requested_by.as_deref(), &request.id, "bulk").await;
         let started = (cfg.now)();
         let total = companies.len();
         let finished = Arc::new(std::sync::atomic::AtomicUsize::new(0));
@@ -1385,6 +1593,7 @@ pub async fn bulk_enrich_with(ctx: &TaskCtx, cfg: &EnrichCfg, payload: &Value, b
         for _ in 0..n {
             let (queue, results, companies, budget, finished, progress, request, b) = (queue.clone(), results.clone(), companies.clone(), budget.clone(), finished.clone(), progress.clone(), request.clone(), b.clone());
             let ws = ws.clone();
+            let gate = gate.clone();
             workers.push(async move {
                 loop {
                     let Some(group) = queue.lock().unwrap_or_else(|e| e.into_inner()).pop_front() else { return };
@@ -1398,6 +1607,7 @@ pub async fn bulk_enrich_with(ctx: &TaskCtx, cfg: &EnrichCfg, payload: &Value, b
                         let c = &companies[*i];
                         let site = c["domain"].as_str().filter(|d| !d.is_empty()).map(str::to_string).or_else(|| c["website"].as_str().filter(|w| !w.is_empty()).map(super::emails::host_of)).unwrap_or_else(|| "a company".into());
                         let mut o = EnrichOneOpts::new("bulk", allow, PaidBudget::default());
+                        o.paid = gate.clone();
                         o.budget = budget.clone();
                         o.request_id = Some(request.id.clone());
                         o.requested_by = request.requested_by.clone();

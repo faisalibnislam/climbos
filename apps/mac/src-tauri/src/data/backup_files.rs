@@ -592,7 +592,6 @@ pub fn refresh_checksums(root: &Path, objs: &HashSet<String>, tables: &[(String,
 // ---------------------------------------------------------------- disk use
 
 /// Bytes under `dir` whose inode isn't also under one of `shared` (hard links count once).
-#[cfg(unix)]
 pub fn unique_bytes(dir: &Path, shared: &[PathBuf]) -> u64 {
     use std::os::unix::fs::MetadataExt;
     let mut seen = HashSet::new();
@@ -614,11 +613,6 @@ pub fn unique_bytes(dir: &Path, shared: &[PathBuf]) -> u64 {
         }
     }
     total
-}
-
-#[cfg(not(unix))]
-pub fn unique_bytes(dir: &Path, _shared: &[PathBuf]) -> u64 {
-    super::util::dir_bytes(dir)
 }
 
 #[derive(Debug, Clone, Serialize)]

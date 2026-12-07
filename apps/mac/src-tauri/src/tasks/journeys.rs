@@ -808,7 +808,7 @@ mod tests {
     #[test]
     fn schedule_parity_and_the_runner() {
         let Some(kit) = Kit::start() else { return };
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             let tz = DbLocalTime(kit.db());
             let f: Value = serde_json::from_str(include_str!("fixtures/messaging.json")).unwrap();
             for c in f["schedule"].as_array().unwrap() {

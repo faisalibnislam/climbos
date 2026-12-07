@@ -25,11 +25,11 @@ impl Macs {
     pub fn start_with(n: usize, setup: &str) -> Option<Macs> {
         let cluster = TempCluster::start()?;
         let setup = setup.to_string();
-        let (services, targets) = tauri::async_runtime::block_on(async {
+        let (services, targets) = crate::rt::block_on(async {
             let owner = cluster.owner_target();
             if !setup.is_empty() {
                 let (c, conn) = owner.config("setup").connect(tokio_postgres::NoTls).await.unwrap();
-                let h = tauri::async_runtime::spawn(conn);
+                let h = crate::rt::spawn(conn);
                 c.batch_execute(&setup).await.unwrap();
                 drop(c);
                 let _ = h.await;
@@ -37,7 +37,7 @@ impl Macs {
             let mut admin = owner.clone();
             admin.database = "postgres".into();
             let (c, conn) = admin.config("setup").connect(tokio_postgres::NoTls).await.unwrap();
-            let h = tauri::async_runtime::spawn(conn);
+            let h = crate::rt::spawn(conn);
             let mut services = Vec::new();
             let mut targets = Vec::new();
             for i in 0..n {

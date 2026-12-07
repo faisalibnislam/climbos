@@ -5,7 +5,7 @@
 // /__climbos/team endpoints. These keep the web form's names and answers for
 // anything still calling them, through the same endpoints, so the service
 // decides who may do what and its messages come back. Handing ownership over
-// isn't supported by the service yet.
+// goes through the service too (G38); the old Owner becomes an Admin.
 import { refresh } from "next/cache";
 import { EngineError, engineApi } from "@/desktop/data/engine";
 import { createClient } from "@/lib/supabase/server";
@@ -59,6 +59,8 @@ export async function cancelTeamInvite(_: FormState, fd: FormData): Promise<Form
   return change("/__climbos/team/remove", { email }, "We couldn't cancel it. Try again.");
 }
 
-export async function transferOwnership(): Promise<FormState> {
-  return { error: "Handing ownership over isn't available in the Mac app yet." };
+export async function transferOwnership(_: FormState, fd: FormData): Promise<FormState> {
+  const email = await emailOf(text(fd, "user", 60));
+  if (!email) return { error: "They're not on the team." };
+  return change("/__climbos/team/transfer", { email }, "We couldn't hand over ownership. Try again.");
 }

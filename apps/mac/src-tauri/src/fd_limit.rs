@@ -7,7 +7,7 @@ pub const WANT: u64 = 10_240;
 
 /// Raises the soft open-file limit to WANT (or the hard limit, if lower). Returns the limit now in force.
 pub fn raise() -> Option<u64> {
-    #[cfg(unix)]
+    // SAFETY: getrlimit/setrlimit read and fill the struct they are given.
     unsafe {
         let mut r: libc::rlimit = std::mem::zeroed();
         if libc::getrlimit(libc::RLIMIT_NOFILE, &mut r) != 0 {
@@ -22,8 +22,6 @@ pub fn raise() -> Option<u64> {
         }
         Some(r.rlim_cur as u64)
     }
-    #[cfg(not(unix))]
-    None
 }
 
 #[cfg(test)]

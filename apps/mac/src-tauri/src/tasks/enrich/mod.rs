@@ -16,20 +16,35 @@ use std::sync::Arc;
 
 use serde_json::{json, Value};
 
+#[cfg(feature = "app")]
 pub mod bettercontact;
 /// The page tree and extract.ts live in tasks/leads, shared with company profiles.
+#[cfg(feature = "app")]
 pub use crate::tasks::leads::{dom, extract};
+#[cfg(feature = "app")]
 pub mod emails;
+#[cfg(feature = "app")]
+pub mod linkedin_lookup;
+#[cfg(feature = "app")]
 pub mod people;
+#[cfg(feature = "app")]
 pub mod persist;
+#[cfg(feature = "app")]
 pub mod profile_search;
+#[cfg(feature = "app")]
 pub mod providers;
 pub mod reacher;
+#[cfg(feature = "app")]
 pub mod refine;
+#[cfg(feature = "app")]
 pub mod task;
+#[cfg(feature = "app")]
 pub mod tech;
+#[cfg(feature = "app")]
 pub mod verify;
+#[cfg(feature = "app")]
 pub mod waterfall;
+#[cfg(feature = "app")]
 pub mod website;
 
 #[cfg(test)]
@@ -37,6 +52,7 @@ mod parity;
 #[cfg(test)]
 mod tests;
 
+#[cfg(feature = "app")]
 pub use task::{
     bulk_enrich, enrich_company, enrich_one_company, hunter_steps, load_paid_budget, search_service, set_enrich_hooks, update_enrich_hooks, AdjustFn, EnrichCfg, EnrichHooks, EnrichOneOpts, EnrichOneResult, PaidBudget, RunOptions, SearchService,
 };
@@ -163,7 +179,7 @@ impl EmailFinding {
 
 /// A JavaScript number as JSON (whole numbers without ".0").
 pub fn jn(x: f64) -> Value {
-    crate::tasks::intel::jn(x)
+    crate::jsnum::jn(x)
 }
 
 pub fn jopt(x: Option<f64>) -> Value {
@@ -177,7 +193,7 @@ pub fn strs(v: &Value) -> Vec<String> {
 
 /// `Math.round(x * 100) / 100`.
 pub fn round2(x: f64) -> f64 {
-    crate::tasks::intel::round2(x)
+    crate::jsnum::round2(x)
 }
 
 /// `s.slice(0, n)` by UTF-16 units.

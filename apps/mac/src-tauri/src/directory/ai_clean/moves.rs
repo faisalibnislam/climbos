@@ -89,7 +89,7 @@ pub fn queue_ai_clean_move(pg: &Pg, dispatch: bool) -> Result<Option<String>, Pg
 // ------------------------------------------------------------------------------------------------ the owner's connection
 
 fn block<F: std::future::Future>(f: F) -> F::Output {
-    tauri::async_runtime::block_on(f)
+    crate::rt::block_on(f)
 }
 
 fn rows_of(r: crate::db::QueryResult) -> Vec<Row> {

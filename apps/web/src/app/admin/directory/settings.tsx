@@ -12,6 +12,13 @@ import { ActionForm } from "../action-form";
 import { REBUILD_STAGES } from "./jobs";
 import { LiveDirectoryJob } from "./live-job";
 import { localRpc } from "./local-file";
+import { asOfLabel } from "./dataset-as-of";
+
+/** "7 Dec 2026" for a stored day. */
+const dayLabel = (day: string) => {
+  const d = new Date(`${day}T00:00:00Z`);
+  return Number.isNaN(d.getTime()) ? day : d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+};
 
 // Admin › Directory › Settings: who sees the Directory, which source wins (each number saves itself, like the
 // rest of Settings), Rebuild as its own confirmed action with a bar (it's heavy), and Erase a person.
@@ -90,8 +97,41 @@ export function DirectoryAccess({ owner, enabled: enabled0, cap: cap0 }: { owner
   );
 }
 
-type TrustSource = { source: string; label: string; trust: number };
-type TrustInfo = { sources: TrustSource[]; pending?: { trust_changed: boolean; people_changed: boolean }; rebuild_job?: string | null };
+/**
+ * A source's trust. Datasets also carry their age (G19: trust halves every 3 years of the dataset's own "Data as of"
+ * date, counted to the day the Directory was last rebuilt): the trust the merge uses, the date, its age in years and
+ * the factor. Without a date a dataset keeps its trust.
+ */
+type TrustSource = {
+  source: string;
+  label: string;
+  trust: number;
+  effective?: number;
+  date_known?: boolean;
+  day?: string | null;
+  age_years?: number | null;
+  age_factor?: number;
+};
+type TrustInfo = {
+  sources: TrustSource[];
+  pending?: { trust_changed: boolean; as_of_changed?: boolean; people_changed: boolean };
+  age_day?: string;
+  half_life_years?: number;
+  rebuild_job?: string | null;
+};
+
+/** A dataset's trust after its age, rounded to thousandths as the merge does. */
+export const agedTrust = (trust: number, factor: number) => Math.round(trust * factor * 1000) / 1000;
+
+/** "28.3", "50": a trust after age, to one decimal. */
+const trustText = (v: number) => (Number.isInteger(v) ? String(v) : v.toLocaleString("en-GB", { maximumFractionDigits: 1 }));
+
+/** "8.5 years", "1 year", "under a month": a dataset's age. */
+export function ageText(years: number): string {
+  if (years < 0.1) return "Under a month";
+  if (years === 1) return "1 year";
+  return `${years.toLocaleString("en-GB", { maximumFractionDigits: 1 })} years`;
+}
 
 /** The built-in sources: a plain name and one line on what each one is. Datasets get their own rows. */
 export const TRUST_SOURCES: Record<string, { label: string; description: string }> = {
@@ -116,12 +156,15 @@ export function TrustSettings({ owner }: { owner: boolean }) {
   const [info, setInfo] = useState<TrustInfo | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [changed, setChanged] = useState(false);
+  // Numbers typed since the ranking loaded, so a dataset's trust after age follows the cell.
+  const [typed, setTyped] = useState<Record<string, number>>({});
   const load = useCallback(
     () =>
       localRpc<TrustInfo>("climbos_directory_trust")
         .then((r) => {
           // Sorted once, as loaded: a row doesn't jump while its number is being typed.
           setInfo({ ...r, sources: [...r.sources].sort((x, y) => y.trust - x.trust) });
+          setTyped({});
           setError(null);
         })
         .catch((e: unknown) => setError(e instanceof Error ? e.message : "The ranking couldn't be loaded.")),
@@ -137,6 +180,7 @@ export function TrustSettings({ owner }: { owner: boolean }) {
             Which source wins
           </h2>
           <p className="truncate text-meta text-fg-2">When sources disagree: a verified value, then the more trusted source (0–999), then the newer value.</p>
+          <p className="truncate text-meta text-fg-2">A dataset's trust halves every {info?.half_life_years ?? 3} years of its data's age, from its "Data as of" date.</p>
         </div>
         <ErrorText>{error}</ErrorText>
         {info === null ? (
@@ -156,6 +200,9 @@ export function TrustSettings({ owner }: { owner: boolean }) {
                   <th scope="col" className="px-4 py-2 font-medium max-md:hidden">
                     What it is
                   </th>
+                  <th scope="col" className="px-4 py-2 font-medium max-lg:hidden">
+                    Data age
+                  </th>
                   <th scope="col" className="w-44 px-4 py-2 text-right font-medium">
                     Trust
                   </th>
@@ -164,15 +211,36 @@ export function TrustSettings({ owner }: { owner: boolean }) {
               <tbody>
                 {info.sources.map((s) => {
                     const t = sourceText(s);
+                    const dataset = s.source.startsWith("ds:") && s.effective !== undefined;
+                    const age = dataset ? <DataAge s={s} /> : null;
                     return (
                       <tr key={s.source} className="border-t border-line">
                         <td className="px-4 py-2">
                           <span className="block font-medium">{t.label}</span>
                           {t.description ? <span className="block text-meta text-fg-2 md:hidden">{t.description}</span> : null}
+                          {age ? <span className="block text-meta text-fg-2 lg:hidden">{age}</span> : null}
                         </td>
                         <td className="px-4 py-2 text-fg-2 max-md:hidden">{t.description}</td>
+                        <td className="px-4 py-2 text-fg-2 max-lg:hidden">{age}</td>
                         <td className="px-4 py-2">
-                          {owner ? <TrustCell source={s.source} label={t.label} initial={s.trust} onSaved={() => setChanged(true)} /> : <span className="block text-right tnum text-fg-2">{s.trust}</span>}
+                          {owner ? (
+                            <TrustCell
+                              source={s.source}
+                              label={t.label}
+                              initial={s.trust}
+                              onSaved={(v) => {
+                                setChanged(true);
+                                setTyped((m) => ({ ...m, [s.source]: v }));
+                              }}
+                            />
+                          ) : (
+                            <span className="block text-right tnum text-fg-2">{s.trust}</span>
+                          )}
+                          {dataset && s.date_known ? (
+                            <span className="mt-0.5 block text-right text-meta tnum text-fg-2" data-testid={`effective-${s.source}`}>
+                              Counts as {trustText(typed[s.source] !== undefined ? agedTrust(typed[s.source]!, s.age_factor ?? 1) : s.effective!)}
+                            </span>
+                          ) : null}
                         </td>
                       </tr>
                     );
@@ -182,20 +250,40 @@ export function TrustSettings({ owner }: { owner: boolean }) {
           </div>
         )}
       </section>
-      {info ? <RebuildCard key={info.rebuild_job ?? "none"} owner={owner} due={changed || !!info.pending?.trust_changed} job={info.rebuild_job ?? null} onDone={() => (setChanged(false), void load())} /> : null}
+      {info ? (
+        <RebuildCard
+          key={info.rebuild_job ?? "none"}
+          owner={owner}
+          due={changed || !!info.pending?.trust_changed}
+          datesChanged={!changed && !!info.pending?.as_of_changed}
+          ageDay={info.age_day ?? null}
+          job={info.rebuild_job ?? null}
+          onDone={() => (setChanged(false), void load())}
+        />
+      ) : null}
     </>
   );
 }
 
+/** A dataset's data age: "8.5 years · Jun 2018", or "Date unknown" (its trust doesn't age). */
+function DataAge({ s }: { s: TrustSource }) {
+  if (!s.date_known || !s.day) return <span title="Set its &quot;Data as of&quot; date in Datasets so its trust ages">Date unknown</span>;
+  return (
+    <span className="tnum">
+      {ageText(s.age_years ?? 0)} · {asOfLabel(s.day)}
+    </span>
+  );
+}
+
 /** One source's trust: saves itself a moment after typing stops, without a rebuild. */
-function TrustCell({ source, label, initial, onSaved }: { source: string; label: string; initial: number; onSaved: () => void }) {
+function TrustCell({ source, label, initial, onSaved }: { source: string; label: string; initial: number; onSaved: (v: number) => void }) {
   const [value, setValue] = useState<number | null>(initial);
   const auto = useAutosave<number | null>({
     initial,
     validate: (v) => (v === null || !Number.isInteger(v) || v < 0 || v > 999 ? "0 to 999" : null),
     save: async (v) => {
       await localRpc("climbos_directory_save_trust", { trust: { [source]: v }, rebuild: false });
-      onSaved();
+      onSaved(v!);
       return { ok: true };
     },
   });
@@ -226,7 +314,23 @@ function TrustCell({ source, label, initial, onSaved }: { source: string; label:
 }
 
 /** Rebuilding every merged record is heavy, so it's its own action: a confirmation, then a job with its bar. */
-export function RebuildCard({ owner, due, job: job0, onDone }: { owner: boolean; due: boolean; job: string | null; onDone: () => void }) {
+export function RebuildCard({
+  owner,
+  due,
+  datesChanged = false,
+  ageDay = null,
+  job: job0,
+  onDone,
+}: {
+  owner: boolean;
+  due: boolean;
+  /** Of the change, a dataset's "Data as of" date (its trust's age) changed. */
+  datesChanged?: boolean;
+  /** The day datasets' ages are counted to (the last rebuild). */
+  ageDay?: string | null;
+  job: string | null;
+  onDone: () => void;
+}) {
   const router = useRouter();
   const confirm = useConfirm();
   const [job, setJob] = useState<string | null>(job0);
@@ -267,8 +371,12 @@ export function RebuildCard({ owner, due, job: job0, onDone }: { owner: boolean;
             {job
               ? "Rebuilding now. The Directory keeps working while it runs."
               : due
-                ? "The ranking changed since the records were merged. New imports use it already; rebuild to apply it to everyone."
-                : "Every record is merged with the current ranking."}
+                ? datesChanged
+                  ? "Data ages changed since the records were merged. New imports use them already; rebuild to apply them to everyone."
+                  : "The ranking changed since the records were merged. New imports use it already; rebuild to apply it to everyone."
+                : ageDay
+                  ? `Every record is merged with the current ranking, with data ages counted to ${dayLabel(ageDay)}.`
+                  : "Every record is merged with the current ranking."}
           </p>
         </div>
         {owner ? (

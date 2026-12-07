@@ -29,9 +29,9 @@ import { presenceEnv } from "@/lib/deployment-env";
 
 export type MailboxProvider = "gmail" | "outlook";
 
-export const GMAIL_SCOPES = ["openid", "email", "https://www.googleapis.com/auth/gmail.modify"];
+export const GMAIL_SCOPES = ["openid", "email", "https://www.googleapis.com/auth/gmail.modify", "https://www.googleapis.com/auth/calendar.readonly"];
 /** Must match apps/worker/src/outreach/providers.ts. */
-export const OUTLOOK_SCOPES = ["openid", "email", "offline_access", "https://graph.microsoft.com/Mail.ReadWrite", "https://graph.microsoft.com/Mail.Send"];
+export const OUTLOOK_SCOPES = ["openid", "email", "offline_access", "https://graph.microsoft.com/Mail.ReadWrite", "https://graph.microsoft.com/Mail.Send", "https://graph.microsoft.com/Calendars.Read"];
 
 const REQUIRED: Record<MailboxProvider, string[]> = {
   gmail: ["https://www.googleapis.com/auth/gmail.modify"],

@@ -112,7 +112,7 @@ async fn landing_form(req: &Request, b: &Value) -> Result<Reply, ApiError> {
     }
 }
 
-/// Google disconnected with "delete synced numbers": its daily facts go.
+/// Google disconnected with "delete synced numbers": its daily facts and breakdowns go.
 async fn forget_google(req: &Request, b: &Value) -> Result<Reply, ApiError> {
     let ws = str_field(b, "workspaceId", 60);
     if !is_uuid(&ws) {
@@ -122,7 +122,18 @@ async fn forget_google(req: &Request, b: &Value) -> Result<Reply, ApiError> {
     if can.first().and_then(|r| r.get("ok")) != Some(&Value::Bool(true)) {
         return Ok(Reply::message(403, "Only people on the team can disconnect Google."));
     }
-    let rows = req.ctx.query_as(&Caller::service(), "with d as (delete from public.daily_facts where workspace_id = $1 and source = 'google' returning 1) select count(*)::int as n from d", &[json!(ws)]).await?;
+    // Its daily totals and the Search Console and GA4 breakdowns (migration 20261228700000).
+    let rows = req
+        .ctx
+        .query_as(
+            &Caller::service(),
+            "with d as (delete from public.daily_facts where workspace_id = $1 and source = 'google' returning 1),
+                  s as (delete from public.google_search_daily where workspace_id = $1 returning 1),
+                  a as (delete from public.google_analytics_daily where workspace_id = $1 returning 1)
+             select ((select count(*) from d) + (select count(*) from s) + (select count(*) from a))::int as n",
+            &[json!(ws)],
+        )
+        .await?;
     Ok(Reply::ok(json!({ "deleted": rows.first().and_then(|r| r.get("n")).cloned().unwrap_or(json!(0)) })))
 }
 

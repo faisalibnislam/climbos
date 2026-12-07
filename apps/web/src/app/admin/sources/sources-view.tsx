@@ -12,6 +12,7 @@ import { MentionCapInput } from "./mention-cap";
 import { RunNow, SourceRunsProvider } from "./run-now";
 import { SourcesFilter } from "./sources-filter";
 import { RankFileStatus } from "./rank-file-status";
+import { PaidFinders, type PaidFindersData } from "./paid-finders";
 import type { RankFileState } from "@/lib/rank-file";
 
 const STATE_TONE: Record<SourceState, "good" | "neutral" | "warn" | "bad"> = { on: "good", off: "neutral", needs_key: "warn", error: "bad" };
@@ -116,7 +117,7 @@ function SourceRow({ s, data, settings, keys, canChange, rankFile }: { s: DataSo
   );
 }
 
-export function SourcesView({ data, settingsRows, secrets, canChange, runs, rankFile }: { data: DataSourcesData; settingsRows: PlatformSetting[]; secrets: AdminSecret[]; canChange: boolean; runs: SourceRun[]; rankFile: RankFileState }) {
+export function SourcesView({ data, settingsRows, secrets, canChange, runs, rankFile, paidFinders = null }: { data: DataSourcesData; settingsRows: PlatformSetting[]; secrets: AdminSecret[]; canChange: boolean; runs: SourceRun[]; rankFile: RankFileState; paidFinders?: PaidFindersData | null }) {
   const settings = new Map(settingsRows.map((s) => [s.key, s.value]));
   const keys = keysByProvider(secrets);
   const groups: SourceGroup[] = ["paid", "intel", "free"];
@@ -139,12 +140,20 @@ export function SourcesView({ data, settingsRows, secrets, canChange, runs, rank
         <div id="sources-caps" data-filter-section className="scroll-mt-[calc(var(--sticky-top)+7.5rem)]">
         <Section title="Monthly caps" description="Paid lookups and cloud AI stop for the month once a cap is reached." card flush>
           <ul className="flex flex-col divide-y divide-line">
+            <PaidFinders data={paidFinders} canChange={canChange} />
             <li className="flex flex-wrap items-center justify-between gap-3 px-4 py-4" data-filter-text="DataForSEO monthly cap dollars spend budget paid">
               <span className="flex min-w-0 flex-col gap-0.5">
                 <span className="text-ui font-medium">DataForSEO, dollars a month</span>
                 <span className="text-meta text-fg-2 tnum">{usd(Number(data.spend.find((x) => x.provider === "dataforseo")?.cost_usd ?? 0))} spent this month, as DataForSEO reports each call.</span>
               </span>
               <NumberSetting settingKey="dataforseo_monthly_cap_usd" value={capOf("dataforseo_monthly_cap_usd", 10)} label="DataForSEO monthly cap in dollars" max={10_000} disabled={!canChange} />
+            </li>
+            <li className="flex flex-wrap items-center justify-between gap-3 px-4 py-4" data-filter-text="Company lookups website visitors reveal monthly cap dollars spend budget paid">
+              <span className="flex min-w-0 flex-col gap-0.5">
+                <span className="text-ui font-medium">Company lookups for website visits, dollars a month</span>
+                <span className="text-meta text-fg-2">Only for sites with paid lookups on, after the free ones. Spend shows in Admin › Websites.</span>
+              </span>
+              <NumberSetting settingKey="ip_reveal_monthly_cap_usd" value={capOf("ip_reveal_monthly_cap_usd", 5)} label="Company lookups for website visits monthly cap in dollars" max={10_000} disabled={!canChange} />
             </li>
             {CREDIT_CAPS.map((c) => (
               <li key={c.key} className="flex flex-wrap items-center justify-between gap-3 px-4 py-4" data-filter-text={`${c.name} monthly cap credits budget paid`}>

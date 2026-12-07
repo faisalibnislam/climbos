@@ -158,7 +158,7 @@ fn livoform(token_status: u16) -> Arc<FakeHttp> {
 #[test]
 fn import_renews_tokens_adds_contacts_and_feedback() {
     let Some(kit) = Kit::start() else { return };
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         let (ws, user) = workspace(&kit, "livoform-import").await;
         owner_of(&kit, &user).await;
         let conn = connection(&kit, &ws, json!({ "lastImportAt": "2026-11-10T00:00:00.000Z", "keep": 1 }), json!({ "refresh": "r1", "access": "old", "expiresAt": now_ms() + 30_000.0 })).await;
@@ -207,7 +207,7 @@ fn import_renews_tokens_adds_contacts_and_feedback() {
 #[test]
 fn a_refused_grant_fails_for_good_and_nothing_is_written() {
     let Some(kit) = Kit::start() else { return };
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         let (ws, user) = workspace(&kit, "livoform-refused").await;
         owner_of(&kit, &user).await;
         connection(&kit, &ws, json!({}), json!({ "refresh": "spent", "access": "old", "expiresAt": null })).await;
@@ -229,7 +229,7 @@ fn a_refused_grant_fails_for_good_and_nothing_is_written() {
 #[test]
 fn not_set_up_or_not_connected_fail_for_good_without_requests() {
     let Some(kit) = Kit::start() else { return };
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         let (ws, user) = workspace(&kit, "livoform-none").await;
         owner_of(&kit, &user).await;
         let http = livoform(200);

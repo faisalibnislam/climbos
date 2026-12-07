@@ -145,7 +145,7 @@ fn site(robots: &'static str, home: &'static str) -> Arc<FakeHttp> {
 
 #[test]
 fn the_home_page_is_read_once_politely() {
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         let http = site("User-agent: *\nAllow: /", "<title>UpMerch | Merch</title>");
         assert_eq!(fetch_home(&*http, D).await, Fetched::Page("<title>UpMerch | Merch</title>".into()));
         let urls: Vec<String> = http.requests().into_iter().map(|r| r.url).collect();

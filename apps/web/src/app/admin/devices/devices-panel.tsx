@@ -11,7 +11,7 @@ import { DOT, describeCloud, type SyncInfo } from "@/components/local/sync-indic
 // Admin invites them in Settings › Team and they sign in with Google, which
 // brings their Mac into the team.
 
-type Device = { device_id: string; name: string; is_sender: boolean; added_at: string; last_seen: string | null; online: boolean };
+type Device = { device_id: string; name: string; is_sender: boolean; added_at: string; last_seen: string | null; online: boolean; kind?: "mac" | "cloud"; sending?: boolean };
 type Devices = { canManage: boolean; thisDevice: string | null; devices: Device[] };
 
 export function DevicesPanel() {
@@ -76,11 +76,13 @@ export function DevicesPanel() {
             <div className="min-w-0 flex-1">
               <p className="truncate text-ui font-medium text-fg">
                 {d.name}
-                {d.device_id === data.thisDevice ? <span className="font-normal text-fg-2"> · This Mac</span> : null}
+                {d.device_id === data.thisDevice ? <span className="font-normal text-fg-2"> · This Mac</span> : d.kind === "cloud" ? <span className="font-normal text-fg-2"> · Cloud device</span> : null}
               </p>
-              <p className="text-meta text-fg-2">{d.online ? "Online on this network" : d.last_seen ? `Last seen ${new Date(d.last_seen).toLocaleString()}` : "Not seen yet"}</p>
+              <p className="text-meta text-fg-2">{d.kind === "cloud" ? (d.last_seen ? `Sends only while no Mac does · last seen ${new Date(d.last_seen).toLocaleString()}` : "Sends only while no Mac does · not seen yet") : d.online ? "Online on this network" : d.last_seen ? `Last seen ${new Date(d.last_seen).toLocaleString()}` : "Not seen yet"}</p>
             </div>
-            {d.is_sender ? (
+            {d.kind === "cloud" ? (
+              d.sending ? <Pill tone="good">Sending now</Pill> : null
+            ) : d.is_sender ? (
               <Pill tone="good">Sends scheduled work</Pill>
             ) : data.canManage ? (
               <Button size="sm" variant="secondary" pending={busy === d.device_id} onClick={() => void post("/__climbos/devices/sender", { deviceId: d.device_id }, d.device_id)}>
@@ -99,7 +101,7 @@ export function DevicesPanel() {
         <div className="rounded-card border border-line p-4">
           <p className="text-section-title text-fg">Cloud sending</p>
           <p className="mt-0.5 text-meta text-fg-2">
-            A climbOS cloud device sends scheduled work (outreach, journeys, posts, ad changes) whenever the sending Mac is off, so nothing waits for a laptop. It needs this team bundle, stored as the secret CLIMBOS_TEAM_JSON where the cloud device runs.
+            A climbOS cloud device sends scheduled work (outreach, journeys, posts, ad changes) whenever the sending Mac is off, so nothing waits for a laptop. It runs on Fly.io (docs/cloud-engine.md) and needs this team bundle, stored there as the secret CLIMBOS_TEAM_JSON. Approvals stay with Owners and Admins.
           </p>
           {cloudBundle ? (
             <>

@@ -231,18 +231,14 @@ pub fn scheme(bodies: &Bodies, method: &str, path: &str, body: &[u8]) -> (u16, V
 
 /// The optional features this build offers, listed in the page's boot object at startup.
 pub fn capabilities() -> Vec<&'static str> {
-    let mut list = vec!["menu", "theme", "notifications"];
-    if cfg!(target_os = "macos") {
-        list.extend(["windowButtons", "dragRegions", "tray", "quickAdd", "share", "dragOut", "notificationActions"]);
-    }
-    list
+    vec!["menu", "theme", "notifications", "windowButtons", "dragRegions", "tray", "quickAdd", "share", "dragOut", "notificationActions"]
 }
 
 /// The script run at document start in every web view of the app; it acts only on the interface's main frame:
 /// `<html data-desktop="mac">` before the first paint, the boot object, and a queue for events that arrive before the
 /// page's client has loaded.
 pub fn init_script(version: &str) -> String {
-    let boot = json!({ "platform": if cfg!(target_os = "macos") { "mac" } else { "windows" }, "version": version, "capabilities": capabilities() });
+    let boot = json!({ "platform": "mac", "version": version, "capabilities": capabilities() });
     format!(
         r#"(function(){{try{{if(location.protocol!=="climbos:"||window.top!==window)return;var r=document.documentElement;var b={boot};var m=window.__TAURI_INTERNALS__&&window.__TAURI_INTERNALS__.metadata;var w=m&&m.currentWindow&&m.currentWindow.label;b.window=w||"main";if(r){{r.setAttribute("data-desktop",b.platform);if(w==="quick-add")r.setAttribute("data-mac-panel","quick-add");}}Object.defineProperty(window,"__CLIMBOS_DESKTOP__",{{value:Object.freeze(b)}});var q=[];window.__climbosDesktopQueue=q;window.__climbosDesktopEmit=function(p,e,d){{q.push([p,e,d]);}};}}catch(e){{}}}})();"#
     )

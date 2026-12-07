@@ -23,6 +23,8 @@ pub fn paid_provider(p: &str) -> Option<(&'static str, &'static str, &'static st
     match p {
         "hunter" => Some(("Hunter", "hunter_monthly_cap_credits", "credits", 50.0)),
         "dataforseo" => Some(("DataForSEO", "dataforseo_monthly_cap_usd", "usd", 10.0)),
+        // Website visitor reveal's paid lookups: the relay holds them on this cap itself (apps/relay/src/reveal.ts).
+        "ip_reveal" => Some(("Company lookups for website visits", "ip_reveal_monthly_cap_usd", "usd", 5.0)),
         _ => None,
     }
 }
@@ -226,7 +228,7 @@ pub fn app_relay() -> Arc<RelayBudget> {
         .get_or_init(|| {
             let relay = Arc::new(RelayBudget::for_app());
             let r = relay.clone();
-            tauri::async_runtime::spawn(async move {
+            crate::rt::spawn(async move {
                 loop {
                     tokio::time::sleep(Duration::from_secs(60)).await;
                     r.retry_undelivered().await;
@@ -356,7 +358,7 @@ mod tests {
         relay.store.lock().unwrap().token_hash = Some(crypto::hex(&crypto::sha256(token.as_bytes())));
         let (t, u) = (team.clone(), relay.url.clone());
         let b = RelayBudget::new(Arc::new(move || Some(t.clone())), Arc::new(move || u.clone()));
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             // A cap of 50 Hunter credits: 30 held and settled at 20, then 35 more is too much.
             let r = b.reserve("hunter", 30.0, (50.0, "credits", 1)).await.unwrap();
             b.settle(&r, 20.0).await;

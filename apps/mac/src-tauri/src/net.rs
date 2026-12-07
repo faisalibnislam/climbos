@@ -169,6 +169,9 @@ pub async fn fetch_pinned(req: PinnedRequest, body: Vec<u8>) -> Result<Vec<u8>, 
         return Err(err("EINVAL", "Only http and https"));
     }
     let host = url.host_str().ok_or_else(|| err("EINVAL", "No host"))?.trim_start_matches('[').trim_end_matches(']').to_string();
+    if crate::linkedin_guard::is_linkedin_host(&host) {
+        return Err(err("EBLOCKED", crate::linkedin_guard::REFUSED));
+    }
     let ip: IpAddr = req.address.parse().map_err(|_| err("EINVAL", "The pinned address isn't an IP address"))?;
     if req.refuse_private && is_private(ip) {
         return Err(err("EBLOCKED", format!("{host} resolves to a private or internal address")));
