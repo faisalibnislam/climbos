@@ -61,6 +61,9 @@ const FIXTURES: Record<string, unknown> = {
   climbos_data_backup_restore: { job_id: "r1" },
   climbos_data_rollback_preview: { backup: { id: "b1", kind: "backup", created_at: now, bytes: 2e6 }, other_macs: 1, team_macs: 2 },
   climbos_data_rollback: { started: true, status: null },
+  climbos_data_cloud_status: { available: true, state: { last_ok_ms: Date.parse("2026-12-07T03:10:00Z"), last_bytes: 52_000_000 }, fetch: null, policy: { daily: 7, weekly: 4, min_battery: 50 } },
+  climbos_data_cloud_list: { copies: [{ name: "2026-12-07.cbak", size: 52_000_000, uploaded: now, meta: { created: "2026-12-07T02:00:00Z", device: "aaaa000000000001" } }] },
+  climbos_data_cloud_fetch: { started: true, fetch: { state: "running", name: "2026-12-07.cbak", stage: "Downloading", detail: "Downloading the 2026-12-07 cloud copy: 10.0 MB of 49.6 MB", percent: 20 } },
   climbos_data_rollback_status: {
     status: { running: true, ok: null, backup_created_at: now, stage: "Putting the database back", detail: "4.0 MB loaded", slow: "Loading every table and rebuilding its indexes: about a minute per GB", percent: 50, history: ["Stopping background work", "Taking a safety backup"], started_at: Date.now(), message: null },
     safety: [],
@@ -131,7 +134,7 @@ describe("Admin › Data panels", () => {
     const { BackupsPanel } = await import("./backups/backups-panel");
     show(<BackupsPanel />);
     await waitFor(() => expect(screen.getByText("Nightly")).toBeTruthy());
-    expect(screen.getByText("On the working space drive (/Volumes/Corsair/climbOS/climbos-backups), not in the cloud.")).toBeTruthy();
+    expect(screen.getByText("On the working space drive (/Volumes/Corsair/climbOS/climbos-backups); the database also goes to Cloud copies below.")).toBeTruthy();
     expect(screen.getByText("Last test restore: OK")).toBeTruthy();
     expect(screen.getByText("· 2 Dec")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Test restore now" })).toBeTruthy();
@@ -176,6 +179,40 @@ describe("Admin › Data panels", () => {
     expect(rpcCalls.find(([n]) => n === "climbos_data_rollback")?.[1]).toEqual({ backup_id: "b1", confirm: "RESTORE" });
     await waitFor(() => expect(screen.getAllByText(/Putting the database back/).length).toBeGreaterThan(0));
     expect(screen.getByText(/about a minute per GB/)).toBeTruthy();
+  });
+
+  it("Backups: the Owner restores from a cloud copy: downloaded with a progress bar, then the rollback's confirmation", async () => {
+    const user = userEvent.setup();
+    const status = FIXTURES.climbos_data_cloud_status as { fetch: unknown };
+    try {
+      const { BackupsPanel } = await import("./backups/backups-panel");
+      show(<BackupsPanel />);
+      expect(await screen.findByText("7 Dec 2026")).toBeTruthy();
+      expect(screen.getByText(/Uploads wait on battery under 50%/)).toBeTruthy();
+      await user.click(screen.getByRole("button", { name: "Restore from cloud copy…" }));
+      expect(rpcCalls.find(([n]) => n === "climbos_data_cloud_fetch")?.[1]).toEqual({ name: "2026-12-07.cbak" });
+      expect(await screen.findByText(/10\.0 MB of 49\.6 MB/)).toBeTruthy();
+      expect(screen.getAllByRole("progressbar").length).toBeGreaterThan(0);
+      status.fetch = { state: "ready", name: "2026-12-07.cbak", stage: "Ready", percent: 100, cloud_id: "2026-12-07" };
+      expect(await screen.findByRole("alertdialog", {}, { timeout: 3000 })).toBeTruthy();
+      expect(rpcCalls.find(([n, a]) => n === "climbos_data_rollback_preview" && (a as { cloud_id?: string }).cloud_id)?.[1]).toEqual({ cloud_id: "2026-12-07" });
+    } finally {
+      status.fetch = null;
+    }
+  });
+
+  it("Backups: Admins see cloud copies but can't restore from one", async () => {
+    const backups = FIXTURES.climbos_data_backups as { role: string };
+    backups.role = "admin";
+    try {
+      const { BackupsPanel } = await import("./backups/backups-panel");
+      show(<BackupsPanel />);
+      expect(await screen.findByText("7 Dec 2026")).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Upload now" })).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "Restore from cloud copy…" })).toBeNull();
+    } finally {
+      backups.role = "owner";
+    }
   });
 
   it("Backups: Admins don't see putting everything back", async () => {

@@ -74,6 +74,10 @@ pub struct LaunchProgress {
     pub not_invited: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
+    /// This Mac's person was removed from the team (sync/wipe.rs): `{ title, detail, erased, by }` for the sign-in
+    /// screen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub removed: Option<serde_json::Value>,
 }
 
 impl LaunchProgress {
@@ -142,6 +146,8 @@ pub fn bundle_of(team: &crate::sync::crypto::Team, relay_url: &str) -> TeamBundl
         connections_key: team.connections_key.clone(),
         unsubscribe_secret: team.unsubscribe_secret.clone(),
         relay_url: Some(team.relay_url.clone().unwrap_or_else(|| relay_url.to_string())),
+        key_epoch: team.key_epoch,
+        previous_keys: team.previous_keys.clone(),
     }
 }
 
@@ -156,7 +162,7 @@ mod tests {
 
     #[test]
     fn plans_like_team_setup_ts() {
-        let b = TeamBundle { team_id: "t1".into(), team_key: "k".into(), connections_key: "c".into(), unsubscribe_secret: "u".into(), relay_url: None };
+        let b = TeamBundle { team_id: "t1".into(), team_key: "k".into(), connections_key: "c".into(), unsubscribe_secret: "u".into(), relay_url: None, ..Default::default() };
         assert_eq!(plan_team(None, "member", Some(&b)), TeamPlan::Join(b.clone()));
         assert_eq!(plan_team(None, "owner", None), TeamPlan::Create);
         assert_eq!(plan_team(None, "admin", None), TeamPlan::Refuse(NOT_SET_UP.into()));

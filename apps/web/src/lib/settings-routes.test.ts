@@ -42,8 +42,8 @@ describe("the This Mac group", () => {
     return r.SETTINGS_GROUPS.map((g) => `${g.label}: ${g.tabs.map((t) => t.label).join(", ")}`);
   };
 
-  it("is in the Mac app only, with Background work", async () => {
-    expect((await groups("1")).at(-1)).toBe("This Mac: Background work");
+  it("is in the Mac app only, with Background work and Connect Claude", async () => {
+    expect((await groups("1")).at(-1)).toBe("This Mac: Background work, Connect Claude");
     expect((await groups("")).some((g) => g.startsWith("This Mac"))).toBe(false);
   });
 });

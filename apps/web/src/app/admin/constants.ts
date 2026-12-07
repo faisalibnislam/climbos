@@ -17,7 +17,6 @@ export const PROVIDERS = [
   { value: "serper", label: "Serper (web and news search)" },
   { value: "brave_search", label: "Brave Search (web and news search)" },
   { value: "companies_house", label: "Companies House (UK company facts and directors)" },
-  { value: "spamhaus_dqs", label: "Spamhaus Data Query Service (outreach blocklist checks)" },
   { value: "sam_gov", label: "SAM.gov (US federal tenders; the public API key from your SAM.gov account)" },
   { value: "hunter", label: "Hunter (email finder and verifier, provider-reported)" },
   { value: "abr_guid", label: "ABN Lookup GUID (Australian company facts; the GUID the ABR emails you)" },

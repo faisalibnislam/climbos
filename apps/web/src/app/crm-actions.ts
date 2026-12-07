@@ -205,6 +205,30 @@ export async function moveDealStage(slug: string, id: string, stage: string, los
   return {};
 }
 
+/**
+ * A deal's own chance of winning, 0 to 100, or null to use its stage's (G32): the weighted forecast in Pipeline ›
+ * Reports, Money and Forecast reads deals.probability before the stage's.
+ */
+export async function setDealProbability(slug: string, id: string, probability: number | null): Promise<{ error?: string }> {
+  if (probability !== null && (!Number.isFinite(probability) || probability < 0 || probability > 100)) return { error: "Enter a chance from 0 to 100%." };
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return { error: "Deal not found." };
+  const fd = new FormData();
+  fd.set("slug", slug);
+  const r = await editable(fd);
+  if ("error" in r) return { error: r.error };
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("deals")
+    .update({ probability: probability === null ? null : Math.round(probability) })
+    .eq("workspace_id", r.ws.id)
+    .eq("id", id)
+    .select("id");
+  if (error) return { error: "We couldn't save the chance of winning." };
+  if (!data?.length) return { error: "Deal not found." };
+  refresh();
+  return {};
+}
+
 export type StageInput = { key: string | null; name: string; probability: number };
 
 /** Saves the pipeline's stages in board order (Owner and Admin, G13). */

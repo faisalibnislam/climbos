@@ -19,7 +19,7 @@ const MODELS = [
 ];
 
 type Initial = Record<
-  "business_name" | "website" | "business_model" | "offerings" | "customers" | "locations" | "channels" | "goal" | "sender_name" | "postal_address" | "time_zone",
+  "business_name" | "website" | "business_model" | "offerings" | "customers" | "locations" | "channels" | "goal" | "sender_name" | "postal_address" | "time_zone" | "booking_url",
   string
 >;
 
@@ -35,6 +35,19 @@ const websiteError = (v: string) => {
 };
 
 type Save = (value: string) => Promise<SaveResult>;
+
+const BAD_BOOKING = "Use the full https:// address of your booking page.";
+/** A booking page: an https address (Calendly, cal.com, a Google or Microsoft booking page). Empty is fine. */
+export const bookingError = (v: string) => {
+  const raw = v.trim();
+  if (!raw) return null;
+  try {
+    const u = new URL(raw);
+    return u.protocol === "https:" && u.hostname.includes(".") && raw.length <= 500 ? null : BAD_BOOKING;
+  } catch {
+    return BAD_BOOKING;
+  }
+};
 
 /** Settings › Business profile. Every field saves on its own as you go. */
 export function ProfileForm({
@@ -105,6 +118,14 @@ export function ProfileForm({
             maxLength: 500,
             placeholder: "1 High Street, Leeds LS1 1AA, UK",
             validate: (v) => (v.trim() && v.trim().length < 5 ? "Enter the full postal address, as it should appear in email footers." : null),
+          })}
+        </div>
+        <div className="sm:col-span-2">
+          {text("booking_url", "Booking link", {
+            hint: "Offered in AI reply drafts to interested leads. Anyone's own link in Your profile wins.",
+            maxLength: 500,
+            placeholder: "https://cal.com/acme/intro",
+            validate: bookingError,
           })}
         </div>
       </Card>

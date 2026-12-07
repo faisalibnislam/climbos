@@ -14,7 +14,7 @@
 // adapts its shape so it can replace the rules for the team's own site.
 // Safe in the browser.
 
-import { standardIndustry, INDUSTRIES } from "../clean/industries";
+import { looksLikeIndustry, standardIndustry, INDUSTRIES } from "../clean/industries";
 import { pageText, joinedText } from "../models/text";
 import { SIGNAL_KINDS } from "../intent/kinds";
 import {
@@ -478,7 +478,12 @@ export function fromCompanyProfile(p: CompanyProfile, pages: readonly SourcePage
     out.push({ field, value: v, source: { url: page.url, snippet: quote.slice(0, 300) }, method: "extractor", confidence: 0.75 });
   };
   for (const s of p.sells ?? []) add("offers", { name: s, problems: [], priceBand: null } satisfies OfferSuggestion, "sells");
-  add("icp.industries", [...(p.sellsTo?.customerTypes ?? []), ...(p.sellsTo?.industries ?? []).map((x) => x.replace(/_/g, " "))], "industries");
+  // Customer types are free text ("Small businesses, products like websites…"): kept only when they name an industry.
+  const customerIndustries = (p.sellsTo?.customerTypes ?? []).flatMap((x) => {
+    const std = standardIndustry(x);
+    return std ? [std.name] : looksLikeIndustry(x) ? [x] : [];
+  });
+  add("icp.industries", [...customerIndustries, ...(p.sellsTo?.industries ?? []).map((x) => x.replace(/_/g, " "))], "industries");
   if (p.sellsTo?.audience === "b2b" || p.sellsTo?.audience === "b2c") add("icp.models", [p.sellsTo.audience], "audience");
   add("icp.regions", p.locations ?? [], "locations");
   add("markets", p.markets ?? [], "markets");

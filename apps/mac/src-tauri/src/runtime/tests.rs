@@ -34,6 +34,8 @@ fn config(dir: PathBuf, name: &str, person: &str, team: Option<&str>, net: &Memo
         emit: Arc::new(move |t: &str, v: Value| events.lock().unwrap().push((t.into(), v))),
         window_event: Arc::new(|_| {}),
         notify: None,
+        standby: false,
+        on_lease: None,
     }
 }
 
@@ -55,7 +57,7 @@ fn a_team_started_on_one_mac_is_joined_from_another_and_syncs_both_ways() {
     let Some(m) = Macs::start_with(2, "create table public.rt_notes (id int primary key, body text)") else { return };
     let relay = FakeRelay::start();
     let net = MemoryNetwork::default();
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         let (ea, eb) = (Arc::new(Mutex::new(vec![])), Arc::new(Mutex::new(vec![])));
         let a = start(m.services[0].clone(), config(scratch(), "Mac A", "Ann <ann@example.com>", Some("start"), &net, &relay.url, ea.clone())).await.unwrap();
         let b = start(m.services[1].clone(), config(scratch(), "Mac B", "Bob <bob@example.com>", None, &net, &relay.url, eb.clone())).await.unwrap();
@@ -131,5 +133,134 @@ fn a_team_started_on_one_mac_is_joined_from_another_and_syncs_both_ways() {
         assert_eq!(st["user"]["email"], "ann@example.com");
         a.stop();
         b.stop();
+    });
+}
+
+/// G43: Ann (the Owner) removes Carl. The team's key and relay token change; Bob's Mac takes the new key and keeps
+/// syncing; Carl's Mac learns it was removed and schedules the erase. A notice signed by someone who isn't an Owner or
+/// Admin, and a relay outage, erase nothing.
+#[test]
+fn removing_someone_changes_the_team_key_and_their_mac_erases_the_team() {
+    let Some(m) = Macs::start_with(3, "create table public.rt_notes (id int primary key, body text)") else { return };
+    let relay = FakeRelay::start();
+    let net = MemoryNetwork::default();
+    crate::rt::block_on(async {
+        let ev = || Arc::new(Mutex::new(vec![]));
+        let a = start(m.services[0].clone(), config(scratch(), "Mac A", "Ann <ann@example.com>", Some("start"), &net, &relay.url, ev())).await.unwrap();
+        let b = start(m.services[1].clone(), config(scratch(), "Mac B", "Bob <bob@example.com>", None, &net, &relay.url, ev())).await.unwrap();
+        let c = start(m.services[2].clone(), config(scratch(), "Mac C", "Carl <carl@example.com>", None, &net, &relay.url, ev())).await.unwrap();
+        a.cloud.round().await.unwrap();
+        b.join_team(bundle_of(&a.team().unwrap(), &a.relay_url())).await.unwrap();
+        c.join_team(bundle_of(&a.team().unwrap(), &a.relay_url())).await.unwrap();
+        for rt in [&a, &b, &c] {
+            rt.publish_keys().await;
+        }
+        // Every Mac knows every Mac's keys, and Ann is the Owner everywhere (each test database admitted its own first
+        // person as Owner: Bob and Carl are Members here).
+        for rt in [a.clone(), b.clone(), c.clone()] {
+            let w = rt.clone();
+            until("everyone's keys everywhere", move || {
+                let rt = w.clone();
+                Box::pin(async move { count(&rt, "select count(*)::int as n from climbos_team.device_keys").await == 3 && count(&rt, "select count(*)::int as n from auth.users where email = 'ann@example.com'").await == 1 })
+            })
+            .await;
+            let cl = rt.db.client().await.unwrap();
+            cl.batch_execute(
+                "update public.team_members set role = case when user_id = (select id from auth.users where email = 'ann@example.com') then 'owner' else 'member' end
+                  where user_id in (select id from auth.users where email in ('ann@example.com', 'bob@example.com', 'carl@example.com'))",
+            )
+            .await
+            .unwrap();
+        }
+        let old_team = a.team().unwrap();
+        let old_hash = rotation::token_hash(&old_team.team_id, &old_team.team_key).unwrap();
+
+        // A notice signed by Bob (a Member) saying Carl was removed: Carl's Mac ignores it.
+        let rows = rotation::rows(&b.db.client().await.unwrap()).await.unwrap();
+        let forged = rotation::plan(&Team { device_id: b.device_id.clone(), ..old_team.clone() }, b.keys.as_ref().unwrap(), "bob@example.com", &rows, "carl@example.com", now_ms()).unwrap();
+        c.handle_rotation(&forged.rotation.to_text()).await;
+        assert!(!c.was_removed());
+        assert!(!wipe::pending(&c.cfg.data_dir));
+
+        // A relay outage: nothing is erased, nothing changes.
+        relay.store.lock().unwrap().fail_with = Some(503);
+        assert!(c.cloud.round().await.is_err());
+        c.after_round().await;
+        assert!(!c.was_removed() && c.team().unwrap().key_epoch == 0);
+        // Ann can't change the key while the relay is down: it waits, and goes through once it's back.
+        assert!(a.rotate_after_removal("carl@example.com").await.is_err());
+        assert_eq!(rotation::pending(&a.cfg.data_dir).as_deref(), Some("carl@example.com"));
+        assert_eq!(a.team().unwrap().key_epoch, 0);
+        relay.store.lock().unwrap().fail_with = None;
+
+        // Ann removes Carl.
+        a.rotate_after_removal("carl@example.com").await.unwrap();
+        assert_eq!(rotation::pending(&a.cfg.data_dir), None);
+        let new_team = a.team().unwrap();
+        assert_eq!(new_team.key_epoch, 1);
+        assert_ne!(new_team.team_key, old_team.team_key);
+        {
+            let st = relay.store.lock().unwrap();
+            assert_eq!(st.token_hash.as_deref(), Some(rotation::token_hash(&new_team.team_id, &new_team.team_key).unwrap().as_str()));
+            assert!(st.retired.contains_key(&old_hash));
+        }
+        // The relay refuses the old token for anything but the record: no changes pulled.
+        {
+            let mut st = relay.store.lock().unwrap();
+            let old_token = crypto::relay_token(&old_team.team_id, &old_team.team_key).unwrap();
+            let (s, v) = crate::sync::cloud::fake::answer(&mut st, "POST", &format!("/v1/teams/{}/pull", crypto::team_tag(&old_team.team_id)), Some(&format!("Bearer {old_token}")), "{}");
+            assert_eq!(s, 410);
+            assert!(v.get("changes").is_none() && v["rotated"].as_str().is_some());
+        }
+
+        // Bob's Mac takes the new key at its next round and keeps syncing with Ann's both ways.
+        let b2 = b.clone();
+        until("Bob's Mac on the new key", move || {
+            let b = b2.clone();
+            Box::pin(async move {
+                let _ = b.cloud.round().await;
+                b.after_round().await;
+                b.team().is_some_and(|t| t.key_epoch == 1)
+            })
+        })
+        .await;
+        assert_eq!(b.team().unwrap().team_key, new_team.team_key);
+        a.db.client().await.unwrap().batch_execute("insert into public.rt_notes values (10, 'after the change')").await.unwrap();
+        a.cloud.round().await.unwrap();
+        b.cloud.round().await.unwrap();
+        assert_eq!(count(&b, "select count(*)::int as n from public.rt_notes where id = 10").await, 1);
+        b.db.client().await.unwrap().batch_execute("insert into public.rt_notes values (11, 'Bob after')").await.unwrap();
+        b.cloud.round().await.unwrap();
+        a.cloud.round().await.unwrap();
+        assert_eq!(count(&a, "select count(*)::int as n from public.rt_notes where id = 11").await, 1);
+
+        // Carl's Mac learns it was removed (from the relay, or Bob's or Ann's Mac on the network): sync stops and the erase
+        // waits for the restart.
+        let c2 = c.clone();
+        until("Carl's Mac to learn it was removed", move || {
+            let c = c2.clone();
+            Box::pin(async move {
+                let _ = c.cloud.round().await;
+                c.after_round().await;
+                c.was_removed()
+            })
+        })
+        .await;
+        assert!(wipe::pending(&c.cfg.data_dir));
+        let n = wipe::notice(&c.cfg.data_dir).unwrap();
+        assert_eq!((n.by_email.as_str(), n.epoch, n.erased), ("ann@example.com", 1, false));
+        assert_eq!(count(&c, "select count(*)::int as n from public.rt_notes where id = 10").await, 0, "nothing sealed with the new key reached Carl");
+        assert_eq!(c.launch().removed.as_ref().map(|r| r["title"].clone()), Some(json!("You were removed from your team")));
+        // The restart's erase (postgres.rs runs it before the database opens).
+        let erased = wipe::run_pending(&c.cfg.data_dir).unwrap();
+        assert!(erased.failed.is_empty());
+        assert!(!c.cfg.data_dir.join("team.json").exists() && !c.cfg.data_dir.join("device-keys.json").exists());
+        assert!(wipe::notice(&c.cfg.data_dir).unwrap().erased);
+        // Bob's Mac was never told it was removed.
+        assert!(!b.was_removed() && !wipe::pending(&b.cfg.data_dir));
+
+        a.stop();
+        b.stop();
+        c.stop();
     });
 }

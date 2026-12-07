@@ -3,7 +3,7 @@ use crate::db::testing::TempCluster;
 use std::sync::atomic::AtomicUsize;
 
 fn block<F: Future>(f: F) -> F::Output {
-    tauri::async_runtime::block_on(f)
+    crate::rt::block_on(f)
 }
 
 async fn rows(db: &Service, sql: &str) -> Vec<tokio_postgres::Row> {

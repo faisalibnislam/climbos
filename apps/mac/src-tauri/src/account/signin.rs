@@ -121,7 +121,7 @@ fn on_request(flow: &Flow, opts: &SignInOptions, method: &str, path: &str) -> (u
         return (200, answer_page(if reason == "cancelled" { "Sign-in cancelled" } else { "Sign-in didn't work" }, &format!("{message} You can go back to climbOS.")));
     }
     (opts.on_progress)("Checking your invite");
-    let r = tauri::async_runtime::block_on(opts.service.redeem(ticket.map(String::as_str).unwrap_or(""), &flow.verifier, &opts.device_id, &opts.device_name));
+    let r = crate::rt::block_on(opts.service.redeem(ticket.map(String::as_str).unwrap_or(""), &flow.verifier, &opts.device_id, &opts.device_name));
     let page = match &r {
         Ok(Redeemed::Ok { .. }) => (200, answer_page("You're signed in", "You can go back to climbOS.")),
         Ok(Redeemed::NotInvited { email }) => (403, answer_page("You need an invite to sign in", &format!("Ask your climbOS admin to invite {email}."))),
@@ -239,11 +239,11 @@ mod tests {
     fn signs_in_through_the_browser_with_pkce() {
         let url = fake_service();
         let seen = Arc::new(Mutex::new(String::new()));
-        let r = tauri::async_runtime::block_on(sign_in_with_google(opts(&url, "good", seen.clone()))).unwrap();
+        let r = crate::rt::block_on(sign_in_with_google(opts(&url, "good", seen.clone()))).unwrap();
         assert!(matches!(r, Redeemed::Ok { ref session, .. } if session == "sess"));
         let start = seen.lock().unwrap().clone();
         assert!(start.starts_with(&format!("{url}/google/start?port=")) && start.contains("&challenge="), "{start}");
-        let r = tauri::async_runtime::block_on(sign_in_with_google(opts(&url, "stale", seen))).unwrap();
+        let r = crate::rt::block_on(sign_in_with_google(opts(&url, "stale", seen))).unwrap();
         assert_eq!(r, Redeemed::Expired);
     }
 
@@ -253,11 +253,11 @@ mod tests {
         let mut o = opts(&url, "good", Arc::new(Mutex::new(String::new())));
         o.open_browser = Arc::new(|_| Ok(()));
         o.timeout = Duration::from_millis(100);
-        let e = tauri::async_runtime::block_on(sign_in_with_google(o)).unwrap_err();
+        let e = crate::rt::block_on(sign_in_with_google(o)).unwrap_err();
         assert!(matches!(e, AccountError::SignIn { ref reason, .. } if reason == "timeout"));
         let mut o = opts(&url, "good", Arc::new(Mutex::new(String::new())));
         o.open_browser = Arc::new(|_| Err("no browser".into()));
-        let e = tauri::async_runtime::block_on(sign_in_with_google(o)).unwrap_err();
+        let e = crate::rt::block_on(sign_in_with_google(o)).unwrap_err();
         assert!(matches!(e, AccountError::SignIn { ref reason, .. } if reason == "browser"));
         assert!(answer_page("A <b>", "x").contains("A &lt;b&gt;"));
     }

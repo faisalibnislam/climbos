@@ -653,7 +653,7 @@ mod tests {
     #[test]
     fn records_new_alerts_once_and_moves_the_cursor() {
         let Some(kit) = Kit::start() else { return };
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             let (ws, _) = workspace(&kit, "alerts").await;
             let co = kit.owner("insert into public.companies (workspace_id, name, intent_score) values ($1::uuid, 'Acme', 50) returning id::text", &[json!(ws)]).await[0]["id"].as_str().unwrap().to_string();
             kit.owner(

@@ -17,4 +17,5 @@ export * from "./dnsbl";
 export * from "./dmarc";
 export * from "./health";
 export * from "./warmup";
+export * from "./deliverability";
 export { fnv1a32, seededRandom } from "./hash";

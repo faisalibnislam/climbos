@@ -1416,8 +1416,6 @@
     },
     "dailyLimit": null,
     "providerMatching": true,
-    "textOnly": true,
-    "trackOpens": false,
     "trackClicks": false,
     "allowRisky": false,
     "subsequences": []
@@ -1444,8 +1442,6 @@
     },
     "dailyLimit": null,
     "providerMatching": true,
-    "textOnly": true,
-    "trackOpens": false,
     "trackClicks": false,
     "allowRisky": false,
     "subsequences": []
@@ -1480,8 +1476,6 @@
     },
     "dailyLimit": null,
     "providerMatching": true,
-    "textOnly": true,
-    "trackOpens": false,
     "trackClicks": false,
     "allowRisky": false,
     "subsequences": []
@@ -1513,8 +1507,6 @@
     },
     "dailyLimit": null,
     "providerMatching": true,
-    "textOnly": true,
-    "trackOpens": false,
     "trackClicks": false,
     "allowRisky": false,
     "subsequences": []
@@ -1543,8 +1535,6 @@
     },
     "dailyLimit": null,
     "providerMatching": true,
-    "textOnly": false,
-    "trackOpens": true,
     "trackClicks": false,
     "allowRisky": false,
     "subsequences": []
@@ -1574,8 +1564,6 @@
     },
     "dailyLimit": null,
     "providerMatching": true,
-    "textOnly": true,
-    "trackOpens": false,
     "trackClicks": false,
     "allowRisky": false,
     "subsequences": []
@@ -1604,8 +1592,6 @@
     },
     "dailyLimit": null,
     "providerMatching": true,
-    "textOnly": false,
-    "trackOpens": false,
     "trackClicks": true,
     "allowRisky": false,
     "subsequences": []
@@ -1652,8 +1638,6 @@
     },
     "dailyLimit": 40,
     "providerMatching": false,
-    "textOnly": true,
-    "trackOpens": false,
     "trackClicks": false,
     "allowRisky": true,
     "subsequences": [
@@ -1731,30 +1715,6 @@
     "body": "https://t.climbos.app/t/c/WyI8Y2xpbWJvcy5pdGVtLTEuMEBhY21lLnRlc3Q-IiwiYyIsImh0dHBzOi8vc3ViLmFjbWUudGVzdC94PyVDMyVCQz0lQzMlQjYmY2xpbWJvc19jaWQ9M2MxNjBmMGZhYmRkOWVkMTI5MTBjOTYxIl0.hcFu0_lSk2GgHduvKmP6Ur and https://t.climbos.app/t/c/WyI8Y2xpbWJvcy5pdGVtLTEuMEBhY21lLnRlc3Q-IiwiYyIsImh0dHBzOi8vYWNtZS50ZXN0LmV2aWwudGVzdC8iXQ.EQexylilf2JDGCv8PV8RQb",
     "clickId": "3c160f0fabdd9ed12910c961"
    }
-  }
- ],
- "openPixel": [
-  {
-   "in": [
-    "ssssssssssssssssssssssssssssssssssssssss",
-    "<m@x.test>",
-    "https://t.test//"
-   ],
-   "out": "<img src=\"https://t.test/t/o/WyI8bUB4LnRlc3Q-IiwibyJd.cUrhGDN616zWSnK4UodIJj\" width=\"1\" height=\"1\" alt=\"\" style=\"display:none\">"
-  }
- ],
- "textToHtml": [
-  {
-   "in": "Hi Bob,\n\nSee https://a.test/x?a=1&b=2 <now>.\nLine 2\n\n\n\nEnd",
-   "out": "<div><p>Hi Bob,</p><p>See <a href=\"https://a.test/x?a=1&amp;b=2\">https://a.test/x?a=1&amp;b=2</a> &lt;now&gt;.<br>Line 2</p><p>End</p></div>"
-  },
-  {
-   "in": "",
-   "out": "<div><p></p></div>"
-  },
-  {
-   "in": "one",
-   "out": "<div><p>one</p></div>"
   }
  ],
  "hostFromMx": [

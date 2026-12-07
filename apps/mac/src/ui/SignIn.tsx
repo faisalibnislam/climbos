@@ -38,6 +38,23 @@ export function SignIn({ progress }: { progress: LaunchProgress }) {
 
   const primary = "inline-flex h-10 w-full items-center justify-center gap-2.5 rounded-control border border-line-2 bg-surface text-ui font-medium text-fg hover:bg-hover disabled:opacity-60";
 
+  // Removed from the team (a signed notice from an Owner or Admin): what happened, then signing in to another team.
+  if (progress.removed && !busy) {
+    const r = progress.removed;
+    return (
+      <Card title={r.title} subtitle={r.erased ? "The team's data was erased from this Mac." : "Erasing the team's data on this Mac."}>
+        <p className="mt-3 text-ui leading-relaxed text-fg-2" role="status">
+          {r.detail}
+        </p>
+        <button type="button" disabled={asked || !r.erased} onClick={() => void start()} className={`${primary} mt-5`}>
+          <GoogleMark />
+          Sign in to another team
+        </button>
+        {problem && <p className="mt-3 text-meta text-red">{problem}</p>}
+      </Card>
+    );
+  }
+
   if (progress.notInvited && !busy) {
     return (
       <Card title="You need an invite to sign in" subtitle={`Ask your climbOS admin to invite ${progress.notInvited}.`}>

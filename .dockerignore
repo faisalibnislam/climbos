@@ -14,3 +14,9 @@ coverage
 test-results
 playwright-report
 *.tsbuildinfo
+# The cloud engine image (apps/relay/Dockerfile) needs no build outputs.
+**/target
+apps/mac/dist*
+apps/mac/release
+apps/mac/src-tauri/postgres
+apps/mac/src-tauri/gen

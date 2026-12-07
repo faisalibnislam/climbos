@@ -560,7 +560,7 @@ pub fn name_deps_if_set() -> Option<NameDeps> {
 pub fn app_deps() -> NameDeps {
     let fetch: HomeFetch = Arc::new(|domain: &str| {
         let http = crate::tasks::http::app_client();
-        tauri::async_runtime::block_on(fetch_home(&*http, domain))
+        crate::rt::block_on(fetch_home(&*http, domain))
     });
     let caser: Caser = Arc::new(|label: &str| {
         let llm = super::dup_ai::active().pairs?;

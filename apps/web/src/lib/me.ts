@@ -44,3 +44,12 @@ export const mySettings = cache(async (): Promise<MySettings> => {
 export async function myTimeZone(): Promise<string | undefined> {
   return (await mySettings()).time_zone ?? undefined;
 }
+
+/** This person's own booking link for AI reply drafts (gap G11), or "" (none, or before the migration). */
+export const myBookingLink = cache(async (): Promise<string> => {
+  const user = await currentUser();
+  if (!user) return "";
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("user_settings").select("booking_url").eq("user_id", user.id).maybeSingle();
+  return error || !data ? "" : ((data.booking_url as string | null) ?? "");
+});

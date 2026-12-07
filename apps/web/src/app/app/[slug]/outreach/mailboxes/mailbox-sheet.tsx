@@ -1,6 +1,6 @@
 "use client";
 
-import { minuteLabel, warmupProgress } from "@climbos/outreach";
+import { minuteLabel, OWN_DAILY_MAX, warmupStage } from "@climbos/outreach";
 import { useId, useState, useTransition } from "react";
 import { removeMailbox, setWarmup, startPlacementTest, updateMailbox } from "@/app/outreach-mailbox-actions";
 import { AutoFieldFrame, AutoText, useAutosave } from "@/components/autosave";
@@ -13,9 +13,9 @@ const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 /** The words an owner agrees to when switching warm-up on. Sent to the database word for word and kept. */
 export const WARMUP_CONSENT =
-  "climbOS sends and receives a few short, ordinary emails a day between this mailbox and other climbOS mailboxes whose owners also switched warm-up on. " +
+  "climbOS sends and receives a few short, ordinary emails a day between this mailbox and your team's other mailboxes that also have warm-up on (and any warm-up seed mailboxes your Admin added). " +
   "It opens them, marks some as important, moves any that land in spam back to the inbox, and replies to some, so mail providers learn your mailbox sends wanted email. " +
-  "Warm-up emails never link to your website or mention your business, and they never show in your Unibox. You can switch it off at any time.";
+  "Warm-up emails never go to anyone outside your team, never link to your website or mention your business, and never show in your Unibox. You can switch it off at any time.";
 
 const toMinutes = (hhmm: string) => {
   const [h, m] = hhmm.split(":").map(Number);
@@ -124,6 +124,16 @@ export function MailboxSheet({
               {role === "owner" ? (
                 <ButtonLink href={`/api/connections/mailbox/${m.provider}/start?ws=${encodeURIComponent(slug)}`} variant="secondary" size="sm">
                   Sign in again
+                </ButtonLink>
+              ) : null}
+            </div>
+          ) : null}
+          {m.status !== "error" && !managed && !m.capabilities.includes("calendar") ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-card bg-surface-2 px-3 py-2.5 text-ui text-fg-2">
+              <span>{role === "owner" ? "Allow calendar so booked meetings mark leads Meeting booked." : "An Owner or Admin can allow calendar so booked meetings show here."}</span>
+              {role === "owner" ? (
+                <ButtonLink href={`/api/connections/mailbox/${m.provider}/start?ws=${encodeURIComponent(slug)}`} variant="secondary" size="sm">
+                  Allow calendar
                 </ButtonLink>
               ) : null}
             </div>
@@ -270,27 +280,31 @@ function WarmupSection({ slug, role, m, stats }: { slug: string; role: "owner" |
   const [asking, setAsking] = useState(false);
   const [slow, setSlow] = useState(m.warmup_slow);
   const [pending, start] = useTransition();
+  const owner = role === "owner";
+  const w = warmupStage(
+    {
+      available: stats?.available === true,
+      enabled: m.warmup_enabled,
+      canModify: stats?.can_modify ?? m.capabilities.includes("modify"),
+      needsSignIn: m.status === "error",
+      partners: stats?.partners ?? 0,
+      startedAt: m.warmup_started_at ? new Date(m.warmup_started_at) : null,
+      slow: m.warmup_slow,
+      target: m.warmup_target,
+      delivered14d: (stats?.inbox_14d ?? 0) + (stats?.spam_14d ?? 0),
+      spam14d: stats?.spam_14d ?? 0,
+    },
+    new Date(),
+  );
   if (!stats?.available) {
     return (
       <section className="flex flex-col gap-1">
         <h2 className="text-ui font-semibold text-fg">Warm-up</h2>
-        <p className="text-ui text-fg-2">Warm-up is coming soon.</p>
+        <p className="text-ui text-fg-2">{w.next}</p>
       </section>
     );
   }
-  const owner = role === "owner";
-  const p = warmupProgress(m.warmup_started_at ? new Date(m.warmup_started_at) : null, new Date(), m.warmup_slow);
   const delivered = stats.inbox_14d + stats.spam_14d;
-  const spamShare = delivered ? stats.spam_14d / delivered : 0;
-  const warmState = !m.warmup_enabled
-    ? { label: "Off", tone: "neutral" as const, reason: null }
-    : m.status === "error"
-      ? { label: "Needs attention", tone: "warn" as const, reason: "Sign in to this mailbox again to keep warming it up." }
-      : delivered >= 5 && spamShare > 0.2
-        ? { label: "Needs attention", tone: "warn" as const, reason: `${stats.spam_14d} warm-up emails landed in spam in the last two weeks.` }
-        : p.ready
-          ? { label: "Ready", tone: "good" as const, reason: null }
-          : { label: "Warming up", tone: "info" as const, reason: null };
   const run = (enabled: boolean, opts: { consent?: string; slow?: boolean; target?: number } = {}) =>
     start(async () => {
       const r = await setWarmup(slug, m.id, enabled, opts);
@@ -302,11 +316,11 @@ function WarmupSection({ slug, role, m, stats }: { slug: string; role: "owner" |
     <section className="flex flex-col gap-3">
       <div className="flex items-center justify-between gap-3">
         <h2 className="text-ui font-semibold text-fg">Warm-up</h2>
-        <Pill tone={warmState.tone}>{warmState.label}</Pill>
+        <Pill tone={w.tone}>{w.label}</Pill>
       </div>
       {!m.warmup_enabled ? (
         <>
-          <p className="text-ui text-fg-2">Warm-up builds your mailbox&apos;s reputation before and while it sends campaigns.</p>
+          <p className="text-ui text-fg-2">Your team&apos;s mailboxes warm each other up, so providers trust this one before it sends campaigns.</p>
           {owner ? (
             <Button variant="secondary" className="self-start" disabled={pending} onClick={() => setAsking(true)}>
               Switch on warm-up
@@ -325,10 +339,16 @@ function WarmupSection({ slug, role, m, stats }: { slug: string; role: "owner" |
         </>
       ) : (
         <>
-          {warmState.reason ? <p className="rounded-card bg-amber-soft px-3 py-2.5 text-ui text-amber">{warmState.reason}</p> : null}
-          <StepTrack day={p.day} of={p.of} ready={p.ready} readyAt={p.readyAt} />
+          {w.next ? <p className="rounded-card bg-amber-soft px-3 py-2.5 text-ui text-amber">{w.next}</p> : null}
+          <StepTrack day={w.day} of={w.of} ready={w.stage === "ready"} readyAt={w.readyAt} />
           <WarmupChart daily={stats.daily} />
           <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-ui">
+            <dt className="text-fg-2">Warm-up today</dt>
+            <dd className="text-right tabular-nums">
+              {stats.sent_today ?? 0} of about {w.planToday}
+            </dd>
+            <dt className="text-fg-2">Partner mailboxes</dt>
+            <dd className="text-right tabular-nums">{stats.partners ?? 0}</dd>
             <dt className="text-fg-2">Sent (14 days)</dt>
             <dd className="text-right tabular-nums">{stats.sent_14d}</dd>
             <dt className="text-fg-2">Landed in inbox</dt>
@@ -338,6 +358,9 @@ function WarmupSection({ slug, role, m, stats }: { slug: string; role: "owner" |
             <dt className="text-fg-2">Replies received</dt>
             <dd className="text-right tabular-nums">{stats.replies_14d}</dd>
           </dl>
+          <p className="text-xs text-fg-2">
+            At most {stats.daily_max ?? OWN_DAILY_MAX} a day, and {stats.pair_daily_cap ?? 4} a day to any one partner. Warm-up only writes to your team&apos;s own mailboxes.
+          </p>
           {owner ? (
             <div className="flex flex-col gap-3 border-t border-line pt-3">
               <Switch
@@ -350,10 +373,16 @@ function WarmupSection({ slug, role, m, stats }: { slug: string; role: "owner" |
                   run(true, { slow: c });
                 }}
               />
-              <NumberField label="Warm-up emails a day, at most" initial={m.warmup_target} min={5} max={80} save={async (v) => {
-                const r = await setWarmup(slug, m.id, true, { target: v });
-                return "error" in r ? { error: r.error } : { ok: true };
-              }} />
+              <NumberField
+                label="Warm-up emails a day, at most"
+                initial={Math.min(m.warmup_target, OWN_DAILY_MAX)}
+                min={5}
+                max={OWN_DAILY_MAX}
+                save={async (v) => {
+                  const r = await setWarmup(slug, m.id, true, { target: v });
+                  return "error" in r ? { error: r.error } : { ok: true };
+                }}
+              />
               <Button variant="ghost" className="self-start" disabled={pending} onClick={() => run(false)}>
                 Switch off warm-up
               </Button>

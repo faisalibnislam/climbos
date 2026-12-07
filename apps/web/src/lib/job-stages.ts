@@ -15,6 +15,7 @@ export const JOB_STAGES = {
   profile_rerank: ["Waiting for your edits to settle", "Re-scoring fit against who buys", "Re-reading signals against what you sell and your triggers", "Updating intent and opportunity scores", "Matching opportunities to your offers and pains"],
   infra_check: ["Reading their home page", "Checking the certificate and HTTPS", "Saving"],
   company_profile: ["Reading their website", "Reading what the pages say", "Writing the summary and lists (Qwen)", "Saving the profile"],
+  google_sync: ["Connecting to Google", "Reading Search Console", "Reading Analytics", "Saving"],
   commerce_sync: ["Connecting to your store", "Reading recent orders", "Building customer segments"],
   livoform_import: ["Importing Livoform responses"],
 } as const satisfies Record<string, readonly string[]>;

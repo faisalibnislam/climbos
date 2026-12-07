@@ -543,7 +543,7 @@ mod tests {
 
     #[test]
     fn the_site_is_read_within_robots_and_a_second_apart() {
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             let http = fake();
             let waits = Arc::new(Mutex::new(Vec::new()));
             let w = waits.clone();
@@ -579,7 +579,7 @@ mod tests {
 
     #[test]
     fn robots_and_other_sites_are_respected() {
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             let http = FakeHttp::new(|r: &HttpRequest| Ok(HttpResponse { status: 200, headers: vec![], body: if r.url.ends_with("robots.txt") { b"User-agent: *\nDisallow: /".to_vec() } else { vec![] } }));
             http.resolve("acme.example", &["93.184.216.34"]);
             let sleep: Sleep = Arc::new(|_| Box::pin(async {}));
@@ -610,7 +610,7 @@ mod tests {
     #[test]
     fn the_watch_checks_compliance_and_competitors_in_the_stack() {
         let Some(kit) = Kit::start() else { return };
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             let (ws, _) = workspace(&kit, "compliance-watch").await;
             let acme = kit.owner("insert into public.companies (workspace_id, name, website, domain, intent_score) values ($1::uuid, 'Acme', 'https://acme.example', 'acme.example', 40) returning id::text", &[json!(ws)]).await[0]["id"]
                 .as_str()

@@ -21,6 +21,10 @@ const NONE: Answers = { chips: [], words: [], ids: [], gone: [] };
 const keyOf = (c: Chip) => JSON.stringify(storeChip(c));
 
 /** A pasted email address or LinkedIn profile link: the engine looks that person up exactly, so it's kept whole. */
+
+/** Profile chips offered but not applied when the search opens (see the effect in SmartBar). */
+const AUTO_SKIP = new Set<string>(["industry", "employees", "revenue"]);
+
 export function isExactKey(t: string): boolean {
   const s = t.trim();
   return /^(mailto:)?[^@\s]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(s) || /^(https?:\/\/)?([a-z]+\.)?linkedin\.com\/in\/[^\s/?#]{2,}\S*$/i.test(s);
@@ -114,7 +118,9 @@ export function FindSmartBar({
     if (started.current || !fromProfile) return;
     started.current = true;
     const empty = !text.trim() && !Object.keys(normaliseFilters(filters)).length;
-    const all = [...fromProfile.chips, ...fromProfile.not];
+    // Industry, size and revenue are empty for most Directory people, so applying them by default shows nobody: they
+    // stay offered under "From your profile". "Not" chips keep people with no value, so they're safe to apply.
+    const all = [...fromProfile.chips.filter((c) => !AUTO_SKIP.has(c.field)), ...fromProfile.not];
     if (empty && all.length) addChips(all);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fromProfile]);

@@ -108,7 +108,7 @@ fn said(text: &str) -> Result<Generated, CallError> {
 /// The 1.5.00 failure on the main model (any failure, a 400 too) moves the step to the backup, another provider.
 #[test]
 fn the_backup_answers_when_the_main_model_fails() {
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         let main = FakeModel::new(Provider::Google, "gemini-3.8-flash", vec![Err(CallError::new(Some(400), "google answered 400: Function call is missing a thought_signature in functionCall parts."))]);
         let backup = FakeModel::new(Provider::Anthropic, "claude-haiku-5-5", vec![said("Here you go.")]);
         let ports = FakePorts::default();
@@ -129,7 +129,7 @@ fn the_backup_answers_when_the_main_model_fails() {
 /// credits.
 #[test]
 fn local_answers_last_and_failures_never_mention_credits() {
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         let bad = || FakeModel::new(Provider::Openai, "gpt-6-luna", vec![Err(CallError::new(Some(500), "openai answered 500: overloaded"))]);
         let local = FakeModel::new(Provider::Local, "qwen-local", vec![said("From this Mac.")]);
         let ports = FakePorts::default();
@@ -152,7 +152,7 @@ fn local_answers_last_and_failures_never_mention_credits() {
 /// The test exchange: one message, one tool call answered, and the replay sent back with the follow-up.
 #[test]
 fn the_test_makes_one_tool_round_trip() {
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         let replay = json!({ "provider": "google", "model": "gemini-3.8-flash", "parts": [{ "functionCall": { "name": "climbos_ping", "args": { "word": "ok" } }, "thoughtSignature": "SIG" }] });
         let first = Generated { tool_calls: vec![ToolCall { id: "call_0".into(), name: "climbos_ping".into(), input: json!({ "word": "ok" }) }], replay: Some(replay.clone()), usage: TokenUsage { input_tokens: 50, output_tokens: 5 }, ..Default::default() };
         let m = FakeModel::new(Provider::Google, "gemini-3.8-flash", vec![Ok(first), said("OK")]);

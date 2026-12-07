@@ -239,7 +239,7 @@ mod tests {
 
     #[test]
     fn new_meaningful_subdomains_are_signals_once() {
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             let http = FakeHttp::new(|_| Ok(HttpResponse { status: 200, headers: vec![], body: body().into_bytes() }));
             let pace = Pacer::instant();
             let d = SourceDeps { http: &*http, db: None, sleep: Arc::new(|_| Box::pin(async {})), now: Arc::new(|| NOW), pace: &pace };
@@ -261,7 +261,7 @@ mod tests {
 
     #[test]
     fn a_busy_server_is_retried_then_reported() {
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             let http = FakeHttp::status(502);
             let waits = Arc::new(Mutex::new(Vec::new()));
             let w = waits.clone();

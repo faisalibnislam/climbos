@@ -498,7 +498,7 @@ mod tests {
     #[test]
     fn signals_are_added_once_and_runs_are_recorded() {
         let Some(kit) = Kit::start() else { return };
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             let (ws, _) = workspace(&kit, "signals").await;
             kit.owner("insert into public.intent_settings (workspace_id, watch, keywords) values ($1::uuid, '{\"news\": false}', '{payroll}')", &[json!(ws)]).await;
             let co = kit.owner("insert into public.companies (workspace_id, name) values ($1::uuid, 'Acme') returning id::text", &[json!(ws)]).await[0]["id"].as_str().unwrap().to_string();

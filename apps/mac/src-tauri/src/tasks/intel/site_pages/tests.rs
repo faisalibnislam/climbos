@@ -86,7 +86,7 @@ fn target(state: serde_json::Value) -> Target {
 
 #[test]
 fn the_site_is_read_within_robots_and_the_team_page_gives_hashed_executives() {
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         let http = site_http(team_html(&TEAM));
         let site = read_site_pages(&*http, None, "acme.test", &no_sleep()).await.unwrap();
         assert_eq!(site.home_url.as_deref(), Some("https://acme.test/"));
@@ -107,7 +107,7 @@ fn the_site_is_read_within_robots_and_the_team_page_gives_hashed_executives() {
 
 #[test]
 fn team_page_compares_executives_week_to_week() {
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         let http = site_http(team_html(&TEAM));
         let first = team_page(&*http, None, &target(json!({})), &no_sleep(), now()).await.unwrap();
         assert!(first.signals.is_empty());
@@ -133,7 +133,7 @@ fn team_page_compares_executives_week_to_week() {
 
 #[test]
 fn feeds_and_the_archive_read_the_site_answers() {
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         let http = site_http(team_html(&TEAM));
         let pace = Pacer::instant();
         let n = now();
@@ -156,7 +156,7 @@ fn feeds_and_the_archive_read_the_site_answers() {
 #[test]
 fn intent_watch_runs_feeds_wayback_and_team_page_on_one_site_read() {
     let Some(kit) = Kit::start() else { return };
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         let (ws, _) = workspace(&kit, "intel2-f").await;
         let acme = kit.owner("insert into public.companies (workspace_id, name, website, domain, intent_score) values ($1::uuid, 'Acme', 'https://acme.test', 'acme.test', 40) returning id::text", &[json!(ws)]).await[0]["id"]
             .as_str()

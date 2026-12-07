@@ -1,9 +1,11 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { chooseSources, disconnectGoogle, syncGoogle } from "@/app/measure-actions";
-import type { FormState } from "@/app/actions";
+import { chooseSources, disconnectGoogle, syncGoogle, type GoogleSyncState } from "@/app/measure-actions";
 import { FormMessage, useActionForm } from "@/components/action-form";
+import { JobProgressPanel } from "@/components/progress";
+import { JOB_STAGES } from "@/lib/job-stages";
+import { useJobForm } from "@/lib/use-job-form";
 import { SaveStatus, useAutosave } from "@/components/autosave";
 import { SubmitButton } from "@/components/submit-button";
 import { IconEllipsis, IconGlobe } from "@/components/icons";
@@ -19,11 +21,13 @@ export type GoogleSource = {
   property: string | null;
   sites: string[];
   properties: { id: string; name: string }[];
+  /** The last sync's error, worded for people (connections.last_error), when the connection needs attention. */
+  error: string | null;
+  /** Google stopped accepting climbOS's access, or a permission is missing: Reconnect fixes it. */
+  needsReconnect: boolean;
+  /** The last sync stopped before reading everything (a big site, or it was stopped); the next one carries on. */
+  partial: boolean;
 };
-
-// The Mac app can't sync Google yet (tasks/requested.rs google_sync needs Google sign-in in the app), so it offers no
-// Sync button there and says why on the row.
-const CAN_SYNC = process.env.NEXT_PUBLIC_CLIMBOS_DESKTOP !== "1";
 
 const siteName = (s: string) => s.replace("sc-domain:", "").replace(/^https?:\/\//, "").replace(/\/$/, "");
 
@@ -33,7 +37,10 @@ const siteName = (s: string) => s.replace("sc-domain:", "").replace(/^https?:\/\
  * (saved as soon as you pick), reconnecting and disconnecting.
  */
 export function GoogleSourceRow({ slug, source, canEdit, reconnectHref }: { slug: string; source: GoogleSource; canEdit: boolean; reconnectHref: string | null }) {
-  const sync = useActionForm<FormState>(syncGoogle);
+  const sync = useActionForm<GoogleSyncState>(syncGoogle);
+  // In the Mac app the sync is a background job: follow it with a progress bar until it finishes.
+  const synced = useJobForm(sync.state);
+  const syncing = sync.pending || synced.waiting;
   const confirm = useConfirm();
   const [, startTransition] = useTransition();
   const unchosen = !source.site && !source.property;
@@ -97,20 +104,25 @@ export function GoogleSourceRow({ slug, source, canEdit, reconnectHref }: { slug
           <p className="text-meta text-fg-2 [overflow-wrap:anywhere]">
             {what ? `Reads ${what}. ` : "Choose your website to start. "}
             {source.syncedAt ? `Synced ${source.syncedAt}.` : "Not synced yet."}
-            {CAN_SYNC ? null : " Syncing needs Google sign-in in the Mac app, which isn't here yet."}
+            {source.partial ? " Some of it is still to come; the next sync carries on." : null}
           </p>
+          {!source.connected && source.error ? <p className="text-meta text-red [overflow-wrap:anywhere]">{source.error}</p> : null}
         </div>
         {canEdit ? (
           <div className="flex items-center gap-1">
-            {CAN_SYNC ? (
+            {source.needsReconnect && reconnectHref ? (
+              <a href={reconnectHref} className={buttonClass("primary", "sm")}>
+                Reconnect Google
+              </a>
+            ) : (
               <form {...sync.form}>
                 <input type="hidden" name="slug" value={slug} />
                 <input type="hidden" name="id" value={source.id} />
-                <SubmitButton variant={source.syncedAt ? "ghost" : "primary"} size="sm" pendingLabel="Syncing…" disabled={unchosen && !choice.site && !choice.property}>
-                  {source.syncedAt ? "Sync now" : "Sync last 90 days"}
+                <SubmitButton variant={source.syncedAt ? "ghost" : "primary"} size="sm" pending={syncing} pendingLabel="Syncing…" disabled={unchosen && !choice.site && !choice.property}>
+                  {source.syncedAt ? "Sync now" : process.env.NEXT_PUBLIC_CLIMBOS_DESKTOP === "1" ? "Sync last 12 months" : "Sync last 90 days"}
                 </SubmitButton>
               </form>
-            ) : null}
+            )}
             <DropdownMenu
               align="end"
               trigger={
@@ -129,7 +141,7 @@ export function GoogleSourceRow({ slug, source, canEdit, reconnectHref }: { slug
           </div>
         ) : null}
       </div>
-      <FormMessage state={sync.state} />
+      {synced.waiting ? <JobProgressPanel job={synced.job} title="Syncing Google" stages={JOB_STAGES.google_sync} /> : <FormMessage state={synced} />}
       {canEdit && choosing ? (
         <div className="flex flex-col gap-3 border-t border-line pt-3">
           <div className="flex items-center justify-between gap-2">

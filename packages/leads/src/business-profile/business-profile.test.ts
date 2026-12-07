@@ -404,3 +404,13 @@ describe("opportunities: the buyers-only switch", () => {
     expect(on.hashes.fit).toBe(off.hashes.fit);
   });
 });
+
+describe("profile industries as search filters", () => {
+  it("never turns a description into an industry filter", async () => {
+    const { directoryIndustryValues, looksLikeIndustry } = await import("./search-chips");
+    expect(looksLikeIndustry("Dental clinics")).toBe(true);
+    expect(looksLikeIndustry("Small businesses, products like websites and apps")).toBe(false);
+    expect(directoryIndustryValues("Small businesses, products like websites and apps")).toEqual([]);
+    expect(directoryIndustryValues("Dental clinics").length).toBe(1);
+  });
+});

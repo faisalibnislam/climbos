@@ -36,7 +36,7 @@ fn task_ctx(ctx: &Ctx) -> Result<TaskCtx, ApiError> {
 /// The team as the relay calls need it, whether this Mac pulls, and the relay's address.
 fn team_and_lease() -> (Option<SiteTeam>, bool, String) {
     match crate::runtime::get() {
-        Some(rt) => (rt.team().map(|t| SiteTeam { team_id: t.team_id, team_key: t.team_key, relay_url: rt.relay_url() }), rt.holds_lease(), rt.relay_url()),
+        Some(rt) => (rt.team().map(|t| SiteTeam { team_id: t.team_id, team_key: t.team_key, relay_url: rt.relay_url(), previous_keys: t.previous_keys }), rt.holds_lease(), rt.relay_url()),
         None => (None, false, String::new()),
     }
 }

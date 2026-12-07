@@ -135,7 +135,7 @@ async fn replica(kit: &Kit, sql: &str) {
 #[test]
 fn sends_a_first_email_once_through_gmail() {
     let Some(kit) = Kit::start() else { return };
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         clear_token_cache();
         let s = seed(&kit, "first", None, every_day()).await;
         let http = gmail(200);
@@ -188,7 +188,7 @@ fn sends_a_first_email_once_through_gmail() {
 #[test]
 fn a_held_person_gets_no_email() {
     let Some(kit) = Kit::start() else { return };
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         clear_token_cache();
         let s = seed(&kit, "held", None, every_day()).await;
         replica(&kit, &format!("update public.outreach_items set held_reason = 'company_removed' where id = '{}'", s.item)).await;
@@ -220,7 +220,7 @@ fn a_held_person_gets_no_email() {
 #[test]
 fn a_person_waiting_for_approval_gets_no_email() {
     let Some(kit) = Kit::start() else { return };
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         clear_token_cache();
         let s = seed(&kit, "waiting", None, every_day()).await;
         let (contact, item) = (id(), id());
@@ -250,7 +250,7 @@ fn a_person_waiting_for_approval_gets_no_email() {
 #[test]
 fn a_task_step_makes_a_task_and_waits_for_it() {
     let Some(kit) = Kit::start() else { return };
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         clear_token_cache();
         let s = seed(&kit, "tasks", None, every_day()).await;
         let steps = json!([
@@ -307,7 +307,7 @@ fn a_task_step_makes_a_task_and_waits_for_it() {
 #[test]
 fn a_campaigns_daily_limit_holds_the_next_first_email() {
     let Some(kit) = Kit::start() else { return };
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         clear_token_cache();
         let mut settings = every_day();
         settings["daily_limit"] = json!(1);
@@ -335,7 +335,7 @@ fn a_campaigns_daily_limit_holds_the_next_first_email() {
 #[test]
 fn never_sends_without_a_matching_approval_and_keeps_unknown_sends() {
     let Some(kit) = Kit::start() else { return };
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         clear_token_cache();
         let s = seed(&kit, "approval", None, every_day()).await;
         // The campaign changed after it was approved: its hash no longer matches.
@@ -380,7 +380,7 @@ fn never_sends_without_a_matching_approval_and_keeps_unknown_sends() {
 #[test]
 fn a_refused_address_frees_the_claim_and_skips_the_person() {
     let Some(kit) = Kit::start() else { return };
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         clear_token_cache();
         let s = seed(&kit, "refused", None, every_day()).await;
         let ctx = ctx_for(&kit, gmail(400));
@@ -394,7 +394,7 @@ fn a_refused_address_frees_the_claim_and_skips_the_person() {
 #[test]
 fn waits_for_sending_hours_and_a_postal_address() {
     let Some(kit) = Kit::start() else { return };
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         clear_token_cache();
         let s = seed(&kit, "hours", None, json!({})).await;
         let ctx = ctx_for(&kit, gmail(200));
@@ -461,7 +461,7 @@ fn smtp_server(rcpt: &'static str) -> (u16, std::thread::JoinHandle<(Vec<String>
 #[test]
 fn a_pool_mailbox_sends_over_smtp() {
     let Some(kit) = Kit::start() else { return };
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         let (port, server) = smtp_server("250 ok");
         let s = seed(&kit, "pool", Some(port), every_day()).await;
         let http = FakeHttp::status(500);
@@ -495,7 +495,7 @@ fn a_pool_mailbox_sends_over_smtp() {
 #[test]
 fn a_reply_from_the_unibox_goes_first() {
     let Some(kit) = Kit::start() else { return };
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         clear_token_cache();
         let s = seed(&kit, "reply", None, json!({})).await;
         let thread = kit
@@ -529,7 +529,7 @@ fn a_reply_from_the_unibox_goes_first() {
 #[test]
 fn site_click_ids_match_the_typescript_and_the_database() {
     let Some(kit) = Kit::start() else { return };
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         let ctx = kit.ctx("outreach_send", FakeHttp::status(200), &[]).0;
         let id = site_click_id(&ctx, "<climbos.item-1.0@acme.test>").await.unwrap();
         // tracking.ts siteClickId for the same Message-ID (fixtures/outreach-send.json, rewriteLinks).
@@ -542,7 +542,7 @@ fn site_click_ids_match_the_typescript_and_the_database() {
 #[test]
 fn a_test_goes_only_to_the_person_who_asked_with_the_real_footer_and_isnt_counted() {
     let Some(kit) = Kit::start() else { return };
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         clear_token_cache();
         let s = seed(&kit, "tester", None, every_day()).await;
         let uid = kit.owner("select id::text from auth.users where email = 'tester@example.test'", &[]).await[0]["id"].as_str().unwrap().to_string();

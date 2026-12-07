@@ -197,6 +197,21 @@ const change = (fn: "invite" | "setRole" | "remove") =>
   });
 
 http.route({ path: "/people/invite", method: "POST", handler: change("invite") });
+
+/** POST /people/transfer {email}: the Owner hands the team over; they become an Admin. */
+http.route({
+  path: "/people/transfer",
+  method: "POST",
+  handler: httpAction(async (ctx, req) => {
+    const who = await actor(ctx, req);
+    if (!who) return json(401, { error: "Sign in first." });
+    const b = await body<{ email?: string }>(req);
+    const email = normEmail(b?.email ?? "");
+    if (!EMAIL.test(email)) return json(400, { error: "Enter an email address." });
+    const r = await ctx.runMutation(internal.people.transferOwner, { actorEmail: who.email, email });
+    return json("error" in r ? 400 : 200, r);
+  }),
+});
 http.route({ path: "/people/role", method: "POST", handler: change("setRole") });
 http.route({ path: "/people/remove", method: "POST", handler: change("remove") });
 
@@ -206,10 +221,23 @@ http.route({
   handler: httpAction(async (ctx, req) => {
     const who = await actor(ctx, req);
     if (!who) return json(401, { error: "Sign in first." });
-    const b = await body<{ teamId?: string; teamKey?: string; connectionsKey?: string; unsubscribeSecret?: string; relayUrl?: string }>(req);
+    const b = await body<{ teamId?: string; teamKey?: string; connectionsKey?: string; unsubscribeSecret?: string; relayUrl?: string; keyEpoch?: number; previousKeys?: string[] }>(req);
     if (!b?.teamId || !b.teamKey || !b.connectionsKey || !b.unsubscribeSecret) return json(400, { error: "The team bundle is incomplete." });
-    const bundle = await seal(JSON.stringify({ teamId: b.teamId, teamKey: b.teamKey, connectionsKey: b.connectionsKey, unsubscribeSecret: b.unsubscribeSecret, ...(b.relayUrl ? { relayUrl: b.relayUrl } : {}) }));
-    const r = await ctx.runMutation(internal.people.putTeam, { actorEmail: who.email, actorRole: who.role, teamId: b.teamId, bundle });
+    // keyEpoch and previousKeys (climbOS 1.5.11): the team key changes when someone is removed; a Mac that missed it
+    // gets the new key, and the earlier ones that still open older changes, at its next sign-in.
+    const keyEpoch = Number.isInteger(b.keyEpoch) && b.keyEpoch! > 0 ? b.keyEpoch! : 0;
+    const previousKeys = Array.isArray(b.previousKeys) ? b.previousKeys.filter((k) => typeof k === "string" && k.length <= 64).slice(0, 64) : [];
+    const bundle = await seal(
+      JSON.stringify({
+        teamId: b.teamId,
+        teamKey: b.teamKey,
+        connectionsKey: b.connectionsKey,
+        unsubscribeSecret: b.unsubscribeSecret,
+        ...(b.relayUrl ? { relayUrl: b.relayUrl } : {}),
+        ...(keyEpoch ? { keyEpoch, previousKeys } : {}),
+      }),
+    );
+    const r = await ctx.runMutation(internal.people.putTeam, { actorEmail: who.email, actorRole: who.role, teamId: b.teamId, bundle, keyEpoch });
     return json("error" in r ? 400 : 200, r);
   }),
 });

@@ -15,7 +15,7 @@ use super::*;
 use crate::api::Caller;
 
 pub(crate) fn block<F: std::future::Future>(f: F) -> F::Output {
-    tauri::async_runtime::block_on(f)
+    crate::rt::block_on(f)
 }
 
 pub(crate) fn scratch(name: &str) -> std::path::PathBuf {

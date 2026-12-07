@@ -131,7 +131,7 @@ pub async fn answer(m: &Arc<Manager>, relay: Option<&TeamBudget>, method: &str, 
                 let me = Arc::clone(m);
                 let (n, a) = (name.clone(), actor_or_admin.clone());
                 let regate = path.ends_with("/gate");
-                let run = tauri::async_runtime::spawn(async move {
+                let run = crate::rt::spawn(async move {
                     if regate {
                         me.regate(&n, &a).await.map(|_| ())
                     } else {

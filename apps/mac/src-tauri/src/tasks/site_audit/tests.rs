@@ -118,7 +118,7 @@ fn crawls_a_fake_site_following_its_new_home() {
     let seen = Arc::new(Mutex::new(Vec::new()));
     let s2 = seen.clone();
     let opts = AuditOptions { max_pages: 30, time_budget_ms: 20_000, on_page: Some(Arc::new(move |u: &str, n, m| s2.lock().unwrap().push((u.to_string(), n, m)))), ..Default::default() };
-    let audit = tauri::async_runtime::block_on(audit_site(http.clone(), "acme.test", opts)).unwrap();
+    let audit = crate::rt::block_on(audit_site(http.clone(), "acme.test", opts)).unwrap();
     assert_eq!(audit["url"], json!("https://www.acme.test"), "{audit}");
     assert_eq!(audit["stats"]["stoppedBecause"], json!("done"));
     let urls: Vec<&str> = audit["pages"].as_array().unwrap().iter().map(|p| p["url"].as_str().unwrap()).collect();
@@ -148,7 +148,7 @@ fn crawls_a_fake_site_following_its_new_home() {
 fn private_and_bad_addresses_are_refused() {
     let http = FakeHttp::status(200);
     http.resolve("intranet.example.test", &["10.0.0.5"]);
-    let run = |u: &str| tauri::async_runtime::block_on(audit_site(http.clone(), u, AuditOptions::default()));
+    let run = |u: &str| crate::rt::block_on(audit_site(http.clone(), u, AuditOptions::default()));
     assert_eq!(run("not a site").unwrap_err(), "Enter a public website address, like acme.com.");
     assert_eq!(run("http://192.168.1.1").unwrap_err(), "Enter a public website address, like acme.com.");
     assert_eq!(run("intranet.example.test").unwrap_err(), "That address points to a private network, so we can't check it.");
@@ -163,9 +163,9 @@ fn page_speed_reads_the_answer_and_reports_errors() {
         assert!(r.url.contains("url=https%3A%2F%2Facme.test%2F&strategy=mobile&category=performance&category=seo&category=accessibility&key=k1"), "{}", r.url);
         res(429, &[], r#"{"error":{"message":"Quota exceeded"}}"#)
     });
-    let e = tauri::async_runtime::block_on(page_speed(&*http, "https://acme.test/", "mobile", Some("k1"))).unwrap_err();
+    let e = crate::rt::block_on(page_speed(&*http, "https://acme.test/", "mobile", Some("k1"))).unwrap_err();
     assert_eq!(e, "PageSpeed Insights failed (429): Quota exceeded");
-    assert_eq!(tauri::async_runtime::block_on(page_speed(&*http, "http://127.0.0.1/", "mobile", None)).unwrap_err(), "PageSpeed needs a public http(s) page address.");
+    assert_eq!(crate::rt::block_on(page_speed(&*http, "http://127.0.0.1/", "mobile", None)).unwrap_err(), "PageSpeed needs a public http(s) page address.");
 }
 
 // ---------------------------------------------------------------- the task
@@ -185,7 +185,7 @@ fn deps(http: Arc<FakeHttp>) -> Deps {
 #[test]
 fn site_audit_stores_the_result_and_marks_failures() {
     let Some(kit) = Kit::start() else { return };
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         let (ws, user) = workspace(&kit, "site-audit").await;
         owner_of(&kit, &user).await;
         let id = audit_row(&kit, &ws, &user, "https://acme.test").await;

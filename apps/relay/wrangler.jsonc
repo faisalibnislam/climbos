@@ -11,16 +11,33 @@
     "bindings": [
       { "name": "TEAMS", "class_name": "TeamLog" },
       // First-party website events, one object per site key (src/site.ts, docs/site-intent.md).
-      { "name": "SITES", "class_name": "SiteQueue" }
+      { "name": "SITES", "class_name": "SiteQueue" },
+      // Published landing pages, one object per workspace address (src/pages.ts, docs/gaps-2026-12.md G34).
+      { "name": "PAGE_SITES", "class_name": "PageSite" }
     ]
   },
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["TeamLog"] },
-    { "tag": "v2", "new_sqlite_classes": ["SiteQueue"] }
+    { "tag": "v2", "new_sqlite_classes": ["SiteQueue"] },
+    { "tag": "v3", "new_sqlite_classes": ["PageSite"] }
   ],
+  // Cloud copies of the team's backups (src/backups.ts, docs/gaps-2026-12.md G46): encrypted on the Macs, kept under
+  // teams/<team tag>/backups/. A private bucket of its own (never the public climbos-updates one). Create it once with
+  // `wrangler r2 bucket create climbos-backups` before deploying (HANDOFF.md, "Deploying the relay").
+  "r2_buckets": [
+    { "binding": "BACKUPS", "bucket_name": "climbos-backups" },
+    // The published pages' files (create the bucket before the first deploy: HANDOFF.md "Published landing pages").
+    { "binding": "PAGES", "bucket_name": "climbos-pages" }
+  ],
+
+  "vars": { "PAGES_HOST": "pages.climbos.app", "RELAY_ORIGIN": "https://sync.climbos.app" },
   // Invocation logs would record request headers (cf-connecting-ip among them); visitor addresses
   // are never logged (docs/site-intent.md), so only the Worker's own console lines are kept.
   "observability": { "enabled": true, "logs": { "invocation_logs": false } },
   // The address the Mac app uses (apps/mac/src/engine/sync/cloud.ts DEFAULT_RELAY).
-  "routes": [{ "pattern": "sync.climbos.app", "custom_domain": true }]
+  // pages.climbos.app serves published landing pages; teams' own domains reach it through Cloudflare for SaaS.
+  "routes": [
+    { "pattern": "sync.climbos.app", "custom_domain": true },
+    { "pattern": "pages.climbos.app", "custom_domain": true }
+  ]
 }
