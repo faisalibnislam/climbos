@@ -22,7 +22,7 @@ export function HeroEmail() {
   }
 
   return (
-    <form action="#demo" onSubmit={onSubmit} className="flex w-full max-w-md overflow-hidden rounded-control bg-white shadow-[0_0_0_1px_rgb(30_39_25/0.9)]">
+    <form action="#demo" onSubmit={onSubmit} className="flex w-full max-w-md overflow-hidden rounded-control bg-surface shadow-[0_0_0_1px_var(--line-3)] focus-within:shadow-[0_0_0_1px_var(--lime)]">
       <label htmlFor="hero-email" className="sr-only">
         Work email
       </label>
@@ -32,11 +32,11 @@ export function HeroEmail() {
         type="email"
         autoComplete="email"
         placeholder="Your work email"
-        className="h-12 min-w-0 flex-1 bg-transparent px-4 text-body text-lime-ink placeholder:text-lime-ink/50 focus:outline-none"
+        className="h-12 min-w-0 flex-1 bg-transparent px-4 text-body text-fg placeholder:text-fg-3 focus:outline-none"
       />
       <button
         type="submit"
-        className="inline-flex h-12 shrink-0 items-center gap-2 bg-lime-ink px-5 text-ui font-medium text-lime transition-colors duration-150 hover:bg-lime-ink/85 focus-visible:outline-offset-[-4px] focus-visible:outline-lime"
+        className="inline-flex h-12 shrink-0 items-center gap-2 bg-lime px-5 text-ui font-medium text-lime-ink transition-colors duration-150 hover:bg-lime-hover focus-visible:outline-offset-[-4px] focus-visible:outline-lime-ink"
       >
         Request a demo <IconArrowRight />
       </button>

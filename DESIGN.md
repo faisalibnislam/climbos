@@ -30,25 +30,25 @@ colors:
   blue-soft: "#e8f2f3"
 typography:
   site-hero:
-    fontFamily: "Inter, system-ui, sans-serif"
-    fontSize: "88px"
+    fontFamily: "Reckless Neue, Georgia, serif"
+    fontSize: "76px"
     fontWeight: 400
-    lineHeight: 1
-    letterSpacing: "-0.045em"
+    lineHeight: 1.05
+    letterSpacing: "-0.025em"
   site-display:
-    fontFamily: "Inter, system-ui, sans-serif"
+    fontFamily: "Reckless Neue, Georgia, serif"
     fontSize: "52px"
     fontWeight: 400
-    lineHeight: 1.08
-    letterSpacing: "-0.035em"
+    lineHeight: 1.12
+    letterSpacing: "-0.02em"
   site-headline:
-    fontFamily: "Inter, system-ui, sans-serif"
-    fontSize: "34px"
+    fontFamily: "Reckless Neue, Georgia, serif"
+    fontSize: "30px"
     fontWeight: 400
-    lineHeight: 1.18
-    letterSpacing: "-0.025em"
+    lineHeight: 1.2
+    letterSpacing: "-0.015em"
   site-title:
-    fontFamily: "Inter, system-ui, sans-serif"
+    fontFamily: "Reckless Neue, Georgia, serif"
     fontSize: "22px"
     fontWeight: 500
     lineHeight: 1.27
@@ -235,7 +235,7 @@ climbOS does a lot of work for a small business owner: it audits the site, finds
 
 The identity stays as it is: the climbOS logo, the lime call-to-action on near-white grey surfaces, sage for "good" and for links, and hairline borders instead of heavy shadows. What changes is the craft around it. There is now a real type scale where there used to be 575 arbitrary sizes, one spacing rhythm, readable secondary text, one style each for tabs, tags and segmented controls, empty and loading states that tell you what to do next, and motion that confirms what you did without slowing you down.
 
-The surface mode of the app and admin is **Operate**: scanability, consistency and the owner's real usage scene come before expression. The brand shows in precise details: the lime primary, the sage focus ring, the calm figures. The public site is **Persuade**. It gets one memorable moment, the approval itself, and stays quiet everywhere else.
+The surface mode of the app and admin is **Operate**: scanability, consistency and the owner's real usage scene come before expression. The brand shows in precise details: the lime primary, the sage focus ring, the calm figures. The public site is **Persuade**. It is always dark (`.theme-dark` on the site layout) with lime as its only accent, and its product pictures are hand-made HTML cards in the light app theme (`.theme-light`, `components/site/moments.tsx`) that loop gently and stop with reduced motion. Its one memorable moment is the approval itself, in the hero card; everything else stays quiet.
 
 **Key Characteristics:**
 - Light and calm: three grey levels (shell, sidebar, surface), hairline borders, shadows only on things that float.
@@ -295,7 +295,8 @@ Series 1 uses `leaf` for the line and a `lime-soft` area. The comparison period 
 
 ## Typography
 
-**Body and display font:** Inter (`--font-inter`), with stylistic sets `cv11` and `ss01` and tabular figures wherever numbers line up.
+**Body font:** Inter (`--font-inter`), with stylistic sets `cv11` and `ss01` and tabular figures wherever numbers line up.
+**Public site titles:** Reckless Neue (`font-display`, loaded by the site layout as `--font-reckless`) for every `site-hero`, `site-display`, `site-headline` and `site-title` heading. Never in the app; numbers stay Inter.
 **Code font:** JetBrains Mono, only for code, URLs, CSV examples and API keys. It is **no longer used for figures** (see Changes).
 
 **Character:** one family, set tight and confident at the top of the scale and quiet at the bottom. Hierarchy comes from size and weight steps, never from colour accents inside a heading.
@@ -303,10 +304,10 @@ Series 1 uses `leaf` for the line and a `lime-soft` area. The comparison period 
 ### Hierarchy
 | Token | Size / line | Weight | Tracking | Use |
 |---|---|---|---|---|
-| `site-hero` | 88/88 (48/50 under 640px) | 400 | -0.045em | Public home H1 only |
-| `site-display` | 52/56 (34/38 under 640px) | 400 | -0.035em | Public section heads, the home statement, other public H1s |
-| `site-headline` | 34/40 (26/31 under 640px) | 400 | -0.025em | Public sub-heads and large figures |
-| `site-title` | 22/28 | 500 | -0.015em | Public step, feature and list titles |
+| `site-hero` | 76/80 (46/50 under 640px) | 400 | -0.025em | Public home H1 only (Reckless) |
+| `site-display` | 52/58 (34/40 under 640px) | 400 | -0.02em | Public section heads and other public H1s (Reckless) |
+| `site-headline` | 30/36 (24/30 under 640px) | 400 | -0.015em | Public sub-heads (Reckless) |
+| `site-title` | 22/28 | 500 | -0.015em | Public step, feature and list titles (Reckless) |
 | `site-lede` | 18/28 | 400 | -0.005em | Public subtitles and paragraphs |
 | `figure` | 28/31 | 600 | -0.02em, tnum | Stat tile values, health score, run totals |
 | `page-title` | 22/28 | 600 | -0.02em | App and admin page titles (H1). Was 20px |

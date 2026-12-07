@@ -11,12 +11,12 @@
 @import "./mac.css";
 
 /* The public site's display sizes step down on phones (DESIGN.md Typography:
-   site-hero 48/50, site-display 34/38 and site-headline 26/31 under 640px).
+   site-hero 46/50, site-display 34/40 and site-headline 24/30 under 640px).
    Unlayered, so it wins over the utilities. */
 @media (max-width: 639px) {
-  .text-site-hero { font-size: 48px; line-height: 50px; }
-  .text-site-display { font-size: 34px; line-height: 38px; }
-  .text-site-headline { font-size: 26px; line-height: 31px; }
+  .text-site-hero { font-size: 46px; line-height: 50px; }
+  .text-site-display { font-size: 34px; line-height: 40px; }
+  .text-site-headline { font-size: 24px; line-height: 30px; }
 }
 
 html { background: var(--shell); }
