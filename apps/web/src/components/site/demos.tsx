@@ -5,20 +5,27 @@ import {
   IconAsk,
   IconBell,
   IconCalendar,
+  IconChart,
+  IconChat,
   IconCheck,
   IconChevronDown,
   IconCircleCheck,
   IconCirclePause,
   IconClock,
   IconCoins,
+  IconFlask,
   IconHome,
   IconInbox,
+  IconLayout,
   IconLock,
   IconMail,
+  IconMegaphone,
   IconSearch,
   IconSend,
+  IconSpark,
   IconShieldCheck,
   IconTarget,
+  IconTrend,
   IconUpload,
   IconUser,
   IconUsers,
@@ -70,11 +77,45 @@ const Q_END = typedEnd(QUERY, Q_START, 26);
 const SENT = Q_END + 350;
 const CHIPS = ["Industry: Dental practices", "Location: Texas", "Seniority: Owner"];
 
-// Only screens that work today (no Journeys, Ads, Landing pages or Map listings).
-const NAV: [string, { label: string; icon: ReactNode; on?: boolean }[]][] = [
+// The app's own sidebar, in its order. Only the items that open a screen of this window are clickable.
+const NAV: [string, { label: string; icon: ReactNode }[]][] = [
   ["", [{ label: "Overview", icon: <IconHome /> }, { label: "Ask climbOS", icon: <IconAsk /> }]],
-  ["Grow", [{ label: "Leads", icon: <IconTarget />, on: true }, { label: "Outreach", icon: <IconSend /> }]],
-  ["Workspace", [{ label: "My tasks", icon: <IconCircleCheck /> }, { label: "Approvals", icon: <IconInbox /> }, { label: "Notifications", icon: <IconBell /> }]],
+  [
+    "Grow",
+    [
+      { label: "Leads", icon: <IconTarget /> },
+      { label: "Outreach", icon: <IconSend /> },
+      { label: "Growth plan", icon: <IconSpark /> },
+      { label: "Partners", icon: <IconUsers /> },
+      { label: "Ads", icon: <IconMegaphone /> },
+    ],
+  ],
+  [
+    "Engage",
+    [
+      { label: "Journeys", icon: <IconMail /> },
+      { label: "Content", icon: <IconCalendar /> },
+      { label: "Landing pages", icon: <IconLayout /> },
+    ],
+  ],
+  [
+    "Understand",
+    [
+      { label: "Measure", icon: <IconChart /> },
+      { label: "Money", icon: <IconCoins /> },
+      { label: "Forecast", icon: <IconTrend /> },
+      { label: "Customer insights", icon: <IconChat /> },
+      { label: "Experiments", icon: <IconFlask /> },
+    ],
+  ],
+  [
+    "Workspace",
+    [
+      { label: "My tasks", icon: <IconCircleCheck /> },
+      { label: "Approvals", icon: <IconInbox /> },
+      { label: "Notifications", icon: <IconBell /> },
+    ],
+  ],
 ];
 
 const SOURCES: { label: string; body: string; icon: ReactNode; on?: boolean }[] = [
@@ -287,7 +328,7 @@ function Stage({ screen, auto, onDone, go, touch }: { screen: Screen; auto: bool
           );
         })}
       </div>
-      <div className="flex h-[36rem] bg-white text-left max-md:h-[34rem]">
+      <div className="flex h-[50rem] bg-white text-left max-lg:h-[40rem] max-md:h-[36rem]">
         <Sidebar active={navOf[screen]} go={go} />
         <div role="tabpanel" aria-label={meta.tab} className={`min-w-0 flex-1 overflow-hidden transition-opacity duration-300 ${ending ? "opacity-0" : "opacity-100"}`}>
           {screen === "find" && <FindScene {...props} />}
@@ -303,7 +344,7 @@ function Stage({ screen, auto, onDone, go, touch }: { screen: Screen; auto: bool
 
 function Sidebar({ active, go }: { active: string; go: (s: Screen) => void }) {
   return (
-    <aside className="flex w-52 shrink-0 flex-col gap-4 border-r border-line bg-sidebar px-2.5 py-4 max-lg:hidden">
+    <aside className="flex w-52 shrink-0 flex-col gap-3 border-r border-line bg-sidebar px-2.5 py-4 max-lg:hidden">
       <div className="px-1.5">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/brand/climbos-logo.svg" alt="climbOS" width={92} height={16} />
@@ -319,13 +360,14 @@ function Sidebar({ active, go }: { active: string; go: (s: Screen) => void }) {
         <IconSearch className="size-3.5" /> Search
         <kbd className="ml-auto font-sans text-caption">⌘K</kbd>
       </div>
+      <nav aria-label="climbOS sidebar" className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden">
       {NAV.map(([group, items]) => (
-        <div key={group || "top"} className="flex flex-col gap-0.5">
-          {group && <span className="px-2 pb-1 text-caption text-fg-3">{group}</span>}
+        <div key={group || "top"} className="flex shrink-0 flex-col gap-px">
+          {group && <span className="px-2 pb-0.5 text-caption text-fg-3">{group}</span>}
           {items.map((it) => {
             const on = it.label === active;
             const target = navTarget[it.label];
-            const cls = `flex h-8 items-center gap-2 rounded-control px-2 text-left text-ui [&>svg]:size-4 ${on ? "bg-white font-medium text-fg shadow-xs" : "text-fg-2"}`;
+            const cls = `flex h-7 items-center gap-2 rounded-control px-2 text-left text-ui [&>svg]:size-4 ${on ? "bg-white font-medium text-fg shadow-xs" : "text-fg-2"}`;
             return target ? (
               <button key={it.label} type="button" onClick={() => go(target)} className={`${cls} ${on ? "" : "hover:bg-hover hover:text-fg"}`}>
                 {it.icon}
@@ -340,7 +382,8 @@ function Sidebar({ active, go }: { active: string; go: (s: Screen) => void }) {
           })}
         </div>
       ))}
-      <div className="mt-auto flex items-center gap-2 px-1.5">
+      </nav>
+      <div className="flex items-center gap-2 border-t border-line px-1.5 pt-3">
         <span className="grid size-7 place-items-center rounded-full bg-sage-soft text-caption text-sage">MO</span>
         <span className="flex min-w-0 flex-col">
           <span className="truncate text-ui font-medium">Maya Ortiz</span>

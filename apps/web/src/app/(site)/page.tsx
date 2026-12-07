@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
-import type { ReactNode } from "react";
-import { IconArrowRight, IconCheck, IconCircleCheck, IconIntent, IconLock, IconMail, IconShieldCheck, IconSync, IconUsers } from "@/components/icons";
+import { IconArrowRight, IconCheck, IconIntent, IconMail, IconShieldCheck, IconSync } from "@/components/icons";
 import { DemoPanel } from "@/components/site/demo-panel";
 import { ProductDemo } from "@/components/site/demos";
 import { HeroFragments, HeroHeadline } from "@/components/site/hero-headline";
@@ -15,22 +14,7 @@ export const metadata: Metadata = {
 // owner's Directory as measured in docs/directory-speed-2026-12.md (137.4M people). Not claimed on purpose: landing
 // page publishing, journeys, social posting, ads, warm-up, open tracking, store and Google data.
 
-const CONTROL: { icon: ReactNode; title: string; body: string }[] = [
-  { icon: <IconCircleCheck />, title: "Approval before sending", body: "Every sequence waits for an owner's yes." },
-  { icon: <IconUsers />, title: "Roles", body: "Owners, admins and members each see and do what their role allows." },
-  { icon: <IconLock />, title: "An audit log in plain words", body: "Who changed what, and when, in sentences you can read." },
-];
-
-// Made-up entries, in the words the app's audit log uses.
-const AUDIT: [string, string, string][] = [
-  ["MO", "Maya Ortiz approved the campaign Dental practices in Texas.", "9:02 AM"],
-  ["JP", "Jon Park sent Dental practices in Texas for approval.", "8:47 AM"],
-  ["JP", "Jon Park added 248 people to the list Dental practices in Texas.", "8:31 AM"],
-  ["MO", "Maya Ortiz connected maya@brightline.example (Gmail).", "Mon"],
-  ["MO", "Maya Ortiz invited Jon Park as a member.", "Mon"],
-];
-
-const tile = "flex flex-col gap-6 rounded-panel bg-white p-6 ring-1 ring-line sm:p-7";
+const tile = "flex flex-col gap-6 rounded-panel bg-white p-6 shadow-[0_12px_40px_-24px_rgb(30_39_25/0.25)] ring-1 ring-line sm:p-7";
 const tileText = (title: string, body: string) => (
   <div className="mt-auto flex flex-col gap-1">
     <h3 className="font-display text-site-title text-lime-ink">{title}</h3>
@@ -68,52 +52,14 @@ export default function Home() {
       </section>
 
       {/* The product window, rising into the hero: it opens on Leads and can be clicked through. */}
-      <section id="product" aria-label="climbOS, screen by screen" className="relative -mt-40 scroll-mt-6 lg:-mt-56">
+      <section id="product" aria-label="climbOS, screen by screen" className="relative -mt-64 scroll-mt-6 lg:-mt-[24rem]">
         <div className={wide}>
           <ProductDemo />
         </div>
       </section>
 
-      {/* Control: words on the left, the audit log they describe on the right. */}
-      <section aria-labelledby="control-title" className="py-24 lg:py-32">
-        <div className={`${wrap} grid items-center gap-12 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:gap-16`}>
-          <div className="flex flex-col gap-5">
-            <h2 id="control-title" className="font-display text-site-display text-lime-ink">
-              Nothing goes out until an owner says yes
-            </h2>
-            <p className="max-w-[44ch] text-site-lede text-fg-2">Your team writes the campaigns. An owner approves each one before the first email leaves, and climbOS writes down who did what.</p>
-            <ul className="flex flex-col gap-4 border-t border-line pt-6">
-              {CONTROL.map((c) => (
-                <li key={c.title} className="flex gap-3">
-                  <span className="mt-0.5 text-sage [&>svg]:size-4">{c.icon}</span>
-                  <span className="flex flex-col gap-0.5">
-                    <span className="text-ui font-medium text-lime-ink">{c.title}</span>
-                    <span className="text-body text-fg-2">{c.body}</span>
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </div>
-          <div aria-hidden className="overflow-hidden rounded-panel bg-white text-fg shadow-[0_24px_64px_-28px_rgb(30_39_25/0.3)] ring-1 ring-line">
-            <div className="flex items-center justify-between border-b border-line px-5 py-3.5">
-              <span className="text-ui font-medium">Audit log</span>
-              <span className="text-meta text-fg-3">Everyone · This week</span>
-            </div>
-            <ul>
-              {AUDIT.map(([who, text, when], i) => (
-                <li key={text} className={`flex items-start gap-3 border-b border-line px-5 py-3.5 last:border-b-0 ${i === 0 ? "bg-lime-soft/60" : ""}`}>
-                  <span className="grid size-7 shrink-0 place-items-center rounded-full bg-sage-soft text-caption text-sage">{who}</span>
-                  <span className="min-w-0 flex-1 pt-1 text-ui">{text}</span>
-                  <span className="tnum shrink-0 pt-1 text-meta text-fg-3">{when}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </div>
-      </section>
-
       {/* Yours: four tiles, each with its own small picture of the thing it describes. */}
-      <section id="more" aria-labelledby="more-title" className="scroll-mt-6 bg-lime-soft py-24 lg:py-32">
+      <section id="more" aria-labelledby="more-title" className="scroll-mt-6 bg-white py-24 lg:py-32">
         <div className={`${wrap} flex flex-col gap-12`}>
           <div className="flex max-w-[40rem] flex-col gap-4">
             <h2 id="more-title" className="font-display text-site-display text-lime-ink">
