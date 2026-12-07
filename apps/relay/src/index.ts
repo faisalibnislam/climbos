@@ -3,6 +3,7 @@ import { LIMITS, SITE_KEY, SiteQueueCore, corsHeaders, readBodyLimited, renderSc
 import { UnsubQueueCore } from "./unsubscribe";
 import { ClickQueueCore } from "./clicks";
 import { BudgetCore, type BudgetAction } from "./budget";
+import { ledgerStep, paidLookupUsd, providerFromEnv, revealCompany, type LedgerAnswer, type PaidLookups } from "./reveal";
 import { DEMO_LIMITS, DemoQueueCore, allowedOrigins, demoCors } from "./demo";
 import { TeamAuthCore } from "./team-auth";
 import { BackupClaimCore, BackupsCore, type BackupOp, type BucketLike } from "./backups";
@@ -25,6 +26,11 @@ import { PAGE_LIMITS, PAGE_SLUG, PagesCore, WS_SLUG, linkTarget, pageNotFound, r
 type Env = {
   TEAMS: DurableObjectNamespace<TeamLog>;
   SITES: DurableObjectNamespace<SiteQueue>;
+  /** Visitor reveal (reveal.ts): "ipapi_is" (default) or "ipregistry", and the provider's key, as Worker secrets. */
+  REVEAL_PROVIDER?: string;
+  REVEAL_API_KEY?: string;
+  /** Optional: what one paid lookup costs in dollars, for the team ledger (default: the provider's list price). */
+  REVEAL_PAID_USD?: string;
   /** The relay tag (team_tag) of the team whose Macs get "Request a demo" (demo.ts). Unset: the form is closed. */
   INTAKE_TEAM?: string;
   /** More origins allowed to post the demo form, comma-separated (a preview, local development). */
@@ -110,9 +116,12 @@ export default {
         // Read at most the limit; a longer body is refused without reading the rest.
         const body = await readBodyLimited(req, LIMITS.bodyBytes);
         if (body === null) return json(413, { error: "Too large" });
-        // Only the country, never the address (owner rule: no raw IPs).
+        // The country goes on events. The address is handed to the site's object only for visitor reveal
+        // (reveal.ts), which uses it for one cached lookup when the visitor consented and reveal is on,
+        // and never stores or logs it.
         const country = typeof req.cf?.country === "string" ? req.cf.country : null;
-        return stub.collect(origin, body, country);
+        const asOrg = typeof req.cf?.asOrganization === "string" ? req.cf.asOrganization : null;
+        return stub.collect(origin, body, country, req.headers.get("cf-connecting-ip"), asOrg);
       }
       if (req.method !== "POST") return json(404, { error: "Not found" });
       const token = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
@@ -253,6 +262,16 @@ export class TeamLog extends DurableObject<Env> {
   private get u(): UnsubQueueCore {
     this.unsubs ??= new UnsubQueueCore(this.ctx.storage.sql as never);
     return this.unsubs;
+  }
+
+  /**
+   * A website's paid company lookup (reveal.ts): holds one lookup's price on the team's monthly cap,
+   * or settles or releases it. Only for a site whose token is this team's current one.
+   */
+  async revealLedger(siteTokenHash: string, op: "reserve" | "settle" | "release", a: { token?: string; amountUsd?: number; capUsd?: number; setAt?: number }): Promise<LedgerAnswer> {
+    this.init();
+    if (!this.auth.check(siteTokenHash, false).ok) return { granted: false, token: null, spent: null, cap: null, month: null };
+    return ledgerStep(this.b, op, a);
   }
 
   /** The team budget ledger for paid providers (budget.ts, docs/local-compute-plan.md). */
@@ -430,14 +449,48 @@ export class SiteQueue extends DurableObject<Env> {
     });
   }
 
-  async collect(origin: string | null, body: string, country: string | null): Promise<Response> {
-    const res = this.q.collect(origin, body, country);
+  async collect(origin: string | null, body: string, country: string | null, ip: string | null = null, asOrg: string | null = null): Promise<Response> {
+    let company = null;
+    if (ip && this.q.wantsReveal(origin, body)) {
+      const cfg = this.q.config();
+      const provider = providerFromEnv(this.env);
+      const r = await revealCompany({ ip, asOrganization: asOrg, cache: this.q.reveal, provider, dailyMax: cfg?.revealDailyMax ?? 500, paid: this.paidLookups(provider?.id ?? null), fetcher: (u, i) => fetch(u, i) });
+      company = r.company;
+    }
+    // From here on the address isn't used.
+    const res = this.q.collect(origin, body, country, company);
     if (res.status === 204 && (await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(Date.now() + 86_400_000);
     return res;
   }
 
   async manage(action: "register" | "pull" | "ack" | "status" | "remove" | "rekey", tokenHash: string, body: string): Promise<Response> {
-    return this.q.manage(action, tokenHash, body);
+    return this.q.manage(action, tokenHash, body, providerFromEnv(this.env)?.id ?? null);
+  }
+
+  /**
+   * Paid lookups for this site, or null when they aren't turned on: each one holds its price on the
+   * team's monthly cap in the team's own object (reveal.ts ledgerStep), which first checks that this
+   * site's token is the team's.
+   */
+  private paidLookups(providerId: string | null): PaidLookups | null {
+    const cfg = this.q.config();
+    const owner = this.q.ownerHash();
+    if (!cfg?.revealPaid || !owner) return null;
+    const p = cfg.revealPaid;
+    const team = this.env.TEAMS.get(this.env.TEAMS.idFromName(p.team));
+    const amountUsd = paidLookupUsd(this.env, providerId);
+    const note = (a: LedgerAnswer) => {
+      if (a.spent !== null && a.cap !== null) this.q.reveal.setLedger({ spent: a.spent, cap: a.cap, month: a.month ?? new Date().toISOString().slice(0, 7) });
+    };
+    return {
+      reserve: async () => {
+        const a = await team.revealLedger(owner, "reserve", { amountUsd, capUsd: p.capUsd, setAt: p.setAt });
+        note(a);
+        return a;
+      },
+      settle: async (token) => note(await team.revealLedger(owner, "settle", { token, amountUsd })),
+      release: async (token) => note(await team.revealLedger(owner, "release", { token })),
+    };
   }
 
   /** Daily: events older than 30 days go. */

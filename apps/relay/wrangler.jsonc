@@ -31,7 +31,9 @@
   ],
 
   "vars": { "PAGES_HOST": "pages.climbos.app", "RELAY_ORIGIN": "https://sync.climbos.app" },
-  "observability": { "enabled": true },
+  // Invocation logs would record request headers (cf-connecting-ip among them); visitor addresses
+  // are never logged (docs/site-intent.md), so only the Worker's own console lines are kept.
+  "observability": { "enabled": true, "logs": { "invocation_logs": false } },
   // The address the Mac app uses (apps/mac/src/engine/sync/cloud.ts DEFAULT_RELAY).
   // pages.climbos.app serves published landing pages; teams' own domains reach it through Cloudflare for SaaS.
   "routes": [

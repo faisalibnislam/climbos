@@ -16,6 +16,7 @@
 //   that token may change, pull or remove the site afterwards.
 
 import { SITE_SCRIPT } from "./site-script";
+import { REVEAL, RevealCache, type RevealCompany } from "./reveal";
 
 export type SiteConfig = {
   domains: string[];
@@ -23,6 +24,16 @@ export type SiteConfig = {
   strict: boolean;
   bannerText?: string | null;
   policyUrl?: string | null;
+  /** Visitor reveal (reveal.ts): the workspace's Owner or an Admin turned it on. Off unless the Mac says so. */
+  reveal?: boolean;
+  /** At most this many free lookups a day for the site (the provider's free allowance). */
+  revealDailyMax?: number;
+  /**
+   * Paid lookups past the free ones (an Owner or Admin turned them on): the team whose budget
+   * ledger pays (its relay tag) and the team's monthly cap in dollars with the settings' time.
+   * The team's object checks that the site's token is the team's before it reserves anything.
+   */
+  revealPaid?: { team: string; capUsd: number; setAt: number };
 };
 
 export const LIMITS = {
@@ -119,7 +130,7 @@ export class RateLimiter {
 }
 
 /** What is stored per event (no IP address, no user agent, nothing the script didn't send). */
-export type StoredEvent = { a?: string; t: "pv" | "lv" | "fm" | "ct"; p: string; r?: string; cid?: string; em?: string; l?: string; ms?: number; country?: string };
+export type StoredEvent = { a?: string; t: "pv" | "lv" | "fm" | "ct"; p: string; r?: string; cid?: string; em?: string; l?: string; ms?: number; country?: string; co?: { d: string; n: string; k: string } };
 
 export type ParseResult = { events: StoredEvent[]; visitor: string | null; rejected: number; beforeConsent: number } | { error: string; status: number };
 
@@ -201,7 +212,17 @@ export function parseRegistration(body: string): SiteConfig | null {
   if (r.consent !== "banner" && r.consent !== "external") return null;
   const bannerText = typeof r.bannerText === "string" && r.bannerText.trim() ? r.bannerText.trim().slice(0, 300) : null;
   const policyUrl = typeof r.policyUrl === "string" && /^https:\/\/[^\s"'<>]{1,490}$/.test(r.policyUrl) ? r.policyUrl : null;
-  return { domains, consent: r.consent, strict: r.strict !== false, bannerText, policyUrl };
+  const reveal = r.reveal === true;
+  const max = Math.round(Number(r.revealDailyMax));
+  const revealDailyMax = Number.isFinite(max) && max >= 1 ? Math.min(max, 10_000) : REVEAL.defaultDailyMax;
+  const p = (r.revealPaid ?? null) as { team?: unknown; capUsd?: unknown; setAt?: unknown } | null;
+  const cap = Number(p?.capUsd);
+  const setAt = Number(p?.setAt);
+  const revealPaid =
+    reveal && p && typeof p.team === "string" && /^[a-f0-9]{12,64}$/.test(p.team) && Number.isFinite(cap) && cap >= 0 && cap <= 10_000 && Number.isFinite(setAt) && setAt >= 0
+      ? { team: p.team, capUsd: cap, setAt: Math.floor(setAt) }
+      : null;
+  return { domains, consent: r.consent, strict: r.strict !== false, bannerText, policyUrl, ...(reveal ? { reveal, revealDailyMax } : {}), ...(revealPaid ? { revealPaid } : {}) };
 }
 
 /** The script for a site, with its settings and the address events go to. */
@@ -230,7 +251,11 @@ export class SiteQueueCore {
   private readonly siteLimit = new RateLimiter(LIMITS.perSitePerMinute);
   private readonly visitorLimit = new RateLimiter(LIMITS.perVisitorPerMinute);
 
-  constructor(private readonly sql: SqlLike, private readonly now: () => number = Date.now) {}
+  readonly reveal: RevealCache;
+
+  constructor(private readonly sql: SqlLike, private readonly now: () => number = Date.now) {
+    this.reveal = new RevealCache(sql, now);
+  }
 
   private init() {
     if (this.ready) return;
@@ -260,6 +285,12 @@ export class SiteQueueCore {
     return raw ? (JSON.parse(raw) as SiteConfig) : null;
   }
 
+  /** The hash of the team token that owns the site (for the team ledger's check on paid lookups), or null. */
+  ownerHash(): string | null {
+    this.init();
+    return this.meta().token ?? null;
+  }
+
   /** Whether `tokenHash` may manage this site (records it on the first registration). */
   private owns(tokenHash: string, registering: boolean): Response | null {
     const owner = this.meta().token;
@@ -271,8 +302,26 @@ export class SiteQueueCore {
     return owner === tokenHash ? null : json(403, { error: "Wrong team token" });
   }
 
-  /** A browser's events. `country` is Cloudflare's two-letter code, or null. */
-  collect(origin: string | null, body: string, country: string | null): Response {
+  /**
+   * Whether a collect request should have its visitor's company looked up (reveal.ts): reveal is on
+   * for the site, the origin is the site's, and the body carries a visitor id, which the script sends
+   * only after consent. Checked before the address is used at all.
+   */
+  wantsReveal(origin: string | null, body: string): boolean {
+    this.init();
+    const cfg = this.config();
+    if (!cfg?.reveal || this.meta().removed || !origin || !originAllowed(origin, cfg.domains)) return false;
+    if (new TextEncoder().encode(body).length > LIMITS.bodyBytes) return false;
+    try {
+      const a = (JSON.parse(body) as { a?: unknown } | null)?.a;
+      return typeof a === "string" && VISITOR.test(a);
+    } catch {
+      return false;
+    }
+  }
+
+  /** A browser's events. `country` is Cloudflare's two-letter code, or null; `company` the visitor's network's company (reveal.ts), or null. */
+  collect(origin: string | null, body: string, country: string | null, company: RevealCompany | null = null): Response {
     this.init();
     const cfg = this.config();
     if (!cfg || this.meta().removed) return json(404, { error: "No such site" });
@@ -302,7 +351,13 @@ export class SiteQueueCore {
       return json(503, { error: "Queue full" }, cors);
     }
     const cc = country && /^[A-Z]{2}$/.test(country) && country !== "XX" && country !== "T1" ? country : undefined;
-    for (const ev of parsed.events) this.sql.exec("insert into events (at, body) values (?, ?)", now, JSON.stringify(cc ? { ...ev, country: cc } : ev));
+    // The company goes only on a consenting visitor's events, and only while reveal is on.
+    const co = company && cfg.reveal ? { d: company.domain, n: company.name, k: company.kind } : null;
+    for (const ev of parsed.events) {
+      const out: StoredEvent = cc ? { ...ev, country: cc } : { ...ev };
+      if (co && out.a) out.co = co;
+      this.sql.exec("insert into events (at, body) values (?, ?)", now, JSON.stringify(out));
+    }
     this.queued += parsed.events.length;
     this.set("last_event_at", String(now));
     this.bump("accepted", parsed.events.length);
@@ -312,7 +367,7 @@ export class SiteQueueCore {
   }
 
   /** The team's Mac: register or update, pull, ack, status, remove, rekey. */
-  manage(action: "register" | "pull" | "ack" | "status" | "remove" | "rekey", tokenHash: string, body: string): Response {
+  manage(action: "register" | "pull" | "ack" | "status" | "remove" | "rekey", tokenHash: string, body: string, revealProvider: string | null = null): Response {
     this.init();
     const denied = this.owns(tokenHash, action === "register");
     if (denied) return denied;
@@ -335,6 +390,8 @@ export class SiteQueueCore {
     if (action === "register") {
       const cfg = parseRegistration(body);
       if (!cfg) return json(400, { error: "Bad site settings" });
+      // Reveal turned off: the range cache and its salt go.
+      if (!cfg.reveal) this.reveal.clear();
       this.set("config", JSON.stringify(cfg));
       this.sql.exec("delete from meta where key = 'removed'");
       return json(200, { ok: true });
@@ -358,6 +415,7 @@ export class SiteQueueCore {
 
     if (action === "remove") {
       this.sql.exec("delete from events");
+      this.reveal.clear();
       this.queued = 0;
       this.set("removed", String(this.now()));
       this.sql.exec("delete from meta where key = 'config'");
@@ -375,6 +433,19 @@ export class SiteQueueCore {
       accepted: num("accepted"),
       rejected: { origin: num("rejected_origin"), consent: num("rejected_consent"), rate: num("rejected_rate"), invalid: num("rejected_invalid"), full: num("rejected_full") },
       lastRejectedOrigin: m.last_rejected_origin ?? null,
+      reveal: (() => {
+        const cfg = m.config ? (JSON.parse(m.config) as SiteConfig) : null;
+        const c = this.reveal.counts();
+        return {
+          on: Boolean(cfg?.reveal),
+          provider: revealProvider,
+          ready: Boolean(cfg?.reveal && revealProvider),
+          dailyMax: cfg?.revealDailyMax ?? REVEAL.defaultDailyMax,
+          paid: Boolean(cfg?.revealPaid),
+          ledger: cfg?.revealPaid ? this.reveal.ledger() : null,
+          today: c,
+        };
+      })(),
     });
   }
 
@@ -382,6 +453,7 @@ export class SiteQueueCore {
   expire(): number {
     this.init();
     this.sql.exec("delete from events where at < ?", this.now() - LIMITS.retentionMs);
+    this.reveal.expire();
     this.queued = Number(this.sql.exec<{ n: number }>("select count(*) as n from events").toArray()[0]?.n ?? 0);
     return this.queued;
   }

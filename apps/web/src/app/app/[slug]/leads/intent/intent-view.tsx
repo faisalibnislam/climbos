@@ -18,7 +18,7 @@ import { RefreshIntelButton } from "../intel/refresh-button";
 import { FiltersPopover, LinkMenu } from "../toolbar";
 import { SmartUrlSearch } from "../smart-url-search";
 import { ViewSwitch } from "../signals/views";
-import { WebsiteIntentPanel } from "./website-activity";
+import { VisitingCompaniesPanel, WebsiteIntentPanel } from "./website-activity";
 
 // Leads › Intent: companies by buying intent in what the team sells, with
 // the band, the trend, the other scores and the topics behind them.
@@ -196,6 +196,11 @@ export async function IntentContent({ params, searchParams }: { params: Params; 
         {page === 1 && !filtered ? (
           <Suspense fallback={null}>
             <WebsiteIntentPanel slug={slug} workspaceId={ws.id} />
+          </Suspense>
+        ) : null}
+        {page === 1 && !filtered ? (
+          <Suspense fallback={null}>
+            <VisitingCompaniesPanel slug={slug} workspaceId={ws.id} canEdit={canEdit} />
           </Suspense>
         ) : null}
         <DataTable
