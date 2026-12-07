@@ -35,7 +35,7 @@ export function HeroHeadline({ id }: { id: string }) {
         {all.map((line, i) => {
           const shown = typed(line, t, STARTS[i], CPS);
           return (
-            <span key={line} aria-hidden className={`relative block ${i === all.length - 1 ? "text-white" : "text-lime/60"}`}>
+            <span key={line} aria-hidden className={`relative block ${i === all.length - 1 ? "text-white" : "text-[#C1ED87]"}`}>
               <span className="invisible">{line}</span>
               <span className="absolute inset-0">
                 {shown}
