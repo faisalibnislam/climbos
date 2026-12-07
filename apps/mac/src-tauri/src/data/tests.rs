@@ -99,6 +99,8 @@ pub(super) fn clone_env(e: &DataEnv) -> DataEnv {
         hold_background: e.hold_background.clone(),
         migrations_dir: e.migrations_dir.clone(),
         rollback: rollback::State::default(),
+        cloud: e.cloud.clone(),
+        cloud_fetch: std::sync::Mutex::new(Value::Null),
     }
 }
 

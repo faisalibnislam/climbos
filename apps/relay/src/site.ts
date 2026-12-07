@@ -311,8 +311,8 @@ export class SiteQueueCore {
     return new Response(null, { status: 204, headers: { ...cors, "cache-control": "no-store" } });
   }
 
-  /** The team's Mac: register or update, pull, ack, status, remove. */
-  manage(action: "register" | "pull" | "ack" | "status" | "remove", tokenHash: string, body: string): Response {
+  /** The team's Mac: register or update, pull, ack, status, remove, rekey. */
+  manage(action: "register" | "pull" | "ack" | "status" | "remove" | "rekey", tokenHash: string, body: string): Response {
     this.init();
     const denied = this.owns(tokenHash, action === "register");
     if (denied) return denied;
@@ -321,6 +321,15 @@ export class SiteQueueCore {
       input = body ? (JSON.parse(body) as Record<string, unknown>) : {};
     } catch {
       return json(400, { error: "Bad JSON" });
+    }
+
+    // The team's key changed (someone was removed, team-auth.ts): a Mac with the old token hands the site to the new
+    // one. Only the current owner token can do it.
+    if (action === "rekey") {
+      const next = typeof input.tokenHash === "string" ? input.tokenHash : "";
+      if (!/^[a-f0-9]{64}$/.test(next) || next === tokenHash) return json(400, { error: "Bad new token" });
+      this.set("token", next);
+      return json(200, { ok: true });
     }
 
     if (action === "register") {

@@ -4,6 +4,8 @@ import { UnsubQueueCore } from "./unsubscribe";
 import { ClickQueueCore } from "./clicks";
 import { BudgetCore, type BudgetAction } from "./budget";
 import { DEMO_LIMITS, DemoQueueCore, allowedOrigins, demoCors } from "./demo";
+import { TeamAuthCore } from "./team-auth";
+import { BackupClaimCore, BackupsCore, type BackupOp, type BucketLike } from "./backups";
 
 // climbOS sync relay. Each team has one Durable Object holding its change
 // log: Macs push changes they have and pull ones they don't, so teammates on
@@ -13,6 +15,11 @@ import { DEMO_LIMITS, DemoQueueCore, allowedOrigins, demoCors } from "./demo";
 //
 // Auth: a bearer token derived from the team key on the Macs. The first push
 // for a team records the token's hash; afterwards only the same token works.
+// When someone is removed the Macs change the team key and `rotate` the token
+// (team-auth.ts): the old token then only gets the signed change-of-key record.
+//
+// Cloud copies of backups (backups.ts): encrypted on the Macs, kept in R2 under
+// the team's prefix, behind the same token.
 
 type Env = {
   TEAMS: DurableObjectNamespace<TeamLog>;
@@ -21,6 +28,8 @@ type Env = {
   INTAKE_TEAM?: string;
   /** More origins allowed to post the demo form, comma-separated (a preview, local development). */
   DEMO_ORIGINS?: string;
+  /** Cloud copies of backups (backups.ts). */
+  BACKUPS?: R2Bucket;
 };
 
 type Sealed = { origin: string; hlc: string; blob: string };
@@ -44,7 +53,7 @@ export default {
     // First-party website events (site.ts, docs/site-intent.md): one Durable Object per site key.
     const script = /^\/site\/(cs_[a-f0-9]{32})\.js$/.exec(url.pathname);
     if (script && req.method === "GET") return env.SITES.get(env.SITES.idFromName(script[1]!)).script(url.origin, script[1]!);
-    const site = /^\/v1\/sites\/([^/]+)\/(collect|register|pull|ack|status|remove)$/.exec(url.pathname);
+    const site = /^\/v1\/sites\/([^/]+)\/(collect|register|pull|ack|status|remove|rekey)$/.exec(url.pathname);
     if (site) {
       if (!SITE_KEY.test(site[1]!)) return json(404, { error: "Not found" });
       const stub = env.SITES.get(env.SITES.idFromName(site[1]!));
@@ -62,7 +71,7 @@ export default {
       if (req.method !== "POST") return json(404, { error: "Not found" });
       const token = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
       if (token.length < 32) return json(401, { error: "Missing team token" });
-      return stub.manage(site[2] as "register" | "pull" | "ack" | "status" | "remove", await sha256(token), await req.text());
+      return stub.manage(site[2] as "register" | "pull" | "ack" | "status" | "remove" | "rekey", await sha256(token), await req.text());
     }
     // Pairing across networks: an owner's Mac leaves a sealed offer under a hash of the code; the joining Mac takes it once.
     const pair = /^\/v1\/pair\/([a-f0-9]{64})\/(offer|take)$/.exec(url.pathname);
@@ -96,7 +105,18 @@ export default {
     // The same path answers on a team's own tracking CNAME (track.example.com → this Worker).
     const click = /^\/o\/([a-f0-9]{12,64})\/t\/c\/([A-Za-z0-9._-]{1,3100})$/.exec(url.pathname);
     if (click) return env.TEAMS.get(env.TEAMS.idFromName(click[1]!)).click(req.method, click[2]!, req.headers.get("user-agent"));
-    const m = /^\/v1\/teams\/([a-f0-9]{12,64})\/(push|pull|prune|status|lease|unsubs|unsubs_ack|demo_requests|demo_requests_ack|click_key|clicks|clicks_ack|budget_reserve|budget_settle|budget_release|budget_caps|budget_status)$/.exec(url.pathname);
+    // Cloud copies of backups: the team's Durable Object checks the token, then R2 does the rest here.
+    const bk = /^\/v1\/teams\/([a-f0-9]{12,64})\/backups\/(start|part|complete|abort|list|get|delete)$/.exec(url.pathname);
+    if (bk) {
+      if (req.method !== "POST") return json(405, { error: "POST only" });
+      if (!env.BACKUPS) return json(503, { error: "Cloud copies aren't set up on this relay yet" });
+      const token = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
+      if (token.length < 32) return json(401, { error: "Missing team token" });
+      const denied = await env.TEAMS.get(env.TEAMS.idFromName(bk[1]!)).authorize(await sha256(token));
+      if (denied) return denied;
+      return new BackupsCore(env.BACKUPS as unknown as BucketLike, `teams/${bk[1]}/backups/`).handle(bk[2] as BackupOp, url.searchParams, () => req.arrayBuffer());
+    }
+    const m = /^\/v1\/teams\/([a-f0-9]{12,64})\/(push|pull|prune|status|lease|rotate|backup_claim|backup_done|unsubs|unsubs_ack|demo_requests|demo_requests_ack|click_key|clicks|clicks_ack|budget_reserve|budget_settle|budget_release|budget_caps|budget_status)$/.exec(url.pathname);
     if (!m || req.method !== "POST") return json(404, { error: "Not found" });
     const token = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
     if (token.length < 32) return json(401, { error: "Missing team token" });
@@ -109,7 +129,7 @@ export default {
   },
 } satisfies ExportedHandler<Env>;
 
-type TeamAction = "push" | "pull" | "prune" | "status" | "lease" | "unsubs" | "unsubs_ack" | "demo_requests" | "demo_requests_ack" | "click_key" | "clicks" | "clicks_ack" | BudgetAction;
+type TeamAction = "push" | "pull" | "prune" | "status" | "lease" | "rotate" | "backup_claim" | "backup_done" | "unsubs" | "unsubs_ack" | "demo_requests" | "demo_requests_ack" | "click_key" | "clicks" | "clicks_ack" | BudgetAction;
 
 export class TeamLog extends DurableObject<Env> {
   private ready = false;
@@ -135,6 +155,28 @@ export class TeamLog extends DurableObject<Env> {
     return this.clicks;
   }
 
+  private authCore: TeamAuthCore | null = null;
+  private claimCore: BackupClaimCore | null = null;
+
+  /** The team's token and its retired ones (team-auth.ts). */
+  private get auth(): TeamAuthCore {
+    this.authCore ??= new TeamAuthCore(this.ctx.storage.sql as never);
+    return this.authCore;
+  }
+
+  /** One Mac uploads each day's cloud copy (backups.ts). */
+  private get claims(): BackupClaimCore {
+    this.claimCore ??= new BackupClaimCore(this.ctx.storage.sql as never);
+    return this.claimCore;
+  }
+
+  /** For the backup routes: null when `tokenHash` is the team's current token, else the refusal. */
+  async authorize(tokenHash: string): Promise<Response | null> {
+    this.init();
+    const c = this.auth.check(tokenHash, false);
+    return c.ok ? null : c.response;
+  }
+
   private get u(): UnsubQueueCore {
     this.unsubs ??= new UnsubQueueCore(this.ctx.storage.sql as never);
     return this.unsubs;
@@ -149,8 +191,7 @@ export class TeamLog extends DurableObject<Env> {
   /** A recipient's unsubscribe (GET: the confirmation page; POST: queue it). Only for a team that exists here. */
   async unsubscribe(method: string, token: string, body: string): Promise<Response> {
     this.init();
-    const known = this.ctx.storage.sql.exec<{ value: string }>("select value from meta where key = 'token'").toArray().length > 0;
-    return this.u.request(method, token, body, known);
+    return this.u.request(method, token, body, this.auth.known());
   }
 
   /** A recipient's click on a tracked link: redirect (and queue) when signed with this team's click key. */
@@ -173,11 +214,8 @@ export class TeamLog extends DurableObject<Env> {
   async handle(action: TeamAction, tokenHash: string, body: string): Promise<Response> {
     this.init();
     const sql = this.ctx.storage.sql;
-    const owner = sql.exec<{ value: string }>("select value from meta where key = 'token'").toArray()[0]?.value;
-    if (!owner) {
-      if (action !== "push") return json(404, { error: "No such team yet" });
-      sql.exec("insert into meta (key, value) values ('token', ?)", tokenHash);
-    } else if (owner !== tokenHash) return json(403, { error: "Wrong team token" });
+    const allowed = this.auth.check(tokenHash, action === "push");
+    if (!allowed.ok) return allowed.response;
 
     let input: unknown;
     try {
@@ -185,6 +223,12 @@ export class TeamLog extends DurableObject<Env> {
     } catch {
       return json(400, { error: "Bad JSON" });
     }
+
+    // Someone was removed: the new key's token replaces this one, which keeps only the signed record (team-auth.ts).
+    if (action === "rotate") return this.auth.rotate(tokenHash, input);
+
+    // One Mac uploads each day's cloud copy of the backups (backups.ts).
+    if (action === "backup_claim" || action === "backup_done") return this.claims.manage(action, input);
 
     // The sending Mac pulls queued unsubscribes and acknowledges them once applied.
     if (action === "unsubs" || action === "unsubs_ack") return this.u.manage(action, input);
@@ -319,7 +363,7 @@ export class SiteQueue extends DurableObject<Env> {
     return res;
   }
 
-  async manage(action: "register" | "pull" | "ack" | "status" | "remove", tokenHash: string, body: string): Promise<Response> {
+  async manage(action: "register" | "pull" | "ack" | "status" | "remove" | "rekey", tokenHash: string, body: string): Promise<Response> {
     return this.q.manage(action, tokenHash, body);
   }
 

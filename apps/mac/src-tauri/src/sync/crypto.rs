@@ -30,6 +30,25 @@ pub struct Team {
     /// The team's sync relay (always used alongside the local network).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub relay_url: Option<String>,
+    /// Which team key this is: 0 for the first, one more at every change of key (sync/rotation.rs, when someone is
+    /// removed). Left out while 0, so team.json stays what 1.5.10 and earlier write.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub key_epoch: u32,
+    /// The team's earlier keys, newest first: changes the relay still holds, and cloud copies of backups, were sealed
+    /// with them. Never used to seal anything new.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub previous_keys: Vec<String>,
+}
+
+fn is_zero(n: &u32) -> bool {
+    *n == 0
+}
+
+impl Team {
+    /// The current key first, then the earlier ones.
+    pub fn all_keys(&self) -> impl Iterator<Item = &String> {
+        std::iter::once(&self.team_key).chain(self.previous_keys.iter())
+    }
 }
 
 // ---------------------------------------------------------------- bytes
@@ -110,6 +129,8 @@ pub fn new_team(device_id: &str, connections_key: &str, unsubscribe_secret: &str
         connections_key: connections_key.to_string(),
         unsubscribe_secret: unsubscribe_secret.to_string(),
         relay_url: relay_url.map(str::to_string),
+        key_epoch: 0,
+        previous_keys: Vec::new(),
     }
 }
 
@@ -196,6 +217,24 @@ pub fn open<T: DeserializeOwned>(key: &SealKey, sealed: &str) -> Result<T, Strin
     serde_json::from_str(&open_json(key, sealed)?).map_err(|e| format!("Unexpected content: {e}"))
 }
 
+/// The sync keys of every team key this Mac holds, current first (sync/rotation.rs keeps the earlier ones).
+pub fn sync_keys(team: &Team) -> Result<Vec<SealKey>, String> {
+    team.all_keys().map(|k| sync_key(&team.team_id, k)).collect()
+}
+
+/// Opens a value sealed with the current team key or an earlier one: the relay keeps changes sealed before the key
+/// changed. Returns which key opened it (0: the current one).
+pub fn open_any<T: DeserializeOwned>(keys: &[SealKey], sealed: &str) -> Result<(T, usize), String> {
+    let mut last = String::from("Unsupported state or unable to authenticate data");
+    for (i, k) in keys.iter().enumerate() {
+        match open_json(k, sealed) {
+            Ok(text) => return serde_json::from_str(&text).map(|v| (v, i)).map_err(|e| format!("Unexpected content: {e}")),
+            Err(e) => last = e,
+        }
+    }
+    Err(last)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -210,6 +249,22 @@ mod tests {
         let other = sync_key(&team.team_id, &to_base64(&random_bytes(32))).unwrap();
         assert_eq!(open::<Value>(&other, &sealed).unwrap_err(), "Unsupported state or unable to authenticate data");
         assert!(open::<Value>(&key, "AAAA").is_err());
+    }
+
+    #[test]
+    fn earlier_keys_still_open_what_they_sealed() {
+        let mut team = new_team("aaaa000000000001", "c", "u", None);
+        let old = sync_key(&team.team_id, &team.team_key).unwrap();
+        let sealed = seal(&old, &json!({ "x": 1 })).unwrap();
+        team.previous_keys.insert(0, team.team_key.clone());
+        team.team_key = to_base64(&random_bytes(32));
+        team.key_epoch = 1;
+        let (v, which): (Value, usize) = open_any(&sync_keys(&team).unwrap(), &sealed).unwrap();
+        assert_eq!((v, which), (json!({ "x": 1 }), 1));
+        // team.json keeps 1.5.10's shape until the key first changes.
+        let fresh = serde_json::to_value(new_team("aaaa000000000001", "c", "u", None)).unwrap();
+        assert!(fresh.get("keyEpoch").is_none() && fresh.get("previousKeys").is_none());
+        assert_eq!(serde_json::to_value(&team).unwrap()["keyEpoch"], 1);
     }
 
     #[test]

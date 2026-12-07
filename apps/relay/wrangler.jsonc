@@ -18,6 +18,10 @@
     { "tag": "v1", "new_sqlite_classes": ["TeamLog"] },
     { "tag": "v2", "new_sqlite_classes": ["SiteQueue"] }
   ],
+  // Cloud copies of the team's backups (src/backups.ts, docs/gaps-2026-12.md G46): encrypted on the Macs, kept under
+  // teams/<team tag>/backups/. A private bucket of its own (never the public climbos-updates one). Create it once with
+  // `wrangler r2 bucket create climbos-backups` before deploying (HANDOFF.md, "Deploying the relay").
+  "r2_buckets": [{ "binding": "BACKUPS", "bucket_name": "climbos-backups" }],
   "observability": { "enabled": true },
   // The address the Mac app uses (apps/mac/src/engine/sync/cloud.ts DEFAULT_RELAY).
   "routes": [{ "pattern": "sync.climbos.app", "custom_domain": true }]

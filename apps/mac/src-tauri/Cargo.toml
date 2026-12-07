@@ -73,6 +73,8 @@ bytes = "1"
 # already in the tree through rustls; the login Keychain through security-framework (also already in the tree).
 # The gateway (src/gateway/, native-gateway) uses ring too: ES256 sessions and HMAC-signed storage links.
 ring = "0.17"
+# Team key rotation (sync/rotation.rs): each Mac's own key pair, so a new team key reaches only the Macs still in the team.
+x25519-dalek = { version = "2", features = ["static_secrets"] }
 security-framework = "3"
 # The job runner's crontab in local time (already in the tree through Tauri).
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }

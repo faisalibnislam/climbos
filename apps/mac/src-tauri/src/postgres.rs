@@ -492,6 +492,17 @@ async fn open(app: &AppHandle, data: &Path) -> Result<(), String> {
     };
     set_status(Status::Starting("Opening your database".into()));
 
+    // This Mac's person was removed from the team (a signed notice, sync/rotation.rs): erase the team's data before
+    // the database opens, then start like a new install.
+    let has_native = if crate::sync::wipe::pending(data) {
+        launch(app, "opening_workspace", "Erasing your former team's data on this Mac", None);
+        stop_leftover(&bin, &cluster, &socket);
+        crate::sync::wipe::run_pending(data);
+        cluster.join("PG_VERSION").is_file()
+    } else {
+        has_native
+    };
+
     if !has_native {
         if crate::postgres_move::needed(data) {
             let app2 = app.clone();

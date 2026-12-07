@@ -105,7 +105,7 @@ fn go_to_launch_page(webview: &tauri::Webview) {
 }
 
 /// The runtime's window events: `show_launch` brings the window back to its own page, `focus` brings it to the front
-/// (after a sign-in in the browser), `ready` means someone is signed in again.
+/// (after a sign-in in the browser), `ready` means someone is signed in again, `restart` restarts climbOS.
 pub(crate) fn window_event(app: &AppHandle, line: &str) {
     let Ok(v) = serde_json::from_str::<serde_json::Value>(line) else { return };
     match v.get("event").and_then(|e| e.as_str()) {
@@ -122,6 +122,8 @@ pub(crate) fn window_event(app: &AppHandle, line: &str) {
             let _ = window.set_focus();
         }
         Some("ready") => SIGNED_OUT.store(false, Ordering::SeqCst),
+        // A signed removal notice (sync/rotation.rs): restart, and the launch erases the team's data first (sync/wipe.rs).
+        Some("restart") => quit_cleanly(app, Some(tauri::RESTART_EXIT_CODE)),
         _ => {}
     }
 }

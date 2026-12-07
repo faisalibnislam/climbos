@@ -6,7 +6,8 @@
 //! - [`lan`]: sync over the local network, its HTTP server and client, mDNS (lan-core.ts, window/lan.ts);
 //! - [`cloud`]: the cloud relay's push, pull and sending lease, and pairing offers (cloud.ts);
 //! - [`controller`]: the sync loop's state machine behind the indicator (engine/sync.ts, backoff.ts);
-//! - [`center_core`] and [`center`]: the sync center behind the top bar's sync icon (center-core.ts, center.ts).
+//! - [`center_core`] and [`center`]: the sync center behind the top bar's sync icon (center-core.ts, center.ts);
+//! - [`rotation`] and [`wipe`]: a new team key when someone is removed, and erasing the team's data on their Mac (G43).
 //!
 //! The runtime (src/runtime/) starts and stops them; compat.rs checks the wire formats against the TypeScript.
 
@@ -16,7 +17,9 @@ pub mod cloud;
 pub mod controller;
 pub mod crypto;
 pub mod lan;
+pub mod rotation;
 pub mod store;
+pub mod wipe;
 
 #[cfg(test)]
 pub(crate) mod testing;
