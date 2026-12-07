@@ -2,6 +2,7 @@
 
 Read this first if you are picking the project up. Keep it current: after every change, update "Current state", "Next steps" and "Change log", and commit it.
 
+Last updated: 2026-12-07 (released 1.5.13, build 23)
 Last updated: 2026-12-07 (companies visiting your website on `visitor-reveal`: company level only, with consent; not merged, pushed, released or deployed)
 Last updated: 2026-12-07 (Apple silicon pass on `apple-silicon`: Windows/non-Unix code removed, background model threads at background QoS, 2.8x faster AI clean-up title matching, release profile measured and kept; not merged, pushed or released)
 Last updated: 2026-12-07 (G26/G27 deliverability on `deliverability`: own-mailbox warm-up, free blocklists, per-mailbox health; not merged, pushed or released)
@@ -1344,6 +1345,7 @@ Still to build:
 
 ## Change log
 
+- 2026-12-07: released 1.5.13 (build 23) from native/1.5 with deliverability (G26/G27), trust aging, paid finders cap and Find LinkedIn (G1/G17), companies visiting your website, and the Apple Silicon pass merged. Notarized, stapled, Gatekeeper accepted, appcast 1.5.13; main and mac-v1.5.13 pushed. The first launch check failed the perf budget only because another project's build held load near 20 (1.5.12 measured as slow under the same load); re-run at low load passed. Owner deploys still pending: R2 buckets climbos-backups and climbos-pages, relay deploy, INTAKE_TEAM and REVEAL_API_KEY secrets, npx convex deploy, Google/Microsoft scopes, Cloudflare for SaaS, Fly engine.
 - 2026-12-07 (visitor-reveal): companies visiting your website, company level only, with consent. Reviewed the pre-restart WIP (relay reveal.ts, site.ts, index.ts, wrangler.jsonc: sound, kept) and merged native/1.5 (conflicts in the relay's index.ts, site.ts and wrangler.jsonc: both sides kept, invocation logs off on top of the new R2/vars). Added free-then-paid lookups on the team ledger, the Mac ingest and registration, migration `20261229000000`, Admin › Websites settings and status, Leads › Intent list with Add company to leads, the Data sources cap, docs and tests.
 - 2026-12-07 (apple-silicon): Apple silicon pass. Removed Windows/non-Unix code paths; ONNX Runtime pool threads of background sessions at background/utility QoS; NEON-friendly f64 dot product for the AI clean-up (2.8x); release.mjs honours CARGO_TARGET_DIR; release profile, target-cpu, panic, Core ML, spinning, tokenizers opt-level, thread counts, Postgres/DuckDB sizes measured or checked and kept. Numbers in Current state.
 - 2026-12-07 (deliverability): G26/G27. Reviewed the pre-restart WIP and merged native/1.5 (1.5.12) in (one conflict in check.rs kept both sides; tests moved to `crate::rt::block_on`). Own-mailbox warm-up on with team-only consent, 40 a day and 4 per partner, `own_recipient` check before each send; free blocklists (NordSpam, SpamCop) instead of Spamhaus DQS, per-mailbox server listings; Deliverability setup card and Mailbox health table; mailbox sheet stage, plan and next step. Migration `20261228900000_deliverability_own_warmup.sql`. Checks: cargo lib 928 passed, clippy clean (app and engine), typecheck clean, vitest 230 passed.
