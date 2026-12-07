@@ -177,7 +177,6 @@ pub fn free_bytes(dir: &Path) -> f64 {
     }
 }
 
-#[cfg(unix)]
 fn statfs_free(p: &Path) -> Option<f64> {
     use std::os::unix::ffi::OsStrExt;
     let c = std::ffi::CString::new(p.as_os_str().as_bytes()).ok()?;
@@ -186,15 +185,6 @@ fn statfs_free(p: &Path) -> Option<f64> {
         return None;
     }
     Some(s.f_bavail as f64 * s.f_bsize as f64)
-}
-
-#[cfg(not(unix))]
-fn statfs_free(p: &Path) -> Option<f64> {
-    if p.exists() {
-        Some(f64::INFINITY)
-    } else {
-        None
-    }
 }
 
 /// The free-space reader jobs use (tests swap in small disks).
@@ -225,7 +215,6 @@ pub fn walk_files(dir: &Path) -> Vec<PathBuf> {
 }
 
 /// The disk (device number) a path is on, from the nearest folder that exists.
-#[cfg(unix)]
 pub fn device_of(path: &Path) -> Option<u64> {
     use std::os::unix::fs::MetadataExt;
     let mut p = path.to_path_buf();
@@ -237,11 +226,6 @@ pub fn device_of(path: &Path) -> Option<u64> {
             return None;
         }
     }
-}
-
-#[cfg(not(unix))]
-pub fn device_of(_path: &Path) -> Option<u64> {
-    None
 }
 
 /// Writes JSON next to the file and renames it over (never half written).

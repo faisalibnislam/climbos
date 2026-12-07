@@ -131,24 +131,17 @@ pub fn memory_pressure() -> &'static str {
 
 /// Peak memory of this process so far, in bytes.
 pub fn peak_rss() -> u64 {
-    #[cfg(unix)]
-    {
-        // SAFETY: getrusage fills the struct it is given.
-        let mut usage: libc::rusage = unsafe { std::mem::zeroed() };
-        if unsafe { libc::getrusage(libc::RUSAGE_SELF, &mut usage) } != 0 {
-            return 0;
-        }
-        // Bytes on macOS, kilobytes elsewhere.
-        let v = usage.ru_maxrss as u64;
-        if cfg!(target_os = "macos") {
-            v
-        } else {
-            v * 1024
-        }
+    // SAFETY: getrusage fills the struct it is given.
+    let mut usage: libc::rusage = unsafe { std::mem::zeroed() };
+    if unsafe { libc::getrusage(libc::RUSAGE_SELF, &mut usage) } != 0 {
+        return 0;
     }
-    #[cfg(not(unix))]
-    {
-        0
+    // Bytes on macOS, kilobytes on Linux (the cloud engine).
+    let v = usage.ru_maxrss as u64;
+    if cfg!(target_os = "macos") {
+        v
+    } else {
+        v * 1024
     }
 }
 

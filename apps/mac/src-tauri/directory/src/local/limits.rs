@@ -86,7 +86,6 @@ pub fn free_bytes(dir: &Path) -> f64 {
     }
 }
 
-#[cfg(unix)]
 fn statvfs_free(p: &Path) -> Option<f64> {
     use std::os::unix::ffi::OsStrExt;
     let c = std::ffi::CString::new(p.as_os_str().as_bytes()).ok()?;
@@ -100,11 +99,6 @@ fn statvfs_free(p: &Path) -> Option<f64> {
     }
 }
 
-#[cfg(not(unix))]
-fn statvfs_free(_p: &Path) -> Option<f64> {
-    None
-}
-
 /// What the files under `dir` take on disk (allocated blocks, so sparse files count only what they hold).
 pub fn disk_used(dir: &Path) -> u64 {
     fn walk(d: &Path, n: &mut u64) {
@@ -114,15 +108,8 @@ pub fn disk_used(dir: &Path) -> u64 {
             if m.is_dir() {
                 walk(&e.path(), n);
             } else if m.is_file() {
-                #[cfg(unix)]
-                {
-                    use std::os::unix::fs::MetadataExt;
-                    *n += m.blocks() * 512;
-                }
-                #[cfg(not(unix))]
-                {
-                    *n += m.len();
-                }
+                use std::os::unix::fs::MetadataExt;
+                *n += m.blocks() * 512;
             }
         }
     }

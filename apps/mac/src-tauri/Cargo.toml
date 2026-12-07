@@ -31,8 +31,10 @@ tauri-plugin-http = { version = "=2.9.0", optional = true }
 tauri-plugin-notification = { version = "=2.8.1", optional = true }
 tauri-plugin-opener = { version = "=2.7.3", optional = true }
 tauri-plugin-single-instance = { version = "=2.5.5", optional = true }
-# Updates (src/updates.rs): Sparkle on the Mac; Tauri's updater as the fallback (and for Windows later).
+# Updates (src/updates.rs): Sparkle on the Mac; Tauri's updater as the fallback.
 tauri-plugin-updater = { version = "=2.14.1", optional = true }
+# System calls (macOS for the app, Linux for the cloud engine; there is no Windows build).
+libc = "0.2"
 # Finding teammates on the local network (src/mdns.rs), replacing the engine's bonjour-service.
 mdns-sd = "=0.22.0"
 # Local AI models for enrichment (src/models/, docs/mac-architecture-plan.md stage 2b): ONNX Runtime for the e5
@@ -127,9 +129,6 @@ rust_xlsxwriter = { version = "=0.103.0", default-features = false, features = [
 sentry = { version = "=0.49.6", default-features = false, features = ["backtrace", "contexts", "panic"], optional = true }
 # --- end native-models slice ---
 
-[target.'cfg(unix)'.dependencies]
-libc = "0.2"
-
 # The page reader's request blocking on macOS (src/page_reader.rs, WKContentRuleList); the same crates wry already uses.
 [target.'cfg(target_os = "macos")'.dependencies]
 # llama.cpp with Metal for Qwen3 (src/models/llm.rs), JSON-schema grammars from llama.cpp's common library.
@@ -185,6 +184,10 @@ name = "climbos-gateway"
 path = "src/bin/climbos-gateway.rs"
 required-features = ["gateway-cli"]
 
+# Apple silicon only (2026-12-07). Measured on an M5 Pro for this profile, apple-silicon branch: thin LTO with 16 codegen
+# units built in 15 min instead of 31 but made a 135 MB binary instead of 111 (+23 MB download) with no faster launch
+# or less memory, so fat LTO stays. No target-cpu: rustc's and clang's default for aarch64-apple-darwin is already
+# apple-m1 (identical code with -C target-cpu=apple-m1). Panics unwind: catch_unwind guards several job loops.
 [profile.release]
 codegen-units = 1
 lto = true

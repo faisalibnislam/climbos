@@ -16,6 +16,8 @@ name = "climbos-dirhost"
 path = "src/bin/dirhost.rs"
 
 [dependencies]
+# System calls (macOS; Linux for the cloud engine).
+libc = "0.2"
 # DuckDB 1.5.6, the version @duckdb/node-api 1.5.6-r.2 bundled, so existing Parquet files read the same.
 duckdb = { version = "=1.10506.1", features = ["bundled", "json", "parquet"] }
 serde = { version = "1", features = ["derive"] }
@@ -43,5 +45,3 @@ zip = { version = "=9.9.0", default-features = false, features = ["deflate"] }
 # Readers, sources and databases: local/xlsx_write.rs in tests.
 rust_xlsxwriter = { version = "=0.103.0", default-features = false, features = ["constant_memory"] }
 
-[target.'cfg(unix)'.dependencies]
-libc = "0.2"

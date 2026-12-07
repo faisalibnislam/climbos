@@ -197,7 +197,7 @@ fn route(app: &AppHandle, label: &str, call: Call) -> Result<Value, BridgeError>
     let o = &call.options;
     match (call.plugin.as_str(), call.method.as_str()) {
         ("Host", "hello") => Ok(json!({
-            "platform": if cfg!(target_os = "macos") { "mac" } else { "windows" },
+            "platform": "mac",
             "version": app.package_info().version.to_string(),
             "capabilities": bridge::capabilities(),
             "window": label,

@@ -26,7 +26,6 @@ pub fn rotate(data: &Path) -> std::io::Result<PathBuf> {
 
 /// Whether standard error goes nowhere: /dev/null (how launchd starts an app from the Dock or Finder) or closed. A
 /// terminal, a pipe (the release's launch and performance checks read it) or a file keeps it.
-#[cfg(unix)]
 fn discarded() -> bool {
     // SAFETY: fstat fills `st` for descriptor 2; isatty only inspects it.
     unsafe {
@@ -40,7 +39,6 @@ fn discarded() -> bool {
 
 /// Sends standard error to the log file when it would otherwise go nowhere (see `discarded`). Errors are printed and otherwise ignored.
 pub fn install(data: &Path, version: &str) {
-    #[cfg(unix)]
     {
         use std::io::Write;
         use std::os::fd::AsRawFd;
@@ -60,8 +58,6 @@ pub fn install(data: &Path, version: &str) {
             Err(e) => eprintln!("Log file: {e}"),
         }
     }
-    #[cfg(not(unix))]
-    let _ = (data, version);
 }
 
 #[cfg(test)]

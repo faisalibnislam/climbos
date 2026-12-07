@@ -496,7 +496,9 @@ async function main() {
   // The shell's error tracking and the pages' Content Security Policy name the DSN at build time (src-tauri/src/api/csp.rs).
   Object.assign(env, rustErrorTrackingEnv());
   run("npx", ["tauri", "build", "--target", TARGET, "--bundles", "app", "--no-sign", "--config", config], { cwd: MAC, env });
-  const built = join(TAURI, "target", TARGET, "release", "bundle", "macos", `${NAME}.app`);
+  // Cargo puts the build under CARGO_TARGET_DIR when it is set (parallel worktrees keep their own target folders).
+  const targetDir = process.env.CARGO_TARGET_DIR ? resolve(process.env.CARGO_TARGET_DIR) : join(TAURI, "target");
+  const built = join(targetDir, TARGET, "release", "bundle", "macos", `${NAME}.app`);
   if (!existsSync(built)) throw new Error(`tauri build made no ${built}`);
   const app = join(out, `${NAME}.app`);
   run("ditto", [built, app]);
