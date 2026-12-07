@@ -95,14 +95,16 @@ export type DirectoryFilters = {
 
 const DOMAIN = /^[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/i;
 const sameRange = (a?: NumRange, b?: Range) => !!a && !!b && a.min === b.min && a.max === b.max;
+// Values compared ignoring case and spacing, so a value saved with a stray space still matches its chip.
+const valueKey = (v: string) => v.replace(/\s+/g, " ").trim().toLowerCase();
 const without = (list: string[] | undefined, vs: string[]) => {
-  const drop = new Set(vs.map((v) => v.toLowerCase()));
-  const out = (list ?? []).filter((x) => !drop.has(x.toLowerCase()));
+  const drop = new Set(vs.map(valueKey));
+  const out = (list ?? []).filter((x) => !drop.has(valueKey(x)));
   return out.length ? out : undefined;
 };
 const withAll = (list: string[] | undefined, vs: string[]) => {
   const out = [...(list ?? [])];
-  for (const v of vs) if (!out.some((x) => x.toLowerCase() === v.toLowerCase())) out.push(v);
+  for (const v of vs) if (!out.some((x) => valueKey(x) === valueKey(v))) out.push(v);
   return out.length ? out : undefined;
 };
 

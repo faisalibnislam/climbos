@@ -136,7 +136,7 @@ impl Progress {
         };
         if let Some(wait) = wait {
             let me = self.clone();
-            tauri::async_runtime::spawn(async move {
+            crate::rt::spawn(async move {
                 if !wait.is_zero() {
                     tokio::time::sleep(wait).await;
                 }

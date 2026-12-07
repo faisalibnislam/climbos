@@ -567,7 +567,7 @@ mod tests {
         let Some(kit) = Kit::start() else { return };
         let f = fixture();
         let answers = f["dataForSeoEstimates"][0]["in"]["answers"].clone();
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             let (ws, _) = workspace(&kit, "digital").await;
             let a = kit.owner("insert into public.companies (workspace_id, name, domain, intent_score) values ($1::uuid, 'Acme', 'acme.example', 60) returning id::text", &[json!(ws)]).await[0]["id"].as_str().unwrap().to_string();
             kit.owner("insert into public.companies (workspace_id, name, website, intent_score) values ($1::uuid, 'Quiet', 'quiet.example', 5)", &[json!(ws)]).await;

@@ -95,7 +95,7 @@ export async function restoreGooglePhoto(): Promise<SaveResult> {
   return { ok: true };
 }
 
-async function saveSetting(row: { theme?: Theme; time_zone?: string | null }): Promise<SaveResult> {
+async function saveSetting(row: { theme?: Theme; time_zone?: string | null; booking_url?: string | null }): Promise<SaveResult> {
   const s = await signedIn();
   if (!s) return { error: "Sign in first." };
   // Only the given column is written, so other settings stay as they are.
@@ -120,6 +120,22 @@ export async function saveMyTimeZone(tz: string): Promise<SaveResult> {
   const result = await saveSetting({ time_zone: value || null });
   if (!("error" in result)) refresh();
   return result;
+}
+
+/** This person's own booking link for AI reply drafts to interested leads (an https address; empty: the team's). */
+export async function saveMyBookingLink(link: string): Promise<SaveResult> {
+  const value = String(link ?? "").trim();
+  if (value) {
+    let ok = false;
+    try {
+      const u = new URL(value);
+      ok = u.protocol === "https:" && u.hostname.includes(".") && value.length <= 500;
+    } catch {
+      ok = false;
+    }
+    if (!ok) return { error: "Use the full https:// address of your booking page." };
+  }
+  return saveSetting({ booking_url: value || null });
 }
 
 export async function setNotificationPref(category: string, channel: string, enabled: boolean): Promise<SaveResult> {

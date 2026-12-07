@@ -4,7 +4,7 @@ use crate::api::ai::provider::{FakeModel, Generated};
 use crate::api::ai::run::Outcome;
 
 fn block<F: std::future::Future>(f: F) -> F::Output {
-    tauri::async_runtime::block_on(f)
+    crate::rt::block_on(f)
 }
 
 fn fake(answers: Vec<Value>) -> (FakeModel, Arc<dyn Model>) {

@@ -240,14 +240,16 @@ describe("A/B winner", () => {
 describe("campaign settings", () => {
   it("fills in safe defaults and checks what people set", () => {
     const r = resolveSettings({}, "Europe/London");
-    expect(r).toMatchObject({ stopOnReply: true, stopCompanyOnReply: true, providerMatching: true, trackOpens: false, trackClicks: false, textOnly: true, allowRisky: false });
+    expect(r).toMatchObject({ stopOnReply: true, stopCompanyOnReply: true, providerMatching: true, trackClicks: false, allowRisky: false });
+    expect(r).not.toHaveProperty("trackOpens");
     expect(r.window).toMatchObject({ days: [1, 2, 3, 4, 5], startMinute: 540, endMinute: 1020, timeZone: "Europe/London", recipientTime: true });
-    expect(resolveSettings({ track_opens: true }, null)).toMatchObject({ trackOpens: true, textOnly: false });
+    // Open tracking is gone: an old campaign's track_opens changes nothing.
+    expect(resolveSettings({ track_opens: true, track_clicks: true }, null)).toMatchObject({ trackClicks: true });
+    expect(settingsProblem({ track_opens: true })).toBeNull();
     // Catch-all addresses follow "risky" until the campaign sets them apart (G18).
     expect(resolveSettings({ allow_risky: true }, null)).toMatchObject({ allowRisky: true, allowCatchAll: true });
     expect(resolveSettings({ allow_risky: true, allow_catch_all: false }, null)).toMatchObject({ allowRisky: true, allowCatchAll: false });
     expect(resolveSettings({ allow_catch_all: true }, null)).toMatchObject({ allowRisky: false, allowCatchAll: true });
-    expect(resolveSettings({ track_opens: true, text_only: true }, null).trackOpens).toBe(false);
     expect(settingsProblem({ daily_limit: 0 })).toMatch(/daily limit/);
     expect(settingsProblem({ schedule: { start_minute: 600, end_minute: 500 } })).toMatch(/end after/);
     expect(settingsProblem({ schedule: { time_zone: "Nowhere/Land" } })).toMatch(/time zone/);

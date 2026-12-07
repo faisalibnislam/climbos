@@ -111,7 +111,7 @@ fn ok_output(o: Outcome) -> Value {
 /// steps of the same turn, through the window's JSON and the masking, send those parts back exactly.
 #[test]
 fn gemini_thought_signatures_go_back_unchanged_across_steps() {
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         let first_answer = sse(&[
             json!({ "candidates": [{ "content": { "role": "model", "parts": [{ "text": "Let me " }] } }] }),
             json!({ "candidates": [{ "content": { "role": "model", "parts": [{ "text": "look." }] } }] }),
@@ -208,7 +208,7 @@ fn gemini_without_a_usable_replay_gets_the_placeholder_signature() {
 /// Anthropic's thinking blocks (with their signatures) and redacted thinking come back first and unchanged.
 #[test]
 fn anthropic_thinking_blocks_go_back_unchanged() {
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         let first_answer = sse(&[
             json!({ "type": "message_start", "message": { "usage": { "input_tokens": 500 } } }),
             json!({ "type": "content_block_start", "index": 0, "content_block": { "type": "thinking", "thinking": "", "signature": "" } }),
@@ -258,7 +258,7 @@ fn anthropic_thinking_blocks_go_back_unchanged() {
 /// the streamed reasoning_details put together and sent back on the assistant message.
 #[test]
 fn openrouter_requests_take_its_shape() {
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         let first_answer = sse(&[
             json!({ "choices": [{ "delta": { "reasoning_details": [{ "type": "reasoning.text", "text": "Need to ", "signature": null, "id": "r1", "format": "anthropic-claude-v1", "index": 0 }] } }] }),
             json!({ "choices": [{ "delta": { "reasoning_details": [{ "type": "reasoning.text", "text": "search.", "signature": "SIGR", "index": 0 }] } }] }),

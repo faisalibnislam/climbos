@@ -12,6 +12,11 @@ import { workspaceBySlug } from "@/lib/workspaces";
 import { dailyTotals, forecastHistoryDays, formatChange, formatMoney, isCommerceProvider, isoDay, loadFacts, preferCommerce, shiftDay, sumFact, type CommerceSettings } from "@/lib/money";
 import { commerceAvailability } from "@/lib/commerce-connect";
 import { ScenarioPanel, type ScenarioInputs } from "./scenario-panel";
+import { hasPipeline, PipelineForecast } from "./pipeline-forecast";
+import type { RevenueReport } from "@/lib/revenue";
+
+// The Mac app connects no store (owner, 2026-12-07): revenue comes from the pipeline, so no store prompts here.
+const IN_MAC_APP = process.env.NEXT_PUBLIC_CLIMBOS_DESKTOP === "1";
 
 export const metadata: Metadata = { title: "Forecast" };
 
@@ -68,15 +73,19 @@ async function ForecastContent({ params, searchParams }: Props) {
 
   const today = isoDay(new Date());
   const storeAvail = commerceAvailability();
-  const storeReady = storeAvail.shopify || storeAvail.woocommerce || storeAvail.stripe;
+  const storeReady = !IN_MAC_APP && (storeAvail.shopify || storeAvail.woocommerce || storeAvail.stripe);
   const supabase = await createClient();
   const horizon = HORIZONS.find((h) => String(h) === sp.h) ?? 90;
   // As much history as the model uses for this horizon (its backtest covers up to a
   // third of the series), not always a year.
-  const [connsRes, rawFacts] = await Promise.all([
+  const [connsRes, rawFacts, revenueRes] = await Promise.all([
     supabase.from("connections").select("provider, settings").eq("workspace_id", ws.id),
     loadFacts(supabase, ws.id, shiftDay(today, -forecastHistoryDays(horizon, SHOWN_HISTORY))),
+    // Won deals and the open pipeline (migration 20261228700100); left out on a database without it.
+    supabase.rpc("revenue_report", { ws: ws.id, months: 12 }),
   ]);
+  const revenue = (revenueRes.error ? null : revenueRes.data) as RevenueReport | null;
+  const pipeline = hasPipeline(revenue) ? <PipelineForecast slug={slug} report={revenue} /> : null;
   // Today's numbers are still arriving, so they'd drag every forecast down.
   const facts = preferCommerce(rawFacts).facts.filter((f) => f.date < today);
   const currency = (must(connsRes, "connections") ?? []).filter((c) => isCommerceProvider(c.provider)).map((c) => (c.settings as CommerceSettings).currency).find(Boolean) ?? null;
@@ -117,17 +126,20 @@ async function ForecastContent({ params, searchParams }: Props) {
         tabs={available.length ? <LinkTabs aria-label="Number to forecast" items={available.map((c) => ({ href: href(c.id, horizon), label: c.label, active: c.id === choice.id }))} /> : undefined}
       />
       <PageBody width="dashboard">
+        {pipeline}
         {!available.length ? (
+          pipeline ? null : (
           <>
             <Card>
               <EmptyState
                 icon={<IconTrend />}
                 title="Nothing to forecast yet"
-                body={storeReady ? "Forecasts use your daily numbers. Connect your store or payments on Money, or Google on Measure." : "Forecasts use your daily numbers. Connect Google on Measure and your visits show up here."}
+                body={storeReady ? "Forecasts use your daily numbers. Connect your store or payments on Money, or Google on Measure." : IN_MAC_APP ? "Forecasts use your won deals and daily numbers. Win a deal in Pipeline, or connect Google on Measure." : "Forecasts use your daily numbers. Connect Google on Measure and your visits show up here."}
                 action={storeReady ? <ButtonLink href={`/app/${slug}/money`}>Connect on Money</ButtonLink> : <ButtonLink href={`/app/${slug}/measure`}>Connect on Measure</ButtonLink>}
               />
             </Card>
           </>
+          )
         ) : (
           <>
             {result ? (

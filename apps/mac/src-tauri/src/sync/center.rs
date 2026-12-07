@@ -75,6 +75,9 @@ pub const AWAY_AFTER_MS: u64 = 3 * 24 * 3_600_000;
 /// Each Mac publishes its heartbeat and report this often (and sooner when its state changes).
 const HEARTBEAT_MS: u64 = 15 * 60_000;
 const HEARTBEAT_MIN_MS: u64 = 2 * 60_000;
+/// Another device's own "I hold the sending lease" record counts while it was heard from within this long (two
+/// heartbeats): one that stopped without giving the lease back has lost it at the relay long before.
+const SENDING_FRESH_MS: u64 = 2 * HEARTBEAT_MS;
 const ITEMS_PAGE: usize = 50;
 
 /// What the sync center calls each running Directory job.
@@ -373,7 +376,8 @@ impl SyncCenter {
                     (extract(epoch from d.last_seen_at) * 1000)::bigint::text as seen,
                     (extract(epoch from s.at) * 1000)::bigint::text as lan,
                     (extract(epoch from a.at) * 1000)::bigint::text as ack,
-                    d.app_version, d.sync_report, (extract(epoch from d.paused_until) * 1000)::bigint::text as paused_until, d.paused_by
+                    d.app_version, d.sync_report, (extract(epoch from d.paused_until) * 1000)::bigint::text as paused_until, d.paused_by,
+                    d.kind, (extract(epoch from d.sending_since) * 1000)::bigint::text as sending_since
                from climbos_team.devices d
                left join climbos_sync.seen s on s.device_id = d.device_id
                left join climbos_sync.acks a on a.peer = d.device_id
@@ -383,6 +387,8 @@ impl SyncCenter {
         .await?;
         let paused_here = self.paused();
         let pause_here = self.pause_state();
+        let holder = (self.d.lease_holder)();
+        let sending_here = (self.d.sending_here)();
         Ok(rows
             .iter()
             .map(|d| {
@@ -408,11 +414,22 @@ impl SyncCenter {
                         paused = Some(MacPause { until: p.until, by_name: p.by_name.clone() });
                     }
                 }
+                // Who sends: this Mac knows its own lease, and the relay's holder when it asks (the sending Mac and the
+                // cloud device ask); otherwise the device's own record, trusted while it was heard from recently.
+                let sending = if this_mac {
+                    sending_here
+                } else if let Some(h) = holder.as_deref() {
+                    h == id
+                } else {
+                    ms(d, "sending_since").is_some() && last_contact_at.is_some_and(|t| now.saturating_sub(t) < SENDING_FRESH_MS)
+                };
                 MacStatus {
                     device_id: id.clone(),
                     name: store::text(d, "name").unwrap_or_default(),
+                    kind: store::text(d, "kind").unwrap_or_else(|| "mac".into()),
                     this_mac,
                     is_sender: d.get("is_sender").and_then(Value::as_bool).unwrap_or(false),
+                    sending,
                     nearby: near,
                     last_contact_at,
                     via: via.map(str::to_string),

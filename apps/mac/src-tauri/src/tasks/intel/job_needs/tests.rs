@@ -99,7 +99,7 @@ fn polite_map_keeps_order_serialises_keys_and_gaps() {
     let (sleep, log) = recorder();
     let items = vec!["a.test/1", "B.test/1", "a.test/2", "c.test/1", "b.test/2", "a.test/3"];
     let l = log.clone();
-    let out = tauri::async_runtime::block_on(polite_map(
+    let out = crate::rt::block_on(polite_map(
         &items,
         |i: &&str| {
             let l = l.clone();
@@ -133,7 +133,7 @@ fn polite_map_stops_and_skips_the_rest() {
     let ran = Arc::new(Mutex::new(0usize));
     let r = ran.clone();
     let items: Vec<u32> = (0..5).collect();
-    let out = tauri::async_runtime::block_on(polite_map(
+    let out = crate::rt::block_on(polite_map(
         &items,
         |i: &u32| {
             *r.lock().unwrap() += 1;
@@ -144,7 +144,7 @@ fn polite_map_stops_and_skips_the_rest() {
     ));
     assert_eq!(out, vec![PoliteResult::Ok(0), PoliteResult::Ok(10), PoliteResult::Skipped, PoliteResult::Skipped, PoliteResult::Skipped]);
     // No items: nothing runs.
-    let none: Vec<PoliteResult<u32>> = tauri::async_runtime::block_on(polite_map(&Vec::<u32>::new(), |_: &u32| async { Ok(1) }, PoliteOptions { concurrency: 3, key_of: |_: &u32| String::new(), gap_ms: 0, sleep: None, should_stop: || false }));
+    let none: Vec<PoliteResult<u32>> = crate::rt::block_on(polite_map(&Vec::<u32>::new(), |_: &u32| async { Ok(1) }, PoliteOptions { concurrency: 3, key_of: |_: &u32| String::new(), gap_ms: 0, sleep: None, should_stop: || false }));
     assert!(none.is_empty());
 }
 
@@ -196,7 +196,7 @@ fn models_place_titles_and_read_initiatives() {
     ] });
     let m = FakeModels { llm: Some(answer), asked: Mutex::new(vec![]) };
     let posts = vec![post("Kitchen wizard", Some("Leeds"), Some(KITCHEN)), post("Software Engineer", Some("Leeds"), None)];
-    let out = tauri::async_runtime::block_on(extract_job_needs(&posts, Some((&m, NeedsSteps { e5: true, qwen: true })), &|| false, None)).unwrap();
+    let out = crate::rt::block_on(extract_job_needs(&posts, Some((&m, NeedsSteps { e5: true, qwen: true })), &|| false, None)).unwrap();
     assert_eq!(out[0].department, Some(Quoted { value: "operations".into(), quote: "Kitchen wizard".into(), method: "e5".into() }));
     assert_eq!(out[1].department.as_ref().map(|d| (d.value.as_str(), d.method.as_str())), Some(("engineering", "rules")));
     let qwen: Vec<&Initiative> = out[0].initiatives.iter().filter(|i| i.method == "qwen").collect();
@@ -207,7 +207,7 @@ fn models_place_titles_and_read_initiatives() {
     assert!(m.asked.lock().unwrap().contains(&"query: Kitchen wizard".to_string()));
     assert_eq!(m.asked.lock().unwrap().len(), labelled_titles().len() + 1);
     // Steps off: the rules only.
-    let out = tauri::async_runtime::block_on(extract_job_needs(&posts, Some((&m, NeedsSteps::default())), &|| false, None)).unwrap();
+    let out = crate::rt::block_on(extract_job_needs(&posts, Some((&m, NeedsSteps::default())), &|| false, None)).unwrap();
     assert!(out[0].department.as_ref().is_none_or(|d| d.method == "rules"));
     assert!(out[0].initiatives.iter().all(|i| i.method == "rules"));
     assert!(labelled_titles().len() > 2_500);
@@ -218,7 +218,7 @@ fn models_place_titles_and_read_initiatives() {
 #[test]
 fn needs_are_written_reused_and_queued() {
     let Some(kit) = Kit::start() else { return };
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         let (ws, _user) = workspace(&kit, "needs").await;
         let co = kit.owner("insert into public.companies (workspace_id, name, website, domain) values ($1::uuid, 'Acme', 'https://acme.test', 'acme.test') returning id::text", &[json!(ws)]).await[0]["id"].as_str().unwrap().to_string();
         let t = NeedsTarget { workspace_id: ws.clone(), company_id: co.clone(), website: Some("https://acme.test".into()), domain: Some("acme.test".into()), name: None };

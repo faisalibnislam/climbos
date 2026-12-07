@@ -3,10 +3,12 @@ import { Suspense } from "react";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { Pill, PageBody, Section, Stat, StatGrid } from "@/components/ui";
+import { CopyValue } from "@/components/ui/copy-value";
 import { must, mustRows } from "@/lib/must";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
 import { formatDate } from "@/lib/format";
+import { engineApi } from "@/desktop/data/engine";
 import { PageHeader, PageSkeleton } from "../../page-header";
 import { CommissionForm, LinkForm } from "./forms";
 import { COMMISSION_LABEL, KIND_LABEL, STAGE_LABEL, label } from "../labels";
@@ -15,8 +17,11 @@ export const metadata: Metadata = { title: "Partner" };
 
 type Props = {
   params: Promise<{ slug: string; id: string }>;
-  /** False in the Mac app: its address is this Mac's, so a link built from it opens nowhere for anyone else. */
-  publicLinks?: boolean;
+  /**
+   * The Mac app's window address is this Mac's, so links there go through the team's relay instead: "relay" reads its
+   * public address from the engine (POST /__climbos/pages/info; the relay's /l/<code> redirects and counts, G35).
+   */
+  publicLinks?: boolean | "relay";
 };
 
 export default function PartnerPage({ params, publicLinks = true }: Props) {
@@ -52,7 +57,10 @@ async function PartnerContent({ params, publicLinks }: Required<Props>) {
   const links = mustRows(linksRes, "tracked links");
   const ledger = mustRows(ledgerRes, "the commission ledger");
   const t = (must(totalsRes, "partner totals", []) as Totals[]).find((x) => x.partner_id === id);
-  const origin = `${h.get("x-forwarded-proto") ?? "https"}://${h.get("host")}`;
+  // In the Mac app: the relay's address, or none when this Mac isn't connected to climbOS cloud.
+  const relay = publicLinks === "relay" ? await engineApi<{ relayUrl: string; team: boolean }>("/__climbos/pages/info", {}).catch(() => null) : null;
+  const origin = publicLinks === "relay" ? (relay?.team && /^https:\/\//.test(relay.relayUrl) ? relay.relayUrl : null) : `${h.get("x-forwarded-proto") ?? "https"}://${h.get("host")}`;
+  const showLinks = Boolean(publicLinks && origin);
   const canEdit = ws.role !== "viewer";
 
   return (
@@ -75,16 +83,14 @@ async function PartnerContent({ params, publicLinks }: Required<Props>) {
             card
             flush
             title="Tracked links"
-            description={publicLinks ? "Each link counts its clicks." : "Links can't be shared yet: climbOS needs a public address to count their clicks."}
+            description={showLinks ? "Each link counts its clicks." : "Links can't be shared yet: climbOS needs a public address (climbOS cloud) to count their clicks."}
           >
             <ul className="flex flex-col border-t border-line">
               {links.map((l) => (
                 <li key={l.id} className="flex items-center gap-3 border-b border-line px-4 py-3 last:border-0">
                   <div className="flex min-w-0 flex-1 flex-col">
-                    {publicLinks ? (
-                      <p className="truncate font-mono text-code">
-                        {origin}/l/{l.code}
-                      </p>
+                    {showLinks ? (
+                      <CopyValue value={`${origin}/l/${l.code}`} label="link" className="font-mono text-code" />
                     ) : null}
                     <p className="truncate text-meta text-fg-2">
                       Opens {l.destination.replace(/^https?:\/\//, "")}

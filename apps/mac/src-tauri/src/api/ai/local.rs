@@ -53,9 +53,14 @@ pub fn set_local_ai(port: Option<Arc<dyn LocalAi>>) {
     *REGISTERED.write().unwrap_or_else(|e| e.into_inner()) = port;
 }
 
-/// The registered port, else native-models' manager once it runs (local_models.rs).
+/// The registered port, else native-models' manager once it runs (local_models.rs). The headless engine has no
+/// local models: only a registered port (none), so its AI runs go to the cloud or are left for a Mac.
 pub fn local_ai() -> Option<Arc<dyn LocalAi>> {
-    REGISTERED.read().unwrap_or_else(|e| e.into_inner()).clone().or_else(super::local_models::app_port)
+    let registered = REGISTERED.read().unwrap_or_else(|e| e.into_inner()).clone();
+    #[cfg(feature = "app")]
+    return registered.or_else(super::local_models::app_port);
+    #[cfg(not(feature = "app"))]
+    registered
 }
 
 /// Every string in an answer, in order (keys skipped).

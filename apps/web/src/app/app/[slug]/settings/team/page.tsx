@@ -28,7 +28,7 @@ const ROLE_TONE = { owner: "good", admin: "info", member: "neutral" } as const;
 /** What each role can do, in the owner's words (decision 2026-11-30). */
 const ROLES: { role: TeamRole; can: string }[] = [
   // The Mac app can't hand ownership over yet (its sign-in service doesn't support it).
-  { role: "owner", can: CLIMBOS_LOCAL ? "Everything. There is one Owner." : "Everything, including handing ownership to someone else. There is one Owner." },
+  { role: "owner", can: "Everything, including handing ownership to someone else. There is one Owner." },
   {
     role: "admin",
     can: "Everything else: approves what goes out or spends money, adds and removes people, creates workspaces, and uses Admin (directory, Macs, keys, settings). Can't change the Owner.",

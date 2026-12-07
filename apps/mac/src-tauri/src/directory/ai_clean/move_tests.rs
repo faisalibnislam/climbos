@@ -31,7 +31,7 @@ fn count(e: &Env, sql: &str) -> i64 {
 
 /// A count on the owner's connection (team sync's tables belong to the owner).
 fn owner_count(c: &tokio_postgres::Client, sql: &str) -> i64 {
-    tauri::async_runtime::block_on(crate::sync::store::query_one(c, sql, &[])).unwrap().map(|r| crate::sync::store::int(&r, "n")).unwrap_or(0)
+    crate::rt::block_on(crate::sync::store::query_one(c, sql, &[])).unwrap().map(|r| crate::sync::store::int(&r, "n")).unwrap_or(0)
 }
 
 fn machine_in_pg(e: &Env) -> i64 {
@@ -57,13 +57,13 @@ fn moving_the_clean_ups_values_out_of_postgres() {
     let Some((e, _g)) = env("aiclean-move") else { return };
     // Team sync on this Mac, as climbOS installs it at start (as the owner).
     let owner = e.db.cluster.owner_target();
-    let client = tauri::async_runtime::block_on(async {
+    let client = crate::rt::block_on(async {
         let (c, conn) = owner.config("aiclean-move-test").connect(tokio_postgres::NoTls).await.unwrap();
-        tauri::async_runtime::spawn(conn);
+        crate::rt::spawn(conn);
         install(&c, "mac-a").await.unwrap();
         c
     });
-    let vector = || tauri::async_runtime::block_on(my_vector(&client)).unwrap();
+    let vector = || crate::rt::block_on(my_vector(&client)).unwrap();
     // What 1.2.06 left: every value the pass worked on as a synced row (each write also a sync change and version).
     e.pg(
         &format!(
@@ -190,7 +190,7 @@ fn moving_the_clean_ups_values_out_of_postgres() {
         cols: None,
         prev: None,
     };
-    tauri::async_runtime::block_on(apply_changes(&client, &[change])).unwrap();
+    crate::rt::block_on(apply_changes(&client, &[change])).unwrap();
     assert_eq!(machine_in_pg(&e), 1);
     let id = queue_ai_clean_move(&e.db.pg, false).unwrap().expect("a move job");
     run_job(&e, &id, false).unwrap();

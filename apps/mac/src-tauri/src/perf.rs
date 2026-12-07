@@ -12,14 +12,20 @@
 //!   line `!js <script>` runs the script in the page instead of navigating
 //!   (scripts/click-through.mjs signs out this way, as the account menu does).
 
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::OnceLock;
+use std::time::Instant;
+#[cfg(feature = "app")]
+use std::sync::atomic::{AtomicBool, Ordering};
+#[cfg(feature = "app")]
 use std::thread;
-use std::time::{Duration, Instant};
+#[cfg(feature = "app")]
+use std::time::Duration;
 
+#[cfg(feature = "app")]
 use tauri::{Manager, Url};
 
 static START: OnceLock<Instant> = OnceLock::new();
+#[cfg(feature = "app")]
 static TOUR: AtomicBool = AtomicBool::new(false);
 
 fn on() -> bool {
@@ -30,6 +36,7 @@ fn elapsed_ms() -> u128 {
     START.get().map_or(0, |t| t.elapsed().as_millis())
 }
 
+#[cfg(feature = "app")]
 /// Called first thing in `run()`.
 pub fn started() {
     let _ = START.set(Instant::now());
@@ -41,11 +48,13 @@ pub fn mark(name: &str) {
     }
 }
 
+#[cfg(feature = "app")]
 /// The interface rather than the launch page: the bundle on the app's scheme (app_scheme.rs).
 fn is_interface(url: &Url) -> bool {
     url.scheme() == crate::app_scheme::SCHEME
 }
 
+#[cfg(feature = "app")]
 /// The tour file: the pause and the paths (an empty or missing file: none).
 fn read_tour(file: &str) -> (u64, Vec<String>) {
     let text = std::fs::read_to_string(file).unwrap_or_default();
@@ -54,6 +63,7 @@ fn read_tour(file: &str) -> (u64, Vec<String>) {
     (pause, lines.filter(|l| l.starts_with('/') || l.starts_with("!js ")).map(str::to_string).collect())
 }
 
+#[cfg(feature = "app")]
 pub fn page_loaded(webview: &tauri::Webview, url: &Url) {
     if !on() {
         return;

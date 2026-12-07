@@ -21,6 +21,10 @@ export type MacStatus = {
   name: string;
   thisMac: boolean;
   isSender: boolean;
+  /** "cloud": the headless climbOS engine (Fly.io) that sends only while no Mac does. Older Macs leave it out. */
+  kind?: "mac" | "cloud";
+  /** Holds the team's sending lease right now (sends scheduled work). */
+  sending?: boolean;
   nearby: boolean;
   lastContactAt: number | null;
   via: "this_mac" | "network" | "cloud" | null;
@@ -211,6 +215,10 @@ export function headline(s: SyncCenterStatus, now: number): { title: string; sub
 /** Another Mac, in one line: "Nearby", "Seen 3 min ago through the cloud", "Paused until 3:00 PM". */
 export function macLine(m: MacStatus, now: number): string {
   if (m.thisMac) return "This Mac";
+  if (m.kind === "cloud") {
+    if (m.lastContactAt === null) return "Cloud device · not seen yet";
+    return `Cloud device · seen ${ago(now - m.lastContactAt)}`;
+  }
   if (m.paused) return `Paused ${pausedUntil(m.paused, now)}`;
   if (m.nearby) return "On this network now";
   if (m.lastContactAt === null) return "Not seen yet";

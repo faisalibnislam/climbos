@@ -21,7 +21,7 @@ use super::{install_data_sql, tasks, DataEnv, HOUSEKEEPING_CRON};
 use crate::api::{ApiError, Ctx, RpcCall, Router};
 
 /// The kinds the Rust job runner runs for Admin › Data.
-pub const KINDS: [&str; 15] = [
+pub const KINDS: [&str; 16] = [
     "data_reimport",
     "data_reclean",
     "data_trash",
@@ -37,10 +37,11 @@ pub const KINDS: [&str; 15] = [
     "data_licence_remove",
     "data_retention",
     "data_housekeeping",
+    "data_cloud_backup",
 ];
 
 pub fn register(r: &mut Router) {
-    for name in NAMES.into_iter().chain(super::rollback::NAMES) {
+    for name in NAMES.into_iter().chain(super::rollback::NAMES).chain(super::cloud_backup::NAMES) {
         r.rpc(name, move |c: RpcCall| async move { answer(name, c).await });
     }
     for kind in KINDS {
@@ -84,6 +85,12 @@ pub async fn env_for(ctx: &Arc<Ctx>) -> Result<Arc<DataEnv>, Fail> {
         }));
         env.may_run_background = Some(Arc::new(|| Box::pin(async { tokio::task::spawn_blocking(idle_reason).await.ok().flatten() })));
         env.hold_background = Some(Arc::new(|on: bool| Box::pin(hold_background(on))));
+        // Cloud copies of backups go through the team's relay with the team's current key (cloud_backup.rs).
+        env.cloud = Some(super::cloud_backup::CloudDeps {
+            team: Arc::new(|| crate::runtime::get().and_then(|r| r.team())),
+            relay_url: Arc::new(|| crate::runtime::get().map(|r| r.relay_url()).unwrap_or_default()),
+            power_wait: Arc::new(super::cloud_backup::power_wait_now),
+        });
     }
     install_data_sql(&env.pg).await?;
     let env = Arc::new(env);
@@ -130,6 +137,9 @@ async fn answer(name: &str, c: RpcCall) -> Result<Option<Value>, ApiError> {
     if super::rollback::NAMES.contains(&name) {
         return super::rollback::call(&env, name, Value::Object(c.args), &caller).await.map(Some).map_err(api_error);
     }
+    if super::cloud_backup::NAMES.contains(&name) {
+        return super::cloud_backup::call(&env, name, Value::Object(c.args), &caller).await.map(Some).map_err(api_error);
+    }
     call(&env, name, Value::Object(c.args), &caller).await.map(Some).map_err(api_error)
 }
 
@@ -144,7 +154,7 @@ pub async fn run_with(env: &Arc<DataEnv>, kind: &str, payload: &Value, attempts:
     let flag = Arc::new(AtomicBool::new(abort.is_aborted()));
     let watch = {
         let (a, j) = (flag.clone(), abort.clone());
-        tauri::async_runtime::spawn(async move {
+        crate::rt::spawn(async move {
             j.aborted().await;
             a.store(true, Ordering::SeqCst);
         })

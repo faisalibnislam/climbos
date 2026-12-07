@@ -84,7 +84,7 @@ async fn connection(kit: &Kit, ws: &str, provider: &str, settings: Value, secret
 #[test]
 fn shopify_sync_writes_facts_and_renews_an_expiring_token() {
     let Some(kit) = Kit::start() else { return };
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         let (ws, user) = workspace(&kit, "store-sync").await;
         owner_of(&kit, &user).await;
         let now = chrono::DateTime::parse_from_rfc3339("2026-12-01T12:00:00Z").unwrap().timestamp_millis() as f64;
@@ -136,7 +136,7 @@ fn shopify_sync_writes_facts_and_renews_an_expiring_token() {
 #[test]
 fn stripe_segments_and_a_refused_key() {
     let Some(kit) = Kit::start() else { return };
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         let (ws, user) = workspace(&kit, "store-seg").await;
         owner_of(&kit, &user).await;
         let now = chrono::DateTime::parse_from_rfc3339("2026-12-01T12:00:00Z").unwrap().timestamp_millis() as f64;

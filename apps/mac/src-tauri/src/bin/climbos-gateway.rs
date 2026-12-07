@@ -33,7 +33,7 @@ fn main() {
         user: arg("--user").unwrap_or_else(|| "climbos_app".into()),
     };
     let data = PathBuf::from(arg("--data").expect("--data"));
-    let g = tauri::async_runtime::block_on(async {
+    let g = crate::rt::block_on(async {
         let svc = db::open_standalone(None, target, 8).await.expect("database");
         Gateway::open(svc, Options { data, restrict_sessions: false }).await.expect("gateway")
     });
@@ -49,7 +49,7 @@ fn main() {
         let Ok(req) = serde_json::from_str::<Value>(&line) else { continue };
         let id = req.get("id").cloned().unwrap_or(Value::Null);
         if req.get("command").and_then(Value::as_str) == Some("reload_schema") {
-            let ok = tauri::async_runtime::block_on(g.reload_schema()).is_ok();
+            let ok = crate::rt::block_on(g.reload_schema()).is_ok();
             say(json!({ "id": id, "ok": ok }));
             continue;
         }
@@ -71,7 +71,7 @@ fn main() {
             body,
         };
         let t = Instant::now();
-        let out = tauri::async_runtime::block_on(g.handle(gw, caller));
+        let out = crate::rt::block_on(g.handle(gw, caller));
         let ms = t.elapsed().as_secs_f64() * 1000.0;
         let headers: serde_json::Map<String, Value> = out.headers.iter().map(|(k, v)| (k.clone(), Value::String(v.clone()))).collect();
         say(json!({ "id": id, "status": out.status, "headers": headers, "body": b64.encode(&out.body), "ms": ms }));

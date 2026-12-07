@@ -15,8 +15,11 @@ export type CampaignSettings = {
   stop_company_on_reply?: boolean;
   /** Gmail to Google-hosted recipients, Outlook to Microsoft-hosted, when possible. */
   provider_matching?: boolean;
+  /** Ignored: emails are always plain text (open tracking was removed for good, docs/gaps-2026-12.md G10). */
   text_only?: boolean;
+  /** Ignored, as above. Kept so campaigns saved with it still validate. */
   track_opens?: boolean;
+  /** Links go through the team's signed click redirect. */
   track_clicks?: boolean;
   /** Send to addresses the check called risky (catch-all and the like). Invalid ones never. */
   allow_risky?: boolean;
@@ -34,8 +37,6 @@ export type ResolvedSettings = {
   stopOnAutoReply: boolean;
   stopCompanyOnReply: boolean;
   providerMatching: boolean;
-  textOnly: boolean;
-  trackOpens: boolean;
   trackClicks: boolean;
   allowRisky: boolean;
   allowCatchAll: boolean;
@@ -43,12 +44,10 @@ export type ResolvedSettings = {
   subsequences: Subsequence[];
 };
 
-/** Defaults: weekdays 9:00 to 17:00 in the recipient's time zone when known, open tracking off. */
+/** Defaults: weekdays 9:00 to 17:00 in the recipient's time zone when known, click tracking off. */
 export function resolveSettings(s: CampaignSettings | null | undefined, fallbackTimeZone: string | null): ResolvedSettings {
   const v = s ?? {};
   const sched = v.schedule ?? {};
-  // Tracking needs HTML, so text-only wins when both are asked for.
-  const textOnly = v.text_only ?? !(v.track_opens || v.track_clicks);
   return {
     window: {
       days: sched.days?.length ? [...sched.days] : [1, 2, 3, 4, 5],
@@ -62,8 +61,6 @@ export function resolveSettings(s: CampaignSettings | null | undefined, fallback
     stopOnAutoReply: v.stop_on_auto_reply ?? false,
     stopCompanyOnReply: v.stop_company_on_reply ?? true,
     providerMatching: v.provider_matching ?? true,
-    textOnly,
-    trackOpens: !textOnly && (v.track_opens ?? false),
     trackClicks: v.track_clicks ?? false,
     allowRisky: v.allow_risky ?? false,
     allowCatchAll: v.allow_catch_all ?? v.allow_risky ?? false,

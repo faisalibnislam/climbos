@@ -304,6 +304,41 @@ pub fn blocklist_result(list: &Value, target: &str, mailbox: Option<&str>, answe
     })
 }
 
+/// Who a domain's blocklist results count against: `(true if a domain list lists it, the mailboxes whose own mail
+/// server an IP list lists)`.
+pub fn listed_for_mailboxes(results: &[Value]) -> (bool, Vec<String>) {
+    let listed = |b: &&Value| b["result"] == json!("listed");
+    let domain = results.iter().filter(listed).any(|b| b["mailbox"].is_null());
+    let mut servers: Vec<String> = results.iter().filter(listed).filter_map(|b| b["mailbox"].as_str().map(String::from)).collect();
+    servers.sort();
+    servers.dedup();
+    (domain, servers)
+}
+
+// ---------------------------------------------------------------- tracking CNAME (gap G10)
+
+/// Where a team's tracking subdomain must point: `OUTREACH_TRACKING_CNAME`, else the team relay's host
+/// (sync.climbos.app), which answers tracked links.
+pub fn tracking_cname_target(ctx: &TaskCtx) -> Option<String> {
+    if let Some(t) = ctx.env.get("OUTREACH_TRACKING_CNAME").map(|t| t.trim().to_lowercase()).filter(|t| !t.is_empty()) {
+        return Some(t);
+    }
+    let relay = crate::runtime::get()?.relay_url();
+    url::Url::parse(&relay).ok().filter(|u| u.scheme() == "https").and_then(|u| u.host_str().map(str::to_lowercase))
+}
+
+/// Whether `https://<host>/health` is the relay answering (the relay's `{ "ok": true }`).
+async fn tracking_host_answers(ctx: &TaskCtx, host: &str) -> bool {
+    if !is_domain(host) {
+        return false;
+    }
+    let req = crate::tasks::http::HttpRequest { method: "GET".into(), url: format!("https://{host}/health"), timeout_ms: 10_000, ..Default::default() };
+    match ctx.http.send(req).await {
+        Ok(res) if res.ok() => res.json().is_some_and(|j| j["ok"] == json!(true)),
+        _ => false,
+    }
+}
+
 // ---------------------------------------------------------------- a workspace's domains
 
 /// `checkWorkspaceDomains`: every check for one workspace's sending domains; owners hear about new failures.
@@ -341,12 +376,28 @@ pub async fn check_workspace_domains(ctx: &TaskCtx, r: &dyn Resolver, ws: &str, 
         let providers: Vec<String> = dm["providers"].as_array().map(|a| a.iter().filter_map(|p| p.as_str().map(String::from)).collect()).unwrap_or_default();
         let ours: Vec<String> = providers.iter().filter(|p| *p == "gmail" || *p == "outlook").cloned().collect();
         let tracking_host = text(dm, "tracking_host");
-        let target = ctx.env.get("OUTREACH_TRACKING_CNAME");
+        let target = tracking_cname_target(ctx);
         let tracking = match (&tracking_host, &target) {
             (Some(h), Some(t)) if !h.is_empty() => Some((h.as_str(), t.as_str())),
             _ => None,
         };
-        let checks = check_domain(r, &domain, &ours, tracking).await;
+        let mut checks = check_domain(r, &domain, &ours, tracking).await;
+        // A CNAME alone isn't enough: links only work once the relay answers on that host over https (its
+        // certificate is set up on the relay's side). Until then the check warns and links use the relay itself.
+        if let Some(host) = tracking_host.as_deref().filter(|h| !h.is_empty()) {
+            if let Some(c) = checks.iter_mut().find(|c| c["key"] == json!("tracking") && c["status"] == json!("pass")) {
+                if !tracking_host_answers(ctx, host).await {
+                    *c = check(
+                        "tracking",
+                        "Tracking domain",
+                        "warn",
+                        &format!("{host} points to climbOS but doesn't answer over https yet."),
+                        Some("Links use climbOS's own address until it does. This usually takes up to a day after the record is added."),
+                        None,
+                    );
+                }
+            }
+        }
         let summary: Map<String, Value> = checks.iter().map(|c| (c["key"].as_str().unwrap_or("").to_string(), c["status"].clone())).collect();
         // Domain lists for the sending domain (and its tracking host). Google and Microsoft send from shared servers,
         // so IP lists are asked only about a mailbox's own mail server where climbOS knows it (an SMTP host).
@@ -385,6 +436,8 @@ pub async fn check_workspace_domains(ctx: &TaskCtx, r: &dyn Resolver, ws: &str, 
             }
         }
         let listed = blocklists.iter().any(|b| b["result"] == json!("listed"));
+        // A listed domain counts against every mailbox on it; a listed mail server only against the mailboxes using it.
+        let (domain_listed, server_listed) = listed_for_mailboxes(&blocklists);
         let previous = &dm["previous"];
         let newly: Vec<&Value> = checks.iter().filter(|c| c["status"] == json!("fail") && previous[c["key"].as_str().unwrap_or("")] != json!("fail")).collect();
         let mut tx = ctx.db.as_service().await?;
@@ -397,7 +450,11 @@ pub async fn check_workspace_domains(ctx: &TaskCtx, r: &dyn Resolver, ws: &str, 
             &[json!(ws), json!(domain), json!(providers), json!(Value::Array(checks.clone()).to_string()), json!(Value::Object(summary.clone()).to_string()), json!(Value::Array(blocklists).to_string()), json!(now_iso), json!(summary.get("tracking") == Some(&json!("pass")))],
         )
         .await?;
-        tx.query("update public.outreach_mailboxes set health = health || jsonb_build_object('blocklisted', $3::boolean) where workspace_id = $1 and split_part(address, '@', 2) = $2", &[json!(ws), json!(domain), json!(listed)]).await?;
+        tx.query(
+            "update public.outreach_mailboxes set health = health || jsonb_build_object('blocklisted', $3::boolean or address = any ($4::text[])) where workspace_id = $1 and split_part(address, '@', 2) = $2",
+            &[json!(ws), json!(domain), json!(domain_listed), json!(server_listed)],
+        )
+        .await?;
         let was_listed = previous.get("listed").is_some_and(|v| !matches!(v, Value::Null | Value::Bool(false)));
         if !newly.is_empty() || (listed && !was_listed) {
             failing += 1;
@@ -624,7 +681,7 @@ pub(crate) mod tests {
             let r = FakeResolver(i["records"].clone());
             let providers: Vec<String> = i["providers"].as_array().unwrap().iter().map(|p| p.as_str().unwrap().to_string()).collect();
             let tracking = i["tracking"].as_object().map(|t| (t["host"].as_str().unwrap(), t["target"].as_str().unwrap()));
-            let got = tauri::async_runtime::block_on(check_domain(&r, i["domain"].as_str().unwrap(), &providers, tracking));
+            let got = crate::rt::block_on(check_domain(&r, i["domain"].as_str().unwrap(), &providers, tracking));
             assert_eq!(Value::Array(got), c["out"], "checkDomain {}", i);
         }
         for c in f["blocklistQuery"].as_array().unwrap() {
@@ -640,7 +697,7 @@ pub(crate) mod tests {
     #[test]
     fn checks_a_workspaces_domains_and_tells_owners_once() {
         let Some(kit) = Kit::start() else { return };
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             let (ws, _) = workspace(&kit, "domains").await;
             kit.owner("insert into public.outreach_mailboxes (workspace_id, provider, address, status) values ($1::uuid, 'gmail', 'ada@acme.test', 'paused')", &[json!(ws)]).await;
             kit.owner("insert into public.platform_settings (key, value) values ('outreach_dnsbl_lists', $1::jsonb) on conflict (key) do update set value = excluded.value", &[json!(json!([{ "id": "test_dbl", "name": "Test DBL", "kind": "domain", "zone": "dbl.example.test", "enabled": true, "terms_url": "https://x.test" }]).to_string())]).await;
@@ -684,16 +741,22 @@ pub(crate) mod tests {
         assert_eq!(public_ipv4s(&a(&["192.168.1.4", "10.1.1.1", "127.0.0.1", "100.64.0.1", "203.0.113.9", "198.51.100.3", "93.184.215.14", "93.184.215.14", "nope"])), a(&["93.184.215.14"]));
         let res = blocklist_result(&nordspam_bl, "93.184.215.14", Some("ada@acme.test"), Some(&a(&["127.0.0.2"])));
         assert_eq!(res, json!({ "id": "nordspam_bl", "name": "NordSpam", "kind": "ip", "target": "93.184.215.14", "mailbox": "ada@acme.test", "result": "listed", "removal_url": null }));
+        // A listed mail server counts only against its own mailboxes; a listed domain against all of them.
+        let clear_domain = blocklist_result(&nordspam_dbl, "acme.test", None, None);
+        assert_eq!(listed_for_mailboxes(&[res.clone(), clear_domain.clone(), res.clone()]), (false, vec!["ada@acme.test".to_string()]));
+        let listed_domain = blocklist_result(&nordspam_dbl, "acme.test", None, Some(&a(&["127.0.0.2"])));
+        assert_eq!(listed_for_mailboxes(&[listed_domain, clear_domain]), (true, vec![]));
     }
 
     #[test]
     fn a_mailboxs_own_mail_server_is_checked_on_ip_lists() {
         let Some(kit) = Kit::start() else { return };
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             let (ws, _) = workspace(&kit, "domains-ip").await;
             let pool = uuid::Uuid::new_v4().to_string();
             kit.owner("insert into public.outreach_pool_mailboxes (id, provider, address, status, smtp_host) values ($1::uuid, 'gmail', 'bo@ipco.test', 'active', 'mail.ipco.test')", &[json!(pool)]).await;
             kit.owner("insert into public.outreach_mailboxes (workspace_id, provider, address, status, pool_mailbox_id) values ($1::uuid, 'gmail', 'bo@ipco.test', 'paused', $2::uuid)", &[json!(ws), json!(pool)]).await;
+            kit.owner("insert into public.outreach_mailboxes (workspace_id, provider, address, status) values ($1::uuid, 'gmail', 'cy@ipco.test', 'paused')", &[json!(ws)]).await;
             kit.owner("insert into public.platform_settings (key, value) values ('outreach_dnsbl_lists', $1::jsonb) on conflict (key) do update set value = excluded.value", &[json!(json!([{ "id": "test_bl", "name": "Test BL", "kind": "ip", "zone": "bl.example.test", "enabled": true, "terms_url": "https://x.test" }, { "id": "test_off", "name": "Off", "kind": "ip", "zone": "off.example.test", "enabled": false, "terms_url": "https://x.test" }]).to_string())]).await;
             let r = FakeResolver(json!({
                 "a": { "mail.ipco.test": ["93.184.215.14", "10.0.0.5"], "14.215.184.93.bl.example.test": ["127.0.0.2"] },
@@ -702,15 +765,16 @@ pub(crate) mod tests {
             check_workspace_domains(&ctx, &r, &ws, 1_796_137_200_000).await.unwrap();
             let d = kit.owner("select blocklists from public.outreach_domains where workspace_id = $1::uuid", &[json!(ws)]).await;
             assert_eq!(d[0]["blocklists"], json!([{ "id": "test_bl", "name": "Test BL", "kind": "ip", "target": "93.184.215.14", "mailbox": "bo@ipco.test", "result": "listed", "removal_url": null }]));
-            let h = kit.owner("select health->>'blocklisted' as b from public.outreach_mailboxes where workspace_id = $1::uuid", &[json!(ws)]).await;
-            assert_eq!(h[0]["b"], json!("true"));
+            // Only the mailbox on the listed mail server counts as blocklisted.
+            let h = kit.owner("select address, health->>'blocklisted' as b from public.outreach_mailboxes where workspace_id = $1::uuid order by address", &[json!(ws)]).await;
+            assert_eq!(h, vec![json!({ "address": "bo@ipco.test", "b": "true" }), json!({ "address": "cy@ipco.test", "b": "false" })]);
         });
     }
 
     #[test]
     fn the_domain_check_request_reports_its_result() {
         let Some(kit) = Kit::start() else { return };
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             let (ws, uid) = workspace(&kit, "domain-request").await;
             // No sending mailboxes yet: nothing to check, and the request says so.
             let (id, payload) = crate::tasks::request::testing::queue(&kit, &ws, &uid, "outreach_domain_check", json!({})).await;
@@ -724,7 +788,7 @@ pub(crate) mod tests {
     #[test]
     fn the_pool_check_signs_in_without_sending() {
         let Some(kit) = Kit::start() else { return };
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(async {
             // No saved password, and one sealed on another key: both reported, nothing connected.
             let other = crate::api::secrets::seal("pw", &[9; 32], None).unwrap();
             kit.owner("insert into public.outreach_pool_mailboxes (provider, address, status, password_ciphertext) values ('gmail', 'a@pool.test', 'active', null), ('gmail', 'b@pool.test', 'active', $1)", &[json!(other)]).await;

@@ -66,7 +66,7 @@ pub fn connect(dir: &Arc<LocalDirectory>) {
 // ------------------------------------------------------------------------------------------------ the AI clean-up
 
 fn block_on<F: std::future::Future>(f: F) -> F::Output {
-    tauri::async_runtime::block_on(f)
+    crate::rt::block_on(f)
 }
 
 /// `name@revision` (7 characters), as service.ts cleanModels' `ver`.

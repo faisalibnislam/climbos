@@ -10,6 +10,7 @@
 //!
 //! Since 1.5.00 this is the only runtime (the background window and its TypeScript are gone).
 
+#[cfg(feature = "app")]
 pub mod launch;
 pub mod routes;
 
@@ -33,6 +34,8 @@ use crate::sync::cloud::{CloudRelay, DEFAULT_RELAY};
 use crate::sync::controller::{now_ms, RoundFn, SyncController, SyncState};
 use crate::sync::crypto::{self, Team};
 use crate::sync::lan::{Lan, LanOptions, Mdns};
+use crate::sync::rotation::{self, DeviceKeys, Rotation, Verdict};
+use crate::sync::wipe;
 use crate::sync::store::{self, p};
 
 /// Which runtime holds team sync and sign-in: always "rust" since 1.5.00 (kept for the status the launch screen and
@@ -70,7 +73,21 @@ pub struct Config {
     pub window_event: Arc<dyn Fn(&str) + Send + Sync>,
     /// A macOS notification: (title, body, link).
     pub notify: Option<center::NotifyFn>,
+    /// The cloud device (the headless engine, engine.rs): no person signs in here, it is never the chosen sending Mac,
+    /// and it takes the sending lease only while no Mac holds it (the relay's standby rule), giving it back as soon as
+    /// the chosen Mac asks again.
+    pub standby: bool,
+    /// Heard when this device starts (true) or stops (false) holding the sending lease.
+    pub on_lease: Option<Arc<dyn Fn(bool) + Send + Sync>>,
 }
+
+/// How long a granted sending lease lasts at the relay unless renewed (renewed every [`LEASE_EVERY`]).
+pub const LEASE_TTL_MS: u64 = 60_000;
+/// How often the lease is asked for or renewed.
+pub const LEASE_EVERY: Duration = Duration::from_secs(20);
+/// The cloud device asks for the lease only with the team's latest changes: a sync round with the relay that worked
+/// within this long.
+pub const STANDBY_FRESH_MS: u64 = 90_000;
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -102,11 +119,21 @@ pub struct Runtime {
     is_sender: AtomicBool,
     holds_lease: AtomicBool,
     lease_holder: Mutex<Option<String>>,
+    /// When a sync round with the relay last worked (ms; 0: not yet).
+    last_round_ok: std::sync::atomic::AtomicU64,
     account: OnceLock<Option<Arc<AccountCore>>>,
+    /// This Mac's own key pair (sync/rotation.rs); None if it couldn't be made (then this Mac can't be re-keyed).
+    keys: Option<DeviceKeys>,
+    /// A signed removal notice arrived: sync stops, and the team's data is erased at the restart (sync/wipe.rs).
+    removed: AtomicBool,
+    /// When this Mac last asked whether the team's key changed while nobody was signed in, or retried a change of
+    /// key that couldn't reach the relay (ms).
+    last_probe: AtomicI64,
+    last_rotate_try: AtomicI64,
     /// Set once the start-up has finished (the window waits for it).
     started: AtomicBool,
     stopped: AtomicBool,
-    tasks: Mutex<Vec<tauri::async_runtime::JoinHandle<()>>>,
+    tasks: Mutex<Vec<crate::rt::JoinHandle<()>>>,
 }
 
 fn log(area: &str, m: &str) {
@@ -150,7 +177,14 @@ impl Runtime {
         self.controller.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
-    pub fn set_launch(&self, p: LaunchProgress) {
+    pub fn set_launch(&self, mut p: LaunchProgress) {
+        // Removed from the team (G43): the sign-in screen says so until someone signs in to a team again.
+        if p.step == "needs_signin" && p.removed.is_none() {
+            if let Some(n) = wipe::notice(&self.cfg.data_dir) {
+                let (title, detail) = wipe::screen_text(&n);
+                p.removed = Some(json!({ "title": title, "detail": detail, "erased": n.erased, "by": n.by_email }));
+            }
+        }
         *self.launch.lock().unwrap_or_else(|e| e.into_inner()) = p.clone();
         (self.cfg.emit)("launch", serde_json::to_value(p).unwrap_or_default());
     }
@@ -180,8 +214,12 @@ impl Runtime {
         }
     }
 
-    /// Signed in (Google), or a development person with no sign-in.
+    /// Signed in (Google), or a development person with no sign-in. The cloud device has no person: it is in the team
+    /// through its device credentials alone.
     fn signed_in(&self) -> bool {
+        if self.cfg.standby {
+            return true;
+        }
         match self.account() {
             None => true,
             Some(a) => a.identity().is_some(),
@@ -208,6 +246,18 @@ impl Runtime {
 
     async fn add_device(&self, sender: bool) -> Result<(), String> {
         let c = self.db.client().await.map_err(|e| e.message)?;
+        if self.cfg.standby {
+            // The cloud device: kind 'cloud', never the chosen sending Mac (a row already there is corrected).
+            store::execute(
+                &c,
+                "insert into climbos_team.devices (device_id, name, is_sender, kind) values ($1, $2, false, 'cloud')
+                 on conflict (device_id) do update set kind = 'cloud', is_sender = false where climbos_team.devices.kind <> 'cloud' or climbos_team.devices.is_sender",
+                &[p(&self.device_id), p(&self.cfg.device_name)],
+            )
+            .await
+            .map_err(|e| e.message)?;
+            return Ok(());
+        }
         store::execute(&c, "insert into climbos_team.devices (device_id, name, is_sender) values ($1, $2, $3) on conflict (device_id) do nothing", &[p(&self.device_id), p(&self.cfg.device_name), p(sender.to_string())]).await.map_err(|e| e.message)?;
         Ok(())
     }
@@ -223,7 +273,7 @@ impl Runtime {
             return Err("This computer is already in a team.".into());
         }
         self.set_launch(LaunchProgress::with("joining_team", "Joining your team"));
-        let team = Team { team_id: bundle.team_id, team_key: bundle.team_key, connections_key: bundle.connections_key, unsubscribe_secret: bundle.unsubscribe_secret, device_id: self.device_id.clone(), relay_url: bundle.relay_url };
+        let team = Team { team_id: bundle.team_id, team_key: bundle.team_key, connections_key: bundle.connections_key, unsubscribe_secret: bundle.unsubscribe_secret, device_id: self.device_id.clone(), relay_url: bundle.relay_url, key_epoch: bundle.key_epoch, previous_keys: bundle.previous_keys };
         {
             let c = self.db.client().await.map_err(|e| e.message)?;
             store::reset_log(&c).await.map_err(|e| e.message)?;
@@ -244,6 +294,7 @@ impl Runtime {
                 break;
             }
         }
+        wipe::clear_notice(&self.cfg.data_dir);
         self.add_device(false).await
     }
 
@@ -255,6 +306,7 @@ impl Runtime {
         let t = self.new_team();
         self.set_team(t.clone());
         self.add_device(true).await?;
+        wipe::clear_notice(&self.cfg.data_dir);
         Ok(bundle_of(&t, &self.relay_url()))
     }
 
@@ -262,14 +314,176 @@ impl Runtime {
         let c = self.db.client().await.map_err(|e| e.message)?;
         let u = person::link_local_person(&c, self.user().as_ref(), email, name, role).await.map_err(|e| e.message)?;
         self.set_user(Some(u));
+        drop(c);
+        self.publish_keys().await;
         Ok(())
+    }
+
+    // ------------------------------------------------------------ a new team key when someone is removed (G43)
+
+    /// The email of the person signed in here (Google), else the local person's.
+    fn my_email(&self) -> Option<String> {
+        self.account().and_then(|a| a.identity()).map(|i| i.email).or_else(|| self.user().map(|u| u.email)).filter(|e| !e.is_empty())
+    }
+
+    /// This Mac's public keys in the team's table, with its person's email (sync/rotation.rs).
+    async fn publish_keys(&self) {
+        let (Some(team), Some(keys), Some(email)) = (self.team(), self.keys.as_ref(), self.my_email()) else { return };
+        let Ok(c) = self.db.client().await else { return };
+        match rotation::publish(&c, &team.device_id, &email, keys).await {
+            Ok(true) => log("sync", "this Mac's keys are in the team's list"),
+            Ok(false) => {}
+            Err(e) => log("sync", &format!("couldn't publish this Mac's keys: {}", e.message)),
+        }
+    }
+
+    /// Changes the team key after `email` was removed: the new key sealed to everyone else's Macs, the relay's token
+    /// swapped, the record kept for teammates on the local network. If the relay can't be reached it is retried every
+    /// minute (rotation-pending.json) until it works.
+    pub async fn rotate_after_removal(&self, email: &str) -> Result<(), String> {
+        let team = self.team().ok_or("This Mac isn't in a team.")?;
+        let keys = self.keys.as_ref().ok_or("This Mac has no keys of its own, so it can't change the team's key.")?;
+        let me = self.my_email().ok_or("Sign in first.")?;
+        let rows = {
+            let c = self.db.client().await.map_err(|e| e.message)?;
+            rotation::rows(&c).await.map_err(|e| e.message)?
+        };
+        let plan = rotation::plan(&team, keys, &me, &rows, email, now_ms())?;
+        self.last_rotate_try.store(now_ms() as i64, Ordering::SeqCst);
+        match self.cloud.rotate(&team, &plan.new_token_hash, &plan.rotation.to_text(), plan.team.key_epoch).await {
+            Ok(()) => {
+                rotation::remember(&self.cfg.data_dir, &plan.rotation);
+                self.set_team(plan.team.clone());
+                rotation::set_pending(&self.cfg.data_dir, None);
+                log("sync", &format!("the team's key changed (key {}) after {email} was removed; {} other Macs re-keyed, {} of theirs told", plan.team.key_epoch, plan.rotation.rekeys.len().saturating_sub(1), plan.rotation.removed_devices.len()));
+                self.upload_bundle().await;
+                self.retry_sync();
+                Ok(())
+            }
+            Err(e) => {
+                rotation::set_pending(&self.cfg.data_dir, Some(email));
+                // Someone else changed the key first: take theirs, and try again on the next round with it.
+                if let Some(text) = self.cloud.take_rotation() {
+                    self.handle_rotation(&text).await;
+                }
+                log("sync", &format!("the team's key couldn't be changed yet ({e}); trying again in a minute"));
+                Err(e)
+            }
+        }
+    }
+
+    /// The Owner's (or, with a sign-in service from 1.5.11, an Admin's) Mac keeps the service's join bundle on the
+    /// current key, so a Mac that missed the change gets it at its next sign-in.
+    async fn upload_bundle(&self) {
+        let (Some(team), Some(account)) = (self.team(), self.account()) else { return };
+        let Some(id) = account.identity().filter(|i| i.role == "owner" || i.role == "admin") else { return };
+        if let Err(e) = account.service().put_team(&id.session, &bundle_of(&team, &self.relay_url())).await {
+            log("account", &format!("couldn't put the new team key on the sign-in service: {e}"));
+        }
+    }
+
+    /// A change-of-key record from the relay or a teammate: take the new key, erase on a removal, or ignore it.
+    pub async fn handle_rotation(&self, text: &str) {
+        let Some(r) = Rotation::parse(text) else {
+            log("sync", "a change-of-key record that doesn't read; ignored");
+            return;
+        };
+        let (Some(team), Some(keys)) = (self.team(), self.keys.as_ref()) else { return };
+        let trusted = match self.db.client().await {
+            Ok(c) => rotation::signer_trusted(&c, &r).await,
+            Err(_) => false,
+        };
+        match rotation::judge(&team, self.my_email().as_deref(), keys, &r, trusted) {
+            Verdict::Rekeyed(t) => {
+                rotation::remember(&self.cfg.data_dir, &r);
+                self.set_team(t.clone());
+                log("sync", &format!("the team's key changed (key {}, by {}): this Mac has the new one", t.key_epoch, r.by_email));
+                if self.account().and_then(|a| a.identity()).is_some_and(|i| i.role == "owner") {
+                    self.upload_bundle().await;
+                }
+                self.retry_sync();
+            }
+            Verdict::Removed => self.removed_from_team(&r),
+            Verdict::NoCopy => {
+                log("sync", &format!("the team's key changed (key {}) and this Mac has no copy; asking to sign in again", r.epoch));
+                if let Some(a) = self.account() {
+                    a.sign_in_again(REKEY_NOTICE);
+                }
+            }
+            Verdict::Ignore(why) => log("sync", &format!("a change-of-key record ignored: {why}")),
+        }
+    }
+
+    /// A verified removal: sync stops now, and the restart erases the team's data before the database opens.
+    fn removed_from_team(&self, r: &Rotation) {
+        if self.removed.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        let notice = wipe::RemovedNotice { team_id: r.team_id.clone(), by_email: r.by_email.clone(), at: r.at, epoch: r.epoch, erased: false, erased_at: None };
+        if let Err(e) = wipe::schedule(&self.cfg.data_dir, &notice) {
+            log("team", &format!("removed from the team, but couldn't record it: {e}"));
+            self.removed.store(false, Ordering::SeqCst);
+            return;
+        }
+        log("team", &format!("{} removed this Mac's person from the team: erasing the team's data at the restart", r.by_email));
+        self.set_launch(LaunchProgress::step("needs_signin"));
+        (self.cfg.window_event)("show_launch");
+        (self.cfg.window_event)("restart");
+    }
+
+    /// Whether this Mac learnt it was removed (tests).
+    pub fn was_removed(&self) -> bool {
+        self.removed.load(Ordering::SeqCst)
+    }
+
+    /// After a round: a record the relay or a teammate answered with, and a change of key still waiting for the relay.
+    async fn after_round(&self) {
+        if let Some(text) = self.cloud.take_rotation().or_else(|| self.lan.take_rotation()) {
+            self.handle_rotation(&text).await;
+        }
+        if self.removed.load(Ordering::SeqCst) {
+            return;
+        }
+        if let Some(email) = rotation::pending(&self.cfg.data_dir) {
+            if now_ms() as i64 - self.last_rotate_try.load(Ordering::SeqCst) >= 60_000 {
+                let _ = self.rotate_after_removal(&email).await;
+            }
+        }
+    }
+
+    /// Nobody is signed in here (a removed person's session ends first): once a minute, ask the relay and teammates
+    /// only whether the team's key changed, so the removal still reaches this Mac.
+    async fn probe_removal(&self) {
+        if self.team().is_none() || now_ms() as i64 - self.last_probe.load(Ordering::SeqCst) < 60_000 {
+            return;
+        }
+        self.last_probe.store(now_ms() as i64, Ordering::SeqCst);
+        let found = match self.cloud.probe().await {
+            Some(t) => Some(t),
+            None => self.lan.probe().await,
+        };
+        if let Some(text) = found {
+            self.handle_rotation(&text).await;
+        }
+    }
+
+    /// The sign-in service's bundle is this team with a newer key (the change happened while this Mac had no copy).
+    pub fn adopt_key(&self, b: &TeamBundle) {
+        let Some(team) = self.team() else { return };
+        if b.team_id != team.team_id || b.key_epoch <= team.key_epoch || crate::sync::crypto::from_base64(&b.team_key).map(|k| k.len()) != Ok(32) {
+            return;
+        }
+        let t = Team { team_key: b.team_key.clone(), key_epoch: b.key_epoch, previous_keys: b.previous_keys.clone(), ..team };
+        log("sync", &format!("took the team's new key (key {}) from the sign-in service", t.key_epoch));
+        self.set_team(t);
+        self.retry_sync();
     }
 
     fn clear_person(self: &Arc<Self>) {
         let was = self.user();
         self.set_user(None);
         let me = self.clone();
-        tauri::async_runtime::spawn(async move {
+        crate::rt::spawn(async move {
             if let Some(u) = was {
                 if let Ok(c) = me.db.client().await {
                     let _ = person::revoke_sessions(&c, &u.id).await;
@@ -284,34 +498,84 @@ impl Runtime {
 
     // ------------------------------------------------------------ the sending lease
 
-    /// Asks the relay for the sending lease (only the chosen sending Mac asks). Returns whether this Mac holds it.
+    /// Asks the relay for the sending lease (only the chosen sending Mac asks, and the cloud device). Returns whether
+    /// this device holds it.
     pub async fn lease_tick(&self) -> bool {
         if self.team().is_none() || self.stopped.load(Ordering::SeqCst) {
-            return false;
+            return self.set_holds(false).await;
+        }
+        if self.cfg.standby {
+            return self.standby_lease_tick().await;
         }
         let sender = self.is_sender.load(Ordering::SeqCst);
         if !sender || !self.signed_in() {
-            self.holds_lease.store(false, Ordering::SeqCst);
-            crate::api::jobs::set_sending_here(false);
-            return false;
+            return self.set_holds(false).await;
         }
-        match self.cloud.lease(sender, 60_000).await {
+        let held = match self.cloud.lease(sender, LEASE_TTL_MS).await {
             Ok(l) => {
-                if l.granted != self.holds_lease.load(Ordering::SeqCst) {
-                    log("sync", &format!("sending lease {}", if l.granted { "held by this device".to_string() } else { format!("with {}", l.holder) }));
+                if l.granted != self.holds_lease.load(Ordering::SeqCst) && !l.granted {
+                    log("sync", &format!("sending lease with {}", l.holder));
                 }
-                self.holds_lease.store(l.granted, Ordering::SeqCst);
                 *self.lease_holder.lock().unwrap_or_else(|e| e.into_inner()) = Some(l.holder).filter(|h| !h.is_empty());
+                l.granted
             }
             Err(_) => {
                 // Can't reach the relay: the chosen sending Mac keeps sending on its own.
-                self.holds_lease.store(sender, Ordering::SeqCst);
                 *self.lease_holder.lock().unwrap_or_else(|e| e.into_inner()) = None;
+                sender
+            }
+        };
+        self.set_holds(held).await
+    }
+
+    /// The cloud device's turn: it asks as a standby (never preferred), only with the team's latest changes, and holds
+    /// nothing while the relay can't be reached (the chosen Mac may be sending on its own then). The relay refuses a
+    /// standby's renewal once the chosen Mac asks again, so the lease goes back within one [`LEASE_EVERY`].
+    async fn standby_lease_tick(&self) -> bool {
+        let synced = self.last_round_ok.load(Ordering::SeqCst);
+        if synced == 0 || now_ms().saturating_sub(synced) > STANDBY_FRESH_MS {
+            *self.lease_holder.lock().unwrap_or_else(|e| e.into_inner()) = None;
+            return self.set_holds(false).await;
+        }
+        let held = match self.cloud.lease(false, LEASE_TTL_MS).await {
+            Ok(l) => {
+                if !l.granted && self.holds_lease.load(Ordering::SeqCst) {
+                    log("sync", "sending lease given back: a Mac is sending again");
+                }
+                *self.lease_holder.lock().unwrap_or_else(|e| e.into_inner()) = Some(l.holder).filter(|h| !h.is_empty());
+                l.granted
+            }
+            Err(e) => {
+                log("sync", &format!("sending lease not asked for: {e}"));
+                *self.lease_holder.lock().unwrap_or_else(|e| e.into_inner()) = None;
+                false
+            }
+        };
+        self.set_holds(held).await
+    }
+
+    /// Records whether this device holds the lease: the job runner's cron (crate::api::jobs), the engine's hook, and on
+    /// a change this device's row (`sending_since`, synced, so every Mac's sync center can say who sends).
+    async fn set_holds(&self, held: bool) -> bool {
+        let was = self.holds_lease.swap(held, Ordering::SeqCst);
+        // The Rust job runner queues scheduled work only while this device holds the lease (crate::api::jobs).
+        crate::api::jobs::set_sending_here(held);
+        if was != held {
+            log("sync", if held { "sending lease held by this device" } else { "sending lease not held here" });
+            if let Some(f) = &self.cfg.on_lease {
+                f(held);
+            }
+            if let Ok(c) = self.db.client().await {
+                let sql = "update climbos_team.devices set sending_since = case when $2 then now() else null end, last_seen_at = now() where device_id = $1 and (sending_since is null) = $2";
+                if let Err(e) = store::execute(&c, sql, &[p(&self.device_id), p(held.to_string())]).await {
+                    log("sync", &format!("couldn't record the lease on this device's row: {}", e.message));
+                }
+            }
+            if !held {
+                // What was sent here reaches the relay before the Mac taking over starts.
+                self.retry_sync();
             }
         }
-        let held = self.holds_lease.load(Ordering::SeqCst);
-        // The Rust job runner queues scheduled work only while this Mac holds the lease (crate::api::jobs).
-        crate::api::jobs::set_sending_here(held);
         held
     }
 
@@ -392,14 +656,27 @@ impl Runtime {
                 let on_signed_out = move || a1.signed_out_by_service();
                 let on_own_role = move |role: String| {
                     let a = a2.clone();
-                    tauri::async_runtime::spawn(async move { a.own_role_changed(&role).await });
+                    crate::rt::spawn(async move { a.own_role_changed(&role).await });
                 };
-                return Some(team_api::team_api(method, path, body, team_api::TeamApiDeps { service: account.service(), identity: account.identity(), db: &self.db, on_signed_out: &on_signed_out, on_own_role: &on_own_role }).await);
+                let me = self.clone();
+                let on_removed = move |email: String| -> BoxFut<'static, Result<(), String>> {
+                    let me = me.clone();
+                    Box::pin(async move { me.rotate_after_removal(&email).await })
+                };
+                return Some(team_api::team_api(method, path, body, team_api::TeamApiDeps {
+                    service: account.service(),
+                    identity: account.identity(),
+                    db: &self.db,
+                    relay: self.team().map(|t| crate::tasks::demo_requests::RelayTarget { team_id: t.team_id, team_key: t.team_key, relay_url: self.relay_url() }),
+                    on_signed_out: &on_signed_out,
+                    on_own_role: &on_own_role,
+                    on_removed: &on_removed,
+                }).await);
             }
         }
         if method == "POST" && path == "/__climbos/session/signout" {
             let me = self.clone();
-            tauri::async_runtime::spawn(async move {
+            crate::rt::spawn(async move {
                 tokio::time::sleep(Duration::from_millis(50)).await;
                 me.sign_out().await;
             });
@@ -431,12 +708,19 @@ impl Runtime {
                     })))
                 }
                 ("GET", "/__climbos/devices") => {
-                    let rows = store::query(&c, "select d.device_id, d.name, d.is_sender, d.added_at::text, s.at::text as last_seen from climbos_team.devices d left join climbos_sync.seen s using (device_id) order by d.added_at", &[]).await?;
+                    let rows = store::query(&c, "select d.device_id, d.name, d.is_sender, d.added_at::text, coalesce(s.at, d.last_seen_at)::text as last_seen, d.kind, \
+                         (d.sending_since is not null and greatest(s.at, d.last_seen_at) > now() - interval '2 minutes') as sending_fresh \
+                         from climbos_team.devices d left join climbos_sync.seen s using (device_id) order by d.added_at", &[]).await?;
+                    let here = self.holds_lease();
                     let devices: Vec<Value> = rows
                         .into_iter()
                         .map(|mut d| {
                             let id = store::text(&d, "device_id").unwrap_or_default();
                             d.insert("online".into(), json!(id == me || online.contains(&id)));
+                            // Who holds the sending lease now: this device knows for itself; others by a fresh `sending_since`.
+                            let sending = if id == me { here } else { d.get("sending_fresh").and_then(Value::as_bool).unwrap_or(false) };
+                            d.remove("sending_fresh");
+                            d.insert("sending".into(), json!(sending));
                             Value::Object(d)
                         })
                         .collect();
@@ -461,6 +745,10 @@ impl Runtime {
                         return Ok(message(403, "Only an Owner or Admin can choose the sending Mac."));
                     }
                     let id = body.get("deviceId").and_then(Value::as_str).unwrap_or("").to_string();
+                    let kind = store::query(&c, "select kind from climbos_team.devices where device_id = $1", &[p(id.clone())]).await?;
+                    if kind.first().and_then(|r| store::text(r, "kind")).as_deref() == Some("cloud") {
+                        return Ok(message(409, "The cloud device can't be the sending Mac: it sends only while no Mac does."));
+                    }
                     let r = store::query(&c, "update climbos_team.devices set is_sender = (device_id = $1) where exists (select 1 from climbos_team.devices where device_id = $1) returning device_id", &[p(id)]).await?;
                     if r.is_empty() {
                         return Ok(message(404, "No such Mac."));
@@ -493,7 +781,7 @@ impl Runtime {
 
     fn spawn_every(self: &Arc<Self>, every: Duration, f: impl Fn(Arc<Runtime>) -> BoxFut<'static, ()> + Send + Sync + 'static) {
         let me = Arc::downgrade(self);
-        let h = tauri::async_runtime::spawn(async move {
+        let h = crate::rt::spawn(async move {
             loop {
                 tokio::time::sleep(every).await;
                 let Some(me) = me.upgrade() else { return };
@@ -621,7 +909,17 @@ impl AccountHost for Host {
     fn log(&self, line: &str) {
         log("account", line);
     }
+    fn adopt_key(&self, bundle: TeamBundle) -> BoxFut<'_, ()> {
+        Box::pin(async move {
+            if let Some(rt) = self.rt() {
+                rt.adopt_key(&bundle);
+            }
+        })
+    }
 }
+
+/// Shown when the team's key changed and this Mac had no copy (it hadn't published its keys yet).
+pub const REKEY_NOTICE: &str = "Your team's key changed while this Mac was away. Sign in again to get the new one.";
 
 // ---------------------------------------------------------------- start
 
@@ -655,6 +953,8 @@ pub async fn start(db: Arc<Service>, cfg: Config) -> Result<Arc<Runtime>, String
     {
         let c = db.client().await.map_err(|e| e.message)?;
         let fresh = store::query_one(&c, "select 1 as x from pg_namespace where nspname = 'climbos_sync'", &[]).await.map_err(|e| e.message)?.is_none();
+        // The team's list of Macs' public keys (sync/rotation.rs), before capture is installed so it syncs.
+        rotation::install(&c).await.map_err(|e| format!("Couldn't set up team sync: {e}"))?;
         store::install(&c, &device_id).await.map_err(|e| format!("Couldn't set up team sync: {e}"))?;
         if fresh && team.is_some() {
             store::reset_log(&c).await.map_err(|e| e.message)?;
@@ -685,7 +985,18 @@ pub async fn start(db: Arc<Service>, cfg: Config) -> Result<Arc<Runtime>, String
             is_sender: AtomicBool::new(false),
             holds_lease: AtomicBool::new(false),
             lease_holder: Mutex::new(None),
+            last_round_ok: std::sync::atomic::AtomicU64::new(0),
             account: OnceLock::new(),
+            keys: match DeviceKeys::load_or_create(&cfg.data_dir) {
+                Ok(k) => Some(k),
+                Err(e) => {
+                    log("sync", &format!("this Mac has no keys of its own: {e}"));
+                    None
+                }
+            },
+            removed: AtomicBool::new(false),
+            last_probe: AtomicI64::new(0),
+            last_rotate_try: AtomicI64::new(0),
             started: AtomicBool::new(false),
             stopped: AtomicBool::new(false),
             tasks: Mutex::new(Vec::new()),
@@ -695,12 +1006,13 @@ pub async fn start(db: Arc<Service>, cfg: Config) -> Result<Arc<Runtime>, String
     });
 
     rt.cloud.install().await?;
+    rt.lan.set_records_dir(rt.cfg.data_dir.clone());
     if rt.cfg.lan {
         if let Err(e) = rt.lan.start() {
             log("sync", &format!("local network sync is off: {e}"));
         }
     }
-    if rt.team().is_none() && rt.cfg.dev_team.as_deref() == Some("start") {
+    if rt.team().is_none() && rt.cfg.dev_team.as_deref() == Some("start") && !rt.cfg.standby {
         let t = rt.new_team();
         rt.set_team(t);
         rt.add_device(true).await?;
@@ -719,12 +1031,17 @@ pub async fn start(db: Arc<Service>, cfg: Config) -> Result<Arc<Runtime>, String
         *rt.user.lock().unwrap_or_else(|e| e.into_inner()) = saved;
     }
 
+    // This Mac's public keys in the team's list (sync/rotation.rs), once someone is known here.
+    rt.publish_keys().await;
+
     // Google sign-in (none with a development person).
     let dev_user = rt.cfg.dev_user.as_deref().and_then(|s| {
         let (name, rest) = s.split_once('<')?;
         Some((name.trim().to_string(), rest.trim_end_matches('>').trim().to_lowercase()))
     });
-    let account = if dev_user.is_none() {
+    // The cloud device has no person and no sign-in: it is in the team through its device credentials alone.
+    let dev_user = dev_user.filter(|_| !rt.cfg.standby);
+    let account = if dev_user.is_none() && !rt.cfg.standby {
         let url = rt.cfg.auth_url.clone().unwrap_or_else(|| DEFAULT_AUTH_URL.into());
         Some(AccountCore::new(Arc::new(AuthService::new(&url)), Arc::new(Host(Arc::downgrade(&rt))), parse_identity(rt.read("identity.json").as_deref())))
     } else {
@@ -739,24 +1056,33 @@ pub async fn start(db: Arc<Service>, cfg: Config) -> Result<Arc<Runtime>, String
             let w = w.clone();
             Box::pin(async move {
                 let Some(rt) = w.upgrade() else { return Ok(()) };
+                if rt.removed.load(Ordering::SeqCst) {
+                    return Ok(());
+                }
                 if !rt.signed_in() {
+                    rt.probe_removal().await;
                     return Ok(());
                 }
                 // Nothing moves while the database is being put back from a backup (data/rollback.rs).
                 let Some(_gate) = crate::sync::round_gate() else { return Ok(()) };
                 let Some(center) = rt.center.get().cloned() else { return Ok(()) };
-                center
+                let out = center
                     .round(async {
                         let nearby = rt.lan.teammates().len();
                         let pulled = rt.lan.pull_all(&|_, _, _| {}).await.map(|r| r.1).unwrap_or(0);
                         let relayed = rt.cloud.round().await;
+                        if relayed.is_ok() {
+                            rt.last_round_ok.store(now_ms(), Ordering::SeqCst);
+                        }
                         rt.refresh_sync_facts().await;
                         match relayed {
                             Err(e) if nearby == 0 => Err(e),
                             r => Ok((nearby, pulled + r.map(|x| x.1).unwrap_or(0))),
                         }
                     })
-                    .await
+                    .await;
+                rt.after_round().await;
+                out
             })
         })
     };
@@ -812,7 +1138,7 @@ pub async fn start(db: Arc<Service>, cfg: Config) -> Result<Arc<Runtime>, String
             _ => {
                 account.need_sign_in(if checked == "signed_out" { Some(SIGNED_OUT_NOTICE) } else { None });
                 let (a, r) = (account.clone(), Arc::downgrade(&rt));
-                tauri::async_runtime::spawn(async move {
+                crate::rt::spawn(async move {
                     a.wait_for_sign_in().await;
                     if let Some(r) = r.upgrade() {
                         r.set_launch(LaunchProgress::step("ready"));
@@ -828,6 +1154,8 @@ pub async fn start(db: Arc<Service>, cfg: Config) -> Result<Arc<Runtime>, String
         person::set_setting(&c, "local_user", &serde_json::to_string(&u).unwrap_or_default()).await.map_err(|e| e.message)?;
         person::admit_to_team(&c, &u.id).await.map_err(|e| e.message)?;
         rt.set_user(Some(u));
+        drop(c);
+        rt.publish_keys().await;
     }
 
     // Start syncing: every 3 seconds, and at once when a synced table changes here.
@@ -837,7 +1165,7 @@ pub async fn start(db: Arc<Service>, cfg: Config) -> Result<Arc<Runtime>, String
     {
         let mut rx = db.subscribe();
         let w = Arc::downgrade(&rt);
-        let h = tauri::async_runtime::spawn(async move {
+        let h = crate::rt::spawn(async move {
             while let Ok((channel, _)) = rx.recv().await {
                 let Some(r) = w.upgrade() else { return };
                 if channel == "climbos_sync" && !r.stopped.load(Ordering::SeqCst) {
@@ -851,7 +1179,7 @@ pub async fn start(db: Arc<Service>, cfg: Config) -> Result<Arc<Runtime>, String
         rt.tasks.lock().unwrap_or_else(|e| e.into_inner()).push(h);
     }
     rt.spawn_every(Duration::from_secs(60), |r| Box::pin(async move { if let Some(c) = r.center.get() { c.tick().await } }));
-    rt.spawn_every(Duration::from_secs(20), |r| Box::pin(async move { r.lease_tick().await; }));
+    rt.spawn_every(LEASE_EVERY, |r| Box::pin(async move { r.lease_tick().await; }));
     rt.lease_tick().await;
     // The change log (store::prune): erased records each minute, the whole log every ten minutes, never while the
     // database is being put back from a backup.
@@ -894,11 +1222,30 @@ pub fn get() -> Option<Arc<Runtime>> {
     RUNTIME.get().cloned()
 }
 
+/// Starts the runtime of the headless cloud engine (engine.rs) and makes it the process's runtime, as [`install`]
+/// does for the app.
+pub async fn start_headless(db: Arc<Service>, cfg: Config) -> Result<Arc<Runtime>, String> {
+    if STARTING.swap(true, Ordering::SeqCst) {
+        return Err("The runtime is already starting.".into());
+    }
+    match start(db, cfg).await {
+        Ok(rt) => {
+            let _ = RUNTIME.set(rt.clone());
+            Ok(rt)
+        }
+        Err(e) => {
+            STARTING.store(false, Ordering::SeqCst);
+            Err(e)
+        }
+    }
+}
+
 /// Whether the runtime is starting or started.
 pub fn starting() -> bool {
     STARTING.load(Ordering::SeqCst)
 }
 
+#[cfg(feature = "app")]
 fn host_name() -> String {
     #[cfg(unix)]
     {
@@ -913,6 +1260,7 @@ fn host_name() -> String {
 }
 
 /// Starts the app's runtime once native PostgreSQL is ready (lib.rs calls this when the database is ready).
+#[cfg(feature = "app")]
 pub fn install(app: &tauri::AppHandle, data_dir: PathBuf) {
     let _ = DATA_DIR.set(data_dir.clone());
     if STARTING.swap(true, Ordering::SeqCst) {
@@ -951,6 +1299,8 @@ pub fn install(app: &tauri::AppHandle, data_dir: PathBuf) {
             let _ = topic;
         }),
         window_event: Arc::new(move |event: &str| crate::window_event(&a3, &json!({ "event": event }).to_string())),
+        standby: false,
+        on_lease: None,
         notify: Some(Arc::new(move |title: String, body: String, link: String| {
             let app = a4.clone();
             Box::pin(async move {
@@ -961,7 +1311,7 @@ pub fn install(app: &tauri::AppHandle, data_dir: PathBuf) {
         })),
     };
     let app = app.clone();
-    tauri::async_runtime::spawn(async move {
+    crate::rt::spawn(async move {
         match start(db, cfg).await {
             Ok(rt) => {
                 let launch_now = rt.launch();
@@ -984,9 +1334,11 @@ pub fn install(app: &tauri::AppHandle, data_dir: PathBuf) {
     });
 }
 
+#[cfg(feature = "app")]
 static DATA_DIR: OnceLock<PathBuf> = OnceLock::new();
 
 /// The launch screen's Retry: starts the runtime again if it couldn't start. True when it's (re)starting.
+#[cfg(feature = "app")]
 pub fn retry(app: &tauri::AppHandle) -> bool {
     if get().is_some() || starting() {
         return true;

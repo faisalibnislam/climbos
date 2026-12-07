@@ -8,7 +8,7 @@ import { ButtonLink } from "@/components/ui";
 import { IconMail } from "@/components/icons";
 import { createClient } from "@/lib/supabase/server";
 import { workspaceBySlug } from "@/lib/workspaces";
-import { DomainCheckButton, PlacementButton } from "./controls";
+import { DomainCheckButton, PlacementButton, TrackingHostField } from "./controls";
 
 export const metadata: Metadata = { title: "Deliverability" };
 
@@ -21,6 +21,9 @@ export default function Deliverability(props: Props) {
     </Suspense>
   );
 }
+
+// Where a tracking CNAME points: the relay (apps/relay, sync.climbos.app).
+const TRACKING_TARGET = "sync.climbos.app";
 
 type Domain = { domain: string; providers: string[]; checks: DomainCheck[]; blocklists: { id: string; name: string; target: string; result: "listed" | "clear" | "refused"; removal_url: string | null }[]; checked_at: string | null; tracking_host: string | null };
 type Mailbox = { id: string; address: string; provider: string; status: string; health_score: number | null; health: { band?: string; sent_7d?: number; bounces_7d?: number; complaints_7d?: number } };
@@ -138,6 +141,9 @@ async function Content({ params }: Props) {
                   </div>
                 </li>
               </ul>
+              <div className="border-t border-line px-4 py-3">
+                <TrackingHostField slug={slug} domain={d.domain} initial={d.tracking_host ?? ""} target={TRACKING_TARGET} disabled={ws.role !== "owner"} />
+              </div>
               {d.checks.some((c) => c.status === "fail" && (c.key === "spf" || c.key === "dmarc")) ? (
                 <div className="border-t border-line px-4 py-3">
                   <Disclosure summary="What to send whoever manages your domain">

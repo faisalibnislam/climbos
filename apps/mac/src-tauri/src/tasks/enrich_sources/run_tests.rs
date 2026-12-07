@@ -88,7 +88,7 @@ fn site() -> SiteInfo {
 
 #[test]
 fn every_source_runs_side_by_side_and_keeps_going_when_one_fails() {
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         set_dns(Some(fake_dns()));
         let http = FakeHttp::new(|r| Ok(answer(r)));
         http.resolve("acme.test", &["93.184.216.34"]);
@@ -117,7 +117,7 @@ fn every_source_runs_side_by_side_and_keeps_going_when_one_fails() {
 
 #[test]
 fn registries_merge_by_priority() {
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         let http = FakeHttp::new(|r| {
             let u = r.url.as_str();
             Ok(if u.starts_with("https://query.wikidata.org/") {
@@ -147,7 +147,7 @@ fn registries_merge_by_priority() {
 
 #[test]
 fn the_first_board_that_answers_gives_the_hiring_summary() {
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         let http = FakeHttp::new(|r| {
             Ok(if r.url.starts_with("https://boards-api.greenhouse.io/v1/boards/acme/jobs") {
                 ok(r#"{"jobs":[{"id":1,"title":"Engineer","location":{"name":"London"}},{"id":2,"title":"Designer","location":{"name":"London"}}]}"#)
@@ -168,7 +168,7 @@ fn the_first_board_that_answers_gives_the_hiring_summary() {
 
 #[test]
 fn a_missing_website_comes_from_known_places_first() {
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         let http = FakeHttp::new(|r| {
             Ok(if r.url == "https://api.openstreetmap.org/api/0.6/node/42.json" {
                 ok(r#"{"elements":[{"tags":{"website":"https://www.acme-bakery.test/menu"}}]}"#)
@@ -202,7 +202,7 @@ fn a_missing_website_comes_from_known_places_first() {
 
 #[test]
 fn an_archived_site_is_read_through_the_website_reader() {
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         use std::io::Write;
         let warc = b"WARC/1.0\r\nWARC-Type: response\r\nWARC-Target-URI: https://acme.test/\r\n\r\nHTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<html><title>Acme</title></html>";
         let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
@@ -244,7 +244,7 @@ fn an_archived_site_is_read_through_the_website_reader() {
 #[test]
 fn answers_are_kept_in_the_shared_cache() {
     let Some(kit) = Kit::start() else { return };
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         let http = FakeHttp::new(|r| Ok(if r.url.starts_with("https://crt.sh/") { ok(r#"[{"not_before":"2026-11-28T00:00:00","name_value":"api.acme.test"}]"#) } else { status(404) }));
         let c = ctx(http.clone(), Some(kit.db()));
         let a = crtsh::read_crtsh(&c, "acme.test").await.unwrap();

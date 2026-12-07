@@ -151,6 +151,8 @@ pub fn status(env: &DataEnv) -> Option<Status> {
 pub enum Source {
     Backup(String),
     Safety(String),
+    /// A cloud copy fetched and decrypted on this Mac (cloud_backup.rs), by its day.
+    Cloud(String),
 }
 
 impl Source {
@@ -159,6 +161,7 @@ impl Source {
         match (get("backup_id"), get("safety_id")) {
             (Some(b), _) => Ok(Source::Backup(b)),
             (None, Some(s)) => Ok(Source::Safety(s)),
+            (None, None) if get("cloud_id").is_some() => Ok(Source::Cloud(get("cloud_id").unwrap_or_default())),
             _ => Err(Fail::bad("Choose a backup.")),
         }
     }
@@ -222,6 +225,10 @@ fn resolve(env: &DataEnv, src: &Source) -> Result<Resolved, Fail> {
                 sha256: s["sha256"].as_str().map(str::to_string),
             })
         }
+        Source::Cloud(id) => {
+            let (file, meta) = super::cloud_backup::fetched(&env.data_dir, id).ok_or_else(|| Fail::not_found("That cloud copy isn't downloaded on this Mac any more: download it again."))?;
+            Ok(Resolved { id: id.clone(), kind: "cloud", created_at: meta["created_at"].as_str().unwrap_or("").to_string(), file, sha256: meta["sha256"].as_str().map(str::to_string) })
+        }
     }
 }
 
@@ -256,7 +263,7 @@ pub async fn call(env: &Arc<DataEnv>, name: &str, args: Value, caller: &Caller) 
             }
             let (me, r) = begin(env, caller, &Source::from_args(&a)?).await?;
             let e = env.clone();
-            tauri::async_runtime::spawn(async move {
+            crate::rt::spawn(async move {
                 let _ = execute(&e, &me, &r).await;
             });
             Ok(json!({ "started": true, "status": status(env) }))

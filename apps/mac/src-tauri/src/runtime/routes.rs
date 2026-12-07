@@ -8,11 +8,15 @@ use crate::api::{ApiError, Reply, Request, Router};
 use crate::sync::center::Caller;
 
 /// Every path the runtime answers (Admin › Devices' compute controls, `/__climbos/devices/compute`, are another slice's).
-pub const PATHS: [&str; 18] = [
+pub const PATHS: [&str; 22] = [
     "/__climbos/team",
     "/__climbos/team/invite",
     "/__climbos/team/role",
     "/__climbos/team/remove",
+    "/__climbos/team/transfer",
+    "/__climbos/team/demo-requests",
+    "/__climbos/team/demo-requests/check",
+    "/__climbos/team/demo-requests/decide",
     "/__climbos/session/signout",
     "/__climbos/sync",
     "/__climbos/sync/retry",

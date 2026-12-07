@@ -676,6 +676,8 @@ fn log_search(a: &Value, ask: &Ask, part: &str, t: &PageTiming, page: Option<&Pa
                 p.get("people").and_then(Value::as_array).map_or(0, Vec::len)
             )),
             // The code only: a message can quote the SQL, and with it what was searched for.
+            // A search replaced by a newer one on the same screen is not a failure.
+            Err(e) if e.message == CANCELLED || e.code == "57014" => line.push_str(" | page cancelled (a newer search replaced it)"),
             Err(e) => line.push_str(&format!(" | page failed ({})", e.code)),
         }
     }

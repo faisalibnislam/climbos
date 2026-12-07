@@ -87,3 +87,9 @@ begin
   return null;
 end;
 $$;
+
+-- The team's devices (G6, the cloud sending device): what each one is ('mac', or 'cloud' for the headless engine on
+-- Fly.io) and since when it holds the sending lease (null: it doesn't), written by the device itself when that changes.
+-- Synced like the rest of the row; Macs on 1.5.10 or earlier ignore both columns.
+alter table climbos_team.devices add column if not exists kind text not null default 'mac';
+alter table climbos_team.devices add column if not exists sending_since timestamptz;

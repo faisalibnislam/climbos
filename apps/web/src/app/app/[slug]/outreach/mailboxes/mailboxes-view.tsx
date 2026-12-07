@@ -285,7 +285,7 @@ function MailboxTable({ mailboxes, slug, role, onOpen }: { mailboxes: MailboxRow
                 <MailboxCell m={m} onOpen={() => onOpen(m.id)} />
               </td>
               <td className="whitespace-nowrap px-4 py-2.5">
-                <StatusCell m={m} slug={slug} />
+                <StatusCell m={m} slug={slug} canAllow={role === "owner"} />
               </td>
               <td className="px-4 py-2.5">
                 <HealthCell score={m.health_score} />
@@ -310,7 +310,7 @@ function MailboxTable({ mailboxes, slug, role, onOpen }: { mailboxes: MailboxRow
               <PauseSwitch m={m} slug={slug} disabled={role === "viewer"} />
             </div>
             <div className="flex flex-wrap items-center gap-3">
-              <StatusCell m={m} slug={slug} />
+              <StatusCell m={m} slug={slug} canAllow={role === "owner"} />
               <HealthCell score={m.health_score} />
               <UsageCell sent={m.sent_today} limit={m.daily_limit} />
             </div>
@@ -358,7 +358,7 @@ function MailboxCell({ m, onOpen }: { m: MailboxRow; onOpen: () => void }) {
   );
 }
 
-function StatusCell({ m, slug }: { m: MailboxRow; slug: string }) {
+function StatusCell({ m, slug, canAllow }: { m: MailboxRow; slug: string; canAllow: boolean }) {
   const s = mailboxState(m);
   return (
     <span className="flex items-center gap-2">
@@ -366,6 +366,10 @@ function StatusCell({ m, slug }: { m: MailboxRow; slug: string }) {
       {m.status === "error" && m.source !== "managed" ? (
         <ButtonLink href={`/api/connections/mailbox/${m.provider}/start?ws=${encodeURIComponent(slug)}`} variant="secondary" size="sm">
           Sign in again
+        </ButtonLink>
+      ) : canAllow && m.status !== "error" && m.source !== "managed" && !m.capabilities.includes("calendar") ? (
+        <ButtonLink href={`/api/connections/mailbox/${m.provider}/start?ws=${encodeURIComponent(slug)}`} variant="ghost" size="sm">
+          Allow calendar
         </ButtonLink>
       ) : null}
     </span>

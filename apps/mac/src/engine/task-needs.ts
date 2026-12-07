@@ -59,6 +59,8 @@ export const TASK_NEEDS: Record<string, Entry> = {
   funding_search: { network: true, expectedMs: 60_000, ...W },
   site_audit: { network: true, expectedMs: 45_000, ...W },
   google_sync: { network: true, expectedMs: 20_000, ...W },
+  // The daily Search Console and GA4 pass (src-tauri/src/tasks/google_sync), on the Mac holding the lease.
+  google_sync_daily: { network: true, expectedMs: 60_000, single: true, ...W },
   journey_tick: { network: true, expectedMs: 5_000, single: true, ...W },
   deliver_webhooks: { network: true, expectedMs: 5_000, single: true, ...W },
   deliver_notification_emails: { network: true, expectedMs: 5_000, single: true, ...W },
@@ -91,6 +93,10 @@ export const TASK_NEEDS: Record<string, Entry> = {
   site_events_pull: { network: true, single: true, expectedMs: 5_000, ...W },
   site_prune: { network: false, expectedMs: 2_000, ...W },
   outreach_unsubscribes_pull: { network: true, single: true, expectedMs: 5_000, ...W },
+  // Demo requests from climbos.app through the relay (G38): Rust only (src-tauri/src/tasks/demo_requests.rs).
+  demo_requests_pull: { network: true, single: true, expectedMs: 5_000, ...W },
+  // Published landing pages' form responses and partner-link clicks from the relay (G34, G35): Rust only (src-tauri/src/tasks/pages_live.rs).
+  pages_forms_pull: { network: true, single: true, expectedMs: 5_000, ...W },
   // Stage 5: each site's TLS certificate through the shell's Rust (net_tls.rs, @climbos/platform/tls).
   infra_check: { network: true, expectedMs: 120_000, ...W },
   // Manual Enrich and Check buying intent (main 1.1.03): the enrichment and intent steps above, one company at a time.
@@ -114,6 +120,9 @@ export const TASK_NEEDS: Record<string, Entry> = {
   // A campaign's test send to yourself (competitor idea 6): Rust only (src-tauri/src/tasks/outreach/send.rs send_test).
   outreach_test_send: { network: true, mail: true, single: true, expectedMs: 30_000, ...W },
   outreach_personalise: { network: true, expectedMs: 30_000, ...W },
+  // Click tracking and calendar read (G10, G11): Rust only (src-tauri/src/tasks/outreach_clicks.rs, outreach/calendar.rs).
+  outreach_clicks_pull: { network: true, single: true, expectedMs: 5_000, ...W },
+  outreach_calendar: { network: true, single: true, expectedMs: 30_000, ...W },
   // Company profiles from websites and job posts into needs (main's feat/ai-profiles): the Mac's models through the window's own provider (window/services.ts setProfileModels); rules only without them.
   company_profile: { network: true, expectedMs: 60_000, ...W },
   // Profile relevance (main): suggestions for the business profile and the re-rank after it changes, with the Mac's
@@ -137,7 +146,7 @@ export const TASK_NEEDS: Record<string, Entry> = {
 export const WINDOW_RUNTIME_KINDS = ["site_events_pull", "site_prune", "outreach_unsubscribes_pull"];
 
 /** Window kinds only the Rust runner takes: the window's task list leaves them out. */
-export const RUST_ONLY_KINDS = ["publish_due_posts", "outreach_test_send"];
+export const RUST_ONLY_KINDS = ["publish_due_posts", "outreach_test_send", "demo_requests_pull", "outreach_clicks_pull", "outreach_calendar", "pages_forms_pull"];
 
 /** The kinds this list says the window runs. */
 export const WINDOW_TASK_KINDS = Object.entries(TASK_NEEDS)

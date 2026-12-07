@@ -99,6 +99,8 @@ pub(super) fn clone_env(e: &DataEnv) -> DataEnv {
         hold_background: e.hold_background.clone(),
         migrations_dir: e.migrations_dir.clone(),
         rollback: rollback::State::default(),
+        cloud: e.cloud.clone(),
+        cloud_fetch: std::sync::Mutex::new(Value::Null),
     }
 }
 
@@ -121,7 +123,7 @@ pub(super) fn setup() -> Option<T> {
     let socket = c.socket().to_path_buf();
     let bin = c.bin.clone();
     let notified = Arc::new(std::sync::Mutex::new(vec![]));
-    let (env, owner, admin, member) = tauri::async_runtime::block_on(async {
+    let (env, owner, admin, member) = crate::rt::block_on(async {
         let svc = c.service().await;
         let mut env = DataEnv::new(Pg::new(svc), Arc::new(StoreHost::new(store.clone())), data.clone());
         env.every_ms = 20;
@@ -213,7 +215,7 @@ pub(super) fn status(e: &Fail) -> u16 {
 #[test]
 fn permissions_overview_and_the_job_runner() {
     let Some(t) = setup() else { return };
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         // Owner and Admins in, Members out, the Owner-only actions for the Owner.
         assert_eq!(status(&t.call("climbos_data_overview", json!({}), &t.member).await.unwrap_err()), 403);
         assert_eq!(status(&t.call("climbos_data_export", json!({ "format": "csv" }), &t.member).await.unwrap_err()), 403);
@@ -275,7 +277,7 @@ fn permissions_overview_and_the_job_runner() {
 #[test]
 fn trash_licences_suppressions_exports_and_storage() {
     let Some(t) = setup() else { return };
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         let dir = &*t.env.dir;
         let p = t.rpc("climbos_data_delete_preview", json!({ "dataset_id": DS_B })).await;
         assert_eq!(p, json!({ "name": "Dataset B", "only_here": 5, "shared": 0, "trash_days": 30 }));
@@ -371,7 +373,7 @@ fn trash_licences_suppressions_exports_and_storage() {
 #[test]
 fn backups_are_incremental_checksummed_with_the_database_and_test_restored() {
     let Some(t) = setup() else { return };
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         let root = t.data.join("backups");
         let j = t.run_rpc("climbos_data_backup_now", json!({})).await;
         let line = T::detail(&j);
@@ -442,7 +444,7 @@ fn backups_are_incremental_checksummed_with_the_database_and_test_restored() {
 #[test]
 fn backups_go_where_there_is_room_and_housekeeping_queues_the_hourly_work() {
     let Some(t) = setup() else { return };
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         // A working space drive that isn't plugged in: the Mac, saying so.
         fs::write(t.store.root.join("working-space.json"), r#"{"path":"/Volumes/Not-Here-Drive"}"#).unwrap();
         let j = t.run_rpc("climbos_data_backup_now", json!({})).await;
@@ -494,7 +496,7 @@ fn backups_go_where_there_is_room_and_housekeeping_queues_the_hourly_work() {
 #[test]
 fn erasure_reaches_the_trash_backups_rejects_and_exports() {
     let Some(t) = setup() else { return };
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         t.run_rpc("climbos_data_backup_now", json!({})).await;
         t.run_rpc("climbos_data_export", json!({ "format": "csv" })).await;
         t.run_rpc("climbos_data_export", json!({ "format": "parquet" })).await;

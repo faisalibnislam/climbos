@@ -104,7 +104,7 @@ fn a_site_playbook_runs_through_the_job() {
     use crate::tasks::http::fake::FakeHttp;
     use crate::tasks::testkit::{workspace, Kit};
     let Some(kit) = Kit::start() else { return };
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         let (ws, user) = workspace(&kit, "runs-site-job").await;
         // The job runs on the real clock: an audit from today is reused.
         let (svc, fake) = super::tests::fake_services(json!({ "site": { "audits": [{ "sample": { "finishedAt": crate::tasks::js::now_iso() } }] } }));

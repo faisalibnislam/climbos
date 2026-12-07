@@ -114,7 +114,7 @@ fn snapshot_site_matches_the_typescript() {
             on_home: Some(&mut on_home),
             ..SnapshotOpts::default()
         };
-        let r = tauri::async_runtime::block_on(snapshot_site(http.as_ref(), pages.as_ref().map(|p| p as &dyn PageReader), i["url"].as_str().unwrap(), opts));
+        let r = crate::rt::block_on(snapshot_site(http.as_ref(), pages.as_ref().map(|p| p as &dyn PageReader), i["url"].as_str().unwrap(), opts));
         let requests: Vec<String> = http.requests().iter().map(|q| format!("{} {}", q.method, q.url)).collect();
         let waits = waits.lock().unwrap().clone();
         let got = match r {

@@ -193,6 +193,19 @@ describe("the sync popup", () => {
     expect(within(asAdmin).getByRole("button", { name: "Pause" })).toBeTruthy();
   });
 
+  it("shows the cloud device and whether it holds the sending lease (docs/cloud-engine.md)", () => {
+    const cloud = { deviceId: "cloud-1", name: "climbOS cloud", thisMac: false, isSender: false, kind: "cloud" as const, sending: true, nearby: false, lastContactAt: at - 60_000, via: "cloud" as const, version: null, paused: null };
+    render(<SyncPanel status={statusFixture({ macs: [{ ...statusFixture().macs[0]!, sending: false }, cloud] })} reload={reload} />);
+    const macs = screen.getByRole("region", { name: "Team Macs and cloud" });
+    const lines = within(macs).getAllByTestId("mac-line").map((l) => l.textContent);
+    expect(lines).toContain("Cloud device · seen 1 min ago · sending now");
+    cleanup();
+    render(<SyncPanel status={statusFixture({ macs: [{ ...statusFixture().macs[0]!, sending: true }, { ...cloud, sending: false }] })} reload={reload} />);
+    const standby = within(screen.getByRole("region", { name: "Team Macs and cloud" })).getAllByTestId("mac-line").map((l) => l.textContent);
+    expect(standby).toContain("This Mac · sending now");
+    expect(standby).toContain("Cloud device · seen 1 min ago · sends only while no Mac does");
+  });
+
   it("pauses for an hour from the menu", async () => {
     const user = userEvent.setup();
     render(<SyncPanel status={statusFixture()} reload={reload} />);

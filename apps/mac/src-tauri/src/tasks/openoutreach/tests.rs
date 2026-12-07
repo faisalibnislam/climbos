@@ -148,7 +148,7 @@ async fn seed(kit: &Kit, slug: &str, channel: &str, sender: Option<&str>) -> (St
 #[test]
 fn managed_sending_pushes_approved_people_and_reads_results() {
     let Some(kit) = Kit::start() else { return };
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         let (ws, batch, item) = seed(&kit, "oo-managed", "managed", None).await;
         kit.owner_script(&format!(
             "update public.outreach_managed_service set enabled = true, bridge_ciphertext = '{}';
@@ -217,7 +217,7 @@ fn managed_sending_pushes_approved_people_and_reads_results() {
 #[test]
 fn own_gmail_sends_first_emails_once_and_reads_replies() {
     let Some(kit) = Kit::start() else { return };
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         let (ws, batch, item) = seed(&kit, "oo-gmail", "gmail", Some("ann@acme.test")).await;
         kit.owner(
             "insert into public.connections (workspace_id, provider, external_id, secret_ciphertext, status) values ($1::uuid, 'gmail', 'ann@acme.test', $2, 'connected')",
@@ -282,7 +282,7 @@ fn own_gmail_sends_first_emails_once_and_reads_replies() {
 #[test]
 fn own_mailbox_without_sign_in_holds_and_a_revoked_token_asks_to_reconnect() {
     let Some(kit) = Kit::start() else { return };
-    tauri::async_runtime::block_on(async {
+    crate::rt::block_on(async {
         let (ws, batch, _) = seed(&kit, "oo-reconnect", "gmail", Some("ann@acme.test")).await;
         // No mailbox connected: the batch waits with the reason.
         let (ctx, _) = kit.ctx("openoutreach_sync", FakeHttp::status(500), &[]);

@@ -44,9 +44,9 @@ use std::sync::{Arc, OnceLock};
 
 use serde::de::DeserializeOwned;
 use serde_json::{json, Map, Value};
-use tauri::AppHandle;
 
 use crate::db::{DbError, QueryRequest, Role, Service};
+use crate::AppHandle;
 
 pub use auth::Caller;
 
@@ -402,7 +402,7 @@ impl Router {
     /// What answers a climbos:// path here, if anything does.
     pub fn find(&self, method: &str, path: &str) -> Option<Target> {
         if let Some(name) = path.strip_prefix("/rest/v1/rpc/") {
-            let name = crate::app_scheme::decode(name)?;
+            let name = percent_decode(name)?;
             return self.rpcs.get(&name).map(|h| Target::Rpc(name, h.clone()));
         }
         if path.starts_with("/__climbos/") {
@@ -473,6 +473,24 @@ async fn rpc_answer(name: String, h: RpcHandler, req: Request) -> Reply {
     Reply { status: 200, headers: vec![("content-type".into(), JSON_TYPE.into())], body: body.to_string().into_bytes() }
 }
 
+/// Percent-decoding of a path; None when it isn't UTF-8 or a `%` isn't followed by two hex digits.
+pub fn percent_decode(s: &str) -> Option<String> {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'%' {
+            let hex = std::str::from_utf8(b.get(i + 1..i + 3)?).ok()?;
+            out.push(u8::from_str_radix(hex, 16).ok()?);
+            i += 3;
+        } else {
+            out.push(b[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8(out).ok()
+}
+
 // ------------------------------------------------------------------------------------------------ the app's router
 
 /// Each part of the app's `register`, called once to build the router. Add a line in your own block.
@@ -487,12 +505,18 @@ fn register_all(r: &mut Router) {
     // --- team sync, sign-in, Settings › Team, the sync center and Admin › Devices (native-sync)
     crate::runtime::routes::register(r);
     // --- the Directory (native-directory): its jobs and RPC overrides (directory/routes.rs)
+    #[cfg(feature = "app")]
     crate::directory::routes::register(r);
     // --- Admin › Data (native-data): every climbos_data_* call, the erase override, the data_* jobs and housekeeping
     //     (after the Directory's routes, so its admin_directory_erase override is the one that answers)
+    #[cfg(feature = "app")]
     crate::data::routes::register(r);
     // --- native-models slice: /__climbos/models*, smart search and similar companies
+    #[cfg(feature = "app")]
     crate::native_models::register(r);
+    // --- Connect Claude (local-mcp): Settings and Admin › Connect Claude
+    #[cfg(feature = "app")]
+    crate::mcp::routes::register(r);
 }
 
 static ROUTER: OnceLock<Router> = OnceLock::new();
@@ -507,11 +531,18 @@ pub fn build() -> Router {
 
 /// Sets up the API for the app (lib.rs setup): the router and the data folder; the parts' `register` add their job
 /// kinds as the router is built.
+#[cfg(feature = "app")]
 pub fn install(app: &AppHandle, data_dir: PathBuf) {
     let _ = CTX.set(Arc::new(Ctx::new(data_dir.clone(), Some(app.clone()), None)));
     let _ = ROUTER.set(build());
     // CLIMBOS_DIRECTORY_CHECK=<csv file>: the Directory's launch check, once Postgres is up (directory/wiring.rs).
     crate::directory::wiring::start_launch_check(&data_dir);
+}
+
+/// The headless cloud engine (engine.rs): the context its job kinds read (the data folder; no app, the app's database
+/// service). No router: the engine serves no interface.
+pub fn install_headless(data_dir: PathBuf) {
+    let _ = CTX.set(Arc::new(Ctx::new(data_dir, None, None)));
 }
 
 pub fn router() -> Option<&'static Router> {

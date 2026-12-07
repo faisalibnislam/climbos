@@ -7,13 +7,20 @@
 
 import { chipId, fieldsFor, parseQuery, type Chip, type Field, type PageId } from "../search";
 import type { ProfileTargets } from "./targets";
+import { looksLikeIndustry } from "../clean/industries";
+
+export { looksLikeIndustry };
 
 const read = (text: string, field: Field): Chip | null => parseQuery(text, { page: "find" }).chips.find((c) => c.field === field) ?? null;
 
 /** An industry as written in the profile → the Directory's industry values, as smart search reads it (else its standard name or itself). */
 export function directoryIndustryValues(raw: string, std: string | null = null): string[] {
-  return read(raw, "industry")?.values ?? [std ?? raw];
+  const read_ = read(raw, "industry")?.values;
+  if (read_) return read_;
+  if (std) return [std];
+  return looksLikeIndustry(raw) ? [raw.trim()] : [];
 }
+
 
 /** A country as written in the profile ("Canada", "UK", "Deutschland") → its ISO code ("CA", "GB", "DE"); null when it isn't one. */
 export function countryCode(name: string): string | null {
@@ -69,8 +76,8 @@ export function profileSearchChips(t: ProfileTargets, page: PageId): ProfileChip
   const single = page !== "find";
   if (fields.has("industry")) {
     for (const ind of single ? t.industries.slice(0, 1) : t.industries.slice(0, 8)) {
-      const c = read(ind.raw, "industry");
-      out.push(c ? chip("industry", c.values, [ind.raw]) : chip("industry", [ind.std ?? ind.raw], [ind.raw]));
+      const values = directoryIndustryValues(ind.raw, ind.std);
+      if (values.length) out.push(chip("industry", values, [ind.raw]));
     }
   }
   if (fields.has("country")) {
@@ -108,7 +115,7 @@ export function directoryBuyersQuery(t: ProfileTargets): string {
   for (const x of t.buyerTitles.slice(0, 8)) sp.append("title", x);
   for (const x of t.find.seniorities) sp.append("seniority", x);
   for (const x of t.find.departments) sp.append("dept", x);
-  const industries = t.industries.slice(0, 8).flatMap((i) => read(i.raw, "industry")?.values ?? [i.std ?? i.raw]);
+  const industries = t.industries.slice(0, 8).flatMap((i) => directoryIndustryValues(i.raw, i.std));
   for (const x of [...new Set(industries)]) sp.append("industry", x);
   for (const x of [...new Set(t.countries.map(countryCode).filter((c): c is string => !!c))].slice(0, 8)) sp.append("country", x);
   for (const x of t.techUses.slice(0, 5)) sp.append("tech", x);

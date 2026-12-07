@@ -19,37 +19,7 @@ pub const MIN_FREE_BYTES: u64 = 10_000_000_000;
 pub const AUTO_ROLLBACK_ERRORS: u32 = 3;
 const DAY_MS: i64 = 86_400_000;
 
-/// JavaScript's `n.toFixed(d)`: the exact value rounded half away from zero (Rust's own formatting rounds half to even).
-pub fn to_fixed(n: f64, d: usize) -> String {
-    if !n.is_finite() {
-        return n.to_string();
-    }
-    let exact = format!("{:.40}", n.abs());
-    let (int, frac) = exact.split_once('.').unwrap_or((&exact, ""));
-    let mut digits: Vec<u8> = int.bytes().chain(frac.bytes().take(d)).map(|b| b - b'0').collect();
-    let next = frac.as_bytes().get(d).map_or(0, |b| b - b'0');
-    if next >= 5 {
-        let mut i = digits.len();
-        loop {
-            if i == 0 {
-                digits.insert(0, 1);
-                break;
-            }
-            i -= 1;
-            if digits[i] == 9 {
-                digits[i] = 0;
-            } else {
-                digits[i] += 1;
-                break;
-            }
-        }
-    }
-    let split = digits.len() - d;
-    let s: String = digits.iter().map(|x| (x + b'0') as char).collect();
-    let body = if d == 0 { s } else { format!("{}.{}", &s[..split], &s[split..]) };
-    // As JavaScript: (-0.004).toFixed(2) is "-0.00".
-    if n < 0.0 { format!("-{body}") } else { body }
-}
+pub use crate::jsnum::to_fixed;
 
 fn fmt(n: f64) -> String {
     to_fixed(n, 2)

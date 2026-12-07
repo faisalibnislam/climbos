@@ -181,6 +181,7 @@ pub fn stop_browse(params: &Value) -> Result<Value, String> {
     })
 }
 
+#[cfg(feature = "app")]
 /// The engine stopped: withdraw its announcement and stop browsing (a restarted engine starts over).
 pub fn reset() {
     let mut guard = STATE.lock().unwrap_or_else(|e| e.into_inner());

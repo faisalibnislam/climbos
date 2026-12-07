@@ -59,7 +59,7 @@ pub fn common(name: &str, i: &Value) -> Option<Value> {
                 Err(e) => json!({ "error": e }),
             },
         },
-        "scenario" => tauri::async_runtime::block_on(scenario(i)),
+        "scenario" => crate::rt::block_on(scenario(i)),
         _ => return None,
     })
 }
