@@ -41,6 +41,8 @@ mod postgres_move;
 /// The interface track (docs/native-rust-plan.md section 5): menus, window chrome, the bridge, menu bar icon, Quick Add,
 /// Share and drag-out. Its hooks below are marked "desktop".
 mod desktop;
+// climbOS never loads LinkedIn pages (G17): the one check every web request asks.
+pub mod linkedin_guard;
 mod logfile;
 mod mdns;
 mod mail;

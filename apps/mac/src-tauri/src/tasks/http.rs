@@ -102,6 +102,9 @@ fn failed(e: reqwest::Error) -> HttpError {
 impl Http for AppHttp {
     fn send(&self, req: HttpRequest) -> HttpFuture<'_, HttpResponse> {
         Box::pin(async move {
+            if crate::linkedin_guard::refuses(&req.url) {
+                return Err(HttpError { kind: HttpErrorKind::Blocked, message: crate::linkedin_guard::REFUSED.into() });
+            }
             if let Some(addr) = req.pinned {
                 return pinned(req, addr).await;
             }

@@ -192,7 +192,8 @@ pub fn allowed_url(url: &Url) -> bool {
         Some(url::Host::Ipv6(v6)) => is_public_ip(IpAddr::V6(v6)),
         Some(url::Host::Domain(d)) => {
             let d = d.trim_end_matches('.').to_ascii_lowercase();
-            !(d == "localhost" || d.ends_with(".localhost") || d.ends_with(".local") || d.ends_with(".internal") || !d.contains('.'))
+            // climbOS never loads LinkedIn pages (G17), not even in the hidden reader.
+            !crate::linkedin_guard::is_linkedin_host(&d) && !(d == "localhost" || d.ends_with(".localhost") || d.ends_with(".local") || d.ends_with(".internal") || !d.contains('.'))
         }
         None => false,
     }

@@ -84,6 +84,9 @@ pub type Fetch = Arc<dyn Fn(&str, &str, Option<&str>) -> Result<HttpResponse, St
 /// The app's fetch: redirects followed, no timeout on the body (a 5 GB file takes a while).
 pub fn http_fetch() -> Fetch {
     Arc::new(|url: &str, method: &str, range: Option<&str>| {
+        if crate::linkedin_guard::refuses(url) {
+            return Err(crate::linkedin_guard::REFUSED.into());
+        }
         let client = reqwest::blocking::Client::builder()
             .redirect(reqwest::redirect::Policy::limited(10))
             .connect_timeout(Duration::from_secs(30))

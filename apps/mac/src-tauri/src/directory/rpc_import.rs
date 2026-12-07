@@ -420,6 +420,9 @@ pub fn pdl_check(url: &str) -> Result<Value, String> {
         return Err("Paste the https download link People Data Labs gave you.".into());
     }
     assert_public_url(url)?;
+    if crate::linkedin_guard::refuses(url) {
+        return Err(crate::linkedin_guard::REFUSED.into());
+    }
     let client = reqwest::blocking::Client::builder().timeout(std::time::Duration::from_secs(30)).build().map_err(|e| e.to_string())?;
     let fetch_failed = |_| "fetch failed".to_string();
     let mut res = client.head(url).send().map_err(fetch_failed)?;
