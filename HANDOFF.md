@@ -2,6 +2,7 @@
 
 Read this first if you are picking the project up. Keep it current: after every change, update "Current state", "Next steps" and "Change log", and commit it.
 
+Last updated: 2026-12-09 (landing revamp merged from main; Directory import with no usable rows finishes; company domains wrap after dots)
 Last updated: 2026-12-07 (released 1.5.13, build 23)
 Last updated: 2026-12-07 (climbos.app landing page from `claude/landing-revamp-8bab10` merged into main and deployed on the owner's "this is final, make it climbos.app home page")
 Last updated: 2026-12-07 (climbos.app landing page rebuilt in the style of terms.so on `claude/landing-revamp-8bab10`: typed headline, four animated HTML examples, the 137M Directory figure; not merged, pushed or deployed)
@@ -1121,8 +1122,7 @@ Accounts: Supabase organisation climbOS (Free plan). Google Cloud project `climb
 
 ## Next steps
 
-- **Directory import of a small sample file writes 0 people (seen 2026-12-07, debug build of main):** `CLIMBOS_DIRECTORY_CHECK` with a 420-row CSV (first/last name, job title, company, domain, email on `example.com` subdomains or `.example`) logs "reading and cleaning 420 rows", then "looking up new rows' keys 0 rows" and fails with `No files found ... directory/people/v1/**/*.parquet` on a fresh Directory. Either reserved test domains are dropped (then the error should say so) or a first import into an empty Directory breaks.
-- **Companies table:** at a 1280-point window the Contact column wraps a long domain one letter per line (`fennickandrowearchitects.example`). Break long values on word or allow overflow ellipsis.
+- **State on 2026-12-09:** every gap G1–G47 and every branch listed below is merged into `native/1.5` (the "review and merge" lines are history; their "On climbOS Dev" checks still haven't been run in a real app). What is left: the owner's deploys (R2 buckets `climbos-backups` and `climbos-pages`, relay deploy, `INTAKE_TEAM` and `REVEAL_API_KEY` secrets, `npx convex deploy`, Google/Microsoft calendar scopes, Cloudflare for SaaS, the Fly engine), those real-app checks, and the deep UX audit the owner asked for after this build wave.
 
 - **`visitor-reveal`:** review and merge into `native/1.5` (migration `20261229000000`, after `20261228900000`). Then the owner: (1) get an ipapi.is API key (free: 1,000 lookups a day) and `wrangler secret put REVEAL_API_KEY` on the relay (optional `REVEAL_PROVIDER`, `REVEAL_PAID_USD`); (2) deploy the relay (`pnpm --filter @climbos/relay deploy`); (3) in Admin › Websites turn on "Show companies that visit" for a site and add the privacy-policy line from `docs/site-intent.md`; (4) only if wanted, turn on "Pay for more lookups" and set the cap in Admin › Data sources. Until the secret is set, Admin › Websites says lookups are waiting for the key and nothing is looked up.
 
@@ -1361,6 +1361,7 @@ Still to build:
 
 ## Change log
 
+- 2026-12-09: merged main (climbos.app landing revamp, de7900fd) into native/1.5. Fixed the two open bugs: an import into an empty Directory whose rows were all rejected (reserved test domains such as `.example`, rejected on purpose) wrote a version with no files and retried forever; it now keeps the current version, says "Nothing to add: none of the N rows could be used (the rejects file says why)" and finishes (test `a_first_import_with_only_test_domains_adds_nothing_and_finishes`). The Companies Contact column now breaks domains only after dots (`DomainText`) with a 10rem minimum. Not checked in the running app.
 - 2026-12-07: released 1.5.13 (build 23) from native/1.5 with deliverability (G26/G27), trust aging, paid finders cap and Find LinkedIn (G1/G17), companies visiting your website, and the Apple Silicon pass merged. Notarized, stapled, Gatekeeper accepted, appcast 1.5.13; main and mac-v1.5.13 pushed. The first launch check failed the perf budget only because another project's build held load near 20 (1.5.12 measured as slow under the same load); re-run at low load passed. Owner deploys still pending: R2 buckets climbos-backups and climbos-pages, relay deploy, INTAKE_TEAM and REVEAL_API_KEY secrets, npx convex deploy, Google/Microsoft scopes, Cloudflare for SaaS, Fly engine.
 - 2026-12-07 (main): the new climbos.app landing page (`claude/landing-revamp-8bab10`) merged into main and deployed; the owner called it final.
 - 2026-12-07 (claude/landing-revamp-8bab10): product window gains four screens (Companies, Signals, Mailboxes, My tasks) a centred title and a deep green, centred tab bar; header is a big centred logo with no button; hero centred with a lime Request a demo and no See it work; headline is two lines; demo section stacked and centred; tiles section removed.
