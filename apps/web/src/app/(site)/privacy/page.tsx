@@ -3,7 +3,7 @@ import Link from "next/link";
 
 export const metadata: Metadata = { title: "Privacy policy" };
 
-const LAST_UPDATED = "29 November 2026";
+const LAST_UPDATED = "9 December 2026";
 
 export default function Privacy() {
   return (
@@ -18,8 +18,9 @@ export default function Privacy() {
 
       <h2>Who we are</h2>
       <p>
-        climbOS (&ldquo;we&rdquo;) is a growth and marketing service for businesses, run at climbos.app by [LEGAL
-        ENTITY NAME] (company number [COMPANY NUMBER]), [POSTAL ADDRESS]. Its source code is public under the
+        climbOS (&ldquo;we&rdquo;) is a growth and marketing service for businesses, run at climbos.app by
+        Space Cherries LLC, a Virginia limited liability company, 5242 Elbetee Lane, Alexandria, VA 22312,
+        United States. Its source code is public under the
         AGPL-3.0 licence, so you can read exactly how your data is handled.
       </p>
 
@@ -438,8 +439,8 @@ export default function Privacy() {
 
       <h2>Contact</h2>
       <p>
-        Questions or requests about privacy: privacy@climbos.app, or by post to [LEGAL ENTITY NAME], [POSTAL
-        ADDRESS].
+        Questions or requests about privacy: privacy@climbos.app, or by post to Space Cherries LLC, 5242
+        Elbetee Lane, Alexandria, VA 22312, United States.
       </p>
     </article>
   );

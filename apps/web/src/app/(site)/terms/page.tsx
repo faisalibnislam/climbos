@@ -3,7 +3,7 @@ import Link from "next/link";
 
 export const metadata: Metadata = { title: "Terms of service" };
 
-const LAST_UPDATED = "29 November 2026";
+const LAST_UPDATED = "9 December 2026";
 
 export default function Terms() {
   return (
@@ -12,8 +12,9 @@ export default function Terms() {
       <p>Last updated {LAST_UPDATED}.</p>
 
       <p>
-        These terms cover your use of the hosted climbOS service at climbos.app, provided by [LEGAL ENTITY NAME]
-        (company number [COMPANY NUMBER]), [POSTAL ADDRESS] (&ldquo;we&rdquo;). By creating an account you agree to
+        These terms cover your use of the hosted climbOS service at climbos.app, provided by Space Cherries
+        LLC, a Virginia limited liability company, 5242 Elbetee Lane, Alexandria, VA 22312, United States
+        (&ldquo;we&rdquo;). By creating an account you agree to
         them. If you use climbOS for a business, you agree on behalf of that business.
       </p>
 
@@ -242,7 +243,8 @@ export default function Terms() {
 
       <h2>Contact</h2>
       <p>
-        Questions about these terms: legal@climbos.app, or by post to [LEGAL ENTITY NAME], [POSTAL ADDRESS].
+        Questions about these terms: legal@climbos.app, or by post to Space Cherries LLC, 5242 Elbetee Lane,
+        Alexandria, VA 22312, United States.
       </p>
     </article>
   );

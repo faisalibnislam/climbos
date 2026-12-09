@@ -1325,7 +1325,6 @@ Owner to do:
 0. Companies House key (admin console › API keys, `companies_house`) and `SEC_USER_AGENT` on the worker (`climbOS contact@…`) for the registry signals.
 1. Provider apps and redirect URIs (production `https://climbos.app/api/connections/<provider>/callback`): Shopify app, Stripe App (OAuth), WooCommerce (no app needed), Gmail (Google client), Outlook (Microsoft Entra app), Bluesky OAuth key, Meta app with Marketing API review, Google Ads developer token, LinkedIn, X and Threads apps, Livoform OAuth client.
 2. Polar is skipped for now. (Serper key added 2026-11-30.)
-3. Legal: fill `[LEGAL ENTITY NAME]` and `[POSTAL ADDRESS]` on the privacy and terms pages (the managed sending review is done, 2026-12-01).
 
 Mac desktop plan (`docs/mac-architecture-plan.md`):
 - Stage 1 (`mac/stage1-foundations`): merge after 1.0.00 ships. Still to check: two real Macs finding each other with the Rust mDNS (checked on one Mac against the installed app and `dns-sd`), and the page reader on Windows (WebView2 request blocking is a noted TODO in `page_reader.rs`). Worth a look: the page reader runs pages in a hidden window, so WebKit may throttle their timers; the eight test sites rendered the same text as Chrome.
@@ -1360,6 +1359,7 @@ Still to build:
 
 ## Change log
 
+- 2026-12-09 — Privacy and terms now name Space Cherries LLC (a Virginia LLC, 5242 Elbetee Lane, Alexandria, VA 22312) as the operator; placeholders removed, dates set to 9 December 2026.
 - 2026-12-07 (main): the new climbos.app landing page (`claude/landing-revamp-8bab10`) merged into main and deployed; the owner called it final.
 - 2026-12-07 (claude/landing-revamp-8bab10): product window gains four screens (Companies, Signals, Mailboxes, My tasks) a centred title and a deep green, centred tab bar; header is a big centred logo with no button; hero centred with a lime Request a demo and no See it work; headline is two lines; demo section stacked and centred; tiles section removed.
 - 2026-12-07 (claude/landing-revamp-8bab10): the demo section fades from white into the hero's deep green and the footer (now dark, on every site page) carries on from it; smaller line under each product-window title; headline line two is "Cold outreach from your own inbox."
