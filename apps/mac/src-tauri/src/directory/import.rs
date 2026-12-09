@@ -1556,6 +1556,16 @@ fn body(
                 run.check()?;
                 log_step(clock, "keeping this file's rows as source rows", Some(rows_read));
             }
+            // Nothing to keep (an empty Directory and no usable row, e.g. every row a test or placeholder value): a
+            // version with no files can't be read, so the current one stays and the import ends with nothing added.
+            let kept = conn.rows(&format!("select count(*) as n from read_parquet({}, union_by_name = true) where keep_row", lit_path(&merged.join("*.parquet"))), &[])?;
+            if first_num(&kept, "n") == 0.0 {
+                let mut st = run.st();
+                if !st.history.iter().any(|h| h.starts_with(NOTHING_TO_ADD)) {
+                    st.history.push(format!("{NOTHING_TO_ADD}: none of the {} rows could be used (the rejects file says why)", short(rows_read as f64)));
+                }
+                return Ok(());
+            }
             let on_write = phase_timer("write", format!("Writing {people} people, split by country"), 73.0, 4.0);
             let t1 = Instant::now();
             store.write_version(
@@ -1588,7 +1598,9 @@ fn body(
         })?;
         {
             let mut st = run.st();
-            st.history.push(format!("Wrote the directory ({})", size(store.manifest().bytes as f64)));
+            if !st.history.iter().any(|h| h.starts_with(NOTHING_TO_ADD)) {
+                st.history.push(format!("Wrote the directory ({})", size(store.manifest().bytes as f64)));
+            }
             st.cp.phase = "finish".into();
         }
         run.save(true)?;
@@ -1699,6 +1711,9 @@ fn body(
     }
     Ok(())
 }
+
+/// The history line of an import that had no usable row.
+const NOTHING_TO_ADD: &str = "Nothing to add";
 
 fn now_ms() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)

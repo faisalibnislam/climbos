@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CopyValue, copyText } from "./copy-value";
+import { CopyValue, DomainText, copyText } from "./copy-value";
 
 afterEach(() => {
   cleanup();
@@ -122,5 +122,14 @@ describe("CopyValue's ↗ (open in the browser)", () => {
     );
     expect(screen.queryAllByRole("button", { name: /in your browser/ })).toHaveLength(0);
     expect(screen.getAllByRole("button", { name: /^Copy / })).toHaveLength(4);
+  });
+});
+
+describe("DomainText", () => {
+  it("keeps every label whole and offers a break only after each dot", () => {
+    const { container } = render(<DomainText domain="fennickandrowearchitects.example" />);
+    expect(container.textContent).toBe("fennickandrowearchitects.example");
+    expect(container.querySelectorAll("wbr")).toHaveLength(1);
+    expect([...container.querySelectorAll(".whitespace-nowrap")].map((n) => n.textContent)).toEqual(["fennickandrowearchitects.", "example"]);
   });
 });

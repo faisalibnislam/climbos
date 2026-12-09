@@ -161,3 +161,18 @@ export function EmailText({ email, className = "", keep = false }: { email: stri
     </span>
   );
 }
+
+/** A domain that wraps only after its dots (fennickandrowearchitects.<wbr>example), never one letter per line. */
+export function DomainText({ domain, className = "" }: { domain: string; className?: string }) {
+  const parts = domain.split(".");
+  return (
+    <span className={`min-w-0 ${className}`}>
+      {parts.map((p, i) => (
+        <span key={i}>
+          <span className="whitespace-nowrap">{i < parts.length - 1 ? `${p}.` : p}</span>
+          {i < parts.length - 1 ? <wbr /> : null}
+        </span>
+      ))}
+    </span>
+  );
+}

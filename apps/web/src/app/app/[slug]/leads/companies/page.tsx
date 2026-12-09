@@ -54,7 +54,7 @@ import { techList } from "@/lib/leads-filters";
 import { leadFactText } from "@/lib/lead-facts-filter";
 import { EMPLOYEE_BANDS } from "@/lib/directory-search";
 import { LeadFactFields } from "@/components/leads/lead-fact-fields";
-import { CopyValue, EmailText } from "@/components/ui/copy-value";
+import { CopyValue, DomainText, EmailText } from "@/components/ui/copy-value";
 import { MarksProvider, OwnerCell, OwnerFilterField, StatusFilterField, StatusPill, TagPills, TagsFilterField } from "@/components/leads/lead-marks";
 import { loadMarks, tagsOf } from "@/lib/lead-marks-data";
 import { ownerName, ownerText, readOwner, readStatuses, readTags, statusText, tagsText, type Tag } from "@/lib/lead-marks";
@@ -348,7 +348,7 @@ async function CompaniesContent({ params, searchParams }: { params: Params; sear
       priority: 2,
       cell: (c) =>
         c.email || c.phone || c.domain ? (
-          <span className="flex min-w-0 max-w-72 flex-col">
+          <span className="flex min-w-40 max-w-72 flex-col">
             {c.email ? (
               <CopyValue value={c.email} label={`email for ${c.name}`}>
                 <EmailText email={c.email} keep />
@@ -362,7 +362,7 @@ async function CompaniesContent({ params, searchParams }: { params: Params; sear
             {c.domain ? (
               // Copy and ↗ (opens the site in the browser); the row's own links open the climbOS record.
               <CopyValue value={c.domain} label={`website for ${c.name}`} open={c.website ?? c.domain} className={c.email || c.phone ? "text-meta text-fg-2" : ""}>
-                <span className="min-w-0 [overflow-wrap:anywhere]">{c.domain}</span>
+                <DomainText domain={c.domain} />
               </CopyValue>
             ) : null}
           </span>

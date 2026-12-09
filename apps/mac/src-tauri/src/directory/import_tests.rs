@@ -1498,3 +1498,28 @@ fn bench_merge() {
     }
 }
 
+
+// HANDOFF 2026-12-07: a small first import (first/last name, reserved test domains) wrote 0 people.
+#[test]
+fn a_first_import_with_only_test_domains_adds_nothing_and_finishes() {
+    let Some(k) = kit("import-first-small") else { return };
+    let mut s = String::from("First Name,Last Name,Job Title,Company,Domain,Email");
+    for i in 0..420 {
+        let dom = if i % 2 == 0 { format!("co{}.example.com", i % 7) } else { format!("firm{}.example", i % 5) };
+        s.push_str(&format!("\nAda{i},Lovelace{i},Engineer,Firm {},{dom},ada{i}@{dom}", i % 5));
+    }
+    let f = k.file("sample.csv", &s);
+    let (_ds, job) = k.start(&f, "Sample", None, None);
+    let r = run(&k.import_task(), &job);
+    let j = k.job(&job);
+    r.unwrap();
+    // Reserved test domains are rejected on purpose; the import says so and finishes instead of failing.
+    assert_eq!(j["status"], "done", "{:?}", j["error"]);
+    assert!(has_all(&j["progress"]["history"], &["Nothing to add: none of the 420 rows could be used (the rejects file says why)"]), "{}", j["progress"]["history"]);
+    assert!(versions(&k).is_empty(), "{:?}", versions(&k));
+
+    // A later real file still becomes the first version.
+    let ds = import_csv(&k, "real", &["ada@acme.com,Ada Lovelace".into(), "bob@shop.co.uk,Bob Smith".into()]);
+    assert!(!ds.is_empty());
+    assert_eq!(versions(&k).len(), 1);
+}
