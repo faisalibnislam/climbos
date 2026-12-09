@@ -119,14 +119,84 @@
   color-scheme: dark;
 }
 
-/* Tailwind's dark: variant follows the same rule (the logo swaps with it). */
+/* A part of a page that keeps one look whatever the theme: the public site is always dark, and the light product
+   cards on it are always light. */
+.theme-dark {
+  --shell: #0f110e;
+  --sidebar: #131611;
+  --surface: #171a15;
+  --surface-2: #1c2019;
+  --fg: rgb(236 240 232 / 0.94);
+  --fg-2: rgb(236 240 232 / 0.62);
+  --fg-3: rgb(236 240 232 / 0.46);
+  --line: rgb(236 240 232 / 0.07);
+  --line-2: rgb(236 240 232 / 0.11);
+  --line-3: rgb(236 240 232 / 0.18);
+  --hover: rgb(236 240 232 / 0.05);
+  --press: rgb(236 240 232 / 0.09);
+  --lime-soft: #26331a;
+  --leaf: #a2d462;
+  --pine: #e3f7c4;
+  --sage: #b3e273;
+  --sage-soft: #1f2719;
+  --amber: #f5a66a;
+  --amber-soft: #3d2412;
+  --red: #f19aac;
+  --red-soft: #3c1a22;
+  --blue: #9fd2d8;
+  --blue-soft: #16292c;
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.3), 0 2px 8px rgb(0 0 0 / 0.25);
+  --shadow-md: 0 4px 12px rgb(0 0 0 / 0.4), 0 0 0 1px rgb(255 255 255 / 0.06);
+  --shadow-lg: 0 16px 48px rgb(0 0 0 / 0.5), 0 0 0 1px rgb(255 255 255 / 0.06);
+  --scrim: rgb(0 0 0 / 0.5);
+  color-scheme: dark;
+}
+.theme-light {
+  --shell: #f2f2f0;
+  --sidebar: #f7f7f5;
+  --surface: #ffffff;
+  --surface-2: #fafaf8;
+  --fg: rgb(22 24 21 / 0.92);
+  --fg-2: rgb(22 24 21 / 0.64);
+  --fg-3: rgb(22 24 21 / 0.54);
+  --line: rgb(22 24 21 / 0.07);
+  --line-2: rgb(22 24 21 / 0.1);
+  --line-3: rgb(22 24 21 / 0.16);
+  --hover: rgb(22 24 21 / 0.04);
+  --press: rgb(22 24 21 / 0.07);
+  --lime: #c3ef88;
+  --lime-hover: #b3e273;
+  --lime-ink: #1e2719;
+  --lime-soft: #eef9dd;
+  --leaf: #94c256;
+  --pine: #2f3c29;
+  --sage: #4d6043;
+  --sage-soft: #f0f3ec;
+  --amber: #a3470b;
+  --amber-soft: #fde6d3;
+  --red: #a12f4b;
+  --red-soft: #fbe1e6;
+  --blue: #2f6670;
+  --blue-soft: #e8f2f3;
+  --shadow-xs: 0 1px 2px rgb(0 0 0 / 0.05);
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.04), 0 2px 8px rgb(0 0 0 / 0.04);
+  --shadow-md: 0 4px 12px rgb(0 0 0 / 0.08), 0 0 0 1px rgb(0 0 0 / 0.06);
+  --shadow-lg: 0 16px 48px rgb(0 0 0 / 0.14), 0 0 0 1px rgb(0 0 0 / 0.06);
+  --scrim: rgb(22 24 21 / 0.32);
+  color-scheme: light;
+}
+
+/* Tailwind's dark: variant follows the same rule, and .theme-dark, but never inside .theme-light (the logo swaps with it). */
 @custom-variant dark {
   @media (prefers-color-scheme: dark) {
-    &:where(:root:not([data-theme="light"]) *) {
+    &:where(:root:not([data-theme="light"]) *):not(:where(.theme-light *)) {
       @slot;
     }
   }
-  &:where(:root[data-theme="dark"] *) {
+  &:where(:root[data-theme="dark"] *):not(:where(.theme-light *)) {
+    @slot;
+  }
+  &:where(.theme-dark *):not(:where(.theme-light *)) {
     @slot;
   }
 }
@@ -178,14 +248,27 @@
   --radius-4xl: 12px;
   --font-sans: var(--font-inter), system-ui, -apple-system, sans-serif;
   --font-mono: var(--font-mono-face), ui-monospace, "SF Mono", monospace;
-  --text-site-display: 56px;
+  --font-display: var(--font-reckless), Georgia, serif;
+  --text-site-hero: 76px;
+  --text-site-hero--line-height: 80px;
+  --text-site-hero--font-weight: 400;
+  --text-site-hero--letter-spacing: -0.025em;
+  --text-site-display: 52px;
   --text-site-display--line-height: 58px;
-  --text-site-display--font-weight: 600;
-  --text-site-display--letter-spacing: -0.035em;
-  --text-site-headline: 32px;
-  --text-site-headline--line-height: 37px;
-  --text-site-headline--font-weight: 600;
-  --text-site-headline--letter-spacing: -0.025em;
+  --text-site-display--font-weight: 400;
+  --text-site-display--letter-spacing: -0.02em;
+  --text-site-headline: 30px;
+  --text-site-headline--line-height: 36px;
+  --text-site-headline--font-weight: 400;
+  --text-site-headline--letter-spacing: -0.015em;
+  --text-site-title: 22px;
+  --text-site-title--line-height: 28px;
+  --text-site-title--font-weight: 500;
+  --text-site-title--letter-spacing: -0.015em;
+  --text-site-lede: 18px;
+  --text-site-lede--line-height: 28px;
+  --text-site-lede--font-weight: 400;
+  --text-site-lede--letter-spacing: -0.005em;
   --text-figure: 28px;
   --text-figure--line-height: 31px;
   --text-figure--font-weight: 600;

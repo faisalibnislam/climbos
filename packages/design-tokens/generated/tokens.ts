@@ -113,20 +113,39 @@ export const tokens = {
   },
   "font": {
     "sans": "var(--font-inter), system-ui, -apple-system, sans-serif",
-    "mono": "var(--font-mono-face), ui-monospace, \"SF Mono\", monospace"
+    "mono": "var(--font-mono-face), ui-monospace, \"SF Mono\", monospace",
+    "display": "var(--font-reckless), Georgia, serif"
   },
   "text": {
+    "site-hero": {
+      "size": "76px",
+      "line-height": "80px",
+      "font-weight": "400",
+      "letter-spacing": "-0.025em"
+    },
     "site-display": {
-      "size": "56px",
+      "size": "52px",
       "line-height": "58px",
-      "font-weight": "600",
-      "letter-spacing": "-0.035em"
+      "font-weight": "400",
+      "letter-spacing": "-0.02em"
     },
     "site-headline": {
-      "size": "32px",
-      "line-height": "37px",
-      "font-weight": "600",
-      "letter-spacing": "-0.025em"
+      "size": "30px",
+      "line-height": "36px",
+      "font-weight": "400",
+      "letter-spacing": "-0.015em"
+    },
+    "site-title": {
+      "size": "22px",
+      "line-height": "28px",
+      "font-weight": "500",
+      "letter-spacing": "-0.015em"
+    },
+    "site-lede": {
+      "size": "18px",
+      "line-height": "28px",
+      "font-weight": "400",
+      "letter-spacing": "-0.005em"
     },
     "figure": {
       "size": "28px",

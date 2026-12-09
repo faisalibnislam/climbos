@@ -34,9 +34,6 @@ function SignedOutHeader() {
           Sign in
         </Link>
       )}
-      <ButtonLink href="/demo" size="sm">
-        Request a demo
-      </ButtonLink>
     </>
   );
 }

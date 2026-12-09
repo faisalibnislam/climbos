@@ -12,7 +12,7 @@ export type Tokens = {
   layout: { "page-gutter": string; "page-gutter-768": string };
   motion: Record<string, string>;
   radius: Record<string, string>;
-  font: { sans: string; mono: string };
+  font: { sans: string; mono: string; display: string };
   text: Record<string, TextStep>;
   spacing: Record<string, string>;
   container: Record<string, string>;
@@ -38,7 +38,7 @@ export function css(t: Tokens): string {
   for (const [k] of entries(t.color.light)) theme.push(`  --color-${k}: var(--${k});`);
   for (const [k] of entries(t.shadow.light)) theme.push(k === "scrim" ? `  --color-scrim: var(--scrim);` : `  --${k}: var(--${k});`);
   for (const [k, v] of entries(t.radius)) theme.push(`  --radius-${k}: ${v};`);
-  theme.push(`  --font-sans: ${t.font.sans};`, `  --font-mono: ${t.font.mono};`);
+  theme.push(`  --font-sans: ${t.font.sans};`, `  --font-mono: ${t.font.mono};`, `  --font-display: ${t.font.display};`);
   for (const [k, s] of entries(t.text)) {
     theme.push(`  --text-${k}: ${s.size};`, `  --text-${k}--line-height: ${s["line-height"]};`);
     if (s["font-weight"]) theme.push(`  --text-${k}--font-weight: ${s["font-weight"]};`);
@@ -71,14 +71,28 @@ export function css(t: Tokens): string {
     ...darkBlock("  "),
     "}",
     "",
-    "/* Tailwind's dark: variant follows the same rule (the logo swaps with it). */",
+    "/* A part of a page that keeps one look whatever the theme: the public site is always dark, and the light product",
+    "   cards on it are always light. */",
+    ".theme-dark {",
+    ...darkBlock("  "),
+    "}",
+    ".theme-light {",
+    ...decls(t.color.light, "  "),
+    ...decls(t.shadow.light, "  "),
+    "  color-scheme: light;",
+    "}",
+    "",
+    "/* Tailwind's dark: variant follows the same rule, and .theme-dark, but never inside .theme-light (the logo swaps with it). */",
     "@custom-variant dark {",
     "  @media (prefers-color-scheme: dark) {",
-    '    &:where(:root:not([data-theme="light"]) *) {',
+    '    &:where(:root:not([data-theme="light"]) *):not(:where(.theme-light *)) {',
     "      @slot;",
     "    }",
     "  }",
-    '  &:where(:root[data-theme="dark"] *) {',
+    '  &:where(:root[data-theme="dark"] *):not(:where(.theme-light *)) {',
+    "    @slot;",
+    "  }",
+    "  &:where(.theme-dark *):not(:where(.theme-light *)) {",
     "    @slot;",
     "  }",
     "}",
