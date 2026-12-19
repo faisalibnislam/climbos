@@ -16,7 +16,7 @@ export const direct = [
   "auth.beginTotp", "auth.confirmTotp", "auth.checkSecond", "auth.renewRecovery", "auth.me", "auth.seen", "auth.sessions", "auth.endSession", "auth.rename", "auth.chooseTeam",
   "teams.create", "teams.get", "teams.rename", "teams.setDefaults", "teams.invite", "teams.cancelInvite", "teams.answerInvite", "teams.setRole", "teams.remove", "teams.handOver", "teams.destroy",
   "teams.setBranding", "teams.setDomain", "teams.history", "credits.history", "credits.balance", "credits.checkout",
-  "runs.list", "runs.get", "runs.control", "runs.remove", "runs.sets", "runs.changes", "runs.save", "runs.uploadUrl", "runs.addImage",
+  "runs.list", "runs.get", "runs.control", "runs.remove", "runs.sets", "runs.changes",
   "shares.create", "shares.remove", "shares.of", "keys.create", "keys.remove", "keys.list", "keys.client", "keys.approve", "keys.disconnect", "hooks.add", "hooks.remove", "hooks.list",
   "admin.overview", "admin.search", "admin.allowCustomKey", "admin.grant", "admin.suspend", "admin.resetSecond",
 ] as const;
@@ -74,6 +74,11 @@ export const custom = {
       limit: Number(p.limit), date: Date.parse(run.date), source: p.source === "chat" ? "chat" : "mac", place: "mac",
     });
   },
+
+  // The Mac app's progress on a test it plays. The backend checks that this person's Mac started it.
+  "runs.save": async (a: Ask, { team, ...p }: { team: Team } & Omit<Args<"web", "runs.save">, "by">) => await cloud("runs.save", { ...p, by: { token: signedIn(a), team } }),
+  "runs.uploadUrl": async (a: Ask, { team, uuid }: { team: Team; uuid: string }) => await cloud("runs.uploadUrl", { uuid, by: { token: signedIn(a), team } }),
+  "runs.addImage": async (a: Ask, { team, ...p }: { team: Team } & Omit<Args<"web", "runs.addImage">, "by">) => await cloud("runs.addImage", { ...p, by: { token: signedIn(a), team } }),
 
   "people.write": async (a: Ask, p: { team: Team; audience: string; count: number }) => {
     const token = signedIn(a), audience = z.string().trim().min(1).max(2000).parse(p.audience), count = z.number().int().min(1).max(25).parse(p.count);

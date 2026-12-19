@@ -37,6 +37,9 @@ final class FakeCloud: Sendable {
     /// The answer to one call, or the error's code and words.
     private func answer(_ fn: String, _ a: JSONValue, _ s: inout State) -> Result<JSONValue, CloudProblem> {
         s.clock += 1
+        // The session travels in a header only, as climbos.app expects.
+        if a["token"] != nil || a["by"] != nil { return .failure(.init(code: "invalid", message: "Unexpected field")) }
+        if fn.hasPrefix("runs.") || fn.hasPrefix("shares."), a["team"]?.string != "team1" { return .failure(.init(code: "not_found", message: "That team doesn’t exist.")) }
         let uuid = a["uuid"]?.string ?? ""
         switch fn {
         case "auth.start", "auth.signOut", "teams.setDefaults", "runs.control", "auth.chooseTeam": return .success(.null)

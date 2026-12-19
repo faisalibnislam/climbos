@@ -54,8 +54,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Tests build their own models, so the host never reads the owner's reports, settings or sign-in.
     let model = ClimbOSApp.isTesting
         ? AppModel(folder: .temporaryDirectory.appending(path: "climbos-host"), defaults: UserDefaults(suiteName: "climbos-host")!, cloud: CloudClient(base: URL(string: "https://climbos.invalid")!), readToken: { nil }, writeToken: { _ in false })
-        : AppModel()
+        : AppDelegate.ownModel()
 
+    /// A development build that uses a server on this Mac keeps its reports, settings and sign-in apart from the real ones.
+    private static func ownModel() -> AppModel {
+        #if DEBUG
+        if Account.server.host() != "climbos.app" {
+            Keychain.service = "app.climbos.climbOS.session.local"
+            return AppModel(folder: .applicationSupportDirectory.appending(path: "climbOS Local", directoryHint: .isDirectory), defaults: UserDefaults(suiteName: "climbos-local")!)
+        }
+        #endif
+        return AppModel()
+    }
     let updates = Updates(starts: !ClimbOSApp.isTesting)
 
     func applicationDidFinishLaunching(_ notification: Notification) {

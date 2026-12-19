@@ -285,6 +285,7 @@ final class AppModel {
         activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .idleSystemSleepDisabled], reason: "Testing a website")
         engine.start()
         let sync = sync
+        if syncs { sync?.poke() }  // credit moves now, so ask for it more often
         Task {
             while engine.stage != .done {
                 if syncs { await sync?.sendLive(engine) }

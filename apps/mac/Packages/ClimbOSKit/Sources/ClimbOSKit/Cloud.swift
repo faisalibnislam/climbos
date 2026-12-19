@@ -69,8 +69,7 @@ public struct CloudClient: Sendable {
     }
     /// Sends a screenshot and gives it its name in the test.
     public func upload(_ data: Data, as name: String, run: UUID, team: String) async throws {
-        let by: JSONValue = ["token": .string(token ?? ""), "team": .string(team)]
-        let address: String = try await get("runs.uploadUrl", ["uuid": .string(run.cloudID), "by": by])
+        let address: String = try await get("runs.uploadUrl", ["team": .string(team), "uuid": .string(run.cloudID)])
         guard let url = URL(string: address) else { throw CloudProblem.offline }
         var r = URLRequest(url: url)
         r.httpMethod = "POST"
@@ -78,7 +77,7 @@ public struct CloudClient: Sendable {
         r.httpBody = data
         struct Stored: Decodable { var storageId: String }
         guard let file = try? JSONDecoder().decode(Stored.self, from: try await send(r).0) else { throw CloudProblem(code: "server", message: "A screenshot couldn’t be sent.") }
-        try await tell("runs.addImage", ["uuid": .string(run.cloudID), "by": by, "name": .string(name), "file": .string(file.storageId)])
+        try await tell("runs.addImage", ["team": .string(team), "uuid": .string(run.cloudID), "name": .string(name), "file": .string(file.storageId)])
     }
 }
 

@@ -3,7 +3,8 @@ import Security
 
 /// The sign-in to climbOS, kept in this Mac's login keychain and nowhere else.
 public enum Keychain {
-    static let service = "app.climbos.climbOS.session"
+    /// Set once, before anything reads it.
+    nonisolated(unsafe) public static var service = "app.climbos.climbOS.session"
     private static var query: [String: Any] {
         [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: "session"]
     }

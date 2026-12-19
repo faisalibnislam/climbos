@@ -73,7 +73,7 @@ final class Sync {
 
     private var pace: Duration {
         if model.engine?.pause == .credit || model.showsRemoteTest { return .seconds(4) }
-        return .seconds(NSApp.isActive ? 20 : 120)
+        return .seconds(NSApp.isActive || model.engine != nil ? 20 : 120)
     }
 
     /// One round: send what waits, then fetch what changed.
@@ -128,7 +128,12 @@ final class Sync {
 
     /// Sends what changed in a test that is being played. Problems wait for the next time.
     func sendLive(_ engine: RunEngine) async {
-        do { try await send(engine.run.id, engine) } catch {}
+        do {
+            try await send(engine.run.id, engine)
+            if case .problem = state { state = .upToDate }
+        } catch let e as CloudProblem {
+            if e.isOffline { state = .offline } else if !e.isSignedOut, e.code != Self.gone { state = .problem(e.message) }
+        } catch {}
     }
 
     private func send(_ id: UUID, _ engine: RunEngine? = nil) async throws {
@@ -138,7 +143,7 @@ final class Sync {
         defer { sending.remove(id) }
         let key = id.cloudID
         if mark(id)?.recorded != true { try await record(run, source: mark(id)?.source ?? "mac") }
-        let base: [String: JSONValue] = ["uuid": .string(key), "by": ["token": .string(cloud.token ?? ""), "team": .string(team)]]
+        let base: [String: JSONValue] = test(id)
         struct Kept: Decodable { var deleted: Bool }
         func put(_ change: [String: JSONValue]) async throws {
             let kept: Kept = try await cloud.get("runs.save", base.merging(change) { $1 })
@@ -189,7 +194,7 @@ final class Sync {
 
     /// A higher limit has to be known to climbos.app before the visitors go on.
     func raiseLimit(of id: UUID, to dollars: Double) async throws {
-        try await cloud.tell("runs.save", ["uuid": .string(id.cloudID), "by": ["token": .string(cloud.token ?? ""), "team": .string(team)], "visits": [], "limit": .double((dollars * 1_000_000).rounded())])
+        try await cloud.tell("runs.save", ["team": .string(team), "uuid": .string(id.cloudID), "visits": [], "limit": .double((dollars * 1_000_000).rounded())])
     }
 
     func changed(set id: String) { file.sets.insert(id); save(); if model.syncs { poke() } }
