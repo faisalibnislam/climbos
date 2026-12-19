@@ -1,6 +1,6 @@
-# WebGrade
+# climbOS
 
-A Mac app that sends simulated visitors to a website and grades what happens. Claude plays each visitor: it sees screenshots, decides what to click, says what it thinks and leaves when it has had enough. WebGrade also checks speed, accessibility, links, phone layout, search basics and security itself.
+A Mac app that sends simulated visitors to a website and grades what happens. Claude plays each visitor: it sees screenshots, decides what to click, says what it thinks and leaves when it has had enough. climbOS also checks speed, accessibility, links, phone layout, search basics and security itself.
 
 Needs macOS 26 on Apple silicon and an Anthropic API key, added in Settings. Anthropic bills your account.
 
@@ -10,9 +10,9 @@ Needs macOS 26 on Apple silicon and an Anthropic API key, added in Settings. Ant
     Scripts/xc.sh build
     Scripts/xc.sh test            # app tests, in an invisible host
     Scripts/snapshots.sh          # pictures of every screen in build/snapshots; ONBOARDING=1 for onboarding
-    cd Packages/WebGradeKit && swift test
+    cd Packages/ClimbOSKit && swift test
 
-`WEBGRADE_REAL_SITE=https://example.com swift test --filter RealSiteTests` runs the technical checks on a real website. No test calls Claude: a local stand-in answers instead.
+`CLIMBOS_REAL_SITE=https://example.com swift test --filter RealSiteTests` runs the technical checks on a real website. No test calls Claude: a local stand-in answers instead.
 
 ## Limits
 

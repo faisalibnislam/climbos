@@ -1,6 +1,6 @@
-name: WebGrade
+name: climbOS
 options:
-  bundleIdPrefix: com.macloving.webgrade
+  bundleIdPrefix: app.climbos
   deploymentTarget:
     macOS: "26.0"
   createIntermediateGroups: true
@@ -21,13 +21,13 @@ settings:
       SWIFT_COMPILATION_MODE: wholemodule
       CODE_SIGN_INJECT_BASE_ENTITLEMENTS: NO
 packages:
-  WebGradeKit:
-    path: Packages/WebGradeKit
-  MaclovingKit:
-    url: https://github.com/maclovingapp-org/MaclovingKit
-    from: 0.8.0
+  ClimbOSKit:
+    path: Packages/ClimbOSKit
+  Sparkle:
+    url: https://github.com/sparkle-project/Sparkle
+    exactVersion: 2.11.0
 targets:
-  WebGrade:
+  climbOS:
     type: application
     platform: macOS
     sources:
@@ -36,13 +36,9 @@ targets:
       - path: LICENSES.md
         buildPhase: resources
     dependencies:
-      - package: WebGradeKit
-      - package: MaclovingKit
-      - package: MaclovingKit
-        product: MaclovingOnboarding
-      - package: MaclovingKit
-        product: MaclovingAbout
-      - target: webgrade-mcp
+      - package: ClimbOSKit
+      - package: Sparkle
+      - target: climbos-mcp
         embed: true
         link: false
         codeSign: true
@@ -56,53 +52,53 @@ targets:
         showEnvVarsInLog: false
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.macloving.webgrade
-        PRODUCT_NAME: WebGrade
+        PRODUCT_BUNDLE_IDENTIFIER: app.climbos.climbOS
+        PRODUCT_NAME: climbOS
+        PRODUCT_MODULE_NAME: ClimbOS
         INFOPLIST_FILE: App/Resources/Info.plist
-        CODE_SIGN_ENTITLEMENTS: Config/WebGrade.entitlements
+        CODE_SIGN_ENTITLEMENTS: Config/climbOS.entitlements
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         COMBINE_HIDPI_IMAGES: YES
-  # The MCP server that ChatGPT and Claude Desktop start. It passes calls on to WebGrade.
-  webgrade-mcp:
+  # The MCP server that ChatGPT and Claude Desktop start. It passes calls on to climbOS.
+  climbos-mcp:
     type: tool
     platform: macOS
     sources:
       - path: Helper
         excludes: ["Info.plist", "*.entitlements"]
     dependencies:
-      - package: WebGradeKit
+      - package: ClimbOSKit
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.macloving.webgrade.mcp
-        PRODUCT_NAME: webgrade-mcp
+        PRODUCT_BUNDLE_IDENTIFIER: app.climbos.climbOS.mcp
+        PRODUCT_NAME: climbos-mcp
         INFOPLIST_FILE: Helper/Info.plist
         CREATE_INFOPLIST_SECTION_IN_BINARY: YES
-        CODE_SIGN_ENTITLEMENTS: Helper/webgrade-mcp.entitlements
+        CODE_SIGN_ENTITLEMENTS: Helper/climbos-mcp.entitlements
         SKIP_INSTALL: YES
-  WebGradeTests:
+  ClimbOSTests:
     type: bundle.unit-test
     platform: macOS
     sources:
       - path: AppTests
     dependencies:
-      - target: WebGrade
-      - package: WebGradeKit
-      - package: MaclovingKit
-        product: MaclovingOnboarding
+      - target: climbOS
+      - package: ClimbOSKit
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.macloving.webgrade.tests
-        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/WebGrade.app/Contents/MacOS/WebGrade"
+        PRODUCT_BUNDLE_IDENTIFIER: app.climbos.climbOS.tests
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/climbOS.app/Contents/MacOS/climbOS"
         BUNDLE_LOADER: "$(TEST_HOST)"
         GENERATE_INFOPLIST_FILE: YES
 schemes:
-  WebGrade:
+  climbOS:
     build:
       targets:
-        WebGrade: all
-        WebGradeTests: [test]
+        climbOS: all
+        ClimbOSTests: [test]
     test:
-      targets: [WebGradeTests]
+      targets: [ClimbOSTests]
     run:
       config: Debug
     archive:

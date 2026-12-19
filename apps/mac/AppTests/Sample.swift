@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
-@testable import WebGrade
-@testable import WebGradeKit
+@testable import ClimbOS
+@testable import ClimbOSKit
 
 /// A made-up finished test of a made-up shop, for screenshots and view tests.
 @MainActor

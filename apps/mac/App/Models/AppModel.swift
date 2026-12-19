@@ -1,9 +1,8 @@
 import AppKit
-import MaclovingKit
 import Observation
 import SwiftUI
 import UniformTypeIdentifiers
-import WebGradeKit
+import ClimbOSKit
 import WebKit
 
 enum Destination: Hashable { case newTest, visitors, run(UUID) }
@@ -59,7 +58,6 @@ final class Preferences {
 
 @MainActor @Observable
 final class AppModel {
-    @ObservationIgnored let macloving = Macloving(appSlug: "webgrade", access: .free)
     @ObservationIgnored let store: RunStore
     @ObservationIgnored private let setsFile: URL
     @ObservationIgnored private let readKey: () -> String?
@@ -75,6 +73,8 @@ final class AppModel {
     var selectedSet = VisitorSet.builtInID
     private(set) var hasKey: Bool
 
+    /// Set by Find Report; the sidebar then moves the cursor to its search field.
+    var findsReport = false
     var tab = ReportTab.overview
     /// The visitor and step open in the Visitors tab.
     var replay = Evidence(visitor: "V01", step: 0)
@@ -88,7 +88,7 @@ final class AppModel {
     @ObservationIgnored var chatRun: UUID?
     @ObservationIgnored private var activity: (any NSObjectProtocol)?
 
-    init(folder: URL = .applicationSupportDirectory.appending(path: "WebGrade", directoryHint: .isDirectory), defaults: UserDefaults = .standard,
+    init(folder: URL = .applicationSupportDirectory.appending(path: "climbOS", directoryHint: .isDirectory), defaults: UserDefaults = .standard,
          readKey: @escaping () -> String? = Keychain.read, writeKey: @escaping (String) -> Bool = { Keychain.write($0) },
          api: URL = URL(string: "https://api.anthropic.com")!) {
         store = RunStore(folder: folder.appending(path: "Runs", directoryHint: .isDirectory))
@@ -225,7 +225,7 @@ final class AppModel {
             if let activity { ProcessInfo.processInfo.endActivity(activity) }
             activity = nil
             if self.engine === engine { self.engine = nil }
-            if !WebGradeApp.isTesting { NSApp.requestUserAttention(.informationalRequest) }
+            if !ClimbOSApp.isTesting { NSApp.requestUserAttention(.informationalRequest) }
         }
     }
     private func keep(_ run: Run) {
@@ -271,7 +271,7 @@ final class AppModel {
     func export(_ run: Run, as type: UTType) {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [type]
-        panel.nameFieldStringValue = "WebGrade \(run.host) \(run.date.formatted(.iso8601.year().month().day()))"
+        panel.nameFieldStringValue = "climbOS \(run.host) \(run.date.formatted(.iso8601.year().month().day()))"
         panel.begin { response in
             guard response == .OK, let url = panel.url else { return }
             Task { await self.write(run, as: type, to: url) }

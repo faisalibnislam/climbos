@@ -1,14 +1,14 @@
+import ClimbOSKit
 import SwiftUI
-import WebGradeKit
 
 enum SettingsCategory: String, CaseIterable, Identifiable {
     case claude, chatApps, testing, signIns, storage
     var id: Self { self }
     var title: String {
-        switch self { case .claude: "Claude"; case .chatApps: "Chat Apps"; case .testing: "Testing"; case .signIns: "Sign-ins"; case .storage: "Storage" }
+        switch self { case .claude: "Claude"; case .chatApps: "Chat apps"; case .testing: "Testing"; case .signIns: "Sign-ins"; case .storage: "Storage" }
     }
-    var symbol: String {
-        switch self { case .claude: "key"; case .chatApps: "bubble.left.and.bubble.right"; case .testing: "person.2"; case .signIns: "person.badge.key"; case .storage: "internaldrive" }
+    var icon: IconName {
+        switch self { case .claude: .key; case .chatApps: .message; case .testing: .users; case .signIns: .lock; case .storage: .hardDrive }
     }
     /// What search looks through.
     var terms: [String] {
@@ -26,46 +26,54 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
 struct SettingsView: View {
     @State var category = SettingsCategory.claude
     @State private var search = ""
+    @FocusState private var searching: Bool
 
     private var shown: [SettingsCategory] { SettingsCategory.allCases.filter { $0.matches(search.trimmingCharacters(in: .whitespaces)) } }
 
     var body: some View {
         HStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 12) {
-                NativeSearchField(text: $search, prompt: "Search", identifier: "settings.search")
+                SearchField(text: $search, prompt: "Search", identifier: "settings.search", focus: $searching)
                 if shown.isEmpty {
-                    Text("No results").foregroundStyle(.secondary).padding(.leading, NavigationMetrics.rowPadding)
+                    Text("Nothing matches “\(search)”.").font(.meta).foregroundStyle(Theme.fg2).padding(.leading, 10)
                 } else {
-                    VStack(spacing: NavigationMetrics.rowSpacing) {
-                        ForEach(shown) { c in NavigationRow(title: c.title, symbol: c.symbol, isSelected: category == c) { category = c } }
+                    VStack(spacing: 2) {
+                        ForEach(shown) { c in NavigationRow(title: c.title, icon: c.icon, isSelected: category == c) { category = c } }
                     }
                 }
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, NavigationMetrics.outerInset)
+            .padding(.horizontal, 12)
             .padding(.top, Metrics.trafficLightsInset)
-            .frame(width: 190)
+            .frame(width: 200)
             VStack(alignment: .leading, spacing: 0) {
-                Text(category.title).font(.title3.weight(.semibold)).padding(.leading, 28).padding(.top, 18).accessibilityAddTraits(.isHeader)
-                Form {
-                    switch category {
-                    case .claude: ClaudeSettings()
-                    case .chatApps: ChatAppSettings()
-                    case .testing: TestingSettings()
-                    case .signIns: SignInSettings()
-                    case .storage: StorageSettings()
+                Text(category.title).font(.titleText).foregroundStyle(Theme.fg).accessibilityAddTraits(.isHeader).padding(.horizontal, Metrics.gutter).frame(height: 52)
+                Theme.line2.frame(height: 1)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: Metrics.section) {
+                        switch category {
+                        case .claude: ClaudeSettings()
+                        case .chatApps: ChatAppSettings()
+                        case .testing: TestingSettings()
+                        case .signIns: SignInSettings()
+                        case .storage: StorageSettings()
+                        }
                     }
+                    .padding(Metrics.gutter)
                 }
-                .formStyle(.grouped)
-                .scrollContentBackground(.hidden)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .background(Color(nsColor: .controlBackgroundColor))
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: Radius.panel, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: Radius.panel, style: .continuous))
+            .overlay { RoundedRectangle(cornerRadius: Radius.panel, style: .continuous).strokeBorder(Theme.line2) }
+            .padding([.top, .trailing, .bottom], Metrics.panelMargin)
         }
+        .background(Theme.shell)
         .ignoresSafeArea()
         .background(TransparentTitleBar())
-        .containerBackground(for: .window) { WindowMaterial() }
-        .frame(width: 760, height: 500)
+        .containerBackground(Theme.shell, for: .window)
+        .tint(Theme.leaf)
+        .frame(width: 780, height: 540)
         .onChange(of: search) { if let first = shown.first, !shown.contains(category) { category = first } }
     }
 }
@@ -79,35 +87,37 @@ private struct ClaudeSettings: View {
 
     var body: some View {
         @Bindable var p = model.preferences
-        Section {
+        FormCard(title: "API key", note: "Checking is free. The key goes only to Anthropic.") {
             if model.hasKey {
-                LabeledContent("API key") {
-                    HStack {
-                        Label("In your keychain", systemImage: "checkmark.circle").foregroundStyle(.secondary).fixedSize()
-                        Button("Remove…") { confirmsRemove = true }
-                    }
+                FormRow(title: "Anthropic API key") {
+                    IconLabel("In your keychain", .circleCheck).font(.ui).foregroundStyle(Theme.sage)
+                    Button("Remove…") { confirmsRemove = true }.buttonStyle(.climbSecondary)
                 }
             } else {
-                SecureField("API key", text: $key, prompt: Text("sk-ant-…")).onSubmit(check).disabled(isChecking)
-                HStack {
-                    Link("Get a key", destination: URL(string: "https://platform.claude.com/settings/keys")!)
-                    Spacer()
-                    if isChecking { ProgressView().controlSize(.small) }
-                    Button("Check and Save", action: check).disabled(key.trimmingCharacters(in: .whitespaces).isEmpty || isChecking)
+                HStack(spacing: 8) {
+                    ClimbField(label: "API key", text: $key, prompt: "sk-ant-…", secure: true).onSubmit(check)
+                    Button(isChecking ? "Checking…" : "Check and save", action: check).buttonStyle(.climbPrimary).disabled(key.trimmingCharacters(in: .whitespaces).isEmpty || isChecking)
                 }
+                .disabled(isChecking)
+                HStack(spacing: 6) {
+                    Text("No key yet?").foregroundStyle(Theme.fg2)
+                    Button("Get one from Anthropic") { NSWorkspace.shared.open(URL(string: "https://platform.claude.com/settings/keys")!) }.buttonStyle(.climbLink)
+                }
+                .font(.ui)
             }
-            if let message { Label(message, systemImage: "exclamationmark.triangle").foregroundStyle(.red) }
-        } footer: { Text("Checking is free. The key goes only to Anthropic.") }
+            if isChecking { ProgressView().progressViewStyle(.linear) }
+            if let message { Notice(text: message) }
+        }
         .confirmationDialog("Remove the API key?", isPresented: $confirmsRemove) {
             Button("Remove", role: .destructive) { model.removeKey() }
         } message: { Text("You’ll need to paste it again to run tests. This doesn’t cancel the key at Anthropic.") }
-        Section {
-            Picker("Visitors", selection: $p.visitorModel) {
-                ForEach(ClaudeModel.all) { m in Text("\(m.title), \(NewTestView.dollars(TestSetup.estimate(visitors: 10, visitorModel: m.id, reportModel: p.reportModel))) for 10").tag(m.id) }
+        FormCard(title: "Models", note: "Cheaper models notice less. If Opus or Sonnet declines a page for safety reasons, Anthropic may pass that request to another Claude model.") {
+            FormRow(title: "Visitors") {
+                ClimbSelect(label: "Visitors", selection: $p.visitorModel, options: ClaudeModel.all.map(\.id), title: { id in
+                    "\(ClaudeModel.named(id).title), \(NewTestView.dollars(TestSetup.estimate(visitors: 10, visitorModel: id, reportModel: p.reportModel))) for 10"
+                }, width: 280)
             }
-            Picker("Report", selection: $p.reportModel) { ForEach(ClaudeModel.all) { Text($0.title).tag($0.id) } }
-        } header: { Text("Models") } footer: {
-            Text("Cheaper models notice less. If Opus or Sonnet declines a page for safety reasons, Anthropic may pass that request to another Claude model.")
+            FormRow(title: "Report") { ClimbSelect(label: "Report", selection: $p.reportModel, options: ClaudeModel.all.map(\.id), title: { ClaudeModel.named($0).title }, width: 280) }
         }
     }
 
@@ -121,7 +131,7 @@ private struct ClaudeSettings: View {
     }
 }
 
-/// How to connect ChatGPT and Claude Desktop. The sandbox keeps WebGrade from changing their settings itself.
+/// How to connect ChatGPT and Claude Desktop. The sandbox keeps climbOS from changing their settings itself.
 private struct ChatAppSettings: View {
     @State private var copied: String?
 
@@ -131,17 +141,16 @@ private struct ChatAppSettings: View {
             NSPasteboard.general.setString(text, forType: .string)
             copied = title
         }
+        .buttonStyle(.climbSecondary)
     }
     var body: some View {
-        Section {
-            Text("In ChatGPT, open Settings > MCP servers, add a server named webgrade, choose STDIO and paste the command. Then restart ChatGPT.")
-            LabeledContent("Command") { copyButton("Copy Command", ChatApps.helper.path(percentEncoded: false)) }
-        } header: { Text("ChatGPT") }
-        Section {
-            Text("In Claude, open Settings > Developer > Edit Config and add this to the file. If it already lists servers, add only the webgrade part. Then restart Claude.")
-            LabeledContent("Configuration") { copyButton("Copy Configuration", ChatApps.claudeConfiguration) }
-        } header: { Text("Claude Desktop") } footer: {
-            Text("Then ask, for example: “Test example.com with 3 WebGrade visitors.” The chat plays the visitors on your own plan, one at a time, and the test appears here. Chats can have access to your other tools, so test only websites you trust this way. Connect again if you move WebGrade.")
+        FormCard(title: "ChatGPT") {
+            Text("In ChatGPT, open Settings > MCP servers, add a server named climbos, choose STDIO and paste the command. Then restart ChatGPT.").font(.ui).foregroundStyle(Theme.fg).fixedSize(horizontal: false, vertical: true)
+            FormRow(title: "Command") { copyButton("Copy command", ChatApps.helper.path(percentEncoded: false)) }
+        }
+        FormCard(title: "Claude Desktop", note: "Then ask, for example: “Test example.com with 3 climbOS visitors.” The chat plays the visitors on your own plan, one at a time, and the test appears here. Chats can have access to your other tools, so test only websites you trust this way. Connect again if you move climbOS.") {
+            Text("In Claude, open Settings > Developer > Edit Config and add this to the file. If it already lists servers, add only the climbos part. Then restart Claude.").font(.ui).foregroundStyle(Theme.fg).fixedSize(horizontal: false, vertical: true)
+            FormRow(title: "Configuration") { copyButton("Copy configuration", ChatApps.claudeConfiguration) }
         }
     }
 }
@@ -150,16 +159,16 @@ private struct TestingSettings: View {
     @Environment(AppModel.self) private var model
     var body: some View {
         @Bindable var p = model.preferences
-        Section {
-            Picker("Number of visitors", selection: $p.visitorCount) { ForEach([5, 10, 25, 50], id: \.self) { Text("\($0)").tag($0) } }
-                .onChange(of: p.visitorCount) { model.draft.count = p.visitorCount }
-            Picker("Visitors at once", selection: $p.parallel) { ForEach([1, 2, 3, 5, 8], id: \.self) { Text("\($0)").tag($0) } }
-        } footer: { Text("More at once is faster, but uses more memory and can reach Anthropic’s rate limit on a new account.") }
-        Section {
-            LabeledContent("Pause and ask at") {
-                TextField("Pause and ask at", value: $p.spendLimit, format: .currency(code: "USD").precision(.fractionLength(0...2))).labelsHidden().multilineTextAlignment(.trailing).frame(width: 90)
+        FormCard(title: "Visitors", note: "More at once is faster, but uses more memory and can reach Anthropic’s rate limit on a new account.") {
+            FormRow(title: "Number of visitors") {
+                ClimbSelect(label: "Number of visitors", selection: $p.visitorCount, options: [5, 10, 25, 50], title: { "\($0)" }, width: 110)
+                    .onChange(of: p.visitorCount) { model.draft.count = p.visitorCount }
             }
-        } header: { Text("Spending") } footer: { Text("For each test. Amounts are worked out from Anthropic’s list prices, so your bill can differ slightly.") }
+            FormRow(title: "Visitors at once") { ClimbSelect(label: "Visitors at once", selection: $p.parallel, options: [1, 2, 3, 5, 8], title: { "\($0)" }, width: 110) }
+        }
+        FormCard(title: "Spending", note: "For each test. Amounts are worked out from Anthropic’s list prices, so your bill can differ slightly.") {
+            FormRow(title: "Pause and ask at") { ClimbNumberField(label: "Pause and ask at", value: $p.spendLimit, format: .currency(code: "USD").precision(.fractionLength(0...2)), width: 110) }
+        }
     }
 }
 
@@ -167,26 +176,27 @@ private struct SignInSettings: View {
     @Environment(AppModel.self) private var model
     var body: some View {
         let hosts = model.preferences.signIns.keys.sorted()
-        Section {
-            if hosts.isEmpty { Text("No saved sign-ins").foregroundStyle(.secondary) }
+        FormCard(title: "Saved sign-ins", note: "Cookies and site data from the Sign in window, kept on this Mac. climbOS never sees or stores your passwords. Removing a sign-in here doesn’t sign you out on the website’s side.") {
+            if hosts.isEmpty { Text("No saved sign-ins").font(.ui).foregroundStyle(Theme.fg2) }
             ForEach(hosts, id: \.self) { host in
-                LabeledContent(host) { Button("Remove") { Task { await model.removeSignIn(host) } } }
+                FormRow(title: host) { Button("Remove") { Task { await model.removeSignIn(host) } }.buttonStyle(.climbSecondary) }
             }
-        } footer: { Text("Cookies and site data from the Sign In window, kept on this Mac. WebGrade never sees or stores your passwords. Removing a sign-in here doesn’t sign you out on the website’s side.") }
+        }
     }
 }
 
 private struct StorageSettings: View {
     @Environment(AppModel.self) private var model
     var body: some View {
-        Section {
-            LabeledContent("Reports", value: "\(model.runs.count)")
-            LabeledContent("Location") {
+        FormCard(title: "Reports", note: "Reports and screenshots stay on this Mac. To delete one, Control-click it in the sidebar.") {
+            FormRow(title: "Saved reports") { Text("\(model.runs.count)").font(.ui).foregroundStyle(Theme.fg2).monospacedDigit() }
+            FormRow(title: "Location") {
                 Button("Show in Finder") {
                     try? FileManager.default.createDirectory(at: model.store.folder, withIntermediateDirectories: true)
                     NSWorkspace.shared.activateFileViewerSelecting([model.store.folder])
                 }
+                .buttonStyle(.climbSecondary)
             }
-        } footer: { Text("Reports and screenshots stay on this Mac. To delete one, Control-click it in the sidebar.") }
+        }
     }
 }

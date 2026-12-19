@@ -1,10 +1,9 @@
+import ClimbOSKit
 import SwiftUI
-import WebGradeKit
 
 struct NewTestView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openWindow) private var openWindow
-    @FocusState private var addressFocused: Bool
 
     private var counts: [Int] {
         let most = model.currentSet.people.count
@@ -19,106 +18,91 @@ struct NewTestView: View {
         @Bindable var model = model
         @Bindable var preferences = model.preferences
         VStack(spacing: 0) {
-            TopBar {
-                BarTitle(title: "New Test")
-                Spacer(minLength: 8)
+            PageHeader(title: "New test", subtitle: "Send simulated visitors to a website and get a graded report.") {
                 if let why = model.draftProblem, !model.draft.address.isEmpty || !model.hasKey {
-                    Text(why).font(.body).foregroundStyle(.secondary).lineLimit(1)
+                    Text(why).font(.ui).foregroundStyle(Theme.fg2).lineLimit(1)
                 }
-                Button { Task { await model.start() } } label: {
-                    Text(model.isStarting ? "Starting…" : "Start Test").padding(.horizontal, 4)
-                }
-                .buttonStyle(.glassProminent)
-                .buttonBorderShape(.capsule)
-                .controlSize(.large)
-                .keyboardShortcut(.return, modifiers: .command)
-                .disabled(model.draftProblem != nil || model.isStarting)
-                .help("Send the visitors (⌘Return)")
-                .accessibilityIdentifier("newTest.start")
+                Button(model.isStarting ? "Starting…" : "Start test") { Task { await model.start() } }
+                    .buttonStyle(.climbPrimary)
+                    .keyboardShortcut(.return, modifiers: .command)
+                    .disabled(model.draftProblem != nil || model.isStarting)
+                    .help("Send the visitors (⌘Return)")
+                    .accessibilityIdentifier("newTest.start")
             }
-            Form {
-                Section {
-                    TextField("Website", text: $model.draft.address, prompt: Text("example.com"))
-                        .focused($addressFocused)
-                        .autocorrectionDisabled()
-                        .onSubmit { Task { await model.start() } }
-                        .accessibilityIdentifier("newTest.address")
-                } footer: {
-                    Text("Test websites that are yours or that you have permission to test. Addresses on this Mac, such as localhost:3000, work too.")
-                }
-                Section("What visitors are told") {
-                    Picker("What visitors are told", selection: $model.draft.mode) {
-                        ForEach(TestMode.allCases) { mode in
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(mode.title)
-                                Text(mode.explanation).font(.subheadline).foregroundStyle(.secondary)
-                            }
-                            .padding(.vertical, 2)
-                            .tag(mode)
-                        }
+            ScrollView {
+                VStack(alignment: .leading, spacing: Metrics.section) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Website").font(.sectionTitle).foregroundStyle(Theme.fg).accessibilityAddTraits(.isHeader)
+                        ClimbField(label: "Website", text: $model.draft.address, prompt: "example.com", height: 40, identifier: "newTest.address", focusOnAppear: model.draft.address.isEmpty)
+                            .autocorrectionDisabled()
+                            .onSubmit { Task { await model.start() } }
+                        Text("Test websites that are yours or that you have permission to test. Addresses on this Mac, such as localhost:3000, work too.")
+                            .font(.meta).foregroundStyle(Theme.fg2).fixedSize(horizontal: false, vertical: true)
                     }
-                    .pickerStyle(.radioGroup)
-                    .labelsHidden()
-                    if model.draft.mode == .task {
-                        TextField("Task", text: $model.draft.task, prompt: Text("Find out what delivery to Spain costs"), axis: .vertical)
-                            .lineLimit(1...4)
-                    }
-                }
-                Section {
-                    Picker("Who visits", selection: $model.draft.setID) {
-                        ForEach(model.sets) { Text($0.name).tag($0.id) }
-                    }
-                    Picker("Number of visitors", selection: Binding(get: { min(model.draft.count, model.currentSet.people.count) }, set: { model.draft.count = $0 })) {
-                        ForEach(counts, id: \.self) { Text("\($0)").tag($0) }
-                    }
-                    Picker("Devices", selection: $model.draft.devices) {
-                        ForEach(DeviceChoice.allCases) { Text($0.title).tag($0) }
-                    }
-                } header: { Text("Visitors") } footer: {
-                    HStack {
-                        Text("The first ten cover every age group, both devices and several countries.")
-                            .opacity(model.draft.setID == VisitorSet.builtInID ? 1 : 0)
-                        Spacer()
-                        Button("See Visitors") { model.selectedSet = model.draft.setID; model.destination = .visitors }.buttonStyle(.link)
-                    }
-                }
-                Section {
-                    Toggle("Visit while signed in", isOn: $model.draft.signIn)
-                    if model.draft.signIn {
-                        if let host = model.draftHost {
-                            let saved = model.preferences.signIns[host] != nil
-                            LabeledContent(host) {
-                                HStack {
-                                    Text(saved ? "Sign-in saved" : "Not signed in").foregroundStyle(.secondary)
-                                    Button(saved ? "Open…" : "Sign In…") { model.signInURL = model.draftURL; openWindow(id: "sign-in") }
+                    FormCard(title: "What visitors are told") {
+                        Picker("What visitors are told", selection: $model.draft.mode) {
+                            ForEach(TestMode.allCases) { mode in
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(mode.title).font(.uiMedium).foregroundStyle(Theme.fg)
+                                    Text(mode.explanation).font(.meta).foregroundStyle(Theme.fg2)
                                 }
+                                .padding(.vertical, 5).padding(.leading, 4)
+                                .tag(mode)
                             }
-                        } else {
-                            Text("Enter the website first.").foregroundStyle(.secondary)
+                        }
+                        .pickerStyle(.radioGroup)
+                        .labelsHidden()
+                        if model.draft.mode == .task {
+                            ClimbField(label: "Task", text: $model.draft.task, prompt: "Find out what delivery to Spain costs", lines: 1...4, focusOnAppear: model.draft.task.isEmpty)
                         }
                     }
-                } footer: {
-                    if model.draft.signIn {
-                        Text("Use a test account if you can. Visitors act inside this account, and what it shows goes to Anthropic in screenshots. WebGrade stops buttons and requests that would change the account, but a website can work in ways it doesn’t recognize.")
+                    FormCard(title: "Visitors") {
+                        FormRow(title: "Who visits") {
+                            ClimbSelect(label: "Who visits", selection: $model.draft.setID, options: model.sets.map(\.id)) { id in model.sets.first { $0.id == id }?.name ?? "" }
+                        }
+                        FormRow(title: "Number of visitors") {
+                            ClimbSelect(label: "Number of visitors", selection: Binding(get: { min(model.draft.count, model.currentSet.people.count) }, set: { model.draft.count = $0 }), options: counts) { "\($0)" }
+                        }
+                        FormRow(title: "Devices") {
+                            ClimbSelect(label: "Devices", selection: $model.draft.devices, options: DeviceChoice.allCases) { $0.title }
+                        }
+                    } note: {
+                        HStack {
+                            Text("The first ten cover every age group, both devices and several countries.").opacity(model.draft.setID == VisitorSet.builtInID ? 1 : 0)
+                            Spacer()
+                            Button("See visitors") { model.selectedSet = model.draft.setID; model.destination = .visitors }.buttonStyle(.climbLink)
+                        }
+                    }
+                    FormCard {
+                        FormRow(title: "Visit while signed in") { Toggle("Visit while signed in", isOn: $model.draft.signIn).labelsHidden().toggleStyle(.switch).controlSize(.small) }
+                        if model.draft.signIn {
+                            if let host = model.draftHost {
+                                let saved = model.preferences.signIns[host] != nil
+                                FormRow(title: host) {
+                                    Text(saved ? "Sign-in saved" : "Not signed in").font(.ui).foregroundStyle(Theme.fg2)
+                                    Button(saved ? "Open…" : "Sign in…") { model.signInURL = model.draftURL; openWindow(id: "sign-in") }.buttonStyle(.climbSecondary)
+                                }
+                            } else {
+                                Text("Enter the website first.").font(.ui).foregroundStyle(Theme.fg2)
+                            }
+                        }
+                    } note: {
+                        if model.draft.signIn {
+                            Text("Use a test account if you can. Visitors act inside this account, and what it shows goes to Anthropic in screenshots. climbOS stops buttons and requests that would change the account, but a website can work in ways it doesn’t recognize.")
+                        }
+                    }
+                    FormCard(title: "Cost", note: "Anthropic charges your API account. Visitors play on \(ClaudeModel.named(model.preferences.visitorModel).title); change that in Settings.") {
+                        FormRow(title: "Estimate") { Text(Self.dollars(estimate).capitalizedFirst).font(.ui).foregroundStyle(Theme.fg2).monospacedDigit() }
+                        FormRow(title: "Pause and ask at") {
+                            ClimbNumberField(label: "Pause and ask at", value: $preferences.spendLimit, format: .currency(code: "USD").precision(.fractionLength(0...2)))
+                        }
                     }
                 }
-                Section {
-                    LabeledContent("Estimate", value: Self.dollars(estimate).capitalizedFirst)
-                    LabeledContent("Pause and ask at") {
-                        TextField("Pause and ask at", value: $preferences.spendLimit, format: .currency(code: "USD").precision(.fractionLength(0...2)))
-                            .labelsHidden()
-                            .multilineTextAlignment(.trailing)
-                            .frame(width: 90)
-                    }
-                } header: { Text("Cost") } footer: {
-                    Text("Anthropic charges your API account. Visitors play on \(ClaudeModel.named(model.preferences.visitorModel).title); change that in Settings.")
-                }
+                .frame(maxWidth: Metrics.formWidth, alignment: .leading)
+                .padding(Metrics.gutter)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .formStyle(.grouped)
-            .scrollContentBackground(.hidden)
-            .frame(maxWidth: 720)
         }
-        .onAppear { addressFocused = model.draft.address.isEmpty }
     }
 }
 

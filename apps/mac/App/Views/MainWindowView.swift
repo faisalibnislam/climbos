@@ -1,25 +1,29 @@
+import ClimbOSKit
 import SwiftUI
-import WebGradeKit
 
 struct MainWindowView: View {
+    static let welcomedKey = "welcomed"
     @Environment(AppModel.self) private var model
+    @AppStorage(MainWindowView.welcomedKey) private var welcomed = false
 
     var body: some View {
-        @Bindable var model = model
-        let shape = RoundedRectangle(cornerRadius: Metrics.containerRadius, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: Radius.panel, style: .continuous)
         HStack(spacing: 0) {
             SidebarView()
                 .frame(width: Metrics.sidebarWidth)
             screen
-                .frame(minWidth: Metrics.cardMinWidth, maxWidth: .infinity, maxHeight: .infinity)
-                .background(Color(nsColor: .controlBackgroundColor), in: shape)
+                .frame(minWidth: Metrics.panelMinWidth, maxWidth: .infinity, maxHeight: .infinity)
+                .background(Theme.surface, in: shape)
                 .clipShape(shape)
-                .shadow(color: .black.opacity(0.02), radius: 5, y: 1)
-                .padding([.top, .trailing, .bottom], Metrics.containerMargin)
+                .overlay { shape.strokeBorder(Theme.line2) }
+                .padding([.top, .trailing, .bottom], Metrics.panelMargin)
         }
+        .background(Theme.shell)
         .ignoresSafeArea()
-        .containerBackground(for: .window) { WindowMaterial() }
+        .containerBackground(Theme.shell, for: .window)
         .frame(minHeight: 600)
+        .tint(Theme.leaf)
+        .sheet(isPresented: Binding(get: { !welcomed && !ClimbOSApp.isTesting }, set: { if !$0 { welcomed = true } })) { WelcomeView() }
         .alert("Something went wrong", isPresented: Binding(get: { model.problem != nil }, set: { if !$0 { model.problem = nil } })) {
             Button("OK") {}
         } message: { Text(model.problem ?? "") }
@@ -44,55 +48,66 @@ struct MainWindowView: View {
 struct SidebarView: View {
     @Environment(AppModel.self) private var model
     @State private var deleting: Run?
+    @State private var search = ""
+    @FocusState private var searching: Bool
+
+    private var runs: [Run] {
+        let q = search.trimmingCharacters(in: .whitespaces)
+        return q.isEmpty ? model.runs : model.runs.filter { "\($0.host) \($0.site?.name ?? "")".localizedCaseInsensitiveContains(q) }
+    }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: NavigationMetrics.rowSpacing) {
-                NavigationRow(title: "New Test", symbol: "plus.circle", isSelected: model.destination == .newTest) { model.destination = .newTest }
+        VStack(alignment: .leading, spacing: 0) {
+            Image("Logo").resizable().scaledToFit().frame(height: 20).padding(.leading, 10).accessibilityLabel("climbOS")
+            if !model.runs.isEmpty {
+                SearchField(text: $search, prompt: "Find a report", hint: "⌘K", identifier: "sidebar.search", focus: $searching).padding(.top, 16)
+            }
+            VStack(spacing: 2) {
+                NavigationRow(title: "New test", icon: .plus, isSelected: model.destination == .newTest) { model.destination = .newTest }
                     .accessibilityIdentifier("sidebar.newTest")
-                NavigationRow(title: "Visitors", symbol: "person.2", isSelected: model.destination == .visitors) { model.destination = .visitors }
+                NavigationRow(title: "Visitors", icon: .users, isSelected: model.destination == .visitors) { model.destination = .visitors }
                     .accessibilityIdentifier("sidebar.visitors")
-                if !model.runs.isEmpty {
-                    Text("Reports")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                        .padding(.leading, NavigationMetrics.rowPadding)
-                        .padding(.top, 16)
-                        .padding(.bottom, 4)
-                        .accessibilityAddTraits(.isHeader)
-                }
-                ForEach(model.runs) { saved in
-                    let run = model.run(saved.id) ?? saved
-                    RunRow(run: run, isSelected: model.destination == .run(run.id), isRunning: model.engine?.run.id == run.id) {
-                        model.destination = .run(run.id)
-                    }
-                    .contextMenu {
-                        Button("Test Again") { model.testAgain(run) }
-                        Button("Move to Trash…", role: .destructive) { deleting = run }
-                            .disabled(model.engine?.run.id == run.id)
-                    }
-                }
             }
-            .padding(.horizontal, NavigationMetrics.outerInset)
-            .padding(.top, Metrics.trafficLightsInset)
-            .padding(.bottom, NavigationMetrics.outerInset)
-        }
-        .scrollIndicators(.never)
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            if !model.hasKey {
+            .padding(.top, 14)
+            if !model.runs.isEmpty {
+                Text("Reports").font(.captionText).foregroundStyle(Theme.fg2).padding(.leading, 10).padding(.top, 16).padding(.bottom, 4)
+                    .accessibilityAddTraits(.isHeader)
+            }
+            ScrollView {
+                LazyVStack(spacing: 2) {
+                    ForEach(runs) { saved in
+                        let run = model.run(saved.id) ?? saved
+                        RunRow(run: run, isSelected: model.destination == .run(run.id), isRunning: model.engine?.run.id == run.id) { model.destination = .run(run.id) }
+                            .contextMenu {
+                                Button("Test Again") { model.testAgain(run) }
+                                Button("Move to Trash…", role: .destructive) { deleting = run }.disabled(model.engine?.run.id == run.id)
+                            }
+                    }
+                    if runs.isEmpty, !search.isEmpty { Text("No report matches “\(search)”.").font(.meta).foregroundStyle(Theme.fg2).frame(maxWidth: .infinity, alignment: .leading).padding(10) }
+                }
+                .padding(1)
+            }
+            .scrollIndicators(.never)
+            .padding(-1)
+            VStack(spacing: 8) {
+                if !model.hasKey {
+                    SettingsLink { IconLabel("Add API key", .key).frame(maxWidth: .infinity) }.buttonStyle(.climbPrimary)
+                }
                 SettingsLink {
-                    Label("Add API Key…", systemImage: "key").frame(maxWidth: .infinity)
+                    HStack(spacing: 8) { Icon(.gear).foregroundStyle(Theme.fg2); Text("Settings").font(.ui); Spacer(minLength: 0) }
                 }
-                .buttonStyle(.glass)
-                .buttonBorderShape(.capsule)
-                .controlSize(.large)
-                .padding(NavigationMetrics.outerInset)
+                .buttonStyle(NavigationRowStyle(isSelected: false))
+                .help("Open Settings (⌘,)")
             }
+            .padding(.top, 8)
         }
+        .padding(.horizontal, 12)
+        .padding(.top, Metrics.trafficLightsInset)
+        .padding(.bottom, 12)
         .focusable()
         .focusEffectDisabled()
         .onMoveCommand { direction in
-            let all = [Destination.newTest, .visitors] + model.runs.map { .run($0.id) }
+            let all = [Destination.newTest, .visitors] + runs.map { .run($0.id) }
             guard let i = all.firstIndex(of: model.destination) else { return }
             switch direction {
             case .up where i > 0: model.destination = all[i - 1]
@@ -100,11 +115,25 @@ struct SidebarView: View {
             default: break
             }
         }
+        .onChange(of: model.findsReport) { if model.findsReport { searching = true; model.findsReport = false } }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Sidebar")
         .confirmationDialog("Move the report for \(deleting?.host ?? "") to the Trash?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting) { run in
             Button("Move to Trash", role: .destructive) { model.delete(run) }
         } message: { _ in Text("Its screenshots and visits go with it.") }
+    }
+}
+
+/// A letter grade on its own color.
+struct GradeBadge: View {
+    let letter: String?
+    var size: CGFloat = 24
+    var body: some View {
+        Text(letter ?? "–")
+            .font(.inter(size * 0.5, .semibold))
+            .foregroundStyle(letter.map(Theme.grade) ?? Theme.fg2)
+            .frame(width: size, height: size)
+            .background(letter.map(Theme.gradeFill) ?? Theme.hover, in: RoundedRectangle(cornerRadius: size > 40 ? Radius.panel : Radius.chip, style: .continuous))
     }
 }
 
@@ -114,7 +143,6 @@ private struct RunRow: View {
     let isSelected: Bool
     let isRunning: Bool
     let action: () -> Void
-    @State private var isHovered = false
 
     private var detail: String {
         if isRunning { return "\(run.completed.count) of \(run.visits.count) visitors done" }
@@ -122,32 +150,19 @@ private struct RunRow: View {
     }
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: NavigationMetrics.rowCorner, style: .continuous)
         let card = Scorecard(run)
         Button(action: action) {
-            HStack(spacing: NavigationMetrics.iconGap) {
-                Group {
-                    if isRunning { ProgressView().controlSize(.small) } else {
-                        Text(card?.letter ?? "–").font(.headline).foregroundStyle(card.map { Theme.grade($0.letter) } ?? .secondary)
-                    }
-                }
-                .frame(width: NavigationMetrics.iconColumn)
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(run.host).font(.body.weight(isSelected ? .semibold : .regular)).truncationMode(.middle)
-                    Text(detail).font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
+            HStack(spacing: 10) {
+                if isRunning { ProgressView().controlSize(.small).frame(width: 24) } else { GradeBadge(letter: card?.letter) }
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(run.host).font(isSelected ? .uiMedium : .ui).foregroundStyle(Theme.fg).truncationMode(.middle)
+                    Text(detail).font(.inter(11)).foregroundStyle(Theme.fg2).monospacedDigit()
                 }
                 .lineLimit(1)
-                Spacer(minLength: 4)
+                Spacer(minLength: 0)
             }
-            .padding(.horizontal, NavigationMetrics.rowPadding)
-            .frame(height: 42)
-            .background {
-                if isSelected { shape.fill(.clear).glassEffect(.regular.interactive(), in: shape) } else if isHovered { shape.fill(Theme.hoverFill) }
-            }
-            .contentShape(shape)
         }
-        .buttonStyle(.plain)
-        .onHover { isHovered = $0 }
+        .buttonStyle(NavigationRowStyle(isSelected: isSelected, height: 44))
         .help(run.setup.url.absoluteString)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(run.host), \(card.map { "grade \($0.letter), " } ?? "")\(detail)")

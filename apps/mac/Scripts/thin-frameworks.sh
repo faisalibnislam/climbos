@@ -1,8 +1,8 @@
 #!/bin/bash
-# Build phase: WebGrade is built for Apple silicon only, and Swift packages such as Sparkle embed
+# Build phase: climbOS is built for Apple silicon only, and Swift packages such as Sparkle embed
 # Universal frameworks. This strips every slice but arm64 from the embedded frameworks and signs
 # them again inside-out (helpers, then the framework), before Xcode signs the app itself. The
-# Macloving release script refuses a build with Intel code in it.
+# release script refuses a build with Intel code in it.
 set -euo pipefail
 
 FRAMEWORKS="$TARGET_BUILD_DIR/$FRAMEWORKS_FOLDER_PATH"

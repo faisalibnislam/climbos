@@ -7,4 +7,5 @@ DerivedData/
 xcuserdata/
 *.xcuserstate
 .DS_Store
-WebGrade.xcodeproj/
+climbOS.xcodeproj/
+release/

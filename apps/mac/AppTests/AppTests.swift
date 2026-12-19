@@ -2,8 +2,8 @@ import AppKit
 import PDFKit
 import Testing
 import UniformTypeIdentifiers
-@testable import WebGrade
-@testable import WebGradeKit
+@testable import ClimbOS
+@testable import ClimbOSKit
 
 /// These run inside the sandboxed app, so they also show that the sandbox allows what the app needs.
 @MainActor @Suite(.serialized)
@@ -44,7 +44,7 @@ struct AppTests {
         let dead = await call("start_test", ["url": "http://localhost:9", "visitors": 99])
         #expect(dead.1 && dead.0.contains("ended without a report"))
         #expect(m.runs.first?.visits.count == 10 && m.runs.first?.setup.chatApp == "ChatGPT" && m.runs.first?.spent == 0 && !m.isRunning)
-        #expect(ChatApps.claudeConfiguration.contains("Contents/Helpers/webgrade-mcp"))
+        #expect(ChatApps.claudeConfiguration.contains("Contents/Helpers/climbos-mcp"))
         #expect(FileManager.default.isExecutableFile(atPath: ChatApps.helper.path(percentEncoded: false)))
     }
 
@@ -86,7 +86,41 @@ struct AppTests {
     }
 
     @Test func theVersionIsShownWithoutABuildNumber() {
-        #expect(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String == "1.0.0")
-        #expect(Bundle.main.infoDictionary?["NSHumanReadableCopyright"] as? String == "© 2026 Macloving, a Space Cherries LLC product. All rights reserved.")
+        #expect(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String == "1.6.0")
+        #expect(Bundle.main.infoDictionary?["NSHumanReadableCopyright"] as? String == "© 2026 Space Cherries LLC. All rights reserved.")
+    }
+
+    /// The old app's folders, login item and settings go; the new app's container and everyone else's files stay.
+    @Test func theOldAppsDataIsRemoved() throws {
+        let files = FileManager.default, home = files.temporaryDirectory.appending(path: "home-\(UUID().uuidString)")
+        defer { try? files.removeItem(at: home) }
+        func make(_ path: String) throws {
+            let f = home.appending(path: path)
+            try files.createDirectory(at: f.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data("x".utf8).write(to: f)
+        }
+        let keep = ["Library/Containers/app.climbos.climbOS/Data/Library/Application Support/climbOS/visitors.json", "Library/Application Support/Other/file", "Library/LaunchAgents/other.plist", "Library/Preferences/app.climbos.climbOS.plist.other"]
+        for p in OldData.paths { try make(p.hasSuffix("climbOS") ? p + "/deep/file" : p) }
+        for p in keep { try make(p) }
+        #expect(OldData.remove(from: home) == [])
+        for p in OldData.paths { #expect(!files.fileExists(atPath: home.appending(path: p).path(percentEncoded: false)), "\(p)") }
+        for p in keep { #expect(files.fileExists(atPath: home.appending(path: p).path(percentEncoded: false)), "\(p)") }
+        #expect(OldData.remove(from: home) == [])
+    }
+
+    /// The sandbox must allow every path the cleanup deletes.
+    @Test func theSandboxAllowsTheCleanup() throws {
+        var code: SecCode?, info: CFDictionary?, still: SecStaticCode?
+        #expect(SecCodeCopySelf([], &code) == errSecSuccess)
+        #expect(SecCodeCopyStaticCode(try #require(code), [], &still) == errSecSuccess)
+        #expect(SecCodeCopySigningInformation(try #require(still), SecCSFlags(rawValue: kSecCSRequirementInformation), &info) == errSecSuccess)
+        let entitlements = (info as? [String: Any])?[kSecCodeInfoEntitlementsDict as String] as? [String: Any]
+        let allowed = entitlements?["com.apple.security.temporary-exception.files.home-relative-path.read-write"] as? [String]
+        #expect(Set(allowed?.map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "/")) } ?? []) == Set(OldData.paths))
+    }
+
+    @Test func everyIconAndFontShips() {
+        for i in IconName.allCases { #expect(NSImage(named: "Icons/\(i.rawValue)") != nil, "\(i.rawValue)") }
+        for f in ["Inter-Regular", "Inter-Medium", "Inter-SemiBold"] { #expect(NSFont(name: f, size: 13)?.fontName == f) }
     }
 }

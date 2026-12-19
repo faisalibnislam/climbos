@@ -6,8 +6,8 @@ ARCHS = arm64
 ONLY_ACTIVE_ARCH = NO
 SWIFT_VERSION = 6.0
 SWIFT_STRICT_CONCURRENCY = complete
-// Automatic signing with Team 7K32QQ2FX8. Releases are signed with Developer ID and notarized by the
-// Macloving release pipeline.
+// Automatic signing with Team 7K32QQ2FX8. Releases are signed with Developer ID and notarized by
+// Scripts/release.sh.
 CODE_SIGN_STYLE = Automatic
 CODE_SIGN_IDENTITY = Apple Development
 DEVELOPMENT_TEAM = 7K32QQ2FX8

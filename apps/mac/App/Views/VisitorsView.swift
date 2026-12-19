@@ -1,5 +1,5 @@
+import ClimbOSKit
 import SwiftUI
-import WebGradeKit
 
 struct VisitorsView: View {
     @Environment(AppModel.self) private var model
@@ -8,6 +8,7 @@ struct VisitorsView: View {
     @State private var isWriting = false
     @State private var confirmsRestore = false
     @State private var confirmsDelete = false
+    @FocusState private var searching: Bool
 
     private var set: VisitorSet { model.sets.first { $0.id == model.selectedSet } ?? model.sets[0] }
     private var people: [Persona] {
@@ -18,26 +19,26 @@ struct VisitorsView: View {
     var body: some View {
         @Bindable var model = model
         VStack(spacing: 0) {
-            TopBar {
-                BarTitle(title: "Visitors", subtitle: "\(set.people.count) people")
-                Spacer(minLength: 8)
-                BarGroup {
-                    Menu {
-                        Picker("Set", selection: $model.selectedSet) { ForEach(model.sets) { Text($0.name).tag($0.id) } }.pickerStyle(.inline).labelsHidden()
-                        Divider()
-                        if set.id == VisitorSet.builtInID { Button("Restore Original Fifty…") { confirmsRestore = true } } else { Button("Delete “\(set.name)”…", role: .destructive) { confirmsDelete = true } }
-                    } label: { Text(set.name).lineLimit(1).frame(maxWidth: 180) }
-                    .menuStyle(.button)
-                    .buttonStyle(BarButtonStyle())
-                    .fixedSize()
-                    .help("Choose a set of visitors")
-                    BarIconButton(title: "Write Visitors", symbol: "wand.and.stars", help: "Have Claude write visitors for your audience", identifier: "visitors.write") { isWriting = true }
-                    BarIconButton(title: "Add Visitor", symbol: "plus", help: "Add a visitor to this set", identifier: "visitors.add") { editing = .blank }
-                }
-                NativeSearchField(text: $search, prompt: "Search", identifier: "visitors.search").frame(width: 170)
+            PageHeader(title: "Visitors", subtitle: "\(set.people.count) people who can visit your website") {
+                Button { isWriting = true } label: { IconLabel("Write visitors", .sparkles) }
+                    .buttonStyle(.climbSecondary).help("Have Claude write visitors for your audience").accessibilityIdentifier("visitors.write")
+                Button { editing = .blank } label: { IconLabel("Add visitor", .plus) }
+                    .buttonStyle(.climbPrimary).help("Add a visitor to this set").accessibilityIdentifier("visitors.add")
             }
+            HStack(spacing: 8) {
+                ClimbSelect(label: "Set of visitors", selection: $model.selectedSet, options: model.sets.map(\.id), title: { id in model.sets.first { $0.id == id }?.name ?? "" }, width: 240)
+                if set.id == VisitorSet.builtInID {
+                    Button("Restore original fifty…") { confirmsRestore = true }.buttonStyle(.climbGhost)
+                } else {
+                    Button("Delete set…") { confirmsDelete = true }.buttonStyle(.climbGhost)
+                }
+                Spacer(minLength: 0)
+                SearchField(text: $search, prompt: "Search visitors", identifier: "visitors.search", focus: $searching).frame(width: 220)
+            }
+            .padding(.horizontal, Metrics.gutter).padding(.vertical, 12)
             if people.isEmpty {
-                ContentUnavailableView.search(text: search).frame(maxHeight: .infinity)
+                EmptyState(icon: .magnifyingGlass, title: "No visitor matches “\(search)”") { Button("Clear search") { search = "" }.buttonStyle(.climbSecondary) }
+                    .frame(maxHeight: .infinity)
             } else {
                 ScrollView {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 250), spacing: 12, alignment: .top)], spacing: 12) {
@@ -50,7 +51,7 @@ struct VisitorsView: View {
                                 }
                         }
                     }
-                    .padding(.horizontal, 20).padding(.top, 6).padding(.bottom, 20)
+                    .padding(.horizontal, Metrics.gutter).padding(.top, 4).padding(.bottom, Metrics.gutter)
                 }
             }
         }
@@ -79,10 +80,10 @@ struct PersonBadge: View {
     var size: CGFloat = 32
     var body: some View {
         Text(person.initials)
-            .font(size > 28 ? .body.weight(.medium) : .subheadline.weight(.medium))
-            .foregroundStyle(.secondary)
+            .font(.inter(size * 0.38, .medium))
+            .foregroundStyle(Theme.sage)
             .frame(width: size, height: size)
-            .background(Theme.panelFill, in: Circle())
+            .background(Theme.limeSoft, in: Circle())
             .accessibilityHidden(true)
     }
 }
@@ -91,35 +92,34 @@ private struct PersonCard: View {
     let person: Persona
     @State private var isHovered = false
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 10) {
                 PersonBadge(person: person)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(person.name).font(.headline)
-                    Text(person.summary).font(.subheadline).foregroundStyle(.secondary)
+                    Text(person.name).font(.uiStrong).foregroundStyle(Theme.fg)
+                    Text(person.summary).font(.meta).foregroundStyle(Theme.fg2)
                 }
                 .lineLimit(1)
                 Spacer(minLength: 0)
             }
-            Text(person.temperament).font(.body).foregroundStyle(.secondary).lineLimit(3, reservesSpace: true).multilineTextAlignment(.leading)
+            Text(person.temperament).font(.ui).foregroundStyle(Theme.fg2).lineLimit(3, reservesSpace: true).multilineTextAlignment(.leading)
             HStack(spacing: 12) {
-                Label(person.device.title, systemImage: person.device.symbol)
-                if person.need != .none { Label(person.need.title, systemImage: "accessibility") }
+                IconLabel(person.device.title, person.device.icon, size: 12)
+                if person.need != .none { IconLabel(person.need.title, .universalAccess, size: 12) }
             }
-            .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+            .font(.meta).foregroundStyle(Theme.fg2).lineLimit(1)
         }
-        .padding(14)
+        .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(isHovered ? Theme.hoverFill : Theme.panelFill, in: shape)
-        .contentShape(shape)
+        .card(fill: isHovered ? Theme.surface2 : Theme.surface, line: isHovered ? Theme.line3 : Theme.line2)
+        .contentShape(RoundedRectangle(cornerRadius: Radius.card))
         .onHover { isHovered = $0 }
         .accessibilityElement(children: .combine)
         .accessibilityHint("Opens the editor")
     }
 }
 
-extension Device { var symbol: String { self == .desktop ? "laptopcomputer" : "iphone" } }
+extension Device { var icon: IconName { self == .desktop ? .laptop : .mobile } }
 
 private struct PersonEditor: View {
     @State var person: Persona
@@ -128,61 +128,90 @@ private struct PersonEditor: View {
     @Environment(\.dismiss) private var dismiss
 
     private func trait(_ title: String, _ low: String, _ high: String, _ key: WritableKeyPath<Persona, Int>) -> some View {
-        LabeledContent(title) {
-            Slider(value: Binding(get: { Double(person[keyPath: key]) }, set: { person[keyPath: key] = Int($0.rounded()) }), in: 0...100) { Text(title) } minimumValueLabel: {
-                Text(low).font(.subheadline).foregroundStyle(.secondary).frame(width: 90, alignment: .trailing)
-            } maximumValueLabel: { Text(high).font(.subheadline).foregroundStyle(.secondary).frame(width: 90, alignment: .leading) }
-            .labelsHidden()
-            .accessibilityValue("\(person[keyPath: key]) of 100")
+        FormRow(title: title) {
+            Text(low).font(.meta).foregroundStyle(Theme.fg2).frame(width: 84, alignment: .trailing)
+            Slider(value: Binding(get: { Double(person[keyPath: key]) }, set: { person[keyPath: key] = Int($0.rounded()) }), in: 0...100) { Text(title) }
+                .labelsHidden().controlSize(.small).frame(width: 190)
+                .accessibilityValue("\(person[keyPath: key]) of 100")
+            Text(high).font(.meta).foregroundStyle(Theme.fg2).frame(width: 84, alignment: .leading)
         }
+    }
+    private func field(_ title: String, _ key: WritableKeyPath<Persona, String>, prompt: String = "", focus: Bool = false) -> some View {
+        FormRow(title: title) { ClimbField(label: title, text: $person[dynamicMember: key], prompt: prompt, focusOnAppear: focus).frame(width: 280) }
     }
 
     var body: some View {
         VStack(spacing: 0) {
-            Form {
-                Section {
-                    TextField("Name", text: $person.name)
-                    TextField("Age", value: $person.age, format: .number)
-                    TextField("Job", text: $person.occupation, prompt: Text("primary school teacher"))
-                    TextField("Country", text: $person.country)
-                    TextField("First language", text: $person.language)
-                    Picker("English", selection: $person.english) { ForEach(EnglishLevel.allCases) { Text($0.title).tag($0) } }
-                    Picker("Device", selection: $person.device) { ForEach(Device.allCases) { Text($0.title).tag($0) } }
-                    Picker("Access need", selection: $person.need) { ForEach(AccessNeed.allCases) { Text($0.title).tag($0) } }
-                } footer: { Text(person.need.simulation) }
-                Section {
-                    TextField("Habits", text: $person.temperament, prompt: Text("How they use websites and what they care about"), axis: .vertical).lineLimit(2...5)
-                    trait("Technology", "Struggles", "Expert", \.techSkill)
-                    trait("Patience", "Leaves fast", "Persists", \.patience)
-                    trait("Attention", "Skims", "Notices", \.attention)
-                    trait("Reading", "Avoids it", "Reads all", \.reading)
-                    trait("Curiosity", "Stays put", "Explores", \.curiosity)
-                    trait("Trust", "Trusting", "Wary", \.trustThreshold)
-                    trait("Price", "Relaxed", "Counts cents", \.priceSensitivity)
-                    trait("Risk", "Careful", "Bold", \.riskTolerance)
-                    trait("Impulse", "Thinks first", "Acts first", \.impulsiveness)
-                    trait("Frustration", "Quick", "Calm", \.frustrationTolerance)
-                } header: { Text("Behavior") } footer: { Text("These steer the visit more than age, job or country do.") }
-                Section {
-                    TextField("Gender", text: $person.gender)
-                    Picker("Income", selection: $person.income) { ForEach(IncomeLevel.allCases) { Text($0.title).tag($0) } }
-                } header: { Text("For grouping only") } footer: { Text("Claude isn’t told these, because models fill them in with stereotypes. The report can still group by them.") }
+            SheetHeader(title: isNew ? "Add a visitor" : "Edit \(person.name)")
+            ScrollView {
+                VStack(alignment: .leading, spacing: Metrics.section) {
+                    FormCard(title: "Who they are", note: person.need.simulation) {
+                        field("Name", \.name, focus: isNew)
+                        FormRow(title: "Age") { ClimbNumberField(label: "Age", value: $person.age, format: .number) }
+                        field("Job", \.occupation, prompt: "primary school teacher")
+                        field("Country", \.country)
+                        field("First language", \.language)
+                        FormRow(title: "English") { ClimbSelect(label: "English", selection: $person.english, options: EnglishLevel.allCases) { $0.title } }
+                        FormRow(title: "Device") { ClimbSelect(label: "Device", selection: $person.device, options: Device.allCases) { $0.title } }
+                        FormRow(title: "Access need") { ClimbSelect(label: "Access need", selection: $person.need, options: AccessNeed.allCases) { $0.title } }
+                    }
+                    FormCard(title: "Behavior", note: "These steer the visit more than age, job or country do.") {
+                        ClimbField(label: "Habits", text: $person.temperament, prompt: "How they use websites and what they care about", lines: 2...5)
+                        trait("Technology", "Struggles", "Expert", \.techSkill)
+                        trait("Patience", "Leaves fast", "Persists", \.patience)
+                        trait("Attention", "Skims", "Notices", \.attention)
+                        trait("Reading", "Avoids it", "Reads all", \.reading)
+                        trait("Curiosity", "Stays put", "Explores", \.curiosity)
+                        trait("Trust", "Trusting", "Wary", \.trustThreshold)
+                        trait("Price", "Relaxed", "Counts cents", \.priceSensitivity)
+                        trait("Risk", "Careful", "Bold", \.riskTolerance)
+                        trait("Impulse", "Thinks first", "Acts first", \.impulsiveness)
+                        trait("Frustration", "Quick", "Calm", \.frustrationTolerance)
+                    }
+                    FormCard(title: "For grouping only", note: "Claude isn’t told these, because models fill them in with stereotypes. The report can still group by them.") {
+                        field("Gender", \.gender)
+                        FormRow(title: "Income") { ClimbSelect(label: "Income", selection: $person.income, options: IncomeLevel.allCases) { $0.title } }
+                    }
+                }
+                .padding(Metrics.gutter)
             }
-            .formStyle(.grouped)
-            HStack {
-                Spacer()
-                Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
-                Button(isNew ? "Add" : "Save") {
+            SheetFooter {
+                Button("Cancel") { dismiss() }.buttonStyle(.climbSecondary).keyboardShortcut(.cancelAction)
+                Button(isNew ? "Add visitor" : "Save") {
                     person.age = min(100, max(18, person.age))
                     save(person)
                     dismiss()
                 }
+                .buttonStyle(.climbPrimary)
                 .keyboardShortcut(.defaultAction)
                 .disabled([person.name, person.occupation, person.country].contains { $0.trimmingCharacters(in: .whitespaces).isEmpty })
             }
-            .padding(16)
         }
-        .frame(width: 580, height: 640)
+        .frame(width: 600, height: 660)
+        .background(Theme.surface)
+        .tint(Theme.leaf)
+    }
+}
+
+/// The title of a sheet, on its own line above a hairline.
+struct SheetHeader: View {
+    let title: String
+    var body: some View {
+        VStack(spacing: 0) {
+            Text(title).font(.titleText).foregroundStyle(Theme.fg).accessibilityAddTraits(.isHeader).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Metrics.gutter).frame(height: 52)
+            Theme.line2.frame(height: 1)
+        }
+    }
+}
+
+/// The buttons of a sheet, on the right under a hairline.
+struct SheetFooter<Buttons: View>: View {
+    @ViewBuilder var buttons: Buttons
+    var body: some View {
+        VStack(spacing: 0) {
+            Theme.line2.frame(height: 1)
+            HStack(spacing: 8) { Spacer(minLength: 0); buttons }.padding(.horizontal, Metrics.gutter).frame(height: 60)
+        }
     }
 }
 
@@ -195,40 +224,63 @@ private struct WriteVisitorsSheet: View {
     @State private var isAccountLimit = false
     @State private var work: Task<Void, Never>?
 
+    private func write() {
+        error = nil
+        work = Task {
+            do { try await model.writeVisitors(audience: audience.trimmingCharacters(in: .whitespacesAndNewlines), count: count); dismiss() } catch is CancellationError {} catch {
+                self.error = error.localizedDescription
+                isAccountLimit = (error as? ClaudeError)?.isAccountLimit == true
+            }
+            work = nil
+        }
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("Write visitors for your audience").font(.title3.weight(.semibold))
-            TextField("Audience", text: $audience, prompt: Text("Independent café owners in Spain and Portugal who do their own bookkeeping"), axis: .vertical)
-                .lineLimit(3...6)
-                .labelsHidden()
-                .disabled(work != nil)
-            Picker("Number of visitors", selection: $count) { ForEach([5, 10, 15, 25], id: \.self) { Text("\($0)").tag($0) } }
-                .fixedSize()
-                .disabled(work != nil)
-            Text("Everyone fits what you write here. Claude varies the rest. You can edit them afterward.")
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            if let error { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red).fixedSize(horizontal: false, vertical: true) }
-            if error != nil, isAccountLimit { Link("Open your limits in the Claude Console", destination: URL(string: "https://platform.claude.com/spending/rate-limits")!) }
-            HStack {
-                if work != nil { ProgressView().controlSize(.small); Text("Writing…").foregroundStyle(.secondary) }
-                Spacer()
-                Button("Cancel", role: .cancel) { work?.cancel(); dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Write Visitors") {
-                    error = nil
-                    work = Task {
-                        do { try await model.writeVisitors(audience: audience.trimmingCharacters(in: .whitespacesAndNewlines), count: count); dismiss() } catch is CancellationError {} catch {
-                            self.error = error.localizedDescription
-                            isAccountLimit = (error as? ClaudeError)?.isAccountLimit == true
-                        }
-                        work = nil
+        VStack(spacing: 0) {
+            SheetHeader(title: "Write visitors for your audience")
+            VStack(alignment: .leading, spacing: 16) {
+                ClimbField(label: "Audience", text: $audience, prompt: "Independent café owners in Spain and Portugal who do their own bookkeeping", lines: 3...6, focusOnAppear: true)
+                HStack {
+                    Text("Number of visitors").font(.ui).foregroundStyle(Theme.fg)
+                    Spacer()
+                    ClimbSelect(label: "Number of visitors", selection: $count, options: [5, 10, 15, 25], title: { "\($0)" }, width: 110)
+                }
+                Text("Everyone fits what you write here. Claude varies the rest. You can edit them afterward.")
+                    .font(.meta).foregroundStyle(Theme.fg2).fixedSize(horizontal: false, vertical: true)
+                if let error { Notice(text: error) }
+                if error != nil, isAccountLimit {
+                    Button("Open your limits in the Claude Console") { NSWorkspace.shared.open(URL(string: "https://platform.claude.com/spending/rate-limits")!) }.buttonStyle(.climbLink).font(.ui)
+                }
+                if work != nil {
+                    VStack(alignment: .leading, spacing: 6) {
+                        ProgressView().progressViewStyle(.linear)
+                        Text("Claude is writing \(count) visitors. This can take a minute.").font(.meta).foregroundStyle(Theme.fg2)
                     }
                 }
-                .keyboardShortcut(.defaultAction)
-                .disabled(work != nil || audience.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+            .disabled(work != nil)
+            .padding(Metrics.gutter)
+            SheetFooter {
+                Button("Cancel") { work?.cancel(); dismiss() }.buttonStyle(.climbSecondary).keyboardShortcut(.cancelAction)
+                Button("Write visitors", action: write)
+                    .buttonStyle(.climbPrimary)
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(work != nil || audience.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
         }
-        .padding(20)
-        .frame(width: 480)
+        .frame(width: 500)
+        .background(Theme.surface)
+        .tint(Theme.leaf)
+    }
+}
+
+/// Something that went wrong, in red.
+struct Notice: View {
+    let text: String
+    var body: some View {
+        HStack(alignment: .top, spacing: 8) { Icon(.triangleExclamation, size: 14).padding(.top, 1); Text(text).fixedSize(horizontal: false, vertical: true) }
+            .font(.ui).foregroundStyle(Theme.red).padding(.horizontal, 12).padding(.vertical, 10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Theme.redSoft, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
     }
 }

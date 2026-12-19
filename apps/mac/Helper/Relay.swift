@@ -1,7 +1,7 @@
 import AppKit
-import WebGradeKit
+import ClimbOSKit
 
-/// Speaks MCP with a chat app over standard input and output, and hands each call to WebGrade, opening it when a test starts.
+/// Speaks MCP with a chat app over standard input and output, and hands each call to climbOS, opening it when a test starts.
 @main
 struct Relay {
     static func main() {
@@ -22,18 +22,18 @@ struct Relay {
     }
 
     @Sendable private static func call(_ app: String, _ tool: String, _ arguments: JSONValue) async -> JSONValue {
-        guard let path = LocalSocket.path else { return MCPServer.result("WebGrade isn’t installed correctly: its shared folder is missing.", isError: true) }
+        guard let path = LocalSocket.path else { return MCPServer.result("climbOS isn’t installed correctly: its shared folder is missing.", isError: true) }
         do {
             let request = try JSONEncoder().encode(["app": .string(app), "tool": .string(tool), "arguments": arguments] as JSONValue)
-            if tool == "start_test" { try await openWebGrade(path) }
+            if tool == "start_test" { try await openClimbOS(path) }
             return try JSONDecoder().decode(JSONValue.self, from: await LocalSocket.ask(path, request))
         } catch {
-            return MCPServer.result("WebGrade didn’t answer (\(error.localizedDescription)). Open WebGrade, then start the test again.", isError: true)
+            return MCPServer.result("climbOS didn’t answer (\(error.localizedDescription)). Open climbOS, then start the test again.", isError: true)
         }
     }
 
-    /// Opens the WebGrade this helper came with, behind the chat app, and waits until it listens.
-    private static func openWebGrade(_ path: String) async throws {
+    /// Opens the climbOS this helper came with, behind the chat app, and waits until it listens.
+    private static func openClimbOS(_ path: String) async throws {
         let ping = try JSONEncoder().encode(["tool": "ping"] as JSONValue)
         if (try? await LocalSocket.ask(path, ping)) != nil { return }
         var app = URL(filePath: CommandLine.arguments[0]).resolvingSymlinksInPath()

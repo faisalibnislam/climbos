@@ -1,11 +1,11 @@
 import Foundation
-import WebGradeKit
+import ClimbOSKit
 
 enum ChatApps {
-    static var helper: URL { Bundle.main.bundleURL.appending(path: "Contents/Helpers/webgrade-mcp") }
+    static var helper: URL { Bundle.main.bundleURL.appending(path: "Contents/Helpers/climbos-mcp") }
     static var claudeConfiguration: String {
         let e = JSONEncoder(); e.outputFormatting = [.prettyPrinted, .withoutEscapingSlashes]
-        let text = (try? e.encode(["mcpServers": ["webgrade": ["command": helper.path(percentEncoded: false)]]])) ?? Data()
+        let text = (try? e.encode(["mcpServers": ["climbos": ["command": helper.path(percentEncoded: false)]]])) ?? Data()
         return String(decoding: text, as: UTF8.self)
     }
 }
@@ -34,7 +34,7 @@ extension AppModel {
                 guard let engine, engine.run.id == chatRun else { throw Problem("No test started by a chat app is running.") }
                 engine.cancel()
                 await engine.wait()
-                return MCPServer.result("The test was stopped. Finished visits are kept in WebGrade.")
+                return MCPServer.result("The test was stopped. Finished visits are kept in climbOS.")
             default:
                 guard let chat else { throw Problem("No test is running. Call start_test.") }
                 try chat.answer(tool: tool, arguments: arguments)
@@ -45,7 +45,7 @@ extension AppModel {
 
     private func startChatTest(app: String, _ a: JSONValue) throws {
         guard !isRunning, !isStarting else {
-            throw Problem(engine?.run.id == chatRun && chatRun != nil ? "A test is already running. Call next to go on with it." : "WebGrade is busy with another test. Wait for it to finish.")
+            throw Problem(engine?.run.id == chatRun && chatRun != nil ? "A test is already running. Call next to go on with it." : "climbOS is busy with another test. Wait for it to finish.")
         }
         guard let url = TestSetup.url(from: a["url"]?.string ?? "") else { throw Problem("That isn’t a web address.") }
         let mode = TestMode(rawValue: a["mode"]?.string ?? "") ?? .blind
@@ -79,16 +79,16 @@ extension AppModel {
             }
             try? await Task.sleep(for: .milliseconds(50))
         }
-        return MCPServer.result(engine?.pause != nil ? "The person paused the test in WebGrade. Call next to keep waiting." : "WebGrade is still working. Call next.")
+        return MCPServer.result(engine?.pause != nil ? "The person paused the test in climbOS. Call next to keep waiting." : "climbOS is still working. Call next.")
     }
 
     private func chatSummary() -> JSONValue {
-        guard let run = chatRun.flatMap({ run($0) }) else { return MCPServer.result("The test is no longer in WebGrade.", isError: true) }
+        guard let run = chatRun.flatMap({ run($0) }) else { return MCPServer.result("The test is no longer in climbOS.", isError: true) }
         chat = nil
         guard let a = run.analysis else {
-            return MCPServer.result("The test ended without a report. " + (run.failure ?? "It was stopped in WebGrade."), isError: true)
+            return MCPServer.result("The test ended without a report. " + (run.failure ?? "It was stopped in climbOS."), isError: true)
         }
-        var out = ["THE TEST IS FINISHED. Tell the person the result in a few plain sentences. The full report, with every step, is open in WebGrade.",
+        var out = ["THE TEST IS FINISHED. Tell the person the result in a few plain sentences. The full report, with every step, is open in climbOS.",
                    "Website: \(run.setup.url.absoluteString)", "From \(run.completed.count) simulated visitor\(run.completed.count == 1 ? "" : "s")", a.headline, a.summary]
         if let card = Scorecard(run) {
             out.append("Grade: \(card.letter) (\(Int(card.overall.rounded())) of 100). " + card.scores.map { "\($0.title) \($0.letter)" }.joined(separator: ", "))

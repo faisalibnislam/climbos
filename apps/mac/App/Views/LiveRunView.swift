@@ -1,5 +1,5 @@
+import ClimbOSKit
 import SwiftUI
-import WebGradeKit
 
 /// Screenshots from disk, kept in memory once read.
 @MainActor
@@ -27,7 +27,7 @@ struct StepPicture: View {
             if let image = Pictures.image(model.store.image(step.screenshot, run: run.id)) {
                 Image(nsImage: image).resizable()
             } else {
-                Rectangle().fill(Theme.panelFill).overlay { Image(systemName: "photo").foregroundStyle(.tertiary) }
+                Rectangle().fill(Theme.surface2).overlay { Icon(.image, size: 18).foregroundStyle(Theme.fg3) }
             }
         }
         .aspectRatio(size.width / size.height, contentMode: .fit)
@@ -48,15 +48,15 @@ struct StepPicture: View {
 }
 
 extension Mood {
-    var symbol: String {
+    var icon: IconName {
         switch self {
-        case .delighted: "star"
-        case .interested: "eye"
-        case .neutral: "circle"
-        case .confused: "questionmark.circle"
-        case .frustrated: "exclamationmark.triangle"
-        case .suspicious: "exclamationmark.shield"
-        case .bored: "moon.zzz"
+        case .delighted: .star
+        case .interested: .eye
+        case .neutral: .circle
+        case .confused: .circleQuestion
+        case .frustrated: .triangleExclamation
+        case .suspicious: .shieldExclamation
+        case .bored: .moon
         }
     }
 }
@@ -80,32 +80,29 @@ struct LiveRunView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            TopBar {
-                BarTitle(title: engine.run.host, subtitle: stage)
-                Spacer(minLength: 8)
+            PageHeader(title: engine.run.host, subtitle: stage) {
                 if let app = engine.run.setup.chatApp {
-                    Text("Played by \(app)").foregroundStyle(.secondary).help("\(app) answers for the visitors on your own plan, so nothing is charged to your API account")
+                    Text("Played by \(app)").font(.ui).foregroundStyle(Theme.fg2).help("\(app) answers for the visitors on your own plan, so nothing is charged to your API account")
                 } else {
                     Text("\(Self.money(engine.run.spent)) of \(Self.money(engine.spendLimit))")
-                        .monospacedDigit().foregroundStyle(.secondary)
-                        .help("Spent so far, and the amount at which WebGrade pauses and asks")
+                        .font(.ui).monospacedDigit().foregroundStyle(Theme.fg2)
+                        .help("Spent so far, and the amount at which climbOS pauses and asks")
                 }
-                BarGroup {
-                    if engine.pause == .byOwner {
-                        BarIconButton(title: "Resume", symbol: "play.fill", help: "Resume the test", identifier: "live.resume") { engine.resume() }
-                    } else {
-                        BarIconButton(title: "Pause", symbol: "pause.fill", help: "Pause after the current step", identifier: "live.pause") { engine.pauseByOwner() }
-                            .disabled(engine.pause != nil)
-                    }
-                    BarIconButton(title: "Stop", symbol: "stop.fill", help: "Stop the test", identifier: "live.stop") { confirmsStop = true }
+                if engine.pause == .byOwner {
+                    Button { engine.resume() } label: { IconLabel("Resume", .play, size: 12) }.buttonStyle(.climbSecondary).help("Resume the test").accessibilityIdentifier("live.resume")
+                } else {
+                    Button { engine.pauseByOwner() } label: { IconLabel("Pause", .pause, size: 12) }.buttonStyle(.climbSecondary).help("Pause after the current step").accessibilityIdentifier("live.pause")
+                        .disabled(engine.pause != nil)
                 }
+                Button { confirmsStop = true } label: { IconLabel("Stop", .stop, size: 12) }.buttonStyle(.climbSecondary).help("Stop the test").accessibilityIdentifier("live.stop")
             }
+            RunProgress(engine: engine)
             if let pause = engine.pause { PauseBanner(engine: engine, pause: pause) }
             ScrollView {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 230), spacing: 14, alignment: .top)], spacing: 14) {
                     ForEach(engine.run.visits) { LiveVisitorCard(run: engine.run, visit: $0) }
                 }
-                .padding(.horizontal, 20).padding(.top, 6).padding(.bottom, 20)
+                .padding(Metrics.gutter)
             }
         }
         .confirmationDialog("Stop the test?", isPresented: $confirmsStop) {
@@ -118,6 +115,23 @@ struct LiveRunView: View {
     }
 }
 
+/// How far the test is: a bar that fills as visitors finish, or moves while Claude reads or writes.
+private struct RunProgress: View {
+    let engine: RunEngine
+    var body: some View {
+        Group {
+            if engine.stage == .visiting {
+                Meter(value: Double(engine.run.completed.count), total: Double(max(engine.run.visits.count, 1)))
+            } else {
+                ProgressView().progressViewStyle(.linear)
+            }
+        }
+        .padding(.horizontal, Metrics.gutter).padding(.top, 16)
+        .accessibilityLabel("Test progress")
+        .accessibilityValue("\(engine.run.completed.count) of \(engine.run.visits.count) visitors done")
+    }
+}
+
 private struct PauseBanner: View {
     let engine: RunEngine
     let pause: RunEngine.Pause
@@ -125,24 +139,24 @@ private struct PauseBanner: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: pause == .spendLimit ? "dollarsign.circle" : "pause.circle").font(.system(size: 20)).foregroundStyle(.secondary).accessibilityHidden(true)
+            Icon(pause == .spendLimit ? .circleDollar : .circlePause, size: 18).foregroundStyle(Theme.amber)
             VStack(alignment: .leading, spacing: 1) {
-                Text(pause == .spendLimit ? "The spending limit is reached" : "Paused").font(.headline)
+                Text(pause == .spendLimit ? "The spending limit is reached" : "Paused").font(.uiStrong).foregroundStyle(Theme.fg)
                 Text(pause == .spendLimit ? "\(engine.run.completed.count) of \(engine.run.visits.count) visitors are done. The report itself costs a little more." : "Visitors wait where they are.")
-                    .foregroundStyle(.secondary)
+                    .font(.ui).foregroundStyle(Theme.fg2)
             }
             Spacer(minLength: 8)
             if pause == .spendLimit {
-                if !engine.run.completed.isEmpty { Button("Finish with \(engine.run.completed.count)") { engine.finishNow() } }
-                Picker("Add", selection: $extra) { ForEach([5.0, 10, 20, 50], id: \.self) { Text("$\(Int($0)) more").tag($0) } }.labelsHidden().fixedSize()
-                Button("Continue") { engine.resume(limit: max(engine.spendLimit, engine.run.spent) + extra) }.buttonStyle(.borderedProminent)
+                if !engine.run.completed.isEmpty { Button("Finish with \(engine.run.completed.count)") { engine.finishNow() }.buttonStyle(.climbSecondary) }
+                ClimbSelect(label: "Add", selection: $extra, options: [5.0, 10, 20, 50], title: { "$\(Int($0)) more" }, width: nil)
+                Button("Continue") { engine.resume(limit: max(engine.spendLimit, engine.run.spent) + extra) }.buttonStyle(.climbPrimary)
             } else {
-                Button("Resume") { engine.resume() }.buttonStyle(.borderedProminent)
+                Button("Resume") { engine.resume() }.buttonStyle(.climbPrimary)
             }
         }
-        .padding(14)
-        .background(Theme.panelFill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .padding(.horizontal, 20).padding(.bottom, 12)
+        .padding(.horizontal, 16).padding(.vertical, 12)
+        .background(Theme.amberSoft, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+        .padding(.horizontal, Metrics.gutter).padding(.top, 16)
         .accessibilityElement(children: .contain)
     }
 }
@@ -167,38 +181,40 @@ private struct LiveVisitorCard: View {
     }
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
         VStack(alignment: .leading, spacing: 0) {
             ZStack {
-                Rectangle().fill(Theme.panelFill)
+                Rectangle().fill(Theme.surface2)
                 if let step = visit.steps.last { StepPicture(run: run, visit: visit, step: step).padding(visit.device == .phone ? 8 : 0) }
                 else { PersonBadge(person: visit.persona, size: 44) }
             }
             .frame(height: 144)
             .clipped()
+            Theme.line.frame(height: 1)
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 6) {
-                    Text(visit.persona.name).font(.headline).lineLimit(1)
+                    Text(visit.persona.name).font(.uiStrong).foregroundStyle(Theme.fg).lineLimit(1)
                     Spacer(minLength: 0)
                     if let mood = visit.steps.last?.act.mood {
-                        Image(systemName: mood.symbol).foregroundStyle(mood.isNegative ? Color(nsColor: .systemOrange) : .secondary).help(mood.rawValue.capitalized).accessibilityLabel("Mood: \(mood.rawValue)")
+                        Icon(mood.icon, size: 14).foregroundStyle(mood.isNegative ? Theme.amber : Theme.fg3).help(mood.rawValue.capitalized).accessibilityHidden(false).accessibilityLabel("Mood: \(mood.rawValue)")
                     }
                 }
-                Text(words).foregroundStyle(.secondary).lineLimit(3, reservesSpace: true)
+                Text(words).font(.ui).foregroundStyle(Theme.fg2).lineLimit(3, reservesSpace: true)
                 HStack(spacing: 8) {
                     Text(status).lineLimit(1)
                     Spacer(minLength: 0)
                     if visit.status == .browsing {
-                        ProgressView(value: Double(visit.patienceLeft), total: 100).frame(width: 60).help("Patience left").accessibilityLabel("Patience left")
+                        Meter(value: Double(visit.patienceLeft), total: 100).frame(width: 60).help("Patience left").accessibilityLabel("Patience left")
                     }
                 }
-                .font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
+                .font(.meta).foregroundStyle(Theme.fg2).monospacedDigit()
                 .frame(height: 18)
             }
             .padding(12)
         }
-        .background(Theme.panelFill, in: shape)
+        .background(Theme.surface, in: shape)
         .clipShape(shape)
+        .overlay { shape.strokeBorder(Theme.line2) }
         .opacity(visit.status == .waiting || visit.status == .stopped ? 0.6 : 1)
         .accessibilityElement(children: .combine)
     }
@@ -213,20 +229,15 @@ struct UnfinishedRunView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            TopBar {
-                BarTitle(title: run.host, subtitle: run.date.formatted(date: .abbreviated, time: .shortened))
-                Spacer(minLength: 8)
-            }
-            ContentUnavailableView {
-                Label("This test didn’t finish", systemImage: "exclamationmark.circle")
-            } description: {
-                Text(run.failure ?? (run.completed.isEmpty ? "It was stopped before any visitor finished." : "It was stopped before the report was written."))
-                if !run.completed.isEmpty { Text("\(run.completed.count) of \(run.visits.count) visitors finished.") }
-            } actions: {
+            PageHeader(title: run.host, subtitle: run.date.formatted(date: .abbreviated, time: .shortened)) { EmptyView() }
+            EmptyState(icon: .circleExclamation, title: "This test didn’t finish", message: [
+                run.failure ?? (run.completed.isEmpty ? "It was stopped before any visitor finished." : "It was stopped before the report was written."),
+                run.completed.isEmpty ? "" : "\(run.completed.count) of \(run.visits.count) visitors finished.",
+            ].joined(separator: " ")) {
+                Button("Test again") { model.testAgain(run) }.buttonStyle(.climbSecondary)
                 if !run.completed.isEmpty, run.site != nil, run.audit != nil {
-                    Button("Write Report from \(run.completed.count) Finished") { model.finishReport(run) }.buttonStyle(.borderedProminent)
+                    Button("Write report from \(run.completed.count) finished") { model.finishReport(run) }.buttonStyle(.climbPrimary)
                 }
-                Button("Test Again") { model.testAgain(run) }
             }
             .frame(maxHeight: .infinity)
         }

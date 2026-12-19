@@ -1,16 +1,15 @@
 import AppKit
-import MaclovingOnboarding
 import SwiftUI
 import Testing
-@testable import WebGrade
-@testable import WebGradeKit
+@testable import ClimbOS
+@testable import ClimbOSKit
 
 /// Draws every screen in a window that is never shown, in light and dark, for looking at. Scripts/snapshots.sh copies the files out.
 @MainActor @Suite("Snapshots", .serialized)
 struct SnapshotTests {
     static let out = FileManager.default.temporaryDirectory.appending(path: "snapshots", directoryHint: .isDirectory)
     static let wide = CGSize(width: 1180, height: 780)
-    static let narrow = CGSize(width: Metrics.sidebarWidth + Metrics.cardMinWidth + Metrics.containerMargin, height: 600)
+    static let narrow = CGSize(width: Metrics.sidebarWidth + Metrics.panelMinWidth + Metrics.panelMargin, height: 600)
 
     func render<V: View>(_ view: V, _ name: String, _ size: CGSize = wide) throws {
         try FileManager.default.createDirectory(at: Self.out, withIntermediateDirectories: true)
@@ -71,11 +70,12 @@ struct SnapshotTests {
     @Test func settings() throws {
         let m = try Sample.model(runs: 1), none = try Sample.model(runs: 0, hasKey: false)
         m.preferences.signIns = ["tidypots.example": UUID().uuidString]
-        for c in SettingsCategory.allCases { try render(SettingsView(category: c).environment(m), "30-settings-\(c.rawValue)", CGSize(width: 760, height: 500)) }
-        try render(SettingsView().environment(none), "31-settings-no-key", CGSize(width: 760, height: 500))
+        for c in SettingsCategory.allCases { try render(SettingsView(category: c).environment(m), "30-settings-\(c.rawValue)", CGSize(width: 780, height: 540)) }
+        try render(SettingsView().environment(none), "31-settings-no-key", CGSize(width: 780, height: 540))
     }
 
-    /// Opt-in: the kit's writer has crashed test hosts after saving its files.
-    @Test(.enabled(if: ProcessInfo.processInfo.environment["WEBGRADE_ONBOARDING"] == "1"))
-    func onboarding() throws { try MaclovingOnboarding.writeSnapshots(to: Self.out.appending(path: "onboarding", directoryHint: .isDirectory), pages: onboardingPages) }
+    @Test func welcomeAndAbout() throws {
+        try render(WelcomeView().environment(try Sample.model(runs: 0, hasKey: false)), "40-welcome", CGSize(width: 520, height: 560))
+        try render(AboutView(), "41-about", CGSize(width: 380, height: 320))
+    }
 }
