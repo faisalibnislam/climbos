@@ -1,0 +1,9 @@
+{
+  "slug": "webgrade",
+  "name": "WebGrade",
+  "scheme": "WebGrade",
+  "project": "WebGrade.xcodeproj",
+  "target": "release",
+  "minMacOS": "26.0",
+  "signing": "manual"
+}

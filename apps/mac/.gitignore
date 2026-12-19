@@ -1,0 +1,10 @@
+graphify-out/
+.serena/
+build/
+DerivedData/
+.build/
+.swiftpm/
+xcuserdata/
+*.xcuserstate
+.DS_Store
+WebGrade.xcodeproj/
