@@ -19,11 +19,11 @@ const reckless = localFont({
   ],
 });
 
-// climbOS is an invite-only beta: the only call to action is Request a demo. No pricing, no sign-up, and the header
-// carries no page links (the owner's call): just the big centred logo and sign-in; Request a demo sits in the hero.
+// No call to action for now: Request a demo came off on 2026-12-19, when the owner shut down the relay it posted to.
+// The site is rewritten for website testing before climbOS 1.6.0. The header carries no page links (the owner's call).
 
 const footerColumns: { title: string; links: [string, string][] }[] = [
-  { title: "Product", links: [["/#product", "Product"], ["/demo", "Request a demo"]] },
+  { title: "Product", links: [["/#product", "Product"]] },
   { title: "Company", links: [["/privacy", "Privacy"], ["/terms", "Terms"]] },
 ];
 
@@ -45,8 +45,8 @@ export default function SiteLayout({ children }: { children: React.ReactNode }) 
         </header>
         {/* Plain links: each loads a page, which closes the sheet. */}
         <MobileMenu>
-          <a href="/demo" className={menuLinkClass}>
-            Request a demo
+          <a href="/#product" className={menuLinkClass}>
+            Product
           </a>
           <MenuAuth />
         </MobileMenu>

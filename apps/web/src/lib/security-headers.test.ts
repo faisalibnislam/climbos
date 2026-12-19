@@ -17,10 +17,8 @@ describe("security headers", () => {
     expect(csp).not.toContain("key@");
   });
 
-  it("lets the demo form post to the relay, on the website only", () => {
-    expect(contentSecurityPolicy(env)).toMatch(/connect-src [^;]*https:\/\/sync\.climbos\.app/);
-    expect(contentSecurityPolicy({ ...env, NEXT_PUBLIC_DEMO_REQUEST_URL: "http://localhost:8787/v1/demo-requests" })).toMatch(/connect-src [^;]*http:\/\/localhost:8787/);
-    expect(contentSecurityPolicy({ NODE_ENV: "production", NEXT_PUBLIC_CLIMBOS_LOCAL: "1" })).not.toContain("sync.climbos.app");
+  it("doesn't allow the closed sync relay", () => {
+    expect(contentSecurityPolicy({ NODE_ENV: "production" })).not.toContain("sync.climbos.app");
   });
 
   it("lets browser-made media previews play", () => {

@@ -2,6 +2,7 @@
 
 Read this first if you are picking the project up. Keep it current: after every change, update "Current state", "Next steps" and "Change log", and commit it.
 
+Last updated: 2026-12-19 (the old climbOS is being retired: a native Swift app built from WebGrade replaces it as 1.6.0)
 Last updated: 2026-12-09 (released 1.5.14, build 24)
 Last updated: 2026-12-09 (landing revamp merged from main; Directory import with no usable rows finishes; company domains wrap after dots)
 Last updated: 2026-12-07 (released 1.5.13, build 23)
@@ -1361,6 +1362,7 @@ Still to build:
 
 ## Change log
 
+- 2026-12-19: owner decision: WebGrade's website testing, rebuilt in the climbOS look in native Swift, replaces the climbOS Mac app (version 1.6.0, same bundle ID and update feed, operator Space Cherries LLC, direct download only, no sign-in). Leads, outreach, CRM and ads end with 1.5.14. Nothing of the old data is kept: the installed apps and their data went to the Trash, 14 merged working copies and old release builds were deleted (1.5.14 kept in apps/mac/release). Request a demo came off climbos.app because the relay it posts to is shut down; /demo and /pricing go to the home page.
 - 2026-12-09: released 1.5.14 (build 24) with the Directory import and Companies domain fixes. Notarized, stapled, Gatekeeper accepted, appcast 1.5.14, launch check passed. Merged main (privacy and terms operator, 2d744422) back into native/1.5; main and mac-v1.5.14 pushed.
 - 2026-12-09: merged main (climbos.app landing revamp, de7900fd) into native/1.5. Fixed the two open bugs: an import into an empty Directory whose rows were all rejected (reserved test domains such as `.example`, rejected on purpose) wrote a version with no files and retried forever; it now keeps the current version, says "Nothing to add: none of the N rows could be used (the rejects file says why)" and finishes (test `a_first_import_with_only_test_domains_adds_nothing_and_finishes`). The Companies Contact column now breaks domains only after dots (`DomainText`) with a 10rem minimum. Not checked in the running app.
 - 2026-12-07: released 1.5.13 (build 23) from native/1.5 with deliverability (G26/G27), trust aging, paid finders cap and Find LinkedIn (G1/G17), companies visiting your website, and the Apple Silicon pass merged. Notarized, stapled, Gatekeeper accepted, appcast 1.5.13; main and mac-v1.5.13 pushed. The first launch check failed the perf budget only because another project's build held load near 20 (1.5.12 measured as slow under the same load); re-run at low load passed. Owner deploys still pending: R2 buckets climbos-backups and climbos-pages, relay deploy, INTAKE_TEAM and REVEAL_API_KEY secrets, npx convex deploy, Google/Microsoft scopes, Cloudflare for SaaS, Fly engine.

@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { DemoPanel } from "@/components/site/demo-panel";
 import { ProductDemo } from "@/components/site/demos";
 import { HeroFragments, HeroHeadline } from "@/components/site/hero-headline";
 
@@ -28,11 +27,6 @@ export default function Home() {
         <HeroFragments />
         <div className={`${wrap} flex flex-col items-center gap-8 pb-80 text-center pt-6 sm:pt-10 lg:pb-[28rem] lg:pt-12`}>
           <HeroHeadline id="hero-title" />
-          <div className="flex flex-wrap items-center justify-center gap-2">
-            <a href="#demo" className="inline-flex h-10 items-center rounded-control bg-lime px-4 text-ui font-medium text-lime-ink hover:bg-lime-hover active:scale-[0.97]">
-              Request a demo
-            </a>
-          </div>
         </div>
       </section>
 
@@ -43,21 +37,11 @@ export default function Home() {
         </div>
       </section>
 
-      <section
-        id="demo"
-        aria-labelledby="demo-title"
-        className="scroll-mt-6 bg-[linear-gradient(180deg,#fff_0%,#fff_22%,var(--lime)_48%,var(--leaf)_62%,#5f7f3a_76%,var(--pine)_88%,var(--lime-ink)_100%)]"
-      >
-        <div className={`${wrap} flex max-w-[44rem] flex-col items-stretch gap-10 pb-40 pt-20 lg:pb-56 lg:pt-28`}>
-          <div className="flex flex-col items-center gap-4 text-center">
-            <h2 id="demo-title" className="font-display text-site-display text-lime-ink">
-              See it with your own customers
-            </h2>
-            <p className="text-site-lede text-fg-2 sm:whitespace-nowrap">climbOS is an invite-only beta. A short call, then we set it up with your team.</p>
-          </div>
-          <DemoPanel />
-        </div>
-      </section>
+      {/* Fades the white page into the footer's deep green. */}
+      <div
+        aria-hidden="true"
+        className="h-72 bg-[linear-gradient(180deg,#fff_0%,var(--lime)_40%,var(--leaf)_58%,#5f7f3a_74%,var(--pine)_88%,var(--lime-ink)_100%)]"
+      />
     </div>
   );
 }
