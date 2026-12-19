@@ -16,7 +16,7 @@ struct WelcomeView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Image("Logo").resizable().scaledToFit().frame(height: 26).accessibilityLabel("climbOS")
-            Text("See your website through other people’s eyes").font(.pageTitle).foregroundStyle(Theme.fg).padding(.top, 24)
+            Text("See your website through other people’s eyes").font(.pageTitle).foregroundStyle(Theme.fg).lineLimit(2).fixedSize(horizontal: false, vertical: true).padding(.top, 24)
             Text("Enter a website. Simulated visitors of different ages, countries and abilities look around it, and you get a graded report.")
                 .font(.bodyText).foregroundStyle(Theme.fg2).fixedSize(horizontal: false, vertical: true).padding(.top, 6)
             VStack(alignment: .leading, spacing: 16) {

@@ -9,10 +9,17 @@ Needs macOS 26 on Apple silicon and an Anthropic API key, added in Settings. Ant
     xcodegen generate
     Scripts/xc.sh build
     Scripts/xc.sh test            # app tests, in an invisible host
-    Scripts/snapshots.sh          # pictures of every screen in build/snapshots; ONBOARDING=1 for onboarding
+    Scripts/snapshots.sh          # pictures of every screen in build/snapshots
     cd Packages/ClimbOSKit && swift test
 
 `CLIMBOS_REAL_SITE=https://example.com swift test --filter RealSiteTests` runs the technical checks on a real website. No test calls Claude: a local stand-in answers instead.
+
+## Release
+
+    Scripts/release.sh            # signed, notarized DMG and update feed in release/<version>-<build>
+    Scripts/release.sh --publish  # uploads them to updates.climbos.app; installed copies then update themselves
+
+The version and build number are in `Config/Version.xcconfig`, the notes in `CHANGELOG.md`.
 
 ## Limits
 
