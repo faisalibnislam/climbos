@@ -1,0 +1,88 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { Legal } from "@/site/legal";
+
+export const metadata: Metadata = { title: "Privacy policy", description: "What climbOS collects, why, who helps us run it and how to have it deleted." };
+
+// Every statement here describes what the code does. Change both together: apps/cloud/convex, apps/runner, apps/web/src/server.
+export default function Privacy() {
+  return (
+    <Legal title="Privacy policy" date="20 December 2026">
+      <p>This policy explains what climbOS collects, why, who helps us run the service, how long we keep things and how to have them deleted. If anything is unclear, email privacy@climbos.app.</p>
+
+      <h2>Who we are</h2>
+      <p>climbOS is a website-testing service run by Space Cherries LLC, a Virginia limited liability company, 5242 Elbetee Lane, Alexandria, VA 22312, United States (“we”). This policy covers climbos.app, climbOS for Mac, the API and the MCP connection.</p>
+      <ul>
+        <li><strong>We are the controller</strong> for your account: who you are, how you sign in, what you bought and what we write to each other.</li>
+        <li><strong>We are a processor</strong> for what your team puts into climbOS or collects with it, such as pictures of the websites you test. Your business decides what to test. We handle that data on your instructions, under the <Link href="/terms#dpa">data processing terms</Link>.</li>
+      </ul>
+
+      <h2>What we collect</h2>
+      <ul>
+        <li><strong>Your account:</strong> name, email address, the secret your authenticator app uses (encrypted), recovery codes (stored so we can check them but not read them), and the browsers and Macs you are signed in on. There is no password.</li>
+        <li><strong>Your team:</strong> its name, who belongs to it, their roles and the people you invite.</li>
+        <li><strong>Your tests:</strong> the address you test, the task you write, pictures and text of the pages visitors see, what the simulated visitors did and said, the measurements and the report. If a page shows personal data, it can appear in those pictures.</li>
+        <li><strong>Your visitors:</strong> the simulated people you write or have written. Don’t describe real people.</li>
+        <li><strong>Your branding and connections:</strong> logo, company name, your own domain, webhook addresses, and API keys, which we store so we can check them but not read them back. If we have turned on an Anthropic key of your own, it is encrypted.</li>
+        <li><strong>Money:</strong> what you bought, what each test used and what is left. Polar takes the payment and we never see your card number.</li>
+        <li><strong>Records of use:</strong> who did what and when for changes that matter to security or money. Our hosts also keep short-lived technical logs, which can include IP addresses.</li>
+      </ul>
+      <p>We use two cookies of our own: one keeps you signed in and one remembers light or dark. There are no advertising or analytics cookies on climbos.app.</p>
+
+      <h2>Why we use it</h2>
+      <ul>
+        <li>To run the service you asked for: sign you in, play tests, write reports, sync them between the web and your Mac, and take payment (contract).</li>
+        <li>To keep accounts and the service secure, prevent abuse and fix faults (legitimate interests).</li>
+        <li>To keep tax and accounting records (legal obligation).</li>
+      </ul>
+      <p>We don’t sell personal data, we don’t use it for advertising, and we don’t train AI models with it.</p>
+
+      <h2>How AI is used</h2>
+      <p>Claude, made by Anthropic, plays the visitors and writes the report. For each step we send it a picture of the page and a description of the simulated person. For the report we also send text from the pages and a record of the visits. Gender and income are left out of what the visitor is told, so they can’t steer how it behaves. Under Anthropic’s commercial terms, it doesn’t train its models on this data.</p>
+      <p>If you connect a chat app, such as Claude or ChatGPT, that app plays the visitor under your own agreement with the company that makes it.</p>
+
+      <h2 id="mac">Testing on your Mac</h2>
+      <p>When climbOS for Mac plays a test, the browser runs on your Mac. Pictures go from your Mac through our server to Claude, and the finished report syncs to your team. If you sign in to a website for a test, that sign-in stays on your Mac and isn’t synced.</p>
+
+      <h2>Reports you share</h2>
+      <p>A shared report can be opened by anyone with its link, including the pictures in it. Turn the link off and it stops working. Search engines are asked not to list shared reports.</p>
+
+      <h2 id="subprocessors">Who processes data for us</h2>
+      <ul>
+        <li><strong>Convex:</strong> database and file storage. Account, team and test data. United States.</li>
+        <li><strong>Fly.io:</strong> the browsers that visit the websites, and the server that passes requests to Claude. Test data while a test runs. United States.</li>
+        <li><strong>Vercel:</strong> hosts climbos.app, the API and shared reports. The requests you make. Global network, with functions in the United States.</li>
+        <li><strong>Anthropic:</strong> plays the visitors and writes reports. The data in each AI request. United States.</li>
+        <li><strong>Resend:</strong> sends sign-in codes, invitations and notices. Your email address and the message. United States.</li>
+        <li><strong>Polar:</strong> sells the credit as merchant of record. Your billing name, email, address and payment details.</li>
+        <li><strong>Cloudflare:</strong> hosts downloads and updates of climbOS for Mac. Your IP address when you download.</li>
+      </ul>
+      <p>We will update this list before a new company processes personal data for us.</p>
+
+      <h2>Transfers between countries</h2>
+      <p>Most of these companies are in the United States. Where UK or EU law requires it, transfers rely on the EU standard contractual clauses, the UK addendum to them, or the company’s certification under the EU-US Data Privacy Framework and its UK extension.</p>
+
+      <h2>How long we keep it</h2>
+      <ul>
+        <li>Your account, team and reports: until you delete them.</li>
+        <li>A deleted test or team: erased for good after 30 days.</li>
+        <li>Sign-in codes: 10 minutes, then removed within hours. Webhook deliveries: 30 days.</li>
+        <li>The record of security and money changes: 400 days.</li>
+        <li>Billing records: as long as tax law requires, kept by Polar and by us.</li>
+      </ul>
+
+      <h2>Your rights</h2>
+      <p>Under UK and EU data protection law you can ask for a copy of your data, have it corrected or deleted, restrict or object to how we use it, and take it elsewhere. You can delete tests, teams and your account yourself in Settings. For anything else, write to privacy@climbos.app from the address you sign in with. We reply within one month.</p>
+      <p>You can also complain to the UK Information Commissioner’s Office (<a href="https://ico.org.uk">ico.org.uk</a>) or to the authority where you live. We’d like the chance to put things right first.</p>
+
+      <h2>Security</h2>
+      <p>Data is encrypted on its way and where it is stored. Everyone signs in with an emailed code and an authenticator app. Authenticator secrets and Anthropic keys are encrypted a second time by us. Our own access is limited and recorded.</p>
+
+      <h2>Children</h2>
+      <p>climbOS is for businesses and isn’t meant for anyone under 18.</p>
+
+      <h2>Changes and contact</h2>
+      <p>If we change this policy we will update the date at the top, and email account owners before a change that affects how we use their data. Write to privacy@climbos.app, or by post to Space Cherries LLC, 5242 Elbetee Lane, Alexandria, VA 22312, United States.</p>
+    </Legal>
+  );
+}

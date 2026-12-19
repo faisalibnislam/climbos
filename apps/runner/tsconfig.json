@@ -1,1 +1,1 @@
-{ "extends": "../../packages/engine/tsconfig.json", "include": ["src", "test"] }
+{ "extends": "../../packages/engine/tsconfig.json", "include": ["src", "test", "sample"] }

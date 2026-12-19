@@ -5,6 +5,7 @@ const config: NextConfig = {
   poweredByHeader: false,
   devIndicators: false,
   serverExternalPackages: ["sharp"],
+  rewrites: async () => [{ source: "/sample", destination: "/sample.html" }],
   turbopack: { rules: { "*.css": { loaders: ["@tailwindcss/turbopack"], as: "*.css" } } },
 };
 export default config;

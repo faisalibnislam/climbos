@@ -223,7 +223,7 @@ public struct ReportHTML: Sendable {
         .small td{color:var(--muted)}.facts{display:grid;grid-template-columns:repeat(3,1fr);gap:16px 24px}.facts b{display:block;font-size:22px}.facts span{color:var(--muted)}
         article{margin:0 0 24px}article h3{font-size:15px}.sev{font-size:11px;border:1px solid;border-radius:5px;padding:1px 6px;margin-right:4px;vertical-align:1px}
         .critical,.high,.res.fail{color:var(--red)}.medium,.res.warning{color:var(--orange)}.low,.res.notChecked{color:var(--muted)}.res.pass{color:var(--green)}.res{white-space:nowrap;width:120px}
-        figure{margin:10px 0}figcaption{margin-top:6px}.shot{position:relative;display:inline-block;line-height:0;border:1px solid var(--line);border-radius:6px;overflow:hidden}.shot img{max-width:100%}
+        figure{margin:10px 0}figcaption{margin-top:6px}.shot{position:relative;display:inline-block;line-height:0;border:1px solid var(--line);border-radius:6px;overflow:hidden}.shot img{max-width:100%;max-height:560px}
         .dot{position:absolute;width:18px;height:18px;margin:-9px 0 0 -9px;border-radius:50%;border:3px solid #e0302a;box-shadow:0 0 0 2px #fff}
         .steps{padding-left:22px}.steps li{margin:0 0 12px}.steps li div{margin-top:4px}summary{cursor:pointer;color:var(--accent)}.examples{margin:4px 0 0;padding-left:18px;color:var(--muted);font-size:12px}
         footer{margin-top:40px;font-size:12px}.brand{margin-bottom:28px;font-size:16px}.brand img{max-height:44px;max-width:220px;display:block}

@@ -15,7 +15,9 @@ export async function GET(request: Request, { params }: { params: Promise<{ shar
   }
   const found = await cloud("shares.view", { share, host });
   if (!found) return missing();
-  const base = host ? `/${share}` : `/r/${share}`, html = reportHtml(assemble(found), { brand: await brandOf(found.brand), picture: (name) => `${base}/${name}` });
+  const base = host ? `/${share}` : `/r/${share}`, html = reportHtml(assemble(found), { brand: await brandOf(found.brand), picture: (name) => `${base}/${name}` })
+    // A saved report carries its pictures inside, so its own rule allows nothing else. Here they come from this address.
+    .replace("img-src data:", "img-src 'self' data:");
   return new Response(html, { headers: {
     "content-type": "text/html; charset=utf-8", "cache-control": "private, no-store", "x-robots-tag": "noindex, nofollow", "referrer-policy": "no-referrer", "x-content-type-options": "nosniff",
     "content-security-policy": "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
