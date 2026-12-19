@@ -19,7 +19,7 @@ struct VisitorSet: Codable, Identifiable, Equatable {
     var id: String
     var name: String
     var people: [Persona]
-    static var builtIn: VisitorSet { VisitorSet(id: builtInID, name: "Everyday mix", people: PersonaLibrary.builtIn) }
+    static var builtIn: VisitorSet { VisitorSet(id: builtInID, name: "Fifty everyday people", people: PersonaLibrary.builtIn) }
 }
 
 /// The form on the New Test screen.
@@ -31,47 +31,41 @@ struct Draft: Equatable {
     var count = 10
     var devices = DeviceChoice.mixed
     var signIn = false
+    /// Dollars at which the test pauses and asks.
+    var limit = 20.0
 }
 
-/// What a person chose in Settings.
+/// What is kept for this Mac alone.
 @MainActor @Observable
 final class Preferences {
     @ObservationIgnored let store: UserDefaults
-    var visitorModel: String { didSet { store.set(visitorModel, forKey: "visitorModel") } }
-    var reportModel: String { didSet { store.set(reportModel, forKey: "reportModel") } }
-    var spendLimit: Double { didSet { store.set(spendLimit, forKey: "spendLimit") } }
-    var visitorCount: Int { didSet { store.set(visitorCount, forKey: "visitorCount") } }
-    var parallel: Int { didSet { store.set(parallel, forKey: "parallel") } }
     /// Website host to the identifier of the data store that holds its sign-in.
     var signIns: [String: String] { didSet { store.set(signIns, forKey: "signIns") } }
 
     init(store: UserDefaults) {
         self.store = store
-        visitorModel = store.string(forKey: "visitorModel") ?? ClaudeModel.opus.id
-        reportModel = store.string(forKey: "reportModel") ?? ClaudeModel.opus.id
-        spendLimit = store.object(forKey: "spendLimit") as? Double ?? 20
-        visitorCount = store.object(forKey: "visitorCount") as? Int ?? 10
-        parallel = store.object(forKey: "parallel") as? Int ?? 3
         signIns = store.dictionary(forKey: "signIns") as? [String: String] ?? [:]
     }
 }
 
 @MainActor @Observable
 final class AppModel {
-    @ObservationIgnored let store: RunStore
-    @ObservationIgnored private let setsFile: URL
-    @ObservationIgnored private let readKey: () -> String?
-    @ObservationIgnored private let writeKey: (String) -> Bool
-    @ObservationIgnored private let api: URL
+    @ObservationIgnored private let root: URL
+    /// The signed-in person's copy of the team's reports.
+    private(set) var store: RunStore
+    @ObservationIgnored private var setsFile: URL
     let preferences: Preferences
+    let account: Account
+    private(set) var sync: Sync?
+    /// The team whose reports are open.
+    @ObservationIgnored private var opened: URL?
 
     var destination = Destination.newTest
     var draft = Draft()
-    private(set) var runs: [Run]
+    private(set) var runs: [Run] = []
     private(set) var engine: RunEngine?
-    private(set) var sets: [VisitorSet]
+    private(set) var sets: [VisitorSet] = [.builtIn]
     var selectedSet = VisitorSet.builtInID
-    private(set) var hasKey: Bool
 
     /// Set by Find Report; the sidebar then moves the cursor to its search field.
     var findsReport = false
@@ -89,77 +83,136 @@ final class AppModel {
     @ObservationIgnored private var activity: (any NSObjectProtocol)?
 
     init(folder: URL = .applicationSupportDirectory.appending(path: "climbOS", directoryHint: .isDirectory), defaults: UserDefaults = .standard,
-         readKey: @escaping () -> String? = Keychain.read, writeKey: @escaping (String) -> Bool = { Keychain.write($0) },
-         api: URL = URL(string: "https://api.anthropic.com")!) {
+         cloud: CloudClient = CloudClient(base: Account.server), readToken: () -> String? = Keychain.read, writeToken: @escaping (String) -> Bool = { Keychain.write($0) }, syncs: Bool = true) {
+        self.syncs = syncs
+        root = folder
+        store = RunStore(folder: folder.appending(path: "Signed out"))
+        setsFile = folder.appending(path: "Signed out/visitors.json")
+        preferences = Preferences(store: defaults)
+        account = Account(client: cloud, defaults: defaults, readToken: readToken, writeToken: writeToken)
+        account.onChange = { [weak self] in self?.open() }
+        open()
+    }
+
+    // MARK: The account
+
+    /// Opens the reports of the team that is signed in, or closes them.
+    private func open() {
+        let folder = account.folder(in: root)
+        guard folder != opened else { return }
+        opened = folder
+        engine?.cancel()
+        sync?.close()
+        sync = nil
+        destination = .newTest
+        problem = nil
+        selectedSet = VisitorSet.builtInID
+        guard let folder, let team = account.team else {
+            store = RunStore(folder: root.appending(path: "Signed out"))
+            runs = []; sets = [.builtIn]; draft = Draft()
+            return
+        }
+        let adopted = adopt(folder)
         store = RunStore(folder: folder.appending(path: "Runs", directoryHint: .isDirectory))
         setsFile = folder.appending(path: "visitors.json")
-        self.readKey = readKey; self.writeKey = writeKey; self.api = api
-        let preferences = Preferences(store: defaults)
-        self.preferences = preferences
-        hasKey = readKey()?.isEmpty == false
-        runs = store.load()
         sets = (try? JSONDecoder().decode([VisitorSet].self, from: Data(contentsOf: setsFile))) ?? [.builtIn]
-        draft.count = preferences.visitorCount
+        if let i = sets.firstIndex(where: { $0.id == VisitorSet.builtInID }) { sets[i].name = VisitorSet.builtIn.name } else { sets.insert(.builtIn, at: 0) }
+        let sync = Sync(folder: folder, team: team.id, model: self)
+        runs = store.load().map { run in
+            guard let mark = sync.mark(run.id), !mark.here, mark.summary?.isLive == true else { return run }
+            var run = run; run.status = .running; return run
+        }
+        self.sync = sync
+        if adopted {
+            for run in runs { sync.own(run.id, source: run.setup.chatApp == nil ? "mac" : "chat") }
+            for set in sets where set != .builtIn { sync.changed(set: set.id) }
+        }
+        newDraft()
+        if syncs { sync.poke() }
     }
-
-    // MARK: API key
+    /// Tests turn this off and sync by hand.
+    @ObservationIgnored let syncs: Bool
+    private func newDraft() {
+        draft = Draft()
+        if let d = account.team?.defaults { draft.count = d.visitorCount; draft.limit = d.spendLimit / 1_000_000 }
+    }
+    /// Reports made before climbOS had accounts go to the first team that signs in.
+    private func adopt(_ folder: URL) -> Bool {
+        let files = FileManager.default, old = root.appending(path: "Runs", directoryHint: .isDirectory), new = folder.appending(path: "Runs", directoryHint: .isDirectory)
+        guard files.fileExists(atPath: old.path(percentEncoded: false)), !files.fileExists(atPath: new.path(percentEncoded: false)) else { return false }
+        do {
+            try files.createDirectory(at: folder, withIntermediateDirectories: true)
+            try files.moveItem(at: old, to: new)
+            try? files.moveItem(at: root.appending(path: "visitors.json"), to: folder.appending(path: "visitors.json"))
+            return true
+        } catch { return false }
+    }
+    /// Why the account can't change right now.
+    var accountIsBusy: String? { isRunning || isStarting ? "Wait for the running test to finish." : nil }
 
     func client() -> ClaudeClient? {
-        guard let key = readKey(), !key.isEmpty else { return nil }
-        return ClaudeClient(key: key, base: api)
+        guard let token = account.client.token, let team = account.team, let gateway = account.gateway else { return nil }
+        return ClaudeClient(token: token, team: team.id, base: gateway)
     }
-
-    /// Checks a key with Anthropic, which is free, and keeps it when it works.
-    func saveKey(_ text: String) async throws {
-        let key = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        try await ClaudeClient(key: key, base: api).checkKey()
-        guard writeKey(key) else { throw Problem("The key works, but the keychain didn’t accept it. Unlock your keychain and try again.") }
-        hasKey = true
-    }
-    func removeKey() { hasKey = !writeKey("") && hasKey }
+    var isOutOfCredit: Bool { account.team.map { !$0.usesOwnKey && $0.balance <= 0 } ?? false }
+    func openAccountPage(_ path: String) { NSWorkspace.shared.open(account.page(path)) }
 
     struct Problem: LocalizedError { let text: String; init(_ t: String) { text = t }; var errorDescription: String? { text } }
 
     // MARK: Visitor sets
 
     var currentSet: VisitorSet { sets.first { $0.id == draft.setID } ?? sets[0] }
-    private func saveSets() {
+    private func saveSets(_ changed: String) {
         do {
             try FileManager.default.createDirectory(at: setsFile.deletingLastPathComponent(), withIntermediateDirectories: true)
             try JSONEncoder().encode(sets).write(to: setsFile, options: .atomic)
         } catch { problem = "The visitors couldn’t be saved: \(error.localizedDescription)" }
+        if !changed.isEmpty { sync?.changed(set: changed) }
+    }
+    /// A set that someone else changed, or that was changed on the web.
+    func received(_ s: CloudSet) {
+        let people = s.deleted ? nil : try? JSONDecoder().decode([Persona].self, from: Data(s.people.utf8))
+        let new = people.flatMap { $0.isEmpty ? nil : VisitorSet(id: s.id, name: s.id == VisitorSet.builtInID ? VisitorSet.builtIn.name : s.name, people: $0) }
+        guard s.deleted || new != nil else { return }
+        if let i = sets.firstIndex(where: { $0.id == s.id }) {
+            if let new { sets[i] = new } else if s.id == VisitorSet.builtInID { sets[i] = .builtIn } else { forgetSet(s.id) }
+        } else if let new { sets.append(new) }
+        saveSets("")
+    }
+    private func forgetSet(_ id: String) {
+        sets.removeAll { $0.id == id }
+        if draft.setID == id { draft.setID = VisitorSet.builtInID }
+        if selectedSet == id { selectedSet = VisitorSet.builtInID }
     }
     func savePerson(_ p: Persona, in setID: String) {
         guard let s = sets.firstIndex(where: { $0.id == setID }) else { return }
         if let i = sets[s].people.firstIndex(where: { $0.id == p.id }) { sets[s].people[i] = p } else { sets[s].people.append(p) }
-        saveSets()
+        saveSets(setID)
     }
     func removePerson(_ id: String, from setID: String) {
         guard let s = sets.firstIndex(where: { $0.id == setID }), sets[s].people.count > 1 else { return }
         sets[s].people.removeAll { $0.id == id }
-        saveSets()
+        saveSets(setID)
     }
     func removeSet(_ id: String) {
         guard id != VisitorSet.builtInID else { return }
-        sets.removeAll { $0.id == id }
-        if draft.setID == id { draft.setID = VisitorSet.builtInID }
-        if selectedSet == id { selectedSet = VisitorSet.builtInID }
-        saveSets()
+        forgetSet(id)
+        saveSets(id)
     }
     func restoreBuiltIn() {
         if let i = sets.firstIndex(where: { $0.id == VisitorSet.builtInID }) { sets[i] = .builtIn }
-        saveSets()
+        saveSets(VisitorSet.builtInID)
     }
     func writeVisitors(audience: String, count: Int) async throws {
-        guard var client = client() else { throw Problem("Add your Anthropic API key in Settings first.") }
+        guard var client = client() else { throw Problem("Sign in to climbOS first.") }
         client.attempts = 3  // someone is watching, so say what is wrong soon
-        let people = try await RunEngine.tailoredVisitors(audience: audience, count: count, client: client, model: preferences.reportModel)
+        let people = try await RunEngine.tailoredVisitors(audience: audience, count: count, client: client, model: account.team?.defaults.reportModel ?? ClaudeModel.opus.id)
         guard !people.isEmpty else { throw ClaudeError.unreadable }
         let name = audience.count > 40 ? audience.prefix(38).trimmingCharacters(in: .whitespaces) + "…" : audience
         let set = VisitorSet(id: UUID().uuidString, name: name, people: people)
         sets.append(set)
         selectedSet = set.id
-        saveSets()
+        saveSets(set.id)
     }
 
     // MARK: Running a test
@@ -171,7 +224,8 @@ final class AppModel {
 
     /// Why the test can't start yet, in words for the person, or nil.
     var draftProblem: String? {
-        if !hasKey { return "Add your Anthropic API key in Settings." }
+        if !account.isSignedIn || sync == nil { return "Sign in to climbOS first." }
+        if isOutOfCredit { return "Add credit first." }
         if draft.address.trimmingCharacters(in: .whitespaces).isEmpty { return "Enter a website." }
         if draftURL == nil { return "That isn’t a web address." }
         if draft.mode == .task, draft.task.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return "Type the task." }
@@ -181,7 +235,7 @@ final class AppModel {
     }
 
     func start() async {
-        guard draftProblem == nil, !isStarting, let url = draftURL, let client = client() else { return }
+        guard draftProblem == nil, !isStarting, let url = draftURL, let client = client(), let sync, let defaults = account.team?.defaults else { return }
         isStarting = true
         defer { isStarting = false }
         var signIn: SignInState?
@@ -193,9 +247,10 @@ final class AppModel {
         }
         let setup = TestSetup(url: url, mode: draft.mode, task: draft.mode == .task ? draft.task.trimmingCharacters(in: .whitespacesAndNewlines) : "",
                               devices: draft.devices, personas: Array(currentSet.people.prefix(draft.count)), signedIn: signIn != nil,
-                              spendLimit: preferences.spendLimit, visitorModel: preferences.visitorModel, reportModel: preferences.reportModel,
-                              parallelVisitors: preferences.parallel)
-        begin(RunEngine(setup: setup, client: client, store: store, signIn: signIn, previous: latestReport(for: url)))
+                              spendLimit: draft.limit, visitorModel: defaults.visitorModel, reportModel: defaults.reportModel, parallelVisitors: defaults.parallel)
+        let engine = RunEngine(setup: setup, client: client, store: store, signIn: signIn, previous: latestReport(for: url))
+        do { try await sync.record(engine.run, source: "mac") } catch { return problem = "The test couldn’t start. \(error.localizedDescription)" }
+        begin(engine, source: "mac")
     }
 
     func latestReport(for url: URL, before date: Date = .distantFuture) -> Run? {
@@ -204,24 +259,42 @@ final class AppModel {
 
     /// Writes the report of a test that stopped early, from the visitors who finished.
     func finishReport(_ run: Run) {
+        if sync?.mark(run.id)?.here != true {
+            Task { do { try await sync?.control(run.id, "finish") } catch { problem = error.localizedDescription } }
+            return
+        }
         guard !isRunning else { return problem = "Wait for the running test to finish." }
-        guard let client = client() else { return problem = "Add your Anthropic API key in Settings first." }
+        guard let client = client() else { return problem = "Sign in to climbOS first." }
         var run = run
-        if run.setup.chatApp != nil { run.setup.reportModel = preferences.reportModel }  // the chat is gone, so the API writes it
-        begin(RunEngine(resuming: run, client: client, store: store, previous: latestReport(for: run.setup.url, before: run.date)))
+        if run.setup.chatApp != nil { run.setup.reportModel = account.team?.defaults.reportModel ?? ClaudeModel.opus.id }  // the chat is gone, so Claude writes it
+        begin(RunEngine(resuming: run, client: client, store: store, previous: latestReport(for: run.setup.url, before: run.date)), source: "mac")
+    }
+    /// A stopped test can be finished where its visits are: here, or in the cloud.
+    func canFinish(_ run: Run) -> Bool {
+        guard !run.completed.isEmpty, run.site != nil, run.audit != nil, let mark = sync?.mark(run.id) else { return false }
+        return mark.here || mark.summary?.place == "cloud"
     }
 
-    func begin(_ engine: RunEngine) {
+    func begin(_ engine: RunEngine, source: String) {
         self.engine = engine
+        sync?.own(engine.run.id, source: source)
         keep(engine.run)
         destination = .run(engine.run.id)
         tab = .overview
         replay = Evidence(visitor: "V01", step: 0)
         activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .idleSystemSleepDisabled], reason: "Testing a website")
         engine.start()
+        let sync = sync
+        Task {
+            while engine.stage != .done {
+                if syncs { await sync?.sendLive(engine) }
+                try? await Task.sleep(for: .seconds(2))
+            }
+            if syncs { sync?.poke() }
+        }
         Task {
             await engine.wait()
-            keep(engine.run)
+            if self.sync === sync { keep(engine.run) }
             if let activity { ProcessInfo.processInfo.endActivity(activity) }
             activity = nil
             if self.engine === engine { self.engine = nil }
@@ -229,26 +302,48 @@ final class AppModel {
         }
     }
     private func keep(_ run: Run) {
-        if let i = runs.firstIndex(where: { $0.id == run.id }) { runs[i] = run } else { runs.insert(run, at: 0) }
+        if let i = runs.firstIndex(where: { $0.id == run.id }) { runs[i] = run } else { runs.insert(run, at: runs.firstIndex { $0.date < run.date } ?? runs.count) }
     }
+    /// A test from climbos.app: new, or further along.
+    func received(_ run: Run) {
+        do { try store.save(run) } catch { problem = "The report couldn’t be saved: \(error.localizedDescription)" }
+        keep(run)
+    }
+    /// Someone deleted this test.
+    func dropped(_ id: UUID) {
+        if engine?.run.id == id { engine?.cancel() }
+        runs.removeAll { $0.id == id }
+        try? FileManager.default.removeItem(at: store.directory(id))
+        if destination == .run(id) { destination = .newTest }
+    }
+    /// The test on a run's page while it is under way, wherever that is.
+    func liveTest(_ id: UUID) -> (any LiveTest)? {
+        if let engine, engine.run.id == id { return engine.stage == .done ? nil : LocalTest(engine: engine, model: self) }
+        guard let run = run(id), run.status == .running, let mark = sync?.mark(id), !mark.here, let info = mark.summary, info.isLive else { return nil }
+        return RemoteTest(run: run, info: info, model: self)
+    }
+    var showsRemoteTest: Bool { if case .run(let id) = destination { liveTest(id) is RemoteTest } else { false } }
+
     /// The run with its latest progress.
     func run(_ id: UUID) -> Run? { engine?.run.id == id ? engine?.run : runs.first { $0.id == id } }
     func previous(of run: Run) -> Run? { run.previousRun.flatMap { id in runs.first { $0.id == id } } }
 
     func testAgain(_ run: Run) {
         draft = Draft(address: run.setup.url.absoluteString, mode: run.setup.mode, task: run.setup.task, setID: draft.setID, count: run.setup.personas.count,
-                      devices: run.setup.devices, signIn: run.setup.signedIn)
+                      devices: run.setup.devices, signIn: run.setup.signedIn, limit: max(1, run.setup.spendLimit))
         // Use the same people, so the two reports can be compared.
         if let match = sets.first(where: { Array($0.people.prefix(run.setup.personas.count)) == run.setup.personas }) { draft.setID = match.id } else {
             let set = VisitorSet(id: run.id.uuidString, name: "From \(run.host)", people: run.setup.personas)
-            if !sets.contains(where: { $0.id == set.id }) { sets.append(set); saveSets() }
+            if !sets.contains(where: { $0.id == set.id }) { sets.append(set); saveSets(set.id) }
             draft.setID = set.id
         }
         destination = .newTest
     }
-    func delete(_ run: Run) {
-        guard engine?.run.id != run.id else { return }
-        do { try store.delete(run.id) } catch { return problem = "The report couldn’t be moved to the Trash: \(error.localizedDescription)" }
+    /// Deletes a report for the whole team.
+    func delete(_ run: Run) async {
+        guard liveTest(run.id) == nil else { return }
+        do { try await sync?.delete(run.id) } catch { return problem = "The report couldn’t be deleted. \(error.localizedDescription)" }
+        do { try store.delete(run.id) } catch { problem = "The report’s files couldn’t be moved to the Trash: \(error.localizedDescription)" }
         runs.removeAll { $0.id == run.id }
         if destination == .run(run.id) { destination = .newTest }
     }
@@ -280,7 +375,13 @@ final class AppModel {
     func write(_ run: Run, as type: UTType, to url: URL) async {
         isExporting = true
         defer { isExporting = false }
-        let report = ReportHTML(run: run, previous: previous(of: run), store: store, forPDF: type == .pdf)
+        await sync?.pictures(of: run)
+        var brand: Brand?
+        if let look = account.team?.branding, look.on {
+            let logo = if let url = look.logo.flatMap(URL.init(string:)) { try? await account.client.download(url) } else { Data?.none }
+            brand = Brand(company: look.company, color: look.color, website: look.website, footer: look.footer, logo: logo.map { "data:image/png;base64,\($0.base64EncodedString())" })
+        }
+        let report = ReportHTML(run: run, previous: previous(of: run), store: store, forPDF: type == .pdf, brand: brand)
         let html = await Task.detached { report.html() }.value
         do {
             if type == .pdf { try await ReportPDF.write(html, to: url) } else { try Data(html.utf8).write(to: url, options: .atomic) }

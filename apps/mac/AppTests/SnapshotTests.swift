@@ -35,7 +35,9 @@ struct SnapshotTests {
         try render(MainWindowView().environment(m), "01-new-test")
         m.draft.mode = .task; m.draft.signIn = true
         try render(MainWindowView().environment(m), "02-new-test-task-narrow", Self.narrow)
-        try render(MainWindowView().environment(try Sample.model(runs: 0, hasKey: false)), "03-first-launch")
+        try render(MainWindowView().environment(try Sample.model(runs: 0, signedIn: false)), "03-first-launch")
+        try render(AccountSignIn(page: .setup, email: "ann@example.com", needsName: true, secret: .init(secret: "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP", uri: "otpauth://totp/climbOS:ann%40example.com?secret=JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP&issuer=climbOS")).environment(m), "05-sign-in-setup", CGSize(width: 900, height: 860))
+        try render(AccountSignIn(page: .recovery, codes: (0..<10).map { "abcd-efg\($0)" }).environment(m), "06-sign-in-codes", CGSize(width: 900, height: 760))
     }
 
     @Test func visitors() throws {
@@ -58,24 +60,26 @@ struct SnapshotTests {
     @Test func running() throws {
         let m = try Sample.model(runs: 1)
         let live = try Sample.run(in: m.store, finished: 4)
-        let e = RunEngine(resuming: live, client: ClaudeClient(key: ""), store: m.store, previous: nil)
+        let e = RunEngine(resuming: live, client: ClaudeClient(token: "", team: "", base: URL(string: "https://gateway.invalid")!), store: m.store, previous: nil)
         e.show(.visiting, pause: nil)
-        try render(LiveRunView(engine: e).environment(m), "20-running", CGSize(width: 940, height: 760))
+        try render(LiveRunView(test: LocalTest(engine: e, model: m)).environment(m), "20-running", CGSize(width: 940, height: 760))
         e.show(.visiting, pause: .spendLimit)
-        try render(LiveRunView(engine: e).environment(m), "21-limit", CGSize(width: 760, height: 560))
+        try render(LiveRunView(test: LocalTest(engine: e, model: m)).environment(m), "21-limit", CGSize(width: 760, height: 560))
         var stopped = live; stopped.status = .interrupted
         try render(UnfinishedRunView(run: stopped).environment(m), "22-unfinished", CGSize(width: 940, height: 560))
+        e.show(.visiting, pause: .credit)
+        try render(LiveRunView(test: LocalTest(engine: e, model: m)).environment(m), "23-credit", CGSize(width: 760, height: 560))
     }
 
     @Test func settings() throws {
-        let m = try Sample.model(runs: 1), none = try Sample.model(runs: 0, hasKey: false)
+        let m = try Sample.model(runs: 1), none = try Sample.model(runs: 0, signedIn: false)
         m.preferences.signIns = ["tidypots.example": UUID().uuidString]
         for c in SettingsCategory.allCases { try render(SettingsView(category: c).environment(m), "30-settings-\(c.rawValue)", CGSize(width: 780, height: 540)) }
-        try render(SettingsView().environment(none), "31-settings-no-key", CGSize(width: 780, height: 540))
+        try render(SettingsView().environment(none), "31-settings-signed-out", CGSize(width: 780, height: 540))
     }
 
     @Test func welcomeAndAbout() throws {
-        try render(WelcomeView().environment(try Sample.model(runs: 0, hasKey: false)), "40-welcome", CGSize(width: 520, height: 560))
+        try render(WelcomeView().environment(try Sample.model(runs: 0)), "40-welcome", CGSize(width: 520, height: 560))
         try render(AboutView(), "41-about", CGSize(width: 380, height: 320))
     }
 }

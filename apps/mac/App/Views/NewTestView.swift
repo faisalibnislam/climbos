@@ -10,16 +10,16 @@ struct NewTestView: View {
         return Array(Set([5, 10, 25, 50, model.draft.count].filter { $0 < most } + [most])).sorted()
     }
     private var estimate: Double {
-        TestSetup.estimate(visitors: min(model.draft.count, model.currentSet.people.count), visitorModel: model.preferences.visitorModel, reportModel: model.preferences.reportModel)
+        guard let d = model.account.team?.defaults else { return 0 }
+        return TestSetup.estimate(visitors: min(model.draft.count, model.currentSet.people.count), visitorModel: d.visitorModel, reportModel: d.reportModel) * model.account.share
     }
     static func dollars(_ v: Double) -> String { v < 1 ? "under $1" : "about \(v.formatted(.currency(code: "USD").precision(.fractionLength(0))))" }
 
     var body: some View {
         @Bindable var model = model
-        @Bindable var preferences = model.preferences
         VStack(spacing: 0) {
             PageHeader(title: "New test", subtitle: "Send simulated visitors to a website and get a graded report.") {
-                if let why = model.draftProblem, !model.draft.address.isEmpty || !model.hasKey {
+                if let why = model.draftProblem, !model.draft.address.isEmpty || model.isOutOfCredit {
                     Text(why).font(.ui).foregroundStyle(Theme.fg2).lineLimit(1)
                 }
                 Button(model.isStarting ? "Starting…" : "Start test") { Task { await model.start() } }
@@ -91,10 +91,10 @@ struct NewTestView: View {
                             Text("Use a test account if you can. Visitors act inside this account, and what it shows goes to Anthropic in screenshots. climbOS stops buttons and requests that would change the account, but a website can work in ways it doesn’t recognize.")
                         }
                     }
-                    FormCard(title: "Cost", note: "Anthropic charges your API account. Visitors play on \(ClaudeModel.named(model.preferences.visitorModel).title); change that in Settings.") {
+                    FormCard(title: "Cost", note: "\(model.account.team?.usesOwnKey == true ? "Anthropic charges your own API key." : "Tests use your team’s credit. You pay for what the test used, not the estimate.") Visitors play on \(ClaudeModel.named(model.account.team?.defaults.visitorModel ?? "").title).") {
                         FormRow(title: "Estimate") { Text(Self.dollars(estimate).capitalizedFirst).font(.ui).foregroundStyle(Theme.fg2).monospacedDigit() }
                         FormRow(title: "Pause and ask at") {
-                            ClimbNumberField(label: "Pause and ask at", value: $preferences.spendLimit, format: .currency(code: "USD").precision(.fractionLength(0...2)))
+                            ClimbNumberField(label: "Pause and ask at", value: $model.draft.limit, format: .currency(code: "USD").precision(.fractionLength(0...2)))
                         }
                     }
                 }

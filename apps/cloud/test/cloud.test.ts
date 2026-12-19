@@ -268,6 +268,17 @@ describe("tests in the cloud", () => {
     await t.mutation(i.runs.save, { uuid: r.uuid, by: { lease: second.lease }, visits: [], status: "finished", score: 84, headline: "Good" });
     expect(await t.query(i.runs.get, { token: a.token, team: a.team, uuid: r.uuid })).toMatchObject({ status: "finished", score: 84 });
   });
+  test("a Mac keeps its own test: raises its limit, and only its person may write it", async () => {
+    const t = start(), a = await join(t, "ann@example.com"), b = await join(t, "bob@example.com");
+    await credit(t, a.team, 5);
+    const r = { ...runArgs(a.token, a.team, "mac"), limit: DOLLAR }, by = { token: a.token, team: a.team };
+    await t.mutation(i.runs.create, r);
+    await t.mutation(i.runs.save, { uuid: r.uuid, by, visits: [], status: "paused", pause: "limit" });
+    await t.mutation(i.runs.save, { uuid: r.uuid, by, visits: [{ visit: "V01", body: "{}" }], status: "running", pause: null, limit: 3 * DOLLAR, done: 1 });
+    expect(await t.query(i.runs.get, { token: a.token, team: a.team, uuid: r.uuid })).toMatchObject({ status: "running", pause: null, limit: 3 * DOLLAR, done: 1, place: "mac", mine: true });
+    expect(await code(t.mutation(i.runs.save, { uuid: r.uuid, by: { token: b.token, team: b.team }, visits: [] }))).toBe("not_found");
+    expect(await code(t.mutation(i.runs.control, { token: a.token, team: a.team, uuid: r.uuid, command: "pause" }))).toBe("invalid");
+  });
   test("a deleted test stops and shows up in sync", async () => {
     const t = start(), a = await join(t, "ann@example.com");
     await credit(t, a.team, 5);

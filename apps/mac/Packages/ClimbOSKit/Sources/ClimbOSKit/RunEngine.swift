@@ -5,7 +5,7 @@ import Observation
 @MainActor @Observable
 public final class RunEngine {
     public enum Stage: Equatable, Sendable { case checking(String), understanding, visiting, writing, done }
-    public enum Pause: Equatable, Sendable { case byOwner, spendLimit }
+    public enum Pause: Equatable, Sendable { case byOwner, spendLimit, credit }
 
     public private(set) var run: Run
     public private(set) var stage: Stage = .checking("Opening the site")
@@ -74,9 +74,31 @@ public final class RunEngine {
         /// The report is allowed past the limit: the owner chose to finish, and the visits are already paid for.
         let ignoresLimit: Bool
         func pass() async throws { try await engine.pass(ignoresLimit: ignoresLimit) }
-        func add(_ usage: Usage, model: ClaudeModel) async { await engine.add(usage.cost(model)) }
+        func add(_ reply: ClaudeReply) async { await engine.add(reply) }
     }
-    private func add(_ cost: Double) { run.spent += cost }
+    /// The service knows what the test cost so far. Calls can finish out of order, so the amount only grows.
+    private func add(_ reply: ClaudeReply) {
+        run.spent = max(run.spent + (reply.charged ?? reply.usage.cost(.named(reply.model))), reply.total ?? 0)
+    }
+    /// Waits for the person when the credit or the limit doesn't cover a call, then asks again.
+    private struct Waiting: Brain {
+        let engine: RunEngine
+        let brain: any Brain
+        func send(model: ClaudeModel, system: [JSONValue], messages: [JSONValue], tools: [JSONValue], schema: JSONValue?, effort: String, maxTokens: Int) async throws -> ClaudeReply {
+            while true {
+                do { return try await brain.send(model: model, system: system, messages: messages, tools: tools, schema: schema, effort: effort, maxTokens: maxTokens) }
+                catch ClaudeError.needsCredit { try await engine.hold(.credit) }
+                catch ClaudeError.needsLimit { try await engine.hold(.spendLimit) }
+            }
+        }
+    }
+    private func brain(pastLimit: Bool) -> any Brain { Waiting(engine: self, brain: client.paid(by: run.id, pastLimit: pastLimit)) }
+    private func hold(_ why: Pause) async throws {
+        try Task.checkCancellation()
+        if pause == nil { pause = why }
+        await withCheckedContinuation { waiters.append($0) }
+        try Task.checkCancellation()
+    }
     private func pass(ignoresLimit: Bool) async throws {
         while true {
             try Task.checkCancellation()
@@ -106,7 +128,7 @@ public final class RunEngine {
     private func visit() async throws {
         try store.save(run)
         let gate = Gate(engine: self, ignoresLimit: false)
-        let analyst = Analyst(client: client, model: .named(run.setup.reportModel), gate: gate)
+        let analyst = Analyst(client: brain(pastLimit: false), model: .named(run.setup.reportModel), gate: gate)
         let audit = try await TechnicalAudit(url: run.setup.url, signedIn: run.setup.signedIn, signIn: signIn).run { stage = .checking($0) }
         run.audit = audit.audit
         try store.save(audit.homeDesktop, as: "home-desktop.jpg", run: run.id)
@@ -131,7 +153,7 @@ public final class RunEngine {
 
     private func sendVisitors(_ gate: Gate) async throws {
         let id = run.id, store = store
-        let agent = VisitorAgent(client: client, setup: run.setup, gate: gate, signIn: signIn,
+        let agent = VisitorAgent(client: brain(pastLimit: false), setup: run.setup, gate: gate, signIn: signIn,
                                  save: { try store.save($0, as: $1, run: id) }, update: { [weak self] v in self?.update(v) })
         try await withThrowingTaskGroup(of: Visit.self) { group in
             var waiting = run.visits[...]
@@ -171,13 +193,13 @@ public final class RunEngine {
             throw NobodyFinished(reason: run.visits.lazy.compactMap { if case .failed(let m) = $0.status { m } else { nil } }.first)
         }
         stage = .writing
-        let analyst = Analyst(client: client, model: .named(run.setup.reportModel), gate: Gate(engine: self, ignoresLimit: true))
+        let analyst = Analyst(client: brain(pastLimit: true), model: .named(run.setup.reportModel), gate: Gate(engine: self, ignoresLimit: true))
         run.analysis = try await analyst.analyse(run, site: site, audit: audit, previous: previous?.analysis)
     }
 
     /// Writes visitors for an audience the owner described.
     public static func tailoredVisitors(audience: String, count: Int, client: any Brain, model: String) async throws -> [Persona] {
-        struct Open: SpendGate { func pass() async throws {}; func add(_ usage: Usage, model: ClaudeModel) async {} }
+        struct Open: SpendGate { func pass() async throws {}; func add(_ reply: ClaudeReply) async {} }
         return try await Analyst(client: client, model: .named(model), gate: Open()).people(audience: audience, count: count)
     }
 }

@@ -62,6 +62,8 @@ export const custom = {
     const token = signedIn(a), { defaults } = await cloud("teams.get", { token, team: p.team });
     return await startTest({ token, team: p.team, source: "web" }, p, defaults);
   },
+  /** Where the Mac app sends its requests to Claude. */
+  "gateway.address": async (a: Ask, _: object) => { signedIn(a); return env("RUNNER_URL"); },
   /** A test the Mac app is about to play itself. */
   "tests.record": async (a: Ask, p: { team: Team; body: string; limit: number; source: "mac" | "chat" }) => {
     const run = JSON.parse(String(p.body)) as Run, url = new URL(run.setup.url);

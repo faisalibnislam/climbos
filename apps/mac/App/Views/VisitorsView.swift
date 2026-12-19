@@ -223,7 +223,6 @@ private struct WriteVisitorsSheet: View {
     @State private var audience = ""
     @State private var count = 10
     @State private var error: String?
-    @State private var isAccountLimit = false
     @State private var work: Task<Void, Never>?
 
     private func write() {
@@ -231,7 +230,6 @@ private struct WriteVisitorsSheet: View {
         work = Task {
             do { try await model.writeVisitors(audience: audience.trimmingCharacters(in: .whitespacesAndNewlines), count: count); dismiss() } catch is CancellationError {} catch {
                 self.error = error.localizedDescription
-                isAccountLimit = (error as? ClaudeError)?.isAccountLimit == true
             }
             work = nil
         }
@@ -247,12 +245,9 @@ private struct WriteVisitorsSheet: View {
                     Spacer()
                     ClimbSelect(label: "Number of visitors", selection: $count, options: [5, 10, 15, 25], title: { "\($0)" }, width: 110)
                 }
-                Text("Everyone fits what you write here. Claude varies the rest. You can edit them afterward.")
+                Text("Everyone fits what you write here. Claude varies the rest. You can edit them afterward. This uses a little credit.")
                     .font(.meta).foregroundStyle(Theme.fg2).fixedSize(horizontal: false, vertical: true)
                 if let error { Notice(text: error) }
-                if error != nil, isAccountLimit {
-                    Button("Open your limits in the Claude Console") { NSWorkspace.shared.open(URL(string: "https://platform.claude.com/spending/rate-limits")!) }.buttonStyle(.climbLink).font(.ui)
-                }
                 if work != nil {
                     VStack(alignment: .leading, spacing: 6) {
                         ProgressView().progressViewStyle(.linear)

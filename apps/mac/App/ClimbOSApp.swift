@@ -51,9 +51,9 @@ struct ClimbOSApp: App {
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    /// Tests build their own models, so the host never reads the owner's reports, settings or API key.
+    /// Tests build their own models, so the host never reads the owner's reports, settings or sign-in.
     let model = ClimbOSApp.isTesting
-        ? AppModel(folder: .temporaryDirectory.appending(path: "climbos-host"), defaults: UserDefaults(suiteName: "climbos-host")!, readKey: { nil }, writeKey: { _ in false })
+        ? AppModel(folder: .temporaryDirectory.appending(path: "climbos-host"), defaults: UserDefaults(suiteName: "climbos-host")!, cloud: CloudClient(base: URL(string: "https://climbos.invalid")!), readToken: { nil }, writeToken: { _ in false })
         : AppModel()
 
     let updates = Updates(starts: !ClimbOSApp.isTesting)
@@ -62,6 +62,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard !ClimbOSApp.isTesting else { return }
         OldData.removeOnce()
         model.listenForChatApps()
+    }
+    func applicationDidBecomeActive(_ notification: Notification) {
+        guard !ClimbOSApp.isTesting, model.account.isSignedIn else { return }
+        model.sync?.poke()
+        Task { try? await model.account.refreshPerson() }
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
@@ -102,6 +107,7 @@ struct ClimbOSCommands: Commands {
         CommandGroup(replacing: .newItem) {
             Button("New Test") { model.destination = .newTest }
                 .keyboardShortcut("n")
+                .disabled(model.sync == nil)
             Button("Find Report") { model.findsReport = true }
                 .keyboardShortcut("k")
                 .disabled(model.runs.isEmpty)
@@ -125,7 +131,7 @@ struct ClimbOSCommands: Commands {
             Divider()
             Button("Test Again") { if let shown { model.testAgain(shown) } }
                 .keyboardShortcut("r")
-                .disabled(shown == nil || model.engine?.run.id == shown?.id)
+                .disabled(shown.map { model.liveTest($0.id) != nil } ?? true)
         }
     }
 }

@@ -18,7 +18,7 @@ import Testing
             return ClaudeReply(content: [["type": "text", "text": .string(reply)]], stopReason: "end_turn", usage: Usage(), model: model.id)
         }
     }
-    struct Open: SpendGate { func pass() async throws {}; func add(_ usage: Usage, model: ClaudeModel) async {} }
+    struct Open: SpendGate { func pass() async throws {}; func add(_ reply: ClaudeReply) async {} }
 
     static func json<T: Encodable>(_ v: T) throws -> JSONValue {
         let e = JSONEncoder(); e.dateEncodingStrategy = .iso8601

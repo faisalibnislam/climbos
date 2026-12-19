@@ -12,7 +12,7 @@ struct Analyst {
         for _ in 0..<2 {
             let reply = try await client.send(model: model, system: [["type": "text", "text": .string(system)]],
                                               messages: [["role": "user", "content": .array(content)]], tools: [], schema: schema, effort: effort, maxTokens: limit)
-            await gate.add(reply.usage, model: .named(reply.model))
+            await gate.add(reply)
             switch reply.stopReason {
             case "refusal": throw ClaudeError.declined
             case "max_tokens": limit = 96_000; continue

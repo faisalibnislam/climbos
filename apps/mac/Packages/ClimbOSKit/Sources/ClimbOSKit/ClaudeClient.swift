@@ -3,14 +3,12 @@ import Foundation
 public struct ClaudeModel: Sendable, Identifiable, Hashable {
     public let id: String
     public let title: String
-    /// Dollars per million tokens.
+    /// Dollars per million tokens, before climbOS's share.
     let input: Double, output: Double, cacheRead: Double
-    /// Whether the API can hand a declined request to another model by itself.
-    let supportsFallback: Bool
 
-    public static let opus = ClaudeModel(id: "claude-opus-5-5", title: "Claude Opus 5.5", input: 4, output: 20, cacheRead: 0.2, supportsFallback: true)
-    public static let sonnet = ClaudeModel(id: "claude-sonnet-5-5", title: "Claude Sonnet 5.5", input: 2, output: 10, cacheRead: 0.1, supportsFallback: true)
-    public static let haiku = ClaudeModel(id: "claude-haiku-5-5", title: "Claude Haiku 5.5", input: 0.1, output: 0.5, cacheRead: 0.01, supportsFallback: false)
+    public static let opus = ClaudeModel(id: "claude-opus-5-5", title: "Claude Opus 5.5", input: 4, output: 20, cacheRead: 0.2)
+    public static let sonnet = ClaudeModel(id: "claude-sonnet-5-5", title: "Claude Sonnet 5.5", input: 2, output: 10, cacheRead: 0.1)
+    public static let haiku = ClaudeModel(id: "claude-haiku-5-5", title: "Claude Haiku 5.5", input: 0.1, output: 0.5, cacheRead: 0.01)
     public static let all = [opus, sonnet, haiku]
     /// An unknown model (such as a fallback) is priced as Opus, so the spend meter errs high.
     public static func named(_ id: String) -> ClaudeModel { all.first { $0.id == id } ?? chatApp(id).map(chat) ?? opus }
@@ -25,7 +23,7 @@ public struct ClaudeModel: Sendable, Identifiable, Hashable {
 }
 
 extension TestSetup {
-    /// A rough cost in dollars: the visits, plus reading the site and writing the report.
+    /// A rough cost in dollars, before climbOS's share: the visits, plus reading the site and writing the report.
     public static func estimate(visitors: Int, visitorModel: String, reportModel: String) -> Double {
         let report = ClaudeModel.named(reportModel)
         let reading = Double(visitors) * 2_500 + 20_000, writing = 14_000.0
@@ -51,6 +49,9 @@ public struct ClaudeReply: Sendable {
     public var stopReason: String
     public var usage: Usage
     public var model: String
+    /// What climbOS took from the credit for this call, and for the whole test so far, in dollars.
+    public var charged: Double?
+    public var total: Double?
     public var text: String { content.filter { $0["type"]?.string == "text" }.compactMap { $0["text"]?.string }.joined() }
     public var toolUses: [(id: String, name: String, input: JSONValue)] {
         content.compactMap {
@@ -61,54 +62,55 @@ public struct ClaudeReply: Sendable {
 }
 
 public enum ClaudeError: LocalizedError, Equatable {
-    case badKey, noCredit, tooBusy, offline, declined, cutOff, unreadable, api(Int, String)
-    /// A request or token limit on the account, in Anthropic's words.
-    case limited(String)
-    /// The account's monthly spending cap. Trying again can't help.
-    case spendCap(String)
+    case signedOut, offline, declined, cutOff, unreadable
+    /// The team has no credit left, or the test reached its limit. The test waits for a person.
+    case needsCredit, needsLimit
+    /// climbOS or Claude is busy, in the service's words.
+    case busy(String)
+    /// A problem that every other visitor would have too.
+    case stopped(String)
+    case api(String)
     /// The chat app that played the visitors went quiet.
     case chatStopped
 
     public var errorDescription: String? {
         switch self {
-        case .badKey: "Anthropic didn’t accept the API key. Check it in Settings."
-        case .noCredit: "Your Anthropic account is out of credit. Add credit in the Claude Console, then try again."
-        case .tooBusy: "Anthropic’s servers are busy. Try again in a few minutes."
-        case .limited(let message): "Anthropic is limiting your account. It says: “\(message)”"
-        case .spendCap(let message): "Your Anthropic account has reached its monthly spending cap. It says: “\(message)”"
-        case .offline: "climbOS couldn’t reach Claude. Check your internet connection."
+        case .signedOut: "You’re signed out. Sign in to climbOS again."
+        case .needsCredit: "The team is out of credit."
+        case .needsLimit: "This test reached its spending limit."
+        case .offline: "climbOS couldn’t be reached. Check your internet connection."
         case .chatStopped: "The chat app stopped answering, so the test ended."
         case .declined: "Claude declined this request."
         case .cutOff: "Claude’s answer was cut off."
         case .unreadable: "Claude’s answer couldn’t be read."
-        case .api(let code, let message): "Claude returned an error (\(code)): \(message)"
+        case .busy(let message), .stopped(let message), .api(let message): message
         }
-    }
-    /// Problems that are sorted out on the account's limits page.
-    public var isAccountLimit: Bool {
-        switch self { case .limited, .spendCap: true; default: false }
     }
     /// Errors that will hit every other visitor too, so the run should stop instead of failing them one by one.
     public var stopsRun: Bool {
         switch self {
-        case .badKey, .noCredit, .offline, .limited, .spendCap, .chatStopped: true
-        case .api(let code, _): code == 403 || code == 404
+        case .signedOut, .offline, .busy, .stopped, .chatStopped, .needsCredit: true
         default: false
         }
     }
 }
 
-/// The Messages API over HTTPS. Anthropic has no official Swift SDK.
+/// Claude, by way of climbOS: the gateway checks who is asking, takes the credit and passes the answer on as it is written.
 public struct ClaudeClient: Sendable {
-    public var key: String
+    public var token: String
+    public var team: String
+    /// The test that pays. Writing visitors has none.
+    public var run: UUID?
+    /// The report may go past the test's limit: the owner chose to finish, and the visits are already paid for.
+    public var pastLimit = false
     public var base: URL
     public var session: URLSession
     public var retryDelay: Double
-    /// How often a request is sent before giving up on a busy or limited API.
+    /// How often a request is sent before giving up on a busy service.
     public var attempts = 6
 
-    public init(key: String, base: URL = URL(string: "https://api.anthropic.com")!, session: URLSession? = nil, retryDelay: Double = 2) {
-        self.key = key; self.base = base; self.retryDelay = retryDelay
+    public init(token: String, team: String, run: UUID? = nil, base: URL, session: URLSession? = nil, retryDelay: Double = 2) {
+        self.token = token; self.team = team; self.run = run; self.base = base; self.retryDelay = retryDelay
         if let session { self.session = session } else {
             let c = URLSessionConfiguration.ephemeral
             c.timeoutIntervalForRequest = 300
@@ -117,118 +119,76 @@ public struct ClaudeClient: Sendable {
         }
     }
 
-    private func request(_ path: String) -> URLRequest {
-        var r = URLRequest(url: base.appending(path: path))
-        r.setValue(key, forHTTPHeaderField: "x-api-key")
-        r.setValue("2026-10-21", forHTTPHeaderField: "anthropic-version")
-        r.setValue("application/json", forHTTPHeaderField: "content-type")
-        return r
-    }
-
-    /// Asks for the model list, which costs nothing, to see whether the key works.
-    public func checkKey() async throws {
-        var r = request("v1/models")
-        r.timeoutInterval = 30
-        do {
-            let (data, response) = try await session.data(for: r)
-            try Self.check(response, data)
-        } catch let e as URLError { throw e.code == .cancelled ? CancellationError() : ClaudeError.offline }
-    }
-
-    static func check(_ response: URLResponse, _ data: Data) throws {
-        let code = (response as? HTTPURLResponse)?.statusCode ?? 0
-        guard code != 200 else { return }
-        let error = (try? JSONDecoder().decode(JSONValue.self, from: data))?["error"]
-        let message = error?["message"]?.string ?? "No details."
-        switch code {
-        case 401: throw ClaudeError.badKey
-        case 400, 402, 403:
-            let m = message.lowercased()
-            if m.contains("credit balance") || code == 402 { throw ClaudeError.noCredit }
-            if m.contains("api usage limits") { throw ClaudeError.spendCap(message) }  // a limit the owner set in the Console
-            throw ClaudeError.api(code, message)
-        case 429:
-            if error?["details"]?["error_code"]?.string == "enforced_spend_limit_reached" { throw ClaudeError.spendCap(message) }
-            throw ClaudeError.limited(message)
-        case 500..<600: throw ClaudeError.tooBusy
-        default: throw ClaudeError.api(code, message)
-        }
-    }
-
-    /// Sends one request, streaming the reply so long answers don't time out. Retries when Claude is busy.
+    /// Sends one request, streaming the reply so long answers don't time out. Tries again when the service is busy.
     public func send(model: ClaudeModel, system: [JSONValue], messages: [JSONValue], tools: [JSONValue] = [], schema: JSONValue? = nil,
                      effort: String, maxTokens: Int) async throws -> ClaudeReply {
-        var output: [String: JSONValue] = ["effort": .string(effort)]
-        if let schema { output["format"] = ["type": "json_schema", "schema": schema] }
-        var body: [String: JSONValue] = [
-            "model": .string(model.id), "max_tokens": .int(maxTokens), "stream": true, "system": .array(system),
-            "messages": .array(messages), "output_config": .object(output), "cache_control": ["type": "ephemeral"],
+        let body: JSONValue = [
+            "model": .string(model.id), "system": .array(system), "messages": .array(messages), "tools": .array(tools), "schema": schema ?? .null,
+            "effort": .string(effort), "maxTokens": .int(maxTokens), "pastLimit": .bool(pastLimit),
         ]
-        if !tools.isEmpty {
-            body["tools"] = .array(tools)
-            body["tool_choice"] = ["type": "auto", "disable_parallel_tool_use": true]
-        }
-        var r = request("v1/messages")
+        var r = URLRequest(url: base.appending(path: "v1/messages"))
         r.httpMethod = "POST"
-        if model.supportsFallback {
-            body["fallbacks"] = "default"
-            r.setValue("server-side-fallback-2026-07-01", forHTTPHeaderField: "anthropic-beta")
-        }
+        r.setValue("Bearer \(token)", forHTTPHeaderField: "authorization")
+        r.setValue(team, forHTTPHeaderField: "x-climbos-team")
+        if let run { r.setValue(run.uuidString.lowercased(), forHTTPHeaderField: "x-climbos-run") }
+        r.setValue("application/json", forHTTPHeaderField: "content-type")
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]  // a stable order keeps the prompt cache warm
-        r.httpBody = try encoder.encode(JSONValue.object(body))
+        r.httpBody = try encoder.encode(body)
 
         var attempt = 0
         while true {
             do { return try await stream(r) } catch {
                 try Task.checkCancellation()
                 let failure: ClaudeError
-                var wait = retryDelay * pow(2, Double(attempt))
                 switch error {
-                case let busy as Busy:
-                    failure = busy.failure
-                    wait = max(wait, busy.retryAfter ?? 0)
+                case let busy as Busy: failure = .busy(busy.message)
                 case is URLError: failure = .offline
                 default: throw error
                 }
                 attempt += 1
                 guard attempt < attempts else { throw failure }
-                try await Task.sleep(for: .seconds(min(wait, 90) * Double.random(in: 1...1.2)))
+                try await Task.sleep(for: .seconds(min(retryDelay * pow(2, Double(attempt - 1)), 90) * Double.random(in: 1...1.2)))
             }
         }
     }
 
-    private struct Busy: Error { var failure = ClaudeError.tooBusy; var retryAfter: Double? }
+    private struct Busy: Error { var message = "climbOS had a problem. Try again in a minute." }
+
+    /// The gateway's error codes. It has already tried Claude several times itself.
+    private static func problem(_ error: JSONValue?) -> any Error {
+        let message = error?["message"]?.string ?? "climbOS had a problem. Try again in a minute."
+        return switch error?["code"]?.string {
+        case "signed_out", "second_step": ClaudeError.signedOut
+        case "credit": ClaudeError.needsCredit
+        case "limit": ClaudeError.needsLimit
+        case "key", "service", "claude_down", "suspended", "forbidden", "not_found": ClaudeError.stopped(message)
+        case "claude", "invalid", "too_large": ClaudeError.api(message)
+        default: Busy(message: message)
+        }
+    }
 
     private func stream(_ request: URLRequest) async throws -> ClaudeReply {
         let (bytes, response) = try await session.bytes(for: request)
-        guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else {
             var data = Data()
             for try await b in bytes { data.append(b); if data.count > 100_000 { break } }
-            let http = response as? HTTPURLResponse
-            do { try Self.check(response, data) } catch let e as ClaudeError {
-                switch e {
-                case .tooBusy, .limited:
-                    if http?.value(forHTTPHeaderField: "x-should-retry") == "false" { throw e }
-                    throw Busy(failure: e, retryAfter: http?.value(forHTTPHeaderField: "retry-after").flatMap(Double.init))
-                default: throw e
-                }
-            }
-            throw ClaudeError.unreadable
+            throw Self.problem((try? JSONDecoder().decode(JSONValue.self, from: data))?["error"])
         }
-        var reader = StreamReader()
+        var reader = StreamReader(), charge: JSONValue?
         for try await line in bytes.lines where line.hasPrefix("data:") {
             let event = try JSONDecoder().decode(JSONValue.self, from: Data(line.dropFirst(5).utf8))
-            if event["type"]?.string == "error" {
-                let kind = event["error"]?["type"]?.string ?? ""
-                if kind == "rate_limit_error" { throw Busy(failure: .limited(event["error"]?["message"]?.string ?? "No details.")) }
-                if ["overloaded_error", "api_error"].contains(kind) { throw Busy() }
-                throw ClaudeError.api(200, event["error"]?["message"]?.string ?? kind)
+            switch event["type"]?.string {
+            case "climbos_error": throw Self.problem(event)
+            case "climbos_charge": charge = event
+            default: try reader.read(event)
             }
-            try reader.read(event)
         }
         guard reader.finished else { throw Busy() }  // the connection dropped part-way
-        return reader.reply
+        var reply = reader.reply
+        reply.charged = charge?["charged"]?.double.map { $0 / 1_000_000 }
+        reply.total = charge?["total"]?.double.map { $0 / 1_000_000 }
+        return reply
     }
 }
 

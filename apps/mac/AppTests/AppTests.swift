@@ -29,7 +29,7 @@ struct AppTests {
     }
 
     @Test func chatAppsGetClearAnswers() async throws {
-        let m = try Sample.model(runs: 0, hasKey: false)
+        let m = try Sample.model(runs: 0)
         func call(_ tool: String, _ a: JSONValue = [:]) async -> (String, Bool) {
             let r = await m.chatCall(app: "ChatGPT", tool: tool, arguments: a, wait: .seconds(30))
             return (r["content"]?.array?.first?["text"]?.string ?? "", r["isError"]?.bool ?? true)
@@ -39,18 +39,19 @@ struct AppTests {
         #expect(await call("act", ["question": 1]).0.contains("Call start_test"))
         #expect(await call("start_test", ["url": "not a site"]).0.contains("isn’t a web address"))
         #expect(await call("start_test", ["url": "example.com", "mode": "task"]).0.contains("needs a task"))
-        #expect(await call("start_test", ["url": "example.com", "visitor_set": "Nobody"]).0.contains("Everyday mix"))
+        #expect(await call("start_test", ["url": "example.com", "visitor_set": "Nobody"]).0.contains("Fifty everyday people"))
         // Nothing listens on this port, so the test ends at once and says why.
         let dead = await call("start_test", ["url": "http://localhost:9", "visitors": 99])
         #expect(dead.1 && dead.0.contains("ended without a report"))
         #expect(m.runs.first?.visits.count == 10 && m.runs.first?.setup.chatApp == "ChatGPT" && m.runs.first?.spent == 0 && !m.isRunning)
+        let out = try Sample.model(runs: 0, signedIn: false)
+        let refused = await out.chatCall(app: "ChatGPT", tool: "start_test", arguments: ["url": "example.com"])
+        #expect(refused["content"]?.array?.first?["text"]?.string?.contains("Sign in to climbOS first") == true)
         #expect(ChatApps.claudeConfiguration.contains("Contents/Helpers/climbos-mcp"))
         #expect(FileManager.default.isExecutableFile(atPath: ChatApps.helper.path(percentEncoded: false)))
     }
 
     @Test func theFormSaysWhatIsMissing() throws {
-        let none = try Sample.model(runs: 0, hasKey: false)
-        #expect(none.draftProblem?.contains("API key") == true)
         let m = try Sample.model(runs: 0)
         #expect(m.draftProblem == "Enter a website.")
         m.draft.address = "nonsense"

@@ -8,22 +8,27 @@ struct MainWindowView: View {
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: Radius.panel, style: .continuous)
-        HStack(spacing: 0) {
-            SidebarView()
-                .frame(width: Metrics.sidebarWidth)
-            screen
-                .frame(minWidth: Metrics.panelMinWidth, maxWidth: .infinity, maxHeight: .infinity)
-                .background(Theme.surface, in: shape)
-                .clipShape(shape)
-                .overlay { shape.strokeBorder(Theme.line2) }
-                .padding([.top, .trailing, .bottom], Metrics.panelMargin)
+        Group {
+            if model.sync != nil {
+                HStack(spacing: 0) {
+                    SidebarView()
+                        .frame(width: Metrics.sidebarWidth)
+                    screen
+                        .frame(minWidth: Metrics.panelMinWidth, maxWidth: .infinity, maxHeight: .infinity)
+                        .background(Theme.surface, in: shape)
+                        .clipShape(shape)
+                        .overlay { shape.strokeBorder(Theme.line2) }
+                        .padding([.top, .trailing, .bottom], Metrics.panelMargin)
+                }
+                .sheet(isPresented: Binding(get: { !welcomed && !ClimbOSApp.isTesting }, set: { if !$0 { welcomed = true } })) { WelcomeView() }
+            } else if model.account.isSignedIn { NoTeamView() } else { AccountSignIn() }
         }
+        .frame(minWidth: Metrics.sidebarWidth + Metrics.panelMinWidth + Metrics.panelMargin)
         .background(Theme.shell)
         .ignoresSafeArea()
         .containerBackground(Theme.shell, for: .window)
         .frame(minHeight: 600)
         .tint(Theme.leaf)
-        .sheet(isPresented: Binding(get: { !welcomed && !ClimbOSApp.isTesting }, set: { if !$0 { welcomed = true } })) { WelcomeView() }
         .alert("Something went wrong", isPresented: Binding(get: { model.problem != nil }, set: { if !$0 { model.problem = nil } })) {
             Button("OK") {}
         } message: { Text(model.problem ?? "") }
@@ -34,8 +39,8 @@ struct MainWindowView: View {
         case .newTest: NewTestView()
         case .visitors: VisitorsView()
         case .run(let id):
-            if let engine = model.engine, engine.run.id == id, engine.stage != .done {
-                LiveRunView(engine: engine)
+            if let test = model.liveTest(id) {
+                LiveRunView(test: test)
             } else if let run = model.run(id) {
                 if run.analysis != nil { ReportView(run: run) } else { UnfinishedRunView(run: run) }
             } else {
@@ -77,10 +82,10 @@ struct SidebarView: View {
                 LazyVStack(spacing: 2) {
                     ForEach(runs) { saved in
                         let run = model.run(saved.id) ?? saved
-                        RunRow(run: run, isSelected: model.destination == .run(run.id), isRunning: model.engine?.run.id == run.id) { model.destination = .run(run.id) }
+                        RunRow(run: run, isSelected: model.destination == .run(run.id), isRunning: model.liveTest(run.id) != nil) { model.destination = .run(run.id) }
                             .contextMenu {
                                 Button("Test Again") { model.testAgain(run) }
-                                Button("Move to Trash…", role: .destructive) { deleting = run }.disabled(model.engine?.run.id == run.id)
+                                Button("Delete…", role: .destructive) { deleting = run }.disabled(model.liveTest(run.id) != nil)
                             }
                     }
                     if runs.isEmpty, !search.isEmpty { Text("No report matches “\(search)”.").font(.meta).foregroundStyle(Theme.fg2).frame(maxWidth: .infinity, alignment: .leading).padding(10) }
@@ -90,14 +95,15 @@ struct SidebarView: View {
             .scrollIndicators(.never)
             .padding(-1)
             VStack(spacing: 8) {
-                if !model.hasKey {
-                    SettingsLink { IconLabel("Add API key", .key).frame(maxWidth: .infinity) }.buttonStyle(.climbPrimary)
+                if model.isOutOfCredit {
+                    Button { model.openAccountPage("app/settings/credits") } label: { IconLabel("Add credit", .circleDollar).frame(maxWidth: .infinity) }.buttonStyle(.climbPrimary)
                 }
                 SettingsLink {
                     HStack(spacing: 8) { Icon(.gear).foregroundStyle(Theme.fg2); Text("Settings").font(.ui); Spacer(minLength: 0) }
                 }
                 .buttonStyle(NavigationRowStyle(isSelected: false))
                 .help("Open Settings (⌘,)")
+                AccountMenu()
             }
             .padding(.top, 8)
         }
@@ -118,9 +124,55 @@ struct SidebarView: View {
         .onChange(of: model.findsReport) { if model.findsReport { searching = true; model.findsReport = false } }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Sidebar")
-        .confirmationDialog("Move the report for \(deleting?.host ?? "") to the Trash?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting) { run in
-            Button("Move to Trash", role: .destructive) { model.delete(run) }
-        } message: { _ in Text("Its screenshots and visits go with it.") }
+        .confirmationDialog("Delete the report for \(deleting?.host ?? "")?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting) { run in
+            Button("Delete", role: .destructive) { Task { await model.delete(run) } }
+        } message: { _ in Text("It goes for the whole team, here and on the web. Links to it stop working.") }
+    }
+}
+
+/// The team at the bottom of the sidebar, with its credit, and the ways to change either.
+private struct AccountMenu: View {
+    @Environment(AppModel.self) private var model
+    private var detail: String {
+        switch model.sync?.state {
+        case .working(let what): return what
+        case .offline: return model.sync.map { $0.waiting > 0 ? "Offline, \($0.waiting) waiting to sync" : "Offline" } ?? "Offline"
+        case .problem: return "Couldn’t sync"
+        default: return model.account.team.map { $0.usesOwnKey ? "Own Anthropic key" : "\(LiveRunView.money($0.credit)) credit" } ?? ""
+        }
+    }
+    var body: some View {
+        let account = model.account
+        Menu {
+            if account.teams.count > 1 {
+                Picker("Team", selection: Binding(get: { account.team?.id ?? "" }, set: { id in Task { do { try await account.choose(id) } catch { model.problem = error.localizedDescription } } })) {
+                    ForEach(account.teams) { Text($0.name).tag($0.id) }
+                }
+                .pickerStyle(.inline).disabled(model.accountIsBusy != nil)
+                Divider()
+            }
+            Button("Add Credit…") { model.openAccountPage("app/settings/credits") }
+            Button("Open climbos.app") { model.openAccountPage("app") }
+            Button("Sync Now") { model.sync?.poke() }
+            Divider()
+            Button("Sign Out") { Task { await account.signOut() } }.disabled(model.accountIsBusy != nil)
+        } label: {
+            HStack(spacing: 10) {
+                Text(String((account.team?.name ?? "").prefix(1)).uppercased()).font(.uiStrong).foregroundStyle(Theme.sage).frame(width: 24, height: 24)
+                    .background(Theme.limeSoft, in: RoundedRectangle(cornerRadius: Radius.chip, style: .continuous))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(account.team?.name ?? "").font(.ui).foregroundStyle(Theme.fg)
+                    Text(detail).font(.inter(11)).foregroundStyle(Theme.fg2).monospacedDigit()
+                }
+                .lineLimit(1)
+                Spacer(minLength: 0)
+                Icon(.anglesUpDown, size: 11).foregroundStyle(Theme.fg3)
+            }
+        }
+        .menuStyle(.button).buttonStyle(NavigationRowStyle(isSelected: false, height: 44)).menuIndicator(.hidden)
+        .help(account.person?.email ?? "")
+        .accessibilityLabel("Team \(account.team?.name ?? ""), \(detail)")
+        .accessibilityIdentifier("sidebar.account")
     }
 }
 

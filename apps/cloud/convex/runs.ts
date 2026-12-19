@@ -165,6 +165,8 @@ export const save = internalMutation({
   args: {
     ...progress,
     body: v.optional(v.string()), status: v.optional(runStatus), stage: v.optional(v.string()), pause: v.optional(v.union(pauseReason, v.null())),
+    /** Raised on the Mac that plays the test. Cloud tests are raised with `control`. */
+    limit: v.optional(v.number()),
     done: v.optional(v.number()), score: v.optional(v.number()), headline: v.optional(v.string()),
     visits: v.array(v.object({ visit: v.string(), body: v.string() })),
   },
@@ -181,6 +183,7 @@ export const save = internalMutation({
     if (args.body !== undefined) change.body = args.body;
     if (args.stage !== undefined) change.stage = args.stage.slice(0, 200);
     if (args.pause !== undefined) change.pause = args.pause ?? undefined;
+    if (args.limit !== undefined && "token" in args.by) change.limit = Math.min(500 * DOLLAR, Math.max(run.charged, Math.round(args.limit)));
     if (args.done !== undefined) change.done = args.done;
     if (args.score !== undefined) change.score = args.score;
     if (args.headline !== undefined) change.headline = args.headline.slice(0, 300);

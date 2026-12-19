@@ -4,12 +4,15 @@ import SwiftUI
 struct ReportView: View {
     @Environment(AppModel.self) private var model
     let run: Run
+    @State private var isSharing = false
 
     var body: some View {
         @Bindable var model = model
         VStack(spacing: 0) {
             PageHeader(title: run.site?.name ?? run.host, subtitle: "\(run.host) · \(run.date.formatted(date: .abbreviated, time: .shortened))") {
                 IconButton(title: "Open website", icon: .arrowUpRightFromSquare, help: "Open \(run.setup.url.absoluteString) in your browser", identifier: "report.open") { NSWorkspace.shared.open(run.setup.url) }
+                Button("Share") { isSharing = true }.buttonStyle(.climbSecondary).help("Make a link to this report").accessibilityIdentifier("report.share")
+                    .disabled(model.sync?.mark(run.id)?.recorded != true)
                 if model.isExporting {
                     Button {} label: { HStack(spacing: 6) { ProgressView().controlSize(.mini); Text("Exporting…") } }.buttonStyle(.climbSecondary).disabled(true)
                 } else {
@@ -34,6 +37,7 @@ struct ReportView: View {
             case .compare: page { ComparePage(run: run) }
             }
         }
+        .sheet(isPresented: $isSharing) { ShareSheet(run: run) }
     }
 
     private func page<V: View>(@ViewBuilder _ content: () -> V) -> some View {

@@ -1,5 +1,6 @@
 import Foundation
 import PDFKit
+import Synchronization
 import Testing
 @testable import ClimbOSKit
 
@@ -9,7 +10,7 @@ struct RunTests {
 
     func engine(_ site: TestServer, _ claude: TestServer, people: Int = 2, key: String = "good-key", mode: TestMode = .blind, limit: Double = 20, previous: Run? = nil) -> RunEngine {
         let setup = TestSetup(url: site.base, mode: mode, devices: .desktop, personas: Array(PersonaLibrary.builtIn.filter { $0.need == .none }.prefix(people)), spendLimit: limit, parallelVisitors: 2)
-        return RunEngine(setup: setup, client: ClaudeClient(key: key, base: claude.base, retryDelay: 0.01), store: store, previous: previous)
+        return RunEngine(setup: setup, client: ClaudeClient(token: key, team: "team", base: claude.base, retryDelay: 0.01), store: store, previous: previous)
     }
 
     @Test func aWholeTestFromTheFirstPageToThePDF() async throws {
@@ -37,7 +38,7 @@ struct RunTests {
         #expect(a.features.map(\.visitors) == [["V02"], []])
 
         // Each request only adds to the one before, and passes Claude's thinking back untouched.
-        let bodies = claude.requests(to: "/v1/messages").compactMap { try? JSONDecoder().decode(JSONValue.self, from: $0.body) }.filter { $0["tools"] != nil }
+        let bodies = claude.requests(to: "/v1/messages").compactMap { try? JSONDecoder().decode(JSONValue.self, from: $0.body) }.filter { $0["tools"]?.array?.isEmpty == false }
         let one = bodies.filter { $0["system"]?.array?[1] == bodies[0]["system"]?.array?[1] }.map { $0["messages"]!.array! }
         #expect(one.count == 6)
         for (a, b) in zip(one, one.dropFirst()) { #expect(Array(b.prefix(a.count)) == a) }
@@ -69,14 +70,47 @@ struct RunTests {
         print("SAMPLE", out.path(), pdf.pageCount, html.utf8.count)
     }
 
-    @Test func aRejectedKeyStopsTheTest() async throws {
+    @Test func signingOutStopsTheTest() async throws {
         let site = try await TestServer(Site.respond), claude = try await TestServer(FakeClaude().respond)
         let e = engine(site, claude, key: "bad")
         e.start(); await e.wait()
         #expect(e.run.status == .failed)
-        #expect(e.run.failure?.contains("API key") == true)
-        await #expect(throws: ClaudeError.badKey) { try await ClaudeClient(key: "bad", base: claude.base).checkKey() }
-        try await ClaudeClient(key: "good-key", base: claude.base).checkKey()
+        #expect(e.run.failure?.contains("signed out") == true)
+    }
+
+    /// The service decides whether the credit covers a call. The test waits for a person, and nothing is lost.
+    @Test func noCreditPausesAndGoesOn() async throws {
+        final class State: Sendable { let open = Mutex(false); let runs = Mutex(Set<String>()) }
+        let state = State(), fake = FakeClaude(charge: 750_000)
+        let site = try await TestServer(Site.respond)
+        let claude = try await TestServer { r in
+            state.runs.withLock { _ = $0.insert(r.headers["x-climbos-run"] ?? "none") }
+            return state.open.withLock { $0 } ? fake.respond(r) : .init(status: 402, type: "application/json", body: #"{"error":{"code":"credit","message":"The team is out of credit."}}"#)
+        }
+        let e = engine(site, claude)
+        e.start()
+        while e.pause == nil, e.stage != .done { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(e.pause == .credit && e.run.spent == 0)
+        state.open.withLock { $0 = true }
+        e.resume()
+        await e.wait()
+        #expect(e.run.status == .finished && e.run.completed.count == 2)
+        #expect(state.runs.withLock { $0 } == [e.run.id.uuidString.lowercased()])
+    }
+
+    /// climbos.app keeps the visits one by one, and may send only the ones that changed.
+    @Test func aTestSurvivesTheTripToTheCloud() async throws {
+        let site = try await TestServer(Site.respond), claude = try await TestServer(FakeClaude().respond)
+        let e = engine(site, claude)
+        e.start(); await e.wait()
+        var run = e.run; run.previousRun = UUID()
+        let body = try run.cloudBody()
+        #expect(body.contains("\"visits\":[]") && body.contains(run.id.uuidString.lowercased()) && !body.contains(run.id.uuidString))
+        let summary = CloudRun(uuid: run.id.cloudID, host: run.host, status: "finished", limit: 20_000_000)
+        let first = try Run(cloud: CloudTest(body: body, visits: [.init(visit: "V01", body: try Run.cloudVisit(run.visits[0]))]), summary: summary, old: nil)
+        #expect(first.visits[1].status == .waiting)
+        let second = try Run(cloud: CloudTest(body: body, visits: [.init(visit: "V02", body: try Run.cloudVisit(run.visits[1]))]), summary: summary, old: first)
+        #expect(second.visits.map(\.steps.count) == run.visits.map(\.steps.count) && second.analysis == run.analysis && second.id == run.id && second.previousRun == run.previousRun)
     }
 
     @Test func spendingPausesAtTheLimitAndCanGoOnOrFinish() async throws {
@@ -107,7 +141,7 @@ struct RunTests {
         while e.run.completed.count < 1 { try await Task.sleep(for: .milliseconds(20)) }
         e.cancel(); await e.wait()
         #expect(e.run.status == .interrupted && e.run.analysis == nil && e.run.failure == nil)
-        let again = RunEngine(resuming: try #require(store.load().first), client: ClaudeClient(key: "good-key", base: claude.base), store: store, previous: nil)
+        let again = RunEngine(resuming: try #require(store.load().first), client: ClaudeClient(token: "good-key", team: "team", base: claude.base), store: store, previous: nil)
         again.start(); await again.wait()
         #expect(again.run.status == .finished && again.run.analysis != nil)
     }
@@ -115,39 +149,33 @@ struct RunTests {
     @Test func aBusyClaudeIsTriedAgain() async throws {
         let count = Counter()
         let fake = FakeClaude()
-        let claude = try await TestServer { r in count.next() < 3 ? .init(status: 529, type: "application/json", body: #"{"error":{"type":"overloaded_error","message":"busy"}}"#) : fake.respond(r) }
-        let people = try await RunEngine.tailoredVisitors(audience: "nurses", count: 2, client: ClaudeClient(key: "good-key", base: claude.base, retryDelay: 0.01), model: "claude-opus-5-5")
+        let claude = try await TestServer { r in count.next() < 3 ? .init(status: 529, type: "application/json", body: #"{"error":{"code":"server","message":"busy"}}"#) : fake.respond(r) }
+        let people = try await RunEngine.tailoredVisitors(audience: "nurses", count: 2, client: ClaudeClient(token: "good-key", team: "team", base: claude.base, retryDelay: 0.01), model: "claude-opus-5-5")
         #expect(people.count == 2)
         #expect(people[0].age == 18 && people[0].techSkill == 100)
         #expect(Set(people.map(\.id)).count == 2)
     }
 }
 
-import Synchronization
-/// Account limits are reported in Anthropic's words, and a spending cap isn't retried.
+/// Problems are told in the service's words, and only a busy service is asked again.
 @MainActor struct LimitTests {
     private func failure(_ status: Int, _ body: String) async throws -> (ClaudeError?, Int) {
         let count = Counter()
         let claude = try await TestServer { _ in _ = count.next(); return .init(status: status, type: "application/json", body: body) }
-        var client = ClaudeClient(key: "good-key", base: claude.base, retryDelay: 0.01); client.attempts = 3
+        var client = ClaudeClient(token: "good-key", team: "team", base: claude.base, retryDelay: 0.01); client.attempts = 3
         var caught: ClaudeError?
         do { _ = try await RunEngine.tailoredVisitors(audience: "nurses", count: 2, client: client, model: "claude-opus-5-5") } catch { caught = error as? ClaudeError }
         return (caught, count.n.withLock { $0 })
     }
-    @Test func aRateLimitSaysWhichLimit() async throws {
-        let (e, tries) = try await failure(429, #"{"error":{"type":"rate_limit_error","message":"This would exceed 5 requests per minute."}}"#)
-        #expect(e == .limited("This would exceed 5 requests per minute.") && tries == 3)
-        #expect(e?.localizedDescription.contains("5 requests per minute") == true && e?.isAccountLimit == true)
+    @Test func aBusyServiceIsTriedAgain() async throws {
+        let (e, tries) = try await failure(429, #"{"error":{"code":"slow_down","message":"That’s a lot at once."}}"#)
+        #expect(e == .busy("That’s a lot at once.") && tries == 3 && e?.stopsRun == true)
     }
-    @Test func aSpendingCapIsNotRetried() async throws {
-        let (e, tries) = try await failure(429, #"{"error":{"type":"rate_limit_error","message":"You have reached your API usage limits.","details":{"error_code":"enforced_spend_limit_reached"}}}"#)
-        #expect(e == .spendCap("You have reached your API usage limits.") && tries == 1)
-        let (own, ownTries) = try await failure(400, #"{"error":{"type":"invalid_request_error","message":"You have reached your specified API usage limits."}}"#)
-        #expect(own == .spendCap("You have reached your specified API usage limits.") && ownTries == 1)
-    }
-    @Test func aBusyServerIsNotBlamedOnTheAccount() async throws {
-        let (e, _) = try await failure(529, #"{"error":{"type":"overloaded_error","message":"busy"}}"#)
-        #expect(e == .tooBusy && e?.isAccountLimit == false)
+    @Test func refusalsAreNotRetried() async throws {
+        let (e, tries) = try await failure(503, #"{"error":{"code":"claude_down","message":"Claude is busy."}}"#)
+        #expect(e == .stopped("Claude is busy.") && tries == 1)
+        let (other, otherTries) = try await failure(503, #"{"error":{"code":"claude","message":"Claude couldn’t read the request."}}"#)
+        #expect(other == .api("Claude couldn’t read the request.") && otherTries == 1 && other?.stopsRun == false)
     }
 }
 

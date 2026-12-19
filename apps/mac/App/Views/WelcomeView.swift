@@ -4,13 +4,12 @@ import SwiftUI
 struct WelcomeView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.openSettings) private var openSettings
 
     private let points: [(icon: IconName, title: String, detail: String)] = [
         (.users, "Fifty visitors, no instructions", "Each one decides where to click, what to read and when to leave."),
         (.hand, "Nothing is submitted", "Visitors can fill in forms. climbOS stops them before they send, buy or sign up."),
-        (.circleDollar, "You pay Anthropic directly", "Claude plays the visitors on your API key. You see an estimate first, and a test pauses at your limit."),
-        (.image, "Screenshots go to Anthropic", "Claude sees the pages that visitors see. Reports are stored on this Mac."),
+        (.circleDollar, "Tests use your team’s credit", "You see an estimate first, and a test pauses at your limit. Packs start at $5."),
+        (.image, "Your team sees every report", "They sync with climbos.app. Claude, made by Anthropic, sees the pages that visitors see."),
     ]
 
     var body: some View {
@@ -36,12 +35,8 @@ struct WelcomeView: View {
                 .font(.meta).foregroundStyle(Theme.fg2).fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 8) {
                 Spacer()
-                if model.hasKey {
-                    Button("Start") { dismiss() }.buttonStyle(.climbPrimary).keyboardShortcut(.defaultAction)
-                } else {
-                    Button("Later") { dismiss() }.buttonStyle(.climbSecondary).keyboardShortcut(.cancelAction)
-                    Button("Add API key") { dismiss(); openSettings() }.buttonStyle(.climbPrimary).keyboardShortcut(.defaultAction)
-                }
+                if model.isOutOfCredit { Button("Add credit") { dismiss(); model.openAccountPage("app/settings/credits") }.buttonStyle(.climbSecondary) }
+                Button("Start") { dismiss() }.buttonStyle(.climbPrimary).keyboardShortcut(.defaultAction)
             }
             .padding(.top, 24)
         }

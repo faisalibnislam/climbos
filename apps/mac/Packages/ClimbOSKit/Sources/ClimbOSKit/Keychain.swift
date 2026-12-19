@@ -1,11 +1,11 @@
 import Foundation
 import Security
 
-/// The Anthropic key, kept in this Mac's login keychain and nowhere else.
+/// The sign-in to climbOS, kept in this Mac's login keychain and nowhere else.
 public enum Keychain {
-    static let service = "app.climbos.climbOS.anthropic"
+    static let service = "app.climbos.climbOS.session"
     private static var query: [String: Any] {
-        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: "api-key"]
+        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: "session"]
     }
     public static func read() -> String? {
         var q = query
@@ -14,11 +14,12 @@ public enum Keychain {
         guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let data = out as? Data else { return nil }
         return String(data: data, encoding: .utf8)
     }
-    @discardableResult public static func write(_ key: String) -> Bool {
+    /// An empty text removes it.
+    @discardableResult public static func write(_ token: String) -> Bool {
         SecItemDelete(query as CFDictionary)
-        guard !key.isEmpty else { return true }
+        guard !token.isEmpty else { return true }
         var q = query
-        q[kSecValueData as String] = Data(key.utf8)
+        q[kSecValueData as String] = Data(token.utf8)
         q[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
         return SecItemAdd(q as CFDictionary, nil) == errSecSuccess
     }

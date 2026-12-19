@@ -1,17 +1,22 @@
 import Foundation
 
-/// Whoever answers for the visitors and the analyst: the Claude API, or a chat app such as ChatGPT.
+/// Whoever answers for the visitors and the analyst: Claude through climbOS, or a chat app such as ChatGPT.
 public protocol Brain: Sendable {
     func send(model: ClaudeModel, system: [JSONValue], messages: [JSONValue], tools: [JSONValue], schema: JSONValue?,
               effort: String, maxTokens: Int) async throws -> ClaudeReply
+    /// The same brain, with its calls counted for this test.
+    func paid(by run: UUID, pastLimit: Bool) -> any Brain
 }
-extension ClaudeClient: Brain {}
+extension Brain { public func paid(by run: UUID, pastLimit: Bool) -> any Brain { self } }
+extension ClaudeClient: Brain {
+    public func paid(by run: UUID, pastLimit: Bool) -> any Brain { var c = self; c.run = run; c.pastLimit = pastLimit; return c }
+}
 
 extension ClaudeModel {
     private static let chatPrefix = "chat/"
     /// A chat app plays the visitors on its own plan, so climbOS counts no cost.
     public static func chat(_ app: String) -> ClaudeModel {
-        ClaudeModel(id: chatPrefix + app, title: app, input: 0, output: 0, cacheRead: 0, supportsFallback: false)
+        ClaudeModel(id: chatPrefix + app, title: app, input: 0, output: 0, cacheRead: 0)
     }
     static func chatApp(_ id: String) -> String? { id.hasPrefix(chatPrefix) ? String(id.dropFirst(chatPrefix.count)) : nil }
 }

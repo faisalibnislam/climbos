@@ -38,7 +38,7 @@ public struct Patience: Sendable, Equatable {
 /// Asked before every call to Claude; suspends while the run is paused and throws when it has ended.
 public protocol SpendGate: Sendable {
     func pass() async throws
-    func add(_ usage: Usage, model: ClaudeModel) async
+    func add(_ reply: ClaudeReply) async
 }
 
 /// Plays one visitor from the first screen to the closing questions.
@@ -83,7 +83,7 @@ struct VisitorAgent {
             for _ in 0..<4 {
                 try await gate.pass()
                 let reply = try await client.send(model: model, system: system, messages: messages, tools: tools, schema: nil, effort: "low", maxTokens: limit)
-                await gate.add(reply.usage, model: .named(reply.model))
+                await gate.add(reply)
                 switch reply.stopReason {
                 case "refusal": throw ClaudeError.declined
                 case "max_tokens": limit *= 2; continue

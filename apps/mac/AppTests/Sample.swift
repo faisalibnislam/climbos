@@ -79,15 +79,20 @@ enum Sample {
         return run
     }
 
-    static func model(runs: Int = 2, hasKey: Bool = true) throws -> AppModel {
+    /// An app with its own folder and settings. `old` puts the reports where climbOS kept them before it had accounts.
+    static func model(runs: Int = 2, signedIn: Bool = true, cloud: FakeCloud = FakeCloud(), team: Team = FakeCloud.team(), old: Bool = false) throws -> AppModel {
         let folder = FileManager.default.temporaryDirectory.appending(path: "sample-\(UUID().uuidString)")
-        let store = RunStore(folder: folder.appending(path: "Runs"))
+        let defaults = UserDefaults(suiteName: "sample-\(UUID().uuidString)")!
+        cloud.state.withLock { $0.team = team }
+        struct Saved: Encodable { var person = FakeCloud.person; var team: Team; var gateway = URL(string: "https://gateway.invalid")! }
+        defaults.set(try JSONEncoder().encode(Saved(team: team)), forKey: "account")
+        let account = Account(client: cloud.client, defaults: defaults, readToken: { "session" }, writeToken: { _ in true })
+        let store = RunStore(folder: old ? folder.appending(path: "Runs") : account.folder(in: folder)!.appending(path: "Runs"))
         if runs > 0 {
             let first = try run(in: store)
             try store.save(first)
             if runs > 1 { try store.save(try run(in: store, date: first.date.addingTimeInterval(90_000), better: true, previous: first.id)) }
         }
-        let defaults = UserDefaults(suiteName: "sample-\(UUID().uuidString)")!
-        return AppModel(folder: folder, defaults: defaults, readKey: { hasKey ? "test" : nil }, writeKey: { _ in true })
+        return AppModel(folder: folder, defaults: defaults, cloud: cloud.client, readToken: { signedIn ? "session" : nil }, writeToken: { _ in true }, syncs: false)
     }
 }

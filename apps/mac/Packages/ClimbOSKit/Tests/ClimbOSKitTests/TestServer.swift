@@ -108,10 +108,12 @@ enum Site {
 
 // MARK: - The stand-in for Claude
 
-/// Answers like the Messages API, streaming included. Visitors follow a fixed script of actions.
+/// Answers like climbOS's gateway, streaming included. Visitors follow a fixed script of actions.
 struct FakeClaude: Sendable {
     var script: [[String: JSONValue]] = FakeClaude.contactScript
     var usage: JSONValue = ["input_tokens": 1000, "output_tokens": 100]
+    /// Millionths of a dollar, as the gateway reports them. The total is the same for every call here.
+    var charge: Int?
 
     static func act(_ action: String, _ comment: String, x: Int = 0, y: Int = 0, target: String = "", text: String = "", mood: String = "neutral", issue: String = "", reason: String = "not_leaving") -> [String: JSONValue] {
         ["comment": .string(comment), "mood": .string(mood), "issue": .string(issue), "action": .string(action), "target": .string(target), "x": .int(x), "y": .int(y),
@@ -126,11 +128,10 @@ struct FakeClaude: Sendable {
     ]
 
     func respond(_ r: TestServer.Request) -> TestServer.Response {
-        guard r.headers["x-api-key"] == "good-key" else { return .init(status: 401, type: "application/json", body: #"{"error":{"type":"authentication_error","message":"invalid x-api-key"}}"#) }
-        if r.path == "/v1/models" { return .init(type: "application/json", body: #"{"data":[]}"#) }
+        guard r.headers["authorization"] == "Bearer good-key", r.headers["x-climbos-team"] == "team" else { return .init(status: 401, type: "application/json", body: #"{"error":{"code":"signed_out","message":"Sign in to continue."}}"#) }
         guard let b = try? JSONDecoder().decode(JSONValue.self, from: r.body) else { return .init(status: 400, body: "{}") }
         let messages = b["messages"]?.array ?? []
-        if let schema = b["output_config"]?["format"]?["schema"] { return stream([["type": "text", "text": .string(answer(schema, messages))]], "end_turn") }
+        if let schema = b["schema"], schema != .null { return stream([["type": "text", "text": .string(answer(schema, messages))]], "end_turn") }
         let asked = String(decoding: (try? JSONEncoder().encode(messages.last!)) ?? Data(), as: UTF8.self)
         let turn = messages.filter { $0["role"]?.string == "assistant" }.count
         let over = asked.contains("interview")
@@ -185,6 +186,7 @@ struct FakeClaude: Sendable {
             s += line(["type": "content_block_stop", "index": .int(i)])
         }
         s += line(["type": "message_delta", "delta": ["stop_reason": .string(stop)], "usage": ["output_tokens": 100]]) + line(["type": "message_stop"])
+        if let charge { s += line(["type": "climbos_charge", "charged": .int(charge), "total": .int(charge)]) }
         return .init(type: "text/event-stream", body: s)
     }
 }

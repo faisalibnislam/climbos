@@ -28,6 +28,7 @@ extension AppModel {
         do {
             switch tool {
             case "ping": return MCPServer.result("ready")
+            case _ where sync == nil: throw Problem("Sign in to climbOS first. Open climbOS on this Mac and sign in, then try again.")
             case "start_test": try startChatTest(app: app, arguments)
             case "next": guard chatRun != nil else { throw Problem("No test is running. Call start_test.") }
             case "stop_test":
@@ -65,7 +66,7 @@ extension AppModel {
         let engine = RunEngine(setup: setup, client: brain, store: store, previous: latestReport(for: url))
         chat = brain
         chatRun = engine.run.id
-        begin(engine)
+        begin(engine, source: "chat")
     }
 
     private func nextForChat(_ wait: Duration) async -> JSONValue {
