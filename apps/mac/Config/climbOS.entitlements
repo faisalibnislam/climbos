@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!--
-  climbOS loads other people's websites, so it stays sandboxed. Network access is for the tested sites, the Claude
-  API and updates. The mach-lookup exceptions let Sparkle 2 install updates from the sandbox.
+  climbOS loads other people's websites, so it stays sandboxed. Network access is for the tested sites,
+  climbos.app (accounts, sync and Claude) and updates. The mach-lookup exceptions let Sparkle 2 install updates from the sandbox.
   The home-relative paths are what climbOS 1.5.14 and older (a different, unsandboxed app) left behind. OldData
   deletes them once after the update; nothing else uses them. Keep this list the same as OldData.paths.
 -->

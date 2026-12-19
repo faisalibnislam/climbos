@@ -8,7 +8,8 @@
     "start": "tsx src/server.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "stack": "node --env-file=.env.local --import tsx test/stack.ts"
+    "stack": "node --env-file=.env.local --import tsx test/stack.ts",
+    "everything": "node --import tsx test/everything.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.23.0",
