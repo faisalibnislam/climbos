@@ -54,7 +54,7 @@ export function Field({ label, value, onChange, height = "h-8", className, focus
   return <input ref={ref} aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} className={cx(frame, height, className)} autoComplete="off" {...p} />;
 }
 export function TextArea({ label, value, onChange, className, ...p }: { label: string; value: string; onChange: (v: string) => void } & Omit<ComponentProps<"textarea">, "value" | "onChange">) {
-  return <textarea aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} rows={3} className={cx(frame, "block resize-y py-2", className)} {...p} />;
+  return <textarea aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} rows={3} className={cx(frame, "block resize-none py-2", className)} {...p} />;
 }
 /** A whole or decimal number, kept in range when the person leaves it. */
 export function NumberField({ label, value, onChange, min, max, prefix, className }: { label: string; value: number; onChange: (v: number) => void; min: number; max: number; prefix?: string; className?: string }) {

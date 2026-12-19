@@ -62,7 +62,9 @@ export async function startTest(who: { token: string; team: TeamId; source: Sour
     limit: Math.round(limit * DOLLAR), date: Date.now(), source: who.source, place: "cloud", key: who.key,
   });
 }
-export const readable = (e: z.ZodError) => { const i = e.issues[0]!; return i.code === "custom" ? i.message : `${i.path.join(".") || "The request"}: ${i.message}`; };
+/** The names programs use for a test's settings, where they differ from ours. */
+const outside: Record<string, string> = { count: "visitors", spendLimit: "spend_limit_usd", set: "visitor_set", visitorModel: "visitor_model", reportModel: "report_model" };
+export const readable = (e: z.ZodError) => { const i = e.issues[0]!; return i.code === "custom" ? i.message : `${i.path.map((p) => outside[String(p)] ?? String(p)).join(".") || "The request"}: ${i.message}`; };
 
 export function assemble(stored: { body: string; visits: { visit: string; body: string }[] }): Run {
   const run = JSON.parse(stored.body) as Run;

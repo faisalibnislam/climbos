@@ -358,3 +358,32 @@ describe("outsiders", () => {
     expect(await post("/rpc/runner", "runner", { fn: "runs.claim", args: {} })).toEqual([200, undefined]);
   });
 });
+
+describe("webhooks", () => {
+  test("a finished test is announced, signed, and tried again after a failure", async () => {
+    const t = start(), a = await join(t, "ann@example.com");
+    for (const url of ["http://example.com", "https://127.0.0.1/x", "https://example.com:8443/", "https://me@example.com/", "https://box.local/"])
+      expect(await code(t.mutation(i.hooks.add, { token: a.token, team: a.team, url, events: ["run.finished"] }))).toBe("invalid");
+    const { secret } = await t.mutation(i.hooks.add, { token: a.token, team: a.team, url: "https://example.com/hook", events: ["run.finished"] });
+    const { announce } = await import("../convex/hooks");
+    const sent: { url: string; init: RequestInit }[] = [];
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => { sent.push({ url, init }); return new Response(null, { status: sent.length === 1 ? 500 : 200 }); });
+    try {
+      await t.run(async (c) => {
+        await announce(c as never, a.team, "run.failed", { id: "not asked for" });
+        await announce(c as never, a.team, "run.finished", { id: "r1" });
+      });
+      const [d, ...more] = await t.run(async (c) => c.db.query("deliveries").collect());
+      expect(more).toHaveLength(0);
+      const state = async () => (await t.query(i.hooks.list, { token: a.token, team: a.team }))[0]!.last;
+      await vi.waitFor(async () => expect(await state()).toMatchObject({ status: "waiting", answer: "HTTP 500" })); // sent by the scheduler
+      await t.action(i.hooks.deliver, { id: d!._id });
+      expect(await state()).toMatchObject({ status: "sent", answer: "HTTP 200" });
+      await t.action(i.hooks.deliver, { id: d!._id }); // already sent
+      expect(sent).toHaveLength(2);
+      const h = sent[1]!.init.headers as Record<string, string>, body = sent[1]!.init.body as string;
+      expect(JSON.parse(body)).toMatchObject({ type: "run.finished", data: { id: "r1" } });
+      expect(h["webhook-signature"]).toBe(await signWebhook(secret, h["webhook-id"]!, Number(h["webhook-timestamp"]), body));
+    } finally { vi.unstubAllGlobals(); }
+  });
+});

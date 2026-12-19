@@ -15,7 +15,7 @@ export function proxy(request: NextRequest) {
   }
   const dev = process.env.NODE_ENV !== "production", response = NextResponse.next({ request: { headers } });
   if (!path.startsWith("/r/")) response.headers.set("content-security-policy", [
-    "default-src 'self'", `script-src 'self' 'unsafe-inline'${dev ? " 'unsafe-eval'" : ""}`, "style-src 'self' 'unsafe-inline'", "img-src 'self' data: blob: https:", "font-src 'self'", `connect-src 'self'${dev ? " ws:" : ""}`,
+    "default-src 'self'", `script-src 'self' 'unsafe-inline'${dev ? " 'unsafe-eval'" : ""}`, "style-src 'self' 'unsafe-inline'", `img-src 'self' data: blob: https:${dev ? " http://127.0.0.1:*" : ""}`, "font-src 'self'", `connect-src 'self'${dev ? " ws:" : ""}`,
     "object-src 'none'", "base-uri 'none'", "form-action 'self'", "frame-ancestors 'none'",
   ].join("; "));
   response.headers.set("x-content-type-options", "nosniff");

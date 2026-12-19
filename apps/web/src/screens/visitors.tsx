@@ -4,7 +4,7 @@ import { useMemo, useRef, useState } from "react";
 import { about as summary, ids, title, type Device, type English, type Income, type Need, type Persona, type Trait } from "@climbos/engine";
 import { call, refresh, useAct } from "@/lib/call";
 import { initials, plural } from "@/lib/format";
-import { Button, Card, Confirm, cx, Empty, Field, Icon, Menu, Notice, NumberField, Pad, PageHeader, Row, Search, Select, Sheet, Slider, TextArea, Waiting } from "@/ui/kit";
+import { Button, Card, Confirm, cx, Empty, Field, Icon, Menu, Notice, NumberField, Pad, PageHeader, Row, Search, Select, Sheet, Slider, TextArea, Tip, Waiting } from "@/ui/kit";
 import { EVERYDAY, useApp, type Set } from "./app";
 import { useSets } from "./sets";
 
@@ -28,7 +28,7 @@ export function Visitors() {
     <>
       <PageHeader title="Visitors" subtitle={`${plural(set.people.length, "person", "people")} who can visit your website`}>
         <Button icon="sparkles" onClick={() => setWriting(true)}>Write visitors</Button>
-        <Button kind="primary" icon="plus" disabled={!loaded || set.people.length >= 50} onClick={() => setEditing(blank())}>Add visitor</Button>
+        {set.people.length >= 50 ? <Tip text="A set holds up to 50 people. Delete one first."><span tabIndex={0}><Button kind="primary" icon="plus" disabled>Add visitor</Button></span></Tip> : <Button kind="primary" icon="plus" disabled={!loaded} onClick={() => setEditing(blank())}>Add visitor</Button>}
       </PageHeader>
       <div className="flex shrink-0 flex-wrap items-center gap-2 px-gutter py-3">
         <Select label="Set of visitors" value={set.id} options={sets.map((s) => s.id)} title={(id) => sets.find((s) => s.id === id)?.name ?? ""} onChange={setChosen} className="w-60" />
