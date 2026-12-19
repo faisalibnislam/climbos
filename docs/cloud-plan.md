@@ -1,0 +1,92 @@
+# climbOS on the web, accounts and credits
+
+Decided with the owner on 2026-12-19.
+
+## What the owner decided
+
+| Topic | Decision |
+|---|---|
+| Web app | Same features as the Mac app, at climbos.app. Only the Mac app has a local MCP server. |
+| Sign-in | A code by email, then an authenticator app. No passwords. Everyone sets up the second step at sign-up and gets recovery codes. Sign-up is open. |
+| Mac app | Needs sign-in for everything, the local MCP server included. |
+| Teams | Several people per team. Roles: Owner, Admin, Member. |
+| Paying | climbOS credits by default, in packs from $5, sold through Polar. $1.00 of Claude usage costs $1.50. No free credit. |
+| Custom Anthropic keys | Off. Only climbOS staff can allow one, per account or team, in Admin. |
+| API and MCP | Other services can run tests and fetch white-label results. |
+| White label | Logo, colors, company name, no mention of climbOS, and report links on the customer's own domain. |
+| Release | 1.6.0 for Mac waits until sign-in works. |
+
+## Parts
+
+- `apps/cloud`: Convex. Accounts, teams, credits, runs, sync, API keys, shares. The only source of truth.
+- `apps/runner`: a Node service on Fly. The Claude gateway, and the cloud visitors in Playwright WebKit, the closest to the Mac app's Safari engine.
+- `packages/engine`: the test engine in TypeScript, with no I/O of its own. The same prompts, scoring, checks and report as ClimbOSKit.
+- `apps/web`: Next.js on Vercel. Landing page, web app, Admin, shared reports, the public API and the remote MCP server.
+- `apps/mac`: ClimbOSKit runs visitors on the Mac. Claude calls go through the gateway, and runs sync.
+
+### One engine, two languages
+
+Visitors run in WKWebView on the Mac and in Playwright on a server, so the engine exists twice. Text and data must not: prompts, the fifty visitors, the page script, tool schemas, model prices and scoring constants live in `packages/engine/shared` as JSON and JS, and ClimbOSKit bundles the same files. Fixtures in `packages/engine/fixtures` (a run in, scores, prompts and report out) are tested in both languages. A feature is done when both apps have it and the fixtures pass on both sides.
+
+## Money
+
+- All amounts are whole micro-dollars (1,000,000 = $1). No floating point in the ledger.
+- The balance is in credit dollars, what the customer paid before tax. Charge = ceil(Claude cost x 3 / 2).
+- `ledger` is append-only. Every entry has a unique `ref`, so a repeated webhook or settle changes nothing.
+- Before each Claude call the gateway reserves the most that call can cost. It settles the real cost from the API's `usage` afterward. A reserve fails when balance minus holds is too low, and the run pauses and asks. A crash leaves a hold that expires after 15 minutes and settles at zero, at our cost.
+- Teams on a custom key are not charged. Their usage is still recorded, with charge 0.
+- A $5 pack covers $3.33 of Claude usage. Polar takes 5% + $0.50, so about $0.92 is left, or $0.84 with a card from outside the US. Packs: $5, $10, $25, $50, $100. Larger packs lose less to fees.
+- Refunds through Polar take the credit back. A balance can go below zero, and then nothing runs.
+
+## Security
+
+- Email codes: 6 digits, 10 minutes, 5 tries, stored as an HMAC. Limits per address and per IP. The reply is the same whether or not the address has an account.
+- Until the second step passes, a session can only finish that step. The check is in one function that every query, mutation and route uses.
+- Authenticator codes can't be reused. Secrets are sealed with AES-256-GCM. Recovery codes are stored hashed and work once.
+- Session tokens, API keys and OAuth tokens are random 256-bit values, stored as SHA-256 hashes. Web sessions are in HttpOnly, Secure, SameSite=Lax cookies; the Mac keeps its token in the keychain.
+- Anthropic's platform key exists only in the runner's environment. Custom keys are sealed, never shown again and never sent to a browser or a Mac.
+- The gateway isn't a general Claude proxy. A call needs an active run of that team, an allowed model, a known climbOS system prompt and a capped `max_tokens`.
+- Cloud visitors open addresses strangers type. Every request, redirects and subresources included, goes through a proxy that resolves the name itself, refuses private, loopback, link-local and metadata addresses, and connects to the address it checked. Each visitor gets a fresh browser context.
+- The Mac app's rule holds: visitors never submit, pay, sign up or change an account.
+- Every read and write checks team membership on the server. Tests try each function as another team.
+- Webhooks from Polar are verified by signature and time. Ours are signed the same way (Standard Webhooks), and their addresses get the same private-network check.
+
+## What differs on the web
+
+- `localhost` and private addresses can't be tested from a server. The web app says so and points to the Mac app.
+- Visits while signed in: the person signs in through a remote browser window, and climbOS keeps that site's cookies sealed. This comes last.
+
+## Sync
+
+The team is the unit. Runs, visitor sets, branding and test defaults belong to a team; the appearance setting stays on the device. A run has one writer, the device or runner playing it. Everything else is last write wins by server time, and deletes are markers. The Mac keeps a local copy and works through a change feed (`/v1/sync?since=`). Screenshots upload once and download when needed.
+
+## Public API
+
+Base `https://climbos.app/api/v1`, `Authorization: Bearer cos_live_…`, per team, with the scopes `runs:read`, `runs:write` and `branding:read`.
+
+| Route | Does |
+|---|---|
+| `POST /runs` | Starts a test. Takes `Idempotency-Key`. |
+| `GET /runs`, `GET /runs/{id}` | Status and results |
+| `POST /runs/{id}/stop` | Stops it |
+| `GET /runs/{id}/report?format=json\|html\|pdf` | The report, in the team's branding |
+| `POST /runs/{id}/share` | A link, on the team's domain when it has one |
+| `GET /visitor-sets` | Visitor sets |
+| `GET /balance` | Credit left |
+
+Webhooks: `run.finished`, `run.paused`, `run.failed`. The remote MCP server at `/api/mcp` offers the same actions and signs in with OAuth (PKCE) or an API key.
+
+## Order of work
+
+1. Accounts, teams, two-step sign-in, ledger and gateway rules in `apps/cloud`.
+2. `packages/engine` and `apps/runner`.
+3. The web app, Admin and the new landing page.
+4. Public API, MCP, shares, white label and custom domains.
+5. Mac sign-in, gateway and sync. Version 1.6.0.
+6. Signed-in visits on the web.
+
+## What only the owner can do
+
+- Open a Polar organization for Space Cherries LLC. Ask Polar to confirm that AI credits and simulated visitors are fine: its rules restrict some AI products and forbid "balances for customers" and cloaking services.
+- Create an Anthropic key for production, with a monthly limit, and confirm that Anthropic's commercial terms cover this use.
+- Approve the monthly cost of Fly, Convex, Vercel and Resend before anything is deployed.
