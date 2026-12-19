@@ -182,7 +182,7 @@ public struct Comparison: Sendable, Equatable {
         if Set(run.completed.map(\.persona)) != Set(previous.completed.map(\.persona)) { d.append("different visitors") }
         if run.setup.mode != previous.setup.mode || run.setup.task != previous.setup.task { d.append("a different kind of test") }
         if run.setup.devices != previous.setup.devices { d.append("different devices") }
-        if run.setup.visitorModel != previous.setup.visitorModel { d.append("a different Claude model") }
+        if run.setup.visitorModel != previous.setup.visitorModel { d.append("a different AI model") }
         if run.setup.signedIn != previous.setup.signedIn { d.append("a different sign-in state") }
         if run.setup.url != previous.setup.url { d.append("a different starting page") }
         differences = d

@@ -28,6 +28,26 @@ struct AppTests {
         #expect(try String(contentsOf: html, encoding: .utf8).contains("Since the last test"))
     }
 
+    @Test func chatAppsGetClearAnswers() async throws {
+        let m = try Sample.model(runs: 0, hasKey: false)
+        func call(_ tool: String, _ a: JSONValue = [:]) async -> (String, Bool) {
+            let r = await m.chatCall(app: "ChatGPT", tool: tool, arguments: a, wait: .seconds(30))
+            return (r["content"]?.array?.first?["text"]?.string ?? "", r["isError"]?.bool ?? true)
+        }
+        #expect(await call("ping") == ("ready", false))
+        #expect(await call("next").0.contains("Call start_test"))
+        #expect(await call("act", ["question": 1]).0.contains("Call start_test"))
+        #expect(await call("start_test", ["url": "not a site"]).0.contains("isn’t a web address"))
+        #expect(await call("start_test", ["url": "example.com", "mode": "task"]).0.contains("needs a task"))
+        #expect(await call("start_test", ["url": "example.com", "visitor_set": "Nobody"]).0.contains("Everyday mix"))
+        // Nothing listens on this port, so the test ends at once and says why.
+        let dead = await call("start_test", ["url": "http://localhost:9", "visitors": 99])
+        #expect(dead.1 && dead.0.contains("ended without a report"))
+        #expect(m.runs.first?.visits.count == 10 && m.runs.first?.setup.chatApp == "ChatGPT" && m.runs.first?.spent == 0 && !m.isRunning)
+        #expect(ChatApps.claudeConfiguration.contains("Contents/Helpers/webgrade-mcp"))
+        #expect(FileManager.default.isExecutableFile(atPath: ChatApps.helper.path(percentEncoded: false)))
+    }
+
     @Test func theFormSaysWhatIsMissing() throws {
         let none = try Sample.model(runs: 0, hasKey: false)
         #expect(none.draftProblem?.contains("API key") == true)

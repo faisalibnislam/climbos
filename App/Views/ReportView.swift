@@ -475,7 +475,7 @@ private struct GroupsPage: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Ratings are out of 5. Problem exits are visitors who left because something was hard, slow or broken.")
                 if rows.contains(where: \.isSmall) { Text("Gray rows have one or two visitors. They describe those individuals, not a group.") }
-                if kind.needsCaution { Text("Read this one with care: differences here can come from Claude’s assumptions about people.") }
+                if kind.needsCaution { Text("Read this one with care: differences here can come from the AI model’s assumptions about people.") }
             }
             .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
@@ -559,7 +559,7 @@ private struct ComparePage: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Since \(c.previousDate.formatted(date: .long, time: .shortened))").font(.title3.weight(.semibold))
                     Text(c.differences.isEmpty
-                        ? "Same visitors and settings. Claude doesn’t behave identically twice, so treat changes of a few points as noise."
+                        ? "Same visitors and settings. AI models don’t behave identically twice, so treat changes of a few points as noise."
                         : "Not like for like: this test had \(c.differences.formatted(.list(type: .and))).")
                         .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     Button("Open the Earlier Report") { model.destination = .run(previous.id); model.tab = .overview }.buttonStyle(.link)

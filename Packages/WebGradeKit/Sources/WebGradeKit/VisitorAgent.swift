@@ -44,7 +44,7 @@ public protocol SpendGate: Sendable {
 /// Plays one visitor from the first screen to the closing questions.
 @MainActor
 struct VisitorAgent {
-    let client: ClaudeClient
+    let client: any Brain
     let setup: TestSetup
     let gate: any SpendGate
     let signIn: SignInState?
@@ -82,7 +82,7 @@ struct VisitorAgent {
             var limit = 6_000
             for _ in 0..<4 {
                 try await gate.pass()
-                let reply = try await client.send(model: model, system: system, messages: messages, tools: tools, effort: "low", maxTokens: limit)
+                let reply = try await client.send(model: model, system: system, messages: messages, tools: tools, schema: nil, effort: "low", maxTokens: limit)
                 await gate.add(reply.usage, model: .named(reply.model))
                 switch reply.stopReason {
                 case "refusal": throw ClaudeError.declined

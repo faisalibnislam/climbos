@@ -13,7 +13,7 @@ public final class RunEngine {
     public private(set) var isEnding = false
     public var spendLimit: Double { run.setup.spendLimit }
 
-    @ObservationIgnored private let client: ClaudeClient
+    @ObservationIgnored private let client: any Brain
     @ObservationIgnored private let store: RunStore
     @ObservationIgnored private let signIn: SignInState?
     @ObservationIgnored private let previous: Run?
@@ -21,7 +21,7 @@ public final class RunEngine {
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var visitors: Task<Void, Error>?
 
-    public init(setup: TestSetup, client: ClaudeClient, store: RunStore, signIn: SignInState? = nil, previous: Run? = nil) {
+    public init(setup: TestSetup, client: any Brain, store: RunStore, signIn: SignInState? = nil, previous: Run? = nil) {
         var new = Run(setup: setup)
         new.previousRun = previous?.id
         run = new
@@ -29,7 +29,7 @@ public final class RunEngine {
     }
 
     /// Picks up a run that was interrupted: writes its report from the visitors who finished.
-    public init(resuming old: Run, client: ClaudeClient, store: RunStore, previous: Run?) {
+    public init(resuming old: Run, client: any Brain, store: RunStore, previous: Run?) {
         var old = old
         old.status = .running
         old.failure = nil
@@ -176,7 +176,7 @@ public final class RunEngine {
     }
 
     /// Writes visitors for an audience the owner described.
-    public static func tailoredVisitors(audience: String, count: Int, client: ClaudeClient, model: String) async throws -> [Persona] {
+    public static func tailoredVisitors(audience: String, count: Int, client: any Brain, model: String) async throws -> [Persona] {
         struct Open: SpendGate { func pass() async throws {}; func add(_ usage: Usage, model: ClaudeModel) async {} }
         return try await Analyst(client: client, model: .named(model), gate: Open()).people(audience: audience, count: count)
     }

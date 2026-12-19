@@ -70,9 +70,9 @@ struct LiveRunView: View {
         if engine.isEnding, engine.stage == .visiting { return "Finishing" }
         return switch engine.stage {
         case .checking(let what): what
-        case .understanding: "Claude is reading the site"
+        case .understanding: "\(engine.run.setup.chatApp ?? "Claude") is reading the site"
         case .visiting: "\(engine.run.completed.count) of \(engine.run.visits.count) visitors done"
-        case .writing: "Claude is writing the report"
+        case .writing: "\(engine.run.setup.chatApp ?? "Claude") is writing the report"
         case .done: "Done"
         }
     }
@@ -83,9 +83,13 @@ struct LiveRunView: View {
             TopBar {
                 BarTitle(title: engine.run.host, subtitle: stage)
                 Spacer(minLength: 8)
-                Text("\(Self.money(engine.run.spent)) of \(Self.money(engine.spendLimit))")
-                    .monospacedDigit().foregroundStyle(.secondary)
-                    .help("Spent so far, and the amount at which WebGrade pauses and asks")
+                if let app = engine.run.setup.chatApp {
+                    Text("Played by \(app)").foregroundStyle(.secondary).help("\(app) answers for the visitors on your own plan, so nothing is charged to your API account")
+                } else {
+                    Text("\(Self.money(engine.run.spent)) of \(Self.money(engine.spendLimit))")
+                        .monospacedDigit().foregroundStyle(.secondary)
+                        .help("Spent so far, and the amount at which WebGrade pauses and asks")
+                }
                 BarGroup {
                     if engine.pause == .byOwner {
                         BarIconButton(title: "Resume", symbol: "play.fill", help: "Resume the test", identifier: "live.resume") { engine.resume() }

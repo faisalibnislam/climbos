@@ -13,7 +13,7 @@ public struct ClaudeModel: Sendable, Identifiable, Hashable {
     public static let haiku = ClaudeModel(id: "claude-haiku-5-5", title: "Claude Haiku 5.5", input: 0.1, output: 0.5, cacheRead: 0.01, supportsFallback: false)
     public static let all = [opus, sonnet, haiku]
     /// An unknown model (such as a fallback) is priced as Opus, so the spend meter errs high.
-    public static func named(_ id: String) -> ClaudeModel { all.first { $0.id == id } ?? opus }
+    public static func named(_ id: String) -> ClaudeModel { all.first { $0.id == id } ?? chatApp(id).map(chat) ?? opus }
 
     /// A planning figure per visitor, from about 12 steps each. Real visits vary a lot.
     public var estimatePerVisitor: Double {
@@ -64,6 +64,8 @@ public enum ClaudeError: LocalizedError, Equatable {
     case limited(String)
     /// The account's monthly spending cap. Trying again can't help.
     case spendCap(String)
+    /// The chat app that played the visitors went quiet.
+    case chatStopped
 
     public var errorDescription: String? {
         switch self {
@@ -73,6 +75,7 @@ public enum ClaudeError: LocalizedError, Equatable {
         case .limited(let message): "Anthropic is limiting your account. It says: “\(message)”"
         case .spendCap(let message): "Your Anthropic account has reached its monthly spending cap. It says: “\(message)”"
         case .offline: "WebGrade couldn’t reach Claude. Check your internet connection."
+        case .chatStopped: "The chat app stopped answering, so the test ended."
         case .declined: "Claude declined this request."
         case .cutOff: "Claude’s answer was cut off."
         case .unreadable: "Claude’s answer couldn’t be read."
@@ -86,7 +89,7 @@ public enum ClaudeError: LocalizedError, Equatable {
     /// Errors that will hit every other visitor too, so the run should stop instead of failing them one by one.
     public var stopsRun: Bool {
         switch self {
-        case .badKey, .noCredit, .offline, .limited, .spendCap: true
+        case .badKey, .noCredit, .offline, .limited, .spendCap, .chatStopped: true
         case .api(let code, _): code == 403 || code == 404
         default: false
         }

@@ -152,7 +152,7 @@ public struct ReportHTML: Sendable {
 
         var method = "<p>\(run.completed.count) of \(run.visits.count) visitors finished. Visitors were played by \(e(ClaudeModel.named(run.setup.visitorModel).title)); the analysis was written by \(e(ClaudeModel.named(run.setup.reportModel).title)). Pages ran in Safari’s engine. WebGrade stopped every final button, so nothing was bought, sent or signed up for."
         if run.setup.signedIn { method += " Visitors used the site signed in." }
-        method += " WebGrade counted the numbers and worked out the grades. Claude judged what visitors understood and wrote the findings.</p>"
+        method += " WebGrade counted the numbers and worked out the grades. \(e(run.setup.chatApp ?? "Claude")) judged what visitors understood and wrote the findings.</p>"
         section("How this was made", method)
         b += "<footer>Made with WebGrade · © \(Calendar.current.component(.year, from: run.date)) Macloving, a Space Cherries LLC product. All rights reserved.</footer>"
 

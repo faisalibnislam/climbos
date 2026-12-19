@@ -54,6 +54,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ? AppModel(folder: .temporaryDirectory.appending(path: "webgrade-host"), defaults: UserDefaults(suiteName: "webgrade-host")!, readKey: { nil }, writeKey: { _ in false })
         : AppModel()
 
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        if !WebGradeApp.isTesting { model.listenForChatApps() }
+    }
+
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard model.isRunning else { return .terminateNow }
         let alert = NSAlert()

@@ -83,6 +83,9 @@ final class AppModel {
     var isExporting = false
     /// The site whose sign-in window is open.
     var signInURL: URL?
+    /// Passes questions to the chat app that is playing the visitors.
+    @ObservationIgnored var chat: ChatBrain?
+    @ObservationIgnored var chatRun: UUID?
     @ObservationIgnored private var activity: (any NSObjectProtocol)?
 
     init(folder: URL = .applicationSupportDirectory.appending(path: "WebGrade", directoryHint: .isDirectory), defaults: UserDefaults = .standard,
@@ -203,10 +206,12 @@ final class AppModel {
     func finishReport(_ run: Run) {
         guard !isRunning else { return problem = "Wait for the running test to finish." }
         guard let client = client() else { return problem = "Add your Anthropic API key in Settings first." }
+        var run = run
+        if run.setup.chatApp != nil { run.setup.reportModel = preferences.reportModel }  // the chat is gone, so the API writes it
         begin(RunEngine(resuming: run, client: client, store: store, previous: latestReport(for: run.setup.url, before: run.date)))
     }
 
-    private func begin(_ engine: RunEngine) {
+    func begin(_ engine: RunEngine) {
         self.engine = engine
         keep(engine.run)
         destination = .run(engine.run.id)

@@ -2,18 +2,19 @@ import SwiftUI
 import WebGradeKit
 
 enum SettingsCategory: String, CaseIterable, Identifiable {
-    case claude, testing, signIns, storage
+    case claude, chatApps, testing, signIns, storage
     var id: Self { self }
     var title: String {
-        switch self { case .claude: "Claude"; case .testing: "Testing"; case .signIns: "Sign-ins"; case .storage: "Storage" }
+        switch self { case .claude: "Claude"; case .chatApps: "Chat Apps"; case .testing: "Testing"; case .signIns: "Sign-ins"; case .storage: "Storage" }
     }
     var symbol: String {
-        switch self { case .claude: "key"; case .testing: "person.2"; case .signIns: "person.badge.key"; case .storage: "internaldrive" }
+        switch self { case .claude: "key"; case .chatApps: "bubble.left.and.bubble.right"; case .testing: "person.2"; case .signIns: "person.badge.key"; case .storage: "internaldrive" }
     }
     /// What search looks through.
     var terms: [String] {
         switch self {
         case .claude: ["API key", "Anthropic", "Visitor model", "Report model", "Opus", "Sonnet", "Haiku"]
+        case .chatApps: ["ChatGPT", "Claude Desktop", "MCP server", "Plan", "Connect"]
         case .testing: ["Number of visitors", "Visitors at once", "Spending limit", "Cost", "Pause"]
         case .signIns: ["Saved sign-ins", "Account", "Website login", "Remove"]
         case .storage: ["Reports folder", "Finder", "Disk space", "Screenshots"]
@@ -49,6 +50,7 @@ struct SettingsView: View {
                 Form {
                     switch category {
                     case .claude: ClaudeSettings()
+                    case .chatApps: ChatAppSettings()
                     case .testing: TestingSettings()
                     case .signIns: SignInSettings()
                     case .storage: StorageSettings()
@@ -115,6 +117,31 @@ private struct ClaudeSettings: View {
         Task {
             do { try await model.saveKey(key); key = "" } catch { message = error.localizedDescription }
             isChecking = false
+        }
+    }
+}
+
+/// How to connect ChatGPT and Claude Desktop. The sandbox keeps WebGrade from changing their settings itself.
+private struct ChatAppSettings: View {
+    @State private var copied: String?
+
+    private func copyButton(_ title: String, _ text: String) -> some View {
+        Button(copied == title ? "Copied" : title) {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(text, forType: .string)
+            copied = title
+        }
+    }
+    var body: some View {
+        Section {
+            Text("In ChatGPT, open Settings > MCP servers, add a server named webgrade, choose STDIO and paste the command. Then restart ChatGPT.")
+            LabeledContent("Command") { copyButton("Copy Command", ChatApps.helper.path(percentEncoded: false)) }
+        } header: { Text("ChatGPT") }
+        Section {
+            Text("In Claude, open Settings > Developer > Edit Config and add this to the file. If it already lists servers, add only the webgrade part. Then restart Claude.")
+            LabeledContent("Configuration") { copyButton("Copy Configuration", ChatApps.claudeConfiguration) }
+        } header: { Text("Claude Desktop") } footer: {
+            Text("Then ask, for example: “Test example.com with 3 WebGrade visitors.” The chat plays the visitors on your own plan, one at a time, and the test appears here. Chats can have access to your other tools, so test only websites you trust this way. Connect again if you move WebGrade.")
         }
     }
 }
