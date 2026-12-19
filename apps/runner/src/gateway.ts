@@ -1,0 +1,82 @@
+// The only place that talks to Claude. It sets money aside, sends the request, and charges what the call really used.
+import { randomUUID } from "node:crypto";
+import Anthropic from "@anthropic-ai/sdk";
+import type { cloud } from "@climbos/cloud/client";
+import { CloudError } from "@climbos/cloud/client";
+import { MODELS } from "@climbos/cloud/money";
+import { body, ClaudeError, StreamReader, type Request, type Usage } from "@climbos/engine";
+
+export type Cloud = ReturnType<typeof cloud<"runner">>;
+export type Payer = { lease: string } | { token: string; team: string };
+export type Charge = { charged: number; total: number } | null;
+export type Gateway = { cloud: Cloud; key: string; baseURL?: string };
+
+/** A cautious guess at what a call costs, in micro-dollars before the markup. Cached text is counted at full price. */
+export function estimate(r: Pick<Request, "model" | "system" | "messages" | "tools" | "schema" | "maxTokens">): number {
+  let letters = 0, pictures = 0;
+  const count = (v: unknown): void => {
+    if (typeof v === "string") letters += v.length;
+    else if (Array.isArray(v)) v.forEach(count);
+    else if (v && typeof v === "object") { if ((v as { type?: string }).type === "base64") pictures++; else Object.values(v).forEach(count); }
+  };
+  count([r.system, r.messages, r.tools, r.schema]);
+  const p = MODELS[r.model]!, input = letters / 2.5 + pictures * 2500, times = p.long && input > p.long.over ? p.long.times : 1;
+  return Math.ceil(times * (input * p.input * 1.25 + Math.min(r.maxTokens, 8000) * p.output));
+}
+
+const problems: Record<string, string> = {
+  credit: "The team is out of credit.", limit: "This test reached its spending limit.",
+  key: "Anthropic didn’t accept the team’s own API key. Check it in Team settings.", service: "climbOS can’t reach Claude right now. Try again in a few minutes.",
+};
+/** Turns a failed call into words for the person, and says whether every other visitor would hit it too. */
+function explain(e: unknown, own: boolean): ClaudeError {
+  if (e instanceof ClaudeError) return e;
+  if (e instanceof Anthropic.APIError) {
+    const account = e.status === 401 || e.status === 403 || (e.status === 400 && /credit balance|billing/i.test(e.message));
+    console.error("claude", e.status, e.type ?? "", e.requestID ?? "");
+    if (account) return new ClaudeError(own ? problems.key! : problems.service!, { stopsRun: true });
+    if (e.status === 404 || e.status === 413 || e.status === 400) return new ClaudeError("Claude couldn’t read the request.");
+    if (e.status === 429) return new ClaudeError("Claude is busy. Try again in a few minutes.", { stopsRun: true });
+  }
+  return new ClaudeError(problems.service!, { stopsRun: true });
+}
+
+type Event = Parameters<StreamReader["read"]>[0];
+/** Sends one request. `onEvent` gets each piece of the answer as it arrives. */
+export async function send(g: Gateway, r: Request, by: Payer, run: string | null, signal: AbortSignal, onEvent?: (e: Event) => void): Promise<{ reader: StreamReader; charge: Charge }> {
+  if (!Object.hasOwn(MODELS, r.model)) throw new ClaudeError("That model isn’t available.");
+  for (let attempt = 0; ; attempt++) {
+    const ref = randomUUID(), held = await g.cloud("credits.reserve", { by: by as never, run, ref, model: r.model, estimate: estimate(r), pastLimit: r.pastLimit ?? false });
+    if (!held.ok) throw new ClaudeError(problems[held.reason]!, { needs: held.reason });
+    const reader = new StreamReader();
+    let written = 0, failure: unknown = null;
+    try {
+      const claude = new Anthropic({ apiKey: held.key ?? g.key, authToken: null, baseURL: g.baseURL, maxRetries: 5, timeout: 10 * 60_000 });
+      const { stream: _, ...rest } = body(r);
+      const events = (await claude.beta.messages.create({ ...rest, stream: true, betas: r.model === "claude-haiku-5-5" ? [] : ["server-side-fallback-2026-07-01"] } as never, { signal })) as unknown as AsyncIterable<Event>;
+      for await (const e of events) {
+        reader.read(e);
+        for (const t of [e.delta?.text, e.delta?.thinking, e.delta?.partial_json]) written += t?.length ?? 0;
+        onEvent?.(e);
+      }
+      if (!reader.finished) throw new Error("The answer ended early");
+    } catch (e) { failure = e; }
+    // An answer that broke off is still billed by Anthropic for what it read and wrote.
+    const u = reader.usage, read = u.input + u.cacheRead + u.cacheWrite, usage: Usage | null = read ? { ...u, output: Math.max(u.output, failure ? Math.ceil(written / 3) : 0) } : null;
+    const charge = await settle(g, ref, reader.model || r.model, usage);
+    if (!failure) return { reader, charge };
+    signal.throwIfAborted();
+    const again = !onEvent && attempt < 2 && read > 0; // broke off midway; the SDK has retried everything else
+    if (!again) throw explain(failure, held.key !== null);
+    await new Promise((go) => setTimeout(go, 2000 * (attempt + 1)));
+  }
+}
+async function settle(g: Gateway, ref: string, model: string, usage: Usage | null): Promise<Charge> {
+  for (let n = 0; ; n++) {
+    try { return await g.cloud("credits.settle", { ref, model, usage }); }
+    catch (e) {
+      if (n === 4) { console.error("UNSETTLED", ref, model, JSON.stringify(usage), e instanceof CloudError ? e.code : ""); return null; }
+      await new Promise((go) => setTimeout(go, 500 * 3 ** n));
+    }
+  }
+}

@@ -1,0 +1,123 @@
+// Keeps the sites people test away from climbOS's own network. Every browser here goes through this proxy, which looks up
+// each name itself, refuses private addresses, and connects to the address it checked, so a changing DNS answer can't slip past.
+// A browser can decide to skip its proxy, so this isn't the only wall: start.sh also closes private networks for the whole machine.
+import { lookup as dnsLookup, type LookupAddress } from "node:dns";
+import http from "node:http";
+import https from "node:https";
+import net from "node:net";
+
+const blocked = new net.BlockList();
+for (const [address, prefix] of [["0.0.0.0", 8], ["10.0.0.0", 8], ["100.64.0.0", 10], ["127.0.0.0", 8], ["169.254.0.0", 16], ["172.16.0.0", 12], ["192.0.0.0", 24], ["192.0.2.0", 24], ["192.88.99.0", 24], ["192.168.0.0", 16],
+  ["198.18.0.0", 15], ["198.51.100.0", 24], ["203.0.113.0", 24], ["224.0.0.0", 4], ["240.0.0.0", 4]] as const) blocked.addSubnet(address, prefix, "ipv4");
+const global6 = new net.BlockList(), odd6 = new net.BlockList();
+global6.addSubnet("2000::", 3, "ipv6");
+for (const [address, prefix] of [["2001::", 23], ["2001:db8::", 32], ["2002::", 16], ["3fff::", 20]] as const) odd6.addSubnet(address, prefix, "ipv6");
+
+/** Only addresses anyone on the internet can reach. IPv6 forms that wrap an IPv4 address are refused. */
+export function isPublic(address: string): boolean {
+  const kind = net.isIP(address);
+  if (kind === 4) return !blocked.check(address, "ipv4");
+  return kind === 6 && global6.check(address, "ipv6") && !odd6.check(address, "ipv6");
+}
+
+/** Tests run against a website on this computer. Never set outside them. */
+export type Reach = { allowPrivate?: boolean };
+export class Refused extends Error { constructor(host: string) { super(`${host} is on a private network, so climbOS can’t open it from the internet.`); this.name = "Refused"; } }
+
+export async function resolve(host: string, reach: Reach = {}): Promise<LookupAddress[]> {
+  const bare = host.replace(/^\[|\]$/g, "");
+  const all = net.isIP(bare) ? [{ address: bare, family: net.isIP(bare) }] : await new Promise<LookupAddress[]>((done, fail) => dnsLookup(bare, { all: true }, (e, list) => (e ? fail(e) : done(list))));
+  if (reach.allowPrivate) return all;
+  // One private answer is enough to refuse: a public site has no reason to give one.
+  if (!all.length || !all.every((a) => isPublic(a.address))) throw new Refused(bare);
+  return all;
+}
+const portAllowed = (port: number) => port === 80 || port === 443 || (port >= 1024 && port <= 65535);
+
+export type Proxy = { url: string; refused: Set<string>; close(): Promise<void> };
+export async function startProxy(reach: Reach = {}): Promise<Proxy> {
+  const refused = new Set<string>(), sockets = new Set<net.Socket>();
+  const note = (host: string, e: unknown) => { if (e instanceof Refused) { if (refused.size > 5000) refused.clear(); refused.add(host); } };
+
+  const server = http.createServer((req, res) => {
+    void (async () => {
+      let url: URL;
+      try { url = new URL(req.url ?? ""); } catch { res.writeHead(400).end(); return; }
+      try {
+        const port = Number(url.port || 80);
+        if (url.protocol !== "http:" || !portAllowed(port)) throw new Refused(url.hostname);
+        const [to] = await resolve(url.hostname, reach);
+        const headers = { ...req.headers };
+        delete headers["proxy-connection"]; delete headers["proxy-authorization"];
+        const out = http.request({ host: to!.address, family: to!.family, port, method: req.method, path: url.pathname + url.search, headers: { ...headers, host: url.host }, timeout: 60_000 }, (answer) => {
+          res.writeHead(answer.statusCode ?? 502, answer.headers);
+          answer.on("error", () => res.destroy()).pipe(res);
+        });
+        out.on("timeout", () => out.destroy()).on("error", () => { if (res.headersSent) res.destroy(); else res.writeHead(502).end(); });
+        res.on("close", () => out.destroy());
+        req.pipe(out);
+      } catch (e) { note(url.hostname, e); res.writeHead(502).end(); }
+    })();
+  });
+  server.on("connect", (req, client: net.Socket, head: Buffer) => {
+    void (async () => {
+      client.on("error", () => client.destroy());
+      const at = /^(\[[^\]]+\]|[^:]+):(\d+)$/.exec(req.url ?? ""), host = at?.[1] ?? "", port = Number(at?.[2]);
+      try {
+        if (!at || !portAllowed(port)) throw new Refused(host);
+        const upstream = await connect(await resolve(host, reach), port);
+        if (client.destroyed) { upstream.destroy(); return; }
+        sockets.add(upstream);
+        upstream.setTimeout(120_000, () => upstream.destroy());
+        upstream.on("error", () => client.destroy()).on("close", () => { sockets.delete(upstream); client.destroy(); });
+        client.on("close", () => upstream.destroy());
+        client.write("HTTP/1.1 200 Connection Established\r\n\r\n");
+        if (head.length) upstream.write(head);
+        upstream.pipe(client).pipe(upstream);
+      } catch (e) { note(host, e); client.end("HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\n\r\n"); }
+    })();
+  });
+  server.on("connection", (s) => { sockets.add(s); s.on("close", () => sockets.delete(s)); });
+  server.on("clientError", (_, s) => s.destroy());
+  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+  return {
+    url: `http://127.0.0.1:${(server.address() as net.AddressInfo).port}`, refused,
+    close: () => new Promise((done) => { for (const s of sockets) s.destroy(); server.close(() => done()); }),
+  };
+}
+async function connect(list: LookupAddress[], port: number): Promise<net.Socket> {
+  let last: unknown = new Error("No address");
+  for (const a of [...list].sort((x, y) => x.family - y.family).slice(0, 4)) {
+    try {
+      return await new Promise<net.Socket>((done, fail) => {
+        const s = net.connect({ host: a.address, port, family: a.family });
+        s.setTimeout(8000, () => { s.destroy(); fail(new Error("Timed out")); });
+        s.once("connect", () => { s.setTimeout(0); done(s); }).once("error", fail);
+      });
+    } catch (e) { last = e; }
+  }
+  throw last;
+}
+
+/** A link's final status, following redirects. 0 means no answer. Every hop is checked. */
+export async function linkStatus(address: string, agent: string, reach: Reach = {}): Promise<number> {
+  const once = async (method: string, url: URL): Promise<{ status: number; next?: string }> => {
+    const [to] = await resolve(url.hostname, reach), port = Number(url.port || (url.protocol === "https:" ? 443 : 80));
+    if (!/^https?:$/.test(url.protocol) || !portAllowed(port)) return { status: 0 };
+    return await new Promise((done, fail) => {
+      const r = (url.protocol === "https:" ? https : http).request({ host: to!.address, family: to!.family, port, method, path: url.pathname + url.search, servername: net.isIP(url.hostname) ? undefined : url.hostname, headers: { host: url.host, "user-agent": agent, accept: "*/*" }, timeout: 15_000 }, (a) => {
+        a.destroy(); // the status is enough
+        done({ status: a.statusCode ?? 0, next: a.headers.location });
+      });
+      r.on("timeout", () => r.destroy(new Error("Timed out"))).on("error", fail).end();
+    });
+  };
+  for (const method of ["HEAD", "GET"]) {
+    try {
+      let url = new URL(address), answer = await once(method, url);
+      for (let hops = 0; hops < 8 && answer.status >= 300 && answer.status < 400 && answer.next; hops++) { url = new URL(answer.next, url); answer = await once(method, url); }
+      if (answer.status < 400 || method === "GET") return answer.status;
+    } catch { /* try the other way */ }
+  }
+  return 0;
+}

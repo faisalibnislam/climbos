@@ -39,7 +39,9 @@ public struct Usage: Sendable, Equatable {
         self.input = input; self.output = output; self.cacheRead = cacheRead; self.cacheWrite = cacheWrite
     }
     public func cost(_ model: ClaudeModel) -> Double {
-        (Double(input) * model.input + Double(output) * model.output + Double(cacheRead) * model.cacheRead
+        // Claude Haiku 5.5 costs five times as much when the prompt passes 100,000 tokens.
+        let times = model == .haiku && input + cacheRead + cacheWrite > 100_000 ? 5.0 : 1
+        return times * (Double(input) * model.input + Double(output) * model.output + Double(cacheRead) * model.cacheRead
             + Double(cacheWrite) * model.input * 1.25) / 1_000_000
     }
 }

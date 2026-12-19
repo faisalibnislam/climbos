@@ -1,0 +1,94 @@
+// Messages to other services when a test finishes, pauses or fails. Signed as Standard Webhooks.
+import { v } from "convex/values";
+import { internal } from "./_generated/api";
+import type { Doc, Id } from "./_generated/dataModel";
+import { internalAction, internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
+import { member, note } from "./access";
+import { bytes, fail, signWebhook } from "./lib";
+import { webhookEvent } from "./schema";
+
+const TRIES = [0, 10, 60, 600, 3600, 6 * 3600]; // seconds
+
+export async function announce(ctx: MutationCtx, team: Id<"teams">, event: Doc<"deliveries">["event"], data: object) {
+  for (const w of await ctx.db.query("webhooks").withIndex("by_team", (q) => q.eq("team", team)).take(20)) {
+    if (!w.events.includes(event)) continue;
+    const id = await ctx.db.insert("deliveries", { webhook: w._id, team, event, body: JSON.stringify({ type: event, timestamp: new Date().toISOString(), data }), tries: 0, status: "waiting", at: Date.now() });
+    await ctx.scheduler.runAfter(0, internal.hooks.deliver, { id });
+  }
+}
+
+/** Only public https addresses by name. Convex's own network blocks private ones as well. */
+export function checkUrl(value: string): string {
+  let url: URL;
+  try { url = new URL(value.trim()); } catch { return fail("invalid", "That isn’t a web address."); }
+  if (url.protocol !== "https:" || url.username || url.password || (url.port && url.port !== "443")) fail("invalid", "Use an https address without a port or password.");
+  const h = url.hostname.toLowerCase();
+  if (!/^([a-z0-9-]+\.)+[a-z]{2,}$/.test(h) || /\.(local|internal|localhost|test|home|lan)$/.test(h)) fail("invalid", "Use a public address.");
+  return url.toString();
+}
+
+export const add = internalMutation({
+  args: { token: v.string(), team: v.id("teams"), url: v.string(), events: v.array(webhookEvent) },
+  handler: async (ctx, args) => {
+    const { team, user } = await member(ctx, args.token, args.team, "admin");
+    if (!args.events.length) fail("invalid", "Choose at least one event.");
+    if ((await ctx.db.query("webhooks").withIndex("by_team", (q) => q.eq("team", team._id)).take(10)).length >= 10) fail("invalid", "A team can have 10 webhooks.");
+    const secret = `whsec_${btoa(String.fromCharCode(...bytes(32)))}`;
+    await ctx.db.insert("webhooks", { team: team._id, url: checkUrl(args.url), secret, events: [...new Set(args.events)], createdAt: Date.now() });
+    await note(ctx, "Added a webhook", { team: team._id, user: user._id });
+    return { secret };
+  },
+});
+export const remove = internalMutation({
+  args: { token: v.string(), team: v.id("teams"), id: v.id("webhooks") },
+  handler: async (ctx, args) => {
+    const { team } = await member(ctx, args.token, args.team, "admin");
+    const w = await ctx.db.get(args.id);
+    if (w?.team === team._id) await ctx.db.delete(w._id);
+  },
+});
+export const list = internalQuery({
+  args: { token: v.string(), team: v.id("teams") },
+  handler: async (ctx, args) => {
+    const { team } = await member(ctx, args.token, args.team, "admin");
+    const rows = await ctx.db.query("webhooks").withIndex("by_team", (q) => q.eq("team", team._id)).take(10);
+    return await Promise.all(rows.map(async (w) => {
+      const last = await ctx.db.query("deliveries").withIndex("by_webhook", (q) => q.eq("webhook", w._id)).order("desc").first();
+      return { id: w._id, url: w.url, events: w.events, last: last ? { status: last.status, answer: last.answer ?? null, at: last.at } : null };
+    }));
+  },
+});
+
+export const take = internalMutation({
+  args: { id: v.id("deliveries") },
+  handler: async (ctx, { id }) => {
+    const d = await ctx.db.get(id), w = d ? await ctx.db.get(d.webhook) : null;
+    if (!d || !w || d.status !== "waiting") return null;
+    await ctx.db.patch(id, { tries: d.tries + 1 });
+    return { url: w.url, secret: w.secret, body: d.body, tries: d.tries + 1 };
+  },
+});
+export const mark = internalMutation({
+  args: { id: v.id("deliveries"), status: v.union(v.literal("waiting"), v.literal("sent"), v.literal("failed")), answer: v.string() },
+  handler: async (ctx, { id, ...change }) => { if (await ctx.db.get(id)) await ctx.db.patch(id, change); },
+});
+export const deliver = internalAction({
+  args: { id: v.id("deliveries") },
+  handler: async (ctx, { id }) => {
+    const d = await ctx.runMutation(internal.hooks.take, { id });
+    if (!d) return;
+    const at = Math.floor(Date.now() / 1000);
+    let answer = "No answer", ok = false;
+    try {
+      const r = await fetch(d.url, {
+        method: "POST", redirect: "manual", signal: AbortSignal.timeout(15_000), body: d.body,
+        headers: { "content-type": "application/json", "user-agent": "climbOS-Webhooks/1", "webhook-id": id, "webhook-timestamp": String(at), "webhook-signature": await signWebhook(d.secret, id, at, d.body) },
+      });
+      ok = r.ok;
+      answer = `HTTP ${r.status}`;
+    } catch { /* no answer */ }
+    const again = !ok && d.tries < TRIES.length;
+    await ctx.runMutation(internal.hooks.mark, { id, status: ok ? "sent" : again ? "waiting" : "failed", answer });
+    if (again) await ctx.scheduler.runAfter(TRIES[d.tries]! * 1000, internal.hooks.deliver, { id });
+  },
+});

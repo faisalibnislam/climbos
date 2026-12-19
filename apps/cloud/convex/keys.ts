@@ -1,0 +1,157 @@
+// API keys, and sign-in for apps that connect to the remote MCP server (OAuth 2.1 with PKCE).
+import { v } from "convex/values";
+import type { Doc } from "./_generated/dataModel";
+import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { caller, limit, member, membership, note, person, proved } from "./access";
+import { DAY, fail, HOUR, MINUTE, randomToken, same, sha256, text } from "./lib";
+import { scope } from "./schema";
+
+export const create = internalMutation({
+  args: { token: v.string(), team: v.id("teams"), name: v.string(), scopes: v.array(scope) },
+  handler: async (ctx, args) => {
+    await proved(ctx, args.token);
+    const { team, user } = await member(ctx, args.token, args.team, "admin");
+    if (!args.scopes.length) fail("invalid", "Choose at least one permission.");
+    if ((await ctx.db.query("apiKeys").withIndex("by_team", (q) => q.eq("team", team._id)).take(50)).length >= 50) fail("invalid", "A team can have 50 keys. Delete one first.");
+    const key = `cos_live_${randomToken()}`;
+    const name = text(args.name, "The key’s name", 60);
+    await ctx.db.insert("apiKeys", { team: team._id, name, hash: await sha256(key), tail: key.slice(-4), scopes: [...new Set(args.scopes)], by: user._id, createdAt: Date.now() });
+    await note(ctx, `Made the API key “${name}”`, { team: team._id, user: user._id });
+    return { key }; // shown once; only its hash is kept
+  },
+});
+export const remove = internalMutation({
+  args: { token: v.string(), team: v.id("teams"), id: v.id("apiKeys") },
+  handler: async (ctx, args) => {
+    const { team, user } = await member(ctx, args.token, args.team, "admin");
+    const k = await ctx.db.get(args.id);
+    if (k?.team !== team._id) return;
+    await ctx.db.delete(k._id);
+    await note(ctx, `Deleted the API key “${k.name}”`, { team: team._id, user: user._id });
+  },
+});
+export const list = internalQuery({
+  args: { token: v.string(), team: v.id("teams") },
+  handler: async (ctx, args) => {
+    const { team } = await member(ctx, args.token, args.team, "admin");
+    const keys = await ctx.db.query("apiKeys").withIndex("by_team", (q) => q.eq("team", team._id)).take(50);
+    const grants = (await ctx.db.query("oauthGrants").withIndex("by_team", (q) => q.eq("team", team._id)).take(500)).filter((g) => g.kind === "refresh" && !g.used && g.expiresAt > Date.now());
+    const apps = await Promise.all(grants.map(async (g) => ({
+      family: g.family, at: g.createdAt, person: (await ctx.db.get(g.user))?.name ?? "",
+      name: (await ctx.db.query("oauthClients").withIndex("by_client", (q) => q.eq("client", g.client)).unique())?.name ?? "An app",
+    })));
+    return { keys: keys.map((k) => ({ id: k._id, name: k.name, tail: k.tail, scopes: k.scopes, createdAt: k.createdAt, usedAt: k.usedAt ?? null })), apps };
+  },
+});
+
+/** Counts an API call against the key's limit, and notes when the key was last used. */
+export const touch = internalMutation({
+  args: { token: v.string() },
+  handler: async (ctx, { token }) => {
+    const hash = await sha256(token);
+    await limit(ctx, `api:${hash}`, 120, MINUTE, "More than 120 requests in a minute. Slow down.");
+    const k = await ctx.db.query("apiKeys").withIndex("by_hash", (q) => q.eq("hash", hash)).unique();
+    if (k && Date.now() - (k.usedAt ?? 0) > HOUR) await ctx.db.patch(k._id, { usedAt: Date.now() });
+  },
+});
+/** Which team a key or connected app belongs to. */
+export const whoami = internalQuery({
+  args: { token: v.string() },
+  handler: async (ctx, { token }) => {
+    if (!token.startsWith("cos_")) fail("signed_out", "Use an API key.");
+    const { team } = await caller(ctx, token, null, "runs:read");
+    return { team: team._id, name: team.name };
+  },
+});
+
+// OAuth
+
+const loopback = (u: URL) => u.protocol === "http:" && ["127.0.0.1", "[::1]", "localhost"].includes(u.hostname);
+function redirectOk(value: string) {
+  try {
+    const u = new URL(value);
+    if (u.hash) return false;
+    // A web address, a program on this computer, or an app's own scheme such as com.example.app:/callback.
+    return u.protocol === "https:" || loopback(u) || /^[a-z][a-z0-9+-]*\.[a-z0-9.+-]+:$/.test(u.protocol);
+  } catch { return false; }
+}
+
+export const register = internalMutation({
+  args: { name: v.string(), redirects: v.array(v.string()), ip: v.string() },
+  handler: async (ctx, args) => {
+    await limit(ctx, `register:${args.ip}`, 20, HOUR);
+    if (!args.redirects.length || args.redirects.length > 10 || !args.redirects.every((r) => r.length < 500 && redirectOk(r))) fail("invalid_redirect_uri", "Use https or loopback redirect addresses.");
+    const client = `cos_app_${randomToken(16)}`;
+    await ctx.db.insert("oauthClients", { client, name: args.name.trim().slice(0, 60) || "An app", redirects: args.redirects, createdAt: Date.now() });
+    return { client };
+  },
+});
+
+async function app(ctx: QueryCtx | MutationCtx, client: string, redirect: string) {
+  const c = await ctx.db.query("oauthClients").withIndex("by_client", (q) => q.eq("client", client)).unique();
+  if (!c) fail("invalid_client", "That app isn’t known to climbOS.");
+  const match = c.redirects.some((r) => {
+    if (r === redirect) return true;
+    // Programs on this computer listen on a port picked at the time.
+    try { const a = new URL(r), b = new URL(redirect); return loopback(a) && loopback(b) && a.hostname === b.hostname && a.pathname === b.pathname && a.search === b.search; } catch { return false; }
+  });
+  if (!match) fail("invalid_redirect_uri", "That app asked to return to an address it didn’t register.");
+  return c;
+}
+/** What the approval page shows. */
+export const client = internalQuery({
+  args: { token: v.string(), client: v.string(), redirect: v.string() },
+  handler: async (ctx, args) => { await person(ctx, args.token); const c = await app(ctx, args.client, args.redirect); return { name: c.name }; },
+});
+
+export const approve = internalMutation({
+  args: { token: v.string(), team: v.id("teams"), client: v.string(), redirect: v.string(), challenge: v.string(), scopes: v.array(scope) },
+  handler: async (ctx, args) => {
+    const { team, user } = await member(ctx, args.token, args.team);
+    const c = await app(ctx, args.client, args.redirect);
+    if (!/^[\w-]{43}$/.test(args.challenge) || !args.scopes.length) fail("invalid_request", "The app’s request is missing something.");
+    const code = `cos_cd_${randomToken()}`, now = Date.now();
+    await ctx.db.insert("oauthGrants", { kind: "code", hash: await sha256(code), client: args.client, user: user._id, team: team._id, scopes: [...new Set(args.scopes)], redirect: args.redirect, challenge: args.challenge, family: randomToken(16), createdAt: now, expiresAt: now + MINUTE });
+    await note(ctx, `Connected ${c.name}`, { team: team._id, user: user._id });
+    return { code };
+  },
+});
+
+async function revoke(ctx: MutationCtx, family: string) {
+  for (const g of await ctx.db.query("oauthGrants").withIndex("by_family", (q) => q.eq("family", family)).take(500)) await ctx.db.delete(g._id);
+}
+async function tokens(ctx: MutationCtx, g: Doc<"oauthGrants">) {
+  const now = Date.now(), access = `cos_at_${randomToken()}`, refresh = `cos_rt_${randomToken()}`;
+  const common = { client: g.client, user: g.user, team: g.team, scopes: g.scopes, family: g.family, createdAt: now };
+  await ctx.db.insert("oauthGrants", { ...common, kind: "access", hash: await sha256(access), expiresAt: now + HOUR });
+  await ctx.db.insert("oauthGrants", { ...common, kind: "refresh", hash: await sha256(refresh), expiresAt: now + 60 * DAY });
+  return { ok: true as const, access, refresh, expiresIn: 3600, scopes: g.scopes };
+}
+
+/** Swaps a code or a refresh token for new tokens. One used twice ends the whole connection. */
+export const exchange = internalMutation({
+  args: { kind: v.union(v.literal("code"), v.literal("refresh")), secret: v.string(), client: v.string(), redirect: v.optional(v.string()), verifier: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    const bad = { ok: false as const };
+    const hash = await sha256(args.secret);
+    const g = await ctx.db.query("oauthGrants").withIndex("by_hash", (q) => q.eq("hash", hash)).unique();
+    if (!g || g.kind !== args.kind || g.client !== args.client) return bad;
+    if (g.used) { await revoke(ctx, g.family); return bad; }
+    if (g.expiresAt < Date.now()) return bad;
+    if (g.kind === "code" && (g.redirect !== args.redirect || !same(await sha256(args.verifier ?? ""), g.challenge ?? "-"))) { await ctx.db.delete(g._id); return bad; }
+    const user = await ctx.db.get(g.user);
+    if (!user || user.suspended || !(await membership(ctx, g.user, g.team))) { await revoke(ctx, g.family); return bad; }
+    await ctx.db.patch(g._id, { used: true });
+    return await tokens(ctx, g);
+  },
+});
+export const disconnect = internalMutation({
+  args: { token: v.string(), team: v.id("teams"), family: v.string() },
+  handler: async (ctx, args) => {
+    const { team, role, user } = await member(ctx, args.token, args.team);
+    const g = await ctx.db.query("oauthGrants").withIndex("by_family", (q) => q.eq("family", args.family)).first();
+    if (g?.team !== team._id || (role === "member" && g.user !== user._id)) return;
+    await revoke(ctx, args.family);
+  },
+});
+

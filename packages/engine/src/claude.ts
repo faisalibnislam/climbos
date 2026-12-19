@@ -1,0 +1,94 @@
+// What the engine needs from Claude, and the models it may use. Sending is up to the caller.
+import type { Json, Schema } from "./schema.ts";
+
+export type Model = { id: string; title: string; /** Dollars per million tokens. */ input: number; output: number; cacheRead: number };
+export const models: Model[] = [
+  { id: "claude-opus-5-5", title: "Claude Opus 5.5", input: 4, output: 20, cacheRead: 0.2 },
+  { id: "claude-sonnet-5-5", title: "Claude Sonnet 5.5", input: 2, output: 10, cacheRead: 0.1 },
+  { id: "claude-haiku-5-5", title: "Claude Haiku 5.5", input: 0.1, output: 0.5, cacheRead: 0.01 },
+];
+/** A chat app plays the visitors on its own plan, so climbOS counts no cost. */
+export const chatApp = (id: string) => (id.startsWith("chat/") ? id.slice(5) : null);
+/** An unknown model (such as a fallback) is priced as Opus, so the spend meter errs high. */
+export const model = (id: string): Model => models.find((m) => m.id === id) ?? (chatApp(id) ? { id, title: chatApp(id)!, input: 0, output: 0, cacheRead: 0 } : models[0]!);
+
+export type Usage = { input: number; output: number; cacheRead: number; cacheWrite: number };
+export function dollars(id: string, u: Usage) {
+  const m = model(id), times = m.id === "claude-haiku-5-5" && u.input + u.cacheRead + u.cacheWrite > 100_000 ? 5 : 1;
+  return (times * (u.input * m.input + u.output * m.output + u.cacheRead * m.cacheRead + u.cacheWrite * m.input * 1.25)) / 1_000_000;
+}
+/** A planning figure per visitor, from about 12 steps each. Real visits vary a lot. */
+export function perVisitor(id: string) {
+  const m = model(id), steps = 12, fresh = 2000, reply = 450, history = (fresh * steps * (steps - 1)) / 2;
+  return (steps * fresh * m.input * 1.25 + history * m.cacheRead + steps * reply * m.output) / 1_000_000;
+}
+/** A rough cost in dollars: the visits, plus reading the site and writing the report. */
+export function estimate(visitors: number, visitorModel: string, reportModel: string) {
+  const r = model(reportModel), reading = visitors * 2500 + 20_000, writing = 14_000;
+  return visitors * perVisitor(visitorModel) + (reading * r.input + writing * r.output) / 1_000_000;
+}
+
+export type Block = { type: string; [key: string]: Json | undefined };
+export type Message = { role: "user" | "assistant"; content: Json };
+export type Request = { model: string; system: Block[]; messages: Message[]; tools: Schema[]; schema: Schema | null; effort: "low" | "medium" | "high"; maxTokens: number; /** The report may pass the test's spending limit. */ pastLimit?: boolean };
+export type Reply = { content: Block[]; stopReason: string; usage: Usage; model: string; /** Dollars charged for it, when that isn't Anthropic's price. */ cost?: number };
+/** Whoever answers for the visitors and the analyst. */
+export interface Brain { send(request: Request, signal: AbortSignal): Promise<Reply> }
+
+export const replyText = (r: Reply) => r.content.filter((b) => b.type === "text").map((b) => String(b.text ?? "")).join("");
+
+/** `stopsRun`: every other visitor would hit this too. `needs`: the run waits for the person instead of failing. */
+export class ClaudeError extends Error {
+  stopsRun: boolean; needs: "credit" | "limit" | null;
+  constructor(message: string, how: { stopsRun?: boolean; needs?: "credit" | "limit" } = {}) { super(message); this.name = "ClaudeError"; this.stopsRun = how.stopsRun ?? false; this.needs = how.needs ?? null; }
+}
+export const declined = () => new ClaudeError("Claude declined this request.");
+export const cutOff = () => new ClaudeError("Claude’s answer was cut off.");
+export const unreadable = () => new ClaudeError("Claude’s answer couldn’t be read.");
+
+/** The body of a Messages API request. Both gateways send exactly this. */
+export function body(r: Request): Record<string, Json> {
+  const output: Record<string, Json> = { effort: r.effort };
+  if (r.schema) output.format = { type: "json_schema", schema: r.schema };
+  return {
+    model: r.model, max_tokens: r.maxTokens, stream: true, system: r.system as Json, messages: r.messages as Json, output_config: output, cache_control: { type: "ephemeral" },
+    ...(r.tools.length ? { tools: r.tools as Json, tool_choice: { type: "auto", disable_parallel_tool_use: true } } : {}),
+    ...(r.model === "claude-haiku-5-5" ? {} : { fallbacks: "default" }),
+  };
+}
+
+type Event = { type: string; index?: number; message?: { model?: string; usage?: Tokens }; content_block?: Block; delta?: Record<string, string>; usage?: Tokens };
+type Tokens = { input_tokens?: number | null; output_tokens?: number | null; cache_read_input_tokens?: number | null; cache_creation_input_tokens?: number | null };
+/** Puts the streamed pieces of a reply back together, block by block. */
+export class StreamReader {
+  private blocks = new Map<number, Block>();
+  private json = new Map<number, string>();
+  usage: Usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
+  stopReason = ""; model = ""; finished = false;
+  get reply(): Reply { return { content: [...this.blocks.entries()].sort((a, b) => a[0] - b[0]).map(([, b]) => b), stopReason: this.stopReason, usage: this.usage, model: this.model }; }
+  private add(u?: Tokens) {
+    if (!u) return;
+    this.usage = { input: u.input_tokens ?? this.usage.input, output: u.output_tokens ?? this.usage.output, cacheRead: u.cache_read_input_tokens ?? this.usage.cacheRead, cacheWrite: u.cache_creation_input_tokens ?? this.usage.cacheWrite };
+  }
+  read(e: Event) {
+    const n = e.index ?? 0;
+    switch (e.type) {
+      case "message_start": this.model = e.message?.model ?? ""; this.add(e.message?.usage); break;
+      case "content_block_start": if (e.content_block) this.blocks.set(n, { ...e.content_block }); break;
+      case "content_block_delta": {
+        const d = e.delta ?? {}, b = this.blocks.get(n);
+        if (d.type === "input_json_delta") this.json.set(n, (this.json.get(n) ?? "") + (d.partial_json ?? ""));
+        else if (b) for (const [kind, key] of [["text_delta", "text"], ["thinking_delta", "thinking"], ["signature_delta", "signature"]] as const) if (d.type === kind) b[key] = String(b[key] ?? "") + (d[key] ?? "");
+        break;
+      }
+      case "content_block_stop": {
+        const t = this.json.get(n), b = this.blocks.get(n);
+        // Cut-off tool input isn't valid JSON; the caller sees the max_tokens stop reason instead.
+        if (t && b) { try { b.input = JSON.parse(t) as Json; } catch { b.input = {}; } }
+        break;
+      }
+      case "message_delta": this.stopReason = e.delta?.stop_reason ?? this.stopReason; this.add(e.usage); break;
+      case "message_stop": this.finished = true;
+    }
+  }
+}

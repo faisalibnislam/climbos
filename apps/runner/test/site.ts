@@ -1,0 +1,92 @@
+// A small website to test, and a stand-in for Claude that plays the visitors from a script. Both match the Mac app's tests.
+import http from "node:http";
+import type { AddressInfo } from "node:net";
+
+type Seen = { method: string; path: string; headers: http.IncomingHttpHeaders; body: string };
+export type Answer = { status?: number; type?: string; body: string; headers?: Record<string, string>; wait?: number };
+export async function server(handler: (r: Seen) => Answer) {
+  const requests: Seen[] = [];
+  const s = http.createServer((req, res) => {
+    const parts: Buffer[] = [];
+    req.on("data", (p: Buffer) => parts.push(p)).on("end", () => {
+      // WebKit on a Mac sometimes talks to this computer without the proxy, and then sends the whole address. See start.sh.
+      const r = { method: req.method!, path: req.url!.replace(/^http:\/\/[^/]+/, ""), headers: req.headers, body: Buffer.concat(parts).toString() };
+      requests.push(r);
+      const a = handler(r);
+      setTimeout(() => res.writeHead(a.status ?? 200, { "content-type": a.type ?? "text/html; charset=utf-8", ...a.headers }).end(req.method === "HEAD" ? "" : a.body), a.wait ?? 0);
+    });
+  });
+  await new Promise<void>((done) => s.listen(0, "127.0.0.1", done));
+  return { base: `http://127.0.0.1:${(s.address() as AddressInfo).port}`, requests, to: (path: string) => requests.filter((r) => r.path.startsWith(path)), close: () => { s.closeAllConnections(); s.close(); } };
+}
+
+const page = (title: string, body: string, head = ""): Answer => ({ body: `<!DOCTYPE html><html lang="en"><head><title>${title}</title><meta name="viewport" content="width=device-width, initial-scale=1">${head}
+<style>body{margin:0;font:16px sans-serif;background:#fff;color:#111}.at{position:absolute}a.at,button.at{width:120px;height:30px;display:block}
+#menu{display:none;position:absolute;left:400px;top:40px;width:200px;height:80px;background:#dde}#hover:hover #menu{display:block}</style></head><body>${body}</body></html>` });
+const nav = "<nav><a class=at style='left:20px;top:20px' href='/pricing'>Pricing</a><a class=at style='left:160px;top:20px' href='/contact'>Contact</a></nav>";
+export function site(r: Seen): Answer {
+  const path = r.path.split("?")[0]!;
+  switch (path) {
+    case "/": return page("Tidy Pots", `${nav}<div class=at id=hover style='left:400px;top:10px;width:120px;height:30px'>Products<div id=menu>Clay pots</div></div>
+<h1 class=at style='left:20px;top:80px'>Pots for small balconies</h1><button class=at id=dead style='left:20px;top:180px'>Learn more</button>
+<button class=at id=works style='left:20px;top:240px' onclick="document.getElementById('out').textContent='It worked '.repeat(40)">Show sizes</button><p class=at id=out style='left:20px;top:300px;width:600px'></p>
+<p style='margin:0;padding-top:420px;color:#ddd'>Delivery takes nine weeks</p><img class=at style='left:700px;top:100px;width:80px;height:80px' src='/pot.png'>
+<form class=at style='left:20px;top:480px' action='/search'><input name=q placeholder='Search' style='width:200px;height:30px'><button style='height:30px;width:80px'>Search</button></form>
+<a class=at style='left:20px;top:560px' href='/missing'>Care guide</a><select class=at id=size style='left:20px;top:620px;width:120px;height:30px'><option>Small</option><option>Large</option></select>
+<a class=at style='left:20px;top:680px' target=_blank href='/pricing'>New tab</a><button class=at style='left:20px;top:720px' onclick="alert('Hello there')">Alert</button><div style='height:2400px'></div>`, "<meta name=description content='Pots'>");
+    case "/pricing": return page("Pricing", `${nav}<h1 class=at style='top:80px;left:20px'>Pricing</h1><button class=at id=pay style='left:20px;top:180px' onclick="fetch('/paid',{method:'POST',body:'x'})">Place order</button>`);
+    case "/contact": return page("Contact", `${nav}<h1 class=at style='left:20px;top:80px'>Contact</h1><form method=post action='/submitted' id=f><input class=at name=email type=email style='left:20px;top:180px;width:240px;height:30px'>
+<button class=at id=send style='left:20px;top:240px'>Send message</button></form><button class=at id=sneaky style='left:20px;top:300px' onclick="fetch('/leak',{method:'POST',body:JSON.stringify({e:document.querySelector('[name=email]').value})})">Check it</button>
+<button class=at id=direct style='left:20px;top:360px' onclick="document.getElementById('f').submit()">Go</button><button class=at style='left:20px;top:420px' onclick="location.href='/leak?e='+encodeURIComponent(document.querySelector('[name=email]').value)">Elsewhere</button>
+<button class=at style='left:20px;top:480px' onclick="document.body.append(String(typeof window.__climbPost)+String(!!(window.webkit&&webkit.messageHandlers&&webkit.messageHandlers.wg)))">Look</button>`);
+    case "/search": return page("Results", `${nav}<h1 class=at style='top:80px;left:20px'>Results</h1>`);
+    case "/pot.png": case "/favicon.ico": case "/robots.txt": case "/sitemap.xml": case "/missing": return { status: 404, body: "Not found" };
+    default: return page("Reached", `Reached ${r.path}`);
+  }
+}
+
+type Any = Record<string, unknown>;
+export const act = (action: string, comment: string, o: Any = {}): Any => ({ comment, mood: "neutral", issue: "", action, target: "", x: 0, y: 0, text: "", count: 1, leave_reason: "not_leaving", ...o });
+export const contactScript = [
+  act("click", "Let me see what these are <b>", { x: 80, y: 195, target: "Learn more", mood: "interested" }), act("click", "That did nothing. I'll ask them", { x: 220, y: 35, target: "Contact", mood: "confused", issue: "Learn more doesn't respond" }),
+  act("type", "My email then", { x: 100, y: 195, target: "Email", text: "sam.reed@example.com" }), act("click", "Send it", { x: 80, y: 255, target: "Send message" }), act("leave", "Done here", { leave_reason: "satisfied" }),
+];
+export function fakeClaude(o: { script?: Any[]; usage?: Any; before?: (r: Seen) => Answer | null } = {}) {
+  const script = o.script ?? contactScript, usage = o.usage ?? { input_tokens: 1000, output_tokens: 100 };
+  const line = (v: Any) => `event: ${String(v.type)}\ndata: ${JSON.stringify(v)}\n\n`;
+  const stream = (blocks: Any[], stop: string): Answer => {
+    let s = line({ type: "message_start", message: { model: "claude-opus-5-5", usage } });
+    blocks.forEach((b, index) => {
+      if (b.type === "tool_use") {
+        const json = JSON.stringify(b.input), cut = json.length >> 1;
+        s += line({ type: "content_block_start", index, content_block: { ...b, input: {} } });
+        for (const part of [json.slice(0, cut), json.slice(cut)]) s += line({ type: "content_block_delta", index, delta: { type: "input_json_delta", partial_json: part } });
+      } else s += line({ type: "content_block_start", index, content_block: b });
+      s += line({ type: "content_block_stop", index });
+    });
+    return { type: "text/event-stream", body: s + line({ type: "message_delta", delta: { stop_reason: stop }, usage: { output_tokens: 100 } }) + line({ type: "message_stop" }) };
+  };
+  const answer = (keys: Any): Any => {
+    if (keys.purpose) return { name: "Tidy Pots", purpose: "Sells pots for balconies.", audience: "People with balconies", features: [{ name: "See prices", primary: true }, { name: "Contact", primary: false }] };
+    if (keys.items) return { items: [{ visitor: "V01", situation: "Your balcony looks bare." }] };
+    if (keys.people) {
+      const p = { name: "Ana Ruiz", gender: "Woman", country: "Spain", language: "Spanish", occupation: "nurse", temperament: "Quick.", age: 12, english: "fluent", income: "middle", device: "phone", need: "none", tech_skill: 140, patience: 10, price_sensitivity: 1, trust_threshold: 1, curiosity: 1, attention: 1, risk_tolerance: 1, impulsiveness: 1, reading: 1, frustration_tolerance: 1 };
+      return { people: [p, p, p] };
+    }
+    return {
+      headline: "Learn more does nothing", summary: "Visitors liked it.", understood: ["V01", "V02", "V99"], features: [{ feature: "see prices", visitors: ["V02"] }, { feature: "Invented", visitors: ["V01"] }],
+      findings: [{ title: "Dead <button>", area: "navigation", severity: "critical", detail: "It does nothing.", recommendation: "Link it.", effort: "small", visitors: ["V01", "V77"], evidence: [{ visitor: "V02", step: 1 }, { visitor: "V01", step: 400 }] }],
+      strengths: [{ title: "Clear", detail: "It is.", visitors: ["V01"] }], group_notes: ["Both tried the button."], earlier: [{ number: 1, still_present: false }], check_with_people: ["Would they pay?"],
+    };
+  };
+  return (r: Seen): Answer => {
+    const early = o.before?.(r);
+    if (early) return early;
+    if (r.headers.authorization !== "Bearer good-key") return { status: 401, type: "application/json", body: '{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}' };
+    const b = JSON.parse(r.body) as { messages: Any[]; output_config?: { format?: { schema: { properties: Any } } } }, schema = b.output_config?.format?.schema;
+    if (schema) return stream([{ type: "text", text: JSON.stringify(answer(schema.properties)) }], "end_turn");
+    const turn = b.messages.filter((m) => m.role === "assistant").length, over = JSON.stringify(b.messages.at(-1)).includes("interview");
+    const input = over ? { purpose: "A shop for balcony pots", could_do: ["Buy pots"], clarity: 4, ease: 3, trust: 2, would_return: 3, intent: "maybe_later", task_outcome: "not_applicable", best: "Simple", worst: "Learn more did nothing", trust_reason: "No address", confusing_words: [], one_change: "Fix the button" } : script[Math.min(turn, script.length - 1)];
+    return stream([{ type: "thinking", thinking: "", signature: `sig${turn}` }, { type: "tool_use", id: `tool_${turn}`, name: over ? "interview" : "act", input }], "tool_use");
+  };
+}

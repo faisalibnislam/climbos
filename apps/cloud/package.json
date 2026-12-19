@@ -1,0 +1,25 @@
+{
+  "name": "@climbos/cloud",
+  "version": "1.6.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./client": "./client.ts",
+    "./money": "./convex/money.ts"
+  },
+  "scripts": {
+    "dev": "convex dev",
+    "typecheck": "tsc --noEmit -p convex/tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "convex": "1.51.0"
+  },
+  "devDependencies": {
+    "@edge-runtime/vm": "5.0.0",
+    "@types/node": "20.19.43",
+    "convex-test": "0.0.41",
+    "typescript": "5.9.3",
+    "vitest": "4.0.15"
+  }
+}

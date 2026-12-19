@@ -1,0 +1,232 @@
+// One visitor's private browser in the cloud: WebKit, with its own cookies and storage, gone when the visit ends.
+import { differs, imageScale, text, viewport, type Browser, type Device, type Need, type Page, type Picture, type Point } from "@climbos/engine";
+import { webkit, type Browser as Engine, type BrowserContext, type Page as Tab, type Request } from "playwright";
+import sharp from "sharp";
+import type { Proxy } from "./net.ts";
+
+export { differs };
+const s = text.scripts;
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+export class CannotOpen extends Error { constructor(why: string) { super(`The website didn’t open. ${why}`); this.name = "CannotOpen"; } }
+
+/**
+ * The same guard the Mac app puts in every page. It stops anything final: sending a form, paying, changing an account.
+ * Reports go through a binding that the page can't find, and links that open a new tab load in this one.
+ */
+const guard = (device: Device) => `(() => {
+const wgPost = window.__climbPost; try { delete window.__climbPost } catch (e) {}
+${s.guard.replace("webkit.messageHandlers.wg.postMessage", "wgPost").replace("phone = false", `phone = ${device === "phone"}`)}
+window.open = u => { if (u) location.href = u; return null; };
+window.addEventListener('click', e => {
+  const a = e.target && e.target.closest && e.target.closest('a[href],area[href]'); if (!a) return;
+  const t = a.target || (document.querySelector('base[target]') || {}).target || '';
+  if (t && !/^_(self|top|parent)$/.test(t) && !(t in window.top && window.top[t] && window.top[t].window)) a.target = '_self';
+}, true);
+})();`;
+
+export async function launch(proxy: Proxy): Promise<Engine> { return await webkit.launch({ proxy: { server: proxy.url } }); }
+
+export class CloudBrowser implements Browser {
+  crashed = false;
+  /** The server's answer for the page on screen. */
+  status = 200;
+  readonly errors: string[] = [];
+  private typed: string[] = [];
+  private stopped: string[] = [];
+  private dialog: string | null = null;
+  private loadError: string | null = null;
+  private pending: Request | null = null;
+  private zoom: number;
+  private closed = false;
+
+  private constructor(readonly device: Device, private need: Need, private context: BrowserContext, private tab: Tab, private proxy: Proxy) { this.zoom = need === "lowVision" ? 1.5 : 1; }
+
+  static async open(engine: Engine, device: Device, need: Need, proxy: Proxy, signal?: AbortSignal): Promise<CloudBrowser> {
+    const size = viewport(device), zoom = need === "lowVision" ? 1.5 : 1;
+    const context = await engine.newContext({
+      // Zooming a browser makes the page's own window smaller and its pixels larger. This does the same.
+      viewport: { width: Math.round(size.width / zoom), height: Math.round(size.height / zoom) }, deviceScaleFactor: imageScale(device) * zoom,
+      userAgent: text.agents[device], locale: "en-US", timezoneId: "America/New_York", acceptDownloads: false, serviceWorkers: "block", hasTouch: false,
+    });
+    try {
+      let browser: CloudBrowser | null = null;
+      await context.exposeBinding("__climbPost", (_, m: { kind?: string; label?: string }) => browser?.received(String(m?.kind), String(m?.label ?? "")));
+      await context.addInitScript(guard(device));
+      const tab = await context.newPage();
+      browser = new CloudBrowser(device, need, context, tab, proxy);
+      browser.listen();
+      signal?.addEventListener("abort", () => void browser!.close().catch(() => {}), { once: true });
+      signal?.throwIfAborted();
+      return browser;
+    } catch (e) { await context.close().catch(() => {}); throw e; }
+  }
+
+  private received(kind: string, label: string) {
+    if (kind === "stopped") this.stopped.push(label.slice(0, 120) || "Submit");
+    if (kind === "error" && this.errors.length < 50) this.errors.push(label.slice(0, 200));
+  }
+  private listen() {
+    const main = this.tab.mainFrame(), ours = (r: Request) => { try { return r.isNavigationRequest() && r.frame() === main; } catch { return false; } };
+    this.tab.on("dialog", (d) => {
+      if (d.type() === "beforeunload") return void d.accept().catch(() => {});
+      this.dialog = d.message();
+      void d.dismiss().catch(() => {});
+    });
+    this.tab.on("crash", () => { this.crashed = true; });
+    this.tab.on("request", (r) => { if (ours(r)) this.pending = r; });
+    this.tab.on("response", (r) => { if (ours(r.request())) this.status = r.status(); });
+    this.tab.on("framenavigated", (f) => { if (f === main) this.pending = null; });
+    // An answer that isn't a page, such as a download, never reaches "framenavigated".
+    this.tab.on("requestfinished", (r) => { if (r === this.pending) setTimeout(() => { if (r === this.pending) this.pending = null; }, 400); });
+    this.tab.on("requestfailed", (r) => {
+      if (!ours(r)) return;
+      if (r === this.pending) this.pending = null;
+      const why = r.failure()?.errorText ?? "";
+      if (!/cancel|abort|interrupted|blocked by client/i.test(why)) this.loadError = this.explain(r.url(), why);
+    });
+    this.context.on("page", (p) => { if (p !== this.tab) void p.close().catch(() => {}); });
+  }
+  private explain(url: string, why: string) {
+    const host = URL.canParse(url) ? new URL(url).hostname : "";
+    if (this.proxy.refused.has(host)) return "The address is on a private network. Use the Mac app to test it.";
+    if (/certificate|ssl|tls/i.test(why)) return "The site’s security certificate has a problem.";
+    if (/time/i.test(why)) return "The site took too long to answer.";
+    return "The server couldn’t be reached.";
+  }
+
+  /** Runs one of the engine's scripts, whose words are the names of its inputs. */
+  private async run<T>(script: string, inputs: Record<string, unknown> = {}): Promise<T | null> {
+    try {
+      const work = this.tab.evaluate(([body, names, values]) => (new Function(...names, body) as (...a: unknown[]) => unknown)(...values), [script, Object.keys(inputs), Object.values(inputs)] as [string, string[], unknown[]]);
+      return (await Promise.race([work, wait(8000).then(() => null)])) as T | null;
+    } catch { return null; }
+  }
+
+  async open(url: string): Promise<number> {
+    const start = Date.now();
+    this.loadError = null;
+    this.status = 200;
+    try { await this.tab.goto(url, { waitUntil: "commit", timeout: 45_000 }); }
+    catch (e) { throw new CannotOpen(this.loadError ?? this.explain(url, e instanceof Error ? e.message : "")); }
+    const seconds = await this.settle(start, 45);
+    if (this.loadError) throw new CannotOpen(this.loadError);
+    if (this.proxy.refused.has(new URL(url).hostname)) throw new CannotOpen(this.explain(url, ""));
+    return seconds;
+  }
+  private async loading() { return this.pending !== null || (await this.run<string>("return document.readyState")) !== "complete"; }
+  async settle(since: number, longest = 12): Promise<number> {
+    await wait(350);
+    while (!this.closed && !this.crashed && !this.loadError && Date.now() - since < longest * 1000 && (await this.loading())) await wait(100);
+    const loaded = (Date.now() - since) / 1000;
+    // Pages built in the browser keep adding text after loading; wait until the amount stops changing.
+    for (let n = 0, last = -1; n < 8 && !this.closed && !this.crashed; n++) {
+      const now = (await this.state()).textLength;
+      if (now === last && now > 0) break;
+      last = now;
+      await wait(300);
+    }
+    return loaded;
+  }
+  async state(): Promise<Page> {
+    const d = await this.run<{ url: string; title: string; y: number; height: number; view: number; text: number }>(s.state);
+    return d ? { url: d.url, title: d.title, y: d.y, height: d.height, view: d.view, textLength: d.text } : { url: this.tab.url(), title: "", y: 0, height: 0, view: 0, textLength: 0 };
+  }
+  async picture(): Promise<Picture> {
+    let png: Buffer;
+    try { png = await this.tab.screenshot({ type: "png", timeout: 15_000, caret: "initial", animations: "allow" }); }
+    catch (e) { if (this.closed || this.crashed) throw e; await wait(1000); png = await this.tab.screenshot({ type: "png", timeout: 15_000 }); }
+    const size = viewport(this.device), scale = imageScale(this.device);
+    return await encode(png, size.width * scale, size.height * scale, this.need === "colorBlind");
+  }
+  text = async () => (await this.run<string>(s.text)) ?? "";
+  links = async <T>() => (await this.run<T[]>(s.links)) ?? [];
+  measure = async <T>() => await this.run<T>(s.audit);
+
+  // Acting
+
+  private at = (p: Point) => ({ x: p.x / this.zoom, y: p.y / this.zoom });
+  /** Acting on a page that is closing or crashed does nothing, as for a person. */
+  private async act(work: () => Promise<unknown>) { try { await Promise.race([work(), wait(8000)]); } catch (e) { if (this.closed) throw e; } }
+  options = async (p: Point) => (await this.run<{ options: string[] }>(s.probe, this.at(p)))?.options ?? [];
+  async hover(p: Point) { const q = this.at(p); await this.act(() => this.tab.mouse.move(q.x, q.y)); await wait(120); }
+  async click(p: Point) {
+    await this.hover(p);
+    await this.act(() => this.tab.mouse.down());
+    await wait(60);
+    await this.act(() => this.tab.mouse.up());
+  }
+  async press(key: "tab" | "enter" | "escape") {
+    // WebKit on a Mac skips links unless Option is held. Safari users who need the keyboard turn that off.
+    await this.act(() => this.tab.keyboard.press(key === "tab" ? (process.platform === "darwin" ? "Alt+Tab" : "Tab") : key === "enter" ? "Enter" : "Escape"));
+    await wait(80);
+  }
+  async type(words: string): Promise<boolean> {
+    if (await this.run<boolean>(s.setPickerValue, { text: words })) return true;
+    if (!(await this.run<boolean>(s.clearField))) return false;
+    const searching = await this.run<boolean>(`${s.isSearch}; return isSearch(document.activeElement);`);
+    // Before the words go in, so they are watched from the first one.
+    if (!searching && words.length >= 3) await this.watch(words.slice(0, 400));
+    await this.act(() => this.tab.keyboard.insertText(words.slice(0, 400)));
+    await wait(150);
+    return true;
+  }
+  /** Made-up details never leave the browser: pages opened later know them too, and no address may carry them. */
+  private async watch(words: string) {
+    if (!this.typed.length) {
+      await this.context.route("**/*", (route) => {
+        const r = route.request();
+        if (!r.isNavigationRequest()) return route.continue();
+        let address = r.url();
+        try { address += ` ${decodeURIComponent(address.replace(/\+/g, " "))}`; } catch { /* keep it as it is */ }
+        if (!this.typed.some((t) => address.includes(t))) return route.continue();
+        this.received("stopped", "Submit");
+        return route.abort("aborted");
+      });
+    }
+    this.typed.push(words);
+    await this.context.addInitScript((list) => { (window as unknown as { __wg?: { remember(l: string[]): void } }).__wg?.remember(list); }, [...this.typed]);
+  }
+  choose = async (words: string, p: Point) => (await this.run<boolean>(s.choose, { ...this.at(p), text: words })) ?? false;
+  async scroll(pages: number) {
+    const size = viewport(this.device);
+    await this.run(`let e = document.elementFromPoint(x, y);
+      while (e && e !== document.body && e !== document.documentElement) {
+        const s = getComputedStyle(e);
+        if (/(auto|scroll)/.test(s.overflowY) && e.scrollHeight > e.clientHeight + 20) { e.scrollBy({top: e.clientHeight * pages}); return true; }
+        e = e.parentElement;
+      }
+      window.scrollBy({top: innerHeight * pages, behavior: 'instant'}); return true;`, { ...this.at({ x: size.width / 2, y: size.height / 2 }), pages });
+    await wait(500);
+  }
+  async back(): Promise<boolean> {
+    const before = this.tab.url();
+    try { await this.tab.goBack({ waitUntil: "commit", timeout: 10_000 }); } catch { /* look at where it ended up */ }
+    const now = this.tab.url();
+    if (now === "about:blank") { await this.tab.goForward({ waitUntil: "commit", timeout: 10_000 }).catch(() => {}); return false; }
+    return now !== before;
+  }
+  takeEvents() {
+    const events = { stopped: this.stopped[0] ?? null, dialog: this.dialog, loadError: this.loadError };
+    this.stopped = []; this.dialog = null; this.loadError = null;
+    return events;
+  }
+  async close() { if (this.closed) return; this.closed = true; await this.context.close(); }
+}
+
+const toLinear = Float32Array.from({ length: 256 }, (_, n) => { const v = n / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+const toByte = (v: number) => { const c = Math.min(1, Math.max(0, v)); return Math.round(255 * (c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055)); };
+/** The JPEG Claude sees, and a tiny gray copy that tells whether a click changed anything. */
+export async function encode(png: Uint8Array, width: number, height: number, colorBlind: boolean): Promise<Picture> {
+  const page = sharp(png).flatten({ background: "#fff" }).toColourspace("srgb").resize(width, height, { fit: "fill" });
+  const grey = await page.clone().resize(64, 64, { fit: "fill" }).greyscale().raw().toBuffer();
+  if (!colorBlind) return { jpeg: await page.jpeg({ quality: 70 }).toBuffer(), grey };
+  // Red-green colour blindness (deuteranopia), after Machado, Oliveira and Fernandes (2009), in linear light.
+  const { data, info } = await page.raw().toBuffer({ resolveWithObject: true });
+  for (let n = 0; n < data.length; n += info.channels) {
+    const r = toLinear[data[n]!]!, g = toLinear[data[n + 1]!]!, b = toLinear[data[n + 2]!]!;
+    data[n] = toByte(0.367322 * r + 0.860646 * g - 0.227968 * b);
+    data[n + 1] = toByte(0.280085 * r + 0.672501 * g + 0.047413 * b);
+    data[n + 2] = toByte(-0.01182 * r + 0.04294 * g + 0.968881 * b);
+  }
+  return { jpeg: await sharp(data, { raw: info }).jpeg({ quality: 70 }).toBuffer(), grey };
+}

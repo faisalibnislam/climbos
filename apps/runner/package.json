@@ -1,0 +1,10 @@
+{
+  "name": "@climbos/runner",
+  "version": "1.6.0",
+  "private": true,
+  "type": "module",
+  "license": "AGPL-3.0-or-later",
+  "scripts": { "start": "tsx src/server.ts", "typecheck": "tsc --noEmit", "test": "vitest run" },
+  "dependencies": { "@anthropic-ai/sdk": "1.23.0", "@climbos/cloud": "workspace:*", "@climbos/engine": "workspace:*", "playwright": "1.63.0", "sharp": "0.35.6", "tsx": "4.23.15" },
+  "devDependencies": { "@types/node": "20.19.43", "typescript": "5.9.3", "vitest": "5.1.2" }
+}

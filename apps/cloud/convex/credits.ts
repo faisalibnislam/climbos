@@ -1,0 +1,212 @@
+// The ledger, and the gate in front of every call to Claude.
+// The books always balance: balance = sum(ledger.amount) - sum(usage.charge).
+import { v } from "convex/values";
+import type { Doc, Id } from "./_generated/dataModel";
+import { internalAction, internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
+import { internal } from "./_generated/api";
+import { caller, limit, member, note } from "./access";
+import { DAY, env, fail, MINUTE, unseal } from "./lib";
+import { charge, cost, DOLLAR, MODELS, PACKS } from "./money";
+import { customKeyAllowed } from "./teams";
+
+/** Adds one line to the ledger. A repeated ref changes nothing. */
+export async function post(ctx: MutationCtx, entry: { team: Id<"teams">; ref: string; kind: Doc<"ledger">["kind"]; amount: number; note: string; by?: Id<"users"> }) {
+  if (!Number.isSafeInteger(entry.amount)) throw new Error("Amounts are whole micro-dollars");
+  if (await ctx.db.query("ledger").withIndex("by_ref", (q) => q.eq("ref", entry.ref)).unique()) return false;
+  const team = await ctx.db.get(entry.team);
+  if (!team) throw new Error("No such team");
+  await ctx.db.insert("ledger", { ...entry, at: Date.now() });
+  await ctx.db.patch(team._id, { balance: team.balance + entry.amount });
+  return true;
+}
+
+export const history = internalQuery({
+  args: { token: v.string(), team: v.id("teams") },
+  handler: async (ctx, args) => {
+    const { team } = await member(ctx, args.token, args.team);
+    const entries = await ctx.db.query("ledger").withIndex("by_team", (q) => q.eq("team", team._id)).order("desc").take(50);
+    const runs = await ctx.db.query("runs").withIndex("by_team_date", (q) => q.eq("team", team._id).eq("deletedAt", undefined)).order("desc").take(50);
+    return {
+      balance: team.balance, held: team.held, packs: PACKS.map((p) => p * DOLLAR),
+      entries: entries.map((e) => ({ kind: e.kind, amount: e.amount, note: e.note, at: e.at })),
+      runs: runs.filter((r) => r.charged > 0).map((r) => ({ uuid: r.uuid, host: r.host, charged: r.charged, at: r.date })),
+    };
+  },
+});
+export const balance = internalQuery({
+  args: { token: v.string(), team: v.union(v.id("teams"), v.null()) },
+  handler: async (ctx, args) => {
+    const { team } = await caller(ctx, args.token, args.team, "runs:read");
+    return { balance: team.balance, held: team.held };
+  },
+});
+
+// The gate
+
+const usage = v.object({ input: v.number(), output: v.number(), cacheRead: v.number(), cacheWrite: v.number() });
+
+/**
+ * Sets money aside before a call. `estimate` is a cautious guess at its Claude cost.
+ * Answers with the key to use when the team has its own, or why the call must wait.
+ */
+export const reserve = internalMutation({
+  args: {
+    /** A person or program, from the Mac; or the lease of a run in the cloud. */
+    by: v.union(v.object({ token: v.string(), team: v.id("teams") }), v.object({ lease: v.string() })),
+    run: v.union(v.string(), v.null()), ref: v.string(), model: v.string(), estimate: v.number(),
+    /** The report may go past the run's limit: the person chose to finish, and the visits are paid for. */
+    pastLimit: v.boolean(),
+  },
+  handler: async (ctx, args) => {
+    if (!MODELS[args.model]) fail("invalid", "That model isn’t available.");
+    if (!Number.isFinite(args.estimate) || args.estimate < 0) fail("invalid", "Bad estimate.");
+    const run = args.run ? await ctx.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", args.run!)).unique() : null;
+    let team: Doc<"teams"> | null;
+    if ("lease" in args.by) {
+      if (!run || run.lease !== args.by.lease) fail("lost_lease", "Another runner has this test.");
+      team = await ctx.db.get(run.team);
+    } else {
+      const who = await caller(ctx, args.by.token, args.by.team, "runs:write");
+      team = who.team;
+      if (run ? run.team !== team._id || run.place !== "mac" || run.status === "finished" : args.run) fail("not_found", "That test isn’t running.");
+      // Writing visitors has no run. Keep it to what a person could ask for.
+      if (!run) await limit(ctx, `write:${team._id}`, 60, 60 * MINUTE);
+    }
+    if (!team || team.deletedAt) fail("not_found", "That team doesn’t exist.");
+    const used = (await ctx.db.query("holds").withIndex("by_ref", (q) => q.eq("ref", args.ref)).unique()) ?? (await ctx.db.query("usage").withIndex("by_ref", (q) => q.eq("ref", args.ref)).unique());
+    if (used) fail("invalid", "Use a new ref for each call.");
+    const owner = await ctx.db.get(team.owner);
+    if (!owner || owner.suspended) fail("suspended", "This account is suspended. Contact climbOS support.");
+
+    const own = team.customKey && (await customKeyAllowed(ctx, team)) ? team.customKey : null;
+    const spend = Math.ceil(args.estimate);
+    const amount = own ? 0 : charge(spend);
+    if (!own && (team.balance <= 0 || team.balance - team.held < amount)) return { ok: false as const, reason: "credit" as const };
+    // On its own key, the run's limit counts Anthropic's price.
+    const counted = own ? spend : amount;
+    if (run && !args.pastLimit && run.charged + run.held + counted > run.limit) return { ok: false as const, reason: "limit" as const };
+
+    await ctx.db.insert("holds", { team: team._id, run: run?._id, ref: args.ref, amount: counted, customKey: Boolean(own), expiresAt: Date.now() + 35 * MINUTE }); // a reply may stream for 30
+    if (!own) await ctx.db.patch(team._id, { held: team.held + amount });
+    if (run) await ctx.db.patch(run._id, { held: run.held + counted });
+    return { ok: true as const, key: own ? await unseal(own.sealed, team._id) : null };
+  },
+});
+
+async function release(ctx: MutationCtx, hold: Doc<"holds">) {
+  await ctx.db.delete(hold._id);
+  if (!hold.customKey) {
+    const team = await ctx.db.get(hold.team);
+    if (team) await ctx.db.patch(team._id, { held: Math.max(0, team.held - hold.amount) });
+  }
+  const run = hold.run ? await ctx.db.get(hold.run) : null;
+  if (run) await ctx.db.patch(run._id, { held: Math.max(0, run.held - hold.amount) });
+}
+
+/** Charges what the call really cost and frees the rest. `usage: null` when the call failed and cost nothing. */
+export const settle = internalMutation({
+  args: { ref: v.string(), model: v.string(), usage: v.union(usage, v.null()) },
+  handler: async (ctx, args) => {
+    const hold = await ctx.db.query("holds").withIndex("by_ref", (q) => q.eq("ref", args.ref)).unique();
+    if (!hold) return null; // settled already, or the hold ran out and the call is ours to pay
+    await release(ctx, hold);
+    if (!args.usage) return null;
+    const spent = cost(args.model, args.usage), paid = hold.customKey ? 0 : charge(spent);
+    await ctx.db.insert("usage", { team: hold.team, run: hold.run, ref: args.ref, model: args.model, ...args.usage, cost: spent, charge: paid, customKey: hold.customKey, at: Date.now() });
+    const team = await ctx.db.get(hold.team);
+    if (team && paid) await ctx.db.patch(team._id, { balance: team.balance - paid });
+    const run = hold.run ? await ctx.db.get(hold.run) : null;
+    const counted = hold.customKey ? spent : paid;
+    if (run) await ctx.db.patch(run._id, { charged: run.charged + counted });
+    return { charged: counted, total: (run?.charged ?? 0) + counted };
+  },
+});
+
+export const expireHolds = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    for (const h of await ctx.db.query("holds").withIndex("by_expiry", (q) => q.lt("expiresAt", Date.now())).take(100)) await release(ctx, h);
+  },
+});
+
+// Buying credit with Polar
+
+type Products = Record<string, string>; // "5": Polar product id
+const products = () => JSON.parse(process.env.POLAR_PRODUCTS ?? "{}") as Products;
+
+export const buyer = internalMutation({
+  args: { token: v.string(), team: v.id("teams") },
+  handler: async (ctx, args) => {
+    const { team, user } = await member(ctx, args.token, args.team, "admin");
+    await limit(ctx, `buy:${team._id}`, 20, 60 * MINUTE);
+    return { team: team._id, email: user.email };
+  },
+});
+
+/** Opens a Polar checkout for one pack. Card details are typed on Polar's page, never here. */
+export const checkout = internalAction({
+  args: { token: v.string(), team: v.id("teams"), pack: v.number() },
+  handler: async (ctx, args): Promise<{ url: string }> => {
+    const product = products()[String(args.pack)];
+    if (!(PACKS as readonly number[]).includes(args.pack)) fail("invalid", "Choose one of the packs.");
+    if (!product || !process.env.POLAR_TOKEN) fail("not_ready", "Buying credit isn’t set up yet. Contact climbOS support.");
+    const who = await ctx.runMutation(internal.credits.buyer, { token: args.token, team: args.team });
+    const site = process.env.SITE_URL ?? "https://climbos.app";
+    const response = await fetch(`${process.env.POLAR_API ?? "https://api.polar.sh"}/v1/checkouts/`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${env("POLAR_TOKEN")}`, "content-type": "application/json" },
+      body: JSON.stringify({ products: [product], external_customer_id: who.team, customer_email: who.email, metadata: { team: who.team }, success_url: `${site}/app/billing?paid=1` }),
+    });
+    const body = (await response.json().catch(() => null)) as { url?: string } | null;
+    if (!response.ok || !body?.url?.startsWith("https://")) { console.error("polar checkout", response.status); fail("payment", "The payment page couldn’t be opened. Try again in a minute."); }
+    return { url: body.url };
+  },
+});
+
+/** Adds or takes back credit for a Polar order. The HTTP route has checked the signature. */
+export const polarOrder = internalMutation({
+  args: { order: v.string(), product: v.string(), team: v.string(), paid: v.number(), refunded: v.number(), isPaid: v.boolean() },
+  handler: async (ctx, args) => {
+    let row = await ctx.db.query("orders").withIndex("by_order", (q) => q.eq("order", args.order)).unique();
+    if (!row && args.isPaid) {
+      const pack = Object.entries(products()).find(([, id]) => id === args.product)?.[0];
+      const teamId = ctx.db.normalizeId("teams", args.team);
+      const team = teamId ? await ctx.db.get(teamId) : null;
+      if (!pack || !team) { console.error("unknown product or team on order", args.order); return; }
+      const credit = Number(pack) * DOLLAR;
+      const id = await ctx.db.insert("orders", { order: args.order, team: team._id, credit, paid: args.paid, refunded: 0, at: Date.now() });
+      await post(ctx, { team: team._id, ref: `polar:${args.order}`, kind: "purchase", amount: credit, note: `$${pack} credit pack` });
+      row = (await ctx.db.get(id))!;
+    }
+    if (!row || args.refunded <= row.refunded) return;
+    // A part refund takes back the same part of the credit.
+    const share = (cents: number) => (row.paid > 0 ? Math.round(row.credit * Math.min(1, cents / row.paid)) : 0);
+    await post(ctx, { team: row.team, ref: `polar:${args.order}:refund:${args.refunded}`, kind: "refund", amount: share(row.refunded) - share(args.refunded), note: "Refund" });
+    await ctx.db.patch(row._id, { refunded: args.refunded });
+  },
+});
+
+/** Checks the books of teams that used climbOS in the last day, and reports any that don't add up. */
+export const reconcile = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    const recent = await ctx.db.query("usage").withIndex("by_time", (q) => q.gt("at", Date.now() - DAY)).order("desc").take(2000);
+    for (const id of new Set(recent.map((u) => u.team))) await ctx.scheduler.runAfter(0, internal.credits.check, { team: id, cursor: null, sum: 0, until: Date.now() });
+  },
+});
+export const check = internalMutation({
+  args: { team: v.id("teams"), cursor: v.union(v.string(), v.null()), sum: v.number(), until: v.number() },
+  handler: async (ctx, args) => {
+    const page = await ctx.db.query("usage").withIndex("by_team", (q) => q.eq("team", args.team).lte("at", args.until)).paginate({ cursor: args.cursor, numItems: 4000 });
+    const sum = args.sum + page.page.reduce((n, u) => n + u.charge, 0);
+    if (!page.isDone) return void (await ctx.scheduler.runAfter(0, internal.credits.check, { ...args, cursor: page.continueCursor, sum }));
+    const later = await ctx.db.query("usage").withIndex("by_team", (q) => q.eq("team", args.team).gt("at", args.until)).take(4000);
+    const entries = await ctx.db.query("ledger").withIndex("by_team", (q) => q.eq("team", args.team)).take(4000);
+    const team = await ctx.db.get(args.team);
+    const expected = entries.reduce((n, e) => n + e.amount, 0) - sum - later.reduce((n, u) => n + u.charge, 0);
+    if (team && team.balance !== expected) {
+      console.error("BOOKS", args.team, team.balance, expected);
+      await note(ctx, `The balance is ${team.balance} but the entries add up to ${expected}`, { team: args.team });
+    }
+  },
+});

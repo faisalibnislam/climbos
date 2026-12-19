@@ -1,0 +1,11 @@
+*
+!pnpm-workspace.yaml
+!pnpm-lock.yaml
+!package.json
+!packages/engine
+!apps/cloud
+!apps/runner
+**/node_modules
+**/.env*
+**/.convex
+**/test

@@ -1,0 +1,298 @@
+import { v } from "convex/values";
+import { internal } from "./_generated/api";
+import type { Doc, Id } from "./_generated/dataModel";
+import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { limit, member, membership, note, person, proved, roleIn } from "./access";
+import { DAY, fail, HOUR, isEmail, normEmail, seal, text } from "./lib";
+import { send } from "./mail";
+import { DOLLAR, MODELS } from "./money";
+
+const grantable = v.union(v.literal("admin"), v.literal("member"));
+const SITE = () => process.env.SITE_URL ?? "https://climbos.app";
+
+export async function createTeam(ctx: MutationCtx, owner: Id<"users">, name: string) {
+  const now = Date.now();
+  const team = await ctx.db.insert("teams", {
+    name: text(name, "The team’s name", 60), owner, balance: 0, held: 0, createdAt: now, updatedAt: now,
+    defaults: { visitorModel: "claude-opus-5-5", reportModel: "claude-opus-5-5", spendLimit: 20 * DOLLAR, visitorCount: 10, parallel: 3 },
+  });
+  await ctx.db.insert("members", { team, user: owner, role: "owner", joinedAt: now });
+  return team;
+}
+
+/** Whether climbOS staff let this team use its own Anthropic key, for the team itself or through its owner. */
+export async function customKeyAllowed(ctx: QueryCtx | MutationCtx, team: Doc<"teams">) {
+  return Boolean(team.customKeyAllowed || (await ctx.db.get(team.owner))?.customKeyAllowed);
+}
+
+export const create = internalMutation({
+  args: { token: v.string(), name: v.string() },
+  handler: async (ctx, { token, name }) => {
+    const { user } = await person(ctx, token);
+    await limit(ctx, `team:${user._id}`, 10, DAY, "You’ve made 10 teams today. Try again tomorrow.");
+    const id = await createTeam(ctx, user._id, name);
+    await ctx.db.patch(user._id, { lastTeam: id });
+    return id;
+  },
+});
+
+export const get = internalQuery({
+  args: { token: v.string(), team: v.id("teams") },
+  handler: async (ctx, args) => {
+    const { team, role, user } = await member(ctx, args.token, args.team);
+    const people = [];
+    for (const m of await ctx.db.query("members").withIndex("by_team", (q) => q.eq("team", team._id)).take(500)) {
+      const u = await ctx.db.get(m.user);
+      if (u) people.push({ id: u._id, name: u.name, email: u.email, role: m.role, you: u._id === user._id });
+    }
+    const invites = role === "member" ? [] : (await ctx.db.query("invites").withIndex("by_team", (q) => q.eq("team", team._id)).take(200))
+      .filter((i) => i.expiresAt > Date.now()).map((i) => ({ id: i._id, email: i.email, role: i.role, expiresAt: i.expiresAt }));
+    const allowed = await customKeyAllowed(ctx, team);
+    return {
+      id: team._id, name: team.name, role, balance: team.balance, held: team.held, defaults: team.defaults, people, invites,
+      customKey: { allowed, tail: allowed ? (team.customKey?.tail ?? null) : null },
+      branding: team.branding ? { ...team.branding, logo: team.branding.logo ? await ctx.storage.getUrl(team.branding.logo) : null } : null,
+      domain: team.domain ?? null,
+    };
+  },
+});
+
+export const rename = internalMutation({
+  args: { token: v.string(), team: v.id("teams"), name: v.string() },
+  handler: async (ctx, args) => {
+    const { team } = await member(ctx, args.token, args.team, "admin");
+    await ctx.db.patch(team._id, { name: text(args.name, "The team’s name", 60), updatedAt: Date.now() });
+  },
+});
+
+export const setDefaults = internalMutation({
+  args: {
+    token: v.string(), team: v.id("teams"),
+    defaults: v.object({ visitorModel: v.string(), reportModel: v.string(), spendLimit: v.number(), visitorCount: v.number(), parallel: v.number() }),
+  },
+  handler: async (ctx, { token, team: id, defaults: d }) => {
+    const { team } = await member(ctx, token, id, "admin");
+    if (!MODELS[d.visitorModel] || !MODELS[d.reportModel]) fail("invalid", "Choose one of the listed models.");
+    const whole = (n: number, low: number, high: number) => Math.min(high, Math.max(low, Math.round(n)));
+    await ctx.db.patch(team._id, {
+      updatedAt: Date.now(),
+      defaults: { ...d, spendLimit: whole(d.spendLimit, DOLLAR, 500 * DOLLAR), visitorCount: whole(d.visitorCount, 1, 50), parallel: whole(d.parallel, 1, 6) },
+    });
+  },
+});
+
+// People
+
+export const invite = internalMutation({
+  args: { token: v.string(), team: v.id("teams"), email: v.string(), role: grantable },
+  handler: async (ctx, args) => {
+    const { team, user } = await member(ctx, args.token, args.team, "admin");
+    const email = normEmail(args.email);
+    if (!isEmail(email)) fail("invalid", "That isn’t an email address.");
+    await limit(ctx, `invite:${team._id}`, 50, DAY, "This team has sent 50 invitations today. Try again tomorrow.");
+    await limit(ctx, `invite-to:${email}`, 5, HOUR);
+    const existing = await ctx.db.query("users").withIndex("by_email", (q) => q.eq("email", email)).unique();
+    if (existing && (await membership(ctx, existing._id, team._id))) fail("invalid", "That person is in the team already.");
+    const old = (await ctx.db.query("invites").withIndex("by_email", (q) => q.eq("email", email)).take(50)).filter((i) => i.team === team._id);
+    for (const i of old) await ctx.db.delete(i._id);
+    const now = Date.now();
+    await ctx.db.insert("invites", { team: team._id, email, role: args.role, invitedBy: user._id, createdAt: now, expiresAt: now + 14 * DAY });
+    await note(ctx, `Invited ${email} as ${args.role}`, { team: team._id, user: user._id });
+    // Names come from people, so keep links and line breaks out of the message.
+    const plain = (s: string) => s.replace(/[\r\n]+/g, " ").replace(/(https?:\/\/|www\.)\S*/gi, "").replace(/\./g, " ");
+    await send(ctx, email, "You’re invited to a climbOS team", `${plain(user.name)} invited you to join the team “${plain(team.name)}” on climbOS.\n\nSign in with this email address to accept: ${SITE()}/sign-in\n\nThe invitation ends in 14 days.`);
+  },
+});
+export const cancelInvite = internalMutation({
+  args: { token: v.string(), team: v.id("teams"), id: v.id("invites") },
+  handler: async (ctx, args) => {
+    const { team } = await member(ctx, args.token, args.team, "admin");
+    const i = await ctx.db.get(args.id);
+    if (i?.team === team._id) await ctx.db.delete(i._id);
+  },
+});
+export const answerInvite = internalMutation({
+  args: { token: v.string(), id: v.id("invites"), accept: v.boolean() },
+  handler: async (ctx, args) => {
+    const { user } = await person(ctx, args.token);
+    const i = await ctx.db.get(args.id);
+    if (!i || i.email !== user.email || i.expiresAt < Date.now()) fail("not_found", "That invitation has ended.");
+    await ctx.db.delete(i._id);
+    if (!args.accept) return null;
+    const team = await ctx.db.get(i.team);
+    if (!team || team.deletedAt) fail("not_found", "That team was deleted.");
+    if (!(await membership(ctx, user._id, i.team))) await ctx.db.insert("members", { team: i.team, user: user._id, role: i.role, joinedAt: Date.now() });
+    await ctx.db.patch(user._id, { lastTeam: i.team });
+    await note(ctx, "Joined the team", { team: i.team, user: user._id });
+    return i.team;
+  },
+});
+
+async function drop(ctx: MutationCtx, team: Id<"teams">, user: Id<"users">) {
+  const m = await membership(ctx, user, team);
+  if (m) await ctx.db.delete(m._id);
+  // Apps the person connected to this team stop working too.
+  for (const g of await ctx.db.query("oauthGrants").withIndex("by_user", (q) => q.eq("user", user)).take(200)) if (g.team === team) await ctx.db.delete(g._id);
+}
+
+export const setRole = internalMutation({
+  args: { token: v.string(), team: v.id("teams"), user: v.id("users"), role: grantable },
+  handler: async (ctx, args) => {
+    const { team, user } = await member(ctx, args.token, args.team, "admin");
+    const m = await membership(ctx, args.user, team._id);
+    if (!m) fail("not_found", "That person isn’t in the team.");
+    if (m.role === "owner") fail("forbidden", "Hand the team over to change the owner.");
+    await ctx.db.patch(m._id, { role: args.role });
+    await note(ctx, `Made ${(await ctx.db.get(args.user))?.email} ${args.role}`, { team: team._id, user: user._id });
+  },
+});
+export const remove = internalMutation({
+  args: { token: v.string(), team: v.id("teams"), user: v.id("users") },
+  handler: async (ctx, args) => {
+    const me = await person(ctx, args.token);
+    const leaving = args.user === me.user._id;
+    const { team } = await roleIn(ctx, me.user, args.team, leaving ? "member" : "admin");
+    if (args.user === team.owner) fail("forbidden", leaving ? "Hand the team over before you leave it." : "The owner can’t be removed.");
+    await drop(ctx, team._id, args.user);
+    await note(ctx, leaving ? "Left the team" : `Removed ${(await ctx.db.get(args.user))?.email}`, { team: team._id, user: me.user._id });
+  },
+});
+export const handOver = internalMutation({
+  args: { token: v.string(), team: v.id("teams"), user: v.id("users") },
+  handler: async (ctx, args) => {
+    await proved(ctx, args.token);
+    const { team, user } = await member(ctx, args.token, args.team, "owner");
+    const next = await membership(ctx, args.user, team._id), mine = await membership(ctx, user._id, team._id);
+    if (!next || !mine || args.user === user._id) fail("not_found", "Choose someone else in the team.");
+    await ctx.db.patch(next._id, { role: "owner" });
+    await ctx.db.patch(mine._id, { role: "admin" });
+    await ctx.db.patch(team._id, { owner: args.user });
+    await note(ctx, `Handed the team to ${(await ctx.db.get(args.user))?.email}`, { team: team._id, user: user._id });
+  },
+});
+
+/** Hides the team at once. A daily job erases its data after 30 days. */
+export const destroy = internalMutation({
+  args: { token: v.string(), team: v.id("teams") },
+  handler: async (ctx, args) => {
+    await proved(ctx, args.token);
+    const { team, user } = await member(ctx, args.token, args.team, "owner");
+    await ctx.db.patch(team._id, { deletedAt: Date.now(), domain: undefined, customKey: undefined });
+    await note(ctx, "Deleted the team", { team: team._id, user: user._id });
+  },
+});
+
+// A custom Anthropic key
+
+export const setCustomKey = internalMutation({
+  args: { token: v.string(), team: v.id("teams"), key: v.union(v.string(), v.null()) },
+  handler: async (ctx, args) => {
+    await proved(ctx, args.token);
+    const { team, user } = await member(ctx, args.token, args.team, "admin");
+    if (args.key === null) await ctx.db.patch(team._id, { customKey: undefined });
+    else {
+      if (!(await customKeyAllowed(ctx, team))) fail("forbidden", "This team uses climbOS credits.");
+      const key = args.key.trim();
+      if (!/^sk-ant-[\w-]{20,200}$/.test(key)) fail("invalid", "That isn’t an Anthropic API key.");
+      await ctx.db.patch(team._id, { customKey: { sealed: await seal(key, team._id), tail: key.slice(-4), addedAt: Date.now() } });
+    }
+    await note(ctx, args.key === null ? "Removed the custom Anthropic key" : "Added a custom Anthropic key", { team: team._id, user: user._id });
+  },
+});
+
+// Branding
+
+export const setBranding = internalMutation({
+  args: { token: v.string(), team: v.id("teams"), on: v.boolean(), company: v.string(), color: v.string(), website: v.string(), footer: v.string() },
+  handler: async (ctx, args) => {
+    const { team } = await member(ctx, args.token, args.team, "admin");
+    if (!/^#[0-9a-f]{6}$/i.test(args.color)) fail("invalid", "That isn’t a color.");
+    if (args.website && !/^https:\/\/[^\s"'<>]+$/.test(args.website)) fail("invalid", "The website must start with https://.");
+    await ctx.db.patch(team._id, {
+      updatedAt: Date.now(),
+      branding: {
+        on: args.on, company: text(args.company, "The company name", 60, args.on ? 1 : 0), color: args.color.toLowerCase(),
+        website: args.website.slice(0, 200), footer: args.footer.trim().slice(0, 300), logo: team.branding?.logo,
+      },
+    });
+  },
+});
+/** The web server checks and re-encodes the picture before it gets here. */
+export const setLogo = internalMutation({
+  args: { token: v.string(), team: v.id("teams"), logo: v.union(v.id("_storage"), v.null()) },
+  handler: async (ctx, args) => {
+    const { team } = await member(ctx, args.token, args.team, "admin");
+    const b = team.branding ?? { on: false, company: team.name, color: "#4b7f0f", website: "", footer: "" };
+    if (b.logo) await ctx.storage.delete(b.logo);
+    await ctx.db.patch(team._id, { updatedAt: Date.now(), branding: { ...b, logo: args.logo ?? undefined } });
+  },
+});
+
+/** The address for shared reports. It counts only after `verified` is set by the web server's DNS check. */
+export const setDomain = internalMutation({
+  args: { token: v.string(), team: v.id("teams"), host: v.union(v.string(), v.null()) },
+  handler: async (ctx, args) => {
+    const { team, user } = await member(ctx, args.token, args.team, "admin");
+    if (args.host === null) return void (await ctx.db.patch(team._id, { domain: undefined }));
+    const host = args.host.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, "");
+    if (!/^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.){2,}[a-z]{2,}$/.test(host)) fail("invalid", "Use an address such as reports.example.com.");
+    if (host === "climbos.app" || host.endsWith(".climbos.app") || host.endsWith(".vercel.app")) fail("invalid", "Use an address on your own domain.");
+    const taken = await ctx.db.query("teams").withIndex("by_domain", (q) => q.eq("domain.host", host)).take(5);
+    if (taken.some((t) => t._id !== team._id && t.domain?.verified)) fail("taken", "Another team uses that address.");
+    await ctx.db.patch(team._id, { domain: { host, verified: false, checkedAt: 0 } });
+    await note(ctx, `Set the report address to ${host}`, { team: team._id, user: user._id });
+  },
+});
+export const markDomain = internalMutation({
+  args: { token: v.string(), team: v.id("teams"), host: v.string(), verified: v.boolean() },
+  handler: async (ctx, args) => {
+    const { team } = await member(ctx, args.token, args.team, "admin");
+    if (team.domain?.host !== args.host) return;
+    if (args.verified) {
+      // Whoever proves control of the address gets it.
+      for (const t of await ctx.db.query("teams").withIndex("by_domain", (q) => q.eq("domain.host", args.host)).take(20)) if (t._id !== team._id) await ctx.db.patch(t._id, { domain: undefined });
+    }
+    await ctx.db.patch(team._id, { domain: { host: args.host, verified: args.verified, checkedAt: Date.now() } });
+  },
+});
+
+export const history = internalQuery({
+  args: { token: v.string(), team: v.id("teams") },
+  handler: async (ctx, args) => {
+    const { team } = await member(ctx, args.token, args.team, "admin");
+    const rows = await ctx.db.query("audit").withIndex("by_team", (q) => q.eq("team", team._id)).order("desc").take(100);
+    return await Promise.all(rows.map(async (r) => ({ what: r.what, at: r.at, who: r.user ? ((await ctx.db.get(r.user))?.name ?? "Someone who left") : "climbOS" })));
+  },
+});
+
+/** Erases teams deleted more than 30 days ago, a piece at a time. */
+export const purge = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    const team = await ctx.db.query("teams").withIndex("by_deleted", (q) => q.gt("deletedAt", 0).lt("deletedAt", Date.now() - 30 * DAY)).first();
+    if (!team) return;
+    const run = await ctx.db.query("runs").withIndex("by_team_updated", (q) => q.eq("team", team._id)).first();
+    if (run) await eraseRun(ctx, run);
+    else {
+      const rows = [
+        ...(await ctx.db.query("members").withIndex("by_team", (q) => q.eq("team", team._id)).take(500)),
+        ...(await ctx.db.query("invites").withIndex("by_team", (q) => q.eq("team", team._id)).take(500)),
+        ...(await ctx.db.query("visitorSets").withIndex("by_team", (q) => q.eq("team", team._id)).take(200)),
+        ...(await ctx.db.query("apiKeys").withIndex("by_team", (q) => q.eq("team", team._id)).take(200)),
+        ...(await ctx.db.query("oauthGrants").withIndex("by_team", (q) => q.eq("team", team._id)).take(500)),
+        ...(await ctx.db.query("webhooks").withIndex("by_team", (q) => q.eq("team", team._id)).take(100)),
+      ];
+      for (const r of rows) await ctx.db.delete(r._id);
+      if (team.branding?.logo) await ctx.storage.delete(team.branding.logo);
+      await ctx.db.delete(team._id); // payments and usage stay: the books need them
+    }
+    await ctx.scheduler.runAfter(0, internal.teams.purge, {});
+  },
+});
+
+export async function eraseRun(ctx: MutationCtx, run: Doc<"runs">) {
+  for (const i of await ctx.db.query("images").withIndex("by_run", (q) => q.eq("run", run._id)).take(2000)) { await ctx.storage.delete(i.file); await ctx.db.delete(i._id); }
+  for (const x of await ctx.db.query("visits").withIndex("by_run", (q) => q.eq("run", run._id)).take(200)) await ctx.db.delete(x._id);
+  for (const s of await ctx.db.query("shares").withIndex("by_run", (q) => q.eq("run", run._id)).take(200)) await ctx.db.delete(s._id);
+  await ctx.db.delete(run._id);
+}

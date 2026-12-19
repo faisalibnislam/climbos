@@ -1,0 +1,79 @@
+// Every answer here was written by ClimbOSKit (SharedTests.swift). The two engines must agree.
+import { describe as group, expect, test } from "vitest";
+import raw from "../shared/examples.json" with { type: "json" };
+import * as E from "../src/index.ts";
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const x = raw as any;
+const run = x.run as E.Run, old = x.previous as E.Run, signal = new AbortController().signal;
+const near = (a: unknown, b: unknown) => expect(round(a)).toEqual(round(b));
+const round = (v: unknown): unknown => JSON.parse(JSON.stringify(v, (_, n: unknown) => (typeof n === "number" ? Math.round(n * 1e6) / 1e6 : n)));
+
+group("visitors", () => {
+  test("prompts", () => { for (const p of x.person) expect(E.person(E.personas.find((q) => q.id === p.id)!, p.device)).toBe(p.text); });
+  test("openings", () => {
+    expect([run, old].map((r) => E.opening(r.setup, r.visits[0]!.situation))).toEqual(x.opening.slice(0, 2));
+    expect(E.opening({ ...run.setup, mode: "blind" }, "")).toBe(x.opening[2]);
+  });
+  test("patience", () => {
+    const moods = [...E.ids<E.Mood>("mood"), ...E.ids<E.Mood>("mood")];
+    for (const p of x.patience) {
+      const t = new E.Patience(E.personas.find((q) => q.id === p.id)!);
+      near(moods.map((m, n) => { t.spend(m, n % 3 === 1, n); return { left: t.left, words: t.words }; }), p.left);
+    }
+  });
+  test("scroll position", () => { for (const p of x.position) expect(E.position(p)).toBe(p.text); });
+  test("addresses", () => { for (const u of x.url) expect([u.in, E.webAddress(u.in)]).toEqual([u.in, u.out]); });
+});
+
+group("numbers", () => {
+  test("costs", () => {
+    for (const c of x.cost) expect(E.dollars(c.model, c)).toBeCloseTo(c.dollars, 8);
+    for (const c of x.estimate) expect(E.estimate(10, c.model, "claude-opus-5-5")).toBeCloseTo(c.ten, 8);
+  });
+  test("grades", () => { near(E.scorecard(run), x.score); expect(E.technical(run.audit!)).toBeCloseTo(x.technical, 8); });
+  test("counts", () => { const { leaveReasons: _, ...s } = E.stats(run); near(s, x.stats); });
+  test("groups", () => { for (const [k, rows] of Object.entries(x.groups)) near(E.groupRows(k as E.GroupKind, run), rows); });
+  test("comparison", () => { const { previousDate, ...c } = E.compare(run, old)!; expect(previousDate).toBe(old.date); near(c, x.comparison); });
+});
+
+group("checks", () => {
+  test("judgement", () => near(E.judge(x.checks.desktop, x.checks.phone, { tested: x.checks.tested, broken: x.checks.broken, unclear: x.checks.unclear }, x.checks.errors), x.checks.out));
+  test("pages to visit", () => expect(E.pagesToVisit(x.pages.links, x.pages.home, 3)).toEqual(x.pages.out));
+});
+
+group("analyst", () => {
+  const recorder = (reply: unknown) => {
+    const asked: unknown[] = [];
+    const brain: E.Brain = { send: async (r) => { asked.push({ system: r.system, messages: r.messages, schema: r.schema, effort: r.effort, maxTokens: r.maxTokens }); return { content: [{ type: "text", text: JSON.stringify(reply) }], stopReason: "end_turn", usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, model: r.model }; } };
+    return { asked, analyst: new E.Analyst(brain, "claude-opus-5-5", signal) };
+  };
+  const bytes = (s: string) => new TextEncoder().encode(s);
+  test("asks the same", async () => {
+    const site = recorder({ name: "", purpose: "", audience: "", features: [] });
+    await site.analyst.profile(run.audit!, bytes("a"), bytes("b"));
+    expect(site.asked[0]).toEqual(x.asked.profile);
+    const why = recorder({ items: [] });
+    await why.analyst.situations(run.visits, run.site!);
+    expect(why.asked[0]).toEqual(x.asked.situations);
+    const who = recorder({ people: [] });
+    await who.analyst.people("Nurses in Spain", 7, () => "");
+    expect(who.asked[0]).toEqual(x.asked.people);
+  });
+  test("keeps only real references", async () => {
+    const r = recorder(x.reply), { analysis: _, ...bare } = run;
+    expect(await r.analyst.analyse(bare as E.Run, run.site!, run.audit!, old.analysis)).toEqual(run.analysis);
+    expect(r.asked[0]).toEqual(x.asked.analyse);
+  });
+});
+
+group("report", () => {
+  const dates = (html: string, r: E.Run, p: E.Run) => {
+    const f = (iso: string, t: boolean) => new Intl.DateTimeFormat("en-US", { dateStyle: "long", ...(t ? { timeStyle: "short" as const } : {}), timeZone: "UTC" }).format(new Date(iso));
+    return html.replaceAll(f(r.date, true), "{date}").replaceAll(f(p.date, false), "{before}");
+  };
+  const lines = (h: string) => h.replaceAll("><", ">\n<").split("\n");
+  test("same page", () => expect(lines(dates(E.reportHtml(run, { previous: old }), run, old))).toEqual(lines(x.html)));
+  test("same branded PDF", () => expect(lines(dates(E.reportHtml(run, { previous: old, pdf: true, brand: x.brand }), run, old))).toEqual(lines(x.pdf)));
+  test("steps in words", () => expect(run.visits.flatMap((v) => v.steps).map((s) => E.describe(s.act))).toEqual(x.described));
+});

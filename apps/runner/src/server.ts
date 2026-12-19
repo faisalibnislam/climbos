@@ -1,0 +1,110 @@
+// The runner: plays cloud tests, passes the Mac app's requests on to Claude, and prints reports as PDF.
+import { createHash, timingSafeEqual } from "node:crypto";
+import http, { type IncomingMessage, type ServerResponse } from "node:http";
+import { cloud, CloudError } from "@climbos/cloud/client";
+import { ClaudeError, type Request } from "@climbos/engine";
+import { chromium, type Browser } from "playwright";
+import { send, type Gateway } from "./gateway.ts";
+import { startProxy, type Reach } from "./net.ts";
+import { Worker } from "./worker.ts";
+
+const same = (a: string, b: string) => { const h = (x: string) => createHash("sha256").update(x).digest(); return b.length > 0 && timingSafeEqual(h(a), h(b)); };
+class Bad extends Error { constructor(readonly status: number, readonly code: string, message: string) { super(message); } }
+const json = (res: ServerResponse, status: number, value: unknown) => { res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store" }).end(JSON.stringify(value)); };
+async function read(req: IncomingMessage, most: number): Promise<string> {
+  const parts: Buffer[] = [];
+  let size = 0;
+  for await (const p of req) { size += (p as Buffer).length; if (size > most) throw new Bad(413, "too_large", "That request is too large."); parts.push(p as Buffer); }
+  return Buffer.concat(parts).toString("utf8");
+}
+
+/** Only what climbOS's own engine asks for. The gateway isn't a general way to use Claude. */
+function parse(raw: string): Request {
+  let b: Partial<Request>;
+  try { b = JSON.parse(raw) as Partial<Request>; } catch { throw new Bad(400, "invalid", "That request can’t be read."); }
+  const ok = b && typeof b.model === "string" && Array.isArray(b.system) && Array.isArray(b.messages) && b.messages.length > 0 && Array.isArray(b.tools) && ["low", "medium", "high"].includes(b.effort ?? "")
+    && Number.isInteger(b.maxTokens) && b.maxTokens! > 0 && b.maxTokens! <= 96_000 && (b.schema === null || typeof b.schema === "object") && (b.tools.length > 0 || b.schema);
+  if (!ok) throw new Bad(400, "invalid", "That request can’t be read.");
+  return { model: b.model!, system: b.system!, messages: b.messages!, tools: b.tools!, schema: b.schema ?? null, effort: b.effort!, maxTokens: b.maxTokens!, pastLimit: b.pastLimit === true };
+}
+
+async function messages(g: Gateway, req: IncomingMessage, res: ServerResponse) {
+  const token = /^Bearer (.+)$/.exec(req.headers.authorization ?? "")?.[1], team = String(req.headers["x-climbos-team"] ?? ""), run = String(req.headers["x-climbos-run"] ?? "") || null;
+  if (!token || !team) throw new Bad(401, "signed_out", "Sign in to climbOS first.");
+  const request = parse(await read(req, 32_000_000)), gone = new AbortController();
+  res.on("close", () => { if (!res.writableEnded) gone.abort(); });
+  const line = (v: { type: string }) => `event: ${v.type}\ndata: ${JSON.stringify(v)}\n\n`;
+  const ready = () => { if (!res.headersSent) res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store", "x-accel-buffering": "no" }); };
+  try {
+    const { charge } = await send(g, request, { token, team }, run, gone.signal, (e) => { ready(); res.write(line(e)); });
+    res.end(line({ type: "climbos_charge", ...(charge ?? {}) } as { type: string }));
+  } catch (e) {
+    if (gone.signal.aborted) return;
+    const error = e instanceof ClaudeError ? { code: e.needs ?? (e.stopsRun ? "claude_down" : "claude"), message: e.message } : e instanceof CloudError ? { code: e.code, message: e.message } : null;
+    if (!error) { console.error("gateway", e instanceof Error ? e.message : e); }
+    const shown = error ?? { code: "server", message: "climbOS had a problem. Try again in a minute." };
+    if (res.headersSent) res.end(line({ type: "climbos_error", ...shown } as { type: string }));
+    else json(res, { credit: 402, limit: 402, signed_out: 401, forbidden: 403, suspended: 403, not_found: 404, invalid: 400, slow_down: 429 }[shown.code] ?? 503, { error: shown });
+  }
+}
+
+let printer: Promise<Browser> | null = null;
+/** Prints a report climbOS wrote. Scripts are off and nothing is fetched, so the page is only what was sent. */
+export async function pdf(html: string): Promise<Buffer> {
+  printer ??= chromium.launch();
+  const browser = await printer.catch((e: unknown) => { printer = null; throw e; });
+  const context = await browser.newContext({ javaScriptEnabled: false, offline: true, colorScheme: "light" });
+  try {
+    const page = await context.newPage();
+    await page.setContent(html, { waitUntil: "load", timeout: 30_000 });
+    return await page.pdf({ format: "Letter", margin: { top: "48px", bottom: "48px", left: "48px", right: "48px" }, printBackground: true, tagged: true });
+  } finally { await context.close(); }
+}
+
+export function serve(g: Gateway, worker: Worker | null, secret: string, port: number): Promise<http.Server> {
+  const server = http.createServer((req, res) => {
+    const path = (req.url ?? "").split("?")[0];
+    void (async () => {
+      if (req.method === "GET" && path === "/health") return json(res, 200, { ok: true, playing: worker?.busy ?? 0 });
+      if (req.method === "POST" && path === "/v1/messages") return await messages(g, req, res);
+      if (req.method === "POST" && path === "/pdf") {
+        if (!same(/^Bearer (.+)$/.exec(req.headers.authorization ?? "")?.[1] ?? "", secret)) throw new Bad(401, "forbidden", "No.");
+        const file = await pdf(await read(req, 60_000_000));
+        return void res.writeHead(200, { "content-type": "application/pdf", "content-length": file.length }).end(file);
+      }
+      throw new Bad(404, "not_found", "Nothing here.");
+    })().catch((e: unknown) => {
+      if (res.headersSent) return void res.destroy();
+      if (e instanceof Bad) return json(res, e.status, { error: { code: e.code, message: e.message } });
+      console.error("request", path, e instanceof Error ? e.message : e);
+      json(res, 500, { error: { code: "server", message: "climbOS had a problem. Try again in a minute." } });
+    });
+  });
+  server.requestTimeout = 120_000;
+  return new Promise((done) => server.listen(port, () => done(server)));
+}
+
+async function main() {
+  const need = (name: string) => { const v = process.env[name]; if (!v) throw new Error(`${name} is not set`); return v; };
+  const c = cloud("runner", need("CLOUD_URL"), need("RUNNER_SECRET")), reach: Reach = { allowPrivate: process.env.ALLOW_PRIVATE === "for-tests-only" && process.env.NODE_ENV !== "production" };
+  const gateway: Gateway = { cloud: c, key: need("ANTHROPIC_API_KEY"), baseURL: process.env.ANTHROPIC_BASE_URL };
+  const proxy = await startProxy(reach), worker = new Worker({ cloud: c, gateway, proxy, reach, atOnce: Number(process.env.RUNS_AT_ONCE ?? 2), parallel: Number(process.env.VISITORS_AT_ONCE ?? 4) });
+  const server = await serve(gateway, worker, need("RENDER_SECRET"), Number(process.env.PORT ?? 8080));
+  let on = true;
+  const stop = async () => {
+    if (!on) return;
+    on = false;
+    server.close();
+    await worker.stop();
+    await proxy.close();
+    process.exit(0);
+  };
+  process.on("SIGTERM", () => void stop());
+  process.on("SIGINT", () => void stop());
+  console.log("climbOS runner is ready");
+  while (on) {
+    await worker.look().catch((e: unknown) => console.error("claim", e instanceof Error ? e.message : e));
+    await new Promise((go) => setTimeout(go, 3000));
+  }
+}
+if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split("/").pop()!)) void main();

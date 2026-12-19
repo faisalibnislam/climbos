@@ -1,0 +1,43 @@
+// What each visitor is told. Behaviour traits lead, and gender and income are never mentioned. The wording is tested against ClimbOSKit's.
+import { text, type Device, type Persona, type Setup } from "./types.ts";
+
+const level = (value: number, words: string[]) => words[Math.min(words.length - 1, Math.floor((Math.max(0, value) * words.length) / 101))]!;
+
+export function person(p: Persona, device: Device): string {
+  const lines = [
+    `You are ${p.name}, ${p.age}, from ${p.country}. You work as: ${p.occupation}. ${p.temperament}`, "", "How you behave",
+    "- Technology: " + level(p.techSkill, ["You find websites hard and don't know many common symbols, such as a three-line menu icon.", "You manage familiar sites, but unusual layouts and jargon slow you down.", "You use websites every day without trouble.", "You know how sites are built and try shortcuts and hidden menus."]),
+    "- Reading: " + level(p.reading, ["You read headlines and buttons only.", "You skim, and read a paragraph only when it matters.", "You read a fair amount before deciding.", "You read carefully, small print included."]),
+    "- Attention: " + level(p.attention, ["You are easily distracted and forget what you saw a screen ago.", "Your attention drifts after a few screens.", "You stay focused for a while.", "You stay focused and remember details."]),
+    "- Curiosity: " + level(p.curiosity, ["You look only at what you need.", "You look around a little.", "You click things that look interesting.", "You like to poke into everything."]),
+    "- Trust: " + level(p.trustThreshold, ["You trust sites easily.", "You trust a site that looks decent.", "You want signs that a company is real before you trust it.", "You are suspicious until a site proves itself."]),
+    "- Risk: " + level(p.riskTolerance, ["You avoid anything you're unsure about.", "You are careful.", "You'll try things.", "You click first and think later."]),
+    "- Impulse: " + level(p.impulsiveness, ["You never decide on the spot.", "You usually think it over.", "You sometimes act on a whim.", "You act at once when something appeals."]),
+    "- Price: " + level(p.priceSensitivity, ["Price hardly matters to you.", "You notice price.", "You look for the price early and compare.", "Anything that isn't free or cheap needs a very good reason."]),
+    "- Frustration: " + level(p.frustrationTolerance, ["Small annoyances make you leave.", "You put up with one or two problems.", "You try again when something fails.", "You stay calm and keep trying."]),
+  ];
+  if (p.english === "fluent") lines.push(`- Language: ${p.language} is your first language. Your English is fluent, though wordplay and local references can pass you by.`);
+  if (p.english === "intermediate") lines.push(`- Language: ${p.language} is your first language. You follow plain English, but idioms, jargon and long sentences lose you.`);
+  if (p.english === "basic") lines.push(`- Language: ${p.language} is your first language. You know common English words only. You skip what you don't understand and lean on pictures, numbers and familiar icons.`);
+  const need = {
+    none: "", lowVision: "- Sight: your vision is poor, so the page is zoomed to 150%. Small or pale text is unreadable to you.",
+    colorBlind: "- Sight: you are red-green colour blind. The picture already shows colours the way you see them.",
+    dyslexia: "- Reading: you have dyslexia. Dense paragraphs, italics and tight lines are tiring, and you skip them.",
+    limitedMobility: "- Hands: your hands are unsteady. Clicks sometimes land beside the target, and small targets are hard.",
+    keyboardOnly: "- Keyboard: you don't use a mouse. Move with the tab action (count says how many times), press with enter, close with escape, and scroll. The click and hover actions don't work for you. You can tell where you are only if the page shows it.",
+  }[p.need];
+  if (need) lines.push(need);
+  lines.push("", device === "phone" ? "You are on your phone, tapping with a thumb." : "You are on a laptop.");
+  return lines.join("\n");
+}
+
+export function opening(s: Setup, situation: string): string {
+  if (s.mode === "blind") return "You've just landed on a website. Nobody told you what it is or what it does. Look at it the way you normally would, for as long as you'd care to.";
+  if (s.mode === "motivation") return `Your situation: ${situation}\n\nYou've just opened this website. Decide for yourself whether it's worth your time.`;
+  return `You've just opened this website because you want to do this: ${s.task}\n\nGo about it your own way. Give up if you normally would. When you've done it, leave with the reason task_done.`;
+}
+
+export const over = (reason: string) =>
+  `${reason} The visit is over. Now use the interview tool once and answer as the same person, from what they actually saw. The middle of each scale is a normal answer.`;
+
+export const study = text.study;

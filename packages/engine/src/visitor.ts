@@ -1,0 +1,214 @@
+// Plays one visitor from the first screen to the closing questions.
+import { type Block, type Brain, type Message, declined, unreadable } from "./claude.ts";
+import { opening, over, person, study } from "./prompts.ts";
+import { problem, type Json, type Schema } from "./schema.ts";
+import { type Act, type Device, type Interview, type Mood, type Need, type Persona, type Setup, type Step, type Visit, imageScale, text, viewport } from "./types.ts";
+
+/** How long a visitor lasts. climbOS counts this itself, because language models keep going long after people would stop. */
+export class Patience {
+  left = 100;
+  private perStep: number; private annoyance: number;
+  constructor(p: Persona) {
+    // From about 5 screens for the least patient to about 22 for the most.
+    const stamina = (p.patience * 0.5 + p.attention * 0.3 + p.curiosity * 0.2) / 100;
+    this.perStep = 100 / (5 + 17 * stamina);
+    this.annoyance = 22 - (16 * p.frustrationTolerance) / 100;
+  }
+  spend(mood: Mood, nothingHappened: boolean, loadSeconds: number) {
+    let cost = this.perStep;
+    if (nothingHappened) cost += this.annoyance;
+    if (loadSeconds > 3) cost += Math.min((this.annoyance * (loadSeconds - 3)) / 4, this.annoyance * 2);
+    if (mood === "frustrated") cost += this.annoyance * 0.6;
+    else if (mood === "confused" || mood === "suspicious" || mood === "bored") cost += this.annoyance * 0.35;
+    else if (mood === "interested") cost *= 0.85;
+    else if (mood === "delighted") cost *= 0.65;
+    this.left = Math.max(0, this.left - cost);
+  }
+  get isGone() { return this.left <= 0; }
+  get words() {
+    return this.left >= 65 ? "You have plenty of patience left." : this.left >= 35 ? "Your patience is starting to fade." : "You are nearly out of patience and would leave unless something holds you.";
+  }
+}
+
+export type Page = { url: string; title: string; y: number; height: number; view: number; textLength: number };
+export function position(p: Pick<Page, "y" | "height" | "view">) {
+  if (p.height <= p.view + 20) return "The whole page fits on your screen.";
+  const percent = Math.min(100, Math.trunc(((p.y + p.view) / p.height) * 100));
+  return percent >= 98 ? "You are at the bottom of the page." : `You have seen down to about ${percent}% of this page.`;
+}
+/** `grey`: a 64 by 64 grey copy, to tell whether a click changed anything. */
+export type Picture = { jpeg: Uint8Array; grey: Uint8Array };
+export function differs(a: Picture, b: Picture) {
+  if (a.grey.length !== b.grey.length) return true;
+  let changed = 0;
+  for (let n = 0; n < a.grey.length; n++) if (Math.abs(a.grey[n]! - b.grey[n]!) > 10) changed++;
+  return changed > 4;
+}
+export type Point = { x: number; y: number };
+
+/** One visitor's private browser. Points are in points of the visitor's screen. */
+export interface Browser {
+  device: Device;
+  /** Opens the site and returns how long it took, in seconds. */
+  open(url: string): Promise<number>;
+  /** Waits for loading to end and the page to be still, and returns the loading time since `since` (a Date.now()). */
+  settle(since: number): Promise<number>;
+  picture(): Promise<Picture>;
+  state(): Promise<Page>;
+  options(p: Point): Promise<string[]>;
+  click(p: Point): Promise<void>;
+  hover(p: Point): Promise<void>;
+  type(text: string): Promise<boolean>;
+  choose(text: string, p: Point): Promise<boolean>;
+  scroll(pages: number): Promise<void>;
+  press(key: "tab" | "enter" | "escape"): Promise<void>;
+  back(): Promise<boolean>;
+  /** What happened since the last call. */
+  takeEvents(): { stopped: string | null; dialog: string | null; loadError: string | null };
+  crashed: boolean;
+  close(): Promise<void>;
+}
+export type Browsers = (device: Device, need: Need, signal: AbortSignal) => Promise<Browser>;
+
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+export const base64 = (b: Uint8Array) => (typeof Buffer === "undefined" ? btoa(Array.from(b, (c) => String.fromCharCode(c)).join("")) : Buffer.from(b).toString("base64"));
+export const imageBlock = (jpeg: Uint8Array): Block => ({ type: "image", source: { type: "base64", media_type: "image/jpeg", data: base64(jpeg) } });
+export const textBlock = (t: string): Block => ({ type: "text", text: t });
+
+function describe(page: Page, load: number | null, patience: Patience) {
+  const parts = [position(page)];
+  if (load !== null && load > 3) parts.push(`You waited ${Math.round(load)} seconds for this page.`);
+  return [...parts, patience.words].join(" ");
+}
+
+/** Where a click lands for this visitor: inside the screen, and a little off for unsteady hands. */
+export function landing(act: Act, device: Device, p: Persona, step: number): Point {
+  const size = viewport(device), scale = imageScale(device);
+  const keep = (v: number, most: number) => Math.min(Math.max(v, 1), most - 1);
+  const point = { x: keep(act.x / scale, size.width), y: keep(act.y / scale, size.height) };
+  if (p.need !== "limitedMobility") return point;
+  const angle = (((step * 137 + p.age * 31) % 360) * Math.PI) / 180, distance = (step * 53 + p.age * 17) % 11;
+  return { x: keep(point.x + distance * Math.cos(angle), size.width), y: keep(point.y + distance * Math.sin(angle), size.height) };
+}
+
+/** Carries out the action. Returns a note when it couldn't be done, and where the click landed. */
+async function perform(act: Act, b: Browser, p: Persona, step: number): Promise<{ note: string | null; point?: Point }> {
+  const keyboard = p.need === "keyboardOnly", pointing = ["click", "hover", "type", "choose"].includes(act.action);
+  if (pointing && keyboard && act.action !== "type") return { note: "You don't use a mouse. Use tab, enter, escape or scrolling." };
+  const point = landing(act, b.device, p, step);
+  switch (act.action) {
+    case "click": {
+      const options = await b.options(point);
+      if (options.length) return { note: `The list offers: ${options.join("; ")}. Use choose to pick one.`, point };
+      await b.click(point);
+      return { note: null, point };
+    }
+    case "hover": await b.hover(point); return { note: null, point };
+    case "type":
+      if (keyboard) return { note: (await b.type(act.text)) ? null : "No text field is selected, so nothing was typed." };
+      await b.click(point);
+      await wait(250);
+      return { note: (await b.type(act.text)) ? null : "That isn't a text field, so nothing was typed.", point };
+    case "choose": return { note: (await b.choose(act.text, point)) ? null : "That option isn't in a list there.", point };
+    case "scroll_down": await b.scroll(0.85); break;
+    case "scroll_up": await b.scroll(-0.85); break;
+    case "back": return { note: (await b.back()) ? null : "There is no previous page." };
+    case "tab": for (let n = 0; n < Math.min(Math.max(act.count, 1), 15); n++) await b.press("tab"); break;
+    case "enter": case "escape": await b.press(act.action); break;
+    case "wait": await wait(2000);
+  }
+  return { note: null };
+}
+
+export type VisitTools = {
+  setup: Setup; brain: Brain; browsers: Browsers; signal: AbortSignal;
+  save(jpeg: Uint8Array, name: string): Promise<void>; update(v: Visit): void;
+};
+
+export async function playVisit(start: Visit, t: VisitTools): Promise<Visit> {
+  // A visit cut short by a restart begins again: its browser is gone.
+  const visit: Visit = { ...start, steps: [], leaveReason: "not_leaving", interview: undefined, patienceLeft: 100, status: { browsing: {} } };
+  const p = visit.persona, b = await t.browsers(visit.device, p.need, t.signal);
+  const show = () => t.update(structuredClone(visit));
+  try {
+    show();
+    let load = await b.open(t.setup.url), picture = await b.picture(), page = await b.state();
+    const patience = new Patience(p);
+    // The first block is the same for every visitor, so they share its cached copy.
+    const system: Block[] = [{ ...textBlock(study), cache_control: { type: "ephemeral" } }, textBlock(person(p, visit.device))];
+    const tools = [text.act, text.interview] as unknown as Schema[];
+    // This conversation is only ever added to: Claude's thinking blocks are valid only with their exact history.
+    const messages: Message[] = [{ role: "user", content: [textBlock(`${opening(t.setup, visit.situation)}\n\n${describe(page, load, patience)}`), imageBlock(picture.jpeg)] as Json }];
+    const answer = (id: string, content: Json, wrong = false) => messages.push({ role: "user", content: [{ type: "tool_result", tool_use_id: id, ...(wrong ? { is_error: true } : {}), content }] });
+
+    const ask = async <T>(tool: "act" | "interview"): Promise<{ id: string; input: T }> => {
+      let limit = 6000;
+      for (let n = 0; n < 4; n++) {
+        const reply = await t.brain.send({ model: t.setup.visitorModel, system, messages, tools, schema: null, effort: "low", maxTokens: limit }, t.signal);
+        if (reply.stopReason === "refusal") throw declined();
+        if (reply.stopReason === "max_tokens") { limit *= 2; continue; }
+        if (!reply.content.length) continue;
+        messages.push({ role: "assistant", content: reply.content as Json });
+        const use = reply.content.find((c) => c.type === "tool_use");
+        if (!use) { messages.push({ role: "user", content: `Use the ${tool} tool now.` }); continue; }
+        if (use.name !== tool) { answer(String(use.id), `Use the ${tool} tool now.`, true); continue; }
+        if (problem(use.input, text[tool].input_schema as unknown as Schema, tool)) throw unreadable();
+        return { id: String(use.id), input: use.input as T };
+      }
+      throw unreadable();
+    };
+
+    let ending = "", pending = "";
+    while (!ending) {
+      const { id, input: act } = await ask<Act>("act");
+      pending = id;
+      const index = visit.steps.length, file = `${visit.id}-${String(index).padStart(2, "0")}.jpg`;
+      await t.save(picture.jpeg, file);
+      const step: Step = { index, url: page.url, pageTitle: page.title, act, screenshot: file, nothingHappened: false };
+      if (act.action === "leave") {
+        visit.steps.push(step);
+        visit.leaveReason = act.leave_reason === "not_leaving" ? "satisfied" : act.leave_reason;
+        ending = "You closed the website.";
+        break;
+      }
+      const before = { picture, page }, started = Date.now();
+      const { note, point } = await perform(act, b, p, index);
+      if (point) step.point = [point.x, point.y];
+      load = await b.settle(started);
+      picture = await b.picture();
+      page = await b.state();
+      const events = b.takeEvents(), moved = page.url !== before.page.url;
+      if (moved) step.loadSeconds = load;
+      if (events.stopped !== null) step.stoppedAt = events.stopped;
+      step.nothingHappened = ["click", "choose", "enter", "back"].includes(act.action) && !moved && events.stopped === null && events.dialog === null && note === null
+        && !differs(picture, before.picture) && page.y === before.page.y;
+      visit.steps.push(step);
+      patience.spend(act.mood, step.nothingHappened || events.loadError !== null, moved ? load : 0);
+      visit.patienceLeft = Math.trunc(patience.left);
+      show();
+
+      const notes: string[] = [];
+      if (note) notes.push(note);
+      if (step.nothingHappened) notes.push("Nothing seems to have happened.");
+      if (events.stopped !== null) notes.push(`You pressed “${events.stopped}”. The study stops it here, so count it as done.`);
+      if (events.dialog !== null) notes.push(`A message popped up and was closed: “${events.dialog.slice(0, 200)}”`);
+      if (events.loadError) notes.push(`The page didn't load: ${events.loadError}`);
+      if (b.crashed) notes.push("The page crashed.");
+      if (patience.isGone || b.crashed || visit.steps.length >= 30) {
+        visit.leaveReason = b.crashed ? "broken" : "ran_out_of_patience";
+        ending = [...notes, b.crashed ? "You closed the website." : "You've had enough and closed the website."].join(" ");
+      } else {
+        notes.push(describe(page, moved ? load : null, patience));
+        answer(id, [textBlock(notes.join(" ")), imageBlock(picture.jpeg)] as Json);
+      }
+    }
+    visit.status = { interview: {} };
+    show();
+    await b.close(); // the questions need no browser
+    answer(pending, over(ending));
+    visit.interview = (await ask<Interview>("interview")).input;
+    visit.status = { finished: {} };
+    show();
+    return visit;
+  } finally { await b.close().catch(() => {}); }
+}

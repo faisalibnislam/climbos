@@ -1,0 +1,207 @@
+import { newRun, personas, reportHtml, type Run, type Visit } from "@climbos/engine";
+import { afterEach, beforeAll, afterAll, expect, test, describe } from "vitest";
+import { estimate, send, type Cloud, type Gateway } from "../src/gateway.ts";
+import { startProxy, type Proxy } from "../src/net.ts";
+import { pdf, serve } from "../src/server.ts";
+import { Worker } from "../src/worker.ts";
+import { fakeClaude, server, site } from "./site.ts";
+
+type Any = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+/** The parts of the cloud a runner sees, in memory. Money works as in apps/cloud. */
+async function fakeCloud(o: { balance?: number; limit?: number; visitors?: number; url: string }) {
+  const people = personas.filter((p) => p.need === "none").slice(0, o.visitors ?? 1);
+  const run = newRun("0D9F2C4E-1111-4222-8333-000000000001", { url: o.url, mode: "blind", task: "", devices: "desktop", personas: people, signedIn: false, spendLimit: 5, visitorModel: "claude-opus-5-5", reportModel: "claude-opus-5-5", parallelVisitors: 2 });
+  const files = await server(() => ({ type: "application/json", body: '{"storageId":"f1"}' }));
+  const db = {
+    body: JSON.stringify(run), visits: new Map<string, string>(), status: "queued", pause: null as string | null, lease: "", command: null as string | null, stage: "", score: null as number | null, done: 0, images: [] as string[],
+    balance: o.balance ?? 10_000_000, held: 0, charged: 0, limit: o.limit ?? 10_000_000, holds: new Map<string, number>(), calls: [] as string[], statuses: [] as string[], leases: 0, files,
+    run: () => ({ ...(JSON.parse(db.body) as Run), visits: [...db.visits.values()].map((v) => JSON.parse(v) as Visit) }),
+  };
+  const table: Record<string, (a: Any) => unknown> = {
+    "runs.claim": () => {
+      if (db.status !== "queued") return null;
+      Object.assign(db, { status: "running", lease: `lease${++db.leases}` });
+      const command = db.command;
+      db.command = null;
+      return { lease: db.lease, uuid: run.id, body: db.body, visits: [...db.visits].map(([visit, body]) => ({ visit, body })), command, previous: null };
+    },
+    "runs.beat": () => { const command = db.command; db.command = null; return { command, limit: db.limit, charged: db.charged }; },
+    "runs.letGo": (a) => { Object.assign(db, { status: a.paused ? "paused" : "queued", lease: "" }); },
+    "runs.save": (a) => {
+      if (a.body) db.body = a.body;
+      if (a.status && a.status !== db.status) db.statuses.push(a.status);
+      for (const k of ["status", "pause", "stage", "done", "score"] as const) if (a[k] !== undefined) (db as Any)[k] = a[k];
+      for (const v of a.visits) db.visits.set(v.visit, v.body);
+      return { updatedAt: 0, deleted: false };
+    },
+    "runs.uploadUrl": () => files.base, "runs.addImage": (a) => { db.images.push(a.name); },
+    "credits.reserve": (a) => {
+      const amount = Math.ceil(a.estimate * 1.5);
+      if (db.balance - db.held < amount) return { ok: false, reason: "credit" };
+      if (!a.pastLimit && db.charged + db.held + amount > db.limit) return { ok: false, reason: "limit" };
+      db.holds.set(a.ref, amount); db.held += amount;
+      return { ok: true, key: null };
+    },
+    "credits.settle": (a) => {
+      db.held -= db.holds.get(a.ref)!; db.holds.delete(a.ref);
+      if (!a.usage) return null;
+      const charged = Math.ceil((a.usage.input * 4 + a.usage.output * 20) * 1.5);
+      db.balance -= charged; db.charged += charged;
+      return { charged, total: db.charged };
+    },
+  };
+  const { CloudError } = await import("@climbos/cloud/client");
+  const call = (async (fn: string, a: Any) => {
+    db.calls.push(fn);
+    const lease = a.lease ?? a.by?.lease;
+    if (lease && lease !== db.lease) throw new CloudError("lost_lease", "Another runner has this test.");
+    return table[fn]!(a);
+  }) as unknown as Cloud;
+  return { db, call };
+}
+
+let web: Awaited<ReturnType<typeof server>>, proxy: Proxy;
+const open: { close(): void }[] = [];
+beforeAll(async () => { web = await server(site); proxy = await startProxy({ allowPrivate: true }); });
+afterAll(async () => { await proxy.close(); web.close(); });
+afterEach(() => { for (const o of open.splice(0)) o.close(); });
+async function setUp(o: Partial<Parameters<typeof fakeCloud>[0]> & { claude?: Parameters<typeof fakeClaude>[0]; pauseLimit?: number } = {}) {
+  const claude = await server(fakeClaude(o.claude)), { db, call } = await fakeCloud({ url: web.base, ...o });
+  open.push(claude, db.files);
+  const gateway: Gateway = { cloud: call, key: "good-key", baseURL: claude.base };
+  const worker = () => new Worker({ cloud: call, gateway, proxy, reach: { allowPrivate: true }, atOnce: 2, parallel: 4, beat: 100, pauseLimit: o.pauseLimit });
+  return { claude, db, gateway, worker };
+}
+const until = async (ok: () => boolean, seconds = 30) => { const end = Date.now() + seconds * 1000; while (!ok()) { if (Date.now() > end) throw new Error("Waited too long"); await new Promise((r) => setTimeout(r, 20)); } };
+
+describe("cloud tests", () => {
+  test("plays a test from start to report", async () => {
+    const { db, worker, claude } = await setUp({ visitors: 2 }), w = worker();
+    expect(await w.look()).toBe(1);
+    expect(await w.look()).toBe(0);
+    await w.idle();
+    const run = db.run();
+    expect([run.status, db.status, db.done, db.statuses]).toEqual(["finished", "finished", 2, ["finished"]]);
+    expect(run.visits.map((v) => v.steps.map((s) => s.act.action))).toEqual(Array(2).fill(["click", "click", "type", "click", "leave"]));
+    expect(run.visits[0]!.steps.map((s) => s.nothingHappened)).toEqual([true, false, false, false, false]);
+    expect(run.visits[0]!.steps[3]!.stoppedAt).toBe("Send message");
+    expect(run.visits[0]!.steps[0]!.point).toEqual([80, 195]);
+    expect(run.analysis!.findings.map((f) => [f.title, f.visitors])).toEqual([["Dead <button>", ["V01", "V02"]]]);
+    expect(db.score).toBeGreaterThan(0);
+    expect(new Set(db.images)).toEqual(new Set(["home-desktop.jpg", "home-phone.jpg", ...[1, 2].flatMap((v) => [0, 1, 2, 3, 4].map((s) => `V0${v}-0${s}.jpg`))]));
+    expect(web.to("/submitted")).toEqual([]);
+    // The books: 12 visitor calls, the profile and the report, at cost plus half.
+    expect(claude.requests.length).toBe(14);
+    expect(db.charged).toBe(14 * (1000 * 4 + 100 * 20) * 1.5);
+    expect([db.held, db.balance]).toEqual([0, 10_000_000 - db.charged]);
+    expect(run.spent).toBeCloseTo(db.charged / 1e6);
+    // Thinking goes back exactly as it came, and the conversation only grows.
+    const visits = claude.requests.map((r) => JSON.parse(r.body)).filter((b) => b.tools);
+    expect(visits.every((b) => b.messages.filter((m: Any) => m.role === "assistant").every((m: Any, n: number) => m.content[0].signature === `sig${n}`))).toBe(true);
+    expect(claude.requests[0]!.headers["anthropic-beta"]).toContain("server-side-fallback");
+    expect((await pdf(reportHtml(run, { pdf: true }))).subarray(0, 5).toString()).toBe("%PDF-");
+  });
+
+  test("waits for credit, then goes on", async () => {
+    const { db, worker } = await setUp({ balance: 0 }), w = worker();
+    await w.look();
+    await until(() => db.status === "paused");
+    expect(db.pause).toBe("credit");
+    db.balance = 10_000_000; db.command = "resume";
+    await w.idle();
+    expect(db.statuses).toEqual(["paused", "running", "finished"]);
+  });
+
+  test("stops at the limit and still writes the report", async () => {
+    const { db, worker } = await setUp({ visitors: 2, claude: { before: (r) => { const b = JSON.parse(r.body || "{}"); if (b.messages?.length > 10 && limit) db2.limit = db2.charged; return null; } } }), w = worker(), db2 = db;
+    let limit = true;
+    await w.look();
+    await until(() => db.status === "paused");
+    expect(db.pause).toBe("limit");
+    await until(() => db.done >= 1 || db.held === 0);
+    limit = false;
+    const finished = db.done;
+    db.command = "finish";
+    await w.idle();
+    expect(db.status).toBe(finished ? "finished" : "failed");
+    expect(db.held).toBe(0);
+  });
+
+  test("hands a test to the next runner", async () => {
+    const { db, worker, claude } = await setUp({ visitors: 2, claude: { before: (r) => { const b = JSON.parse(r.body || "{}"); return b.tools && JSON.stringify(b.system).includes(second) && hold ? { status: 200, body: "", wait: 60_000 } : null; } } });
+    let hold = true;
+    const second = db.run().visits[1]?.persona.name ?? (JSON.parse(db.body) as Run).visits[1]!.persona.name, w = worker();
+    await w.look();
+    await until(() => db.done === 1);
+    await w.stop();
+    expect([db.status, db.held]).toEqual(["queued", 0]);
+    hold = false;
+    const before = claude.requests.length, next = worker();
+    await next.look();
+    await next.idle();
+    expect([db.status, db.done, db.leases]).toEqual(["finished", 2, 2]);
+    expect(claude.requests.length - before).toBe(7); // the second visitor again, and the report
+  });
+
+  test("puts a long pause down", async () => {
+    const { db, worker } = await setUp({ balance: 0, pauseLimit: 300 }), w = worker();
+    await w.look();
+    await until(() => db.calls.includes("runs.letGo"));
+    expect([db.status, w.busy]).toEqual(["paused", 0]);
+  });
+
+  test("leaves a test another runner took", async () => {
+    const { db, worker } = await setUp(), w = worker();
+    await w.look();
+    await until(() => db.stage !== "");
+    db.lease = "someone else"; db.status = "running";
+    await w.idle();
+    expect(db.statuses).toEqual([]);
+  });
+
+  test("a refused key stops every visitor at once", async () => {
+    const { db, gateway, worker, claude } = await setUp({ visitors: 3 });
+    gateway.key = "bad-key";
+    const w = worker();
+    await w.look();
+    await w.idle();
+    expect([db.status, db.charged, db.held, claude.requests.length]).toEqual(["failed", 0, 0, 1]);
+    expect(db.run().failure).toContain("climbOS can’t reach Claude");
+  });
+});
+
+describe("gateway", () => {
+  const request = { model: "claude-opus-5-5", system: [], messages: [{ role: "user" as const, content: "Hello" }], tools: [], schema: { properties: { items: {} } }, effort: "low" as const, maxTokens: 1000 };
+  test("charges for an answer that broke off", async () => {
+    const part = 'event: x\ndata: {"type":"message_start","message":{"model":"claude-opus-5-5","usage":{"input_tokens":1000,"output_tokens":1}}}\n\nevent: x\ndata: {"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}\n\nevent: x\ndata: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"123456789"}}\n\n';
+    let broken = true;
+    const { db, gateway } = await setUp({ claude: { before: () => { if (!broken) return null; broken = false; return { type: "text/event-stream", body: part }; } } });
+    const { reader } = await send(gateway, request, { lease: "" }, null, new AbortController().signal);
+    expect(reader.finished).toBe(true);
+    expect(db.charged).toBe((1000 * 4 + 3 * 20) * 1.5 + (1000 * 4 + 100 * 20) * 1.5);
+    expect(db.held).toBe(0);
+  });
+  test("holds more than calls cost", () => {
+    const long = { ...request, messages: [{ role: "user" as const, content: "word ".repeat(10_000) }] };
+    expect(estimate(long)).toBeGreaterThan(12_500 * 4);
+    expect(estimate({ ...long, model: "claude-haiku-5-5", messages: [{ role: "user", content: "word ".repeat(100_000) }] })).toBeGreaterThan(125_000 * 0.1 * 5);
+  });
+  test("streams to the Mac app", async () => {
+    const { db, gateway } = await setUp(), s = await serve(gateway, null, "print", 0), base = `http://127.0.0.1:${(s.address() as Any).port}`;
+    open.push(s);
+    const post = (headers: Record<string, string>, body: unknown) => fetch(`${base}/v1/messages`, { method: "POST", headers, body: JSON.stringify(body) }), who = { authorization: "Bearer t", "x-climbos-team": "team" };
+    const answer = await post(who, request), words = await answer.text();
+    expect(answer.headers.get("content-type")).toBe("text/event-stream");
+    expect(words).toContain("message_stop");
+    expect(words.trim().split("\n").at(-1)).toBe(`data: {"type":"climbos_charge","charged":${db.charged},"total":${db.charged}}`);
+    expect((await post({}, request)).status).toBe(401);
+    expect((await post(who, { ...request, schema: null })).status).toBe(400);
+    expect((await post(who, { ...request, model: "gpt" })).status).toBe(503);
+    db.balance = 0;
+    const poor = await post(who, request);
+    expect([poor.status, ((await poor.json()) as Any).error.code]).toEqual([402, "credit"]);
+    const print = (secret: string) => fetch(`${base}/pdf`, { method: "POST", headers: { authorization: `Bearer ${secret}` }, body: "<h1>Hi</h1><script>document.body.remove()</script>" });
+    expect((await print("wrong")).status).toBe(401);
+    expect((await print("print")).headers.get("content-type")).toBe("application/pdf");
+  });
+});

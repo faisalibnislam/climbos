@@ -1,0 +1,34 @@
+// The functions the web server and the runners may call over /rpc. Nothing else is reachable from outside.
+import { internal as i } from "./convex/_generated/api";
+
+export const web = {
+  "auth.start": ["mutation", i.auth.start], "auth.checkEmail": ["mutation", i.auth.checkEmail], "auth.beginTotp": ["mutation", i.auth.beginTotp],
+  "auth.confirmTotp": ["mutation", i.auth.confirmTotp], "auth.checkSecond": ["mutation", i.auth.checkSecond], "auth.renewRecovery": ["mutation", i.auth.renewRecovery],
+  "auth.me": ["query", i.auth.me], "auth.seen": ["mutation", i.auth.seen], "auth.signOut": ["mutation", i.auth.signOut], "auth.sessions": ["query", i.auth.sessions],
+  "auth.endSession": ["mutation", i.auth.endSession], "auth.rename": ["mutation", i.auth.rename], "auth.chooseTeam": ["mutation", i.auth.chooseTeam], "auth.deleteAccount": ["mutation", i.auth.deleteAccount],
+  "teams.create": ["mutation", i.teams.create], "teams.get": ["query", i.teams.get], "teams.rename": ["mutation", i.teams.rename], "teams.setDefaults": ["mutation", i.teams.setDefaults],
+  "teams.invite": ["mutation", i.teams.invite], "teams.cancelInvite": ["mutation", i.teams.cancelInvite], "teams.answerInvite": ["mutation", i.teams.answerInvite],
+  "teams.setRole": ["mutation", i.teams.setRole], "teams.remove": ["mutation", i.teams.remove], "teams.handOver": ["mutation", i.teams.handOver], "teams.destroy": ["mutation", i.teams.destroy],
+  "teams.setCustomKey": ["mutation", i.teams.setCustomKey], "teams.setBranding": ["mutation", i.teams.setBranding], "teams.setLogo": ["mutation", i.teams.setLogo],
+  "teams.setDomain": ["mutation", i.teams.setDomain], "teams.markDomain": ["mutation", i.teams.markDomain], "teams.history": ["query", i.teams.history],
+  "credits.history": ["query", i.credits.history], "credits.balance": ["query", i.credits.balance], "credits.checkout": ["action", i.credits.checkout],
+  "runs.list": ["query", i.runs.list], "runs.get": ["query", i.runs.get], "runs.image": ["query", i.runs.image], "runs.create": ["mutation", i.runs.create], "runs.control": ["mutation", i.runs.control],
+  "runs.remove": ["mutation", i.runs.remove], "runs.save": ["mutation", i.runs.save], "runs.uploadUrl": ["mutation", i.runs.uploadUrl], "runs.addImage": ["mutation", i.runs.addImage],
+  "runs.sets": ["query", i.runs.sets], "runs.saveSet": ["mutation", i.runs.saveSet], "runs.changes": ["query", i.runs.changes],
+  "shares.create": ["mutation", i.shares.create], "shares.remove": ["mutation", i.shares.remove], "shares.of": ["query", i.shares.of], "shares.view": ["query", i.shares.view],
+  "shares.image": ["query", i.shares.image], "shares.brand": ["query", i.shares.brand], "shares.host": ["query", i.shares.host],
+  "keys.create": ["mutation", i.keys.create], "keys.remove": ["mutation", i.keys.remove], "keys.list": ["query", i.keys.list], "keys.touch": ["mutation", i.keys.touch], "keys.whoami": ["query", i.keys.whoami],
+  "keys.register": ["mutation", i.keys.register], "keys.client": ["query", i.keys.client], "keys.approve": ["mutation", i.keys.approve], "keys.exchange": ["mutation", i.keys.exchange], "keys.disconnect": ["mutation", i.keys.disconnect],
+  "hooks.add": ["mutation", i.hooks.add], "hooks.remove": ["mutation", i.hooks.remove], "hooks.list": ["query", i.hooks.list],
+  "admin.overview": ["query", i.admin.overview], "admin.search": ["query", i.admin.search], "admin.allowCustomKey": ["mutation", i.admin.allowCustomKey],
+  "admin.grant": ["mutation", i.admin.grant], "admin.suspend": ["mutation", i.admin.suspend], "admin.resetSecond": ["mutation", i.admin.resetSecond],
+} as const;
+
+export const runner = {
+  "runs.claim": ["mutation", i.runs.claim], "runs.beat": ["mutation", i.runs.beat], "runs.letGo": ["mutation", i.runs.letGo], "runs.save": ["mutation", i.runs.save],
+  "runs.uploadUrl": ["mutation", i.runs.uploadUrl], "runs.addImage": ["mutation", i.runs.addImage],
+  "credits.reserve": ["mutation", i.credits.reserve], "credits.settle": ["mutation", i.credits.settle],
+} as const;
+
+export type Web = typeof web;
+export type Runner = typeof runner;

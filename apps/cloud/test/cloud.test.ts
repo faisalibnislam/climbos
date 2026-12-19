@@ -1,0 +1,360 @@
+import { convexTest } from "convex-test";
+import { beforeEach, describe, expect, test, vi } from "vitest";
+import type { Id } from "../convex/_generated/dataModel";
+import { internal as i } from "../convex/_generated/api";
+import schema from "../convex/schema";
+import { b64url, base32, bytes, recoveryCode, signWebhook, totpAt, totpStep } from "../convex/lib";
+import { charge, cost, DOLLAR } from "../convex/money";
+
+const modules = import.meta.glob("../convex/**/*.ts");
+const SECRET = `whsec_${btoa("a secret of thirty-two bytes....")}`;
+let now = 1_800_000_000_000;
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(now);
+  Object.assign(process.env, {
+    MAIL: "off", SEAL_KEY: b64url(new Uint8Array(32).fill(7)), WEB_SECRET: "web", RUNNER_SECRET: "runner", STAFF_EMAILS: "boss@climbos.test",
+    POLAR_PRODUCTS: '{"5":"prod_5","10":"prod_10"}', POLAR_WEBHOOK_SECRET: SECRET,
+  });
+});
+const later = (ms: number) => vi.setSystemTime(Date.now() + ms);
+const start = () => convexTest(schema, modules);
+type T = ReturnType<typeof start>;
+const code = async (reply: Promise<unknown>) => reply.then(() => "ok", (e) => { const d = e.data; return (typeof d === "string" ? JSON.parse(d) : d)?.code ?? String(e); });
+
+/** Signs someone up through every step, the way the app does. */
+async function join(t: T, email: string, name = "Ann Lee") {
+  await t.mutation(i.auth.start, { email, ip: "1" });
+  const mail = await t.run(async (c) => (await c.db.query("outbox").collect()).filter((m) => m.to === email.toLowerCase()).at(-1)!);
+  const r = await t.mutation(i.auth.checkEmail, { email, code: mail.subject.slice(0, 6), ip: "1", client: "web", device: "Test" });
+  if (!r.ok) throw new Error(r.message);
+  if (r.stage !== "setup") return { token: r.token, secret: "", team: "" as Id<"teams">, recovery: [] as string[] };
+  const { secret } = await t.mutation(i.auth.beginTotp, { token: r.token });
+  const done = await t.mutation(i.auth.confirmTotp, { token: r.token, code: await totpAt(secret, Math.floor(Date.now() / 30_000)), name });
+  if (!done.ok) throw new Error(done.message);
+  const me = await t.query(i.auth.me, { token: r.token });
+  return { token: r.token, secret, team: me.team as Id<"teams">, recovery: done.recovery };
+}
+async function credit(t: T, team: Id<"teams">, dollars: number) {
+  const { post } = await import("../convex/credits");
+  await t.run(async (c) => { await post(c, { team, ref: `t:${Math.random()}`, kind: "grant", amount: dollars * DOLLAR, note: "test" }); });
+}
+const uuid = () => crypto.randomUUID();
+const runArgs = (token: string, team: Id<"teams"> | null, place: "cloud" | "mac" = "cloud") =>
+  ({ token, team, uuid: uuid(), body: "{}", host: "example.com", visitors: 2, limit: 20 * DOLLAR, date: Date.now(), source: place === "mac" ? "mac" as const : "web" as const, place });
+
+describe("codes and money", () => {
+  test("authenticator codes match RFC 6238", async () => {
+    const secret = base32(new TextEncoder().encode("12345678901234567890"));
+    expect(await totpAt(secret, 1)).toBe("287082");
+    expect(await totpAt(secret, Math.floor(1111111109 / 30))).toBe("081804");
+    expect(await totpAt(secret, Math.floor(20000000000 / 30))).toBe("353130");
+    expect(await totpStep(secret, "287082", 89_000)).toBe(1); // one step late is fine
+    expect(await totpStep(secret, "287082", 120_000)).toBeNull();
+    expect(await totpStep(secret, "287082", 59_000, 1)).toBeNull(); // used already
+  });
+  test("recovery codes and random bytes", () => {
+    expect(recoveryCode()).toMatch(/^[a-z2-9]{5}-[a-z2-9]{5}$/);
+    expect(bytes(16)).toHaveLength(16);
+  });
+  test("credit costs 50% more than Claude", () => {
+    expect(charge(DOLLAR)).toBe(1.5 * DOLLAR);
+    expect(cost("claude-opus-5-5", { input: 1_000_000, output: 100_000, cacheRead: 1_000_000, cacheWrite: 1_000_000 })).toBe((4 + 2 + 0.2 + 5) * DOLLAR);
+    expect(cost("claude-haiku-5-5", { input: 100_000, output: 1000, cacheRead: 0, cacheWrite: 0 })).toBe(10_500);
+    expect(cost("claude-haiku-5-5", { input: 100_001, output: 1000, cacheRead: 0, cacheWrite: 0 })).toBe(52_501); // long prompts cost 5 times as much
+    expect(cost("claude-opus-5", { input: 1_000_000, output: 0, cacheRead: 0, cacheWrite: 0 })).toBe(5 * DOLLAR);
+  });
+});
+
+describe("signing in", () => {
+  test("sign up, sign out, sign in again", async () => {
+    const t = start();
+    const a = await join(t, "Ann@Example.com");
+    expect(await t.query(i.auth.me, { token: a.token })).toMatchObject({ stage: "full", email: "ann@example.com", teams: [{ name: "Ann’s team", role: "owner" }] });
+    await t.mutation(i.auth.signOut, { token: a.token });
+    expect(await code(t.query(i.auth.me, { token: a.token }))).toBe("signed_out");
+    const b = await join(t, "ann@example.com");
+    expect(await t.query(i.auth.me, { token: b.token })).toMatchObject({ stage: "second" });
+    expect(await code(t.query(i.teams.get, { token: b.token, team: a.team }))).toBe("second_step");
+    const used = await totpAt(a.secret, Math.floor(Date.now() / 30_000));
+    expect((await t.mutation(i.auth.checkSecond, { token: b.token, code: used })).ok).toBe(false); // the sign-up used this code
+    later(30_000);
+    expect((await t.mutation(i.auth.checkSecond, { token: b.token, code: await totpAt(a.secret, Math.floor(Date.now() / 30_000)) })).ok).toBe(true);
+    expect(await t.query(i.auth.me, { token: b.token })).toMatchObject({ stage: "full" });
+  });
+  test("a half-finished session can't get in by starting over", async () => {
+    const t = start();
+    await join(t, "ann@example.com");
+    const b = await join(t, "ann@example.com");
+    expect(await code(t.mutation(i.auth.beginTotp, { token: b.token }))).toBe("second_step");
+    expect(await code(t.mutation(i.auth.confirmTotp, { token: b.token, code: "000000" }))).toBe("invalid");
+    expect(await code(t.mutation(i.auth.renewRecovery, { token: b.token }))).toBe("second_step");
+  });
+  test("five wrong email codes end the code", async () => {
+    const t = start();
+    await t.mutation(i.auth.start, { email: "x@example.com", ip: "1" });
+    const right = await t.run(async (c) => (await c.db.query("outbox").first())!.subject.slice(0, 6));
+    const wrong = right === "000000" ? "111111" : "000000";
+    const attempt = (c: string) => t.mutation(i.auth.checkEmail, { email: "x@example.com", code: c, ip: "1", client: "web", device: "" });
+    for (let n = 0; n < 5; n++) expect((await attempt(wrong)).ok).toBe(false);
+    expect((await attempt(right)).ok).toBe(false);
+  });
+  test("codes expire and are limited per address", async () => {
+    const t = start();
+    await t.mutation(i.auth.start, { email: "x@example.com", ip: "1" });
+    const right = await t.run(async (c) => (await c.db.query("outbox").first())!.subject.slice(0, 6));
+    later(11 * 60_000);
+    expect((await t.mutation(i.auth.checkEmail, { email: "x@example.com", code: right, ip: "1", client: "web", device: "" })).ok).toBe(false);
+    for (let n = 0; n < 4; n++) await t.mutation(i.auth.start, { email: "x@example.com", ip: "1" });
+    expect(await code(t.mutation(i.auth.start, { email: "x@example.com", ip: "1" }))).toBe("slow_down");
+  });
+  test("a recovery code works once", async () => {
+    const t = start();
+    const a = await join(t, "ann@example.com");
+    const b = await join(t, "ann@example.com");
+    expect(await t.mutation(i.auth.checkSecond, { token: b.token, code: a.recovery[0]!.toUpperCase() })).toMatchObject({ ok: true, recoveryLeft: 9 });
+    const c = await join(t, "ann@example.com");
+    expect((await t.mutation(i.auth.checkSecond, { token: c.token, code: a.recovery[0]! })).ok).toBe(false);
+  });
+  test("sensitive changes need a fresh code", async () => {
+    const t = start();
+    const a = await join(t, "ann@example.com");
+    later(11 * 60_000);
+    expect(await code(t.mutation(i.keys.create, { token: a.token, team: a.team, name: "k", scopes: ["runs:read"] }))).toBe("prove");
+    await t.mutation(i.auth.checkSecond, { token: a.token, code: await totpAt(a.secret, Math.floor(Date.now() / 30_000)) });
+    expect(await code(t.mutation(i.keys.create, { token: a.token, team: a.team, name: "k", scopes: ["runs:read"] }))).toBe("ok");
+  });
+});
+
+describe("teams", () => {
+  test("invite, join, roles, leave", async () => {
+    const t = start();
+    const a = await join(t, "ann@example.com"), b = await join(t, "bob@example.com", "Bob Ray");
+    expect(await code(t.query(i.teams.get, { token: b.token, team: a.team }))).toBe("not_found");
+    await t.mutation(i.teams.invite, { token: a.token, team: a.team, email: "bob@example.com", role: "member" });
+    const invite = (await t.query(i.auth.me, { token: b.token })).invites![0]!;
+    expect(await code(t.mutation(i.teams.answerInvite, { token: a.token, id: invite.id, accept: true }))).toBe("not_found"); // someone else's
+    await t.mutation(i.teams.answerInvite, { token: b.token, id: invite.id, accept: true });
+    const bob = (await t.query(i.teams.get, { token: b.token, team: a.team })).people.find((p) => p.you)!;
+    for (const change of [
+      () => t.mutation(i.teams.rename, { token: b.token, team: a.team, name: "Mine" }),
+      () => t.mutation(i.teams.invite, { token: b.token, team: a.team, email: "c@example.com", role: "admin" }),
+      () => t.mutation(i.teams.setRole, { token: b.token, team: a.team, user: bob.id, role: "admin" }),
+      () => t.mutation(i.keys.create, { token: b.token, team: a.team, name: "k", scopes: ["runs:read"] }),
+      () => t.mutation(i.teams.setCustomKey, { token: b.token, team: a.team, key: null }),
+      () => t.mutation(i.credits.buyer, { token: b.token, team: a.team }),
+      () => t.mutation(i.teams.destroy, { token: b.token, team: a.team }),
+    ]) expect(await code(change())).toBe("forbidden");
+    await t.mutation(i.teams.handOver, { token: a.token, team: a.team, user: bob.id });
+    expect(await t.query(i.teams.get, { token: a.token, team: a.team })).toMatchObject({ role: "admin" });
+    expect(await code(t.mutation(i.teams.remove, { token: a.token, team: a.team, user: bob.id }))).toBe("forbidden");
+    expect(await code(t.mutation(i.auth.deleteAccount, { token: b.token }))).toBe("owns_team");
+  });
+  test("a custom key needs climbOS staff's permission", async () => {
+    const t = start();
+    const a = await join(t, "ann@example.com"), boss = await join(t, "boss@climbos.test", "Boss");
+    const key = `sk-ant-${"x".repeat(40)}`;
+    expect(await code(t.mutation(i.teams.setCustomKey, { token: a.token, team: a.team, key }))).toBe("forbidden");
+    expect(await code(t.mutation(i.admin.allowCustomKey, { token: a.token, team: a.team, allowed: true }))).toBe("not_found");
+    await t.mutation(i.admin.allowCustomKey, { token: boss.token, team: a.team, allowed: true });
+    await t.mutation(i.teams.setCustomKey, { token: a.token, team: a.team, key });
+    expect(JSON.stringify(await t.query(i.teams.get, { token: a.token, team: a.team }))).not.toContain(key);
+    expect(JSON.stringify(await t.run((c) => c.db.query("teams").collect()))).not.toContain(key);
+    const r = runArgs(a.token, a.team, "mac");
+    await t.mutation(i.runs.create, r);
+    const hold = { by: { token: a.token, team: a.team }, run: r.uuid, model: "claude-opus-5-5", estimate: 1000, pastLimit: false };
+    expect(await t.mutation(i.credits.reserve, { ...hold, ref: "1" })).toEqual({ ok: true, key });
+    await t.mutation(i.credits.settle, { ref: "1", model: "claude-opus-5-5", usage: { input: 1000, output: 0, cacheRead: 0, cacheWrite: 0 } });
+    expect(await t.query(i.credits.balance, { token: a.token, team: a.team })).toEqual({ balance: 0, held: 0 });
+    await t.mutation(i.admin.allowCustomKey, { token: boss.token, team: a.team, allowed: false });
+    expect(await t.mutation(i.credits.reserve, { ...hold, ref: "2" })).toEqual({ ok: false, reason: "credit" }); // back to credits at once
+  });
+});
+
+describe("credit", () => {
+  const usage = { input: 100_000, output: 10_000, cacheRead: 0, cacheWrite: 0 }; // $0.60 on Opus, so $0.90 of credit
+  async function macRun(t: T, dollars: number, limit = 20 * DOLLAR) {
+    const a = await join(t, "ann@example.com");
+    if (dollars) await credit(t, a.team, dollars);
+    const r = { ...runArgs(a.token, a.team, "mac"), limit };
+    await t.mutation(i.runs.create, r);
+    const reserve = (ref: string, estimate = 600_000, pastLimit = false) =>
+      t.mutation(i.credits.reserve, { by: { token: a.token, team: a.team }, run: r.uuid, ref, model: "claude-opus-5-5", estimate, pastLimit });
+    return { a, r, reserve, balance: () => t.query(i.credits.balance, { token: a.token, team: a.team }) };
+  }
+  test("holds money, then charges the real cost once", async () => {
+    const t = start(), x = await macRun(t, 5);
+    expect(await x.reserve("1", 1_000_000)).toEqual({ ok: true, key: null });
+    expect(await x.balance()).toEqual({ balance: 5 * DOLLAR, held: 1.5 * DOLLAR });
+    await t.mutation(i.credits.settle, { ref: "1", model: "claude-opus-5-5", usage });
+    await t.mutation(i.credits.settle, { ref: "1", model: "claude-opus-5-5", usage });
+    expect(await x.balance()).toEqual({ balance: 4_100_000, held: 0 });
+    expect(await code(x.reserve("1"))).toBe("invalid"); // a ref is good for one call
+  });
+  test("no credit, no call", async () => {
+    const t = start(), x = await macRun(t, 0);
+    expect(await x.reserve("1", 1)).toEqual({ ok: false, reason: "credit" });
+  });
+  test("two calls can't spend the same dollar", async () => {
+    const t = start(), x = await macRun(t, 1);
+    const both = await Promise.all([x.reserve("1"), x.reserve("2")]);
+    expect(both.filter((r) => r.ok)).toHaveLength(1);
+  });
+  test("the test's own limit pauses it, and the report may pass it", async () => {
+    const t = start(), x = await macRun(t, 5, DOLLAR);
+    expect((await x.reserve("1")).ok).toBe(true);
+    await t.mutation(i.credits.settle, { ref: "1", model: "claude-opus-5-5", usage });
+    expect(await x.reserve("2")).toEqual({ ok: false, reason: "limit" });
+    expect((await x.reserve("3", 600_000, true)).ok).toBe(true);
+  });
+  test("a call that never came back frees its hold", async () => {
+    const t = start(), x = await macRun(t, 5);
+    await x.reserve("1");
+    later(36 * 60_000);
+    await t.mutation(i.credits.expireHolds, {});
+    expect(await x.balance()).toEqual({ balance: 5 * DOLLAR, held: 0 });
+  });
+  test("Polar orders and refunds", async () => {
+    const t = start(), a = await join(t, "ann@example.com");
+    const post = async (type: string, data: object, secret = SECRET) => {
+      const body = JSON.stringify({ type, data }), at = Math.floor(Date.now() / 1000);
+      return (await t.fetch("/polar", { method: "POST", body, headers: { "webhook-id": "e1", "webhook-timestamp": String(at), "webhook-signature": await signWebhook(secret, "e1", at, body) } })).status;
+    };
+    const order = { id: "o1", product_id: "prod_5", paid: true, net_amount: 500, refunded_amount: 0, metadata: { team: a.team } };
+    const balance = async () => (await t.query(i.credits.balance, { token: a.token, team: a.team })).balance;
+    expect(await post("order.paid", order, `whsec_${btoa("wrong")}`)).toBe(401);
+    expect(await balance()).toBe(0);
+    for (let n = 0; n < 3; n++) expect(await post("order.paid", order)).toBe(200);
+    expect(await balance()).toBe(5 * DOLLAR);
+    await post("order.refunded", { ...order, refunded_amount: 250 });
+    await post("order.refunded", { ...order, refunded_amount: 250 });
+    expect(await balance()).toBe(2.5 * DOLLAR);
+    await post("order.refunded", { ...order, refunded_amount: 500 });
+    expect(await balance()).toBe(0);
+    await post("order.paid", { ...order, id: "o2", product_id: "other" });
+    expect(await balance()).toBe(0);
+  });
+  test("the books add up", async () => {
+    const t = start(), x = await macRun(t, 5);
+    await x.reserve("1");
+    await t.mutation(i.credits.settle, { ref: "1", model: "claude-opus-5-5", usage });
+    await t.mutation(i.credits.check, { team: x.a.team, cursor: null, sum: 0, until: Date.now() });
+    expect((await t.run((c) => c.db.query("audit").collect())).filter((n) => n.what.startsWith("The balance"))).toEqual([]);
+  });
+});
+
+describe("tests in the cloud", () => {
+  test("one runner at a time, commands, finish", async () => {
+    const t = start(), a = await join(t, "ann@example.com");
+    expect(await code(t.mutation(i.runs.create, runArgs(a.token, a.team)))).toBe("credit");
+    await credit(t, a.team, 5);
+    const r = runArgs(a.token, a.team);
+    await t.mutation(i.runs.create, { ...r, key: "same" });
+    expect(await t.mutation(i.runs.create, { ...runArgs(a.token, a.team), key: "same" })).toMatchObject({ uuid: r.uuid });
+    const job = (await t.mutation(i.runs.claim, {}))!;
+    expect(job.uuid).toBe(r.uuid);
+    expect(await t.mutation(i.runs.claim, {})).toBeNull();
+    const by = { lease: job.lease };
+    expect(await code(t.mutation(i.runs.save, { uuid: r.uuid, by: { lease: "other" }, visits: [] }))).toBe("lost_lease");
+    await t.mutation(i.runs.control, { token: a.token, team: a.team, uuid: r.uuid, command: "pause" });
+    expect(await t.mutation(i.runs.beat, { uuid: r.uuid, lease: job.lease })).toMatchObject({ command: "pause" });
+    expect(await t.mutation(i.runs.beat, { uuid: r.uuid, lease: job.lease })).toMatchObject({ command: null });
+    await t.mutation(i.runs.save, { uuid: r.uuid, by, visits: [{ visit: "V01", body: "{}" }], done: 1 });
+    later(61_000); // the runner went silent
+    const second = (await t.mutation(i.runs.claim, {}))!;
+    expect(second.visits).toHaveLength(1);
+    expect(await code(t.mutation(i.runs.beat, { uuid: r.uuid, lease: job.lease }))).toBe("lost_lease");
+    await t.mutation(i.runs.save, { uuid: r.uuid, by: { lease: second.lease }, visits: [], status: "finished", score: 84, headline: "Good" });
+    expect(await t.query(i.runs.get, { token: a.token, team: a.team, uuid: r.uuid })).toMatchObject({ status: "finished", score: 84 });
+  });
+  test("a deleted test stops and shows up in sync", async () => {
+    const t = start(), a = await join(t, "ann@example.com");
+    await credit(t, a.team, 5);
+    const r = runArgs(a.token, a.team);
+    await t.mutation(i.runs.create, r);
+    const job = (await t.mutation(i.runs.claim, {}))!;
+    await t.mutation(i.runs.remove, { token: a.token, team: a.team, uuid: r.uuid });
+    expect(await t.mutation(i.runs.beat, { uuid: r.uuid, lease: job.lease })).toMatchObject({ command: "cancel" });
+    expect((await t.query(i.runs.changes, { token: a.token, team: a.team, since: 0 })).runs).toMatchObject([{ uuid: r.uuid, deleted: true }]);
+  });
+});
+
+describe("outsiders", () => {
+  test("another team can't read or change anything", async () => {
+    const t = start(), a = await join(t, "ann@example.com"), b = await join(t, "eve@example.com", "Eve");
+    await credit(t, a.team, 5);
+    const r = runArgs(a.token, a.team);
+    await t.mutation(i.runs.create, r);
+    const at = { token: b.token, team: a.team };
+    for (const reply of [
+      () => t.query(i.runs.list, at), () => t.query(i.runs.get, { ...at, uuid: r.uuid }), () => t.query(i.runs.get, { token: b.token, team: b.team, uuid: r.uuid }),
+      () => t.query(i.runs.image, { token: b.token, team: b.team, uuid: r.uuid, name: "V01-00.jpg" }), () => t.mutation(i.runs.control, { token: b.token, team: b.team, uuid: r.uuid, command: "cancel" }),
+      () => t.mutation(i.runs.remove, { token: b.token, team: b.team, uuid: r.uuid }), () => t.query(i.runs.changes, { ...at, since: 0 }), () => t.query(i.runs.sets, at),
+      () => t.mutation(i.runs.saveSet, { ...at, id: "x", name: "x", people: "[]", count: 0 }), () => t.query(i.credits.history, at), () => t.query(i.teams.history, at), () => t.query(i.keys.list, at), () => t.query(i.hooks.list, at),
+      () => t.mutation(i.shares.create, { token: b.token, team: b.team, uuid: r.uuid }), () => t.mutation(i.teams.setBranding, { ...at, on: true, company: "x", color: "#000000", website: "", footer: "" }),
+      () => t.query(i.admin.search, { token: b.token, text: "" }), () => t.query(i.admin.overview, { token: b.token }),
+    ]) expect(await code(reply())).toBe("not_found");
+    expect(await code(t.mutation(i.runs.create, { ...runArgs(b.token, b.team, "mac"), uuid: r.uuid }))).toBe("taken");
+  });
+  test("API keys keep to their permissions and team", async () => {
+    const t = start(), a = await join(t, "ann@example.com"), b = await join(t, "eve@example.com", "Eve");
+    const { key } = await t.mutation(i.keys.create, { token: a.token, team: a.team, name: "k", scopes: ["runs:read"] });
+    expect(await t.query(i.keys.whoami, { token: key })).toMatchObject({ team: a.team });
+    expect(await t.query(i.runs.list, { token: key, team: null })).toEqual([]);
+    expect(await code(t.mutation(i.runs.create, runArgs(key, null)))).toBe("forbidden");
+    expect(await code(t.query(i.runs.list, { token: key, team: b.team }))).toBe("not_found");
+    expect(await code(t.query(i.teams.get, { token: key, team: a.team }))).toBe("signed_out"); // account pages are for people
+    const { keys } = await t.query(i.keys.list, { token: a.token, team: a.team });
+    await t.mutation(i.keys.remove, { token: a.token, team: a.team, id: keys[0]!.id });
+    expect(await code(t.query(i.runs.list, { token: key, team: null }))).toBe("signed_out");
+  });
+  test("shared links: white label, own address only, revocable", async () => {
+    const t = start(), a = await join(t, "ann@example.com"), b = await join(t, "eve@example.com", "Eve");
+    const r = runArgs(a.token, a.team, "mac"), at = { token: a.token, team: a.team };
+    await t.mutation(i.runs.create, r);
+    await t.mutation(i.runs.save, { uuid: r.uuid, by: at, visits: [], status: "finished" });
+    const { share } = await t.mutation(i.shares.create, { ...at, uuid: r.uuid });
+    await t.mutation(i.teams.setBranding, { ...at, on: true, company: "Acme", color: "#112233", website: "", footer: "" });
+    const seen = await t.query(i.shares.view, { share, host: null });
+    expect(seen).toMatchObject({ brand: { company: "Acme" } });
+    expect(seen).not.toHaveProperty("charged");
+    await t.mutation(i.teams.setDomain, { token: b.token, team: b.team, host: "reports.eve.com" });
+    expect(await t.query(i.shares.host, { host: "reports.eve.com" })).toBe(false);
+    await t.mutation(i.teams.markDomain, { token: b.token, team: b.team, host: "reports.eve.com", verified: true });
+    expect(await t.query(i.shares.view, { share, host: "reports.eve.com" })).toBeNull();
+    expect(await code(t.mutation(i.teams.setDomain, { ...at, host: "reports.eve.com" }))).toBe("taken");
+    await t.mutation(i.shares.remove, { ...at, uuid: r.uuid });
+    expect(await t.query(i.shares.view, { share, host: null })).toBeNull();
+  });
+  test("connected apps: PKCE, rotation, reuse ends the connection", async () => {
+    const t = start(), a = await join(t, "ann@example.com");
+    const redirect = "http://127.0.0.1:5000/cb", verifier = b64url(bytes(32));
+    const challenge = b64url(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier))));
+    expect(await code(t.mutation(i.keys.register, { name: "x", redirects: ["http://evil.com/cb"], ip: "1" }))).toBe("invalid_redirect_uri");
+    expect(await code(t.mutation(i.keys.register, { name: "x", redirects: ["javascript:alert(1)"], ip: "1" }))).toBe("invalid_redirect_uri");
+    const { client } = await t.mutation(i.keys.register, { name: "Chat", redirects: ["http://127.0.0.1/cb"], ip: "1" });
+    const ask = { token: a.token, team: a.team, client, challenge, scopes: ["runs:read" as const] };
+    expect(await code(t.mutation(i.keys.approve, { ...ask, redirect: "https://evil.com/cb" }))).toBe("invalid_redirect_uri");
+    const { code: secret } = await t.mutation(i.keys.approve, { ...ask, redirect });
+    expect((await t.mutation(i.keys.exchange, { kind: "code", secret, client, redirect, verifier: "wrong" })).ok).toBe(false);
+    const { code: good } = await t.mutation(i.keys.approve, { ...ask, redirect });
+    const first = await t.mutation(i.keys.exchange, { kind: "code", secret: good, client, redirect, verifier });
+    if (!first.ok) throw new Error();
+    expect(await t.query(i.runs.list, { token: first.access, team: null })).toEqual([]);
+    const second = await t.mutation(i.keys.exchange, { kind: "refresh", secret: first.refresh, client });
+    if (!second.ok) throw new Error();
+    expect((await t.mutation(i.keys.exchange, { kind: "refresh", secret: first.refresh, client })).ok).toBe(false);
+    expect(await code(t.query(i.runs.list, { token: second.access, team: null }))).toBe("signed_out");
+  });
+  test("the service door", async () => {
+    const t = start();
+    const post = async (path: string, secret: string, body: object) => { const r = await t.fetch(path, { method: "POST", headers: { authorization: `Bearer ${secret}` }, body: JSON.stringify(body) }); return [r.status, (await r.json()).error?.code]; };
+    expect(await post("/rpc/web", "wrong", { fn: "auth.start", args: {} })).toEqual([401, "unauthorized"]);
+    expect(await post("/rpc/runner", "web", { fn: "runs.claim", args: {} })).toEqual([401, "unauthorized"]);
+    expect(await post("/rpc/web", "web", { fn: "runs.claim", args: {} })).toEqual([404, "unknown"]);
+    expect(await post("/rpc/web", "web", { fn: "constructor", args: {} })).toEqual([404, "unknown"]);
+    expect(await post("/rpc/web", "web", { fn: "auth.me", args: { token: "x" } })).toEqual([400, "signed_out"]);
+    expect(await post("/rpc/runner", "runner", { fn: "runs.claim", args: {} })).toEqual([200, undefined]);
+  });
+});

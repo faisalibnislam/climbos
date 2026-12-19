@@ -1,6 +1,19 @@
 import AppKit
 import WebKit
 
+/// A team's own name and look on its reports, instead of climbOS's.
+public struct Brand: Codable, Sendable, Equatable {
+    public var company: String
+    public var color: String
+    public var website: String
+    public var footer: String
+    /// The logo as a data: address, so the report stays one file.
+    public var logo: String?
+    public init(company: String, color: String, website: String = "", footer: String = "", logo: String? = nil) {
+        self.company = company; self.color = color; self.website = website; self.footer = footer; self.logo = logo
+    }
+}
+
 /// The report as one HTML file with everything inside it: no scripts, no links to outside files.
 public struct ReportHTML: Sendable {
     let run: Run
@@ -8,9 +21,13 @@ public struct ReportHTML: Sendable {
     let store: RunStore
     /// The PDF keeps each visit's steps as text. Pictures appear only beside findings, so it stays short enough to read.
     let forPDF: Bool
+    let brand: Brand?
+    /// Who the report says did the work. A branded report names neither climbOS nor Claude.
+    private var maker: String { brand?.company ?? "climbOS" }
+    private var ai: String { brand == nil ? "Claude" : "an AI model" }
 
-    public init(run: Run, previous: Run? = nil, store: RunStore, forPDF: Bool = false) {
-        self.run = run; self.previous = previous; self.store = store; self.forPDF = forPDF
+    public init(run: Run, previous: Run? = nil, store: RunStore, forPDF: Bool = false, brand: Brand? = nil) {
+        self.run = run; self.previous = previous; self.store = store; self.forPDF = forPDF; self.brand = brand
     }
 
     static func escape(_ s: String) -> String {
@@ -51,12 +68,13 @@ public struct ReportHTML: Sendable {
             return n.count <= 4 ? n.joined(separator: ", ") : n.prefix(3).joined(separator: ", ") + " and \(n.count - 3) more"
         }
 
+        if let brand { b += "<div class=brand>\(brand.logo.map { "<img alt=\"\(e(brand.company))\" src=\"\(e($0))\">" } ?? "<b>\(e(brand.company))</b>")</div>" }
         b += "<header><div><h1>\(e(run.site?.name ?? run.host))</h1><p class=muted>\(e(run.setup.url.absoluteString))<br>\(run.date.formatted(date: .long, time: .shortened)) · \(run.completed.count) simulated visitor\(run.completed.count == 1 ? "" : "s") · \(e(run.setup.mode.title))</p></div>"
         if let card { b += "<div class=\"grade g\(card.letter)\"><b>\(card.letter)</b><span>\(whole(card.overall)) of 100</span></div>" }
         b += "</header>"
         if run.setup.mode == .task { b += "<p><b>Task:</b> \(e(run.setup.task))</p>" }
         if let analysis { b += "<p class=lead>\(e(analysis.headline))</p><p>\(e(analysis.summary))</p>" }
-        b += "<p class=note>The visitors are simulations played by Claude. They are good at finding problems and poor at predicting how many real people will sign up or buy. Check important decisions with real people.</p>"
+        b += "<p class=note>The visitors are simulations played by \(ai). They are good at finding problems and poor at predicting how many real people will sign up or buy. Check important decisions with real people.</p>"
 
         if let card {
             section("Grades", "<table class=scores>" + card.scores.map {
@@ -112,7 +130,7 @@ public struct ReportHTML: Sendable {
                 let rows = GroupRow.rows(kind, run: run)
                 guard rows.count > 1 else { continue }
                 h += "<h3>\(e(kind.title))</h3>"
-                if kind.needsCaution { h += "<p class=muted>Read with care. Differences here can come from Claude’s assumptions about people.</p>" }
+                if kind.needsCaution { h += "<p class=muted>Read with care. Differences here can come from the AI’s assumptions about people.</p>" }
                 h += "<table><tr><th></th><th>Visitors</th><th>Understood</th><th>Left over a problem</th><th>Clarity</th><th>Ease</th><th>Trust</th></tr>"
                 h += rows.map { "<tr\($0.isSmall ? " class=small" : "")><td>\(e($0.name))</td><td>\($0.count)</td><td>\($0.understood)</td><td>\($0.friction)</td><td>\(one($0.clarity))</td><td>\(one($0.ease))</td><td>\(one($0.trust))</td></tr>" }.joined() + "</table>"
             }
@@ -128,14 +146,14 @@ public struct ReportHTML: Sendable {
                 h += "<p><b>Best:</b> \(e(i.best)) <b>Worst:</b> \(e(i.worst)) <b>Would change:</b> \(e(i.oneChange))</p>"
             }
             let steps = v.steps.map { s in
-                "<li>\(forPDF ? "" : picture(s, of: v, width: v.device == .phone ? 200 : 420))<div><b>\(e(Self.describe(s.act)))</b> “\(e(s.act.comment))”\(s.nothingHappened ? " <span class=muted>Nothing happened.</span>" : "")\(s.stoppedAt.map { " <span class=muted>climbOS stopped “\(e($0))” before it was sent.</span>" } ?? "")</div></li>"
+                "<li>\(forPDF ? "" : picture(s, of: v, width: v.device == .phone ? 200 : 420))<div><b>\(e(Self.describe(s.act)))</b> “\(e(s.act.comment))”\(s.nothingHappened ? " <span class=muted>Nothing happened.</span>" : "")\(s.stoppedAt.map { " <span class=muted>\(e(maker)) stopped “\(e($0))” before it was sent.</span>" } ?? "")</div></li>"
             }.joined()
             h += forPDF ? "<ol class=steps>\(steps)</ol>" : "<details><summary>\(v.steps.count) steps</summary><ol class=steps>\(steps)</ol></details>"
             return h + "</article>"
         }.joined())
 
         if let audit = run.audit {
-            var h = "<p>Measured by climbOS on \(audit.pages.count) pages, separately from the visitors."
+            var h = "<p>Measured by \(e(maker)) on \(audit.pages.count) pages, separately from the visitors."
             if let s = audit.score() { h += " Technical score: <b>\(whole(s)) of 100</b>." }
             h += "</p>"
             for area in CheckArea.allCases {
@@ -150,16 +168,21 @@ public struct ReportHTML: Sendable {
         }
         if let q = analysis?.checkWithPeople, !q.isEmpty { section("Ask real people", "<ul>" + q.map { "<li>\(e($0))</li>" }.joined() + "</ul>") }
 
-        var method = "<p>\(run.completed.count) of \(run.visits.count) visitors finished. Visitors were played by \(e(ClaudeModel.named(run.setup.visitorModel).title)); the analysis was written by \(e(ClaudeModel.named(run.setup.reportModel).title)). Pages ran in Safari’s engine. climbOS stopped every final button, so nothing was bought, sent or signed up for."
+        var method = "<p>\(run.completed.count) of \(run.visits.count) visitors finished. \(brand == nil ? "Visitors were played by \(e(ClaudeModel.named(run.setup.visitorModel).title)); the analysis was written by \(e(ClaudeModel.named(run.setup.reportModel).title))." : "AI models played the visitors and wrote the analysis.") Pages ran in Safari’s engine. \(e(maker)) stopped every final button, so nothing was bought, sent or signed up for."
         if run.setup.signedIn { method += " Visitors used the site signed in." }
-        method += " climbOS counted the numbers and worked out the grades. \(e(run.setup.chatApp ?? "Claude")) judged what visitors understood and wrote the findings.</p>"
+        method += " \(e(maker)) counted the numbers and worked out the grades. \(brand == nil ? e(run.setup.chatApp ?? "Claude") : "AI") judged what visitors understood and wrote the findings.</p>"
         section("How this was made", method)
-        b += "<footer>Made with climbOS · © \(Calendar.current.component(.year, from: run.date)) Space Cherries LLC. All rights reserved.</footer>"
+        if let brand {
+            let line = [brand.footer.isEmpty ? brand.company : brand.footer, brand.website].filter { !$0.isEmpty }.map(e).joined(separator: " · ")
+            b += "<footer>\(line)</footer>"
+        } else {
+            b += "<footer>Made with climbOS · © \(Calendar.current.component(.year, from: run.date)) Space Cherries LLC. All rights reserved.</footer>"
+        }
 
         return """
             <!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">\
             <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'">\
-            <title>\(e("climbOS report: " + (run.site?.name ?? run.host)))</title><style>\(Self.css)</style></head><body><main>\(b)</main></body></html>
+            <title>\(e(maker + " report: " + (run.site?.name ?? run.host)))</title><style>\(Self.css)\(brandCSS)</style></head><body><main>\(b)</main></body></html>
             """
     }
 
@@ -181,7 +204,12 @@ public struct ReportHTML: Sendable {
         }
     }
 
-    private static let css = """
+    /// The team's color on links and bars. Anything but a plain hex color is ignored.
+    private var brandCSS: String {
+        guard let color = brand?.color, color.wholeMatch(of: /#[0-9a-fA-F]{6}/) != nil else { return "" }
+        return ":root{--accent:\(color);--bar:\(color)}"
+    }
+    static let css = """
         :root{color-scheme:light dark;--text:#161815;--muted:#62635f;--line:#dededc;--fill:#f7f7f5;--bg:#fff;--accent:#4d6043;--bar:#94c256;--red:#a12f4b;--orange:#a3470b;--green:#4d6043}
         @media screen and (prefers-color-scheme:dark){:root{--text:#ecf0e8;--muted:#a0a59c;--line:#343831;--fill:#1c2019;--bg:#171a15;--accent:#b3e273;--bar:#a2d462;--red:#f19aac;--orange:#f5a66a;--green:#b3e273}}
         *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
@@ -198,7 +226,7 @@ public struct ReportHTML: Sendable {
         figure{margin:10px 0}figcaption{margin-top:6px}.shot{position:relative;display:inline-block;line-height:0;border:1px solid var(--line);border-radius:6px;overflow:hidden}.shot img{max-width:100%}
         .dot{position:absolute;width:18px;height:18px;margin:-9px 0 0 -9px;border-radius:50%;border:3px solid #e0302a;box-shadow:0 0 0 2px #fff}
         .steps{padding-left:22px}.steps li{margin:0 0 12px}.steps li div{margin-top:4px}summary{cursor:pointer;color:var(--accent)}.examples{margin:4px 0 0;padding-left:18px;color:var(--muted);font-size:12px}
-        footer{margin-top:40px;font-size:12px}
+        footer{margin-top:40px;font-size:12px}.brand{margin-bottom:28px;font-size:16px}.brand img{max-height:44px;max-width:220px;display:block}
         @media(max-width:600px){.facts{grid-template-columns:1fr 1fr}.scores td:last-child{display:none}header{flex-direction:column}}
         @media print{body{font-size:11px;-webkit-print-color-adjust:exact}main{max-width:none;padding:0}h1{font-size:22px}h2{font-size:15px}h3,article h3{font-size:12px}h2,h3{break-after:avoid}figure,tr,li{break-inside:avoid}.shot img{max-height:260px}.lead{font-size:13px}}
         """

@@ -1,0 +1,124 @@
+// Takes waiting tests from the cloud and plays them.
+import { CloudError } from "@climbos/cloud/client";
+import { completed, RunEngine, scorecard, Stopped, type Brain, type Progress, type Run, type Store, type Visit } from "@climbos/engine";
+import { auditor } from "./audit.ts";
+import { CloudBrowser, launch } from "./browser.ts";
+import { send, type Cloud, type Gateway } from "./gateway.ts";
+import type { Proxy, Reach } from "./net.ts";
+
+type Claimed = NonNullable<Awaited<ReturnType<typeof claim>>>;
+const claim = (c: Cloud) => c("runs.claim", {});
+const DOLLAR = 1_000_000, words: Record<Progress["stage"], string> = { checking: "Checking the site", understanding: "Reading the site", visiting: "Visitors are browsing", writing: "Writing the report" };
+
+/** Ten seconds without the cloud is a hiccup. Try again before giving a test up. */
+async function steady<T>(work: () => Promise<T>): Promise<T> {
+  for (let n = 0; ; n++) {
+    try { return await work(); }
+    catch (e) { if (n === 5 || (e instanceof CloudError && !["offline", "server"].includes(e.code))) throw e; await new Promise((go) => setTimeout(go, 500 * 2 ** n)); }
+  }
+}
+
+export class Worker {
+  private playing = new Map<string, { engine: RunEngine; lease: string; done: Promise<void> }>();
+  private stopping = false;
+  constructor(private o: { cloud: Cloud; gateway: Gateway; proxy: Proxy; reach?: Reach; atOnce: number; parallel: number; pauseLimit?: number; beat?: number }) {}
+
+  get busy() { return this.playing.size; }
+  /** Takes tests while there is room. Returns how many it took. */
+  async look(): Promise<number> {
+    let taken = 0;
+    while (!this.stopping && this.playing.size < this.o.atOnce) {
+      const next = await claim(this.o.cloud);
+      if (!next) break;
+      taken++;
+      this.start(next);
+    }
+    return taken;
+  }
+  idle = () => Promise.all([...this.playing.values()].map((p) => p.done));
+  /** Gives every test back, so another runner goes on from the visitors who finished. */
+  async stop() {
+    this.stopping = true;
+    await Promise.allSettled([...this.playing.entries()].map(async ([uuid, p]) => {
+      const paused = p.engine.pause !== null;
+      p.engine.abandon();
+      await p.done;
+      await steady(() => this.o.cloud("runs.letGo", { uuid, lease: p.lease, paused }));
+    }));
+  }
+
+  private start(c: Claimed) {
+    const { cloud, gateway, proxy, reach, parallel } = this.o, by = { lease: c.lease }, uuid = c.uuid;
+    let browser: ReturnType<typeof launch> | null = null;
+    const engineOf = () => (browser ??= launch(proxy));
+    const run = { ...(JSON.parse(c.body) as Run) };
+    run.visits = c.visits.map((v) => JSON.parse(v.body) as Visit).sort((a, b) => (a.id < b.id ? -1 : 1));
+    if (!run.visits.length) run.visits = (JSON.parse(c.body) as Run).visits;
+    run.setup.parallelVisitors = Math.min(run.setup.parallelVisitors, parallel);
+
+    const brain: Brain = {
+      send: async (r, signal) => {
+        const { reader, charge } = await send(gateway, r, by, uuid, signal);
+        return { ...reader.reply, ...(charge ? { cost: charge.charged / DOLLAR } : {}) };
+      },
+    };
+    const store: Store = {
+      run: async (r, pause, progress) => {
+        const { visits: _, ...rest } = r, full = engine.run, card = r.analysis ? scorecard(full) : null;
+        await steady(() => cloud("runs.save", {
+          uuid, by, body: JSON.stringify({ ...rest, visits: [] }), status: r.status === "running" && pause ? "paused" : r.status, pause,
+          stage: progress ? (progress.detail ?? words[progress.stage]) : "", done: completed(full).length, visits: [],
+          ...(card ? { score: card.overall } : {}), ...(r.analysis ? { headline: r.analysis.headline } : r.failure ? { headline: r.failure } : {}),
+        }));
+      },
+      visit: async (v) => { await steady(() => cloud("runs.save", { uuid, by, done: completed(engine.run).length, visits: [{ visit: v.id, body: JSON.stringify(v) }] })); },
+      image: async (name, jpeg) => {
+        await steady(async () => {
+          const url = await cloud("runs.uploadUrl", { uuid, by });
+          const sent = await fetch(url, { method: "POST", headers: { "content-type": "image/jpeg" }, body: Buffer.from(jpeg), signal: AbortSignal.timeout(30_000) }).catch(() => null);
+          if (!sent?.ok) throw new CloudError("offline", "A picture couldn’t be stored.");
+          await cloud("runs.addImage", { uuid, by, name, file: ((await sent.json()) as { storageId: string }).storageId as never });
+        });
+      },
+    };
+    const engine = new RunEngine(run, {
+      brain, store, previous: c.previous ? (JSON.parse(c.previous.body) as Run) : undefined,
+      audit: async (url, progress, signal) => await auditor(await engineOf(), proxy, reach)(url, progress, signal),
+      browsers: async (device, need, signal) => await CloudBrowser.open(await engineOf(), device, need, proxy, signal),
+    });
+
+    const obey = (command: string | null | undefined) => {
+      if (command === "pause") engine.stopForOwner();
+      else if (command === "resume") engine.resume();
+      else if (command === "finish") engine.finishNow();
+      else if (command === "cancel") engine.cancel();
+    };
+    obey(c.command);
+    let pausedAt: number | null = null, lost = 0, beating = false;
+    const beat = setInterval(() => {
+      if (beating) return;
+      beating = true;
+      void cloud("runs.beat", { uuid, lease: c.lease }).then(async (b) => {
+        lost = 0;
+        obey(b.command);
+        pausedAt = engine.pause ? (pausedAt ?? Date.now()) : null;
+        if (pausedAt && Date.now() - pausedAt > (this.o.pauseLimit ?? 30 * 60_000)) {
+          // Nobody has answered for a while. The test waits in the cloud instead of taking a place here.
+          engine.abandon();
+          await this.playing.get(uuid)?.done;
+          await cloud("runs.letGo", { uuid, lease: c.lease, paused: true });
+        }
+      }).catch((e: unknown) => {
+        // Another runner has it, or this one has been cut off long enough that another will.
+        if ((e instanceof CloudError && e.code === "lost_lease") || ++lost >= 10) engine.abandon();
+      }).finally(() => { beating = false; });
+    }, this.o.beat ?? 5000);
+
+    const done = engine.play().then(() => {}, (e: unknown) => { if (!(e instanceof Stopped)) console.error("run", uuid, e instanceof Error ? e.message : e); }).finally(async () => {
+      clearInterval(beat);
+      this.playing.delete(uuid);
+      await browser?.then((b) => b.close()).catch(() => {});
+    });
+    this.playing.set(uuid, { engine, lease: c.lease, done });
+  }
+}

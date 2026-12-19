@@ -1,0 +1,114 @@
+// A test as both apps store it. The shapes match what Swift's JSONEncoder writes in ClimbOSKit, so a run moves between them unchanged.
+import shared from "../shared/engine.json" with { type: "json" };
+
+export type Device = "desktop" | "phone";
+export type English = "native" | "fluent" | "intermediate" | "basic";
+export type Income = "low" | "middle" | "high";
+export type Need = "none" | "lowVision" | "colorBlind" | "dyslexia" | "limitedMobility" | "keyboardOnly";
+export type Mode = "blind" | "motivation" | "task";
+export type Devices = "mixed" | "desktop" | "phone";
+export type Mood = "delighted" | "interested" | "neutral" | "confused" | "frustrated" | "suspicious" | "bored";
+export type Action = "click" | "hover" | "type" | "choose" | "scroll_down" | "scroll_up" | "back" | "tab" | "enter" | "escape" | "wait" | "leave";
+export type Leave = "not_leaving" | "satisfied" | "task_done" | "not_for_me" | "confused" | "lost_trust" | "too_expensive" | "bored" | "frustrated" | "too_slow" | "broken" | "bot_check" | "ran_out_of_patience";
+export type Intent = "act_now" | "maybe_later" | "unlikely" | "no";
+export type TaskOutcome = "not_applicable" | "completed" | "partly" | "gave_up";
+export type CheckArea = "speed" | "accessibility" | "links" | "mobile" | "search" | "security";
+export type CheckResult = "pass" | "warning" | "fail" | "notChecked";
+export type Severity = "critical" | "high" | "medium" | "low";
+export type FindingArea = "clarity" | "navigation" | "trust" | "content" | "forms" | "pricing" | "accessibility" | "performance" | "visual";
+export type Effort = "small" | "medium" | "large";
+export type RunStatus = "running" | "finished" | "interrupted" | "failed";
+
+/** Traits from 0 to 100. */
+export const TRAITS = ["techSkill", "patience", "priceSensitivity", "trustThreshold", "curiosity", "attention", "riskTolerance", "impulsiveness", "reading", "frustrationTolerance"] as const;
+export type Trait = (typeof TRAITS)[number];
+export type Persona = {
+  id: string; name: string; age: number; gender: string; country: string; language: string; english: English; occupation: string; income: Income; temperament: string; device: Device; need: Need;
+} & Record<Trait, number>;
+
+export type Setup = {
+  url: string; mode: Mode; task: string; devices: Devices; personas: Persona[]; signedIn: boolean;
+  /** Dollars. */
+  spendLimit: number; visitorModel: string; reportModel: string; parallelVisitors: number;
+};
+export type Act = { comment: string; mood: Mood; issue: string; action: Action; target: string; x: number; y: number; text: string; count: number; leave_reason: Leave };
+export type Step = {
+  index: number; url: string; pageTitle: string; act: Act; screenshot: string; point?: [number, number]; nothingHappened: boolean; stoppedAt?: string; loadSeconds?: number;
+};
+export type Interview = {
+  purpose: string; could_do: string[]; clarity: number; ease: number; trust: number; would_return: number; intent: Intent; task_outcome: TaskOutcome;
+  best: string; worst: string; trust_reason: string; confusing_words: string[]; one_change: string;
+};
+type None = Record<string, never>;
+export type VisitStatus = { waiting: None } | { browsing: None } | { interview: None } | { finished: None } | { stopped: None } | { failed: { _0: string } };
+export type Visit = { id: string; persona: Persona; device: Device; situation: string; status: VisitStatus; steps: Step[]; leaveReason: Leave; interview?: Interview; patienceLeft: number };
+
+export type Site = { name: string; purpose: string; audience: string; features: { name: string; primary: boolean }[] };
+export type Check = { id: string; area: CheckArea; title: string; result: CheckResult; detail: string; examples: string[]; weight: number };
+export type AuditPage = { url: string; title: string; text: string; loadSeconds: number };
+export type Audit = { pages: AuditPage[]; checks: Check[] };
+export type Finding = {
+  id: string; title: string; area: FindingArea; severity: Severity; detail: string; recommendation: string; effort: Effort; visitors: string[]; evidence: { visitor: string; step: number }[];
+};
+export type Analysis = {
+  headline: string; summary: string; understood: string[]; features: { name: string; primary: boolean; visitors: string[] }[]; findings: Finding[];
+  strengths: { title: string; detail: string; visitors: string[] }[]; groupNotes: string[]; earlier: { title: string; stillPresent: boolean }[]; checkWithPeople: string[];
+};
+export type Run = {
+  id: string; date: string; setup: Setup; status: RunStatus; failure?: string; site?: Site; audit?: Audit; visits: Visit[]; analysis?: Analysis; previousRun?: string;
+  /** Dollars this test cost whoever pays for it: Anthropic's price on an own key, credit otherwise. */
+  spent: number;
+};
+
+export const personas = shared.personas as Persona[];
+export const text = shared;
+
+type Title = { id: string; title: string };
+export const title = (kind: keyof typeof shared.titles, id: string) => (shared.titles[kind] as Title[]).find((t) => t.id === id)?.title ?? id;
+export const ids = <T extends string>(kind: keyof typeof shared.titles) => (shared.titles[kind] as Title[]).map((t) => t.id as T);
+
+export const viewport = (d: Device) => (d === "desktop" ? { width: 1280, height: 800 } : { width: 390, height: 844 });
+/** Pixels per point in the pictures Claude sees. Phone pages need more to stay readable. */
+export const imageScale = (d: Device) => (d === "desktop" ? 1 : 1.5);
+
+export const ageBand = (p: Persona) => (p.age < 30 ? "18–29" : p.age < 45 ? "30–44" : p.age < 60 ? "45–59" : "60+");
+const band = (v: number) => (v < 40 ? "Low" : v < 70 ? "Medium" : "High");
+export const skillBand = (p: Persona) => band(p.techSkill);
+export const patienceBand = (p: Persona) => band(p.patience);
+export const about = (p: Persona) => `${p.age}, ${p.occupation}, ${p.country}`;
+
+const FRICTION: Leave[] = ["confused", "frustrated", "too_slow", "broken", "ran_out_of_patience"];
+/** Left because the site was hard to use, as opposed to simply not wanting it. */
+export const isFriction = (l: Leave) => FRICTION.includes(l);
+
+export const is = (s: VisitStatus, kind: "waiting" | "browsing" | "interview" | "finished" | "stopped" | "failed") => kind in s;
+export const isComplete = (v: Visit) => "finished" in v.status && v.interview != null;
+export const completed = (r: Run) => r.visits.filter(isComplete);
+export const hostOf = (url: string) => new URL(url).hostname.replace(/^www\./, "");
+export const pagesSeen = (v: Visit) => new Set(v.steps.map((s) => s.url.split("#")[0])).size;
+
+export const deviceFor = (s: Setup, p: Persona): Device => (s.devices === "mixed" ? p.device : s.devices);
+export const newVisit = (id: string, persona: Persona, device: Device): Visit => ({ id, persona, device, situation: "", status: { waiting: {} }, steps: [], leaveReason: "not_leaving", patienceLeft: 100 });
+export function newRun(id: string, setup: Setup, date = new Date()): Run {
+  return {
+    id, date: date.toISOString().replace(/\.\d+Z$/, "Z"), setup, status: "running", spent: 0,
+    visits: setup.personas.map((p, n) => newVisit(`V${String(n + 1).padStart(2, "0")}`, p, deviceFor(setup, p))),
+  };
+}
+
+/** Turns what someone typed into a web address. Plain host names get https, or http on this computer. */
+export function webAddress(typed: string): string | null {
+  const t = typed.trim();
+  if (!t || t.includes(" ")) return null;
+  const lower = t.toLowerCase(), local = ["localhost", "127.0.0.1", "[::1]"].some((h) => lower.startsWith(h));
+  const full = /^https?:\/\//.test(lower) ? t : (local ? "http://" : "https://") + t;
+  try {
+    const u = new URL(full), host = u.hostname;
+    return (u.protocol === "http:" || u.protocol === "https:") && !u.username && (host.includes(".") || host === "localhost" || host.includes(":")) ? full : null;
+  } catch { return null; }
+}
+/** Addresses only the person's own computer can reach. The runner's proxy makes the real check, on the resolved address. */
+export function isPrivate(url: string) {
+  const h = new URL(url).hostname.toLowerCase().replace(/\.$/, "");
+  return h === "localhost" || /\.(localhost|local|internal|home|lan|test)$/.test(h) || h.startsWith("[") || /^(0|10|127|169\.254|192\.168|172\.(1[6-9]|2\d|3[01]))\./.test(h);
+}
