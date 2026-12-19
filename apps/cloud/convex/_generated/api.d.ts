@@ -18,6 +18,7 @@ import type * as http from "../http.js";
 import type * as keys from "../keys.js";
 import type * as lib from "../lib.js";
 import type * as mail from "../mail.js";
+import type * as models from "../models.js";
 import type * as money from "../money.js";
 import type * as runs from "../runs.js";
 import type * as shares from "../shares.js";
@@ -41,6 +42,7 @@ declare const fullApi: ApiFromModules<{
   keys: typeof keys;
   lib: typeof lib;
   mail: typeof mail;
+  models: typeof models;
   money: typeof money;
   runs: typeof runs;
   shares: typeof shares;

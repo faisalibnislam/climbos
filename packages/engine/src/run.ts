@@ -101,7 +101,7 @@ export class RunEngine {
       void this.queue(() => this.tools.store.image("home-desktop.jpg", found.homeDesktop));
       void this.queue(() => this.tools.store.image("home-phone.jpg", found.homePhone));
       await this.at({ stage: "understanding" });
-      const analyst = new Analyst(this.brain, run.setup.reportModel, signal), site = await analyst.profile(found.audit, found.homeDesktop, found.homePhone);
+      const analyst = new Analyst(this.brain, run.setup.prepareModel ?? run.setup.reportModel, signal), site = await analyst.profile(found.audit, found.homeDesktop, found.homePhone);
       if (run.setup.mode === "motivation") {
         const reasons = await analyst.situations(run.visits, site);
         for (const v of run.visits) { v.situation = reasons.get(v.id) ?? "A link to this website caught your eye while you were online."; this.keep(v); }

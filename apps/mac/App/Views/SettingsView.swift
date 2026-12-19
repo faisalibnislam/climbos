@@ -2,13 +2,13 @@ import ClimbOSKit
 import SwiftUI
 
 enum SettingsCategory: String, CaseIterable, Identifiable {
-    case account, team, testing, chatApps, signIns, storage
+    case account, team, testing, chatApps, signIns, storage, admin
     var id: Self { self }
     var title: String {
-        switch self { case .account: "Account"; case .team: "Team"; case .testing: "Testing"; case .chatApps: "Chat apps"; case .signIns: "Sign-ins"; case .storage: "Sync and storage" }
+        switch self { case .account: "Account"; case .team: "Team"; case .testing: "Testing"; case .chatApps: "Chat apps"; case .signIns: "Sign-ins"; case .storage: "Sync and storage"; case .admin: "Admin" }
     }
     var icon: IconName {
-        switch self { case .account: .user; case .team: .users; case .testing: .gear; case .chatApps: .message; case .signIns: .lock; case .storage: .arrowsRotate }
+        switch self { case .account: .user; case .team: .users; case .testing: .gear; case .chatApps: .message; case .signIns: .lock; case .storage: .arrowsRotate; case .admin: .key }
     }
     /// What search looks through.
     var terms: [String] {
@@ -19,6 +19,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
         case .chatApps: ["ChatGPT", "Claude Desktop", "MCP server", "Plan", "Connect"]
         case .signIns: ["Saved sign-ins", "Website login", "Remove"]
         case .storage: ["Reports folder", "Finder", "Disk space", "Screenshots", "Offline"]
+        case .admin: ["Models", "Opus", "Sonnet", "Haiku", "Fable", "Prices", "Own API key", "Accounts", "Teams"]
         }
     }
     func matches(_ q: String) -> Bool { q.isEmpty || ([title] + terms).contains { $0.localizedCaseInsensitiveContains(q) } }
@@ -30,7 +31,7 @@ struct SettingsView: View {
     @State private var search = ""
     @FocusState private var searching: Bool
 
-    private var shown: [SettingsCategory] { SettingsCategory.allCases.filter { $0.matches(search.trimmingCharacters(in: .whitespaces)) } }
+    private var shown: [SettingsCategory] { SettingsCategory.allCases.filter { ($0 != .admin || model.account.person?.staff == true) && $0.matches(search.trimmingCharacters(in: .whitespaces)) } }
 
     var body: some View {
         HStack(spacing: 0) {
@@ -62,6 +63,7 @@ struct SettingsView: View {
                         case .testing: TestingSettings()
                         case .signIns: SignInSettings()
                         case .storage: StorageSettings()
+                        case .admin: AdminSettings()
                         } }
                     }
                     .padding(Metrics.gutter)
@@ -78,7 +80,7 @@ struct SettingsView: View {
         .background(TransparentTitleBar())
         .containerBackground(Theme.shell, for: .window)
         .tint(Theme.leaf)
-        .frame(width: 780, height: 540)
+        .frame(width: 780).frame(minHeight: 540, idealHeight: 620)
         .onChange(of: search) { if let first = shown.first, !shown.contains(category) { category = first } }
     }
 }
@@ -197,16 +199,6 @@ private struct TestingSettings: View {
             let d = team.defaults
             if !team.manages { Text("Owners and admins can change these.").font(.ui).foregroundStyle(Theme.fg2) }
             Group {
-                if team.models == true {
-                    FormCard(title: "Models", note: "Cheaper models notice less. If Opus or Sonnet declines a page for safety reasons, Anthropic may pass that request to another Claude model.") {
-                        FormRow(title: "Visitors") {
-                            ClimbSelect(label: "Visitors", selection: value(\.visitorModel, d), options: ClaudeModel.all.map(\.id), title: { id in
-                                "\(ClaudeModel.named(id).title), \(NewTestView.dollars(TestSetup.estimate(visitors: 10, visitorModel: id, reportModel: d.reportModel) * model.account.share)) for 10"
-                            }, width: 280)
-                        }
-                        FormRow(title: "Report") { ClimbSelect(label: "Report", selection: value(\.reportModel, d), options: ClaudeModel.all.map(\.id), title: { ClaudeModel.named($0).title }, width: 280) }
-                    }
-                }
                 FormCard(title: "Visitors", note: "More at once is faster, but uses more memory.") {
                     FormRow(title: "Number of visitors") {
                         ClimbSelect(label: "Number of visitors", selection: value(\.visitorCount, d), options: Array(Set([5, 10, 25, 50, d.visitorCount])).sorted(), title: { "\($0)" }, width: 110)
@@ -224,8 +216,13 @@ private struct TestingSettings: View {
                 }
             }
             .disabled(!team.manages)
+            if team.models {
+                ModelJobs(use: team.use, share: model.account.share, note: team.ownModels ? "Your team’s own choice." : "climbOS’s choice. Change one to make your own.") { new in choose(new) }.disabled(!team.manages)
+                if team.ownModels, team.manages { Button("Use climbOS’s choice") { choose(nil) }.buttonStyle(.climbLink) }
+            }
         }
     }
+    private func choose(_ use: ModelUse?) { Task { do { try await model.account.setModels(use) } catch { model.problem = error.localizedDescription } } }
 }
 
 private struct SignInSettings: View {

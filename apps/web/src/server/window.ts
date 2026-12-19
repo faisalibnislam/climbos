@@ -29,7 +29,7 @@ async function ask<T>(token: string, body: Record<string, unknown>): Promise<T> 
 export async function openWindow(token: string, team: Team, address: string) {
   const url = webAddress(address);
   if (!url) throw new CloudError("invalid", "That isn’t a web address.");
-  if (isPrivate(url)) throw new CloudError("invalid", "That address is only reachable from your own computer or network. Test it with climbOS for Mac.");
+  if (isPrivate(url)) throw new CloudError("invalid", "That address is only reachable from your own computer or network. climbOS can only test websites that are open to the internet.");
   await cloud("teams.get", { token, team });
   return { ...(await ask<{ id: string }>(token, { do: "open", url })), host: hostOf(url) };
 }

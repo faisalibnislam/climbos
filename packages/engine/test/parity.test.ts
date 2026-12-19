@@ -29,7 +29,11 @@ group("visitors", () => {
 group("numbers", () => {
   test("costs", () => {
     for (const c of x.cost) expect(E.dollars(c.model, c)).toBeCloseTo(c.dollars, 8);
-    for (const c of x.estimate) expect(E.estimate(10, c.model, "claude-opus-5-5")).toBeCloseTo(c.ten, 8);
+    for (const c of x.estimate) {
+      const use = { people: c.model, prepare: "claude-sonnet-5-5", visitors: c.model, report: "claude-opus-5-5" };
+      expect(E.estimate(use, 10)).toBeCloseTo(c.ten, 8);
+      expect(E.estimateJob("people", use, 10)).toBeCloseTo(c.people, 8);
+    }
   });
   test("grades", () => { near(E.scorecard(run), x.score); expect(E.technical(run.audit!)).toBeCloseTo(x.technical, 8); });
   test("counts", () => { const { leaveReasons: _, ...s } = E.stats(run); near(s, x.stats); });

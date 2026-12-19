@@ -16,7 +16,7 @@ export function NewTest() {
   const set = (part: Partial<Draft>) => { draft.now = { ...draft.now, ...part }; setD(draft.now); setError(null); };
   const people = sets.find((s) => s.id === d.set) ?? sets[0]!, most = people.people.length, own = Boolean(t?.customKey.tail);
   const count = Math.min(d.count ?? t?.defaults.visitorCount ?? 10, most), limit = d.limit ?? (t ? t.defaults.spendLimit / DOLLAR : 20);
-  const cost = t ? estimate(count, t.defaults.visitorModel, t.defaults.reportModel) * (own ? 1 : 1.5) : null;
+  const cost = t ? estimate(t.use, count) * (own ? 1 : 1.5) : null;
   const url = webAddress(d.address), local = url !== null && isPrivate(url), broke = credit !== undefined && !own && credit.balance <= 0;
   const host = url ? hostOf(url) : "", { data: kept } = useData("signIns.list", { team }), saved = Boolean(kept?.some((k) => k.host === host)), needs = d.signedIn && !saved, [signing, setSigning] = useState(false);
   const start = () => act(async () => {
@@ -37,7 +37,7 @@ export function NewTest() {
           <section className="flex flex-col gap-2">
             <h2 className="text-section-title">Website</h2>
             <Field focus={!d.address} label="Website" inputMode="url" placeholder="example.com" height="h-10" value={d.address} onChange={(address) => set({ address })} autoCapitalize="none" spellCheck={false} />
-            {local ? <p className="text-meta text-amber">That address is only reachable from your own computer or network. Test it with climbOS for Mac.</p> : <p className="text-meta text-fg-2">Test websites that are yours or that you have permission to test.</p>}
+            {local ? <p className="text-meta text-amber">That address is only reachable from your own computer or network. climbOS can only test websites that are open to the internet.</p> : <p className="text-meta text-fg-2">Test websites that are yours or that you have permission to test.</p>}
           </section>
           <Card title="What visitors are told">
             <Pad className="flex flex-col gap-3">
@@ -54,7 +54,7 @@ export function NewTest() {
             <Row title="Visit while signed in"><Switch label="Visit while signed in" on={d.signedIn} onChange={(signedIn) => set({ signedIn })} /></Row>
             {d.signedIn && (url && !local ? <Row title={host}><span className="text-fg-2">{saved ? "Sign-in saved" : "Not signed in"}</span><Button onClick={() => setSigning(true)}>{saved ? "Sign in again…" : "Sign in…"}</Button></Row> : <Row title={<span className="text-fg-2">Enter the website first.</span>} />)}
           </Card>
-          <Card title="Cost" note={t && <>{own ? "Anthropic charges your own API key." : "Tests use your team’s credit. You pay for what the test used, not the estimate."}{t.models && <> Visitors play on {model(t.defaults.visitorModel).title}; change that in <Link href="/app/settings/testing" className={textLink}>Settings</Link>.</>}</>}>
+          <Card title="Cost" note={t && <>{own ? "Anthropic charges your own API key." : "Tests use your team’s credit. You pay for what the test used, not the estimate."}{t.models && <> Visitors play on {model(t.use.visitors).title}; change that in <Link href="/app/settings/testing" className={textLink}>Settings</Link>.</>}</>}>
             <Row title="Estimate"><span className="tabular-nums text-fg-2">{cost === null ? "…" : about(cost)}</span></Row>
             <Row title="Pause and ask at"><NumberField label="Pause and ask at" prefix="$" min={1} max={500} value={limit} onChange={(n) => set({ limit: n })} /></Row>
           </Card>

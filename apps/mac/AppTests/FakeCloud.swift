@@ -7,7 +7,7 @@ import Synchronization
 final class FakeCloud: Sendable {
     struct Stored { var summary: CloudRun; var body: String; var visits: [String: String] = [:]; var images: Set<String> = [] }
     struct State {
-        var offline = false, signedOut = false
+        var offline = false, signedOut = false, proved = false, use = ModelUse()
         var team = FakeCloud.team()
         var runs: [String: Stored] = [:]
         var sets: [String: CloudSet] = [:]
@@ -28,9 +28,9 @@ final class FakeCloud: Sendable {
 
     static func team(balance: Double = 12_500_000) -> Team {
         Team(id: "team1", name: "Tidy Studio", role: "owner", balance: balance,
-             defaults: TeamDefaults(visitorModel: ClaudeModel.opus.id, reportModel: ClaudeModel.opus.id, spendLimit: 20_000_000, visitorCount: 10, parallel: 3))
+             defaults: TeamDefaults(spendLimit: 20_000_000, visitorCount: 10, parallel: 3))
     }
-    static let person = Person(stage: "full", email: "ann@example.com", name: "Ann Reed", team: "team1", teams: [.init(id: "team1", name: "Tidy Studio", role: "owner")], invites: [])
+    static let person = Person(stage: "full", email: "ann@example.com", name: "Ann Reed", team: "team1", teams: [.init(id: "team1", name: "Tidy Studio", role: "owner")], invites: [], staff: true)
 
     private func value<T: Encodable>(_ v: T) -> JSONValue { (try? JSONDecoder().decode(JSONValue.self, from: JSONEncoder().encode(v))) ?? .null }
 
@@ -44,8 +44,15 @@ final class FakeCloud: Sendable {
         switch fn {
         case "auth.start", "auth.signOut", "teams.setDefaults", "runs.control", "auth.chooseTeam": return .success(.null)
         case "auth.checkEmail": return .success(a["code"]?.string == "123456" ? ["ok": true, "stage": "second", "token": "session"] : ["ok": false, "message": "That code isn’t right."])
-        case "auth.checkSecond": return .success(a["code"]?.string == "654321" ? ["ok": true] : ["ok": false, "message": "That code isn’t right."])
+        case "auth.checkSecond": s.proved = a["code"]?.string == "654321"; return .success(a["code"]?.string == "654321" ? ["ok": true] : ["ok": false, "message": "That code isn’t right."])
         case "auth.me": return .success(value(Self.person))
+        case "models.get": return .success(value(s.use))
+        case "models.set":
+            guard s.proved else { return .failure(.init(code: "prove", message: "Enter a code from your authenticator app.")) }
+            s.use = (try? JSONDecoder().decode(ModelUse.self, from: JSONEncoder().encode(a["use"] ?? .null))) ?? s.use
+            return .success(.null)
+        case "admin.search": return .success(["users": [["id": "u1", "email": "ann@example.com", "name": "Ann Reed", "customKeyAllowed": false, "suspended": false]],
+            "teams": [["id": "team1", "name": "Tidy Studio", "owner": "ann@example.com", "balance": 12_500_000, "customKeyAllowed": true, "hasKey": false]]])
         case "gateway.address": return .success("https://gateway.invalid")
         case "teams.get": return .success(value(s.team))
         case "tests.record":

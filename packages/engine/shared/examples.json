@@ -1097,6 +1097,22 @@
     {
       "cacheRead" : 50000,
       "cacheWrite" : 2000,
+      "dollars" : 0.046,
+      "input" : 1000,
+      "model" : "claude-fable-5-2",
+      "output" : 200
+    },
+    {
+      "cacheRead" : 0,
+      "cacheWrite" : 0,
+      "dollars" : 0.800408,
+      "input" : 100001,
+      "model" : "claude-fable-5-2",
+      "output" : 10
+    },
+    {
+      "cacheRead" : 50000,
+      "cacheWrite" : 2000,
       "dollars" : 0.028,
       "input" : 1000,
       "model" : "claude-opus-5-5",
@@ -1189,16 +1205,24 @@
   ],
   "estimate" : [
     {
+      "model" : "claude-fable-5-2",
+      "people" : 0.216,
+      "ten" : 5.23
+    },
+    {
       "model" : "claude-opus-5-5",
-      "ten" : 3.004
+      "people" : 0.108,
+      "ten" : 2.9499999999999997
     },
     {
       "model" : "claude-sonnet-5-5",
-      "ten" : 1.732
+      "people" : 0.054,
+      "ten" : 1.678
     },
     {
       "model" : "claude-haiku-5-5",
-      "ten" : 0.5302
+      "people" : 0.0027,
+      "ten" : 0.47619999999999996
     }
   ],
   "groups" : {

@@ -29,7 +29,7 @@ export type Persona = {
 export type Setup = {
   url: string; mode: Mode; task: string; devices: Devices; personas: Persona[]; signedIn: boolean;
   /** Dollars. */
-  spendLimit: number; visitorModel: string; reportModel: string; parallelVisitors: number;
+  spendLimit: number; visitorModel: string; reportModel: string; /** Reads the site before the visits. Without one, the report’s model does. */ prepareModel?: string; parallelVisitors: number;
 };
 export type Act = { comment: string; mood: Mood; issue: string; action: Action; target: string; x: number; y: number; text: string; count: number; leave_reason: Leave };
 export type Step = {

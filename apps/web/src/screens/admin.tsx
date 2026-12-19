@@ -5,6 +5,7 @@ import { call, refresh, useAct, useData, type Answer } from "@/lib/call";
 import { day, money } from "@/lib/format";
 import { Button, Card, Confirm, Empty, Field, Icon, Menu, Notice, NumberField, PageHeader, Row, Scroll, Search, Sheet, Switch, Tag, Waiting } from "@/ui/kit";
 import { useApp } from "./app";
+import { ModelJobs, ModelPrices } from "./models";
 
 type Found = Answer<"admin.search">;
 export function Admin() {
@@ -15,14 +16,15 @@ export function Admin() {
   const change = (work: () => Promise<unknown>) => void act(async () => { await work(); refresh("admin.search"); });
   return (
     <>
-      <PageHeader title="Admin" subtitle="Accounts, teams and credit across climbOS"><Search value={typed} onChange={setTyped} placeholder="Email or team name" className="w-70" /></PageHeader>
+      <PageHeader title="Admin" subtitle="Models, accounts, teams and credit across climbOS"><Search value={typed} onChange={setTyped} placeholder="Email or team name" className="w-70" /></PageHeader>
       <Scroll>
         <div className="flex flex-col gap-6">
           {(error ?? failed?.message) && <Notice text={(error ?? failed?.message)!} />}
           {o && <dl className="grid grid-cols-2 gap-3 md:grid-cols-4">{[["Charged, 30 days", money(o.charge)], ["Claude cost", money(o.cost)], ["Margin", money(o.charge - o.cost)], ["Running, waiting", `${o.running}, ${o.queued}`]].map(([k, v]) => <div key={k} className="rounded-card border border-line-2 p-4"><dt className="text-meta text-fg-2">{k}</dt><dd className="text-figure tabular-nums">{v}</dd></div>)}</dl>}
           {o?.partial && <p className="text-meta text-fg-2">Only the newest 8,000 requests are added up.</p>}
+          <Models />
           {!data ? <Waiting text="Searching" /> : <>
-            <Card title="Teams" note="“Own key” lets the team use its own Anthropic key instead of credit. Everyone else uses credit.">
+            <Card title="Teams" note="“Own key and models” lets the team add its own Anthropic key and choose models. Everyone else uses credit and never sees a model.">
               {!data.teams.length && <Row title={<span className="text-fg-2">No team matches</span>} />}
               {data.teams.map((t) => <Row key={t.id} title={t.name} note={`${t.owner}${t.hasKey ? ". Has its own key" : ""}`}><span className="tabular-nums">{money(t.balance)}</span><Button onClick={() => setCredit(t)}>Credit…</Button><label className="flex items-center gap-2 pl-2 text-fg-2">Own key and models<Switch label={`Own key for ${t.name}`} on={t.customKeyAllowed} onChange={(allowed) => change(() => call("admin.allowCustomKey", { team: t.id, allowed }))} /></label></Row>)}
             </Card>
@@ -43,6 +45,16 @@ export function Admin() {
       </Scroll>
       {credit && <Grant team={credit} onClose={() => setCredit(null)} onDone={() => { setCredit(null); refresh("admin.search", "credits.balance"); }} />}
       <Confirm open={Boolean(asks)} title={asks?.title ?? ""} text={asks?.text ?? ""} actions={[{ title: asks?.go ?? "", danger: true, onClick: () => change(asks!.run) }]} onClose={() => setAsks(null)} />
+    </>
+  );
+}
+function Models() {
+  const { data: use } = useData("models.get", {}), { busy, error, act } = useAct();
+  return (
+    <>
+      {error && <Notice text={error} />}
+      {use && <ModelJobs use={use} disabled={busy} share={1.5} visitors={10} note="For every team that hasn’t been allowed to choose. New tests use a change at once." onChange={(next) => void act(async () => { await call("models.set", { use: next }); refresh("models.get", "teams.get"); })} />}
+      <ModelPrices />
     </>
   );
 }

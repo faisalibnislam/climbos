@@ -7,7 +7,7 @@ export const metadata: Metadata = { title: "Terms of service", description: "The
 export default function Terms() {
   return (
     <Legal title="Terms of service" date="20 December 2026">
-      <p>These terms cover climbos.app, climbOS for Mac, the API and the MCP connection, provided by Space Cherries LLC, a Virginia limited liability company, 5242 Elbetee Lane, Alexandria, VA 22312, United States (“we”). By creating an account you agree to them. If you use climbOS for a business, you agree on its behalf.</p>
+      <p>These terms cover climbos.app, the API and the MCP connection, provided by Space Cherries LLC, a Virginia limited liability company, 5242 Elbetee Lane, Alexandria, VA 22312, United States (“we”). By creating an account you agree to them. If you use climbOS for a business, you agree on its behalf.</p>
 
       <h2>Your account</h2>
       <ul>

@@ -5,7 +5,7 @@ import { ButtonLink, IconButton, Menu } from "@/ui/kit";
 import { Logo } from "@/ui/logo";
 
 export const wrap = "mx-auto w-full max-w-[72rem] px-5 sm:px-8";
-const LINKS = [["Example report", "/sample"], ["Pricing", "/#pricing"], ["Mac app", "/#mac"], ["Developers", "/docs"]] as const;
+const LINKS = [["Example report", "/sample"], ["Pricing", "/#pricing"], ["Developers", "/docs"]] as const;
 
 export function Header() {
   const router = useRouter(), go = (to: string) => (to === "/sample" ? location.assign(to) : router.push(to));

@@ -24,7 +24,7 @@ struct AccountSignIn: View {
 
     private var words: (title: String, detail: String) {
         switch page {
-        case .email: ("Sign in to climbOS", "We’ll email you a code. If you’re new, this makes your account too.")
+        case .email: ("Sign in to climbOS", "For climbOS admins. We’ll email you a code.")
         case .code: ("Check your email", "Type the code we sent to \(email).")
         case .setup: ("Add an authenticator app", "Scan this with an app such as Apple Passwords, 1Password or Google Authenticator. You’ll need its code each time you sign in.")
         case .second: usesRecovery ? ("Use a recovery code", "Each code works once.") : ("Enter your second code", "Open your authenticator app and type the code for climbOS.")

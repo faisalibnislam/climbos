@@ -1,16 +1,20 @@
 /* eslint-disable @next/next/no-img-element */
 import { DOLLAR, PACKS, charge } from "@climbos/cloud/money";
-import { estimate, personas, title } from "@climbos/engine";
+import { estimate, personas, title, type ModelUse } from "@climbos/engine";
 import Link from "next/link";
+import { cloud } from "@/server/cloud";
 import { ButtonLink } from "@/ui/kit";
 import { Player } from "@/site/player";
 
 const wrap = "mx-auto w-full max-w-[72rem] px-5 sm:px-8", big = "font-display text-site-display text-balance", lede = "text-site-lede text-fg-2", link = "rounded-tiny text-sage underline underline-offset-2 hover:text-fg";
 const start = "/sign-in?new=1";
-const price = (visitors: number) => `$${(charge(estimate(visitors, "claude-opus-5-5", "claude-opus-5-5") * DOLLAR) / DOLLAR).toFixed(2)}`;
+const price = (visitors: number, use: ModelUse) => `$${(charge(estimate(use, visitors) * DOLLAR) / DOLLAR).toFixed(2)}`;
+export const revalidate = 3600;
 const SIZES = [[5, "A quick look at one page or flow"], [10, "What a new test starts with"], [25, "Enough to compare groups"], [50, "Everyone in the everyday set"]] as const;
 
-export default function Home() {
+export default async function Home() {
+  // climbOS's current choice of models decides the estimate. Only the credit is shown.
+  const use = await cloud("models.current", {}).catch((): ModelUse => ({ people: "claude-haiku-5-5", prepare: "claude-sonnet-5-5", visitors: "claude-opus-5-5", report: "claude-opus-5-5" }));
   return (
     <>
       <section className={`${wrap} pb-12 pt-12 sm:pt-20`}>
@@ -56,17 +60,13 @@ export default function Home() {
         </div>
       </section>
 
-      <section id="mac" className={`${wrap} scroll-mt-6 py-24`}>
-        <h2 className={`${big} max-w-[22ch]`}>Use it in the browser, on your Mac or from your own tools</h2>
+      <section id="developers" className={`${wrap} scroll-mt-6 py-24`}>
+        <h2 className={`${big} max-w-[22ch]`}>Use it in the browser or from your own tools</h2>
         <div className="mt-12 grid gap-x-14 gap-y-12 lg:grid-cols-2">
           <div className="space-y-10">
             <div><h3 className="font-display text-site-title">On the web</h3><p className="mt-2 text-body text-fg-2">Start a test, close the tab and come back to the report. Share it with your team or send a link.</p></div>
-            <div>
-              <h3 className="font-display text-site-title">climbOS for Mac</h3>
-              <p className="mt-2 text-body text-fg-2">Tests sites that only your Mac can open, such as localhost, and pages behind a sign-in. Claude and ChatGPT on your Mac can play the visitors through its local connection. Reports sync with the web.</p>
-              <p className="mt-3 text-body"><a className={link} href="https://updates.climbos.app/climbOS-1.6.0-25.dmg">Download for Mac</a><span className="text-fg-2"> Apple Silicon, macOS 26 or later</span></p>
-            </div>
-            <div><h3 className="font-display text-site-title">API, webhooks and MCP</h3><p className="mt-2 text-body text-fg-2">Test every release, or put climbOS reports inside your own product. <Link className={link} href="/docs">Read the documentation</Link></p></div>
+            <div><h3 className="font-display text-site-title">From Claude or ChatGPT</h3><p className="mt-2 text-body text-fg-2">Connect climbOS to a chat app, ask for a test in your own words and read the result in the chat.</p></div>
+            <div><h3 className="font-display text-site-title">API and webhooks</h3><p className="mt-2 text-body text-fg-2">Test every release, or put climbOS reports inside your own product. <Link className={link} href="/docs">Read the documentation</Link></p></div>
           </div>
           <pre tabIndex={0} aria-label="Example request" className="theme-dark self-start overflow-x-auto rounded-panel bg-[#171f13] p-6 font-mono text-[12.5px] leading-[21px] text-fg">{`curl https://climbos.app/api/v1/tests \\
   -H "Authorization: Bearer $CLIMBOS_KEY" \\
@@ -121,7 +121,7 @@ export default function Home() {
             <h3 className="text-title">What a test is likely to take</h3>
             <table className="mt-3 w-full text-left text-body">
               <thead><tr className="border-b border-line-2 text-ui text-fg-2"><th scope="col" className="py-2.5 font-normal">Size of the test</th><th scope="col" className="py-2.5 text-right font-normal">Credit</th></tr></thead>
-              <tbody>{SIZES.map(([n, note]) => <tr key={n} className="border-b border-line align-top"><th scope="row" className="py-3.5 pr-4 font-medium">{n} visitors<span className="block text-ui font-normal text-fg-2">{note}</span></th><td className="py-3.5 text-right tabular-nums">about {price(n)}</td></tr>)}</tbody>
+              <tbody>{SIZES.map(([n, note]) => <tr key={n} className="border-b border-line align-top"><th scope="row" className="py-3.5 pr-4 font-medium">{n} visitors<span className="block text-ui font-normal text-fg-2">{note}</span></th><td className="py-3.5 text-right tabular-nums">about {price(n, use)}</td></tr>)}</tbody>
             </table>
             <p className="mt-4 text-ui text-fg-2">A long or slow site takes more. Every test has a spending limit: when it’s reached, the test pauses and asks you.</p>
           </div>

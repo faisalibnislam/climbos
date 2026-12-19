@@ -18,7 +18,7 @@ function Table({ head, rows }: { head: string[]; rows: React.ReactNode[][] }) {
     </table></div>
   );
 }
-const SECTIONS = [["keys", "API keys"], ["tests", "Tests"], ["result", "The result"], ["reports", "Reports and links"], ["errors", "Errors and limits"], ["webhooks", "Webhooks"], ["mcp", "Chat apps (MCP)"], ["oauth", "Let your users connect"], ["mac", "climbOS for Mac"]] as const;
+const SECTIONS = [["keys", "API keys"], ["tests", "Tests"], ["result", "The result"], ["reports", "Reports and links"], ["errors", "Errors and limits"], ["webhooks", "Webhooks"], ["mcp", "Chat apps (MCP)"], ["oauth", "Let your users connect"]] as const;
 
 export default function Docs() {
   return (
@@ -159,9 +159,6 @@ export function verify(headers, rawBody, secret) {   // secret: whsec_…
           <P>Access tokens last an hour and refresh tokens 60 days. Each refresh gives you a new one of both.</P>
         </Section>
 
-        <Section id="mac" title="climbOS for Mac">
-          <P>The Mac app has a local MCP connection of its own. Claude or ChatGPT on the same Mac can play the visitors through it, one at a time and up to ten, without using credit for them. Turn it on in the Mac app under Settings, Chat apps. The web doesn’t have this.</P>
-        </Section>
       </div>
     </div>
   );

@@ -19,7 +19,7 @@ export const direct = [
   "teams.setBranding", "teams.setDomain", "teams.history", "credits.history", "credits.balance", "credits.checkout",
   "runs.list", "runs.get", "runs.control", "runs.remove", "runs.sets", "runs.changes",
   "signIns.list", "signIns.remove", "shares.create", "shares.remove", "shares.of", "keys.create", "keys.remove", "keys.list", "keys.client", "keys.approve", "keys.disconnect", "hooks.add", "hooks.remove", "hooks.list",
-  "admin.overview", "admin.search", "admin.allowCustomKey", "admin.grant", "admin.suspend", "admin.resetSecond",
+  "models.get", "models.set", "models.setForTeam", "admin.overview", "admin.search", "admin.allowCustomKey", "admin.grant", "admin.suspend", "admin.resetSecond",
 ] as const;
 export type Direct = (typeof direct)[number];
 
@@ -60,8 +60,8 @@ export const custom = {
   "auth.deleteAccount": async (a: Ask, _: object) => { await cloud("auth.deleteAccount", { token: signedIn(a) }); if (!a.mac) await forget(); },
 
   "tests.start": async (a: Ask, p: StartInput & { team: Team; signedIn?: boolean }) => {
-    const token = signedIn(a), { defaults, models } = await cloud("teams.get", { token, team: p.team });
-    return await startTest({ models, token, team: p.team, source: "web", signedIn: p.signedIn === true }, p, defaults);
+    const token = signedIn(a), start = await cloud("teams.get", { token, team: p.team });
+    return await startTest({ token, team: p.team, source: "web", signedIn: p.signedIn === true }, p, start);
   },
   "window.open": async (a: Ask, p: { team: Team; url: string }) => await openWindow(signedIn(a), p.team, String(p.url)),
   "window.act": async (a: Ask, p: { id: string; acts: Act[] }) => await actIn(signedIn(a), String(p.id), p.acts),
@@ -88,8 +88,8 @@ export const custom = {
 
   "people.write": async (a: Ask, p: { team: Team; audience: string; count: number }) => {
     const token = signedIn(a), audience = z.string().trim().min(1).max(2000).parse(p.audience), count = z.number().int().min(1).max(25).parse(p.count);
-    const { defaults } = await cloud("teams.get", { token, team: p.team });
-    return await writePeople(token, p.team, audience, count, defaults.reportModel, a.request.signal);
+    const { use } = await cloud("teams.get", { token, team: p.team });
+    return await writePeople(token, p.team, audience, count, use.people, a.request.signal);
   },
   "people.save": async (a: Ask, p: { team: Team; id: string; name: string; people: Persona[] | null }) => {
     const list = p.people === null ? null : people.parse(p.people);

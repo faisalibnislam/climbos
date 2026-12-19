@@ -11,7 +11,7 @@ export default function Privacy() {
       <p>This policy explains what climbOS collects, why, who helps us run the service, how long we keep things and how to have them deleted. If anything is unclear, email privacy@climbos.app.</p>
 
       <h2>Who we are</h2>
-      <p>climbOS is a website-testing service run by Space Cherries LLC, a Virginia limited liability company, 5242 Elbetee Lane, Alexandria, VA 22312, United States (“we”). This policy covers climbos.app, climbOS for Mac, the API and the MCP connection.</p>
+      <p>climbOS is a website-testing service run by Space Cherries LLC, a Virginia limited liability company, 5242 Elbetee Lane, Alexandria, VA 22312, United States (“we”). This policy covers climbos.app, the API and the MCP connection.</p>
       <ul>
         <li><strong>We are the controller</strong> for your account: who you are, how you sign in, what you bought and what we write to each other.</li>
         <li><strong>We are a processor</strong> for what your team puts into climbOS or collects with it, such as pictures of the websites you test. Your business decides what to test. We handle that data on your instructions, under the <Link href="/terms#dpa">data processing terms</Link>.</li>
@@ -19,7 +19,7 @@ export default function Privacy() {
 
       <h2>What we collect</h2>
       <ul>
-        <li><strong>Your account:</strong> name, email address, the secret your authenticator app uses (encrypted), recovery codes (stored so we can check them but not read them), and the browsers and Macs you are signed in on. There is no password.</li>
+        <li><strong>Your account:</strong> name, email address, the secret your authenticator app uses (encrypted), recovery codes (stored so we can check them but not read them), and the browsers you are signed in on. There is no password.</li>
         <li><strong>Your team:</strong> its name, who belongs to it, their roles and the people you invite.</li>
         <li><strong>Your tests:</strong> the address you test, the task you write, pictures and text of the pages visitors see, what the simulated visitors did and said, the measurements and the report. If a page shows personal data, it can appear in those pictures.</li>
         <li><strong>Your visitors:</strong> the simulated people you write or have written. Don’t describe real people.</li>
@@ -32,7 +32,7 @@ export default function Privacy() {
 
       <h2>Why we use it</h2>
       <ul>
-        <li>To run the service you asked for: sign you in, play tests, write reports, sync them between the web and your Mac, and take payment (contract).</li>
+        <li>To run the service you asked for: sign you in, play tests, write reports, show them to your team, and take payment (contract).</li>
         <li>To keep accounts and the service secure, prevent abuse and fix faults (legitimate interests).</li>
         <li>To keep tax and accounting records (legal obligation).</li>
       </ul>
@@ -41,9 +41,6 @@ export default function Privacy() {
       <h2>How AI is used</h2>
       <p>Claude, made by Anthropic, plays the visitors and writes the report. For each step we send it a picture of the page and a description of the simulated person. For the report we also send text from the pages and a record of the visits. Gender and income are left out of what the visitor is told, so they can’t steer how it behaves. Under Anthropic’s commercial terms, it doesn’t train its models on this data.</p>
       <p>If you connect a chat app, such as Claude or ChatGPT, that app plays the visitor under your own agreement with the company that makes it.</p>
-
-      <h2 id="mac">Testing on your Mac</h2>
-      <p>When climbOS for Mac plays a test, the browser runs on your Mac. Pictures go from your Mac through our server to Claude, and the finished report syncs to your team. If you sign in to a website for a test, that sign-in stays on your Mac and isn’t synced.</p>
 
       <h2>Reports you share</h2>
       <p>A shared report can be opened by anyone with its link, including the pictures in it. Turn the link off and it stops working. Search engines are asked not to list shared reports.</p>
@@ -56,7 +53,6 @@ export default function Privacy() {
         <li><strong>Anthropic:</strong> plays the visitors and writes reports. The data in each AI request. United States.</li>
         <li><strong>Resend:</strong> sends sign-in codes, invitations and notices. Your email address and the message. United States.</li>
         <li><strong>Polar:</strong> sells the credit as merchant of record. Your billing name, email, address and payment details.</li>
-        <li><strong>Cloudflare:</strong> hosts downloads and updates of climbOS for Mac. Your IP address when you download.</li>
       </ul>
       <p>We will update this list before a new company processes personal data for us.</p>
 

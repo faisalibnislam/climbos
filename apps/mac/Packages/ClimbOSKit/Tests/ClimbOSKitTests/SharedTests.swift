@@ -52,6 +52,8 @@ import Testing
             ],
             "agents": ["desktop": .string(BrowserSession.desktopAgent), "phone": .string(BrowserSession.phoneAgent)],
             "css": .string(ReportHTML.css),
+            "models": .array(ClaudeModel.all.map { ["id": .string($0.id), "title": .string($0.title), "input": .double($0.input), "output": .double($0.output), "cacheRead": .double($0.cacheRead), "note": .string($0.note), "speed": .string($0.speed)] }),
+            "jobs": .array(ModelJob.allCases.map { ["id": .string($0.rawValue), "title": .string($0.title), "note": .string($0.note)] }),
             "mcp": ["instructions": .string(MCPServer.instructions), "tools": .array(MCPServer.tools)],
             "titles": [
                 "device": titles(Device.self, \.title), "english": titles(EnglishLevel.self, \.title), "income": titles(IncomeLevel.self, \.title),
@@ -117,7 +119,7 @@ import Testing
         out["url"] = .array([" example.com ", "localhost:3000", "http://a.co/x?y=1", "", "hello", "two words.com", "file:///etc/passwd", "javascript:alert(1)", "HTTPS://Example.com/A", "127.0.0.1:80/x", "sub.example.co.uk/path#top"].map {
             ["in": .string($0), "out": TestSetup.url(from: $0).map { .string($0.absoluteString) } ?? .null]
         })
-        out["estimate"] = .array(ClaudeModel.all.map { m in ["model": .string(m.id), "ten": .double(TestSetup.estimate(visitors: 10, visitorModel: m.id, reportModel: ClaudeModel.opus.id))] })
+        out["estimate"] = .array(ClaudeModel.all.map { m in ["model": .string(m.id), "ten": .double(ModelUse(visitors: m.id).estimate(visitors: 10)), "people": .double(ModelUse(people: m.id).estimate(.people, visitors: 10))] })
         out["cost"] = .array(ClaudeModel.all.flatMap { m in [Usage(input: 1000, output: 200, cacheRead: 50_000, cacheWrite: 2000), Usage(input: 100_001, output: 10)].map { u in
             ["model": .string(m.id), "input": .int(u.input), "output": .int(u.output), "cacheRead": .int(u.cacheRead), "cacheWrite": .int(u.cacheWrite), "dollars": .double((u.cost(m) * 1e9).rounded() / 1e9)] } })
 

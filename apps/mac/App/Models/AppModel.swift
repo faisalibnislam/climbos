@@ -206,7 +206,7 @@ final class AppModel {
     func writeVisitors(audience: String, count: Int) async throws {
         guard var client = client() else { throw Problem("Sign in to climbOS first.") }
         client.attempts = 3  // someone is watching, so say what is wrong soon
-        let people = try await RunEngine.tailoredVisitors(audience: audience, count: count, client: client, model: account.team?.defaults.reportModel ?? ClaudeModel.opus.id)
+        let people = try await RunEngine.tailoredVisitors(audience: audience, count: count, client: client, model: (account.team?.use ?? ModelUse()).people)
         guard !people.isEmpty else { throw ClaudeError.unreadable }
         let name = audience.count > 40 ? audience.prefix(38).trimmingCharacters(in: .whitespaces) + "…" : audience
         let set = VisitorSet(id: UUID().uuidString, name: name, people: people)
@@ -235,7 +235,7 @@ final class AppModel {
     }
 
     func start() async {
-        guard draftProblem == nil, !isStarting, let url = draftURL, let client = client(), let sync, let defaults = account.team?.defaults else { return }
+        guard draftProblem == nil, !isStarting, let url = draftURL, let client = client(), let sync, let team = account.team else { return }
         isStarting = true
         defer { isStarting = false }
         var signIn: SignInState?
@@ -247,7 +247,7 @@ final class AppModel {
         }
         let setup = TestSetup(url: url, mode: draft.mode, task: draft.mode == .task ? draft.task.trimmingCharacters(in: .whitespacesAndNewlines) : "",
                               devices: draft.devices, personas: Array(currentSet.people.prefix(draft.count)), signedIn: signIn != nil,
-                              spendLimit: draft.limit, visitorModel: defaults.visitorModel, reportModel: defaults.reportModel, parallelVisitors: defaults.parallel)
+                              spendLimit: draft.limit, visitorModel: team.use.visitors, reportModel: team.use.report, prepareModel: team.use.prepare, parallelVisitors: team.defaults.parallel)
         let engine = RunEngine(setup: setup, client: client, store: store, signIn: signIn, previous: latestReport(for: url))
         do { try await sync.record(engine.run, source: "mac") } catch { return problem = "The test couldn’t start. \(error.localizedDescription)" }
         begin(engine, source: "mac")
@@ -266,7 +266,7 @@ final class AppModel {
         guard !isRunning else { return problem = "Wait for the running test to finish." }
         guard let client = client() else { return problem = "Sign in to climbOS first." }
         var run = run
-        if run.setup.chatApp != nil { run.setup.reportModel = account.team?.defaults.reportModel ?? ClaudeModel.opus.id }  // the chat is gone, so Claude writes it
+        if run.setup.chatApp != nil { run.setup.reportModel = (account.team?.use ?? ModelUse()).report }  // the chat is gone, so Claude writes it
         begin(RunEngine(resuming: run, client: client, store: store, previous: latestReport(for: run.setup.url, before: run.date)), source: "mac")
     }
     /// A stopped test can be finished where its visits are: here, or in the cloud.

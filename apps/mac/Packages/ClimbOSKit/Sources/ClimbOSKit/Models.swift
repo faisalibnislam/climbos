@@ -143,14 +143,16 @@ public struct TestSetup: Codable, Sendable, Equatable {
     public var spendLimit: Double
     public var visitorModel: String
     public var reportModel: String
+    /// Reads the site before the visits. Without one, the report’s model does.
+    public var prepareModel: String?
     public var parallelVisitors: Int
 
     public init(url: URL, mode: TestMode = .blind, task: String = "", devices: DeviceChoice = .mixed, personas: [Persona],
                 signedIn: Bool = false, spendLimit: Double = 20, visitorModel: String = ClaudeModel.opus.id,
-                reportModel: String = ClaudeModel.opus.id, parallelVisitors: Int = 3) {
+                reportModel: String = ClaudeModel.opus.id, prepareModel: String? = nil, parallelVisitors: Int = 3) {
         self.url = url; self.mode = mode; self.task = task; self.devices = devices; self.personas = personas
         self.signedIn = signedIn; self.spendLimit = spendLimit; self.visitorModel = visitorModel
-        self.reportModel = reportModel; self.parallelVisitors = parallelVisitors
+        self.reportModel = reportModel; self.prepareModel = prepareModel; self.parallelVisitors = parallelVisitors
     }
 
     public func device(for persona: Persona) -> Device {

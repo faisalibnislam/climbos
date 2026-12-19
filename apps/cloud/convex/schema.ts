@@ -8,7 +8,13 @@ export const pauseReason = v.union(v.literal("owner"), v.literal("limit"), v.lit
 export const scope = v.union(v.literal("runs:read"), v.literal("runs:write"), v.literal("branding:read"));
 export const webhookEvent = v.union(v.literal("run.finished"), v.literal("run.paused"), v.literal("run.failed"));
 
+/** Which Claude model does which job: writing visitors, preparing a test, playing the visitors, writing the report. */
+export const modelUse = v.object({ people: v.string(), prepare: v.string(), visitors: v.string(), report: v.string() });
+
 export default defineSchema({
+  /** climbOS's own choices, which staff make. One row. */
+  settings: defineTable({ use: modelUse, by: v.id("users"), updatedAt: v.number() }),
+
   users: defineTable({
     email: v.string(),
     name: v.string(),
@@ -67,9 +73,9 @@ export default defineSchema({
       logo: v.optional(v.id("_storage")),
     })),
     domain: v.optional(v.object({ host: v.string(), verified: v.boolean(), checkedAt: v.number() })),
-    defaults: v.object({
-      visitorModel: v.string(), reportModel: v.string(), spendLimit: v.number(), visitorCount: v.number(), parallel: v.number(),
-    }),
+    defaults: v.object({ spendLimit: v.number(), visitorCount: v.number(), parallel: v.number() }),
+    /** The team's own choice of models. Counts only while climbOS staff allow it. */
+    use: v.optional(modelUse),
     /** When the name, branding or defaults last changed, for sync. */
     updatedAt: v.number(),
     deletedAt: v.optional(v.number()),

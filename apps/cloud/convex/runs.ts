@@ -76,6 +76,7 @@ export const create = internalMutation({
   },
   handler: async (ctx, args) => {
     const { team, user, program } = await caller(ctx, args.token, args.team, "runs:write");
+    if (args.place === "mac" && !user?.staff) fail("forbidden", "The Mac app is only for climbOS admins.");
     if (args.key) {
       const key = text(args.key, "The Idempotency-Key", 200);
       const old = await ctx.db.query("idempotency").withIndex("by_team_key", (q) => q.eq("team", team._id).eq("key", key)).unique();

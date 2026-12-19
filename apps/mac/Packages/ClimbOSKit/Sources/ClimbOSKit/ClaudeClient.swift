@@ -4,12 +4,15 @@ public struct ClaudeModel: Sendable, Identifiable, Hashable {
     public let id: String
     public let title: String
     /// Dollars per million tokens, before climbOS's share.
-    let input: Double, output: Double, cacheRead: Double
+    public let input: Double, output: Double, cacheRead: Double
+    /// For whoever chooses: what it is good at here, and how quick it is.
+    public var note = "", speed = ""
 
-    public static let opus = ClaudeModel(id: "claude-opus-5-5", title: "Claude Opus 5.5", input: 4, output: 20, cacheRead: 0.2)
-    public static let sonnet = ClaudeModel(id: "claude-sonnet-5-5", title: "Claude Sonnet 5.5", input: 2, output: 10, cacheRead: 0.1)
-    public static let haiku = ClaudeModel(id: "claude-haiku-5-5", title: "Claude Haiku 5.5", input: 0.1, output: 0.5, cacheRead: 0.01)
-    public static let all = [opus, sonnet, haiku]
+    public static let fable = ClaudeModel(id: "claude-fable-5-2", title: "Claude Fable 5.2", input: 8, output: 40, cacheRead: 0.2, note: "The strongest reasoning. Worth trying for reports on complicated products.", speed: "Moderate")
+    public static let opus = ClaudeModel(id: "claude-opus-5-5", title: "Claude Opus 5.5", input: 4, output: 20, cacheRead: 0.2, note: "Notices the most for its price. A safe choice for visitors and reports.", speed: "Moderate")
+    public static let sonnet = ClaudeModel(id: "claude-sonnet-5-5", title: "Claude Sonnet 5.5", input: 2, output: 10, cacheRead: 0.1, note: "Half the price of Opus and quicker. Good for preparing tests, and for visitors on simple sites.", speed: "Fast")
+    public static let haiku = ClaudeModel(id: "claude-haiku-5-5", title: "Claude Haiku 5.5", input: 0.1, output: 0.5, cacheRead: 0.01, note: "By far the cheapest. Good for writing visitors. As a visitor it misses more. Costs five times as much when one request passes 100,000 tokens.", speed: "Fastest")
+    public static let all = [fable, opus, sonnet, haiku]
     /// An unknown model (such as a fallback) is priced as Opus, so the spend meter errs high.
     public static func named(_ id: String) -> ClaudeModel { all.first { $0.id == id } ?? chatApp(id).map(chat) ?? opus }
 
@@ -22,13 +25,45 @@ public struct ClaudeModel: Sendable, Identifiable, Hashable {
     }
 }
 
-extension TestSetup {
-    /// A rough cost in dollars, before climbOS's share: the visits, plus reading the site and writing the report.
-    public static func estimate(visitors: Int, visitorModel: String, reportModel: String) -> Double {
-        let report = ClaudeModel.named(reportModel)
-        let reading = Double(visitors) * 2_500 + 20_000, writing = 14_000.0
-        return Double(visitors) * ClaudeModel.named(visitorModel).estimatePerVisitor + (reading * report.input + writing * report.output) / 1_000_000
+/// The four jobs Claude does. Each can have its own model.
+public enum ModelJob: String, CaseIterable, Sendable, Identifiable {
+    case people, prepare, visitors, report
+    public var id: Self { self }
+    public var title: String {
+        switch self { case .people: "Create visitors"; case .prepare: "Prepare the test"; case .visitors: "Play the visitors"; case .report: "Write the report" }
     }
+    public var note: String {
+        switch self {
+        case .people: "Writes a new set of people from a description of the audience."
+        case .prepare: "Reads the website and gives every visitor a reason to come."
+        case .visitors: "Looks at each page and decides every step. Most of the cost."
+        case .report: "Reads all the visits, finds the problems and suggests fixes."
+        }
+    }
+}
+/// Which model does which job.
+public struct ModelUse: Codable, Sendable, Equatable {
+    public var people: String, prepare: String, visitors: String, report: String
+    public init(people: String = ClaudeModel.haiku.id, prepare: String = ClaudeModel.sonnet.id, visitors: String = ClaudeModel.opus.id, report: String = ClaudeModel.opus.id) {
+        self.people = people; self.prepare = prepare; self.visitors = visitors; self.report = report
+    }
+    public subscript(job: ModelJob) -> String {
+        get { switch job { case .people: people; case .prepare: prepare; case .visitors: visitors; case .report: report } }
+        set { switch job { case .people: people = newValue; case .prepare: prepare = newValue; case .visitors: visitors = newValue; case .report: report = newValue } }
+    }
+    /// Rough costs in dollars, before climbOS's share. Creating visitors happens outside a test and is for a set of ten.
+    public func estimate(_ job: ModelJob, visitors n: Int) -> Double {
+        let m = ClaudeModel.named(self[job]), n = Double(n)
+        func cost(_ input: Double, _ output: Double) -> Double { (input * m.input + output * m.output) / 1_000_000 }
+        return switch job {
+        case .people: cost(2_000, 5_000)
+        case .prepare: cost(12_000, 3_000)
+        case .visitors: n * m.estimatePerVisitor
+        case .report: cost(n * 2_500 + 8_000, 11_000)
+        }
+    }
+    /// A whole test.
+    public func estimate(visitors n: Int) -> Double { estimate(.prepare, visitors: n) + estimate(.visitors, visitors: n) + estimate(.report, visitors: n) }
 }
 
 public struct Usage: Sendable, Equatable {

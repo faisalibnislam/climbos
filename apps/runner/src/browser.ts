@@ -89,7 +89,7 @@ export class CloudBrowser implements Browser {
   }
   private explain(url: string, why: string) {
     const host = URL.canParse(url) ? new URL(url).hostname : "";
-    if (this.proxy.refused.has(host)) return "The address is on a private network. Use the Mac app to test it.";
+    if (this.proxy.refused.has(host)) return "The address is on a private network, which climbOS can’t open.";
     if (/certificate|ssl|tls/i.test(why)) return "The site’s security certificate has a problem.";
     if (/time/i.test(why)) return "The site took too long to answer.";
     return "The server couldn’t be reached.";

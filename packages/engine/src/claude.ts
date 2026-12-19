@@ -1,16 +1,18 @@
 // What the engine needs from Claude, and the models it may use. Sending is up to the caller.
+import shared from "../shared/engine.json" with { type: "json" };
 import type { Json, Schema } from "./schema.ts";
 
-export type Model = { id: string; title: string; /** Dollars per million tokens. */ input: number; output: number; cacheRead: number };
-export const models: Model[] = [
-  { id: "claude-opus-5-5", title: "Claude Opus 5.5", input: 4, output: 20, cacheRead: 0.2 },
-  { id: "claude-sonnet-5-5", title: "Claude Sonnet 5.5", input: 2, output: 10, cacheRead: 0.1 },
-  { id: "claude-haiku-5-5", title: "Claude Haiku 5.5", input: 0.1, output: 0.5, cacheRead: 0.01 },
-];
+export type Model = { id: string; title: string; /** Dollars per million tokens. */ input: number; output: number; cacheRead: number; /** For whoever chooses: what it is good at here. */ note?: string; speed?: string };
+export const models = shared.models as Model[];
+const OPUS = models.find((m) => m.id === "claude-opus-5-5")!;
+/** The four jobs Claude does. Each can have its own model. */
+export type Job = "people" | "prepare" | "visitors" | "report";
+export type ModelUse = Record<Job, string>;
+export const jobs = shared.jobs as { id: Job; title: string; note: string }[];
 /** A chat app plays the visitors on its own plan, so climbOS counts no cost. */
 export const chatApp = (id: string) => (id.startsWith("chat/") ? id.slice(5) : null);
 /** An unknown model (such as a fallback) is priced as Opus, so the spend meter errs high. */
-export const model = (id: string): Model => models.find((m) => m.id === id) ?? (chatApp(id) ? { id, title: chatApp(id)!, input: 0, output: 0, cacheRead: 0 } : models[0]!);
+export const model = (id: string): Model => models.find((m) => m.id === id) ?? (chatApp(id) ? { id, title: chatApp(id)!, input: 0, output: 0, cacheRead: 0 } : OPUS);
 
 export type Usage = { input: number; output: number; cacheRead: number; cacheWrite: number };
 export function dollars(id: string, u: Usage) {
@@ -22,11 +24,13 @@ export function perVisitor(id: string) {
   const m = model(id), steps = 12, fresh = 2000, reply = 450, history = (fresh * steps * (steps - 1)) / 2;
   return (steps * fresh * m.input * 1.25 + history * m.cacheRead + steps * reply * m.output) / 1_000_000;
 }
-/** A rough cost in dollars: the visits, plus reading the site and writing the report. */
-export function estimate(visitors: number, visitorModel: string, reportModel: string) {
-  const r = model(reportModel), reading = visitors * 2500 + 20_000, writing = 14_000;
-  return visitors * perVisitor(visitorModel) + (reading * r.input + writing * r.output) / 1_000_000;
+/** A rough cost in dollars of one job. Creating visitors happens outside a test and is for a set of ten. */
+export function estimateJob(job: Job, use: ModelUse, visitors: number) {
+  const m = model(use[job]), cost = (input: number, output: number) => (input * m.input + output * m.output) / 1_000_000;
+  return job === "people" ? cost(2000, 5000) : job === "prepare" ? cost(12_000, 3000) : job === "visitors" ? visitors * perVisitor(m.id) : cost(visitors * 2500 + 8000, 11_000);
 }
+/** A whole test: reading the site, the visits and the report. */
+export const estimate = (use: ModelUse, visitors: number) => estimateJob("prepare", use, visitors) + estimateJob("visitors", use, visitors) + estimateJob("report", use, visitors);
 
 export type Block = { type: string; [key: string]: Json | undefined };
 export type Message = { role: "user" | "assistant"; content: Json };

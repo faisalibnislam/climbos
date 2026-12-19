@@ -128,7 +128,7 @@ public final class RunEngine {
     private func visit() async throws {
         try store.save(run)
         let gate = Gate(engine: self, ignoresLimit: false)
-        let analyst = Analyst(client: brain(pastLimit: false), model: .named(run.setup.reportModel), gate: gate)
+        let analyst = Analyst(client: brain(pastLimit: false), model: .named(run.setup.prepareModel ?? run.setup.reportModel), gate: gate)
         let audit = try await TechnicalAudit(url: run.setup.url, signedIn: run.setup.signedIn, signIn: signIn).run { stage = .checking($0) }
         run.audit = audit.audit
         try store.save(audit.homeDesktop, as: "home-desktop.jpg", run: run.id)

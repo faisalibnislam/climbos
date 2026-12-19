@@ -29,6 +29,14 @@ struct SnapshotTests {
         }
     }
 
+    @Test func admin() async throws {
+        let m = try Sample.model(), desk = Admin(account: m.account)
+        await desk.load()
+        try render(AdminSettings(admin: desk).padding(Metrics.gutter).background(Theme.surface).environment(m), "32-admin", CGSize(width: 571, height: 1080))
+        await desk.choose(ModelUse(visitors: ClaudeModel.sonnet.id))
+        try render(AdminSettings(admin: desk).padding(Metrics.gutter).background(Theme.surface).environment(m), "33-admin-code", CGSize(width: 571, height: 1180))
+    }
+
     @Test func newTest() throws {
         let m = try Sample.model()
         m.draft.address = "tidypots.example"

@@ -42,6 +42,7 @@ export const checkEmail = internalMutation({
     }
     await ctx.db.delete(row._id);
     const isStaff = (process.env.STAFF_EMAILS ?? "").split(",").map(normEmail).includes(email);
+    if (args.client === "mac" && !isStaff) return { ok: false as const, message: "The Mac app is only for climbOS admins. Sign in at climbos.app instead." };
     let user = await ctx.db.query("users").withIndex("by_email", (q) => q.eq("email", email)).unique();
     if (!user) {
       const id = await ctx.db.insert("users", { email, name: "", staff: isStaff, recovery: [], createdAt: Date.now() });

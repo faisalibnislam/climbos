@@ -14,6 +14,7 @@ async function session(ctx: Ctx, token: string) {
   const user = await ctx.db.get(s.user);
   if (!user) fail("signed_out", "Sign in to continue.");
   if (user.suspended) fail("suspended", "This account is suspended. Contact climbOS support.");
+  if (s.client === "mac" && !user.staff) fail("signed_out", "The Mac app is only for climbOS admins.");
   return { session: s, user };
 }
 

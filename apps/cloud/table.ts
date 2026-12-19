@@ -9,7 +9,7 @@ export const web = {
   "teams.create": ["mutation", i.teams.create], "teams.get": ["query", i.teams.get], "teams.rename": ["mutation", i.teams.rename], "teams.setDefaults": ["mutation", i.teams.setDefaults],
   "teams.invite": ["mutation", i.teams.invite], "teams.cancelInvite": ["mutation", i.teams.cancelInvite], "teams.answerInvite": ["mutation", i.teams.answerInvite],
   "teams.setRole": ["mutation", i.teams.setRole], "teams.remove": ["mutation", i.teams.remove], "teams.handOver": ["mutation", i.teams.handOver], "teams.destroy": ["mutation", i.teams.destroy],
-  "teams.setCustomKey": ["mutation", i.teams.setCustomKey], "teams.setBranding": ["mutation", i.teams.setBranding], "teams.defaults": ["query", i.teams.defaults], "teams.logoUploadUrl": ["mutation", i.teams.logoUploadUrl], "teams.setLogo": ["mutation", i.teams.setLogo],
+  "teams.setCustomKey": ["mutation", i.teams.setCustomKey], "teams.setBranding": ["mutation", i.teams.setBranding], "teams.logoUploadUrl": ["mutation", i.teams.logoUploadUrl], "teams.setLogo": ["mutation", i.teams.setLogo],
   "teams.setDomain": ["mutation", i.teams.setDomain], "teams.markDomain": ["mutation", i.teams.markDomain], "teams.history": ["query", i.teams.history],
   "credits.history": ["query", i.credits.history], "credits.balance": ["query", i.credits.balance], "credits.checkout": ["action", i.credits.checkout],
   "runs.list": ["query", i.runs.list], "runs.get": ["query", i.runs.get], "runs.image": ["query", i.runs.image], "runs.create": ["mutation", i.runs.create], "runs.control": ["mutation", i.runs.control],
@@ -21,6 +21,7 @@ export const web = {
   "keys.create": ["mutation", i.keys.create], "keys.remove": ["mutation", i.keys.remove], "keys.list": ["query", i.keys.list], "keys.touch": ["mutation", i.keys.touch], "keys.whoami": ["query", i.keys.whoami],
   "keys.register": ["mutation", i.keys.register], "keys.client": ["query", i.keys.client], "keys.approve": ["mutation", i.keys.approve], "keys.exchange": ["mutation", i.keys.exchange], "keys.disconnect": ["mutation", i.keys.disconnect],
   "hooks.add": ["mutation", i.hooks.add], "hooks.remove": ["mutation", i.hooks.remove], "hooks.list": ["query", i.hooks.list],
+  "models.current": ["query", i.models.current], "models.ofTeam": ["query", i.models.ofTeam], "models.get": ["query", i.models.get], "models.set": ["mutation", i.models.set], "models.setForTeam": ["mutation", i.models.setForTeam],
   "admin.overview": ["query", i.admin.overview], "admin.search": ["query", i.admin.search], "admin.allowCustomKey": ["mutation", i.admin.allowCustomKey],
   "admin.grant": ["mutation", i.admin.grant], "admin.suspend": ["mutation", i.admin.suspend], "admin.resetSecond": ["mutation", i.admin.resetSecond],
 } as const;

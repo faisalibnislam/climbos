@@ -32,7 +32,7 @@ export const startInput = z.object({
   visitorModel: modelId.optional(), reportModel: modelId.optional(), parallel: z.number().int().min(1).max(6).optional(),
 });
 export type StartInput = z.input<typeof startInput>;
-export type Defaults = Result<"web", "teams.get">["defaults"];
+export type Start = Pick<Result<"web", "teams.get">, "defaults" | "use" | "models">;
 type TeamId = Args<"web", "runs.create">["team"];
 type Source = Args<"web", "runs.create">["source"];
 
@@ -40,13 +40,13 @@ type Source = Args<"web", "runs.create">["source"];
 export const EVERYDAY = "built-in";
 export const readPeople = (json: string): Persona[] => { try { return people.parse(JSON.parse(json)) as Persona[]; } catch { return []; } };
 
-export async function startTest(who: { token: string; team: TeamId; source: Source; key?: string; signedIn?: boolean; models: boolean }, input: StartInput, defaults: Defaults) {
+export async function startTest(who: { token: string; team: TeamId; source: Source; key?: string; signedIn?: boolean }, input: StartInput, { defaults, use, models: chooses }: Start) {
   const found = startInput.safeParse(input);
   if (!found.success) return bad(readable(found.error));
   const i = found.data, url = webAddress(i.url);
   if (!url) return bad("That isn’t a web address.");
-  if (isPrivate(url)) return bad("That address is only reachable from your own computer or network. Test it with climbOS for Mac.");
-  if (!who.models && (i.visitorModel || i.reportModel)) return bad("This team can’t choose the AI model. Leave visitor_model and report_model out.");
+  if (isPrivate(url)) return bad("That address is only reachable from your own computer or network. climbOS can only test websites that are open to the internet.");
+  if (!chooses && (i.visitorModel || i.reportModel)) return bad("This team can’t choose the AI model. Leave visitor_model and report_model out.");
   if (i.mode === "task" && !i.task.trim()) return bad("Type the task for the visitors.");
   const sets = await cloud("runs.sets", { token: who.token, team: who.team });
   const chosen = sets.find((s) => s.id === (i.set ?? EVERYDAY));
@@ -56,7 +56,7 @@ export async function startTest(who: { token: string; team: TeamId; source: Sour
   const uuid = randomUUID(), limit = i.spendLimit ?? defaults.spendLimit / DOLLAR;
   const run = newRun(uuid, {
     url, mode: i.mode, task: i.mode === "task" ? i.task.trim() : "", devices: i.devices, personas: all.slice(0, i.count ?? defaults.visitorCount), signedIn: who.signedIn === true, spendLimit: limit,
-    visitorModel: i.visitorModel ?? defaults.visitorModel, reportModel: i.reportModel ?? defaults.reportModel, parallelVisitors: i.parallel ?? defaults.parallel,
+    visitorModel: i.visitorModel ?? use.visitors, reportModel: i.reportModel ?? use.report, prepareModel: use.prepare, parallelVisitors: i.parallel ?? defaults.parallel,
   });
   return await cloud("runs.create", {
     token: who.token, team: who.team, uuid, body: JSON.stringify({ ...run, visits: [] }), host: hostOf(url), visitors: run.visits.length,

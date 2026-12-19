@@ -2,10 +2,11 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
-import { caller, limit, member, membership, note, person, proved, roleIn } from "./access";
+import { limit, member, membership, note, person, proved, roleIn } from "./access";
 import { DAY, fail, HOUR, isEmail, normEmail, seal, text } from "./lib";
 import { send } from "./mail";
-import { DOLLAR, MODELS } from "./money";
+import { modelsOf } from "./models";
+import { DOLLAR } from "./money";
 import { forget } from "./signIns";
 
 const grantable = v.union(v.literal("admin"), v.literal("member"));
@@ -15,7 +16,7 @@ export async function createTeam(ctx: MutationCtx, owner: Id<"users">, name: str
   const now = Date.now();
   const team = await ctx.db.insert("teams", {
     name: text(name, "The team’s name", 60), owner, balance: 0, held: 0, createdAt: now, updatedAt: now,
-    defaults: { ...STANDARD, spendLimit: 20 * DOLLAR, visitorCount: 10, parallel: 3 },
+    defaults: { spendLimit: 20 * DOLLAR, visitorCount: 10, parallel: 3 },
   });
   await ctx.db.insert("members", { team, user: owner, role: "owner", joinedAt: now });
   return team;
@@ -51,20 +52,11 @@ export const get = internalQuery({
     const allowed = await customKeyAllowed(ctx, team);
     return {
       id: team._id, name: team.name, role, balance: team.balance, held: team.held, defaults: team.defaults, people, invites,
-      models: await seesModels(ctx, team, user),
+      ...(await modelsOf(ctx, team)),
       customKey: { allowed, tail: allowed ? (team.customKey?.tail ?? null) : null },
       branding: team.branding ? { ...team.branding, logo: team.branding.logo ? await ctx.storage.getUrl(team.branding.logo) : null } : null,
       domain: team.domain ?? null,
     };
-  },
-});
-
-/** What a new test starts with, for programs, which have no team page. */
-export const defaults = internalQuery({
-  args: { token: v.string(), team: v.union(v.id("teams"), v.null()) },
-  handler: async (ctx, args) => {
-    const { team, user } = await caller(ctx, args.token, args.team, "runs:read");
-    return { defaults: team.defaults, models: await seesModels(ctx, team, user) };
   },
 });
 
@@ -79,12 +71,10 @@ export const rename = internalMutation({
 export const setDefaults = internalMutation({
   args: {
     token: v.string(), team: v.id("teams"),
-    defaults: v.object({ visitorModel: v.string(), reportModel: v.string(), spendLimit: v.number(), visitorCount: v.number(), parallel: v.number() }),
+    defaults: v.object({ spendLimit: v.number(), visitorCount: v.number(), parallel: v.number() }),
   },
-  handler: async (ctx, { token, team: id, defaults: asked }) => {
-    const { team, user } = await member(ctx, token, id, "admin");
-    const d = (await seesModels(ctx, team, user)) ? asked : { ...asked, visitorModel: team.defaults.visitorModel, reportModel: team.defaults.reportModel };
-    if (!MODELS[d.visitorModel] || !MODELS[d.reportModel]) fail("invalid", "Choose one of the listed models.");
+  handler: async (ctx, { token, team: id, defaults: d }) => {
+    const { team } = await member(ctx, token, id, "admin");
     const whole = (n: number, low: number, high: number) => Math.min(high, Math.max(low, Math.round(n)));
     await ctx.db.patch(team._id, {
       updatedAt: Date.now(),
@@ -314,10 +304,3 @@ export async function eraseRun(ctx: MutationCtx, run: Doc<"runs">) {
   for (const s of await ctx.db.query("shares").withIndex("by_run", (q) => q.eq("run", run._id)).take(200)) await ctx.db.delete(s._id);
   await ctx.db.delete(run._id);
 }
-
-// Models
-
-/** The models every team's tests use, unless climbOS staff let the team choose. */
-export const STANDARD = { visitorModel: "claude-opus-5-5", reportModel: "claude-opus-5-5" };
-/** Who may see and choose models: climbOS staff, and teams they have allowed an own key. Everyone else deals only in credit. */
-export const seesModels = async (ctx: QueryCtx | MutationCtx, team: Doc<"teams">, user?: Doc<"users"> | null) => Boolean(user?.staff) || (await customKeyAllowed(ctx, team));

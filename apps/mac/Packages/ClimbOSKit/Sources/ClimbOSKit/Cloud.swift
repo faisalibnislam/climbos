@@ -100,17 +100,19 @@ public struct Person: Codable, Sendable, Equatable {
     public var team: String?
     public var teams: [Team]?
     public var invites: [Invite]?
-    public init(stage: String, email: String, name: String? = nil, team: String? = nil, teams: [Team]? = nil, invites: [Invite]? = nil) {
+    /// Works for climbOS. climbos.app checks this again on every admin call.
+    public var staff: Bool?
+    public init(stage: String, email: String, name: String? = nil, team: String? = nil, teams: [Team]? = nil, invites: [Invite]? = nil, staff: Bool? = nil) {
+        self.staff = staff
         self.stage = stage; self.email = email; self.name = name; self.team = team; self.teams = teams; self.invites = invites
     }
 }
 
 /// How a team's new tests start. Amounts are in millionths of a dollar.
 public struct TeamDefaults: Codable, Sendable, Equatable {
-    public var visitorModel: String, reportModel: String
     public var spendLimit: Double, visitorCount: Int, parallel: Int
-    public init(visitorModel: String, reportModel: String, spendLimit: Double, visitorCount: Int, parallel: Int) {
-        self.visitorModel = visitorModel; self.reportModel = reportModel; self.spendLimit = spendLimit; self.visitorCount = visitorCount; self.parallel = parallel
+    public init(spendLimit: Double, visitorCount: Int, parallel: Int) {
+        self.spendLimit = spendLimit; self.visitorCount = visitorCount; self.parallel = parallel
     }
 }
 
@@ -124,12 +126,13 @@ public struct Team: Codable, Sendable, Equatable {
     /// Millionths of a dollar.
     public var balance: Double, held: Double
     public var defaults: TeamDefaults
-    /// Whether this person may see and choose AI models. Everyone else deals only in credit.
-    public var models: Bool?
+    /// Which model does which job. Shown only to a team that may choose; everyone else deals only in credit.
+    public var use: ModelUse
+    public var models: Bool, ownModels: Bool
     public var customKey: Key
     public var branding: Look?
-    public init(id: String, name: String, role: String, balance: Double, held: Double = 0, defaults: TeamDefaults, customKey: Key = Key(allowed: false, tail: nil), branding: Look? = nil) {
-        self.id = id; self.name = name; self.role = role; self.balance = balance; self.held = held; self.defaults = defaults; self.customKey = customKey; self.branding = branding
+    public init(id: String, name: String, role: String, balance: Double, held: Double = 0, defaults: TeamDefaults, use: ModelUse = ModelUse(), models: Bool = false, ownModels: Bool = false, customKey: Key = Key(allowed: false, tail: nil), branding: Look? = nil) {
+        self.id = id; self.name = name; self.role = role; self.balance = balance; self.held = held; self.defaults = defaults; self.use = use; self.models = models; self.ownModels = ownModels; self.customKey = customKey; self.branding = branding
     }
     /// The team pays Anthropic itself instead of using credit.
     public var usesOwnKey: Bool { customKey.allowed && customKey.tail != nil }

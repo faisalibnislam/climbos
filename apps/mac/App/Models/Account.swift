@@ -96,6 +96,12 @@ final class Account {
         guard a.ok else { throw Wrong(errorDescription: a.message ?? "That code isn’t right.") }
         try await enter()
     }
+    /// A fresh code, for a change that needs one. The person is signed in already.
+    func prove(_ code: String) async throws {
+        struct Answer: Decodable { var ok: Bool; var message: String? }
+        let a: Answer = try await client.get("auth.checkSecond", ["code": .string(code)])
+        guard a.ok else { throw Wrong(errorDescription: a.message ?? "That code isn’t right.") }
+    }
     /// Signing in is complete: remember it and open the team.
     func enter() async throws {
         let me: Person = try await client.get("auth.me")
@@ -180,13 +186,20 @@ final class Account {
             let d = now.defaults
             do {
                 try await client.tell("teams.setDefaults", ["team": .string(now.id), "defaults": [
-                    "visitorModel": .string(d.visitorModel), "reportModel": .string(d.reportModel), "spendLimit": .double(d.spendLimit), "visitorCount": .int(d.visitorCount), "parallel": .int(d.parallel),
+                    "spendLimit": .double(d.spendLimit), "visitorCount": .int(d.visitorCount), "parallel": .int(d.parallel),
                 ]])
             } catch { failed("The settings couldn’t be saved. \(error.localizedDescription)") }
             guard !Task.isCancelled else { return }
             sending = nil
             try? await refresh()
         }
+    }
+
+    /// The team's own choice of models, or nil to follow climbOS's.
+    func setModels(_ use: ModelUse?) async throws {
+        guard let team else { return }
+        try await client.tell("models.setForTeam", ["team": .string(team.id), "use": use?.json ?? .null])
+        try await refresh()
     }
 
     /// A page of climbos.app, where the person signs in with their browser.

@@ -1,11 +1,12 @@
 "use client";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { model, models } from "@climbos/engine";
+import type { ModelUse } from "@climbos/engine";
 import { call, Problem, refresh, useAct, useData, type Answer } from "@/lib/call";
 import { day, DOLLAR, money, plural, when } from "@/lib/format";
 import { Button, Card, Check, Confirm, Copy, cx, Field, Icon, type IconName, Menu, Notice, NumberField, Pad, PageHeader, Row, Scroll, Select, Sheet, Switch, Tag, TextArea, textLink, Waiting } from "@/ui/kit";
 import { manages, type Role, useApp } from "./app";
+import { ModelJobs, ModelPrices } from "./models";
 import { Authenticator, CodeField, Codes } from "./sign-in";
 
 type Team = Answer<"teams.get">;
@@ -158,25 +159,31 @@ function CustomKey({ t, can }: { t: Team; can: boolean }) {
 
 function Testing({ t }: { t: Team }) {
   const { team, role } = useApp(), can = manages(role), [d, setD] = useState(t.defaults), saved = useAutosave<Team["defaults"]>(async (v) => { await call("teams.setDefaults", { team, defaults: v }); refresh("teams.get"); });
-  const set = (part: Partial<Team["defaults"]>) => { const n = { ...d, ...part }; setD(n); saved.later(n); }, choices = models.map((m) => m.id);
-  const price = (id: string) => ({ "claude-opus-5-5": "best", "claude-sonnet-5-5": "cheaper", "claude-haiku-5-5": "cheapest" })[id];
-  const name = (id: string) => `${model(id).title}${price(id) ? ` (${price(id)})` : ""}`;
+  const set = (part: Partial<Team["defaults"]>) => { const n = { ...d, ...part }; setD(n); saved.later(n); };
   return (
     <>
       {!can && <OnlyAdmins what="these" />}
       {saved.error && <Notice text={saved.error} />}
       <fieldset disabled={!can} className="flex flex-col gap-6">
-        <Card title="New tests" note="For the whole team. The Mac app uses the same settings.">
+        <Card title="New tests" note="For the whole team.">
           <Row title="Number of visitors"><NumberField label="Number of visitors" min={1} max={50} value={d.visitorCount} onChange={(v) => set({ visitorCount: Math.round(v) })} /></Row>
           <Row title="Visitors at once" note="More finish sooner, but load the website harder."><Select label="Visitors at once" className="w-24" disabled={!can} value={d.parallel} options={[1, 2, 3, 4, 5, 6]} title={String} onChange={(parallel) => set({ parallel })} /></Row>
           <Row title="Pause and ask at"><NumberField label="Pause and ask at" prefix="$" min={1} max={500} value={d.spendLimit / DOLLAR} onChange={(v) => set({ spendLimit: Math.round(v * DOLLAR) })} /></Row>
         </Card>
-        {t.models && <Card title="Claude" note="Visitors make many small requests, so their model sets most of the cost.">
-          <Row title="Plays the visitors"><Select label="Plays the visitors" disabled={!can} value={d.visitorModel} options={choices} title={name} onChange={(visitorModel) => set({ visitorModel })} /></Row>
-          <Row title="Writes the report"><Select label="Writes the report" disabled={!can} value={d.reportModel} options={choices} title={name} onChange={(reportModel) => set({ reportModel })} /></Row>
-        </Card>}
       </fieldset>
+      {t.models && <TeamModels t={t} can={can} />}
       <SavedSignIns />
+    </>
+  );
+}
+/** Only for teams climbOS staff have allowed. */
+function TeamModels({ t, can }: { t: Team; can: boolean }) {
+  const { team } = useApp(), { busy, error, act } = useAct(), change = (use: ModelUse | null) => void act(async () => { await call("models.setForTeam", { team, use }); refresh("teams.get"); });
+  return (
+    <>
+      {error && <Notice text={error} />}
+      <ModelJobs use={t.use} disabled={!can || busy} onChange={change} note={t.ownModels ? <>Your team’s own choice. {can && <button type="button" className={textLink} disabled={busy} onClick={() => change(null)}>Use climbOS’s choice</button>}</> : "climbOS’s choice. Change one to make your own."} share={t.customKey.tail ? 1 : 1.5} visitors={t.defaults.visitorCount} />
+      <ModelPrices />
     </>
   );
 }

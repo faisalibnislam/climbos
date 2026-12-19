@@ -18,6 +18,20 @@ struct AccountTests {
         #expect(m.sync == nil && !m.account.isSignedIn && m.account.client.token == nil && m.runs.isEmpty)
     }
 
+    /// Changing everyone's models needs a fresh code, and the change goes on once it is right.
+    @Test func changingTheModelsAsksForACode() async throws {
+        let cloud = FakeCloud(), m = try Sample.model(runs: 0, cloud: cloud), admin = Admin(account: m.account)
+        await admin.load()
+        var use = try #require(admin.use)
+        use[.visitors] = ClaudeModel.sonnet.id
+        await admin.choose(use)
+        #expect(admin.waiting != nil && cloud.state.withLock { $0.use } == ModelUse())
+        await admin.prove("000000")
+        #expect(admin.waiting != nil && admin.problem != nil)
+        await admin.prove("654321")
+        #expect(admin.waiting == nil && admin.problem == nil && admin.use == use && cloud.state.withLock { $0.use } == use)
+    }
+
     @Test func theSignInOnlyTravelsEncrypted() {
         #expect(Account.isSafe(URL(string: "https://gateway.climbos.app")!))
         #expect(!Account.isSafe(URL(string: "http://gateway.climbos.app")!) && !Account.isSafe(URL(string: "http://127.0.0.1.evil.com")!))
