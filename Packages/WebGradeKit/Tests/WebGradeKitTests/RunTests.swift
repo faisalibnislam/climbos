@@ -1,0 +1,180 @@
+import Foundation
+import PDFKit
+import Testing
+@testable import WebGradeKit
+
+@MainActor @Suite(.serialized)
+struct RunTests {
+    let store = RunStore(folder: FileManager.default.temporaryDirectory.appending(path: "webgrade-tests-\(UUID().uuidString)"))
+
+    func engine(_ site: TestServer, _ claude: TestServer, people: Int = 2, key: String = "good-key", mode: TestMode = .blind, limit: Double = 20, previous: Run? = nil) -> RunEngine {
+        let setup = TestSetup(url: site.base, mode: mode, devices: .desktop, personas: Array(PersonaLibrary.builtIn.filter { $0.need == .none }.prefix(people)), spendLimit: limit, parallelVisitors: 2)
+        return RunEngine(setup: setup, client: ClaudeClient(key: key, base: claude.base, retryDelay: 0.01), store: store, previous: previous)
+    }
+
+    @Test func aWholeTestFromTheFirstPageToThePDF() async throws {
+        let site = try await TestServer(Site.respond), claude = try await TestServer(FakeClaude().respond)
+        let first = engine(site, claude, mode: .motivation)
+        first.start(); await first.wait()
+        let run = first.run
+        #expect(run.status == .finished, "\(run.failure ?? "")")
+        #expect(run.completed.count == 2)
+        let v = try #require(run.visit("V01"))
+        #expect(v.situation == "Your balcony looks bare.")
+        #expect(v.steps.map(\.act.action) == [.click, .click, .type, .click, .leave])
+        #expect(v.steps[0].nothingHappened && !v.steps[1].nothingHappened)
+        #expect(v.steps[3].stoppedAt == "Send message")
+        #expect(v.leaveReason == .satisfied)
+        #expect(site.requests(to: "/submitted").isEmpty)
+        #expect(run.spent > 0)
+
+        // Invented visitors, steps and features are dropped, and the worst problem comes first.
+        let a = try #require(run.analysis)
+        #expect(a.understood == ["V01", "V02"])
+        #expect(a.findings.map(\.title) == ["Dead <button>", "Small thing"])
+        #expect(a.findings[0].visitors == ["V01", "V02"])
+        #expect(a.findings[0].evidence == [Evidence(visitor: "V02", step: 1)])
+        #expect(a.features.map(\.visitors) == [["V02"], []])
+
+        // Each request only adds to the one before, and passes Claude's thinking back untouched.
+        let bodies = claude.requests(to: "/v1/messages").compactMap { try? JSONDecoder().decode(JSONValue.self, from: $0.body) }.filter { $0["tools"] != nil }
+        let one = bodies.filter { $0["system"]?.array?[1] == bodies[0]["system"]?.array?[1] }.map { $0["messages"]!.array! }
+        #expect(one.count == 6)
+        for (a, b) in zip(one, one.dropFirst()) { #expect(Array(b.prefix(a.count)) == a) }
+        #expect(one.last?[1]["content"]?.array?[0]["signature"]?.string == "sig0")
+
+        // Saved and read back.
+        let saved = try #require(store.load().first)
+        #expect(saved.id == run.id && saved.visits == run.visits && saved.analysis == run.analysis)
+
+        // A second run compares itself with the first.
+        let second = engine(site, claude, mode: .motivation, previous: run)
+        second.start(); await second.wait()
+        let c = try #require(Comparison(second.run, previous: run))
+        #expect(c.differences.isEmpty)
+        #expect(c.gone == ["Dead <button>"] && c.still.isEmpty)
+
+        let html = ReportHTML(run: second.run, previous: run, store: store).html()
+        #expect(html.contains("Dead &lt;button&gt;") && !html.contains("Dead <button>"))
+        #expect(html.contains("these are &lt;b&gt;"))
+        #expect(html.contains("data:image/jpeg;base64,"))
+        #expect(!html.contains("<script"))
+        let out = FileManager.default.temporaryDirectory.appending(path: "webgrade-sample.pdf")
+        try await ReportPDF.write(ReportHTML(run: second.run, previous: run, store: store, forPDF: true).html(), to: out)
+        let pdf = try #require(PDFDocument(url: out))
+        #expect(pdf.pageCount >= 2)
+        #expect(pdf.string?.contains("Learn more does nothing") == true)
+        #expect(pdf.string?.contains("How this was made") == true)
+        try html.write(to: FileManager.default.temporaryDirectory.appending(path: "webgrade-sample.html"), atomically: true, encoding: .utf8)
+        print("SAMPLE", out.path(), pdf.pageCount, html.utf8.count)
+    }
+
+    @Test func aRejectedKeyStopsTheTest() async throws {
+        let site = try await TestServer(Site.respond), claude = try await TestServer(FakeClaude().respond)
+        let e = engine(site, claude, key: "bad")
+        e.start(); await e.wait()
+        #expect(e.run.status == .failed)
+        #expect(e.run.failure?.contains("API key") == true)
+        await #expect(throws: ClaudeError.badKey) { try await ClaudeClient(key: "bad", base: claude.base).checkKey() }
+        try await ClaudeClient(key: "good-key", base: claude.base).checkKey()
+    }
+
+    @Test func spendingPausesAtTheLimitAndCanGoOnOrFinish() async throws {
+        let site = try await TestServer(Site.respond)
+        // About 40 cents a reply.
+        let claude = try await TestServer(FakeClaude(usage: ["input_tokens": 100_000, "output_tokens": 100]).respond)
+        let e = engine(site, claude, people: 3, limit: 1)
+        e.start()
+        while e.pause == nil, e.stage != .done { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(e.pause == .spendLimit)
+        let count = claude.requests.count
+        try await Task.sleep(for: .seconds(2))
+        #expect(claude.requests.count <= count + 1)  // one call may already be under way
+        e.resume(limit: 6)
+        while e.pause == nil, e.stage != .done { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(e.pause == .spendLimit && e.run.completed.count == 2)
+        e.finishNow()
+        await e.wait()
+        #expect(e.run.status == .finished)
+        #expect(e.run.analysis != nil)
+        #expect(e.run.visits[2].status == .stopped)
+    }
+
+    @Test func stoppingKeepsTheSavedRunAndResumingWritesTheReport() async throws {
+        let site = try await TestServer(Site.respond), claude = try await TestServer(FakeClaude().respond)
+        let e = engine(site, claude, people: 3)
+        e.start()
+        while e.run.completed.count < 1 { try await Task.sleep(for: .milliseconds(20)) }
+        e.cancel(); await e.wait()
+        #expect(e.run.status == .interrupted && e.run.analysis == nil && e.run.failure == nil)
+        let again = RunEngine(resuming: try #require(store.load().first), client: ClaudeClient(key: "good-key", base: claude.base), store: store, previous: nil)
+        again.start(); await again.wait()
+        #expect(again.run.status == .finished && again.run.analysis != nil)
+    }
+
+    @Test func aBusyClaudeIsTriedAgain() async throws {
+        let count = Counter()
+        let fake = FakeClaude()
+        let claude = try await TestServer { r in count.next() < 3 ? .init(status: 529, type: "application/json", body: #"{"error":{"type":"overloaded_error","message":"busy"}}"#) : fake.respond(r) }
+        let people = try await RunEngine.tailoredVisitors(audience: "nurses", count: 2, client: ClaudeClient(key: "good-key", base: claude.base, retryDelay: 0.01), model: "claude-opus-5-5")
+        #expect(people.count == 2)
+        #expect(people[0].age == 18 && people[0].techSkill == 100)
+        #expect(Set(people.map(\.id)).count == 2)
+    }
+}
+
+import Synchronization
+final class Counter: Sendable { let n = Mutex(0); func next() -> Int { n.withLock { $0 += 1; return $0 } } }
+
+struct NumberTests {
+    @Test func webAddresses() {
+        #expect(TestSetup.url(from: " example.com ")?.absoluteString == "https://example.com")
+        #expect(TestSetup.url(from: "localhost:3000")?.absoluteString == "http://localhost:3000")
+        #expect(TestSetup.url(from: "http://a.co/x?y=1")?.absoluteString == "http://a.co/x?y=1")
+        for bad in ["", "hello", "two words.com", "file:///etc/passwd", "javascript:alert(1)"] { #expect(TestSetup.url(from: bad) == nil, "\(bad)") }
+    }
+
+    @Test func personasAreBalancedAndUnique() {
+        let all = PersonaLibrary.builtIn
+        #expect(all.count == 50 && Set(all.map(\.id)).count == 50 && Set(all.map(\.name)).count == 50)
+        for n in [10, 25, 50] { #expect(Set(all.prefix(n).map(\.ageBand)).count == 4) }
+    }
+
+    @Test func patienceRunsOutSoonerForImpatientPeople() {
+        func steps(_ p: Persona, dead: Bool) -> Int {
+            var x = Patience(p), n = 0
+            while !x.isGone { x.spend(mood: .neutral, nothingHappened: dead, loadSeconds: 0); n += 1 }
+            return n
+        }
+        let sorted = PersonaLibrary.builtIn.sorted { $0.patience < $1.patience }
+        #expect(steps(sorted.first!, dead: false) < steps(sorted.last!, dead: false))
+        for p in sorted { #expect(steps(p, dead: true) < steps(p, dead: false)); #expect((4...23).contains(steps(p, dead: false))) }
+    }
+
+    @Test func gradesFollowTheRecords() throws {
+        var run = Run(setup: TestSetup(url: URL(string: "https://a.co")!, personas: Array(PersonaLibrary.builtIn.prefix(4))))
+        #expect(Scorecard(run) == nil)
+        for i in 0..<4 {
+            run.visits[i].status = .finished
+            run.visits[i].leaveReason = i == 0 ? .confused : .satisfied
+            run.visits[i].interview = Interview(purpose: "", clarity: 5, ease: 5, trust: 3, wouldReturn: 3, intent: .no)
+            run.visits[i].steps = [Step(index: 0, url: "https://a.co", pageTitle: "", act: Act(comment: "", action: .click), screenshot: "", point: nil, nothingHappened: i == 0, stoppedAt: nil, loadSeconds: nil)]
+        }
+        run.analysis = Analysis(headline: "", summary: "", understood: ["V01", "V02"], features: [.init(name: "a", primary: true, visitors: ["V01"])], findings: [], strengths: [], groupNotes: [], earlier: [])
+        let card = try #require(Scorecard(run))
+        func value(_ id: String) -> Double? { card.scores.first { $0.id == id }?.value }
+        #expect(value("clarity") == 75)
+        #expect(value("navigation") == 25 * 0.6 + 75 * 0.4)
+        #expect(value("trust") == 50)
+        #expect(value("ease") == 60 + 75 * 0.4)
+        #expect(value("accessibility") == nil)
+        #expect(Scorecard.letter(90) == "A" && Scorecard.letter(89.9) == "B" && Scorecard.letter(12) == "F")
+        #expect(GroupRow.rows(.age, run: run).reduce(0) { $0 + $1.count } == 4)
+    }
+
+    @Test func prices() {
+        #expect(abs(Usage(input: 1_000_000, output: 1_000_000).cost(.opus) - 24) < 0.001)
+        #expect(ClaudeModel.haiku.estimatePerVisitor < ClaudeModel.sonnet.estimatePerVisitor)
+        #expect(abs(ClaudeModel.opus.estimatePerVisitor * 10 - 2.5) < 1.5)
+    }
+}
