@@ -91,7 +91,10 @@ struct Analyst {
         let r = try await ask(People.self, system: """
             You recruit participants for a usability study. Write believable individuals who differ from each other in behaviour. \
             Spread the numbers widely, including extremes, and don't tie them to age, gender or country: a patient teenager and an expert pensioner are both real. \
-            Include about one person in five with an access need and some who are only on the edge of the audience.
+            \
+            Every requirement in the audience description, such as a country, an age range or a level of education, is a rule that all of them must meet. \
+            Vary only what the description leaves open. Include about one person in five with an access need unless the description rules that out. \
+            When education matters, let it show in the job or habits.
             """, content: [Self.text("Write exactly \(count) people for this audience: \(audience)")],
                               schema: Schema.object(["people": Schema.array(Schema.object(fields), "Exactly \(count) people")]), effort: "medium")
         func pct(_ v: Int) -> Int { min(100, max(0, v)) }

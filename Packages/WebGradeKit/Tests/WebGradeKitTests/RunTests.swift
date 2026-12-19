@@ -124,6 +124,33 @@ struct RunTests {
 }
 
 import Synchronization
+/// Account limits are reported in Anthropic's words, and a spending cap isn't retried.
+@MainActor struct LimitTests {
+    private func failure(_ status: Int, _ body: String) async throws -> (ClaudeError?, Int) {
+        let count = Counter()
+        let claude = try await TestServer { _ in _ = count.next(); return .init(status: status, type: "application/json", body: body) }
+        var client = ClaudeClient(key: "good-key", base: claude.base, retryDelay: 0.01); client.attempts = 3
+        var caught: ClaudeError?
+        do { _ = try await RunEngine.tailoredVisitors(audience: "nurses", count: 2, client: client, model: "claude-opus-5-5") } catch { caught = error as? ClaudeError }
+        return (caught, count.n.withLock { $0 })
+    }
+    @Test func aRateLimitSaysWhichLimit() async throws {
+        let (e, tries) = try await failure(429, #"{"error":{"type":"rate_limit_error","message":"This would exceed 5 requests per minute."}}"#)
+        #expect(e == .limited("This would exceed 5 requests per minute.") && tries == 3)
+        #expect(e?.localizedDescription.contains("5 requests per minute") == true && e?.isAccountLimit == true)
+    }
+    @Test func aSpendingCapIsNotRetried() async throws {
+        let (e, tries) = try await failure(429, #"{"error":{"type":"rate_limit_error","message":"You have reached your API usage limits.","details":{"error_code":"enforced_spend_limit_reached"}}}"#)
+        #expect(e == .spendCap("You have reached your API usage limits.") && tries == 1)
+        let (own, ownTries) = try await failure(400, #"{"error":{"type":"invalid_request_error","message":"You have reached your specified API usage limits."}}"#)
+        #expect(own == .spendCap("You have reached your specified API usage limits.") && ownTries == 1)
+    }
+    @Test func aBusyServerIsNotBlamedOnTheAccount() async throws {
+        let (e, _) = try await failure(529, #"{"error":{"type":"overloaded_error","message":"busy"}}"#)
+        #expect(e == .tooBusy && e?.isAccountLimit == false)
+    }
+}
+
 final class Counter: Sendable { let n = Mutex(0); func next() -> Int { n.withLock { $0 += 1; return $0 } } }
 
 struct NumberTests {

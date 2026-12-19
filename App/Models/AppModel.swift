@@ -148,7 +148,8 @@ final class AppModel {
         saveSets()
     }
     func writeVisitors(audience: String, count: Int) async throws {
-        guard let client = client() else { throw Problem("Add your Anthropic API key in Settings first.") }
+        guard var client = client() else { throw Problem("Add your Anthropic API key in Settings first.") }
+        client.attempts = 3  // someone is watching, so say what is wrong soon
         let people = try await RunEngine.tailoredVisitors(audience: audience, count: count, client: client, model: preferences.reportModel)
         guard !people.isEmpty else { throw ClaudeError.unreadable }
         let name = audience.count > 40 ? audience.prefix(38).trimmingCharacters(in: .whitespaces) + "…" : audience

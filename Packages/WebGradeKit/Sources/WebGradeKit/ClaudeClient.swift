@@ -60,12 +60,18 @@ public struct ClaudeReply: Sendable {
 
 public enum ClaudeError: LocalizedError, Equatable {
     case badKey, noCredit, tooBusy, offline, declined, cutOff, unreadable, api(Int, String)
+    /// A request or token limit on the account, in Anthropic's words.
+    case limited(String)
+    /// The account's monthly spending cap. Trying again can't help.
+    case spendCap(String)
 
     public var errorDescription: String? {
         switch self {
         case .badKey: "Anthropic didn’t accept the API key. Check it in Settings."
         case .noCredit: "Your Anthropic account is out of credit. Add credit in the Claude Console, then try again."
-        case .tooBusy: "Claude is busy or your rate limit was reached. Try again in a few minutes, or run fewer visitors at once."
+        case .tooBusy: "Anthropic’s servers are busy. Try again in a few minutes."
+        case .limited(let message): "Anthropic is limiting your account. It says: “\(message)”"
+        case .spendCap(let message): "Your Anthropic account has reached its monthly spending cap. It says: “\(message)”"
         case .offline: "WebGrade couldn’t reach Claude. Check your internet connection."
         case .declined: "Claude declined this request."
         case .cutOff: "Claude’s answer was cut off."
@@ -73,10 +79,14 @@ public enum ClaudeError: LocalizedError, Equatable {
         case .api(let code, let message): "Claude returned an error (\(code)): \(message)"
         }
     }
+    /// Problems that are sorted out on the account's limits page.
+    public var isAccountLimit: Bool {
+        switch self { case .limited, .spendCap: true; default: false }
+    }
     /// Errors that will hit every other visitor too, so the run should stop instead of failing them one by one.
     public var stopsRun: Bool {
         switch self {
-        case .badKey, .noCredit, .offline: true
+        case .badKey, .noCredit, .offline, .limited, .spendCap: true
         case .api(let code, _): code == 403 || code == 404
         default: false
         }
@@ -89,6 +99,8 @@ public struct ClaudeClient: Sendable {
     public var base: URL
     public var session: URLSession
     public var retryDelay: Double
+    /// How often a request is sent before giving up on a busy or limited API.
+    public var attempts = 6
 
     public init(key: String, base: URL = URL(string: "https://api.anthropic.com")!, session: URLSession? = nil, retryDelay: Double = 2) {
         self.key = key; self.base = base; self.retryDelay = retryDelay
@@ -121,14 +133,19 @@ public struct ClaudeClient: Sendable {
     static func check(_ response: URLResponse, _ data: Data) throws {
         let code = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard code != 200 else { return }
-        let message = (try? JSONDecoder().decode(JSONValue.self, from: data))?["error"]?["message"]?.string ?? "No details."
+        let error = (try? JSONDecoder().decode(JSONValue.self, from: data))?["error"]
+        let message = error?["message"]?.string ?? "No details."
         switch code {
         case 401: throw ClaudeError.badKey
         case 400, 402, 403:
             let m = message.lowercased()
             if m.contains("credit balance") || code == 402 { throw ClaudeError.noCredit }
+            if m.contains("api usage limits") { throw ClaudeError.spendCap(message) }  // a limit the owner set in the Console
             throw ClaudeError.api(code, message)
-        case 429, 500..<600: throw ClaudeError.tooBusy
+        case 429:
+            if error?["details"]?["error_code"]?.string == "enforced_spend_limit_reached" { throw ClaudeError.spendCap(message) }
+            throw ClaudeError.limited(message)
+        case 500..<600: throw ClaudeError.tooBusy
         default: throw ClaudeError.api(code, message)
         }
     }
@@ -164,27 +181,33 @@ public struct ClaudeClient: Sendable {
                 var wait = retryDelay * pow(2, Double(attempt))
                 switch error {
                 case let busy as Busy:
-                    failure = .tooBusy
+                    failure = busy.failure
                     wait = max(wait, busy.retryAfter ?? 0)
                 case is URLError: failure = .offline
                 default: throw error
                 }
                 attempt += 1
-                guard attempt < 6 else { throw failure }
+                guard attempt < attempts else { throw failure }
                 try await Task.sleep(for: .seconds(min(wait, 90) * Double.random(in: 1...1.2)))
             }
         }
     }
 
-    private struct Busy: Error { var retryAfter: Double? }
+    private struct Busy: Error { var failure = ClaudeError.tooBusy; var retryAfter: Double? }
 
     private func stream(_ request: URLRequest) async throws -> ClaudeReply {
         let (bytes, response) = try await session.bytes(for: request)
         guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
             var data = Data()
             for try await b in bytes { data.append(b); if data.count > 100_000 { break } }
-            do { try Self.check(response, data) } catch ClaudeError.tooBusy {
-                throw Busy(retryAfter: (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "retry-after").flatMap(Double.init))
+            let http = response as? HTTPURLResponse
+            do { try Self.check(response, data) } catch let e as ClaudeError {
+                switch e {
+                case .tooBusy, .limited:
+                    if http?.value(forHTTPHeaderField: "x-should-retry") == "false" { throw e }
+                    throw Busy(failure: e, retryAfter: http?.value(forHTTPHeaderField: "retry-after").flatMap(Double.init))
+                default: throw e
+                }
             }
             throw ClaudeError.unreadable
         }
@@ -193,7 +216,8 @@ public struct ClaudeClient: Sendable {
             let event = try JSONDecoder().decode(JSONValue.self, from: Data(line.dropFirst(5).utf8))
             if event["type"]?.string == "error" {
                 let kind = event["error"]?["type"]?.string ?? ""
-                if ["overloaded_error", "api_error", "rate_limit_error"].contains(kind) { throw Busy() }
+                if kind == "rate_limit_error" { throw Busy(failure: .limited(event["error"]?["message"]?.string ?? "No details.")) }
+                if ["overloaded_error", "api_error"].contains(kind) { throw Busy() }
                 throw ClaudeError.api(200, event["error"]?["message"]?.string ?? kind)
             }
             try reader.read(event)

@@ -192,6 +192,7 @@ private struct WriteVisitorsSheet: View {
     @State private var audience = ""
     @State private var count = 10
     @State private var error: String?
+    @State private var isAccountLimit = false
     @State private var work: Task<Void, Never>?
 
     var body: some View {
@@ -204,10 +205,11 @@ private struct WriteVisitorsSheet: View {
             Picker("Number of visitors", selection: $count) { ForEach([5, 10, 15, 25], id: \.self) { Text("\($0)").tag($0) } }
                 .fixedSize()
                 .disabled(work != nil)
-            Text("Claude writes a varied group, including a few people at the edge of the audience. You can edit everyone afterward.")
+            Text("Everyone fits what you write here. Claude varies the rest. You can edit them afterward.")
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             if let error { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red).fixedSize(horizontal: false, vertical: true) }
+            if error != nil, isAccountLimit { Link("Open your limits in the Claude Console", destination: URL(string: "https://platform.claude.com/spending/rate-limits")!) }
             HStack {
                 if work != nil { ProgressView().controlSize(.small); Text("Writing…").foregroundStyle(.secondary) }
                 Spacer()
@@ -215,7 +217,10 @@ private struct WriteVisitorsSheet: View {
                 Button("Write Visitors") {
                     error = nil
                     work = Task {
-                        do { try await model.writeVisitors(audience: audience.trimmingCharacters(in: .whitespacesAndNewlines), count: count); dismiss() } catch is CancellationError {} catch { self.error = error.localizedDescription }
+                        do { try await model.writeVisitors(audience: audience.trimmingCharacters(in: .whitespacesAndNewlines), count: count); dismiss() } catch is CancellationError {} catch {
+                            self.error = error.localizedDescription
+                            isAccountLimit = (error as? ClaudeError)?.isAccountLimit == true
+                        }
                         work = nil
                     }
                 }
