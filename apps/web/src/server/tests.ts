@@ -40,12 +40,13 @@ type Source = Args<"web", "runs.create">["source"];
 export const EVERYDAY = "built-in";
 export const readPeople = (json: string): Persona[] => { try { return people.parse(JSON.parse(json)) as Persona[]; } catch { return []; } };
 
-export async function startTest(who: { token: string; team: TeamId; source: Source; key?: string }, input: StartInput, defaults: Defaults) {
+export async function startTest(who: { token: string; team: TeamId; source: Source; key?: string; signedIn?: boolean; models: boolean }, input: StartInput, defaults: Defaults) {
   const found = startInput.safeParse(input);
   if (!found.success) return bad(readable(found.error));
   const i = found.data, url = webAddress(i.url);
   if (!url) return bad("That isn’t a web address.");
   if (isPrivate(url)) return bad("That address is only reachable from your own computer or network. Test it with climbOS for Mac.");
+  if (!who.models && (i.visitorModel || i.reportModel)) return bad("This team can’t choose the AI model. Leave visitor_model and report_model out.");
   if (i.mode === "task" && !i.task.trim()) return bad("Type the task for the visitors.");
   const sets = await cloud("runs.sets", { token: who.token, team: who.team });
   const chosen = sets.find((s) => s.id === (i.set ?? EVERYDAY));
@@ -54,12 +55,12 @@ export async function startTest(who: { token: string; team: TeamId; source: Sour
   if (!all.length) return bad("That set of visitors can’t be read.");
   const uuid = randomUUID(), limit = i.spendLimit ?? defaults.spendLimit / DOLLAR;
   const run = newRun(uuid, {
-    url, mode: i.mode, task: i.mode === "task" ? i.task.trim() : "", devices: i.devices, personas: all.slice(0, i.count ?? defaults.visitorCount), signedIn: false, spendLimit: limit,
+    url, mode: i.mode, task: i.mode === "task" ? i.task.trim() : "", devices: i.devices, personas: all.slice(0, i.count ?? defaults.visitorCount), signedIn: who.signedIn === true, spendLimit: limit,
     visitorModel: i.visitorModel ?? defaults.visitorModel, reportModel: i.reportModel ?? defaults.reportModel, parallelVisitors: i.parallel ?? defaults.parallel,
   });
   return await cloud("runs.create", {
     token: who.token, team: who.team, uuid, body: JSON.stringify({ ...run, visits: [] }), host: hostOf(url), visitors: run.visits.length,
-    limit: Math.round(limit * DOLLAR), date: Date.now(), source: who.source, place: "cloud", key: who.key,
+    limit: Math.round(limit * DOLLAR), date: Date.now(), source: who.source, place: "cloud", key: who.key, signedIn: who.signedIn,
   });
 }
 /** The names programs use for a test's settings, where they differ from ours. */

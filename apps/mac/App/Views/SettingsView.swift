@@ -15,7 +15,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
         switch self {
         case .account: ["Email", "Name", "Sign out", "Authenticator", "Recovery codes", "Credit", "Delete account"]
         case .team: ["People", "Invite", "Members", "Branding", "API keys", "Webhooks", "Domain"]
-        case .testing: ["Visitor model", "Report model", "Opus", "Sonnet", "Haiku", "Number of visitors", "Visitors at once", "Spending limit", "Cost", "Pause"]
+        case .testing: ["Number of visitors", "Visitors at once", "Spending limit", "Cost", "Pause"]
         case .chatApps: ["ChatGPT", "Claude Desktop", "MCP server", "Plan", "Connect"]
         case .signIns: ["Saved sign-ins", "Website login", "Remove"]
         case .storage: ["Reports folder", "Finder", "Disk space", "Screenshots", "Offline"]
@@ -197,13 +197,15 @@ private struct TestingSettings: View {
             let d = team.defaults
             if !team.manages { Text("Owners and admins can change these.").font(.ui).foregroundStyle(Theme.fg2) }
             Group {
-                FormCard(title: "Models", note: "Cheaper models notice less. If Opus or Sonnet declines a page for safety reasons, Anthropic may pass that request to another Claude model.") {
-                    FormRow(title: "Visitors") {
-                        ClimbSelect(label: "Visitors", selection: value(\.visitorModel, d), options: ClaudeModel.all.map(\.id), title: { id in
-                            "\(ClaudeModel.named(id).title), \(NewTestView.dollars(TestSetup.estimate(visitors: 10, visitorModel: id, reportModel: d.reportModel) * model.account.share)) for 10"
-                        }, width: 280)
+                if team.models == true {
+                    FormCard(title: "Models", note: "Cheaper models notice less. If Opus or Sonnet declines a page for safety reasons, Anthropic may pass that request to another Claude model.") {
+                        FormRow(title: "Visitors") {
+                            ClimbSelect(label: "Visitors", selection: value(\.visitorModel, d), options: ClaudeModel.all.map(\.id), title: { id in
+                                "\(ClaudeModel.named(id).title), \(NewTestView.dollars(TestSetup.estimate(visitors: 10, visitorModel: id, reportModel: d.reportModel) * model.account.share)) for 10"
+                            }, width: 280)
+                        }
+                        FormRow(title: "Report") { ClimbSelect(label: "Report", selection: value(\.reportModel, d), options: ClaudeModel.all.map(\.id), title: { ClaudeModel.named($0).title }, width: 280) }
                     }
-                    FormRow(title: "Report") { ClimbSelect(label: "Report", selection: value(\.reportModel, d), options: ClaudeModel.all.map(\.id), title: { ClaudeModel.named($0).title }, width: 280) }
                 }
                 FormCard(title: "Visitors", note: "More at once is faster, but uses more memory.") {
                     FormRow(title: "Number of visitors") {

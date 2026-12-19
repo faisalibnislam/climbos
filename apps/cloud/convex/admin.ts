@@ -1,10 +1,12 @@
 // climbOS staff only. Every function checks `staff`, and every change is written down.
 import { v } from "convex/values";
-import { internalMutation, internalQuery } from "./_generated/server";
+import type { Id } from "./_generated/dataModel";
+import { internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
 import { note, provedStaff, staff } from "./access";
 import { post } from "./credits";
 import { DAY, fail, normEmail, randomToken, text } from "./lib";
 import { DOLLAR } from "./money";
+import { customKeyAllowed, STANDARD } from "./teams";
 
 export const overview = internalQuery({
   args: { token: v.string() },
@@ -42,13 +44,21 @@ export const search = internalQuery({
   },
 });
 
+/** A team that may no longer choose its models goes back to the usual ones. */
+async function standard(ctx: MutationCtx, id: Id<"teams">) {
+  const team = await ctx.db.get(id);
+  if (team && !(await customKeyAllowed(ctx, team))) await ctx.db.patch(id, { defaults: { ...team.defaults, ...STANDARD } });
+}
 export const allowCustomKey = internalMutation({
   args: { token: v.string(), team: v.optional(v.id("teams")), user: v.optional(v.id("users")), allowed: v.boolean() },
   handler: async (ctx, args) => {
     const me = await provedStaff(ctx, args.token);
     const what = `climbOS staff (${me.user.email}) turned custom API keys ${args.allowed ? "on" : "off"}`;
-    if (args.team) { await ctx.db.patch(args.team, { customKeyAllowed: args.allowed }); await note(ctx, what, { team: args.team }); }
-    if (args.user) { await ctx.db.patch(args.user, { customKeyAllowed: args.allowed }); await note(ctx, what, { user: args.user }); }
+    if (args.team) { await ctx.db.patch(args.team, { customKeyAllowed: args.allowed }); await standard(ctx, args.team); await note(ctx, what, { team: args.team }); }
+    if (args.user) {       await ctx.db.patch(args.user, { customKeyAllowed: args.allowed });
+      for (const m of await ctx.db.query("members").withIndex("by_user", (q) => q.eq("user", args.user!)).take(100)) if (m.role === "owner") await standard(ctx, m.team);
+      await note(ctx, what, { user: args.user });
+    }
   },
 });
 

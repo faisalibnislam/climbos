@@ -23,6 +23,7 @@ export default function Privacy() {
         <li><strong>Your team:</strong> its name, who belongs to it, their roles and the people you invite.</li>
         <li><strong>Your tests:</strong> the address you test, the task you write, pictures and text of the pages visitors see, what the simulated visitors did and said, the measurements and the report. If a page shows personal data, it can appear in those pictures.</li>
         <li><strong>Your visitors:</strong> the simulated people you write or have written. Don’t describe real people.</li>
+        <li><strong>Websites you sign in to for a test:</strong> if you use the sign-in window on climbos.app, the website’s cookies and site data, encrypted, for 90 days or until you remove them. Only your own tests use them. What you type in that window passes through our server to the website and isn’t stored.</li>
         <li><strong>Your branding and connections:</strong> logo, company name, your own domain, webhook addresses, and API keys, which we store so we can check them but not read them back. If we have turned on an Anthropic key of your own, it is encrypted.</li>
         <li><strong>Money:</strong> what you bought, what each test used and what is left. Polar takes the payment and we never see your card number.</li>
         <li><strong>Records of use:</strong> who did what and when for changes that matter to security or money. Our hosts also keep short-lived technical logs, which can include IP addresses.</li>

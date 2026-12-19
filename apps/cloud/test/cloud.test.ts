@@ -170,6 +170,18 @@ describe("teams", () => {
     await t.mutation(i.admin.allowCustomKey, { token: boss.token, team: a.team, allowed: false });
     expect(await t.mutation(i.credits.reserve, { ...hold, ref: "2" })).toEqual({ ok: false, reason: "credit" }); // back to credits at once
   });
+  test("only staff and the teams they allow choose models", async () => {
+    const t = start();
+    const a = await join(t, "ann@example.com"), boss = await join(t, "boss@climbos.test", "Boss"), cheap = "claude-haiku-5-5", usual = "claude-opus-5-5";
+    const set = (who: { token: string; team: typeof a.team }) => t.mutation(i.teams.setDefaults, { token: who.token, team: who.team, defaults: { visitorModel: cheap, reportModel: cheap, spendLimit: 5 * DOLLAR, visitorCount: 7, parallel: 2 } });
+    const see = async (who: { token: string; team: typeof a.team }) => { const r = await t.query(i.teams.get, { token: who.token, team: who.team }); return [r.models, r.defaults.visitorModel, r.defaults.visitorCount]; };
+    await set(a); expect(await see(a)).toEqual([false, usual, 7]);
+    await set(boss); expect(await see(boss)).toEqual([true, cheap, 7]);
+    await t.mutation(i.admin.allowCustomKey, { token: boss.token, user: a.id, allowed: true });
+    await set(a); expect(await see(a)).toEqual([true, cheap, 7]);
+    await t.mutation(i.admin.allowCustomKey, { token: boss.token, user: a.id, allowed: false });
+    expect(await see(a)).toEqual([false, usual, 7]);
+  });
 });
 
 describe("credit", () => {
@@ -396,5 +408,50 @@ describe("webhooks", () => {
       expect(JSON.parse(body)).toMatchObject({ type: "run.finished", data: { id: "r1" } });
       expect(h["webhook-signature"]).toBe(await signWebhook(secret, h["webhook-id"]!, Number(h["webhook-timestamp"]), body));
     } finally { vi.unstubAllGlobals(); }
+  });
+});
+
+describe("websites someone signed in to", () => {
+  const state = JSON.stringify({ cookies: [{ name: "session", value: "very-secret" }], origins: [] });
+  async function two() {
+    const t = start(), a = await join(t, "ann@example.com"), b = await join(t, "bo@example.com", "Bo");
+    await credit(t, a.team, 5);
+    const { _id } = (await t.run(async (c) => (await c.db.query("users").collect()).find((u) => u.email === "bo@example.com")))!;
+    await t.run(async (c) => { await c.db.insert("members", { team: a.team, user: _id, role: "admin", joinedAt: Date.now() }); });
+    await t.mutation(i.signIns.save, { token: a.token, team: a.team, host: "example.com", state });
+    return { t, a, b, bo: _id };
+  }
+  test("is sealed, private to the person, and reaches only their own test", async () => {
+    const { t, a, b } = await two();
+    const row = (await t.run(async (c) => await c.db.query("signIns").first()))!;
+    expect(row.sealed).not.toContain("very-secret");
+    expect(await t.query(i.signIns.list, { token: a.token, team: a.team })).toEqual([{ host: "example.com", savedAt: row.savedAt }]);
+    expect(await t.query(i.signIns.list, { token: b.token, team: a.team })).toEqual([]);
+    expect(await code(t.mutation(i.runs.create, { ...runArgs(b.token, a.team), signedIn: true }))).toBe("invalid");
+    expect(await code(t.mutation(i.runs.create, { ...runArgs(a.token, a.team), host: "other.com", signedIn: true }))).toBe("invalid");
+    await t.mutation(i.runs.create, { ...runArgs(b.token, a.team) });
+    expect((await t.mutation(i.runs.claim, {}))!.signIn).toBeNull();
+    later(1000);
+    await t.mutation(i.runs.create, { ...runArgs(a.token, a.team), signedIn: true });
+    expect((await t.mutation(i.runs.claim, {}))!.signIn).toBe(state);
+  });
+  test("an API key can’t use it", async () => {
+    const { t, a } = await two(), { key } = await t.mutation(i.keys.create, { token: a.token, team: a.team, name: "k", scopes: ["runs:read", "runs:write"] });
+    expect(await code(t.mutation(i.runs.create, { ...runArgs(key, null), signedIn: true }))).toBe("invalid");
+    expect(await code(t.query(i.signIns.list, { token: key, team: a.team }))).toBe("signed_out");
+  });
+  test("goes when it is removed, when it is old, and when the person leaves", async () => {
+    const { t, a, b, bo } = await two(), left = async () => (await t.run(async (c) => (await c.db.query("signIns").collect()).length));
+    await t.mutation(i.runs.create, { ...runArgs(a.token, a.team), signedIn: true });
+    await t.mutation(i.signIns.remove, { token: a.token, team: a.team, host: "example.com" });
+    expect((await t.mutation(i.runs.claim, {}))!.signIn).toBeNull();
+    await t.mutation(i.signIns.save, { token: b.token, team: a.team, host: "example.com", state });
+    expect(await left()).toBe(1);
+    await t.mutation(i.teams.remove, { token: a.token, team: a.team, user: bo });
+    expect(await left()).toBe(0);
+    await t.mutation(i.signIns.save, { token: a.token, team: a.team, host: "example.com", state });
+    later(91 * 86_400_000);
+    await t.mutation(i.crons.sweep, {});
+    expect(await left()).toBe(0);
   });
 });

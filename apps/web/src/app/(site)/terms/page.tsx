@@ -30,7 +30,7 @@ export default function Terms() {
 
       <h2 id="credit">Credit and payment</h2>
       <ul>
-        <li>Tests are paid for with credit. Each test takes credit for the AI it used, at the rate shown on the <Link href="/#pricing">pricing section</Link> when you run it. Estimates are only estimates.</li>
+        <li>Tests are paid for with credit. Each test takes credit as it runs. You see an estimate before you start, and the test shows what it took. A test can take more or less than the estimate, up to the limit you set.</li>
         <li>While a test runs we set some credit aside. What isn’t used goes back to your balance.</li>
         <li>If a test fails because of a fault of ours, write to us and we will return the credit it used.</li>
         <li>Credit can be used only for climbOS. It isn’t money, can’t be exchanged for money except where the law requires a refund, and can’t be moved to another team.</li>

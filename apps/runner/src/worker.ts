@@ -2,7 +2,7 @@
 import { CloudError } from "@climbos/cloud/client";
 import { completed, everyVisit, RunEngine, scorecard, Stopped, type Brain, type Progress, type Run, type Store, type Visit } from "@climbos/engine";
 import { auditor } from "./audit.ts";
-import { CloudBrowser, launch } from "./browser.ts";
+import { CannotOpen, CloudBrowser, launch } from "./browser.ts";
 import { send, type Cloud, type Gateway } from "./gateway.ts";
 import type { Proxy, Reach } from "./net.ts";
 
@@ -82,8 +82,11 @@ export class Worker {
     };
     const engine = new RunEngine(run, {
       brain, store, previous: c.previous ? (JSON.parse(c.previous.body) as Run) : undefined,
-      audit: async (url, progress, signal) => await auditor(await engineOf(), proxy, reach)(url, progress, signal),
-      browsers: async (device, need, signal) => await CloudBrowser.open(await engineOf(), device, need, proxy, signal),
+      audit: async (url, progress, signal) => {
+        if (run.setup.signedIn && !c.signIn) throw new CannotOpen("The saved sign-in is gone. Sign in to the website again, then start a new test.");
+        return await auditor(await engineOf(), proxy, reach, c.signIn)(url, progress, signal);
+      },
+      browsers: async (device, need, signal) => await CloudBrowser.open(await engineOf(), device, need, proxy, signal, run.setup.signedIn ? c.signIn : null),
     });
 
     const obey = (command: string | null | undefined) => {

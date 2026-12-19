@@ -17,8 +17,8 @@ export const shape = (r: Summary) => ({
 const all = (w: Who) => ({ token: w.token, team: null });
 
 export async function start(w: Who, input: StartInput, key?: string) {
-  const { defaults } = await cloud("teams.defaults", all(w));
-  return shape(await startTest({ ...all(w), source: w.source, key }, input, defaults));
+  const { defaults, models } = await cloud("teams.defaults", all(w));
+  return shape(await startTest({ ...all(w), source: w.source, key, models }, input, defaults));
 }
 export async function list(w: Who, o: { before?: number; limit?: number }) { return (await cloud("runs.list", { ...all(w), ...o })).map(shape); }
 export async function get(w: Who, uuid: string) {

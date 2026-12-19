@@ -16,6 +16,6 @@ export const EVERYDAY = "built-in";
 export type Set = { id: string; name: string; people: Persona[] };
 
 /** The test being prepared. It stays while the person looks at other pages. */
-export type Draft = Pick<Setup, "mode" | "task" | "devices"> & { address: string; set: string; count: number | null; limit: number | null };
-export const blank = (): Draft => ({ address: "", mode: "blind", task: "", devices: "mixed", set: EVERYDAY, count: null, limit: null });
+export type Draft = Pick<Setup, "mode" | "task" | "devices"> & { address: string; set: string; count: number | null; limit: number | null; signedIn: boolean };
+export const blank = (): Draft => ({ address: "", mode: "blind", task: "", devices: "mixed", set: EVERYDAY, count: null, limit: null, signedIn: false });
 export const draft = { now: blank() };

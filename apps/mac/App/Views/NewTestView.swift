@@ -91,7 +91,7 @@ struct NewTestView: View {
                             Text("Use a test account if you can. Visitors act inside this account, and what it shows goes to Anthropic in screenshots. climbOS stops buttons and requests that would change the account, but a website can work in ways it doesn’t recognize.")
                         }
                     }
-                    FormCard(title: "Cost", note: "\(model.account.team?.usesOwnKey == true ? "Anthropic charges your own API key." : "Tests use your team’s credit. You pay for what the test used, not the estimate.") Visitors play on \(ClaudeModel.named(model.account.team?.defaults.visitorModel ?? "").title).") {
+                    FormCard(title: "Cost", note: "\(model.account.team?.usesOwnKey == true ? "Anthropic charges your own API key." : "Tests use your team’s credit. You pay for what the test used, not the estimate.")\(model.account.team?.models == true ? " Visitors play on \(ClaudeModel.named(model.account.team?.defaults.visitorModel ?? "").title)." : "")") {
                         FormRow(title: "Estimate") { Text(Self.dollars(estimate).capitalizedFirst).font(.ui).foregroundStyle(Theme.fg2).monospacedDigit() }
                         FormRow(title: "Pause and ask at") {
                             ClimbNumberField(label: "Pause and ask at", value: $model.draft.limit, format: .currency(code: "USD").precision(.fractionLength(0...2)))

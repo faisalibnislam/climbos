@@ -15,6 +15,7 @@ export const web = {
   "runs.list": ["query", i.runs.list], "runs.get": ["query", i.runs.get], "runs.image": ["query", i.runs.image], "runs.create": ["mutation", i.runs.create], "runs.control": ["mutation", i.runs.control],
   "runs.remove": ["mutation", i.runs.remove], "runs.save": ["mutation", i.runs.save], "runs.uploadUrl": ["mutation", i.runs.uploadUrl], "runs.addImage": ["mutation", i.runs.addImage],
   "runs.sets": ["query", i.runs.sets], "runs.saveSet": ["mutation", i.runs.saveSet], "runs.changes": ["query", i.runs.changes],
+  "signIns.list": ["query", i.signIns.list], "signIns.save": ["mutation", i.signIns.save], "signIns.remove": ["mutation", i.signIns.remove],
   "shares.create": ["mutation", i.shares.create], "shares.remove": ["mutation", i.shares.remove], "shares.of": ["query", i.shares.of], "shares.view": ["query", i.shares.view],
   "shares.image": ["query", i.shares.image], "shares.brand": ["query", i.shares.brand], "shares.host": ["query", i.shares.host],
   "keys.create": ["mutation", i.keys.create], "keys.remove": ["mutation", i.keys.remove], "keys.list": ["query", i.keys.list], "keys.touch": ["mutation", i.keys.touch], "keys.whoami": ["query", i.keys.whoami],

@@ -29,7 +29,7 @@ describe("network", () => {
         await b.close();
       }
       expect(await linkStatus(`${web.base}/pricing`, "x")).toBe(0);
-      expect(web.requests.length).toBe(before);
+      expect(web.requests.slice(before).map((r) => ({ path: r.path, proxied: r.headers["proxy-connection"], via: r.headers["user-agent"] }))).toEqual([]);
     } finally { await safe.close(); await strict.close(); }
   });
 });

@@ -13,9 +13,9 @@ export class CannotOpen extends Error { constructor(why: string) { super(`The we
  * The same guard the Mac app puts in every page. It stops anything final: sending a form, paying, changing an account.
  * Reports go through a binding that the page can't find, and links that open a new tab load in this one.
  */
-const guard = (device: Device) => `(() => {
+const guard = (device: Device, signedIn: boolean) => `(() => {
 const wgPost = window.__climbPost; try { delete window.__climbPost } catch (e) {}
-${s.guard.replace("webkit.messageHandlers.wg.postMessage", "wgPost").replace("phone = false", `phone = ${device === "phone"}`)}
+${s.guard.replace("webkit.messageHandlers.wg.postMessage", "wgPost").replace("signedIn = false, phone = false", `signedIn = ${signedIn}, phone = ${device === "phone"}`)}
 window.open = u => { if (u) location.href = u; return null; };
 window.addEventListener('click', e => {
   const a = e.target && e.target.closest && e.target.closest('a[href],area[href]'); if (!a) return;
@@ -41,17 +41,18 @@ export class CloudBrowser implements Browser {
 
   private constructor(readonly device: Device, private need: Need, private context: BrowserContext, private tab: Tab, private proxy: Proxy) { this.zoom = need === "lowVision" ? 1.5 : 1; }
 
-  static async open(engine: Engine, device: Device, need: Need, proxy: Proxy, signal?: AbortSignal): Promise<CloudBrowser> {
+  static async open(engine: Engine, device: Device, need: Need, proxy: Proxy, signal?: AbortSignal, signIn?: string | null): Promise<CloudBrowser> {
     const size = viewport(device), zoom = need === "lowVision" ? 1.5 : 1;
     const context = await engine.newContext({
       // Zooming a browser makes the page's own window smaller and its pixels larger. This does the same.
       viewport: { width: Math.round(size.width / zoom), height: Math.round(size.height / zoom) }, deviceScaleFactor: imageScale(device) * zoom,
       userAgent: text.agents[device], locale: "en-US", timezoneId: "America/New_York", acceptDownloads: false, serviceWorkers: "block", hasTouch: false,
+      ...(signIn ? { storageState: JSON.parse(signIn) as never } : {}),
     });
     try {
       let browser: CloudBrowser | null = null;
       await context.exposeBinding("__climbPost", (_, m: { kind?: string; label?: string }) => browser?.received(String(m?.kind), String(m?.label ?? "")));
-      await context.addInitScript(guard(device));
+      await context.addInitScript(guard(device, Boolean(signIn)));
       const tab = await context.newPage();
       browser = new CloudBrowser(device, need, context, tab, proxy);
       browser.listen();

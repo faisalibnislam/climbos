@@ -11,13 +11,14 @@ import { cloud, CloudError, env } from "./cloud";
 import { writePeople } from "./people";
 import { deviceName, forget, ipOf, keep } from "./session";
 import { people, startTest, type StartInput } from "./tests";
+import { type Act, actIn, closeWindow, keepWindow, lookAt, openWindow } from "./window";
 
 export const direct = [
   "auth.beginTotp", "auth.confirmTotp", "auth.checkSecond", "auth.renewRecovery", "auth.me", "auth.seen", "auth.sessions", "auth.endSession", "auth.rename", "auth.chooseTeam",
   "teams.create", "teams.get", "teams.rename", "teams.setDefaults", "teams.invite", "teams.cancelInvite", "teams.answerInvite", "teams.setRole", "teams.remove", "teams.handOver", "teams.destroy",
   "teams.setBranding", "teams.setDomain", "teams.history", "credits.history", "credits.balance", "credits.checkout",
   "runs.list", "runs.get", "runs.control", "runs.remove", "runs.sets", "runs.changes",
-  "shares.create", "shares.remove", "shares.of", "keys.create", "keys.remove", "keys.list", "keys.client", "keys.approve", "keys.disconnect", "hooks.add", "hooks.remove", "hooks.list",
+  "signIns.list", "signIns.remove", "shares.create", "shares.remove", "shares.of", "keys.create", "keys.remove", "keys.list", "keys.client", "keys.approve", "keys.disconnect", "hooks.add", "hooks.remove", "hooks.list",
   "admin.overview", "admin.search", "admin.allowCustomKey", "admin.grant", "admin.suspend", "admin.resetSecond",
 ] as const;
 export type Direct = (typeof direct)[number];
@@ -58,10 +59,15 @@ export const custom = {
   },
   "auth.deleteAccount": async (a: Ask, _: object) => { await cloud("auth.deleteAccount", { token: signedIn(a) }); if (!a.mac) await forget(); },
 
-  "tests.start": async (a: Ask, p: StartInput & { team: Team }) => {
-    const token = signedIn(a), { defaults } = await cloud("teams.get", { token, team: p.team });
-    return await startTest({ token, team: p.team, source: "web" }, p, defaults);
+  "tests.start": async (a: Ask, p: StartInput & { team: Team; signedIn?: boolean }) => {
+    const token = signedIn(a), { defaults, models } = await cloud("teams.get", { token, team: p.team });
+    return await startTest({ models, token, team: p.team, source: "web", signedIn: p.signedIn === true }, p, defaults);
   },
+  "window.open": async (a: Ask, p: { team: Team; url: string }) => await openWindow(signedIn(a), p.team, String(p.url)),
+  "window.act": async (a: Ask, p: { id: string; acts: Act[] }) => await actIn(signedIn(a), String(p.id), p.acts),
+  "window.look": async (a: Ask, p: { id: string; seen: string }) => await lookAt(signedIn(a), String(p.id), String(p.seen)),
+  "window.close": async (a: Ask, p: { id: string }) => await closeWindow(signedIn(a), String(p.id)),
+  "window.keep": async (a: Ask, p: { team: Team; id: string; url: string }) => await keepWindow(signedIn(a), p.team, String(p.id), String(p.url)),
   /** Where the Mac app sends its requests to Claude. */
   "gateway.address": async (a: Ask, _: object) => { signedIn(a); return env("RUNNER_URL"); },
   /** A test the Mac app is about to play itself. */

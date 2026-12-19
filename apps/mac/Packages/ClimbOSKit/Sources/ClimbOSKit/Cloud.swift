@@ -124,6 +124,8 @@ public struct Team: Codable, Sendable, Equatable {
     /// Millionths of a dollar.
     public var balance: Double, held: Double
     public var defaults: TeamDefaults
+    /// Whether this person may see and choose AI models. Everyone else deals only in credit.
+    public var models: Bool?
     public var customKey: Key
     public var branding: Look?
     public init(id: String, name: String, role: String, balance: Double, held: Double = 0, defaults: TeamDefaults, customKey: Key = Key(allowed: false, tail: nil), branding: Look? = nil) {

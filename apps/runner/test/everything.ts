@@ -87,6 +87,17 @@ await step("shares the report; a stranger on a phone reads it with its pictures"
   must(pictures.all > 0 && pictures.all === pictures.shown, `pictures missing: ${JSON.stringify(pictures)}`); must(!pictures.wide, "the report scrolls sideways on a phone");
 });
 await step("turns the link off", async () => { await owner.getByRole("switch", { name: "Share with a link" }).click(); await wait(1500); must((await reader.goto(link))!.status() === 404, "the link still opens"); await button(owner, "Done").click(); });
+await step("signs in to a website in the cloud window and sends visitors there", async () => {
+  await owner.goto(`${base}/app`); await field(owner, "Website").fill(`http://${practice}/login`); await owner.getByRole("switch", { name: "Visit while signed in" }).click();
+  must(await button(owner, "Start test").isDisabled(), "a signed-in test can start without a sign-in"); await button(owner, "Sign in…").click();
+  const glass = owner.getByRole("textbox", { name: /Click and type here/ }); await glass.waitFor({ timeout: 40_000 });
+  const tap = async (x: number, y: number) => { const b = (await glass.boundingBox())!; await owner.mouse.click(b.x + (x * b.width) / 1120, b.y + (y * b.height) / 700); };
+  await owner.waitForFunction(() => document.querySelector("img[alt='Sign in']")); await tap(100, 115); await owner.keyboard.type("pat@example.com"); await tap(100, 165); await owner.keyboard.type("practice-only"); await owner.keyboard.press("Enter");
+  await owner.waitForFunction(() => document.querySelector("img[alt='Your account']")); await button(owner, "Save sign-in").click(); await owner.getByText("Sign-in saved").waitFor();
+  await owner.getByRole("combobox", { name: "Number of visitors" }).click(); await owner.getByRole("option", { name: "3", exact: true }).click();
+  await button(owner, "Start test").click(); await owner.waitForURL(/\/app\/tests\//); await button(owner, "Share").waitFor({ timeout: 240_000 }); await owner.getByText(/signed in/i).first().waitFor();
+  await owner.goto(`${base}/app/settings/testing`); await button(owner, "Remove").click(); await owner.getByText("No saved sign-ins").waitFor();
+});
 await step("makes an API key after confirming with a fresh code", async () => {
   let asked = false;
   await owner.route("**/api/rpc", async (r) => { if (!asked && (r.request().postData() ?? "").includes('"keys.create"')) { asked = true; const real = await r.fetch({ postData: JSON.stringify({ fn: "auth.me", args: {} }) }); return r.fulfill({ response: real, status: 403, json: { error: { code: "prove", message: "Confirm it’s you." } } }); } await r.fallback(); });
@@ -94,11 +105,12 @@ await step("makes an API key after confirming with a fresh code", async () => {
   await owner.getByText("Confirm it’s you").first().waitFor(); await field(owner, "Code from your authenticator app").fill(await totp(mine.key));
   const shown = owner.locator("input[value^='cos_live_']"); await shown.waitFor(); key = await shown.inputValue(); await button(owner, "Done").click();
   const r = await fetch(`${base}/api/v1/tests`, { headers: { authorization: `Bearer ${key}` } }), j = await r.json() as { data: { id: string; status: string }[] };
-  must(r.ok && j.data.length === 1 && report.endsWith(j.data[0]!.id) && j.data[0]!.status === "finished", "the API doesn’t show the test");
+  must(r.ok && j.data.length === 2 && report.endsWith(j.data[1]!.id) && j.data[1]!.status === "finished", "the API doesn’t show the test");
 });
 await step("invites a colleague, who signs up, joins and sees the report", async () => {
   await owner.goto(`${base}/app/settings/team`); await owner.getByRole("textbox", { name: "Email to invite" }).fill(b); await button(owner, "Invite").click(); await owner.getByText(/Invited as/).waitFor();
   await signUp(colleague, b, "Ben Colleague"); await button(colleague, "Join").click(); await colleague.getByText(/localtest\.me/).first().waitFor();
+  await colleague.waitForURL(/\/app$/); await colleague.waitForLoadState("networkidle");
   await colleague.goto(base + report); await button(colleague, "Share").waitFor();
   await colleague.goto(`${base}/app/settings/connections`); await wait(1500); must(!(await button(colleague, "New key").count()), "a member can make keys");
 });

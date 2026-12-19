@@ -7,8 +7,8 @@ import { Player } from "@/site/player";
 
 const wrap = "mx-auto w-full max-w-[72rem] px-5 sm:px-8", big = "font-display text-site-display text-balance", lede = "text-site-lede text-fg-2", link = "rounded-tiny text-sage underline underline-offset-2 hover:text-fg";
 const start = "/sign-in?new=1";
-const price = (visitors: number, model: string) => `$${(charge(estimate(visitors, model, "claude-opus-5-5") * DOLLAR) / DOLLAR).toFixed(2)}`;
-const MODELS = [["Claude Opus 5.5", "claude-opus-5-5", "Notices the most. Used unless you change it"], ["Claude Sonnet 5.5", "claude-sonnet-5-5", "A good second look after a fix"], ["Claude Haiku 5.5", "claude-haiku-5-5", "Quick checks with many visitors"]] as const;
+const price = (visitors: number) => `$${(charge(estimate(visitors, "claude-opus-5-5", "claude-opus-5-5") * DOLLAR) / DOLLAR).toFixed(2)}`;
+const SIZES = [[5, "A quick look at one page or flow"], [10, "What a new test starts with"], [25, "Enough to compare groups"], [50, "Everyone in the everyday set"]] as const;
 
 export default function Home() {
   return (
@@ -112,7 +112,7 @@ export default function Home() {
         <div className="grid gap-12 lg:grid-cols-2 lg:gap-16">
           <div>
             <h2 className={big}>Buy credit, spend it on tests</h2>
-            <p className={`${lede} mt-5 max-w-[34rem]`}>There’s no subscription. Each test takes credit for the AI it used: $1.00 of Claude use takes $1.50 of credit. Your team shares the balance.</p>
+            <p className={`${lede} mt-5 max-w-[34rem]`}>There’s no subscription. Each test takes credit as it runs, and you see an estimate before you start. Your team shares the balance.</p>
             <ul className="mt-8 flex flex-wrap gap-2">{PACKS.map((p) => <li key={p} className="rounded-control border border-line-2 px-5 py-3 text-title tabular-nums shadow-xs">${p}</li>)}</ul>
             <p className="mt-4 text-ui text-fg-2">Sales tax is added at checkout where it applies. Team members, the API and your own branding cost nothing extra.</p>
             <div className="mt-8"><ButtonLink href={start} kind="primary" size="large">Create an account</ButtonLink></div>
@@ -120,10 +120,10 @@ export default function Home() {
           <div>
             <h3 className="text-title">What a test is likely to take</h3>
             <table className="mt-3 w-full text-left text-body">
-              <thead><tr className="border-b border-line-2 text-ui text-fg-2"><th scope="col" className="py-2.5 font-normal">Visitors played by</th><th scope="col" className="w-24 py-2.5 text-right font-normal">5 visitors</th><th scope="col" className="w-24 py-2.5 text-right font-normal">10 visitors</th></tr></thead>
-              <tbody>{MODELS.map(([name, id, note]) => <tr key={id} className="border-b border-line align-top"><th scope="row" className="py-3.5 pr-4 font-medium">{name}<span className="block text-ui font-normal text-fg-2">{note}</span></th><td className="py-3.5 text-right tabular-nums">{price(5, id)}</td><td className="py-3.5 text-right tabular-nums">{price(10, id)}</td></tr>)}</tbody>
+              <thead><tr className="border-b border-line-2 text-ui text-fg-2"><th scope="col" className="py-2.5 font-normal">Size of the test</th><th scope="col" className="py-2.5 text-right font-normal">Credit</th></tr></thead>
+              <tbody>{SIZES.map(([n, note]) => <tr key={n} className="border-b border-line align-top"><th scope="row" className="py-3.5 pr-4 font-medium">{n} visitors<span className="block text-ui font-normal text-fg-2">{note}</span></th><td className="py-3.5 text-right tabular-nums">about {price(n)}</td></tr>)}</tbody>
             </table>
-            <p className="mt-4 text-ui text-fg-2">These are estimates with Claude Opus 5.5 writing the report. A long or slow site takes more. Every test has a spending limit: when it’s reached, the test pauses and asks you.</p>
+            <p className="mt-4 text-ui text-fg-2">A long or slow site takes more. Every test has a spending limit: when it’s reached, the test pauses and asks you.</p>
           </div>
         </div>
       </section>

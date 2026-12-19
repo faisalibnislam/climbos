@@ -24,13 +24,13 @@ export function Admin() {
           {!data ? <Waiting text="Searching" /> : <>
             <Card title="Teams" note="“Own key” lets the team use its own Anthropic key instead of credit. Everyone else uses credit.">
               {!data.teams.length && <Row title={<span className="text-fg-2">No team matches</span>} />}
-              {data.teams.map((t) => <Row key={t.id} title={t.name} note={`${t.owner}${t.hasKey ? ". Has its own key" : ""}`}><span className="tabular-nums">{money(t.balance)}</span><Button onClick={() => setCredit(t)}>Credit…</Button><label className="flex items-center gap-2 pl-2 text-fg-2">Own key<Switch label={`Own key for ${t.name}`} on={t.customKeyAllowed} onChange={(allowed) => change(() => call("admin.allowCustomKey", { team: t.id, allowed }))} /></label></Row>)}
+              {data.teams.map((t) => <Row key={t.id} title={t.name} note={`${t.owner}${t.hasKey ? ". Has its own key" : ""}`}><span className="tabular-nums">{money(t.balance)}</span><Button onClick={() => setCredit(t)}>Credit…</Button><label className="flex items-center gap-2 pl-2 text-fg-2">Own key and models<Switch label={`Own key for ${t.name}`} on={t.customKeyAllowed} onChange={(allowed) => change(() => call("admin.allowCustomKey", { team: t.id, allowed }))} /></label></Row>)}
             </Card>
-            <Card title="People" note="“Own key” on a person covers every team they own.">
+            <Card title="People" note="“Own key and models” on a person covers every team they own.">
               {!data.users.length && <Row title={<span className="text-fg-2">No one matches</span>} />}
               {data.users.map((u) => (
                 <Row key={u.id} title={<span className="flex items-center gap-2">{u.name || "No name yet"}{u.staff && <Tag text="Staff" />}{u.suspended && <Tag text="Suspended" tone="red" />}</span>} note={`${u.email}, since ${day(u.createdAt)}`}>
-                  <label className="flex items-center gap-2 text-fg-2">Own key<Switch label={`Own key for ${u.email}`} on={u.customKeyAllowed} onChange={(allowed) => change(() => call("admin.allowCustomKey", { user: u.id, allowed }))} /></label>
+                  <label className="flex items-center gap-2 text-fg-2">Own key and models<Switch label={`Own key for ${u.email}`} on={u.customKeyAllowed} onChange={(allowed) => change(() => call("admin.allowCustomKey", { user: u.id, allowed }))} /></label>
                   <Menu trigger={<button type="button" aria-label={`More for ${u.email}`} className="grid size-8 place-items-center rounded-control text-fg-2 hover:bg-hover"><Icon name="ellipsis" size={14} /></button>} items={[
                     { title: "Reset authenticator…", onClick: () => setAsks({ title: `Reset the authenticator for ${u.email}?`, text: "Check who they are first. They’re signed out everywhere and set up a new app the next time they sign in with their email.", go: "Reset", run: () => call("admin.resetSecond", { user: u.id }) }) },
                     u.suspended ? { title: "Restore", onClick: () => change(() => call("admin.suspend", { user: u.id, suspended: false })) } : { title: "Suspend…", danger: true, onClick: () => setAsks({ title: `Suspend ${u.email}?`, text: "They’re signed out and can’t sign in. Teams they own can’t run tests.", go: "Suspend", run: () => call("admin.suspend", { user: u.id, suspended: true }) }) },

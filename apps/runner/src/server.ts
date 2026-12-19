@@ -6,6 +6,7 @@ import { ClaudeError, type Request } from "@climbos/engine";
 import { chromium, type Browser } from "playwright";
 import { send, type Gateway } from "./gateway.ts";
 import { startProxy, type Reach } from "./net.ts";
+import { type Act, WindowError, Windows } from "./windows.ts";
 import { Worker } from "./worker.ts";
 
 const same = (a: string, b: string) => { const h = (x: string) => createHash("sha256").update(x).digest(); return b.length > 0 && timingSafeEqual(h(a), h(b)); };
@@ -61,21 +62,37 @@ export async function pdf(html: string): Promise<Buffer> {
   } finally { await context.close(); }
 }
 
-export function serve(g: Gateway, worker: Worker | null, secret: string, port: number): Promise<http.Server> {
+export function serve(g: Gateway, worker: Worker | null, secret: string, port: number, windows: Windows | null = null): Promise<http.Server> {
+  const ours = (req: IncomingMessage) => { if (!same(/^Bearer (.+)$/.exec(req.headers.authorization ?? "")?.[1] ?? "", secret)) throw new Bad(401, "forbidden", "No."); };
+  /** Sign-in windows, driven by the web server for the person it has checked. `owner` ties a window to that person. */
+  const window = async (req: IncomingMessage, res: ServerResponse, w: Windows) => {
+    const b = JSON.parse(await read(req, 900_000)) as { do: string; owner: string; id: string; url: string; state?: string; acts: Act[]; seen: string }, owner = String(b.owner ?? "");
+    if (!owner) throw new Bad(400, "invalid", "That request can’t be read.");
+    if (b.do === "open") return json(res, 200, { id: await w.open(owner, String(b.url), b.state) });
+    const id = String(b.id), machine = w.elsewhere(id);
+    if (machine) return void res.writeHead(200, { "fly-replay": `instance=${machine.replace(/[^a-z0-9]/gi, "")}` }).end();
+    if (b.do === "act") { await w.act(owner, id, Array.isArray(b.acts) ? b.acts : []); return json(res, 200, {}); }
+    if (b.do === "look") return json(res, 200, await w.look(owner, id, String(b.seen ?? "")));
+    if (b.do === "keep") return json(res, 200, { state: await w.keep(owner, id) });
+    if (b.do === "close") { await w.drop(owner, id); return json(res, 200, {}); }
+    throw new Bad(400, "invalid", "That request can’t be read.");
+  };
   const server = http.createServer((req, res) => {
     const path = (req.url ?? "").split("?")[0];
     void (async () => {
       if (req.method === "GET" && path === "/health") return json(res, 200, { ok: true, playing: worker?.busy ?? 0 });
       if (req.method === "POST" && path === "/v1/messages") return await messages(g, req, res);
       if (req.method === "POST" && path === "/pdf") {
-        if (!same(/^Bearer (.+)$/.exec(req.headers.authorization ?? "")?.[1] ?? "", secret)) throw new Bad(401, "forbidden", "No.");
+        ours(req);
         const file = await pdf(await read(req, 60_000_000));
         return void res.writeHead(200, { "content-type": "application/pdf", "content-length": file.length }).end(file);
       }
+      if (req.method === "POST" && path === "/window" && windows) { ours(req); return await window(req, res, windows); }
       throw new Bad(404, "not_found", "Nothing here.");
     })().catch((e: unknown) => {
       if (res.headersSent) return void res.destroy();
       if (e instanceof Bad) return json(res, e.status, { error: { code: e.code, message: e.message } });
+      if (e instanceof WindowError) return json(res, e.code === "busy" ? 503 : e.code === "gone" ? 404 : 400, { error: { code: e.code, message: e.message } });
       console.error("request", path, e instanceof Error ? e.message : e);
       json(res, 500, { error: { code: "server", message: "climbOS had a problem. Try again in a minute." } });
     });
@@ -89,13 +106,13 @@ async function main() {
   const c = cloud("runner", need("CLOUD_URL"), need("RUNNER_SECRET")), reach: Reach = { allowPrivate: process.env.ALLOW_PRIVATE === "for-tests-only" && process.env.NODE_ENV !== "production" };
   const gateway: Gateway = { cloud: c, key: need("ANTHROPIC_API_KEY"), baseURL: process.env.ANTHROPIC_BASE_URL };
   const proxy = await startProxy(reach), worker = new Worker({ cloud: c, gateway, proxy, reach, atOnce: Number(process.env.RUNS_AT_ONCE ?? 2), parallel: Number(process.env.VISITORS_AT_ONCE ?? 4) });
-  const server = await serve(gateway, worker, need("RENDER_SECRET"), Number(process.env.PORT ?? 8080));
+  const windows = new Windows(proxy), server = await serve(gateway, worker, need("RENDER_SECRET"), Number(process.env.PORT ?? 8080), windows);
   let on = true;
   const stop = async () => {
     if (!on) return;
     on = false;
     server.close();
-    await worker.stop();
+    await Promise.all([worker.stop(), windows.stop()]);
     await proxy.close();
     process.exit(0);
   };

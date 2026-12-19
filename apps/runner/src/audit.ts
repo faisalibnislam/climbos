@@ -4,8 +4,8 @@ import type { Browser as Engine } from "playwright";
 import { CannotOpen, CloudBrowser } from "./browser.ts";
 import { linkStatus, type Proxy, type Reach } from "./net.ts";
 
-export const auditor = (engine: Engine, proxy: Proxy, reach: Reach = {}, maxPages = 5): Auditor => async (url, progress, signal) => {
-  const desktop = await CloudBrowser.open(engine, "desktop", "none", proxy, signal), phone = await CloudBrowser.open(engine, "phone", "none", proxy, signal);
+export const auditor = (engine: Engine, proxy: Proxy, reach: Reach = {}, signIn: string | null = null, maxPages = 5): Auditor => async (url, progress, signal) => {
+  const desktop = await CloudBrowser.open(engine, "desktop", "none", proxy, signal, signIn), phone = await CloudBrowser.open(engine, "phone", "none", proxy, signal, signIn);
   try {
     progress("Opening the home page");
     const seconds = await desktop.open(url);

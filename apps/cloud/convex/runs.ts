@@ -7,6 +7,7 @@ import { announce } from "./hooks";
 import { DAY, fail, MINUTE, randomToken, text } from "./lib";
 import { DOLLAR } from "./money";
 import { command, pauseReason, runStatus } from "./schema";
+import * as signIns from "./signIns";
 import { eraseRun } from "./teams";
 
 const teamArg = v.union(v.id("teams"), v.null());
@@ -71,10 +72,10 @@ export const create = internalMutation({
   args: {
     token: v.string(), team: teamArg, uuid: v.string(), body: v.string(), host: v.string(), visitors: v.number(), limit: v.number(), date: v.number(),
     source: v.union(v.literal("web"), v.literal("mac"), v.literal("api"), v.literal("mcp"), v.literal("chat")),
-    place: v.union(v.literal("cloud"), v.literal("mac")), key: v.optional(v.string()),
+    place: v.union(v.literal("cloud"), v.literal("mac")), key: v.optional(v.string()), signedIn: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
-    const { team, user } = await caller(ctx, args.token, args.team, "runs:write");
+    const { team, user, program } = await caller(ctx, args.token, args.team, "runs:write");
     if (args.key) {
       const key = text(args.key, "The Idempotency-Key", 200);
       const old = await ctx.db.query("idempotency").withIndex("by_team_key", (q) => q.eq("team", team._id).eq("key", key)).unique();
@@ -84,6 +85,8 @@ export const create = internalMutation({
     if (!UUID.test(args.uuid) || args.body.length > BODY || args.visitors < 1 || args.visitors > 50) fail("invalid", "That test can’t be read.");
     const same = await ctx.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", args.uuid)).unique();
     if (same) { if (same.team === team._id && !same.deletedAt) return summary(same); fail("taken", "Use a new id."); }
+    // Programs never act in someone's account. Only the person who signed in can send visitors there.
+    if (args.signedIn && (program || !user || (args.place === "cloud" && !(await signIns.has(ctx, team._id, user._id, args.host))))) fail("invalid", "Sign in to the website first.");
     if (args.place === "cloud") {
       const own = team.customKey;
       if (!own && team.balance - team.held <= 0) fail("credit", "This team is out of credit. Add a credit pack first.");
@@ -94,7 +97,7 @@ export const create = internalMutation({
     const now = Date.now();
     const id = await ctx.db.insert("runs", {
       team: team._id, uuid: args.uuid, by: user?._id, source: args.source, place: args.place, host: args.host.slice(0, 253), status: args.place === "cloud" ? "queued" : "running",
-      body: args.body, visitors: args.visitors, done: 0, charged: 0, held: 0, limit: Math.min(500 * DOLLAR, Math.max(DOLLAR / 10, Math.round(args.limit))),
+      body: args.body, signedIn: args.signedIn || undefined, visitors: args.visitors, done: 0, charged: 0, held: 0, limit: Math.min(500 * DOLLAR, Math.max(DOLLAR / 10, Math.round(args.limit))),
       attempts: 0, date: Math.min(args.date, now), updatedAt: now,
     });
     if (args.key) await ctx.db.insert("idempotency", { team: team._id, key: args.key.trim(), run: id, at: now });
@@ -237,7 +240,7 @@ export const claim = internalMutation({
       const lease = randomToken(16);
       await ctx.db.patch(run._id, { status: "running", lease, leaseUntil: now + LEASE, attempts: run.attempts + 1, updatedAt: now });
       const previous = await previousReport(ctx, run);
-      return { lease, ...(await whole(ctx, run)), command: run.command ?? null, previous };
+      return { lease, ...(await whole(ctx, run)), command: run.command ?? null, previous, signIn: await signIns.open(ctx, run) };
     }
     return null;
   },

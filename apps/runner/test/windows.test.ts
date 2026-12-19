@@ -1,0 +1,58 @@
+import type { Browser } from "playwright";
+import { afterAll, beforeAll, expect, test } from "vitest";
+import { CloudBrowser, launch } from "../src/browser.ts";
+import { startProxy, type Proxy } from "../src/net.ts";
+import { type Act, Windows } from "../src/windows.ts";
+import { server, site } from "./site.ts";
+
+let web: Awaited<ReturnType<typeof server>>, proxy: Proxy, engine: Browser, windows: Windows;
+beforeAll(async () => { web = await server(site); proxy = await startProxy({ allowPrivate: true }); engine = await launch(proxy); windows = new Windows(proxy); });
+afterAll(async () => { await windows.stop(); await engine.close(); await proxy.close(); web.close(); });
+const click = (x: number, y: number): Act[] => [{ do: "down", x, y }, { do: "up", x, y }];
+async function until(owner: string, id: string, title: string) {
+  for (let seen = "", n = 0; n < 12; n++) { const l = await windows.look(owner, id, seen); seen = l.seen; if (l.title === title) return l; }
+  throw new Error(`never reached ${title}`);
+}
+async function signIn() {
+  const id = await windows.open("ann", `${web.base}/login`);
+  await until("ann", id, "Sign in");
+  await windows.act("ann", id, [...click(100, 115), { do: "text", text: "pat@example.com" }, { do: "key", key: "Tab" }, ...click(100, 165), { do: "text", text: "practice-only" }, { do: "key", key: "Enter" }]);
+  await until("ann", id, "Your account");
+  return id;
+}
+
+test("a person signs in, and visitors start signed in but can’t change the account", async () => {
+  const id = await signIn();
+  await expect(windows.look("someone else", id, "")).rejects.toThrow("closed");
+  const state = await windows.keep("ann", id);
+  expect(state).toContain("pat");
+  expect(state).not.toContain("practice-only");
+  expect(windows.count).toBe(0);
+  for (const device of ["desktop", "phone"] as const) {
+    const b = await CloudBrowser.open(engine, device, "none", proxy, undefined, state);
+    try {
+      await b.open(`${web.base}/account`);
+      expect((await b.state()).title).toBe("Your account");
+      for (const y of [195, 255]) { const t = Date.now(); await b.click({ x: 70, y }); await b.settle(t); expect(b.takeEvents().stopped).toBeTruthy(); }
+      expect((await b.state()).title).toBe("Your account");
+    } finally { await b.close(); }
+  }
+  expect(web.to("/closed")).toHaveLength(0);
+  expect(web.to("/logout")).toHaveLength(0);
+});
+test("a picture comes only when the page changed, and a person has one window", async () => {
+  const id = await windows.open("ann", web.base), first = await until("ann", id, "Tidy Pots");
+  const again = await windows.look("ann", id, first.seen);
+  expect(again.seen === first.seen ? again.picture : "changed").toBe(again.seen === first.seen ? null : "changed");
+  const second = await windows.open("ann", web.base);
+  await expect(windows.look("ann", id, "")).rejects.toThrow("closed");
+  expect(windows.count).toBe(1);
+  await windows.drop("ann", second);
+  expect(windows.elsewhere("other.abc")).toBe("other");
+});
+test("refuses addresses on the runner’s own network", async () => {
+  const strict = await startProxy(), w = new Windows(strict), before = web.requests.length, id = await w.open("ann", web.base);
+  await w.look("ann", id, ""); await new Promise((r) => setTimeout(r, 1500));
+  expect(web.requests.length).toBe(before);
+  await w.stop(); await strict.close();
+});

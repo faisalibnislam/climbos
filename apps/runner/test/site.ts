@@ -39,6 +39,12 @@ export function site(r: Seen): Answer {
 <button class=at id=send style='left:20px;top:240px'>Send message</button></form><button class=at id=sneaky style='left:20px;top:300px' onclick="fetch('/leak',{method:'POST',body:JSON.stringify({e:document.querySelector('[name=email]').value})})">Check it</button>
 <button class=at id=direct style='left:20px;top:360px' onclick="document.getElementById('f').submit()">Go</button><button class=at style='left:20px;top:420px' onclick="location.href='/leak?e='+encodeURIComponent(document.querySelector('[name=email]').value)">Elsewhere</button>
 <button class=at style='left:20px;top:480px' onclick="document.body.append(String(typeof window.__climbPost)+String(!!(window.webkit&&webkit.messageHandlers&&webkit.messageHandlers.wg)))">Look</button>`);
+    // A small account area. Pat's password is "practice-only".
+    case "/login": return r.method === "POST" && r.body.includes("password=practice-only") ? { status: 303, body: "", headers: { location: "/account", "set-cookie": "session=pat; Path=/; HttpOnly" } }
+      : page("Sign in", `<h1 class=at style='left:20px;top:20px'>Sign in</h1><form method=post action=/login><input class=at name=email style='left:20px;top:100px;width:240px;height:30px'><input class=at name=password type=password style='left:20px;top:150px;width:240px;height:30px'><button class=at style='left:20px;top:200px'>Sign in</button></form>`);
+    case "/account": return /session=pat/.test(r.headers.cookie ?? "")
+      ? page("Your account", `${nav}<h1 class=at style='left:20px;top:80px'>Hello Pat</h1><button class=at id=close style='left:20px;top:180px' onclick="fetch('/closed',{method:'POST'})">Delete account</button><a class=at style='left:20px;top:240px' href='/logout'>Sign out</a>`)
+      : { status: 303, body: "", headers: { location: "/login" } };
     case "/search": return page("Results", `${nav}<h1 class=at style='top:80px;left:20px'>Results</h1>`);
     case "/pot.png": case "/favicon.ico": case "/robots.txt": case "/sitemap.xml": case "/missing": return { status: 404, body: "Not found" };
     default: return page("Reached", `Reached ${r.path}`);

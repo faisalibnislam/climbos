@@ -47,7 +47,7 @@ export function Test({ id }: { id: string }) {
   const { run, info } = state;
   const testAgain = () => {
     const s = run.setup;
-    draft.now = { address: s.url, mode: s.mode, task: s.task, devices: s.devices, set: EVERYDAY, count: s.personas.length, limit: s.spendLimit };
+    draft.now = { address: s.url, mode: s.mode, task: s.task, devices: s.devices, set: EVERYDAY, count: s.personas.length, limit: s.spendLimit, signedIn: s.signedIn };
     router.push("/app");
   };
   if (info.status === "finished") return <Report run={run} info={info} testAgain={testAgain} />;

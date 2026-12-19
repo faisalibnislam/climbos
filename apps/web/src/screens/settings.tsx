@@ -171,12 +171,23 @@ function Testing({ t }: { t: Team }) {
           <Row title="Visitors at once" note="More finish sooner, but load the website harder."><Select label="Visitors at once" className="w-24" disabled={!can} value={d.parallel} options={[1, 2, 3, 4, 5, 6]} title={String} onChange={(parallel) => set({ parallel })} /></Row>
           <Row title="Pause and ask at"><NumberField label="Pause and ask at" prefix="$" min={1} max={500} value={d.spendLimit / DOLLAR} onChange={(v) => set({ spendLimit: Math.round(v * DOLLAR) })} /></Row>
         </Card>
-        <Card title="Claude" note="Visitors make many small requests, so their model sets most of the cost.">
+        {t.models && <Card title="Claude" note="Visitors make many small requests, so their model sets most of the cost.">
           <Row title="Plays the visitors"><Select label="Plays the visitors" disabled={!can} value={d.visitorModel} options={choices} title={name} onChange={(visitorModel) => set({ visitorModel })} /></Row>
           <Row title="Writes the report"><Select label="Writes the report" disabled={!can} value={d.reportModel} options={choices} title={name} onChange={(reportModel) => set({ reportModel })} /></Row>
-        </Card>
+        </Card>}
       </fieldset>
+      <SavedSignIns />
     </>
+  );
+}
+function SavedSignIns() {
+  const { team } = useApp(), { data } = useData("signIns.list", { team }), { busy, error, act } = useAct();
+  return (
+    <Card title="Your saved sign-ins" note="Cookies and site data from the sign-in window, encrypted and kept for 90 days. Only your own tests use them. climbOS doesn’t store your passwords. Removing a sign-in here doesn’t sign you out on the website’s side.">
+      {error && <Pad><Notice text={error} /></Pad>}
+      {data && !data.length && <Row title={<span className="text-fg-2">No saved sign-ins</span>} />}
+      {data?.map((s) => <Row key={s.host} title={s.host} note={`Saved ${day(s.savedAt)}`}><Button disabled={busy} onClick={() => void act(async () => { await call("signIns.remove", { team, host: s.host }); refresh("signIns.list"); })}>Remove</Button></Row>)}
+    </Card>
   );
 }
 

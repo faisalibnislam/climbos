@@ -21,6 +21,7 @@ import type * as mail from "../mail.js";
 import type * as money from "../money.js";
 import type * as runs from "../runs.js";
 import type * as shares from "../shares.js";
+import type * as signIns from "../signIns.js";
 import type * as teams from "../teams.js";
 
 import type {
@@ -43,6 +44,7 @@ declare const fullApi: ApiFromModules<{
   money: typeof money;
   runs: typeof runs;
   shares: typeof shares;
+  signIns: typeof signIns;
   teams: typeof teams;
 }>;
 

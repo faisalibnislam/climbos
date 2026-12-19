@@ -124,6 +124,8 @@ export default defineSchema({
     /** Where the visitors run. */
     place: v.union(v.literal("cloud"), v.literal("mac")),
     host: v.string(),
+    /** Visitors start from this person's saved sign-in for the host. */
+    signedIn: v.optional(v.boolean()),
     status: runStatus,
     /** The run as the engine writes it, without its visits: JSON text. */
     body: v.string(),
@@ -150,6 +152,10 @@ export default defineSchema({
     deletedAt: v.optional(v.number()),
   }).index("by_uuid", ["uuid"]).index("by_team_date", ["team", "deletedAt", "date"]).index("by_team_updated", ["team", "updatedAt"])
     .index("by_status", ["place", "status", "date"]).index("by_team_status", ["team", "place", "status"]).index("by_deleted", ["deletedAt"]),
+
+  /** A website someone signed in to for their visitors: its cookies and storage, sealed. Only that person's tests in that team use it. */
+  signIns: defineTable({ team: v.id("teams"), user: v.id("users"), host: v.string(), sealed: v.string(), savedAt: v.number() })
+    .index("by_team_user", ["team", "user", "host"]).index("by_time", ["savedAt"]),
 
   visits: defineTable({ run: v.id("runs"), visit: v.string(), body: v.string(), updatedAt: v.number() })
     .index("by_run", ["run", "visit"]),

@@ -59,8 +59,6 @@ export default function Docs() {
             [<C key="a">visitor_set</C>, <>An id from <C>GET /visitor-sets</C>. Without one, climbOS uses its fifty everyday people</>],
             [<C key="a">devices</C>, <><C>mixed</C> (the default), <C>desktop</C> or <C>phone</C></>],
             [<C key="a">spend_limit_usd</C>, "Pauses the test at this much credit, from 0.1 to 500"],
-            [<C key="a">visitor_model</C>, <><C>claude-opus-5-5</C>, <C>claude-sonnet-5-5</C> or <C>claude-haiku-5-5</C></>],
-            [<C key="a">report_model</C>, "The same choices, for the report"],
             [<C key="a">parallel</C>, "Visitors at the same time, 1 to 6"],
           ]} />
           <P>Anything you leave out comes from the team’s settings. Repeat a request with the same <C>Idempotency-Key</C> within two days and you get the first test back instead of a second one.</P>
