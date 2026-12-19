@@ -1,0 +1,23 @@
+// A shared report: one page without scripts. On a team's own address it lives at the root (see proxy.ts).
+import { reportHtml } from "@climbos/engine";
+import { cloud } from "@/server/cloud";
+import { brandOf } from "@/server/report";
+import { assemble } from "@/server/tests";
+
+const missing = () => new Response("<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'><title>Not found</title><body style='font:16px system-ui;display:grid;place-items:center;min-height:90vh;margin:0;color:#333'><p>This report isn’t here. The link may have been turned off.", { status: 404, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-robots-tag": "noindex" } });
+
+export async function GET(request: Request, { params }: { params: Promise<{ share: string; image?: string[] }> }) {
+  const { share, image } = await params, host = request.headers.get("x-report-host"); // set by proxy.ts, which drops any sent from outside
+  if (!/^[\w-]{20,64}$/.test(share) || (image && image.length > 1)) return missing();
+  if (image) {
+    const url = await cloud("shares.image", { share, host, name: image[0]! }), file = url ? await fetch(url, { cache: "no-store" }).catch(() => null) : null;
+    return file?.ok ? new Response(file.body, { headers: { "content-type": "image/jpeg", "cache-control": "private, max-age=3600", "x-content-type-options": "nosniff" } }) : new Response(null, { status: 404 });
+  }
+  const found = await cloud("shares.view", { share, host });
+  if (!found) return missing();
+  const base = host ? `/${share}` : `/r/${share}`, html = reportHtml(assemble(found), { brand: await brandOf(found.brand), picture: (name) => `${base}/${name}` });
+  return new Response(html, { headers: {
+    "content-type": "text/html; charset=utf-8", "cache-control": "private, no-store", "x-robots-tag": "noindex, nofollow", "referrer-policy": "no-referrer", "x-content-type-options": "nosniff",
+    "content-security-policy": "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+  } });
+}

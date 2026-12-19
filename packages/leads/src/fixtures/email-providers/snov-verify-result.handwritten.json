@@ -1,1 +1,0 @@
-{"status":"completed","data":[{"email":"jane@example.com","result":{"smtp_status":"not_valid","is_valid_format":true,"is_disposable":false,"is_webmail":false,"is_gibberish":false}}],"meta":{"emails":["jane@example.com"],"task_hash":"fixturehash"}}

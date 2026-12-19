@@ -1,0 +1,117 @@
+"use client";
+import { useSearchParams } from "next/navigation";
+import { useMemo, useRef, useState } from "react";
+import { about as summary, ids, title, type Device, type English, type Income, type Need, type Persona, type Trait } from "@climbos/engine";
+import { call, refresh, useAct } from "@/lib/call";
+import { initials, plural } from "@/lib/format";
+import { Button, Card, Confirm, cx, Empty, Field, Icon, Menu, Notice, NumberField, Pad, PageHeader, Row, Search, Select, Sheet, Slider, TextArea, Waiting } from "@/ui/kit";
+import { EVERYDAY, useApp, type Set } from "./app";
+import { useSets } from "./sets";
+
+/** Initials on a quiet disc. No invented faces: these are not real people. */
+export function Badge({ person, size = 32 }: { person: Persona; size?: number }) {
+  return <span aria-hidden className="grid shrink-0 place-items-center rounded-full bg-lime-soft font-medium text-sage" style={{ width: size, height: size, fontSize: size * 0.38 }}>{initials(person.name)}</span>;
+}
+const blank = (): Persona => ({
+  id: crypto.randomUUID(), name: "", age: 35, gender: "Woman", country: "United States", language: "English", english: "native", occupation: "", income: "middle", temperament: "", device: "desktop", need: "none",
+  techSkill: 50, patience: 50, priceSensitivity: 50, trustThreshold: 50, curiosity: 50, attention: 50, riskTolerance: 50, impulsiveness: 50, reading: 50, frustrationTolerance: 50,
+});
+
+export function Visitors() {
+  const { team } = useApp(), { sets, loaded } = useSets(), asked = useSearchParams().get("set");
+  const [chosen, setChosen] = useState(asked ?? EVERYDAY), [find, setFind] = useState(""), [editing, setEditing] = useState<Persona | null>(null), [writing, setWriting] = useState(false), [asks, setAsks] = useState<"reset" | "delete" | null>(null);
+  const { error, act } = useAct(), set = sets.find((s) => s.id === chosen) ?? sets[0]!;
+  const shown = useMemo(() => { const q = find.trim().toLowerCase(); return set.people.filter((p) => !q || `${p.name} ${summary(p)} ${p.language} ${title("need", p.need)} ${title("device", p.device)}`.toLowerCase().includes(q)); }, [set, find]);
+  const save = (s: Set, people: Persona[] | null) => act(async () => { await call("people.save", { team, id: s.id, name: s.name, people }); refresh("runs.sets"); });
+  const put = (p: Persona) => save(set, set.people.some((x) => x.id === p.id) ? set.people.map((x) => (x.id === p.id ? p : x)) : [...set.people, p]);
+  return (
+    <>
+      <PageHeader title="Visitors" subtitle={`${plural(set.people.length, "person", "people")} who can visit your website`}>
+        <Button icon="sparkles" onClick={() => setWriting(true)}>Write visitors</Button>
+        <Button kind="primary" icon="plus" disabled={!loaded || set.people.length >= 50} onClick={() => setEditing(blank())}>Add visitor</Button>
+      </PageHeader>
+      <div className="flex shrink-0 flex-wrap items-center gap-2 px-gutter py-3">
+        <Select label="Set of visitors" value={set.id} options={sets.map((s) => s.id)} title={(id) => sets.find((s) => s.id === id)?.name ?? ""} onChange={setChosen} className="w-60" />
+        {set.id === EVERYDAY ? <Button kind="ghost" onClick={() => setAsks("reset")}>Restore original fifty…</Button> : <Button kind="ghost" onClick={() => setAsks("delete")}>Delete set…</Button>}
+        <Search value={find} onChange={setFind} placeholder="Search visitors" className="w-full sm:ml-auto sm:w-55" />
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto px-gutter pb-gutter pt-1">
+        {error && <div className="pb-3"><Notice text={error} /></div>}
+        {!shown.length && <Empty icon="magnifying-glass" title={`No visitor matches “${find}”`}><Button onClick={() => setFind("")}>Clear search</Button></Empty>}
+        <ul className="grid grid-cols-[repeat(auto-fill,minmax(250px,1fr))] gap-3">
+          {shown.map((p) => (
+            <li key={p.id} className="relative flex">
+              <button type="button" onClick={() => setEditing(p)} className="flex w-full flex-col gap-2.5 rounded-card border border-line-2 bg-surface p-4 text-left hover:border-line-3 hover:bg-surface-2">
+                <span className="flex w-full items-center gap-2.5 pr-6"><Badge person={p} /><span className="min-w-0"><span className="block truncate font-semibold">{p.name}</span><span className="block truncate text-meta text-fg-2">{summary(p)}</span></span></span>
+                <span className="line-clamp-3 min-h-[57px] text-fg-2">{p.temperament}</span>
+                <span className="flex gap-3 text-meta text-fg-2"><span className="flex items-center gap-1.5"><Icon name={p.device === "desktop" ? "laptop" : "mobile"} size={12} />{title("device", p.device)}</span>{p.need !== "none" && <span className="flex items-center gap-1.5 truncate"><Icon name="universal-access" size={12} />{title("need", p.need)}</span>}</span>
+              </button>
+              <div className="absolute right-2.5 top-3.5"><Menu trigger={<button type="button" aria-label={`More for ${p.name}`} className="grid size-7 place-items-center rounded-chip text-fg-3 hover:bg-hover hover:text-fg"><Icon name="ellipsis" size={14} /></button>} items={[{ title: "Edit…", onClick: () => setEditing(p) }, { title: "Delete", danger: true, disabled: set.people.length < 2 || !loaded, onClick: () => void save(set, set.people.filter((x) => x.id !== p.id)) }]} /></div>
+            </li>
+          ))}
+        </ul>
+      </div>
+      {editing && <Editor person={editing} isNew={!set.people.some((p) => p.id === editing.id)} onClose={() => setEditing(null)} onSave={async (p) => { if (await put(p)) setEditing(null); }} />}
+      {writing && <Write onClose={() => setWriting(false)} onDone={(id) => { setWriting(false); setChosen(id); }} />}
+      <Confirm open={asks === "reset"} title="Restore the original fifty visitors?" text="Your changes to this set are lost for the whole team. Reports keep the visitors they were made with." actions={[{ title: "Restore", danger: true, onClick: () => void save(set, null) }]} onClose={() => setAsks(null)} />
+      <Confirm open={asks === "delete"} title={`Delete “${set.name}”?`} text="The whole team loses this set. Reports keep the visitors they were made with." actions={[{ title: "Delete", danger: true, onClick: () => { setChosen(EVERYDAY); void save(set, null); } }]} onClose={() => setAsks(null)} />
+    </>
+  );
+}
+
+const traits: [Trait, string, string, string][] = [
+  ["techSkill", "Technology", "Struggles", "Expert"], ["patience", "Patience", "Leaves fast", "Persists"], ["attention", "Attention", "Skims", "Notices"], ["reading", "Reading", "Avoids it", "Reads all"], ["curiosity", "Curiosity", "Stays put", "Explores"],
+  ["trustThreshold", "Trust", "Trusting", "Wary"], ["priceSensitivity", "Price", "Relaxed", "Counts cents"], ["riskTolerance", "Risk", "Careful", "Bold"], ["impulsiveness", "Impulse", "Thinks first", "Acts first"], ["frustrationTolerance", "Frustration", "Quick", "Calm"],
+];
+function Editor({ person, isNew, onClose, onSave }: { person: Persona; isNew: boolean; onClose: () => void; onSave: (p: Persona) => Promise<void> }) {
+  const [p, setP] = useState(person), [busy, setBusy] = useState(false), set = (part: Partial<Persona>) => setP({ ...p, ...part });
+  const words = (label: string, key: "name" | "occupation" | "country" | "language" | "gender", placeholder?: string) => <Row title={label}><Field label={label} value={p[key]} placeholder={placeholder} maxLength={key === "gender" ? 40 : 80} onChange={(v) => set({ [key]: v })} className="!w-70" /></Row>;
+  const help = title("simulation", p.need);
+  return (
+    <Sheet open title={isNew ? "Add a visitor" : `Edit ${person.name}`} width="max-w-[600px]" onClose={onClose} onSubmit={() => { setBusy(true); void onSave({ ...p, name: p.name.trim(), occupation: p.occupation.trim(), country: p.country.trim() }).finally(() => setBusy(false)); }}
+      footer={<><Button onClick={onClose}>Cancel</Button><Button kind="primary" type="submit" disabled={busy || [p.name, p.occupation, p.country].some((v) => !v.trim())}>{isNew ? "Add visitor" : "Save"}</Button></>}>
+      <div className="flex flex-col gap-6">
+        <Card title="Who they are" note={p.need !== "none" && help}>
+          {words("Name", "name")}
+          <Row title="Age"><NumberField label="Age" min={18} max={100} value={p.age} onChange={(v) => set({ age: Math.round(v) })} /></Row>
+          {words("Job", "occupation", "primary school teacher")}{words("Country", "country")}{words("First language", "language")}
+          <Row title="English"><Select label="English" value={p.english} options={ids<English>("english")} title={(v) => title("english", v)} onChange={(english) => set({ english })} /></Row>
+          <Row title="Device"><Select label="Device" value={p.device} options={ids<Device>("device")} title={(v) => title("device", v)} onChange={(device) => set({ device })} /></Row>
+          <Row title="Access need"><Select label="Access need" value={p.need} options={ids<Need>("need")} title={(v) => title("need", v)} onChange={(need) => set({ need })} /></Row>
+        </Card>
+        <Card title="Behavior" note="These steer the visit more than age, job or country do.">
+          <Pad><TextArea label="Habits" maxLength={600} placeholder="How they use websites and what they care about" value={p.temperament} onChange={(temperament) => set({ temperament })} /></Pad>
+          {traits.map(([key, name, low, high]) => <Row key={key} title={name}><span className="w-19 text-right text-meta text-fg-2">{low}</span><Slider label={name} value={p[key]} max={100} valueText={`${p[key]} of 100`} onChange={(v) => set({ [key]: v })} className="w-40" /><span className="w-19 text-meta text-fg-2">{high}</span></Row>)}
+        </Card>
+        <Card title="For grouping only" note="Claude isn’t told these, because models fill them in with stereotypes. The report can still group by them.">
+          {words("Gender", "gender")}
+          <Row title="Income"><Select label="Income" value={p.income} options={ids<Income>("income")} title={(v) => title("income", v)} onChange={(income) => set({ income })} /></Row>
+        </Card>
+      </div>
+    </Sheet>
+  );
+}
+
+function Write({ onClose, onDone }: { onClose: () => void; onDone: (set: string) => void }) {
+  const { team } = useApp(), [audience, setAudience] = useState(""), [count, setCount] = useState(10), { busy, error, act } = useAct(), work = useRef<AbortController | null>(null);
+  const write = () => act(async () => {
+    const stop = (work.current = new AbortController()), about = audience.trim();
+    const people = await call("people.write", { team, audience: about, count }, stop.signal);
+    const id = crypto.randomUUID();
+    await call("people.save", { team, id, name: about.length > 48 ? `${about.slice(0, 47).trimEnd()}…` : about, people });
+    refresh("runs.sets", "credits.balance");
+    onDone(id);
+  });
+  const close = () => { work.current?.abort(); onClose(); };
+  return (
+    <Sheet open title="Write visitors for your audience" onClose={close} onSubmit={() => void write()} footer={<><Button onClick={close}>Cancel</Button><Button kind="primary" type="submit" disabled={busy || !audience.trim()}>Write visitors</Button></>}>
+      <div className={cx("flex flex-col gap-4", busy && "[&_textarea]:opacity-55")}>
+        <TextArea autoFocus label="Audience" disabled={busy} maxLength={2000} placeholder="Independent café owners in Spain and Portugal who do their own bookkeeping" value={audience} onChange={setAudience} />
+        <div className="flex items-center justify-between">Number of visitors<Select label="Number of visitors" disabled={busy} value={count} options={[5, 10, 15, 25]} title={String} onChange={setCount} className="w-28" /></div>
+        <p className="text-meta text-fg-2">Everyone fits what you write here. Claude varies the rest. You can edit them afterward.</p>
+        {error && <Notice text={error} />}
+        {busy && <Waiting now text={`Claude is writing ${count} visitors. This can take a minute.`} />}
+      </div>
+    </Sheet>
+  );
+}

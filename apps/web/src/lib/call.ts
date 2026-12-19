@@ -1,0 +1,75 @@
+"use client";
+// Talks to this site's own server, keeps answers for a moment, and asks for a fresh authenticator code when a change needs one.
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import type { Calls } from "@/server/actions";
+
+export class Problem extends Error { constructor(readonly code: string, message: string) { super(message); } }
+export type Fn = keyof Calls;
+export type Answer<F extends Fn> = Calls[F]["result"];
+
+/** Shown by the app when a change needs proof that it's really them. Answers false when they close it. */
+export const proof: { ask: (() => Promise<boolean>) | null } = { ask: null };
+
+export async function call<F extends Fn>(fn: F, args: Calls[F]["args"], signal?: AbortSignal): Promise<Answer<F>> {
+  let response: Response;
+  try { response = await fetch("/api/rpc", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ fn, args }), signal }); } catch (e) {
+    if (signal?.aborted) throw e;
+    throw new Problem("offline", "You’re offline, or climbOS can’t be reached.");
+  }
+  const body = (await response.json().catch(() => null)) as { value?: unknown; error?: { code: string; message: string } } | null;
+  if (!body || body.error) {
+    const e = body?.error ?? { code: "server", message: "climbOS had a problem. Try again in a minute." };
+    if (e.code === "prove" && proof.ask) { if (await proof.ask()) return await call(fn, args, signal); throw new Problem("cancelled", ""); }
+    if ((e.code === "signed_out" || e.code === "second_step") && location.pathname.startsWith("/app")) location.assign(`/sign-in?next=${encodeURIComponent(location.pathname)}`);
+    throw new Problem(e.code, e.message);
+  }
+  return body.value as Answer<F>;
+}
+
+type Entry = { value?: unknown; error?: Problem; at: number; loading?: Promise<void> };
+const kept = new Map<string, Entry>(), listeners = new Set<() => void>();
+const tell = () => listeners.forEach((l) => l());
+const keyOf = (fn: string, args: unknown) => `${fn} ${JSON.stringify(args)}`;
+function load<F extends Fn>(fn: F, args: Calls[F]["args"]) {
+  const key = keyOf(fn, args), old = kept.get(key);
+  if (old?.loading) return old.loading;
+  const loading = call(fn, args).then((value) => { kept.set(key, { value, at: Date.now() }); }, (error: Problem) => { kept.set(key, { value: kept.get(key)?.value, error, at: Date.now() }); }).then(tell);
+  kept.set(key, { ...old, at: old?.at ?? 0, loading });
+  return loading;
+}
+/** Loads again whatever is on screen from these functions. */
+export function refresh(...fns: Fn[]) {
+  for (const [key] of kept) if (fns.some((f) => key.startsWith(`${f} `))) {
+    const space = key.indexOf(" ");
+    kept.get(key)!.loading = undefined;
+    void load(key.slice(0, space) as Fn, JSON.parse(key.slice(space + 1)) as never);
+  }
+}
+/** An answer from the server, kept fresh: on return to the window, and every `every` milliseconds. */
+export function useData<F extends Fn>(fn: F, args: Calls[F]["args"] | null, every?: number) {
+  const key = args === null ? "" : keyOf(fn, args);
+  const entry = useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l); }, () => kept.get(key), () => undefined);
+  useEffect(() => {
+    if (!key) return;
+    const again = () => { if (!document.hidden) void load(fn, JSON.parse(key.slice(fn.length + 1)) as never); };
+    if (Date.now() - (kept.get(key)?.at ?? 0) > 2000) again();
+    const timer = every ? setInterval(again, every) : undefined;
+    addEventListener("focus", again);
+    return () => { clearInterval(timer); removeEventListener("focus", again); };
+  }, [fn, key, every]);
+  return { data: entry?.value as Answer<F> | undefined, error: entry?.value === undefined ? entry?.error : undefined };
+}
+
+/** Runs something a person asked for: whether it's going, and what went wrong. */
+export function useAct() {
+  const [busy, setBusy] = useState(false), [error, setError] = useState<string | null>(null), alive = useRef(true);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  const act = useCallback(async (work: () => Promise<void>) => {
+    setBusy(true); setError(null);
+    try { await work(); return true; } catch (e) {
+      if (alive.current && !(e instanceof Problem && e.code === "cancelled") && !(e instanceof DOMException)) setError(e instanceof Problem ? e.message : "Something went wrong. Try again.");
+      return false;
+    } finally { if (alive.current) setBusy(false); }
+  }, []);
+  return { busy, error, setError, act };
+}

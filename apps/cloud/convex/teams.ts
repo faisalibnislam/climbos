@@ -2,7 +2,7 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
-import { limit, member, membership, note, person, proved, roleIn } from "./access";
+import { caller, limit, member, membership, note, person, proved, roleIn } from "./access";
 import { DAY, fail, HOUR, isEmail, normEmail, seal, text } from "./lib";
 import { send } from "./mail";
 import { DOLLAR, MODELS } from "./money";
@@ -55,6 +55,12 @@ export const get = internalQuery({
       domain: team.domain ?? null,
     };
   },
+});
+
+/** What a new test starts with, for programs, which have no team page. */
+export const defaults = internalQuery({
+  args: { token: v.string(), team: v.union(v.id("teams"), v.null()) },
+  handler: async (ctx, args) => ({ defaults: (await caller(ctx, args.token, args.team, "runs:read")).team.defaults }),
 });
 
 export const rename = internalMutation({
@@ -216,6 +222,10 @@ export const setBranding = internalMutation({
       },
     });
   },
+});
+export const logoUploadUrl = internalMutation({
+  args: { token: v.string(), team: v.id("teams") },
+  handler: async (ctx, args) => { await member(ctx, args.token, args.team, "admin"); return await ctx.storage.generateUploadUrl(); },
 });
 /** The web server checks and re-encodes the picture before it gets here. */
 export const setLogo = internalMutation({

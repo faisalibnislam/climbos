@@ -1,159 +1,41 @@
 @import "tailwindcss";
-
-/*
-  climbOS design tokens: the colours, shadows, radii, type scale and motion
-  come from packages/design-tokens/src/tokens.json (one source for this CSS,
-  a TypeScript module and the Mac app's native pieces). Edit them there and
-  run `pnpm --filter @climbos/design-tokens build`.
-*/
 @import "../../../../packages/design-tokens/generated/tokens.css";
-/* climbOS for Mac's own rules (all under <html data-desktop="mac">). */
-@import "./mac.css";
 
-/* The public site's display sizes step down on phones (DESIGN.md Typography:
-   site-hero 46/50, site-display 34/40 and site-headline 24/30 under 640px).
-   Unlayered, so it wins over the utilities. */
 @media (max-width: 639px) {
   .text-site-hero { font-size: 46px; line-height: 50px; }
   .text-site-display { font-size: 34px; line-height: 40px; }
   .text-site-headline { font-size: 24px; line-height: 30px; }
 }
-
+:root { --font-inter: "Inter Variable"; }
 html { background: var(--shell); }
+body { background: var(--shell); color: var(--fg); font-family: var(--font-sans); font-size: 13px; line-height: 19px; font-feature-settings: "cv11", "ss01"; -webkit-font-smoothing: antialiased; }
+.font-display { font-feature-settings: normal; }
 
-body {
-  background: var(--shell);
-  color: var(--fg);
-  font-family: var(--font-sans);
-  font-size: 14px;
-  line-height: 1.45;
-  font-feature-settings: "cv11", "ss01";
-}
-
-/* In the base layer so a utility's own weight and tracking (the public site's lighter type, font-medium) wins. */
 @layer base {
-  h1, h2, h3 { text-wrap: balance; font-weight: 600; letter-spacing: -0.01em; }
-}
-/* Numbers that line up: Inter semibold with tabular figures (never mono). */
-.figure { font-family: var(--font-sans); font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
-.tnum { font-variant-numeric: tabular-nums; }
-
-/* In the base layer, so a component's own transition or outline-none still wins. */
-@layer base {
-  /* Every interactive thing reacts quickly and the same way. Presses scale
-     (active:scale-[0.97]) on the ease-out curve; colours on the soft one. */
-  a, button, input, select, textarea, summary, [role="button"] {
-    transition-property: background-color, border-color, color, box-shadow, opacity, scale, transform;
-    transition-duration: var(--dur-hover), var(--dur-hover), var(--dur-hover), 150ms, var(--dur-hover), var(--dur-press), var(--dur-press);
-    transition-timing-function: var(--ease), var(--ease), var(--ease), var(--ease), var(--ease), var(--ease-out-quint), var(--ease-out-quint);
+  h1, h2, h3 { text-wrap: balance; }
+  button:not(:disabled), [role="option"], [role="menuitem"], summary { cursor: pointer; }
+  a, button, input, textarea, summary, [role="button"] {
+    transition-property: background-color, border-color, color, box-shadow, opacity, scale;
+    transition-duration: var(--dur-hover); transition-timing-function: var(--ease-out-quint);
   }
-  /* Focus: a 2px sage ring, 2px out, following the element's own corners. */
   :focus-visible { outline: 2px solid var(--sage); outline-offset: 2px; }
-  a:not([class*="rounded"]):focus-visible { border-radius: var(--radius-tiny); }
+  ::selection { background: color-mix(in srgb, var(--leaf) 35%, transparent); }
 }
-
-/* Fields the browser or a server action marked as wrong (see components/ui/form-validation.tsx). */
-[aria-invalid="true"]:not([aria-hidden]) { border-color: var(--red) !important; }
-[aria-invalid="true"]:not([aria-hidden]):focus, [aria-invalid="true"]:not([aria-hidden]):focus-visible {
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--red) 18%, transparent) !important;
-}
-
-/*
-  Reduced motion: nothing moves (no scale, slide or underline travel), but
-  opacity and colour changes still fade in 120ms so state changes stay
-  visible. Looping effects (sheen, breathing dots, shimmer) stop.
-*/
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    transition-property: opacity, color, background-color, border-color, box-shadow !important;
-    transition-duration: 120ms !important;
-    scroll-behavior: auto !important;
-  }
-  :active { scale: none !important; }
-  .motion-loop { animation: none !important; }
-}
-
-.prose-legal h2 { font-size: 1.05rem; margin-top: 1.75rem; }
-.prose-legal p, .prose-legal li { line-height: 1.65; margin-top: 0.55rem; color: var(--fg); }
-.prose-legal ul { list-style: disc; padding-left: 1.25rem; }
 
 @keyframes fade { from { opacity: 0; } }
-@keyframes pop { from { opacity: 0; transform: scale(0.97); } }
-
-/* Skeletons: a slow sweep instead of a pulse; static with reduced motion. */
-@keyframes shimmer { from { background-position: 150% 0; } to { background-position: -50% 0; } }
-.skeleton {
-  background-color: var(--hover);
-  background-image: linear-gradient(90deg, transparent, color-mix(in srgb, var(--surface) 55%, transparent), transparent);
-  background-size: 50% 100%;
-  background-repeat: no-repeat;
-  animation: shimmer 1.6s linear infinite;
-}
-/* Skeletons show only when a load takes longer than 300ms. */
-@keyframes appear { from { opacity: 0; } }
-.skeleton-delay { animation: appear 120ms var(--ease) 300ms both; }
-/* The current step's dot breathes instead of pinging. */
-@keyframes breathe { 50% { opacity: 0.35; } }
-.breathe { animation: breathe 2s var(--ease-in-out-quart) infinite; }
+@keyframes slide { 0% { transform: translateX(-110%); } 100% { transform: translateX(290%); } }
+/* Waits under half a second show nothing. */
+.wait { animation: fade 120ms var(--ease) 500ms both; }
+.slide { animation: slide 1.5s var(--ease) infinite; }
+.pop { transition: opacity var(--dur-pop) var(--ease-out-quint), transform var(--dur-pop) var(--ease-out-quint); transform-origin: var(--transform-origin); }
+.pop[data-starting-style], .pop[data-ending-style] { opacity: 0; transform: scale(0.97); }
 @media (prefers-reduced-motion: reduce) {
-  .skeleton { animation: none; background-image: none; }
-  .breathe { animation: none; }
+  *, *::before, *::after { transition-property: opacity, color, background-color, border-color !important; scroll-behavior: auto !important; }
+  .pop[data-starting-style], .pop[data-ending-style] { transform: none; }
+  .slide { animation: none; width: 100% !important; opacity: 0.5; }
+  :active { scale: none !important; }
 }
-
-/* List insertions (a new approval, a new row): fade in with an 8px rise, 160ms.
-   With reduced motion only the fade stays. */
-@keyframes rise { from { opacity: 0; transform: translateY(8px); } }
-.enter-rise { animation: rise var(--dur-pop) var(--ease-out-quint) both; }
-@media (prefers-reduced-motion: reduce) {
-  .enter-rise { animation-name: fade; }
-}
-
-/* Scroll areas that fade at the edge that has more (sidebar nav, tab rows). */
-.scroll-fade-y {
-  mask-image: linear-gradient(to bottom, transparent 0, #000 var(--fade-top, 0px), #000 calc(100% - var(--fade-bottom, 0px)), transparent 100%);
-}
-.scroll-fade-x {
-  mask-image: linear-gradient(to right, transparent 0, #000 var(--fade-left, 0px), #000 calc(100% - var(--fade-right, 0px)), transparent 100%);
-}
-
-/* Progress bars (components/progress.tsx) */
-@keyframes progress-slide { 0% { transform: translateX(-110%); } 100% { transform: translateX(290%); } }
-.progress-indeterminate { animation: progress-slide 1.5s var(--ease) infinite; }
-@keyframes progress-sheen { from { background-position: 180% 0; } to { background-position: -80% 0; } }
-.progress-sheen {
-  background-image: linear-gradient(90deg, transparent, color-mix(in srgb, white 40%, transparent), transparent);
-  background-size: 40% 100%;
-  background-repeat: no-repeat;
-  animation: progress-sheen 2.2s linear infinite;
-}
-@media (prefers-reduced-motion: reduce) {
-  .progress-indeterminate { animation: none; width: 35% !important; }
-  .progress-sheen { animation: none; background-image: none; }
-}
-
-/*
-  The home page's one bold moment: a drafted email waits for a yes, the
-  "Approve and send" button is pressed, and the card settles into "Sent".
-  It plays once, a moment after the page loads, then holds. Only transform
-  and opacity move. With reduced motion the card fades in already sent.
-*/
-
-.hero-card { animation: hero-enter 480ms var(--ease-out-quint) 150ms both; }
-.hero-press { animation: hero-press 160ms var(--ease-out-quint) 1900ms both; }
-.hero-actions { animation: hero-leave 160ms var(--ease) 2150ms both; }
-.hero-done { animation: hero-arrive 260ms var(--ease-out-quint) 2250ms both; }
-.hero-tick { animation: hero-draw 220ms var(--ease-out-quint) 2420ms both; }
-.hero-next { animation: hero-arrive 260ms var(--ease-out-quint) 2600ms both; }
-
-@keyframes hero-enter { from { opacity: 0; transform: translateY(8px); } }
-@keyframes hero-press { 50% { transform: scale(0.97); } }
-@keyframes hero-leave { to { opacity: 0; visibility: hidden; } }
-@keyframes hero-arrive { from { opacity: 0; transform: translateY(4px); } }
-@keyframes hero-draw { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
-
-@media (prefers-reduced-motion: reduce) {
-  .hero-card, .hero-done, .hero-next { animation: hero-fade 120ms var(--ease) both; }
-  .hero-press, .hero-tick { animation: none; }
-  .hero-actions { animation: none; opacity: 0; visibility: hidden; }
-}
-@keyframes hero-fade { from { opacity: 0; } }
+.legal h2 { font-size: 16px; line-height: 22px; font-weight: 600; margin-top: 28px; }
+.legal p, .legal li { font-size: 14px; line-height: 23px; margin-top: 9px; }
+.legal ul { list-style: disc; padding-left: 20px; }
+.legal a { text-decoration: underline; text-underline-offset: 2px; }

@@ -1,0 +1,64 @@
+// The public API: https://climbos.app/api/v1. Documented at /docs.
+import { ZodError } from "zod";
+import * as api from "@/server/api";
+import { CloudError } from "@/server/cloud";
+import { exportHtml, pdfOf, reportResponse } from "@/server/report";
+import { readable, type StartInput } from "@/server/tests";
+
+export const maxDuration = 120;
+const json = (body: unknown, status = 200, headers: Record<string, string> = {}) => Response.json(body, { status, headers: { "cache-control": "no-store", ...headers } });
+const nothing = (): never => { throw new CloudError("not_found", "Nothing here. See https://climbos.app/docs."); };
+const COMMANDS = ["pause", "resume", "finish", "cancel"] as const;
+
+async function answer(request: Request, path: string[]): Promise<Response> {
+  const token = await api.signedIn(request), who = { token, source: "api" as const }, q = new URL(request.url).searchParams, [kind, id, action] = path, m = request.method;
+  if (path.length > 3) nothing();
+  if (kind === "tests" && !id) {
+    if (m === "GET") {
+      const limit = Math.min(100, Math.max(1, Number(q.get("limit")) || 20)), before = q.get("before") ? Date.parse(q.get("before")!) : undefined;
+      if (Number.isNaN(before)) throw new CloudError("invalid", "before: use a date such as 2026-12-31T00:00:00Z.");
+      const data = await api.list(who, { limit, before });
+      return json({ data, next_before: data.length === limit ? data.at(-1)!.created_at : null });
+    }
+    if (m === "POST") {
+      const b = (await request.json()) as Record<string, unknown>;
+      const input = { url: b.url, mode: b.mode, task: b.task, devices: b.devices, set: b.visitor_set, count: b.visitors, spendLimit: b.spend_limit_usd, visitorModel: b.visitor_model, reportModel: b.report_model, parallel: b.parallel } as StartInput;
+      return json(await api.start(who, input, request.headers.get("idempotency-key") ?? undefined), 201);
+    }
+  }
+  if (kind === "tests" && id && !action) {
+    if (m === "GET") return json(await api.get(who, id));
+    if (m === "DELETE") { await api.remove(who, id); return new Response(null, { status: 204 }); }
+  }
+  if (kind === "tests" && id && action) {
+    if (action === "report" && m === "GET") {
+      const format = q.get("format") ?? "html";
+      if (format !== "html" && format !== "pdf") throw new CloudError("invalid", "format: use html or pdf.");
+      const { html, host } = await exportHtml({ token, team: null }, id, { pdf: format === "pdf" });
+      return reportResponse(format === "pdf" ? await pdfOf(html) : html, host, format);
+    }
+    if (action === "share" && m === "POST") return json(await api.share(who, id));
+    if (action === "share" && m === "DELETE") { await api.unshare(who, id); return new Response(null, { status: 204 }); }
+    const command = COMMANDS.find((c) => c === action);
+    if (command && m === "POST") {
+      const body = (await request.text()).trim(), limit = body ? (JSON.parse(body) as { spend_limit_usd?: number }).spend_limit_usd : undefined;
+      if (limit !== undefined && !(typeof limit === "number" && limit > 0 && limit <= 500)) throw new CloudError("invalid", "spend_limit_usd: use an amount up to 500.");
+      return json(await api.control(who, id, command, limit));
+    }
+  }
+  if (path.length === 1 && m === "GET") {
+    if (kind === "credit") return json(await api.balance(who));
+    if (kind === "visitor-sets") return json({ data: await api.sets(who) });
+    if (kind === "branding") return json(await api.branding(who));
+  }
+  return nothing();
+}
+async function handle(request: Request, { params }: { params: Promise<{ path: string[] }> }) {
+  try { return await answer(request, (await params).path); } catch (e) {
+    const known = e instanceof CloudError ? e : e instanceof ZodError ? new CloudError("invalid", readable(e)) : e instanceof SyntaxError ? new CloudError("invalid", "The body isn’t valid JSON.") : null;
+    if (!known) console.error("api", e instanceof Error ? e.message : e);
+    const error = known ?? new CloudError("server", "climbOS had a problem. Try again in a minute."), status = api.statusOf(error);
+    return json({ error: { code: error.code, message: error.message } }, status, status === 429 ? { "retry-after": "60" } : status === 401 ? { "www-authenticate": "Bearer" } : {});
+  }
+}
+export { handle as GET, handle as POST, handle as DELETE };

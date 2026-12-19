@@ -1,9 +1,0 @@
-{
-  "name": "Tinkertanker", "domain": "tinkertanker.com", "country": "SG", "size": "11-50",
-  "builder": "custom",
-  "industry": "Education",
-  "industryAlso": ["Software Development", "Professional Training and Coaching"],
-  "people": [],
-  "signals": [],
-  "notes": "One-page site that lists the group's ventures (Tinkercademy, Get Hacking, Tinkermind, ArcLab, GuestDay) with no named staff."
-}

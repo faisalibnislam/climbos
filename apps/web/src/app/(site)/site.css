@@ -1,2 +1,0 @@
-/* Reckless titles skip Inter's character variants (cv11, ss01 on <body>), which would pick Reckless alternates. */
-.font-display { font-feature-settings: normal; }

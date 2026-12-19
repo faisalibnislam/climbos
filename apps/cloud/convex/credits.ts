@@ -155,7 +155,7 @@ export const checkout = internalAction({
     const response = await fetch(`${process.env.POLAR_API ?? "https://api.polar.sh"}/v1/checkouts/`, {
       method: "POST",
       headers: { authorization: `Bearer ${env("POLAR_TOKEN")}`, "content-type": "application/json" },
-      body: JSON.stringify({ products: [product], external_customer_id: who.team, customer_email: who.email, metadata: { team: who.team }, success_url: `${site}/app/billing?paid=1` }),
+      body: JSON.stringify({ products: [product], external_customer_id: who.team, customer_email: who.email, metadata: { team: who.team }, success_url: `${site}/app/settings/credits?paid=1` }),
     });
     const body = (await response.json().catch(() => null)) as { url?: string } | null;
     if (!response.ok || !body?.url?.startsWith("https://")) { console.error("polar checkout", response.status); fail("payment", "The payment page couldn’t be opened. Try again in a minute."); }

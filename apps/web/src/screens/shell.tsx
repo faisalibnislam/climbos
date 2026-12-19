@@ -1,0 +1,135 @@
+"use client";
+import { Dialog } from "@base-ui/react/dialog";
+import { Tooltip } from "@base-ui/react/tooltip";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { letter } from "@climbos/engine";
+import { call, Problem, proof, refresh, useAct, useData } from "@/lib/call";
+import { day, initials, money } from "@/lib/format";
+import { Button, cx, Field, Grade, Icon, IconButton, Menu, Notice, Search, Sheet, textLink, type IconName } from "@/ui/kit";
+import { Logo } from "@/ui/logo";
+import { AppContext, type App, type Me, type TeamId, useApp } from "./app";
+import { CodeField } from "./sign-in";
+
+function NavRow({ href, icon, title, active }: { href: string; icon: IconName; title: string; active: boolean }) {
+  return <Link href={href} aria-current={active ? "page" : undefined} className={cx("flex h-8 items-center gap-2.5 rounded-control px-2.5 text-ui", active ? "bg-press font-medium text-fg" : "text-fg-2 hover:bg-hover hover:text-fg")}><Icon name={icon} size={14} />{title}</Link>;
+}
+
+function Sidebar() {
+  const { me, team, switchTeam } = useApp(), path = usePathname(), router = useRouter();
+  const [find, setFind] = useState(""), field = useRef<HTMLDivElement>(null), [naming, setNaming] = useState(false);
+  const { data: runs, error } = useData("runs.list", { team, limit: 200 }, 6000), { data: credit } = useData("credits.balance", { team }, 20_000);
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.key === "k") { e.preventDefault(); field.current?.querySelector("input")?.focus(); } };
+    addEventListener("keydown", key);
+    return () => removeEventListener("keydown", key);
+  }, []);
+  const shown = useMemo(() => { const q = find.trim().toLowerCase(); return (runs ?? []).filter((r) => !q || `${r.host} ${r.headline ?? ""}`.toLowerCase().includes(q)); }, [runs, find]);
+  const here = me.teams.find((t) => t.id === team)!;
+  return (
+    <div className="flex h-full flex-col gap-3 px-3 pb-3">
+      <div className="px-2.5 pb-1 pt-5"><Logo size={18} /></div>
+      <div ref={field}><Search value={find} onChange={setFind} placeholder="Find a report" /></div>
+      <nav className="flex flex-col gap-0.5">
+        <NavRow href="/app" icon="plus" title="New test" active={path === "/app"} />
+        <NavRow href="/app/visitors" icon="users" title="Visitors" active={path === "/app/visitors"} />
+        {me.staff && <NavRow href="/app/admin" icon="shield-exclamation" title="Admin" active={path === "/app/admin"} />}
+      </nav>
+      <div className="flex min-h-0 flex-1 flex-col">
+        <h2 className="px-2.5 pb-1.5 text-meta font-medium text-fg-2">Reports</h2>
+        <ul className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1">
+          {shown.map((r) => {
+            const active = path === `/app/tests/${r.uuid}`, busy = ["queued", "running"].includes(r.status);
+            return (
+              <li key={r.uuid}><Link href={`/app/tests/${r.uuid}`} aria-current={active ? "page" : undefined} className={cx("flex items-center gap-2.5 rounded-control px-2.5 py-1.5", active ? "bg-press" : "hover:bg-hover")}>
+                {r.score !== null && r.status === "finished" ? <Grade letter={letter(r.score)} size={26} /> : <span className="grid size-6.5 shrink-0 place-items-center rounded-chip bg-hover text-fg-2"><Icon name={busy ? "play" : r.status === "paused" ? "pause" : "circle-exclamation"} size={11} /></span>}
+                <span className="min-w-0"><span className={cx("block truncate", active && "font-medium")}>{r.host}</span><span className="block truncate text-caption font-normal text-fg-2">{{ queued: "Waiting to start", running: `${r.done} of ${r.visitors} done`, paused: "Paused", finished: day(r.date), failed: "Didn’t finish", interrupted: "Stopped" }[r.status]}</span></span>
+              </Link></li>
+            );
+          })}
+          {runs && !shown.length && <li className="px-2.5 py-1 text-meta text-fg-2">{find ? `No report matches “${find}”.` : "Your reports will be listed here."}</li>}
+          {error && <li className="px-2.5 py-1 text-meta text-red">{error.message}</li>}
+        </ul>
+      </div>
+      <div className="flex flex-col gap-0.5 border-t border-line-2 pt-3">
+        <Link href="/app/settings/credits" className="flex h-8 items-center gap-2.5 rounded-control px-2.5 text-fg-2 hover:bg-hover hover:text-fg"><Icon name="circle-dollar" size={14} /><span className="flex-1">Credit</span>{credit && <span className={cx("tabular-nums", credit.balance <= 0 && "text-amber")}>{money(credit.balance)}</span>}</Link>
+        <NavRow href="/app/settings/account" icon="gear" title="Settings" active={path.startsWith("/app/settings")} />
+        <Menu align="start" trigger={<button type="button" className="flex h-11 w-full items-center gap-2.5 rounded-control px-2 text-left hover:bg-hover">
+          <span className="grid size-7 shrink-0 place-items-center rounded-full bg-lime-soft text-caption text-sage">{initials(me.name)}</span>
+          <span className="min-w-0 flex-1"><span className="block truncate font-medium">{here.name}</span><span className="block truncate text-caption font-normal text-fg-2">{me.email}</span></span><Icon name="angles-up-down" size={11} className="text-fg-3" />
+        </button>} items={[
+          ...me.teams.map((t) => ({ title: t.name, icon: (t.id === team ? "check" : "users") as IconName, onClick: () => void switchTeam(t.id) })),
+          { title: "New team…", icon: "plus", onClick: () => setNaming(true) }, null,
+          { title: "Sign out", icon: "arrow-right-from-bracket", onClick: () => void call("auth.signOut", {}).then(() => location.assign("/sign-in")) },
+        ]} />
+      </div>
+      {naming && <NewTeam onClose={() => setNaming(false)} onDone={async (id) => { setNaming(false); await switchTeam(id); router.push("/app/settings/team"); }} />}
+    </div>
+  );
+}
+
+function NewTeam({ onClose, onDone }: { onClose: () => void; onDone: (id: TeamId) => Promise<void> }) {
+  const [name, setName] = useState(""), { busy, error, act } = useAct();
+  return (
+    <Sheet open title="New team" onClose={onClose} onSubmit={() => void act(async () => onDone(await call("teams.create", { name })))} footer={<><Button onClick={onClose}>Cancel</Button><Button kind="primary" type="submit" disabled={busy || !name.trim()}>Create team</Button></>}>
+      <div className="flex flex-col gap-3"><Field focus label="Team name" placeholder="Team name" value={name} onChange={setName} maxLength={60} /><p className="text-meta text-fg-2">A team has its own reports, visitors, people and credit.</p>{error && <Notice text={error} />}</div>
+    </Sheet>
+  );
+}
+
+/** Asks for a fresh code before a sensitive change, then carries on with it. */
+function Proof() {
+  const [open, setOpen] = useState(false), [code, setCode] = useState(""), [byRecovery, setByRecovery] = useState(false), answer = useRef<(ok: boolean) => void>(() => {});
+  const { busy, error, setError, act } = useAct();
+  useEffect(() => { proof.ask = () => new Promise((done) => { answer.current = done; setCode(""); setByRecovery(false); setError(null); setOpen(true); }); return () => { proof.ask = null; }; }, [setError]);
+  const finish = (ok: boolean) => { setOpen(false); answer.current(ok); };
+  const check = (c: string) => act(async () => { const r = await call("auth.checkSecond", { code: c }); if (!r.ok) { setCode(""); throw new Problem("wrong", r.message); } finish(true); });
+  return (
+    <Sheet open={open} title="Confirm it’s you" width="max-w-[380px]" onClose={() => finish(false)} onSubmit={() => void check(code)} footer={<><Button onClick={() => finish(false)}>Cancel</Button><Button kind="primary" type="submit" disabled={busy || code.length < 6}>{busy ? "Checking…" : "Confirm"}</Button></>}>
+      <div className="flex flex-col gap-3">
+        <p className="text-fg-2">{byRecovery ? "Type one of your recovery codes. Each works once." : "Type the code from your authenticator app."}</p>
+        {byRecovery ? <Field focus label="Recovery code" value={code} onChange={setCode} height="h-11" className="!text-center font-mono" /> : <CodeField label="Code from your authenticator app" value={code} onChange={setCode} onDone={(c) => void check(c)} />}
+        {error && <Notice text={error} />}
+        <button type="button" className={cx(textLink, "self-center")} onClick={() => { setByRecovery(!byRecovery); setCode(""); }}>{byRecovery ? "Use your authenticator app" : "Use a recovery code"}</button>
+      </div>
+    </Sheet>
+  );
+}
+
+function Invites() {
+  const { me, switchTeam } = useApp(), { busy, error, act } = useAct(), i = me.invites[0];
+  if (!i) return null;
+  const answer = (accept: boolean) => act(async () => { const team = await call("teams.answerInvite", { id: i.id, accept }); refresh("auth.me"); if (team) await switchTeam(team); });
+  return <div className="flex flex-wrap items-center gap-3 border-b border-line-2 bg-lime-soft px-gutter py-2.5"><p className="min-w-0 flex-1">{error ?? <>You’re invited to <b className="font-semibold">{i.team}</b> as {i.role === "admin" ? "an admin" : "a member"}.</>}</p><Button size="small" disabled={busy} onClick={() => void answer(false)}>Decline</Button><Button size="small" kind="primary" disabled={busy} onClick={() => void answer(true)}>Join</Button></div>;
+}
+
+export function Shell({ first, children }: { first: Me; children: ReactNode }) {
+  const { data } = useData("auth.me", {}, 60_000), me = data?.stage === "full" ? data : first;
+  const [chosen, setChosen] = useState<TeamId | null>(first.team), [menu, setMenu] = useState(false), path = usePathname(), router = useRouter();
+  const team = me.teams.find((t) => t.id === chosen) ?? me.teams[0];
+  useEffect(() => { void call("auth.seen", {}).catch(() => {}); }, []);
+  useEffect(() => setMenu(false), [path]);
+  if (!team) return <NoTeam />;
+  const app: App = {
+    me, team: team.id, role: team.role,
+    switchTeam: async (id) => { await call("auth.chooseTeam", { team: id }); const fresh = await call("auth.me", {}); if (fresh.stage === "full" && fresh.teams.some((t) => t.id === id)) { refresh("auth.me"); setTimeout(() => { setChosen(id); router.push("/app"); }, 0); } },
+  };
+  return (
+    <AppContext value={app}><Tooltip.Provider delay={400}>
+      <div className="flex h-dvh bg-shell">
+        <aside className="hidden w-60 shrink-0 md:block"><Sidebar /></aside>
+        <div className="flex min-w-0 flex-1 flex-col p-2 md:pl-0">
+          <div className="flex h-10 shrink-0 items-center gap-2 px-1 pb-2 md:hidden"><IconButton name="bars" title="Menu" kind="ghost" onClick={() => setMenu(true)} /><Logo size={16} /></div>
+          <main className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-panel border border-line-2 bg-surface"><Invites /><div key={team.id} className="flex min-h-0 flex-1 flex-col">{children}</div></main>
+        </div>
+      </div>
+      <Dialog.Root open={menu} onOpenChange={setMenu}><Dialog.Portal><Dialog.Backdrop className="fixed inset-0 z-30 bg-scrim" /><Dialog.Popup aria-label="Menu" className="fixed inset-y-0 left-0 z-30 w-68 bg-shell shadow-lg outline-none"><Sidebar /></Dialog.Popup></Dialog.Portal></Dialog.Root>
+      <Proof />
+    </Tooltip.Provider></AppContext>
+  );
+}
+/** Someone who left or was removed from every team. */
+function NoTeam() {
+  return <div className="grid h-dvh place-items-center bg-shell"><NewTeam onClose={() => void call("auth.signOut", {}).then(() => location.assign("/sign-in"))} onDone={async () => location.assign("/app")} /></div>;
+}

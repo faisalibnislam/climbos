@@ -4,7 +4,7 @@ import type { AddressInfo } from "node:net";
 
 type Seen = { method: string; path: string; headers: http.IncomingHttpHeaders; body: string };
 export type Answer = { status?: number; type?: string; body: string; headers?: Record<string, string>; wait?: number };
-export async function server(handler: (r: Seen) => Answer) {
+export async function server(handler: (r: Seen) => Answer, port = 0) {
   const requests: Seen[] = [];
   const s = http.createServer((req, res) => {
     const parts: Buffer[] = [];
@@ -16,7 +16,7 @@ export async function server(handler: (r: Seen) => Answer) {
       setTimeout(() => res.writeHead(a.status ?? 200, { "content-type": a.type ?? "text/html; charset=utf-8", ...a.headers }).end(req.method === "HEAD" ? "" : a.body), a.wait ?? 0);
     });
   });
-  await new Promise<void>((done) => s.listen(0, "127.0.0.1", done));
+  await new Promise<void>((done) => s.listen(port, "127.0.0.1", done));
   return { base: `http://127.0.0.1:${(s.address() as AddressInfo).port}`, requests, to: (path: string) => requests.filter((r) => r.path.startsWith(path)), close: () => { s.closeAllConnections(); s.close(); } };
 }
 

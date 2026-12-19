@@ -1,5 +1,0 @@
-{
-  "//": "Marks the climbOS controls as free of import side effects, so a page that imports one control from \"@/components/ui\" only ships that control, not the whole set.",
-  "private": true,
-  "sideEffects": false
-}

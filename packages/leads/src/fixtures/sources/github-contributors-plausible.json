@@ -1,5 +1,0 @@
-{
- "analytics": "<https://api.github.com/repositories/160427405/contributors?per_page=1&anon=1&page=2>; rel=\"next\", <https://api.github.com/repositories/160427405/contributors?per_page=1&anon=1&page=123>; rel=\"last\"",
- "community-edition": "<https://api.github.com/repositories/299603525/contributors?per_page=1&anon=1&page=2>; rel=\"next\", <https://api.github.com/repositories/299603525/contributors?per_page=1&anon=1&page=4>; rel=\"last\"",
- "docs": "<https://api.github.com/repositories/270703311/contributors?per_page=1&anon=1&page=2>; rel=\"next\", <https://api.github.com/repositories/270703311/contributors?per_page=1&anon=1&page=166>; rel=\"last\""
-}

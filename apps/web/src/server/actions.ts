@@ -1,0 +1,143 @@
+// Everything a signed-in browser or the Mac app may ask for. `direct` goes straight to the backend, which checks who is asking.
+// `custom` needs work here first: a cookie, a check, a picture or another service.
+import "server-only";
+import { createHmac } from "node:crypto";
+import { promises as dns } from "node:dns";
+import sharp from "sharp";
+import type { Args, Result } from "@climbos/cloud/client";
+import type { Persona, Run } from "@climbos/engine";
+import { z } from "zod";
+import { cloud, CloudError, env } from "./cloud";
+import { writePeople } from "./people";
+import { deviceName, forget, ipOf, keep } from "./session";
+import { people, startTest, type StartInput } from "./tests";
+
+export const direct = [
+  "auth.beginTotp", "auth.confirmTotp", "auth.checkSecond", "auth.renewRecovery", "auth.me", "auth.seen", "auth.sessions", "auth.endSession", "auth.rename", "auth.chooseTeam",
+  "teams.create", "teams.get", "teams.rename", "teams.setDefaults", "teams.invite", "teams.cancelInvite", "teams.answerInvite", "teams.setRole", "teams.remove", "teams.handOver", "teams.destroy",
+  "teams.setBranding", "teams.setDomain", "teams.history", "credits.history", "credits.balance", "credits.checkout",
+  "runs.list", "runs.get", "runs.control", "runs.remove", "runs.sets", "runs.changes", "runs.save", "runs.uploadUrl", "runs.addImage",
+  "shares.create", "shares.remove", "shares.of", "keys.create", "keys.remove", "keys.list", "keys.client", "keys.approve", "keys.disconnect", "hooks.add", "hooks.remove", "hooks.list",
+  "admin.overview", "admin.search", "admin.allowCustomKey", "admin.grant", "admin.suspend", "admin.resetSecond",
+] as const;
+export type Direct = (typeof direct)[number];
+
+type Ask = { token: string | null; request: Request; /** The Mac app keeps its own token; a browser gets a cookie. */ mac: boolean };
+const signedIn = (a: Ask): string => a.token ?? (() => { throw new CloudError("signed_out", "Sign in to continue."); })();
+type Team = Args<"web", "teams.get">["team"];
+
+/** What to put in DNS so the address is known to be theirs. */
+const proof = (team: string, host: string) => `climbos-${createHmac("sha256", env("WEB_SECRET")).update(`domain:${team}:${host}`).digest("hex").slice(0, 32)}`;
+const CNAME = "cname.vercel-dns.com";
+const lookup = async <T>(answer: Promise<T[]>) => await answer.catch(() => [] as T[]);
+
+/** Tells Vercel to answer for the address. Adding one it already has is fine. */
+async function serveDomain(host: string) {
+  const { VERCEL_TOKEN: token, VERCEL_PROJECT: project, VERCEL_TEAM: team } = process.env;
+  if (!token || !project) return false;
+  const r = await fetch(`https://api.vercel.com/v10/projects/${encodeURIComponent(project)}/domains${team ? `?teamId=${encodeURIComponent(team)}` : ""}`, {
+    method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify({ name: host }), signal: AbortSignal.timeout(15_000),
+  }).catch(() => null);
+  return r !== null && (r.ok || r.status === 409);
+}
+
+export const custom = {
+  "auth.start": async (a: Ask, p: { email: string }) => { await cloud("auth.start", { email: String(p.email), ip: ipOf(a.request.headers) }); },
+  "auth.checkEmail": async (a: Ask, p: { email: string; code: string; device?: string }) => {
+    const r = await cloud("auth.checkEmail", {
+      email: String(p.email), code: String(p.code), ip: ipOf(a.request.headers), client: a.mac ? "mac" : "web", device: a.mac ? String(p.device ?? "Mac") : deviceName(a.request.headers.get("user-agent") ?? ""),
+    });
+    if (!r.ok) return r;
+    if (a.mac) return { ok: true as const, stage: r.stage, token: r.token };
+    await keep(r.token);
+    return { ok: true as const, stage: r.stage };
+  },
+  "auth.signOut": async (a: Ask, _: object) => {
+    if (a.token) await cloud("auth.signOut", { token: a.token });
+    if (!a.mac) await forget();
+  },
+  "auth.deleteAccount": async (a: Ask, _: object) => { await cloud("auth.deleteAccount", { token: signedIn(a) }); if (!a.mac) await forget(); },
+
+  "tests.start": async (a: Ask, p: StartInput & { team: Team }) => {
+    const token = signedIn(a), { defaults } = await cloud("teams.get", { token, team: p.team });
+    return await startTest({ token, team: p.team, source: "web" }, p, defaults);
+  },
+  /** A test the Mac app is about to play itself. */
+  "tests.record": async (a: Ask, p: { team: Team; body: string; limit: number; source: "mac" | "chat" }) => {
+    const run = JSON.parse(String(p.body)) as Run, url = new URL(run.setup.url);
+    const ok = people.safeParse(run.setup.personas);
+    if (!a.mac || !ok.success) throw new CloudError("invalid", "That test can’t be read.");
+    return await cloud("runs.create", {
+      token: signedIn(a), team: p.team, uuid: run.id.toLowerCase(), body: p.body, host: url.hostname.replace(/^www\./, ""), visitors: ok.data.length,
+      limit: Number(p.limit), date: Date.parse(run.date), source: p.source === "chat" ? "chat" : "mac", place: "mac",
+    });
+  },
+
+  "people.write": async (a: Ask, p: { team: Team; audience: string; count: number }) => {
+    const token = signedIn(a), audience = z.string().trim().min(1).max(2000).parse(p.audience), count = z.number().int().min(1).max(25).parse(p.count);
+    const { defaults } = await cloud("teams.get", { token, team: p.team });
+    return await writePeople(token, p.team, audience, count, defaults.reportModel, a.request.signal);
+  },
+  "people.save": async (a: Ask, p: { team: Team; id: string; name: string; people: Persona[] | null }) => {
+    const list = p.people === null ? null : people.parse(p.people);
+    await cloud("runs.saveSet", { token: signedIn(a), team: p.team, id: p.id, name: p.name, people: list && JSON.stringify(list), count: list?.length ?? 0 });
+  },
+
+  /** Asks Anthropic whether the key works, which is free, and keeps it sealed. */
+  "key.save": async (a: Ask, p: { team: Team; key: string | null }) => {
+    const token = signedIn(a), key = p.key === null ? null : String(p.key).trim();
+    if (key !== null) {
+      if (!/^sk-ant-[\w-]{20,200}$/.test(key)) throw new CloudError("invalid", "That isn’t an Anthropic API key.");
+      if (!(await cloud("teams.get", { token, team: p.team })).customKey.allowed) throw new CloudError("forbidden", "This team uses climbOS credits.");
+      const r = await fetch("https://api.anthropic.com/v1/models?limit=1", { headers: { "x-api-key": key, "anthropic-version": "2023-06-01" }, signal: AbortSignal.timeout(15_000) }).catch(() => null);
+      if (!r) throw new CloudError("offline", "Anthropic couldn’t be reached. Try again in a minute.");
+      if (r.status === 401 || r.status === 403) throw new CloudError("invalid", "Anthropic doesn’t accept this key.");
+    }
+    await cloud("teams.setCustomKey", { token, team: p.team, key });
+  },
+
+  "logo.save": async (a: Ask, p: { team: Team; /** Base64. */ picture: string | null }) => {
+    const token = signedIn(a), { team } = p;
+    if (p.picture === null) { await cloud("teams.setLogo", { token, team, logo: null }); return; }
+    const raw = Buffer.from(String(p.picture), "base64");
+    if (raw.length > 4_000_000) throw new CloudError("invalid", "Use a picture under 4 MB.");
+    const url = await cloud("teams.logoUploadUrl", { token, team });
+    // Drawn again from its pixels, so nothing else in the file is kept.
+    const png = await (async () => {
+      const image = sharp(raw, { limitInputPixels: 40_000_000 }), { format } = await image.metadata();
+      if (!["png", "jpeg", "webp"].includes(format)) throw new Error("format");
+      return await image.rotate().resize({ width: 800, height: 320, fit: "inside", withoutEnlargement: true }).png().toBuffer();
+    })().catch(() => { throw new CloudError("invalid", "Use a PNG, JPEG or WebP picture."); });
+    const sent = await fetch(url, { method: "POST", headers: { "content-type": "image/png" }, body: new Uint8Array(png) });
+    if (!sent.ok) throw new CloudError("server", "The logo couldn’t be saved. Try again.");
+    await cloud("teams.setLogo", { token, team, logo: ((await sent.json()) as { storageId: NonNullable<Args<"web", "teams.setLogo">["logo"]> }).storageId });
+  },
+
+  "domain.records": async (a: Ask, p: { team: Team }) => {
+    const { domain } = await cloud("teams.get", { token: signedIn(a), team: p.team });
+    return domain && [{ type: "CNAME", name: domain.host, value: CNAME }, { type: "TXT", name: `_climbos.${domain.host}`, value: proof(p.team, domain.host) }];
+  },
+  "domain.check": async (a: Ask, p: { team: Team }) => {
+    const token = signedIn(a), { domain } = await cloud("teams.get", { token, team: p.team });
+    if (!domain) throw new CloudError("invalid", "Add an address first.");
+    const [txt, cname] = await Promise.all([lookup(dns.resolveTxt(`_climbos.${domain.host}`)), lookup(dns.resolveCname(domain.host))]);
+    const owned = txt.some((t) => t.join("") === proof(p.team, domain.host)), pointed = cname.some((c) => c.toLowerCase().replace(/\.$/, "").endsWith("vercel-dns.com"));
+    const served = owned && pointed && (await serveDomain(domain.host));
+    await cloud("teams.markDomain", { token, team: p.team, host: domain.host, verified: served });
+    return {
+      verified: served,
+      problem: served ? null : !owned ? "The TXT record isn’t there yet. DNS changes can take an hour." : !pointed ? "The CNAME record isn’t there yet. DNS changes can take an hour." : "The records are right, but the address couldn’t be switched on. Contact climbOS support.",
+    };
+  },
+};
+
+type Custom = typeof custom;
+type Asked<F extends Direct> = Args<"web", F> extends { token: string } ? Omit<Args<"web", F>, "token"> : never;
+/** What each call takes and answers, for the browser. */
+export type Calls = { [F in Direct]: { args: Asked<F>; result: Result<"web", F> } } & { [F in keyof Custom]: { args: Parameters<Custom[F]>[1]; result: Awaited<ReturnType<Custom[F]>> } };
+
+export async function perform(a: Ask, fn: string, args: Record<string, unknown>) {
+  if (Object.hasOwn(custom, fn)) return await (custom[fn as keyof Custom] as (a: Ask, p: object) => Promise<unknown>)(a, args);
+  if ((direct as readonly string[]).includes(fn)) return await cloud(fn as Direct, { ...args, token: signedIn(a) } as never);
+  throw new CloudError("unknown", "Unknown function");
+}

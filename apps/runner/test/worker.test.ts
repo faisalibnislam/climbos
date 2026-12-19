@@ -1,4 +1,4 @@
-import { newRun, personas, reportHtml, type Run, type Visit } from "@climbos/engine";
+import { everyVisit, newRun, personas, reportHtml, type Run, type Visit } from "@climbos/engine";
 import { afterEach, beforeAll, afterAll, expect, test, describe } from "vitest";
 import { estimate, send, type Cloud, type Gateway } from "../src/gateway.ts";
 import { startProxy, type Proxy } from "../src/net.ts";
@@ -13,9 +13,9 @@ async function fakeCloud(o: { balance?: number; limit?: number; visitors?: numbe
   const run = newRun("0D9F2C4E-1111-4222-8333-000000000001", { url: o.url, mode: "blind", task: "", devices: "desktop", personas: people, signedIn: false, spendLimit: 5, visitorModel: "claude-opus-5-5", reportModel: "claude-opus-5-5", parallelVisitors: 2 });
   const files = await server(() => ({ type: "application/json", body: '{"storageId":"f1"}' }));
   const db = {
-    body: JSON.stringify(run), visits: new Map<string, string>(), status: "queued", pause: null as string | null, lease: "", command: null as string | null, stage: "", score: null as number | null, done: 0, images: [] as string[],
+    body: JSON.stringify({ ...run, visits: [] }), visits: new Map<string, string>(), status: "queued", pause: null as string | null, lease: "", command: null as string | null, stage: "", score: null as number | null, done: 0, images: [] as string[],
     balance: o.balance ?? 10_000_000, held: 0, charged: 0, limit: o.limit ?? 10_000_000, holds: new Map<string, number>(), calls: [] as string[], statuses: [] as string[], leases: 0, files,
-    run: () => ({ ...(JSON.parse(db.body) as Run), visits: [...db.visits.values()].map((v) => JSON.parse(v) as Visit) }),
+    run: () => ({ ...(JSON.parse(db.body) as Run), visits: everyVisit((JSON.parse(db.body) as Run).setup, [...db.visits.values()].map((v) => JSON.parse(v) as Visit)) }),
   };
   const table: Record<string, (a: Any) => unknown> = {
     "runs.claim": () => {
@@ -130,7 +130,7 @@ describe("cloud tests", () => {
   test("hands a test to the next runner", async () => {
     const { db, worker, claude } = await setUp({ visitors: 2, claude: { before: (r) => { const b = JSON.parse(r.body || "{}"); return b.tools && JSON.stringify(b.system).includes(second) && hold ? { status: 200, body: "", wait: 60_000 } : null; } } });
     let hold = true;
-    const second = db.run().visits[1]?.persona.name ?? (JSON.parse(db.body) as Run).visits[1]!.persona.name, w = worker();
+    const second = db.run().visits[1]!.persona.name, w = worker();
     await w.look();
     await until(() => db.done === 1);
     await w.stop();

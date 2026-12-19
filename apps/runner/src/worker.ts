@@ -1,6 +1,6 @@
 // Takes waiting tests from the cloud and plays them.
 import { CloudError } from "@climbos/cloud/client";
-import { completed, RunEngine, scorecard, Stopped, type Brain, type Progress, type Run, type Store, type Visit } from "@climbos/engine";
+import { completed, everyVisit, RunEngine, scorecard, Stopped, type Brain, type Progress, type Run, type Store, type Visit } from "@climbos/engine";
 import { auditor } from "./audit.ts";
 import { CloudBrowser, launch } from "./browser.ts";
 import { send, type Cloud, type Gateway } from "./gateway.ts";
@@ -52,8 +52,7 @@ export class Worker {
     let browser: ReturnType<typeof launch> | null = null;
     const engineOf = () => (browser ??= launch(proxy));
     const run = { ...(JSON.parse(c.body) as Run) };
-    run.visits = c.visits.map((v) => JSON.parse(v.body) as Visit).sort((a, b) => (a.id < b.id ? -1 : 1));
-    if (!run.visits.length) run.visits = (JSON.parse(c.body) as Run).visits;
+    run.visits = everyVisit(run.setup, c.visits.map((v) => JSON.parse(v.body) as Visit));
     run.setup.parallelVisitors = Math.min(run.setup.parallelVisitors, parallel);
 
     const brain: Brain = {

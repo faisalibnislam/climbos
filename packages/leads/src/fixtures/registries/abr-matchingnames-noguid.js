@@ -1,1 +1,0 @@
-cb({"Message":"The GUID entered is not recognised as a Registered Party","Names":[]})

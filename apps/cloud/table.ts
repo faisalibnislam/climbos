@@ -9,7 +9,7 @@ export const web = {
   "teams.create": ["mutation", i.teams.create], "teams.get": ["query", i.teams.get], "teams.rename": ["mutation", i.teams.rename], "teams.setDefaults": ["mutation", i.teams.setDefaults],
   "teams.invite": ["mutation", i.teams.invite], "teams.cancelInvite": ["mutation", i.teams.cancelInvite], "teams.answerInvite": ["mutation", i.teams.answerInvite],
   "teams.setRole": ["mutation", i.teams.setRole], "teams.remove": ["mutation", i.teams.remove], "teams.handOver": ["mutation", i.teams.handOver], "teams.destroy": ["mutation", i.teams.destroy],
-  "teams.setCustomKey": ["mutation", i.teams.setCustomKey], "teams.setBranding": ["mutation", i.teams.setBranding], "teams.setLogo": ["mutation", i.teams.setLogo],
+  "teams.setCustomKey": ["mutation", i.teams.setCustomKey], "teams.setBranding": ["mutation", i.teams.setBranding], "teams.defaults": ["query", i.teams.defaults], "teams.logoUploadUrl": ["mutation", i.teams.logoUploadUrl], "teams.setLogo": ["mutation", i.teams.setLogo],
   "teams.setDomain": ["mutation", i.teams.setDomain], "teams.markDomain": ["mutation", i.teams.markDomain], "teams.history": ["query", i.teams.history],
   "credits.history": ["query", i.credits.history], "credits.balance": ["query", i.credits.balance], "credits.checkout": ["action", i.credits.checkout],
   "runs.list": ["query", i.runs.list], "runs.get": ["query", i.runs.get], "runs.image": ["query", i.runs.image], "runs.create": ["mutation", i.runs.create], "runs.control": ["mutation", i.runs.control],

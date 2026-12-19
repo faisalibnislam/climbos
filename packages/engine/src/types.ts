@@ -92,8 +92,13 @@ export const newVisit = (id: string, persona: Persona, device: Device): Visit =>
 export function newRun(id: string, setup: Setup, date = new Date()): Run {
   return {
     id, date: date.toISOString().replace(/\.\d+Z$/, "Z"), setup, status: "running", spent: 0,
-    visits: setup.personas.map((p, n) => newVisit(`V${String(n + 1).padStart(2, "0")}`, p, deviceFor(setup, p))),
+    visits: everyVisit(setup),
   };
+}
+/** One visit per visitor of the test, in order: the stored ones, and a fresh one for whoever hasn't been stored yet. */
+export function everyVisit(setup: Setup, stored: Iterable<Visit> = []): Visit[] {
+  const known = new Map([...stored].map((v) => [v.id, v]));
+  return setup.personas.map((p, n) => { const id = `V${String(n + 1).padStart(2, "0")}`; return known.get(id) ?? newVisit(id, p, deviceFor(setup, p)); });
 }
 
 /** Turns what someone typed into a web address. Plain host names get https, or http on this computer. */
