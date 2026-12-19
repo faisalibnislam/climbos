@@ -145,7 +145,7 @@ private struct RunRow: View {
     let action: () -> Void
 
     private var detail: String {
-        if isRunning { return "\(run.completed.count) of \(run.visits.count) visitors done" }
+        if isRunning { return "\(run.completed.count) of \(run.visits.count) visitor\(run.visits.count == 1 ? "" : "s") done" }
         return run.analysis == nil ? "Not finished" : run.date.formatted(date: .abbreviated, time: .shortened)
     }
 

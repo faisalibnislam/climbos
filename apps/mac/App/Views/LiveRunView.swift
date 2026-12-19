@@ -71,7 +71,7 @@ struct LiveRunView: View {
         return switch engine.stage {
         case .checking(let what): what
         case .understanding: "\(engine.run.setup.chatApp ?? "Claude") is reading the site"
-        case .visiting: "\(engine.run.completed.count) of \(engine.run.visits.count) visitors done"
+        case .visiting: "\(engine.run.completed.count) of \(engine.run.visits.count) visitor\(engine.run.visits.count == 1 ? "" : "s") done"
         case .writing: "\(engine.run.setup.chatApp ?? "Claude") is writing the report"
         case .done: "Done"
         }
@@ -128,7 +128,7 @@ private struct RunProgress: View {
         }
         .padding(.horizontal, Metrics.gutter).padding(.top, 16)
         .accessibilityLabel("Test progress")
-        .accessibilityValue("\(engine.run.completed.count) of \(engine.run.visits.count) visitors done")
+        .accessibilityValue("\(engine.run.completed.count) of \(engine.run.visits.count) visitor\(engine.run.visits.count == 1 ? "" : "s") done")
     }
 }
 

@@ -95,7 +95,7 @@ private struct OverviewPage: View {
                         Text(a.headline).font(.titleText).foregroundStyle(Theme.fg)
                         Text(a.summary).font(.bodyText).foregroundStyle(Theme.fg).lineSpacing(4).textSelection(.enabled)
                         if run.setup.mode == .task { Text("Task: \(run.setup.task)").font(.ui).foregroundStyle(Theme.fg2) }
-                        Text("\(n) simulated visitors, \(run.setup.mode.title.lowercased())\(run.setup.signedIn ? ", signed in" : ""). Good for finding problems, not for predicting sales or sign-ups.")
+                        Text("\(n) simulated visitor\(n == 1 ? "" : "s"), \(run.setup.mode.title.lowercased())\(run.setup.signedIn ? ", signed in" : ""). Good for finding problems, not for predicting sales or sign-ups.")
                             .font(.meta).foregroundStyle(Theme.fg2)
                     }
                     .fixedSize(horizontal: false, vertical: true)
@@ -208,7 +208,7 @@ private struct FindingCard: View {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 8) {
                         Tag(text: finding.severity.title, icon: finding.severity.icon, ink: finding.severity.color, fill: finding.severity.fill)
-                        Text("\(finding.area.title) · \(finding.visitors.count) of \(run.completed.count) visitors").font(.meta).foregroundStyle(Theme.fg2)
+                        Text("\(finding.area.title) · \(finding.visitors.count) of \(run.completed.count) visitor\(run.completed.count == 1 ? "" : "s")").font(.meta).foregroundStyle(Theme.fg2)
                     }
                     Text(finding.title).font(.titleText).foregroundStyle(Theme.fg)
                     Text(finding.detail).foregroundStyle(Theme.fg2)

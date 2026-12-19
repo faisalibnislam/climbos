@@ -145,7 +145,7 @@ private struct PersonEditor: View {
             SheetHeader(title: isNew ? "Add a visitor" : "Edit \(person.name)")
             ScrollView {
                 VStack(alignment: .leading, spacing: Metrics.section) {
-                    FormCard(title: "Who they are", note: person.need.simulation) {
+                    FormCard(title: "Who they are") {
                         field("Name", \.name, focus: isNew)
                         FormRow(title: "Age") { ClimbNumberField(label: "Age", value: $person.age, format: .number) }
                         field("Job", \.occupation, prompt: "primary school teacher")
@@ -154,6 +154,8 @@ private struct PersonEditor: View {
                         FormRow(title: "English") { ClimbSelect(label: "English", selection: $person.english, options: EnglishLevel.allCases) { $0.title } }
                         FormRow(title: "Device") { ClimbSelect(label: "Device", selection: $person.device, options: Device.allCases) { $0.title } }
                         FormRow(title: "Access need") { ClimbSelect(label: "Access need", selection: $person.need, options: AccessNeed.allCases) { $0.title } }
+                    } note: {
+                        if person.need != .none { Text(person.need.simulation) }
                     }
                     FormCard(title: "Behavior", note: "These steer the visit more than age, job or country do.") {
                         ClimbField(label: "Habits", text: $person.temperament, prompt: "How they use websites and what they care about", lines: 2...5)

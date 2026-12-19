@@ -51,7 +51,7 @@ public struct ReportHTML: Sendable {
             return n.count <= 4 ? n.joined(separator: ", ") : n.prefix(3).joined(separator: ", ") + " and \(n.count - 3) more"
         }
 
-        b += "<header><div><h1>\(e(run.site?.name ?? run.host))</h1><p class=muted>\(e(run.setup.url.absoluteString))<br>\(run.date.formatted(date: .long, time: .shortened)) · \(run.completed.count) simulated visitors · \(e(run.setup.mode.title))</p></div>"
+        b += "<header><div><h1>\(e(run.site?.name ?? run.host))</h1><p class=muted>\(e(run.setup.url.absoluteString))<br>\(run.date.formatted(date: .long, time: .shortened)) · \(run.completed.count) simulated visitor\(run.completed.count == 1 ? "" : "s") · \(e(run.setup.mode.title))</p></div>"
         if let card { b += "<div class=\"grade g\(card.letter)\"><b>\(card.letter)</b><span>\(whole(card.overall)) of 100</span></div>" }
         b += "</header>"
         if run.setup.mode == .task { b += "<p><b>Task:</b> \(e(run.setup.task))</p>" }
@@ -79,7 +79,7 @@ public struct ReportHTML: Sendable {
         if let analysis {
             section("Findings", analysis.findings.isEmpty ? "<p>No problems stood out.</p>" : analysis.findings.map { f in
                 var h = "<article><h3><span class=\"sev \(f.severity.rawValue)\">\(f.severity.title)</span> \(e(f.title))</h3>"
-                h += "<p class=muted>\(e(f.area.title)) · \(f.visitors.count) of \(run.completed.count) visitors: \(e(names(f.visitors))) · \(f.effort.rawValue.capitalized) fix</p>"
+                h += "<p class=muted>\(e(f.area.title)) · \(f.visitors.count) of \(run.completed.count) visitor\(run.completed.count == 1 ? "" : "s"): \(e(names(f.visitors))) · \(f.effort.rawValue.capitalized) fix</p>"
                 h += "<p>\(e(f.detail))</p><p><b>Fix:</b> \(e(f.recommendation))</p>"
                 for (i, ev) in f.evidence.enumerated() {
                     guard let v = run.visit(ev.visitor), v.steps.indices.contains(ev.step) else { continue }
