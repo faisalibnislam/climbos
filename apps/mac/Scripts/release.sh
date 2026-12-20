@@ -42,13 +42,16 @@ step "Building climbOS $VERSION ($BUILD)"
 xcodegen generate -q
 xcodebuild archive -project climbOS.xcodeproj -scheme climbOS -destination 'generic/platform=macOS' -derivedDataPath "$DERIVED" \
     -archivePath "$TMP/climbOS.xcarchive" $KEY > "$OUT/build.log" 2>&1 || { grep -E 'error:' "$OUT/build.log"; fail "The build failed. See $OUT/build.log"; }
+# The helper holds a browser with bundles that name no platform, which the export refuses. It waits outside.
+mv "$TMP/climbOS.xcarchive/Products/Applications/climbOS.app/Contents/Resources/player" "$TMP/player"
 xcodebuild -exportArchive -archivePath "$TMP/climbOS.xcarchive" -exportPath "$TMP/export" -exportOptionsPlist Config/ExportOptions.plist $KEY >> "$OUT/build.log" 2>&1 \
     || { tail -20 "$OUT/build.log"; fail "The export failed."; }
 APP="$TMP/export/climbOS.app"
 DEVELOPER="Developer ID Application: Abu Mohammad Faisal (7K32QQ2FX8)"
 
 step "Signing the test helper"
-# The export leaves the helper's own code with the development signature. The app is sealed again after it.
+# Everything in the helper gets our signature, then the app is sealed again around it.
+mv "$TMP/player" "$APP/Contents/Resources/player"
 Scripts/sign-player.sh "$APP/Contents/Resources/player" "$DEVELOPER" --timestamp
 codesign --force --sign "$DEVELOPER" --options runtime --timestamp --preserve-metadata=identifier,entitlements "$APP"
 
