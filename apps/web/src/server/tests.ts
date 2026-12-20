@@ -2,7 +2,7 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { DOLLAR } from "@climbos/cloud/money";
-import { completed, everyVisit, hostOf, isPrivate, models, newRun, personas, quickPeople, title, TRAITS, webAddress, withFaces, type Persona, type Run, type Setup, type Trait, type Visit } from "@climbos/engine";
+import { completed, everyVisit, hostOf, isPrivate, models, newRun, builtIn, problemId, quickPeople, title, TRAITS, webAddress, withFaces, type Persona, type Run, type Setup, type Trait, type Visit } from "@climbos/engine";
 import { z } from "zod";
 import type { Args, Result } from "@climbos/cloud/client";
 import { cloud, CloudError } from "./cloud";
@@ -35,6 +35,10 @@ export const startInput = z.object({
   /** Visitors who grew up with another language think in it. */
   ownLanguage: z.boolean().optional(),
   folder: z.string().max(64).optional(),
+  /** What counts as success in a task. climbOS then sees for itself who got there. */
+  goal: z.object({ page: z.string().trim().max(500).optional(), text: z.string().trim().max(200).optional() }).optional(),
+  /** Makes one thing harder for every visitor. Such a test gets no grade. */
+  condition: z.enum(["slow", "largeText", "returning", "interrupted"]).optional(),
   /** A second website for the same visitors, and what it is to the first. */
   other: z.object({ url: z.string().max(2000), relation: z.enum(["competitor", "versions"]) }).optional(),
 });
@@ -60,19 +64,22 @@ export async function prepare(who: { token: string; team: TeamId; signedIn?: boo
   const found = startInput.safeParse(input);
   if (!found.success) return bad(readable(found.error));
   const i = found.data, url = address(i.url), other = i.other && address(i.other.url);
+  if (i.condition && (i.quick || other)) return bad("Trial conditions work with a full test of one website.");
   if (other === url) return bad("Type two different addresses.");
   if (!chooses && (i.visitorModel || i.reportModel)) return bad("This team can’t choose the AI model. Leave visitor_model and report_model out.");
   if (i.mode === "task" && !i.task.trim()) return bad("Type the task for the visitors.");
   const sets = await cloud("runs.sets", { token: who.token, team: who.team });
   const chosen = sets.find((s) => s.id === (i.set ?? EVERYDAY));
-  if (i.set && i.set !== EVERYDAY && !chosen) return bad("That set of visitors doesn’t exist.");
-  const all = chosen ? readPeople(chosen.people) : personas;
+  const original = builtIn.find((b) => b.id === (i.set ?? EVERYDAY));
+  if (!original && !chosen) return bad("That set of visitors doesn’t exist.");
+  const all = chosen ? readPeople(chosen.people) : original!.people;
   if (!all.length) return bad("That set of visitors can’t be read.");
   const usual = defaults.spendLimit / DOLLAR, limit = i.spendLimit ?? (i.quick ? Math.min(usual, QUICK_LIMIT) : usual);
+  const page = i.goal?.page, text = i.goal?.text, goal = i.mode === "task" && (page || text) ? { ...(page ? { page } : {}), ...(text ? { text } : {}) } : undefined;
   const setup: Setup = {
     url, mode: i.mode, task: i.mode === "task" ? i.task.trim() : "", devices: i.devices, personas: withFaces(i.quick ? quickPeople(all) : all.slice(0, i.count ?? defaults.visitorCount)), signedIn: who.signedIn === true, spendLimit: limit,
     visitorModel: i.visitorModel ?? use.visitors, reportModel: i.reportModel ?? use.report, prepareModel: use.prepare, parallelVisitors: i.parallel ?? defaults.parallel,
-    ...(i.quick ? { quick: true } : {}), ...(i.ownLanguage ? { ownLanguage: true } : {}),
+    ...(i.quick ? { quick: true } : {}), ...(i.ownLanguage ? { ownLanguage: true } : {}), ...(goal ? { goal } : {}), ...(i.condition ? { condition: i.condition } : {}),
   };
   return { setup, limit: Math.round(limit * DOLLAR), kind: i.quick ? ("quick" as const) : ("full" as const), folder: i.folder, other: other ? { url: other, relation: i.other!.relation } : undefined };
 }
@@ -80,12 +87,26 @@ export async function startTest(who: { token: string; team: TeamId; source: Sour
   const { setup, limit, kind, folder, other } = await prepare(who, input, start);
   const body = (url: string) => { const uuid = randomUUID(); return { uuid, host: hostOf(url), body: JSON.stringify({ ...newRun(uuid, { ...setup, url }), visits: [] }) }; };
   return await cloud("runs.create", {
-    token: who.token, team: who.team, ...body(setup.url), visitors: setup.personas.length, limit, date: Date.now(), source: who.source, place: "cloud", key: who.key, signedIn: who.signedIn, kind, folder,
+    token: who.token, team: who.team, ...body(setup.url), visitors: setup.personas.length, limit, date: Date.now(), source: who.source, place: "cloud", key: who.key, signedIn: who.signedIn, kind, folder, condition: setup.condition,
     other: other && { ...body(other.url), relation: other.relation },
   });
 }
+/**
+ * Looks for one problem again: the visitors who hit it, and others until there are three, on the same site with the same setup.
+ * The report then says whether they saw it. Not seeing it isn't proof, and the report says that too.
+ */
+export async function retest(who: { token: string; team: TeamId; source: Source; signedIn?: boolean }, uuid: string, findingId: string) {
+  const stored = await cloud("runs.get", { token: who.token, team: who.team, uuid }), before = assemble(stored), f = before.analysis?.findings.find((x) => x.id === findingId);
+  if (stored.status !== "finished" || !f) return bad("That finding doesn’t exist.");
+  const hit = before.visits.filter((v) => f.visitors.includes(v.id)).slice(0, 10), others = before.visits.filter((v) => !hit.includes(v)), chosen = [...hit, ...others.slice(0, Math.max(0, 3 - hit.length))];
+  const setup: Setup = { ...before.setup, quick: undefined, condition: undefined, situations: undefined, personas: chosen.map((v) => v.persona) }, id = randomUUID(), limit = stored.limit;
+  return await cloud("runs.create", {
+    token: who.token, team: who.team, uuid: id, host: stored.host, body: JSON.stringify({ ...newRun(id, setup), visits: [] }), visitors: setup.personas.length, limit, date: Date.now(), source: who.source, place: "cloud",
+    signedIn: setup.signedIn || undefined, folder: stored.folder ?? undefined, retest: f.problem ?? problemId(before, f), retestOf: uuid,
+  });
+}
 /** The names programs use for a test's settings, where they differ from ours. */
-const outside: Record<string, string> = { count: "visitors", spendLimit: "spend_limit_usd", set: "visitor_set", visitorModel: "visitor_model", reportModel: "report_model", other: "compare_with", ownLanguage: "own_language" };
+const outside: Record<string, string> = { count: "visitors", spendLimit: "spend_limit_usd", set: "visitor_set", visitorModel: "visitor_model", reportModel: "report_model", other: "compare_with", ownLanguage: "own_language", condition: "trial_condition" };
 export const readable = (e: z.ZodError) => { const i = e.issues[0]!; return i.code === "custom" ? i.message : `${i.path.map((p) => outside[String(p)] ?? String(p)).join(".") || "The request"}: ${i.message}`; };
 
 export function assemble(stored: { body: string; visits: { visit: string; body: string }[] }): Run {

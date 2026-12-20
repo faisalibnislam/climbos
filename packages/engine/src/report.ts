@@ -77,7 +77,7 @@ export function reportHtml(run: Run, o: ReportOptions = {}): string {
     const score = technical(run.audit), worst = { fail: 0, warning: 1, notChecked: 2, pass: 3 };
     const rows = ids<CheckArea>("check").map((area) => {
       const all = run.audit!.checks.filter((x) => x.area === area).sort((x, y) => worst[x.result] - worst[y.result]);
-      return all.length ? `<h3>${e(title("check", area))}</h3><table>${all.map((x) => `<tr><td class="res ${x.result}">${resultWord[x.result]}</td><td><b>${e(x.title)}</b><br>${e(x.detail)}${x.examples.length ? `<ul class=examples>${x.examples.map((y) => `<li>${e(y)}</li>`).join("")}</ul>` : ""}</td></tr>`).join("")}</table>` : "";
+      return all.length ? `<h3>${e(title("check", area))}</h3><table>${all.map((x) => `<tr><td class="res ${x.result}">${resultWord[x.result]}</td><td><b>${e(x.title)}</b>${x.weight ? "" : " <span class=muted>· Not graded</span>"}<br>${e(x.detail)}${x.examples.length ? `<ul class=examples>${x.examples.map((y) => `<li>${e(y)}</li>`).join("")}</ul>` : ""}</td></tr>`).join("")}</table>` : "";
     }).join("");
     section("Technical checks", `${squares(run)}${still ? rows : `<details><summary>Every check in words</summary>${rows}</details>`}`, `Measured by ${maker} on ${plural(run.audit.pages.length, "page")}, separately from the visitors.${score === null ? "" : ` Technical score: ${whole(score)} of 100.`}`);
   }

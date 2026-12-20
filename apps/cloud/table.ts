@@ -27,6 +27,7 @@ export const web = {
   "folders.mailing": ["query", i.folders.mailing], "folders.stopMail": ["mutation", i.folders.stopMail],
   "schedules.list": ["query", i.schedules.list], "schedules.create": ["mutation", i.schedules.create], "schedules.change": ["mutation", i.schedules.change], "schedules.remove": ["mutation", i.schedules.remove], "schedules.updated": ["mutation", i.schedules.updated],
   "afterwards.questions": ["query", i.afterwards.questions], "afterwards.answered": ["mutation", i.afterwards.answered], "afterwards.text": ["query", i.afterwards.text], "afterwards.keep": ["mutation", i.afterwards.keep], "afterwards.languages": ["query", i.afterwards.languages],
+  "problems.list": ["query", i.problems.list], "problems.mark": ["mutation", i.problems.mark],
   "fixes.connect": ["action", i.fixes.connect], "fixes.disconnect": ["mutation", i.fixes.disconnect], "fixes.of": ["query", i.fixes.of], "fixes.send": ["action", i.fixes.send],
   "admin.allowFixes": ["mutation", i.admin.allowFixes],
   "admin.overview": ["query", i.admin.overview], "admin.search": ["query", i.admin.search], "admin.allowCustomKey": ["mutation", i.admin.allowCustomKey],

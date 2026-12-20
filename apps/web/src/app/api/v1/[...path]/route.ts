@@ -22,7 +22,7 @@ async function answer(request: Request, path: string[]): Promise<Response> {
     }
     if (m === "POST") {
       const b = (await request.json()) as Record<string, unknown>;
-      const input = { url: b.url, mode: b.mode, task: b.task, devices: b.devices, set: b.visitor_set, count: b.visitors, spendLimit: b.spend_limit_usd, visitorModel: b.visitor_model, reportModel: b.report_model, parallel: b.parallel, quick: b.quick_check, ownLanguage: b.own_language, folder: b.folder,
+      const input = { url: b.url, mode: b.mode, task: b.task, devices: b.devices, set: b.visitor_set, count: b.visitors, spendLimit: b.spend_limit_usd, visitorModel: b.visitor_model, reportModel: b.report_model, parallel: b.parallel, quick: b.quick_check, goal: b.goal, condition: b.trial_condition, ownLanguage: b.own_language, folder: b.folder,
         other: b.compare_with === undefined ? undefined : { url: b.compare_with, relation: b.compare_as ?? "competitor" } } as StartInput;
       return json(await api.start(who, input, request.headers.get("idempotency-key") ?? undefined), 201);
     }
@@ -44,6 +44,7 @@ async function answer(request: Request, path: string[]): Promise<Response> {
       const b = (await request.json()) as { visitor?: unknown; question?: unknown };
       return json(await api.ask(who, id, String(b.visitor ?? ""), String(b.question ?? ""), request.signal), 201);
     }
+    if (action === "retest" && m === "POST") return json(await api.retestFinding(who, id, String(((await request.json()) as { finding?: unknown }).finding ?? "")), 201);
     const command = COMMANDS.find((c) => c === action);
     if (command && m === "POST") {
       const body = (await request.text()).trim(), limit = body ? (JSON.parse(body) as { spend_limit_usd?: number }).spend_limit_usd : undefined;
@@ -54,6 +55,12 @@ async function answer(request: Request, path: string[]): Promise<Response> {
   if (kind === "comparisons" && id && m === "GET") {
     if (!action) return json(await api.compare(who, id));
     if (action === "report") { const { html, host } = await exportPair({ token, team: null }, id), format = q.get("format") === "pdf" ? "pdf" : "html"; return reportResponse(format === "pdf" ? await pdfOf(html) : html, host, format); }
+  }
+  if (kind === "problems" && !id && m === "GET") return json({ data: await api.problems(who, q.get("website") ?? undefined) });
+  if (kind === "problems" && !id && m === "POST") {
+    const b = (await request.json()) as { id?: unknown; fixed?: unknown };
+    if (typeof b.fixed !== "boolean") throw new CloudError("invalid", "fixed: use true or false.");
+    return json(await api.markProblem(who, String(b.id ?? ""), b.fixed));
   }
   if (path.length === 1 && m === "GET") {
     if (kind === "folders") return json({ data: await api.folders(who) });

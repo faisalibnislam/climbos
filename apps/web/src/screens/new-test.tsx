@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
-import { estimate, hostOf, quickPeople, ids, isPrivate, model, title, webAddress, type Devices, type Mode } from "@climbos/engine";
+import { conditions, estimate, hostOf, quickPeople, ids, isPrivate, model, title, webAddress, type Condition, type Devices, type Mode } from "@climbos/engine";
 import { call, refresh, useAct, useData } from "@/lib/call";
 import { about, DOLLAR, money } from "@/lib/format";
 import { Button, Card, Field, NumberField, Pad, PageHeader, Radios, Row, Scroll, Select, Switch, TextArea, textLink, Notice } from "@/ui/kit";
@@ -17,6 +17,7 @@ const KINDS: { id: Kind; title: string; note: string }[] = [
   { id: "competitor", title: "Compare with a competitor", note: "The same visitors try both websites" },
   { id: "versions", title: "Compare two versions", note: "The same visitors try two designs, before you choose one" },
 ];
+const CONDITIONS = ["", ...Object.keys(conditions)] as (Condition | "")[];
 const DAYS = Array.from({ length: 7 }, (_, n) => new Intl.DateTimeFormat("en", { weekday: "long", timeZone: "UTC" }).format(new Date(Date.UTC(2027, 0, 3 + n)))); // 3 January 2027 is a Sunday
 const hourName = (h: number) => new Intl.DateTimeFormat(undefined, { hour: "numeric" }).format(new Date(2027, 0, 1, h));
 /** The next time it is that hour on that day, where the person is. */
@@ -40,7 +41,8 @@ export function NewTest() {
   const url = webAddress(d.address), local = url !== null && isPrivate(url), broke = credit !== undefined && !own && credit.balance <= 0;
   const host = url ? hostOf(url) : "", { data: kept } = useData("signIns.list", { team }), saved = Boolean(kept?.some((k) => k.host === host)), needs = !two && d.signedIn && !saved, held = !url || local || needs || (two && (!second || isPrivate(second) || second === url)) || (d.mode === "task" && !d.task.trim()), [signing, setSigning] = useState(false);
   const start = () => act(async () => {
-    const test = { team, url: d.address, mode: d.mode, task: d.task, devices: d.devices, set: people.id, count, spendLimit: limit, signedIn: !two && d.signedIn, quick: quick || undefined, ownLanguage: d.ownLanguage || undefined, folder: folders?.some((f) => f.id === d.folder) ? d.folder : undefined };
+    const test = { team, url: d.address, mode: d.mode, task: d.task, devices: d.devices, set: people.id, count, spendLimit: limit, signedIn: !two && d.signedIn, quick: quick || undefined, ownLanguage: d.ownLanguage || undefined, folder: folders?.some((f) => f.id === d.folder) ? d.folder : undefined,
+      goal: d.mode === "task" && (d.goalPage.trim() || d.goalText.trim()) ? { page: d.goalPage.trim() || undefined, text: d.goalText.trim() || undefined } : undefined, condition: d.kind === "full" && !scheduled ? d.condition || undefined : undefined };
     const run = scheduled ? await call("schedules.create", { ...test, every: repeat, firstAt: repeat === "update" ? 0 : firstTime(repeat, d.day, d.hour), drop: d.drop }).then(() => null)
       : await call("tests.start", { ...test, other: two ? { url: d.other, relation: d.kind as "competitor" | "versions" } : undefined });
     draft.now = { ...draft.now, address: "", other: "", task: "", repeat: "once" };
@@ -71,6 +73,10 @@ export function NewTest() {
             <Pad className="flex flex-col gap-3">
               <Radios<Mode> label="What visitors are told" value={d.mode} onChange={(mode) => set({ mode })} options={ids<Mode>("mode").map((id) => ({ id, title: title("mode", id), note: title("modeHelp", id) }))} />
               {d.mode === "task" && <TextArea label="Task" rows={2} maxLength={1000} placeholder="Find out what delivery to Spain costs" value={d.task} onChange={(task) => set({ task })} />}
+              {d.mode === "task" && <div className="flex flex-col gap-2">
+                <p><span className="font-medium">What counts as success</span> <span className="text-fg-2">Optional. climbOS then sees for itself who got there, and doesn’t rely on what visitors say.</span></p>
+                <div className="grid gap-2 sm:grid-cols-2"><Field label="Page they reach" placeholder="Page they reach, such as /delivery" maxLength={500} value={d.goalPage} onChange={(goalPage) => set({ goalPage })} autoCapitalize="none" spellCheck={false} /><Field label="Words on the screen" placeholder="Words on the screen, such as €12" maxLength={200} value={d.goalText} onChange={(goalText) => set({ goalText })} /></div>
+              </div>}
             </Pad>
           </Card>
           <Card title="Visitors" note={<div className="flex justify-between gap-4"><span>{quick ? "Three people who know technology poorly, fairly well and well. They find the obvious problems and miss others." : people.id === EVERYDAY ? "The first ten cover every age group, both devices and several countries." : ""}</span><Link href={`/app/visitors?set=${encodeURIComponent(people.id)}`} className={textLink}>See visitors</Link></div>}>
@@ -90,6 +96,9 @@ export function NewTest() {
             </Row>}
             {scheduled && <Row title="Email me when the grade drops by"><NumberField label="Points the grade drops" min={1} max={50} value={d.drop} onChange={(drop) => set({ drop })} /><span className="text-fg-2">points</span></Row>}
             {Boolean(folders?.length) && <Row title="Folder"><Select label="Folder" value={folders!.some((f) => f.id === d.folder) ? d.folder : ""} options={["", ...folders!.map((f) => f.id)]} title={(id) => folders!.find((f) => f.id === id)?.name ?? "No folder"} onChange={(folder) => set({ folder })} /></Row>}
+          </Card>}
+          {d.kind === "full" && !scheduled && <Card title="Trial conditions" note="Experimental. They show problems an ordinary visit hides. Such a test gets no grade and isn’t compared with others.">
+            <Row title="Make it harder" note={d.condition ? conditions[d.condition].plans : "Visitors browse as usual."}><Select label="Trial conditions" value={d.condition} options={CONDITIONS} title={(id) => (id ? conditions[id].title : "None")} onChange={(condition) => set({ condition })} /></Row>
           </Card>}
           <Card title="Cost" note={t && <>{own ? "Anthropic charges your own API key." : "Tests use your team’s credit. You pay for what the test used, not the estimate."}{t.models && <> Visitors play on {model(t.use.visitors).title}; change that in <Link href="/app/settings/testing" className={textLink}>Settings</Link>.</>}</>}>
             <Row title={scheduled ? "Estimate for each test" : two ? "Estimate for both" : "Estimate"}><span className="tabular-nums text-fg-2">{cost === null ? "…" : quick ? `About ${money(cost * DOLLAR)}` : about(cost)}</span></Row>

@@ -1,5 +1,6 @@
 // A test as both apps store it. The shapes match what Swift's JSONEncoder writes in ClimbOSKit, so a run moves between them unchanged.
 import shared from "../shared/engine.json" with { type: "json" };
+import second from "../shared/people2.json" with { type: "json" };
 
 export type Device = "desktop" | "phone";
 export type English = "native" | "fluent" | "intermediate" | "basic";
@@ -70,6 +71,8 @@ export type Finding = {
   shown?: "yes" | "partly" | "no"; shownWhy?: string;
   /** The problem this is, across tests of the same site, and the dates of the tests that saw it before. */
   problem?: string; before?: string[];
+  /** The measured check that failed for the same reason. When it passes, the problem is gone. */
+  check?: string;
 };
 export type Analysis = {
   headline: string; summary: string; understood: string[]; features: { name: string; primary: boolean; visitors: string[] }[]; findings: Finding[];
@@ -86,6 +89,10 @@ export type Run = {
 };
 
 export const personas = shared.personas as Persona[];
+/** Fifty other people. Their traits cover the whole range evenly, and none gives another away; their habits were written to match. */
+export const people2 = second as Persona[];
+/** The sets every team starts with. A changed copy is stored under the same id. */
+export const builtIn: { id: string; name: string; people: Persona[] }[] = [{ id: "built-in", name: "Everyday people", people: personas }, { id: "built-in-2", name: "Everyday people 2", people: people2 }];
 export const text = shared;
 
 type Title = { id: string; title: string };

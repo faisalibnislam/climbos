@@ -139,6 +139,21 @@ export default defineSchema({
   orders: defineTable({ order: v.string(), team: v.id("teams"), credit: v.number(), paid: v.number(), refunded: v.number(), auto: v.optional(v.boolean()), at: v.number() })
     .index("by_order", ["order"]).index("by_team", ["team", "at"]),
 
+  /** One problem on one website, followed through its tests. */
+  problems: defineTable({
+    team: v.id("teams"), host: v.string(),
+    /** The name the engine gave it in the first test that saw it. */
+    key: v.string(),
+    title: v.string(), area: v.string(), severity: v.string(), fix: v.string(),
+    first: v.number(), last: v.number(), times: v.number(),
+    /** The newest report that shows it, and the finding there. */
+    run: v.string(), finding: v.string(),
+    /** The measured check that speaks to the same thing. */
+    check: v.optional(v.string()),
+    state: v.union(v.literal("open"), v.literal("fixed")), how: v.optional(v.union(v.literal("person"), v.literal("measured"))), by: v.optional(v.id("users")), changed: v.optional(v.number()),
+    back: v.optional(v.boolean()), missed: v.number(), missedAt: v.optional(v.number()),
+  }).index("by_site", ["team", "host"]).index("by_key", ["team", "key"]),
+
   runs: defineTable({
     team: v.id("teams"),
     /** The id the Mac app and the API use. Lowercase UUID. */
@@ -154,6 +169,10 @@ export default defineSchema({
     kind: v.optional(runKind),
     folder: v.optional(v.id("folders")),
     schedule: v.optional(v.id("schedules")),
+    /** A test that looks for one problem again: its key, and the test it came from. */
+    retest: v.optional(v.string()), retestOf: v.optional(v.string()),
+    /** One thing made harder for every visitor. Such a test has no grade and isn't compared with others. */
+    condition: v.optional(v.string()),
     /** Two tests with the same visitors, on two websites or two versions of one. Side 0 is the team's own. */
     pair: v.optional(v.string()), side: v.optional(v.number()), relation: v.optional(relation),
     status: runStatus,

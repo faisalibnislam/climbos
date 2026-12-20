@@ -40,12 +40,12 @@ export function opening(s: Setup, situation: string): string {
   return `You've just opened this website because you want to do this: ${s.task}\n\nGo about it your own way. Give up if you normally would. When you've done it, leave with the reason task_done.`;
 }
 
-/** Trial conditions: one thing made harder for everyone. `says` is for the owner, `told` for the visitor. */
-export const conditions: Record<Condition, { title: string; says: string; told: string }> = {
-  slow: { title: "Slow connection", says: "Every visitor was told that each page took four seconds longer to load than it did.", told: "Your connection is slow today." },
-  largeText: { title: "Large text", says: "Text was shown at 150% of its size, and nothing else was.", told: "Your device is set to show larger text." },
-  returning: { title: "Coming back", says: "Visitors had been here about a week before and remembered what the site is for, but not where things are.", told: "You looked around this site about a week ago and have come back." },
-  interrupted: { title: "Interrupted", says: "Every visitor was called away for a few minutes after their third action.", told: "" },
+/** Trial conditions: one thing made harder for everyone. `told` is for the visitor. */
+export const conditions: Record<Condition, { title: string; /** Before and after the test, for the owner. */ plans: string; says: string; told: string }> = {
+  slow: { title: "Slow connection", plans: "Every visitor is told that each page takes four seconds longer to load than it does.", says: "Every visitor was told that each page took four seconds longer to load than it did.", told: "Your connection is slow today." },
+  largeText: { title: "Large text", plans: "Text is shown at 150% of its size, and nothing else is.", says: "Text was shown at 150% of its size, and nothing else was.", told: "Your device is set to show larger text." },
+  returning: { title: "Coming back", plans: "Visitors were here about a week ago and remember what the site is for, but not where things are.", says: "Visitors had been here about a week before and remembered what the site is for, but not where things are.", told: "You looked around this site about a week ago and have come back." },
+  interrupted: { title: "Interrupted", plans: "Every visitor is called away for a few minutes after their third action.", says: "Every visitor was called away for a few minutes after their third action.", told: "" },
 };
 export const SLOWER = 4, CALLED_AWAY_AFTER = 3;
 export const calledAway = "Your phone rang and you were away for a few minutes. You're back, and this is the screen you left.";

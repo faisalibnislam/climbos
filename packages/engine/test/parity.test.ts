@@ -63,7 +63,12 @@ group("analyst", () => {
     expect(why.asked[0]).toEqual(x.asked.situations);
     const who = recorder({ people: [] });
     await who.analyst.people("Nurses in Spain", 7, () => "");
-    expect(who.asked[0]).toEqual(x.asked.people);
+    // Since the second set of people, Claude also gets each person's numbers. The rest is as it was.
+    const { system, messages, ...same } = who.asked[0] as E.Request, { system: wasSystem, messages: wasMessages, ...was } = x.asked.people;
+    expect(same).toEqual(was);
+    expect(JSON.stringify(messages)).toContain(JSON.stringify(wasMessages[0].content[0].text).slice(1, -1));
+    const added = " You get the numbers for each person. Use them, and write habits that fit them, the extreme ones most of all. Change a number only when the audience description rules it out.";
+    expect(JSON.parse(JSON.stringify(system).replace(added, ""))).toEqual(wasSystem);
   });
   test("keeps only real references", async () => {
     const r = recorder(x.reply), { analysis: _, ...bare } = run;

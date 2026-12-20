@@ -1,7 +1,7 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { chatApp, completed, everyVisit, is, isFriction, title, viewport, type Mood, type Run, type Step, type Visit } from "@climbos/engine";
+import { builtIn, chatApp, completed, everyVisit, is, isFriction, title, viewport, type Mood, type Run, type Step, type Visit } from "@climbos/engine";
 import { call, Problem, refresh, useAct, type Answer } from "@/lib/call";
 import { DOLLAR, lower, money, plural, when } from "@/lib/format";
 import { Button, ButtonLink, Confirm, cx, Empty, Icon, type IconName, Meter, Notice, PageHeader, Select, Tip, Waiting } from "@/ui/kit";
@@ -47,7 +47,7 @@ export function Test({ id }: { id: string }) {
   const { run, info } = state;
   const testAgain = () => {
     const s = run.setup;
-    draft.now = { ...blank(), kind: s.quick ? "quick" : "full", ownLanguage: s.ownLanguage === true, folder: info.folder ?? "", address: s.url, mode: s.mode, task: s.task, devices: s.devices, set: EVERYDAY, count: s.personas.length, limit: s.spendLimit, signedIn: s.signedIn };
+    draft.now = { ...blank(), kind: s.quick ? "quick" : "full", ownLanguage: s.ownLanguage === true, folder: info.folder ?? "", address: s.url, mode: s.mode, task: s.task, devices: s.devices, set: builtIn.find((b) => b.people.some((p) => p.id === s.personas[0]?.id))?.id ?? EVERYDAY, count: s.personas.length, limit: s.spendLimit, signedIn: s.signedIn, goalPage: s.goal?.page ?? "", goalText: s.goal?.text ?? "", condition: s.condition ?? "" };
     router.push("/app");
   };
   if (info.status === "finished") return <Report run={run} info={info} testAgain={testAgain} testFully={() => { testAgain(); draft.now = { ...draft.now, kind: "full", count: null, limit: null }; }} />;

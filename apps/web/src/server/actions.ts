@@ -11,7 +11,7 @@ import { cloud, CloudError, env, site } from "./cloud";
 import { answerOf, translateAll, writePeople } from "./people";
 import { textsOf } from "./report";
 import { deviceName, forget, ipOf, keep } from "./session";
-import { assemble, people, prepare, startTest, type StartInput } from "./tests";
+import { assemble, people, prepare, retest, startTest, type StartInput } from "./tests";
 import { type Act, actIn, closeWindow, keepWindow, lookAt, openWindow } from "./window";
 
 export const direct = [
@@ -20,7 +20,7 @@ export const direct = [
   "teams.setBranding", "teams.setDomain", "teams.history", "credits.history", "credits.balance", "credits.checkout",
   "runs.list", "runs.get", "runs.pair", "runs.file", "runs.control", "runs.remove", "runs.sets", "runs.changes",
   "folders.list", "folders.save", "folders.remove", "folders.sendReport", "schedules.list", "schedules.change", "schedules.remove", "topUp.set", "topUp.stop", "topUp.again",
-  "afterwards.questions", "afterwards.languages", "fixes.connect", "fixes.disconnect", "fixes.of",
+  "problems.list", "problems.mark", "afterwards.questions", "afterwards.languages", "fixes.connect", "fixes.disconnect", "fixes.of",
   "signIns.list", "signIns.remove", "shares.create", "shares.remove", "shares.of", "keys.create", "keys.remove", "keys.list", "keys.client", "keys.approve", "keys.disconnect", "hooks.add", "hooks.remove", "hooks.list",
   "models.get", "models.set", "models.setForTeam", "admin.overview", "admin.search", "admin.allowCustomKey", "admin.allowFixes", "admin.grant", "admin.suspend", "admin.resetSecond",
 ] as const;
@@ -72,6 +72,7 @@ export const custom = {
     if (other) throw new CloudError("invalid", "A comparison can’t be scheduled. Schedule a test of your own website.");
     return await cloud("schedules.create", { ...who, url: setup.url, host: hostOf(setup.url), setup: JSON.stringify(setup), visitors: setup.personas.length, limit, kind, folder, every: p.every, firstAt: Number(p.firstAt), drop: Number(p.drop) });
   },
+  "tests.retest": async (a: Ask, p: { team: Team; uuid: string; finding: string }) => await retest({ token: signedIn(a), team: p.team, source: "web" }, String(p.uuid), String(p.finding)),
   "visitor.ask": async (a: Ask, p: { team: Team; uuid: string; visit: string; question: string }) => {
     const token = signedIn(a), which = { token, team: p.team, uuid: String(p.uuid) }, question = z.string().trim().min(1, "Type a question.").max(500, "Keep the question under 500 characters.").safeParse(p.question);
     if (!question.success) throw new CloudError("invalid", question.error.issues[0]!.message);

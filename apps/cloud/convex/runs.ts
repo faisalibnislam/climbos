@@ -7,6 +7,7 @@ import { folderOf } from "./folders";
 import { announce } from "./hooks";
 import { DAY, fail, MINUTE, randomToken, text } from "./lib";
 import { DOLLAR } from "./money";
+import * as problems from "./problems";
 import { earlierOf } from "./same";
 import { tellAfter } from "./schedules";
 import { command, pauseReason, relation, runKind, runStatus } from "./schema";
@@ -30,7 +31,7 @@ async function find(ctx: QueryCtx | MutationCtx, token: string, teamId: Id<"team
 const summary = (r: Doc<"runs">) => ({
   uuid: r.uuid, host: r.host, status: r.status, pause: r.pause ?? null, stage: r.stage ?? null, place: r.place, source: r.source, date: r.date,
   score: r.score ?? null, headline: r.headline ?? null, visitors: r.visitors, done: r.done, charged: r.charged, limit: r.limit, updatedAt: r.updatedAt,
-  kind: r.kind ?? "full" as const, folder: r.folder ?? null, schedule: r.schedule ?? null, pair: r.pair ?? null, side: r.side ?? 0, relation: r.relation ?? null,
+  kind: r.kind ?? "full" as const, folder: r.folder ?? null, schedule: r.schedule ?? null, pair: r.pair ?? null, side: r.side ?? 0, relation: r.relation ?? null, retest: r.retest ?? null, retestOf: r.retestOf ?? null, condition: r.condition ?? null,
 });
 
 export const list = internalQuery({
@@ -79,7 +80,7 @@ export async function imageUrl(ctx: QueryCtx, run: Id<"runs">, name: string) {
 
 type New = {
   uuid: string; body: string; host: string; visitors: number; limit: number; date: number; source: Doc<"runs">["source"]; place: "cloud" | "mac"; signedIn?: boolean;
-  kind?: "quick" | "full"; folder?: Id<"folders">; schedule?: Id<"schedules">; pair?: string; side?: number; relation?: "competitor" | "versions";
+  kind?: "quick" | "full"; folder?: Id<"folders">; schedule?: Id<"schedules">; pair?: string; side?: number; relation?: "competitor" | "versions"; retest?: string; retestOf?: string; condition?: string;
 };
 /** Puts tests in line once the team's credit and limits have been checked: one, or a pair that starts together or not at all. */
 export async function startRuns(ctx: MutationCtx, team: Doc<"teams">, user: Id<"users"> | undefined, news: New[]) {
@@ -106,7 +107,7 @@ export const create = internalMutation({
   args: {
     token: v.string(), team: teamArg, uuid: v.string(), body: v.string(), host: v.string(), visitors: v.number(), limit: v.number(), date: v.number(),
     source: v.union(v.literal("web"), v.literal("mac"), v.literal("api"), v.literal("mcp"), v.literal("chat")),
-    place: v.union(v.literal("cloud"), v.literal("mac")), key: v.optional(v.string()), signedIn: v.optional(v.boolean()), kind: v.optional(runKind), folder: v.optional(v.string()),
+    place: v.union(v.literal("cloud"), v.literal("mac")), key: v.optional(v.string()), signedIn: v.optional(v.boolean()), kind: v.optional(runKind), folder: v.optional(v.string()), condition: v.optional(v.string()), retest: v.optional(v.string()), retestOf: v.optional(v.string()),
     /** The other side of a comparison, started with it. */
     other: v.optional(v.object({ uuid: v.string(), body: v.string(), host: v.string(), relation })),
   },
@@ -245,6 +246,7 @@ export const save = internalMutation({
     if (args.status && args.status !== run.status && !run.deletedAt) {
       const event = args.status === "finished" ? "run.finished" : args.status === "paused" ? "run.paused" : args.status === "failed" || args.status === "interrupted" ? "run.failed" : null;
       if (event) await announce(ctx, run.team, event, { ...summary({ ...run, ...change }), id: run.uuid });
+      if (event === "run.finished") await problems.note(ctx, { ...run, ...change });
       if (event === "run.finished") await tellAfter(ctx, { ...run, ...change });
     }
     return { updatedAt: now, deleted: Boolean(run.deletedAt) };
@@ -301,7 +303,12 @@ export const claim = internalMutation({
 async function previousReport(ctx: MutationCtx | QueryCtx, run: Doc<"runs">) {
   const earlier = await ctx.db.query("runs").withIndex("by_team_date", (q) => q.eq("team", run.team).eq("deletedAt", undefined).lt("date", run.date)).order("desc").take(100);
   const match = earlierOf(run, earlier);
-  return match ? { uuid: match.uuid, body: match.body } : null;
+  if (!match) return null;
+  if (!run.retest) return { uuid: match.uuid, body: match.body };
+  // A retest looks for one problem, so it is told about that one only.
+  const body = JSON.parse(match.body) as { id: string; analysis?: { findings: { id: string; problem?: string }[] } };
+  if (body.analysis) body.analysis.findings = body.analysis.findings.filter((f) => (f.problem ?? `${body.id}/${f.id}`) === run.retest);
+  return { uuid: match.uuid, body: JSON.stringify(body) };
 }
 
 /** In a comparison, visitors need the same reason to visit on both sides. The second side takes the first's, and waits until they are written. */

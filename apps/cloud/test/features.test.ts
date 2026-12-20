@@ -277,3 +277,60 @@ describe("send the fix", () => {
     expect(JSON.parse(bodies.at(-1)!).fields).toMatchObject({ project: { key: "WEB" }, issuetype: { id: "3" }, description: { type: "doc", content: [{ type: "heading" }, { type: "paragraph" }, { type: "bulletList" }] } });
   });
 });
+
+describe("problems", () => {
+  const finding = (id: string, more: object = {}) => ({ id, title: `Problem ${id}`, area: "pricing", severity: "high", recommendation: "Show prices", visitors: ["V01"], ...more });
+  /** Plays the waiting test and finishes it with this report. */
+  async function report(t: T, findings: object[], more: { earlier?: object[]; checks?: object[]; setup?: object } = {}) {
+    const c = (await t.mutation(i.runs.claim, {}))!;
+    await t.mutation(i.runs.save, { uuid: c.uuid, by: { lease: c.lease }, status: "finished", score: 70, visits: [], body: JSON.stringify({ id: c.uuid, setup: { mode: "blind", ...more.setup }, analysis: { findings, earlier: more.earlier ?? [] }, audit: { checks: more.checks ?? [] } }) });
+    vi.advanceTimersByTime(60_000);
+    return c;
+  }
+  test("are followed from test to test, and come back when they are seen again", async () => {
+    const t = start(), a = await join(t, "ann@example.com"), b = await join(t, "bob@example.com");
+    await credit(t, a.team, 50);
+    await t.mutation(i.runs.create, runOf(a));
+    const first = await report(t, [finding("F1"), finding("F2", { check: "alt" })]), list = async () => await t.query(i.problems.list, { ...a, host: "example.com" });
+    const key = `${first.uuid}/F1`, other = `${first.uuid}/F2`;
+    expect((await list()).map((p) => [p.key, p.state, p.times])).toEqual([[key, "open", 1], [other, "open", 1]]);
+    expect(await t.query(i.problems.list, b)).toEqual([]);
+    expect(await code(t.mutation(i.problems.mark, { ...b, key, fixed: true }))).toBe("not_found");
+    // The next test sees the first one again, and doesn't see the second. That alone fixes nothing.
+    await t.mutation(i.runs.create, runOf(a));
+    await report(t, [finding("F1", { problem: key })], { earlier: [{ title: "Problem F2", stillPresent: false }] });
+    expect((await list()).find((p) => p.key === other)).toMatchObject({ state: "open", missed: 1 });
+    expect((await list()).find((p) => p.key === key)).toMatchObject({ times: 2, missed: 0 });
+    await t.mutation(i.problems.mark, { ...a, key, fixed: true });
+    expect((await list()).find((p) => p.key === key)).toMatchObject({ state: "fixed", how: "person" });
+    // Seen again: open, and it says so. The other one is measured, and passes now.
+    await t.mutation(i.runs.create, runOf(a));
+    await report(t, [finding("F1", { problem: key })], { checks: [{ id: "alt", result: "pass" }] });
+    expect((await list()).find((p) => p.key === key)).toMatchObject({ state: "open", back: true, times: 3 });
+    expect((await list()).find((p) => p.key === other)).toMatchObject({ state: "fixed", how: "measured" });
+  });
+  test("a retest looks for one problem, against the test it came from", async () => {
+    const t = start(), a = await join(t, "ann@example.com");
+    await credit(t, a.team, 50);
+    await t.mutation(i.runs.create, runOf(a));
+    const first = await report(t, [finding("F1"), finding("F2")]), key = `${first.uuid}/F1`;
+    await t.mutation(i.runs.create, runOf(a));
+    await report(t, []);
+    await t.mutation(i.runs.create, runOf(a, { retest: key, retestOf: first.uuid }));
+    const c = (await t.mutation(i.runs.claim, {}))!;
+    expect([c.previous!.uuid, JSON.parse(c.previous!.body).analysis.findings.map((f: { id: string }) => f.id)]).toEqual([first.uuid, ["F1"]]);
+    await t.mutation(i.runs.save, { uuid: c.uuid, by: { lease: c.lease }, status: "finished", score: 70, visits: [], body: JSON.stringify({ id: c.uuid, setup: { mode: "blind" }, analysis: { findings: [], earlier: [{ title: "Problem F1", stillPresent: false }, { title: "Problem F2", stillPresent: false }] } }) });
+    expect((await t.query(i.problems.list, { ...a, host: "example.com" })).map((p) => [p.finding, p.missed])).toEqual([["F1", 1], ["F2", 0]]);
+  });
+  test("trials, quick checks and rivals leave no problems, and a team's go with it", async () => {
+    const t = start(), a = await join(t, "ann@example.com");
+    await credit(t, a.team, 50);
+    await t.mutation(i.runs.create, runOf(a, { condition: "slow" }));
+    await report(t, [finding("F1")], { setup: { condition: "slow" } });
+    await t.mutation(i.runs.create, runOf(a, { kind: "quick" }));
+    await report(t, [finding("F1")]);
+    expect(await t.query(i.problems.list, a)).toEqual([]);
+    const like = { host: "example.com", status: "finished", date: 5, uuid: "n" };
+    expect(earlierOf(like, [{ ...like, date: 4, condition: "slow", uuid: "a" }, { ...like, date: 3, retestOf: "x", uuid: "b" }, { ...like, date: 2, uuid: "c" }])?.uuid).toBe("c");
+  });
+});

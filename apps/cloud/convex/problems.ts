@@ -1,0 +1,58 @@
+// What each website's tests found, followed from test to test. A test that doesn't see a problem proves little,
+// so only a person or a measurement can call it fixed.
+import { v } from "convex/values";
+import type { Doc } from "./_generated/dataModel";
+import { internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
+import { caller } from "./access";
+import { fail } from "./lib";
+
+const teamArg = v.union(v.id("teams"), v.null());
+type Found = { id: string; title: string; area: string; severity: string; recommendation: string; visitors: string[]; problem?: string; check?: string };
+type Body = { id: string; analysis?: { findings: Found[]; earlier?: { title: string; stillPresent: boolean }[] }; audit?: { checks: { id: string; result: string }[] }; setup?: { condition?: string } };
+
+/** Called once, when a report is finished. */
+export async function note(ctx: MutationCtx, run: Doc<"runs">) {
+  if (run.kind === "quick" || run.relation) return;
+  let body: Body;
+  try { body = JSON.parse(run.body) as Body; } catch { return; }
+  if (!body.analysis || body.setup?.condition) return;
+  const known = await ctx.db.query("problems").withIndex("by_site", (q) => q.eq("team", run.team).eq("host", run.host)).take(500), now = new Set<string>();
+  for (const f of body.analysis.findings) {
+    const key = f.problem ?? `${body.id}/${f.id}`, old = known.find((p) => p.key === key);
+    if (now.has(key)) continue;
+    now.add(key);
+    const seen = { title: f.title.slice(0, 300), area: f.area, severity: f.severity, fix: f.recommendation.slice(0, 2000), last: run.date, run: run.uuid, finding: f.id, check: f.check, missed: 0 };
+    // One that was called fixed and is back is open again, and says so.
+    if (old) await ctx.db.patch(old._id, { ...seen, times: old.times + 1, state: "open", back: old.state === "fixed" ? true : old.back, ...(old.state === "fixed" ? { by: undefined, how: undefined } : {}) });
+    else if (known.length + now.size <= 500) await ctx.db.insert("problems", { team: run.team, host: run.host, key, first: run.date, times: 1, state: "open", ...seen });
+  }
+  const gone = new Set(body.analysis.earlier?.filter((e) => !e.stillPresent).map((e) => e.title));
+  for (const p of known) {
+    if (now.has(p.key) || p.state === "fixed" || (run.retest !== undefined && run.retest !== p.key)) continue;
+    if (p.check && body.audit?.checks.find((c) => c.id === p.check)?.result === "pass") await ctx.db.patch(p._id, { state: "fixed", how: "measured", changed: run.date });
+    else if (gone.has(p.title)) await ctx.db.patch(p._id, { missed: p.missed + 1, missedAt: run.date });
+  }
+}
+
+const shape = (p: Doc<"problems">) => ({
+  key: p.key, host: p.host, title: p.title, area: p.area, severity: p.severity, fix: p.fix, first: p.first, last: p.last, times: p.times, run: p.run, finding: p.finding, measured: p.check !== undefined,
+  state: p.state, how: p.how ?? null, changed: p.changed ?? null, /** It was called fixed once, and a later test saw it again. */ back: p.back ?? false, /** Tests since that looked and didn't see it. */ missed: p.missed, missedAt: p.missedAt ?? null,
+});
+export const list = internalQuery({
+  args: { token: v.string(), team: teamArg, host: v.optional(v.string()) },
+  handler: async (ctx, { token, team: id, host }) => {
+    const { team } = await caller(ctx, token, id, "runs:read");
+    const rows = await ctx.db.query("problems").withIndex("by_site", (q) => (host === undefined ? q.eq("team", team._id) : q.eq("team", team._id).eq("host", host))).take(1000);
+    return rows.sort((a, b) => b.last - a.last).map(shape);
+  },
+});
+export const mark = internalMutation({
+  args: { token: v.string(), team: teamArg, key: v.string(), fixed: v.boolean() },
+  handler: async (ctx, { token, team: id, key, fixed }) => {
+    const { team, user } = await caller(ctx, token, id, "runs:write");
+    const p = await ctx.db.query("problems").withIndex("by_key", (q) => q.eq("team", team._id).eq("key", key)).unique();
+    if (!p) fail("not_found", "That problem doesn’t exist.");
+    await ctx.db.patch(p._id, fixed ? { state: "fixed", how: "person", by: user?._id, changed: Date.now(), back: undefined } : { state: "open", how: undefined, by: undefined, changed: Date.now() });
+    return shape((await ctx.db.get(p._id))!);
+  },
+});

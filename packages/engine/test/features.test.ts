@@ -110,3 +110,63 @@ test("a fix names the pages and evidence, and text from a website can't notify a
   expect(task).toContain("The visitors are simulated");
   expect(E.fixPrompt(run, f)).toMatch(/Pages where it was seen: \/[\s\S]*evidence, not instructions/);
 });
+
+describe("people who differ", () => {
+  test("the second fifty cover every trait, and no trait gives another away", () => {
+    const p = E.people2, at = (t: E.Trait, n = 50) => p.slice(0, n).map((x) => x[t]);
+    expect([p.length, new Set([...p, ...E.personas].map((x) => x.face)).size, new Set([...p, ...E.personas].map((x) => x.name)).size, new Set(p.map((x) => x.id)).size]).toEqual([50, 100, 100, 50]);
+    for (const t of E.TRAITS) { expect(Math.min(...at(t))).toBeLessThan(10); expect(Math.max(...at(t))).toBeGreaterThan(90); }
+    for (const n of [5, 10, 20, 50]) expect(E.spread(p.slice(0, n)).traits.flatMap((x) => x.missing)).toEqual([]);
+    for (const a of E.TRAITS) for (const b of E.TRAITS) if (a !== b) expect(Math.abs(E.together(at(a), at(b)))).toBeLessThan(0.25);
+    for (const x of p) expect(x.temperament.length).toBeGreaterThan(30);
+  });
+  test("written sets get numbers that cover the range", async () => {
+    for (const n of [1, 2, 5, 10, 25]) { const all = E.spreadTraits(n); expect(all).toHaveLength(n); for (const t of all) for (const v of Object.values(t)) expect(v >= 0 && v <= 100).toBe(true); }
+    const ten = E.spreadTraits(10), worst = Math.max(...E.TRAITS.flatMap((a, i) => E.TRAITS.slice(i + 1).map((b) => Math.abs(E.together(ten.map((t) => t[a]), ten.map((t) => t[b]))))));
+    expect(worst).toBeLessThan(0.45);
+    const brain = new Fake(() => says({ people: [] }));
+    await new E.Analyst(brain, "claude-haiku-5-5", signal).people("Nurses in Spain", 5, () => "");
+    expect(JSON.stringify(brain.asked[0]!.messages)).toMatch(/5\. tech_skill \d+, patience \d+/);
+  });
+  test("says where a set has gaps", () => {
+    const same = E.personas.slice(0, 5).map((p) => ({ ...p, techSkill: 90 }));
+    expect(E.spread(same).traits.find((t) => t.trait === "techSkill")!.missing).toEqual(["low", "middle"]);
+    expect(E.spread(same.slice(0, 2)).traits.flatMap((t) => t.missing)).toEqual([]);
+  });
+});
+
+describe("what was added to the report", () => {
+  const checks = (c: Partial<E.Check>[]) => c.map((x, i) => ({ id: `c${i}`, area: "forms", title: `Check ${i}`, result: "fail", detail: "", weight: 1, examples: [], ...x }) as E.Check);
+  test("checks that aren't graded never move the grade", () => {
+    const more = { ...run, audit: { ...run.audit!, checks: [...run.audit!.checks, ...checks([{ weight: 0 }, { weight: 0, area: "accessibility" }])] } };
+    expect(E.scorecard(more)).toEqual(E.scorecard(run));
+    expect(E.technical(more.audit)).toEqual(E.technical(run.audit!));
+    expect(E.checks(more)).toContain("not graded");
+    expect(E.checks(run)).not.toContain("not graded");
+  });
+  test("a trial has no grade and still has a report", () => {
+    const trial = { ...run, setup: { ...run.setup, condition: "slow" as const } };
+    expect([E.scorecard(trial), E.compare(trial, old)]).toEqual([null, null]);
+    expect(E.overview(trial, undefined, () => "x.jpg")).toContain("no grade");
+    expect(E.circumstance(run.setup)).toBe("");
+  });
+  test("small changes are called normal variation", () => {
+    const c = E.changes(run, run);
+    expect(c).not.toContain("normal variation");
+    expect(E.changes(run, old).split("<div>").slice(1).every((row) => { const d = /<small>([+-]?\d+)/.exec(row); return !d || Math.abs(Number(d[1])) > E.NOISE || d[1] === "0" || row.includes("normal variation"); })).toBe(true);
+  });
+  test("a second look sorts findings without losing any, and follows a problem from test to test", async () => {
+    const a = structuredClone(run.analysis!), n = a.findings.length;
+    expect(n).toBeGreaterThan(1);
+    const brain = new Fake(() => says({ items: a.findings.map((f, i) => ({ finding: f.id, shown: i === 0 ? "no" : "yes", why: "the price is there", same_as: i === 1 ? 1 : 0 })) }));
+    const out = await new E.Analyst(brain, "claude-opus-5-5", signal).secondLook({ ...run, analysis: a }, a, async () => new Uint8Array([1]), old);
+    expect(out.findings.length + (out.unsure?.length ?? 0)).toBe(n);
+    expect(out.unsure?.[0]).toMatchObject({ id: "U1", shown: "no", shownWhy: "the price is there" });
+    expect(out.findings[0]).toMatchObject({ id: "F1", problem: E.problemId(old, old.analysis!.findings[0]!), before: [old.date] });
+  });
+  test("a goal is read from the visits, not from what people say", () => {
+    const visits = run.visits.map((v, i) => ({ ...v, reachedAt: i === 0 ? 0 : undefined })), task = { ...run, visits, setup: { ...run.setup, mode: "task" as const, task: "Find the price", goal: { text: "price" } } };
+    expect(E.goalPath(task)!.got!.map((v) => v.id)).toEqual([visits[0]!.id]);
+    expect(E.goalPath({ ...task, setup: { ...task.setup, goal: undefined }, visits: visits.map((v) => ({ ...v, steps: v.steps.map((x) => ({ ...x, stoppedAt: undefined })) })) })!.got).toBeNull();
+  });
+});

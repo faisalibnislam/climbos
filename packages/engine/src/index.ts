@@ -18,3 +18,4 @@ export * from "./quick.ts";
 export * from "./versus.ts";
 export * from "./ask.ts";
 export * from "./fix.ts";
+export * from "./spread.ts";

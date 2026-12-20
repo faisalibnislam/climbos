@@ -3,10 +3,10 @@ import "server-only";
 import { DOLLAR } from "@climbos/cloud/money";
 import type { Result } from "@climbos/cloud/client";
 import { cloud, CloudError, site } from "./cloud";
-import { isComplete, sideNames, versus } from "@climbos/engine";
+import { builtIn, isComplete, sideNames, versus } from "@climbos/engine";
 import { answerOf } from "./people";
 import { pairOf } from "./report";
-import { assemble, startTest, summaryOf, type StartInput } from "./tests";
+import { assemble, retest, startTest, summaryOf, type StartInput } from "./tests";
 
 export type Who = { token: string; source: "api" | "mcp" };
 type Summary = Result<"web", "runs.list">[number];
@@ -54,7 +54,19 @@ export async function share(w: Who, uuid: string) { const s = await cloud("share
 export const remove = (w: Who, uuid: string) => cloud("runs.remove", { ...all(w), uuid });
 export const unshare = (w: Who, uuid: string) => cloud("shares.remove", { ...all(w), uuid });
 export async function balance(w: Who) { const b = await cloud("credits.balance", all(w)); return { balance_usd: dollars(b.balance), set_aside_usd: dollars(b.held) }; }
-export async function sets(w: Who) { return (await cloud("runs.sets", all(w))).map((s) => ({ id: s.id, name: s.name, people: s.count })); }
+export async function sets(w: Who) {
+  const saved = (await cloud("runs.sets", all(w))).map((s) => ({ id: s.id, name: s.name, people: s.count }));
+  return [...builtIn.map((b) => saved.find((s) => s.id === b.id) ?? { id: b.id, name: b.name, people: b.people.length }), ...saved.filter((s) => !builtIn.some((b) => b.id === s.id))];
+}
+/** What the tests of a website found, followed from test to test. */
+export async function problems(w: Who, host?: string) {
+  return (await cloud("problems.list", { ...all(w), host: host?.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/.*$/, "") || undefined })).map((p) => ({
+    id: p.key, website: p.host, title: p.title, area: p.area, severity: p.severity, fix: p.fix, state: p.state, fixed_by: p.how, seen_again_after_fix: p.back, tests_that_saw_it: p.times, tests_since_that_did_not: p.missed,
+    first_seen: new Date(p.first).toISOString(), last_seen: new Date(p.last).toISOString(), latest_test: p.run, finding: p.finding,
+  }));
+}
+export async function markProblem(w: Who, id: string, fixed: boolean) { const p = await cloud("problems.mark", { ...all(w), key: id, fixed }); return { id: p.key, title: p.title, state: p.state }; }
+export async function retestFinding(w: Who, uuid: string, finding: string) { const { team } = await cloud("models.ofTeam", all(w)); return shape(await retest({ token: w.token, team, source: w.source }, uuid, finding)); }
 export async function branding(w: Who) { return await cloud("shares.brand", all(w)); }
 
 export const bearer = (r: Request) => /^Bearer (cos_\S+)$/.exec(r.headers.get("authorization") ?? "")?.[1] ?? null;

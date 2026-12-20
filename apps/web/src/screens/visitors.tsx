@@ -1,12 +1,12 @@
 "use client";
 import { useSearchParams } from "next/navigation";
 import { useMemo, useRef, useState } from "react";
-import { chooseFace, faceOf, faceUrl, lookOf, about as summary, ids, title, type Device, type English, type Income, type Need, type Persona, type Trait } from "@climbos/engine";
+import { spread, chooseFace, faceOf, faceUrl, lookOf, about as summary, ids, title, type Device, type English, type Income, type Need, type Persona, type Trait } from "@climbos/engine";
 import { call, refresh, useAct } from "@/lib/call";
 import { initials, plural } from "@/lib/format";
 import { Button, Card, Confirm, cx, Empty, Field, Icon, Menu, Notice, NumberField, Pad, PageHeader, Row, Search, Select, Sheet, Slider, TextArea, Tip, Waiting } from "@/ui/kit";
 import { EVERYDAY, useApp, type Set } from "./app";
-import { useSets } from "./sets";
+import { isBuiltIn, useSets } from "./sets";
 
 /** A visitor's picture, made by AI. It only ever stands beside the name. Initials show when it can't load. */
 export function Badge({ person, size = 32 }: { person: Persona; size?: number }) {
@@ -38,12 +38,13 @@ export function Visitors() {
       </PageHeader>
       <div className="flex shrink-0 flex-wrap items-center gap-2 px-gutter py-3">
         <Select label="Set of visitors" value={set.id} options={sets.map((s) => s.id)} title={(id) => sets.find((s) => s.id === id)?.name ?? ""} onChange={setChosen} className="w-60" />
-        {set.id === EVERYDAY ? <Button kind="ghost" onClick={() => setAsks("reset")}>Restore original fifty…</Button> : <Button kind="ghost" onClick={() => setAsks("delete")}>Delete set…</Button>}
+        {isBuiltIn(set.id) ? <Button kind="ghost" onClick={() => setAsks("reset")}>Restore original fifty…</Button> : <Button kind="ghost" onClick={() => setAsks("delete")}>Delete set…</Button>}
         <Search value={find} onChange={setFind} placeholder="Search visitors" className="w-full sm:ml-auto sm:w-55" />
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-gutter pb-gutter pt-1">
         {error && <div className="pb-3"><Notice text={error} /></div>}
         {!shown.length && <Empty icon="magnifying-glass" title={`No visitor matches “${find}”`}><Button onClick={() => setFind("")}>Clear search</Button></Empty>}
+        {!find.trim() && set.people.length > 1 && <Differences people={set.people} />}
         <ul className="grid grid-cols-[repeat(auto-fill,minmax(250px,1fr))] gap-3">
           {shown.map((p) => (
             <li key={p.id} className="relative flex">
@@ -69,6 +70,26 @@ const traits: [Trait, string, string, string][] = [
   ["techSkill", "Technology", "Struggles", "Expert"], ["patience", "Patience", "Leaves fast", "Persists"], ["attention", "Attention", "Skims", "Notices"], ["reading", "Reading", "Avoids it", "Reads all"], ["curiosity", "Curiosity", "Stays put", "Explores"],
   ["trustThreshold", "Trust", "Trusting", "Wary"], ["priceSensitivity", "Price", "Relaxed", "Counts cents"], ["riskTolerance", "Risk", "Careful", "Bold"], ["impulsiveness", "Impulse", "Thinks first", "Acts first"], ["frustrationTolerance", "Frustration", "Quick", "Calm"],
 ];
+/** One dot for each person on each trait, and which parts of the range nobody is in. */
+function Differences({ people }: { people: Persona[] }) {
+  const { traits: rows, tied } = useMemo(() => spread(people), [people]), name = (t: Trait) => traits.find(([k]) => k === t)!, gaps = rows.filter((r) => r.missing.length);
+  const end = { low: "low end", middle: "middle", high: "high end" } as const, list = new Intl.ListFormat("en");
+  const words = gaps.length ? `Nobody is at the ${list.format(gaps[0]!.missing.map((m) => end[m]))} of ${name(gaps[0]!.trait)[1].toLowerCase()}${gaps.length > 1 ? `, and ${gaps.length - 1} more ${gaps.length === 2 ? "trait has" : "traits have"} a gap` : ""}.` : "Every trait has people at the low end, in the middle and at the high end.";
+  return (
+    <details className="group mb-4 rounded-card border border-line-2">
+      <summary className="flex cursor-pointer list-none items-center gap-2.5 p-4 [&::-webkit-details-marker]:hidden"><Icon name="chevron-right" size={11} className="text-fg-3 group-open:rotate-90" /><span className="font-semibold">How they differ</span><span className="min-w-0 text-fg-2">{words}</span></summary>
+      <div className="grid gap-x-10 gap-y-3 border-t border-line p-4 lg:grid-cols-2">
+        {rows.map((r) => { const [, label, low, high] = name(r.trait); return (
+          <div key={r.trait} className="grid grid-cols-[6rem_1fr] items-center gap-3">
+            <span className="text-right">{label}</span>
+            <div><div role="img" aria-label={`${label}: ${r.values.length} people from ${Math.min(...r.values)} to ${Math.max(...r.values)} of 100`} className="relative h-5 rounded-control bg-surface-2">{r.values.map((v, i) => <span key={i} className="absolute top-1/2 size-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-leaf/60" style={{ left: `${3 + v * 0.94}%` }} />)}</div>
+              <div className="flex justify-between text-caption text-fg-2"><span>{low}</span><span>{high}</span></div></div>
+          </div>); })}
+        {tied.length > 0 && <p className="text-meta text-fg-2 lg:col-span-2">{name(tied[0]!.a)[1]} and {name(tied[0]!.b)[1].toLowerCase()} go together in this set{tied.length > 1 ? `, and so do ${tied.length - 1} other pairs` : ""}. A result for one may really be about the other.</p>}
+      </div>
+    </details>
+  );
+}
 function Editor({ person, others, isNew, onClose, onSave }: { person: Persona; others: string[]; isNew: boolean; onClose: () => void; onSave: (p: Persona) => Promise<void> }) {
   const [draft, setP] = useState(person), [skip, setSkip] = useState(0), [busy, setBusy] = useState(false), set = (part: Partial<Persona>) => setP({ ...p, ...part });
   // The picture stays the same until their age, gender or country changes, or another one is asked for.

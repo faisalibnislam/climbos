@@ -1,6 +1,6 @@
 "use client";
 import { createContext, useContext } from "react";
-import type { Persona, Setup } from "@climbos/engine";
+import type { Condition, Persona, Setup } from "@climbos/engine";
 import type { Answer } from "@/lib/call";
 
 export type Me = Extract<Answer<"auth.me">, { stage: "full" }>;
@@ -19,6 +19,6 @@ export type Set = { id: string; name: string; people: Persona[] };
 export type Kind = "full" | "quick" | "competitor" | "versions";
 export type Repeat = "once" | "week" | "month" | "update";
 /** The test being prepared. It stays while the person looks at other pages. */
-export type Draft = Pick<Setup, "mode" | "task" | "devices"> & { address: string; set: string; count: number | null; limit: number | null; signedIn: boolean; kind: Kind; other: string; ownLanguage: boolean; folder: string; repeat: Repeat; /** Day of the week (0 is Sunday) or of the month. */ day: number; hour: number; drop: number };
-export const blank = (): Draft => ({ address: "", mode: "blind", task: "", devices: "mixed", set: EVERYDAY, count: null, limit: null, signedIn: false, kind: "full", other: "", ownLanguage: false, folder: "", repeat: "once", day: 1, hour: 9, drop: 10 });
+export type Draft = Pick<Setup, "mode" | "task" | "devices"> & { address: string; set: string; count: number | null; limit: number | null; signedIn: boolean; kind: Kind; other: string; ownLanguage: boolean; folder: string; repeat: Repeat; /** Day of the week (0 is Sunday) or of the month. */ day: number; hour: number; drop: number; /** What counts as success in a task. */ goalPage: string; goalText: string; condition: Condition | "" };
+export const blank = (): Draft => ({ address: "", mode: "blind", task: "", devices: "mixed", set: EVERYDAY, count: null, limit: null, signedIn: false, kind: "full", other: "", ownLanguage: false, folder: "", repeat: "once", day: 1, hour: 9, drop: 10, goalPage: "", goalText: "", condition: "" });
 export const draft = { now: blank() };

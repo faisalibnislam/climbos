@@ -1,4 +1,5 @@
 // The parts of a test where Claude works as a researcher rather than a visitor. The wording is tested against ClimbOSKit's.
+import { spreadTraits } from "./spread.ts";
 import { LOOKS, withFaces, type Look } from "./faces.ts";
 import { type Block, type Brain, cutOff, declined, replyText, unreadable } from "./claude.ts";
 import { array, boolean, choice, integer, object, problem, string, type Schema } from "./schema.ts";
@@ -58,12 +59,14 @@ export class Analyst {
       look: { type: "string", enum: [...LOOKS], description: "Only picks a profile picture. An appearance that fits their name and country" },
     };
     for (const t of TRAITS) fields[snake(t)] = integer("0 to 100");
+    const targets = spreadTraits(count).map((t, i) => `${i + 1}. ${TRAITS.map((k) => `${snake(k)} ${t[k]}`).join(", ")}`).join("\n");
     const r = await this.ask<{ people: Record<string, string | number>[] }>("You recruit participants for a usability study. Write believable individuals who differ from each other in behaviour. "
       + "Spread the numbers widely, including extremes, and don't tie them to age, gender or country: a patient teenager and an expert pensioner are both real. "
       + "Every requirement in the audience description, such as a country, an age range or a level of education, is a rule that all of them must meet. "
       + "Vary only what the description leaves open. Include about one person in five with an access need unless the description rules that out. "
-      + "When education matters, let it show in the job or habits.",
-      [textBlock(`Write exactly ${count} people for this audience: ${audience}`)], object({ people: array(object(fields), `Exactly ${count} people`) }), "medium");
+      + "When education matters, let it show in the job or habits. "
+      + "You get the numbers for each person. Use them, and write habits that fit them, the extreme ones most of all. Change a number only when the audience description rules it out.",
+      [textBlock(`Write exactly ${count} people for this audience: ${audience}\n\nTheir numbers, in order:\n${targets}`)], object({ people: array(object(fields), `Exactly ${count} people`) }), "medium");
     const keep = (v: unknown, low: number, high: number) => Math.min(high, Math.max(low, Math.round(Number(v))));
     const drafts = r.people.slice(0, count);
     return withFaces(drafts.map((d) => ({

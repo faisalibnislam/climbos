@@ -1,7 +1,7 @@
 "use client";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { changes, checks as squares, colorsOn, compare, completed, describe, faceUrl, figureCss, overview, everyVisit, groupKinds, groupRows, ids, isComplete, isFriction, isSmall, needsCaution, one, scorecard, stats, technical, title, whole, about as summary, type Check, type CheckArea, type Finding, type GroupKind, type Run, type Severity, type Visit } from "@climbos/engine";
+import { changes, checks as squares, colorsOn, compare, completed, describe, faceUrl, figureCss, overview, everyVisit, groupKinds, groupRows, ids, isComplete, isFriction, isSmall, needsCaution, NOISE, one, scorecard, stats, technical, why, title, whole, about as summary, type Check, type CheckArea, type Finding, type GroupKind, type Run, type Severity, type Visit } from "@climbos/engine";
 import { earlierOf } from "@climbos/cloud/same";
 import { call, refresh, useAct, useData } from "@/lib/call";
 import { download as fetchFile } from "@/lib/download";
@@ -9,6 +9,7 @@ import { plural, when } from "@/lib/format";
 import { Button, ButtonLink, Card, Confirm, Copy, cx, Empty, Field, Grade, Icon, IconButton, type IconName, Menu, Meter, Notice, Pad, PageHeader, Scroll, Select, Sheet, Slider, Switch, Tabs, Tag, textLink, Tip, Waiting } from "@/ui/kit";
 import { Ask, Fix, Translate } from "./after";
 import { manages, useApp } from "./app";
+import { Follow, severity } from "./problems";
 import { Badge } from "./visitors";
 import { isNegative, moodIcon, StepPicture, type Stored } from "./test";
 
@@ -39,7 +40,7 @@ export function Report({ run, info, testAgain, testFully }: { run: Run; info: St
       </PageHeader>
       {(exporting || error) && <div className="shrink-0 px-gutter pt-4">{exporting ? <Waiting text="Preparing the file" /> : <Notice text={error!} />}</div>}
       {tab === "visitors" ? <Replay run={run} id={info.uuid} visitor={q.get("visitor")} step={Number(q.get("step")) || 0} go={go} /> : (
-        <Scroll key={tab} width={tab === "overview" ? "max-w-[1080px]" : undefined}>{tab === "overview" ? <><Overview run={run} go={go} />{run.setup.quick && <QuickNext onClick={testFully} />}</> : tab === "findings" ? <Findings run={run} id={info.uuid} go={go} /> : tab === "groups" ? <Groups run={run} /> : tab === "technical" ? <Technical run={run} place={info.place} /> : <Compare run={run} info={info} testAgain={testAgain} />}</Scroll>
+        <Scroll key={tab} width={tab === "overview" ? "max-w-[1080px]" : undefined}>{tab === "overview" ? <>{info.retest && <Retested run={run} info={info} />}<Overview run={run} id={info.uuid} go={go} />{run.setup.quick && <QuickNext onClick={testFully} />}</> : tab === "findings" ? <Findings run={run} id={info.uuid} go={go} /> : tab === "groups" ? <Groups run={run} /> : tab === "technical" ? <Technical run={run} place={info.place} /> : <Compare run={run} info={info} testAgain={testAgain} />}</Scroll>
       )}
       {sheet === "language" && <Translate uuid={info.uuid} host={info.host} onClose={() => setSheet(null)} />}
       {sheet === "folder" && <InFolder info={info} onClose={() => setSheet(null)} />}
@@ -91,9 +92,9 @@ const look = colorsOn(".rf") + figureCss;
 /** Charts the engine draws as text. Everything from the test is escaped there. */
 const Chart = ({ html }: { html: string }) => <><style>{look}</style><div dangerouslySetInnerHTML={{ __html: html }} /></>;
 /** The same charts a shared report shows. Their marks and findings open the tab that explains them. */
-function Overview({ run, go }: { run: Run; go: Go }) {
-  const html = useMemo(() => overview(run, (id) => faceUrl(id)), [run]);
-  if (!run.analysis || !scorecard(run)) return null;
+function Overview({ run, id: uuid, go }: { run: Run; id: string; go: Go }) {
+  const { team } = useApp(), html = useMemo(() => overview(run, (id) => faceUrl(id), (name) => `/api/images/${uuid}/${name}?team=${team}`), [run, uuid, team]);
+  if (!run.analysis || (!scorecard(run) && !run.setup.condition)) return null;
   return (
     <div onClick={(e) => {
       const id = (e.target as HTMLElement).closest("a[href^='#']")?.getAttribute("href")?.slice(1);
@@ -107,11 +108,28 @@ function Overview({ run, go }: { run: Run; go: Go }) {
   );
 }
 
-const severity: Record<Severity, { icon: IconName; tone: "red" | "amber" | "gray" }> = { critical: { icon: "octagon-exclamation", tone: "red" }, high: { icon: "triangle-exclamation", tone: "red" }, medium: { icon: "circle-exclamation", tone: "amber" }, low: { icon: "circle-info", tone: "gray" } };
 function Findings({ run, id, go }: { run: Run; id: string; go: Go }) {
   const all = run.analysis?.findings ?? [];
-  if (!all.length) return <Empty icon="circle-check" title="No problems stood out" text="Visitors got around without trouble." />;
-  return <div className="flex flex-col gap-3"><p className="text-fg-2">{all.length === 1 ? "One problem." : `${all.length} problems, worst first.`} A problem only one visitor hit can still be real.</p>{all.map((f) => <FindingCard key={f.id} run={run} id={id} finding={f} go={go} />)}</div>;
+  useEffect(() => { if (location.hash) document.getElementById(decodeURIComponent(location.hash.slice(1)))?.scrollIntoView(); }, []); // a link from the Problems page
+  if (!all.length) return <><Empty icon="circle-check" title="No problems stood out" text="Visitors got around without trouble." /><Unsure run={run} /></>;
+  return <div className="flex flex-col gap-3"><p className="text-fg-2">{all.length === 1 ? "One problem." : `${all.length} problems, worst first.`} A problem only one visitor hit can still be real.</p>{all.map((f) => <FindingCard key={f.id} run={run} id={id} finding={f} go={go} />)}<Unsure run={run} /></div>;
+}
+/** Findings a second look at the screens couldn't confirm. */
+function Unsure({ run }: { run: Run }) {
+  const all = run.analysis?.unsure ?? [];
+  return all.length > 0 && <div className="pt-5"><Section heading="Check with people" note="These were written down, but a second look at the screens couldn’t confirm them. They may still be true."><ul className="flex flex-col gap-3">{all.map((f) => <Point key={f.id} icon="circle-question" head={f.title}>{f.shownWhy || f.detail}</Point>)}</ul></Section></div>;
+}
+function Why({ run, finding: f }: { run: Run; finding: Finding }) {
+  const w = why(run, f);
+  return <p className="text-meta text-fg-2"><span className="font-semibold text-fg">Why it ranks here</span> {w.points.join(" ")} {w.confidence}{f.shown === "yes" ? " A second look at the screens agreed." : f.shown === "partly" ? ` A second look agreed in part${f.shownWhy ? `: ${f.shownWhy}` : "."}` : ""}</p>;
+}
+/** The answer to a retest, before everything else the visitors found. */
+function Retested({ run, info }: { run: Run; info: Stored }) {
+  const { team } = useApp(), { data } = useData("problems.list", { team, host: info.host }), p = data?.find((x) => x.key === info.retest), seen = run.analysis?.findings.find((f) => f.problem === info.retest), check = p?.measured && p.state === "fixed" && p.how === "measured";
+  const [icon, box, head, text]: [IconName, string, string, string] = seen ? ["triangle-exclamation", "bg-amber-soft", "The problem is still there", `${seen.visitors.length} of ${plural(completed(run).length, "visitor")} hit it again.`]
+    : check ? ["circle-check", "bg-lime-soft", "The problem is fixed", "climbOS measured it, and no visitor hit it this time."]
+    : ["circle-question", "bg-surface-2", "No visitor saw the problem this time", `${plural(completed(run).length, "visitor")} isn’t proof that it’s gone. If you fixed it, mark it as fixed on the Problems page.`];
+  return <div className={cx("mb-8 flex items-start gap-3 rounded-card p-4", box)}><Icon name={icon} size={18} className="mt-0.5" /><div className="min-w-0"><p className="font-semibold">{head}</p><p>{p ? `“${p.title}” ` : ""}{text}</p></div><ButtonLink size="small" href="/app/problems" className="ml-auto">Problems</ButtonLink></div>;
 }
 function FindingCard({ run, id, finding: f, go }: { run: Run; id: string; finding: Finding; go: Go }) {
   const evidence = f.evidence.flatMap((e) => { const visit = run.visits.find((v) => v.id === e.visitor), step = visit?.steps[e.step]; return visit && step ? [{ visit, step }] : []; }), first = evidence[0], look = severity[f.severity];
@@ -119,8 +137,8 @@ function FindingCard({ run, id, finding: f, go }: { run: Run; id: string; findin
     <article id={f.id} className="flex flex-wrap items-start gap-4.5 rounded-card border border-line-2 p-4">
       <div className="flex min-w-0 flex-1 basis-80 flex-col gap-2">
         <div className="flex flex-wrap items-center gap-2"><Tag text={title("severity", f.severity)} icon={look.icon} tone={look.tone} /><span className="text-meta text-fg-2">{title("finding", f.area)} · {f.visitors.length} of {plural(completed(run).length, "visitor")}</span></div>
-        <h2 className="text-title">{f.title}</h2><p className="text-fg-2">{f.detail}</p>
-        <div className="py-0.5"><p className="font-semibold">Fix ({f.effort} effort)</p><p>{f.recommendation}</p><Fix run={run} id={id} finding={f} /></div>
+        <h2 className="text-title">{f.title}</h2><p className="text-fg-2">{f.detail}</p><Why run={run} finding={f} />
+        <div className="py-0.5"><p className="font-semibold">Fix ({f.effort} effort)</p><p>{f.recommendation}</p><Fix run={run} id={id} finding={f} /><Follow run={run} id={id} finding={f} /></div>
         {evidence.map((e, n) => <button key={n} type="button" onClick={() => go("visitors", e.visit.id, e.step.index)} className="flex items-start gap-2 rounded-chip text-left hover:bg-hover"><Badge person={e.visit.persona} size={24} /><span>{e.step.act.comment} <span className="text-fg-2">{e.visit.persona.name}, {e.visit.persona.age}</span></span></button>)}
       </div>
       {first && <button type="button" aria-label="See this step" onClick={() => go("visitors", first.visit.id, first.step.index)} className={first.visit.device === "phone" ? "w-28" : "w-60"}><StepPicture run={id} visit={first.visit} step={first.step} className="rounded-control border border-line-2" /></button>}
@@ -207,7 +225,7 @@ function Technical({ run, place }: { run: Run; place: string }) {
     <div className="flex flex-col gap-6">
       <p className="text-fg-2">Measured by climbOS on {plural(a.pages.length, "page")} with Safari’s engine, from {place === "mac" ? "a Mac" : "a server in the United States"}.{score !== null && ` Technical score: ${whole(score)} of 100. Only the accessibility checks count toward the grade.`}</p>
       <div className="rounded-card border border-line-2 p-4"><Chart html={`<div class=rf>${squares(run)}</div>`} /></div>
-      {ids<CheckArea>("check").map((area) => { const checks = a.checks.filter((c) => c.area === area); return checks.length > 0 && <Card key={area} title={title("check", area)}>{checks.map((c) => { const [icon, color, word] = results[c.result]; return <Pad key={c.id} className="flex items-start gap-2.5"><Icon name={icon} label={word} className={cx("mt-0.5", color)} /><div className="min-w-0"><p className="font-semibold">{c.title}</p><p className="text-fg-2">{c.detail}</p>{c.examples.length > 0 && <details className="group pt-1"><summary className="flex w-fit list-none items-center gap-1.5 rounded-tiny text-sage [&::-webkit-details-marker]:hidden"><Icon name="chevron-right" size={9} className="transition-transform group-open:rotate-90" />Examples</summary><ul className="flex flex-col gap-1 pt-1 text-meta text-fg-2">{c.examples.map((x) => <li key={x} className="line-clamp-3 break-all">{x}</li>)}</ul></details>}</div></Pad>; })}</Card>; })}
+      {ids<CheckArea>("check").map((area) => { const checks = a.checks.filter((c) => c.area === area); return checks.length > 0 && <Card key={area} title={title("check", area)}>{checks.map((c) => { const [icon, color, word] = results[c.result]; return <Pad key={c.id} className="flex items-start gap-2.5"><Icon name={icon} label={word} className={cx("mt-0.5", color)} /><div className="min-w-0"><p className="font-semibold">{c.title}{c.weight === 0 && <span className="font-normal text-fg-3"> · Not graded</span>}</p><p className="text-fg-2">{c.detail}</p>{c.examples.length > 0 && <details className="group pt-1"><summary className="flex w-fit list-none items-center gap-1.5 rounded-tiny text-sage [&::-webkit-details-marker]:hidden"><Icon name="chevron-right" size={9} className="transition-transform group-open:rotate-90" />Examples</summary><ul className="flex flex-col gap-1 pt-1 text-meta text-fg-2">{c.examples.map((x) => <li key={x} className="line-clamp-3 break-all">{x}</li>)}</ul></details>}</div></Pad>; })}</Card>; })}
     </div>
   );
 }
@@ -222,7 +240,7 @@ function Compare({ run, info, testAgain }: { run: Run; info: Stored; testAgain: 
   const list = (heading: string, items: string[], icon: IconName, color: string) => items.length > 0 && <Section heading={heading}><ul className="flex flex-col gap-2">{items.map((t) => <Point key={t} icon={icon} color={color}>{t}</Point>)}</ul></Section>;
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-col items-start gap-1.5"><h2 className="text-title">Since {when(c.previousDate)}</h2><p className="text-fg-2">{c.differences.length ? `Not like for like: this test had ${new Intl.ListFormat("en").format(c.differences)}.` : "Same visitors and settings. AI models don’t behave identically twice, so treat changes of a few points as noise."}</p><ButtonLink kind="ghost" size="small" href={`/app/tests/${before!.uuid}`} className="-ml-2.5 !text-sage">Open the earlier report</ButtonLink></div>
+      <div className="flex flex-col items-start gap-1.5"><h2 className="text-title">Since {when(c.previousDate)}</h2><p className="text-fg-2">{c.differences.length ? `Not like for like: this test had ${new Intl.ListFormat("en").format(c.differences)}.` : `Same visitors and settings. AI models don’t behave identically twice, so changes of up to ${NOISE} points are within normal variation.`}</p><ButtonLink kind="ghost" size="small" href={`/app/tests/${before!.uuid}`} className="-ml-2.5 !text-sage">Open the earlier report</ButtonLink></div>
       <div className="rounded-card border border-line-2 p-4"><Chart html={`<div class=rf>${changes(run, previous!)}</div>`} /></div>
       {list("Not seen this time", c.gone, "circle-check", "text-sage")}{list("Still there", c.still, "circle-exclamation", "text-amber")}
     </div>

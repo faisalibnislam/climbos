@@ -97,6 +97,8 @@ export function compare(run: Run, previous: Run) {
   if (x.devices !== y.devices) differences.push("different devices");
   if (x.visitorModel !== y.visitorModel) differences.push("a different AI model");
   if (x.signedIn !== y.signedIn) differences.push("a different sign-in state");
+  if (x.condition !== y.condition) differences.push("different conditions");
+  if ((x.ownLanguage === true) !== (y.ownLanguage === true)) differences.push("a different language for their thoughts");
   if (x.url !== y.url) differences.push("a different starting page");
   return {
     previousDate: previous.date, changes, differences,

@@ -7,7 +7,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { Analyst, array, boolean, completed, models, newRun, object, personas, replyText, RunEngine, scorecard, string, textBlock, type Analysis, type Brain, type Finding, type Persona, type Run, type Setup } from "@climbos/engine";
+import { Analyst, array, boolean, completed, models, newRun, object, people2, personas, replyText, RunEngine, scorecard, string, textBlock, type Analysis, type Brain, type Finding, type Persona, type Run, type Setup } from "@climbos/engine";
 import { auditor } from "../src/audit.ts";
 import { CloudBrowser, launch } from "../src/browser.ts";
 import { send, type Gateway } from "../src/gateway.ts";
@@ -28,7 +28,7 @@ const all = () => readdirSync(RUNS).filter((d) => existsSync(`${RUNS}${d}/test.j
 const siteOf = (id: string) => practice.find((p) => p.id === id)!;
 const dollars = (v: number) => `$${v.toFixed(2)}`;
 
-export const sets: Record<string, () => Persona[]> = { everyday: () => personas };
+export const sets: Record<string, () => Persona[]> = { everyday: () => personas, everyday2: () => people2 };
 
 if (what === "show") show();
 else {
