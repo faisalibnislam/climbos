@@ -51,6 +51,7 @@ export default function Privacy() {
         <li><strong>Fly.io:</strong> the browsers that visit the websites, and the server that passes requests to Claude. Test data while a test runs. United States.</li>
         <li><strong>Vercel:</strong> hosts climbos.app, the API and shared reports. The requests you make. Global network, with functions in the United States.</li>
         <li><strong>Anthropic:</strong> plays the visitors and writes reports. The data in each AI request. United States.</li>
+        <li><strong>Google:</strong> only if you choose to sign in with Google. Google tells us your email address and that it has checked it. We don’t ask for anything else and keep nothing from Google but that address. United States.</li>
         <li><strong>Resend:</strong> sends codes for setting a password, invitations and notices. Your email address and the message. United States.</li>
         <li><strong>Polar:</strong> will sell the credit as merchant of record once it’s on sale, and gets nothing until then. Your billing name, email, address and payment details.</li>
       </ul>
@@ -73,7 +74,7 @@ export default function Privacy() {
       <p>You can also complain to the UK Information Commissioner’s Office (<a href="https://ico.org.uk">ico.org.uk</a>) or to the authority where you live. We’d like the chance to put things right first.</p>
 
       <h2>Security</h2>
-      <p>Data is encrypted on its way and where it is stored. Everyone signs in with a password and an authenticator app. Authenticator secrets and Anthropic keys are encrypted a second time by us. Our own access is limited and recorded.</p>
+      <p>Data is encrypted on its way and where it is stored. Everyone signs in with a password or Google, and then an authenticator app. Authenticator secrets and Anthropic keys are encrypted a second time by us. Our own access is limited and recorded.</p>
 
       <h2>Children</h2>
       <p>climbOS is for businesses and isn’t meant for anyone under 18.</p>

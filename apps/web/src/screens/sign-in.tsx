@@ -34,7 +34,17 @@ export function Authenticator({ secret, uri }: { secret: string; uri: string }) 
   );
 }
 
-export function SignIn({ next, isNew, start }: { next: string; isNew: boolean; start: Start }) {
+/** Google's own mark, as its branding rules ask for on this button. */
+const GoogleMark = () => (
+  <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
+    <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
+    <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
+    <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
+    <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
+  </svg>
+);
+
+export function SignIn({ next, isNew, start, google = false, problem = null }: { next: string; isNew: boolean; start: Start; google?: boolean; problem?: string | null }) {
   const [step, setStep] = useState<Step>(start?.stage ?? (isNew ? "invite" : "enter"));
   const [email, setEmail] = useState(start?.email ?? ""), [password, setPassword] = useState(""), [code, setCode] = useState(""), [name, setName] = useState(""), [needsName, setNeedsName] = useState(start?.needsName ?? true);
   const [secret, setSecret] = useState<{ secret: string; uri: string } | null>(null), [recovery, setRecovery] = useState<string[]>([]), [kept, setKept] = useState(false), [usesRecovery, setUsesRecovery] = useState(false), [sent, setSent] = useState(false);
@@ -91,9 +101,15 @@ export function SignIn({ next, isNew, start }: { next: string; isNew: boolean; s
           </>}
           {step === "second" && (usesRecovery ? <Field focus label="Recovery code" value={code} onChange={setCode} height="h-11" className="!text-center font-mono" /> : <CodeField label="Code from your authenticator app" value={code} onChange={setCode} onDone={second} />)}
           {step === "recovery" && <><Codes codes={recovery} /><Check label="I’ve saved these codes" on={kept} onChange={setKept} /></>}
+          {step === "enter" && problem && !error && <Notice text={problem} />}
           {error && <Notice text={error} />}
           {sent && step === "choose" && !error && <Notice tone="sage" text="Sent again. Only the newest code works." />}
           <Button type="submit" kind="primary" size="large" disabled={busy || !ready}>{{ enter: busy ? "Checking…" : "Continue", invite: "Sign in", ask: busy ? "Sending…" : "Email me a code", choose: busy ? "Saving…" : "Set password and continue", setup: busy ? "Checking…" : "Turn on and continue", second: busy ? "Checking…" : "Sign in", recovery: "Open climbOS" }[step]}</Button>
+          {step === "enter" && google && <>
+            <div className="flex items-center gap-3 text-meta text-fg-2"><span className="h-px flex-1 bg-line-2" />or<span className="h-px flex-1 bg-line-2" /></div>
+            {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
+            <a href={`/auth/google?${new URLSearchParams({ next })}`} className="inline-flex h-10 select-none items-center justify-center gap-2.5 rounded-control border border-line-2 bg-surface px-4 text-ui font-medium text-fg shadow-xs hover:border-line-3 hover:bg-surface-2 active:scale-[0.97]"><GoogleMark />Continue with Google</a>
+          </>}
           {step === "enter" && <button type="button" className={cx(textLink, "self-center")} onClick={() => go("ask")}>Invited, or forgot your password? Set it here</button>}
           {step === "invite" && <button type="button" className={cx(textLink, "self-center")} onClick={() => go("ask")}>I was invited. Set my password</button>}
           {step === "ask" && <button type="button" className={cx(textLink, "self-center")} onClick={() => go("enter")}>I have a password</button>}

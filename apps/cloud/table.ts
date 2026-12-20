@@ -2,7 +2,7 @@
 import { internal as i } from "./convex/_generated/api";
 
 export const web = {
-  "auth.start": ["mutation", i.auth.start], "auth.enter": ["action", i.auth.enter], "auth.choose": ["action", i.auth.choose], "auth.changePassword": ["action", i.auth.changePassword], "auth.beginTotp": ["mutation", i.auth.beginTotp],
+  "auth.start": ["mutation", i.auth.start], "auth.enter": ["action", i.auth.enter], "auth.google": ["mutation", i.auth.google], "auth.choose": ["action", i.auth.choose], "auth.changePassword": ["action", i.auth.changePassword], "auth.beginTotp": ["mutation", i.auth.beginTotp],
   "auth.confirmTotp": ["mutation", i.auth.confirmTotp], "auth.checkSecond": ["mutation", i.auth.checkSecond], "auth.renewRecovery": ["mutation", i.auth.renewRecovery],
   "auth.me": ["query", i.auth.me], "auth.seen": ["mutation", i.auth.seen], "auth.signOut": ["mutation", i.auth.signOut], "auth.sessions": ["query", i.auth.sessions],
   "auth.endSession": ["mutation", i.auth.endSession], "auth.rename": ["mutation", i.auth.rename], "auth.chooseTeam": ["mutation", i.auth.chooseTeam], "auth.deleteAccount": ["mutation", i.auth.deleteAccount],

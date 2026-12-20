@@ -76,6 +76,24 @@ export const enter = internalAction({
   },
 });
 
+/**
+ * Google in place of the password. The web server has already checked with Google that the address is theirs.
+ * The rules stay the same: only invited people get in, and the authenticator code still follows.
+ */
+export const google = internalMutation({
+  args: { email: v.string(), ip: v.string(), client, device: v.string() },
+  handler: async (ctx, args): Promise<Opened | { ok: false; reason: "invite" | "suspended" | "mac" }> => {
+    const email = normEmail(args.email);
+    await limit(ctx, `google-ip:${args.ip}`, 60, HOUR);
+    if (!isEmail(email) || !(await welcome(ctx, email))) return { ok: false, reason: "invite" };
+    const old = await ctx.db.query("users").withIndex("by_email", (q) => q.eq("email", email)).unique();
+    if (old?.suspended) return { ok: false, reason: "suspended" };
+    if (args.client === "mac" && !isStaff(email)) return { ok: false, reason: "mac" };
+    const id = old?._id ?? (await ctx.db.insert("users", { email, name: "", staff: isStaff(email), recovery: [], createdAt: Date.now() }));
+    return await open(ctx, (await ctx.db.get(id))!, args);
+  },
+});
+
 /** Sends a code for choosing a password, the first one or a new one. The answer is the same for every address, invited or not. */
 export const start = internalMutation({
   args: { email: v.string(), ip: v.string() },

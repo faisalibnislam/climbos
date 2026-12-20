@@ -147,6 +147,21 @@ describe("signing in", () => {
     await t.run(async (c) => { for (const x of await c.db.query("invites").collect()) await c.db.delete(x._id); });
     expect((await t.action(i.auth.choose, { email: "bo@example.com", code: (await codeFor(t, "bo@example.com"))!, password: PASSWORD, ip: "1", client: "web", device: "" })).ok).toBe(false);
   });
+  test("Google replaces only the password: invite only, and the authenticator still follows", async () => {
+    const t = start(), boss = await join(t, "boss@climbos.test", "Boss");
+    const google = (email: string, client: "web" | "mac" = "web") => t.mutation(i.auth.google, { email, ip: "1", client, device: "Test" });
+    expect(await google("eve@example.com")).toEqual({ ok: false, reason: "invite" });
+    expect(await t.run(async (c) => (await c.db.query("users").collect()).length)).toBe(1);
+    await t.mutation(i.teams.invite, { token: boss.token, team: boss.team, email: "ann@example.com", role: "member" });
+    expect(await google("ann@example.com", "mac")).toEqual({ ok: false, reason: "mac" });
+    const r = await google("Ann@Example.com"); if (!r.ok) throw new Error("refused");
+    expect(r).toMatchObject({ stage: "setup" });
+    expect(await t.query(i.auth.me, { token: r.token })).toMatchObject({ stage: "setup" });
+    await finish(t, r.token, "Ann Lee");
+    expect(await google("ann@example.com")).toMatchObject({ ok: true, stage: "second" });
+    await t.run(async (c) => { const u = await c.db.query("users").withIndex("by_email", (q) => q.eq("email", "ann@example.com")).unique(); await c.db.patch(u!._id, { suspended: true }); });
+    expect(await google("ann@example.com")).toEqual({ ok: false, reason: "suspended" });
+  });
   test("a password opens only the second step, and wrong ones are limited", async () => {
     const t = start(), a = await join(t, "ann@example.com");
     const r = await enter(t, " ANN@example.com "); if (!r.ok) throw new Error(r.message);
