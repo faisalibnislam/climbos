@@ -205,3 +205,21 @@ describe("what was added to the report", () => {
     expect(E.goalPath({ ...task, setup: { ...task.setup, goal: undefined }, visits: visits.map((v) => ({ ...v, steps: v.steps.map((x) => ({ ...x, stoppedAt: undefined })) })) })!.got).toBeNull();
   });
 });
+
+describe("the growth agent", () => {
+  const f = run.analysis!.findings[0]!, problem = (key: string, more: Partial<E.OpenProblem> = {}): E.OpenProblem => ({ key, title: f.title, area: f.area, severity: "low", fix: "Fix it", times: 1, missed: 0, back: false, run: run.id, finding: f.id, ...more });
+  const idea = (p: string) => ({ problem: p, title: "Show a price", why: "W", change: "C", before: "", after: "", expect: "E" });
+  test("counts visitors from the record, and drops invented and double problems", async () => {
+    const brain = new Fake(() => says({ ideas: [idea("P1"), idea("P1"), idea("P9"), idea("P2")] }));
+    const got = await E.findIdeas(brain, "claude-opus-5-5", run, [problem("a"), problem("b", { severity: "critical", run: "older", finding: "F9" }), problem("c")], [{ problem: "c", title: "Done", state: "approved", result: null }], signal);
+    expect(got.map((i) => [i.problem, i.hit, i.of])).toEqual([["b", 0, 0], ["a", f.visitors.length, E.completed(run).length]]);
+    expect(brain.asked[0]!.job).toBe("growth");
+  });
+  test("hears what was set aside and what didn't work, and stays quiet without problems", async () => {
+    const brain = new Fake(() => says({ ideas: [] }));
+    await E.findIdeas(brain, "claude-opus-5-5", run, [problem("a")], [{ problem: "a", title: "Bigger button", state: "dismissed", result: null }, { problem: "a", title: "Blue button", state: "done", result: "still" }], signal);
+    expect(String(brain.asked[0]!.messages[0]!.content)).toMatch(/Bigger button”: the owner set it aside\n- “Blue button”: done, and visitors still hit/);
+    expect(await E.findIdeas(brain, "claude-opus-5-5", run, [], [], signal)).toEqual([]);
+    expect(brain.asked).toHaveLength(1);
+  });
+});

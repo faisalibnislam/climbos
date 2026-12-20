@@ -474,7 +474,7 @@ describe("outsiders", () => {
     expect(await t.query(i.runs.list, { token: key, team: null })).toEqual([]);
     expect(await code(t.mutation(i.runs.create, runArgs(key, null)))).toBe("forbidden");
     expect(await code(t.query(i.runs.list, { token: key, team: b.team }))).toBe("not_found");
-    expect(await code(t.query(i.teams.get, { token: key, team: a.team }))).toBe("signed_out"); // account pages are for people
+    expect(await code(t.query(i.teams.get, { token: key, team: a.team }))).toBe("forbidden"); // only a person, or an app they allowed to control the workspace
     const { keys } = await t.query(i.keys.list, { token: a.token, team: a.team });
     await t.mutation(i.keys.remove, { token: a.token, team: a.team, id: keys[0]!.id });
     expect(await code(t.query(i.runs.list, { token: key, team: null }))).toBe("signed_out");

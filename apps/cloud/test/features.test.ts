@@ -337,3 +337,110 @@ describe("problems", () => {
     expect(earlierOf(like, [{ ...like, date: 4, condition: "slow", uuid: "a" }, { ...like, date: 3, retestOf: "x", uuid: "b" }, { ...like, date: 2, uuid: "c" }])?.uuid).toBe("c");
   });
 });
+
+describe("the growth agent", () => {
+  const finding = { id: "F1", title: "No prices", area: "pricing", severity: "high", recommendation: "Show prices", visitors: ["V01"] };
+  const finish = async (t: T, findings: object[], status: "finished" | "failed" = "finished") => {
+    const c = (await t.mutation(i.runs.claim, {}))!;
+    await t.mutation(i.runs.save, { uuid: c.uuid, by: { lease: c.lease }, status, visits: [], ...(status === "finished" ? { score: 70, body: JSON.stringify({ id: c.uuid, setup: { mode: "blind" }, analysis: { findings, earlier: [] }, audit: { checks: [] } }) } : {}) });
+    vi.advanceTimersByTime(60_000);
+    return c;
+  };
+  const idea = (problem: string) => ({ problem, title: "Show a price", why: "Nobody found one.", change: "Put it on the home page.", before: "", after: "From $10", expect: "People see what it costs.", hit: 1, of: 2 });
+  async function ready() {
+    const t = start(), a = await join(t, "ann@example.com"), all = { token: a.token, team: a.team };
+    await credit(t, a.team, 50);
+    await t.mutation(i.runs.create, runOf(a));
+    const first = await finish(t, [finding]), key = `${first.uuid}/F1`;
+    await t.mutation(i.growth.suggest, { ...all, host: "example.com", run: first.uuid, ideas: [idea(key), idea(key), idea("made up")] });
+    return { t, a: all, first, key, list: () => t.query(i.growth.list, all) };
+  }
+  const measure = async (r: Awaited<ReturnType<typeof ready>>, id: string) => { const { t, a, key, first } = r, run = runOf(a, { retest: key, retestOf: first.uuid }); await t.mutation(i.runs.create, run); await t.mutation(i.growth.measuring, { ...a, id, check: run.uuid }); return run; };
+
+  test("keeps one idea for each real problem, and only the team's", async () => {
+    const r = await ready(), b = await join(r.t, "bob@example.com"), [m, ...rest] = await r.list();
+    expect([rest.length, m!.state, m!.problem]).toEqual([0, "suggested", r.key]);
+    expect(await r.t.query(i.growth.list, b)).toEqual([]);
+    expect(await code(r.t.mutation(i.growth.decide, { ...b, id: m!.id, to: "approved" }))).toBe("not_found");
+    // New ideas replace undecided ones, and never one that was approved.
+    await r.t.mutation(i.growth.decide, { ...r.a, id: m!.id, to: "approved", change: "Put it in the menu." });
+    await r.t.mutation(i.growth.suggest, { ...r.a, host: "example.com", run: r.first.uuid, ideas: [idea(r.key)] });
+    expect((await r.list()).map((x) => [x.state, x.change])).toEqual([["approved", "Put it in the menu."]]);
+  });
+  test("says what the check saw, and never calls an unseen problem fixed", async () => {
+    const r = await ready(), id = (await r.list())[0]!.id, now = async () => (await r.list())[0]!;
+    await r.t.mutation(i.growth.decide, { ...r.a, id, to: "approved" });
+    await measure(r, id); expect((await now()).state).toBe("measuring");
+    expect(await code(r.t.mutation(i.growth.decide, { ...r.a, id, to: "dismissed" }))).toBe("invalid");
+    await finish(r.t, []); expect(await now()).toMatchObject({ state: "done", result: "unseen" });
+    await r.t.mutation(i.growth.decide, { ...r.a, id, to: "approved" }); await measure(r, id);
+    await finish(r.t, [{ ...finding, problem: r.key }]); expect(await now()).toMatchObject({ state: "done", result: "still" });
+    // A check that broke says nothing.
+    await r.t.mutation(i.growth.decide, { ...r.a, id, to: "approved" }); await measure(r, id);
+    await finish(r.t, [], "failed"); expect(await now()).toMatchObject({ state: "approved", result: null, broke: true });
+  });
+  test("takes only a test of the same problem as its check", async () => {
+    const r = await ready(), id = (await r.list())[0]!.id, other = runOf(r.a);
+    await r.t.mutation(i.runs.create, other);
+    expect(await code(r.t.mutation(i.growth.measuring, { ...r.a, id, check: other.uuid }))).toBe("invalid");
+  });
+});
+
+describe("standing instructions", () => {
+  /** Plays the web server, and hears which go it was given. */
+  const listen = () => { const calls: { go: Id<"goes">; token: string }[] = []; process.env.WEB_SECRET = "w"; vi.stubGlobal("fetch", async (url: string, o: { body: string }) => { if (String(url).endsWith("/api/assistant/work")) calls.push(JSON.parse(o.body)); return new Response(null, { status: 204 }); }); return calls; };
+  const ask = (a: { token: string; team: Id<"teams"> }, more: object = {}) => ({ token: a.token, team: a.team, text: "Suggest the next fix", every: "week" as const, firstAt: Date.now(), limit: 2 * DOLLAR, ...more });
+  const tick = async (t: T) => { await t.mutation(i.standing.tick, {}); await settled(t); };
+
+  test("start when due, answer by email, and repeat", async () => {
+    const t = start(), a = await join(t, "ann@example.com"), calls = listen();
+    await t.mutation(i.standing.create, ask(a)); await tick(t);
+    expect(calls).toHaveLength(1);
+    const { go, token } = calls[0]!;
+    expect(await t.mutation(i.standing.load, { token, go })).toMatchObject({ status: "working", text: "Suggest the next fix", limit: 2 * DOLLAR, team: a.team });
+    expect(await t.mutation(i.standing.keep, { token, go, messages: "[1]", spent: 5, steps: 1 })).toBe(true);
+    await t.mutation(i.standing.keep, { token, go, messages: "[1,2]", spent: 9, steps: 2, end: { ok: true, answer: "Show a price." } });
+    expect((await mails(t, "ann@example.com")).at(-1)!.text).toContain("Show a price.");
+    const [o] = await t.query(i.standing.list, { token: a.token, team: a.team });
+    expect([o!.goes[0]!.status, o!.goes[0]!.spent, o!.nextAt > Date.now()]).toEqual(["finished", 9, true]);
+    await tick(t); expect(calls).toHaveLength(1);
+    vi.setSystemTime(o!.nextAt + 1); await tick(t); expect(calls).toHaveLength(2);
+  });
+  test("its key belongs to one team, and opens nothing that needs the person", async () => {
+    const t = start(), a = await join(t, "ann@example.com"), b = await join(t, "bob@example.com"), calls = listen();
+    await t.mutation(i.standing.create, ask(a)); await tick(t);
+    const { token } = calls[0]!, mine = { token, team: a.team };
+    expect((await t.query(i.teams.get, mine)).id).toBe(a.team);
+    expect(await code(t.query(i.teams.get, { token, team: b.team }))).toBe("not_found");
+    const id = (await t.query(i.teams.get, mine)).people[0]!.id;
+    for (const refused of [() => t.mutation(i.keys.create, { ...mine, name: "k", scopes: ["runs:read"] }), () => t.query(i.keys.list, mine), () => t.mutation(i.teams.setRole, { ...mine, user: id, role: "admin" }), () => t.mutation(i.teams.remove, { ...mine, user: id }), () => t.mutation(i.teams.destroy, mine), () => t.query(i.credits.history, mine)]) expect(await code(refused())).toBe("signed_out");
+  });
+  test("a member leaves another's alone, and it stops when its author leaves", async () => {
+    const t = start(), a = await join(t, "ann@example.com"), b = await join(t, "bob@example.com"), calls = listen();
+    await t.run(async (c) => { const u = await c.db.query("users").withIndex("by_email", (q) => q.eq("email", "bob@example.com")).unique(); await c.db.insert("members", { team: a.team, user: u!._id, role: "member", joinedAt: Date.now() } as never); });
+    const id = await t.mutation(i.standing.create, ask(a)), his = await t.mutation(i.standing.create, ask({ token: b.token, team: a.team }));
+    expect(await code(t.mutation(i.standing.change, { token: b.token, team: a.team, id, limit: 90 * DOLLAR }))).toBe("forbidden");
+    await t.run(async (c) => { const u = await c.db.query("users").withIndex("by_email", (q) => q.eq("email", "bob@example.com")).unique(); for (const m of await c.db.query("members").collect()) if (m.user === u!._id && m.team === a.team) await c.db.delete(m._id); });
+    await tick(t);
+    expect(calls).toHaveLength(1);
+    expect((await t.query(i.standing.list, { token: a.token, team: a.team })).find((o) => o.id === his)).toMatchObject({ on: false, goes: [{ status: "failed" }] });
+  });
+  test("waits for a test and goes on when it is over", async () => {
+    const t = start(), a = await join(t, "ann@example.com"), calls = listen(), run = runOf(a);
+    await credit(t, a.team, 50); await t.mutation(i.standing.create, ask(a)); await tick(t);
+    await t.mutation(i.runs.create, run);
+    const { go, token } = calls[0]!;
+    expect(await t.mutation(i.standing.keep, { token, go, messages: "[]", spent: 0, steps: 1, waits: run.uuid })).toBe(false);
+    await settled(t); expect(calls).toHaveLength(1);
+    await play(t, 70); await settled(t); expect(calls).toHaveLength(2);
+    expect(calls[1]!.go).toBe(go);
+  });
+  test("a go that got lost is given up, and limits have bounds", async () => {
+    const t = start(), a = await join(t, "ann@example.com"), calls = listen();
+    expect(await code(t.mutation(i.standing.create, ask(a, { limit: 500 * DOLLAR })))).toBe("invalid");
+    await t.mutation(i.standing.create, ask(a)); await tick(t);
+    vi.advanceTimersByTime(11 * 60_000); await tick(t);
+    expect((await t.query(i.standing.list, { token: a.token, team: a.team }))[0]!.goes[0]!.status).toBe("failed");
+    expect(calls).toHaveLength(1);
+  });
+});

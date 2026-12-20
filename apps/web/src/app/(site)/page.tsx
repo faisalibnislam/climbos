@@ -13,7 +13,7 @@ const SIZES = [[5, "A quick look at one page or flow"], [10, "What a new test st
 
 export default async function Home() {
   // climbOS's current choice of models decides the estimate. Only the credit is shown.
-  const use = await cloud("models.current", {}).catch((): ModelUse => ({ people: "claude-haiku-5-5", prepare: "claude-sonnet-5-5", situations: "claude-haiku-5-5", visitors: "claude-opus-5-5", report: "claude-opus-5-5", check: "claude-opus-5-5", questions: "claude-sonnet-5-5", translate: "claude-sonnet-5-5" }));
+  const use = await cloud("models.current", {}).catch((): ModelUse => ({ people: "claude-haiku-5-5", prepare: "claude-sonnet-5-5", situations: "claude-haiku-5-5", visitors: "claude-opus-5-5", report: "claude-opus-5-5", check: "claude-opus-5-5", questions: "claude-sonnet-5-5", translate: "claude-sonnet-5-5", growth: "claude-opus-5-5", assistant: "claude-haiku-5-5" }));
   const emails = await cloud("emails.available", {}).catch(() => false);
   return (
     <>

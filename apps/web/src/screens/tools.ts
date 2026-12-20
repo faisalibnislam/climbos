@@ -13,7 +13,7 @@ export type Tool = (typeof TOOLS)[number];
 const KEY = "climbos.tool";
 /** The tool this page belongs to. Settings and Admin belong to none, so there it is the last one used. */
 export function useTool(): Tool {
-  const path = usePathname(), shared = /^\/app\/(settings|admin)/.test(path), here = path.startsWith("/app/email") ? "email" : "audit", [last, setLast] = useState<string>("audit");
+  const path = usePathname(), shared = /^\/app\/(settings|admin|assistant)/.test(path), here = path.startsWith("/app/email") ? "email" : "audit", [last, setLast] = useState<string>("audit");
   useEffect(() => { try { if (shared) setLast(localStorage.getItem(KEY) ?? "audit"); else { localStorage.setItem(KEY, here); setLast(here); } } catch { /* storage is off */ } }, [shared, here]);
   return TOOLS.find((t) => t.id === (shared ? last : here)) ?? TOOLS[0];
 }

@@ -2,7 +2,7 @@
 import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
-import { caller, limit, member } from "./access";
+import { acting, caller, limit, member } from "./access";
 import { DAY, fail, isEmail, normEmail, randomToken, text } from "./lib";
 import { send } from "./mail";
 import { letter } from "./schedules";
@@ -32,7 +32,7 @@ export const list = internalQuery({
 export const save = internalMutation({
   args: { token: v.string(), team: v.id("teams"), id: v.optional(v.string()), name: v.optional(v.string()), send: v.optional(v.boolean()), clients: v.optional(v.array(v.string())) },
   handler: async (ctx, args) => {
-    const { team, user } = await member(ctx, args.token, args.team);
+    const { team, user } = await acting(ctx, args.token, args.team);
     if (args.id === undefined) {
       if ((await ctx.db.query("folders").withIndex("by_team", (q) => q.eq("team", team._id)).take(300)).length >= 300) fail("invalid", "A team can have 300 folders.");
       return (await ctx.db.insert("folders", { team: team._id, name: text(args.name ?? "", "The name", 80), send: false, by: user._id, createdAt: Date.now() })) as string;
@@ -56,7 +56,7 @@ export const save = internalMutation({
 export const remove = internalMutation({
   args: { token: v.string(), team: v.id("teams"), id: v.string() },
   handler: async (ctx, args) => {
-    const { team } = await member(ctx, args.token, args.team), folder = await folderOf(ctx, team._id, args.id);
+    const { team } = await acting(ctx, args.token, args.team), folder = await folderOf(ctx, team._id, args.id);
     for (const c of await ctx.db.query("clients").withIndex("by_folder", (q) => q.eq("folder", folder._id)).take(50)) await ctx.db.delete(c._id);
     for (const s of await ctx.db.query("schedules").withIndex("by_folder", (q) => q.eq("folder", folder._id)).take(500)) await ctx.db.patch(s._id, { folder: undefined });
     // A dead folder id on a very old test does no harm: lists only show folders that exist.

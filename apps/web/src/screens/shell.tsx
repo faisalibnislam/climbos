@@ -13,6 +13,7 @@ import { Button, cx, Field, Grade, Icon, IconButton, Menu, Notice, Search, Selec
 import { Logo } from "@/ui/logo";
 import { AppContext, type App, type Me, type TeamId, useApp } from "./app";
 import { useSets } from "./sets";
+import { Assistant } from "./assistant";
 import { CodeField } from "./sign-in";
 import { TOOLS, useTool } from "./tools";
 
@@ -39,6 +40,7 @@ function AuditNav() {
         <NavRow href="/app" icon="plus" title="New test" active={path === "/app"} />
         <NavRow href="/app/visitors" icon="users" title="Visitors" active={path === "/app/visitors"} />
         <NavRow href="/app/problems" icon="circle-exclamation" title="Problems" active={path === "/app/problems"} />
+        <NavRow href="/app/growth" icon="star" title="Growth" active={path === "/app/growth"} />
         <NavRow href="/app/schedules" icon="calendar-clock" title="Schedules" active={path === "/app/schedules"} />
         <NavRow href="/app/folders" icon="folder" title="Folders" active={path === "/app/folders"} />
       </nav>
@@ -81,6 +83,7 @@ function Sidebar() {
         items={TOOLS.map((t) => ({ title: t.title, icon: t.icon, on: t.id === tool.id, onClick: () => router.push(t.home) }))} />
       {tool.id === "email" ? <EmailNav /> : <AuditNav />}
       <div className="flex flex-col gap-0.5 border-t border-line-2 pt-3">
+        <NavRow href="/app/assistant" icon="sparkles" title="Standing instructions" active={path === "/app/assistant"} />
         {me.staff && <NavRow href="/app/admin" icon="shield-exclamation" title="Admin" active={path === "/app/admin"} />}
         <Link href="/app/settings/credits" className="flex h-8 items-center gap-2.5 rounded-control px-2.5 text-fg-2 hover:bg-hover hover:text-fg"><Icon name="circle-dollar" size={14} /><span className="flex-1">{free ? "Cost" : "Credit"}</span>{credit && !free && <span className={cx("tabular-nums", credit.balance <= 0 && "text-amber")}>{money(credit.balance)}</span>}</Link>
         <NavRow href="/app/settings/account" icon="gear" title="Settings" active={path.startsWith("/app/settings")} />
@@ -172,6 +175,7 @@ export function Shell({ first, children }: { first: Me; children: ReactNode }) {
         </div>
       </div>
       <Dialog.Root open={menu} onOpenChange={setMenu}><Dialog.Portal><Dialog.Backdrop className="fixed inset-0 z-30 bg-scrim" /><Dialog.Popup aria-label="Menu" className="fixed inset-y-0 left-0 z-30 w-68 bg-shell shadow-lg outline-none"><Sidebar /></Dialog.Popup></Dialog.Portal></Dialog.Root>
+      <Assistant key={`assistant ${team.id}`} />
       <Proof />
       {mac && <MacApp />}
     </Tooltip.Provider></AppContext>

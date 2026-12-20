@@ -3,14 +3,14 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { explain, VERDICTS, type Verdict } from "@climbos/email";
 import { DOLLAR } from "@climbos/cloud/money";
-import type { Result } from "@climbos/cloud/client";
+import type { Args, Result } from "@climbos/cloud/client";
 import { cloud, CloudError, site } from "./cloud";
 import { builtIn, isComplete, sideNames, versus } from "@climbos/engine";
 import { answerOf } from "./people";
 import { pairOf } from "./report";
 import { assemble, retest, startTest, summaryOf, type StartInput } from "./tests";
 
-export type Who = { token: string; source: "api" | "mcp" };
+export type Who = { token: string; source: "api" | "mcp" | "web"; /** Needed for a signed-in person. Keys and connected apps belong to one team. */ team?: Args<"web", "teams.get">["team"] };
 type Summary = Omit<Result<"web", "runs.list">[number], "cost" | "house">;
 const dollars = (micro: number) => Math.round(micro / 10_000) / 100;
 
@@ -20,7 +20,7 @@ export const shape = (r: Summary) => ({
   visitors: r.visitors, visitors_done: r.done, score: r.score === null ? null : Math.round(r.score), headline: r.headline, charged_usd: dollars(r.charged), spend_limit_usd: dollars(r.limit),
   kind: r.kind, folder: r.folder, schedule: r.schedule, comparison: r.pair && { id: r.pair, side: r.side === 0 ? "yours" : "other", what: r.relation },
 });
-const all = (w: Who) => ({ token: w.token, team: null });
+const all = (w: Who) => ({ token: w.token, team: w.team ?? null });
 
 export async function start(w: Who, input: StartInput, key?: string) {
   return shape(await startTest({ ...all(w), source: w.source, key }, input, await cloud("models.ofTeam", all(w))));
@@ -68,7 +68,7 @@ export async function problems(w: Who, host?: string) {
   }));
 }
 export async function markProblem(w: Who, id: string, fixed: boolean) { const p = await cloud("problems.mark", { ...all(w), key: id, fixed }); return { id: p.key, title: p.title, state: p.state }; }
-export async function retestFinding(w: Who, uuid: string, finding: string) { const { team } = await cloud("models.ofTeam", all(w)); return shape(await retest({ token: w.token, team, source: w.source }, uuid, finding)); }
+export async function retestFinding(w: Who, uuid: string, finding: string, most?: number) { const { team } = await cloud("models.ofTeam", all(w)); return shape(await retest({ token: w.token, team, source: w.source }, uuid, finding, most)); }
 export async function branding(w: Who) { return await cloud("shares.brand", all(w)); }
 
 // Email verification

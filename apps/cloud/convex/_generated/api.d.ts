@@ -17,6 +17,7 @@ import type * as crons from "../crons.js";
 import type * as emails from "../emails.js";
 import type * as fixes from "../fixes.js";
 import type * as folders from "../folders.js";
+import type * as growth from "../growth.js";
 import type * as hooks from "../hooks.js";
 import type * as http from "../http.js";
 import type * as keys from "../keys.js";
@@ -31,6 +32,7 @@ import type * as same from "../same.js";
 import type * as schedules from "../schedules.js";
 import type * as shares from "../shares.js";
 import type * as signIns from "../signIns.js";
+import type * as standing from "../standing.js";
 import type * as teams from "../teams.js";
 import type * as topUp from "../topUp.js";
 
@@ -50,6 +52,7 @@ declare const fullApi: ApiFromModules<{
   emails: typeof emails;
   fixes: typeof fixes;
   folders: typeof folders;
+  growth: typeof growth;
   hooks: typeof hooks;
   http: typeof http;
   keys: typeof keys;
@@ -64,6 +67,7 @@ declare const fullApi: ApiFromModules<{
   schedules: typeof schedules;
   shares: typeof shares;
   signIns: typeof signIns;
+  standing: typeof standing;
   teams: typeof teams;
   topUp: typeof topUp;
 }>;

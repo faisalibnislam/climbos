@@ -8,6 +8,7 @@ import { dropLostMacs } from "./runs";
 const crons = cronJobs();
 crons.interval("free expired holds", { minutes: 2 }, internal.credits.expireHolds, {});
 crons.interval("start scheduled tests", { minutes: 5 }, internal.schedules.tick, {});
+crons.interval("do standing instructions", { minutes: 5 }, internal.standing.tick, {});
 crons.interval("take back email checks", { minutes: 1 }, internal.emails.reclaim, {});
 crons.daily("erase old email lists", { hourUTC: 4, minuteUTC: 0 }, internal.emails.eraseOld, {});
 crons.daily("check the books", { hourUTC: 2, minuteUTC: 0 }, internal.credits.reconcile, {});

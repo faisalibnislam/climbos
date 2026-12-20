@@ -75,6 +75,14 @@ export async function caller(ctx: Ctx, token: string, teamId: Id<"teams"> | null
   return { team: m.team, user: m.user, program: false };
 }
 
+/** Like `member`, also for an app its person allowed to control the workspace. Only for what a chat app may do: never keys, money, sign-in or deleting a team. */
+export async function acting(ctx: Ctx, token: string, teamId: Id<"teams">, least: Role = "member") {
+  if (!token.startsWith("cos_")) return await member(ctx, token, teamId, least);
+  const found = await caller(ctx, token, teamId, "workspace:write");
+  if (!found.user) fail("forbidden", "An API key can’t do this. Connect climbOS to the app instead.");
+  return { user: found.user, ...(await roleIn(ctx, found.user, teamId, least)) };
+}
+
 export async function staff(ctx: Ctx, token: string) {
   const found = await person(ctx, token);
   if (!found.user.staff) fail("not_found", "Nothing here.");

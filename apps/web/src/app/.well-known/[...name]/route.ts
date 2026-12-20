@@ -1,6 +1,6 @@
 import { site } from "@/server/cloud";
 
-const scopes = ["runs:read", "runs:write", "branding:read", "emails:read", "emails:write"];
+const scopes = ["runs:read", "runs:write", "branding:read", "emails:read", "emails:write", "workspace:write"];
 /** How a chat app finds out where to sign in (RFC 8414 and RFC 9728). */
 export async function GET(_: Request, { params }: { params: Promise<{ name: string[] }> }) {
   const name = (await params).name.join("/"), s = site(), open = { headers: { "access-control-allow-origin": "*", "cache-control": "public, max-age=3600" } };

@@ -285,6 +285,18 @@
       "title": "Translate reports",
       "note": "Puts a finished report into another language.",
       "suits": "Sonnet"
+    },
+    {
+      "id": "growth",
+      "title": "Find growth ideas",
+      "note": "Reads a website's open problems and earlier results, and suggests what to change next.",
+      "suits": "Opus"
+    },
+    {
+      "id": "assistant",
+      "title": "Run the assistant",
+      "note": "Understands what someone asks for and does it in climbOS, one step at a time.",
+      "suits": "Haiku is enough"
     }
   ],
   "mcp" : {

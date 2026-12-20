@@ -131,6 +131,28 @@ await step("follows a problem: marked as fixed, open again, and retested", async
   await button(owner, "Retest").first().click(); await owner.getByText(/Estimated cost/).waitFor(); await shot(owner, "retest"); await button(owner, "Start retest").click(); await owner.waitForURL((u) => /\/app\/tests\//.test(u.pathname) && u.pathname !== report);
   await button(owner, "Share").waitFor({ timeout: 240_000 }); await owner.getByText(/The problem is still there|No visitor saw the problem this time/).waitFor(); await shot(owner, "retested");
 });
+await step("finds growth ideas, approves one and measures it", async () => {
+  await owner.goto(`${base}/app/growth`); await button(owner, "Find ideas").waitFor(); await owner.getByText(/It uses about \$/).waitFor(); await shot(owner, "growth-empty"); await button(owner, "Find ideas").click();
+  await owner.getByText("Make the button do something").waitFor(); await shot(owner, "growth"); await button(owner, "Approve").click(); await button(owner, "It’s live, measure it").click(); await owner.getByText(/and at most \$/).waitFor(); await shot(owner, "growth-measure");
+  await button(owner, "Yes, measure it").click(); await owner.waitForURL(/\/app\/tests\//); await button(owner, "Share").waitFor({ timeout: 240_000 });
+  await owner.goto(`${base}/app/growth`); await owner.getByRole("button", { name: /^Measured/ }).click(); await owner.getByText(/^(Still there|Not seen again|It worked)$/).waitFor(); await shot(owner, "growth-done");
+});
+await step("does things by prompt, and asks before big steps", async () => {
+  const say = async (text: string) => { await owner.getByRole("textbox", { name: "Message" }).fill(text); await button(owner, "Send").click(); }, chat = owner.getByRole("dialog", { name: "Assistant" });
+  await owner.goto(`${base}/app/folders`); await button(owner, "Ask climbOS").click(); await shot(owner, "assistant-empty");
+  await say("Make a folder for my clients"); await chat.getByText(/^Done\./).waitFor(); await owner.locator("main").getByText("Made by prompt").first().waitFor();
+  await say(`Delete the test ${report.split("/").pop()!}`); await chat.getByText(/^Delete the test of/).waitFor(); await shot(owner, "assistant-card"); await chat.getByRole("button", { name: "Cancel" }).click(); await chat.getByText("Fine, I left it.").waitFor();
+  await chat.locator("input[type=file]").setInputFiles({ name: "people.csv", mimeType: "text/csv", buffer: Buffer.from("Name,Email\nAnn,ann@acme.com\nBob,gone@acme.com\n") }); await chat.getByText("people.csv").waitFor();
+  await say("Are these right?"); await chat.getByText("Check 2 addresses?").waitFor(); await shot(owner, "assistant-file"); await chat.getByRole("button", { name: "Check addresses" }).click(); await chat.getByText(/^Done\./).nth(1).waitFor();
+  await say("Change my password"); await owner.waitForURL(/\/app\/settings\/account/); await shot(owner, "assistant-page"); await chat.getByRole("button", { name: "New chat" }).click(); await chat.getByRole("button", { name: "Close" }).click();
+  await owner.goto(base + report); await button(owner, "Share").waitFor();
+});
+await step("works on a standing instruction alone, and leaves what needs a person", async () => {
+  const write = async (text: string) => { await owner.goto(`${base}/app/assistant`); await button(owner, "New instruction").click(); await owner.getByRole("textbox", { name: "What should it do?" }).fill(text); await shot(owner, "standing-new"); await button(owner, "Start").click(); await owner.getByText(text, { exact: true }).waitFor(); await button(owner, "Do it now").last().click(); };
+  await write("Look at the problems"); await owner.getByText(/^Done\. I have/).waitFor({ timeout: 60_000 }); await shot(owner, "standing");
+  await write("share it with someone"); await owner.getByText(/This needs the person/).waitFor({ timeout: 60_000 }); await shot(owner, "standing-refused");
+  await owner.goto(`${base}/app/settings/team`); await owner.getByRole("textbox", { name: "Email to invite" }).waitFor(); await wait(1500); must(!(await owner.getByText("someone@example.com").count()), "it invited someone alone");
+});
 await step("tries a task with a goal, on a slow connection, and gets a report without a grade", async () => {
   await owner.goto(`${base}/app`); await owner.getByRole("radio", { name: /Full test/ }).click(); await field(owner, "Website").fill(`http://${practice}`); await owner.getByRole("radio", { name: /task/i }).click(); await owner.getByRole("textbox", { name: "Task" }).fill("Find out how to get in touch");
   await field(owner, "Page they reach").fill("/contact"); await owner.getByRole("combobox", { name: "Trial conditions" }).click(); await owner.getByRole("option", { name: "Slow connection" }).click(); await shot(owner, "new-goal");

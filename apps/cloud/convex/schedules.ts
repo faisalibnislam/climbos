@@ -3,7 +3,7 @@ import { ConvexError, v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
-import { limit, member, membership } from "./access";
+import { acting, limit, membership } from "./access";
 import { folderOf, mailReport } from "./folders";
 import { announce, checkUrl } from "./hooks";
 import { bytes, DAY, fail, HOUR, MINUTE, randomToken } from "./lib";
@@ -22,7 +22,7 @@ const site = () => process.env.SITE_URL ?? "https://climbos.app";
 export const list = internalQuery({
   args: { token: v.string(), team: v.id("teams") },
   handler: async (ctx, args) => {
-    const { team } = await member(ctx, args.token, args.team);
+    const { team } = await acting(ctx, args.token, args.team);
     const rows = await ctx.db.query("schedules").withIndex("by_team", (q) => q.eq("team", team._id)).take(MOST);
     return await Promise.all(rows.map(async (s) => ({
       id: s._id as string, host: s.host, url: s.url, every: s.every, on: s.on, nextAt: s.nextAt, lastAt: s.lastAt ?? null, visitors: s.visitors, limit: s.limit, kind: s.kind, drop: s.drop, folder: (s.folder ?? null) as string | null,
@@ -40,7 +40,7 @@ export const create = internalMutation({
     firstAt: v.number(), drop: v.number(), folder: v.optional(v.string()), signedIn: v.boolean(),
   },
   handler: async (ctx, { token, team: teamId, folder, firstAt, signedIn, ...args }) => {
-    const { team, user } = await member(ctx, token, teamId), now = Date.now();
+    const { team, user } = await acting(ctx, token, teamId), now = Date.now();
     if ((await ctx.db.query("schedules").withIndex("by_team", (q) => q.eq("team", team._id)).take(MOST)).length >= MOST) fail("invalid", `A team can have ${MOST} schedules.`);
     if (args.setup.length > 700_000 || args.visitors < 1 || args.visitors > 50) fail("invalid", "That test can’t be read.");
     if (signedIn && !(await signIns.has(ctx, team._id, user._id, args.host))) fail("invalid", "Sign in to the website first.");
@@ -55,7 +55,7 @@ export const create = internalMutation({
 const points = (n: number) => Math.min(50, Math.max(1, Math.round(n) || 10));
 
 async function own(ctx: MutationCtx, token: string, team: Id<"teams">, id: string) {
-  await member(ctx, token, team);
+  await acting(ctx, token, team);
   const known = ctx.db.normalizeId("schedules", id), s = known && (await ctx.db.get(known));
   if (!s || s.team !== team) fail("not_found", "That schedule doesn’t exist.");
   return s;

@@ -6,7 +6,7 @@ export const role = v.union(v.literal("owner"), v.literal("admin"), v.literal("m
 export const runStatus = v.union(v.literal("queued"), v.literal("running"), v.literal("paused"), v.literal("finished"), v.literal("interrupted"), v.literal("failed"));
 export const command = v.union(v.literal("pause"), v.literal("resume"), v.literal("finish"), v.literal("cancel"));
 export const pauseReason = v.union(v.literal("owner"), v.literal("limit"), v.literal("credit"), /** climbOS reached its own monthly limit at Anthropic. */ v.literal("month"));
-export const scope = v.union(v.literal("runs:read"), v.literal("runs:write"), v.literal("branding:read"), v.literal("emails:read"), v.literal("emails:write"));
+export const scope = v.union(v.literal("runs:read"), v.literal("runs:write"), v.literal("branding:read"), v.literal("emails:read"), v.literal("emails:write"), /** Folders, schedules, invitations and standing instructions. */ v.literal("workspace:write"));
 export const webhookEvent = v.union(v.literal("run.finished"), v.literal("run.paused"), v.literal("run.failed"), v.literal("grade.dropped"), v.literal("emails.finished"));
 /** The same words as in packages/email. */
 export const emailVerdict = v.union(...VERDICTS.map((x) => v.literal(x)));
@@ -17,10 +17,10 @@ export const every = v.union(v.literal("week"), v.literal("month"), v.literal("u
 export const trackerKind = v.union(v.literal("github"), v.literal("linear"), v.literal("jira"));
 
 /** Every job Claude does. Choices stored before the last four existed follow the job they were part of; see models.ts. */
-export const job = v.union(v.literal("people"), v.literal("prepare"), v.literal("visitors"), v.literal("report"), v.literal("situations"), v.literal("check"), v.literal("questions"), v.literal("translate"));
+export const job = v.union(v.literal("people"), v.literal("prepare"), v.literal("visitors"), v.literal("report"), v.literal("situations"), v.literal("check"), v.literal("questions"), v.literal("translate"), v.literal("growth"), v.literal("assistant"));
 export const modelUse = v.object({
   people: v.string(), prepare: v.string(), visitors: v.string(), report: v.string(),
-  situations: v.optional(v.string()), check: v.optional(v.string()), questions: v.optional(v.string()), translate: v.optional(v.string()),
+  situations: v.optional(v.string()), check: v.optional(v.string()), questions: v.optional(v.string()), translate: v.optional(v.string()), growth: v.optional(v.string()), assistant: v.optional(v.string()),
 });
 
 export default defineSchema({
@@ -180,6 +180,43 @@ export default defineSchema({
     state: v.union(v.literal("open"), v.literal("fixed")), how: v.optional(v.union(v.literal("person"), v.literal("measured"))), by: v.optional(v.id("users")), changed: v.optional(v.number()),
     back: v.optional(v.boolean()), missed: v.number(), missedAt: v.optional(v.number()),
   }).index("by_site", ["team", "host"]).index("by_key", ["team", "key"]),
+
+  /** What the growth agent suggests: one change for one problem, from the idea to the measured result. */
+  moves: defineTable({
+    team: v.id("teams"), host: v.string(),
+    /** The problem's key, and the report the idea was read from. */
+    problem: v.string(), run: v.string(),
+    title: v.string(), why: v.string(), change: v.string(),
+    /** Words on the page, when the change is about words. */
+    before: v.string(), after: v.string(),
+    expect: v.string(),
+    /** How many visitors hit the problem, of how many who finished. */
+    hit: v.number(), of: v.number(),
+    state: v.union(v.literal("suggested"), v.literal("approved"), v.literal("measuring"), v.literal("done"), v.literal("dismissed")),
+    /** "unseen": no visitor met it again, which isn't proof. */
+    result: v.optional(v.union(v.literal("fixed"), v.literal("unseen"), v.literal("still"))),
+    /** The test that looks whether it worked. */
+    check: v.optional(v.string()),
+    by: v.optional(v.id("users")), at: v.number(), changed: v.number(),
+  }).index("by_site", ["team", "host"]).index("by_check", ["check"]),
+
+  /** Something a person told the assistant to do again and again. */
+  standing: defineTable({
+    team: v.id("teams"), by: v.id("users"), text: v.string(), every: v.union(v.literal("day"), v.literal("week"), v.literal("month")), nextAt: v.number(), on: v.boolean(),
+    /** The most one go may spend, in micro-dollars. */
+    limit: v.number(), problem: v.optional(v.string()), createdAt: v.number(),
+  }).index("by_team", ["team"]).index("by_next", ["on", "nextAt"]),
+  /** One go of a standing instruction. */
+  goes: defineTable({
+    order: v.id("standing"), team: v.id("teams"), status: v.union(v.literal("working"), v.literal("waiting"), v.literal("finished"), v.literal("failed")),
+    /** The conversation so far: JSON text. Emptied when it is over. */
+    messages: v.string(),
+    /** The test it waits for. */
+    waits: v.optional(v.string()),
+    spent: v.number(), limit: v.number(), steps: v.number(), answer: v.string(), at: v.number(),
+    /** Working: when it counts as lost. Waiting: when it stops waiting. */
+    until: v.number(),
+  }).index("by_order", ["order", "at"]).index("by_waits", ["waits"]).index("by_status", ["status", "until"]).index("by_team", ["team"]),
 
   runs: defineTable({
     team: v.id("teams"),

@@ -33,7 +33,7 @@ export function gateway(token: string, team: string): Brain {
   };
 }
 /** What went wrong at Claude, in words for the person who asked. */
-async function plainly<T>(work: () => Promise<T>): Promise<T> {
+export async function plainly<T>(work: () => Promise<T>): Promise<T> {
   try { return await work(); } catch (e) {
     if (e instanceof ClaudeError) throw new CloudError(e.needs ?? "claude", e.message);
     throw e;

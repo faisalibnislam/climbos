@@ -73,6 +73,7 @@ export function fakeClaude(o: { script?: Any[]; usage?: Any; before?: (r: Seen) 
     return { type: "text/event-stream", body: s + line({ type: "message_delta", delta: { stop_reason: stop }, usage: { output_tokens: 100 } }) + line({ type: "message_stop" }) };
   };
   const answer = (keys: Any, asked: string): Any => {
+    if (keys.ideas) return { ideas: [{ problem: "P1", title: "Make the button do something", why: "Visitors pressed it and nothing happened.", change: "Link the button to the prices page.", before: "Learn more", after: "See prices", expect: "The button opens the prices." }] };
     if (keys.answer) return { answer: "A delivery date. I couldn’t find one anywhere." };
     if ((keys.items as { items?: Any } | undefined)?.items?.type === "string") return { items: (JSON.parse(asked.slice(asked.indexOf("\n\n"))) as string[]).map((t) => `ES ${t}`) };
     if (keys.purpose) return { name: "Tidy Pots", purpose: "Sells pots for balconies.", audience: "People with balconies", features: [{ name: "See prices", primary: true }, { name: "Contact", primary: false }] };
@@ -94,6 +95,18 @@ export function fakeClaude(o: { script?: Any[]; usage?: Any; before?: (r: Seen) 
     if (r.headers.authorization !== "Bearer good-key") return { status: 401, type: "application/json", body: '{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}' };
     const b = JSON.parse(r.body) as { messages: Any[]; output_config?: { format?: { schema: { properties: Any } } } }, schema = b.output_config?.format?.schema;
     if (schema) return stream([{ type: "text", text: JSON.stringify(answer(schema.properties, String(b.messages.at(-1)!.content))) }], "end_turn");
+    const tools = (b as { tools?: { name: string }[] }).tools ?? [], last = b.messages.at(-1)!.content as Any;
+    if (tools.some((t) => t.name === "list_problems")) {
+      // The assistant: one tool for each kind of wish, then a sentence about what came back.
+      const use = (name: string, input: Any) => stream([{ type: "text", text: "One moment." }, { type: "tool_use", id: `use_${b.messages.length}`, name, input }], "tool_use"), say = (text: string) => stream([{ type: "text", text }], "end_turn");
+      if (typeof last !== "string") { const r = (last as unknown as { content: string; is_error?: boolean }[])[0]!; return say(r.is_error ? `That didn’t work: ${r.content}` : /declined/.test(r.content) ? "Fine, I left it." : `Done. ${r.content.length > 2 ? "I have what I need." : ""}`); }
+      if (/folder/.test(last)) return use("save_folder", { name: "Made by prompt" });
+      if (/delete the test/i.test(last)) return use("delete_test", { id: /[\da-f-]{36}/.exec(last)![0] });
+      if (/dropped in/.test(last)) return use("check_file_emails", { file: /“(.+?)”/.exec(last)![1], column: "Email" });
+      if (/password/.test(last)) return use("open_page", { page: "account_password_and_devices" });
+      if (/share/.test(last)) return use("invite_person", { email: "someone@example.com", role: "member" });
+      return use("list_problems", {});
+    }
     const turn = b.messages.filter((m) => m.role === "assistant").length, over = JSON.stringify(b.messages.at(-1)).includes("interview");
     const input = over ? { purpose: "A shop for balcony pots", could_do: ["Buy pots"], clarity: 4, ease: 3, trust: 2, would_return: 3, intent: "maybe_later", task_outcome: "not_applicable", best: "Simple", worst: "Learn more did nothing", trust_reason: "No address", confusing_words: [], one_change: "Fix the button" } : script[Math.min(turn, script.length - 1)];
     return stream([{ type: "thinking", thinking: "", signature: `sig${turn}` }, { type: "tool_use", id: `tool_${turn}`, name: over ? "interview" : "act", input }], "tool_use");
