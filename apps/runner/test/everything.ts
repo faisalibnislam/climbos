@@ -93,7 +93,7 @@ await step("runs a quick check and gets a one-page answer", async () => {
   await owner.goto(`${base}/app`); await owner.getByRole("radio", { name: /Quick check/ }).click(); await field(owner, "Website").fill(`http://${practice}`);
   must(!(await owner.getByRole("combobox", { name: "Number of visitors" }).count()), "a quick check asks for a number of visitors");
   await button(owner, "Start quick check").click(); await owner.waitForURL(/\/app\/tests\//); await owner.getByText("Want the full picture?").waitFor({ timeout: 240_000 });
-  must(!(await owner.getByRole("tab", { name: "Findings" }).count()), "a quick check has the full report’s tabs"); await shot(owner, "quick");
+  must(!(await owner.getByRole("button", { name: "Findings" }).count()), "a quick check has the full report’s tabs"); await shot(owner, "quick");
 });
 await step("compares with a competitor", async () => {
   await owner.goto(`${base}/app`); await owner.getByRole("radio", { name: /Compare with a competitor/ }).click(); await field(owner, "Website").fill(`http://${practice}`);
@@ -101,6 +101,21 @@ await step("compares with a competitor", async () => {
   await owner.getByRole("combobox", { name: "Number of visitors" }).click(); await owner.getByRole("option", { name: "3", exact: true }).click();
   await button(owner, "Start both tests").click(); await owner.waitForURL(/\/app\/compare\//); await button(owner, "Export").waitFor({ timeout: 300_000 }); await shot(owner, "compare");
   must((await owner.locator("main").innerText()).includes(rival), "the competitor isn’t named");
+});
+await step("follows a problem: marked as fixed, open again, and retested", async () => {
+  await owner.goto(`${base}${report}?tab=findings`); await owner.getByText("Why it ranks here").first().waitFor(); await shot(owner, "findings");
+  await owner.goto(`${base}/app/problems`); await button(owner, "Mark as fixed").first().waitFor(); await shot(owner, "problems"); const open = await button(owner, "Mark as fixed").count();
+  await button(owner, "Mark as fixed").first().click(); await owner.waitForFunction((n) => Array.from(document.querySelectorAll("button")).filter((b) => b.textContent === "Mark as fixed").length === n - 1, open);
+  await owner.getByRole("button", { name: /^Fixed / }).click(); await owner.getByText(/^Marked as fixed on/).waitFor(); await button(owner, "Not fixed").click(); await owner.getByRole("button", { name: /^Open \(/ }).click();
+  await button(owner, "Retest").first().click(); await owner.getByText(/Estimated cost/).waitFor(); await shot(owner, "retest"); await button(owner, "Start retest").click(); await owner.waitForURL((u) => /\/app\/tests\//.test(u.pathname) && u.pathname !== report);
+  await button(owner, "Share").waitFor({ timeout: 240_000 }); await owner.getByText(/The problem is still there|No visitor saw the problem this time/).waitFor(); await shot(owner, "retested");
+});
+await step("tries a task with a goal, on a slow connection, and gets a report without a grade", async () => {
+  await owner.goto(`${base}/app`); await owner.getByRole("radio", { name: /Full test/ }).click(); await field(owner, "Website").fill(`http://${practice}`); await owner.getByRole("radio", { name: /task/i }).click(); await owner.getByRole("textbox", { name: "Task" }).fill("Find out how to get in touch");
+  await field(owner, "Page they reach").fill("/contact"); await owner.getByRole("combobox", { name: "Trial conditions" }).click(); await owner.getByRole("option", { name: "Slow connection" }).click(); await shot(owner, "new-goal");
+  await owner.getByRole("combobox", { name: "Who visits" }).click(); await owner.getByRole("option", { name: "Everyday people 2" }).click(); await owner.getByRole("combobox", { name: "Number of visitors" }).click(); await owner.getByRole("option", { name: "3", exact: true }).click();
+  await button(owner, "Start test").click(); await owner.waitForURL(/\/app\/tests\//); await button(owner, "Share").waitFor({ timeout: 240_000 }); await owner.getByText(/no grade/i).first().waitFor(); await owner.getByText("Found the right page").first().waitFor(); await shot(owner, "trial");
+  await owner.goto(`${base}/app/visitors?set=built-in-2`); await owner.getByText("How they differ").click(); await owner.getByText("Every trait has people at the low end").waitFor(); await shot(owner, "spread");
 });
 await step("asks a visitor a question", async () => {
   await owner.goto(`${base}${report}?tab=visitors`); await button(owner, "What would have made you buy?").first().click(); await owner.getByText("A delivery date. I couldn’t find one anywhere.").waitFor();
@@ -154,6 +169,8 @@ await step("makes an API key after confirming with a fresh code", async () => {
   const shown = owner.locator("input[value^='cos_live_']"); await shown.waitFor(); key = await shown.inputValue(); await button(owner, "Done").click();
   const r = await fetch(`${base}/api/v1/tests`, { headers: { authorization: `Bearer ${key}` } }), j = await r.json() as { data: { id: string; status: string }[] };
   must(r.ok && j.data.some((t) => report.endsWith(t.id) && t.status === "finished"), "the API doesn’t show the test");
+  const found = await (await fetch(`${base}/api/v1/problems?website=localtest.me`, { headers: { authorization: `Bearer ${key}` } })).json() as { data: { state: string; finding: string }[] };
+  must(found.data?.length > 0 && found.data.every((p) => p.state === "open" || p.state === "fixed"), `the API doesn’t show the problems: ${JSON.stringify(found).slice(0, 200)}`);
 });
 await step("invites a colleague, who signs up, joins and sees the report", async () => {
   await owner.goto(`${base}/app/settings/team`); await owner.getByRole("textbox", { name: "Email to invite" }).fill(b); await button(owner, "Invite").click(); await owner.getByText(/Invited as/).waitFor();

@@ -1,16 +1,19 @@
-import { everyVisit, newRun, personas, reportHtml, type Run, type Visit } from "@climbos/engine";
+import http from "node:http";
+import type { AddressInfo } from "node:net";
+import { chatTools, everyVisit, newRun, personas, reportHtml, type Run, type Visit } from "@climbos/engine";
 import { afterEach, beforeAll, afterAll, expect, test, describe } from "vitest";
 import { estimate, send, type Cloud, type Gateway } from "../src/gateway.ts";
 import { startProxy, type Proxy } from "../src/net.ts";
+import { Helper, reachFor, type Play, type Says } from "../src/mac.ts";
 import { pdf, serve } from "../src/server.ts";
 import { Worker } from "../src/worker.ts";
 import { fakeClaude, server, site } from "./site.ts";
 
 type Any = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 /** The parts of the cloud a runner sees, in memory. Money works as in apps/cloud. */
-async function fakeCloud(o: { balance?: number; limit?: number; visitors?: number; url: string }) {
+async function fakeCloud(o: { balance?: number; limit?: number; visitors?: number; model?: string; url: string }) {
   const people = personas.filter((p) => p.need === "none").slice(0, o.visitors ?? 1);
-  const run = newRun("0D9F2C4E-1111-4222-8333-000000000001", { url: o.url, mode: "blind", task: "", devices: "desktop", personas: people, signedIn: false, spendLimit: 5, visitorModel: "claude-opus-5-5", reportModel: "claude-opus-5-5", parallelVisitors: 2 });
+  const who = o.model ?? "claude-opus-5-5", run = newRun("0D9F2C4E-1111-4222-8333-000000000001", { url: o.url, mode: "blind", task: "", devices: "desktop", personas: people, signedIn: false, spendLimit: 5, visitorModel: who, reportModel: who, prepareModel: o.model, parallelVisitors: 2 });
   const files = await server(() => ({ type: "application/json", body: '{"storageId":"f1"}' }));
   const db = {
     body: JSON.stringify({ ...run, visits: [] }), visits: new Map<string, string>(), status: "queued", pause: null as string | null, lease: "", command: null as string | null, stage: "", score: null as number | null, done: 0, images: [] as string[],
@@ -91,8 +94,8 @@ describe("cloud tests", () => {
     expect(new Set(db.images)).toEqual(new Set(["home-desktop.jpg", "home-phone.jpg", ...[1, 2].flatMap((v) => [0, 1, 2, 3, 4].map((s) => `V0${v}-0${s}.jpg`))]));
     expect(web.to("/submitted")).toEqual([]);
     // The books: 12 visitor calls, the profile and the report, at cost plus half.
-    expect(claude.requests.length).toBe(14);
-    expect(db.charged).toBe(14 * (1000 * 4 + 100 * 20) * 1.5);
+    expect(claude.requests.length).toBe(15);
+    expect(db.charged).toBe(15 * (1000 * 4 + 100 * 20) * 1.5);
     expect([db.held, db.balance]).toEqual([0, 10_000_000 - db.charged]);
     expect(run.spent).toBeCloseTo(db.charged / 1e6);
     // Thinking goes back exactly as it came, and the conversation only grows.
@@ -140,7 +143,7 @@ describe("cloud tests", () => {
     await next.look();
     await next.idle();
     expect([db.status, db.done, db.leases]).toEqual(["finished", 2, 2]);
-    expect(claude.requests.length - before).toBe(7); // the second visitor again, and the report
+    expect(claude.requests.length - before).toBe(8); // the second visitor again, and the report
   });
 
   test("puts a long pause down", async () => {
@@ -203,5 +206,66 @@ describe("gateway", () => {
     const print = (secret: string) => fetch(`${base}/pdf`, { method: "POST", headers: { authorization: `Bearer ${secret}` }, body: "<h1>Hi</h1><script>document.body.remove()</script>" });
     expect((await print("wrong")).status).toBe(401);
     expect((await print("print")).headers.get("content-type")).toBe("application/pdf");
+  });
+});
+
+describe("tests on a Mac", () => {
+  /** climbos.app and the gateway, as the Mac helper reaches them. */
+  async function mac(o: Parameters<typeof setUp>[0] = {}) {
+    const { db, gateway, claude } = await setUp(o), secrets: string[] = [];
+    const site = http.createServer((req, res) => void (async () => {
+      const parts: Buffer[] = []; for await (const p of req) parts.push(p as Buffer);
+      secrets.push(String(req.headers.authorization ?? ""), String(req.headers.cookie ?? ""));
+      const { fn, args } = JSON.parse(Buffer.concat(parts).toString()) as { fn: string; args: unknown };
+      const answer = await (gateway.cloud as unknown as (f: string, a: unknown) => Promise<unknown>)(fn, args).then((value) => ({ value: value ?? null }), (e: { code: string; message: string }) => ({ error: { code: e.code, message: e.message } }));
+      res.writeHead("error" in answer ? 400 : 200, { "content-type": "application/json" }).end(JSON.stringify(answer));
+    })());
+    await new Promise<void>((go) => site.listen(0, "127.0.0.1", go));
+    const door = await serve(gateway, null, "", 0);
+    open.push(site, door);
+    const said: Says[] = [], helper = new Helper((s) => said.push(s), 20_000, 100), at = (s: http.Server) => `http://127.0.0.1:${(s.address() as AddressInfo).port}`;
+    const test = (await (gateway.cloud as unknown as (f: string, a: unknown) => Promise<unknown>)("runs.claim", {})) as Play["test"];
+    return { db, claude, helper, said, secrets, play: { do: "play", server: at(site), gateway: at(door), test } as Play };
+  }
+  test("plays a test with Claude, paid for by the test’s lease", async () => {
+    const m = await mac({ visitors: 1 });
+    await m.helper.tell(m.play);
+    await until(() => !m.helper.busy, 60);
+    expect(m.db.run().analysis!.findings).toHaveLength(1);
+    expect(m.db.charged).toBe(m.claude.requests.length * (1000 * 4 + 100 * 20) * 1.5);
+    expect(m.said.map((s) => s.event)).toEqual(["started", "ended"]);
+    expect(new Set(m.secrets)).toEqual(new Set([""])); // no sign-in ever reaches the helper
+  }, 90_000);
+  test("obeys a stop from the web, and takes one test at a time", async () => {
+    const m = await mac({ visitors: 1 });
+    await m.helper.tell(m.play);
+    await m.helper.tell(m.play);
+    expect(m.said.at(-1)).toMatchObject({ event: "refused" });
+  }, 60_000);
+  test("a chat app plays the visitors, and Claude isn’t asked", async () => {
+    const m = await mac({ visitors: 1, model: "chat/ChatGPT" });
+    await m.helper.tell(m.play);
+    /** The smallest answer a schema allows. */
+    const least = (s: Any): unknown => (s.enum ? s.enum[0] : s.type === "object" ? Object.fromEntries(Object.entries(s.properties as Any).map(([k, v]) => [k, least(v)])) : s.type === "array" ? [] : s.type === "integer" ? 1 : s.type === "boolean" ? true : "Fine");
+    let id = 0;
+    const tool = async (name: string, args: Any) => { const mine = ++id; await m.helper.tell({ do: "chat", id: mine, tool: name, arguments: args }); return (m.said.find((s) => s.event === "answer" && s.id === mine) as Extract<Says, { event: "answer" }>).result; };
+    let r = await tool("start_test", {}), steps = 0;
+    const wrong = await tool("act", { question: 99 });
+    expect([wrong.isError, (wrong.content[0] as { text: string }).text]).toEqual([true, expect.stringContaining("isn’t the open question")]);
+    for (; steps < 40; steps++) {
+      const text = (r.content[0] as { text: string }).text;
+      if (text.startsWith("THE TEST IS FINISHED")) break;
+      const question = Number(/question (\d+)/.exec(text)?.[1]), schema = /follows this schema:\n(.+)$/s.exec(text)?.[1];
+      if (schema) r = await tool("answer", { question, answer: least(JSON.parse(schema)) });
+      else if (text.includes("interview tool")) r = await tool("interview", { ...(least(chatTools.find((t) => t.name === "interview")!.inputSchema) as Any), question });
+      else r = await tool("act", { question, comment: "I have seen enough.", mood: "neutral", action: "leave", leave_reason: "satisfied" });
+      expect((r.content[0] as { text: string }).text.includes("climbOS had a problem")).toBe(false);
+    }
+    expect(steps).toBeLessThan(40);
+    await until(() => !m.helper.busy);
+    expect([m.db.run().status, m.claude.requests.length, m.db.charged]).toEqual(["finished", 0, 0]);
+  }, 90_000);
+  test("only a website on this network may use this network", async () => {
+    expect([await reachFor("http://localhost:3000"), await reachFor("http://192.168.1.4/x"), await reachFor("http://93.184.216.34/")]).toEqual([{ allowPrivate: true }, { allowPrivate: true }, { allowPrivate: false }]);
   });
 });

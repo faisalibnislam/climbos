@@ -49,7 +49,7 @@ export const get = internalQuery({
   args: { token: v.string(), team: teamArg, uuid: v.string(), since: v.optional(v.number()) },
   handler: async (ctx, args) => {
     const { run, user } = await find(ctx, args.token, args.team, args.uuid, "runs:read");
-    return { ...(await whole(ctx, run, args.since)), mine: Boolean(user && run.by === user._id) };
+    return { ...(await whole(ctx, run, args.since)), mine: Boolean(user && run.by === user._id), /** Something is playing it right now. */ held: Boolean(run.lease && (run.leaseUntil ?? 0) > Date.now()) };
   },
 });
 export async function whole(ctx: QueryCtx, run: Doc<"runs">, since = 0) {
@@ -85,7 +85,7 @@ type New = {
 /** Puts tests in line once the team's credit and limits have been checked: one, or a pair that starts together or not at all. */
 export async function startRuns(ctx: MutationCtx, team: Doc<"teams">, user: Id<"users"> | undefined, news: New[]) {
   for (const r of news) if (!UUID.test(r.uuid) || r.body.length > BODY || r.visitors < 1 || r.visitors > 50 || !r.host) fail("invalid", "That test can’t be read.");
-  if (news[0]!.place === "cloud") {
+  if (news[0]!.place === "cloud" || news[0]!.source !== "chat") {
     if (!team.customKey && team.balance - team.held <= 0) fail("credit", "This team is out of credit. Add a credit pack first.");
     const waiting = await ctx.db.query("runs").withIndex("by_team_status", (q) => q.eq("team", team._id).eq("place", "cloud").eq("status", "queued")).take(20);
     if (waiting.length + news.length > 20) fail("slow_down", "20 tests are waiting already. Let some finish first.");
@@ -93,14 +93,14 @@ export async function startRuns(ctx: MutationCtx, team: Doc<"teams">, user: Id<"
   }
   const now = Date.now(), ids: Id<"runs">[] = [];
   for (const { date, limit: most, signedIn, ...r } of news) ids.push(await ctx.db.insert("runs", {
-    ...r, team: team._id, by: user, host: r.host.slice(0, 253), status: r.place === "cloud" ? "queued" : "running", kind: r.kind === "quick" ? "quick" : undefined,
+    ...r, team: team._id, by: user, host: r.host.slice(0, 253), status: "queued", kind: r.kind === "quick" ? "quick" : undefined,
     signedIn: signedIn || undefined, done: 0, charged: 0, held: 0, limit: Math.min(500 * DOLLAR, Math.max(DOLLAR / 10, Math.round(most))), attempts: 0, date: Math.min(date, now), updatedAt: now,
   }));
   return (await ctx.db.get(ids[0]!))!;
 }
 
 /**
- * Starts a test. A cloud test waits for a runner; a Mac test is recorded here and run on the Mac.
+ * Starts a test. A cloud test waits for a runner; a Mac test waits for the Mac app of the person who started it.
  * The web server has checked `body` against the engine's format.
  */
 export const create = internalMutation({
@@ -154,12 +154,22 @@ export const file = internalMutation({
   },
 });
 
+/** Gives a Mac test to the Mac app of the person who started it: a new one, or one whose Mac went to sleep. */
+export const take = internalMutation({
+  args: { token: v.string(), team: teamArg, uuid: v.string() },
+  handler: async (ctx, args) => {
+    const { run, user } = await find(ctx, args.token, args.team, args.uuid, "runs:write"), now = Date.now();
+    if (run.place !== "mac" || !user?.staff || run.by !== user._id) fail("forbidden", "Only the person who started this test can play it on their Mac.");
+    if (!["queued", "running", "paused"].includes(run.status) || (run.lease && (run.leaseUntil ?? 0) > now)) fail("invalid", "This test isn’t waiting for a Mac.");
+    return await hand(ctx, run);
+  },
+});
+
 /** Pause, resume, finish now or stop. A runner picks it up at its next check; without one it takes effect here. */
 export const control = internalMutation({
   args: { token: v.string(), team: teamArg, uuid: v.string(), command, limit: v.optional(v.number()) },
   handler: async (ctx, args) => {
     const { run } = await find(ctx, args.token, args.team, args.uuid, "runs:write");
-    if (run.place !== "cloud") fail("invalid", "This test runs on a Mac. Control it there.");
     const change: Partial<Doc<"runs">> = { updatedAt: Date.now() };
     if (args.limit !== undefined) change.limit = Math.min(500 * DOLLAR, Math.max(run.charged, Math.round(args.limit)));
     const live = run.lease && (run.leaseUntil ?? 0) > Date.now();
@@ -196,18 +206,10 @@ export const eraseDeleted = internalMutation({
   },
 });
 
-// Writing a test's progress: the Mac app for its own tests, a runner for tests in the cloud.
+// Writing a test's progress. Whoever holds the lease plays the test: a runner in the cloud, or the Mac app.
 
-const progress = {
-  uuid: v.string(),
-  by: v.union(v.object({ token: v.string(), team: v.id("teams") }), v.object({ lease: v.string() })),
-};
-async function writer(ctx: MutationCtx, args: { uuid: string; by: { token: string; team: Id<"teams"> } | { lease: string } }) {
-  if ("token" in args.by) {
-    const { run, user } = await find(ctx, args.by.token, args.by.team, args.uuid, "runs:write");
-    if (run.place !== "mac" || run.by !== user?._id) fail("forbidden", "Only the Mac that started this test can change it.");
-    return run;
-  }
+const progress = { uuid: v.string(), by: v.object({ lease: v.string() }) };
+async function writer(ctx: MutationCtx, args: { uuid: string; by: { lease: string } }) {
   const run = await ctx.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", args.uuid)).unique();
   if (!run || run.lease !== args.by.lease) fail("lost_lease", "Another runner has this test.");
   return run;
@@ -217,8 +219,6 @@ export const save = internalMutation({
   args: {
     ...progress,
     body: v.optional(v.string()), status: v.optional(runStatus), stage: v.optional(v.string()), pause: v.optional(v.union(pauseReason, v.null())),
-    /** Raised on the Mac that plays the test. Cloud tests are raised with `control`. */
-    limit: v.optional(v.number()),
     done: v.optional(v.number()), score: v.optional(v.number()), headline: v.optional(v.string()),
     visits: v.array(v.object({ visit: v.string(), body: v.string() })),
   },
@@ -235,7 +235,6 @@ export const save = internalMutation({
     if (args.body !== undefined) change.body = args.body;
     if (args.stage !== undefined) change.stage = args.stage.slice(0, 200);
     if (args.pause !== undefined) change.pause = args.pause ?? undefined;
-    if (args.limit !== undefined && "token" in args.by) change.limit = Math.min(500 * DOLLAR, Math.max(run.charged, Math.round(args.limit)));
     if (args.done !== undefined) change.done = args.done;
     if (args.score !== undefined) change.score = args.score;
     if (args.headline !== undefined) change.headline = args.headline.slice(0, 300);
@@ -271,6 +270,13 @@ export const addImage = internalMutation({
 
 // Runners
 
+async function hand(ctx: MutationCtx, run: Doc<"runs">, situations: Record<string, string> | null = null) {
+  const lease = randomToken(16), now = Date.now();
+  await ctx.db.patch(run._id, { status: "running", lease, leaseUntil: now + LEASE, attempts: run.attempts + 1, updatedAt: now });
+  // What a person signed in to on their Mac stays there, so a Mac test gets nothing from here.
+  return { lease, ...(await whole(ctx, run)), command: run.command ?? null, previous: await previousReport(ctx, run), signIn: run.place === "cloud" ? await signIns.open(ctx, run) : null, situations };
+}
+
 /** Hands the oldest waiting test to a runner, or one whose runner went silent. */
 export const claim = internalMutation({
   args: {},
@@ -290,10 +296,7 @@ export const claim = internalMutation({
       if (run.status === "queued" && busy.filter((b) => b.team === run.team).length >= AT_ONCE) continue;
       const situations = run.side === 1 ? await reasons(ctx, run) : null;
       if (situations === "wait") continue;
-      const lease = randomToken(16);
-      await ctx.db.patch(run._id, { status: "running", lease, leaseUntil: now + LEASE, attempts: run.attempts + 1, updatedAt: now });
-      const previous = await previousReport(ctx, run);
-      return { lease, ...(await whole(ctx, run)), command: run.command ?? null, previous, signIn: await signIns.open(ctx, run), situations };
+      return await hand(ctx, run, situations);
     }
     return null;
   },
@@ -340,6 +343,14 @@ export const letGo = internalMutation({
     await ctx.db.patch(run._id, { lease: undefined, leaseUntil: undefined, status: args.paused ? "paused" : "queued", attempts: Math.max(0, run.attempts - 1), updatedAt: Date.now() });
   },
 });
+
+/** A Mac that went to sleep or broke off never said so. Its test waits for that Mac for a day, then counts as stopped. */
+export async function dropLostMacs(ctx: MutationCtx) {
+  const before = Date.now() - DAY;
+  for (const status of ["running", "queued"] as const) for (const run of await ctx.db.query("runs").withIndex("by_status", (q) => q.eq("place", "mac").eq("status", status)).take(200)) {
+    if (run.updatedAt < before && (run.leaseUntil ?? 0) < before) await ctx.db.patch(run._id, { status: run.done ? "interrupted" : "failed", lease: undefined, leaseUntil: undefined, updatedAt: Date.now() });
+  }
+}
 
 // Visitor sets
 

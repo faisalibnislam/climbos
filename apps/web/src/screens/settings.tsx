@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { ModelUse } from "@climbos/engine";
 import { call, Problem, refresh, useAct, useData, type Answer } from "@/lib/call";
 import { day, DOLLAR, money, plural, when } from "@/lib/format";
+import { askMac, useMac, useMacSignIns } from "@/lib/mac";
 import { Button, Card, Check, Confirm, Copy, cx, Field, Icon, type IconName, Menu, Notice, NumberField, Pad, PageHeader, Row, Scroll, Select, Sheet, Switch, Tag, TextArea, textLink, Waiting } from "@/ui/kit";
 import { manages, type Role, useApp } from "./app";
 import { ModelJobs, ModelPrices } from "./models";
@@ -194,6 +195,7 @@ function Testing({ t }: { t: Team }) {
       </fieldset>
       {t.models && <TeamModels t={t} can={can} />}
       <SavedSignIns />
+      <MacSignIns />
     </>
   );
 }
@@ -206,6 +208,29 @@ function TeamModels({ t, can }: { t: Team; can: boolean }) {
       <ModelJobs use={t.use} disabled={!can || busy} onChange={change} note={t.ownModels ? <>Your team’s own choice. {can && <button type="button" className={textLink} disabled={busy} onClick={() => change(null)}>Use climbOS’s choice</button>}</> : "climbOS’s choice. Change one to make your own."} share={t.customKey.tail ? 1 : 1.5} visitors={t.defaults.visitorCount} />
       <ModelPrices />
     </>
+  );
+}
+/** Only in the Mac app: ChatGPT or Claude Desktop on this Mac plays the visitors on the person's own plan. */
+function MacChat() {
+  const mac = useMac(), [helper, setHelper] = useState("");
+  useEffect(() => { if (mac) void askMac("info", {}).then((i) => setHelper(i.chatHelper), () => {}); }, [mac]);
+  if (!helper) return null;
+  const config = JSON.stringify({ mcpServers: { climbos: { command: helper } } }, null, 2);
+  return (
+    <Card title="ChatGPT and Claude Desktop on this Mac" note="The chat app plays the visitors itself, on its own plan and one at a time, so a test uses no credit. Up to 10 visitors, never signed in to the website.">
+      <Row title="For Claude Desktop" note="Paste this into its configuration file, under Settings, Developer."><Copy text={config} label="Copy configuration" /></Row>
+      <Row title="For ChatGPT" note="Add a local MCP server with this command."><Copy text={helper} label="Copy command" /></Row>
+    </Card>
+  );
+}
+function MacSignIns() {
+  const { hosts, again } = useMacSignIns(), { busy, error, act } = useAct();
+  if (!hosts?.length) return null;
+  return (
+    <Card title="Sign-ins on this Mac" note="Kept in this Mac’s keychain and used only for tests that run here.">
+      {error && <Pad><Notice text={error} /></Pad>}
+      {hosts.map((host) => <Row key={host} title={host}><Button disabled={busy} onClick={() => void act(async () => { await askMac("removeSignIn", { host }); again(); })}>Remove</Button></Row>)}
+    </Card>
   );
 }
 function SavedSignIns() {
@@ -322,6 +347,7 @@ function Connections({ t }: { t: Team }) {
     <>
       {error && <Notice text={error} />}
       <Card title="Claude, ChatGPT and other chat apps" note="Add this as a connector in your chat app and sign in. It can then start tests with the team’s credit and read reports."><Row title={<span className="font-mono">{site}/api/mcp</span>}><Copy text={`${site}/api/mcp`} label="Copy address" /></Row></Card>
+      <MacChat />
       {t.fixes && <Trackers t={t} can={can} />}
       {!can ? <OnlyAdmins what="API keys and webhooks" /> : <>
         {k && k.apps.length > 0 && <Card title="Connected apps">{k.apps.map((a) => <Row key={a.family} title={a.name} note={`Connected by ${a.person}, ${day(a.at)}`}><Button disabled={busy} onClick={() => void act(async () => { await call("keys.disconnect", { team, family: a.family }); refresh("keys.list"); })}>Disconnect</Button></Row>)}</Card>}

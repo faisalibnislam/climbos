@@ -6,7 +6,7 @@ import { CannotOpen, CloudBrowser, launch } from "./browser.ts";
 import { send, type Cloud, type Gateway } from "./gateway.ts";
 import type { Proxy, Reach } from "./net.ts";
 
-type Claimed = NonNullable<Awaited<ReturnType<typeof claim>>>;
+export type Claimed = NonNullable<Awaited<ReturnType<typeof claim>>>;
 const claim = (c: Cloud) => c("runs.claim", {});
 const DOLLAR = 1_000_000, words: Record<Progress["stage"], string> = { checking: "Checking the site", understanding: "Reading the site", visiting: "Visitors are browsing", writing: "Writing the report" };
 
@@ -21,7 +21,7 @@ async function steady<T>(work: () => Promise<T>): Promise<T> {
 export class Worker {
   private playing = new Map<string, { engine: RunEngine; lease: string; done: Promise<void> }>();
   private stopping = false;
-  constructor(private o: { cloud: Cloud; gateway: Gateway; proxy: Proxy; reach?: Reach; atOnce: number; parallel: number; pauseLimit?: number; beat?: number }) {}
+  constructor(private o: { cloud: Cloud; /** Pays for and sends requests to Claude. The Mac app gives a brain with each test instead. */ gateway?: Gateway; proxy: Proxy; reach?: Reach; atOnce: number; parallel: number; pauseLimit?: number; beat?: number }) {}
 
   get busy() { return this.playing.size; }
   /** Takes tests while there is room. Returns how many it took. */
@@ -31,7 +31,7 @@ export class Worker {
       const next = await claim(this.o.cloud);
       if (!next) break;
       taken++;
-      this.start(next);
+      void this.play(next);
     }
     return taken;
   }
@@ -47,7 +47,8 @@ export class Worker {
     }));
   }
 
-  private start(c: Claimed) {
+  /** Plays one test to its end. `other` answers for the visitors and the analyst instead of the gateway. */
+  play(c: Claimed, other?: Brain): Promise<void> {
     const { cloud, gateway, proxy, reach, parallel } = this.o, by = { lease: c.lease }, uuid = c.uuid;
     let browser: ReturnType<typeof launch> | null = null;
     const engineOf = () => (browser ??= launch(proxy));
@@ -56,9 +57,9 @@ export class Worker {
     if (c.situations) run.setup = { ...run.setup, situations: c.situations };
     run.setup.parallelVisitors = Math.min(run.setup.parallelVisitors, parallel);
 
-    const brain: Brain = {
+    const brain: Brain = other ?? {
       send: async (r, signal) => {
-        const { reader, charge } = await send(gateway, r, by, uuid, signal);
+        const { reader, charge } = await send(gateway!, r, by, uuid, signal);
         return { ...reader.reply, ...(charge ? { cost: charge.charged / DOLLAR } : {}) };
       },
     };
@@ -132,5 +133,8 @@ export class Worker {
       await browser?.then((b) => b.close()).catch(() => {});
     });
     this.playing.set(uuid, { engine, lease: c.lease, done });
+    return done;
   }
+  /** The engine of a test being played here. */
+  engine = (uuid: string) => this.playing.get(uuid)?.engine ?? null;
 }

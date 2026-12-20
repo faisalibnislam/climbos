@@ -121,6 +121,6 @@ test("checks a site", async () => {
   expect(audit.checks.find((c) => c.id === "broken")!.examples).toEqual([`404: ${web.base}/missing`]);
   expect(result.fcp).not.toBe("notChecked");
   expect(homePhone.length).toBeGreaterThan(1000);
-  expect(steps.at(-1)).toBe("Testing links");
+  expect(steps.at(-1)).toBe("Checking forms, cookies and the keyboard");
   await expect(auditor(engine, proxy, { allowPrivate: true })(`${web.base}/missing`, () => {}, new AbortController().signal)).rejects.toThrow("error 404");
 });

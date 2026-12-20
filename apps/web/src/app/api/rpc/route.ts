@@ -10,12 +10,11 @@ const STATUS: Record<string, number> = { signed_out: 401, second_step: 401, forb
 const answer = (body: unknown, status = 200) => Response.json(body, { status, headers: { "cache-control": "no-store" } });
 
 export async function POST(request: Request) {
-  // A program sends its token itself. A browser's cookie counts only for this site's own pages.
-  const bearer = /^Bearer (.+)$/.exec(request.headers.get("authorization") ?? "")?.[1], mac = request.headers.get("x-climbos-client") === "mac";
-  if (!mac && !sameOrigin(request)) return answer({ error: { code: "forbidden", message: "That request came from another site." } }, 403);
+  // The cookie counts only for this site's own pages.
+  if (!sameOrigin(request)) return answer({ error: { code: "forbidden", message: "That request came from another site." } }, 403);
   try {
     const { fn, args } = (await request.json()) as { fn: string; args?: Record<string, unknown> };
-    return answer({ value: (await perform({ token: mac ? (bearer ?? null) : await token(), request, mac }, String(fn), args ?? {})) ?? null });
+    return answer({ value: (await perform({ token: await token(), request }, String(fn), args ?? {})) ?? null });
   } catch (e) {
     if (e instanceof CloudError) return answer({ error: { code: e.code, message: e.message } }, STATUS[e.code] ?? 400);
     if (e instanceof ZodError) return answer({ error: { code: "invalid", message: readable(e) } }, 400);

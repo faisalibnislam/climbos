@@ -1,4 +1,4 @@
-// Everything a signed-in browser or the Mac app may ask for. `direct` goes straight to the backend, which checks who is asking.
+// Everything a signed-in browser may ask for. The Mac app shows the same pages, so it asks in the same way. `direct` goes straight to the backend, which checks who is asking.
 // `custom` needs work here first: a cookie, a check, a picture or another service.
 import "server-only";
 import { createHmac } from "node:crypto";
@@ -10,7 +10,7 @@ import { z } from "zod";
 import { cloud, CloudError, env, site } from "./cloud";
 import { answerOf, translateAll, writePeople } from "./people";
 import { textsOf } from "./report";
-import { deviceName, forget, ipOf, keep } from "./session";
+import { deviceName, forget, ipOf, isMacApp, keep } from "./session";
 import { assemble, people, prepare, retest, startTest, type StartInput } from "./tests";
 import { type Act, actIn, closeWindow, keepWindow, lookAt, openWindow } from "./window";
 
@@ -26,7 +26,7 @@ export const direct = [
 ] as const;
 export type Direct = (typeof direct)[number];
 
-type Ask = { token: string | null; request: Request; /** The Mac app keeps its own token; a browser gets a cookie. */ mac: boolean };
+type Ask = { token: string | null; request: Request };
 const signedIn = (a: Ask): string => a.token ?? (() => { throw new CloudError("signed_out", "Sign in to continue."); })();
 type Team = Args<"web", "teams.get">["team"];
 
@@ -47,24 +47,24 @@ async function serveDomain(host: string) {
 
 export const custom = {
   "auth.start": async (a: Ask, p: { email: string }) => { await cloud("auth.start", { email: String(p.email), ip: ipOf(a.request.headers) }); },
-  "auth.checkEmail": async (a: Ask, p: { email: string; code: string; device?: string }) => {
-    const r = await cloud("auth.checkEmail", {
-      email: String(p.email), code: String(p.code), ip: ipOf(a.request.headers), client: a.mac ? "mac" : "web", device: a.mac ? String(p.device ?? "Mac") : deviceName(a.request.headers.get("user-agent") ?? ""),
+  "auth.checkEmail": async (a: Ask, p: { email: string; code: string }) => {
+    const mac = isMacApp(a.request.headers), r = await cloud("auth.checkEmail", {
+      email: String(p.email), code: String(p.code), ip: ipOf(a.request.headers), client: mac ? "mac" : "web", device: deviceName(a.request.headers.get("user-agent") ?? ""),
     });
     if (!r.ok) return r;
-    if (a.mac) return { ok: true as const, stage: r.stage, token: r.token };
-    await keep(r.token);
+    await keep(r.token, mac ? 180 : 30);
     return { ok: true as const, stage: r.stage };
   },
   "auth.signOut": async (a: Ask, _: object) => {
     if (a.token) await cloud("auth.signOut", { token: a.token });
-    if (!a.mac) await forget();
+    await forget();
   },
-  "auth.deleteAccount": async (a: Ask, _: object) => { await cloud("auth.deleteAccount", { token: signedIn(a) }); if (!a.mac) await forget(); },
+  "auth.deleteAccount": async (a: Ask, _: object) => { await cloud("auth.deleteAccount", { token: signedIn(a) }); await forget(); },
 
-  "tests.start": async (a: Ask, p: StartInput & { team: Team; signedIn?: boolean }) => {
+  "tests.start": async (a: Ask, p: StartInput & { team: Team; signedIn?: boolean; /** "mac" plays it in the Mac app, with `chat` by a chat app on that Mac. The backend lets only staff do that. */ place?: "cloud" | "mac"; chat?: string }) => {
     const token = signedIn(a), start = await cloud("teams.get", { token, team: p.team });
-    return await startTest({ token, team: p.team, source: "web", signedIn: p.signedIn === true }, p, start);
+    const mac = p.place === "mac", chat = mac && p.chat ? String(p.chat).slice(0, 40) : undefined;
+    return await startTest({ token, team: p.team, source: chat ? "chat" : mac ? "mac" : "web", place: mac ? "mac" : "cloud", chat, signedIn: p.signedIn === true }, p, start);
   },
   /** The same choices as a test, started by the clock or by an update. */
   "schedules.create": async (a: Ask, p: StartInput & { team: Team; signedIn?: boolean; every: "week" | "month" | "update"; firstAt: number; drop: number }) => {
@@ -101,23 +101,8 @@ export const custom = {
   "window.look": async (a: Ask, p: { id: string; seen: string }) => await lookAt(signedIn(a), String(p.id), String(p.seen)),
   "window.close": async (a: Ask, p: { id: string }) => await closeWindow(signedIn(a), String(p.id)),
   "window.keep": async (a: Ask, p: { team: Team; id: string; url: string }) => await keepWindow(signedIn(a), p.team, String(p.id), String(p.url)),
-  /** Where the Mac app sends its requests to Claude. */
-  "gateway.address": async (a: Ask, _: object) => { signedIn(a); return env("RUNNER_URL"); },
-  /** A test the Mac app is about to play itself. */
-  "tests.record": async (a: Ask, p: { team: Team; body: string; limit: number; source: "mac" | "chat" }) => {
-    const run = JSON.parse(String(p.body)) as Run, url = new URL(run.setup.url);
-    const ok = people.safeParse(run.setup.personas);
-    if (!a.mac || !ok.success) throw new CloudError("invalid", "That test can’t be read.");
-    return await cloud("runs.create", {
-      token: signedIn(a), team: p.team, uuid: run.id.toLowerCase(), body: p.body, host: url.hostname.replace(/^www\./, ""), visitors: ok.data.length,
-      limit: Number(p.limit), date: Date.parse(run.date), source: p.source === "chat" ? "chat" : "mac", place: "mac",
-    });
-  },
-
-  // The Mac app's progress on a test it plays. The backend checks that this person's Mac started it.
-  "runs.save": async (a: Ask, { team, ...p }: { team: Team } & Omit<Args<"web", "runs.save">, "by">) => await cloud("runs.save", { ...p, by: { token: signedIn(a), team } }),
-  "runs.uploadUrl": async (a: Ask, { team, uuid }: { team: Team; uuid: string }) => await cloud("runs.uploadUrl", { uuid, by: { token: signedIn(a), team } }),
-  "runs.addImage": async (a: Ask, { team, ...p }: { team: Team } & Omit<Args<"web", "runs.addImage">, "by">) => await cloud("runs.addImage", { ...p, by: { token: signedIn(a), team } }),
+  /** Hands a test to the Mac app, with the address it sends requests to Claude. From here on the test's lease is all it needs. */
+  "runs.take": async (a: Ask, p: { team: Team; uuid: string }) => ({ test: await cloud("runs.take", { token: signedIn(a), team: p.team, uuid: String(p.uuid) }), gateway: env("RUNNER_URL") }),
 
   "people.write": async (a: Ask, p: { team: Team; audience: string; count: number }) => {
     const token = signedIn(a), audience = z.string().trim().min(1).max(2000).parse(p.audience), count = z.number().int().min(1).max(25).parse(p.count);

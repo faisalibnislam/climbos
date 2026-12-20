@@ -8,9 +8,11 @@ import { letter } from "@climbos/engine";
 import { pairName } from "./pair";
 import { call, Problem, proof, refresh, useAct, useData } from "@/lib/call";
 import { day, initials, money } from "@/lib/format";
+import { onCommand, startForChat, useMac } from "@/lib/mac";
 import { Button, cx, Field, Grade, Icon, IconButton, Menu, Notice, Search, Select, Sheet, textLink, type IconName } from "@/ui/kit";
 import { Logo } from "@/ui/logo";
 import { AppContext, type App, type Me, type TeamId, useApp } from "./app";
+import { useSets } from "./sets";
 import { CodeField } from "./sign-in";
 
 function NavRow({ href, icon, title, active }: { href: string; icon: IconName; title: string; active: boolean }) {
@@ -31,8 +33,8 @@ function Sidebar() {
   const here = me.teams.find((t) => t.id === team)!;
   return (
     <div className="flex h-full flex-col gap-3 px-3 pb-3">
-      <div className="px-2.5 pb-1 pt-5"><Logo size={18} /></div>
-      <div ref={field}><Search value={find} onChange={setFind} placeholder="Find a report" /></div>
+      <div className="px-2.5 pb-1 pt-5 in-data-mac:pt-11"><Logo size={18} /></div>
+      <div ref={field} data-find><Search value={find} onChange={setFind} placeholder="Find a report" /></div>
       <nav className="flex flex-col gap-0.5">
         <NavRow href="/app" icon="plus" title="New test" active={path === "/app"} />
         <NavRow href="/app/visitors" icon="users" title="Visitors" active={path === "/app/visitors"} />
@@ -109,9 +111,28 @@ function Invites() {
   return <div className="flex flex-wrap items-center gap-3 border-b border-line-2 bg-lime-soft px-gutter py-2.5"><p className="min-w-0 flex-1">{error ?? <>You’re invited to <b className="font-semibold">{i.team}</b> as {i.role === "admin" ? "an admin" : "a member"}.</>}</p><Button size="small" disabled={busy} onClick={() => void answer(false)}>Decline</Button><Button size="small" kind="primary" disabled={busy} onClick={() => void answer(true)}>Join</Button></div>;
 }
 
+/** What only the Mac app needs: its menus, and room for its window buttons. */
+function MacApp() {
+  const { team } = useApp(), router = useRouter(), { sets } = useSets(), now = useRef({ team, sets });
+  useEffect(() => { now.current = { team, sets }; }, [team, sets]);
+  useEffect(() => {
+    document.documentElement.dataset.mac = "";
+    (window as unknown as { climbOS: object }).climbOS = { startForChat: async (app: string, args: object) => { const r = await startForChat(now.current.team, now.current.sets, app, args); if ("uuid" in r) { refresh("runs.list"); router.push(`/app/tests/${r.uuid}`); } return r; }, open: (path: string) => router.push(path) };
+    return onCommand((c) => {
+      const press = document.querySelector<HTMLButtonElement>(`[data-command="${c}"]`);
+      if (c === "new") router.push("/app");
+      else if (c === "settings") router.push("/app/settings/account");
+      else if (c === "find") document.querySelector<HTMLInputElement>("[data-find] input")?.focus();
+      else if (press) press.click();
+      else if (/^\/app\/tests\//.test(location.pathname) && c !== "export" && c !== "again") history.replaceState(null, "", `${location.pathname}${c === "overview" ? "" : `?tab=${c}`}`);
+    });
+  }, [router]);
+  return null;
+}
+
 export function Shell({ first, children }: { first: Me; children: ReactNode }) {
   const { data } = useData("auth.me", {}, 60_000), me = data?.stage === "full" ? data : first;
-  const [chosen, setChosen] = useState<TeamId | null>(first.team), [menu, setMenu] = useState(false), path = usePathname(), router = useRouter();
+  const [chosen, setChosen] = useState<TeamId | null>(first.team), [menu, setMenu] = useState(false), path = usePathname(), router = useRouter(), mac = useMac();
   const team = me.teams.find((t) => t.id === chosen) ?? me.teams[0];
   useEffect(() => { void call("auth.seen", {}).catch(() => {}); }, []);
   useEffect(() => setMenu(false), [path]);
@@ -131,6 +152,7 @@ export function Shell({ first, children }: { first: Me; children: ReactNode }) {
       </div>
       <Dialog.Root open={menu} onOpenChange={setMenu}><Dialog.Portal><Dialog.Backdrop className="fixed inset-0 z-30 bg-scrim" /><Dialog.Popup aria-label="Menu" className="fixed inset-y-0 left-0 z-30 w-68 bg-shell shadow-lg outline-none"><Sidebar /></Dialog.Popup></Dialog.Portal></Dialog.Root>
       <Proof />
+      {mac && <MacApp />}
     </Tooltip.Provider></AppContext>
   );
 }

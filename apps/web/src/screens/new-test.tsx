@@ -5,6 +5,7 @@ import { useState } from "react";
 import { conditions, estimate, hostOf, quickPeople, ids, isPrivate, model, title, webAddress, type Condition, type Devices, type Mode } from "@climbos/engine";
 import { call, refresh, useAct, useData } from "@/lib/call";
 import { about, DOLLAR, money } from "@/lib/format";
+import { askMac, playHere, useMac, useMacSignIns } from "@/lib/mac";
 import { Button, Card, Field, NumberField, Pad, PageHeader, Radios, Row, Scroll, Select, Switch, TextArea, textLink, Notice } from "@/ui/kit";
 import { draft, type Draft, EVERYDAY, type Kind, type Repeat, useApp } from "./app";
 import { REPEATS } from "./schedules";
@@ -38,15 +39,16 @@ export function NewTest() {
   const quick = d.kind === "quick", two = d.kind === "competitor" || d.kind === "versions", repeat = two ? "once" : d.repeat, scheduled = repeat !== "once", usual = t ? t.defaults.spendLimit / DOLLAR : 20;
   const count = quick ? quickPeople(people.people).length : Math.min(d.count ?? t?.defaults.visitorCount ?? 10, most), limit = d.limit ?? (quick ? Math.min(usual, 4) : usual);
   const cost = t ? estimate(t.use, count) * (own ? 1 : 1.5) * (two ? 2 : 1) : null, second = two ? webAddress(d.other) : null;
-  const url = webAddress(d.address), local = url !== null && isPrivate(url), broke = credit !== undefined && !own && credit.balance <= 0;
-  const host = url ? hostOf(url) : "", { data: kept } = useData("signIns.list", { team }), saved = Boolean(kept?.some((k) => k.host === host)), needs = !two && d.signedIn && !saved, held = !url || local || needs || (two && (!second || isPrivate(second) || second === url)) || (d.mode === "task" && !d.task.trim()), [signing, setSigning] = useState(false);
+  const url = webAddress(d.address), mac = useMac(), here = mac && !two && !scheduled && d.place === "mac", macSignIns = useMacSignIns(), local = url !== null && isPrivate(url) && !here, broke = credit !== undefined && !own && credit.balance <= 0;
+  const host = url ? hostOf(url) : "", { data: kept } = useData("signIns.list", { team }), saved = here ? Boolean(macSignIns.hosts?.includes(host)) : Boolean(kept?.some((k) => k.host === host)), needs = !two && d.signedIn && !saved, held = !url || local || needs || (two && (!second || isPrivate(second) || second === url)) || (d.mode === "task" && !d.task.trim()), [signing, setSigning] = useState(false);
   const start = () => act(async () => {
     const test = { team, url: d.address, mode: d.mode, task: d.task, devices: d.devices, set: people.id, count, spendLimit: limit, signedIn: !two && d.signedIn, quick: quick || undefined, ownLanguage: d.ownLanguage || undefined, folder: folders?.some((f) => f.id === d.folder) ? d.folder : undefined,
       goal: d.mode === "task" && (d.goalPage.trim() || d.goalText.trim()) ? { page: d.goalPage.trim() || undefined, text: d.goalText.trim() || undefined } : undefined, condition: d.kind === "full" && !scheduled ? d.condition || undefined : undefined };
     const run = scheduled ? await call("schedules.create", { ...test, every: repeat, firstAt: repeat === "update" ? 0 : firstTime(repeat, d.day, d.hour), drop: d.drop }).then(() => null)
-      : await call("tests.start", { ...test, other: two ? { url: d.other, relation: d.kind as "competitor" | "versions" } : undefined });
+      : await call("tests.start", { ...test, place: here ? "mac" : undefined, other: two ? { url: d.other, relation: d.kind as "competitor" | "versions" } : undefined });
     draft.now = { ...draft.now, address: "", other: "", task: "", repeat: "once" };
     refresh("runs.list", "schedules.list");
+    if (run && here) await playHere(team, run.uuid).catch((e: unknown) => { router.push(`/app/tests/${run.uuid}`); throw e; });
     router.push(!run ? "/app/schedules" : run.pair ? `/app/compare/${run.pair}` : `/app/tests/${run.uuid}`);
   });
   return (
@@ -62,7 +64,7 @@ export function NewTest() {
           <section className="flex flex-col gap-2">
             <h2 className="text-section-title">{d.kind === "competitor" ? "Your website" : d.kind === "versions" ? "Version A" : "Website"}</h2>
             <Field focus={!d.address} label="Website" inputMode="url" placeholder="example.com" height="h-10" value={d.address} onChange={(address) => set({ address })} autoCapitalize="none" spellCheck={false} />
-            {local ? <p className="text-meta text-amber">That address is only reachable from your own computer or network. climbOS can only test websites that are open to the internet.</p> : <p className="text-meta text-fg-2">Test websites that are yours or that you have permission to test.</p>}
+            {local ? <p className="text-meta text-amber">That address is only reachable from your own computer or network. {mac && !two && !scheduled ? "To test it, choose This Mac under When and where." : "climbOS can only test websites that are open to the internet."}</p> : <p className="text-meta text-fg-2">Test websites that are yours or that you have permission to test.</p>}
           </section>
           {two && <section className="flex flex-col gap-2">
             <h2 className="text-section-title">{d.kind === "competitor" ? "Competitor" : "Version B"}</h2>
@@ -87,10 +89,11 @@ export function NewTest() {
           </Card>
           {!two && <Card note={d.signedIn && "Use a test account if you can. Visitors act inside this account, and what it shows goes to Anthropic in screenshots. climbOS stops buttons and requests that would change the account, but a website can work in ways it doesn’t recognize."}>
             <Row title="Visit while signed in"><Switch label="Visit while signed in" on={d.signedIn} onChange={(signedIn) => set({ signedIn })} /></Row>
-            {d.signedIn && (url && !local ? <Row title={host}><span className="text-fg-2">{saved ? "Sign-in saved" : "Not signed in"}</span><Button onClick={() => setSigning(true)}>{saved ? "Sign in again…" : "Sign in…"}</Button></Row> : <Row title={<span className="text-fg-2">Enter the website first.</span>} />)}
+            {d.signedIn && (url && !local ? <Row title={host}><span className="text-fg-2">{saved ? "Sign-in saved" : "Not signed in"}</span><Button disabled={busy} onClick={() => (here ? void act(async () => { if (await askMac("signIn", { url: url!, host })) macSignIns.again(); }) : setSigning(true))}>{saved ? "Sign in again…" : "Sign in…"}</Button></Row> : <Row title={<span className="text-fg-2">Enter the website first.</span>} />)}
           </Card>}
-          {(!two || Boolean(folders?.length)) && <Card title="When and where" note={repeat === "update" ? "climbOS looks at the page once a day. On the Schedules page you get an address your host can call after each update." : undefined}>
+          {(!two || Boolean(folders?.length)) && <Card title="When and where" note={here ? "This Mac can also reach websites that run on it or on your network. Keep it awake until the test is done." : repeat === "update" ? "climbOS looks at the page once a day. On the Schedules page you get an address your host can call after each update." : undefined}>
             {!two && <Row title="Repeat"><Select label="Repeat" value={repeat} options={["once", "week", "month", "update"] as Repeat[]} title={(r) => (r === "once" ? "Only once" : REPEATS[r])} onChange={(r) => set({ repeat: r, day: 1 })} /></Row>}
+            {mac && !two && !scheduled && <Row title="Runs on"><Select label="Runs on" value={d.place} options={["cloud", "mac"] as const} title={(p) => (p === "mac" ? "This Mac" : "climbOS servers")} onChange={(place) => set({ place })} /></Row>}
             {(repeat === "week" || repeat === "month") && <Row title="On" note={`First test ${new Intl.DateTimeFormat(undefined, { dateStyle: "full", timeStyle: "short" }).format(firstTime(repeat, d.day, d.hour))}`}>
               <Select label="Day" value={d.day} options={repeat === "week" ? [1, 2, 3, 4, 5, 6, 0] : Array.from({ length: 31 }, (_, n) => n + 1)} title={(n) => (repeat === "week" ? DAYS[n]! : `Day ${n}`)} onChange={(day) => set({ day })} /><Select label="Hour" value={d.hour} options={Array.from({ length: 24 }, (_, n) => n)} title={hourName} onChange={(hour) => set({ hour })} />
             </Row>}

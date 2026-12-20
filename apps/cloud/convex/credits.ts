@@ -53,7 +53,7 @@ const usage = v.object({ input: v.number(), output: v.number(), cacheRead: v.num
  */
 export const reserve = internalMutation({
   args: {
-    /** A person or program, from the Mac; or the lease of a run in the cloud. */
+    /** A person or program, for what isn’t a test; or the lease of a test. */
     by: v.union(v.object({ token: v.string(), team: v.id("teams") }), v.object({ lease: v.string() })),
     run: v.union(v.string(), v.null()), ref: v.string(), model: v.string(), estimate: v.number(),
     /** The report may go past the run's limit: the person chose to finish, and the visits are paid for. */
@@ -70,9 +70,9 @@ export const reserve = internalMutation({
     } else {
       const who = await caller(ctx, args.by.token, args.by.team, "runs:write");
       team = who.team;
-      if (run ? run.team !== team._id || run.place !== "mac" || run.status === "finished" : args.run) fail("not_found", "That test isn’t running.");
+      if (args.run) fail("not_found", "That test isn’t running.");
       // Writing visitors, questions to them and translations have no run. Keep them to what a person could ask for.
-      if (!run) await limit(ctx, `write:${team._id}`, 120, 60 * MINUTE);
+      await limit(ctx, `write:${team._id}`, 120, 60 * MINUTE);
     }
     if (!team || team.deletedAt) fail("not_found", "That team doesn’t exist.");
     const used = (await ctx.db.query("holds").withIndex("by_ref", (q) => q.eq("ref", args.ref)).unique()) ?? (await ctx.db.query("usage").withIndex("by_ref", (q) => q.eq("ref", args.ref)).unique());

@@ -31,13 +31,15 @@ function parse(raw: string): Request {
 
 async function messages(g: Gateway, req: IncomingMessage, res: ServerResponse) {
   const token = /^Bearer (.+)$/.exec(req.headers.authorization ?? "")?.[1], team = String(req.headers["x-climbos-team"] ?? ""), run = String(req.headers["x-climbos-run"] ?? "") || null;
-  if (!token || !team) throw new Bad(401, "signed_out", "Sign in to climbOS first.");
+  // A test played on a Mac pays with its lease. The web server pays for a person, and then there is no test.
+  const by = run ? { lease: token ?? "" } : { token: token ?? "", team };
+  if (!token || (!run && !team)) throw new Bad(401, "signed_out", "Sign in to climbOS first.");
   const request = parse(await read(req, 32_000_000)), gone = new AbortController();
   res.on("close", () => { if (!res.writableEnded) gone.abort(); });
   const line = (v: { type: string }) => `event: ${v.type}\ndata: ${JSON.stringify(v)}\n\n`;
   const ready = () => { if (!res.headersSent) res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store", "x-accel-buffering": "no" }); };
   try {
-    const { charge } = await send(g, request, { token, team }, run, gone.signal, (e) => { ready(); res.write(line(e)); });
+    const { charge } = await send(g, request, by, run, gone.signal, (e) => { ready(); res.write(line(e)); });
     res.end(line({ type: "climbos_charge", ...(charge ?? {}) } as { type: string }));
   } catch (e) {
     if (gone.signal.aborted) return;

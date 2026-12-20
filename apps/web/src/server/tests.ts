@@ -2,7 +2,7 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { DOLLAR } from "@climbos/cloud/money";
-import { completed, everyVisit, hostOf, isPrivate, models, newRun, builtIn, problemId, quickPeople, title, TRAITS, webAddress, withFaces, type Persona, type Run, type Setup, type Trait, type Visit } from "@climbos/engine";
+import { chatApp, completed, everyVisit, hostOf, isPrivate, models, newRun, builtIn, problemId, quickPeople, title, TRAITS, webAddress, withFaces, type Persona, type Run, type Setup, type Trait, type Visit } from "@climbos/engine";
 import { z } from "zod";
 import type { Args, Result } from "@climbos/cloud/client";
 import { cloud, CloudError } from "./cloud";
@@ -53,17 +53,18 @@ type Source = Args<"web", "runs.create">["source"];
 export const EVERYDAY = "built-in";
 export const readPeople = (json: string): Persona[] => { try { return people.parse(JSON.parse(json)) as Persona[]; } catch { return []; } };
 
-const address = (typed: string): string => {
+const address = (typed: string, mac = false): string => {
   const url = webAddress(typed);
   if (!url) return bad("That isn’t a web address.");
-  if (isPrivate(url)) return bad("That address is only reachable from your own computer or network. climbOS can only test websites that are open to the internet.");
+  if (!mac && isPrivate(url)) return bad("That address is only reachable from your own computer or network. climbOS can only test websites that are open to the internet.");
   return url;
 };
 /** Checks what was asked for and turns it into the engine's setup. */
-export async function prepare(who: { token: string; team: TeamId; signedIn?: boolean }, input: StartInput, { defaults, use, models: chooses }: Start) {
+type Who = { token: string; team: TeamId; signedIn?: boolean; /** Played by the Mac app, which can also reach websites on its own network. */ place?: "cloud" | "mac"; /** The chat app that plays the visitors. */ chat?: string };
+export async function prepare(who: Who, input: StartInput, { defaults, use, models: chooses }: Start) {
   const found = startInput.safeParse(input);
   if (!found.success) return bad(readable(found.error));
-  const i = found.data, url = address(i.url), other = i.other && address(i.other.url);
+  const i = found.data, url = address(i.url, who.place === "mac"), other = i.other && address(i.other.url);
   if (i.condition && (i.quick || other)) return bad("Trial conditions work with a full test of one website.");
   if (other === url) return bad("Type two different addresses.");
   if (!chooses && (i.visitorModel || i.reportModel)) return bad("This team can’t choose the AI model. Leave visitor_model and report_model out.");
@@ -78,16 +79,17 @@ export async function prepare(who: { token: string; team: TeamId; signedIn?: boo
   const page = i.goal?.page, text = i.goal?.text, goal = i.mode === "task" && (page || text) ? { ...(page ? { page } : {}), ...(text ? { text } : {}) } : undefined;
   const setup: Setup = {
     url, mode: i.mode, task: i.mode === "task" ? i.task.trim() : "", devices: i.devices, personas: withFaces(i.quick ? quickPeople(all) : all.slice(0, i.count ?? defaults.visitorCount)), signedIn: who.signedIn === true, spendLimit: limit,
-    visitorModel: i.visitorModel ?? use.visitors, reportModel: i.reportModel ?? use.report, prepareModel: use.prepare, parallelVisitors: i.parallel ?? defaults.parallel,
+    ...(who.chat ? { visitorModel: `chat/${who.chat}`, reportModel: `chat/${who.chat}`, prepareModel: `chat/${who.chat}`, parallelVisitors: 1 }
+      : { visitorModel: i.visitorModel ?? use.visitors, reportModel: i.reportModel ?? use.report, prepareModel: use.prepare, parallelVisitors: i.parallel ?? defaults.parallel }),
     ...(i.quick ? { quick: true } : {}), ...(i.ownLanguage ? { ownLanguage: true } : {}), ...(goal ? { goal } : {}), ...(i.condition ? { condition: i.condition } : {}),
   };
   return { setup, limit: Math.round(limit * DOLLAR), kind: i.quick ? ("quick" as const) : ("full" as const), folder: i.folder, other: other ? { url: other, relation: i.other!.relation } : undefined };
 }
-export async function startTest(who: { token: string; team: TeamId; source: Source; key?: string; signedIn?: boolean }, input: StartInput, start: Start) {
+export async function startTest(who: Who & { source: Source; key?: string }, input: StartInput, start: Start) {
   const { setup, limit, kind, folder, other } = await prepare(who, input, start);
   const body = (url: string) => { const uuid = randomUUID(); return { uuid, host: hostOf(url), body: JSON.stringify({ ...newRun(uuid, { ...setup, url }), visits: [] }) }; };
   return await cloud("runs.create", {
-    token: who.token, team: who.team, ...body(setup.url), visitors: setup.personas.length, limit, date: Date.now(), source: who.source, place: "cloud", key: who.key, signedIn: who.signedIn, kind, folder, condition: setup.condition,
+    token: who.token, team: who.team, ...body(setup.url), visitors: setup.personas.length, limit, date: Date.now(), source: who.source, place: who.place ?? "cloud", key: who.key, signedIn: who.signedIn, kind, folder, condition: setup.condition,
     other: other && { ...body(other.url), relation: other.relation },
   });
 }
@@ -99,9 +101,11 @@ export async function retest(who: { token: string; team: TeamId; source: Source;
   const stored = await cloud("runs.get", { token: who.token, team: who.team, uuid }), before = assemble(stored), f = before.analysis?.findings.find((x) => x.id === findingId);
   if (stored.status !== "finished" || !f) return bad("That finding doesn’t exist.");
   const hit = before.visits.filter((v) => f.visitors.includes(v.id)).slice(0, 10), others = before.visits.filter((v) => !hit.includes(v)), chosen = [...hit, ...others.slice(0, Math.max(0, 3 - hit.length))];
-  const setup: Setup = { ...before.setup, quick: undefined, condition: undefined, situations: undefined, personas: chosen.map((v) => v.persona) }, id = randomUUID(), limit = stored.limit;
+  // A chat app that played the visitors last time isn't there now, so climbOS plays them.
+  const use = chatApp(before.setup.visitorModel) ? (await cloud("models.ofTeam", { token: who.token, team: who.team })).use : null, models = use && { visitorModel: use.visitors, reportModel: use.report, prepareModel: use.prepare };
+  const setup: Setup = { ...before.setup, ...models, quick: undefined, condition: undefined, situations: undefined, personas: chosen.map((v) => v.persona) }, id = randomUUID(), limit = stored.limit;
   return await cloud("runs.create", {
-    token: who.token, team: who.team, uuid: id, host: stored.host, body: JSON.stringify({ ...newRun(id, setup), visits: [] }), visitors: setup.personas.length, limit, date: Date.now(), source: who.source, place: "cloud",
+    token: who.token, team: who.team, uuid: id, host: stored.host, body: JSON.stringify({ ...newRun(id, setup), visits: [] }), visitors: setup.personas.length, limit, date: Date.now(), source: who.source, place: stored.place, // a website only a Mac can reach is tested from a Mac again
     signedIn: setup.signedIn || undefined, folder: stored.folder ?? undefined, retest: f.problem ?? problemId(before, f), retestOf: uuid,
   });
 }

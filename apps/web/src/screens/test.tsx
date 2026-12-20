@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { builtIn, chatApp, completed, everyVisit, is, isFriction, title, viewport, type Mood, type Run, type Step, type Visit } from "@climbos/engine";
 import { call, Problem, refresh, useAct, type Answer } from "@/lib/call";
 import { DOLLAR, lower, money, plural, when } from "@/lib/format";
+import { playHere, useMac } from "@/lib/mac";
 import { Button, ButtonLink, Confirm, cx, Empty, Icon, type IconName, Meter, Notice, PageHeader, Select, Tip, Waiting } from "@/ui/kit";
 import { blank, draft, EVERYDAY, type TeamId, useApp } from "./app";
 import { Report } from "./report";
@@ -47,7 +48,7 @@ export function Test({ id }: { id: string }) {
   const { run, info } = state;
   const testAgain = () => {
     const s = run.setup;
-    draft.now = { ...blank(), kind: s.quick ? "quick" : "full", ownLanguage: s.ownLanguage === true, folder: info.folder ?? "", address: s.url, mode: s.mode, task: s.task, devices: s.devices, set: builtIn.find((b) => b.people.some((p) => p.id === s.personas[0]?.id))?.id ?? EVERYDAY, count: s.personas.length, limit: s.spendLimit, signedIn: s.signedIn, goalPage: s.goal?.page ?? "", goalText: s.goal?.text ?? "", condition: s.condition ?? "" };
+    draft.now = { ...blank(), kind: s.quick ? "quick" : "full", ownLanguage: s.ownLanguage === true, folder: info.folder ?? "", address: s.url, mode: s.mode, task: s.task, devices: s.devices, set: builtIn.find((b) => b.people.some((p) => p.id === s.personas[0]?.id))?.id ?? EVERYDAY, count: s.personas.length, limit: s.spendLimit, signedIn: s.signedIn, place: info.place, goalPage: s.goal?.page ?? "", goalText: s.goal?.text ?? "", condition: s.condition ?? "" };
     router.push("/app");
   };
   if (info.status === "finished") return <Report run={run} info={info} testAgain={testAgain} testFully={() => { testAgain(); draft.now = { ...draft.now, kind: "full", count: null, limit: null }; }} />;
@@ -73,23 +74,24 @@ function Live({ run, info, again }: { run: Run; info: Stored; again: () => void 
   // A command reaches the runner within a few seconds. Until then the screen says what was asked.
   const [waiting, setWaiting] = useState<{ word: string; from: string } | null>(null), on = waiting?.from === info.status ? waiting.word : null;
   useEffect(() => { if (!waiting) return; const t = setTimeout(() => setWaiting(null), 20_000); return () => clearTimeout(t); }, [waiting]);
-  const done = completed(run).length, all = run.visits.length, chat = chatApp(run.setup.visitorModel), remote = info.place === "mac", paused = info.status === "paused";
-  const control = (command: "pause" | "resume" | "finish" | "cancel", limit?: number) => act(async () => { await call("runs.control", { team, uuid: info.uuid, command, limit }); if (command === "finish" || command === "cancel") setEnding(true); else if (info.status !== "queued") setWaiting({ word: command === "pause" ? "Pausing…" : "Resuming…", from: info.status }); again(); refresh("runs.list"); });
-  const visiting = run.site !== undefined && run.visits.some((v) => !is(v.status, "waiting")), stage = ending ? "Finishing" : info.status === "queued" ? "Waiting for a free spot. Tests start in the order they were asked for." : visiting && done < all ? `${done} of ${plural(all, "visitor")} done` : info.stage || "Getting ready";
+  const done = completed(run).length, all = run.visits.length, chat = chatApp(run.setup.visitorModel), paused = info.status === "paused", mac = useMac();
+  // Nothing is playing it: its Mac is off, asleep or hasn’t started yet.
+  const idle = info.place === "mac" && !info.held && !paused && Date.now() - info.updatedAt > 10_000;
+  const control = (command: "pause" | "resume" | "finish" | "cancel", limit?: number) => act(async () => { await call("runs.control", { team, uuid: info.uuid, command, limit }); if (info.place === "mac" && !info.held && command !== "cancel" && command !== "pause" && mac && info.mine) await playHere(team, info.uuid); if (command === "finish" || command === "cancel") setEnding(true); else if (info.status !== "queued") setWaiting({ word: command === "pause" ? "Pausing…" : "Resuming…", from: info.status }); again(); refresh("runs.list"); });
+  const visiting = run.site !== undefined && run.visits.some((v) => !is(v.status, "waiting")), stage = ending ? "Finishing" : idle ? "Waiting for the Mac that started it" : info.status === "queued" && info.place === "cloud" ? "Waiting for a free spot. Tests start in the order they were asked for." : visiting && done < all ? `${done} of ${plural(all, "visitor")} done` : info.stage || "Getting ready";
   return (
     <>
       <PageHeader title={info.host} subtitle={stage}>
         <Tip text="Spent so far, and the amount at which climbOS pauses and asks"><span className="tabular-nums text-fg-2" tabIndex={0}>{chat ? `Played by ${chat}` : `${money(info.charged)} of ${money(info.limit)}`}</span></Tip>
-        {remote ? <span className="text-fg-2">Playing on a Mac</span> : <>
-          {paused ? info.pause === "owner" && <Button icon="play" disabled={busy || ending || on !== null} onClick={() => void control("resume")}>{on ?? "Resume"}</Button> : <Button icon="pause" disabled={busy || ending || on !== null} onClick={() => void control("pause")}>{on ?? "Pause"}</Button>}
-          <Button icon="stop" disabled={busy || ending} onClick={() => setAsks(true)}>Stop</Button>
-        </>}
+        {idle && mac && info.mine && <Button kind="primary" icon="play" disabled={busy} onClick={() => void act(async () => { await playHere(team, info.uuid); again(); })}>Play on this Mac</Button>}
+        {idle ? null : paused ? info.pause === "owner" && <Button icon="play" disabled={busy || ending || on !== null} onClick={() => void control("resume")}>{on ?? "Resume"}</Button> : <Button icon="pause" disabled={busy || ending || on !== null} onClick={() => void control("pause")}>{on ?? "Pause"}</Button>}
+        <Button icon="stop" disabled={busy || ending} onClick={() => setAsks(true)}>Stop</Button>
       </PageHeader>
       <div className="min-h-0 flex-1 overflow-y-auto p-gutter">
         <div className="flex flex-col gap-4 pb-4">
-          {visiting && done < all ? <Meter value={done} total={all} label="Test progress" /> : paused ? null : <div className="h-1.5 overflow-hidden rounded-full bg-press" role="progressbar" aria-label="Test progress"><div className="slide h-full w-[35%] rounded-full bg-leaf" /></div>}
+          {visiting && done < all ? <Meter value={done} total={all} label="Test progress" /> : paused || idle ? null : <div className="h-1.5 overflow-hidden rounded-full bg-press" role="progressbar" aria-label="Test progress"><div className="slide h-full w-[35%] rounded-full bg-leaf" /></div>}
           {error && <Notice text={error} />}
-          {paused && !remote && (
+          {paused && (
             <div className="flex flex-wrap items-center gap-3 rounded-card bg-amber-soft px-4 py-3">
               <Icon name={info.pause === "owner" ? "circle-pause" : "circle-dollar"} size={18} className="text-amber" />
               <div className="min-w-0 flex-1 basis-50"><p className="font-semibold">{{ owner: "Paused", limit: "The spending limit is reached", credit: "The team is out of credit" }[info.pause ?? "owner"]}</p><p className="text-fg-2">{{ owner: "Visitors wait where they are.", limit: `${done} of ${plural(all, "visitor")} are done. The report itself costs a little more.`, credit: "Add a credit pack, then continue. Visitors wait where they are." }[info.pause ?? "owner"]}</p></div>
@@ -123,13 +125,13 @@ function VisitorCard({ run, visit: v }: { run: string; visit: Visit }) {
 }
 
 function Unfinished({ run, info, again, testAgain }: { run: Run; info: Stored; again: () => void; testAgain: () => void }) {
-  const { team } = useApp(), done = completed(run).length, { busy, error, act } = useAct(), can = done > 0 && run.site && run.audit && info.place === "cloud" && info.status === "interrupted";
+  const { team } = useApp(), done = completed(run).length, { busy, error, act } = useAct(), mac = useMac(), can = done > 0 && run.site && run.audit && (info.place === "cloud" || mac) && !chatApp(run.setup.visitorModel) && info.status === "interrupted";
   return (
     <>
       <PageHeader title={info.host} subtitle={when(info.date)} />
       <Empty icon="circle-exclamation" title="This test didn’t finish" text={`${run.failure ?? (done ? "It was stopped before the report was written." : "It was stopped before any visitor finished.")}${done ? ` ${done} of ${plural(run.visits.length, "visitor")} finished.` : ""}`}>
         <Button onClick={testAgain}>Test again</Button>
-        {can && <Button kind="primary" disabled={busy} onClick={() => void act(async () => { await call("runs.control", { team, uuid: info.uuid, command: "finish" }); again(); refresh("runs.list"); })}>Write report from {done} finished</Button>}
+        {can && <Button kind="primary" disabled={busy} onClick={() => void act(async () => { await call("runs.control", { team, uuid: info.uuid, command: "finish" }); if (info.place === "mac") await playHere(team, info.uuid); again(); refresh("runs.list"); })}>Write report from {done} finished</Button>}
       </Empty>
       {error && <div className="px-gutter"><Notice text={error} /></div>}
     </>

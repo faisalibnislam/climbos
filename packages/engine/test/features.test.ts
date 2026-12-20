@@ -135,6 +135,33 @@ describe("people who differ", () => {
   });
 });
 
+describe("a chat app that plays the visitors", () => {
+  const ask = (brain: E.ChatBrain, schema: object) => brain.send({ model: "chat/ChatGPT", maxTokens: 100, system: [{ type: "text", text: "You describe websites." }], messages: [{ role: "user", content: [{ type: "text", text: "Example" }] }], schema } as never, signal);
+  const yes = { type: "object", properties: { ok: { type: "boolean" } }, required: ["ok"], additionalProperties: false };
+  test("gets one question at a time, and a wrong answer says what is wrong", async () => {
+    const brain = new E.ChatBrain(), first = ask(brain, yes), second = ask(brain, yes), soon = () => new Promise((go) => setTimeout(go, 5));
+    await soon();
+    const n = Number(/question (\d+)/.exec(brain.question!.text)![1]);
+    expect(() => brain.answer("answer", { question: n + 5, answer: { ok: true } })).toThrow(E.WrongAnswer);
+    expect(() => brain.answer("act", { question: n })).toThrow(E.WrongAnswer);
+    expect(() => brain.answer("answer", { question: n, answer: { ok: "maybe" } })).toThrow(E.WrongAnswer);
+    brain.answer("answer", { question: n, answer: { ok: true } });
+    expect(JSON.stringify((await first).content)).toContain("true");
+    await soon();
+    expect(Number(/question (\d+)/.exec(brain.question!.text)![1])).toBe(n + 1);
+    brain.answer("answer", { question: n + 1, answer: { ok: false } });
+    await second;
+    expect(brain.question).toBeNull();
+  });
+  test("is told the grade and the problems at the end", () => {
+    const { text, failed } = E.chatSummary(run);
+    expect([failed, text.startsWith("THE TEST IS FINISHED")]).toEqual([false, true]);
+    expect(text).toContain(run.analysis!.findings[0]!.title);
+    expect(text).toContain("don’t predict sales");
+    expect(E.chatSummary({ ...run, analysis: undefined }).failed).toBe(true);
+  });
+});
+
 describe("what was added to the report", () => {
   const checks = (c: Partial<E.Check>[]) => c.map((x, i) => ({ id: `c${i}`, area: "forms", title: `Check ${i}`, result: "fail", detail: "", weight: 1, examples: [], ...x }) as E.Check);
   test("checks that aren't graded never move the grade", () => {
@@ -163,6 +190,14 @@ describe("what was added to the report", () => {
     expect(out.findings.length + (out.unsure?.length ?? 0)).toBe(n);
     expect(out.unsure?.[0]).toMatchObject({ id: "U1", shown: "no", shownWhy: "the price is there" });
     expect(out.findings[0]).toMatchObject({ id: "F1", problem: E.problemId(old, old.analysis!.findings[0]!), before: [old.date] });
+  });
+  test("the same title is the same problem, even when the second look doesn’t say so", async () => {
+    const a = structuredClone(run.analysis!), was = structuredClone(old), mine = a.findings[1]!;
+    was.analysis!.findings.length = 1;
+    was.analysis!.findings[0]!.title = ` ${mine.title.toUpperCase()}!`;
+    const brain = new Fake(() => says({ items: a.findings.map((f) => ({ finding: f.id, shown: "yes", why: "", same_as: 0 })) }));
+    const out = await new E.Analyst(brain, "claude-opus-5-5", signal).secondLook({ ...run, analysis: a }, a, async () => new Uint8Array([1]), was);
+    expect(out.findings.filter((f) => f.before?.length).map((f) => [f.title, f.problem])).toEqual([[mine.title, E.problemId(was, was.analysis!.findings[0]!)]]);
   });
   test("a goal is read from the visits, not from what people say", () => {
     const visits = run.visits.map((v, i) => ({ ...v, reachedAt: i === 0 ? 0 : undefined })), task = { ...run, visits, setup: { ...run.setup, mode: "task" as const, task: "Find the price", goal: { text: "price" } } };

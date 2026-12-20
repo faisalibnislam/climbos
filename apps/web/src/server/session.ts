@@ -6,8 +6,10 @@ const secure = process.env.NODE_ENV === "production";
 const NAME = secure ? "__Host-climbos" : "climbos";
 
 export const token = async () => (await cookies()).get(NAME)?.value ?? null;
-export async function keep(value: string) {
-  (await cookies()).set(NAME, value, { httpOnly: true, secure, sameSite: "lax", path: "/", maxAge: 30 * 86400 });
+/** The Mac app shows this web app and says so in its user agent. The backend lets only climbOS staff sign in there. */
+export const isMacApp = (h: Headers) => /climbOS-Mac\//.test(h.get("user-agent") ?? "");
+export async function keep(value: string, days = 30) {
+  (await cookies()).set(NAME, value, { httpOnly: true, secure, sameSite: "lax", path: "/", maxAge: days * 86400 });
 }
 export const forget = async () => (await cookies()).set(NAME, "", { httpOnly: true, secure, sameSite: "lax", path: "/", maxAge: 0 });
 
@@ -20,6 +22,7 @@ export function sameOrigin(request: Request) {
 }
 /** "Chrome on Mac", for the list of signed-in devices. */
 export function deviceName(agent: string) {
+  if (/climbOS-Mac\//.test(agent)) return "climbOS on Mac";
   const browser = /Edg\//.test(agent) ? "Edge" : /OPR\//.test(agent) ? "Opera" : /Firefox\//.test(agent) ? "Firefox" : /Chrome\//.test(agent) ? "Chrome" : /Safari\//.test(agent) ? "Safari" : "A browser";
   const system = /iPhone/.test(agent) ? "iPhone" : /iPad/.test(agent) ? "iPad" : /Android/.test(agent) ? "Android" : /Mac OS X/.test(agent) ? "Mac" : /Windows/.test(agent) ? "Windows" : /Linux/.test(agent) ? "Linux" : "";
   return system ? `${browser} on ${system}` : browser;

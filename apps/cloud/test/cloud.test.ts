@@ -166,7 +166,7 @@ describe("teams", () => {
     await hire(t, "ann@example.com");
     const r = runArgs(a.token, a.team, "mac");
     await t.mutation(i.runs.create, r);
-    const hold = { by: { token: a.token, team: a.team }, run: r.uuid, model: "claude-opus-5-5", estimate: 1000, pastLimit: false };
+    const { lease } = await t.mutation(i.runs.take, { token: a.token, team: a.team, uuid: r.uuid }), hold = { by: { lease }, run: r.uuid, model: "claude-opus-5-5", estimate: 1000, pastLimit: false };
     expect(await t.mutation(i.credits.reserve, { ...hold, ref: "1" })).toEqual({ ok: true, key });
     await t.mutation(i.credits.settle, { ref: "1", model: "claude-opus-5-5", usage: { input: 1000, output: 0, cacheRead: 0, cacheWrite: 0 } });
     expect(await t.query(i.credits.balance, { token: a.token, team: a.team })).toEqual({ balance: 0, held: 0 });
@@ -215,10 +215,11 @@ describe("credit", () => {
     const a = await join(t, "ann@example.com");
     if (dollars) await credit(t, a.team, dollars);
     await hire(t, "ann@example.com");
-    const r = { ...runArgs(a.token, a.team, "mac"), limit };
+    const r = { ...runArgs(a.token, a.team, "mac"), source: "chat" as const, limit }; // a chat app's test may start without credit
     await t.mutation(i.runs.create, r);
+    const { lease } = await t.mutation(i.runs.take, { token: a.token, team: a.team, uuid: r.uuid });
     const reserve = (ref: string, estimate = 600_000, pastLimit = false) =>
-      t.mutation(i.credits.reserve, { by: { token: a.token, team: a.team }, run: r.uuid, ref, model: "claude-opus-5-5", estimate, pastLimit });
+      t.mutation(i.credits.reserve, { by: { lease }, run: r.uuid, ref, model: "claude-opus-5-5", estimate, pastLimit });
     return { a, r, reserve, balance: () => t.query(i.credits.balance, { token: a.token, team: a.team }) };
   }
   test("holds money, then charges the real cost once", async () => {
@@ -306,17 +307,28 @@ describe("tests in the cloud", () => {
     await t.mutation(i.runs.save, { uuid: r.uuid, by: { lease: second.lease }, visits: [], status: "finished", score: 84, headline: "Good" });
     expect(await t.query(i.runs.get, { token: a.token, team: a.team, uuid: r.uuid })).toMatchObject({ status: "finished", score: 84 });
   });
-  test("a Mac keeps its own test: raises its limit, and only its person may write it", async () => {
+  test("a test on a Mac: only its person may take it, it obeys the web, and it survives a Mac that goes to sleep", async () => {
     const t = start(), a = await join(t, "ann@example.com"), b = await join(t, "bob@example.com");
     await credit(t, a.team, 5);
     await hire(t, "ann@example.com");
-    const r = { ...runArgs(a.token, a.team, "mac"), limit: DOLLAR }, by = { token: a.token, team: a.team };
+    const r = runArgs(a.token, a.team, "mac"), at = { token: a.token, team: a.team, uuid: r.uuid };
     await t.mutation(i.runs.create, r);
-    await t.mutation(i.runs.save, { uuid: r.uuid, by, visits: [], status: "paused", pause: "limit" });
-    await t.mutation(i.runs.save, { uuid: r.uuid, by, visits: [{ visit: "V01", body: "{}" }], status: "running", pause: null, limit: 3 * DOLLAR, done: 1 });
-    expect(await t.query(i.runs.get, { token: a.token, team: a.team, uuid: r.uuid })).toMatchObject({ status: "running", pause: null, limit: 3 * DOLLAR, done: 1, place: "mac", mine: true });
-    expect(await code(t.mutation(i.runs.save, { uuid: r.uuid, by: { token: b.token, team: b.team }, visits: [] }))).toBe("not_found");
-    expect(await code(t.mutation(i.runs.control, { token: a.token, team: a.team, uuid: r.uuid, command: "pause" }))).toBe("invalid");
+    expect(await t.mutation(i.runs.claim, {})).toBeNull(); // a server never plays it
+    expect(await code(t.mutation(i.runs.take, { ...at, token: b.token, team: b.team }))).toBe("not_found");
+    const job = await t.mutation(i.runs.take, at), by = { lease: job.lease };
+    expect(await code(t.mutation(i.runs.take, at))).toBe("invalid"); // one Mac at a time
+    await t.mutation(i.runs.save, { uuid: r.uuid, by, visits: [{ visit: "V01", body: "{}" }], done: 1 });
+    expect(await t.query(i.runs.get, at)).toMatchObject({ status: "running", done: 1, place: "mac", mine: true, held: true });
+    await t.mutation(i.runs.control, { ...at, command: "pause", limit: 3 * DOLLAR });
+    expect(await t.mutation(i.runs.beat, { uuid: r.uuid, lease: job.lease })).toMatchObject({ command: "pause", limit: 3 * DOLLAR });
+    later(10 * 60_000);
+    expect(await t.query(i.runs.get, at)).toMatchObject({ held: false });
+    const again = await t.mutation(i.runs.take, at);
+    expect(again.visits).toHaveLength(1);
+    expect(await code(t.mutation(i.runs.save, { uuid: r.uuid, by, visits: [] }))).toBe("lost_lease");
+    later(25 * 60 * 60_000);
+    await t.mutation(i.crons.sweep, {});
+    expect(await t.query(i.runs.get, at)).toMatchObject({ status: "interrupted" });
   });
   test("a deleted test stops and shows up in sync", async () => {
     const t = start(), a = await join(t, "ann@example.com");
@@ -362,9 +374,10 @@ describe("outsiders", () => {
   test("shared links: white label, own address only, revocable", async () => {
     const t = start(), a = await join(t, "ann@example.com"), b = await join(t, "eve@example.com", "Eve");
     await hire(t, "ann@example.com");
-    const r = runArgs(a.token, a.team, "mac"), at = { token: a.token, team: a.team };
+    await credit(t, a.team, 5);
+    const r = runArgs(a.token, a.team), at = { token: a.token, team: a.team };
     await t.mutation(i.runs.create, r);
-    await t.mutation(i.runs.save, { uuid: r.uuid, by: at, visits: [], status: "finished" });
+    await t.mutation(i.runs.save, { uuid: r.uuid, by: { lease: (await t.mutation(i.runs.claim, {}))!.lease }, visits: [], status: "finished" });
     const { share } = await t.mutation(i.shares.create, { ...at, uuid: r.uuid });
     await t.mutation(i.teams.setBranding, { ...at, on: true, company: "Acme", color: "#112233", website: "", footer: "" });
     const seen = await t.query(i.shares.view, { share, host: null });

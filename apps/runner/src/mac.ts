@@ -1,0 +1,139 @@
+// The Mac app's helper. The app starts it when a test is to be played on this Mac and talks to it in lines of JSON over
+// stdin and stdout. It is the cloud runner with another way in: the same worker, browser and engine, so there is one of each.
+// It never sees the person's sign-in, only the lease of the test it plays.
+import { createInterface } from "node:readline";
+import { Readable } from "node:stream";
+import type { ReadableStream } from "node:stream/web";
+import { CloudError } from "@climbos/cloud/client";
+import { ChatBrain, chatApp, chatSummary, ClaudeError, isPrivate, StreamReader, WrongAnswer, type Brain, type Run } from "@climbos/engine";
+import { launch } from "./browser.ts";
+import type { Cloud } from "./gateway.ts";
+import { isPublic, resolve, startProxy, type Reach } from "./net.ts";
+import { Worker, type Claimed } from "./worker.ts";
+
+export type Play = { do: "play"; /** https://climbos.app */ server: string; gateway: string; test: Claimed; /** Cookies of a website the person signed in to on this Mac, as Playwright keeps them. */ signIn?: string };
+export type Told = Play | { do: "chat"; id: number; tool: string; arguments: Record<string, unknown> };
+type ToolResult = { content: ({ type: "text"; text: string } | { type: "image"; data: string; mimeType: "image/jpeg" })[]; isError: boolean };
+export type Says = { event: "started" | "ended"; uuid: string; host: string; status?: string } | { event: "refused"; uuid: string; message: string } | { event: "answer"; id: number; result: ToolResult };
+
+const toolResult = (text: string, images: string[] = [], isError = false): ToolResult => ({ content: [{ type: "text", text }, ...images.map((data) => ({ type: "image" as const, data, mimeType: "image/jpeg" as const }))], isError });
+
+/** The few things a test's lease may do, through the website. */
+export const leased = (server: string): Cloud => (async (fn: string, args: unknown) => {
+  const r = await fetch(`${server}/api/lease`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ fn, args }), signal: AbortSignal.timeout(30_000) }).catch(() => null);
+  if (!r) throw new CloudError("offline", "climbOS couldn’t be reached. Try again in a minute.");
+  const b = (await r.json().catch(() => null)) as { value?: unknown; error?: { code: string; message: string } } | null;
+  if (!r.ok || !b || b.error) throw new CloudError(b?.error?.code ?? "server", b?.error?.message ?? "climbOS had a problem. Try again in a minute.");
+  return b.value;
+}) as Cloud;
+
+/** Claude through climbOS's gateway, paid for by the test. */
+export const paid = (gateway: string, test: Pick<Claimed, "uuid" | "lease">): Brain => ({
+  async send(request, signal) {
+    const r = await fetch(`${gateway}/v1/messages`, { method: "POST", signal, body: JSON.stringify(request), headers: { authorization: `Bearer ${test.lease}`, "x-climbos-run": test.uuid, "content-type": "application/json" } })
+      .catch((e: unknown) => { signal.throwIfAborted(); throw new ClaudeError("climbOS couldn’t be reached. Check this Mac’s internet connection.", { stopsRun: true }); });
+    const fail = (e?: { code: string; message: string }) => new ClaudeError(e?.message ?? "climbOS had a problem. Try again in a minute.", e?.code === "credit" || e?.code === "limit" ? { needs: e.code } : { stopsRun: e?.code !== "claude" });
+    if (!r.ok || !r.body) throw fail(((await r.json().catch(() => null)) as { error?: { code: string; message: string } } | null)?.error);
+    const reader = new StreamReader();
+    let cost: number | undefined;
+    for await (const l of createInterface({ input: Readable.fromWeb(r.body as ReadableStream) })) {
+      if (!l.startsWith("data: ")) continue;
+      const event = JSON.parse(l.slice(6)) as { type: string; charged?: number; code: string; message: string };
+      if (event.type === "climbos_error") throw fail(event);
+      if (event.type === "climbos_charge") cost = (event.charged ?? 0) / 1e6;
+      else reader.read(event as Parameters<StreamReader["read"]>[0]);
+    }
+    return { ...reader.reply, ...(cost === undefined ? {} : { cost }) };
+  },
+});
+
+/**
+ * A website on this Mac or this network may be tested from here. Any other website stays cut off from the network, as in the cloud,
+ * so a page on the internet can't send visitors to the router.
+ */
+export async function reachFor(url: string): Promise<Reach> {
+  if (isPrivate(url)) return { allowPrivate: true };
+  const found = await resolve(new URL(url).hostname, { allowPrivate: true }).catch(() => []);
+  return { allowPrivate: found.length > 0 && found.every((a) => !isPublic(a.address)) };
+}
+
+export class Helper {
+  private now: { uuid: string; run: Run; worker: Worker; chat: ChatBrain | null; done: Promise<void> } | null = null;
+  private ended: Run | null = null;
+  /** `wait` stays under a chat app's own time limit for one tool call, which can be 60 seconds. */
+  constructor(private say: (s: Says) => void, private wait = 40_000, private beat?: number) {}
+  get busy() { return this.now !== null; }
+
+  async tell(t: Told) {
+    if (t.do === "play") await this.play(t);
+    else this.say({ event: "answer", id: t.id, result: await this.chat(t.tool, t.arguments) });
+  }
+
+  private async play({ server, gateway, test, signIn }: Play) {
+    const { uuid } = test, setup = (JSON.parse(test.body) as Run).setup, host = new URL(setup.url).hostname.replace(/^www\./, ""), cloud = leased(server);
+    if (this.now) {
+      await cloud("runs.letGo", { uuid, lease: test.lease, paused: false }).catch(() => {});
+      return this.say({ event: "refused", uuid, message: "This Mac is busy with another test. Wait for it to finish." });
+    }
+    const app = chatApp(setup.visitorModel), chat = app ? new ChatBrain() : null, reach = await reachFor(setup.url), proxy = await startProxy(reach);
+    const worker = new Worker({ cloud, proxy, reach, atOnce: 1, parallel: chat ? 1 : 4, beat: this.beat });
+    const done = worker.play({ ...test, signIn: signIn ?? null }, chat ?? paid(gateway, test)), run = worker.engine(uuid)!.run;
+    this.ended = null;
+    this.now = { uuid, run, worker, chat, done };
+    this.say({ event: "started", uuid, host });
+    void done.finally(async () => {
+      this.ended = run;
+      this.now = null;
+      await proxy.close().catch(() => {});
+      this.say({ event: "ended", uuid, host, status: this.ended.status });
+    });
+  }
+
+  private async chat(tool: string, given: Record<string, unknown>): Promise<ToolResult> {
+    try {
+      const now = this.now;
+      if (tool === "stop_test") {
+        if (!now?.chat) throw new WrongAnswer("No test started by a chat app is running.");
+        now.worker.engine(now.uuid)?.cancel();
+        await now.done;
+        return toolResult("The test was stopped. Finished visits are kept in climbOS.");
+      }
+      if (tool === "start_test" || tool === "next") { if (!now?.chat && !this.ended) throw new WrongAnswer("No test is running. Call start_test."); }
+      else if (now?.chat) now.chat.answer(tool, given);
+      else if (!this.ended) throw new WrongAnswer("No test is running. Call start_test."); // an answer that came too late gets the result
+      return await this.next();
+    } catch (e) { return toolResult(e instanceof WrongAnswer ? e.message : "climbOS had a problem. Call next to go on.", [], true); }
+  }
+  private async next(): Promise<ToolResult> {
+    for (const until = Date.now() + this.wait; Date.now() < until; await new Promise((go) => setTimeout(go, 50))) {
+      const now = this.now;
+      if (!now) { const { text, failed } = this.ended ? chatSummary(this.ended) : { text: "No test is running. Call start_test.", failed: true }; return toolResult(text, [], failed); }
+      const engine = now.worker.engine(now.uuid), q = now.chat?.question;
+      if (!engine || !q || engine.pause) continue;
+      const at = engine.run.visits.findIndex((v) => "browsing" in v.status || "interview" in v.status);
+      return toolResult((at < 0 ? "" : `Visitor ${at + 1} of ${engine.run.visits.length}.\n\n`) + q.text, q.images);
+    }
+    return toolResult(this.now?.worker.engine(this.now.uuid)?.pause ? "The person paused the test in climbOS. Call next to keep waiting." : "climbOS is still working. Call next.");
+  }
+  /** Gives the test back, so this Mac can go on with it later. */
+  async stop() { const now = this.now; await now?.worker.stop(); await now?.done; }
+}
+
+async function main() {
+  if (process.argv.includes("--check")) { // the release script asks whether everything the helper needs is in the app
+    const proxy = await startProxy(), browser = await launch(proxy), page = await browser.newPage();
+    await page.setContent("<title>climbOS</title>");
+    const picture = await page.screenshot({ type: "jpeg" });
+    console.log(`WebKit ${browser.version()}: ${await page.title()}, ${picture.length} bytes`);
+    await browser.close(); await proxy.close();
+    return;
+  }
+  const helper = new Helper((s) => { process.stdout.write(`${JSON.stringify(s)}\n`); });
+  let on = true;
+  const stop = async () => { if (!on) return; on = false; setTimeout(() => process.exit(1), 10_000).unref(); await helper.stop().catch(() => {}); process.exit(0); };
+  process.on("SIGTERM", () => void stop());
+  const lines = createInterface({ input: process.stdin });
+  lines.on("line", (l) => { if (l.trim()) void helper.tell(JSON.parse(l) as Told).catch((e: unknown) => console.error("helper", e instanceof Error ? e.message : e)); });
+  lines.on("close", () => void stop()); // the app quit or crashed
+}
+if (process.env.CLIMBOS_HELPER === "1") void main();
