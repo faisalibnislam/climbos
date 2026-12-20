@@ -2,6 +2,10 @@
 
 climbOS 1.5.14 and older were a different app for leads and outreach. They are in this repository's history up to the tag `mac-v1.5.14`.
 
+## 1.6.2
+
+- Fixes a crash when the Google sign-in window closed.
+
 ## 1.6.1
 
 - Sign in with Google. The app opens Google in a secure system window, then asks for your authenticator code as before.

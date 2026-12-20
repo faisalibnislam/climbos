@@ -31,6 +31,20 @@ import WebKit
         #expect(refused.path() == "/sign-in" && refused.query() == "google=invite&next=/app/visitors")
     }
 
+    /// macOS calls back from its own queue when the sign-in window closes; 1.6.1 stopped there.
+    @Test func googleCallbackFromAnotherThreadDoesNotCrash() async {
+        let got = await withCheckedContinuation { (done: CheckedContinuation<URL?, Never>) in
+            let back = GoogleSignIn.finished(verifier: "v", next: "/app") { page in done.resume(returning: page) }
+            DispatchQueue.global().async { back(URL(string: "climbos://google?ticket=abc")!, nil) }
+        }
+        #expect(got?.path() == "/auth/google/finish")
+        let failed = await withCheckedContinuation { (done: CheckedContinuation<URL?, Never>) in
+            let back = GoogleSignIn.finished(verifier: "v", next: "/app") { page in done.resume(returning: page) }
+            DispatchQueue.global().async { back(nil, NSError(domain: "x", code: 9)) }
+        }
+        #expect(failed?.query()?.contains("google=failed") == true)
+    }
+
     @Test func oldDataGoesAndEverythingElseStays() throws {
         let home = try temporary(), files = FileManager.default
         defer { try? files.removeItem(at: home) }
