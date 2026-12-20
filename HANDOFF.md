@@ -189,20 +189,20 @@ To bring email verification back, revert the commit that removed it.
 
 ## Next steps
 
-Only the owner can do 1 to 5. The Resend key is in place since 2026-12-21.
+Only the owner can do 1 to 4. The Resend key is in place since 2026-12-21.
 
 1. Sign in at climbos.app with the admin address, then save the Anthropic key in Admin, Claude and cost. The owner will try the first real test on the live site later; there is no separate trial run first.
-2. Google sign-in is live, but Google says the client saved in Vercel was deleted. Make a new OAuth client (Web application) in Google Cloud with the redirect address `https://climbos.app/auth/google/callback`, put its ID and secret in Vercel as `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, then redeploy.
-3. Put an Anthropic key in `apps/runner/.env.bench` for the practice bench. The owner approved up to $100.
-4. Have the terms and privacy texts reviewed.
-5. Before selling credit: a Polar organization for Space Cherries LLC. Ask Polar first whether AI credit and simulated visitors are allowed.
-6. A plan waiting for the owner: [docs/LOCAL-AI-PLAN.md](docs/LOCAL-AI-PLAN.md) (models on the Mac).
-7. Remove the old settings from the Vercel project, the old folders and the empty Convex projects, if the owner agrees.
-8. Settle the license: the repository says AGPL-3.0, the apps say "All rights reserved".
-9. Renew both Developer ID certificates before 2027-02-01.
+2. Put an Anthropic key in `apps/runner/.env.bench` for the practice bench. The owner approved up to $100.
+3. Have the terms and privacy texts reviewed.
+4. Before selling credit: a Polar organization for Space Cherries LLC. Ask Polar first whether AI credit and simulated visitors are allowed.
+5. A plan waiting for the owner: [docs/LOCAL-AI-PLAN.md](docs/LOCAL-AI-PLAN.md) (models on the Mac).
+6. Remove the old settings from the Vercel project, the old folders and the empty Convex projects, if the owner agrees.
+7. Settle the license: the repository says AGPL-3.0, the apps say "All rights reserved".
+8. Renew both Developer ID certificates before 2027-02-01.
 
 ## Change log
 
+- 2026-12-21: Google sign-in uses the OAuth client "climbOS web sign-in" in the Google Cloud project climbOS Desktop (the old client had been deleted). Its ID and secret are in Vercel.
 - 2026-12-21: Sign-in with Google, in browsers only (Google refuses sign-in inside the Mac app's window). It replaces the password step only: the address must have an invitation or an account, and the authenticator code still follows. The web server trades Google's code itself (PKCE and state), so the secret stays in Vercel. Needs `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in Vercel and the redirect address `https://climbos.app/auth/google/callback` on that Google client; without them the button doesn't show.
 - 2026-12-21: No trial run before launch. The owner will do the first real sign-in and website test on the live site later.
 - 2026-12-20: climbOS is website testing only, and that version is live. GitHub's automatic checks work again: they get their browsers and placeholder settings, and no longer test the retired app. Email verification, the dropdown between tools, the old relay and the old documents were removed, and the platform was archived. The Mac release script now takes `wrangler` from the repository root.
