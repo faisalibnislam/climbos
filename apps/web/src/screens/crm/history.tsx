@@ -6,6 +6,7 @@ import { call, Problem, useAct, useData, type Answer } from "@/lib/call";
 import { day, plural } from "@/lib/format";
 import { iso, moment, nearDay } from "@/lib/dates";
 import { Button, cx, Field, Icon, Notice, TextArea, Waiting, type IconName } from "@/ui/kit";
+import { partColor, type Part } from "@/ui/chart";
 import { DateField } from "@/ui/date";
 import { MemberPick } from "@/ui/lookup";
 import { Failed, useOnline } from "@/ui/states";
@@ -13,9 +14,9 @@ import { useApp, type TeamId } from "../app";
 import { crmChanged, useChanged } from "./data";
 
 type Happening = Answer<"happenings.list">["items"][number];
-const PARTS = { notes: ["Notes", "note-sticky", "bg-amber-soft text-amber"], email: ["Email", "envelope", "bg-blue-soft text-blue"], forms: ["Forms", "rectangle-list", "bg-lime-soft text-sage"], meetings: ["Meetings", "calendar", "bg-blue-soft text-blue"], deals: ["Deals", "handshake", "bg-lime-soft text-sage"], website: ["Website", "globe", "bg-sage-soft text-sage"], other: ["Other", "circle-info", "bg-hover text-fg-2"] } as const satisfies Record<string, [string, IconName, string]>;
+const PARTS = { notes: ["Notes", "note-sticky", "customers"], email: ["Email", "envelope", "marketing"], forms: ["Forms", "rectangle-list", "incoming"], meetings: ["Meetings", "calendar", "incoming"], deals: ["Deals", "handshake", "deals"], website: ["Website", "globe", "website"], other: ["Other", "circle-info", "other"] } as const satisfies Record<string, [string, IconName, Part]>;
 export const partOf = (kind: string): keyof typeof PARTS => { const a = kind.split(".")[0]!; return a === "note" || a === "task" ? "notes" : a === "email" || a === "segment" || a === "automation" ? "email" : a === "form" ? "forms" : a === "meeting" ? "meetings" : a === "deal" || a === "invoice" ? "deals" : a === "site" || a === "problem" ? "website" : "other"; };
-export const PartIcon = ({ kind }: { kind: string }) => { const [title, icon, tone] = PARTS[partOf(kind)]; return <span className={cx("grid size-6 shrink-0 place-items-center rounded-full", tone)}><Icon name={icon} size={11} label={title} /></span>; };
+export const PartIcon = ({ kind }: { kind: string }) => { const [title, icon, part] = PARTS[partOf(kind)], c = partColor(part); return <span className="grid size-6 shrink-0 place-items-center rounded-full" style={{ color: c, background: `color-mix(in srgb, ${c} 14%, var(--surface))` }}><Icon name={icon} size={11} label={title} /></span>; };
 const small = (k: string) => k === "person.changed" || k === "company.changed" || k === "deal.changed";
 const word = (k: string) => k.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/^./, (c) => c.toUpperCase());
 /** Details a person can read: short plain values, never ids. */

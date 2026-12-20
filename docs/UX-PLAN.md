@@ -2359,13 +2359,14 @@ Series and history icons take the colour of the part the number belongs to: `typ
 
 | Token | Covers | Light | On white | Dark | On `#171a15` | Icon |
 | --- | --- | --- | --- | --- | --- | --- |
-| `--part-customers` | People, companies, tasks, notes | `#2f6670` | 6.5:1 | `#9fd2d8` | 10.6:1 | `users`, `building`, `square-check`, `note-sticky` |
-| `--part-deals` | Deals, invoices | `#6a55b0` | 5.9:1 | `#b7a6f0` | 8.1:1 | `handshake`, `file-invoice` |
-| `--part-marketing` | Segments, campaigns, automations | `#96690a` | 4.9:1 | `#e2b457` | 9.1:1 | `filter`, `paper-plane`, `diagram-project` |
-| `--part-incoming` | Forms, meetings, social | `#b0477e` | 5.2:1 | `#ee9cc6` | 8.5:1 | `rectangle-list`, `calendar`, `share-nodes` |
-| `--part-website` | Tests, problems, visits, growth | `#5a8a2a` | 4.1:1 | `#a2d462` | 10.2:1 | `flask`, `circle-exclamation`, `chart-line`, `star` |
+| `--part-customers` | People, companies, tasks, notes | `#007f9c` | 6.5:1 | `#2fa5b8` | 10.6:1 | `users`, `building`, `square-check`, `note-sticky` |
+| `--part-deals` | Deals, invoices | `#6a3fd0` | 5.9:1 | `#8f74e8` | 8.1:1 | `handshake`, `file-invoice` |
+| `--part-marketing` | Segments, campaigns, automations | `#a56c00` | 4.9:1 | `#c9912a` | 9.1:1 | `filter`, `paper-plane`, `diagram-project` |
+| `--part-incoming` | Forms, meetings, social | `#c4357c` | 5.2:1 | `#d9609f` | 8.5:1 | `rectangle-list`, `calendar`, `share-nodes` |
+| `--part-website` | Tests, problems, visits, growth | `#4d8c1a` | 4.1:1 | `#79ac3c` | 10.2:1 | `flask`, `circle-exclamation`, `chart-line`, `star` |
 | `--part-other` | Imports, merges, field changes, the period before | `#6b6f68` | 5.1:1 | `#a3a89e` | 7.2:1 | `arrows-rotate` |
 
+- These values replaced the first ones on 20 December 2026, because the first blue-green and purple were too close to tell apart. They pass the colour-blindness, contrast and lightness checks in both themes. The contrast numbers above belong to the first ones.
 - A history circle is 24px, filled with the part's colour at 14% over `surface`, with the icon in the part's colour.
 - A chart with one series uses its part's colour. A chart that compares parts (the funnel from visit to won deal) gives each row its own part's colour.
 - A chart that compares things of one part (campaigns against each other) uses that part's colour for all of them and tells them apart by label and position.

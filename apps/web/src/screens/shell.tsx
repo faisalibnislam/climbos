@@ -15,6 +15,7 @@ import { Toasts } from "@/ui/toast";
 import { AppContext, type App, type Me, type TeamId, useApp } from "./app";
 import { useSets } from "./sets";
 import { Assistant } from "./assistant";
+import { CommandMenu } from "./command";
 import { CodeField } from "./sign-in";
 
 type Entry = { href: string; icon: IconName; title: string; /** Other pages that belong to it. */ also?: RegExp; count?: number };
@@ -152,6 +153,7 @@ export function Shell({ first, children }: { first: Me; children: ReactNode }) {
         </div>
       </div>
       <Dialog.Root open={menu} onOpenChange={setMenu}><Dialog.Portal><Dialog.Backdrop className="fixed inset-0 z-30 bg-scrim" /><Dialog.Popup aria-label="Menu" className="fixed inset-y-0 left-0 z-30 w-68 bg-shell shadow-lg outline-none"><Sidebar onSearch={search} /></Dialog.Popup></Dialog.Portal></Dialog.Root>
+      <CommandMenu key={`search ${team.id}`} />
       <Assistant key={`assistant ${team.id}`} />
       <Proof />
       <Toasts />

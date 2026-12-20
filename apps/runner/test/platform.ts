@@ -68,6 +68,10 @@ await step("bin: deletes a person and puts them back", async () => {
   const [i] = (await rpc<{ items: { id: string; title: string }[] }>("crm.list", { team, kind: "person", query: { search: `ann-${run}` } })).items; await rpc("crm.remove", { team, kind: "person", ids: [i!.id] });
   await p.goto(`${base}/app/bin?kind=person`); await p.getByRole("checkbox", { name: `Select ${i!.title}` }).click(); await shot("bin"); await button("Put back").click(); await p.getByText("Put back 1 person.").waitFor();
 });
+await step("search: finds a person, jumps with keys", async () => {
+  await p.goto(`${base}/app/tasks`); await box("Add a task").waitFor(); await p.keyboard.press("Meta+k"); const s = p.getByRole("combobox", { name: "Search" }); await s.fill(last); await p.getByRole("option", { name: new RegExp(`Ann ${last}`) }).waitFor(); await shot("search"); await p.keyboard.press("Enter"); await p.waitForURL(/people\/[\w-]+/);
+  await p.keyboard.press("g"); await p.keyboard.press("d"); await p.waitForURL(/app\/deals/); await p.keyboard.press("?"); await p.getByRole("dialog", { name: "Keys" }).waitFor(); await shot("keys");
+});
 await step("phone width and dark", async () => {
   await p.setViewportSize({ width: 375, height: 812 }); for (const [path, name] of [["people", "phone-people"], ["deals", "phone-deals"], ["tasks", "phone-tasks"], ["import", "phone-import"]] as const) { await p.goto(`${base}/app/${path}`); await wait(2000); await shot(name); }
   await p.setViewportSize({ width: 1440, height: 900 }); await p.emulateMedia({ colorScheme: "dark" }); for (const path of ["people", "deals"]) { await p.goto(`${base}/app/${path}`); await wait(2000); await shot(`dark-${path}`); } await p.emulateMedia({ colorScheme: "light" });

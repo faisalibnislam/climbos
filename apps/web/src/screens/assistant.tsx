@@ -45,7 +45,7 @@ export function Assistant() {
   useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [messages, card, busy, open, error]);
   // The button is in the sidebar, and ⌘J works everywhere.
   useEffect(() => {
-    const ask = () => setOpen(true), key = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === "j") { e.preventDefault(); setOpen((o) => !o); } };
+    const ask = (e: Event) => { const said = (e as CustomEvent<{ text?: string } | null>).detail?.text; if (said) setText(said); setOpen(true); }, key = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === "j") { e.preventDefault(); setOpen((o) => !o); } };
     addEventListener("climbos:ask", ask); addEventListener("keydown", key);
     return () => { removeEventListener("climbos:ask", ask); removeEventListener("keydown", key); };
   }, []);
