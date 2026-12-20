@@ -2,6 +2,10 @@
 
 climbOS 1.5.14 and older were a different app for leads and outreach. They are in this repository's history up to the tag `mac-v1.5.14`.
 
+## 1.6.1
+
+- Sign in with Google. The app opens Google in a secure system window, then asks for your authenticator code as before.
+
 ## 1.6.0
 
 - climbOS is now a website tester. Simulated visitors of different ages, countries and abilities look around your website, and you get a graded report.
