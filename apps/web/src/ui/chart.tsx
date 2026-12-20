@@ -39,10 +39,11 @@ export function Bars({ bars, sorted }: { bars: Bar[]; /** Already in the order t
   const [all, setAll] = useState(false), list = sorted ? bars : [...bars].sort((a, b) => b.value - a.value), most = Math.max(0, ...list.map((b) => b.value));
   return <div className="flex flex-col gap-0.5">{(all ? list : list.slice(0, 8)).map((b) => <Track key={b.id} b={b} most={most} />)}{list.length > 8 && <button type="button" onClick={() => setAll(!all)} className="self-start rounded-tiny px-1 pt-1 text-meta text-sage hover:underline">{all ? "Show fewer" : `Show all ${list.length}`}</button>}</div>;
 }
+const share = (n: number, of: number) => { const p = (n / of) * 100; return p > 0 && p < 1 ? `${p.toFixed(1)}%` : `${Math.round(p)}%`; };
 /** Where people drop off, in the given order, with the share that went on between steps. */
-export function Funnel({ steps }: { steps: Bar[] }) {
+export function Funnel({ steps, apart }: { steps: Bar[]; /** The steps count different people, so nobody “went on”. */ apart?: boolean }) {
   const most = Math.max(0, ...steps.map((b) => b.value));
-  return <div className="flex flex-col">{steps.map((b, i) => { const before = steps[i - 1]; return <div key={b.id}>{before && <p className="py-0.5 pl-1 text-meta text-fg-2"><span aria-hidden>↓ </span>{before.value > 0 ? `${Math.min(100, Math.round((b.value / before.value) * 100))}% went on` : "Nobody to go on"}</p>}<Track b={b} most={most} /></div>; })}</div>;
+  return <div className="flex flex-col">{steps.map((b, i) => { const before = steps[i - 1]; return <div key={b.id}>{before && <p className="py-0.5 pl-1 text-meta text-fg-2"><span aria-hidden>↓ </span>{apart ? (before.value <= 0 ? "" : b.value > before.value ? "More than the step before" : `${share(b.value, before.value)} as many`) : before.value > 0 ? `${Math.min(100, Math.round((b.value / before.value) * 100))}% went on` : "Nobody to go on"}</p>}<Track b={b} most={most} /></div>; })}</div>;
 }
 /** What one thing is made of. */
 export function Split({ parts }: { parts: { id: string; label: string; value: number; color: string }[] }) {
@@ -80,7 +81,7 @@ export function Line({ labels, series, before, say = plain }: { /** One for each
             {at !== null && shown.map((s) => <span key={s.id} aria-hidden className="absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-surface" style={{ left: `${(x(at) / W) * 100}%`, top: y(s.values[at] ?? 0), background: partColor(s.part) }} />)}
             {at !== null && <div aria-hidden className={cx("pointer-events-none absolute top-0 z-10 w-max max-w-56 rounded-control border border-line-2 bg-surface px-2.5 py-1.5 text-meta shadow-md", x(at) > W / 2 ? "-translate-x-[calc(100%+10px)]" : "translate-x-2.5")} style={{ left: `${(x(at) / W) * 100}%` }}><p className="text-fg-2">{labels[at]}</p>{shown.map((s) => <p key={s.id} className="flex items-center gap-1.5"><span className="h-0.5 w-3 rounded-full" style={{ background: partColor(s.part) }} /><span className="font-medium tabular-nums">{say(s.values[at] ?? 0)}</span>{shown.length > 1 && <span className="text-fg-2">{s.label}</span>}</p>)}{before && <p className="text-fg-2">Before: <span className="tabular-nums">{say(before[at] ?? 0)}</span></p>}</div>}
           </div>
-          <div aria-hidden className="relative mt-2 h-4 text-caption text-fg-3">{labels.map((l, i) => i % many === 0 && (i + many / 2 < n || i === 0) ? <span key={i} className={cx("absolute whitespace-nowrap", i > 0 && "-translate-x-1/2")} style={{ left: `${(x(i) / W) * 100}%` }}>{l}</span> : null)}</div>
+          <div aria-hidden className="relative mt-2 h-4 text-caption text-fg-3">{labels.map((l, i) => i % many === 0 && (i + many / 2 < n || i === 0) ? <span key={i} className={cx("absolute whitespace-nowrap", i === n - 1 && n > 1 ? "-translate-x-full" : i > 0 && "-translate-x-1/2")} style={{ left: `${(x(i) / W) * 100}%` }}>{l}</span> : null)}</div>
         </div>
       </div>
     </div>

@@ -44,7 +44,7 @@ function Went({ b }: { b: Booking }) {
 function One({ b }: { b: Booking }) {
   const [adds, setAdds] = useState(false), mine = Intl.DateTimeFormat().resolvedOptions().timeZone, person = b.person ? { id: b.person, kind: "person" as const, title: b.name || b.email } : null;
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-4 p-4">
       <div className="flex items-center gap-2"><State b={b} /><span className="text-fg-2">{b.type} · {b.minutes} minutes</span></div>
       <dl className="flex flex-col gap-3"><div><dt className="text-meta text-fg-2">Your time</dt><dd>{at(b.startsAt)}</dd></div>{b.zone && b.zone !== mine && <div><dt className="text-meta text-fg-2">Their time ({b.zone.replace(/_/g, " ")})</dt><dd>{at(b.startsAt, b.zone)}</dd></div>}<div><dt className="text-meta text-fg-2">Email</dt><dd className="flex items-center gap-2 break-all">{b.email}<Copy text={b.email} /></dd></div>{b.url ? <div><dt className="text-meta text-fg-2">Join</dt><dd className="flex items-center gap-2"><a href={b.url} target="_blank" rel="noreferrer" className="truncate text-sage hover:underline">{b.url}</a><Copy text={b.url} /></dd></div> : b.place && <div><dt className="text-meta text-fg-2">Where</dt><dd>{b.place}</dd></div>}{b.answers.map((a, n) => <div key={n}><dt className="text-meta text-fg-2">{a.question}</dt><dd className="whitespace-pre-wrap">{a.value || "No answer"}</dd></div>)}</dl>
       {b.problem && <Notice tone="amber" text={b.problem} />}{b.open && <Went b={b} />}

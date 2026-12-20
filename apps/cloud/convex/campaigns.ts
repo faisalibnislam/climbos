@@ -12,7 +12,7 @@ import { mailingOf, topicOf } from "./consent";
 import { enter } from "./crmLink";
 import { DAY, fail, HOUR, isEmail, MINUTE, normEmail, text } from "./lib";
 import { segmentOf } from "./segments";
-import { blocked, brandOf, carryOn, daysFor, frozenOf, onDomain, sendTests, site, today, tooMany, valuesFor, type Frozen } from "./sending";
+import { blocked, brandOf, carryOn, daysFor, frozenOf, onDomain, picturesOf, sendTests, site, today, tooMany, valuesFor, type Frozen } from "./sending";
 import { sender } from "./tables/campaigns";
 
 const who = { token: v.string(), team: v.union(v.id("teams"), v.null()) }, write = { token: v.string(), team: v.id("teams") }, NEVER = Number.MAX_SAFE_INTEGER, /** After "send now" there's half a minute to change your mind. */ HOLD = 30_000;
@@ -90,6 +90,8 @@ export const get = internalQuery({
 });
 /** Campaigns that wait for an admin's yes, for the home page. */
 export const asks = internalQuery({ args: who, handler: async (ctx, a) => { const { team } = await caller(ctx, a.token, a.team, "crm:read"); return await Promise.all((await ctx.db.query("campaigns").withIndex("by_state", (q) => q.eq("team", team._id).eq("state", "asked")).take(50)).map(async (c) => ({ id: c._id, name: c.name, by: await nameOf(ctx, c.ask?.by), byId: c.ask?.by ?? null, ofId: c.ask?.of ?? null, note: c.ask?.note ?? "", at: c.ask?.at ?? c.at }))); } });
+/** Where the team’s own pictures can be seen, for the editor. */
+export const pictures = internalQuery({ args: { ...who, files: v.array(v.string()) }, handler: async (ctx, a) => { const { team } = await caller(ctx, a.token, a.team, "crm:read"); return await picturesOf(ctx, team._id, a.files.slice(0, 200)); } });
 async function urls(ctx: QueryCtx | MutationCtx, doc: EmailDoc | null) { const out: Record<string, string> = {}; for (const f of doc ? filesOf(doc) : []) { const id = ctx.db.system.normalizeId("_storage", f), u = id && (await ctx.storage.getUrl(id)); if (u) out[f] = u; } return out; }
 
 async function make(ctx: MutationCtx, team: Id<"teams">, user: Id<"users">, more: Partial<C>, doc: string) {

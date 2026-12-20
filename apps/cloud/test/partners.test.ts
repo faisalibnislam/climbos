@@ -495,6 +495,11 @@ describe("invoices", () => {
     expect(await code(send())).toBe("invalid");
     expect([v.mails, await kinds(t)]).toEqual([1, ["invoice.sent"]]);
   });
+  test("a member can make a draft, but only an owner or admin sends it", async () => {
+    const t = start(), { a, v, deal } = await billing(t); await t.run(async (ctx) => { const m = (await ctx.db.query("members").collect()).find((x) => x.team === a.team)!; await ctx.db.patch(m._id, { role: "member" }); });
+    const one = await t.action(i.invoices.make, { ...a, deal: await deal(100), key: "key-for-one" });
+    expect([await code(t.action(i.invoices.send, { ...a, id: one.id, total: 10000, currency: "USD" })), v.mails]).toEqual(["forbidden", 0]);
+  });
   test("being paid is heard once, and a company's totals stay apart by currency", async () => {
     const t = start(), { a, v, deal, company, door } = await billing(t);
     for (const [n, [amount, currency]] of ([[100, "USD"], [50.25, "USD"], [7000, "JPY"]] as const).entries()) { const d = await t.action(i.invoices.make, { ...a, deal: await deal(amount, currency), key: `key-number-${n}` }); await t.action(i.invoices.send, { ...a, id: d.id, total: d.total, currency }); }

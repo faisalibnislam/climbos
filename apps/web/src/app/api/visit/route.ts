@@ -33,7 +33,7 @@ const no = (status: number) => new Response(null, { status });
 export async function POST(request: Request) {
   const h = request.headers, origin = h.get("origin") ?? "", ua = h.get("user-agent") ?? "";
   let host: string;
-  try { const u = new URL(origin); if (u.protocol !== "https:" || u.port) return no(403); host = u.hostname; } catch { return no(403); }
+  try { const u = new URL(origin); if ((u.protocol !== "https:" || u.port) && (process.env.NODE_ENV === "production" || u.hostname !== "localtest.me")) return no(403); host = u.hostname; } catch { return no(403); }
   // Nothing is counted for these, and the script isn't told, so it has nothing to work around.
   if (!ua || ROBOT.test(ua) || h.get("sec-gpc") === "1" || h.get("dnt") === "1") return no(204);
   if (flood(ipOf(h))) return no(429);

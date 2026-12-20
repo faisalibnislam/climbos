@@ -87,7 +87,7 @@ export function AnswerView({ id }: { id: string }) {
   const { team } = useApp(), { data: a, error } = useData("forms.answerOf", { team, answer: id }), { error: failed, act } = useAct();
   if (error) return <Failed text={error.message} />; if (!a) return <Waiting text="Loading the answer" />;
   return (
-    <div className="flex flex-col gap-4">{failed && <Notice text={failed} />}
+    <div className="flex flex-col gap-4 p-4">{failed && <Notice text={failed} />}
       <p className="text-fg-2">{a.title} · {when(a.at)}</p>{a.person ? <ButtonLink href={`/app/people/${a.person}`} icon="user">Open {a.name || "the person"}</ButtonLink> : a.state === "nobody" && <div className="flex flex-col gap-1.5"><p className="text-amber">There is no email address in this answer, so climbOS can’t tell whose it is.</p><RecordPick kind="person" label="Put it on a person" value={null} placeholder="Choose a person" onChange={(r) => { if (r) void act(async () => { await call("forms.attach", { team, answer: id, person: r.id }); refresh("forms.answerOf", "forms.answers", "forms.chosen"); crmChanged(); toast({ text: "The answer is on that person now." }); }); }} /></div>}
       {a.problem && <Notice tone="amber" text={a.problem} />}
       <dl className="flex flex-col gap-3">{a.answers.map((x, i) => <div key={i}><dt className="text-meta text-fg-2">{x.question}</dt><dd className="whitespace-pre-wrap break-words">{x.file ? <a href={x.file} target="_blank" rel="noreferrer" className="text-sage hover:underline">{Array.isArray(x.value) ? x.value.join(", ") : x.value || "Open the file"}</a> : Array.isArray(x.value) ? x.value.join(", ") : x.value || "No answer"}</dd></div>)}</dl>

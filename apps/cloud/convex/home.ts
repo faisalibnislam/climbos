@@ -43,7 +43,7 @@ export const get = internalQuery({
 });
 
 /** The newest ideas of the growth agent. A website has at most five open ones. */
-async function ideasOf(ctx: QueryCtx, team: Id<"teams">) { return (await ctx.db.query("moves").withIndex("by_site", (q) => q.eq("team", team)).order("desc").take(100)).filter((m) => m.state === "suggested").sort((x, y) => y.at - x.at).slice(0, 5).map((m) => ({ id: m._id as string, host: m.host, title: m.title, at: m.at })); }
+async function ideasOf(ctx: QueryCtx, team: Id<"teams">) { return (await ctx.db.query("moves").withIndex("by_site", (q) => q.eq("team", team)).order("desc").take(100)).filter((m) => m.state === "suggested").sort((x, y) => y.at - x.at).slice(0, 5).map((m) => ({ id: m._id as string, host: m.host || { segment: "your segments", email: "your campaigns", automation: "your automations" }[m.kind!], title: m.title, at: m.at })); }
 /** The one currency of the open deals, or null. */
 async function currencyOf(ctx: QueryCtx, team: Id<"teams">) { const l = new Set((await ctx.db.query("reportDeals").withIndex("by_state", (q) => q.eq("team", team).eq("state", "open")).order("desc").take(300)).flatMap((d) => (d.amount ? [d.amount.currency] : []))); return l.size === 1 ? [...l][0]! : null; }
 

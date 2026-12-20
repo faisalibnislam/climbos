@@ -3,7 +3,7 @@ import { idIn, type Crm, type Field, type Item, type Kind, type Values } from "@
 import { textOf, type Person } from "@climbos/crm/sheet";
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
-import { render } from "./campaign/letter";
+import { filesOf, render } from "./campaign/letter";
 import { letterOf } from "./automationSend";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, type ActionCtx } from "./_generated/server";
@@ -253,8 +253,8 @@ export const testSend = internalAction({
     if (!emails.length) fail("invalid", "This test wouldn’t send any email.");
     let sent = 0;
     for (const { step, texts } of emails) {
-      const t = await ctx.runMutation(internal.sending.tester, { token: a.token, team: a.team, to: [], from: step.from });
-      sent += (await sendTests(t.to, () => ({ from: t.from, replyTo: t.replyTo, subject: `Test: ${fill(step.subject, texts, "line")}`, ...render(letterOf(step), step.subject, "", { values: texts, pictures: {}, logo: null, company: t.brand, postal: t.postal, unsubscribe: `${site()}/u/example`, preferences: `${site()}/u/example/preferences` }) }))).sent;
+      const doc = letterOf(step), pictures = await ctx.runQuery(internal.campaigns.pictures, { token: a.token, team: a.team, files: filesOf(doc) }), t = await ctx.runMutation(internal.sending.tester, { token: a.token, team: a.team, to: [], from: step.from });
+      sent += (await sendTests(t.to, () => ({ from: t.from, replyTo: t.replyTo, subject: `Test: ${fill(step.subject, texts, "line")}`, ...render(doc, step.subject, "", { values: { ...texts, ...Object.fromEntries(Object.entries(texts).map(([k, x]) => [`person.${k}`, x])) }, pictures, logo: t.logo, company: t.brand, postal: t.postal, unsubscribe: `${site()}/u/example`, preferences: `${site()}/u/example/preferences` }) }))).sent;
     }
     return { sent };
   },

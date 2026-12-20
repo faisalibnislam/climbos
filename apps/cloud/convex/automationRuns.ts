@@ -407,7 +407,7 @@ export const wipe = internalMutation({
     for (const r of runs) await eraseRun(ctx, r);
     const rest = runs.length ? [] : [
       ...(await ctx.db.query("automationSeen").withIndex("by_who", (q) => q.eq("automation", automation)).take(300)), ...(await ctx.db.query("automationCounts").withIndex("by_step", (q) => q.eq("automation", automation)).take(300)),
-      ...(await ctx.db.query("automationDays").withIndex("by_automation", (q) => q.eq("automation", automation)).take(300)), ...(await ctx.db.query("automationGraphs").withIndex("by_version", (q) => q.eq("automation", automation)).take(10)),
+      ...(await ctx.db.query("automationDays").withIndex("by_automation", (q) => q.eq("automation", automation)).take(300)), ...(await ctx.db.query("stepMails").withIndex("by_step", (q) => q.eq("automation", automation)).take(300)), ...(await ctx.db.query("automationGraphs").withIndex("by_version", (q) => q.eq("automation", automation)).take(10)),
     ];
     for (const x of rest) await ctx.db.delete(x._id);
     if (runs.length || rest.length) await ctx.scheduler.runAfter(0, internal.automationRuns.wipe, { automation }); else if (await ctx.db.get(automation)) await ctx.db.delete(automation);

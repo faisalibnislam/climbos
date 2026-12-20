@@ -16,6 +16,7 @@ import { AppContext, type App, type Me, type TeamId, useApp } from "./app";
 import { useSets } from "./sets";
 import { Assistant } from "./assistant";
 import { CommandMenu } from "./command";
+import { JobsRow } from "./jobs";
 import { CodeField } from "./sign-in";
 
 type Entry = { href: string; icon: IconName; title: string; /** Other pages that belong to it. */ also?: RegExp; count?: number };
@@ -61,6 +62,7 @@ function Sidebar({ onSearch }: { onSearch: () => void }) {
         <NavGroup id="customers" title="Customers" entries={CUSTOMERS} /><NavGroup id="marketing" title="Marketing" entries={marketing} /><NavGroup id="website" title="Website" entries={WEBSITE} />
       </nav>
       <div className="flex flex-col gap-0.5 border-t border-line-2 p-3">
+        <JobsRow />
         {me.staff && <NavRow href="/app/admin" icon="shield-exclamation" title="Admin" active={path === "/app/admin"} />}
         <Link href="/app/settings/credits" className="flex h-8 items-center gap-2.5 rounded-control px-2.5 text-fg-2 hover:bg-hover hover:text-fg"><Icon name="circle-dollar" size={14} /><span className="flex-1">{free ? "Cost" : "Credit"}</span>{credit && !free && <span className={cx("tabular-nums", credit.balance <= 0 && "text-amber")}>{money(credit.balance)}</span>}</Link>
         <NavRow href="/app/settings/account" icon="gear" title="Settings" active={path.startsWith("/app/settings")} />

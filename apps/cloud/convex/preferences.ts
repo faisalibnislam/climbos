@@ -8,7 +8,7 @@ import { limit } from "./access";
 import { felt } from "./campaign/members";
 import { choose, mailingOf, topicsOf } from "./consent";
 import { fail, HOUR } from "./lib";
-import { brandOf, site } from "./sending";
+import { brandOf, partOf, site } from "./sending";
 
 /** The token is the address's own, then a dot and the email it was in. The second part only says which campaign it was. */
 async function opened(ctx: QueryCtx | MutationCtx, token: string): Promise<{ a: Doc<"addresses">; team: Doc<"teams">; send: Doc<"sends"> | null } | null> {
@@ -26,9 +26,9 @@ async function known(ctx: MutationCtx, token: string, ip: string) {
   return o;
 }
 async function halt(ctx: MutationCtx, o: NonNullable<Awaited<ReturnType<typeof opened>>>, how: string) {
-  const c = o.send && (await ctx.db.get(o.send.campaign));
-  if (o.a.state !== "stopped") await choose(ctx, o.a.team, o.a.email, "stopped", c ? `${how} in “${c.name}”` : how, { themself: true, about: c?._id });
-  if (o.send && c && !o.send.stoppedAt) { await ctx.db.patch(o.send._id, { stoppedAt: Date.now() }); await ctx.db.patch(c._id, { counts: { ...c.counts, stopped: c.counts.stopped + 1 } }); }
+  const c = o.send && (await partOf(ctx, o.send));
+  if (o.a.state !== "stopped") await choose(ctx, o.a.team, o.a.email, "stopped", c ? `${how} in “${c.name}”` : how, { themself: true, person: o.send?.person || undefined, about: c?.about, data: c?.data });
+  if (o.send && c && !o.send.stoppedAt) { await ctx.db.patch(o.send._id, { stoppedAt: Date.now() }); await c.bump({ stopped: 1 }); }
 }
 
 /** What the page shows, or null for a link that doesn't work. Nothing about the person but the address the link was sent to. */

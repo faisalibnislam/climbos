@@ -93,6 +93,30 @@ await step("invoices: makes one and sends it", async () => {
   await p.goto(`${base}/app/invoices`); await button("New invoice").first().click(); const s = p.getByRole("dialog"); await s.getByRole("combobox", { name: "Send to" }).or(s.getByRole("button", { name: "Send to" })).first().click(); await p.keyboard.type(last); await p.getByRole("option", { name: new RegExp(`Ann ${last}`) }).click();
   await s.getByLabel("What it’s for").last().fill("Website care, December"); await s.getByLabel("Price each").last().fill("1,250.50"); await s.getByText("$1,250.50").waitFor(); await shot("invoice-new"); await button("Review and send…", s).click(); await button("Send invoice for $1,250.50").waitFor(); await shot("invoice-send"); await button("Send invoice for $1,250.50").click(); await p.getByText(/Invoice 2026-0\d+ sent to/).waitFor(); await p.getByRole("button", { name: /2026-0/ }).first().waitFor(); await shot("invoices");
 });
+await step("people: goes into a segment", async () => {
+  await p.goto(`${base}/app/people`); await p.getByRole("row").nth(1).waitFor(); await wait(800); await p.getByRole("row").nth(1).getByRole("checkbox").click(); await button("Add to segment").click(); await p.getByRole("dialog").waitFor(); await wait(800); const named = box("Name of the segment");
+  if (!(await named.isVisible())) { await p.getByRole("dialog").getByRole("combobox").click(); await p.getByRole("option", { name: "New segment…" }).click(); } await named.fill(`Hand picked ${run}`); await shot("to-segment"); await p.getByRole("dialog").getByRole("button", { name: "Add", exact: true }).click(); await p.getByText(`to Hand picked ${run}`).waitFor();
+});
+await step("home: shows what is new and what is left to set up", async () => {
+  await p.goto(`${base}/app`); await p.getByRole("heading", { name: "Home" }).waitFor(); await p.getByText("Finish setting up").waitFor(); await wait(1500); await shot("home");
+  await button("New").first().click(); await p.getByRole("menuitem", { name: "Person" }).waitFor(); await p.keyboard.press("Escape");
+});
+await step("visits: adds a website and shows its script", async () => {
+  await p.goto(`${base}/app/visits`); await p.getByRole("heading", { name: "Visits", exact: true }).waitFor(); await wait(1500);
+  if (await box("Website address").isVisible()) { await shot("visits-setup"); await box("Website address").fill("localtest.me"); await button("Add").click(); }
+  await button("Set up").waitFor(); await wait(1500); await shot("visits"); await button("Set up").click(); await p.getByText("Put this on every page").waitFor(); await wait(400); await shot("visits-script"); await button("Close").last().click();
+});
+await step("visits: a real browser agrees and is counted", async () => {
+  const t = team, site = (await rpc<{ sites: { id: string; script: string }[] }>("traffic.sites", { team: t })).sites[0]!, before = (await rpc<{ visits: { n: number } }>("traffic.summary", { team: t, site: site.id })).visits.n;
+  const other = await engine.newContext(); await other.addInitScript({ content: `Object.defineProperty(Navigator.prototype, "webdriver", { get: () => false })` }); const v = await other.newPage(), sent: number[] = []; v.on("response", (r) => { if (r.url().includes("/api/visit")) sent.push(r.status()); });
+  const src = /src="([^"]+)"/.exec(site.script)![1]!, key = src.slice(src.indexOf("/v/")); await v.goto("http://localtest.me:4170/"); await v.addScriptTag({ url: `${base}${key}` }); await wait(1500); if (shots) await v.screenshot({ path: `${shots}/visits-banner.png` });
+  await v.mouse.move(200, 200); await v.mouse.wheel(0, 300); must(!sent.length, "counted before they agreed"); await v.evaluate(() => (window as never as { climbos: { agree(): void } }).climbos.agree()); await wait(3000); await v.goto("about:blank"); await wait(2500); must(sent.some((x) => x < 300), `nothing arrived: ${sent.join(" ")}`); await other.close();
+  // Visits are added up in batches, about a minute later.
+  let after = before; for (let i = 0; i < 30 && after <= before; i++) { await wait(5000); after = (await rpc<{ visits: { n: number } }>("traffic.summary", { team: t, site: site.id })).visits.n; } must(after > before, `${before} visits became ${after}`); await p.goto(`${base}/app/visits`); await p.getByText("Pages people saw").waitFor(); await wait(1500); await shot("visits-counted");
+});
+await step("reports: every tab adds up", async () => {
+  for (const tab of ["overview", "marketing", "sales", "website"]) { await p.goto(`${base}/app/reports?tab=${tab}`); await p.getByRole("heading", { name: "Reports" }).waitFor(); await wait(3500); await shot(`report-${tab}`); }
+});
 await step("settings: adds a field and removes it", async () => {
   await p.goto(`${base}/app/settings/fields`); await button("New field").click(); const s = p.getByRole("dialog"), name = `Plan ${run}`; await s.getByLabel("Name").last().fill(name); await s.getByRole("combobox", { name: "Type" }).click(); await p.getByRole("option", { name: "One choice" }).click(); await s.getByLabel("Choice 1").last().fill("Small"); await shot("field-new"); await button("Add field", s).click(); await p.getByText(`Added the field ${name}.`).waitFor({ timeout: 40_000 }); await shot("fields");
   await button(`More for ${name}`).click(); await p.getByRole("menuitem", { name: "Delete…" }).click(); await button("Delete field").click(); await p.getByText(`Deleted the field ${name}.`).waitFor({ timeout: 40_000 });

@@ -1,12 +1,12 @@
 "use client";
 // Every problem the tests found, followed from test to test until it is fixed.
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { estimate, problemId, title, type Finding, type FindingArea, type Run, type Severity } from "@climbos/engine";
 import { call, refresh, useAct, useData, type Answer } from "@/lib/call";
 import { day, DOLLAR, money, plural } from "@/lib/format";
-import { Button, ButtonLink, Card, Empty, type IconName, Notice, Pad, PageHeader, Scroll, Select, Sheet, Tabs, Tag, Waiting } from "@/ui/kit";
+import { Button, ButtonLink, Card, Empty, type IconName, Notice, Pad, PageHeader, Scroll, Select, Sheet, Tabs, Tag, textLink, Waiting } from "@/ui/kit";
 import { useApp } from "./app";
 
 type Problem = Answer<"problems.list">[number];
@@ -74,14 +74,15 @@ function One({ p }: { p: Problem }) {
 }
 
 export function Problems() {
-  const { team } = useApp(), { data, error } = useData("problems.list", { team }, 20_000), [state, setState] = useState<"open" | "fixed">("open"), [host, setHost] = useState("");
-  const count = (s: string) => (data ?? []).filter((p) => p.state === s).length, hosts = [...new Set((data ?? []).map((p) => p.host))].sort(), shown = (data ?? []).filter((p) => p.state === state && (!hosts.includes(host) || p.host === host));
+  const { team } = useApp(), { data, error } = useData("problems.list", { team }, 20_000), [state, setState] = useState<"open" | "fixed">("open"), params = useSearchParams(), [host, setHost] = useState(params.get("site") ?? ""), only = params.get("only")?.split("~"), page = params.get("page");
+  const count = (s: string) => (data ?? []).filter((p) => p.state === s).length, hosts = [...new Set((data ?? []).map((p) => p.host))].sort(), shown = (data ?? []).filter((p) => p.state === state && (!hosts.includes(host) || p.host === host) && (!only || only.includes(p.key)));
   return (
     <>
       <PageHeader title="Problems" subtitle="What your tests found, followed until it is fixed" tabs={<Tabs tabs={[{ id: "open", title: `Open${data ? ` (${count("open")})` : ""}` }, { id: "fixed", title: `Fixed${data ? ` (${count("fixed")})` : ""}` }]} value={state} onChange={setState} />}>
         {hosts.length > 1 && <Select label="Website" value={hosts.includes(host) ? host : ""} options={["", ...hosts]} title={(h) => h || "All websites"} onChange={setHost} className="w-52" />}
       </PageHeader>
       <Scroll>
+        {only && <p className="mb-4 flex flex-wrap items-center gap-x-2 text-fg-2">Problems seen on {page || "one page"}.<Link href="/app/problems" className={textLink}>Show all</Link></p>}
         {error ? <Notice text={error.message} /> : !data ? <Waiting text="Loading problems" /> : !data.length ? <Empty icon="circle-check" title="No problems yet" text="Findings from every full test of your websites are kept here."><ButtonLink kind="primary" href="/app/tests/new">New test</ButtonLink></Empty>
           : !shown.length ? <Empty icon="circle-check" title={state === "open" ? "Nothing open" : "Nothing fixed yet"} text={state === "open" ? "Every problem your tests found is marked as fixed." : "Mark a problem as fixed, or let a retest measure it."} />
           : <div className="flex flex-col gap-6">{hosts.filter((h) => shown.some((p) => p.host === h)).map((h) => <Card key={h} title={h}>{shown.filter((p) => p.host === h).sort((a, b) => order.indexOf(a.severity as Severity) - order.indexOf(b.severity as Severity) || b.last - a.last).map((p) => <One key={p.key} p={p} />)}</Card>)}</div>}

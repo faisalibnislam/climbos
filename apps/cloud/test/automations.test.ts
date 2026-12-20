@@ -207,7 +207,7 @@ describe("running", () => {
     const t = start(), a = await join(t, "ann"), p = await ann(a), b = await join(t, "bob"), id = await on(t, a, graph([{ id: "w", kind: "wait", amount: 1, unit: "days", next: "n" }, note()], { again: 0 }));
     await happens(t, a, "form.filled", { person: p.id }); await pass(t); const [r] = await runs(t, a, id);
     expect(r).toMatchObject({ state: "active", until: expect.any(Number), now: { n: 2, words: "Wait 1 day" } });
-    for (const f of [t.query(i.automationRuns.get, { ...b.at, id: r!.id }), t.mutation(i.automationRuns.stop, { ...b.at, id: r!.id }), t.query(i.automations.get, { ...b.at, id }), t.mutation(i.automations.remove, { ...b.at, id }), t.query(i.automationRuns.list, { ...b.at, automation: id })]) expect(await code(f)).toBe("not_found");
+    for (const f of [() => t.query(i.automationRuns.get, { ...b.at, id: r!.id }), () => t.mutation(i.automationRuns.stop, { ...b.at, id: r!.id }), () => t.query(i.automations.get, { ...b.at, id }), () => t.mutation(i.automations.remove, { ...b.at, id }), () => t.query(i.automationRuns.list, { ...b.at, automation: id })]) expect(await code(f())).toBe("not_found");
     await t.mutation(i.automationRuns.stop, { ...a.at, id: r!.id }); await pass(t, 2 * DAY); expect((await runs(t, a, id))[0]).toMatchObject({ state: "stopped", why: "Taken out" }); expect(await all(a, "note")).toHaveLength(0);
     await t.mutation(i.automations.remove, { ...a.at, id }); await pass(t, 1000);
     expect(await t.run(async (c) => (await Promise.all((["automations", "automationGraphs", "automationRuns", "automationSteps", "automationSeen", "automationDays", "automationCounts"] as const).map((x) => c.db.query(x).collect()))).flat().length)).toBe(0);

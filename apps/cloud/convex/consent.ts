@@ -23,14 +23,14 @@ export async function meet(ctx: MutationCtx, team: Id<"teams">, email: string, s
 }
 
 /** Records a choice. Someone who stopped only comes back by their own action: pass `themself`. */
-export async function choose(ctx: MutationCtx, team: Id<"teams">, email: string, state: State, source: string, who: { by?: Id<"users">; person?: string; themself?: boolean; /** What it came from, such as a campaign. */ about?: string }) {
+export async function choose(ctx: MutationCtx, team: Id<"teams">, email: string, state: State, source: string, who: { by?: Id<"users">; person?: string; themself?: boolean; /** What it came from, such as a campaign. */ about?: string; data?: Record<string, unknown> }) {
   const id = await meet(ctx, team, email, source, who.person), a = (await ctx.db.get(id))!;
   if (a.state === state && !(who.themself && a.dead === "complained")) return id;
   if (a.state === "stopped" && !who.themself) fail("invalid", `${a.email} asked to get no more email. Only they can change that, from the link in an email or a form.`);
   const at = Date.now();
   await ctx.db.patch(id, { state, source, by: who.by, at, ...(who.themself && state === "agreed" && a.dead === "complained" ? { dead: undefined } : {}) });
   await felt(ctx, team, a.email);
-  if (state !== "unknown") await happen(ctx, team, { kind: state === "agreed" ? "email.agreed" : "email.stopped", title: state === "agreed" ? "Agreed to get email" : "Stopped all email", key: `consent:${id}:${at}`, email: a.email, person: a.person ?? who.person, data: { source }, by: who.by, about: who.about });
+  if (state !== "unknown") await happen(ctx, team, { kind: state === "agreed" ? "email.agreed" : "email.stopped", title: state === "agreed" ? "Agreed to get email" : "Stopped all email", key: `consent:${id}:${at}`, email: a.email, person: a.person ?? who.person, data: { ...who.data, source }, by: who.by, about: who.about });
   return id;
 }
 

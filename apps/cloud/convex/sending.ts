@@ -17,6 +17,7 @@ import { openCrm } from "./crmLink";
 import { happen } from "./happenings";
 import { DAY, env, fail, hmac, HOUR, isEmail, MINUTE, normEmail, randomToken, same, signWebhook, text } from "./lib";
 import { begin as lookAt } from "./segments";
+import { ticketed } from "./traffic";
 
 const who = { token: v.string(), team: v.union(v.id("teams"), v.null()) }, write = { token: v.string(), team: v.id("teams") }, NEVER = Number.MAX_SAFE_INTEGER, LEASE = 5 * MINUTE;
 export const site = () => (process.env.SITE_URL ?? "https://climbos.app").replace(/\/$/, "");
@@ -32,7 +33,7 @@ export async function today(ctx: QueryCtx | MutationCtx, team: Id<"teams">) {
 }
 /** How many more days a campaign this large needs at the rising limit. */
 export const daysFor = (people: number, t: { left: number; most: number }) => { let left = people - t.left, most = t.most, days = 0; while (left > 0 && days < 400) { most = Math.min(topOf(), most * 2); left -= most; days++; } return days; };
-async function used(ctx: MutationCtx, team: Id<"teams">, n: number) { const t = await today(ctx, team); if (t.row) await ctx.db.patch(t.row._id, { sent: Math.max(0, t.row.sent + n) }); else if (n > 0) await ctx.db.insert("mailDays", { team, day: t.day, sent: n }); }
+export async function used(ctx: MutationCtx, team: Id<"teams">, n: number) { const t = await today(ctx, team); if (t.row) await ctx.db.patch(t.row._id, { sent: Math.max(0, t.row.sent + n) }); else if (n > 0) await ctx.db.insert("mailDays", { team, day: t.day, sent: n }); }
 
 // The domain and the addresses
 
@@ -128,7 +129,7 @@ export const tester = internalMutation({
     const to = await Promise.all(ids.map(async (id) => { const u = await ctx.db.get(id), in_ = u && (await ctx.db.query("members").withIndex("by_team_user", (q) => q.eq("team", team._id).eq("user", id)).unique()); if (!u || !in_) return fail("invalid", "A test goes only to people in your team."); return { email: u.email, name: u.name }; }));
     const from = m!.addresses.find((x) => x.address === a.from) ?? m!.addresses[0];
     if (!from) fail("invalid", "Add a sending address in Settings, Sending first.");
-    return { to, from, replyTo: m!.replyTo, brand: brandOf(team), postal: m!.postal || "Your postal address goes here" };
+    return { to, from, replyTo: m!.replyTo, brand: brandOf(team), logo: team.branding?.logo ? await ctx.storage.getUrl(team.branding.logo) : null, postal: m!.postal || "Your postal address goes here" };
   },
 });
 export const brandOf = (team: Doc<"teams">) => (team.branding?.on && team.branding.company) || team.name;
@@ -164,6 +165,33 @@ const signed = async (token: string, n: number) => (await hmac(`click:${token}:$
 export const clickLink = async (token: string, n: number) => `${env("CONVEX_SITE_URL")}/c/${token}.${n}.${await signed(token, n)}`;
 
 const launch = async (ctx: MutationCtx, c: Doc<"campaigns">, wait = 0, more: Partial<Doc<"campaigns">> = {}) => { await ctx.db.patch(c._id, { ...more, turn: c.turn + 1, due: Date.now() + wait + LEASE }); await ctx.scheduler.runAfter(wait, internal.sending.run, { id: c._id, turn: c.turn + 1 }); };
+/** The team's own pictures, with where they can be seen. Others are left out. */
+export async function picturesOf(ctx: QueryCtx | MutationCtx, team: Id<"teams">, files: string[]) { const out: Record<string, string> = {}; for (const f of files) { const id = ctx.db.system.normalizeId("_storage", f), u = id && (await ctx.db.query("campaignPictures").withIndex("by_file", (q) => q.eq("file", id)).first())?.team === team && (await ctx.storage.getUrl(id)); if (u) out[f] = u; } return out; }
+/** One person's copy, ready for the mail service. `stop` is the token of its unsubscribe link. */
+export async function copyFor(m: Frozen, own: Fields, token: string, stop: string) {
+  const links = await Promise.all(m.links.map((_, i) => clickLink(token, i)));
+  return { from: m.from, replyTo: m.replyTo, subject: oneLine(m.subject, own), ...render(m.doc, m.subject, m.preview, { values: own, pictures: m.pictures, logo: m.logo, company: m.company, postal: m.postal, unsubscribe: `${site()}/u/${stop}`, preferences: `${site()}/u/${stop}/preferences`, track: (i) => links[i]! }), stop: `${env("CONVEX_SITE_URL")}/u/${stop}`, tag: token };
+}
+type Counts = Doc<"campaigns">["counts"];
+/** What an email belongs to: a campaign, or a step of an automation. `bump` changes its counts, `data` goes with everything it leads to. */
+export async function partOf(ctx: MutationCtx, s: Doc<"sends">) {
+  const { one } = s;
+  if (one) return {
+    name: one.name, about: one.automation as string, data: { automation: one.automation, run: one.run, chain: one.chain, name: one.name }, campaign: null, frozen: async () => { const m = await ctx.db.get(one.mail); return m && (JSON.parse(m.frozen) as Frozen); },
+    async bump({ to: _, ...by }: Partial<Counts>) {
+      const a = await ctx.db.get(one.automation);
+      if (!a || a.gone) return;
+      const row = (await ctx.db.query("stepMails").withIndex("by_step", (q) => q.eq("automation", one.automation).eq("step", one.step)).unique()) ?? (await ctx.db.get(await ctx.db.insert("stepMails", { team: s.team, automation: one.automation, step: one.step, sent: 0, delivered: 0, clicked: 0, stopped: 0, bounced: 0, complained: 0, failed: 0, left: 0 })))!;
+      await ctx.db.patch(row._id, Object.fromEntries((Object.keys(by) as (keyof typeof by)[]).map((k) => [k, row[k] + (by[k] ?? 0)])));
+    },
+  };
+  const id = s.campaign!, c = await ctx.db.get(id);
+  return c && {
+    name: c.name, about: id as string, data: { campaign: c.name }, campaign: c, frozen: () => frozenOf(ctx, id),
+    async bump(by: Partial<Counts>) { const { counts } = (await ctx.db.get(id))!; await ctx.db.patch(id, { counts: { ...counts, ...Object.fromEntries((Object.keys(by) as (keyof Counts)[]).map((k) => [k, counts[k] + (by[k] ?? 0)])) } }); },
+  };
+}
+
 /** Stops for a reason a person must look at. */
 export const halt = async (ctx: MutationCtx, c: Doc<"campaigns">, problem?: string) => await ctx.db.patch(c._id, { state: "paused", problem, turn: c.turn + 1, due: NEVER, waitUntil: undefined });
 /** Its time has come. */
@@ -309,9 +337,7 @@ export const run = internalAction({
       const t = await ctx.runMutation(internal.sending.take, { ...me, rows: n.rows.map((r) => r.id), gone: n.rows.filter((r) => !here.get(r.person)?.includes(r.email)).map((r) => r.id) });
       if (!t.on) return null;
       for (const [at, r] of t.rows.entries()) {
-        const links = await Promise.all(n.mail.links.map((_, i) => clickLink(r.token, i))), own = values.get(r.person) ?? {}, m = n.mail;
-        const body = render(m.doc, m.subject, m.preview, { values: own, pictures: m.pictures, logo: m.logo, company: m.company, postal: m.postal, unsubscribe: `${site()}/u/${r.stop}`, preferences: `${site()}/u/${r.stop}/preferences`, track: (i) => links[i]! });
-        const got: Answer = await post({ from: m.from, to: r.email, replyTo: m.replyTo, subject: oneLine(m.subject, own), ...body, stop: `${env("CONVEX_SITE_URL")}/u/${r.stop}`, tag: r.token }, `send-${r.token}`);
+        const got: Answer = await post({ ...(await copyFor(n.mail, values.get(r.person) ?? {}, r.token, r.stop)), to: r.email }, `send-${r.token}`);
         await ctx.runMutation(internal.sending.answered, { send: r.id, got: got.got === "sent" ? "sent" : got.got === "failed" ? "failed" : "back", provider: got.got === "sent" ? got.id : undefined });
         if (got.got === "sent" || got.got === "failed") continue;
         for (const x of t.rows.slice(at + 1)) await ctx.runMutation(internal.sending.answered, { send: x.id, got: "unsent" });
@@ -324,26 +350,28 @@ export const run = internalAction({
 
 // What became of each one
 
-const named = (c: Doc<"campaigns">) => `“${c.name}”`;
+type Part = NonNullable<Awaited<ReturnType<typeof partOf>>>;
+const named = (c: { name: string }) => `“${c.name}”`;
 /** Counts a row as sent, once, whoever says it first: our own call or the mail service's message. */
-async function wasSent(ctx: MutationCtx, s: Doc<"sends">, c: Doc<"campaigns">, provider?: string) {
+export async function wasSent(ctx: MutationCtx, s: Doc<"sends">, c: Part, provider?: string) {
   if (s.sentAt) { if (provider && !s.provider) await ctx.db.patch(s._id, { provider }); return; }
   const at = Date.now(), m = await mailingFor(ctx, s.team), old = m.since < at - 7 * DAY;
-  await ctx.db.patch(s._id, { sentAt: at, at, state: "sent", why: undefined, ...(provider ? { provider } : {}) });
-  await ctx.db.patch(c._id, { counts: { ...c.counts, sent: c.counts.sent + 1, failed: c.counts.failed - (s.state === "failed" ? 1 : 0) }, ...(c.tries ? { tries: 0, problem: undefined } : {}) });
+  await ctx.db.patch(s._id, { sentAt: at, at, state: "sent", why: undefined, texts: undefined, due: undefined, ...(provider ? { provider } : {}) });
+  await c.bump({ sent: 1, ...(s.state === "failed" ? { failed: -1 } : {}) });
+  if (c.campaign?.tries) await ctx.db.patch(c.campaign._id, { tries: 0, problem: undefined });
   await ctx.db.patch(m._id, old ? { since: at, sent: 1, bounced: 0, complained: 0 } : { sent: m.sent + 1 });
-  await happen(ctx, s.team, { kind: "email.sent", title: `Was sent ${named(c)}`, key: `send:${s._id}:sent`, person: s.person || undefined, email: s.email || undefined, about: c._id, data: { campaign: c.name } });
+  await happen(ctx, s.team, { kind: "email.sent", title: `Was sent ${named(c)}`, key: `send:${s._id}:sent`, person: s.person || undefined, email: s.email || undefined, about: c.about, data: c.data });
 }
 export const answered = internalMutation({
   args: { send: v.id("sends"), /** back: it was tried, so it may have arrived. unsent: it never left. */ got: v.union(v.literal("sent"), v.literal("failed"), v.literal("back"), v.literal("unsent")), provider: v.optional(v.string()) },
   handler: async (ctx, a) => {
-    const s = await ctx.db.get(a.send), c = s && (await ctx.db.get(s.campaign));
+    const s = await ctx.db.get(a.send), c = s && (await partOf(ctx, s));
     if (!s || !c) return null;
     if (a.got === "sent") await wasSent(ctx, s, c, a.provider);
     else if (s.state === "going") {
       const over = a.got === "failed" || (a.got === "back" && s.tries >= 10);
       await ctx.db.patch(s._id, over ? { state: "failed", why: "refused", at: Date.now() } : { state: "waiting", at: Date.now(), ...(a.got === "unsent" ? { tries: s.tries - 1, ...(s.tries === 1 ? { firstAt: undefined } : {}) } : {}) });
-      if (over) await ctx.db.patch(c._id, { counts: { ...c.counts, failed: c.counts.failed + 1 } }); else await used(ctx, s.team, -1);
+      if (over) await c.bump({ failed: 1 }); else await used(ctx, s.team, -1);
     }
     return null;
   },
@@ -360,17 +388,17 @@ const heardWhat = v.union(v.literal("sent"), v.literal("delivered"), v.literal("
 export const heard = internalMutation({
   args: { token: v.optional(v.string()), provider: v.optional(v.string()), what: heardWhat, /** The address doesn't exist, rather than being full or busy. */ hard: v.boolean(), at: v.number() },
   handler: async (ctx, a) => {
-    const s = (a.token ? await ctx.db.query("sends").withIndex("by_token", (q) => q.eq("token", a.token!)).unique() : null) ?? (a.provider ? await ctx.db.query("sends").withIndex("by_provider", (q) => q.eq("provider", a.provider)).first() : null), c = s && (await ctx.db.get(s.campaign));
+    const s = (a.token ? await ctx.db.query("sends").withIndex("by_token", (q) => q.eq("token", a.token!)).unique() : null) ?? (a.provider ? await ctx.db.query("sends").withIndex("by_provider", (q) => q.eq("provider", a.provider)).first() : null), c = s && (await partOf(ctx, s));
     if (!s || !c || s.state === "left") return null;
     const at = Math.min(a.at, Date.now());
     if (a.what === "failed" ? s.state === "failed" : false) return null;
     await wasSent(ctx, s, c, a.provider);
-    const now = (await ctx.db.get(s._id))!, { counts } = (await ctx.db.get(c._id))!, set = async (row: Partial<Doc<"sends">>, n: Partial<typeof counts>) => { await ctx.db.patch(s._id, row); await ctx.db.patch(c._id, { counts: { ...counts, ...n } }); };
-    const over = now.state === "bounced" || now.state === "complained" || now.state === "failed", tell = { key: `send:${s._id}:${a.what}`, person: s.person || undefined, email: s.email || undefined, about: c._id as string, at }, lost = now.deliveredAt ? { delivered: counts.delivered - 1 } : {};
-    if (a.what === "delivered" && !now.deliveredAt && now.state !== "bounced" && now.state !== "failed") await set({ deliveredAt: at, ...(over ? {} : { state: "delivered" as const, at }) }, { delivered: counts.delivered + 1 });
-    if (a.what === "failed" && !over) await set({ state: "failed", why: "refused", at, deliveredAt: undefined }, { ...lost, failed: counts.failed + 1 });
-    if (a.what === "bounced" && !over) { await set({ state: "bounced", why: a.hard ? "hard" : "soft", at, deliveredAt: undefined }, { ...lost, bounced: counts.bounced + 1 }); await happen(ctx, s.team, { ...tell, kind: "email.bounced", title: `${named(c)} bounced`, data: { campaign: c.name, hard: a.hard } }); await judge(ctx, s.team, "bounced"); }
-    if (a.what === "complained" && now.state !== "complained") { await set({ state: "complained", at }, { complained: counts.complained + 1 }); await happen(ctx, s.team, { ...tell, kind: "email.complained", title: `Marked ${named(c)} as spam`, data: { campaign: c.name } }); await judge(ctx, s.team, "complained"); }
+    const now = (await ctx.db.get(s._id))!, set = async (row: Partial<Doc<"sends">>, n: Partial<Counts>) => { await ctx.db.patch(s._id, row); await c.bump(n); };
+    const over = now.state === "bounced" || now.state === "complained" || now.state === "failed", tell = { key: `send:${s._id}:${a.what}`, person: s.person || undefined, email: s.email || undefined, about: c.about, at }, lost = now.deliveredAt ? { delivered: -1 } : {};
+    if (a.what === "delivered" && !now.deliveredAt && now.state !== "bounced" && now.state !== "failed") await set({ deliveredAt: at, ...(over ? {} : { state: "delivered" as const, at }) }, { delivered: 1 });
+    if (a.what === "failed" && !over) await set({ state: "failed", why: "refused", at, deliveredAt: undefined }, { ...lost, failed: 1 });
+    if (a.what === "bounced" && !over) { await set({ state: "bounced", why: a.hard ? "hard" : "soft", at, deliveredAt: undefined }, { ...lost, bounced: 1 }); await happen(ctx, s.team, { ...tell, kind: "email.bounced", title: `${named(c)} bounced`, data: { ...c.data, hard: a.hard } }); await judge(ctx, s.team, "bounced"); }
+    if (a.what === "complained" && now.state !== "complained") { await set({ state: "complained", at }, { complained: 1 }); await happen(ctx, s.team, { ...tell, kind: "email.complained", title: `Marked ${named(c)} as spam`, data: c.data }); await judge(ctx, s.team, "complained"); }
     if ((a.what === "bounced" && a.hard) || a.what === "complained") { const x = s.email ? await addressOf(ctx, s.team, s.email) : null; if (x && x.dead !== "complained") { await ctx.db.patch(x._id, { dead: a.what === "complained" ? "complained" : "bounced" }); await felt(ctx, s.team, x.email); } }
     return null;
   },
@@ -410,28 +438,30 @@ const SETTLE = 10_000;
 export const clicked = internalMutation({
   args: { token: v.string(), n: v.number(), robot: v.boolean(), at: v.number(), second: v.optional(v.boolean()) },
   handler: async (ctx, a): Promise<string | null> => {
-    const s = await ctx.db.query("sends").withIndex("by_token", (q) => q.eq("token", a.token)).unique(), mail = s && (await frozenOf(ctx, s.campaign)), to = goodLink(mail?.links[a.n]);
+    const s = await ctx.db.query("sends").withIndex("by_token", (q) => q.eq("token", a.token)).unique(), mail = s && (await (await partOf(ctx, s))?.frozen()), to = goodLink(mail?.links[a.n]);
     if (!s || !to) return null;
     const old = await ctx.db.query("clicks").withIndex("by_send", (q) => q.eq("send", s._id)).order("desc").take(200), soon = (s.deliveredAt ?? s.sentAt ?? Date.now()) + 5000 > a.at;
     if (old.length >= 200 || (a.second && old.some((c) => c.n === a.n && Math.abs(c.at - a.at) < 2 * MINUTE))) return to;
     const robot = a.robot || soon, id = await ctx.db.insert("clicks", { team: s.team, campaign: s.campaign, send: s._id, n: a.n, at: a.at, ...(robot ? { real: false } : {}) });
-    if (!robot) await ctx.scheduler.runAfter(SETTLE, internal.sending.settle, { id });
-    return to;
+    if (robot) return to;
+    await ctx.scheduler.runAfter(SETTLE, internal.sending.settle, { id });
+    // On one of the team's counted websites, the visit can be tied to this person, if they agree to be counted there.
+    return s.person ? await ticketed(ctx, s.team, { person: s.person, email: s.email || undefined }, to) : to;
   },
 });
 /** Three different links within seconds is a scanner, however it calls itself. */
 export const settle = internalMutation({
   args: { id: v.id("clicks") },
   handler: async (ctx, { id }) => {
-    const k = await ctx.db.get(id), s = k && (await ctx.db.get(k.send)), c = s && (await ctx.db.get(s.campaign));
+    const k = await ctx.db.get(id), s = k && (await ctx.db.get(k.send)), c = s && (await partOf(ctx, s));
     if (!k || !s || !c || k.real !== undefined) return null;
     const near = await ctx.db.query("clicks").withIndex("by_send", (q) => q.eq("send", s._id).gte("at", k.at - 5000).lte("at", k.at + 5000)).take(200), real = new Set(near.map((x) => x.n)).size < 3;
     await ctx.db.patch(id, { real });
     if (!real) return null;
-    const first = !(await ctx.db.query("clicks").withIndex("by_send", (q) => q.eq("send", s._id)).take(200)).some((x) => x._id !== id && x.n === k.n && x.real), hour = Math.floor((k.at - (c.startedAt ?? k.at)) / HOUR), link = (await frozenOf(ctx, c._id))?.links[k.n] ?? "";
-    if (!s.clickedAt) await ctx.db.patch(s._id, { clickedAt: k.at });
-    await ctx.db.patch(c._id, { counts: { ...c.counts, clicked: c.counts.clicked + (s.clickedAt ? 0 : 1) }, hours: c.hours.map((x, i) => (i === hour ? x + 1 : x)), links: c.links.map((x, i) => (i === k.n ? { people: x.people + (first ? 1 : 0), clicks: x.clicks + 1 } : x)) });
-    if (first) await happen(ctx, s.team, { kind: "email.clicked", title: `Clicked a link in ${named(c)}`, key: `send:${s._id}:click:${k.n}`, person: s.person || undefined, email: s.email || undefined, about: c._id, at: k.at, data: { campaign: c.name, link: link.slice(0, 1000) } });
+    const first = !(await ctx.db.query("clicks").withIndex("by_send", (q) => q.eq("send", s._id)).take(200)).some((x) => x._id !== id && x.n === k.n && x.real), own = c.campaign, hour = Math.floor((k.at - (own?.startedAt ?? k.at)) / HOUR), link = (await c.frozen())?.links[k.n] ?? "";
+    if (!s.clickedAt) { await ctx.db.patch(s._id, { clickedAt: k.at }); await c.bump({ clicked: 1 }); }
+    if (own) await ctx.db.patch(own._id, { hours: own.hours.map((x, i) => (i === hour ? x + 1 : x)), links: own.links.map((x, i) => (i === k.n ? { people: x.people + (first ? 1 : 0), clicks: x.clicks + 1 } : x)) });
+    if (first) await happen(ctx, s.team, { kind: "email.clicked", title: `Clicked a link in ${named(c)}`, key: `send:${s._id}:click:${k.n}`, person: s.person || undefined, email: s.email || undefined, about: c.about, at: k.at, data: { ...c.data, link: link.slice(0, 1000) } });
     return null;
   },
 });

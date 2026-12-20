@@ -90,11 +90,11 @@ export const gate = internalMutation({ args: { team: v.id("teams") }, handler: a
 
 // Sending one
 
-/** Emails it to the customer. `total` and `currency` are what the person said yes to: with any other amount nothing is sent. */
+/** Emails it to the customer. `total` and `currency` are what the person said yes to: with any other amount nothing is sent. Owners and admins only, because it goes to a customer. */
 export const send = internalAction({
   args: { ...who, id: v.string(), total: v.number(), currency: v.string() },
   handler: async (ctx, a): Promise<Shown> => {
-    const { team, door } = await enter(ctx, a, "involets", "write");
+    const { team, door } = await enter(ctx, a, "involets", "admin");
     await ctx.runMutation(internal.invoices.begin, { team, id: a.id, total: a.total, currency: a.currency });
     try {
       const sent = await told(involets.send(door, a.id, a.total).catch(async (e) => {

@@ -57,10 +57,15 @@ export const campaignsTables = {
   campaignPictures: defineTable({ team: v.id("teams"), file: v.id("_storage"), name: v.string(), width: v.number(), height: v.number(), by: v.id("users"), at: v.number() }).index("by_file", ["file"]).index("by_team", ["team", "at"]),
   /** One campaign for one address. Written before anything is sent. */
   sends: defineTable({
-    team: v.id("teams"), campaign: v.id("campaigns"), person: v.string(), email: v.string(), name: v.string(), /** In this email's links, and what the mail service knows it by. */ token: v.string(),
+    team: v.id("teams"), campaign: v.optional(v.id("campaigns")), person: v.string(), email: v.string(), name: v.string(),
+    /** Instead of a campaign: one email from an automation. */ one: v.optional(v.object({ automation: v.id("automations"), run: v.id("automationRuns"), step: v.string(), name: v.string(), chain: v.number(), mail: v.id("oneMails") })), /** Only for those: the same email once, the fields it uses as JSON text until it's gone, and when to look at it next. */ key: v.optional(v.string()), texts: v.optional(v.string()), due: v.optional(v.number()), /** In this email's links, and what the mail service knows it by. */ token: v.string(),
     state: sendState, why: v.optional(v.string()), provider: v.optional(v.string()), tries: v.number(), /** When it was first handed over. */ firstAt: v.optional(v.number()), at: v.number(),
     sentAt: v.optional(v.number()), deliveredAt: v.optional(v.number()), clickedAt: v.optional(v.number()), stoppedAt: v.optional(v.number()),
   }).index("by_state", ["campaign", "state", "at"]).index("by_email", ["campaign", "email"]).index("by_token", ["token"]).index("by_provider", ["provider"]).index("by_person", ["team", "person"])
-    .index("by_delivered", ["campaign", "deliveredAt"]).index("by_clicked", ["campaign", "clickedAt"]).index("by_stopped", ["campaign", "stoppedAt"]),
-  clicks: defineTable({ team: v.id("teams"), campaign: v.id("campaigns"), send: v.id("sends"), n: v.number(), at: v.number(), /** Missing until it's known whether a person clicked. */ real: v.optional(v.boolean()) }).index("by_send", ["send", "at"]).index("by_team", ["team"]),
+    .index("by_delivered", ["campaign", "deliveredAt"]).index("by_clicked", ["campaign", "clickedAt"]).index("by_stopped", ["campaign", "stoppedAt"]).index("by_key", ["key"]).index("by_due", ["due"]),
+  /** What automations send, as JSON text. Everyone who gets the same email shares one, and its links work as long as it's here. */
+  oneMails: defineTable({ team: v.id("teams"), hash: v.string(), frozen: v.string() }).index("by_hash", ["team", "hash"]),
+  /** What came of the emails of one step of an automation. */
+  stepMails: defineTable({ team: v.id("teams"), automation: v.id("automations"), step: v.string(), sent: v.number(), delivered: v.number(), clicked: v.number(), stopped: v.number(), bounced: v.number(), complained: v.number(), failed: v.number(), left: v.number() }).index("by_step", ["automation", "step"]).index("by_team", ["team"]),
+  clicks: defineTable({ team: v.id("teams"), campaign: v.optional(v.id("campaigns")), send: v.id("sends"), n: v.number(), at: v.number(), /** Missing until it's known whether a person clicked. */ real: v.optional(v.boolean()) }).index("by_send", ["send", "at"]).index("by_team", ["team"]),
 };

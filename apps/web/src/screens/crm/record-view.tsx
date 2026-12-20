@@ -18,6 +18,7 @@ import { toast, undoable } from "@/ui/toast";
 import { manages, useApp } from "../app";
 import { binAll, changeOne, crmChanged, exportAll, isLost, isWon, saveEdits, THINGS, useFields, usePages, type Item } from "./data";
 import { Composer, Timeline } from "./history";
+import { EmailCheckSheet, useEmailChecks } from "../email-check";
 import { ConsentTag, Connected } from "./list";
 import { NewRecord, type NewStart } from "./new";
 
@@ -77,7 +78,7 @@ export function Stages({ value, stages, onMove }: { value: string; stages: { val
 }
 
 function EmailCard({ r }: { r: Rec }) {
-  const { role, team } = useApp(), [asks, setAsks] = useState<"stop" | "agree" | null>(null), [how, setHow] = useState<"In person or by phone" | "By email" | "On a paper or event form" | "Another way">("In person or by phone"), [note, setNote] = useState(""), { busy, error, act } = useAct(), c = r.consent[0], item = r.item!, emails = r.consent.map((x) => x.email);
+  const { role, team } = useApp(), [asks, setAsks] = useState<"stop" | "agree" | "check" | null>(null), checks = useEmailChecks(), [how, setHow] = useState<"In person or by phone" | "By email" | "On a paper or event form" | "Another way">("In person or by phone"), [note, setNote] = useState(""), { busy, error, act } = useAct(), c = r.consent[0], item = r.item!, emails = r.consent.map((x) => x.email);
   if (!c) return null;
   const set = (state: "agreed" | "stopped", source: string) => act(async () => { await call("consent.set", { team, emails, state, source, person: item.id }); refresh("crm.get", "consent.get", "happenings.list"); setAsks(null); setNote(""); });
   return (
@@ -86,7 +87,8 @@ function EmailCard({ r }: { r: Rec }) {
         {error && !asks && <Notice text={error} />}
         <p className="text-fg-2">{c.dead ? (c.dead === "bounced" ? "This address doesn’t take email any more." : "They marked an email as spam, so nothing more is sent.") : c.state === "agreed" ? `Agreed on ${day(c.at!)}. ${c.source}` : c.state === "stopped" ? `Stopped on ${day(c.at!)}. Only ${item.title} can start emails again, from the link in an old email.` : `Hasn’t agreed to marketing email.${c.source ? ` ${c.source}.` : ""}`}</p>
         {c.state === "unknown" && manages(role) && <Button className="self-start" onClick={() => setAsks("agree")}>Record that they agreed…</Button>}{c.state === "agreed" && <Button className="self-start" onClick={() => setAsks("stop")}>Stop emails</Button>}
-      </div>
+        {checks && <Button kind="ghost" className="self-start" onClick={() => setAsks("check")}>Check the address…</Button>}
+      </div>{asks === "check" && <EmailCheckSheet name={item.title} find={async () => emails} onClose={() => setAsks(null)} />}
       <Confirm open={asks === "stop"} title={`Stop emails to ${item.title}?`} text={`Campaigns and automations won’t email this person again. Only ${item.title} can start them again, from the link in an old email.`} actions={[{ title: "Stop emails", danger: true, onClick: () => void set("stopped", "Stopped by a teammate") }]} onClose={() => setAsks(null)} />
       <Sheet open={asks === "agree"} title="Record that they agreed" onClose={() => setAsks(null)} onSubmit={() => { if (note.trim()) void set("agreed", `${how}: ${note.trim()}`); }} footer={<><Button onClick={() => setAsks(null)}>Cancel</Button><Button type="submit" kind="primary" disabled={busy || !note.trim()}>Record agreement</Button></>}><div className="flex flex-col gap-3">{error && <Notice text={error} />}<Select label="How did they agree?" value={how} options={["In person or by phone", "By email", "On a paper or event form", "Another way"] as const} title={(x) => x} onChange={setHow} /><Field label="What happened" placeholder="Signed the list at our June event" value={note} onChange={setNote} maxLength={150} /><p className="text-fg-2">This is written into the history with your name.</p></div></Sheet>
     </Card>

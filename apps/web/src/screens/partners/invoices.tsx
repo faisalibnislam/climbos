@@ -44,7 +44,7 @@ function List({ tab, onNew }: { tab: "all" | "unpaid" | "paid"; onNew: () => voi
 function One({ i }: { i: Invoice }) {
   const { partner } = usePartner("involets"), { role } = useApp(), [sends, setSends] = useState(false), url = partnerUrl(partner);
   return (
-    <div className="flex flex-col gap-4"><div className="flex items-center gap-3"><span className="text-figure tabular-nums">{written(i.total, i.currency)}</span><InvoiceState i={i} /></div>
+    <div className="flex flex-col gap-4 p-4"><div className="flex items-center gap-3"><span className="text-figure tabular-nums">{written(i.total, i.currency)}</span><InvoiceState i={i} /></div>
       <dl className="flex flex-col gap-3">{([["For", i.customer], ["Sent to", i.email || "No email address"], ["Before tax", written(i.subtotal, i.currency)], ["Tax", written(i.tax, i.currency)], ["Due", i.due ? day(`${i.due}T12:00`) : "No date"]] as const).map(([t, v]) => <div key={t}><dt className="text-meta text-fg-2">{t}</dt><dd className="break-words">{v}</dd></div>)}</dl>
       <ul className="flex flex-col gap-1 text-fg-2"><li>Made {when(i.at)}</li>{i.sentAt && <li>Sent {when(i.sentAt)}</li>}{i.paidAt && <li>Paid {when(i.paidAt)}</li>}</ul>
       <div className="flex flex-wrap gap-2">{i.state === "draft" && role !== "member" && <Button kind="primary" onClick={() => setSends(true)}>Review and send…</Button>}{i.link && <Copy text={i.link} label="Copy its link" />}{url && <ButtonLink href={url} target="_blank" rel="noreferrer" icon="arrow-up-right-from-square">Open Involets</ButtonLink>}{i.deal && <ButtonLink href={`/app/deals/${i.deal}`}>Open the deal</ButtonLink>}</div>

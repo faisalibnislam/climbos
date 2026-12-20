@@ -4,6 +4,7 @@ import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { Id } from "../convex/_generated/dataModel";
 import { internal as i } from "../convex/_generated/api";
+import { blank, type Graph, type Step } from "../convex/automationGraph";
 import { docOf, goodLink, linksOf, PLAIN, problemsOf, render, type EmailDoc } from "../convex/campaign/letter";
 import { b64url, seal, signWebhook, totpAt } from "../convex/lib";
 import { campaignsPlug } from "../convex/plugs/campaigns";
@@ -64,7 +65,7 @@ async function crmFor(t: T, a: A, url = "https://crm.climbos.test") {
   await t.run(async (c) => { await c.db.insert("crms", { team: a.at.team, url, sealed: await seal("key-for-tests", `crm:${a.at.team}`), tail: "ests", secret: "unused", by, createdAt: Date.now() }); });
   return Object.assign(state, { crm: real });
 }
-type Table = "happenings" | "addresses" | "sends" | "segmentPeople" | "segmentSeen" | "campaigns" | "clicks" | "mailings" | "mailDays";
+type Table = "oneMails" | "stepMails" | "automationRuns" | "automationSteps" | "happenings" | "addresses" | "sends" | "segmentPeople" | "segmentSeen" | "campaigns" | "clicks" | "mailings" | "mailDays";
 const rows = (t: T, table: Table) => t.run(async (c) => await c.db.query(table).collect()) as Promise<any[]>;
 /** Someone else in the same team. */
 async function mate(t: T, a: A, role: "admin" | "member", email = `${role}@example.test`) { const b = await join(t, email); await t.run(async (c) => { const u = await c.db.query("users").withIndex("by_email", (q) => q.eq("email", email)).unique(); await c.db.insert("members", { team: a.at.team, user: u!._id, role, joinedAt: Date.now() }); }); return { at: { token: b.at.token, team: a.at.team } }; }
@@ -322,6 +323,14 @@ describe("what comes back", () => {
     expect((await w.get()).counts.clicked).toBe(1); expect(await t.query(i.campaigns.links, w.me)).toEqual([{ url: "https://news.example.test/a", people: 1, clicks: 2 }, { url: "https://book.example.test/", people: 1, clicks: 1 }]);
     expect((await rows(t, "happenings")).filter((h) => h.kind === "email.clicked")).toHaveLength(2); expect((await w.get()).hours[0]).toBe(3);
   });
+  test("a person's click on a counted website carries a ticket for that visit, a scanner's doesn't", async () => {
+    const { t, w } = await sent(), mail = (n: number) => [...kept.values()].find((m) => m.to[0] === `p${n}@people.test`)!, open = async (path: string, agent = PERSON) => (await t.fetch(path, { headers: { "user-agent": agent } })).headers.get("location");
+    await t.run(async (ctx) => { const by = (await ctx.db.query("members").first())!.user; await ctx.db.insert("trafficSites", { team: w.a.at.team, host: "news.example.test", key: "k".repeat(16), by, at: Date.now(), ask: true, own: false, words: { question: "OK?", yes: "Yes", no: "No" } } as never); });
+    vi.setSystemTime(Date.now() + MINUTE);
+    expect(await open(linkIn(mail(0)))).toMatch(/^https:\/\/news\.example\.test\/a\?cv=[\w-]{20,}$/); expect(await open(linkIn(mail(0), 1))).toBe("https://book.example.test/");
+    expect(await open(linkIn(mail(1)), "Barracuda Sentinel (EE)")).toBe("https://news.example.test/a");
+    const tickets = await rows(t, "trafficTickets"); expect(tickets).toHaveLength(1); expect(tickets[0]).toMatchObject({ email: "p0@people.test" });
+  });
   test("a scanner that says it's a browser is told by its haste", async () => {
     const t = start(), w = await ready(t, many(1)); await t.mutation(i.campaigns.saveEmail, { ...w.me, docRev: 2, doc: DOC({ blocks: [1, 2, 3].map((n) => ({ id: `b${n}`, type: "button" as const, text: `B${n}`, link: `https://l${n}.example.test/` })) }) }); await w.yes(); await settled(t, 3 * MINUTE);
     vi.setSystemTime(Date.now() + MINUTE); const [m] = [...kept.values()]; for (const n of [0, 1, 2]) await t.fetch(linkIn(m!, n), { headers: { "user-agent": PERSON } });
@@ -362,9 +371,83 @@ describe("the way out", () => {
   test("only an admin may record that people agreed", async () => { const t = start(), a = await join(t), m = await mate(t, a, "member"); expect(await code(t.mutation(i.consent.set, { ...m.at, emails: ["q@people.test"], state: "agreed", source: "x" }))).toBe("forbidden"); expect(await code(t.mutation(i.consent.set, { ...m.at, emails: ["q@people.test"], state: "stopped", source: "x" }))).toBe("ok"); });
 });
 
+describe("one email from an automation", () => {
+  const letter = (id: string, next: string | null, more: object = {}): Step => ({ id, kind: "email", subject: "Hi {{firstName|you}}", doc: DOC(), next, ...more }) as Step;
+  /** An automation that writes to whoever fills in a form. */
+  async function flow(people: Who[], steps: Step[] = [letter("e", null)], o: { topic?: boolean } = {}) {
+    const t = start(), w = await ready(t, people, o), graph: Graph = { ...blank("UTC"), trigger: { kind: "happening", what: "form.filled", details: [] } as never, first: "e", steps: w.topic ? steps.map((s) => (s.kind === "email" ? { ...s, topic: w.topic } : s)) : steps, again: 0 };
+    const id = (await t.mutation(i.automations.create, { ...w.a.at, name: "Welcome", graph })).id, rev = (await t.query(i.automations.get, { ...w.a.at, id })).rev; await t.mutation(i.automations.approve, { ...w.a.at, id, rev }); await settled(t, 1000);
+    let k = 0; const fills = async (...n: number[]) => { for (const x of n) await t.mutation(i.happenings.write, { team: w.a.at.team, list: [{ kind: "form.filled", title: "Filled in Hello", key: `fill-${++k}`, person: w.ids[x] }] }); };
+    return { t, w, id, fills, mail: async () => (await t.query(i.automations.get, { ...w.a.at, id })).counts.e!.mail, later: async (ms: number) => { vi.setSystemTime(Date.now() + ms); await t.mutation(i.automationSend.tick, {}); await settled(t, 1000); } };
+  }
+  const one = async (f: Awaited<ReturnType<typeof flow>>, key: string, n = 0) => { const run = (await rows(f.t, "automationRuns"))[0], { sendOne } = await import("../convex/automationSend"); return await f.t.run(async (c) => await sendOne(c as never, { team: f.w.a.at.team, key, person: f.w.ids[n]!, email: `p${n}@people.test`, subject: "Hi", text: "Dear {{person.firstName|you}}", texts: { firstName: "Pat" }, by: run.by, automation: f.id as never, name: "Welcome", run: run._id, chain: 1 })); };
+
+  test("goes out with everything a campaign has, and says where it came from", async () => {
+    const f = await flow(many(2)); await f.fills(0, 1); await settled(f.t);
+    const m = [...kept.values()].find((x) => x.to[0] === "p0@people.test")!; expect(kept.size).toBe(2);
+    expect(m).toMatchObject({ from: '"Ann at Example" <ann@mail.example.test>', subject: "Hi P0", reply_to: "reply@example.test", headers: { "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" } }); expect(m.text).toContain("1 Example Street"); expect(m.html).not.toContain("news.example.test/a");
+    const run = (await rows(f.t, "automationRuns")).find((r) => r.person === f.w.ids[0]), data = { automation: f.id, run: run._id, chain: 1 }, said = async (kind: string) => (await rows(f.t, "happenings")).filter((h) => h.kind === kind && h.person === f.w.ids[0]).map((h) => JSON.parse(h.data));
+    expect(await said("email.sent")).toMatchObject([data]); expect(await rows(f.t, "oneMails")).toHaveLength(1); expect((await rows(f.t, "sends")).every((s) => !s.texts && !s.due)).toBe(true);
+    const { token } = await sendOf(f.t, "p0@people.test"); await tell(f.t, "email.delivered", token); vi.setSystemTime(Date.now() + MINUTE);
+    expect((await f.t.fetch(linkIn(m), { headers: { "user-agent": PERSON } })).headers.get("location")).toBe("https://news.example.test/a"); await settled(f.t);
+    expect(await said("email.clicked")).toMatchObject([{ ...data, link: "https://news.example.test/a" }]);
+    expect((await f.t.fetch(new URL(/<(.+)>/.exec(m.headers!["List-Unsubscribe"]!)![1]!).pathname, { method: "POST", body: "List-Unsubscribe=One-Click" })).status).toBe(200);
+    expect(await said("email.stopped")).toMatchObject([{ ...data, source: expect.stringContaining("Welcome") }]);
+    await tell(f.t, "email.bounced", (await sendOf(f.t, "p1@people.test")).token, { bounce: { type: "Permanent" } });
+    expect(await f.mail()).toEqual({ sent: 2, delivered: 1, clicked: 1, stopped: 1, bounced: 1, complained: 0, failed: 0, left: 0 });
+    expect((await rows(f.t, "mailDays"))[0].sent).toBe(2);
+  });
+  test("once per key, and a lost answer or a lost runner sends nothing twice", async () => {
+    const f = await flow(many(2)); answer = (_, n) => (n === 1 ? "lost" : null); await f.fills(0); await settled(f.t);
+    expect([kept.size, posts]).toEqual([1, 1]); expect((await sendOf(f.t, "p0@people.test")).state).toBe("waiting"); expect((await rows(f.t, "mailDays"))[0].sent).toBe(0);
+    await f.later(2 * MINUTE); expect([kept.size, posts]).toEqual([1, 2]); expect((await f.mail())!.sent).toBe(1);
+    expect(await one(f, "same")).toEqual({ sent: true }); expect(await one(f, "same")).toEqual({ sent: true }); const s = (await rows(f.t, "sends")).find((x) => x.key === "same");
+    expect(await f.t.mutation(i.automationSend.take, { id: s._id })).toMatchObject({ email: "p0@people.test" }); expect(await f.t.mutation(i.automationSend.take, { id: s._id })).toBeNull(); // taken, and then the runner is lost
+    await settled(f.t, 1000); expect(kept.size).toBe(1); await f.later(12 * MINUTE); await f.later(12 * MINUTE);
+    expect(kept.size).toBe(2); expect([...kept.values()][1]!.text).toContain("Dear Pat"); expect((await rows(f.t, "mailDays"))[0].sent).toBe(2);
+  });
+  test("an answer that never comes is not tried again after the key is forgotten", async () => {
+    const f = await flow(many(1)); answer = () => "lost"; await f.fills(0); await settled(f.t); const n = posts; await f.later(21 * 60 * MINUTE);
+    expect(posts).toBe(n); expect(await sendOf(f.t, "p0@people.test")).toMatchObject({ state: "failed", why: "unsure" }); expect((await rows(f.t, "automationSteps"))[0].why).toMatch(/never said/);
+  });
+  test("a yes taken back between queueing and sending holds it back", async () => {
+    const f = await flow(many(2), undefined, { topic: true }); await f.fills(0); await settled(f.t); kept.clear();
+    await one(f, "a", 1); const { _id } = (await rows(f.t, "sends")).find((x) => x.key === "a"); await f.t.mutation(i.consent.addStops, { ...f.w.a.at, emails: ["p1@people.test"] });
+    await settled(f.t); expect(kept.size).toBe(0); expect(await f.t.run(async (c) => await c.db.get(_id))).toMatchObject({ state: "left", why: "stopped" });
+  });
+  test("shares the day's limit with campaigns and waits for the next day", async () => {
+    process.env.CAMPAIGN_DAY_LIMIT = "3"; const f = await flow(many(2)); await f.w.yes(); await settled(f.t, 2 * MINUTE); expect(kept.size).toBe(2);
+    await f.fills(0); await settled(f.t); expect(kept.size).toBe(3); await f.fills(1); await settled(f.t); expect(kept.size).toBe(3);
+    expect((await rows(f.t, "automationRuns")).find((r) => r.person === f.w.ids[1])).toMatchObject({ status: "active", why: expect.stringMatching(/limit/) });
+    vi.setSystemTime(Date.UTC(2027, 0, 12, 0, 20)); await f.t.mutation(i.automationRuns.tick, {}); await settled(f.t); expect(kept.size).toBe(4);
+  });
+  test("one that was queued before the limit was reached waits too", async () => {
+    process.env.CAMPAIGN_DAY_LIMIT = "2"; const f = await flow(many(2)); await f.fills(0); await settled(f.t); expect(kept.size).toBe(1);
+    await one(f, "x", 1); await f.t.run(async (c) => { const d = (await c.db.query("mailDays").first())!; await c.db.patch(d._id, { sent: 2 }); }); await settled(f.t); expect(kept.size).toBe(1); // a campaign took the last place
+    vi.setSystemTime(Date.UTC(2027, 0, 12, 0, 20)); await f.t.mutation(i.automationSend.tick, {}); await settled(f.t); expect(kept.size).toBe(2);
+  });
+  test("can't be turned on before sending works, and a pause holds what is queued", async () => {
+    const f = await flow(many(1)); await f.fills(0); await settled(f.t); kept.clear(); await one(f, "x"); await f.t.mutation(i.automations.pause, { ...f.w.a.at, id: f.id }); await settled(f.t); expect(kept.size).toBe(0);
+    await f.t.mutation(i.automations.resume, { ...f.w.a.at, id: f.id }); await f.later(16 * MINUTE); expect(kept.size).toBe(1);
+    delete process.env.CAMPAIGN_MAIL_KEY; expect((await f.t.query(i.automations.get, { ...f.w.a.at, id: f.id })).blocked).toMatch(/isn’t set up/); expect(await one(f, "y")).toEqual({ why: expect.stringMatching(/isn’t set up/) });
+  });
+  test("a test goes to the tester only, with the pictures; a picture of another team is refused", async () => {
+    const f = await flow(many(1)), b = await join(f.t, "bea@example.test"), pic = async (team: Id<"teams">) => await f.t.run(async (c) => { const file = await c.storage.store(new Blob(["x"])); const by = (await c.db.query("users").first())!._id; await c.db.insert("campaignPictures", { team, file, name: "x", width: 1, height: 1, by, at: 0 }); return file as string; });
+    const own = await pic(f.w.a.at.team), other = await pic(b.at.team), g = (file: string): Graph => ({ ...blank("UTC"), trigger: { kind: "happening", what: "form.filled", details: [] } as never, first: "e", steps: [letter("e", null, { doc: DOC({ blocks: [{ id: "p", type: "picture", file, alt: "A cat" }] }) })] });
+    const { id } = await f.t.mutation(i.automations.create, { ...f.w.a.at, graph: g(own) }), bad = await f.t.mutation(i.automations.create, { ...f.w.a.at, graph: g(other) });
+    expect(await f.t.action(i.automationSteps.testSend, { ...f.w.a.at, id, person: f.w.ids[0] })).toEqual({ sent: 1 }); expect([...kept.values()].map((m) => m.to)).toEqual([["ann@example.test"]]); expect([...kept.values()][0]!.html).toMatch(/<img src="http/);
+    expect((await f.t.query(i.automations.get, { ...f.w.a.at, id: bad.id })).problems).toMatchObject([{ step: "e", text: expect.stringContaining("pictures") }]); expect(await f.t.query(i.campaigns.pictures, { ...f.w.a.at, files: [own, other, "x"] })).toEqual({ [own]: expect.any(String) });
+  });
+  test("erasing a person takes what is queued, and deleting the automation its counts", async () => {
+    const f = await flow(many(2)); await f.fills(1); await settled(f.t); kept.clear(); await one(f, "q"); await f.t.mutation(i.segments.person, { team: f.w.a.at.team, from: f.w.ids[0]!, to: null });
+    const s = (await rows(f.t, "sends")).find((x) => x.key === "q"); expect(s).toMatchObject({ state: "left", email: "", person: "" }); expect(s.texts).toBeUndefined(); await settled(f.t); expect(kept.size).toBe(0);
+    await f.t.mutation(i.automations.remove, { ...f.w.a.at, id: f.id }); await settled(f.t); expect(await rows(f.t, "stepMails")).toEqual([]);
+  });
+});
+
 test("an erased person leaves no name behind, and an erased team leaves nothing", async () => {
-  const t = start(), w = await ready(t, many(3)); await w.yes(); await settled(t, 3 * MINUTE); const s = await sendOf(t, "p0@people.test");
+  const t = start(), w = await ready(t, many(3)); await w.yes(); await settled(t, 3 * MINUTE); const s = await sendOf(t, "p0@people.test"); await t.run(async (c) => { await c.db.insert("oneMails", { team: w.a.at.team, hash: "x", frozen: "{}" }); });
   await t.mutation(i.segments.person, { team: w.a.at.team, from: s.person, to: null }); expect(JSON.stringify([...(await rows(t, "sends")), ...(await rows(t, "segmentPeople"))])).not.toContain("p0@people.test"); expect((await w.get()).counts.sent).toBe(3);
   await t.run(async (c) => { for (const f of campaignsPlug.erase) while (await f(c as never, w.a.at.team)); });
-  const left = await t.run(async (c) => (await Promise.all((["segments", "segmentPeople", "segmentSeen", "segmentSizes", "topics", "mailings", "mailDays", "campaigns", "campaignMails", "campaignPictures", "sends", "clicks"] as const).map(async (x) => (await c.db.query(x).collect()).length))).reduce((x, y) => x + y)); expect(left).toBe(0);
+  const left = await t.run(async (c) => (await Promise.all((["segments", "segmentPeople", "segmentSeen", "segmentSizes", "topics", "mailings", "mailDays", "campaigns", "campaignMails", "campaignPictures", "sends", "clicks", "oneMails", "stepMails"] as const).map(async (x) => (await c.db.query(x).collect()).length))).reduce((x, y) => x + y)); expect(left).toBe(0);
 });

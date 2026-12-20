@@ -8,6 +8,8 @@ import { setClock } from "./automationClock";
 import { blank, graph as graphShape, MOST_CHAIN, orderOf, problemsOf, reach, stepWords, tidy, triggerWords, type Graph, type Problem, type Trigger } from "./automationGraph";
 import { autoOf, enter, graphOf, isAbout, tellRuns, today, type Auto, type Entry } from "./automationRuns";
 import { cantSend, isIn, listen } from "./automationSend";
+import { filesOf, type EmailDoc } from "./campaign/letter";
+import { picturesOf } from "./sending";
 import { bytes, DAY, env, fail, HOUR, MINUTE, randomToken, text } from "./lib";
 import { send } from "./mail";
 import { happeningKind } from "./tables/shared";
@@ -80,6 +82,7 @@ async function gone(ctx: QueryCtx | MutationCtx, team: Id<"teams">, g: Graph): P
     if (s.kind === "segment" && s.segment && !(await segment(s.segment))) out.push({ step: s.id, text: "This segment isn’t there any more." });
     if (s.kind === "hear" && s.what?.startsWith("segment.") && !(s.detail && (await segment(s.detail)))) out.push({ step: s.id, text: "Choose which segment." });
     if ((s.kind === "task" || s.kind === "tell") && s.for && s.for !== "owner") { const u = ctx.db.normalizeId("users", s.for); if (!u || !(await membership(ctx, u, team))) out.push({ step: s.id, text: "The person it’s for isn’t in the team any more." }); }
+    if (s.kind === "email" && s.doc) { const files = filesOf(s.doc as EmailDoc), there = await picturesOf(ctx, team, files); if (files.some((f) => !there[f])) out.push({ step: s.id, text: "One of the pictures isn’t there any more." }); }
     if (s.kind === "test" && s.like) { const r = await ctx.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", s.like!)).unique(); if (!r || r.team !== team || r.deletedAt) out.push({ step: s.id, text: "The test it runs again isn’t there any more." }); else if (r.place !== "cloud" || r.signedIn) out.push({ step: s.id, text: "Only a test of a public website, without a sign-in, can be run again by itself." }); }
   }
   return out;
@@ -104,12 +107,12 @@ export const get = internalQuery({
   args: { ...reader, id: v.string() },
   handler: async (ctx, args) => {
     const { team, user, program } = await caller(ctx, args.token, args.team, "crm:read"), a = await autoOf(ctx, team._id, args.id), g = (await graphOf(ctx, a._id, 0))!, names = await namesFor(ctx, team._id, [g]), r = reach(g), m = user && (await membership(ctx, user._id, team._id)), admin = !program && Boolean(m && m.role !== "member");
-    const counts = await ctx.db.query("automationCounts").withIndex("by_step", (q) => q.eq("automation", a._id)).take(400), order = orderOf(g);
+    const counts = await ctx.db.query("automationCounts").withIndex("by_step", (q) => q.eq("automation", a._id)).take(400), mails = new Map((await ctx.db.query("stepMails").withIndex("by_step", (q) => q.eq("automation", a._id)).take(400)).map((m) => [m.step, { sent: m.sent, delivered: m.delivered, clicked: m.clicked, stopped: m.stopped, bounced: m.bounced, complained: m.complained, failed: m.failed, left: m.left }])), order = orderOf(g);
     return {
       id: a._id as string, name: a.name, state: a.state, rev: a.rev, graph: g, names, /** The draft isn't what is published. */ changed: a.liveRev !== a.rev, version: a.live ?? null, problems: await allProblems(ctx, team._id, g), reach: r,
       /** Everything is filled in, but it can't be turned on yet. */ blocked: r.emails ? await cantSend(ctx, team._id) : null, /** Why climbOS paused it. */ problem: a.problem ?? null,
       words: { when: triggerWords(g.trigger, names), steps: Object.fromEntries(g.steps.map((s) => [s.id, { n: order.indexOf(s.id) + 2, words: stepWords(s, names) }])) },
-      counts: Object.fromEntries(counts.filter((c) => c.step !== "*").map((c) => [c.step, { here: c.here, done: c.done, skipped: c.skipped, failed: c.failed, ways: c.ways }])), inside: counts.find((c) => c.step === "*")?.here ?? 0,
+      counts: Object.fromEntries(counts.filter((c) => c.step !== "*").map((c) => [c.step, { here: c.here, done: c.done, skipped: c.skipped, failed: c.failed, ways: c.ways, /** What came of its emails. */ mail: mails.get(c.step) ?? null }])), inside: counts.find((c) => c.step === "*")?.here ?? 0,
       tested: a.tested ? { at: a.tested.at, name: a.tested.name, by: await person(ctx, a.tested.by), /** Not changed since. */ fresh: a.tested.rev === a.rev } : null,
       ask: a.ask ? { by: await person(ctx, a.ask.by), of: await person(ctx, a.ask.of), note: a.ask.note, at: a.ask.at } : null, back: a.back ? { by: await person(ctx, a.back.by), why: a.back.why, at: a.back.at } : null, yes: a.yes ? { by: await person(ctx, a.yes.by), at: a.yes.at } : null,
       can: { /** Turning it on is theirs to decide. */ approve: admin || !r.needsYes, resume: a.state === "paused" && a.liveRev === a.rev && (admin || !a.problem) },

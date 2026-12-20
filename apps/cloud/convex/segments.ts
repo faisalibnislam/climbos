@@ -12,6 +12,7 @@ import { addressOf } from "./consent";
 import { codeOf, filterOf, fits, type Shown } from "./crm";
 import { enter, openCrm } from "./crmLink";
 import { DAY, fail, HOUR, MINUTE, text } from "./lib";
+import { partOf } from "./sending";
 import { segmentKind } from "./tables/campaigns";
 import { happeningKind } from "./tables/shared";
 
@@ -285,8 +286,8 @@ export const person = internalMutation({
       else { await c.place(r, { drop: true }); if (other && r.hand && !other.hand) await c.place(other, { hand: r.hand }); }
       await c.done();
     }
-    for (const r of sends) await ctx.db.patch(r._id, a.to ? { person: a.to } : { person: "", email: "", name: "", ...(r.state === "waiting" ? { state: "left" as const, why: "gone", at: Date.now() } : {}) });
-    for (const r of a.to ? [] : sends) if (r.state === "waiting") { const c = (await ctx.db.get(r.campaign))!; await ctx.db.patch(c._id, { counts: { ...c.counts, to: c.counts.to - 1, left: c.counts.left + 1 } }); }
+    for (const r of sends) await ctx.db.patch(r._id, a.to ? { person: a.to } : { person: "", email: "", name: "", texts: undefined, ...(r.state === "waiting" ? { state: "left" as const, why: "gone", at: Date.now(), due: undefined } : {}) });
+    for (const r of a.to ? [] : sends) if (r.state === "waiting") await (await partOf(ctx, r))?.bump({ to: -1, left: 1 });
     if (rows.length === 50 || sends.length === 200) await ctx.scheduler.runAfter(0, internal.segments.person, a);
     return null;
   },
