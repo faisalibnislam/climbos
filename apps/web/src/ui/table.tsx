@@ -9,15 +9,15 @@ import { useOnline } from "./states";
 import { toast, undoable } from "./toast";
 import { EditValue, ShowValue } from "./value";
 
-export type TableColumn<R> = { key: string; title: string; type: FieldType | "custom"; field?: Column; width?: number; /** Off for what climbOS fills in. */ edit?: boolean; sum?: "sum" | null; cell?: (row: R) => ReactNode; /** For sorting. Off for what can't be. */ sort?: boolean };
+export type TableColumn<R> = { key: string; title: string; type: FieldType | "custom"; field?: Column; width?: number; /** Off for what climbOS fills in. */ edit?: boolean; sum?: "sum" | null; cell?: (row: R) => ReactNode; /** The field it sorts by when that isn't its own. false: can't be sorted. */ sort?: string | false };
 export type TableView = { filter: Filter; sort: Sort | null; columns: string[]; widths: Record<string, number> };
 export type Edit = { id: string; key: string; value: Value };
 const WIDTH: Record<string, number> = { text: 200, long: 240, emails: 240, phones: 160, link: 220, number: 96, money: 120, date: 120, time: 160, choice: 140, choices: 200, record: 180, member: 160, yes: 72, rating: 96, place: 180, custom: 160 };
 const ROW = 36, right = (t: string) => t === "number" || t === "money";
 type Shown = { text: string; n: number | null };
 
-export function DataTable<R extends { id: string }>({ label, things, columns, view, onView, rows, total, more, onMore, error, valueOf, onEdit, onOpen, openId, selected, onSelect, actions, totals, empty, readOnly, onFilter, onHide, keys }: {
-  label: string; /** one and many: ["person", "people"] */ things: [string, string]; columns: TableColumn<R>[]; view: TableView; onView: (part: Partial<TableView>) => void;
+export function DataTable<R extends { id: string }>({ label, things, columns, view, onView, rows, total, more, onMore, error, valueOf, onEdit, onOpen, openId, nameOf, selected, onSelect, actions, totals, empty, readOnly, onFilter, onHide, keys }: {
+  label: string; /** one and many: ["person", "people"] */ things: [string, string]; /** What one is called, when the first column is drawn by hand. */ nameOf?: (row: R) => string; columns: TableColumn<R>[]; view: TableView; onView: (part: Partial<TableView>) => void;
   rows: R[] | undefined; total: number | undefined; more: boolean; onMore: () => void; error?: string | null;
   valueOf: (row: R, key: string) => Value | undefined; onEdit?: (changes: Edit[]) => Promise<void>; onOpen: (row: R) => void; openId?: string | null;
   selected: string[] | "all"; onSelect: (ids: string[] | "all") => void; actions?: (count: number) => ReactNode; /** Sums for everything that matches, from the server. */ totals?: Record<string, number>;
@@ -29,7 +29,7 @@ export function DataTable<R extends { id: string }>({ label, things, columns, vi
   const width = (c: TableColumn<R>) => sizes[c.key] ?? view.widths[c.key] ?? c.width ?? WIDTH[c.type] ?? 160, all = selected === "all", picked = useMemo(() => new Set(all ? [] : selected), [all, selected]), is = (id: string) => all || picked.has(id), count = all ? (total ?? list.length) : selected.length;
   const get = useCallback((r: R, key: string) => (mine.has(`${r.id} ${key}`) ? mine.get(`${r.id} ${key}`) : valueOf(r, key)), [mine, valueOf]);
   const can = (c: TableColumn<R> | undefined) => Boolean(c && onEdit && !readOnly && online && c.type !== "custom" && c.edit !== false && c.field && !c.field.fixed), shape = (c: TableColumn<R>) => c.field ?? { label: c.title, type: c.type as FieldType };
-  const name = (r: R) => { const c = cols[0]; return c && c.type !== "custom" ? words(shape(c), get(r, c.key)) || `this ${things[0]}` : `this ${things[0]}`; };
+  const name = (r: R) => { if (nameOf) return nameOf(r); const c = cols[0]; return c && c.type !== "custom" ? words(shape(c), get(r, c.key)) || `this ${things[0]}` : `this ${things[0]}`; };
 
   // Windowing: every row is the same height, so what is on screen is arithmetic.
   useLayoutEffect(() => { const el = box.current; if (!el) return; const read = () => setScroll({ top: el.scrollTop, height: el.clientHeight }); read(); const o = new ResizeObserver(read); o.observe(el); return () => o.disconnect(); }, [rows === undefined, narrow]);
@@ -83,8 +83,9 @@ export function DataTable<R extends { id: string }>({ label, things, columns, vi
     else if (k.toLowerCase() === "x" && e.shiftKey === false && !["text", "link", "long"].includes(c.type)) { stop(); pick(at.r, !is(r.id)); }
     else if (k.length === 1 && can(c) && ["text", "number", "money", "link", "rating"].includes(c.type)) { stop(); setEditing({ start: k }); }
   };
+  const sorted = (c: TableColumn<R>) => view.sort?.field === (c.sort || c.key);
   const head = (c: TableColumn<R>): Choice[] => [
-    ...(c.sort !== false && c.type !== "custom" ? [{ title: right(c.type) || c.type === "rating" ? "Smallest first" : c.type === "date" || c.type === "time" ? "Oldest first" : "Sort A to Z", icon: "arrow-up" as const, on: view.sort?.field === c.key && !view.sort.down, onClick: () => onView({ sort: { field: c.key, down: false } }) }, { title: right(c.type) || c.type === "rating" ? "Largest first" : c.type === "date" || c.type === "time" ? "Newest first" : "Sort Z to A", icon: "arrow-down" as const, on: Boolean(view.sort?.field === c.key && view.sort.down), onClick: () => onView({ sort: { field: c.key, down: true } }) }, null] : []),
+    ...(c.sort || (c.sort !== false && c.type !== "custom") ? [{ title: right(c.type) || c.type === "rating" ? "Smallest first" : c.type === "date" || c.type === "time" ? "Oldest first" : "Sort A to Z", icon: "arrow-up" as const, on: sorted(c) && !view.sort!.down, onClick: () => onView({ sort: { field: c.sort || c.key, down: false } }) }, { title: right(c.type) || c.type === "rating" ? "Largest first" : c.type === "date" || c.type === "time" ? "Newest first" : "Sort Z to A", icon: "arrow-down" as const, on: sorted(c) && view.sort!.down, onClick: () => onView({ sort: { field: c.sort || c.key, down: true } }) }, null] : []),
     ...(onFilter && c.type !== "custom" ? [{ title: "Filter by this", icon: "filter" as const, onClick: () => onFilter(c.key) }] : []),
     { title: "Make wider", icon: "arrow-right", onClick: () => onView({ widths: { ...view.widths, [c.key]: Math.min(480, width(c) + 60) } }) }, { title: "Make narrower", icon: "arrow-left", onClick: () => onView({ widths: { ...view.widths, [c.key]: Math.max(72, width(c) - 60) } }) },
     ...(onHide && c.key !== cols[0]?.key ? [{ title: "Hide", icon: "eye-slash" as const, onClick: () => onHide(c.key) }] : []),
@@ -114,8 +115,8 @@ export function DataTable<R extends { id: string }>({ label, things, columns, vi
         <div role="row" aria-rowindex={1} className="sticky top-0 z-10 flex h-8 min-w-full border-b border-line-2 bg-surface-2 text-meta font-medium text-fg-2" style={{ width: size }}>
           <span role="columnheader" className="sticky left-0 z-10 grid w-9 shrink-0 place-items-center bg-surface-2">{actions && <Box label={`Select all ${things[1]} on screen`} on={all || (list.length > 0 && count >= list.length)} mixed={!all && count > 0 && count < list.length} onChange={(v) => onSelect(v ? list.map((r) => r.id) : [])} />}</span>
           {cols.map((c, n) => (
-            <span key={c.key} role="columnheader" aria-sort={view.sort?.field === c.key ? (view.sort.down ? "descending" : "ascending") : undefined} style={{ width: width(c), ...(n === 0 ? { left: 36 } : {}) }} className={cx("relative flex shrink-0 items-center", n === 0 && "sticky z-10 border-r border-line bg-surface-2")}>
-              <Menu align="start" trigger={<button type="button" className={cx("flex h-full min-w-0 flex-1 items-center gap-1.5 px-3 outline-offset-[-2px] hover:text-fg", right(c.type) && "justify-end")}><span className="truncate">{c.title}</span>{view.sort?.field === c.key && <Icon name={view.sort.down ? "arrow-down" : "arrow-up"} size={9} />}</button>} items={head(c)} />
+            <span key={c.key} role="columnheader" aria-sort={sorted(c) ? (view.sort!.down ? "descending" : "ascending") : undefined} style={{ width: width(c), ...(n === 0 ? { left: 36 } : {}) }} className={cx("relative flex shrink-0 items-center", n === 0 && "sticky z-10 border-r border-line bg-surface-2")}>
+              <Menu align="start" trigger={<button type="button" className={cx("flex h-full min-w-0 flex-1 items-center gap-1.5 px-3 outline-offset-[-2px] hover:text-fg", right(c.type) && "justify-end")}><span className="truncate">{c.title}</span>{sorted(c) && <Icon name={view.sort!.down ? "arrow-down" : "arrow-up"} size={9} />}</button>} items={head(c)} />
               <span aria-hidden onPointerDown={(e) => { e.preventDefault(); const x = e.clientX - width(c), el = e.currentTarget; el.setPointerCapture(e.pointerId); const to = (ev: PointerEvent) => Math.min(480, Math.max(72, ev.clientX - x)), go = (ev: PointerEvent) => setSizes((s) => ({ ...s, [c.key]: to(ev) })), end = (ev: PointerEvent) => { el.removeEventListener("pointermove", go); el.removeEventListener("pointerup", end); onView({ widths: { ...view.widths, [c.key]: to(ev) } }); setSizes((s) => { const { [c.key]: _, ...rest } = s; return rest; }); }; el.addEventListener("pointermove", go); el.addEventListener("pointerup", end); }} className="absolute inset-y-0 -right-1 z-10 w-2 cursor-col-resize hover:bg-line-3" />
             </span>
           ))}

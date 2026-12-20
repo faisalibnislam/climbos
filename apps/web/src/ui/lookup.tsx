@@ -15,7 +15,7 @@ function useRecords(kind: Kind) {
   const find = useCallback((text: string) => { const n = ++last.current; void search(kind, text).then((o) => { if (n === last.current) setOptions(o); }, () => { if (n === last.current) setOptions([]); }); }, [search, kind]);
   return { options, find };
 }
-type Common = { label: string; className?: string; open?: boolean; onClose?: () => void; placeholder?: string };
+type Common = { label: string; className?: string; open?: boolean; onClose?: () => void; placeholder?: string; disabled?: boolean };
 export function RecordPick({ kind, value, onChange, clearable = true, create = true, ...p }: Common & { kind: Kind; value: Ref | null; onChange: (r: Ref | null) => void; clearable?: boolean; create?: boolean }) {
   const { options, find } = useRecords(kind), l = useLookup(), made = useRef(new Map<string, string>());
   return <Combobox {...p} value={value?.id ?? null} shown={value ? { id: value.id, title: value.title } : undefined} options={options} onSearch={find} clearable={clearable} createWord={WORD[kind][0]} placeholder={p.placeholder ?? `Choose a ${WORD[kind][0]}`}
