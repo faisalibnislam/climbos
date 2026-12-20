@@ -11,6 +11,7 @@ import { DOLLAR } from "./money";
 import { monthNow, spentIn } from "./months";
 import * as problems from "./problems";
 import * as growth from "./growth";
+import * as reports from "./reports";
 import * as standing from "./standing";
 import { earlierOf } from "./same";
 import { tellAfter } from "./schedules";
@@ -206,6 +207,7 @@ export const remove = internalMutation({
     if (!program && run.by !== user?._id) await member(ctx, args.token, team._id, "admin");
     const now = Date.now();
     await ctx.db.patch(run._id, { deletedAt: now, updatedAt: now, command: "cancel" });
+    await reports.untested(ctx, run.uuid);
   },
 });
 export const eraseDeleted = internalMutation({
@@ -257,7 +259,7 @@ export const save = internalMutation({
     if (args.status && args.status !== run.status && !run.deletedAt) {
       const event = args.status === "finished" ? "run.finished" : args.status === "paused" ? "run.paused" : args.status === "failed" || args.status === "interrupted" ? "run.failed" : null;
       if (event) await announce(ctx, run.team, event, { ...summary({ ...run, ...change }), id: run.uuid });
-      if (event === "run.finished") { await problems.note(ctx, { ...run, ...change }); await growth.note(ctx, { ...run, ...change }); }
+      if (event === "run.finished") { await problems.note(ctx, { ...run, ...change }); await growth.note(ctx, { ...run, ...change }); await reports.tested(ctx, { ...run, ...change }); }
       if (event) await standing.note(ctx, run.uuid);
       if (event === "run.finished") await tellAfter(ctx, { ...run, ...change });
     }

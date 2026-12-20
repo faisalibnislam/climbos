@@ -118,9 +118,6 @@ export function changeLines(i: Item, was: Values | null, keys: string[], fields:
   return out;
 }
 
-/** Other parts hear about changed records here and only here. Segments will be told in this one place, with `internal.segments.touched`, once it exists. */
-async function touched(_ctx: MutationCtx, _team: Id<"teams">, _kind: Kind, _ids: string[]) {}
-
 /** Saves what a change means here: the history, and the addresses of people. Never turns "stopped" into anything else. */
 export const wrote = internalMutation({
   args: { team: v.id("teams"), by: v.optional(v.id("users")), kind: recordKind, ids: v.array(v.string()), happened: v.array(v.any()), meets: v.array(v.object({ email: v.string(), person: v.string() })), source: v.string(), agreed: v.optional(v.string()) },
@@ -131,7 +128,6 @@ export const wrote = internalMutation({
       await meet(ctx, a.team, m.email, a.source, m.person);
       if (a.agreed && (await addressOf(ctx, a.team, m.email))?.state !== "stopped") await choose(ctx, a.team, m.email, "agreed", a.agreed, { by: a.by, person: m.person });
     }
-    await touched(ctx, a.team, a.kind, a.ids);
     return null;
   },
 });
@@ -366,6 +362,8 @@ export const forget = internalMutation({
       const more = new Set(a.emails);
       if (k === "person") for (const x of await ctx.db.query("addresses").withIndex("by_person", (x) => x.eq("team", team).eq("person", id)).take(100)) { more.add(x.email); await address(x); }
       for (const r of await ctx.db.query("importRows").withIndex("by_record", (x) => x.eq("team", team).eq("record", id)).take(50)) await wipe(r);
+      if (k === "person") await ctx.scheduler.runAfter(0, internal.segments.person, { team, from: id, to: null });
+      if (k === "person") await ctx.scheduler.runAfter(0, internal.automationRuns.person, { team, from: id, to: null });
       if (k === "person") await ctx.scheduler.runAfter(0, internal.partners.person, { team, from: id, to: null }); // form answers, meetings and invoices
       return await again(a.ids.slice(1), [...more]);
     }
@@ -481,8 +479,7 @@ export const merged = internalMutation({
     }
     await happen(ctx, team, { ...(a.happening as Happening), by: a.by });
     await ctx.scheduler.runAfter(0, internal.crm.follow, { team, kind: a.kind, keep, others: a.others });
-    if (a.kind === "person") for (const from of a.others) await ctx.scheduler.runAfter(0, internal.partners.person, { team, from, to: keep }); // form answers, meetings and invoices
-    await touched(ctx, team, a.kind, [keep, ...a.others]);
+    if (a.kind === "person") for (const from of a.others) { await ctx.scheduler.runAfter(0, internal.partners.person, { team, from, to: keep }); await ctx.scheduler.runAfter(0, internal.segments.person, { team, from, to: keep }); } // form answers, meetings and invoices
     return null;
   },
 });

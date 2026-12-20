@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { ModelUse } from "@climbos/engine";
@@ -9,25 +10,34 @@ import { Button, Card, Check, Confirm, Copy, cx, Field, Icon, type IconName, Men
 import { EmailSpend } from "./emails";
 import { manages, type Role, useApp } from "./app";
 import { ModelJobs, ModelPrices } from "./models";
+import { ConnectionsTop } from "./settings/connections";
+import { Fields } from "./settings/fields";
 import { Authenticator, CodeField, Codes } from "./sign-in";
 
 type Team = Answer<"teams.get">;
-const SECTIONS: { id: string; title: string; icon: IconName; subtitle: string; page: (p: { t: Team }) => ReactNode }[] = [
-  { id: "account", title: "Account", icon: "user", subtitle: "You, and how you sign in", page: Account },
-  { id: "team", title: "Team", icon: "users", subtitle: "Who can see and run tests", page: TeamPage },
-  { id: "credits", title: "Credit", icon: "circle-dollar", subtitle: "What you used and what is left", page: Credits },
-  { id: "testing", title: "Testing", icon: "play", subtitle: "What new tests start with", page: Testing },
-  { id: "branding", title: "Branding", icon: "image", subtitle: "Your name on reports you share", page: Branding },
-  { id: "connections", title: "API and apps", icon: "plug", subtitle: "Use climbOS from other services", page: Connections },
+const SECTIONS: { id: string; group: string; title: string; icon: IconName; subtitle: string; page: (p: { t: Team }) => ReactNode }[] = [
+  { id: "account", group: "You", title: "Account", icon: "user", subtitle: "You, and how you sign in", page: Account },
+  { id: "team", group: "Team", title: "Team", icon: "users", subtitle: "Who works here, and what they can do", page: TeamPage },
+  { id: "credits", group: "Team", title: "Credit", icon: "circle-dollar", subtitle: "What you used and what is left", page: Credits },
+  { id: "branding", group: "Team", title: "Branding", icon: "image", subtitle: "Your name on reports you share", page: Branding },
+  { id: "fields", group: "Customers", title: "Custom fields", icon: "table", subtitle: "What you keep about people, companies and deals", page: Fields },
+  { id: "testing", group: "Website", title: "Testing", icon: "play", subtitle: "What new tests start with", page: Testing },
+  { id: "connections", group: "Connect", title: "Connections", icon: "link", subtitle: "Your customer list and your other tools", page: ConnectionsPage },
+  { id: "api", group: "Connect", title: "API and chat apps", icon: "plug", subtitle: "Use climbOS from other services", page: Connections },
 ];
+function ConnectionsPage({ t }: { t: Team }) { const { role } = useApp(); return <><ConnectionsTop />{t.fixes && <Trackers t={t} can={manages(role)} />}</>; }
 const roleName = { owner: "Owner", admin: "Admin", member: "Member" } satisfies Record<Role, string>;
 
 export function Settings({ section }: { section: string }) {
   const { team } = useApp(), router = useRouter(), { data: t, error } = useData("teams.get", { team }), here = SECTIONS.find((s) => s.id === section) ?? SECTIONS[0]!, Page = here.page;
   return (
     <>
-      <PageHeader title="Settings" subtitle={here.subtitle} tabs={<nav className="-mb-px flex gap-5 overflow-x-auto [scrollbar-width:none]">{SECTIONS.map((s) => <button key={s.id} type="button" aria-current={s === here ? "page" : undefined} onClick={() => router.push(`/app/settings/${s.id}`)} className={cx("flex h-9 items-center gap-1.5 whitespace-nowrap border-b-2 outline-offset-[-2px]", s === here ? "border-fg font-medium" : "border-transparent text-fg-2 hover:text-fg")}>{s.title}</button>)}</nav>} />
-      <Scroll key={here.id} width="max-w-[768px]">{t ? <div className="flex flex-col gap-6"><Page t={t} /></div> : error ? <Notice text={error.message} /> : <Waiting text="Opening settings" />}</Scroll>
+      <PageHeader title="Settings" subtitle={here.subtitle} />
+      <div className="px-4 pt-3 md:hidden"><Select label="Section" value={here.id} options={SECTIONS.map((s) => s.id)} title={(id) => SECTIONS.find((s) => s.id === id)!.title} onChange={(id) => router.push(`/app/settings/${id}`)} className="w-full" /></div>
+      <div className="flex min-h-0 flex-1">
+        <nav aria-label="Settings" className="hidden w-52 shrink-0 overflow-y-auto border-r border-line p-3 md:block">{SECTIONS.map((s, i) => <div key={s.id}>{SECTIONS[i - 1]?.group !== s.group && <p className={cx("px-2 pb-1 text-caption text-fg-3", i > 0 && "pt-3")}>{s.group}</p>}<Link href={`/app/settings/${s.id}`} aria-current={s === here ? "page" : undefined} className={cx("flex h-8 items-center gap-2 rounded-control px-2", s === here ? "bg-press font-medium" : "text-fg-2 hover:bg-hover hover:text-fg")}><Icon name={s.icon} size={13} />{s.title}</Link></div>)}</nav>
+        <Scroll key={here.id} width="max-w-[768px]">{t ? <div className="flex flex-col gap-6"><Page t={t} /></div> : error ? <Notice text={error.message} /> : <Waiting text="Opening settings" />}</Scroll>
+      </div>
     </>
   );
 }
@@ -363,7 +373,6 @@ function Connections({ t }: { t: Team }) {
       {error && <Notice text={error} />}
       <Card title="Claude, ChatGPT and other chat apps" note="Add this as a connector in your chat app and sign in. It can then start tests with the team’s credit and read reports."><Row title={<span className="font-mono">{site}/api/mcp</span>}><Copy text={`${site}/api/mcp`} label="Copy address" /></Row></Card>
       <MacChat />
-      {t.fixes && <Trackers t={t} can={can} />}
       {!can ? <OnlyAdmins what="API keys and webhooks" /> : <>
         {k && k.apps.length > 0 && <Card title="Connected apps">{k.apps.map((a) => <Row key={a.family} title={a.name} note={`Connected by ${a.person}, ${day(a.at)}`}><Button disabled={busy} onClick={() => void act(async () => { await call("keys.disconnect", { team, family: a.family }); refresh("keys.list"); })}>Disconnect</Button></Row>)}</Card>}
         <Card title="API keys" action={<Button size="small" icon="plus" onClick={() => setMakes("key")}>New key</Button>} note={<>Use a key from your own server to run tests and fetch white-label reports. <a href="/docs" className={textLink}>API documentation</a></>}>

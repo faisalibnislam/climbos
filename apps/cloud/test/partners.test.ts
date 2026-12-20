@@ -246,7 +246,7 @@ describe("forms", () => {
     vi.setSystemTime(Date.now() + 11 * MINUTE);
     await t.mutation(i.partners.tick, {}); await settled(t);
     expect((await rows(t, "answers"))[0].state).toBe("done");
-    await t.mutation(i.forms.done, { id: cut.list[0]!.id, version: 1, body: "{}", email: "", filled: [], skipped: [], agreed: [] });
+    await t.mutation(i.forms.done, { id: cut.list[0]!.id, version: 1, body: "{}", name: "", email: "", filled: [], skipped: [], agreed: [] });
     expect((await rows(t, "answers"))[0]).toMatchObject({ state: "done", person: (await crm.crm.find("person", ["cy@example.test"]))[0]!.id });
     expect(l.filled).toHaveLength(1);
   });

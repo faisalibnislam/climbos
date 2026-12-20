@@ -319,7 +319,7 @@ export const settle = internalAction({
           a = full;
         }
         const said = read(a, r.matches, JSON.parse(r.questions) as Question[], fields), p = said.email ? await personFor(crm, fields, said) : null;
-        await ctx.runMutation(internal.forms.done, { ...id, body: bodyOf(a), email: said.email, person: p?.id, company: p?.company, filled: p?.filled ?? [], skipped: [...said.skipped, ...(p?.skipped ?? [])], agreed: said.agreed });
+        await ctx.runMutation(internal.forms.done, { ...id, body: bodyOf(a), email: said.email, name: (said.name || [said.values.firstName, said.values.lastName].filter(Boolean).join(" ")).slice(0, 200), person: p?.id, company: p?.company, filled: p?.filled ?? [], skipped: [...said.skipped, ...(p?.skipped ?? [])], agreed: said.agreed });
       } catch (e) {
         const p = problemOf(e);
         if (!p) console.error("form answer", e instanceof Error ? e.message : "");
@@ -337,11 +337,11 @@ export const wait = internalMutation({
 });
 /** The person is known: records it, what they agreed to and the line in the history, all at once. */
 export const done = internalMutation({
-  args: { id: v.id("answers"), version: v.number(), body: v.string(), email: v.string(), person: v.optional(v.string()), company: v.optional(v.string()), filled: v.array(v.string()), skipped: v.array(v.string()), /** The words they agreed to. */ agreed: v.array(v.string()) },
+  args: { id: v.id("answers"), version: v.number(), body: v.string(), email: v.string(), /** From the question matched to a name. */ name: v.string(), person: v.optional(v.string()), company: v.optional(v.string()), filled: v.array(v.string()), skipped: v.array(v.string()), /** The words they agreed to. */ agreed: v.array(v.string()) },
   handler: async (ctx, a) => {
     const r = await ctx.db.get(a.id), f = r && (await ctx.db.get(r.form));
     if (!r || !f || r.state !== "waiting" || r.version !== a.version) return;
-    const told = { body: a.body, filled: a.filled, skipped: a.skipped, next: undefined, problem: undefined };
+    const told = { ...(r.name ? {} : { name: a.name }), body: a.body, filled: a.filled, skipped: a.skipped, next: undefined, problem: undefined };
     if (!a.person) return void (await ctx.db.patch(r._id, { ...told, state: r.person ? "done" : "nobody" }));
     await ctx.db.patch(r._id, { ...told, state: "done", person: a.person, email: a.email });
     await meet(ctx, r.team, a.email, `Filled in the form “${f.title}”`, a.person);

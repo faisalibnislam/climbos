@@ -32,7 +32,7 @@ export default function Docs() {
       </nav>
       <div className="min-w-0 lg:col-start-2">
         <Section id="keys" title="API keys">
-          <P>An owner or admin makes a key in <Link className={link} href="/app/settings/connections">Settings, API and apps</Link>. It’s shown once. Send it with every request, and only from a server: anyone with the key can spend your credit.</P>
+          <P>An owner or admin makes a key in <Link className={link} href="/app/settings/api">Settings, API and chat apps</Link>. It’s shown once. Send it with every request, and only from a server: anyone with the key can spend your credit.</P>
           <Code label="Checking the credit">{`curl https://climbos.app/api/v1/credit \\
   -H "Authorization: Bearer cos_live_…"
 

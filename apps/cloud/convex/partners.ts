@@ -68,6 +68,8 @@ export const seen = internalMutation({ args: { link: v.id("partners"), to: v.num
 // Connecting
 
 const CHECKS: Record<Product, (d: { url: string; key: string }) => Promise<{ name: string }>> = { livoform: livoform.check, meetrao: meetrao.check, influaincer: influaincer.check, involets: involets.check };
+/** On a developer's own machine only, a stand-in on this computer is fine too. */
+const addressOf = (url: string) => (process.env.ALLOW_LOCAL_CRM === "yes" && /^http:\/\/127\.0\.0\.1:\d+$/.test(url) ? url : new URL(checkUrl(url)).origin);
 /** Where people book: an https page with a name in it. */
 function pageUrl(value: string) {
   const u = new URL(checkUrl(value)), path = u.pathname.replace(/\/+$/, "");
@@ -78,7 +80,7 @@ export const connect = internalAction({
   args: { ...who, product: partner, /** The product's own address when left out. */ url: v.optional(v.string()), key: v.string(), /** Meetrao only: where people book. */ page: v.optional(v.string()) },
   handler: async (ctx, a): Promise<{ name: string; live: boolean }> => {
     const { user }: { user?: Id<"users"> } = await ctx.runMutation(internal.crmLink.who, { token: a.token, team: a.team, write: true, admin: true });
-    const { product } = a, url = new URL(checkUrl(a.url?.trim() || PRODUCTS[product].url)).origin, key = a.key.trim(), page = a.page?.trim() ? pageUrl(a.page) : undefined;
+    const { product } = a, url = addressOf(a.url?.trim() || PRODUCTS[product].url), key = a.key.trim(), page = a.page?.trim() ? pageUrl(a.page) : undefined;
     if (!/^[\x21-\x7e]{10,500}$/.test(key)) fail("invalid", "Paste the API key on its own.");
     const { name } = await told(CHECKS[product]({ url, key }));
     const old: Loaded | null = await ctx.runQuery(internal.partners.load, { team: a.team, product }), door = old?.door ?? randomToken();
@@ -300,6 +302,7 @@ export const person = internalMutation({
   args: { team: v.id("teams"), from: v.string(), to: v.union(v.string(), v.null()) },
   handler: async (ctx, a) => {
     if (a.from === a.to) return;
+    await ctx.scheduler.runAfter(0, internal.traffic.person, a);
     const of = [
       ...(await ctx.db.query("answers").withIndex("by_person", (q) => q.eq("team", a.team).eq("person", a.from)).take(20)),
       ...(await ctx.db.query("meetings").withIndex("by_person", (q) => q.eq("team", a.team).eq("person", a.from)).take(100)),

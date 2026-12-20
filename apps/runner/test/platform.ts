@@ -1,5 +1,5 @@
 // Walks the customer parts of the web app in WebKit, against the local stack and a local Twenty. Nothing leaves this computer.
-// Needs what test/everything.ts needs, plus ALLOW_LOCAL_CRM=yes in the local Convex and CRM_URL and CRM_KEY:
+// Needs what test/everything.ts needs and test/products.ts running, plus ALLOW_LOCAL_CRM=yes in the local Convex and CRM_URL and CRM_KEY:
 //   STAFF_EMAIL=… STAFF_KEY=… CRM_URL=http://localhost:3020 CRM_KEY=… STATE=<file to keep the sign-in> SHOTS=<folder> node --import tsx test/platform.ts http://localhost:3107
 import { execFileSync } from "node:child_process";
 import { createHmac } from "node:crypto";
@@ -71,6 +71,31 @@ await step("bin: deletes a person and puts them back", async () => {
 await step("search: finds a person, jumps with keys", async () => {
   await p.goto(`${base}/app/tasks`); await box("Add a task").waitFor(); await p.keyboard.press("Meta+k"); const s = p.getByRole("combobox", { name: "Search" }); await s.fill(last); await p.getByRole("option", { name: new RegExp(`Ann ${last}`) }).waitFor(); await shot("search"); await p.keyboard.press("Enter"); await p.waitForURL(/people\/[\w-]+/);
   await p.keyboard.press("g"); await p.keyboard.press("d"); await p.waitForURL(/app\/deals/); await p.keyboard.press("?"); await p.getByRole("dialog", { name: "Keys" }).waitFor(); await shot("keys");
+});
+await step("connections: connects the made-up products", async () => {
+  const on = (await rpc<{ product: string; link: object | null }[]>("partners.status", { team })).filter((x) => x.link).map((x) => x.product);
+  for (const product of ["meetrao", "influaincer", "involets"]) if (!on.includes(product)) await rpc("partners.connect", { team, product, url: "http://127.0.0.1:4173", key: "made-up-key-for-tests" });
+  if (on.includes("livoform")) await rpc("partners.disconnect", { team, product: "livoform" });
+  await p.goto(`${base}/app/forms`); await p.getByText("Connect Livoform and choose the forms that matter.").waitFor(); await shot("forms-off"); await button("Connect").click();
+  const s = p.getByRole("dialog"); await s.getByLabel("API key").last().fill("made-up-key-for-tests"); await button("It runs at another address", s).click(); await s.getByLabel("Address").last().fill("http://127.0.0.1:4173"); await button("Connect", s).click(); await p.getByText(/is connected/).first().waitFor();
+  await p.goto(`${base}/app/settings/connections`); await p.getByText("Customer list").first().waitFor(); await p.getByText("Involets", { exact: true }).waitFor(); await shot("connections");
+});
+await step("forms: follows one, matches its fields and reads an answer", async () => {
+  await p.goto(`${base}/app/forms`); const sw = p.getByRole("switch", { name: "Follow Book a demo" }); await sw.waitFor(); if ((await sw.getAttribute("aria-checked")) !== "true") { await sw.click(); } else await p.getByRole("link", { name: "Book a demo" }).click();
+  await p.waitForURL(/app\/forms\/f_demo/); await p.goto(`${base}/app/forms/f_demo?tab=fields`); await p.getByText("May we email you about new features?").first().waitFor(); const agree = p.getByRole("combobox", { name: /May we email/ }).or(p.getByRole("button", { name: /May we email/ })).first();
+  if (await p.getByText("Which answer means yes?").count() === 0) { await agree.click(); await p.getByRole("option", { name: "Says they agree to get email" }).click(); await p.getByRole("checkbox", { name: "Yes" }).click(); }
+  await shot("form-fields"); if (await button("Save the fields").isEnabled()) { await button("Save the fields").click(); await p.getByText("New answers go straight to your customers.").waitFor(); }
+  await p.goto(`${base}/app/forms/f_demo`); await button("Mara Field").waitFor({ timeout: 60_000 }); await shot("form-answers"); await button("Mara Field").click(); await p.getByRole("link", { name: /Open Mara Field/ }).waitFor({ timeout: 60_000 }); await shot("form-answer");
+});
+await step("meetings: shows what is booked", async () => { await p.goto(`${base}/app/meetings`); await p.getByRole("button", { name: /Mara Field/ }).first().click({ timeout: 60_000 }); await p.getByText("Our new website").waitFor(); await shot("meetings"); await p.goto(`${base}/app/meetings?tab=types`); await p.getByText("Workshop").waitFor(); await shot("meeting-types"); });
+await step("social: planned and published", async () => { await p.goto(`${base}/app/social`); await p.getByText(/50 simulated visitors/).first().waitFor({ timeout: 60_000 }); await shot("social"); await p.goto(`${base}/app/social?tab=published`); await p.getByText(/calmer checkout/).first().waitFor(); await shot("social-published"); });
+await step("invoices: makes one and sends it", async () => {
+  await p.goto(`${base}/app/invoices`); await button("New invoice").first().click(); const s = p.getByRole("dialog"); await s.getByRole("combobox", { name: "Send to" }).or(s.getByRole("button", { name: "Send to" })).first().click(); await p.keyboard.type(last); await p.getByRole("option", { name: new RegExp(`Ann ${last}`) }).click();
+  await s.getByLabel("What it’s for").last().fill("Website care, December"); await s.getByLabel("Price each").last().fill("1,250.50"); await s.getByText("$1,250.50").waitFor(); await shot("invoice-new"); await button("Review and send…", s).click(); await button("Send invoice for $1,250.50").waitFor(); await shot("invoice-send"); await button("Send invoice for $1,250.50").click(); await p.getByText(/Invoice 2026-0\d+ sent to/).waitFor(); await p.getByRole("button", { name: /2026-0/ }).first().waitFor(); await shot("invoices");
+});
+await step("settings: adds a field and removes it", async () => {
+  await p.goto(`${base}/app/settings/fields`); await button("New field").click(); const s = p.getByRole("dialog"), name = `Plan ${run}`; await s.getByLabel("Name").last().fill(name); await s.getByRole("combobox", { name: "Type" }).click(); await p.getByRole("option", { name: "One choice" }).click(); await s.getByLabel("Choice 1").last().fill("Small"); await shot("field-new"); await button("Add field", s).click(); await p.getByText(`Added the field ${name}.`).waitFor({ timeout: 40_000 }); await shot("fields");
+  await button(`More for ${name}`).click(); await p.getByRole("menuitem", { name: "Delete…" }).click(); await button("Delete field").click(); await p.getByText(`Deleted the field ${name}.`).waitFor({ timeout: 40_000 });
 });
 await step("phone width and dark", async () => {
   await p.setViewportSize({ width: 375, height: 812 }); for (const [path, name] of [["people", "phone-people"], ["deals", "phone-deals"], ["tasks", "phone-tasks"], ["import", "phone-import"]] as const) { await p.goto(`${base}/app/${path}`); await wait(2000); await shot(name); }
