@@ -169,6 +169,7 @@ There is one engine, in TypeScript. Prompts, people and prices are in `packages/
 - Production secrets are in `.env.production.local` in `apps/cloud` and `apps/runner`, ignored by git. Keep a copy of `SEAL_KEY` somewhere safe: without it nobody can sign in again.
 - The Mac app 1.6.0 (build 26) is published on the update feed, and every installed copy updates itself. It is for admins only and never mentioned on the website.
 - The Convex project `climbos` holds an older product's data. Nothing here uses it.
+- The version with website testing only is on the branch `launch`: all tests, the browser walkthrough (26 steps) and the production build pass. It isn't published yet. Its backend removes the email permissions from API keys; production had no keys, users or data when checked on 2026-12-20.
 - Not tried yet: a test on the real Claude, emails from production, a webhook to a real server, the update from 1.5.14 to 1.6.0, and the MCP servers inside Claude Desktop and ChatGPT.
 
 Deploy the backend with `npx convex deploy` (set `CONVEX_DEPLOYMENT=prod:dynamic-jellyfish-88`), the test server with `fly deploy -c apps/runner/fly.toml --ha=false` from the repository root, and the website by pushing `main`. Backend first when both change.
