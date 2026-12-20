@@ -1,4 +1,5 @@
 import { eraseOrders } from "./standing";
+import { eraseNext } from "./plugs";
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
@@ -297,6 +298,7 @@ export const purge = internalMutation({
     const list = run ? null : await ctx.db.query("emailLists").withIndex("by_team_date", (q) => q.eq("team", team._id)).first();
     if (run) await eraseRun(ctx, run);
     else if (list) await eraseList(ctx, list);
+    else if (await eraseNext(ctx, team._id)) { /* more next time */ }
     else {
       const rows = [
         ...(await ctx.db.query("members").withIndex("by_team", (q) => q.eq("team", team._id)).take(500)),

@@ -3,6 +3,7 @@ import { ConvexError } from "convex/values";
 import { internal } from "./_generated/api";
 import { httpAction, type ActionCtx } from "./_generated/server";
 import { env, same, signWebhook } from "./lib";
+import { plugs } from "./plugs";
 import { runner, web } from "../table";
 
 const http = httpRouter();
@@ -53,4 +54,5 @@ http.route({
   }),
 });
 
+for (const p of plugs) p.doors(http);
 export default http;

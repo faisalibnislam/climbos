@@ -29,7 +29,7 @@ export async function POST(request: Request) {
   let token: string, team: Args<"web", "teams.get">["team"];
   try { token = await api.signedIn(request); team = (await cloud("keys.whoami", { token })).team; } catch (e) {
     const known = e instanceof CloudError ? e : null, status = known ? api.statusOf(known) : 500;
-    const headers: Record<string, string> = status === 401 ? { "www-authenticate": `Bearer resource_metadata="${site()}/.well-known/oauth-protected-resource/api/mcp", scope="runs:read runs:write branding:read emails:read emails:write workspace:write"` } : {};
+    const headers: Record<string, string> = status === 401 ? { "www-authenticate": `Bearer resource_metadata="${site()}/.well-known/oauth-protected-resource/api/mcp", scope="runs:read runs:write branding:read emails:read emails:write workspace:write crm:read crm:write"` } : {};
     return Response.json({ jsonrpc: "2.0", id: null, error: { code: -32001, message: known?.message ?? "climbOS had a problem. Try again in a minute." } }, { status, headers });
   }
   const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true }), s = server(token, team);

@@ -101,7 +101,7 @@ export const open = internalMutation({
     if (!g || !o || g.status !== "working") return null;
     if (!user || user.suspended || !team || team.deletedAt || !(await membership(ctx, user._id, g.team))) { await ctx.db.patch(o._id, { on: false }); await end(ctx, g, "failed", "The person who wrote it is no longer in this team, so it was switched off."); return null; }
     const token = `cos_at_${randomToken()}`, now = Date.now();
-    await ctx.db.insert("oauthGrants", { kind: "access", hash: await sha256(token), client: "climbos-assistant", user: user._id, team: g.team, scopes: ["runs:read", "runs:write", "branding:read", "emails:read", "emails:write", "workspace:write"], family: randomToken(16), createdAt: now, expiresAt: now + 15 * MINUTE });
+    await ctx.db.insert("oauthGrants", { kind: "access", hash: await sha256(token), client: "climbos-assistant", user: user._id, team: g.team, scopes: ["runs:read", "runs:write", "branding:read", "emails:read", "emails:write", "workspace:write", "crm:read", "crm:write"], family: randomToken(16), createdAt: now, expiresAt: now + 15 * MINUTE });
     return token;
   },
 });

@@ -8,6 +8,14 @@ import type { Args, Result } from "@climbos/cloud/client";
 import { estimateTranslation, fixTask, fixTitle, hostOf, isComplete, withFaces, type Persona, type Run } from "@climbos/engine";
 import { z } from "zod";
 import { step, type Told } from "./assistant";
+import { crmCustom, crmDirect } from "./actions/crm";
+import { formsCustom, formsDirect } from "./actions/forms";
+import { campaignsCustom, campaignsDirect } from "./actions/campaigns";
+import { automationsCustom, automationsDirect } from "./actions/automations";
+import { trafficCustom, trafficDirect } from "./actions/traffic";
+import { partnersCustom, partnersDirect } from "./actions/partners";
+import { homeCustom, homeDirect } from "./actions/home";
+import { signedIn, type Ask, type Team } from "./actions/shared";
 import { cloud, CloudError, env, site } from "./cloud";
 import { checkPrice, measure, plan, priceOf } from "./growth";
 import { answerOf, translateAll, writePeople } from "./people";
@@ -17,6 +25,7 @@ import { assemble, people, prepare, retest, startTest, type StartInput } from ".
 import { type Act, actIn, closeWindow, keepWindow, lookAt, openWindow } from "./window";
 
 export const direct = [
+  ...crmDirect, ...formsDirect, ...campaignsDirect, ...automationsDirect, ...trafficDirect, ...partnersDirect, ...homeDirect,
   "auth.changePassword", "auth.beginTotp", "auth.confirmTotp", "auth.checkSecond", "auth.renewRecovery", "auth.me", "auth.seen", "auth.sessions", "auth.endSession", "auth.rename", "auth.chooseTeam",
   "teams.create", "teams.get", "teams.rename", "teams.setDefaults", "teams.invite", "teams.cancelInvite", "teams.answerInvite", "teams.setRole", "teams.remove", "teams.handOver", "teams.destroy",
   "teams.setBranding", "teams.setDomain", "teams.history", "credits.history", "credits.balance", "credits.checkout",
@@ -30,9 +39,6 @@ export const direct = [
 ] as const;
 export type Direct = (typeof direct)[number];
 
-type Ask = { token: string | null; request: Request };
-const signedIn = (a: Ask): string => a.token ?? (() => { throw new CloudError("signed_out", "Sign in to continue."); })();
-type Team = Args<"web", "teams.get">["team"];
 
 /** What to put in DNS so the address is known to be theirs. */
 const proof = (team: string, host: string) => `climbos-${createHmac("sha256", env("WEB_SECRET")).update(`domain:${team}:${host}`).digest("hex").slice(0, 32)}`;
@@ -65,6 +71,7 @@ async function works(key: string) {
 }
 
 export const custom = {
+  ...crmCustom, ...formsCustom, ...campaignsCustom, ...automationsCustom, ...trafficCustom, ...partnersCustom, ...homeCustom,
   "auth.start": async (a: Ask, p: { email: string }) => { await cloud("auth.start", { email: String(p.email), ip: ipOf(a.request.headers) }); },
   "auth.enter": async (a: Ask, p: { email: string; password: string }) => await opened(a, await cloud("auth.enter", { email: String(p.email), password: String(p.password), ...from(a) })),
   "auth.choose": async (a: Ask, p: { email: string; code: string; password: string }) => await opened(a, await cloud("auth.choose", { email: String(p.email), code: String(p.code), password: String(p.password), ...from(a) })),

@@ -9,23 +9,15 @@ import * as api from "./api";
 import { cloud, CloudError, site } from "./cloud";
 import { checkPrice, measure, plainHost, plan, priceOf } from "./growth";
 import { prepare } from "./tests";
-
-type TeamId = Args<"web", "teams.get">["team"];
-export type Worker = api.Who & { team: TeamId; signal: AbortSignal; /** Dollars left for someone who works alone. */ left?: number; /** The person's time zone, such as Europe/Berlin. */ zone?: string };
-/** What a person reads before they say yes. Made here from the real values, never from the model's words. */
-export type Ask = { title: string; lines: string[]; button: string; danger?: boolean };
-/** read: changes nothing. change: small and easy to undo. big: spends, sends, shares, deletes or changes the team. */
-type Kind = "read" | "change" | "big";
-export type Tool = {
-  name: string; title: string; description: string; kind: Kind; input: z.ZodRawShape;
-  /** Reaches the open internet, such as a website or a mail server. */ outside?: boolean; /** Can't be undone. */ destroys?: boolean;
-  /** Dollars it may use at most. A big tool with a price may also be used by someone working alone. Without one it waits for a person. */
-  price?: (w: Worker, a: never) => Promise<number>;
-  ask?: (w: Worker, a: never) => Promise<Ask>;
-  run: (w: Worker, a: never) => Promise<unknown>;
-};
-/** Keeps the input's type between its description and the work. */
-function tool<S extends z.ZodRawShape>(t: Omit<Tool, "input" | "price" | "ask" | "run"> & { input: S; price?: (w: Worker, a: z.infer<z.ZodObject<S>>) => Promise<number>; ask?: (w: Worker, a: z.infer<z.ZodObject<S>>) => Promise<Ask>; run: (w: Worker, a: z.infer<z.ZodObject<S>>) => Promise<unknown> }): Tool { return t as unknown as Tool; }
+import { crmTools } from "./tools/crm";
+import { formsTools } from "./tools/forms";
+import { campaignsTools } from "./tools/campaigns";
+import { automationsTools } from "./tools/automations";
+import { trafficTools } from "./tools/traffic";
+import { partnersTools } from "./tools/partners";
+import { homeTools } from "./tools/home";
+import { tool, type Tool, type Worker } from "./tools/shared";
+export type { Ask, Tool, Worker } from "./tools/shared";
 
 const id = z.string().uuid().describe("The test's id"), usd = (n: number) => `$${n.toFixed(2)}`, MICRO = 1e6;
 const at = (w: Worker) => ({ token: w.token, team: w.team });
@@ -209,4 +201,6 @@ export const tools: Tool[] = [
     ask: async (_, a) => ({ title: `Invite ${a.email}?`, lines: [`They get an email and join as ${a.role === "admin" ? "an admin, who can change the team and invite others" : "a member"}. They can use the team’s credit.`], button: "Send invitation" }), run: async (w, a) => { await cloud("teams.invite", { ...at(w), email: a.email, role: a.role }); },
   }),
   tool({ name: "rename_team", title: "Rename the team", kind: "big", description: "Only the owner and admins can.", input: { name: z.string().min(1).max(60) }, ask: async (_, a) => ({ title: `Rename the team to “${a.name}”?`, lines: ["Everyone in the team sees the new name."], button: "Rename" }), run: async (w, a) => { await cloud("teams.rename", { ...at(w), name: a.name }); } }),
+
+  ...crmTools, ...formsTools, ...campaignsTools, ...automationsTools, ...trafficTools, ...partnersTools, ...homeTools,
 ];

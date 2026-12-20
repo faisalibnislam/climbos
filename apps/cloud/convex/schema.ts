@@ -1,12 +1,20 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 import { REASONS, VERDICTS } from "@climbos/email";
+import { crmTables } from "./tables/crm";
+import { formsTables } from "./tables/forms";
+import { campaignsTables } from "./tables/campaigns";
+import { automationsTables } from "./tables/automations";
+import { trafficTables } from "./tables/traffic";
+import { partnersTables } from "./tables/partners";
+import { homeTables } from "./tables/home";
+import { sharedTables } from "./tables/shared";
 
 export const role = v.union(v.literal("owner"), v.literal("admin"), v.literal("member"));
 export const runStatus = v.union(v.literal("queued"), v.literal("running"), v.literal("paused"), v.literal("finished"), v.literal("interrupted"), v.literal("failed"));
 export const command = v.union(v.literal("pause"), v.literal("resume"), v.literal("finish"), v.literal("cancel"));
 export const pauseReason = v.union(v.literal("owner"), v.literal("limit"), v.literal("credit"), /** climbOS reached its own monthly limit at Anthropic. */ v.literal("month"));
-export const scope = v.union(v.literal("runs:read"), v.literal("runs:write"), v.literal("branding:read"), v.literal("emails:read"), v.literal("emails:write"), /** Folders, schedules, invitations and standing instructions. */ v.literal("workspace:write"));
+export const scope = v.union(v.literal("runs:read"), v.literal("runs:write"), v.literal("branding:read"), v.literal("emails:read"), v.literal("emails:write"), /** Folders, schedules, invitations and standing instructions. */ v.literal("workspace:write"), /** People, companies, deals, tasks, their history, forms, segments, campaigns, automations, visits and reports. */ v.literal("crm:read"), v.literal("crm:write"));
 export const webhookEvent = v.union(v.literal("run.finished"), v.literal("run.paused"), v.literal("run.failed"), v.literal("grade.dropped"), v.literal("emails.finished"));
 /** The same words as in packages/email. */
 export const emailVerdict = v.union(...VERDICTS.map((x) => v.literal(x)));
@@ -24,6 +32,8 @@ export const modelUse = v.object({
 });
 
 export default defineSchema({
+  ...sharedTables, ...crmTables, ...formsTables, ...campaignsTables, ...automationsTables, ...trafficTables, ...partnersTables, ...homeTables,
+
   /** climbOS's own choices, which staff make. One row. */
   settings: defineTable({
     use: v.optional(modelUse),

@@ -17,6 +17,9 @@ importers:
 
   apps/cloud:
     dependencies:
+      '@climbos/crm':
+        specifier: workspace:*
+        version: link:../../packages/crm
       '@climbos/email':
         specifier: workspace:*
         version: link:../../packages/email
@@ -100,6 +103,9 @@ importers:
       '@climbos/cloud':
         specifier: workspace:*
         version: link:../cloud
+      '@climbos/crm':
+        specifier: workspace:*
+        version: link:../../packages/crm
       '@climbos/design-tokens':
         specifier: workspace:*
         version: link:../../packages/design-tokens
@@ -152,6 +158,18 @@ importers:
       tailwindcss:
         specifier: 4.3.3
         version: 4.3.3
+      typescript:
+        specifier: 5.9.3
+        version: 5.9.3
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.10.0)(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@30.1.3(@noble/hashes@2.4.0))(vite@8.4.0(@types/node@20.19.43)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+
+  packages/crm:
+    devDependencies:
+      '@types/node':
+        specifier: 20.19.43
+        version: 20.19.43
       typescript:
         specifier: 5.9.3
         version: 5.9.3

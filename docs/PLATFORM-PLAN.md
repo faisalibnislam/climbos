@@ -4,7 +4,7 @@ December 20, 2026. This replaces the plan written earlier the same day. It inclu
 
 ## What we're building
 
-climbOS finds why a website loses customers, helps fix it, and follows up with the people who were interested. It's for agencies first, then for small companies that run their own site.
+climbOS finds why a website loses customers, helps fix it, and follows up with the people who were interested. It's for internal use by one or two of the owner's own teams (decided December 20, after the first version of this plan).
 
 People see one product with one sign-in, one team and one record per customer. These are its parts:
 
@@ -26,22 +26,16 @@ People see one product with one sign-in, one team and one record per customer. T
 
 **Stays as it is:** Convex, the website test engine, credits, invite only, nothing for sale.
 
-## One decision has to change: how we use Twenty
+## How we use Twenty
 
-The decision was to fork Twenty and raise its 5-workspace limit. The limit itself is in open code. The trouble is what surrounds it.
+We run Twenty **unmodified** and reach it only through its API. No fork and nothing to publish. One install allows 5 workspaces without a key, and we need one or two.
 
-- **880 of Twenty's server files carry its commercial licence.** They include the permissions engine as well as billing and single sign-on. 367 open files import from them, so they can't simply be deleted.
-- Those files may be copied and changed for **development and testing**. Using them in **production** needs a paid agreement, and publishing them in our own fork is forbidden.
-- Twenty also grants an exception: a product that only talks to Twenty through its API isn't covered by the AGPL. **climbOS's own code can stay private.**
+Two things from its licence to keep in mind:
 
-So I'd do it in this order:
+- A product that only talks to Twenty through its API isn't covered by the AGPL, so climbOS's own code stays private.
+- 880 of Twenty's server files carry its commercial licence, including the permissions engine. Running the official release free, as Twenty offers it, is fine as I read it. Publishing those files in a changed fork is not. Selling climbOS to outside teams later would need Twenty's written agreement first.
 
-1. **Build against Twenty unmodified**, through its API. No fork and nothing to publish.
-2. **Start with up to 5 teams** on one unmodified install. That fits an invite-only start.
-3. **Get Twenty's written answer before any outside team uses it**: may we run it behind our own screens, and what do more than 5 workspaces cost? This is one email.
-4. **Keep the CRM behind one contract** (`packages/crm`). Screens, campaigns and automations never call Twenty directly. If Twenty's price is wrong, we replace what is behind the contract and keep everything else.
-
-This is my reading, not legal advice. A lawyer should confirm it before customers use it.
+The CRM sits behind one contract (`packages/crm`). Screens, campaigns and automations never call Twenty directly, so it can be replaced without redoing them.
 
 ## How it fits together
 
@@ -91,7 +85,7 @@ Three Opus 5.5 agents at medium effort run at a time, because twelve at once fro
 
 **Each part is done when** its types and tests pass, the walkthrough uses it from start to finish, every wait shows progress, every empty page says what to do next, and a member of another team can't read it.
 
-Tests run against stand-ins, as they do today, so nothing outside is contacted. That includes a stand-in that answers like Twenty's API. Twenty itself gets its own check once it runs on this Mac.
+Tests run against stand-ins, as they do today, so nothing outside is contacted. Twenty runs on this Mac, so the CRM is also checked against the real one.
 
 ## Safety
 
@@ -105,21 +99,17 @@ Tests run against stand-ins, as they do today, so nothing outside is contacted. 
 
 | Needed | For |
 | --- | --- |
-| OK to install Node 26, Redis and Twenty's packages on this Mac | Trying the real Twenty |
-| Twenty's written answer | Any outside team using the CRM |
 | A server for Twenty with Postgres and Redis (monthly cost, not measured yet) | The CRM going live |
 | Amazon SES account, or Resend's OK to send for customers | Campaigns that really send |
 | API keys from Livoform, Meetrao and Influaincer | Real forms, meetings and posts |
 | Social network app reviews for Influaincer | Publishing posts |
 | Port-25 server and MillionVerifier account | Email checks |
-| Updated privacy policy | Holding customers' contacts |
-| Who owns Livoform | Selling it as part of climbOS |
+| Updated privacy policy | Emailing people and recording website visits |
 
 **Later:** one sign-in across all five products. It needs changes in each of the other four apps, so this build connects them with keys instead.
 
 ## Risks
 
-- **Size.** This is several products. The CRM gets used by our own team for two weeks before anyone else sees it.
-- **Twenty's terms.** If the answer is no or too expensive, we need our own CRM store behind the same contract.
+- **Size.** This is several products, so each part has to be useful by itself.
 - **Two databases.** Twenty can be slow or down. climbOS shows the last known record with a note and retries. It never drops a form answer.
-- **Email reputation.** One careless team can hurt delivery for all. That's why we need consent checks, sending limits and a verified domain for each team.
+- **Email reputation.** One careless campaign can hurt delivery for all our mail. That's why we need consent checks, sending limits and a verified domain.

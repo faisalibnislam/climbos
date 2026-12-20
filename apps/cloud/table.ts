@@ -1,7 +1,15 @@
 // The functions the web server and the runners may call over /rpc. Nothing else is reachable from outside.
 import { internal as i } from "./convex/_generated/api";
+import { crm } from "./lists/crm";
+import { forms } from "./lists/forms";
+import { campaigns } from "./lists/campaigns";
+import { automations } from "./lists/automations";
+import { traffic } from "./lists/traffic";
+import { partners } from "./lists/partners";
+import { home } from "./lists/home";
 
 export const web = {
+  ...crm, ...forms, ...campaigns, ...automations, ...traffic, ...partners, ...home,
   "auth.start": ["mutation", i.auth.start], "auth.enter": ["action", i.auth.enter], "auth.choose": ["action", i.auth.choose], "auth.changePassword": ["action", i.auth.changePassword], "auth.beginTotp": ["mutation", i.auth.beginTotp],
   "auth.confirmTotp": ["mutation", i.auth.confirmTotp], "auth.checkSecond": ["mutation", i.auth.checkSecond], "auth.renewRecovery": ["mutation", i.auth.renewRecovery],
   "auth.me": ["query", i.auth.me], "auth.seen": ["mutation", i.auth.seen], "auth.signOut": ["mutation", i.auth.signOut], "auth.sessions": ["query", i.auth.sessions],
