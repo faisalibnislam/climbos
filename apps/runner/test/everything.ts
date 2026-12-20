@@ -6,18 +6,19 @@ import { createHmac } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { webkit, type Page } from "playwright";
 
-const base = process.argv[2] ?? "http://localhost:3107", practice = "localtest.me:4170" /* a public name for this computer */, run = Date.now().toString(36);
+const base = process.argv[2] ?? "http://localhost:3107", practice = "localtest.me:4170" /* a public name for this computer */, rival = "rival.localtest.me:4170", run = Date.now().toString(36);
 const cloud = fileURLToPath(new URL("../../cloud", import.meta.url)), used = new Map<string, number>();
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const shots = process.env.SHOTS; /* a folder for pictures of the new screens */
 const step = async (what: string, go: () => Promise<unknown>) => { const at = Date.now(); await go(); console.log(`ok  ${what} (${((Date.now() - at) / 1000).toFixed(1)} s)`); };
 const must = (ok: unknown, what: string) => { if (!ok) throw new Error(what); };
 
 /** The newest code in the local outbox. Nothing is emailed here. */
-function mailed(to: string) {
+function outbox() {
   const rows = execFileSync("npx", ["convex", "data", "outbox", "--order", "desc", "--limit", "8", "--format", "jsonl"], { cwd: cloud, env: { ...process.env, CONVEX_AGENT_MODE: "anonymous" }, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
-  const row = rows.split("\n").filter((l) => l.startsWith("{")).map((l) => JSON.parse(l) as { to: string; subject: string }).find((r) => r.to === to && /^\d{6}/.test(r.subject));
-  return row!.subject.slice(0, 6);
+  return rows.split("\n").filter((l) => l.startsWith("{")).map((l) => JSON.parse(l) as { to: string; subject: string; text: string });
 }
+const mailed = (to: string) => outbox().find((r) => r.to === to && /^\d{6}/.test(r.subject))!.subject.slice(0, 6), letter = (to: string) => outbox().find((r) => r.to === to)!.text;
 /** A code that hasn't been used yet: each 30-second code works once. */
 async function totp(key: string) {
   const secret = key.replace(/\s/g, "").toUpperCase(); let n = Math.floor(Date.now() / 30_000);
@@ -34,6 +35,7 @@ async function person(phone = false) {
   page.setDefaultTimeout(20_000); page.on("pageerror", (e) => { if (/access control checks/.test(e.message)) return; /* WebKit's words for a request cut off by leaving the page */ console.error(`page error: ${e.message}`); process.exitCode = 1; });
   return page;
 }
+const shot = async (p: Page, name: string) => { if (shots) { await wait(600); await p.screenshot({ path: `${shots}/${name}.png` }); } };
 const button = (p: Page, name: string | RegExp) => p.getByRole("button", { name, exact: typeof name === "string" });
 const field = (p: Page, name: string) => p.getByRole("textbox", { name, exact: true });
 async function email(p: Page, address: string, from = "/sign-in") {
@@ -54,7 +56,7 @@ async function signUp(p: Page, address: string, name: string) {
 }
 
 const owner = await person(), colleague = await person(), staff = await person(), reader = await person(true);
-const a = `owner-${run}@climbos.test`, b = `colleague-${run}@climbos.test`, fresh = `Ada’s test team ${run}`;
+const a = `owner-${run}@climbos.test`, b = `colleague-${run}@climbos.test`, client = `client-${run}@climbos.test`, fresh = `Ada’s test team ${run}`;
 let mine = { key: "", codes: [] as string[] }, report = "", link = "", key = "";
 
 await step("signs up with an emailed code and an authenticator app", async () => { mine = await signUp(owner, a, "Ada Owner"); must(mine.codes.length >= 8, "too few recovery codes"); });
@@ -87,6 +89,52 @@ await step("shares the report; a stranger on a phone reads it with its pictures"
   must(pictures.all > 0 && pictures.all === pictures.shown, `pictures missing: ${JSON.stringify(pictures)}`); must(!pictures.wide, "the report scrolls sideways on a phone");
 });
 await step("turns the link off", async () => { await owner.getByRole("switch", { name: "Share with a link" }).click(); await wait(1500); must((await reader.goto(link))!.status() === 404, "the link still opens"); await button(owner, "Done").click(); });
+await step("runs a quick check and gets a one-page answer", async () => {
+  await owner.goto(`${base}/app`); await owner.getByRole("radio", { name: /Quick check/ }).click(); await field(owner, "Website").fill(`http://${practice}`);
+  must(!(await owner.getByRole("combobox", { name: "Number of visitors" }).count()), "a quick check asks for a number of visitors");
+  await button(owner, "Start quick check").click(); await owner.waitForURL(/\/app\/tests\//); await owner.getByText("Want the full picture?").waitFor({ timeout: 240_000 });
+  must(!(await owner.getByRole("tab", { name: "Findings" }).count()), "a quick check has the full report’s tabs"); await shot(owner, "quick");
+});
+await step("compares with a competitor", async () => {
+  await owner.goto(`${base}/app`); await owner.getByRole("radio", { name: /Compare with a competitor/ }).click(); await field(owner, "Website").fill(`http://${practice}`);
+  must(await button(owner, "Start both tests").isDisabled(), "a comparison starts with one address"); await field(owner, "Competitor").fill(`http://${rival}`); await shot(owner, "new-compare");
+  await owner.getByRole("combobox", { name: "Number of visitors" }).click(); await owner.getByRole("option", { name: "3", exact: true }).click();
+  await button(owner, "Start both tests").click(); await owner.waitForURL(/\/app\/compare\//); await button(owner, "Export").waitFor({ timeout: 300_000 }); await shot(owner, "compare");
+  must((await owner.locator("main").innerText()).includes(rival), "the competitor isn’t named");
+});
+await step("asks a visitor a question", async () => {
+  await owner.goto(`${base}${report}?tab=visitors`); await button(owner, "What would have made you buy?").first().click(); await owner.getByText("A delivery date. I couldn’t find one anywhere.").waitFor();
+  await owner.reload(); await owner.getByText("A delivery date. I couldn’t find one anywhere.").waitFor(); await owner.getByText("A delivery date. I couldn’t find one anywhere.").scrollIntoViewIfNeeded(); await shot(owner, "ask");
+});
+await step("translates the report, also on the shared page", async () => {
+  await button(owner, "Share").click(); await owner.getByRole("switch", { name: "Share with a link" }).click(); const at = owner.getByRole("dialog").locator("input[value^='http']"); await at.waitFor(); link = await at.inputValue(); await button(owner, "Done").click();
+  await button(owner, "Export").click(); await owner.getByRole("menuitem", { name: /another language/ }).click(); await button(owner, "Translate to Spanish").click(); await owner.getByText("The report is ready in Spanish", { exact: false }).waitFor({ timeout: 120_000 }); await shot(owner, "translate");
+  await reader.goto(`${link}?lang=es`); const text = await reader.locator("body").innerText(); must(text.includes("ES Learn more does nothing"), "the shared page isn’t translated"); must(await reader.locator("html").getAttribute("lang") === "es", "the page doesn’t say it is Spanish");
+  const left = text.split("\n").map((l) => l.trim()).filter((l) => /[a-z]{3,} [a-z]{3,}/.test(l) && !l.includes("ES ")); if (left.length) console.log("    still in English:", left.slice(0, 12));
+  await button(owner, "Done").click();
+});
+await step("keeps a client’s folder and emails the report", async () => {
+  await owner.goto(`${base}/app/folders`); await button(owner, "New folder").first().click(); await field(owner, "Name").fill("Tidy Pots"); await button(owner, "Create folder").click();
+  await owner.getByRole("textbox", { name: "Email address" }).fill(client); await button(owner, "Add").click(); await owner.getByText(client).waitFor();
+  await owner.goto(base + report); await button(owner, "More").click(); await owner.getByRole("menuitem", { name: /Folder and email/ }).click(); await owner.getByRole("dialog").getByRole("combobox", { name: "Folder" }).click(); await owner.getByRole("option", { name: "Tidy Pots" }).click();
+  await button(owner, "Email report").click(); await owner.getByText("Sent to 1 address.").waitFor(); await button(owner, "Done").click();
+  const stop = /https?:\/\/[^\s"]+\/stop\/[\w-]+/.exec(letter(client))![0]; await reader.goto(stop); await reader.getByText("Stop emailed reports?").waitFor(); await reader.getByRole("button", { name: "Stop these emails" }).click(); await reader.getByText("You won’t get these emails any more").waitFor();
+  await owner.goto(`${base}/app/folders`); await owner.getByText("Stopped the emails").waitFor(); await shot(owner, "folders");
+});
+await step("schedules a weekly test and starts it once by hand", async () => {
+  await owner.goto(`${base}/app/schedules`); await owner.getByRole("link", { name: "New schedule" }).first().click(); await field(owner, "Website").fill(`http://${practice}`);
+  await button(owner, "Schedule tests").click(); await owner.waitForURL(/\/app\/schedules/); await owner.getByText("Every week").waitFor(); await button(owner, "Test now").click(); await button(owner, "Started").waitFor(); await shot(owner, "schedules");
+  await owner.getByRole("switch", { name: /Schedule for/ }).click(); await owner.getByText("It starts no tests while it is off.").waitFor();
+});
+await step("asks for a card before automatic top-up", async () => {
+  await owner.goto(`${base}/app/settings/credits`); await owner.getByRole("switch", { name: "Automatic top-up" }).click(); await shot(owner, "topup"); await button(owner, "Turn on").click();
+  await owner.getByRole("dialog").getByRole("alert").or(owner.getByText(/buy credit once|saved card|no card/i)).first().waitFor(); await button(owner, "Cancel").click();
+});
+await step("sends a fix only after staff allow it", async () => {
+  await owner.goto(`${base}${report}?tab=findings`); await owner.getByText("Link it.").first().waitFor(); must(!(await button(owner, "Send the fix").count()), "Send the fix is on by default");
+  await staff.reload(); await staff.getByPlaceholder("Email or team name").fill(fresh); await staff.getByRole("switch", { name: `Send the fix for ${fresh}` }).click(); await wait(1500);
+  await owner.reload(); await button(owner, "Send the fix").first().click(); await shot(owner, "fix"); await owner.getByRole("menuitem", { name: /Copy a prompt/ }).waitFor(); await owner.getByRole("menuitem", { name: /Connect GitHub/ }).click(); await owner.waitForURL(/connections/); await button(owner, "Connect").click(); await owner.getByText("fine-grained personal access token", { exact: false }).waitFor(); await shot(owner, "tracker"); await shot(staff, "admin"); await button(owner, "Cancel").click();
+});
 await step("signs in to a website in the cloud window and sends visitors there", async () => {
   await owner.goto(`${base}/app`, { waitUntil: "networkidle" }); await field(owner, "Website").fill(`http://${practice}/login`); await owner.getByRole("switch", { name: "Visit while signed in" }).click();
   must(await button(owner, "Start test").isDisabled(), "a signed-in test can start without a sign-in"); await button(owner, "Sign in…").click();
@@ -105,7 +153,7 @@ await step("makes an API key after confirming with a fresh code", async () => {
   await owner.getByText("Confirm it’s you").first().waitFor(); await field(owner, "Code from your authenticator app").fill(await totp(mine.key));
   const shown = owner.locator("input[value^='cos_live_']"); await shown.waitFor(); key = await shown.inputValue(); await button(owner, "Done").click();
   const r = await fetch(`${base}/api/v1/tests`, { headers: { authorization: `Bearer ${key}` } }), j = await r.json() as { data: { id: string; status: string }[] };
-  must(r.ok && j.data.length === 2 && report.endsWith(j.data[1]!.id) && j.data[1]!.status === "finished", "the API doesn’t show the test");
+  must(r.ok && j.data.some((t) => report.endsWith(t.id) && t.status === "finished"), "the API doesn’t show the test");
 });
 await step("invites a colleague, who signs up, joins and sees the report", async () => {
   await owner.goto(`${base}/app/settings/team`); await owner.getByRole("textbox", { name: "Email to invite" }).fill(b); await button(owner, "Invite").click(); await owner.getByText(/Invited as/).waitFor();

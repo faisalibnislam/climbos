@@ -72,7 +72,9 @@ export function fakeClaude(o: { script?: Any[]; usage?: Any; before?: (r: Seen) 
     });
     return { type: "text/event-stream", body: s + line({ type: "message_delta", delta: { stop_reason: stop }, usage: { output_tokens: 100 } }) + line({ type: "message_stop" }) };
   };
-  const answer = (keys: Any): Any => {
+  const answer = (keys: Any, asked: string): Any => {
+    if (keys.answer) return { answer: "A delivery date. I couldn’t find one anywhere." };
+    if ((keys.items as { items?: Any } | undefined)?.items?.type === "string") return { items: (JSON.parse(asked.slice(asked.indexOf("\n\n"))) as string[]).map((t) => `ES ${t}`) };
     if (keys.purpose) return { name: "Tidy Pots", purpose: "Sells pots for balconies.", audience: "People with balconies", features: [{ name: "See prices", primary: true }, { name: "Contact", primary: false }] };
     if (keys.items) return { items: [{ visitor: "V01", situation: "Your balcony looks bare." }] };
     if (keys.people) {
@@ -90,7 +92,7 @@ export function fakeClaude(o: { script?: Any[]; usage?: Any; before?: (r: Seen) 
     if (early) return early;
     if (r.headers.authorization !== "Bearer good-key") return { status: 401, type: "application/json", body: '{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}' };
     const b = JSON.parse(r.body) as { messages: Any[]; output_config?: { format?: { schema: { properties: Any } } } }, schema = b.output_config?.format?.schema;
-    if (schema) return stream([{ type: "text", text: JSON.stringify(answer(schema.properties)) }], "end_turn");
+    if (schema) return stream([{ type: "text", text: JSON.stringify(answer(schema.properties, String(b.messages.at(-1)!.content))) }], "end_turn");
     const turn = b.messages.filter((m) => m.role === "assistant").length, over = JSON.stringify(b.messages.at(-1)).includes("interview");
     const input = over ? { purpose: "A shop for balcony pots", could_do: ["Buy pots"], clarity: 4, ease: 3, trust: 2, would_return: 3, intent: "maybe_later", task_outcome: "not_applicable", best: "Simple", worst: "Learn more did nothing", trust_reason: "No address", confusing_words: [], one_change: "Fix the button" } : script[Math.min(turn, script.length - 1)];
     return stream([{ type: "thinking", thinking: "", signature: `sig${turn}` }, { type: "tool_use", id: `tool_${turn}`, name: over ? "interview" : "act", input }], "tool_use");
