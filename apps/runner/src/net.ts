@@ -123,3 +123,25 @@ export async function linkStatus(address: string, agent: string, reach: Reach = 
   }
   return 0;
 }
+
+/** A page as the server sends it, before any script runs. Follows redirects and checks every hop. Null without an answer. */
+export async function fetchText(address: string, agent: string, reach: Reach = {}, most = 2_000_000): Promise<{ status: number; headers: Record<string, string>; text: string } | null> {
+  try {
+    let url = new URL(address);
+    for (let hops = 0; hops < 8; hops++) {
+      const [to] = await resolve(url.hostname, reach), port = Number(url.port || (url.protocol === "https:" ? 443 : 80));
+      if (!/^https?:$/.test(url.protocol) || !portAllowed(port)) return null;
+      const at = url, answer = await new Promise<{ status: number; next?: string; headers: Record<string, string>; text: string }>((done, fail) => {
+        const r = (at.protocol === "https:" ? https : http).request({ host: to!.address, family: to!.family, port, method: "GET", path: at.pathname + at.search, servername: net.isIP(at.hostname) ? undefined : at.hostname, headers: { host: at.host, "user-agent": agent, accept: "text/html,*/*", "accept-encoding": "identity" }, timeout: 15_000 }, (a) => {
+          const parts: Buffer[] = []; let size = 0;
+          const end = () => done({ status: a.statusCode ?? 0, next: a.headers.location, headers: Object.fromEntries(Object.entries(a.headers).map(([k, v]) => [k, String(v)])), text: Buffer.concat(parts).toString("utf8") });
+          a.on("data", (p: Buffer) => { size += p.length; parts.push(p); if (size > most) { a.destroy(); end(); } }).on("end", end).on("error", fail);
+        });
+        r.on("timeout", () => r.destroy(new Error("Timed out"))).on("error", fail).end();
+      });
+      if (answer.status < 300 || answer.status >= 400 || !answer.next) return answer;
+      url = new URL(answer.next, at);
+    }
+  } catch { /* no answer */ }
+  return null;
+}

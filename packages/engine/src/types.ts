@@ -12,7 +12,7 @@ export type Action = "click" | "hover" | "type" | "choose" | "scroll_down" | "sc
 export type Leave = "not_leaving" | "satisfied" | "task_done" | "not_for_me" | "confused" | "lost_trust" | "too_expensive" | "bored" | "frustrated" | "too_slow" | "broken" | "bot_check" | "ran_out_of_patience";
 export type Intent = "act_now" | "maybe_later" | "unlikely" | "no";
 export type TaskOutcome = "not_applicable" | "completed" | "partly" | "gave_up";
-export type CheckArea = "speed" | "accessibility" | "links" | "mobile" | "search" | "security";
+export type CheckArea = "speed" | "accessibility" | "forms" | "links" | "mobile" | "search" | "privacy" | "security";
 export type CheckResult = "pass" | "warning" | "fail" | "notChecked";
 export type Severity = "critical" | "high" | "medium" | "low";
 export type FindingArea = "clarity" | "navigation" | "trust" | "content" | "forms" | "pricing" | "accessibility" | "performance" | "visual";
@@ -38,7 +38,12 @@ export type Setup = {
   ownLanguage?: boolean;
   /** Reasons to visit that are written already, by visitor: the other side of a comparison has the same ones. */
   situations?: Record<string, string>;
+  /** What counts as success in a task: a page or words on one. climbOS then sees for itself who got there. */
+  goal?: { page?: string; text?: string };
+  /** One thing made harder on purpose, for every visitor. Experimental: such a test gets no grade. */
+  condition?: Condition;
 };
+export type Condition = "slow" | "largeText" | "returning" | "interrupted";
 export type Act = { comment: string; mood: Mood; issue: string; action: Action; target: string; x: number; y: number; text: string; count: number; /** The comment in the visitor’s own language. */ own_words?: string; leave_reason: Leave };
 export type Step = {
   index: number; url: string; pageTitle: string; act: Act; screenshot: string; point?: [number, number]; nothingHappened: boolean; stoppedAt?: string; loadSeconds?: number;
@@ -51,18 +56,26 @@ export type Interview = {
 };
 type None = Record<string, never>;
 export type VisitStatus = { waiting: None } | { browsing: None } | { interview: None } | { finished: None } | { stopped: None } | { failed: { _0: string } };
-export type Visit = { id: string; persona: Persona; device: Device; situation: string; status: VisitStatus; steps: Step[]; leaveReason: Leave; interview?: Interview; patienceLeft: number };
+export type Visit = { id: string; persona: Persona; device: Device; situation: string; status: VisitStatus; steps: Step[]; leaveReason: Leave; interview?: Interview; patienceLeft: number; /** How many steps it took to reach what counts as success. 0 is the first screen. */ reachedAt?: number };
 
 export type Site = { name: string; purpose: string; audience: string; features: { name: string; primary: boolean }[] };
-export type Check = { id: string; area: CheckArea; title: string; result: CheckResult; detail: string; examples: string[]; weight: number };
+export type Check = { id: string; area: CheckArea; title: string; result: CheckResult; detail: string; examples: string[]; /** 0 for checks that are shown but never graded. */ weight: number };
+/** What gives people a reason to trust a site, and where it was seen. An empty page means it wasn't found. */
+export type TrustSign = { id: "contact" | "company" | "prices" | "returns" | "reviews"; page: string; example: string };
 export type AuditPage = { url: string; title: string; text: string; loadSeconds: number };
-export type Audit = { pages: AuditPage[]; checks: Check[] };
+export type Audit = { pages: AuditPage[]; checks: Check[]; trust?: TrustSign[] };
 export type Finding = {
   id: string; title: string; area: FindingArea; severity: Severity; detail: string; recommendation: string; effort: Effort; visitors: string[]; evidence: { visitor: string; step: number }[];
+  /** A second look at the screens this finding names: do they show it? */
+  shown?: "yes" | "partly" | "no"; shownWhy?: string;
+  /** The problem this is, across tests of the same site, and the dates of the tests that saw it before. */
+  problem?: string; before?: string[];
 };
 export type Analysis = {
   headline: string; summary: string; understood: string[]; features: { name: string; primary: boolean; visitors: string[] }[]; findings: Finding[];
   strengths: { title: string; detail: string; visitors: string[] }[]; groupNotes: string[]; earlier: { title: string; stillPresent: boolean }[]; checkWithPeople: string[];
+  /** Findings whose own screens didn’t show the problem. Kept, so nobody has to wonder what was left out. */
+  unsure?: Finding[];
 };
 export type Run = {
   id: string; date: string; setup: Setup; status: RunStatus; failure?: string; site?: Site; audit?: Audit; visits: Visit[]; analysis?: Analysis; previousRun?: string;

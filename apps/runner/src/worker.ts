@@ -62,7 +62,15 @@ export class Worker {
         return { ...reader.reply, ...(charge ? { cost: charge.charged / DOLLAR } : {}) };
       },
     };
+    // The second look at the findings needs the screens again. The cloud gives out the ones from before a restart.
+    const kept = new Map<string, Uint8Array>();
     const store: Store = {
+      picture: async (name) => {
+        const here = kept.get(name);
+        if (here) return here;
+        const url = await steady(() => cloud("runs.picture", { uuid, lease: c.lease, name })), r = url ? await fetch(url, { signal: AbortSignal.timeout(30_000) }) : null;
+        return r?.ok ? new Uint8Array(await r.arrayBuffer()) : null;
+      },
       run: async (r, pause, progress) => {
         const { visits: _, ...rest } = r, full = engine.run, card = r.analysis ? scorecard(full) : null;
         await steady(() => cloud("runs.save", {
@@ -73,6 +81,7 @@ export class Worker {
       },
       visit: async (v) => { await steady(() => cloud("runs.save", { uuid, by, done: completed(engine.run).length, visits: [{ visit: v.id, body: JSON.stringify(v) }] })); },
       image: async (name, jpeg) => {
+        kept.set(name, jpeg);
         await steady(async () => {
           const url = await cloud("runs.uploadUrl", { uuid, by });
           const sent = await fetch(url, { method: "POST", headers: { "content-type": "image/jpeg" }, body: Buffer.from(jpeg), signal: AbortSignal.timeout(30_000) }).catch(() => null);

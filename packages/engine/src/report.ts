@@ -1,6 +1,7 @@
 // The report as one HTML file with everything inside it: no scripts, no links to outside files. The Mac app runs this same code.
 import { chatApp } from "./claude.ts";
 import { badge, changes, checks as squares, describe, escapeHtml, figureCss, figures, hero, one, plural, portrait, questions, share, strengths, vars, whole, type FaceSource } from "./figures.ts";
+import { unsure, whyHtml } from "./insight.ts";
 import { compare, groupKinds, groupRows, isSmall, needsCaution, technical } from "./scoring.ts";
 import { quickFigures } from "./quick.ts";
 import { about, completed, hostOf, ids, title, viewport, type CheckArea, type Run, type Step, type Visit } from "./types.ts";
@@ -12,7 +13,7 @@ export type ReportOptions = {
   /** The PDF keeps each visit's steps as text, and opens nothing. */
   pdf?: boolean;
   /** A data: address for a screenshot, or "" without one. */
-  picture?: (name: string, use: "finding" | "step", visit: Visit) => string;
+  picture?: (name: string, use: "finding" | "step" | "map", visit?: Visit) => string;
   /** A visitor's picture, as a file or an address. Without it the report shows initials. */
   face?: FaceSource;
   timeZone?: string;
@@ -48,7 +49,7 @@ export function reportHtml(run: Run, o: ReportOptions = {}): string {
   if (a && !quick) {
     section("Findings", a.findings.length ? a.findings.map((f, i) => {
       const quotes = f.evidence.flatMap((ev) => { const v = visit(ev.visitor), step = v?.steps[ev.step]; return v && step ? [{ v, step }] : []; }), shot = quotes[0] ? picture(quotes[0].step, quotes[0].v, "finding") : "";
-      return `<article id="${e(f.id)}" class="finding${shot ? ` with ${quotes[0]!.v.device}` : ""}"><div><h3>${badge(f, i)}<span>${e(f.title)}</span></h3><p class=muted>${title("severity", f.severity)} · ${e(title("finding", f.area))} · ${f.effort[0]!.toUpperCase()}${f.effort.slice(1)} fix · ${f.visitors.length} of ${plural(done.length, "visitor")}: ${e(names(f.visitors))}</p><p>${e(f.detail)}</p><p class=fix><b>Fix</b> ${e(f.recommendation)}</p>${quotes.map((q) => `<blockquote>“${e(q.step.act.comment)}” <span class=muted>${portrait(q.v.persona, o.face, "rf-small-face")}${e(q.v.persona.name)}, ${q.v.persona.age}, step ${q.step.index + 1}</span></blockquote>`).join("")}</div>${shot}</article>`;
+      return `<article id="${e(f.id)}" class="finding${shot ? ` with ${quotes[0]!.v.device}` : ""}"><div><h3>${badge(f, i)}<span>${e(f.title)}</span></h3><p class=muted>${title("severity", f.severity)} · ${e(title("finding", f.area))} · ${f.effort[0]!.toUpperCase()}${f.effort.slice(1)} fix · ${f.visitors.length} of ${plural(done.length, "visitor")}: ${e(names(f.visitors))}</p><p>${e(f.detail)}</p>${whyHtml(run, f)}<p class=fix><b>Fix</b> ${e(f.recommendation)}</p>${quotes.map((q) => `<blockquote>“${e(q.step.act.comment)}” <span class=muted>${portrait(q.v.persona, o.face, "rf-small-face")}${e(q.v.persona.name)}, ${q.v.persona.age}, step ${q.step.index + 1}</span></blockquote>`).join("")}</div>${shot}</article>`;
     }).join("") : "<p>No problems stood out.</p>");
     b += strengths(run);
   }
@@ -80,14 +81,14 @@ export function reportHtml(run: Run, o: ReportOptions = {}): string {
     }).join("");
     section("Technical checks", `${squares(run)}${still ? rows : `<details><summary>Every check in words</summary>${rows}</details>`}`, `Measured by ${maker} on ${plural(run.audit.pages.length, "page")}, separately from the visitors.${score === null ? "" : ` Technical score: ${whole(score)} of 100.`}`);
   }
-  if (!quick) b += questions(run);
+  if (!quick) b += questions(run) + unsure(run);
   section("How this was made", `<p>${method(run, brand).map(e).join(" ")}</p>`);
 
   const top = `${brand ? `<div class=brand>${brand.logo ? `<img alt="${e(brand.company)}" src="${e(brand.logo)}">` : `<b>${e(brand.company)}</b>`}</div>` : ""}${hero(run, `<b>${e(name)}</b> · ${e(run.setup.url)}<br>${day(run.date, true)} · ${plural(done.length, "simulated visitor")} · ${e(title("mode", run.setup.mode))}`, `The visitors are simulations played by ${brand ? "an AI model" : chatApp(run.setup.visitorModel) ?? "Claude"}. They are good at finding problems and poor at predicting how many real people will sign up or buy. Check important decisions with real people.`)}`;
   const nav = still || index.length < 3 ? "" : `<nav aria-label="In this report">${index.map(([id, t]) => `<a href="#${id}">${e(t)}</a>`).join("")}</nav>`;
   const foot = brand ? [brand.footer || brand.company, brand.website].filter(Boolean).map(e).join(" · ") : `Made with climbOS · © ${new Date(run.date).getUTCFullYear()} Space Cherries LLC. All rights reserved.`;
   const color = brand && /^#[0-9a-fA-F]{6}$/.test(brand.color) ? `:root{--accent:light-dark(${brand.color},color-mix(in oklab,${brand.color} 55%,#fff));--wash:${brand.color}}` : "";
-  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"><title>${e(`${maker} report: ${name}`)}</title><style>${vars}${figureCss}${pageCss}${color}</style></head><body><main class=rf>${top}${nav}${quick ? quickFigures(run, o.face) : figures(run, still, o.face)}${b}<footer>${foot}</footer></main></body></html>`;
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"><title>${e(`${maker} report: ${name}`)}</title><style>${vars}${figureCss}${pageCss}${color}</style></head><body><main class=rf>${top}${nav}${quick ? quickFigures(run, o.face) : figures(run, still, o.face, (name) => o.picture?.(name, "map") || undefined)}${b}<footer>${foot}</footer></main></body></html>`;
 }
 
 /** How the test was done, in sentences. A branded report names neither climbOS nor Claude, and none names a model. */

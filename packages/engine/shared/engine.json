@@ -2001,6 +2001,10 @@
         "title" : "Accessibility"
       },
       {
+        "id" : "forms",
+        "title" : "Forms"
+      },
+      {
         "id" : "links",
         "title" : "Links and errors"
       },
@@ -2011,6 +2015,10 @@
       {
         "id" : "search",
         "title" : "Search basics"
+      },
+      {
+        "id" : "privacy",
+        "title" : "Cookies and privacy"
       },
       {
         "id" : "security",

@@ -90,7 +90,7 @@ export class Analyst {
       earlier: array(object({ number: integer("Number in the list of earlier problems"), still_present: boolean("True if these visits show it again") }), "One for each earlier problem, or empty"),
       check_with_people: array(NAMES, "Two to four questions these simulated visits can't settle and real people should answer"),
     });
-    const failed = audit.checks.filter((c) => c.result === "fail" || c.result === "warning").map((c) => `- ${c.title}: ${c.detail}`).join("\n");
+    const failed = audit.checks.filter((c) => c.weight > 0).filter((c) => c.result === "fail" || c.result === "warning").map((c) => `- ${c.title}: ${c.detail}`).join("\n");
     const earlier = previous?.findings.map((f, n) => `${n + 1}. ${f.title}: ${f.detail}`).join("\n") ?? "";
     const r = await this.ask<Draft>(`You are a senior usability researcher writing up a study of simulated visitors. The reader owns the site and will act on your findings.
 
@@ -119,7 +119,50 @@ VISITS
 ${completed(run).map(transcript).join("\n\n")}`)], schema, "high");
     return clean(r, run, site, previous);
   }
+
+  /**
+   * A second look: each finding goes back with the screens it names and one question, does this show it? The same call says which earlier problem it is.
+   * Findings that aren't shown move out of the list and are kept in `unsure`. Without pictures or an answer, everything stays as it was.
+   */
+  async secondLook(run: Run, analysis: Analysis, picture: (name: string) => Promise<Uint8Array | null>, previous?: Run): Promise<Analysis> {
+    const all = analysis.findings, old = previous?.analysis?.findings ?? [];
+    if (!all.length) return analysis;
+    const content: Block[] = [];
+    if (old.length) content.push(textBlock(`PROBLEMS FROM THE LAST TEST\n${old.map((f, n) => `${n + 1}. ${f.title}: ${f.detail}`).join("\n")}`));
+    for (const f of all) {
+      content.push(textBlock(`FINDING ${f.id}: ${f.title}\n${f.detail}\nThe steps it names:`));
+      for (const ev of f.evidence) {
+        const v = run.visits.find((x) => x.id === ev.visitor), s = v?.steps[ev.step], jpeg = s && (await picture(s.screenshot).catch(() => null));
+        if (!v || !s) continue;
+        const next = v.steps[ev.step + 1], after = s.nothingHappened && next ? await picture(next.screenshot).catch(() => null) : null;
+        content.push(textBlock(transcript({ ...v, situation: "", steps: [s], interview: undefined }).split("\n").slice(1, 2).join("")));
+        if (jpeg) content.push(imageBlock(jpeg));
+        if (after) content.push(textBlock("The same screen after that action:"), imageBlock(after));
+      }
+    }
+    const ids = all.map((f) => f.id);
+    const r = await this.ask<{ items: { finding: string; shown: "yes" | "partly" | "no"; why: string; same_as: number }[] }>(`You check a usability report before its owner reads it. Each finding names the steps it rests on, with the screen the visitor saw and what the recorder wrote down.
+
+- yes: the screens or the recorded steps show the problem. A recorded "nothing happened" is proof that an action did nothing.
+- partly: they show some of it, or a milder form.
+- no: they contradict it, or have nothing to do with it.
+- Something missing from a site can't be seen on one screen. Say yes when the visitor looked where it should be and it wasn't there.
+- A final button that the recorder stopped is how the study works. A finding that only complains about that isn't a problem with the site.
+- Judge the evidence, not the writing. ${PAGE_RULE}`,
+      [...content, textBlock("Answer for every finding.")],
+      object({ items: array(object({ finding: { type: "string", enum: ids }, shown: { type: "string", enum: ["yes", "partly", "no"] }, why: string("One plain sentence for the site's owner: what the screens show"), same_as: integer(old.length ? "The number of the problem from the last test that this is, or 0" : "0") }), "One for each finding") }), "low");
+    const look = new Map(r.items.map((i) => [i.finding, i])), used = new Set<number>();
+    const marked = all.map((f): Finding => {
+      const i = look.get(f.id), before = i && i.same_as > 0 && !used.has(i.same_as) ? old[i.same_as - 1] : undefined;
+      if (before) used.add(i!.same_as);
+      return { ...f, ...(i ? { shown: i.shown, shownWhy: i.why } : {}), ...(before && previous ? { problem: before.problem ?? problemId(previous, before), before: [...(before.before ?? []), previous.date] } : {}) };
+    });
+    const kept = marked.filter((f) => f.shown !== "no").map((f, n) => ({ ...f, id: `F${n + 1}` })), unsure = marked.filter((f) => f.shown === "no").map((f, n) => ({ ...f, id: `U${n + 1}` }));
+    return { ...analysis, findings: kept, ...(unsure.length ? { unsure } : {}) };
+  }
 }
+/** The same problem keeps this name from test to test. The first test that saw it gives it. */
+export const problemId = (run: Run, f: Finding) => f.problem ?? `${run.id}/${f.id}`;
 
 type Draft = {
   headline: string; summary: string; understood: string[]; features: { feature: string; visitors: string[] }[];

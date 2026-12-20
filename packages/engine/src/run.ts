@@ -1,5 +1,5 @@
 // Carries out one test: checks the site, sends the visitors, then writes the report.
-import { Analyst } from "./analyst.ts";
+import { Analyst, problemId } from "./analyst.ts";
 import { type Brain, ClaudeError, dollars, type Reply, type Request } from "./claude.ts";
 import { ENGINE_VERSION, promptsMark } from "./prompts.ts";
 import { completed, isComplete, type Analysis, type Audit, type Run, type Visit } from "./types.ts";
@@ -12,6 +12,8 @@ export type Store = {
   run(run: Run, pause: Pause | null, progress: Progress | null): Promise<void>;
   visit(visit: Visit): Promise<void>;
   image(name: string, jpeg: Uint8Array): Promise<void>;
+  /** A stored picture, for the second look at the findings. Without it that step is left out. */
+  picture?(name: string): Promise<Uint8Array | null>;
 };
 export type Auditor = (url: string, progress: (text: string) => void, signal: AbortSignal) => Promise<{ audit: Audit; homeDesktop: Uint8Array; homePhone: Uint8Array }>;
 export class Stopped extends Error {}
@@ -126,7 +128,7 @@ export class RunEngine {
         const visit = v;
         try {
           signal.throwIfAborted();
-          const done = await playVisit(visit, { setup: run.setup, brain: this.brain, browsers: this.tools.browsers, signal, save: (jpeg, name) => this.queue(() => this.tools.store.image(name, jpeg)), update: put });
+          const done = await playVisit(visit, { setup: run.setup, brain: this.brain, browsers: this.tools.browsers, signal, save: (jpeg, name) => this.queue(() => this.tools.store.image(name, jpeg)), update: put, purpose: run.site?.purpose });
           run.visits[run.visits.findIndex((x) => x.id === done.id)] = done;
           await this.save();
         } catch (e) {
@@ -150,6 +152,14 @@ export class RunEngine {
     }
     await this.at({ stage: "writing" });
     run.analysis = await new Analyst(this.brain, run.setup.reportModel, this.all.signal, true).analyse(run, run.site, run.audit, this.tools.previous?.analysis as Analysis | undefined);
-    if (this.tools.previous) run.previousRun = this.tools.previous.id;
+    const { previous, store } = this.tools;
+    if (previous) run.previousRun = previous.id;
+    if (store.picture && !run.setup.quick) {
+      await this.at({ stage: "writing", detail: "Checking the findings against the screens" });
+      // The report is already there. A second look that fails takes nothing away from it.
+      try { run.analysis = await new Analyst(this.brain, run.setup.reportModel, this.all.signal, true).secondLook(run, run.analysis, (name) => store.picture!(name), previous); }
+      catch (e) { this.all.signal.throwIfAborted(); console.error("second look", e instanceof Error ? e.message : e); }
+    }
+    for (const f of run.analysis.findings) f.problem ??= problemId(run, f);
   }
 }

@@ -1,5 +1,5 @@
 // What each visitor is told. Behaviour traits lead, and gender and income are never mentioned. The wording is tested against ClimbOSKit's.
-import { text, type Device, type Persona, type Setup } from "./types.ts";
+import { text, type Condition, type Device, type Persona, type Setup } from "./types.ts";
 
 const level = (value: number, words: string[]) => words[Math.min(words.length - 1, Math.floor((Math.max(0, value) * words.length) / 101))]!;
 
@@ -39,6 +39,18 @@ export function opening(s: Setup, situation: string): string {
   if (s.mode === "motivation") return `Your situation: ${situation}\n\nYou've just opened this website. Decide for yourself whether it's worth your time.`;
   return `You've just opened this website because you want to do this: ${s.task}\n\nGo about it your own way. Give up if you normally would. When you've done it, leave with the reason task_done.`;
 }
+
+/** Trial conditions: one thing made harder for everyone. `says` is for the owner, `told` for the visitor. */
+export const conditions: Record<Condition, { title: string; says: string; told: string }> = {
+  slow: { title: "Slow connection", says: "Every visitor was told that each page took four seconds longer to load than it did.", told: "Your connection is slow today." },
+  largeText: { title: "Large text", says: "Text was shown at 150% of its size, and nothing else was.", told: "Your device is set to show larger text." },
+  returning: { title: "Coming back", says: "Visitors had been here about a week before and remembered what the site is for, but not where things are.", told: "You looked around this site about a week ago and have come back." },
+  interrupted: { title: "Interrupted", says: "Every visitor was called away for a few minutes after their third action.", told: "" },
+};
+export const SLOWER = 4, CALLED_AWAY_AFTER = 3;
+export const calledAway = "Your phone rang and you were away for a few minutes. You're back, and this is the screen you left.";
+/** What a trial condition adds to the opening. Nothing without one, so an ordinary test reads as it always did. */
+export const circumstance = (s: Setup, purpose?: string) => (s.condition && conditions[s.condition].told ? `\n\n${conditions[s.condition].told}${s.condition === "returning" && purpose ? ` You remember what it is for: ${purpose}` : ""}` : "");
 
 export const over = (reason: string) =>
   `${reason} The visit is over. Now use the interview tool once and answer as the same person, from what they actually saw. The middle of each scale is a normal answer.`;

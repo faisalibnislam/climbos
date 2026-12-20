@@ -63,6 +63,15 @@ export const image = internalQuery({
     return await imageUrl(ctx, run._id, args.name);
   },
 });
+/** A picture of a test, for the runner that is playing it. */
+export const picture = internalQuery({
+  args: { uuid: v.string(), lease: v.string(), name: v.string() },
+  handler: async (ctx, args) => {
+    const run = await ctx.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", args.uuid)).unique();
+    if (!run || run.lease !== args.lease) fail("lost_lease", "Another runner has this test.");
+    return await imageUrl(ctx, run._id, args.name);
+  },
+});
 export async function imageUrl(ctx: QueryCtx, run: Id<"runs">, name: string) {
   const row = await ctx.db.query("images").withIndex("by_run", (q) => q.eq("run", run).eq("name", name)).unique();
   return row ? await ctx.storage.getUrl(row.file) : null;

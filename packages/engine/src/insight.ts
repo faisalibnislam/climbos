@@ -1,0 +1,189 @@
+// What the steps already say once they are counted: where people clicked, how far they got, who reached the goal, and why a problem ranks where it does.
+// No Claude here. Every number comes from the visit records.
+import { block, escapeHtml as e, mark, pct, plural, portrait, type FaceSource } from "./figures.ts";
+import { completed, hostOf, isFriction, title, viewport, type Check, type CheckArea, type Device, type Finding, type FindingArea, type Run, type Step, type Visit } from "./types.ts";
+
+// Page maps
+
+type Spot = { visitor: Visit; step: Step; /** Percent of the page's width. */ x: number; /** In the page's own pixels, from its top. */ y: number; kind: "click" | "dead" | "final" | "trouble" };
+export type PageMap = {
+  key: string; path: string; title: string; device: Device; /** Zoomed pages are laid out differently, so they get a map of their own. */ zoomed: boolean;
+  width: number; /** As far down as anyone got. */ height: number; /** The page's full height, when it was recorded. */ full: number | null;
+  shots: { name: string; top: number; height: number }[]; spots: Spot[]; /** How far down each visitor got, in pixels. */ reach: { visitor: Visit; bottom: number }[];
+};
+const NEGATIVE = ["confused", "frustrated", "suspicious", "bored"];
+/** The part of an address that names the page, without the site's own host. */
+export function pathOf(url: string, home: string) {
+  const at = /^[a-z]+:\/\/([^/?#]*)([^?#]*)/i.exec(url), host = (at?.[1] ?? "").replace(/^www\./, "");
+  return (host.split(":")[0] === home ? "" : host) + (at?.[2] || "/");
+}
+export function pageMaps(run: Run): PageMap[] {
+  const home = hostOf(run.setup.url), maps = new Map<string, PageMap & { seen: Map<string, number>; at: { name: string; top: number; height: number }[] }>();
+  for (const v of completed(run)) v.steps.forEach((s, i) => {
+    const size = viewport(v.device), before = v.steps[i - 1];
+    // Older tests didn't keep the scroll position. Only a page that has just opened is known to be at its top.
+    const known = s.scrolled !== undefined && s.windowHeight !== undefined, fresh = !before || (before.url !== s.url && before.act.action !== "back");
+    if (!known && !fresh) return;
+    const top = s.scrolled ?? 0, view = s.windowHeight ?? size.height, zoomed = v.persona.need === "lowVision", path = pathOf(s.url, home), key = `${path}|${v.device}|${zoomed}`;
+    const m: PageMap & { seen: Map<string, number>; at: PageMap["shots"] } = maps.get(key) ?? { key, path, title: s.pageTitle || path, device: v.device, zoomed, width: Math.round((size.width * view) / size.height), height: 0, full: null, shots: [], spots: [], reach: [], seen: new Map(), at: [] };
+    maps.set(key, m);
+    m.height = Math.max(m.height, top + view);
+    if (s.pageHeight) m.full = Math.max(m.full ?? 0, s.pageHeight);
+    m.seen.set(v.id, Math.max(m.seen.get(v.id) ?? 0, top + view));
+    if (s.screenshot) m.at.push({ name: s.screenshot, top, height: view });
+    const point = s.point && { x: (s.point[0] / size.width) * 100, y: top + (s.point[1] / size.height) * view };
+    if (point && s.act.action === "click") m.spots.push({ visitor: v, step: s, ...point, kind: s.stoppedAt != null ? "final" : s.nothingHappened ? "dead" : "click" });
+    if (NEGATIVE.includes(s.act.mood) || s.act.issue) m.spots.push({ visitor: v, step: s, ...(point ?? { x: 2.5, y: top + view / 2 }), kind: "trouble" });
+  });
+  const all = run.visits;
+  return [...maps.values()].map(({ seen, at, ...m }) => {
+    // The page is put together from what visitors saw: as few pictures as cover everything, top to bottom.
+    const shots: PageMap["shots"] = [];
+    for (let edge = 0; edge < m.height - 20;) {
+      const next = at.filter((a) => a.top <= edge + 1 && a.top + a.height > edge + 20).sort((a, b) => b.top + b.height - (a.top + a.height))[0] ?? at.filter((a) => a.top > edge).sort((a, b) => a.top - b.top)[0];
+      if (!next) break;
+      shots.push(next);
+      edge = next.top + next.height;
+    }
+    return { ...m, shots, reach: [...seen].map(([id, bottom]) => ({ visitor: all.find((v) => v.id === id)!, bottom })).sort((a, b) => b.bottom - a.bottom) };
+  }).sort((a, b) => b.reach.length - a.reach.length || b.spots.length - a.spots.length);
+}
+
+/** Where the number of people still with you drops, at most `most` lines and never two close together. */
+export function reachLines(m: PageMap, most = 6) {
+  const of = m.reach.length, out: { y: number; left: number; of: number }[] = [];
+  for (const y of [...new Set(m.reach.map((r) => r.bottom))].sort((a, b) => a - b)) {
+    const left = m.reach.filter((r) => r.bottom >= y).length, last = out.at(-1);
+    if (last && y - last.y < m.height * 0.07) { if (left < last.left) Object.assign(last, { y, left }); continue; }
+    out.push({ y, left, of });
+  }
+  return out.slice(-most);
+}
+
+/** Marks that fall on the same place become one with a number, so ten clicks on one button read as ten. */
+function gather(spots: Spot[], m: PageMap) {
+  const groups: Spot[][] = [], near = m.width * 0.025;
+  for (const s of spots) {
+    const g = groups.find((x) => x[0]!.kind === s.kind && Math.hypot(((x[0]!.x - s.x) / 100) * m.width, x[0]!.y - s.y) < near);
+    if (g) g.push(s); else groups.push([s]);
+  }
+  return groups;
+}
+const KIND = { click: "Clicked", dead: "Clicked, and nothing happened", final: "Pressed a final button", trouble: "Got stuck or annoyed" } as const;
+const first = (v: Visit) => v.persona.name.split(" ")[0]!;
+
+export type PictureSource = (name: string) => string | undefined;
+function map(run: Run, m: PageMap, id: string, picture: PictureSource, o: { still: boolean; open: boolean }) {
+  const n = m.reach.length, place = (y: number) => pct((y / m.height) * 100), count = (k: Spot["kind"]) => m.spots.filter((s) => s.kind === k).length;
+  const spot = (g: Spot[]) => {
+    const s = g[0]!, says = `${KIND[s.kind]}: ${[...new Set(g.map((x) => x.visitor.persona.name))].join(", ")}`;
+    const look = `class="rf-spot rf-${s.kind}${s.x > 55 ? " rf-late" : ""}" style="left:${pct(s.x)};top:${place(s.y)}"`, inside = g.length > 1 ? g.length : s.kind === "dead" ? "×" : "";
+    if (o.still) return `<span ${look}>${inside}</span>`;
+    return `<a ${look} href="#${s.visitor.id}-${s.step.index + 1}" aria-label="${e(says)}">${inside}<span class=rf-tip><b>${e(KIND[s.kind])}</b>${g.slice(0, 3).map((x) => `<span>${e(first(x.visitor))}: ${e(s.kind === "trouble" ? x.step.act.issue || x.step.act.comment : x.step.act.target || x.step.act.comment)}</span>`).join("")}${g.length > 3 ? `<span>and ${g.length - 3} more</span>` : ""}</span></a>`;
+  };
+  const lines = reachLines(m), rest = m.full && m.full > m.height * 1.05 ? Math.round((1 - m.height / m.full) * 100) : 0;
+  const body = `<div class="rf-sheet rf-${m.device}" style="aspect-ratio:${m.width}/${Math.round(m.height)}">${m.shots.map((s) => { const src = picture(s.name); return src ? `<img alt="" loading=lazy src="${e(src)}" style="top:${place(s.top)};height:${place(s.height)}">` : ""; }).join("")}${lines.map((l) => `<i class=rf-line style="top:${place(l.y)}"><span>${l.left} of ${l.of} got this far</span></i>`).join("")}${gather(m.spots.filter((s) => s.kind !== "trouble"), m).map((g) => spot(g)).join("")}${gather(m.spots.filter((s) => s.kind === "trouble"), m).map((g) => spot(g)).join("")}</div>`;
+  const name = `${title("device", m.device)}${m.zoomed ? ", page zoomed to 150%" : ""}`;
+  const note = `${plural(n, "visitor")} here, ${plural(count("click") + count("dead") + count("final"), "click")}${count("dead") ? `, ${count("dead")} did nothing` : ""}`;
+  const pick = o.still ? "" : `<div class=rf-pick role=radiogroup aria-label="What to show"><label><input type=radio name="${id}" value=clicks checked>Clicks</label><label><input type=radio name="${id}" value=trouble>Trouble</label></div>`;
+  const tail = `<p class=rf-note>Where ${plural(completed(run).length, "simulated visitor")} clicked. Not real traffic.${rest ? ` Nobody saw the last ${rest}% of this page.` : ""}</p>`;
+  const top = `<b>${e(m.title)}</b><small>${e(m.path)} · ${e(name)}</small><small>${note}</small>`;
+  return o.still ? `<div class=rf-map><p class=rf-top>${top}</p>${body}${tail}</div>` : `<details class=rf-map name=rf-maps${o.open ? " open" : ""}><summary class=rf-top>${top}</summary>${pick}<div class=rf-window>${body}</div>${tail}</details>`;
+}
+/** Each page as visitors saw it, with their clicks on it. */
+export function maps(run: Run, picture: PictureSource, o: { still?: boolean; most?: number } = {}) {
+  const all = pageMaps(run).slice(0, o.most ?? 12);
+  if (!all.length) return "";
+  const old = completed(run).every((v) => v.steps.every((s) => s.scrolled === undefined)), key = `<ul class=rf-key><li><i class="rf-spot rf-click"></i>Click</li><li><i class="rf-spot rf-dead">×</i>Click that did nothing</li><li><i class="rf-spot rf-final"></i>Final button, stopped before it was sent</li><li><i class="rf-spot rf-trouble"></i>Confused or annoyed</li></ul>`;
+  return block("Where visitors clicked", `Each page is put together from the screens they saw.${o.still ? "" : " Point at a mark to read it, or click it to open that step."}${old ? " This test is from before scroll positions were kept, so it shows the first screen of each page." : ""}`, `${key}<div class=rf-maps>${all.map((m, i) => map(run, m, `map${i}`, picture, { still: o.still ?? false, open: i === 0 })).join("")}</div>`);
+}
+
+// The path to the goal
+
+export type GoalPath = { stages: { title: string; note?: string; who: Visit[] }[]; /** Null when nothing says what counts as success. */ got: Visit[] | null; said: Visit[]; firstClicks: { target: string; who: Visit[]; got: number }[] };
+export function goalPath(run: Run): GoalPath | null {
+  const done = completed(run), goal = run.setup.goal;
+  if (run.setup.mode !== "task" || !done.length) return null;
+  const pressed = done.filter((v) => v.steps.some((s) => s.stoppedAt != null)), form = done.filter((v) => v.steps.some((s) => s.act.action === "type" || s.act.action === "choose" || s.stoppedAt != null)), named = goal?.page || goal?.text;
+  const reached = done.filter((v) => v.reachedAt !== undefined), got = named ? reached : pressed.length ? pressed : null;
+  const stages: GoalPath["stages"] = [{ title: "Opened the site", who: done }, { title: "Went past the first page", who: done.filter((v) => new Set(v.steps.map((s) => s.url.split("#")[0])).size > 1) }];
+  if (named) stages.push({ title: goal!.page ? "Found the right page" : "Saw the right words", note: [goal!.page, goal!.text && `“${goal!.text}”`].filter(Boolean).join(", "), who: reached });
+  if (form.length) stages.push({ title: "Used a form", who: form });
+  if (pressed.length) stages.push({ title: "Pressed the last button", who: pressed });
+  const firsts = new Map<string, Visit[]>();
+  for (const v of done) { const s = v.steps.find((x) => x.act.action === "click"); if (s) { const t = s.act.target || "Something without a name"; firsts.set(t, [...(firsts.get(t) ?? []), v]); } }
+  return { stages, got, said: done.filter((v) => v.interview!.task_outcome === "completed"), firstClicks: [...firsts].map(([target, who]) => ({ target, who, got: got ? who.filter((v) => got.includes(v)).length : 0 })).sort((a, b) => b.who.length - a.who.length) };
+}
+/** Who got how far, and what stopped the others, in their words. People, never a rate. */
+export function goal(run: Run, from?: FaceSource) {
+  const p = goalPath(run);
+  if (!p) return "";
+  const n = completed(run).length, faces = (who: Visit[]) => `<span class=rf-crowd>${who.slice(0, 14).map((v) => `${portrait(v.persona, from, "rf-small-face")}<span class=rf-sr>${e(v.persona.name)}</span>`).join("")}${who.length > 14 ? `<small>and ${who.length - 14} more</small>` : ""}</span>`;
+  const steps = `<ol class=rf-steps>${p.stages.map((s) => `<li><b>${s.who.length}<small> of ${n}</small></b><span>${e(s.title)}${s.note ? `<small>${e(s.note)}</small>` : ""}</span>${faces(s.who)}</li>`).join("")}</ol>`;
+  const both = `<p class=rf-said><b>${p.said.length} of ${n}</b> said they did it. ${p.got ? `<b>${p.got.length} of ${n}</b> ${run.setup.goal?.page || run.setup.goal?.text ? "got there" : "pressed a final button"}.` : "Name the page or words that count as success, and the next test shows who got there."}</p>`;
+  const not = p.got && completed(run).filter((v) => !p.got!.includes(v));
+  const out = not?.length ? `<h3>What stopped the others</h3><ul class=rf-out>${not.slice(0, 8).map((v) => { const last = v.steps.at(-1)!; return `<li>${portrait(v.persona, from, "rf-small-face")}<div><b>${e(v.persona.name)}</b> <small>${e(title("leave", v.leaveReason).toLowerCase())}, at ${e(last.pageTitle || pathOf(last.url, hostOf(run.setup.url)))}</small><p>“${e(v.interview!.worst || last.act.comment)}”</p></div></li>`; }).join("")}</ul>` : "";
+  const clicks = p.firstClicks.length ? `<h3>Their first click</h3><div class=rf-units>${p.firstClicks.slice(0, 6).map((c) => `<div><span>${e(c.target)}</span><span class=rf-marks aria-hidden=true>${c.who.map((v) => mark(p.got?.includes(v) ? "good" : "mid")).join("")}</span><b>${c.who.length}</b></div>`).join("")}</div>${p.got ? `<ul class=rf-key><li>${mark("good")}Got there</li><li>${mark("mid")}Didn’t</li></ul>` : ""}` : "";
+  return block("The path to the goal", run.setup.task, `${both}${steps}${out}${clicks}`, "rf-goal");
+}
+
+// Why a problem ranks where it does
+
+const MEASURES: Partial<Record<FindingArea, CheckArea[]>> = { accessibility: ["accessibility"], performance: ["speed"], forms: ["forms"], navigation: ["links"] };
+/** A failed check that measures the same thing. Only kinds of problem a check can speak to. */
+export function measuredBy(run: Run, f: Finding): Check | null {
+  const areas = MEASURES[f.area] ?? [];
+  return run.audit?.checks.find((c) => areas.includes(c.area) && c.result === "fail") ?? null;
+}
+export type Why = { points: string[]; confidence: string };
+export function why(run: Run, f: Finding): Why {
+  const done = completed(run), n = done.length, who = done.filter((v) => f.visitors.includes(v.id)), left = who.filter((v) => isFriction(v.leaveReason)).length, home = hostOf(run.setup.url);
+  const points = [`${who.length} of ${plural(n, "visitor")} hit it.`, left ? `${left === who.length && left > 1 ? "All" : left} of them left because something was hard.` : who.length === 1 ? "They didn’t leave over it." : "None of them left over a problem."];
+  if (f.before?.length) points.push(`It was there in ${plural(f.before.length, "earlier test")} too.`);
+  const at = f.evidence.flatMap((x) => { const s = run.visits.find((v) => v.id === x.visitor)?.steps[x.step]; return s ? [s] : []; }), page = at[0] && pathOf(at[0].url, home);
+  if (page) { const saw = done.filter((v) => v.steps.some((s) => pathOf(s.url, home) === page)).length; points.push(`It’s on a page ${saw === n && n > 1 ? `all ${n}` : `${saw} of ${n}`} ${n === 1 ? "visitor" : "visitors"} opened.`); }
+  const check = measuredBy(run, f), dead = at.some((s) => s.nothingHappened), proof = dead ? "a recorded click that did nothing" : check ? `a measurement: ${check.title.toLowerCase()}` : null;
+  return { points, confidence: `Seen by ${plural(who.length, "visitor")}${proof ? ` and confirmed by ${proof}` : ""}.` };
+}
+
+// Words and trust
+
+export type Word = { word: string; who: Visit[]; pages: string[] };
+export function confusingWords(run: Run): Word[] {
+  const found = new Map<string, Word>();
+  for (const v of completed(run)) for (const raw of v.interview!.confusing_words) {
+    const word = raw.trim().replace(/^[“"'‘]+|[”"'’.]+$/g, "").replace(/\s*\(.*\)$/, "");
+    if (!word || word.length > 60) continue;
+    const w = found.get(word.toLowerCase()) ?? { word, who: [], pages: (run.audit?.pages ?? []).filter((p) => p.text.toLowerCase().includes(word.toLowerCase())).map((p) => p.title || p.url) };
+    if (!w.who.includes(v)) w.who.push(v);
+    found.set(word.toLowerCase(), w);
+  }
+  return [...found.values()].sort((a, b) => b.who.length - a.who.length || b.pages.length - a.pages.length);
+}
+export const trustTitles = { contact: "A way to get in touch", company: "Who runs it: a legal name or copyright line", prices: "Prices", returns: "Returns or cancelling", reviews: "Reviews with a date" } as const;
+export function wordsAndTrust(run: Run) {
+  const words = confusingWords(run).slice(0, 12), trust = run.audit?.trust, done = completed(run);
+  const table = words.length ? `<div><h3>Words that confused people</h3><table class=rf-words><tr><th>Word</th><th>Visitors</th><th>Seen on</th></tr>${words.map((w) => `<tr><td><b>${e(w.word)}</b></td><td>${w.who.length}</td><td>${e(w.pages.slice(0, 2).join(", ") || "A page that wasn’t checked")}</td></tr>`).join("")}</table></div>` : "";
+  const lows = done.filter((v) => v.interview!.trust <= 2 && v.interview!.trust_reason).slice(0, 3);
+  const signs = trust ? `<div><h3>Reasons to trust the site</h3><ul class=rf-signs>${trust.map((t) => `<li>${mark(t.page ? "good" : "mid")}<div><b>${trustTitles[t.id]}</b><small>${t.page ? `Found on ${e(t.page)}${t.example ? `: ${e(t.example)}` : ""}` : `Not found on the ${plural(run.audit!.pages.length, "page")} that ${run.audit!.pages.length === 1 ? "was" : "were"} checked`}</small></div></li>`).join("")}</ul>${lows.map((v) => `<blockquote>“${e(v.interview!.trust_reason)}” <small>${e(v.persona.name)}, trust ${v.interview!.trust} of 5</small></blockquote>`).join("")}</div>` : "";
+  return table || signs ? block("Words and trust", "", `<div class=rf-two>${table}${signs}</div>`) : "";
+}
+
+export const whyHtml = (run: Run, f: Finding) => { const w = why(run, f); return `<p class=rf-why><b>Why it ranks here</b> ${e(w.points.join(" "))} <em>${e(w.confidence)}${f.shown === "yes" ? " A second look at the screens agreed." : f.shown === "partly" ? ` A second look agreed in part${f.shownWhy ? `: ${e(f.shownWhy)}` : "."}` : ""}</em></p>`; };
+/** The findings a second look couldn't confirm. Not deleted, because a screen doesn't show everything. */
+export const unsure = (run: Run) => { const all = run.analysis?.unsure ?? []; return all.length ? block("Check with people", "These were written down, but a second look at the screens couldn’t confirm them. They may still be true.", `<ul class=rf-ask>${all.map((f) => `<li><b>${e(f.title)}</b><p>${e(f.detail)}</p>${f.shownWhy ? `<small>${e(f.shownWhy)}</small>` : ""}</li>`).join("")}</ul>`) : ""; };
+
+export const insightCss = `
+.rf h3{font-size:15px;font-weight:650;margin:22px 0 8px}.rf-two>div>h3:first-child{margin-top:0}
+.rf-maps{display:grid;gap:10px}.rf-map{border:1px solid var(--line);border-radius:12px;min-width:0}.rf .rf-top{display:grid;gap:1px;padding:14px 18px;margin:0}summary.rf-top{cursor:pointer;display:block;position:relative;padding-right:48px;color:var(--text)}summary.rf-top::-webkit-details-marker{display:none}summary.rf-top::after{content:"";position:absolute;right:22px;top:50%;width:8px;height:8px;margin-top:-6px;border:solid var(--muted);border-width:0 2px 2px 0;transform:rotate(45deg)}[open]>summary.rf-top::after{transform:rotate(225deg);margin-top:-2px}.rf-top b,.rf-top small{display:inline-block}.rf-top b{margin-right:10px}.rf-top small{margin-right:14px}.rf-map>.rf-note{padding:10px 18px 16px;max-width:none}
+.rf-window{max-height:780px;overflow:auto;background:var(--fill);border-block:1px solid var(--line);padding:18px}.rf-sheet{position:relative;margin:0 auto;width:100%;max-width:820px;background:repeating-linear-gradient(135deg,var(--fill) 0 8px,var(--bg) 8px 16px);outline:1px solid var(--line);overflow:clip;overflow-clip-margin:0 260px}.rf-sheet.rf-phone{max-width:360px}.rf-sheet img{position:absolute;left:0;width:100%;display:block}
+.rf-line{position:absolute;left:0;right:0;border-top:2px dashed var(--accent);transform:translateY(-2px)}.rf-line span{position:absolute;right:0;bottom:0;background:var(--accent);color:var(--on);font:600 12px/1 inherit;font-size:12px;font-style:normal;padding:5px 8px;border-radius:6px 0 0 0;white-space:nowrap}
+.rf-spot{display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--accent);color:var(--on)!important;font:700 12px/1 system-ui;box-shadow:0 0 0 2px var(--bg)}.rf-sheet .rf-spot{position:absolute;margin:-11px 0 0 -11px}.rf-sheet .rf-spot:hover,.rf-sheet .rf-spot:focus-visible{z-index:6}.rf-spot.rf-dead{background:var(--bad)}.rf-spot.rf-final{box-shadow:0 0 0 2px var(--bg),0 0 0 5px var(--good)}.rf-spot.rf-trouble{border-radius:4px;background:var(--warn)}.rf-key .rf-spot{width:14px;height:14px;font-size:10px;box-shadow:none}.rf-key .rf-final{box-shadow:0 0 0 1.5px var(--bg),0 0 0 3.5px var(--good)}
+.rf-sheet .rf-tip{text-align:left;font-weight:400;font-family:inherit}.rf-tip>span{display:block}.rf-spot:hover .rf-tip,.rf-spot:focus-visible .rf-tip{visibility:visible;opacity:1}.rf-sheet .rf-trouble{display:none}.rf-map:has([value=trouble]:checked) .rf-trouble{display:grid}.rf-map:has([value=trouble]:checked) .rf-spot:not(.rf-trouble){display:none}
+.rf-pick{display:inline-flex;gap:2px;margin:0 18px 14px;padding:2px;border-radius:8px;background:var(--fill)}.rf-pick label{position:relative;padding:5px 12px;border-radius:6px;cursor:pointer;font-size:13px}.rf-pick label:has(:checked){background:var(--bg);box-shadow:0 0 0 1px var(--line);font-weight:600}.rf-pick input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}.rf-pick label:has(:focus-visible){outline:2px solid var(--accent)}
+.rf .rf-said{font-size:16px}.rf .rf-steps{margin:16px 0 0;display:grid;gap:0}.rf-steps li{display:grid;grid-template-columns:5.2em minmax(0,15em) minmax(0,1fr);gap:16px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}.rf-steps li>b{font-size:20px;font-variant-numeric:tabular-nums}.rf-steps li>span>small{display:block}.rf-crowd{display:flex;flex-wrap:wrap;gap:4px;align-items:center}.rf-crowd .rf-face{margin:0;width:26px;height:26px}
+.rf .rf-out{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(280px,1fr))}.rf-out li{display:flex;gap:10px}.rf-out .rf-face{width:30px;height:30px;margin:0}
+.rf-words{width:100%;border-collapse:collapse}.rf-words th,.rf-words td{text-align:left;padding:8px 12px 8px 0;border-bottom:1px solid var(--line);vertical-align:top;font-weight:400}.rf-words th{font-size:12.5px;color:var(--muted)}.rf .rf-signs{display:grid;gap:10px}.rf-signs li{display:flex;gap:11px}.rf-signs .rf-mark{margin-top:5px}.rf-signs small{display:block;overflow-wrap:anywhere}.rf-two blockquote{margin:14px 0 0;padding-left:14px;border-left:2px solid var(--line)}.rf-two blockquote small{display:block}
+.rf .rf-why{font-size:13px;color:var(--muted);margin-top:10px;max-width:72ch}.rf-why b{color:var(--text);margin-right:4px}.rf .rf-why em{font-size:13px}
+@media(max-width:720px){.rf-steps li{grid-template-columns:4.4em 1fr}.rf-crowd{grid-column:2}.rf-window{padding:8px}}
+@media print{.rf-map{break-inside:avoid;border:0}.rf-sheet,.rf-sheet.rf-phone{max-width:none;width:auto;max-height:230mm;margin:8px 0}.rf-sheet.rf-phone{height:150mm}.rf-steps li,.rf-out li{break-inside:avoid}}`;

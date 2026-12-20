@@ -1,5 +1,5 @@
 // One visitor's private browser in the cloud: WebKit, with its own cookies and storage, gone when the visit ends.
-import { differs, imageScale, text, viewport, type Browser, type Device, type Need, type Page, type Picture, type Point } from "@climbos/engine";
+import { differs, extraScripts, imageScale, text, viewport, type Browser, type Device, type Need, type Page, type Picture, type Point } from "@climbos/engine";
 import { webkit, type Browser as Engine, type BrowserContext, type Page as Tab, type Request } from "playwright";
 import sharp from "sharp";
 import type { Proxy } from "./net.ts";
@@ -96,7 +96,7 @@ export class CloudBrowser implements Browser {
   }
 
   /** Runs one of the engine's scripts, whose words are the names of its inputs. */
-  private async run<T>(script: string, inputs: Record<string, unknown> = {}): Promise<T | null> {
+  async run<T>(script: string, inputs: Record<string, unknown> = {}): Promise<T | null> {
     try {
       const work = this.tab.evaluate(([body, names, values]) => (new Function(...names, body) as (...a: unknown[]) => unknown)(...values), [script, Object.keys(inputs), Object.values(inputs)] as [string, string[], unknown[]]);
       return (await Promise.race([work, wait(8000).then(() => null)])) as T | null;
@@ -142,9 +142,22 @@ export class CloudBrowser implements Browser {
     const size = viewport(this.device), scale = imageScale(this.device);
     return await encode(png, size.width * scale, size.height * scale, this.need === "colorBlind");
   }
+  shows = async (words: string) => (await this.run<boolean>(extraScripts.shows, { words })) ?? false;
+  async enlarge() { if (await this.run<number>(extraScripts.enlarge)) await wait(200); }
   text = async () => (await this.run<string>(s.text)) ?? "";
   links = async <T>() => (await this.run<T[]>(s.links)) ?? [];
   measure = async <T>() => await this.run<T>(s.audit);
+
+  // For the site's checks, never during a visit
+
+  /** Runs axe-core on the page and returns the rules it breaks. The library goes in as text, because a strict site would refuse to load it. */
+  async rules(source: string, without: string[]) {
+    await Promise.race([this.tab.evaluate(source), wait(8000)]).catch(() => {});
+    return await this.run<{ broken: { id: string; impact: string; help: string; places: number }[]; passed: number }>(`return window.axe ? window.axe.run(document, {resultTypes: ['violations', 'passes'], runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'], rules: Object.fromEntries(without.map(i => [i, {enabled: false}]))}).then(r => ({broken: r.violations.map(v => ({id: v.id, impact: v.impact || 'minor', help: v.help, places: v.nodes.length})), passed: r.passes.length})) : null;`, { without });
+  }
+  cookies = async () => (await this.context.cookies()).map((c) => c.name);
+  /** Makes the window smaller, as zooming in does, and back. */
+  async resize(width: number, height: number) { await this.tab.setViewportSize({ width, height }).catch(() => {}); await wait(400); }
 
   // Acting
 

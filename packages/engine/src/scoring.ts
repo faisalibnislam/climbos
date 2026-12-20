@@ -16,7 +16,8 @@ export function technical(a: Audit, area?: CheckArea): number | null {
 
 export function scorecard(run: Run): Scorecard | null {
   const done = completed(run), a = run.analysis;
-  if (!a || !done.length) return null;
+  // A test made harder on purpose says nothing about how the site usually does.
+  if (!a || !done.length || run.setup.condition) return null;
   const n = done.length, answers = done.map((v) => v.interview!), s = stats(run);
   const understood = (a.understood.length / n) * 100, primary = a.features.filter((f) => f.primary);
   const discovery = primary.length ? primary.reduce((t, f) => t + (f.visitors.length / n) * 100, 0) / primary.length : null;

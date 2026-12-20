@@ -1,7 +1,7 @@
 // Plays one visitor from the first screen to the closing questions.
 import { type Block, type Brain, type Message, declined, unreadable } from "./claude.ts";
 import { localeOf } from "./locale.ts";
-import { opening, over, person, study, thinking } from "./prompts.ts";
+import { CALLED_AWAY_AFTER, calledAway, circumstance, opening, over, person, SLOWER, study, thinking } from "./prompts.ts";
 import { problem, type Json, type Schema } from "./schema.ts";
 import { type Act, type Device, type Interview, type Mood, type Need, type Persona, type Setup, type Step, type Visit, imageScale, speaksOwn, text, viewport } from "./types.ts";
 
@@ -66,6 +66,10 @@ export interface Browser {
   back(): Promise<boolean>;
   /** What happened since the last call. */
   takeEvents(): { stopped: string | null; dialog: string | null; loadError: string | null };
+  /** Whether the page shows these words, anywhere on it. */
+  shows?(words: string): Promise<boolean>;
+  /** Makes the text larger and leaves the rest alone. */
+  enlarge?(): Promise<void>;
   crashed: boolean;
   close(): Promise<void>;
 }
@@ -90,6 +94,13 @@ export function landing(act: Act, device: Device, p: Persona, step: number): Poi
   if (p.need !== "limitedMobility") return point;
   const angle = (((step * 137 + p.age * 31) % 360) * Math.PI) / 180, distance = (step * 53 + p.age * 17) % 11;
   return { x: keep(point.x + distance * Math.cos(angle), size.width), y: keep(point.y + distance * Math.sin(angle), size.height) };
+}
+
+/** Whether an address is the page someone named: a path such as /thanks, or a whole address. Anything after ? or # is ignored. */
+export function onPage(url: string, page: string) {
+  const path = (u: string) => (/^[a-z]+:\/\/[^/?#]*([^?#]*)/i.exec(u)?.[1] ?? u.replace(/[?#].*$/, "")).replace(/\/+$/, "").toLowerCase() || "/";
+  const want = path(page.startsWith("/") || /^[a-z]+:\/\//i.test(page) ? page : `/${page}`);
+  return want.endsWith("*") ? path(url).startsWith(want.slice(0, -1)) : path(url) === want;
 }
 
 /** Carries out the action. Returns a note when it couldn't be done, and where the click landed. */
@@ -127,22 +138,31 @@ const ownWords = { ...text.act, input_schema: { ...text.act.input_schema, proper
 export type VisitTools = {
   setup: Setup; brain: Brain; browsers: Browsers; signal: AbortSignal;
   save(jpeg: Uint8Array, name: string): Promise<void>; update(v: Visit): void;
+  /** What the site is for, told only to visitors who have been there before. */
+  purpose?: string;
 };
 
 export async function playVisit(start: Visit, t: VisitTools): Promise<Visit> {
   // A visit cut short by a restart begins again: its browser is gone.
-  const visit: Visit = { ...start, steps: [], leaveReason: "not_leaving", interview: undefined, patienceLeft: 100, status: { browsing: {} } };
+  const visit: Visit = { ...start, steps: [], leaveReason: "not_leaving", interview: undefined, reachedAt: undefined, patienceLeft: 100, status: { browsing: {} } };
   const p = visit.persona, own = speaksOwn(t.setup, p), b = await t.browsers(visit.device, p.need, t.signal, own ? localeOf(p) : undefined);
   const show = () => t.update(structuredClone(visit));
   try {
     show();
-    let load = await b.open(t.setup.url), picture = await b.picture(), page = await b.state();
+    const { condition, goal } = t.setup, slower = condition === "slow" ? SLOWER : 0, look = async () => { if (condition === "largeText") await b.enlarge?.(); return await b.picture(); };
+    // Whether someone got there is seen by climbOS, not asked. `step` counts the actions it took.
+    const arrived = async (url: string, step: number) => {
+      if (visit.reachedAt !== undefined || !(goal?.page || goal?.text) || (goal.page && !onPage(url, goal.page))) return;
+      if (!goal.text || (await b.shows?.(goal.text))) visit.reachedAt = step;
+    };
+    let load = (await b.open(t.setup.url)) + slower, picture = await look(), page = await b.state();
+    await arrived(page.url, 0);
     const patience = new Patience(p);
     // The first block is the same for every visitor, so they share its cached copy.
     const system: Block[] = [{ ...textBlock(study), cache_control: { type: "ephemeral" } }, textBlock(person(p, visit.device) + (own ? thinking(p) : ""))];
     const acts = own ? ownWords : text.act, tools = [acts, text.interview] as unknown as Schema[];
     // This conversation is only ever added to: Claude's thinking blocks are valid only with their exact history.
-    const messages: Message[] = [{ role: "user", content: [textBlock(`${opening(t.setup, visit.situation)}\n\n${describe(page, load, patience)}`), imageBlock(picture.jpeg)] as Json }];
+    const messages: Message[] = [{ role: "user", content: [textBlock(`${opening(t.setup, visit.situation)}${circumstance(t.setup, t.purpose)}\n\n${describe(page, load, patience)}`), imageBlock(picture.jpeg)] as Json }];
     const answer = (id: string, content: Json, wrong = false) => messages.push({ role: "user", content: [{ type: "tool_result", tool_use_id: id, ...(wrong ? { is_error: true } : {}), content }] });
 
     const ask = async <T>(tool: "act" | "interview"): Promise<{ id: string; input: T }> => {
@@ -179,10 +199,11 @@ export async function playVisit(start: Visit, t: VisitTools): Promise<Visit> {
       const { note, point } = await perform(act, b, p, index);
       if (point) step.point = [point.x, point.y];
       load = await b.settle(started);
-      picture = await b.picture();
+      picture = await look();
       page = await b.state();
       const events = b.takeEvents(), moved = page.url !== before.page.url;
-      if (moved) step.loadSeconds = load;
+      if (moved) step.loadSeconds = load += slower;
+      await arrived(page.url, index + 1);
       if (events.stopped !== null) step.stoppedAt = events.stopped;
       step.nothingHappened = ["click", "choose", "enter", "back"].includes(act.action) && !moved && events.stopped === null && events.dialog === null && note === null
         && !differs(picture, before.picture) && page.y === before.page.y;
@@ -198,6 +219,7 @@ export async function playVisit(start: Visit, t: VisitTools): Promise<Visit> {
       if (events.dialog !== null) notes.push(`A message popped up and was closed: “${events.dialog.slice(0, 200)}”`);
       if (events.loadError) notes.push(`The page didn't load: ${events.loadError}`);
       if (b.crashed) notes.push("The page crashed.");
+      if (condition === "interrupted" && visit.steps.length === CALLED_AWAY_AFTER) notes.push(calledAway);
       if (patience.isGone || b.crashed || visit.steps.length >= 30) {
         visit.leaveReason = b.crashed ? "broken" : "ran_out_of_patience";
         ending = [...notes, b.crashed ? "You closed the website." : "You've had enough and closed the website."].join(" ");
