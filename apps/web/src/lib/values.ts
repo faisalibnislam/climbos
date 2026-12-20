@@ -6,6 +6,7 @@ export const isRef = (v: Value | undefined): v is Ref => Boolean(v && typeof v =
 export const isMoney = (v: Value | undefined): v is Money => Boolean(v && typeof v === "object" && !Array.isArray(v) && "amount" in v);
 export const isPlace = (v: Value | undefined): v is Place => Boolean(v && typeof v === "object" && !Array.isArray(v) && "city" in v);
 export const blank = (v: Value | undefined) => v === null || v === undefined || v === "" || v === false || (Array.isArray(v) && !v.length) || (isPlace(v) && !Object.values(v).some(Boolean));
+export const coins = (m: { amount: number; currency: string }) => cash(m.amount, m.currency);
 export const cash = (amount: number, currency = "USD") => { try { return new Intl.NumberFormat(undefined, { style: "currency", currency, maximumFractionDigits: Number.isInteger(amount) ? 0 : 2 }).format(amount); } catch { return `${amount.toLocaleString()} ${currency}`; } };
 export const bareLink = (l: string) => l.replace(/^https?:\/\//i, "").replace(/^www\./i, "").replace(/\/$/, "");
 /** Only a web address may become a link: what comes in from outside could be anything. */

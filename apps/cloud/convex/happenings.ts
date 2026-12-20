@@ -18,7 +18,7 @@ export async function happen(ctx: MutationCtx, team: Id<"teams">, h: Happening) 
   const data = JSON.stringify(h.data ?? {}), { data: _, email, ...rest } = h;
   if (data.length > 8000) throw new Error(`The details of ${h.kind} are too long`);
   const id = await ctx.db.insert("happenings", { ...rest, ...(email ? { email: normEmail(email) } : {}), title: h.title.slice(0, 300), team, data, at: h.at ?? Date.now() });
-  await ctx.scheduler.runAfter(0, internal.automations.heard, { id });
+  if (!h.data?.earlier) await ctx.scheduler.runAfter(0, internal.automations.heard, { id }); // what happened before something was connected is history, not news
   return id;
 }
 

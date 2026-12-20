@@ -10,6 +10,7 @@ import { onCommand, startForChat, useMac } from "@/lib/mac";
 import { Button, cx, Field, Icon, IconButton, Menu, Notice, Sheet, textLink, type IconName, Empty } from "@/ui/kit";
 import { Logo } from "@/ui/logo";
 import { OfflineBar } from "@/ui/states";
+import { CrmLookup } from "./crm/lookup";
 import { Toasts } from "@/ui/toast";
 import { AppContext, type App, type Me, type TeamId, useApp } from "./app";
 import { useSets } from "./sets";
@@ -142,7 +143,7 @@ export function Shell({ first, children }: { first: Me; children: ReactNode }) {
     switchTeam: async (id, to) => { await call("auth.chooseTeam", { team: id }); const fresh = await call("auth.me", {}); if (fresh.stage === "full" && fresh.teams.some((t) => t.id === id)) { refresh("auth.me"); setTimeout(() => { setChosen(id); router.push(to ?? "/app"); }, 0); } },
   };
   return (
-    <AppContext value={app}><Tooltip.Provider delay={400}>
+    <AppContext value={app}><CrmLookup><Tooltip.Provider delay={400}>
       <div className="flex h-dvh bg-shell">
         <aside className="hidden w-60 shrink-0 md:block"><Sidebar onSearch={search} /></aside>
         <div className="flex min-w-0 flex-1 flex-col p-2 md:pl-0">
@@ -155,7 +156,7 @@ export function Shell({ first, children }: { first: Me; children: ReactNode }) {
       <Proof />
       <Toasts />
       {mac && <MacApp />}
-    </Tooltip.Provider></AppContext>
+    </Tooltip.Provider></CrmLookup></AppContext>
   );
 }
 /** Someone who left or was removed from every team, or hasn’t answered an invitation yet. */

@@ -29,7 +29,7 @@ export const who = internalMutation({
   handler: async (ctx, a) => {
     if (a.write && !a.team) fail("invalid", "Choose a team.");
     const { team, user } = a.admin ? await member(ctx, a.token, a.team!, "admin") : a.write ? await acting(ctx, a.token, a.team!, "member", "crm:write") : await caller(ctx, a.token, a.team, "crm:read");
-    await limit(ctx, `crm:${team._id}:${user?._id ?? "key"}`, a.admin ? 30 : 3000, HOUR, "That’s a lot of requests. Wait a few minutes, then try again.");
+    await limit(ctx, `crm${a.admin ? "Admin" : ""}:${team._id}:${user?._id ?? "key"}`, a.admin ? 30 : 3000, HOUR, "That’s a lot of requests. Wait a few minutes, then try again.");
     return { team: team._id, user: user?._id };
   },
 });
