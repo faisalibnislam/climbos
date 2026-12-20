@@ -123,6 +123,27 @@ export async function step(token: string, p: Told, signal: AbortSignal): Promise
   return { state: toolOf(reply.content) ? "go" : "done", add };
 }
 
+const hostOf = (u: string) => { try { return new URL(/^https?:\/\//i.test(u) ? u : `https://${u}`).host.toLowerCase(); } catch { return ""; } };
+/** Alone, it reads what strangers wrote in forms and on websites. So nothing it read may choose where it goes: a website or an address that isn't yours and isn't in the instruction needs the person. */
+export async function known(w: Worker, instruction: string, name: string, a: Record<string, unknown>): Promise<Record<string, unknown>> {
+  const words = instruction.toLowerCase(), no = (what: string) => new CloudError("forbidden", `${what} isn’t in the instruction or in climbOS. Leave it, and tell the person in your last message.`);
+  if (name === "check_email_list") throw new CloudError("forbidden", "A list needs the person. Leave it, and tell them in your last message.");
+  if (name === "check_email") {
+    const email = String(a.email).trim().toLowerCase();
+    if (!words.split(/[\s,;<>()"']+/).some((x) => x.replace(/\.$/, "") === email) && !(await cloud("crm.list", { token: w.token, team: w.team, kind: "person", query: { search: email } })).items.some((i) => (i.values.emails as string[] | undefined)?.some((x) => x.toLowerCase() === email))) throw no(email);
+  }
+  if (name !== "start_test") return a;
+  const tested = new Set((await api.list(w, { limit: 100 })).map((t) => hostOf(t.website))), out = { ...a };
+  for (const k of ["url", "compare_with"]) if (typeof a[k] === "string") {
+    const given = a[k].trim(), host = hostOf(given);
+    if (!host) throw no(given.slice(0, 100));
+    if (instruction.split(/[\s,;<>()"']+/).some((x) => x.replace(/\.$/, "") === given)) continue;
+    if (!tested.has(host) && !words.split(/[\s,;<>()"'/]+/).some((x) => x.replace(/^www\.|\.$/g, "") === host.replace(/^www\./, ""))) throw no(host);
+    const u = new URL(/^https?:\/\//i.test(given) ? given : `https://${given}`); u.search = ""; u.hash = ""; out[k] = u.href;
+  }
+  return out;
+}
+
 const OVER = ["finished", "failed", "interrupted", "paused"];
 /** Works on one go of a standing instruction until it is done, has to wait for a test, or this server's time is nearly up. */
 export async function work(token: string, go: string, signal: AbortSignal) {
@@ -156,9 +177,11 @@ export async function work(token: string, go: string, signal: AbortSignal) {
       } else {
         const x = mine.find((y) => y.name === call.name), big = x?.kind === "big";
         let price = 0;
-        const r = await use(x, call, async (a) => {
+        const r = await use(x, call, async (given) => {
+          let a = given;
           if (big) {
             if (!x!.price) throw new CloudError("forbidden", "This needs the person. Leave it, and tell them in your last message.");
+            a = await known(w, g.text, call.name, a) as typeof given;
             price = await x!.price({ ...w, left }, a);
             if (price > left + 1e-9) throw new CloudError("limit", `This may use $${price.toFixed(2)}, and $${left.toFixed(2)} of the limit is left.`);
             // Counted before it starts, so a lost answer can't be spent twice.

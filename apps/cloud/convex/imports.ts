@@ -215,7 +215,7 @@ export const preview = internalAction({
 export const start = internalMutation({
   args: { ...write, import: v.id("imports"), mode: importMode, agreed: v.optional(v.string()) },
   handler: async (ctx, a) => {
-    const { team } = await acting(ctx, a.token, a.team, "member", "crm:write"), m = await importOf(ctx, team._id, a.import);
+    const { team } = await acting(ctx, a.token, a.team, a.agreed === undefined ? "member" : "admin", "crm:write"), m = await importOf(ctx, team._id, a.import);
     if (m.status !== "ready" || !m.matching || !(m.counts.fresh + m.counts.known + m.counts.repeated + m.counts.bad)) fail("invalid", m.mode ? "This import has started already." : "Match the columns and let climbOS check the rows first.");
     const next = { mode: a.mode, agreed: a.agreed === undefined ? undefined : text(a.agreed, "How they agreed", 200), status: "working" as const, doing: "run" as const, at: 0, tries: 0 };
     await ctx.db.patch(m._id, next);

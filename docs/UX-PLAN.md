@@ -1915,7 +1915,7 @@ The address your campaigns come from
 │  Team           │ ┌ From ─────────────────────────────────────────┐│
 │  Credit         │ │ Name      [Faisal at climbOS            ]     ││
 │  Branding       │ │ Address   [news] @mail.climbos.app            ││
-│ CUSTOMERS       │ │ Replies   [faisal@climbos.app           ]     ││
+│ CUSTOMERS       │ │ Replies   [hello@climbos.app            ]     ││
 │  Custom fields  │ └───────────────────────────────────────────────┘│
 │ EMAIL           │                                                  │
 │ ▸ Sending       │                                                  │

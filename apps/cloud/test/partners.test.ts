@@ -208,7 +208,7 @@ describe("forms", () => {
     expect((await crm.crm.get("person", [p!.id]))[0]!.values).toMatchObject({ firstName: "Cyrus", lastName: null, jobTitle: "Director", company: { title: "Northwind" } });
     expect((await t.query(i.forms.answerOf, { ...a, answer: "r1" })).filled).toEqual(["Company"]);
   });
-  test("answering no isn't consent, and stopping later beats an older yes", async () => {
+  test("answering no isn't consent, and no answer undoes a stop", async () => {
     const t = start(), { a, l } = await following(t);
     l.filled.push({ id: "r1", at: NOW + 1, email: "cy@example.test", news: "No" });
     await t.mutation(i.partners.refresh, { ...a, product: "livoform" }); await settled(t);
@@ -221,7 +221,12 @@ describe("forms", () => {
     vi.setSystemTime(Date.now() + DAY);
     l.filled.push({ id: "r3", at: Date.now(), email: "di@example.test", news: "Yes" });
     await t.mutation(i.partners.refresh, { ...a, product: "livoform" }); await settled(t);
-    expect((await rows(t, "addresses")).find((x) => x.email === "di@example.test").state).toBe("agreed");
+    expect((await rows(t, "addresses")).find((x) => x.email === "di@example.test").state).toBe("stopped"); // anyone could have typed that address
+  });
+  test("only an admin says which answers mean that people agreed", async () => {
+    const t = start(), { a } = await following(t), f = (await rows(t, "forms"))[0];
+    await t.run(async (c) => { const m = (await c.db.query("members").collect())[0]!; await c.db.patch(m._id, { role: "member" }); });
+    expect(await code(t.action(i.forms.save, { ...a, form: f.form, matches: f.matches }))).toBe("forbidden");
   });
   test("an answer waits while the CRM is down and goes in afterwards", async () => {
     const t = start(), { a, crm, l, door } = await following(t), f = { id: "r1", at: NOW, email: "cy@example.test", name: "Cy Moss" };

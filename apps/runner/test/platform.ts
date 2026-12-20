@@ -30,7 +30,9 @@ if (p.url().includes("sign-in")) {
   await box("Code from your authenticator app").fill(totp(process.env.STAFF_KEY!)); await p.waitForURL(/\/app/); if (state) await context.storageState({ path: state });
 }
 type Me = { team: string; teams: { id: string; name: string }[] };
+if (process.env.TEAM) await rpc("auth.chooseTeam", { team: process.env.TEAM });
 const team = (await rpc<Me>("auth.me", {})).team;
+/** One team's only: climbOS refuses a domain that another team has. */ const mailFrom = `mail-${team.slice(-6)}.walk.test`;
 if (!(await rpc("crmLink.status", { team }))) await rpc("crmLink.connect", { team, url: process.env.CRM_URL, key: process.env.CRM_KEY });
 
 const last = `Walker${run}`, firm = `Walk Co ${run}`;
@@ -61,7 +63,7 @@ await step("import: matches, adds, updates and undoes", async () => {
 });
 await step("merge: joins two people", async () => {
   const twin = await rpc<{ id: string }[]>("crm.create", { team, kind: "person", list: [{ id: crypto.randomUUID(), values: { firstName: "Annie", lastName: last, jobTitle: "Head of Growth" } }] }), [i] = (await rpc<{ items: { id: string }[] }>("crm.list", { team, kind: "person", query: { search: `ann-${run}` } })).items;
-  await p.goto(`${base}/app/duplicates?kind=person&ids=${i!.id},${twin[0]!.id}`); await button(/^Merge into/).waitFor(); await shot("merge"); await button(/^Merge into/).click(); await button("Merge").click(); await p.getByText(/^Merged into/).waitFor(); await p.getByText("Head of Growth").first().waitFor();
+  await p.goto(`${base}/app/duplicates?kind=person&ids=${i!.id},${twin[0]!.id}`); await button(/^Merge into/).waitFor(); await shot("merge"); await button(/^Merge into/).click(); await button("Merge").click(); await p.getByText(/^Merged into/).waitFor(); await p.waitForURL(/\/app\/people\/[\w-]+$/); await p.getByText("Head of Growth").first().waitFor();
   await p.goto(`${base}/app/duplicates?kind=company`); await button("Look again").waitFor({ timeout: 60_000 }); await wait(1500); await shot("duplicates");
 });
 await step("bin: deletes a person and puts them back", async () => {
@@ -98,7 +100,7 @@ await step("people: goes into a segment", async () => {
   if (!(await named.isVisible())) { await p.getByRole("dialog").getByRole("combobox").click(); await p.getByRole("option", { name: "New segment…" }).click(); } await named.fill(`Hand picked ${run}`); await shot("to-segment"); await p.getByRole("dialog").getByRole("button", { name: "Add", exact: true }).click(); await p.getByText(`to Hand picked ${run}`).waitFor();
 });
 await step("home: shows what is new and what is left to set up", async () => {
-  await p.goto(`${base}/app`); await p.getByRole("heading", { name: "Home" }).waitFor(); await p.getByText("Finish setting up").waitFor(); await wait(1500); await shot("home");
+  await p.goto(`${base}/app`); await p.getByRole("heading", { name: "Home" }).waitFor(); await p.getByText("This week").waitFor(); /* "Finish setting up" goes once everything is */ await wait(1500); await shot("home");
   await button("New").first().click(); await p.getByRole("menuitem", { name: "Person" }).waitFor(); await p.keyboard.press("Escape");
 });
 await step("visits: adds a website and shows its script", async () => {
@@ -131,9 +133,9 @@ type Sent = { to: string[]; subject: string; html: string; text: string; headers
 const letters = async () => (await (await fetch("http://127.0.0.1:4174/sent")).json()) as Sent[], group = `Walkers ${run}`, subject = `Our new pots ${run}`;
 await step("sending: adds a domain and an address", async () => {
   await p.goto(`${base}/app/settings/sending`); await p.getByText("Your sending domain").or(p.getByText("Email can go out from this domain.")).or(button("Look again")).first().waitFor();
-  if (await box("Domain").isVisible()) { await box("Domain").fill("mail.walk.test"); await button("Add domain").click(); await p.getByText("Not found yet").first().waitFor(); await shot("sending-records"); }
+  if (await box("Domain").isVisible()) { await box("Domain").fill(`${mailFrom}`); await button("Add domain").click(); await p.getByText("Not found yet").first().waitFor(); await shot("sending-records"); }
   if (await p.getByText("Not found yet").first().isVisible()) { await button("Look again").click(); await p.getByText("Email can go out from this domain.").waitFor(); }
-  const mine = box("Name 1"); await mine.waitFor(); if (!(await mine.inputValue())) { await mine.fill("Walk Pots"); await box("Address 1").fill("hello@mail.walk.test"); await p.getByText("Saved", { exact: true }).waitFor(); } await shot("sending");
+  const mine = box("Name 1"); await mine.waitFor(); if (!(await mine.inputValue())) { await mine.fill("Walk Pots"); await box("Address 1").fill(`hello@${mailFrom}`); await p.getByText("Saved", { exact: true }).waitFor(); } await shot("sending");
 });
 await step("consent: the postal address and the topics", async () => {
   await p.goto(`${base}/app/settings/consent`); await p.getByText("Stop list").first().waitFor(); await rpc("consent.save", { team, postal: "Walk Pots, 1 Garden Lane, Springfield" }); await p.reload(); await p.getByText("Stop list").first().waitFor(); await wait(800); await shot("consent");
@@ -148,7 +150,7 @@ await step("segments: makes one by rules and one by hand", async () => {
 let campaign = "";
 await step("campaigns: writes one", async () => {
   await p.goto(`${base}/app/campaigns`); await button("New campaign").first().click(); await p.waitForURL(/\/campaigns\/.+/); campaign = p.url().split("/").pop()!; await p.getByRole("combobox", { name: "Segment" }).click(); await p.getByRole("option", { name: new RegExp(group) }).click(); await p.getByText("2 of 3 can be emailed").first().waitFor(); await shot("campaign-to");
-  await p.getByText("hello@mail.walk.test").first().waitFor(); await button("Write it").click(); await p.getByRole("textbox", { name: "Subject" }).click(); await p.keyboard.type(subject); await button("Done").first().click();
+  await p.getByText(`hello@${mailFrom}`).first().waitFor(); await button("Write it").click(); await p.getByRole("textbox", { name: "Subject" }).click(); await p.keyboard.type(subject); await button("Done").first().click();
   await wait(800); if (!(await p.getByRole("radio", { name: /As soon as it is approved/ }).isVisible())) await button("Choose").last().click(); await p.getByRole("radio", { name: /As soon as it is approved/ }).click(); await wait(1500); await shot("campaign-rows");
   await button("Write the email").click(); await p.waitForURL(/\/edit$/); await p.getByRole("button", { name: /Announcement/ }).first().waitFor(); await shot("email-start"); await p.getByRole("button", { name: /Announcement/ }).first().click(); await wait(2000); await shot("email-editor");
 });
@@ -184,5 +186,19 @@ await step("assistant: adds someone, and asks before it removes them", async () 
   const email = `gus-${run}@walk.test`, find = async () => (await rpc<{ items: { id: string }[] }>("crm.list", { team, kind: "person", query: { search: email } })).items, talk = p.getByRole("dialog", { name: "Assistant" });
   await p.goto(`${base}/app/people`); await p.getByRole("heading", { name: "People" }).waitFor(); await p.keyboard.press("Meta+j"); await talk.waitFor(); await wait(500); await shot("assistant"); await talk.getByRole("textbox").fill(`Add Gus ${email}`); await p.keyboard.press("Enter"); await talk.getByText(/Done\./).waitFor({ timeout: 40_000 }); const [gus] = await find(); must(gus, "nobody was added"); await p.getByRole("gridcell", { name: new RegExp(email) }).first().waitFor(); await shot("assistant-added");
   await talk.getByRole("textbox").fill(`Remove ${gus!.id}`); await p.keyboard.press("Enter"); await talk.getByRole("button", { name: "Move to bin" }).waitFor({ timeout: 40_000 }); must((await find()).length === 1, "removed before the yes"); await shot("assistant-asks"); await talk.getByRole("button", { name: "Move to bin" }).click(); await wait(6000); must(!(await find()).length, "still there after the yes"); await shot("assistant-done");
+});
+await step("phone: every screen fits and nothing fails to load", async () => {
+  const me = await rpc<Me>("auth.me", {}); let team = me.team; // the one with the most to look at, also when another walkthrough made new ones
+  for (const t of me.teams) { const c = await rpc<object[] | { items: object[] }>("campaigns.list", { team: t.id }); if ((Array.isArray(c) ? c : c.items).length) { team = t.id; await rpc("auth.chooseTeam", { team }); break; } }
+  const first = async (fn: string, args: object = {}) => { const r = await rpc<{ id: string }[] | { items: { id: string }[] }>(fn, { team, ...args }); return (Array.isArray(r) ? r : r.items)[0]?.id; }, some = async (fn: string, args?: object) => (await first(fn, args).catch(() => undefined)) ?? "";
+  const person = await some("crm.list", { kind: "person", query: {} }), company = await some("crm.list", { kind: "company", query: {} }), deal = await some("crm.list", { kind: "deal", query: {} }), seg = await some("segments.list"), camps = await rpc<{ id: string; state: string }[] | { items: { id: string; state: string }[] }>("campaigns.list", { team }), list = Array.isArray(camps) ? camps : camps.items, auto = await some("automations.list"), sent = list.find((c) => c.state === "sent")?.id, draft = list.find((c) => c.state === "draft")?.id;
+  const paths = ["", "/tasks", "/growth", "/reports", "/people", person && `/people/${person}`, "/companies", company && `/companies/${company}`, "/deals", deal && `/deals/${deal}`, "/invoices", "/segments", seg && `/segments/${seg}`, "/campaigns", sent && `/campaigns/${sent}`, draft && `/campaigns/${draft}`, draft && `/campaigns/${draft}/edit`, draft && `/campaigns/${draft}/review`, "/automations", "/automations/recipes", auto && `/automations/${auto}`, auto && `/automations/${auto}?tab=runs`, "/assistant", "/forms", "/meetings", "/social", "/email", "/visits", "/problems", "/settings/sending", "/settings/consent", "/settings/fields", "/settings/connections", "/settings/api"].filter((x) => typeof x === "string") as string[], bad: string[] = [];
+  await p.setViewportSize({ width: 390, height: 844 });
+  for (const at of [...new Set(paths)]) {
+    await p.goto(`${base}/app${at}`); await wait(1800); const r = await p.evaluate(() => ({ wide: document.documentElement.scrollWidth - innerWidth, words: document.body.innerText, off: Array.from(document.querySelectorAll("main button, main a")).filter((x) => { const b = x.getBoundingClientRect(); return b.width > 0 && b.right > innerWidth + 1 && !x.closest("[class*=overflow-x],[class*=overflow-auto],.react-flow"); }).length }));
+    if (r.wide > 0) bad.push(`${at || "home"} is ${r.wide} px too wide`); if (r.off) bad.push(`${at || "home"}: ${r.off} buttons past the edge`); if (/Unknown function|Something went wrong|Application error|This page could not be found|This page isn’t here/.test(r.words)) bad.push(`${at || "home"} shows an error`);
+    await shot(`phone-${(at || "/home").slice(1).replace(/[\da-f-]{30,}|[\w]{30,}/g, "id").replace(/\W/g, "-")}`);
+  }
+  await p.setViewportSize({ width: 1440, height: 900 }); must(!bad.length, bad.join("; "));
 });
 await engine.close();

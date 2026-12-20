@@ -4,7 +4,7 @@ import { v, type Infer } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
-import { acting, caller, note } from "./access";
+import { acting, caller, note, roleIn } from "./access";
 import { addressOf, choose as chooseConsent, meet } from "./consent";
 import { enter as enterCrm, openCrm } from "./crmLink";
 import { happen } from "./happenings";
@@ -154,7 +154,7 @@ export const off = internalMutation({
 export const save = internalAction({
   args: { ...who, form: v.string(), matches: v.array(match) },
   handler: async (ctx, a): Promise<{ email: boolean }> => {
-    const { crm, team } = await enterCrm(ctx, a, true), fields = usable(await crm.fields("person"));
+    const { crm, team, user } = await enterCrm(ctx, a, true), fields = usable(await crm.fields("person"));
     const f: Doc<"forms"> | null = await ctx.runQuery(internal.forms.row, { team, form: a.form });
     if (!f) fail("not_found", "That form isn’t chosen. Choose it first.");
     const questions = JSON.parse(f.questions) as Question[], used = new Set<string>(), matches: Match[] = [];
@@ -168,11 +168,11 @@ export const save = internalAction({
       if (m.to === "consent" && (!yes.length || (q.options.length && !yes.every((y) => q.options.includes(y))))) fail("invalid", `Choose which answer to “${q.title}” means they agree to get email.`);
       used.add(m.to); matches.push({ question: m.question, to: m.to, ...(yes.length ? { yes } : {}) });
     }
-    await ctx.runMutation(internal.forms.matchedNow, { form: f._id, matches });
+    await ctx.runMutation(internal.forms.matchedNow, { form: f._id, user: user!, matches });
     return { email: used.has("emails") };
   },
 });
-export const matchedNow = internalMutation({ args: { form: v.id("forms"), matches: v.array(match) }, handler: async (ctx, a) => { if (!(await ctx.db.get(a.form))) return; await ctx.db.patch(a.form, { matches: a.matches, matched: true }); await ctx.scheduler.runAfter(0, internal.forms.wake, { form: a.form }); } });
+export const matchedNow = internalMutation({ args: { form: v.id("forms"), user: v.id("users"), matches: v.array(match) }, handler: async (ctx, a) => { const f = await ctx.db.get(a.form), u = await ctx.db.get(a.user); if (!f || !u) return; /* It can record that people agreed to email. */ await roleIn(ctx, u, f.team, "admin"); await ctx.db.patch(a.form, { matches: a.matches, matched: true }); await ctx.scheduler.runAfter(0, internal.forms.wake, { form: a.form }); } });
 /** Lets the answers that waited for the matches go on, and looks again at those without an address. */
 export const wake = internalMutation({
   args: { form: v.id("forms"), state: v.optional(v.union(v.literal("waiting"), v.literal("nobody"))), after: v.optional(v.number()) },
@@ -346,8 +346,8 @@ export const done = internalMutation({
     await ctx.db.patch(r._id, { ...told, state: "done", person: a.person, email: a.email });
     await meet(ctx, r.team, a.email, `Filled in the form “${f.title}”`, a.person);
     const now = await addressOf(ctx, r.team, a.email);
-    // Their own act brings them back, unless they stopped after they sent this.
-    if (a.agreed.length && !(now?.state === "stopped" && now.at >= r.at)) await chooseConsent(ctx, r.team, a.email, "agreed", `Form “${f.title}”: ${a.agreed.join("; ")}`.slice(0, 2000), { person: a.person, themself: true });
+    // Anyone can type an address into a form, so an answer never undoes a stop. Only their own link in an email does.
+    if (a.agreed.length && now?.state !== "stopped") await chooseConsent(ctx, r.team, a.email, "agreed", `Form “${f.title}”: ${a.agreed.join("; ")}`.slice(0, 2000), { person: a.person });
     await filled(ctx, r, f, a.person, a.email, a.company);
   },
 });

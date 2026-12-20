@@ -6,7 +6,7 @@ import { v, type Infer } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type ActionCtx, type MutationCtx, type QueryCtx } from "./_generated/server";
-import { acting, caller, note } from "./access";
+import { acting, caller, note, roleIn } from "./access";
 import { changer, rowOf, type Seen } from "./campaign/members";
 import { addressOf } from "./consent";
 import { codeOf, filterOf, fits, type Shown } from "./crm";
@@ -297,6 +297,9 @@ export const person = internalMutation({
 
 const busy = async (ctx: QueryCtx | MutationCtx, s: Doc<"segments">) => (await ctx.db.query("campaigns").withIndex("by_segment", (q) => q.eq("segment", s._id)).order("desc").take(200));
 const OVER = new Set(["sent", "stopped"]);
+/** A yes is for an email and the people it goes to, so who is in a segment isn't changed by hand between the yes and the sending. */
+const settled = async (ctx: QueryCtx | MutationCtx, s: Doc<"segments">) => { const c = (await busy(ctx, s)).find((x) => x.state === "scheduled" || (x.state === "sending" && x.phase !== "send")); if (c) fail("in_use", `“${c.name}” is approved for this segment. ${c.state === "sending" ? "Wait until it’s being sent" : "Take it back to a draft first"}, then change who is in it.`); };
+export const mayChange = internalQuery({ args: { team: v.id("teams"), id: v.string() }, handler: async (ctx, a) => { await settled(ctx, await segmentOf(ctx, a.team, a.id)); return null; } });
 const shape = (s: Doc<"segments">) => ({
   id: s._id, name: s.name, kind: s.kind, people: s.tally.all ?? 0, may: s.tally.may ?? 0, /** Why the others can't be emailed. */ not: { none: s.tally["why:none"] ?? 0, unknown: s.tally["why:unknown"] ?? 0, stopped: s.tally["why:stopped"] ?? 0, dead: s.tally["why:dead"] ?? 0 },
   /** False until everyone was looked at once. */ counted: s.asOf !== undefined, asOf: s.asOf ?? null, working: s.work ? { done: s.work.seen, total: s.work.total } : null, problem: s.problem ?? null, changedAt: s.at,
@@ -362,6 +365,9 @@ export const changed = internalMutation({
     const s = await segmentOf(ctx, a.team, a.id);
     if (s.kind === "fixed") fail("invalid", "This segment has only the people you put in.");
     if (s.filter === a.filter) return null;
+    await settled(ctx, s);
+    // An admin turned on what happens to whoever joins.
+    if (s.watchers.length) await roleIn(ctx, (await ctx.db.get(a.user))!, a.team, "admin");
     await ctx.db.patch(s._id, { filter: a.filter, editedBy: a.user, at: Date.now() });
     await begin(ctx, { ...s, filter: a.filter }, true);
     return null;
@@ -406,12 +412,13 @@ export const copyPiece = internalMutation({
     return null;
   },
 });
-export const addPeople = internalAction({ args: { ...write, id: v.string(), people: v.array(v.string()) }, handler: async (ctx, a): Promise<{ added: number }> => { const { crm, team } = await enter(ctx, a, true); return await put(ctx, crm, team, a.id, a.people); } });
+export const addPeople = internalAction({ args: { ...write, id: v.string(), people: v.array(v.string()) }, handler: async (ctx, a): Promise<{ added: number }> => { const { crm, team } = await enter(ctx, a, true); await ctx.runQuery(internal.segments.mayChange, { team, id: a.id }); return await put(ctx, crm, team, a.id, a.people); } });
 /** From a live segment they stay out, whatever the filter says, until someone adds them again. */
 export const removePeople = internalMutation({
   args: { ...write, id: v.string(), people: v.array(v.string()) },
   handler: async (ctx, a) => {
     const { team } = await acting(ctx, a.token, a.team, "member", "crm:write"), s = await segmentOf(ctx, team._id, a.id), c = changer(ctx, s);
+    await settled(ctx, s);
     if (a.people.length > MOST) fail("invalid", `Take out ${MOST} people at a time.`);
     let removed = 0;
     for (const person of new Set(a.people)) { const r = await rowOf(ctx, s._id, person); if (r?.in) { removed++; await c.place(r, s.kind === "fixed" ? { drop: true } : { hand: "out" }); } }

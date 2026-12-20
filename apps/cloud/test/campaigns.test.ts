@@ -198,8 +198,20 @@ describe("writing and the yes", () => {
     await t.mutation(i.campaigns.withdraw, { ...m.at, id: w.id }); await t.mutation(i.campaigns.save, { ...w.me, subject: "Other" });
     expect(await code(t.mutation(i.campaigns.approve, { ...w.me, rev: r.rev, people: 3 }))).toBe("changed");
     await w.yes(); expect(await code(t.mutation(i.campaigns.saveEmail, { ...w.me, docRev: 2, doc: DOC() }))).toBe("locked");
+    const other = { match: "all", rules: [{ field: "jobTitle", op: "filled" }] };
+    expect(await code(t.action(i.segments.save, { ...m.at, id: w.seg, filter: other }))).toBe("in_use");
+    expect(await code(t.action(i.segments.addPeople, { ...m.at, id: w.seg, people: [w.ids[0]!] }))).toBe("in_use");
+    expect(await code(t.mutation(i.segments.removePeople, { ...w.a.at, id: w.seg, people: [w.ids[0]!] }))).toBe("in_use");
     await t.mutation(i.campaigns.unschedule, w.me); await settled(t);
+    expect(await code(t.mutation(i.segments.removePeople, { ...w.a.at, id: w.seg, people: [w.ids[0]!] }))).toBe("ok");
     expect(posts).toBe(0); expect(await t.query(i.campaigns.get, w.me)).toMatchObject({ state: "draft", yes: null });
+  });
+  test("nothing goes out from a domain the team doesn't have any more", async () => {
+    const t = start(), w = await ready(t, many(2)); await w.yes();
+    await t.run(async (c) => { const m = (await c.db.query("mailings").collect())[0]!; await c.db.patch(m._id, { domain: { ...m.domain!, name: "mail.other.test" } }); });
+    await settled(t);
+    expect(posts).toBe(0); expect(await t.query(i.campaigns.get, w.me)).toMatchObject({ state: "paused", problem: expect.stringContaining("isn’t on your sending domain") });
+    expect(await code(t.action(i.campaigns.test, w.me))).toBe("invalid");
   });
   test("two people writing at once don't overwrite each other", async () => {
     const t = start(), w = await ready(t, many(1)); await t.mutation(i.campaigns.saveEmail, { ...w.me, docRev: 2, doc: DOC() });

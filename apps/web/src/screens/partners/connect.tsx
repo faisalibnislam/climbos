@@ -55,7 +55,7 @@ export function NeedsPartner({ product, children }: { product: Product; children
   const { partner: p, error } = usePartner(product);
   if (error && !p) return <div className="p-gutter"><Failed text={error.message} onAgain={() => refresh("partners.status")} /></div>;
   if (!p) return <Waiting text="Opening" />;
-  if (!p.link) return <Scroll width="max-w-[640px]"><p className="text-fg-2">{ABOUT[product].wait}</p><PartnerCard partner={p} /></Scroll>;
+  if (!p.link) return <Scroll width="max-w-[640px]"><p className="mb-3 text-fg-2">{ABOUT[product].wait}</p><PartnerCard partner={p} /></Scroll>;
   return <>{p.link.problem && <div className="px-gutter pt-4"><PartnerCard partner={p} /></div>}{children}</>;
 }
 /** The button in the page's corner that opens the connection. */

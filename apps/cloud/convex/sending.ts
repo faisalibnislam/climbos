@@ -123,6 +123,7 @@ export const tester = internalMutation({
   handler: async (ctx, a) => {
     const { team, user } = await member(ctx, a.token, a.team), m = await mailingOf(ctx, team._id), stop = blocked(m && { ...m, paused: undefined });
     if (stop) fail("not_set_up", stop);
+    if (a.from && !onDomain(a.from, m)) fail("invalid", "The address it comes from isn’t on your sending domain. Choose another.");
     const ids = [...new Set(a.to.length ? a.to : [user._id])];
     if (ids.length > 5) fail("invalid", "Send a test to 5 people at most.");
     for (const _ of ids) await limit(ctx, `testMail:${team._id}`, 60, HOUR, "That’s a lot of test emails. Wait an hour, then try again.");
@@ -278,7 +279,7 @@ export const take = internalMutation({
   handler: async (ctx, a): Promise<{ rows: (Row & { stop: string })[]; on: boolean }> => {
     const c = await running(ctx, a.id, a.turn), none = { rows: [], on: false };
     if (!c) return none;
-    const stop = blocked(await mailingOf(ctx, c.team));
+    const m = await mailingOf(ctx, c.team), stop = blocked(m) ?? (onDomain((await frozenOf(ctx, c._id))?.from.address ?? "", m) ? null : "The address it comes from isn’t on your sending domain any more. Take it back and choose another.");
     if (stop) { await halt(ctx, c, stop); return none; }
     const now = Date.now(), t = await today(ctx, c.team), counts = { ...c.counts }, out: (Row & { stop: string })[] = [];
     let left = t.left, full = false;

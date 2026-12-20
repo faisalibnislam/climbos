@@ -272,6 +272,9 @@ describe("import", () => {
     expect(await get(t, a, id)).toMatchObject({ status: "ready", counts: { fresh: 118, known: 2, repeated: 1, bad: 2 } });
     expect((await t.query(i.imports.rows, { ...a.at, import: id, state: "repeated" })).rows).toMatchObject([{ n: 121, why: "The same as row 6." }]);
     await t.run(async (c) => { await c.db.insert("addresses", { team: a.team, email: "p7@x.test", state: "stopped", source: "Link", at: 1, without: [], token: "t" }); });
+    const own = await t.run(async (c) => { const m = (await c.db.query("members").collect()).find((x) => x.team === a.at.team)!; await c.db.patch(m._id, { role: "member" }); return m; });
+    expect(await code(t.mutation(i.imports.start, { ...a.at, import: id, mode: "fill", agreed: "Signed up at our booth" }))).toBe("forbidden");
+    await t.run(async (c) => { await c.db.patch(own._id, { role: own.role }); });
     await t.mutation(i.imports.start, { ...a.at, import: id, mode: "fill", agreed: "Signed up at our booth" }); await settled(t);
     expect(await get(t, a, id)).toMatchObject({ status: "finished", counts: { added: 118, changed: 1, same: 1, failed: 0 } });
     expect(await a.crm.get("person", [old!.id, none!.id])).toMatchObject([{ values: { firstName: "Zed", lastName: "Lee", jobTitle: "Buyer", company: { title: "Acme" } } }, { values: { jobTitle: "Chief" } }]);

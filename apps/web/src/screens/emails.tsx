@@ -8,8 +8,11 @@ import { EMAIL } from "@climbos/cloud/money";
 import { call, refresh, useAct, useData, type Answer } from "@/lib/call";
 import { download } from "@/lib/download";
 import { day, money, when } from "@/lib/format";
-import { Button, ButtonLink, Card, Confirm, Copy, cx, Empty, Field, Icon, IconButton, Menu, Meter, Notice, Pad, PageHeader, Row, Scroll, Search, Select, Sheet, Tag, TextArea, textLink, Waiting, type IconName } from "@/ui/kit";
+import { Button, ButtonLink, Card, Confirm, Copy, cx, Empty, Field, Icon, IconButton, Menu, Meter, Notice, Pad, PageHeader, Row, Scroll, Search, Select, Sheet, Tabs, Tag, TextArea, textLink, Waiting, type IconName } from "@/ui/kit";
 import { useApp } from "./app";
+
+const TABS = [{ id: "check", title: "New check", href: "/app/email" }, { id: "lists", title: "Lists", href: "/app/email/lists" }, { id: "history", title: "History", href: "/app/email/history" }] as const;
+const EmailTabs = ({ at }: { at: (typeof TABS)[number]["id"] }) => <Tabs tabs={TABS} value={at} />;
 
 type List = Answer<"emails.lists">["lists"][number];
 type Address = Omit<Answer<"emails.rows">["rows"][number], "from"> & { from?: string | null };
@@ -69,7 +72,7 @@ export function NewEmailCheck() {
   const check = (e: string) => { setEmail(e); one.check(e); };
   return (
     <>
-      <PageHeader title="New check" subtitle="Find out which addresses will bounce before you send" />
+      <PageHeader title="Email checks" tabs={<EmailTabs at="check" />} subtitle="Find out which addresses will bounce before you send" />
       <Scroll width="max-w-[760px]"><div className="flex flex-col gap-section">
         {closed && <Notice tone="amber" text="Email verification isn’t open yet. climbOS is still setting up its mail checks." />}
         <Card title="One address"><Pad className="flex flex-col gap-4">
@@ -112,7 +115,7 @@ export function EmailLists() {
   const { team } = useApp(), { data, error } = useData("emails.lists", { team }, 4000), lists = data?.lists;
   return (
     <>
-      <PageHeader title="Lists" subtitle={`Kept for ${KEPT_DAYS} days, then deleted`}><ButtonLink kind="primary" icon="plus" href="/app/email">New check</ButtonLink></PageHeader>
+      <PageHeader title="Email checks" tabs={<EmailTabs at="lists" />} subtitle={`Kept for ${KEPT_DAYS} days, then deleted`}><ButtonLink kind="primary" icon="plus" href="/app/email">New check</ButtonLink></PageHeader>
       <Scroll>{error ? <Notice text={error.message} /> : !lists ? <Waiting text="Loading your lists" /> : !lists.length ? <Empty icon="envelope" title="No lists yet" text="Paste addresses or drop a CSV file, and climbOS asks each mail server whether the mailbox exists."><ButtonLink kind="primary" href="/app/email">Check a list</ButtonLink></Empty>
         : <Card>{lists.map((l) => (
           <Link key={l.uuid} href={`/app/email/lists/${l.uuid}`} className="flex flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3 first:rounded-t-card last:rounded-b-card hover:bg-hover">
@@ -190,7 +193,7 @@ export function EmailList({ id }: { id: string }) {
   const control = (command: "stop" | "resume") => void act(async () => { await call("emails.control", { team, uuid: id, command }); refreshAll(); });
   return (
     <>
-      <PageHeader title={l.name} subtitle={`${addresses(l.total)} · ${day(l.date)}${l.charged ? ` · ${money(l.charged)}` : ""}`}>
+      <PageHeader title={l.name} back={{ href: "/app/email/lists", title: "Lists" }} subtitle={`${addresses(l.total)} · ${day(l.date)}${l.charged ? ` · ${money(l.charged)}` : ""}`}>
         {checking && <Button icon="stop" disabled={busy} onClick={() => control("stop")}>Stop</Button>}
         {l.status === "stopped" && <Button icon="play" disabled={busy} onClick={() => control("resume")}>Check the rest</Button>}
         <Export list={id} name={l.name} verdict={verdict} disabled={!l.done} />
@@ -216,7 +219,7 @@ export function EmailHistory() {
   const [verdict, setVerdict] = useState<Verdict | "">(""), [find, setFind] = useState(""), text = useSettled(find), ask = { list: null, verdict: verdict || undefined, text };
   return (
     <>
-      <PageHeader title="History" subtitle={`Every address checked in the last ${KEPT_DAYS} days`}><Export list={null} name="climbOS email checks" verdict={ask.verdict} text={text} /></PageHeader>
+      <PageHeader title="Email checks" tabs={<EmailTabs at="history" />} subtitle={`Every address checked in the last ${KEPT_DAYS} days`}><Export list={null} name="climbOS email checks" verdict={ask.verdict} text={text} /></PageHeader>
       <Scroll><Rows ask={ask}><Search value={find} onChange={setFind} placeholder="Find an address or domain" className="min-w-48 flex-1" /><Select label="Show" value={verdict} options={["", ...VERDICTS] as const} title={(v) => (v ? verdictTitle[v] : "All results")} onChange={setVerdict} className="w-40" /></Rows></Scroll>
     </>
   );
