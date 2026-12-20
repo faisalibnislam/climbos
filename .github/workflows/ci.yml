@@ -26,8 +26,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Typecheck every package
         run: pnpm -r typecheck
-      - name: Browser for the runner's tests
-        run: pnpm --filter @climbos/runner exec playwright install --with-deps webkit
+      - name: Browsers for the runner's tests
+        run: pnpm --filter @climbos/runner exec playwright install --with-deps webkit chromium
       - name: Tests
         run: pnpm test
 

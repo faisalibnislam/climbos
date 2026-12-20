@@ -169,7 +169,7 @@ There is one engine, in TypeScript. Prompts, people and prices are in `packages/
 - Production secrets are in `.env.production.local` in `apps/cloud` and `apps/runner`, ignored by git. Keep a copy of `SEAL_KEY` somewhere safe: without it nobody can sign in again.
 - The Mac app 1.6.0 (build 26) is published on the update feed, and every installed copy updates itself. It is for admins only and never mentioned on the website.
 - The Convex project `climbos` holds an older product's data. Nothing here uses it.
-- The version with website testing only is on the branch `launch`: all tests, the browser walkthrough (26 steps) and the production build pass. It isn't published yet. Its backend removes the email permissions from API keys; production had no keys, users or data when checked on 2026-12-20.
+- The version with website testing only went live on 2026-12-20: backend, test server and website. All tests, the browser walkthrough (26 steps) and the production build passed first. The live pages answer, and nobody has signed in yet.
 - Not tried yet: a test on the real Claude, emails from production, a webhook to a real server, the update from 1.5.14 to 1.6.0, and the MCP servers inside Claude Desktop and ChatGPT.
 
 Deploy the backend with `npx convex deploy` (set `CONVEX_DEPLOYMENT=prod:dynamic-jellyfish-88`), the test server with `fly deploy -c apps/runner/fly.toml --ha=false` from the repository root, and the website by pushing `main`. Backend first when both change.
@@ -203,7 +203,7 @@ Only the owner can do 1 to 5.
 
 ## Change log
 
-- 2026-12-20: climbOS is website testing only. Email verification, the dropdown between tools, the old relay and the old documents were removed, and the platform was archived. The Mac release script now takes `wrangler` from the repository root.
+- 2026-12-20: climbOS is website testing only, and that version is live. GitHub's automatic checks work again: they get their browsers and placeholder settings, and no longer test the retired app. Email verification, the dropdown between tools, the old relay and the old documents were removed, and the platform was archived. The Mac release script now takes `wrangler` from the repository root.
 - 2026-12-20: climbos.app went live with the new product, invite only. One Claude key with a monthly limit, a choice of who pays, and a model for each of eight jobs. The server's firewall was fixed on its first real run: it had blocked IPv6 neighbour discovery. Mac 1.6.0 (26) was published.
 - 2026-12-20: Email verification, the second tool, with the dropdown that switches tools. It's in the app, the API, the chat apps, the docs and the privacy policy.
 - 2026-12-20: The Mac app became a small WebKit shell around the web app. The native screens and the Swift engine are gone, about 10,500 lines. Tests on a Mac use the cloud's runner, packed into the app.
