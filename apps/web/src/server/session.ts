@@ -8,6 +8,11 @@ const NAME = secure ? "__Host-climbos" : "climbos";
 export const token = async () => (await cookies()).get(NAME)?.value ?? null;
 /** The Mac app shows this web app and says so in its user agent. The backend lets only climbOS staff sign in there. */
 export const isMacApp = (h: Headers) => /climbOS-Mac\//.test(h.get("user-agent") ?? "");
+/** From 1.6.1 the Mac app opens Google in a system sign-in window; older ones can't sign in with Google. */
+export const macTakesGoogle = (h: Headers) => {
+  const v = /climbOS-Mac\/(\d+)\.(\d+)\.(\d+)/.exec(h.get("user-agent") ?? "")?.slice(1).map(Number);
+  return !!v && (v[0]! * 1e6 + v[1]! * 1e3 + v[2]!) >= 1_006_001;
+};
 export async function keep(value: string, days = 30) {
   (await cookies()).set(NAME, value, { httpOnly: true, secure, sameSite: "lax", path: "/", maxAge: days * 86400 });
 }

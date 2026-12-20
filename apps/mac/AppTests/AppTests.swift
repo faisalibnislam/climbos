@@ -15,10 +15,20 @@ import WebKit
         func at(_ s: String) -> Site.Place { Site.place(URL(string: s)!, base: base) }
         #expect(at("https://climbos.app/app/tests/1") == .here && at("https://climbos.app/sign-in?next=/app") == .here)
         #expect(at("https://climbos.app/") == .signIn)
+        #expect(at("https://climbos.app/auth/google?next=/app") == .google && at("https://climbos.app/auth/google/finish?ticket=x") == .here)
         #expect(at("https://climbos.app/privacy") == .browser && at("https://polar.sh/checkout") == .browser)
         #expect(at("https://climbos.app.evil.com/app") == .browser && at("http://climbos.app/app") == .browser)
         #expect(at("file:///etc/passwd") == .nowhere && at("javascript:alert(1)") == .nowhere)
         #expect(Site.isSafe(URL(string: "http://localhost:3107")!) && !Site.isSafe(URL(string: "http://climbos.app")!))
+    }
+
+    @Test @MainActor func googleSendsTheTicketOnOrShowsTheProblem() {
+        let verifier = GoogleSignIn.random()
+        #expect(verifier.count == 43 && !verifier.contains("=") && !verifier.contains("+"))
+        let ok = GoogleSignIn.page(for: URL(string: "climbos://google?ticket=abc")!, verifier: verifier, next: "/app")
+        #expect(ok.path() == "/auth/google/finish" && ok.query()?.contains("ticket=abc") == true && ok.query()?.contains("verifier=\(verifier)") == true)
+        let refused = GoogleSignIn.page(for: URL(string: "climbos://google?google=invite&next=/app/visitors")!, verifier: verifier, next: "/app")
+        #expect(refused.path() == "/sign-in" && refused.query() == "google=invite&next=/app/visitors")
     }
 
     @Test func oldDataGoesAndEverythingElseStays() throws {

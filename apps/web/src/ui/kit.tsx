@@ -165,8 +165,10 @@ export function Notice({ text, children, tone = "red" }: { text: string; childre
     </div>
   );
 }
-export function Empty({ icon, title, text, children }: { icon: IconName; title: string; text?: string; children?: ReactNode }) {
-  return <div className="mx-auto flex max-w-100 flex-col items-center gap-2 px-6 py-16 text-center"><Icon name={icon} size={24} className="mb-1 text-fg-3" /><h2 className="text-title">{title}</h2>{text && <p className="text-fg-2">{text}</p>}{children && <div className="mt-2 flex flex-wrap justify-center gap-2">{children}</div>}</div>;
+/** With fill, it stands in for a whole page and sits in the middle of the panel. */
+export function Empty({ icon, title, text, children, fill }: { icon: IconName; title: string; text?: string; children?: ReactNode; fill?: boolean }) {
+  const body = <div className="mx-auto flex max-w-100 flex-col items-center gap-2 px-6 py-16 text-center"><Icon name={icon} size={24} className="mb-1 text-fg-3" /><h2 className="text-title">{title}</h2>{text && <p className="text-fg-2">{text}</p>}{children && <div className="mt-2 flex flex-wrap justify-center gap-2">{children}</div>}</div>;
+  return fill ? <div className="flex min-h-0 flex-1 items-center justify-center overflow-y-auto">{body}</div> : body;
 }
 export function Tag({ text, icon, tone = "gray" }: { text: string; icon?: IconName; tone?: "gray" | "red" | "amber" | "green" }) {
   return <span className={cx("inline-flex h-5.5 items-center gap-1.5 whitespace-nowrap rounded-chip px-2 text-meta font-medium", { gray: "bg-hover text-fg-2", red: "bg-red-soft text-red", amber: "bg-amber-soft text-amber", green: "bg-lime-soft text-sage" }[tone])}>{icon && <Icon name={icon} size={11} />}{text}</span>;
@@ -196,8 +198,9 @@ export function Tabs<T extends string>({ tabs, value, onChange }: { tabs: { id: 
     </nav>
   );
 }
-export function Scroll({ children, width = "max-w-[920px]" }: { children: ReactNode; width?: string }) {
-  return <div className="relative min-h-0 flex-1 overflow-y-auto"><div className={cx("p-gutter", width)}>{children}</div></div>;
+/** Content lines up with the page title. With center, an empty state sits in the middle of the panel instead. */
+export function Scroll({ children, width = "max-w-[920px]", center }: { children: ReactNode; width?: string; center?: boolean }) {
+  return <div className="relative min-h-0 flex-1 overflow-y-auto"><div className={center ? "grid min-h-full place-items-center p-gutter" : cx("p-gutter", width)}>{children}</div></div>;
 }
 export function Card({ title, note, children, action }: { title?: string; note?: ReactNode; children: ReactNode; action?: ReactNode }) {
   const id = useId();

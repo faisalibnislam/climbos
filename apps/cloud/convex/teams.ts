@@ -22,6 +22,23 @@ export async function createTeam(ctx: MutationCtx, owner: Id<"users">, name: str
   return team;
 }
 
+/** A team staff made for someone becomes theirs when they join it, and the staff member who made it leaves. */
+export async function giveTeam(ctx: MutationCtx, teamId: Id<"teams">, user: Id<"users">) {
+  const team = await ctx.db.get(teamId);
+  if (!team || team.owner === user) return;
+  await ctx.db.patch(team._id, { owner: user });
+  const old = await membership(ctx, team.owner, team._id);
+  if (old) await ctx.db.delete(old._id);
+  await note(ctx, "Took over the team made for them", { team: team._id, user });
+}
+
+/** The invitation email. Names come from people, so links and line breaks stay out of it. */
+export async function inviteMail(ctx: MutationCtx, email: string, from: string, teamName: string, owns: boolean) {
+  const plain = (s: string) => s.replace(/[\r\n]+/g, " ").replace(/(https?:\/\/|www\.)\S*/gi, "").replace(/\./g, " ");
+  const what = owns ? `${plain(from)} made the team “${plain(teamName)}” for you on climbOS. You’ll be its owner.` : `${plain(from)} invited you to join the team “${plain(teamName)}” on climbOS.`;
+  await send(ctx, email, owns ? "Your climbOS team is ready" : "You’re invited to a climbOS team", `${what}\n\nclimbOS is invite only, and this address has a place. Open ${SITE()}/sign-in and continue with Google, or choose “Set your password” if you’re new, using this email address.\n\nThe invitation ends in 14 days.`);
+}
+
 /** Off until climbOS staff turn it on for the team or for its owner. */
 export async function fixesAllowed(ctx: QueryCtx | MutationCtx, team: Doc<"teams">) {
   return Boolean(team.fixesAllowed || (await ctx.db.get(team.owner))?.fixesAllowed);
@@ -112,9 +129,7 @@ export const invite = internalMutation({
     const now = Date.now();
     await ctx.db.insert("invites", { team: team._id, email, role: args.role, invitedBy: user._id, createdAt: now, expiresAt: now + 14 * DAY });
     await note(ctx, `Invited ${email} as ${args.role}`, { team: team._id, user: user._id });
-    // Names come from people, so keep links and line breaks out of the message.
-    const plain = (s: string) => s.replace(/[\r\n]+/g, " ").replace(/(https?:\/\/|www\.)\S*/gi, "").replace(/\./g, " ");
-    await send(ctx, email, "You’re invited to a climbOS team", `${plain(user.name)} invited you to join the team “${plain(team.name)}” on climbOS.\n\nclimbOS is invite only, and this address has a place. Open ${SITE()}/sign-in and sign in. If you’re new, choose “Set your password” there first, using this email address.\n\nThe invitation ends in 14 days.`);
+    await inviteMail(ctx, email, user.name, team.name, false);
   },
 });
 export const cancelInvite = internalMutation({
@@ -136,6 +151,7 @@ export const answerInvite = internalMutation({
     const team = await ctx.db.get(i.team);
     if (!team || team.deletedAt) fail("not_found", "That team was deleted.");
     if (!(await membership(ctx, user._id, i.team))) await ctx.db.insert("members", { team: i.team, user: user._id, role: i.role, joinedAt: Date.now() });
+    if (i.role === "owner") await giveTeam(ctx, team._id, user._id);
     await ctx.db.patch(user._id, { lastTeam: i.team });
     await note(ctx, "Joined the team", { team: i.team, user: user._id });
     return i.team;

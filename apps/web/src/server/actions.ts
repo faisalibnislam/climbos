@@ -1,5 +1,6 @@
 // Everything a signed-in browser may ask for. The Mac app shows the same pages, so it asks in the same way. `direct` goes straight to the backend, which checks who is asking.
 // `custom` needs work here first: a cookie, a check, a picture or another service.
+import { decide, open as openChat, say } from "./assistant";
 import "server-only";
 import { createHmac } from "node:crypto";
 import { promises as dns } from "node:dns";
@@ -8,7 +9,7 @@ import type { Args, Result } from "@climbos/cloud/client";
 import { estimateTranslation, fixTask, fixTitle, hostOf, isComplete, withFaces, type Persona, type Run } from "@climbos/engine";
 import { z } from "zod";
 import { cloud, CloudError, env, site } from "./cloud";
-import { answerOf, translateAll, writePeople } from "./people";
+import { answerOf, describePeople, translateAll, writePeople } from "./people";
 import { textsOf } from "./report";
 import { deviceName, forget, ipOf, isMacApp, keep } from "./session";
 import { assemble, people, prepare, retest, startTest, type StartInput } from "./tests";
@@ -22,7 +23,7 @@ export const direct = [
   "folders.list", "folders.save", "folders.remove", "folders.sendReport", "schedules.list", "schedules.change", "schedules.remove", "topUp.set", "topUp.stop", "topUp.again",
   "problems.list", "problems.mark", "afterwards.questions", "afterwards.languages", "fixes.connect", "fixes.disconnect", "fixes.of",
   "signIns.list", "signIns.remove", "shares.create", "shares.remove", "shares.of", "keys.create", "keys.remove", "keys.list", "keys.client", "keys.approve", "keys.disconnect", "hooks.add", "hooks.remove", "hooks.list",
-  "models.get", "models.set", "models.account", "models.removeKey", "models.setMonthLimit", "admin.payFor", "models.setForTeam", "admin.overview", "admin.search", "admin.allowCustomKey", "admin.allowFixes", "admin.grant", "admin.suspend", "admin.resetSecond",
+  "models.get", "models.set", "models.account", "models.removeKey", "models.setMonthLimit", "admin.payFor", "models.setForTeam", "admin.overview", "admin.search", "admin.allowCustomKey", "admin.allowFixes", "admin.grant", "admin.suspend", "admin.resetSecond", "admin.invite", "admin.invites", "admin.teams", "admin.resendInvite", "admin.cancelInvite", "chats.list", "chats.remove",
 ] as const;
 export type Direct = (typeof direct)[number];
 
@@ -113,14 +114,27 @@ export const custom = {
   /** Hands a test to the Mac app, with the address it sends requests to Claude. From here on the test's lease is all it needs. */
   "runs.take": async (a: Ask, p: { team: Team; uuid: string }) => ({ test: await cloud("runs.take", { token: signedIn(a), team: p.team, uuid: String(p.uuid) }), gateway: env("RUNNER_URL") }),
 
+  /** climbOS's assistant: a message, a yes or no to what it proposes, or an old chat to read. */
+  "assistant.say": async (a: Ask, p: { team: Team; id: string | null; text: string; page: string }) => await say({ token: signedIn(a), team: p.team, signal: a.request.signal }, p.id ? String(p.id) : null, String(p.text ?? ""), String(p.page ?? "").slice(0, 300)),
+  "assistant.decide": async (a: Ask, p: { team: Team; id: string; yes: boolean; page: string }) => await decide({ token: signedIn(a), team: p.team, signal: a.request.signal }, String(p.id), p.yes === true, String(p.page ?? "").slice(0, 300)),
+  "assistant.open": async (a: Ask, p: { team: Team; id: string }) => await openChat({ token: signedIn(a), team: p.team, signal: a.request.signal }, String(p.id)),
+
   "people.write": async (a: Ask, p: { team: Team; audience: string; count: number }) => {
-    const token = signedIn(a), audience = z.string().trim().min(1).max(2000).parse(p.audience), count = z.number().int().min(1).max(25).parse(p.count);
+    const token = signedIn(a), audience = z.string().trim().min(1).max(2000).parse(p.audience), count = z.number().int().min(1).max(50).parse(p.count);
     const { use } = await cloud("teams.get", { token, team: p.team });
     return await writePeople(token, p.team, audience, count, use.people, a.request.signal);
   },
-  "people.save": async (a: Ask, p: { team: Team; id: string; name: string; people: Persona[] | null }) => {
+  /** A short description of a group, written by Claude from its people. */
+  "people.describe": async (a: Ask, p: { team: Team; people: Persona[] }) => {
+    const token = signedIn(a), list = people.parse(p.people) as Persona[];
+    if (!list.length) throw new CloudError("invalid", "Add visitors first, then Claude can describe them.");
+    const { use } = await cloud("teams.get", { token, team: p.team });
+    return await describePeople(token, p.team, list, use.people, a.request.signal);
+  },
+  "people.save": async (a: Ask, p: { team: Team; id: string; name: string; about?: string; people: Persona[] | null }) => {
     const list = p.people === null ? null : withFaces(people.parse(p.people) as Persona[]);
-    await cloud("runs.saveSet", { token: signedIn(a), team: p.team, id: p.id, name: p.name, people: list && JSON.stringify(list), count: list?.length ?? 0 });
+    const about = z.string().trim().max(200, "Keep the description to 200 characters.").optional().parse(p.about);
+    await cloud("runs.saveSet", { token: signedIn(a), team: p.team, id: p.id, name: p.name, ...(about === undefined ? {} : { about }), people: list && JSON.stringify(list), count: list?.length ?? 0 });
   },
 
   /** The team's own key, kept sealed. */

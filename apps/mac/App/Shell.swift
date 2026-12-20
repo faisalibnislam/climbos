@@ -16,6 +16,7 @@ final class Shell: NSObject {
     @ObservationIgnored private var session = Session()
     @ObservationIgnored private var watchers: [NSKeyValueObservation] = []
     @ObservationIgnored private var signIn: SignInWindow?
+    @ObservationIgnored private let google = GoogleSignIn()
     private static let home = Site.address.appending(path: "app")
 
     override init() {
@@ -185,6 +186,9 @@ extension Shell: WKNavigationDelegate {
         switch Site.place(url) {
         case .here: return .allow
         case .signIn: view.load(URLRequest(url: Site.address.appending(path: "sign-in")))
+        case .google:
+            let next = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "next" }?.value ?? "/app"
+            google.start(next: next, in: view.window) { [weak self] page in self?.view.load(URLRequest(url: page)) }
         case .browser: NSWorkspace.shared.open(url)
         case .nowhere: if url.scheme == "about" || url.scheme == "blob" { return .allow }
         }

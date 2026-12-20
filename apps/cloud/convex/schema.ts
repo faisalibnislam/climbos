@@ -123,6 +123,8 @@ export default defineSchema({
   members: defineTable({ team: v.id("teams"), user: v.id("users"), role, joinedAt: v.number() })
     .index("by_team", ["team"]).index("by_user", ["user"]).index("by_team_user", ["team", "user"]),
 
+  /** Conversations with the assistant: the messages and any action waiting for a yes, as JSON. */
+  chats: defineTable({ user: v.id("users"), team: v.id("teams"), title: v.string(), body: v.string(), updatedAt: v.number() }).index("by_user_team", ["user", "team", "updatedAt"]).index("by_team", ["team"]),
   invites: defineTable({ team: v.id("teams"), email: v.string(), role, invitedBy: v.id("users"), createdAt: v.number(), expiresAt: v.number() })
     .index("by_team", ["team"]).index("by_email", ["email"]),
 
@@ -238,7 +240,7 @@ export default defineSchema({
 
   /** Groups of visitors written for an audience, and changes to the built-in fifty. */
   visitorSets: defineTable({
-    team: v.id("teams"), setId: v.string(), name: v.string(), people: v.string(), count: v.number(), updatedAt: v.number(), deletedAt: v.optional(v.number()),
+    team: v.id("teams"), setId: v.string(), name: v.string(), /** Who they are, in at most 200 characters. */ about: v.optional(v.string()), people: v.string(), count: v.number(), updatedAt: v.number(), deletedAt: v.optional(v.number()),
   }).index("by_team", ["team", "updatedAt"]).index("by_team_set", ["team", "setId"]),
 
   /** One client or project: its tests, and who gets the reports by email. */

@@ -1,7 +1,7 @@
 // Writes visitors for an audience. The runner's gateway makes the call, so it is charged like any other.
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { Analyst, askVisitor, batches, ClaudeError, StreamReader, translate, type Asked, type Brain, type Run, type Visit } from "@climbos/engine";
+import { Analyst, askVisitor, batches, ClaudeError, StreamReader, translate, type Asked, type Brain, type Persona, type Run, type Visit } from "@climbos/engine";
 import { CloudError, env } from "./cloud";
 
 export function gateway(token: string, team: string): Brain {
@@ -47,6 +47,9 @@ export async function translateAll(token: string, team: string, model: string, t
   await plainly(async () => { await Promise.all(Array.from({ length: 4 }, async () => {
     for (let b = waiting.shift(); b; b = waiting.shift()) { Object.assign(done, await translate(gateway(token, team), model, b, language, signal)); last = last.then(() => keep({ ...done })); await last; }
   })); });
+}
+export async function describePeople(token: string, team: string, people: Persona[], model: string, signal: AbortSignal) {
+  return await plainly(async () => await new Analyst(gateway(token, team), model, signal).describe(people));
 }
 export async function writePeople(token: string, team: string, audience: string, count: number, model: string, signal: AbortSignal) {
   return await plainly(async () => {

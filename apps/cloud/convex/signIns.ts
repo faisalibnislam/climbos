@@ -54,4 +54,7 @@ export async function open(ctx: MutationCtx, run: Doc<"runs">): Promise<string |
 export async function forget(ctx: MutationCtx, team: Id<"teams">, user?: Id<"users">) {
   const rows = await ctx.db.query("signIns").withIndex("by_team_user", (q) => (user ? q.eq("team", team).eq("user", user) : q.eq("team", team))).take(user ? 100 : 1000);
   for (const r of rows) await ctx.db.delete(r._id);
+  // Chats with the assistant go too: they're about the team's tests.
+  const chats = user ? await ctx.db.query("chats").withIndex("by_user_team", (q) => q.eq("user", user).eq("team", team)).take(100) : await ctx.db.query("chats").withIndex("by_team", (q) => q.eq("team", team)).take(1000);
+  for (const c of chats) await ctx.db.delete(c._id);
 }

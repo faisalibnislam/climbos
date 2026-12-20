@@ -2,7 +2,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { cloud } from "@/server/cloud";
 import { googleOn } from "@/server/google";
-import { isMacApp, token } from "@/server/session";
+import { isMacApp, macTakesGoogle, token } from "@/server/session";
 import { SignIn } from "@/screens/sign-in";
 
 export const metadata = { title: "Sign in" };
@@ -23,7 +23,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ n
   const p = await searchParams, t = await token(), next = safe(p.next);
   const me = t ? await cloud("auth.me", { token: t }).catch(() => null) : null;
   if (me?.stage === "full") redirect(next);
-  const google = googleOn() && !isMacApp(await headers());
+  const h = await headers(), google = googleOn() && (!isMacApp(h) || macTakesGoogle(h));
   const problem = p.google && Object.hasOwn(GOOGLE, p.google) ? GOOGLE[p.google as keyof typeof GOOGLE] : null;
   return <SignIn next={next} isNew={p.new !== undefined} google={google} problem={problem} start={me ? { stage: me.stage as "setup" | "second", email: me.email, needsName: me.needsName! } : null} />;
 }

@@ -42,7 +42,7 @@ export function Folders() {
   return (
     <>
       <PageHeader title="Folders" subtitle="One for each client or project, with reports sent by email"><Button kind="primary" icon="plus" onClick={() => setMakes(true)}>New folder</Button></PageHeader>
-      <Scroll>{error ? <Notice text={error.message} /> : !data ? <Waiting text="Loading folders" /> : !data.length ? <Empty icon="folder" title="No folders yet" text="Keep each client’s tests together, and email them reports with your own branding."><Button kind="primary" onClick={() => setMakes(true)}>New folder</Button></Empty> : <div className="flex flex-col gap-6">{data.map((f) => <One key={f.id} f={f} />)}</div>}</Scroll>
+      <Scroll center={!error && data?.length === 0}>{error ? <Notice text={error.message} /> : !data ? <Waiting text="Loading folders" /> : !data.length ? <Empty icon="folder" title="No folders yet" text="Keep each client’s tests together, and email them reports with your own branding."><Button kind="primary" onClick={() => setMakes(true)}>New folder</Button></Empty> : <div className="flex flex-col gap-6">{data.map((f) => <One key={f.id} f={f} />)}</div>}</Scroll>
       {makes && <Name onClose={() => setMakes(false)} />}
     </>
   );

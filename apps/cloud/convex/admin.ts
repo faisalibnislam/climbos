@@ -1,9 +1,10 @@
 // climbOS staff only. Every function checks `staff`, and every change is written down.
 import { v } from "convex/values";
 import { internalMutation, internalQuery } from "./_generated/server";
-import { note, provedStaff, staff } from "./access";
+import { membership, note, provedStaff, staff } from "./access";
 import { post } from "./credits";
-import { DAY, fail, normEmail, randomToken, text } from "./lib";
+import { DAY, fail, isEmail, normEmail, randomToken, text } from "./lib";
+import { createTeam, inviteMail } from "./teams";
 import { DOLLAR } from "./money";
 import type { Doc } from "./_generated/dataModel";
 
@@ -109,5 +110,74 @@ export const resetSecond = internalMutation({
     await ctx.db.patch(args.user, { totp: undefined, totpStep: undefined, recovery: [] });
     for (const s of await ctx.db.query("sessions").withIndex("by_user", (q) => q.eq("user", args.user)).take(200)) await ctx.db.delete(s._id);
     await note(ctx, `${me.user.email} reset the authenticator app`, { user: args.user });
+  },
+});
+
+// Invitations from staff: to a team that exists, or to a new team the person will own.
+
+const INVITE_LIFE = 14 * DAY;
+export const invite = internalMutation({
+  args: { token: v.string(), email: v.string(), team: v.optional(v.id("teams")), role: v.optional(v.union(v.literal("admin"), v.literal("member"))), newTeam: v.optional(v.string()), dollars: v.optional(v.number()) },
+  handler: async (ctx, args) => {
+    const me = await provedStaff(ctx, args.token), email = normEmail(args.email);
+    if (!isEmail(email)) fail("invalid", "That isn’t an email address.");
+    if ((args.team ? 1 : 0) + (args.newTeam === undefined ? 0 : 1) !== 1) fail("invalid", "Choose a team, or name a new one.");
+    const dollars = args.dollars ?? 0;
+    if (!(dollars >= 0 && dollars <= 1000)) fail("invalid", "Use an amount up to $1,000.");
+    let team = args.team ? await ctx.db.get(args.team) : null;
+    if (args.team && (!team || team.deletedAt)) fail("not_found", "That team doesn’t exist.");
+    const existing = await ctx.db.query("users").withIndex("by_email", (q) => q.eq("email", email)).unique();
+    if (team && existing && (await membership(ctx, existing._id, team._id))) fail("invalid", "That person is in the team already.");
+    if (!team) team = (await ctx.db.get(await createTeam(ctx, me.user._id, text(args.newTeam ?? "", "The team’s name", 60))))!;
+    const role = args.team ? (args.role ?? "member") : "owner";
+    for (const i of (await ctx.db.query("invites").withIndex("by_email", (q) => q.eq("email", email)).take(50)).filter((i) => i.team === team._id)) await ctx.db.delete(i._id);
+    const now = Date.now();
+    await ctx.db.insert("invites", { team: team._id, email, role, invitedBy: me.user._id, createdAt: now, expiresAt: now + INVITE_LIFE });
+    if (dollars) await post(ctx, { team: team._id, ref: `grant:${randomToken(12)}`, kind: "grant", amount: Math.round(dollars * DOLLAR), note: `Starting credit for ${email}`, by: me.user._id });
+    await note(ctx, `climbOS staff (${me.user.email}) invited ${email} as ${role}${dollars ? ` with $${dollars} of credit` : ""}`, { team: team._id });
+    await inviteMail(ctx, email, "climbOS", team.name, role === "owner");
+    return team._id;
+  },
+});
+/** Every invitation still open, across all teams. */
+export const invites = internalQuery({
+  args: { token: v.string() },
+  handler: async (ctx, args) => {
+    await staff(ctx, args.token);
+    const rows = await ctx.db.query("invites").order("desc").take(300), now = Date.now(), out = [];
+    for (const i of rows) {
+      if (i.expiresAt < now) continue;
+      const team = await ctx.db.get(i.team), by = await ctx.db.get(i.invitedBy);
+      if (!team || team.deletedAt) continue;
+      out.push({ id: i._id, email: i.email, role: i.role, team: team.name, teamId: team._id, by: by?.email ?? "", createdAt: i.createdAt, expiresAt: i.expiresAt });
+    }
+    return out;
+  },
+});
+export const resendInvite = internalMutation({
+  args: { token: v.string(), id: v.id("invites") },
+  handler: async (ctx, args) => {
+    const me = await provedStaff(ctx, args.token), i = await ctx.db.get(args.id), team = i && (await ctx.db.get(i.team));
+    if (!i || !team || team.deletedAt) fail("not_found", "That invitation has ended.");
+    await ctx.db.patch(i._id, { expiresAt: Date.now() + INVITE_LIFE });
+    await inviteMail(ctx, i.email, i.role === "owner" ? "climbOS" : ((await ctx.db.get(i.invitedBy))?.name || "climbOS"), team.name, i.role === "owner");
+    await note(ctx, `climbOS staff (${me.user.email}) sent the invitation to ${i.email} again`, { team: team._id });
+  },
+});
+export const cancelInvite = internalMutation({
+  args: { token: v.string(), id: v.id("invites") },
+  handler: async (ctx, args) => {
+    const me = await provedStaff(ctx, args.token), i = await ctx.db.get(args.id);
+    if (!i) return;
+    await ctx.db.delete(i._id);
+    await note(ctx, `climbOS staff (${me.user.email}) cancelled the invitation to ${i.email}`, { team: i.team });
+  },
+});
+/** Every team, for choosing where an invitation goes. */
+export const teams = internalQuery({
+  args: { token: v.string() },
+  handler: async (ctx, args) => {
+    await staff(ctx, args.token);
+    return (await ctx.db.query("teams").order("desc").take(300)).filter((t) => !t.deletedAt).map((t) => ({ id: t._id, name: t.name }));
   },
 });

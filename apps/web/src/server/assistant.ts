@@ -1,0 +1,268 @@
+// climbOS's assistant. Haiku answers, on the team's credit like any other call.
+// It reads and makes small changes by itself. Anything that spends credit, sends, shares, deletes or invites
+// waits as a proposal the person approves with one click.
+import "server-only";
+import { randomUUID } from "node:crypto";
+import type { Args } from "@climbos/cloud/client";
+import { builtIn, estimate, replyText, withFaces, type Block, type Message, type Persona, type Schema } from "@climbos/engine";
+import { cloud, CloudError, site } from "./cloud";
+import { answerOf, describePeople, gateway, writePeople } from "./people";
+import { assemble, retest, startTest, summaryOf } from "./tests";
+
+type Team = Args<"web", "teams.get">["team"];
+const MODEL = "claude-haiku-5-5", TURNS = 10, CLIP = 12_000;
+
+type Tool = { name: string; description: string; input_schema: Schema };
+const tool = (name: string, description: string, properties: Record<string, Schema>, required: string[] = []): Tool =>
+  ({ name, description, input_schema: { type: "object", properties, required, additionalProperties: false } });
+const s = (description: string): Schema => ({ type: "string", description });
+const n = (description: string): Schema => ({ type: "integer", description });
+const oneOf = (values: string[], description: string): Schema => ({ type: "string", enum: values, description });
+
+/** What it may do without asking. */
+const FREE: Tool[] = [
+  tool("list_tests", "The team's newest tests: id, website, status, score out of 100, headline, folder.", { limit: n("How many, 1 to 30. Default 10.") }),
+  tool("get_test", "One test's result: findings, scores, what visitors did and said. Use for questions about a test.", { id: s("The test's id") }, ["id"]),
+  tool("list_groups", "The team's visitor groups: id, name, how many people, description.", {}),
+  tool("list_folders", "The team's folders (usually one per client): id and name.", {}),
+  tool("list_problems", "Problems found on a website, followed from test to test: open, fixed or back again.", { website: s("A website, such as example.com. Leave out for all.") }),
+  tool("get_team", "The team's credit balance, defaults for new tests and the person's role.", {}),
+  tool("open_page", "Opens a page of climbOS for the person, such as /app/tests/<id>, /app/visitors, /app/folders, /app/problems, /app/schedules or /app/settings.", { path: s("A path that starts with /app") }, ["path"]),
+  tool("create_folder", "Makes a folder.", { name: s("The folder's name, up to 80 characters") }, ["name"]),
+  tool("ask_user", "Asks the person one question, with 2 to 4 answers to click. Use it whenever something that matters is unclear, and before starting anything when the person hasn't said what they want. Don't ask what you already know or can look up.", {
+    question: s("One short question"), options: { type: "array", items: { type: "string" }, minItems: 2, maxItems: 4, description: "Short answers to click, the best first" },
+  }, ["question", "options"]),
+];
+/** What waits for a yes. Calling one shows the person a card; the result says whether they agreed. */
+const ASKS: Tool[] = [
+  tool("start_test", "Starts a test of a website. Costs credit. Ask first about anything unclear (which website, what visitors should do, which group, how many).", {
+    website: s("The address to test"), mode: oneOf(["blind", "motivation", "task"], "blind: visitors look around as they would; motivation: they arrive with a reason; task: they try to do something"),
+    task: s("For motivation or task: the reason or the task, in a sentence"), devices: oneOf(["mixed", "desktop", "phone"], "Default mixed"),
+    group_id: s("A visitor group's id from list_groups. Default: Everyday people"), visitors: n("How many visitors, 1 to 50. Default: the team's"),
+    quick: { type: "boolean", description: "A quick check: three visitors and a one-page answer, a few dollars at most" },
+    folder_id: s("A folder's id"), compare_with: s("A second website for the same visitors"), compare_kind: oneOf(["competitor", "versions"], "What the second website is to the first"),
+    spend_limit_usd: { type: "number", description: "The most it may spend, in dollars. Default: the team's" },
+  }, ["website", "mode"]),
+  tool("control_test", "Pauses, resumes, finishes early (report from the visits so far) or cancels a running test.", { id: s("The test's id"), command: oneOf(["pause", "resume", "finish", "cancel"], "What to do") }, ["id", "command"]),
+  tool("write_visitors", "Has Claude write new visitors for an audience, into a new group or added to an existing one. Costs a little credit.", {
+    audience: s("Who they are, in a sentence or two"), count: n("1 to 50"), group_id: s("Add them to this group. Leave out to make a new group"), new_group_name: s("The new group's name"),
+  }, ["audience", "count"]),
+  tool("ask_visitor", "Asks one visitor of a finished test a question about their visit. Costs a little credit.", { test_id: s("The test's id"), visitor: s("The visitor's name"), question: s("The question") }, ["test_id", "visitor", "question"]),
+  tool("retest_problem", "Looks for one problem again with the visitors who hit it. Costs credit.", { test_id: s("The test's id"), finding_id: s("The finding's id from get_test") }, ["test_id", "finding_id"]),
+  tool("share_test", "Makes a public link to a test's report that anyone with it can open.", { id: s("The test's id") }, ["id"]),
+  tool("delete_test", "Deletes a test and its report for the whole team. It can't be undone.", { id: s("The test's id") }, ["id"]),
+  tool("invite_teammate", "Emails someone an invitation to join this team.", { email: s("Their email address"), role: oneOf(["member", "admin"], "Default member") }, ["email"]),
+];
+const TOOLS = [...FREE, ...ASKS], gated = new Set(ASKS.map((t) => t.name));
+
+const SYSTEM = `You are climbOS's assistant, inside the climbOS web app. climbOS tests websites with simulated visitors: Claude plays people from a visitor group who visit the site, and a report grades it out of 100, lists problems with fixes, and quotes what visitors thought.
+
+What you know:
+- A test has a website, a mode (blind: look around; motivation: arrive with a reason; task: try to do something), devices (mixed, desktop or phone), a visitor group and a number of visitors (up to 50), and a spending limit. A quick check uses three visitors and gives a one-page answer.
+- A test can compare two websites with the same visitors: a competitor, or two versions of the same site.
+- Visitor groups: Everyday people (50 from around the world), Everyday people 2, twelve groups of Americans, and any the team writes. Visitors may fill in forms but never submit, pay, sign up or change an account.
+- Credit pays for tests, at Claude's price plus 50%. Folders keep a client's tests together; schedules repeat a test weekly, monthly or after an update; problems are followed from test to test.
+- Simulated visitors don't predict sales. Say so if someone treats a score as a forecast.
+
+How you work:
+- Do what the person asks with the tools. Look things up before asking about them.
+- When something that matters is unclear (which website, what visitors should do, which group, how many, which test), use ask_user with short answers to click. Ask one thing at a time. When the request is clear, don't ask: act.
+- Tools that spend credit, send, share, delete or invite show the person a card to approve. Call them with sensible choices filled in; never say something is done until the tool result says so. If they decline, ask what they'd like instead.
+- After starting a test, say it's running and that the page is open.
+- Answer in a few short sentences, in plain words, in the person's language. Write "climbOS". Never show ids unless asked; name tests by website and date. Don't invent facts about a test; read it first.`;
+
+export type Pending = { kind: "ask"; id: string; question: string; options: string[] } | { kind: "approve"; id: string; name: string; input: Record<string, unknown>; summary: string };
+type Body = { messages: Message[]; pending: Pending | null; /** Results already gathered for the same turn as the pending tool. */ results: Block[] };
+export type View = { role: "user" | "assistant"; text: string; did: string[] };
+export type Shown = { kind: "ask"; id: string; question: string; options: string[] } | { kind: "approve"; id: string; name: string; summary: string };
+export type Said = { id: string; title: string; view: View[]; pending: Shown | null; go: string | null };
+type Who = { token: string; team: Team; signal: AbortSignal };
+
+const clip = (v: unknown) => { const t = JSON.stringify(v ?? null); return t.length > CLIP ? `${t.slice(0, CLIP)}… (cut short)` : t; };
+const money = (d: number) => `$${d < 10 ? d.toFixed(2) : Math.round(d)}`;
+const str = (v: unknown, most = 2000) => (typeof v === "string" ? v.trim().slice(0, most) : "");
+const int = (v: unknown, lo: number, hi: number) => (typeof v === "number" && Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : undefined);
+
+async function groups(w: Who) {
+  const saved = await cloud("runs.sets", { token: w.token, team: w.team });
+  const own = builtIn.map((b) => { const x = saved.find((y) => y.id === b.id); return { id: b.id, name: x?.name || b.name, about: x?.about || b.about, count: x?.count ?? b.people.length, people: x ? (JSON.parse(x.people) as Persona[]) : b.people }; });
+  return [...own, ...saved.filter((x) => !builtIn.some((b) => b.id === x.id)).map((x) => ({ id: x.id, name: x.name, about: x.about, count: x.count, people: JSON.parse(x.people) as Persona[] }))];
+}
+
+/** What the card says, so the person knows exactly what they approve. */
+async function summary(w: Who, name: string, i: Record<string, unknown>) {
+  switch (name) {
+    case "start_test": {
+      const team = await cloud("teams.get", { token: w.token, team: w.team }), all = await groups(w), g = all.find((x) => x.id === i.group_id) ?? all[0]!;
+      const count = i.quick ? 3 : int(i.visitors, 1, 50) ?? team.defaults.visitorCount, limit = typeof i.spend_limit_usd === "number" ? i.spend_limit_usd : team.defaults.spendLimit / 1e6;
+      const how = { blind: "looking around", motivation: `arriving with a reason: ${str(i.task, 200)}`, task: `trying to ${str(i.task, 200)}` }[String(i.mode)] ?? "looking around";
+      const cost = estimate(team.use, count) * 1.5 * (i.compare_with ? 2 : 1);
+      return `Test ${str(i.website, 200)}${i.compare_with ? ` against ${str(i.compare_with, 200)}` : ""}${i.quick ? " as a quick check" : ""}: ${count} visitor${count === 1 ? "" : "s"} from “${g.name}”, ${i.devices === "phone" ? "on phones" : i.devices === "desktop" ? "on computers" : "on phones and computers"}, ${how}. About ${money(cost)} of credit; it stops at ${money(limit)}.`;
+    }
+    case "control_test": return `${({ pause: "Pause", resume: "Resume", finish: "Finish early, with a report from the visits so far,", cancel: "Cancel" } as Record<string, string>)[String(i.command)] ?? "Change"} the test ${await testName(w, String(i.id))}.`;
+    case "write_visitors": {
+      const g = i.group_id ? (await groups(w)).find((x) => x.id === i.group_id) : null;
+      return `Write ${int(i.count, 1, 50) ?? 10} visitors who are ${str(i.audience, 300)}, ${g ? `and add them to “${g.name}”` : `into a new group “${str(i.new_group_name, 60) || "New group"}”`}. A few cents of credit.`;
+    }
+    case "ask_visitor": return `Ask ${str(i.visitor, 80)} from the test ${await testName(w, String(i.test_id))}: “${str(i.question, 500)}” A cent or two of credit.`;
+    case "retest_problem": return `Look for one problem again on ${await testName(w, String(i.test_id))}, with the visitors who hit it. Costs credit, like a small test.`;
+    case "share_test": return `Make a public link to the report of ${await testName(w, String(i.id))}. Anyone with the link can open it.`;
+    case "delete_test": return `Delete the test ${await testName(w, String(i.id))} and its report, for the whole team. This can’t be undone.`;
+    case "invite_teammate": return `Email ${str(i.email, 200)} an invitation to join this team as ${i.role === "admin" ? "an admin" : "a member"}.`;
+    default: return name;
+  }
+}
+async function testName(w: Who, id: string) {
+  const r = await cloud("runs.get", { token: w.token, team: w.team, uuid: id }).catch(() => null);
+  return r ? `of ${r.host} from ${new Date(r.date).toLocaleDateString("en-US", { month: "short", day: "numeric" })}` : id;
+}
+
+/** Runs a tool. `go` is a page to open afterwards. */
+async function run(w: Who, name: string, i: Record<string, unknown>): Promise<{ result: unknown; go?: string }> {
+  const { token, team } = w, at = { token, team };
+  switch (name) {
+    case "list_tests": return { result: (await cloud("runs.list", { ...at, limit: int(i.limit, 1, 30) ?? 10 })).map((r) => ({ id: r.uuid, website: r.host, status: r.status, score: r.score === null ? null : Math.round(r.score), headline: r.headline, date: new Date(r.date).toISOString().slice(0, 10), folder: r.folder, visitors: r.visitors, kind: r.kind })) };
+    case "get_test": { const r = await cloud("runs.get", { ...at, uuid: String(i.id) }); return { result: { id: r.uuid, website: r.host, status: r.status, page: `/app/tests/${r.uuid}`, ...summaryOf(assemble(r)) } }; }
+    case "list_groups": return { result: (await groups(w)).map((g) => ({ id: g.id, name: g.name, people: g.count, about: g.about })) };
+    case "list_folders": return { result: (await cloud("folders.list", at)).map((f) => ({ id: f.id, name: f.name })) };
+    case "list_problems": return { result: (await cloud("problems.list", { ...at, host: str(i.website, 200).toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/.*$/, "") || undefined })).slice(0, 60).map((p) => ({ id: p.key, website: p.host, title: p.title, severity: p.severity, state: p.state, fix: p.fix, last_seen: new Date(p.last).toISOString().slice(0, 10) })) };
+    case "get_team": {
+      const [t, b] = await Promise.all([cloud("teams.get", at), cloud("credits.balance", at)]);
+      return { result: { team: t.name, your_role: t.role, credit_usd: b.balance / 1e6, default_visitors: t.defaults.visitorCount, default_spend_limit_usd: t.defaults.spendLimit / 1e6 } };
+    }
+    case "open_page": { const path = str(i.path, 300); if (!/^\/app(\/[\w\-./?=&%]*)?$/.test(path)) throw new CloudError("invalid", "Only climbOS's own pages can be opened."); return { result: "Opened.", go: path }; }
+    case "create_folder": { const id = await cloud("folders.save", { ...at, name: str(i.name, 80) }); return { result: { id, name: str(i.name, 80) } }; }
+    case "start_test": {
+      const start = await cloud("teams.get", at);
+      const r = await startTest({ token, team, source: "web", place: "cloud" }, {
+        url: str(i.website), mode: (["blind", "motivation", "task"].includes(String(i.mode)) ? i.mode : "blind") as "blind", task: str(i.task, 1000), devices: (["mixed", "desktop", "phone"].includes(String(i.devices)) ? i.devices : "mixed") as "mixed",
+        set: str(i.group_id, 64) || undefined, count: i.quick ? undefined : int(i.visitors, 1, 50), quick: i.quick === true, folder: str(i.folder_id, 64) || undefined,
+        spendLimit: typeof i.spend_limit_usd === "number" ? Math.min(500, Math.max(0.1, i.spend_limit_usd)) : undefined,
+        other: i.compare_with ? { url: str(i.compare_with), relation: i.compare_kind === "versions" ? "versions" : "competitor" } : undefined,
+      }, start);
+      return { result: { id: r.uuid, website: r.host, status: r.status, page: `/app/tests/${r.uuid}` }, go: `/app/tests/${r.uuid}` };
+    }
+    case "control_test": { const r = await cloud("runs.control", { ...at, uuid: String(i.id), command: String(i.command) as "pause" }); return { result: { id: r.uuid, status: r.status } }; }
+    case "write_visitors": {
+      const { use } = await cloud("teams.get", at), count = int(i.count, 1, 50) ?? 10, all = await groups(w), into = i.group_id ? all.find((g) => g.id === i.group_id) : undefined;
+      if (i.group_id && !into) throw new CloudError("not_found", "That group doesn’t exist.");
+      if (into && into.count + count > 50) throw new CloudError("invalid", `“${into.name}” has room for ${50 - into.count} more. A group holds 50.`);
+      const fresh = await writePeople(token, team, str(i.audience), count, use.people, w.signal), people = withFaces([...(into?.people ?? []), ...fresh]);
+      const id = into?.id ?? randomUUID(), name = into?.name ?? (str(i.new_group_name, 60) || "New group");
+      const about = into ? undefined : await describePeople(token, team, people, use.people, w.signal).catch(() => undefined);
+      await cloud("runs.saveSet", { ...at, id, name, ...(about ? { about } : {}), people: JSON.stringify(people), count: people.length });
+      return { result: { group_id: id, name, people: people.length, added: fresh.map((p) => `${p.name}, ${p.age}, ${p.occupation}`) }, go: `/app/visitors?set=${id}` };
+    }
+    case "ask_visitor": {
+      const which = { ...at, uuid: String(i.test_id) }, [stored, before, { use }] = await Promise.all([cloud("runs.get", which), cloud("afterwards.questions", which), cloud("teams.get", at)]);
+      const r = assemble(stored), who = str(i.visitor, 80).toLowerCase(), visit = r.visits.find((v) => v.persona.name.toLowerCase() === who || v.persona.name.toLowerCase().startsWith(who));
+      if (!visit) throw new CloudError("not_found", "No visitor of that test has that name.");
+      const question = str(i.question, 500), answer = await answerOf(token, team, use.questions, r, visit, before.filter((q) => q.visit === visit.id), question, w.signal);
+      await cloud("afterwards.answered", { ...which, visit: visit.id, question, answer });
+      return { result: { visitor: visit.persona.name, answer } };
+    }
+    case "retest_problem": { const r = await retest({ token, team, source: "web" }, String(i.test_id), String(i.finding_id)); return { result: { id: r.uuid, status: r.status }, go: `/app/tests/${r.uuid}` }; }
+    case "share_test": { const x = await cloud("shares.create", { ...at, uuid: String(i.id) }); return { result: { link: x.host ? `https://${x.host}/${x.share}` : `${site()}/r/${x.share}` } }; }
+    case "delete_test": { await cloud("runs.remove", { ...at, uuid: String(i.id) }); return { result: "Deleted." }; }
+    case "invite_teammate": { await cloud("teams.invite", { ...at, email: str(i.email, 200), role: i.role === "admin" ? "admin" : "member" }); return { result: "Invitation sent." }; }
+    default: throw new CloudError("invalid", `There is no tool called ${name}.`);
+  }
+}
+
+/** Plays Claude's turns until it answers, asks or proposes something. */
+async function turns(w: Who, body: Body, page: string): Promise<string | null> {
+  let go: string | null = null;
+  const brain = gateway(w.token, w.team as string), system: Block[] = [{ type: "text", text: SYSTEM }, { type: "text", text: `The person is on ${page || "/app"}${/^\/app\/tests\/[\w-]+/.test(page) ? ` (that test's id is ${page.split("/")[3]!.split("?")[0]})` : ""}. Today is ${new Date().toISOString().slice(0, 10)}.` }];
+  for (let k = 0; k < TURNS; k++) {
+    const reply = await brain.send({ model: MODEL, system, messages: body.messages, tools: TOOLS as unknown as Schema[], schema: null, effort: "low", maxTokens: 2048 }, w.signal);
+    body.messages.push({ role: "assistant", content: reply.content as never });
+    const uses = reply.content.filter((b) => b.type === "tool_use");
+    if (!uses.length) return go;
+    const results: Block[] = [];
+    for (const u of uses) {
+      const id = String(u.id), name = String(u.name), input = (u.input ?? {}) as Record<string, unknown>;
+      if (body.pending) { results.push({ type: "tool_result", tool_use_id: id, content: "Not done: one question or proposal at a time. Wait for the answer." }); continue; }
+      if (name === "ask_user") { body.pending = { kind: "ask", id, question: str(input.question, 300), options: (Array.isArray(input.options) ? input.options : []).map((o) => str(o, 80)).filter(Boolean).slice(0, 4) }; continue; }
+      if (gated.has(name)) {
+        try { body.pending = { kind: "approve", id, name, input, summary: await summary(w, name, input) }; }
+        catch (e) { results.push({ type: "tool_result", tool_use_id: id, content: e instanceof Error ? e.message : "That didn’t work.", is_error: true }); }
+        continue;
+      }
+      try { const r = await run(w, name, input); if (r.go) go = r.go; results.push({ type: "tool_result", tool_use_id: id, content: clip(r.result) }); }
+      catch (e) { results.push({ type: "tool_result", tool_use_id: id, content: e instanceof Error ? e.message : "That didn’t work.", is_error: true }); }
+    }
+    if (body.pending) { body.results = results; return go; }
+    body.messages.push({ role: "user", content: results as never });
+  }
+  return go;
+}
+
+const DID: Record<string, string> = {
+  list_tests: "Looked at your tests", get_test: "Read a test", list_groups: "Looked at visitor groups", list_folders: "Looked at folders", list_problems: "Looked at problems", get_team: "Checked the team",
+  open_page: "Opened a page", create_folder: "Made a folder", start_test: "Started a test", control_test: "Changed a test", write_visitors: "Wrote visitors", ask_visitor: "Asked a visitor",
+  retest_problem: "Started a retest", share_test: "Made a share link", delete_test: "Deleted a test", invite_teammate: "Sent an invitation",
+};
+/** The conversation as the person sees it: their words, the answers, and one line for each thing done. */
+function viewOf(body: Body): View[] {
+  const out: View[] = [];
+  for (const m of body.messages) {
+    const blocks = typeof m.content === "string" ? [{ type: "text", text: m.content }] : (m.content as Block[]);
+    if (m.role === "user") { const text = blocks.filter((b) => b.type === "text").map((b) => String(b.text)).join("\n"); if (text) out.push({ role: "user", text, did: [] }); continue; }
+    const text = replyText({ content: blocks } as never), did = blocks.filter((b) => b.type === "tool_use" && b.name !== "ask_user" && !(body.pending?.id === b.id)).map((b) => DID[String(b.name)] ?? String(b.name));
+    const last = out.at(-1);
+    if (last?.role === "assistant") { last.text = [last.text, text].filter(Boolean).join("\n\n"); last.did.push(...did); } else out.push({ role: "assistant", text, did });
+  }
+  // A thing done counts only if it worked; failed calls come back as errors and Claude says so in words.
+  return out.filter((v) => v.text || v.did.length);
+}
+/** Something the person wrote, not only tool results. A chat always starts at one. */
+const written = (m: Message) => m.role === "user" && (typeof m.content === "string" || ((m.content as Block[]).some((b) => b.type === "text") && !(m.content as Block[]).some((b) => b.type === "tool_result")));
+/** Old turns go first when a chat grows long. */
+function trim(m: Message[]) {
+  while ((m.length > 80 || JSON.stringify(m).length > 400_000) && m.length > 2) { m.shift(); while (m.length > 1 && !written(m[0]!)) m.shift(); }
+}
+const said = (id: string, title: string, body: Body, go: string | null): Said => {
+  const p = body.pending;
+  return { id, title, view: viewOf(body), go, pending: p && (p.kind === "ask" ? p : { kind: "approve", id: p.id, name: p.name, summary: p.summary }) };
+};
+
+async function load(w: Who, id: string | null): Promise<{ id: string | null; title: string; body: Body }> {
+  if (!id) return { id: null, title: "", body: { messages: [], pending: null, results: [] } };
+  const c = await cloud("chats.get", { token: w.token, team: w.team, id });
+  return { id: c.id, title: c.title, body: JSON.parse(c.body) as Body };
+}
+async function keep(w: Who, chat: { id: string | null; title: string; body: Body }) {
+  trim(chat.body.messages);
+  return await cloud("chats.save", { token: w.token, team: w.team, ...(chat.id ? { id: chat.id } : {}), title: chat.title, body: JSON.stringify(chat.body) });
+}
+
+/** The person wrote something. If a question or proposal was waiting, this is their answer to it. */
+export async function say(w: Who, id: string | null, text: string, page: string): Promise<Said> {
+  const words = text.trim().slice(0, 4000);
+  if (!words) throw new CloudError("invalid", "Write something first.");
+  const chat = await load(w, id), p = chat.body.pending;
+  if (!chat.title) chat.title = words.slice(0, 60);
+  if (p) {
+    const answer: Block = p.kind === "ask" ? { type: "tool_result", tool_use_id: p.id, content: words } : { type: "tool_result", tool_use_id: p.id, content: "Not done: they wrote instead of approving." };
+    chat.body.messages.push({ role: "user", content: [...chat.body.results, answer, ...(p.kind === "approve" ? [{ type: "text", text: words }] : [])] as never });
+    chat.body.pending = null; chat.body.results = [];
+  } else chat.body.messages.push({ role: "user", content: [{ type: "text", text: words }] as never });
+  const go = await turns(w, chat.body, page).catch(async (e: unknown) => { await keep(w, chat).catch(() => {}); throw e; });
+  return said(await keep(w, chat), chat.title, chat.body, go);
+}
+/** Yes or no to the waiting proposal. */
+export async function decide(w: Who, id: string, yes: boolean, page: string): Promise<Said> {
+  const chat = await load(w, id), p = chat.body.pending;
+  if (!p || p.kind !== "approve") throw new CloudError("invalid", "Nothing is waiting for a yes.");
+  let go: string | null = null, answer: Block;
+  if (!yes) answer = { type: "tool_result", tool_use_id: p.id, content: "They said no. It wasn’t done." };
+  else {
+    try { const r = await run(w, p.name, p.input); go = r.go ?? null; answer = { type: "tool_result", tool_use_id: p.id, content: clip(r.result) }; }
+    catch (e) { answer = { type: "tool_result", tool_use_id: p.id, content: e instanceof Error ? e.message : "That didn’t work.", is_error: true }; }
+  }
+  chat.body.messages.push({ role: "user", content: [...chat.body.results, answer] as never });
+  chat.body.pending = null; chat.body.results = [];
+  const later = await turns(w, chat.body, page).catch(async (e: unknown) => { await keep(w, chat).catch(() => {}); throw e; });
+  return said(await keep(w, chat), chat.title, chat.body, later ?? go);
+}
+export async function open(w: Who, id: string): Promise<Said> { const chat = await load(w, id); return said(chat.id!, chat.title, chat.body, null); }

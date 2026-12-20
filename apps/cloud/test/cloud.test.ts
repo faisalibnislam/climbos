@@ -232,6 +232,29 @@ describe("teams", () => {
     expect(await code(t.mutation(i.teams.remove, { token: a.token, team: a.team, user: bob.id }))).toBe("forbidden");
     expect(await code(t.mutation(i.auth.deleteAccount, { token: b.token }))).toBe("owns_team");
   });
+  test("staff invite someone to a team made for them, with credit, and it becomes theirs", async () => {
+    const t = start();
+    const a = await join(t, "ann@example.com"), boss = await join(t, "boss@climbos.test", "Boss");
+    expect(await code(t.mutation(i.admin.invite, { token: a.token, email: "new@example.com", newTeam: "New Co" }))).toBe("not_found");
+    expect(await code(t.mutation(i.admin.invite, { token: boss.token, email: "new@example.com" }))).toBe("invalid");
+    const team = await t.mutation(i.admin.invite, { token: boss.token, email: "New@Example.com", newTeam: "New Co", dollars: 25 });
+    await t.mutation(i.admin.invite, { token: boss.token, email: "sam@example.com", team: a.team, role: "admin" });
+    const open = await t.query(i.admin.invites, { token: boss.token });
+    expect(open.map((o) => [o.email, o.role, o.team]).sort()).toEqual([["new@example.com", "owner", "New Co"], ["sam@example.com", "admin", "Ann’s team"]]);
+    await t.mutation(i.admin.resendInvite, { token: boss.token, id: open.find((o) => o.email === "sam@example.com")!.id });
+    await t.mutation(i.admin.cancelInvite, { token: boss.token, id: open.find((o) => o.email === "sam@example.com")!.id });
+    expect((await t.query(i.admin.invites, { token: boss.token })).map((o) => o.email)).toEqual(["new@example.com"]);
+    // The invited address may sign up, and accepting hands the team over.
+    const r = await choose(t, "new@example.com");
+    if (!r.ok) throw new Error(r.message);
+    await finish(t, r.token, "Nia Cole");
+    const got = await t.query(i.teams.get, { token: r.token, team });
+    expect(got.people.map((p) => [p.email, p.role])).toEqual([["new@example.com", "owner"]]);
+    expect(await code(t.query(i.teams.get, { token: boss.token, team }))).not.toBe("ok");
+    const balance = await t.run(async (c) => (await c.db.get(team))!.balance);
+    expect(balance).toBe(25 * DOLLAR);
+  });
+
   test("a custom key needs climbOS staff's permission", async () => {
     const t = start();
     const a = await join(t, "ann@example.com"), boss = await join(t, "boss@climbos.test", "Boss");

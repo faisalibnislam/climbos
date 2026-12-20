@@ -14,7 +14,7 @@ enum Site {
     static func isSafe(_ url: URL) -> Bool { url.scheme == "https" ? url.host() != nil : url.scheme == "http" && ["localhost", "127.0.0.1"].contains(url.host()) }
     static func isSame(_ a: URL, _ b: URL) -> Bool { a.scheme == b.scheme && a.host() == b.host() && a.port == b.port }
 
-    enum Place { case here, signIn, browser, nowhere }
+    enum Place { case here, signIn, google, browser, nowhere }
     /// Where a page opens: the app's own pages in the window, everything else in the person's browser.
     static func place(_ url: URL, base: URL = address) -> Place {
         guard isSame(url, base) else { return ["http", "https", "mailto"].contains(url.scheme) ? .browser : .nowhere }
@@ -22,6 +22,7 @@ enum Site {
         switch first {
         case nil: return .signIn  // signing out leads to the front page, which isn't part of the app
         case "app", "sign-in", "api": return .here
+        case "auth": return url.path() == "/auth/google" ? .google : .here
         default: return .browser
         }
     }

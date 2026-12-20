@@ -12,6 +12,7 @@ import type * as access from "../access.js";
 import type * as admin from "../admin.js";
 import type * as afterwards from "../afterwards.js";
 import type * as auth from "../auth.js";
+import type * as chats from "../chats.js";
 import type * as credits from "../credits.js";
 import type * as crons from "../crons.js";
 import type * as fixes from "../fixes.js";
@@ -44,6 +45,7 @@ declare const fullApi: ApiFromModules<{
   admin: typeof admin;
   afterwards: typeof afterwards;
   auth: typeof auth;
+  chats: typeof chats;
   credits: typeof credits;
   crons: typeof crons;
   fixes: typeof fixes;

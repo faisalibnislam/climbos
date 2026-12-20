@@ -369,21 +369,23 @@ export const sets = internalQuery({
   handler: async (ctx, args) => {
     const { team } = await caller(ctx, args.token, args.team, "runs:read");
     const rows = await ctx.db.query("visitorSets").withIndex("by_team", (q) => q.eq("team", team._id)).take(300);
-    return rows.filter((s) => !s.deletedAt).map((s) => ({ id: s.setId, name: s.name, people: s.people, count: s.count, updatedAt: s.updatedAt }));
+    return rows.filter((s) => !s.deletedAt).map((s) => ({ id: s.setId, name: s.name, about: s.about ?? "", people: s.people, count: s.count, updatedAt: s.updatedAt }));
   },
 });
 export const saveSet = internalMutation({
-  args: { token: v.string(), team: v.id("teams"), id: v.string(), name: v.string(), people: v.union(v.string(), v.null()), count: v.number() },
+  args: { token: v.string(), team: v.id("teams"), id: v.string(), name: v.string(), about: v.optional(v.string()), people: v.union(v.string(), v.null()), count: v.number() },
   handler: async (ctx, args) => {
     const { team } = await member(ctx, args.token, args.team);
     if (!/^[\w-]{1,64}$/.test(args.id) || (args.people?.length ?? 0) > BODY) fail("invalid", "Those visitors can’t be read.");
     const old = await ctx.db.query("visitorSets").withIndex("by_team_set", (q) => q.eq("team", team._id).eq("setId", args.id)).unique();
     const now = Date.now();
-    const row = { name: text(args.name, "The name", 80), people: args.people ?? "[]", count: args.count, updatedAt: now, deletedAt: args.people === null ? now : undefined };
+    if (args.about !== undefined && args.about.length > 200) fail("invalid", "Keep the description to 200 characters.");
+    // A deleted or restored group forgets its description too.
+    const row = { name: text(args.name, "The name", 80), about: args.people === null ? undefined : (args.about?.trim() ?? (old?.deletedAt ? undefined : old?.about)), people: args.people ?? "[]", count: args.count, updatedAt: now, deletedAt: args.people === null ? now : undefined };
     if (old) return void (await ctx.db.patch(old._id, row));
     if (args.people === null) return;
     const all = await ctx.db.query("visitorSets").withIndex("by_team", (q) => q.eq("team", team._id)).take(300);
-    if (all.filter((s) => !s.deletedAt).length >= 100) fail("invalid", "A team can keep 100 visitor sets. Delete one first.");
+    if (all.filter((s) => !s.deletedAt).length >= 100) fail("invalid", "A team can keep 100 visitor groups. Delete one first.");
     await ctx.db.insert("visitorSets", { team: team._id, setId: args.id, ...row });
   },
 });

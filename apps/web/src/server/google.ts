@@ -1,7 +1,7 @@
 // Sign-in with Google, in place of the password. Google only proves the address; the backend still decides who may enter,
 // and the authenticator code still follows. The secret never leaves this server.
 import "server-only";
-import { createHash, randomBytes } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { site } from "./cloud";
 
 const AUTH = "https://accounts.google.com/o/oauth2/v2/auth", TOKEN = "https://oauth2.googleapis.com/token";
@@ -16,21 +16,26 @@ const b64url = (b: Buffer) => b.toString("base64url");
 /** Only paths on this site, as on the sign-in page. */
 export const safeNext = (next: unknown) => (typeof next === "string" && /^\/(app|connect)([/?]|$)/.test(next) ? next : "/app");
 
-export function begin(next: string) {
+/** The Mac app's own address, where its system sign-in window returns. */
+export const MAC_RETURN = "climbos://google";
+/** A PKCE-style challenge from the Mac app: the ticket works only with the verifier it keeps. */
+export const macChallenge = (c: unknown) => (typeof c === "string" && /^[\w-]{43}$/.test(c) ? c : null);
+
+export function begin(next: string, mac: string | null = null) {
   const state = b64url(randomBytes(24)), verifier = b64url(randomBytes(48));
   const url = new URL(AUTH);
   url.search = new URLSearchParams({
     client_id: process.env.GOOGLE_CLIENT_ID!, redirect_uri: redirectUri(), response_type: "code", scope: "openid email",
     state, code_challenge: b64url(createHash("sha256").update(verifier).digest()), code_challenge_method: "S256", prompt: "select_account",
   }).toString();
-  return { url: url.toString(), cookie: JSON.stringify({ state, verifier, next: safeNext(next) }) };
+  return { url: url.toString(), cookie: JSON.stringify({ state, verifier, next: safeNext(next), ...(mac ? { mac } : {}) }) };
 }
 
-type Kept = { state: string; verifier: string; next: string };
+type Kept = { state: string; verifier: string; next: string; /** The Mac app's challenge, when the sign-in is for the app. */ mac: string | null };
 export function kept(raw: string | undefined): Kept | null {
   try {
     const k = JSON.parse(raw ?? "") as Partial<Kept>;
-    return typeof k.state === "string" && typeof k.verifier === "string" ? { state: k.state, verifier: k.verifier, next: safeNext(k.next) } : null;
+    return typeof k.state === "string" && typeof k.verifier === "string" ? { state: k.state, verifier: k.verifier, next: safeNext(k.next), mac: macChallenge(k.mac) } : null;
   } catch { return null; }
 }
 
@@ -49,5 +54,24 @@ export async function addressFor(code: string, verifier: string): Promise<string
     const fromGoogle = c.iss === "https://accounts.google.com" || c.iss === "accounts.google.com";
     if (!fromGoogle || c.aud !== process.env.GOOGLE_CLIENT_ID || !c.exp || c.exp * 1000 < Date.now() || c.email_verified !== true || typeof c.email !== "string") return null;
     return c.email;
+  } catch { return null; }
+}
+
+// The Mac app can't use the browser's cookie, so the session travels to it once, sealed, for two minutes, and opens only with the app's verifier.
+const ticketKey = () => createHash("sha256").update(`google ticket ${process.env.WEB_SECRET ?? ""}`).digest();
+export function ticket(token: string, challenge: string, next: string) {
+  const iv = randomBytes(12), c = createCipheriv("aes-256-gcm", ticketKey(), iv);
+  const body = Buffer.concat([c.update(JSON.stringify({ token, challenge, next, until: Date.now() + 120_000 })), c.final()]);
+  return b64url(Buffer.concat([iv, c.getAuthTag(), body]));
+}
+export function redeem(raw: unknown, verifier: unknown): { token: string; next: string } | null {
+  if (typeof raw !== "string" || typeof verifier !== "string" || raw.length > 4000 || !/^[\w-]{43,128}$/.test(verifier)) return null;
+  try {
+    const all = Buffer.from(raw, "base64url"), d = createDecipheriv("aes-256-gcm", ticketKey(), all.subarray(0, 12));
+    d.setAuthTag(all.subarray(12, 28));
+    const t = JSON.parse(Buffer.concat([d.update(all.subarray(28)), d.final()]).toString()) as { token: string; challenge: string; next: string; until: number };
+    const sent = Buffer.from(b64url(createHash("sha256").update(verifier).digest())), want = Buffer.from(t.challenge);
+    if (t.until < Date.now() || sent.length !== want.length || !timingSafeEqual(sent, want)) return null;
+    return { token: t.token, next: safeNext(t.next) };
   } catch { return null; }
 }

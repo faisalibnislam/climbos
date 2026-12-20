@@ -13,7 +13,7 @@ export const manages = (r: Role) => r !== "member";
 
 /** The set everyone starts with. The Mac app uses the same id. */
 export const EVERYDAY = "built-in";
-export type Set = { id: string; name: string; people: Persona[] };
+export type Set = { id: string; name: string; /** Who they are, at most 200 characters. */ about: string; people: Persona[] };
 
 /** What kind of test it is. The last two send the same visitors to a second website. */
 export type Kind = "full" | "quick" | "competitor" | "versions";

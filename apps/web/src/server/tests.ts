@@ -72,9 +72,9 @@ export async function prepare(who: Who, input: StartInput, { defaults, use, mode
   const sets = await cloud("runs.sets", { token: who.token, team: who.team });
   const chosen = sets.find((s) => s.id === (i.set ?? EVERYDAY));
   const original = builtIn.find((b) => b.id === (i.set ?? EVERYDAY));
-  if (!original && !chosen) return bad("That set of visitors doesn’t exist.");
+  if (!original && !chosen) return bad("That group of visitors doesn’t exist.");
   const all = chosen ? readPeople(chosen.people) : original!.people;
-  if (!all.length) return bad("That set of visitors can’t be read.");
+  if (!all.length) return bad("That group has no visitors yet. Add some on the Visitors page.");
   const usual = defaults.spendLimit / DOLLAR, limit = i.spendLimit ?? (i.quick ? Math.min(usual, QUICK_LIMIT) : usual);
   const page = i.goal?.page, text = i.goal?.text, goal = i.mode === "task" && (page || text) ? { ...(page ? { page } : {}), ...(text ? { text } : {}) } : undefined;
   const setup: Setup = {

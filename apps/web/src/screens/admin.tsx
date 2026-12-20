@@ -1,23 +1,31 @@
 "use client";
 // For climbOS staff. The backend checks every call; this page only shows up for them.
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { call, refresh, useAct, useData, type Answer } from "@/lib/call";
 import { day, DOLLAR, money } from "@/lib/format";
-import { Button, Card, Confirm, cx, Empty, Field, Icon, Menu, Meter, Notice, NumberField, Pad, PageHeader, Row, Scroll, Search, Select, Sheet, Switch, Tag, Waiting } from "@/ui/kit";
+import { Button, Card, Confirm, cx, Empty, Field, Icon, Menu, Meter, Notice, NumberField, Pad, Radios, Row, Scroll, Search, Select, Sheet, Switch, Tag, Waiting } from "@/ui/kit";
+import { Logo } from "@/ui/logo";
 import { useApp } from "./app";
 import { ModelJobs, ModelPrices } from "./models";
 
 type Found = Answer<"admin.search">;
 export function Admin() {
   const { me } = useApp(), [typed, setTyped] = useState(""), [text, setText] = useState(""), { data: o } = useData("admin.overview", me.staff ? {} : null, 15_000), { data, error: failed } = useData("admin.search", me.staff ? { text } : null), { error, act } = useAct(), { data: account } = useData("models.account", me.staff ? {} : null);
-  const [tab, setTab] = useState<"accounts" | "claude">("accounts"), [credit, setCredit] = useState<Found["teams"][number] | null>(null), [asks, setAsks] = useState<{ title: string; text: string; go: string; run: () => Promise<unknown> } | null>(null);
+  const [tab, setTab] = useState<"accounts" | "invites" | "claude">("accounts"), [credit, setCredit] = useState<Found["teams"][number] | null>(null), [asks, setAsks] = useState<{ title: string; text: string; go: string; run: () => Promise<unknown> } | null>(null);
   useEffect(() => { const t = setTimeout(() => setText(typed.trim()), 300); return () => clearTimeout(t); }, [typed]);
-  if (!me.staff) return <Empty icon="lock" title="Nothing here" />;
+  if (!me.staff) return <Empty fill icon="lock" title="Nothing here" />;
   const change = (work: () => Promise<unknown>) => void act(async () => { await work(); refresh("admin.search"); });
   return (
     <>
-      <PageHeader title="Admin" subtitle="Accounts, teams, models and cost across climbOS" tabs={<nav className="-mb-px flex gap-5">{([["accounts", "Teams and people"], ["claude", "Claude and cost"]] as const).map(([id, name]) => <button key={id} type="button" aria-current={id === tab ? "page" : undefined} onClick={() => setTab(id)} className={cx("flex h-9 items-center border-b-2 outline-offset-[-2px]", id === tab ? "border-fg font-medium" : "border-transparent text-fg-2 hover:text-fg")}>{name}</button>)}</nav>}><Search value={typed} onChange={(v) => { setTyped(v); setTab("accounts"); }} placeholder="Email or team name" className="w-70" /></PageHeader>
-      <Scroll>
+      <header className="flex h-14 shrink-0 items-center gap-6 border-b border-line-2 px-gutter">
+        <span className="flex items-center gap-2"><Logo size={16} /><span className="rounded-control bg-red px-1.5 py-0.5 text-meta font-semibold text-white">Admin</span></span>
+        <nav className="-mb-px flex h-full gap-5">{([["accounts", "Teams and people"], ["invites", "Invites"], ["claude", "Claude and cost"]] as const).map(([id, name]) => <button key={id} type="button" aria-current={id === tab ? "page" : undefined} onClick={() => setTab(id)} className={cx("flex h-full items-center border-b-2 outline-offset-[-2px]", id === tab ? "border-fg font-medium" : "border-transparent text-fg-2 hover:text-fg")}>{name}</button>)}</nav>
+        <span className="flex-1" />
+        <Search value={typed} onChange={(v) => { setTyped(v); setTab("accounts"); }} placeholder="Email or team name" className="hidden w-64 md:block" />
+        <Link href="/app" className="flex h-8 items-center gap-2 rounded-control border border-line px-3 hover:bg-hover"><Icon name="chevron-left" size={12} />Back to climbOS</Link>
+      </header>
+      <Scroll width="max-w-[1080px]">
         <div className="flex flex-col gap-6">
           {(error ?? failed?.message) && <Notice text={(error ?? failed?.message)!} />}
           {account && !account.key && tab === "accounts" && <Notice tone="amber" text="Tests can’t run until you add climbOS’s Anthropic key."><button type="button" className="font-medium underline underline-offset-2" onClick={() => setTab("claude")}>Add it</button></Notice>}
@@ -28,7 +36,8 @@ export function Admin() {
           <Models spent={o?.jobs} />
           {Boolean(o?.teams.length) && <Card title="Cost by team" note="What each team’s tests cost at Anthropic in the last 30 days.">{o!.teams.map((t) => <Row key={t.id} title={t.name}><span className="tabular-nums">{money(t.cost)}</span></Row>)}</Card>}
           </>}
-          {tab === "claude" ? null : !data || typed.trim() !== text ? <Waiting text="Searching" /> : <>
+          {tab === "invites" && <Invites />}
+          {tab !== "accounts" ? null : !data || typed.trim() !== text ? <Waiting text="Searching" /> : <>
             <Card title="Teams" note="Choose who pays for a team’s tests. When climbOS pays, they need no credit, and the real cost is under Claude and cost.">
               {!data.teams.length && <Row title={<span className="text-fg-2">No team matches</span>} />}
               {data.teams.map((t) => (
@@ -107,5 +116,45 @@ function Grant({ team, onClose, onDone }: { team: Found["teams"][number]; onClos
     <Sheet open title={`Credit for ${team.name}`} onClose={onClose} onSubmit={() => void act(async () => { await call("admin.grant", { team: team.id, dollars: takes ? -dollars : dollars, reason }); onDone(); })} footer={<><Button onClick={onClose}>Cancel</Button><Button kind="primary" type="submit" disabled={busy || !reason.trim()}>{takes ? "Take" : "Give"} ${dollars}</Button></>}>
       <div className="flex flex-col gap-4"><p className="text-fg-2">The balance is {money(team.balance)}. The team sees the reason.</p><div className="flex items-center justify-between">Amount<NumberField label="Amount" prefix="$" min={0.01} max={1000} value={dollars} onChange={setDollars} /></div><div className="flex items-center justify-between">Take it back instead<Switch label="Take it back instead" on={takes} onChange={setTakes} /></div><Field label="Reason" placeholder="Reason" maxLength={200} value={reason} onChange={setReason} />{error && <Notice text={error} />}</div>
     </Sheet>
+  );
+}
+/** Invite someone to a team that exists, or make a team for them that they'll own. */
+function Invites() {
+  const { data: teams } = useData("admin.teams", {}), { data: open } = useData("admin.invites", {}, 30_000), { busy, error, act } = useAct();
+  const [email, setEmail] = useState(""), [where, setWhere] = useState<"new" | "team">("new"), [name, setName] = useState(""), [team, setTeam] = useState(""), [role, setRole] = useState<"member" | "admin">("member"), [dollars, setDollars] = useState(0), [sent, setSent] = useState(""), [cancels, setCancels] = useState<Answer<"admin.invites">[number] | null>(null);
+  const chosen = team || teams?.[0]?.id || "", again = () => refresh("admin.invites", "admin.teams", "admin.search");
+  const ready = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim()) && (where === "new" ? name.trim().length > 0 : Boolean(chosen));
+  const send = () => void act(async () => {
+    await call("admin.invite", { email: email.trim(), ...(where === "new" ? { newTeam: name.trim() } : { team: chosen as never, role }), ...(dollars > 0 ? { dollars } : {}) });
+    setSent(email.trim()); setEmail(""); setName(""); setDollars(0); again();
+  });
+  return (
+    <>
+      <Card title="Invite someone" note="They get an email, sign in with Google or set a password with this address, then set up their authenticator.">
+        <Pad className="flex flex-col gap-4">
+          <Field label="Email" type="email" placeholder="name@company.com" autoComplete="off" value={email} onChange={(v) => { setEmail(v); setSent(""); }} />
+          <Radios label="Team" value={where} onChange={setWhere} options={[{ id: "new", title: "A new team for them", note: "They become its owner when they join." }, { id: "team", title: "A team that exists", note: "They join it with the role you choose." }]} />
+          {where === "new" ? <Field label="Team name" placeholder="Team name" maxLength={60} value={name} onChange={setName} /> : (
+            <div className="flex flex-wrap gap-3">
+              {teams?.length ? <Select label="Team" className="w-64" value={chosen} options={teams.map((t) => t.id as string)} title={(id) => teams.find((t) => t.id === id)?.name ?? ""} onChange={setTeam} /> : <p className="text-fg-2">No teams yet.</p>}
+              <Select label="Role" className="w-40" value={role} options={["member", "admin"] as const} title={(r) => (r === "admin" ? "Admin" : "Member")} onChange={setRole} />
+            </div>
+          )}
+          <div className="flex items-center justify-between gap-4"><span>Starting credit <span className="text-fg-2">(optional)</span></span><NumberField label="Starting credit" prefix="$" min={0} max={1000} value={dollars} onChange={setDollars} /></div>
+          {error && <Notice text={error} />}
+          {sent && <Notice tone="sage" text={`Invitation sent to ${sent}.`} />}
+          <div className="flex justify-end"><Button kind="primary" disabled={busy || !ready} onClick={send}>{busy ? "Sending…" : "Send invitation"}</Button></div>
+        </Pad>
+      </Card>
+      <Card title="Open invitations" note="Sent and not yet accepted. Each lasts 14 days; sending it again restarts the 14 days.">
+        {!open ? <Waiting text="Loading invitations" /> : !open.length ? <Row title={<span className="text-fg-2">No open invitations</span>} /> : open.map((i) => (
+          <Row key={i.id} title={<span className="flex items-center gap-2">{i.email}<Tag text={i.role === "owner" ? "Owner" : i.role === "admin" ? "Admin" : "Member"} /></span>} note={`${i.team}. Sent by ${i.by || "climbOS"}, ends ${day(i.expiresAt)}`}>
+            <Button disabled={busy} onClick={() => void act(async () => { await call("admin.resendInvite", { id: i.id }); again(); })}>Send again</Button>
+            <Button disabled={busy} onClick={() => setCancels(i)}>Cancel…</Button>
+          </Row>
+        ))}
+      </Card>
+      <Confirm open={Boolean(cancels)} title={`Cancel the invitation to ${cancels?.email ?? ""}?`} text="The link in their email stops working. A team made for them stays, empty, until you delete it." actions={[{ title: "Cancel invitation", danger: true, onClick: () => void act(async () => { await call("admin.cancelInvite", { id: cancels!.id }); again(); }) }]} onClose={() => setCancels(null)} />
+    </>
   );
 }

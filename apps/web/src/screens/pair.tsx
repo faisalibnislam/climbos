@@ -21,7 +21,7 @@ export function Pair({ id }: { id: string }) {
   if (ready && !done) queueMicrotask(() => setDone(true));
   const runs = useMemo(() => data?.map((d) => { const run = JSON.parse(d.body) as Run; return { ...run, visits: everyVisit(run.setup, d.visits.map((v) => JSON.parse(v.body) as Visit)) }; }), [data]);
   const html = useMemo(() => (runs?.length === 2 && data![0]!.relation ? versusFigures(runs[0]!, runs[1]!, data![0]!.relation, (f) => faceUrl(f)) : ""), [runs, data]);
-  if (error ?? lost) return <Empty icon="circle-exclamation" title="This comparison isn’t here" text="It was deleted, or it belongs to another team."><ButtonLink href="/app">New test</ButtonLink></Empty>;
+  if (error ?? lost) return <Empty fill icon="circle-exclamation" title="This comparison isn’t here" text="It was deleted, or it belongs to another team."><ButtonLink href="/app">New test</ButtonLink></Empty>;
   const first = data?.[0] ?? sides[0], second = data?.[1] ?? sides[1];
   if (!first) return <div className="p-gutter"><Waiting text="Opening the comparison" /></div>;
   const save = (format: "pdf" | "html") => act(() => download(`/api/export/${id}?pair=1&team=${team}&format=${format}`, `${first.host} comparison.${format}`)), name = (s: Pick<Side, "host" | "relation">, n: number) => (s.relation === "versions" ? `Version ${n ? "B" : "A"}` : s.host);

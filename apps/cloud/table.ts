@@ -32,7 +32,7 @@ export const web = {
   "fixes.connect": ["action", i.fixes.connect], "fixes.disconnect": ["mutation", i.fixes.disconnect], "fixes.of": ["query", i.fixes.of], "fixes.send": ["action", i.fixes.send],
   "admin.allowFixes": ["mutation", i.admin.allowFixes], "admin.payFor": ["mutation", i.admin.payFor],
   "admin.overview": ["query", i.admin.overview], "admin.search": ["query", i.admin.search], "admin.allowCustomKey": ["mutation", i.admin.allowCustomKey],
-  "admin.grant": ["mutation", i.admin.grant], "admin.suspend": ["mutation", i.admin.suspend], "admin.resetSecond": ["mutation", i.admin.resetSecond],
+  "admin.grant": ["mutation", i.admin.grant], "chats.list": ["query", i.chats.list], "chats.get": ["query", i.chats.get], "chats.save": ["mutation", i.chats.save], "chats.remove": ["mutation", i.chats.remove], "admin.invite": ["mutation", i.admin.invite], "admin.invites": ["query", i.admin.invites], "admin.teams": ["query", i.admin.teams], "admin.resendInvite": ["mutation", i.admin.resendInvite], "admin.cancelInvite": ["mutation", i.admin.cancelInvite], "admin.suspend": ["mutation", i.admin.suspend], "admin.resetSecond": ["mutation", i.admin.resetSecond],
 } as const;
 
 export const runner = {

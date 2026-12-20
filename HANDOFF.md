@@ -85,12 +85,16 @@ climbOS belongs to Space Cherries LLC, not to Macloving or Airly Studio.
 
 ### Only for climbOS admins
 
-An admin is anyone whose address is in `STAFF_EMAILS` on the production Convex deployment. Admin asks for a fresh authenticator code before it changes anything. It has two tabs.
+An admin is anyone whose address is in `STAFF_EMAILS` on the production Convex deployment. Admin asks for a fresh authenticator code before it changes anything. It is its own console at `/app/admin`: always dark, whatever the person's theme, with its own top bar instead of the app's sidebar, and a Back to climbOS button. It has three tabs.
 
 **Teams and people**
 - Search, suspend, reset someone's authenticator app, give credit or take it back with a reason.
 - Choose who pays, for a team or a person: credit, or climbOS. A team's own key comes first, then climbOS, then credit.
 - Extras, off at first: an own Anthropic key with a choice of models, and Send the fix.
+
+**Invites**
+- Invite anyone by email, to a team that exists (as a member or admin) or to a new team made for them. They own a new team once they join, and the admin who made it leaves it. Optional starting credit, up to $1,000.
+- Open invitations across all teams, with Send again (restarts the 14 days) and Cancel. Team admins can still invite from their own team's settings.
 
 **Claude and cost**
 - One Anthropic key plays every test. It is checked with Anthropic, kept encrypted and shown only by its last characters.
@@ -167,6 +171,8 @@ There is one engine, in TypeScript. Prompts, people and prices are in `packages/
 - climbos.app is live since 2026-12-20, invite only. People join with an invitation, then use a password and an authenticator app. A forgotten password is reset by email. Only climbOS admins make teams. Prices are shown, but nothing can be bought.
 - Where it runs: the website on Vercel (project `climbos`, deployed by every push to `main`), the backend on Convex (project `climbos-cloud`, deployment `dynamic-jellyfish-88`), the test server on Fly (`climbos-runner`, one machine in `iad`).
 - Production secrets are in `.env.production.local` in `apps/cloud` and `apps/runner`, ignored by git. Keep a copy of `SEAL_KEY` somewhere safe: without it nobody can sign in again.
+- Everyone has an assistant: a button at the bottom right of every app page opens a chat. It runs on Claude Haiku, on the team's credit (a cent or so a message). It reads tests, groups, folders and problems, opens pages and makes folders by itself; starting a test, writing visitors, asking a visitor, retesting, sharing, deleting and inviting show a card to approve first. It asks short questions with clickable answers when something is unclear. Chats are kept per person and team, 50 at most, and go when the person leaves the team. Code: `apps/web/src/server/assistant.ts`, `apps/web/src/screens/assistant.tsx`, `apps/cloud/convex/chats.ts`.
+- Visitor groups can be made, renamed, described (200 characters, or written by Claude) and switched on the Visitors page. Fourteen built-in groups: Everyday people, Everyday people 2, and twelve groups of Americans (`packages/engine/shared/us.json`, 4 of 50, 4 of 20, 4 of 10).
 - The Mac app 1.6.0 (build 26) is published on the update feed, and every installed copy updates itself. It is for admins only and never mentioned on the website.
 - The Convex project `climbos` holds an older product's data. Nothing here uses it.
 - The version with website testing only went live on 2026-12-20: backend, test server and website. All tests, the browser walkthrough (26 steps) and the production build passed first. The live pages answer, and nobody has signed in yet.
@@ -200,6 +206,8 @@ Only the owner can do 1 to 4. The Resend key is in place since 2026-12-21.
 7. Renew both Developer ID certificates before 2027-02-01.
 
 ## Change log
+
+- 2026-12-21: An assistant in the web app (Haiku, team credit, asks before anything that costs, sends or deletes). Admin is a dark console of its own with an Invites tab: invite to an existing team or a new one they will own, with optional starting credit, and a list of open invitations. Visitor groups can be made, renamed, described and switched, and twelve groups of Americans are built in. Empty pages are centred. The visitor count offers 5, 10, 15, 25, 50 or any number. New test shows an overview of the chosen group with a link to it. Google sign-in works in the Mac app from 1.6.1: the app opens Google in a system sign-in window and trades a two-minute ticket, sealed for that app, for its session.
 
 - 2026-12-21: Cleanup. The Vercel project keeps only the 7 settings the website reads (CLOUD_URL, WEB_SECRET, RUNNER_URL, RENDER_SECRET, SITE_URL, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET); 24 old Supabase and leads-app settings were deleted. The two empty Convex projects named climbos-auth were deleted. The local Twenty folders are gone.
 - 2026-12-21: Google sign-in uses the OAuth client "climbOS web sign-in" in the Google Cloud project climbOS Desktop (the old client had been deleted). Its ID and secret are in Vercel.

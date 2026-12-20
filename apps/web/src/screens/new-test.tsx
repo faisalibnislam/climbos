@@ -7,9 +7,10 @@ import { call, refresh, useAct, useData } from "@/lib/call";
 import { about, DOLLAR, money } from "@/lib/format";
 import { askMac, playHere, useMac, useMacSignIns } from "@/lib/mac";
 import { Button, Card, Field, NumberField, Pad, PageHeader, Radios, Row, Scroll, Select, Switch, TextArea, textLink, Notice } from "@/ui/kit";
-import { draft, type Draft, EVERYDAY, type Kind, type Repeat, useApp } from "./app";
+import { draft, type Draft, type Kind, type Repeat, useApp } from "./app";
 import { REPEATS } from "./schedules";
 import { useSets } from "./sets";
+import { Glance } from "./visitors";
 import { SignInWindow } from "./window";
 
 const KINDS: { id: Kind; title: string; note: string }[] = [
@@ -81,8 +82,9 @@ export function NewTest() {
               </div>}
             </Pad>
           </Card>
-          <Card title="Visitors" note={<div className="flex justify-between gap-4"><span>{quick ? "Three people who know technology poorly, fairly well and well. They find the obvious problems and miss others." : people.id === EVERYDAY ? "The first ten cover every age group, both devices and several countries." : ""}</span><Link href={`/app/visitors?set=${encodeURIComponent(people.id)}`} className={textLink}>See visitors</Link></div>}>
+          <Card title="Visitors" note={quick ? "Three people who know technology poorly, fairly well and well. They find the obvious problems and miss others." : undefined}>
             <Row title="Who visits"><Select label="Who visits" value={people.id} options={sets.map((s) => s.id)} title={(id) => sets.find((s) => s.id === id)?.name ?? ""} onChange={(id) => set({ set: id })} /></Row>
+            {!quick && <Pad><Glance set={people} /></Pad>}
             {!quick && <Row title="Number of visitors"><Select label="Number of visitors" value={count} options={[...new Set([3, 5, 10, 15, 20, 30, 40, 50, count, most])].filter((n) => n <= most).sort((a, b) => a - b)} title={String} onChange={(n) => set({ count: n })} /></Row>}
             <Row title="Devices"><Select label="Devices" value={d.devices} options={ids<Devices>("devices")} title={(id) => title("devices", id)} onChange={(devices) => set({ devices })} /></Row>
             <Row title="Think in their own language" note="Visitors who grew up with another language think in it, and get your site in it if it has one. Reports stay in English."><Switch label="Think in their own language" on={d.ownLanguage} onChange={(ownLanguage) => set({ ownLanguage })} /></Row>

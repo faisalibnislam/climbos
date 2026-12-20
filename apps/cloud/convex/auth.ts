@@ -6,7 +6,7 @@ import { internalAction, internalMutation, internalQuery, type MutationCtx } fro
 import { anyStage, limit, membership, note, person, proved } from "./access";
 import { base32, bytes, checkPassword, DAY, fail, hashPassword, hmac, HOUR, isEmail, MINUTE, normEmail, plainRecovery, randomToken, recoveryCode, same, seal, sha256, sixDigits, text, totpStep, unseal } from "./lib";
 import { CODE_LIFE, send } from "./mail";
-import { createTeam } from "./teams";
+import { createTeam, giveTeam } from "./teams";
 import { forget } from "./signIns";
 
 const client = v.union(v.literal("web"), v.literal("mac"));
@@ -216,6 +216,7 @@ export const confirmTotp = internalMutation({
         await ctx.db.delete(i._id);
         await ctx.db.insert("members", { team, user: user._id, role: i.role, joinedAt: Date.now() });
         await note(ctx, "Joined the team", { team, user: user._id });
+        if (i.role === "owner") await giveTeam(ctx, team, user._id);
       }
       if (!team && isStaff(user.email)) team = await createTeam(ctx, user._id, `${name.split(" ")[0]}’s team`);
       if (team) await ctx.db.patch(user._id, { lastTeam: team });

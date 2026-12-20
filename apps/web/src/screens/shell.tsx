@@ -12,6 +12,7 @@ import { onCommand, startForChat, useMac } from "@/lib/mac";
 import { Button, cx, Field, Grade, Icon, IconButton, Menu, Notice, Search, Select, Sheet, textLink, type IconName, Empty } from "@/ui/kit";
 import { Logo } from "@/ui/logo";
 import { AppContext, type App, type Me, type TeamId, useApp } from "./app";
+import { Assistant } from "./assistant";
 import { useSets } from "./sets";
 import { CodeField } from "./sign-in";
 
@@ -140,6 +141,8 @@ export function Shell({ first, children }: { first: Me; children: ReactNode }) {
     me, team: team.id, role: team.role,
     switchTeam: async (id, to) => { await call("auth.chooseTeam", { team: id }); const fresh = await call("auth.me", {}); if (fresh.stage === "full" && fresh.teams.some((t) => t.id === id)) { refresh("auth.me"); setTimeout(() => { setChosen(id); router.push(to ?? "/app"); }, 0); } },
   };
+  // Admin is its own console, always dark, without the app's sidebar.
+  if (me.staff && path.startsWith("/app/admin")) return <AppContext value={app}><Tooltip.Provider delay={400}><Dark /><div className="theme-dark flex h-dvh flex-col bg-shell text-fg">{children}</div><Proof /></Tooltip.Provider></AppContext>;
   return (
     <AppContext value={app}><Tooltip.Provider delay={400}>
       <div className="flex h-dvh bg-shell">
@@ -151,9 +154,19 @@ export function Shell({ first, children }: { first: Me; children: ReactNode }) {
       </div>
       <Dialog.Root open={menu} onOpenChange={setMenu}><Dialog.Portal><Dialog.Backdrop className="fixed inset-0 z-30 bg-scrim" /><Dialog.Popup aria-label="Menu" className="fixed inset-y-0 left-0 z-30 w-68 bg-shell shadow-lg outline-none"><Sidebar /></Dialog.Popup></Dialog.Portal></Dialog.Root>
       <Proof />
+      <Assistant />
       {mac && <MacApp />}
     </Tooltip.Provider></AppContext>
   );
+}
+/** Turns the whole page dark while Admin is open, menus and sheets included, and puts the person's choice back after. */
+function Dark() {
+  useEffect(() => {
+    const root = document.documentElement, before = root.dataset.theme;
+    root.dataset.theme = "dark";
+    return () => { if (before) root.dataset.theme = before; else delete root.dataset.theme; };
+  }, []);
+  return null;
 }
 /** Someone who left or was removed from every team, or hasn’t answered an invitation yet. */
 function NoTeam({ me }: { me: Me }) {

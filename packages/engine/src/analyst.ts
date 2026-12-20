@@ -76,6 +76,15 @@ export class Analyst {
     }) as Persona), drafts.map((d) => d.look as Look));
   }
 
+  /** One or two sentences on who a group of visitors is, at most 200 characters. Gender and income stay out, as they do for visitors. */
+  async describe(people: Persona[]): Promise<string> {
+    const lines = people.map((p) => `${p.age}, ${p.occupation}, ${p.country}, first language ${p.language}, English ${p.english}, ${p.device}${p.need === "none" ? "" : `, ${p.need}`}. ${p.temperament}`).join("\n");
+    const r = await this.ask<{ about: string }>("You describe a group of usability-study participants for the person who chose them. Say who they are as a group: ages, where they live, what they do, their devices and how they use websites. "
+      + "Plain words in one or two sentences, no names, no list, at most 200 characters.", [textBlock(`The group:\n${lines}`)], object({ about: string("One or two sentences, at most 200 characters") }), "low", "people");
+    const t = r.about.trim().replace(/\s+/g, " ");
+    return t.length <= 200 ? t : `${t.slice(0, 199).replace(/\s+\S*$/, "")}…`;
+  }
+
   async analyse(run: Run, site: Site, audit: Audit, previous?: Analysis): Promise<Analysis> {
     const who = array(NAMES, "Visitor IDs, such as V01. Only visitors whose record shows it");
     const schema = object({

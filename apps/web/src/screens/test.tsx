@@ -44,7 +44,7 @@ function useTest(team: TeamId, id: string) {
 
 export function Test({ id }: { id: string }) {
   const { team } = useApp(), { state, problem, again } = useTest(team, id), router = useRouter();
-  if (!state) return problem ? <Empty icon="circle-exclamation" title={problem.code === "not_found" ? "This test isn’t here" : "The test can’t be opened"} text={problem.code === "not_found" ? "It was deleted, or it belongs to another team." : problem.message}><ButtonLink href="/app">New test</ButtonLink></Empty> : <div className="p-gutter"><Waiting text="Opening the test" /></div>;
+  if (!state) return problem ? <Empty fill icon="circle-exclamation" title={problem.code === "not_found" ? "This test isn’t here" : "The test can’t be opened"} text={problem.code === "not_found" ? "It was deleted, or it belongs to another team." : problem.message}><ButtonLink href="/app">New test</ButtonLink></Empty> : <div className="p-gutter"><Waiting text="Opening the test" /></div>;
   const { run, info } = state;
   const testAgain = () => {
     const s = run.setup;
