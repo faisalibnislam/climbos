@@ -1,4 +1,5 @@
 // The parts of a test where Claude works as a researcher rather than a visitor. The wording is tested against ClimbOSKit's.
+import { LOOKS, withFaces, type Look } from "./faces.ts";
 import { type Block, type Brain, cutOff, declined, replyText, unreadable } from "./claude.ts";
 import { array, boolean, choice, integer, object, problem, string, type Schema } from "./schema.ts";
 import { completed, type Analysis, type Audit, type Effort, type Finding, type FindingArea, type Persona, type Run, type Severity, type Site, type Visit, ids, patienceBand, skillBand, title, TRAITS } from "./types.ts";
@@ -54,6 +55,7 @@ export class Analyst {
       name: string("First and last name"), gender: string("Woman, Man or Non-binary"), country: string("Where they live"), language: string("First language"), occupation: string("Job, in lower case"),
       temperament: string("One or two sentences on how they use websites and what they care about. Habits, not stereotypes"), age: integer("18 to 90"), english: choice("english", "Level of English"),
       income: choice("income", "Income for their country"), device: choice("device", "What they would use"), need: choice("need", "Access need, usually none"),
+      look: { type: "string", enum: [...LOOKS], description: "Only picks a profile picture. An appearance that fits their name and country" },
     };
     for (const t of TRAITS) fields[snake(t)] = integer("0 to 100");
     const r = await this.ask<{ people: Record<string, string | number>[] }>("You recruit participants for a usability study. Write believable individuals who differ from each other in behaviour. "
@@ -63,10 +65,11 @@ export class Analyst {
       + "When education matters, let it show in the job or habits.",
       [textBlock(`Write exactly ${count} people for this audience: ${audience}`)], object({ people: array(object(fields), `Exactly ${count} people`) }), "medium");
     const keep = (v: unknown, low: number, high: number) => Math.min(high, Math.max(low, Math.round(Number(v))));
-    return r.people.slice(0, count).map((d) => ({
+    const drafts = r.people.slice(0, count);
+    return withFaces(drafts.map((d) => ({
       id: newId(), name: d.name, age: keep(d.age, 18, 100), gender: d.gender, country: d.country, language: d.language, english: d.english, occupation: d.occupation, income: d.income, temperament: d.temperament,
       device: d.device, need: d.need, ...Object.fromEntries(TRAITS.map((t) => [t, keep(d[snake(t)], 0, 100)])),
-    }) as Persona);
+    }) as Persona), drafts.map((d) => d.look as Look));
   }
 
   async analyse(run: Run, site: Site, audit: Audit, previous?: Analysis): Promise<Analysis> {

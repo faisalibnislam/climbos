@@ -4,7 +4,7 @@ A Mac app that tests websites with simulated visitors. By Space Cherries LLC; it
 
 ## Layout
 
-- `Packages/ClimbOSKit`: the engine, no interface. `RunEngine` runs a test; `VisitorAgent` and `VisitorPrompt` are one visitor; `BrowserSession` and `PageScript` are the invisible browser; `TechnicalAudit`, `Analyst` (Claude writes findings), `Scoring`, `RunStore`, `ReportHTML`.
+- `Packages/ClimbOSKit`: the engine, no interface. `RunEngine` runs a test; `VisitorAgent` and `VisitorPrompt` are one visitor; `BrowserSession` and `PageScript` are the invisible browser; `TechnicalAudit`, `Analyst` (Claude writes findings), `Scoring`, `RunStore`, `Faces`. `ReportHTML` runs `Resources/report.js`, which comes from `packages/engine`: after a change there run `pnpm --filter @climbos/engine run bundle`.
 - `App`: SwiftUI. `AppModel` holds state; `Design` holds the climbOS look: `Theme` (colors, type, metrics), `Controls` (buttons, fields, cards) and `IconName`. Use these instead of SF Symbols or default styles.
 - `Helper`: `climbos-mcp`, the MCP server that ChatGPT and Claude Desktop start (stdio). It lives in `Contents/Helpers`, passes calls to the app over a socket in the app group `7K32QQ2FX8.app.climbos.climbOS`, and opens climbOS only for `start_test`. `ChatBrain` stands in for `ClaudeClient` (both are a `Brain`); `App/Models/ChatApps.swift` joins them.
 - `project.yml` is the project. Run `xcodegen generate` after adding files; the `.xcodeproj` is not committed.
@@ -19,11 +19,12 @@ A Mac app that tests websites with simulated visitors. By Space Cherries LLC; it
 - Patience is counted in code, not left to Claude.
 - Groups of one or two visitors are marked as small. The report says simulated visitors don't predict sales.
 - Spending limit: pause and ask, never overrun silently or stop without asking.
-- No sign-in. The person adds an Anthropic API key, or connects ChatGPT or Claude Desktop.
+- For climbOS admins only. Nothing works signed out, the MCP server included. Claude is called through climbOS's gateway and paid with credit, or on a key that an admin allowed for the team. ChatGPT and Claude Desktop can play visitors too.
+- Every visitor has a picture, chosen by `packages/engine/src/faces.ts` through `Faces.swift`. How someone looks never reaches a prompt.
 - Direct download only, updated by Sparkle from updates.climbos.app. No App Store build.
 - The look is climbOS's, made from real macOS windows, menus and controls.
 - Chat apps play visitors on the person's own plan, one at a time, at most 10 and never signed in to the website. The same safety rules apply. climbOS doesn't use a Claude plan login itself: Anthropic requires an API key for that.
-- The API key lives in the keychain and goes only to api.anthropic.com.
+- The sign-in token lives in the keychain. Anthropic keys never reach the Mac.
 
 ## Testing
 

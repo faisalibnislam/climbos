@@ -1,16 +1,22 @@
 "use client";
 import { useSearchParams } from "next/navigation";
 import { useMemo, useRef, useState } from "react";
-import { about as summary, ids, title, type Device, type English, type Income, type Need, type Persona, type Trait } from "@climbos/engine";
+import { chooseFace, faceOf, faceUrl, lookOf, about as summary, ids, title, type Device, type English, type Income, type Need, type Persona, type Trait } from "@climbos/engine";
 import { call, refresh, useAct } from "@/lib/call";
 import { initials, plural } from "@/lib/format";
 import { Button, Card, Confirm, cx, Empty, Field, Icon, Menu, Notice, NumberField, Pad, PageHeader, Row, Search, Select, Sheet, Slider, TextArea, Tip, Waiting } from "@/ui/kit";
 import { EVERYDAY, useApp, type Set } from "./app";
 import { useSets } from "./sets";
 
-/** Initials on a quiet disc. No invented faces: these are not real people. */
+/** A visitor's picture, made by AI. It only ever stands beside the name. Initials show when it can't load. */
 export function Badge({ person, size = 32 }: { person: Persona; size?: number }) {
-  return <span aria-hidden className="grid shrink-0 place-items-center rounded-full bg-lime-soft font-medium text-sage" style={{ width: size, height: size, fontSize: size * 0.38 }}>{initials(person.name)}</span>;
+  const src = faceUrl(faceOf(person), size > 64 ? 512 : 128), [broken, setBroken] = useState("");
+  return (
+    <span aria-hidden className="grid shrink-0 place-items-center overflow-hidden rounded-full bg-lime-soft font-medium text-sage" style={{ width: size, height: size, fontSize: size * 0.38 }}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      {broken === src ? initials(person.name) : <img src={src} alt="" width={size} height={size} loading="lazy" decoding="async" draggable={false} onError={() => setBroken(src)} className="size-full object-cover" />}
+    </span>
+  );
 }
 const blank = (): Persona => ({
   id: crypto.randomUUID(), name: "", age: 35, gender: "Woman", country: "United States", language: "English", english: "native", occupation: "", income: "middle", temperament: "", device: "desktop", need: "none",
@@ -42,7 +48,7 @@ export function Visitors() {
           {shown.map((p) => (
             <li key={p.id} className="relative flex">
               <button type="button" onClick={() => setEditing(p)} className="flex w-full flex-col gap-2.5 rounded-card border border-line-2 bg-surface p-4 text-left hover:border-line-3 hover:bg-surface-2">
-                <span className="flex w-full items-center gap-2.5 pr-6"><Badge person={p} /><span className="min-w-0"><span className="block truncate font-semibold">{p.name}</span><span className="block truncate text-meta text-fg-2">{summary(p)}</span></span></span>
+                <span className="flex w-full items-center gap-2.5 pr-6"><Badge person={p} size={44} /><span className="min-w-0"><span className="block truncate font-semibold">{p.name}</span><span className="block truncate text-meta text-fg-2">{summary(p)}</span></span></span>
                 <span className="line-clamp-3 min-h-[57px] text-fg-2">{p.temperament}</span>
                 <span className="flex gap-3 text-meta text-fg-2"><span className="flex items-center gap-1.5"><Icon name={p.device === "desktop" ? "laptop" : "mobile"} size={12} />{title("device", p.device)}</span>{p.need !== "none" && <span className="flex items-center gap-1.5 truncate"><Icon name="universal-access" size={12} />{title("need", p.need)}</span>}</span>
               </button>
@@ -51,7 +57,7 @@ export function Visitors() {
           ))}
         </ul>
       </div>
-      {editing && <Editor person={editing} isNew={!set.people.some((p) => p.id === editing.id)} onClose={() => setEditing(null)} onSave={async (p) => { if (await put(p)) setEditing(null); }} />}
+      {editing && <Editor person={editing} others={set.people.filter((p) => p.id !== editing.id).flatMap((p) => p.face ?? [])} isNew={!set.people.some((p) => p.id === editing.id)} onClose={() => setEditing(null)} onSave={async (p) => { if (await put(p)) setEditing(null); }} />}
       {writing && <Write onClose={() => setWriting(false)} onDone={(id) => { setWriting(false); setChosen(id); }} />}
       <Confirm open={asks === "reset"} title="Restore the original fifty visitors?" text="Your changes to this set are lost for the whole team. Reports keep the visitors they were made with." actions={[{ title: "Restore", danger: true, onClick: () => void save(set, null) }]} onClose={() => setAsks(null)} />
       <Confirm open={asks === "delete"} title={`Delete “${set.name}”?`} text="The whole team loses this set. Reports keep the visitors they were made with." actions={[{ title: "Delete", danger: true, onClick: () => { setChosen(EVERYDAY); void save(set, null); } }]} onClose={() => setAsks(null)} />
@@ -63,14 +69,20 @@ const traits: [Trait, string, string, string][] = [
   ["techSkill", "Technology", "Struggles", "Expert"], ["patience", "Patience", "Leaves fast", "Persists"], ["attention", "Attention", "Skims", "Notices"], ["reading", "Reading", "Avoids it", "Reads all"], ["curiosity", "Curiosity", "Stays put", "Explores"],
   ["trustThreshold", "Trust", "Trusting", "Wary"], ["priceSensitivity", "Price", "Relaxed", "Counts cents"], ["riskTolerance", "Risk", "Careful", "Bold"], ["impulsiveness", "Impulse", "Thinks first", "Acts first"], ["frustrationTolerance", "Frustration", "Quick", "Calm"],
 ];
-function Editor({ person, isNew, onClose, onSave }: { person: Persona; isNew: boolean; onClose: () => void; onSave: (p: Persona) => Promise<void> }) {
-  const [p, setP] = useState(person), [busy, setBusy] = useState(false), set = (part: Partial<Persona>) => setP({ ...p, ...part });
+function Editor({ person, others, isNew, onClose, onSave }: { person: Persona; others: string[]; isNew: boolean; onClose: () => void; onSave: (p: Persona) => Promise<void> }) {
+  const [draft, setP] = useState(person), [skip, setSkip] = useState(0), [busy, setBusy] = useState(false), set = (part: Partial<Persona>) => setP({ ...p, ...part });
+  // The picture stays the same until their age, gender or country changes, or another one is asked for.
+  const p = useMemo(() => {
+    const here = draft.country === person.country, same = here && draft.gender === person.gender && Math.abs(draft.age - person.age) < 8;
+    return { ...draft, face: same && !skip && person.face ? person.face : chooseFace(draft, others, here && person.face ? lookOf(person.face) : undefined, skip) };
+  }, [draft, skip, person, others]);
   const words = (label: string, key: "name" | "occupation" | "country" | "language" | "gender", placeholder?: string) => <Row title={label}><Field label={label} value={p[key]} placeholder={placeholder} maxLength={key === "gender" ? 40 : 80} onChange={(v) => set({ [key]: v })} className="!w-70" /></Row>;
   const help = title("simulation", p.need);
   return (
     <Sheet open title={isNew ? "Add a visitor" : `Edit ${person.name}`} width="max-w-[600px]" onClose={onClose} onSubmit={() => { setBusy(true); void onSave({ ...p, name: p.name.trim(), occupation: p.occupation.trim(), country: p.country.trim() }).finally(() => setBusy(false)); }}
       footer={<><Button onClick={onClose}>Cancel</Button><Button kind="primary" type="submit" disabled={busy || [p.name, p.occupation, p.country].some((v) => !v.trim())}>{isNew ? "Add visitor" : "Save"}</Button></>}>
       <div className="flex flex-col gap-6">
+        <div className="flex items-center gap-3.5"><Badge person={p} size={88} /><div className="flex flex-col items-start gap-2"><p className="text-meta text-fg-2">Made by AI. Only for your reports: Claude never sees it.</p><Button onClick={() => setSkip(skip + 1)}>Another picture</Button></div></div>
         <Card title="Who they are" note={p.need !== "none" && help}>
           {words("Name", "name")}
           <Row title="Age"><NumberField label="Age" min={18} max={100} value={p.age} onChange={(v) => set({ age: Math.round(v) })} /></Row>

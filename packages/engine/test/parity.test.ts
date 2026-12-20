@@ -1,6 +1,7 @@
 // Every answer here was written by ClimbOSKit (SharedTests.swift). The two engines must agree.
 import { describe as group, expect, test } from "vitest";
 import raw from "../shared/examples.json" with { type: "json" };
+import faces from "../shared/faces.json" with { type: "json" };
 import * as E from "../src/index.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -72,12 +73,48 @@ group("analyst", () => {
 });
 
 group("report", () => {
-  const dates = (html: string, r: E.Run, p: E.Run) => {
-    const f = (iso: string, t: boolean) => new Intl.DateTimeFormat("en-US", { dateStyle: "long", ...(t ? { timeStyle: "short" as const } : {}), timeZone: "UTC" }).format(new Date(iso));
-    return html.replaceAll(f(r.date, true), "{date}").replaceAll(f(p.date, false), "{before}");
-  };
-  const lines = (h: string) => h.replaceAll("><", ">\n<").split("\n");
-  test("same page", () => expect(lines(dates(E.reportHtml(run, { previous: old }), run, old))).toEqual(lines(x.html)));
-  test("same branded PDF", () => expect(lines(dates(E.reportHtml(run, { previous: old, pdf: true, brand: x.brand }), run, old))).toEqual(lines(x.pdf)));
+  const html = E.reportHtml(run, { previous: old }), brand = { company: "Acme & Co", color: "#112233", website: "acme.example", footer: "" };
+  test("is one safe file", () => {
+    for (const page of [html, E.overviewPage(run)]) { expect(page).not.toMatch(/<script|javascript:|https?:\/\/[^"]*\.(js|css)/); expect(page).not.toContain("undefined"); expect(page).not.toContain("NaN"); }
+    const nasty = JSON.parse(JSON.stringify(run).replaceAll(run.analysis!.headline, "<img src=x onerror=1>").replaceAll(run.visits[0]!.persona.name, "<b>x")) as E.Run;
+    expect(E.reportHtml(nasty)).not.toMatch(/<img src=x|<b>x/);
+  });
+  test("says nothing about who made a branded one", () => {
+    const page = E.reportHtml(run, { previous: old, pdf: true, brand }).replaceAll("Claude declined this request.", "");
+    for (const word of ["climbOS", "Claude", "Space Cherries"]) expect(page).not.toContain(word);
+    expect(page).toContain("Acme &amp; Co"); expect(page).toContain(brand.color);
+  });
+  test("never names a model", () => expect(html).not.toMatch(/Opus|Sonnet|Haiku|Fable/));
+  test("links lead somewhere", () => { const ids = new Set([...html.matchAll(/ id="([^"]+)"/g)].map((m) => m[1])); for (const [, to] of html.matchAll(/href="#([^"]+)"/g)) expect(ids, to).toContain(to); });
+  test("copes with little and with a lot", () => {
+    const { analysis: _a, audit: _b, ...bare } = run, done = E.completed(run)[0]!;
+    expect(E.reportHtml(bare as E.Run)).toContain("How this was made");
+    const crowd = { ...run, visits: Array.from({ length: 50 }, (_, i) => ({ ...done, id: `V${String(i + 1).padStart(2, "0")}` })) };
+    expect(E.reportHtml(crowd)).toContain("38 more visits");
+  });
   test("steps in words", () => expect(run.visits.flatMap((v) => v.steps).map((s) => E.describe(s.act))).toEqual(x.described));
+});
+
+test("every visitor has a picture of their own", () => {
+  const blank = E.personas.map(({ face: _, ...p }) => p as E.Persona), given = E.withFaces(blank), kind = (f: string): string => Object.entries(faces).find(([, l]) => ((l.match(/.{3}/g) ?? []) as string[]).includes(parseInt(f, 10).toString(36).padStart(3, "0")))![0];
+  expect(new Set(given.map((p) => p.face)).size).toBe(50);
+  expect(new Set(E.personas.map((p) => p.face)).size).toBe(50);
+  expect(E.withFaces(blank)).toEqual(given);
+  for (const p of given) {
+    if (p.gender !== "Non-binary") expect(kind(p.face)[0]).toBe(p.gender === "Woman" ? "w" : "m");
+    expect(Math.abs(Number(kind(p.face).slice(1, 3)) - p.age)).toBeLessThan(21);
+  }
+  expect(E.withFaces(E.personas)).toEqual(E.personas);
+  const priya = blank.find((p) => p.country === "India")!, first = E.chooseFace(priya), second = E.chooseFace(priya, [], "south_asian", 1);
+  expect(E.lookOf(first)).toBe("south_asian");
+  expect(second).not.toBe(first);
+  // Two of the same age, gender and country never share a picture, even when the right ones run out.
+  const many = E.withFaces(Array.from({ length: 80 }, (_, i) => ({ ...priya, id: `x${i}`, age: 70 })));
+  expect(new Set(many.map((p) => p.face)).size).toBe(80);
+  // Ten thousand backgrounds, no two the same.
+  expect(new Set(Array.from({ length: 10000 }, (_, i) => JSON.stringify(E.background(String(i + 1).padStart(5, "0"))))).size).toBe(10000);
+});
+
+test("how someone looks never reaches the visitor", () => {
+  for (const p of E.personas) expect(E.person({ ...p, face: "01234" }, "phone")).toBe(E.person({ ...p, face: "09999" }, "phone"));
 });

@@ -216,7 +216,6 @@ private struct RunRow: View {
         }
         .buttonStyle(NavigationRowStyle(isSelected: isSelected, height: 44))
         .help(run.setup.url.absoluteString)
-        .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(run.host), \(card.map { "grade \($0.letter), " } ?? "")\(detail)")
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
     }

@@ -1,5 +1,6 @@
 import ClimbOSKit
 import SwiftUI
+import WebKit
 
 struct ReportView: View {
     @Environment(AppModel.self) private var model
@@ -30,7 +31,7 @@ struct ReportView: View {
             }
             switch model.tab {
             case .visitors: ReplayView(run: run)
-            case .overview: page { OverviewPage(run: run) }
+            case .overview: OverviewPage(run: run).id(run.id)
             case .findings: page { FindingsPage(run: run) }
             case .groups: page { GroupsPage(run: run) }
             case .technical: page { TechnicalPage(run: run) }
@@ -80,102 +81,66 @@ private struct Point: View {
 
 // MARK: - Overview
 
+/// The charts the shared report and the website show, drawn by the same code. Their links open the tab that explains them.
 private struct OverviewPage: View {
     @Environment(AppModel.self) private var model
     let run: Run
+    @State private var page: String?
+    @State private var failed = false
+    @State private var isDrawn = false
+    @State private var isSlow = false
 
     var body: some View {
-        if let a = run.analysis, let card = Scorecard(run) {
-            let stats = RunStats(run), n = stats.visitors
-            VStack(alignment: .leading, spacing: 32) {
-                HStack(alignment: .top, spacing: 20) {
-                    VStack(spacing: 8) {
-                        GradeBadge(letter: card.letter, size: 88)
-                        Text("\(whole(card.overall)) of 100").font(.meta).foregroundStyle(Theme.fg2).monospacedDigit()
-                    }
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("Overall grade \(card.letter), \(whole(card.overall)) of 100")
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(a.headline).font(.titleText).foregroundStyle(Theme.fg)
-                        Text(a.summary).font(.bodyText).foregroundStyle(Theme.fg).lineSpacing(4).textSelection(.enabled)
-                        if run.setup.mode == .task { Text("Task: \(run.setup.task)").font(.ui).foregroundStyle(Theme.fg2) }
-                        Text("\(n) simulated visitor\(n == 1 ? "" : "s"), \(run.setup.mode.title.lowercased())\(run.setup.signedIn ? ", signed in" : ""). Good for finding problems, not for predicting sales or sign-ups.")
-                            .font(.meta).foregroundStyle(Theme.fg2)
-                    }
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: 680, alignment: .leading)
-                }
-                PageSection(title: "What happened") {
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .topLeading), count: 3), alignment: .leading, spacing: 12) {
-                        fact("\(a.understood.count) of \(n)", "Understood the site")
-                        fact("\(stats.friction) of \(n)", "Left over a problem")
-                        fact("\(stats.reachedFinal) of \(n)", "Pressed a final button")
-                        fact("\(stats.deadClicks) of \(stats.clicks)", "Clicks that did nothing visible")
-                        fact(one(stats.averagePages), "Pages seen on average")
-                        fact(one(stats.averageSteps), "Actions taken on average")
-                    }
-                }
-                PageSection(title: "Grades") {
-                    Panel {
-                        Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 12) {
-                            ForEach(card.scores) { s in
-                                GridRow {
-                                    Text(s.title)
-                                    GradeBadge(letter: s.letter, size: 22)
-                                    Meter(value: s.value, total: 100).frame(minWidth: 160).accessibilityHidden(true)
-                                    Text(whole(s.value)).monospacedDigit().gridColumnAlignment(.trailing)
-                                    Icon(.circleInfo, size: 13).foregroundStyle(Theme.fg3).help(s.basis).accessibilityHidden(false).accessibilityLabel(s.basis)
-                                }
-                            }
-                        }
-                        .font(.ui).foregroundStyle(Theme.fg)
-                    }
-                }
-                HStack(alignment: .top, spacing: 24) {
-                    PageSection(title: "Why they left") { counts(stats.leaveReasons.map { ($0.reason.title, $0.count) }, of: n) }
-                    PageSection(title: "Would they act?") { counts(stats.intents.map { ($0.intent.title, $0.count) }, of: n) }
-                }
-                if !a.features.isEmpty {
-                    PageSection(title: "What they found", note: "How many visitors noticed each thing the site offers.") {
-                        counts(a.features.map { ($0.name + ($0.primary ? " (main)" : ""), $0.visitors.count) }, of: n)
-                    }
-                }
-                if !a.strengths.isEmpty {
-                    PageSection(title: "What works") {
-                        ForEach(Array(a.strengths.enumerated()), id: \.offset) { _, s in Point(icon: .circleCheck, color: Theme.sage, title: s.title, text: s.detail) }
-                    }
-                }
-                if !a.checkWithPeople.isEmpty {
-                    PageSection(title: "Ask real people", note: "Simulated visitors can’t settle these.") {
-                        ForEach(a.checkWithPeople, id: \.self) { Point(icon: .messageQuestion, text: $0) }
-                    }
-                }
+        ZStack {
+            if let page { ChartPage(html: page, open: open) { isDrawn = true } }
+            if isSlow, !isDrawn, !failed {
+                ProgressView { Text("Drawing the charts").font(.ui).foregroundStyle(Theme.fg2) }.progressViewStyle(.linear).frame(width: 220)
             }
+            if failed { EmptyState(icon: .circleExclamation, title: "The charts couldn’t be drawn", message: "The other tabs have everything this report found.") }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .task {
+            let run = run
+            let faces = await Faces.files(for: run)
+            page = await Task.detached { try? ReportHTML.overview(run, faces: faces) }.value
+            failed = page == nil
+        }
+        .task { try? await Task.sleep(for: .milliseconds(500)); isSlow = true }
     }
+    private func open(_ link: String) {
+        if let m = link.wholeMatch(of: /(V\d+)-(\d+)/), let step = Int(m.2) { model.show(Evidence(visitor: String(m.1), step: step - 1)) } else { model.tab = .findings }
+    }
+}
 
-    private func fact(_ value: String, _ label: String) -> some View {
-        Panel {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(label).font(.meta).foregroundStyle(Theme.fg2)
-                Text(value).font(.figure).foregroundStyle(Theme.fg).monospacedDigit()
-            }
-        }
-        .accessibilityElement(children: .combine)
-    }
+private struct ChartPage: NSViewRepresentable {
+    let html: String
+    let open: (String) -> Void
+    let drawn: () -> Void
 
-    private func counts(_ rows: [(String, Int)], of total: Int) -> some View {
-        Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 7) {
-            ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
-                GridRow {
-                    Text(row.0).lineLimit(2)
-                    Meter(value: Double(row.1), total: Double(max(total, 1))).frame(minWidth: 70, maxWidth: 220).accessibilityHidden(true)
-                    Text("\(row.1)").monospacedDigit().gridColumnAlignment(.trailing).accessibilityLabel("\(row.1) of \(total)")
-                }
-            }
+    @MainActor final class Links: NSObject, WKNavigationDelegate {
+        var open: (String) -> Void
+        let drawn: () -> Void
+        init(open: @escaping (String) -> Void, drawn: @escaping () -> Void) { self.open = open; self.drawn = drawn }
+        func webView(_ view: WKWebView, didFinish navigation: WKNavigation!) { drawn() }
+        func webView(_ view: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
+            guard action.navigationType == .linkActivated else { return .allow }
+            if let link = action.request.url?.fragment() { open(link) }
+            return .cancel
         }
-        .font(.ui).foregroundStyle(Theme.fg)
     }
+    func makeCoordinator() -> Links { Links(open: open, drawn: drawn) }
+    func makeNSView(context: Context) -> WKWebView {
+        let c = WKWebViewConfiguration()
+        c.websiteDataStore = .nonPersistent()
+        c.defaultWebpagePreferences.allowsContentJavaScript = false
+        let view = WKWebView(frame: .zero, configuration: c)
+        view.underPageBackgroundColor = .clear
+        view.navigationDelegate = context.coordinator
+        view.setAccessibilityIdentifier("report.charts")
+        view.loadHTMLString(html, baseURL: nil)
+        return view
+    }
+    func updateNSView(_ view: WKWebView, context: Context) { context.coordinator.open = open }
 }
 
 // MARK: - Findings
@@ -224,7 +189,7 @@ private struct FindingCard: View {
                     ForEach(Array(evidence.enumerated()), id: \.offset) { _, e in
                         Button { model.show(Evidence(visitor: e.visit.id, step: e.step.index)) } label: {
                             HStack(alignment: .top, spacing: 8) {
-                                Icon(.quoteLeft, size: 11).foregroundStyle(Theme.leaf).padding(.top, 3)
+                                PersonBadge(person: e.visit.persona, size: 24)
                                 Text("\(e.step.act.comment) \(Text("\(e.visit.persona.name), \(e.visit.persona.age)").foregroundStyle(Theme.fg2))")
                                     .multilineTextAlignment(.leading)
                             }
@@ -301,10 +266,13 @@ struct ReplayView: View {
         let i = index(v), s = v.steps[i]
         return ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .top, spacing: 14) {
+                    PersonBadge(person: v.persona, size: 56)
+                    VStack(alignment: .leading, spacing: 2) {
                     Text(v.persona.name).font(.titleText).foregroundStyle(Theme.fg)
                     Text("\(v.persona.summary) · \(v.device.title)\(v.persona.need == .none ? "" : " · \(v.persona.need.title)")").foregroundStyle(Theme.fg2)
                     if !v.situation.isEmpty { Text(v.situation).foregroundStyle(Theme.fg2).padding(.top, 4) }
+                    }
                 }
                 .font(.ui)
                 StepPicture(run: run, visit: v, step: s)
@@ -351,10 +319,13 @@ private struct VisitorRow: View {
     let action: () -> Void
     var body: some View {
         Button(action: action) {
-            VStack(alignment: .leading, spacing: 1) {
+            HStack(spacing: 9) {
+                PersonBadge(person: visit.persona, size: 30)
+                VStack(alignment: .leading, spacing: 1) {
                 Text("\(visit.persona.name), \(visit.persona.age)").font(isSelected ? .uiMedium : .ui).foregroundStyle(Theme.fg)
                 Text(visit.isComplete ? visit.leaveReason.title : "Didn’t finish").font(.inter(11))
                     .foregroundStyle(visit.leaveReason.isFriction ? Theme.amber : Theme.fg2)
+                }
             }
             .lineLimit(1)
             .frame(maxWidth: .infinity, alignment: .leading)

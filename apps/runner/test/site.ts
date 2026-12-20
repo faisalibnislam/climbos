@@ -76,7 +76,7 @@ export function fakeClaude(o: { script?: Any[]; usage?: Any; before?: (r: Seen) 
     if (keys.purpose) return { name: "Tidy Pots", purpose: "Sells pots for balconies.", audience: "People with balconies", features: [{ name: "See prices", primary: true }, { name: "Contact", primary: false }] };
     if (keys.items) return { items: [{ visitor: "V01", situation: "Your balcony looks bare." }] };
     if (keys.people) {
-      const p = { name: "Ana Ruiz", gender: "Woman", country: "Spain", language: "Spanish", occupation: "nurse", temperament: "Quick.", age: 12, english: "fluent", income: "middle", device: "phone", need: "none", tech_skill: 140, patience: 10, price_sensitivity: 1, trust_threshold: 1, curiosity: 1, attention: 1, risk_tolerance: 1, impulsiveness: 1, reading: 1, frustration_tolerance: 1 };
+      const p = { name: "Ana Ruiz", gender: "Woman", country: "Spain", language: "Spanish", occupation: "nurse", temperament: "Quick.", age: 12, english: "fluent", income: "middle", device: "phone", need: "none", tech_skill: 140, patience: 10, price_sensitivity: 1, trust_threshold: 1, curiosity: 1, attention: 1, risk_tolerance: 1, impulsiveness: 1, reading: 1, frustration_tolerance: 1, look: "latino" };
       return { people: [p, p, p] };
     }
     return {

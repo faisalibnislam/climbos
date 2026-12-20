@@ -5,7 +5,7 @@ import { createHmac } from "node:crypto";
 import { promises as dns } from "node:dns";
 import sharp from "sharp";
 import type { Args, Result } from "@climbos/cloud/client";
-import type { Persona, Run } from "@climbos/engine";
+import { withFaces, type Persona, type Run } from "@climbos/engine";
 import { z } from "zod";
 import { cloud, CloudError, env } from "./cloud";
 import { writePeople } from "./people";
@@ -92,7 +92,7 @@ export const custom = {
     return await writePeople(token, p.team, audience, count, use.people, a.request.signal);
   },
   "people.save": async (a: Ask, p: { team: Team; id: string; name: string; people: Persona[] | null }) => {
-    const list = p.people === null ? null : people.parse(p.people);
+    const list = p.people === null ? null : withFaces(people.parse(p.people) as Persona[]);
     await cloud("runs.saveSet", { token: signedIn(a), team: p.team, id: p.id, name: p.name, people: list && JSON.stringify(list), count: list?.length ?? 0 });
   },
 

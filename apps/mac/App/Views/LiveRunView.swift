@@ -208,13 +208,14 @@ private struct LiveVisitorCard: View {
             ZStack {
                 Rectangle().fill(Theme.surface2)
                 if let step = visit.steps.last { StepPicture(run: run, visit: visit, step: step).padding(visit.device == .phone ? 8 : 0) }
-                else { PersonBadge(person: visit.persona, size: 44) }
+                else { PersonBadge(person: visit.persona, size: 80) }
             }
             .frame(height: 144)
             .clipped()
             Theme.line.frame(height: 1)
             VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 6) {
+                HStack(spacing: 8) {
+                    PersonBadge(person: visit.persona, size: 26)
                     Text(visit.persona.name).font(.uiStrong).foregroundStyle(Theme.fg).lineLimit(1)
                     Spacer(minLength: 0)
                     if let mood = visit.steps.last?.act.mood {

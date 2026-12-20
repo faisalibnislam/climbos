@@ -55,7 +55,7 @@ struct VisitorsView: View {
                 }
             }
         }
-        .sheet(item: $editing) { p in PersonEditor(person: p, isNew: !set.people.contains { $0.id == p.id }) { model.savePerson($0, in: set.id) } }
+        .sheet(item: $editing) { p in PersonEditor(person: p, isNew: !set.people.contains { $0.id == p.id }, others: set.people.filter { $0.id != p.id }) { model.savePerson($0, in: set.id) } }
         .sheet(isPresented: $isWriting) { WriteVisitorsSheet() }
         .confirmationDialog("Restore the original fifty visitors?", isPresented: $confirmsRestore) {
             Button("Restore", role: .destructive) { model.restoreBuiltIn() }
@@ -74,17 +74,29 @@ extension Persona {
     var initials: String { name.split(separator: " ").prefix(2).compactMap(\.first).map(String.init).joined() }
 }
 
-/// Initials on a quiet disc. No invented faces: these are not real people.
+/// A visitor's picture, made by AI. It only ever stands beside the name. Initials show while it loads or without a connection.
 struct PersonBadge: View {
     let person: Persona
     var size: CGFloat = 32
+    @State private var picture: NSImage?
     var body: some View {
-        Text(person.initials)
-            .font(.inter(size * 0.38, .medium))
-            .foregroundStyle(Theme.sage)
-            .frame(width: size, height: size)
-            .background(Theme.limeSoft, in: Circle())
-            .accessibilityHidden(true)
+        ZStack {
+            Theme.limeSoft
+            if let picture { Image(nsImage: picture).resizable().interpolation(.high).scaledToFill() }
+            else { Text(person.initials).font(.inter(size * 0.38, .medium)).foregroundStyle(Theme.sage) }
+        }
+        .frame(width: size, height: size)
+        .clipShape(Circle())
+        .accessibilityHidden(true)
+        .task(id: person.face) { picture = if let face = person.face { await Self.load(face, large: size > 64) } else { nil } }
+    }
+    private static let loaded = NSCache<NSString, NSImage>()
+    private static func load(_ face: String, large: Bool) async -> NSImage? {
+        let key = "\(face) \(large)" as NSString
+        if let known = loaded.object(forKey: key) { return known }
+        guard let image = await Faces.file(face, large: large).flatMap(NSImage.init(data:)) else { return nil }
+        loaded.setObject(image, forKey: key)
+        return image
     }
 }
 
@@ -94,7 +106,7 @@ private struct PersonCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 10) {
-                PersonBadge(person: person)
+                PersonBadge(person: person, size: 44)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(person.name).font(.uiStrong).foregroundStyle(Theme.fg)
                     Text(person.summary).font(.meta).foregroundStyle(Theme.fg2)
@@ -124,9 +136,19 @@ extension Device { var icon: IconName { self == .desktop ? .laptop : .mobile } }
 private struct PersonEditor: View {
     @State var person: Persona
     let isNew: Bool
+    let others: [Persona]
     let save: (Persona) -> Void
+    /// The person as they were, so their picture stays the same until their age, gender or country changes.
+    @State private var original: Persona?
+    @State private var skip = 0
     @Environment(\.dismiss) private var dismiss
 
+    private func choosePicture() {
+        guard let original else { return }
+        let same = person.gender == original.gender && person.country == original.country && person.ageBand == original.ageBand
+        if same, skip == 0, let face = original.face { person.face = face; return }
+        person.face = Faces.choose(for: person, besides: others, like: person.country == original.country ? original.face : nil, skip: skip) ?? person.face
+    }
     private func trait(_ title: String, _ low: String, _ high: String, _ key: WritableKeyPath<Persona, Int>) -> some View {
         FormRow(title: title) {
             Text(low).font(.meta).foregroundStyle(Theme.fg2).frame(width: 84, alignment: .trailing)
@@ -145,6 +167,15 @@ private struct PersonEditor: View {
             SheetHeader(title: isNew ? "Add a visitor" : "Edit \(person.name)")
             ScrollView {
                 VStack(alignment: .leading, spacing: Metrics.section) {
+                    HStack(spacing: 14) {
+                        PersonBadge(person: person, size: 88)
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Made by AI. Only for your reports: Claude never sees it.").font(.meta).foregroundStyle(Theme.fg2)
+                            Button("Another picture") { skip += 1; choosePicture() }.buttonStyle(.climbSecondary)
+                        }
+                    }
+                    .onAppear { if original == nil { original = person; if person.face == nil { choosePicture() } } }
+                    .onChange(of: [person.gender, person.country, "\(person.age)"]) { if person != original { choosePicture() } }
                     FormCard(title: "Who they are") {
                         field("Name", \.name, focus: isNew)
                         FormRow(title: "Age") { ClimbNumberField(label: "Age", value: $person.age, format: .number) }

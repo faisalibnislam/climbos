@@ -107,6 +107,6 @@ import Testing
         }
         #expect(e.run.status == .finished && e.run.completed.count == 1 && e.run.spent == 0, "\(e.run.failure ?? "") \(e.run.visits[0].status)")
         #expect(pictures >= 4 && moves == 2 && e.run.analysis?.headline == "Clear page")
-        #expect(ReportHTML(run: e.run, previous: nil, store: store, forPDF: false).html().contains("played by ChatGPT"))
+        #expect(try ReportHTML(run: e.run, previous: nil, store: store, forPDF: false).html().contains("played by ChatGPT"))
     }
 }

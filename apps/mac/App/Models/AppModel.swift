@@ -246,7 +246,7 @@ final class AppModel {
             }
         }
         let setup = TestSetup(url: url, mode: draft.mode, task: draft.mode == .task ? draft.task.trimmingCharacters(in: .whitespacesAndNewlines) : "",
-                              devices: draft.devices, personas: Array(currentSet.people.prefix(draft.count)), signedIn: signIn != nil,
+                              devices: draft.devices, personas: (try? Faces.give(Array(currentSet.people.prefix(draft.count)))) ?? Array(currentSet.people.prefix(draft.count)), signedIn: signIn != nil,
                               spendLimit: draft.limit, visitorModel: team.use.visitors, reportModel: team.use.report, prepareModel: team.use.prepare, parallelVisitors: team.defaults.parallel)
         let engine = RunEngine(setup: setup, client: client, store: store, signIn: signIn, previous: latestReport(for: url))
         do { try await sync.record(engine.run, source: "mac") } catch { return problem = "The test couldn’t start. \(error.localizedDescription)" }
@@ -382,9 +382,9 @@ final class AppModel {
             let logo = if let url = look.logo.flatMap(URL.init(string:)) { try? await account.client.download(url) } else { Data?.none }
             brand = Brand(company: look.company, color: look.color, website: look.website, footer: look.footer, logo: logo.map { "data:image/png;base64,\($0.base64EncodedString())" })
         }
-        let report = ReportHTML(run: run, previous: previous(of: run), store: store, forPDF: type == .pdf, brand: brand)
-        let html = await Task.detached { report.html() }.value
+        let report = ReportHTML(run: run, previous: previous(of: run), store: store, forPDF: type == .pdf, brand: brand, faces: await Faces.files(for: run))
         do {
+            let html = try await Task.detached { try report.html() }.value
             if type == .pdf { try await ReportPDF.write(html, to: url) } else { try Data(html.utf8).write(to: url, options: .atomic) }
         } catch { problem = "The report couldn’t be saved: \(error.localizedDescription)" }
     }

@@ -1,8 +1,8 @@
 # climbOS
 
-A Mac app that sends simulated visitors to a website and grades what happens. Claude plays each visitor: it sees screenshots, decides what to click, says what it thinks and leaves when it has had enough. climbOS also checks speed, accessibility, links, phone layout, search basics and security itself.
+The Mac app for climbOS admins. It sends simulated visitors to a website and grades what happens. Claude plays each visitor: it sees screenshots, decides what to click, says what it thinks and leaves when it has had enough. climbOS also checks speed, accessibility, links, phone layout, search basics and security itself.
 
-Needs macOS 26 on Apple silicon and an Anthropic API key, added in Settings. Anthropic bills your account.
+Needs macOS 26 on Apple silicon and a climbOS admin account.
 
 ## Build and test
 

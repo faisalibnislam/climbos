@@ -107,11 +107,14 @@ export class CloudBrowser implements Browser {
     const start = Date.now();
     this.loadError = null;
     this.status = 200;
+    const host = new URL(url).hostname;
+    await this.proxy.check(host);
+    if (this.proxy.refused.has(host)) throw new CannotOpen(this.explain(url, ""));
     try { await this.tab.goto(url, { waitUntil: "commit", timeout: 45_000 }); }
     catch (e) { throw new CannotOpen(this.loadError ?? this.explain(url, e instanceof Error ? e.message : "")); }
     const seconds = await this.settle(start, 45);
     if (this.loadError) throw new CannotOpen(this.loadError);
-    if (this.proxy.refused.has(new URL(url).hostname)) throw new CannotOpen(this.explain(url, ""));
+    if (this.proxy.refused.has(host)) throw new CannotOpen(this.explain(url, ""));
     return seconds;
   }
   private async loading() { return this.pending !== null || (await this.run<string>("return document.readyState")) !== "complete"; }

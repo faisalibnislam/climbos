@@ -1,0 +1,235 @@
+// The pictures in a report: HTML and SVG as text, without scripts, so a shared page, a PDF, the web app and the Mac app all draw the same ones.
+// Color never carries meaning alone: good is a disc, neutral a ring and bad a diamond, everywhere.
+import { compare, groupRows, scorecard, stats, technical, type GroupKind } from "./scoring.ts";
+import { faceOf } from "./faces.ts";
+import { completed, hostOf, ids, isFriction, title, type Act, type CheckArea, type Finding, type Leave, type Mood, type Persona, type Run, type Visit } from "./types.ts";
+
+export const escapeHtml = (s: string) => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
+const e = escapeHtml;
+const decimal = new Intl.NumberFormat("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1, roundingMode: "halfEven" } as Intl.NumberFormatOptions);
+export const one = (v: number) => decimal.format(v);
+/** Rounds halves away from zero, as Swift does. */
+export const whole = (v: number) => String(Math.sign(v) * Math.round(Math.abs(v)) || 0);
+export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+export function describe(a: Act): string {
+  const t = a.target ? ` “${a.target}”` : "";
+  switch (a.action) {
+    case "click": return `Clicked${t}`;
+    case "hover": return `Pointed at${t}`;
+    case "type": return `Typed “${a.text}”${a.target ? ` in${t}` : ""}`;
+    case "choose": return `Chose “${a.text}”`;
+    case "scroll_down": return "Scrolled down";
+    case "scroll_up": return "Scrolled up";
+    case "back": return "Went back";
+    case "tab": return a.count > 1 ? `Pressed Tab ${a.count} times` : "Pressed Tab";
+    case "enter": return "Pressed Return";
+    case "escape": return "Pressed Escape";
+    case "wait": return "Waited";
+    case "leave": return "Left the site";
+  }
+}
+
+type Tone = "good" | "mid" | "bad";
+export const toneOf = (m: Mood): Tone => (m === "delighted" || m === "interested" ? "good" : m === "neutral" ? "mid" : "bad");
+const leaveTone = (l: Leave): Tone => (l === "satisfied" || l === "task_done" ? "good" : isFriction(l) || l === "lost_trust" || l === "bored" ? "bad" : "mid");
+const gradeTone = (letter: string) => (letter === "A" || letter === "B" ? "good" : letter === "F" ? "bad" : "warn");
+const mark = (t: Tone) => `<i class="rf-mark rf-${t}"></i>`;
+const pct = (v: number) => `${Math.round(v * 100) / 100}%`;
+const block = (heading: string, note: string, body: string, cls = "") => `<section class="rf-block ${cls}"><h2>${e(heading)}</h2>${note && `<p class=rf-note>${e(note)}</p>`}${body}</section>`;
+const person = (on: boolean) => `<svg class="rf-person${on ? " rf-on" : ""}" viewBox="0 0 16 20" aria-hidden=true><circle cx=8 cy=5 r=4 /><path d="M1 19.5a7 8.5 0 0 1 14 0z"/></svg>`;
+
+/** Where a picture comes from: an address, or the file itself for a page that must stand alone. */
+export type FaceSource = (id: string) => string | undefined;
+/** Someone's picture. The name always stands next to it, so a screen reader can skip it. */
+export function portrait(p: Persona, from?: FaceSource, cls = "") {
+  const src = from?.(faceOf(p));
+  return src ? `<img class="rf-face ${cls}" src="${e(src)}" alt="">` : `<span class="rf-face ${cls}" aria-hidden=true>${e(p.name.split(/\s+/).slice(0, 2).map((w) => [...w][0] ?? "").join(""))}</span>`;
+}
+
+/** The grade as a ring around its letter. */
+export function dial(letter: string, value: number) {
+  const r = 54, c = 2 * Math.PI * r, part = (Math.max(0, Math.min(100, value)) / 100) * c;
+  return `<div class="rf-dial rf-${gradeTone(letter)}" role=img aria-label="Grade ${letter}, ${whole(value)} of 100"><svg viewBox="0 0 128 128" aria-hidden=true><circle class=rf-track cx=64 cy=64 r=${r} /><circle class=rf-arc cx=64 cy=64 r=${r} stroke-dasharray="${one(part)} ${one(c)}" transform="rotate(-90 64 64)"/></svg><b>${letter}</b><span>${whole(value)} of 100</span></div>`;
+}
+
+/** One figure per visitor, so "2 of 6" looks like two people of six. */
+function people(n: number, of: number, label: string, tone: Tone) {
+  return `<div class="rf-fact rf-${tone}"><p class=rf-big>${n}<small> of ${of}</small></p><p>${e(label)}</p><div class="rf-people${of > 12 ? " rf-many" : ""}">${Array.from({ length: of }, (_, i) => person(i < n)).join("")}</div></div>`;
+}
+function glance(run: Run) {
+  const t = stats(run), n = t.visitors, done = completed(run);
+  const again = done.filter((v) => v.interview!.would_return >= 4).length, plain: [string, string][] = [
+    [one(t.averagePages), "pages seen, on average"], [one(t.averageSteps), "actions taken, on average"], [`${t.deadClicks} of ${t.clicks}`, "clicks seemed to do nothing"], [`${t.reachedFinal} of ${n}`, "pressed a final button, such as Sign up"],
+  ];
+  return `<section class="rf-block rf-glance" aria-label="At a glance"><div class=rf-facts>${people(run.analysis?.understood.length ?? 0, n, "understood what the site is for", "good")}${people(t.friction, n, "left because something was hard", "bad")}${people(again, n, "would come back", "good")}</div><dl class=rf-plain>${plain.map(([v, l]) => `<div><dt>${e(l)}</dt><dd>${v}</dd></div>`).join("")}</dl></section>`;
+}
+
+const SEVERITY = ["critical", "high", "medium", "low"] as const, EFFORT = ["small", "medium", "large"] as const;
+export const badge = (f: Finding, i: number) => `<span class="rf-no rf-${f.severity}">${i + 1}</span>`;
+/** Where each problem sits between how much it hurts and how much work it is. */
+function fixFirst(run: Run) {
+  const all = run.analysis?.findings ?? [], n = completed(run).length;
+  if (!all.length) return "";
+  const cell = (sev: string, effort: string) => all.map((f, i) => (f.severity === sev && f.effort === effort ? `<a href="#${e(f.id)}" aria-label="${e(`${i + 1}. ${f.title}`)}">${badge(f, i)}</a>` : "")).join("");
+  const grid = `<div class=rf-grid><span></span>${EFFORT.map((x) => `<span class=rf-head>${x[0]!.toUpperCase()}${x.slice(1)} fix</span>`).join("")}${SEVERITY.map((sev, y) => `<span class=rf-side>${e(title("severity", sev))}</span>${EFFORT.map((x, i) => `<div class="rf-cell${y < 2 && i === 0 ? " rf-start" : ""}">${cell(sev, x)}</div>`).join("")}`).join("")}</div><p class=rf-note>The shaded corner is where a small fix removes a serious problem.</p>`;
+  const list = `<ol class=rf-list>${all.slice(0, 8).map((f, i) => `<li><a href="#${e(f.id)}">${badge(f, i)}<span><b>${e(f.title)}</b><small>${f.visitors.length} of ${n} visitors, ${f.effort} fix</small></span><span class=rf-reach aria-hidden=true><i style="width:${pct((f.visitors.length / Math.max(n, 1)) * 100)}"></i></span></a></li>`).join("")}</ol>${all.length > 8 ? `<p class=rf-note>${plural(all.length - 8, "smaller problem")} more under Findings.</p>` : ""}`;
+  return block("Fix these first", "", `<div class=rf-two>${list}<div>${grid}</div></div>`);
+}
+
+const LEVEL: Record<Mood, number> = { delighted: 0, interested: 0.5, neutral: 1.5, bored: 2.2, confused: 2.5, suspicious: 2.6, frustrated: 3 };
+const stepLink = (v: Visit, i: number) => `#${v.id}-${i + 1}`;
+function journey(v: Visit, most: number, still: boolean, from?: FaceSource) {
+  const x = (i: number) => ((i + 0.5) / most) * 100, y = (m: Mood) => (LEVEL[m] / 3) * 100, p = v.persona;
+  const line = v.steps.map((s, i) => `${one(x(i))},${one(y(s.act.mood))}`).join(" ");
+  const beads = v.steps.map((s, i) => {
+    const inside = `${mark(toneOf(s.act.mood))}${s.stoppedAt != null ? "<i class=rf-flag></i>" : ""}${s.nothingHappened ? "<i class=rf-dead>×</i>" : ""}`, at = `left:${pct(x(i))};top:${pct(y(s.act.mood))}`;
+    const says = `Step ${i + 1}: ${describe(s.act)}`;
+    return still ? `<span class=rf-bead style="${at}">${inside}</span>` : `<a class="rf-bead${i >= most / 2 ? " rf-late" : ""}" href="${stepLink(v, i)}" style="${at}" aria-label="${e(`${p.name}, ${says}, ${s.act.mood}`)}">${inside}<span class=rf-tip><b>${e(says)}</b>${e(s.act.comment)}${s.nothingHappened ? "<em>Nothing visible happened.</em>" : ""}${s.stoppedAt != null ? "<em>Stopped before it was sent.</em>" : ""}</span></a>`;
+  }).join("");
+  const tone = leaveTone(v.leaveReason);
+  return `<div class=rf-row><div class=rf-who>${portrait(p, from)}<span><b>${e(p.name)}</b><small>${p.age}, ${e(title("device", v.device).toLowerCase())}</small></span></div><div class=rf-path><svg viewBox="0 0 100 100" preserveAspectRatio=none aria-hidden=true><line x1=0 x2=100 y1=50 y2=50 /><polyline points="${line}"/></svg>${beads}</div><div class=rf-end>${mark(tone)}<span>${e(title("leave", v.leaveReason))}</span></div></div>`;
+}
+/** Every visit as a line that rises and falls with the visitor's mood. */
+function journeys(run: Run, still: boolean, from?: FaceSource) {
+  const done = completed(run).filter((v) => v.steps.length), most = Math.max(1, ...done.map((v) => v.steps.length));
+  if (!done.length) return "";
+  const rows = done.map((v) => journey(v, most, still, from)), more = rows.slice(12);
+  const key = `<ul class=rf-key><li>${mark("good")}Interested or delighted</li><li>${mark("mid")}Neutral</li><li>${mark("bad")}Confused, annoyed, bored or suspicious</li>${done.some((v) => v.steps.some((s) => s.nothingHappened)) ? "<li><i class=rf-dead>×</i>A click that did nothing</li>" : ""}${done.some((v) => v.steps.some((s) => s.stoppedAt != null)) ? `<li><span class=rf-bead>${mark("good")}<i class=rf-flag></i></span>Pressed a final button</li>` : ""}</ul>`;
+  return block("How each visit went", `Left to right, one mark for each action. The line climbs when the visitor likes what they see and drops when something goes wrong.${still ? "" : " Point at a mark to read what they thought, or click it to see the step."}`,
+    `${key}<div class="rf-journeys${most > 22 ? " rf-tight" : ""}">${rows.slice(0, 12).join("")}${more.length ? (still ? more.join("") : `<details><summary>${plural(more.length, "more visit")}</summary>${more.join("")}</details>`) : ""}</div>`);
+}
+
+/** One mark for each visitor, in rows. */
+function units(rows: [string, number, Tone][], of: number) {
+  return `<div class=rf-units>${rows.map(([name, n, tone]) => `<div><span>${e(name)}</span><span class=rf-marks aria-hidden=true>${of <= 25 ? mark(tone).repeat(n) : `<i class="rf-bar rf-${tone}" style="width:${pct((n / of) * 100)}"></i>`}</span><b>${n}</b></div>`).join("")}</div>`;
+}
+function endings(run: Run) {
+  const t = stats(run);
+  return `<div class="rf-pair">${block("Why they left", "", units(t.leaveReasons.map((r) => [title("leave", r.reason), r.count, leaveTone(r.reason)]), t.visitors))}${block("Would they act?", "", units(t.intents.map((r) => [title("intent", r.intent), r.count, r.intent === "act_now" ? "good" : r.intent === "no" ? "bad" : "mid"]), t.visitors))}</div>`;
+}
+
+/** Which pages lift people's mood and which spoil it. */
+function pages(run: Run) {
+  const home = hostOf(run.setup.url), found = new Map<string, { name: string; path: string; who: Set<string>; n: Record<Tone, number>; dead: number }>();
+  for (const v of completed(run)) for (const s of v.steps) {
+    const at = /^[a-z]+:\/\/([^/?#]*)([^?#]*)/i.exec(s.url), host = (at?.[1] ?? "").replace(/^www\./, ""), path = (host.split(":")[0] === home ? "" : host) + (at?.[2] || "/");
+    const p = found.get(path) ?? { name: s.pageTitle || path, path, who: new Set<string>(), n: { good: 0, mid: 0, bad: 0 }, dead: 0 };
+    p.who.add(v.id); p.n[toneOf(s.act.mood)]++; if (s.nothingHappened) p.dead++;
+    found.set(path, p);
+  }
+  const all = [...found.values()].sort((a, b) => b.who.size - a.who.size || b.n.bad - a.n.bad).slice(0, 8);
+  if (all.length < 2) return "";
+  const row = (p: (typeof all)[number]) => {
+    const total = p.n.good + p.n.mid + p.n.bad;
+    return `<div><span class=rf-page><b>${e(p.name)}</b><small>${e(p.path)}</small></span><span class=rf-stack role=img aria-label="${p.n.good} good, ${p.n.mid} neutral and ${p.n.bad} bad moments">${(["good", "mid", "bad"] as const).map((t) => (p.n[t] ? `<i class="rf-${t}" style="flex:${p.n[t]}">${p.n[t] / total >= 0.08 ? p.n[t] : ""}</i>` : "")).join("")}</span><small>${plural(p.who.size, "visitor")}${p.dead ? `, ${plural(p.dead, "dead click")}` : ""}</small></div>`;
+  };
+  return block("Mood on each page", "Every action counted by how the visitor felt: good on the left, neutral in the middle, bad on the right.", `<div class=rf-pages>${all.map(row).join("")}</div>`);
+}
+
+function grades(run: Run) {
+  const card = scorecard(run);
+  if (!card) return "";
+  const zones = `<span class=rf-zones aria-hidden=true><i style="flex:60"></i><i style="flex:10"></i><i style="flex:10"></i><i style="flex:10"></i><i style="flex:10"></i></span>`;
+  return block("Grades", "Counted from what visitors did and said, and from measured checks.", `<div class=rf-grades><div class=rf-axis aria-hidden=true><span></span><span class=rf-letters>${[["F", 60], ["D", 10], ["C", 10], ["B", 10], ["A", 10]].map(([l, w]) => `<i style="flex:${w}">${l}</i>`).join("")}</span><span></span></div>${card.scores.map((s) => `<div><span class=rf-name><b>${e(s.title)}</b><small>${e(s.basis)}</small></span><span class=rf-scale>${zones}<i class="rf-pin rf-${gradeTone(s.letter)}" style="left:${pct(Math.max(1.5, Math.min(98.5, s.value)))}"></i></span><span class=rf-score>${whole(s.value)} <b>${s.letter}</b></span></div>`).join("")}</div>`);
+}
+
+function ratings(run: Run) {
+  const done = completed(run), kinds = [["clarity", "Clear"], ["ease", "Easy to use"], ["trust", "Trustworthy"], ["would_return", "Worth returning to"]] as const;
+  if (!done.length) return "";
+  const each = kinds.map(([key, name]) => {
+    const all = done.map((v) => v.interview![key]), counts = [1, 2, 3, 4, 5].map((r) => all.filter((x) => x === r).length), top = Math.max(...counts, 1);
+    return `<div><p><b>${name}</b><span>${one(all.reduce((a, b) => a + b, 0) / all.length)}</span></p><div class=rf-hist role=img aria-label="${counts.map((c, i) => `${c} gave ${i + 1}`).join(", ")}">${counts.map((c, i) => `<span><em>${c || ""}</em><i style="height:${c ? Math.max(6, (c / top) * 64) : 2}px"${c ? "" : " class=rf-none"}></i><small>${i + 1}</small></span>`).join("")}</div></div>`;
+  }).join("");
+  return block("How visitors rated it", "How many gave each mark, from 1 (poor) to 5 (excellent), with the average.", `<div class=rf-ratings>${each}</div>`);
+}
+
+function discovery(run: Run, from?: FaceSource) {
+  const all = run.analysis?.features ?? [], done = completed(run);
+  if (!all.length || !done.length) return "";
+  const rows = [...all].sort((a, b) => Number(b.primary) - Number(a.primary) || b.visitors.length - a.visitors.length), name = (f: (typeof all)[number]) => `<span>${e(f.name)}${f.primary ? " <small>main</small>" : ""}</span>`;
+  const body = done.length <= 12
+    ? `<div class=rf-matrix style="--n:${done.length}"><div class=rf-cols><span></span>${done.map((v) => `<span><i>${e(v.persona.name.split(" ")[0]!)}</i>${portrait(v.persona, from, "rf-small-face")}</span>`).join("")}<span></span></div>${rows.map((f) => `<div>${name(f)}${done.map((v) => { const seen = f.visitors.includes(v.id); return `<span class=rf-seen>${mark(seen ? "good" : "mid")}<span class=rf-sr>${e(v.persona.name)} ${seen ? "noticed" : "missed"} it</span></span>`; }).join("")}<b>${f.visitors.length}</b></div>`).join("")}</div>`
+    : `<div class=rf-units>${rows.map((f) => `<div>${name(f)}<span class=rf-marks><i class="rf-bar rf-good" style="width:${pct((f.visitors.length / done.length) * 100)}"></i></span><b>${f.visitors.length}</b></div>`).join("")}</div>`;
+  return block("Who noticed what", `What the site offers, and which of the ${done.length} visitors noticed it.`, body);
+}
+
+/** Before and after on one line each. */
+export function changes(run: Run, previous: Run) {
+  const c = compare(run, previous);
+  return c ? `<div class=rf-changes>${c.changes.map((x) => { const d = Number(whole(x.after)) - Number(whole(x.before)), lo = Math.min(x.before, x.after), tone = d > 0 ? "good" : d < 0 ? "bad" : "mid"; return `<div><span>${e(x.title)}</span><span class=rf-scale><i class="rf-span rf-${tone}" style="left:${pct(lo)};width:${pct(Math.abs(x.after - x.before))}"></i><i class=rf-was style="left:${pct(x.before)}"></i><i class="rf-now rf-${tone}" style="left:${pct(x.after)}"></i></span><span class=rf-score>${whole(x.before)} → <b>${whole(x.after)}</b> <small>${d > 0 ? "+" : ""}${d}</small></span></div>`; }).join("")}</div><ul class=rf-key><li><i class=rf-was></i>Before</li><li><i class="rf-now rf-good"></i>Now</li></ul>` : "";
+}
+
+/** Every measured check as one square. */
+export function checks(run: Run) {
+  const a = run.audit;
+  if (!a) return "";
+  const word = { pass: "passed", warning: "could be better", fail: "problem", notChecked: "not checked" } as const, sign = { pass: "✓", warning: "!", fail: "×", notChecked: "" } as const;
+  const rows = ids<CheckArea>("check").flatMap((area) => {
+    const all = a.checks.filter((c) => c.area === area), value = technical(a, area);
+    return all.length ? [`<div><span>${e(title("check", area))}</span><span class=rf-squares>${all.map((c) => `<i class="rf-sq rf-${c.result}" title="${e(`${c.title}: ${word[c.result]}`)}">${sign[c.result]}</i>`).join("")}</span><b>${value === null ? "" : whole(value)}</b></div>`] : [];
+  }).join("");
+  return `<div class=rf-checks>${rows}</div><ul class=rf-key>${(["pass", "warning", "fail", "notChecked"] as const).filter((r) => a.checks.some((c) => c.result === r)).map((r) => `<li><i class="rf-sq rf-${r}">${sign[r]}</i>${word[r][0]!.toUpperCase()}${word[r].slice(1)}</li>`).join("")}</ul>`;
+}
+
+/** How a group's shares look, beside its numbers. */
+export const share = (n: number, of: number, tone: Tone) => `<span class=rf-share>${n} of ${of}<i><i class="rf-${tone}" style="width:${pct((n / Math.max(of, 1)) * 100)}"></i></i></span>`;
+export const hasGroups = (run: Run, kinds: GroupKind[]) => kinds.some((k) => groupRows(k, run).length > 1);
+
+export function strengths(run: Run) {
+  const all = run.analysis?.strengths ?? [], n = completed(run).length;
+  return all.length ? block("What works", "", `<ul class=rf-works>${all.map((s) => `<li>${mark("good")}<div><b>${e(s.title)}</b><p>${e(s.detail)}</p>${s.visitors.length ? `<small>${s.visitors.length} of ${n} visitors</small>` : ""}</div></li>`).join("")}</ul>`) : "";
+}
+export function questions(run: Run) {
+  const all = run.analysis?.checkWithPeople ?? [];
+  return all.length ? block("Ask real people", "Simulated visitors can’t settle these.", `<ul class=rf-ask>${all.map((q) => `<li>${e(q)}</li>`).join("")}</ul>`) : "";
+}
+
+/** The first thing anyone reads: the verdict, why, and the grade. */
+export function hero(run: Run, meta: string, caution: string) {
+  const a = run.analysis, card = scorecard(run);
+  return `<header class=rf-hero><div><p class=rf-meta>${meta}</p><h1>${e(a?.headline ?? run.site?.name ?? hostOf(run.setup.url))}</h1>${a ? `<p class=rf-lead>${e(a.summary)}</p>` : ""}${run.setup.mode === "task" ? `<p><b>Their task:</b> ${e(run.setup.task)}</p>` : ""}<p class=rf-note>${e(caution)}</p></div>${card ? dial(card.letter, card.overall) : ""}</header>`;
+}
+
+/** The charts every version of the report shows, in reading order. `still` is for paper, where nothing can be pointed at. */
+export const figures = (run: Run, still = false, from?: FaceSource) => (run.analysis && completed(run).length ? [glance(run), fixFirst(run), journeys(run, still, from), endings(run), pages(run), grades(run), ratings(run), discovery(run, from)].join("") : "");
+
+/** The whole overview for the web and Mac apps, which have pages of their own for everything else. */
+export const overview = (run: Run, from?: FaceSource) => `<div class=rf>${hero(run, `${e(title("mode", run.setup.mode))}, ${plural(completed(run).length, "simulated visitor")}${run.setup.signedIn ? ", signed in" : ""}`, "Good for finding problems, not for predicting sales or sign-ups.")}${figures(run, false, from)}<div class=rf-pair>${strengths(run)}${questions(run)}</div></div>`;
+/** The overview as a page of its own, for the Mac app. */
+export const overviewPage = (run: Run, from?: FaceSource) => `<!DOCTYPE html><html lang=en><meta charset=utf-8><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"><title>Overview</title><style>${vars}${figureCss}body{margin:0;padding:24px 24px 48px;background:var(--bg);font:14px/1.5 Inter,-apple-system,sans-serif;color:var(--text)}.rf{max-width:980px}</style>${overview(run, from)}`;
+
+const palette = { text: ["#161815", "#ecf0e8"], muted: ["#62635f", "#a0a59c"], line: ["#dededc", "#343831"], fill: ["#f4f5f1", "#1f231c"], bg: ["#fff", "#171a15"], accent: ["#4d6043", "#b3e273"], wash: ["#94c256", "#a2d462"], good: ["#5c8f2c", "#a2d462"], mid: ["#8d8f88", "#858b7f"], bad: ["#c8385a", "#f07f98"], warn: ["#b3560f", "#f5a66a"], on: ["#fff", "#171a15"] };
+/** The colors, on whatever the page picks. They follow its color-scheme, so an app's own theme switch works too. */
+export const colorsOn = (selector: string) => `${selector}{${Object.entries(palette).map(([k, [light, dark]]) => `--${k}:light-dark(${light},${dark})`).join(";")}}`;
+export const vars = `:root{color-scheme:light dark}${colorsOn(":root")}@media print{:root{color-scheme:light}}`;
+
+export const figureCss = `.rf,.rf *{box-sizing:border-box}.rf{color:var(--text);font-size:14px;line-height:1.5;--tint:color-mix(in oklab,var(--wash) 16%,var(--bg))}.rf p,.rf h1,.rf h2,.rf ul,.rf ol,.rf dl,.rf dd{margin:0;padding:0}.rf ul,.rf ol{list-style:none}.rf a{color:inherit;text-decoration:none}.rf small,.rf em{font-size:12px;color:var(--muted);font-style:normal;font-weight:400}.rf b{font-weight:600}
+.rf-block{margin-top:44px;min-width:0}.rf-block h2{font-size:20px;line-height:1.25;font-weight:650;letter-spacing:-.01em}.rf .rf-note{color:var(--muted);font-size:13px;margin-top:4px;max-width:72ch}.rf-block h2~div,.rf-block h2~ul{margin-top:16px}
+.rf-hero{display:flex;gap:36px;justify-content:space-between;align-items:center;background:var(--tint);border-radius:12px;padding:32px}.rf-hero>div:first-child{min-width:0}.rf .rf-meta{font-size:13px;color:var(--muted);overflow-wrap:anywhere}.rf .rf-hero h1{font-size:30px;line-height:1.18;letter-spacing:-.02em;font-weight:680;margin:8px 0 12px;text-wrap:balance}.rf .rf-lead{font-size:16px;max-width:66ch;margin-bottom:10px}
+.rf-dial{position:relative;flex:none;width:148px;height:148px;display:flex;flex-direction:column;align-items:center;justify-content:center}.rf-dial svg{position:absolute;inset:0}.rf-dial circle{fill:none;stroke-width:9}.rf-track{stroke:color-mix(in oklab,var(--text) 10%,transparent)}.rf-arc{stroke:var(--c);stroke-linecap:round}.rf-dial b{font-size:56px;line-height:1;font-weight:700;color:var(--c)}.rf-dial span{font-size:12px;color:var(--muted);margin-top:4px}
+.rf-good{--c:var(--good)}.rf-mid{--c:var(--mid)}.rf-bad{--c:var(--bad)}.rf-warn{--c:var(--warn)}
+.rf-mark{display:inline-block;flex:none;width:11px;height:11px;border-radius:50%;background:var(--c)}.rf-mark.rf-mid{background:var(--bg);border:2px solid var(--mid)}.rf-mark.rf-bad{border-radius:2px;transform:rotate(45deg) scale(.86)}
+.rf .rf-glance{margin-top:20px}.rf-facts{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.rf-fact{border:1px solid var(--line);border-radius:12px;padding:18px}.rf-big{font-size:38px;line-height:1.05;font-weight:680;letter-spacing:-.02em}.rf-big small{font-size:16px}.rf-people{display:flex;flex-wrap:wrap;gap:7px;margin-top:16px}.rf-person{width:25px;height:31px;fill:color-mix(in oklab,var(--text) 14%,transparent)}.rf-person.rf-on{fill:var(--c)}.rf-many{gap:3px}.rf-many .rf-person{width:10px;height:13px}
+.rf-plain{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:16px!important}.rf-plain div{display:flex;flex-direction:column-reverse;justify-content:flex-end;padding:0 18px}.rf-plain dd{font-size:19px;font-weight:600;font-variant-numeric:tabular-nums}.rf-plain dt{font-size:12.5px;color:var(--muted)}
+.rf-two{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:36px;align-items:start}.rf-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 40px}
+.rf-no{flex:none;display:inline-grid;place-items:center;min-width:24px;height:24px;padding:0 5px;border-radius:7px;font-size:13px;font-weight:650;background:var(--c);color:var(--on);font-variant-numeric:tabular-nums}.rf-critical,.rf-high{--c:var(--bad)}.rf-medium{--c:var(--warn)}.rf-low{--c:var(--mid)}
+.rf-list li+li{border-top:1px solid var(--line)}.rf-list a{display:grid;grid-template-columns:auto minmax(0,1fr) 64px;gap:12px;align-items:center;padding:11px 0}.rf-list b{display:block;line-height:1.35}.rf-list a:hover b,.rf-list a:focus-visible b{text-decoration:underline;text-underline-offset:2px}.rf-reach{height:7px;border-radius:4px;background:color-mix(in oklab,var(--text) 9%,transparent);overflow:hidden}.rf-reach i{display:block;height:100%;background:var(--muted);border-radius:4px}
+.rf-grid{display:grid;grid-template-columns:auto repeat(3,1fr);gap:4px}.rf-head,.rf-side{font-size:12px;color:var(--muted)}.rf-head{text-align:center;padding-bottom:4px}.rf-side{align-self:center;padding-right:10px}.rf-cell{min-height:54px;border-radius:7px;background:var(--fill);display:flex;flex-wrap:wrap;gap:5px;align-content:center;justify-content:center;padding:8px}.rf-start{background:color-mix(in oklab,var(--wash) 42%,var(--bg))}
+.rf-key{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:12.5px;color:var(--muted)}.rf .rf-key{margin-top:12px}.rf-key li{display:flex;align-items:center;gap:7px;position:relative}
+.rf-face{flex:none;display:inline-grid;place-items:center;width:34px;height:34px;border-radius:50%;object-fit:cover;background:var(--tint);color:var(--muted);font-size:12px;font-weight:500;font-style:normal}.rf-face.rf-big-face{width:56px;height:56px;font-size:18px}.rf-face.rf-small-face{width:22px;height:22px;font-size:9px;vertical-align:-6px;margin-right:6px}
+.rf-journeys{border:1px solid var(--line);border-radius:12px}.rf-row{display:grid;grid-template-columns:172px minmax(0,1fr) 148px;gap:16px;align-items:center;padding:13px 18px}.rf-row+.rf-row,.rf-journeys details{border-top:1px solid var(--line)}.rf-journeys summary{padding:12px 18px;cursor:pointer;color:var(--accent)}.rf-who{display:flex;gap:10px;align-items:center;min-width:0}.rf-who>span{min-width:0}.rf-who b,.rf-who small{display:block;line-height:1.35}.rf-path{position:relative;height:42px}.rf-path svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}.rf-path line{stroke:var(--line);stroke-width:1;stroke-dasharray:2 4;vector-effect:non-scaling-stroke}.rf-path polyline{fill:none;stroke:color-mix(in oklab,var(--text) 28%,transparent);stroke-width:2;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+.rf-bead{position:relative;display:grid;place-items:center;width:20px;height:20px;border-radius:50%}.rf-path .rf-bead{position:absolute;margin:-10px 0 0 -10px}.rf-bead .rf-mark{box-shadow:0 0 0 2px var(--bg)}.rf-tight .rf-mark{width:8px;height:8px}.rf-tight .rf-bead{width:12px;margin-left:-6px}.rf-flag{position:absolute;inset:0;border:2px solid var(--good);border-radius:50%}.rf-dead{font:700 12px/1 system-ui;color:var(--bad)}.rf-bead .rf-dead{position:absolute;top:17px}.rf-end{display:flex;gap:8px;align-items:center;font-size:13px;line-height:1.3}
+.rf-tip{visibility:hidden;opacity:0;position:absolute;z-index:5;top:26px;left:-8px;width:250px;background:var(--text);color:var(--bg);border-radius:8px;padding:10px 12px;font-size:12.5px;line-height:1.4;pointer-events:none;transition:opacity .12s}.rf-late .rf-tip{left:auto;right:-8px}.rf-tip b,.rf .rf-tip em{display:block}.rf .rf-tip em{color:inherit;opacity:.75;margin-top:4px}.rf-bead:hover,.rf-bead:focus-visible{z-index:6}.rf-bead:hover .rf-tip,.rf-bead:focus-visible .rf-tip{visibility:visible;opacity:1}.rf a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.rf-units>div{display:grid;grid-template-columns:minmax(0,9.5em) minmax(0,1fr) auto;gap:14px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}.rf-units>div:first-child{border-top:0}.rf-units b,.rf-matrix b,.rf-checks b{font-variant-numeric:tabular-nums;text-align:right;min-width:1.6em}.rf-marks{display:flex;flex-wrap:wrap;gap:5px}.rf-bar{display:block;height:10px;border-radius:0 4px 4px 0;background:var(--c)}
+.rf-pages>div{display:grid;grid-template-columns:minmax(0,15em) minmax(0,1fr) 150px;gap:18px;align-items:center;padding:8px 0}.rf-page b,.rf-page small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.35}.rf-stack{display:flex;gap:2px;height:24px}.rf-stack i{background:var(--c);color:var(--on);font:600 12px/24px inherit;font-style:normal;font-size:12px;line-height:24px;text-align:center;min-width:4px}.rf-stack i:first-child{border-radius:5px 0 0 5px}.rf-stack i:last-child{border-radius:0 5px 5px 0}.rf-stack i:only-child{border-radius:5px}.rf-stack .rf-mid{background:color-mix(in oklab,var(--text) 14%,var(--bg));color:var(--text)}
+.rf-grades>div,.rf-changes>div{display:grid;grid-template-columns:minmax(0,17em) minmax(0,1fr) 64px;gap:20px;align-items:center;padding:9px 0}.rf-changes>div{grid-template-columns:minmax(0,11em) minmax(0,1fr) 120px}.rf-grades .rf-axis{padding:0}.rf-name b,.rf-name small{display:block;line-height:1.4}.rf-scale{position:relative;height:14px;display:block}.rf-changes .rf-scale::before{content:"";position:absolute;inset:6px 0;border-radius:2px;background:color-mix(in oklab,var(--text) 10%,transparent)}.rf-zones,.rf-letters{display:flex;gap:2px;height:14px}.rf-zones i{background:color-mix(in oklab,var(--text) 7%,var(--bg))}.rf-zones i:nth-child(2){background:color-mix(in oklab,var(--text) 10%,var(--bg))}.rf-zones i:nth-child(3){background:color-mix(in oklab,var(--text) 13%,var(--bg))}.rf-zones i:nth-child(4){background:color-mix(in oklab,var(--good) 26%,var(--bg))}.rf-zones i:nth-child(5){background:color-mix(in oklab,var(--good) 44%,var(--bg));border-radius:0 5px 5px 0}.rf-zones i:first-child{border-radius:5px 0 0 5px}.rf-letters i{font-style:normal;font-size:11px;color:var(--muted);text-align:center}.rf-pin{position:absolute;top:-4px;width:8px;height:22px;margin-left:-4px;border-radius:4px;background:var(--c);box-shadow:0 0 0 2px var(--bg)}.rf-score{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.rf-ratings{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:28px}.rf-ratings p{display:flex;justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:6px!important}.rf-hist{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;margin-top:12px}.rf-hist span{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:104px}.rf-hist i{width:100%;background:var(--accent);border-radius:4px 4px 0 0}.rf-hist .rf-none{background:var(--line);border-radius:0}.rf-hist em{color:var(--text)}
+.rf-matrix>div{display:grid;grid-template-columns:minmax(0,16em) repeat(var(--n),minmax(18px,1fr)) 2em;align-items:center;padding:8px 0;border-top:1px solid var(--line)}.rf-matrix>.rf-cols{border:0;align-items:end;padding-bottom:4px}.rf-cols>span{display:grid;justify-items:center;gap:6px}.rf-cols .rf-face{margin:0}.rf-cols i{writing-mode:vertical-rl;transform:rotate(180deg);font-style:normal;font-size:12px;color:var(--muted)}.rf-seen{display:grid;place-items:center}.rf-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.rf-span,.rf-was,.rf-now{position:absolute}.rf-span{top:5px;height:4px;background:var(--c)}.rf-was,.rf-now{top:0;width:14px;height:14px;margin-left:-7px;border-radius:50%}.rf-was{background:var(--bg);border:2px solid var(--mid)}.rf-now{background:var(--c);box-shadow:0 0 0 2px var(--bg)}.rf-key .rf-was,.rf-key .rf-now{position:static;margin:0;width:11px;height:11px}
+.rf-checks>div{display:grid;grid-template-columns:9em minmax(0,1fr) 2.4em;gap:14px;align-items:center;padding:7px 0}.rf-squares{display:flex;flex-wrap:wrap;gap:4px}.rf-sq{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:5px;font:700 12px/1 system-ui;background:var(--c);color:var(--on)}.rf-pass{--c:var(--good)}.rf-warning{--c:var(--warn)}.rf-fail{--c:var(--bad)}.rf-sq.rf-notChecked{background:none;border:1.5px solid var(--line)}.rf-key .rf-sq{width:16px;height:16px;font-size:10px;border-radius:4px}
+.rf-share{display:block;white-space:nowrap}.rf-share>i{display:block;width:72px;height:4px;border-radius:2px;background:color-mix(in oklab,var(--text) 9%,transparent);margin-top:3px}.rf-share>i>i{display:block;height:100%;border-radius:2px;background:var(--c)}
+.rf-works li{display:flex;gap:12px;padding:10px 0}.rf-works .rf-mark{margin-top:5px}.rf-works li+li,.rf-ask li+li{border-top:1px solid var(--line)}.rf-ask li{padding:10px 0}
+@media(max-width:720px){.rf-hero{flex-direction:column-reverse;align-items:flex-start;padding:22px;gap:18px}.rf .rf-hero h1{font-size:25px}.rf-dial{width:116px;height:116px}.rf-dial b{font-size:42px}.rf-facts,.rf-two,.rf-pair{grid-template-columns:minmax(0,1fr)}.rf-plain,.rf-ratings{grid-template-columns:repeat(2,minmax(0,1fr))}.rf-plain div{padding:0}.rf-row{grid-template-columns:1fr auto;gap:6px 12px}.rf-path{grid-row:2;grid-column:1/3;margin:6px 0}.rf-pages>div{grid-template-columns:1fr auto;gap:4px 12px}.rf-stack{grid-row:2;grid-column:1/3}.rf-grades>div{grid-template-columns:1fr auto;gap:6px 12px}.rf-grades .rf-scale{grid-row:2;grid-column:1/3}.rf-grades .rf-axis{display:none}.rf-changes>div{grid-template-columns:1fr auto;gap:6px 12px}.rf-changes .rf-scale{grid-row:2;grid-column:1/3}.rf-matrix>div{grid-template-columns:minmax(0,7.5em) repeat(var(--n),minmax(12px,1fr)) 1.6em}.rf-tip{display:none}}
+@media(prefers-reduced-motion:reduce){.rf-tip{transition:none}}
+@media print{.rf{font-size:11px}.rf-block{margin-top:26px}.rf-hero{padding:20px}.rf .rf-hero h1{font-size:22px}.rf .rf-lead{font-size:12.5px}.rf-big{font-size:26px}.rf-row,.rf-facts,.rf-list li,.rf-grid,.rf-pages>div,.rf-grades>div,.rf-ratings,.rf-matrix,.rf-units>div,.rf-works li{break-inside:avoid}.rf-block h2{break-after:avoid;font-size:16px}.rf-row{padding:8px 14px}.rf-path{height:32px}.rf-cell{min-height:36px}}`;

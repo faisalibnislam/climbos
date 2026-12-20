@@ -73,7 +73,7 @@ struct Analyst {
     private struct Draft: Decodable {
         var name, gender, country, language, occupation, temperament: String
         var age, tech_skill, patience, price_sensitivity, trust_threshold, curiosity, attention, risk_tolerance, impulsiveness, reading, frustration_tolerance: Int
-        var english: EnglishLevel, income: IncomeLevel, device: Device, need: AccessNeed
+        var english: EnglishLevel, income: IncomeLevel, device: Device, need: AccessNeed, look: Look
     }
 
     func people(audience: String, count: Int) async throws -> [Persona] {
@@ -84,6 +84,7 @@ struct Analyst {
             "age": Schema.integer("18 to 90"), "english": Schema.choice(EnglishLevel.self, "Level of English"),
             "income": Schema.choice(IncomeLevel.self, "Income for their country"), "device": Schema.choice(Device.self, "What they would use"),
             "need": Schema.choice(AccessNeed.self, "Access need, usually none"),
+            "look": Schema.choice(Look.self, "Only picks a profile picture. An appearance that fits their name and country"),
         ]
         for k in ["tech_skill", "patience", "price_sensitivity", "trust_threshold", "curiosity", "attention", "risk_tolerance", "impulsiveness", "reading", "frustration_tolerance"] {
             fields[k] = Schema.integer("0 to 100")
@@ -98,13 +99,14 @@ struct Analyst {
             """, content: [Self.text("Write exactly \(count) people for this audience: \(audience)")],
                               schema: Schema.object(["people": Schema.array(Schema.object(fields), "Exactly \(count) people")]), effort: "medium")
         func pct(_ v: Int) -> Int { min(100, max(0, v)) }
-        return r.people.prefix(count).map { d in
+        let drafts = r.people.prefix(count)
+        return try Faces.give(drafts.map { d in
             Persona(id: UUID().uuidString, name: d.name, age: min(100, max(18, d.age)), gender: d.gender, country: d.country, language: d.language, english: d.english,
                     occupation: d.occupation, income: d.income, temperament: d.temperament, device: d.device, need: d.need,
                     techSkill: pct(d.tech_skill), patience: pct(d.patience), priceSensitivity: pct(d.price_sensitivity), trustThreshold: pct(d.trust_threshold),
                     curiosity: pct(d.curiosity), attention: pct(d.attention), riskTolerance: pct(d.risk_tolerance), impulsiveness: pct(d.impulsiveness),
                     reading: pct(d.reading), frustrationTolerance: pct(d.frustration_tolerance))
-        }
+        }, looks: drafts.map(\.look))
     }
 
     // MARK: The findings

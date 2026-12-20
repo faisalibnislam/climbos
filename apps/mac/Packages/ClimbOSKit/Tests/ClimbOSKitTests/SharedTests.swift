@@ -51,7 +51,6 @@ import Testing
                 "state": .string(PageScript.state), "text": .string(PageScript.text), "links": .string(PageScript.links), "audit": .string(PageScript.audit),
             ],
             "agents": ["desktop": .string(BrowserSession.desktopAgent), "phone": .string(BrowserSession.phoneAgent)],
-            "css": .string(ReportHTML.css),
             "models": .array(ClaudeModel.all.map { ["id": .string($0.id), "title": .string($0.title), "input": .double($0.input), "output": .double($0.output), "cacheRead": .double($0.cacheRead), "note": .string($0.note), "speed": .string($0.speed)] }),
             "jobs": .array(ModelJob.allCases.map { ["id": .string($0.rawValue), "title": .string($0.title), "note": .string($0.note)] }),
             "mcp": ["instructions": .string(MCPServer.instructions), "tools": .array(MCPServer.tools)],
@@ -179,15 +178,13 @@ import Testing
         out["comparison"] = ["changes": .array(c.changes.map { ["title": .string($0.title), "before": .double($0.before), "after": .double($0.after)] }), "gone": try Self.json(c.gone), "still": try Self.json(c.still), "differences": try Self.json(c.differences)]
         out["described"] = .array(run.visits.flatMap(\.steps).map { .string(ReportHTML.describe($0.act)) })
 
-        // The report. Dates depend on the reader's clock and language, so they are taken out.
+        // The report comes from packages/engine, so only its promises are checked here.
         let store = RunStore(folder: FileManager.default.temporaryDirectory.appending(path: "climbos-none")), brand = Brand(company: "Acme & Co", color: "#112233", website: "acme.example", footer: "", logo: nil)
-        func html(_ r: ReportHTML) -> JSONValue {
-            .string(r.html().replacing(run.date.formatted(date: .long, time: .shortened), with: "{date}").replacing(old.date.formatted(date: .long, time: .omitted), with: "{before}"))
-        }
-        out["brand"] = try Self.json(brand)
-        out["html"] = html(ReportHTML(run: run, previous: old, store: store))
-        out["pdf"] = html(ReportHTML(run: run, previous: old, store: store, forPDF: true, brand: brand))
-        for word in ["climbOS", "Claude", "Space Cherries"] { #expect(!out["pdf"]!.string!.replacing("Claude declined this request.", with: "").contains(word), "\(word) in a branded report") }
+        let branded = try ReportHTML(run: run, previous: old, store: store, forPDF: true, brand: brand).html().replacing("Claude declined this request.", with: "")
+        for word in ["climbOS", "Claude", "Space Cherries"] { #expect(!branded.contains(word), "\(word) in a branded report") }
+        #expect(branded.contains("Acme &amp; Co") && branded.contains("#112233"))
+        let overview = try ReportHTML.overview(run)
+        #expect(overview.contains("How each visit went") && !overview.contains("<script"))
         try check("examples.json", .object(out))
     }
 }

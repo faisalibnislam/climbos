@@ -1,5 +1,5 @@
 // Judges what the browser measured on a few pages, without Claude.
-import { one } from "./report.ts";
+import { one } from "./figures.ts";
 import type { Check, CheckArea, CheckResult } from "./types.ts";
 
 export type Link = { href: string; text: string; nav: boolean };

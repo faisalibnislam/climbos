@@ -2,7 +2,7 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { DOLLAR } from "@climbos/cloud/money";
-import { completed, everyVisit, hostOf, isPrivate, models, newRun, personas, title, TRAITS, webAddress, type Persona, type Run, type Trait, type Visit } from "@climbos/engine";
+import { completed, everyVisit, hostOf, isPrivate, models, newRun, personas, title, TRAITS, webAddress, withFaces, type Persona, type Run, type Trait, type Visit } from "@climbos/engine";
 import { z } from "zod";
 import type { Args, Result } from "@climbos/cloud/client";
 import { cloud, CloudError } from "./cloud";
@@ -13,7 +13,7 @@ const trait = z.number().int().min(0).max(100);
 export const persona = z.object({
   id: z.string().min(1).max(80), name: line(80), age: z.number().int().min(18).max(100), gender: z.string().max(40), country: line(80), language: z.string().max(80),
   english: z.enum(["native", "fluent", "intermediate", "basic"]), occupation: line(120), income: z.enum(["low", "middle", "high"]), temperament: z.string().max(600),
-  device: z.enum(["desktop", "phone"]), need: z.enum(["none", "lowVision", "colorBlind", "dyslexia", "limitedMobility", "keyboardOnly"]),
+  device: z.enum(["desktop", "phone"]), face: z.string().regex(/^\d{5}$/).optional(), need: z.enum(["none", "lowVision", "colorBlind", "dyslexia", "limitedMobility", "keyboardOnly"]),
   ...(Object.fromEntries(TRAITS.map((t) => [t, trait])) as Record<Trait, typeof trait>),
 });
 export const people = z.array(persona).min(1).max(50);
@@ -55,7 +55,7 @@ export async function startTest(who: { token: string; team: TeamId; source: Sour
   if (!all.length) return bad("That set of visitors can’t be read.");
   const uuid = randomUUID(), limit = i.spendLimit ?? defaults.spendLimit / DOLLAR;
   const run = newRun(uuid, {
-    url, mode: i.mode, task: i.mode === "task" ? i.task.trim() : "", devices: i.devices, personas: all.slice(0, i.count ?? defaults.visitorCount), signedIn: who.signedIn === true, spendLimit: limit,
+    url, mode: i.mode, task: i.mode === "task" ? i.task.trim() : "", devices: i.devices, personas: withFaces(all.slice(0, i.count ?? defaults.visitorCount)), signedIn: who.signedIn === true, spendLimit: limit,
     visitorModel: i.visitorModel ?? use.visitors, reportModel: i.reportModel ?? use.report, prepareModel: use.prepare, parallelVisitors: i.parallel ?? defaults.parallel,
   });
   return await cloud("runs.create", {

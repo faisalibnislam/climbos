@@ -1,7 +1,8 @@
-// The report as one HTML file with everything inside it: no scripts, no links to outside files. Matches ClimbOSKit's ReportHTML.
-import { chatApp, model } from "./claude.ts";
-import { compare, groupKinds, groupRows, isSmall, needsCaution, scorecard, stats, technical } from "./scoring.ts";
-import { about, completed, hostOf, ids, text, title, viewport, type Act, type CheckArea, type Run, type Step, type Visit } from "./types.ts";
+// The report as one HTML file with everything inside it: no scripts, no links to outside files. The Mac app runs this same code.
+import { chatApp } from "./claude.ts";
+import { badge, changes, checks as squares, describe, escapeHtml, figureCss, figures, hero, one, plural, portrait, questions, share, strengths, vars, whole, type FaceSource } from "./figures.ts";
+import { compare, groupKinds, groupRows, isSmall, needsCaution, technical } from "./scoring.ts";
+import { about, completed, hostOf, ids, title, viewport, type CheckArea, type Run, type Step, type Visit } from "./types.ts";
 
 /** A team's own name and look on its reports, instead of climbOS's. */
 export type Brand = { company: string; color: string; website: string; footer: string; /** The logo as a data: address. */ logo?: string };
@@ -11,52 +12,26 @@ export type ReportOptions = {
   pdf?: boolean;
   /** A data: address for a screenshot, or "" without one. */
   picture?: (name: string, use: "finding" | "step", visit: Visit) => string;
+  /** A visitor's picture, as a file or an address. Without it the report shows initials. */
+  face?: FaceSource;
   timeZone?: string;
 };
-
-export const escapeHtml = (s: string) => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 const e = escapeHtml;
-const decimal = new Intl.NumberFormat("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1, roundingMode: "halfEven" } as Intl.NumberFormatOptions);
-export const one = (v: number) => decimal.format(v);
-/** Rounds halves away from zero, as Swift does. */
-export const whole = (v: number) => String(Math.sign(v) * Math.round(Math.abs(v)) || 0);
-const s = (n: number) => (n === 1 ? "" : "s");
 const list = new Intl.ListFormat("en-US", { type: "conjunction" });
-
-export function describe(a: Act): string {
-  const t = a.target ? ` “${a.target}”` : "";
-  switch (a.action) {
-    case "click": return `Clicked${t}`;
-    case "hover": return `Pointed at${t}`;
-    case "type": return `Typed “${a.text}”${a.target ? ` in${t}` : ""}`;
-    case "choose": return `Chose “${a.text}”`;
-    case "scroll_down": return "Scrolled down";
-    case "scroll_up": return "Scrolled up";
-    case "back": return "Went back";
-    case "tab": return a.count > 1 ? `Pressed Tab ${a.count} times` : "Pressed Tab";
-    case "enter": return "Pressed Return";
-    case "escape": return "Pressed Escape";
-    case "wait": return "Waited";
-    case "leave": return "Left the site";
-  }
-}
-
 export const resultWord = { pass: "Pass", warning: "Could be better", fail: "Problem", notChecked: "Not checked" } as const;
-export const facts = (run: Run) => {
-  const t = stats(run), n = t.visitors;
-  return [
-    [`${run.analysis?.understood.length ?? 0} of ${n}`, "understood what the site is for"], [`${t.friction} of ${n}`, "left because something was hard"],
-    [`${t.reachedFinal} of ${n}`, "pressed a final button, such as Sign up"], [`${t.deadClicks} of ${t.clicks}`, "clicks seemed to do nothing"],
-    [one(t.averagePages), "pages seen on average"], [one(t.averageSteps), "actions taken on average"],
-  ] as [string, string][];
-};
 
 export function reportHtml(run: Run, o: ReportOptions = {}): string {
-  const { brand } = o, a = run.analysis, card = scorecard(run), t = stats(run), done = completed(run), maker = brand?.company ?? "climbOS";
+  const { brand } = o, a = run.analysis, done = completed(run), maker = brand?.company ?? "climbOS", still = Boolean(o.pdf);
   const visit = (id: string) => run.visits.find((v) => v.id === id), name = run.site?.name ?? hostOf(run.setup.url);
   const day = (iso: string, time: boolean) => new Intl.DateTimeFormat("en-US", { dateStyle: "long", ...(time ? { timeStyle: "short" as const } : {}), timeZone: o.timeZone ?? "UTC" }).format(new Date(iso));
   let b = "";
-  const section = (heading: string, body: string) => { if (body) b += `<section><h2>${e(heading)}</h2>${body}</section>`; };
+  const index: [string, string][] = [];
+  const section = (heading: string, body: string, note = "") => {
+    if (!body) return;
+    const id = heading.toLowerCase().replace(/\W+/g, "-");
+    index.push([id, heading]);
+    b += `<section id="${id}" class="rf-block part"><h2>${e(heading)}</h2>${note && `<p class=rf-note>${e(note)}</p>`}${body}</section>`;
+  };
   const names = (who: string[]) => {
     const n = who.flatMap((id) => visit(id)?.persona.name ?? []);
     return n.length <= 4 ? n.join(", ") : `${n.slice(0, 3).join(", ")} and ${n.length - 3} more`;
@@ -65,90 +40,79 @@ export function reportHtml(run: Run, o: ReportOptions = {}): string {
     const src = o.picture?.(step.screenshot, use, v);
     if (!src) return "";
     const size = viewport(v.device), dot = step.point ? `<i class=dot style="left:${one((step.point[0] / size.width) * 100)}%;top:${one((step.point[1] / size.height) * 100)}%"></i>` : "";
-    return `<span class="shot ${v.device}"><img alt="${e(`What ${v.persona.name} saw at step ${step.index + 1}`)}" src="${e(src)}">${dot}</span>`;
+    return `<span class="shot ${v.device}"><img loading=lazy alt="${e(`What ${v.persona.name} saw at step ${step.index + 1}`)}" src="${e(src)}">${dot}</span>`;
   };
 
-  if (brand) b += `<div class=brand>${brand.logo ? `<img alt="${e(brand.company)}" src="${e(brand.logo)}">` : `<b>${e(brand.company)}</b>`}</div>`;
-  b += `<header><div><h1>${e(name)}</h1><p class=muted>${e(run.setup.url)}<br>${day(run.date, true)} · ${done.length} simulated visitor${s(done.length)} · ${e(title("mode", run.setup.mode))}</p></div>`;
-  if (card) b += `<div class="grade g${card.letter}"><b>${card.letter}</b><span>${whole(card.overall)} of 100</span></div>`;
-  b += "</header>";
-  if (run.setup.mode === "task") b += `<p><b>Task:</b> ${e(run.setup.task)}</p>`;
-  if (a) b += `<p class=lead>${e(a.headline)}</p><p>${e(a.summary)}</p>`;
-  b += `<p class=note>The visitors are simulations played by ${brand ? "an AI model" : "Claude"}. They are good at finding problems and poor at predicting how many real people will sign up or buy. Check important decisions with real people.</p>`;
-
-  if (card) section("Grades", `<table class=scores>${card.scores.map((x) => `<tr><th>${e(x.title)}</th><td class=letter>${x.letter}</td><td class=bar><i style="width:${whole(x.value)}%"></i></td><td class=num>${whole(x.value)}</td><td class=muted>${e(x.basis)}</td></tr>`).join("")}</table>`);
-  if (a && t.visitors) {
-    section("What happened", `<div class=facts>${facts(run).map(([v, label]) => `<div><b>${v}</b><span>${e(label)}</span></div>`).join("")}</div><h3>Why they left</h3><p>${t.leaveReasons.map((r) => `${e(title("leave", r.reason))}: ${r.count}`).join(" · ")}</p>`);
-  }
   if (a) {
-    section("Findings", a.findings.length ? a.findings.map((f) => {
-      let h = `<article><h3><span class="sev ${f.severity}">${title("severity", f.severity)}</span> ${e(f.title)}</h3>`;
-      h += `<p class=muted>${e(title("finding", f.area))} · ${f.visitors.length} of ${done.length} visitor${s(done.length)}: ${e(names(f.visitors))} · ${f.effort[0]!.toUpperCase()}${f.effort.slice(1)} fix</p>`;
-      h += `<p>${e(f.detail)}</p><p><b>Fix:</b> ${e(f.recommendation)}</p>`;
-      f.evidence.forEach((ev, i) => {
-        const v = visit(ev.visitor), step = v?.steps[ev.step];
-        if (v && step) h += `<figure>${i === 0 ? picture(step, v, "finding") : ""}<figcaption>“${e(step.act.comment)}” <span class=muted>${e(v.persona.name)}, ${v.persona.age}, step ${step.index + 1}</span></figcaption></figure>`;
-      });
-      return `${h}</article>`;
+    section("Findings", a.findings.length ? a.findings.map((f, i) => {
+      const quotes = f.evidence.flatMap((ev) => { const v = visit(ev.visitor), step = v?.steps[ev.step]; return v && step ? [{ v, step }] : []; }), shot = quotes[0] ? picture(quotes[0].step, quotes[0].v, "finding") : "";
+      return `<article id="${e(f.id)}" class="finding${shot ? ` with ${quotes[0]!.v.device}` : ""}"><div><h3>${badge(f, i)}<span>${e(f.title)}</span></h3><p class=muted>${title("severity", f.severity)} · ${e(title("finding", f.area))} · ${f.effort[0]!.toUpperCase()}${f.effort.slice(1)} fix · ${f.visitors.length} of ${plural(done.length, "visitor")}: ${e(names(f.visitors))}</p><p>${e(f.detail)}</p><p class=fix><b>Fix</b> ${e(f.recommendation)}</p>${quotes.map((q) => `<blockquote>“${e(q.step.act.comment)}” <span class=muted>${portrait(q.v.persona, o.face, "rf-small-face")}${e(q.v.persona.name)}, ${q.v.persona.age}, step ${q.step.index + 1}</span></blockquote>`).join("")}</div>${shot}</article>`;
     }).join("") : "<p>No problems stood out.</p>");
-    section("What works", a.strengths.length ? `<ul>${a.strengths.map((x) => `<li><b>${e(x.title)}.</b> ${e(x.detail)}</li>`).join("")}</ul>` : "");
-    section("What visitors found", a.features.length ? `<table><tr><th>On the site</th><th>Found by</th></tr>${a.features.map((f) => `<tr><td>${e(f.name)}${f.primary ? " <span class=muted>(main)</span>" : ""}</td><td>${f.visitors.length} of ${done.length}</td></tr>`).join("")}</table>` : "");
+    b += strengths(run);
   }
   const c = o.previous ? compare(run, o.previous) : null;
-  if (c) {
-    let h = `<p>Compared with ${day(c.previousDate, false)}.</p>`;
-    if (c.differences.length) h += `<p class=note>Not like for like: this test had ${e(list.format(c.differences))}.</p>`;
-    h += `<table><tr><th>Score</th><th>Before</th><th>Now</th><th>Change</th></tr>${c.changes.map((x) => { const d = whole(x.after - x.before); return `<tr><td>${e(x.title)}</td><td>${whole(x.before)}</td><td>${whole(x.after)}</td><td>${Number(d) > 0 ? "+" : ""}${d}</td></tr>`; }).join("")}</table>`;
-    if (c.gone.length) h += `<p><b>Not seen this time:</b> ${e(c.gone.join("; "))}</p>`;
-    if (c.still.length) h += `<p><b>Still there:</b> ${e(c.still.join("; "))}</p>`;
-    section("Since the last test", h);
-  }
+  if (c) section("Since the last test", `${c.differences.length ? `<p class=caution>Not like for like: this test had ${e(list.format(c.differences))}.</p>` : ""}${changes(run, o.previous!)}${c.gone.length ? `<p><b>Not seen this time:</b> ${e(c.gone.join("; "))}</p>` : ""}${c.still.length ? `<p><b>Still there:</b> ${e(c.still.join("; "))}</p>` : ""}`, `Compared with ${day(c.previousDate, false)}.`);
   if (a) {
-    let h = a.groupNotes.length ? `<ul>${a.groupNotes.map((n) => `<li>${e(n)}</li>`).join("")}</ul>` : "";
+    let h = a.groupNotes.length ? `<ul class=dots>${a.groupNotes.map((n) => `<li>${e(n)}</li>`).join("")}</ul>` : "";
     for (const kind of groupKinds) {
       const rows = kind === "job" ? [] : groupRows(kind, run);
       if (rows.length < 2) continue;
-      h += `<h3>${e(title("group", kind))}</h3>`;
-      if (needsCaution(kind)) h += "<p class=muted>Read with care. Differences here can come from the AI’s assumptions about people.</p>";
-      h += `<table><tr><th></th><th>Visitors</th><th>Understood</th><th>Left over a problem</th><th>Clarity</th><th>Ease</th><th>Trust</th></tr>${rows.map((r) => `<tr${isSmall(r) ? " class=small" : ""}><td>${e(r.name)}</td><td>${r.count}</td><td>${r.understood}</td><td>${r.friction}</td><td>${one(r.clarity)}</td><td>${one(r.ease)}</td><td>${one(r.trust)}</td></tr>`).join("")}</table>`;
+      h += `<h3>${e(title("group", kind))}</h3>${needsCaution(kind) ? "<p class=muted>Read with care. Differences here can come from the AI’s assumptions about people.</p>" : ""}`;
+      h += `<div class=wide><table><tr><th></th><th>Understood</th><th>Left over a problem</th><th>Clarity</th><th>Ease</th><th>Trust</th></tr>${rows.map((r) => `<tr${isSmall(r) ? " class=small" : ""}><th>${e(r.name)}</th><td>${share(r.understood, r.count, "good")}</td><td>${share(r.friction, r.count, "bad")}</td><td>${one(r.clarity)}</td><td>${one(r.ease)}</td><td>${one(r.trust)}</td></tr>`).join("")}</table></div>`;
     }
-    section("By age and other groups", h && `<p class=muted>Ratings are out of 5. Groups of one or two visitors are gray: they describe those individuals, not a group.</p>${h}`);
+    section("By age and other groups", h, "Ratings are out of 5. Groups of one or two visitors are gray: they describe those individuals, not a group.");
   }
   section("Visitors", done.map((v) => {
     const p = v.persona, i = v.interview!;
-    let h = `<article class=visit><h3>${e(p.name)} <span class=muted>${e(about(p))} · ${title("device", v.device)}${p.need === "none" ? "" : ` · ${e(title("need", p.need))}`}</span></h3>`;
-    if (v.situation) h += `<p class=muted>${e(v.situation)}</p>`;
-    h += `<p>“${e(i.purpose)}”</p><p class=muted>Clarity ${i.clarity} · Ease ${i.ease} · Trust ${i.trust} · Would return ${i.would_return} · ${title("intent", i.intent)} · Left: ${e(title("leave", v.leaveReason))}</p>`;
+    let h = `<article class=visit><h3 class=who>${portrait(p, o.face, "rf-big-face")}<span>${e(p.name)} <span class=muted>${e(about(p))} · ${title("device", v.device)}${p.need === "none" ? "" : ` · ${e(title("need", p.need))}`}</span></span></h3>${v.situation ? `<p class=muted>${e(v.situation)}</p>` : ""}`;
+    h += `<p>“${e(i.purpose)}”</p><dl class=marks>${([["Clarity", `${i.clarity} of 5`], ["Ease", `${i.ease} of 5`], ["Trust", `${i.trust} of 5`], ["Would return", `${i.would_return} of 5`], ["Would act", title("intent", i.intent)], ["Left", title("leave", v.leaveReason)]] as const).map(([k, x]) => `<div><dt>${k}</dt><dd>${e(x)}</dd></div>`).join("")}</dl>`;
     h += `<p><b>Best:</b> ${e(i.best)} <b>Worst:</b> ${e(i.worst)} <b>Would change:</b> ${e(i.one_change)}</p>`;
-    const steps = v.steps.map((x) => `<li>${o.pdf ? "" : picture(x, v, "step")}<div><b>${e(describe(x.act))}</b> “${e(x.act.comment)}”${x.nothingHappened ? " <span class=muted>Nothing happened.</span>" : ""}${x.stoppedAt != null ? ` <span class=muted>${e(maker)} stopped “${e(x.stoppedAt)}” before it was sent.</span>` : ""}</div></li>`).join("");
-    return `${h}${o.pdf ? `<ol class=steps>${steps}</ol>` : `<details><summary>${v.steps.length} steps</summary><ol class=steps>${steps}</ol></details>`}</article>`;
+    const steps = v.steps.map((x, n) => `<li id="${v.id}-${n + 1}">${still ? "" : picture(x, v, "step")}<div><b>${e(describe(x.act))}</b> “${e(x.act.comment)}”${x.nothingHappened ? " <span class=muted>Nothing happened.</span>" : ""}${x.stoppedAt != null ? ` <span class=muted>${e(maker)} stopped “${e(x.stoppedAt)}” before it was sent.</span>` : ""}</div></li>`).join("");
+    return `${h}${still ? `<ol class=steps>${steps}</ol>` : `<details><summary>${plural(v.steps.length, "step")}</summary><ol class=steps>${steps}</ol></details>`}</article>`;
   }).join(""));
   if (run.audit) {
-    const score = technical(run.audit);
-    let h = `<p>Measured by ${e(maker)} on ${run.audit.pages.length} pages, separately from the visitors.${score === null ? "" : ` Technical score: <b>${whole(score)} of 100</b>.`}</p>`;
-    for (const area of ids<CheckArea>("check")) {
-      const checks = run.audit.checks.filter((x) => x.area === area);
-      if (checks.length) h += `<h3>${e(title("check", area))}</h3><table>${checks.map((x) => `<tr><td class="res ${x.result}">${resultWord[x.result]}</td><td><b>${e(x.title)}</b><br>${e(x.detail)}${x.examples.length ? `<ul class=examples>${x.examples.map((y) => `<li>${e(y)}</li>`).join("")}</ul>` : ""}</td></tr>`).join("")}</table>`;
-    }
-    section("Technical checks", h);
+    const score = technical(run.audit), worst = { fail: 0, warning: 1, notChecked: 2, pass: 3 };
+    const rows = ids<CheckArea>("check").map((area) => {
+      const all = run.audit!.checks.filter((x) => x.area === area).sort((x, y) => worst[x.result] - worst[y.result]);
+      return all.length ? `<h3>${e(title("check", area))}</h3><table>${all.map((x) => `<tr><td class="res ${x.result}">${resultWord[x.result]}</td><td><b>${e(x.title)}</b><br>${e(x.detail)}${x.examples.length ? `<ul class=examples>${x.examples.map((y) => `<li>${e(y)}</li>`).join("")}</ul>` : ""}</td></tr>`).join("")}</table>` : "";
+    }).join("");
+    section("Technical checks", `${squares(run)}${still ? rows : `<details><summary>Every check in words</summary>${rows}</details>`}`, `Measured by ${maker} on ${plural(run.audit.pages.length, "page")}, separately from the visitors.${score === null ? "" : ` Technical score: ${whole(score)} of 100.`}`);
   }
-  if (a?.checkWithPeople.length) section("Ask real people", `<ul>${a.checkWithPeople.map((q) => `<li>${e(q)}</li>`).join("")}</ul>`);
+  b += questions(run);
   section("How this was made", `<p>${method(run, brand).map(e).join(" ")}</p>`);
-  if (brand) b += `<footer>${[brand.footer || brand.company, brand.website].filter(Boolean).map(e).join(" · ")}</footer>`;
-  else b += `<footer>Made with climbOS · © ${new Date(run.date).getUTCFullYear()} Space Cherries LLC. All rights reserved.</footer>`;
 
-  const color = brand && /^#[0-9a-fA-F]{6}$/.test(brand.color) ? `:root{--accent:${brand.color};--bar:${brand.color}}` : "";
-  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"><title>${e(`${maker} report: ${name}`)}</title><style>${text.css}${color}</style></head><body><main>${b}</main></body></html>`;
+  const top = `${brand ? `<div class=brand>${brand.logo ? `<img alt="${e(brand.company)}" src="${e(brand.logo)}">` : `<b>${e(brand.company)}</b>`}</div>` : ""}${hero(run, `<b>${e(name)}</b> · ${e(run.setup.url)}<br>${day(run.date, true)} · ${plural(done.length, "simulated visitor")} · ${e(title("mode", run.setup.mode))}`, `The visitors are simulations played by ${brand ? "an AI model" : chatApp(run.setup.visitorModel) ?? "Claude"}. They are good at finding problems and poor at predicting how many real people will sign up or buy. Check important decisions with real people.`)}`;
+  const nav = still || index.length < 3 ? "" : `<nav aria-label="In this report">${index.map(([id, t]) => `<a href="#${id}">${e(t)}</a>`).join("")}</nav>`;
+  const foot = brand ? [brand.footer || brand.company, brand.website].filter(Boolean).map(e).join(" · ") : `Made with climbOS · © ${new Date(run.date).getUTCFullYear()} Space Cherries LLC. All rights reserved.`;
+  const color = brand && /^#[0-9a-fA-F]{6}$/.test(brand.color) ? `:root{--accent:light-dark(${brand.color},color-mix(in oklab,${brand.color} 55%,#fff));--wash:${brand.color}}` : "";
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"><title>${e(`${maker} report: ${name}`)}</title><style>${vars}${figureCss}${pageCss}${color}</style></head><body><main class=rf>${top}${nav}${figures(run, still, o.face)}${b}<footer>${foot}</footer></main></body></html>`;
 }
 
-/** How the test was done, in sentences. A branded report names neither climbOS nor Claude. */
+/** How the test was done, in sentences. A branded report names neither climbOS nor Claude, and none names a model. */
 export function method(run: Run, brand?: Brand | null): string[] {
-  const maker = brand?.company ?? "climbOS";
+  const maker = brand?.company ?? "climbOS", app = chatApp(run.setup.visitorModel) ?? "Claude";
   return [
     `${completed(run).length} of ${run.visits.length} visitors finished.`,
-    brand ? "AI models played the visitors and wrote the analysis." : `Visitors were played by ${model(run.setup.visitorModel).title}; the analysis was written by ${model(run.setup.reportModel).title}.`,
+    brand ? "AI models played the visitors and wrote the analysis." : `${app} played the visitors, and ${chatApp(run.setup.reportModel) ?? "Claude"} wrote the analysis.`,
     `Pages ran in Safari’s engine. ${maker} stopped every final button, so nothing was bought, sent or signed up for.`,
+    "Their pictures are portraits made by AI, not photos of real people.",
     ...(run.setup.signedIn ? ["Visitors used the site signed in."] : []),
-    `${maker} counted the numbers and worked out the grades. ${brand ? "AI" : (chatApp(run.setup.visitorModel) ?? "Claude")} judged what visitors understood and wrote the findings.`,
+    `${maker} counted the numbers and worked out the grades. ${brand ? "AI" : app} judged what visitors understood and wrote the findings.`,
   ];
 }
+
+const pageCss = `*{box-sizing:border-box}html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}main{max-width:1048px;margin:0 auto;padding:36px 24px 60px}
+nav{display:flex;flex-wrap:wrap;gap:4px 20px;margin:18px 0 0;font-size:13px}.rf nav a{color:var(--accent)}nav a:hover{text-decoration:underline}
+.part{padding-top:36px;border-top:1px solid var(--line)}.part h3{font-size:15px;line-height:1.35;font-weight:650;margin:24px 0 6px}.part p+p{margin-top:8px}.part>p,.part article p{max-width:72ch}.muted,footer{color:var(--muted);font-weight:400}
+.caution,.fix{background:var(--tint);border-radius:8px}.rf .caution{padding:10px 14px;margin:14px 0}.rf .fix{padding:10px 14px;margin-top:12px}.fix b{margin-right:6px}
+.finding{padding:22px 0;border-top:1px solid var(--line)}.part h2+.finding{border:0}.finding h3{display:flex;gap:10px;align-items:flex-start;margin:0 0 6px;font-size:17px}.finding.with{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:32px;align-items:start}.finding.phone{grid-template-columns:minmax(0,1fr) 160px}
+blockquote{margin:12px 0 0;padding-left:14px;border-left:2px solid var(--line)}
+.shot{position:relative;display:inline-block;line-height:0;border:1px solid var(--line);border-radius:8px;overflow:hidden}.shot img{max-width:100%;max-height:560px}.dot{position:absolute;width:18px;height:18px;margin:-9px 0 0 -9px;border-radius:50%;border:3px solid #e0302a;box-shadow:0 0 0 2px #fff}
+table{border-collapse:collapse;width:100%;margin:4px 0 12px}th,td{text-align:left;padding:8px 14px 8px 0;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}th{font-weight:600}tr:first-child>th{color:var(--muted);font-weight:500;font-size:12.5px}.wide{overflow-x:auto}.wide table{min-width:560px;table-layout:fixed;font-variant-numeric:tabular-nums}.wide th:first-child{width:24%}.small th,.small td{color:var(--muted);font-weight:400}.small .rf-share>i{opacity:.55}
+.res{white-space:nowrap;width:130px;font-weight:600}.res.pass{color:var(--good)}.res.warning{color:var(--warn)}.res.fail{color:var(--bad)}.res.notChecked{color:var(--muted)}.rf .examples{margin:4px 0 0;padding-left:18px;color:var(--muted);font-size:12px;list-style:disc}.rf .dots{list-style:disc;padding-left:20px;max-width:72ch}
+.part h3.who{display:flex;gap:14px;align-items:center}.who .muted{display:block;font-size:13px}blockquote .muted{display:block;margin-top:4px}
+.visit{padding-bottom:22px;border-bottom:1px solid var(--line)}.visit:last-child{border:0}.marks{display:flex;flex-wrap:wrap;gap:8px 28px;margin:12px 0!important}.marks dt{font-size:12px;color:var(--muted)}.marks dd{font-weight:600}
+.rf .steps{padding-left:22px;list-style:decimal;margin-top:10px}.steps li{margin:0 0 14px;scroll-margin-top:20px}.steps li:target{background:var(--tint);outline:10px solid var(--tint);border-radius:2px}.steps li div{margin-top:6px}.steps .shot{max-width:420px}.steps .phone{max-width:200px}summary{cursor:pointer;color:var(--accent)}details{margin-top:12px}
+footer{margin-top:48px;padding-top:16px;border-top:1px solid var(--line);font-size:12px}.brand{margin-bottom:22px;font-size:17px}.brand img{max-height:44px;max-width:220px;display:block}
+@media(max-width:720px){main{padding:20px 16px 40px}.finding.with,.finding.phone{grid-template-columns:1fr}.finding.phone .shot{max-width:220px}}
+@media print{body{font-size:11px;-webkit-print-color-adjust:exact;print-color-adjust:exact}main{max-width:none;padding:0}.part{padding-top:20px}.part h3,.finding h3{font-size:12.5px}.part h3{break-after:avoid}.shot,tr,li{break-inside:avoid}.shot img{max-height:260px}.finding{padding:14px 0}.finding.with{grid-template-columns:minmax(0,1fr) 230px;gap:18px}.finding.phone{grid-template-columns:minmax(0,1fr) 110px}}`;

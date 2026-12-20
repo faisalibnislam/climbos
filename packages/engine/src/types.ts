@@ -24,6 +24,8 @@ export const TRAITS = ["techSkill", "patience", "priceSensitivity", "trustThresh
 export type Trait = (typeof TRAITS)[number];
 export type Persona = {
   id: string; name: string; age: number; gender: string; country: string; language: string; english: English; occupation: string; income: Income; temperament: string; device: Device; need: Need;
+  /** Their picture, see faces.ts. */
+  face?: string;
 } & Record<Trait, number>;
 
 export type Setup = {

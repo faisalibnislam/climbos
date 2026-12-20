@@ -1,7 +1,7 @@
 // A shared report: one page without scripts. On a team's own address it lives at the root (see proxy.ts).
 import { reportHtml } from "@climbos/engine";
 import { cloud } from "@/server/cloud";
-import { brandOf } from "@/server/report";
+import { brandOf, facesOf } from "@/server/report";
 import { assemble } from "@/server/tests";
 
 const missing = () => new Response("<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'><title>Not found</title><body style='font:16px system-ui;display:grid;place-items:center;min-height:90vh;margin:0;color:#333'><p>This report isn’t here. The link may have been turned off.", { status: 404, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-robots-tag": "noindex" } });
@@ -15,7 +15,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ shar
   }
   const found = await cloud("shares.view", { share, host });
   if (!found) return missing();
-  const base = host ? `/${share}` : `/r/${share}`, html = reportHtml(assemble(found), { brand: await brandOf(found.brand), picture: (name) => `${base}/${name}` })
+  const base = host ? `/${share}` : `/r/${share}`, run = assemble(found), [brand, face] = await Promise.all([brandOf(found.brand), facesOf(run)]), html = reportHtml(run, { brand, face, picture: (name) => `${base}/${name}` })
     // A saved report carries its pictures inside, so its own rule allows nothing else. Here they come from this address.
     .replace("img-src data:", "img-src 'self' data:");
   return new Response(html, { headers: {

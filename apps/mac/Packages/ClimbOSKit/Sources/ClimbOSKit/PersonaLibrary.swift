@@ -3,7 +3,16 @@ import Foundation
 /// The built-in set: 50 fixed visitors, so runs can be compared over time. The order matters: the first 10 and the
 /// first 25 are each spread across ages, devices, skills, languages and access needs.
 public enum PersonaLibrary {
-    public static let builtIn: [Persona] = [
+    public static let builtIn: [Persona] = zip(people, faces).map { var p = $0; p.face = $1; return p }
+    /// Their pictures, in the same order.
+    private static let faces = """
+        08250 05303 05917 03128 06486 08437 07303 09930 08142 08567
+        08962 03407 07913 03201 01560 03401 01269 02193 09422 08106
+        06803 08474 02496 05912 06455 00823 08862 06029 08527 04043
+        03613 07767 07640 07051 02016 00797 00239 03878 07960 05527
+        09530 04835 05461 06629 01401 00963 04561 04803 09585 03792
+        """.split(whereSeparator: \.isWhitespace).map(String.init)
+    private static let people: [Persona] = [
         Persona(id: "builtin-01", name: "Maya Thompson", age: 22, gender: "Woman", country: "United States", language: "English", english: .native,
                 occupation: "university student", income: .low, temperament: "Impatient and always comparing prices. Skims, and closes tabs without a second thought.",
                 device: .phone, need: .none, techSkill: 78, patience: 30, priceSensitivity: 88, trustThreshold: 45, curiosity: 62,

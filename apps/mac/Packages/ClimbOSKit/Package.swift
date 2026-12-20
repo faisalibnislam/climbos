@@ -6,7 +6,7 @@ let package = Package(
     platforms: [.macOS(.v26)],
     products: [.library(name: "ClimbOSKit", targets: ["ClimbOSKit"])],
     targets: [
-        .target(name: "ClimbOSKit"),
+        .target(name: "ClimbOSKit", resources: [.copy("Resources/report.js")]),
         .testTarget(name: "ClimbOSKitTests", dependencies: ["ClimbOSKit"]),
     ]
 )

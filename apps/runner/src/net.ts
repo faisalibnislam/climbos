@@ -34,7 +34,8 @@ export async function resolve(host: string, reach: Reach = {}): Promise<LookupAd
 }
 const portAllowed = (port: number) => port === 80 || port === 443 || (port >= 1024 && port <= 65535);
 
-export type Proxy = { url: string; refused: Set<string>; close(): Promise<void> };
+/** `check` refuses a private address without asking the browser, because WebKit on a Mac sometimes skips its proxy for localhost. */
+export type Proxy = { url: string; refused: Set<string>; check(host: string): Promise<void>; close(): Promise<void> };
 export async function startProxy(reach: Reach = {}): Promise<Proxy> {
   const refused = new Set<string>(), sockets = new Set<net.Socket>();
   const note = (host: string, e: unknown) => { if (e instanceof Refused) { if (refused.size > 5000) refused.clear(); refused.add(host); } };
@@ -82,6 +83,7 @@ export async function startProxy(reach: Reach = {}): Promise<Proxy> {
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
   return {
     url: `http://127.0.0.1:${(server.address() as net.AddressInfo).port}`, refused,
+    check: async (host) => { try { await resolve(host, reach); } catch (e) { note(host, e); } }, // a name that has no address is the browser's to report
     close: () => new Promise((done) => { for (const s of sockets) s.destroy(); server.close(() => done()); }),
   };
 }

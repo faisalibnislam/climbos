@@ -152,7 +152,7 @@ struct FakeClaude: Sendable {
         } else if keys?["people"] != nil {
             let p: JSONValue = ["name": "Ana Ruiz", "gender": "Woman", "country": "Spain", "language": "Spanish", "occupation": "nurse", "temperament": "Quick.", "age": 12, "english": "fluent", "income": "middle",
                                 "device": "phone", "need": "none", "tech_skill": 140, "patience": 10, "price_sensitivity": 1, "trust_threshold": 1, "curiosity": 1, "attention": 1, "risk_tolerance": 1,
-                                "impulsiveness": 1, "reading": 1, "frustration_tolerance": 1]
+                                "impulsiveness": 1, "reading": 1, "frustration_tolerance": 1, "look": "latino"]
             v = ["people": [p, p, p]]
         } else {
             v = ["headline": "Learn more does nothing", "summary": "Visitors liked it.", "understood": ["V01", "V02", "V99"],

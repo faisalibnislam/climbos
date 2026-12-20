@@ -62,6 +62,8 @@ public struct Persona: Codable, Sendable, Identifiable, Hashable {
     public var temperament: String
     public var device: Device
     public var need: AccessNeed
+    /// Their picture: the number of one in packages/engine/src/faces.ts. Never part of a visitor's prompt.
+    public var face: String?
     // 0 to 100
     public var techSkill: Int
     public var patience: Int
@@ -77,14 +79,14 @@ public struct Persona: Codable, Sendable, Identifiable, Hashable {
     public init(id: String, name: String, age: Int, gender: String, country: String, language: String, english: EnglishLevel,
                 occupation: String, income: IncomeLevel, temperament: String, device: Device, need: AccessNeed = .none,
                 techSkill: Int, patience: Int, priceSensitivity: Int, trustThreshold: Int, curiosity: Int, attention: Int,
-                riskTolerance: Int, impulsiveness: Int, reading: Int, frustrationTolerance: Int) {
+                riskTolerance: Int, impulsiveness: Int, reading: Int, frustrationTolerance: Int, face: String? = nil) {
         self.id = id; self.name = name; self.age = age; self.gender = gender; self.country = country
         self.language = language; self.english = english; self.occupation = occupation; self.income = income
         self.temperament = temperament; self.device = device; self.need = need
         self.techSkill = techSkill; self.patience = patience; self.priceSensitivity = priceSensitivity
         self.trustThreshold = trustThreshold; self.curiosity = curiosity; self.attention = attention
         self.riskTolerance = riskTolerance; self.impulsiveness = impulsiveness; self.reading = reading
-        self.frustrationTolerance = frustrationTolerance
+        self.frustrationTolerance = frustrationTolerance; self.face = face
     }
 
     public var ageBand: String {

@@ -6,5 +6,7 @@ export * from "./visitor.ts";
 export * from "./analyst.ts";
 export * from "./scoring.ts";
 export * from "./audit.ts";
+export * from "./faces.ts";
+export * from "./figures.ts";
 export * from "./report.ts";
 export * from "./run.ts";

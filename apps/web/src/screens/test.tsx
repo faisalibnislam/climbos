@@ -112,9 +112,9 @@ function VisitorCard({ run, visit: v }: { run: string; visit: Visit }) {
   const state = is(s, "waiting") ? "Waiting" : is(s, "browsing") ? (step ? `Step ${v.steps.length}` : "Arriving") : is(s, "interview") ? "Answering questions" : is(s, "finished") ? `Left: ${lower(title("leave", v.leaveReason))}` : is(s, "stopped") ? "Stopped" : "Couldn’t finish";
   return (
     <li className={cx("flex flex-col overflow-hidden rounded-card border border-line-2 bg-surface", quiet && "opacity-60")}>
-      <div className="grid h-36 place-items-center overflow-hidden border-b border-line bg-surface-2">{step ? <StepPicture run={run} visit={v} step={step} className={v.device === "phone" ? "h-32" : "w-full self-start"} /> : <Badge person={v.persona} size={44} />}</div>
+      <div className="grid h-36 place-items-center overflow-hidden border-b border-line bg-surface-2">{step ? <StepPicture run={run} visit={v} step={step} className={v.device === "phone" ? "h-32" : "w-full self-start"} /> : <Badge person={v.persona} size={80} />}</div>
       <div className="flex flex-col gap-1.5 p-3">
-        <div className="flex items-center justify-between gap-2"><span className="truncate font-semibold">{v.persona.name}</span>{step && <Icon name={moodIcon[step.act.mood]} size={14} label={title("mood", step.act.mood)} className={isNegative(step.act.mood) ? "text-amber" : "text-fg-3"} />}</div>
+        <div className="flex items-center justify-between gap-2"><span className="flex min-w-0 items-center gap-2"><Badge person={v.persona} size={26} /><span className="truncate font-semibold">{v.persona.name}</span></span>{step && <Icon name={moodIcon[step.act.mood]} size={14} label={title("mood", step.act.mood)} className={isNegative(step.act.mood) ? "text-amber" : "text-fg-3"} />}</div>
         <p className="line-clamp-3 min-h-[57px] text-fg-2">{"failed" in s ? s.failed._0 : step ? `“${step.act.comment}”` : v.persona.temperament}</p>
         <div className="flex h-4.5 items-center justify-between gap-2 text-meta tabular-nums text-fg-2"><span className={cx("truncate", is(s, "finished") && isFriction(v.leaveReason) && "text-amber")}>{state}</span>{is(s, "browsing") && <Meter value={v.patienceLeft} className="w-15" label="Patience left" />}</div>
       </div>

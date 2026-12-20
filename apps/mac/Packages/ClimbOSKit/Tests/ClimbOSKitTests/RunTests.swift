@@ -55,7 +55,7 @@ struct RunTests {
         #expect(c.differences.isEmpty)
         #expect(c.gone == ["Dead <button>"] && c.still.isEmpty)
 
-        let html = ReportHTML(run: second.run, previous: run, store: store).html()
+        let html = try ReportHTML(run: second.run, previous: run, store: store).html()
         #expect(html.contains("Dead &lt;button&gt;") && !html.contains("Dead <button>"))
         #expect(html.contains("these are &lt;b&gt;"))
         #expect(html.contains("data:image/jpeg;base64,"))
