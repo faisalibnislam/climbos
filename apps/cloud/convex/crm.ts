@@ -437,6 +437,16 @@ export const removeField = internalAction({
 
 // Merging
 
+/** Replies go to the team's own mailbox, which climbOS can't see. A person says so here: it shows in the history and stops the automations they are in. Once a minute is enough. */
+export const replied = internalAction({
+  args: { ...write, id: v.string() },
+  handler: async (ctx, a): Promise<null> => {
+    const { crm, team, user } = await enter(ctx, a, true), [p] = await crm.get("person", [a.id]);
+    if (!p) fail("not_found", "That person isn’t there any more.");
+    await ctx.runMutation(internal.happenings.write, { team, list: [{ kind: "email.replied", title: "Replied to an email", key: `replied:${p.id}:${Math.floor(Date.now() / MINUTE)}`, person: p.id, email: (p.values.emails as string[])[0], by: user }] });
+    return null;
+  },
+});
 /** Folds up to 8 records into one, which keeps its own values and takes the others' where it has none. `values` are written over the result. Can't be undone. */
 export const merge = internalAction({
   args: { ...write, kind: pair, keep: v.string(), others: v.array(v.string()), values: v.optional(values) },

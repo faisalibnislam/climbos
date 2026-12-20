@@ -149,7 +149,7 @@ await step("does things by prompt, and asks before big steps", async () => {
   await owner.goto(base + report); await button(owner, "Share").waitFor();
 });
 await step("works on a standing instruction alone, and leaves what needs a person", async () => {
-  const write = async (text: string) => { await owner.goto(`${base}/app/assistant`); await button(owner, "New instruction").click(); await owner.getByRole("textbox", { name: "What should it do?" }).fill(text); await shot(owner, "standing-new"); await button(owner, "Start").click(); await owner.getByText(text, { exact: true }).waitFor(); await button(owner, "Do it now").last().click(); };
+  const write = async (text: string) => { await owner.goto(`${base}/app/assistant`); await button(owner, "New instruction").click(); await owner.getByRole("textbox", { name: "What should it do?" }).fill(text); await shot(owner, "standing-new"); const before = await button(owner, "Do it now").count(); await button(owner, "Start").click(); await button(owner, "Do it now").nth(before).waitFor(); await owner.getByRole("dialog").waitFor({ state: "detached" }); await button(owner, "Do it now").last().click(); };
   await write("Look at the problems"); await owner.getByText(/^Done\. I have/).waitFor({ timeout: 60_000 }); await shot(owner, "standing");
   await write("share it with someone"); await owner.getByText(/This needs the person/).waitFor({ timeout: 60_000 }); await shot(owner, "standing-refused");
   await owner.goto(`${base}/app/settings/team`); await owner.getByRole("textbox", { name: "Email to invite" }).waitFor(); await wait(1500); must(!(await owner.getByText("someone@example.com").count()), "it invited someone alone");

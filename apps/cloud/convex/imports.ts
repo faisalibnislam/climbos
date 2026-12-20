@@ -394,6 +394,15 @@ export const failed = internalQuery({
   },
 });
 
+/** The records it added, changed or found the same, such as to put them in a segment. Ask again with `next` until it is null. */
+export const records = internalQuery({
+  args: { ...who, import: v.id("imports"), from: v.optional(v.number()) },
+  handler: async (ctx, a) => {
+    const { team } = await caller(ctx, a.token, a.team, "crm:read"), m = await importOf(ctx, team._id, a.import), l = await ctx.db.query("importRows").withIndex("by_n", (q) => q.eq("import", m._id).gte("n", a.from ?? 0)).take(501);
+    return { ids: [...new Set(l.slice(0, 500).flatMap((r) => (r.state === "added" || r.state === "changed" || r.state === "same") && r.record ? [r.record] : []))], next: l.length > 500 ? l[500]!.n : null };
+  },
+});
+
 // Timed jobs
 
 /** Carries on with a piece that never came back. */

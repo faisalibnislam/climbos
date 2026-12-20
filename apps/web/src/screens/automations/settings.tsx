@@ -18,12 +18,20 @@ const Part = ({ title, note, children }: { title: string; note?: ReactNode; chil
 const Days = ({ label, value, onChange, min = 1, max = 365, after = "days" }: { label: string; value: number; onChange: (n: number) => void; min?: number; max?: number; after?: string }) => <span className="flex items-center gap-2"><NumberField label={label} value={value} onChange={(n) => onChange(Math.round(n))} min={min} max={max} className="!w-16" />{after}</span>;
 
 type Hole = { key: string; title: string };
+const SAMPLE: Record<string, string> = { firstName: "Ann", name: "Ann Lee", jobTitle: "Buyer", email: "ann@example.com", "company.name": "Acme", "deal.name": "Spring order", "trigger.number": "INV-0042", "trigger.due": "12 June", "trigger.page": "/pricing" };
+/** The first line with a field in it, as someone gets it, and as someone whose field is empty gets it. */
+export function asRead(text: string, holes: Hole[]): { full: string; empty: string | null } | null {
+  const hole = /\{\{\s*([A-Za-z][\w.-]*)\s*(?:\|([^{}]*))?\}\}/g, line = text.split("\n").find((l) => l.search(hole) >= 0)?.trim().slice(0, 300);
+  if (!line) return null;
+  const full = line.replace(hole, (_, k: string) => SAMPLE[k] ?? holes.find((h) => h.key.split("|")[0] === k)?.title.toLowerCase() ?? ""), empty = line.replace(hole, (_, k: string, or?: string) => or?.trim() ?? (k.startsWith("trigger.") || k === "email" ? SAMPLE[k] ?? holes.find((h) => h.key === k)?.title.toLowerCase() ?? "" : ""));
+  return { full, empty: empty === full ? null : empty.trim() };
+}
 /** A text with a menu that puts in something about the person. */
 export function Words({ title, value, onChange, holes: l, long, rows = 4, note, placeholder, max }: { title: string; value: string; onChange: (v: string) => void; holes: Hole[]; long?: boolean; rows?: number; note?: ReactNode; placeholder?: string; max?: number }) {
-  const id = useId(), box = useRef<HTMLDivElement>(null), put = (key: string) => { const el = box.current?.querySelector<HTMLInputElement | HTMLTextAreaElement>("input,textarea"), a = el?.selectionStart ?? value.length, b = el?.selectionEnd ?? a, hole = `{{${key}}}`; onChange(value.slice(0, a) + hole + value.slice(b)); setTimeout(() => { el?.focus(); el?.setSelectionRange(a + hole.length, a + hole.length); }, 50); };
+  const id = useId(), box = useRef<HTMLDivElement>(null), read = asRead(value, l), put = (key: string) => { const el = box.current?.querySelector<HTMLInputElement | HTMLTextAreaElement>("input,textarea"), a = el?.selectionStart ?? value.length, b = el?.selectionEnd ?? a, hole = `{{${key}}}`; onChange(value.slice(0, a) + hole + value.slice(b)); setTimeout(() => { el?.focus(); el?.setSelectionRange(a + hole.length, a + hole.length); }, 50); };
   return (
     <div ref={box} className="flex flex-col gap-1.5"><div className="flex items-center justify-between"><span id={id} className="font-medium">{title}</span><Menu trigger={<button type="button" className="rounded-tiny text-meta text-sage hover:underline">Put in a field</button>} items={l.map((h) => ({ title: h.title, onClick: () => put(h.key) }))} /></div>
-      {long ? <TextArea label={title} value={value} onChange={onChange} rows={rows} placeholder={placeholder} maxLength={max ?? 20_000} /> : <Field label={title} value={value} onChange={onChange} placeholder={placeholder} maxLength={max ?? 500} />}{value.includes("|") && value.includes("{{") ? <p className="text-meta text-fg-2">The words after | show when the field is empty.</p> : null}{note && <p className="text-meta text-fg-2">{note}</p>}</div>
+      {long ? <TextArea label={title} value={value} onChange={onChange} rows={rows} placeholder={placeholder} maxLength={max ?? 20_000} /> : <Field label={title} value={value} onChange={onChange} placeholder={placeholder} maxLength={max ?? 500} />}{read && <p className="text-meta text-fg-2">Reads “{read.full}”{read.empty === null ? "." : <>, or “{read.empty}” when that isn’t known.</>}</p>}{note && <p className="text-meta text-fg-2">{note}</p>}</div>
   );
 }
 function Who({ title, value, choices: c, onChange }: { title: string; value: string; choices: Choices; onChange: (v: string) => void }) {

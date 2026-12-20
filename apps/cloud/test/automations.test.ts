@@ -156,7 +156,7 @@ describe("running", () => {
     const t = start(), a = await join(t, "ann"), p = await ann(a), q = await ann(a, "Bo"), r = await ann(a, "Cy");
     const id = await on(t, a, graph([{ id: "h", kind: "hear", what: "email.clicked", days: 3, next: "y", late: "z" }, { ...note("y"), title: "clicked" } as Step, { ...note("z"), title: "late" } as Step]));
     for (const x of [p, q, r]) await happens(t, a, "form.filled", { person: x.id }); await pass(t);
-    await happens(t, a, "email.clicked", { person: p.id }); await happens(t, a, "email.replied", { person: q.id }); await pass(t, HOUR); await pass(t, 3 * DAY);
+    await happens(t, a, "email.clicked", { person: p.id }); await t.action(i.crm.replied, { ...a.at, id: q.id }); expect(await code(t.action(i.crm.replied, { ...a.at, id: "nobody" }))).toBe("not_found"); await pass(t, HOUR); await pass(t, 3 * DAY);
     const by = Object.fromEntries((await runs(t, a, id)).map((x) => [x.name, [x.state, x.why]]));
     expect(by).toEqual({ "Ann Lee": ["finished", null], "Bo Lee": ["stopped", "They replied"], "Cy Lee": ["finished", null] });
     expect((await all(a, "note")).map((n) => n.title).sort()).toEqual(["clicked", "late"]);

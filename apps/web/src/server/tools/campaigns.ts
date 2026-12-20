@@ -1,5 +1,6 @@
 // Segments, campaigns, what people agreed to, and sending. What the assistant, ChatGPT, Claude and standing instructions may do with it.
 import "server-only";
+import type { Result } from "@climbos/cloud/client";
 import { z } from "zod";
 import { cloud, CloudError } from "../cloud";
 import { tool, type Tool, type Worker } from "./shared";
@@ -44,6 +45,17 @@ export const campaignsTools: Tool[] = [
     run: async (w, a) => { if (a.kind === "live" && !a.filter) throw new CloudError("invalid", "A live segment needs a filter."); return await cloud("segments.create", { ...at(w), name: a.name, kind: a.kind, filter: a.filter, people: a.people }); },
   }),
   tool({ name: "add_to_segment", title: "Add people to a segment", kind: "change", description: "Puts people in a segment by hand.", input: { segment: id, people }, run: (w, a) => cloud("segments.addPeople", { ...at(w), id: a.segment, people: a.people }) }),
+  tool({
+    name: "add_import_to_segment", title: "Add imported people to a segment", kind: "change", description: "Puts everyone a finished import brought in or updated in a segment. Use this instead of add_to_segment after import_rows.", input: { import: id, segment: id },
+    run: async (w, a) => {
+      const m = await cloud("imports.get", { ...at(w), import: a.import as never });
+      if (m.kind !== "person") throw new CloudError("invalid", "That import brought in companies. Only people go in a segment.");
+      if (m.status !== "finished") throw new CloudError("invalid", m.status === "working" ? "That import is still running. Try again when it’s done." : "That import isn’t finished.");
+      let added = 0, from: number | undefined;
+      do { const p: Result<"web", "imports.records"> = await cloud("imports.records", { ...at(w), import: m.id, from }); if (p.ids.length) added += (await cloud("segments.addPeople", { ...at(w), id: a.segment, people: p.ids })).added; from = p.next ?? undefined; } while (from !== undefined);
+      return { added };
+    },
+  }),
   tool({ name: "remove_from_segment", title: "Take people out of a segment", kind: "change", description: "Takes people out of a segment. The people themselves stay in the CRM.", input: { segment: id, people }, run: (w, a) => cloud("segments.removePeople", { ...at(w), id: a.segment, people: a.people }) }),
 
   tool({ name: "list_campaigns", title: "List campaigns", kind: "read", description: "Email campaigns, the last changed first, with their results. Opens aren't tracked; go by clicks.", input: {}, run: async (w) => { const [l, s] = await Promise.all([cloud("campaigns.list", at(w)), cloud("sending.state", at(w))]); return { sending_problem: s.problem, campaigns: l.items.slice(0, 100).map((c) => ({ id: c.id, name: c.name, state: c.state, segment: c.segment?.name ?? null, sends_at: iso(c.sendAt), results: c.counts })) }; } }),

@@ -18,7 +18,7 @@ function Table({ head, rows }: { head: string[]; rows: React.ReactNode[][] }) {
     </table></div>
   );
 }
-const SECTIONS = [["keys", "API keys"], ["tests", "Tests"], ["result", "The result"], ["problems", "Problems and retests"], ["compare", "Comparisons"], ["reports", "Reports and links"], ["errors", "Errors and limits"], ["emails", "Email verification"], ["webhooks", "Webhooks"], ["mcp", "Chat apps (MCP)"], ["oauth", "Let your users connect"]] as const;
+const SECTIONS = [["keys", "API keys"], ["tests", "Tests"], ["result", "The result"], ["problems", "Problems and retests"], ["compare", "Comparisons"], ["reports", "Reports and links"], ["errors", "Errors and limits"], ["emails", "Email verification"], ["visits", "Known visitors"], ["webhooks", "Webhooks"], ["mcp", "Chat apps (MCP)"], ["oauth", "Let your users connect"]] as const;
 
 export default function Docs() {
   return (
@@ -45,7 +45,7 @@ export default function Docs() {
             [<C key="a">emails:read</C>, "Reading email checks and their results"],
             [<C key="a">emails:write</C>, "Checking, stopping and deleting email addresses"],
             [<C key="a">crm:read</C>, "Reading people, companies, deals, tasks, notes, segments, campaigns, automations, visits and reports"],
-            [<C key="a">crm:write</C>, "Adding and changing those, and writing drafts. It works for a connected app, which acts for a person. A key by itself can’t change customer records"],
+            [<C key="a">crm:write</C>, "Adding and changing those, and writing drafts. It works for a connected app, which acts for a person. A key by itself can’t change customer records, only say who a visitor is"],
             [<C key="a">workspace:write</C>, "Changing folders, schedules and standing instructions, and inviting people. Also for connected apps only"],
           ]} />
         </Section>
@@ -203,6 +203,15 @@ export default function Docs() {
             [<C key="a">undeliverable</C>, "The address is written wrong, the domain takes no mail, or the mailbox doesn’t exist"],
             [<C key="a">unknown</C>, "The mail server wouldn’t say"],
           ]} />
+        </Section>
+
+        <Section id="visits" title="Known visitors">
+          <P>When someone signs in on your website, your server can tell climbOS who that visitor is. Their visits then show in their history. In the page, <C>climbos.id()</C> answers the visitor’s id, or nothing until they agree to be counted.</P>
+          <Code label="Saying who a visitor is">{`curl https://climbos.app/api/visit/person \\
+  -H "Authorization: Bearer $CLIMBOS_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{ "visitor": "…", "email": "ann@example.com" }'`}</Code>
+          <P>The key needs <C>crm:write</C>. Send <C>email</C>, or <C>person</C> with the id climbOS gave them, not both. The person has to be in climbOS already. Send this from your server only: in a page, anyone could claim to be someone else.</P>
         </Section>
 
         <Section id="webhooks" title="Webhooks">

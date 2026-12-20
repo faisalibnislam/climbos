@@ -57,6 +57,7 @@ function Head({ r, kind, compact, onGone }: { r: Rec; kind: Kind; compact?: bool
   const menu: Choice[] = [
     kind === "company" ? { title: "New person", icon: "user", onClick: () => setAdds({ kind: "person", start: { company: me } }) } : null,
     kind === "deal" && lost && stage !== lost.value ? { title: "Mark as lost…", icon: "circle-xmark", onClick: () => void act(() => mover.move(item, lost.value)) } : null,
+    kind === "person" && (item.values.emails as string[] | undefined)?.length ? { title: "They replied", icon: "envelope", onClick: () => void act(async () => { await call("crm.replied", { team: r.team, id: item.id }); refresh("happenings.list"); toast({ text: "Added to their history. The automations they’re in stop." }); }) } : null,
     kind === "person" || kind === "company" ? { title: "Merge with…", icon: "code-branch", onClick: () => router.push(`/app/duplicates?kind=${kind}&ids=${item.id}`) } : null,
     kind === "person" ? { title: "Export what we hold", icon: "download", onClick: () => void act(() => exportAll(r.team, kind, r.fields.map((f) => f.key), { ids: [item.id] })) } : null,
     { title: "Move to the bin", icon: "trash", onClick: bin }, kind === "person" && manages(role) ? { title: "Erase for good…", icon: "trash", danger: true, onClick: () => setErases(true) } : null,

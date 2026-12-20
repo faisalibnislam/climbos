@@ -236,12 +236,14 @@ There is one engine, in TypeScript. Prompts, people and prices are in `packages/
 
 ## Current state
 
-**This branch (`platform`)** is built and tested on this Mac and runs nowhere else yet. The walkthroughs used a real Twenty and made-up stand-ins for Claude, the mail service and the four products. Not tried: real email, the real products, the visits script on a real website, an import of 50,000 rows, and whether a real model resists text that tries to give it orders.
+**This branch (`platform`)** is built and tested on this Mac and runs nowhere else yet. The walkthroughs used a real Twenty and made-up stand-ins for Claude, the mail service and the four products. Not tried: real email, the real products, the visits script on a real website, and whether a real model resists text that tries to give it orders.
+
+An import of 50,000 made-up people took 1.4 minutes to check and 12.2 minutes to write, with none failed. Undoing it took 11.1 minutes and removed every one. The people pages stayed quick with all of them in. Run it again with `apps/runner/test/big-import.ts`. It needs Twenty's limit raised to `API_RATE_LIMITING_LONG_LIMIT=3000`; with the default of 100 requests a minute it crawls.
 
 Known gaps:
-- Nothing receives replies, although automations stop "when someone replies". There is no one-to-one email from a record.
+- climbOS can't see replies, because they go to the team's own mailbox. Someone chooses "They replied" on the person's page, and that stops the automations the person is in. There is no one-to-one email from a record.
 - No open counts, on purpose. No double opt-in.
-- Deals can't be imported. An import can't put people straight into a segment.
+- Deals can't be imported, and an import can't say who owns a person.
 - Form settings, the order of form fields, and reminders or "paid" on an invoice stay in the other products.
 - Twenty's 30-day bin isn't verified.
 
@@ -266,7 +268,7 @@ Only the owner can do 1 to 5. Number 6 puts this branch online.
 3. Put an Anthropic key in `apps/runner/.env.bench` for the practice bench. The owner approved up to $100.
 4. Have the terms and privacy texts reviewed.
 5. Before selling credit: a Polar organization for Space Cherries LLC. Ask Polar first whether AI credit and simulated visitors are allowed.
-6. To put the platform online, with the owner's yes for each: a server for Twenty (its cost isn't measured), then the backend, then the website, then the CRM's address and key in Settings. How to run Twenty is in [apps/crm/README.md](apps/crm/README.md). [docs/deploy.md](docs/deploy.md) is about the old product; don't follow it.
+6. To put the platform online, with the owner's yes for each: a server for Twenty (its cost isn't measured), then the backend, then the website, then the CRM's address and key in Settings. On the server, raise Twenty's request limit and turn off its built-in workflow that makes a company from every new person's email address. How to run Twenty is in [apps/crm/README.md](apps/crm/README.md). [docs/deploy.md](docs/deploy.md) is about the old product; don't follow it.
    - `CAMPAIGN_MAIL_KEY`: a Resend key with full access, since it adds sending domains. `CAMPAIGN_WEBHOOK_SECRET` and Resend's webhook pointed at `<CONVEX_SITE_URL>/in/resend`, with Resend's own open and click tracking off. `CAMPAIGN_DAY_LIMIT` is optional.
    - API keys from Livoform, Meetrao and Influaincer, and the API for Involets.
    - The privacy policy has to name customer records, marketing email and visits first.
@@ -279,6 +281,7 @@ Only the owner can do 1 to 5. Number 6 puts this branch online.
 
 ## Change log
 
+- 2026-12-20: Imported people can go into a segment from the import's result, and the assistant can do it too. "They replied" on a person's page stops their automations. The letter in an automation shows how its fields read. The developer documentation covers known visitors. Twenty's request limit is now recognized, so an import waits and goes on. The walkthrough covers two windows editing the same email and the same automation.
 - 2026-12-20: The platform, on the branch `platform`: customers, import, segments, campaigns, automations, forms, meetings, social, invoices, visits, reports, a wider growth agent and assistant, and the same tools over MCP. One sidebar replaces the dropdown between tools.
 - 2026-12-20: climbos.app went live with the new product, invite only. One Claude key with a monthly limit, a choice of who pays, and a model for each of eight jobs. The server's firewall was fixed on its first real run: it had blocked IPv6 neighbour discovery. Mac 1.6.0 (26) was published.
 - 2026-12-20: Email verification, the second tool, with the dropdown that switches tools. It's in the app, the API, the chat apps, the docs and the privacy policy.

@@ -36,7 +36,7 @@ export function twenty(base: string, key: string): Crm {
     try { r = await fetch(`${root}/${path}`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${key}` }, body: JSON.stringify({ query, variables }), redirect: "manual", signal: AbortSignal.timeout(30_000) }); }
     catch { throw new CrmError("offline", "The CRM didn’t answer. Try again in a minute."); }
     const b = (await r.json().catch(() => null)) as Json | null, e = b?.errors?.[0] as Json | undefined, said = String(e?.message ?? ""), code = String(e?.extensions?.code ?? "");
-    const busy = r.status === 429 || /limit reached|too many requests/i.test(said);
+    const busy = r.status === 429 || code === "RATE_LIMITED" || /rate limit|limit reached|too many requests/i.test(said); // a limit can also come with status 200
     if ((busy || r.status === 502 || r.status === 503) && again) { await new Promise((ok) => setTimeout(ok, 1500 * (4 - again))); return ask(path, query, variables, again - 1); }
     if (busy || (!b && r.status >= 500)) throw new CrmError("offline", "The CRM is busy. Try again in a minute.");
     if (r.status === 401 || r.status === 403 || code === "UNAUTHENTICATED" || code === "FORBIDDEN") throw new CrmError("refused", "The CRM refused climbOS’s key. An admin can connect it again in Settings.");

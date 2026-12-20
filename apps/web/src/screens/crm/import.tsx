@@ -15,6 +15,7 @@ import { toast } from "@/ui/toast";
 import { useApp } from "../app";
 import { crmChanged, THINGS } from "./data";
 import { Connected } from "./list";
+import { ToSegment } from "./to-segment";
 
 type Import = Answer<"imports.get">;
 type Two = "person" | "company";
@@ -153,7 +154,7 @@ function LeftOut({ m }: { m: Import }) {
 }
 
 function Result({ m }: { m: Import }) {
-  const { team } = useApp(), { busy, error, act } = useAct(), [sure, setSure] = useState(false), c = m.counts, undoing = m.doing === "undo", going = m.status === "working", path = THINGS[m.kind].path;
+  const { team } = useApp(), { busy, error, act } = useAct(), [sure, setSure] = useState(false), [adds, setAdds] = useState(false), c = m.counts, here = m.kind === "person" ? c.added + c.changed + c.same : 0, undoing = m.doing === "undo", going = m.status === "working", path = THINGS[m.kind].path;
   const send = (command: "pause" | "resume" | "undo") => act(async () => { await call("imports.control", { team, import: m.id, command }); await refresh("imports.get"); if (command === "undo") toast({ text: "Undoing the import." }); });
   const parts = [`${count(c.added, m.kind)} added`, c.changed ? `${c.changed.toLocaleString()} updated` : "", c.same + c.skipped ? `${(c.same + c.skipped).toLocaleString()} left as they were` : "", c.bad + c.repeated + c.failed ? `${(c.bad + c.repeated + c.failed).toLocaleString()} left out` : ""].filter(Boolean).join(", ");
   return (
@@ -167,6 +168,7 @@ function Result({ m }: { m: Import }) {
           <div className="flex flex-wrap gap-2">
             {m.status === "paused" && <Button kind="primary" disabled={busy} onClick={() => void send("resume")}>{undoing ? "Keep undoing" : "Go on"}</Button>}
             {m.status !== "undone" && <ButtonLink kind={m.status === "finished" ? "primary" : "secondary"} href={path}>See {THINGS[m.kind].many}</ButtonLink>}
+            {m.status === "finished" && here > 0 && <Button onClick={() => setAdds(true)}>Add them to a segment…</Button>}
             {m.undoUntil !== null && !undoing && <Button disabled={busy} onClick={() => setSure(true)}>Undo this import…</Button>}
             {m.status === "undone" && <ButtonLink kind="primary" href="/app/import">New import</ButtonLink>}
           </div>
@@ -174,6 +176,7 @@ function Result({ m }: { m: Import }) {
         </Pad></Card>
       )}
       {!going && m.status !== "undone" && c.bad + c.repeated > 0 && <LeftOut m={m} />}
+      {adds && <ToSegment count={here} ids={async () => { const all: { id: string }[] = []; let from: number | undefined; do { const p: Answer<"imports.records"> = await call("imports.records", { team, import: m.id, from }); all.push(...p.ids.map((id) => ({ id }))); from = p.next ?? undefined; } while (from !== undefined); return all; }} onClose={() => setAdds(false)} onDone={() => {}} />}
       <Confirm open={sure} onClose={() => setSure(false)} title="Undo this import?" text={`${count(c.added, m.kind)} ${c.added === 1 ? "goes" : "go"} to the bin and ${c.changed.toLocaleString()} get their old values back. Notes, tasks and deals made since then stay.`} actions={[{ title: "Undo import", danger: true, onClick: () => { setSure(false); void send("undo"); } }]} />
       <p className="text-meta text-fg-3"><a href="/app/import?earlier=1" className={textLink}>Earlier imports</a></p>
     </div>

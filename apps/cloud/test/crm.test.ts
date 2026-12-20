@@ -282,10 +282,14 @@ describe("import", () => {
     expect((await address(t, "p3@x.test"))).toMatchObject({ state: "agreed", source: "Signed up at our booth (imported from fair.csv)" });
     expect((await address(t, "p7@x.test"))!.state).toBe("stopped");
     expect((await t.query(i.imports.failed, { ...a.at, import: id })).csv.split("\r\n").slice(0, 2)).toEqual(["First name,Last name,Email,Company,Job title,Why it wasn’t imported", "Bad,,not an address,,,Email: “not an address” isn’t an email address."]);
+    const brought = await t.query(i.imports.records, { ...a.at, import: id });
+    expect([brought.ids.length, new Set(brought.ids).size, brought.ids.includes(old!.id), brought.next]).toEqual([120, 120, true, null]);
+    expect(await code(t.query(i.imports.records, { ...b.at, import: id }))).toBe("not_found");
     // Someone works on one of them, then it is undone.
     await a.crm.change("person", [{ id: old!.id, values: { jobTitle: "Boss" } }]);
     await t.mutation(i.imports.control, { ...a.at, import: id, command: "undo" }); await settled(t);
     expect(await get(t, a, id)).toMatchObject({ status: "undone", undoUntil: null, counts: { undone: 119, kept: 1 } });
+    expect((await t.query(i.imports.records, { ...a.at, import: id })).ids).not.toContain(old!.id);
     expect(await a.crm.get("person", [old!.id])).toMatchObject([{ values: { firstName: "Zed", lastName: null, jobTitle: "Boss", company: null } }]);
     expect([(await a.crm.list("person")).total, (await a.crm.list("company")).total]).toEqual([2, 0]);
     expect([(await address(t, "p3@x.test"))!.state, (await address(t, "p7@x.test"))!.state]).toEqual(["unknown", "stopped"]);

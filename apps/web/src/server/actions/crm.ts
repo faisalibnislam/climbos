@@ -6,9 +6,9 @@ import { signedIn, type Ask, type Team } from "./shared";
 
 export const crmDirect = [
   "crmLink.connect", "crmLink.disconnect", "crmLink.status", "crmLink.check", "happenings.list", "consent.set", "consent.get",
-  "crm.fields", "crm.list", "crm.get", "crm.totals", "crm.search", "crm.exportPiece", "crm.create", "crm.change", "crm.undo", "crm.remove", "crm.restore", "crm.erase", "crm.merge", "crm.addField", "crm.changeField", "crm.removeField",
+  "crm.fields", "crm.list", "crm.get", "crm.totals", "crm.search", "crm.exportPiece", "crm.create", "crm.change", "crm.undo", "crm.remove", "crm.restore", "crm.erase", "crm.merge", "crm.replied", "crm.addField", "crm.changeField", "crm.removeField",
   "views.list", "views.save", "views.remove", "crmSync.look", "crmSync.stopLook", "crmSync.lookOf", "crmSync.duplicates", "crmSync.notSame",
-  "imports.create", "imports.addRows", "imports.suggest", "imports.match", "imports.start", "imports.control", "imports.list", "imports.get", "imports.rows", "imports.failed",
+  "imports.create", "imports.addRows", "imports.suggest", "imports.match", "imports.start", "imports.control", "imports.list", "imports.get", "imports.rows", "imports.failed", "imports.records",
 ] as const;
 
 /** An answer to the browser can't be larger than this. */
