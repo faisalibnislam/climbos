@@ -5,7 +5,7 @@ import { Connect } from "@/screens/connect";
 import { Empty } from "@/ui/kit";
 
 export const metadata = { title: "Connect an app" };
-const SCOPES = ["runs:read", "runs:write", "branding:read"] as const;
+const SCOPES = ["runs:read", "runs:write", "branding:read", "emails:read", "emails:write"] as const;
 
 /** Where a chat app sends someone to let it use climbOS. */
 export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {

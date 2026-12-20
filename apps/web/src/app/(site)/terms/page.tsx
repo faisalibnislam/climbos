@@ -24,6 +24,9 @@ export default function Terms() {
       </ul>
       <p>climbOS stops its visitors before they send a form, buy or sign up. No such check is perfect, so don’t test a page where one wrong click would do real harm.</p>
 
+      <h2 id="emails">Email addresses you may check</h2>
+      <p>Only check addresses you collected lawfully and have a reason to write to. Don’t guess addresses to find out which exist, and don’t use climbOS to prepare spam. A result says what the mail server told us at that moment. It isn’t a promise that a message will arrive, and it isn’t permission to send one.</p>
+
       <h2>What reports are</h2>
       <p>Visitors are simulated by AI. They find problems well, but they can be wrong, miss things or describe something that isn’t there. They don’t show how many real people will buy or sign up. Check important decisions with real people.</p>
       <p>Reports belong to you. If you send one under your own brand, don’t tell people that its visitors were real.</p>

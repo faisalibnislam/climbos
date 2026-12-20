@@ -11,10 +11,10 @@ export default function Privacy() {
       <p>This policy explains what climbOS collects, why, who helps us run the service, how long we keep things and how to have them deleted. If anything is unclear, email privacy@climbos.app.</p>
 
       <h2>Who we are</h2>
-      <p>climbOS is a website-testing service run by Space Cherries LLC, a Virginia limited liability company, 5242 Elbetee Lane, Alexandria, VA 22312, United States (“we”). This policy covers climbos.app, the API and the MCP connection.</p>
+      <p>climbOS tests websites and checks email addresses. It is run by Space Cherries LLC, a Virginia limited liability company, 5242 Elbetee Lane, Alexandria, VA 22312, United States (“we”). This policy covers climbos.app, the API and the MCP connection.</p>
       <ul>
         <li><strong>We are the controller</strong> for your account: who you are, how you sign in, what you bought and what we write to each other.</li>
-        <li><strong>We are a processor</strong> for what your team puts into climbOS or collects with it, such as pictures of the websites you test. Your business decides what to test. We handle that data on your instructions, under the <Link href="/terms#dpa">data processing terms</Link>.</li>
+        <li><strong>We are a processor</strong> for what your team puts into climbOS or collects with it, such as pictures of the websites you test and the email addresses you check. Your business decides what to test or check. We handle that data on your instructions, under the <Link href="/terms#dpa">data processing terms</Link>.</li>
       </ul>
 
       <h2>What we collect</h2>
@@ -23,6 +23,7 @@ export default function Privacy() {
         <li><strong>Your team:</strong> its name, who belongs to it, their roles and the people you invite.</li>
         <li><strong>Your tests:</strong> the address you test, the task you write, pictures and text of the pages visitors see, what the simulated visitors did and said, the measurements and the report. If a page shows personal data, it can appear in those pictures.</li>
         <li><strong>Your visitors:</strong> the simulated people you write or have written. Don’t describe real people.</li>
+        <li><strong>Email addresses you check:</strong> the addresses, the names you give the lists, and the result for each one. To get it we ask the address’s mail server whether the mailbox exists. We send no email to it.</li>
         <li><strong>Websites you sign in to for a test:</strong> if you use the sign-in window on climbos.app, the website’s cookies and site data, encrypted, for 90 days or until you remove them. Only your own tests use them. What you type in that window passes through our server to the website and isn’t stored.</li>
         <li><strong>Your branding and connections:</strong> logo, company name, your own domain, webhook addresses, and API keys, which we store so we can check them but not read them back. If we have turned on an Anthropic key of your own, it is encrypted.</li>
         <li><strong>Money:</strong> what you bought, what each test used and what is left. Polar takes the payment and we never see your card number.</li>
@@ -47,10 +48,11 @@ export default function Privacy() {
 
       <h2 id="subprocessors">Who processes data for us</h2>
       <ul>
-        <li><strong>Convex:</strong> database and file storage. Account, team and test data. United States.</li>
-        <li><strong>Fly.io:</strong> the browsers that visit the websites, and the server that passes requests to Claude. Test data while a test runs. United States.</li>
+        <li><strong>Convex:</strong> database and file storage. Account, team and test data, and the email addresses you check. United States.</li>
+        <li><strong>Fly.io:</strong> the browsers that visit the websites, and the server that passes requests to Claude and checks email addresses. Test data while a test runs, addresses while they are checked. United States.</li>
         <li><strong>Vercel:</strong> hosts climbos.app, the API and shared reports. The requests you make. Global network, with functions in the United States.</li>
         <li><strong>Anthropic:</strong> plays the visitors and writes reports. The data in each AI request. United States.</li>
+        <li><strong>MillionVerifier:</strong> checks an email address when our own server can’t get a clear answer. The address only, without your name or your team’s.</li>
         <li><strong>Resend:</strong> sends sign-in codes, invitations and notices. Your email address and the message. United States.</li>
         <li><strong>Polar:</strong> sells the credit as merchant of record. Your billing name, email, address and payment details.</li>
       </ul>
@@ -63,6 +65,7 @@ export default function Privacy() {
       <ul>
         <li>Your account, team and reports: until you delete them.</li>
         <li>A deleted test or team: erased for good after 30 days.</li>
+        <li>Email addresses you checked and their results: 90 days, or until you delete them. They are then erased at once.</li>
         <li>Sign-in codes: 10 minutes, then removed within hours. Webhook deliveries: 30 days.</li>
         <li>The record of security and money changes: 400 days.</li>
         <li>Billing records: as long as tax law requires, kept by Polar and by us.</li>

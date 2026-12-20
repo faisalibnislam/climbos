@@ -18,14 +18,14 @@ function Table({ head, rows }: { head: string[]; rows: React.ReactNode[][] }) {
     </table></div>
   );
 }
-const SECTIONS = [["keys", "API keys"], ["tests", "Tests"], ["result", "The result"], ["problems", "Problems and retests"], ["compare", "Comparisons"], ["reports", "Reports and links"], ["errors", "Errors and limits"], ["webhooks", "Webhooks"], ["mcp", "Chat apps (MCP)"], ["oauth", "Let your users connect"]] as const;
+const SECTIONS = [["keys", "API keys"], ["tests", "Tests"], ["result", "The result"], ["problems", "Problems and retests"], ["compare", "Comparisons"], ["reports", "Reports and links"], ["errors", "Errors and limits"], ["emails", "Email verification"], ["webhooks", "Webhooks"], ["mcp", "Chat apps (MCP)"], ["oauth", "Let your users connect"]] as const;
 
 export default function Docs() {
   return (
     <div className="mx-auto grid w-full max-w-[72rem] gap-x-16 px-5 pb-20 pt-12 sm:px-8 lg:grid-cols-[180px_minmax(0,1fr)]">
       <div className="lg:col-start-2">
         <h1 className="font-display text-site-display">Developer documentation</h1>
-        <p className="mt-5 max-w-[42rem] pb-10 text-site-lede text-fg-2">Start tests, read reports and hear when they finish, from your own service. Everything uses your team’s credit and your team’s branding.</p>
+        <p className="mt-5 max-w-[42rem] pb-10 text-site-lede text-fg-2">Start tests, read reports, check email addresses and hear when they finish, from your own service. Everything uses your team’s credit and your team’s branding.</p>
       </div>
       <nav aria-label="On this page" className="mb-10 lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:mb-0 lg:pt-4">
         <ul className="flex flex-wrap gap-x-5 gap-y-2 text-ui lg:sticky lg:top-8 lg:flex-col lg:gap-y-3">{SECTIONS.map(([id, name]) => <li key={id}><a href={`#${id}`} className="rounded-tiny text-fg-2 hover:text-fg">{name}</a></li>)}</ul>
@@ -42,6 +42,8 @@ export default function Docs() {
             [<C key="a">runs:read</C>, "Reading tests, reports, visitor sets and the balance"],
             [<C key="a">runs:write</C>, "Starting, pausing, ending, sharing and deleting tests"],
             [<C key="a">branding:read</C>, "Reading the team’s branding"],
+            [<C key="a">emails:read</C>, "Reading email checks and their results"],
+            [<C key="a">emails:write</C>, "Checking, stopping and deleting email addresses"],
           ]} />
         </Section>
 
@@ -155,8 +157,53 @@ export default function Docs() {
           <P>Each key may make 120 requests a minute. A team can have 2 tests running in the cloud, 20 waiting and 100 a day.</P>
         </Section>
 
+        <Section id="emails" title="Email verification">
+          <P>climbOS asks an address’s mail server whether the mailbox exists. No email is sent. 1,000 checks use $6 of credit, and an <C>unknown</C> result is free. Only check addresses you have a reason to write to.</P>
+          <Code label="Checking one address">{`curl https://climbos.app/api/v1/emails/check \\
+  -H "Authorization: Bearer $CLIMBOS_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{ "email": "ann@gmial.com" }'
+
+{
+  "id": "8c1f…",
+  "status": "finished",            // checking, finished
+  "email": "ann@gmial.com",
+  "result": "undeliverable",       // deliverable, risky, undeliverable, unknown
+  "reasons": ["mailbox_not_found"],
+  "explanation": "The mail server says this mailbox doesn’t exist.",
+  "did_you_mean": "ann@gmail.com",
+  "disposable": false,
+  "shared_address": false,
+  "free_provider": false,
+  "domain_accepts_everything": false,
+  "mail_server": "mx1.example.com",
+  "checked_at": "2026-12-20T09:12:43.000Z",
+  "charged_usd": 0.006
+}`}</Code>
+          <P>The answer usually takes a few seconds. After 25 seconds you get <C>status: checking</C> instead. Ask <C>GET /emails/:id</C> again a little later.</P>
+          <Code label="Checking a list">{`curl https://climbos.app/api/v1/emails \\
+  -H "Authorization: Bearer $CLIMBOS_KEY" \\
+  -H "Content-Type: application/json" \\
+  -H "Idempotency-Key: newsletter-12" \\
+  -d '{ "name": "Newsletter", "emails": ["ann@example.com", "bob@example.com"] }'`}</Code>
+          <Table head={["Request", "Does"]} rows={[
+            [<C key="a">POST /emails</C>, "Checks up to 10,000 addresses in the background. Repeated addresses count once"],
+            [<C key="a">GET /emails</C>, <>Lists your lists, newest first. <C>limit</C> goes up to 200</>],
+            [<C key="a">GET /emails/:id</C>, "How far it is, and how many addresses had each result"],
+            [<C key="a">GET /emails/:id/results</C>, <>The addresses. Add <C>?result=deliverable</C> for one kind and <C>limit</C> up to 1,000. Pass <C>next_cursor</C> back as <C>cursor</C> for the next page</>],
+            [<C key="a">POST /emails/:id/stop</C>, <>Stops. What wasn’t checked isn’t charged. <C>/resume</C> carries on</>],
+            [<C key="a">DELETE /emails/:id</C>, "Deletes the list and its results for good. climbOS does this by itself after 90 days"],
+          ]} />
+          <Table head={["Result", "Meaning"]} rows={[
+            [<C key="a">deliverable</C>, "The mail server confirmed the mailbox"],
+            [<C key="a">risky</C>, "Mail may bounce: the domain accepts every address, the mailbox is full, or the address is a throwaway"],
+            [<C key="a">undeliverable</C>, "The address is written wrong, the domain takes no mail, or the mailbox doesn’t exist"],
+            [<C key="a">unknown</C>, "The mail server wouldn’t say"],
+          ]} />
+        </Section>
+
         <Section id="webhooks" title="Webhooks">
-          <P>Add an address in Settings and choose the events: <C>run.finished</C>, <C>run.paused</C>, <C>run.failed</C> and <C>grade.dropped</C>, which is sent when a scheduled test gets a lower grade than the one before. climbOS sends a POST each time. If your server doesn’t answer with a 2xx status, it tries again for about seven hours.</P>
+          <P>Add an address in Settings and choose the events: <C>run.finished</C>, <C>run.paused</C>, <C>run.failed</C>, <C>emails.finished</C> when a list is checked, and <C>grade.dropped</C> when a scheduled test gets a lower grade than the one before. climbOS sends a POST each time. If your server doesn’t answer with a 2xx status, it tries again for about seven hours.</P>
           <P>Requests follow the Standard Webhooks format. Check the signature before you trust one, and ignore a <C>webhook-id</C> you have already handled.</P>
           <Code label="Checking a webhook in Node">{`import { createHmac, timingSafeEqual } from "node:crypto";
 
@@ -175,7 +222,7 @@ export function verify(headers, rawBody, secret) {   // secret: whsec_…
         <Section id="mcp" title="Chat apps (MCP)">
           <P>Add this address to a chat app that supports remote MCP connections. It opens climbOS for you to sign in and choose a team.</P>
           <Code label="The MCP address">https://climbos.app/api/mcp</Code>
-          <P>The app can start, read, pause and end tests, compare two sites, ask visitors questions, follow problems and retest them, list your visitor sets, check your credit and make a report link. It’s told to ask you before raising a limit or sharing a report. Disconnect it in Settings whenever you like. You can also send an API key as the bearer token.</P>
+          <P>The app can start, read, pause and end tests, compare two sites, ask visitors questions, follow problems and retest them, list your visitor sets, check email addresses, read your credit and make a report link. It’s told to ask you before raising a limit or sharing a report. Disconnect it in Settings whenever you like. You can also send an API key as the bearer token.</P>
         </Section>
 
         <Section id="oauth" title="Let your users connect">

@@ -3,6 +3,7 @@
 //   STAFF_EMAIL=… STAFF_KEY=<authenticator key> node --import tsx test/everything.ts http://localhost:3107
 import { execFileSync } from "node:child_process";
 import { createHmac } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { webkit, type Page } from "playwright";
 
@@ -174,6 +175,32 @@ await step("makes an API key after confirming with a fresh code", async () => {
   must(r.ok && j.data.some((t) => report.endsWith(t.id) && t.status === "finished"), "the API doesn’t show the test");
   const found = await (await fetch(`${base}/api/v1/problems?website=localtest.me`, { headers: { authorization: `Bearer ${key}` } })).json() as { data: { state: string; finding: string }[] };
   must(found.data?.length > 0 && found.data.every((p) => p.state === "open" || p.state === "fixed"), `the API doesn’t show the problems: ${JSON.stringify(found).slice(0, 200)}`);
+});
+await step("switches to email verification, checks one address and then a list", async () => {
+  await owner.goto(`${base}/app`); await button(owner, "Tool: Website audit").click(); await owner.getByRole("menuitem", { name: "Email verification" }).click(); await owner.waitForURL(/\/app\/email$/);
+  await owner.getByRole("textbox", { name: "Email address", exact: true }).fill("gone@gmial.com"); await button(owner, "Check").click();
+  await owner.getByText("Email to this address will bounce").waitFor(); await owner.getByText("gone@gmail.com").waitFor(); await shot(owner, "email-one");
+  await owner.getByRole("textbox", { name: "Email addresses", exact: true }).fill("ann@acme.com, gone@acme.com, catchall@shop.com, unsure@corp.com, broken@"); await owner.getByRole("textbox", { name: "Name of the list" }).fill("Walkthrough");
+  await button(owner, "Check the list").click(); await owner.waitForURL(/\/app\/email\/lists\//); await button(owner, "Stop").waitFor({ state: "detached" });
+  await owner.getByText("The mail server says this mailbox doesn’t exist.").waitFor(); await owner.getByRole("button", { name: /^Undeliverable/ }).first().click(); await owner.getByText("ann@acme.com").waitFor({ state: "detached" }); await shot(owner, "email-list");
+  const [file] = await Promise.all([owner.waitForEvent("download"), button(owner, "Export undeliverable").click()]), text = await readFile((await file.path())!, "utf8");
+  must(text.includes("gone@acme.com") && text.includes("broken@") && !text.includes("ann@acme.com"), `the export has the wrong rows: ${text}`);
+  await owner.getByRole("link", { name: "History" }).click(); await owner.getByText("gone@gmial.com").first().waitFor(); await shot(owner, "email-history");
+  await owner.goto(`${base}/app/settings/credits`); await owner.getByText("Walkthrough").waitFor();
+  await button(owner, "Tool: Email verification").click(); await owner.getByRole("menuitem", { name: "Website audit" }).click(); await owner.getByRole("link", { name: "New test" }).waitFor();
+});
+await step("checks email addresses through the API and a chat app", async () => {
+  type Any = { [k: string]: any }; // eslint-disable-line @typescript-eslint/no-explicit-any
+  const ask = async (path: string, body?: object, method = body ? "POST" : "GET", more: Record<string, string> = {}) => { const r = await fetch(`${base}/api/v1/${path}`, { method, headers: { authorization: `Bearer ${key}`, "content-type": "application/json", ...more }, body: body && JSON.stringify(body) }); return { status: r.status, json: (r.status === 204 ? {} : await r.json()) as Any }; };
+  const one = await ask("emails/check", { email: "gone@acme.com" }); must(one.json.result === "undeliverable" && one.json.reasons[0] === "mailbox_not_found" && one.json.charged_usd === 0.006, JSON.stringify(one));
+  const free = await ask("emails/check", { email: "unsure@corp.com" }); must(free.json.result === "unknown" && free.json.charged_usd === 0, JSON.stringify(free));
+  const list = { name: "From the API", emails: ["ann@acme.com", "gone@acme.com", "ANN@acme.com"] }, made = await ask("emails", list, "POST", { "idempotency-key": run }), twice = await ask("emails", list, "POST", { "idempotency-key": run });
+  must(made.status === 201 && made.json.total === 2 && twice.json.id === made.json.id, JSON.stringify([made, twice]));
+  let now = made; for (let n = 0; n < 60 && now.json.status !== "finished"; n++) { await wait(500); now = await ask(`emails/${made.json.id}`); }
+  const page = await ask(`emails/${made.json.id}/results?result=deliverable&limit=1`); must(page.json.data.length === 1 && page.json.data[0].email === "ann@acme.com", JSON.stringify(page));
+  must((await ask(`emails/${made.json.id}/results?result=nice`)).status === 400, "a made-up result is accepted"); must((await ask("emails")).json.data[0].id === made.json.id, "the list isn’t in the lists");
+  const chat = await (await fetch(`${base}/api/mcp`, { method: "POST", headers: { authorization: `Bearer ${key}`, "content-type": "application/json", accept: "application/json, text/event-stream" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "get_email_list", arguments: { id: made.json.id } } }) })).text(); must(chat.includes("gone@acme.com"), `the chat app can’t read the list: ${chat.slice(0, 300)}`);
+  must((await ask(`emails/${made.json.id}`, undefined, "DELETE")).status === 204 && (await ask(`emails/${made.json.id}`)).status === 404, "the list isn’t deleted");
 });
 await step("invites a colleague, who signs up, joins and sees the report", async () => {
   await owner.goto(`${base}/app/settings/team`); await owner.getByRole("textbox", { name: "Email to invite" }).fill(b); await button(owner, "Invite").click(); await owner.getByText(/Invited as/).waitFor();

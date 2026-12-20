@@ -27,18 +27,20 @@ export const history = internalQuery({
     const { team } = await member(ctx, args.token, args.team);
     const entries = await ctx.db.query("ledger").withIndex("by_team", (q) => q.eq("team", team._id)).order("desc").take(50);
     const runs = await ctx.db.query("runs").withIndex("by_team_date", (q) => q.eq("team", team._id).eq("deletedAt", undefined)).order("desc").take(50);
+    const emails = await ctx.db.query("emailLists").withIndex("by_team_date", (q) => q.eq("team", team._id)).order("desc").take(50);
     return {
       balance: team.balance, held: team.held, packs: PACKS.map((p) => p * DOLLAR),
       topUp: team.topUp ? { on: team.topUp.on, pack: team.topUp.pack, below: team.topUp.below, monthLimit: team.topUp.monthLimit, problem: team.topUp.problem ?? null, payUrl: team.topUp.payUrl ?? null } : null,
       entries: entries.map((e) => ({ kind: e.kind, amount: e.amount, note: e.note, at: e.at })),
       runs: runs.filter((r) => r.charged > 0).map((r) => ({ uuid: r.uuid, host: r.host, charged: r.charged, at: r.date })),
+      emails: emails.filter((l) => l.charged > 0 && !l.deletedAt).map((l) => ({ uuid: l.uuid, name: l.name, single: l.single, charged: l.charged, at: l.date })),
     };
   },
 });
 export const balance = internalQuery({
   args: { token: v.string(), team: v.union(v.id("teams"), v.null()) },
   handler: async (ctx, args) => {
-    const { team } = await caller(ctx, args.token, args.team, "runs:read");
+    const { team } = await caller(ctx, args.token, args.team, null);
     return { balance: team.balance, held: team.held };
   },
 });

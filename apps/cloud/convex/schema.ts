@@ -1,12 +1,16 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
+import { REASONS, VERDICTS } from "@climbos/email";
 
 export const role = v.union(v.literal("owner"), v.literal("admin"), v.literal("member"));
 export const runStatus = v.union(v.literal("queued"), v.literal("running"), v.literal("paused"), v.literal("finished"), v.literal("interrupted"), v.literal("failed"));
 export const command = v.union(v.literal("pause"), v.literal("resume"), v.literal("finish"), v.literal("cancel"));
 export const pauseReason = v.union(v.literal("owner"), v.literal("limit"), v.literal("credit"));
-export const scope = v.union(v.literal("runs:read"), v.literal("runs:write"), v.literal("branding:read"));
-export const webhookEvent = v.union(v.literal("run.finished"), v.literal("run.paused"), v.literal("run.failed"), v.literal("grade.dropped"));
+export const scope = v.union(v.literal("runs:read"), v.literal("runs:write"), v.literal("branding:read"), v.literal("emails:read"), v.literal("emails:write"));
+export const webhookEvent = v.union(v.literal("run.finished"), v.literal("run.paused"), v.literal("run.failed"), v.literal("grade.dropped"), v.literal("emails.finished"));
+/** The same words as in packages/email. */
+export const emailVerdict = v.union(...VERDICTS.map((x) => v.literal(x)));
+export const emailReason = v.union(...REASONS.map((x) => v.literal(x)));
 export const runKind = v.union(v.literal("full"), v.literal("quick"));
 export const relation = v.union(v.literal("competitor"), v.literal("versions"));
 export const every = v.union(v.literal("week"), v.literal("month"), v.literal("update"));
@@ -118,7 +122,7 @@ export default defineSchema({
     at: v.number(),
   }).index("by_ref", ["ref"]).index("by_team", ["team", "at"]),
 
-  /** One call to Claude. `charge` is what the team paid; 0 on its own key. Never edited. */
+  /** One call to Claude, or one batch of email checks (model "email", `input` is how many). `charge` is what the team paid; 0 on its own key. Never edited. */
   usage: defineTable({
     team: v.id("teams"),
     run: v.optional(v.id("runs")),
@@ -247,6 +251,29 @@ export default defineSchema({
   trackers: defineTable({ team: v.id("teams"), kind: trackerKind, label: v.string(), place: v.string(), sealed: v.string(), by: v.id("users"), createdAt: v.number() }).index("by_team", ["team"]),
   fixes: defineTable({ run: v.id("runs"), finding: v.string(), tracker: v.id("trackers"), kind: trackerKind, /** Empty until the tracker has answered. */ name: v.string(), url: v.string(), by: v.optional(v.id("users")), at: v.number() })
     .index("by_run", ["run", "finding"]),
+
+  /** Addresses to check: a list, or a single one. */
+  emailLists: defineTable({
+    team: v.id("teams"), uuid: v.string(), by: v.optional(v.id("users")), source: v.union(v.literal("web"), v.literal("api"), v.literal("mcp")), single: v.boolean(), name: v.string(),
+    /** From a program, so that asking twice makes one list. */
+    key: v.optional(v.string()),
+    status: v.union(v.literal("checking"), v.literal("finished"), v.literal("stopped")), total: v.number(), done: v.number(),
+    counts: v.object({ deliverable: v.number(), risky: v.number(), undeliverable: v.number(), unknown: v.number() }),
+    /** Micro-dollars. */
+    charged: v.number(), held: v.number(),
+    /** When it last had a turn. The smallest goes next. */
+    turn: v.number(), date: v.number(), finishedAt: v.optional(v.number()), deletedAt: v.optional(v.number()),
+  }).index("by_uuid", ["uuid"]).index("by_key", ["team", "key"]).index("by_team", ["team", "single", "date"]).index("by_team_date", ["team", "date"]).index("by_turn", ["status", "single", "turn"]).index("by_date", ["date"]),
+  /** Addresses of a new list that aren't rows yet. */
+  emailPieces: defineTable({ list: v.id("emailLists"), from: v.number(), addresses: v.array(v.string()) }).index("by_list", ["list", "from"]),
+  emails: defineTable({
+    list: v.id("emailLists"), team: v.id("teams"), n: v.number(), email: v.string(),
+    state: v.union(v.literal("waiting"), v.literal("taken"), v.literal("done")), lease: v.optional(v.string()), until: v.number(), tries: v.number(),
+    verdict: v.optional(emailVerdict), reasons: v.array(emailReason), suggestion: v.optional(v.string()), disposable: v.boolean(), role: v.boolean(), free: v.boolean(), acceptsAll: v.optional(v.boolean()), mx: v.array(v.string()),
+    /** When it was checked. */
+    at: v.optional(v.number()),
+  }).index("by_list", ["list", "n"]).index("by_list_verdict", ["list", "verdict", "n"]).index("by_state", ["list", "state", "n"]).index("by_until", ["state", "until"])
+    .index("by_team", ["team", "at"]).index("by_team_verdict", ["team", "verdict", "at"]).searchIndex("by_email", { searchField: "email", filterFields: ["team", "list", "verdict"] }),
 
   shares: defineTable({ team: v.id("teams"), run: v.id("runs"), token: v.string(), by: v.optional(v.id("users")), createdAt: v.number() })
     .index("by_token", ["token"]).index("by_run", ["run"]),

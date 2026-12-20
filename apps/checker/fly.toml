@@ -1,0 +1,25 @@
+# Our own email checker: Reacher (https://github.com/reacherhq/check-if-email-exists), asked only by the climbOS runner.
+# Read README.md before the first deploy. Deploy from this folder: fly deploy
+app = "climbos-checker"
+primary_region = "iad"
+
+[build]
+# Pin a version here before going live, so an update never arrives by surprise.
+image = "reacherhq/backend:latest"
+
+[env]
+RCH__HTTP_HOST = "::"
+RCH__HTTP_PORT = "8080"
+# The name it gives mail servers. Its A record must be this server's address, and that address's reverse DNS this name.
+RCH__HELLO_NAME = "checker.climbos.app"
+RCH__FROM_EMAIL = "hello@checker.climbos.app"
+RCH__SMTP_TIMEOUT = "45s"
+# Reacher's own limits are 60 a minute and 10,000 a day. The runner already goes slowly per mail server, so these only stop a runaway.
+RCH__THROTTLE__MAX_REQUESTS_PER_MINUTE = "900"
+RCH__THROTTLE__MAX_REQUESTS_PER_DAY = "300000"
+
+# No [http_service]: nothing on the internet can reach it. The runner uses http://climbos-checker.internal:8080.
+
+[[vm]]
+size = "shared-cpu-1x"
+memory = "1gb"

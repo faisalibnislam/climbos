@@ -1,7 +1,7 @@
 // Everything a signed-in browser may ask for. The Mac app shows the same pages, so it asks in the same way. `direct` goes straight to the backend, which checks who is asking.
 // `custom` needs work here first: a cookie, a check, a picture or another service.
 import "server-only";
-import { createHmac } from "node:crypto";
+import { createHmac, randomUUID } from "node:crypto";
 import { promises as dns } from "node:dns";
 import sharp from "sharp";
 import type { Args, Result } from "@climbos/cloud/client";
@@ -20,6 +20,7 @@ export const direct = [
   "teams.setBranding", "teams.setDomain", "teams.history", "credits.history", "credits.balance", "credits.checkout",
   "runs.list", "runs.get", "runs.pair", "runs.file", "runs.control", "runs.remove", "runs.sets",
   "folders.list", "folders.save", "folders.remove", "folders.sendReport", "schedules.list", "schedules.change", "schedules.remove", "topUp.set", "topUp.stop", "topUp.again",
+  "emails.lists", "emails.get", "emails.rows", "emails.control", "emails.remove",
   "problems.list", "problems.mark", "afterwards.questions", "afterwards.languages", "fixes.connect", "fixes.disconnect", "fixes.of",
   "signIns.list", "signIns.remove", "shares.create", "shares.remove", "shares.of", "keys.create", "keys.remove", "keys.list", "keys.client", "keys.approve", "keys.disconnect", "hooks.add", "hooks.remove", "hooks.list",
   "models.get", "models.set", "models.setForTeam", "admin.overview", "admin.search", "admin.allowCustomKey", "admin.allowFixes", "admin.grant", "admin.suspend", "admin.resetSecond",
@@ -103,6 +104,11 @@ export const custom = {
   "window.keep": async (a: Ask, p: { team: Team; id: string; url: string }) => await keepWindow(signedIn(a), p.team, String(p.id), String(p.url)),
   /** Hands a test to the Mac app, with the address it sends requests to Claude. From here on the test's lease is all it needs. */
   "runs.take": async (a: Ask, p: { team: Team; uuid: string }) => ({ test: await cloud("runs.take", { token: signedIn(a), team: p.team, uuid: String(p.uuid) }), gateway: env("RUNNER_URL") }),
+
+  "emails.start": async (a: Ask, p: { team: Team; name: string; single: boolean; addresses: string[] }) => {
+    if (!Array.isArray(p.addresses)) throw new CloudError("invalid", "Add at least one email address.");
+    return await cloud("emails.create", { token: signedIn(a), team: p.team, uuid: randomUUID(), source: "web", name: String(p.name), single: p.single === true, addresses: p.addresses.map(String) });
+  },
 
   "people.write": async (a: Ask, p: { team: Team; audience: string; count: number }) => {
     const token = signedIn(a), audience = z.string().trim().min(1).max(2000).parse(p.audience), count = z.number().int().min(1).max(25).parse(p.count);

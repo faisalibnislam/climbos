@@ -98,13 +98,13 @@ export function Select<T extends string | number>({ label, value, options, title
     </BaseSelect.Root>
   );
 }
-export type Choice = { title: string; icon?: IconName; onClick: () => void; danger?: boolean; disabled?: boolean } | null;
-export function Menu({ trigger, items, align = "end" }: { trigger: React.ReactElement; items: Choice[]; align?: "start" | "end" }) {
+export type Choice = { title: string; icon?: IconName; /** The one in use now. */ on?: boolean; onClick: () => void; danger?: boolean; disabled?: boolean } | null;
+export function Menu({ trigger, items, align = "end", wide }: { trigger: React.ReactElement; items: Choice[]; align?: "start" | "end"; /** As wide as what opens it. */ wide?: boolean }) {
   return (
     <BaseMenu.Root>
       <BaseMenu.Trigger render={trigger} />
-      <BaseMenu.Portal><BaseMenu.Positioner sideOffset={4} align={align} className="z-50"><BaseMenu.Popup className={cx(popup, "min-w-44")}>
-        {items.map((c, n) => c === null ? <div key={n} className="my-1 h-px bg-line-2" /> : <BaseMenu.Item key={n} onClick={c.onClick} disabled={c.disabled} className={cx(item, c.danger && "text-red")}>{c.icon && <Icon name={c.icon} size={13} className={c.danger ? "" : "text-fg-2"} />}{c.title}</BaseMenu.Item>)}
+      <BaseMenu.Portal><BaseMenu.Positioner sideOffset={4} align={align} className="z-50"><BaseMenu.Popup className={cx(popup, wide ? "w-[var(--anchor-width)]" : "min-w-44")}>
+        {items.map((c, n) => c === null ? <div key={n} className="my-1 h-px bg-line-2" /> : <BaseMenu.Item key={n} onClick={c.onClick} disabled={c.disabled} className={cx(item, c.danger && "text-red")}>{c.icon && <Icon name={c.icon} size={13} className={c.danger ? "" : "text-fg-2"} />}{c.on === undefined ? c.title : <><span className="flex-1">{c.title}</span>{c.on && <Icon name="check" size={12} label="In use" className="text-sage" />}</>}</BaseMenu.Item>)}
       </BaseMenu.Popup></BaseMenu.Positioner></BaseMenu.Portal>
     </BaseMenu.Root>
   );

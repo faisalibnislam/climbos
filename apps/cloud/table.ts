@@ -28,6 +28,7 @@ export const web = {
   "folders.mailing": ["query", i.folders.mailing], "folders.stopMail": ["mutation", i.folders.stopMail],
   "schedules.list": ["query", i.schedules.list], "schedules.create": ["mutation", i.schedules.create], "schedules.change": ["mutation", i.schedules.change], "schedules.remove": ["mutation", i.schedules.remove], "schedules.updated": ["mutation", i.schedules.updated],
   "afterwards.questions": ["query", i.afterwards.questions], "afterwards.answered": ["mutation", i.afterwards.answered], "afterwards.text": ["query", i.afterwards.text], "afterwards.keep": ["mutation", i.afterwards.keep], "afterwards.languages": ["query", i.afterwards.languages],
+  "emails.create": ["mutation", i.emails.create], "emails.lists": ["query", i.emails.lists], "emails.available": ["query", i.emails.available], "emails.get": ["query", i.emails.get], "emails.rows": ["query", i.emails.rows], "emails.control": ["mutation", i.emails.control], "emails.remove": ["mutation", i.emails.remove],
   "problems.list": ["query", i.problems.list], "problems.mark": ["mutation", i.problems.mark],
   "fixes.connect": ["action", i.fixes.connect], "fixes.disconnect": ["mutation", i.fixes.disconnect], "fixes.of": ["query", i.fixes.of], "fixes.send": ["action", i.fixes.send],
   "admin.allowFixes": ["mutation", i.admin.allowFixes],
@@ -38,6 +39,7 @@ export const web = {
 export const runner = {
   "runs.claim": ["mutation", i.runs.claim], "runs.beat": ["mutation", i.runs.beat], "runs.letGo": ["mutation", i.runs.letGo], "runs.picture": ["query", i.runs.picture], "runs.save": ["mutation", i.runs.save],
   "runs.uploadUrl": ["mutation", i.runs.uploadUrl], "runs.addImage": ["mutation", i.runs.addImage],
+  "emails.claim": ["mutation", i.emails.claim], "emails.save": ["mutation", i.emails.save],
   "credits.reserve": ["mutation", i.credits.reserve], "credits.settle": ["mutation", i.credits.settle],
 } as const;
 

@@ -14,6 +14,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@climbos/email": "workspace:*",
     "convex": "1.51.0"
   },
   "devDependencies": {

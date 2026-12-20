@@ -1,5 +1,7 @@
 // What a program can do with a team's tests. The public API and the remote MCP both run on this.
 import "server-only";
+import { randomUUID } from "node:crypto";
+import { explain, VERDICTS, type Verdict } from "@climbos/email";
 import { DOLLAR } from "@climbos/cloud/money";
 import type { Result } from "@climbos/cloud/client";
 import { cloud, CloudError, site } from "./cloud";
@@ -68,6 +70,37 @@ export async function problems(w: Who, host?: string) {
 export async function markProblem(w: Who, id: string, fixed: boolean) { const p = await cloud("problems.mark", { ...all(w), key: id, fixed }); return { id: p.key, title: p.title, state: p.state }; }
 export async function retestFinding(w: Who, uuid: string, finding: string) { const { team } = await cloud("models.ofTeam", all(w)); return shape(await retest({ token: w.token, team, source: w.source }, uuid, finding)); }
 export async function branding(w: Who) { return await cloud("shares.brand", all(w)); }
+
+// Email verification
+
+type EmailList = Result<"web", "emails.lists">["lists"][number];
+type EmailRow = Omit<Result<"web", "emails.rows">["rows"][number], "from">;
+export const listShape = (l: EmailList) => ({
+  id: l.uuid, name: l.name, status: l.status, total: l.total, checked: l.done, results: l.counts, charged_usd: l.charged / DOLLAR, created_at: new Date(l.date).toISOString(), finished_at: l.finishedAt && new Date(l.finishedAt).toISOString(), deletes_at: new Date(l.deletesAt).toISOString(),
+});
+export const emailShape = (r: EmailRow) => ({
+  email: r.email, result: r.verdict, reasons: r.reasons, explanation: r.reasons[0] ? explain(r.reasons[0], r.email.split("@").at(-1)!).line : null, did_you_mean: r.suggestion,
+  disposable: r.disposable, shared_address: r.role, free_provider: r.free, domain_accepts_everything: r.acceptsAll, mail_server: r.mx[0] ?? null, checked_at: r.at && new Date(r.at).toISOString(),
+});
+/** Checks one address and waits for the answer. Without one in time, `status` is "checking" and the id can be asked again. */
+export async function checkEmail(w: Who, email: string, wait = 25_000) {
+  const made = await cloud("emails.create", { ...all(w), uuid: randomUUID(), source: w.source, name: "", single: true, addresses: [email] }), until = Date.now() + wait;
+  for (;;) {
+    const l = await cloud("emails.get", { ...all(w), uuid: made.uuid });
+    if (l.status === "finished" || Date.now() > until) return { id: l.uuid, status: l.status, ...emailShape(l.row!), charged_usd: l.charged / DOLLAR };
+    await new Promise((go) => setTimeout(go, 700));
+  }
+}
+export async function checkEmails(w: Who, name: string, emails: string[], key?: string) { return listShape(await cloud("emails.create", { ...all(w), uuid: randomUUID(), source: w.source, name, single: false, addresses: emails, key })); }
+export async function emailLists(w: Who, limit?: number) { return (await cloud("emails.lists", { ...all(w), limit })).lists.map(listShape); }
+export async function emailList(w: Who, uuid: string) { const l = await cloud("emails.get", { ...all(w), uuid }); return { ...listShape(l), ...(l.row ? { address: emailShape(l.row) } : {}) }; }
+export async function emailResults(w: Who, uuid: string, o: { result?: string; cursor?: string; limit?: number }) {
+  if (o.result && !VERDICTS.includes(o.result as Verdict)) throw new CloudError("invalid", `result: use ${VERDICTS.join(", ")}.`);
+  const p = await cloud("emails.rows", { ...all(w), uuid, verdict: o.result as Verdict | undefined, cursor: o.cursor ?? null, count: o.limit ?? 100 });
+  return { data: p.rows.map(emailShape), next_cursor: p.cursor };
+}
+export async function controlEmails(w: Who, uuid: string, command: "stop" | "resume") { return listShape(await cloud("emails.control", { ...all(w), uuid, command })); }
+export const removeEmails = (w: Who, uuid: string) => cloud("emails.remove", { ...all(w), uuid });
 
 export const bearer = (r: Request) => /^Bearer (cos_\S+)$/.exec(r.headers.get("authorization") ?? "")?.[1] ?? null;
 export const statusOf = (e: CloudError) => ({ signed_out: 401, credit: 402, forbidden: 403, suspended: 403, not_found: 404, taken: 409, slow_down: 429, offline: 503, server: 500 })[e.code] ?? 400;

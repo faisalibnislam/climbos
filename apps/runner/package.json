@@ -15,6 +15,7 @@
   "dependencies": {
     "@anthropic-ai/sdk": "1.23.0",
     "@climbos/cloud": "workspace:*",
+    "@climbos/email": "workspace:*",
     "@climbos/engine": "workspace:*",
     "axe-core": "4.14.1",
     "playwright": "1.63.0",

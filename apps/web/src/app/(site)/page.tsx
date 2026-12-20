@@ -1,5 +1,5 @@
 /* eslint-disable @next/next/no-img-element */
-import { DOLLAR, PACKS, charge } from "@climbos/cloud/money";
+import { DOLLAR, EMAIL, PACKS, charge } from "@climbos/cloud/money";
 import { estimate, faceOf, faceUrl, personas, title, type ModelUse } from "@climbos/engine";
 import Link from "next/link";
 import { cloud } from "@/server/cloud";
@@ -15,6 +15,7 @@ const SIZES = [[5, "A quick look at one page or flow"], [10, "What a new test st
 export default async function Home() {
   // climbOS's current choice of models decides the estimate. Only the credit is shown.
   const use = await cloud("models.current", {}).catch((): ModelUse => ({ people: "claude-haiku-5-5", prepare: "claude-sonnet-5-5", visitors: "claude-opus-5-5", report: "claude-opus-5-5" }));
+  const emails = await cloud("emails.available", {}).catch(() => false);
   return (
     <>
       <section className={`${wrap} pb-12 pt-12 sm:pt-20`}>
@@ -76,6 +77,21 @@ export default async function Home() {
           ] as const).map(([t, d]) => <div key={t}><dt className="font-display text-site-title">{t}</dt><dd className="mt-2 text-fg-2">{d}</dd></div>)}
         </dl>
       </section>
+
+      {emails && <section id="email" className={`${wrap} grid scroll-mt-6 gap-12 pt-24 lg:grid-cols-[340px_1fr] lg:gap-16`}>
+        <div>
+          <h2 className={big}>Check an email list before you send</h2>
+          <p className={`${lede} mt-5`}>climbOS also verifies email addresses. It asks each mail server whether the mailbox exists and never sends a message.</p>
+        </div>
+        <dl className="grid gap-x-12 gap-y-9 text-body sm:grid-cols-2">
+          {([
+            ["Every result has a reason", "The mailbox is full, the domain takes no mail, or it accepts everything. You read why, and what to do about it."],
+            ["Typing mistakes, caught", "For ann@gmial.com, climbOS asks whether you meant ann@gmail.com."],
+            ["One address or 10,000", "Type one, paste a list or drop in a CSV file, then export the addresses worth keeping."],
+            [`$${((EMAIL * 1000) / DOLLAR).toFixed(0)} for 1,000 checks`, "It comes out of the same credit as your tests. When a mail server won’t say, the check is free."],
+          ] as const).map(([t, d]) => <div key={t}><dt className="font-display text-site-title">{t}</dt><dd className="mt-2 text-fg-2">{d}</dd></div>)}
+        </dl>
+      </section>}
 
       <section id="developers" className={`${wrap} scroll-mt-6 py-24`}>
         <h2 className={`${big} max-w-[22ch]`}>Use it in the browser or from your own tools</h2>

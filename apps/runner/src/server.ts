@@ -4,6 +4,7 @@ import http, { type IncomingMessage, type ServerResponse } from "node:http";
 import { cloud, CloudError } from "@climbos/cloud/client";
 import { ClaudeError, type Request } from "@climbos/engine";
 import { chromium, type Browser } from "playwright";
+import { EmailWorker, servicesOf } from "./emails.ts";
 import { send, type Gateway } from "./gateway.ts";
 import { startProxy, type Reach } from "./net.ts";
 import { type Act, WindowError, Windows } from "./windows.ts";
@@ -109,21 +110,23 @@ async function main() {
   const gateway: Gateway = { cloud: c, key: need("ANTHROPIC_API_KEY"), baseURL: process.env.ANTHROPIC_BASE_URL };
   const proxy = await startProxy(reach), worker = new Worker({ cloud: c, gateway, proxy, reach, atOnce: Number(process.env.RUNS_AT_ONCE ?? 2), parallel: Number(process.env.VISITORS_AT_ONCE ?? 4) });
   const windows = new Windows(proxy), server = await serve(gateway, worker, need("RENDER_SECRET"), Number(process.env.PORT ?? 8080), windows);
+  const services = servicesOf(process.env), emails = services && new EmailWorker({ cloud: c, services, atOnce: Number(process.env.EMAILS_AT_ONCE ?? 10), gap: Number(process.env.MAIL_GAP_MS ?? 500) });
   let on = true;
   const stop = async () => {
     if (!on) return;
     on = false;
     server.close();
-    await Promise.all([worker.stop(), windows.stop()]);
+    await Promise.all([worker.stop(), windows.stop(), emails?.stop()]);
     await proxy.close();
     process.exit(0);
   };
   process.on("SIGTERM", () => void stop());
   process.on("SIGINT", () => void stop());
   console.log("climbOS runner is ready");
-  while (on) {
-    await worker.look().catch((e: unknown) => console.error("claim", e instanceof Error ? e.message : e));
-    await new Promise((go) => setTimeout(go, 3000));
-  }
+  const every = async (wait: number, look: () => Promise<unknown>) => {
+    while (on) { await look().catch((e: unknown) => console.error("claim", e instanceof Error ? e.message : e)); await new Promise((go) => setTimeout(go, wait)); }
+  };
+  if (emails) void every(1500, () => emails.look());
+  await every(3000, () => worker.look());
 }
 if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split("/").pop()!)) void main();

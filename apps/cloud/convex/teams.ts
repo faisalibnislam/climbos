@@ -3,6 +3,7 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { limit, member, membership, note, person, proved, roleIn } from "./access";
+import { eraseList } from "./emails";
 import { DAY, fail, HOUR, isEmail, normEmail, seal, text } from "./lib";
 import { send } from "./mail";
 import { modelsOf } from "./models";
@@ -285,7 +286,9 @@ export const purge = internalMutation({
     const team = await ctx.db.query("teams").withIndex("by_deleted", (q) => q.gt("deletedAt", 0).lt("deletedAt", Date.now() - 30 * DAY)).first();
     if (!team) return;
     const run = await ctx.db.query("runs").withIndex("by_team_updated", (q) => q.eq("team", team._id)).first();
+    const list = run ? null : await ctx.db.query("emailLists").withIndex("by_team_date", (q) => q.eq("team", team._id)).first();
     if (run) await eraseRun(ctx, run);
+    else if (list) await eraseList(ctx, list);
     else {
       const rows = [
         ...(await ctx.db.query("members").withIndex("by_team", (q) => q.eq("team", team._id)).take(500)),
