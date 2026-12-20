@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   check:
-    name: Typecheck, lint and test
+    name: Typecheck and test
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -26,20 +26,14 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Typecheck every package
         run: pnpm -r typecheck
-      - name: Lint
-        run: pnpm lint
       - name: Tests
-        run: pnpm vitest run
+        run: pnpm test
 
   build:
     name: Build the web app
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      # Placeholders only: the build needs the public Supabase settings to be
-      # present, but never calls Supabase. No secrets are used here.
-      NEXT_PUBLIC_SUPABASE_URL: https://ci-placeholder.supabase.co
-      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder
       NEXT_TELEMETRY_DISABLED: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

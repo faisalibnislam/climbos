@@ -127,47 +127,12 @@ export function ts(t: Tokens): string {
 
 const rust = (name: string) => name.toUpperCase().replace(/[^A-Z0-9]+/g, "_");
 
-/** The Rust module for the Mac app: colours as hex, and the native layout numbers. */
-export function rs(t: Tokens): string {
-  const hex = (v: string) => /^#[0-9a-f]{6}$/i.test(v);
-  const lines = [
-    `//! ${HEADER}`,
-    "//!",
-    "//! The values the Mac app draws natively (window background, quick-add panel); the whole palette is here so native",
-    "//! pieces never copy a colour by hand.",
-    "#![allow(dead_code)]",
-    "",
-  ];
-  lines.push(`pub const BRAND_GREEN: &str = "${t.brand.green}";`);
-  for (const theme of ["light", "dark"] as const) {
-    for (const [k, v] of entries(t.color[theme])) if (hex(v)) lines.push(`pub const ${rust(`${k}_${theme}`)}: &str = "${v}";`);
-  }
-  const b = t.mac["window-buttons"];
-  const q = t.mac["quick-add"];
-  lines.push(
-    "",
-    "/// Where the window buttons sit until the page reports its own spot (CSS px from the window's top left).",
-    `pub const WINDOW_BUTTONS: (f64, f64, f64) = (${b.x.toFixed(1)}, ${b.y.toFixed(1)}, ${b.height.toFixed(1)});`,
-    "/// The quick-add panel: width, smallest and largest height (points).",
-    `pub const QUICK_ADD: (f64, f64, f64) = (${q.width.toFixed(1)}, ${q["min-height"].toFixed(1)}, ${q["max-height"].toFixed(1)});`,
-    "",
-    "/// `#rrggbb` as its three channels.",
-    "pub fn rgb(hex: &str) -> (u8, u8, u8) {",
-    "    let n = u32::from_str_radix(hex.trim_start_matches('#'), 16).unwrap_or(0);",
-    "    ((n >> 16) as u8, (n >> 8) as u8, n as u8)",
-    "}",
-    "",
-  );
-  return lines.join("\n");
-}
-
 /** Where each file goes, relative to the repository root. */
 export const OUTPUTS = {
   css: "packages/design-tokens/generated/tokens.css",
   ts: "packages/design-tokens/generated/tokens.ts",
-  rs: "apps/mac/src-tauri/src/desktop/tokens.rs",
 } as const;
 
 export function render(t: Tokens): Record<keyof typeof OUTPUTS, string> {
-  return { css: css(t), ts: ts(t), rs: rs(t) };
+  return { css: css(t), ts: ts(t) };
 }
