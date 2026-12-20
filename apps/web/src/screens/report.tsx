@@ -2,9 +2,12 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { changes, checks as squares, colorsOn, compare, completed, describe, faceUrl, figureCss, overview, everyVisit, groupKinds, groupRows, ids, isComplete, isFriction, isSmall, needsCaution, one, scorecard, stats, technical, title, whole, about as summary, type Check, type CheckArea, type Finding, type GroupKind, type Run, type Severity, type Visit } from "@climbos/engine";
-import { call, Problem, refresh, useAct, useData } from "@/lib/call";
+import { earlierOf } from "@climbos/cloud/same";
+import { call, refresh, useAct, useData } from "@/lib/call";
+import { download as fetchFile } from "@/lib/download";
 import { plural, when } from "@/lib/format";
 import { Button, ButtonLink, Card, Confirm, Copy, cx, Empty, Field, Grade, Icon, IconButton, type IconName, Menu, Meter, Notice, Pad, PageHeader, Scroll, Select, Sheet, Slider, Switch, Tabs, Tag, textLink, Tip, Waiting } from "@/ui/kit";
+import { Ask, Fix, Translate } from "./after";
 import { manages, useApp } from "./app";
 import { Badge } from "./visitors";
 import { isNegative, moodIcon, StepPicture, type Stored } from "./test";
@@ -13,34 +16,52 @@ const TABS = [["overview", "Overview"], ["findings", "Findings"], ["visitors", "
 type Tab = (typeof TABS)[number][0];
 type Go = (tab: Tab, visitor?: string, step?: number) => void;
 
-export function Report({ run, info, testAgain }: { run: Run; info: Stored; testAgain: () => void }) {
+export function Report({ run, info, testAgain, testFully }: { run: Run; info: Stored; testAgain: () => void; testFully: () => void }) {
+  const tabs = run.setup.quick ? TABS.filter(([t]) => t === "overview" || t === "visitors") : TABS, [sheet, setSheet] = useState<"language" | "folder" | null>(null);
   const { team, role } = useApp(), router = useRouter(), q = useSearchParams(), [shares, setShares] = useState(false), [deletes, setDeletes] = useState(false), { busy, error, act } = useAct(), [exporting, setExporting] = useState(false);
-  const asked = q.get("tab") as Tab, tab = TABS.some(([t]) => t === asked) ? asked : "overview";
+  const asked = q.get("tab") as Tab, tab = tabs.some(([t]) => t === asked) ? asked : "overview";
   const go: Go = (t, visitor, step) => { const p = new URLSearchParams(t === "overview" ? {} : { tab: t }); if (visitor) { p.set("visitor", visitor); p.set("step", String(step ?? 0)); } history.replaceState(null, "", `${location.pathname}${p.size ? `?${p}` : ""}`); };
   const download = (format: "pdf" | "html") => act(async () => {
     setExporting(true);
     try {
-      const r = await fetch(`/api/export/${info.uuid}?team=${team}&format=${format}&zone=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)}`);
-      if (!r.ok) throw new Problem("export", "The report couldn’t be exported. Try again in a minute.");
-      const a = document.createElement("a"); a.href = URL.createObjectURL(await r.blob()); a.download = `${info.host} report.${format}`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+      await fetchFile(`/api/export/${info.uuid}?team=${team}&format=${format}&zone=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)}`, `${info.host} report.${format}`);
     } finally { setExporting(false); }
   });
   return (
     <>
-      <PageHeader title={run.site?.name ?? info.host} subtitle={`${info.host} · ${when(info.date)}`} tabs={<Tabs tabs={TABS.map(([id, name]) => ({ id, title: name }))} value={tab} onChange={(t) => go(t)} />}>
+      <PageHeader title={run.site?.name ?? info.host} subtitle={`${info.host} · ${when(info.date)}`} tabs={<Tabs tabs={tabs.map(([id, name]) => ({ id, title: name }))} value={tab} onChange={(t) => go(t)} />}>
         <Tip text="Open the website"><a href={run.setup.url} target="_blank" rel="noreferrer" aria-label="Open the website" className="grid size-8 place-items-center rounded-control border border-line-2 shadow-xs hover:bg-surface-2"><Icon name="arrow-up-right-from-square" size={13} /></a></Tip>
         <Button icon="globe" onClick={() => setShares(true)}>Share</Button>
-        <Menu trigger={<Button icon="arrow-up-from-bracket" disabled={busy}>Export</Button>} items={[{ title: "PDF", onClick: () => void download("pdf") }, { title: "Web page", onClick: () => void download("html") }]} />
+        <Menu trigger={<Button icon="arrow-up-from-bracket" disabled={busy}>Export</Button>} items={[{ title: "PDF", onClick: () => void download("pdf") }, { title: "Web page", onClick: () => void download("html") }, { title: "In another language…", onClick: () => setSheet("language") }]} />
+        {info.pair && <ButtonLink icon="code-compare" href={`/app/compare/${info.pair}`}>Comparison</ButtonLink>}
         <Button icon="arrows-rotate" onClick={testAgain}>Test again</Button>
-        {(info.mine || manages(role)) && <Menu trigger={<IconButton name="ellipsis" title="More" />} items={[{ title: "Delete report…", danger: true, onClick: () => setDeletes(true) }]} />}
+        <Menu trigger={<IconButton name="ellipsis" title="More" />} items={[{ title: "Folder and email…", onClick: () => setSheet("folder") }, ...(info.mine || manages(role) ? [{ title: "Delete report…", danger: true, onClick: () => setDeletes(true) }] : [])]} />
       </PageHeader>
       {(exporting || error) && <div className="shrink-0 px-gutter pt-4">{exporting ? <Waiting text="Preparing the file" /> : <Notice text={error!} />}</div>}
       {tab === "visitors" ? <Replay run={run} id={info.uuid} visitor={q.get("visitor")} step={Number(q.get("step")) || 0} go={go} /> : (
-        <Scroll key={tab} width={tab === "overview" ? "max-w-[1080px]" : undefined}>{tab === "overview" ? <Overview run={run} go={go} /> : tab === "findings" ? <Findings run={run} id={info.uuid} go={go} /> : tab === "groups" ? <Groups run={run} /> : tab === "technical" ? <Technical run={run} place={info.place} /> : <Compare run={run} info={info} testAgain={testAgain} />}</Scroll>
+        <Scroll key={tab} width={tab === "overview" ? "max-w-[1080px]" : undefined}>{tab === "overview" ? <><Overview run={run} go={go} />{run.setup.quick && <QuickNext onClick={testFully} />}</> : tab === "findings" ? <Findings run={run} id={info.uuid} go={go} /> : tab === "groups" ? <Groups run={run} /> : tab === "technical" ? <Technical run={run} place={info.place} /> : <Compare run={run} info={info} testAgain={testAgain} />}</Scroll>
       )}
+      {sheet === "language" && <Translate uuid={info.uuid} host={info.host} onClose={() => setSheet(null)} />}
+      {sheet === "folder" && <InFolder info={info} onClose={() => setSheet(null)} />}
       {shares && <Share uuid={info.uuid} onClose={() => setShares(false)} />}
       <Confirm open={deletes} title="Delete this report?" text="It goes away for the whole team, and shared links stop working. It can’t be brought back." actions={[{ title: "Delete", danger: true, onClick: () => void act(async () => { await call("runs.remove", { team, uuid: info.uuid }); refresh("runs.list"); router.push("/app"); }) }]} onClose={() => setDeletes(false)} />
     </>
+  );
+}
+
+function QuickNext({ onClick }: { onClick: () => void }) {
+  return <div className="mt-8 flex flex-wrap items-center gap-4 rounded-card bg-lime-soft p-4"><div className="min-w-0 flex-1 basis-72"><p className="font-semibold">Want the full picture?</p><p>A full test has more visitors, grades for five areas, replays, groups and technical checks.</p></div><Button kind="primary" icon="play" onClick={onClick}>Set up a full test</Button></div>;
+}
+function InFolder({ info, onClose }: { info: Stored; onClose: () => void }) {
+  const { team } = useApp(), { data: folders } = useData("folders.list", { team }), [folder, setFolder] = useState(info.folder ?? ""), [sent, setSent] = useState<number | null>(null), { busy, error, act } = useAct(), here = folders?.find((f) => f.id === folder), to = here?.clients.filter((c) => !c.stopped) ?? [];
+  return (
+    <Sheet open title="Folder and email" onClose={onClose} footer={<Button kind="primary" onClick={onClose}>Done</Button>}>
+      {!folders ? <Waiting text="Loading folders" /> : !folders.length ? <p>Folders keep each client’s reports together and can email them. <ButtonLinkText href="/app/folders">Make a folder</ButtonLinkText></p> : <div className="flex flex-col gap-4">
+        <div className="flex items-center justify-between gap-4">Folder<Select label="Folder" value={here ? folder : ""} disabled={busy} options={["", ...folders.map((f) => f.id)]} title={(id) => folders.find((f) => f.id === id)?.name ?? "No folder"} onChange={(id) => { setFolder(id); setSent(null); void act(async () => { await call("runs.file", { team, uuid: info.uuid, folder: id || null }); refresh("runs.list"); }); }} /></div>
+        {here && (to.length ? <div className="flex flex-wrap items-center justify-between gap-3"><p className="min-w-0 flex-1 break-words text-fg-2">{sent ? `Sent to ${plural(sent, "address", "addresses")}.` : `Emails a link to ${to.map((c) => c.email).join(", ")}. Anyone with the link can read the report.`}</p><Button icon="envelope" disabled={busy || sent !== null} onClick={() => void act(async () => { setSent(await call("folders.sendReport", { team, uuid: info.uuid })); refresh("shares.of"); })}>{busy ? "Sending…" : sent !== null ? "Sent" : "Email report"}</Button></div> : <p className="text-fg-2">Nobody in this folder gets emails yet. <ButtonLinkText href="/app/folders">Add an address</ButtonLinkText></p>)}
+        {error && <Notice text={error} />}
+      </div>}
+    </Sheet>
   );
 }
 
@@ -99,7 +120,7 @@ function FindingCard({ run, id, finding: f, go }: { run: Run; id: string; findin
       <div className="flex min-w-0 flex-1 basis-80 flex-col gap-2">
         <div className="flex flex-wrap items-center gap-2"><Tag text={title("severity", f.severity)} icon={look.icon} tone={look.tone} /><span className="text-meta text-fg-2">{title("finding", f.area)} · {f.visitors.length} of {plural(completed(run).length, "visitor")}</span></div>
         <h2 className="text-title">{f.title}</h2><p className="text-fg-2">{f.detail}</p>
-        <div className="py-0.5"><p className="font-semibold">Fix ({f.effort} effort)</p><p>{f.recommendation}</p></div>
+        <div className="py-0.5"><p className="font-semibold">Fix ({f.effort} effort)</p><p>{f.recommendation}</p><Fix run={run} id={id} finding={f} /></div>
         {evidence.map((e, n) => <button key={n} type="button" onClick={() => go("visitors", e.visit.id, e.step.index)} className="flex items-start gap-2 rounded-chip text-left hover:bg-hover"><Badge person={e.visit.persona} size={24} /><span>{e.step.act.comment} <span className="text-fg-2">{e.visit.persona.name}, {e.visit.persona.age}</span></span></button>)}
       </div>
       {first && <button type="button" aria-label="See this step" onClick={() => go("visitors", first.visit.id, first.step.index)} className={first.visit.device === "phone" ? "w-28" : "w-60"}><StepPicture run={id} visit={first.visit} step={first.step} className="rounded-control border border-line-2" /></button>}
@@ -144,12 +165,14 @@ function Replay({ run, id, visitor, step, go }: { run: Run; id: string; visitor:
           <div className="flex flex-col gap-2 rounded-card border border-line-2 p-4">
             <div className="flex items-start justify-between gap-3"><p className="min-w-0 break-words font-semibold">{describe(s.act)}</p><Tag text={title("mood", s.act.mood)} icon={moodIcon[s.act.mood]} tone={sad ? "amber" : "gray"} /></div>
             <p>“{s.act.comment}”</p>
+            {s.act.own_words && <p dir="auto" className="text-fg-2">{s.act.own_words}</p>}
             {s.act.issue && <p className="flex gap-2 text-amber"><Icon name="circle-exclamation" size={14} className="mt-0.5" />{s.act.issue}</p>}
             {s.nothingHappened && <p className="flex gap-2 text-fg-2"><Icon name="arrow-pointer" size={14} className="mt-0.5" />Nothing seemed to happen.</p>}
             {s.stoppedAt && <p className="flex gap-2 text-fg-2"><Icon name="hand" size={14} className="mt-0.5" />climbOS stopped “{s.stoppedAt}” before anything was sent.</p>}
             <p className="truncate text-meta text-fg-3">{s.url}</p>
           </div>
           <Answers visit={v} />
+          <Ask key={v.id} id={id} visit={v} />
         </div>
       </div>
     </div>
@@ -190,7 +213,7 @@ function Technical({ run, place }: { run: Run; place: string }) {
 }
 
 function Compare({ run, info, testAgain }: { run: Run; info: Stored; testAgain: () => void }) {
-  const { team } = useApp(), { data: runs } = useData("runs.list", { team, limit: 200 }), before = runs?.find((r) => r.host === info.host && r.status === "finished" && r.date < info.date);
+  const { team } = useApp(), { data: runs } = useData("runs.list", { team, limit: 200 }), before = runs && earlierOf(info, runs);
   const { data, error } = useData("runs.get", before ? { team, uuid: before.uuid } : null);
   if (error) return <Notice text={error.message} />;
   if (!runs || (before && !data)) return <Waiting text="Finding the last test of this website" />;

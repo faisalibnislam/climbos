@@ -128,7 +128,7 @@ function Credits({ t }: { t: Team }) {
     <>
       {error && <Notice text={error} />}
       {paid && (arrived ? <Notice tone="sage" text="Your credit is here." /> : <Waiting now text="Waiting for the payment to arrive. This usually takes a few seconds." />)}
-      <Card title="Balance" note={t.customKey.tail ? "This team uses its own Anthropic key, so tests don’t use credit." : "A test takes credit as it runs. Nothing is charged to your card on its own."}>
+      <Card title="Balance" note={t.customKey.tail ? "This team uses its own Anthropic key, so tests don’t use credit." : "A test takes credit as it runs. Your card is only charged when you buy a pack or turn on automatic top-up."}>
         <Pad className="flex items-baseline gap-3"><span className={cx("text-figure tabular-nums", c.balance <= 0 && "text-amber")}>{money(c.balance)}</span>{c.held > 0 && <span className="text-fg-2">{money(c.held)} set aside for tests that are running</span>}</Pad>
       </Card>
       <Card title="Add credit" note="Payments are handled by Polar, which adds sales tax or VAT where it applies. Credit doesn’t expire.">
@@ -137,10 +137,31 @@ function Credits({ t }: { t: Team }) {
           <Button kind="primary" size="large" disabled={busy} onClick={() => void act(async () => { location.assign((await call("credits.checkout", { team, pack: chosen / DOLLAR })).url); await new Promise((r) => setTimeout(r, 5000)); })}>{busy ? "Opening…" : `Buy $${chosen / DOLLAR} of credit`}</Button>
         </Pad>
       </Card>
+      <TopUp c={c} can={manages(role)} />
       {t.customKey.allowed && <CustomKey t={t} can={manages(role)} />}
       {c.runs.length > 0 && <Card title="Tests">{c.runs.map((r) => <Row key={r.uuid} title={<a href={`/app/tests/${r.uuid}`} className="hover:underline">{r.host}</a>} note={when(r.at)}><span className="tabular-nums">{money(r.charged)}</span></Row>)}</Card>}
       {c.entries.length > 0 && <Card title="Credit added">{c.entries.map((e, n) => <Row key={n} title={entryName[e.kind] ?? e.note} note={`${when(e.at)}${e.kind === "grant" && e.note ? `. ${e.note}` : ""}`}><span className={cx("tabular-nums", e.amount < 0 && "text-amber")}>{e.amount > 0 && "+"}{money(e.amount)}</span></Row>)}</Card>}
     </>
+  );
+}
+function TopUp({ c, can }: { c: Answer<"credits.history">; can: boolean }) {
+  const { team } = useApp(), u = c.topUp, { busy, error, act } = useAct(), [edits, setEdits] = useState(false), [pack, setPack] = useState(u?.pack ?? 25), [below, setBelow] = useState(u ? u.below / DOLLAR : 5), [most, setMost] = useState(u ? u.monthLimit / DOLLAR : 100);
+  const save = () => act(async () => { await call("topUp.set", { team, pack, below: below * DOLLAR, monthLimit: most * DOLLAR }); setEdits(false); refresh("credits.history"); }), stop = () => act(async () => { await call("topUp.stop", { team }); refresh("credits.history"); });
+  return (
+    <Card title="Automatic top-up" note="Uses the card you paid with last. Each top-up is in the list below, and Polar emails a receipt.">
+      <Row title="Buy credit when it runs low" note={u?.on ? `$${u.pack} when credit is under ${money(u.below)}, at most ${money(u.monthLimit)} a month` : can ? "Tests don’t pause because the credit ran out." : "The owner or an admin can turn this on."}>{can && <>{u?.on && <Button disabled={busy} onClick={() => setEdits(true)}>Change…</Button>}<Switch label="Automatic top-up" on={Boolean(u?.on)} disabled={busy} onChange={(on) => { if (on) setEdits(true); else void stop(); }} /></>}</Row>
+      {u?.on && u.problem && <Pad><Notice tone="amber" text={u.problem}>{can && <span className="flex gap-2">{u.payUrl && <a href={u.payUrl} target="_blank" rel="noreferrer" className={textLink}>Pay or confirm</a>}<Button size="small" disabled={busy} onClick={() => void act(async () => { await call("topUp.again", { team }); refresh("credits.history"); })}>Try again</Button></span>}</Notice></Pad>}
+      {error && !edits && <Pad><Notice text={error} /></Pad>}
+      <Sheet open={edits} title="Automatic top-up" onClose={() => setEdits(false)} onSubmit={() => void save()} footer={<><Button onClick={() => setEdits(false)}>Cancel</Button><Button kind="primary" type="submit" disabled={busy || most < pack}>{busy ? "Saving…" : u?.on ? "Save" : "Turn on"}</Button></>}>
+        <div className="flex flex-col gap-4">
+          <div className="flex items-center justify-between gap-4">When credit is under<NumberField label="When credit is under" prefix="$" min={1} max={500} value={below} onChange={setBelow} /></div>
+          <div className="flex items-center justify-between gap-4">Buy<Select label="Pack" value={pack} options={c.packs.map((p) => p / DOLLAR)} title={(p) => `$${p}`} onChange={(p) => { setPack(p); if (most < p) setMost(p); }} /></div>
+          <div className="flex items-center justify-between gap-4">At most each month<NumberField label="At most each month" prefix="$" min={5} max={2000} value={most} onChange={setMost} /></div>
+          <p className="text-meta text-fg-2">climbOS charges your saved card ${pack} each time credit falls under ${below}, and never more than ${most} in a calendar month, plus any sales tax or VAT. You can turn this off at any time.</p>
+          {error && <Notice text={error} />}
+        </div>
+      </Sheet>
+    </Card>
   );
 }
 function CustomKey({ t, can }: { t: Team; can: boolean }) {
@@ -250,8 +271,50 @@ function Domain({ t, can }: { t: Team; can: boolean }) {
 // API and apps
 
 const scopes = [["runs:read", "Read tests and reports"], ["runs:write", "Start, pause and delete tests, using the team’s credit"], ["branding:read", "Read the branding"]] as const;
-const events = [["run.finished", "A report is ready"], ["run.paused", "A test paused"], ["run.failed", "A test stopped without a report"]] as const;
-function Connections() {
+const events = [["run.finished", "A report is ready"], ["run.paused", "A test paused"], ["run.failed", "A test stopped without a report"], ["grade.dropped", "A scheduled test’s grade dropped"]] as const;
+const trackers = { github: "GitHub", linear: "Linear", jira: "Jira" } as const;
+type Kind = keyof typeof trackers;
+function Trackers({ t, can }: { t: Team; can: boolean }) {
+  const { team } = useApp(), [adds, setAdds] = useState(false), [removes, setRemoves] = useState<NonNullable<Team["fixes"]>[number] | null>(null), { busy, error, act } = useAct(), all = t.fixes ?? [];
+  return (
+    <Card title="Send the fix" action={can && <Button size="small" icon="plus" onClick={() => setAdds(true)}>Connect</Button>} note="Turns a finding into a task, when someone chooses to. Tokens are encrypted and never shown again. Copying a prompt for Claude Code or Cursor needs no connection.">
+      {!all.length && <Row title={<span className="text-fg-2">{can ? "Connect GitHub, Linear or Jira" : "Nothing connected yet"}</span>} />}
+      {all.map((x) => <Row key={x.id} title={x.label} note={trackers[x.kind]}>{can && <Button disabled={busy} onClick={() => setRemoves(x)}>Disconnect…</Button>}</Row>)}
+      {error && <Pad><Notice text={error} /></Pad>}
+      {adds && <NewTracker onClose={() => setAdds(false)} />}
+      <Confirm open={Boolean(removes)} title={`Disconnect ${removes?.label ?? ""}?`} text="Tasks that were made stay there. Delete the token there too if nothing else uses it." actions={[{ title: "Disconnect", danger: true, onClick: () => void act(async () => { await call("fixes.disconnect", { team, id: removes!.id }); refresh("teams.get"); }) }]} onClose={() => setRemoves(null)} />
+    </Card>
+  );
+}
+const howTo: Record<Kind, string> = {
+  github: "In GitHub, make a fine-grained personal access token for this repository only, with read and write access to Issues.",
+  linear: "In Linear, make a personal API key under Settings, Security and access.",
+  jira: "In your Atlassian account, make an API token without scopes under Security. The account needs permission to create tasks in the project.",
+};
+function NewTracker({ onClose }: { onClose: () => void }) {
+  const { team } = useApp(), [kind, setKind] = useState<Kind>("github"), [v, setV] = useState({ secret: "", repo: "", site: "", email: "", project: "" }), [teams, setTeams] = useState<{ id: string; name: string }[] | null>(null), [linearTeam, setLinearTeam] = useState(""), { busy, error, setError, act } = useAct();
+  const set = (part: Partial<typeof v>) => { setV({ ...v, ...part }); setTeams(null); }, full = v.secret.trim() && (kind === "github" ? v.repo.trim() : kind === "jira" ? v.site.trim() && v.email.trim() && v.project.trim() : true);
+  const save = () => act(async () => {
+    const more = await call("fixes.connect", { team, kind, secret: v.secret, ...(kind === "github" ? { repo: v.repo } : kind === "jira" ? { site: v.site, email: v.email, project: v.project } : { linearTeam: teams ? linearTeam : undefined }) });
+    if (more) { setTeams(more.choose); setLinearTeam(more.choose[0]!.id); return; }
+    refresh("teams.get"); onClose();
+  });
+  return (
+    <Sheet open title="Connect a tracker" onClose={onClose} onSubmit={() => void save()} footer={<><Button onClick={onClose}>Cancel</Button><Button kind="primary" type="submit" disabled={busy || !full}>{busy ? "Checking…" : "Check and connect"}</Button></>}>
+      <div className="flex flex-col gap-4">
+        <div className="flex items-center justify-between gap-4">Tracker<Select label="Tracker" value={kind} options={Object.keys(trackers) as Kind[]} title={(k) => trackers[k]} onChange={(k) => { setKind(k); setTeams(null); setError(null); }} /></div>
+        <p className="text-fg-2">{howTo[kind]}</p>
+        {kind === "github" && <Field label="Repository" placeholder="owner/name" value={v.repo} onChange={(repo) => set({ repo })} autoCapitalize="none" spellCheck={false} />}
+        {kind === "jira" && <><Field label="Jira address" placeholder="yourteam.atlassian.net" value={v.site} onChange={(site) => set({ site })} autoCapitalize="none" spellCheck={false} /><Field label="Account email" type="email" placeholder="Account email" value={v.email} onChange={(email) => set({ email })} /><Field label="Project key" placeholder="Project key, such as WEB" value={v.project} onChange={(project) => set({ project })} spellCheck={false} /></>}
+        <Field label="Token" type="password" autoComplete="off" placeholder="Token" value={v.secret} onChange={(secret) => set({ secret })} />
+        {teams && <div className="flex items-center justify-between gap-4">Linear team<Select label="Linear team" value={linearTeam} options={teams.map((x) => x.id)} title={(id) => teams.find((x) => x.id === id)?.name ?? ""} onChange={setLinearTeam} /></div>}
+        {error && <Notice text={error} />}
+      </div>
+    </Sheet>
+  );
+}
+
+function Connections({ t }: { t: Team }) {
   const { team, role } = useApp(), can = manages(role), { data: k } = useData("keys.list", can ? { team } : null), { data: hooks } = useData("hooks.list", can ? { team } : null), { busy, error, act } = useAct();
   const [makes, setMakes] = useState<"key" | "hook" | null>(null), [secret, setSecret] = useState<{ title: string; text: string; value: string } | null>(null), [removes, setRemoves] = useState<{ title: string; text: string; go: () => Promise<unknown> } | null>(null), [site, setSite] = useState("");
   useEffect(() => setSite(location.origin), []);
@@ -259,6 +322,7 @@ function Connections() {
     <>
       {error && <Notice text={error} />}
       <Card title="Claude, ChatGPT and other chat apps" note="Add this as a connector in your chat app and sign in. It can then start tests with the team’s credit and read reports."><Row title={<span className="font-mono">{site}/api/mcp</span>}><Copy text={`${site}/api/mcp`} label="Copy address" /></Row></Card>
+      {t.fixes && <Trackers t={t} can={can} />}
       {!can ? <OnlyAdmins what="API keys and webhooks" /> : <>
         {k && k.apps.length > 0 && <Card title="Connected apps">{k.apps.map((a) => <Row key={a.family} title={a.name} note={`Connected by ${a.person}, ${day(a.at)}`}><Button disabled={busy} onClick={() => void act(async () => { await call("keys.disconnect", { team, family: a.family }); refresh("keys.list"); })}>Disconnect</Button></Row>)}</Card>}
         <Card title="API keys" action={<Button size="small" icon="plus" onClick={() => setMakes("key")}>New key</Button>} note={<>Use a key from your own server to run tests and fetch white-label reports. <a href="/docs" className={textLink}>API documentation</a></>}>

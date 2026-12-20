@@ -1,62 +1,99 @@
 "use client";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
-import { estimate, hostOf, ids, isPrivate, model, title, webAddress, type Devices, type Mode } from "@climbos/engine";
+import { estimate, hostOf, quickPeople, ids, isPrivate, model, title, webAddress, type Devices, type Mode } from "@climbos/engine";
 import { call, refresh, useAct, useData } from "@/lib/call";
-import { about, DOLLAR } from "@/lib/format";
+import { about, DOLLAR, money } from "@/lib/format";
 import { Button, Card, Field, NumberField, Pad, PageHeader, Radios, Row, Scroll, Select, Switch, TextArea, textLink, Notice } from "@/ui/kit";
-import { draft, type Draft, EVERYDAY, useApp } from "./app";
+import { draft, type Draft, EVERYDAY, type Kind, type Repeat, useApp } from "./app";
+import { REPEATS } from "./schedules";
 import { useSets } from "./sets";
 import { SignInWindow } from "./window";
 
+const KINDS: { id: Kind; title: string; note: string }[] = [
+  { id: "full", title: "Full test", note: "A graded report with problems, replays and groups" },
+  { id: "quick", title: "Quick check", note: "Three visitors and a one-page answer, for a dollar or two" },
+  { id: "competitor", title: "Compare with a competitor", note: "The same visitors try both websites" },
+  { id: "versions", title: "Compare two versions", note: "The same visitors try two designs, before you choose one" },
+];
+const DAYS = Array.from({ length: 7 }, (_, n) => new Intl.DateTimeFormat("en", { weekday: "long", timeZone: "UTC" }).format(new Date(Date.UTC(2027, 0, 3 + n)))); // 3 January 2027 is a Sunday
+const hourName = (h: number) => new Intl.DateTimeFormat(undefined, { hour: "numeric" }).format(new Date(2027, 0, 1, h));
+/** The next time it is that hour on that day, where the person is. */
+export function firstTime(repeat: Repeat, day: number, hour: number, now = new Date()) {
+  const at = (add: number) => {
+    if (repeat === "week") return new Date(now.getFullYear(), now.getMonth(), now.getDate() + ((day - now.getDay() + 7) % 7) + add * 7, hour);
+    const last = new Date(now.getFullYear(), now.getMonth() + add + 1, 0).getDate();
+    return new Date(now.getFullYear(), now.getMonth() + add, Math.min(day, last), hour);
+  };
+  return (at(0) > now ? at(0) : at(1)).getTime();
+}
+
 export function NewTest() {
-  const { team } = useApp(), router = useRouter(), { sets } = useSets(), { data: t } = useData("teams.get", { team }), { data: credit } = useData("credits.balance", { team });
-  const [d, setD] = useState<Draft>(draft.now), { busy, error, setError, act } = useAct();
+  const { team } = useApp(), router = useRouter(), q = useSearchParams(), { sets } = useSets(), { data: t } = useData("teams.get", { team }), { data: credit } = useData("credits.balance", { team });
+  const [d, setD] = useState<Draft>(() => { if (q.get("repeat") === "week" && draft.now.repeat === "once") draft.now = { ...draft.now, repeat: "week" }; return draft.now; }), { data: folders } = useData("folders.list", { team }), { busy, error, setError, act } = useAct();
   const set = (part: Partial<Draft>) => { draft.now = { ...draft.now, ...part }; setD(draft.now); setError(null); };
   const people = sets.find((s) => s.id === d.set) ?? sets[0]!, most = people.people.length, own = Boolean(t?.customKey.tail);
-  const count = Math.min(d.count ?? t?.defaults.visitorCount ?? 10, most), limit = d.limit ?? (t ? t.defaults.spendLimit / DOLLAR : 20);
-  const cost = t ? estimate(t.use, count) * (own ? 1 : 1.5) : null;
+  const quick = d.kind === "quick", two = d.kind === "competitor" || d.kind === "versions", repeat = two ? "once" : d.repeat, scheduled = repeat !== "once", usual = t ? t.defaults.spendLimit / DOLLAR : 20;
+  const count = quick ? quickPeople(people.people).length : Math.min(d.count ?? t?.defaults.visitorCount ?? 10, most), limit = d.limit ?? (quick ? Math.min(usual, 4) : usual);
+  const cost = t ? estimate(t.use, count) * (own ? 1 : 1.5) * (two ? 2 : 1) : null, second = two ? webAddress(d.other) : null;
   const url = webAddress(d.address), local = url !== null && isPrivate(url), broke = credit !== undefined && !own && credit.balance <= 0;
-  const host = url ? hostOf(url) : "", { data: kept } = useData("signIns.list", { team }), saved = Boolean(kept?.some((k) => k.host === host)), needs = d.signedIn && !saved, [signing, setSigning] = useState(false);
+  const host = url ? hostOf(url) : "", { data: kept } = useData("signIns.list", { team }), saved = Boolean(kept?.some((k) => k.host === host)), needs = !two && d.signedIn && !saved, held = !url || local || needs || (two && (!second || isPrivate(second) || second === url)) || (d.mode === "task" && !d.task.trim()), [signing, setSigning] = useState(false);
   const start = () => act(async () => {
-    const run = await call("tests.start", { team, url: d.address, mode: d.mode, task: d.task, devices: d.devices, set: people.id, count, spendLimit: limit, signedIn: d.signedIn });
-    draft.now = { ...draft.now, address: "", task: "" };
-    refresh("runs.list");
-    router.push(`/app/tests/${run.uuid}`);
+    const test = { team, url: d.address, mode: d.mode, task: d.task, devices: d.devices, set: people.id, count, spendLimit: limit, signedIn: !two && d.signedIn, quick: quick || undefined, ownLanguage: d.ownLanguage || undefined, folder: folders?.some((f) => f.id === d.folder) ? d.folder : undefined };
+    const run = scheduled ? await call("schedules.create", { ...test, every: repeat, firstAt: repeat === "update" ? 0 : firstTime(repeat, d.day, d.hour), drop: d.drop }).then(() => null)
+      : await call("tests.start", { ...test, other: two ? { url: d.other, relation: d.kind as "competitor" | "versions" } : undefined });
+    draft.now = { ...draft.now, address: "", other: "", task: "", repeat: "once" };
+    refresh("runs.list", "schedules.list");
+    router.push(!run ? "/app/schedules" : run.pair ? `/app/compare/${run.pair}` : `/app/tests/${run.uuid}`);
   });
   return (
     <>
       <PageHeader title="New test" subtitle="Simulated visitors explore your website and tell you what they think">
-        <Button kind="primary" icon="play" disabled={busy || !url || local || broke || needs || (d.mode === "task" && !d.task.trim())} onClick={() => void start()}>{busy ? "Starting…" : "Start test"}</Button>
+        <Button kind="primary" icon={scheduled ? "calendar-clock" : "play"} disabled={busy || held || (broke && !scheduled)} onClick={() => void start()}>{busy ? (scheduled ? "Saving…" : "Starting…") : scheduled ? "Schedule tests" : two ? "Start both tests" : quick ? "Start quick check" : "Start test"}</Button>
       </PageHeader>
       <Scroll width="max-w-[768px]">
-        <form className="flex flex-col gap-6" onSubmit={(e) => { e.preventDefault(); if (url && !local && !broke && !needs && !busy) void start(); }}>
+        <form className="flex flex-col gap-6" onSubmit={(e) => { e.preventDefault(); if (!held && !busy && (!broke || scheduled)) void start(); }}>
           {error && <Notice text={error} />}
           {broke && <Notice tone="amber" text="This team has no credit yet. Add a pack to run a test."><Link href="/app/settings/credits" className="font-medium underline underline-offset-2">Add credit</Link></Notice>}
+          <Card title="Kind of test"><Pad><Radios<Kind> label="Kind of test" value={d.kind} onChange={(kind) => set({ kind, limit: null })} options={KINDS} /></Pad></Card>
           <section className="flex flex-col gap-2">
-            <h2 className="text-section-title">Website</h2>
+            <h2 className="text-section-title">{d.kind === "competitor" ? "Your website" : d.kind === "versions" ? "Version A" : "Website"}</h2>
             <Field focus={!d.address} label="Website" inputMode="url" placeholder="example.com" height="h-10" value={d.address} onChange={(address) => set({ address })} autoCapitalize="none" spellCheck={false} />
             {local ? <p className="text-meta text-amber">That address is only reachable from your own computer or network. climbOS can only test websites that are open to the internet.</p> : <p className="text-meta text-fg-2">Test websites that are yours or that you have permission to test.</p>}
           </section>
+          {two && <section className="flex flex-col gap-2">
+            <h2 className="text-section-title">{d.kind === "competitor" ? "Competitor" : "Version B"}</h2>
+            <Field label={d.kind === "competitor" ? "Competitor" : "Version B"} inputMode="url" placeholder={d.kind === "competitor" ? "competitor.com" : "new.example.com"} height="h-10" value={d.other} onChange={(other) => set({ other })} autoCapitalize="none" spellCheck={false} />
+            <p className={second && (isPrivate(second) || second === url) ? "text-meta text-amber" : "text-meta text-fg-2"}>{second && isPrivate(second) ? "That address is only reachable from your own computer or network." : second && second === url ? "Type two different addresses." : d.kind === "competitor" ? "Visitors look around like anyone else. They never submit a form or buy." : "Both versions need a public address, such as a preview link from your host."}</p>
+          </section>}
           <Card title="What visitors are told">
             <Pad className="flex flex-col gap-3">
               <Radios<Mode> label="What visitors are told" value={d.mode} onChange={(mode) => set({ mode })} options={ids<Mode>("mode").map((id) => ({ id, title: title("mode", id), note: title("modeHelp", id) }))} />
               {d.mode === "task" && <TextArea label="Task" rows={2} maxLength={1000} placeholder="Find out what delivery to Spain costs" value={d.task} onChange={(task) => set({ task })} />}
             </Pad>
           </Card>
-          <Card title="Visitors" note={<div className="flex justify-between gap-4"><span>{people.id === EVERYDAY ? "The first ten cover every age group, both devices and several countries." : ""}</span><Link href={`/app/visitors?set=${encodeURIComponent(people.id)}`} className={textLink}>See visitors</Link></div>}>
+          <Card title="Visitors" note={<div className="flex justify-between gap-4"><span>{quick ? "Three people who know technology poorly, fairly well and well. They find the obvious problems and miss others." : people.id === EVERYDAY ? "The first ten cover every age group, both devices and several countries." : ""}</span><Link href={`/app/visitors?set=${encodeURIComponent(people.id)}`} className={textLink}>See visitors</Link></div>}>
             <Row title="Who visits"><Select label="Who visits" value={people.id} options={sets.map((s) => s.id)} title={(id) => sets.find((s) => s.id === id)?.name ?? ""} onChange={(id) => set({ set: id })} /></Row>
-            <Row title="Number of visitors"><Select label="Number of visitors" value={count} options={[...new Set([3, 5, 10, 15, 20, 30, 40, 50, count, most])].filter((n) => n <= most).sort((a, b) => a - b)} title={String} onChange={(n) => set({ count: n })} /></Row>
+            {!quick && <Row title="Number of visitors"><Select label="Number of visitors" value={count} options={[...new Set([3, 5, 10, 15, 20, 30, 40, 50, count, most])].filter((n) => n <= most).sort((a, b) => a - b)} title={String} onChange={(n) => set({ count: n })} /></Row>}
             <Row title="Devices"><Select label="Devices" value={d.devices} options={ids<Devices>("devices")} title={(id) => title("devices", id)} onChange={(devices) => set({ devices })} /></Row>
+            <Row title="Think in their own language" note="Visitors who grew up with another language think in it, and get your site in it if it has one. Reports stay in English."><Switch label="Think in their own language" on={d.ownLanguage} onChange={(ownLanguage) => set({ ownLanguage })} /></Row>
           </Card>
-          <Card note={d.signedIn && "Use a test account if you can. Visitors act inside this account, and what it shows goes to Anthropic in screenshots. climbOS stops buttons and requests that would change the account, but a website can work in ways it doesn’t recognize."}>
+          {!two && <Card note={d.signedIn && "Use a test account if you can. Visitors act inside this account, and what it shows goes to Anthropic in screenshots. climbOS stops buttons and requests that would change the account, but a website can work in ways it doesn’t recognize."}>
             <Row title="Visit while signed in"><Switch label="Visit while signed in" on={d.signedIn} onChange={(signedIn) => set({ signedIn })} /></Row>
             {d.signedIn && (url && !local ? <Row title={host}><span className="text-fg-2">{saved ? "Sign-in saved" : "Not signed in"}</span><Button onClick={() => setSigning(true)}>{saved ? "Sign in again…" : "Sign in…"}</Button></Row> : <Row title={<span className="text-fg-2">Enter the website first.</span>} />)}
-          </Card>
+          </Card>}
+          {(!two || Boolean(folders?.length)) && <Card title="When and where" note={repeat === "update" ? "climbOS looks at the page once a day. On the Schedules page you get an address your host can call after each update." : undefined}>
+            {!two && <Row title="Repeat"><Select label="Repeat" value={repeat} options={["once", "week", "month", "update"] as Repeat[]} title={(r) => (r === "once" ? "Only once" : REPEATS[r])} onChange={(r) => set({ repeat: r, day: 1 })} /></Row>}
+            {(repeat === "week" || repeat === "month") && <Row title="On" note={`First test ${new Intl.DateTimeFormat(undefined, { dateStyle: "full", timeStyle: "short" }).format(firstTime(repeat, d.day, d.hour))}`}>
+              <Select label="Day" value={d.day} options={repeat === "week" ? [1, 2, 3, 4, 5, 6, 0] : Array.from({ length: 31 }, (_, n) => n + 1)} title={(n) => (repeat === "week" ? DAYS[n]! : `Day ${n}`)} onChange={(day) => set({ day })} /><Select label="Hour" value={d.hour} options={Array.from({ length: 24 }, (_, n) => n)} title={hourName} onChange={(hour) => set({ hour })} />
+            </Row>}
+            {scheduled && <Row title="Email me when the grade drops by"><NumberField label="Points the grade drops" min={1} max={50} value={d.drop} onChange={(drop) => set({ drop })} /><span className="text-fg-2">points</span></Row>}
+            {Boolean(folders?.length) && <Row title="Folder"><Select label="Folder" value={folders!.some((f) => f.id === d.folder) ? d.folder : ""} options={["", ...folders!.map((f) => f.id)]} title={(id) => folders!.find((f) => f.id === id)?.name ?? "No folder"} onChange={(folder) => set({ folder })} /></Row>}
+          </Card>}
           <Card title="Cost" note={t && <>{own ? "Anthropic charges your own API key." : "Tests use your team’s credit. You pay for what the test used, not the estimate."}{t.models && <> Visitors play on {model(t.use.visitors).title}; change that in <Link href="/app/settings/testing" className={textLink}>Settings</Link>.</>}</>}>
-            <Row title="Estimate"><span className="tabular-nums text-fg-2">{cost === null ? "…" : about(cost)}</span></Row>
-            <Row title="Pause and ask at"><NumberField label="Pause and ask at" prefix="$" min={1} max={500} value={limit} onChange={(n) => set({ limit: n })} /></Row>
+            <Row title={scheduled ? "Estimate for each test" : two ? "Estimate for both" : "Estimate"}><span className="tabular-nums text-fg-2">{cost === null ? "…" : quick ? `About ${money(cost * DOLLAR)}` : about(cost)}</span></Row>
+            <Row title="Pause and ask at" note={two ? "For each website" : undefined}><NumberField label="Pause and ask at" prefix="$" min={1} max={500} value={limit} onChange={(n) => set({ limit: n })} /></Row>
           </Card>
         </form>
       </Scroll>

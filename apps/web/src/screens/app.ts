@@ -15,7 +15,10 @@ export const manages = (r: Role) => r !== "member";
 export const EVERYDAY = "built-in";
 export type Set = { id: string; name: string; people: Persona[] };
 
+/** What kind of test it is. The last two send the same visitors to a second website. */
+export type Kind = "full" | "quick" | "competitor" | "versions";
+export type Repeat = "once" | "week" | "month" | "update";
 /** The test being prepared. It stays while the person looks at other pages. */
-export type Draft = Pick<Setup, "mode" | "task" | "devices"> & { address: string; set: string; count: number | null; limit: number | null; signedIn: boolean };
-export const blank = (): Draft => ({ address: "", mode: "blind", task: "", devices: "mixed", set: EVERYDAY, count: null, limit: null, signedIn: false });
+export type Draft = Pick<Setup, "mode" | "task" | "devices"> & { address: string; set: string; count: number | null; limit: number | null; signedIn: boolean; kind: Kind; other: string; ownLanguage: boolean; folder: string; repeat: Repeat; /** Day of the week (0 is Sunday) or of the month. */ day: number; hour: number; drop: number };
+export const blank = (): Draft => ({ address: "", mode: "blind", task: "", devices: "mixed", set: EVERYDAY, count: null, limit: null, signedIn: false, kind: "full", other: "", ownLanguage: false, folder: "", repeat: "once", day: 1, hour: 9, drop: 10 });
 export const draft = { now: blank() };

@@ -3,11 +3,12 @@ import { Dialog } from "@base-ui/react/dialog";
 import { Tooltip } from "@base-ui/react/tooltip";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { letter } from "@climbos/engine";
+import { pairName } from "./pair";
 import { call, Problem, proof, refresh, useAct, useData } from "@/lib/call";
 import { day, initials, money } from "@/lib/format";
-import { Button, cx, Field, Grade, Icon, IconButton, Menu, Notice, Search, Sheet, textLink, type IconName } from "@/ui/kit";
+import { Button, cx, Field, Grade, Icon, IconButton, Menu, Notice, Search, Select, Sheet, textLink, type IconName } from "@/ui/kit";
 import { Logo } from "@/ui/logo";
 import { AppContext, type App, type Me, type TeamId, useApp } from "./app";
 import { CodeField } from "./sign-in";
@@ -18,14 +19,15 @@ function NavRow({ href, icon, title, active }: { href: string; icon: IconName; t
 
 function Sidebar() {
   const { me, team, switchTeam } = useApp(), path = usePathname(), router = useRouter();
-  const [find, setFind] = useState(""), field = useRef<HTMLDivElement>(null), [naming, setNaming] = useState(false);
+  const [find, setFind] = useState(""), field = useRef<HTMLDivElement>(null), [naming, setNaming] = useState(false), [folder, setFolder] = useState(""), { data: folders } = useData("folders.list", { team });
   const { data: runs, error } = useData("runs.list", { team, limit: 200 }, 6000), { data: credit } = useData("credits.balance", { team }, 20_000);
   useEffect(() => {
     const key = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.key === "k") { e.preventDefault(); field.current?.querySelector("input")?.focus(); } };
     addEventListener("keydown", key);
     return () => removeEventListener("keydown", key);
   }, []);
-  const shown = useMemo(() => { const q = find.trim().toLowerCase(); return (runs ?? []).filter((r) => !q || `${r.host} ${r.headline ?? ""}`.toLowerCase().includes(q)); }, [runs, find]);
+  const other = useCallback((r: { pair: string | null }) => (r.pair ? runs?.find((x) => x.pair === r.pair && x.side === 1) : undefined), [runs]);
+  const shown = useMemo(() => { const q = find.trim().toLowerCase(); return (runs ?? []).filter((r) => r.side === 0 && (!folder || r.folder === folder) && (!q || `${r.host} ${other(r)?.host ?? ""} ${r.headline ?? ""}`.toLowerCase().includes(q))); }, [runs, find, folder, other]);
   const here = me.teams.find((t) => t.id === team)!;
   return (
     <div className="flex h-full flex-col gap-3 px-3 pb-3">
@@ -34,21 +36,23 @@ function Sidebar() {
       <nav className="flex flex-col gap-0.5">
         <NavRow href="/app" icon="plus" title="New test" active={path === "/app"} />
         <NavRow href="/app/visitors" icon="users" title="Visitors" active={path === "/app/visitors"} />
+        <NavRow href="/app/schedules" icon="calendar-clock" title="Schedules" active={path === "/app/schedules"} />
+        <NavRow href="/app/folders" icon="folder" title="Folders" active={path === "/app/folders"} />
         {me.staff && <NavRow href="/app/admin" icon="shield-exclamation" title="Admin" active={path === "/app/admin"} />}
       </nav>
       <div className="flex min-h-0 flex-1 flex-col">
-        <h2 className="px-2.5 pb-1.5 text-meta font-medium text-fg-2">Reports</h2>
+        <div className="flex items-center justify-between gap-2 px-2.5 pb-1.5"><h2 className="text-meta font-medium text-fg-2">Reports</h2>{Boolean(folders?.length) && <Select label="Show reports in" value={folders!.some((f) => f.id === folder) ? folder : ""} options={["", ...folders!.map((f) => f.id)]} title={(id) => folders!.find((f) => f.id === id)?.name ?? "All"} onChange={setFolder} className="max-w-32" />}</div>
         <ul className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1">
           {shown.map((r) => {
-            const active = path === `/app/tests/${r.uuid}`, busy = ["queued", "running"].includes(r.status);
+            const pair = other(r), href = pair ? `/app/compare/${r.pair}` : `/app/tests/${r.uuid}`, active = path === href || (pair !== undefined && [r.uuid, pair.uuid].some((id) => path === `/app/tests/${id}`)), name = pair ? pairName(r, pair) : r.host, busy = ["queued", "running"].includes(r.status);
             return (
-              <li key={r.uuid}><Link href={`/app/tests/${r.uuid}`} aria-current={active ? "page" : undefined} className={cx("flex items-center gap-2.5 rounded-control px-2.5 py-1.5", active ? "bg-press" : "hover:bg-hover")}>
-                {r.score !== null && r.status === "finished" ? <Grade letter={letter(r.score)} size={26} /> : <span className="grid size-6.5 shrink-0 place-items-center rounded-chip bg-hover text-fg-2"><Icon name={busy ? "play" : r.status === "paused" ? "pause" : "circle-exclamation"} size={11} /></span>}
-                <span className="min-w-0"><span className={cx("block truncate", active && "font-medium")}>{r.host}</span><span className="block truncate text-caption font-normal text-fg-2">{{ queued: "Waiting to start", running: `${r.done} of ${r.visitors} done`, paused: "Paused", finished: day(r.date), failed: "Didn’t finish", interrupted: "Stopped" }[r.status]}</span></span>
+              <li key={r.uuid}><Link href={href} aria-current={active ? "page" : undefined} className={cx("flex items-center gap-2.5 rounded-control px-2.5 py-1.5", active ? "bg-press" : "hover:bg-hover")}>
+                {pair ? <span className="grid size-6.5 shrink-0 place-items-center rounded-chip bg-hover text-fg-2"><Icon name="code-compare" size={12} /></span> : r.score !== null && r.status === "finished" ? <Grade letter={letter(r.score)} size={26} /> : <span className="grid size-6.5 shrink-0 place-items-center rounded-chip bg-hover text-fg-2"><Icon name={busy ? "play" : r.status === "paused" ? "pause" : "circle-exclamation"} size={11} /></span>}
+                <span className="min-w-0"><span className={cx("block truncate", active && "font-medium")}>{name}</span><span className="block truncate text-caption font-normal text-fg-2">{{ queued: "Waiting to start", running: `${r.done} of ${r.visitors} done`, paused: "Paused", finished: day(r.date), failed: "Didn’t finish", interrupted: "Stopped" }[r.status]}</span></span>
               </Link></li>
             );
           })}
-          {runs && !shown.length && <li className="px-2.5 py-1 text-meta text-fg-2">{find ? `No report matches “${find}”.` : "Your reports will be listed here."}</li>}
+          {runs && !shown.length && <li className="px-2.5 py-1 text-meta text-fg-2">{find ? `No report matches “${find}”.` : folder ? "Nothing in this folder yet." : "Your reports will be listed here."}</li>}
           {error && <li className="px-2.5 py-1 text-meta text-red">{error.message}</li>}
         </ul>
       </div>
