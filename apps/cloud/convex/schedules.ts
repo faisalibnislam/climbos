@@ -1,0 +1,203 @@
+// Tests that start by themselves: every week, every month, or after the website changes.
+import { ConvexError, v } from "convex/values";
+import { internal } from "./_generated/api";
+import type { Doc, Id } from "./_generated/dataModel";
+import { internalAction, internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
+import { limit, member, membership } from "./access";
+import { folderOf, mailReport } from "./folders";
+import { announce, checkUrl } from "./hooks";
+import { bytes, DAY, fail, HOUR, MINUTE, randomToken } from "./lib";
+import { send } from "./mail";
+import { modelsOf } from "./models";
+import { startRuns } from "./runs";
+import { every, runKind } from "./schema";
+import * as signIns from "./signIns";
+
+/** Tests after updates start at most once in this time, however often a website changes. */
+const GAP = 20 * HOUR;
+const MOST = 50;
+export const letter = (v: number) => (v >= 90 ? "A" : v >= 80 ? "B" : v >= 70 ? "C" : v >= 60 ? "D" : "F");
+const site = () => process.env.SITE_URL ?? "https://climbos.app";
+
+export const list = internalQuery({
+  args: { token: v.string(), team: v.id("teams") },
+  handler: async (ctx, args) => {
+    const { team } = await member(ctx, args.token, args.team);
+    const rows = await ctx.db.query("schedules").withIndex("by_team", (q) => q.eq("team", team._id)).take(MOST);
+    return await Promise.all(rows.map(async (s) => ({
+      id: s._id as string, host: s.host, url: s.url, every: s.every, on: s.on, nextAt: s.nextAt, lastAt: s.lastAt ?? null, visitors: s.visitors, limit: s.limit, kind: s.kind, drop: s.drop, folder: (s.folder ?? null) as string | null,
+      problem: s.problem ?? null, hook: `${site()}/api/updated/${s.hook}`, by: (await ctx.db.get(s.by))?.name ?? "",
+      grades: (await ctx.db.query("runs").withIndex("by_schedule", (q) => q.eq("schedule", s._id)).order("desc").take(12)).filter((r) => !r.deletedAt && r.status === "finished").map((r) => ({ uuid: r.uuid, score: r.score ?? null, date: r.date })).reverse(),
+    })));
+  },
+});
+
+/** The web server has checked `setup` against the engine's format. */
+export const create = internalMutation({
+  args: {
+    token: v.string(), team: v.id("teams"), url: v.string(), host: v.string(), setup: v.string(), visitors: v.number(), limit: v.number(), kind: runKind, every,
+    /** The first start. The browser works it out, so the hour is the person's own. */
+    firstAt: v.number(), drop: v.number(), folder: v.optional(v.string()), signedIn: v.boolean(),
+  },
+  handler: async (ctx, { token, team: teamId, folder, firstAt, signedIn, ...args }) => {
+    const { team, user } = await member(ctx, token, teamId), now = Date.now();
+    if ((await ctx.db.query("schedules").withIndex("by_team", (q) => q.eq("team", team._id)).take(MOST)).length >= MOST) fail("invalid", `A team can have ${MOST} schedules.`);
+    if (args.setup.length > 700_000 || args.visitors < 1 || args.visitors > 50) fail("invalid", "That test can’t be read.");
+    if (signedIn && !(await signIns.has(ctx, team._id, user._id, args.host))) fail("invalid", "Sign in to the website first.");
+    const id = await ctx.db.insert("schedules", {
+      ...args, team: team._id, by: user._id, folder: folder ? (await folderOf(ctx, team._id, folder))._id : undefined, on: true, drop: points(args.drop),
+      nextAt: args.every === "update" ? now : Math.min(now + 32 * DAY, Math.max(now, firstAt)), hook: randomToken(24), createdAt: now,
+    });
+    if (args.every === "update") await ctx.scheduler.runAfter(0, internal.schedules.look, { id });
+    return id as string;
+  },
+});
+const points = (n: number) => Math.min(50, Math.max(1, Math.round(n) || 10));
+
+async function own(ctx: MutationCtx, token: string, team: Id<"teams">, id: string) {
+  await member(ctx, token, team);
+  const known = ctx.db.normalizeId("schedules", id), s = known && (await ctx.db.get(known));
+  if (!s || s.team !== team) fail("not_found", "That schedule doesn’t exist.");
+  return s;
+}
+export const change = internalMutation({
+  args: { token: v.string(), team: v.id("teams"), id: v.string(), on: v.optional(v.boolean()), drop: v.optional(v.number()), folder: v.optional(v.union(v.string(), v.null())), /** Starts the next one now. */ now: v.optional(v.boolean()) },
+  handler: async (ctx, args) => {
+    const s = await own(ctx, args.token, args.team, args.id);
+    if (args.drop !== undefined) await ctx.db.patch(s._id, { drop: points(args.drop) });
+    if (args.folder !== undefined) await ctx.db.patch(s._id, { folder: args.folder ? (await folderOf(ctx, s.team, args.folder))._id : undefined });
+    if (args.on !== undefined) await ctx.db.patch(s._id, { on: args.on, problem: undefined, nextAt: args.on ? next(s, Date.now()) : s.nextAt });
+    if (args.now) { const why = await begin(ctx, s); if (why) fail("invalid", why); }
+  },
+});
+export const remove = internalMutation({ args: { token: v.string(), team: v.id("teams"), id: v.string() }, handler: async (ctx, args) => { await ctx.db.delete((await own(ctx, args.token, args.team, args.id))._id); } });
+
+/** The next time after `now`, at the same hour and on the same day. The 31st becomes the month's last day. */
+export function next(s: Pick<Doc<"schedules">, "every" | "nextAt">, now: number) {
+  if (s.every === "update") return now + DAY;
+  let at = s.nextAt;
+  const first = new Date(s.nextAt);
+  for (let n = 1; at <= now; n++) {
+    if (s.every === "week") { at = s.nextAt + n * 7 * DAY; continue; }
+    const last = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + n + 1, 0)).getUTCDate();
+    at = Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + n, Math.min(first.getUTCDate(), last), first.getUTCHours(), first.getUTCMinutes());
+  }
+  return at;
+}
+
+export const tick = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    const now = Date.now();
+    for (const s of await ctx.db.query("schedules").withIndex("by_next", (q) => q.eq("on", true).lte("nextAt", now)).take(50)) {
+      await ctx.db.patch(s._id, { nextAt: next(s, now) });
+      if (s.every === "update") await ctx.scheduler.runAfter(0, internal.schedules.look, { id: s._id });
+      else await ctx.scheduler.runAfter(0, internal.schedules.start, { id: s._id });
+    }
+  },
+});
+export const start = internalMutation({ args: { id: v.id("schedules") }, handler: async (ctx, { id }) => { const s = await ctx.db.get(id); if (s?.on) await begin(ctx, s); } });
+
+/** Starts the test, or says why it can't and tells the person who set it up. */
+async function begin(ctx: MutationCtx, s: Doc<"schedules">): Promise<string | null> {
+  const team = await ctx.db.get(s.team), person = await ctx.db.get(s.by), now = Date.now();
+  if (!team || team.deletedAt) { await ctx.db.delete(s._id); return "That team doesn’t exist."; }
+  const owner = await ctx.db.get(team.owner);
+  const stop = async (why: string, off: boolean) => {
+    await ctx.db.patch(s._id, { problem: why, ...(off ? { on: false } : {}) });
+    const to = off ? owner : person;
+    if (to && s.problem !== why) await send(ctx, to.email, `A scheduled test of ${s.host} couldn’t start`, `${why}\n\n${off ? "The schedule is off now." : "climbOS will try again at the next time."}\n\n${site()}/app/schedules`);
+    return why;
+  };
+  if (!person || person.suspended || !owner || owner.suspended || !(await membership(ctx, s.by, s.team))) return await stop("The person who set it up isn’t in the team any more.", true);
+  try {
+    const setup = JSON.parse(s.setup) as { signedIn?: boolean };
+    if (setup.signedIn && !(await signIns.has(ctx, s.team, s.by, s.host))) return await stop("The saved sign-in has ended. Sign in to the website again and make a new schedule.", true);
+    const { use } = await modelsOf(ctx, team), b = [...bytes(16)].map((x, n) => (n === 6 ? (x & 15) | 64 : n === 8 ? (x & 63) | 128 : x).toString(16).padStart(2, "0")).join("");
+    const uuid = `${b.slice(0, 8)}-${b.slice(8, 12)}-${b.slice(12, 16)}-${b.slice(16, 20)}-${b.slice(20)}`;
+    const run = { id: uuid, date: new Date(now).toISOString().replace(/\.\d+Z$/, "Z"), setup: { ...setup, visitorModel: use.visitors, reportModel: use.report, prepareModel: use.prepare }, status: "running", visits: [], spent: 0 };
+    await startRuns(ctx, team, s.by, [{ uuid, body: JSON.stringify(run), host: s.host, visitors: s.visitors, limit: s.limit, date: now, source: "schedule", place: "cloud", signedIn: setup.signedIn, kind: s.kind, folder: s.folder, schedule: s._id }]);
+    await ctx.db.patch(s._id, { lastAt: now, problem: undefined, waiting: undefined });
+    return null;
+  } catch (e) {
+    if (!(e instanceof ConvexError)) throw e;
+    return await stop((typeof e.data === "string" ? (JSON.parse(e.data) as { message: string }) : (e.data as { message: string })).message, false);
+  }
+}
+
+/** A website's host says it has been updated. The test starts two minutes later, when the new version is live. */
+export const updated = internalMutation({
+  args: { hook: v.string() },
+  handler: async (ctx, args) => {
+    const s = await ctx.db.query("schedules").withIndex("by_hook", (q) => q.eq("hook", args.hook)).unique();
+    if (!s) fail("not_found", "That address isn’t in use.");
+    await limit(ctx, `hook:${s._id}`, 60, HOUR);
+    if (!s.on || s.every !== "update") return "off" as const;
+    if ((s.lastAt ?? 0) > Date.now() - GAP) { await ctx.db.patch(s._id, { waiting: true }); return "later" as const; }
+    // Set now, so a second call in these two minutes doesn't start another.
+    await ctx.db.patch(s._id, { lastAt: Date.now(), waiting: undefined });
+    await ctx.scheduler.runAfter(2 * MINUTE, internal.schedules.start, { id: s._id });
+    return "soon" as const;
+  },
+});
+
+// Noticing an update without help: once a day the words of the page are compared with the last look.
+
+/** The words a page shows. A page that is drawn by a script shows none, so there the names of its files count: they change with each update. */
+export function words(page: string) {
+  const files = [...page.matchAll(/(?:src|href)=["']([^"'?#]+\.(?:js|css))/gi)].map((m) => m[1]!.split("/").pop()!);
+  const seen = page.replace(/<(script|style|noscript|template|svg)\b[\s\S]*?<\/\1>/gi, " ").replace(/<!--[\s\S]*?-->/g, " ").replace(/<[^>]+>/g, " ").replace(/&[a-z#0-9]+;/gi, " ").toLowerCase().match(/\p{L}{3,}/gu) ?? [];
+  const found = [...new Set(seen)];
+  return (found.length >= 30 ? found : [...new Set(files)]).sort().slice(0, 4000);
+}
+/** True when more than a tenth of the words differ. A new date or a rotating quote isn't an update. */
+export function changed(before: string[], now: string[]) {
+  if (!before.length || !now.length) return false;
+  const a = new Set(before), both = now.filter((w) => a.has(w)).length;
+  return both / (a.size + now.length - both) < 0.9;
+}
+export const look = internalAction({
+  args: { id: v.id("schedules") },
+  handler: async (ctx, { id }) => {
+    const url = await ctx.runQuery(internal.schedules.address, { id });
+    if (!url) return;
+    // Redirects are followed by hand, so each address is checked.
+    let at = url, page: string | null = null;
+    for (let n = 0; n < 5 && page === null; n++) {
+      try { at = checkUrl(at.replace(/^http:/, "https:")); } catch { return; }
+      const r = await fetch(at, { redirect: "manual", headers: { "user-agent": "climbOS update check (+https://climbos.app)", accept: "text/html" } }).catch(() => null);
+      const to = r && r.status >= 300 && r.status < 400 ? r.headers.get("location") : null;
+      if (to) { at = new URL(to, at).toString(); continue; }
+      if (!r?.ok || !/text\/html/.test(r.headers.get("content-type") ?? "")) return;
+      page = (await r.text()).slice(0, 3_000_000);
+    }
+    if (page) await ctx.runMutation(internal.schedules.looked, { id, words: words(page).join(" ") });
+  },
+});
+export const address = internalQuery({ args: { id: v.id("schedules") }, handler: async (ctx, { id }) => { const s = await ctx.db.get(id); return s?.on && s.every === "update" ? s.url : null; } });
+export const looked = internalMutation({
+  args: { id: v.id("schedules"), words: v.string() },
+  handler: async (ctx, args) => {
+    const s = await ctx.db.get(args.id);
+    if (!s?.on || s.every !== "update") return;
+    const update = s.waiting || (s.print !== undefined && changed(s.print.split(" "), args.words.split(" "))), soon = (s.lastAt ?? 0) > Date.now() - GAP;
+    // While a test has to wait, the old words stay, so the change is still there tomorrow.
+    if (!(update && soon)) await ctx.db.patch(s._id, { print: args.words });
+    // The first look has nothing to compare with. It starts the test the later ones are measured against.
+    if ((update && !soon) || s.lastAt === undefined) await begin(ctx, s);
+  },
+});
+
+/** After a scheduled test: tells the person when the grade fell, and the clients that their report is ready. */
+export async function tellAfter(ctx: MutationCtx, run: Doc<"runs">) {
+  const s = run.schedule ? await ctx.db.get(run.schedule) : null;
+  if (!run.schedule) return;
+  const before = (await ctx.db.query("runs").withIndex("by_schedule", (q) => q.eq("schedule", run.schedule).lt("date", run.date)).order("desc").take(20)).find((r) => r.status === "finished" && r.score !== undefined && !r.deletedAt);
+  if (s && before && run.score !== undefined && before.score! - run.score >= s.drop) {
+    const person = await ctx.db.get(s.by), was = `${letter(before.score!)} (${Math.round(before.score!)})`, is = `${letter(run.score)} (${Math.round(run.score)})`;
+    if (person) await send(ctx, person.email, `${run.host} dropped from ${was} to ${is}`, `The last scheduled test of ${run.host} graded it ${is}. The one before it was ${was}.\n\n${(run.headline ?? "").replace(/\s+/g, " ")}\n\nSee what changed: ${site()}/app/tests/${run.uuid}\n\nGrades move a little between tests of the same website. The report shows which problems are new.`);
+    await announce(ctx, run.team, "grade.dropped", { id: run.uuid, host: run.host, before: Math.round(before.score!), after: Math.round(run.score), previous: before.uuid });
+  }
+  const folder = run.folder ? await ctx.db.get(run.folder) : null;
+  if (folder?.send) try { await mailReport(ctx, folder, run); } catch (e) { if (!(e instanceof ConvexError)) throw e; } // the day's limit: the report is still in the folder
+}

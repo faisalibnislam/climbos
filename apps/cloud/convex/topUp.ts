@@ -1,0 +1,136 @@
+// Buys a credit pack when a team runs low, with the card Polar saved at an earlier purchase.
+// https://polar.sh/docs/features/off-session-charges: make a draft order, then finalize it, which charges the card.
+// Credit is added only by Polar's signed webhook. Until it arrives the same order is used again, so a lost answer can't charge twice.
+import { v } from "convex/values";
+import { internal } from "./_generated/api";
+import type { Doc, Id } from "./_generated/dataModel";
+import { internalAction, internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
+import { member, note, proved } from "./access";
+import { products } from "./credits";
+import { env, fail, MINUTE } from "./lib";
+import { send } from "./mail";
+import { DOLLAR, PACKS } from "./money";
+
+const month = (at: number) => new Date(at).toISOString().slice(0, 7);
+const page = () => `${process.env.SITE_URL ?? "https://climbos.app"}/app/settings/credits`;
+
+async function polar(path: string, body?: object) {
+  const r = await fetch(`${process.env.POLAR_API ?? "https://api.polar.sh"}/v1${path}`, {
+    method: body ? "POST" : "GET", headers: { authorization: `Bearer ${env("POLAR_TOKEN")}`, "content-type": "application/json", "polar-version": "2026-10" }, body: body && JSON.stringify(body),
+  }).catch(() => null);
+  return { status: r?.status ?? 0, data: ((await r?.json().catch(() => null)) ?? null) as Record<string, unknown> | null };
+}
+
+/** Called after each charge. Does nothing unless the team asked for it and the month has room. */
+export async function topUpIfLow(ctx: MutationCtx, team: Doc<"teams">) {
+  const t = team.topUp, now = Date.now();
+  if (!t?.on || t.problem || team.balance >= t.below || (t.waitUntil ?? 0) > now) return;
+  // An order on its way was counted when it was made.
+  if (!t.order) {
+    const start = Date.UTC(new Date(now).getUTCFullYear(), new Date(now).getUTCMonth(), 1);
+    const bought = (await ctx.db.query("orders").withIndex("by_team", (q) => q.eq("team", team._id).gte("at", start)).take(500)).filter((o) => o.auto).reduce((n, o) => n + o.credit, 0);
+    if (bought + t.pack * DOLLAR > t.monthLimit) {
+      if (t.full === month(now)) return;
+      await ctx.db.patch(team._id, { topUp: { ...t, full: month(now) } });
+      const person = await ctx.db.get(t.by);
+      if (person) await send(ctx, person.email, "climbOS stopped topping up for this month", `${team.name} is low on credit and has reached its monthly limit of $${t.monthLimit / DOLLAR} for automatic top-ups.\n\nBuy a pack or raise the limit: ${page()}`);
+      return;
+    }
+  }
+  await ctx.db.patch(team._id, { topUp: { ...t, waitUntil: now + 15 * MINUTE } });
+  await ctx.scheduler.runAfter(0, internal.topUp.charge, { team: team._id });
+}
+
+export const charge = internalAction({
+  args: { team: v.id("teams") },
+  handler: async (ctx, args): Promise<void> => {
+    const t: Doc<"teams">["topUp"] | null = await ctx.runQuery(internal.topUp.current, args);
+    if (!t?.on) return;
+    const trouble = async (problem: string, payUrl?: string) => { await ctx.runMutation(internal.topUp.trouble, { ...args, problem, payUrl }); };
+    let order = t.order;
+    if (!order) {
+      const product = products()[String(t.pack)], customer = await polar(`/customers/external/${args.team}`);
+      if (customer.status === 0 || customer.status >= 500) return; // tried again after the wait
+      if (!product || typeof customer.data?.id !== "string") return await trouble("climbOS couldn’t find your saved card. Buy a pack to save one.");
+      const made = await polar("/orders/", { customer_id: customer.data.id, product_id: product, description: `$${t.pack} of climbOS credit, bought automatically`, metadata: { team: args.team, auto: "yes" } });
+      if (made.status === 0 || made.status >= 500) return;
+      if (made.status >= 400 || typeof made.data?.id !== "string") { console.error("polar draft", made.status); return await trouble("The payment service didn’t accept the order. Buy a pack yourself for now."); }
+      order = made.data.id;
+      await ctx.runMutation(internal.topUp.drafted, { ...args, order });
+    }
+    const paid = await polar(`/orders/${encodeURIComponent(order)}/finalize`, {});
+    if (paid.status === 402) {
+      const org = process.env.POLAR_ORG;
+      return await trouble("Your bank didn’t accept the payment, or wants you to confirm it.", org ? `https://polar.sh/${encodeURIComponent(org)}/portal/orders/${encodeURIComponent(order)}/pay` : undefined);
+    }
+    if (paid.status === 403 || paid.status === 404 || paid.status === 422) { console.error("polar finalize", paid.status); return await trouble("Automatic top-up isn’t available right now. Buy a pack yourself for now."); }
+    // Paid, or paid before (412), or no answer. The webhook says which.
+  },
+});
+export const current = internalQuery({ args: { team: v.id("teams") }, handler: async (ctx, args) => (await ctx.db.get(args.team))?.topUp ?? null });
+async function patch(ctx: MutationCtx, id: Id<"teams">, change: Partial<NonNullable<Doc<"teams">["topUp"]>>) {
+  const team = await ctx.db.get(id);
+  if (team?.topUp) await ctx.db.patch(id, { topUp: { ...team.topUp, ...change } });
+  return team;
+}
+export const drafted = internalMutation({ args: { team: v.id("teams"), order: v.string() }, handler: async (ctx, args) => { await patch(ctx, args.team, { order: args.order }); } });
+export const trouble = internalMutation({
+  args: { team: v.id("teams"), problem: v.string(), payUrl: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    const team = await patch(ctx, args.team, { problem: args.problem, payUrl: args.payUrl, waitUntil: undefined }), person = team?.topUp && (await ctx.db.get(team.topUp.by));
+    if (team && person) await send(ctx, person.email, "climbOS couldn’t top up your credit", `${args.problem}\n\n${args.payUrl ? `Pay for it here: ${args.payUrl}\n\n` : ""}Automatic top-up for ${team.name} waits until you try again: ${page()}`);
+  },
+});
+/** Polar says an order was paid. */
+export async function topUpPaid(ctx: MutationCtx, id: Id<"teams">, order: string) {
+  const t = (await ctx.db.get(id))?.topUp;
+  if (t?.order === order) await patch(ctx, id, { order: undefined, waitUntil: undefined, problem: undefined, payUrl: undefined });
+}
+
+// Settings. Only an admin who has just typed an authenticator code can let climbOS charge the card.
+
+export const allowed = internalMutation({ args: { token: v.string(), team: v.id("teams") }, handler: async (ctx, args) => { await proved(ctx, args.token); return (await member(ctx, args.token, args.team, "admin")).user._id; } });
+export const set = internalAction({
+  args: { token: v.string(), team: v.id("teams"), pack: v.number(), below: v.number(), monthLimit: v.number() },
+  handler: async (ctx, args) => {
+    await ctx.runMutation(internal.topUp.allowed, { token: args.token, team: args.team });
+    if (!(PACKS as readonly number[]).includes(args.pack)) fail("invalid", "Choose one of the packs.");
+    if (args.monthLimit < args.pack * DOLLAR || args.monthLimit > 2000 * DOLLAR) fail("invalid", "The monthly limit has to fit at least one pack, up to $2,000.");
+    if (args.below < DOLLAR || args.below > 500 * DOLLAR) fail("invalid", "Choose an amount from $1 to $500.");
+    if (!process.env.POLAR_TOKEN || !products()[String(args.pack)]) fail("not_ready", "Automatic top-up isn’t set up yet. Contact climbOS support.");
+    const cards = await polar(`/customers/external/${args.team}/payment-methods`), items = (cards.data?.items ?? []) as { type?: string }[];
+    if (cards.status !== 404 && cards.status !== 200) fail("payment", "The payment service couldn’t be reached. Try again in a minute.");
+    if (!items.length) fail("no_card", "Buy one pack first. Your card is saved at checkout, and automatic top-up uses it.");
+    await ctx.runMutation(internal.topUp.save, args);
+  },
+});
+export const save = internalMutation({
+  args: { token: v.string(), team: v.id("teams"), pack: v.number(), below: v.number(), monthLimit: v.number() },
+  handler: async (ctx, { token, team: id, ...next }) => {
+    const { team, user } = await member(ctx, token, id, "admin"), t = team.topUp;
+    // An order that hasn't been paid stays, so it can't be made twice.
+    const topUp = { ...next, on: true, by: user._id, ...(t?.order ? { order: t.order, waitUntil: t.waitUntil } : {}) };
+    await ctx.db.patch(team._id, { topUp });
+    await note(ctx, `Turned on automatic top-up: $${next.pack} when credit is under $${next.below / DOLLAR}, at most $${next.monthLimit / DOLLAR} a month`, { team: team._id, user: user._id });
+    await topUpIfLow(ctx, { ...team, topUp });
+  },
+});
+export const stop = internalMutation({
+  args: { token: v.string(), team: v.id("teams") },
+  handler: async (ctx, args) => {
+    const { team, user } = await member(ctx, args.token, args.team, "admin");
+    await patch(ctx, team._id, { on: false, problem: undefined, payUrl: undefined });
+    await note(ctx, "Turned off automatic top-up", { team: team._id, user: user._id });
+  },
+});
+/** After a declined payment: tries the same order again. */
+export const again = internalMutation({
+  args: { token: v.string(), team: v.id("teams") },
+  handler: async (ctx, args) => {
+    const { team } = await member(ctx, args.token, args.team, "admin");
+    if (!team.topUp?.on) fail("invalid", "Automatic top-up is off.");
+    const topUp = { ...team.topUp, problem: undefined, payUrl: undefined, waitUntil: undefined };
+    await ctx.db.patch(team._id, { topUp });
+    await topUpIfLow(ctx, { ...team, topUp });
+  },
+});

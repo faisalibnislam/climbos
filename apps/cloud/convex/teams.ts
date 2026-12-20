@@ -23,6 +23,10 @@ export async function createTeam(ctx: MutationCtx, owner: Id<"users">, name: str
 }
 
 /** Whether climbOS staff let this team use its own Anthropic key, for the team itself or through its owner. */
+/** Off until climbOS staff turn it on for the team or for its owner. */
+export async function fixesAllowed(ctx: QueryCtx | MutationCtx, team: Doc<"teams">) {
+  return Boolean(team.fixesAllowed || (await ctx.db.get(team.owner))?.fixesAllowed);
+}
 export async function customKeyAllowed(ctx: QueryCtx | MutationCtx, team: Doc<"teams">) {
   return Boolean(team.customKeyAllowed || (await ctx.db.get(team.owner))?.customKeyAllowed);
 }
@@ -56,6 +60,7 @@ export const get = internalQuery({
       customKey: { allowed, tail: allowed ? (team.customKey?.tail ?? null) : null },
       branding: team.branding ? { ...team.branding, logo: team.branding.logo ? await ctx.storage.getUrl(team.branding.logo) : null } : null,
       domain: team.domain ?? null,
+      fixes: (await fixesAllowed(ctx, team)) ? (await ctx.db.query("trackers").withIndex("by_team", (q) => q.eq("team", team._id)).take(20)).map((t) => ({ id: t._id, kind: t.kind, label: t.label })) : null,
     };
   },
 });
@@ -289,6 +294,10 @@ export const purge = internalMutation({
         ...(await ctx.db.query("apiKeys").withIndex("by_team", (q) => q.eq("team", team._id)).take(200)),
         ...(await ctx.db.query("oauthGrants").withIndex("by_team", (q) => q.eq("team", team._id)).take(500)),
         ...(await ctx.db.query("webhooks").withIndex("by_team", (q) => q.eq("team", team._id)).take(100)),
+        ...(await ctx.db.query("folders").withIndex("by_team", (q) => q.eq("team", team._id)).take(500)),
+        ...(await ctx.db.query("clients").withIndex("by_team", (q) => q.eq("team", team._id)).take(1000)),
+        ...(await ctx.db.query("schedules").withIndex("by_team", (q) => q.eq("team", team._id)).take(200)),
+        ...(await ctx.db.query("trackers").withIndex("by_team", (q) => q.eq("team", team._id)).take(50)),
       ];
       for (const r of rows) await ctx.db.delete(r._id);
       if (team.branding?.logo) await ctx.storage.delete(team.branding.logo);
@@ -302,5 +311,6 @@ export async function eraseRun(ctx: MutationCtx, run: Doc<"runs">) {
   for (const i of await ctx.db.query("images").withIndex("by_run", (q) => q.eq("run", run._id)).take(2000)) { await ctx.storage.delete(i.file); await ctx.db.delete(i._id); }
   for (const x of await ctx.db.query("visits").withIndex("by_run", (q) => q.eq("run", run._id)).take(200)) await ctx.db.delete(x._id);
   for (const s of await ctx.db.query("shares").withIndex("by_run", (q) => q.eq("run", run._id)).take(200)) await ctx.db.delete(s._id);
+  for (const table of ["questions", "texts", "fixes"] as const) for (const x of await ctx.db.query(table).withIndex("by_run", (q) => q.eq("run", run._id)).take(500)) await ctx.db.delete(x._id);
   await ctx.db.delete(run._id);
 }

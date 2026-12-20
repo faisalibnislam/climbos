@@ -41,12 +41,12 @@ http.route({
     if (!id || !Number.isFinite(at) || Math.abs(Date.now() / 1000 - at) > 300) return json({}, 401);
     const right = await signWebhook(env("POLAR_WEBHOOK_SECRET"), id, at, body);
     if (!given.some((g) => same(g, right))) return json({}, 401);
-    const event = JSON.parse(body) as { type: string; data: { id: string; product_id?: string; paid?: boolean; status?: string; net_amount?: number; refunded_amount?: number; metadata?: { team?: string } } };
+    const event = JSON.parse(body) as { type: string; data: { id: string; product_id?: string; paid?: boolean; status?: string; net_amount?: number; refunded_amount?: number; metadata?: { team?: string; auto?: string } } };
     if (["order.paid", "order.updated", "order.refunded"].includes(event.type)) {
       const o = event.data;
       await ctx.runMutation(internal.credits.polarOrder, {
         order: o.id, product: o.product_id ?? "", team: String(o.metadata?.team ?? ""), paid: o.net_amount ?? 0, refunded: o.refunded_amount ?? 0,
-        isPaid: event.type === "order.paid" || o.paid === true,
+        isPaid: event.type === "order.paid" || o.paid === true, auto: o.metadata?.auto === "yes",
       });
     }
     return json({});

@@ -3,10 +3,13 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { caller, limit, member, type Scope } from "./access";
+import { folderOf } from "./folders";
 import { announce } from "./hooks";
 import { DAY, fail, MINUTE, randomToken, text } from "./lib";
 import { DOLLAR } from "./money";
-import { command, pauseReason, runStatus } from "./schema";
+import { earlierOf } from "./same";
+import { tellAfter } from "./schedules";
+import { command, pauseReason, relation, runKind, runStatus } from "./schema";
 import * as signIns from "./signIns";
 import { eraseRun } from "./teams";
 
@@ -27,6 +30,7 @@ async function find(ctx: QueryCtx | MutationCtx, token: string, teamId: Id<"team
 const summary = (r: Doc<"runs">) => ({
   uuid: r.uuid, host: r.host, status: r.status, pause: r.pause ?? null, stage: r.stage ?? null, place: r.place, source: r.source, date: r.date,
   score: r.score ?? null, headline: r.headline ?? null, visitors: r.visitors, done: r.done, charged: r.charged, limit: r.limit, updatedAt: r.updatedAt,
+  kind: r.kind ?? "full" as const, folder: r.folder ?? null, schedule: r.schedule ?? null, pair: r.pair ?? null, side: r.side ?? 0, relation: r.relation ?? null,
 });
 
 export const list = internalQuery({
@@ -64,6 +68,27 @@ export async function imageUrl(ctx: QueryCtx, run: Id<"runs">, name: string) {
   return row ? await ctx.storage.getUrl(row.file) : null;
 }
 
+type New = {
+  uuid: string; body: string; host: string; visitors: number; limit: number; date: number; source: Doc<"runs">["source"]; place: "cloud" | "mac"; signedIn?: boolean;
+  kind?: "quick" | "full"; folder?: Id<"folders">; schedule?: Id<"schedules">; pair?: string; side?: number; relation?: "competitor" | "versions";
+};
+/** Puts tests in line once the team's credit and limits have been checked: one, or a pair that starts together or not at all. */
+export async function startRuns(ctx: MutationCtx, team: Doc<"teams">, user: Id<"users"> | undefined, news: New[]) {
+  for (const r of news) if (!UUID.test(r.uuid) || r.body.length > BODY || r.visitors < 1 || r.visitors > 50 || !r.host) fail("invalid", "That test can’t be read.");
+  if (news[0]!.place === "cloud") {
+    if (!team.customKey && team.balance - team.held <= 0) fail("credit", "This team is out of credit. Add a credit pack first.");
+    const waiting = await ctx.db.query("runs").withIndex("by_team_status", (q) => q.eq("team", team._id).eq("place", "cloud").eq("status", "queued")).take(20);
+    if (waiting.length + news.length > 20) fail("slow_down", "20 tests are waiting already. Let some finish first.");
+    for (const _ of news) await limit(ctx, `runs:${team._id}`, 100, DAY, "This team has started 100 tests today. Try again tomorrow.");
+  }
+  const now = Date.now(), ids: Id<"runs">[] = [];
+  for (const { date, limit: most, signedIn, ...r } of news) ids.push(await ctx.db.insert("runs", {
+    ...r, team: team._id, by: user, host: r.host.slice(0, 253), status: r.place === "cloud" ? "queued" : "running", kind: r.kind === "quick" ? "quick" : undefined,
+    signedIn: signedIn || undefined, done: 0, charged: 0, held: 0, limit: Math.min(500 * DOLLAR, Math.max(DOLLAR / 10, Math.round(most))), attempts: 0, date: Math.min(date, now), updatedAt: now,
+  }));
+  return (await ctx.db.get(ids[0]!))!;
+}
+
 /**
  * Starts a test. A cloud test waits for a runner; a Mac test is recorded here and run on the Mac.
  * The web server has checked `body` against the engine's format.
@@ -72,37 +97,50 @@ export const create = internalMutation({
   args: {
     token: v.string(), team: teamArg, uuid: v.string(), body: v.string(), host: v.string(), visitors: v.number(), limit: v.number(), date: v.number(),
     source: v.union(v.literal("web"), v.literal("mac"), v.literal("api"), v.literal("mcp"), v.literal("chat")),
-    place: v.union(v.literal("cloud"), v.literal("mac")), key: v.optional(v.string()), signedIn: v.optional(v.boolean()),
+    place: v.union(v.literal("cloud"), v.literal("mac")), key: v.optional(v.string()), signedIn: v.optional(v.boolean()), kind: v.optional(runKind), folder: v.optional(v.string()),
+    /** The other side of a comparison, started with it. */
+    other: v.optional(v.object({ uuid: v.string(), body: v.string(), host: v.string(), relation })),
   },
-  handler: async (ctx, args) => {
-    const { team, user, program } = await caller(ctx, args.token, args.team, "runs:write");
+  handler: async (ctx, { token, team: teamId, key: given, folder, other, ...args }) => {
+    const { team, user, program } = await caller(ctx, token, teamId, "runs:write");
     if (args.place === "mac" && !user?.staff) fail("forbidden", "The Mac app is only for climbOS admins.");
-    if (args.key) {
-      const key = text(args.key, "The Idempotency-Key", 200);
+    const key = given ? text(given, "The Idempotency-Key", 200) : null;
+    if (key) {
       const old = await ctx.db.query("idempotency").withIndex("by_team_key", (q) => q.eq("team", team._id).eq("key", key)).unique();
       const run = old ? await ctx.db.get(old.run) : null;
       if (run) return summary(run);
     }
-    if (!UUID.test(args.uuid) || args.body.length > BODY || args.visitors < 1 || args.visitors > 50) fail("invalid", "That test can’t be read.");
     const same = await ctx.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", args.uuid)).unique();
     if (same) { if (same.team === team._id && !same.deletedAt) return summary(same); fail("taken", "Use a new id."); }
+    if (other && (other.uuid === args.uuid || (await ctx.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", other.uuid)).unique()))) fail("taken", "Use a new id.");
     // Programs never act in someone's account. Only the person who signed in can send visitors there.
-    if (args.signedIn && (program || !user || (args.place === "cloud" && !(await signIns.has(ctx, team._id, user._id, args.host))))) fail("invalid", "Sign in to the website first.");
-    if (args.place === "cloud") {
-      const own = team.customKey;
-      if (!own && team.balance - team.held <= 0) fail("credit", "This team is out of credit. Add a credit pack first.");
-      await limit(ctx, `runs:${team._id}`, 100, DAY, "This team has started 100 tests today. Try again tomorrow.");
-      const waiting = await ctx.db.query("runs").withIndex("by_team_status", (q) => q.eq("team", team._id).eq("place", "cloud").eq("status", "queued")).take(20);
-      if (waiting.length >= 20) fail("slow_down", "20 tests are waiting already. Let some finish first.");
-    }
-    const now = Date.now();
-    const id = await ctx.db.insert("runs", {
-      team: team._id, uuid: args.uuid, by: user?._id, source: args.source, place: args.place, host: args.host.slice(0, 253), status: args.place === "cloud" ? "queued" : "running",
-      body: args.body, signedIn: args.signedIn || undefined, visitors: args.visitors, done: 0, charged: 0, held: 0, limit: Math.min(500 * DOLLAR, Math.max(DOLLAR / 10, Math.round(args.limit))),
-      attempts: 0, date: Math.min(args.date, now), updatedAt: now,
-    });
-    if (args.key) await ctx.db.insert("idempotency", { team: team._id, key: args.key.trim(), run: id, at: now });
-    return summary((await ctx.db.get(id))!);
+    if (args.signedIn && (other || program || !user || (args.place === "cloud" && !(await signIns.has(ctx, team._id, user._id, args.host))))) fail("invalid", "Sign in to the website first.");
+    const first: New = { ...args, folder: folder ? (await folderOf(ctx, team._id, folder))._id : undefined };
+    const run = await startRuns(ctx, team, user?._id, other
+      ? [{ ...first, pair: args.uuid, side: 0, relation: other.relation }, { ...first, uuid: other.uuid, body: other.body, host: other.host, pair: args.uuid, side: 1, relation: other.relation }] : [first]);
+    if (key) await ctx.db.insert("idempotency", { team: team._id, key, run: run._id, at: Date.now() });
+    return summary(run);
+  },
+});
+
+/** Both tests of a comparison, the team's own first. */
+export const pair = internalQuery({
+  args: { token: v.string(), team: teamArg, pair: v.string() },
+  handler: async (ctx, args) => {
+    const { team } = await caller(ctx, args.token, args.team, "runs:read");
+    const rows = (await ctx.db.query("runs").withIndex("by_pair", (q) => q.eq("pair", args.pair)).take(2)).filter((r) => r.team === team._id && !r.deletedAt).sort((a, b) => (a.side ?? 0) - (b.side ?? 0));
+    if (!rows.length) fail("not_found", "That comparison doesn’t exist.");
+    return await Promise.all(rows.map((r) => whole(ctx, r)));
+  },
+});
+
+/** Puts a test in a folder, or takes it out. */
+export const file = internalMutation({
+  args: { token: v.string(), team: teamArg, uuid: v.string(), folder: v.union(v.string(), v.null()) },
+  handler: async (ctx, args) => {
+    const { run, team } = await find(ctx, args.token, args.team, args.uuid, "runs:write"), folder = args.folder ? (await folderOf(ctx, team._id, args.folder))._id : undefined;
+    const both = run.pair ? await ctx.db.query("runs").withIndex("by_pair", (q) => q.eq("pair", run.pair)).take(2) : [run];
+    for (const r of both) await ctx.db.patch(r._id, { folder, updatedAt: Date.now() });
   },
 });
 
@@ -198,6 +236,7 @@ export const save = internalMutation({
     if (args.status && args.status !== run.status && !run.deletedAt) {
       const event = args.status === "finished" ? "run.finished" : args.status === "paused" ? "run.paused" : args.status === "failed" || args.status === "interrupted" ? "run.failed" : null;
       if (event) await announce(ctx, run.team, event, { ...summary({ ...run, ...change }), id: run.uuid });
+      if (event === "run.finished") await tellAfter(ctx, { ...run, ...change });
     }
     return { updatedAt: now, deleted: Boolean(run.deletedAt) };
   },
@@ -238,20 +277,33 @@ export const claim = internalMutation({
         continue;
       }
       if (run.status === "queued" && busy.filter((b) => b.team === run.team).length >= AT_ONCE) continue;
+      const situations = run.side === 1 ? await reasons(ctx, run) : null;
+      if (situations === "wait") continue;
       const lease = randomToken(16);
       await ctx.db.patch(run._id, { status: "running", lease, leaseUntil: now + LEASE, attempts: run.attempts + 1, updatedAt: now });
       const previous = await previousReport(ctx, run);
-      return { lease, ...(await whole(ctx, run)), command: run.command ?? null, previous, signIn: await signIns.open(ctx, run) };
+      return { lease, ...(await whole(ctx, run)), command: run.command ?? null, previous, signIn: await signIns.open(ctx, run), situations };
     }
     return null;
   },
 });
 
-/** The last finished report on the same website, to compare with. */
+/** The last finished report of the same kind on the same website, to compare with. */
 async function previousReport(ctx: MutationCtx | QueryCtx, run: Doc<"runs">) {
   const earlier = await ctx.db.query("runs").withIndex("by_team_date", (q) => q.eq("team", run.team).eq("deletedAt", undefined).lt("date", run.date)).order("desc").take(100);
-  const match = earlier.find((r) => r.host === run.host && r.status === "finished");
+  const match = earlierOf(run, earlier);
   return match ? { uuid: match.uuid, body: match.body } : null;
+}
+
+/** In a comparison, visitors need the same reason to visit on both sides. The second side takes the first's, and waits until they are written. */
+async function reasons(ctx: MutationCtx, run: Doc<"runs">): Promise<Record<string, string> | "wait" | null> {
+  if ((JSON.parse(run.body) as { setup?: { mode?: string } }).setup?.mode !== "motivation") return null;
+  const first = (await ctx.db.query("runs").withIndex("by_pair", (q) => q.eq("pair", run.pair)).take(2)).find((r) => r.side === 0);
+  if (!first || first.deletedAt) return null;
+  const found: Record<string, string> = {};
+  for (const x of await ctx.db.query("visits").withIndex("by_run", (q) => q.eq("run", first._id)).take(60)) { const s = (JSON.parse(x.body) as { situation?: string }).situation; if (s) found[x.visit] = s; }
+  if (Object.keys(found).length >= run.visitors) return found;
+  return ["queued", "running", "paused"].includes(first.status) ? "wait" : null;
 }
 
 /** Says the runner is alive and collects what the person asked for. */
@@ -312,6 +364,7 @@ export const changes = internalQuery({
       now: more ? runs[99]!.updatedAt : now, more,
       runs: runs.map((r) => ({ ...summary(r), deleted: Boolean(r.deletedAt) })),
       sets: sets.map((s) => ({ id: s.setId, name: s.name, people: s.people, deleted: Boolean(s.deletedAt) })),
+      folders: (await ctx.db.query("folders").withIndex("by_team", (q) => q.eq("team", team._id)).take(300)).map((f) => ({ id: f._id as string, name: f.name })),
       team: team.updatedAt > from ? { name: team.name, defaults: team.defaults } : null,
     };
   },

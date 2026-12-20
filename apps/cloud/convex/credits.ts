@@ -8,6 +8,7 @@ import { caller, limit, member, note } from "./access";
 import { DAY, env, fail, MINUTE, unseal } from "./lib";
 import { charge, cost, DOLLAR, MODELS, PACKS } from "./money";
 import { customKeyAllowed } from "./teams";
+import { topUpIfLow, topUpPaid } from "./topUp";
 
 /** Adds one line to the ledger. A repeated ref changes nothing. */
 export async function post(ctx: MutationCtx, entry: { team: Id<"teams">; ref: string; kind: Doc<"ledger">["kind"]; amount: number; note: string; by?: Id<"users"> }) {
@@ -28,6 +29,7 @@ export const history = internalQuery({
     const runs = await ctx.db.query("runs").withIndex("by_team_date", (q) => q.eq("team", team._id).eq("deletedAt", undefined)).order("desc").take(50);
     return {
       balance: team.balance, held: team.held, packs: PACKS.map((p) => p * DOLLAR),
+      topUp: team.topUp ? { on: team.topUp.on, pack: team.topUp.pack, below: team.topUp.below, monthLimit: team.topUp.monthLimit, problem: team.topUp.problem ?? null, payUrl: team.topUp.payUrl ?? null } : null,
       entries: entries.map((e) => ({ kind: e.kind, amount: e.amount, note: e.note, at: e.at })),
       runs: runs.filter((r) => r.charged > 0).map((r) => ({ uuid: r.uuid, host: r.host, charged: r.charged, at: r.date })),
     };
@@ -69,8 +71,8 @@ export const reserve = internalMutation({
       const who = await caller(ctx, args.by.token, args.by.team, "runs:write");
       team = who.team;
       if (run ? run.team !== team._id || run.place !== "mac" || run.status === "finished" : args.run) fail("not_found", "That test isn’t running.");
-      // Writing visitors has no run. Keep it to what a person could ask for.
-      if (!run) await limit(ctx, `write:${team._id}`, 60, 60 * MINUTE);
+      // Writing visitors, questions to them and translations have no run. Keep them to what a person could ask for.
+      if (!run) await limit(ctx, `write:${team._id}`, 120, 60 * MINUTE);
     }
     if (!team || team.deletedAt) fail("not_found", "That team doesn’t exist.");
     const used = (await ctx.db.query("holds").withIndex("by_ref", (q) => q.eq("ref", args.ref)).unique()) ?? (await ctx.db.query("usage").withIndex("by_ref", (q) => q.eq("ref", args.ref)).unique());
@@ -114,7 +116,7 @@ export const settle = internalMutation({
     const spent = cost(args.model, args.usage), paid = hold.customKey ? 0 : charge(spent);
     await ctx.db.insert("usage", { team: hold.team, run: hold.run, ref: args.ref, model: args.model, ...args.usage, cost: spent, charge: paid, customKey: hold.customKey, at: Date.now() });
     const team = await ctx.db.get(hold.team);
-    if (team && paid) await ctx.db.patch(team._id, { balance: team.balance - paid });
+    if (team && paid) { await ctx.db.patch(team._id, { balance: team.balance - paid }); await topUpIfLow(ctx, { ...team, balance: team.balance - paid }); }
     const run = hold.run ? await ctx.db.get(hold.run) : null;
     const counted = hold.customKey ? spent : paid;
     if (run) await ctx.db.patch(run._id, { charged: run.charged + counted });
@@ -132,7 +134,7 @@ export const expireHolds = internalMutation({
 // Buying credit with Polar
 
 type Products = Record<string, string>; // "5": Polar product id
-const products = () => JSON.parse(process.env.POLAR_PRODUCTS ?? "{}") as Products;
+export const products = () => JSON.parse(process.env.POLAR_PRODUCTS ?? "{}") as Products;
 
 export const buyer = internalMutation({
   args: { token: v.string(), team: v.id("teams") },
@@ -165,7 +167,7 @@ export const checkout = internalAction({
 
 /** Adds or takes back credit for a Polar order. The HTTP route has checked the signature. */
 export const polarOrder = internalMutation({
-  args: { order: v.string(), product: v.string(), team: v.string(), paid: v.number(), refunded: v.number(), isPaid: v.boolean() },
+  args: { order: v.string(), product: v.string(), team: v.string(), paid: v.number(), refunded: v.number(), isPaid: v.boolean(), auto: v.optional(v.boolean()) },
   handler: async (ctx, args) => {
     let row = await ctx.db.query("orders").withIndex("by_order", (q) => q.eq("order", args.order)).unique();
     if (!row && args.isPaid) {
@@ -174,8 +176,9 @@ export const polarOrder = internalMutation({
       const team = teamId ? await ctx.db.get(teamId) : null;
       if (!pack || !team) { console.error("unknown product or team on order", args.order); return; }
       const credit = Number(pack) * DOLLAR;
-      const id = await ctx.db.insert("orders", { order: args.order, team: team._id, credit, paid: args.paid, refunded: 0, at: Date.now() });
-      await post(ctx, { team: team._id, ref: `polar:${args.order}`, kind: "purchase", amount: credit, note: `$${pack} credit pack` });
+      const id = await ctx.db.insert("orders", { order: args.order, team: team._id, credit, paid: args.paid, refunded: 0, auto: args.auto || undefined, at: Date.now() });
+      await post(ctx, { team: team._id, ref: `polar:${args.order}`, kind: "purchase", amount: credit, note: `$${pack} credit pack${args.auto ? ", bought automatically" : ""}` });
+      await topUpPaid(ctx, team._id, args.order);
       row = (await ctx.db.get(id))!;
     }
     if (!row || args.refunded <= row.refunded) return;

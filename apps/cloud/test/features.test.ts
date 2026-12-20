@@ -1,0 +1,279 @@
+import { convexTest } from "convex-test";
+import { beforeEach, afterEach, describe, expect, test, vi } from "vitest";
+import type { Id } from "../convex/_generated/dataModel";
+import { internal as i } from "../convex/_generated/api";
+import schema from "../convex/schema";
+import { b64url, totpAt } from "../convex/lib";
+import { DOLLAR } from "../convex/money";
+import { changed, next, words } from "../convex/schedules";
+import { earlierOf } from "../convex/same";
+
+const modules = import.meta.glob("../convex/**/*.ts");
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(Date.UTC(2027, 0, 11, 9));
+  Object.assign(process.env, { MAIL: "off", SEAL_KEY: b64url(new Uint8Array(32).fill(7)), STAFF_EMAILS: "boss@climbos.test", POLAR_PRODUCTS: '{"5":"prod_5","10":"prod_10"}', POLAR_TOKEN: "t", POLAR_API: "https://polar.test", POLAR_ORG: "cherries", SITE_URL: "https://climbos.test" });
+});
+afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
+const start = () => convexTest(schema, modules);
+type T = ReturnType<typeof start>;
+const code = async (reply: Promise<unknown>) => reply.then(() => "ok", (e) => { const d = e.data; return (typeof d === "string" ? JSON.parse(d) : d)?.code ?? /"code":"(\w+)"/.exec(String(e))?.[1] ?? String(e); }); // convex-test turns an error from inside an action into text
+const settled = (t: T) => t.finishAllScheduledFunctions(vi.runAllTimers);
+
+async function join(t: T, email: string) {
+  await t.mutation(i.auth.start, { email, ip: email });
+  const mail = await t.run(async (c) => (await c.db.query("outbox").collect()).filter((m) => m.to === email).at(-1)!);
+  const r = await t.mutation(i.auth.checkEmail, { email, code: mail.subject.slice(0, 6), ip: email, client: "web", device: "Test" });
+  if (!r.ok) throw new Error(r.message);
+  const { secret } = await t.mutation(i.auth.beginTotp, { token: r.token });
+  await t.mutation(i.auth.confirmTotp, { token: r.token, code: await totpAt(secret, Math.floor(Date.now() / 30_000)), name: "Ann Lee" });
+  return { token: r.token, team: (await t.query(i.auth.me, { token: r.token })).team as Id<"teams"> };
+}
+async function credit(t: T, team: Id<"teams">, dollars: number) {
+  const { post } = await import("../convex/credits");
+  await t.run(async (c) => { await post(c, { team, ref: `t:${Math.random()}`, kind: "grant", amount: dollars * DOLLAR, note: "test" }); });
+}
+const mails = (t: T, to?: string) => t.run(async (c) => (await c.db.query("outbox").collect()).filter((m) => (!to || m.to === to) && !/^\d{6}/.test(m.subject)));
+const body = (mode = "blind") => JSON.stringify({ setup: { mode } });
+const runOf = (a: { token: string; team: Id<"teams"> }, more: object = {}) => ({ ...a, uuid: crypto.randomUUID(), body: body(), host: "example.com", visitors: 2, limit: 5 * DOLLAR, date: Date.now(), source: "web" as const, place: "cloud" as const, ...more });
+/** Plays a waiting test to its end with a grade. */
+async function play(t: T, score: number) {
+  const c = (await t.mutation(i.runs.claim, {}))!;
+  await t.mutation(i.runs.save, { uuid: c.uuid, by: { lease: c.lease }, status: "finished", score, headline: "Prices are\nhard to find", visits: [] });
+  return c;
+}
+const weekly = (a: { token: string; team: Id<"teams"> }, more: object = {}) => ({ ...a, url: "https://example.com", host: "example.com", setup: JSON.stringify({ mode: "blind", signedIn: false, personas: [] }), visitors: 2, limit: 5 * DOLLAR, kind: "full" as const, every: "week" as const, firstAt: Date.now() + 60_000, drop: 10, signedIn: false, ...more });
+
+describe("kinds of test", () => {
+  test("a comparison starts both sides or neither, and shares the reasons to visit", async () => {
+    const t = start(), a = await join(t, "ann@example.com");
+    const other = { uuid: crypto.randomUUID(), body: body("motivation"), host: "rival.com", relation: "competitor" as const }, args = runOf(a, { body: body("motivation"), other });
+    expect(await code(t.mutation(i.runs.create, args))).toBe("credit");
+    expect(await t.run((c) => c.db.query("runs").collect())).toHaveLength(0);
+    await credit(t, a.team, 20);
+    await t.mutation(i.runs.create, args);
+    const both = await t.query(i.runs.pair, { ...a, pair: args.uuid });
+    expect(both.map((r) => [r.host, r.side, r.relation])).toEqual([["example.com", 0, "competitor"], ["rival.com", 1, "competitor"]]);
+    const first = (await t.mutation(i.runs.claim, {}))!;
+    expect(first).toMatchObject({ host: "example.com", situations: null });
+    expect(await t.mutation(i.runs.claim, {})).toBeNull(); // the reasons aren't written yet
+    await t.mutation(i.runs.save, { uuid: first.uuid, by: { lease: first.lease }, visits: ["V01", "V02"].map((visit) => ({ visit, body: JSON.stringify({ situation: `why ${visit}` }) })) });
+    expect(await t.mutation(i.runs.claim, {})).toMatchObject({ host: "rival.com", situations: { V01: "why V01", V02: "why V02" } });
+  });
+  test("a report is compared with the last one of its own kind", () => {
+    const r = (o: object) => ({ host: "a.com", status: "finished", date: 1, ...o }), run = r({ date: 9, kind: "full" });
+    const list = [r({ date: 8, kind: "quick", n: 1 }), r({ date: 7, relation: "versions", n: 2 }), r({ date: 6, status: "failed", n: 3 }), r({ date: 5, host: "b.com", n: 4 }), r({ date: 4, n: 5 })];
+    expect(earlierOf(run, list)).toMatchObject({ n: 5 });
+    expect(earlierOf({ ...run, relation: "versions" }, list)).toBeUndefined();
+  });
+  test("questions and translations stay with their test, and only with their team", async () => {
+    const t = start(), a = await join(t, "ann@example.com"), b = await join(t, "bob@example.com");
+    await credit(t, a.team, 20);
+    const { uuid } = await t.mutation(i.runs.create, runOf(a));
+    await t.mutation(i.afterwards.answered, { ...a, uuid, visit: "V01", question: "Why?", answer: "Because." });
+    await t.mutation(i.afterwards.keep, { ...a, uuid, key: "language:es", body: "{}" });
+    expect(await t.query(i.afterwards.questions, { ...a, uuid })).toMatchObject([{ visit: "V01", answer: "Because." }]);
+    expect(await t.query(i.afterwards.languages, { ...a, uuid })).toEqual(["es"]);
+    expect(await code(t.query(i.afterwards.questions, { ...b, uuid }))).toBe("not_found");
+    expect(await code(t.mutation(i.afterwards.keep, { ...b, uuid, key: "language:fr", body: "{}" }))).toBe("not_found");
+  });
+});
+
+describe("folders and schedules", () => {
+  test("a scheduled test starts, warns when the grade drops, and emails the client under the team's name", async () => {
+    const t = start(), a = await join(t, "ann@example.com");
+    await credit(t, a.team, 50);
+    await t.mutation(i.teams.setBranding, { ...a, on: true, company: "Northwind", color: "#123456", website: "", footer: "" } as never);
+    const folder = await t.mutation(i.folders.save, { ...a, name: "Acme" });
+    await t.mutation(i.folders.save, { ...a, id: folder, send: true, clients: ["Client@Acme.com"] });
+    await t.mutation(i.schedules.create, weekly(a, { folder }));
+    await t.mutation(i.schedules.tick, {});
+    expect(await t.mutation(i.runs.claim, {})).toBeNull(); // not yet
+    vi.setSystemTime(Date.now() + 5 * 60_000);
+    await t.mutation(i.schedules.tick, {}); await settled(t);
+    expect(await play(t, 85)).toMatchObject({ source: "schedule", folder });
+    const [mail] = await mails(t, "client@acme.com");
+    expect(mail).toMatchObject({ name: "Northwind", replyTo: "ann@example.com", subject: "Website report for example.com" });
+    expect(mail!.text).toMatch(/Grade B, 85 of 100[\s\S]*Prices are hard to find[\s\S]*https:\/\/climbos\.test\/r\/[\w-]{20,}/);
+    expect(await mails(t, "ann@example.com")).toHaveLength(0);
+    // The client stops the emails.
+    const stop = /stop\/([\w-]+)/.exec(mail!.text)![1]!;
+    expect(await t.query(i.folders.mailing, { client: stop })).toEqual({ from: "Northwind", stopped: false });
+    await t.mutation(i.folders.stopMail, { client: stop });
+    // A week later the grade is worse.
+    vi.setSystemTime(Date.now() + 7 * 86_400_000);
+    await t.mutation(i.schedules.tick, {}); await settled(t);
+    await play(t, 74);
+    expect((await mails(t, "ann@example.com")).map((m) => m.subject)).toEqual(["example.com dropped from B (85) to C (74)"]);
+    expect(await mails(t, "client@acme.com")).toHaveLength(1);
+    expect((await t.query(i.schedules.list, a))[0]!.grades.map((g) => g.score)).toEqual([85, 74]);
+  });
+  test("a schedule without credit says so once and tries again", async () => {
+    const t = start(), a = await join(t, "ann@example.com");
+    await t.mutation(i.schedules.create, weekly(a));
+    for (let n = 0; n < 2; n++) { vi.setSystemTime(Date.now() + 7 * 86_400_000 + 60_000); await t.mutation(i.schedules.tick, {}); await settled(t); }
+    expect((await mails(t)).map((m) => m.subject)).toEqual(["A scheduled test of example.com couldn’t start"]);
+    expect((await t.query(i.schedules.list, a))[0]).toMatchObject({ on: true, problem: "This team is out of credit. Add a credit pack first." });
+  });
+  test("a website update starts one test, however often the host calls", async () => {
+    const t = start(), a = await join(t, "ann@example.com");
+    await credit(t, a.team, 50);
+    let page = `<p>${"alpha beta gamma delta epsilon zeta eta theta iota kappa lambda omicron sigma tau upsilon phi chi psi omega one two three four five six seven eight nine ten eleven twelve".split(" ").join(" ")}</p>`;
+    vi.stubGlobal("fetch", async () => new Response(page, { headers: { "content-type": "text/html" } }));
+    await t.mutation(i.schedules.create, weekly(a, { every: "update" })); await settled(t);
+    await play(t, 80); // the first one is what later tests are measured against
+    const [s] = await t.query(i.schedules.list, a), hook = s!.hook.split("/").pop()!;
+    expect(await t.mutation(i.schedules.updated, { hook })).toBe("later");
+    expect(await code(t.mutation(i.schedules.updated, { hook: "nope" }))).toBe("not_found");
+    vi.setSystemTime(Date.now() + 86_400_000 + 60_000);
+    await t.mutation(i.schedules.tick, {}); await settled(t);
+    await play(t, 80); // the update that had to wait
+    vi.setSystemTime(Date.now() + 86_400_000 + 60_000);
+    await t.mutation(i.schedules.tick, {}); await settled(t);
+    expect(await t.mutation(i.runs.claim, {})).toBeNull(); // nothing changed
+    page = page.replace("alpha beta gamma delta epsilon", "entirely different words about shoes");
+    vi.setSystemTime(Date.now() + 86_400_000);
+    await t.mutation(i.schedules.tick, {}); await settled(t);
+    expect(await t.mutation(i.runs.claim, {})).toMatchObject({ source: "schedule" });
+  });
+  test("a schedule ends with its maker's place in the team, and months keep their day", async () => {
+    const t = start(), a = await join(t, "ann@example.com"), b = await join(t, "bob@example.com");
+    await credit(t, a.team, 50);
+    await t.run(async (c) => { const u = await c.db.query("users").withIndex("by_email", (q) => q.eq("email", "bob@example.com")).unique(); await c.db.insert("members", { team: a.team, user: u!._id, role: "member", joinedAt: 0 }); });
+    await t.mutation(i.schedules.create, weekly({ token: b.token, team: a.team }));
+    await t.run(async (c) => { for (const m of await c.db.query("members").withIndex("by_team", (q) => q.eq("team", a.team)).collect()) if (m.role === "member") await c.db.delete(m._id); });
+    vi.setSystemTime(Date.now() + 5 * 60_000);
+    await t.mutation(i.schedules.tick, {}); await settled(t);
+    expect(await t.mutation(i.runs.claim, {})).toBeNull();
+    expect((await t.query(i.schedules.list, a))[0]!.on).toBe(false);
+    const jan31 = Date.UTC(2027, 0, 31, 9);
+    expect(new Date(next({ every: "month", nextAt: jan31 }, jan31)).toISOString()).toBe("2027-02-28T09:00:00.000Z");
+    expect(next({ every: "week", nextAt: jan31 }, jan31 + 1)).toBe(jan31 + 7 * 86_400_000);
+  });
+  test("an update is told apart from a new date", () => {
+    const text = (extra: string) => `<html><script>var token=1</script><p>${"a quick brown fox jumps over lazy dogs while seven wizards mix potions beside rivers under silver moons and golden stars near quiet villages where children play happily until evening comes again ${extra}"}${extra}</p>`;
+    expect(changed(words(text(" monday")), words(text(" tuesday")))).toBe(false);
+    expect(words('<div id=app></div><script src="/assets/app-9f3.js?x=1"></script>')).toEqual(["app-9f3.js"]);
+  });
+  test("folders belong to one team", async () => {
+    const t = start(), a = await join(t, "ann@example.com"), b = await join(t, "bob@example.com");
+    const folder = await t.mutation(i.folders.save, { ...a, name: "Acme" });
+    await credit(t, b.team, 20);
+    expect(await code(t.mutation(i.folders.save, { ...b, id: folder, name: "Mine" }))).toBe("not_found");
+    expect(await code(t.mutation(i.runs.create, runOf(b, { folder })))).toBe("not_found");
+    expect(await code(t.mutation(i.folders.save, { ...a, id: folder, clients: ["not an address"] }))).toBe("invalid");
+  });
+});
+
+describe("automatic top-up", () => {
+  const spend = async (t: T, team: Id<"teams">, dollars: number) => t.run(async (c) => {
+    const { topUpIfLow } = await import("../convex/topUp"), row = (await c.db.get(team))!;
+    await c.db.patch(team, { balance: row.balance - dollars * DOLLAR });
+    await topUpIfLow(c, (await c.db.get(team))!);
+  });
+  const polar = (finalize: () => number) => {
+    const calls: string[] = [];
+    vi.stubGlobal("fetch", async (url: string) => {
+      const path = new URL(url).pathname; calls.push(path);
+      const answer = (status: number, v: object = {}) => new Response(JSON.stringify(v), { status });
+      if (path.endsWith("/payment-methods")) return answer(200, { items: [{ type: "card" }] });
+      if (path.includes("/customers/external/")) return answer(200, { id: "cus_1" });
+      if (path === "/v1/orders/") return answer(201, { id: `ord_${calls.filter((c) => c === "/v1/orders/").length}` });
+      return answer(finalize());
+    });
+    return calls;
+  };
+  const on = (t: T, a: { token: string; team: Id<"teams"> }) => t.action(i.topUp.set, { ...a, pack: 10, below: 5 * DOLLAR, monthLimit: 20 * DOLLAR });
+  const paid = (t: T, team: string, order: string) => t.mutation(i.credits.polarOrder, { order, product: "prod_10", team, paid: 1000, refunded: 0, isPaid: true, auto: true });
+
+  test("buys once when credit runs low, and stops at the monthly limit", async () => {
+    const t = start(), a = await join(t, "ann@example.com"), calls = polar(() => 200), orders = () => calls.filter((c) => c === "/v1/orders/").length;
+    await credit(t, a.team, 12);
+    await on(t, a); await settled(t);
+    expect(orders()).toBe(0);
+    await spend(t, a.team, 8); await spend(t, a.team, 1); await settled(t);
+    expect(orders()).toBe(1);
+    // The webhook is late: the same order is tried again, never a new one.
+    vi.setSystemTime(Date.now() + 16 * 60_000);
+    await spend(t, a.team, 1); await settled(t);
+    expect(orders()).toBe(1);
+    await paid(t, a.team, "ord_1"); await paid(t, a.team, "ord_1");
+    expect((await t.query(i.credits.balance, a)).balance).toBe(12 * DOLLAR);
+    await spend(t, a.team, 9); await settled(t);
+    await paid(t, a.team, "ord_2");
+    await spend(t, a.team, 10); await spend(t, a.team, 1); await settled(t);
+    expect(orders()).toBe(2); // $20 this month
+    expect((await mails(t)).map((m) => m.subject)).toEqual(["climbOS stopped topping up for this month"]);
+  });
+  test("a declined card stops it until someone tries again", async () => {
+    const t = start(), a = await join(t, "ann@example.com");
+    let answer = 402;
+    const calls = polar(() => answer);
+    await credit(t, a.team, 6);
+    await on(t, a);
+    await spend(t, a.team, 3); await settled(t);
+    await spend(t, a.team, 1); await settled(t);
+    expect(calls.filter((c) => c.endsWith("/finalize"))).toHaveLength(1);
+    expect((await t.query(i.credits.history, a)).topUp).toMatchObject({ payUrl: "https://polar.sh/cherries/portal/orders/ord_1/pay", problem: expect.stringMatching(/bank/) });
+    answer = 200;
+    await t.mutation(i.topUp.again, a); await settled(t);
+    expect(calls.filter((c) => c === "/v1/orders/")).toHaveLength(1);
+    expect(calls.filter((c) => c.endsWith("/finalize"))).toHaveLength(2);
+  });
+  test("only an admin with a fresh code can turn it on, and only with a saved card", async () => {
+    const t = start(), a = await join(t, "ann@example.com"), b = await join(t, "bob@example.com");
+    polar(() => 200);
+    expect(await code(on(t, { token: b.token, team: a.team }))).toBe("not_found");
+    vi.stubGlobal("fetch", async () => new Response("{}", { status: 404 }));
+    expect(await code(on(t, a))).toBe("no_card");
+    vi.setSystemTime(Date.now() + 11 * 60_000);
+    expect(await code(on(t, a))).toBe("prove");
+  });
+});
+
+describe("send the fix", () => {
+  const github = () => {
+    const calls: { url: string; auth: string; body: string }[] = [];
+    vi.stubGlobal("fetch", async (url: string, o: { headers: Record<string, string>; body?: string }) => {
+      calls.push({ url, auth: o.headers.authorization!, body: o.body ?? "" });
+      return new Response(JSON.stringify(url.endsWith("/issues") ? { number: 12, html_url: "https://github.com/acme/site/issues/12" } : { has_issues: true }), { status: 200 });
+    });
+    return calls;
+  };
+  const secret = "github_pat_abcdefghijk";
+  test("is off until staff turn it on, makes one task, and never gives the token back", async () => {
+    const t = start(), a = await join(t, "ann@example.com"), boss = await join(t, "boss@climbos.test"), calls = github();
+    await credit(t, a.team, 20);
+    const connect = () => t.action(i.fixes.connect, { ...a, kind: "github", secret, repo: "https://github.com/acme/site" });
+    expect((await t.query(i.teams.get, a)).fixes).toBeNull();
+    expect(await code(connect())).toBe("forbidden");
+    expect(await code(t.mutation(i.admin.allowFixes, { token: a.token, team: a.team, allowed: true }))).toBe("not_found");
+    await t.mutation(i.admin.allowFixes, { token: boss.token, team: a.team, allowed: true });
+    expect(await connect()).toBeNull();
+    const { fixes } = await t.query(i.teams.get, a);
+    expect(fixes).toMatchObject([{ kind: "github", label: "acme/site" }]);
+    expect(JSON.stringify(await t.run((c) => c.db.query("trackers").collect()))).not.toContain(secret);
+    const { uuid } = await t.mutation(i.runs.create, runOf(a)), sent = { ...a, uuid, finding: "F1", tracker: fixes![0]!.id, title: "Show the price", markdown: "Do it" };
+    expect(await t.action(i.fixes.send, sent)).toEqual({ name: "#12", url: "https://github.com/acme/site/issues/12" });
+    await t.action(i.fixes.send, sent);
+    expect(calls.filter((c) => c.url === "https://api.github.com/repos/acme/site/issues")).toMatchObject([{ auth: `Bearer ${secret}` }]);
+    expect(await t.query(i.fixes.of, { ...a, uuid })).toMatchObject([{ finding: "F1", name: "#12" }]);
+    await t.mutation(i.admin.allowFixes, { token: boss.token, team: a.team, allowed: false });
+    expect(await code(t.action(i.fixes.send, { ...sent, finding: "F2" }))).toBe("forbidden");
+  });
+  test("a failed task can be tried again, and Jira only goes to Atlassian", async () => {
+    const t = start(), a = await join(t, "ann@example.com"), boss = await join(t, "boss@climbos.test");
+    await credit(t, a.team, 20);
+    const me = await t.run(async (c) => (await c.db.query("users").withIndex("by_email", (q) => q.eq("email", "ann@example.com")).unique())!._id);
+    await t.mutation(i.admin.allowFixes, { token: boss.token, user: me, allowed: true });
+    expect(await code(t.action(i.fixes.connect, { ...a, kind: "jira", secret, site: "evil.com", email: "a@b.co", project: "WEB" }))).toBe("invalid");
+    let status = 200;
+    const bodies: string[] = [];
+    vi.stubGlobal("fetch", async (url: string, o: { body?: string }) => { if (o.body) bodies.push(o.body); return new Response(JSON.stringify(url.includes("/project/") ? { issueTypes: [{ id: "1", name: "Epic" }, { id: "3", name: "Task" }] } : { key: "WEB-4" }), { status }); });
+    await t.action(i.fixes.connect, { ...a, kind: "jira", secret, site: "https://acme.atlassian.net/", email: "a@b.co", project: "web" });
+    const { uuid } = await t.mutation(i.runs.create, runOf(a)), tracker = (await t.query(i.teams.get, a)).fixes![0]!.id, send = () => t.action(i.fixes.send, { ...a, uuid, finding: "F1", tracker, title: "T", markdown: "## Why\n\nText\n\n- one\n- two" });
+    status = 500; expect(await code(send())).toBe("tracker");
+    status = 201; expect(await send()).toEqual({ name: "WEB-4", url: "https://acme.atlassian.net/browse/WEB-4" });
+    expect(JSON.parse(bodies.at(-1)!).fields).toMatchObject({ project: { key: "WEB" }, issuetype: { id: "3" }, description: { type: "doc", content: [{ type: "heading" }, { type: "paragraph" }, { type: "bulletList" }] } });
+  });
+});

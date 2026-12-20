@@ -34,9 +34,9 @@ export const search = internalQuery({
     const teams = new Map(named.map((t) => [t._id, t]));
     for (const u of users) for (const t of await ctx.db.query("teams").withIndex("by_owner", (x) => x.eq("owner", u._id)).take(10)) teams.set(t._id, t);
     return {
-      users: users.map((u) => ({ id: u._id, email: u.email, name: u.name, staff: u.staff, suspended: Boolean(u.suspended), customKeyAllowed: Boolean(u.customKeyAllowed), createdAt: u.createdAt })),
+      users: users.map((u) => ({ id: u._id, email: u.email, name: u.name, staff: u.staff, suspended: Boolean(u.suspended), customKeyAllowed: Boolean(u.customKeyAllowed), fixesAllowed: Boolean(u.fixesAllowed), createdAt: u.createdAt })),
       teams: await Promise.all([...teams.values()].filter((t) => !t.deletedAt).map(async (t) => ({
-        id: t._id, name: t.name, owner: (await ctx.db.get(t.owner))?.email ?? "", balance: t.balance, customKeyAllowed: Boolean(t.customKeyAllowed), hasKey: Boolean(t.customKey),
+        id: t._id, name: t.name, owner: (await ctx.db.get(t.owner))?.email ?? "", balance: t.balance, customKeyAllowed: Boolean(t.customKeyAllowed), fixesAllowed: Boolean(t.fixesAllowed), hasKey: Boolean(t.customKey),
       }))),
     };
   },
@@ -49,6 +49,15 @@ export const allowCustomKey = internalMutation({
     const what = `climbOS staff (${me.user.email}) turned their own API key and models ${args.allowed ? "on" : "off"}`;
     if (args.team) { await ctx.db.patch(args.team, { customKeyAllowed: args.allowed }); await note(ctx, what, { team: args.team }); }
     if (args.user) { await ctx.db.patch(args.user, { customKeyAllowed: args.allowed }); await note(ctx, what, { user: args.user }); }
+  },
+});
+export const allowFixes = internalMutation({
+  args: { token: v.string(), team: v.optional(v.id("teams")), user: v.optional(v.id("users")), allowed: v.boolean() },
+  handler: async (ctx, args) => {
+    const me = await provedStaff(ctx, args.token);
+    const what = `climbOS staff (${me.user.email}) turned “Send the fix” ${args.allowed ? "on" : "off"}`;
+    if (args.team) { await ctx.db.patch(args.team, { fixesAllowed: args.allowed }); await note(ctx, what, { team: args.team }); }
+    if (args.user) { await ctx.db.patch(args.user, { fixesAllowed: args.allowed }); await note(ctx, what, { user: args.user }); }
   },
 });
 

@@ -1,8 +1,9 @@
 // Links anyone can open. The token is the only key, so it is long and random.
 import { v } from "convex/values";
-import type { Doc } from "./_generated/dataModel";
-import { internalMutation, internalQuery, type QueryCtx } from "./_generated/server";
+import type { Doc, Id } from "./_generated/dataModel";
+import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { caller } from "./access";
+import { textOf } from "./afterwards";
 import { fail, randomToken } from "./lib";
 import { imageUrl, whole } from "./runs";
 
@@ -15,12 +16,18 @@ export const create = internalMutation({
     const run = await ctx.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", args.uuid)).unique();
     if (!run || run.team !== team._id || run.deletedAt) fail("not_found", "That test doesn’t exist.");
     if (run.status !== "finished") fail("invalid", "Share the report when the test has finished.");
-    const old = await ctx.db.query("shares").withIndex("by_run", (q) => q.eq("run", run._id)).first();
-    const share = old?.token ?? randomToken(24);
-    if (!old) await ctx.db.insert("shares", { team: team._id, run: run._id, token: share, by: user?._id, createdAt: Date.now() });
-    return { share, host: team.domain?.verified ? team.domain.host : null };
+    return { share: await shareOf(ctx, run, user?._id), host: team.domain?.verified ? team.domain.host : null };
   },
 });
+/** The link to a finished report. One report has one link. */
+export async function shareOf(ctx: MutationCtx, run: Doc<"runs">, by?: Id<"users">) {
+  const old = await ctx.db.query("shares").withIndex("by_run", (q) => q.eq("run", run._id)).first();
+  if (old) return old.token;
+  const token = randomToken(24);
+  await ctx.db.insert("shares", { team: run.team, run: run._id, token, by, createdAt: Date.now() });
+  return token;
+}
+export const linkOf = (team: Doc<"teams">, share: string) => (team.domain?.verified ? `https://${team.domain.host}/${share}` : `${process.env.SITE_URL ?? "https://climbos.app"}/r/${share}`);
 export const remove = internalMutation({
   args: { token: v.string(), team: teamArg, uuid: v.string() },
   handler: async (ctx, args) => {
@@ -53,13 +60,14 @@ async function open(ctx: QueryCtx, share: string, host: string | null) {
   return { run, team };
 }
 export const view = internalQuery({
-  args: { share: v.string(), host: v.union(v.string(), v.null()) },
+  args: { share: v.string(), host: v.union(v.string(), v.null()), /** A language the team has had the report translated to. */ language: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const found = await open(ctx, args.share, args.host);
     if (!found) return null;
+    const words = args.language ? await textOf(ctx, found.run._id, `language:${args.language}`) : null;
     // Readers of a link see the report, not what it cost or who runs the team.
-    const { charged: _c, limit: _l, source: _s, ...report } = await whole(ctx, found.run);
-    return { ...report, brand: await brandOf(ctx, found.team) };
+    const { charged: _c, limit: _l, source: _s, folder: _f, schedule: _t, pair: _p, side: _d, relation: _r, ...report } = await whole(ctx, found.run);
+    return { ...report, words, brand: await brandOf(ctx, found.team) };
   },
 });
 export const image = internalQuery({

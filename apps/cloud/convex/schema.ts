@@ -6,7 +6,11 @@ export const runStatus = v.union(v.literal("queued"), v.literal("running"), v.li
 export const command = v.union(v.literal("pause"), v.literal("resume"), v.literal("finish"), v.literal("cancel"));
 export const pauseReason = v.union(v.literal("owner"), v.literal("limit"), v.literal("credit"));
 export const scope = v.union(v.literal("runs:read"), v.literal("runs:write"), v.literal("branding:read"));
-export const webhookEvent = v.union(v.literal("run.finished"), v.literal("run.paused"), v.literal("run.failed"));
+export const webhookEvent = v.union(v.literal("run.finished"), v.literal("run.paused"), v.literal("run.failed"), v.literal("grade.dropped"));
+export const runKind = v.union(v.literal("full"), v.literal("quick"));
+export const relation = v.union(v.literal("competitor"), v.literal("versions"));
+export const every = v.union(v.literal("week"), v.literal("month"), v.literal("update"));
+export const trackerKind = v.union(v.literal("github"), v.literal("linear"), v.literal("jira"));
 
 /** Which Claude model does which job: writing visitors, preparing a test, playing the visitors, writing the report. */
 export const modelUse = v.object({ people: v.string(), prepare: v.string(), visitors: v.string(), report: v.string() });
@@ -27,6 +31,8 @@ export default defineSchema({
     recovery: v.array(v.string()),
     /** Staff let this person's own teams use a custom Anthropic key. */
     customKeyAllowed: v.optional(v.boolean()),
+    /** Staff let this person's own teams send findings to a task tracker or a coding tool. */
+    fixesAllowed: v.optional(v.boolean()),
     lastTeam: v.optional(v.id("teams")),
     createdAt: v.number(),
   }).index("by_email", ["email"]),
@@ -54,7 +60,10 @@ export default defineSchema({
   limits: defineTable({ key: v.string(), count: v.number(), resetsAt: v.number() })
     .index("by_key", ["key"]).index("by_reset", ["resetsAt"]),
 
-  outbox: defineTable({ to: v.string(), subject: v.string(), text: v.string(), tries: v.number(), createdAt: v.number() }),
+  outbox: defineTable({
+    to: v.string(), subject: v.string(), text: v.string(), html: v.optional(v.string()), /** Another name in front of our address. */ name: v.optional(v.string()), replyTo: v.optional(v.string()),
+    tries: v.number(), createdAt: v.number(),
+  }),
 
   teams: defineTable({
     name: v.string(),
@@ -63,6 +72,15 @@ export default defineSchema({
     balance: v.number(),
     held: v.number(),
     customKeyAllowed: v.optional(v.boolean()),
+    fixesAllowed: v.optional(v.boolean()),
+    /** Buys a pack when credit runs low, up to a monthly limit. */
+    topUp: v.optional(v.object({
+      on: v.boolean(), /** Dollars. */ pack: v.number(), /** Micro-dollars. */ below: v.number(), monthLimit: v.number(), by: v.id("users"),
+      /** The Polar order being paid. It is cleared only when Polar says it was paid, so nobody is charged twice. */
+      order: v.optional(v.string()), waitUntil: v.optional(v.number()), problem: v.optional(v.string()), payUrl: v.optional(v.string()),
+      /** The month whose limit was reached and reported, such as 2026-12. */
+      full: v.optional(v.string()),
+    })),
     customKey: v.optional(v.object({ sealed: v.string(), tail: v.string(), addedAt: v.number() })),
     branding: v.optional(v.object({
       on: v.boolean(),
@@ -118,20 +136,26 @@ export default defineSchema({
   }).index("by_ref", ["ref"]).index("by_expiry", ["expiresAt"]).index("by_run", ["run"]),
 
   /** Paid Polar orders, so refunds can be matched to their credit. */
-  orders: defineTable({ order: v.string(), team: v.id("teams"), credit: v.number(), paid: v.number(), refunded: v.number(), at: v.number() })
-    .index("by_order", ["order"]),
+  orders: defineTable({ order: v.string(), team: v.id("teams"), credit: v.number(), paid: v.number(), refunded: v.number(), auto: v.optional(v.boolean()), at: v.number() })
+    .index("by_order", ["order"]).index("by_team", ["team", "at"]),
 
   runs: defineTable({
     team: v.id("teams"),
     /** The id the Mac app and the API use. Lowercase UUID. */
     uuid: v.string(),
     by: v.optional(v.id("users")),
-    source: v.union(v.literal("web"), v.literal("mac"), v.literal("api"), v.literal("mcp"), v.literal("chat")),
+    source: v.union(v.literal("web"), v.literal("mac"), v.literal("api"), v.literal("mcp"), v.literal("chat"), v.literal("schedule")),
     /** Where the visitors run. */
     place: v.union(v.literal("cloud"), v.literal("mac")),
     host: v.string(),
     /** Visitors start from this person's saved sign-in for the host. */
     signedIn: v.optional(v.boolean()),
+    /** A quick check has three visitors and a one-page answer. */
+    kind: v.optional(runKind),
+    folder: v.optional(v.id("folders")),
+    schedule: v.optional(v.id("schedules")),
+    /** Two tests with the same visitors, on two websites or two versions of one. Side 0 is the team's own. */
+    pair: v.optional(v.string()), side: v.optional(v.number()), relation: v.optional(relation),
     status: runStatus,
     /** The run as the engine writes it, without its visits: JSON text. */
     body: v.string(),
@@ -157,7 +181,8 @@ export default defineSchema({
     updatedAt: v.number(),
     deletedAt: v.optional(v.number()),
   }).index("by_uuid", ["uuid"]).index("by_team_date", ["team", "deletedAt", "date"]).index("by_team_updated", ["team", "updatedAt"])
-    .index("by_status", ["place", "status", "date"]).index("by_team_status", ["team", "place", "status"]).index("by_deleted", ["deletedAt"]),
+    .index("by_status", ["place", "status", "date"]).index("by_team_status", ["team", "place", "status"]).index("by_deleted", ["deletedAt"])
+    .index("by_pair", ["pair"]).index("by_folder", ["folder"]).index("by_schedule", ["schedule", "date"]),
 
   /** A website someone signed in to for their visitors: its cookies and storage, sealed. Only that person's tests in that team use it. */
   signIns: defineTable({ team: v.id("teams"), user: v.id("users"), host: v.string(), sealed: v.string(), savedAt: v.number() })
@@ -172,6 +197,37 @@ export default defineSchema({
   visitorSets: defineTable({
     team: v.id("teams"), setId: v.string(), name: v.string(), people: v.string(), count: v.number(), updatedAt: v.number(), deletedAt: v.optional(v.number()),
   }).index("by_team", ["team", "updatedAt"]).index("by_team_set", ["team", "setId"]),
+
+  /** One client or project: its tests, and who gets the reports by email. */
+  folders: defineTable({
+    team: v.id("teams"), name: v.string(), /** Email the report of every scheduled test. */ send: v.boolean(), /** Whose address replies go to. */ by: v.id("users"), createdAt: v.number(),
+  }).index("by_team", ["team"]),
+  clients: defineTable({ folder: v.id("folders"), team: v.id("teams"), email: v.string(), /** In the link that stops the emails. */ token: v.string(), stopped: v.optional(v.boolean()) })
+    .index("by_folder", ["folder"]).index("by_token", ["token"]).index("by_team", ["team"]),
+
+  /** A test that starts by itself. */
+  schedules: defineTable({
+    team: v.id("teams"), by: v.id("users"), host: v.string(), url: v.string(), folder: v.optional(v.id("folders")), kind: runKind,
+    /** The engine's setup: JSON text. */
+    setup: v.string(), visitors: v.number(), limit: v.number(), every, on: v.boolean(), nextAt: v.number(),
+    /** Points the grade must fall before someone is told. */
+    drop: v.number(),
+    /** In the address a website's host calls after an update. */
+    hook: v.string(),
+    /** The words of the home page at the last look, and whether an update is waiting for its test. */
+    print: v.optional(v.string()), waiting: v.optional(v.boolean()),
+    lastAt: v.optional(v.number()), problem: v.optional(v.string()), createdAt: v.number(),
+  }).index("by_team", ["team"]).index("by_next", ["on", "nextAt"]).index("by_hook", ["hook"]).index("by_folder", ["folder"]),
+
+  /** What someone asked a visitor after the test, and the answer. */
+  questions: defineTable({ run: v.id("runs"), visit: v.string(), question: v.string(), answer: v.string(), by: v.optional(v.id("users")), at: v.number() }).index("by_run", ["run", "visit"]),
+  /** Texts written once for a report and kept, such as a translation. */
+  texts: defineTable({ run: v.id("runs"), key: v.string(), body: v.string(), at: v.number() }).index("by_run", ["run", "key"]),
+
+  /** Where a team's findings go. The secret is sealed and never leaves the backend. */
+  trackers: defineTable({ team: v.id("teams"), kind: trackerKind, label: v.string(), place: v.string(), sealed: v.string(), by: v.id("users"), createdAt: v.number() }).index("by_team", ["team"]),
+  fixes: defineTable({ run: v.id("runs"), finding: v.string(), tracker: v.id("trackers"), kind: trackerKind, /** Empty until the tracker has answered. */ name: v.string(), url: v.string(), by: v.optional(v.id("users")), at: v.number() })
+    .index("by_run", ["run", "finding"]),
 
   shares: defineTable({ team: v.id("teams"), run: v.id("runs"), token: v.string(), by: v.optional(v.id("users")), createdAt: v.number() })
     .index("by_token", ["token"]).index("by_run", ["run"]),
