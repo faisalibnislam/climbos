@@ -42,6 +42,8 @@ export type Setup = {
 export type Act = { comment: string; mood: Mood; issue: string; action: Action; target: string; x: number; y: number; text: string; count: number; /** The comment in the visitor’s own language. */ own_words?: string; leave_reason: Leave };
 export type Step = {
   index: number; url: string; pageTitle: string; act: Act; screenshot: string; point?: [number, number]; nothingHappened: boolean; stoppedAt?: string; loadSeconds?: number;
+  /** Where the page was when they acted: how far down, how tall it is and how much of it their window shows, in the page's own pixels. */
+  scrolled?: number; pageHeight?: number; windowHeight?: number;
 };
 export type Interview = {
   purpose: string; could_do: string[]; clarity: number; ease: number; trust: number; would_return: number; intent: Intent; task_outcome: TaskOutcome;
@@ -66,6 +68,8 @@ export type Run = {
   id: string; date: string; setup: Setup; status: RunStatus; failure?: string; site?: Site; audit?: Audit; visits: Visit[]; analysis?: Analysis; previousRun?: string;
   /** Dollars this test cost whoever pays for it: Anthropic's price on an own key, credit otherwise. */
   spent: number;
+  /** What played this test, so two tests can be told apart by more than their results. */
+  engine?: { version: number; prompts: string; models: Record<string, string> };
 };
 
 export const personas = shared.personas as Persona[];

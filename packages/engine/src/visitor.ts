@@ -168,7 +168,7 @@ export async function playVisit(start: Visit, t: VisitTools): Promise<Visit> {
       pending = id;
       const index = visit.steps.length, file = `${visit.id}-${String(index).padStart(2, "0")}.jpg`;
       await t.save(picture.jpeg, file);
-      const step: Step = { index, url: page.url, pageTitle: page.title, act, screenshot: file, nothingHappened: false };
+      const step: Step = { index, url: page.url, pageTitle: page.title, act, screenshot: file, nothingHappened: false, ...(page.height > 0 ? { scrolled: page.y, pageHeight: page.height, windowHeight: page.view } : {}) };
       if (act.action === "leave") {
         visit.steps.push(step);
         visit.leaveReason = act.leave_reason === "not_leaving" ? "satisfied" : act.leave_reason;

@@ -9,6 +9,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "stack": "node --env-file=.env.local --import tsx test/stack.ts",
+    "bench": "node --env-file=.env.bench --import tsx bench/bench.ts",
     "everything": "node --import tsx test/everything.ts"
   },
   "dependencies": {

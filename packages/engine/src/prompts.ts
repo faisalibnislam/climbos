@@ -44,3 +44,13 @@ export const over = (reason: string) =>
   `${reason} The visit is over. Now use the interview tool once and answer as the same person, from what they actually saw. The middle of each scale is a normal answer.`;
 
 export const study = text.study;
+
+/** Goes up when the engine changes in a way that can change results. 1 is WebGrade's own. */
+export const ENGINE_VERSION = 2;
+/** A short name for the exact words visitors and the report are given. It changes when any of them do. */
+export function promptsMark(): string {
+  const everyone = text.personas[0] as unknown as Persona, words = JSON.stringify([text.study, text.act, text.interview, person(everyone, "desktop"), thinking(everyone), opening({ mode: "blind" } as Setup, ""), over("")]);
+  let a = 0xdeadbeef, b = 0x41c6ce57;
+  for (let n = 0; n < words.length; n++) { const c = words.charCodeAt(n); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); }
+  return (a >>> 0).toString(16).padStart(8, "0") + (b >>> 0).toString(16).padStart(8, "0");
+}

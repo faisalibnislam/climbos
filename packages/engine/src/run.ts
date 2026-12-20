@@ -1,6 +1,7 @@
 // Carries out one test: checks the site, sends the visitors, then writes the report.
 import { Analyst } from "./analyst.ts";
 import { type Brain, ClaudeError, dollars, type Reply, type Request } from "./claude.ts";
+import { ENGINE_VERSION, promptsMark } from "./prompts.ts";
 import { completed, isComplete, type Analysis, type Audit, type Run, type Visit } from "./types.ts";
 import { playVisit, type Browsers } from "./visitor.ts";
 
@@ -74,6 +75,7 @@ export class RunEngine {
     const { run } = this;
     try {
       run.status = "running";
+      run.engine = { version: ENGINE_VERSION, prompts: promptsMark(), models: { visitors: run.setup.visitorModel, report: run.setup.reportModel, prepare: run.setup.prepareModel ?? run.setup.reportModel } };
       if (!this.ending) await this.visit();
       await this.report();
       run.status = "finished";
