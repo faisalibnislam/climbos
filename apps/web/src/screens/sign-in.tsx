@@ -73,7 +73,7 @@ export function SignIn({ next, isNew, start }: { next: string; isNew: boolean; s
   return (
     <div className="flex h-full flex-col overflow-y-auto">
       {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
-      <a href="/" className="self-start p-6"><Logo size={22} /></a>
+      <a href="/" className="self-start p-6 in-data-mac:pt-11"><Logo size={22} /></a>
       <main className="mx-auto mb-auto mt-[6vh] w-full max-w-[400px] px-5 pb-12">
         <form className="flex flex-col gap-5 rounded-panel border border-line-2 bg-surface p-7 shadow-sm" onSubmit={(e) => { e.preventDefault(); submit(); }}>
           <div><h1 className="text-page-title">{words[step][0]}</h1><p className="mt-1 break-words text-fg-2">{words[step][1]}</p></div>

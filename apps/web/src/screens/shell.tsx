@@ -133,12 +133,11 @@ function Invites() {
   return <div className="flex flex-wrap items-center gap-3 border-b border-line-2 bg-lime-soft px-gutter py-2.5"><p className="min-w-0 flex-1">{error ?? <>You’re invited to <b className="font-semibold">{i.team}</b> as {i.role === "admin" ? "an admin" : "a member"}.</>}</p><Button size="small" disabled={busy} onClick={() => void answer(false)}>Decline</Button><Button size="small" kind="primary" disabled={busy} onClick={() => void answer(true)}>Join</Button></div>;
 }
 
-/** What only the Mac app needs: its menus, and room for its window buttons. */
+/** What only the Mac app needs: its menus. */
 function MacApp() {
   const { team } = useApp(), router = useRouter(), { sets } = useSets(), now = useRef({ team, sets });
   useEffect(() => { now.current = { team, sets }; }, [team, sets]);
   useEffect(() => {
-    document.documentElement.dataset.mac = "";
     (window as unknown as { climbOS: object }).climbOS = { startForChat: async (app: string, args: object) => { const r = await startForChat(now.current.team, now.current.sets, app, args); if ("uuid" in r) { refresh("runs.list"); router.push(`/app/tests/${r.uuid}`); } return r; }, open: (path: string) => router.push(path) };
     return onCommand((c) => {
       const press = document.querySelector<HTMLButtonElement>(`[data-command="${c}"]`);

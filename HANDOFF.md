@@ -100,12 +100,18 @@ climbOS belongs to Space Cherries LLC, not to Macloving or Airly Studio.
 
 ### Only for climbOS admins
 
-An admin is anyone whose address is in `STAFF_EMAILS`. Admin asks for a fresh authenticator code before it changes anything.
+An admin is anyone whose address is in `STAFF_EMAILS` on the production Convex deployment. Admin asks for a fresh authenticator code before it changes anything. It has two tabs.
 
-- All teams and people: search, suspend, reset someone's authenticator app.
-- Give credit or take it back, with a reason.
-- Allow one person or one team their own Anthropic key and their own choice of models. Nobody else can see models or model prices.
-- Choose the model for each job, for everyone: writing people, preparing a test, playing visitors, writing the report. It shows what each choice costs per test and lists every model with its price.
+**Teams and people**
+- Search, suspend, reset someone's authenticator app, give credit or take it back with a reason.
+- Choose who pays, for a team or a person: credit, or climbOS. A team's own key comes first, then climbOS, then credit.
+- Extras, off at first: an own Anthropic key with a choice of models, and Send the fix.
+
+**Claude and cost**
+- One Anthropic key plays every test. It is checked with Anthropic, kept encrypted and shown only by its last characters.
+- A monthly limit, $100 at first, counted in UTC. At the limit new tests are refused and running ones pause.
+- A model for each of eight jobs: create visitors, read the website, reasons to visit, play the visitors, write the report, check the findings, answer as a visitor, translate. Three presets set all of them: Lowest cost, Balanced and Recommended.
+- What each job cost in the last 30 days, and an estimate per test. Admins see the real Anthropic cost on every test; everyone else sees credit.
 
 ## Who can do what in a team
 
@@ -179,30 +185,33 @@ There is one engine, in TypeScript. Prompts, people and prices are in `packages/
 
 ## Current state
 
-- All of this is on the local branch `cloud`. Nothing is pushed, and no cloud part is deployed. climbos.app still shows the old site.
-- The only thing live is the avatar bucket, uploaded on 2026-12-20.
-- The Mac app 1.6.0 (build 25) is not published. The update feed still serves 1.5.14. Publishing waits until sign-in works on climbos.app, because the app is empty without it.
-- The practice bench is ready but hasn't run: it needs an Anthropic key. Until then nobody knows how many real problems the engine finds.
-- Email verification is built and tested against stand-ins for Reacher and MillionVerifier. It has never asked a real mail server. MillionVerifier's documentation names only one of its result words for certain, so an unfamiliar word counts as Unknown. Check that with a real key before opening it.
-- Not tried yet: a test on the real Claude, buying credit through Polar, a webhook to a real server, the server's firewall and Docker image, the update from 1.5.14 to 1.6.0, and the MCP servers inside Claude Desktop and ChatGPT.
+- climbos.app is live since 2026-12-20, invite only. People join with an invitation, then use a password and an authenticator app. A forgotten password is reset by email. Only climbOS admins make teams. Prices are shown, but nothing can be bought.
+- Where it runs: the website on Vercel (project `climbos`, deployed by every push to `main`), the backend on Convex (project `climbos-cloud`, deployment `dynamic-jellyfish-88`), the test server on Fly (`climbos-runner`, one machine in `iad`).
+- Production secrets are in `.env.production.local` in `apps/cloud` and `apps/runner`, ignored by git. Keep a copy of `SEAL_KEY` somewhere safe: without it nobody can sign in again.
+- Email checks are off in production (`EMAIL_CHECKS`), paused by the owner.
+- The Convex project `climbos` holds an older product's data. Nothing here uses it.
+- Not tried yet: a test on the real Claude, emails from production, a webhook to a real server, the update from 1.5.14 to 1.6.0, and the MCP servers inside Claude Desktop and ChatGPT.
+
+Deploy the backend with `npx convex deploy` (set `CONVEX_DEPLOYMENT=prod:dynamic-jellyfish-88`), the test server with `fly deploy -c apps/runner/fly.toml --ha=false` from the repository root, and the website by pushing `main`. Backend first when both change.
 
 ## Next steps
 
-Only the owner can do 1 to 6.
+Only the owner can do 1 to 5.
 
-1. Put an Anthropic key in `apps/runner/.env.bench` for the bench. The owner approved up to $100.
-2. Open a Polar organization for Space Cherries LLC. Ask Polar first whether AI credit and simulated visitors are allowed: its rules restrict some AI products and forbid "balances for customers".
-3. Make an Anthropic key for production with a monthly limit.
-4. Approve the monthly cost of Convex, Fly, Vercel and Resend. Then everything can be deployed and tried with the real Claude.
-5. Have the terms and privacy texts reviewed.
-6. For email verification: a server that may use port 25, probably with a SOCKS5 proxy, and a MillionVerifier account. Read its terms first: they must allow use inside a paid product. Steps in [apps/checker/README.md](apps/checker/README.md).
-7. Publish Mac 1.6.0 with the owner's OK: `apps/mac/Scripts/release.sh --publish`, merge into `main`, tag `mac-v1.6.0`, push. Pushing `main` also puts the new website live, so the cloud must be up first.
-8. Remove the old folders, if the owner agrees, and the empty Convex projects `hallowed-walrus-849` and `polite-cobra-661`.
+1. Make a Resend key that may only send from climbos.app, and save it as `RESEND_API_KEY` in the Convex project `climbos-cloud`. No email goes out without it, so nobody can sign in for the first time.
+2. Sign in at climbos.app with the admin address, then save the Anthropic key in Admin, Claude and cost.
+3. Put an Anthropic key in `apps/runner/.env.bench` for the practice bench. The owner approved up to $100.
+4. Have the terms and privacy texts reviewed.
+5. Before selling credit: a Polar organization for Space Cherries LLC. Ask Polar first whether AI credit and simulated visitors are allowed.
+6. Plans waiting for the owner: [docs/PLATFORM-PLAN.md](docs/PLATFORM-PLAN.md) (CRM, marketing and automation) and [docs/LOCAL-AI-PLAN.md](docs/LOCAL-AI-PLAN.md) (models on the Mac).
+7. Email verification needs a server that may use port 25 and a MillionVerifier account. Steps in [apps/checker/README.md](apps/checker/README.md).
+8. Remove the old settings from the Vercel project, the old folders and the empty Convex projects, if the owner agrees.
 9. Settle the license: the repository says AGPL-3.0, the apps say "All rights reserved".
 10. Renew both Developer ID certificates before 2027-02-01.
 
 ## Change log
 
+- 2026-12-20: climbos.app went live with the new product, invite only. One Claude key with a monthly limit, a choice of who pays, and a model for each of eight jobs. The server's firewall was fixed on its first real run: it had blocked IPv6 neighbour discovery.
 - 2026-12-20: Email verification, the second tool, with the dropdown that switches tools. It's in the app, the API, the chat apps, the docs and the privacy policy.
 - 2026-12-20: The Mac app became a small WebKit shell around the web app. The native screens and the Swift engine are gone, about 10,500 lines. Tests on a Mac use the cloud's runner, packed into the app.
 - 2026-12-20: Page maps, checked findings, ungraded measurements, a second fifty people, trial conditions, the Problems page with retests, and the practice bench.
