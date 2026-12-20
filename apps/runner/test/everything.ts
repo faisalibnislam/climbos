@@ -88,7 +88,7 @@ await step("shares the report; a stranger on a phone reads it with its pictures"
 });
 await step("turns the link off", async () => { await owner.getByRole("switch", { name: "Share with a link" }).click(); await wait(1500); must((await reader.goto(link))!.status() === 404, "the link still opens"); await button(owner, "Done").click(); });
 await step("signs in to a website in the cloud window and sends visitors there", async () => {
-  await owner.goto(`${base}/app`); await field(owner, "Website").fill(`http://${practice}/login`); await owner.getByRole("switch", { name: "Visit while signed in" }).click();
+  await owner.goto(`${base}/app`, { waitUntil: "networkidle" }); await field(owner, "Website").fill(`http://${practice}/login`); await owner.getByRole("switch", { name: "Visit while signed in" }).click();
   must(await button(owner, "Start test").isDisabled(), "a signed-in test can start without a sign-in"); await button(owner, "Sign in…").click();
   const glass = owner.getByRole("textbox", { name: /Click and type here/ }); await glass.waitFor({ timeout: 40_000 });
   const tap = async (x: number, y: number) => { const b = (await glass.boundingBox())!; await owner.mouse.click(b.x + (x * b.width) / 1120, b.y + (y * b.height) / 700); };

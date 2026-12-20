@@ -62,7 +62,7 @@ The report exists once, in TypeScript. `pnpm --filter @climbos/engine run bundle
 
 ## Sync
 
-The team is the unit. Runs, visitor sets, branding and test defaults belong to a team; the appearance setting stays on the device. A run has one writer, the device or runner playing it. Everything else is last write wins by server time, and deletes are markers. The Mac keeps a local copy and works through a change feed (`/v1/sync?since=`). Screenshots upload once and download when needed.
+The team is the unit. Runs, visitor sets, branding and test defaults belong to a team; the appearance setting stays on the device. A run has one writer, the device or runner playing it. Everything else is last write wins by server time, and deletes are markers. The Mac keeps a local copy and works through a change feed (`runs.changes`). Screenshots upload once and download when needed.
 
 ## Public API
 
@@ -70,13 +70,12 @@ Base `https://climbos.app/api/v1`, `Authorization: Bearer cos_live_…`, per tea
 
 | Route | Does |
 |---|---|
-| `POST /runs` | Starts a test. Takes `Idempotency-Key`. |
-| `GET /runs`, `GET /runs/{id}` | Status and results |
-| `POST /runs/{id}/stop` | Stops it |
-| `GET /runs/{id}/report?format=json\|html\|pdf` | The report, in the team's branding |
-| `POST /runs/{id}/share` | A link, on the team's domain when it has one |
-| `GET /visitor-sets` | Visitor sets |
-| `GET /balance` | Credit left |
+| `POST /tests` | Starts a test. Takes `Idempotency-Key`. |
+| `GET /tests`, `GET /tests/{id}`, `DELETE /tests/{id}` | Status and results, or deletes one |
+| `POST /tests/{id}/pause`, `resume`, `finish`, `cancel` | Controls it |
+| `GET /tests/{id}/report?format=html\|pdf` | The report, in the team's branding |
+| `POST` or `DELETE /tests/{id}/share` | A link, on the team's domain when it has one |
+| `GET /visitor-sets`, `/credit`, `/branding` | Visitor sets, credit left, branding |
 
 Webhooks: `run.finished`, `run.paused`, `run.failed`. The remote MCP server at `/api/mcp` offers the same actions and signs in with OAuth (PKCE) or an API key.
 

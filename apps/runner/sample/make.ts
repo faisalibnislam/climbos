@@ -51,15 +51,18 @@ await engine.close(); await proxy.close(); web.close();
 if (done.status !== "finished") throw new Error(done.failure ?? done.status);
 
 const final = JSON.parse(JSON.stringify(done).replaceAll(web.base, ADDRESS)) as Run, folder = new URL("sample/", out);
+// Before the old sample goes, so that a missing picture leaves it alone.
+const faces = new Map<string, Buffer>();
+for (const p of final.setup.personas) {
+  const r = await fetch(faceUrl(p.face!));
+  if (!r.ok) throw new Error(`No picture ${p.face}`);
+  faces.set(p.face!, Buffer.from(await r.arrayBuffer()));
+}
 await rm(folder, { recursive: true, force: true }); await mkdir(folder, { recursive: true });
 const used = new Set<string>(), web_ = (name: string) => name.replace(/\.jpg$/, "").replace(/\W/g, "-");
 const note = "<main style='padding-bottom:0;font-size:13px;line-height:1.5;color:var(--muted)'><a href='/' style='color:inherit'>climbOS</a> example report. Larkmoor Tea is an invented shop. climbOS opened it in a real browser and measured it, but we scripted the six visitors and wrote the findings ourselves. <a href='/sign-in?new=1' style='color:inherit'>Test your own website</a></main>";
 // Small copies of the visitors' pictures, kept beside the others so the page needs no other address.
-for (const p of final.setup.personas) {
-  const r = await fetch(faceUrl(p.face!));
-  if (!r.ok) throw new Error(`No picture ${p.face}`);
-  await writeFile(new URL(`sample/face-${p.face}.webp`, out), Buffer.from(await r.arrayBuffer()));
-}
+for (const [id, data] of faces) await writeFile(new URL(`sample/face-${id}.webp`, out), data);
 const html = reportHtml(final, { face: (id) => `/sample/face-${id}.webp`, picture: (name) => { if (!pictures.has(name)) return ""; used.add(name); return `/sample/${web_(name)}.webp`; } })
   .replace("img-src data:", "img-src 'self'").replace("<body>", `<body>${note}`).replace("The visitors are simulations played by Claude.", "In a real test, the visitors are simulations played by Claude.").replace("</title>", "</title><meta name=\"description\" content=\"A complete example of a climbOS report, on an invented tea shop.\">");
 for (const name of used) await writeFile(new URL(`${web_(name)}.webp`, folder), await sharp(pictures.get(name)!).webp({ quality: 78 }).toBuffer());
@@ -67,7 +70,7 @@ await writeFile(new URL("sample.html", out), html);
 // The same visits, for the player on the home page. Patience is worked out again, the way the engine counts it.
 const visits = final.visits.map((v) => {
   const patience = new Patience(v.persona), size = viewport(v.device), p = v.persona;
-  return { name: p.name, age: p.age, job: p.occupation, country: p.country, device: v.device, situation: v.situation, steps: v.steps.map((s) => {
+  return { name: p.name, age: p.age, job: p.occupation, country: p.country, face: `/sample/face-${p.face}.webp`, device: v.device, situation: v.situation, steps: v.steps.map((s) => {
     patience.spend(s.act.mood, s.nothingHappened, s.loadSeconds ?? 0);
     return { picture: `/sample/${web_(s.screenshot)}.webp`, did: describe(s.act), say: s.act.comment, mood: s.act.mood, dead: s.nothingHappened, stopped: s.stoppedAt ?? null, patience: Math.round(patience.left),
       at: s.point ? [Math.round((s.point[0] / size.width) * 1000) / 10, Math.round((s.point[1] / size.height) * 1000) / 10] : null };

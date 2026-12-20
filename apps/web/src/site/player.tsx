@@ -1,7 +1,7 @@
 "use client";
 // Plays the six visits of the example report. The pictures and the patience come from a real run of the engine: apps/runner/sample.
 import { useEffect, useRef, useState } from "react";
-import { cx, Icon, IconButton } from "@/ui/kit";
+import { cx, IconButton } from "@/ui/kit";
 import visits from "./visits.json";
 
 const PACE = 3600;
@@ -32,7 +32,7 @@ export function Player() {
       <div ref={tabs} role="tablist" aria-label="Visitors" className="flex gap-1 overflow-x-auto border-b border-line-2 bg-surface-2 p-2 lg:flex-col lg:border-b-0 lg:border-r lg:p-3">
         {visits.map((v, n) => (
           <button key={v.name} role="tab" aria-selected={n === who} onClick={() => use(() => { setWho(n); setAt(0); })} className={cx("flex shrink-0 items-center gap-2.5 rounded-control px-3 py-2 text-left", n === who ? "bg-surface shadow-sm" : "hover:bg-hover")}>
-            <Icon name={v.device === "phone" ? "mobile" : "laptop"} size={13} className="text-fg-3" />
+            <img src={v.face} alt="" width={36} height={36} className="size-9 shrink-0 rounded-full bg-lime-soft object-cover" />
             <span><span className="block text-ui font-medium">{v.name}</span><span className="block text-meta text-fg-2">{v.age}, {v.job}</span></span>
           </button>
         ))}

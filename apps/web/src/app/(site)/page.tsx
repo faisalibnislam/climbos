@@ -1,6 +1,6 @@
 /* eslint-disable @next/next/no-img-element */
 import { DOLLAR, PACKS, charge } from "@climbos/cloud/money";
-import { estimate, personas, title, type ModelUse } from "@climbos/engine";
+import { estimate, faceOf, faceUrl, personas, title, type ModelUse } from "@climbos/engine";
 import Link from "next/link";
 import { cloud } from "@/server/cloud";
 import { ButtonLink } from "@/ui/kit";
@@ -48,7 +48,7 @@ export default async function Home() {
           <h2 className={`${big} max-w-[20ch]`}>Fifty people are ready to visit</h2>
           <p className={`${lede} mt-5 max-w-[42rem]`}>They differ in patience, attention, English, how well they handle technology and what they can see. Pick from them, or describe your own customers in a sentence and climbOS writes the people.</p>
           <p className="mt-10 font-display text-[19px] leading-[31px] sm:text-[22px] sm:leading-[36px]">
-            {personas.map((p, n) => <span key={p.id}><span>{p.name}</span><span className="text-fg-3">, {p.age}, {p.occupation}{p.need !== "none" && <em className="text-sage">, {title("need", p.need).toLowerCase()}</em>}</span>{n < personas.length - 1 && <span className="text-fg-3"> / </span>}</span>)}
+            {personas.map((p, n) => <span key={p.id}><span className="whitespace-nowrap"><img src={faceUrl(faceOf(p))} alt="" width={28} height={28} loading="lazy" className="mr-1.5 inline-block size-7 rounded-full bg-lime-soft object-cover align-[-7px]" />{p.name}</span><span className="text-fg-3">, {p.age}, {p.occupation}{p.need !== "none" && <em className="text-sage">, {title("need", p.need).toLowerCase()}</em>}</span>{n < personas.length - 1 && <span className="text-fg-3"> / </span>}</span>)}
           </p>
         </div>
       </section>

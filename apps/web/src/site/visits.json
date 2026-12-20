@@ -4,6 +4,7 @@
   "age": 22,
   "job": "university student",
   "country": "United States",
+  "face": "/sample/face-08250.webp",
   "device": "phone",
   "situation": "Your flatmate’s birthday is on Saturday and they drink tea all day. You have about $20 and found this site in a search.",
   "steps": [
@@ -76,6 +77,7 @@
   "age": 63,
   "job": "retired bus driver",
   "country": "United Kingdom",
+  "face": "/sample/face-05303.webp",
   "device": "desktop",
   "situation": "Your daughter sends you tea every month and you’d like to set it up yourself. She told you about this shop.",
   "steps": [
@@ -119,6 +121,7 @@
   "age": 34,
   "job": "software engineer",
   "country": "India",
+  "face": "/sample/face-05917.webp",
   "device": "desktop",
   "situation": "You drink green tea at work and your usual brand has gone up in price. A colleague shared this link.",
   "steps": [
@@ -204,6 +207,7 @@
   "age": 45,
   "job": "restaurant owner",
   "country": "Mexico",
+  "face": "/sample/face-03128.webp",
   "device": "phone",
   "situation": "You want a better black tea to serve at breakfast in your restaurant. You’re looking between orders.",
   "steps": [
@@ -237,6 +241,7 @@
   "age": 58,
   "job": "school principal",
   "country": "Norway",
+  "face": "/sample/face-06486.webp",
   "device": "desktop",
   "situation": "You need a thank-you present for a colleague who is retiring, and you would rather buy from a small company.",
   "steps": [
@@ -332,6 +337,7 @@
   "age": 29,
   "job": "delivery rider",
   "country": "Ghana",
+  "face": "/sample/face-08437.webp",
   "device": "phone",
   "situation": "Your sister wants to drink less coffee and asked you to find her something. You pay for data by the day.",
   "steps": [
