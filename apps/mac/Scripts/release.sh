@@ -45,17 +45,26 @@ xcodebuild archive -project climbOS.xcodeproj -scheme climbOS -destination 'gene
 xcodebuild -exportArchive -archivePath "$TMP/climbOS.xcarchive" -exportPath "$TMP/export" -exportOptionsPlist Config/ExportOptions.plist $KEY >> "$OUT/build.log" 2>&1 \
     || { tail -20 "$OUT/build.log"; fail "The export failed."; }
 APP="$TMP/export/climbOS.app"
+DEVELOPER="Developer ID Application: Abu Mohammad Faisal (7K32QQ2FX8)"
+
+step "Signing the test helper"
+# The export leaves the helper's own code with the development signature. The app is sealed again after it.
+Scripts/sign-player.sh "$APP/Contents/Resources/player" "$DEVELOPER" --timestamp
+codesign --force --sign "$DEVELOPER" --options runtime --timestamp --preserve-metadata=identifier,entitlements "$APP"
 
 step "Checking the app"
 codesign --verify --deep --strict "$APP"
 # Captured first: "grep -q" on a pipe ends codesign early, and pipefail then reports a failure.
-signature=$(codesign -dvv "$APP" 2>&1); [[ "$signature" == *"Developer ID Application: Abu Mohammad Faisal (7K32QQ2FX8)"* ]] || fail "The app isn't signed with Developer ID."
-entitlements=$(codesign -d --entitlements - --xml "$APP" 2>/dev/null)
-[[ "$entitlements" != *get-task-allow* ]] || fail "The app can be debugged (get-task-allow)."
-[[ "$entitlements" == *app-sandbox* ]] || fail "The app isn't sandboxed."
 find "$APP" -type f -print0 | while IFS= read -r -d '' f; do
-    kind=$(file -b "$f"); [[ "$kind" != *Mach-O* || $(lipo -archs "$f") == arm64* && $(lipo -archs "$f") != *x86_64* ]] || fail "$f contains Intel code."
+    kind=$(file -b "$f"); [[ "$kind" == *Mach-O* ]] || continue
+    archs=$(lipo -archs "$f"); [[ "$archs" == arm64* && "$archs" != *x86_64* ]] || fail "$f contains Intel code."
+    signature=$(codesign -dvv "$f" 2>&1); [[ "$signature" == *"$DEVELOPER"* ]] || fail "$f isn't signed with Developer ID."
+    [[ "$signature" == *"Timestamp="* ]] || fail "$f has no signing timestamp."
+    entitlements=$(codesign -d --entitlements - --xml "$f" 2>/dev/null || true); [[ "$entitlements" != *get-task-allow* ]] || fail "$f can be debugged (get-task-allow)."
 done
+player="$APP/Contents/Resources/player"
+works=$(env -i HOME="$HOME" TMPDIR="$TMPDIR" PATH=/usr/bin:/bin CLIMBOS_HELPER=1 PLAYWRIGHT_BROWSERS_PATH="$player/browsers" "$player/node" "$player/helper.mjs" --check) || fail "The test helper doesn't work."
+print "Test helper: $works"
 
 step "Notarizing the app"
 ditto -c -k --keepParent "$APP" "$TMP/app.zip"
@@ -68,7 +77,7 @@ tiffutil -cathidpicheck dmg/background.png "dmg/background@2x.png" -out "$TMP/ba
 rm -f "$DMG"
 PYTHONPATH="$PWD/vendor/dmgbuild" PYTHONDONTWRITEBYTECODE=1 python3 -s -m dmgbuild -s dmg/settings.py -D app="$APP" -D background="$TMP/background.tiff" \
     -D icon="$APP/Contents/Resources/AppIcon.icns" climbOS "$DMG" > /dev/null
-codesign --sign "Developer ID Application: Abu Mohammad Faisal (7K32QQ2FX8)" --timestamp "$DMG"
+codesign --sign "$DEVELOPER" --timestamp "$DMG"
 xcrun notarytool submit "$DMG" --keychain-profile airly-notary --wait | tee "$TMP/notary.txt" | tail -2
 grep -q "status: Accepted" "$TMP/notary.txt" || fail "Apple rejected the disk image."
 xcrun stapler staple -q "$DMG"

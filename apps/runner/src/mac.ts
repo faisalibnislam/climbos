@@ -129,6 +129,7 @@ async function main() {
     return;
   }
   const helper = new Helper((s) => { process.stdout.write(`${JSON.stringify(s)}\n`); });
+  process.stdout.on("error", () => {}); // nobody listens after the app crashed, and the test must still be given back
   let on = true;
   const stop = async () => { if (!on) return; on = false; setTimeout(() => process.exit(1), 10_000).unref(); await helper.stop().catch(() => {}); process.exit(0); };
   process.on("SIGTERM", () => void stop());

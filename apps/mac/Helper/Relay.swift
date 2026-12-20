@@ -1,12 +1,22 @@
 import AppKit
-import ClimbOSKit
+import Foundation
 
 /// Speaks MCP with a chat app over standard input and output, and hands each call to climbOS, opening it when a test starts.
 @main
 struct Relay {
+    /// The climbOS this helper came with.
+    private static let app: URL = {
+        var app = (Bundle.main.executableURL ?? URL(filePath: CommandLine.arguments[0])).resolvingSymlinksInPath()
+        for _ in 0..<3 { app.deleteLastPathComponent() }
+        return app
+    }()
+
     static func main() {
         let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.0"
-        let server = MCPServer(version: version, call: call)
+        guard let data = try? Data(contentsOf: app.appending(path: "Contents/Resources/player/mcp.json")), let guide = try? JSONDecoder().decode(JSONValue.self, from: data) else {
+            FileHandle.standardError.write(Data("climbOS isn’t installed correctly. Download it again.\n".utf8)); exit(1)
+        }
+        let server = MCPServer(version: version, guide: guide, call: call)
         let output = DispatchQueue(label: "output")
         Thread.detachNewThread {
             while let line = readLine(strippingNewline: true) {
@@ -22,7 +32,7 @@ struct Relay {
     }
 
     @Sendable private static func call(_ app: String, _ tool: String, _ arguments: JSONValue) async -> JSONValue {
-        guard let path = LocalSocket.path else { return MCPServer.result("climbOS isn’t installed correctly: its shared folder is missing.", isError: true) }
+        let path = LocalSocket.path
         do {
             let request = try JSONEncoder().encode(["app": .string(app), "tool": .string(tool), "arguments": arguments] as JSONValue)
             if tool == "start_test" { try await openClimbOS(path) }
@@ -36,9 +46,6 @@ struct Relay {
     private static func openClimbOS(_ path: String) async throws {
         let ping = try JSONEncoder().encode(["tool": "ping"] as JSONValue)
         if (try? await LocalSocket.ask(path, ping)) != nil { return }
-        var app = URL(filePath: CommandLine.arguments[0]).resolvingSymlinksInPath()
-        if let exact = Bundle.main.executableURL { app = exact.resolvingSymlinksInPath() }
-        for _ in 0..<3 { app.deleteLastPathComponent() }
         let how = NSWorkspace.OpenConfiguration()
         how.activates = false
         how.addsToRecentItems = false

@@ -15,7 +15,7 @@ export const metadata: Metadata = {
 };
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" data-theme="light" className={`${reckless.variable} scroll-smooth`}>
+    <html suppressHydrationWarning lang="en" data-theme="light" className={`${reckless.variable} scroll-smooth`}>
       <body className="flex min-h-dvh flex-col bg-surface!">
         <a href="#main" className="sr-only z-50 rounded-control bg-lime px-3 py-2 text-ui font-medium text-lime-ink focus:not-sr-only focus:fixed focus:left-3 focus:top-3">Skip to the page</a>
         <Header /><main id="main" className="flex-1">{children}</main><Footer />

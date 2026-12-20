@@ -1,0 +1,124 @@
+import Foundation
+
+/// Runs the helper that plays tests on this Mac: the same runner as in the cloud, with its own browser. It only runs while a test does.
+@MainActor final class Player {
+    struct Test { let uuid: String, host: String, isChat: Bool }
+    private(set) var test: Test?
+    var ended: (Test, String) -> Void = { _, _ in }
+
+    private var helper: Helper?
+    private var starting: CheckedContinuation<Void, any Error>?
+    private var asked: [Int: CheckedContinuation<JSONValue, Never>] = [:]
+    private var count = 0
+    private var awake: (any NSObjectProtocol)?
+    private var goodbye: Task<Void, Never>?
+    private let folder: URL
+
+    init(folder: URL = Bundle.main.resourceURL!.appending(path: "player")) { self.folder = folder }
+
+    /// Returns once the test has started. After that, the website shows how it goes.
+    func play(server: URL, gateway: URL, test play: JSONValue, signIn: String?) async throws {
+        guard starting == nil else { throw Problem("This Mac is busy with another test. Wait for it to finish.") }
+        var message: [String: JSONValue] = ["do": "play", "server": .string(Self.origin(server)), "gateway": .string(Self.origin(gateway)), "test": play]
+        if let signIn { message["signIn"] = .string(signIn) }
+        let body = play["body"]?.string.flatMap { try? JSONDecoder().decode(JSONValue.self, from: Data($0.utf8)) }
+        isChat = body?["setup"]?["visitorModel"]?.string?.hasPrefix("chat/") == true
+        try await withCheckedThrowingContinuation { c in
+            starting = c
+            do { try tell(.object(message)) } catch { starting = nil; c.resume(throwing: error) }
+        }
+    }
+    private var isChat = false
+    private static func origin(_ url: URL) -> String { "\(url.scheme!)://\(url.host()!)" + (url.port.map { ":\($0)" } ?? "") }
+
+    func chat(_ tool: String, _ arguments: JSONValue) async -> JSONValue {
+        guard let helper, helper.isRunning else { return MCPServer.result("No test is running. Call start_test.", isError: true) }
+        count += 1
+        let id = count
+        return await withCheckedContinuation { c in
+            asked[id] = c
+            helper.send(["do": "chat", "id": .int(id), "tool": .string(tool), "arguments": arguments])
+        }
+    }
+
+    /// Gives the test back to the website, so it can go on later.
+    func stop() async {
+        guard let helper else { return }
+        helper.finish()
+        for _ in 0..<100 where helper.isRunning { try? await Task.sleep(for: .milliseconds(100)) }
+        helper.kill()
+    }
+
+    private func tell(_ message: JSONValue) throws {
+        goodbye?.cancel()
+        if helper?.isRunning != true {
+            helper = try Helper(folder: folder, heard: { [weak self] line in Task { @MainActor in self?.heard(line) } }, gone: { [weak self] h in Task { @MainActor in self?.gone(h) } })
+        }
+        helper!.send(message)
+    }
+    private func heard(_ line: Data) {
+        guard let m = try? JSONDecoder().decode(JSONValue.self, from: line), let event = m["event"]?.string else { return }
+        switch event {
+        case "started":
+            test = Test(uuid: m["uuid"]?.string ?? "", host: m["host"]?.string ?? "", isChat: isChat)
+            awake = ProcessInfo.processInfo.beginActivity(options: [.idleSystemSleepDisabled, .automaticTerminationDisabled], reason: "Testing \(test!.host)")
+            starting?.resume(); starting = nil
+        case "refused": starting?.resume(throwing: Problem(m["message"]?.string ?? "The test couldn’t start.")); starting = nil
+        case "answer": if let id = m["id"]?.int { asked.removeValue(forKey: id)?.resume(returning: m["result"] ?? .null) }
+        case "ended":
+            let was = test
+            over()
+            if let was { ended(was, m["status"]?.string ?? "") }
+            // A chat app still has to fetch the result.
+            let helper = helper, wait = was?.isChat == true ? 600 : 0
+            goodbye = Task { try? await Task.sleep(for: .seconds(wait)); if !Task.isCancelled { helper?.finish() } }
+        default: break
+        }
+    }
+    private func over() { test = nil; if let awake { ProcessInfo.processInfo.endActivity(awake) }; awake = nil }
+    /// The helper quit. If it crashed during a test, the website notices that nobody plays it and offers to go on.
+    private func gone(_ h: Helper) {
+        guard h === helper else { return }
+        helper = nil
+        over()
+        starting?.resume(throwing: Problem("The test couldn’t start on this Mac. Open climbOS again, and if that doesn’t help, download it again.")); starting = nil
+        for c in asked.values { c.resume(returning: MCPServer.result("The test was interrupted in climbOS. Open climbOS to go on with it.", isError: true)) }
+        asked = [:]
+    }
+}
+
+/// The helper's process. It takes and gives one line of JSON at a time, and quits when its input closes.
+private final class Helper: @unchecked Sendable {
+    private let process = Process(), input = Pipe(), output = Pipe(), queue = DispatchQueue(label: "app.climbos.helper")
+    var isRunning: Bool { process.isRunning }
+
+    init(folder: URL, heard: @escaping @Sendable (Data) -> Void, gone: @escaping @Sendable (Helper) -> Void) throws {
+        process.executableURL = folder.appending(path: "node")
+        process.arguments = [folder.appending(path: "helper.mjs").path(percentEncoded: false)]
+        process.currentDirectoryURL = folder
+        process.environment = ["CLIMBOS_HELPER": "1", "PLAYWRIGHT_BROWSERS_PATH": folder.appending(path: "browsers").path(percentEncoded: false), "NODE_USE_SYSTEM_CA": "1",
+                               "HOME": NSHomeDirectory(), "TMPDIR": NSTemporaryDirectory(), "PATH": "/usr/bin:/bin:/usr/sbin:/sbin"]
+        process.standardInput = input
+        process.standardOutput = output
+        process.qualityOfService = .userInitiated
+        try process.run()
+        let reader = output.fileHandleForReading
+        Thread.detachNewThread { [self] in
+            var waiting = Data()
+            while true {
+                let part = reader.availableData
+                if part.isEmpty { break }
+                waiting.append(part)
+                while let end = waiting.firstIndex(of: 10) { heard(Data(waiting[..<end])); waiting = Data(waiting[(end + 1)...]) }
+            }
+            process.waitUntilExit()
+            gone(self)
+        }
+    }
+    func send(_ message: JSONValue) {
+        guard let data = try? JSONEncoder().encode(message) else { return }
+        queue.async { [self] in try? input.fileHandleForWriting.write(contentsOf: data + [10]) }
+    }
+    func finish() { queue.async { [self] in try? input.fileHandleForWriting.close() } }
+    func kill() { if process.isRunning { process.terminate() } }
+}

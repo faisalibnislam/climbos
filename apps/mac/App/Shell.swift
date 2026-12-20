@@ -1,0 +1,252 @@
+import AppKit
+import Observation
+import UserNotifications
+import WebKit
+
+/// The window's page and everything it may ask of this Mac. The interface itself is the web app.
+@MainActor @Observable
+final class Shell: NSObject {
+    enum State { case opening, ready, failed }
+    private(set) var state = State.opening
+    /// A report or a running test is on screen, so the Report menu has something to act on.
+    private(set) var showsTest = false
+
+    @ObservationIgnored let view: PageView
+    @ObservationIgnored let player = Player()
+    @ObservationIgnored private var session = Session()
+    @ObservationIgnored private var watchers: [NSKeyValueObservation] = []
+    @ObservationIgnored private var signIn: SignInWindow?
+    private static let home = Site.address.appending(path: "app")
+
+    override init() {
+        let c = WKWebViewConfiguration()
+        // Nothing of the session is written to disk except the sign-in, which Session keeps in the keychain.
+        c.websiteDataStore = .nonPersistent()
+        c.applicationNameForUserAgent = "climbOS-Mac/\(AboutView.version)"
+        c.preferences.isElementFullscreenEnabled = false
+        c.userContentController.addUserScript(WKUserScript(source: Self.setUp, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        view = PageView(frame: .zero, configuration: c)
+        super.init()
+        c.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "climbos")
+        c.userContentController.add(Drag(view: view), contentWorld: .defaultClient, name: "drag")
+        c.userContentController.addUserScript(WKUserScript(source: Self.drag, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .defaultClient))
+        view.navigationDelegate = self
+        view.uiDelegate = self
+        view.allowsBackForwardNavigationGestures = true
+        view.underPageBackgroundColor = Theme.shell
+        #if DEBUG
+        view.isInspectable = true
+        #endif
+        watchers = [view.observe(\.url) { [weak self] v, _ in MainActor.assumeIsolated { self?.showsTest = v.url?.path().hasPrefix("/app/tests/") == true } }]
+        player.ended = { [weak self] in self?.announce($0, status: $1) }
+    }
+
+    /// The web app leaves room for the window buttons.
+    private static let setUp = "document.documentElement.dataset.mac = ''"
+    /// The empty parts at the top of the page move the window, as a title bar would.
+    private static let drag = """
+        document.addEventListener('mousedown', e => {
+          if (e.button !== 0 || e.clientY > 52 || e.target.closest('a,button,input,select,textarea,label,[role],[tabindex],img')) return;
+          webkit.messageHandlers.drag.postMessage(e.detail);
+        }, true);
+        """
+
+    func open() {
+        Task {
+            await session.restore(to: view.configuration.websiteDataStore.httpCookieStore)
+            view.load(URLRequest(url: Self.home))
+        }
+    }
+    func retry() { state = .opening; view.load(URLRequest(url: view.url.flatMap { Site.place($0) == .here ? $0 : nil } ?? Self.home)) }
+    func reload() { if state == .failed { retry() } else { view.reload() } }
+
+    /// A menu item, carried out by the page.
+    func command(_ name: String) { view.evaluateJavaScript("window.dispatchEvent(new CustomEvent('climbos', { detail: '\(name)' }))") }
+    private func show(_ path: String) { view.callAsyncJavaScript("window.climbOS ? window.climbOS.open(path) : location.assign(path)", arguments: ["path": path], in: nil, in: .page) }
+
+    // MARK: Tests on this Mac
+
+    /// `play` and the sign-ins, as the page asks for them in apps/web/src/lib/mac.ts.
+    private func answer(_ name: String, _ a: JSONValue) async throws -> Any {
+        switch name {
+        case "play":
+            guard let gateway = a["gateway"]?.string.flatMap(URL.init(string:)), Site.isSafe(gateway), let test = a["test"] else { throw Problem("The test couldn’t be read.") }
+            let signIn = a["signInHost"]?.string.map { SignIns.read($0) ?? "" }
+            if signIn == "" { throw Problem("Sign in to the website on this Mac first.") }
+            askToNotify()
+            try await player.play(server: Site.address, gateway: gateway, test: test, signIn: signIn)
+            return NSNull()
+        case "signIn":
+            guard let url = a["url"]?.string.flatMap(URL.init(string:)), ["http", "https"].contains(url.scheme), let host = a["host"]?.string else { throw Problem("That isn’t a web address.") }
+            signIn?.close()
+            let window = SignInWindow(url: url, host: host)
+            signIn = window
+            defer { if signIn === window { signIn = nil } }
+            guard let saved = await window.run() else { return false }
+            guard SignIns.write(host, saved) else { throw Problem("The sign-in couldn’t be kept in the keychain.") }
+            return true
+        case "signIns": return SignIns.hosts
+        case "removeSignIn": SignIns.remove(a["host"]?.string ?? ""); return NSNull()
+        case "info": return ["version": AboutView.version, "chatHelper": Bundle.main.bundleURL.appending(path: "Contents/Helpers/climbos-mcp").path(percentEncoded: false)]
+        default: throw Problem("This version of climbOS for Mac can’t do that. Check for updates.")
+        }
+    }
+
+    // MARK: Chat apps
+
+    func listenForChatApps() {
+        do {
+            try LocalSocket.listen(LocalSocket.path) { [weak self] request in
+                let m = (try? JSONDecoder().decode(JSONValue.self, from: request)) ?? .null
+                let reply = await self?.chatCall(app: m["app"]?.string ?? "Chat app", tool: m["tool"]?.string ?? "", m["arguments"] ?? [:])
+                return (try? JSONEncoder().encode(reply ?? .null)) ?? Data()
+            }
+        } catch { NSLog("Chat apps can't connect: %@", error.localizedDescription) }
+    }
+    private func chatCall(app: String, tool: String, _ arguments: JSONValue) async -> JSONValue {
+        #if DEBUG
+        if !Site.isLive, let r = await debugCall(tool, arguments) { return r }
+        #endif
+        switch tool {
+        case "ping": return MCPServer.result("ready")
+        case "start_test":
+            if let test = player.test { return MCPServer.result(test.isChat ? "A test is already running. Call next to go on with it." : "climbOS is busy with another test. Wait for it to finish.", isError: true) }
+            do {
+                for _ in 0..<60 where state == .opening { try await Task.sleep(for: .milliseconds(250)) }
+                // Just after opening, the page may be there before its scripts are.
+                let js = """
+                    for (let i = 0; i < 60 && !window.climbOS && location.pathname.startsWith('/app'); i++) await new Promise(r => setTimeout(r, 250));
+                    return window.climbOS ? await window.climbOS.startForChat(app, args) : { problem: null }
+                    """
+                let r = try await view.callAsyncJavaScript(js, arguments: ["app": app, "args": arguments.any], in: nil, contentWorld: .page) as? [String: Any]
+                if r?["uuid"] is String { return await player.chat(tool, arguments) }
+                throw Problem(r?["problem"] as? String ?? "Sign in to climbOS first. Open climbOS on this Mac and sign in, then try again.")
+            } catch { return MCPServer.result(error.localizedDescription, isError: true) }
+        default: return await player.chat(tool, arguments)
+        }
+    }
+
+    #if DEBUG
+    /// Lets a script check a development build that uses a server on this Mac: Scripts/drive.py.
+    private func debugCall(_ tool: String, _ a: JSONValue) async -> JSONValue? {
+        switch tool {
+        case "debug.js":
+            do {
+                let r = try await view.callAsyncJavaScript(a["code"]?.string ?? "", arguments: [:], in: nil, contentWorld: .page)
+                return ["value": JSONValue(any: r ?? NSNull())]
+            } catch { return ["error": .string((error as NSError).userInfo["WKJavaScriptExceptionMessage"] as? String ?? error.localizedDescription)] }
+        case "debug.menu": command(a["name"]?.string ?? ""); return .null
+        case "debug.signInDone": signIn?.save(); return .null
+        case "debug.picture":
+            guard let image = try? await view.takeSnapshot(configuration: nil), let tiff = image.tiffRepresentation, let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) else { return ["error": "no picture"] }
+            try? png.write(to: URL(filePath: a["path"]?.string ?? ""))
+            return .null
+        default: return nil
+        }
+    }
+    #endif
+
+    // MARK: Notices
+
+    private func askToNotify() { UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in } }
+    private func announce(_ test: Player.Test, status: String) {
+        guard !NSApp.isActive, let text = ["finished": "The report is ready.", "failed": "The test didn’t finish.", "interrupted": "The test stopped before the report was written."][status] else { return }
+        let c = UNMutableNotificationContent()
+        c.title = test.host; c.body = text; c.sound = .default; c.userInfo = ["path": "/app/tests/\(test.uuid)"]
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: test.uuid, content: c, trigger: nil))
+    }
+}
+
+struct Problem: LocalizedError {
+    let errorDescription: String?
+    init(_ text: String) { errorDescription = text }
+}
+
+extension Shell: UNUserNotificationCenterDelegate {
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+        guard let path = response.notification.request.content.userInfo["path"] as? String else { return }
+        await show(path)
+    }
+}
+
+extension Shell: WKScriptMessageHandlerWithReply {
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) async -> (Any?, String?) {
+        let origin = message.frameInfo.securityOrigin, base = Site.address
+        guard message.frameInfo.isMainFrame, origin.protocol == base.scheme, origin.host == base.host(), origin.port == base.port ?? 0,
+              let body = message.body as? [String: Any], let name = body["name"] as? String else { return (nil, "Not allowed.") }
+        do { return (try await answer(name, JSONValue(any: body["args"] ?? [:])), nil) } catch { return (nil, error.localizedDescription) }
+    }
+}
+
+extension Shell: WKNavigationDelegate {
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
+        if action.shouldPerformDownload { return .download }
+        guard action.targetFrame?.isMainFrame != false, let url = action.request.url else { return .allow }
+        switch Site.place(url) {
+        case .here: return .allow
+        case .signIn: view.load(URLRequest(url: Site.address.appending(path: "sign-in")))
+        case .browser: NSWorkspace.shared.open(url)
+        case .nowhere: if url.scheme == "about" || url.scheme == "blob" { return .allow }
+        }
+        return .cancel
+    }
+    func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse) async -> WKNavigationResponsePolicy { response.canShowMIMEType ? .allow : .download }
+    func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) { download.delegate = self }
+    func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) { download.delegate = self }
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { state = .ready }
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: any Error) { failed(error) }
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: any Error) { failed(error) }
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { webView.reload() }
+    private func failed(_ error: any Error) {
+        let e = error as NSError
+        if e.domain == NSURLErrorDomain, e.code == NSURLErrorCancelled { return }
+        if e.domain == "WebKitErrorDomain", e.code == 102 { if state == .opening, view.url != nil { state = .ready }; return }  // opened in the browser, or became a download
+        state = .failed
+    }
+}
+
+extension Shell: WKUIDelegate {
+    func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+        if let url = action.request.url, ["http", "https", "mailto"].contains(url.scheme) { NSWorkspace.shared.open(url) }
+        return nil
+    }
+    func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters, initiatedByFrame frame: WKFrameInfo) async -> [URL]? {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = parameters.allowsMultipleSelection
+        guard let window = view.window, await panel.beginSheetModal(for: window) == .OK else { return nil }
+        return panel.urls
+    }
+}
+
+extension Shell: WKDownloadDelegate {
+    func download(_ download: WKDownload, decideDestinationUsing response: URLResponse, suggestedFilename: String) async -> URL? {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = suggestedFilename
+        panel.canCreateDirectories = true
+        guard let window = view.window, await panel.beginSheetModal(for: window) == .OK, let url = panel.url else { return nil }
+        try? FileManager.default.removeItem(at: url)  // the panel has asked whether to replace it
+        return url
+    }
+}
+
+/// The page, with a context menu that has only what makes sense in an app.
+final class PageView: WKWebView {
+    fileprivate var lastClick: NSEvent?
+    override func mouseDown(with event: NSEvent) { lastClick = event; super.mouseDown(with: event) }
+    override func willOpenMenu(_ menu: NSMenu, with event: NSEvent) {
+        let browsing = ["Reload", "GoBack", "GoForward", "OpenLinkInNewWindow", "DownloadLinkedFile", "OpenImageInNewWindow", "DownloadImage", "OpenFrameInNewWindow"]
+        menu.items.removeAll { item in browsing.contains { item.identifier?.rawValue == "WKMenuItemIdentifier\($0)" } }
+        super.willOpenMenu(menu, with: event)
+    }
+}
+
+private final class Drag: NSObject, WKScriptMessageHandler {
+    weak var view: PageView?
+    init(view: PageView) { self.view = view }
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard let window = view?.window else { return }
+        if message.body as? Int == 2 {
+            switch UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick") { case "None": break; case "Minimize": window.performMiniaturize(nil); default: window.performZoom(nil) }
+        } else if NSEvent.pressedMouseButtons & 1 == 1, let click = view?.lastClick { window.performDrag(with: click) }
+    }
+}

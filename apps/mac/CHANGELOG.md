@@ -8,7 +8,9 @@ climbOS 1.5.14 and older were a different app for leads and outreach. They are i
 - Visitors can fill in forms, but climbOS stops them before they send, buy or sign up.
 - Every test also checks speed, accessibility, links, phone layout, search basics and security.
 - Test again after a change and compare the two reports.
-- ChatGPT and Claude Desktop can start a test and play the visitors. Settings > Chat apps shows how to connect them.
-- Sign in with your climbOS account. Reports and visitors are the same here and on the web, and tests use your team's credit.
+- The app shows the same screens as climbOS on the web, so reports, visitors, schedules and settings are always in step.
+- Tests can run on this Mac instead of climbOS's servers. That way you can also test websites on localhost or your own network.
+- Sign in to a website once and visitors can look behind its sign-in. The sign-in stays in this Mac's keychain.
+- ChatGPT and Claude Desktop can start a test and play the visitors. Settings shows how to connect them.
 - Every visitor has a picture, and the report has new charts.
 - Leads, outreach, campaigns and the rest of the old climbOS are gone. The first launch deletes the data they left on this Mac.

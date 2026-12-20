@@ -1,18 +1,30 @@
-# climbOS
+# climbOS for Mac
 
-The Mac app for climbOS admins. It sends simulated visitors to a website and grades what happens. Claude plays each visitor: it sees screenshots, decides what to click, says what it thinks and leaves when it has had enough. climbOS also checks speed, accessibility, links, phone layout, search basics and security itself.
+The Mac app for climbOS admins. Its window shows the same web app as climbos.app, so there is one set of screens to maintain. The Mac adds what a browser can't do:
+
+- tests that run on this Mac, also of websites on `localhost` or the local network
+- signing in to a website once, with the sign-in kept in this Mac's keychain
+- ChatGPT and Claude Desktop starting tests and playing the visitors
+- menus, shortcuts, a notice when a test is done, and automatic updates
 
 Needs macOS 26 on Apple silicon and a climbOS admin account.
 
 ## Build and test
 
+Node 24 and the repository's packages must be installed (`pnpm install` in the root).
+
     xcodegen generate
     Scripts/xc.sh build
-    Scripts/xc.sh test            # app tests, in an invisible host
-    Scripts/snapshots.sh          # pictures of every screen in build/snapshots
-    cd Packages/ClimbOSKit && swift test
+    Scripts/xc.sh test        # in an invisible host
 
-`CLIMBOS_REAL_SITE=https://example.com swift test --filter RealSiteTests` runs the technical checks on a real website. No test calls Claude: a local stand-in answers instead.
+The first build packs the test helper, which takes a minute. Later builds reuse it until the runner or the engine changes.
+
+A development build can use a server on this Mac:
+
+    open --env CLIMBOS_SERVER=http://localhost:3107 -n path/to/climbOS.app
+    Scripts/drive.py js 'return document.title'
+
+`Scripts/drive.py` runs scripts in the page, saves pictures and calls the chat tools. It only works with a development build on a local server.
 
 ## Release
 
@@ -23,6 +35,6 @@ The version and build number are in `Config/Version.xcconfig`, the notes in `CHA
 
 ## Limits
 
+- It needs the internet: the screens, accounts and reports are on climbos.app.
 - Simulated visitors find problems. They don't predict sales, and they don't replace tests with real people.
-- Pages run in Safari's engine only.
-- Websites that block automated visits can't be tested.
+- Pages are tested in Safari's engine only. Websites that block automated visits can't be tested.

@@ -1,38 +1,42 @@
-# climbOS
+# climbOS for Mac
 
-A Mac app that tests websites with simulated visitors. By Space Cherries LLC; it belongs to neither Macloving nor Airly Studio. Bundle ID `app.climbos.climbOS`, macOS 26+, Apple silicon, sandboxed. Until 2026-12-19 it was called WebGrade and lived in its own repository; its history is in this one.
+A small Swift shell around the climbOS web app, for climbOS admins only. By Space Cherries LLC; it belongs to neither Macloving nor Airly Studio. Bundle ID `app.climbos.climbOS`, macOS 26+, Apple silicon. Never mention it on the website.
+
+The owner decided on 2026-12-20: no native screens, one code base for web and Mac, Mac-only features stay. A WebKit window was chosen over Electron because macOS already has the browser engine. **Screens belong in `apps/web`, test logic in `packages/engine` and `apps/runner`.** Don't add either here.
 
 ## Layout
 
-- `Packages/ClimbOSKit`: the engine, no interface. `RunEngine` runs a test; `VisitorAgent` and `VisitorPrompt` are one visitor; `BrowserSession` and `PageScript` are the invisible browser; `TechnicalAudit`, `Analyst` (Claude writes findings), `Scoring`, `RunStore`, `Faces`. `ReportHTML` runs `Resources/report.js`, which comes from `packages/engine`: after a change there run `pnpm --filter @climbos/engine run bundle`.
-- `App`: SwiftUI. `AppModel` holds state; `Design` holds the climbOS look: `Theme` (colors, type, metrics), `Controls` (buttons, fields, cards) and `IconName`. Use these instead of SF Symbols or default styles.
-- `Helper`: `climbos-mcp`, the MCP server that ChatGPT and Claude Desktop start (stdio). It lives in `Contents/Helpers`, passes calls to the app over a socket in the app group `7K32QQ2FX8.app.climbos.climbOS`, and opens climbOS only for `start_test`. `ChatBrain` stands in for `ClaudeClient` (both are a `Brain`); `App/Models/ChatApps.swift` joins them.
+- `App/Shell.swift`: the window's web view, the bridge, navigation rules, downloads, notices, chat calls.
+- `App/Player.swift`: starts the test helper and talks to it in lines of JSON. The helper is `apps/runner/src/mac.ts`, the cloud runner with another way in. It runs only during a test, and for ten minutes after one that a chat app played.
+- `App/Keychain.swift`: the climbOS session cookie and the saved website sign-ins. `App/SignInWindow.swift` makes those sign-ins.
+- `App/Site.swift`: the server's address, and which pages open in the window or in the browser.
+- `App/OldData.swift`: deletes what climbOS 1.5.14 and older left on a Mac, once, before anything else runs. Development builds skip it.
+- `Helper`: `climbos-mcp`, which ChatGPT and Claude Desktop start (stdio). It passes calls to the app over `~/Library/Application Support/climbOS/mcp.sock` and opens climbOS only for `start_test`. `Shared` is in both targets.
 - `project.yml` is the project. Run `xcodegen generate` after adding files; the `.xcodeproj` is not committed.
-- `Scripts/generate_icon.swift` draws the icon. `Scripts/fa-icons.py` imports interface icons from the owner's Font Awesome Pro pack (licensed: never publish the files).
-- `OldData` deletes what climbOS 1.5.14 and older left on a Mac, once. Its paths must match the sandbox exceptions in `Config/climbOS.entitlements`; a test checks that.
-- `Scripts/release.sh` makes a release. Ask the owner before `--publish`.
+- `Scripts/player.sh` packs Node, Playwright's WebKit and the runner into `Contents/Resources/player`. `Scripts/sign-player.sh` signs it, in builds and again in a release.
+
+## The bridge
+
+The page's side is `apps/web/src/lib/mac.ts`. Change both together. Older app versions stay in use for a while, so add messages and don't change what existing ones mean.
+
+- Page to app, `webkit.messageHandlers.climbos.postMessage({ name, args })`: `play`, `signIn`, `signIns`, `removeSignIn`, `info`. Only the main frame of the app's own server is answered.
+- App to page: `window.climbOS.startForChat`, `window.climbOS.open`, and a `climbos` event for each menu item.
+- The page never gets a saved sign-in, and the helper never gets the climbOS session: only the lease of the test it plays, which `/api/lease` accepts for six calls.
 
 ## Decisions (owner, December 2026)
 
-- Visitors may fill in forms but never submit, pay, sign up or change a signed-in account. `PageScript` and `BrowserSession` enforce this in code. Don't weaken it.
-- Gender and income are never in a visitor's prompt; they are for grouping only. Behavior traits lead.
-- Patience is counted in code, not left to Claude.
-- Groups of one or two visitors are marked as small. The report says simulated visitors don't predict sales.
-- Spending limit: pause and ask, never overrun silently or stop without asking.
-- For climbOS admins only. Nothing works signed out, the MCP server included. Claude is called through climbOS's gateway and paid with credit, or on a key that an admin allowed for the team. ChatGPT and Claude Desktop can play visitors too.
-- Every visitor has a picture, chosen by `packages/engine/src/faces.ts` through `Faces.swift`. How someone looks never reaches a prompt.
-- Direct download only, updated by Sparkle from updates.climbos.app. No App Store build.
-- The look is climbOS's, made from real macOS windows, menus and controls.
-- Chat apps play visitors on the person's own plan, one at a time, at most 10 and never signed in to the website. The same safety rules apply. climbOS doesn't use a Claude plan login itself: Anthropic requires an API key for that.
-- The sign-in token lives in the keychain. Anthropic keys never reach the Mac.
+- Visitors may fill in forms but never submit, pay, sign up or change a signed-in account. The engine enforces this in code. Don't weaken it.
+- Chat apps play visitors on the person's own plan, one at a time, at most 10 and never signed in to the website.
+- Nothing works signed out, the MCP server included.
+- Direct download only, updated by Sparkle from updates.climbos.app. No App Store build. Not sandboxed, because the bundled browser brings its own sandbox and can't start inside another one; the hardened runtime is on.
 
 ## Testing
 
-- `swift test` in the package, `Scripts/xc.sh test` for the app. Neither shows a window. `Scripts/snapshots.sh` for pictures.
+- `Scripts/xc.sh test`. The helper's tests are in `apps/runner/test/worker.test.ts`.
 - Builds go to the internal disk. From an external one, macOS asks whether climbOS may read that drive, and the tests hang behind the question.
-- The API is tested against a local stand-in (`FakeClaude`), so a live run still needs a real key.
+- For a try in the real app, start the local servers (root README), open a development build with `CLIMBOS_SERVER` and use `Scripts/drive.py`.
 
 ## Releases
 
+- `Scripts/release.sh` checks that every piece of code in the app is signed with Developer ID and that the helper's browser starts. Ask the owner before `--publish`.
 - The Sparkle key is in the login keychain (account `climbos`), the public half in Info.plist. Never change it: installed copies would stop updating. The build number only goes up.
-- Still to try before 1.6.0 goes out: the MCP server in Claude Desktop itself. ChatGPT's command-line tool was tried on 2026-12-19.

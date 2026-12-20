@@ -7,5 +7,5 @@ export const metadata: Metadata = { title: { default: "climbOS", template: "%s Â
 
 export default async function Layout({ children }: { children: React.ReactNode }) {
   const theme = (await cookies()).get("theme")?.value;
-  return <html lang="en" data-theme={theme === "light" || theme === "dark" ? theme : undefined}><body className="h-dvh overflow-hidden">{children}</body></html>;
+  return <html suppressHydrationWarning lang="en" data-theme={theme === "light" || theme === "dark" ? theme : undefined}><body className="h-dvh overflow-hidden">{children}</body></html>;
 }

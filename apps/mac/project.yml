@@ -21,8 +21,6 @@ settings:
       SWIFT_COMPILATION_MODE: wholemodule
       CODE_SIGN_INJECT_BASE_ENTITLEMENTS: NO
 packages:
-  ClimbOSKit:
-    path: Packages/ClimbOSKit
   Sparkle:
     url: https://github.com/sparkle-project/Sparkle
     exactVersion: 2.11.0
@@ -33,10 +31,10 @@ targets:
     sources:
       - path: App
         excludes: ["Resources/Info.plist"]
+      - path: Shared
       - path: LICENSES.md
         buildPhase: resources
     dependencies:
-      - package: ClimbOSKit
       - package: Sparkle
       - target: climbos-mcp
         embed: true
@@ -48,6 +46,10 @@ targets:
     postBuildScripts:
       - name: Thin Frameworks to arm64
         script: '"$SRCROOT/Scripts/thin-frameworks.sh"'
+        basedOnDependencyAnalysis: false
+        showEnvVarsInLog: false
+      - name: Add the test helper
+        script: '"$SRCROOT/Scripts/player.sh"'
         basedOnDependencyAnalysis: false
         showEnvVarsInLog: false
     settings:
@@ -67,8 +69,7 @@ targets:
     sources:
       - path: Helper
         excludes: ["Info.plist", "*.entitlements"]
-    dependencies:
-      - package: ClimbOSKit
+      - path: Shared
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.climbos.climbOS.mcp
@@ -84,7 +85,6 @@ targets:
       - path: AppTests
     dependencies:
       - target: climbOS
-      - package: ClimbOSKit
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.climbos.climbOS.tests

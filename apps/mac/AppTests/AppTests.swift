@@ -1,127 +1,90 @@
-import AppKit
-import PDFKit
+import Foundation
 import Testing
-import UniformTypeIdentifiers
+import WebKit
 @testable import ClimbOS
-@testable import ClimbOSKit
 
-/// These run inside the sandboxed app, so they also show that the sandbox allows what the app needs.
-@MainActor @Suite(.serialized)
-struct AppTests {
-    @Test func theInvisibleBrowserWorksInTheSandbox() async throws {
-        let b = BrowserSession(device: .desktop); defer { b.close() }
-        let html = "<title>T</title><body style='margin:0'><button style='width:200px;height:100px' onclick=\"document.title='Clicked'\">A</button>"
-        _ = try await b.open(URL(string: "data:text/html," + html.addingPercentEncoding(withAllowedCharacters: .alphanumerics)!)!)
-        await b.click(CGPoint(x: 50, y: 50))
-        _ = await b.settle()
-        #expect(await b.state().title == "Clicked")
-        #expect(try await b.picture().jpeg.count > 500)
+@MainActor struct AppTests {
+    private func temporary() throws -> URL {
+        let url = URL.temporaryDirectory.appending(path: "climbos-\(UUID().uuidString.prefix(8))", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        return url
     }
 
-    @Test func reportsExportInTheSandbox() async throws {
-        let m = try Sample.model()
-        let pdf = FileManager.default.temporaryDirectory.appending(path: "sample.pdf"), html = FileManager.default.temporaryDirectory.appending(path: "sample.html")
-        await m.write(m.runs[0], as: .pdf, to: pdf)
-        await m.write(m.runs[0], as: .html, to: html)
-        #expect(m.problem == nil)
-        #expect((PDFDocument(url: pdf)?.pageCount ?? 0) >= 4)
-        #expect(try String(contentsOf: html, encoding: .utf8).contains("Since the last test"))
+    @Test func onlyTheAppsOwnPagesOpenInTheWindow() {
+        let base = URL(string: "https://climbos.app")!
+        func at(_ s: String) -> Site.Place { Site.place(URL(string: s)!, base: base) }
+        #expect(at("https://climbos.app/app/tests/1") == .here && at("https://climbos.app/sign-in?next=/app") == .here)
+        #expect(at("https://climbos.app/") == .signIn)
+        #expect(at("https://climbos.app/privacy") == .browser && at("https://polar.sh/checkout") == .browser)
+        #expect(at("https://climbos.app.evil.com/app") == .browser && at("http://climbos.app/app") == .browser)
+        #expect(at("file:///etc/passwd") == .nowhere && at("javascript:alert(1)") == .nowhere)
+        #expect(Site.isSafe(URL(string: "http://localhost:3107")!) && !Site.isSafe(URL(string: "http://climbos.app")!))
     }
 
-    @Test func chatAppsGetClearAnswers() async throws {
-        let m = try Sample.model(runs: 0)
-        func call(_ tool: String, _ a: JSONValue = [:]) async -> (String, Bool) {
-            let r = await m.chatCall(app: "ChatGPT", tool: tool, arguments: a, wait: .seconds(30))
-            return (r["content"]?.array?.first?["text"]?.string ?? "", r["isError"]?.bool ?? true)
-        }
-        #expect(await call("ping") == ("ready", false))
-        #expect(await call("next").0.contains("Call start_test"))
-        #expect(await call("act", ["question": 1]).0.contains("Call start_test"))
-        #expect(await call("start_test", ["url": "not a site"]).0.contains("isn’t a web address"))
-        #expect(await call("start_test", ["url": "example.com", "mode": "task"]).0.contains("needs a task"))
-        #expect(await call("start_test", ["url": "example.com", "visitor_set": "Nobody"]).0.contains("Fifty everyday people"))
-        // Nothing listens on this port, so the test ends at once and says why.
-        let dead = await call("start_test", ["url": "http://localhost:9", "visitors": 99])
-        #expect(dead.1 && dead.0.contains("ended without a report"))
-        #expect(m.runs.first?.visits.count == 10 && m.runs.first?.setup.chatApp == "ChatGPT" && m.runs.first?.spent == 0 && !m.isRunning)
-        let out = try Sample.model(runs: 0, signedIn: false)
-        let refused = await out.chatCall(app: "ChatGPT", tool: "start_test", arguments: ["url": "example.com"])
-        #expect(refused["content"]?.array?.first?["text"]?.string?.contains("Sign in to climbOS first") == true)
-        #expect(ChatApps.claudeConfiguration.contains("Contents/Helpers/climbos-mcp"))
-        #expect(FileManager.default.isExecutableFile(atPath: ChatApps.helper.path(percentEncoded: false)))
-    }
-
-    @Test func theFormSaysWhatIsMissing() throws {
-        let m = try Sample.model(runs: 0)
-        #expect(m.draftProblem == "Enter a website.")
-        m.draft.address = "nonsense"
-        #expect(m.draftProblem == "That isn’t a web address.")
-        m.draft.address = "www.example.com"
-        #expect(m.draftProblem == nil)
-        m.draft.mode = .task
-        #expect(m.draftProblem == "Type the task.")
-        m.draft.task = "Buy a pot"; m.draft.signIn = true
-        #expect(m.draftProblem == "Sign in to the website first.")
-        m.preferences.signIns = ["example.com": UUID().uuidString]
-        #expect(m.draftProblem == nil)
-    }
-
-    @Test func testingAgainKeepsTheSamePeople() throws {
-        let m = try Sample.model(runs: 1)
-        m.testAgain(m.runs[0])
-        #expect(m.draft.setID == VisitorSet.builtInID && m.draft.count == 10 && m.destination == .newTest)
-        // After the set changes, the report's own visitors are kept as a set.
-        var p = m.sets[0].people[0]; p.age = 70
-        m.savePerson(p, in: VisitorSet.builtInID)
-        m.testAgain(m.runs[0])
-        #expect(m.currentSet.people == m.runs[0].setup.personas)
-    }
-
-    @Test func visitorsAndReportsAreRemembered() throws {
-        let m = try Sample.model(runs: 1)
-        m.removePerson(m.sets[0].people[0].id, from: VisitorSet.builtInID)
-        #expect(m.sets[0].people.count == 49)
-        m.restoreBuiltIn()
-        #expect(m.sets[0].people.count == 50)
-        #expect(m.latestReport(for: URL(string: "https://tidypots.example/x")!)?.id == m.runs[0].id)
-    }
-
-    @Test func theVersionIsShownWithoutABuildNumber() {
-        #expect(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String == "1.6.0")
-        #expect(Bundle.main.infoDictionary?["NSHumanReadableCopyright"] as? String == "© 2026 Space Cherries LLC. All rights reserved.")
-    }
-
-    /// The old app's folders, login item and settings go; the new app's container and everyone else's files stay.
-    @Test func theOldAppsDataIsRemoved() throws {
-        let files = FileManager.default, home = files.temporaryDirectory.appending(path: "home-\(UUID().uuidString)")
+    @Test func oldDataGoesAndEverythingElseStays() throws {
+        let home = try temporary(), files = FileManager.default
         defer { try? files.removeItem(at: home) }
         func make(_ path: String) throws {
-            let f = home.appending(path: path)
-            try files.createDirectory(at: f.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try Data("x".utf8).write(to: f)
+            let url = home.appending(path: path)
+            try files.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data("x".utf8).write(to: url)
         }
-        let keep = ["Library/Containers/app.climbos.climbOS/Data/Library/Application Support/climbOS/visitors.json", "Library/Application Support/Other/file", "Library/LaunchAgents/other.plist", "Library/Preferences/app.climbos.climbOS.plist.other"]
         for p in OldData.paths { try make(p.hasSuffix("climbOS") ? p + "/deep/file" : p) }
-        for p in keep { try make(p) }
-        #expect(OldData.remove(from: home) == [])
-        for p in OldData.paths { #expect(!files.fileExists(atPath: home.appending(path: p).path(percentEncoded: false)), "\(p)") }
-        for p in keep { #expect(files.fileExists(atPath: home.appending(path: p).path(percentEncoded: false)), "\(p)") }
-        #expect(OldData.remove(from: home) == [])
+        try make("Library/Application Support/climbOS/mcp.sock")
+        try make("Library/Application Support/Other/file")
+        let defaults = UserDefaults(suiteName: "climbos-test-\(UUID().uuidString)")!
+        OldData.removeOnce(defaults: defaults, home: home)
+        for p in OldData.paths where !p.contains("/Preferences/") { #expect(!files.fileExists(atPath: home.appending(path: p).path(percentEncoded: false)), "\(p)") }
+        #expect(files.fileExists(atPath: home.appending(path: "Library/Application Support/climbOS/mcp.sock").path(percentEncoded: false)))
+        #expect(files.fileExists(atPath: home.appending(path: "Library/Application Support/Other/file").path(percentEncoded: false)))
+        try make("Library/WebKit/app.climbos.climbOS/new")  // this app's own files, after the first launch
+        OldData.removeOnce(defaults: defaults, home: home)
+        #expect(files.fileExists(atPath: home.appending(path: "Library/WebKit/app.climbos.climbOS/new").path(percentEncoded: false)))
     }
 
-    /// The sandbox must allow every path the cleanup deletes.
-    @Test func theSandboxAllowsTheCleanup() throws {
-        var code: SecCode?, info: CFDictionary?, still: SecStaticCode?
-        #expect(SecCodeCopySelf([], &code) == errSecSuccess)
-        #expect(SecCodeCopyStaticCode(try #require(code), [], &still) == errSecSuccess)
-        #expect(SecCodeCopySigningInformation(try #require(still), SecCSFlags(rawValue: kSecCSRequirementInformation), &info) == errSecSuccess)
-        let entitlements = (info as? [String: Any])?[kSecCodeInfoEntitlementsDict as String] as? [String: Any]
-        let allowed = entitlements?["com.apple.security.temporary-exception.files.home-relative-path.read-write"] as? [String]
-        #expect(Set(allowed?.map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "/")) } ?? []) == Set(OldData.paths))
+    @Test func mcpServerSpeaksTheProtocol() async throws {
+        let guide = try JSONDecoder().decode(JSONValue.self, from: Data(contentsOf: Bundle.main.resourceURL!.appending(path: "player/mcp.json")))
+        let server = MCPServer(version: "1.0.0", guide: guide) { app, tool, _ in MCPServer.result("\(app) \(tool)", images: [Data([1])]) }
+        func ask(_ m: JSONValue) async throws -> JSONValue? { try await server.handle(JSONEncoder().encode(m)).map { try JSONDecoder().decode(JSONValue.self, from: $0) } }
+        let hello = try await ask(["jsonrpc": "2.0", "id": 1, "method": "initialize", "params": ["protocolVersion": "2025-06-18", "clientInfo": ["name": "codex-mcp-client"]]])
+        #expect(hello?["result"]?["protocolVersion"]?.string == "2025-06-18" && hello?["result"]?["instructions"]?.string?.isEmpty == false)
+        #expect(try await ask(["jsonrpc": "2.0", "method": "notifications/initialized"]) == nil)
+        let tools = try await ask(["jsonrpc": "2.0", "id": 2, "method": "tools/list"])?["result"]?["tools"]?.array
+        #expect(tools?.compactMap { $0["name"]?.string } == ["start_test", "next", "act", "interview", "answer", "stop_test"])
+        let called = try await ask(["jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": ["name": "next"]])
+        #expect(called?["result"]?["content"]?.array?.first?["text"]?.string == "ChatGPT next")
+        #expect(try await ask(["jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": ["name": "format_disk"]])?["error"] != nil)
     }
 
-    @Test func everyIconAndFontShips() {
-        for i in IconName.allCases { #expect(NSImage(named: "Icons/\(i.rawValue)") != nil, "\(i.rawValue)") }
-        for f in ["Inter-Regular", "Inter-Medium", "Inter-SemiBold"] { #expect(NSFont(name: f, size: 13)?.fontName == f) }
+    @Test func socketCarriesLargeMessages() async throws {
+        let path = URL.temporaryDirectory.appending(path: "\(UUID().uuidString.prefix(6)).sock").path(percentEncoded: false)
+        defer { unlink(path) }
+        try LocalSocket.listen(path) { Data($0.dropLast().reversed()) }
+        let big = Data(repeating: 65, count: 3_000_000)
+        async let a = LocalSocket.ask(path, big), b = LocalSocket.ask(path, Data("abc".utf8))
+        #expect(try await a.count == big.count + 1)
+        #expect(try await String(decoding: b, as: UTF8.self) == "cba\n")
+    }
+
+    @Test func aSavedSignInHasTheShapeTheTestBrowserReads() async throws {
+        let c = WKWebViewConfiguration()
+        c.websiteDataStore = .nonPersistent()
+        let view = WKWebView(frame: .zero, configuration: c)
+        await c.websiteDataStore.httpCookieStore.setCookie(HTTPCookie(properties: [.name: "sid", .value: "1", .domain: "example.com", .path: "/", .secure: "TRUE"])!)
+        let state = try JSONDecoder().decode(JSONValue.self, from: Data(#require(await SignInWindow.state(of: view)).utf8)), cookie = try #require(state["cookies"]?.array?.first)
+        #expect(cookie["name"]?.string == "sid" && cookie["expires"]?.int == -1 && cookie["secure"]?.bool == true && cookie["sameSite"]?.string == "None")
+    }
+
+    @Test func theSessionCookieStaysOutOfReachOfScripts() throws {
+        let cookie = try #require(Session.cookie("secret", .now + 1000))
+        #expect(cookie.isHTTPOnly && cookie.isSecure && cookie.name == "__Host-climbos" && cookie.path == "/")
+    }
+
+    @Test func theHelperAnswersAndAFailedStartIsSaid() async throws {
+        let player = Player()
+        let nothing = await player.chat("next", [:])
+        #expect(nothing["isError"]?.bool == true)
+        let broken = Player(folder: URL(filePath: "/nowhere"))
+        await #expect(throws: (any Error).self) { try await broken.play(server: URL(string: "https://example.com")!, gateway: URL(string: "https://example.com")!, test: [:], signIn: nil) }
     }
 }
