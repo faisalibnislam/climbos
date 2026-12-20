@@ -3,6 +3,7 @@
 import { AlertDialog } from "@base-ui/react/alert-dialog";
 import { Dialog } from "@base-ui/react/dialog";
 import { Menu as BaseMenu } from "@base-ui/react/menu";
+import { Popover as BasePopover } from "@base-ui/react/popover";
 import { Select as BaseSelect } from "@base-ui/react/select";
 import { Slider as BaseSlider } from "@base-ui/react/slider";
 import { Switch as BaseSwitch } from "@base-ui/react/switch";
@@ -26,7 +27,7 @@ const kinds: Record<Kind, string> = {
   ghost: "text-fg-2 hover:bg-hover hover:text-fg active:bg-press", destructive: "bg-red text-surface shadow-xs",
 };
 const sizes = { small: "h-7 px-2.5", regular: "h-8 px-3", large: "h-10 px-4" };
-const look = ({ kind = "secondary", size = "regular" }: Look) => cx("inline-flex shrink-0 select-none items-center justify-center gap-1.5 whitespace-nowrap rounded-control text-ui font-medium active:scale-[0.97] disabled:pointer-events-none disabled:opacity-45", kinds[kind], sizes[size]);
+export const look = ({ kind = "secondary", size = "regular" }: Look) => cx("inline-flex shrink-0 select-none items-center justify-center gap-1.5 whitespace-nowrap rounded-control text-ui font-medium active:scale-[0.97] disabled:pointer-events-none disabled:opacity-45", kinds[kind], sizes[size]);
 
 export function Button({ kind, size, icon, className, children, type = "button", ...p }: Look & ComponentProps<"button">) {
   return <button type={type} className={cx(look({ kind, size }), className)} {...p}>{icon && <Icon name={icon} size={13} />}{children}</button>;
@@ -47,17 +48,18 @@ export function IconButton({ name, title, kind = "secondary", className, ...p }:
 }
 export const textLink = "rounded-tiny text-sage hover:underline underline-offset-2";
 
-const frame = "w-full rounded-control border border-line-3 bg-surface px-3 text-ui text-fg outline-none placeholder:text-fg-3 focus:border-sage focus:ring-3 focus:ring-sage/20 disabled:opacity-55";
+export const frame = "w-full rounded-control border border-line-3 bg-surface px-3 text-ui text-fg outline-none placeholder:text-fg-3 focus:border-sage focus:ring-3 focus:ring-sage/20 disabled:opacity-55";
 /** On a slow connection people type before the page's code has loaded. This picks up what is already there. */
 function useTypedEarly(ref: { current: HTMLInputElement | HTMLTextAreaElement | null }, value: string, onChange: (v: string) => void) {
   const first = useRef({ value, onChange });
   useEffect(() => { const typed = ref.current?.value; if (typed !== undefined && typed !== first.current.value) first.current.onChange(typed); }, [ref]);
 }
-export function Field({ label, value, onChange, height = "h-8", className, focus, ...p }: { label: string; value: string; onChange: (v: string) => void; height?: string; focus?: boolean } & Omit<ComponentProps<"input">, "value" | "onChange" | "height">) {
+export function Field({ label, value, onChange, height = "h-8", className, focus, error, ...p }: { label: string; value: string; onChange: (v: string) => void; height?: string; focus?: boolean; /** What is wrong, said under it. */ error?: string } & Omit<ComponentProps<"input">, "value" | "onChange" | "height">) {
   const ref = useRef<HTMLInputElement>(null);
   useEffect(() => { if (focus) ref.current?.focus(); }, [focus]);
   useTypedEarly(ref, value, onChange);
-  return <input ref={ref} aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} className={cx(frame, height, className)} autoComplete="off" {...p} />;
+  const id = useId(), box = <input ref={ref} aria-label={label} aria-invalid={error ? true : undefined} aria-describedby={error ? id : undefined} value={value} onChange={(e) => onChange(e.target.value)} className={cx(frame, height, error && "!border-red", className)} autoComplete="off" {...p} />;
+  return error ? <div className="w-full">{box}<p id={id} role="alert" className="mt-1 text-meta text-red">{error}</p></div> : box;
 }
 export function TextArea({ label, value, onChange, className, ...p }: { label: string; value: string; onChange: (v: string) => void } & Omit<ComponentProps<"textarea">, "value" | "onChange">) {
   const ref = useRef<HTMLTextAreaElement>(null);
@@ -80,8 +82,8 @@ export function Search({ value, onChange, placeholder, className, ...p }: { valu
   );
 }
 
-const popup = "pop z-50 max-h-(--available-height) overflow-y-auto rounded-card bg-surface p-1 text-ui text-fg shadow-md outline-none";
-const item = "flex min-h-8 w-full cursor-default select-none items-center gap-2 rounded-chip px-2 py-1 outline-none data-highlighted:bg-hover data-disabled:opacity-45";
+export const popup = "pop z-50 max-h-(--available-height) overflow-y-auto rounded-card bg-surface p-1 text-ui text-fg shadow-md outline-none";
+export const item = "flex min-h-8 w-full cursor-default select-none items-center gap-2 rounded-chip px-2 py-1 outline-none data-highlighted:bg-hover data-disabled:opacity-45";
 export function Select<T extends string | number>({ label, value, options, title, onChange, className, disabled }: { label: string; value: T; options: readonly T[]; title: (v: T) => string; onChange: (v: T) => void; className?: string; disabled?: boolean }) {
   return (
     <BaseSelect.Root value={value} onValueChange={(v) => { if (v !== null) onChange(v as T); }} disabled={disabled}>
@@ -168,8 +170,8 @@ export function Notice({ text, children, tone = "red" }: { text: string; childre
 export function Empty({ icon, title, text, children }: { icon: IconName; title: string; text?: string; children?: ReactNode }) {
   return <div className="mx-auto flex max-w-100 flex-col items-center gap-2 px-6 py-16 text-center"><Icon name={icon} size={24} className="mb-1 text-fg-3" /><h2 className="text-title">{title}</h2>{text && <p className="text-fg-2">{text}</p>}{children && <div className="mt-2 flex flex-wrap justify-center gap-2">{children}</div>}</div>;
 }
-export function Tag({ text, icon, tone = "gray" }: { text: string; icon?: IconName; tone?: "gray" | "red" | "amber" | "green" }) {
-  return <span className={cx("inline-flex h-5.5 items-center gap-1.5 whitespace-nowrap rounded-chip px-2 text-meta font-medium", { gray: "bg-hover text-fg-2", red: "bg-red-soft text-red", amber: "bg-amber-soft text-amber", green: "bg-lime-soft text-sage" }[tone])}>{icon && <Icon name={icon} size={11} />}{text}</span>;
+export function Tag({ text, icon, tone = "gray" }: { text: string; icon?: IconName; tone?: "gray" | "red" | "amber" | "green" | "blue" }) {
+  return <span className={cx("inline-flex h-5.5 items-center gap-1.5 whitespace-nowrap rounded-chip px-2 text-meta font-medium", { gray: "bg-hover text-fg-2", red: "bg-red-soft text-red", amber: "bg-amber-soft text-amber", green: "bg-lime-soft text-sage", blue: "bg-blue-soft text-blue" }[tone])}>{icon && <Icon name={icon} size={11} />}{text}</span>;
 }
 export function Grade({ letter, size = 24 }: { letter: string; size?: number }) {
   const tone = { A: "bg-lime-soft text-sage", B: "bg-lime-soft text-sage", C: "bg-amber-soft text-amber", D: "bg-amber-soft text-amber", F: "bg-red-soft text-red" }[letter] ?? "bg-hover text-fg-3";
@@ -178,9 +180,10 @@ export function Grade({ letter, size = 24 }: { letter: string; size?: number }) 
 
 // Layout
 
-export function PageHeader({ title, subtitle, children, tabs }: { title: string; subtitle?: ReactNode; children?: ReactNode; tabs?: ReactNode }) {
+export function PageHeader({ title, subtitle, children, tabs, back }: { title: string; subtitle?: ReactNode; children?: ReactNode; tabs?: ReactNode; /** The list a record belongs to. */ back?: { href: string; title: string } }) {
   return (
     <header className="shrink-0 border-b border-line-2 px-gutter pt-5">
+      {back && <Link href={back.href} className="mb-1 inline-flex items-center gap-1.5 rounded-tiny text-meta text-fg-2 hover:text-fg"><Icon name="chevron-left" size={9} />{back.title}</Link>}
       <div className={cx("flex flex-wrap items-center gap-x-4 gap-y-3", tabs ? "pb-3" : "pb-4")}>
         <div className="min-w-0 flex-1 basis-60"><h1 className="truncate text-page-title">{title}</h1>{subtitle && <p className="truncate text-fg-2">{subtitle}</p>}</div>
         {children && <div className="flex flex-wrap items-center gap-2">{children}</div>}
@@ -189,10 +192,13 @@ export function PageHeader({ title, subtitle, children, tabs }: { title: string;
     </header>
   );
 }
-export function Tabs<T extends string>({ tabs, value, onChange }: { tabs: { id: T; title: string }[]; value: T; onChange: (t: T) => void }) {
+export function Tabs<T extends string>({ tabs, value, onChange }: { tabs: readonly { id: T; title: string; href?: string; count?: number }[]; value: T; onChange?: (t: T) => void }) {
   return (
     <nav className="-mb-px flex gap-5 overflow-x-auto [scrollbar-width:none]">
-      {tabs.map((t) => <button key={t.id} type="button" aria-current={t.id === value ? "page" : undefined} onClick={() => onChange(t.id)} className={cx("h-9 whitespace-nowrap border-b-2 text-ui outline-offset-[-2px]", t.id === value ? "border-fg font-medium text-fg" : "border-transparent text-fg-2 hover:text-fg")}>{t.title}</button>)}
+      {tabs.map((t) => {
+        const on = t.id === value, shared = { "aria-current": on ? ("page" as const) : undefined, className: cx("inline-flex h-9 items-center gap-1.5 whitespace-nowrap border-b-2 text-ui outline-offset-[-2px]", on ? "border-fg font-medium text-fg" : "border-transparent text-fg-2 hover:text-fg") }, inside = <>{t.title}{t.count !== undefined && <span className="font-normal tabular-nums text-fg-3">{t.count.toLocaleString()}</span>}</>;
+        return t.href ? <Link key={t.id} href={t.href} {...shared}>{inside}</Link> : <button key={t.id} type="button" onClick={() => onChange?.(t.id)} {...shared}>{inside}</button>;
+      })}
     </nav>
   );
 }
@@ -243,4 +249,42 @@ export function Copy({ text, label = "Copy", kind }: { text: string; label?: str
   const [done, setDone] = useState(false);
   useEffect(() => { if (!done) return; const t = setTimeout(() => setDone(false), 1600); return () => clearTimeout(t); }, [done]);
   return <Button kind={kind} icon={done ? "check" : "copy"} onClick={() => void navigator.clipboard.writeText(text).then(() => setDone(true))}>{done ? "Copied" : label}</Button>;
+}
+
+export function Avatar({ name, src, size = 24, square }: { name: string; src?: string | null; size?: number; /** For companies. */ square?: boolean }) {
+  const [broken, setBroken] = useState(false), letters = name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "?";
+  return (
+    <span aria-hidden className={cx("inline-grid shrink-0 place-items-center overflow-hidden font-medium", square ? "rounded-chip bg-hover text-fg-2" : "rounded-full bg-lime-soft text-sage")} style={{ width: size, height: size, fontSize: Math.max(9, size * 0.38) }}>
+      {src && !broken ? <img src={src} alt="" width={size} height={size} loading="lazy" onError={() => setBroken(true)} className="size-full object-cover" /> : letters}
+    </span>
+  );
+}
+/** The checkbox alone, for tables. */
+export function Box({ on, mixed, onChange, label }: { on: boolean; mixed?: boolean; onChange: (v: boolean, e: React.MouseEvent) => void; label: string }) {
+  return <button type="button" role="checkbox" aria-label={label} aria-checked={mixed ? "mixed" : on} onClick={(e) => { e.stopPropagation(); onChange(!on, e); }} className="grid size-8 place-items-center rounded-chip"><span className={cx("grid size-4 place-items-center rounded-tiny border", on || mixed ? "border-leaf bg-leaf text-white" : "border-line-3 bg-surface")}>{mixed ? <Icon name="minus" size={10} /> : on && <Icon name="check" size={10} />}</span></button>;
+}
+export function Segmented<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: readonly { id: T; title: string; icon?: IconName }[]; onChange: (v: T) => void }) {
+  const refs = useRef<(HTMLButtonElement | null)[]>([]), move = (by: number) => { const n = (options.findIndex((o) => o.id === value) + by + options.length) % options.length; onChange(options[n]!.id); refs.current[n]?.focus(); };
+  return (
+    <div role="radiogroup" aria-label={label} className="inline-flex h-8 shrink-0 rounded-control bg-press p-0.5">
+      {options.map((o, n) => <button key={o.id} ref={(e) => { refs.current[n] = e; }} type="button" role="radio" aria-checked={o.id === value} tabIndex={o.id === value ? 0 : -1} onClick={() => onChange(o.id)} onKeyDown={(e) => { const by = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (by) { e.preventDefault(); move(by); } }} className={cx("inline-flex items-center gap-1.5 rounded-chip px-2.5 text-ui", o.id === value ? "bg-surface font-medium text-fg shadow-xs" : "text-fg-2 hover:text-fg")}>{o.icon && <Icon name={o.icon} size={12} />}{o.title}</button>)}
+    </div>
+  );
+}
+/** A panel under a button. `children` may be a function that gets a way to close it. */
+export function Popover({ trigger, children, width = 320, align = "start", open, onOpenChange, anchor, label }: { trigger?: React.ReactElement; children: ReactNode | ((close: () => void) => ReactNode); width?: number; align?: "start" | "center" | "end"; open?: boolean; onOpenChange?: (o: boolean) => void; /** What it hangs from when there is no trigger. */ anchor?: React.RefObject<HTMLElement | null>; label?: string }) {
+  const [own, setOwn] = useState(false), set = (o: boolean) => { setOwn(o); onOpenChange?.(o); };
+  return (
+    <BasePopover.Root open={open ?? own} onOpenChange={set}>
+      {trigger && <BasePopover.Trigger render={trigger} />}
+      <BasePopover.Portal><BasePopover.Positioner sideOffset={4} align={align} anchor={anchor} collisionPadding={8} className="z-50"><BasePopover.Popup aria-label={label} className={cx(popup, "max-w-[calc(100vw-16px)] !p-3")} style={{ width }}>{typeof children === "function" ? children(() => set(false)) : children}</BasePopover.Popup></BasePopover.Positioner></BasePopover.Portal>
+    </BasePopover.Root>
+  );
+}
+export const Kbd = ({ keys }: { keys: string }) => <kbd className="rounded-tiny border border-line-2 px-1 font-sans text-caption text-fg-3">{keys}</kbd>;
+/** Whether the window is this narrow. False until the page has loaded. */
+export function useNarrow(below = 640) {
+  const [narrow, setNarrow] = useState(false);
+  useEffect(() => { const m = matchMedia(`(max-width: ${below - 1}px)`), read = () => setNarrow(m.matches); read(); m.addEventListener("change", read); return () => m.removeEventListener("change", read); }, [below]);
+  return narrow;
 }

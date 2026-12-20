@@ -43,3 +43,8 @@ body { background: var(--shell); color: var(--fg); font-family: var(--font-sans)
 @keyframes tap { from { opacity: 0; scale: 2.2; } }
 .tap { animation: tap 420ms var(--ease-out-quint) 260ms both; }
 @media (prefers-reduced-motion: reduce) { .tap { animation: none; } }
+@keyframes rise { from { opacity: 0; translate: 0 8px; } }
+.toast { animation: rise 200ms var(--ease-out-quint); }
+@keyframes drawer { from { translate: 24px 0; opacity: 0; } }
+.peek { animation: drawer var(--dur-sheet) var(--ease-drawer-curve); }
+@media (prefers-reduced-motion: reduce) { .toast, .peek { animation: fade 150ms var(--ease); } }

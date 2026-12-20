@@ -9,6 +9,8 @@ import { initials, money } from "@/lib/format";
 import { onCommand, startForChat, useMac } from "@/lib/mac";
 import { Button, cx, Field, Icon, IconButton, Menu, Notice, Sheet, textLink, type IconName, Empty } from "@/ui/kit";
 import { Logo } from "@/ui/logo";
+import { OfflineBar } from "@/ui/states";
+import { Toasts } from "@/ui/toast";
 import { AppContext, type App, type Me, type TeamId, useApp } from "./app";
 import { useSets } from "./sets";
 import { Assistant } from "./assistant";
@@ -145,12 +147,13 @@ export function Shell({ first, children }: { first: Me; children: ReactNode }) {
         <aside className="hidden w-60 shrink-0 md:block"><Sidebar onSearch={search} /></aside>
         <div className="flex min-w-0 flex-1 flex-col p-2 md:pl-0">
           <div className="flex h-10 shrink-0 items-center gap-2 px-1 pb-2 md:hidden"><IconButton name="bars" title="Menu" kind="ghost" onClick={() => setMenu(true)} /><Logo size={16} /><span className="flex-1" /><IconButton name="magnifying-glass" title="Search" kind="ghost" onClick={search} /><IconButton name="sparkles" title="Ask climbOS" kind="ghost" onClick={() => dispatchEvent(new Event("climbos:ask"))} /></div>
-          <main className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-panel border border-line-2 bg-surface"><Invites /><div key={team.id} className="flex min-h-0 flex-1 flex-col">{children}</div></main>
+          <main className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-panel border border-line-2 bg-surface"><OfflineBar /><Invites /><div key={team.id} className="flex min-h-0 flex-1 flex-col">{children}</div></main>
         </div>
       </div>
       <Dialog.Root open={menu} onOpenChange={setMenu}><Dialog.Portal><Dialog.Backdrop className="fixed inset-0 z-30 bg-scrim" /><Dialog.Popup aria-label="Menu" className="fixed inset-y-0 left-0 z-30 w-68 bg-shell shadow-lg outline-none"><Sidebar onSearch={search} /></Dialog.Popup></Dialog.Portal></Dialog.Root>
       <Assistant key={`assistant ${team.id}`} />
       <Proof />
+      <Toasts />
       {mac && <MacApp />}
     </Tooltip.Provider></AppContext>
   );
