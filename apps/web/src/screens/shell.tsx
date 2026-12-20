@@ -14,17 +14,15 @@ import { Logo } from "@/ui/logo";
 import { AppContext, type App, type Me, type TeamId, useApp } from "./app";
 import { useSets } from "./sets";
 import { CodeField } from "./sign-in";
-import { TOOLS, useTool } from "./tools";
 
 function NavRow({ href, icon, title, active }: { href: string; icon: IconName; title: string; active: boolean }) {
   return <Link href={href} aria-current={active ? "page" : undefined} className={cx("flex h-8 items-center gap-2.5 rounded-control px-2.5 text-ui", active ? "bg-press font-medium text-fg" : "text-fg-2 hover:bg-hover hover:text-fg")}><Icon name={icon} size={14} />{title}</Link>;
 }
 
-/** Website audit: its pages, then the reports. */
-function AuditNav() {
-  const { team } = useApp(), path = usePathname();
-  const [find, setFind] = useState(""), field = useRef<HTMLDivElement>(null), [folder, setFolder] = useState(""), { data: folders } = useData("folders.list", { team });
-  const { data: runs, error } = useData("runs.list", { team, limit: 200 }, 6000);
+function Sidebar() {
+  const { me, team, switchTeam } = useApp(), path = usePathname(), router = useRouter();
+  const [find, setFind] = useState(""), field = useRef<HTMLDivElement>(null), [naming, setNaming] = useState(false), [folder, setFolder] = useState(""), { data: folders } = useData("folders.list", { team });
+  const { data: runs, error } = useData("runs.list", { team, limit: 200 }, 6000), { data: credit } = useData("credits.balance", { team }, 20_000), { data: t } = useData("teams.get", { team }), free = t && t.pays !== "credit";
   useEffect(() => {
     const key = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.key === "k") { e.preventDefault(); field.current?.querySelector("input")?.focus(); } };
     addEventListener("keydown", key);
@@ -32,15 +30,18 @@ function AuditNav() {
   }, []);
   const other = useCallback((r: { pair: string | null }) => (r.pair ? runs?.find((x) => x.pair === r.pair && x.side === 1) : undefined), [runs]);
   const shown = useMemo(() => { const q = find.trim().toLowerCase(); return (runs ?? []).filter((r) => r.side === 0 && (!folder || r.folder === folder) && (!q || `${r.host} ${other(r)?.host ?? ""} ${r.headline ?? ""}`.toLowerCase().includes(q))); }, [runs, find, folder, other]);
+  const here = me.teams.find((t) => t.id === team)!;
   return (
-    <>
+    <div className="flex h-full flex-col gap-3 px-3 pb-3">
+      <div className="px-2.5 pb-1 pt-5 in-data-mac:pt-11"><Logo size={18} /></div>
       <div ref={field} data-find><Search value={find} onChange={setFind} placeholder="Find a report" /></div>
-      <nav aria-label="Website audit" className="flex flex-col gap-0.5">
+      <nav className="flex flex-col gap-0.5">
         <NavRow href="/app" icon="plus" title="New test" active={path === "/app"} />
         <NavRow href="/app/visitors" icon="users" title="Visitors" active={path === "/app/visitors"} />
         <NavRow href="/app/problems" icon="circle-exclamation" title="Problems" active={path === "/app/problems"} />
         <NavRow href="/app/schedules" icon="calendar-clock" title="Schedules" active={path === "/app/schedules"} />
         <NavRow href="/app/folders" icon="folder" title="Folders" active={path === "/app/folders"} />
+        {me.staff && <NavRow href="/app/admin" icon="shield-exclamation" title="Admin" active={path === "/app/admin"} />}
       </nav>
       <div className="flex min-h-0 flex-1 flex-col">
         <div className="flex items-center justify-between gap-2 px-2.5 pb-1.5"><h2 className="text-meta font-medium text-fg-2">Reports</h2>{Boolean(folders?.length) && <Select label="Show reports in" value={folders!.some((f) => f.id === folder) ? folder : ""} options={["", ...folders!.map((f) => f.id)]} title={(id) => folders!.find((f) => f.id === id)?.name ?? "All"} onChange={setFolder} className="max-w-32" />}</div>
@@ -58,30 +59,7 @@ function AuditNav() {
           {error && <li className="px-2.5 py-1 text-meta text-red">{error.message}</li>}
         </ul>
       </div>
-    </>
-  );
-}
-function EmailNav() {
-  const path = usePathname();
-  return (
-    <nav aria-label="Email verification" className="flex min-h-0 flex-1 flex-col gap-0.5">
-      <NavRow href="/app/email" icon="plus" title="New check" active={path === "/app/email"} />
-      <NavRow href="/app/email/lists" icon="folder" title="Lists" active={path.startsWith("/app/email/lists")} />
-      <NavRow href="/app/email/history" icon="clock" title="History" active={path === "/app/email/history"} />
-    </nav>
-  );
-}
-function Sidebar() {
-  const { me, team, switchTeam } = useApp(), path = usePathname(), router = useRouter(), tool = useTool(), [naming, setNaming] = useState(false);
-  const { data: credit } = useData("credits.balance", { team }, 20_000), { data: t } = useData("teams.get", { team }), free = t && t.pays !== "credit", here = me.teams.find((t) => t.id === team)!;
-  return (
-    <div className="flex h-full flex-col gap-3 px-3 pb-3">
-      <div className="px-2.5 pb-1 pt-5 in-data-mac:pt-11"><Logo size={18} /></div>
-      <Menu align="start" wide trigger={<button type="button" aria-label={`Tool: ${tool.title}`} className="flex h-9 w-full items-center gap-2.5 rounded-control border border-line-2 bg-surface px-2.5 text-left hover:bg-hover"><Icon name={tool.icon} size={14} className="text-fg-2" /><span className="min-w-0 flex-1 truncate font-medium">{tool.title}</span><Icon name="chevron-down" size={11} className="text-fg-3" /></button>}
-        items={TOOLS.map((t) => ({ title: t.title, icon: t.icon, on: t.id === tool.id, onClick: () => router.push(t.home) }))} />
-      {tool.id === "email" ? <EmailNav /> : <AuditNav />}
       <div className="flex flex-col gap-0.5 border-t border-line-2 pt-3">
-        {me.staff && <NavRow href="/app/admin" icon="shield-exclamation" title="Admin" active={path === "/app/admin"} />}
         <Link href="/app/settings/credits" className="flex h-8 items-center gap-2.5 rounded-control px-2.5 text-fg-2 hover:bg-hover hover:text-fg"><Icon name="circle-dollar" size={14} /><span className="flex-1">{free ? "Cost" : "Credit"}</span>{credit && !free && <span className={cx("tabular-nums", credit.balance <= 0 && "text-amber")}>{money(credit.balance)}</span>}</Link>
         <NavRow href="/app/settings/account" icon="gear" title="Settings" active={path.startsWith("/app/settings")} />
         <Menu align="start" trigger={<button type="button" className="flex h-11 w-full items-center gap-2.5 rounded-control px-2 text-left hover:bg-hover">
@@ -154,13 +132,13 @@ function MacApp() {
 export function Shell({ first, children }: { first: Me; children: ReactNode }) {
   const { data } = useData("auth.me", {}, 60_000), me = data?.stage === "full" ? data : first;
   const [chosen, setChosen] = useState<TeamId | null>(first.team), [menu, setMenu] = useState(false), path = usePathname(), router = useRouter(), mac = useMac();
-  const team = me.teams.find((t) => t.id === chosen) ?? me.teams[0], tool = useTool();
+  const team = me.teams.find((t) => t.id === chosen) ?? me.teams[0];
   useEffect(() => { void call("auth.seen", {}).catch(() => {}); }, []);
   useEffect(() => setMenu(false), [path]);
   if (!team) return <NoTeam me={me} />;
   const app: App = {
     me, team: team.id, role: team.role,
-    switchTeam: async (id, to) => { await call("auth.chooseTeam", { team: id }); const fresh = await call("auth.me", {}); if (fresh.stage === "full" && fresh.teams.some((t) => t.id === id)) { refresh("auth.me"); setTimeout(() => { setChosen(id); router.push(to ?? tool.home); }, 0); } },
+    switchTeam: async (id, to) => { await call("auth.chooseTeam", { team: id }); const fresh = await call("auth.me", {}); if (fresh.stage === "full" && fresh.teams.some((t) => t.id === id)) { refresh("auth.me"); setTimeout(() => { setChosen(id); router.push(to ?? "/app"); }, 0); } },
   };
   return (
     <AppContext value={app}><Tooltip.Provider delay={400}>

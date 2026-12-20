@@ -11,9 +11,6 @@ export const charge = (cost: number) => Math.ceil((cost * 3) / 2);
 /** How much Claude usage an amount of credit covers. */
 export const covers = (credit: number) => Math.floor((credit * 2) / 3);
 
-/** What one email check costs a team: $6 for 1,000. Checks without an answer are free. */
-export const EMAIL = 6000;
-
 type Price = { title: string; input: number; output: number; cacheRead: number; /** Costs more above this many prompt tokens. */ long?: { over: number; times: number } };
 /**
  * Dollars per million tokens, which is also micro-dollars per token.

@@ -184,7 +184,7 @@ Libraries used as dependencies (npm), listed for their metadata:
   which includes phone number metadata from Google's libphonenumber (Apache-2.0,
   https://github.com/google/libphonenumber). Used by packages/leads/src/phones.ts.
 
-Planned sources (see docs/Plan.md, section 4.3):
+Planned sources of the app before 1.6.0 (its plan is in the history, at the tag mac-v1.5.14):
 - Postiz, AGPL-3.0, https://github.com/gitroomhq/postiz-app
 - Dub, AGPL-3.0 (excluding its (ee) folders), Copyright (c) 2024-present Dub Technologies, Inc., https://github.com/dubinc/dub
 - webappanalyzer, GPL-3.0, https://github.com/enthec/webappanalyzer (technology detection rules)

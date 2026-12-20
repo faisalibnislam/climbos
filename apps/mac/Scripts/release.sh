@@ -20,7 +20,7 @@ if [[ "${1:-}" == --publish ]]; then
     live=$(curl -fsS "$HOST/appcast.xml" | sed -n 's/.*<sparkle:version>\([0-9]*\)<.*/\1/p' | sort -n | tail -1)
     (( BUILD > live )) || fail "Build $BUILD isn't newer than the live build $live."
     xcrun stapler validate -q "$DMG" || fail "The DMG isn't notarized."
-    put() { (cd ../relay && npx --no-install wrangler r2 object put "$BUCKET/$1" --file "$2" --content-type "$3" --cache-control "$4" --remote); }
+    put() { (cd ../.. && npx --no-install wrangler r2 object put "$BUCKET/$1" --file "$2" --content-type "$3" --cache-control "$4" --remote); }
     step "Uploading $NAME"
     put "$NAME" "$DMG" application/octet-stream "public, max-age=31536000, immutable"
     size=$(curl -fsSI "$HOST/$NAME" | tr -d '\r' | awk 'tolower($1) == "content-length:" { print $2 }')

@@ -54,7 +54,7 @@ export async function roleIn(ctx: Ctx, user: Doc<"users">, teamId: Id<"teams">, 
 }
 
 /** A person, an API key or a connected app: whichever the token belongs to. */
-export async function caller(ctx: Ctx, token: string, teamId: Id<"teams"> | null, /** Null for what any key may do. */ scope: Scope | null): Promise<{ team: Doc<"teams">; user?: Doc<"users">; program: boolean }> {
+export async function caller(ctx: Ctx, token: string, teamId: Id<"teams"> | null, scope: Scope): Promise<{ team: Doc<"teams">; user?: Doc<"users">; program: boolean }> {
   if (token.startsWith("cos_")) {
     const hash = await sha256(token);
     const oauth = token.startsWith("cos_at_");
@@ -64,7 +64,7 @@ export async function caller(ctx: Ctx, token: string, teamId: Id<"teams"> | null
     if (!found) fail("signed_out", oauth ? "This connection has ended. Connect climbOS again." : "This API key isn’t valid.");
     const team = await ctx.db.get(found.team);
     if (!team || team.deletedAt || (teamId && teamId !== found.team)) fail("not_found", "That team doesn’t exist.");
-    if (scope && !found.scopes.includes(scope)) fail("forbidden", `This needs the ${scope} permission.`);
+    if (!found.scopes.includes(scope)) fail("forbidden", `This needs the ${scope} permission.`);
     const owner = await ctx.db.get(grant ? grant.user : team.owner);
     if (!owner || owner.suspended) fail("suspended", "This account is suspended. Contact climbOS support.");
     if (grant && !(await membership(ctx, grant.user, found.team))) fail("forbidden", "You’re no longer in this team.");

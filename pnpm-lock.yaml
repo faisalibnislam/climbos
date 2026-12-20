@@ -14,12 +14,12 @@ importers:
       vitest:
         specifier: 5.1.2
         version: 5.1.2(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.10.0)(@types/node@24.19.4)(happy-dom@21.0.4)(jsdom@30.1.3(@noble/hashes@2.4.0))(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+      wrangler:
+        specifier: 4.162.0
+        version: 4.162.0(@types/node@24.19.4)
 
   apps/cloud:
     dependencies:
-      '@climbos/email':
-        specifier: workspace:*
-        version: link:../../packages/email
       convex:
         specifier: 1.51.0
         version: 1.51.0(react@19.3.0)
@@ -40,18 +40,6 @@ importers:
         specifier: 4.0.15
         version: 4.0.15(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.10.0)(@types/node@20.19.43)(happy-dom@21.0.4)(jiti@2.7.0)(jsdom@30.1.3(@noble/hashes@2.4.0))(lightningcss@1.33.0)(tsx@4.23.15)(yaml@2.9.1)
 
-  apps/relay:
-    devDependencies:
-      '@cloudflare/workers-types':
-        specifier: 5.20261115.1
-        version: 5.20261115.1
-      typescript:
-        specifier: 5.9.3
-        version: 5.9.3
-      wrangler:
-        specifier: 4.162.0
-        version: 4.162.0(@cloudflare/workers-types@5.20261115.1)(@types/node@24.19.4)
-
   apps/runner:
     dependencies:
       '@anthropic-ai/sdk':
@@ -60,9 +48,6 @@ importers:
       '@climbos/cloud':
         specifier: workspace:*
         version: link:../cloud
-      '@climbos/email':
-        specifier: workspace:*
-        version: link:../../packages/email
       '@climbos/engine':
         specifier: workspace:*
         version: link:../../packages/engine
@@ -103,9 +88,6 @@ importers:
       '@climbos/design-tokens':
         specifier: workspace:*
         version: link:../../packages/design-tokens
-      '@climbos/email':
-        specifier: workspace:*
-        version: link:../../packages/email
       '@climbos/engine':
         specifier: workspace:*
         version: link:../../packages/engine
@@ -167,18 +149,6 @@ importers:
       typescript:
         specifier: 5.9.3
         version: 5.9.3
-
-  packages/email:
-    devDependencies:
-      '@types/node':
-        specifier: 20.19.43
-        version: 20.19.43
-      typescript:
-        specifier: 5.9.3
-        version: 5.9.3
-      vitest:
-        specifier: 5.1.2
-        version: 5.1.2(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.10.0)(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@30.1.3(@noble/hashes@2.4.0))(vite@8.4.0(@types/node@20.19.43)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
 
   packages/engine:
     devDependencies:
@@ -295,9 +265,6 @@ packages:
     engines: {node: '>=16'}
     cpu: [x64]
     os: [win32]
-
-  '@cloudflare/workers-types@5.20261115.1':
-    resolution: {integrity: sha512-p0i+8isig1e9qK3KJDGxy6Ng3RTONO6DMFrMrLmpt9/KJRAY5gEfgIm9bGrsQhz9p1PkMGwOx9OHA3I8al/5cw==}
 
   '@cspotcode/source-map-support@0.8.1':
     resolution: {integrity: sha512-IchNf6dN4tHoMFIn/7OE8LWZ19Y6q/67Bmf6vnGREv8RSbBVb9LPJxEcnwrcwX6ixSvaiGoomAUvu4YSxXrVgw==}
@@ -2832,8 +2799,6 @@ snapshots:
   '@cloudflare/workerd-windows-64@1.20261113.1':
     optional: true
 
-  '@cloudflare/workers-types@5.20261115.1': {}
-
   '@cspotcode/source-map-support@0.8.1':
     dependencies:
       '@jridgewell/trace-mapping': 0.3.9
@@ -4853,7 +4818,7 @@ snapshots:
       '@cloudflare/workerd-linux-arm64': 1.20261113.1
       '@cloudflare/workerd-windows-64': 1.20261113.1
 
-  wrangler@4.162.0(@cloudflare/workers-types@5.20261115.1)(@types/node@24.19.4):
+  wrangler@4.162.0(@types/node@24.19.4):
     dependencies:
       '@cloudflare/kv-asset-handler': 0.5.0
       '@cloudflare/unenv-preset': 2.16.2(unenv@2.0.0-rc.24)(workerd@1.20261113.1)
@@ -4865,7 +4830,6 @@ snapshots:
       unenv: 2.0.0-rc.24
       workerd: 1.20261113.1
     optionalDependencies:
-      '@cloudflare/workers-types': 5.20261115.1
       fsevents: 2.3.3
     transitivePeerDependencies:
       - '@types/node'

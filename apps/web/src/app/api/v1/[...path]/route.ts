@@ -1,5 +1,5 @@
 // The public API: https://climbos.app/api/v1. Documented at /docs.
-import { z, ZodError } from "zod";
+import { ZodError } from "zod";
 import * as api from "@/server/api";
 import { CloudError } from "@/server/cloud";
 import { exportHtml, exportPair, pdfOf, reportResponse } from "@/server/report";
@@ -8,8 +8,6 @@ import { readable, type StartInput } from "@/server/tests";
 export const maxDuration = 120;
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) => Response.json(body, { status, headers: { "cache-control": "no-store", ...headers } });
 const nothing = (): never => { throw new CloudError("not_found", "Nothing here. See https://climbos.app/docs."); };
-const count = (v: string | null, most: number) => Math.min(most, Math.max(1, Math.floor(Number(v)) || 100));
-const emailsBody = z.object({ name: z.string().max(120).optional(), emails: z.array(z.string().max(320), "emails: send a list of addresses.").min(1).max(10_000) }).strict();
 const COMMANDS = ["pause", "resume", "finish", "cancel"] as const;
 
 async function answer(request: Request, path: string[]): Promise<Response> {
@@ -63,18 +61,6 @@ async function answer(request: Request, path: string[]): Promise<Response> {
     const b = (await request.json()) as { id?: unknown; fixed?: unknown };
     if (typeof b.fixed !== "boolean") throw new CloudError("invalid", "fixed: use true or false.");
     return json(await api.markProblem(who, String(b.id ?? ""), b.fixed));
-  }
-  if (kind === "emails") {
-    if (!id && m === "GET") return json({ data: await api.emailLists(who, count(q.get("limit"), 200)) });
-    if (!id && m === "POST") {
-      const b = emailsBody.parse(await request.json());
-      return json(await api.checkEmails(who, b.name ?? "From the API", b.emails, request.headers.get("idempotency-key") ?? undefined), 201);
-    }
-    if (id === "check" && !action && m === "POST") return json(await api.checkEmail(who, z.object({ email: z.string().min(1).max(320) }).strict().parse(await request.json()).email));
-    if (id && !action && m === "GET") return json(await api.emailList(who, id));
-    if (id && !action && m === "DELETE") { await api.removeEmails(who, id); return new Response(null, { status: 204 }); }
-    if (id && action === "results" && m === "GET") return json(await api.emailResults(who, id, { result: q.get("result") ?? undefined, cursor: q.get("cursor") ?? undefined, limit: count(q.get("limit"), 1000) }));
-    if (id && (action === "stop" || action === "resume") && m === "POST") return json(await api.controlEmails(who, id, action));
   }
   if (path.length === 1 && m === "GET") {
     if (kind === "folders") return json({ data: await api.folders(who) });

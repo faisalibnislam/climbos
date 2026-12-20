@@ -1,7 +1,7 @@
 import type { NextConfig } from "next";
 
 const config: NextConfig = {
-  transpilePackages: ["@climbos/engine", "@climbos/cloud", "@climbos/email"],
+  transpilePackages: ["@climbos/engine", "@climbos/cloud"],
   poweredByHeader: false,
   devIndicators: false,
   serverExternalPackages: ["sharp"],

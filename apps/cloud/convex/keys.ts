@@ -59,7 +59,7 @@ export const whoami = internalQuery({
   args: { token: v.string() },
   handler: async (ctx, { token }) => {
     if (!token.startsWith("cos_")) fail("signed_out", "Use an API key.");
-    const { team } = await caller(ctx, token, null, null);
+    const { team } = await caller(ctx, token, null, "runs:read");
     return { team: team._id, name: team.name };
   },
 });

@@ -14,7 +14,6 @@ import type * as afterwards from "../afterwards.js";
 import type * as auth from "../auth.js";
 import type * as credits from "../credits.js";
 import type * as crons from "../crons.js";
-import type * as emails from "../emails.js";
 import type * as fixes from "../fixes.js";
 import type * as folders from "../folders.js";
 import type * as hooks from "../hooks.js";
@@ -47,7 +46,6 @@ declare const fullApi: ApiFromModules<{
   auth: typeof auth;
   credits: typeof credits;
   crons: typeof crons;
-  emails: typeof emails;
   fixes: typeof fixes;
   folders: typeof folders;
   hooks: typeof hooks;

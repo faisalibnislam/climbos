@@ -5,7 +5,7 @@ import { Button, Icon, Notice, Select } from "@/ui/kit";
 import { Logo } from "@/ui/logo";
 import type { Me, TeamId } from "./app";
 
-const words = { "runs:read": "Read your tests and reports", "runs:write": "Start, pause and delete tests, using the team’s credit", "branding:read": "Read your branding", "emails:read": "Read your email checks and their results", "emails:write": "Check, stop and delete email addresses, using the team’s credit" } as const;
+const words = { "runs:read": "Read your tests and reports", "runs:write": "Start, pause and delete tests, using the team’s credit", "branding:read": "Read your branding" } as const;
 type Scope = keyof typeof words;
 export function Connect(p: { app: string; client: string; redirect: string; challenge: string; state: string | null; scopes: Scope[]; teams: Me["teams"]; team: TeamId | null; email: string; issuer: string }) {
   const [team, setTeam] = useState(p.team), { busy, error, act } = useAct();

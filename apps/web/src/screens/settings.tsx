@@ -6,7 +6,6 @@ import { call, Problem, refresh, useAct, useData, type Answer } from "@/lib/call
 import { day, DOLLAR, money, plural, when } from "@/lib/format";
 import { askMac, useMac, useMacSignIns } from "@/lib/mac";
 import { Button, Card, Check, Confirm, Copy, cx, Field, Icon, type IconName, Menu, Notice, NumberField, Pad, PageHeader, Row, Scroll, Select, Sheet, Switch, Tag, TextArea, textLink, Waiting } from "@/ui/kit";
-import { EmailSpend } from "./emails";
 import { manages, type Role, useApp } from "./app";
 import { ModelJobs, ModelPrices } from "./models";
 import { Authenticator, CodeField, Codes } from "./sign-in";
@@ -15,7 +14,7 @@ type Team = Answer<"teams.get">;
 const SECTIONS: { id: string; title: string; icon: IconName; subtitle: string; page: (p: { t: Team }) => ReactNode }[] = [
   { id: "account", title: "Account", icon: "user", subtitle: "You, and how you sign in", page: Account },
   { id: "team", title: "Team", icon: "users", subtitle: "Who can see and run tests", page: TeamPage },
-  { id: "credits", title: "Credit", icon: "circle-dollar", subtitle: "What you used and what is left", page: Credits },
+  { id: "credits", title: "Credit", icon: "circle-dollar", subtitle: "What tests cost and what is left", page: Credits },
   { id: "testing", title: "Testing", icon: "play", subtitle: "What new tests start with", page: Testing },
   { id: "branding", title: "Branding", icon: "image", subtitle: "Your name on reports you share", page: Branding },
   { id: "connections", title: "API and apps", icon: "plug", subtitle: "Use climbOS from other services", page: Connections },
@@ -155,7 +154,6 @@ function Credits({ t }: { t: Team }) {
       {c.buying && <TopUp c={c} can={manages(role)} />}
       {t.customKey.allowed && <CustomKey t={t} can={manages(role)} />}
       {c.runs.length > 0 && <Card title="Tests">{c.runs.map((r) => <Row key={r.uuid} title={<a href={`/app/tests/${r.uuid}`} className="hover:underline">{r.host}</a>} note={when(r.at)}><span className="tabular-nums">{money(r.charged)}</span></Row>)}</Card>}
-      {c.emails.length > 0 && <Card title="Email checks"><EmailSpend lists={c.emails} /></Card>}
       {c.entries.length > 0 && <Card title="Credit added">{c.entries.map((e, n) => <Row key={n} title={entryName[e.kind] ?? e.note} note={`${when(e.at)}${e.kind === "grant" && e.note ? `. ${e.note}` : ""}`}><span className={cx("tabular-nums", e.amount < 0 && "text-amber")}>{e.amount > 0 && "+"}{money(e.amount)}</span></Row>)}</Card>}
     </>
   );
@@ -310,8 +308,8 @@ function Domain({ t, can }: { t: Team; can: boolean }) {
 
 // API and apps
 
-const scopes = [["runs:read", "Read tests and reports"], ["runs:write", "Start, pause and delete tests, using the team’s credit"], ["branding:read", "Read the branding"], ["emails:read", "Read email checks and their results"], ["emails:write", "Check, stop and delete email addresses, using the team’s credit"]] as const;
-const events = [["run.finished", "A report is ready"], ["run.paused", "A test paused"], ["run.failed", "A test stopped without a report"], ["grade.dropped", "A scheduled test’s grade dropped"], ["emails.finished", "An email list is checked"]] as const;
+const scopes = [["runs:read", "Read tests and reports"], ["runs:write", "Start, pause and delete tests, using the team’s credit"], ["branding:read", "Read the branding"]] as const;
+const events = [["run.finished", "A report is ready"], ["run.paused", "A test paused"], ["run.failed", "A test stopped without a report"], ["grade.dropped", "A scheduled test’s grade dropped"]] as const;
 const trackers = { github: "GitHub", linear: "Linear", jira: "Jira" } as const;
 type Kind = keyof typeof trackers;
 function Trackers({ t, can }: { t: Team; can: boolean }) {

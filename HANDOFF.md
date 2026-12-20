@@ -6,12 +6,9 @@ Last updated: 2026-12-20
 
 ## What climbOS is
 
-climbOS is a set of tools that share one account, team and credit. A dropdown under the logo switches between them, and each has its own sidebar. There are two so far, and more are planned:
+climbOS tests websites with simulated visitors. It is the only thing it does: customer records, email marketing, automations and email verification were archived on 2026-12-20 (see [Archive](#archive)).
 
-- **Website audit**, the first one, described next.
-- **Email verification**, based on the owner's Mac app MailSure. See [Email verification](#email-verification).
-
-For an audit you give climbOS a web address. It sends simulated visitors, each with their own age, job, patience and habits, through the real website in a real browser. Claude plays them: it sees screenshots, clicks, says what it thinks and leaves when it has had enough. climbOS also measures the site itself. Then you get a graded report that says what to fix first, with the evidence.
+You give climbOS a web address. It sends simulated visitors, each with their own age, job, patience and habits, through the real website in a real browser. Claude plays them: it sees screenshots, clicks, says what it thinks and leaves when it has had enough. climbOS also measures the site itself. Then you get a graded report that says what to fix first, with the evidence.
 
 There are two apps on the same accounts and data:
 
@@ -21,18 +18,6 @@ There are two apps on the same accounts and data:
 climbOS belongs to Space Cherries LLC, not to Macloving or Airly Studio.
 
 ## Features
-
-### Email verification
-
-- Check one address, paste a list, or drop in a CSV file of up to 10,000. Repeated addresses count once.
-- Four results: Deliverable, Risky, Undeliverable and Unknown. Each says why, what it means and what to do.
-- Spots typing mistakes (`gmial.com`), throwaway addresses, shared ones like `info@`, and domains that accept everything.
-- A list shows its progress, can be stopped and continued, filtered, searched, exported to CSV and deleted. History has every address checked.
-- No email is ever sent. MailSure's test email from the person's own mailbox is left for later.
-- Addresses and results are deleted after 90 days.
-- In the API (`/api/v1/emails`), the chat apps (four tools) and as the webhook `emails.finished`.
-- How it checks: our own Reacher server asks the mail server first. What it can't settle goes to MillionVerifier. The server's setup is in [apps/checker](apps/checker/README.md).
-- It stays closed until `EMAIL_CHECKS=on` is set in Convex. Until then the app says so and the home page leaves it out.
 
 ### For everyone
 
@@ -125,8 +110,6 @@ An admin is anyone whose address is in `STAFF_EMAILS` on the production Convex d
 
 - $1.00 of Claude usage costs the customer $1.50 of credit. No free credit. Credit doesn't expire.
 - Customers see dollars of credit, never a model or its price.
-- Email checks cost $6 for 1,000, or $0.006 each. Unknown results and addresses that are written wrong are free. One paid check costs us about $0.0039 in MillionVerifier's 10,000 pack, and nothing when our own server settles it.
-- A list's whole price is set aside when it starts. What isn't used goes back.
 - Before each call to Claude the system holds the most it could cost, then charges what it did cost. Holds end after 35 minutes.
 - A $5 pack covers $3.33 of Claude usage. After Polar's fee (5% + 50¢) about 92¢ is left. Larger packs keep more.
 - Teams on their own key pay Anthropic directly and use no credit.
@@ -139,8 +122,7 @@ An admin is anyone whose address is in `STAFF_EMAILS` on the production Convex d
 - Gender, income and how someone looks never reach a visitor's prompt. Models fill them in with stereotypes.
 - Patience is counted in code. Claude doesn't decide when it runs out.
 - Reports say that simulated visitors don't predict sales, and that their pictures are made by AI.
-- No automatic test calls the real Claude, a real mail server or MillionVerifier.
-- Checking an address never sends a message to it.
+- No automatic test calls the real Claude or a real mail server.
 - Cloud visitors can't open private addresses. `apps/runner/src/net.ts` checks every request, and the firewall on the server is the second wall.
 
 ## Profile pictures
@@ -159,14 +141,11 @@ An admin is anyone whose address is in `STAFF_EMAILS` on the production Convex d
 | `apps/web` | Public site, web app, Admin, shared reports, API, remote MCP | Vercel (climbos.app) |
 | `apps/cloud` | Accounts, teams, credit, tests. The only source of truth | Convex |
 | `apps/runner` | Plays visitors, talks to Claude, makes PDFs. Its `bench` folder measures the engine on practice sites | Fly, and inside the Mac app |
-| `apps/checker` | Settings for our own Reacher server, which checks email addresses | Fly or another server; not deployed |
-| `packages/email` | Reading, judging and explaining email addresses, and CSV | inside web, cloud and runner |
 | `packages/engine` | The test engine, prompts, people, prices, scoring and the report | inside the three above |
 | `apps/mac` | A small Swift shell around the web app. Read [apps/mac/CLAUDE.md](apps/mac/CLAUDE.md) | direct download, R2 |
 
 - [docs/cloud-plan.md](docs/cloud-plan.md): how the cloud parts work, and why.
 - [docs/audit-plan.md](docs/audit-plan.md): the research behind the newer report parts, and what was built.
-- `apps/relay` is left from the old climbOS. Only its copy of `wrangler` is still used, by the release script. `supabase`, `packages/design-tokens` and most of `docs` are also old and unused.
 - Cloudflare buckets: `climbos-updates` (updates.climbos.app) and `climbos-avatars` (avatars.climbos.app).
 
 ## Working on it
@@ -189,11 +168,23 @@ There is one engine, in TypeScript. Prompts, people and prices are in `packages/
 - Where it runs: the website on Vercel (project `climbos`, deployed by every push to `main`), the backend on Convex (project `climbos-cloud`, deployment `dynamic-jellyfish-88`), the test server on Fly (`climbos-runner`, one machine in `iad`).
 - Production secrets are in `.env.production.local` in `apps/cloud` and `apps/runner`, ignored by git. Keep a copy of `SEAL_KEY` somewhere safe: without it nobody can sign in again.
 - The Mac app 1.6.0 (build 26) is published on the update feed, and every installed copy updates itself. It is for admins only and never mentioned on the website.
-- Email checks are off in production (`EMAIL_CHECKS`), paused by the owner.
 - The Convex project `climbos` holds an older product's data. Nothing here uses it.
 - Not tried yet: a test on the real Claude, emails from production, a webhook to a real server, the update from 1.5.14 to 1.6.0, and the MCP servers inside Claude Desktop and ChatGPT.
 
 Deploy the backend with `npx convex deploy` (set `CONVEX_DEPLOYMENT=prod:dynamic-jellyfish-88`), the test server with `fly deploy -c apps/runner/fly.toml --ha=false` from the repository root, and the website by pushing `main`. Backend first when both change.
+
+## Archive
+
+Taken out on 2026-12-20 so that climbOS launches with website testing only. All of it is in the private GitHub repository and none of it runs anywhere.
+
+| What | Where |
+|---|---|
+| The platform: customers, import, campaigns, automations, forms, meetings, social, invoices, real visits, growth agent, assistant | branch `archive/platform`. Its own HANDOFF.md says how to start it |
+| A first draft of the assistant and growth agent | branch `archive/assistant-draft` |
+| Email verification | tag `archive-email-verification`, also part of `archive/platform` |
+| The leads and outreach app, its relay server and its documents | tag `mac-v1.5.14` |
+
+To bring email verification back, revert the commit that removed it.
 
 ## Next steps
 
@@ -204,14 +195,14 @@ Only the owner can do 1 to 5.
 3. Put an Anthropic key in `apps/runner/.env.bench` for the practice bench. The owner approved up to $100.
 4. Have the terms and privacy texts reviewed.
 5. Before selling credit: a Polar organization for Space Cherries LLC. Ask Polar first whether AI credit and simulated visitors are allowed.
-6. Plans waiting for the owner: [docs/PLATFORM-PLAN.md](docs/PLATFORM-PLAN.md) (CRM, marketing and automation) and [docs/LOCAL-AI-PLAN.md](docs/LOCAL-AI-PLAN.md) (models on the Mac).
-7. Email verification needs a server that may use port 25 and a MillionVerifier account. Steps in [apps/checker/README.md](apps/checker/README.md).
-8. Remove the old settings from the Vercel project, the old folders and the empty Convex projects, if the owner agrees.
-9. Settle the license: the repository says AGPL-3.0, the apps say "All rights reserved".
-10. Renew both Developer ID certificates before 2027-02-01.
+6. A plan waiting for the owner: [docs/LOCAL-AI-PLAN.md](docs/LOCAL-AI-PLAN.md) (models on the Mac).
+7. Remove the old settings from the Vercel project, the old folders and the empty Convex projects, if the owner agrees.
+8. Settle the license: the repository says AGPL-3.0, the apps say "All rights reserved".
+9. Renew both Developer ID certificates before 2027-02-01.
 
 ## Change log
 
+- 2026-12-20: climbOS is website testing only. Email verification, the dropdown between tools, the old relay and the old documents were removed, and the platform was archived. The Mac release script now takes `wrangler` from the repository root.
 - 2026-12-20: climbos.app went live with the new product, invite only. One Claude key with a monthly limit, a choice of who pays, and a model for each of eight jobs. The server's firewall was fixed on its first real run: it had blocked IPv6 neighbour discovery. Mac 1.6.0 (26) was published.
 - 2026-12-20: Email verification, the second tool, with the dropdown that switches tools. It's in the app, the API, the chat apps, the docs and the privacy policy.
 - 2026-12-20: The Mac app became a small WebKit shell around the web app. The native screens and the Swift engine are gone, about 10,500 lines. Tests on a Mac use the cloud's runner, packed into the app.

@@ -3,7 +3,6 @@
 !pnpm-lock.yaml
 !package.json
 !packages/engine
-!packages/email
 !apps/cloud
 !apps/runner
 **/node_modules
