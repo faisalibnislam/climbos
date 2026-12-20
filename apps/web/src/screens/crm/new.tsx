@@ -51,7 +51,7 @@ function Inside({ kind, start, onClose, onMade }: { kind: Can; start?: NewStart;
             <div className="flex flex-col gap-1"><span className="font-medium">Amount</span>{money ? <EditValue field={{ label: "Amount", type: "money" }} value={amount} onSave={(v) => { setAmount(v as Money | null); setMoney(false); }} onCancel={() => setMoney(false)} /> : <Button className="justify-start" onClick={() => setMoney(true)}>{amount ? new Intl.NumberFormat(undefined, { style: "currency", currency: amount.currency }).format(amount.amount) : "Add an amount"}</Button>}</div>
             <div className="flex flex-col gap-1"><span className="font-medium">Close date</span><DateField label="Close date" value={close} onChange={setClose} quick="future" /></div>
           </div>
-          {stages.length > 0 && <div className="flex flex-col gap-1"><span className="font-medium">Stage</span><Select label="Stage" value={stage || stages[0]!.value} options={stages.map((s) => s.value)} title={(v) => stages.find((s) => s.value === v)?.label ?? v} onChange={setStage} /></div>}
+          {/* Always there, so the buttons don’t move under the pointer when the stages arrive. */}<div className="flex flex-col gap-1"><span className="font-medium">Stage</span><Select label="Stage" disabled={!stages.length} value={stage || (stages[0]?.value ?? "")} options={stages.map((s) => s.value)} title={(v) => stages.find((s) => s.value === v)?.label ?? v} onChange={setStage} /></div>
         </>}
       </div>
     </Sheet>

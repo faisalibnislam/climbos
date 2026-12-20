@@ -1,0 +1,75 @@
+// Walks the customer parts of the web app in WebKit, against the local stack and a local Twenty. Nothing leaves this computer.
+// Needs what test/everything.ts needs, plus ALLOW_LOCAL_CRM=yes in the local Convex and CRM_URL and CRM_KEY:
+//   STAFF_EMAIL=… STAFF_KEY=… CRM_URL=http://localhost:3020 CRM_KEY=… STATE=<file to keep the sign-in> SHOTS=<folder> node --import tsx test/platform.ts http://localhost:3107
+import { execFileSync } from "node:child_process";
+import { createHmac } from "node:crypto";
+import { existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { webkit, type Page } from "playwright";
+
+const base = process.argv[2] ?? "http://localhost:3107", only = process.env.ONLY ? new RegExp(process.env.ONLY) : null, shots = process.env.SHOTS, state = process.env.STATE, run = Date.now().toString(36);
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms)), must = (ok: unknown, what: string) => { if (!ok) throw new Error(what); };
+const engine = await webkit.launch(), context = await engine.newContext({ viewport: { width: 1440, height: 900 }, storageState: state && existsSync(state) ? state : undefined }), p = await context.newPage();
+p.setDefaultTimeout(20_000); p.on("pageerror", (e) => { if (/access control checks/.test(e.message)) return; console.error(`page error: ${e.message}`); process.exitCode = 1; });
+p.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource/.test(m.text())) console.error(`console: ${m.text().slice(0, 400)}`); });
+const button = (name: string | RegExp, at: Page | ReturnType<Page["locator"]> = p) => at.getByRole("button", { name, exact: typeof name === "string" }), box = (name: string, at: Page | ReturnType<Page["locator"]> = p) => at.getByRole("textbox", { name, exact: true });
+const shot = async (name: string) => { const [tall, wide] = await p.evaluate(() => { const d = document.documentElement; return [d.scrollHeight - d.clientHeight, d.scrollWidth - d.clientWidth] as const; }); must(tall <= 1 && wide <= 1, `${name}: the page itself scrolls by ${wide} × ${tall}`); if (shots) { await wait(500); await p.screenshot({ path: `${shots}/${name}.png` }); } };
+const step = async (what: string, go: () => Promise<unknown>) => { if (only && !only.test(what)) return; const at = Date.now(); try { await go(); } catch (e) { if (shots) await p.screenshot({ path: `${shots}/failed.png` }); throw new Error(`${what}: ${e instanceof Error ? e.message : e}`, { cause: e }); } console.log(`ok  ${what} (${((Date.now() - at) / 1000).toFixed(1)} s)`); };
+/** Asks the server as the signed-in browser does. */
+const rpc = async <T,>(fn: string, args: object) => { const r = await p.evaluate(async ([f, a]) => await (await fetch("/api/rpc", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ fn: f, args: a }) })).json(), [fn, args] as const) as { value?: T; error?: { message: string } }; if (r.error) throw new Error(`${fn}: ${r.error.message}`); return r.value as T; };
+const totp = (key: string) => { const bits = [...key.replace(/\s/g, "")].map((c) => "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".indexOf(c).toString(2).padStart(5, "0")).join(""), at = Buffer.alloc(8); at.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000))); const h = createHmac("sha1", Buffer.from(bits.match(/.{8}/g)!.map((b) => parseInt(b, 2)))).update(at).digest(), o = h[19]! & 15; return String((h.readUInt32BE(o) & 0x7fffffff) % 1e6).padStart(6, "0"); };
+
+await p.goto(`${base}/app`);
+if (p.url().includes("sign-in")) {
+  await p.goto(`${base}/sign-in`); await box("Email").fill(process.env.STAFF_EMAIL!); await p.getByLabel("Password", { exact: true }).last().fill("three plain copper spoons"); await button("Continue").click();
+  if (await p.getByText("don’t match").waitFor({ timeout: 4000 }).then(() => true, () => false)) {
+    await p.goto(`${base}/sign-in?new=1`); await button("I was invited. Set my password").click(); await box("Email").fill(process.env.STAFF_EMAIL!); await button("Email me a code").click(); const code = box("Code from your email"); await code.waitFor();
+    const rows = execFileSync("npx", ["convex", "data", "outbox", "--order", "desc", "--limit", "8", "--format", "jsonl"], { cwd: fileURLToPath(new URL("../../cloud", import.meta.url)), env: { ...process.env, CONVEX_AGENT_MODE: "anonymous" }, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).split("\n").filter((l) => l.startsWith("{")).map((l) => JSON.parse(l) as { to: string; subject: string });
+    await code.fill(rows.find((r) => r.to === process.env.STAFF_EMAIL && /^\d{6}/.test(r.subject))!.subject.slice(0, 6)); await p.getByLabel("New password").last().fill("three plain copper spoons"); await button("Set password and continue").click();
+  }
+  await box("Code from your authenticator app").fill(totp(process.env.STAFF_KEY!)); await p.waitForURL(/\/app/); if (state) await context.storageState({ path: state });
+}
+type Me = { team: string; teams: { id: string; name: string }[] };
+const team = (await rpc<Me>("auth.me", {})).team;
+if (!(await rpc("crmLink.status", { team }))) await step("connects the customer list", async () => { await rpc("crmLink.connect", { team, url: process.env.CRM_URL, key: process.env.CRM_KEY }); });
+
+const last = `Walker${run}`, firm = `Walk Co ${run}`;
+await step("people: adds one and finds it", async () => {
+  await p.goto(`${base}/app/people`); await p.getByRole("heading", { name: "People", exact: true }).waitFor(); await button("New person").first().click();
+  const s = p.getByRole("dialog"); await box("First name", s).fill("Ann"); await box("Last name", s).fill(last); await box("Email", s).fill(`ann-${run}@walk.test`); await button("Add person", s).click(); await p.getByText(`Added Ann ${last}.`).waitFor();
+  await p.getByRole("searchbox", { name: /Find people/ }).or(p.getByPlaceholder("Find people")).first().fill(last); await p.getByRole("gridcell", { name: new RegExp(last) }).first().waitFor(); await shot("crm-people");
+});
+await step("people: opens the panel, writes a note and changes a field", async () => {
+  await p.goto(`${base}/app/people`); await p.getByPlaceholder("Find people").fill(last); await p.getByText(`Ann ${last}`).first().click(); const s = p.getByRole("dialog"); await s.getByRole("heading", { name: `Ann ${last}`, level: 1 }).waitFor();
+  await box("Note", s).fill("Asked for a quote for 3 sites."); await button("Save note", s).click(); await s.getByText(/added a note|Asked for a quote/).first().waitFor(); await shot("crm-person-panel");
+});
+await step("a person’s page", async () => {
+  const [i] = (await rpc<{ items: { id: string }[] }>("crm.list", { team, kind: "person", query: { search: last } })).items; await p.goto(`${base}/app/people/${i!.id}`); await p.getByRole("heading", { name: `Ann ${last}` }).waitFor(); await p.getByText("Hasn’t agreed to marketing email.").waitFor(); await wait(1500); await shot("crm-person");
+});
+await step("companies and deals", async () => {
+  await p.goto(`${base}/app/companies`); await button("New company").first().click(); let s = p.getByRole("dialog"); await box("Name", s).fill(firm); await box("Website", s).fill(`walk-${run}.test`); await button("Add company", s).click(); await p.getByText(`Added ${firm}.`).waitFor(); await shot("crm-companies");
+  await p.goto(`${base}/app/deals`); await button("New deal").first().click(); s = p.getByRole("dialog"); await box("Name", s).fill(`Website care ${run}`); await button("Add deal", s).click(); await p.getByText(`Added Website care ${run}.`).waitFor(); await p.getByText(`Website care ${run}`).first().waitFor(); await wait(800); await shot("crm-deals");
+});
+await step("tasks: adds one and ticks it", async () => {
+  await p.goto(`${base}/app/tasks`); await box("Add a task").fill(`Call Ann ${run}`); await button("Add").click(); await p.getByText(`Call Ann ${run}`).first().waitFor(); await shot("crm-tasks"); await button(`Mark Call Ann ${run} as done`).click(); await p.getByText("Done.", { exact: true }).waitFor();
+});
+await step("import: matches, adds, updates and undoes", async () => {
+  await p.goto(`${base}/app/import`); await box("Paste rows").fill(`Full Name,E-mail,Org,Fav colour\nAnn ${last},ann-${run}@walk.test,Walk,red\nBo Chen,bo-${run}@north.test,North,blue\nBo Again,bo-${run}@north.test,North,blue\nNobody,not-an-address,,`); await button("Use these rows").click(); await p.getByText("4 rows, 4 columns").waitFor(); await button("Continue").click();
+  await p.getByText("3 of 4 matched").waitFor(); await shot("import-match"); await button("Continue").click(); await p.getByText("What should happen to them?").or(p.getByText(/already in climbOS/)).first().waitFor(); await shot("import-here"); await button("Continue").click(); await p.getByText("Left out", { exact: true }).waitFor(); await wait(800); await shot("import-check");
+  await button(/^Import \d/).click(); await p.getByText(/person added|people added/).waitFor(); await wait(500); await shot("import-done");
+  await button("Undo this import…").click(); await button("Undo import").click(); await p.getByText(/^Undone\./).waitFor(); await p.goto(`${base}/app/import?earlier=1`); await p.getByText("Undone", { exact: true }).first().waitFor(); await shot("import-earlier");
+});
+await step("merge: joins two people", async () => {
+  const twin = await rpc<{ id: string }[]>("crm.create", { team, kind: "person", list: [{ id: crypto.randomUUID(), values: { firstName: "Annie", lastName: last, jobTitle: "Head of Growth" } }] }), [i] = (await rpc<{ items: { id: string }[] }>("crm.list", { team, kind: "person", query: { search: `ann-${run}` } })).items;
+  await p.goto(`${base}/app/duplicates?kind=person&ids=${i!.id},${twin[0]!.id}`); await button(/^Merge into/).waitFor(); await shot("merge"); await button(/^Merge into/).click(); await button("Merge").click(); await p.getByText(/^Merged into/).waitFor(); await p.getByText("Head of Growth").first().waitFor();
+  await p.goto(`${base}/app/duplicates?kind=company`); await button("Look again").waitFor({ timeout: 60_000 }); await wait(1500); await shot("duplicates");
+});
+await step("bin: deletes a person and puts them back", async () => {
+  const [i] = (await rpc<{ items: { id: string; title: string }[] }>("crm.list", { team, kind: "person", query: { search: `ann-${run}` } })).items; await rpc("crm.remove", { team, kind: "person", ids: [i!.id] });
+  await p.goto(`${base}/app/bin?kind=person`); await p.getByRole("checkbox", { name: `Select ${i!.title}` }).click(); await shot("bin"); await button("Put back").click(); await p.getByText("Put back 1 person.").waitFor();
+});
+await step("phone width and dark", async () => {
+  await p.setViewportSize({ width: 375, height: 812 }); for (const [path, name] of [["people", "phone-people"], ["deals", "phone-deals"], ["tasks", "phone-tasks"], ["import", "phone-import"]] as const) { await p.goto(`${base}/app/${path}`); await wait(2000); await shot(name); }
+  await p.setViewportSize({ width: 1440, height: 900 }); await p.emulateMedia({ colorScheme: "dark" }); for (const path of ["people", "deals"]) { await p.goto(`${base}/app/${path}`); await wait(2000); await shot(`dark-${path}`); } await p.emulateMedia({ colorScheme: "light" });
+});
+await engine.close();

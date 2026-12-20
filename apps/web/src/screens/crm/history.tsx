@@ -22,7 +22,7 @@ const word = (k: string) => k.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/^./, 
 const details = (d: Record<string, unknown>) => Object.entries(d).filter(([k, v]) => !/^(record|kind|id|ids|.*Id|text|body)$/.test(k) && ["string", "number", "boolean"].includes(typeof v) && String(v).length > 0).map(([k, v]) => [word(k), typeof v === "boolean" ? (v ? "Yes" : "No") : String(v)] as const);
 
 function Line({ h }: { h: Happening }) {
-  const [open, setOpen] = useState(false), text = typeof h.data.text === "string" ? h.data.text : typeof h.data.body === "string" ? h.data.body : "", more = details(h.data), [all, setAll] = useState(false);
+  const [open, setOpen] = useState(false), words = typeof h.data.text === "string" ? h.data.text : typeof h.data.body === "string" ? h.data.body : "", text = h.title.includes(words.trim()) ? "" : words, more = details(h.data), [all, setAll] = useState(false);
   return (
     <li className="flex gap-3 py-2">
       <PartIcon kind={h.kind} />

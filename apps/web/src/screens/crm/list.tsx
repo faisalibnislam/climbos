@@ -41,10 +41,10 @@ function List({ kind }: { kind: "person" | "company" }) {
   useEffect(() => { setSelected([]); }, [v.query]);
   useEffect(() => { const key = (e: KeyboardEvent) => { if (e.key === "c" && !e.metaKey && !e.ctrlKey && !e.altKey && !(e.target instanceof HTMLElement && e.target.closest("input,textarea,[contenteditable],[role=dialog]"))) { e.preventDefault(); setAdds(true); } }; addEventListener("keydown", key); return () => removeEventListener("keydown", key); }, []);
   const names = kind === "person" ? ["firstName", "lastName"] : ["name"], columns = useMemo<TableColumn<Item>[]>(() => [
-    { key: "title", title: "Name", type: "custom", sort: names[0], width: 220, cell: (r) => <span className="flex min-w-0 items-center gap-2"><Avatar name={r.title} size={20} square={kind === "company"} /><span className="truncate font-medium">{r.title}</span></span> },
+    { key: "title", title: "Name", type: "custom", sort: names[0], width: 220, cell: (r) => <span className="flex min-w-0 items-center gap-2"><Avatar name={r.title} size={20} square={kind === "company"} /><button type="button" tabIndex={-1} onClick={(e) => { e.stopPropagation(); open(kind, r.id); }} className="truncate rounded-tiny font-medium hover:underline underline-offset-2">{r.title}</button></span> },
     ...(kind === "person" ? [{ key: "consent", title: "Consent", type: "custom" as const, sort: false as const, width: 120, cell: (r: Item) => { const e = (r.values.emails as string[])?.[0], c = e ? known.get(e.toLowerCase()) : undefined; return c ? <ConsentTag {...c} /> : null; } }] : []),
     ...fields.map((f): TableColumn<Item> => ({ key: f.key, title: f.label, type: f.type, field: f })),
-  ], [fields, known, kind]); // eslint-disable-line react-hooks/exhaustive-deps
+  ], [fields, known, kind, open]); // eslint-disable-line react-hooks/exhaustive-deps
   const choose = [{ key: "title", label: "Name" }, ...(kind === "person" ? [{ key: "consent", label: "Consent" }] : []), ...fields] as typeof fields, list = pages.items, at = peek?.kind === kind ? (list?.findIndex((i) => i.id === peek.id) ?? -1) : -1;
   const add = <Button kind="primary" icon="plus" onClick={() => setAdds(true)}>New {THINGS[kind].one}</Button>;
   return (
