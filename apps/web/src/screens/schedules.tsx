@@ -1,4 +1,5 @@
 "use client";
+import { TestTabs } from "./tests";
 // Tests that start by themselves.
 import { useState } from "react";
 import { letter } from "@climbos/engine";
@@ -46,9 +47,9 @@ export function Schedules() {
   const { team } = useApp(), { data, error } = useData("schedules.list", { team }, 20_000), most = (data ?? []).filter((s) => s.on && s.every !== "update").reduce((n, s) => n + s.limit * (s.every === "week" ? 52 / 12 : 1), 0);
   return (
     <>
-      <PageHeader title="Schedules" subtitle="Tests that start by themselves, and an email when a grade drops"><ButtonLink kind="primary" icon="plus" href="/app?repeat=week">New schedule</ButtonLink></PageHeader>
+      <PageHeader tabs={<TestTabs />} title="Schedules" subtitle="Tests that start by themselves, and an email when a grade drops"><ButtonLink kind="primary" icon="plus" href="/app/tests/new?repeat=week">New schedule</ButtonLink></PageHeader>
       <Scroll>
-        {error ? <Notice text={error.message} /> : !data ? <Waiting text="Loading schedules" /> : !data.length ? <Empty icon="clock" title="No schedules yet" text="Test a website every week, every month or after each update, and hear about it when the grade drops."><ButtonLink kind="primary" href="/app?repeat=week">New schedule</ButtonLink></Empty>
+        {error ? <Notice text={error.message} /> : !data ? <Waiting text="Loading schedules" /> : !data.length ? <Empty icon="clock" title="No schedules yet" text="Test a website every week, every month or after each update, and hear about it when the grade drops."><ButtonLink kind="primary" href="/app/tests/new?repeat=week">New schedule</ButtonLink></Empty>
           : <div className="flex flex-col gap-6">{most > 0 && <p className="text-fg-2">Weekly and monthly tests use at most {money(Math.round(most / DOLLAR) * DOLLAR)} of credit a month. Most use less than their limit.</p>}{data.map((s) => <One key={s.id} s={s} />)}</div>}
       </Scroll>
     </>

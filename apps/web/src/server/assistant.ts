@@ -18,7 +18,7 @@ export type Sheet = { name: string; rows: string[][] };
 const ROWS = 10_000, MOST = 400_000, STEPS = 30, SHOWN = 24_000;
 const sheet = z.object({ name: z.string().trim().min(1).max(200), rows: z.array(z.array(z.string().max(2000)).max(100)).min(1).max(ROWS + 1) });
 const pages = {
-  new_test: ["/app", "New test"], visitors: ["/app/visitors", "Visitors"], problems: ["/app/problems", "Problems"], growth: ["/app/growth", "Growth"], schedules: ["/app/schedules", "Schedules"], folders: ["/app/folders", "Folders"], standing_instructions: ["/app/assistant", "Standing instructions"],
+  new_test: ["/app/tests/new", "New test"], visitors: ["/app/visitors", "Visitors"], problems: ["/app/problems", "Problems"], growth: ["/app/growth", "Growth"], schedules: ["/app/schedules", "Schedules"], folders: ["/app/folders", "Folders"], standing_instructions: ["/app/assistant", "Standing instructions"],
   check_emails: ["/app/email", "New check"], email_lists: ["/app/email/lists", "Email lists"], account_password_and_devices: ["/app/settings/account", "Account"], team_and_roles: ["/app/settings/team", "Team"], credit_and_payments: ["/app/settings/credits", "Credit"], branding_and_domain: ["/app/settings/branding", "Branding"], api_keys_and_connections: ["/app/settings/connections", "Connections"],
 } as const;
 

@@ -99,7 +99,7 @@ export function Growth() {
       </PageHeader>
       <Scroll>
         {trouble ? <Notice text={trouble.message} /> : !problems || !moves ? <Waiting text="Loading your ideas" />
-          : !host ? <Empty icon="star" title="Test your website first" text="The growth agent works from what visitors struggled with. Run a full test, and it can suggest what to change."><ButtonLink kind="primary" href="/app">New test</ButtonLink></Empty>
+          : !host ? <Empty icon="star" title="Test your website first" text="The growth agent works from what visitors struggled with. Run a full test, and it can suggest what to change."><ButtonLink kind="primary" href="/app/tests/new">New test</ButtonLink></Empty>
           : <div className="flex flex-col gap-6">
             {tab === "now" && <Find key={host} host={host} again={shown.some((m) => m.state === "suggested")} />}
             {groups.filter((g) => g.list.length).map((g) => <Card key={g.title ?? tab} title={g.title}>{g.list.map((m) => <One key={m.id} m={m} />)}</Card>)}

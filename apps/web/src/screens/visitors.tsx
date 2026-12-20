@@ -1,4 +1,5 @@
 "use client";
+import { TestTabs } from "./tests";
 import { useSearchParams } from "next/navigation";
 import { useMemo, useRef, useState } from "react";
 import { spread, chooseFace, faceOf, faceUrl, lookOf, about as summary, ids, title, type Device, type English, type Income, type Need, type Persona, type Trait } from "@climbos/engine";
@@ -32,7 +33,7 @@ export function Visitors() {
   const put = (p: Persona) => save(set, set.people.some((x) => x.id === p.id) ? set.people.map((x) => (x.id === p.id ? p : x)) : [...set.people, p]);
   return (
     <>
-      <PageHeader title="Visitors" subtitle={`${plural(set.people.length, "person", "people")} who can visit your website`}>
+      <PageHeader tabs={<TestTabs />} title="Visitors" subtitle={`${plural(set.people.length, "person", "people")} who can visit your website`}>
         <Button icon="sparkles" onClick={() => setWriting(true)}>Write visitors</Button>
         {set.people.length >= 50 ? <Tip text="A set holds up to 50 people. Delete one first."><span tabIndex={0}><Button kind="primary" icon="plus" disabled>Add visitor</Button></span></Tip> : <Button kind="primary" icon="plus" disabled={!loaded} onClick={() => setEditing(blank())}>Add visitor</Button>}
       </PageHeader>

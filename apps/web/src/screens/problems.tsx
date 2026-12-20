@@ -82,7 +82,7 @@ export function Problems() {
         {hosts.length > 1 && <Select label="Website" value={hosts.includes(host) ? host : ""} options={["", ...hosts]} title={(h) => h || "All websites"} onChange={setHost} className="w-52" />}
       </PageHeader>
       <Scroll>
-        {error ? <Notice text={error.message} /> : !data ? <Waiting text="Loading problems" /> : !data.length ? <Empty icon="circle-check" title="No problems yet" text="Findings from every full test of your websites are kept here."><ButtonLink kind="primary" href="/app">New test</ButtonLink></Empty>
+        {error ? <Notice text={error.message} /> : !data ? <Waiting text="Loading problems" /> : !data.length ? <Empty icon="circle-check" title="No problems yet" text="Findings from every full test of your websites are kept here."><ButtonLink kind="primary" href="/app/tests/new">New test</ButtonLink></Empty>
           : !shown.length ? <Empty icon="circle-check" title={state === "open" ? "Nothing open" : "Nothing fixed yet"} text={state === "open" ? "Every problem your tests found is marked as fixed." : "Mark a problem as fixed, or let a retest measure it."} />
           : <div className="flex flex-col gap-6">{hosts.filter((h) => shown.some((p) => p.host === h)).map((h) => <Card key={h} title={h}>{shown.filter((p) => p.host === h).sort((a, b) => order.indexOf(a.severity as Severity) - order.indexOf(b.severity as Severity) || b.last - a.last).map((p) => <One key={p.key} p={p} />)}</Card>)}</div>}
       </Scroll>

@@ -1,4 +1,5 @@
 "use client";
+import { TestTabs } from "./tests";
 // One folder for each client or project, and who gets its reports by email.
 import Link from "next/link";
 import { useState } from "react";
@@ -41,7 +42,7 @@ export function Folders() {
   const { team } = useApp(), { data, error } = useData("folders.list", { team }), [makes, setMakes] = useState(false);
   return (
     <>
-      <PageHeader title="Folders" subtitle="One for each client or project, with reports sent by email"><Button kind="primary" icon="plus" onClick={() => setMakes(true)}>New folder</Button></PageHeader>
+      <PageHeader tabs={<TestTabs />} title="Folders" subtitle="One for each client or project, with reports sent by email"><Button kind="primary" icon="plus" onClick={() => setMakes(true)}>New folder</Button></PageHeader>
       <Scroll>{error ? <Notice text={error.message} /> : !data ? <Waiting text="Loading folders" /> : !data.length ? <Empty icon="folder" title="No folders yet" text="Keep each client’s tests together, and email them reports with your own branding."><Button kind="primary" onClick={() => setMakes(true)}>New folder</Button></Empty> : <div className="flex flex-col gap-6">{data.map((f) => <One key={f.id} f={f} />)}</div>}</Scroll>
       {makes && <Name onClose={() => setMakes(false)} />}
     </>

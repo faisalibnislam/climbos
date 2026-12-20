@@ -43,6 +43,12 @@ export function Assistant() {
   useEffect(() => { here.current = path; }, [path]);
   useEffect(() => { try { setMessages(JSON.parse(sessionStorage.getItem(key) ?? "[]") as Message[]); } catch { /* storage is off */ } return () => stop.current?.abort(); }, [key]);
   useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [messages, card, busy, open, error]);
+  // The button is in the sidebar, and ⌘J works everywhere.
+  useEffect(() => {
+    const ask = () => setOpen(true), key = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === "j") { e.preventDefault(); setOpen((o) => !o); } };
+    addEventListener("climbos:ask", ask); addEventListener("keydown", key);
+    return () => { removeEventListener("climbos:ask", ask); removeEventListener("keydown", key); };
+  }, []);
   useEffect(() => { if (open) box.current?.querySelector("textarea")?.focus(); }, [open]);
   const keep = (list: Message[]) => { setMessages(list); try { sessionStorage.setItem(key, JSON.stringify(list)); } catch { /* full or off */ } };
   const halt = () => { stop.current?.abort(); stop.current = null; setBusy(false); };
@@ -84,7 +90,7 @@ export function Assistant() {
   };
   const asks = pending(messages);
 
-  if (!open) return <Button kind="primary" size="large" icon="sparkles" className="fixed bottom-5 right-5 z-20 shadow-lg print:hidden" onClick={() => setOpen(true)}>Ask climbOS</Button>;
+  if (!open) return null;
   return (
     <section ref={box} role="dialog" aria-label="Assistant" className={cx("fixed inset-0 z-20 flex flex-col bg-surface shadow-lg sm:inset-auto sm:bottom-5 sm:right-5 sm:h-[min(680px,calc(100dvh-40px))] sm:w-[420px] sm:rounded-panel sm:border sm:border-line-2 print:hidden", over && "outline-2 outline-sage")}
       onKeyDown={(e) => { if (e.key === "Escape") setOpen(false); }}
