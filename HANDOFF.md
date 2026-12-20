@@ -189,10 +189,10 @@ To bring email verification back, revert the commit that removed it.
 
 ## Next steps
 
-Only the owner can do 1 to 5.
+Only the owner can do 1 to 5. The Resend key is in place since 2026-12-21.
 
-1. Make a Resend key that may only send from climbos.app, and save it as `RESEND_API_KEY` in the Convex project `climbos-cloud`. No email goes out without it, so nobody can sign in for the first time.
-2. Sign in at climbos.app with the admin address, then save the Anthropic key in Admin, Claude and cost. The owner will try the first real test on the live site later; there is no separate trial run first.
+1. Sign in at climbos.app with the admin address, then save the Anthropic key in Admin, Claude and cost. The owner will try the first real test on the live site later; there is no separate trial run first.
+2. Google sign-in is live, but Google says the client saved in Vercel was deleted. Make a new OAuth client (Web application) in Google Cloud with the redirect address `https://climbos.app/auth/google/callback`, put its ID and secret in Vercel as `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, then redeploy.
 3. Put an Anthropic key in `apps/runner/.env.bench` for the practice bench. The owner approved up to $100.
 4. Have the terms and privacy texts reviewed.
 5. Before selling credit: a Polar organization for Space Cherries LLC. Ask Polar first whether AI credit and simulated visitors are allowed.
