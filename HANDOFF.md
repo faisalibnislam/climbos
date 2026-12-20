@@ -188,6 +188,7 @@ There is one engine, in TypeScript. Prompts, people and prices are in `packages/
 - climbos.app is live since 2026-12-20, invite only. People join with an invitation, then use a password and an authenticator app. A forgotten password is reset by email. Only climbOS admins make teams. Prices are shown, but nothing can be bought.
 - Where it runs: the website on Vercel (project `climbos`, deployed by every push to `main`), the backend on Convex (project `climbos-cloud`, deployment `dynamic-jellyfish-88`), the test server on Fly (`climbos-runner`, one machine in `iad`).
 - Production secrets are in `.env.production.local` in `apps/cloud` and `apps/runner`, ignored by git. Keep a copy of `SEAL_KEY` somewhere safe: without it nobody can sign in again.
+- The Mac app 1.6.0 (build 26) is published on the update feed, and every installed copy updates itself. It is for admins only and never mentioned on the website.
 - Email checks are off in production (`EMAIL_CHECKS`), paused by the owner.
 - The Convex project `climbos` holds an older product's data. Nothing here uses it.
 - Not tried yet: a test on the real Claude, emails from production, a webhook to a real server, the update from 1.5.14 to 1.6.0, and the MCP servers inside Claude Desktop and ChatGPT.
@@ -211,7 +212,7 @@ Only the owner can do 1 to 5.
 
 ## Change log
 
-- 2026-12-20: climbos.app went live with the new product, invite only. One Claude key with a monthly limit, a choice of who pays, and a model for each of eight jobs. The server's firewall was fixed on its first real run: it had blocked IPv6 neighbour discovery.
+- 2026-12-20: climbos.app went live with the new product, invite only. One Claude key with a monthly limit, a choice of who pays, and a model for each of eight jobs. The server's firewall was fixed on its first real run: it had blocked IPv6 neighbour discovery. Mac 1.6.0 (26) was published.
 - 2026-12-20: Email verification, the second tool, with the dropdown that switches tools. It's in the app, the API, the chat apps, the docs and the privacy policy.
 - 2026-12-20: The Mac app became a small WebKit shell around the web app. The native screens and the Swift engine are gone, about 10,500 lines. Tests on a Mac use the cloud's runner, packed into the app.
 - 2026-12-20: Page maps, checked findings, ungraded measurements, a second fifty people, trial conditions, the Problems page with retests, and the practice bench.
