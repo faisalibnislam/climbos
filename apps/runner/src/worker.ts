@@ -53,6 +53,7 @@ export class Worker {
     const engineOf = () => (browser ??= launch(proxy));
     const run = { ...(JSON.parse(c.body) as Run) };
     run.visits = everyVisit(run.setup, c.visits.map((v) => JSON.parse(v.body) as Visit));
+    if (c.situations) run.setup = { ...run.setup, situations: c.situations };
     run.setup.parallelVisitors = Math.min(run.setup.parallelVisitors, parallel);
 
     const brain: Brain = {
@@ -86,7 +87,7 @@ export class Worker {
         if (run.setup.signedIn && !c.signIn) throw new CannotOpen("The saved sign-in is gone. Sign in to the website again, then start a new test.");
         return await auditor(await engineOf(), proxy, reach, c.signIn)(url, progress, signal);
       },
-      browsers: async (device, need, signal) => await CloudBrowser.open(await engineOf(), device, need, proxy, signal, run.setup.signedIn ? c.signIn : null),
+      browsers: async (device, need, signal, locale) => await CloudBrowser.open(await engineOf(), device, need, proxy, signal, run.setup.signedIn ? c.signIn : null, locale),
     });
 
     const obey = (command: string | null | undefined) => {

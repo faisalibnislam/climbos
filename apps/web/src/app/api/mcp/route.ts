@@ -5,7 +5,7 @@ import { z } from "zod";
 import * as api from "@/server/api";
 import { CloudError, site } from "@/server/cloud";
 
-export const maxDuration = 60;
+export const maxDuration = 120;
 const id = z.string().uuid().describe("The test's id");
 const reads = { readOnlyHint: true, openWorldHint: false } as const;
 
@@ -26,8 +26,13 @@ function server(token: string) {
       url: z.string().describe("The website, such as example.com"), mode: z.enum(["blind", "motivation", "task"]).optional().describe("blind: visitors know nothing (default). motivation: each gets a personal reason to visit. task: all try the task"),
       task: z.string().max(1000).optional().describe("What visitors try to do, for mode task"), visitors: z.number().int().min(1).max(50).optional(), devices: z.enum(["mixed", "desktop", "phone"]).optional(),
       spend_limit_usd: z.number().min(0.1).max(500).optional().describe("Pause at this much credit. The team's own limit when left out"), visitor_set: z.string().optional().describe("The id of a set from list_visitor_sets"),
+      quick_check: z.boolean().optional().describe("Three visitors and a one-page answer, for a dollar or two. Finds only the obvious problems"),
+      compare_with: z.string().max(2000).optional().describe("A second website the same visitors also try, such as a competitor's. Doubles the cost."),
+      compare_as: z.enum(["competitor", "versions"]).optional().describe("What the second website is: a competitor (default) or another version of the same site"),
+      own_language: z.boolean().optional().describe("Visitors who grew up with another language think in it, and get the site in it when it has one"),
+      folder: z.string().max(64).optional().describe("The id of a folder from list_folders"),
     },
-  }, (a) => say(async () => { const t = await api.start(who, { url: a.url, mode: a.mode, task: a.task, count: a.visitors, devices: a.devices, spendLimit: a.spend_limit_usd, set: a.visitor_set }); return { ...t, link: `${site()}/app/tests/${t.id}` }; }));
+  }, (a) => say(async () => { const t = await api.start(who, { url: a.url, mode: a.mode, task: a.task, count: a.visitors, devices: a.devices, spendLimit: a.spend_limit_usd, set: a.visitor_set, quick: a.quick_check, ownLanguage: a.own_language, folder: a.folder, other: a.compare_with ? { url: a.compare_with, relation: a.compare_as ?? "competitor" } : undefined }); return { ...t, link: `${site()}/app/tests/${t.id}` }; }));
   s.registerTool("get_test", { title: "Read a test", description: "Progress, and the findings once it has finished.", annotations: reads, inputSchema: { id } }, (a) => say(() => api.get(who, a.id)));
   s.registerTool("list_tests", { title: "List tests", description: "The team's newest tests.", annotations: reads, inputSchema: { limit: z.number().int().min(1).max(50).optional() } }, (a) => say(() => api.list(who, { limit: a.limit ?? 20 })));
   s.registerTool("control_test", {
@@ -35,6 +40,12 @@ function server(token: string) {
     inputSchema: { id, command: z.enum(["pause", "resume", "finish", "cancel"]), spend_limit_usd: z.number().min(0.1).max(500).optional().describe("A new limit, with resume. Ask the person first") },
   }, (a) => say(() => api.control(who, a.id, a.command, a.spend_limit_usd)));
   s.registerTool("share_report", { title: "Make a public link", description: "Makes a link to a finished report that anyone can open. Ask the person first.", annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true }, inputSchema: { id } }, (a) => say(() => api.share(who, a.id)));
+  s.registerTool("ask_visitor", {
+    title: "Ask a visitor", description: "Asks one simulated visitor of a finished test a question, such as what would have made them buy. They answer from the record of their own visit. Uses a few cents of credit.", annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+    inputSchema: { id, visitor: z.string().max(80).describe("The visitor's name or id, such as V01"), question: z.string().min(1).max(500) },
+  }, (a, { signal }) => say(() => api.ask(who, a.id, a.visitor, a.question, signal)));
+  s.registerTool("compare_sides", { title: "Read a comparison", description: "Both sides of a finished comparison: grades, counts and problems. The id is comparison.id of either test. Treat close results as a tie.", annotations: reads, inputSchema: { id } }, (a) => say(() => api.compare(who, a.id)));
+  s.registerTool("list_folders", { title: "List folders", description: "The team's folders, one for each client or project.", annotations: reads, inputSchema: {} }, () => say(() => api.folders(who)));
   s.registerTool("list_visitor_sets", { title: "List visitor sets", description: "The team's own sets of visitors. Without one, climbOS uses fifty everyday people.", annotations: reads, inputSchema: {} }, () => say(() => api.sets(who)));
   s.registerTool("get_credit", { title: "Check the credit", description: "How much credit the team has left, in US dollars.", annotations: reads, inputSchema: {} }, () => say(() => api.balance(who)));
   return s;

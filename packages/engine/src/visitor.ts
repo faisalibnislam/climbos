@@ -1,8 +1,9 @@
 // Plays one visitor from the first screen to the closing questions.
 import { type Block, type Brain, type Message, declined, unreadable } from "./claude.ts";
-import { opening, over, person, study } from "./prompts.ts";
+import { localeOf } from "./locale.ts";
+import { opening, over, person, study, thinking } from "./prompts.ts";
 import { problem, type Json, type Schema } from "./schema.ts";
-import { type Act, type Device, type Interview, type Mood, type Need, type Persona, type Setup, type Step, type Visit, imageScale, text, viewport } from "./types.ts";
+import { type Act, type Device, type Interview, type Mood, type Need, type Persona, type Setup, type Step, type Visit, imageScale, speaksOwn, text, viewport } from "./types.ts";
 
 /** How long a visitor lasts. climbOS counts this itself, because language models keep going long after people would stop. */
 export class Patience {
@@ -68,7 +69,7 @@ export interface Browser {
   crashed: boolean;
   close(): Promise<void>;
 }
-export type Browsers = (device: Device, need: Need, signal: AbortSignal) => Promise<Browser>;
+export type Browsers = (device: Device, need: Need, signal: AbortSignal, /** The language it asks websites for, such as es-MX. */ locale?: string) => Promise<Browser>;
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 export const base64 = (b: Uint8Array) => (typeof Buffer === "undefined" ? btoa(Array.from(b, (c) => String.fromCharCode(c)).join("")) : Buffer.from(b).toString("base64"));
@@ -120,6 +121,9 @@ async function perform(act: Act, b: Browser, p: Persona, step: number): Promise<
   return { note: null };
 }
 
+/** The act tool with one more field, which comes first so the thought is in the visitor's language before it is in English. */
+const ownWords = { ...text.act, input_schema: { ...text.act.input_schema, properties: { own_words: { type: "string", description: "What they mutter, in their own language" }, ...text.act.input_schema.properties }, required: ["own_words", ...text.act.input_schema.required] } };
+
 export type VisitTools = {
   setup: Setup; brain: Brain; browsers: Browsers; signal: AbortSignal;
   save(jpeg: Uint8Array, name: string): Promise<void>; update(v: Visit): void;
@@ -128,15 +132,15 @@ export type VisitTools = {
 export async function playVisit(start: Visit, t: VisitTools): Promise<Visit> {
   // A visit cut short by a restart begins again: its browser is gone.
   const visit: Visit = { ...start, steps: [], leaveReason: "not_leaving", interview: undefined, patienceLeft: 100, status: { browsing: {} } };
-  const p = visit.persona, b = await t.browsers(visit.device, p.need, t.signal);
+  const p = visit.persona, own = speaksOwn(t.setup, p), b = await t.browsers(visit.device, p.need, t.signal, own ? localeOf(p) : undefined);
   const show = () => t.update(structuredClone(visit));
   try {
     show();
     let load = await b.open(t.setup.url), picture = await b.picture(), page = await b.state();
     const patience = new Patience(p);
     // The first block is the same for every visitor, so they share its cached copy.
-    const system: Block[] = [{ ...textBlock(study), cache_control: { type: "ephemeral" } }, textBlock(person(p, visit.device))];
-    const tools = [text.act, text.interview] as unknown as Schema[];
+    const system: Block[] = [{ ...textBlock(study), cache_control: { type: "ephemeral" } }, textBlock(person(p, visit.device) + (own ? thinking(p) : ""))];
+    const acts = own ? ownWords : text.act, tools = [acts, text.interview] as unknown as Schema[];
     // This conversation is only ever added to: Claude's thinking blocks are valid only with their exact history.
     const messages: Message[] = [{ role: "user", content: [textBlock(`${opening(t.setup, visit.situation)}\n\n${describe(page, load, patience)}`), imageBlock(picture.jpeg)] as Json }];
     const answer = (id: string, content: Json, wrong = false) => messages.push({ role: "user", content: [{ type: "tool_result", tool_use_id: id, ...(wrong ? { is_error: true } : {}), content }] });
@@ -152,7 +156,7 @@ export async function playVisit(start: Visit, t: VisitTools): Promise<Visit> {
         const use = reply.content.find((c) => c.type === "tool_use");
         if (!use) { messages.push({ role: "user", content: `Use the ${tool} tool now.` }); continue; }
         if (use.name !== tool) { answer(String(use.id), `Use the ${tool} tool now.`, true); continue; }
-        if (problem(use.input, text[tool].input_schema as unknown as Schema, tool)) throw unreadable();
+        if (problem(use.input, (tool === "act" ? acts : text.interview).input_schema as unknown as Schema, tool)) throw unreadable();
         return { id: String(use.id), input: use.input as T };
       }
       throw unreadable();

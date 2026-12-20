@@ -1,0 +1,16 @@
+// A quick check on one page: what three visitors made of the site, and what to fix first.
+import { badge, block, escapeHtml as e, mark, portrait, type FaceSource } from "./figures.ts";
+import { completed, title, type Run } from "./types.ts";
+
+export function quickFigures(run: Run, from?: FaceSource) {
+  const a = run.analysis, done = completed(run), n = done.length;
+  if (!a || !n) return "";
+  const who = done.map((v) => {
+    const p = v.persona, i = v.interview!, got = a.understood.includes(v.id);
+    return `<li><div class=rf-who>${portrait(p, from, "rf-small-face")}<p><b>${e(p.name)}</b><small>${p.age}, ${e(p.occupation)}, ${e(title("device", v.device).toLowerCase())}</small></p></div><blockquote>“${e(i.worst || i.purpose)}”</blockquote><p>${mark(got ? "good" : "bad")} ${got ? "Understood what the site is for" : "Didn’t understand what the site is for"}</p><dl>${([["Clear", i.clarity], ["Easy", i.ease], ["Trust", i.trust]] as const).map(([k, x]) => `<div><dt>${k}</dt><dd>${x}<small> of 5</small></dd></div>`).join("")}</dl><p class=rf-left><small>Left: ${e(title("leave", v.leaveReason).toLowerCase())}</small></p></li>`;
+  }).join("");
+  const top = a.findings.slice(0, 3), more = a.findings.length - top.length;
+  const fixes = top.length ? `<ol>${top.map((f, i) => `<li>${badge(f, i)}<div><b>${e(f.title)}</b><p>${e(f.recommendation)}</p><small>${f.visitors.length} of ${n} visitors, ${f.effort} fix</small></div></li>`).join("")}</ol>${more > 0 ? `<p class=rf-note>${more} smaller ${more === 1 ? "problem was" : "problems were"} noticed too. A full test shows how many visitors run into them.</p>` : ""}` : "<p>No problems stood out.</p>";
+  const good = a.strengths[0];
+  return `${block("What they made of it", "", `<ul>${who}</ul>`, "rf-quick")}${block("Fix these first", "", fixes, "rf-quick rf-fixes")}${good ? block("Keep this", "", `<p>${mark("good")} <b>${e(good.title)}.</b> ${e(good.detail)}</p>`, "rf-quick") : ""}`;
+}

@@ -1,5 +1,6 @@
 // The pictures in a report: HTML and SVG as text, without scripts, so a shared page, a PDF, the web app and the Mac app all draw the same ones.
 // Color never carries meaning alone: good is a disc, neutral a ring and bad a diamond, everywhere.
+import { quickFigures } from "./quick.ts";
 import { compare, groupRows, scorecard, stats, technical, type GroupKind } from "./scoring.ts";
 import { faceOf } from "./faces.ts";
 import { completed, hostOf, ids, isFriction, title, type Act, type CheckArea, type Finding, type Leave, type Mood, type Persona, type Run, type Visit } from "./types.ts";
@@ -33,10 +34,10 @@ export function describe(a: Act): string {
 type Tone = "good" | "mid" | "bad";
 export const toneOf = (m: Mood): Tone => (m === "delighted" || m === "interested" ? "good" : m === "neutral" ? "mid" : "bad");
 const leaveTone = (l: Leave): Tone => (l === "satisfied" || l === "task_done" ? "good" : isFriction(l) || l === "lost_trust" || l === "bored" ? "bad" : "mid");
-const gradeTone = (letter: string) => (letter === "A" || letter === "B" ? "good" : letter === "F" ? "bad" : "warn");
-const mark = (t: Tone) => `<i class="rf-mark rf-${t}"></i>`;
-const pct = (v: number) => `${Math.round(v * 100) / 100}%`;
-const block = (heading: string, note: string, body: string, cls = "") => `<section class="rf-block ${cls}"><h2>${e(heading)}</h2>${note && `<p class=rf-note>${e(note)}</p>`}${body}</section>`;
+export const gradeTone = (letter: string) => (letter === "A" || letter === "B" ? "good" : letter === "F" ? "bad" : "warn");
+export const mark = (t: Tone) => `<i class="rf-mark rf-${t}"></i>`;
+export const pct = (v: number) => `${Math.round(v * 100) / 100}%`;
+export const block = (heading: string, note: string, body: string, cls = "") => `<section class="rf-block ${cls}"><h2>${e(heading)}</h2>${note && `<p class=rf-note>${e(note)}</p>`}${body}</section>`;
 const person = (on: boolean) => `<svg class="rf-person${on ? " rf-on" : ""}" viewBox="0 0 16 20" aria-hidden=true><circle cx=8 cy=5 r=4 /><path d="M1 19.5a7 8.5 0 0 1 14 0z"/></svg>`;
 
 /** Where a picture comes from: an address, or the file itself for a page that must stand alone. */
@@ -195,7 +196,7 @@ export function hero(run: Run, meta: string, caution: string) {
 export const figures = (run: Run, still = false, from?: FaceSource) => (run.analysis && completed(run).length ? [glance(run), fixFirst(run), journeys(run, still, from), endings(run), pages(run), grades(run), ratings(run), discovery(run, from)].join("") : "");
 
 /** The whole overview for the web and Mac apps, which have pages of their own for everything else. */
-export const overview = (run: Run, from?: FaceSource) => `<div class=rf>${hero(run, `${e(title("mode", run.setup.mode))}, ${plural(completed(run).length, "simulated visitor")}${run.setup.signedIn ? ", signed in" : ""}`, "Good for finding problems, not for predicting sales or sign-ups.")}${figures(run, false, from)}<div class=rf-pair>${strengths(run)}${questions(run)}</div></div>`;
+export const overview = (run: Run, from?: FaceSource) => `<div class=rf>${hero(run, `${e(title("mode", run.setup.mode))}, ${plural(completed(run).length, "simulated visitor")}${run.setup.signedIn ? ", signed in" : ""}`, "Good for finding problems, not for predicting sales or sign-ups.")}${run.setup.quick ? quickFigures(run, from) : `${figures(run, false, from)}<div class=rf-pair>${strengths(run)}${questions(run)}</div>`}</div>`;
 /** The overview as a page of its own, for the Mac app. */
 export const overviewPage = (run: Run, from?: FaceSource) => `<!DOCTYPE html><html lang=en><meta charset=utf-8><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"><title>Overview</title><style>${vars}${figureCss}body{margin:0;padding:24px 24px 48px;background:var(--bg);font:14px/1.5 Inter,-apple-system,sans-serif;color:var(--text)}.rf{max-width:980px}</style>${overview(run, from)}`;
 
@@ -204,7 +205,8 @@ const palette = { text: ["#161815", "#ecf0e8"], muted: ["#62635f", "#a0a59c"], l
 export const colorsOn = (selector: string) => `${selector}{${Object.entries(palette).map(([k, [light, dark]]) => `--${k}:light-dark(${light},${dark})`).join(";")}}`;
 export const vars = `:root{color-scheme:light dark}${colorsOn(":root")}@media print{:root{color-scheme:light}}`;
 
-export const figureCss = `.rf,.rf *{box-sizing:border-box}.rf{color:var(--text);font-size:14px;line-height:1.5;--tint:color-mix(in oklab,var(--wash) 16%,var(--bg))}.rf p,.rf h1,.rf h2,.rf ul,.rf ol,.rf dl,.rf dd{margin:0;padding:0}.rf ul,.rf ol{list-style:none}.rf a{color:inherit;text-decoration:none}.rf small,.rf em{font-size:12px;color:var(--muted);font-style:normal;font-weight:400}.rf b{font-weight:600}
+export const figureCss = `.rf-quick ul,.rf-quick ol{list-style:none;margin:14px 0 0;padding:0}.rf-quick ul{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:28px}.rf-quick .rf-who{display:flex;gap:12px;align-items:center}.rf-quick .rf-who p{margin:0}.rf-quick .rf-who small{display:block;color:var(--muted)}.rf-quick blockquote{margin:12px 0;padding:0;border:0;font-size:15px}.rf-quick dl{display:flex;gap:22px;margin:12px 0 6px}.rf-quick dt{font-size:12px;color:var(--muted)}.rf-quick dd{font-size:19px;font-weight:650;margin:0}.rf-quick dd small{font-size:12px;font-weight:400;color:var(--muted)}.rf-left{color:var(--muted)}.rf-fixes ol{display:grid;gap:16px}.rf-fixes li{display:flex;gap:12px}.rf-fixes li p{margin:2px 0;max-width:72ch}.rf-fixes small{color:var(--muted)}@media print{.rf-quick ul{grid-template-columns:repeat(3,1fr);gap:18px}}
+.rf,.rf *{box-sizing:border-box}.rf{color:var(--text);font-size:14px;line-height:1.5;--tint:color-mix(in oklab,var(--wash) 16%,var(--bg))}.rf p,.rf h1,.rf h2,.rf ul,.rf ol,.rf dl,.rf dd{margin:0;padding:0}.rf ul,.rf ol{list-style:none}.rf a{color:inherit;text-decoration:none}.rf small,.rf em{font-size:12px;color:var(--muted);font-style:normal;font-weight:400}.rf b{font-weight:600}
 .rf-block{margin-top:44px;min-width:0}.rf-block h2{font-size:20px;line-height:1.25;font-weight:650;letter-spacing:-.01em}.rf .rf-note{color:var(--muted);font-size:13px;margin-top:4px;max-width:72ch}.rf-block h2~div,.rf-block h2~ul{margin-top:16px}
 .rf-hero{display:flex;gap:36px;justify-content:space-between;align-items:center;background:var(--tint);border-radius:12px;padding:32px}.rf-hero>div:first-child{min-width:0}.rf .rf-meta{font-size:13px;color:var(--muted);overflow-wrap:anywhere}.rf .rf-hero h1{font-size:30px;line-height:1.18;letter-spacing:-.02em;font-weight:680;margin:8px 0 12px;text-wrap:balance}.rf .rf-lead{font-size:16px;max-width:66ch;margin-bottom:10px}
 .rf-dial{position:relative;flex:none;width:148px;height:148px;display:flex;flex-direction:column;align-items:center;justify-content:center}.rf-dial svg{position:absolute;inset:0}.rf-dial circle{fill:none;stroke-width:9}.rf-track{stroke:color-mix(in oklab,var(--text) 10%,transparent)}.rf-arc{stroke:var(--c);stroke-linecap:round}.rf-dial b{font-size:56px;line-height:1;font-weight:700;color:var(--c)}.rf-dial span{font-size:12px;color:var(--muted);margin-top:4px}

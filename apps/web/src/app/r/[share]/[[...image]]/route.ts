@@ -1,5 +1,5 @@
 // A shared report: one page without scripts. On a team's own address it lives at the root (see proxy.ts).
-import { reportHtml } from "@climbos/engine";
+import { inLanguage, languages, reportHtml } from "@climbos/engine";
 import { cloud } from "@/server/cloud";
 import { brandOf, facesOf } from "@/server/report";
 import { assemble } from "@/server/tests";
@@ -13,12 +13,12 @@ export async function GET(request: Request, { params }: { params: Promise<{ shar
     const url = await cloud("shares.image", { share, host, name: image[0]! }), file = url ? await fetch(url, { cache: "no-store" }).catch(() => null) : null;
     return file?.ok ? new Response(file.body, { headers: { "content-type": "image/jpeg", "cache-control": "private, max-age=3600", "x-content-type-options": "nosniff" } }) : new Response(null, { status: 404 });
   }
-  const found = await cloud("shares.view", { share, host });
+  const asked = new URL(request.url).searchParams.get("lang"), language = languages.find((l) => l.id === asked)?.id, found = await cloud("shares.view", { share, host, language });
   if (!found) return missing();
-  const base = host ? `/${share}` : `/r/${share}`, run = assemble(found), [brand, face] = await Promise.all([brandOf(found.brand), facesOf(run)]), html = reportHtml(run, { brand, face, picture: (name) => `${base}/${name}` })
+  const base = host ? `/${share}` : `/r/${share}`, run = assemble(found), [brand, face] = await Promise.all([brandOf(found.brand), facesOf(run)]), html = reportHtml(run, { brand, face, picture: (name) => `${base}/${name}`, ...(found.words ? { timeZone: "UTC" } : {}) })
     // A saved report carries its pictures inside, so its own rule allows nothing else. Here they come from this address.
-    .replace("img-src data:", "img-src 'self' data:");
-  return new Response(html, { headers: {
+    .replace("img-src data:", "img-src 'self' data:"), shown = found.words ? inLanguage(html, JSON.parse(found.words) as Record<string, string>, language!) : html;
+  return new Response(shown, { headers: {
     "content-type": "text/html; charset=utf-8", "cache-control": "private, no-store", "x-robots-tag": "noindex, nofollow", "referrer-policy": "no-referrer", "x-content-type-options": "nosniff",
     "content-security-policy": "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
   } });

@@ -41,12 +41,12 @@ export class CloudBrowser implements Browser {
 
   private constructor(readonly device: Device, private need: Need, private context: BrowserContext, private tab: Tab, private proxy: Proxy) { this.zoom = need === "lowVision" ? 1.5 : 1; }
 
-  static async open(engine: Engine, device: Device, need: Need, proxy: Proxy, signal?: AbortSignal, signIn?: string | null): Promise<CloudBrowser> {
+  static async open(engine: Engine, device: Device, need: Need, proxy: Proxy, signal?: AbortSignal, signIn?: string | null, locale = "en-US"): Promise<CloudBrowser> {
     const size = viewport(device), zoom = need === "lowVision" ? 1.5 : 1;
     const context = await engine.newContext({
       // Zooming a browser makes the page's own window smaller and its pixels larger. This does the same.
       viewport: { width: Math.round(size.width / zoom), height: Math.round(size.height / zoom) }, deviceScaleFactor: imageScale(device) * zoom,
-      userAgent: text.agents[device], locale: "en-US", timezoneId: "America/New_York", acceptDownloads: false, serviceWorkers: "block", hasTouch: false,
+      userAgent: text.agents[device], locale, timezoneId: "America/New_York", acceptDownloads: false, serviceWorkers: "block", hasTouch: false,
       ...(signIn ? { storageState: JSON.parse(signIn) as never } : {}),
     });
     try {

@@ -1,7 +1,8 @@
 // The report as one page: for exports, shared links, the API and MCP.
 import "server-only";
-import { faceOf, faceUrl, reportHtml, type Brand, type Run } from "@climbos/engine";
+import { earlierOf } from "@climbos/cloud/same";
 import type { Result } from "@climbos/cloud/client";
+import { faceOf, faceUrl, inLanguage, languages, phrases, reportHtml, versusHtml, type Brand, type Run } from "@climbos/engine";
 import { cloud, CloudError, env } from "./cloud";
 import { assemble } from "./tests";
 
@@ -31,13 +32,43 @@ export async function facesOf(run: Run) {
   return (id: string) => found.get(id);
 }
 type Who = { token: string; team: Parameters<typeof cloud<"runs.get">>[1]["team"] };
-export async function exportHtml(who: Who, uuid: string, o: { pdf: boolean; timeZone?: string }) {
+export async function exportHtml(who: Who, uuid: string, o: { pdf: boolean; timeZone?: string; language?: string }) {
   const stored = await cloud("runs.get", { ...who, uuid });
   if (stored.status !== "finished") throw new CloudError("invalid", "The report is ready when the test has finished.");
+  const words = o.language ? await wordsOf(who, uuid, o.language) : null;
   const run = assemble(stored), [brand, face, list] = await Promise.all([cloud("shares.brand", who).then(brandOf), facesOf(run), cloud("runs.list", { ...who, before: stored.date, limit: 200 })]);
-  const before = list.find((r) => r.host === stored.host && r.status === "finished"), previous: Run | undefined = before && assemble(await cloud("runs.get", { ...who, uuid: before.uuid }));
-  const html = await withPictures((pic) => reportHtml(run, { brand, face, previous, pdf: o.pdf, timeZone: o.timeZone, picture: (name, use) => (o.pdf && use === "step" ? "" : (pic(name) ?? "")) }), (name) => cloud("runs.image", { ...who, uuid, name }));
-  return { html, host: stored.host };
+  const before = earlierOf(stored, list), previous: Run | undefined = before && assemble(await cloud("runs.get", { ...who, uuid: before.uuid }));
+  const html = await withPictures((pic) => reportHtml(run, { brand, face, previous, pdf: o.pdf, timeZone: words ? "UTC" : o.timeZone, picture: (name, use) => (o.pdf && use === "step" ? "" : (pic(name) ?? "")) }), (name) => cloud("runs.image", { ...who, uuid, name }));
+  return { html: words ? inLanguage(html, words, o.language!) : html, host: stored.host };
+}
+async function wordsOf(who: Who, uuid: string, language: string) {
+  const stored = await cloud("afterwards.text", { ...who, uuid, key: `language:${language}` });
+  if (!stored) throw new CloudError("not_found", "This report isn’t in that language yet.");
+  return JSON.parse(stored) as Record<string, string>;
+}
+/**
+ * Every text of a report that has no translation yet, and the ones that have. Dates are in UTC, so each reader's page has the same words.
+ * The shared page leaves out the comparison and the PDF words two labels differently, so all three are read.
+ */
+export async function textsOf(who: Who, uuid: string, language: string) {
+  if (!languages.some((l) => l.id === language)) throw new CloudError("invalid", "Choose one of the languages.");
+  const stored = await cloud("runs.get", { ...who, uuid });
+  if (stored.status !== "finished") throw new CloudError("invalid", "The report is ready when the test has finished.");
+  const [brand, list, kept] = await Promise.all([cloud("shares.brand", who).then((b) => b && { ...b, logo: undefined }), cloud("runs.list", { ...who, before: stored.date, limit: 200 }), cloud("afterwards.text", { ...who, uuid, key: `language:${language}` })]);
+  const run = assemble(stored), before = earlierOf(stored, list), previous = before && assemble(await cloud("runs.get", { ...who, uuid: before.uuid })), known = kept ? (JSON.parse(kept) as Record<string, string>) : {};
+  const names = [...run.setup.personas.flatMap((p) => [p.name, p.name.split(" ")[0]!]), run.site?.name ?? "", brand?.company ?? "", "climbOS"], picture = () => "";
+  const all = new Set([{ previous, pdf: true }, { previous, pdf: false }, {}].flatMap((o) => phrases(reportHtml(run, { brand, timeZone: "UTC", picture, ...o }), names)));
+  return { known, missing: [...all].filter((t) => !Object.hasOwn(known, t)) };
+}
+/** Both sides of a comparison. */
+export async function pairOf(who: Who, pair: string) {
+  const [a, b] = await cloud("runs.pair", { ...who, pair });
+  if (!a?.relation || !b || a.status !== "finished" || b.status !== "finished") throw new CloudError("invalid", "The comparison is ready when both tests have finished.");
+  return { a: assemble(a), b: assemble(b), relation: a.relation, host: a.host };
+}
+export async function exportPair(who: Who, pair: string) {
+  const { a, b, relation, host } = await pairOf(who, pair), [brand, face] = await Promise.all([cloud("shares.brand", who).then(brandOf), facesOf(a)]);
+  return { html: versusHtml(a, b, relation, { brand, face }), host };
 }
 export async function pdfOf(html: string) {
   const r = await fetch(`${env("RUNNER_URL")}/pdf`, { method: "POST", headers: { authorization: `Bearer ${env("RENDER_SECRET")}`, "content-type": "text/html" }, body: html, signal: AbortSignal.timeout(90_000) }).catch(() => null);
@@ -45,7 +76,7 @@ export async function pdfOf(html: string) {
   return new Uint8Array(await r.arrayBuffer());
 }
 /** Safe in a download header, whatever the host contains. */
-export const fileName = (host: string, ext: string) => `${host.replace(/[^\w.-]/g, "_")}-report.${ext}`;
+export const fileName = (host: string, ext: string, what = "report") => `${host.replace(/[^\w.-]/g, "_")}-${what}.${ext}`;
 export function reportResponse(body: string | Uint8Array<ArrayBuffer>, host: string, format: "pdf" | "html") {
   return new Response(body, { headers: { "content-type": format === "pdf" ? "application/pdf" : "text/html; charset=utf-8", "content-disposition": `attachment; filename="${fileName(host, format)}"`, "cache-control": "private, no-store", "x-content-type-options": "nosniff" } });
 }

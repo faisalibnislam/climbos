@@ -2,7 +2,7 @@
 import { ZodError } from "zod";
 import * as api from "@/server/api";
 import { CloudError } from "@/server/cloud";
-import { exportHtml, pdfOf, reportResponse } from "@/server/report";
+import { exportHtml, exportPair, pdfOf, reportResponse } from "@/server/report";
 import { readable, type StartInput } from "@/server/tests";
 
 export const maxDuration = 120;
@@ -22,7 +22,8 @@ async function answer(request: Request, path: string[]): Promise<Response> {
     }
     if (m === "POST") {
       const b = (await request.json()) as Record<string, unknown>;
-      const input = { url: b.url, mode: b.mode, task: b.task, devices: b.devices, set: b.visitor_set, count: b.visitors, spendLimit: b.spend_limit_usd, visitorModel: b.visitor_model, reportModel: b.report_model, parallel: b.parallel } as StartInput;
+      const input = { url: b.url, mode: b.mode, task: b.task, devices: b.devices, set: b.visitor_set, count: b.visitors, spendLimit: b.spend_limit_usd, visitorModel: b.visitor_model, reportModel: b.report_model, parallel: b.parallel, quick: b.quick_check, ownLanguage: b.own_language, folder: b.folder,
+        other: b.compare_with === undefined ? undefined : { url: b.compare_with, relation: b.compare_as ?? "competitor" } } as StartInput;
       return json(await api.start(who, input, request.headers.get("idempotency-key") ?? undefined), 201);
     }
   }
@@ -34,11 +35,15 @@ async function answer(request: Request, path: string[]): Promise<Response> {
     if (action === "report" && m === "GET") {
       const format = q.get("format") ?? "html";
       if (format !== "html" && format !== "pdf") throw new CloudError("invalid", "format: use html or pdf.");
-      const { html, host } = await exportHtml({ token, team: null }, id, { pdf: format === "pdf" });
+      const { html, host } = await exportHtml({ token, team: null }, id, { pdf: format === "pdf", language: q.get("language") ?? undefined });
       return reportResponse(format === "pdf" ? await pdfOf(html) : html, host, format);
     }
     if (action === "share" && m === "POST") return json(await api.share(who, id));
     if (action === "share" && m === "DELETE") { await api.unshare(who, id); return new Response(null, { status: 204 }); }
+    if (action === "questions" && m === "POST") {
+      const b = (await request.json()) as { visitor?: unknown; question?: unknown };
+      return json(await api.ask(who, id, String(b.visitor ?? ""), String(b.question ?? ""), request.signal), 201);
+    }
     const command = COMMANDS.find((c) => c === action);
     if (command && m === "POST") {
       const body = (await request.text()).trim(), limit = body ? (JSON.parse(body) as { spend_limit_usd?: number }).spend_limit_usd : undefined;
@@ -46,7 +51,12 @@ async function answer(request: Request, path: string[]): Promise<Response> {
       return json(await api.control(who, id, command, limit));
     }
   }
+  if (kind === "comparisons" && id && m === "GET") {
+    if (!action) return json(await api.compare(who, id));
+    if (action === "report") { const { html, host } = await exportPair({ token, team: null }, id), format = q.get("format") === "pdf" ? "pdf" : "html"; return reportResponse(format === "pdf" ? await pdfOf(html) : html, host, format); }
+  }
   if (path.length === 1 && m === "GET") {
+    if (kind === "folders") return json({ data: await api.folders(who) });
     if (kind === "credit") return json(await api.balance(who));
     if (kind === "visitor-sets") return json({ data: await api.sets(who) });
     if (kind === "branding") return json(await api.branding(who));

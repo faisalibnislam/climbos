@@ -1,7 +1,7 @@
 // Writes visitors for an audience. The runner's gateway makes the call, so it is charged like any other.
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { Analyst, ClaudeError, StreamReader, type Brain } from "@climbos/engine";
+import { Analyst, askVisitor, batches, ClaudeError, StreamReader, translate, type Asked, type Brain, type Run, type Visit } from "@climbos/engine";
 import { CloudError, env } from "./cloud";
 
 export function gateway(token: string, team: string): Brain {
@@ -32,12 +32,25 @@ export function gateway(token: string, team: string): Brain {
     },
   };
 }
-export async function writePeople(token: string, team: string, audience: string, count: number, model: string, signal: AbortSignal) {
-  try {
-    const people = await new Analyst(gateway(token, team), model, signal).people(audience, count, randomUUID);
-    return people.map((p) => ({ ...p, name: p.name.slice(0, 80), gender: p.gender.slice(0, 40), country: p.country.slice(0, 80), language: p.language.slice(0, 80), occupation: p.occupation.slice(0, 120), temperament: p.temperament.slice(0, 600) }));
-  } catch (e) {
+/** What went wrong at Claude, in words for the person who asked. */
+async function plainly<T>(work: () => Promise<T>): Promise<T> {
+  try { return await work(); } catch (e) {
     if (e instanceof ClaudeError) throw new CloudError(e.needs ?? "claude", e.message);
     throw e;
   }
+}
+export const answerOf = (token: string, team: string, model: string, run: Run, visit: Visit, before: Asked[], question: string, signal: AbortSignal) => plainly(() => askVisitor(gateway(token, team), model, run, visit, before, question, signal));
+/** Four requests at a time. `keep` is called after each, so a cut-off translation goes on from there. */
+export async function translateAll(token: string, team: string, model: string, texts: string[], language: string, signal: AbortSignal, keep: (words: Record<string, string>) => Promise<void>) {
+  const waiting = batches(texts), done: Record<string, string> = {};
+  let last = Promise.resolve();
+  await plainly(async () => { await Promise.all(Array.from({ length: 4 }, async () => {
+    for (let b = waiting.shift(); b; b = waiting.shift()) { Object.assign(done, await translate(gateway(token, team), model, b, language, signal)); last = last.then(() => keep({ ...done })); await last; }
+  })); });
+}
+export async function writePeople(token: string, team: string, audience: string, count: number, model: string, signal: AbortSignal) {
+  return await plainly(async () => {
+    const people = await new Analyst(gateway(token, team), model, signal).people(audience, count, randomUUID);
+    return people.map((p) => ({ ...p, name: p.name.slice(0, 80), gender: p.gender.slice(0, 40), country: p.country.slice(0, 80), language: p.language.slice(0, 80), occupation: p.occupation.slice(0, 120), temperament: p.temperament.slice(0, 600) }));
+  });
 }

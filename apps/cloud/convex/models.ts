@@ -29,7 +29,7 @@ export const ofTeam = internalQuery({
   args: { token: v.string(), team: v.union(v.id("teams"), v.null()) },
   handler: async (ctx, args) => {
     const { team } = await caller(ctx, args.token, args.team, "runs:read");
-    return { defaults: team.defaults, ...(await modelsOf(ctx, team)) };
+    return { team: team._id, defaults: team.defaults, ...(await modelsOf(ctx, team)) };
   },
 });
 

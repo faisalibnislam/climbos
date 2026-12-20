@@ -103,7 +103,7 @@ export class RunEngine {
       await this.at({ stage: "understanding" });
       const analyst = new Analyst(this.brain, run.setup.prepareModel ?? run.setup.reportModel, signal), site = await analyst.profile(found.audit, found.homeDesktop, found.homePhone);
       if (run.setup.mode === "motivation") {
-        const reasons = await analyst.situations(run.visits, site);
+        const ready = run.setup.situations, reasons = ready && run.visits.every((v) => ready[v.id]) ? new Map(Object.entries(ready)) : await analyst.situations(run.visits, site);
         for (const v of run.visits) { v.situation = reasons.get(v.id) ?? "A link to this website caught your eye while you were online."; this.keep(v); }
       }
       run.site = site;

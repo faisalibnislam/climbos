@@ -5,21 +5,24 @@ import { createHmac } from "node:crypto";
 import { promises as dns } from "node:dns";
 import sharp from "sharp";
 import type { Args, Result } from "@climbos/cloud/client";
-import { withFaces, type Persona, type Run } from "@climbos/engine";
+import { estimateTranslation, fixTask, fixTitle, hostOf, isComplete, withFaces, type Persona, type Run } from "@climbos/engine";
 import { z } from "zod";
-import { cloud, CloudError, env } from "./cloud";
-import { writePeople } from "./people";
+import { cloud, CloudError, env, site } from "./cloud";
+import { answerOf, translateAll, writePeople } from "./people";
+import { textsOf } from "./report";
 import { deviceName, forget, ipOf, keep } from "./session";
-import { people, startTest, type StartInput } from "./tests";
+import { assemble, people, prepare, startTest, type StartInput } from "./tests";
 import { type Act, actIn, closeWindow, keepWindow, lookAt, openWindow } from "./window";
 
 export const direct = [
   "auth.beginTotp", "auth.confirmTotp", "auth.checkSecond", "auth.renewRecovery", "auth.me", "auth.seen", "auth.sessions", "auth.endSession", "auth.rename", "auth.chooseTeam",
   "teams.create", "teams.get", "teams.rename", "teams.setDefaults", "teams.invite", "teams.cancelInvite", "teams.answerInvite", "teams.setRole", "teams.remove", "teams.handOver", "teams.destroy",
   "teams.setBranding", "teams.setDomain", "teams.history", "credits.history", "credits.balance", "credits.checkout",
-  "runs.list", "runs.get", "runs.control", "runs.remove", "runs.sets", "runs.changes",
+  "runs.list", "runs.get", "runs.pair", "runs.file", "runs.control", "runs.remove", "runs.sets", "runs.changes",
+  "folders.list", "folders.save", "folders.remove", "folders.sendReport", "schedules.list", "schedules.change", "schedules.remove", "topUp.set", "topUp.stop", "topUp.again",
+  "afterwards.questions", "afterwards.languages", "fixes.connect", "fixes.disconnect", "fixes.of",
   "signIns.list", "signIns.remove", "shares.create", "shares.remove", "shares.of", "keys.create", "keys.remove", "keys.list", "keys.client", "keys.approve", "keys.disconnect", "hooks.add", "hooks.remove", "hooks.list",
-  "models.get", "models.set", "models.setForTeam", "admin.overview", "admin.search", "admin.allowCustomKey", "admin.grant", "admin.suspend", "admin.resetSecond",
+  "models.get", "models.set", "models.setForTeam", "admin.overview", "admin.search", "admin.allowCustomKey", "admin.allowFixes", "admin.grant", "admin.suspend", "admin.resetSecond",
 ] as const;
 export type Direct = (typeof direct)[number];
 
@@ -62,6 +65,35 @@ export const custom = {
   "tests.start": async (a: Ask, p: StartInput & { team: Team; signedIn?: boolean }) => {
     const token = signedIn(a), start = await cloud("teams.get", { token, team: p.team });
     return await startTest({ token, team: p.team, source: "web", signedIn: p.signedIn === true }, p, start);
+  },
+  /** The same choices as a test, started by the clock or by an update. */
+  "schedules.create": async (a: Ask, p: StartInput & { team: Team; signedIn?: boolean; every: "week" | "month" | "update"; firstAt: number; drop: number }) => {
+    const token = signedIn(a), who = { token, team: p.team, signedIn: p.signedIn === true }, { setup, limit, kind, folder, other } = await prepare(who, p, await cloud("teams.get", { token, team: p.team }));
+    if (other) throw new CloudError("invalid", "A comparison can’t be scheduled. Schedule a test of your own website.");
+    return await cloud("schedules.create", { ...who, url: setup.url, host: hostOf(setup.url), setup: JSON.stringify(setup), visitors: setup.personas.length, limit, kind, folder, every: p.every, firstAt: Number(p.firstAt), drop: Number(p.drop) });
+  },
+  "visitor.ask": async (a: Ask, p: { team: Team; uuid: string; visit: string; question: string }) => {
+    const token = signedIn(a), which = { token, team: p.team, uuid: String(p.uuid) }, question = z.string().trim().min(1, "Type a question.").max(500, "Keep the question under 500 characters.").safeParse(p.question);
+    if (!question.success) throw new CloudError("invalid", question.error.issues[0]!.message);
+    const [stored, before, { use }] = await Promise.all([cloud("runs.get", which), cloud("afterwards.questions", which), cloud("teams.get", { token, team: p.team })]), run = assemble(stored), visit = run.visits.find((v) => v.id === p.visit);
+    if (!visit || !isComplete(visit)) throw new CloudError("invalid", "This visitor didn’t finish the visit, so there is nobody to ask.");
+    const answer = await answerOf(token, p.team, use.visitors, run, visit, before.filter((q) => q.visit === visit.id), question.data, a.request.signal);
+    await cloud("afterwards.answered", { ...which, visit: visit.id, question: question.data, answer });
+    return answer;
+  },
+  /** Without `go`: what the translation would cost, in dollars of credit. */
+  "report.translate": async (a: Ask, p: { team: Team; uuid: string; language: string; go: boolean }) => {
+    const token = signedIn(a), which = { token, team: p.team, uuid: String(p.uuid) }, language = String(p.language), { known, missing } = await textsOf({ token, team: p.team }, which.uuid, language);
+    if (!missing.length) return { ready: true, cost: 0 };
+    const t = await cloud("teams.get", { token, team: p.team });
+    if (!p.go) return { ready: false, cost: estimateTranslation(missing, t.use.prepare) * (t.customKey.tail ? 1 : 1.5) };
+    await translateAll(token, p.team, t.use.prepare, missing, language, a.request.signal, async (words) => { await cloud("afterwards.keep", { ...which, key: `language:${language}`, body: JSON.stringify({ ...known, ...words }) }); });
+    return { ready: true, cost: 0 };
+  },
+  "fixes.send": async (a: Ask, p: { team: Team; uuid: string; finding: string; tracker: string }) => {
+    const token = signedIn(a), which = { token, team: p.team, uuid: String(p.uuid) }, run = assemble(await cloud("runs.get", which)), finding = run.analysis?.findings.find((f) => f.id === p.finding);
+    if (!finding) throw new CloudError("not_found", "That finding doesn’t exist.");
+    return await cloud("fixes.send", { ...which, finding: finding.id, tracker: p.tracker as Args<"web", "fixes.send">["tracker"], title: fixTitle(finding), markdown: fixTask(run, finding, `${site()}/app/tests/${which.uuid}?tab=findings`) });
   },
   "window.open": async (a: Ask, p: { team: Team; url: string }) => await openWindow(signedIn(a), p.team, String(p.url)),
   "window.act": async (a: Ask, p: { id: string; acts: Act[] }) => await actIn(signedIn(a), String(p.id), p.acts),

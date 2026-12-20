@@ -2,6 +2,7 @@
 import { chatApp } from "./claude.ts";
 import { badge, changes, checks as squares, describe, escapeHtml, figureCss, figures, hero, one, plural, portrait, questions, share, strengths, vars, whole, type FaceSource } from "./figures.ts";
 import { compare, groupKinds, groupRows, isSmall, needsCaution, technical } from "./scoring.ts";
+import { quickFigures } from "./quick.ts";
 import { about, completed, hostOf, ids, title, viewport, type CheckArea, type Run, type Step, type Visit } from "./types.ts";
 
 /** A team's own name and look on its reports, instead of climbOS's. */
@@ -43,7 +44,8 @@ export function reportHtml(run: Run, o: ReportOptions = {}): string {
     return `<span class="shot ${v.device}"><img loading=lazy alt="${e(`What ${v.persona.name} saw at step ${step.index + 1}`)}" src="${e(src)}">${dot}</span>`;
   };
 
-  if (a) {
+  const quick = run.setup.quick === true && a !== undefined;
+  if (a && !quick) {
     section("Findings", a.findings.length ? a.findings.map((f, i) => {
       const quotes = f.evidence.flatMap((ev) => { const v = visit(ev.visitor), step = v?.steps[ev.step]; return v && step ? [{ v, step }] : []; }), shot = quotes[0] ? picture(quotes[0].step, quotes[0].v, "finding") : "";
       return `<article id="${e(f.id)}" class="finding${shot ? ` with ${quotes[0]!.v.device}` : ""}"><div><h3>${badge(f, i)}<span>${e(f.title)}</span></h3><p class=muted>${title("severity", f.severity)} · ${e(title("finding", f.area))} · ${f.effort[0]!.toUpperCase()}${f.effort.slice(1)} fix · ${f.visitors.length} of ${plural(done.length, "visitor")}: ${e(names(f.visitors))}</p><p>${e(f.detail)}</p><p class=fix><b>Fix</b> ${e(f.recommendation)}</p>${quotes.map((q) => `<blockquote>“${e(q.step.act.comment)}” <span class=muted>${portrait(q.v.persona, o.face, "rf-small-face")}${e(q.v.persona.name)}, ${q.v.persona.age}, step ${q.step.index + 1}</span></blockquote>`).join("")}</div>${shot}</article>`;
@@ -51,8 +53,8 @@ export function reportHtml(run: Run, o: ReportOptions = {}): string {
     b += strengths(run);
   }
   const c = o.previous ? compare(run, o.previous) : null;
-  if (c) section("Since the last test", `${c.differences.length ? `<p class=caution>Not like for like: this test had ${e(list.format(c.differences))}.</p>` : ""}${changes(run, o.previous!)}${c.gone.length ? `<p><b>Not seen this time:</b> ${e(c.gone.join("; "))}</p>` : ""}${c.still.length ? `<p><b>Still there:</b> ${e(c.still.join("; "))}</p>` : ""}`, `Compared with ${day(c.previousDate, false)}.`);
-  if (a) {
+  if (c && !quick) section("Since the last test", `${c.differences.length ? `<p class=caution>Not like for like: this test had ${e(list.format(c.differences))}.</p>` : ""}${changes(run, o.previous!)}${c.gone.length ? `<p><b>Not seen this time:</b> ${e(c.gone.join("; "))}</p>` : ""}${c.still.length ? `<p><b>Still there:</b> ${e(c.still.join("; "))}</p>` : ""}`, `Compared with ${day(c.previousDate, false)}.`);
+  if (a && !quick) {
     let h = a.groupNotes.length ? `<ul class=dots>${a.groupNotes.map((n) => `<li>${e(n)}</li>`).join("")}</ul>` : "";
     for (const kind of groupKinds) {
       const rows = kind === "job" ? [] : groupRows(kind, run);
@@ -62,15 +64,15 @@ export function reportHtml(run: Run, o: ReportOptions = {}): string {
     }
     section("By age and other groups", h, "Ratings are out of 5. Groups of one or two visitors are gray: they describe those individuals, not a group.");
   }
-  section("Visitors", done.map((v) => {
+  if (!quick) section("Visitors", done.map((v) => {
     const p = v.persona, i = v.interview!;
     let h = `<article class=visit><h3 class=who>${portrait(p, o.face, "rf-big-face")}<span>${e(p.name)} <span class=muted>${e(about(p))} · ${title("device", v.device)}${p.need === "none" ? "" : ` · ${e(title("need", p.need))}`}</span></span></h3>${v.situation ? `<p class=muted>${e(v.situation)}</p>` : ""}`;
     h += `<p>“${e(i.purpose)}”</p><dl class=marks>${([["Clarity", `${i.clarity} of 5`], ["Ease", `${i.ease} of 5`], ["Trust", `${i.trust} of 5`], ["Would return", `${i.would_return} of 5`], ["Would act", title("intent", i.intent)], ["Left", title("leave", v.leaveReason)]] as const).map(([k, x]) => `<div><dt>${k}</dt><dd>${e(x)}</dd></div>`).join("")}</dl>`;
     h += `<p><b>Best:</b> ${e(i.best)} <b>Worst:</b> ${e(i.worst)} <b>Would change:</b> ${e(i.one_change)}</p>`;
-    const steps = v.steps.map((x, n) => `<li id="${v.id}-${n + 1}">${still ? "" : picture(x, v, "step")}<div><b>${e(describe(x.act))}</b> “${e(x.act.comment)}”${x.nothingHappened ? " <span class=muted>Nothing happened.</span>" : ""}${x.stoppedAt != null ? ` <span class=muted>${e(maker)} stopped “${e(x.stoppedAt)}” before it was sent.</span>` : ""}</div></li>`).join("");
+    const steps = v.steps.map((x, n) => `<li id="${v.id}-${n + 1}">${still ? "" : picture(x, v, "step")}<div><b>${e(describe(x.act))}</b> “${e(x.act.comment)}”${x.act.own_words ? ` <span class=muted lang="und">${e(x.act.own_words)}</span>` : ""}${x.nothingHappened ? " <span class=muted>Nothing happened.</span>" : ""}${x.stoppedAt != null ? ` <span class=muted>${e(maker)} stopped “${e(x.stoppedAt)}” before it was sent.</span>` : ""}</div></li>`).join("");
     return `${h}${still ? `<ol class=steps>${steps}</ol>` : `<details><summary>${plural(v.steps.length, "step")}</summary><ol class=steps>${steps}</ol></details>`}</article>`;
   }).join(""));
-  if (run.audit) {
+  if (run.audit && !quick) {
     const score = technical(run.audit), worst = { fail: 0, warning: 1, notChecked: 2, pass: 3 };
     const rows = ids<CheckArea>("check").map((area) => {
       const all = run.audit!.checks.filter((x) => x.area === area).sort((x, y) => worst[x.result] - worst[y.result]);
@@ -78,14 +80,14 @@ export function reportHtml(run: Run, o: ReportOptions = {}): string {
     }).join("");
     section("Technical checks", `${squares(run)}${still ? rows : `<details><summary>Every check in words</summary>${rows}</details>`}`, `Measured by ${maker} on ${plural(run.audit.pages.length, "page")}, separately from the visitors.${score === null ? "" : ` Technical score: ${whole(score)} of 100.`}`);
   }
-  b += questions(run);
+  if (!quick) b += questions(run);
   section("How this was made", `<p>${method(run, brand).map(e).join(" ")}</p>`);
 
   const top = `${brand ? `<div class=brand>${brand.logo ? `<img alt="${e(brand.company)}" src="${e(brand.logo)}">` : `<b>${e(brand.company)}</b>`}</div>` : ""}${hero(run, `<b>${e(name)}</b> · ${e(run.setup.url)}<br>${day(run.date, true)} · ${plural(done.length, "simulated visitor")} · ${e(title("mode", run.setup.mode))}`, `The visitors are simulations played by ${brand ? "an AI model" : chatApp(run.setup.visitorModel) ?? "Claude"}. They are good at finding problems and poor at predicting how many real people will sign up or buy. Check important decisions with real people.`)}`;
   const nav = still || index.length < 3 ? "" : `<nav aria-label="In this report">${index.map(([id, t]) => `<a href="#${id}">${e(t)}</a>`).join("")}</nav>`;
   const foot = brand ? [brand.footer || brand.company, brand.website].filter(Boolean).map(e).join(" · ") : `Made with climbOS · © ${new Date(run.date).getUTCFullYear()} Space Cherries LLC. All rights reserved.`;
   const color = brand && /^#[0-9a-fA-F]{6}$/.test(brand.color) ? `:root{--accent:light-dark(${brand.color},color-mix(in oklab,${brand.color} 55%,#fff));--wash:${brand.color}}` : "";
-  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"><title>${e(`${maker} report: ${name}`)}</title><style>${vars}${figureCss}${pageCss}${color}</style></head><body><main class=rf>${top}${nav}${figures(run, still, o.face)}${b}<footer>${foot}</footer></main></body></html>`;
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"><title>${e(`${maker} report: ${name}`)}</title><style>${vars}${figureCss}${pageCss}${color}</style></head><body><main class=rf>${top}${nav}${quick ? quickFigures(run, o.face) : figures(run, still, o.face)}${b}<footer>${foot}</footer></main></body></html>`;
 }
 
 /** How the test was done, in sentences. A branded report names neither climbOS nor Claude, and none names a model. */
@@ -96,12 +98,14 @@ export function method(run: Run, brand?: Brand | null): string[] {
     brand ? "AI models played the visitors and wrote the analysis." : `${app} played the visitors, and ${chatApp(run.setup.reportModel) ?? "Claude"} wrote the analysis.`,
     `Pages ran in Safari’s engine. ${maker} stopped every final button, so nothing was bought, sent or signed up for.`,
     "Their pictures are portraits made by AI, not photos of real people.",
+    ...(run.setup.ownLanguage ? ["Visitors thought in their own languages. Their words are shown in English, with the original beside each step."] : []),
+    ...(run.setup.quick ? ["This was a quick check. Three visitors find the obvious problems and miss others."] : []),
     ...(run.setup.signedIn ? ["Visitors used the site signed in."] : []),
     `${maker} counted the numbers and worked out the grades. ${brand ? "AI" : app} judged what visitors understood and wrote the findings.`,
   ];
 }
 
-const pageCss = `*{box-sizing:border-box}html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}main{max-width:1048px;margin:0 auto;padding:36px 24px 60px}
+export const pageCss = `*{box-sizing:border-box}html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}main{max-width:1048px;margin:0 auto;padding:36px 24px 60px}
 nav{display:flex;flex-wrap:wrap;gap:4px 20px;margin:18px 0 0;font-size:13px}.rf nav a{color:var(--accent)}nav a:hover{text-decoration:underline}
 .part{padding-top:36px;border-top:1px solid var(--line)}.part h3{font-size:15px;line-height:1.35;font-weight:650;margin:24px 0 6px}.part p+p{margin-top:8px}.part>p,.part article p{max-width:72ch}.muted,footer{color:var(--muted);font-weight:400}
 .caution,.fix{background:var(--tint);border-radius:8px}.rf .caution{padding:10px 14px;margin:14px 0}.rf .fix{padding:10px 14px;margin-top:12px}.fix b{margin-right:6px}

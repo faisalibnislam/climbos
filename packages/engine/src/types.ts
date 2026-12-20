@@ -32,8 +32,14 @@ export type Setup = {
   url: string; mode: Mode; task: string; devices: Devices; personas: Persona[]; signedIn: boolean;
   /** Dollars. */
   spendLimit: number; visitorModel: string; reportModel: string; /** Reads the site before the visits. Without one, the report’s model does. */ prepareModel?: string; parallelVisitors: number;
+  /** Three visitors and a one-page answer. */
+  quick?: boolean;
+  /** Visitors whose first language isn't English think in it, and get the site in it when the site has one. */
+  ownLanguage?: boolean;
+  /** Reasons to visit that are written already, by visitor: the other side of a comparison has the same ones. */
+  situations?: Record<string, string>;
 };
-export type Act = { comment: string; mood: Mood; issue: string; action: Action; target: string; x: number; y: number; text: string; count: number; leave_reason: Leave };
+export type Act = { comment: string; mood: Mood; issue: string; action: Action; target: string; x: number; y: number; text: string; count: number; /** The comment in the visitor’s own language. */ own_words?: string; leave_reason: Leave };
 export type Step = {
   index: number; url: string; pageTitle: string; act: Act; screenshot: string; point?: [number, number]; nothingHappened: boolean; stoppedAt?: string; loadSeconds?: number;
 };
@@ -88,6 +94,15 @@ export const isComplete = (v: Visit) => "finished" in v.status && v.interview !=
 export const completed = (r: Run) => r.visits.filter(isComplete);
 export const hostOf = (url: string) => new URL(url).hostname.replace(/^www\./, "");
 export const pagesSeen = (v: Visit) => new Set(v.steps.map((s) => s.url.split("#")[0])).size;
+
+/** True when this visitor thinks in a language other than English in this test. */
+export const speaksOwn = (s: Setup, p: Persona) => s.ownLanguage === true && p.english !== "native" && !/^english$/i.test(p.language.trim());
+/** Three people who differ in how well they know technology, for a quick check. */
+export function quickPeople(all: Persona[]): Persona[] {
+  if (all.length <= 3) return all;
+  const by = [...all].sort((a, b) => a.techSkill - b.techSkill || (a.id < b.id ? -1 : 1));
+  return [0.15, 0.5, 0.85].map((at) => by[Math.floor(at * (by.length - 1))]!);
+}
 
 export const deviceFor = (s: Setup, p: Persona): Device => (s.devices === "mixed" ? p.device : s.devices);
 export const newVisit = (id: string, persona: Persona, device: Device): Visit => ({ id, persona, device, situation: "", status: { waiting: {} }, steps: [], leaveReason: "not_leaving", patienceLeft: 100 });

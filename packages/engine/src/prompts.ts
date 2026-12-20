@@ -3,6 +3,9 @@ import { text, type Device, type Persona, type Setup } from "./types.ts";
 
 const level = (value: number, words: string[]) => words[Math.min(words.length - 1, Math.floor((Math.max(0, value) * words.length) / 101))]!;
 
+/** For a visitor who thinks in their own language: how they read, and what goes in `own_words`. Nothing else they are told changes. */
+export const thinking = (p: Persona) => `\n- Thinking: you think in ${p.language} and read it as easily as anyone who grew up with it. When this site can be read in ${p.language}, you would rather have that. In own_words, write what you mutter in ${p.language}, the way you'd really say it. In comment, put the same thing in plain English.`;
+
 export function person(p: Persona, device: Device): string {
   const lines = [
     `You are ${p.name}, ${p.age}, from ${p.country}. You work as: ${p.occupation}. ${p.temperament}`, "", "How you behave",

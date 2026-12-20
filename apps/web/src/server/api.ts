@@ -3,6 +3,9 @@ import "server-only";
 import { DOLLAR } from "@climbos/cloud/money";
 import type { Result } from "@climbos/cloud/client";
 import { cloud, CloudError, site } from "./cloud";
+import { isComplete, sideNames, versus } from "@climbos/engine";
+import { answerOf } from "./people";
+import { pairOf } from "./report";
 import { assemble, startTest, summaryOf, type StartInput } from "./tests";
 
 export type Who = { token: string; source: "api" | "mcp" };
@@ -13,12 +16,32 @@ const dollars = (micro: number) => Math.round(micro / 10_000) / 100;
 export const shape = (r: Summary) => ({
   id: r.uuid, website: r.host, status: r.status, paused_because: r.pause ?? null, created_at: new Date(r.date).toISOString(), updated_at: new Date(r.updatedAt).toISOString(),
   visitors: r.visitors, visitors_done: r.done, score: r.score === null ? null : Math.round(r.score), headline: r.headline, charged_usd: dollars(r.charged), spend_limit_usd: dollars(r.limit),
+  kind: r.kind, folder: r.folder, schedule: r.schedule, comparison: r.pair && { id: r.pair, side: r.side === 0 ? "yours" : "other", what: r.relation },
 });
 const all = (w: Who) => ({ token: w.token, team: null });
 
 export async function start(w: Who, input: StartInput, key?: string) {
   return shape(await startTest({ ...all(w), source: w.source, key }, input, await cloud("models.ofTeam", all(w))));
 }
+/** One question to one visitor of a finished test. */
+export async function ask(w: Who, uuid: string, visitor: string, question: string, signal: AbortSignal) {
+  const asked = question.trim();
+  if (!asked || asked.length > 500) throw new CloudError("invalid", "Send a question of 1 to 500 characters.");
+  const which = { ...all(w), uuid }, [stored, before, { use, team }] = await Promise.all([cloud("runs.get", which), cloud("afterwards.questions", which), cloud("models.ofTeam", all(w))]);
+  const run = assemble(stored), name = visitor.trim().toLowerCase(), visit = run.visits.find((v) => v.id.toLowerCase() === name || v.persona.name.toLowerCase() === name);
+  if (!visit || !isComplete(visit)) throw new CloudError("not_found", "No visitor of this test with that name finished the visit.");
+  const answer = await answerOf(w.token, team, use.visitors, run, visit, before.filter((q) => q.visit === visit.id), asked, signal);
+  await cloud("afterwards.answered", { ...which, visit: visit.id, question: asked, answer });
+  return { visitor: visit.persona.name, answer };
+}
+export async function compare(w: Who, id: string) {
+  const { a, b, relation } = await pairOf(all(w), id), v = versus(a, b), [first, second] = sideNames(a, b, relation);
+  return v && {
+    what: relation, sides: [first, second], too_close_to_call: v.close, scores: v.rows.map((r) => ({ what: r.title, first: Math.round(r.a), second: Math.round(r.b) })), counts: v.counts.map((c) => ({ what: c.title, first: c.a, second: c.b })),
+    visitors_who_finished_both: v.people.length, rated_first_higher: v.preferred[0], rated_second_higher: v.preferred[1], problems: { first: a.analysis!.findings.map((f) => f.title), second: b.analysis!.findings.map((f) => f.title) },
+  };
+}
+export async function folders(w: Who) { return (await cloud("folders.list", all(w))).map((f) => ({ id: f.id, name: f.name })); }
 export async function list(w: Who, o: { before?: number; limit?: number }) { return (await cloud("runs.list", { ...all(w), ...o })).map(shape); }
 export async function get(w: Who, uuid: string) {
   const r = await cloud("runs.get", { ...all(w), uuid });
