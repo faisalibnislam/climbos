@@ -26,6 +26,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Typecheck every package
         run: pnpm -r typecheck
+      - name: Browser for the runner's tests
+        run: pnpm --filter @climbos/runner exec playwright install --with-deps webkit
       - name: Tests
         run: pnpm test
 
@@ -34,6 +36,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
+      # Placeholders: the build asks the backend for prices and goes on without it. No secrets are used here.
+      CLOUD_URL: http://127.0.0.1:9
+      WEB_SECRET: ci-placeholder
       NEXT_TELEMETRY_DISABLED: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
