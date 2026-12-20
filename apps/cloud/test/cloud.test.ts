@@ -330,7 +330,7 @@ describe("tests in the cloud", () => {
     await t.mutation(i.crons.sweep, {});
     expect(await t.query(i.runs.get, at)).toMatchObject({ status: "interrupted" });
   });
-  test("a deleted test stops and shows up in sync", async () => {
+  test("a deleted test stops and is gone from the list", async () => {
     const t = start(), a = await join(t, "ann@example.com");
     await credit(t, a.team, 5);
     const r = runArgs(a.token, a.team);
@@ -338,7 +338,7 @@ describe("tests in the cloud", () => {
     const job = (await t.mutation(i.runs.claim, {}))!;
     await t.mutation(i.runs.remove, { token: a.token, team: a.team, uuid: r.uuid });
     expect(await t.mutation(i.runs.beat, { uuid: r.uuid, lease: job.lease })).toMatchObject({ command: "cancel" });
-    expect((await t.query(i.runs.changes, { token: a.token, team: a.team, since: 0 })).runs).toMatchObject([{ uuid: r.uuid, deleted: true }]);
+    expect(await t.query(i.runs.list, { token: a.token, team: a.team })).toEqual([]);
   });
 });
 
@@ -352,7 +352,7 @@ describe("outsiders", () => {
     for (const reply of [
       () => t.query(i.runs.list, at), () => t.query(i.runs.get, { ...at, uuid: r.uuid }), () => t.query(i.runs.get, { token: b.token, team: b.team, uuid: r.uuid }),
       () => t.query(i.runs.image, { token: b.token, team: b.team, uuid: r.uuid, name: "V01-00.jpg" }), () => t.mutation(i.runs.control, { token: b.token, team: b.team, uuid: r.uuid, command: "cancel" }),
-      () => t.mutation(i.runs.remove, { token: b.token, team: b.team, uuid: r.uuid }), () => t.query(i.runs.changes, { ...at, since: 0 }), () => t.query(i.runs.sets, at),
+      () => t.mutation(i.runs.remove, { token: b.token, team: b.team, uuid: r.uuid }), () => t.query(i.runs.sets, at),
       () => t.mutation(i.runs.saveSet, { ...at, id: "x", name: "x", people: "[]", count: 0 }), () => t.query(i.credits.history, at), () => t.query(i.teams.history, at), () => t.query(i.keys.list, at), () => t.query(i.hooks.list, at),
       () => t.mutation(i.shares.create, { token: b.token, team: b.team, uuid: r.uuid }), () => t.mutation(i.teams.setBranding, { ...at, on: true, company: "x", color: "#000000", website: "", footer: "" }),
       () => t.query(i.admin.search, { token: b.token, text: "" }), () => t.query(i.admin.overview, { token: b.token }),

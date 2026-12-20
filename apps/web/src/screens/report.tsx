@@ -170,7 +170,7 @@ function Replay({ run, id, visitor, step, go }: { run: Run; id: string; visitor:
       <ul ref={list} className="flex shrink-0 gap-0.5 overflow-auto border-line-2 bg-surface-2 p-3 max-md:border-b md:w-54 md:flex-col md:border-r">
         {visits.map((x) => <li key={x.id} className="shrink-0"><button type="button" aria-current={x === v || undefined} onClick={() => go("visitors", x.id, 0)} className={cx("flex h-11 w-full items-center gap-2 rounded-control px-2 text-left", x === v ? "bg-press" : "hover:bg-hover")}><Badge person={x.persona} size={30} /><span className="flex min-w-0 flex-1 flex-col"><span className={cx("w-full truncate", x === v && "font-medium")}>{x.persona.name}, {x.persona.age}</span><span className={cx("w-full truncate text-caption font-normal", isFriction(x.leaveReason) ? "text-amber" : "text-fg-2")}>{isComplete(x) ? title("leave", x.leaveReason) : "Didn’t finish"}</span></span></button></li>)}
       </ul>
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className="relative min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex max-w-[808px] flex-col gap-3.5 p-gutter">
           <div className="flex items-start gap-3.5"><Badge person={v.persona} size={56} /><div className="min-w-0"><h2 className="text-title">{v.persona.name}</h2><p className="text-fg-2">{summary(v.persona)} · {title("device", v.device)}{v.persona.need !== "none" && ` · ${title("need", v.persona.need)}`}</p>{v.situation && <p className="pt-1 text-fg-2">{v.situation}</p>}</div></div>
           <StepPicture run={id} visit={v} step={s} className={cx("mx-auto rounded-control border border-line-3", v.device === "phone" ? "h-115" : "w-full max-w-[672px]")} />

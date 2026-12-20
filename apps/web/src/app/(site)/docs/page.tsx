@@ -18,7 +18,7 @@ function Table({ head, rows }: { head: string[]; rows: React.ReactNode[][] }) {
     </table></div>
   );
 }
-const SECTIONS = [["keys", "API keys"], ["tests", "Tests"], ["result", "The result"], ["reports", "Reports and links"], ["errors", "Errors and limits"], ["webhooks", "Webhooks"], ["mcp", "Chat apps (MCP)"], ["oauth", "Let your users connect"]] as const;
+const SECTIONS = [["keys", "API keys"], ["tests", "Tests"], ["result", "The result"], ["problems", "Problems and retests"], ["compare", "Comparisons"], ["reports", "Reports and links"], ["errors", "Errors and limits"], ["webhooks", "Webhooks"], ["mcp", "Chat apps (MCP)"], ["oauth", "Let your users connect"]] as const;
 
 export default function Docs() {
   return (
@@ -55,6 +55,12 @@ export default function Docs() {
             [<C key="a">url</C>, "The website. Required. It must be reachable from the internet"],
             [<C key="a">mode</C>, <><C>blind</C>: visitors know nothing about the site (the default). <C>motivation</C>: each has a personal reason to visit. <C>task</C>: all try the same task</>],
             [<C key="a">task</C>, <>What to try. Required with <C>mode: task</C></>],
+            [<C key="a">goal</C>, <>With a task, how climbOS can see for itself who got there: <C>{"{ \"page\": \"/thank-you\" }"}</C>, <C>{"{ \"text\": \"Added to your cart\" }"}</C> or both</>],
+            [<C key="a">quick_check</C>, <><C>true</C> sends three visitors and returns a one-page answer. It finds only the obvious problems</>],
+            [<C key="a">trial_condition</C>, <>Makes one thing harder for everyone: <C>slow</C> connection, <C>largeText</C>, <C>returning</C> for a second visit, or <C>interrupted</C> halfway. Such a test gets no grade</>],
+            [<C key="a">compare_with</C>, <>A second website for the same visitors, at twice the cost. <C>compare_as</C> is <C>competitor</C> (the default) or <C>versions</C> of one design</>],
+            [<C key="a">own_language</C>, <><C>true</C> lets visitors who grew up with another language think in it, and see the site in it when it has one</>],
+            [<C key="a">folder</C>, <>An id from <C>GET /folders</C></>],
             [<C key="a">visitors</C>, "1 to 50"],
             [<C key="a">visitor_set</C>, <>An id from <C>GET /visitor-sets</C>. Without one, climbOS uses its fifty everyday people</>],
             [<C key="a">devices</C>, <><C>mixed</C> (the default), <C>desktop</C> or <C>phone</C></>],
@@ -69,6 +75,7 @@ export default function Docs() {
             [<C key="a">POST /tests/:id/resume</C>, <>Carries on. Add <C>{"{ \"spend_limit_usd\": 10 }"}</C> to raise the limit</>],
             [<C key="a">POST /tests/:id/finish</C>, "Writes the report from the visitors who are done"],
             [<C key="a">POST /tests/:id/cancel</C>, "Stops without a report"],
+            [<C key="a">POST /tests/:id/questions</C>, <>Asks one visitor of a finished test something: <C>{"{ \"visitor\": \"V01\", \"question\": \"…\" }"}</C>. Uses a little credit</>],
             [<C key="a">DELETE /tests/:id</C>, "Deletes the test. It’s erased for good after 30 days"],
           ]} />
         </Section>
@@ -107,6 +114,23 @@ export default function Docs() {
           <P>Visitors are simulations. Show your own readers that too: they find problems well and predict sales badly.</P>
         </Section>
 
+        <Section id="problems" title="Problems and retests">
+          <P>climbOS recognizes a problem when a later test of the same website sees it again, so each one has a history.</P>
+          <Table head={["Request", "Does"]} rows={[
+            [<C key="a">GET /problems</C>, <>Lists problems, open and fixed. Add <C>?website=example.com</C> for one site. Each has the <C>latest_test</C> that saw it and its <C>finding</C> in that test</>],
+            [<C key="a">POST /problems</C>, <>Marks one as fixed or open again: <C>{"{ \"id\": \"…\", \"fixed\": true }"}</C>. It opens by itself if a later test still sees it</>],
+            [<C key="a">POST /tests/:id/retest</C>, <>Starts a small test that looks at one problem only: <C>{"{ \"finding\": \"…\" }"}</C>. Up to ten of the visitors who ran into it go back</>],
+          ]} />
+        </Section>
+
+        <Section id="compare" title="Comparisons">
+          <P>A test with <C>compare_with</C> becomes two tests with the same <C>comparison.id</C>. Once both are done, read them side by side.</P>
+          <Table head={["Request", "Returns"]} rows={[
+            [<C key="a">GET /comparisons/:id</C>, <>Scores, counts and which site each visitor rated higher. <C>too_close_to_call</C> is <C>true</C> when the gap may be chance</>],
+            [<C key="a">GET /comparisons/:id/report?format=pdf</C>, <>The same as a page. Use <C>format=html</C> for a web page</>],
+          ]} />
+        </Section>
+
         <Section id="reports" title="Reports and links">
           <Table head={["Request", "Returns"]} rows={[
             [<C key="a">GET /tests/:id/report?format=pdf</C>, <>The report as a PDF. Use <C>format=html</C> for one page with its pictures inside</>],
@@ -114,6 +138,7 @@ export default function Docs() {
             [<C key="a">DELETE /tests/:id/share</C>, "Turns the link off"],
             [<C key="a">GET /branding</C>, "The branding these carry, or null"],
             [<C key="a">GET /visitor-sets</C>, "Your team’s own visitors"],
+            [<C key="a">GET /folders</C>, "Your team’s folders"],
           ]} />
           <P>Once your team has branding, reports carry your logo, color and name and don’t mention climbOS. Set it up in <Link className={link} href="/app/settings/branding">Settings, Branding</Link>.</P>
         </Section>
@@ -131,7 +156,7 @@ export default function Docs() {
         </Section>
 
         <Section id="webhooks" title="Webhooks">
-          <P>Add an address in Settings and choose the events: <C>run.finished</C>, <C>run.paused</C> and <C>run.failed</C>. climbOS sends a POST each time. If your server doesn’t answer with a 2xx status, it tries again for about seven hours.</P>
+          <P>Add an address in Settings and choose the events: <C>run.finished</C>, <C>run.paused</C>, <C>run.failed</C> and <C>grade.dropped</C>, which is sent when a scheduled test gets a lower grade than the one before. climbOS sends a POST each time. If your server doesn’t answer with a 2xx status, it tries again for about seven hours.</P>
           <P>Requests follow the Standard Webhooks format. Check the signature before you trust one, and ignore a <C>webhook-id</C> you have already handled.</P>
           <Code label="Checking a webhook in Node">{`import { createHmac, timingSafeEqual } from "node:crypto";
 
@@ -150,7 +175,7 @@ export function verify(headers, rawBody, secret) {   // secret: whsec_…
         <Section id="mcp" title="Chat apps (MCP)">
           <P>Add this address to a chat app that supports remote MCP connections. It opens climbOS for you to sign in and choose a team.</P>
           <Code label="The MCP address">https://climbos.app/api/mcp</Code>
-          <P>The app can start, read, pause and end tests, list your visitor sets, check your credit and make a report link. It’s told to ask you before raising a limit or sharing a report. Disconnect it in Settings whenever you like. You can also send an API key as the bearer token.</P>
+          <P>The app can start, read, pause and end tests, compare two sites, ask visitors questions, follow problems and retest them, list your visitor sets, check your credit and make a report link. It’s told to ask you before raising a limit or sharing a report. Disconnect it in Settings whenever you like. You can also send an API key as the bearer token.</P>
         </Section>
 
         <Section id="oauth" title="Let your users connect">

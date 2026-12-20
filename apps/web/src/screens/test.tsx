@@ -87,7 +87,7 @@ function Live({ run, info, again }: { run: Run; info: Stored; again: () => void 
         {idle ? null : paused ? info.pause === "owner" && <Button icon="play" disabled={busy || ending || on !== null} onClick={() => void control("resume")}>{on ?? "Resume"}</Button> : <Button icon="pause" disabled={busy || ending || on !== null} onClick={() => void control("pause")}>{on ?? "Pause"}</Button>}
         <Button icon="stop" disabled={busy || ending} onClick={() => setAsks(true)}>Stop</Button>
       </PageHeader>
-      <div className="min-h-0 flex-1 overflow-y-auto p-gutter">
+      <div className="relative min-h-0 flex-1 overflow-y-auto p-gutter">
         <div className="flex flex-col gap-4 pb-4">
           {visiting && done < all ? <Meter value={done} total={all} label="Test progress" /> : paused || idle ? null : <div className="h-1.5 overflow-hidden rounded-full bg-press" role="progressbar" aria-label="Test progress"><div className="slide h-full w-[35%] rounded-full bg-leaf" /></div>}
           {error && <Notice text={error} />}

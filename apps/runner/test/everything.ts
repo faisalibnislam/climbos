@@ -35,7 +35,10 @@ async function person(phone = false) {
   page.setDefaultTimeout(20_000); page.on("pageerror", (e) => { if (/access control checks/.test(e.message)) return; /* WebKit's words for a request cut off by leaving the page */ console.error(`page error: ${e.message}`); process.exitCode = 1; });
   return page;
 }
-const shot = async (p: Page, name: string) => { if (shots) { await wait(600); await p.screenshot({ path: `${shots}/${name}.png` }); } };
+const shot = async (p: Page, name: string) => {
+  // Inside the app only its panes scroll. If the page does, something hidden sticks out of one.
+  if (new URL(p.url()).pathname.startsWith("/app")) { const [tall, wide] = await p.evaluate(() => { const d = document.documentElement; return [d.scrollHeight - d.clientHeight, d.scrollWidth - d.clientWidth] as const; }); must(tall <= 1 && wide <= 1, `${name}: the page itself scrolls by ${wide} × ${tall}`); }
+  if (shots) { await wait(600); await p.screenshot({ path: `${shots}/${name}.png` }); } };
 const button = (p: Page, name: string | RegExp) => p.getByRole("button", { name, exact: typeof name === "string" });
 const field = (p: Page, name: string) => p.getByRole("textbox", { name, exact: true });
 async function email(p: Page, address: string, from = "/sign-in") {

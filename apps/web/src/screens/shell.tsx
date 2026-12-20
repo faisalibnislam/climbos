@@ -45,7 +45,7 @@ function Sidebar() {
       </nav>
       <div className="flex min-h-0 flex-1 flex-col">
         <div className="flex items-center justify-between gap-2 px-2.5 pb-1.5"><h2 className="text-meta font-medium text-fg-2">Reports</h2>{Boolean(folders?.length) && <Select label="Show reports in" value={folders!.some((f) => f.id === folder) ? folder : ""} options={["", ...folders!.map((f) => f.id)]} title={(id) => folders!.find((f) => f.id === id)?.name ?? "All"} onChange={setFolder} className="max-w-32" />}</div>
-        <ul className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1">
+        <ul className="-mx-1 relative min-h-0 flex-1 overflow-y-auto px-1">
           {shown.map((r) => {
             const pair = other(r), href = pair ? `/app/compare/${r.pair}` : `/app/tests/${r.uuid}`, active = path === href || (pair !== undefined && [r.uuid, pair.uuid].some((id) => path === `/app/tests/${id}`)), name = pair ? pairName(r, pair) : r.host, busy = ["queued", "running"].includes(r.status);
             return (

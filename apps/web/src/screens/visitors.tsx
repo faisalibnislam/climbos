@@ -41,7 +41,7 @@ export function Visitors() {
         {isBuiltIn(set.id) ? <Button kind="ghost" onClick={() => setAsks("reset")}>Restore original fifty…</Button> : <Button kind="ghost" onClick={() => setAsks("delete")}>Delete set…</Button>}
         <Search value={find} onChange={setFind} placeholder="Search visitors" className="w-full sm:ml-auto sm:w-55" />
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-gutter pb-gutter pt-1">
+      <div className="relative min-h-0 flex-1 overflow-y-auto px-gutter pb-gutter pt-1">
         {error && <div className="pb-3"><Notice text={error} /></div>}
         {!shown.length && <Empty icon="magnifying-glass" title={`No visitor matches “${find}”`}><Button onClick={() => setFind("")}>Clear search</Button></Empty>}
         {!find.trim() && set.people.length > 1 && <Differences people={set.people} />}

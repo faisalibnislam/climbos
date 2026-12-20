@@ -1,6 +1,6 @@
 # A better audit: the plan
 
-Written 20 December 2026. This is a plan. None of it is built.
+Written 20 December 2026. The owner approved stages 1 to 5 the same day and left out stage 6, real people. They are built, but not yet measured with the real Claude: the figures in stage 2 need an API key and up to $100 of credit. The text below is the plan as written; "What was built" at the end says where the result differs.
 
 The engine that came from WebGrade gives good reports, so this plan adds to it. The visitors' instructions, the patience counter, the safety stops and the grade stay as they are. Anything that could change a result has to prove itself on a test bench first, next to today's engine.
 
@@ -185,6 +185,17 @@ Effort and credit are estimates for one developer.
 1. Build stages 0 and 1 next? I recommend it.
 2. Approve $100 to $300 of Claude for the first baseline on the bench.
 3. A budget for real people in stage 6, or leave it until there are customers.
+
+## What was built
+
+| Stage | Where | Left open |
+|---|---|---|
+| 1 Maps, path, checked findings | `insight.ts` in `packages/engine/src` | |
+| 2 Test bench | `apps/runner/bench`: eight practice sites with known faults | The baseline, and the size of chance differences (`NOISE` in `figures.ts` is a placeholder of 5 points) |
+| 3 Measured checks | `extra.ts` in `packages/engine/src` and in `apps/runner/src` | They stay ungraded. Field data from Chrome needs a Google key (`CRUX_KEY`) |
+| 4 People | `spread.ts`: a second set of fifty with evenly spread traits, and the trial conditions | Whether the new set finds more is for the bench to say. The old fifty stay the default |
+| 5 Fixes over time | The Problems page, retests and the API | |
+| 6 Real people | Not built, by the owner's choice | |
 
 ## Sources and how far to trust them
 

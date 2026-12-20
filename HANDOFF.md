@@ -11,27 +11,31 @@ You give climbOS a web address. It sends simulated visitors, each with their own
 There are two apps on the same accounts and data:
 
 - **The web app** at climbos.app is the product. Customers sign up there, buy credit and run tests in the cloud.
-- **The Mac app** is for climbOS admins only. It plays visitors on the Mac itself, can test `localhost`, and has a local MCP server. The website never mentions it.
+- **The Mac app** is for climbOS admins only. It shows the same web app in a window of its own and adds what a browser can't do: tests on the Mac itself, `localhost`, and a local MCP server. The website never mentions it.
 
 climbOS belongs to Space Cherries LLC, not to Macloving or Airly Studio.
 
 ## Features
 
-### In both apps
+### For everyone
 
 **Testing a website**
 
-- Three kinds of test. *Blind exploration*: visitors don't know what the site is. *Motivation driven*: Claude works out why each of them would come. *Task driven*: you say what they must get done.
+- Four kinds of test: a *full test*, a *quick check* (three visitors and a one-page answer), a comparison with a *competitor*, and a comparison of *two versions* of one design. In a comparison the same visitors try both sites.
+- Three ways to brief visitors. *Blind exploration*: visitors don't know what the site is. *Motivation driven*: Claude works out why each of them would come. *Task driven*: you say what they must get done, and which page or words prove it. climbOS then sees for itself who got there.
 - 1 to 50 visitors, on desktop, phone or a mix.
 - Access needs: low vision, color blindness, dyslexia, limited hand movement and keyboard only. They change what the visitor sees or can do, not just what Claude is told.
-- Visits while signed in, with your own sign-in to that website.
+- Trial conditions: a slow connection, large text, a second visit, or an interruption. Such a test gets no grade.
+- Visitors who grew up with another language can think in it.
+- Visits while signed in, with your own sign-in to that website. You sign in through a browser window that runs on our server. The cookies are encrypted and kept for 90 days.
+- Schedules: every week or month, or when the website changes. An email and a webhook follow when the grade drops.
 - A live view of each visitor's latest screen, words, mood and remaining patience. Pause, resume or stop.
 - An estimate before you start, and a spending limit for each test. At the limit the test pauses and asks.
 - Run a finished test again with the same people.
 
 **Visitors**
 
-- Fifty ready-made everyday people. The order is fixed, so tests can be compared over time.
+- Fifty ready-made everyday people. The order is fixed, so tests can be compared over time. A second fifty has evenly spread behavior, for wider coverage.
 - Claude writes people for an audience you describe.
 - Your own sets, shared with the team. Every field can be edited: who they are, device, access need, habits and ten behavior sliders.
 - Everyone has a profile picture that fits their age, gender, country and sometimes their job. "Another picture" swaps it. See [Profile pictures](#profile-pictures).
@@ -44,34 +48,42 @@ climbOS belongs to Space Cherries LLC, not to Macloving or Airly Studio.
 - *Groups*: results by age, device, technology skill, patience, level of English, country, access need, gender, income and job. Groups of one or two are marked as small.
 - *Technical*: speed, accessibility, links and errors, phone layout, search basics and security. climbOS measures these without AI.
 - *Compare*: what changed since the last test of the same site.
+- Page maps: where visitors clicked, how far they got, where they struggled, and the path to the goal.
+- Every finding is checked a second time against its evidence before it's listed.
+- Extra measurements that don't count toward the grade, marked as such.
+- Ask any visitor a question after the test.
+- Read the report in another language.
 - Export as PDF or as one web page that needs no internet. Share with a link and turn it off again.
+
+**Problems**
+
+- Every problem is followed from test to test. It's open, fixed by measurement, or marked fixed by a person, and opens again when a later test sees it.
+- Retest one problem with the visitors who ran into it.
+- *Send the fix*: turn a finding into a GitHub, Linear or Jira task, or a prompt for Claude Code or Cursor. Off until an admin allows it for a person or team.
 
 **Account and team**
 
 - Sign in with a code by email, then a code from an authenticator app. No passwords. Recovery codes for a lost phone.
 - Several teams per person and several people per team.
-- Reports, screenshots and visitor sets are the same everywhere.
-
-### Only in the web app
-
+- Folders for clients, with reports emailed to them.
 - Sign-up, changing the authenticator app, new recovery codes, signed-in devices, deleting the account.
 - Invitations, roles, handing a team over, the team's history.
-- Credit packs of $5, $10, $25, $50 and $100, and the list of what used credit.
+- Credit packs of $5, $10, $25, $50 and $100, automatic top-up, and the list of what used credit.
 - White label: company name, logo, color, website and footer, and report links on the customer's own domain. A branded report never names climbOS or Claude.
-- API keys, the API at `/api/v1`, signed webhooks (finished, paused, failed), and the remote MCP server at `/api/mcp` for Claude, ChatGPT and others.
-- Signing in to a website through a browser window that runs on our server. The cookies are encrypted and kept for 90 days.
+- API keys, the API at `/api/v1`, signed webhooks (finished, paused, failed, grade dropped), and the remote MCP server at `/api/mcp` for Claude, ChatGPT and others.
 - The public site: landing page, example report at `/sample`, API docs, terms and privacy.
 
 ### Only in the Mac app
 
-- Visitors run on this Mac, in Safari's engine, so `localhost` and private addresses work.
+- "Runs on: This Mac" in New test. The Mac plays the visitors with the same runner and browser as the cloud, so `localhost` and private addresses work. If the Mac sleeps or the app quits, the test waits and can go on.
+- Sign-ins to websites, made in a window on the Mac and kept only in its keychain.
 - A local MCP server for Claude Desktop, ChatGPT and other programs on this Mac. The chat app can also play the visitors on the person's own Claude or ChatGPT plan: one at a time, at most 10, never signed in to the website.
-- Keeps its own copy of every report and sends changes later when it was offline.
-- Updates itself.
+- Menus and shortcuts, a notice when a test is done, and automatic updates.
+- It needs the internet. Reports are no longer copied to the Mac.
 
 ### Only for climbOS admins
 
-An admin is anyone whose address is in `STAFF_EMAILS`. Admin is in both apps and asks for a fresh authenticator code before it changes anything.
+An admin is anyone whose address is in `STAFF_EMAILS`. Admin asks for a fresh authenticator code before it changes anything.
 
 - All teams and people: search, suspend, reset someone's authenticator app.
 - Give credit or take it back, with a reason.
@@ -111,7 +123,7 @@ An admin is anyone whose address is in `STAFF_EMAILS`. Admin is in both apps and
 - Sorted on this Mac with SigLIP 2 by gender, five age bands, appearance and clothes. The index is `packages/engine/shared/faces.json`.
 - Each has its own light background. No two in the whole set are the same, and people in one set get colors that differ clearly.
 - Served from the R2 bucket `climbos-avatars` at `https://avatars.climbos.app/512/00001.webp` and `/128/`. 235 MB in all; R2 gives 10 GB free. Originals are in Dropbox, `In-house Products/climbOS/Persona Avatars/Original PNG`.
-- `packages/engine/src/faces.ts` picks them for both apps. `packages/engine/faces/make.mjs` makes the files again.
+- `packages/engine/src/faces.ts` picks them. `packages/engine/faces/make.mjs` makes the files again.
 - Thin spots: South Asian women (about 33) and South Asian people over 60, Southeast Asian people (84), and nobody with a hijab, turban or kippah. More portraits would fix it.
 
 ## Where things are
@@ -119,12 +131,13 @@ An admin is anyone whose address is in `STAFF_EMAILS`. Admin is in both apps and
 | Folder | What it is | Runs on |
 |---|---|---|
 | `apps/web` | Public site, web app, Admin, shared reports, API, remote MCP | Vercel (climbos.app) |
-| `apps/cloud` | Accounts, teams, credit, tests, sync. The only source of truth | Convex |
-| `apps/runner` | Plays visitors in the cloud, talks to Claude, makes PDFs | Fly |
-| `packages/engine` | The test engine, scoring and the one report both apps show | inside the three above |
-| `apps/mac` | The Mac app. Read [apps/mac/CLAUDE.md](apps/mac/CLAUDE.md) | direct download, R2 |
+| `apps/cloud` | Accounts, teams, credit, tests. The only source of truth | Convex |
+| `apps/runner` | Plays visitors, talks to Claude, makes PDFs. Its `bench` folder measures the engine on practice sites | Fly, and inside the Mac app |
+| `packages/engine` | The test engine, prompts, people, prices, scoring and the report | inside the three above |
+| `apps/mac` | A small Swift shell around the web app. Read [apps/mac/CLAUDE.md](apps/mac/CLAUDE.md) | direct download, R2 |
 
 - [docs/cloud-plan.md](docs/cloud-plan.md): how the cloud parts work, and why.
+- [docs/audit-plan.md](docs/audit-plan.md): the research behind the newer report parts, and what was built.
 - `apps/relay` is left from the old climbOS. Only its copy of `wrangler` is still used, by the release script. `apps/auth`, `apps/reacher`, `apps/worker`, `infra`, `supabase`, most of `packages` and most of `docs` are also old and unused.
 - Cloudflare buckets: `climbos-updates` (updates.climbos.app) and `climbos-avatars` (avatars.climbos.app).
 
@@ -134,37 +147,41 @@ An admin is anyone whose address is in `STAFF_EMAILS`. Admin is in both apps and
 |---|---|
 | Install | `pnpm install` |
 | Test the engine, cloud or runner | `pnpm --filter @climbos/engine test` (or `cloud`, `runner`) |
-| Test the Mac engine | `swift test` in `apps/mac/Packages/ClimbOSKit` |
 | Build or test the Mac app | `apps/mac/Scripts/xc.sh build` or `test` |
 | Run everything locally | `npx convex dev` in `apps/cloud`, `pnpm --filter @climbos/runner stack`, then `pnpm dev` |
-| Update the Mac app's report after an engine change | `pnpm --filter @climbos/engine run bundle` |
-| Copy prompts, people and prices from Swift to TypeScript | `UPDATE_SHARED=1 swift test --filter SharedTests`, then bundle |
+| Try the Mac app on the local servers | see [apps/mac/README.md](apps/mac/README.md) |
+| Measure the engine with the real Claude | put a key in `apps/runner/.env.bench`, then `pnpm --filter @climbos/runner bench play`. It stops at $100 in total |
 | Make the example report again | `node --import tsx sample/make.ts` in `apps/runner` |
 
-The Swift code is the source for prompts, people, prices and scoring. The TypeScript engine is the source for the report and the pictures. Tests compare the two.
+There is one engine, in TypeScript. Prompts, people and prices are in `packages/engine/shared/engine.json`.
 
 ## Current state
 
 - All of this is on the local branch `cloud`. Nothing is pushed, and no cloud part is deployed. climbos.app still shows the old site.
 - The only thing live is the avatar bucket, uploaded on 2026-12-20.
-- The Mac app 1.6.0 (build 25) is not published. The update feed still serves 1.5.14.
+- The Mac app 1.6.0 (build 25) is not published. The update feed still serves 1.5.14. Publishing waits until sign-in works on climbos.app, because the app is empty without it.
+- The practice bench is ready but hasn't run: it needs an Anthropic key. Until then nobody knows how many real problems the engine finds.
 - Not tried yet: a test on the real Claude, buying credit through Polar, a webhook to a real server, the server's firewall and Docker image, the update from 1.5.14 to 1.6.0, and the MCP servers inside Claude Desktop and ChatGPT.
 
 ## Next steps
 
-Only the owner can do 1 to 4.
+Only the owner can do 1 to 5.
 
-1. Open a Polar organization for Space Cherries LLC. Ask Polar first whether AI credit and simulated visitors are allowed: its rules restrict some AI products and forbid "balances for customers".
-2. Make an Anthropic key for production with a monthly limit.
-3. Approve the monthly cost of Convex, Fly, Vercel and Resend. Then everything can be deployed and tried with the real Claude.
-4. Have the terms and privacy texts reviewed.
-5. Publish Mac 1.6.0 with the owner's OK: `apps/mac/Scripts/release.sh --publish`, merge into `main`, tag `mac-v1.6.0`, push. Pushing `main` also puts the new website live, so the cloud must be up first.
-6. Remove the old folders, if the owner agrees, and the empty Convex projects `hallowed-walrus-849` and `polite-cobra-661`.
-7. Settle the license: the repository says AGPL-3.0, the apps say "All rights reserved".
-8. Renew both Developer ID certificates before 2027-02-01.
+1. Put an Anthropic key in `apps/runner/.env.bench` for the bench. The owner approved up to $100.
+2. Open a Polar organization for Space Cherries LLC. Ask Polar first whether AI credit and simulated visitors are allowed: its rules restrict some AI products and forbid "balances for customers".
+3. Make an Anthropic key for production with a monthly limit.
+4. Approve the monthly cost of Convex, Fly, Vercel and Resend. Then everything can be deployed and tried with the real Claude.
+5. Have the terms and privacy texts reviewed.
+6. Publish Mac 1.6.0 with the owner's OK: `apps/mac/Scripts/release.sh --publish`, merge into `main`, tag `mac-v1.6.0`, push. Pushing `main` also puts the new website live, so the cloud must be up first.
+7. Remove the old folders, if the owner agrees, and the empty Convex projects `hallowed-walrus-849` and `polite-cobra-661`.
+8. Settle the license: the repository says AGPL-3.0, the apps say "All rights reserved".
+9. Renew both Developer ID certificates before 2027-02-01.
 
 ## Change log
 
+- 2026-12-20: The Mac app became a small WebKit shell around the web app. The native screens and the Swift engine are gone, about 10,500 lines. Tests on a Mac use the cloud's runner, packed into the app.
+- 2026-12-20: Page maps, checked findings, ungraded measurements, a second fifty people, trial conditions, the Problems page with retests, and the practice bench.
+- 2026-12-20: Quick checks, schedules, comparisons, questions to visitors, folders, languages, automatic top-up and Send the fix.
 - 2026-12-20: Profile pictures for every visitor, in both apps and all reports. New charts on the report's first page. Models per job, for admins only. The Mac app became admin-only. New handoff.
 - 2026-12-19: The web version: accounts with two-step sign-in, teams, credit, cloud tests, white label, API, remote MCP, Admin, and a new website. The Mac app signs in and syncs.
 - 2026-12-19: WebGrade became climbOS 1.6.0, a native Swift app. The old leads and outreach app, its servers and its data were removed. Its code ends at the tag `mac-v1.5.14`.

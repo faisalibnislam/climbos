@@ -6,7 +6,7 @@ Decided with the owner on 2026-12-19.
 
 | Topic | Decision |
 |---|---|
-| Web app | Same features as the Mac app, at climbos.app. Only the Mac app has a local MCP server. |
+| Web app | The product, at climbos.app. Only the Mac app has a local MCP server. |
 | Sign-in | A code by email, then an authenticator app. No passwords. Everyone sets up the second step at sign-up and gets recovery codes. Sign-up is open. |
 | Mac app | For climbOS admins only, and never mentioned on the website. Needs sign-in for everything, the local MCP server included. |
 | Models | Admins choose one per job. Customers never see a model or its price, only credit. |
@@ -23,13 +23,13 @@ Decided with the owner on 2026-12-19.
 - `apps/runner`: a Node service on Fly. The Claude gateway, and the cloud visitors in Playwright WebKit, the closest to the Mac app's Safari engine.
 - `packages/engine`: the test engine in TypeScript, with no I/O of its own. The same prompts, scoring, checks and report as ClimbOSKit.
 - `apps/web`: Next.js on Vercel. Landing page, web app, Admin, shared reports, the public API and the remote MCP server.
-- `apps/mac`: ClimbOSKit runs visitors on the Mac. Claude calls go through the gateway, and runs sync.
+- `apps/mac`: since 2026-12-20 a WebKit window around the web app. For a test on the Mac it starts the same runner as Fly, packed into the app. That helper holds only the lease of the test it plays.
 
-### One engine, two languages
+### One engine
 
-Visitors run in WKWebView on the Mac and in Playwright on a server, so the engine exists twice. Text and data must not: prompts, the fifty visitors, the page script, tool schemas, model prices and scoring constants live in `packages/engine/shared`. Swift is the source: `UPDATE_SHARED=1 swift test --filter SharedTests` writes the files, worked examples included, and both languages are tested against them.
+The engine exists once, in TypeScript. Prompts, the built-in visitors, tool schemas, model prices and scoring constants live in `packages/engine/shared`. Until 2026-12-20 the Mac had a second one in Swift.
 
-The report exists once, in TypeScript. `pnpm --filter @climbos/engine run bundle` writes it to ClimbOSKit as one script, which the Mac app runs in JavaScriptCore. The engine's tests fail when that copy is old. Visitors' pictures are chosen by the same script (`src/faces.ts`).
+The report comes from `packages/engine` too, for the web app, shared links, exports and the Mac app.
 
 ## Money
 
@@ -62,7 +62,7 @@ The report exists once, in TypeScript. `pnpm --filter @climbos/engine run bundle
 
 ## Sync
 
-The team is the unit. Runs, visitor sets, branding and test defaults belong to a team; the appearance setting stays on the device. A run has one writer, the device or runner playing it. Everything else is last write wins by server time, and deletes are markers. The Mac keeps a local copy and works through a change feed (`runs.changes`). Screenshots upload once and download when needed.
+The team is the unit. Runs, visitor sets, branding and test defaults belong to a team; the appearance setting stays on the device. A run has one writer at a time: the runner that holds its lease, in the cloud or on a Mac. Everything else is last write wins by server time. Screenshots upload once and download when needed.
 
 ## Public API
 

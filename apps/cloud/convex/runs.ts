@@ -377,22 +377,3 @@ export const saveSet = internalMutation({
     await ctx.db.insert("visitorSets", { team: team._id, setId: args.id, ...row });
   },
 });
-
-/** What changed in the team since the last sync. Clients ask again from `now`, less a little overlap. */
-export const changes = internalQuery({
-  args: { token: v.string(), team: v.id("teams"), since: v.number() },
-  handler: async (ctx, args) => {
-    const { team } = await member(ctx, args.token, args.team);
-    const now = Date.now(), from = Math.max(0, args.since - MINUTE / 6);
-    const runs = await ctx.db.query("runs").withIndex("by_team_updated", (q) => q.eq("team", team._id).gt("updatedAt", from)).take(100);
-    const sets = await ctx.db.query("visitorSets").withIndex("by_team", (q) => q.eq("team", team._id).gt("updatedAt", from)).take(300);
-    const more = runs.length === 100;
-    return {
-      now: more ? runs[99]!.updatedAt : now, more,
-      runs: runs.map((r) => ({ ...summary(r), deleted: Boolean(r.deletedAt) })),
-      sets: sets.map((s) => ({ id: s.setId, name: s.name, people: s.people, deleted: Boolean(s.deletedAt) })),
-      folders: (await ctx.db.query("folders").withIndex("by_team", (q) => q.eq("team", team._id)).take(300)).map((f) => ({ id: f._id as string, name: f.name })),
-      team: team.updatedAt > from ? { name: team.name, defaults: team.defaults } : null,
-    };
-  },
-});

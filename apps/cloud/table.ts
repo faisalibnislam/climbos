@@ -15,7 +15,7 @@ export const web = {
   "runs.list": ["query", i.runs.list], "runs.get": ["query", i.runs.get], "runs.image": ["query", i.runs.image], "runs.create": ["mutation", i.runs.create], "runs.control": ["mutation", i.runs.control],
   "runs.remove": ["mutation", i.runs.remove], "runs.take": ["mutation", i.runs.take], "runs.beat": ["mutation", i.runs.beat], "runs.letGo": ["mutation", i.runs.letGo], "runs.picture": ["query", i.runs.picture],
   "runs.save": ["mutation", i.runs.save], "runs.uploadUrl": ["mutation", i.runs.uploadUrl], "runs.addImage": ["mutation", i.runs.addImage],
-  "runs.pair": ["query", i.runs.pair], "runs.file": ["mutation", i.runs.file], "runs.sets": ["query", i.runs.sets], "runs.saveSet": ["mutation", i.runs.saveSet], "runs.changes": ["query", i.runs.changes],
+  "runs.pair": ["query", i.runs.pair], "runs.file": ["mutation", i.runs.file], "runs.sets": ["query", i.runs.sets], "runs.saveSet": ["mutation", i.runs.saveSet],
   "signIns.list": ["query", i.signIns.list], "signIns.save": ["mutation", i.signIns.save], "signIns.remove": ["mutation", i.signIns.remove],
   "shares.create": ["mutation", i.shares.create], "shares.remove": ["mutation", i.shares.remove], "shares.of": ["query", i.shares.of], "shares.view": ["query", i.shares.view],
   "shares.image": ["query", i.shares.image], "shares.brand": ["query", i.shares.brand], "shares.host": ["query", i.shares.host],

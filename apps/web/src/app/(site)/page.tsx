@@ -60,6 +60,23 @@ export default async function Home() {
         </div>
       </section>
 
+      <section className={`${wrap} grid gap-12 pt-24 lg:grid-cols-[340px_1fr] lg:gap-16`}>
+        <div>
+          <h2 className={big}>Keep testing as your site changes</h2>
+          <p className={`${lede} mt-5`}>climbOS remembers every problem it found and tells you when one is gone, or back.</p>
+        </div>
+        <dl className="grid gap-x-12 gap-y-9 text-body sm:grid-cols-2">
+          {([
+            ["Retest one problem", "Send back the visitors who ran into it, without paying for a whole new test."],
+            ["Test on a schedule", "Every week, every month or when the page changes. You get an email if the grade drops."],
+            ["Compare with a competitor", "The same people try both sites, and you see where each one does better."],
+            ["Choose between two designs", "Show visitors both versions before you build one."],
+            ["Ask a visitor", "Open any visit, type a question and get an answer based on what that visitor saw."],
+            ["Start with a quick check", "Three visitors and one page of answers, when you only want the obvious problems."],
+          ] as const).map(([t, d]) => <div key={t}><dt className="font-display text-site-title">{t}</dt><dd className="mt-2 text-fg-2">{d}</dd></div>)}
+        </dl>
+      </section>
+
       <section id="developers" className={`${wrap} scroll-mt-6 py-24`}>
         <h2 className={`${big} max-w-[22ch]`}>Use it in the browser or from your own tools</h2>
         <div className="mt-12 grid gap-x-14 gap-y-12 lg:grid-cols-2">

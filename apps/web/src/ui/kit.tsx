@@ -48,13 +48,21 @@ export function IconButton({ name, title, kind = "secondary", className, ...p }:
 export const textLink = "rounded-tiny text-sage hover:underline underline-offset-2";
 
 const frame = "w-full rounded-control border border-line-3 bg-surface px-3 text-ui text-fg outline-none placeholder:text-fg-3 focus:border-sage focus:ring-3 focus:ring-sage/20 disabled:opacity-55";
+/** On a slow connection people type before the page's code has loaded. This picks up what is already there. */
+function useTypedEarly(ref: { current: HTMLInputElement | HTMLTextAreaElement | null }, value: string, onChange: (v: string) => void) {
+  const first = useRef({ value, onChange });
+  useEffect(() => { const typed = ref.current?.value; if (typed !== undefined && typed !== first.current.value) first.current.onChange(typed); }, [ref]);
+}
 export function Field({ label, value, onChange, height = "h-8", className, focus, ...p }: { label: string; value: string; onChange: (v: string) => void; height?: string; focus?: boolean } & Omit<ComponentProps<"input">, "value" | "onChange" | "height">) {
   const ref = useRef<HTMLInputElement>(null);
   useEffect(() => { if (focus) ref.current?.focus(); }, [focus]);
+  useTypedEarly(ref, value, onChange);
   return <input ref={ref} aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} className={cx(frame, height, className)} autoComplete="off" {...p} />;
 }
 export function TextArea({ label, value, onChange, className, ...p }: { label: string; value: string; onChange: (v: string) => void } & Omit<ComponentProps<"textarea">, "value" | "onChange">) {
-  return <textarea aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} rows={3} className={cx(frame, "block resize-none py-2", className)} {...p} />;
+  const ref = useRef<HTMLTextAreaElement>(null);
+  useTypedEarly(ref, value, onChange);
+  return <textarea ref={ref} aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} rows={3} className={cx(frame, "block resize-none py-2", className)} {...p} />;
 }
 /** A whole or decimal number, kept in range when the person leaves it. */
 export function NumberField({ label, value, onChange, min, max, prefix, className }: { label: string; value: number; onChange: (v: number) => void; min: number; max: number; prefix?: string; className?: string }) {
@@ -189,7 +197,7 @@ export function Tabs<T extends string>({ tabs, value, onChange }: { tabs: { id: 
   );
 }
 export function Scroll({ children, width = "max-w-[920px]" }: { children: ReactNode; width?: string }) {
-  return <div className="min-h-0 flex-1 overflow-y-auto"><div className={cx("p-gutter", width)}>{children}</div></div>;
+  return <div className="relative min-h-0 flex-1 overflow-y-auto"><div className={cx("p-gutter", width)}>{children}</div></div>;
 }
 export function Card({ title, note, children, action }: { title?: string; note?: ReactNode; children: ReactNode; action?: ReactNode }) {
   const id = useId();
@@ -215,7 +223,7 @@ export function Sheet({ title, open, onClose, width = "max-w-[500px]", footer, c
     <Dialog.Root open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
       <Dialog.Portal><Dialog.Backdrop className={scrim} /><Dialog.Popup className={cx(sheet, width)} render={<form onSubmit={(e) => { e.preventDefault(); onSubmit?.(); }} />}>
         <Dialog.Title className="flex h-13 shrink-0 items-center border-b border-line-2 px-gutter text-title">{title}</Dialog.Title>
-        <div className="min-h-0 flex-1 overflow-y-auto p-gutter">{children}</div>
+        <div className="relative min-h-0 flex-1 overflow-y-auto p-gutter">{children}</div>
         <div className="flex h-15 shrink-0 items-center justify-end gap-2 border-t border-line-2 px-gutter">{footer}</div>
       </Dialog.Popup></Dialog.Portal>
     </Dialog.Root>
